@@ -51,6 +51,7 @@ pub struct TerminalCheck {
     screen: TerminalScreen,
     replay: Option<Task<()>>,
     preedit: Option<Preedit>,
+    ended_by_system: Option<String>,
     sent: String,
     blocked_enters: usize,
     grid: Option<Grid>,
@@ -67,7 +68,7 @@ impl TerminalCheck {
             this.selecting = false;
             this.ime_anchor = None;
             if window.is_window_active() {
-                this.finish_composition(cx);
+                this.cancel_composition(cx);
             }
         });
         let (columns, rows) = INITIAL_SIZE;
@@ -78,6 +79,7 @@ impl TerminalCheck {
             screen: TerminalScreen::new(columns, rows),
             replay: None,
             preedit: None,
+            ended_by_system: None,
             sent: String::new(),
             blocked_enters: 0,
             grid: None,
@@ -152,6 +154,7 @@ impl TerminalCheck {
     }
 
     fn send(&mut self, input: &str, cx: &mut Context<Self>) {
+        self.send_ended_composition(cx);
         self.sent.push_str(input);
         self.screen.clear_selection();
         self.screen.scroll_to_bottom();
@@ -160,10 +163,16 @@ impl TerminalCheck {
         cx.notify();
     }
 
-    fn finish_composition(&mut self, cx: &mut Context<Self>) {
-        if let Some(preedit) = self.preedit.take() {
-            self.send(preedit.text(), cx);
+    fn send_ended_composition(&mut self, cx: &mut Context<Self>) {
+        if let Some(text) = self.ended_by_system.take() {
+            self.send(&text, cx);
         }
+    }
+
+    pub fn cancel_composition(&mut self, cx: &mut Context<Self>) {
+        self.preedit = None;
+        self.ended_by_system = None;
+        cx.notify();
     }
 
     fn wanted_size(&self) -> (usize, usize) {
@@ -273,6 +282,7 @@ impl TerminalCheck {
         cx: &mut Context<Self>,
     ) {
         self.focus.focus(window, cx);
+        self.send_ended_composition(cx);
         let Some(point) = self.screen_point(event.position) else {
             return;
         };
@@ -369,6 +379,14 @@ impl TerminalCheck {
                         }
                     }
                 });
+                window.on_mouse_event({
+                    let view = view.clone();
+                    move |event: &MouseDownEvent, phase, _, cx| {
+                        if phase.capture() && !bounds.contains(&event.position) {
+                            view.update(cx, |this, _| this.ended_by_system = None);
+                        }
+                    }
+                });
                 window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
                     if phase.bubble() {
                         view.update(cx, |this, _| this.selecting = false);
@@ -450,7 +468,14 @@ impl EntityInputHandler for TerminalCheck {
     }
 
     fn unmark_text(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.finish_composition(cx);
+        let Some(preedit) = self.preedit.take() else {
+            return;
+        };
+        self.send_ended_composition(cx);
+        self.ended_by_system = Some(preedit.text().to_owned());
+        cx.spawn(async move |this, cx| this.update(cx, Self::send_ended_composition))
+            .detach_and_log_err(cx);
+        cx.notify();
     }
 
     fn replace_text_in_range(
@@ -476,6 +501,7 @@ impl EntityInputHandler for TerminalCheck {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.send_ended_composition(cx);
         let (text, start) = self.spliced(range, text);
         let selection = selection.map(|range| range.start + start..range.end + start);
         self.preedit = (!text.is_empty()).then(|| Preedit::new(&text, selection));

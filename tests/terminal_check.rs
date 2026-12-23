@@ -241,19 +241,45 @@ fn a_cancelled_composition_leaves_nothing_behind(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn losing_focus_while_composing_keeps_the_text_once(cx: &mut TestAppContext) {
+fn a_composition_the_input_method_ends_itself_is_sent_once(cx: &mut TestAppContext) {
     let mut tester = Tester::open(cx);
     tester.compose("ㄋㄧˇ");
     tester.with_ime(|ime, cx| ime.unmark_text(cx));
+    assert_eq!(tester.composing(), None);
     assert_eq!(tester.sent(), "ㄋㄧˇ");
+    tester.with_ime(|ime, cx| {
+        ime.compose_text(None, "ㄏㄠˇ", None, cx);
+        ime.unmark_text(cx);
+        ime.commit_text("好", cx);
+    });
+    assert_eq!(tester.sent(), "ㄋㄧˇㄏㄠˇ好");
+}
 
+#[gpui_kit::test]
+fn losing_focus_cancels_the_composition(cx: &mut TestAppContext) {
+    let mut tester = Tester::open(cx);
     tester.compose("ㄏㄠˇ");
     tester.step(|_, window, cx| {
         let elsewhere = cx.focus_handle();
         elsewhere.focus(window, cx);
     });
     assert_eq!(tester.composing(), None);
-    assert_eq!(tester.sent(), "ㄋㄧˇㄏㄠˇ");
+    assert_eq!(tester.sent(), "");
+    assert_eq!(tester.cursor_line(), PROMPT);
+}
+
+#[gpui_kit::test]
+fn clicking_inside_the_terminal_keeps_the_composition(cx: &mut TestAppContext) {
+    let mut tester = Tester::open(cx);
+    tester.compose("ㄋㄧˇ");
+    let position = tester.cell_position(0, 0);
+    tester.step(|check, window, cx| {
+        let bounds = window.find(SCREEN).bounds();
+        let handler = ElementInputHandler::new(bounds, check.clone());
+        TestInput::new(handler, window).unmark_text(cx);
+        window.drag(position, position, cx);
+    });
+    assert_eq!(tester.sent(), "ㄋㄧˇ");
 }
 
 #[gpui_kit::test]
