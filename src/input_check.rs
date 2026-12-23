@@ -1,15 +1,20 @@
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Entity, ScrollHandle, SharedString, Subscription, Window, div, px};
+use gpui_kit::{
+    Context, Entity, Focusable, ScrollHandle, SharedString, Subscription, Window, div, px,
+};
+
+use crate::platform_ime;
 
 pub struct InputCheck {
     composer: Entity<TextareaState>,
     other_field: Entity<InputState>,
     messages: Vec<SharedString>,
     blocked_enters: usize,
+    ime_resets: usize,
     scroll: ScrollHandle,
-    _subscriptions: [Subscription; 2],
+    _subscriptions: [Subscription; 4],
 }
 
 impl InputCheck {
@@ -22,7 +27,11 @@ impl InputCheck {
         let other_field =
             cx.new(|cx| InputState::new(window, cx).placeholder("點這裡測試切換焦點"));
         composer.update(cx, |composer, cx| composer.focus(window, cx));
+        let composer_focus = composer.focus_handle(cx);
+        let other_focus = other_field.focus_handle(cx);
         let subscriptions = [
+            cx.on_blur(&composer_focus, window, Self::on_field_blur),
+            cx.on_blur(&other_focus, window, Self::on_field_blur),
             cx.subscribe_in(&composer, window, Self::on_composer_event),
             cx.observe(&composer, |_, _, cx| cx.notify()),
         ];
@@ -31,6 +40,7 @@ impl InputCheck {
             other_field,
             messages: Vec::new(),
             blocked_enters: 0,
+            ime_resets: 0,
             scroll: ScrollHandle::new(),
             _subscriptions: subscriptions,
         }
@@ -50,6 +60,16 @@ impl InputCheck {
 
     pub fn blocked_enters(&self) -> usize {
         self.blocked_enters
+    }
+
+    pub fn ime_resets(&self) -> usize {
+        self.ime_resets
+    }
+
+    fn on_field_blur(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        platform_ime::cancel_composition(window, cx);
+        self.ime_resets += 1;
+        cx.notify();
     }
 
     fn on_composer_event(
@@ -111,8 +131,8 @@ impl Render for InputCheck {
                     .text_sm()
                     .text_color(theme.muted_foreground)
                     .child(format!(
-                        "組字中:{composing} · 組字中收到並擋下的 Enter:{} 次",
-                        self.blocked_enters
+                        "組字中:{composing} · 組字中收到並擋下的 Enter:{} 次 · 離開輸入框時結束組字:{} 次",
+                        self.blocked_enters, self.ime_resets
                     )),
             )
             .child(

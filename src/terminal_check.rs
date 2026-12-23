@@ -11,6 +11,7 @@ use gpui_kit::{
     TestSupportExt, UTF16Selection, Window, actions, canvas, div, px, rgb,
 };
 
+use crate::platform_ime;
 use crate::terminal_host::{Recording, ReplayHost};
 use crate::terminal_paint::{self, Frame, GridFont, cell_bounds};
 use crate::terminal_preedit::{Preedit, PreeditLayout};
@@ -68,6 +69,7 @@ impl TerminalCheck {
             this.selecting = false;
             this.ime_anchor = None;
             if window.is_window_active() {
+                platform_ime::cancel_composition(window, cx);
                 this.cancel_composition(cx);
             }
         });
