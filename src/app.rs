@@ -9,6 +9,11 @@ use crate::{build_info, input_check::InputCheck};
 
 const TITLE: &str = "Purrdr 桌面版驗證程式";
 
+#[cfg(target_os = "macos")]
+const QUIT_KEY: &str = "cmd-q";
+#[cfg(not(target_os = "macos"))]
+const QUIT_KEY: &str = "ctrl-q";
+
 actions!(validation, [Quit]);
 
 pub struct ValidationApp {
@@ -54,13 +59,17 @@ impl Render for ValidationApp {
     }
 }
 
+pub fn init(cx: &mut App) {
+    gpui_kit::init(cx);
+    cx.on_action(|_: &Quit, cx| cx.quit());
+    cx.bind_keys([KeyBinding::new(QUIT_KEY, Quit, None)]);
+}
+
 pub fn run() {
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(|cx| {
-            gpui_kit::init(cx);
-            cx.on_action(|_: &Quit, cx| cx.quit());
-            cx.bind_keys([KeyBinding::new("secondary-q", Quit, None)]);
+            init(cx);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();
