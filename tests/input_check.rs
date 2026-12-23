@@ -90,6 +90,10 @@ impl<'a> Tester<'a> {
         })
     }
 
+    fn ime_resets(&self) -> usize {
+        self.check.read_with(self.cx, |check, _| check.ime_resets())
+    }
+
     fn click_other_field(&mut self) {
         self.step(|check, window, cx| {
             let id: ElementId = ("input", check.read(cx).other_field().entity_id()).into();
@@ -145,6 +149,7 @@ fn leaving_the_composer_while_composing_keeps_the_text_once(cx: &mut TestAppCont
     tester.click_other_field();
     tester.type_text("B");
     assert!(!tester.is_composing());
+    assert_eq!(tester.ime_resets(), 1);
     assert_eq!(tester.draft(), "Aㄋㄧˇ");
     assert_eq!(tester.other_text(), "B");
     assert_eq!(tester.messages(), Vec::<String>::new());
