@@ -1,0 +1,23 @@
+[package]
+name = "purrdr-desktop-validation"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+alacritty_terminal = { version = "=0.26.0", default-features = false }
+gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "component", "assets", "x11", "profiler", "tree-sitter-rust"] }
+unicode-width = "0.2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+raw-window-handle = "0.6"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_UI_Input_Ime"] }
+
+[dev-dependencies]
+gpui-kit = { version = "=1.1.0", default-features = false, features = ["test-support"] }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = "symbols"
