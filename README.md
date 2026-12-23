@@ -50,15 +50,15 @@ gh run download <run id> -R raychiutw/purrdr.desktop -n macos-x86_64
 
 需要圖形桌面、支援 Vulkan 或 OpenGL 的顯示驅動程式,以及 glibc 2.35 以上(Ubuntu 22.04 起)。
 
-1. 安裝執行時需要的套件:
+1. 安裝執行時需要的套件與中文字型(一般桌面多半已經有):
 
    ```bash
    # Debian、Ubuntu
-   sudo apt install libfontconfig1 libwayland-client0 libxkbcommon0 libxkbcommon-x11-0 libxcb1 libvulkan1
+   sudo apt install libwayland-client0 libxkbcommon0 libxkbcommon-x11-0 libxcb1 libvulkan1 fonts-noto-cjk
    # Fedora
-   sudo dnf install fontconfig libwayland-client libxkbcommon libxkbcommon-x11 libxcb vulkan-loader
+   sudo dnf install libwayland-client libxkbcommon libxkbcommon-x11 libxcb vulkan-loader google-noto-sans-cjk-fonts
    # Arch
-   sudo pacman -S --needed fontconfig wayland libxkbcommon libxkbcommon-x11 libxcb vulkan-icd-loader
+   sudo pacman -S --needed wayland libxkbcommon libxkbcommon-x11 libxcb vulkan-icd-loader noto-fonts-cjk
    ```
 
 2. 解開並執行:
