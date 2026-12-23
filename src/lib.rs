@@ -4,3 +4,8 @@ pub mod frame_times;
 pub mod input_check;
 pub mod long_chat;
 pub mod long_chat_messages;
+pub mod terminal_check;
+pub mod terminal_host;
+pub mod terminal_paint;
+pub mod terminal_preedit;
+pub mod terminal_screen;

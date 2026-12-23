@@ -4,11 +4,16 @@ use gpui_kit::component::ActiveTheme;
 use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Bounds, Context, Entity, KeyBinding, TitlebarOptions, Window, WindowBounds, WindowOptions,
-    actions, div, px, size,
+    App, Bounds, Context, Entity, Focusable, KeyBinding, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, actions, div, px, size,
 };
 
-use crate::{build_info, input_check::InputCheck, long_chat::LongChat};
+use crate::{
+    build_info,
+    input_check::InputCheck,
+    long_chat::LongChat,
+    terminal_check::{self, TerminalCheck},
+};
 
 const TITLE: &str = "Purrdr 桌面版驗證程式";
 
@@ -25,15 +30,17 @@ actions!(validation, [Quit]);
 enum Page {
     Input,
     LongChat,
+    Terminal,
 }
 
 impl Page {
-    const ALL: [Self; 2] = [Self::Input, Self::LongChat];
+    const ALL: [Self; 3] = [Self::Input, Self::LongChat, Self::Terminal];
 
     fn title(self) -> &'static str {
         match self {
             Self::Input => "輸入框",
             Self::LongChat => "長對話",
+            Self::Terminal => "終端機",
         }
     }
 }
@@ -42,6 +49,7 @@ pub struct ValidationApp {
     page: Page,
     input_check: Entity<InputCheck>,
     long_chat: Option<Entity<LongChat>>,
+    terminal_check: Entity<TerminalCheck>,
 }
 
 impl ValidationApp {
@@ -50,12 +58,42 @@ impl ValidationApp {
             page: Page::Input,
             input_check: cx.new(|cx| InputCheck::new(window, cx)),
             long_chat: None,
+            terminal_check: cx.new(|cx| TerminalCheck::new(window, cx)),
         }
     }
 
-    fn open_page(&mut self, page: Page, cx: &mut Context<Self>) {
+    pub fn input_check(&self) -> &Entity<InputCheck> {
+        &self.input_check
+    }
+
+    pub fn terminal_check(&self) -> &Entity<TerminalCheck> {
+        &self.terminal_check
+    }
+
+    fn open_page(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         self.page = page;
+        self.terminal_check
+            .update(cx, |terminal, cx| terminal.cancel_composition(cx));
+        window.blur(cx);
+        cx.on_next_frame(window, |_, window, cx| {
+            cx.on_next_frame(window, |this, window, cx| {
+                if window.focused(cx).is_none() {
+                    this.focus_page(window, cx);
+                }
+            });
+        });
         cx.notify();
+    }
+
+    fn focus_page(&self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.page {
+            Page::Input => {
+                let composer = self.input_check.read(cx).composer().clone();
+                composer.update(cx, |composer, cx| composer.focus(window, cx));
+            }
+            Page::LongChat => {}
+            Page::Terminal => self.terminal_check.focus_handle(cx).focus(window, cx),
+        }
     }
 
     fn long_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<LongChat> {
@@ -65,7 +103,7 @@ impl ValidationApp {
     }
 
     fn report_long_chat(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_page(Page::LongChat, cx);
+        self.open_page(Page::LongChat, window, cx);
         let report = self
             .long_chat(window, cx)
             .update(cx, |chat, cx| chat.write_report(path, window, cx));
@@ -84,13 +122,14 @@ impl Render for ValidationApp {
         let page = match self.page {
             Page::Input => self.input_check.clone().into_any_element(),
             Page::LongChat => self.long_chat(window, cx).into_any_element(),
+            Page::Terminal => self.terminal_check.clone().into_any_element(),
         };
         let selected = Page::ALL.iter().position(|page| *page == self.page);
         let tabs = TabBar::new("pages")
             .children(Page::ALL.map(|page| Tab::new().label(page.title())))
             .selected_index(selected.unwrap_or_default())
-            .on_click(cx.listener(|this, index: &usize, _, cx| {
-                this.open_page(Page::ALL[*index], cx);
+            .on_click(cx.listener(|this, index: &usize, window, cx| {
+                this.open_page(Page::ALL[*index], window, cx);
             }));
         let environment = build_info::environment(cx.compositor_name(), window.scale_factor());
         let theme = cx.theme();
@@ -124,6 +163,7 @@ impl Render for ValidationApp {
 
 pub fn init(cx: &mut App) {
     gpui_kit::init(cx);
+    terminal_check::init(cx);
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.bind_keys([KeyBinding::new(QUIT_KEY, Quit, None)]);
 }
