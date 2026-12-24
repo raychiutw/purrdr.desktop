@@ -6083,6 +6083,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "purrdr-desktop-icons"
+version = "0.1.0"
+dependencies = [
+ "resvg",
+]
+
+[[package]]
 name = "purrdr-desktop-testing"
 version = "0.1.0"
 dependencies = [
