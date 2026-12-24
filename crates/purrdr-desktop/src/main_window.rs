@@ -11,6 +11,7 @@ use purrdr_desktop_core::{Action, Columns, Content, Desktop, Panes, SIDEBAR_WIDT
 use crate::add_host::AddHost;
 use crate::app;
 use crate::chat_list::ChatList;
+use crate::conversation_view::ConversationView;
 use crate::layout;
 use crate::menus::{
     AddHost as AddHostAction, Chats, FullScreen, OpenAbout, OpenHosts, OpenSettings, Quit,
@@ -23,6 +24,7 @@ pub struct MainWindow {
     columns: Entity<ResizableState>,
     chats: Entity<ChatList>,
     content: Entity<AddHost>,
+    conversation: Entity<ConversationView>,
     guides: bool,
 }
 
@@ -32,6 +34,7 @@ impl MainWindow {
         let chats = cx.new(|cx| ChatList::new(desktop.clone(), window, cx));
         chats.update(cx, |chats, cx| chats.focus(window, cx));
         let content = cx.new(|cx| AddHost::new(desktop.clone(), window, cx));
+        let conversation = cx.new(|cx| ConversationView::new(desktop.clone(), cx));
         let guides = matches!(desktop.read(cx).state().content(), Content::Guide(_));
         cx.observe_in(&desktop, window, Self::changed).detach();
         cx.observe(&columns, |_, _, cx| cx.notify()).detach();
@@ -49,8 +52,13 @@ impl MainWindow {
             columns,
             chats,
             content,
+            conversation,
             guides,
         }
+    }
+
+    pub fn conversation(&self) -> Entity<ConversationView> {
+        self.conversation.clone()
     }
 
     pub fn focus_search(&self, window: &mut Window, cx: &mut App) {
@@ -134,6 +142,10 @@ impl Render for MainWindow {
         let words = Words(state.language);
         let columns = Columns::for_width(window.viewport_size().width.as_f32());
 
+        let content = match state.content() {
+            Content::Chat(_) => self.conversation.clone().into_any_element(),
+            _ => self.content.clone().into_any_element(),
+        };
         let body = match state.panes(columns) {
             Panes {
                 sidebar: true,
@@ -147,14 +159,14 @@ impl Render for MainWindow {
                         .fixed()
                         .child(self.chats.clone()),
                 )
-                .child(resizable_panel().child(self.content.clone()))
+                .child(resizable_panel().child(content))
                 .on_resize(|sizes, _, cx| {
                     let width = sizes.read(cx).sizes()[0].as_f32();
                     app::apply(Action::ResizeSidebar(width), cx);
                 })
                 .into_any_element(),
             Panes { sidebar: true, .. } => self.chats.clone().into_any_element(),
-            Panes { .. } => self.content.clone().into_any_element(),
+            Panes { .. } => content,
         };
 
         div()

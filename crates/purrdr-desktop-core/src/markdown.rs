@@ -7,6 +7,7 @@ use crate::clean::opens_outside;
 use crate::highlight::colors;
 use crate::{Code, RowContent};
 
+const TAB: &str = "    ";
 const LONGEST_PROSE: usize = 3500;
 const LONGEST_TEXT: usize = 256 * 1024;
 const DEEPEST_NODE: usize = 48;
@@ -86,10 +87,12 @@ fn code(language: Option<&str>, text: &str) -> RowContent {
     let language = language
         .and_then(|language| language.split(is_end).next())
         .filter(|language| !language.is_empty());
+    let shown = text.replace('\t', TAB);
     RowContent::Code(Code {
         language: language.map(str::to_owned),
         text: text.to_owned(),
-        colors: language.map_or_else(Vec::new, |language| colors(language, text)),
+        colors: language.map_or_else(Vec::new, |language| colors(language, &shown)),
+        shown,
     })
 }
 

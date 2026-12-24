@@ -12,7 +12,7 @@ const SEARCH: &str = if cfg!(target_os = "macos") {
 const REFUNDS: &str = "Refund retries, Needs You, May I run it?, Studio Mac · payments";
 const NOTES: &str = "Release notes, Working, Section three, Studio Mac · docs";
 const BRANCHES: &str = "Old branches, Idle, Studio Mac · catalog";
-const LATER: &str = "Reading and replying will come in a later version.";
+const NOTHING: &str = "Nothing here yet. Messages show up once the agent starts.";
 
 fn with_chats(cx: &mut TestAppContext) -> Screen<'_> {
     let mut screen = Screen::open(cx);
@@ -54,7 +54,7 @@ fn a_chat_is_opened_with_a_click_and_shown_in_the_title_bar(cx: &mut TestAppCont
     assert!(selected(&mut screen, NOTES));
     assert_eq!(title(&mut screen), "Release notes");
     assert!(screen.shows(main, "Studio Mac · docs · Claude Code"));
-    assert!(screen.shows(main, LATER));
+    assert!(screen.shows(main, NOTHING));
 }
 
 #[gpui_kit::test]

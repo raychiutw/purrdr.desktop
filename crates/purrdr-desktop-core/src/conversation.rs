@@ -101,6 +101,19 @@ impl Conversation {
         Some(&message.said)
     }
 
+    pub fn starts_message(&self, row: usize) -> bool {
+        let is_said = |row: &Row| {
+            use RowContent::*;
+            matches!(row.content, User(_) | Prose(_) | Code(_) | Table(_))
+        };
+        let message = self.rows[row].id.message();
+        let earlier = self.rows[..row].iter().rev();
+        is_said(&self.rows[row])
+            && !earlier
+                .take_while(|row| row.id.message() == message)
+                .any(|row| is_said(row))
+    }
+
     pub(crate) fn toggle_steps(&mut self, id: &RowId) {
         let Some(row) = self.position(id) else {
             return;
@@ -117,8 +130,12 @@ impl Conversation {
         self.lay_out();
     }
 
+    pub fn can_load_older(&self) -> bool {
+        self.has_older && !self.loading_older
+    }
+
     pub(crate) fn wants_older(&mut self) -> bool {
-        let wants = self.has_older && !self.loading_older;
+        let wants = self.can_load_older();
         self.loading_older |= wants;
         wants
     }

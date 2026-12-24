@@ -2,17 +2,19 @@ use gpui_kit::base::Root;
 use gpui_kit::component::set_locale;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyWindowHandle, App, Entity, Global, WeakEntity, Window, WindowBounds, WindowOptions, px, size,
+    AnyWindowHandle, App, Context, Entity, Global, WeakEntity, Window, WindowBounds, WindowOptions,
+    px, size,
 };
 use purrdr_desktop_core::{
-    Action, Columns, Desktop, Language, SettingsPage, State, Step, WindowPlacement,
+    Action, ChatKey, Columns, Desktop, Language, Place, SettingsPage, State, Step, WindowPlacement,
 };
 
+use crate::conversation_view::ConversationView;
 use crate::main_window::MainWindow;
 use crate::menus::{
-    self, AddHost, Chats, CloseWindow, FullScreen, HideOthers, HidePurrdr, InFront, Minimize,
-    NextChat, OpenAbout, OpenHosts, OpenSettings, PreviousChat, Quit, SearchChats, ShowAll,
-    TogglePin, ToggleSidebar, Zoom,
+    self, AddHost, Chats, CloseWindow, FullScreen, HideOthers, HidePurrdr, InFront, LatestMessage,
+    Minimize, NextChat, OpenAbout, OpenHosts, OpenSettings, PageDown, PageUp, PreviousChat, Quit,
+    SearchChats, ShowAll, TogglePin, ToggleSidebar, Zoom,
 };
 use crate::parts::window_options;
 use crate::settings_window::SettingsWindow;
@@ -25,6 +27,7 @@ struct Shell {
     settings: Option<AnyWindowHandle>,
     searches: bool,
     moved: Option<WindowPlacement>,
+    left_at: Option<(ChatKey, Option<Place>)>,
 }
 
 impl Global for Shell {}
@@ -41,6 +44,7 @@ pub fn start(mut desktop: Desktop, cx: &mut App) {
         settings: None,
         searches: false,
         moved: None,
+        left_at: None,
     });
     show_choices(&shown, cx);
     cx.observe(&desktop, move |desktop, cx| {
@@ -119,6 +123,9 @@ fn listen(cx: &mut App) {
     cx.on_action(|_: &PreviousChat, cx| {
         in_main(cx, |_, cx| apply(Action::StepChat(Step::Previous), cx));
     });
+    cx.on_action(|_: &PageUp, cx| in_conversation(cx, |view, cx| view.turn_page(-1., cx)));
+    cx.on_action(|_: &PageDown, cx| in_conversation(cx, |view, cx| view.turn_page(1., cx)));
+    cx.on_action(|_: &LatestMessage, cx| in_conversation(cx, ConversationView::go_to_latest));
     cx.on_action(|_: &TogglePin, cx| in_main(cx, |_, cx| toggle_pin(cx)));
     cx.on_action(|_: &CloseWindow, cx| in_front(cx, Window::remove_window));
     cx.on_action(|_: &Minimize, cx| main_in_front(cx, |window| window.minimize_window()));
@@ -133,7 +140,7 @@ fn listen(cx: &mut App) {
         let main = cx.global::<Shell>().main;
         if main.is_some_and(|main| main.window_id() == closed) {
             cx.global_mut::<Shell>().main = None;
-            keep_placement(cx);
+            keep_places(cx);
             if !cfg!(target_os = "macos") {
                 cx.quit();
             }
@@ -141,7 +148,7 @@ fn listen(cx: &mut App) {
     })
     .detach();
     cx.on_app_quit(|cx| {
-        keep_placement(cx);
+        keep_places(cx);
         async {}
     })
     .detach();
@@ -163,12 +170,19 @@ pub fn moved(window: &Window, cx: &mut App) {
     }
 }
 
+pub fn left_at(chat: ChatKey, place: Option<Place>, cx: &mut App) {
+    cx.global_mut::<Shell>().left_at = Some((chat, place));
+}
+
 pub fn system_appearance_changed(cx: &mut App) {
     let desktop = cx.global::<Shell>().desktop.clone();
     theme::refresh(desktop.read(cx).state().appearance, cx);
 }
 
-fn keep_placement(cx: &mut App) {
+fn keep_places(cx: &mut App) {
+    if let Some((chat, place)) = cx.global_mut::<Shell>().left_at.take() {
+        apply(Action::LeaveAt(chat, place), cx);
+    }
     if let Some(placement) = cx.global_mut::<Shell>().moved.take() {
         apply(Action::PlaceWindow(placement), cx);
     }
@@ -191,6 +205,19 @@ fn in_main(cx: &mut App, action: impl FnOnce(&mut Window, &mut App) + 'static) {
         let main = cx.global::<Shell>().main;
         if let Some(window) = main.filter(|main| cx.active_window() == Some(*main)) {
             window.update(cx, |_, window, cx| action(window, cx)).ok();
+        }
+    });
+}
+
+fn in_conversation(
+    cx: &mut App,
+    action: impl FnOnce(&mut ConversationView, &mut Context<ConversationView>) + 'static,
+) {
+    in_main(cx, |_, cx| {
+        let view = cx.global::<Shell>().view.as_ref();
+        if let Some(view) = view.and_then(WeakEntity::upgrade) {
+            let conversation = view.read(cx).conversation();
+            conversation.update(cx, action);
         }
     });
 }

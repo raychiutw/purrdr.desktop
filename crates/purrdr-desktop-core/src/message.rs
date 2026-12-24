@@ -65,6 +65,7 @@ pub struct UserSaid {
 pub struct Code {
     pub language: Option<String>,
     pub text: String,
+    pub shown: String,
     pub colors: Vec<(std::ops::Range<usize>, Token)>,
 }
 
@@ -119,6 +120,15 @@ impl Steps {
             Language::English => ", ",
             Language::TraditionalChinese => "、",
         })
+    }
+
+    pub fn count(&self, language: Language) -> String {
+        match self.all.len() {
+            1 => Text::OneStep.in_language(language).to_owned(),
+            count => Text::StepCount
+                .in_language(language)
+                .replace("{count}", &count.to_string()),
+        }
     }
 
     pub fn has_failed(&self) -> bool {
