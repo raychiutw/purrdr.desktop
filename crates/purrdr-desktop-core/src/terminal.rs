@@ -9,6 +9,7 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use crate::services::Reporter;
 use crate::terminal_keys::pasted;
+use crate::terminal_screen::{MOST_COLUMNS, MOST_ROWS};
 use crate::terminal_session::{Attachment, Command, SharedScreen, TerminalNews};
 use crate::{
     ChatKey, HostTrouble, KeyModifiers, ScreenPoint, SelectionUnit, TerminalKey, TerminalScreen,
@@ -139,8 +140,9 @@ impl ChatTerminal {
         drop(screen);
         let place = |cell: usize| u16::try_from(cell).unwrap_or(u16::MAX);
         let place = (place(point.column), place(point.row));
-        for _ in 0..lines.unsigned_abs() {
-            self.scroll_host(lines > 0, 1, ScrollSource::Wheel, place);
+        let count = u16::try_from(lines.unsigned_abs()).unwrap_or(u16::MAX);
+        if count > 0 {
+            self.scroll_host(lines > 0, count, ScrollSource::Wheel, place);
         }
     }
 
@@ -211,6 +213,10 @@ impl ChatTerminal {
     }
 
     pub(crate) fn fit(&mut self, size: TerminalSize) {
+        let size = TerminalSize {
+            columns: size.columns.min(MOST_COLUMNS),
+            rows: size.rows.min(MOST_ROWS),
+        };
         if self.size.replace(size) != Some(size) {
             self.tell(Command::Resize(size));
         }

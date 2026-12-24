@@ -146,7 +146,7 @@ fn a_full_screen_program_scrolls_itself() {
     running.settle();
     assert_eq!(
         remote(&running).scrolled(),
-        ["wheel up 1 5,2", "wheel up 1 5,2", "wheel down 1 5,2"]
+        ["wheel up 2 5,2", "wheel down 1 5,2"]
     );
 }
 
@@ -516,4 +516,42 @@ fn what_is_typed_and_shown_is_never_written_down() {
     for secret in ["top-secret", "pass-phrase", "'q'"] {
         assert!(!written.contains(secret), "{written}");
     }
+}
+
+#[test]
+fn a_terminal_larger_than_the_host_may_send_is_cut_off_before_it_is_built() {
+    for size in [(501, 24), (80, 201), (65_535, 65_535)] {
+        let mut running = in_terminal();
+        remote(&running).shows("\x1b[1;1Hbefore");
+        running.settle();
+        remote(&running).shows_at(size, "\x1b[1;1Hafter");
+        running.settle();
+        assert_eq!(ended(&running), TerminalEnd::Interrupted);
+        assert_eq!(row(&running, 0), "before");
+
+        let mut running = with_two_chats();
+        remote(&running).remembers(size, "remembered");
+        enter(&mut running);
+        assert_eq!(ended(&running), TerminalEnd::Interrupted);
+        assert_eq!(row(&running, 0), "");
+    }
+    let mut running = in_terminal();
+    remote(&running).shows_at((500, 200), "\x1b[1;1Hlargest");
+    running.settle();
+    assert_eq!(status(&running), Some(TerminalStatus::Open));
+    assert_eq!(row(&running, 0), "largest");
+}
+
+#[test]
+fn a_huge_window_never_builds_more_than_the_host_can_send() {
+    let mut running = with_two_chats();
+    running.apply(Action::ShowTerminal);
+    running.apply(Action::SeeTerminal(true));
+    running.apply(Action::FitTerminal(TerminalSize {
+        columns: 2000,
+        rows: 900,
+    }));
+    let screen = running.desktop.terminal().screen().expect("有畫面");
+    let size = screen.size();
+    assert_eq!((size.columns, size.rows), (500, 200));
 }
