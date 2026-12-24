@@ -6,6 +6,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::hosts::Host;
 use crate::{LanguageChoice, WindowPlacement};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,6 +24,7 @@ pub enum SettingsPage {
     #[default]
     General,
     Appearance,
+    Hosts,
     About,
 }
 
@@ -34,6 +36,7 @@ pub(crate) struct Settings {
     pub sidebar_width: Option<f32>,
     pub sidebar_hidden: bool,
     pub settings_page: SettingsPage,
+    pub hosts: Vec<Host>,
 }
 
 impl Settings {
@@ -49,6 +52,10 @@ impl Settings {
             sidebar_width: take(&mut values, "sidebar_width"),
             sidebar_hidden: take(&mut values, "sidebar_hidden"),
             settings_page: take(&mut values, "settings_page"),
+            hosts: take::<Vec<Value>>(&mut values, "hosts")
+                .into_iter()
+                .filter_map(|host| serde_json::from_value(host).ok())
+                .collect(),
         }
     }
 

@@ -13,6 +13,7 @@ use purrdr_desktop_core::{
     Text, Token,
 };
 
+use crate::hosts_page::HostsPage;
 use crate::parts::{
     Words, card, heading, note, over_the_top, paw, row, sidebar, sidebar_row, title_bar,
     title_bar_button, warning,
@@ -21,7 +22,7 @@ use crate::{app, layout, licenses, theme};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-fn categories() -> [(SettingsPage, &'static str, Icon); 3] {
+fn categories() -> [(SettingsPage, &'static str, Icon); 4] {
     [
         (
             SettingsPage::General,
@@ -33,6 +34,11 @@ fn categories() -> [(SettingsPage, &'static str, Icon); 3] {
             "category-appearance",
             MoreIcons::Contrast.into(),
         ),
+        (
+            SettingsPage::Hosts,
+            "category-hosts",
+            MoreIcons::Monitor.into(),
+        ),
         (SettingsPage::About, "category-about", IconName::Info.into()),
     ]
 }
@@ -41,12 +47,14 @@ fn name(page: SettingsPage) -> Text {
     match page {
         SettingsPage::General => Text::General,
         SettingsPage::Appearance => Text::Appearance,
+        SettingsPage::Hosts => Text::Hosts,
         SettingsPage::About => Text::About,
     }
 }
 
 pub struct SettingsWindow {
     desktop: Entity<Desktop>,
+    hosts: Entity<HostsPage>,
 }
 
 impl SettingsWindow {
@@ -61,7 +69,10 @@ impl SettingsWindow {
             cx.notify();
         })
         .detach();
-        let this = Self { desktop };
+        let this = Self {
+            hosts: cx.new(|cx| HostsPage::new(desktop.clone(), cx)),
+            desktop,
+        };
         this.show_title(window, cx);
         this
     }
@@ -252,6 +263,7 @@ impl Render for SettingsWindow {
         let page = match state.settings_page {
             SettingsPage::General => Self::general(&state, &words, cx),
             SettingsPage::Appearance => Self::appearance(&state, &words, cx),
+            SettingsPage::Hosts => self.hosts.clone().into_any_element(),
             SettingsPage::About => Self::about(&words, cx),
         };
         let draws_close = cfg!(target_os = "windows")
@@ -283,6 +295,7 @@ impl Render for SettingsWindow {
                 v_flex()
                     .id("page")
                     .flex_1()
+                    .min_w_0()
                     .h_full()
                     .overflow_y_scroll()
                     .px(layout::PAGE_INSET)

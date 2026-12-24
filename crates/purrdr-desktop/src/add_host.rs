@@ -1,0 +1,384 @@
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    AnyElement, App, Context, Div, Entity, FontWeight, Role, Subscription, Window, div,
+};
+use purrdr_desktop_core::{
+    Action, AddingHost, Desktop, HostId, PairingFailure, PairingLink, State, Text, Token,
+    VerificationCode,
+};
+
+use crate::parts::{
+    Command, PAIR, UPDATE, Words, heading, labelled, left_on_host, note, paragraph, paw, warning,
+};
+use crate::{app, layout, theme};
+
+enum Field {
+    Link,
+    Name(HostId),
+}
+
+struct Typing {
+    field: Field,
+    input: Entity<InputState>,
+    _pressed_enter: Subscription,
+}
+
+pub struct AddHost {
+    desktop: Entity<Desktop>,
+    typing: Option<Typing>,
+}
+
+impl AddHost {
+    pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        cx.observe_in(&desktop, window, |this, _, window, cx| {
+            this.prepare_field(window, cx);
+            cx.notify();
+        })
+        .detach();
+        let mut this = Self {
+            desktop,
+            typing: None,
+        };
+        this.prepare_field(window, cx);
+        this
+    }
+
+    fn prepare_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let state = self.desktop.read(cx).state();
+        let words = Words(state.language);
+        let (field, value) = match &state.adding_host {
+            Some(AddingHost::PasteLink { .. }) => {
+                if let Some(Typing {
+                    field: Field::Link,
+                    input,
+                    ..
+                }) = &self.typing
+                {
+                    let placeholder = words.get(Text::PasteLink);
+                    input.update(cx, |input, cx| {
+                        input.set_placeholder(placeholder, window, cx);
+                    });
+                    return;
+                }
+                (Field::Link, String::new())
+            }
+            Some(AddingHost::Added(host)) => {
+                if matches!(&self.typing, Some(Typing { field: Field::Name(named), .. }) if named == host)
+                {
+                    return;
+                }
+                let name = state.hosts.iter().find(|kept| kept.id == *host);
+                let name = name.map(|host| host.name.clone()).unwrap_or_default();
+                (Field::Name(host.clone()), name)
+            }
+            _ => {
+                self.typing = None;
+                return;
+            }
+        };
+        let input = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(match field {
+                    Field::Link => words.get(Text::PasteLink),
+                    Field::Name(_) => words.get(Text::HostName),
+                })
+                .default_value(value)
+        });
+        input.update(cx, |input, cx| input.focus(window, cx));
+        let pressed_enter = cx.subscribe(&input, |this, _, event, cx| match event {
+            InputEvent::PressEnter { .. } => this.go_on(cx),
+            InputEvent::Change => cx.notify(),
+            _ => {}
+        });
+        self.typing = Some(Typing {
+            field,
+            input,
+            _pressed_enter: pressed_enter,
+        });
+    }
+
+    fn go_on(&self, cx: &mut Context<Self>) {
+        let Some(typing) = &self.typing else {
+            return;
+        };
+        let typed = typing.input.read(cx).value();
+        match typing.field {
+            Field::Link if typed.trim().is_empty() => {}
+            Field::Link => app::apply_later(Action::PairHost(PairingLink::new(&typed)), cx),
+            Field::Name(_) => app::apply_later(
+                Action::FinishAddingHost {
+                    name: typed.to_string(),
+                },
+                cx,
+            ),
+        }
+    }
+
+    fn field(&self, id: &'static str, label: &'static str) -> impl IntoElement + use<> {
+        div().w_full().children(
+            self.typing
+                .as_ref()
+                .map(|typing| Input::new(&typing.input).id(id).aria_label(label)),
+        )
+    }
+
+    fn paste_link(&self, not_a_link: bool, words: &Words, cx: &Context<Self>) -> Div {
+        let empty = self
+            .typing
+            .as_ref()
+            .is_none_or(|typing| typing.input.read(cx).value().trim().is_empty());
+        page()
+            .items_start()
+            .child(heading(words.get(Text::AddHost), layout::WELCOME_TEXT))
+            .child(step(
+                "1",
+                words.get(Text::RunOnHost),
+                Command::new("pair-command", PAIR, words),
+                cx,
+            ))
+            .child(step(
+                "2",
+                words.get(Text::PasteTheLink),
+                self.field("pairing-link", words.get(Text::PasteLink)),
+                cx,
+            ))
+            .when(not_a_link, |page| {
+                page.child(warning(words.get(Text::NotALink), cx))
+            })
+            .child(note(words.get(Text::KeepHostScreenOpen), cx))
+            .child(
+                h_flex()
+                    .w_full()
+                    .justify_end()
+                    .gap(layout::GAP)
+                    .child(cancel(words))
+                    .child(
+                        Button::new("pair-host")
+                            .primary()
+                            .label(words.get(Text::Continue))
+                            .when(empty, |button| {
+                                button
+                                    .bg(theme::color(Token::DisabledFill, cx))
+                                    .text_color(cx.theme().muted_foreground)
+                            })
+                            .disabled(empty)
+                            .on_click(cx.listener(|this, _, _, cx| this.go_on(cx))),
+                    ),
+            )
+    }
+
+    fn added(&self, words: &Words, cx: &Context<Self>) -> Div {
+        page()
+            .child(
+                Icon::new(IconName::Check)
+                    .size(layout::OUTCOME_ICON)
+                    .text_color(theme::color(Token::AccentText, cx)),
+            )
+            .child(heading(words.get(Text::HostAdded), layout::WELCOME_TEXT))
+            .child(
+                v_flex()
+                    .w_full()
+                    .gap(layout::GAP)
+                    .child(note(words.get(Text::HostName), cx))
+                    .child(self.field("host-name", words.get(Text::HostName))),
+            )
+            .child(
+                Button::new("show-chats")
+                    .primary()
+                    .label(words.get(Text::ShowChats))
+                    .on_click(cx.listener(|this, _, _, cx| this.go_on(cx))),
+            )
+    }
+}
+
+impl Render for AddHost {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let state = self.desktop.read(cx).state();
+        let words = Words(state.language);
+        let page = match state.adding_host.clone() {
+            None => nothing_open(state, &words, cx),
+            Some(AddingHost::PasteLink { not_a_link }) => self.paste_link(not_a_link, &words, cx),
+            Some(AddingHost::Connecting) => waiting(Text::ConnectingToHost, &words, cx),
+            Some(AddingHost::WaitingForApproval(code)) => verification(&code, &words, cx),
+            Some(AddingHost::Saving) => waiting(Text::SavingHost, &words, cx),
+            Some(AddingHost::Added(_)) => self.added(&words, cx),
+            Some(AddingHost::Failed(failure)) => failed(failure, &words, cx),
+        };
+        let left = self.desktop.read(cx).state().left_on_host.clone();
+        v_flex()
+            .id("content")
+            .size_full()
+            .overflow_y_scroll()
+            .bg(cx.theme().background)
+            .px(layout::PAGE_INSET)
+            .pt(layout::TITLE_BAR_HEIGHT)
+            .pb(layout::PAGE_INSET)
+            .gap(layout::GUIDE_GAP)
+            .items_center()
+            .child(page.my_auto())
+            .children(left.map(|left| left_on_host(&left, &words, cx).max_w(layout::GUIDE_WIDTH)))
+    }
+}
+
+fn page() -> Div {
+    v_flex()
+        .w_full()
+        .max_w(layout::GUIDE_WIDTH)
+        .flex_none()
+        .items_center()
+        .gap(layout::GUIDE_GAP)
+}
+
+fn nothing_open(state: &State, words: &Words, cx: &App) -> Div {
+    let page = page().max_w(layout::EMPTY_PAGE_WIDTH).text_center();
+    if !state.hosts.is_empty() {
+        return page.child(note(words.get(Text::ChatsComeLater), cx));
+    }
+    page.child(paw(layout::WELCOME_PAW, cx))
+        .child(heading(words.get(Text::NoHosts), layout::WELCOME_TEXT))
+        .child(note(words.get(Text::WhyAddAHost), cx))
+        .child(
+            Button::new("add-host")
+                .primary()
+                .label(words.get(Text::AddHost))
+                .on_click(|_, _, cx| app::apply_later(Action::AddHost, cx)),
+        )
+}
+
+fn waiting(text: Text, words: &Words, cx: &App) -> Div {
+    page()
+        .child(Spinner::new().color(cx.theme().muted_foreground))
+        .child(heading(words.get(text), layout::WELCOME_TEXT))
+        .child(note(words.get(Text::KeepHostScreenOpen), cx))
+        .child(cancel(words))
+}
+
+fn verification(code: &VerificationCode, words: &Words, cx: &App) -> Div {
+    let digits: Vec<char> = code.digits().chars().collect();
+    let half = digits.len() / 2;
+    let boxes = |digits: &[char]| {
+        h_flex()
+            .gap(layout::GAP)
+            .children(digits.iter().map(|digit| {
+                h_flex()
+                    .justify_center()
+                    .w(layout::DIGIT_WIDTH)
+                    .h(layout::DIGIT_HEIGHT)
+                    .rounded(layout::CARD_RADIUS)
+                    .bg(cx.theme().secondary)
+                    .text_size(layout::DIGIT_TEXT)
+                    .font_weight(FontWeight::BOLD)
+                    .child(digit.to_string())
+            }))
+    };
+    page()
+        .text_center()
+        .child(heading(
+            words.get(Text::EnterCodeOnHost),
+            layout::WELCOME_TEXT,
+        ))
+        .child(
+            labelled(
+                "verification-code",
+                Role::Label,
+                format!("{}: {}", words.get(Text::VerificationCode), code.digits()).into(),
+            )
+            .flex()
+            .gap(layout::DIGIT_GROUP_GAP)
+            .child(boxes(&digits[..half]))
+            .child(boxes(&digits[half..])),
+        )
+        .child(note(words.get(Text::WhereToEnterCode), cx))
+        .child(cancel(words))
+}
+
+fn failed(failure: PairingFailure, words: &Words, cx: &App) -> Div {
+    let (title, next) = explain(failure);
+    let command_line = match failure {
+        PairingFailure::NoSecureStorage => None,
+        PairingFailure::HostTooOld => Some(UPDATE),
+        _ => Some(PAIR),
+    };
+    let left_on_host = matches!(failure, PairingFailure::NotSaved { left_on_host: true });
+    page()
+        .text_center()
+        .child(
+            Icon::new(IconName::TriangleAlert)
+                .size(layout::OUTCOME_ICON)
+                .text_color(cx.theme().danger),
+        )
+        .child(heading(words.get(title), layout::WELCOME_TEXT))
+        .child(note(words.get(next), cx))
+        .when(left_on_host, |page| {
+            page.child(note(words.get(Text::ThisComputerMayRemain), cx))
+        })
+        .children(command_line.map(|line| Command::new("failed-command", line, words)))
+        .child(
+            h_flex().gap(layout::GAP).child(cancel(words)).child(
+                Button::new("paste-new-link")
+                    .primary()
+                    .label(words.get(match failure {
+                        PairingFailure::NoSecureStorage => Text::PasteLink,
+                        _ => Text::PasteNewLink,
+                    }))
+                    .on_click(|_, _, cx| app::apply_later(Action::PasteAnotherLink, cx)),
+            ),
+        )
+}
+
+fn explain(failure: PairingFailure) -> (Text, Text) {
+    use PairingFailure::*;
+    match failure {
+        LinkNotAccepted => (Text::LinkNotAccepted, Text::LinkNotAcceptedNext),
+        Denied => (Text::PairingDenied, Text::PairingDeniedNext),
+        NoApprover => (Text::NoApprover, Text::NoApproverNext),
+        DifferentHost => (Text::DifferentHost, Text::DifferentHostNext),
+        HostTooOld => (Text::HostTooOld, Text::HostTooOldNext),
+        HostOffline => (Text::HostOffline, Text::HostOfflineNext),
+        RelayUnreachable => (Text::RelayUnreachable, Text::RelayUnreachableNext),
+        RelayBusy => (Text::RelayBusy, Text::RelayBusyNext),
+        TooManyDevices => (Text::TooManyDevices, Text::TooManyDevicesNext),
+        HostBusy => (Text::HostBusy, Text::HostBusyNext),
+        NoSecureStorage => (Text::NoSecureStorage, Text::NoSecureStorageNext),
+        NotSaved { .. } => (Text::HostNotSaved, Text::HostNotSavedNext),
+        Unknown => (Text::PairingFailed, Text::PairingFailedNext),
+    }
+}
+
+fn step(number: &'static str, text: &str, control: impl IntoElement, cx: &App) -> AnyElement {
+    h_flex()
+        .w_full()
+        .items_start()
+        .gap(layout::WIDE_GAP)
+        .child(
+            h_flex()
+                .flex_none()
+                .justify_center()
+                .size(layout::STEP_SIZE)
+                .rounded_full()
+                .bg(theme::color(Token::Accent, cx))
+                .text_color(theme::color(Token::OnAccent, cx))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(number),
+        )
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap(layout::GAP)
+                .child(paragraph(text))
+                .child(control),
+        )
+        .into_any_element()
+}
+
+fn cancel(words: &Words) -> Button {
+    Button::new("cancel-adding-host")
+        .secondary()
+        .label(words.get(Text::Cancel))
+        .on_click(|_, _, cx| app::apply_later(Action::CancelAddingHost, cx))
+}

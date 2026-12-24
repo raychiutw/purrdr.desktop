@@ -4,7 +4,11 @@ use purrdr_desktop::start;
 use purrdr_desktop_core::{Action, AppearanceChoice, Color, Desktop, Palette, PaletteMode, Token};
 
 fn start_with(appearance: AppearanceChoice, cx: &mut TestAppContext) {
-    let mut desktop = Desktop::open(None, vec![]);
+    let mut desktop = Desktop::open(
+        None,
+        vec![],
+        purrdr_desktop_testing::Computer::new().services(),
+    );
     desktop.apply(Action::ChooseAppearance(appearance));
     cx.update(|cx| start(desktop, cx));
 }

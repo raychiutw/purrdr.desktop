@@ -40,8 +40,11 @@ fn sidebar_buttons_sit_at_its_top_right(cx: &mut TestAppContext) {
     let add_host = screen.find(main, "add-host-from-sidebar");
     let toggle = screen.find(main, "toggle-sidebar").bounds();
     assert_eq!(add_host.label(), Some("Add Host"));
-    assert_eq!(add_host.disabled(), Some(true));
+    assert_ne!(add_host.disabled(), Some(true));
     let add_host = add_host.bounds();
+    let hosts = screen.find(main, "hosts").bounds();
+    assert_eq!(hosts.origin.y, add_host.origin.y);
+    assert!(hosts.right() <= add_host.left());
     assert_eq!(add_host.origin.y, toggle.origin.y);
     assert!(add_host.right() <= toggle.left());
     assert!((270. ..=290.).contains(&toggle.right().as_f32()));
@@ -58,19 +61,6 @@ fn the_sidebar_can_be_hidden(cx: &mut TestAppContext) {
     assert!(!screen.saved().state().panes(Columns::Two).sidebar);
     screen.click(main, "toggle-sidebar");
     assert!(screen.shows(main, NO_CHATS));
-}
-
-#[gpui_kit::test]
-fn adding_a_host_is_turned_off_and_says_why(cx: &mut TestAppContext) {
-    let mut screen = Screen::open(cx);
-    let main = screen.main;
-    let add_host = screen.find(main, "add-host");
-    assert_eq!(add_host.label(), Some("Add Host"));
-    assert_eq!(add_host.disabled(), Some(true));
-    assert!(screen.shows(
-        main,
-        "You can't add a host in this version yet. This will come in a later version."
-    ));
 }
 
 #[gpui_kit::test]

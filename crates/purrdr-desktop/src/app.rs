@@ -10,8 +10,8 @@ use purrdr_desktop_core::{
 
 use crate::main_window::MainWindow;
 use crate::menus::{
-    self, CloseWindow, FullScreen, HideOthers, HidePurrdr, InFront, Minimize, OpenAbout,
-    OpenSettings, Quit, ShowAll, ToggleSidebar, Zoom,
+    self, AddHost, CloseWindow, FullScreen, HideOthers, HidePurrdr, InFront, Minimize, OpenAbout,
+    OpenHosts, OpenSettings, Quit, ShowAll, ToggleSidebar, Zoom,
 };
 use crate::parts::window_options;
 use crate::settings_window::SettingsWindow;
@@ -26,9 +26,10 @@ struct Shell {
 
 impl Global for Shell {}
 
-pub fn start(desktop: Desktop, cx: &mut App) {
+pub fn start(mut desktop: Desktop, cx: &mut App) {
     gpui_kit::init(cx);
     let mut shown = desktop.state().clone();
+    let updates = desktop.take_updates();
     let desktop = cx.new(|_| desktop);
     cx.set_global(Shell {
         desktop: desktop.clone(),
@@ -45,6 +46,17 @@ pub fn start(desktop: Desktop, cx: &mut App) {
         shown = state;
     })
     .detach();
+    if let Some(mut updates) = updates {
+        cx.spawn(async move |cx| {
+            while let Some(update) = updates.next().await {
+                desktop.update(cx, |desktop, cx| {
+                    desktop.receive(update);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
     listen(cx);
     open_main_window(cx);
 }
@@ -55,6 +67,10 @@ pub fn apply(action: Action, cx: &mut App) {
         desktop.apply(action);
         cx.notify();
     });
+}
+
+pub fn apply_later(action: Action, cx: &mut App) {
+    cx.defer(|cx| apply(action, cx));
 }
 
 fn show_choices(state: &State, cx: &mut App) {
@@ -88,6 +104,8 @@ fn listen(cx: &mut App) {
     cx.on_action(|_: &ToggleSidebar, cx| cx.defer(toggle_sidebar));
     cx.on_action(|_: &OpenSettings, cx| cx.defer(open_settings));
     cx.on_action(|_: &OpenAbout, cx| cx.defer(open_about));
+    cx.on_action(|_: &OpenHosts, cx| cx.defer(open_hosts));
+    cx.on_action(|_: &AddHost, cx| cx.defer(add_host));
     cx.on_action(|_: &CloseWindow, cx| in_front(cx, Window::remove_window));
     cx.on_action(|_: &Minimize, cx| main_in_front(cx, |window| window.minimize_window()));
     cx.on_action(|_: &Zoom, cx| main_in_front(cx, |window| window.zoom_window()));
@@ -190,6 +208,16 @@ fn open_main_window(cx: &mut App) {
 fn open_about(cx: &mut App) {
     apply(Action::ShowSettingsPage(SettingsPage::About), cx);
     open_settings(cx);
+}
+
+fn open_hosts(cx: &mut App) {
+    apply(Action::ShowSettingsPage(SettingsPage::Hosts), cx);
+    open_settings(cx);
+}
+
+fn add_host(cx: &mut App) {
+    apply(Action::AddHost, cx);
+    reopen(cx);
 }
 
 fn open_settings(cx: &mut App) {

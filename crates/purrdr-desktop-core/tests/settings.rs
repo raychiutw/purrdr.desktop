@@ -36,7 +36,11 @@ impl Computer {
 }
 
 fn open(settings_file: &Path) -> Desktop {
-    Desktop::open(Some(settings_file.into()), vec!["zh-Hant-TW".into()])
+    Desktop::open(
+        Some(settings_file.into()),
+        vec!["zh-Hant-TW".into()],
+        purrdr_desktop_testing::Computer::new().services(),
+    )
 }
 
 fn placement() -> WindowPlacement {
@@ -116,7 +120,11 @@ fn a_change_that_cannot_be_saved_still_works_and_says_so() {
     let blocked = computer.folder.path().join("file");
     fs::write(&blocked, "").expect("寫入檔案");
     for settings_file in [Some(blocked.join("settings.json")), None] {
-        let mut desktop = Desktop::open(settings_file, vec![]);
+        let mut desktop = Desktop::open(
+            settings_file,
+            vec![],
+            purrdr_desktop_testing::Computer::new().services(),
+        );
         desktop.apply(Action::ChooseAppearance(AppearanceChoice::Dark));
         assert_eq!(desktop.state().appearance, AppearanceChoice::Dark);
         assert!(!desktop.state().settings_saved);

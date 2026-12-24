@@ -1,27 +1,29 @@
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
-use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, IconName, Sizable as _, h_flex, v_flex,
-};
+use gpui_kit::component::{IconName, Sizable as _, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{Anchor, Context, Entity, Pixels, Window, div, px};
-use purrdr_desktop_core::{Action, Columns, Desktop, Panes, SIDEBAR_WIDTHS, State, Text, Token};
+use purrdr_desktop_core::{Action, Columns, Desktop, Panes, SIDEBAR_WIDTHS, State, Text};
 
+use crate::add_host::AddHost;
 use crate::app;
 use crate::layout;
-use crate::menus::{FullScreen, OpenAbout, OpenSettings, Quit, ToggleSidebar};
-use crate::parts::{Words, heading, note, over_the_top, paw, sidebar, title_bar, title_bar_button};
-use crate::theme;
+use crate::menus::{
+    AddHost as AddHostAction, FullScreen, OpenAbout, OpenHosts, OpenSettings, Quit, ToggleSidebar,
+};
+use crate::parts::{Words, note, over_the_top, sidebar, title_bar, title_bar_button};
 
 pub struct MainWindow {
     desktop: Entity<Desktop>,
     columns: Entity<ResizableState>,
+    content: Entity<AddHost>,
 }
 
 impl MainWindow {
     pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let columns = cx.new(|_| ResizableState::default());
+        let content = cx.new(|cx| AddHost::new(desktop.clone(), window, cx));
         cx.observe(&desktop, |_, _, cx| cx.notify()).detach();
         cx.observe(&columns, |_, _, cx| cx.notify()).detach();
         cx.observe_window_bounds(window, |_, window, cx| app::moved(window, cx))
@@ -33,46 +35,26 @@ impl MainWindow {
             app::show_menus(cx);
         })
         .detach();
-        Self { desktop, columns }
+        Self {
+            desktop,
+            columns,
+            content,
+        }
     }
 
-    fn sidebar(words: &Words, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn sidebar(state: &State, words: &Words, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let empty = if state.hosts.is_empty() {
+            Text::NoChats
+        } else {
+            Text::ChatsWillBeHere
+        };
         sidebar(cx).w_full().child(
             div()
                 .pt(layout::SIDEBAR_NOTE_TOP)
                 .px(layout::PAGE_INSET)
                 .text_center()
-                .child(note(words.get(Text::NoChats), cx)),
+                .child(note(words.get(empty), cx)),
         )
-    }
-
-    fn content(words: &Words, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        v_flex()
-            .size_full()
-            .bg(cx.theme().background)
-            .items_center()
-            .justify_center()
-            .p(layout::PAGE_INSET)
-            .child(
-                v_flex()
-                    .max_w(layout::EMPTY_PAGE_WIDTH)
-                    .items_center()
-                    .text_center()
-                    .gap(layout::WIDE_GAP)
-                    .child(paw(layout::WELCOME_PAW, cx))
-                    .child(heading(words.get(Text::NoHosts), layout::WELCOME_TEXT))
-                    .child(note(words.get(Text::WhyAddAHost), cx))
-                    .child(
-                        Button::new("add-host")
-                            .primary()
-                            .label(words.get(Text::AddHost))
-                            .bg(theme::color(Token::DisabledFill, cx))
-                            .border_color(cx.theme().border)
-                            .text_color(cx.theme().muted_foreground)
-                            .disabled(true),
-                    )
-                    .child(note(words.get(Text::AddHostUnavailable), cx)),
-            )
     }
 
     fn sidebar_width(&self, state: &State, cx: &Context<Self>) -> Pixels {
@@ -115,12 +97,18 @@ impl MainWindow {
             words.get(Text::AddHost),
             cx,
         )
-        .tooltip(words.get(Text::AddHostUnavailable))
-        .disabled(true);
-        let bar = h_flex()
-            .justify_between()
-            .child(start)
-            .child(h_flex().flex_none().child(add_host).child(toggle));
+        .tooltip_with_action(words.get(Text::AddHost), &AddHostAction, None)
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(AddHostAction), cx));
+        let hosts = title_bar_button("hosts", MoreIcons::Monitor, words.get(Text::Hosts), cx)
+            .tooltip(words.get(Text::Hosts))
+            .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenHosts), cx));
+        let bar = h_flex().justify_between().child(start).child(
+            h_flex()
+                .flex_none()
+                .child(hosts)
+                .child(add_host)
+                .child(toggle),
+        );
         if panes.content {
             let width =
                 self.sidebar_width(state, cx) - layout::TITLE_BAR_START - layout::TITLE_BAR_END;
@@ -148,16 +136,16 @@ impl Render for MainWindow {
                         .size(px(state.sidebar_width))
                         .size_range(px(*SIDEBAR_WIDTHS.start())..px(*SIDEBAR_WIDTHS.end()))
                         .fixed()
-                        .child(Self::sidebar(&words, cx)),
+                        .child(Self::sidebar(&state, &words, cx)),
                 )
-                .child(resizable_panel().child(Self::content(&words, cx)))
+                .child(resizable_panel().child(self.content.clone()))
                 .on_resize(|sizes, _, cx| {
                     let width = sizes.read(cx).sizes()[0].as_f32();
                     app::apply(Action::ResizeSidebar(width), cx);
                 })
                 .into_any_element(),
-            Panes { sidebar: true, .. } => Self::sidebar(&words, cx).into_any_element(),
-            Panes { .. } => Self::content(&words, cx).into_any_element(),
+            Panes { sidebar: true, .. } => Self::sidebar(&state, &words, cx).into_any_element(),
+            Panes { .. } => self.content.clone().into_any_element(),
         };
 
         div()
@@ -172,7 +160,8 @@ impl Render for MainWindow {
 }
 
 fn menu_button(words: &Words, cx: &Context<MainWindow>) -> impl IntoElement + use<> {
-    let items: [(_, Box<dyn gpui_kit::Action>); 4] = [
+    let items: [(_, Box<dyn gpui_kit::Action>); 5] = [
+        (words.get(Text::AddHost), Box::new(AddHostAction)),
         (words.get(Text::OpenSettings), Box::new(OpenSettings)),
         (words.get(Text::FullScreen), Box::new(FullScreen)),
         (words.get(Text::AboutPurrdr), Box::new(OpenAbout)),
