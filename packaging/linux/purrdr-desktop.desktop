@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Purrdr
+Comment=Read, reply to and control the coding agents on your hosts
+Comment[zh_TW]=看、回覆、操作主機上的 coding agent
+Exec=purrdr-desktop
+Icon=purrdr-desktop
+Terminal=false
+Categories=Development;
+Keywords=agent;terminal;chat;
