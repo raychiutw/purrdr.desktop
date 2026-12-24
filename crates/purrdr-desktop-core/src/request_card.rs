@@ -5,7 +5,7 @@ use purrdr_relay_client as relay;
 use relay::OptionEffect;
 
 use crate::allowance::Allowance;
-use crate::clean::clean;
+use crate::clean::{clean, hides_letters, one_line};
 use crate::{Language, Typed};
 
 const LONGEST_ANSWER: usize = 2000;
@@ -154,6 +154,7 @@ pub enum Hindrance {
     OnlyInTerminal,
     Offline,
     HostTooOld,
+    Herdr,
     Changed,
 }
 
@@ -280,7 +281,7 @@ impl Asked {
         let Self::Approval(approval) = self else {
             return None;
         };
-        let note = note.map(on_one_line).filter(|note| !note.is_empty());
+        let note = note.map(one_line).filter(|note| !note.is_empty());
         if note.as_deref().is_some_and(is_too_long) {
             return None;
         }
@@ -387,7 +388,7 @@ impl ApprovalAsked {
             }
         }
         Self {
-            tool: on_one_line(&approval.tool),
+            tool: one_line(&approval.tool),
             kind: match preview.map(|preview| preview.kind) {
                 Some(relay::PreviewKind::Command) => ActionKind::Command,
                 Some(relay::PreviewKind::Path) => ActionKind::Path,
@@ -407,7 +408,7 @@ impl ApprovalAsked {
             is_all_shown,
             folder: preview
                 .and_then(|preview| preview.working_directory.as_deref())
-                .map(on_one_line)
+                .map(one_line)
                 .filter(|folder| !folder.is_empty()),
             can_allow_once: is_all_shown
                 && (!has_labels || once(OptionEffect::Allow).next().is_some()),
@@ -439,9 +440,12 @@ impl Choice {
     }
 
     fn read(option: &relay::ApprovalOption, can_explain: bool) -> Option<Self> {
+        if option.description.as_deref().is_some_and(hides_letters) {
+            return None;
+        }
         let offer = match &option.label {
             Some(label) => {
-                let shown = on_one_line(label);
+                let shown = one_line(label);
                 if shown.is_empty() || hides_letters(label) {
                     return None;
                 }
@@ -498,13 +502,13 @@ impl QuestionsAsked {
 impl QuestionAsked {
     fn read(question: &relay::Question) -> Self {
         let options = question.options.iter().map(|option| AnswerOption {
-            label: on_one_line(&option.label),
+            label: one_line(&option.label),
             description: option.description.as_deref().map(clean),
             preview: option.preview.as_deref().map(clean),
             original: option.label.clone(),
         });
         Self {
-            title: question.title.as_deref().map(on_one_line),
+            title: question.title.as_deref().map(one_line),
             text: clean(&question.text),
             options: options.collect(),
             multiple: question.multiple,
@@ -517,7 +521,7 @@ impl QuestionAsked {
     }
 
     fn reply(&self, answer: &AnswerDraft) -> Option<relay::QuestionReply> {
-        let text = on_one_line(&answer.text);
+        let text = one_line(&answer.text);
         let text = Some(text).filter(|text| !text.is_empty() && self.takes_text);
         let picked = answer.picked.iter();
         let selected: Option<Vec<_>> = picked
@@ -563,16 +567,6 @@ pub fn is_too_long(text: &str) -> bool {
     text.trim().chars().count() > LONGEST_ANSWER
 }
 
-fn on_one_line(text: &str) -> String {
-    clean(text).split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
 fn says_something(text: &str) -> bool {
     !text.trim().is_empty()
-}
-
-fn hides_letters(text: &str) -> bool {
-    let is_shown = |letter: &char| !letter.is_whitespace();
-    let kept = clean(text);
-    kept.chars().filter(is_shown).count() != text.chars().filter(is_shown).count()
 }

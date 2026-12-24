@@ -1,6 +1,7 @@
 mod support;
 
 use std::sync::atomic::Ordering::SeqCst;
+use std::time::Duration;
 
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 use purrdr_desktop_core::Action;
@@ -50,6 +51,17 @@ fn a_host_is_added_with_a_link_and_a_code(cx: &mut TestAppContext) {
         "No chats yet. Start an agent in herdr on the host, and it will appear here."
     ));
     assert_eq!(names(&screen), ["Studio Mac"]);
+}
+
+#[gpui_kit::test]
+fn a_copied_command_can_be_copied_again_after_a_moment(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let main = screen.main;
+    screen.click(main, "add-host");
+    screen.click(main, "pair-command");
+    assert_eq!(screen.find(main, "pair-command").label(), Some("Copied"));
+    screen.cx.executor().advance_clock(Duration::from_secs(3));
+    assert_eq!(screen.find(main, "pair-command").label(), Some("Copy"));
 }
 
 #[gpui_kit::test]

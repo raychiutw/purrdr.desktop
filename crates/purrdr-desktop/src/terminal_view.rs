@@ -2,6 +2,7 @@ use std::ops::Range;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::{Copy, Paste};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu};
 use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -278,13 +279,17 @@ impl TerminalView {
         self.desktop.read(cx).terminal().screen()?.selected_text()
     }
 
-    fn copy(&mut self, _: &CopyText, _: &mut Window, cx: &mut Context<Self>) {
+    pub fn has_selection(&self, cx: &App) -> bool {
+        self.selected_text(cx).is_some()
+    }
+
+    fn copy<A>(&mut self, _: &A, _: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = self.selected_text(cx) {
             cx.write_to_clipboard(ClipboardItem::new_string(text));
         }
     }
 
-    fn paste(&mut self, _: &PasteText, _: &mut Window, cx: &mut Context<Self>) {
+    fn paste<A>(&mut self, _: &A, _: &mut Window, cx: &mut Context<Self>) {
         if self.preedit.is_some() {
             return;
         }
@@ -691,8 +696,12 @@ impl Render for TerminalView {
             .py(layout::WIDE_GAP)
             .bg(rgb(TERMINAL_BACKGROUND))
             .cursor_text()
-            .on_action(cx.listener(Self::copy))
-            .on_action(cx.listener(Self::paste))
+            .on_action(cx.listener(Self::copy::<CopyText>))
+            .on_action(cx.listener(Self::copy::<Copy>))
+            .on_action(cx.listener(Self::paste::<PasteText>))
+            .when(self.is_open(cx), |screen| {
+                screen.on_action(cx.listener(Self::paste::<Paste>))
+            })
             .on_key_down(cx.listener(Self::on_key_down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_scroll(cx.listener(Self::on_scroll))

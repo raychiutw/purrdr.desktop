@@ -919,6 +919,7 @@ fn hindered(hindrance: Hindrance) -> Text {
         Hindrance::OnlyInTerminal => Text::OnlyInTerminal,
         Hindrance::Offline => Text::CannotAnswerOffline,
         Hindrance::HostTooOld => Text::UpdateToAnswer,
+        Hindrance::Herdr => Text::HerdrToAnswer,
         Hindrance::Changed => Text::WaitingForNewScreen,
     }
 }

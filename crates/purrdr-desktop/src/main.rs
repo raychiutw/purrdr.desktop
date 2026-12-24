@@ -1,24 +1,40 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 use gpui_kit::application;
-use purrdr_desktop::{Assets, reopen, start};
-use purrdr_desktop_core::{Desktop, Services};
+use purrdr_desktop::{Assets, listen_for_opening, reopen, start, system_message};
+use purrdr_desktop_core::{AlreadyOpen, Desktop, LanguageChoice, OnlyOne, Services, Text};
 
 fn main() {
-    let settings_file =
-        dirs::config_dir().map(|folder| folder.join("purrdr-desktop").join("settings.json"));
+    let system_languages: Vec<String> = sys_locale::get_locales().collect();
+    let explain = |text: Text| {
+        let language = LanguageChoice::System.language(&system_languages);
+        system_message::show(text.in_language(language));
+    };
+    let folder = dirs::config_dir().map(|folder| folder.join("purrdr-desktop"));
+    system_message::let_the_first_one_come_forward();
+    let mut only_one = match folder.as_deref().map(OnlyOne::claim).transpose() {
+        Ok(only_one) => only_one,
+        Err(AlreadyOpen::BroughtForward) => return,
+        Err(AlreadyOpen::NotAnswering) => return explain(Text::AlreadyOpen),
+    };
     let services = match Services::system() {
         Ok(services) => services,
         Err(error) => {
             eprintln!("Purrdr 開不起來:{error}");
-            return;
+            return explain(Text::CannotStart);
         }
     };
-    let desktop = Desktop::open(settings_file, sys_locale::get_locales().collect(), services);
+    let opened_again = only_one.as_mut().and_then(OnlyOne::take_opened_again);
+    let settings_file = folder.map(|folder| folder.join("settings.json"));
+    let desktop = Desktop::open(settings_file, system_languages, services);
     let app = application().with_assets(Assets);
     app.on_reopen(reopen);
     app.run(move |cx| {
         start(desktop, cx);
+        if let Some(opened_again) = opened_again {
+            listen_for_opening(opened_again, cx);
+        }
         cx.activate(true);
     });
+    drop(only_one);
 }

@@ -205,6 +205,10 @@ impl MainWindow {
 
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let terminal = self.terminal.read(cx);
+        let in_terminal = terminal.has_keyboard(window);
+        let selected = in_terminal.then(|| terminal.has_selection(cx));
+        app::show_what_can_be_copied(selected, window, cx);
         let state = self.desktop.read(cx).state().clone();
         let words = Words(state.language);
         let columns = Columns::for_width(window.viewport_size().width.as_f32());

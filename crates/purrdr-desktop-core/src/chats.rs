@@ -125,7 +125,7 @@ pub(crate) fn merged(
 fn shown(host: &Host, chat: &relay::Chat, status: relay::ChatStatus) -> Chat {
     let last = chat.last_message.as_ref();
     let status = match status {
-        _ if matches!(host.status, HostStatus::Troubled(_)) => ChatStatus::Unknown,
+        _ if !is_followed(host.status) => ChatStatus::Unknown,
         relay::ChatStatus::NeedsYou => ChatStatus::NeedsYou,
         relay::ChatStatus::Working => ChatStatus::Working,
         relay::ChatStatus::Done => ChatStatus::Done,
@@ -149,6 +149,13 @@ fn shown(host: &Host, chat: &relay::Chat, status: relay::ChatStatus) -> Chat {
     }
 }
 
+fn is_followed(status: HostStatus) -> bool {
+    matches!(
+        status,
+        HostStatus::Connecting | HostStatus::Connected | HostStatus::Reconnecting
+    )
+}
+
 pub(crate) fn keep_last_messages(chats: &mut [relay::Chat], before: &[relay::Chat]) {
     for chat in chats.iter_mut().filter(|chat| chat.last_message.is_none()) {
         let same = before
@@ -163,9 +170,6 @@ impl fmt::Debug for Chat {
         formatter
             .debug_struct("Chat")
             .field("key", &self.key)
-            .field("name", &self.name)
-            .field("host", &self.host)
-            .field("workspace", &self.workspace)
             .field("agent", &self.agent)
             .field("status", &self.status)
             .field("last_active", &self.last_active)
@@ -212,7 +216,7 @@ pub(crate) fn in_order(chats: &mut [Chat]) {
 
 pub fn told_moment(at: Timestamp, now: &ZonedDateTime, language: Language) -> String {
     let zoned = at.to_zoned_datetime(now.time_zone().clone());
-    let day = match zoned.date() == now.date() {
+    let day = match zoned.date() >= now.date() {
         true => Text::Today.in_language(language).to_owned(),
         false => told_time(at, now, language),
     };

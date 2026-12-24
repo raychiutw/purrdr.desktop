@@ -15,8 +15,8 @@ use purrdr_desktop_core::{
 
 use crate::hosts_page::HostsPage;
 use crate::parts::{
-    Words, card, heading, note, over_the_top, paw, row, sidebar, sidebar_row, title_bar,
-    title_bar_button, warning,
+    Words, card, heading, note, over_the_top, paw, row, settings_trouble, sidebar, sidebar_row,
+    title_bar, title_bar_button, warning,
 };
 use crate::{app, layout, licenses, theme};
 
@@ -258,6 +258,7 @@ impl SettingsWindow {
 
 impl Render for SettingsWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        app::show_what_can_be_copied(None, window, cx);
         let state = self.desktop.read(cx).state().clone();
         let words = Words(state.language);
         let page = match state.settings_page {
@@ -310,6 +311,11 @@ impl Render for SettingsWindow {
                             )),
                     )
                     .child(page)
+                    .children(state.settings_trouble.as_ref().map(|trouble| {
+                        div()
+                            .pt(layout::WIDE_GAP)
+                            .child(settings_trouble(trouble, &words, cx))
+                    }))
                     .when(!state.settings_saved, |page| {
                         page.child(
                             div()

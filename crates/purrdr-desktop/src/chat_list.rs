@@ -10,8 +10,8 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, Chat, ChatKey, ChatStatus, Desktop, Host, HostStatus, State, Step, Text, Token,
-    told_time,
+    Action, Chat, ChatKey, ChatStatus, Desktop, Host, HostStatus, State, Step, Text, Token, Typed,
+    one_line, told_time,
 };
 
 use crate::host_status::told;
@@ -52,7 +52,7 @@ impl ChatList {
             window,
             |this, search, event, window, cx| match event {
                 InputEvent::Change => {
-                    let typed = search.read(cx).value().to_string();
+                    let typed = Typed::new(search.read(cx).value().to_string());
                     app::apply_later(Action::SearchChats(typed), cx);
                 }
                 InputEvent::PressEnter { .. } => {
@@ -441,10 +441,6 @@ fn described(chat: &Chat, words: &Words) -> SharedString {
 
 fn place(chat: &Chat) -> String {
     format!("{} · {}", chat.host, chat.workspace)
-}
-
-fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn quiet_line(text: String, colors: Colors) -> Div {

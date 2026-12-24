@@ -4,15 +4,18 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, FontWeight, Role, Subscription, Window, div,
+    AnyElement, App, Context, Div, Entity, FontWeight, Role, SharedString, Subscription, Window,
+    div,
 };
 use purrdr_desktop_core::{
-    Action, AddingHost, Content, Desktop, HostId, PairingFailure, PairingLink, Text, Token,
-    VerificationCode,
+    Action, AddingHost, Content, Desktop, Host, HostId, HostStatus, PairingFailure, PairingLink,
+    Text, Token, VerificationCode,
 };
 
+use crate::host_status::told;
 use crate::parts::{
-    Command, PAIR, UPDATE, Words, heading, labelled, left_on_host, note, paragraph, paw, warning,
+    Command, PAIR, UPDATE, Words, heading, labelled, note, notices, paragraph, paw, try_again,
+    warning,
 };
 use crate::{app, layout, theme};
 
@@ -207,6 +210,7 @@ impl Render for AddHost {
         let words = Words(state.language);
         let page = match state.content() {
             Content::NoHost => welcome(&words, cx),
+            Content::Waiting(host) => waiting_for(host, &words, cx),
             Content::NothingSelected | Content::Chat(_) => hint(Text::ChooseAChat, &words, cx),
             Content::Guide(step) => match step {
                 AddingHost::PasteLink { not_a_link } => self.paste_link(*not_a_link, &words, cx),
@@ -218,7 +222,7 @@ impl Render for AddHost {
                 AddingHost::Failed(failure) => failed(*failure, &words, cx),
             },
         };
-        let left = self.desktop.read(cx).state().left_on_host.clone();
+        let notices = notices(state, &words, cx);
         v_flex()
             .id("content")
             .size_full()
@@ -230,7 +234,11 @@ impl Render for AddHost {
             .gap(layout::GUIDE_GAP)
             .items_center()
             .child(page.my_auto())
-            .children(left.map(|left| left_on_host(&left, &words, cx).max_w(layout::GUIDE_WIDTH)))
+            .children(
+                notices
+                    .into_iter()
+                    .map(|notice| notice.max_w(layout::GUIDE_WIDTH)),
+            )
     }
 }
 
@@ -248,6 +256,27 @@ fn hint(text: Text, words: &Words, cx: &App) -> Div {
         .max_w(layout::EMPTY_PAGE_WIDTH)
         .text_center()
         .child(note(words.get(text), cx))
+}
+
+fn waiting_for(host: &Host, words: &Words, cx: &App) -> Div {
+    let told = told(host.status);
+    let text = match host.status {
+        HostStatus::Connecting | HostStatus::Connected => Text::LoadingChats,
+        _ => told.help,
+    };
+    let text = SharedString::from(words.get(text));
+    page()
+        .max_w(layout::EMPTY_PAGE_WIDTH)
+        .text_center()
+        .child(
+            labelled("waiting-for-host", Role::Label, text.clone())
+                .text_size(layout::BODY_TEXT)
+                .text_color(cx.theme().muted_foreground)
+                .child(text),
+        )
+        .when(told.can_retry, |page| {
+            page.child(try_again("try-waited-host", host, words, cx))
+        })
 }
 
 fn welcome(words: &Words, cx: &App) -> Div {

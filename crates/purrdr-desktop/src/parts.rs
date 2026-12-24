@@ -1,3 +1,6 @@
+use std::rc::Rc;
+use std::time::Duration;
+
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use gpui_kit::component::{
@@ -5,16 +8,20 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, ClipboardItem, Div, ElementId, FontWeight, Hsla, Pixels, Role, SharedString,
-    Svg, TitlebarOptions, Window, WindowDecorations, WindowOptions, div, svg, transparent_black,
+    AnyElement, App, ClipboardItem, Div, ElementId, FocusHandle, FontWeight, Hsla, Pixels, Role,
+    SharedString, Svg, Task, TitlebarOptions, Window, WindowDecorations, WindowOptions, div, svg,
+    transparent_black,
 };
-use purrdr_desktop_core::{Action, Host, Language, LeftOnHost, Text, Token};
+use purrdr_desktop_core::{
+    Action, Host, Language, LeftOnHost, SettingsTrouble, State, Text, Token,
+};
 
 use crate::{app, assets, layout, theme};
 
 pub const PAIR: &str = "purrdr pair --wait";
 pub const UPDATE: &str = "purrdr update";
 const DEVICES: &str = "purrdr devices";
+const SHOWS_COPIED: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy)]
 pub struct Words(pub Language);
@@ -70,34 +77,127 @@ pub fn labelled(
     div().id(id).role(role).aria_label(label).test_support()
 }
 
+type TextToCopy = Rc<dyn Fn(&App) -> Option<String>>;
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum CopyLook {
+    OnHover,
+    Beside(&'static str),
+    InCommand,
+}
+
+#[derive(IntoElement, Clone)]
+pub struct CopyButton {
+    id: ElementId,
+    name: &'static str,
+    copied: &'static str,
+    look: CopyLook,
+    text: TextToCopy,
+}
+
+struct Copying {
+    focus: FocusHandle,
+    copied: Option<Task<()>>,
+}
+
+impl CopyButton {
+    pub fn new(
+        id: impl Into<ElementId>,
+        name: Text,
+        look: CopyLook,
+        words: &Words,
+        text: impl Fn(&App) -> Option<String> + 'static,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            name: words.get(name),
+            copied: words.get(Text::Copied),
+            look,
+            text: Rc::new(text),
+        }
+    }
+}
+
+impl RenderOnce for CopyButton {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let state = window.use_keyed_state(self.id.clone(), cx, |_, cx| Copying {
+            focus: cx.focus_handle(),
+            copied: None,
+        });
+        let focus = state.read(cx).focus.clone();
+        let reached = focus.is_focused(window) && window.last_input_was_keyboard();
+        let copied = state.read(cx).copied.is_some();
+        let said = |name| if copied { self.copied } else { name };
+        let name = said(self.name);
+        let text = self.text;
+        let button = Button::new(self.id)
+            .track_focus(&focus)
+            .flex_none()
+            .icon(if copied {
+                IconName::Check
+            } else {
+                IconName::Copy
+            })
+            .accessibility_label(name)
+            .on_click(move |_, _, cx| {
+                let Some(text) = text(cx) else {
+                    return;
+                };
+                cx.write_to_clipboard(ClipboardItem::new_string(text));
+                state.update(cx, |state, cx| {
+                    let shown = cx.background_executor().timer(SHOWS_COPIED);
+                    state.copied = Some(cx.spawn(async move |state, cx| {
+                        shown.await;
+                        state
+                            .update(cx, |state, cx| {
+                                state.copied = None;
+                                cx.notify();
+                            })
+                            .ok();
+                    }));
+                    cx.notify();
+                });
+            });
+        let button = match self.look {
+            CopyLook::OnHover => button
+                .ghost()
+                .small()
+                .text_color(cx.theme().muted_foreground)
+                .tooltip(name)
+                .when(!reached, |button| {
+                    button
+                        .opacity(0.)
+                        .group_hover("message", |button| button.opacity(1.))
+                }),
+            CopyLook::Beside(label) => button
+                .ghost()
+                .small()
+                .text_color(theme::color(Token::AccentText, cx))
+                .label(said(label)),
+            CopyLook::InCommand => button.secondary().label(name),
+        };
+        div().flex_none().child(button)
+    }
+}
+
 #[derive(IntoElement)]
 pub struct Command {
-    id: &'static str,
     line: &'static str,
-    copy: &'static str,
-    copied: &'static str,
+    copy: CopyButton,
 }
 
 impl Command {
     pub fn new(id: &'static str, line: &'static str, words: &Words) -> Self {
+        let text = move |_: &App| Some(line.to_owned());
         Self {
-            id,
             line,
-            copy: words.get(Text::Copy),
-            copied: words.get(Text::Copied),
+            copy: CopyButton::new(id, Text::Copy, CopyLook::InCommand, words, text),
         }
     }
 }
 
 impl RenderOnce for Command {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let copied = window.use_keyed_state(self.id, cx, |_, _| false);
-        let (icon, label) = if *copied.read(cx) {
-            (IconName::Check, self.copied)
-        } else {
-            (IconName::Copy, self.copy)
-        };
-        let line = self.line;
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         h_flex()
             .w_full()
             .justify_between()
@@ -112,23 +212,27 @@ impl RenderOnce for Command {
                 div()
                     .min_w_0()
                     .font_family(cx.theme().mono_font_family.clone())
-                    .child(paragraph(line)),
+                    .child(paragraph(self.line)),
             )
-            .child(
-                Button::new(self.id)
-                    .secondary()
-                    .flex_none()
-                    .icon(icon)
-                    .label(label)
-                    .on_click(move |_, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(line.into()));
-                        copied.update(cx, |copied, cx| {
-                            *copied = true;
-                            cx.notify();
-                        });
-                    }),
-            )
+            .child(self.copy)
     }
+}
+
+pub fn notices(state: &State, words: &Words, cx: &App) -> Vec<Div> {
+    let trouble = state.settings_trouble.as_ref();
+    let left = state.left_on_host.as_ref();
+    let trouble = trouble.map(|trouble| settings_trouble(trouble, words, cx));
+    let left = left.map(|left| left_on_host(left, words, cx));
+    trouble.into_iter().chain(left).collect()
+}
+
+pub fn settings_trouble(trouble: &SettingsTrouble, words: &Words, cx: &App) -> Div {
+    let text = match trouble {
+        SettingsTrouble::Damaged { kept_as } => words.about(Text::SettingsDamaged, kept_as),
+        SettingsTrouble::Unreadable => words.get(Text::SettingsUnreadable).to_owned(),
+    };
+    let (id, dismiss) = ("dismiss-settings-trouble", Action::DismissSettingsTrouble);
+    notice(&text, None, id, dismiss, words, cx)
 }
 
 pub fn left_on_host(left: &LeftOnHost, words: &Words, cx: &App) -> Div {
@@ -136,6 +240,19 @@ pub fn left_on_host(left: &LeftOnHost, words: &Words, cx: &App) -> Div {
         Some(name) => words.about(Text::HostMayRemember, name),
         None => words.get(Text::SomeHostMayRemember).to_owned(),
     };
+    let command = Command::new("devices-command", DEVICES, words);
+    let (id, dismiss) = ("dismiss-left-on-host", Action::DismissLeftOnHost);
+    notice(&text, Some(command), id, dismiss, words, cx)
+}
+
+fn notice(
+    text: &str,
+    command: Option<Command>,
+    id: &'static str,
+    dismiss: Action,
+    words: &Words,
+    cx: &App,
+) -> Div {
     v_flex()
         .w_full()
         .flex_none()
@@ -145,14 +262,14 @@ pub fn left_on_host(left: &LeftOnHost, words: &Words, cx: &App) -> Div {
         .border_1()
         .border_color(cx.theme().border)
         .bg(cx.theme().group_box)
-        .child(paragraph(&text))
-        .child(Command::new("devices-command", DEVICES, words))
+        .child(paragraph(text))
+        .children(command)
         .child(
             h_flex().justify_end().child(
-                Button::new("dismiss-left-on-host")
+                Button::new(id)
                     .outline()
                     .label(words.get(Text::GotIt))
-                    .on_click(|_, _, cx| app::apply_later(Action::DismissLeftOnHost, cx)),
+                    .on_click(move |_, _, cx| app::apply_later(dismiss.clone(), cx)),
             ),
         )
 }

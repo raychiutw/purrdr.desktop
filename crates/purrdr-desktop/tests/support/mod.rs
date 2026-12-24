@@ -1,9 +1,11 @@
 #![allow(dead_code)]
 
+use std::time::Duration;
+
 use gpui_kit::test::{ElementSnapshot, TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, ClipboardItem, ElementId, TestAppContext, Window, px,
-    size,
+    AnyWindowHandle, App, AppContext as _, ClipboardItem, ElementId, MouseMoveEvent, PlatformInput,
+    TestAppContext, Window, px, size,
 };
 use purrdr_desktop::start;
 use purrdr_desktop_core::{Action, Desktop};
@@ -95,6 +97,7 @@ impl<'a> Screen<'a> {
     }
 
     pub fn saved(&self) -> Desktop {
+        self.computer.wait(Duration::from_secs(1));
         self.computer.open("en-US")
     }
 
@@ -133,7 +136,19 @@ impl<'a> Screen<'a> {
         self.step(window, |window, cx| window.click(id, cx));
     }
 
+    fn point_at(&mut self, window: AnyWindowHandle, label: &str) {
+        self.step(window, |window, cx| {
+            let position = window.find_by_label(label).bounds().center();
+            let moved = MouseMoveEvent {
+                position,
+                ..Default::default()
+            };
+            window.dispatch_event(PlatformInput::MouseMove(moved), cx);
+        });
+    }
+
     pub fn click_label(&mut self, window: AnyWindowHandle, label: &str) {
+        self.point_at(window, label);
         self.step(window, |window, cx| {
             let found = window.find_by_label(label);
             let id = found.path().last().expect("元件有識別碼").clone();
@@ -169,5 +184,35 @@ impl<'a> Screen<'a> {
         self.step(window, |window, _| {
             window.try_find_by_label(label).is_some()
         })
+    }
+
+    #[cfg(target_os = "macos")]
+    fn menu_item(&mut self, wanted: &str) -> Option<(Box<dyn gpui_kit::Action>, bool)> {
+        self.cx.run_until_parked();
+        let menus = self.cx.update(|cx| cx.get_menus()).expect("選單列");
+        let items = menus.into_iter().flat_map(|menu| menu.items);
+        items.into_iter().find_map(|item| match item {
+            gpui_kit::OwnedMenuItem::Action {
+                name,
+                action,
+                disabled,
+                ..
+            } if name == wanted => Some((action, !disabled)),
+            _ => None,
+        })
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn can_choose(&mut self, wanted: &str) -> bool {
+        let (action, enabled) = self.menu_item(wanted).expect("選單項目");
+        enabled && self.cx.update(|cx| cx.is_action_available(&*action))
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn choose(&mut self, wanted: &str) {
+        assert!(self.can_choose(wanted), "{wanted} 不能用");
+        let (action, _) = self.menu_item(wanted).expect("選單項目");
+        self.cx.update(|cx| cx.dispatch_action(&*action));
+        self.settle();
     }
 }

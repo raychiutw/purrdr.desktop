@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::{Range, RangeInclusive};
 use std::path::PathBuf;
 use std::sync::Weak;
@@ -11,17 +11,18 @@ use crate::chats::{found, keep_last_messages, merged};
 use crate::conversation::Conversation;
 use crate::hosts::host_name;
 use crate::outbox::Outbox;
-use crate::requests::{Answering, ChatPlace, Requests};
+use crate::requests::{ChatPlace, Requests};
 use crate::services::{Event, Progress, Reach, Reporter};
 use crate::settings::Settings;
+use crate::settings_file::{self, Keeper, Opened};
 use crate::terminal::TerminalPlace;
 use crate::watch::{News, ToRead, Watching};
 use crate::{
     AddingHost, AppearanceChoice, Blocked, Chat, ChatKey, ChatStatus, ChatTerminal, Columns,
     Composer, ConversationPhase, Host, HostId, HostStatus, HostTrouble, Language, LanguageChoice,
     LeftOnHost, LookElsewhere, OutgoingId, PairingFailure, PairingLink, Panes, Place, RequestAct,
-    RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage, Step, TerminalSize,
-    TerminalStatus, Text, Typed, Update, Updates, WindowPlacement,
+    RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step,
+    TerminalSize, TerminalStatus, Text, Typed, Update, Updates, WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -45,13 +46,14 @@ pub enum Action {
     RenameHost(HostId, String),
     RemoveHost(HostId),
     TryHostAgain(HostId),
-    SearchChats(String),
+    SearchChats(Typed),
     TogglePin(ChatKey),
     OpenChat(ChatKey),
     OpenSelectedChat,
     MoveSelection(Step),
     StepChat(Step),
     DismissLeftOnHost,
+    DismissSettingsTrouble,
     LoadOlderMessages,
     ToggleSteps(RowId),
     LeaveAt(ChatKey, Option<Place>),
@@ -80,11 +82,13 @@ pub struct State {
     pub sidebar_width: f32,
     pub settings_page: SettingsPage,
     pub settings_saved: bool,
+    pub settings_trouble: Option<SettingsTrouble>,
     pub hosts: Vec<Host>,
     pub adding_host: Option<AddingHost>,
     pub left_on_host: Option<LeftOnHost>,
     chats: Vec<Chat>,
-    search: String,
+    search: Typed,
+    hosts_read: HashSet<HostId>,
     pinned: Vec<ChatKey>,
     selected: Option<ChatKey>,
     conversation: Conversation,
@@ -103,21 +107,21 @@ pub struct State {
 
 impl State {
     pub fn is_searching(&self) -> bool {
-        !self.search.trim().is_empty()
+        !self.search().trim().is_empty()
     }
 
     pub fn search(&self) -> &str {
-        &self.search
+        self.search.text()
     }
 
     pub fn found_in(&self, name: &str) -> Vec<Range<usize>> {
-        found(&self.search, name)
+        found(self.search(), name)
     }
 
     pub fn listed_chats(&self) -> Vec<&Chat> {
         let chats = self.chats.iter();
         if self.is_searching() {
-            return chats.filter(|chat| chat.matches(&self.search)).collect();
+            return chats.filter(|chat| chat.matches(self.search())).collect();
         }
         chats.filter(|chat| !self.is_pinned(&chat.key)).collect()
     }
@@ -153,7 +157,9 @@ impl State {
             (Some(adding), _) if !self.guide_behind => Content::Guide(adding),
             _ if self.hosts.is_empty() => Content::NoHost,
             (_, Some(chat)) => Content::Chat(chat),
-            (_, None) => Content::NothingSelected,
+            (_, None) => self
+                .waited_host()
+                .map_or(Content::NothingSelected, Content::Waiting),
         }
     }
 
@@ -183,6 +189,12 @@ impl State {
 
     pub fn look_elsewhere(&self) -> Option<LookElsewhere> {
         self.look_elsewhere
+    }
+
+    fn waited_host(&self) -> Option<&Host> {
+        let host = &self.selected.as_ref()?.host;
+        let mut hosts = self.hosts.iter();
+        hosts.find(|kept| kept.id == *host && !self.hosts_read.contains(host))
     }
 
     fn has_nothing_open(&self) -> bool {
@@ -216,6 +228,7 @@ pub enum Content<'a> {
     NoHost,
     Guide(&'a AddingHost),
     NothingSelected,
+    Waiting(&'a Host),
     Chat(&'a Chat),
 }
 
@@ -225,8 +238,14 @@ struct HostLine {
     lost: bool,
 }
 
+impl HostLine {
+    fn is_up(&self) -> bool {
+        !self.lost && self.connection.strong_count() > 0
+    }
+}
+
 pub struct Desktop {
-    settings_file: Option<PathBuf>,
+    keeper: Keeper,
     system_languages: Vec<String>,
     state: State,
     services: Services,
@@ -250,10 +269,12 @@ impl Desktop {
         system_languages: Vec<String>,
         services: Services,
     ) -> Self {
-        let settings = settings_file
-            .as_deref()
-            .map(Settings::load)
-            .unwrap_or_default();
+        let opened = settings_file.as_deref().map(settings_file::open);
+        let Opened {
+            settings,
+            trouble,
+            may_write,
+        } = opened.unwrap_or_default();
         let mut state = State {
             language_choice: settings.language,
             language: settings.language.language(&system_languages),
@@ -262,11 +283,13 @@ impl Desktop {
             sidebar_width: sidebar_width(settings.sidebar_width.unwrap_or(DEFAULT_SIDEBAR_WIDTH)),
             settings_page: settings.settings_page,
             settings_saved: true,
+            settings_trouble: trouble,
             hosts: settings.hosts,
             adding_host: None,
             left_on_host: None,
             chats: Vec::new(),
-            search: String::new(),
+            search: Typed::default(),
+            hosts_read: HashSet::new(),
             pinned: settings.pinned_chats,
             selected: settings.open_chat.clone(),
             conversation: Conversation::of(None, settings.place),
@@ -286,8 +309,13 @@ impl Desktop {
         let (reporter, updates) = mpsc::unbounded_channel();
         let reporter = Reporter(reporter);
         let hosts: Vec<_> = state.hosts.iter().map(|host| host.id.clone()).collect();
+        let keeper = Keeper::new(
+            settings_file.filter(|_| may_write),
+            services.handle.clone(),
+            reporter.clone(),
+        );
         let mut desktop = Self {
-            settings_file,
+            keeper,
             system_languages,
             state,
             services,
@@ -319,6 +347,10 @@ impl Desktop {
 
     pub fn state(&self) -> &State {
         &self.state
+    }
+
+    pub fn finish_saving(&mut self) {
+        self.state.settings_saved = self.keeper.finish();
     }
 
     pub fn terminal(&self) -> &ChatTerminal {
@@ -440,6 +472,12 @@ impl Desktop {
                 self.state.left_on_host = None;
                 return;
             }
+            Action::DismissSettingsTrouble => {
+                let trouble = self.state.settings_trouble.take();
+                if !matches!(trouble, Some(SettingsTrouble::Damaged { .. })) {
+                    return;
+                }
+            }
             Action::LoadOlderMessages => {
                 if self.state.conversation.wants_older() {
                     self.ask(ToRead::Older);
@@ -476,7 +514,7 @@ impl Desktop {
                 return self.send_next(&chat);
             }
         }
-        self.state.settings_saved = self.save();
+        self.save();
     }
 
     pub fn receive(&mut self, update: Update) {
@@ -488,6 +526,7 @@ impl Desktop {
 
     fn take_in(&mut self, event: Event) {
         match event {
+            Event::SettingsWritten => self.state.settings_saved = self.keeper.is_saved(),
             Event::Terminal(number, news) => self.terminal.heard(number, news),
             Event::Request(news) => {
                 self.requests.heard(news);
@@ -537,6 +576,7 @@ impl Desktop {
                 };
                 let host = self.state.hosts.remove(index);
                 self.known_chats.remove(&host.id);
+                self.state.hosts_read.remove(&host.id);
                 self.requests.forget(&host.id);
                 self.outboxes.retain(|chat, _| chat.host != host.id);
                 self.state.pinned.retain(|chat| chat.host != host.id);
@@ -557,12 +597,13 @@ impl Desktop {
                 {
                     self.state.adding_host = None;
                 }
-                self.state.settings_saved = self.save();
+                self.state.settings_saved = self.keeper.now(self.settings());
             }
             Event::Removed(host, Err(_)) => {
                 if let Some(host) = self.host(&host) {
                     host.status = HostStatus::NotRemoved;
                 }
+                self.show_chats();
             }
         }
     }
@@ -604,9 +645,10 @@ impl Desktop {
                     name: self.unused_name(),
                     status: HostStatus::Connecting,
                 });
-                self.state.settings_saved = self.save();
+                self.state.settings_saved = self.keeper.now(self.settings());
                 if !self.state.settings_saved {
                     self.state.hosts.pop();
+                    self.save();
                     let attempt = self.attempt;
                     self.start(|reach, reporter| reach.undo(attempt, host, reporter));
                     return;
@@ -674,6 +716,7 @@ impl Desktop {
             }
         }
         self.start(|reach, reporter| reach.remove(host, reporter));
+        self.show_chats();
     }
 
     fn try_again(&mut self, id: HostId) {
@@ -723,6 +766,7 @@ impl Desktop {
                 let before = self.known_chats.remove(&id).unwrap_or_default();
                 keep_last_messages(&mut chats, &before);
                 self.requests.follow(&id, &chats);
+                self.state.hosts_read.insert(id.clone());
                 self.known_chats.insert(id, chats);
                 self.show_chats();
                 let is = self.status_here();
@@ -870,9 +914,9 @@ impl Desktop {
     }
 
     fn act_on_request(&mut self, key: RequestKey, act: RequestAct) {
-        let answering = self.chat_place().map(|place| self.answering(&place.host));
-        let writes = act.is_writing();
-        if !writes && !matches!(answering, Some(Answering::Up)) {
+        let selected = self.state.selected.as_ref();
+        let may_answer = selected.is_some_and(|chat| self.blocked(chat).is_none());
+        if !act.is_writing() && !may_answer {
             return;
         }
         let Some(answer) = self.requests.act(key, act) else {
@@ -894,25 +938,15 @@ impl Desktop {
         })
     }
 
-    fn answering(&self, host: &HostId) -> Answering {
-        match self.connections.get(host) {
-            Some(line) if line.lost || line.connection.strong_count() == 0 => Answering::Down,
-            Some(line) if line.read_only => Answering::ReadOnly,
-            Some(_) => Answering::Up,
-            None => Answering::Down,
-        }
-    }
-
     fn keep_requests(&mut self) {
         let place = self.chat_place();
         let in_view = matches!(self.state.content(), Content::Chat(_)) && !self.state.in_terminal;
         let looked_at = place.as_ref().filter(|_| in_view);
         self.requests.look(looked_at, !self.state.sidebar_in_front);
         let place = place.as_ref();
-        let line = place.map(|place| self.answering(&place.host));
-        self.state.request = place
-            .zip(line)
-            .and_then(|(place, line)| self.requests.card(place, &line));
+        let selected = self.state.selected.as_ref();
+        let blocked = selected.and_then(|chat| self.blocked(chat));
+        self.state.request = place.and_then(|place| self.requests.card(place, blocked));
         self.state.request_notices = place
             .map(|place| self.requests.notices(place))
             .unwrap_or_default();
@@ -931,10 +965,12 @@ impl Desktop {
     }
 
     fn terminal_place(&self, chat: &ChatKey) -> Option<TerminalPlace> {
-        let line = self.connections.get(&chat.host)?;
-        let target = self.known_chat(chat)?.id.clone();
-        (line.connection.strong_count() > 0).then(|| TerminalPlace {
-            target,
+        let line = self
+            .connections
+            .get(&chat.host)
+            .filter(|line| line.is_up())?;
+        Some(TerminalPlace {
+            target: self.known_chat(chat)?.id.clone(),
             connection: line.connection.clone(),
         })
     }
@@ -999,11 +1035,7 @@ impl Desktop {
             Some(HostStatus::Troubled(
                 HostTrouble::HerdrMissing | HostTrouble::HerdrStopped | HostTrouble::HerdrFailed,
             )) => Some(Blocked::Herdr),
-            Some(HostStatus::Connected)
-                if line.is_some_and(|line| !line.lost && line.connection.strong_count() > 0) =>
-            {
-                None
-            }
+            Some(HostStatus::Connected) if line.is_some_and(HostLine::is_up) => None,
             _ => Some(Blocked::Offline),
         }
     }
@@ -1079,8 +1111,13 @@ impl Desktop {
         self.services.handle.spawn(work);
     }
 
-    fn save(&self) -> bool {
-        let settings = Settings {
+    fn save(&mut self) {
+        self.keeper.later(self.settings());
+        self.state.settings_saved = self.keeper.is_saved();
+    }
+
+    fn settings(&self) -> Settings {
+        Settings {
             language: self.state.language_choice,
             appearance: self.state.appearance,
             window: self.state.window.clone(),
@@ -1091,10 +1128,13 @@ impl Desktop {
             pinned_chats: self.state.pinned.clone(),
             open_chat: self.state.selected.clone(),
             place: self.state.conversation.place.clone(),
-        };
-        self.settings_file
-            .as_deref()
-            .is_some_and(|file| settings.save(file).is_ok())
+        }
+    }
+}
+
+impl Drop for Desktop {
+    fn drop(&mut self) {
+        self.keeper.finish();
     }
 }
 

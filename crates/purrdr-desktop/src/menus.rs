@@ -1,5 +1,5 @@
-use gpui_kit::component::input::MoveEnd;
-use gpui_kit::{App, KeyBinding, Menu, MenuItem, NoAction, SystemMenuType, actions};
+use gpui_kit::component::input::{Copy, Cut, MoveEnd, Paste, Redo, SelectAll, Undo};
+use gpui_kit::{App, KeyBinding, Menu, MenuItem, NoAction, OsAction, SystemMenuType, actions};
 use purrdr_desktop_core::{Content, Language, State, Text};
 
 use crate::terminal_view::CONTEXT as TERMINAL;
@@ -23,6 +23,7 @@ actions!(
         NextField,
         OpenAbout,
         OpenChat,
+        OpenHelp,
         OpenHosts,
         OpenSettings,
         PageDown,
@@ -31,6 +32,7 @@ actions!(
         PreviousChat,
         PreviousField,
         Quit,
+        ReportProblem,
         SearchChats,
         ShowAll,
         TogglePin,
@@ -173,7 +175,7 @@ impl Chats {
     }
 }
 
-pub fn show(language: Language, chats: Chats, in_front: InFront, cx: &mut App) {
+pub fn show(language: Language, chats: Chats, in_front: InFront, can_copy: bool, cx: &mut App) {
     let no_window = matches!(in_front, InFront::Nothing);
     let settings = matches!(in_front, InFront::Settings);
     let not_main = !matches!(in_front, InFront::Main);
@@ -200,6 +202,15 @@ pub fn show(language: Language, chats: Chats, in_front: InFront, cx: &mut App) {
             MenuItem::separator(),
             MenuItem::action(name(Text::CloseWindow), CloseWindow).disabled(no_window),
         ]),
+        Menu::new(name(Text::EditMenu)).items([
+            MenuItem::os_action(name(Text::Undo), Undo, OsAction::Undo),
+            MenuItem::os_action(name(Text::Redo), Redo, OsAction::Redo),
+            MenuItem::separator(),
+            MenuItem::os_action(name(Text::Cut), Cut, OsAction::Cut),
+            MenuItem::os_action(name(Text::Copy), Copy, OsAction::Copy).disabled(!can_copy),
+            MenuItem::os_action(name(Text::Paste), Paste, OsAction::Paste),
+            MenuItem::os_action(name(Text::SelectAll), SelectAll, OsAction::SelectAll),
+        ]),
         Menu::new(name(Text::ViewMenu)).items([
             MenuItem::action(name(Text::ToggleSidebar), ToggleSidebar).disabled(no_window),
             MenuItem::action(name(Text::FullScreen), FullScreen).disabled(not_main),
@@ -218,6 +229,10 @@ pub fn show(language: Language, chats: Chats, in_front: InFront, cx: &mut App) {
         Menu::new(name(Text::WindowMenu)).items([
             MenuItem::action(name(Text::Minimize), Minimize).disabled(not_main),
             MenuItem::action(name(Text::Zoom), Zoom).disabled(not_main),
+        ]),
+        Menu::new(name(Text::HelpMenu)).items([
+            MenuItem::action(name(Text::PurrdrHelp), OpenHelp),
+            MenuItem::action(name(Text::ReportProblem), ReportProblem),
         ]),
     ]);
 }

@@ -14,6 +14,8 @@ use crate::terminal_colors::cell_colors;
 const HISTORY: usize = 10_000;
 const FEWEST_COLUMNS: u16 = 2;
 const FEWEST_ROWS: u16 = 1;
+pub(crate) const MOST_COLUMNS: u16 = 500;
+pub(crate) const MOST_ROWS: u16 = 200;
 const CLEAR_SCREEN: &[u8] = b"\x1b[2J";
 
 #[derive(Clone, PartialEq, Eq)]
@@ -103,8 +105,8 @@ struct Size(TerminalSize);
 impl Size {
     fn new(size: TerminalSize) -> Self {
         Self(TerminalSize {
-            columns: size.columns.max(FEWEST_COLUMNS),
-            rows: size.rows.max(FEWEST_ROWS),
+            columns: size.columns.clamp(FEWEST_COLUMNS, MOST_COLUMNS),
+            rows: size.rows.clamp(FEWEST_ROWS, MOST_ROWS),
         })
     }
 }

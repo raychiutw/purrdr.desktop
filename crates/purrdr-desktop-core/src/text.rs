@@ -83,10 +83,6 @@ texts! {
         en: "Back",
         zh_hant: "返回",
     }
-    Settings {
-        en: "Settings",
-        zh_hant: "設定",
-    }
     General {
         en: "General",
         zh_hant: "一般",
@@ -158,6 +154,38 @@ texts! {
     Quit {
         en: "Quit Purrdr",
         zh_hant: "結束 Purrdr",
+    }
+    EditMenu {
+        en: "Edit",
+        zh_hant: "編輯",
+    }
+    Undo {
+        en: "Undo",
+        zh_hant: "復原",
+    }
+    Redo {
+        en: "Redo",
+        zh_hant: "重做",
+    }
+    Cut {
+        en: "Cut",
+        zh_hant: "剪下",
+    }
+    SelectAll {
+        en: "Select All",
+        zh_hant: "全選",
+    }
+    HelpMenu {
+        en: "Help",
+        zh_hant: "輔助說明",
+    }
+    PurrdrHelp {
+        en: "Purrdr Help",
+        zh_hant: "使用說明",
+    }
+    ReportProblem {
+        en: "Report a Problem",
+        zh_hant: "回報問題",
     }
     FileMenu {
         en: "File",
@@ -382,6 +410,26 @@ texts! {
     SomeHostMayRemember {
         en: "The host you stopped adding may still list this computer. To check, run this on the host. If you see this computer, run purrdr revoke followed by its ID.",
         zh_hant: "剛才取消加入的主機，裝置清單可能還留著這台電腦。要確認的話，請在主機執行這個指令；看到這台電腦時，再執行 purrdr revoke 加上它的 ID。",
+    }
+    SettingsDamaged {
+        en: "Some of your settings couldn't be read, so Purrdr is using its defaults for them. The original file was kept in the settings folder as {name}. If a host is missing, add it again.",
+        zh_hant: "有些設定讀不出來，先改用預設值。原本的檔案已經留在設定資料夾，檔名是 {name}。如果少了主機，請重新加入。",
+    }
+    SettingsUnreadable {
+        en: "Your settings couldn't be read. To keep them safe, changes you make now won't be saved. Quit Purrdr and open it again.",
+        zh_hant: "讀不到你的設定。為了不弄丟原本的內容，這次的更改不會存起來。請結束 Purrdr 再重新打開。",
+    }
+    AlreadyOpen {
+        en: "Purrdr is already open. Look for its window. If you can't find it, quit Purrdr and open it again.",
+        zh_hant: "Purrdr 已經開著。請找一下它的視窗；找不到的話，先結束 Purrdr 再重新打開。",
+    }
+    CannotStart {
+        en: "Purrdr couldn't open. Close some other apps and try again. If that doesn't help, restart your computer.",
+        zh_hant: "Purrdr 打不開。請關掉一些其他程式再試一次；還是不行的話，請重新啟動電腦。",
+    }
+    CannotOpenWindow {
+        en: "Purrdr couldn't open its window. Restart your computer and try again.",
+        zh_hant: "Purrdr 開不了視窗。請重新啟動電腦，再試一次。",
     }
     GotIt {
         en: "Got It",
@@ -1038,6 +1086,10 @@ texts! {
     CannotAnswerOffline {
         en: "You can answer once the host is connected again.",
         zh_hant: "連上主機之後就能回答。",
+    }
+    HerdrToAnswer {
+        en: "You can answer once herdr is running on the host.",
+        zh_hant: "主機上的 herdr 執行後，就能回答。",
     }
     UpdateToAnswer {
         en: "To answer here, update Purrdr on the host. Run this command there:",

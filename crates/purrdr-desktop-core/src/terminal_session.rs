@@ -9,6 +9,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time::{Instant, sleep_until};
 
 use crate::services::{Event, Reporter};
+use crate::terminal_screen::{MOST_COLUMNS, MOST_ROWS};
 use crate::{HostTrouble, TerminalEnd, TerminalScreen};
 
 const SIZE_SETTLES: Duration = Duration::from_millis(250);
@@ -148,6 +149,11 @@ impl Attachment {
                     self.tell(TerminalNews::Changed(permit));
                 }
                 event = terminal.next() => match event {
+                    Some(
+                        TerminalEvent::Replay { size, .. } | TerminalEvent::Output { size, .. },
+                    ) if size.columns > MOST_COLUMNS || size.rows > MOST_ROWS => {
+                        return Left::Ended(TerminalEnd::Interrupted);
+                    }
                     Some(TerminalEvent::Replay { size, bytes, .. }) => {
                         let remembered = TerminalScreen::remembered(size, &bytes);
                         *self.screen.lock() = remembered;

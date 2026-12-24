@@ -1,6 +1,5 @@
 use std::collections::HashMap;
 use std::ops::Range;
-use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui_kit::base::SelectableText;
@@ -12,9 +11,9 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, ClipboardItem, Context, Div, ElementId, Entity, FocusHandle, FollowMode,
-    FontWeight, HighlightStyle, ListAlignment, ListOffset, ListState, Overflow, Pixels, Role,
-    SharedString, StyleRefinement, Window, div, list, px, transparent_black,
+    AnyElement, App, Context, Div, ElementId, Entity, FocusHandle, FollowMode, FontWeight,
+    HighlightStyle, ListAlignment, ListOffset, ListState, Overflow, Pixels, Role, SharedString,
+    StyleRefinement, Window, div, list, px, transparent_black,
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
@@ -26,7 +25,9 @@ use purrdr_desktop_core::{
 use crate::composer::Composer;
 use crate::host_status::told;
 use crate::outgoing_view::outgoing;
-use crate::parts::{Command, UPDATE, Words, labelled, left_on_host, note, try_again};
+use crate::parts::{
+    Command, CopyButton, CopyLook, UPDATE, Words, labelled, note, notices, try_again,
+};
 use crate::request_view::RequestView;
 use crate::{app, layout, theme};
 
@@ -319,16 +320,12 @@ impl ConversationView {
 
     fn copy_message(&self, row: &RowId, id: &SharedString, words: &Words) -> CopyButton {
         let (desktop, row) = (self.desktop.clone(), row.clone());
-        CopyButton {
-            id: part(id, "copy-message"),
-            name: words.get(Text::CopyMessage),
-            copied: words.get(Text::Copied),
-            label: None,
-            text: Rc::new(move |cx| {
-                let conversation = desktop.read(cx).state().conversation();
-                conversation.message(&row).map(str::to_owned)
-            }),
-        }
+        let text = move |cx: &App| {
+            let conversation = desktop.read(cx).state().conversation();
+            conversation.message(&row).map(str::to_owned)
+        };
+        let id = part(id, "copy-message");
+        CopyButton::new(id, Text::CopyMessage, CopyLook::OnHover, words, text)
     }
 
     fn center(&self, state: &State, words: &Words, cx: &App) -> Option<AnyElement> {
@@ -417,7 +414,7 @@ impl Render for ConversationView {
             Some(center) => center,
             None => self.messages(&words, cx),
         };
-        let left = state.left_on_host.as_ref();
+        let notices = notices(&state, &words, cx);
         let loading_older = state.conversation().loading_older && !self.rows.is_empty();
         let near_start = self.list.logical_scroll_top().item_ix < NEAR_THE_START;
         v_flex()
@@ -433,14 +430,14 @@ impl Render for ConversationView {
                     .border_color(cx.theme().border),
             )
             .children(banner(&state, &words, cx))
-            .children(left.map(|left| {
+            .children(notices.into_iter().map(|notice| {
                 div()
                     .flex_none()
                     .w_full()
                     .max_w(layout::GUIDE_WIDTH)
                     .mx_auto()
                     .pt(layout::MESSAGE_GAP)
-                    .child(left_on_host(left, &words, cx))
+                    .child(notice)
             }))
             .child(
                 div()
@@ -635,13 +632,13 @@ fn code_card(code: &Code, id: &SharedString, words: &Words, cx: &App) -> AnyElem
                         .text_color(cx.theme().muted_foreground)
                         .child(name),
                 )
-                .child(CopyButton {
-                    id: part(id, "copy-code"),
-                    name: words.get(Text::CopyCode),
-                    copied: words.get(Text::Copied),
-                    label: Some(words.get(Text::Copy)),
-                    text: Rc::new(move |_| Some(text.clone())),
-                }),
+                .child(CopyButton::new(
+                    part(id, "copy-code"),
+                    Text::CopyCode,
+                    CopyLook::Beside(words.get(Text::Copy)),
+                    words,
+                    move |_| Some(text.clone()),
+                )),
         )
         .child(source_text(id, source, cx))
         .into_any_element()
@@ -817,63 +814,5 @@ fn table_style(cx: &App) -> TextViewStyle {
             .pr(layout::WIDE_GAP)
             .py(layout::TABLE_CELL_TOP),
         ..prose_style(cx)
-    }
-}
-
-type TextToCopy = Rc<dyn Fn(&App) -> Option<String>>;
-
-#[derive(IntoElement, Clone)]
-struct CopyButton {
-    id: ElementId,
-    name: &'static str,
-    copied: &'static str,
-    label: Option<&'static str>,
-    text: TextToCopy,
-}
-
-impl RenderOnce for CopyButton {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let copied = window.use_keyed_state(self.id.clone(), cx, |_, _| false);
-        let (icon, name) = if *copied.read(cx) {
-            (IconName::Check, self.copied)
-        } else {
-            (IconName::Copy, self.name)
-        };
-        let is_quiet = self.label.is_none();
-        let color = match is_quiet {
-            true => cx.theme().muted_foreground,
-            false => theme::color(Token::AccentText, cx),
-        };
-        let label = self.label.map(|label| match *copied.read(cx) {
-            true => self.copied,
-            false => label,
-        });
-        let text = self.text;
-        let button = Button::new(self.id)
-            .ghost()
-            .small()
-            .flex_none()
-            .icon(icon)
-            .text_color(color)
-            .accessibility_label(name)
-            .when_some(label, |button, label| button.label(label))
-            .when(is_quiet, |button| button.tooltip(name))
-            .on_click(move |_, _, cx| {
-                let Some(text) = text(cx) else {
-                    return;
-                };
-                cx.write_to_clipboard(ClipboardItem::new_string(text));
-                copied.update(cx, |copied, cx| {
-                    *copied = true;
-                    cx.notify();
-                });
-            });
-        div()
-            .flex_none()
-            .when(is_quiet, |this| {
-                this.opacity(0.)
-                    .group_hover("message", |this| this.opacity(1.))
-            })
-            .child(button)
     }
 }

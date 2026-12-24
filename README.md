@@ -6,7 +6,7 @@
 - Agent 需要你同意或有問題時,直接在對話裡允許、拒絕或回答。
 - 打開終端機操作主機。
 
-安裝 Purrdr 的電腦不需要另外裝別的東西;主機要先裝好 [purrdr.host](https://github.com/raychiutw/purrdr.host) 並設定中繼服務。還不能做的事寫在 [CHANGELOG.md](CHANGELOG.md)。
+安裝 Purrdr 的電腦不需要另外裝別的東西;主機要先裝好 [purrdr.host](https://github.com/raychiutw/purrdr.host) 0.30.0 以上,並設定中繼服務。還不能做的事寫在 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 系統需求
 
@@ -16,20 +16,20 @@
 | Windows | 11 | x64 |
 | Linux | Ubuntu 22.04(Wayland 或 X11) | x64 |
 
+macOS 14 還沒有在真的電腦上測過。
+
 ## 下載
 
-還沒有正式發行。要試用測試版:
+1. 開啟 [Releases 頁](https://github.com/raychiutw/purrdr.desktop/releases)。
+2. 點最上面的版本。
+3. 在「Assets」下載你的系統那一個。
 
-1. 登入 GitHub,開啟 [Actions 的 CI 頁](https://github.com/raychiutw/purrdr.desktop/actions/workflows/ci.yml)。
-2. 點最上面一次成功的執行。
-3. 在最下方「Artifacts」下載你的系統那一個,再解壓縮,裡面就是安裝檔。檔案保留 30 天。
-
-| 電腦 | 下載 | 裡面的安裝檔 |
-|---|---|---|
-| Mac(Apple 晶片) | `purrdr-desktop-macos-arm64` | `Purrdr-<版號>-macos-arm64.dmg` |
-| Mac(Intel) | `purrdr-desktop-macos-x64` | `Purrdr-<版號>-macos-x64.dmg` |
-| Windows | `purrdr-desktop-windows-x64` | `Purrdr-<版號>-windows-x64-setup.exe` |
-| Linux | `purrdr-desktop-linux-x64` | `Purrdr-<版號>-linux-x64.deb` |
+| 電腦 | 下載 |
+|---|---|
+| Mac(Apple 晶片) | `Purrdr-<版號>-macos-arm64.dmg` |
+| Mac(Intel) | `Purrdr-<版號>-macos-x64.dmg` |
+| Windows | `Purrdr-<版號>-windows-x64-setup.exe` |
+| Linux | `Purrdr-<版號>-linux-x64.deb` |
 
 不知道是哪一種 Mac:按左上角的蘋果選單 >「關於這台 Mac」,看「晶片」或「處理器」。
 
@@ -145,7 +145,9 @@ UPDATE_SYNTAX_LICENSES=1 cargo test -p purrdr-desktop-core --test syntax_license
 - 畫面設計規則見 [DESIGN.md](DESIGN.md)。
 - 發出測試版前要在真的電腦上做的檢查見 [docs/manual-checks.md](docs/manual-checks.md)。
 
-設定檔的位置:macOS 是 `~/Library/Application Support/purrdr-desktop/settings.json`,Windows 是 `%APPDATA%\purrdr-desktop\settings.json`,Linux 是 `~/.config/purrdr-desktop/settings.json`。刪掉它就回到預設值,主機也要重新加入。
+設定檔的位置:macOS 是 `~/Library/Application Support/purrdr-desktop/settings.json`,Windows 是 `%APPDATA%\purrdr-desktop\settings.json`,Linux 是 `~/.config/purrdr-desktop/settings.json`。刪掉它就回到預設值,主機也要重新加入。讀不懂的設定檔會先在同一個資料夾留一份 `settings.damaged.json`。
+
+同一個設定資料夾同時只能開一個 Purrdr;再開一次會把已經開著的視窗帶到前面。同一個資料夾裡的 `purrdr.lock` 與 `purrdr.port` 就是用來做這件事,可以不用理會。
 
 主機的登入資料不在設定檔裡,只存在系統的密碼儲存區:macOS 鑰匙圈、Windows 認證管理員、Linux 的 Secret Service(例如 GNOME Keyring)。
 

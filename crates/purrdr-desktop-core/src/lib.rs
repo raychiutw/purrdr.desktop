@@ -8,6 +8,7 @@ mod hosts;
 mod language;
 mod markdown;
 mod message;
+mod only_one;
 mod outbox;
 mod palette;
 mod request_card;
@@ -15,6 +16,7 @@ mod requests;
 mod secrets;
 mod services;
 mod settings;
+mod settings_file;
 mod terminal;
 mod terminal_colors;
 mod terminal_glyphs;
@@ -30,7 +32,7 @@ mod window;
 pub use purrdr_relay_client::TerminalSize;
 
 pub use chats::{Chat, ChatKey, ChatStatus, Step, told_moment, told_time};
-pub use clean::opens_outside;
+pub use clean::{one_line, opens_outside};
 pub use conversation::{Conversation, ConversationPhase, Place};
 pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State};
 pub use hosts::{
@@ -41,6 +43,7 @@ pub use language::{Language, LanguageChoice};
 pub use message::{
     Code, Notice, Row, RowContent, RowId, StepResult, Steps, ToolStep, UserSaid, images,
 };
+pub use only_one::{AlreadyOpen, OnlyOne, OpenedAgain};
 pub use outbox::{
     Blocked, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus, StopTold, Stopping,
 };
@@ -52,7 +55,7 @@ pub use request_card::{
 };
 pub use secrets::{SecretStore, SecretStoreFailed};
 pub use services::{Services, Update, Updates};
-pub use settings::{AppearanceChoice, SettingsPage};
+pub use settings::{AppearanceChoice, SettingsPage, SettingsTrouble};
 pub use terminal::{ChatTerminal, Pasted, TerminalEnd, TerminalStatus};
 pub use terminal_colors::{TERMINAL_BACKGROUND, TERMINAL_FOREGROUND};
 pub use terminal_glyphs::{Arms, Block, Glyph, LineWeight, glyph};

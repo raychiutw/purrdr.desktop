@@ -1,5 +1,7 @@
 mod support;
 
+use std::time::Duration;
+
 use gpui_kit::{
     Bounds, Modifiers, MouseButton, Pixels, ScrollDelta, ScrollEvent, TestAppContext,
     VisualTestContext, point, px,
@@ -179,6 +181,41 @@ fn code_and_whole_messages_can_be_copied(cx: &mut TestAppContext) {
     assert_eq!(copied(&mut screen).as_deref(), Some("make\tall"));
     screen.click_label(main, "Copy message");
     assert_eq!(copied(&mut screen).as_deref(), Some(text));
+}
+
+#[gpui_kit::test]
+fn the_copy_button_shows_itself_when_the_keyboard_reaches_it(cx: &mut TestAppContext) {
+    let button = "Copy message";
+    let mut screen = reading(vec![FakeMessage::agent("a1", "Hello")], cx);
+    assert!(!screen.look_up(button).visible());
+    for _ in 0..40 {
+        if screen.look_up(button).focused() == Some(true) {
+            break;
+        }
+        screen.press("tab");
+    }
+    assert_eq!(screen.look_up(button).focused(), Some(true));
+    assert!(screen.look_up(button).visible());
+    screen.press("tab");
+    assert!(!screen.look_up(button).visible());
+}
+
+#[gpui_kit::test]
+fn a_copy_button_goes_back_to_copying_after_a_moment(cx: &mut TestAppContext) {
+    let mut screen = reading(vec![FakeMessage::agent("a1", "Hello")], cx);
+    let main = screen.main;
+    screen.click_label(main, "Copy message");
+    assert!(shows(&mut screen, "Copied"));
+    screen.cx.executor().advance_clock(Duration::from_secs(1));
+    screen.click_label(main, "Copied");
+    screen
+        .cx
+        .executor()
+        .advance_clock(Duration::from_millis(1500));
+    assert!(shows(&mut screen, "Copied"));
+    screen.cx.executor().advance_clock(Duration::from_secs(1));
+    assert!(shows(&mut screen, "Copy message"));
+    assert!(!shows(&mut screen, "Copied"));
 }
 
 #[gpui_kit::test]

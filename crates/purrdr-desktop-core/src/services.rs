@@ -88,6 +88,7 @@ pub(crate) enum Event {
     Watched(HostId, u64, News),
     Removed(HostId, Result<StillOnHost, SecretStoreFailed>),
     LeftBehind(Option<HostId>),
+    SettingsWritten,
     Terminal(u64, TerminalNews),
     Request(RequestNews),
     Sent(ChatKey, OutgoingId, Result<Delivery, Error>),
