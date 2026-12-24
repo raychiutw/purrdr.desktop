@@ -7,15 +7,17 @@ use purrdr_relay_client as relay;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::chats::{found, keep_last_messages, merged};
+use crate::conversation::Conversation;
 use crate::hosts::host_name;
 use crate::services::{Event, Progress, Reach, Reporter};
 use crate::settings::Settings;
-use crate::terminal::Place;
-use crate::watch::{News, Watching};
+use crate::terminal::TerminalPlace;
+use crate::watch::{Asked, News, Watching};
 use crate::{
     AddingHost, AppearanceChoice, Chat, ChatKey, ChatTerminal, Columns, Host, HostId, HostStatus,
-    Language, LanguageChoice, LeftOnHost, PairingFailure, PairingLink, Panes, Services,
-    SettingsPage, Step, TerminalSize, TerminalStatus, Text, Update, Updates, WindowPlacement,
+    Language, LanguageChoice, LeftOnHost, PairingFailure, PairingLink, Panes, Place, RowId,
+    Services, SettingsPage, Step, TerminalSize, TerminalStatus, Text, Update, Updates,
+    WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -46,6 +48,9 @@ pub enum Action {
     MoveSelection(Step),
     StepChat(Step),
     DismissLeftOnHost,
+    LoadOlderMessages,
+    ToggleSteps(RowId),
+    LeaveAt(ChatKey, Option<Place>),
     ShowTerminal,
     ShowConversation,
     SeeTerminal(bool),
@@ -70,6 +75,7 @@ pub struct State {
     search: String,
     pinned: Vec<ChatKey>,
     selected: Option<ChatKey>,
+    conversation: Conversation,
     guide_behind: bool,
     sidebar_hidden: bool,
     sidebar_in_front: bool,
@@ -130,6 +136,10 @@ impl State {
             (_, Some(chat)) => Content::Chat(chat),
             (_, None) => Content::NothingSelected,
         }
+    }
+
+    pub fn conversation(&self) -> &Conversation {
+        &self.conversation
     }
 
     pub fn terminal(&self) -> Option<TerminalStatus> {
@@ -194,6 +204,7 @@ pub struct Desktop {
     generation: u64,
     attempt: u64,
     pairing: Option<oneshot::Sender<()>>,
+    reading: Option<ChatKey>,
 }
 
 impl Desktop {
@@ -220,7 +231,8 @@ impl Desktop {
             chats: Vec::new(),
             search: String::new(),
             pinned: settings.pinned_chats,
-            selected: settings.open_chat,
+            selected: settings.open_chat.clone(),
+            conversation: Conversation::of(None, settings.place),
             guide_behind: false,
             sidebar_hidden: settings.sidebar_hidden,
             sidebar_in_front: false,
@@ -246,6 +258,7 @@ impl Desktop {
             generation: 0,
             attempt: 0,
             pairing: None,
+            reading: settings.open_chat,
         };
         for host in hosts {
             desktop.watch(host);
@@ -368,10 +381,23 @@ impl Desktop {
                 self.select(chat);
                 self.state.sidebar_in_front = false;
             }
+            Action::LeaveAt(chat, place) => {
+                if !self.state.is_selected(&chat) {
+                    return;
+                }
+                self.state.conversation.place = place;
+            }
             Action::DismissLeftOnHost => {
                 self.state.left_on_host = None;
                 return;
             }
+            Action::LoadOlderMessages => {
+                if self.state.conversation.wants_older() {
+                    self.ask(Asked::Older);
+                }
+                return;
+            }
+            Action::ToggleSteps(steps) => return self.state.conversation.toggle_steps(&steps),
             Action::ShowTerminal => return self.switch_to_terminal(true),
             Action::ShowConversation => return self.switch_to_terminal(false),
             Action::SeeTerminal(in_sight) => return self.terminal.see(in_sight),
@@ -571,9 +597,19 @@ impl Desktop {
         self.connections.remove(&host);
         let generation = self.generation;
         let (reach, reporter) = (self.services.reach.clone(), self.reporter.clone());
-        let work = reach.watch(host.clone(), generation, reporter);
+        let (asks, asked) = mpsc::unbounded_channel();
+        let work = reach.watch(host.clone(), generation, asked, reporter);
         let task = self.services.handle.spawn(work).abort_handle();
-        self.watching.insert(host, Watching { generation, task });
+        let reads_here = self.reading.as_ref().is_some_and(|chat| chat.host == host);
+        if reads_here && let Some(id) = self.state.conversation.id() {
+            asks.send(Asked::Read(Some(id.clone()))).ok();
+        }
+        let watching = Watching {
+            generation,
+            task,
+            asks,
+        };
+        self.watching.insert(host, watching);
     }
 
     fn heard(&mut self, id: HostId, news: News) {
@@ -587,6 +623,20 @@ impl Desktop {
                 let before = self.known_chats.remove(&id).unwrap_or_default();
                 keep_last_messages(&mut chats, &before);
                 self.known_chats.insert(id, chats);
+            }
+            News::Conversation(id, change) => {
+                let conversation = &mut self.state.conversation;
+                if conversation.id() == Some(&id) {
+                    match change {
+                        Ok(change) => {
+                            if conversation.change(change) {
+                                self.ask(Asked::Older);
+                            }
+                        }
+                        Err(error) => conversation.failed(error),
+                    }
+                }
+                return;
             }
             News::Reached {
                 connection,
@@ -610,12 +660,39 @@ impl Desktop {
         self.show_chats();
     }
 
+    fn read_selected(&mut self) {
+        let selected = self.state.selected.clone();
+        let chat = selected.as_ref().and_then(|chat| self.known_chat(chat));
+        let id = chat.and_then(|chat| chat.conversation.clone());
+        let same_chat = self.reading == selected;
+        if same_chat && (id.is_none() || self.state.conversation.id() == id.as_ref()) {
+            return;
+        }
+        if !same_chat {
+            self.ask(Asked::Read(None));
+        }
+        self.reading = selected;
+        let conversation = &mut self.state.conversation;
+        let is_first = same_chat && conversation.id().is_none();
+        let place = conversation.place.take().filter(|_| is_first);
+        *conversation = Conversation::of(id.clone(), place);
+        self.ask(Asked::Read(id));
+    }
+
+    fn ask(&self, asked: Asked) {
+        let host = self.reading.as_ref().map(|chat| &chat.host);
+        if let Some(watching) = host.and_then(|host| self.watching.get(host)) {
+            watching.asks.send(asked).ok();
+        }
+    }
+
     fn select(&mut self, chat: ChatKey) {
         if self.state.selected.as_ref() != Some(&chat) {
             self.state.in_terminal = false;
         }
         self.state.selected = Some(chat);
         self.state.guide_behind = true;
+        self.read_selected();
     }
 
     fn switch_to_terminal(&mut self, in_terminal: bool) {
@@ -632,7 +709,7 @@ impl Desktop {
         };
         match chat {
             Some(chat) => {
-                let place = self.place(&chat);
+                let place = self.terminal_place(&chat);
                 let line = self.connections.get(&chat.host);
                 let lost = line.is_some_and(|line| line.lost);
                 self.state.terminal_is_read_only = line.is_some_and(|line| line.read_only);
@@ -648,11 +725,15 @@ impl Desktop {
         self.state.terminal = self.terminal.status();
     }
 
-    fn place(&self, chat: &ChatKey) -> Option<Place> {
-        let line = self.connections.get(&chat.host)?;
+    fn known_chat(&self, chat: &ChatKey) -> Option<&relay::Chat> {
         let mut known = self.known_chats.get(&chat.host)?.iter();
-        let target = known.find(|known| chat.names(known))?.id.clone();
-        (line.connection.strong_count() > 0).then(|| Place {
+        known.find(|known| chat.names(known))
+    }
+
+    fn terminal_place(&self, chat: &ChatKey) -> Option<TerminalPlace> {
+        let line = self.connections.get(&chat.host)?;
+        let target = self.known_chat(chat)?.id.clone();
+        (line.connection.strong_count() > 0).then(|| TerminalPlace {
             target,
             connection: line.connection.clone(),
         })
@@ -676,6 +757,7 @@ impl Desktop {
 
     fn show_chats(&mut self) {
         self.state.chats = merged(&self.state.hosts, &self.known_chats);
+        self.read_selected();
     }
 
     fn host(&mut self, id: &HostId) -> Option<&mut Host> {
@@ -701,6 +783,7 @@ impl Desktop {
             hosts: self.state.hosts.clone(),
             pinned_chats: self.state.pinned.clone(),
             open_chat: self.state.selected.clone(),
+            place: self.state.conversation.place.clone(),
         };
         self.settings_file
             .as_deref()

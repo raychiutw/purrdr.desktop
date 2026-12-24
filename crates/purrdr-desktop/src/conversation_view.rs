@@ -1,0 +1,825 @@
+use std::collections::HashMap;
+use std::ops::Range;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use gpui_kit::base::SelectableText;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::text::{MarkdownExtensions, TextView, TextViewState, TextViewStyle};
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    AnyElement, App, ClipboardItem, Context, Div, ElementId, Entity, FocusHandle, FollowMode,
+    FontWeight, HighlightStyle, ListAlignment, ListOffset, ListState, Overflow, Pixels, Role,
+    SharedString, StyleRefinement, Window, div, list, px, transparent_black,
+};
+use jiff::ZonedDateTime;
+use purrdr_desktop_core::{
+    Action, ChatKey, ChatStatus, Code, Conversation, ConversationPhase, Desktop, HostStatus, Place,
+    Row, RowContent, RowId, State, StepResult, Steps, Text, Token, ToolStep, UserSaid, images,
+    opens_outside, told_moment,
+};
+
+use crate::host_status::told;
+use crate::parts::{Command, UPDATE, Words, labelled, left_on_host, note, try_again};
+use crate::{app, layout, theme};
+
+const PARSED_AT_ONCE: usize = 4096;
+const NEAR_THE_START: usize = 8;
+const TAB: &str = "    ";
+
+pub struct ConversationView {
+    desktop: Entity<Desktop>,
+    focus: FocusHandle,
+    chat: Option<ChatKey>,
+    rows: Arc<Vec<Arc<Row>>>,
+    list: ListState,
+    long: HashMap<RowId, (Arc<Row>, Entity<TextViewState>)>,
+}
+
+impl ConversationView {
+    pub fn new(desktop: Entity<Desktop>, cx: &mut Context<Self>) -> Self {
+        let mut this = Self {
+            desktop,
+            focus: cx.focus_handle(),
+            chat: None,
+            rows: Arc::default(),
+            list: Self::following_list(0, cx),
+            long: HashMap::new(),
+        };
+        this.follow(cx);
+        cx.observe(&this.desktop.clone(), |this, _, cx| {
+            this.follow(cx);
+            cx.notify();
+        })
+        .detach();
+        this
+    }
+
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        self.focus.focus(window, cx);
+    }
+
+    fn following_list(count: usize, cx: &Context<Self>) -> ListState {
+        let list = ListState::new(count, ListAlignment::Bottom, layout::DRAWN_AHEAD);
+        list.set_follow_mode(FollowMode::Tail);
+        let view = cx.weak_entity();
+        list.set_scroll_handler(move |_, _, cx| {
+            let view = view.clone();
+            cx.defer(move |cx| {
+                view.update(cx, |_, cx| cx.notify()).ok();
+            });
+        });
+        list
+    }
+
+    fn follow(&mut self, cx: &mut Context<Self>) {
+        let state = self.desktop.read(cx).state();
+        let conversation = state.conversation();
+        let chat = state.selected_chat().map(|chat| chat.key.clone());
+        let rows = match conversation.phase {
+            ConversationPhase::Open => conversation.rows.clone(),
+            _ => Arc::default(),
+        };
+        let place = conversation.place.as_ref();
+        if chat != self.chat || self.rows.is_empty() || rows.is_empty() {
+            self.list = Self::following_list(rows.len(), cx);
+            self.long.clear();
+            if let Some(place) = place
+                && let Some(row) = conversation.position(&place.row)
+                && !rows.is_empty()
+            {
+                self.go_to(row, px(place.offset));
+            }
+        } else {
+            self.change(&rows, conversation);
+        }
+        self.chat = chat;
+        self.rows = rows;
+    }
+
+    fn change(&self, rows: &[Arc<Row>], conversation: &Conversation) {
+        let Some((old, new)) = changed(&self.rows, rows) else {
+            return;
+        };
+        let top = self.list.logical_scroll_top();
+        let anchor = (!self.list.is_following_tail() && old.contains(&top.item_ix)).then(|| {
+            let kept = self.rows[top.item_ix..].iter();
+            let mut kept = kept.map(|row| conversation.position(&row.id)).zip(0..);
+            kept.find_map(|(position, passed)| Some((position?, passed)))
+        });
+        if old.len() == new.len() {
+            self.list.remeasure_items(old);
+        } else {
+            self.list.splice(old, new.len());
+        }
+        match anchor {
+            Some(Some((row, 0))) => self.go_to(row, top.offset_in_item),
+            Some(Some((row, _))) => self.go_to(row, px(0.)),
+            _ => {}
+        }
+    }
+
+    fn go_to(&self, row: usize, offset: Pixels) {
+        self.list.scroll_to(ListOffset {
+            item_ix: row,
+            offset_in_item: offset,
+        });
+    }
+
+    pub fn turn_page(&mut self, pages: f32, cx: &mut Context<Self>) {
+        let height = self.list.viewport_bounds().size.height;
+        let is_at_end = self.list.logical_scroll_top().item_ix >= self.rows.len();
+        if is_at_end && pages < 0. {
+            self.list.scroll_by(-height);
+        }
+        self.list.scroll_by((height - layout::PAGE_OVERLAP) * pages);
+        cx.notify();
+    }
+
+    pub fn go_to_latest(&mut self, cx: &mut Context<Self>) {
+        self.list.set_follow_mode(FollowMode::Tail);
+        self.list.scroll_to_end();
+        cx.notify();
+    }
+
+    fn is_away_from_latest(&self) -> bool {
+        self.list.max_offset_for_scrollbar().y > px(0.)
+            && !self.list.is_following_tail()
+            && !self.list.is_scrolled_to_end().unwrap_or(false)
+    }
+
+    fn remember_place(&self, cx: &mut Context<Self>) {
+        let Some(chat) = self.chat.clone().filter(|_| !self.rows.is_empty()) else {
+            return;
+        };
+        let top = self.list.logical_scroll_top();
+        let row = self.rows.get(top.item_ix);
+        let place = row.filter(|_| self.is_away_from_latest()).map(|row| Place {
+            row: row.id.clone(),
+            offset: top.offset_in_item.as_f32(),
+        });
+        app::left_at(chat, place, cx);
+    }
+
+    fn row(&mut self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let Some(row) = self.rows.get(index).cloned() else {
+            return div().into_any_element();
+        };
+        let state = self.desktop.read(cx).state();
+        let conversation = state.conversation();
+        let words = Words(state.language);
+        let starts = conversation.starts_message(index);
+        let wants_older = index < NEAR_THE_START && conversation.can_load_older();
+        let agent = state.selected_chat().and_then(|chat| chat.agent.clone());
+        let agent = agent.unwrap_or_else(|| "Agent".to_owned());
+        if wants_older {
+            app::apply_later(Action::LoadOlderMessages, cx);
+        }
+        let id = SharedString::from(row.id.as_str().to_owned());
+        let shown = match &row.content {
+            RowContent::Time(at) => {
+                aside(&told_moment(*at, &ZonedDateTime::now(), words.0), &id, cx)
+            }
+            RowContent::Notice(notice) => aside(&notice.text(words.0), &id, cx),
+            RowContent::User(said) => mine(said, &id, &words, cx),
+            RowContent::Prose(text) => {
+                let view = self.prose(&row, text, &id, cx);
+                let label = format!("{agent}: {}", text.trim());
+                bubble(&id, label, Token::BubbleAgent, Token::OnBubbleAgent, cx)
+                    .child(view.style(prose_style(cx)))
+                    .into_any_element()
+            }
+            RowContent::Code(code) => code_card(code, &id, &words, cx),
+            RowContent::Table(text) => {
+                let view = self.prose(&row, text, &id, cx);
+                labelled(id.clone(), Role::Table, words.get(Text::Table).into())
+                    .w(layout::SAID_WIDTH)
+                    .child(view.style(table_style(cx)))
+                    .into_any_element()
+            }
+            RowContent::Steps(steps) => steps_card(steps, &row.id, &id, &words, cx),
+        };
+        let is_mine = matches!(row.content, RowContent::User(_));
+        let copy = starts.then(|| self.copy_message(&row.id, &id, &words));
+        let line = h_flex()
+            .group("message")
+            .w_full()
+            .max_w(layout::CONVERSATION_WIDTH)
+            .items_start()
+            .gap(layout::GAP)
+            .when(is_mine, |line| line.justify_end().children(copy.clone()))
+            .child(shown)
+            .when(!is_mine, |line| line.children(copy));
+        h_flex()
+            .w_full()
+            .justify_center()
+            .px(layout::PAGE_INSET)
+            .pt(layout::MESSAGE_GAP)
+            .child(line)
+            .into_any_element()
+    }
+
+    fn prose(
+        &mut self,
+        row: &Arc<Row>,
+        text: &str,
+        id: &SharedString,
+        cx: &mut Context<Self>,
+    ) -> TextView {
+        let view = if text.len() <= PARSED_AT_ONCE {
+            TextView::markdown(part(id, "text"), text.to_owned())
+        } else {
+            let known = self.long.get_mut(&row.id);
+            let state = match known {
+                Some((shown, state)) => {
+                    if shown != row {
+                        *shown = row.clone();
+                        state.update(cx, |state, cx| state.set_text(text, cx));
+                    }
+                    state.clone()
+                }
+                None => {
+                    let state = cx.new(|cx| TextViewState::markdown(text, cx));
+                    cx.observe(&state, |_, _, cx| cx.notify()).detach();
+                    let kept = (row.clone(), state.clone());
+                    self.long.insert(row.id.clone(), kept);
+                    state
+                }
+            };
+            TextView::new(&state)
+        };
+        view.selectable(true)
+            .markdown_extensions(MarkdownExtensions::default().raw_html(false))
+            .link(|link, _| opens_outside(&link.url).then(|| link.clone()))
+            .link_tooltip(|link, window, cx| Tooltip::new(link.clone()).build(window, cx))
+            .on_link_click(|link, _, _, cx| {
+                if opens_outside(link) {
+                    cx.open_url(link);
+                }
+            })
+    }
+
+    fn copy_message(&self, row: &RowId, id: &SharedString, words: &Words) -> CopyButton {
+        let (desktop, row) = (self.desktop.clone(), row.clone());
+        CopyButton {
+            id: part(id, "copy-message"),
+            name: words.get(Text::CopyMessage),
+            copied: words.get(Text::Copied),
+            label: None,
+            text: Rc::new(move |cx| {
+                let conversation = desktop.read(cx).state().conversation();
+                conversation.message(&row).map(str::to_owned)
+            }),
+        }
+    }
+
+    fn center(&self, state: &State, words: &Words, cx: &App) -> Option<AnyElement> {
+        let conversation = state.conversation();
+        let text = match conversation.phase {
+            ConversationPhase::Open if self.rows.is_empty() => Text::NothingSaidYet,
+            ConversationPhase::Open => return None,
+            ConversationPhase::Loading => Text::LoadingConversation,
+            ConversationPhase::NothingYet => Text::NothingSaidYet,
+            ConversationPhase::Unreadable => Text::ConversationUnreadable,
+            ConversationPhase::HostTooOld => Text::UpdateToRead,
+        };
+        let page = v_flex()
+            .size_full()
+            .items_center()
+            .justify_center()
+            .text_center()
+            .gap(layout::GUIDE_GAP)
+            .px(layout::PAGE_INSET)
+            .child(note(words.get(text), cx))
+            .when(
+                conversation.phase == ConversationPhase::HostTooOld,
+                |page| {
+                    page.child(
+                        div()
+                            .w_full()
+                            .max_w(layout::GUIDE_WIDTH)
+                            .child(Command::new("update-command", UPDATE, words)),
+                    )
+                    .child(note(words.get(Text::HowToUpdate), cx))
+                },
+            );
+        Some(page.into_any_element())
+    }
+
+    fn messages(&self, words: &Words, cx: &mut Context<Self>) -> AnyElement {
+        let away = self.is_away_from_latest();
+        let rows = list(
+            self.list.clone(),
+            cx.processor(|this, index, _, cx| this.row(index, cx)),
+        );
+        div()
+            .id("messages")
+            .role(Role::Log)
+            .relative()
+            .size_full()
+            .child(rows.size_full())
+            .vertical_scrollbar(&self.list)
+            .when(away, |messages| {
+                messages.child(
+                    h_flex()
+                        .absolute()
+                        .bottom(layout::GAP)
+                        .w_full()
+                        .justify_center()
+                        .child(
+                            Button::new("latest-message")
+                                .outline()
+                                .icon(IconName::ArrowDown)
+                                .rounded(layout::CONTROL_SIZE)
+                                .bg(theme::color(Token::SurfaceRaised, cx))
+                                .accessibility_label(words.get(Text::LatestMessage))
+                                .tooltip(words.get(Text::LatestMessage))
+                                .on_click(cx.listener(|this, _, _, cx| this.go_to_latest(cx))),
+                        ),
+                )
+            })
+            .into_any_element()
+    }
+}
+
+impl Render for ConversationView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.remember_place(cx);
+        let state = self.desktop.read(cx).state().clone();
+        let words = Words(state.language);
+        let working = state
+            .selected_chat()
+            .is_some_and(|chat| chat.status == ChatStatus::Working);
+        let content = match self.center(&state, &words, cx) {
+            Some(center) => center,
+            None => self.messages(&words, cx),
+        };
+        let left = state.left_on_host.as_ref();
+        let loading_older = state.conversation().loading_older && !self.rows.is_empty();
+        let near_start = self.list.logical_scroll_top().item_ix < NEAR_THE_START;
+        v_flex()
+            .size_full()
+            .track_focus(&self.focus)
+            .bg(cx.theme().background)
+            .pt(layout::TITLE_BAR_HEIGHT)
+            .child(
+                div()
+                    .flex_none()
+                    .w_full()
+                    .border_t_1()
+                    .border_color(cx.theme().border),
+            )
+            .children(banner(&state, &words, cx))
+            .children(left.map(|left| {
+                div()
+                    .flex_none()
+                    .w_full()
+                    .max_w(layout::GUIDE_WIDTH)
+                    .mx_auto()
+                    .pt(layout::MESSAGE_GAP)
+                    .child(left_on_host(left, &words, cx))
+            }))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .child(content)
+                    .when(loading_older && near_start, |content| {
+                        content.child(loading_earlier(&words, cx))
+                    }),
+            )
+            .child(
+                v_flex()
+                    .flex_none()
+                    .w_full()
+                    .max_w(layout::CONVERSATION_WIDTH + layout::PAGE_INSET * 2.)
+                    .mx_auto()
+                    .h(layout::COMPOSER_PLACE)
+                    .px(layout::PAGE_INSET)
+                    .pt(layout::WIDE_GAP)
+                    .when(working, |place| place.child(at_work(&words, cx))),
+            )
+    }
+}
+
+fn changed(old: &[Arc<Row>], new: &[Arc<Row>]) -> Option<(Range<usize>, Range<usize>)> {
+    let same = |(old, new): &(&Arc<Row>, &Arc<Row>)| old == new;
+    let start = old.iter().zip(new).take_while(same).count();
+    let (old_rest, new_rest) = (&old[start..], &new[start..]);
+    let end = old_rest.iter().rev().zip(new_rest.iter().rev());
+    let end = end.take_while(same).count();
+    let (old, new) = (start..old.len() - end, start..new.len() - end);
+    (!old.is_empty() || !new.is_empty()).then_some((old, new))
+}
+
+fn banner(state: &State, words: &Words, cx: &App) -> Option<AnyElement> {
+    let host = state.selected_chat()?.key.host();
+    let host = state.hosts.iter().find(|known| known.id == *host)?;
+    let told = told(host.status);
+    let (text, waits) = match host.status {
+        HostStatus::Connected if state.conversation().is_behind => (Text::ConversationBehind, true),
+        HostStatus::Connected | HostStatus::Removing => return None,
+        HostStatus::Reconnecting => (Text::LostConnection, true),
+        HostStatus::Connecting => (Text::Connecting, true),
+        _ => (told.help, false),
+    };
+    let color = theme::color(Token::StatusNeedsYou, cx);
+    let icon = if waits {
+        IconName::LoaderCircle
+    } else {
+        IconName::TriangleAlert
+    };
+    let banner = labelled("conversation-banner", Role::Status, words.get(text).into())
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .w_full()
+        .gap(layout::GAP)
+        .px(layout::PAGE_INSET)
+        .py(layout::GAP)
+        .bg(theme::color(Token::NeedsYouWash, cx))
+        .text_color(color)
+        .child(Icon::new(icon).small().flex_none())
+        .child(div().min_w_0().child(words.get(text)))
+        .children(
+            told.can_retry
+                .then(|| try_again("retry-chat-host", host, words, cx)),
+        );
+    Some(banner.into_any_element())
+}
+
+fn at_work(words: &Words, cx: &App) -> impl IntoElement + use<> {
+    let text = words.get(Text::Working);
+    labelled("at-work", Role::Status, text.into())
+        .flex()
+        .items_center()
+        .gap(layout::GAP)
+        .text_color(theme::color(Token::StatusWorking, cx))
+        .child(Icon::new(IconName::LoaderCircle).size(layout::BADGE_ICON))
+        .child(text)
+}
+
+fn loading_earlier(words: &Words, cx: &App) -> impl IntoElement + use<> {
+    let text = words.get(Text::LoadingEarlier);
+    h_flex()
+        .absolute()
+        .top(layout::GAP)
+        .w_full()
+        .justify_center()
+        .child(
+            labelled("loading-earlier", Role::Status, text.into())
+                .px(layout::WIDE_GAP)
+                .py(layout::TIGHT_GAP)
+                .rounded(layout::BUBBLE_RADIUS)
+                .bg(theme::color(Token::SurfaceRaised, cx))
+                .text_size(layout::SMALL_TEXT)
+                .text_color(cx.theme().muted_foreground)
+                .child(text),
+        )
+}
+
+fn aside(text: &str, id: &SharedString, cx: &App) -> AnyElement {
+    let text = SharedString::from(text.to_owned());
+    labelled(id.clone(), Role::Label, text.clone())
+        .w_full()
+        .text_center()
+        .text_size(layout::SMALL_TEXT)
+        .text_color(cx.theme().muted_foreground)
+        .child(text)
+        .into_any_element()
+}
+
+fn bubble(
+    id: &SharedString,
+    label: String,
+    fill: Token,
+    text: Token,
+    cx: &App,
+) -> impl ParentElement + Styled + IntoElement + use<> {
+    labelled(id.clone(), Role::Label, label.into())
+        .min_w_0()
+        .max_w(layout::SAID_WIDTH)
+        .px(layout::BUBBLE_INSET)
+        .py(layout::BUBBLE_TOP)
+        .rounded(layout::BUBBLE_RADIUS)
+        .bg(theme::color(fill, cx))
+        .text_color(theme::color(text, cx))
+}
+
+fn card(
+    id: &SharedString,
+    label: String,
+    cx: &App,
+) -> impl ParentElement + Styled + IntoElement + use<> {
+    labelled(id.clone(), Role::Group, label.into())
+        .flex()
+        .flex_col()
+        .flex_none()
+        .w(layout::SAID_WIDTH)
+        .overflow_hidden()
+        .rounded(layout::CARD_RADIUS)
+        .bg(theme::color(Token::SurfaceRaised, cx))
+}
+
+fn mine(said: &UserSaid, id: &SharedString, words: &Words, cx: &App) -> AnyElement {
+    let attached = (said.images > 0).then(|| images(said.images, words.0));
+    let attached: Vec<_> = attached.into_iter().chain(said.files.clone()).collect();
+    let parts = Some(&said.text).filter(|text| !text.is_empty());
+    let label = parts.into_iter().chain(&attached).cloned();
+    let label = label.collect::<Vec<_>>().join(", ");
+    let label = format!("{}: {label}", words.get(Text::You));
+    let selection = theme::color(Token::OnBubbleUser, cx).opacity(0.25);
+    bubble(id, label, Token::BubbleUser, Token::OnBubbleUser, cx)
+        .when(!said.text.is_empty(), |bubble| {
+            bubble.child(
+                SelectableText::new(part(id, "text"), on_screen(&said.text))
+                    .in_paint_order()
+                    .selection_color(selection),
+            )
+        })
+        .children(
+            attached
+                .into_iter()
+                .map(|name| div().text_size(layout::SMALL_TEXT).child(name)),
+        )
+        .into_any_element()
+}
+
+fn code_card(code: &Code, id: &SharedString, words: &Words, cx: &App) -> AnyElement {
+    let name = code.language.clone();
+    let label = match &name {
+        Some(name) => format!("{}: {name}", words.get(Text::Code)),
+        None => words.get(Text::Code).to_owned(),
+    };
+    let name = name.unwrap_or_else(|| words.get(Text::Code).to_owned());
+    let text = code.text.clone();
+    let colors = code.colors.iter().map(|(range, token)| {
+        let color = theme::color(*token, cx);
+        (range.clone(), HighlightStyle::color(color))
+    });
+    let source = SelectableText::new(part(id, "text"), code.shown.clone())
+        .in_paint_order()
+        .highlights(colors);
+    card(id, label, cx)
+        .px(layout::WIDE_GAP)
+        .py(layout::GAP)
+        .gap(layout::TIGHT_GAP)
+        .child(
+            h_flex()
+                .justify_between()
+                .gap(layout::GAP)
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(layout::SMALL_TEXT)
+                        .text_color(cx.theme().muted_foreground)
+                        .child(name),
+                )
+                .child(CopyButton {
+                    id: part(id, "copy-code"),
+                    name: words.get(Text::CopyCode),
+                    copied: words.get(Text::Copied),
+                    label: Some(words.get(Text::Copy)),
+                    text: Rc::new(move |_| Some(text.clone())),
+                }),
+        )
+        .child(source_text(id, source, cx))
+        .into_any_element()
+}
+
+fn source_text(id: &SharedString, text: SelectableText, cx: &App) -> AnyElement {
+    div()
+        .id(part(id, "source"))
+        .w_full()
+        .overflow_x_scroll()
+        .restrict_scroll_to_axis()
+        .whitespace_nowrap()
+        .font_family(cx.theme().mono_font_family.clone())
+        .text_size(layout::LAST_MESSAGE_TEXT)
+        .child(text)
+        .into_any_element()
+}
+
+fn steps_card(
+    steps: &Steps,
+    row: &RowId,
+    id: &SharedString,
+    words: &Words,
+    cx: &App,
+) -> AnyElement {
+    let (summary, count) = (steps.summary(words.0), steps.count(words.0));
+    let failed = steps.has_failed().then(|| words.get(Text::StepFailed));
+    let label = [Some(summary.as_str()), Some(count.as_str()), failed];
+    let label = label.into_iter().flatten().collect::<Vec<_>>().join(", ");
+    let quiet = cx.theme().muted_foreground;
+    let icon = if steps.unfolded {
+        IconName::ChevronDown
+    } else {
+        IconName::ChevronRight
+    };
+    let row = row.clone();
+    let header = Button::new(part(id, "toggle"))
+        .ghost()
+        .w_full()
+        .h(layout::STEPS_HEIGHT)
+        .accessibility_label(label)
+        .aria_expanded(steps.unfolded)
+        .child(
+            h_flex()
+                .w_full()
+                .gap(layout::GAP)
+                .child(Icon::new(icon).small().text_color(quiet))
+                .child(div().flex_1().min_w_0().truncate().child(summary))
+                .when(failed.is_some(), |header| header.child(failure(cx)))
+                .child(div().flex_none().text_color(quiet).child(count)),
+        )
+        .on_click(move |_, _, cx| app::apply_later(Action::ToggleSteps(row.clone()), cx));
+    let shown = steps.all.iter().filter(|_| steps.unfolded).enumerate();
+    card(id, words.get(Text::StepResult).to_owned(), cx)
+        .child(header)
+        .children(shown.map(|(place, step)| {
+            let id = SharedString::from(format!("{id}-{place}"));
+            step_card(step, &id, words, cx)
+        }))
+        .into_any_element()
+}
+
+fn step_card(step: &ToolStep, id: &SharedString, words: &Words, cx: &App) -> AnyElement {
+    let title = step.title(words.0);
+    let label = format!("{title}: {}", step.input());
+    labelled(id.clone(), Role::Group, label.into())
+        .flex()
+        .flex_col()
+        .w_full()
+        .gap(layout::TIGHT_GAP)
+        .px(layout::WIDE_GAP)
+        .py(layout::GAP)
+        .border_t_1()
+        .border_color(cx.theme().border)
+        .child(
+            h_flex()
+                .gap(layout::GAP)
+                .child(
+                    div()
+                        .min_w_0()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(title),
+                )
+                .when(step.has_failed(), |line| {
+                    line.child(failure(cx)).child(
+                        div()
+                            .text_color(cx.theme().danger)
+                            .child(words.get(Text::StepFailed)),
+                    )
+                }),
+        )
+        .when(!step.input().is_empty(), |card| {
+            card.child(wrapped_source(part(id, "input"), step.input(), cx))
+        })
+        .children(
+            step.result()
+                .map(|result| result_card(result, id, words, cx)),
+        )
+        .into_any_element()
+}
+
+fn result_card(result: &StepResult, id: &SharedString, words: &Words, cx: &App) -> AnyElement {
+    let parts = Some(&result.text).filter(|text| !text.is_empty());
+    let parts: Vec<_> = parts.into_iter().chain(&result.files).cloned().collect();
+    let text = parts.join("\n");
+    let label = format!("{}: {text}", words.get(Text::Result));
+    let quiet = cx.theme().muted_foreground;
+    labelled(part(id, "result"), Role::Group, label.into())
+        .w_full()
+        .text_color(quiet)
+        .when(!text.is_empty(), |card| {
+            card.child(wrapped_source(part(id, "result-text"), &text, cx))
+        })
+        .when(result.truncated, |card| {
+            card.child(
+                div()
+                    .text_size(layout::SMALL_TEXT)
+                    .child(words.get(Text::OnlyPartShown)),
+            )
+        })
+        .into_any_element()
+}
+
+fn wrapped_source(id: ElementId, text: &str, cx: &App) -> Div {
+    div()
+        .w_full()
+        .font_family(cx.theme().mono_font_family.clone())
+        .text_size(layout::LAST_MESSAGE_TEXT)
+        .child(SelectableText::new(id, on_screen(text)).in_paint_order())
+}
+
+fn failure(cx: &App) -> Icon {
+    Icon::new(IconName::TriangleAlert)
+        .small()
+        .flex_none()
+        .text_color(cx.theme().danger)
+}
+
+fn part(id: &SharedString, name: &str) -> ElementId {
+    ElementId::Name(format!("{id}-{name}").into())
+}
+
+fn on_screen(text: &str) -> SharedString {
+    text.replace('\t', TAB).into()
+}
+
+fn prose_style(cx: &App) -> TextViewStyle {
+    TextViewStyle {
+        paragraph_gap: layout::PARAGRAPH_GAP,
+        inline_code: HighlightStyle {
+            background_color: Some(theme::color(Token::SurfaceInset, cx)),
+            ..HighlightStyle::default()
+        },
+        ..TextViewStyle::default()
+    }
+}
+
+fn table_style(cx: &App) -> TextViewStyle {
+    let mut table = StyleRefinement::default()
+        .border_0()
+        .rounded_none()
+        .bg(transparent_black());
+    table.overflow.x = Some(Overflow::Scroll);
+    TextViewStyle {
+        table,
+        table_head: StyleRefinement::default()
+            .bg(transparent_black())
+            .text_color(cx.theme().foreground)
+            .font_weight(FontWeight::SEMIBOLD),
+        table_cell: StyleRefinement::default()
+            .border_color(transparent_black())
+            .pl_0()
+            .pr(layout::WIDE_GAP)
+            .py(layout::TABLE_CELL_TOP),
+        ..prose_style(cx)
+    }
+}
+
+type TextToCopy = Rc<dyn Fn(&App) -> Option<String>>;
+
+#[derive(IntoElement, Clone)]
+struct CopyButton {
+    id: ElementId,
+    name: &'static str,
+    copied: &'static str,
+    label: Option<&'static str>,
+    text: TextToCopy,
+}
+
+impl RenderOnce for CopyButton {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let copied = window.use_keyed_state(self.id.clone(), cx, |_, _| false);
+        let (icon, name) = if *copied.read(cx) {
+            (IconName::Check, self.copied)
+        } else {
+            (IconName::Copy, self.name)
+        };
+        let is_quiet = self.label.is_none();
+        let color = match is_quiet {
+            true => cx.theme().muted_foreground,
+            false => theme::color(Token::AccentText, cx),
+        };
+        let label = self.label.map(|label| match *copied.read(cx) {
+            true => self.copied,
+            false => label,
+        });
+        let text = self.text;
+        let button = Button::new(self.id)
+            .ghost()
+            .small()
+            .flex_none()
+            .icon(icon)
+            .text_color(color)
+            .accessibility_label(name)
+            .when_some(label, |button, label| button.label(label))
+            .when(is_quiet, |button| button.tooltip(name))
+            .on_click(move |_, _, cx| {
+                let Some(text) = text(cx) else {
+                    return;
+                };
+                cx.write_to_clipboard(ClipboardItem::new_string(text));
+                copied.update(cx, |copied, cx| {
+                    *copied = true;
+                    cx.notify();
+                });
+            });
+        div()
+            .flex_none()
+            .when(is_quiet, |this| {
+                this.opacity(0.)
+                    .group_hover("message", |this| this.opacity(1.))
+            })
+            .child(button)
+    }
+}

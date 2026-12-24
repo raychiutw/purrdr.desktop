@@ -8,11 +8,14 @@ use gpui_kit::{
     Anchor, App, Context, Div, Entity, FontWeight, Pixels, Role, SharedString, Window,
     WindowVisibility, div, px,
 };
-use purrdr_desktop_core::{Action, Columns, Content, Desktop, Panes, SIDEBAR_WIDTHS, State, Text};
+use purrdr_desktop_core::{
+    Action, ChatKey, Columns, Content, Desktop, Panes, SIDEBAR_WIDTHS, State, Text,
+};
 
 use crate::add_host::AddHost;
 use crate::app;
 use crate::chat_list::ChatList;
+use crate::conversation_view::ConversationView;
 use crate::layout;
 use crate::menus::{
     AddHost as AddHostAction, Chats, FullScreen, OpenAbout, OpenHosts, OpenSettings, Quit,
@@ -26,9 +29,11 @@ pub struct MainWindow {
     columns: Entity<ResizableState>,
     chats: Entity<ChatList>,
     content: Entity<AddHost>,
+    conversation: Entity<ConversationView>,
     guides: bool,
     terminal: Entity<TerminalView>,
     in_terminal: bool,
+    chat: Option<ChatKey>,
 }
 
 impl MainWindow {
@@ -37,12 +42,15 @@ impl MainWindow {
         let chats = cx.new(|cx| ChatList::new(desktop.clone(), window, cx));
         chats.update(cx, |chats, cx| chats.focus(window, cx));
         let content = cx.new(|cx| AddHost::new(desktop.clone(), window, cx));
+        let conversation = cx.new(|cx| ConversationView::new(desktop.clone(), cx));
         let terminal = cx.new(|cx| TerminalView::new(desktop.clone(), window, cx));
         let in_terminal = desktop.read(cx).state().terminal().is_some();
         if in_terminal {
             terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
         }
         let guides = matches!(desktop.read(cx).state().content(), Content::Guide(_));
+        let chat = desktop.read(cx).state().selected_chat();
+        let chat = chat.map(|chat| chat.key.clone());
         cx.observe_in(&desktop, window, Self::changed).detach();
         cx.observe(&columns, |_, _, cx| cx.notify()).detach();
         cx.observe_window_bounds(window, |_, window, cx| app::moved(window, cx))
@@ -65,10 +73,25 @@ impl MainWindow {
             columns,
             chats,
             content,
+            conversation,
             guides,
             terminal,
             in_terminal,
+            chat,
         }
+    }
+
+    pub fn conversation_in_view(
+        &self,
+        window: &Window,
+        cx: &App,
+    ) -> Option<Entity<ConversationView>> {
+        let state = self.desktop.read(cx).state();
+        let columns = Columns::for_width(window.viewport_size().width.as_f32());
+        let in_view = matches!(state.content(), Content::Chat(_))
+            && state.terminal().is_none()
+            && state.panes(columns).content;
+        in_view.then(|| self.conversation.clone())
     }
 
     pub fn terminal(&self) -> Entity<TerminalView> {
@@ -85,16 +108,23 @@ impl MainWindow {
         if std::mem::replace(&mut self.guides, guides) && !guides {
             self.chats.update(cx, |chats, cx| chats.focus(window, cx));
         }
-        let in_terminal = desktop.read(cx).state().terminal().is_some();
+        let state = desktop.read(cx).state();
+        let in_terminal = state.terminal().is_some();
+        let chat = state.selected_chat().map(|chat| chat.key.clone());
+        let same_chat = chat == std::mem::replace(&mut self.chat, chat.clone());
         if std::mem::replace(&mut self.in_terminal, in_terminal) != in_terminal {
+            let had_keyboard = self.terminal.read(cx).has_keyboard(window);
             self.terminal.update(cx, |terminal, cx| {
                 terminal.start_over();
                 if in_terminal {
                     terminal.focus(window, cx);
                 }
             });
-            if !in_terminal && !guides {
-                self.chats.update(cx, |chats, cx| chats.focus(window, cx));
+            if !in_terminal && !guides && (had_keyboard || same_chat) {
+                match self.conversation_in_view(window, cx) {
+                    Some(shown) => shown.update(cx, |shown, cx| shown.focus(window, cx)),
+                    None => self.chats.update(cx, |chats, cx| chats.focus(window, cx)),
+                }
             }
         }
         cx.notify();
@@ -173,10 +203,10 @@ impl Render for MainWindow {
             self.terminal
                 .update(cx, |terminal, cx| terminal.lose_sight(cx));
         }
-        let content = if in_terminal {
-            self.terminal.clone().into_any_element()
-        } else {
-            self.content.clone().into_any_element()
+        let content = match state.content() {
+            Content::Chat(_) if in_terminal => self.terminal.clone().into_any_element(),
+            Content::Chat(_) => self.conversation.clone().into_any_element(),
+            _ => self.content.clone().into_any_element(),
         };
         let body = match state.panes(columns) {
             Panes {

@@ -1,4 +1,4 @@
-use gpui_kit::{DefiniteLength, Pixels, Point, Size, point, px, relative, size};
+use gpui_kit::{DefiniteLength, Pixels, Point, Rems, Size, point, px, relative, rems, size};
 
 pub const BASE_TEXT: Pixels = px(15.);
 pub const WELCOME_TEXT: Pixels = px(20.);
@@ -33,6 +33,19 @@ pub const BADGE: Pixels = px(16.);
 pub const BADGE_ICON: Pixels = px(12.);
 pub const BADGE_RING: Pixels = px(9.);
 pub const BADGE_TEXT: Pixels = px(10.);
+
+pub const CONVERSATION_WIDTH: Pixels = px(840.);
+pub const SAID_WIDTH: DefiniteLength = relative(0.76);
+pub const MESSAGE_GAP: Pixels = px(14.);
+pub const PARAGRAPH_GAP: Rems = rems(0.6);
+pub const BUBBLE_RADIUS: Pixels = px(16.);
+pub const BUBBLE_INSET: Pixels = px(13.);
+pub const BUBBLE_TOP: Pixels = px(8.);
+pub const TABLE_CELL_TOP: Pixels = px(6.);
+pub const STEPS_HEIGHT: Pixels = px(32.);
+pub const COMPOSER_PLACE: Pixels = px(68.);
+pub const DRAWN_AHEAD: Pixels = px(600.);
+pub const PAGE_OVERLAP: Pixels = px(40.);
 
 pub const TERMINAL_TEXT: Pixels = px(13.);
 pub const TERMINAL_LINE: f32 = 1.2;

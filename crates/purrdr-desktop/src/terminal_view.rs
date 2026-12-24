@@ -79,6 +79,10 @@ impl TerminalView {
         self.focus.focus(window, cx);
     }
 
+    pub fn has_keyboard(&self, window: &Window) -> bool {
+        self.focus.is_focused(window)
+    }
+
     pub fn composing(&self) -> Option<&str> {
         self.preedit.as_ref().map(Preedit::text)
     }

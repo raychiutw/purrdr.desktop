@@ -205,11 +205,9 @@ impl Render for AddHost {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.desktop.read(cx).state();
         let words = Words(state.language);
-        let has_title = matches!(state.content(), Content::Chat(_));
         let page = match state.content() {
             Content::NoHost => welcome(&words, cx),
-            Content::NothingSelected => hint(Text::ChooseAChat, &words, cx),
-            Content::Chat(_) => hint(Text::ChatsComeLater, &words, cx),
+            Content::NothingSelected | Content::Chat(_) => hint(Text::ChooseAChat, &words, cx),
             Content::Guide(step) => match step {
                 AddingHost::PasteLink { not_a_link } => self.paste_link(*not_a_link, &words, cx),
                 AddingHost::Connecting => waiting(Text::ConnectingToHost, &words, cx),
@@ -223,7 +221,6 @@ impl Render for AddHost {
         let left = self.desktop.read(cx).state().left_on_host.clone();
         v_flex()
             .id("content")
-            .relative()
             .size_full()
             .overflow_y_scroll()
             .bg(cx.theme().background)
@@ -232,17 +229,6 @@ impl Render for AddHost {
             .pb(layout::PAGE_INSET)
             .gap(layout::GUIDE_GAP)
             .items_center()
-            .when(has_title, |content| {
-                content.child(
-                    div()
-                        .absolute()
-                        .top(layout::TITLE_BAR_HEIGHT)
-                        .left_0()
-                        .right_0()
-                        .border_t_1()
-                        .border_color(cx.theme().border),
-                )
-            })
             .child(page.my_auto())
             .children(left.map(|left| left_on_host(&left, &words, cx).max_w(layout::GUIDE_WIDTH)))
     }

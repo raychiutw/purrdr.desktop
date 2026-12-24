@@ -9,6 +9,9 @@ alacritty_terminal = { version = "=0.26.0", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 jiff = "1"
+markdown = "1"
+syntect = { version = "5.3", default-features = false, features = ["parsing", "regex-fancy"] }
+two-face = { version = "0.5.3", default-features = false, features = ["syntect-fancy"] }
 keyring-core = "1"
 purrdr-relay-client.workspace = true
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
@@ -27,4 +30,5 @@ zbus-secret-service-keyring-store = { version = "2", features = ["crypto-rust"] 
 
 [dev-dependencies]
 purrdr-desktop-testing = { path = "../purrdr-desktop-testing" }
+serde_json = "1"
 tempfile = "3"

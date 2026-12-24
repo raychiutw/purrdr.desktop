@@ -1,9 +1,11 @@
 mod computer;
+mod conversation;
 mod host;
 mod secrets;
 mod terminal;
 
 pub use computer::Computer;
+pub use conversation::FakeMessage;
 pub use host::{APP_KEY, FakeChat, FakeHost, Herdr, PAIRING_KEY, Relay, Reply, TOKEN};
 pub use purrdr_relay_client::test_support::DialError;
 pub use purrdr_relay_wire::pairing_wire::FailureReason;

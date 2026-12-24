@@ -50,7 +50,7 @@ pub enum Pasted {
     TooLong,
 }
 
-pub(crate) struct Place {
+pub(crate) struct TerminalPlace {
     pub target: ChatId,
     pub connection: Weak<Connection>,
 }
@@ -233,7 +233,7 @@ impl ChatTerminal {
     pub(crate) fn keep(
         &mut self,
         chat: ChatKey,
-        place: Option<Place>,
+        place: Option<TerminalPlace>,
         lost: bool,
         handle: &Handle,
         reporter: &Reporter,
@@ -262,7 +262,7 @@ impl ChatTerminal {
     fn open(
         &mut self,
         chat: ChatKey,
-        place: Place,
+        place: TerminalPlace,
         size: TerminalSize,
         handle: &Handle,
         reporter: &Reporter,

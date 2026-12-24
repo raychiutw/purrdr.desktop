@@ -136,7 +136,7 @@ fn a_chat_switches_between_its_conversation_and_its_terminal(cx: &mut TestAppCon
     assert!(!remote(&screen).is_open());
     assert!(screen.shows(main, "Studio Mac · payments · Claude Code"));
     screen.press("down");
-    assert_eq!(screen.look_up(NOTES).selected(), Some(true));
+    assert_eq!(screen.look_up(REFUNDS).selected(), Some(true));
 
     screen.press(TOGGLE);
     assert!(remote(&screen).is_open());

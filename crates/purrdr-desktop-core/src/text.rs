@@ -23,6 +23,10 @@ macro_rules! texts {
 }
 
 texts! {
+    Today {
+        en: "Today",
+        zh_hant: "今天",
+    }
     Yesterday {
         en: "Yesterday",
         zh_hant: "昨天",
@@ -383,9 +387,81 @@ texts! {
         en: "Got It",
         zh_hant: "知道了",
     }
-    ChatsComeLater {
-        en: "Reading and replying will come in a later version.",
-        zh_hant: "看對話和回覆，之後的版本才會加入。",
+    You {
+        en: "You",
+        zh_hant: "你",
+    }
+    Code {
+        en: "Code",
+        zh_hant: "程式碼",
+    }
+    Table {
+        en: "Table",
+        zh_hant: "表格",
+    }
+    CopyCode {
+        en: "Copy code",
+        zh_hant: "拷貝程式碼",
+    }
+    CopyMessage {
+        en: "Copy message",
+        zh_hant: "拷貝訊息",
+    }
+    LatestMessage {
+        en: "Go to the latest message",
+        zh_hant: "回到最新的訊息",
+    }
+    LoadingEarlier {
+        en: "Loading earlier messages…",
+        zh_hant: "正在載入較早的訊息…",
+    }
+    LoadingConversation {
+        en: "Loading messages…",
+        zh_hant: "正在載入訊息…",
+    }
+    NothingSaidYet {
+        en: "Nothing here yet. Messages show up once the agent starts.",
+        zh_hant: "這裡還沒有內容。Agent 開始後，訊息會顯示在這裡。",
+    }
+    ConversationUnreadable {
+        en: "Can't read this chat right now. Trying again…",
+        zh_hant: "暫時讀不到這個聊天，正在再試一次…",
+    }
+    ConversationBehind {
+        en: "Can't get new messages right now. Trying again…",
+        zh_hant: "暫時收不到新訊息，正在再試一次…",
+    }
+    UpdateToRead {
+        en: "Update Purrdr on this host to read chats",
+        zh_hant: "更新這台主機上的 Purrdr，才能看對話",
+    }
+    HowToUpdate {
+        en: "Run this on the host. Messages show up when it finishes.",
+        zh_hant: "請在主機執行這個指令。更新完成後，訊息會顯示在這裡。",
+    }
+    OneStep {
+        en: "1 step",
+        zh_hant: "1 個步驟",
+    }
+    StepCount {
+        en: "{count} steps",
+        zh_hant: "{count} 個步驟",
+    }
+    Result {
+        en: "Result",
+        zh_hant: "結果",
+    }
+    StepFailed {
+        en: "Failed",
+        zh_hant: "失敗",
+    }
+    OnlyPartShown {
+        en: "Only part of the result is shown",
+        zh_hant: "只顯示部分結果",
+    }
+    LostConnection {
+        en: "Connection lost. Reconnecting…",
+        zh_hant: "連線中斷，正在重新連線",
     }
     Terminal {
         en: "Terminal",
@@ -694,5 +770,61 @@ texts! {
     WhatRemovingDoes {
         en: "This computer will no longer be able to connect to it. If the host is offline, it may still list this computer.",
         zh_hant: "這台電腦將不能再連上它。如果主機離線，主機的裝置清單可能還會留著這台電腦。",
+    }
+    YouStoppedTheAgent {
+        en: "You stopped the agent",
+        zh_hant: "你停止了 Agent",
+    }
+    StepNotRun {
+        en: "You interrupted, so this step didn't run",
+        zh_hant: "你中斷了，這個步驟沒有執行",
+    }
+    NotUnderstood {
+        en: "This version of Purrdr can't show this part yet",
+        zh_hant: "這個版本的 Purrdr 還不能顯示這段內容",
+    }
+    ImageCount {
+        en: "Images: {count}",
+        zh_hant: "圖片 {count} 張",
+    }
+    UsedSkill {
+        en: "Skill: {name}",
+        zh_hant: "使用技能：{name}",
+    }
+    ReportFrom {
+        en: "Report from {name}",
+        zh_hant: "{name} 的報告",
+    }
+    HandedOff {
+        en: "Handed to another agent",
+        zh_hant: "交給另一個 Agent",
+    }
+    Thinking {
+        en: "Thinking",
+        zh_hant: "思考",
+    }
+    Command {
+        en: "Command",
+        zh_hant: "指令",
+    }
+    BackgroundWork {
+        en: "Background work",
+        zh_hant: "背景工作",
+    }
+    StepResult {
+        en: "Result",
+        zh_hant: "結果",
+    }
+    CreatedFile {
+        en: "Created a file",
+        zh_hant: "建立檔案",
+    }
+    ChangedFile {
+        en: "Changed a file",
+        zh_hant: "修改檔案",
+    }
+    Image {
+        en: "Image",
+        zh_hant: "圖片",
     }
 }
