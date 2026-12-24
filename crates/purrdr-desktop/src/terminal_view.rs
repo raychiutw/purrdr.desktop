@@ -1,0 +1,730 @@
+use std::ops::Range;
+
+use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu};
+use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    AnyElement, App, Bounds, ClipboardItem, Context, Div, ElementInputHandler, Entity,
+    EntityInputHandler, FocusHandle, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, ScrollEvent, Subscription, UTF16Selection,
+    Window, canvas, div, point, px, rgb,
+};
+use purrdr_desktop_core::{
+    Action, ChatTerminal, Content, Desktop, HostStatus, KeyModifiers, PaletteMode, Pasted, Preedit,
+    PreeditLayout, ScreenPoint, SelectionUnit, State, TERMINAL_BACKGROUND, TerminalEnd,
+    TerminalKey, TerminalSize, TerminalStatus, Text, Token,
+};
+
+use crate::host_status::told;
+use crate::menus::{CopyText, PasteText};
+use crate::parts::{Words, note, paragraph, try_again};
+use crate::terminal_paint::{self, Frame, Grid, GridFont};
+use crate::{app, layout, platform_ime, theme};
+
+pub const CONTEXT: &str = "Terminal";
+const SMALLEST: (usize, usize) = (2, 1);
+
+pub struct TerminalView {
+    desktop: Entity<Desktop>,
+    focus: FocusHandle,
+    visible: bool,
+    seen: Option<TerminalSize>,
+    grid: Option<Grid>,
+    selecting: bool,
+    scrolled: Pixels,
+    preedit: Option<Preedit>,
+    ended_by_system: Option<String>,
+    ime_anchor: Option<Bounds<Pixels>>,
+    pasted_too_much: bool,
+    _blur: Subscription,
+}
+
+struct Bar {
+    lines: Vec<String>,
+    button: Option<Button>,
+}
+
+impl TerminalView {
+    pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        let blur = cx.on_blur(&focus, window, |this, window, cx| {
+            this.selecting = false;
+            this.ime_anchor = None;
+            if window.is_window_active() {
+                platform_ime::cancel_composition(window, cx);
+                this.preedit = None;
+                this.ended_by_system = None;
+                cx.notify();
+            }
+        });
+        Self {
+            desktop,
+            focus,
+            visible: true,
+            seen: None,
+            grid: None,
+            selecting: false,
+            scrolled: px(0.),
+            preedit: None,
+            ended_by_system: None,
+            ime_anchor: None,
+            pasted_too_much: false,
+            _blur: blur,
+        }
+    }
+
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        self.focus.focus(window, cx);
+    }
+
+    pub fn has_keyboard(&self, window: &Window) -> bool {
+        self.focus.is_focused(window)
+    }
+
+    pub fn composing(&self) -> Option<&str> {
+        self.preedit.as_ref().map(Preedit::text)
+    }
+
+    pub fn row_text(&self, row: usize, cx: &App) -> String {
+        let screen = self.desktop.read(cx).terminal().screen();
+        screen
+            .map(|screen| screen.row_text(row))
+            .unwrap_or_default()
+    }
+
+    pub fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
+        self.visible = visible;
+        if !visible {
+            self.lose_sight(cx);
+        }
+        cx.notify();
+    }
+
+    pub fn lose_sight(&mut self, cx: &mut Context<Self>) {
+        if self.seen.take().is_some() {
+            app::apply_later(Action::SeeTerminal(false), cx);
+        }
+    }
+
+    pub fn start_over(&mut self) {
+        self.preedit = None;
+        self.ended_by_system = None;
+        self.pasted_too_much = false;
+        self.selecting = false;
+        self.scrolled = px(0.);
+    }
+
+    fn is_open(&self, cx: &App) -> bool {
+        self.desktop.read(cx).state().terminal() == Some(TerminalStatus::Open)
+    }
+
+    fn change<R>(
+        &mut self,
+        cx: &mut Context<Self>,
+        change: impl FnOnce(&mut ChatTerminal) -> R,
+    ) -> R {
+        let result = self
+            .desktop
+            .update(cx, |desktop, _| change(desktop.terminal_mut()));
+        cx.notify();
+        result
+    }
+
+    fn type_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.send_ended_composition(cx);
+        self.pasted_too_much = false;
+        self.change(cx, |terminal| terminal.type_text(text));
+    }
+
+    fn send_ended_composition(&mut self, cx: &mut Context<Self>) {
+        if let Some(text) = self.ended_by_system.take() {
+            self.change(cx, |terminal| terminal.type_text(&text));
+        }
+    }
+
+    fn fit(&mut self, bounds: Bounds<Pixels>, grid: Grid, cx: &mut Context<Self>) {
+        self.grid = Some(grid);
+        let cells = |length: Pixels, cell: Pixels, smallest: usize| {
+            u16::try_from(((length / cell) as usize).max(smallest)).unwrap_or(u16::MAX)
+        };
+        let size = TerminalSize {
+            columns: cells(bounds.size.width, grid.cell.width, SMALLEST.0),
+            rows: cells(bounds.size.height, grid.cell.height, SMALLEST.1),
+        };
+        if self.visible && self.seen != Some(size) {
+            self.seen = Some(size);
+            app::apply_later(Action::FitTerminal(size), cx);
+            app::apply_later(Action::SeeTerminal(true), cx);
+        }
+    }
+
+    fn preedit_layout(&self, cx: &App) -> Option<PreeditLayout> {
+        let preedit = self.preedit.as_ref()?;
+        let screen = self.desktop.read(cx).terminal().screen()?;
+        let size = screen.size();
+        Some(preedit.layout(
+            screen.insertion_point(),
+            size.columns.into(),
+            size.rows.into(),
+        ))
+    }
+
+    fn frame(&self, window: &Window, cx: &App) -> Frame {
+        let layout = self.preedit_layout(cx);
+        let caret = self.preedit.as_ref().zip(layout.as_ref());
+        let caret = caret.map(|(preedit, layout)| layout.position(preedit.selection().end));
+        let connected = matches!(
+            self.desktop.read(cx).state().terminal(),
+            Some(TerminalStatus::Open | TerminalStatus::ReadOnly)
+        );
+        let screen = self.desktop.read(cx).terminal().screen();
+        let (runs, cursor) = screen
+            .map(|screen| (screen.runs(), screen.cursor()))
+            .unwrap_or_default();
+        Frame {
+            runs,
+            cursor: cursor.filter(|_| connected && layout.is_none()),
+            preedit: layout.map(|layout| layout.cells).unwrap_or_default(),
+            caret,
+            focused: self.focus.is_focused(window) && window.is_window_active(),
+        }
+    }
+
+    fn spliced(&self, range: Option<Range<usize>>, text: &str) -> (String, usize) {
+        let (Some(preedit), Some(range)) = (&self.preedit, range) else {
+            return (text.to_owned(), 0);
+        };
+        let mut units: Vec<u16> = preedit.text().encode_utf16().collect();
+        let end = range.end.min(units.len());
+        let start = range.start.min(end);
+        units.splice(start..end, text.encode_utf16());
+        (String::from_utf16_lossy(&units), start)
+    }
+
+    fn screen_point(&self, position: Point<Pixels>, cx: &App) -> Option<ScreenPoint> {
+        let grid = self.grid?;
+        let size = self.desktop.read(cx).terminal().screen()?.size();
+        let offset = position - grid.origin;
+        let column = (offset.x / grid.cell.width).max(0.);
+        let row = (offset.y / grid.cell.height).max(0.);
+        let last = usize::from(size.columns) - 1;
+        Some(ScreenPoint {
+            row: (row as usize).min(usize::from(size.rows) - 1),
+            column: (column as usize).min(last),
+            right_half: column.fract() >= 0.5 || column as usize > last,
+        })
+    }
+
+    fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if event.prefer_character_input {
+            return;
+        }
+        let Some((key, modifiers)) = pressed(&event.keystroke) else {
+            return;
+        };
+        cx.stop_propagation();
+        if self.preedit.is_some() {
+            return;
+        }
+        self.send_ended_composition(cx);
+        self.pasted_too_much = false;
+        self.change(cx, |terminal| terminal.press(key, modifiers));
+    }
+
+    fn on_mouse_down(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.focus.focus(window, cx);
+        self.send_ended_composition(cx);
+        let Some(point) = self.screen_point(event.position, cx) else {
+            return;
+        };
+        let unit = match event.click_count {
+            0 | 1 => SelectionUnit::Letter,
+            2 => SelectionUnit::Word,
+            _ => SelectionUnit::Line,
+        };
+        self.selecting = true;
+        self.change(cx, |terminal| terminal.select(unit, point));
+    }
+
+    fn on_mouse_move(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        if self.selecting
+            && let Some(point) = self.screen_point(event.position, cx)
+        {
+            self.change(cx, |terminal| terminal.extend_selection(point));
+        }
+    }
+
+    fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let Some((grid, point)) = self.grid.zip(self.screen_point(event.position, cx)) else {
+            return;
+        };
+        cx.stop_propagation();
+        self.scrolled += event.delta.pixel_delta(grid.cell.height).y;
+        let lines = (self.scrolled / grid.cell.height) as i32;
+        if lines != 0 {
+            self.scrolled -= grid.cell.height * lines as f32;
+            self.change(cx, |terminal| terminal.wheel(lines, point));
+        }
+    }
+
+    fn selected_text(&self, cx: &App) -> Option<String> {
+        self.desktop.read(cx).terminal().screen()?.selected_text()
+    }
+
+    fn copy(&mut self, _: &CopyText, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(text) = self.selected_text(cx) {
+            cx.write_to_clipboard(ClipboardItem::new_string(text));
+        }
+    }
+
+    fn paste(&mut self, _: &PasteText, _: &mut Window, cx: &mut Context<Self>) {
+        if self.preedit.is_some() {
+            return;
+        }
+        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+            return;
+        };
+        self.send_ended_composition(cx);
+        let pasted = self.change(cx, |terminal| terminal.paste(&text));
+        self.pasted_too_much = pasted == Pasted::TooLong;
+    }
+
+    fn drawing(&self, moved_by: Pixels, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let view = cx.entity();
+        let painted = view.clone();
+        canvas(
+            move |bounds, window, cx| {
+                let font = GridFont::new(cx.theme().mono_font_family.clone(), window);
+                let frame = view.read(cx).frame(window, cx);
+                let last = frame.runs.iter().map(|run| run.row + 1).max().unwrap_or(0);
+                let free = bounds.size.height - font.cell.height * last as f32;
+                let grid = Grid {
+                    origin: bounds.origin + point(px(0.), moved_by.min(free).max(px(0.))),
+                    cell: font.cell,
+                };
+                view.update(cx, |this, cx| this.fit(bounds, grid, cx));
+                (font, frame, grid)
+            },
+            move |bounds, (font, frame, grid), window, cx| {
+                let view = painted;
+                let focus = view.read(cx).focus.clone();
+                window.handle_input(&focus, ElementInputHandler::new(bounds, view.clone()), cx);
+                if focus.is_focused(window) {
+                    let moved = view.update(cx, |this, cx| {
+                        let anchor = this.bounds_for_range(0..0, bounds, window, cx);
+                        std::mem::replace(&mut this.ime_anchor, anchor) != anchor
+                    });
+                    if moved {
+                        window.invalidate_character_coordinates();
+                    }
+                }
+                terminal_paint::paint(&frame, &font, grid, window, cx);
+                window.on_mouse_event({
+                    let view = view.clone();
+                    move |event: &MouseMoveEvent, phase, _, cx| {
+                        if phase.bubble() {
+                            view.update(cx, |this, cx| this.on_mouse_move(event, cx));
+                        }
+                    }
+                });
+                window.on_mouse_event({
+                    let view = view.clone();
+                    move |event: &MouseDownEvent, phase, _, cx| {
+                        if phase.capture() && !bounds.contains(&event.position) {
+                            view.update(cx, |this, _| this.ended_by_system = None);
+                        }
+                    }
+                });
+                window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+                    if phase.bubble() {
+                        view.update(cx, |this, _| this.selecting = false);
+                    }
+                });
+            },
+        )
+        .size_full()
+    }
+
+    fn bar(&self, state: &State, words: &Words, cx: &mut Context<Self>) -> Option<Bar> {
+        let says = |text| Bar {
+            lines: vec![words.get(text).to_owned()],
+            button: None,
+        };
+        if self.pasted_too_much {
+            return Some(says(Text::PastedTooMuch));
+        }
+        let Content::Chat(chat) = state.content() else {
+            return None;
+        };
+        let explained = |status| {
+            let told = told(status);
+            let hint = told.hint.map(|hint| words.about(hint, &chat.host));
+            Bar {
+                lines: hint
+                    .into_iter()
+                    .chain([words.get(told.help).to_owned()])
+                    .collect(),
+                button: None,
+            }
+        };
+        match state.terminal()? {
+            TerminalStatus::Ended(end) => {
+                let said = match end {
+                    TerminalEnd::TakenOver | TerminalEnd::InUse => says(Text::TerminalInUse),
+                    TerminalEnd::Detached => says(Text::TerminalLetGo),
+                    TerminalEnd::NotFound => says(Text::TerminalNotFound),
+                    TerminalEnd::Exited => says(Text::TerminalExited),
+                    TerminalEnd::Interrupted => says(Text::TerminalInterrupted),
+                    TerminalEnd::Unknown => says(Text::TerminalEnded),
+                    TerminalEnd::NotOpened(trouble) => explained(HostStatus::Troubled(trouble)),
+                };
+                let (id, label, action) = if end.is_someone_else() {
+                    ("take-over", Text::UseItHere, Action::TakeOverTerminal)
+                } else {
+                    ("open-again", Text::ConnectAgain, Action::OpenTerminalAgain)
+                };
+                let button =
+                    Button::new(id)
+                        .primary()
+                        .label(words.get(label))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.focus.focus(window, cx);
+                            app::apply_later(action.clone(), cx);
+                        }));
+                Some(Bar {
+                    button: Some(button),
+                    ..said
+                })
+            }
+            TerminalStatus::Reconnecting => Some(says(Text::TerminalReconnecting)),
+            TerminalStatus::ReadOnly => Some(says(Text::TerminalReadOnly)),
+            TerminalStatus::Connecting => {
+                let host = state.hosts.iter().find(|host| &host.id == chat.key.host());
+                match host {
+                    Some(host) if told(host.status).troubled => Some(Bar {
+                        button: told(host.status)
+                            .can_retry
+                            .then(|| try_again("try-terminal-host", host, words, cx)),
+                        ..explained(host.status)
+                    }),
+                    _ if state.terminal_is_read_only() => Some(says(Text::TerminalReadOnly)),
+                    _ => None,
+                }
+            }
+            TerminalStatus::Open => None,
+        }
+    }
+
+    fn overlays(&self, words: &Words, connecting: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let desktop = self.desktop.read(cx);
+        let screen = desktop.terminal().screen();
+        let is_empty = || {
+            screen
+                .as_ref()
+                .is_none_or(|screen| screen.runs().is_empty())
+        };
+        let waits = connecting && is_empty();
+        let looks_back = screen.as_ref().is_some_and(|screen| !screen.is_at_latest());
+        drop(screen);
+        let waiting = waits.then(|| {
+            h_flex()
+                .absolute()
+                .inset_0()
+                .justify_center()
+                .text_color(theme::color_in(PaletteMode::Dark, Token::InkSecondary))
+                .child(paragraph(words.get(Text::ConnectingToTerminal)))
+                .into_any_element()
+        });
+        let latest = looks_back.then(|| {
+            h_flex()
+                .absolute()
+                .left_0()
+                .right_0()
+                .bottom(layout::WIDE_GAP)
+                .justify_center()
+                .child(
+                    Button::new("latest")
+                        .small()
+                        .icon(IconName::ArrowDown)
+                        .label(words.get(Text::BackToLatest))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.focus.focus(window, cx);
+                            this.change(cx, ChatTerminal::scroll_to_latest);
+                        })),
+                )
+                .into_any_element()
+        });
+        waiting.into_iter().chain(latest).collect()
+    }
+}
+
+fn bar_view(bar: Bar, cx: &App) -> Div {
+    let mut lines = bar.lines.into_iter();
+    h_flex()
+        .w_full()
+        .flex_none()
+        .min_h(layout::TERMINAL_BAR_HEIGHT)
+        .justify_between()
+        .gap(layout::WIDE_GAP)
+        .px(layout::TITLE_INSET)
+        .py(layout::COMMAND_INSET)
+        .bg(cx.theme().sidebar)
+        .border_b_1()
+        .border_color(cx.theme().border)
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .children(lines.next().map(|line| paragraph(&line)))
+                .children(lines.map(|line| note(&line, cx))),
+        )
+        .children(bar.button.map(|button| button.flex_none()))
+}
+
+fn pressed(keystroke: &Keystroke) -> Option<(TerminalKey, KeyModifiers)> {
+    let held = keystroke.modifiers;
+    if held.platform {
+        return None;
+    }
+    let modifiers = KeyModifiers {
+        shift: held.shift,
+        alt: held.alt,
+        control: held.control,
+    };
+    let key = match keystroke.key.as_str() {
+        "enter" => TerminalKey::Enter,
+        "backspace" => TerminalKey::Backspace,
+        "tab" => TerminalKey::Tab,
+        "escape" => TerminalKey::Escape,
+        "up" => TerminalKey::Up,
+        "down" => TerminalKey::Down,
+        "right" => TerminalKey::Right,
+        "left" => TerminalKey::Left,
+        "home" => TerminalKey::Home,
+        "end" => TerminalKey::End,
+        "pageup" => TerminalKey::PageUp,
+        "pagedown" => TerminalKey::PageDown,
+        "insert" => TerminalKey::Insert,
+        "delete" => TerminalKey::Delete,
+        "space" if held.control || held.alt => TerminalKey::Letter(' '),
+        key => match key.strip_prefix('f').map(str::parse) {
+            Some(Ok(number)) => TerminalKey::Function(number),
+            _ => TerminalKey::Letter(letter(keystroke)?),
+        },
+    };
+    Some((key, modifiers))
+}
+
+fn letter(keystroke: &Keystroke) -> Option<char> {
+    let held = keystroke.modifiers;
+    if !held.control && !held.alt {
+        return None;
+    }
+    let only = |text: &str| {
+        let mut letters = text.chars();
+        letters.next().filter(|_| letters.next().is_none())
+    };
+    let types = keystroke.key_char.as_deref().and_then(only);
+    let types = types.filter(char::is_ascii_graphic);
+    if held.alt && !held.control && types.is_some() {
+        if cfg!(target_os = "macos") {
+            return None;
+        }
+        return types;
+    }
+    let key = only(&keystroke.key)?;
+    Some(if held.shift {
+        key.to_ascii_uppercase()
+    } else {
+        key
+    })
+}
+
+impl EntityInputHandler for TerminalView {
+    fn text_for_range(
+        &mut self,
+        range: Range<usize>,
+        adjusted: &mut Option<Range<usize>>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<String> {
+        let units: Vec<u16> = self.preedit.as_ref()?.text().encode_utf16().collect();
+        let end = range.end.min(units.len());
+        let start = range.start.min(end);
+        *adjusted = Some(start..end);
+        Some(String::from_utf16_lossy(&units[start..end]))
+    }
+
+    fn selected_text_range(
+        &mut self,
+        _: bool,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        Some(UTF16Selection {
+            range: self.preedit.as_ref().map_or(0..0, Preedit::selection),
+            reversed: false,
+        })
+    }
+
+    fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
+        self.preedit.as_ref().map(|preedit| 0..preedit.length())
+    }
+
+    fn unmark_text(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(preedit) = self.preedit.take() else {
+            return;
+        };
+        self.send_ended_composition(cx);
+        self.ended_by_system = Some(preedit.text().to_owned());
+        cx.spawn(async move |this, cx| this.update(cx, Self::send_ended_composition))
+            .detach_and_log_err(cx);
+        cx.notify();
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (text, _) = self.spliced(range, text);
+        self.preedit = None;
+        self.type_text(&text, cx);
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        range: Option<Range<usize>>,
+        text: &str,
+        selection: Option<Range<usize>>,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.send_ended_composition(cx);
+        if !self.is_open(cx) {
+            self.preedit = None;
+            return cx.notify();
+        }
+        let (text, start) = self.spliced(range, text);
+        let selection = selection.map(|range| range.start + start..range.end + start);
+        self.preedit = (!text.is_empty()).then(|| Preedit::new(&text, selection));
+        self.change(cx, ChatTerminal::scroll_to_latest);
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        range: Range<usize>,
+        _: Bounds<Pixels>,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        let grid = self.grid?;
+        let Some(layout) = self.preedit_layout(cx) else {
+            let (row, column) = self.desktop.read(cx).terminal().screen()?.insertion_point();
+            return Some(grid.bounds(row, column, 1));
+        };
+        let (row, column) = layout.position(range.start);
+        let (end_row, end_column) = layout.position(range.end);
+        let width = if end_row == row {
+            end_column.saturating_sub(column).max(1)
+        } else {
+            1
+        };
+        Some(grid.bounds(row, column, width))
+    }
+
+    fn character_index_for_point(
+        &mut self,
+        _: Point<Pixels>,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) -> Option<usize> {
+        None
+    }
+}
+
+impl Render for TerminalView {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let state = self.desktop.read(cx).state().clone();
+        let words = Words(state.language);
+        let bar = self.bar(&state, &words, cx);
+        let (above, over) = if state.terminal_is_read_only() {
+            (bar, None)
+        } else {
+            (None, bar)
+        };
+        let connecting = state.terminal() == Some(TerminalStatus::Connecting) && over.is_none();
+        let moved_by = if over.is_some() {
+            layout::TERMINAL_BAR_HEIGHT
+        } else {
+            px(0.)
+        };
+        let overlays = self.overlays(&words, connecting, cx);
+        let (focus, view) = (self.focus.clone(), cx.entity());
+        let (copy, paste) = (words.get(Text::Copy), words.get(Text::Paste));
+        let menu = move |menu: PopupMenu, _: &mut Window, cx: &mut Context<PopupMenu>| {
+            let view = view.read(cx);
+            let (selected, open) = (view.selected_text(cx).is_some(), view.is_open(cx));
+            menu.action_context(focus.clone())
+                .menu_with_disabled(copy, Box::new(CopyText), !selected)
+                .menu_with_disabled(paste, Box::new(PasteText), !open)
+        };
+        let screen = div()
+            .id("terminal")
+            .test_support()
+            .track_focus(&self.focus)
+            .key_context(CONTEXT)
+            .role(Role::Terminal)
+            .aria_label(words.get(Text::TerminalScreen))
+            .size_full()
+            .overflow_hidden()
+            .px(layout::TERMINAL_INSET)
+            .py(layout::WIDE_GAP)
+            .bg(rgb(TERMINAL_BACKGROUND))
+            .cursor_text()
+            .on_action(cx.listener(Self::copy))
+            .on_action(cx.listener(Self::paste))
+            .on_key_down(cx.listener(Self::on_key_down))
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+            .on_scroll(cx.listener(Self::on_scroll))
+            .child(self.drawing(moved_by, cx))
+            .context_menu(menu);
+        v_flex()
+            .size_full()
+            .child(
+                div()
+                    .w_full()
+                    .flex_none()
+                    .h(layout::TITLE_BAR_HEIGHT)
+                    .border_b_1()
+                    .border_color(cx.theme().border),
+            )
+            .children(above.map(|bar| bar_view(bar, cx)))
+            .child(
+                div()
+                    .relative()
+                    .w_full()
+                    .flex_1()
+                    .min_h_0()
+                    .child(screen)
+                    .children(overlays)
+                    .children(over.map(|bar| {
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left_0()
+                            .right_0()
+                            .child(bar_view(bar, cx))
+                    })),
+            )
+    }
+}

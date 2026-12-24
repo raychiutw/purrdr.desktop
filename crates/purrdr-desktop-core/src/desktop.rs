@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::ops::{Range, RangeInclusive};
 use std::path::PathBuf;
+use std::sync::Weak;
 
 use purrdr_relay_client as relay;
 use tokio::sync::{mpsc, oneshot};
@@ -10,11 +11,13 @@ use crate::conversation::Conversation;
 use crate::hosts::host_name;
 use crate::services::{Event, Progress, Reach, Reporter};
 use crate::settings::Settings;
+use crate::terminal::TerminalPlace;
 use crate::watch::{Asked, News, Watching};
 use crate::{
-    AddingHost, AppearanceChoice, Chat, ChatKey, Columns, Host, HostId, HostStatus, Language,
-    LanguageChoice, LeftOnHost, PairingFailure, PairingLink, Panes, Place, RowId, Services,
-    SettingsPage, Step, Text, Update, Updates, WindowPlacement,
+    AddingHost, AppearanceChoice, Chat, ChatKey, ChatTerminal, Columns, Host, HostId, HostStatus,
+    Language, LanguageChoice, LeftOnHost, PairingFailure, PairingLink, Panes, Place, RowId,
+    Services, SettingsPage, Step, TerminalSize, TerminalStatus, Text, Update, Updates,
+    WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -48,6 +51,12 @@ pub enum Action {
     LoadOlderMessages,
     ToggleSteps(RowId),
     LeaveAt(ChatKey, Option<Place>),
+    ShowTerminal,
+    ShowConversation,
+    SeeTerminal(bool),
+    FitTerminal(TerminalSize),
+    OpenTerminalAgain,
+    TakeOverTerminal,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -70,6 +79,9 @@ pub struct State {
     guide_behind: bool,
     sidebar_hidden: bool,
     sidebar_in_front: bool,
+    in_terminal: bool,
+    terminal: Option<TerminalStatus>,
+    terminal_is_read_only: bool,
 }
 
 impl State {
@@ -130,6 +142,14 @@ impl State {
         &self.conversation
     }
 
+    pub fn terminal(&self) -> Option<TerminalStatus> {
+        self.terminal
+    }
+
+    pub fn terminal_is_read_only(&self) -> bool {
+        self.terminal_is_read_only
+    }
+
     fn has_nothing_open(&self) -> bool {
         !self.hosts.is_empty() && self.selected.is_none()
     }
@@ -164,6 +184,12 @@ pub enum Content<'a> {
     Chat(&'a Chat),
 }
 
+struct Line {
+    connection: Weak<relay::Connection>,
+    read_only: bool,
+    lost: bool,
+}
+
 pub struct Desktop {
     settings_file: Option<PathBuf>,
     system_languages: Vec<String>,
@@ -173,6 +199,8 @@ pub struct Desktop {
     updates: Option<Updates>,
     known_chats: HashMap<HostId, Vec<relay::Chat>>,
     watching: HashMap<HostId, Watching>,
+    connections: HashMap<HostId, Line>,
+    terminal: ChatTerminal,
     generation: u64,
     attempt: u64,
     pairing: Option<oneshot::Sender<()>>,
@@ -208,6 +236,9 @@ impl Desktop {
             guide_behind: false,
             sidebar_hidden: settings.sidebar_hidden,
             sidebar_in_front: false,
+            in_terminal: false,
+            terminal: None,
+            terminal_is_read_only: false,
         };
         state.sidebar_in_front = state.has_nothing_open();
         let (reporter, updates) = mpsc::unbounded_channel();
@@ -222,6 +253,8 @@ impl Desktop {
             updates: Some(Updates(updates)),
             known_chats: HashMap::new(),
             watching: HashMap::new(),
+            connections: HashMap::new(),
+            terminal: ChatTerminal::default(),
             generation: 0,
             attempt: 0,
             pairing: None,
@@ -241,7 +274,20 @@ impl Desktop {
         &self.state
     }
 
+    pub fn terminal(&self) -> &ChatTerminal {
+        &self.terminal
+    }
+
+    pub fn terminal_mut(&mut self) -> &mut ChatTerminal {
+        &mut self.terminal
+    }
+
     pub fn apply(&mut self, action: Action) {
+        self.act(action);
+        self.keep_terminal();
+    }
+
+    fn act(&mut self, action: Action) {
         match action {
             Action::ChooseLanguage(choice) => {
                 self.state.language_choice = choice;
@@ -352,12 +398,24 @@ impl Desktop {
                 return;
             }
             Action::ToggleSteps(steps) => return self.state.conversation.toggle_steps(&steps),
+            Action::ShowTerminal => return self.switch_to_terminal(true),
+            Action::ShowConversation => return self.switch_to_terminal(false),
+            Action::SeeTerminal(in_sight) => return self.terminal.see(in_sight),
+            Action::FitTerminal(size) => return self.terminal.fit(size),
+            Action::OpenTerminalAgain => return self.terminal.open_again(false),
+            Action::TakeOverTerminal => return self.terminal.open_again(true),
         }
         self.state.settings_saved = self.save();
     }
 
     pub fn receive(&mut self, update: Update) {
-        match update.0 {
+        self.take_in(update.0);
+        self.keep_terminal();
+    }
+
+    fn take_in(&mut self, event: Event) {
+        match event {
+            Event::Terminal(number, news) => self.terminal.heard(number, news),
             Event::Pairing(attempt, Progress::Replaced(host)) => self.replaced(attempt, host),
             Event::Pairing(attempt, progress) if attempt == self.attempt && self.is_pairing() => {
                 self.pairing_went_on(progress);
@@ -511,6 +569,11 @@ impl Desktop {
         }
         removing.status = HostStatus::Removing;
         self.watching.remove(&host);
+        self.connections.remove(&host);
+        let selected = self.state.selected.as_ref();
+        if selected.is_some_and(|chat| chat.host == host) {
+            self.terminal.leave();
+        }
         self.start(|reach, reporter| reach.remove(host, reporter));
     }
 
@@ -531,6 +594,7 @@ impl Desktop {
 
     fn watch(&mut self, host: HostId) {
         self.generation += 1;
+        self.connections.remove(&host);
         let generation = self.generation;
         let (reach, reporter) = (self.services.reach.clone(), self.reporter.clone());
         let (asks, asked) = mpsc::unbounded_channel();
@@ -574,17 +638,32 @@ impl Desktop {
                 }
                 return;
             }
+            News::Reached {
+                connection,
+                read_only,
+            } => {
+                let connection = Line {
+                    connection,
+                    read_only,
+                    lost: false,
+                };
+                self.connections.insert(id, connection);
+                return;
+            }
+            News::LineLost(lost) => {
+                if let Some(line) = self.connections.get_mut(&id) {
+                    line.lost = lost;
+                }
+                return;
+            }
         }
         self.show_chats();
     }
 
     fn read_selected(&mut self) {
         let selected = self.state.selected.clone();
-        let id = selected.as_ref().and_then(|selected| {
-            let chats = self.known_chats.get(&selected.host)?;
-            let chat = chats.iter().find(|chat| selected.is(chat))?;
-            chat.conversation.clone()
-        });
+        let chat = selected.as_ref().and_then(|chat| self.known_chat(chat));
+        let id = chat.and_then(|chat| chat.conversation.clone());
         let same_chat = self.reading == selected;
         if same_chat && (id.is_none() || self.state.conversation.id() == id.as_ref()) {
             return;
@@ -608,9 +687,56 @@ impl Desktop {
     }
 
     fn select(&mut self, chat: ChatKey) {
+        if self.state.selected.as_ref() != Some(&chat) {
+            self.state.in_terminal = false;
+        }
         self.state.selected = Some(chat);
         self.state.guide_behind = true;
         self.read_selected();
+    }
+
+    fn switch_to_terminal(&mut self, in_terminal: bool) {
+        if matches!(self.state.content(), Content::Chat(_)) {
+            self.state.in_terminal = in_terminal;
+            self.state.sidebar_in_front = false;
+        }
+    }
+
+    fn keep_terminal(&mut self) {
+        let chat = match self.state.content() {
+            Content::Chat(chat) if self.state.in_terminal => Some(chat.key.clone()),
+            _ => None,
+        };
+        match chat {
+            Some(chat) => {
+                let place = self.terminal_place(&chat);
+                let line = self.connections.get(&chat.host);
+                let lost = line.is_some_and(|line| line.lost);
+                self.state.terminal_is_read_only = line.is_some_and(|line| line.read_only);
+                let handle = &self.services.handle;
+                self.terminal
+                    .keep(chat, place, lost, handle, &self.reporter);
+            }
+            None => {
+                self.state.terminal_is_read_only = false;
+                self.terminal.leave();
+            }
+        }
+        self.state.terminal = self.terminal.status();
+    }
+
+    fn known_chat(&self, chat: &ChatKey) -> Option<&relay::Chat> {
+        let mut known = self.known_chats.get(&chat.host)?.iter();
+        known.find(|known| chat.names(known))
+    }
+
+    fn terminal_place(&self, chat: &ChatKey) -> Option<TerminalPlace> {
+        let line = self.connections.get(&chat.host)?;
+        let target = self.known_chat(chat)?.id.clone();
+        (line.connection.strong_count() > 0).then(|| TerminalPlace {
+            target,
+            connection: line.connection.clone(),
+        })
     }
 
     fn next_chat(&self, step: Step, around: bool) -> Option<ChatKey> {

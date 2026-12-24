@@ -47,6 +47,11 @@ pub const COMPOSER_PLACE: Pixels = px(68.);
 pub const DRAWN_AHEAD: Pixels = px(600.);
 pub const PAGE_OVERLAP: Pixels = px(40.);
 
+pub const TERMINAL_TEXT: Pixels = px(13.);
+pub const TERMINAL_LINE: f32 = 1.2;
+pub const TERMINAL_INSET: Pixels = px(18.);
+pub const TERMINAL_BAR_HEIGHT: Pixels = px(44.);
+
 pub const PAGE_INSET: Pixels = px(24.);
 pub const CARD_INSET: Pixels = px(14.);
 pub const CARD_RADIUS: Pixels = px(10.);

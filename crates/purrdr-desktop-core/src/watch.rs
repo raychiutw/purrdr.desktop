@@ -1,4 +1,5 @@
 use std::future::pending;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use purrdr_relay_client::{
@@ -21,6 +22,11 @@ pub(crate) enum News {
     Status(HostStatus),
     Chats(Vec<Chat>),
     Conversation(ConversationId, Result<Change, Error>),
+    Reached {
+        connection: Weak<Connection>,
+        read_only: bool,
+    },
+    LineLost(bool),
 }
 
 pub(crate) enum Asked {
@@ -89,6 +95,11 @@ impl Reach {
             let error = match self.client.connect(&credentials).await {
                 Ok(connection) => {
                     wait = FIRST_RETRY;
+                    let connection = Arc::new(connection);
+                    teller.tell(News::Reached {
+                        connection: Arc::downgrade(&connection),
+                        read_only: connection.is_read_only(),
+                    });
                     follow(&connection, &mut desk, &mut teller).await
                 }
                 Err(error) => error,
@@ -145,6 +156,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -
     let mut unlisted = None;
     let mut listed = false;
     let mut listing = true;
+    let mut told_lost = false;
     loop {
         tokio::select! {
             status = statuses.next() => match status {
@@ -181,6 +193,10 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -
                 Some(change) => teller.tell(News::Conversation(id, change.map(Change::from))),
                 None => reading = None,
             },
+        }
+        if told_lost != lost.is_some() {
+            told_lost = lost.is_some();
+            teller.tell(News::LineLost(told_lost));
         }
         match lost.or(unlisted) {
             Some(Error::ConnectionFailed) => teller.status(HostStatus::Reconnecting),

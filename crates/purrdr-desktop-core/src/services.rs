@@ -8,6 +8,7 @@ use tokio::task::spawn_blocking;
 
 use crate::hosts::{HostId, PairingFailure, PairingLink, VerificationCode};
 use crate::secrets::{SecretStore, SecretStoreFailed, SystemSecretStore};
+use crate::terminal_session::TerminalNews;
 use crate::watch::News;
 
 const UNNAMED_COMPUTER: &str = "Computer";
@@ -85,6 +86,7 @@ pub(crate) enum Event {
     Watched(HostId, u64, News),
     Removed(HostId, Result<StillOnHost, SecretStoreFailed>),
     LeftBehind(Option<HostId>),
+    Terminal(u64, TerminalNews),
 }
 
 pub(crate) enum Progress {

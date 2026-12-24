@@ -1,12 +1,16 @@
 use gpui_kit::assets::IconName as MoreIcons;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
 use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Anchor, App, Context, Div, Entity, FontWeight, Pixels, Role, SharedString, Window, div, px,
+    Anchor, App, Context, Div, Entity, FontWeight, Pixels, Role, SharedString, Window,
+    WindowVisibility, div, px,
 };
-use purrdr_desktop_core::{Action, Columns, Content, Desktop, Panes, SIDEBAR_WIDTHS, State, Text};
+use purrdr_desktop_core::{
+    Action, ChatKey, Columns, Content, Desktop, Panes, SIDEBAR_WIDTHS, State, Text,
+};
 
 use crate::add_host::AddHost;
 use crate::app;
@@ -15,9 +19,10 @@ use crate::conversation_view::ConversationView;
 use crate::layout;
 use crate::menus::{
     AddHost as AddHostAction, Chats, FullScreen, OpenAbout, OpenHosts, OpenSettings, Quit,
-    SearchChats, TogglePin, ToggleSidebar,
+    SearchChats, TogglePin, ToggleSidebar, ToggleTerminal,
 };
 use crate::parts::{Words, labelled, over_the_top, title_bar, title_bar_button};
+use crate::terminal_view::TerminalView;
 
 pub struct MainWindow {
     desktop: Entity<Desktop>,
@@ -26,6 +31,9 @@ pub struct MainWindow {
     content: Entity<AddHost>,
     conversation: Entity<ConversationView>,
     guides: bool,
+    terminal: Entity<TerminalView>,
+    in_terminal: bool,
+    chat: Option<ChatKey>,
 }
 
 impl MainWindow {
@@ -35,13 +43,26 @@ impl MainWindow {
         chats.update(cx, |chats, cx| chats.focus(window, cx));
         let content = cx.new(|cx| AddHost::new(desktop.clone(), window, cx));
         let conversation = cx.new(|cx| ConversationView::new(desktop.clone(), cx));
+        let terminal = cx.new(|cx| TerminalView::new(desktop.clone(), window, cx));
+        let in_terminal = desktop.read(cx).state().terminal().is_some();
+        if in_terminal {
+            terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
+        }
         let guides = matches!(desktop.read(cx).state().content(), Content::Guide(_));
+        let chat = desktop.read(cx).state().selected_chat();
+        let chat = chat.map(|chat| chat.key.clone());
         cx.observe_in(&desktop, window, Self::changed).detach();
         cx.observe(&columns, |_, _, cx| cx.notify()).detach();
         cx.observe_window_bounds(window, |_, window, cx| app::moved(window, cx))
             .detach();
         cx.observe_window_appearance(window, |_, _, cx| app::system_appearance_changed(cx))
             .detach();
+        cx.observe_window_visibility(window, |this, visibility, _, cx| {
+            let visible = visibility == WindowVisibility::Visible;
+            this.terminal
+                .update(cx, |terminal, cx| terminal.set_visible(visible, cx));
+        })
+        .detach();
         cx.observe_window_activation(window, |_, _, cx| {
             app::system_appearance_changed(cx);
             app::show_menus(cx);
@@ -54,11 +75,27 @@ impl MainWindow {
             content,
             conversation,
             guides,
+            terminal,
+            in_terminal,
+            chat,
         }
     }
 
-    pub fn conversation(&self) -> Entity<ConversationView> {
-        self.conversation.clone()
+    pub fn conversation_in_view(
+        &self,
+        window: &Window,
+        cx: &App,
+    ) -> Option<Entity<ConversationView>> {
+        let state = self.desktop.read(cx).state();
+        let columns = Columns::for_width(window.viewport_size().width.as_f32());
+        let in_view = matches!(state.content(), Content::Chat(_))
+            && state.terminal().is_none()
+            && state.panes(columns).content;
+        in_view.then(|| self.conversation.clone())
+    }
+
+    pub fn terminal(&self) -> Entity<TerminalView> {
+        self.terminal.clone()
     }
 
     pub fn focus_search(&self, window: &mut Window, cx: &mut App) {
@@ -70,6 +107,25 @@ impl MainWindow {
         let guides = matches!(desktop.read(cx).state().content(), Content::Guide(_));
         if std::mem::replace(&mut self.guides, guides) && !guides {
             self.chats.update(cx, |chats, cx| chats.focus(window, cx));
+        }
+        let state = desktop.read(cx).state();
+        let in_terminal = state.terminal().is_some();
+        let chat = state.selected_chat().map(|chat| chat.key.clone());
+        let same_chat = chat == std::mem::replace(&mut self.chat, chat.clone());
+        if std::mem::replace(&mut self.in_terminal, in_terminal) != in_terminal {
+            let had_keyboard = self.terminal.read(cx).has_keyboard(window);
+            self.terminal.update(cx, |terminal, cx| {
+                terminal.start_over();
+                if in_terminal {
+                    terminal.focus(window, cx);
+                }
+            });
+            if !in_terminal && !guides && (had_keyboard || same_chat) {
+                match self.conversation_in_view(window, cx) {
+                    Some(shown) => shown.update(cx, |shown, cx| shown.focus(window, cx)),
+                    None => self.chats.update(cx, |chats, cx| chats.focus(window, cx)),
+                }
+            }
         }
         cx.notify();
     }
@@ -142,7 +198,13 @@ impl Render for MainWindow {
         let words = Words(state.language);
         let columns = Columns::for_width(window.viewport_size().width.as_f32());
 
+        let in_terminal = state.terminal().is_some();
+        if !in_terminal || !state.panes(columns).content {
+            self.terminal
+                .update(cx, |terminal, cx| terminal.lose_sight(cx));
+        }
         let content = match state.content() {
+            Content::Chat(_) if in_terminal => self.terminal.clone().into_any_element(),
             Content::Chat(_) => self.conversation.clone().into_any_element(),
             _ => self.content.clone().into_any_element(),
         };
@@ -179,32 +241,32 @@ impl Render for MainWindow {
                     .w_full()
                     .min_w_0()
                     .child(self.title_bar_buttons(&state, columns, &words, cx))
-                    .children(title(&state, columns, cx)),
+                    .children(title(&state, columns, &words, cx)),
             )))
     }
 }
 
-fn title(state: &State, columns: Columns, cx: &App) -> Option<Div> {
+fn title(state: &State, columns: Columns, words: &Words, cx: &App) -> Option<Div> {
     let panes = state.panes(columns);
     let Content::Chat(chat) = state.content() else {
         return None;
     };
-    let place = [Some(&chat.host), Some(&chat.workspace), chat.agent.as_ref()];
-    let place: Vec<_> = place.into_iter().flatten().map(String::as_str).collect();
+    let in_terminal = state.terminal().is_some();
+    let shown = if in_terminal {
+        Some(words.get(Text::Terminal))
+    } else {
+        chat.agent.as_deref()
+    };
+    let place = [Some(chat.host.as_str()), Some(&chat.workspace), shown];
+    let place: Vec<_> = place.into_iter().flatten().collect();
     let (name, place) = (
         SharedString::from(chat.name.clone()),
         SharedString::from(place.join(" · ")),
     );
     panes.content.then(|| {
-        v_flex()
+        let name = v_flex()
             .flex_1()
             .min_w_0()
-            .pr(layout::GAP)
-            .pl(if panes.sidebar {
-                layout::TITLE_BAR_END + layout::TITLE_INSET
-            } else {
-                layout::GAP
-            })
             .child(
                 labelled("chat-title", Role::Heading, name.clone())
                     .truncate()
@@ -217,14 +279,42 @@ fn title(state: &State, columns: Columns, cx: &App) -> Option<Div> {
                     .text_size(layout::SMALL_TEXT)
                     .text_color(cx.theme().muted_foreground)
                     .child(place),
-            )
+            );
+        h_flex()
+            .flex_1()
+            .min_w_0()
+            .gap(layout::GAP)
+            .pr(layout::WIDE_GAP)
+            .pl(if panes.sidebar {
+                layout::TITLE_BAR_END + layout::TITLE_INSET
+            } else {
+                layout::GAP
+            })
+            .child(name)
+            .child(switch(in_terminal, words))
     })
 }
 
+fn switch(in_terminal: bool, words: &Words) -> Button {
+    let button = if in_terminal {
+        Button::new("show-conversation").label(words.get(Text::Conversation))
+    } else {
+        Button::new("show-terminal")
+            .icon(MoreIcons::Terminal)
+            .label(words.get(Text::Terminal))
+    };
+    button
+        .secondary()
+        .flex_none()
+        .h(layout::CONTROL_SIZE)
+        .on_click(|_, _, cx| cx.defer(app::toggle_terminal))
+}
+
 fn menu_button(chats: Chats, words: &Words, cx: &Context<MainWindow>) -> impl IntoElement + use<> {
-    let items: [(_, Box<dyn gpui_kit::Action>); 7] = [
+    let items: [(_, Box<dyn gpui_kit::Action>); 8] = [
         (words.get(Text::AddHost), Box::new(AddHostAction)),
         (words.get(Text::SearchChats), Box::new(SearchChats)),
+        (words.get(chats.terminal()), Box::new(ToggleTerminal)),
         (words.get(chats.pin()), Box::new(TogglePin)),
         (words.get(Text::OpenSettings), Box::new(OpenSettings)),
         (words.get(Text::FullScreen), Box::new(FullScreen)),
@@ -237,6 +327,7 @@ fn menu_button(chats: Chats, words: &Words, cx: &Context<MainWindow>) -> impl In
         .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, _| {
             items.iter().fold(menu, |menu, (name, action)| {
                 let unusable = action.partial_eq(&SearchChats) && !chats.any
+                    || action.partial_eq(&ToggleTerminal) && chats.in_terminal.is_none()
                     || action.partial_eq(&TogglePin) && !chats.selected;
                 menu.menu_with_disabled(*name, action.boxed_clone(), unusable)
             })

@@ -31,7 +31,7 @@ impl ChatKey {
         &self.host
     }
 
-    pub(crate) fn is(&self, chat: &relay::Chat) -> bool {
+    pub(crate) fn names(&self, chat: &relay::Chat) -> bool {
         chat.tab.as_str() == self.tab
     }
 }

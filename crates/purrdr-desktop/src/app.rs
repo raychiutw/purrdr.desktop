@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use gpui_kit::base::Root;
 use gpui_kit::component::set_locale;
 use gpui_kit::prelude::*;
@@ -14,11 +16,14 @@ use crate::main_window::MainWindow;
 use crate::menus::{
     self, AddHost, Chats, CloseWindow, FullScreen, HideOthers, HidePurrdr, InFront, LatestMessage,
     Minimize, NextChat, OpenAbout, OpenHosts, OpenSettings, PageDown, PageUp, PreviousChat, Quit,
-    SearchChats, ShowAll, TogglePin, ToggleSidebar, Zoom,
+    SearchChats, ShowAll, TogglePin, ToggleSidebar, ToggleTerminal, Zoom,
 };
 use crate::parts::window_options;
 use crate::settings_window::SettingsWindow;
+use crate::terminal_view::TerminalView;
 use crate::{layout, placement, theme};
+
+const LETTING_GO: Duration = Duration::from_millis(150);
 
 struct Shell {
     desktop: Entity<Desktop>,
@@ -127,6 +132,7 @@ fn listen(cx: &mut App) {
     cx.on_action(|_: &PageDown, cx| in_conversation(cx, |view, cx| view.turn_page(1., cx)));
     cx.on_action(|_: &LatestMessage, cx| in_conversation(cx, ConversationView::go_to_latest));
     cx.on_action(|_: &TogglePin, cx| in_main(cx, |_, cx| toggle_pin(cx)));
+    cx.on_action(|_: &ToggleTerminal, cx| in_main(cx, |_, cx| toggle_terminal(cx)));
     cx.on_action(|_: &CloseWindow, cx| in_front(cx, Window::remove_window));
     cx.on_action(|_: &Minimize, cx| main_in_front(cx, |window| window.minimize_window()));
     cx.on_action(|_: &Zoom, cx| main_in_front(cx, |window| window.zoom_window()));
@@ -141,6 +147,7 @@ fn listen(cx: &mut App) {
         if main.is_some_and(|main| main.window_id() == closed) {
             cx.global_mut::<Shell>().main = None;
             keep_places(cx);
+            apply(Action::SeeTerminal(false), cx);
             if !cfg!(target_os = "macos") {
                 cx.quit();
             }
@@ -149,7 +156,15 @@ fn listen(cx: &mut App) {
     .detach();
     cx.on_app_quit(|cx| {
         keep_places(cx);
-        async {}
+        let desktop = cx.global::<Shell>().desktop.clone();
+        let in_terminal = desktop.read(cx).state().terminal().is_some();
+        apply(Action::SeeTerminal(false), cx);
+        let timer = in_terminal.then(|| cx.background_executor().timer(LETTING_GO));
+        async move {
+            if let Some(timer) = timer {
+                timer.await;
+            }
+        }
     })
     .detach();
 }
@@ -213,10 +228,11 @@ fn in_conversation(
     cx: &mut App,
     action: impl FnOnce(&mut ConversationView, &mut Context<ConversationView>) + 'static,
 ) {
-    in_main(cx, |_, cx| {
+    in_main(cx, |window, cx| {
         let view = cx.global::<Shell>().view.as_ref();
-        if let Some(view) = view.and_then(WeakEntity::upgrade) {
-            let conversation = view.read(cx).conversation();
+        let view = view.and_then(WeakEntity::upgrade);
+        let shown = view.and_then(|view| view.read(cx).conversation_in_view(window, cx));
+        if let Some(conversation) = shown {
             conversation.update(cx, action);
         }
     });
@@ -228,6 +244,20 @@ fn toggle_pin(cx: &mut App) {
     if let Some(chat) = selected.map(|chat| chat.key.clone()) {
         apply(Action::TogglePin(chat), cx);
     }
+}
+
+pub fn toggle_terminal(cx: &mut App) {
+    let desktop = cx.global::<Shell>().desktop.clone();
+    let action = match desktop.read(cx).state().terminal() {
+        Some(_) => Action::ShowConversation,
+        None => Action::ShowTerminal,
+    };
+    apply(action, cx);
+}
+
+pub fn terminal_view(cx: &App) -> Option<Entity<TerminalView>> {
+    let main = cx.global::<Shell>().view.as_ref()?.upgrade()?;
+    Some(main.read(cx).terminal())
 }
 
 fn search_chats(cx: &mut App) {

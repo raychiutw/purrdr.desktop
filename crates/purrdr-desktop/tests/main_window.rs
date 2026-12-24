@@ -10,7 +10,13 @@ const NO_CHATS: &str = "Your chats will appear here after you add a host";
 const WELCOME: &str = "Watch Your Agents Work from Your Computer";
 
 #[cfg(target_os = "macos")]
-const NO_CHAT_ITEMS: [&str; 4] = ["Search Chats", "Next Chat", "Previous Chat", "Pin Chat"];
+const NO_CHAT_ITEMS: [&str; 5] = [
+    "Search Chats",
+    "Next Chat",
+    "Previous Chat",
+    "Show Terminal",
+    "Pin Chat",
+];
 
 const fn keys(macos: &'static str, others: &'static str) -> &'static str {
     if cfg!(target_os = "macos") {
@@ -163,6 +169,7 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
             "Search Chats",
             "Next Chat",
             "Previous Chat",
+            "Show Terminal",
             "Pin Chat",
             "Minimize",
             "Zoom"
@@ -181,6 +188,7 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
             "Search Chats",
             "Next Chat",
             "Previous Chat",
+            "Show Terminal",
             "Pin Chat",
             "Minimize",
             "Zoom"

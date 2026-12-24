@@ -11,9 +11,9 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, ClipboardItem, Context, Div, ElementId, Entity, FollowMode, FontWeight,
-    HighlightStyle, ListAlignment, ListOffset, ListState, Overflow, Pixels, Role, SharedString,
-    StyleRefinement, Window, div, list, px, transparent_black,
+    AnyElement, App, ClipboardItem, Context, Div, ElementId, Entity, FocusHandle, FollowMode,
+    FontWeight, HighlightStyle, ListAlignment, ListOffset, ListState, Overflow, Pixels, Role,
+    SharedString, StyleRefinement, Window, div, list, px, transparent_black,
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
@@ -32,6 +32,7 @@ const TAB: &str = "    ";
 
 pub struct ConversationView {
     desktop: Entity<Desktop>,
+    focus: FocusHandle,
     chat: Option<ChatKey>,
     rows: Arc<Vec<Arc<Row>>>,
     list: ListState,
@@ -42,6 +43,7 @@ impl ConversationView {
     pub fn new(desktop: Entity<Desktop>, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
             desktop,
+            focus: cx.focus_handle(),
             chat: None,
             rows: Arc::default(),
             list: Self::following_list(0, cx),
@@ -54,6 +56,10 @@ impl ConversationView {
         })
         .detach();
         this
+    }
+
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        self.focus.focus(window, cx);
     }
 
     fn following_list(count: usize, cx: &Context<Self>) -> ListState {
@@ -356,6 +362,7 @@ impl Render for ConversationView {
         let near_start = self.list.logical_scroll_top().item_ix < NEAR_THE_START;
         v_flex()
             .size_full()
+            .track_focus(&self.focus)
             .bg(cx.theme().background)
             .pt(layout::TITLE_BAR_HEIGHT)
             .child(
