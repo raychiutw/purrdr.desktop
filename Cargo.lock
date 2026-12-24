@@ -6046,6 +6046,7 @@ name = "purrdr-desktop"
 version = "0.1.0"
 dependencies = [
  "dirs 6.0.0",
+ "embed-resource",
  "gpui-kit",
  "jiff 1.1.1",
  "objc2-app-kit 0.3.2",
@@ -6080,6 +6081,13 @@ dependencies = [
  "uuid",
  "windows-native-keyring-store",
  "zbus-secret-service-keyring-store",
+]
+
+[[package]]
+name = "purrdr-desktop-icons"
+version = "0.1.0"
+dependencies = [
+ "resvg",
 ]
 
 [[package]]

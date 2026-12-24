@@ -1,6 +1,12 @@
 # Purrdr 桌面版
 
-在 macOS、Windows 和 Linux 上看、回覆、操作主機上的 coding agent。這是 [Purrdr](https://github.com/raychiutw/purrdr.ios) 的桌面版,開發中:目前可以管理主機,在一個列表看到所有主機的聊天,閱讀完整對話,也能打開終端機操作;還不能在對話裡回覆。
+在 macOS、Windows 和 Linux 上看、回覆、操作主機上的 coding agent。這是 [Purrdr](https://github.com/raychiutw/purrdr.ios) 的桌面版,目前是測試版。
+
+- 在一個列表看到所有主機的聊天,閱讀完整對話,傳訊息給 Agent,也能請它停止。
+- Agent 需要你同意或有問題時,直接在對話裡允許、拒絕或回答。
+- 打開終端機操作主機。
+
+安裝 Purrdr 的電腦不需要另外裝別的東西;主機要先裝好 [purrdr.host](https://github.com/raychiutw/purrdr.host) 並設定中繼服務。還不能做的事寫在 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 系統需求
 
@@ -12,33 +18,67 @@
 
 ## 下載
 
-還沒有正式發行。要試用開發中的版本:
+還沒有正式發行。要試用測試版:
 
 1. 登入 GitHub,開啟 [Actions 的 CI 頁](https://github.com/raychiutw/purrdr.desktop/actions/workflows/ci.yml)。
 2. 點最上面一次成功的執行。
-3. 在最下方「Artifacts」下載你的系統那一個:`purrdr-desktop-macos-arm64`(Apple 晶片)、`purrdr-desktop-macos-x64`(Intel)、`purrdr-desktop-windows-x64` 或 `purrdr-desktop-linux-x64`。檔案保留 30 天。
+3. 在最下方「Artifacts」下載你的系統那一個,再解壓縮,裡面就是安裝檔。檔案保留 30 天。
 
-## 開啟
+| 電腦 | 下載 | 裡面的安裝檔 |
+|---|---|---|
+| Mac(Apple 晶片) | `purrdr-desktop-macos-arm64` | `Purrdr-<版號>-macos-arm64.dmg` |
+| Mac(Intel) | `purrdr-desktop-macos-x64` | `Purrdr-<版號>-macos-x64.dmg` |
+| Windows | `purrdr-desktop-windows-x64` | `Purrdr-<版號>-windows-x64-setup.exe` |
+| Linux | `purrdr-desktop-linux-x64` | `Purrdr-<版號>-linux-x64.deb` |
 
-開發中的版本沒有經過 Apple 或 Microsoft 驗證,第一次開啟會被系統擋下。
+不知道是哪一種 Mac:按左上角的蘋果選單 >「關於這台 Mac」,看「晶片」或「處理器」。
+
+## 安裝與第一次開啟
+
+測試版沒有經過 Apple 或 Microsoft 驗證,第一次會被系統擋下。請只使用從上面的頁面下載的檔案。
 
 **macOS**
 
-1. 解壓縮,把 `Purrdr` 拖到「應用程式」。
-2. 開啟 `Purrdr`,看到警告時按「完成」。
+1. 打開 `.dmg`,把 `Purrdr` 拖到旁邊的 `Applications`(應用程式)。
+2. 到「應用程式」開啟 `Purrdr`,看到警告時按「完成」。
 3. 到「系統設定 > 隱私權與安全性」,往下找到 `Purrdr`,按「強制打開」。
 
 **Windows**
 
-1. 解壓縮,開啟 `purrdr-desktop.exe`。
+1. 開啟安裝檔。
 2. 看到「Windows 已保護您的電腦」時,按「其他資訊」,再按「仍要執行」。
+3. 照畫面安裝,不需要系統管理員密碼。之後從「開始」開啟 `Purrdr`。
 
-**Linux**
+**Linux(Ubuntu)**
+
+在安裝檔所在的資料夾打開終端機,執行:
 
 ```bash
-tar -xzf purrdr-desktop-linux-x64.tar.gz
-./purrdr-desktop
+sudo apt install ./Purrdr-*-linux-x64.deb
 ```
+
+之後從應用程式選單開啟 `Purrdr`。
+
+更新時,下載新的安裝檔再裝一次。主機和設定都會留著。macOS 更新後可能會問要不要讓 Purrdr 使用鑰匙圈:輸入 Mac 的登入密碼,按「永遠允許」。
+
+## 移除
+
+**移除程式不會刪掉設定和主機的登入資料。** 不想留下的話,先做第一步:
+
+1. 打開 Purrdr 的「設定 > 主機」,按每台主機的「移除…」。這會刪掉這台電腦上的登入資料,也會請主機把這台電腦從清單拿掉。
+2. 結束 Purrdr,再移除程式:
+   - macOS:把「應用程式」裡的 `Purrdr` 丟到垃圾桶。
+   - Windows:「設定 > 應用程式 > 已安裝的應用程式」,找到 `Purrdr`,按「解除安裝」。
+   - Linux:`sudo apt remove purrdr-desktop`
+3. 想連設定也刪掉,就刪除這個資料夾:
+
+| 系統 | 設定的資料夾 |
+|---|---|
+| macOS | `~/Library/Application Support/purrdr-desktop` |
+| Windows | `%APPDATA%\purrdr-desktop` |
+| Linux | `~/.config/purrdr-desktop` |
+
+已經先移除程式的話:重新安裝再做第一步最簡單。也可以自己刪除系統密碼儲存區裡名稱有 `purrdr-desktop` 的項目(macOS「鑰匙圈存取」、Windows「認證管理員 > Windows 認證」、Ubuntu「密碼和金鑰」),再到主機執行 `purrdr devices` 找到這台電腦,用 `purrdr revoke` 加上它的 ID 移除。
 
 ## 從原始碼建置
 
@@ -59,12 +99,31 @@ cargo test --workspace
 cargo build --release -p purrdr-desktop
 ```
 
-打包 macOS 的 `Purrdr.app`(需要 [cargo-about](https://github.com/EmbarkStudios/cargo-about) 0.9.3 產生第三方授權清單):
+### 做出安裝檔
+
+先產生第三方授權清單(需要 [cargo-about](https://github.com/EmbarkStudios/cargo-about) 0.9.3),再到各系統上打包:
 
 ```bash
 scripts/licenses.sh dist/THIRD-PARTY-LICENSES.html
-scripts/bundle-macos.sh target/release/purrdr-desktop dist/THIRD-PARTY-LICENSES.html dist/purrdr-desktop.tar.gz
+
+# macOS
+scripts/bundle-macos.sh target/release/purrdr-desktop dist/THIRD-PARTY-LICENSES.html dist/Purrdr.dmg
+scripts/check-installer-macos.sh dist/Purrdr.dmg "$(uname -m)"
+
+# Ubuntu 22.04,另外需要 libegl1 與 desktop-file-utils
+scripts/bundle-linux.sh target/release/purrdr-desktop dist/THIRD-PARTY-LICENSES.html dist/Purrdr.deb
+docker run --rm -v "$PWD:/work:ro" -w /work ubuntu:22.04 scripts/check-installer-linux.sh dist/Purrdr.deb
 ```
+
+```powershell
+# Windows,需要 PowerShell 7 與 Inno Setup 6
+scripts/bundle-windows.ps1 target/release/purrdr-desktop.exe dist/THIRD-PARTY-LICENSES.html dist/Purrdr-setup.exe
+scripts/check-installer-windows.ps1 dist/Purrdr-setup.exe
+```
+
+`check-installer-*` 會安裝、開啟、確認視窗出現、再移除,不連任何主機。macOS 只裝到暫存資料夾;Windows 會真的裝到目前的使用者,已經有 Purrdr 時不執行。
+
+圖示由貓掌產生。改了 `crates/purrdr-desktop/assets/paw.svg` 後執行 `cargo run -p purrdr-desktop-icons`,一起提交 `packaging/icons`。
 
 程式碼上色用的語法定義另有授權,清單在 `packaging/syntax-licenses.html`。更新 `two-face` 後重新產生:
 
@@ -79,10 +138,12 @@ UPDATE_SYNTAX_LICENSES=1 cargo test -p purrdr-desktop-core --test syntax_license
 | `crates/purrdr-desktop-core` | 核心:狀態、規則、文字、色票與設定檔。不依賴 GPUI |
 | `crates/purrdr-desktop-testing` | 測試用的假主機與假的密碼儲存區,不進成品 |
 | `crates/purrdr-desktop` | 畫面:用 [GPUI](https://www.gpui.rs) 把核心的狀態畫出來 |
-| `packaging`、`scripts` | 打包與第三方授權清單 |
+| `crates/purrdr-desktop-icons` | 產生各系統的圖示,不進成品 |
+| `packaging`、`scripts` | 安裝檔、安裝檢查與第三方授權清單 |
 
 - 版號只寫在根目錄 `Cargo.toml` 的 `[workspace.package]`。
 - 畫面設計規則見 [DESIGN.md](DESIGN.md)。
+- 發出測試版前要在真的電腦上做的檢查見 [docs/manual-checks.md](docs/manual-checks.md)。
 
 設定檔的位置:macOS 是 `~/Library/Application Support/purrdr-desktop/settings.json`,Windows 是 `%APPDATA%\purrdr-desktop\settings.json`,Linux 是 `~/.config/purrdr-desktop/settings.json`。刪掉它就回到預設值,主機也要重新加入。
 

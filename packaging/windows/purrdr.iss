@@ -1,0 +1,46 @@
+#define Program "purrdr-desktop.exe"
+
+[Setup]
+AppId={{FECFED26-0C5B-4B61-AB03-6CCBF5971161}
+AppName=Purrdr
+AppVersion={#Version}
+AppVerName=Purrdr
+AppPublisher=raychiutw
+AppPublisherURL=https://github.com/raychiutw/purrdr.desktop
+AppSupportURL=https://github.com/raychiutw/purrdr.desktop/issues
+VersionInfoVersion={#Version}
+DefaultDirName={autopf}\Purrdr
+DisableDirPage=yes
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+MinVersion=10.0.22000
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir={#OutputFolder}
+OutputBaseFilename={#OutputName}
+SetupIconFile={#Icon}
+UninstallDisplayIcon={app}\{#Program}
+UninstallDisplayName=Purrdr
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+CloseApplications=yes
+RestartApplications=no
+
+[Languages]
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "zhHant"; MessagesFile: "{#ChineseMessages}"
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[Files]
+Source: "{#Binary}"; DestDir: "{app}"; DestName: "{#Program}"; Flags: ignoreversion
+Source: "{#Licenses}"; DestDir: "{app}"; DestName: "THIRD-PARTY-LICENSES.html"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\Purrdr"; Filename: "{app}\{#Program}"
+Name: "{autodesktop}\Purrdr"; Filename: "{app}\{#Program}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#Program}"; Description: "{cm:LaunchProgram,Purrdr}"; Flags: nowait postinstall skipifsilent

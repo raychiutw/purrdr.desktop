@@ -18,6 +18,9 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 raw-window-handle = "0.6"
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_UI_Input_Ime"] }
 
+[build-dependencies]
+embed-resource = "3"
+
 [dev-dependencies]
 gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "component", "assets", "x11", "test-support"] }
 purrdr-desktop-testing = { path = "../purrdr-desktop-testing" }

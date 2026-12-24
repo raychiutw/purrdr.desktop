@@ -1,5 +1,10 @@
 [workspace]
-members = ["crates/purrdr-desktop", "crates/purrdr-desktop-core", "crates/purrdr-desktop-testing"]
+members = [
+    "crates/purrdr-desktop",
+    "crates/purrdr-desktop-core",
+    "crates/purrdr-desktop-icons",
+    "crates/purrdr-desktop-testing",
+]
 resolver = "3"
 
 [workspace.package]
