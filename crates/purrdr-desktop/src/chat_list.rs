@@ -1,0 +1,521 @@
+use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
+use gpui_kit::component::tooltip::Tooltip;
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    AnyElement, App, Context, Div, ElementId, Entity, FocusHandle, FontWeight, HighlightStyle,
+    Hsla, Role, ScrollHandle, SharedString, StyledText, Subscription, Window, div,
+};
+use jiff::ZonedDateTime;
+use purrdr_desktop_core::{
+    Action, Chat, ChatKey, ChatStatus, Desktop, Host, HostStatus, State, Step, Text, Token,
+    told_time,
+};
+
+use crate::host_status::told;
+use crate::menus::{ChatDown, ChatUp, OpenChat};
+use crate::parts::{Words, note, sidebar, try_again};
+use crate::{app, layout, theme};
+
+pub struct ChatList {
+    desktop: Entity<Desktop>,
+    search: Entity<InputState>,
+    list: FocusHandle,
+    scroll: ScrollHandle,
+    selected: Option<ChatKey>,
+    _typed: Subscription,
+}
+
+#[derive(Clone, Copy)]
+struct Colors {
+    fill: Option<Hsla>,
+    text: Hsla,
+    quiet: Hsla,
+    on_fill: bool,
+}
+
+impl ChatList {
+    pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let state = desktop.read(cx).state();
+        let placeholder = Words(state.language).get(Text::SearchChats);
+        let typed = state.search().to_owned();
+        let search = cx.new(|cx| {
+            InputState::new(window, cx)
+                .placeholder(placeholder)
+                .default_value(typed)
+                .clean_on_escape()
+        });
+        let typed = cx.subscribe_in(
+            &search,
+            window,
+            |this, search, event, window, cx| match event {
+                InputEvent::Change => {
+                    let typed = search.read(cx).value().to_string();
+                    app::apply_later(Action::SearchChats(typed), cx);
+                }
+                InputEvent::PressEnter { .. } => {
+                    this.focus(window, cx);
+                    app::apply_later(Action::OpenSelectedChat, cx);
+                }
+                _ => {}
+            },
+        );
+        cx.observe_in(&desktop, window, Self::changed).detach();
+        let list = cx.focus_handle().tab_stop(true);
+        cx.on_focus(&list, window, |_, _, cx| cx.notify()).detach();
+        cx.on_blur(&list, window, |_, _, cx| cx.notify()).detach();
+        cx.observe_window_activation(window, |_, _, cx| cx.notify())
+            .detach();
+        Self {
+            desktop,
+            search,
+            list,
+            scroll: ScrollHandle::new(),
+            selected: None,
+            _typed: typed,
+        }
+    }
+
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        window.focus(&self.list, cx);
+    }
+
+    pub fn focus_search(&self, window: &mut Window, cx: &mut App) {
+        self.search
+            .update(cx, |search, cx| search.focus(window, cx));
+    }
+
+    fn changed(&mut self, desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) {
+        let state = desktop.read(cx).state().clone();
+        let placeholder = Words(state.language).get(Text::SearchChats);
+        self.search.update(cx, |search, cx| {
+            search.set_placeholder(placeholder, window, cx);
+        });
+        let selected = state.selected_chat().map(|chat| chat.key.clone());
+        if selected != self.selected {
+            self.selected = selected;
+            self.scroll_to_selected(&state);
+        }
+        cx.notify();
+    }
+
+    fn scroll_to_selected(&self, state: &State) {
+        let pinned = state.pinned_chats();
+        if pinned.iter().any(|chat| state.is_selected(&chat.key)) {
+            return self.scroll.scroll_to_item(0);
+        }
+        let mut listed = state.listed_chats().into_iter();
+        if let Some(index) = listed.position(|chat| state.is_selected(&chat.key)) {
+            let above = usize::from(!pinned.is_empty());
+            self.scroll.scroll_to_item(above + index);
+        }
+    }
+
+    fn colors(&self, selected: bool, window: &Window, cx: &App) -> Colors {
+        let in_front = window.is_window_active() && self.list.is_focused(window);
+        let on_fill = theme::color(Token::OnFill, cx);
+        match (selected, in_front) {
+            (true, true) => Colors {
+                fill: Some(theme::color(Token::SelectedFill, cx)),
+                text: on_fill,
+                quiet: on_fill,
+                on_fill: true,
+            },
+            (true, false) => Colors {
+                fill: Some(theme::color(Token::SurfaceSelected, cx)),
+                text: cx.theme().foreground,
+                quiet: cx.theme().muted_foreground,
+                on_fill: false,
+            },
+            (false, _) => Colors {
+                fill: None,
+                text: cx.theme().foreground,
+                quiet: cx.theme().muted_foreground,
+                on_fill: false,
+            },
+        }
+    }
+
+    fn chat(&self, chat: &Chat, state: &State, shown: Div, colors: Colors, cx: &App) -> AnyElement {
+        let words = Words(state.language);
+        let (opened, turned) = (chat.key.clone(), chat.key.clone());
+        let pin = words.get(if state.is_pinned(&chat.key) {
+            Text::Unpin
+        } else {
+            Text::Pin
+        });
+        let hover = theme::color(Token::PressedWash, cx);
+        shown
+            .id(ElementId::Name(chat.key.to_string().into()))
+            .role(Role::ListBoxOption)
+            .aria_label(described(chat, &words))
+            .aria_selected(state.is_selected(&chat.key))
+            .test_support()
+            .rounded(layout::CARD_RADIUS)
+            .text_color(colors.text)
+            .map(|row| match colors.fill {
+                Some(fill) => row.bg(fill),
+                None => row.hover(|row| row.bg(hover)),
+            })
+            .on_click(move |_, _, cx| app::apply_later(Action::OpenChat(opened.clone()), cx))
+            .context_menu(move |menu, _, _| {
+                let turned = turned.clone();
+                menu.item(PopupMenuItem::new(pin).on_click(move |_, _, cx| {
+                    app::apply_later(Action::TogglePin(turned.clone()), cx);
+                }))
+            })
+            .into_any_element()
+    }
+
+    fn pinned(&self, state: &State, window: &Window, cx: &App) -> Option<Div> {
+        let chats = state.pinned_chats();
+        let grid = h_flex().w_full().flex_none().flex_wrap().items_start();
+        (!chats.is_empty()).then(|| {
+            grid.pb(layout::GAP).children(chats.into_iter().map(|chat| {
+                let colors = self.colors(state.is_selected(&chat.key), window, cx);
+                let shown = v_flex()
+                    .w(layout::PINNED_WIDTH)
+                    .flex_none()
+                    .items_center()
+                    .gap(layout::TIGHT_GAP)
+                    .p(layout::PINNED_INSET)
+                    .child(avatar(chat, true, cx))
+                    .child(
+                        div()
+                            .w_full()
+                            .truncate()
+                            .text_center()
+                            .text_size(layout::SMALL_TEXT)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(SharedString::from(chat.name.clone())),
+                    );
+                self.chat(chat, state, shown, colors, cx)
+            }))
+        })
+    }
+
+    fn row(
+        &self,
+        chat: &Chat,
+        state: &State,
+        now: &ZonedDateTime,
+        window: &Window,
+        cx: &App,
+    ) -> AnyElement {
+        let words = Words(state.language);
+        let colors = self.colors(state.is_selected(&chat.key), window, cx);
+        let (aside, aside_color) = match chat.status {
+            ChatStatus::NeedsYou => (
+                words.get(Text::NeedsYou).to_owned(),
+                theme::color(Token::StatusNeedsYou, cx),
+            ),
+            ChatStatus::Working => (
+                words.get(Text::Working).to_owned(),
+                theme::color(Token::StatusWorking, cx),
+            ),
+            _ => (
+                chat.last_active
+                    .map(|at| told_time(at, now, state.language))
+                    .unwrap_or_default(),
+                colors.quiet,
+            ),
+        };
+        let found = state.found_in(&chat.name).into_iter();
+        let name = StyledText::new(chat.name.clone()).with_highlights(
+            found
+                .map(|place| (place, found_style(cx)))
+                .collect::<Vec<_>>(),
+        );
+        let shown = h_flex()
+            .w_full()
+            .flex_none()
+            .h(layout::CHAT_ROW_HEIGHT)
+            .gap(layout::CHAT_ROW_GAP)
+            .px(layout::CHAT_ROW_INSET)
+            .child(avatar(chat, false, cx))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .gap(layout::GAP)
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(name),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_size(layout::SMALL_TEXT)
+                                    .when(chat.status == ChatStatus::NeedsYou, |aside| {
+                                        aside.font_weight(FontWeight::SEMIBOLD)
+                                    })
+                                    .text_color(if colors.on_fill {
+                                        colors.text
+                                    } else {
+                                        aside_color
+                                    })
+                                    .child(aside),
+                            ),
+                    )
+                    .child(
+                        quiet_line(one_line(chat.last_message().unwrap_or_default()), colors)
+                            .text_size(layout::LAST_MESSAGE_TEXT),
+                    )
+                    .child(quiet_line(place(chat), colors).text_size(layout::SMALL_TEXT)),
+            );
+        self.chat(chat, state, shown, colors, cx)
+    }
+
+    fn list(&self, state: &State, window: &Window, cx: &App) -> impl IntoElement + use<> {
+        let now = ZonedDateTime::now();
+        let listed = state.listed_chats();
+        div()
+            .id("chats")
+            .role(Role::ListBox)
+            .aria_label(Words(state.language).get(Text::ChatMenu))
+            .test_support()
+            .track_focus(&self.list)
+            .key_context("ChatList")
+            .on_action(|_: &OpenChat, _, cx| app::apply_later(Action::OpenSelectedChat, cx))
+            .track_scroll(&self.scroll)
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .px(layout::SIDEBAR_INSET)
+            .pb(layout::SIDEBAR_INSET)
+            .children(self.pinned(state, window, cx))
+            .children(
+                listed
+                    .into_iter()
+                    .map(|chat| self.row(chat, state, &now, window, cx)),
+            )
+            .children(empty(state).map(|text| {
+                div()
+                    .py(layout::PAGE_INSET)
+                    .px(layout::GAP)
+                    .text_center()
+                    .child(note(Words(state.language).get(text), cx))
+            }))
+    }
+}
+
+impl Render for ChatList {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let state = self.desktop.read(cx).state().clone();
+        let words = Words(state.language);
+        let hints = state.hosts.iter().enumerate();
+        let search = Input::new(&self.search)
+            .id("search-chats")
+            .aria_label(words.get(Text::SearchChats))
+            .prefix(Icon::new(IconName::Search).text_color(cx.theme().muted_foreground))
+            .cleanable(true);
+        sidebar(cx)
+            .w_full()
+            .key_context("Chats")
+            .on_action(|_: &ChatUp, _, cx| {
+                app::apply_later(Action::MoveSelection(Step::Previous), cx);
+            })
+            .on_action(|_: &ChatDown, _, cx| {
+                app::apply_later(Action::MoveSelection(Step::Next), cx);
+            })
+            .child(
+                v_flex()
+                    .flex_none()
+                    .px(layout::SIDEBAR_INSET)
+                    .pb(layout::GAP)
+                    .gap(layout::TIGHT_GAP)
+                    .when(!state.hosts.is_empty(), |top| top.child(search))
+                    .children(state.is_searching().then(|| {
+                        let count = state.listed_chats().len();
+                        h_flex()
+                            .px(layout::GAP)
+                            .pt(layout::TIGHT_GAP)
+                            .child(note(&results(count, &words), cx))
+                    }))
+                    .children(hints.filter_map(|(index, host)| hint(index, host, &words, cx))),
+            )
+            .child(self.list(&state, window, cx))
+    }
+}
+
+fn hint(index: usize, host: &Host, words: &Words, cx: &App) -> Option<AnyElement> {
+    let told = told(host.status);
+    let line = words.about(told.hint?, &host.name);
+    let help = words.get(told.help);
+    let label = if told.troubled {
+        format!("{line}. {help}")
+    } else {
+        line.clone()
+    };
+    let shown = h_flex()
+        .id(("host-hint", index))
+        .role(Role::Status)
+        .aria_label(label)
+        .test_support()
+        .w_full()
+        .gap(layout::GAP)
+        .min_h(layout::CONTROL_SIZE)
+        .pl(layout::GAP)
+        .text_color(cx.theme().danger)
+        .when(told.troubled, |row| {
+            row.child(Icon::new(IconName::TriangleAlert).flex_none())
+                .tooltip(move |window, cx| Tooltip::new(help).build(window, cx))
+        })
+        .child(div().flex_1().min_w_0().child(line))
+        .when(told.can_retry, |row| {
+            row.child(try_again(("try-host", index), host, words, cx))
+        });
+    Some(shown.into_any_element())
+}
+
+fn empty(state: &State) -> Option<Text> {
+    if state.has_chats() {
+        return None;
+    }
+    let hosts = &state.hosts;
+    let waiting = |host: &Host| {
+        matches!(
+            host.status,
+            HostStatus::Connecting | HostStatus::Reconnecting
+        )
+    };
+    Some(if hosts.is_empty() {
+        Text::NoChats
+    } else if hosts.iter().any(waiting) {
+        Text::LoadingChats
+    } else if hosts
+        .iter()
+        .any(|host| host.status == HostStatus::Connected)
+    {
+        Text::NoChatsYet
+    } else {
+        told(hosts[0].status).help
+    })
+}
+
+fn results(count: usize, words: &Words) -> String {
+    match count {
+        0 => words.get(Text::NoResults).to_owned(),
+        1 => words.get(Text::OneResult).to_owned(),
+        _ => words
+            .get(Text::Results)
+            .replace("{count}", &count.to_string()),
+    }
+}
+
+fn described(chat: &Chat, words: &Words) -> SharedString {
+    let status = match chat.status {
+        ChatStatus::NeedsYou => Some(Text::NeedsYou),
+        ChatStatus::Working => Some(Text::Working),
+        ChatStatus::Done => Some(Text::Done),
+        ChatStatus::Idle => Some(Text::Idle),
+        ChatStatus::Unknown => None,
+    };
+    let place = place(chat);
+    let parts = [
+        Some(chat.name.as_str()),
+        status.map(|status| words.get(status)),
+        chat.last_message(),
+        Some(&place),
+    ];
+    let parts: Vec<_> = parts.into_iter().flatten().collect();
+    parts.join(", ").into()
+}
+
+fn place(chat: &Chat) -> String {
+    format!("{} · {}", chat.host, chat.workspace)
+}
+
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn quiet_line(text: String, colors: Colors) -> Div {
+    div()
+        .w_full()
+        .truncate()
+        .text_color(colors.quiet)
+        .child(SharedString::from(text))
+}
+
+fn found_style(cx: &App) -> HighlightStyle {
+    HighlightStyle {
+        background_color: Some(theme::color(Token::SearchHighlight, cx)),
+        ..HighlightStyle::default()
+    }
+}
+
+fn avatar(chat: &Chat, large: bool, cx: &App) -> Div {
+    let (size, text) = if large {
+        (layout::PINNED_AVATAR, layout::WELCOME_TEXT)
+    } else {
+        (layout::AVATAR, layout::BASE_TEXT)
+    };
+    h_flex()
+        .relative()
+        .flex_none()
+        .justify_center()
+        .size(size)
+        .rounded_full()
+        .bg(theme::color(chat.avatar(), cx))
+        .text_color(theme::color(Token::OnFill, cx))
+        .text_size(text)
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(chat.initial())
+        .children(badge(chat.status, cx).map(|badge| {
+            h_flex()
+                .absolute()
+                .right(-layout::TIGHT_GAP)
+                .bottom(-layout::TIGHT_GAP)
+                .justify_center()
+                .size(layout::BADGE)
+                .rounded_full()
+                .bg(cx.theme().sidebar)
+                .child(badge)
+        }))
+}
+
+fn badge(status: ChatStatus, cx: &App) -> Option<AnyElement> {
+    let idle = theme::color(Token::StatusIdle, cx);
+    let icon = |icon: IconName, color| {
+        Icon::new(icon)
+            .size(layout::BADGE_ICON)
+            .text_color(color)
+            .into_any_element()
+    };
+    Some(match status {
+        ChatStatus::NeedsYou => h_flex()
+            .justify_center()
+            .size(layout::BADGE_ICON)
+            .rounded_full()
+            .bg(theme::color(Token::StatusNeedsYou, cx))
+            .text_color(theme::color(Token::Page, cx))
+            .text_size(layout::BADGE_TEXT)
+            .font_weight(FontWeight::BOLD)
+            .child("!")
+            .into_any_element(),
+        ChatStatus::Working => icon(
+            IconName::LoaderCircle,
+            theme::color(Token::StatusWorking, cx),
+        ),
+        ChatStatus::Done => icon(IconName::Check, idle),
+        ChatStatus::Idle => div()
+            .size(layout::BADGE_RING)
+            .rounded_full()
+            .border_2()
+            .border_color(idle)
+            .into_any_element(),
+        ChatStatus::Unknown => return None,
+    })
+}

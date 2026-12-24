@@ -9,6 +9,9 @@ use support::Screen;
 const NO_CHATS: &str = "Your chats will appear here after you add a host";
 const WELCOME: &str = "Watch Your Agents Work from Your Computer";
 
+#[cfg(target_os = "macos")]
+const NO_CHAT_ITEMS: [&str; 4] = ["Search Chats", "Next Chat", "Previous Chat", "Pin Chat"];
+
 const fn keys(macos: &'static str, others: &'static str) -> &'static str {
     if cfg!(target_os = "macos") {
         macos
@@ -149,17 +152,25 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
     let mut screen = Screen::open(cx);
     let main = screen.main;
     screen.step(main, |window, _| window.activate_window());
-    assert!(turned_off(&mut screen).is_empty());
+    assert_eq!(turned_off(&mut screen), NO_CHAT_ITEMS);
     screen.press("cmd-,");
     let settings = screen.other_window().expect("設定視窗已開啟");
     screen.step(settings, |window, _| window.activate_window());
     assert_eq!(
         turned_off(&mut screen),
-        ["Enter or Exit Full Screen", "Minimize", "Zoom"]
+        [
+            "Enter or Exit Full Screen",
+            "Search Chats",
+            "Next Chat",
+            "Previous Chat",
+            "Pin Chat",
+            "Minimize",
+            "Zoom"
+        ]
     );
     screen.press("cmd-w");
     screen.step(main, |window, _| window.activate_window());
-    assert!(turned_off(&mut screen).is_empty());
+    assert_eq!(turned_off(&mut screen), NO_CHAT_ITEMS);
     screen.press("cmd-w");
     assert_eq!(
         turned_off(&mut screen),
@@ -167,6 +178,10 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
             "Close Window",
             "Show or Hide Sidebar",
             "Enter or Exit Full Screen",
+            "Search Chats",
+            "Next Chat",
+            "Previous Chat",
+            "Pin Chat",
             "Minimize",
             "Zoom"
         ]

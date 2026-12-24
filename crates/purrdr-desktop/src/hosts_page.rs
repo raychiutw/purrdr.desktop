@@ -5,14 +5,14 @@ use gpui_kit::component::button::{
 use gpui_kit::component::dialog::DialogButtonProps;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, WindowExt as _, h_flex,
-    v_flex,
+    ActiveTheme as _, Disableable as _, Icon, IconName, WindowExt as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Div, Entity, Subscription, Window};
 use purrdr_desktop_core::{Action, Desktop, Host, HostId, HostStatus, Text, Token};
 
-use crate::parts::{Words, card, left_on_host, note, paragraph};
+use crate::host_status::told;
+use crate::parts::{Words, card, left_on_host, note, paragraph, text_button, try_again};
 use crate::{app, layout, theme};
 
 struct Renaming {
@@ -94,7 +94,8 @@ impl HostsPage {
                         .on_click(cx.listener(|this, _, _, cx| this.save_name(cx))),
                 );
         }
-        let (status, troubled) = status(host.status);
+        let told = told(host.status);
+        let troubled = told.troubled;
         let removing = host.status == HostStatus::Removing;
         let (renamed, removed) = (host.clone(), host.clone());
         let icon: Icon = if troubled {
@@ -113,25 +114,26 @@ impl HostsPage {
                 .min_w_0()
                 .gap(layout::TIGHT_GAP)
                 .child(paragraph(&host.name))
-                .child(note(words.get(status), cx)),
+                .child(note(words.get(told.help), cx)),
+        )
+        .when(told.can_retry, |row| {
+            row.child(try_again(("try-host-again", index), host, words, cx))
+        })
+        .child(
+            text_button(
+                ("rename-host", index),
+                theme::color(Token::AccentText, cx),
+                cx,
+            )
+            .label(words.get(Text::Rename))
+            .accessibility_label(words.about(Text::RenameHost, &host.name))
+            .disabled(removing)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.rename(&renamed, window, cx);
+            })),
         )
         .child(
-            Button::new(("rename-host", index))
-                .ghost()
-                .small()
-                .text_color(theme::color(Token::AccentText, cx))
-                .label(words.get(Text::Rename))
-                .accessibility_label(words.about(Text::RenameHost, &host.name))
-                .disabled(removing)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.rename(&renamed, window, cx);
-                })),
-        )
-        .child(
-            Button::new(("remove-host", index))
-                .ghost()
-                .small()
-                .text_color(cx.theme().danger)
+            text_button(("remove-host", index), cx.theme().danger, cx)
                 .label(words.get(Text::RemoveEllipsis))
                 .accessibility_label(words.about(Text::RemoveHostEllipsis, &host.name))
                 .disabled(removing)
@@ -174,17 +176,6 @@ impl Render for HostsPage {
                     .left_on_host
                     .map(|left| left_on_host(&left, &words, cx)),
             )
-    }
-}
-
-fn status(status: HostStatus) -> (Text, bool) {
-    match status {
-        HostStatus::Checking => (Text::CheckingHost, false),
-        HostStatus::Ready => (Text::ThroughRelay, false),
-        HostStatus::CredentialsUnreadable => (Text::CredentialsUnreadable, true),
-        HostStatus::CredentialsMissing => (Text::CredentialsMissing, true),
-        HostStatus::Removing => (Text::RemovingHost, false),
-        HostStatus::NotRemoved => (Text::HostNotRemoved, true),
     }
 }
 

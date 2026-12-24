@@ -1,0 +1,64 @@
+use purrdr_desktop_core::{HostStatus, HostTrouble, Text};
+
+pub struct Told {
+    pub hint: Option<Text>,
+    pub help: Text,
+    pub troubled: bool,
+    pub can_retry: bool,
+}
+
+pub fn told(status: HostStatus) -> Told {
+    let fine = |help| Told {
+        hint: None,
+        help,
+        troubled: false,
+        can_retry: false,
+    };
+    let troubled = |hint, help, can_retry| Told {
+        hint: Some(hint),
+        help,
+        troubled: true,
+        can_retry,
+    };
+    match status {
+        HostStatus::Connecting => fine(Text::Connecting),
+        HostStatus::Connected => fine(Text::Connected),
+        HostStatus::Removing => fine(Text::RemovingHost),
+        HostStatus::Reconnecting => Told {
+            hint: Some(Text::NameReconnecting),
+            ..fine(Text::Reconnecting)
+        },
+        HostStatus::NotRemoved => Told {
+            troubled: true,
+            ..fine(Text::HostNotRemoved)
+        },
+        HostStatus::CredentialsUnreadable => {
+            troubled(Text::NameNotSignedIn, Text::CredentialsUnreadable, true)
+        }
+        HostStatus::CredentialsMissing => {
+            troubled(Text::NameNotSignedIn, Text::CredentialsMissing, false)
+        }
+        HostStatus::Troubled(trouble) => {
+            let (hint, help) = explain(trouble);
+            troubled(hint, help, true)
+        }
+    }
+}
+
+fn explain(trouble: HostTrouble) -> (Text, Text) {
+    use HostTrouble::*;
+    match trouble {
+        Offline => (Text::NameOffline, Text::OfflineHelp),
+        RelayUnreachable => (Text::NameUnreachable, Text::RelayUnreachableHelp),
+        RelayBusy => (Text::NameUnreachable, Text::RelayBusyHelp),
+        TooManyDevices => (Text::NameUnreachable, Text::TooManyDevicesHelp),
+        Busy => (Text::NameUnreachable, Text::HostBusyHelp),
+        Removed => (Text::NameNotSignedIn, Text::RemovedHelp),
+        TooOld => (Text::NameNeedsUpdate, Text::TooOldHelp),
+        DifferentHost => (Text::NameUnreachable, Text::DifferentHostHelp),
+        HerdrMissing => (Text::NameNeedsHerdr, Text::HerdrMissingHelp),
+        HerdrStopped => (Text::NameHerdrStopped, Text::HerdrStoppedHelp),
+        HerdrFailed => (Text::NameHerdrFailed, Text::HerdrFailedHelp),
+        Unknown => (Text::NameUnreachable, Text::UnknownTroubleHelp),
+    }
+}

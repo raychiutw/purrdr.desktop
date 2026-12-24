@@ -1,0 +1,251 @@
+mod support;
+
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+use purrdr_desktop_core::{Action, Columns, Content, Language, Step, Token, told_time};
+use purrdr_desktop_testing::FakeChat;
+use support::Running;
+
+fn three_chats() -> Running {
+    let mut running = Running::with_a_host();
+    let at = |time: &str| format!("2026-12-24T{time}.000Z");
+    running.computer.host.shows([
+        FakeChat::new("t1", "Old one").said("Nothing left to do", &at("01:00:00")),
+        FakeChat::new("t2", "New one")
+            .workspace("website")
+            .said("Tests pass", &at("03:00:00")),
+        FakeChat::new("t3", "Waiting")
+            .status("blocked")
+            .said("May I?", &at("02:00:00")),
+        FakeChat::new("t4", "Silent"),
+    ]);
+    running.settle();
+    running
+}
+
+#[test]
+fn chats_that_need_you_come_first_then_the_latest() {
+    let running = three_chats();
+    assert_eq!(
+        running.chat_names(),
+        ["Waiting", "New one", "Old one", "Silent"]
+    );
+}
+
+#[test]
+fn searching_looks_at_names_workspaces_hosts_and_last_messages() {
+    let mut running = three_chats();
+    let all = ["Waiting", "New one", "Old one", "Silent"];
+    for (typed, found) in [
+        ("old", &["Old one"][..]),
+        ("WEBSITE", &["New one"]),
+        ("may i", &["Waiting"]),
+        ("one  tests", &["New one"]),
+        ("studio", &all),
+        ("  ", &all),
+        ("nowhere", &[]),
+    ] {
+        running.apply(Action::SearchChats(typed.into()));
+        assert_eq!(running.chat_names(), found, "{typed}");
+    }
+}
+
+#[test]
+fn a_pinned_chat_is_shown_once_above_the_others_and_is_remembered() {
+    let mut running = three_chats();
+    for name in ["Silent", "Old one"] {
+        running.apply(Action::TogglePin(running.key(name)));
+    }
+    assert_eq!(running.pinned_names(), ["Silent", "Old one"]);
+    assert_eq!(running.chat_names(), ["Waiting", "New one"]);
+
+    running.apply(Action::SearchChats("one".into()));
+    assert!(running.pinned_names().is_empty());
+    assert_eq!(running.chat_names(), ["New one", "Old one"]);
+
+    let mut running = running.reopen();
+    assert_eq!(running.pinned_names(), ["Silent", "Old one"]);
+    running.apply(Action::TogglePin(running.key("Silent")));
+    assert_eq!(running.pinned_names(), ["Old one"]);
+    assert_eq!(running.chat_names(), ["Waiting", "New one", "Silent"]);
+}
+
+#[test]
+fn a_pin_outlives_a_restarted_agent_but_not_its_host() {
+    let mut running = three_chats();
+    running.apply(Action::TogglePin(running.key("Silent")));
+    running.computer.host.shows([]);
+    running.settle();
+    assert!(running.pinned_names().is_empty());
+    let mut again = FakeChat::new("t4", "Silent");
+    again.pane = "another-pane".into();
+    again.conversation = "another-conversation".into();
+    running.computer.host.shows([again]);
+    running.settle();
+    assert_eq!(running.pinned_names(), ["Silent"]);
+
+    assert!(running.settings().contains("t4"));
+    running.remove_first();
+    assert!(!running.settings().contains("t4"));
+}
+
+#[test]
+fn the_chat_that_was_open_opens_again() {
+    let mut running = three_chats();
+    assert!(matches!(
+        running.state().content(),
+        Content::NothingSelected
+    ));
+    running.apply(Action::OpenChat(running.key("Old one")));
+    assert_eq!(running.opened(), Some("Old one"));
+    assert_eq!(running.reopen().opened(), Some("Old one"));
+}
+
+#[test]
+fn the_keyboard_moves_through_what_is_shown() {
+    use Step::{Next, Previous};
+    let mut running = three_chats();
+    running.apply(Action::TogglePin(running.key("Silent")));
+    for (step, opened) in [
+        (Next, "Silent"),
+        (Next, "Waiting"),
+        (Next, "New one"),
+        (Next, "Old one"),
+        (Next, "Old one"),
+        (Previous, "New one"),
+    ] {
+        running.apply(Action::MoveSelection(step));
+        assert_eq!(running.opened(), Some(opened));
+    }
+    running.apply(Action::SearchChats("silent".into()));
+    running.apply(Action::MoveSelection(Next));
+    assert_eq!(running.opened(), Some("Silent"));
+}
+
+#[test]
+fn stepping_through_chats_goes_around() {
+    let mut running = three_chats();
+    for (step, opened) in [
+        (Step::Previous, "Silent"),
+        (Step::Next, "Waiting"),
+        (Step::Next, "New one"),
+        (Step::Previous, "Waiting"),
+        (Step::Previous, "Silent"),
+    ] {
+        running.apply(Action::StepChat(step));
+        assert_eq!(running.opened(), Some(opened));
+    }
+}
+
+#[test]
+fn opening_a_chat_brings_the_content_to_the_front() {
+    let mut running = three_chats();
+    running.apply(Action::ShowSidebar(Columns::One));
+    assert!(running.state().panes(Columns::One).sidebar);
+    running.apply(Action::MoveSelection(Step::Next));
+    assert!(running.state().panes(Columns::One).sidebar);
+    running.apply(Action::OpenSelectedChat);
+    assert!(running.state().panes(Columns::One).content);
+}
+
+#[test]
+fn adding_a_host_waits_behind_an_opened_chat() {
+    let mut running = three_chats();
+    let another = running.computer.another_host();
+    running.pair_with(&another.link());
+    assert!(matches!(running.state().content(), Content::Guide(_)));
+    running.apply(Action::OpenChat(running.key("Old one")));
+    assert_eq!(running.opened(), Some("Old one"));
+    assert!(another.is_waiting());
+    running.apply(Action::AddHost);
+    assert!(running.shown_code().is_some());
+    assert!(matches!(running.state().content(), Content::Guide(_)));
+}
+
+#[test]
+fn what_was_said_is_never_written_or_printed() {
+    let mut running = three_chats();
+    running.apply(Action::OpenChat(running.key("Waiting")));
+    running.apply(Action::TogglePin(running.key("New one")));
+    let printed = format!("{:?}", running.state()) + &running.settings();
+    assert!(printed.contains("New one"));
+    for said in ["Nothing left to do", "Tests pass", "May I?"] {
+        assert!(!printed.contains(said), "{said}");
+    }
+}
+
+#[test]
+fn a_time_is_shown_the_way_people_say_it() {
+    let zone = TimeZone::get("Asia/Taipei").expect("時區");
+    let now = "2026-12-24T01:30:00Z".parse::<Timestamp>().expect("時間");
+    let now = now.to_zoned_datetime(zone);
+    for (at, english, chinese) in [
+        ("2026-12-24T01:12:00Z", "09:12", "09:12"),
+        ("2026-12-23T16:05:00Z", "00:05", "00:05"),
+        ("2026-12-23T15:59:00Z", "Yesterday", "昨天"),
+        ("2026-12-20T04:00:00Z", "Sunday", "星期日"),
+        ("2026-12-17T04:00:00Z", "12/17", "12/17"),
+        ("2025-12-24T04:00:00Z", "2025/12/24", "2025/12/24"),
+        ("2026-12-24T02:00:00Z", "10:00", "10:00"),
+    ] {
+        let at = at.parse().expect("時間");
+        assert_eq!(told_time(at, &now, Language::English), english);
+        assert_eq!(told_time(at, &now, Language::TraditionalChinese), chinese);
+    }
+}
+
+#[test]
+fn return_opens_the_first_result_when_the_open_chat_is_not_one_of_them() {
+    let mut running = three_chats();
+    running.apply(Action::OpenChat(running.key("Silent")));
+    running.apply(Action::SearchChats("one".into()));
+    running.apply(Action::OpenSelectedChat);
+    assert_eq!(running.opened(), Some("New one"));
+}
+
+#[test]
+fn a_narrow_window_starts_with_the_list_until_a_chat_is_open() {
+    let mut running = three_chats();
+    assert!(running.state().panes(Columns::One).sidebar);
+    running.apply(Action::OpenChat(running.key("Silent")));
+    let running = running.reopen();
+    assert!(running.state().panes(Columns::One).content);
+    assert!(Running::new().state().panes(Columns::One).content);
+}
+
+#[test]
+fn searching_brings_the_sidebar_back() {
+    let mut running = three_chats();
+    running.apply(Action::ToggleSidebar(Columns::Two));
+    running.apply(Action::ShowSidebar(Columns::Two));
+    assert!(running.state().panes(Columns::Two).sidebar);
+    running.apply(Action::OpenChat(running.key("Silent")));
+    running.apply(Action::ShowSidebar(Columns::One));
+    assert!(running.state().panes(Columns::One).sidebar);
+}
+
+#[test]
+fn what_was_searched_for_is_pointed_out_in_the_name() {
+    let mut running = three_chats();
+    let found = |running: &Running, name: &str| running.state().found_in(name);
+    assert!(found(&running, "Old one").is_empty());
+    running.apply(Action::SearchChats("ONE old".into()));
+    assert_eq!(found(&running, "Old one"), [0..3, 4..7]);
+    running.apply(Action::SearchChats("退款 款重".into()));
+    assert_eq!(
+        found(&running, "修正退款重試"),
+        vec![std::ops::Range { start: 6, end: 15 }]
+    );
+    assert!(found(&running, "Silent").is_empty());
+}
+
+#[test]
+fn a_chat_keeps_its_avatar() {
+    let running = three_chats();
+    let before: Vec<_> = running.chats().iter().map(|chat| chat.avatar()).collect();
+    assert_eq!(running.chats()[0].initial(), "W");
+    let running = running.reopen();
+    let after: Vec<_> = running.chats().iter().map(|chat| chat.avatar()).collect();
+    assert_eq!(before, after);
+    assert!(!before.contains(&Token::SelectedFill));
+}

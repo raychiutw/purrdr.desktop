@@ -1,0 +1,229 @@
+use std::cmp::Reverse;
+use std::collections::HashMap;
+use std::fmt;
+use std::ops::Range;
+
+use jiff::civil::Weekday;
+use jiff::{Timestamp, ZonedDateTime};
+use purrdr_relay_client as relay;
+use serde::{Deserialize, Serialize};
+
+use crate::{Host, HostId, HostStatus, Language, Text, Token};
+
+const AVATARS: [Token; 5] = [
+    Token::Avatar1,
+    Token::Avatar2,
+    Token::Avatar4,
+    Token::Avatar5,
+    Token::Avatar6,
+];
+const HASH_START: u32 = 0x811c_9dc5;
+const HASH_STEP: u32 = 0x0100_0193;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ChatKey {
+    pub(crate) host: HostId,
+    tab: String,
+}
+
+impl ChatKey {
+    pub fn host(&self) -> &HostId {
+        &self.host
+    }
+}
+
+impl fmt::Display for ChatKey {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}/{}", self.host.as_str(), self.tab)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChatStatus {
+    NeedsYou,
+    Working,
+    Done,
+    Idle,
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    Next,
+    Previous,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Chat {
+    pub key: ChatKey,
+    pub name: String,
+    pub host: String,
+    pub workspace: String,
+    pub agent: Option<String>,
+    pub status: ChatStatus,
+    pub last_active: Option<Timestamp>,
+    last_message: Option<String>,
+}
+
+impl Chat {
+    pub fn last_message(&self) -> Option<&str> {
+        self.last_message.as_deref()
+    }
+
+    pub fn initial(&self) -> String {
+        let letter = self.name.chars().find(|letter| letter.is_alphanumeric());
+        letter
+            .or(self.name.chars().next())
+            .map(|letter| letter.to_uppercase().collect())
+            .unwrap_or_default()
+    }
+
+    pub fn avatar(&self) -> Token {
+        let named = self.key.host.as_str().bytes().chain(self.key.tab.bytes());
+        let hash = named.fold(HASH_START, |hash, byte| {
+            (hash ^ u32::from(byte)).wrapping_mul(HASH_STEP)
+        });
+        AVATARS[hash as usize % AVATARS.len()]
+    }
+
+    pub(crate) fn matches(&self, search: &str) -> bool {
+        let looked_at = [
+            Some(self.name.as_str()),
+            Some(&self.workspace),
+            Some(&self.host),
+            self.last_message(),
+        ];
+        let looked_at = looked_at.map(|text| text.unwrap_or_default().to_lowercase());
+        search
+            .to_lowercase()
+            .split_whitespace()
+            .all(|word| looked_at.iter().any(|text| text.contains(word)))
+    }
+}
+
+pub(crate) fn merged(hosts: &[Host], known: &HashMap<HostId, Vec<relay::Chat>>) -> Vec<Chat> {
+    let mut chats: Vec<_> = hosts
+        .iter()
+        .flat_map(|host| {
+            let chats = known.get(&host.id).into_iter().flatten();
+            chats.map(|chat| shown(host, chat))
+        })
+        .collect();
+    in_order(&mut chats);
+    chats
+}
+
+fn shown(host: &Host, chat: &relay::Chat) -> Chat {
+    let last = chat.last_message.as_ref();
+    let status = match chat.status {
+        _ if matches!(host.status, HostStatus::Troubled(_)) => ChatStatus::Unknown,
+        relay::ChatStatus::NeedsYou => ChatStatus::NeedsYou,
+        relay::ChatStatus::Working => ChatStatus::Working,
+        relay::ChatStatus::Done => ChatStatus::Done,
+        relay::ChatStatus::Idle => ChatStatus::Idle,
+        relay::ChatStatus::Unknown => ChatStatus::Unknown,
+    };
+    Chat {
+        key: ChatKey {
+            host: host.id.clone(),
+            tab: chat.tab.as_str().to_owned(),
+        },
+        name: chat.name.clone(),
+        host: host.name.clone(),
+        workspace: chat.workspace.clone(),
+        agent: chat.agent.clone(),
+        status,
+        last_active: last
+            .and_then(|last| last.sent_at.as_ref())
+            .and_then(|at| at.parse().ok()),
+        last_message: last.map(|last| last.text.clone()),
+    }
+}
+
+pub(crate) fn keep_last_messages(chats: &mut [relay::Chat], before: &[relay::Chat]) {
+    for chat in chats.iter_mut().filter(|chat| chat.last_message.is_none()) {
+        let same = before
+            .iter()
+            .find(|old| old.tab == chat.tab && old.conversation == chat.conversation);
+        chat.last_message = same.and_then(|old| old.last_message.clone());
+    }
+}
+
+impl fmt::Debug for Chat {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Chat")
+            .field("key", &self.key)
+            .field("name", &self.name)
+            .field("host", &self.host)
+            .field("workspace", &self.workspace)
+            .field("agent", &self.agent)
+            .field("status", &self.status)
+            .field("last_active", &self.last_active)
+            .finish_non_exhaustive()
+    }
+}
+
+pub(crate) fn found(search: &str, name: &str) -> Vec<Range<usize>> {
+    let letters: Vec<_> = name
+        .char_indices()
+        .flat_map(|(start, letter)| {
+            let place = start..start + letter.len_utf8();
+            letter.to_lowercase().map(move |low| (low, place.clone()))
+        })
+        .collect();
+    let mut places: Vec<Range<usize>> = Vec::new();
+    for word in search.to_lowercase().split_whitespace() {
+        let word: Vec<_> = word.chars().collect();
+        for run in letters.windows(word.len()) {
+            if run.iter().map(|(letter, _)| letter).eq(&word) {
+                places.push(run[0].1.start..run[run.len() - 1].1.end);
+            }
+        }
+    }
+    places.sort_by_key(|place| place.start);
+    let mut joined: Vec<Range<usize>> = Vec::new();
+    for place in places {
+        match joined.last_mut() {
+            Some(last) if place.start <= last.end => last.end = last.end.max(place.end),
+            _ => joined.push(place),
+        }
+    }
+    joined
+}
+
+pub(crate) fn in_order(chats: &mut [Chat]) {
+    chats.sort_by_key(|chat| {
+        (
+            chat.status != ChatStatus::NeedsYou,
+            Reverse(chat.last_active),
+        )
+    });
+}
+
+pub fn told_time(at: Timestamp, now: &ZonedDateTime, language: Language) -> String {
+    let at = at.to_zoned_datetime(now.time_zone().clone());
+    let (day, today) = (at.date(), now.date());
+    let days_ago = today
+        .since(day)
+        .map_or(i32::MAX, |passed| passed.get_days());
+    match days_ago {
+        ..=0 => format!("{:02}:{:02}", at.hour(), at.minute()),
+        1 => Text::Yesterday.in_language(language).to_owned(),
+        2..=6 => weekday(day.weekday()).in_language(language).to_owned(),
+        _ if day.year() == today.year() => format!("{}/{}", day.month(), day.day()),
+        _ => format!("{}/{}/{}", day.year(), day.month(), day.day()),
+    }
+}
+
+fn weekday(day: Weekday) -> Text {
+    match day {
+        Weekday::Monday => Text::Monday,
+        Weekday::Tuesday => Text::Tuesday,
+        Weekday::Wednesday => Text::Wednesday,
+        Weekday::Thursday => Text::Thursday,
+        Weekday::Friday => Text::Friday,
+        Weekday::Saturday => Text::Saturday,
+        Weekday::Sunday => Text::Sunday,
+    }
+}

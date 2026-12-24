@@ -1,27 +1,47 @@
 use gpui_kit::{App, KeyBinding, Menu, MenuItem, SystemMenuType, actions};
-use purrdr_desktop_core::{Language, Text};
+use purrdr_desktop_core::{Language, State, Text};
 
 actions!(
     purrdr,
     [
         AddHost,
+        ChatDown,
+        ChatUp,
         CloseWindow,
         FullScreen,
         HideOthers,
         HidePurrdr,
         Minimize,
+        NextChat,
         OpenAbout,
+        OpenChat,
         OpenHosts,
         OpenSettings,
+        PreviousChat,
         Quit,
+        SearchChats,
         ShowAll,
+        TogglePin,
         ToggleSidebar,
         Zoom,
     ]
 );
 
-#[cfg(target_os = "macos")]
 pub fn bind_keys(cx: &mut App) {
+    bind_system_keys(cx);
+    cx.bind_keys([
+        KeyBinding::new("ctrl-tab", NextChat, None),
+        KeyBinding::new("ctrl-shift-tab", PreviousChat, None),
+        KeyBinding::new("up", ChatUp, Some("Chats")),
+        KeyBinding::new("down", ChatDown, Some("Chats")),
+        KeyBinding::new("up", ChatUp, Some("Chats > Input")),
+        KeyBinding::new("down", ChatDown, Some("Chats > Input")),
+        KeyBinding::new("enter", OpenChat, Some("ChatList")),
+    ]);
+}
+
+#[cfg(target_os = "macos")]
+fn bind_system_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("shift-cmd-n", AddHost, None),
         KeyBinding::new("cmd-,", OpenSettings, None),
@@ -32,11 +52,12 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("alt-cmd-h", HideOthers, None),
         KeyBinding::new("cmd-m", Minimize, None),
         KeyBinding::new("ctrl-cmd-f", FullScreen, None),
+        KeyBinding::new("cmd-f", SearchChats, None),
     ]);
 }
 
 #[cfg(not(target_os = "macos"))]
-pub fn bind_keys(cx: &mut App) {
+fn bind_system_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("ctrl-shift-n", AddHost, None),
         KeyBinding::new("ctrl-,", OpenSettings, None),
@@ -44,6 +65,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-w", CloseWindow, None),
         KeyBinding::new("alt-f4", CloseWindow, None),
         KeyBinding::new("f11", FullScreen, None),
+        KeyBinding::new("ctrl-shift-f", SearchChats, None),
         KeyBinding::new("ctrl-shift-q", Quit, None),
     ]);
 }
@@ -54,8 +76,35 @@ pub enum InFront {
     Nothing,
 }
 
-pub fn show(language: Language, in_front: InFront, cx: &mut App) {
+#[derive(Clone, Copy, PartialEq)]
+pub struct Chats {
+    pub any: bool,
+    pub selected: bool,
+    pub selected_is_pinned: bool,
+}
+
+impl Chats {
+    pub fn of(state: &State) -> Self {
+        let selected = state.selected_chat();
+        Self {
+            any: state.has_chats(),
+            selected: selected.is_some(),
+            selected_is_pinned: selected.is_some_and(|chat| state.is_pinned(&chat.key)),
+        }
+    }
+
+    pub fn pin(self) -> Text {
+        if self.selected_is_pinned {
+            Text::UnpinChat
+        } else {
+            Text::PinChat
+        }
+    }
+}
+
+pub fn show(language: Language, chats: Chats, in_front: InFront, cx: &mut App) {
     let no_window = matches!(in_front, InFront::Nothing);
+    let settings = matches!(in_front, InFront::Settings);
     let not_main = !matches!(in_front, InFront::Main);
     if !cfg!(target_os = "macos") {
         return;
@@ -83,6 +132,15 @@ pub fn show(language: Language, in_front: InFront, cx: &mut App) {
         Menu::new(name(Text::ViewMenu)).items([
             MenuItem::action(name(Text::ToggleSidebar), ToggleSidebar).disabled(no_window),
             MenuItem::action(name(Text::FullScreen), FullScreen).disabled(not_main),
+        ]),
+        Menu::new(name(Text::ChatMenu)).items([
+            MenuItem::action(name(Text::SearchChats), SearchChats).disabled(settings || !chats.any),
+            MenuItem::separator(),
+            MenuItem::action(name(Text::NextChat), NextChat).disabled(not_main || !chats.any),
+            MenuItem::action(name(Text::PreviousChat), PreviousChat)
+                .disabled(not_main || !chats.any),
+            MenuItem::separator(),
+            MenuItem::action(name(chats.pin()), TogglePin).disabled(not_main || !chats.selected),
         ]),
         Menu::new(name(Text::WindowMenu)).items([
             MenuItem::action(name(Text::Minimize), Minimize).disabled(not_main),

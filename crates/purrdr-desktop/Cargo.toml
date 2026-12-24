@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 dirs = "6"
+jiff = "1"
 gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "component", "assets", "x11"] }
 purrdr-desktop-core = { path = "../purrdr-desktop-core" }
 sys-locale = "0.3"

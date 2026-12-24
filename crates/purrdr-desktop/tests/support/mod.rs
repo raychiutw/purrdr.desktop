@@ -2,11 +2,58 @@
 
 use gpui_kit::test::{ElementSnapshot, TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, ElementId, TestAppContext, Window, px, size,
+    AnyWindowHandle, App, AppContext as _, ClipboardItem, ElementId, TestAppContext, Window, px,
+    size,
 };
 use purrdr_desktop::start;
 use purrdr_desktop_core::{Action, Desktop};
 use purrdr_desktop_testing::Computer;
+
+pub const ADD_HOST: &str = if cfg!(target_os = "macos") {
+    "shift-cmd-n"
+} else {
+    "ctrl-shift-n"
+};
+pub const PASTE: &str = if cfg!(target_os = "macos") {
+    "cmd-v"
+} else {
+    "ctrl-v"
+};
+pub const SELECT_ALL: &str = if cfg!(target_os = "macos") {
+    "cmd-a"
+} else {
+    "ctrl-a"
+};
+
+pub fn paste_link(screen: &mut Screen) {
+    let link = screen.computer.host.link();
+    screen
+        .cx
+        .update(|cx| cx.write_to_clipboard(ClipboardItem::new_string(link)));
+    screen.press(PASTE);
+}
+
+pub fn pair(screen: &mut Screen) {
+    screen.press(ADD_HOST);
+    paste_link(screen);
+    screen.press("enter");
+}
+
+pub fn add_host(screen: &mut Screen, name: &str) {
+    pair(screen);
+    screen.computer.host.approve();
+    screen.settle();
+    screen.press(SELECT_ALL);
+    type_text(screen, name);
+    let main = screen.main;
+    screen.click(main, "show-chats");
+}
+
+pub fn type_text(screen: &mut Screen, text: &str) {
+    let window = screen.other_window().unwrap_or(screen.main);
+    screen.cx.simulate_input(window, text);
+    screen.settle();
+}
 
 const HAND_OVERS: usize = 3;
 
@@ -94,6 +141,14 @@ impl<'a> Screen<'a> {
         });
     }
 
+    pub fn right_click_label(&mut self, window: AnyWindowHandle, label: &str) {
+        self.step(window, |window, cx| {
+            let found = window.find_by_label(label);
+            let id = found.path().last().expect("元件有識別碼").clone();
+            window.right_click(id, cx);
+        });
+    }
+
     pub fn press(&mut self, keys: &str) {
         let window = self.other_window().unwrap_or(self.main);
         self.step(window, |window, _| window.activate_window());
@@ -103,6 +158,11 @@ impl<'a> Screen<'a> {
 
     pub fn find(&mut self, window: AnyWindowHandle, id: impl Into<ElementId>) -> ElementSnapshot {
         self.step(window, |window, _| window.find(id))
+    }
+
+    pub fn look_up(&mut self, label: &str) -> ElementSnapshot {
+        let main = self.main;
+        self.step(main, |window, _| window.find_by_label(label))
     }
 
     pub fn shows(&mut self, window: AnyWindowHandle, label: &str) -> bool {

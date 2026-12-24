@@ -1,6 +1,6 @@
 # Purrdr 桌面版
 
-在 macOS、Windows 和 Linux 上看、回覆、操作主機上的 coding agent。這是 [Purrdr](https://github.com/raychiutw/purrdr.ios) 的桌面版,開發中:目前可以新增、命名與移除主機,還不能看聊天。
+在 macOS、Windows 和 Linux 上看、回覆、操作主機上的 coding agent。這是 [Purrdr](https://github.com/raychiutw/purrdr.ios) 的桌面版,開發中:目前可以管理主機,在一個列表看到所有主機的聊天和最後一句,還不能看完整對話與回覆。
 
 ## 系統需求
 

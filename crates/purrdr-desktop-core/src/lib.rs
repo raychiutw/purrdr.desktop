@@ -1,3 +1,4 @@
+mod chats;
 mod desktop;
 mod hosts;
 mod language;
@@ -6,11 +7,14 @@ mod secrets;
 mod services;
 mod settings;
 mod text;
+mod watch;
 mod window;
 
-pub use desktop::{Action, Desktop, SIDEBAR_WIDTHS, State};
+pub use chats::{Chat, ChatKey, ChatStatus, Step, told_time};
+pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State};
 pub use hosts::{
-    AddingHost, Host, HostId, HostStatus, LeftOnHost, PairingFailure, PairingLink, VerificationCode,
+    AddingHost, Host, HostId, HostStatus, HostTrouble, LeftOnHost, PairingFailure, PairingLink,
+    VerificationCode,
 };
 pub use language::{Language, LanguageChoice};
 pub use palette::{Color, Palette, PaletteMode, Token};

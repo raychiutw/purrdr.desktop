@@ -21,12 +21,30 @@ impl HostId {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum HostStatus {
     #[default]
-    Checking,
-    Ready,
+    Connecting,
+    Connected,
+    Reconnecting,
+    Troubled(HostTrouble),
     CredentialsUnreadable,
     CredentialsMissing,
     Removing,
     NotRemoved,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostTrouble {
+    Offline,
+    RelayUnreachable,
+    RelayBusy,
+    TooManyDevices,
+    Busy,
+    Removed,
+    TooOld,
+    DifferentHost,
+    HerdrMissing,
+    HerdrStopped,
+    HerdrFailed,
+    Unknown,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,6 +100,7 @@ pub enum AddingHost {
     WaitingForApproval(VerificationCode),
     Saving,
     Added(HostId),
+    AlreadyHere(HostId),
     Failed(PairingFailure),
 }
 

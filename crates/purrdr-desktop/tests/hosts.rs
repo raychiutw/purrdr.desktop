@@ -2,56 +2,10 @@ mod support;
 
 use std::sync::atomic::Ordering::SeqCst;
 
-use gpui_kit::{AnyWindowHandle, ClipboardItem, TestAppContext};
+use gpui_kit::{AnyWindowHandle, TestAppContext};
 use purrdr_desktop_core::Action;
 use purrdr_desktop_testing::{Computer, FailureReason, Reply};
-use support::Screen;
-
-const ADD_HOST: &str = if cfg!(target_os = "macos") {
-    "shift-cmd-n"
-} else {
-    "ctrl-shift-n"
-};
-const PASTE: &str = if cfg!(target_os = "macos") {
-    "cmd-v"
-} else {
-    "ctrl-v"
-};
-const SELECT_ALL: &str = if cfg!(target_os = "macos") {
-    "cmd-a"
-} else {
-    "ctrl-a"
-};
-
-fn paste_link(screen: &mut Screen) {
-    let link = screen.computer.host.link();
-    screen
-        .cx
-        .update(|cx| cx.write_to_clipboard(ClipboardItem::new_string(link)));
-    screen.press(PASTE);
-}
-
-fn pair(screen: &mut Screen) {
-    screen.press(ADD_HOST);
-    paste_link(screen);
-    screen.press("enter");
-}
-
-fn add_host(screen: &mut Screen, name: &str) {
-    pair(screen);
-    screen.computer.host.approve();
-    screen.settle();
-    screen.press(SELECT_ALL);
-    type_text(screen, name);
-    let main = screen.main;
-    screen.click(main, "show-chats");
-}
-
-fn type_text(screen: &mut Screen, text: &str) {
-    let window = screen.other_window().unwrap_or(screen.main);
-    screen.cx.simulate_input(window, text);
-    screen.settle();
-}
+use support::{ADD_HOST, SELECT_ALL, Screen, add_host, pair, paste_link, type_text};
 
 fn open_hosts(screen: &mut Screen) -> AnyWindowHandle {
     let main = screen.main;
@@ -91,7 +45,10 @@ fn a_host_is_added_with_a_link_and_a_code(cx: &mut TestAppContext) {
     screen.press(SELECT_ALL);
     type_text(&mut screen, "Studio Mac");
     screen.click(main, "show-chats");
-    assert!(screen.shows(main, "Your chats will appear here"));
+    assert!(screen.shows(
+        main,
+        "No chats yet. Start an agent in herdr on the host, and it will appear here."
+    ));
     assert_eq!(names(&screen), ["Studio Mac"]);
 }
 
@@ -154,10 +111,28 @@ fn settings_rename_a_host_and_add_another(cx: &mut TestAppContext) {
     let mut screen = Screen::open(cx);
     let main = screen.main;
     add_host(&mut screen, "Studio Mac");
+    let first = screen.computer.host.clone();
+    screen.computer.host = screen.computer.another_host();
     add_host(&mut screen, "Build Box");
+    assert!(screen.shows(
+        main,
+        "No chats yet. Start an agent in herdr on the host, and it will appear here."
+    ));
     let settings = open_hosts(&mut screen);
     assert!(screen.shows(settings, "Studio Mac"));
     assert!(screen.shows(settings, "Build Box"));
+    assert!(screen.shows(settings, "Connected · Through a relay service"));
+    first.goes_offline();
+    screen.settle();
+    screen.computer.finish_retries();
+    screen.settle();
+    assert!(screen.shows(
+        settings,
+        "Offline. Make sure the host is on, awake, and online."
+    ));
+    first.comes_back();
+    screen.click_label(settings, "Try Studio Mac again");
+    assert!(!screen.shows(settings, "Try Studio Mac again"));
     screen.click(settings, ("rename-host", 0_usize));
     screen.press(SELECT_ALL);
     type_text(&mut screen, "Office PC");
@@ -215,4 +190,17 @@ fn the_guide_is_still_there_when_the_window_is_opened_again(cx: &mut TestAppCont
     let main = *screen.cx.windows().first().expect("主視窗");
     screen.main = main;
     assert!(screen.shows(main, &format!("Verification code: {code}")));
+}
+
+#[gpui_kit::test]
+fn adding_the_same_host_again_says_it_is_already_here(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let main = screen.main;
+    add_host(&mut screen, "Studio Mac");
+    pair(&mut screen);
+    screen.computer.host.approve();
+    screen.settle();
+    assert!(screen.shows(main, "This Host Is Already Here"));
+    screen.click(main, "show-chats");
+    assert_eq!(names(&screen), ["Studio Mac"]);
 }

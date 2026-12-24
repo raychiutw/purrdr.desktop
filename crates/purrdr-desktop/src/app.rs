@@ -2,16 +2,17 @@ use gpui_kit::base::Root;
 use gpui_kit::component::set_locale;
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyWindowHandle, App, Entity, Global, Window, WindowBounds, WindowOptions, px, size,
+    AnyWindowHandle, App, Entity, Global, WeakEntity, Window, WindowBounds, WindowOptions, px, size,
 };
 use purrdr_desktop_core::{
-    Action, Columns, Desktop, Language, SettingsPage, State, WindowPlacement,
+    Action, Columns, Desktop, Language, SettingsPage, State, Step, WindowPlacement,
 };
 
 use crate::main_window::MainWindow;
 use crate::menus::{
-    self, AddHost, CloseWindow, FullScreen, HideOthers, HidePurrdr, InFront, Minimize, OpenAbout,
-    OpenHosts, OpenSettings, Quit, ShowAll, ToggleSidebar, Zoom,
+    self, AddHost, Chats, CloseWindow, FullScreen, HideOthers, HidePurrdr, InFront, Minimize,
+    NextChat, OpenAbout, OpenHosts, OpenSettings, PreviousChat, Quit, SearchChats, ShowAll,
+    TogglePin, ToggleSidebar, Zoom,
 };
 use crate::parts::window_options;
 use crate::settings_window::SettingsWindow;
@@ -20,7 +21,9 @@ use crate::{layout, placement, theme};
 struct Shell {
     desktop: Entity<Desktop>,
     main: Option<AnyWindowHandle>,
+    view: Option<WeakEntity<MainWindow>>,
     settings: Option<AnyWindowHandle>,
+    searches: bool,
     moved: Option<WindowPlacement>,
 }
 
@@ -34,7 +37,9 @@ pub fn start(mut desktop: Desktop, cx: &mut App) {
     cx.set_global(Shell {
         desktop: desktop.clone(),
         main: None,
+        view: None,
         settings: None,
+        searches: false,
         moved: None,
     });
     show_choices(&shown, cx);
@@ -42,6 +47,8 @@ pub fn start(mut desktop: Desktop, cx: &mut App) {
         let state = desktop.read(cx).state().clone();
         if (state.language, state.appearance) != (shown.language, shown.appearance) {
             show_choices(&state, cx);
+        } else if Chats::of(&state) != Chats::of(&shown) {
+            show_menus(cx);
         }
         shown = state;
     })
@@ -86,7 +93,8 @@ pub fn show_menus(cx: &mut App) {
     cx.defer(|cx| {
         let shell = cx.global::<Shell>();
         let main = shell.main;
-        let language = shell.desktop.read(cx).state().language;
+        let state = shell.desktop.read(cx).state();
+        let (language, chats) = (state.language, Chats::of(state));
         let window = cx
             .active_window()
             .filter(|window| cx.windows().contains(window));
@@ -95,7 +103,7 @@ pub fn show_menus(cx: &mut App) {
             Some(_) => InFront::Settings,
             None => InFront::Nothing,
         };
-        menus::show(language, in_front, cx);
+        menus::show(language, chats, in_front, cx);
     });
 }
 
@@ -106,6 +114,12 @@ fn listen(cx: &mut App) {
     cx.on_action(|_: &OpenAbout, cx| cx.defer(open_about));
     cx.on_action(|_: &OpenHosts, cx| cx.defer(open_hosts));
     cx.on_action(|_: &AddHost, cx| cx.defer(add_host));
+    cx.on_action(|_: &SearchChats, cx| cx.defer(search_chats));
+    cx.on_action(|_: &NextChat, cx| in_main(cx, |_, cx| apply(Action::StepChat(Step::Next), cx)));
+    cx.on_action(|_: &PreviousChat, cx| {
+        in_main(cx, |_, cx| apply(Action::StepChat(Step::Previous), cx));
+    });
+    cx.on_action(|_: &TogglePin, cx| in_main(cx, |_, cx| toggle_pin(cx)));
     cx.on_action(|_: &CloseWindow, cx| in_front(cx, Window::remove_window));
     cx.on_action(|_: &Minimize, cx| main_in_front(cx, |window| window.minimize_window()));
     cx.on_action(|_: &Zoom, cx| main_in_front(cx, |window| window.zoom_window()));
@@ -169,12 +183,46 @@ fn in_front(cx: &mut App, action: impl FnOnce(&mut Window) + 'static) {
 }
 
 fn main_in_front(cx: &mut App, action: impl FnOnce(&mut Window) + 'static) {
-    let main = cx.global::<Shell>().main;
-    in_front(cx, move |window| {
-        if main == Some(window.window_handle()) {
-            action(window);
+    in_main(cx, |window, _| action(window));
+}
+
+fn in_main(cx: &mut App, action: impl FnOnce(&mut Window, &mut App) + 'static) {
+    cx.defer(|cx| {
+        let main = cx.global::<Shell>().main;
+        if let Some(window) = main.filter(|main| cx.active_window() == Some(*main)) {
+            window.update(cx, |_, window, cx| action(window, cx)).ok();
         }
     });
+}
+
+fn toggle_pin(cx: &mut App) {
+    let desktop = cx.global::<Shell>().desktop.clone();
+    let selected = desktop.read(cx).state().selected_chat();
+    if let Some(chat) = selected.map(|chat| chat.key.clone()) {
+        apply(Action::TogglePin(chat), cx);
+    }
+}
+
+fn search_chats(cx: &mut App) {
+    let columns = main_columns(cx).unwrap_or(Columns::Two);
+    apply(Action::ShowSidebar(columns), cx);
+    let shell = cx.global::<Shell>();
+    let Some((main, view)) = shell.main.zip(shell.view.clone()) else {
+        cx.global_mut::<Shell>().searches = true;
+        return open_main_window(cx);
+    };
+    main.update(cx, |_, window, cx| {
+        window.activate_window();
+        view.update(cx, |view, cx| view.focus_search(window, cx))
+            .ok();
+    })
+    .ok();
+}
+
+fn main_columns(cx: &mut App) -> Option<Columns> {
+    let main = cx.global::<Shell>().main?;
+    let width = main.update(cx, |_, window, _| window.viewport_size().width.as_f32());
+    width.ok().map(Columns::for_width)
 }
 
 fn open_main_window(cx: &mut App) {
@@ -190,6 +238,11 @@ fn open_main_window(cx: &mut App) {
     let opened = cx.open_window(options, move |window, cx| {
         window.set_window_title("Purrdr");
         let view = cx.new(|cx| MainWindow::new(desktop, window, cx));
+        let shell = cx.global_mut::<Shell>();
+        shell.view = Some(view.downgrade());
+        if std::mem::take(&mut shell.searches) {
+            view.update(cx, |view, cx| view.focus_search(window, cx));
+        }
         cx.new(|cx| Root::new(view, window, cx))
     });
     cx.spawn(async move |cx| match opened.await {
@@ -244,11 +297,7 @@ fn open_settings(cx: &mut App) {
 }
 
 fn toggle_sidebar(cx: &mut App) {
-    let Some(main) = cx.global::<Shell>().main else {
-        return;
-    };
-    let Ok(width) = main.update(cx, |_, window, _| window.viewport_size().width.as_f32()) else {
-        return;
-    };
-    apply(Action::ToggleSidebar(Columns::for_width(width)), cx);
+    if let Some(columns) = main_columns(cx) {
+        apply(Action::ToggleSidebar(columns), cx);
+    }
 }
