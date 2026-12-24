@@ -7,6 +7,7 @@ mod hosts;
 mod language;
 mod markdown;
 mod message;
+mod outbox;
 mod palette;
 mod secrets;
 mod services;
@@ -35,6 +36,9 @@ pub use hosts::{
 pub use language::{Language, LanguageChoice};
 pub use message::{
     Code, Notice, Row, RowContent, RowId, StepResult, Steps, ToolStep, UserSaid, images,
+};
+pub use outbox::{
+    Blocked, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus, StopTold, Stopping, Typed,
 };
 pub use palette::{Color, Palette, PaletteMode, Token};
 pub use secrets::{SecretStore, SecretStoreFailed};

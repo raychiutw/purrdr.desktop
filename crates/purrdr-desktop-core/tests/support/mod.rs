@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+pub mod writing;
+
 use std::fs;
 use std::time::Duration;
 

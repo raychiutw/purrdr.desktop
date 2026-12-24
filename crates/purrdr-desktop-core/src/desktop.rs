@@ -9,14 +9,16 @@ use tokio::sync::{mpsc, oneshot};
 use crate::chats::{found, keep_last_messages, merged};
 use crate::conversation::Conversation;
 use crate::hosts::host_name;
+use crate::outbox::Outbox;
 use crate::services::{Event, Progress, Reach, Reporter};
 use crate::settings::Settings;
 use crate::terminal::TerminalPlace;
 use crate::watch::{Asked, News, Watching};
 use crate::{
-    AddingHost, AppearanceChoice, Chat, ChatKey, ChatTerminal, Columns, Host, HostId, HostStatus,
-    Language, LanguageChoice, LeftOnHost, PairingFailure, PairingLink, Panes, Place, RowId,
-    Services, SettingsPage, Step, TerminalSize, TerminalStatus, Text, Update, Updates,
+    AddingHost, AppearanceChoice, Blocked, Chat, ChatKey, ChatStatus, ChatTerminal, Columns,
+    Composer, ConversationPhase, Host, HostId, HostStatus, HostTrouble, Language, LanguageChoice,
+    LeftOnHost, OutgoingId, PairingFailure, PairingLink, Panes, Place, RowId, Services,
+    SettingsPage, Step, TerminalSize, TerminalStatus, Text, Typed, Update, Updates,
     WindowPlacement,
 };
 
@@ -57,6 +59,12 @@ pub enum Action {
     FitTerminal(TerminalSize),
     OpenTerminalAgain,
     TakeOverTerminal,
+    Write(ChatKey, Typed),
+    Send(ChatKey),
+    SendAgain(ChatKey, OutgoingId),
+    EditOutgoing(ChatKey, OutgoingId),
+    DismissOutgoing(ChatKey, OutgoingId),
+    Stop(ChatKey),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -82,6 +90,8 @@ pub struct State {
     in_terminal: bool,
     terminal: Option<TerminalStatus>,
     terminal_is_read_only: bool,
+    composer: Composer,
+    closed: Option<Chat>,
 }
 
 impl State {
@@ -126,7 +136,9 @@ impl State {
     }
 
     pub fn selected_chat(&self) -> Option<&Chat> {
-        self.chat(self.selected.as_ref()?)
+        let selected = self.selected.as_ref()?;
+        let closed = self.closed.as_ref().filter(|chat| chat.key == *selected);
+        self.chat(selected).or(closed)
     }
 
     pub fn content(&self) -> Content<'_> {
@@ -140,6 +152,10 @@ impl State {
 
     pub fn conversation(&self) -> &Conversation {
         &self.conversation
+    }
+
+    pub fn composer(&self) -> &Composer {
+        &self.composer
     }
 
     pub fn terminal(&self) -> Option<TerminalStatus> {
@@ -201,6 +217,7 @@ pub struct Desktop {
     watching: HashMap<HostId, Watching>,
     connections: HashMap<HostId, Line>,
     terminal: ChatTerminal,
+    outboxes: HashMap<ChatKey, Outbox>,
     generation: u64,
     attempt: u64,
     pairing: Option<oneshot::Sender<()>>,
@@ -239,6 +256,8 @@ impl Desktop {
             in_terminal: false,
             terminal: None,
             terminal_is_read_only: false,
+            composer: Composer::default(),
+            closed: None,
         };
         state.sidebar_in_front = state.has_nothing_open();
         let (reporter, updates) = mpsc::unbounded_channel();
@@ -255,6 +274,7 @@ impl Desktop {
             watching: HashMap::new(),
             connections: HashMap::new(),
             terminal: ChatTerminal::default(),
+            outboxes: HashMap::new(),
             generation: 0,
             attempt: 0,
             pairing: None,
@@ -262,6 +282,9 @@ impl Desktop {
         };
         for host in hosts {
             desktop.watch(host);
+        }
+        if let Some(chat) = desktop.reading.clone() {
+            desktop.outbox(&chat).open();
         }
         desktop
     }
@@ -285,6 +308,7 @@ impl Desktop {
     pub fn apply(&mut self, action: Action) {
         self.act(action);
         self.keep_terminal();
+        self.show_composer();
     }
 
     fn act(&mut self, action: Action) {
@@ -404,6 +428,21 @@ impl Desktop {
             Action::FitTerminal(size) => return self.terminal.fit(size),
             Action::OpenTerminalAgain => return self.terminal.open_again(false),
             Action::TakeOverTerminal => return self.terminal.open_again(true),
+            Action::Write(chat, text) => return self.outbox(&chat).write(text.0),
+            Action::EditOutgoing(chat, id) => return self.outbox(&chat).edit(id),
+            Action::DismissOutgoing(chat, id) => return self.outbox(&chat).dismiss(id),
+            Action::Stop(chat) => return self.stop(&chat),
+            Action::Send(chat) | Action::SendAgain(chat, _) if self.blocked(&chat).is_some() => {
+                return;
+            }
+            Action::Send(chat) => {
+                self.outbox(&chat).send();
+                return self.send_next(&chat);
+            }
+            Action::SendAgain(chat, id) => {
+                self.outbox(&chat).send_again(id);
+                return self.send_next(&chat);
+            }
         }
         self.state.settings_saved = self.save();
     }
@@ -411,11 +450,27 @@ impl Desktop {
     pub fn receive(&mut self, update: Update) {
         self.take_in(update.0);
         self.keep_terminal();
+        self.show_composer();
     }
 
     fn take_in(&mut self, event: Event) {
         match event {
             Event::Terminal(number, news) => self.terminal.heard(number, news),
+            Event::Stopped(chat, result) => {
+                if let Some(outbox) = self.outboxes.get_mut(&chat) {
+                    outbox.stopped(result);
+                }
+            }
+            Event::Sent(chat, id, result) => {
+                let delivered = result.is_ok();
+                if let Some(outbox) = self.outboxes.get_mut(&chat) {
+                    outbox.finished(id, result);
+                    self.send_next(&chat);
+                }
+                if delivered && self.reading.as_ref() == Some(&chat) {
+                    self.look_for_first_words();
+                }
+            }
             Event::Pairing(attempt, Progress::Replaced(host)) => self.replaced(attempt, host),
             Event::Pairing(attempt, progress) if attempt == self.attempt && self.is_pairing() => {
                 self.pairing_went_on(progress);
@@ -445,6 +500,7 @@ impl Desktop {
                 };
                 let host = self.state.hosts.remove(index);
                 self.known_chats.remove(&host.id);
+                self.outboxes.retain(|chat, _| chat.host != host.id);
                 self.state.pinned.retain(|chat| chat.host != host.id);
                 if let Some(chat) = &self.state.selected
                     && chat.host == host.id
@@ -574,6 +630,11 @@ impl Desktop {
         if selected.is_some_and(|chat| chat.host == host) {
             self.terminal.leave();
         }
+        for (chat, outbox) in &mut self.outboxes {
+            if chat.host == host {
+                outbox.give_up();
+            }
+        }
         self.start(|reach, reporter| reach.remove(host, reporter));
     }
 
@@ -620,20 +681,39 @@ impl Desktop {
                 }
             }
             News::Chats(mut chats) => {
+                let was = self.status_here();
                 let before = self.known_chats.remove(&id).unwrap_or_default();
                 keep_last_messages(&mut chats, &before);
                 self.known_chats.insert(id, chats);
+                self.show_chats();
+                let is = self.status_here();
+                if was.is_some() && is.is_some() && was != is {
+                    self.look_for_first_words();
+                }
+                return;
             }
             News::Conversation(id, change) => {
                 let conversation = &mut self.state.conversation;
                 if conversation.id() == Some(&id) {
                     match change {
                         Ok(change) => {
-                            if conversation.change(change) {
+                            let wants_older = conversation.change(change);
+                            if let Some(chat) = &self.reading {
+                                let outbox = self.outboxes.entry(chat.clone()).or_default();
+                                outbox.read(&id, conversation.messages());
+                            }
+                            if wants_older {
                                 self.ask(Asked::Older);
                             }
                         }
-                        Err(error) => conversation.failed(error),
+                        Err(error) => {
+                            conversation.failed(error);
+                            if conversation.phase == ConversationPhase::NothingYet
+                                && let Some(chat) = self.reading.clone()
+                            {
+                                self.outbox(&chat).nothing_said_yet();
+                            }
+                        }
                     }
                 }
                 return;
@@ -670,13 +750,35 @@ impl Desktop {
         }
         if !same_chat {
             self.ask(Asked::Read(None));
+            if let Some(left) = self.reading.take() {
+                self.outbox(&left).leave();
+            }
         }
         self.reading = selected;
+        if let Some(chat) = self.reading.clone() {
+            let outbox = self.outbox(&chat);
+            outbox.open();
+            if id.is_none() {
+                outbox.nothing_said_yet();
+            }
+        }
         let conversation = &mut self.state.conversation;
         let is_first = same_chat && conversation.id().is_none();
         let place = conversation.place.take().filter(|_| is_first);
         *conversation = Conversation::of(id.clone(), place);
         self.ask(Asked::Read(id));
+    }
+
+    fn status_here(&self) -> Option<(ChatKey, relay::ChatStatus)> {
+        let chat = self.reading.as_ref()?;
+        Some((chat.clone(), self.known_chat(chat)?.status))
+    }
+
+    fn look_for_first_words(&self) {
+        let conversation = &self.state.conversation;
+        if conversation.phase == ConversationPhase::NothingYet && conversation.id().is_some() {
+            self.ask(Asked::ReadAgain);
+        }
     }
 
     fn ask(&self, asked: Asked) {
@@ -739,6 +841,87 @@ impl Desktop {
         })
     }
 
+    fn outbox(&mut self, chat: &ChatKey) -> &mut Outbox {
+        self.outboxes.entry(chat.clone()).or_default()
+    }
+
+    fn send_next(&mut self, chat: &ChatKey) {
+        let known = self.known_chat(chat).cloned();
+        let line = self.connections.get(&chat.host);
+        let connection = line.and_then(|line| line.connection.upgrade());
+        let compose = |text: &str| {
+            let known = known.as_ref().ok_or(relay::Error::ChatChanged)?;
+            relay::OutgoingMessage::to(known, text)
+        };
+        let Some((id, message)) = self.outbox(chat).start_next(compose) else {
+            return;
+        };
+        let Some(connection) = connection else {
+            let failed = Err(relay::Error::ConnectionFailed);
+            return self.outbox(chat).finished(id, failed);
+        };
+        let (key, reporter) = (chat.clone(), self.reporter.clone());
+        let work = self.services.handle.spawn(async move {
+            let result = connection.send(&message).await;
+            reporter.report(Event::Sent(key, id, result));
+        });
+        self.outbox(chat).started(work.abort_handle());
+    }
+
+    fn stop(&mut self, chat: &ChatKey) {
+        let shown = self.state.chat(chat);
+        let is_working = shown.is_some_and(|chat| chat.status == ChatStatus::Working);
+        let may_stop = is_working && self.blocked(chat).is_none() && self.outbox(chat).may_stop();
+        let line = self.connections.get(&chat.host);
+        let connection = line.and_then(|line| line.connection.upgrade());
+        let Some((connection, known)) = connection.zip(self.known_chat(chat).cloned()) else {
+            return;
+        };
+        if !may_stop {
+            return;
+        }
+        self.outbox(chat).stops();
+        let (key, reporter) = (chat.clone(), self.reporter.clone());
+        self.services.handle.spawn(async move {
+            let result = connection.stop(&known).await;
+            reporter.report(Event::Stopped(key, result));
+        });
+    }
+
+    fn blocked(&self, chat: &ChatKey) -> Option<Blocked> {
+        let host = self.state.hosts.iter().find(|host| host.id == chat.host);
+        let line = self.connections.get(&chat.host);
+        match host.map(|host| host.status) {
+            Some(HostStatus::Connected) if self.known_chat(chat).is_none() => {
+                Some(Blocked::ChatClosed)
+            }
+            _ if line.is_some_and(|line| line.read_only) => Some(Blocked::ReadOnly),
+            Some(HostStatus::Troubled(HostTrouble::TooOld)) => Some(Blocked::HostTooOld),
+            Some(HostStatus::Troubled(
+                HostTrouble::HerdrMissing | HostTrouble::HerdrStopped | HostTrouble::HerdrFailed,
+            )) => Some(Blocked::Herdr),
+            Some(HostStatus::Connected)
+                if line.is_some_and(|line| !line.lost && line.connection.strong_count() > 0) =>
+            {
+                None
+            }
+            _ => Some(Blocked::Offline),
+        }
+    }
+
+    fn show_composer(&mut self) {
+        self.state.composer = match &self.state.selected {
+            Some(chat) => {
+                let blocked = self.blocked(chat);
+                match self.outboxes.get(chat) {
+                    Some(outbox) => outbox.composer(blocked),
+                    None => Outbox::default().composer(blocked),
+                }
+            }
+            None => Composer::default(),
+        };
+    }
+
     fn next_chat(&self, step: Step, around: bool) -> Option<ChatKey> {
         let shown = self.state.shown_keys();
         let last = shown.len().checked_sub(1)?;
@@ -756,8 +939,29 @@ impl Desktop {
     }
 
     fn show_chats(&mut self) {
+        let shown = self.state.selected_chat().cloned();
         self.state.chats = merged(&self.state.hosts, &self.known_chats);
+        for chat in &self.state.chats {
+            if let Some(outbox) = self.outboxes.get_mut(&chat.key) {
+                outbox.works(chat.status == ChatStatus::Working);
+            }
+        }
+        self.keep_closed(shown);
         self.read_selected();
+    }
+
+    fn keep_closed(&mut self, shown: Option<Chat>) {
+        let selected = self.state.selected.as_ref();
+        let is_closed = |chat: &Chat| {
+            selected == Some(&chat.key) && self.state.chats.iter().all(|kept| kept.key != chat.key)
+        };
+        self.state.closed = shown.filter(is_closed).map(|mut chat| {
+            chat.status = ChatStatus::Unknown;
+            chat
+        });
+        if self.state.closed.is_some() {
+            self.state.in_terminal = false;
+        }
     }
 
     fn host(&mut self, id: &HostId) -> Option<&mut Host> {

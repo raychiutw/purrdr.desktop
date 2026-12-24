@@ -31,6 +31,7 @@ pub(crate) enum News {
 
 pub(crate) enum Asked {
     Read(Option<ConversationId>),
+    ReadAgain,
     Older,
 }
 
@@ -182,6 +183,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -
                         desk.wanted = wanted;
                     }
                 }
+                Asked::ReadAgain => reading = Reading::start(connection, desk.wanted.as_ref()),
                 Asked::Older => {
                     if let Some(reading) = &reading {
                         reading.conversation.load_older();

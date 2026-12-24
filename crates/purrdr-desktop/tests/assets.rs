@@ -9,6 +9,7 @@ fn the_paw_and_every_icon_on_screen_can_be_loaded() {
         "icons/monitor.svg",
         "icons/terminal.svg",
         "icons/arrow-down.svg",
+        "icons/arrow-up.svg",
         "icons/copy.svg",
         "icons/search.svg",
         "icons/loader-circle.svg",

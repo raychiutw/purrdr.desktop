@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use gpui_kit::base::Root;
+use gpui_kit::component::input::TextareaState;
 use gpui_kit::component::set_locale;
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -87,6 +88,17 @@ pub fn apply(action: Action, cx: &mut App) {
 
 pub fn apply_later(action: Action, cx: &mut App) {
     cx.defer(|cx| apply(action, cx));
+}
+
+pub fn open_to_write(action: Action, cx: &mut App) {
+    cx.defer(|cx| {
+        apply(action, cx);
+        in_main(cx, |window, cx| {
+            if let Some(shown) = conversation_in_view(window, cx) {
+                shown.update(cx, |shown, cx| shown.focus(window, cx));
+            }
+        });
+    });
 }
 
 fn show_choices(state: &State, cx: &mut App) {
@@ -229,13 +241,15 @@ fn in_conversation(
     action: impl FnOnce(&mut ConversationView, &mut Context<ConversationView>) + 'static,
 ) {
     in_main(cx, |window, cx| {
-        let view = cx.global::<Shell>().view.as_ref();
-        let view = view.and_then(WeakEntity::upgrade);
-        let shown = view.and_then(|view| view.read(cx).conversation_in_view(window, cx));
-        if let Some(conversation) = shown {
+        if let Some(conversation) = conversation_in_view(window, cx) {
             conversation.update(cx, action);
         }
     });
+}
+
+fn conversation_in_view(window: &Window, cx: &App) -> Option<Entity<ConversationView>> {
+    let main = cx.global::<Shell>().view.as_ref()?.upgrade()?;
+    main.read(cx).conversation_in_view(window, cx)
 }
 
 fn toggle_pin(cx: &mut App) {
@@ -258,6 +272,11 @@ pub fn toggle_terminal(cx: &mut App) {
 pub fn terminal_view(cx: &App) -> Option<Entity<TerminalView>> {
     let main = cx.global::<Shell>().view.as_ref()?.upgrade()?;
     Some(main.read(cx).terminal())
+}
+
+pub fn composer_input(cx: &App) -> Option<Entity<TextareaState>> {
+    let main = cx.global::<Shell>().view.as_ref()?.upgrade()?;
+    Some(main.read(cx).composer_input(cx))
 }
 
 fn search_chats(cx: &mut App) {

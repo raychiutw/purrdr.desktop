@@ -827,4 +827,144 @@ texts! {
         en: "Image",
         zh_hant: "圖片",
     }
+    MessageTo {
+        en: "Message {name}",
+        zh_hant: "傳訊息給 {name}",
+    }
+    Send {
+        en: "Send",
+        zh_hant: "送出",
+    }
+    Stop {
+        en: "Stop",
+        zh_hant: "停止",
+    }
+    Edit {
+        en: "Edit",
+        zh_hant: "編輯",
+    }
+    Hide {
+        en: "Hide",
+        zh_hant: "收起",
+    }
+    SendAgain {
+        en: "Send Again",
+        zh_hant: "再送一次",
+    }
+    Sending {
+        en: "Sending…",
+        zh_hant: "傳送中…",
+    }
+    Delivered {
+        en: "Delivered",
+        zh_hant: "已送達",
+    }
+    MayHaveArrived {
+        en: "This may or may not have arrived. Check the conversation, then decide.",
+        zh_hant: "不確定有沒有送到。先看一下對話再決定。",
+    }
+    EarlierNotSent {
+        en: "Not sent, because the message before it didn't go through.",
+        zh_hant: "沒有送出，因為前一則沒有送成功。",
+    }
+    NotSentOffline {
+        en: "Not sent. The host is offline.",
+        zh_hant: "沒有送出，主機離線了。",
+    }
+    NotSentReadOnly {
+        en: "Not sent. This computer can only watch.",
+        zh_hant: "沒有送出。這台電腦只能看，不能操作。",
+    }
+    NotSentChatChanged {
+        en: "Not sent. Something else is running in this chat now.",
+        zh_hant: "沒有送出。這個聊天已經換成別的對話。",
+    }
+    NotSentNeedsAnswer {
+        en: "Not sent. The agent is waiting for an answer, or something is already typed on the host. Check the terminal.",
+        zh_hant: "沒有送出。Agent 在等你回答，或主機上還有沒送出的字。到終端機看看。",
+    }
+    NotSentBusy {
+        en: "Not sent. Wait a moment, then try again.",
+        zh_hant: "沒有送出。等一下再試。",
+    }
+    NotSentTooOld {
+        en: "Not sent. Purrdr on the host needs an update.",
+        zh_hant: "沒有送出。主機上的 Purrdr 需要更新。",
+    }
+    NotSentHerdr {
+        en: "Not sent. Make sure herdr is running on the host.",
+        zh_hant: "沒有送出。請確認主機上的 herdr 正在執行。",
+    }
+    NotSentUnknown {
+        en: "Not sent. Try again.",
+        zh_hant: "沒有送出，請再試一次。",
+    }
+    ChatClosed {
+        en: "This chat was closed on the host.",
+        zh_hant: "這個聊天已經在主機上關閉。",
+    }
+    WatchingCannotSend {
+        en: "This computer can only watch, so it can't send messages.",
+        zh_hant: "這台電腦只能看，不能傳訊息。",
+    }
+    UpdateToSend {
+        en: "Update Purrdr on the host to send messages.",
+        zh_hant: "更新主機上的 Purrdr 後，就能傳訊息。",
+    }
+    HerdrToSend {
+        en: "You can send messages once herdr is running on the host.",
+        zh_hant: "主機上的 herdr 執行後，就能傳訊息。",
+    }
+    ReconnectToSend {
+        en: "You can send again after it reconnects. Your draft stays here.",
+        zh_hant: "重新連線後就能送出，草稿會保留。",
+    }
+    Stopping {
+        en: "Stopping…",
+        zh_hant: "正在停止…",
+    }
+    Stopped {
+        en: "Stopped.",
+        zh_hant: "已停止。",
+    }
+    StoppedButOne {
+        en: "Stopped, but 1 background task is still running.",
+        zh_hant: "已停止，但背景還有 1 件工作在執行。",
+    }
+    StoppedButSome {
+        en: "Stopped, but {count} background tasks are still running.",
+        zh_hant: "已停止，但背景還有 {count} 件工作在執行。",
+    }
+    AskedToStop {
+        en: "Asked it to stop. This may take a moment.",
+        zh_hant: "已經請它停止，可能要等一下。",
+    }
+    NothingToStop {
+        en: "Nothing was running.",
+        zh_hant: "沒有正在執行的工作。",
+    }
+    OnlyBackgroundLeft {
+        en: "Only background tasks are running. They can't be stopped from here.",
+        zh_hant: "只剩背景工作在執行，這裡停不了。",
+    }
+    WaitingNotStopped {
+        en: "It's waiting for your answer, so nothing was stopped.",
+        zh_hant: "它在等你回答，沒有停止任何工作。",
+    }
+    DidNotStop {
+        en: "It didn't stop. Try again, or check the terminal.",
+        zh_hant: "沒有停下來。再試一次，或到終端機看看。",
+    }
+    NotStoppedChatChanged {
+        en: "Something else is running in this chat now, so nothing was stopped.",
+        zh_hant: "這個聊天已經換成別的對話，沒有停止任何工作。",
+    }
+    UpdateToStop {
+        en: "Update Purrdr on the host to stop it from here.",
+        zh_hant: "更新主機上的 Purrdr 後，才能從這裡停止。",
+    }
+    MayHaveStopped {
+        en: "It may or may not have stopped. Check the conversation.",
+        zh_hant: "不確定有沒有停下來，先看一下對話。",
+    }
 }
