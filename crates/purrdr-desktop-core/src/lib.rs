@@ -6,9 +6,18 @@ mod palette;
 mod secrets;
 mod services;
 mod settings;
+mod terminal;
+mod terminal_colors;
+mod terminal_glyphs;
+mod terminal_keys;
+mod terminal_preedit;
+mod terminal_screen;
+mod terminal_session;
 mod text;
 mod watch;
 mod window;
+
+pub use purrdr_relay_client::TerminalSize;
 
 pub use chats::{Chat, ChatKey, ChatStatus, Step, told_time};
 pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State};
@@ -21,5 +30,13 @@ pub use palette::{Color, Palette, PaletteMode, Token};
 pub use secrets::{SecretStore, SecretStoreFailed};
 pub use services::{Services, Update, Updates};
 pub use settings::{AppearanceChoice, SettingsPage};
+pub use terminal::{ChatTerminal, Pasted, TerminalEnd, TerminalStatus};
+pub use terminal_colors::{TERMINAL_BACKGROUND, TERMINAL_FOREGROUND};
+pub use terminal_glyphs::{Arms, Block, Glyph, LineWeight, glyph};
+pub use terminal_keys::{KeyModifiers, TerminalKey};
+pub use terminal_preedit::{Preedit, PreeditCell, PreeditLayout};
+pub use terminal_screen::{
+    Cursor, CursorShape, ScreenPoint, ScreenRun, SelectionUnit, TerminalScreen,
+};
 pub use text::Text;
 pub use window::{Area, Columns, Display, Panes, WindowPlacement};

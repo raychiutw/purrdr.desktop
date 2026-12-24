@@ -1,5 +1,7 @@
-use gpui_kit::{App, KeyBinding, Menu, MenuItem, SystemMenuType, actions};
-use purrdr_desktop_core::{Language, State, Text};
+use gpui_kit::{App, KeyBinding, Menu, MenuItem, NoAction, SystemMenuType, actions};
+use purrdr_desktop_core::{Content, Language, State, Text};
+
+use crate::terminal_view::CONTEXT as TERMINAL;
 
 actions!(
     purrdr,
@@ -8,6 +10,7 @@ actions!(
         ChatDown,
         ChatUp,
         CloseWindow,
+        CopyText,
         FullScreen,
         HideOthers,
         HidePurrdr,
@@ -17,12 +20,14 @@ actions!(
         OpenChat,
         OpenHosts,
         OpenSettings,
+        PasteText,
         PreviousChat,
         Quit,
         SearchChats,
         ShowAll,
         TogglePin,
         ToggleSidebar,
+        ToggleTerminal,
         Zoom,
     ]
 );
@@ -37,6 +42,10 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("up", ChatUp, Some("Chats > Input")),
         KeyBinding::new("down", ChatDown, Some("Chats > Input")),
         KeyBinding::new("enter", OpenChat, Some("ChatList")),
+        KeyBinding::new("tab", NoAction, Some(TERMINAL)),
+        KeyBinding::new("shift-tab", NoAction, Some(TERMINAL)),
+        KeyBinding::new("shift-f10", NoAction, Some(TERMINAL)),
+        KeyBinding::new("ctrl-c", NoAction, Some(TERMINAL)),
     ]);
 }
 
@@ -53,6 +62,9 @@ fn bind_system_keys(cx: &mut App) {
         KeyBinding::new("cmd-m", Minimize, None),
         KeyBinding::new("ctrl-cmd-f", FullScreen, None),
         KeyBinding::new("cmd-f", SearchChats, None),
+        KeyBinding::new("ctrl-cmd-t", ToggleTerminal, None),
+        KeyBinding::new("cmd-c", CopyText, Some(TERMINAL)),
+        KeyBinding::new("cmd-v", PasteText, Some(TERMINAL)),
     ]);
 }
 
@@ -67,6 +79,10 @@ fn bind_system_keys(cx: &mut App) {
         KeyBinding::new("f11", FullScreen, None),
         KeyBinding::new("ctrl-shift-f", SearchChats, None),
         KeyBinding::new("ctrl-shift-q", Quit, None),
+        KeyBinding::new("ctrl-shift-t", ToggleTerminal, None),
+        KeyBinding::new("ctrl-shift-c", CopyText, Some(TERMINAL)),
+        KeyBinding::new("ctrl-shift-v", PasteText, Some(TERMINAL)),
+        KeyBinding::new("f11", NoAction, Some(TERMINAL)),
     ]);
 }
 
@@ -81,6 +97,7 @@ pub struct Chats {
     pub any: bool,
     pub selected: bool,
     pub selected_is_pinned: bool,
+    pub in_terminal: Option<bool>,
 }
 
 impl Chats {
@@ -90,6 +107,16 @@ impl Chats {
             any: state.has_chats(),
             selected: selected.is_some(),
             selected_is_pinned: selected.is_some_and(|chat| state.is_pinned(&chat.key)),
+            in_terminal: matches!(state.content(), Content::Chat(_))
+                .then(|| state.terminal().is_some()),
+        }
+    }
+
+    pub fn terminal(self) -> Text {
+        if self.in_terminal == Some(true) {
+            Text::ShowConversation
+        } else {
+            Text::ShowTerminal
         }
     }
 
@@ -140,6 +167,8 @@ pub fn show(language: Language, chats: Chats, in_front: InFront, cx: &mut App) {
             MenuItem::action(name(Text::PreviousChat), PreviousChat)
                 .disabled(not_main || !chats.any),
             MenuItem::separator(),
+            MenuItem::action(name(chats.terminal()), ToggleTerminal)
+                .disabled(not_main || chats.in_terminal.is_none()),
             MenuItem::action(name(chats.pin()), TogglePin).disabled(not_main || !chats.selected),
         ]),
         Menu::new(name(Text::WindowMenu)).items([

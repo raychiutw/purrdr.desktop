@@ -14,6 +14,10 @@ sys-locale = "0.3"
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAccessibility", "NSWorkspace"] }
 
+[target.'cfg(target_os = "windows")'.dependencies]
+raw-window-handle = "0.6"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_UI_Input_Ime"] }
+
 [dev-dependencies]
 gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "component", "assets", "x11", "test-support"] }
 purrdr-desktop-testing = { path = "../purrdr-desktop-testing" }
