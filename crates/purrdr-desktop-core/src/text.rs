@@ -928,8 +928,12 @@ texts! {
         zh_hant: "捲動可以看到全部內容。",
     }
     HostShortenedIt {
-        en: "The host shortened this. Open the terminal to see all of it.",
-        zh_hant: "主機只送來前面一部分。要看全部，請開啟終端機。",
+        en: "The host shortened this, so you can't see all of it here. To allow it, open the terminal.",
+        zh_hant: "主機只送來前面一部分，這裡看不到全部。要允許，請到終端機。",
+    }
+    ActionHidLetters {
+        en: "This has hidden characters, so you can't see all of it here. To allow it, open the terminal.",
+        zh_hant: "內容裡有看不見的字元，這裡看不到全部。要允許，請到終端機。",
     }
     HidLetters {
         en: "This has hidden characters that Purrdr took out. Check in the terminal before you answer.",

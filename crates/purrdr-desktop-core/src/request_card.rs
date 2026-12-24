@@ -354,19 +354,24 @@ impl ApprovalAsked {
         let fixed = fixed.map(|option| option.map(|option| option.number));
         let rest = approval.options.iter();
         let rest = rest.filter(|option| !fixed.contains(&Some(option.number)));
-        let mut choices = Vec::new();
-        let mut has_unexplained_choices = false;
-        for option in rest {
-            match Choice::read(option, can_explain || !has_labels) {
-                Some(choice) => choices.push(choice),
-                None => has_unexplained_choices = true,
-            }
-        }
         let shown = [
             Some(approval.tool.as_str()),
             preview.map(|preview| preview.text.as_str()),
             preview.and_then(|preview| preview.working_directory.as_deref()),
         ];
+        let is_cut = preview.is_some_and(|preview| {
+            preview.text.ends_with(CUT) && preview.text.chars().count() > HOST_CUTS_AT
+        });
+        let hid_letters = shown.into_iter().flatten().any(hides_letters);
+        let is_all_shown = !is_cut && !hid_letters;
+        let mut choices = Vec::new();
+        let mut has_unexplained_choices = false;
+        for option in rest.filter(|_| is_all_shown) {
+            match Choice::read(option, can_explain || !has_labels) {
+                Some(choice) => choices.push(choice),
+                None => has_unexplained_choices = true,
+            }
+        }
         let text = preview.map(|preview| clean(&preview.text));
         Self {
             tool: on_one_line(&approval.tool),
@@ -377,16 +382,15 @@ impl ApprovalAsked {
                 Some(relay::PreviewKind::Url) => ActionKind::Link,
                 _ => ActionKind::Other,
             },
-            is_cut: preview.is_some_and(|preview| {
-                preview.text.ends_with(CUT) && preview.text.chars().count() > HOST_CUTS_AT
-            }),
-            hid_letters: shown.into_iter().flatten().any(hides_letters),
+            is_cut,
+            hid_letters,
             text: text.filter(|text| !text.trim().is_empty()),
             folder: preview
                 .and_then(|preview| preview.working_directory.as_deref())
                 .map(on_one_line)
                 .filter(|folder| !folder.is_empty()),
-            can_allow_once: !has_labels || once(OptionEffect::Allow).next().is_some(),
+            can_allow_once: is_all_shown
+                && (!has_labels || once(OptionEffect::Allow).next().is_some()),
             can_deny,
             can_explain,
             choices,

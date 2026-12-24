@@ -364,14 +364,9 @@ fn an_answer_with_no_reply_is_told_until_you_put_it_away(cx: &mut TestAppContext
 #[gpui_kit::test]
 fn a_long_command_scrolls_inside_the_card_and_the_buttons_stay_in_view(cx: &mut TestAppContext) {
     let long: String = (0..60).map(|line| format!("echo {line}\n")).collect();
-    let long = format!("{long}{}…", "x".repeat(2000));
     let mut screen = asked(cx, command("a", &long));
     screen.resize(560.);
     assert!(shows(&mut screen, "Scroll to see all of it."));
-    assert!(shows(
-        &mut screen,
-        "The host shortened this. Open the terminal to see all of it."
-    ));
     let once = screen.look_up(ALLOW).bounds();
     assert!(once.bottom() < px(600.) && once.left() > px(0.), "{once:?}");
     assert!(screen.look_up(DENY_WITH_NOTE).bounds().right() < px(560.));
@@ -408,4 +403,18 @@ fn an_answer_can_be_composed_and_enter_sends_it_only_when_confirmed(cx: &mut Tes
     screen.press("enter");
     let answer = &requests(&screen).answers()[0];
     assert_eq!(answer["answers"], json!([{"text": "貓咪"}]));
+}
+
+#[gpui_kit::test]
+fn an_action_you_cannot_see_all_of_points_to_the_terminal(cx: &mut TestAppContext) {
+    let cut = format!("{}…", "x".repeat(2000));
+    let mut screen = asked(cx, command("a", &cut));
+    assert!(!shows(&mut screen, "Allow Once"));
+    assert!(shows(&mut screen, "Deny"));
+    assert!(shows(&mut screen, "Deny with Note…"));
+    assert!(shows(
+        &mut screen,
+        "The host shortened this, so you can't see all of it here. To allow it, open the terminal."
+    ));
+    assert!(shows(&mut screen, "Open Terminal"));
 }

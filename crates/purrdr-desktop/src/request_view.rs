@@ -227,7 +227,7 @@ impl RequestView {
                 this.child(warning(words.get(Text::HostShortenedIt), cx))
             })
             .when(asked.hid_letters, |this| {
-                this.child(warning(words.get(Text::HidLetters), cx))
+                this.child(warning(words.get(Text::ActionHidLetters), cx))
             })
             .map(|this| match &card.draft.note {
                 Some(_) => this.child(self.note_field(card, words, cx)),

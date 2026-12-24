@@ -426,6 +426,71 @@ fn nothing_in_the_action_is_hidden_without_saying_so() {
     assert!(asked(&running).is_cut);
 }
 
+fn with_every_choice(command: &str) -> Running {
+    let mut options = screen_options();
+    let more = json!([
+        {"index": 3, "suggestion_json": "{}", "label": "Something else", "semantic": "other"},
+        {"index": 4, "suggestion_json": "{}", "label": "Yes, but carefully", "semantic": "allow",
+         "accepts_text": true},
+    ]);
+    let all = options.as_array_mut().expect("選項");
+    all.extend(more.as_array().expect("選項").clone());
+    let mut request = approval("a", "t1", "command", command);
+    request["permission"]["options"] = options;
+    let mut running = waiting();
+    shows(&mut running, request);
+    running
+}
+
+fn can_only_be_denied(command: &str) {
+    let ways = [
+        RequestAct::Answer(Verdict::AllowOnce),
+        RequestAct::Answer(Verdict::Choose(0)),
+        RequestAct::Answer(Verdict::Choose(1)),
+        RequestAct::Answer(Verdict::Choose(3)),
+        RequestAct::Answer(Verdict::Choose(4)),
+    ];
+    let mut running = with_every_choice(command);
+    assert!(!asked(&running).can_allow_once);
+    assert!(asked(&running).choices.is_empty());
+    assert!(asked(&running).can_deny && asked(&running).can_explain);
+    for way in ways {
+        on_card(&mut running, way);
+    }
+    on_card(&mut running, RequestAct::StartNote(Verdict::Choose(4)));
+    on_card(&mut running, RequestAct::WriteNote(typed("ok")));
+    on_card(&mut running, RequestAct::SendNote);
+    assert_eq!(decisions(&running), [""; 0]);
+
+    on_card(&mut running, RequestAct::StartNote(Verdict::Deny));
+    on_card(&mut running, RequestAct::WriteNote(typed("show me")));
+    on_card(&mut running, RequestAct::SendNote);
+    assert_eq!(decisions(&running).len(), 1);
+    assert_eq!(host(&running).answers()[0]["decision"], "deny");
+}
+
+#[test]
+fn an_action_the_host_shortened_cannot_be_allowed_here() {
+    can_only_be_denied(&format!("{}…", "x".repeat(2000)));
+}
+
+#[test]
+fn an_action_with_hidden_letters_cannot_be_allowed_here() {
+    can_only_be_denied("ls \u{202e}fdp.sh");
+}
+
+#[test]
+fn an_action_shown_in_full_can_be_allowed_however_long_it_is() {
+    for command in ["ls".to_owned(), "x".repeat(2000), "echo …".to_owned()] {
+        let mut running = with_every_choice(&command);
+        assert!(asked(&running).can_allow_once);
+        let numbers: Vec<_> = asked(&running).choices.iter().map(|it| it.number).collect();
+        assert_eq!(numbers, [1, 3, 4]);
+        on_card(&mut running, RequestAct::Answer(Verdict::AllowOnce));
+        assert_eq!(decisions(&running), ["a allow_once"]);
+    }
+}
+
 #[test]
 fn every_question_needs_an_answer_and_they_go_together() {
     let mut running = waiting();
