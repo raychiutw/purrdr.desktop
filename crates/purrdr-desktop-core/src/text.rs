@@ -1,0 +1,90 @@
+use crate::Language;
+
+macro_rules! texts {
+    ($($name:ident { en: $english:literal, zh_hant: $chinese:literal $(,)? })*) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Text {
+            $($name,)*
+        }
+
+        impl Text {
+            pub const ALL: &[Self] = &[$(Self::$name,)*];
+
+            pub fn in_language(self, language: Language) -> &'static str {
+                match (self, language) {
+                    $(
+                        (Self::$name, Language::English) => $english,
+                        (Self::$name, Language::TraditionalChinese) => $chinese,
+                    )*
+                }
+            }
+        }
+    };
+}
+
+texts! {
+    Chats {
+        en: "Chats",
+        zh_hant: "聊天",
+    }
+    NoChats {
+        en: "Your chats will appear here after you add a host.",
+        zh_hant: "新增主機後,聊天會出現在這裡。",
+    }
+    NoHosts {
+        en: "No Hosts Yet",
+        zh_hant: "還沒有主機",
+    }
+    WhatIsAHost {
+        en: "A host is the computer where your agents do their work.",
+        zh_hant: "主機就是 Agent 工作的那台電腦。",
+    }
+    AddHost {
+        en: "Add Host",
+        zh_hant: "新增主機",
+    }
+    AddHostUnavailable {
+        en: "You can't add a host in this version yet. This will come in a later version.",
+        zh_hant: "這個版本還不能新增主機,之後的版本才會加入。",
+    }
+    Settings {
+        en: "Settings",
+        zh_hant: "設定",
+    }
+    Back {
+        en: "Back",
+        zh_hant: "返回",
+    }
+    Language {
+        en: "Language",
+        zh_hant: "語言",
+    }
+    Appearance {
+        en: "Appearance",
+        zh_hant: "外觀",
+    }
+    FollowSystem {
+        en: "Same as System",
+        zh_hant: "跟隨系統",
+    }
+    Light {
+        en: "Light",
+        zh_hant: "淺色",
+    }
+    Dark {
+        en: "Dark",
+        zh_hant: "深色",
+    }
+    Version {
+        en: "Version",
+        zh_hant: "版本",
+    }
+    SettingsNotSaved {
+        en: "Your changes work for now, but couldn't be saved. They will be gone the next time you open Purrdr.",
+        zh_hant: "更改已經生效,但沒有存起來。下次開啟 Purrdr 時會恢復原本的設定。",
+    }
+    Quit {
+        en: "Quit Purrdr",
+        zh_hant: "結束 Purrdr",
+    }
+}
