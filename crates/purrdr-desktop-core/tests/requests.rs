@@ -2,7 +2,8 @@ mod support;
 
 use purrdr_desktop_core::{
     Action, ApprovalAsked, Asked, ChatStatus, Hindrance, Language, LookElsewhere, Problem,
-    QuestionsAsked, RequestAct, RequestCard, RequestKey, RequestNotice, Typed, Verdict,
+    QuestionsAsked, RequestAct, RequestCard, RequestKey, RequestNotice, StopTold, Stopping, Typed,
+    Verdict,
 };
 use purrdr_desktop_testing::{
     FakeChat, FakeReply, FakeRequests, REQUEST_FEATURES, approval, questions,
@@ -881,4 +882,36 @@ fn a_choice_that_cannot_be_told_in_full_is_left_to_the_terminal() {
         on_card(&mut running, RequestAct::Answer(Verdict::Choose(0)));
         assert_eq!(decisions(&running), [""; 0]);
     }
+}
+
+#[test]
+fn an_agent_you_just_answered_can_be_stopped_before_the_list_catches_up() {
+    let mut running = waiting();
+    let listed = |running: &mut Running, status| {
+        let chat = FakeChat::new("t1", "Refund retries").status(status);
+        running.computer.host.shows([chat]);
+        running.settle();
+    };
+    listed(&mut running, "blocked");
+    asks(&mut running, "a", "cargo test");
+    running.wait(WAIT_TO_ANSWER);
+    let chat = running.key("Refund retries");
+    running.apply(Action::Stop(chat.clone()));
+    assert_eq!(running.computer.host.agent().stops(), 0);
+
+    on_card(&mut running, RequestAct::Answer(Verdict::AllowOnce));
+    assert_eq!(status(&running, "Refund retries"), ChatStatus::Working);
+    let agent = running.computer.host.clone();
+    agent.agent().stops_with("blocked", None, None);
+    running.apply(Action::Stop(chat.clone()));
+    assert_eq!(agent.agent().stops(), 1);
+    let waits = Stopping::Told(StopTold::NeedsAnswer);
+    assert_eq!(running.state().composer().stopping, waits);
+
+    listed(&mut running, "working");
+    assert_eq!(running.state().composer().stopping, Stopping::Ready);
+    agent.agent().stops_with("stopped", None, None);
+    running.apply(Action::Stop(chat));
+    let stopped = Stopping::Told(StopTold::Stopped { still_running: 0 });
+    assert_eq!(running.state().composer().stopping, stopped);
 }

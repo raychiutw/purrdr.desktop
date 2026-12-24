@@ -243,8 +243,8 @@ impl Outbox {
         self.stopping != Stopping::Asking
     }
 
-    pub fn stops(&mut self) {
-        self.is_working = true;
+    pub fn stops(&mut self, is_working: bool) {
+        self.is_working = is_working;
         self.stopping = Stopping::Asking;
     }
 

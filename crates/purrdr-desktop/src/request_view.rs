@@ -28,6 +28,7 @@ pub struct RequestView {
     typing: Option<Typing>,
     asked: Scrolling,
     choices: Scrolling,
+    whole: ScrollHandle,
 }
 
 struct Typing {
@@ -64,6 +65,7 @@ impl RequestView {
             typing: None,
             asked: Scrolling::new(cx),
             choices: Scrolling::new(cx),
+            whole: ScrollHandle::new(),
         }
     }
 
@@ -84,6 +86,7 @@ impl RequestView {
         if is_new {
             self.asked = Scrolling::new(cx);
             self.choices = Scrolling::new(cx);
+            self.whole = ScrollHandle::new();
         }
         let field = card.and_then(|card| Some((card.key, field(card)?)));
         let typing = self.typing.as_ref();
@@ -190,9 +193,20 @@ impl RequestView {
         card: &RequestCard,
         asked: &ApprovalAsked,
         words: &Words,
-        room: Pixels,
+        window: &Window,
         cx: &App,
     ) -> Div {
+        let height = window.viewport_size().height;
+        let has_lasting = asked.choices.iter().any(|choice| choice.is_remembered);
+        let (room, lasting_room) = if is_short(window) {
+            (height * layout::REQUEST_SHARE_WHEN_SHORT, None)
+        } else if has_lasting {
+            let room = height * layout::REQUEST_SHARE_WITH_CHOICES;
+            (room, Some(room))
+        } else {
+            (height * layout::REQUEST_SHARE, None)
+        };
+        let is_all_shown = !asked.is_cut && !asked.hid_letters;
         let wants = match asked.kind {
             ActionKind::Command => Text::WantsToRun,
             ActionKind::Path => Text::WantsToUseFile,
@@ -209,17 +223,21 @@ impl RequestView {
                 .p(layout::WIDE_GAP)
                 .font_family(cx.theme().mono_font_family.clone())
                 .child(text);
-            boxed(cx).child(self.asked.wrap("request-scroll", shown, room))
+            boxed(cx)
+                .flex()
+                .flex_col()
+                .flex_initial()
+                .min_h(layout::REQUEST_LEAST)
+                .child(self.asked.wrap("request-scroll", shown, room))
         });
-        v_flex()
-            .w_full()
+        giving_way()
             .gap(layout::GAP)
             .child(paragraph(&words.about(wants, &asked.tool)))
             .children(text)
             .when(asked.text.is_none(), |this| {
                 this.child(warning(words.get(Text::NothingToShow), cx))
             })
-            .when(self.asked.overflows(cx), |this| {
+            .when(is_all_shown && self.asked.overflows(cx), |this| {
                 this.child(note(words.get(Text::ScrollToSeeAll), cx))
             })
             .children(folder.map(|folder| note(&folder, cx)))
@@ -233,7 +251,7 @@ impl RequestView {
                 Some(_) => this.child(self.note_field(card, words, cx)),
                 None => this
                     .child(verdicts(card, asked, words, cx))
-                    .children(self.lasting(card, asked, words, room, cx)),
+                    .children(self.lasting(card, asked, words, lasting_room, cx)),
             })
             .when(asked.has_unexplained_choices, |this| {
                 this.child(note(words.get(Text::MoreChoicesInTerminal), cx))
@@ -255,6 +273,7 @@ impl RequestView {
             false => Text::Send,
         };
         v_flex()
+            .flex_none()
             .w_full()
             .gap(layout::GAP)
             .children(input.map(|input| {
@@ -292,7 +311,7 @@ impl RequestView {
         card: &RequestCard,
         asked: &ApprovalAsked,
         words: &Words,
-        room: Pixels,
+        room: Option<Pixels>,
         cx: &App,
     ) -> Option<Div> {
         let lasting = asked.choices.iter().filter(|choice| choice.is_remembered);
@@ -313,17 +332,20 @@ impl RequestView {
         let shown = v_flex().w_full().gap(layout::WIDE_GAP).children(lasting);
         let has_lasting = asked.choices.iter().any(|choice| choice.is_remembered);
         has_lasting.then(|| {
-            v_flex()
-                .w_full()
+            giving_way()
                 .gap(layout::GAP)
                 .pt(layout::WIDE_GAP)
                 .mt(layout::TIGHT_GAP * 2.)
                 .border_t_1()
                 .border_color(cx.theme().border)
                 .child(note(words.get(Text::TheseAreRemembered), cx))
-                .child(self.choices.wrap("choices-scroll", shown, room))
-                .when(self.choices.overflows(cx), |this| {
-                    this.child(note(words.get(Text::ScrollToSeeAll), cx))
+                .map(|this| match room {
+                    None => this.child(shown),
+                    Some(room) => this
+                        .child(self.choices.wrap("choices-scroll", shown, room))
+                        .when(self.choices.overflows(cx), |this| {
+                            this.child(note(words.get(Text::ScrollToSeeAll), cx))
+                        }),
                 })
         })
     }
@@ -351,8 +373,7 @@ impl RequestView {
                 .w_full()
                 .children(question.map(|question| to_answer(card, place, question, words, cx)))
         };
-        v_flex()
-            .w_full()
+        giving_way()
             .gap(layout::GAP)
             .child(self.asked.wrap("request-scroll", shown, room))
             .when(self.asked.overflows(cx), |this| {
@@ -396,15 +417,7 @@ impl RequestView {
             Asked::Unknown => (Text::NeedsYouHere, None),
         };
         let content = match &card.asked {
-            Asked::Approval(asked) => {
-                let has_choices = asked.choices.iter().any(|choice| choice.is_remembered);
-                let share = if has_choices {
-                    layout::REQUEST_SHARE_WITH_CHOICES
-                } else {
-                    layout::REQUEST_SHARE
-                };
-                Some(self.approval(card, asked, words, height * share, cx))
-            }
+            Asked::Approval(asked) => Some(self.approval(card, asked, words, window, cx)),
             Asked::Questions(asked) => {
                 Some(self.questions(card, asked, words, height * layout::REQUEST_SHARE, cx))
             }
@@ -416,7 +429,9 @@ impl RequestView {
             Some(Hindrance::OnlyInTerminal | Hindrance::Changed | Hindrance::HostTooOld)
         ) || needs_a_look(&card.asked);
         let too_old = card.hindrance == Some(Hindrance::HostTooOld);
+        let scrolls_as_one = is_short(window) && matches!(card.asked, Asked::Approval(_));
         washed(cx)
+            .when(scrolls_as_one, Styled::flex_none)
             .child(title_row(words.get(title), step, cx))
             .children(content)
             .children(
@@ -465,13 +480,17 @@ impl Scrolling {
                 });
             }
         };
-        div()
+        v_flex()
             .relative()
             .w_full()
+            .flex_initial()
+            .min_h(layout::REQUEST_LEAST)
             .child(
                 div()
                     .id(id)
                     .w_full()
+                    .flex_initial()
+                    .min_h_0()
                     .max_h(room)
                     .overflow_y_scroll()
                     .track_scroll(&self.handle)
@@ -495,10 +514,12 @@ impl Render for RequestView {
         let elsewhere = state.look_elsewhere().filter(|_| card.is_none());
         let elsewhere = elsewhere.map(|look| look_there(look, &words, cx));
         let is_empty = card.is_none() && elsewhere.is_none() && notices.len() == 0;
-        v_flex()
-            .track_focus(&self.inside)
-            .capture_action(cx.listener(Self::leave_enter_to_ime))
-            .flex_none()
+        let shown = v_flex()
+            .id("request")
+            .flex_initial()
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&self.whole)
             .w_full()
             .max_w(layout::CONVERSATION_WIDTH + layout::PAGE_INSET * 2.)
             .mx_auto()
@@ -507,7 +528,16 @@ impl Render for RequestView {
             .when(!is_empty, |this| this.pt(layout::GAP))
             .children(notices)
             .children(card)
-            .children(elsewhere)
+            .children(elsewhere);
+        v_flex()
+            .relative()
+            .track_focus(&self.inside)
+            .capture_action(cx.listener(Self::leave_enter_to_ime))
+            .flex_initial()
+            .min_h_0()
+            .w_full()
+            .child(shown)
+            .vertical_scrollbar(&self.whole)
     }
 }
 
@@ -578,6 +608,7 @@ fn verdicts(card: &RequestCard, asked: &ApprovalAsked, words: &Words, cx: &App) 
                 .children(told.iter().map(|told| note(told, cx)))
         });
     h_flex()
+        .flex_none()
         .w_full()
         .flex_wrap()
         .items_start()
@@ -745,6 +776,7 @@ fn steps(card: &RequestCard, asked: &QuestionsAsked, words: &Words, cx: &App) ->
             .on_click(does(key, RequestAct::Discuss))
     });
     h_flex()
+        .flex_none()
         .w_full()
         .flex_wrap()
         .gap(layout::GAP)
@@ -762,9 +794,16 @@ fn boxed(cx: &App) -> Div {
         .bg(cx.theme().group_box)
 }
 
+fn is_short(window: &Window) -> bool {
+    window.viewport_size().height < layout::SHORT_WINDOW
+}
+
+fn giving_way() -> Div {
+    v_flex().w_full().flex_initial().min_h_0()
+}
+
 fn washed(cx: &App) -> Div {
-    v_flex()
-        .w_full()
+    giving_way()
         .max_w(layout::REQUEST_WIDTH)
         .gap(layout::GAP)
         .p(layout::CARD_INSET)
@@ -776,6 +815,7 @@ fn title_row(title: &str, step: Option<String>, cx: &App) -> Div {
     let title = SharedString::from(title.to_owned());
     let color = theme::color(Token::StatusNeedsYou, cx);
     h_flex()
+        .flex_none()
         .w_full()
         .gap(layout::GAP)
         .child(

@@ -978,7 +978,8 @@ impl Desktop {
         if !may_stop {
             return;
         }
-        self.outbox(chat).stops();
+        self.outbox(chat)
+            .stops(known.status == relay::ChatStatus::Working);
         let (key, reporter) = (chat.clone(), self.reporter.clone());
         self.services.handle.spawn(async move {
             let result = connection.stop(&known).await;

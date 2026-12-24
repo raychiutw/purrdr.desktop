@@ -447,6 +447,7 @@ impl Render for ConversationView {
                     .relative()
                     .flex_1()
                     .min_h_0()
+                    .overflow_hidden()
                     .child(content)
                     .when(loading_older && near_start, |content| {
                         content.child(loading_earlier(&words, cx))
