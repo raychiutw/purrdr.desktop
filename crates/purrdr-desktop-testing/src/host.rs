@@ -17,6 +17,8 @@ use serde_json::{Value, json};
 use snow::{Builder, TransportState};
 use tokio::sync::{mpsc, watch};
 
+use crate::FakeTerminal;
+
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const APP_KEY: &str = "b0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const TOKEN: &str = "made-up-device-token";
@@ -114,6 +116,7 @@ struct Shared {
     records: Mutex<Records>,
     decision: watch::Sender<Decision>,
     changed: watch::Sender<()>,
+    terminal: FakeTerminal,
 }
 
 #[derive(Clone, Default)]
@@ -158,7 +161,12 @@ impl FakeHost {
             }),
             decision: watch::channel(Decision::None).0,
             changed: watch::channel(()).0,
+            terminal: FakeTerminal::default(),
         }))
+    }
+
+    pub fn terminal(&self) -> &FakeTerminal {
+        &self.0.terminal
     }
 
     pub fn link(&self) -> String {
@@ -265,6 +273,7 @@ impl FakeHost {
                 self.records().lines += 1;
                 let ended = self.talk(app, &token).await;
                 self.records().lines -= 1;
+                self.terminal().is_cut_off();
                 ended
             }
             _ => None,
@@ -366,11 +375,13 @@ impl FakeHost {
                         if asked["type"] == "events.subscribe" {
                             streams.push(asked["stream_id"].clone());
                         }
-                        vec![self.answer(&asked, token)]
+                        let answers = self.terminal().answer(&asked);
+                        answers.unwrap_or_else(|| vec![self.answer(&asked, token)])
                     }
                     Frame::Close { .. } => return None,
                     _ => vec![],
                 },
+                pushes = self.terminal().pushes() => pushes,
                 _ = changed.changed() => {
                     if self.records().reply == Reply::Offline {
                         return None;
@@ -400,7 +411,8 @@ impl FakeHost {
         let mut answer = match asked["type"].as_str().unwrap_or_default() {
             "hello" => json!({
                 "type": "welcome", "protocol_version": 1, "host_service_version": "0.30.0",
-                "read_only": false, "features": ["conversation_channel"],
+                "read_only": self.terminal().reads_only(),
+                "features": ["conversation_channel", "terminal_replay"],
                 "herdr": {"version": "0.9.5", "protocol": 1, "capabilities": []},
             }),
             "device.revoke_self" => {

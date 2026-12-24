@@ -30,6 +30,10 @@ impl ChatKey {
     pub fn host(&self) -> &HostId {
         &self.host
     }
+
+    pub(crate) fn names(&self, chat: &relay::Chat) -> bool {
+        chat.tab.as_str() == self.tab
+    }
 }
 
 impl fmt::Display for ChatKey {

@@ -76,6 +76,14 @@ impl Running {
         }
     }
 
+    pub fn take_in_one(&mut self) -> usize {
+        let Some(update) = ready(&mut self.updates) else {
+            return 0;
+        };
+        self.desktop.receive(update);
+        1
+    }
+
     pub fn pair(&mut self) {
         let link = self.computer.host.link();
         self.pair_with(&link);
