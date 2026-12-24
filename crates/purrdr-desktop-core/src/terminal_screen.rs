@@ -169,6 +169,7 @@ impl TerminalScreen {
         let selected = self.selected_text();
         let selection = self.term.selection.take();
         let before = (!resized && !self.is_full_screen()).then(|| self.lines());
+        let kept = self.term.history_size();
         match find(output, CLEAR_SCREEN) {
             Some(start) => {
                 self.feed(&output[..start]);
@@ -177,7 +178,7 @@ impl TerminalScreen {
             }
             None => self.feed(output),
         }
-        let gone = before.map_or(0, |before| self.keep_scrolled_off(before));
+        let gone = before.map_or(0, |before| self.keep_scrolled_off(before, kept));
         let region = Line(0)..Line(self.size.rows.into());
         self.term.selection =
             selection.and_then(|selection| selection.rotate(&self.term, &region, gone as i32));
@@ -204,11 +205,24 @@ impl TerminalScreen {
         lines.map(|line| grid[Line(line)].clone()).collect()
     }
 
-    fn keep_scrolled_off(&mut self, before: Vec<Row<Cell>>) -> usize {
+    fn last_kept(&self, count: usize) -> Vec<Row<Cell>> {
+        let grid = self.term.grid();
+        let lines = -(count as i32)..0;
+        lines.map(|line| grid[Line(line)].clone()).collect()
+    }
+
+    fn keep_scrolled_off(&mut self, before: Vec<Row<Cell>>, kept: usize) -> usize {
+        let pushed = self.term.history_size().saturating_sub(kept);
+        if pushed > 0 {
+            return pushed;
+        }
         let after = self.lines();
         let Some(gone) = scrolled(&before, &after) else {
             return 0;
         };
+        if kept == HISTORY && self.last_kept(gone) == before[..gone] {
+            return gone;
+        }
         let region = Line(0)..Line(after.len() as i32);
         let grid = self.term.grid_mut();
         grid.scroll_up::<Color>(&region, gone);

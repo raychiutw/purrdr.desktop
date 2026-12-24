@@ -190,6 +190,35 @@ fn lines_that_scroll_off_a_redrawn_screen_are_kept() {
 }
 
 #[test]
+fn lines_pushed_off_by_new_lines_are_kept_once() {
+    let mut screen = showing(&lines(1..=4));
+    for line in 5..=8 {
+        screen.show(SIZE, format!("\r\nline {line}").as_bytes());
+    }
+    screen.scroll(100);
+    assert_eq!(rows(&screen), ["line 1", "line 2", "line 3", "line 4"]);
+    screen.scroll(-4);
+    assert_eq!(rows(&screen), ["line 5", "line 6", "line 7", "line 8"]);
+}
+
+#[test]
+fn a_full_history_keeps_new_lines_once_too() {
+    let mut screen = remembering(&lines(1..=20_000));
+    screen.show(SIZE, b"\r\nline 20001\r\nline 20002");
+    screen.scroll(4);
+    let expected = ["line 19995", "line 19996", "line 19997", "line 19998"];
+    assert_eq!(rows(&screen), expected);
+}
+
+#[test]
+fn the_selection_follows_text_pushed_off_by_new_lines() {
+    let mut screen = showing(&lines(1..=4));
+    screen.select(SelectionUnit::Word, at(3, 5));
+    screen.show(SIZE, b"\r\nline 5");
+    assert_eq!(screen.selected_text().as_deref(), Some("4"));
+}
+
+#[test]
 fn new_output_does_not_move_what_is_being_read() {
     let mut screen = remembering(&lines(1..=8));
     screen.scroll(3);
