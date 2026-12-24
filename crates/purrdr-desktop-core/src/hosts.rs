@@ -1,0 +1,121 @@
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+
+const LONGEST_NAME: usize = 64;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct HostId(String);
+
+impl HostId {
+    pub(crate) fn new() -> Self {
+        Self(uuid::Uuid::new_v4().to_string())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HostStatus {
+    #[default]
+    Checking,
+    Ready,
+    CredentialsUnreadable,
+    CredentialsMissing,
+    Removing,
+    NotRemoved,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Host {
+    pub id: HostId,
+    pub name: String,
+    #[serde(skip)]
+    pub status: HostStatus,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct PairingLink(String);
+
+impl PairingLink {
+    pub fn new(pasted: &str) -> Self {
+        Self(pasted.split_whitespace().collect())
+    }
+
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for PairingLink {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("PairingLink(..)")
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct VerificationCode(String);
+
+impl VerificationCode {
+    pub(crate) fn new(digits: String) -> Self {
+        Self(digits)
+    }
+
+    pub fn digits(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for VerificationCode {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("VerificationCode(..)")
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AddingHost {
+    PasteLink { not_a_link: bool },
+    Connecting,
+    WaitingForApproval(VerificationCode),
+    Saving,
+    Added(HostId),
+    Failed(PairingFailure),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PairingFailure {
+    LinkNotAccepted,
+    Denied,
+    NoApprover,
+    DifferentHost,
+    HostTooOld,
+    HostOffline,
+    RelayUnreachable,
+    RelayBusy,
+    TooManyDevices,
+    HostBusy,
+    NoSecureStorage,
+    NotSaved { left_on_host: bool },
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LeftOnHost {
+    pub name: Option<String>,
+}
+
+pub(crate) fn host_name(name: &str) -> Option<String> {
+    let name: String = name
+        .split(|character: char| character.is_whitespace() || character.is_control())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(LONGEST_NAME)
+        .collect();
+    let name = name.trim_end();
+    (!name.is_empty()).then(|| name.to_owned())
+}

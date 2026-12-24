@@ -1,11 +1,15 @@
 [workspace]
-members = ["crates/purrdr-desktop", "crates/purrdr-desktop-core"]
+members = ["crates/purrdr-desktop", "crates/purrdr-desktop-core", "crates/purrdr-desktop-testing"]
 resolver = "3"
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 publish = false
+
+[workspace.dependencies]
+purrdr-relay-client = { git = "https://github.com/raychiutw/purrdr.host", rev = "6d675f3fa6785b6b8a2fddd8a6597c8b1525ccd5" }
+purrdr-relay-wire = { git = "https://github.com/raychiutw/purrdr.host", rev = "6d675f3fa6785b6b8a2fddd8a6597c8b1525ccd5" }
 
 [profile.dev]
 debug = 0

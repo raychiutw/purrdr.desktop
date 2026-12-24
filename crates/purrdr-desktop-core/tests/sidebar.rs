@@ -1,4 +1,5 @@
 use purrdr_desktop_core::{Action, Columns, Desktop, Panes};
+use purrdr_desktop_testing::Computer;
 use tempfile::TempDir;
 
 const BOTH: Panes = Panes {
@@ -15,7 +16,11 @@ const SIDEBAR: Panes = Panes {
 };
 
 fn open(folder: &TempDir) -> Desktop {
-    Desktop::open(Some(folder.path().join("settings.json")), vec![])
+    Desktop::open(
+        Some(folder.path().join("settings.json")),
+        vec![],
+        Computer::new().services(),
+    )
 }
 
 #[test]

@@ -1,20 +1,31 @@
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, TitleBar, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, Icon, IconName, Selectable as _, TitleBar, h_flex, v_flex,
+};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Div, FontWeight, Hsla, Pixels, Role, SharedString, Svg, TitlebarOptions,
-    WindowDecorations, WindowOptions, div, svg, transparent_black,
+    AnyElement, App, ClipboardItem, Div, ElementId, FontWeight, Hsla, Pixels, Role, SharedString,
+    Svg, TitlebarOptions, Window, WindowDecorations, WindowOptions, div, svg, transparent_black,
 };
-use purrdr_desktop_core::{Language, Text, Token};
+use purrdr_desktop_core::{Action, Language, LeftOnHost, Text, Token};
 
-use crate::{assets, layout, theme};
+use crate::{app, assets, layout, theme};
 
+pub const PAIR: &str = "purrdr pair --wait";
+pub const UPDATE: &str = "purrdr update";
+const DEVICES: &str = "purrdr devices";
+
+#[derive(Clone, Copy)]
 pub struct Words(pub Language);
 
 impl Words {
     pub fn get(&self, text: Text) -> &'static str {
         text.in_language(self.0)
+    }
+
+    pub fn about(&self, text: Text, name: &str) -> String {
+        self.get(text).replace("{name}", name)
     }
 }
 
@@ -25,6 +36,10 @@ pub fn heading(text: &str, size: Pixels) -> impl IntoElement + use<> {
 pub fn note(text: &str, cx: &App) -> impl IntoElement + use<> {
     let color = cx.theme().muted_foreground;
     words(text, Role::Label, layout::BODY_TEXT, Some(color))
+}
+
+pub fn paragraph(text: &str) -> impl IntoElement + use<> {
+    words(text, Role::Label, layout::BODY_TEXT, None)
 }
 
 pub fn warning(text: &str, cx: &App) -> impl IntoElement + use<> {
@@ -38,17 +53,108 @@ pub fn warning(text: &str, cx: &App) -> impl IntoElement + use<> {
 
 fn words(text: &str, role: Role, size: Pixels, color: Option<Hsla>) -> impl IntoElement + use<> {
     let text = SharedString::from(text.to_owned());
-    div()
-        .id(text.clone())
-        .role(role)
-        .aria_label(text.clone())
-        .test_support()
+    labelled(text.clone(), role, text.clone())
         .text_size(size)
         .when(role == Role::Heading, |this| {
             this.font_weight(FontWeight::SEMIBOLD)
         })
         .when_some(color, |this, color| this.text_color(color))
         .child(text)
+}
+
+pub fn labelled(
+    id: impl Into<ElementId>,
+    role: Role,
+    label: SharedString,
+) -> impl ParentElement + Styled + IntoElement {
+    div().id(id).role(role).aria_label(label).test_support()
+}
+
+#[derive(IntoElement)]
+pub struct Command {
+    id: &'static str,
+    line: &'static str,
+    copy: &'static str,
+    copied: &'static str,
+}
+
+impl Command {
+    pub fn new(id: &'static str, line: &'static str, words: &Words) -> Self {
+        Self {
+            id,
+            line,
+            copy: words.get(Text::Copy),
+            copied: words.get(Text::Copied),
+        }
+    }
+}
+
+impl RenderOnce for Command {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let copied = window.use_keyed_state(self.id, cx, |_, _| false);
+        let (icon, label) = if *copied.read(cx) {
+            (IconName::Check, self.copied)
+        } else {
+            (IconName::Copy, self.copy)
+        };
+        let line = self.line;
+        h_flex()
+            .w_full()
+            .justify_between()
+            .gap(layout::GAP)
+            .p(layout::COMMAND_INSET)
+            .pl(layout::WIDE_GAP)
+            .rounded(layout::CARD_RADIUS)
+            .border_1()
+            .border_color(cx.theme().border)
+            .bg(theme::color(Token::Page, cx))
+            .child(
+                div()
+                    .min_w_0()
+                    .font_family(cx.theme().mono_font_family.clone())
+                    .child(paragraph(line)),
+            )
+            .child(
+                Button::new(self.id)
+                    .secondary()
+                    .flex_none()
+                    .icon(icon)
+                    .label(label)
+                    .on_click(move |_, _, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(line.into()));
+                        copied.update(cx, |copied, cx| {
+                            *copied = true;
+                            cx.notify();
+                        });
+                    }),
+            )
+    }
+}
+
+pub fn left_on_host(left: &LeftOnHost, words: &Words, cx: &App) -> Div {
+    let text = match &left.name {
+        Some(name) => words.about(Text::HostMayRemember, name),
+        None => words.get(Text::SomeHostMayRemember).to_owned(),
+    };
+    v_flex()
+        .w_full()
+        .flex_none()
+        .gap(layout::WIDE_GAP)
+        .p(layout::CARD_INSET)
+        .rounded(layout::CARD_RADIUS)
+        .border_1()
+        .border_color(cx.theme().border)
+        .bg(cx.theme().group_box)
+        .child(paragraph(&text))
+        .child(Command::new("devices-command", DEVICES, words))
+        .child(
+            h_flex().justify_end().child(
+                Button::new("dismiss-left-on-host")
+                    .outline()
+                    .label(words.get(Text::GotIt))
+                    .on_click(|_, _, cx| app::apply_later(Action::DismissLeftOnHost, cx)),
+            ),
+        )
 }
 
 pub fn paw(size: Pixels, cx: &App) -> Svg {

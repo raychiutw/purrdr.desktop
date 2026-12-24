@@ -1,15 +1,19 @@
 #![allow(dead_code)]
 
 use gpui_kit::test::{ElementSnapshot, TestQueryExt, TestWindowExt};
-use gpui_kit::{AnyWindowHandle, App, AppContext as _, TestAppContext, Window, px, size};
+use gpui_kit::{
+    AnyWindowHandle, App, AppContext as _, ElementId, TestAppContext, Window, px, size,
+};
 use purrdr_desktop::start;
 use purrdr_desktop_core::{Action, Desktop};
-use tempfile::TempDir;
+use purrdr_desktop_testing::Computer;
+
+const HAND_OVERS: usize = 3;
 
 pub struct Screen<'a> {
     pub cx: &'a mut TestAppContext,
     pub main: AnyWindowHandle,
-    folder: TempDir,
+    pub computer: Computer,
 }
 
 impl<'a> Screen<'a> {
@@ -18,19 +22,33 @@ impl<'a> Screen<'a> {
     }
 
     pub fn open_after(last_time: Option<Action>, cx: &'a mut TestAppContext) -> Self {
-        let folder = TempDir::new().expect("暫存資料夾");
+        let computer = Computer::new();
         if let Some(action) = last_time {
-            saved(&folder).apply(action);
+            computer.open("en-US").apply(action);
         }
-        let desktop = saved(&folder);
+        Self::open_on(computer, cx)
+    }
+
+    pub fn open_on(computer: Computer, cx: &'a mut TestAppContext) -> Self {
+        let desktop = computer.open("en-US");
+        cx.update(|cx| cx.set_reduce_motion(true));
         cx.update(|cx| start(desktop, cx));
         cx.run_until_parked();
         let main = *cx.windows().first().expect("主視窗已開啟");
-        Self { cx, main, folder }
+        let mut screen = Self { cx, main, computer };
+        screen.settle();
+        screen
+    }
+
+    pub fn settle(&mut self) {
+        for _ in 0..HAND_OVERS {
+            self.computer.settle();
+            self.cx.run_until_parked();
+        }
     }
 
     pub fn saved(&self) -> Desktop {
-        saved(&self.folder)
+        self.computer.open("en-US")
     }
 
     pub fn resize(&mut self, width: f32) {
@@ -60,15 +78,15 @@ impl<'a> Screen<'a> {
                 result
             })
             .expect("視窗仍開著");
-        self.cx.run_until_parked();
+        self.settle();
         result
     }
 
-    pub fn click(&mut self, window: AnyWindowHandle, id: &'static str) {
+    pub fn click(&mut self, window: AnyWindowHandle, id: impl Into<ElementId>) {
         self.step(window, |window, cx| window.click(id, cx));
     }
 
-    pub fn click_label(&mut self, window: AnyWindowHandle, label: &'static str) {
+    pub fn click_label(&mut self, window: AnyWindowHandle, label: &str) {
         self.step(window, |window, cx| {
             let found = window.find_by_label(label);
             let id = found.path().last().expect("元件有識別碼").clone();
@@ -80,23 +98,16 @@ impl<'a> Screen<'a> {
         let window = self.other_window().unwrap_or(self.main);
         self.step(window, |window, _| window.activate_window());
         self.cx.simulate_keystrokes(window, keys);
-        self.cx.run_until_parked();
+        self.settle();
     }
 
-    pub fn find(&mut self, window: AnyWindowHandle, id: &'static str) -> ElementSnapshot {
+    pub fn find(&mut self, window: AnyWindowHandle, id: impl Into<ElementId>) -> ElementSnapshot {
         self.step(window, |window, _| window.find(id))
     }
 
-    pub fn shows(&mut self, window: AnyWindowHandle, label: &'static str) -> bool {
+    pub fn shows(&mut self, window: AnyWindowHandle, label: &str) -> bool {
         self.step(window, |window, _| {
             window.try_find_by_label(label).is_some()
         })
     }
-}
-
-fn saved(folder: &TempDir) -> Desktop {
-    Desktop::open(
-        Some(folder.path().join("settings.json")),
-        vec!["en-US".into()],
-    )
 }

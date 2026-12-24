@@ -15,5 +15,6 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 
 [dev-dependencies]
 gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "component", "assets", "x11", "test-support"] }
+purrdr-desktop-testing = { path = "../purrdr-desktop-testing" }
 serde_json = "1"
 tempfile = "3"

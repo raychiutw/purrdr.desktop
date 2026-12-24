@@ -1,5 +1,7 @@
+mod add_host;
 mod app;
 mod assets;
+mod hosts_page;
 mod layout;
 mod licenses;
 mod main_window;

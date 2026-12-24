@@ -1,6 +1,6 @@
 # Purrdr 桌面版
 
-在 macOS、Windows 和 Linux 上看、回覆、操作主機上的 coding agent。這是 [Purrdr](https://github.com/raychiutw/purrdr.ios) 的桌面版,開發中:目前可以開啟視窗、選語言與外觀,還不能新增主機。
+在 macOS、Windows 和 Linux 上看、回覆、操作主機上的 coding agent。這是 [Purrdr](https://github.com/raychiutw/purrdr.ios) 的桌面版,開發中:目前可以新增、命名與移除主機,還不能看聊天。
 
 ## 系統需求
 
@@ -71,10 +71,15 @@ scripts/bundle-macos.sh target/release/purrdr-desktop dist/THIRD-PARTY-LICENSES.
 | 位置 | 內容 |
 |---|---|
 | `crates/purrdr-desktop-core` | 核心:狀態、規則、文字、色票與設定檔。不依賴 GPUI |
+| `crates/purrdr-desktop-testing` | 測試用的假主機與假的密碼儲存區,不進成品 |
 | `crates/purrdr-desktop` | 畫面:用 [GPUI](https://www.gpui.rs) 把核心的狀態畫出來 |
 | `packaging`、`scripts` | 打包與第三方授權清單 |
 
 - 版號只寫在根目錄 `Cargo.toml` 的 `[workspace.package]`。
 - 畫面設計規則見 [DESIGN.md](DESIGN.md)。
 
-設定檔的位置:macOS 是 `~/Library/Application Support/purrdr-desktop/settings.json`,Windows 是 `%APPDATA%\purrdr-desktop\settings.json`,Linux 是 `~/.config/purrdr-desktop/settings.json`。刪掉它就回到預設值。
+設定檔的位置:macOS 是 `~/Library/Application Support/purrdr-desktop/settings.json`,Windows 是 `%APPDATA%\purrdr-desktop\settings.json`,Linux 是 `~/.config/purrdr-desktop/settings.json`。刪掉它就回到預設值,主機也要重新加入。
+
+主機的登入資料不在設定檔裡,只存在系統的密碼儲存區:macOS 鑰匙圈、Windows 認證管理員、Linux 的 Secret Service(例如 GNOME Keyring)。
+
+連線與配對使用 [purrdr.host](https://github.com/raychiutw/purrdr.host) 的 `purrdr-relay-client`,版本以 commit 釘在根目錄 `Cargo.toml`。

@@ -4,12 +4,14 @@ use purrdr_desktop_core::{Language, Text};
 actions!(
     purrdr,
     [
+        AddHost,
         CloseWindow,
         FullScreen,
         HideOthers,
         HidePurrdr,
         Minimize,
         OpenAbout,
+        OpenHosts,
         OpenSettings,
         Quit,
         ShowAll,
@@ -21,6 +23,7 @@ actions!(
 #[cfg(target_os = "macos")]
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
+        KeyBinding::new("shift-cmd-n", AddHost, None),
         KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("ctrl-cmd-s", ToggleSidebar, None),
         KeyBinding::new("cmd-w", CloseWindow, None),
@@ -35,6 +38,7 @@ pub fn bind_keys(cx: &mut App) {
 #[cfg(not(target_os = "macos"))]
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
+        KeyBinding::new("ctrl-shift-n", AddHost, None),
         KeyBinding::new("ctrl-,", OpenSettings, None),
         KeyBinding::new("ctrl-shift-b", ToggleSidebar, None),
         KeyBinding::new("ctrl-shift-w", CloseWindow, None),
@@ -71,11 +75,11 @@ pub fn show(language: Language, in_front: InFront, cx: &mut App) {
             MenuItem::separator(),
             MenuItem::action(name(Text::Quit), Quit),
         ]),
-        Menu::new(name(Text::FileMenu)).items([MenuItem::action(
-            name(Text::CloseWindow),
-            CloseWindow,
-        )
-        .disabled(no_window)]),
+        Menu::new(name(Text::FileMenu)).items([
+            MenuItem::action(name(Text::AddHost), AddHost),
+            MenuItem::separator(),
+            MenuItem::action(name(Text::CloseWindow), CloseWindow).disabled(no_window),
+        ]),
         Menu::new(name(Text::ViewMenu)).items([
             MenuItem::action(name(Text::ToggleSidebar), ToggleSidebar).disabled(no_window),
             MenuItem::action(name(Text::FullScreen), FullScreen).disabled(not_main),
