@@ -1,0 +1,40 @@
+use gpui_kit::{DefiniteLength, Pixels, Point, Size, point, px, relative, size};
+
+pub const BASE_TEXT: Pixels = px(15.);
+pub const WELCOME_TEXT: Pixels = px(20.);
+pub const TITLE_TEXT: Pixels = px(17.);
+pub const BODY_TEXT: Pixels = px(13.);
+
+pub const TITLE_BAR_HEIGHT: Pixels = px(50.);
+pub const TITLE_BAR_START: Pixels = if cfg!(target_os = "macos") {
+    px(80.)
+} else {
+    px(8.)
+};
+pub const TITLE_BAR_END: Pixels = px(10.);
+pub const TRAFFIC_LIGHTS: Point<Pixels> = point(px(18.), px(18.));
+pub const CONTROL_SIZE: Pixels = px(28.);
+
+pub const SIDEBAR_INSET: Pixels = px(8.);
+pub const SIDEBAR_NOTE_TOP: Pixels = px(68.);
+pub const SIDEBAR_ROW_HEIGHT: Pixels = px(30.);
+pub const SETTINGS_SIDEBAR_WIDTH: Pixels = px(192.);
+
+pub const PAGE_INSET: Pixels = px(24.);
+pub const CARD_INSET: Pixels = px(14.);
+pub const CARD_RADIUS: Pixels = px(10.);
+pub const CONTROL_RADIUS: Pixels = px(6.);
+pub const EMPTY_PAGE_WIDTH: Pixels = px(420.);
+pub const WELCOME_PAW: Pixels = px(104.);
+pub const ABOUT_PAW: Pixels = px(88.);
+pub const LANGUAGE_MENU_WIDTH: Pixels = px(180.);
+pub const PREVIEW_HEIGHT: Pixels = px(78.);
+pub const PREVIEW_SIDEBAR: DefiniteLength = relative(0.31);
+pub const PREVIEW_BAR_HEIGHT: Pixels = px(8.);
+pub const PREVIEW_LINE_HEIGHT: Pixels = px(5.);
+
+pub const TIGHT_GAP: Pixels = px(2.);
+pub const GAP: Pixels = px(8.);
+pub const WIDE_GAP: Pixels = px(12.);
+
+pub const SETTINGS_WINDOW: Size<Pixels> = size(px(720.), px(460.));

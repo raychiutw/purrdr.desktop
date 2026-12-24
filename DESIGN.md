@@ -1,0 +1,104 @@
+# 畫面設計
+
+主色系和 Purrdr iOS App 相同。版面是訊息式的兩欄,依 macOS 慣例([研究](docs/research/macos27-hig-messages.md)),並參考開源的 herdr 桌面版 [Sheprd](https://github.com/sheprd-labs/sheprd)(只參考版面,沒有沿用程式碼)。
+
+逐頁的樣子以[畫面原型](docs/design/prototype/)的截圖為準。它們來自拋棄式原型,不是這個程式的畫面;數字與這份文件衝突時,以這份文件為準。
+
+標「之後」的規則已經定案,功能還沒做。
+
+## 顏色
+
+- 唯一來源是 iOS App 匯出的色票 `crates/purrdr-desktop-core/design/tokens.json`,**不要手改**。目前的內容來自 purrdr.ios commit `2a2c1980a0488570345f25eaad71b2b24266b520` 的 `docs/design/tokens.json`。更新時在 purrdr.ios 執行 `git show <commit>:docs/design/tokens.json`,整個檔案換掉,並改這裡的 commit。
+- 畫面以用途取色,不寫色碼。需要新的用途時,在核心的 `palette.rs` 加一個 `Token`。
+- 元件庫的顏色全部由 `theme.rs` 換成色票,測試會擋下漏掉的顏色。
+
+| 用途 | 色票 |
+|---|---|
+| 主要按鈕、開關、選取的圓點 | `accent` 配 `on-accent` |
+| 綠色文字、連結、鍵盤焦點 | `accent-text` |
+| 內容區底 | `surface-chat` |
+| 側欄底 | `surface-list` |
+| 選取的聊天與設定分類 | `avatar-3` 配 `on-fill`,半粗體 |
+| 同上,清單沒有鍵盤焦點或視窗在背景 | `surface-selected` 配 `ink`,半粗體 |
+| 設定頁底、卡片底 | `page`、`surface-card` |
+| 主要文字、次要文字 | `ink`、`ink-secondary` |
+| 停用的按鈕 | `disabled-fill` 配 `ink-secondary` |
+| 滑過與按下 | `pressed-wash` |
+| 需要你、工作中、完成與閒置 | `status-needs-you`、`status-working`、`status-idle` |
+| 錯誤與破壞性動作 | `destructive` |
+
+- 外觀可跟隨系統、淺色或深色,立即生效。
+- 增加對比:macOS 開啟「增加對比」時用色票的高對比值,從系統設定切回 Purrdr 時更新。Windows、Linux 還讀不到這個設定。
+
+## 尺寸
+
+字級、間距、圓角、標題列高度與視窗大小集中在 `crates/purrdr-desktop/src/layout.rs`;側欄、側欄列、標題列、卡片與文字樣式集中在 `parts.rs`。畫面不自己寫數字。視窗與側欄寬度的規則(多寬算兩欄、可調範圍)在核心。
+
+- 內文 13 點、最小 10 點;沒有主機時的標題 20 點。
+- 控制項預設 28×28 點、最小 20×20 點。
+- 用系統字型;程式碼與終端機用等寬字型。
+
+## 主視窗
+
+原型:[沒有主機](docs/design/prototype/Empty.png)、[聊天](docs/design/prototype/Chat.png)、[深色](docs/design/prototype/DarkMain.png)、[Windows](docs/design/prototype/WindowsMain.png)、[窄視窗的列表](docs/design/prototype/NarrowList.png)、[窄視窗的聊天](docs/design/prototype/NarrowChat.png)
+
+- 側欄加內容兩欄。側欄預設 290 點,可拖曳到 240–400,可收合;寬度與收合狀態會記住。
+- 視窗窄於 720 點時一次只顯示一欄,標題列左邊有返回。這時切換欄位不影響記住的收合狀態。
+- 側欄上方右側是新增主機與收合;Windows、Linux 的選單鈕在最左邊。側欄收合時,收合鈕(與選單鈕)移到內容區左上。側欄底部不放任何東西。之後:主機鈕放在新增主機左邊,下面是搜尋框。
+- 標題列透明,和下方的側欄與內容連成一體;空白處可拖動視窗,點兩下照系統設定動作。macOS 用系統的紅黃綠按鈕,Windows、Linux 的按鈕照各自的位置。
+- 還沒有主機:置中顯示貓掌、標題、一句說明與「新增主機」。貓掌是 App 圖示的圖形 `crates/purrdr-desktop/assets/paw.svg`,顏色用 `accent`。
+- 重開後還原視窗位置。之後:也還原選取的聊天與捲動位置。
+
+之後:
+
+- 聊天列表最上面是釘選的聊天(頭像加名稱,一列最多三個),不在下面重複;釘選只存在這台電腦。
+- 每列是頭像、名稱、最後一句、主機與 Workspace,右側是「需要你」「工作中」或時間。「需要你」排最前面,其餘依最後活動時間。
+- 狀態不能只靠顏色,頭像右下角用不同形狀的圖示。
+- 你的訊息靠右、綠底泡泡;Agent 說的話靠左、灰底泡泡。程式碼、表格、工具步驟、核准與提問卡在泡泡外,靠左。
+- 泡泡與卡片最寬約 76%,整欄與輸入框最寬 840 點。隔一段時間在中間顯示時間。
+- 內容區的標題是聊天名稱,副標題是主機、Workspace、Agent,太長就截斷。
+- 終端機在同一個內容區切換,不另開分頁。
+- 有主機但沒選聊天時,只顯示一句提示。
+
+不做:仿 Liquid Glass、自畫系統視窗外框、左側圖示列、分頁、分割窗、狀態列、主題市集。
+
+## 設定
+
+原型:[一般](docs/design/prototype/SettingsGeneral.png)、[外觀](docs/design/prototype/SettingsAppearance.png)、[關於](docs/design/prototype/SettingsAbout.png)、[深色](docs/design/prototype/DarkSettings.png)
+
+- 獨立視窗,同時只有一個,不能最小化或放大。左側分類、右側內容。
+- 視窗標題跟著分類變,下次開啟回到上次的分類。
+- 改了立即生效,沒有儲存鈕。存不起來時照樣生效,並在頁面說明下次開啟會恢復。
+- 分類:一般(語言)、外觀、關於(版本與第三方授權)。之後:主機。
+
+## 選單與鍵盤
+
+macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做好的功能暫時不能用時停用、不隱藏;還沒做的不列。
+
+| 動作 | macOS | Windows、Linux | |
+|---|---|---|---|
+| 設定 | Cmd+, | Ctrl+, | |
+| 收合側欄 | Ctrl+Cmd+S | Ctrl+Shift+B | |
+| 關閉視窗 | Cmd+W | Ctrl+Shift+W、Alt+F4 | |
+| 最小化 | Cmd+M | 用系統的 | |
+| 隱藏、隱藏其他 | Cmd+H、Option-Cmd+H | — | |
+| 全螢幕 | Control-Cmd+F | F11 | |
+| 結束 | Cmd+Q | Ctrl+Shift+Q | |
+| 新增主機 | Shift+Cmd+N | Ctrl+Shift+N | 之後 |
+| 搜尋聊天 | Cmd+F | Ctrl+Shift+F | 之後 |
+| 下一個、上一個聊天 | Control-Tab、Control-Shift-Tab | 相同 | 之後 |
+| 送出、換行 | Return、Shift-Return 或 Option-Return | Enter、Shift+Enter 或 Alt+Enter | 之後 |
+
+- Cmd+N 留給日後的「新增聊天」,不拿來做別的事。
+- macOS 關閉主視窗後程式繼續執行,點 Dock 圖示再打開;Windows、Linux 關閉主視窗就結束。
+
+## 輔助使用
+
+- 全部能用鍵盤操作,遵守減少動態效果與增加對比。
+- GPUI 的 VoiceOver 支援程度還沒確認。
+
+## 文字
+
+- 寫給不熟悉技術的人看:說能做什麼,不解釋原理。
+- 還不能用的功能,按鈕停用並直接說明。
+- 英文是開發語言,另有繁體中文(台灣用語)。文字都在核心的 `text.rs`,兩種語言寫在一起。
