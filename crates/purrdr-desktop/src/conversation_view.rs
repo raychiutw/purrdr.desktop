@@ -759,13 +759,15 @@ fn table_style(cx: &App) -> TextViewStyle {
     }
 }
 
+type TextToCopy = Rc<dyn Fn(&App) -> Option<String>>;
+
 #[derive(IntoElement, Clone)]
 struct CopyButton {
     id: ElementId,
     name: &'static str,
     copied: &'static str,
     label: Option<&'static str>,
-    text: Rc<dyn Fn(&App) -> Option<String>>,
+    text: TextToCopy,
 }
 
 impl RenderOnce for CopyButton {
