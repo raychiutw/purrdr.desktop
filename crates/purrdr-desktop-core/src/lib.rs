@@ -1,3 +1,4 @@
+mod allowance;
 mod chats;
 mod clean;
 mod conversation;
@@ -8,6 +9,8 @@ mod language;
 mod markdown;
 mod message;
 mod palette;
+mod request_card;
+mod requests;
 mod secrets;
 mod services;
 mod settings;
@@ -37,6 +40,11 @@ pub use message::{
     Code, Notice, Row, RowContent, RowId, StepResult, Steps, ToolStep, UserSaid, images,
 };
 pub use palette::{Color, Palette, PaletteMode, Token};
+pub use request_card::{
+    ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,
+    LookElsewhere, Note, Problem, QuestionAsked, QuestionsAsked, RequestAct, RequestCard,
+    RequestKey, RequestNotice, Typed, Verdict, is_too_long,
+};
 pub use secrets::{SecretStore, SecretStoreFailed};
 pub use services::{Services, Update, Updates};
 pub use settings::{AppearanceChoice, SettingsPage};

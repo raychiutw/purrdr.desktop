@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use purrdr_relay_client::{
     Chat, Connection, ConnectionStatus, Conversation, ConversationChange, ConversationId, Error,
+    RequestChange,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::mpsc::UnboundedSender;
@@ -11,6 +12,7 @@ use tokio::task::AbortHandle;
 use tokio::time::sleep;
 
 use crate::conversation::Change;
+use crate::requests::Abilities;
 use crate::secrets::SecretStoreFailed;
 use crate::services::{Event, Reach, Reporter};
 use crate::{HostId, HostStatus, HostTrouble};
@@ -25,7 +27,9 @@ pub(crate) enum News {
     Reached {
         connection: Weak<Connection>,
         read_only: bool,
+        abilities: Abilities,
     },
+    Request(RequestChange),
     LineLost(bool),
 }
 
@@ -99,6 +103,7 @@ impl Reach {
                     teller.tell(News::Reached {
                         connection: Arc::downgrade(&connection),
                         read_only: connection.is_read_only(),
+                        abilities: Abilities::of(&connection),
                     });
                     follow(&connection, &mut desk, &mut teller).await
                 }
@@ -152,6 +157,8 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -
     let mut reading = Reading::start(connection, desk.wanted.as_ref());
     let mut statuses = connection.status();
     let mut chats = connection.watch_chats();
+    let mut requests = connection.requests();
+    let mut asks = true;
     let mut lost = None;
     let mut unlisted = None;
     let mut listed = false;
@@ -174,6 +181,11 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -
                 Some(Err(error)) if is_about_the_line(error) => {}
                 Some(Err(error)) => unlisted = Some(error),
                 None => listing = false,
+            },
+            change = requests.next(), if asks => match change {
+                Some(Ok(change)) => teller.tell(News::Request(change)),
+                Some(Err(Error::HostTooOld)) | None => asks = false,
+                Some(Err(_)) => {}
             },
             Some(asked) = desk.asked.recv() => match asked {
                 Asked::Read(wanted) => {

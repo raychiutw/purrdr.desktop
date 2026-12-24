@@ -7,6 +7,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::task::spawn_blocking;
 
 use crate::hosts::{HostId, PairingFailure, PairingLink, VerificationCode};
+use crate::requests::RequestNews;
 use crate::secrets::{SecretStore, SecretStoreFailed, SystemSecretStore};
 use crate::terminal_session::TerminalNews;
 use crate::watch::News;
@@ -87,6 +88,7 @@ pub(crate) enum Event {
     Removed(HostId, Result<StillOnHost, SecretStoreFailed>),
     LeftBehind(Option<HostId>),
     Terminal(u64, TerminalNews),
+    Request(RequestNews),
 }
 
 pub(crate) enum Progress {

@@ -5,19 +5,21 @@ use std::sync::Weak;
 
 use purrdr_relay_client as relay;
 use tokio::sync::{mpsc, oneshot};
+use tokio::time::sleep;
 
 use crate::chats::{found, keep_last_messages, merged};
 use crate::conversation::Conversation;
 use crate::hosts::host_name;
+use crate::requests::{ChatPlace, Line, Requests};
 use crate::services::{Event, Progress, Reach, Reporter};
 use crate::settings::Settings;
 use crate::terminal::TerminalPlace;
 use crate::watch::{Asked, News, Watching};
 use crate::{
     AddingHost, AppearanceChoice, Chat, ChatKey, ChatTerminal, Columns, Host, HostId, HostStatus,
-    Language, LanguageChoice, LeftOnHost, PairingFailure, PairingLink, Panes, Place, RowId,
-    Services, SettingsPage, Step, TerminalSize, TerminalStatus, Text, Update, Updates,
-    WindowPlacement,
+    Language, LanguageChoice, LeftOnHost, LookElsewhere, PairingFailure, PairingLink, Panes, Place,
+    RequestAct, RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage, Step,
+    TerminalSize, TerminalStatus, Text, Update, Updates, WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -57,6 +59,8 @@ pub enum Action {
     FitTerminal(TerminalSize),
     OpenTerminalAgain,
     TakeOverTerminal,
+    OnRequest(RequestKey, RequestAct),
+    DismissRequestNotices,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -82,6 +86,9 @@ pub struct State {
     in_terminal: bool,
     terminal: Option<TerminalStatus>,
     terminal_is_read_only: bool,
+    request: Option<RequestCard>,
+    request_notices: Vec<RequestNotice>,
+    look_elsewhere: Option<LookElsewhere>,
 }
 
 impl State {
@@ -150,6 +157,18 @@ impl State {
         self.terminal_is_read_only
     }
 
+    pub fn request(&self) -> Option<&RequestCard> {
+        self.request.as_ref()
+    }
+
+    pub fn request_notices(&self) -> &[RequestNotice] {
+        &self.request_notices
+    }
+
+    pub fn look_elsewhere(&self) -> Option<LookElsewhere> {
+        self.look_elsewhere
+    }
+
     fn has_nothing_open(&self) -> bool {
         !self.hosts.is_empty() && self.selected.is_none()
     }
@@ -184,7 +203,7 @@ pub enum Content<'a> {
     Chat(&'a Chat),
 }
 
-struct Line {
+struct HostLine {
     connection: Weak<relay::Connection>,
     read_only: bool,
     lost: bool,
@@ -199,8 +218,9 @@ pub struct Desktop {
     updates: Option<Updates>,
     known_chats: HashMap<HostId, Vec<relay::Chat>>,
     watching: HashMap<HostId, Watching>,
-    connections: HashMap<HostId, Line>,
+    connections: HashMap<HostId, HostLine>,
     terminal: ChatTerminal,
+    requests: Requests,
     generation: u64,
     attempt: u64,
     pairing: Option<oneshot::Sender<()>>,
@@ -239,6 +259,9 @@ impl Desktop {
             in_terminal: false,
             terminal: None,
             terminal_is_read_only: false,
+            request: None,
+            request_notices: Vec::new(),
+            look_elsewhere: None,
         };
         state.sidebar_in_front = state.has_nothing_open();
         let (reporter, updates) = mpsc::unbounded_channel();
@@ -255,6 +278,7 @@ impl Desktop {
             watching: HashMap::new(),
             connections: HashMap::new(),
             terminal: ChatTerminal::default(),
+            requests: Requests::default(),
             generation: 0,
             attempt: 0,
             pairing: None,
@@ -285,6 +309,7 @@ impl Desktop {
     pub fn apply(&mut self, action: Action) {
         self.act(action);
         self.keep_terminal();
+        self.keep_requests();
     }
 
     fn act(&mut self, action: Action) {
@@ -404,6 +429,13 @@ impl Desktop {
             Action::FitTerminal(size) => return self.terminal.fit(size),
             Action::OpenTerminalAgain => return self.terminal.open_again(false),
             Action::TakeOverTerminal => return self.terminal.open_again(true),
+            Action::OnRequest(key, act) => return self.act_on_request(key, act),
+            Action::DismissRequestNotices => {
+                if let Some(place) = self.chat_place() {
+                    self.requests.dismiss(&place);
+                }
+                return;
+            }
         }
         self.state.settings_saved = self.save();
     }
@@ -411,11 +443,16 @@ impl Desktop {
     pub fn receive(&mut self, update: Update) {
         self.take_in(update.0);
         self.keep_terminal();
+        self.keep_requests();
     }
 
     fn take_in(&mut self, event: Event) {
         match event {
             Event::Terminal(number, news) => self.terminal.heard(number, news),
+            Event::Request(news) => {
+                self.requests.heard(news);
+                self.show_chats();
+            }
             Event::Pairing(attempt, Progress::Replaced(host)) => self.replaced(attempt, host),
             Event::Pairing(attempt, progress) if attempt == self.attempt && self.is_pairing() => {
                 self.pairing_went_on(progress);
@@ -445,6 +482,7 @@ impl Desktop {
                 };
                 let host = self.state.hosts.remove(index);
                 self.known_chats.remove(&host.id);
+                self.requests.forget(&host.id);
                 self.state.pinned.retain(|chat| chat.host != host.id);
                 if let Some(chat) = &self.state.selected
                     && chat.host == host.id
@@ -622,6 +660,7 @@ impl Desktop {
             News::Chats(mut chats) => {
                 let before = self.known_chats.remove(&id).unwrap_or_default();
                 keep_last_messages(&mut chats, &before);
+                self.requests.follow(&id, &chats);
                 self.known_chats.insert(id, chats);
             }
             News::Conversation(id, change) => {
@@ -641,8 +680,10 @@ impl Desktop {
             News::Reached {
                 connection,
                 read_only,
+                abilities,
             } => {
-                let connection = Line {
+                self.requests.reached(&id, abilities);
+                let connection = HostLine {
                     connection,
                     read_only,
                     lost: false,
@@ -650,6 +691,7 @@ impl Desktop {
                 self.connections.insert(id, connection);
                 return;
             }
+            News::Request(change) => self.requests.change(&id, change),
             News::LineLost(lost) => {
                 if let Some(line) = self.connections.get_mut(&id) {
                     line.lost = lost;
@@ -725,6 +767,63 @@ impl Desktop {
         self.state.terminal = self.terminal.status();
     }
 
+    fn act_on_request(&mut self, key: RequestKey, act: RequestAct) {
+        let line = self.chat_place().map(|place| self.line(&place.host));
+        let writes = act.is_writing();
+        if !writes && !matches!(line, Some(Line::Up)) {
+            return;
+        }
+        let Some(answer) = self.requests.act(key, act) else {
+            return;
+        };
+        let line = self.connections.get(answer.host());
+        let connection = line.map(|line| line.connection.clone()).unwrap_or_default();
+        let reporter = self.reporter.clone();
+        self.services.handle.spawn(async move {
+            reporter.report(Event::Request(answer.send(connection).await));
+        });
+    }
+
+    fn chat_place(&self) -> Option<ChatPlace> {
+        let chat = self.state.selected.as_ref()?;
+        Some(ChatPlace {
+            host: chat.host.clone(),
+            chat: self.known_chat(chat)?.id.clone(),
+        })
+    }
+
+    fn line(&self, host: &HostId) -> Line {
+        match self.connections.get(host) {
+            Some(line) if line.lost || line.connection.strong_count() == 0 => Line::Down,
+            Some(line) if line.read_only => Line::ReadOnly,
+            Some(_) => Line::Up,
+            None => Line::Down,
+        }
+    }
+
+    fn keep_requests(&mut self) {
+        let place = self.chat_place();
+        let in_view = matches!(self.state.content(), Content::Chat(_)) && !self.state.in_terminal;
+        let looked_at = place.as_ref().filter(|_| in_view);
+        self.requests.look(looked_at, !self.state.sidebar_in_front);
+        let place = place.as_ref();
+        let line = place.map(|place| self.line(&place.host));
+        self.state.request = place
+            .zip(line)
+            .and_then(|(place, line)| self.requests.card(place, &line));
+        self.state.request_notices = place
+            .map(|place| self.requests.notices(place))
+            .unwrap_or_default();
+        self.state.look_elsewhere = place.and_then(|place| self.requests.look_elsewhere(place));
+        for (after, news) in self.requests.timers() {
+            let reporter = self.reporter.clone();
+            self.services.handle.spawn(async move {
+                sleep(after).await;
+                reporter.report(Event::Request(news));
+            });
+        }
+    }
+
     fn known_chat(&self, chat: &ChatKey) -> Option<&relay::Chat> {
         let mut known = self.known_chats.get(&chat.host)?.iter();
         known.find(|known| chat.names(known))
@@ -756,7 +855,7 @@ impl Desktop {
     }
 
     fn show_chats(&mut self) {
-        self.state.chats = merged(&self.state.hosts, &self.known_chats);
+        self.state.chats = merged(&self.state.hosts, &self.known_chats, &self.requests);
         self.read_selected();
     }
 

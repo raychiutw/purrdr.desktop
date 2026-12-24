@@ -17,8 +17,8 @@ use serde_json::{Value, json};
 use snow::{Builder, TransportState};
 use tokio::sync::{mpsc, watch};
 
-use crate::FakeTerminal;
 use crate::conversation::{Conversations, FakeMessage, Reading};
+use crate::{FakeRequests, FakeTerminal};
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const APP_KEY: &str = "b0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
@@ -122,6 +122,7 @@ struct Shared {
     decision: watch::Sender<Decision>,
     changed: watch::Sender<()>,
     terminal: FakeTerminal,
+    requests: FakeRequests,
 }
 
 #[derive(Clone, Default)]
@@ -171,11 +172,16 @@ impl FakeHost {
             decision: watch::channel(Decision::None).0,
             changed: watch::channel(()).0,
             terminal: FakeTerminal::default(),
+            requests: FakeRequests::default(),
         }))
     }
 
     pub fn terminal(&self) -> &FakeTerminal {
         &self.0.terminal
+    }
+
+    pub fn agent_requests(&self) -> &FakeRequests {
+        &self.0.requests
     }
 
     pub fn link(&self) -> String {
@@ -309,6 +315,7 @@ impl FakeHost {
                 let ended = self.talk(app, &token).await;
                 self.records().lines -= 1;
                 self.terminal().is_cut_off();
+                self.agent_requests().is_cut_off();
                 ended
             }
             _ => None,
@@ -416,12 +423,14 @@ impl FakeHost {
                             asked["type"] != "conversation.close" || !reading.is_closed_by(&asked)
                         });
                         let answers = self.terminal().answer(&asked);
+                        let answers = answers.or_else(|| self.agent_requests().answer(&asked));
                         answers.unwrap_or_else(|| vec![self.answer(&asked, token, &mut readings)])
                     }
                     Frame::Close { .. } => return None,
                     _ => vec![],
                 },
                 pushes = self.terminal().pushes() => pushes,
+                pushes = self.agent_requests().pushes() => pushes,
                 _ = changed.changed() => {
                     if self.records().reply == Reply::Offline {
                         return None;
@@ -452,10 +461,11 @@ impl FakeHost {
 
     fn answer(&self, asked: &Value, token: &str, readings: &mut Vec<Reading>) -> Value {
         let mut records = self.records();
-        let features: &[&str] = match records.reads_conversations {
-            true => &["terminal_replay", "conversation_channel"],
-            false => &["terminal_replay"],
-        };
+        let mut features = self.agent_requests().features();
+        features.push("terminal_replay");
+        if records.reads_conversations {
+            features.push("conversation_channel");
+        }
         let mut answer = match asked["type"].as_str().unwrap_or_default() {
             "conversation.open" => {
                 records.times_read += 1;

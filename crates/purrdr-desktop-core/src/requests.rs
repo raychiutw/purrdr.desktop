@@ -1,0 +1,575 @@
+use std::collections::{HashMap, VecDeque};
+use std::sync::Weak;
+use std::time::Duration;
+
+use purrdr_relay_client as relay;
+use relay::{AnswerOutcome, Capability, ChatId, CloseReason, Connection, Error, RequestId};
+
+use crate::HostId;
+use crate::request_card::{
+    Asked, Draft, Hindrance, LookElsewhere, Note, Problem, RequestAct, RequestCard, RequestKey,
+    RequestNotice,
+};
+
+const LOOK_FIRST: Duration = Duration::from_millis(700);
+const PASSING: Duration = Duration::from_secs(10);
+const CATCHING_UP: Duration = Duration::from_secs(5);
+const REMEMBERED: usize = 256;
+
+pub(crate) enum RequestNews {
+    Answered {
+        key: RequestKey,
+        place: ChatPlace,
+        id: RequestId,
+        result: Result<AnswerOutcome, Error>,
+    },
+    Looked(u64),
+    Passed(u64),
+    StillBlocked(u64),
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(crate) struct ChatPlace {
+    pub host: HostId,
+    pub chat: ChatId,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Abilities {
+    requests: bool,
+    explains: bool,
+    reads_screens: bool,
+}
+
+impl Abilities {
+    pub fn of(connection: &Connection) -> Self {
+        Self {
+            requests: connection.supports(Capability::Approvals),
+            explains: connection.supports(Capability::DenyReason),
+            reads_screens: connection.supports(Capability::ScreenRequests),
+        }
+    }
+}
+
+pub(crate) enum Line {
+    Up,
+    ReadOnly,
+    Down,
+}
+
+enum Phase {
+    Open,
+    Sending { closed: bool },
+    Unknown,
+}
+
+struct Pending {
+    key: RequestKey,
+    place: ChatPlace,
+    request: relay::AgentRequest,
+    asked: Asked,
+    draft: Draft,
+    phase: Phase,
+    hindrance: Option<Hindrance>,
+    problem: Option<Problem>,
+}
+
+struct Told {
+    number: u64,
+    place: ChatPlace,
+    id: RequestId,
+    notice: RequestNotice,
+}
+
+struct Blocked {
+    number: u64,
+    after_answer: bool,
+    is_told: bool,
+}
+
+struct Looking {
+    number: u64,
+    key: RequestKey,
+    in_front: bool,
+    settled: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct Requests {
+    last: u64,
+    pending: Vec<Pending>,
+    answered: VecDeque<(HostId, RequestId)>,
+    notices: Vec<Told>,
+    blocked: HashMap<ChatPlace, Blocked>,
+    abilities: HashMap<HostId, Abilities>,
+    looking: Option<Looking>,
+    timers: Vec<(Duration, RequestNews)>,
+}
+
+pub(crate) enum Answer {
+    Decision(relay::Decision),
+    Reply(relay::Reply),
+}
+
+pub(crate) struct ToSend {
+    key: RequestKey,
+    place: ChatPlace,
+    id: RequestId,
+    answer: Answer,
+}
+
+impl ToSend {
+    pub fn host(&self) -> &HostId {
+        &self.place.host
+    }
+
+    pub async fn send(self, connection: Weak<Connection>) -> RequestNews {
+        let result = match connection.upgrade() {
+            Some(connection) => match self.answer {
+                Answer::Decision(decision) => connection.answer_approval(&self.id, decision).await,
+                Answer::Reply(reply) => connection.answer_question(&self.id, reply).await,
+            },
+            None => Err(Error::ConnectionFailed),
+        };
+        RequestNews::Answered {
+            key: self.key,
+            place: self.place,
+            id: self.id,
+            result,
+        }
+    }
+}
+
+impl Requests {
+    pub fn timers(&mut self) -> Vec<(Duration, RequestNews)> {
+        std::mem::take(&mut self.timers)
+    }
+
+    pub fn reached(&mut self, host: &HostId, abilities: Abilities) {
+        self.abilities.insert(host.clone(), abilities);
+    }
+
+    pub fn forget(&mut self, host: &HostId) {
+        self.pending.retain(|pending| pending.place.host != *host);
+        self.notices.retain(|told| told.place.host != *host);
+        self.blocked.retain(|place, _| place.host != *host);
+        self.abilities.remove(host);
+    }
+
+    pub fn change(&mut self, host: &HostId, change: relay::RequestChange) {
+        match change {
+            relay::RequestChange::All(requests) => {
+                let kept: Vec<_> = requests.iter().map(|request| request.id.clone()).collect();
+                let gone = self.pending.iter().filter(|pending| {
+                    pending.place.host == *host && !kept.contains(&pending.request.id)
+                });
+                let gone: Vec<_> = gone.map(|pending| pending.request.id.clone()).collect();
+                for id in gone {
+                    self.close(host, &id, CloseReason::Gone);
+                }
+                for request in requests {
+                    self.open(host, request);
+                }
+            }
+            relay::RequestChange::Opened(request) => self.open(host, request),
+            relay::RequestChange::Closed { id, reason } => self.close(host, &id, reason),
+        }
+    }
+
+    fn open(&mut self, host: &HostId, request: relay::AgentRequest) {
+        let answered = &self.answered;
+        if answered
+            .iter()
+            .any(|(of, id)| of == host && *id == request.id)
+        {
+            return;
+        }
+        let place = ChatPlace {
+            host: host.clone(),
+            chat: request.chat.clone(),
+        };
+        let abilities = self.abilities.get(host).copied().unwrap_or_default();
+        let asked = Asked::read(&request.content, abilities.explains);
+        self.blocked.remove(&place);
+        self.notices
+            .retain(|told| told.place != place || told.id != request.id && !told.notice.passes());
+        let mut known = self.pending.iter_mut();
+        let known = known.find(|known| known.place.host == *host && known.request.id == request.id);
+        if let Some(known) = known {
+            if known.request == request {
+                if matches!(known.phase, Phase::Unknown) {
+                    known.phase = Phase::Open;
+                    known.problem = Some(Problem::MaybeNotReceived);
+                }
+                if known.hindrance == Some(Hindrance::Changed) {
+                    known.hindrance = None;
+                }
+                known.asked = asked;
+                return;
+            }
+            self.last += 1;
+            *known = Pending::new(RequestKey(self.last), place, request, asked);
+            return;
+        }
+        self.last += 1;
+        let key = RequestKey(self.last);
+        self.pending.push(Pending::new(key, place, request, asked));
+    }
+
+    fn close(&mut self, host: &HostId, id: &RequestId, reason: CloseReason) {
+        let mut pending = self.pending.iter();
+        let place =
+            pending.position(|pending| pending.place.host == *host && pending.request.id == *id);
+        let Some(place) = place else {
+            return;
+        };
+        if let Phase::Sending { closed } = &mut self.pending[place].phase {
+            *closed = true;
+            return;
+        }
+        let pending = self.remove(place);
+        let notice = match reason {
+            _ if matches!(pending.phase, Phase::Unknown) => return,
+            CloseReason::AnsweredInTerminal => return,
+            CloseReason::Answered => RequestNotice::AnsweredElsewhere,
+            CloseReason::Gone => RequestNotice::Gone,
+            CloseReason::TimedOut => RequestNotice::TooLate,
+            CloseReason::Unconfirmed => RequestNotice::Unconfirmed,
+        };
+        self.tell(pending.place, id.clone(), notice);
+    }
+
+    fn remove(&mut self, index: usize) -> Pending {
+        let pending = self.pending.remove(index);
+        if !self.is_waiting(&pending.place) {
+            self.block(pending.place.clone(), true);
+        }
+        pending
+    }
+
+    fn block(&mut self, place: ChatPlace, after_answer: bool) {
+        self.last += 1;
+        let blocked = Blocked {
+            number: self.last,
+            after_answer,
+            is_told: false,
+        };
+        self.blocked.insert(place, blocked);
+        self.timers
+            .push((CATCHING_UP, RequestNews::StillBlocked(self.last)));
+    }
+
+    fn tell(&mut self, place: ChatPlace, id: RequestId, notice: RequestNotice) {
+        self.last += 1;
+        self.notices.retain(|told| told.place != place);
+        self.notices.push(Told {
+            number: self.last,
+            place,
+            id,
+            notice,
+        });
+        if notice.passes() {
+            self.timers.push((PASSING, RequestNews::Passed(self.last)));
+        }
+    }
+
+    pub fn dismiss(&mut self, place: &ChatPlace) {
+        self.notices.retain(|told| told.place != *place);
+    }
+
+    pub fn act(&mut self, key: RequestKey, act: RequestAct) -> Option<ToSend> {
+        let looking = self.looking.as_ref();
+        let looked = looking.is_some_and(|looking| looking.key == key && looking.settled);
+        let pending = self.pending.iter_mut().find(|pending| pending.key == key)?;
+        if !matches!(pending.phase, Phase::Open) {
+            return None;
+        }
+        let answer = match act {
+            RequestAct::Answer(verdict) => Answer::Decision(pending.asked.decision(verdict, None)?),
+            RequestAct::SendNote => {
+                let note = pending.draft.note.as_ref()?;
+                Answer::Decision(pending.asked.decision(note.verdict, Some(&note.text))?)
+            }
+            RequestAct::SendAnswers => {
+                Answer::Reply(relay::Reply::Answer(pending.asked.replies(&pending.draft)?))
+            }
+            RequestAct::Discuss => match &pending.asked {
+                Asked::Questions(asked) if asked.can_discuss => {
+                    Answer::Reply(relay::Reply::Discuss { note: None })
+                }
+                _ => return None,
+            },
+            writing => {
+                pending.write(writing);
+                return None;
+            }
+        };
+        if !looked || pending.hindrance.is_some() || pending.asked.is_only_in_terminal() {
+            return None;
+        }
+        pending.phase = Phase::Sending { closed: false };
+        pending.problem = None;
+        Some(ToSend {
+            key,
+            place: pending.place.clone(),
+            id: pending.request.id.clone(),
+            answer,
+        })
+    }
+
+    pub fn heard(&mut self, news: RequestNews) {
+        match news {
+            RequestNews::Looked(number) => {
+                if let Some(looking) = &mut self.looking
+                    && looking.number == number
+                {
+                    looking.settled = true;
+                }
+            }
+            RequestNews::Passed(number) => self.notices.retain(|told| told.number != number),
+            RequestNews::StillBlocked(number) => {
+                let mut blocked = self.blocked.values_mut();
+                if let Some(blocked) = blocked.find(|blocked| blocked.number == number) {
+                    blocked.is_told = true;
+                }
+            }
+            RequestNews::Answered {
+                key,
+                place,
+                id,
+                result,
+            } => self.answered(key, place, id, result),
+        }
+    }
+
+    fn answered(
+        &mut self,
+        key: RequestKey,
+        place: ChatPlace,
+        id: RequestId,
+        result: Result<AnswerOutcome, Error>,
+    ) {
+        let index = self.pending.iter().position(|pending| pending.key == key);
+        let closed = index.is_none_or(|index| {
+            matches!(self.pending[index].phase, Phase::Sending { closed: true })
+        });
+        let notice = match result {
+            Ok(AnswerOutcome::Delivered) => None,
+            Ok(AnswerOutcome::TextNotDelivered) => Some(RequestNotice::TextNotDelivered),
+            Ok(AnswerOutcome::AnsweredElsewhere) => Some(RequestNotice::AnsweredElsewhere),
+            Ok(AnswerOutcome::Gone) => Some(RequestNotice::Gone),
+            Ok(AnswerOutcome::TimedOut | AnswerOutcome::Unconfirmed) => {
+                Some(RequestNotice::Unconfirmed)
+            }
+            Ok(AnswerOutcome::ScreenChanged) if closed => Some(RequestNotice::ScreenChanged),
+            Ok(AnswerOutcome::OnlyInTerminal) if closed => Some(RequestNotice::Gone),
+            Ok(AnswerOutcome::ScreenChanged) => {
+                return self.reopen(index, Some(Hindrance::Changed), None);
+            }
+            Ok(AnswerOutcome::OnlyInTerminal) => {
+                return self.reopen(index, Some(Hindrance::OnlyInTerminal), None);
+            }
+            Err(Error::OutcomeUnknown | Error::HostBusy | Error::HerdrFailed) => {
+                if let (Some(index), false) = (index, closed) {
+                    self.pending[index].phase = Phase::Unknown;
+                    self.block(place.clone(), true);
+                    return self.tell(place, id, RequestNotice::Unconfirmed);
+                }
+                Some(RequestNotice::Unconfirmed)
+            }
+            Err(_) if closed => Some(RequestNotice::Gone),
+            Err(Error::ReadOnly) => {
+                return self.reopen(index, Some(Hindrance::ReadOnly), None);
+            }
+            Err(Error::HostTooOld) => {
+                return self.reopen(index, Some(Hindrance::HostTooOld), None);
+            }
+            Err(Error::InvalidAnswer) => {
+                return self.reopen(index, None, Some(Problem::NotAccepted));
+            }
+            Err(_) => return self.reopen(index, None, Some(Problem::NotSent)),
+        };
+        if let Some(index) = index {
+            self.answered.push_back((place.host.clone(), id.clone()));
+            if self.answered.len() > REMEMBERED {
+                self.answered.pop_front();
+            }
+            self.remove(index);
+        }
+        if let Some(notice) = notice {
+            self.tell(place, id, notice);
+        }
+    }
+
+    fn reopen(
+        &mut self,
+        index: Option<usize>,
+        hindrance: Option<Hindrance>,
+        problem: Option<Problem>,
+    ) {
+        if let Some(index) = index {
+            let pending = &mut self.pending[index];
+            pending.phase = Phase::Open;
+            pending.hindrance = hindrance;
+            pending.problem = problem;
+        }
+    }
+
+    pub fn follow(&mut self, host: &HostId, chats: &[relay::Chat]) {
+        for chat in chats {
+            let place = ChatPlace {
+                host: host.clone(),
+                chat: chat.id.clone(),
+            };
+            if chat.status != relay::ChatStatus::NeedsYou {
+                self.blocked.remove(&place);
+            } else if !self.is_waiting(&place) && !self.blocked.contains_key(&place) {
+                self.block(place, false);
+            }
+        }
+    }
+
+    pub fn status(&self, host: &HostId, chat: &relay::Chat) -> relay::ChatStatus {
+        let place = ChatPlace {
+            host: host.clone(),
+            chat: chat.id.clone(),
+        };
+        if self.is_waiting(&place) {
+            return relay::ChatStatus::NeedsYou;
+        }
+        let blocked = self.blocked.get(&place);
+        match chat.status {
+            relay::ChatStatus::NeedsYou
+                if blocked.is_some_and(|blocked| blocked.after_answer && !blocked.is_told) =>
+            {
+                relay::ChatStatus::Working
+            }
+            status => status,
+        }
+    }
+
+    fn is_waiting(&self, place: &ChatPlace) -> bool {
+        self.on(place).next().is_some()
+    }
+
+    fn on<'a>(&'a self, place: &'a ChatPlace) -> impl Iterator<Item = &'a Pending> {
+        let pending = self.pending.iter();
+        pending.filter(move |pending| {
+            pending.place == *place && !matches!(pending.phase, Phase::Unknown)
+        })
+    }
+
+    pub fn look(&mut self, place: Option<&ChatPlace>, in_front: bool) {
+        let key = place.and_then(|place| self.on(place).next().map(|pending| pending.key));
+        let Some(key) = key else {
+            self.looking = None;
+            return;
+        };
+        let looking = self.looking.as_ref();
+        if looking.is_some_and(|looking| looking.key == key && looking.in_front == in_front) {
+            return;
+        }
+        self.last += 1;
+        self.looking = Some(Looking {
+            number: self.last,
+            key,
+            in_front,
+            settled: false,
+        });
+        self.timers
+            .push((LOOK_FIRST, RequestNews::Looked(self.last)));
+    }
+
+    pub fn card(&self, place: &ChatPlace, line: &Line) -> Option<RequestCard> {
+        let mut waiting = self.on(place);
+        let first = waiting.next()?;
+        let looking = self.looking.as_ref();
+        Some(RequestCard {
+            key: first.key,
+            asked: first.asked.clone(),
+            draft: first.draft.clone(),
+            more: waiting.count(),
+            hindrance: match line {
+                Line::ReadOnly => Some(Hindrance::ReadOnly),
+                _ if first.asked.is_only_in_terminal() => Some(Hindrance::OnlyInTerminal),
+                Line::Down if matches!(first.phase, Phase::Open) => Some(Hindrance::Offline),
+                _ => first.hindrance,
+            },
+            problem: first.problem,
+            sending: matches!(first.phase, Phase::Sending { .. }),
+            settled: looking.is_some_and(|looking| looking.key == first.key && looking.settled),
+        })
+    }
+
+    pub fn notices(&self, place: &ChatPlace) -> Vec<RequestNotice> {
+        let told = self.notices.iter().filter(|told| told.place == *place);
+        told.map(|told| told.notice).collect()
+    }
+
+    pub fn look_elsewhere(&self, place: &ChatPlace) -> Option<LookElsewhere> {
+        let abilities = self.abilities.get(&place.host)?;
+        let blocked = self.blocked.get(place)?;
+        if !abilities.requests && !blocked.after_answer {
+            return Some(LookElsewhere::UpdateHost);
+        }
+        blocked.is_told.then_some(match abilities.reads_screens {
+            true => LookElsewhere::Terminal,
+            false => LookElsewhere::UpdateHost,
+        })
+    }
+}
+
+impl Pending {
+    fn new(key: RequestKey, place: ChatPlace, request: relay::AgentRequest, asked: Asked) -> Self {
+        Self {
+            key,
+            place,
+            request,
+            draft: asked.draft(),
+            asked,
+            phase: Phase::Open,
+            hindrance: None,
+            problem: None,
+        }
+    }
+
+    fn write(&mut self, writing: RequestAct) {
+        let draft = &mut self.draft;
+        match (writing, &self.asked) {
+            (RequestAct::StartNote(verdict), asked) if asked.takes_note(verdict) => {
+                let text = draft.note.take().map(|note| note.text).unwrap_or_default();
+                draft.note = Some(Note { verdict, text });
+            }
+            (RequestAct::DropNote, _) => draft.note = None,
+            (RequestAct::WriteNote(text), _) => {
+                if let Some(note) = &mut draft.note {
+                    note.text = text.into_text();
+                }
+            }
+            (RequestAct::ShowQuestion(question), Asked::Questions(asked))
+                if question < asked.questions.len() =>
+            {
+                draft.question = question;
+            }
+            (RequestAct::Pick { question, option }, Asked::Questions(asked)) => {
+                if let Some((asked, answer)) = asked
+                    .questions
+                    .get(question)
+                    .zip(draft.answers.get_mut(question))
+                {
+                    asked.pick(option, answer);
+                }
+            }
+            (RequestAct::Write { question, text }, Asked::Questions(asked)) => {
+                if let Some((asked, answer)) = asked
+                    .questions
+                    .get(question)
+                    .zip(draft.answers.get_mut(question))
+                {
+                    asked.write(text.into_text(), answer);
+                }
+            }
+            _ => {}
+        }
+    }
+}

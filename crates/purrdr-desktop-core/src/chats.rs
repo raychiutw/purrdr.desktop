@@ -8,6 +8,7 @@ use jiff::{Timestamp, ZonedDateTime};
 use purrdr_relay_client as relay;
 use serde::{Deserialize, Serialize};
 
+use crate::requests::Requests;
 use crate::{Host, HostId, HostStatus, Language, Text, Token};
 
 const AVATARS: [Token; 5] = [
@@ -105,21 +106,25 @@ impl Chat {
     }
 }
 
-pub(crate) fn merged(hosts: &[Host], known: &HashMap<HostId, Vec<relay::Chat>>) -> Vec<Chat> {
+pub(crate) fn merged(
+    hosts: &[Host],
+    known: &HashMap<HostId, Vec<relay::Chat>>,
+    requests: &Requests,
+) -> Vec<Chat> {
     let mut chats: Vec<_> = hosts
         .iter()
         .flat_map(|host| {
             let chats = known.get(&host.id).into_iter().flatten();
-            chats.map(|chat| shown(host, chat))
+            chats.map(|chat| shown(host, chat, requests.status(&host.id, chat)))
         })
         .collect();
     in_order(&mut chats);
     chats
 }
 
-fn shown(host: &Host, chat: &relay::Chat) -> Chat {
+fn shown(host: &Host, chat: &relay::Chat, status: relay::ChatStatus) -> Chat {
     let last = chat.last_message.as_ref();
-    let status = match chat.status {
+    let status = match status {
         _ if matches!(host.status, HostStatus::Troubled(_)) => ChatStatus::Unknown,
         relay::ChatStatus::NeedsYou => ChatStatus::NeedsYou,
         relay::ChatStatus::Working => ChatStatus::Working,
