@@ -1,9 +1,11 @@
 #![allow(dead_code)]
 
+use std::time::Duration;
+
 use gpui_kit::test::{ElementSnapshot, TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, ClipboardItem, ElementId, TestAppContext, Window, px,
-    size,
+    AnyWindowHandle, App, AppContext as _, ClipboardItem, ElementId, MouseMoveEvent, PlatformInput,
+    TestAppContext, Window, px, size,
 };
 use purrdr_desktop::start;
 use purrdr_desktop_core::{Action, Desktop};
@@ -95,6 +97,7 @@ impl<'a> Screen<'a> {
     }
 
     pub fn saved(&self) -> Desktop {
+        self.computer.wait(Duration::from_secs(1));
         self.computer.open("en-US")
     }
 

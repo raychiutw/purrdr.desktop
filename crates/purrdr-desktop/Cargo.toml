@@ -12,11 +12,12 @@ purrdr-desktop-core = { path = "../purrdr-desktop-core" }
 sys-locale = "0.3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAccessibility", "NSWorkspace"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSAccessibility", "NSAlert", "NSApplication", "NSPanel", "NSResponder", "NSWorkspace"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 raw-window-handle = "0.6"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_UI_Input_Ime"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_UI_Input_Ime", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 embed-resource = "3"

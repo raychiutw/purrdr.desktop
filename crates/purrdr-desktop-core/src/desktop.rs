@@ -14,14 +14,15 @@ use crate::outbox::Outbox;
 use crate::requests::{Answering, ChatPlace, Requests};
 use crate::services::{Event, Progress, Reach, Reporter};
 use crate::settings::Settings;
+use crate::settings_file::{self, Keeper, Opened};
 use crate::terminal::TerminalPlace;
 use crate::watch::{News, ToRead, Watching};
 use crate::{
     AddingHost, AppearanceChoice, Blocked, Chat, ChatKey, ChatStatus, ChatTerminal, Columns,
     Composer, ConversationPhase, Host, HostId, HostStatus, HostTrouble, Language, LanguageChoice,
     LeftOnHost, LookElsewhere, OutgoingId, PairingFailure, PairingLink, Panes, Place, RequestAct,
-    RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage, Step, TerminalSize,
-    TerminalStatus, Text, Typed, Update, Updates, WindowPlacement,
+    RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step,
+    TerminalSize, TerminalStatus, Text, Typed, Update, Updates, WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -52,6 +53,7 @@ pub enum Action {
     MoveSelection(Step),
     StepChat(Step),
     DismissLeftOnHost,
+    DismissSettingsTrouble,
     LoadOlderMessages,
     ToggleSteps(RowId),
     LeaveAt(ChatKey, Option<Place>),
@@ -80,6 +82,7 @@ pub struct State {
     pub sidebar_width: f32,
     pub settings_page: SettingsPage,
     pub settings_saved: bool,
+    pub settings_trouble: Option<SettingsTrouble>,
     pub hosts: Vec<Host>,
     pub adding_host: Option<AddingHost>,
     pub left_on_host: Option<LeftOnHost>,
@@ -226,7 +229,7 @@ struct HostLine {
 }
 
 pub struct Desktop {
-    settings_file: Option<PathBuf>,
+    keeper: Keeper,
     system_languages: Vec<String>,
     state: State,
     services: Services,
@@ -250,10 +253,12 @@ impl Desktop {
         system_languages: Vec<String>,
         services: Services,
     ) -> Self {
-        let settings = settings_file
-            .as_deref()
-            .map(Settings::load)
-            .unwrap_or_default();
+        let opened = settings_file.as_deref().map(settings_file::open);
+        let Opened {
+            settings,
+            trouble,
+            may_write,
+        } = opened.unwrap_or_default();
         let mut state = State {
             language_choice: settings.language,
             language: settings.language.language(&system_languages),
@@ -262,6 +267,7 @@ impl Desktop {
             sidebar_width: sidebar_width(settings.sidebar_width.unwrap_or(DEFAULT_SIDEBAR_WIDTH)),
             settings_page: settings.settings_page,
             settings_saved: true,
+            settings_trouble: trouble,
             hosts: settings.hosts,
             adding_host: None,
             left_on_host: None,
@@ -286,8 +292,13 @@ impl Desktop {
         let (reporter, updates) = mpsc::unbounded_channel();
         let reporter = Reporter(reporter);
         let hosts: Vec<_> = state.hosts.iter().map(|host| host.id.clone()).collect();
+        let keeper = Keeper::new(
+            settings_file.filter(|_| may_write),
+            services.handle.clone(),
+            reporter.clone(),
+        );
         let mut desktop = Self {
-            settings_file,
+            keeper,
             system_languages,
             state,
             services,
@@ -319,6 +330,10 @@ impl Desktop {
 
     pub fn state(&self) -> &State {
         &self.state
+    }
+
+    pub fn finish_saving(&mut self) {
+        self.state.settings_saved = self.keeper.finish();
     }
 
     pub fn terminal(&self) -> &ChatTerminal {
@@ -440,6 +455,12 @@ impl Desktop {
                 self.state.left_on_host = None;
                 return;
             }
+            Action::DismissSettingsTrouble => {
+                let trouble = self.state.settings_trouble.take();
+                if !matches!(trouble, Some(SettingsTrouble::Damaged { .. })) {
+                    return;
+                }
+            }
             Action::LoadOlderMessages => {
                 if self.state.conversation.wants_older() {
                     self.ask(ToRead::Older);
@@ -476,7 +497,7 @@ impl Desktop {
                 return self.send_next(&chat);
             }
         }
-        self.state.settings_saved = self.save();
+        self.save();
     }
 
     pub fn receive(&mut self, update: Update) {
@@ -488,6 +509,7 @@ impl Desktop {
 
     fn take_in(&mut self, event: Event) {
         match event {
+            Event::SettingsWritten => self.state.settings_saved = self.keeper.is_saved(),
             Event::Terminal(number, news) => self.terminal.heard(number, news),
             Event::Request(news) => {
                 self.requests.heard(news);
@@ -557,7 +579,7 @@ impl Desktop {
                 {
                     self.state.adding_host = None;
                 }
-                self.state.settings_saved = self.save();
+                self.state.settings_saved = self.keeper.now(self.settings());
             }
             Event::Removed(host, Err(_)) => {
                 if let Some(host) = self.host(&host) {
@@ -604,9 +626,10 @@ impl Desktop {
                     name: self.unused_name(),
                     status: HostStatus::Connecting,
                 });
-                self.state.settings_saved = self.save();
+                self.state.settings_saved = self.keeper.now(self.settings());
                 if !self.state.settings_saved {
                     self.state.hosts.pop();
+                    self.save();
                     let attempt = self.attempt;
                     self.start(|reach, reporter| reach.undo(attempt, host, reporter));
                     return;
@@ -1079,8 +1102,13 @@ impl Desktop {
         self.services.handle.spawn(work);
     }
 
-    fn save(&self) -> bool {
-        let settings = Settings {
+    fn save(&mut self) {
+        self.keeper.later(self.settings());
+        self.state.settings_saved = self.keeper.is_saved();
+    }
+
+    fn settings(&self) -> Settings {
+        Settings {
             language: self.state.language_choice,
             appearance: self.state.appearance,
             window: self.state.window.clone(),
@@ -1091,10 +1119,13 @@ impl Desktop {
             pinned_chats: self.state.pinned.clone(),
             open_chat: self.state.selected.clone(),
             place: self.state.conversation.place.clone(),
-        };
-        self.settings_file
-            .as_deref()
-            .is_some_and(|file| settings.save(file).is_ok())
+        }
+    }
+}
+
+impl Drop for Desktop {
+    fn drop(&mut self) {
+        self.keeper.finish();
     }
 }
 

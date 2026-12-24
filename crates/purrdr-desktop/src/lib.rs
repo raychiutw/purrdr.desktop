@@ -16,10 +16,11 @@ mod placement;
 mod platform_ime;
 mod request_view;
 mod settings_window;
+pub mod system_message;
 mod terminal_paint;
 mod terminal_view;
 mod theme;
 
-pub use app::{composer_input, reopen, request_input, start, terminal_view};
+pub use app::{composer_input, listen_for_opening, reopen, request_input, start, terminal_view};
 pub use assets::Assets;
 pub use terminal_view::TerminalView;

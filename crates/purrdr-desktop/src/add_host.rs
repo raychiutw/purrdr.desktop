@@ -4,15 +4,17 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, FontWeight, Role, Subscription, Window, div,
+    AnyElement, App, Context, Div, Entity, FontWeight, Role, SharedString, Subscription, Window,
+    div,
 };
 use purrdr_desktop_core::{
-    Action, AddingHost, Content, Desktop, HostId, PairingFailure, PairingLink, Text, Token,
-    VerificationCode,
+    Action, AddingHost, Content, Desktop, Host, HostId, HostStatus, PairingFailure, PairingLink,
+    Text, Token, VerificationCode,
 };
 
 use crate::parts::{
-    Command, PAIR, UPDATE, Words, heading, labelled, left_on_host, note, paragraph, paw, warning,
+    Command, PAIR, UPDATE, Words, heading, labelled, note, notices, paragraph, paw, try_again,
+    warning,
 };
 use crate::{app, layout, theme};
 
@@ -218,7 +220,7 @@ impl Render for AddHost {
                 AddingHost::Failed(failure) => failed(*failure, &words, cx),
             },
         };
-        let left = self.desktop.read(cx).state().left_on_host.clone();
+        let notices = notices(state, &words, cx);
         v_flex()
             .id("content")
             .size_full()
@@ -230,7 +232,11 @@ impl Render for AddHost {
             .gap(layout::GUIDE_GAP)
             .items_center()
             .child(page.my_auto())
-            .children(left.map(|left| left_on_host(&left, &words, cx).max_w(layout::GUIDE_WIDTH)))
+            .children(
+                notices
+                    .into_iter()
+                    .map(|notice| notice.max_w(layout::GUIDE_WIDTH)),
+            )
     }
 }
 

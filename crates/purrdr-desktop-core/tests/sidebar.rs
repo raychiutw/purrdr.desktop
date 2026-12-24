@@ -31,6 +31,7 @@ fn a_wide_window_hides_and_shows_the_sidebar_and_remembers_it() {
     desktop.apply(Action::ToggleSidebar(Columns::Two));
     assert_eq!(desktop.state().panes(Columns::Two), CONTENT);
 
+    desktop.finish_saving();
     let mut reopened = open(&folder);
     assert_eq!(reopened.state().panes(Columns::Two), CONTENT);
     reopened.apply(Action::ToggleSidebar(Columns::Two));
@@ -58,6 +59,7 @@ fn the_sidebar_width_stays_in_range_and_is_remembered() {
     for (dragged, kept) in [(320., 320.), (90., 240.), (900., 400.)] {
         desktop.apply(Action::ResizeSidebar(dragged));
         assert_eq!(desktop.state().sidebar_width, kept);
+        desktop.finish_saving();
         assert_eq!(open(&folder).state().sidebar_width, kept);
     }
 }

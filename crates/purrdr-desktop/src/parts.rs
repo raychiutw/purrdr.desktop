@@ -8,7 +8,6 @@ use gpui_kit::{
     AnyElement, App, ClipboardItem, Div, ElementId, FontWeight, Hsla, Pixels, Role, SharedString,
     Svg, TitlebarOptions, Window, WindowDecorations, WindowOptions, div, svg, transparent_black,
 };
-use purrdr_desktop_core::{Action, Host, Language, LeftOnHost, Text, Token};
 
 use crate::{app, assets, layout, theme};
 
@@ -131,11 +130,41 @@ impl RenderOnce for Command {
     }
 }
 
+pub fn notices(state: &State, words: &Words, cx: &App) -> Vec<Div> {
+    let trouble = state.settings_trouble.as_ref();
+    let left = state.left_on_host.as_ref();
+    let trouble = trouble.map(|trouble| settings_trouble(trouble, words, cx));
+    let left = left.map(|left| left_on_host(left, words, cx));
+    trouble.into_iter().chain(left).collect()
+}
+
+pub fn settings_trouble(trouble: &SettingsTrouble, words: &Words, cx: &App) -> Div {
+    let text = match trouble {
+        SettingsTrouble::Damaged { kept_as } => words.about(Text::SettingsDamaged, kept_as),
+        SettingsTrouble::Unreadable => words.get(Text::SettingsUnreadable).to_owned(),
+    };
+    let (id, dismiss) = ("dismiss-settings-trouble", Action::DismissSettingsTrouble);
+    notice(&text, None, id, dismiss, words, cx)
+}
+
 pub fn left_on_host(left: &LeftOnHost, words: &Words, cx: &App) -> Div {
     let text = match &left.name {
         Some(name) => words.about(Text::HostMayRemember, name),
         None => words.get(Text::SomeHostMayRemember).to_owned(),
     };
+    let command = Command::new("devices-command", DEVICES, words);
+    let (id, dismiss) = ("dismiss-left-on-host", Action::DismissLeftOnHost);
+    notice(&text, Some(command), id, dismiss, words, cx)
+}
+
+fn notice(
+    text: &str,
+    command: Option<Command>,
+    id: &'static str,
+    dismiss: Action,
+    words: &Words,
+    cx: &App,
+) -> Div {
     v_flex()
         .w_full()
         .flex_none()
@@ -145,14 +174,14 @@ pub fn left_on_host(left: &LeftOnHost, words: &Words, cx: &App) -> Div {
         .border_1()
         .border_color(cx.theme().border)
         .bg(cx.theme().group_box)
-        .child(paragraph(&text))
-        .child(Command::new("devices-command", DEVICES, words))
+        .child(paragraph(text))
+        .children(command)
         .child(
             h_flex().justify_end().child(
-                Button::new("dismiss-left-on-host")
+                Button::new(id)
                     .outline()
                     .label(words.get(Text::GotIt))
-                    .on_click(|_, _, cx| app::apply_later(Action::DismissLeftOnHost, cx)),
+                    .on_click(move |_, _, cx| app::apply_later(dismiss.clone(), cx)),
             ),
         )
 }

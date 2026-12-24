@@ -167,6 +167,7 @@ impl Running {
     }
 
     pub fn settings(&self) -> String {
+        self.computer.wait(Duration::from_secs(1));
         fs::read_to_string(self.computer.settings_file()).unwrap_or_default()
     }
 }

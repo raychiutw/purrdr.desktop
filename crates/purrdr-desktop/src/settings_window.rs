@@ -15,8 +15,8 @@ use purrdr_desktop_core::{
 
 use crate::hosts_page::HostsPage;
 use crate::parts::{
-    Words, card, heading, note, over_the_top, paw, row, sidebar, sidebar_row, title_bar,
-    title_bar_button, warning,
+    Words, card, heading, note, over_the_top, paw, row, settings_trouble, sidebar, sidebar_row,
+    title_bar, title_bar_button, warning,
 };
 use crate::{app, layout, licenses, theme};
 
@@ -310,6 +310,11 @@ impl Render for SettingsWindow {
                             )),
                     )
                     .child(page)
+                    .children(state.settings_trouble.as_ref().map(|trouble| {
+                        div()
+                            .pt(layout::WIDE_GAP)
+                            .child(settings_trouble(trouble, &words, cx))
+                    }))
                     .when(!state.settings_saved, |page| {
                         page.child(
                             div()

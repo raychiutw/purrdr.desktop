@@ -1,7 +1,3 @@
-use std::fs;
-use std::io;
-use std::path::Path;
-
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -29,6 +25,12 @@ pub enum SettingsPage {
     About,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SettingsTrouble {
+    Damaged { kept_as: String },
+    Unreadable,
+}
+
 #[derive(Default, Serialize)]
 pub(crate) struct Settings {
     pub language: LanguageChoice,
@@ -44,45 +46,50 @@ pub(crate) struct Settings {
 }
 
 impl Settings {
-    pub fn load(file: &Path) -> Self {
-        let mut values: Map<String, Value> = fs::read(file)
-            .ok()
-            .and_then(|contents| serde_json::from_slice(&contents).ok())
-            .unwrap_or_default();
-        Self {
-            language: take(&mut values, "language"),
-            appearance: take(&mut values, "appearance"),
-            window: take(&mut values, "window"),
-            sidebar_width: take(&mut values, "sidebar_width"),
-            sidebar_hidden: take(&mut values, "sidebar_hidden"),
-            settings_page: take(&mut values, "settings_page"),
-            hosts: take_each(&mut values, "hosts"),
-            pinned_chats: take_each(&mut values, "pinned_chats"),
-            open_chat: take(&mut values, "open_chat"),
-            place: take(&mut values, "place"),
-        }
-    }
-
-    pub fn save(&self, file: &Path) -> io::Result<()> {
-        if let Some(folder) = file.parent() {
-            fs::create_dir_all(folder)?;
-        }
-        let unfinished = file.with_extension("tmp");
-        fs::write(&unfinished, serde_json::to_vec_pretty(self)?)?;
-        fs::rename(unfinished, file)
+    pub fn read(contents: &[u8]) -> (Self, bool) {
+        let values = serde_json::from_slice::<Map<String, Value>>(contents);
+        let mut values = Values {
+            is_whole: values.is_ok(),
+            left: values.unwrap_or_default(),
+        };
+        let settings = Self {
+            language: values.take("language"),
+            appearance: values.take("appearance"),
+            window: values.take("window"),
+            sidebar_width: values.take("sidebar_width"),
+            sidebar_hidden: values.take("sidebar_hidden"),
+            settings_page: values.take("settings_page"),
+            hosts: values.take_each("hosts"),
+            pinned_chats: values.take_each("pinned_chats"),
+            open_chat: values.take("open_chat"),
+            place: values.take("place"),
+        };
+        (settings, values.is_whole)
     }
 }
 
-fn take_each<T: DeserializeOwned>(values: &mut Map<String, Value>, name: &str) -> Vec<T> {
-    take::<Vec<Value>>(values, name)
-        .into_iter()
-        .filter_map(|value| serde_json::from_value(value).ok())
-        .collect()
+struct Values {
+    left: Map<String, Value>,
+    is_whole: bool,
 }
 
-fn take<T: DeserializeOwned + Default>(values: &mut Map<String, Value>, name: &str) -> T {
-    values
-        .remove(name)
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or_default()
+impl Values {
+    fn take<T: DeserializeOwned + Default>(&mut self, name: &str) -> T {
+        self.left
+            .remove(name)
+            .and_then(|value| self.decoded(value))
+            .unwrap_or_default()
+    }
+
+    fn take_each<T: DeserializeOwned>(&mut self, name: &str) -> Vec<T> {
+        let values: Vec<Value> = self.take(name);
+        let entries = values.into_iter();
+        entries.filter_map(|value| self.decoded(value)).collect()
+    }
+
+    fn decoded<T: DeserializeOwned>(&mut self, value: Value) -> Option<T> {
+        let decoded = serde_json::from_value(value).ok();
+        self.is_whole &= decoded.is_some();
+        decoded
+    }
 }

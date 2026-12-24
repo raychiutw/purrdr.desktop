@@ -6050,6 +6050,7 @@ dependencies = [
  "gpui-kit",
  "jiff 1.1.1",
  "objc2-app-kit 0.3.2",
+ "objc2-foundation 0.3.2",
  "purrdr-desktop-core",
  "purrdr-desktop-testing",
  "raw-window-handle",

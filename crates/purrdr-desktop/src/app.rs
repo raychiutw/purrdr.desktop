@@ -9,7 +9,8 @@ use gpui_kit::{
     px, size,
 };
 use purrdr_desktop_core::{
-    Action, ChatKey, Columns, Desktop, Language, Place, SettingsPage, State, Step, WindowPlacement,
+    Action, ChatKey, Columns, Desktop, Language, OpenedAgain, Place, SettingsPage, State, Step,
+    Text, WindowPlacement,
 };
 
 use crate::conversation_view::ConversationView;
@@ -22,7 +23,7 @@ use crate::menus::{
 use crate::parts::window_options;
 use crate::settings_window::SettingsWindow;
 use crate::terminal_view::TerminalView;
-use crate::{layout, placement, theme};
+use crate::{layout, placement, system_message, theme};
 
 const LETTING_GO: Duration = Duration::from_millis(150);
 
@@ -181,6 +182,18 @@ fn listen(cx: &mut App) {
     .detach();
 }
 
+pub fn listen_for_opening(mut opened_again: OpenedAgain, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        while opened_again.next().await.is_some() {
+            cx.update(|cx| {
+                reopen(cx);
+                cx.activate(true);
+            });
+        }
+    })
+    .detach();
+}
+
 pub fn reopen(cx: &mut App) {
     match cx.global::<Shell>().main {
         Some(main) => {
@@ -213,6 +226,8 @@ fn keep_places(cx: &mut App) {
     if let Some(placement) = cx.global_mut::<Shell>().moved.take() {
         apply(Action::PlaceWindow(placement), cx);
     }
+    let desktop = cx.global::<Shell>().desktop.clone();
+    desktop.update(cx, |desktop, _| desktop.finish_saving());
 }
 
 fn in_front(cx: &mut App, action: impl FnOnce(&mut Window) + 'static) {
@@ -333,6 +348,11 @@ fn open_main_window(cx: &mut App) {
         }),
         Err(error) => {
             eprintln!("Purrdr 開不了視窗:{error}");
+            let language = cx.update(|cx| {
+                let desktop = cx.global::<Shell>().desktop.clone();
+                desktop.read(cx).state().language
+            });
+            system_message::show(Text::CannotOpenWindow.in_language(language));
             cx.update(|cx| cx.quit());
         }
     })
