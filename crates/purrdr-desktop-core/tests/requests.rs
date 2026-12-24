@@ -1,12 +1,13 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, ApprovalAsked, Asked, ChatStatus, Hindrance, Language, LookElsewhere, Problem,
+    Action, ApprovalAsked, Asked, Blocked, ChatStatus, Hindrance, Language, LookElsewhere, Problem,
     QuestionsAsked, RequestAct, RequestCard, RequestKey, RequestNotice, StopTold, Stopping, Typed,
     Verdict,
 };
 use purrdr_desktop_testing::{
-    FakeChat, FakeReply, FakeRequests, REQUEST_FEATURES, approval, questions, screen_approval,
+    FakeChat, FakeReply, FakeRequests, Herdr, REQUEST_FEATURES, approval, questions,
+    screen_approval,
 };
 use serde_json::{Value, json};
 use support::Running;
@@ -1031,4 +1032,152 @@ fn an_agent_you_just_answered_can_be_stopped_before_the_list_catches_up() {
     running.apply(Action::Stop(chat));
     let stopped = Stopping::Told(StopTold::Stopped { still_running: 0 });
     assert_eq!(running.state().composer().stopping, stopped);
+}
+
+#[test]
+fn every_letter_that_shows_nothing_keeps_an_action_from_being_allowed() {
+    for letter in [
+        '\u{ad}',
+        '\u{34f}',
+        '\u{115f}',
+        '\u{17b4}',
+        '\u{180e}',
+        '\u{200b}',
+        '\u{200c}',
+        '\u{200d}',
+        '\u{2060}',
+        '\u{2065}',
+        '\u{3164}',
+        '\u{fe00}',
+        '\u{fe0f}',
+        '\u{ffa0}',
+        '\u{fff0}',
+        '\u{1d173}',
+        '\u{e0001}',
+        '\u{e0061}',
+        '\u{e0100}',
+    ] {
+        let running = asked_to(&format!("ls{letter} -la"));
+        let hidden = letter.escape_unicode();
+        assert!(asked(&running).hid_letters, "{hidden}");
+        assert!(!asked(&running).can_allow_once, "{hidden}");
+    }
+}
+
+#[test]
+fn emoji_are_not_mistaken_for_hidden_letters() {
+    let scotland = "\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}";
+    for emoji in [
+        "\u{2764}\u{fe0f}",
+        "1\u{fe0f}\u{20e3}",
+        "\u{1f44d}\u{1f3fd}",
+        "\u{1f469}\u{200d}\u{1f469}\u{200d}\u{1f467}",
+        "\u{1f469}\u{1f3fd}\u{200d}\u{1f4bb}",
+        "\u{1f3f3}\u{fe0f}\u{200d}\u{1f308}",
+        "\u{1f1f9}\u{1f1fc}",
+        scotland,
+    ] {
+        let running = asked_to(&format!("echo {emoji}"));
+        assert_eq!(command(&running), format!("echo {emoji}"));
+        assert!(!asked(&running).hid_letters, "{emoji}");
+        assert!(asked(&running).can_allow_once, "{emoji}");
+    }
+}
+
+#[test]
+fn letters_that_belong_to_emoji_are_hidden_anywhere_else() {
+    let not_a_country = "\u{1f3f4}\u{e0072}\u{e006d}\u{e007f}";
+    for text in [
+        "\u{2764}\u{fe0f}\u{fe0f}",
+        "1\u{fe0f}",
+        "\u{1f469}\u{200d}rm",
+        "a\u{200d}\u{1f469}",
+        "\u{1f469}\u{200d}\u{200d}\u{1f467}",
+        "\u{1f469}\u{e0067}\u{e0062}",
+        not_a_country,
+    ] {
+        let running = asked_to(&format!("echo {text}"));
+        assert!(asked(&running).hid_letters, "{}", text.escape_unicode());
+    }
+}
+
+#[test]
+fn a_choice_whose_explanation_hides_letters_is_left_to_the_terminal() {
+    let choices = |description: &str| {
+        json!([{"index": 0, "suggestion_json": "{}", "label": "Yes, always",
+            "description": description, "semantic": "allow", "persistent": true}])
+    };
+    let mut running = with_options(choices("Only in this folder"));
+    assert_eq!(asked(&running).choices.len(), 1);
+    host(&running).closes("a", "answered_on_terminal");
+    running.settle();
+    let running = with_options(choices("Only in this folder\u{3164}\u{202e}"));
+    assert!(asked(&running).choices.is_empty());
+    assert!(asked(&running).has_unexplained_choices);
+}
+
+#[test]
+fn an_agent_already_back_at_work_does_not_send_you_elsewhere() {
+    for features in [&REQUEST_FEATURES[..], &REQUEST_FEATURES[..3]] {
+        let mut running = Running::new();
+        host(&running).can_only(features);
+        running.pair();
+        running.computer.host.approve();
+        running.settle();
+        let lists = |running: &mut Running, status| {
+            let chat = FakeChat::new("t1", "Refund retries").status(status);
+            running.computer.host.shows([chat]);
+            running.settle();
+        };
+        lists(&mut running, "blocked");
+        running.apply(Action::OpenChat(running.key("Refund retries")));
+        asks(&mut running, "a", "cargo test");
+        lists(&mut running, "working");
+        host(&running).closes("a", "answered_on_terminal");
+        running.settle();
+        running.wait(6);
+        assert_eq!(status(&running, "Refund retries"), ChatStatus::Working);
+        assert_eq!(running.state().look_elsewhere(), None);
+
+        lists(&mut running, "blocked");
+        assert_eq!(running.state().look_elsewhere(), None);
+        running.wait(6);
+        assert!(running.state().look_elsewhere().is_some());
+    }
+}
+
+#[test]
+fn a_read_only_computer_that_loses_the_line_is_told_the_same_thing_everywhere() {
+    let mut running = Running::new();
+    running.computer.host.terminal().is_read_only();
+    running.pair();
+    running.computer.host.approve();
+    running.settle();
+    let chat = FakeChat::new("t1", "Refund retries").status("working");
+    running.computer.host.shows([chat]);
+    running.settle();
+    running.apply(Action::OpenChat(running.key("Refund retries")));
+    asks(&mut running, "a", "cargo test");
+    running.computer.host.goes_offline();
+    running.wait(2);
+    assert_eq!(running.state().composer().blocked, Some(Blocked::ReadOnly));
+    assert_eq!(card(&running).hindrance, Some(Hindrance::ReadOnly));
+}
+
+#[test]
+fn nothing_is_answered_while_herdr_is_stopped_or_the_host_is_too_old() {
+    for (herdr, blocked, hindrance) in [
+        (Herdr::NotRunning, Blocked::Herdr, Hindrance::Herdr),
+        (Herdr::NotInstalled, Blocked::Herdr, Hindrance::Herdr),
+    ] {
+        let mut running = asked_to("cargo test");
+        running.computer.host.herdr(herdr);
+        running.wait(2);
+        assert_eq!(running.state().composer().blocked, Some(blocked));
+        assert_eq!(card(&running).hindrance, Some(hindrance));
+        assert!(!card(&running).can_answer());
+        on_card(&mut running, RequestAct::Answer(Verdict::AllowOnce));
+        assert!(!card(&running).is_sending());
+        assert_eq!(decisions(&running), [""; 0]);
+    }
 }

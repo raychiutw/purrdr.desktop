@@ -1,7 +1,9 @@
 mod support;
 
+use std::sync::atomic::Ordering::SeqCst;
+
 use purrdr_desktop_core::{Action, ChatStatus, HostStatus, HostTrouble};
-use purrdr_desktop_testing::{FakeChat, Herdr};
+use purrdr_desktop_testing::{FakeChat, Herdr, Reply};
 use support::Running;
 
 #[test]
@@ -173,4 +175,54 @@ fn removing_a_host_takes_its_chats_away_and_hangs_up() {
     let dials = host.dials();
     running.wait(3600);
     assert_eq!(host.dials(), dials);
+}
+
+#[test]
+fn a_host_that_is_leaving_or_not_signed_in_no_longer_tells_what_its_agents_do() {
+    let working = || {
+        let mut running = Running::with_a_host();
+        let chat = FakeChat::new("t1", "Refund retries");
+        let waiting = FakeChat::new("t2", "Release notes").status("blocked");
+        running
+            .computer
+            .host
+            .shows([chat.status("working"), waiting]);
+        running.settle();
+        running
+    };
+    let nothing_known = |running: &Running, status| {
+        assert_eq!(running.status(), status);
+        assert_eq!(running.chats().len(), 2, "{status:?}");
+        let mut chats = running.chats().into_iter();
+        assert!(
+            chats.all(|chat| chat.status == ChatStatus::Unknown),
+            "{status:?}"
+        );
+    };
+
+    let mut running = working();
+    running.computer.host.replies(Reply::Offline);
+    running.remove_first();
+    nothing_known(&running, HostStatus::Removing);
+
+    let mut running = working();
+    running.computer.secrets.cannot_delete.store(true, SeqCst);
+    running.remove_first();
+    nothing_known(&running, HostStatus::NotRemoved);
+
+    for status in [
+        HostStatus::CredentialsMissing,
+        HostStatus::CredentialsUnreadable,
+    ] {
+        let mut running = working();
+        running.computer.host.goes_offline();
+        running.finish_retries();
+        match status {
+            HostStatus::CredentialsMissing => running.computer.secrets.forget_all(),
+            _ => running.computer.secrets.cannot_load.store(true, SeqCst),
+        }
+        let host = running.state().hosts[0].id.clone();
+        running.apply(Action::TryHostAgain(host));
+        nothing_known(&running, status);
+    }
 }

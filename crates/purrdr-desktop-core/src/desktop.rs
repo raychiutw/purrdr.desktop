@@ -11,7 +11,7 @@ use crate::chats::{found, keep_last_messages, merged};
 use crate::conversation::Conversation;
 use crate::hosts::host_name;
 use crate::outbox::Outbox;
-use crate::requests::{Answering, ChatPlace, Requests};
+use crate::requests::{ChatPlace, Requests};
 use crate::services::{Event, Progress, Reach, Reporter};
 use crate::settings::Settings;
 use crate::settings_file::{self, Keeper, Opened};
@@ -226,6 +226,12 @@ struct HostLine {
     connection: Weak<relay::Connection>,
     read_only: bool,
     lost: bool,
+}
+
+impl HostLine {
+    fn is_up(&self) -> bool {
+        !self.lost && self.connection.strong_count() > 0
+    }
 }
 
 pub struct Desktop {
@@ -585,6 +591,7 @@ impl Desktop {
                 if let Some(host) = self.host(&host) {
                     host.status = HostStatus::NotRemoved;
                 }
+                self.show_chats();
             }
         }
     }
@@ -697,6 +704,7 @@ impl Desktop {
             }
         }
         self.start(|reach, reporter| reach.remove(host, reporter));
+        self.show_chats();
     }
 
     fn try_again(&mut self, id: HostId) {
@@ -893,9 +901,9 @@ impl Desktop {
     }
 
     fn act_on_request(&mut self, key: RequestKey, act: RequestAct) {
-        let answering = self.chat_place().map(|place| self.answering(&place.host));
-        let writes = act.is_writing();
-        if !writes && !matches!(answering, Some(Answering::Up)) {
+        let selected = self.state.selected.as_ref();
+        let may_answer = selected.is_some_and(|chat| self.blocked(chat).is_none());
+        if !act.is_writing() && !may_answer {
             return;
         }
         let Some(answer) = self.requests.act(key, act) else {
@@ -917,25 +925,15 @@ impl Desktop {
         })
     }
 
-    fn answering(&self, host: &HostId) -> Answering {
-        match self.connections.get(host) {
-            Some(line) if line.lost || line.connection.strong_count() == 0 => Answering::Down,
-            Some(line) if line.read_only => Answering::ReadOnly,
-            Some(_) => Answering::Up,
-            None => Answering::Down,
-        }
-    }
-
     fn keep_requests(&mut self) {
         let place = self.chat_place();
         let in_view = matches!(self.state.content(), Content::Chat(_)) && !self.state.in_terminal;
         let looked_at = place.as_ref().filter(|_| in_view);
         self.requests.look(looked_at, !self.state.sidebar_in_front);
         let place = place.as_ref();
-        let line = place.map(|place| self.answering(&place.host));
-        self.state.request = place
-            .zip(line)
-            .and_then(|(place, line)| self.requests.card(place, &line));
+        let selected = self.state.selected.as_ref();
+        let blocked = selected.and_then(|chat| self.blocked(chat));
+        self.state.request = place.and_then(|place| self.requests.card(place, blocked));
         self.state.request_notices = place
             .map(|place| self.requests.notices(place))
             .unwrap_or_default();
@@ -954,10 +952,12 @@ impl Desktop {
     }
 
     fn terminal_place(&self, chat: &ChatKey) -> Option<TerminalPlace> {
-        let line = self.connections.get(&chat.host)?;
-        let target = self.known_chat(chat)?.id.clone();
-        (line.connection.strong_count() > 0).then(|| TerminalPlace {
-            target,
+        let line = self
+            .connections
+            .get(&chat.host)
+            .filter(|line| line.is_up())?;
+        Some(TerminalPlace {
+            target: self.known_chat(chat)?.id.clone(),
             connection: line.connection.clone(),
         })
     }
@@ -1022,11 +1022,7 @@ impl Desktop {
             Some(HostStatus::Troubled(
                 HostTrouble::HerdrMissing | HostTrouble::HerdrStopped | HostTrouble::HerdrFailed,
             )) => Some(Blocked::Herdr),
-            Some(HostStatus::Connected)
-                if line.is_some_and(|line| !line.lost && line.connection.strong_count() > 0) =>
-            {
-                None
-            }
+            Some(HostStatus::Connected) if line.is_some_and(HostLine::is_up) => None,
             _ => Some(Blocked::Offline),
         }
     }

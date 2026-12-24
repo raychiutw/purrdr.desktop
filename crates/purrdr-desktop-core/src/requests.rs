@@ -1,15 +1,15 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Weak;
 use std::time::Duration;
 
 use purrdr_relay_client as relay;
 use relay::{AnswerOutcome, Capability, ChatId, CloseReason, Connection, Error, RequestId};
 
-use crate::HostId;
 use crate::request_card::{
     Asked, Draft, Hindrance, LookElsewhere, Note, Problem, RequestAct, RequestCard, RequestKey,
     RequestNotice,
 };
+use crate::{Blocked, HostId};
 
 const LOOK_FIRST: Duration = Duration::from_millis(700);
 const PASSING: Duration = Duration::from_secs(10);
@@ -49,12 +49,6 @@ impl Abilities {
             reads_screens: connection.supports(Capability::ScreenRequests),
         }
     }
-}
-
-pub(crate) enum Answering {
-    Up,
-    ReadOnly,
-    Down,
 }
 
 enum Phase {
@@ -101,6 +95,7 @@ pub(crate) struct Requests {
     answered: VecDeque<(HostId, RequestId)>,
     notices: Vec<Told>,
     blocked: HashMap<ChatPlace, Waiting>,
+    needs_you: HashSet<ChatPlace>,
     abilities: HashMap<HostId, Abilities>,
     looking: Option<Looking>,
     timers: Vec<(Duration, RequestNews)>,
@@ -153,6 +148,7 @@ impl Requests {
         self.pending.retain(|pending| pending.place.host != *host);
         self.notices.retain(|told| told.place.host != *host);
         self.blocked.retain(|place, _| place.host != *host);
+        self.needs_you.retain(|place| place.host != *host);
         self.abilities.remove(host);
     }
 
@@ -328,10 +324,14 @@ impl Requests {
             }
             RequestNews::Passed(number) => self.notices.retain(|told| told.number != number),
             RequestNews::StillBlocked(number) => {
-                let mut blocked = self.blocked.values_mut();
-                if let Some(blocked) = blocked.find(|blocked| blocked.number == number) {
-                    blocked.is_told = true;
-                }
+                let needs_you = &self.needs_you;
+                self.blocked.retain(|place, blocked| {
+                    if blocked.number != number {
+                        return true;
+                    }
+                    blocked.is_told = needs_you.contains(place);
+                    blocked.is_told
+                });
             }
             RequestNews::Answered {
                 key,
@@ -416,6 +416,7 @@ impl Requests {
     }
 
     pub fn follow(&mut self, host: &HostId, chats: &[relay::Chat]) {
+        self.needs_you.retain(|place| place.host != *host);
         for chat in chats {
             let place = ChatPlace {
                 host: host.clone(),
@@ -423,7 +424,10 @@ impl Requests {
             };
             if chat.status != relay::ChatStatus::NeedsYou {
                 self.blocked.remove(&place);
-            } else if !self.is_waiting(&place) && !self.blocked.contains_key(&place) {
+                continue;
+            }
+            self.needs_you.insert(place.clone());
+            if !self.is_waiting(&place) && !self.blocked.contains_key(&place) {
                 self.block(place, false);
             }
         }
@@ -480,7 +484,7 @@ impl Requests {
             .push((LOOK_FIRST, RequestNews::Looked(self.last)));
     }
 
-    pub fn card(&self, place: &ChatPlace, answering: &Answering) -> Option<RequestCard> {
+    pub fn card(&self, place: &ChatPlace, blocked: Option<Blocked>) -> Option<RequestCard> {
         let mut waiting = self.on(place);
         let first = waiting.next()?;
         let looking = self.looking.as_ref();
@@ -489,10 +493,10 @@ impl Requests {
             asked: first.asked.clone(),
             draft: first.draft.clone(),
             more: waiting.count(),
-            hindrance: match answering {
-                Answering::ReadOnly => Some(Hindrance::ReadOnly),
+            hindrance: match blocked {
+                Some(Blocked::ReadOnly) => Some(Hindrance::ReadOnly),
                 _ if first.asked.is_only_in_terminal() => Some(Hindrance::OnlyInTerminal),
-                Answering::Down if matches!(first.phase, Phase::Open) => Some(Hindrance::Offline),
+                Some(blocked) if matches!(first.phase, Phase::Open) => Some(blocked.into()),
                 _ => first.hindrance,
             },
             problem: first.problem,
@@ -509,6 +513,9 @@ impl Requests {
     pub fn look_elsewhere(&self, place: &ChatPlace) -> Option<LookElsewhere> {
         let abilities = self.abilities.get(&place.host)?;
         let blocked = self.blocked.get(place)?;
+        if !self.needs_you.contains(place) {
+            return None;
+        }
         if !abilities.requests && !blocked.after_answer {
             return Some(LookElsewhere::UpdateHost);
         }
@@ -516,6 +523,17 @@ impl Requests {
             true => LookElsewhere::Terminal,
             false => LookElsewhere::UpdateHost,
         })
+    }
+}
+
+impl From<Blocked> for Hindrance {
+    fn from(blocked: Blocked) -> Self {
+        match blocked {
+            Blocked::ReadOnly => Self::ReadOnly,
+            Blocked::HostTooOld => Self::HostTooOld,
+            Blocked::Herdr => Self::Herdr,
+            Blocked::Offline | Blocked::ChatClosed => Self::Offline,
+        }
     }
 }
 

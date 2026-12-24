@@ -1059,6 +1059,10 @@ texts! {
         en: "You can answer once the host is connected again.",
         zh_hant: "連上主機之後就能回答。",
     }
+    HerdrToAnswer {
+        en: "You can answer once herdr is running on the host.",
+        zh_hant: "主機上的 herdr 執行後，就能回答。",
+    }
     UpdateToAnswer {
         en: "To answer here, update Purrdr on the host. Run this command there:",
         zh_hant: "要在這裡回答，請更新主機上的 Purrdr。在主機上執行這個指令：",
