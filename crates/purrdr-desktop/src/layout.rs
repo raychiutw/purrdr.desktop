@@ -44,6 +44,10 @@ pub const BUBBLE_TOP: Pixels = px(8.);
 pub const TABLE_CELL_TOP: Pixels = px(6.);
 pub const STEPS_HEIGHT: Pixels = px(32.);
 pub const COMPOSER_PLACE: Pixels = px(68.);
+pub const REQUEST_WIDTH: Pixels = px(638.);
+pub const REQUEST_SHARE: f32 = 0.32;
+pub const REQUEST_SHARE_WITH_CHOICES: f32 = 0.22;
+pub const BARELY: Pixels = px(1.);
 pub const DRAWN_AHEAD: Pixels = px(600.);
 pub const PAGE_OVERLAP: Pixels = px(40.);
 

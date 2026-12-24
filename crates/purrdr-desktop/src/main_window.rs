@@ -1,15 +1,17 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
-use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     Anchor, App, Context, Div, Entity, FontWeight, Pixels, Role, SharedString, Window,
     WindowVisibility, div, px,
 };
 use purrdr_desktop_core::{
-    Action, ChatKey, Columns, Content, Desktop, Panes, SIDEBAR_WIDTHS, State, Text,
+    Action, ChatKey, ChatStatus, Columns, Content, Desktop, Panes, SIDEBAR_WIDTHS, State, Text,
+    Token,
 };
 
 use crate::add_host::AddHost;
@@ -23,6 +25,7 @@ use crate::menus::{
 };
 use crate::parts::{Words, labelled, over_the_top, title_bar, title_bar_button};
 use crate::terminal_view::TerminalView;
+use crate::theme;
 
 pub struct MainWindow {
     desktop: Entity<Desktop>,
@@ -96,6 +99,10 @@ impl MainWindow {
 
     pub fn terminal(&self) -> Entity<TerminalView> {
         self.terminal.clone()
+    }
+
+    pub fn request_input(&self, cx: &App) -> Option<Entity<InputState>> {
+        self.conversation.read(cx).request().read(cx).input()
     }
 
     pub fn focus_search(&self, window: &mut Window, cx: &mut App) {
@@ -252,6 +259,7 @@ fn title(state: &State, columns: Columns, words: &Words, cx: &App) -> Option<Div
         return None;
     };
     let in_terminal = state.terminal().is_some();
+    let needs_you = chat.status == ChatStatus::NeedsYou;
     let shown = if in_terminal {
         Some(words.get(Text::Terminal))
     } else {
@@ -291,13 +299,21 @@ fn title(state: &State, columns: Columns, words: &Words, cx: &App) -> Option<Div
                 layout::GAP
             })
             .child(name)
-            .child(switch(in_terminal, words))
+            .child(switch(in_terminal, needs_you, words, cx))
     })
 }
 
-fn switch(in_terminal: bool, words: &Words) -> Button {
+fn switch(in_terminal: bool, needs_you: bool, words: &Words, cx: &App) -> Button {
     let button = if in_terminal {
-        Button::new("show-conversation").label(words.get(Text::Conversation))
+        let name = words.get(Text::Conversation);
+        Button::new("show-conversation")
+            .label(name)
+            .when(needs_you, |button| {
+                let color = theme::color(Token::StatusNeedsYou, cx);
+                button
+                    .icon(Icon::new(IconName::TriangleAlert).text_color(color))
+                    .accessibility_label(format!("{name}, {}", words.get(Text::NeedsYou)))
+            })
     } else {
         Button::new("show-terminal")
             .icon(MoreIcons::Terminal)

@@ -12,11 +12,12 @@ mod menus;
 mod parts;
 mod placement;
 mod platform_ime;
+mod request_view;
 mod settings_window;
 mod terminal_paint;
 mod terminal_view;
 mod theme;
 
-pub use app::{reopen, start, terminal_view};
+pub use app::{reopen, request_input, start, terminal_view};
 pub use assets::Assets;
 pub use terminal_view::TerminalView;

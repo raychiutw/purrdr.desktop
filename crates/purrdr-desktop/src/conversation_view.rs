@@ -24,6 +24,7 @@ use purrdr_desktop_core::{
 
 use crate::host_status::told;
 use crate::parts::{Command, UPDATE, Words, labelled, left_on_host, note, try_again};
+use crate::request_view::RequestView;
 use crate::{app, layout, theme};
 
 const PARSED_AT_ONCE: usize = 4096;
@@ -37,17 +38,21 @@ pub struct ConversationView {
     rows: Arc<Vec<Arc<Row>>>,
     list: ListState,
     long: HashMap<RowId, (Arc<Row>, Entity<TextViewState>)>,
+    request: Entity<RequestView>,
 }
 
 impl ConversationView {
     pub fn new(desktop: Entity<Desktop>, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        let request = cx.new(|cx| RequestView::new(desktop.clone(), focus.clone(), cx));
         let mut this = Self {
             desktop,
-            focus: cx.focus_handle(),
+            focus,
             chat: None,
             rows: Arc::default(),
             list: Self::following_list(0, cx),
             long: HashMap::new(),
+            request,
         };
         this.follow(cx);
         cx.observe(&this.desktop.clone(), |this, _, cx| {
@@ -56,6 +61,10 @@ impl ConversationView {
         })
         .detach();
         this
+    }
+
+    pub fn request(&self) -> &Entity<RequestView> {
+        &self.request
     }
 
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
@@ -392,6 +401,7 @@ impl Render for ConversationView {
                         content.child(loading_earlier(&words, cx))
                     }),
             )
+            .child(self.request.clone())
             .child(
                 v_flex()
                     .flex_none()
