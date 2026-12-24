@@ -5,8 +5,8 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, Entity, FocusHandle, FontWeight, HighlightStyle,
-    Hsla, Role, ScrollHandle, SharedString, StyledText, Subscription, Window, div,
+    AnyElement, App, Context, Div, ElementId, Entity, FocusHandle, Focusable as _, FontWeight,
+    HighlightStyle, Hsla, Role, ScrollHandle, SharedString, StyledText, Subscription, Window, div,
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
@@ -17,7 +17,7 @@ use purrdr_desktop_core::{
 use crate::host_status::told;
 use crate::menus::{ChatDown, ChatUp, OpenChat};
 use crate::parts::{Words, note, sidebar, try_again};
-use crate::{app, layout, theme};
+use crate::{app, layout, platform_ime, theme};
 
 pub struct ChatList {
     desktop: Entity<Desktop>,
@@ -57,11 +57,17 @@ impl ChatList {
                 }
                 InputEvent::PressEnter { .. } => {
                     this.focus(window, cx);
-                    app::apply_later(Action::OpenSelectedChat, cx);
+                    app::open_to_write(Action::OpenSelectedChat, cx);
                 }
                 _ => {}
             },
         );
+        cx.on_blur(&search.focus_handle(cx), window, |_, window, cx| {
+            if window.is_window_active() {
+                platform_ime::cancel_composition(window, cx);
+            }
+        })
+        .detach();
         cx.observe_in(&desktop, window, Self::changed).detach();
         let list = cx.focus_handle().tab_stop(true);
         cx.on_focus(&list, window, |_, _, cx| cx.notify()).detach();
@@ -159,7 +165,7 @@ impl ChatList {
                 Some(fill) => row.bg(fill),
                 None => row.hover(|row| row.bg(hover)),
             })
-            .on_click(move |_, _, cx| app::apply_later(Action::OpenChat(opened.clone()), cx))
+            .on_click(move |_, _, cx| app::open_to_write(Action::OpenChat(opened.clone()), cx))
             .context_menu(move |menu, _, _| {
                 let turned = turned.clone();
                 menu.item(PopupMenuItem::new(pin).on_click(move |_, _, cx| {
@@ -285,7 +291,7 @@ impl ChatList {
             .test_support()
             .track_focus(&self.list)
             .key_context("ChatList")
-            .on_action(|_: &OpenChat, _, cx| app::apply_later(Action::OpenSelectedChat, cx))
+            .on_action(|_: &OpenChat, _, cx| app::open_to_write(Action::OpenSelectedChat, cx))
             .track_scroll(&self.scroll)
             .flex()
             .flex_col()

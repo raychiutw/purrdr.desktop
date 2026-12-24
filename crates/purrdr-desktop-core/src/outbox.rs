@@ -21,6 +21,12 @@ impl fmt::Debug for Typed {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OutgoingId(u64);
 
+impl From<OutgoingId> for u64 {
+    fn from(id: OutgoingId) -> Self {
+        id.0
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OutgoingStatus {
     Sending,

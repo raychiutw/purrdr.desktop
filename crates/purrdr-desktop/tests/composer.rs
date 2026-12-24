@@ -1,0 +1,406 @@
+mod support;
+
+use gpui_kit::test::{TestInput, TestWindowExt};
+use gpui_kit::{ElementId, ElementInputHandler, Pixels, TestAppContext, px};
+use purrdr_desktop_testing::{FakeChat, FakeHost, FakeMessage};
+use support::{PASTE, Screen, add_host, type_text};
+
+const FIELD: &str = "Message Claude Code";
+const REFUNDS: &str = "Refund retries, Idle, Studio Mac · payments";
+const NOTES: &str = "Release notes, Idle, Studio Mac · payments";
+const TOGGLE: &str = if cfg!(target_os = "macos") {
+    "ctrl-cmd-t"
+} else {
+    "ctrl-shift-t"
+};
+const SEARCH: &str = if cfg!(target_os = "macos") {
+    "cmd-f"
+} else {
+    "ctrl-shift-f"
+};
+
+fn chats(status: &'static str) -> [FakeChat; 2] {
+    [
+        FakeChat::new("t1", "Refund retries").status(status),
+        FakeChat::new("t2", "Release notes"),
+    ]
+}
+
+fn listed(screen: &mut Screen) -> FakeHost {
+    screen.resize(1080.);
+    add_host(screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    let messages = (0..60).map(|at| FakeMessage::agent(&format!("m{at}"), &format!("Line {at}")));
+    host.writes("t1", messages);
+    host.writes("t2", [FakeMessage::agent("n1", "Shipped.")]);
+    host.shows(chats("idle"));
+    screen.settle();
+    host
+}
+
+fn talking(cx: &mut TestAppContext) -> (Screen<'_>, FakeHost) {
+    let mut screen = Screen::open(cx);
+    let host = listed(&mut screen);
+    open(&mut screen, REFUNDS);
+    write_here(&mut screen);
+    (screen, host)
+}
+
+fn open(screen: &mut Screen, chat: &str) {
+    let main = screen.main;
+    screen.click_label(main, chat);
+}
+
+fn write_here(screen: &mut Screen) {
+    let main = screen.main;
+    let input = screen.cx.update(|cx| purrdr_desktop::composer_input(cx));
+    let id = ("input", input.expect("有輸入框").entity_id());
+    screen.click(main, id);
+}
+
+fn draft(screen: &mut Screen) -> String {
+    let field = screen.look_up(FIELD);
+    field.value().unwrap_or_default().to_owned()
+}
+
+fn shows(screen: &mut Screen, label: &str) -> bool {
+    let main = screen.main;
+    screen.shows(main, label)
+}
+
+fn click(screen: &mut Screen, label: &str) {
+    let main = screen.main;
+    screen.click_label(main, label);
+}
+
+fn height(screen: &mut Screen) -> Pixels {
+    screen.look_up(FIELD).bounds().size.height
+}
+
+fn with_ime(screen: &mut Screen, action: impl FnOnce(&mut TestInput, &mut gpui_kit::App)) {
+    let main = screen.main;
+    let field = purrdr_desktop::composer_input;
+    screen.step(main, |window, cx| {
+        let input = field(cx).expect("有輸入框");
+        let id: ElementId = ("input", input.entity_id()).into();
+        let bounds = window.find(id).bounds();
+        let handler = ElementInputHandler::new(bounds, input);
+        action(&mut TestInput::new(handler, window), cx);
+    });
+}
+
+fn compose(screen: &mut Screen, text: &str) {
+    with_ime(screen, |ime, cx| ime.compose_text(None, text, None, cx));
+}
+
+fn is_composing(screen: &mut Screen) -> bool {
+    let mut marked = false;
+    with_ime(screen, |ime, cx| {
+        marked = ime.marked_text_range(cx).is_some()
+    });
+    marked
+}
+
+#[gpui_kit::test]
+fn enter_sends_and_shift_or_alt_enter_starts_a_new_line(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    type_text(&mut screen, "one");
+    screen.press("shift-enter");
+    type_text(&mut screen, "two");
+    screen.press("alt-enter");
+    type_text(&mut screen, "three");
+    assert_eq!(host.agent().times_asked(), 0);
+    assert_eq!(draft(&mut screen), "one\ntwo\nthree");
+    screen.press("enter");
+    assert_eq!(host.agent().prompts(), ["one\ntwo\nthree"]);
+    assert_eq!(draft(&mut screen), "");
+    screen.press("enter");
+    assert_eq!(host.agent().times_asked(), 1);
+}
+
+#[gpui_kit::test]
+fn the_send_button_waits_for_something_to_send(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    assert_eq!(screen.look_up("Send").disabled(), Some(true));
+    type_text(&mut screen, "hello");
+    assert_ne!(screen.look_up("Send").disabled(), Some(true));
+    click(&mut screen, "Send");
+    assert_eq!(host.agent().prompts(), ["hello"]);
+    type_text(&mut screen, "again");
+    assert_eq!(draft(&mut screen), "again");
+}
+
+#[gpui_kit::test]
+fn keys_that_belong_to_the_input_method_do_nothing_else(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    compose(&mut screen, "ㄋㄧˇ");
+    screen.press("enter");
+    screen.press("alt-enter");
+    screen.press("shift-enter");
+    screen.press("tab");
+    screen.press("pageup");
+    assert_eq!(host.agent().times_asked(), 0);
+    assert!(is_composing(&mut screen));
+    assert_eq!(draft(&mut screen), "ㄋㄧˇ");
+    assert!(shows(&mut screen, "Claude Code: Line 59"));
+    with_ime(&mut screen, |ime, cx| ime.commit_text("你", cx));
+    screen.press("enter");
+    assert_eq!(host.agent().prompts(), ["你"]);
+}
+
+#[gpui_kit::test]
+fn news_from_the_host_does_not_disturb_what_is_being_composed(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    type_text(&mut screen, "a");
+    compose(&mut screen, "ㄋㄧˇ");
+    host.writes("t1", [FakeMessage::agent("x1", "News")]);
+    host.shows(chats("working"));
+    screen.settle();
+    assert!(is_composing(&mut screen));
+    with_ime(&mut screen, |ime, cx| ime.commit_text("你", cx));
+    assert_eq!(draft(&mut screen), "a你");
+}
+
+#[gpui_kit::test]
+fn the_first_enter_after_coming_back_from_another_field_sends_once(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    compose(&mut screen, "ㄋㄧˇ");
+    screen.press(SEARCH);
+    write_here(&mut screen);
+    assert!(!is_composing(&mut screen));
+    screen.press("enter");
+    assert_eq!(host.agent().prompts(), ["ㄋㄧˇ"]);
+    assert_eq!(draft(&mut screen), "");
+}
+
+#[gpui_kit::test]
+fn each_chat_shows_its_own_draft(cx: &mut TestAppContext) {
+    let (mut screen, _) = talking(cx);
+    type_text(&mut screen, "for ");
+    compose(&mut screen, "ㄋㄧˇ");
+    screen.press("ctrl-tab");
+    assert_eq!(draft(&mut screen), "");
+    assert!(!is_composing(&mut screen));
+    type_text(&mut screen, "notes");
+    screen.press("ctrl-shift-tab");
+    assert_eq!(draft(&mut screen), "for ㄋㄧˇ");
+    screen.press("ctrl-tab");
+    assert_eq!(draft(&mut screen), "notes");
+}
+
+#[gpui_kit::test]
+fn what_i_send_shows_up_at_once_and_only_once(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    screen.press("pageup pageup");
+    assert!(!shows(&mut screen, "Claude Code: Line 59"));
+    host.agent().holds_answers();
+    type_text(&mut screen, "Go on");
+    screen.press("enter");
+    assert!(shows(&mut screen, "You: Go on"));
+    assert!(shows(&mut screen, "Sending…"));
+    assert!(shows(&mut screen, "Claude Code: Line 59"));
+    host.agent().answers();
+    screen.settle();
+    assert!(shows(&mut screen, "Delivered"));
+    host.writes("t1", [FakeMessage::user("u1", "Go on")]);
+    screen.settle();
+    assert!(shows(&mut screen, "You: Go on"));
+    assert!(!shows(&mut screen, "Delivered"));
+}
+
+#[gpui_kit::test]
+fn a_first_message_is_shown_in_a_chat_without_a_conversation(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let host = listed(&mut screen);
+    host.shows([FakeChat::new("t9", "Fresh start")]);
+    screen.settle();
+    open(&mut screen, "Fresh start, Idle, Studio Mac · payments");
+    write_here(&mut screen);
+    type_text(&mut screen, "Hello");
+    screen.press("enter");
+    assert!(shows(&mut screen, "You: Hello"));
+    assert!(!shows(
+        &mut screen,
+        "Nothing here yet. Messages show up once the agent starts."
+    ));
+}
+
+#[gpui_kit::test]
+fn a_message_that_failed_can_be_sent_again_or_edited(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    host.agent().refuses("pane_changed", None);
+    type_text(&mut screen, "Keep me");
+    screen.press("enter");
+    assert!(shows(&mut screen, "You: Keep me"));
+    let why = "Not sent. Something else is running in this chat now.";
+    assert!(shows(&mut screen, why));
+    click(&mut screen, "Edit");
+    assert!(!shows(&mut screen, why));
+    assert_eq!(draft(&mut screen), "Keep me");
+    type_text(&mut screen, "!");
+    assert_eq!(draft(&mut screen), "Keep me!");
+    screen.press("enter");
+    host.agent().accepts();
+    click(&mut screen, "Send Again");
+    assert!(shows(&mut screen, "Delivered"));
+    assert_eq!(host.agent().prompts(), ["Keep me!"]);
+}
+
+#[gpui_kit::test]
+fn an_unknown_outcome_leaves_the_choice_to_me(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    host.agent().refuses("request_interrupted", None);
+    type_text(&mut screen, "Maybe");
+    screen.press("enter");
+    let unsure = "This may or may not have arrived. Check the conversation, then decide.";
+    assert!(shows(&mut screen, unsure));
+    assert!(!shows(&mut screen, "Edit"));
+    assert!(shows(&mut screen, "Send Again"));
+    click(&mut screen, "Hide");
+    assert!(!shows(&mut screen, unsure));
+    assert!(!shows(&mut screen, "You: Maybe"));
+}
+
+#[gpui_kit::test]
+fn an_agent_at_work_can_be_stopped(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    assert!(!shows(&mut screen, "Stop"));
+    host.shows(chats("working"));
+    screen.settle();
+    assert!(shows(&mut screen, "Working"));
+    host.agent().holds_answers();
+    click(&mut screen, "Stop");
+    assert!(shows(&mut screen, "Stopping…"));
+    assert!(!shows(&mut screen, "Working"));
+    assert_eq!(screen.look_up("Stop").disabled(), Some(true));
+    host.agent().answers_at_once();
+    host.shows(chats("idle"));
+    screen.settle();
+    assert!(!shows(&mut screen, "Stop"));
+    assert!(shows(&mut screen, "Stopped."));
+
+    host.shows(chats("working"));
+    screen.settle();
+    assert!(!shows(&mut screen, "Stopped."));
+    host.agent().stops_with("stopped", Some(2), None);
+    click(&mut screen, "Stop");
+    let left = "Stopped, but 2 background tasks are still running.";
+    assert!(shows(&mut screen, left));
+}
+
+#[gpui_kit::test]
+fn a_computer_that_can_only_watch_says_so(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    screen.computer.host.terminal().is_read_only();
+    let host = listed(&mut screen);
+    open(&mut screen, REFUNDS);
+    write_here(&mut screen);
+    let why = "This computer can only watch, so it can't send messages.";
+    assert!(shows(&mut screen, why));
+    type_text(&mut screen, "a");
+    assert_eq!(draft(&mut screen), "");
+    host.shows(chats("working"));
+    screen.settle();
+    assert!(!shows(&mut screen, "Stop"));
+}
+
+#[gpui_kit::test]
+fn an_offline_host_keeps_my_draft_and_takes_it_up_again(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    type_text(&mut screen, "Later");
+    host.goes_offline();
+    screen.settle();
+    let why = "You can send again after it reconnects. Your draft stays here.";
+    assert!(shows(&mut screen, why));
+    type_text(&mut screen, "x");
+    screen.press("enter");
+    assert_eq!(draft(&mut screen), "Later");
+    assert_eq!(screen.look_up("Send").disabled(), Some(true));
+    host.comes_back();
+    screen.computer.finish_retries();
+    screen.settle();
+    assert!(!shows(&mut screen, why));
+    type_text(&mut screen, "!");
+    assert_eq!(draft(&mut screen), "Later!");
+}
+
+#[gpui_kit::test]
+fn a_closed_chat_keeps_what_i_wrote(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    type_text(&mut screen, "Too late");
+    host.shows([FakeChat::new("t2", "Release notes")]);
+    screen.settle();
+    assert!(shows(&mut screen, "This chat was closed on the host."));
+    assert_eq!(draft(&mut screen), "Too late");
+    assert!(shows(&mut screen, "Claude Code: Line 59"));
+}
+
+#[gpui_kit::test]
+fn the_field_grows_to_a_limit_and_then_scrolls(cx: &mut TestAppContext) {
+    let (mut screen, _) = talking(cx);
+    let one = height(&mut screen);
+    screen.press("shift-enter");
+    let two = height(&mut screen);
+    assert!(two > one);
+    for _ in 0..12 {
+        screen.press("shift-enter");
+    }
+    let most = height(&mut screen);
+    screen.press("shift-enter");
+    assert_eq!(height(&mut screen), most);
+    assert!(most > two && most < px(220.));
+    assert!(shows(&mut screen, "Claude Code: Line 59"));
+}
+
+#[gpui_kit::test]
+fn the_keyboard_goes_to_the_field_when_i_open_or_return_to_a_chat(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let host = listed(&mut screen);
+    open(&mut screen, REFUNDS);
+    type_text(&mut screen, "a");
+    assert_eq!(draft(&mut screen), "a");
+    screen.press(TOGGLE);
+    type_text(&mut screen, "b");
+    assert_eq!(host.terminal().take_typed(), "b");
+    screen.press(TOGGLE);
+    type_text(&mut screen, "c");
+    assert_eq!(draft(&mut screen), "ac");
+
+    screen.press(SEARCH);
+    screen.press("down");
+    assert_eq!(screen.look_up(NOTES).selected(), Some(true));
+    screen.press("up");
+    assert_eq!(screen.look_up(REFUNDS).selected(), Some(true));
+    screen.press("down");
+    assert_eq!(draft(&mut screen), "");
+    screen.press("enter");
+    type_text(&mut screen, "d");
+    assert_eq!(draft(&mut screen), "d");
+}
+
+#[gpui_kit::test]
+fn page_keys_and_tab_leave_the_field_alone(cx: &mut TestAppContext) {
+    let (mut screen, _) = talking(cx);
+    type_text(&mut screen, "ab");
+    screen.press("pageup pageup");
+    assert!(!shows(&mut screen, "Claude Code: Line 59"));
+    screen.press("home");
+    screen.press("end");
+    type_text(&mut screen, "c");
+    assert_eq!(draft(&mut screen), "abc");
+    assert!(!shows(&mut screen, "Claude Code: Line 59"));
+    screen.press("backspace backspace backspace end");
+    assert!(shows(&mut screen, "Claude Code: Line 59"));
+    screen.press("tab");
+    type_text(&mut screen, "x");
+    assert_eq!(draft(&mut screen), "");
+}
+
+#[gpui_kit::test]
+fn pasting_takes_only_the_words(cx: &mut TestAppContext) {
+    let (mut screen, _) = talking(cx);
+    let words = gpui_kit::ClipboardItem::new_string("one\ntwo".into());
+    screen.cx.update(|cx| cx.write_to_clipboard(words));
+    screen.press(PASTE);
+    assert_eq!(draft(&mut screen), "one\ntwo");
+}

@@ -43,7 +43,11 @@ pub const BUBBLE_INSET: Pixels = px(13.);
 pub const BUBBLE_TOP: Pixels = px(8.);
 pub const TABLE_CELL_TOP: Pixels = px(6.);
 pub const STEPS_HEIGHT: Pixels = px(32.);
-pub const COMPOSER_PLACE: Pixels = px(68.);
+pub const COMPOSER_RADIUS: Pixels = px(20.);
+pub const COMPOSER_INSET: Pixels = px(5.);
+pub const COMPOSER_BUTTON: Pixels = px(28.);
+pub const COMPOSER_BUTTON_LIFT: Pixels = px(4.);
+pub const STOP_SQUARE: Pixels = px(9.);
 pub const DRAWN_AHEAD: Pixels = px(600.);
 pub const PAGE_OVERLAP: Pixels = px(40.);
 
