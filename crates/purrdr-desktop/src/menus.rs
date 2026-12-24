@@ -38,11 +38,21 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-,", OpenSettings, None),
         KeyBinding::new("ctrl-shift-b", ToggleSidebar, None),
         KeyBinding::new("ctrl-shift-w", CloseWindow, None),
+        KeyBinding::new("alt-f4", CloseWindow, None),
+        KeyBinding::new("f11", FullScreen, None),
         KeyBinding::new("ctrl-shift-q", Quit, None),
     ]);
 }
 
-pub fn show(language: Language, cx: &mut App) {
+pub enum InFront {
+    Main,
+    Settings,
+    Nothing,
+}
+
+pub fn show(language: Language, in_front: InFront, cx: &mut App) {
+    let no_window = matches!(in_front, InFront::Nothing);
+    let not_main = !matches!(in_front, InFront::Main);
     if !cfg!(target_os = "macos") {
         return;
     }
@@ -61,15 +71,18 @@ pub fn show(language: Language, cx: &mut App) {
             MenuItem::separator(),
             MenuItem::action(name(Text::Quit), Quit),
         ]),
-        Menu::new(name(Text::FileMenu))
-            .items([MenuItem::action(name(Text::CloseWindow), CloseWindow)]),
+        Menu::new(name(Text::FileMenu)).items([MenuItem::action(
+            name(Text::CloseWindow),
+            CloseWindow,
+        )
+        .disabled(no_window)]),
         Menu::new(name(Text::ViewMenu)).items([
-            MenuItem::action(name(Text::ToggleSidebar), ToggleSidebar),
-            MenuItem::action(name(Text::FullScreen), FullScreen),
+            MenuItem::action(name(Text::ToggleSidebar), ToggleSidebar).disabled(no_window),
+            MenuItem::action(name(Text::FullScreen), FullScreen).disabled(not_main),
         ]),
         Menu::new(name(Text::WindowMenu)).items([
-            MenuItem::action(name(Text::Minimize), Minimize),
-            MenuItem::action(name(Text::Zoom), Zoom),
+            MenuItem::action(name(Text::Minimize), Minimize).disabled(not_main),
+            MenuItem::action(name(Text::Zoom), Zoom).disabled(not_main),
         ]),
     ]);
 }

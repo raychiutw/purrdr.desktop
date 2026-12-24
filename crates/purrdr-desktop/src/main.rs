@@ -1,8 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 use gpui_kit::application;
-use gpui_kit::assets::Assets;
-use purrdr_desktop::{reopen, start};
+use purrdr_desktop::{Assets, reopen, start};
 use purrdr_desktop_core::Desktop;
 
 fn main() {

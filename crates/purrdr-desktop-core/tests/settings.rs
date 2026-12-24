@@ -2,7 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use purrdr_desktop_core::{
-    Action, AppearanceChoice, Area, Desktop, Language, LanguageChoice, WindowPlacement,
+    Action, AppearanceChoice, Area, Desktop, Language, LanguageChoice, SettingsPage,
+    WindowPlacement,
 };
 use tempfile::TempDir;
 
@@ -120,4 +121,16 @@ fn a_change_that_cannot_be_saved_still_works_and_says_so() {
         assert_eq!(desktop.state().appearance, AppearanceChoice::Dark);
         assert!(!desktop.state().settings_saved);
     }
+}
+
+#[test]
+fn settings_open_on_the_last_page() {
+    let computer = Computer::new();
+    let mut desktop = computer.open();
+    assert_eq!(desktop.state().settings_page, SettingsPage::General);
+    desktop.apply(Action::ShowSettingsPage(SettingsPage::Appearance));
+    assert_eq!(
+        computer.open().state().settings_page,
+        SettingsPage::Appearance
+    );
 }

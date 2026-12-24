@@ -1,8 +1,13 @@
 mod support;
 
+#[cfg(target_os = "macos")]
+use gpui_kit::OwnedMenuItem;
 use gpui_kit::TestAppContext;
 use purrdr_desktop_core::{Action, Area, Columns, WindowPlacement};
 use support::Screen;
+
+const NO_CHATS: &str = "Your chats will appear here after you add a host";
+const WELCOME: &str = "Watch Your Agents Work from Your Computer";
 
 const fn keys(macos: &'static str, others: &'static str) -> &'static str {
     if cfg!(target_os = "macos") {
@@ -17,14 +22,30 @@ fn a_wide_window_shows_two_columns_and_a_narrow_one_shows_one(cx: &mut TestAppCo
     let mut screen = Screen::open(cx);
     let main = screen.main;
     screen.resize(1080.);
-    assert!(screen.shows(main, "Chats"));
-    assert!(screen.shows(main, "No Hosts Yet"));
+    assert!(screen.shows(main, NO_CHATS));
+    assert!(screen.shows(main, WELCOME));
     screen.resize(500.);
-    assert!(!screen.shows(main, "Chats"));
-    assert!(screen.shows(main, "No Hosts Yet"));
+    assert!(!screen.shows(main, NO_CHATS));
+    assert!(screen.shows(main, WELCOME));
     screen.click(main, "toggle-sidebar");
-    assert!(screen.shows(main, "Chats"));
-    assert!(!screen.shows(main, "No Hosts Yet"));
+    assert!(screen.shows(main, NO_CHATS));
+    assert!(!screen.shows(main, WELCOME));
+}
+
+#[gpui_kit::test]
+fn sidebar_buttons_sit_at_its_top_right(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let main = screen.main;
+    screen.resize(1080.);
+    let add_host = screen.find(main, "add-host-from-sidebar");
+    let toggle = screen.find(main, "toggle-sidebar").bounds();
+    assert_eq!(add_host.label(), Some("Add Host"));
+    assert_eq!(add_host.disabled(), Some(true));
+    let add_host = add_host.bounds();
+    assert_eq!(add_host.origin.y, toggle.origin.y);
+    assert!(add_host.right() <= toggle.left());
+    assert!((270. ..=290.).contains(&toggle.right().as_f32()));
+    assert!(toggle.bottom().as_f32() < 60.);
 }
 
 #[gpui_kit::test]
@@ -33,10 +54,10 @@ fn the_sidebar_can_be_hidden(cx: &mut TestAppContext) {
     let main = screen.main;
     screen.resize(1080.);
     screen.click(main, "toggle-sidebar");
-    assert!(!screen.shows(main, "Chats"));
+    assert!(!screen.shows(main, NO_CHATS));
     assert!(!screen.saved().state().panes(Columns::Two).sidebar);
     screen.click(main, "toggle-sidebar");
-    assert!(screen.shows(main, "Chats"));
+    assert!(screen.shows(main, NO_CHATS));
 }
 
 #[gpui_kit::test]
@@ -58,12 +79,38 @@ fn shortcuts_hide_the_sidebar_and_close_the_window_in_front(cx: &mut TestAppCont
     let main = screen.main;
     screen.resize(1080.);
     screen.press(keys("ctrl-cmd-s", "ctrl-shift-b"));
-    assert!(!screen.shows(main, "Chats"));
+    assert!(!screen.shows(main, NO_CHATS));
 
     screen.press(keys("cmd-,", "ctrl-,"));
     assert!(screen.other_window().is_some());
     screen.press(keys("cmd-w", "ctrl-shift-w"));
     assert!(screen.other_window().is_none());
+    assert_eq!(screen.cx.windows(), [main]);
+}
+
+#[gpui_kit::test]
+fn only_the_main_window_can_fill_the_screen(cx: &mut TestAppContext) {
+    let full_screen = keys("ctrl-cmd-f", "f11");
+    let mut screen = Screen::open(cx);
+    let main = screen.main;
+    screen.press(full_screen);
+    assert!(screen.step(main, |window, _| window.is_fullscreen()));
+    screen.press(full_screen);
+    assert!(!screen.step(main, |window, _| window.is_fullscreen()));
+
+    screen.press(keys("cmd-,", "ctrl-,"));
+    let settings = screen.other_window().expect("設定視窗已開啟");
+    screen.press(full_screen);
+    assert!(!screen.step(settings, |window, _| window.is_fullscreen()));
+}
+
+#[cfg(not(target_os = "macos"))]
+#[gpui_kit::test]
+fn alt_f4_closes_the_window_in_front(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let main = screen.main;
+    screen.press("ctrl-,");
+    screen.press("alt-f4");
     assert_eq!(screen.cx.windows(), [main]);
 }
 
@@ -88,4 +135,50 @@ fn the_window_opens_with_its_last_size(cx: &mut TestAppContext) {
     let main = screen.main;
     let size = screen.step(main, |window, _| window.viewport_size());
     assert_eq!((size.width.as_f32(), size.height.as_f32()), (930., 610.));
+}
+
+#[cfg(target_os = "macos")]
+#[gpui_kit::test]
+fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext) {
+    let turned_off = |screen: &mut Screen| {
+        screen.cx.run_until_parked();
+        let menus = screen.cx.update(|cx| cx.get_menus()).expect("選單列已設定");
+        menus
+            .into_iter()
+            .flat_map(|menu| menu.items)
+            .filter_map(|item| match item {
+                OwnedMenuItem::Action {
+                    name,
+                    disabled: true,
+                    ..
+                } => Some(name.to_string()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut screen = Screen::open(cx);
+    let main = screen.main;
+    screen.step(main, |window, _| window.activate_window());
+    assert!(turned_off(&mut screen).is_empty());
+    screen.press("cmd-,");
+    let settings = screen.other_window().expect("設定視窗已開啟");
+    screen.step(settings, |window, _| window.activate_window());
+    assert_eq!(
+        turned_off(&mut screen),
+        ["Enter or Exit Full Screen", "Minimize", "Zoom"]
+    );
+    screen.press("cmd-w");
+    screen.step(main, |window, _| window.activate_window());
+    assert!(turned_off(&mut screen).is_empty());
+    screen.press("cmd-w");
+    assert_eq!(
+        turned_off(&mut screen),
+        [
+            "Close Window",
+            "Show or Hide Sidebar",
+            "Enter or Exit Full Screen",
+            "Minimize",
+            "Zoom"
+        ]
+    );
 }

@@ -23,21 +23,17 @@ macro_rules! texts {
 }
 
 texts! {
-    Chats {
-        en: "Chats",
-        zh_hant: "聊天",
-    }
     NoChats {
-        en: "Your chats will appear here after you add a host.",
-        zh_hant: "新增主機後，聊天會出現在這裡。",
+        en: "Your chats will appear here after you add a host",
+        zh_hant: "加入主機後，聊天會出現在這裡",
     }
     NoHosts {
-        en: "No Hosts Yet",
-        zh_hant: "還沒有主機",
+        en: "Watch Your Agents Work from Your Computer",
+        zh_hant: "從電腦看著 Agent 工作",
     }
-    WhatIsAHost {
-        en: "A host is the computer where your agents do their work.",
-        zh_hant: "主機就是 Agent 工作的那台電腦。",
+    WhyAddAHost {
+        en: "Add a host to read chats, reply, and approve what your agents want to do.",
+        zh_hant: "加入一台主機，就能看聊天、回覆，並核准 Agent 要做的事。",
     }
     AddHost {
         en: "Add Host",

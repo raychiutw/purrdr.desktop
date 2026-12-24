@@ -49,8 +49,8 @@ fn a_narrow_window_shows_one_pane_at_a_time() {
 fn the_sidebar_width_stays_in_range_and_is_remembered() {
     let folder = TempDir::new().expect("暫存資料夾");
     let mut desktop = open(&folder);
-    assert_eq!(desktop.state().sidebar_width, 260.);
-    for (dragged, kept) in [(320., 320.), (90., 200.), (900., 400.)] {
+    assert_eq!(desktop.state().sidebar_width, 290.);
+    for (dragged, kept) in [(320., 320.), (90., 240.), (900., 400.)] {
         desktop.apply(Action::ResizeSidebar(dragged));
         assert_eq!(desktop.state().sidebar_width, kept);
         assert_eq!(open(&folder).state().sidebar_width, kept);

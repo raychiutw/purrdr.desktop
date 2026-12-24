@@ -49,6 +49,8 @@ tokens! {
     OnAccent = "on-accent",
     AccentText = "accent-text",
     AccentWash = "accent-wash",
+    SelectedFill = "avatar-3",
+    OnFill = "on-fill",
     StatusNeedsYou = "status-needs-you",
     StatusWorking = "status-working",
     StatusIdle = "status-idle",

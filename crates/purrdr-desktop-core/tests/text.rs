@@ -12,11 +12,14 @@ fn every_text_is_written_in_both_languages() {
 }
 
 #[test]
-fn the_empty_window_says_there_is_no_host() {
-    assert_eq!(Text::NoHosts.in_language(Language::English), "No Hosts Yet");
+fn the_empty_window_says_what_purrdr_is_for() {
+    assert_eq!(
+        Text::NoHosts.in_language(Language::English),
+        "Watch Your Agents Work from Your Computer"
+    );
     assert_eq!(
         Text::NoHosts.in_language(Language::TraditionalChinese),
-        "還沒有主機"
+        "從電腦看著 Agent 工作"
     );
 }
 

@@ -2,11 +2,13 @@ use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
 use crate::settings::Settings;
-use crate::{AppearanceChoice, Columns, Language, LanguageChoice, Panes, WindowPlacement};
+use crate::{
+    AppearanceChoice, Columns, Language, LanguageChoice, Panes, SettingsPage, WindowPlacement,
+};
 
-pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 200. ..=400.;
+pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
 
-const DEFAULT_SIDEBAR_WIDTH: f32 = 260.;
+const DEFAULT_SIDEBAR_WIDTH: f32 = 290.;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
@@ -14,6 +16,7 @@ pub enum Action {
     ChooseAppearance(AppearanceChoice),
     PlaceWindow(WindowPlacement),
     ResizeSidebar(f32),
+    ShowSettingsPage(SettingsPage),
     ToggleSidebar(Columns),
 }
 
@@ -24,6 +27,7 @@ pub struct State {
     pub appearance: AppearanceChoice,
     pub window: Option<WindowPlacement>,
     pub sidebar_width: f32,
+    pub settings_page: SettingsPage,
     pub settings_saved: bool,
     sidebar_hidden: bool,
     sidebar_in_front: bool,
@@ -62,6 +66,7 @@ impl Desktop {
             appearance: settings.appearance,
             window: settings.window,
             sidebar_width: sidebar_width(settings.sidebar_width.unwrap_or(DEFAULT_SIDEBAR_WIDTH)),
+            settings_page: settings.settings_page,
             settings_saved: true,
             sidebar_hidden: settings.sidebar_hidden,
             sidebar_in_front: false,
@@ -86,6 +91,7 @@ impl Desktop {
             Action::ChooseAppearance(choice) => self.state.appearance = choice,
             Action::PlaceWindow(placement) => self.state.window = Some(placement),
             Action::ResizeSidebar(width) => self.state.sidebar_width = sidebar_width(width),
+            Action::ShowSettingsPage(page) => self.state.settings_page = page,
             Action::ToggleSidebar(Columns::One) => {
                 self.state.sidebar_in_front = !self.state.sidebar_in_front;
                 return;
@@ -104,6 +110,7 @@ impl Desktop {
             window: self.state.window.clone(),
             sidebar_width: Some(self.state.sidebar_width),
             sidebar_hidden: self.state.sidebar_hidden,
+            settings_page: self.state.settings_page,
         };
         self.settings_file
             .as_deref()

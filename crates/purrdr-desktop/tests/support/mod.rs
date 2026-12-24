@@ -68,6 +68,14 @@ impl<'a> Screen<'a> {
         self.step(window, |window, cx| window.click(id, cx));
     }
 
+    pub fn click_label(&mut self, window: AnyWindowHandle, label: &'static str) {
+        self.step(window, |window, cx| {
+            let found = window.find_by_label(label);
+            let id = found.path().last().expect("元件有識別碼").clone();
+            window.click(id, cx);
+        });
+    }
+
     pub fn press(&mut self, keys: &str) {
         let window = self.other_window().unwrap_or(self.main);
         self.step(window, |window, _| window.activate_window());

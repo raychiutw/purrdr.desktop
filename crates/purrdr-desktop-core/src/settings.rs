@@ -17,6 +17,15 @@ pub enum AppearanceChoice {
     Dark,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SettingsPage {
+    #[default]
+    General,
+    Appearance,
+    About,
+}
+
 #[derive(Default, Serialize)]
 pub(crate) struct Settings {
     pub language: LanguageChoice,
@@ -24,6 +33,7 @@ pub(crate) struct Settings {
     pub window: Option<WindowPlacement>,
     pub sidebar_width: Option<f32>,
     pub sidebar_hidden: bool,
+    pub settings_page: SettingsPage,
 }
 
 impl Settings {
@@ -38,6 +48,7 @@ impl Settings {
             window: take(&mut values, "window"),
             sidebar_width: take(&mut values, "sidebar_width"),
             sidebar_hidden: take(&mut values, "sidebar_hidden"),
+            settings_page: take(&mut values, "settings_page"),
         }
     }
 

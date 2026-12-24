@@ -12,6 +12,10 @@ pub fn color(token: Token, cx: &App) -> Hsla {
     hsla(cx.global::<CurrentPalette>().0, token)
 }
 
+pub fn color_in(mode: PaletteMode, token: Token) -> Hsla {
+    hsla(Palette::new(mode), token)
+}
+
 pub fn apply(choice: AppearanceChoice, cx: &mut App) {
     let chosen = match choice {
         AppearanceChoice::System => None,

@@ -1,16 +1,14 @@
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{
-    ActiveTheme as _, Icon, IconName, Selectable as _, TitleBar, h_flex, v_flex,
-};
+use gpui_kit::component::{ActiveTheme as _, Icon, Selectable as _, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Div, FontWeight, Hsla, Pixels, Role, SharedString, TitlebarOptions,
-    WindowDecorations, WindowOptions, div, transparent_black,
+    AnyElement, App, Div, FontWeight, Hsla, Pixels, Role, SharedString, Svg, TitlebarOptions,
+    WindowDecorations, WindowOptions, div, svg, transparent_black,
 };
-use purrdr_desktop_core::{Language, Text};
+use purrdr_desktop_core::{Language, Text, Token};
 
-use crate::layout;
+use crate::{assets, layout, theme};
 
 pub struct Words(pub Language);
 
@@ -20,13 +18,8 @@ impl Words {
     }
 }
 
-pub fn heading(text: &str) -> impl IntoElement + use<> {
-    words(text, Role::Heading, layout::TITLE_TEXT, None)
-}
-
-pub fn section(text: &str, cx: &App) -> impl IntoElement + use<> {
-    let color = cx.theme().muted_foreground;
-    words(text, Role::Heading, layout::CAPTION_TEXT, Some(color))
+pub fn heading(text: &str, size: Pixels) -> impl IntoElement + use<> {
+    words(text, Role::Heading, size, None)
 }
 
 pub fn note(text: &str, cx: &App) -> impl IntoElement + use<> {
@@ -58,6 +51,14 @@ fn words(text: &str, role: Role, size: Pixels, color: Option<Hsla>) -> impl Into
         .child(text)
 }
 
+pub fn paw(size: Pixels, cx: &App) -> Svg {
+    svg()
+        .path(assets::PAW)
+        .size(size)
+        .flex_none()
+        .text_color(theme::color(Token::Accent, cx))
+}
+
 pub fn window_options() -> WindowOptions {
     WindowOptions {
         titlebar: Some(TitlebarOptions {
@@ -69,14 +70,32 @@ pub fn window_options() -> WindowOptions {
     }
 }
 
-pub fn title_bar(content: Option<AnyElement>) -> Div {
-    div().absolute().top_0().left_0().right_0().child(
-        TitleBar::new()
-            .h(layout::TITLE_BAR_HEIGHT)
-            .bg(transparent_black())
-            .border_b_0()
-            .child(h_flex().children(content)),
-    )
+pub fn title_bar(content: impl IntoElement) -> TitleBar {
+    TitleBar::new()
+        .h(layout::TITLE_BAR_HEIGHT)
+        .pl(layout::TITLE_BAR_START)
+        .bg(transparent_black())
+        .border_b_0()
+        .child(content)
+}
+
+pub fn over_the_top(title_bar: TitleBar) -> Div {
+    div().absolute().top_0().left_0().right_0().child(title_bar)
+}
+
+pub fn title_bar_button(
+    id: &'static str,
+    icon: impl Into<Icon>,
+    label: &'static str,
+    cx: &App,
+) -> Button {
+    Button::new(id)
+        .ghost()
+        .size(layout::CONTROL_SIZE)
+        .p_0()
+        .icon(icon)
+        .text_color(cx.theme().muted_foreground)
+        .accessibility_label(label)
 }
 
 pub fn sidebar(cx: &App) -> Div {
@@ -88,32 +107,60 @@ pub fn sidebar(cx: &App) -> Div {
 
 pub fn sidebar_row(
     id: &'static str,
-    icon: IconName,
+    icon: impl Into<Icon>,
     label: &'static str,
     selected: bool,
+    window_active: bool,
     cx: &App,
 ) -> Button {
+    let (fill, text, icon_color) = match (selected, window_active) {
+        (true, true) => {
+            let text = theme::color(Token::OnFill, cx);
+            (Some(theme::color(Token::SelectedFill, cx)), text, text)
+        }
+        (true, false) => (
+            Some(cx.theme().sidebar_accent),
+            cx.theme().foreground,
+            theme::color(Token::AccentText, cx),
+        ),
+        (false, _) => (
+            None,
+            cx.theme().foreground,
+            theme::color(Token::AccentText, cx),
+        ),
+    };
     Button::new(id)
         .ghost()
         .w_full()
+        .h(layout::SIDEBAR_ROW_HEIGHT)
         .rounded(layout::CONTROL_RADIUS)
         .accessibility_label(label)
         .child(
             h_flex()
                 .w_full()
                 .gap(layout::GAP)
-                .child(Icon::new(icon))
+                .when(selected, |row| row.font_weight(FontWeight::SEMIBOLD))
+                .child(icon.into().text_color(icon_color))
                 .child(label),
         )
         .selected(selected)
-        .when(selected, |button| button.bg(cx.theme().sidebar_accent))
+        .text_color(text)
+        .when_some(fill, |row, fill| row.bg(fill))
 }
 
 pub fn card(cx: &App) -> Div {
-    v_flex()
+    div()
         .w_full()
         .p(layout::CARD_INSET)
-        .gap(layout::WIDE_GAP)
         .rounded(layout::CARD_RADIUS)
         .bg(cx.theme().group_box)
+}
+
+pub fn row(name: &'static str, control: AnyElement) -> Div {
+    h_flex()
+        .w_full()
+        .justify_between()
+        .gap(layout::WIDE_GAP)
+        .child(name)
+        .child(control)
 }
