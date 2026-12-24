@@ -7,7 +7,7 @@ use gpui_kit::{
     App, Bounds, ElementInputHandler, Pixels, ScrollDelta, TestAppContext, point, px, size,
 };
 use purrdr_desktop::composer_input;
-use purrdr_desktop_testing::{FakeChat, FakeMessage, approval, questions};
+use purrdr_desktop_testing::{FakeChat, FakeMessage, approval, questions, screen_approval};
 use serde_json::{Value, json};
 use support::{Screen, add_host, type_text};
 
@@ -142,15 +142,9 @@ fn enter_in_the_field_sends_the_message_and_never_answers(cx: &mut TestAppContex
 fn the_smallest_window_has_room_for_the_buttons_and_the_field(cx: &mut TestAppContext) {
     let mut screen = talking(cx);
     let written = write_ten_lines(&mut screen);
-    let long: String = (0..60).map(|line| format!("echo {line}\n")).collect();
-    let mut request = approval("a", "t1", "command", &long);
-    request["permission"]["options"] = json!([
-        {"index": 0, "suggestion_json": "{}", "label": "Yes", "semantic": "allow"},
-        {"index": 1, "suggestion_json": "{}", "label": "Always allow echo",
-         "semantic": "allow", "persistent": true},
-        {"index": 2, "suggestion_json": "{}", "label": "No", "semantic": "deny",
-         "accepts_text": true},
-    ]);
+    let long: Vec<_> = (0..60).map(|line| format!("echo {line}")).collect();
+    let says = json!({"question": "Do you want to proceed?", "content": long});
+    let request = screen_approval("a", "t1", "Bash command", &says);
     arrives(&mut screen, request);
     shrink_to(&mut screen, 480., 420.);
     let field = place(&mut screen, FIELD);
@@ -167,7 +161,7 @@ fn the_smallest_window_has_room_for_the_buttons_and_the_field(cx: &mut TestAppCo
         let down = ScrollDelta::Pixels(point(px(0.), px(-900.)));
         window.scroll("request-title", down, cx);
     });
-    let lasting = "Always allow echo. This choice is remembered.";
+    let lasting = "Yes, and don't ask again for ls commands. This choice is remembered.";
     let button = place(&mut screen, lasting);
     assert!(button.bottom() <= field.top(), "{button:?}");
     click(&mut screen, lasting);

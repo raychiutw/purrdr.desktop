@@ -190,6 +190,25 @@ pub fn approval(id: &str, tab: &str, kind: &str, text: &str) -> Value {
     })
 }
 
+pub fn screen_approval(id: &str, tab: &str, tool: &str, says: &Value) -> Value {
+    json!({
+        "agent_request_id": id, "kind": "permission", "pane_id": format!("{tab}-pane"),
+        "session_id": "s", "opened_at": 1_796_169_600, "source": "screen",
+        "permission": {
+            "tool_name": tool, "tool_input_json": says.to_string(),
+            "options": [
+                {"index": 0, "suggestion_json": "{}", "label": "Yes", "semantic": "allow"},
+                {"index": 1, "suggestion_json": "{}",
+                 "label": "Yes, and don't ask again for ls commands",
+                 "semantic": "allow", "persistent": true},
+                {"index": 2, "suggestion_json": "{}",
+                 "label": "No, and tell Claude what to do differently",
+                 "semantic": "deny", "accepts_text": true},
+            ],
+        },
+    })
+}
+
 pub fn questions(id: &str, tab: &str, questions: Value) -> Value {
     json!({
         "agent_request_id": id, "kind": "question", "pane_id": format!("{tab}-pane"),

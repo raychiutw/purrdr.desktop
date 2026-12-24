@@ -206,7 +206,6 @@ impl RequestView {
         } else {
             (height * layout::REQUEST_SHARE, None)
         };
-        let is_all_shown = !asked.is_cut && !asked.hid_letters;
         let wants = match asked.kind {
             ActionKind::Command => Text::WantsToRun,
             ActionKind::Path => Text::WantsToUseFile,
@@ -216,33 +215,50 @@ impl RequestView {
         };
         let folder = asked.folder.as_deref();
         let folder = folder.map(|folder| words.about(Text::InFolder, folder));
+        let wants = match asked.is_from_screen {
+            true => asked.tool.clone(),
+            false => words.about(wants, &asked.tool),
+        };
+        let part = |text: &Option<String>| text.as_deref().map(paragraph);
         let text = asked.text.as_ref().map(|text| {
             let text = SharedString::from(text.clone());
-            let shown = labelled("request-text", Role::Label, text.clone())
+            labelled("request-text", Role::Label, text.clone())
                 .w_full()
-                .p(layout::WIDE_GAP)
                 .font_family(cx.theme().mono_font_family.clone())
-                .child(text);
-            boxed(cx)
-                .flex()
-                .flex_col()
-                .flex_initial()
-                .min_h(layout::REQUEST_LEAST)
-                .child(self.asked.wrap("request-scroll", shown, room))
+                .child(text)
         });
+        let shown = v_flex()
+            .w_full()
+            .p(layout::WIDE_GAP)
+            .gap(layout::GAP)
+            .children(part(&asked.summary))
+            .children(text)
+            .children(part(&asked.note))
+            .children(part(&asked.question));
         giving_way()
             .gap(layout::GAP)
-            .child(paragraph(&words.about(wants, &asked.tool)))
-            .children(text)
-            .when(asked.text.is_none(), |this| {
-                this.child(warning(words.get(Text::NothingToShow), cx))
+            .child(paragraph(&wants))
+            .map(|this| match asked.says_nothing() {
+                true if asked.is_cut || asked.hid_letters => this,
+                true if asked.is_unreadable => {
+                    this.child(warning(words.get(Text::HostDidNotSay), cx))
+                }
+                true => this.child(note(words.get(Text::NoOtherDetails), cx)),
+                false => this.child(
+                    boxed(cx)
+                        .flex()
+                        .flex_col()
+                        .flex_initial()
+                        .min_h(layout::REQUEST_LEAST)
+                        .child(self.asked.wrap("request-scroll", shown, room)),
+                ),
             })
-            .when(is_all_shown && self.asked.overflows(cx), |this| {
+            .when(asked.is_all_shown && self.asked.overflows(cx), |this| {
                 this.child(note(words.get(Text::ScrollToSeeAll), cx))
             })
             .children(folder.map(|folder| note(&folder, cx)))
             .when(asked.is_cut, |this| {
-                this.child(warning(words.get(Text::HostShortenedIt), cx))
+                this.child(warning(words.get(Text::OnlyPartOfIt), cx))
             })
             .when(asked.hid_letters, |this| {
                 this.child(warning(words.get(Text::ActionHidLetters), cx))
@@ -569,12 +585,7 @@ fn is_answered(card: &RequestCard, asked: &QuestionsAsked, question: usize) -> b
 
 fn needs_a_look(asked: &Asked) -> bool {
     match asked {
-        Asked::Approval(asked) => {
-            asked.is_cut
-                || asked.hid_letters
-                || asked.has_unexplained_choices
-                || asked.text.is_none()
-        }
+        Asked::Approval(asked) => !asked.is_all_shown || asked.has_unexplained_choices,
         Asked::Questions(asked) => asked.hid_letters,
         Asked::Unknown => true,
     }

@@ -71,10 +71,16 @@ pub enum ActionKind {
 pub struct ApprovalAsked {
     pub tool: String,
     pub kind: ActionKind,
+    pub is_from_screen: bool,
+    pub summary: Option<String>,
     pub text: Option<String>,
+    pub note: Option<String>,
+    pub question: Option<String>,
     pub folder: Option<String>,
     pub is_cut: bool,
     pub hid_letters: bool,
+    pub is_unreadable: bool,
+    pub is_all_shown: bool,
     pub can_allow_once: bool,
     pub can_deny: bool,
     pub can_explain: bool,
@@ -315,8 +321,14 @@ impl Asked {
 }
 
 impl ApprovalAsked {
+    pub fn says_nothing(&self) -> bool {
+        let parts = [&self.summary, &self.text, &self.note, &self.question];
+        parts.into_iter().all(Option::is_none)
+    }
+
     fn read(approval: &relay::Approval, can_explain: bool) -> Self {
         let preview = approval.preview.as_ref();
+        let screen = approval.on_screen.as_deref();
         let has_labels = approval.options.iter().any(|option| option.label.is_some());
         let once = |effect| {
             let options = approval.options.iter();
@@ -335,16 +347,34 @@ impl ApprovalAsked {
         let fixed = fixed.map(|option| option.map(|option| option.number));
         let rest = approval.options.iter();
         let rest = rest.filter(|option| !fixed.contains(&Some(option.number)));
+        let summary = screen.and_then(|screen| screen.summary.as_deref());
+        let note = screen.and_then(|screen| screen.note.as_deref());
+        let question = screen.and_then(|screen| screen.question.as_deref());
+        let content = screen.map(|screen| screen.content.join("\n"));
+        let content = content.as_deref().filter(|content| says_something(content));
+        let text = content.or(preview.map(|preview| preview.text.as_str()));
         let shown = [
             Some(approval.tool.as_str()),
+            summary,
+            content,
+            note,
+            question,
             preview.map(|preview| preview.text.as_str()),
             preview.and_then(|preview| preview.working_directory.as_deref()),
         ];
-        let is_cut = preview.is_some_and(|preview| {
-            preview.text.ends_with(CUT) && preview.text.chars().count() > HOST_CUTS_AT
-        });
+        let is_cut = screen.is_some_and(|screen| screen.is_cut);
+        let is_cut = is_cut
+            || preview.is_some_and(|preview| {
+                preview.text.ends_with(CUT) && preview.text.chars().count() > HOST_CUTS_AT
+            });
         let hid_letters = shown.into_iter().flatten().any(hides_letters);
-        let is_all_shown = !is_cut && !hid_letters;
+        let [summary, text, note, question] = [summary, text, note, question]
+            .map(|part| part.map(clean).filter(|it| says_something(it)));
+        let says_nothing = [&summary, &text, &note, &question]
+            .into_iter()
+            .all(Option::is_none);
+        let is_unreadable = says_nothing && !approval.has_no_input;
+        let is_all_shown = !is_cut && !hid_letters && !is_unreadable;
         let mut choices = Vec::new();
         let mut has_unexplained_choices = false;
         for option in rest.filter(|_| is_all_shown) {
@@ -353,7 +383,6 @@ impl ApprovalAsked {
                 None => has_unexplained_choices = true,
             }
         }
-        let text = preview.map(|preview| clean(&preview.text));
         Self {
             tool: on_one_line(&approval.tool),
             kind: match preview.map(|preview| preview.kind) {
@@ -365,7 +394,13 @@ impl ApprovalAsked {
             },
             is_cut,
             hid_letters,
-            text: text.filter(|text| !text.trim().is_empty()),
+            is_from_screen: screen.is_some(),
+            summary,
+            text,
+            note,
+            question,
+            is_unreadable,
+            is_all_shown,
             folder: preview
                 .and_then(|preview| preview.working_directory.as_deref())
                 .map(on_one_line)
@@ -526,6 +561,10 @@ pub fn is_too_long(text: &str) -> bool {
 
 fn on_one_line(text: &str) -> String {
     clean(text).split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn says_something(text: &str) -> bool {
+    !text.trim().is_empty()
 }
 
 fn hides_letters(text: &str) -> bool {

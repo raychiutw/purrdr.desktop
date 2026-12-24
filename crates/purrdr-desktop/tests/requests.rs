@@ -9,7 +9,9 @@ use gpui_kit::{
     TestAppContext, VisualTestContext, px,
 };
 use purrdr_desktop::request_input;
-use purrdr_desktop_testing::{FakeChat, FakeReply, FakeRequests, approval, questions};
+use purrdr_desktop_testing::{
+    FakeChat, FakeReply, FakeRequests, approval, questions, screen_approval,
+};
 use serde_json::{Value, json};
 use support::{Screen, add_host, type_text};
 
@@ -22,7 +24,7 @@ const DENY_WITH_NOTE: &str = "Deny with Note…";
 const NOTE: &str = "What should the agent do instead?";
 const SEND: &str = "Send Answers";
 const OWN_ANSWER: &str = "Your own answer";
-const LASTING: &str = "Always allow ls. This choice is remembered.";
+const LASTING: &str = "Yes, and don't ask again for ls commands. This choice is remembered.";
 
 fn with_chats(cx: &mut TestAppContext) -> Screen<'_> {
     let mut screen = Screen::open(cx);
@@ -64,6 +66,10 @@ fn asked(cx: &mut TestAppContext, request: Value) -> Screen<'_> {
 
 fn command(id: &str, text: &str) -> Value {
     approval(id, "t1", "command", text)
+}
+
+fn from_screen(says: &Value) -> Value {
+    screen_approval("a", "t1", "Bash command", says)
 }
 
 fn shows(screen: &mut Screen, label: &str) -> bool {
@@ -227,13 +233,7 @@ fn a_reason_can_be_composed_and_enter_sends_it_only_when_confirmed(cx: &mut Test
 
 #[gpui_kit::test]
 fn a_lasting_choice_stands_apart_and_says_so(cx: &mut TestAppContext) {
-    let mut request = command("a", "ls");
-    request["permission"]["options"] = json!([
-        {"index": 0, "suggestion_json": "{}", "label": "Yes", "semantic": "allow"},
-        {"index": 1, "suggestion_json": "{}", "label": "Always allow ls",
-         "semantic": "allow", "persistent": true},
-        {"index": 2, "suggestion_json": "{}", "label": "No", "semantic": "deny"},
-    ]);
+    let request = from_screen(&json!({"content": ["ls"]}));
     let mut screen = asked(cx, request);
     assert!(shows(
         &mut screen,
@@ -414,7 +414,57 @@ fn an_action_you_cannot_see_all_of_points_to_the_terminal(cx: &mut TestAppContex
     assert!(shows(&mut screen, "Deny with Note…"));
     assert!(shows(
         &mut screen,
-        "The host shortened this, so you can't see all of it here. To allow it, open the terminal."
+        "This is only part of it. To allow it, open the terminal."
     ));
     assert!(shows(&mut screen, "Open Terminal"));
+}
+
+#[gpui_kit::test]
+fn a_request_from_the_screen_shows_its_parts_in_order(cx: &mut TestAppContext) {
+    let content = ["12  fn key() {", "13 -    city", "13 +    city.trim()"];
+    let mut screen = asked(
+        cx,
+        from_screen(&json!({
+            "question": "Make this edit?", "summary": "src/cache.ts", "content": content,
+            "note": "Outside the folder",
+        })),
+    );
+    let content = content.join("\n");
+    let parts = [
+        "Bash command",
+        "src/cache.ts",
+        &content,
+        "Outside the folder",
+        "Make this edit?",
+    ];
+    let places = parts.map(|part| screen.look_up(part).bounds());
+    for pair in places.windows(2) {
+        assert!(pair[0].bottom() <= pair[1].top(), "{places:?}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_request_you_cannot_read_here_points_to_the_terminal(cx: &mut TestAppContext) {
+    let mut request = command("a", "");
+    request["permission"]["preview"] = json!(null);
+    let mut screen = asked(cx, request);
+    assert!(!shows(&mut screen, ALLOW));
+    assert!(shows(&mut screen, DENY));
+    assert!(shows(
+        &mut screen,
+        "The host didn't say what this will do. To allow it, open the terminal."
+    ));
+    click(&mut screen, "Open Terminal");
+    assert!(screen.computer.host.terminal().is_open());
+}
+
+#[gpui_kit::test]
+fn a_tool_that_needs_nothing_says_so_calmly(cx: &mut TestAppContext) {
+    let mut request = command("a", "");
+    request["permission"]["preview"] = json!({"state": "none"});
+    let mut screen = asked(cx, request);
+    assert!(shows(&mut screen, "This action has no other details."));
+    assert!(!shows(&mut screen, "Open Terminal"));
+    click(&mut screen, ALLOW);
+    assert_eq!(decisions(&screen), ["a allow_once"]);
 }

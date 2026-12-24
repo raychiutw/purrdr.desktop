@@ -919,17 +919,21 @@ texts! {
         en: "Folder: {name}",
         zh_hant: "資料夾：{name}",
     }
-    NothingToShow {
-        en: "The host didn't say what this will do. Check in the terminal before you answer.",
-        zh_hant: "主機沒有說明要做什麼。請先到終端機看清楚再回答。",
+    NoOtherDetails {
+        en: "This action has no other details.",
+        zh_hant: "這個動作沒有其他內容。",
+    }
+    HostDidNotSay {
+        en: "The host didn't say what this will do. To allow it, open the terminal.",
+        zh_hant: "主機沒有說明要做什麼。要允許，請到終端機。",
     }
     ScrollToSeeAll {
         en: "Scroll to see all of it.",
         zh_hant: "捲動可以看到全部內容。",
     }
-    HostShortenedIt {
-        en: "The host shortened this, so you can't see all of it here. To allow it, open the terminal.",
-        zh_hant: "主機只送來前面一部分，這裡看不到全部。要允許，請到終端機。",
+    OnlyPartOfIt {
+        en: "This is only part of it. To allow it, open the terminal.",
+        zh_hant: "這裡只有一部分內容。要允許，請到終端機。",
     }
     ActionHidLetters {
         en: "This has hidden characters, so you can't see all of it here. To allow it, open the terminal.",
