@@ -3,8 +3,8 @@ mod support;
 use std::time::Duration;
 
 use purrdr_desktop_core::{
-    Action, HostTrouble, KeyModifiers, Pasted, ScreenPoint, State, TerminalEnd, TerminalKey,
-    TerminalSize, TerminalStatus,
+    Action, HostId, HostTrouble, KeyModifiers, Pasted, ScreenPoint, State, TerminalEnd,
+    TerminalKey, TerminalSize, TerminalStatus,
 };
 use purrdr_desktop_testing::{FakeChat, FakeTerminal, Herdr};
 use support::Running;
@@ -56,6 +56,17 @@ fn enter(running: &mut Running) {
     running.apply(Action::ShowTerminal);
     running.apply(Action::SeeTerminal(true));
     running.apply(Action::FitTerminal(SIZE));
+}
+
+fn in_terminal_with_another_host() -> (Running, HostId) {
+    let mut running = with_two_chats();
+    let office = running.computer.another_host();
+    let office = running.add(&office, "Office PC");
+    let refunds = running.key("Refunds");
+    running.apply(Action::OpenChat(refunds));
+    enter(&mut running);
+    assert_eq!(remote(&running).sizes().len(), 1);
+    (running, office)
 }
 
 fn remote(running: &Running) -> &FakeTerminal {
@@ -285,6 +296,35 @@ fn the_terminal_is_let_go_whenever_it_is_out_of_sight() {
     assert_eq!(remote(&running).targets().last().unwrap(), "t2-pane");
     running.remove_first();
     assert!(!remote(&running).is_open());
+}
+
+#[test]
+fn removing_another_host_leaves_the_terminal_open() {
+    let (mut running, office) = in_terminal_with_another_host();
+    running.apply(Action::RemoveHost(office));
+    assert_eq!(running.names(), ["Studio Mac"]);
+    assert_eq!(status(&running), Some(TerminalStatus::Open));
+    assert_eq!(remote(&running).sizes().len(), 1);
+    assert!(remote(&running).is_open());
+
+    running.remove_first();
+    assert!(!remote(&running).is_open());
+    assert_eq!(status(&running), None);
+}
+
+#[test]
+fn removing_another_host_keeps_why_the_terminal_ended() {
+    let (mut running, office) = in_terminal_with_another_host();
+    remote(&running).ends("closed", Some("taken_over"));
+    running.settle();
+    running.apply(Action::RemoveHost(office));
+    assert_eq!(running.names(), ["Studio Mac"]);
+    assert_eq!(ended(&running), TerminalEnd::TakenOver);
+    assert_eq!(remote(&running).sizes().len(), 1);
+
+    running.remove_first();
+    assert_eq!(status(&running), None);
+    assert_eq!(remote(&running).sizes().len(), 1);
 }
 
 #[test]

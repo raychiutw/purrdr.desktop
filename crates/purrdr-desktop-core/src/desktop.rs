@@ -544,7 +544,10 @@ impl Desktop {
         removing.status = HostStatus::Removing;
         self.watching.remove(&host);
         self.connections.remove(&host);
-        self.terminal.leave();
+        let selected = self.state.selected.as_ref();
+        if selected.is_some_and(|chat| chat.host == host) {
+            self.terminal.leave();
+        }
         self.start(|reach, reporter| reach.remove(host, reporter));
     }
 
