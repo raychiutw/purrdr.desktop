@@ -462,9 +462,13 @@ impl Desktop {
                 }
             }
             Event::Sent(chat, id, result) => {
+                let delivered = result.is_ok();
                 if let Some(outbox) = self.outboxes.get_mut(&chat) {
                     outbox.finished(id, result);
                     self.send_next(&chat);
+                }
+                if delivered && self.reading.as_ref() == Some(&chat) {
+                    self.look_for_first_words();
                 }
             }
             Event::Pairing(attempt, Progress::Replaced(host)) => self.replaced(attempt, host),
@@ -677,9 +681,16 @@ impl Desktop {
                 }
             }
             News::Chats(mut chats) => {
+                let was = self.status_here();
                 let before = self.known_chats.remove(&id).unwrap_or_default();
                 keep_last_messages(&mut chats, &before);
                 self.known_chats.insert(id, chats);
+                self.show_chats();
+                let is = self.status_here();
+                if was.is_some() && is.is_some() && was != is {
+                    self.look_for_first_words();
+                }
+                return;
             }
             News::Conversation(id, change) => {
                 let conversation = &mut self.state.conversation;
@@ -756,6 +767,18 @@ impl Desktop {
         let place = conversation.place.take().filter(|_| is_first);
         *conversation = Conversation::of(id.clone(), place);
         self.ask(Asked::Read(id));
+    }
+
+    fn status_here(&self) -> Option<(ChatKey, relay::ChatStatus)> {
+        let chat = self.reading.as_ref()?;
+        Some((chat.clone(), self.known_chat(chat)?.status))
+    }
+
+    fn look_for_first_words(&self) {
+        let conversation = &self.state.conversation;
+        if conversation.phase == ConversationPhase::NothingYet && conversation.id().is_some() {
+            self.ask(Asked::ReadAgain);
+        }
     }
 
     fn ask(&self, asked: Asked) {
