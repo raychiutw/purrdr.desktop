@@ -1,30 +1,39 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
-use gpui_kit::component::{IconName, Sizable as _, h_flex};
+use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Anchor, Context, Entity, Pixels, Window, div, px};
-use purrdr_desktop_core::{Action, Columns, Desktop, Panes, SIDEBAR_WIDTHS, State, Text};
+use gpui_kit::{
+    Anchor, App, Context, Div, Entity, FontWeight, Pixels, Role, SharedString, Window, div, px,
+};
+use purrdr_desktop_core::{Action, Columns, Content, Desktop, Panes, SIDEBAR_WIDTHS, State, Text};
 
 use crate::add_host::AddHost;
 use crate::app;
+use crate::chat_list::ChatList;
 use crate::layout;
 use crate::menus::{
-    AddHost as AddHostAction, FullScreen, OpenAbout, OpenHosts, OpenSettings, Quit, ToggleSidebar,
+    AddHost as AddHostAction, Chats, FullScreen, OpenAbout, OpenHosts, OpenSettings, Quit,
+    SearchChats, TogglePin, ToggleSidebar,
 };
-use crate::parts::{Words, note, over_the_top, sidebar, title_bar, title_bar_button};
+use crate::parts::{Words, labelled, over_the_top, title_bar, title_bar_button};
 
 pub struct MainWindow {
     desktop: Entity<Desktop>,
     columns: Entity<ResizableState>,
+    chats: Entity<ChatList>,
     content: Entity<AddHost>,
+    guides: bool,
 }
 
 impl MainWindow {
     pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let columns = cx.new(|_| ResizableState::default());
+        let chats = cx.new(|cx| ChatList::new(desktop.clone(), window, cx));
+        chats.update(cx, |chats, cx| chats.focus(window, cx));
         let content = cx.new(|cx| AddHost::new(desktop.clone(), window, cx));
-        cx.observe(&desktop, |_, _, cx| cx.notify()).detach();
+        let guides = matches!(desktop.read(cx).state().content(), Content::Guide(_));
+        cx.observe_in(&desktop, window, Self::changed).detach();
         cx.observe(&columns, |_, _, cx| cx.notify()).detach();
         cx.observe_window_bounds(window, |_, window, cx| app::moved(window, cx))
             .detach();
@@ -38,23 +47,23 @@ impl MainWindow {
         Self {
             desktop,
             columns,
+            chats,
             content,
+            guides,
         }
     }
 
-    fn sidebar(state: &State, words: &Words, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let empty = if state.hosts.is_empty() {
-            Text::NoChats
-        } else {
-            Text::ChatsWillBeHere
-        };
-        sidebar(cx).w_full().child(
-            div()
-                .pt(layout::SIDEBAR_NOTE_TOP)
-                .px(layout::PAGE_INSET)
-                .text_center()
-                .child(note(words.get(empty), cx)),
-        )
+    pub fn focus_search(&self, window: &mut Window, cx: &mut App) {
+        self.chats
+            .update(cx, |chats, cx| chats.focus_search(window, cx));
+    }
+
+    fn changed(&mut self, desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) {
+        let guides = matches!(desktop.read(cx).state().content(), Content::Guide(_));
+        if std::mem::replace(&mut self.guides, guides) && !guides {
+            self.chats.update(cx, |chats, cx| chats.focus(window, cx));
+        }
+        cx.notify();
     }
 
     fn sidebar_width(&self, state: &State, cx: &Context<Self>) -> Pixels {
@@ -86,7 +95,7 @@ impl MainWindow {
         let start = h_flex()
             .flex_none()
             .when(!cfg!(target_os = "macos"), |start| {
-                start.child(menu_button(words, cx))
+                start.child(menu_button(Chats::of(state), words, cx))
             });
         if !panes.sidebar {
             return start.child(toggle);
@@ -136,7 +145,7 @@ impl Render for MainWindow {
                         .size(px(state.sidebar_width))
                         .size_range(px(*SIDEBAR_WIDTHS.start())..px(*SIDEBAR_WIDTHS.end()))
                         .fixed()
-                        .child(Self::sidebar(&state, &words, cx)),
+                        .child(self.chats.clone()),
                 )
                 .child(resizable_panel().child(self.content.clone()))
                 .on_resize(|sizes, _, cx| {
@@ -144,7 +153,7 @@ impl Render for MainWindow {
                     app::apply(Action::ResizeSidebar(width), cx);
                 })
                 .into_any_element(),
-            Panes { sidebar: true, .. } => Self::sidebar(&state, &words, cx).into_any_element(),
+            Panes { sidebar: true, .. } => self.chats.clone().into_any_element(),
             Panes { .. } => self.content.clone().into_any_element(),
         };
 
@@ -154,14 +163,57 @@ impl Render for MainWindow {
             .text_size(layout::BODY_TEXT)
             .child(body)
             .child(over_the_top(title_bar(
-                self.title_bar_buttons(&state, columns, &words, cx),
+                h_flex()
+                    .w_full()
+                    .min_w_0()
+                    .child(self.title_bar_buttons(&state, columns, &words, cx))
+                    .children(title(&state, columns, cx)),
             )))
     }
 }
 
-fn menu_button(words: &Words, cx: &Context<MainWindow>) -> impl IntoElement + use<> {
-    let items: [(_, Box<dyn gpui_kit::Action>); 5] = [
+fn title(state: &State, columns: Columns, cx: &App) -> Option<Div> {
+    let panes = state.panes(columns);
+    let Content::Chat(chat) = state.content() else {
+        return None;
+    };
+    let place = [Some(&chat.host), Some(&chat.workspace), chat.agent.as_ref()];
+    let place: Vec<_> = place.into_iter().flatten().map(String::as_str).collect();
+    let (name, place) = (
+        SharedString::from(chat.name.clone()),
+        SharedString::from(place.join(" · ")),
+    );
+    panes.content.then(|| {
+        v_flex()
+            .flex_1()
+            .min_w_0()
+            .pr(layout::GAP)
+            .pl(if panes.sidebar {
+                layout::TITLE_BAR_END + layout::TITLE_INSET
+            } else {
+                layout::GAP
+            })
+            .child(
+                labelled("chat-title", Role::Heading, name.clone())
+                    .truncate()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(name),
+            )
+            .child(
+                labelled("chat-place", Role::Label, place.clone())
+                    .truncate()
+                    .text_size(layout::SMALL_TEXT)
+                    .text_color(cx.theme().muted_foreground)
+                    .child(place),
+            )
+    })
+}
+
+fn menu_button(chats: Chats, words: &Words, cx: &Context<MainWindow>) -> impl IntoElement + use<> {
+    let items: [(_, Box<dyn gpui_kit::Action>); 7] = [
         (words.get(Text::AddHost), Box::new(AddHostAction)),
+        (words.get(Text::SearchChats), Box::new(SearchChats)),
+        (words.get(chats.pin()), Box::new(TogglePin)),
         (words.get(Text::OpenSettings), Box::new(OpenSettings)),
         (words.get(Text::FullScreen), Box::new(FullScreen)),
         (words.get(Text::AboutPurrdr), Box::new(OpenAbout)),
@@ -172,7 +224,9 @@ fn menu_button(words: &Words, cx: &Context<MainWindow>) -> impl IntoElement + us
         .tooltip(words.get(Text::Menu))
         .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, _| {
             items.iter().fold(menu, |menu, (name, action)| {
-                menu.menu(*name, action.boxed_clone())
+                let unusable = action.partial_eq(&SearchChats) && !chats.any
+                    || action.partial_eq(&TogglePin) && !chats.selected;
+                menu.menu_with_disabled(*name, action.boxed_clone(), unusable)
             })
         })
 }

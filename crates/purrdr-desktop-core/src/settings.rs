@@ -6,6 +6,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::chats::ChatKey;
 use crate::hosts::Host;
 use crate::{LanguageChoice, WindowPlacement};
 
@@ -37,6 +38,8 @@ pub(crate) struct Settings {
     pub sidebar_hidden: bool,
     pub settings_page: SettingsPage,
     pub hosts: Vec<Host>,
+    pub pinned_chats: Vec<ChatKey>,
+    pub open_chat: Option<ChatKey>,
 }
 
 impl Settings {
@@ -52,10 +55,9 @@ impl Settings {
             sidebar_width: take(&mut values, "sidebar_width"),
             sidebar_hidden: take(&mut values, "sidebar_hidden"),
             settings_page: take(&mut values, "settings_page"),
-            hosts: take::<Vec<Value>>(&mut values, "hosts")
-                .into_iter()
-                .filter_map(|host| serde_json::from_value(host).ok())
-                .collect(),
+            hosts: take_each(&mut values, "hosts"),
+            pinned_chats: take_each(&mut values, "pinned_chats"),
+            open_chat: take(&mut values, "open_chat"),
         }
     }
 
@@ -67,6 +69,13 @@ impl Settings {
         fs::write(&unfinished, serde_json::to_vec_pretty(self)?)?;
         fs::rename(unfinished, file)
     }
+}
+
+fn take_each<T: DeserializeOwned>(values: &mut Map<String, Value>, name: &str) -> Vec<T> {
+    take::<Vec<Value>>(values, name)
+        .into_iter()
+        .filter_map(|value| serde_json::from_value(value).ok())
+        .collect()
 }
 
 fn take<T: DeserializeOwned + Default>(values: &mut Map<String, Value>, name: &str) -> T {

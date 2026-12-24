@@ -7,7 +7,7 @@ use gpui_kit::{
     AnyElement, App, Context, Div, Entity, FontWeight, Role, Subscription, Window, div,
 };
 use purrdr_desktop_core::{
-    Action, AddingHost, Desktop, HostId, PairingFailure, PairingLink, State, Text, Token,
+    Action, AddingHost, Content, Desktop, HostId, PairingFailure, PairingLink, Text, Token,
     VerificationCode,
 };
 
@@ -30,6 +30,7 @@ struct Typing {
 pub struct AddHost {
     desktop: Entity<Desktop>,
     typing: Option<Typing>,
+    in_front: bool,
 }
 
 impl AddHost {
@@ -42,6 +43,7 @@ impl AddHost {
         let mut this = Self {
             desktop,
             typing: None,
+            in_front: false,
         };
         this.prepare_field(window, cx);
         this
@@ -50,6 +52,9 @@ impl AddHost {
     fn prepare_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let state = self.desktop.read(cx).state();
         let words = Words(state.language);
+        let in_front = matches!(state.content(), Content::Guide(_));
+        let was_in_front = std::mem::replace(&mut self.in_front, in_front);
+        let came_back = in_front && !was_in_front;
         let (field, value) = match &state.adding_host {
             Some(AddingHost::PasteLink { .. }) => {
                 if let Some(Typing {
@@ -61,6 +66,9 @@ impl AddHost {
                     let placeholder = words.get(Text::PasteLink);
                     input.update(cx, |input, cx| {
                         input.set_placeholder(placeholder, window, cx);
+                        if came_back {
+                            input.focus(window, cx);
+                        }
                     });
                     return;
                 }
@@ -88,7 +96,9 @@ impl AddHost {
                 })
                 .default_value(value)
         });
-        input.update(cx, |input, cx| input.focus(window, cx));
+        if in_front {
+            input.update(cx, |input, cx| input.focus(window, cx));
+        }
         let pressed_enter = cx.subscribe(&input, |this, _, event, cx| match event {
             InputEvent::PressEnter { .. } => this.go_on(cx),
             InputEvent::Change => cx.notify(),
@@ -173,11 +183,7 @@ impl AddHost {
 
     fn added(&self, words: &Words, cx: &Context<Self>) -> Div {
         page()
-            .child(
-                Icon::new(IconName::Check)
-                    .size(layout::OUTCOME_ICON)
-                    .text_color(theme::color(Token::AccentText, cx)),
-            )
+            .child(outcome(cx))
             .child(heading(words.get(Text::HostAdded), layout::WELCOME_TEXT))
             .child(
                 v_flex()
@@ -199,18 +205,25 @@ impl Render for AddHost {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.desktop.read(cx).state();
         let words = Words(state.language);
-        let page = match state.adding_host.clone() {
-            None => nothing_open(state, &words, cx),
-            Some(AddingHost::PasteLink { not_a_link }) => self.paste_link(not_a_link, &words, cx),
-            Some(AddingHost::Connecting) => waiting(Text::ConnectingToHost, &words, cx),
-            Some(AddingHost::WaitingForApproval(code)) => verification(&code, &words, cx),
-            Some(AddingHost::Saving) => waiting(Text::SavingHost, &words, cx),
-            Some(AddingHost::Added(_)) => self.added(&words, cx),
-            Some(AddingHost::Failed(failure)) => failed(failure, &words, cx),
+        let has_title = matches!(state.content(), Content::Chat(_));
+        let page = match state.content() {
+            Content::NoHost => welcome(&words, cx),
+            Content::NothingSelected => hint(Text::ChooseAChat, &words, cx),
+            Content::Chat(_) => hint(Text::ChatsComeLater, &words, cx),
+            Content::Guide(step) => match step {
+                AddingHost::PasteLink { not_a_link } => self.paste_link(*not_a_link, &words, cx),
+                AddingHost::Connecting => waiting(Text::ConnectingToHost, &words, cx),
+                AddingHost::WaitingForApproval(code) => verification(code, &words, cx),
+                AddingHost::Saving => waiting(Text::SavingHost, &words, cx),
+                AddingHost::Added(_) => self.added(&words, cx),
+                AddingHost::AlreadyHere(_) => already_here(&words, cx),
+                AddingHost::Failed(failure) => failed(*failure, &words, cx),
+            },
         };
         let left = self.desktop.read(cx).state().left_on_host.clone();
         v_flex()
             .id("content")
+            .relative()
             .size_full()
             .overflow_y_scroll()
             .bg(cx.theme().background)
@@ -219,6 +232,17 @@ impl Render for AddHost {
             .pb(layout::PAGE_INSET)
             .gap(layout::GUIDE_GAP)
             .items_center()
+            .when(has_title, |content| {
+                content.child(
+                    div()
+                        .absolute()
+                        .top(layout::TITLE_BAR_HEIGHT)
+                        .left_0()
+                        .right_0()
+                        .border_t_1()
+                        .border_color(cx.theme().border),
+                )
+            })
             .child(page.my_auto())
             .children(left.map(|left| left_on_host(&left, &words, cx).max_w(layout::GUIDE_WIDTH)))
     }
@@ -233,12 +257,18 @@ fn page() -> Div {
         .gap(layout::GUIDE_GAP)
 }
 
-fn nothing_open(state: &State, words: &Words, cx: &App) -> Div {
-    let page = page().max_w(layout::EMPTY_PAGE_WIDTH).text_center();
-    if !state.hosts.is_empty() {
-        return page.child(note(words.get(Text::ChatsComeLater), cx));
-    }
-    page.child(paw(layout::WELCOME_PAW, cx))
+fn hint(text: Text, words: &Words, cx: &App) -> Div {
+    page()
+        .max_w(layout::EMPTY_PAGE_WIDTH)
+        .text_center()
+        .child(note(words.get(text), cx))
+}
+
+fn welcome(words: &Words, cx: &App) -> Div {
+    page()
+        .max_w(layout::EMPTY_PAGE_WIDTH)
+        .text_center()
+        .child(paw(layout::WELCOME_PAW, cx))
         .child(heading(words.get(Text::NoHosts), layout::WELCOME_TEXT))
         .child(note(words.get(Text::WhyAddAHost), cx))
         .child(
@@ -247,6 +277,32 @@ fn nothing_open(state: &State, words: &Words, cx: &App) -> Div {
                 .label(words.get(Text::AddHost))
                 .on_click(|_, _, cx| app::apply_later(Action::AddHost, cx)),
         )
+}
+
+fn already_here(words: &Words, cx: &App) -> Div {
+    page()
+        .text_center()
+        .child(outcome(cx))
+        .child(heading(
+            words.get(Text::HostAlreadyHere),
+            layout::WELCOME_TEXT,
+        ))
+        .child(note(words.get(Text::SignInUpdated), cx))
+        .child(
+            Button::new("show-chats")
+                .primary()
+                .label(words.get(Text::ShowChats))
+                .on_click(|_, _, cx| {
+                    let name = String::new();
+                    app::apply_later(Action::FinishAddingHost { name }, cx);
+                }),
+        )
+}
+
+fn outcome(cx: &App) -> Icon {
+    Icon::new(IconName::Check)
+        .size(layout::OUTCOME_ICON)
+        .text_color(theme::color(Token::AccentText, cx))
 }
 
 fn waiting(text: Text, words: &Words, cx: &App) -> Div {

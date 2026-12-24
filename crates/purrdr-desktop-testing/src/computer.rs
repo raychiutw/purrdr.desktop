@@ -6,11 +6,12 @@ use purrdr_desktop_core::{Desktop, Services};
 use tempfile::TempDir;
 use tokio::runtime::{Builder, Runtime};
 
-use crate::{FakeHost, MemorySecrets};
+use crate::{FakeHost, MemorySecrets, Relay};
 
 pub struct Computer {
     pub host: FakeHost,
     pub secrets: Arc<MemorySecrets>,
+    relay: Relay,
     runtime: Runtime,
     folder: TempDir,
 }
@@ -23,9 +24,11 @@ impl Default for Computer {
 
 impl Computer {
     pub fn new() -> Self {
+        let relay = Relay::default();
         Self {
-            host: FakeHost::new(),
+            host: relay.add_host(),
             secrets: Arc::default(),
+            relay,
             runtime: Builder::new_current_thread()
                 .enable_time()
                 .start_paused(true)
@@ -35,6 +38,10 @@ impl Computer {
         }
     }
 
+    pub fn another_host(&self) -> FakeHost {
+        self.relay.add_host()
+    }
+
     pub fn settings_file(&self) -> PathBuf {
         self.folder.path().join("purrdr").join("settings.json")
     }
@@ -42,7 +49,7 @@ impl Computer {
     pub fn services(&self) -> Services {
         Services::new(
             self.runtime.handle().clone(),
-            self.host.client(),
+            self.relay.client(),
             self.secrets.clone(),
             "Test Laptop",
         )

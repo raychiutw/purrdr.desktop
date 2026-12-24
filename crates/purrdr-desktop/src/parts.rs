@@ -1,14 +1,14 @@
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, IconName, Selectable as _, TitleBar, h_flex, v_flex,
+    ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, TitleBar, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, ClipboardItem, Div, ElementId, FontWeight, Hsla, Pixels, Role, SharedString,
     Svg, TitlebarOptions, Window, WindowDecorations, WindowOptions, div, svg, transparent_black,
 };
-use purrdr_desktop_core::{Action, Language, LeftOnHost, Text, Token};
+use purrdr_desktop_core::{Action, Host, Language, LeftOnHost, Text, Token};
 
 use crate::{app, assets, layout, theme};
 
@@ -202,6 +202,27 @@ pub fn title_bar_button(
         .icon(icon)
         .text_color(cx.theme().muted_foreground)
         .accessibility_label(label)
+}
+
+pub fn text_button(id: impl Into<ElementId>, color: Hsla, cx: &App) -> Button {
+    let pressed = theme::color(Token::PressedWash, cx);
+    Button::new(id).small().custom(
+        ButtonCustomVariant::new(cx)
+            .foreground(color)
+            .hover(pressed)
+            .active(pressed),
+    )
+}
+
+pub fn try_again(id: impl Into<ElementId>, host: &Host, words: &Words, cx: &App) -> Button {
+    let id_to_try = host.id.clone();
+    text_button(id, theme::color(Token::AccentText, cx), cx)
+        .flex_none()
+        .label(words.get(Text::TryAgain))
+        .accessibility_label(words.about(Text::TryHostAgain, &host.name))
+        .on_click(move |_, _, cx| {
+            app::apply_later(Action::TryHostAgain(id_to_try.clone()), cx);
+        })
 }
 
 pub fn sidebar(cx: &App) -> Div {

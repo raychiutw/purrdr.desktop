@@ -5,6 +5,7 @@ use base64::engine::general_purpose::STANDARD;
 use ml_kem::ml_kem_768::EncapsulationKey;
 use purrdr_relay_client::Client;
 use purrdr_relay_client::test_support::{BoxFuture, Connector, Dial, DialError, Incoming, Wire};
+use purrdr_relay_wire::close::UNAUTHORIZED_CLOSE_CODE;
 use purrdr_relay_wire::frame::{Frame, FrameDecoder, encode};
 use purrdr_relay_wire::negotiation::{SUITE_MLKEM768_NKPSK0, prologue, protocol_name};
 use purrdr_relay_wire::pairing_code::{Commitment, Nonce, verification_code};
@@ -19,7 +20,7 @@ use tokio::sync::{mpsc, watch};
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const APP_KEY: &str = "b0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const TOKEN: &str = "made-up-device-token";
-const ROOM: &str = "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd";
+const FIRST_ROOM: &str = "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd";
 const QUEUE: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +31,55 @@ pub enum Reply {
     OldVersion,
     Offline,
     Unreachable(DialError),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Herdr {
+    Running,
+    NotInstalled,
+    NotRunning,
+}
+
+#[derive(Clone, Debug)]
+pub struct FakeChat {
+    pub tab: String,
+    pub pane: String,
+    pub name: String,
+    pub workspace: String,
+    pub agent: String,
+    pub status: &'static str,
+    pub conversation: String,
+    pub last: Option<(String, String)>,
+}
+
+impl FakeChat {
+    pub fn new(tab: &str, name: &str) -> Self {
+        Self {
+            tab: tab.into(),
+            pane: format!("{tab}-pane"),
+            name: name.into(),
+            workspace: "payments".into(),
+            agent: "claude".into(),
+            status: "idle",
+            conversation: format!("{tab}-conversation"),
+            last: None,
+        }
+    }
+
+    pub fn workspace(mut self, workspace: &str) -> Self {
+        self.workspace = workspace.into();
+        self
+    }
+
+    pub fn status(mut self, status: &'static str) -> Self {
+        self.status = status;
+        self
+    }
+
+    pub fn said(mut self, text: &str, at: &str) -> Self {
+        self.last = Some((text.into(), at.into()));
+        self
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -44,7 +94,11 @@ struct Records {
     reply: Reply,
     code: Option<String>,
     device_name: Option<String>,
-    devices: usize,
+    tokens: Vec<String>,
+    approved: usize,
+    herdr: Herdr,
+    chats: Vec<FakeChat>,
+    lines: usize,
     requests: usize,
     waiting: bool,
     dials: usize,
@@ -54,47 +108,65 @@ struct Records {
 pub struct FakeHost(Arc<Shared>);
 
 struct Shared {
+    room: String,
     private_key: Vec<u8>,
     public_key: [u8; 32],
     records: Mutex<Records>,
     decision: watch::Sender<Decision>,
+    changed: watch::Sender<()>,
 }
 
-impl Default for FakeHost {
-    fn default() -> Self {
-        Self::new()
+#[derive(Clone, Default)]
+pub struct Relay(Arc<Mutex<Vec<FakeHost>>>);
+
+impl Relay {
+    pub fn add_host(&self) -> FakeHost {
+        let mut hosts = self.0.lock().expect("主機");
+        let room = match hosts.len() {
+            0 => FIRST_ROOM.to_owned(),
+            number => format!("{number:064x}"),
+        };
+        let host = FakeHost::new(room);
+        hosts.push(host.clone());
+        host
+    }
+
+    pub fn client(&self) -> Client {
+        Client::with_connector(Arc::new(self.clone()))
     }
 }
 
 impl FakeHost {
-    pub fn new() -> Self {
+    fn new(room: String) -> Self {
         let keys = noise().generate_keypair().expect("主機金鑰");
         Self(Arc::new(Shared {
+            room,
             private_key: keys.private,
             public_key: keys.public.try_into().expect("公鑰長度"),
             records: Mutex::new(Records {
                 reply: Reply::AskForApproval,
                 code: None,
                 device_name: None,
-                devices: 0,
+                tokens: Vec::new(),
+                approved: 0,
+                herdr: Herdr::Running,
+                chats: Vec::new(),
+                lines: 0,
                 requests: 0,
                 waiting: false,
                 dials: 0,
             }),
             decision: watch::channel(Decision::None).0,
+            changed: watch::channel(()).0,
         }))
     }
 
-    pub fn client(&self) -> Client {
-        Client::with_connector(Arc::new(self.clone()))
-    }
-
     pub fn link(&self) -> String {
-        link(&host_fingerprint(&self.0.public_key))
+        link(&self.0.room, &host_fingerprint(&self.0.public_key))
     }
 
     pub fn link_to_another_host(&self) -> String {
-        link(&host_fingerprint(&[9; 32]))
+        link(&self.0.room, &host_fingerprint(&[9; 32]))
     }
 
     pub fn replies(&self, reply: Reply) {
@@ -110,7 +182,39 @@ impl FakeHost {
     }
 
     pub fn devices(&self) -> usize {
-        self.records().devices
+        self.records().tokens.len()
+    }
+
+    pub fn tokens(&self) -> Vec<String> {
+        self.records().tokens.clone()
+    }
+
+    pub fn shows(&self, chats: impl IntoIterator<Item = FakeChat>) {
+        self.records().chats = chats.into_iter().collect();
+        self.0.changed.send_replace(());
+    }
+
+    pub fn herdr(&self, herdr: Herdr) {
+        self.records().herdr = herdr;
+        self.0.changed.send_replace(());
+    }
+
+    pub fn goes_offline(&self) {
+        self.replies(Reply::Offline);
+        self.0.changed.send_replace(());
+    }
+
+    pub fn comes_back(&self) {
+        self.replies(Reply::AskForApproval);
+    }
+
+    pub fn removes_every_device(&self) {
+        self.records().tokens.clear();
+        self.0.changed.send_replace(());
+    }
+
+    pub fn lines(&self) -> usize {
+        self.records().lines
     }
 
     pub fn requests(&self) -> usize {
@@ -158,8 +262,10 @@ impl FakeHost {
                 self.pair(app, request.commitment?, reply).await
             }
             Frame::Auth(token) => {
-                assert_eq!(token, TOKEN);
-                self.revoke(app).await
+                self.records().lines += 1;
+                let ended = self.talk(app, &token).await;
+                self.records().lines -= 1;
+                ended
             }
             _ => None,
         }
@@ -222,9 +328,18 @@ impl FakeHost {
             Decision::Deny => app.status(PairingStatus::Denied).await,
             Decision::Expire => app.status(PairingStatus::Expired).await,
             Decision::Approve => {
-                self.records().devices += 1;
+                let device_token = {
+                    let mut records = self.records();
+                    records.approved += 1;
+                    let token = match records.approved {
+                        1 => TOKEN.to_owned(),
+                        number => format!("{TOKEN}-{number}"),
+                    };
+                    records.tokens.push(token.clone());
+                    token
+                };
                 app.status(PairingStatus::ApprovedWithToken {
-                    device_token: TOKEN.into(),
+                    device_token,
                     app_key: Some(APP_KEY.into()),
                 })
                 .await
@@ -232,48 +347,148 @@ impl FakeHost {
         }
     }
 
-    async fn revoke(self, mut app: App) -> Option<()> {
+    async fn talk(&self, mut app: App, token: &str) -> Option<()> {
+        let mut changed = self.0.changed.subscribe();
         let Frame::Resume(_) = app.receive().await? else {
             return None;
         };
+        if !self.knows(token) {
+            return app.close().await;
+        }
         app.send(Frame::ResumeReply(reply_json(false, 0))).await?;
-        let hello = app.request().await?;
-        app.say(
-            1,
-            json!({
-                "type": "welcome", "request_id": hello["request_id"], "protocol_version": 1,
-                "host_service_version": "0.30.0", "read_only": false, "features": [],
+        let mut seq = 0;
+        let mut streams = Vec::new();
+        loop {
+            let messages = tokio::select! {
+                frame = app.receive() => match frame? {
+                    Frame::Sequenced { text, .. } => {
+                        let asked: Value = serde_json::from_str(&text).ok()?;
+                        if asked["type"] == "events.subscribe" {
+                            streams.push(asked["stream_id"].clone());
+                        }
+                        vec![self.answer(&asked, token)]
+                    }
+                    Frame::Close { .. } => return None,
+                    _ => vec![],
+                },
+                _ = changed.changed() => {
+                    if self.records().reply == Reply::Offline {
+                        return None;
+                    }
+                    if !self.knows(token) {
+                        return app.close().await;
+                    }
+                    streams.iter().map(|stream| json!({
+                        "type": "events.event", "stream_id": stream,
+                        "event": "pane_agent_status_changed", "data": "{}",
+                    })).collect()
+                }
+            };
+            for message in messages {
+                seq += 1;
+                app.say(seq, message).await?;
+            }
+        }
+    }
+
+    fn knows(&self, token: &str) -> bool {
+        self.records().tokens.iter().any(|known| known == token)
+    }
+
+    fn answer(&self, asked: &Value, token: &str) -> Value {
+        let mut records = self.records();
+        let mut answer = match asked["type"].as_str().unwrap_or_default() {
+            "hello" => json!({
+                "type": "welcome", "protocol_version": 1, "host_service_version": "0.30.0",
+                "read_only": false, "features": ["conversation_channel"],
                 "herdr": {"version": "0.9.5", "protocol": 1, "capabilities": []},
             }),
-        )
-        .await?;
-        let asked = app.request().await?;
-        assert_eq!(asked["type"], "device.revoke_self");
-        self.records().devices -= 1;
-        let id = &asked["request_id"];
-        app.say(
-            2,
-            json!({"type": "device.revoke_self.result", "request_id": id, "device_id": "d"}),
-        )
-        .await?;
-        while app.receive().await.is_some() {}
-        None
+            "device.revoke_self" => {
+                records.tokens.retain(|known| known != token);
+                json!({"type": "device.revoke_self.result", "device_id": "d"})
+            }
+            "agents.list" => agents(&records),
+            "events.subscribe" => {
+                json!({"type": "events.subscribe.result", "stream_id": asked["stream_id"]})
+            }
+            "transcript.locate" => json!({
+                "type": "transcript.locate.result", "path": asked["session"]["value"], "size": 1,
+            }),
+            "conversation.previews" => {
+                let entries = asked["entries"].as_array().into_iter().flatten();
+                let previews: Vec<Value> = entries
+                    .filter_map(|entry| preview(&records.chats, entry))
+                    .collect();
+                json!({"type": "conversation.previews.result", "previews": previews})
+            }
+            _ => json!({"type": "error", "code": "invalid_message", "message": "?"}),
+        };
+        answer["request_id"] = asked["request_id"].clone();
+        answer
     }
 }
 
-impl Connector for FakeHost {
+fn agents(records: &Records) -> Value {
+    let state = match records.herdr {
+        Herdr::Running => None,
+        Herdr::NotInstalled => Some("not_installed"),
+        Herdr::NotRunning => Some("not_running"),
+    };
+    if let Some(state) = state {
+        return json!({
+            "type": "error", "code": "herdr_unavailable", "message": "?", "herdr_state": state,
+        });
+    }
+    let chats = &records.chats;
+    let workspaces: Vec<Value> = chats
+        .iter()
+        .map(|chat| json!({"workspace_id": chat.workspace, "label": chat.workspace}))
+        .collect();
+    let tabs: Vec<Value> = chats
+        .iter()
+        .map(|chat| json!({"tab_id": chat.tab, "workspace_id": chat.workspace, "label": chat.name}))
+        .collect();
+    let agents: Vec<Value> = chats
+        .iter()
+        .map(|chat| {
+            json!({
+                "pane_id": chat.pane, "workspace_id": chat.workspace, "tab_id": chat.tab,
+                "status": chat.status, "agent": chat.agent,
+                "session": {
+                    "source": format!("herdr:{}", chat.agent), "agent": chat.agent,
+                    "kind": "id", "value": chat.conversation,
+                },
+            })
+        })
+        .collect();
+    json!({
+        "type": "agents.list.result", "workspaces": workspaces, "tabs": tabs, "agents": agents,
+    })
+}
+
+fn preview(chats: &[FakeChat], entry: &Value) -> Option<Value> {
+    let chat = chats
+        .iter()
+        .find(|chat| chat.conversation == entry["path"])?;
+    let (text, at) = chat.last.as_ref()?;
+    Some(json!({
+        "key": entry["key"], "change": "whole", "version": format!("{text}{at}"),
+        "text": text, "date": at, "is_from_user": false,
+    }))
+}
+
+impl Connector for Relay {
     fn connect(&self, dial: Dial) -> BoxFuture<'_, Result<Wire, DialError>> {
-        assert_eq!(
-            (dial.relay_url.as_str(), dial.room.as_str()),
-            ("https://relay.example", ROOM)
-        );
+        assert_eq!(dial.relay_url, "https://relay.example");
+        let hosts = self.0.lock().expect("主機");
+        let host = hosts.iter().find(|host| host.0.room == dial.room);
+        let host = host.expect("房間裡有主機").clone();
         assert!([PAIRING_KEY, APP_KEY].contains(&dial.app_key.as_str()));
         let reply = {
-            let mut records = self.records();
+            let mut records = host.records();
             records.dials += 1;
             records.reply
         };
-        let host = self.clone();
         Box::pin(async move {
             if let Reply::Unreachable(error) = reply {
                 return Err(error);
@@ -377,11 +592,13 @@ impl App {
         }
     }
 
-    async fn request(&mut self) -> Option<Value> {
-        match self.receive().await? {
-            Frame::Sequenced { text, .. } => serde_json::from_str(&text).ok(),
-            _ => None,
-        }
+    async fn close(&mut self) -> Option<()> {
+        let reason = String::new();
+        self.send(Frame::Close {
+            code: UNAUTHORIZED_CLOSE_CODE,
+            reason,
+        })
+        .await
     }
 }
 
@@ -390,8 +607,8 @@ fn noise() -> Builder<'static> {
     Builder::new(name.parse().expect("協定參數"))
 }
 
-fn link(fingerprint: &str) -> String {
-    let relay = (ROOM, fingerprint, "https://relay.example", PAIRING_KEY);
+fn link(room: &str, fingerprint: &str) -> String {
+    let relay = (room, fingerprint, "https://relay.example", PAIRING_KEY);
     pair_link("purrdr", "", "K7QM-2XPA", Some(relay))
 }
 

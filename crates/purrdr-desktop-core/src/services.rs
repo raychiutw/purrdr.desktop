@@ -6,8 +6,9 @@ use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::spawn_blocking;
 
-use crate::hosts::{HostId, HostStatus, PairingFailure, PairingLink, VerificationCode};
+use crate::hosts::{HostId, PairingFailure, PairingLink, VerificationCode};
 use crate::secrets::{SecretStore, SecretStoreFailed, SystemSecretStore};
+use crate::watch::News;
 
 const UNNAMED_COMPUTER: &str = "Computer";
 const WORKERS: usize = 2;
@@ -81,9 +82,9 @@ impl Updates {
 
 pub(crate) enum Event {
     Pairing(u64, Progress),
-    Checked(HostId, HostStatus),
+    Watched(HostId, u64, News),
     Removed(HostId, Result<StillOnHost, SecretStoreFailed>),
-    LeftBehind,
+    LeftBehind(Option<HostId>),
 }
 
 pub(crate) enum Progress {
@@ -91,6 +92,7 @@ pub(crate) enum Progress {
     WaitingForApproval(VerificationCode),
     Saving,
     Saved(HostId),
+    Replaced(HostId),
     Failed(PairingFailure),
 }
 
@@ -107,25 +109,17 @@ impl Reporter {
 
 #[derive(Clone)]
 pub(crate) struct Reach {
-    client: Arc<Client>,
+    pub client: Arc<Client>,
     secrets: Arc<dyn SecretStore>,
     device_name: Arc<str>,
 }
 
 impl Reach {
-    pub async fn check(self, host: HostId, reporter: Reporter) {
-        let status = match self.load(&host).await {
-            Ok(Some(_)) => HostStatus::Ready,
-            Ok(None) => HostStatus::CredentialsMissing,
-            Err(SecretStoreFailed) => HostStatus::CredentialsUnreadable,
-        };
-        reporter.report(Event::Checked(host, status));
-    }
-
     pub async fn pair(
         self,
         attempt: u64,
         link: PairingLink,
+        known: Vec<HostId>,
         mut cancelled: oneshot::Receiver<()>,
         reporter: Reporter,
     ) {
@@ -146,7 +140,7 @@ impl Reach {
                     if let Some(credentials) = pairing.cancel().await
                         && self.revoke(&credentials).await
                     {
-                        reporter.report(Event::LeftBehind);
+                        reporter.report(Event::LeftBehind(None));
                     }
                     return;
                 }
@@ -163,6 +157,11 @@ impl Reach {
             }
         };
         report(Progress::Saving);
+        if let Some((host, old)) = self.already_known(&credentials, known).await {
+            return self
+                .replace(attempt, host, old, credentials, reporter)
+                .await;
+        }
         match self.save(&host, &credentials).await {
             Ok(()) => report(Progress::Saved(host)),
             Err(SecretStoreFailed) => {
@@ -170,6 +169,46 @@ impl Reach {
                 let _ = self.delete(&host).await;
                 report(Progress::Failed(PairingFailure::NotSaved { left_on_host }));
             }
+        }
+    }
+
+    async fn already_known(
+        &self,
+        credentials: &Credentials,
+        known: Vec<HostId>,
+    ) -> Option<(HostId, Credentials)> {
+        for host in known {
+            if let Ok(Some(saved)) = self.load(&host).await
+                && saved.is_same_host(credentials)
+            {
+                return Some((host, saved));
+            }
+        }
+        None
+    }
+
+    async fn replace(
+        self,
+        attempt: u64,
+        host: HostId,
+        old: Credentials,
+        new: Credentials,
+        reporter: Reporter,
+    ) {
+        let report = |progress| reporter.report(Event::Pairing(attempt, progress));
+        let unused = if let Err(error) = self.client.connect(&new).await {
+            report(Progress::Failed(failure(error)));
+            new
+        } else if self.save(&host, &new).await.is_err() {
+            let _ = self.save(&host, &old).await;
+            let left_on_host = self.revoke(&new).await;
+            return report(Progress::Failed(PairingFailure::NotSaved { left_on_host }));
+        } else {
+            report(Progress::Replaced(host.clone()));
+            old
+        };
+        if self.revoke(&unused).await {
+            reporter.report(Event::LeftBehind(Some(host)));
         }
     }
 
@@ -186,7 +225,7 @@ impl Reach {
         let left_on_host = self.revoke_saved(&host).await;
         let _ = self.delete(&host).await;
         if left_on_host {
-            reporter.report(Event::LeftBehind);
+            reporter.report(Event::LeftBehind(None));
         }
     }
 
@@ -223,7 +262,7 @@ impl Reach {
         .await
     }
 
-    async fn load(&self, host: &HostId) -> Result<Option<Credentials>, SecretStoreFailed> {
+    pub async fn load(&self, host: &HostId) -> Result<Option<Credentials>, SecretStoreFailed> {
         let secret = self
             .secrets(host, |secrets, name| secrets.load(name))
             .await?;

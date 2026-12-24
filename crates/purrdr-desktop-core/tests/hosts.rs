@@ -1,131 +1,15 @@
+mod support;
+
 use std::fs;
 use std::sync::atomic::Ordering::SeqCst;
 
 use purrdr_desktop_core::{
-    Action, AddingHost, Desktop, HostStatus, LeftOnHost, PairingFailure, PairingLink, Update,
-    Updates,
+    Action, AddingHost, HostStatus, HostTrouble, LeftOnHost, PairingFailure, PairingLink,
 };
 use purrdr_desktop_testing::{
-    APP_KEY, Computer, DialError, FailureReason, PAIRING_KEY, Reply, TOKEN,
+    APP_KEY, DialError, FailureReason, FakeChat, PAIRING_KEY, Reply, TOKEN,
 };
-
-struct Running {
-    computer: Computer,
-    desktop: Desktop,
-    updates: Updates,
-}
-
-impl Running {
-    fn new() -> Self {
-        Self::on(Computer::new())
-    }
-
-    fn on(computer: Computer) -> Self {
-        let mut desktop = computer.open("en-US");
-        let updates = desktop.take_updates().expect("更新");
-        let mut running = Self {
-            computer,
-            desktop,
-            updates,
-        };
-        running.settle();
-        running
-    }
-
-    fn with_a_host() -> Self {
-        let mut running = Self::new();
-        running.pair();
-        running.computer.host.approve();
-        running.settle();
-        running.apply(Action::FinishAddingHost {
-            name: "Studio Mac".into(),
-        });
-        assert_eq!(running.names(), ["Studio Mac"]);
-        running
-    }
-
-    fn reopen(self) -> Self {
-        drop(self.desktop);
-        Self::on(self.computer)
-    }
-
-    fn apply(&mut self, action: Action) {
-        self.desktop.apply(action);
-        self.settle();
-    }
-
-    fn settle(&mut self) {
-        self.computer.settle();
-        self.take_in();
-    }
-
-    fn finish_retries(&mut self) {
-        self.computer.finish_retries();
-        self.take_in();
-    }
-
-    fn take_in(&mut self) {
-        while let Some(update) = ready(&mut self.updates) {
-            self.desktop.receive(update);
-            self.computer.settle();
-        }
-    }
-
-    fn pair(&mut self) {
-        let link = self.computer.host.link();
-        self.pair_with(&link);
-    }
-
-    fn pair_with(&mut self, link: &str) {
-        self.apply(Action::AddHost);
-        self.apply(Action::PairHost(PairingLink::new(link)));
-    }
-
-    fn adding(&self) -> Option<&AddingHost> {
-        self.desktop.state().adding_host.as_ref()
-    }
-
-    fn shown_code(&self) -> Option<&str> {
-        match self.adding() {
-            Some(AddingHost::WaitingForApproval(code)) => Some(code.digits()),
-            _ => None,
-        }
-    }
-
-    fn failure(&self) -> PairingFailure {
-        match self.adding() {
-            Some(AddingHost::Failed(failure)) => *failure,
-            other => panic!("應該失敗:{other:?}"),
-        }
-    }
-
-    fn names(&self) -> Vec<&str> {
-        let hosts = &self.desktop.state().hosts;
-        hosts.iter().map(|host| host.name.as_str()).collect()
-    }
-
-    fn status(&self) -> HostStatus {
-        self.desktop.state().hosts[0].status
-    }
-
-    fn remove_first(&mut self) {
-        let host = self.desktop.state().hosts[0].id.clone();
-        self.apply(Action::RemoveHost(host));
-    }
-
-    fn settings(&self) -> String {
-        fs::read_to_string(self.computer.settings_file()).unwrap_or_default()
-    }
-}
-
-fn ready(updates: &mut Updates) -> Option<Update> {
-    use std::task::{Context, Poll, Waker};
-    let next = std::pin::pin!(updates.next());
-    match next.poll(&mut Context::from_waker(Waker::noop())) {
-        Poll::Ready(update) => update,
-        Poll::Pending => None,
-    }
-}
+use support::Running;
 
 #[test]
 fn an_approved_host_is_kept_after_reopening() {
@@ -152,7 +36,7 @@ fn an_approved_host_is_kept_after_reopening() {
 
     let running = running.reopen();
     assert_eq!(running.names(), ["Studio Mac"]);
-    assert_eq!(running.status(), HostStatus::Ready);
+    assert_eq!(running.status(), HostStatus::Connected);
     assert_eq!(running.computer.host.requests(), 1);
 }
 
@@ -348,10 +232,8 @@ fn a_host_that_cannot_be_written_down_is_undone() {
 fn hosts_get_names_that_can_be_told_apart_and_changed() {
     let mut running = Running::with_a_host();
     for _ in 0..2 {
-        running.pair();
-        running.computer.host.approve();
-        running.settle();
-        running.apply(Action::FinishAddingHost { name: " ".into() });
+        let another = running.computer.another_host();
+        running.add(&another, " ");
     }
     assert_eq!(running.names(), ["Studio Mac", "Host", "Host 2"]);
     let host = running.desktop.state().hosts[1].id.clone();
@@ -451,4 +333,80 @@ fn links_codes_keys_and_tokens_are_never_written_or_printed() {
     ] {
         assert!(!printed.contains(secret), "洩漏了不該出現的內容");
     }
+}
+
+fn pair_again(running: &mut Running) {
+    running.pair();
+    running.computer.host.approve();
+    running.settle();
+}
+
+#[test]
+fn pairing_the_same_host_again_replaces_its_sign_in() {
+    let mut running = Running::with_a_host();
+    let id = running.state().hosts[0].id.clone();
+    let host = running.computer.host.clone();
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    running.settle();
+    running.apply(Action::TogglePin(running.key("Refund retries")));
+
+    pair_again(&mut running);
+    assert_eq!(running.adding(), Some(&AddingHost::AlreadyHere(id.clone())));
+    running.apply(Action::FinishAddingHost {
+        name: "Ignored".into(),
+    });
+    assert_eq!(running.names(), ["Studio Mac"]);
+    assert_eq!(running.state().hosts[0].id, id);
+    assert_eq!(host.tokens(), [format!("{TOKEN}-2")]);
+    assert_eq!(running.computer.secrets.count(), 1);
+    assert_eq!(running.status(), HostStatus::Connected);
+    assert_eq!(host.lines(), 1);
+    assert_eq!(running.pinned_names(), ["Refund retries"]);
+    assert_eq!(running.reopen().status(), HostStatus::Connected);
+}
+
+#[test]
+fn pairing_again_brings_back_a_host_that_removed_this_computer() {
+    let mut running = Running::with_a_host();
+    running.computer.host.removes_every_device();
+    running.settle();
+    assert_eq!(running.status(), HostStatus::Troubled(HostTrouble::Removed));
+    pair_again(&mut running);
+    assert_eq!(running.names(), ["Studio Mac"]);
+    assert_eq!(running.status(), HostStatus::Connected);
+}
+
+#[test]
+fn the_old_sign_in_stays_when_the_new_one_does_not_work() {
+    let mut running = Running::with_a_host();
+    let host = running.computer.host.clone();
+    running.pair();
+    host.replies(Reply::Offline);
+    host.approve();
+    running.finish_retries();
+    assert_eq!(running.failure(), PairingFailure::HostOffline);
+    assert!(host.tokens().contains(&TOKEN.to_owned()));
+    host.comes_back();
+    let running = running.reopen();
+    assert_eq!(running.names(), ["Studio Mac"]);
+    assert_eq!(running.status(), HostStatus::Connected);
+}
+
+#[test]
+fn the_old_sign_in_stays_when_the_new_one_cannot_be_saved() {
+    let mut running = Running::with_a_host();
+    let host = running.computer.host.clone();
+    running.pair();
+    running.computer.secrets.cannot_save.store(true, SeqCst);
+    host.approve();
+    running.settle();
+    assert_eq!(
+        running.failure(),
+        PairingFailure::NotSaved {
+            left_on_host: false
+        }
+    );
+    assert_eq!(host.tokens(), [TOKEN]);
+    let running = running.reopen();
+    assert_eq!(running.status(), HostStatus::Connected);
 }

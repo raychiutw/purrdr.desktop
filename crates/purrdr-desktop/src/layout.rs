@@ -13,12 +13,26 @@ pub const TITLE_BAR_START: Pixels = if cfg!(target_os = "macos") {
 };
 pub const TITLE_BAR_END: Pixels = px(10.);
 pub const TRAFFIC_LIGHTS: Point<Pixels> = point(px(18.), px(18.));
+pub const TITLE_INSET: Pixels = px(20.);
 pub const CONTROL_SIZE: Pixels = px(28.);
 
 pub const SIDEBAR_INSET: Pixels = px(8.);
-pub const SIDEBAR_NOTE_TOP: Pixels = px(68.);
 pub const SIDEBAR_ROW_HEIGHT: Pixels = px(30.);
 pub const SETTINGS_SIDEBAR_WIDTH: Pixels = px(192.);
+
+pub const SMALL_TEXT: Pixels = px(11.);
+pub const LAST_MESSAGE_TEXT: Pixels = px(12.);
+pub const CHAT_ROW_HEIGHT: Pixels = px(66.);
+pub const CHAT_ROW_GAP: Pixels = px(11.);
+pub const CHAT_ROW_INSET: Pixels = px(10.);
+pub const AVATAR: Pixels = px(38.);
+pub const PINNED_AVATAR: Pixels = px(48.);
+pub const PINNED_WIDTH: DefiniteLength = relative(1. / 3.);
+pub const PINNED_INSET: Pixels = px(6.);
+pub const BADGE: Pixels = px(16.);
+pub const BADGE_ICON: Pixels = px(12.);
+pub const BADGE_RING: Pixels = px(9.);
+pub const BADGE_TEXT: Pixels = px(10.);
 
 pub const PAGE_INSET: Pixels = px(24.);
 pub const CARD_INSET: Pixels = px(14.);

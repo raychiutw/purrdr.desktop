@@ -23,6 +23,38 @@ macro_rules! texts {
 }
 
 texts! {
+    Yesterday {
+        en: "Yesterday",
+        zh_hant: "昨天",
+    }
+    Monday {
+        en: "Monday",
+        zh_hant: "星期一",
+    }
+    Tuesday {
+        en: "Tuesday",
+        zh_hant: "星期二",
+    }
+    Wednesday {
+        en: "Wednesday",
+        zh_hant: "星期三",
+    }
+    Thursday {
+        en: "Thursday",
+        zh_hant: "星期四",
+    }
+    Friday {
+        en: "Friday",
+        zh_hant: "星期五",
+    }
+    Saturday {
+        en: "Saturday",
+        zh_hant: "星期六",
+    }
+    Sunday {
+        en: "Sunday",
+        zh_hant: "星期日",
+    }
     NoChats {
         en: "Your chats will appear here after you add a host",
         zh_hant: "加入主機後，聊天會出現在這裡",
@@ -351,29 +383,197 @@ texts! {
         en: "Got It",
         zh_hant: "知道了",
     }
-    ChatsWillBeHere {
-        en: "Your chats will appear here",
-        zh_hant: "聊天會出現在這裡",
-    }
     ChatsComeLater {
-        en: "This version can't show chats yet. They will come in a later version.",
-        zh_hant: "這個版本還不能顯示聊天，之後的版本才會加入。",
+        en: "Reading and replying will come in a later version.",
+        zh_hant: "看對話和回覆，之後的版本才會加入。",
+    }
+    SearchChats {
+        en: "Search Chats",
+        zh_hant: "搜尋聊天",
+    }
+    NoResults {
+        en: "No results",
+        zh_hant: "沒有結果",
+    }
+    OneResult {
+        en: "1 result",
+        zh_hant: "1 個結果",
+    }
+    Results {
+        en: "{count} results",
+        zh_hant: "{count} 個結果",
+    }
+    NeedsYou {
+        en: "Needs You",
+        zh_hant: "需要你",
+    }
+    Working {
+        en: "Working",
+        zh_hant: "工作中",
+    }
+    Done {
+        en: "Done",
+        zh_hant: "完成",
+    }
+    Idle {
+        en: "Idle",
+        zh_hant: "閒置",
+    }
+    LoadingChats {
+        en: "Loading your chats…",
+        zh_hant: "正在讀取聊天…",
+    }
+    NoChatsYet {
+        en: "No chats yet. Start an agent in herdr on the host, and it will appear here.",
+        zh_hant: "還沒有聊天。在主機的 herdr 裡開始一個 Agent，就會出現在這裡。",
+    }
+    ChooseAChat {
+        en: "Choose a chat on the left",
+        zh_hant: "從左側選一個聊天",
+    }
+    ChatMenu {
+        en: "Chat",
+        zh_hant: "聊天",
+    }
+    NextChat {
+        en: "Next Chat",
+        zh_hant: "下一個聊天",
+    }
+    PreviousChat {
+        en: "Previous Chat",
+        zh_hant: "上一個聊天",
+    }
+    PinChat {
+        en: "Pin Chat",
+        zh_hant: "釘選聊天",
+    }
+    UnpinChat {
+        en: "Unpin Chat",
+        zh_hant: "取消釘選聊天",
+    }
+    Pin {
+        en: "Pin",
+        zh_hant: "釘選",
+    }
+    Unpin {
+        en: "Unpin",
+        zh_hant: "取消釘選",
+    }
+    TryAgain {
+        en: "Try Again",
+        zh_hant: "再試一次",
+    }
+    TryHostAgain {
+        en: "Try {name} again",
+        zh_hant: "再試一次連上 {name}",
+    }
+    HostAlreadyHere {
+        en: "This Host Is Already Here",
+        zh_hant: "這台主機已經加入過了",
+    }
+    SignInUpdated {
+        en: "Its sign-in was updated. The name and your pinned chats stay the same.",
+        zh_hant: "登入資料已經更新。名稱和釘選的聊天都沒有變。",
+    }
+    Connecting {
+        en: "Connecting…",
+        zh_hant: "正在連線…",
+    }
+    Connected {
+        en: "Connected · Through a relay service",
+        zh_hant: "已連線 · 經中繼服務",
+    }
+    Reconnecting {
+        en: "Reconnecting…",
+        zh_hant: "正在重新連線…",
+    }
+    NameReconnecting {
+        en: "Reconnecting to {name}",
+        zh_hant: "{name} 重新連線中",
+    }
+    NameOffline {
+        en: "{name} is offline",
+        zh_hant: "{name} 離線",
+    }
+    NameUnreachable {
+        en: "Can't connect to {name}",
+        zh_hant: "連不上 {name}",
+    }
+    NameNotSignedIn {
+        en: "Can't sign in to {name}",
+        zh_hant: "無法登入 {name}",
+    }
+    NameNeedsUpdate {
+        en: "{name} needs an update",
+        zh_hant: "{name} 需要更新",
+    }
+    NameNeedsHerdr {
+        en: "{name} doesn't have herdr",
+        zh_hant: "{name} 沒有安裝 herdr",
+    }
+    NameHerdrStopped {
+        en: "herdr isn't running on {name}",
+        zh_hant: "{name} 的 herdr 沒有執行",
+    }
+    NameHerdrFailed {
+        en: "herdr isn't responding on {name}",
+        zh_hant: "{name} 的 herdr 沒有回應",
+    }
+    OfflineHelp {
+        en: "Offline. Make sure the host is on, awake, and online.",
+        zh_hant: "離線。請確認主機已開機、沒有睡眠，而且連得上網路。",
+    }
+    RelayUnreachableHelp {
+        en: "Can't reach the relay service. Check this computer's network, or try another one.",
+        zh_hant: "連不上中繼服務。請檢查這台電腦的網路，或換一個網路。",
+    }
+    RelayBusyHelp {
+        en: "The relay service is busy. Wait a few minutes, then try again.",
+        zh_hant: "中繼服務忙碌中。請等幾分鐘再試一次。",
+    }
+    TooManyDevicesHelp {
+        en: "Too many devices are connected to this host. Close Purrdr on another device, then try again.",
+        zh_hant: "連著這台主機的裝置太多了。請先在另一台裝置關掉 Purrdr，再試一次。",
+    }
+    HostBusyHelp {
+        en: "The host is busy. Wait a minute, then try again.",
+        zh_hant: "主機忙碌中。請等一分鐘再試一次。",
+    }
+    RemovedHelp {
+        en: "The host removed this computer. To use it again, add the host again.",
+        zh_hant: "主機已經移除這台電腦。要再使用的話，請再新增一次這台主機。",
+    }
+    TooOldHelp {
+        en: "Purrdr on the host needs an update. On the host, run purrdr update, then try again.",
+        zh_hant: "主機上的 Purrdr 需要更新。請在主機執行 purrdr update，再試一次。",
+    }
+    DifferentHostHelp {
+        en: "A different host answered, so nothing was sent. If you reinstalled the host, remove it here, then add it again.",
+        zh_hant: "回應的是另一台主機，所以沒有送出任何資料。如果你重裝過主機，請在這裡移除它，再新增一次。",
+    }
+    HerdrMissingHelp {
+        en: "Purrdr shows the agents that run in herdr. Install herdr on the host, and your chats will appear here.",
+        zh_hant: "Purrdr 顯示在 herdr 裡執行的 Agent。請在主機安裝 herdr，聊天就會出現在這裡。",
+    }
+    HerdrStoppedHelp {
+        en: "Open herdr on the host, and your chats will appear here.",
+        zh_hant: "請在主機開啟 herdr，聊天就會出現在這裡。",
+    }
+    HerdrFailedHelp {
+        en: "Restart herdr on the host, then try again.",
+        zh_hant: "請在主機重新啟動 herdr，再試一次。",
+    }
+    UnknownTroubleHelp {
+        en: "The connection failed and the reason isn't known. Purrdr will keep trying.",
+        zh_hant: "連線失敗，原因不明。Purrdr 會繼續試。",
     }
     NoHostsYet {
         en: "No hosts yet.",
         zh_hant: "還沒有主機。",
     }
-    CheckingHost {
-        en: "Checking…",
-        zh_hant: "正在檢查…",
-    }
-    ThroughRelay {
-        en: "Through a relay service",
-        zh_hant: "經中繼服務",
-    }
     CredentialsUnreadable {
-        en: "Can't read the sign-in for this host. Unlock your system's password storage, then open Purrdr again.",
-        zh_hant: "讀不到這台主機的登入資料。請解鎖系統的密碼儲存區，再重新開啟 Purrdr。",
+        en: "Can't read the sign-in for this host. Unlock your system's password storage, then try again.",
+        zh_hant: "讀不到這台主機的登入資料。請解鎖系統的密碼儲存區，再試一次。",
     }
     CredentialsMissing {
         en: "The sign-in for this host is gone. Remove the host, then add it again.",

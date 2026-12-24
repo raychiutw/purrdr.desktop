@@ -8,6 +8,8 @@ fn the_paw_and_every_icon_on_screen_can_be_loaded() {
         "icons/contrast.svg",
         "icons/monitor.svg",
         "icons/copy.svg",
+        "icons/search.svg",
+        "icons/loader-circle.svg",
         "icons/check.svg",
         "icons/triangle-alert.svg",
         "icons/loader.svg",

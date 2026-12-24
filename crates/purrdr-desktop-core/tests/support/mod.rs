@@ -1,0 +1,175 @@
+#![allow(dead_code)]
+
+use std::fs;
+use std::time::Duration;
+
+use purrdr_desktop_core::{
+    Action, AddingHost, Chat, ChatKey, Content, Desktop, HostId, HostStatus, PairingFailure,
+    PairingLink, State, Update, Updates,
+};
+use purrdr_desktop_testing::{Computer, FakeHost};
+
+pub struct Running {
+    pub computer: Computer,
+    pub desktop: Desktop,
+    updates: Updates,
+}
+
+impl Running {
+    pub fn new() -> Self {
+        Self::on(Computer::new())
+    }
+
+    pub fn on(computer: Computer) -> Self {
+        let mut desktop = computer.open("en-US");
+        let updates = desktop.take_updates().expect("更新");
+        let mut running = Self {
+            computer,
+            desktop,
+            updates,
+        };
+        running.settle();
+        running
+    }
+
+    pub fn with_a_host() -> Self {
+        let mut running = Self::new();
+        running.pair();
+        running.computer.host.approve();
+        running.settle();
+        running.apply(Action::FinishAddingHost {
+            name: "Studio Mac".into(),
+        });
+        assert_eq!(running.names(), ["Studio Mac"]);
+        running
+    }
+
+    pub fn reopen(self) -> Self {
+        drop(self.desktop);
+        Self::on(self.computer)
+    }
+
+    pub fn apply(&mut self, action: Action) {
+        self.desktop.apply(action);
+        self.settle();
+    }
+
+    pub fn settle(&mut self) {
+        self.computer.settle();
+        self.take_in();
+    }
+
+    pub fn wait(&mut self, seconds: u64) {
+        self.computer.wait(Duration::from_secs(seconds));
+        self.take_in();
+    }
+
+    pub fn finish_retries(&mut self) {
+        self.computer.finish_retries();
+        self.take_in();
+    }
+
+    pub fn take_in(&mut self) {
+        while let Some(update) = ready(&mut self.updates) {
+            self.desktop.receive(update);
+            self.computer.settle();
+        }
+    }
+
+    pub fn pair(&mut self) {
+        let link = self.computer.host.link();
+        self.pair_with(&link);
+    }
+
+    pub fn pair_with(&mut self, link: &str) {
+        self.apply(Action::AddHost);
+        self.apply(Action::PairHost(PairingLink::new(link)));
+    }
+
+    pub fn adding(&self) -> Option<&AddingHost> {
+        self.desktop.state().adding_host.as_ref()
+    }
+
+    pub fn shown_code(&self) -> Option<&str> {
+        match self.adding() {
+            Some(AddingHost::WaitingForApproval(code)) => Some(code.digits()),
+            _ => None,
+        }
+    }
+
+    pub fn failure(&self) -> PairingFailure {
+        match self.adding() {
+            Some(AddingHost::Failed(failure)) => *failure,
+            other => panic!("應該失敗:{other:?}"),
+        }
+    }
+
+    pub fn add(&mut self, host: &FakeHost, name: &str) -> HostId {
+        self.pair_with(&host.link());
+        host.approve();
+        self.settle();
+        self.apply(Action::FinishAddingHost { name: name.into() });
+        self.state().hosts.last().expect("主機").id.clone()
+    }
+
+    pub fn state(&self) -> &State {
+        self.desktop.state()
+    }
+
+    pub fn chats(&self) -> Vec<&Chat> {
+        self.state().listed_chats()
+    }
+
+    pub fn chat_names(&self) -> Vec<&str> {
+        called(self.chats())
+    }
+
+    pub fn pinned_names(&self) -> Vec<&str> {
+        called(self.state().pinned_chats())
+    }
+
+    pub fn key(&self, name: &str) -> ChatKey {
+        let state = self.state();
+        let mut chats = state.pinned_chats().into_iter().chain(state.listed_chats());
+        let chat = chats.find(|chat| chat.name == name);
+        chat.expect("聊天在列表裡").key.clone()
+    }
+
+    pub fn opened(&self) -> Option<&str> {
+        match self.state().content() {
+            Content::Chat(chat) => Some(&chat.name),
+            _ => None,
+        }
+    }
+
+    pub fn names(&self) -> Vec<&str> {
+        let hosts = &self.desktop.state().hosts;
+        hosts.iter().map(|host| host.name.as_str()).collect()
+    }
+
+    pub fn status(&self) -> HostStatus {
+        self.desktop.state().hosts[0].status
+    }
+
+    pub fn remove_first(&mut self) {
+        let host = self.desktop.state().hosts[0].id.clone();
+        self.apply(Action::RemoveHost(host));
+    }
+
+    pub fn settings(&self) -> String {
+        fs::read_to_string(self.computer.settings_file()).unwrap_or_default()
+    }
+}
+
+fn called(chats: Vec<&Chat>) -> Vec<&str> {
+    chats.into_iter().map(|chat| chat.name.as_str()).collect()
+}
+
+fn ready(updates: &mut Updates) -> Option<Update> {
+    use std::task::{Context, Poll, Waker};
+    let next = std::pin::pin!(updates.next());
+    match next.poll(&mut Context::from_waker(Waker::noop())) {
+        Poll::Ready(update) => update,
+        Poll::Pending => None,
+    }
+}
