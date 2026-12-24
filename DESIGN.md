@@ -32,6 +32,11 @@
 - 外觀可跟隨系統、淺色或深色,立即生效。
 - 增加對比:macOS 開啟「增加對比」時用色票的高對比值,從系統設定切回 Purrdr 時更新。Windows、Linux 還讀不到這個設定。
 
+## App 圖示
+
+- 貓掌、白到暖灰的底色都和 iOS App 的圖示相同(purrdr.ios `src/App/Purrdr/AppIcon.icon`),只有一種外觀。iOS 改圖示時,這裡的貓掌與 `crates/purrdr-desktop-icons` 的底色要一起改。
+- macOS 的底板四周留白、圓角照系統圖示的比例;Windows、Linux 的底板幾乎佔滿。
+
 ## 尺寸
 
 字級、間距、圓角、標題列高度與視窗大小集中在 `crates/purrdr-desktop/src/layout.rs`;側欄、側欄列、標題列、卡片與文字樣式集中在 `parts.rs`。畫面不自己寫數字。視窗與側欄寬度的規則(多寬算兩欄、可調範圍)在核心。
