@@ -30,6 +30,10 @@ impl ChatKey {
     pub fn host(&self) -> &HostId {
         &self.host
     }
+
+    pub(crate) fn is(&self, chat: &relay::Chat) -> bool {
+        chat.tab.as_str() == self.tab
+    }
 }
 
 impl fmt::Display for ChatKey {
@@ -199,6 +203,15 @@ pub(crate) fn in_order(chats: &mut [Chat]) {
             Reverse(chat.last_active),
         )
     });
+}
+
+pub fn told_moment(at: Timestamp, now: &ZonedDateTime, language: Language) -> String {
+    let zoned = at.to_zoned_datetime(now.time_zone().clone());
+    let day = match zoned.date() == now.date() {
+        true => Text::Today.in_language(language).to_owned(),
+        false => told_time(at, now, language),
+    };
+    format!("{day} {:02}:{:02}", zoned.hour(), zoned.minute())
 }
 
 pub fn told_time(at: Timestamp, now: &ZonedDateTime, language: Language) -> String {

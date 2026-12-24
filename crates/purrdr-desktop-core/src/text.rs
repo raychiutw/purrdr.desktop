@@ -23,6 +23,10 @@ macro_rules! texts {
 }
 
 texts! {
+    Today {
+        en: "Today",
+        zh_hant: "今天",
+    }
     Yesterday {
         en: "Yesterday",
         zh_hant: "昨天",
@@ -618,5 +622,61 @@ texts! {
     WhatRemovingDoes {
         en: "This computer will no longer be able to connect to it. If the host is offline, it may still list this computer.",
         zh_hant: "這台電腦將不能再連上它。如果主機離線，主機的裝置清單可能還會留著這台電腦。",
+    }
+    YouStoppedTheAgent {
+        en: "You stopped the agent",
+        zh_hant: "你停止了 Agent",
+    }
+    StepNotRun {
+        en: "You interrupted, so this step didn't run",
+        zh_hant: "你中斷了，這個步驟沒有執行",
+    }
+    NotUnderstood {
+        en: "This version of Purrdr can't show this part yet",
+        zh_hant: "這個版本的 Purrdr 還不能顯示這段內容",
+    }
+    ImageCount {
+        en: "Images: {count}",
+        zh_hant: "圖片 {count} 張",
+    }
+    UsedSkill {
+        en: "Skill: {name}",
+        zh_hant: "使用技能：{name}",
+    }
+    ReportFrom {
+        en: "Report from {name}",
+        zh_hant: "{name} 的報告",
+    }
+    HandedOff {
+        en: "Handed to another agent",
+        zh_hant: "交給另一個 Agent",
+    }
+    Thinking {
+        en: "Thinking",
+        zh_hant: "思考",
+    }
+    Command {
+        en: "Command",
+        zh_hant: "指令",
+    }
+    BackgroundWork {
+        en: "Background work",
+        zh_hant: "背景工作",
+    }
+    StepResult {
+        en: "Result",
+        zh_hant: "結果",
+    }
+    CreatedFile {
+        en: "Created a file",
+        zh_hant: "建立檔案",
+    }
+    ChangedFile {
+        en: "Changed a file",
+        zh_hant: "修改檔案",
+    }
+    Image {
+        en: "Image",
+        zh_hant: "圖片",
     }
 }

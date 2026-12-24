@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::chats::ChatKey;
 use crate::hosts::Host;
-use crate::{LanguageChoice, WindowPlacement};
+use crate::{LanguageChoice, Place, WindowPlacement};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -40,6 +40,7 @@ pub(crate) struct Settings {
     pub hosts: Vec<Host>,
     pub pinned_chats: Vec<ChatKey>,
     pub open_chat: Option<ChatKey>,
+    pub place: Option<Place>,
 }
 
 impl Settings {
@@ -58,6 +59,7 @@ impl Settings {
             hosts: take_each(&mut values, "hosts"),
             pinned_chats: take_each(&mut values, "pinned_chats"),
             open_chat: take(&mut values, "open_chat"),
+            place: take(&mut values, "place"),
         }
     }
 

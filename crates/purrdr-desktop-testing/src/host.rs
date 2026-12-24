@@ -17,6 +17,8 @@ use serde_json::{Value, json};
 use snow::{Builder, TransportState};
 use tokio::sync::{mpsc, watch};
 
+use crate::conversation::{Conversations, FakeMessage, Reading};
+
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const APP_KEY: &str = "b0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const TOKEN: &str = "made-up-device-token";
@@ -61,7 +63,7 @@ impl FakeChat {
             workspace: "payments".into(),
             agent: "claude".into(),
             status: "idle",
-            conversation: format!("{tab}-conversation"),
+            conversation: conversation(tab),
             last: None,
         }
     }
@@ -98,6 +100,9 @@ struct Records {
     approved: usize,
     herdr: Herdr,
     chats: Vec<FakeChat>,
+    conversations: Conversations,
+    reads_conversations: bool,
+    reading_now: usize,
     lines: usize,
     requests: usize,
     waiting: bool,
@@ -151,6 +156,9 @@ impl FakeHost {
                 approved: 0,
                 herdr: Herdr::Running,
                 chats: Vec::new(),
+                conversations: Conversations::default(),
+                reads_conversations: true,
+                reading_now: 0,
                 lines: 0,
                 requests: 0,
                 waiting: false,
@@ -192,6 +200,28 @@ impl FakeHost {
     pub fn shows(&self, chats: impl IntoIterator<Item = FakeChat>) {
         self.records().chats = chats.into_iter().collect();
         self.0.changed.send_replace(());
+    }
+
+    pub fn writes(&self, tab: &str, messages: impl IntoIterator<Item = FakeMessage>) {
+        let conversation = conversation(tab);
+        self.records().conversations.write(&conversation, messages);
+        self.0.changed.send_replace(());
+    }
+
+    pub fn rewrites(&self, tab: &str, messages: impl IntoIterator<Item = FakeMessage>) {
+        let conversation = conversation(tab);
+        self.records()
+            .conversations
+            .rewrite(&conversation, messages);
+        self.0.changed.send_replace(());
+    }
+
+    pub fn cannot_read_conversations(&self) {
+        self.records().reads_conversations = false;
+    }
+
+    pub fn open_conversations(&self) -> usize {
+        self.records().reading_now
     }
 
     pub fn herdr(&self, herdr: Herdr) {
@@ -358,7 +388,9 @@ impl FakeHost {
         app.send(Frame::ResumeReply(reply_json(false, 0))).await?;
         let mut seq = 0;
         let mut streams = Vec::new();
+        let mut readings: Vec<Reading> = Vec::new();
         loop {
+            self.records().reading_now = readings.len();
             let messages = tokio::select! {
                 frame = app.receive() => match frame? {
                     Frame::Sequenced { text, .. } => {
@@ -366,7 +398,10 @@ impl FakeHost {
                         if asked["type"] == "events.subscribe" {
                             streams.push(asked["stream_id"].clone());
                         }
-                        vec![self.answer(&asked, token)]
+                        readings.retain(|reading| {
+                            asked["type"] != "conversation.close" || !reading.is_closed_by(&asked)
+                        });
+                        vec![self.answer(&asked, token, &mut readings)]
                     }
                     Frame::Close { .. } => return None,
                     _ => vec![],
@@ -378,10 +413,14 @@ impl FakeHost {
                     if !self.knows(token) {
                         return app.close().await;
                     }
-                    streams.iter().map(|stream| json!({
+                    let conversations = &self.records().conversations;
+                    let events = streams.iter().map(|stream| json!({
                         "type": "events.event", "stream_id": stream,
                         "event": "pane_agent_status_changed", "data": "{}",
-                    })).collect()
+                    }));
+                    let read = readings.iter_mut();
+                    let news = read.filter_map(|reading| conversations.news(reading));
+                    events.chain(news).collect()
                 }
             };
             for message in messages {
@@ -395,12 +434,23 @@ impl FakeHost {
         self.records().tokens.iter().any(|known| known == token)
     }
 
-    fn answer(&self, asked: &Value, token: &str) -> Value {
+    fn answer(&self, asked: &Value, token: &str, readings: &mut Vec<Reading>) -> Value {
         let mut records = self.records();
+        let features: &[&str] = match records.reads_conversations {
+            true => &["conversation_channel"],
+            false => &[],
+        };
         let mut answer = match asked["type"].as_str().unwrap_or_default() {
+            "conversation.open" => {
+                let (answer, reading) = records.conversations.open(asked);
+                readings.extend(reading);
+                answer
+            }
+            "conversation.older" => records.conversations.older(asked),
+            "conversation.close" => json!({"type": "conversation.close.result"}),
             "hello" => json!({
                 "type": "welcome", "protocol_version": 1, "host_service_version": "0.30.0",
-                "read_only": false, "features": ["conversation_channel"],
+                "read_only": false, "features": features,
                 "herdr": {"version": "0.9.5", "protocol": 1, "capabilities": []},
             }),
             "device.revoke_self" => {
@@ -426,6 +476,10 @@ impl FakeHost {
         answer["request_id"] = asked["request_id"].clone();
         answer
     }
+}
+
+fn conversation(tab: &str) -> String {
+    format!("{tab}-conversation")
 }
 
 fn agents(records: &Records) -> Value {
