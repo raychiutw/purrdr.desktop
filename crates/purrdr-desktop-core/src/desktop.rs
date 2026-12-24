@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::{Range, RangeInclusive};
 use std::path::PathBuf;
 use std::sync::Weak;
@@ -46,7 +46,7 @@ pub enum Action {
     RenameHost(HostId, String),
     RemoveHost(HostId),
     TryHostAgain(HostId),
-    SearchChats(String),
+    SearchChats(Typed),
     TogglePin(ChatKey),
     OpenChat(ChatKey),
     OpenSelectedChat,
@@ -87,7 +87,8 @@ pub struct State {
     pub adding_host: Option<AddingHost>,
     pub left_on_host: Option<LeftOnHost>,
     chats: Vec<Chat>,
-    search: String,
+    search: Typed,
+    hosts_read: HashSet<HostId>,
     pinned: Vec<ChatKey>,
     selected: Option<ChatKey>,
     conversation: Conversation,
@@ -106,21 +107,21 @@ pub struct State {
 
 impl State {
     pub fn is_searching(&self) -> bool {
-        !self.search.trim().is_empty()
+        !self.search().trim().is_empty()
     }
 
     pub fn search(&self) -> &str {
-        &self.search
+        self.search.text()
     }
 
     pub fn found_in(&self, name: &str) -> Vec<Range<usize>> {
-        found(&self.search, name)
+        found(self.search(), name)
     }
 
     pub fn listed_chats(&self) -> Vec<&Chat> {
         let chats = self.chats.iter();
         if self.is_searching() {
-            return chats.filter(|chat| chat.matches(&self.search)).collect();
+            return chats.filter(|chat| chat.matches(self.search())).collect();
         }
         chats.filter(|chat| !self.is_pinned(&chat.key)).collect()
     }
@@ -156,7 +157,9 @@ impl State {
             (Some(adding), _) if !self.guide_behind => Content::Guide(adding),
             _ if self.hosts.is_empty() => Content::NoHost,
             (_, Some(chat)) => Content::Chat(chat),
-            (_, None) => Content::NothingSelected,
+            (_, None) => self
+                .waited_host()
+                .map_or(Content::NothingSelected, Content::Waiting),
         }
     }
 
@@ -186,6 +189,12 @@ impl State {
 
     pub fn look_elsewhere(&self) -> Option<LookElsewhere> {
         self.look_elsewhere
+    }
+
+    fn waited_host(&self) -> Option<&Host> {
+        let host = &self.selected.as_ref()?.host;
+        let mut hosts = self.hosts.iter();
+        hosts.find(|kept| kept.id == *host && !self.hosts_read.contains(host))
     }
 
     fn has_nothing_open(&self) -> bool {
@@ -219,6 +228,7 @@ pub enum Content<'a> {
     NoHost,
     Guide(&'a AddingHost),
     NothingSelected,
+    Waiting(&'a Host),
     Chat(&'a Chat),
 }
 
@@ -278,7 +288,8 @@ impl Desktop {
             adding_host: None,
             left_on_host: None,
             chats: Vec::new(),
-            search: String::new(),
+            search: Typed::default(),
+            hosts_read: HashSet::new(),
             pinned: settings.pinned_chats,
             selected: settings.open_chat.clone(),
             conversation: Conversation::of(None, settings.place),
@@ -565,6 +576,7 @@ impl Desktop {
                 };
                 let host = self.state.hosts.remove(index);
                 self.known_chats.remove(&host.id);
+                self.state.hosts_read.remove(&host.id);
                 self.requests.forget(&host.id);
                 self.outboxes.retain(|chat, _| chat.host != host.id);
                 self.state.pinned.retain(|chat| chat.host != host.id);
@@ -754,6 +766,7 @@ impl Desktop {
                 let before = self.known_chats.remove(&id).unwrap_or_default();
                 keep_last_messages(&mut chats, &before);
                 self.requests.follow(&id, &chats);
+                self.state.hosts_read.insert(id.clone());
                 self.known_chats.insert(id, chats);
                 self.show_chats();
                 let is = self.status_here();

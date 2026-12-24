@@ -83,10 +83,6 @@ texts! {
         en: "Back",
         zh_hant: "返回",
     }
-    Settings {
-        en: "Settings",
-        zh_hant: "設定",
-    }
     General {
         en: "General",
         zh_hant: "一般",

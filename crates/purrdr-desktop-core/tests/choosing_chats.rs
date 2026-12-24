@@ -2,8 +2,11 @@ mod support;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use purrdr_desktop_core::{Action, Columns, Content, Language, Step, Token, told_time};
-use purrdr_desktop_testing::FakeChat;
+use purrdr_desktop_core::{
+    Action, Columns, Content, HostStatus, HostTrouble, Language, Step, Token, Typed, told_moment,
+    told_time,
+};
+use purrdr_desktop_testing::{FakeChat, Reply};
 use support::Running;
 
 fn three_chats() -> Running {
@@ -45,7 +48,7 @@ fn searching_looks_at_names_workspaces_hosts_and_last_messages() {
         ("  ", &all),
         ("nowhere", &[]),
     ] {
-        running.apply(Action::SearchChats(typed.into()));
+        running.apply(Action::SearchChats(Typed::new(typed)));
         assert_eq!(running.chat_names(), found, "{typed}");
     }
 }
@@ -59,7 +62,7 @@ fn a_pinned_chat_is_shown_once_above_the_others_and_is_remembered() {
     assert_eq!(running.pinned_names(), ["Silent", "Old one"]);
     assert_eq!(running.chat_names(), ["Waiting", "New one"]);
 
-    running.apply(Action::SearchChats("one".into()));
+    running.apply(Action::SearchChats(Typed::new("one")));
     assert!(running.pinned_names().is_empty());
     assert_eq!(running.chat_names(), ["New one", "Old one"]);
 
@@ -117,7 +120,7 @@ fn the_keyboard_moves_through_what_is_shown() {
         running.apply(Action::MoveSelection(step));
         assert_eq!(running.opened(), Some(opened));
     }
-    running.apply(Action::SearchChats("silent".into()));
+    running.apply(Action::SearchChats(Typed::new("silent")));
     running.apply(Action::MoveSelection(Next));
     assert_eq!(running.opened(), Some("Silent"));
 }
@@ -167,9 +170,24 @@ fn what_was_said_is_never_written_or_printed() {
     let mut running = three_chats();
     running.apply(Action::OpenChat(running.key("Waiting")));
     running.apply(Action::TogglePin(running.key("New one")));
-    let printed = format!("{:?}", running.state()) + &running.settings();
-    assert!(printed.contains("New one"));
-    for said in ["Nothing left to do", "Tests pass", "May I?"] {
+    let search = Action::SearchChats(Typed::new("secret-search"));
+    let mut printed = format!("{search:?}");
+    running.apply(search);
+    running.computer.host.shows([
+        FakeChat::new("t1", "Waiting").workspace("secret-place"),
+        FakeChat::new("t2", "New one").workspace("secret-place"),
+    ]);
+    running.settle();
+    printed += &format!("{:?}", running.state());
+    printed += &running.settings();
+    for said in [
+        "Nothing left to do",
+        "Tests pass",
+        "May I?",
+        "New one",
+        "secret-search",
+        "secret-place",
+    ] {
         assert!(!printed.contains(said), "{said}");
     }
 }
@@ -195,10 +213,59 @@ fn a_time_is_shown_the_way_people_say_it() {
 }
 
 #[test]
+fn a_host_clock_that_runs_ahead_does_not_repeat_the_time() {
+    let zone = TimeZone::get("Asia/Taipei").expect("時區");
+    let now = "2026-12-24T15:58:00Z".parse::<Timestamp>().expect("時間");
+    let now = now.to_zoned_datetime(zone);
+    let at = "2026-12-24T16:03:00Z".parse().expect("時間");
+    assert_eq!(told_moment(at, &now, Language::English), "Today 00:03");
+    assert_eq!(
+        told_moment(at, &now, Language::TraditionalChinese),
+        "今天 00:03"
+    );
+}
+
+#[test]
+fn the_chat_that_was_open_is_waited_for_until_its_host_answers() {
+    let mut running = three_chats();
+    running.apply(Action::OpenChat(running.key("Old one")));
+    let host = running.computer.host.clone();
+    running.computer.host.replies(Reply::Offline);
+    let mut running = running.reopen();
+    running.finish_retries();
+    let Content::Waiting(waiting) = running.state().content() else {
+        panic!("應該等主機");
+    };
+    assert_eq!(waiting.name, "Studio Mac");
+    assert_eq!(waiting.status, HostStatus::Troubled(HostTrouble::Offline));
+
+    host.replies(Reply::AskForApproval);
+    let id = running.state().hosts[0].id.clone();
+    running.apply(Action::TryHostAgain(id));
+    running.finish_retries();
+    assert_eq!(running.opened(), Some("Old one"));
+}
+
+#[test]
+fn an_open_chat_the_host_no_longer_has_counts_as_none() {
+    let mut running = three_chats();
+    running.apply(Action::OpenChat(running.key("Old one")));
+    running
+        .computer
+        .host
+        .shows([FakeChat::new("t3", "Waiting")]);
+    let running = running.reopen();
+    assert!(matches!(
+        running.state().content(),
+        Content::NothingSelected
+    ));
+}
+
+#[test]
 fn return_opens_the_first_result_when_the_open_chat_is_not_one_of_them() {
     let mut running = three_chats();
     running.apply(Action::OpenChat(running.key("Silent")));
-    running.apply(Action::SearchChats("one".into()));
+    running.apply(Action::SearchChats(Typed::new("one")));
     running.apply(Action::OpenSelectedChat);
     assert_eq!(running.opened(), Some("New one"));
 }
@@ -229,9 +296,9 @@ fn what_was_searched_for_is_pointed_out_in_the_name() {
     let mut running = three_chats();
     let found = |running: &Running, name: &str| running.state().found_in(name);
     assert!(found(&running, "Old one").is_empty());
-    running.apply(Action::SearchChats("ONE old".into()));
+    running.apply(Action::SearchChats(Typed::new("ONE old")));
     assert_eq!(found(&running, "Old one"), [0..3, 4..7]);
-    running.apply(Action::SearchChats("退款 款重".into()));
+    running.apply(Action::SearchChats(Typed::new("退款 款重")));
     assert_eq!(
         found(&running, "修正退款重試"),
         vec![std::ops::Range { start: 6, end: 15 }]
