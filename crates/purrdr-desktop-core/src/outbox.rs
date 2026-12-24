@@ -1,0 +1,441 @@
+use std::fmt;
+use std::sync::Arc;
+
+use jiff::Timestamp;
+use purrdr_relay_client::{
+    ConversationId, Delivery, Error, OutgoingMessage, StopOutcome, StopReport,
+};
+use tokio::task::AbortHandle;
+
+use crate::message::Prepared;
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Typed(pub String);
+
+impl fmt::Debug for Typed {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Typed(..)")
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OutgoingId(u64);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OutgoingStatus {
+    Sending,
+    Delivered,
+    NotSent(NotSent),
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotSent {
+    EarlierNotSent,
+    Offline,
+    ReadOnly,
+    ChatChanged,
+    NeedsAnswer,
+    HostBusy,
+    HostTooOld,
+    HerdrTrouble,
+    Unknown,
+}
+
+impl From<Error> for NotSent {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::ConnectionFailed
+            | Error::HostOffline
+            | Error::RelayUnreachable
+            | Error::RelayBusy
+            | Error::DeviceLimit
+            | Error::DeviceRevoked
+            | Error::AccessRefused => Self::Offline,
+            Error::ReadOnly => Self::ReadOnly,
+            Error::ChatChanged => Self::ChatChanged,
+            Error::NeedsAnswer => Self::NeedsAnswer,
+            Error::HostBusy => Self::HostBusy,
+            Error::HostTooOld | Error::VersionUnsupported => Self::HostTooOld,
+            Error::HerdrMissing | Error::HerdrStopped | Error::HerdrFailed => Self::HerdrTrouble,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Outgoing {
+    pub id: OutgoingId,
+    pub text: Arc<str>,
+    pub status: OutgoingStatus,
+}
+
+impl fmt::Debug for Outgoing {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Outgoing({:?})", self.status)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Blocked {
+    ChatClosed,
+    ReadOnly,
+    HostTooOld,
+    Herdr,
+    Offline,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Stopping {
+    #[default]
+    Ready,
+    Asking,
+    Told(StopTold),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StopTold {
+    Stopped { still_running: u64 },
+    Requested,
+    NothingRunning,
+    OnlyBackground,
+    NeedsAnswer,
+    NotStopped,
+    ChatChanged,
+    ReadOnly,
+    HostTooOld,
+    Unknown,
+}
+
+impl From<Result<StopReport, Error>> for StopTold {
+    fn from(result: Result<StopReport, Error>) -> Self {
+        let report = match result {
+            Ok(report) => report,
+            Err(Error::OutcomeUnknown) => return Self::Unknown,
+            Err(Error::ChatChanged) => return Self::ChatChanged,
+            Err(Error::ReadOnly) => return Self::ReadOnly,
+            Err(Error::HostTooOld) => return Self::HostTooOld,
+            Err(_) => return Self::NotStopped,
+        };
+        let left = [report.background_agents, report.background_commands];
+        match report.outcome {
+            StopOutcome::Stopped => Self::Stopped {
+                still_running: left.into_iter().flatten().sum(),
+            },
+            StopOutcome::Requested => Self::Requested,
+            StopOutcome::NothingRunning => Self::NothingRunning,
+            StopOutcome::OnlyBackground => Self::OnlyBackground,
+            StopOutcome::NeedsAnswer => Self::NeedsAnswer,
+            StopOutcome::NotStopped => Self::NotStopped,
+        }
+    }
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Composer {
+    pub draft: Arc<str>,
+    pub outgoing: Vec<Outgoing>,
+    pub blocked: Option<Blocked>,
+    pub stopping: Stopping,
+}
+
+impl fmt::Debug for Composer {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Composer")
+            .field("outgoing", &self.outgoing)
+            .field("blocked", &self.blocked)
+            .field("stopping", &self.stopping)
+            .finish_non_exhaustive()
+    }
+}
+
+struct Entry {
+    shown: Outgoing,
+    message: Option<OutgoingMessage>,
+    is_written: bool,
+    was_left: bool,
+}
+
+#[derive(Default)]
+enum Seen {
+    #[default]
+    Unknown,
+    Nothing,
+    Until {
+        conversation: ConversationId,
+        message: String,
+        at: Option<Timestamp>,
+    },
+}
+
+#[derive(Default)]
+pub(crate) struct Outbox {
+    draft: Arc<str>,
+    entries: Vec<Entry>,
+    seen: Seen,
+    under_way: Option<(OutgoingId, Option<AbortHandle>)>,
+    is_open: bool,
+    is_working: bool,
+    stopping: Stopping,
+    last_id: u64,
+}
+
+impl Drop for Outbox {
+    fn drop(&mut self) {
+        self.give_up();
+    }
+}
+
+impl Outbox {
+    pub fn write(&mut self, text: String) {
+        self.draft = text.into();
+    }
+
+    pub fn send(&mut self) {
+        let text = self.draft.trim();
+        if text.is_empty() {
+            return;
+        }
+        self.last_id += 1;
+        self.entries.push(Entry {
+            shown: Outgoing {
+                id: OutgoingId(self.last_id),
+                text: text.into(),
+                status: OutgoingStatus::Sending,
+            },
+            message: None,
+            is_written: false,
+            was_left: false,
+        });
+        self.draft = Arc::default();
+        if self.stopping != Stopping::Asking {
+            self.stopping = Stopping::Ready;
+        }
+    }
+
+    pub fn send_again(&mut self, id: OutgoingId) {
+        if let Some(mut entry) = self.take(id, Entry::has_failed) {
+            entry.shown.status = OutgoingStatus::Sending;
+            self.entries.push(entry);
+        }
+    }
+
+    pub fn edit(&mut self, id: OutgoingId) {
+        let is_not_sent = |entry: &Entry| matches!(entry.shown.status, OutgoingStatus::NotSent(_));
+        if let Some(entry) = self.take(id, is_not_sent) {
+            self.draft = if self.draft.trim().is_empty() {
+                entry.shown.text
+            } else {
+                format!("{}\n{}", entry.shown.text, self.draft).into()
+            };
+        }
+    }
+
+    pub fn dismiss(&mut self, id: OutgoingId) {
+        self.take(id, Entry::has_failed);
+    }
+
+    fn take(&mut self, id: OutgoingId, may: impl Fn(&Entry) -> bool) -> Option<Entry> {
+        let is_it = |entry: &Entry| entry.shown.id == id && may(entry);
+        let place = self.entries.iter().position(is_it)?;
+        Some(self.entries.remove(place))
+    }
+
+    pub fn may_stop(&self) -> bool {
+        self.stopping != Stopping::Asking
+    }
+
+    pub fn stops(&mut self) {
+        self.is_working = true;
+        self.stopping = Stopping::Asking;
+    }
+
+    pub fn stopped(&mut self, result: Result<StopReport, Error>) {
+        self.stopping = Stopping::Told(result.into());
+    }
+
+    pub fn works(&mut self, is_working: bool) {
+        let was_working = std::mem::replace(&mut self.is_working, is_working);
+        if is_working && !was_working && self.stopping != Stopping::Asking {
+            self.stopping = Stopping::Ready;
+        }
+    }
+
+    pub fn start_next(
+        &mut self,
+        compose: impl FnOnce(&str) -> Result<OutgoingMessage, Error>,
+    ) -> Option<(OutgoingId, OutgoingMessage)> {
+        if self.under_way.is_some() {
+            return None;
+        }
+        let is_waiting = |entry: &&mut Entry| entry.shown.status == OutgoingStatus::Sending;
+        let next = self.entries.iter_mut().find(is_waiting)?;
+        let id = next.shown.id;
+        let message = match &next.message {
+            Some(message) => Ok(message.clone()),
+            None => compose(&next.shown.text),
+        };
+        self.under_way = Some((id, None));
+        match message {
+            Ok(message) => {
+                next.message = Some(message.clone());
+                Some((id, message))
+            }
+            Err(error) => {
+                self.finished(id, Err(error));
+                None
+            }
+        }
+    }
+
+    pub fn started(&mut self, task: AbortHandle) {
+        if let Some((_, under_way)) = &mut self.under_way {
+            *under_way = Some(task);
+        }
+    }
+
+    pub fn finished(&mut self, id: OutgoingId, result: Result<Delivery, Error>) {
+        if self
+            .under_way
+            .as_ref()
+            .is_none_or(|(under_way, _)| *under_way != id)
+        {
+            return;
+        }
+        self.under_way = None;
+        let entry = self.entries.iter_mut().find(|entry| entry.shown.id == id);
+        let Some(entry) = entry else {
+            return;
+        };
+        match result {
+            Ok(_) => {
+                entry.shown.status = OutgoingStatus::Delivered;
+                entry.was_left = !self.is_open;
+                return self.put_away();
+            }
+            Err(Error::OutcomeUnknown) => entry.shown.status = OutgoingStatus::Unknown,
+            Err(error) => {
+                entry.shown.status = OutgoingStatus::NotSent(error.into());
+                entry.message = None;
+                entry.is_written = false;
+            }
+        }
+        for entry in &mut self.entries {
+            if entry.shown.status == OutgoingStatus::Sending {
+                entry.shown.status = OutgoingStatus::NotSent(NotSent::EarlierNotSent);
+            }
+        }
+    }
+
+    pub fn give_up(&mut self) {
+        if let Some((id, task)) = &self.under_way {
+            if let Some(task) = task {
+                task.abort();
+            }
+            self.finished(*id, Err(Error::OutcomeUnknown));
+        }
+    }
+
+    pub fn open(&mut self) {
+        self.is_open = true;
+    }
+
+    pub fn leave(&mut self) {
+        self.is_open = false;
+        for entry in &mut self.entries {
+            entry.was_left |= entry.shown.status == OutgoingStatus::Delivered;
+        }
+    }
+
+    pub fn nothing_said_yet(&mut self) {
+        self.seen = Seen::Nothing;
+    }
+
+    pub fn read(&mut self, conversation: &ConversationId, messages: &[Arc<Prepared>]) {
+        match self.seen.new_ones(conversation, messages) {
+            Some(new) => {
+                let mine = new.filter(|message| message.is_from_user).count();
+                for _ in 0..mine {
+                    self.claim();
+                }
+                self.put_away();
+                self.entries.retain(|entry| !entry.was_left);
+            }
+            None => {
+                let kept = |entry: &Entry| entry.shown.status != OutgoingStatus::Delivered;
+                self.entries.retain(kept);
+            }
+        }
+        self.seen = match messages.last() {
+            Some(last) => Seen::Until {
+                conversation: conversation.clone(),
+                message: last.id.clone(),
+                at: messages.iter().rev().find_map(|message| message.at),
+            },
+            None => Seen::Nothing,
+        };
+    }
+
+    fn claim(&mut self) {
+        use OutgoingStatus::{Delivered, Unknown};
+        let under_way = self.under_way.as_ref().map(|(id, _)| *id);
+        let is_expected = |entry: &Entry| {
+            !entry.is_written
+                && (entry.shown.status == Delivered || Some(entry.shown.id) == under_way)
+        };
+        let is_possible = |entry: &Entry| !entry.is_written && entry.shown.status == Unknown;
+        let place = self.entries.iter().position(is_expected);
+        if let Some(place) = place.or_else(|| self.entries.iter().position(is_possible)) {
+            self.entries[place].is_written = true;
+        }
+    }
+
+    fn put_away(&mut self) {
+        self.entries
+            .retain(|entry| !entry.is_written || entry.shown.status != OutgoingStatus::Delivered);
+    }
+
+    pub fn composer(&self, blocked: Option<Blocked>) -> Composer {
+        let shown = self.entries.iter().filter(|entry| !entry.was_left);
+        Composer {
+            draft: self.draft.clone(),
+            outgoing: shown.map(|entry| entry.shown.clone()).collect(),
+            blocked,
+            stopping: self.stopping,
+        }
+    }
+}
+
+impl Entry {
+    fn has_failed(&self) -> bool {
+        matches!(
+            self.shown.status,
+            OutgoingStatus::NotSent(_) | OutgoingStatus::Unknown
+        )
+    }
+}
+
+impl Seen {
+    fn new_ones<'a>(
+        &self,
+        now: &ConversationId,
+        messages: &'a [Arc<Prepared>],
+    ) -> Option<impl Iterator<Item = &'a Arc<Prepared>> + use<'a>> {
+        let (known, after) = match self {
+            Self::Unknown => return None,
+            Self::Nothing => (0, None),
+            Self::Until { conversation, .. } if conversation != now => return None,
+            Self::Until { message, at, .. } => {
+                match messages.iter().rposition(|known| known.id == *message) {
+                    Some(place) => (place + 1, None),
+                    None => (0, Some(at.unwrap_or(Timestamp::MAX))),
+                }
+            }
+        };
+        let is_after = move |message: &&Arc<Prepared>| {
+            after.is_none_or(|after| message.at.is_some_and(|at| at > after))
+        };
+        Some(messages[known..].iter().filter(is_after))
+    }
+}

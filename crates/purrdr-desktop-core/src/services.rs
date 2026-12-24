@@ -1,7 +1,7 @@
 use std::io;
 use std::sync::Arc;
 
-use purrdr_relay_client::{Client, Credentials, Error, Stage};
+use purrdr_relay_client::{Client, Credentials, Delivery, Error, Stage, StopReport};
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::spawn_blocking;
@@ -10,6 +10,7 @@ use crate::hosts::{HostId, PairingFailure, PairingLink, VerificationCode};
 use crate::secrets::{SecretStore, SecretStoreFailed, SystemSecretStore};
 use crate::terminal_session::TerminalNews;
 use crate::watch::News;
+use crate::{ChatKey, OutgoingId};
 
 const UNNAMED_COMPUTER: &str = "Computer";
 const WORKERS: usize = 2;
@@ -87,6 +88,8 @@ pub(crate) enum Event {
     Removed(HostId, Result<StillOnHost, SecretStoreFailed>),
     LeftBehind(Option<HostId>),
     Terminal(u64, TerminalNews),
+    Sent(ChatKey, OutgoingId, Result<Delivery, Error>),
+    Stopped(ChatKey, Result<StopReport, Error>),
 }
 
 pub(crate) enum Progress {

@@ -232,6 +232,7 @@ pub(crate) struct Prepared {
     pub id: String,
     pub at: Option<Timestamp>,
     pub said: String,
+    pub is_from_user: bool,
     pub items: Vec<Item>,
 }
 
@@ -243,6 +244,9 @@ impl Prepared {
             items: Vec::new(),
         };
         let mut said = Vec::new();
+        let is_said =
+            |part: &Part| matches!(part, Part::Text(_) | Part::Images(_) | Part::Command(_));
+        let is_from_user = message.role == Role::User && message.parts.iter().any(is_said);
         let mut user = UserSaid::default();
         for part in message.parts {
             match (message.role, part) {
@@ -277,6 +281,7 @@ impl Prepared {
             id: items.message,
             at: message.sent_at.and_then(|at| at.parse().ok()),
             said: said.join("\n\n"),
+            is_from_user,
             items: items.items,
         }
     }
