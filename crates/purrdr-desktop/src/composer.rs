@@ -17,6 +17,7 @@ use crate::parts::{Words, labelled};
 use crate::{app, layout, platform_ime, theme};
 
 const MOST_LINES: usize = 8;
+const MOST_LINES_BESIDE_A_REQUEST: usize = 3;
 
 pub struct Composer {
     desktop: Entity<Desktop>,
@@ -24,6 +25,7 @@ pub struct Composer {
     chat: Option<ChatKey>,
     draft: Arc<str>,
     name: SharedString,
+    most_lines: usize,
 }
 
 impl Composer {
@@ -48,12 +50,15 @@ impl Composer {
         .detach();
         cx.observe(&input, Self::typed).detach();
         cx.observe_in(&desktop, window, Self::changed).detach();
+        cx.observe_window_bounds(window, |this, window, cx| this.leave_room(window, cx))
+            .detach();
         let mut this = Self {
             desktop: desktop.clone(),
             input,
             chat: None,
             draft: Arc::default(),
             name: SharedString::default(),
+            most_lines: MOST_LINES,
         };
         this.changed(desktop, window, cx);
         this
@@ -73,7 +78,7 @@ impl Composer {
             && let Some(chat) = self.chat.clone()
         {
             self.draft = typed.as_ref().into();
-            app::apply(Action::Write(chat, Typed(typed.to_string())), cx);
+            app::apply(Action::Write(chat, Typed::new(typed.to_string())), cx);
         }
         cx.notify();
     }
@@ -105,7 +110,22 @@ impl Composer {
                 input.set_selected_range(end..end, cx);
             });
         }
+        self.leave_room(window, cx);
         cx.notify();
+    }
+
+    fn leave_room(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let is_beside_a_request = self.desktop.read(cx).state().request().is_some();
+        let is_short = window.viewport_size().height < layout::SHORT_WINDOW;
+        let most = if is_beside_a_request && is_short {
+            MOST_LINES_BESIDE_A_REQUEST
+        } else {
+            MOST_LINES
+        };
+        if std::mem::replace(&mut self.most_lines, most) != most {
+            self.input
+                .update(cx, |input, cx| input.set_auto_grow(1, most, cx));
+        }
     }
 
     fn send(&mut self, cx: &mut Context<Self>) {

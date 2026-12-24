@@ -827,6 +827,270 @@ texts! {
         en: "Image",
         zh_hant: "圖片",
     }
+    AllowInChat {
+        en: "Allow in This Chat",
+        zh_hant: "這個聊天都允許",
+    }
+    AllowInProject {
+        en: "Always Allow in This Project",
+        zh_hant: "這個專案以後都允許",
+    }
+    AllowEverywhere {
+        en: "Always Allow in Every Project",
+        zh_hant: "所有專案以後都允許",
+    }
+    AllowAnythingInChat {
+        en: "Allow Everything in This Chat",
+        zh_hant: "這個聊天什麼都允許",
+    }
+    AllowAnythingInProject {
+        en: "Always Allow Everything in This Project",
+        zh_hant: "這個專案以後什麼都允許",
+    }
+    AllowAnythingEverywhere {
+        en: "Always Allow Everything in Every Project",
+        zh_hant: "所有專案以後什麼都允許",
+    }
+    InThisChat {
+        en: "In this chat, ",
+        zh_hant: "這個聊天裡，",
+    }
+    InThisProject {
+        en: "In this project from now on, ",
+        zh_hant: "這個專案以後，",
+    }
+    InEveryProject {
+        en: "In every project from now on, ",
+        zh_hant: "所有專案以後，",
+    }
+    ToolMayDo {
+        en: "{name} won't ask again for: ",
+        zh_hant: "{name} 做這件事不再問你：",
+    }
+    ToolMayDoAnything {
+        en: "{name} won't ask again, whatever it does.",
+        zh_hant: "{name} 不管做什麼都不再問你。",
+    }
+    MayEditFiles {
+        en: "files can be changed without asking you.",
+        zh_hant: "修改檔案不再問你。",
+    }
+    MayDoAnything {
+        en: "the agent can do anything without asking you, even run commands and delete files.",
+        zh_hant: "Agent 做任何事都不再問你，包括執行指令和刪除檔案。",
+    }
+    MayUseFolder {
+        en: "the agent can use this folder: {name}",
+        zh_hant: "Agent 可以使用這個資料夾：{name}",
+    }
+    NeedsApproval {
+        en: "The agent needs your approval",
+        zh_hant: "需要你核准",
+    }
+    HasQuestion {
+        en: "The agent has a question for you",
+        zh_hant: "Agent 有問題想問你",
+    }
+    NeedsYouHere {
+        en: "The agent needs you",
+        zh_hant: "Agent 需要你",
+    }
+    WantsToRun {
+        en: "It wants to run this command:",
+        zh_hant: "要執行這個指令：",
+    }
+    WantsToUseFile {
+        en: "It wants to use {name} on this file:",
+        zh_hant: "要對這個檔案使用 {name}：",
+    }
+    WantsToUseFiles {
+        en: "It wants to use {name} on these files:",
+        zh_hant: "要對這些檔案使用 {name}：",
+    }
+    WantsToOpenLink {
+        en: "It wants to use {name} to open this link:",
+        zh_hant: "要用 {name} 開啟這個網址：",
+    }
+    WantsToUse {
+        en: "It wants to use {name}:",
+        zh_hant: "要使用 {name}：",
+    }
+    InFolder {
+        en: "Folder: {name}",
+        zh_hant: "資料夾：{name}",
+    }
+    NoOtherDetails {
+        en: "This action has no other details.",
+        zh_hant: "這個動作沒有其他內容。",
+    }
+    HostDidNotSay {
+        en: "The host didn't say what this will do. To allow it, open the terminal.",
+        zh_hant: "主機沒有說明要做什麼。要允許，請到終端機。",
+    }
+    OnlyAQuestion {
+        en: "Only the question can be seen here. To allow it, open the terminal.",
+        zh_hant: "這裡只看得到問題。要允許，請到終端機。",
+    }
+    ScrollToSeeAll {
+        en: "Scroll to see all of it.",
+        zh_hant: "捲動可以看到全部內容。",
+    }
+    OnlyPartOfIt {
+        en: "This is only part of it. To allow it, open the terminal.",
+        zh_hant: "這裡只有一部分內容。要允許，請到終端機。",
+    }
+    ActionHidLetters {
+        en: "This has hidden characters, so you can't see all of it here. To allow it, open the terminal.",
+        zh_hant: "內容裡有看不見的字元，這裡看不到全部。要允許，請到終端機。",
+    }
+    HidLetters {
+        en: "This has hidden characters that Purrdr took out. Check in the terminal before you answer.",
+        zh_hant: "內容裡有看不見的字元，Purrdr 已經拿掉。請先到終端機看清楚再回答。",
+    }
+    AllowOnce {
+        en: "Allow Once",
+        zh_hant: "允許一次",
+    }
+    Deny {
+        en: "Deny",
+        zh_hant: "拒絕",
+    }
+    DenyWithNote {
+        en: "Deny with Note…",
+        zh_hant: "拒絕並說明…",
+    }
+    NoteHint {
+        en: "What should the agent do instead?",
+        zh_hant: "要 Agent 改怎麼做？",
+    }
+    DenyAndSend {
+        en: "Deny and Send",
+        zh_hant: "拒絕並送出",
+    }
+    TooLong {
+        en: "This is too long. Use 2,000 characters or fewer.",
+        zh_hant: "太長了，最多 2,000 個字。",
+    }
+    TheseAreRemembered {
+        en: "These choices are remembered, so you won't be asked again:",
+        zh_hant: "下面的選擇會被記住，之後不再問你：",
+    }
+    IsRemembered {
+        en: "{name}. This choice is remembered.",
+        zh_hant: "{name}。這個選擇會被記住。",
+    }
+    BeCareful {
+        en: "Be careful with this choice.",
+        zh_hant: "選這個要小心。",
+    }
+    MoreChoicesInTerminal {
+        en: "There are more choices in the terminal.",
+        zh_hant: "終端機裡還有其他選擇。",
+    }
+    QuestionOf {
+        en: "Question {name} of {count}",
+        zh_hant: "第 {name} 題，共 {count} 題",
+    }
+    PickSeveral {
+        en: "You can pick more than one.",
+        zh_hant: "可以選好幾個。",
+    }
+    OwnAnswer {
+        en: "Your own answer",
+        zh_hant: "其他答案",
+    }
+    TypeAnswer {
+        en: "Type your own answer",
+        zh_hant: "自己輸入",
+    }
+    NextQuestion {
+        en: "Next",
+        zh_hant: "下一題",
+    }
+    PreviousQuestion {
+        en: "Previous",
+        zh_hant: "上一題",
+    }
+    SendAnswers {
+        en: "Send Answers",
+        zh_hant: "送出回答",
+    }
+    DiscussFirst {
+        en: "Talk It Over First",
+        zh_hant: "先討論",
+    }
+    SendingAnswer {
+        en: "Sending your answer…",
+        zh_hant: "正在送出你的回答…",
+    }
+    OnlyInTerminal {
+        en: "This can only be answered in the terminal.",
+        zh_hant: "這個只能在終端機回答。",
+    }
+    OpenTerminal {
+        en: "Open Terminal",
+        zh_hant: "開啟終端機",
+    }
+    CanOnlyLook {
+        en: "This computer can only look, so it can't answer.",
+        zh_hant: "這台電腦只能看，不能回答。",
+    }
+    CannotAnswerOffline {
+        en: "You can answer once the host is connected again.",
+        zh_hant: "連上主機之後就能回答。",
+    }
+    UpdateToAnswer {
+        en: "To answer here, update Purrdr on the host. Run this command there:",
+        zh_hant: "要在這裡回答，請更新主機上的 Purrdr。在主機上執行這個指令：",
+    }
+    WaitingForNewScreen {
+        en: "The screen changed, so your answer wasn't sent. Waiting for the latest choices.",
+        zh_hant: "畫面已經變了，剛才的回答沒有送出。正在等最新的選項。",
+    }
+    ScreenChanged {
+        en: "The screen changed, so your answer wasn't sent.",
+        zh_hant: "畫面已經變了，剛才的回答沒有送出。",
+    }
+    AnsweredElsewhere {
+        en: "This was already answered somewhere else.",
+        zh_hant: "這個已經在別的地方回答了。",
+    }
+    NoteNotDelivered {
+        en: "Your choice arrived, but your note didn't.",
+        zh_hant: "你的選擇已經送到，但說明文字沒有送到。",
+    }
+    AnswerTooLate {
+        en: "The agent stopped waiting for an answer. Check in the terminal.",
+        zh_hant: "等太久了，Agent 不再等這個回答。請到終端機看。",
+    }
+    RequestGone {
+        en: "The agent no longer needs this answer.",
+        zh_hant: "Agent 已經不需要這個回答了。",
+    }
+    AnswerUnconfirmed {
+        en: "Purrdr can't tell whether your answer arrived. Check in the terminal. It won't be sent again.",
+        zh_hant: "無法確認你的回答有沒有送到。請到終端機看，Purrdr 不會再送一次。",
+    }
+    AnswerNotSent {
+        en: "Your answer wasn't sent. You can try again.",
+        zh_hant: "你的回答沒有送出去，可以再試一次。",
+    }
+    AnswerNotAccepted {
+        en: "The host didn't accept this answer. Change it and send it again.",
+        zh_hant: "主機沒有接受這個回答。請修改後再送出。",
+    }
+    AnswerMaybeLost {
+        en: "Your last answer may not have arrived, and the agent is still waiting. Please answer again.",
+        zh_hant: "上次的回答可能沒有送到，Agent 還在等。請再回答一次。",
+    }
+    WaitingInTerminal {
+        en: "The agent is waiting for you. Open the terminal to see what it needs.",
+        zh_hant: "Agent 在等你。請開啟終端機看它需要什麼。",
+    }
+    MoreWaiting {
+        en: "{name} more waiting after this one",
+        zh_hant: "後面還有 {name} 個在等你",
+    }
     MessageTo {
         en: "Message {name}",
         zh_hant: "傳訊息給 {name}",

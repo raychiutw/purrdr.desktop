@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use gpui_kit::base::Root;
-use gpui_kit::component::input::TextareaState;
+use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::component::set_locale;
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -272,6 +272,11 @@ pub fn toggle_terminal(cx: &mut App) {
 pub fn terminal_view(cx: &App) -> Option<Entity<TerminalView>> {
     let main = cx.global::<Shell>().view.as_ref()?.upgrade()?;
     Some(main.read(cx).terminal())
+}
+
+pub fn request_input(cx: &App) -> Option<Entity<InputState>> {
+    let main = cx.global::<Shell>().view.as_ref()?.upgrade()?;
+    main.read(cx).request_input(cx)
 }
 
 pub fn composer_input(cx: &App) -> Option<Entity<TextareaState>> {

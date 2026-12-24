@@ -9,15 +9,6 @@ use tokio::task::AbortHandle;
 
 use crate::message::Prepared;
 
-#[derive(Clone, PartialEq, Eq)]
-pub struct Typed(pub String);
-
-impl fmt::Debug for Typed {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("Typed(..)")
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OutgoingId(u64);
 
@@ -252,8 +243,8 @@ impl Outbox {
         self.stopping != Stopping::Asking
     }
 
-    pub fn stops(&mut self) {
-        self.is_working = true;
+    pub fn stops(&mut self, is_working: bool) {
+        self.is_working = is_working;
         self.stopping = Stopping::Asking;
     }
 

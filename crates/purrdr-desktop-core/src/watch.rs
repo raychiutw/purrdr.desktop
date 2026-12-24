@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use purrdr_relay_client::{
     Chat, Connection, ConnectionStatus, Conversation, ConversationChange, ConversationId, Error,
+    RequestChange,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::mpsc::UnboundedSender;
@@ -11,6 +12,7 @@ use tokio::task::AbortHandle;
 use tokio::time::sleep;
 
 use crate::conversation::Change;
+use crate::requests::Abilities;
 use crate::secrets::SecretStoreFailed;
 use crate::services::{Event, Reach, Reporter};
 use crate::{HostId, HostStatus, HostTrouble};
@@ -25,11 +27,13 @@ pub(crate) enum News {
     Reached {
         connection: Weak<Connection>,
         read_only: bool,
+        abilities: Abilities,
     },
+    Request(RequestChange),
     LineLost(bool),
 }
 
-pub(crate) enum Asked {
+pub(crate) enum ToRead {
     Read(Option<ConversationId>),
     ReadAgain,
     Older,
@@ -38,7 +42,7 @@ pub(crate) enum Asked {
 pub(crate) struct Watching {
     pub generation: u64,
     pub task: AbortHandle,
-    pub asks: UnboundedSender<Asked>,
+    pub asks: UnboundedSender<ToRead>,
 }
 
 impl Drop for Watching {
@@ -73,7 +77,7 @@ impl Reach {
         self,
         host: HostId,
         generation: u64,
-        asked: UnboundedReceiver<Asked>,
+        asked: UnboundedReceiver<ToRead>,
         reporter: Reporter,
     ) {
         let mut teller = Teller {
@@ -100,6 +104,7 @@ impl Reach {
                     teller.tell(News::Reached {
                         connection: Arc::downgrade(&connection),
                         read_only: connection.is_read_only(),
+                        abilities: Abilities::of(&connection),
                     });
                     follow(&connection, &mut desk, &mut teller).await
                 }
@@ -117,7 +122,7 @@ impl Reach {
 }
 
 struct Desk {
-    asked: UnboundedReceiver<Asked>,
+    asked: UnboundedReceiver<ToRead>,
     wanted: Option<ConversationId>,
 }
 
@@ -146,13 +151,15 @@ async fn next(
 
 async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -> Error {
     while let Ok(asked) = desk.asked.try_recv() {
-        if let Asked::Read(wanted) = asked {
+        if let ToRead::Read(wanted) = asked {
             desk.wanted = wanted;
         }
     }
     let mut reading = Reading::start(connection, desk.wanted.as_ref());
     let mut statuses = connection.status();
     let mut chats = connection.watch_chats();
+    let mut requests = connection.requests();
+    let mut asks = true;
     let mut lost = None;
     let mut unlisted = None;
     let mut listed = false;
@@ -176,15 +183,20 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -
                 Some(Err(error)) => unlisted = Some(error),
                 None => listing = false,
             },
+            change = requests.next(), if asks => match change {
+                Some(Ok(change)) => teller.tell(News::Request(change)),
+                Some(Err(Error::HostTooOld)) | None => asks = false,
+                Some(Err(_)) => {}
+            },
             Some(asked) = desk.asked.recv() => match asked {
-                Asked::Read(wanted) => {
+                ToRead::Read(wanted) => {
                     if wanted != desk.wanted {
                         reading = Reading::start(connection, wanted.as_ref());
                         desk.wanted = wanted;
                     }
                 }
-                Asked::ReadAgain => reading = Reading::start(connection, desk.wanted.as_ref()),
-                Asked::Older => {
+                ToRead::ReadAgain => reading = Reading::start(connection, desk.wanted.as_ref()),
+                ToRead::Older => {
                     if let Some(reading) = &reading {
                         reading.conversation.load_older();
                     }

@@ -313,7 +313,7 @@ fn what_is_written_never_leaves_memory() {
     write(&mut running, "pass-phrase");
     running.apply(Action::ToggleSidebar(purrdr_desktop_core::Columns::Two));
     let chat = opened(&running);
-    let action = Action::Write(chat, purrdr_desktop_core::Typed("pass-phrase".into()));
+    let action = Action::Write(chat, purrdr_desktop_core::Typed::new("pass-phrase"));
     let written = format!("{:?} {action:?} {}", running.state(), running.settings());
     for secret in ["top-secret", "pass-phrase"] {
         assert!(!written.contains(secret), "{written}");

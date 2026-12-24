@@ -27,6 +27,7 @@ use crate::composer::Composer;
 use crate::host_status::told;
 use crate::outgoing_view::outgoing;
 use crate::parts::{Command, UPDATE, Words, labelled, left_on_host, note, try_again};
+use crate::request_view::RequestView;
 use crate::{app, layout, theme};
 
 const PARSED_AT_ONCE: usize = 4096;
@@ -42,20 +43,24 @@ pub struct ConversationView {
     outgoing: Vec<Outgoing>,
     list: ListState,
     long: HashMap<RowId, (Arc<Row>, Entity<TextViewState>)>,
+    request: Entity<RequestView>,
 }
 
 impl ConversationView {
     pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
         let composer = cx.new(|cx| Composer::new(desktop.clone(), window, cx));
+        let request = cx.new(|cx| RequestView::new(desktop.clone(), focus.clone(), cx));
         let mut this = Self {
             desktop,
-            focus: cx.focus_handle(),
+            focus,
             composer,
             chat: None,
             rows: Arc::default(),
             outgoing: Vec::new(),
             list: Self::following_list(0, cx),
             long: HashMap::new(),
+            request,
         };
         this.follow(cx);
         cx.observe(&this.desktop.clone(), |this, _, cx| {
@@ -64,6 +69,10 @@ impl ConversationView {
         })
         .detach();
         this
+    }
+
+    pub fn request(&self) -> &Entity<RequestView> {
+        &self.request
     }
 
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
@@ -438,11 +447,13 @@ impl Render for ConversationView {
                     .relative()
                     .flex_1()
                     .min_h_0()
+                    .overflow_hidden()
                     .child(content)
                     .when(loading_older && near_start, |content| {
                         content.child(loading_earlier(&words, cx))
                     }),
             )
+            .child(self.request.clone())
             .child(
                 v_flex()
                     .flex_none()

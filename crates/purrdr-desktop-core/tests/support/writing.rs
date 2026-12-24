@@ -27,7 +27,7 @@ pub fn open(running: &mut Running, name: &str) {
 
 pub fn write(running: &mut Running, text: &str) {
     let chat = opened(running);
-    running.apply(Action::Write(chat, Typed(text.into())));
+    running.apply(Action::Write(chat, Typed::new(text)));
 }
 
 pub fn send(running: &mut Running, text: &str) {

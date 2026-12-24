@@ -5,21 +5,23 @@ use std::sync::Weak;
 
 use purrdr_relay_client as relay;
 use tokio::sync::{mpsc, oneshot};
+use tokio::time::sleep;
 
 use crate::chats::{found, keep_last_messages, merged};
 use crate::conversation::Conversation;
 use crate::hosts::host_name;
 use crate::outbox::Outbox;
+use crate::requests::{Answering, ChatPlace, Requests};
 use crate::services::{Event, Progress, Reach, Reporter};
 use crate::settings::Settings;
 use crate::terminal::TerminalPlace;
-use crate::watch::{Asked, News, Watching};
+use crate::watch::{News, ToRead, Watching};
 use crate::{
     AddingHost, AppearanceChoice, Blocked, Chat, ChatKey, ChatStatus, ChatTerminal, Columns,
     Composer, ConversationPhase, Host, HostId, HostStatus, HostTrouble, Language, LanguageChoice,
-    LeftOnHost, OutgoingId, PairingFailure, PairingLink, Panes, Place, RowId, Services,
-    SettingsPage, Step, TerminalSize, TerminalStatus, Text, Typed, Update, Updates,
-    WindowPlacement,
+    LeftOnHost, LookElsewhere, OutgoingId, PairingFailure, PairingLink, Panes, Place, RequestAct,
+    RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage, Step, TerminalSize,
+    TerminalStatus, Text, Typed, Update, Updates, WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -59,6 +61,8 @@ pub enum Action {
     FitTerminal(TerminalSize),
     OpenTerminalAgain,
     TakeOverTerminal,
+    OnRequest(RequestKey, RequestAct),
+    DismissRequestNotices,
     Write(ChatKey, Typed),
     Send(ChatKey),
     SendAgain(ChatKey, OutgoingId),
@@ -90,6 +94,9 @@ pub struct State {
     in_terminal: bool,
     terminal: Option<TerminalStatus>,
     terminal_is_read_only: bool,
+    request: Option<RequestCard>,
+    request_notices: Vec<RequestNotice>,
+    look_elsewhere: Option<LookElsewhere>,
     composer: Composer,
     closed: Option<Chat>,
 }
@@ -166,6 +173,18 @@ impl State {
         self.terminal_is_read_only
     }
 
+    pub fn request(&self) -> Option<&RequestCard> {
+        self.request.as_ref()
+    }
+
+    pub fn request_notices(&self) -> &[RequestNotice] {
+        &self.request_notices
+    }
+
+    pub fn look_elsewhere(&self) -> Option<LookElsewhere> {
+        self.look_elsewhere
+    }
+
     fn has_nothing_open(&self) -> bool {
         !self.hosts.is_empty() && self.selected.is_none()
     }
@@ -200,7 +219,7 @@ pub enum Content<'a> {
     Chat(&'a Chat),
 }
 
-struct Line {
+struct HostLine {
     connection: Weak<relay::Connection>,
     read_only: bool,
     lost: bool,
@@ -215,8 +234,9 @@ pub struct Desktop {
     updates: Option<Updates>,
     known_chats: HashMap<HostId, Vec<relay::Chat>>,
     watching: HashMap<HostId, Watching>,
-    connections: HashMap<HostId, Line>,
+    connections: HashMap<HostId, HostLine>,
     terminal: ChatTerminal,
+    requests: Requests,
     outboxes: HashMap<ChatKey, Outbox>,
     generation: u64,
     attempt: u64,
@@ -256,6 +276,9 @@ impl Desktop {
             in_terminal: false,
             terminal: None,
             terminal_is_read_only: false,
+            request: None,
+            request_notices: Vec::new(),
+            look_elsewhere: None,
             composer: Composer::default(),
             closed: None,
         };
@@ -274,6 +297,7 @@ impl Desktop {
             watching: HashMap::new(),
             connections: HashMap::new(),
             terminal: ChatTerminal::default(),
+            requests: Requests::default(),
             outboxes: HashMap::new(),
             generation: 0,
             attempt: 0,
@@ -308,6 +332,7 @@ impl Desktop {
     pub fn apply(&mut self, action: Action) {
         self.act(action);
         self.keep_terminal();
+        self.keep_requests();
         self.show_composer();
     }
 
@@ -417,7 +442,7 @@ impl Desktop {
             }
             Action::LoadOlderMessages => {
                 if self.state.conversation.wants_older() {
-                    self.ask(Asked::Older);
+                    self.ask(ToRead::Older);
                 }
                 return;
             }
@@ -428,7 +453,14 @@ impl Desktop {
             Action::FitTerminal(size) => return self.terminal.fit(size),
             Action::OpenTerminalAgain => return self.terminal.open_again(false),
             Action::TakeOverTerminal => return self.terminal.open_again(true),
-            Action::Write(chat, text) => return self.outbox(&chat).write(text.0),
+            Action::OnRequest(key, act) => return self.act_on_request(key, act),
+            Action::DismissRequestNotices => {
+                if let Some(place) = self.chat_place() {
+                    self.requests.dismiss(&place);
+                }
+                return;
+            }
+            Action::Write(chat, text) => return self.outbox(&chat).write(text.into_text()),
             Action::EditOutgoing(chat, id) => return self.outbox(&chat).edit(id),
             Action::DismissOutgoing(chat, id) => return self.outbox(&chat).dismiss(id),
             Action::Stop(chat) => return self.stop(&chat),
@@ -450,12 +482,17 @@ impl Desktop {
     pub fn receive(&mut self, update: Update) {
         self.take_in(update.0);
         self.keep_terminal();
+        self.keep_requests();
         self.show_composer();
     }
 
     fn take_in(&mut self, event: Event) {
         match event {
             Event::Terminal(number, news) => self.terminal.heard(number, news),
+            Event::Request(news) => {
+                self.requests.heard(news);
+                self.show_chats();
+            }
             Event::Stopped(chat, result) => {
                 if let Some(outbox) = self.outboxes.get_mut(&chat) {
                     outbox.stopped(result);
@@ -500,6 +537,7 @@ impl Desktop {
                 };
                 let host = self.state.hosts.remove(index);
                 self.known_chats.remove(&host.id);
+                self.requests.forget(&host.id);
                 self.outboxes.retain(|chat, _| chat.host != host.id);
                 self.state.pinned.retain(|chat| chat.host != host.id);
                 if let Some(chat) = &self.state.selected
@@ -663,7 +701,7 @@ impl Desktop {
         let task = self.services.handle.spawn(work).abort_handle();
         let reads_here = self.reading.as_ref().is_some_and(|chat| chat.host == host);
         if reads_here && let Some(id) = self.state.conversation.id() {
-            asks.send(Asked::Read(Some(id.clone()))).ok();
+            asks.send(ToRead::Read(Some(id.clone()))).ok();
         }
         let watching = Watching {
             generation,
@@ -684,6 +722,7 @@ impl Desktop {
                 let was = self.status_here();
                 let before = self.known_chats.remove(&id).unwrap_or_default();
                 keep_last_messages(&mut chats, &before);
+                self.requests.follow(&id, &chats);
                 self.known_chats.insert(id, chats);
                 self.show_chats();
                 let is = self.status_here();
@@ -703,7 +742,7 @@ impl Desktop {
                                 outbox.read(&id, conversation.messages());
                             }
                             if wants_older {
-                                self.ask(Asked::Older);
+                                self.ask(ToRead::Older);
                             }
                         }
                         Err(error) => {
@@ -721,8 +760,10 @@ impl Desktop {
             News::Reached {
                 connection,
                 read_only,
+                abilities,
             } => {
-                let connection = Line {
+                self.requests.reached(&id, abilities);
+                let connection = HostLine {
                     connection,
                     read_only,
                     lost: false,
@@ -730,6 +771,7 @@ impl Desktop {
                 self.connections.insert(id, connection);
                 return;
             }
+            News::Request(change) => self.requests.change(&id, change),
             News::LineLost(lost) => {
                 if let Some(line) = self.connections.get_mut(&id) {
                     line.lost = lost;
@@ -749,7 +791,7 @@ impl Desktop {
             return;
         }
         if !same_chat {
-            self.ask(Asked::Read(None));
+            self.ask(ToRead::Read(None));
             if let Some(left) = self.reading.take() {
                 self.outbox(&left).leave();
             }
@@ -766,7 +808,7 @@ impl Desktop {
         let is_first = same_chat && conversation.id().is_none();
         let place = conversation.place.take().filter(|_| is_first);
         *conversation = Conversation::of(id.clone(), place);
-        self.ask(Asked::Read(id));
+        self.ask(ToRead::Read(id));
     }
 
     fn status_here(&self) -> Option<(ChatKey, relay::ChatStatus)> {
@@ -777,11 +819,11 @@ impl Desktop {
     fn look_for_first_words(&self) {
         let conversation = &self.state.conversation;
         if conversation.phase == ConversationPhase::NothingYet && conversation.id().is_some() {
-            self.ask(Asked::ReadAgain);
+            self.ask(ToRead::ReadAgain);
         }
     }
 
-    fn ask(&self, asked: Asked) {
+    fn ask(&self, asked: ToRead) {
         let host = self.reading.as_ref().map(|chat| &chat.host);
         if let Some(watching) = host.and_then(|host| self.watching.get(host)) {
             watching.asks.send(asked).ok();
@@ -827,9 +869,65 @@ impl Desktop {
         self.state.terminal = self.terminal.status();
     }
 
+    fn act_on_request(&mut self, key: RequestKey, act: RequestAct) {
+        let answering = self.chat_place().map(|place| self.answering(&place.host));
+        let writes = act.is_writing();
+        if !writes && !matches!(answering, Some(Answering::Up)) {
+            return;
+        }
+        let Some(answer) = self.requests.act(key, act) else {
+            return;
+        };
+        let line = self.connections.get(answer.host());
+        let connection = line.map(|line| line.connection.clone()).unwrap_or_default();
+        let reporter = self.reporter.clone();
+        self.services.handle.spawn(async move {
+            reporter.report(Event::Request(answer.send(connection).await));
+        });
+    }
+
+    fn chat_place(&self) -> Option<ChatPlace> {
+        let chat = self.state.selected.as_ref()?;
+        Some(ChatPlace {
+            host: chat.host.clone(),
+            chat: self.known_chat(chat)?.id.clone(),
+        })
+    }
+
+    fn answering(&self, host: &HostId) -> Answering {
+        match self.connections.get(host) {
+            Some(line) if line.lost || line.connection.strong_count() == 0 => Answering::Down,
+            Some(line) if line.read_only => Answering::ReadOnly,
+            Some(_) => Answering::Up,
+            None => Answering::Down,
+        }
+    }
+
+    fn keep_requests(&mut self) {
+        let place = self.chat_place();
+        let in_view = matches!(self.state.content(), Content::Chat(_)) && !self.state.in_terminal;
+        let looked_at = place.as_ref().filter(|_| in_view);
+        self.requests.look(looked_at, !self.state.sidebar_in_front);
+        let place = place.as_ref();
+        let line = place.map(|place| self.answering(&place.host));
+        self.state.request = place
+            .zip(line)
+            .and_then(|(place, line)| self.requests.card(place, &line));
+        self.state.request_notices = place
+            .map(|place| self.requests.notices(place))
+            .unwrap_or_default();
+        self.state.look_elsewhere = place.and_then(|place| self.requests.look_elsewhere(place));
+        for (after, news) in self.requests.timers() {
+            let reporter = self.reporter.clone();
+            self.services.handle.spawn(async move {
+                sleep(after).await;
+                reporter.report(Event::Request(news));
+            });
+        }
+    }
+
     fn known_chat(&self, chat: &ChatKey) -> Option<&relay::Chat> {
-        let mut known = self.known_chats.get(&chat.host)?.iter();
-        known.find(|known| chat.names(known))
+        known(&self.known_chats, chat)
     }
 
     fn terminal_place(&self, chat: &ChatKey) -> Option<TerminalPlace> {
@@ -880,7 +978,8 @@ impl Desktop {
         if !may_stop {
             return;
         }
-        self.outbox(chat).stops();
+        self.outbox(chat)
+            .stops(known.status == relay::ChatStatus::Working);
         let (key, reporter) = (chat.clone(), self.reporter.clone());
         self.services.handle.spawn(async move {
             let result = connection.stop(&known).await;
@@ -940,10 +1039,14 @@ impl Desktop {
 
     fn show_chats(&mut self) {
         let shown = self.state.selected_chat().cloned();
-        self.state.chats = merged(&self.state.hosts, &self.known_chats);
+        self.state.chats = merged(&self.state.hosts, &self.known_chats, &self.requests);
         for chat in &self.state.chats {
             if let Some(outbox) = self.outboxes.get_mut(&chat.key) {
-                outbox.works(chat.status == ChatStatus::Working);
+                let host_says = known(&self.known_chats, &chat.key).map(|chat| chat.status);
+                outbox.works(
+                    chat.status == ChatStatus::Working
+                        && host_says == Some(relay::ChatStatus::Working),
+                );
             }
         }
         self.keep_closed(shown);
@@ -993,6 +1096,13 @@ impl Desktop {
             .as_deref()
             .is_some_and(|file| settings.save(file).is_ok())
     }
+}
+
+fn known<'a>(
+    chats: &'a HashMap<HostId, Vec<relay::Chat>>,
+    key: &ChatKey,
+) -> Option<&'a relay::Chat> {
+    chats.get(&key.host)?.iter().find(|chat| key.names(chat))
 }
 
 fn sidebar_width(width: f32) -> f32 {
