@@ -750,7 +750,11 @@ fn table_style(cx: &App) -> TextViewStyle {
             .bg(transparent_black())
             .text_color(cx.theme().foreground)
             .font_weight(FontWeight::SEMIBOLD),
-        table_cell: StyleRefinement::default().px_0().py(layout::TABLE_CELL_TOP),
+        table_cell: StyleRefinement::default()
+            .border_color(transparent_black())
+            .pl_0()
+            .pr(layout::WIDE_GAP)
+            .py(layout::TABLE_CELL_TOP),
         ..prose_style(cx)
     }
 }

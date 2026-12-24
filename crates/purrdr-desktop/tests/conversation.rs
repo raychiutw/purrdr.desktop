@@ -91,6 +91,20 @@ fn what_i_said_is_on_the_right_and_the_agent_on_the_left(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
+fn a_very_long_list_is_shown_whole_and_keeps_growing(cx: &mut TestAppContext) {
+    let list = |count| "- one more thing to check\n".repeat(count);
+    let label = |count| format!("Claude Code: {}", list(count).trim_end());
+    let mut screen = reading(vec![FakeMessage::agent("a1", &list(300))], cx);
+    let before = bounds(&mut screen, &label(300)).size.height;
+    assert!(before > px(300. * 16.), "{before:?}");
+    let host = screen.computer.host.clone();
+    host.rewrites("t1", [FakeMessage::agent("a1", &list(310))]);
+    screen.settle();
+    let after = bounds(&mut screen, &label(310)).size.height;
+    assert!(after > before + px(10. * 16.), "{after:?}");
+}
+
+#[gpui_kit::test]
 fn tool_steps_open_and_close(cx: &mut TestAppContext) {
     let mut screen = reading(
         vec![
@@ -198,12 +212,12 @@ fn text_can_be_selected_across_messages(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_keyboard_scrolls_the_messages(cx: &mut TestAppContext) {
     let mut screen = reading(numbered(0..60), cx);
-    let before = bounds(&mut screen, &line(52)).top();
+    let before = bounds(&mut screen, &line(51)).top();
     screen.press("pageup");
-    assert!(bounds(&mut screen, &line(52)).top() > before + px(200.));
+    assert!(bounds(&mut screen, &line(51)).top() > before + px(200.));
     assert!(shows(&mut screen, LATEST));
     screen.press("pagedown");
-    assert_eq!(bounds(&mut screen, &line(52)).top(), before);
+    assert_eq!(bounds(&mut screen, &line(51)).top(), before);
     screen.press("pageup pageup end");
     assert!(shows(&mut screen, &line(59)));
     assert!(!shows(&mut screen, LATEST));
