@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/purrdr-desktop-core"]
+members = ["crates/purrdr-desktop", "crates/purrdr-desktop-core"]
 resolver = "3"
 
 [workspace.package]
