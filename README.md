@@ -1,6 +1,6 @@
 # Purrdr 桌面版
 
-在 macOS、Windows 和 Linux 上看、回覆、操作主機上的 coding agent。這是 [Purrdr](https://github.com/raychiutw/purrdr.ios) 的桌面版,開發中:目前可以管理主機,在一個列表看到所有主機的聊天和最後一句,還不能看完整對話與回覆。
+在 macOS、Windows 和 Linux 上看、回覆、操作主機上的 coding agent。這是 [Purrdr](https://github.com/raychiutw/purrdr.ios) 的桌面版,開發中:目前可以管理主機,在一個列表看到所有主機的聊天,並閱讀完整對話;還不能回覆。
 
 ## 系統需求
 
@@ -64,6 +64,12 @@ cargo build --release -p purrdr-desktop
 ```bash
 scripts/licenses.sh dist/THIRD-PARTY-LICENSES.html
 scripts/bundle-macos.sh target/release/purrdr-desktop dist/THIRD-PARTY-LICENSES.html dist/purrdr-desktop.tar.gz
+```
+
+程式碼上色用的語法定義另有授權,清單在 `packaging/syntax-licenses.html`。更新 `two-face` 後重新產生:
+
+```bash
+UPDATE_SYNTAX_LICENSES=1 cargo test -p purrdr-desktop-core --test syntax_licenses
 ```
 
 ## 專案結構
