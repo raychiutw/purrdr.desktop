@@ -1,3 +1,4 @@
+use gpui_kit::component::input::MoveEnd;
 use gpui_kit::{App, KeyBinding, Menu, MenuItem, NoAction, SystemMenuType, actions};
 use purrdr_desktop_core::{Content, Language, State, Text};
 
@@ -14,9 +15,12 @@ actions!(
         FullScreen,
         HideOthers,
         HidePurrdr,
+        KeepComposing,
         LatestMessage,
         Minimize,
+        NewLine,
         NextChat,
+        NextField,
         OpenAbout,
         OpenChat,
         OpenHosts,
@@ -25,6 +29,7 @@ actions!(
         PageUp,
         PasteText,
         PreviousChat,
+        PreviousField,
         Quit,
         SearchChats,
         ShowAll,
@@ -34,6 +39,26 @@ actions!(
         Zoom,
     ]
 );
+
+const COMPOSER: &str = "Composer > Input";
+const INPUT_METHOD_KEYS: [&str; 16] = [
+    "enter",
+    "shift-enter",
+    "alt-enter",
+    "cmd-enter",
+    "ctrl-enter",
+    "escape",
+    "tab",
+    "shift-tab",
+    "up",
+    "down",
+    "left",
+    "right",
+    "home",
+    "end",
+    "pageup",
+    "pagedown",
+];
 
 pub fn bind_keys(cx: &mut App) {
     bind_system_keys(cx);
@@ -55,7 +80,17 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("pageup", NoAction, Some(TERMINAL)),
         KeyBinding::new("pagedown", NoAction, Some(TERMINAL)),
         KeyBinding::new("end", NoAction, Some(TERMINAL)),
+        KeyBinding::new("alt-enter", NewLine, Some(COMPOSER)),
+        KeyBinding::new("end", MoveEnd, Some(COMPOSER)),
+        KeyBinding::new("end", LatestMessage, Some("(Composer && empty) > Input")),
+        KeyBinding::new("tab", NextField, Some(COMPOSER)),
+        KeyBinding::new("shift-tab", PreviousField, Some(COMPOSER)),
     ]);
+    cx.bind_keys(
+        INPUT_METHOD_KEYS.map(|key| {
+            KeyBinding::new(key, KeepComposing, Some("(Composer && composing) > Input"))
+        }),
+    );
 }
 
 #[cfg(target_os = "macos")]

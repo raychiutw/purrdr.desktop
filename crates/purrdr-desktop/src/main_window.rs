@@ -1,6 +1,6 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::InputState;
+use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
@@ -45,7 +45,7 @@ impl MainWindow {
         let chats = cx.new(|cx| ChatList::new(desktop.clone(), window, cx));
         chats.update(cx, |chats, cx| chats.focus(window, cx));
         let content = cx.new(|cx| AddHost::new(desktop.clone(), window, cx));
-        let conversation = cx.new(|cx| ConversationView::new(desktop.clone(), cx));
+        let conversation = cx.new(|cx| ConversationView::new(desktop.clone(), window, cx));
         let terminal = cx.new(|cx| TerminalView::new(desktop.clone(), window, cx));
         let in_terminal = desktop.read(cx).state().terminal().is_some();
         if in_terminal {
@@ -95,6 +95,10 @@ impl MainWindow {
             && state.terminal().is_none()
             && state.panes(columns).content;
         in_view.then(|| self.conversation.clone())
+    }
+
+    pub fn composer_input(&self, cx: &App) -> Entity<TextareaState> {
+        self.conversation.read(cx).composer_input(cx)
     }
 
     pub fn terminal(&self) -> Entity<TerminalView> {

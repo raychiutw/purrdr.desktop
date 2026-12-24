@@ -51,7 +51,7 @@ impl Abilities {
     }
 }
 
-pub(crate) enum Line {
+pub(crate) enum Answering {
     Up,
     ReadOnly,
     Down,
@@ -81,7 +81,7 @@ struct Told {
     notice: RequestNotice,
 }
 
-struct Blocked {
+struct Waiting {
     number: u64,
     after_answer: bool,
     is_told: bool,
@@ -100,7 +100,7 @@ pub(crate) struct Requests {
     pending: Vec<Pending>,
     answered: VecDeque<(HostId, RequestId)>,
     notices: Vec<Told>,
-    blocked: HashMap<ChatPlace, Blocked>,
+    blocked: HashMap<ChatPlace, Waiting>,
     abilities: HashMap<HostId, Abilities>,
     looking: Option<Looking>,
     timers: Vec<(Duration, RequestNews)>,
@@ -249,7 +249,7 @@ impl Requests {
 
     fn block(&mut self, place: ChatPlace, after_answer: bool) {
         self.last += 1;
-        let blocked = Blocked {
+        let blocked = Waiting {
             number: self.last,
             after_answer,
             is_told: false,
@@ -480,7 +480,7 @@ impl Requests {
             .push((LOOK_FIRST, RequestNews::Looked(self.last)));
     }
 
-    pub fn card(&self, place: &ChatPlace, line: &Line) -> Option<RequestCard> {
+    pub fn card(&self, place: &ChatPlace, answering: &Answering) -> Option<RequestCard> {
         let mut waiting = self.on(place);
         let first = waiting.next()?;
         let looking = self.looking.as_ref();
@@ -489,10 +489,10 @@ impl Requests {
             asked: first.asked.clone(),
             draft: first.draft.clone(),
             more: waiting.count(),
-            hindrance: match line {
-                Line::ReadOnly => Some(Hindrance::ReadOnly),
+            hindrance: match answering {
+                Answering::ReadOnly => Some(Hindrance::ReadOnly),
                 _ if first.asked.is_only_in_terminal() => Some(Hindrance::OnlyInTerminal),
-                Line::Down if matches!(first.phase, Phase::Open) => Some(Hindrance::Offline),
+                Answering::Down if matches!(first.phase, Phase::Open) => Some(Hindrance::Offline),
                 _ => first.hindrance,
             },
             problem: first.problem,

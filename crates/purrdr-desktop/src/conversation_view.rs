@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use gpui_kit::base::SelectableText;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::input::TextareaState;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::text::{MarkdownExtensions, TextView, TextViewState, TextViewStyle};
 use gpui_kit::component::tooltip::Tooltip;
@@ -17,12 +18,14 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, ChatKey, ChatStatus, Code, Conversation, ConversationPhase, Desktop, HostStatus, Place,
+    Action, ChatKey, Code, Conversation, ConversationPhase, Desktop, HostStatus, Outgoing, Place,
     Row, RowContent, RowId, State, StepResult, Steps, Text, Token, ToolStep, UserSaid, images,
     opens_outside, told_moment,
 };
 
+use crate::composer::Composer;
 use crate::host_status::told;
+use crate::outgoing_view::outgoing;
 use crate::parts::{Command, UPDATE, Words, labelled, left_on_host, note, try_again};
 use crate::request_view::RequestView;
 use crate::{app, layout, theme};
@@ -34,22 +37,27 @@ const TAB: &str = "    ";
 pub struct ConversationView {
     desktop: Entity<Desktop>,
     focus: FocusHandle,
+    composer: Entity<Composer>,
     chat: Option<ChatKey>,
     rows: Arc<Vec<Arc<Row>>>,
+    outgoing: Vec<Outgoing>,
     list: ListState,
     long: HashMap<RowId, (Arc<Row>, Entity<TextViewState>)>,
     request: Entity<RequestView>,
 }
 
 impl ConversationView {
-    pub fn new(desktop: Entity<Desktop>, cx: &mut Context<Self>) -> Self {
+    pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus = cx.focus_handle();
+        let composer = cx.new(|cx| Composer::new(desktop.clone(), window, cx));
         let request = cx.new(|cx| RequestView::new(desktop.clone(), focus.clone(), cx));
         let mut this = Self {
             desktop,
             focus,
+            composer,
             chat: None,
             rows: Arc::default(),
+            outgoing: Vec::new(),
             list: Self::following_list(0, cx),
             long: HashMap::new(),
             request,
@@ -68,7 +76,12 @@ impl ConversationView {
     }
 
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
-        self.focus.focus(window, cx);
+        self.composer
+            .update(cx, |composer, cx| composer.focus(window, cx));
+    }
+
+    pub fn composer_input(&self, cx: &App) -> Entity<TextareaState> {
+        self.composer.read(cx).input()
     }
 
     fn following_list(count: usize, cx: &Context<Self>) -> ListState {
@@ -92,9 +105,16 @@ impl ConversationView {
             ConversationPhase::Open => conversation.rows.clone(),
             _ => Arc::default(),
         };
+        let outgoing = match conversation.phase {
+            ConversationPhase::Loading => Vec::new(),
+            _ => state.composer().outgoing.clone(),
+        };
+        let has_sent = outgoing
+            .last()
+            .is_some_and(|last| self.outgoing.iter().all(|known| known.id != last.id));
         let place = conversation.place.as_ref();
         if chat != self.chat || self.rows.is_empty() || rows.is_empty() {
-            self.list = Self::following_list(rows.len(), cx);
+            self.list = Self::following_list(count(&rows, &outgoing), cx);
             self.long.clear();
             if let Some(place) = place
                 && let Some(row) = conversation.position(&place.row)
@@ -104,9 +124,21 @@ impl ConversationView {
             }
         } else {
             self.change(&rows, conversation);
+            let old = usize::from(!self.outgoing.is_empty());
+            let new = usize::from(!outgoing.is_empty());
+            if old != new {
+                self.list.splice(rows.len()..rows.len() + old, new);
+            } else if outgoing != self.outgoing {
+                self.list.remeasure_items(rows.len()..rows.len() + new);
+            }
         }
+        let is_same_chat = chat == self.chat;
         self.chat = chat;
         self.rows = rows;
+        self.outgoing = outgoing;
+        if has_sent && is_same_chat {
+            self.go_to_latest(cx);
+        }
     }
 
     fn change(&self, rows: &[Arc<Row>], conversation: &Conversation) {
@@ -140,7 +172,7 @@ impl ConversationView {
 
     pub fn turn_page(&mut self, pages: f32, cx: &mut Context<Self>) {
         let height = self.list.viewport_bounds().size.height;
-        let is_at_end = self.list.logical_scroll_top().item_ix >= self.rows.len();
+        let is_at_end = self.list.logical_scroll_top().item_ix >= count(&self.rows, &self.outgoing);
         if is_at_end && pages < 0. {
             self.list.scroll_by(-height);
         }
@@ -174,10 +206,10 @@ impl ConversationView {
     }
 
     fn row(&mut self, index: usize, cx: &mut Context<Self>) -> AnyElement {
-        let Some(row) = self.rows.get(index).cloned() else {
-            return div().into_any_element();
-        };
         let state = self.desktop.read(cx).state();
+        let Some(row) = self.rows.get(index).cloned() else {
+            return self.waiting(state, cx);
+        };
         let conversation = state.conversation();
         let words = Words(state.language);
         let starts = conversation.starts_message(index);
@@ -228,6 +260,20 @@ impl ConversationView {
             .px(layout::PAGE_INSET)
             .pt(layout::MESSAGE_GAP)
             .child(line)
+            .into_any_element()
+    }
+
+    fn waiting(&self, state: &State, cx: &App) -> AnyElement {
+        let shown = self.chat.as_ref().map(|chat| {
+            let words = Words(state.language);
+            outgoing(chat, &self.outgoing, &words, cx)
+        });
+        h_flex()
+            .w_full()
+            .justify_center()
+            .px(layout::PAGE_INSET)
+            .pt(layout::MESSAGE_GAP)
+            .children(shown)
             .into_any_element()
     }
 
@@ -288,6 +334,11 @@ impl ConversationView {
     fn center(&self, state: &State, words: &Words, cx: &App) -> Option<AnyElement> {
         let conversation = state.conversation();
         let text = match conversation.phase {
+            ConversationPhase::Open | ConversationPhase::NothingYet
+                if !self.outgoing.is_empty() =>
+            {
+                return None;
+            }
             ConversationPhase::Open if self.rows.is_empty() => Text::NothingSaidYet,
             ConversationPhase::Open => return None,
             ConversationPhase::Loading => Text::LoadingConversation,
@@ -314,7 +365,10 @@ impl ConversationView {
                     )
                     .child(note(words.get(Text::HowToUpdate), cx))
                 },
-            );
+            )
+            .when(!self.outgoing.is_empty(), |page| {
+                page.child(self.waiting(state, cx))
+            });
         Some(page.into_any_element())
     }
 
@@ -359,9 +413,6 @@ impl Render for ConversationView {
         self.remember_place(cx);
         let state = self.desktop.read(cx).state().clone();
         let words = Words(state.language);
-        let working = state
-            .selected_chat()
-            .is_some_and(|chat| chat.status == ChatStatus::Working);
         let content = match self.center(&state, &words, cx) {
             Some(center) => center,
             None => self.messages(&words, cx),
@@ -408,12 +459,15 @@ impl Render for ConversationView {
                     .w_full()
                     .max_w(layout::CONVERSATION_WIDTH + layout::PAGE_INSET * 2.)
                     .mx_auto()
-                    .h(layout::COMPOSER_PLACE)
                     .px(layout::PAGE_INSET)
-                    .pt(layout::WIDE_GAP)
-                    .when(working, |place| place.child(at_work(&words, cx))),
+                    .py(layout::WIDE_GAP)
+                    .child(self.composer.clone()),
             )
     }
+}
+
+fn count(rows: &[Arc<Row>], outgoing: &[Outgoing]) -> usize {
+    rows.len() + usize::from(!outgoing.is_empty())
 }
 
 fn changed(old: &[Arc<Row>], new: &[Arc<Row>]) -> Option<(Range<usize>, Range<usize>)> {
@@ -461,17 +515,6 @@ fn banner(state: &State, words: &Words, cx: &App) -> Option<AnyElement> {
                 .then(|| try_again("retry-chat-host", host, words, cx)),
         );
     Some(banner.into_any_element())
-}
-
-fn at_work(words: &Words, cx: &App) -> impl IntoElement + use<> {
-    let text = words.get(Text::Working);
-    labelled("at-work", Role::Status, text.into())
-        .flex()
-        .items_center()
-        .gap(layout::GAP)
-        .text_color(theme::color(Token::StatusWorking, cx))
-        .child(Icon::new(IconName::LoaderCircle).size(layout::BADGE_ICON))
-        .child(text)
 }
 
 fn loading_earlier(words: &Words, cx: &App) -> impl IntoElement + use<> {
@@ -536,7 +579,7 @@ fn card(
         .bg(theme::color(Token::SurfaceRaised, cx))
 }
 
-fn mine(said: &UserSaid, id: &SharedString, words: &Words, cx: &App) -> AnyElement {
+pub fn mine(said: &UserSaid, id: &SharedString, words: &Words, cx: &App) -> AnyElement {
     let attached = (said.images > 0).then(|| images(said.images, words.0));
     let attached: Vec<_> = attached.into_iter().chain(said.files.clone()).collect();
     let parts = Some(&said.text).filter(|text| !text.is_empty());
@@ -729,7 +772,7 @@ fn wrapped_source(id: ElementId, text: &str, cx: &App) -> Div {
         .child(SelectableText::new(id, on_screen(text)).in_paint_order())
 }
 
-fn failure(cx: &App) -> Icon {
+pub fn failure(cx: &App) -> Icon {
     Icon::new(IconName::TriangleAlert)
         .small()
         .flex_none()

@@ -33,15 +33,16 @@ pub(crate) enum News {
     LineLost(bool),
 }
 
-pub(crate) enum Asked {
+pub(crate) enum ToRead {
     Read(Option<ConversationId>),
+    ReadAgain,
     Older,
 }
 
 pub(crate) struct Watching {
     pub generation: u64,
     pub task: AbortHandle,
-    pub asks: UnboundedSender<Asked>,
+    pub asks: UnboundedSender<ToRead>,
 }
 
 impl Drop for Watching {
@@ -76,7 +77,7 @@ impl Reach {
         self,
         host: HostId,
         generation: u64,
-        asked: UnboundedReceiver<Asked>,
+        asked: UnboundedReceiver<ToRead>,
         reporter: Reporter,
     ) {
         let mut teller = Teller {
@@ -121,7 +122,7 @@ impl Reach {
 }
 
 struct Desk {
-    asked: UnboundedReceiver<Asked>,
+    asked: UnboundedReceiver<ToRead>,
     wanted: Option<ConversationId>,
 }
 
@@ -150,7 +151,7 @@ async fn next(
 
 async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -> Error {
     while let Ok(asked) = desk.asked.try_recv() {
-        if let Asked::Read(wanted) = asked {
+        if let ToRead::Read(wanted) = asked {
             desk.wanted = wanted;
         }
     }
@@ -188,13 +189,14 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -
                 Some(Err(_)) => {}
             },
             Some(asked) = desk.asked.recv() => match asked {
-                Asked::Read(wanted) => {
+                ToRead::Read(wanted) => {
                     if wanted != desk.wanted {
                         reading = Reading::start(connection, wanted.as_ref());
                         desk.wanted = wanted;
                     }
                 }
-                Asked::Older => {
+                ToRead::ReadAgain => reading = Reading::start(connection, desk.wanted.as_ref()),
+                ToRead::Older => {
                     if let Some(reading) = &reading {
                         reading.conversation.load_older();
                     }

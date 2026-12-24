@@ -88,6 +88,10 @@ impl Conversation {
         self.id.as_ref()
     }
 
+    pub(crate) fn messages(&self) -> &[Arc<Prepared>] {
+        &self.messages
+    }
+
     pub fn position(&self, id: &RowId) -> Option<usize> {
         self.rows.iter().position(|row| match &row.content {
             RowContent::Steps(steps) => steps.all.iter().any(|step| step.is(id)),

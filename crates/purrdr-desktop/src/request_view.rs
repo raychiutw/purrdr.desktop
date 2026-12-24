@@ -252,7 +252,7 @@ impl RequestView {
         let denies = matches!(&card.draft.note, Some(note) if note.verdict == Verdict::Deny);
         let send = match denies {
             true => Text::DenyAndSend,
-            false => Text::SendNote,
+            false => Text::Send,
         };
         v_flex()
             .w_full()

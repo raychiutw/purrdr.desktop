@@ -8,6 +8,7 @@ mod hosts;
 mod language;
 mod markdown;
 mod message;
+mod outbox;
 mod palette;
 mod request_card;
 mod requests;
@@ -22,6 +23,7 @@ mod terminal_preedit;
 mod terminal_screen;
 mod terminal_session;
 mod text;
+mod typed;
 mod watch;
 mod window;
 
@@ -39,11 +41,14 @@ pub use language::{Language, LanguageChoice};
 pub use message::{
     Code, Notice, Row, RowContent, RowId, StepResult, Steps, ToolStep, UserSaid, images,
 };
+pub use outbox::{
+    Blocked, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus, StopTold, Stopping,
+};
 pub use palette::{Color, Palette, PaletteMode, Token};
 pub use request_card::{
     ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,
     LookElsewhere, Note, Problem, QuestionAsked, QuestionsAsked, RequestAct, RequestCard,
-    RequestKey, RequestNotice, Typed, Verdict, is_too_long,
+    RequestKey, RequestNotice, Verdict, is_too_long,
 };
 pub use secrets::{SecretStore, SecretStoreFailed};
 pub use services::{Services, Update, Updates};
@@ -57,4 +62,5 @@ pub use terminal_screen::{
     Cursor, CursorShape, ScreenPoint, ScreenRun, SelectionUnit, TerminalScreen,
 };
 pub use text::Text;
+pub use typed::Typed;
 pub use window::{Area, Columns, Display, Panes, WindowPlacement};

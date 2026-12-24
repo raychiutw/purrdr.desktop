@@ -1,3 +1,4 @@
+mod agent;
 mod computer;
 mod conversation;
 mod host;
@@ -5,6 +6,7 @@ mod requests;
 mod secrets;
 mod terminal;
 
+pub use agent::FakeAgent;
 pub use computer::Computer;
 pub use conversation::FakeMessage;
 pub use host::{APP_KEY, FakeChat, FakeHost, Herdr, PAIRING_KEY, Relay, Reply, TOKEN};

@@ -4,9 +4,9 @@ use std::sync::Arc;
 use purrdr_relay_client as relay;
 use relay::OptionEffect;
 
-use crate::Language;
 use crate::allowance::Allowance;
 use crate::clean::clean;
+use crate::{Language, Typed};
 
 const LONGEST_ANSWER: usize = 2000;
 const HOST_CUTS_AT: usize = 2000;
@@ -18,25 +18,6 @@ pub struct RequestKey(pub(crate) u64);
 impl fmt::Display for RequestKey {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "request-{}", self.0)
-    }
-}
-
-#[derive(Clone, PartialEq, Eq)]
-pub struct Typed(String);
-
-impl Typed {
-    pub fn new(text: impl Into<String>) -> Self {
-        Self(text.into())
-    }
-
-    pub(crate) fn into_text(self) -> String {
-        self.0
-    }
-}
-
-impl fmt::Debug for Typed {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.debug_struct("Typed").finish_non_exhaustive()
     }
 }
 

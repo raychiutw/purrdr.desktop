@@ -1,0 +1,322 @@
+use std::sync::Arc;
+
+use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
+use gpui_kit::component::input::{Enter, InputEvent, Textarea, TextareaState};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    AnyElement, App, Context, Entity, EntityInputHandler as _, Focusable as _, KeyContext, Role,
+    SharedString, Window, div,
+};
+use purrdr_desktop_core::{
+    Action, Blocked, ChatKey, ChatStatus, Desktop, StopTold, Stopping, Text, Token, Typed,
+};
+
+use crate::menus::{KeepComposing, NewLine, NextField, PreviousField};
+use crate::parts::{Words, labelled};
+use crate::{app, layout, platform_ime, theme};
+
+const MOST_LINES: usize = 8;
+
+pub struct Composer {
+    desktop: Entity<Desktop>,
+    input: Entity<TextareaState>,
+    chat: Option<ChatKey>,
+    draft: Arc<str>,
+    name: SharedString,
+}
+
+impl Composer {
+    pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let input = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .auto_grow(1, MOST_LINES)
+                .submit_on_enter(true)
+        });
+        let focus = input.focus_handle(cx);
+        cx.on_blur(&focus, window, |_, window, cx| {
+            if window.is_window_active() {
+                platform_ime::cancel_composition(window, cx);
+            }
+        })
+        .detach();
+        cx.subscribe(&input, |this, _, event, cx| {
+            if let InputEvent::PressEnter { shift: false, .. } = event {
+                this.send(cx);
+            }
+        })
+        .detach();
+        cx.observe(&input, Self::typed).detach();
+        cx.observe_in(&desktop, window, Self::changed).detach();
+        let mut this = Self {
+            desktop: desktop.clone(),
+            input,
+            chat: None,
+            draft: Arc::default(),
+            name: SharedString::default(),
+        };
+        this.changed(desktop, window, cx);
+        this
+    }
+
+    pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        self.input.update(cx, |input, cx| input.focus(window, cx));
+    }
+
+    pub fn input(&self) -> Entity<TextareaState> {
+        self.input.clone()
+    }
+
+    fn typed(&mut self, input: Entity<TextareaState>, cx: &mut Context<Self>) {
+        let typed = input.read(cx).value();
+        if *typed != *self.draft
+            && let Some(chat) = self.chat.clone()
+        {
+            self.draft = typed.as_ref().into();
+            app::apply(Action::Write(chat, Typed::new(typed.to_string())), cx);
+        }
+        cx.notify();
+    }
+
+    fn changed(&mut self, desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) {
+        let state = desktop.read(cx).state();
+        let shown = state.selected_chat();
+        let agent = shown.and_then(|chat| chat.agent.as_deref());
+        let name = Words(state.language).about(Text::MessageTo, agent.unwrap_or("Agent"));
+        let chat = shown.map(|chat| chat.key.clone());
+        let draft = state.composer().draft.clone();
+        let is_other_chat = chat != self.chat;
+        if *name != *self.name {
+            self.name = name.into();
+            let name = self.name.clone();
+            self.input
+                .update(cx, |input, cx| input.set_placeholder(name, window, cx));
+        }
+        if is_other_chat || draft != self.draft {
+            self.chat = chat;
+            self.draft = draft.clone();
+            self.input.update(cx, |input, cx| {
+                if input.is_composing() {
+                    platform_ime::cancel_composition(window, cx);
+                    input.unmark_text(window, cx);
+                }
+                input.set_value(SharedString::from(draft), window, cx);
+                let end = input.value().len();
+                input.set_selected_range(end..end, cx);
+            });
+        }
+        cx.notify();
+    }
+
+    fn send(&mut self, cx: &mut Context<Self>) {
+        if self.input.read(cx).is_composing() {
+            return;
+        }
+        if let Some(chat) = self.chat.clone() {
+            app::apply(Action::Send(chat), cx);
+        }
+    }
+
+    fn new_line(&mut self, _: &NewLine, window: &mut Window, cx: &mut Context<Self>) {
+        self.input.update(cx, |input, cx| {
+            if input.is_editable() {
+                input.replace("\n", window, cx);
+            }
+        });
+    }
+
+    fn at_the_moment(&self, words: &Words, cx: &App) -> Option<AnyElement> {
+        let state = self.desktop.read(cx).state();
+        let is_working = state
+            .selected_chat()
+            .is_some_and(|chat| chat.status == ChatStatus::Working);
+        let stopping = match state.composer().stopping {
+            Stopping::Ready => None,
+            Stopping::Asking => Some(words.get(Text::Stopping).to_owned()),
+            Stopping::Told(told) => Some(told_about_stopping(told, words)),
+        };
+        let is_working = is_working
+            && !matches!(
+                state.composer().stopping,
+                Stopping::Asking | Stopping::Told(StopTold::Stopped { .. })
+            );
+        if !is_working && stopping.is_none() {
+            return None;
+        }
+        let line = h_flex()
+            .w_full()
+            .min_w_0()
+            .flex_wrap()
+            .gap(layout::GAP)
+            .when(is_working, |line| line.child(at_work(words, cx)))
+            .children(stopping.map(|text| {
+                labelled("stopping", Role::Status, text.clone().into())
+                    .min_w_0()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(text)
+            }));
+        Some(line.into_any_element())
+    }
+
+    fn stop_button(&self, words: &Words, cx: &App) -> Option<Button> {
+        let state = self.desktop.read(cx).state();
+        let chat = state.selected_chat()?;
+        let composer = state.composer();
+        if chat.status != ChatStatus::Working || composer.blocked.is_some() {
+            return None;
+        }
+        let key = chat.key.clone();
+        let is_asking = composer.stopping == Stopping::Asking;
+        let square = div()
+            .size(layout::STOP_SQUARE)
+            .rounded(layout::TIGHT_GAP)
+            .bg(cx.theme().foreground)
+            .when(is_asking, |square| square.opacity(0.4));
+        let button = round("stop", Token::DisabledFill, Token::Ink, cx)
+            .accessibility_label(words.get(Text::Stop))
+            .tooltip(words.get(Text::Stop))
+            .disabled(is_asking)
+            .child(square)
+            .on_click(move |_, _, cx| app::apply_later(Action::Stop(key.clone()), cx));
+        Some(button)
+    }
+
+    fn send_button(&self, is_ready: bool, words: &Words, cx: &Context<Self>) -> Button {
+        let (fill, ink) = if is_ready {
+            (Token::Accent, Token::OnAccent)
+        } else {
+            (Token::DisabledFill, Token::InkSecondary)
+        };
+        round("send", fill, ink, cx)
+            .icon(IconName::ArrowUp)
+            .accessibility_label(words.get(Text::Send))
+            .tooltip(words.get(Text::Send))
+            .disabled(!is_ready)
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.send(cx);
+                this.focus(window, cx);
+            }))
+    }
+}
+
+impl Render for Composer {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let state = self.desktop.read(cx).state();
+        let words = Words(state.language);
+        let blocked = state.composer().blocked;
+        let input = self.input.read(cx);
+        let (is_empty, is_composing) = (input.value().is_empty(), input.is_composing());
+        let is_ready = blocked.is_none() && !is_composing && !input.value().trim().is_empty();
+        let mut context = KeyContext::default();
+        context.add("Composer");
+        if is_empty {
+            context.add("empty");
+        }
+        if is_composing {
+            context.add("composing");
+        }
+        let field = h_flex()
+            .w_full()
+            .items_end()
+            .gap(layout::GAP)
+            .pl(layout::GAP)
+            .pr(layout::COMPOSER_INSET)
+            .py(layout::COMPOSER_INSET)
+            .rounded(layout::COMPOSER_RADIUS)
+            .border_1()
+            .border_color(cx.theme().border)
+            .bg(theme::color(Token::Page, cx))
+            .child(
+                div().flex_1().min_w_0().child(
+                    Textarea::new(&self.input)
+                        .appearance(false)
+                        .bordered(false)
+                        .readonly(blocked.is_some())
+                        .aria_label(self.name.clone()),
+                ),
+            )
+            .children(self.stop_button(&words, cx))
+            .child(self.send_button(is_ready, &words, cx));
+        v_flex()
+            .key_context(context)
+            .on_action(cx.listener(Self::new_line))
+            .on_action(|_: &KeepComposing, _, _| {})
+            .on_action(|_: &Enter, _, _| {})
+            .on_action(|_: &NextField, window, cx| window.focus_next(cx))
+            .on_action(|_: &PreviousField, window, cx| window.focus_prev(cx))
+            .w_full()
+            .gap(layout::GAP)
+            .children(self.at_the_moment(&words, cx))
+            .child(field)
+            .children(blocked.map(|blocked| {
+                let text = words.get(why(blocked));
+                labelled("composer-note", Role::Status, text.into())
+                    .w_full()
+                    .text_center()
+                    .text_size(layout::SMALL_TEXT)
+                    .text_color(cx.theme().muted_foreground)
+                    .child(text)
+            }))
+    }
+}
+
+fn round(id: &'static str, fill: Token, ink: Token, cx: &App) -> Button {
+    let fill = theme::color(fill, cx);
+    Button::new(id)
+        .custom(
+            ButtonCustomVariant::new(cx)
+                .color(fill)
+                .foreground(theme::color(ink, cx))
+                .hover(fill.opacity(0.85))
+                .active(fill.opacity(0.7)),
+        )
+        .flex_none()
+        .size(layout::COMPOSER_BUTTON)
+        .p_0()
+        .rounded(layout::COMPOSER_BUTTON)
+        .mb(layout::COMPOSER_BUTTON_LIFT)
+        .bg(fill)
+}
+
+fn at_work(words: &Words, cx: &App) -> impl IntoElement + use<> {
+    let text = words.get(Text::Working);
+    labelled("at-work", Role::Status, text.into())
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(layout::GAP)
+        .text_color(theme::color(Token::StatusWorking, cx))
+        .child(Icon::new(IconName::LoaderCircle).size(layout::BADGE_ICON))
+        .child(text)
+}
+
+fn why(blocked: Blocked) -> Text {
+    match blocked {
+        Blocked::ChatClosed => Text::ChatClosed,
+        Blocked::ReadOnly => Text::WatchingCannotSend,
+        Blocked::HostTooOld => Text::UpdateToSend,
+        Blocked::Herdr => Text::HerdrToSend,
+        Blocked::Offline => Text::ReconnectToSend,
+    }
+}
+
+fn told_about_stopping(told: StopTold, words: &Words) -> String {
+    let text = match told {
+        StopTold::Stopped { still_running: 0 } => Text::Stopped,
+        StopTold::Stopped { still_running: 1 } => Text::StoppedButOne,
+        StopTold::Stopped { still_running } => {
+            let text = words.get(Text::StoppedButSome);
+            return text.replace("{count}", &still_running.to_string());
+        }
+        StopTold::Requested => Text::AskedToStop,
+        StopTold::NothingRunning => Text::NothingToStop,
+        StopTold::OnlyBackground => Text::OnlyBackgroundLeft,
+        StopTold::NeedsAnswer => Text::WaitingNotStopped,
+        StopTold::NotStopped => Text::DidNotStop,
+        StopTold::ChatChanged => Text::NotStoppedChatChanged,
+        StopTold::ReadOnly => Text::TerminalReadOnly,
+        StopTold::HostTooOld => Text::UpdateToStop,
+        StopTold::Unknown => Text::MayHaveStopped,
+    };
+    words.get(text).to_owned()
+}
