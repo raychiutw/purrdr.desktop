@@ -1,0 +1,62 @@
+use purrdr_desktop_core::{Color, Palette, PaletteMode, Token};
+
+fn color(mode: PaletteMode, token: Token) -> Color {
+    Palette::new(mode).color(token)
+}
+
+fn solid(red: u8, green: u8, blue: u8) -> Color {
+    Color {
+        red,
+        green,
+        blue,
+        opacity: 1.,
+    }
+}
+
+#[test]
+fn colors_come_from_the_table_exported_by_the_ios_app() {
+    use PaletteMode::{Dark, DarkHighContrast, Light, LightHighContrast};
+    for (mode, token, expected) in [
+        (Light, Token::Accent, solid(0x6D, 0xB1, 0x9A)),
+        (Dark, Token::Accent, solid(0x6D, 0xB1, 0x9A)),
+        (Light, Token::AccentText, solid(0x28, 0x70, 0x5A)),
+        (
+            LightHighContrast,
+            Token::AccentText,
+            solid(0x17, 0x58, 0x42),
+        ),
+        (Dark, Token::SurfaceList, solid(0x1C, 0x1C, 0x1E)),
+        (
+            DarkHighContrast,
+            Token::SurfaceList,
+            solid(0x24, 0x24, 0x26),
+        ),
+    ] {
+        assert_eq!(color(mode, token), expected, "{mode:?} {token:?}");
+    }
+}
+
+#[test]
+fn a_color_can_point_to_another_one_or_be_see_through() {
+    assert_eq!(
+        color(PaletteMode::Light, Token::StatusWorking),
+        solid(0x28, 0x70, 0x5A)
+    );
+    assert_eq!(
+        color(PaletteMode::Dark, Token::PressedWash),
+        Color {
+            opacity: 0.08,
+            ..solid(0xFF, 0xFF, 0xFF)
+        }
+    );
+}
+
+#[test]
+fn every_token_has_a_color_in_every_mode() {
+    for mode in PaletteMode::ALL {
+        let palette = Palette::new(mode);
+        for token in Token::ALL {
+            palette.color(*token);
+        }
+    }
+}

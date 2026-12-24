@@ -22,6 +22,8 @@ pub(crate) struct Settings {
     pub language: LanguageChoice,
     pub appearance: AppearanceChoice,
     pub window: Option<WindowPlacement>,
+    pub sidebar_width: Option<f32>,
+    pub sidebar_hidden: bool,
 }
 
 impl Settings {
@@ -34,6 +36,8 @@ impl Settings {
             language: take(&mut values, "language"),
             appearance: take(&mut values, "appearance"),
             window: take(&mut values, "window"),
+            sidebar_width: take(&mut values, "sidebar_width"),
+            sidebar_hidden: take(&mut values, "sidebar_hidden"),
         }
     }
 

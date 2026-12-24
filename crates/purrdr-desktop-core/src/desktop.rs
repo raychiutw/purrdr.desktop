@@ -1,13 +1,20 @@
+use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
 use crate::settings::Settings;
-use crate::{AppearanceChoice, Language, LanguageChoice, WindowPlacement};
+use crate::{AppearanceChoice, Columns, Language, LanguageChoice, Panes, WindowPlacement};
+
+pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 200. ..=400.;
+
+const DEFAULT_SIDEBAR_WIDTH: f32 = 260.;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     ChooseLanguage(LanguageChoice),
     ChooseAppearance(AppearanceChoice),
     PlaceWindow(WindowPlacement),
+    ResizeSidebar(f32),
+    ToggleSidebar(Columns),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -16,7 +23,25 @@ pub struct State {
     pub language: Language,
     pub appearance: AppearanceChoice,
     pub window: Option<WindowPlacement>,
+    pub sidebar_width: f32,
     pub settings_saved: bool,
+    sidebar_hidden: bool,
+    sidebar_in_front: bool,
+}
+
+impl State {
+    pub fn panes(&self, columns: Columns) -> Panes {
+        match columns {
+            Columns::One => Panes {
+                sidebar: self.sidebar_in_front,
+                content: !self.sidebar_in_front,
+            },
+            Columns::Two => Panes {
+                sidebar: !self.sidebar_hidden,
+                content: true,
+            },
+        }
+    }
 }
 
 pub struct Desktop {
@@ -36,7 +61,10 @@ impl Desktop {
             language: settings.language.language(&system_languages),
             appearance: settings.appearance,
             window: settings.window,
+            sidebar_width: sidebar_width(settings.sidebar_width.unwrap_or(DEFAULT_SIDEBAR_WIDTH)),
             settings_saved: true,
+            sidebar_hidden: settings.sidebar_hidden,
+            sidebar_in_front: false,
         };
         Self {
             settings_file,
@@ -57,6 +85,14 @@ impl Desktop {
             }
             Action::ChooseAppearance(choice) => self.state.appearance = choice,
             Action::PlaceWindow(placement) => self.state.window = Some(placement),
+            Action::ResizeSidebar(width) => self.state.sidebar_width = sidebar_width(width),
+            Action::ToggleSidebar(Columns::One) => {
+                self.state.sidebar_in_front = !self.state.sidebar_in_front;
+                return;
+            }
+            Action::ToggleSidebar(Columns::Two) => {
+                self.state.sidebar_hidden = !self.state.sidebar_hidden;
+            }
         }
         self.state.settings_saved = self.save();
     }
@@ -66,9 +102,15 @@ impl Desktop {
             language: self.state.language_choice,
             appearance: self.state.appearance,
             window: self.state.window.clone(),
+            sidebar_width: Some(self.state.sidebar_width),
+            sidebar_hidden: self.state.sidebar_hidden,
         };
         self.settings_file
             .as_deref()
             .is_some_and(|file| settings.save(file).is_ok())
     }
+}
+
+fn sidebar_width(width: f32) -> f32 {
+    width.clamp(*SIDEBAR_WIDTHS.start(), *SIDEBAR_WIDTHS.end())
 }
