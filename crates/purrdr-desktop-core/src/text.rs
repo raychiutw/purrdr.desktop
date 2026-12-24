@@ -927,6 +927,10 @@ texts! {
         en: "The host didn't say what this will do. To allow it, open the terminal.",
         zh_hant: "主機沒有說明要做什麼。要允許，請到終端機。",
     }
+    OnlyAQuestion {
+        en: "Only the question can be seen here. To allow it, open the terminal.",
+        zh_hant: "這裡只看得到問題。要允許，請到終端機。",
+    }
     ScrollToSeeAll {
         en: "Scroll to see all of it.",
         zh_hant: "捲動可以看到全部內容。",

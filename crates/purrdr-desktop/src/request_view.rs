@@ -257,6 +257,9 @@ impl RequestView {
                 this.child(note(words.get(Text::ScrollToSeeAll), cx))
             })
             .children(folder.map(|folder| note(&folder, cx)))
+            .when(asked.is_only_a_question && !asked.is_cut, |this| {
+                this.child(warning(words.get(Text::OnlyAQuestion), cx))
+            })
             .when(asked.is_cut, |this| {
                 this.child(warning(words.get(Text::OnlyPartOfIt), cx))
             })

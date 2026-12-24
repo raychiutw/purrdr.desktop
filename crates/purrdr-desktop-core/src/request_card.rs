@@ -80,6 +80,7 @@ pub struct ApprovalAsked {
     pub is_cut: bool,
     pub hid_letters: bool,
     pub is_unreadable: bool,
+    pub is_only_a_question: bool,
     pub is_all_shown: bool,
     pub can_allow_once: bool,
     pub can_deny: bool,
@@ -374,7 +375,9 @@ impl ApprovalAsked {
             .into_iter()
             .all(Option::is_none);
         let is_unreadable = says_nothing && !approval.has_no_input;
-        let is_all_shown = !is_cut && !hid_letters && !is_unreadable;
+        let is_only_a_question =
+            question.is_some() && [&summary, &text, &note].into_iter().all(Option::is_none);
+        let is_all_shown = !is_cut && !hid_letters && !is_unreadable && !is_only_a_question;
         let mut choices = Vec::new();
         let mut has_unexplained_choices = false;
         for option in rest.filter(|_| is_all_shown) {
@@ -400,6 +403,7 @@ impl ApprovalAsked {
             note,
             question,
             is_unreadable,
+            is_only_a_question,
             is_all_shown,
             folder: preview
                 .and_then(|preview| preview.working_directory.as_deref())

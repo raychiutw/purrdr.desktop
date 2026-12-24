@@ -576,7 +576,19 @@ fn a_request_from_the_screen_shows_what_the_screen_says() {
     let running = on_screen(&json!({"question": "Trust /work?"}));
     let approval = asked(&running);
     assert!(approval.summary.is_none() && approval.text.is_none() && approval.note.is_none());
-    assert!(approval.can_allow_once && !approval.says_nothing());
+    assert!(!approval.says_nothing());
+}
+
+#[test]
+fn a_request_from_the_screen_with_only_a_question_cannot_be_allowed_here() {
+    for question in ["Do you want to proceed?", "Trust /work?"] {
+        let says = json!({"question": question, "content": [" "]});
+        can_only_be_denied(&says);
+        let running = on_screen(&says);
+        assert!(asked(&running).is_only_a_question && !asked(&running).is_unreadable);
+    }
+    let running = on_screen(&json!({"question": "Run this command?", "summary": "ls"}));
+    assert!(asked(&running).can_allow_once && !asked(&running).is_only_a_question);
 }
 
 #[test]
