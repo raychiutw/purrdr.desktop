@@ -34,6 +34,11 @@ pub const BADGE_ICON: Pixels = px(12.);
 pub const BADGE_RING: Pixels = px(9.);
 pub const BADGE_TEXT: Pixels = px(10.);
 
+pub const TERMINAL_TEXT: Pixels = px(13.);
+pub const TERMINAL_LINE: f32 = 1.2;
+pub const TERMINAL_INSET: Pixels = px(18.);
+pub const TERMINAL_BAR_HEIGHT: Pixels = px(44.);
+
 pub const PAGE_INSET: Pixels = px(24.);
 pub const CARD_INSET: Pixels = px(14.);
 pub const CARD_RADIUS: Pixels = px(10.);

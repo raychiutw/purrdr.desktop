@@ -75,6 +75,7 @@ pub struct State {
     sidebar_in_front: bool,
     in_terminal: bool,
     terminal: Option<TerminalStatus>,
+    terminal_is_read_only: bool,
 }
 
 impl State {
@@ -135,6 +136,10 @@ impl State {
         self.terminal
     }
 
+    pub fn terminal_is_read_only(&self) -> bool {
+        self.terminal_is_read_only
+    }
+
     fn has_nothing_open(&self) -> bool {
         !self.hosts.is_empty() && self.selected.is_none()
     }
@@ -171,6 +176,7 @@ pub enum Content<'a> {
 
 struct Line {
     connection: Weak<relay::Connection>,
+    read_only: bool,
     lost: bool,
 }
 
@@ -220,6 +226,7 @@ impl Desktop {
             sidebar_in_front: false,
             in_terminal: false,
             terminal: None,
+            terminal_is_read_only: false,
         };
         state.sidebar_in_front = state.has_nothing_open();
         let (reporter, updates) = mpsc::unbounded_channel();
@@ -578,9 +585,13 @@ impl Desktop {
                 keep_last_messages(&mut chats, &before);
                 self.known_chats.insert(id, chats);
             }
-            News::Reached(connection) => {
+            News::Reached {
+                connection,
+                read_only,
+            } => {
                 let connection = Line {
                     connection,
+                    read_only,
                     lost: false,
                 };
                 self.connections.insert(id, connection);
@@ -621,11 +632,15 @@ impl Desktop {
                 let place = self.place(&chat);
                 let line = self.connections.get(&chat.host);
                 let lost = line.is_some_and(|line| line.lost);
+                self.state.terminal_is_read_only = line.is_some_and(|line| line.read_only);
                 let handle = &self.services.handle;
                 self.terminal
                     .keep(chat, place, lost, handle, &self.reporter);
             }
-            None => self.terminal.leave(),
+            None => {
+                self.state.terminal_is_read_only = false;
+                self.terminal.leave();
+            }
         }
         self.state.terminal = self.terminal.status();
     }

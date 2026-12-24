@@ -8,6 +8,7 @@ mod services;
 mod settings;
 mod terminal;
 mod terminal_colors;
+mod terminal_glyphs;
 mod terminal_keys;
 mod terminal_preedit;
 mod terminal_screen;
@@ -31,6 +32,7 @@ pub use services::{Services, Update, Updates};
 pub use settings::{AppearanceChoice, SettingsPage};
 pub use terminal::{ChatTerminal, Pasted, TerminalEnd, TerminalStatus};
 pub use terminal_colors::{TERMINAL_BACKGROUND, TERMINAL_FOREGROUND};
+pub use terminal_glyphs::{Arms, Block, Glyph, LineWeight, glyph};
 pub use terminal_keys::{KeyModifiers, TerminalKey};
 pub use terminal_preedit::{Preedit, PreeditCell, PreeditLayout};
 pub use terminal_screen::{

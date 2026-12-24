@@ -15,7 +15,10 @@ const LONGEST_RETRY: Duration = Duration::from_secs(60);
 pub(crate) enum News {
     Status(HostStatus),
     Chats(Vec<Chat>),
-    Reached(Weak<Connection>),
+    Reached {
+        connection: Weak<Connection>,
+        read_only: bool,
+    },
     LineLost(bool),
 }
 
@@ -70,7 +73,10 @@ impl Reach {
                 Ok(connection) => {
                     wait = FIRST_RETRY;
                     let connection = Arc::new(connection);
-                    teller.tell(News::Reached(Arc::downgrade(&connection)));
+                    teller.tell(News::Reached {
+                        connection: Arc::downgrade(&connection),
+                        read_only: connection.is_read_only(),
+                    });
                     follow(&connection, &mut teller).await
                 }
                 Err(error) => error,

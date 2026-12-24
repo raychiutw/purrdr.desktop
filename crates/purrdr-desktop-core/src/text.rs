@@ -387,6 +387,82 @@ texts! {
         en: "Reading and replying will come in a later version.",
         zh_hant: "看對話和回覆，之後的版本才會加入。",
     }
+    Terminal {
+        en: "Terminal",
+        zh_hant: "終端機",
+    }
+    Conversation {
+        en: "Conversation",
+        zh_hant: "對話",
+    }
+    ShowTerminal {
+        en: "Show Terminal",
+        zh_hant: "顯示終端機",
+    }
+    ShowConversation {
+        en: "Show Conversation",
+        zh_hant: "顯示對話",
+    }
+    TerminalScreen {
+        en: "Terminal screen",
+        zh_hant: "終端機畫面",
+    }
+    Paste {
+        en: "Paste",
+        zh_hant: "貼上",
+    }
+    BackToLatest {
+        en: "Back to Latest",
+        zh_hant: "回到最新",
+    }
+    ConnectingToTerminal {
+        en: "Connecting to the terminal…",
+        zh_hant: "正在連到終端機…",
+    }
+    TerminalReconnecting {
+        en: "The connection was lost. Reconnecting… What you type now isn't sent.",
+        zh_hant: "連線中斷，正在重新連線…現在打的字不會送出。",
+    }
+    TerminalReadOnly {
+        en: "This computer can only watch.",
+        zh_hant: "這台電腦只能看，不能操作。",
+    }
+    TerminalInUse {
+        en: "Another device is using this terminal.",
+        zh_hant: "別的裝置正在使用這個終端機。",
+    }
+    UseItHere {
+        en: "Use It Here",
+        zh_hant: "改由這裡操作",
+    }
+    ConnectAgain {
+        en: "Connect Again",
+        zh_hant: "重新連線",
+    }
+    TerminalLetGo {
+        en: "This terminal was disconnected on the host.",
+        zh_hant: "主機已經中斷這個終端機的連線。",
+    }
+    TerminalNotFound {
+        en: "This terminal is no longer on the host.",
+        zh_hant: "主機上已經沒有這個終端機。",
+    }
+    TerminalExited {
+        en: "The program in this terminal has ended.",
+        zh_hant: "終端機裡的程式已經結束。",
+    }
+    TerminalInterrupted {
+        en: "The connection was lost. The last things you typed may not have arrived, and won't be sent again.",
+        zh_hant: "連線中斷了。最後打的字可能沒有送到，也不會再送一次。",
+    }
+    TerminalEnded {
+        en: "The terminal ended for an unknown reason.",
+        zh_hant: "終端機結束了，原因不明。",
+    }
+    PastedTooMuch {
+        en: "That's too much to paste at once, so nothing was sent. Paste it in smaller parts.",
+        zh_hant: "貼上的內容太長，沒有送出。請分成幾次貼上。",
+    }
     SearchChats {
         en: "Search Chats",
         zh_hant: "搜尋聊天",

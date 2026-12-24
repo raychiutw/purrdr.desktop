@@ -393,6 +393,9 @@ fn a_read_only_device_can_only_look() {
     let mut running = with_two_chats();
     remote(&running).is_read_only();
     let mut running = running_again(&mut running);
+    assert!(!running.state().terminal_is_read_only());
+    running.apply(Action::ShowTerminal);
+    assert!(running.state().terminal_is_read_only());
     enter(&mut running);
     assert_eq!(status(&running), Some(TerminalStatus::ReadOnly));
     type_text(&mut running, "a");

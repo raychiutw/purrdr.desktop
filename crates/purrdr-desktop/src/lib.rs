@@ -10,8 +10,12 @@ mod main_window;
 mod menus;
 mod parts;
 mod placement;
+mod platform_ime;
 mod settings_window;
+mod terminal_paint;
+mod terminal_view;
 mod theme;
 
-pub use app::{reopen, start};
+pub use app::{reopen, start, terminal_view};
 pub use assets::Assets;
+pub use terminal_view::TerminalView;

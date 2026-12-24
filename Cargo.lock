@@ -6016,9 +6016,11 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "purrdr-desktop-core",
  "purrdr-desktop-testing",
+ "raw-window-handle",
  "serde_json",
  "sys-locale",
  "tempfile",
+ "windows 0.62.2",
 ]
 
 [[package]]
