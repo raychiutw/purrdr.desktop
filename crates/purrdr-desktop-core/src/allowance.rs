@@ -1,7 +1,7 @@
 use purrdr_relay_client as relay;
 use relay::{Grant, Lasts};
 
-use crate::clean::clean;
+use crate::clean::{clean, hides_letters};
 use crate::{Language, Text};
 
 const EDITS_FILES: &str = "acceptEdits";
@@ -93,5 +93,5 @@ impl Allowed {
 
 fn in_full(text: &str) -> Option<String> {
     let shown = clean(text);
-    (shown == text && !shown.trim().is_empty()).then_some(shown)
+    (shown == text && !shown.trim().is_empty() && !hides_letters(text)).then_some(shown)
 }

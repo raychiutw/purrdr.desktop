@@ -32,7 +32,7 @@ mod window;
 pub use purrdr_relay_client::TerminalSize;
 
 pub use chats::{Chat, ChatKey, ChatStatus, Step, told_moment, told_time};
-pub use clean::opens_outside;
+pub use clean::{one_line, opens_outside};
 pub use conversation::{Conversation, ConversationPhase, Place};
 pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State};
 pub use hosts::{

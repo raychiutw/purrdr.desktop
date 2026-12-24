@@ -5,7 +5,7 @@ use jiff::Timestamp;
 use purrdr_relay_client::{FileAction, Message, Part, Role};
 use serde::{Deserialize, Serialize};
 
-use crate::clean::clean;
+use crate::clean::{clean, one_line};
 use crate::markdown::pieces;
 use crate::{Language, Text, Token};
 
@@ -339,7 +339,7 @@ impl Items {
         match part {
             Part::Thinking(text) => self.step(None, Doing::Thinking, &text),
             Part::ToolCall { call, tool, input } => {
-                self.step(call, Doing::Tool(line(&tool)), &input);
+                self.step(call, Doing::Tool(one_line(&tool)), &input);
             }
             Part::ToolResult {
                 call,
@@ -351,7 +351,7 @@ impl Items {
                 self.items
                     .push(Item::Result(call.unwrap_or_default(), result));
             }
-            Part::Skill(name) => self.step(None, Doing::Skill(line(&name)), ""),
+            Part::Skill(name) => self.step(None, Doing::Skill(one_line(&name)), ""),
             Part::Note(text) => self.row(RowContent::Notice(Notice::Host(clean(&text)))),
             Part::Images(count) => self.row(RowContent::Notice(Notice::Images(count))),
             Part::Stopped => self.row(RowContent::Notice(Notice::Stopped)),
@@ -371,7 +371,7 @@ impl Items {
                     .filter(|text| !text.is_empty())
                     .collect::<Vec<_>>()
                     .join("\n");
-                let title = title.map(|title| line(&title));
+                let title = title.map(|title| one_line(&title));
                 self.step(call, Doing::Delegated(title), &input);
             }
             Part::TaskEnded {
@@ -385,7 +385,7 @@ impl Items {
                 !completed,
             ),
             Part::HandBack { from, report } => {
-                self.finished_step(Doing::HandBack(line(&from)), "", Some(&report), false);
+                self.finished_step(Doing::HandBack(one_line(&from)), "", Some(&report), false);
             }
             Part::Command(command) => self.step(None, Doing::Command, &command),
             Part::CommandOutput {
@@ -413,8 +413,4 @@ impl Items {
             _ => self.row(RowContent::Notice(Notice::NotUnderstood)),
         }
     }
-}
-
-fn line(text: &str) -> String {
-    clean(text).split_whitespace().collect::<Vec<_>>().join(" ")
 }
