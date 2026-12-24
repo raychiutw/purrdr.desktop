@@ -1,8 +1,8 @@
 use std::time::Duration;
 
-use gpui_kit::base::Root;
-use gpui_kit::component::input::{InputState, TextareaState};
-use gpui_kit::component::set_locale;
+use gpui_kit::base::{Root, TextSelection};
+use gpui_kit::component::input::{AnyInputState, InputState, TextareaState};
+use gpui_kit::component::{WindowExt as _, set_locale};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyWindowHandle, App, Context, Entity, Global, WeakEntity, Window, WindowBounds, WindowOptions,
@@ -17,14 +17,17 @@ use crate::conversation_view::ConversationView;
 use crate::main_window::MainWindow;
 use crate::menus::{
     self, AddHost, Chats, CloseWindow, FullScreen, HideOthers, HidePurrdr, InFront, LatestMessage,
-    Minimize, NextChat, OpenAbout, OpenHosts, OpenSettings, PageDown, PageUp, PreviousChat, Quit,
-    SearchChats, ShowAll, TogglePin, ToggleSidebar, ToggleTerminal, Zoom,
+    Minimize, NextChat, OpenAbout, OpenHelp, OpenHosts, OpenSettings, PageDown, PageUp,
+    PreviousChat, Quit, ReportProblem, SearchChats, ShowAll, TogglePin, ToggleSidebar,
+    ToggleTerminal, Zoom,
 };
 use crate::parts::window_options;
 use crate::settings_window::SettingsWindow;
 use crate::terminal_view::TerminalView;
 use crate::{layout, placement, system_message, theme};
 
+const HELP: &str = "https://github.com/raychiutw/purrdr.desktop#readme";
+const PROBLEMS: &str = "https://github.com/raychiutw/purrdr.desktop/issues";
 const LETTING_GO: Duration = Duration::from_millis(150);
 
 struct Shell {
@@ -33,6 +36,7 @@ struct Shell {
     view: Option<WeakEntity<MainWindow>>,
     settings: Option<AnyWindowHandle>,
     searches: bool,
+    can_copy: bool,
     moved: Option<WindowPlacement>,
     left_at: Option<(ChatKey, Option<Place>)>,
 }
@@ -50,6 +54,7 @@ pub fn start(mut desktop: Desktop, cx: &mut App) {
         view: None,
         settings: None,
         searches: false,
+        can_copy: false,
         moved: None,
         left_at: None,
     });
@@ -116,7 +121,7 @@ pub fn show_menus(cx: &mut App) {
         let shell = cx.global::<Shell>();
         let main = shell.main;
         let state = shell.desktop.read(cx).state();
-        let (language, chats) = (state.language, Chats::of(state));
+        let (language, chats, can_copy) = (state.language, Chats::of(state), shell.can_copy);
         let window = cx
             .active_window()
             .filter(|window| cx.windows().contains(window));
@@ -125,8 +130,29 @@ pub fn show_menus(cx: &mut App) {
             Some(_) => InFront::Settings,
             None => InFront::Nothing,
         };
-        menus::show(language, chats, in_front, cx);
+        let can_copy = can_copy && window.is_some();
+        menus::show(language, chats, in_front, can_copy, cx);
     });
+}
+
+pub fn show_what_can_be_copied(terminal: Option<bool>, window: &mut Window, cx: &mut App) {
+    if !window.is_window_active() {
+        return;
+    }
+    let can_copy = terminal.unwrap_or_else(|| {
+        has_selected_input(window, cx) || TextSelection::has_selection(window, cx)
+    });
+    if std::mem::replace(&mut cx.global_mut::<Shell>().can_copy, can_copy) != can_copy {
+        show_menus(cx);
+    }
+}
+
+fn has_selected_input(window: &mut Window, cx: &mut App) -> bool {
+    match window.focused_input(cx) {
+        Some(AnyInputState::Input(input)) => !input.read(cx).selected_range().is_empty(),
+        Some(AnyInputState::Textarea(input)) => !input.read(cx).selected_range().is_empty(),
+        _ => false,
+    }
 }
 
 fn listen(cx: &mut App) {
@@ -136,6 +162,8 @@ fn listen(cx: &mut App) {
     cx.on_action(|_: &OpenAbout, cx| cx.defer(open_about));
     cx.on_action(|_: &OpenHosts, cx| cx.defer(open_hosts));
     cx.on_action(|_: &AddHost, cx| cx.defer(add_host));
+    cx.on_action(|_: &OpenHelp, cx| cx.open_url(HELP));
+    cx.on_action(|_: &ReportProblem, cx| cx.open_url(PROBLEMS));
     cx.on_action(|_: &SearchChats, cx| cx.defer(search_chats));
     cx.on_action(|_: &NextChat, cx| in_main(cx, |_, cx| apply(Action::StepChat(Step::Next), cx)));
     cx.on_action(|_: &PreviousChat, cx| {

@@ -10,7 +10,8 @@ const NO_CHATS: &str = "Your chats will appear here after you add a host";
 const WELCOME: &str = "Watch Your Agents Work from Your Computer";
 
 #[cfg(target_os = "macos")]
-const NO_CHAT_ITEMS: [&str; 5] = [
+const NO_CHAT_ITEMS: [&str; 6] = [
+    "Copy",
     "Search Chats",
     "Next Chat",
     "Previous Chat",
@@ -165,6 +166,7 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
     assert_eq!(
         turned_off(&mut screen),
         [
+            "Copy",
             "Enter or Exit Full Screen",
             "Search Chats",
             "Next Chat",
@@ -183,6 +185,7 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
         turned_off(&mut screen),
         [
             "Close Window",
+            "Copy",
             "Show or Hide Sidebar",
             "Enter or Exit Full Screen",
             "Search Chats",

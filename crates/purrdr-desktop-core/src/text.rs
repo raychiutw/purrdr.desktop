@@ -155,6 +155,38 @@ texts! {
         en: "Quit Purrdr",
         zh_hant: "結束 Purrdr",
     }
+    EditMenu {
+        en: "Edit",
+        zh_hant: "編輯",
+    }
+    Undo {
+        en: "Undo",
+        zh_hant: "復原",
+    }
+    Redo {
+        en: "Redo",
+        zh_hant: "重做",
+    }
+    Cut {
+        en: "Cut",
+        zh_hant: "剪下",
+    }
+    SelectAll {
+        en: "Select All",
+        zh_hant: "全選",
+    }
+    HelpMenu {
+        en: "Help",
+        zh_hant: "輔助說明",
+    }
+    PurrdrHelp {
+        en: "Purrdr Help",
+        zh_hant: "使用說明",
+    }
+    ReportProblem {
+        en: "Report a Problem",
+        zh_hant: "回報問題",
+    }
     FileMenu {
         en: "File",
         zh_hant: "檔案",

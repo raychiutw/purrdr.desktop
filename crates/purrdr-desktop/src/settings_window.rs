@@ -258,6 +258,7 @@ impl SettingsWindow {
 
 impl Render for SettingsWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        app::show_what_can_be_copied(None, window, cx);
         let state = self.desktop.read(cx).state().clone();
         let words = Words(state.language);
         let page = match state.settings_page {
