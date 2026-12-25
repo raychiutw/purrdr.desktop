@@ -3,8 +3,9 @@ use std::sync::Weak;
 use std::time::Duration;
 
 use purrdr_relay_client as relay;
-use relay::{AnswerOutcome, Capability, ChatId, CloseReason, Connection, Error, RequestId};
+use relay::{AnswerOutcome, Capability, ChatId, CloseReason, Connection, RequestId};
 
+use crate::cause::{Cause, HerdrTrouble, LineTrouble, Refusal};
 use crate::request_card::{
     Asked, Draft, Hindrance, LookElsewhere, Note, Problem, RequestAct, RequestCard, RequestKey,
     RequestNotice,
@@ -21,7 +22,7 @@ pub(crate) enum RequestNews {
         key: RequestKey,
         place: ChatPlace,
         id: RequestId,
-        result: Result<AnswerOutcome, Error>,
+        result: Result<AnswerOutcome, Cause>,
     },
     Looked(u64),
     Passed(u64),
@@ -121,10 +122,16 @@ impl ToSend {
     pub async fn send(self, connection: Weak<Connection>) -> RequestNews {
         let result = match connection.upgrade() {
             Some(connection) => match self.answer {
-                Answer::Decision(decision) => connection.answer_approval(&self.id, decision).await,
-                Answer::Reply(reply) => connection.answer_question(&self.id, reply).await,
+                Answer::Decision(decision) => {
+                    let answered = connection.answer_approval(&self.id, decision).await;
+                    answered.map_err(Cause::from)
+                }
+                Answer::Reply(reply) => {
+                    let answered = connection.answer_question(&self.id, reply).await;
+                    answered.map_err(Cause::from)
+                }
             },
-            None => Err(Error::ConnectionFailed),
+            None => Err(Cause::Line(LineTrouble::Lost)),
         };
         RequestNews::Answered {
             key: self.key,
@@ -347,7 +354,7 @@ impl Requests {
         key: RequestKey,
         place: ChatPlace,
         id: RequestId,
-        result: Result<AnswerOutcome, Error>,
+        result: Result<AnswerOutcome, Cause>,
     ) {
         let index = self.pending.iter().position(|pending| pending.key == key);
         let closed = index.is_none_or(|index| {
@@ -369,7 +376,7 @@ impl Requests {
             Ok(AnswerOutcome::OnlyInTerminal) => {
                 return self.reopen(index, Some(Hindrance::OnlyInTerminal), None);
             }
-            Err(Error::OutcomeUnknown | Error::HostBusy | Error::HerdrFailed) => {
+            Err(Cause::OutcomeUnknown | Cause::HostBusy | Cause::Herdr(HerdrTrouble::Failed)) => {
                 if let (Some(index), false) = (index, closed) {
                     self.pending[index].phase = Phase::Unknown;
                     self.block(place.clone(), true);
@@ -378,16 +385,25 @@ impl Requests {
                 Some(RequestNotice::Unconfirmed)
             }
             Err(_) if closed => Some(RequestNotice::Gone),
-            Err(Error::ReadOnly) => {
+            Err(Cause::Refused(Refusal::ReadOnly)) => {
                 return self.reopen(index, Some(Hindrance::ReadOnly), None);
             }
-            Err(Error::HostTooOld) => {
+            Err(Cause::HostTooOld) => {
                 return self.reopen(index, Some(Hindrance::HostTooOld), None);
             }
-            Err(Error::InvalidAnswer) => {
+            Err(Cause::Refused(Refusal::InvalidAnswer)) => {
                 return self.reopen(index, None, Some(Problem::NotAccepted));
             }
-            Err(_) => return self.reopen(index, None, Some(Problem::NotSent)),
+            Err(
+                Cause::Line(_)
+                | Cause::DifferentHost
+                | Cause::Herdr(HerdrTrouble::Missing | HerdrTrouble::Stopped)
+                | Cause::Refused(
+                    Refusal::ChatChanged | Refusal::NeedsAnswer | Refusal::NoConversation,
+                )
+                | Cause::NotPaired(_)
+                | Cause::Unknown,
+            ) => return self.reopen(index, None, Some(Problem::NotSent)),
         };
         if let Some(index) = index {
             self.answered.push_back((place.host.clone(), id.clone()));

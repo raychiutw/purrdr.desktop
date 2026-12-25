@@ -193,6 +193,10 @@ fn a_conversation_the_host_refuses_says_why() {
     for (code, says) in [
         ("transcript_absent", ConversationPhase::NothingYet),
         ("invalid_message", ConversationPhase::HostTooOld),
+        (
+            "protocol_version_unsupported",
+            ConversationPhase::HostTooOld,
+        ),
         ("internal_error", ConversationPhase::Unreadable),
         ("read_only_device", ConversationPhase::Unreadable),
     ] {

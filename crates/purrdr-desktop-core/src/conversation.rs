@@ -3,9 +3,10 @@ use std::fmt;
 use std::sync::Arc;
 
 use jiff::{SignedDuration, Timestamp};
-use purrdr_relay_client::{ConversationChange, ConversationId, Error};
+use purrdr_relay_client::{ConversationChange, ConversationId};
 use serde::{Deserialize, Serialize};
 
+use crate::cause::{Cause, Refusal};
 use crate::message::{Asked, Doing, Item, Prepared, StepResult};
 use crate::{Row, RowContent, RowId, Steps, ToolStep};
 
@@ -144,15 +145,27 @@ impl Conversation {
         wants
     }
 
-    pub(crate) fn failed(&mut self, error: Error) {
+    pub(crate) fn failed(&mut self, cause: Cause) {
         if !self.messages.is_empty() {
             self.is_behind = true;
             return;
         }
-        self.phase = match error {
-            Error::HostTooOld => ConversationPhase::HostTooOld,
-            Error::ConversationUnavailable => ConversationPhase::NothingYet,
-            _ => ConversationPhase::Unreadable,
+        self.phase = match cause {
+            Cause::HostTooOld => ConversationPhase::HostTooOld,
+            Cause::Refused(Refusal::NoConversation) => ConversationPhase::NothingYet,
+            Cause::Line(_)
+            | Cause::DifferentHost
+            | Cause::HostBusy
+            | Cause::Herdr(_)
+            | Cause::Refused(
+                Refusal::ReadOnly
+                | Refusal::ChatChanged
+                | Refusal::NeedsAnswer
+                | Refusal::InvalidAnswer,
+            )
+            | Cause::NotPaired(_)
+            | Cause::OutcomeUnknown
+            | Cause::Unknown => ConversationPhase::Unreadable,
         };
     }
 

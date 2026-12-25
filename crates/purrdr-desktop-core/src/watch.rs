@@ -3,7 +3,7 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use purrdr_relay_client::{
-    Chat, Connection, ConnectionStatus, Conversation, ConversationChange, ConversationId, Error,
+    Chat, Connection, ConnectionStatus, Conversation, ConversationChange, ConversationId,
     RequestChange,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -11,6 +11,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tokio::task::AbortHandle;
 use tokio::time::sleep;
 
+use crate::cause::{Cause, HerdrTrouble, LineTrouble};
 use crate::conversation::Change;
 use crate::requests::Abilities;
 use crate::secrets::SecretStoreFailed;
@@ -23,7 +24,7 @@ const LONGEST_RETRY: Duration = Duration::from_secs(60);
 pub(crate) enum News {
     Status(HostStatus),
     Chats(Vec<Chat>),
-    Conversation(ConversationId, Result<Change, Error>),
+    Conversation(ConversationId, Result<Change, Cause>),
     Reached {
         connection: Weak<Connection>,
         read_only: bool,
@@ -97,7 +98,7 @@ impl Reach {
         };
         let mut wait = FIRST_RETRY;
         loop {
-            let error = match self.client.connect(&credentials).await {
+            let cause = match self.client.connect(&credentials).await {
                 Ok(connection) => {
                     wait = FIRST_RETRY;
                     let connection = Arc::new(connection);
@@ -108,9 +109,9 @@ impl Reach {
                     });
                     follow(&connection, &mut desk, &mut teller).await
                 }
-                Err(error) => error,
+                Err(error) => error.into(),
             };
-            let trouble = HostTrouble::from(error);
+            let trouble = HostTrouble::from(cause);
             teller.status(HostStatus::Troubled(trouble));
             if !trouble.may_pass() {
                 return;
@@ -142,14 +143,20 @@ impl Reading {
 
 async fn next(
     reading: &mut Option<Reading>,
-) -> (ConversationId, Option<Result<ConversationChange, Error>>) {
+) -> (ConversationId, Option<Result<ConversationChange, Cause>>) {
     match reading {
-        Some(reading) => (reading.id.clone(), reading.conversation.next().await),
+        Some(reading) => {
+            let change = reading.conversation.next().await;
+            (
+                reading.id.clone(),
+                change.map(|change| change.map_err(Cause::from)),
+            )
+        }
         None => pending().await,
     }
 }
 
-async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -> Error {
+async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -> Cause {
     while let Ok(asked) = desk.asked.try_recv() {
         if let ToRead::Read(wanted) = asked {
             desk.wanted = wanted;
@@ -169,24 +176,24 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -
         tokio::select! {
             status = statuses.next() => match status {
                 Some(ConnectionStatus::Connected) => lost = None,
-                Some(ConnectionStatus::Reconnecting(error)) => lost = Some(error),
-                Some(ConnectionStatus::Ended(error)) => return error,
-                None => return Error::ConnectionFailed,
+                Some(ConnectionStatus::Reconnecting(error)) => lost = Some(Cause::from(error)),
+                Some(ConnectionStatus::Ended(error)) => return error.into(),
+                None => return Cause::Line(LineTrouble::Lost),
             },
-            update = chats.next(), if listing => match update {
+            update = chats.next(), if listing => match update.map(|update| update.map_err(Cause::from)) {
                 Some(Ok(update)) => {
                     listed = true;
                     unlisted = None;
                     teller.tell(News::Chats(update));
                 }
-                Some(Err(error)) if is_about_the_line(error) => {}
-                Some(Err(error)) => unlisted = Some(error),
+                Some(Err(Cause::Line(_))) => {}
+                Some(Err(cause)) => unlisted = Some(cause),
                 None => listing = false,
             },
             change = requests.next(), if asks => match change {
                 Some(Ok(change)) => teller.tell(News::Request(change)),
-                Some(Err(Error::HostTooOld)) | None => asks = false,
-                Some(Err(_)) => {}
+                Some(Err(error)) => asks = may_ask_again(error.into()),
+                None => asks = false,
             },
             Some(asked) = desk.asked.recv() => match asked {
                 ToRead::Read(wanted) => {
@@ -203,7 +210,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -
                 }
             },
             (id, change) = next(&mut reading) => match change {
-                Some(Err(error)) if is_about_the_line(error) => {}
+                Some(Err(Cause::Line(_))) => {}
                 Some(change) => teller.tell(News::Conversation(id, change.map(Change::from))),
                 None => reading = None,
             },
@@ -213,25 +220,26 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -
             teller.tell(News::LineLost(told_lost));
         }
         match lost.or(unlisted) {
-            Some(Error::ConnectionFailed) => teller.status(HostStatus::Reconnecting),
-            Some(error) => teller.status(HostStatus::Troubled(error.into())),
+            Some(Cause::Line(LineTrouble::Lost)) => teller.status(HostStatus::Reconnecting),
+            Some(cause) => teller.status(HostStatus::Troubled(cause.into())),
             None if listed => teller.status(HostStatus::Connected),
             None => {}
         }
     }
 }
 
-fn is_about_the_line(error: Error) -> bool {
-    matches!(
-        error,
-        Error::ConnectionFailed
-            | Error::HostOffline
-            | Error::RelayUnreachable
-            | Error::RelayBusy
-            | Error::DeviceLimit
-            | Error::DeviceRevoked
-            | Error::AccessRefused
-    )
+fn may_ask_again(cause: Cause) -> bool {
+    match cause {
+        Cause::HostTooOld => false,
+        Cause::Line(_)
+        | Cause::DifferentHost
+        | Cause::HostBusy
+        | Cause::Herdr(_)
+        | Cause::Refused(_)
+        | Cause::NotPaired(_)
+        | Cause::OutcomeUnknown
+        | Cause::Unknown => true,
+    }
 }
 
 impl HostTrouble {
@@ -240,23 +248,25 @@ impl HostTrouble {
     }
 }
 
-impl From<Error> for HostTrouble {
-    fn from(error: Error) -> Self {
-        match error {
-            Error::HostOffline => Self::Offline,
-            Error::RelayUnreachable => Self::RelayUnreachable,
-            Error::RelayBusy => Self::RelayBusy,
-            Error::DeviceLimit => Self::TooManyDevices,
-            Error::HostBusy => Self::Busy,
-            Error::DeviceRevoked | Error::AccessRefused => Self::Removed,
-            Error::HostTooOld | Error::VersionUnsupported | Error::HostUpdateRequired => {
-                Self::TooOld
-            }
-            Error::HostMismatch => Self::DifferentHost,
-            Error::HerdrMissing => Self::HerdrMissing,
-            Error::HerdrStopped => Self::HerdrStopped,
-            Error::HerdrFailed => Self::HerdrFailed,
-            _ => Self::Unknown,
+impl From<Cause> for HostTrouble {
+    fn from(cause: Cause) -> Self {
+        match cause {
+            Cause::Line(LineTrouble::HostOffline) => Self::Offline,
+            Cause::Line(LineTrouble::RelayUnreachable) => Self::RelayUnreachable,
+            Cause::Line(LineTrouble::RelayBusy) => Self::RelayBusy,
+            Cause::Line(LineTrouble::TooManyDevices) => Self::TooManyDevices,
+            Cause::Line(LineTrouble::Removed) => Self::Removed,
+            Cause::HostTooOld => Self::TooOld,
+            Cause::DifferentHost => Self::DifferentHost,
+            Cause::HostBusy => Self::Busy,
+            Cause::Herdr(HerdrTrouble::Missing) => Self::HerdrMissing,
+            Cause::Herdr(HerdrTrouble::Stopped) => Self::HerdrStopped,
+            Cause::Herdr(HerdrTrouble::Failed) => Self::HerdrFailed,
+            Cause::Line(LineTrouble::Lost)
+            | Cause::Refused(_)
+            | Cause::NotPaired(_)
+            | Cause::OutcomeUnknown
+            | Cause::Unknown => Self::Unknown,
         }
     }
 }

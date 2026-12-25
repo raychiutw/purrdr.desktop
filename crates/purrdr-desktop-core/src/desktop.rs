@@ -7,6 +7,7 @@ use purrdr_relay_client as relay;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::sleep;
 
+use crate::cause::{Cause, LineTrouble, Refusal};
 use crate::chats::{found, keep_last_messages, merged};
 use crate::conversation::Conversation;
 use crate::hosts::host_name;
@@ -984,19 +985,19 @@ impl Desktop {
         let line = self.connections.get(&chat.host);
         let connection = line.and_then(|line| line.connection.upgrade());
         let compose = |text: &str| {
-            let known = known.as_ref().ok_or(relay::Error::ChatChanged)?;
-            relay::OutgoingMessage::to(known, text)
+            let known = known.as_ref().ok_or(Cause::Refused(Refusal::ChatChanged))?;
+            relay::OutgoingMessage::to(known, text).map_err(Cause::from)
         };
         let Some((id, message)) = self.outbox(chat).start_next(compose) else {
             return;
         };
         let Some(connection) = connection else {
-            let failed = Err(relay::Error::ConnectionFailed);
+            let failed = Err(Cause::Line(LineTrouble::Lost));
             return self.outbox(chat).finished(id, failed);
         };
         let (key, reporter) = (chat.clone(), self.reporter.clone());
         let work = self.services.handle.spawn(async move {
-            let result = connection.send(&message).await;
+            let result = connection.send(&message).await.map_err(Cause::from);
             reporter.report(Event::Sent(key, id, result));
         });
         self.outbox(chat).started(work.abort_handle());
@@ -1018,7 +1019,7 @@ impl Desktop {
             .stops(known.status == relay::ChatStatus::Working);
         let (key, reporter) = (chat.clone(), self.reporter.clone());
         self.services.handle.spawn(async move {
-            let result = connection.stop(&known).await;
+            let result = connection.stop(&known).await.map_err(Cause::from);
             reporter.report(Event::Stopped(key, result));
         });
     }

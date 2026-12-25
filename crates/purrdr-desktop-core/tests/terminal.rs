@@ -405,10 +405,19 @@ fn a_terminal_the_host_does_not_open_says_why() {
     for (code, end) in [
         ("pane_changed", TerminalEnd::NotFound),
         ("request_interrupted", TerminalEnd::Interrupted),
-        ("transcript_absent", TerminalEnd::NotOpened(HostTrouble::Unknown)),
+        (
+            "transcript_absent",
+            TerminalEnd::NotOpened(HostTrouble::Unknown),
+        ),
         ("internal_error", TerminalEnd::NotOpened(HostTrouble::Busy)),
-        ("herdr_error", TerminalEnd::NotOpened(HostTrouble::HerdrFailed)),
-        ("invalid_message", TerminalEnd::NotOpened(HostTrouble::TooOld)),
+        (
+            "herdr_error",
+            TerminalEnd::NotOpened(HostTrouble::HerdrFailed),
+        ),
+        (
+            "invalid_message",
+            TerminalEnd::NotOpened(HostTrouble::TooOld),
+        ),
         (
             "protocol_version_unsupported",
             TerminalEnd::NotOpened(HostTrouble::TooOld),
