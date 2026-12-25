@@ -17,12 +17,10 @@ use purrdr_desktop_core::{
 use crate::add_host::AddHost;
 use crate::app;
 use crate::chat_list::ChatList;
+use crate::commands::window_menu;
 use crate::conversation_view::ConversationView;
 use crate::layout;
-use crate::menus::{
-    AddHost as AddHostAction, Chats, FullScreen, OpenAbout, OpenHosts, OpenSettings, Quit,
-    SearchChats, TogglePin, ToggleSidebar, ToggleTerminal,
-};
+use crate::menus::{AddHost as AddHostAction, Chats, OpenHosts, ToggleSidebar};
 use crate::parts::{Words, labelled, over_the_top, title_bar, title_bar_button};
 use crate::terminal_view::TerminalView;
 use crate::theme;
@@ -335,25 +333,17 @@ fn switch(in_terminal: bool, needs_you: bool, words: &Words, cx: &App) -> Button
 }
 
 fn menu_button(chats: Chats, words: &Words, cx: &Context<MainWindow>) -> impl IntoElement + use<> {
-    let items: [(_, Box<dyn gpui_kit::Action>); 8] = [
-        (words.get(Text::AddHost), Box::new(AddHostAction)),
-        (words.get(Text::SearchChats), Box::new(SearchChats)),
-        (words.get(chats.terminal()), Box::new(ToggleTerminal)),
-        (words.get(chats.pin()), Box::new(TogglePin)),
-        (words.get(Text::OpenSettings), Box::new(OpenSettings)),
-        (words.get(Text::FullScreen), Box::new(FullScreen)),
-        (words.get(Text::AboutPurrdr), Box::new(OpenAbout)),
-        (words.get(Text::Quit), Box::new(Quit)),
-    ];
+    let items = window_menu(chats);
+    let items: Vec<_> = items
+        .into_iter()
+        .map(|item| (words.get(item.name), item.action, item.usable))
+        .collect();
     title_bar_button("menu", IconName::Menu, words.get(Text::Menu), cx)
         .small()
         .tooltip(words.get(Text::Menu))
         .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, _| {
-            items.iter().fold(menu, |menu, (name, action)| {
-                let unusable = action.partial_eq(&SearchChats) && !chats.any
-                    || action.partial_eq(&ToggleTerminal) && chats.in_terminal.is_none()
-                    || action.partial_eq(&TogglePin) && !chats.selected;
-                menu.menu_with_disabled(*name, action.boxed_clone(), unusable)
+            items.iter().fold(menu, |menu, (name, action, usable)| {
+                menu.menu_with_disabled(*name, action.boxed_clone(), !usable)
             })
         })
 }

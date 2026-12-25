@@ -1,14 +1,25 @@
 mod support;
 
+use std::collections::HashSet;
+
 #[cfg(target_os = "macos")]
 use gpui_kit::OwnedMenuItem;
 use gpui_kit::{App, KeyBinding, OperatingSystem, TestAppContext};
 #[cfg(not(target_os = "macos"))]
 use gpui_kit::{Role, test::TestQueryExt as _};
+use purrdr_desktop::{COMMANDS, Chats, System, key_bindings, window_menu as window_menu_items};
+use purrdr_desktop_core::{Language, Text};
 use purrdr_desktop_testing::FakeChat;
 use support::{Screen, add_host};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac · payments";
+
+const NO_CHATS: Chats = Chats {
+    any: false,
+    selected: false,
+    selected_is_pinned: false,
+    in_terminal: None,
+};
 
 const MAC_KEYS: &[&str] = &[
     "ctrl-cmd-f: FullScreen",
@@ -178,6 +189,92 @@ fn the_app_listens_for_these_keys(cx: &mut TestAppContext) {
         OTHER_KEYS
     };
     assert_eq!(screen.cx.update(|cx| listening(cx)), keys_on(expected));
+}
+
+#[test]
+fn each_system_has_its_own_keys() {
+    let keys = |system| by_key(key_bindings(system).iter().map(described).collect());
+    assert_eq!(keys(System::Mac), keys_on(MAC_KEYS));
+    assert_eq!(keys(System::Windows), keys_on(OTHER_KEYS));
+    assert_eq!(keys(System::Linux), keys_on(OTHER_KEYS));
+}
+
+#[test]
+fn a_key_does_one_thing_in_one_place() {
+    for system in System::ALL {
+        let mut taken = HashSet::new();
+        for binding in key_bindings(system) {
+            let keys = binding.keystrokes().iter();
+            let keys: Vec<_> = keys.map(|key| key.unparse(OperatingSystem::Mac)).collect();
+            let place = binding.predicate().map(|place| place.to_string());
+            let shown = described(&binding);
+            assert!(taken.insert((keys, place)), "{system:?}:{shown}");
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
+    let screen = Screen::open(cx);
+    let mut actions = HashSet::new();
+    for command in COMMANDS {
+        let name = command.name(NO_CHATS);
+        for language in [Language::English, Language::TraditionalChinese] {
+            assert!(!name.in_language(language).is_empty(), "{name:?}");
+        }
+        let Some(action) = command.action() else {
+            assert_eq!(name, Text::Services);
+            continue;
+        };
+        assert!(actions.insert(action.name()), "{name:?}");
+        let edits = action.name().starts_with("input::");
+        let works = screen.cx.update(|cx| cx.is_action_available(&*action));
+        assert!(works || edits, "{name:?}");
+        for system in System::ALL {
+            for binding in command.key_bindings(system) {
+                assert_eq!(binding.action().name(), action.name());
+            }
+        }
+    }
+}
+
+#[test]
+fn the_window_menu_knows_what_can_be_done() {
+    let shown = |chats| {
+        let items = window_menu_items(chats).into_iter().map(|item| {
+            let name = item.name.in_language(Language::English);
+            let off = if item.usable { "" } else { " off" };
+            format!("{name} = {}{off}", item.action.name())
+        });
+        items.collect::<Vec<_>>()
+    };
+    assert_eq!(
+        shown(NO_CHATS),
+        [
+            "Add Host = purrdr::AddHost",
+            "Search Chats = purrdr::SearchChats off",
+            "Show Terminal = purrdr::ToggleTerminal off",
+            "Pin Chat = purrdr::TogglePin off",
+            "Settings… = purrdr::OpenSettings",
+            "Enter or Exit Full Screen = purrdr::FullScreen",
+            "About Purrdr = purrdr::OpenAbout",
+            "Quit Purrdr = purrdr::Quit",
+        ]
+    );
+    let pinned_in_terminal = Chats {
+        any: true,
+        selected: true,
+        selected_is_pinned: true,
+        in_terminal: Some(true),
+    };
+    assert_eq!(
+        shown(pinned_in_terminal)[1..4],
+        [
+            "Search Chats = purrdr::SearchChats",
+            "Show Conversation = purrdr::ToggleTerminal",
+            "Unpin Chat = purrdr::TogglePin",
+        ]
+    );
 }
 
 #[cfg(target_os = "macos")]
