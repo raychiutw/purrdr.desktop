@@ -468,3 +468,67 @@ fn a_tool_that_needs_nothing_says_so_calmly(cx: &mut TestAppContext) {
     click(&mut screen, ALLOW);
     assert_eq!(decisions(&screen), ["a allow_once"]);
 }
+
+#[gpui_kit::test]
+fn cancelling_a_reason_answers_nothing(cx: &mut TestAppContext) {
+    let mut screen = asked(cx, command("a", "cargo test"));
+    click(&mut screen, DENY_WITH_NOTE);
+    type_text(&mut screen, "use make");
+    let written = input(&mut screen);
+    let written = written.read_with(screen.cx, |input, _| input.value().to_string());
+    assert_eq!(written, "use make");
+    focus_on(&mut screen, "Cancel");
+    strike(&mut screen, "enter");
+    assert!(!shows(&mut screen, NOTE));
+    for label in [ALLOW, DENY] {
+        assert_ne!(screen.look_up(label).focused(), Some(true), "{label}");
+    }
+    strike(&mut screen, "enter");
+    strike(&mut screen, "space");
+    assert_eq!(decisions(&screen), [""; 0]);
+}
+
+#[gpui_kit::test]
+fn a_choice_that_takes_words_asks_for_them_before_it_is_sent(cx: &mut TestAppContext) {
+    let mut request = from_screen(&json!({"content": ["ls"]}));
+    let options = request["permission"]["options"].as_array_mut();
+    options.expect("選項").push(json!({
+        "index": 3, "suggestion_json": "{}", "label": "Something else",
+        "semantic": "other", "accepts_text": true,
+    }));
+    let mut screen = asked(cx, request);
+    click(&mut screen, "Something else");
+    assert_eq!(requests(&screen).answers().len(), 0);
+    assert!(shows(&mut screen, NOTE));
+    assert!(!shows(&mut screen, "Deny and Send"));
+    type_text(&mut screen, "only this folder");
+    screen.press("enter");
+    let answer = &requests(&screen).answers()[0];
+    assert_eq!(answer["option_index"], 3);
+    assert_eq!(answer["message"], "only this folder");
+}
+
+#[gpui_kit::test]
+fn enter_goes_to_the_next_question_only_once_this_one_is_answered(cx: &mut TestAppContext) {
+    let mut screen = asked(cx, questions("q", "t1", two_questions()));
+    point_at(&mut screen, OWN_ANSWER);
+    screen.press("enter");
+    assert!(shows(&mut screen, "Question 1 of 2"));
+    type_text(&mut screen, "kiwi");
+    screen.press("enter");
+    assert!(shows(&mut screen, "Question 2 of 2"));
+    assert_eq!(requests(&screen).answers().len(), 0);
+}
+
+#[gpui_kit::test]
+fn a_kind_of_request_purrdr_does_not_know_opens_the_terminal(cx: &mut TestAppContext) {
+    let mut request = command("a", "cargo test");
+    request["permission"] = json!(null);
+    let mut screen = asked(cx, request);
+    assert!(shows(&mut screen, "The agent needs you"));
+    for label in [ALLOW, DENY, SEND] {
+        assert!(!shows(&mut screen, label), "{label}");
+    }
+    click(&mut screen, "Open Terminal");
+    assert!(screen.computer.host.terminal().is_open());
+}
