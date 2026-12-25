@@ -1,6 +1,5 @@
 mod support;
 
-#[cfg(target_os = "macos")]
 use gpui_kit::OwnedMenuItem;
 use gpui_kit::TestAppContext;
 use purrdr_desktop::System;
@@ -10,7 +9,6 @@ use support::Screen;
 const NO_CHATS: &str = "Your chats will appear here after you add a host";
 const WELCOME: &str = "Watch Your Agents Work from Your Computer";
 
-#[cfg(target_os = "macos")]
 const NO_CHAT_ITEMS: [&str; 6] = [
     "Copy",
     "Search Chats",
@@ -137,7 +135,6 @@ fn the_window_opens_with_its_last_size(cx: &mut TestAppContext) {
     assert_eq!((size.width.as_f32(), size.height.as_f32()), (930., 610.));
 }
 
-#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext) {
     let turned_off = |screen: &mut Screen| {
@@ -156,7 +153,7 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
             })
             .collect::<Vec<_>>()
     };
-    let mut screen = Screen::open(cx);
+    let mut screen = Screen::open_as(System::Mac, cx);
     let main = screen.main;
     screen.step(main, |window, _| window.activate_window());
     assert_eq!(turned_off(&mut screen), NO_CHAT_ITEMS);

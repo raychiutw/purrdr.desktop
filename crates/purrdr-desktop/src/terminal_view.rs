@@ -19,7 +19,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::host_status::told;
-use crate::menus::{CopyText, PasteText};
+use crate::keys::{CopyText, PasteText};
 use crate::parts::{Words, note, paragraph, try_again};
 use crate::system::habits;
 use crate::terminal_paint::{self, Frame, Grid, GridFont};

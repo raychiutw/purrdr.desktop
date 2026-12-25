@@ -11,12 +11,8 @@ use purrdr_desktop::{System, start_as};
 use purrdr_desktop_core::{Action, Desktop};
 use purrdr_desktop_testing::Computer;
 
-pub const ADD_HOST: &str = if cfg!(target_os = "macos") {
-    "shift-cmd-n"
-} else {
-    "ctrl-shift-n"
-};
-pub fn add_host_keys(system: System) -> &'static str {
+pub const ADD_HOST: &str = add_host_keys(System::CURRENT);
+pub const fn add_host_keys(system: System) -> &'static str {
     match system {
         System::Mac => "shift-cmd-n",
         System::Windows | System::Linux => "ctrl-shift-n",

@@ -1,4 +1,6 @@
-use gpui_kit::{App, Decorations, Global, Pixels, px};
+use gpui_kit::{App, Decorations, Global, Pixels};
+
+use crate::layout;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum System {
@@ -24,7 +26,7 @@ enum CloseButton {
 
 const MAC: Habits = Habits {
     menu_in_window: false,
-    title_bar_start: px(80.),
+    title_bar_start: layout::TITLE_BAR_START_AFTER_LIGHTS,
     quits_with_main_window: false,
     keeps_maximized: false,
     option_types_symbols: true,
@@ -33,7 +35,7 @@ const MAC: Habits = Habits {
 
 const WINDOWS: Habits = Habits {
     menu_in_window: true,
-    title_bar_start: px(8.),
+    title_bar_start: layout::TITLE_BAR_START,
     quits_with_main_window: true,
     keeps_maximized: true,
     option_types_symbols: false,

@@ -6,6 +6,8 @@ pub const TITLE_TEXT: Pixels = px(17.);
 pub const BODY_TEXT: Pixels = px(13.);
 
 pub const TITLE_BAR_HEIGHT: Pixels = px(50.);
+pub const TITLE_BAR_START: Pixels = px(8.);
+pub const TITLE_BAR_START_AFTER_LIGHTS: Pixels = px(80.);
 pub const TITLE_BAR_END: Pixels = px(10.);
 pub const TRAFFIC_LIGHTS: Point<Pixels> = point(px(18.), px(18.));
 pub const TITLE_INSET: Pixels = px(20.);
