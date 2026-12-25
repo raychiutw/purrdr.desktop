@@ -3,7 +3,6 @@ mod support;
 use std::collections::HashSet;
 
 use gpui_kit::{App, KeyBinding, OperatingSystem, OwnedMenuItem, TestAppContext};
-#[cfg(not(target_os = "macos"))]
 use gpui_kit::{Role, test::TestQueryExt as _};
 use purrdr_desktop::{
     COMMANDS, Chats, InFront, Now, System, key_bindings, menu_bar as menu_bar_items,
@@ -131,8 +130,8 @@ fn listening(cx: &App) -> Vec<String> {
     by_key(ours.map(described).collect())
 }
 
-fn with_a_chat(cx: &mut TestAppContext) -> Screen<'_> {
-    let mut screen = Screen::open(cx);
+fn with_a_chat(system: System, cx: &mut TestAppContext) -> Screen<'_> {
+    let mut screen = Screen::open_as(system, cx);
     screen.resize(1080.);
     add_host(&mut screen, "Studio Mac");
     let host = screen.computer.host.clone();
@@ -143,7 +142,6 @@ fn with_a_chat(cx: &mut TestAppContext) -> Screen<'_> {
     screen
 }
 
-#[cfg(target_os = "macos")]
 fn item(item: OwnedMenuItem) -> String {
     match item {
         OwnedMenuItem::Separator => "-".into(),
@@ -164,7 +162,6 @@ fn item(item: OwnedMenuItem) -> String {
     }
 }
 
-#[cfg(target_os = "macos")]
 fn menu_bar(screen: &mut Screen) -> Vec<String> {
     screen.cx.run_until_parked();
     let menus = screen.cx.update(|cx| cx.get_menus()).unwrap_or_default();
@@ -175,7 +172,6 @@ fn menu_bar(screen: &mut Screen) -> Vec<String> {
     lines.collect()
 }
 
-#[cfg(not(target_os = "macos"))]
 fn window_menu(screen: &mut Screen) -> Vec<(String, bool)> {
     let main = screen.main;
     screen.click(main, "menu");
@@ -338,10 +334,9 @@ fn the_window_menu_knows_what_can_be_done() {
     );
 }
 
-#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
-    let mut screen = with_a_chat(cx);
+    let mut screen = with_a_chat(System::Mac, cx);
     let main = screen.main;
     screen.click_label(main, CHAT);
     assert_eq!(
@@ -397,10 +392,9 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
     assert!(shown.contains(&"Show Conversation = purrdr::ToggleTerminal".to_owned()));
 }
 
-#[cfg(not(target_os = "macos"))]
 #[gpui_kit::test]
 fn the_window_menu_offers_what_can_be_done_now(cx: &mut TestAppContext) {
-    let mut screen = Screen::open(cx);
+    let mut screen = Screen::open_as(System::Linux, cx);
     let shown = [
         ("Add Host", true),
         ("Search Chats", false),
@@ -415,10 +409,9 @@ fn the_window_menu_offers_what_can_be_done_now(cx: &mut TestAppContext) {
     assert_eq!(window_menu(&mut screen), shown);
 }
 
-#[cfg(not(target_os = "macos"))]
 #[gpui_kit::test]
 fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
-    let mut screen = with_a_chat(cx);
+    let mut screen = with_a_chat(System::Windows, cx);
     let main = screen.main;
     let works = |screen: &mut Screen| {
         let items = window_menu(screen).into_iter();

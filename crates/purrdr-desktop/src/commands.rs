@@ -5,6 +5,7 @@ use gpui_kit::{
 use purrdr_desktop_core::{Content, Language, State, Step, Text};
 
 use crate::app;
+use crate::system::{System, habits};
 
 actions!(
     purrdr,
@@ -34,24 +35,6 @@ actions!(
 
 const HELP: &str = "https://github.com/raychiutw/purrdr.desktop#readme";
 const PROBLEMS: &str = "https://github.com/raychiutw/purrdr.desktop/issues";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum System {
-    Mac,
-    Windows,
-    Linux,
-}
-
-impl System {
-    pub const ALL: [Self; 3] = [Self::Mac, Self::Windows, Self::Linux];
-    pub const CURRENT: Self = if cfg!(target_os = "macos") {
-        Self::Mac
-    } else if cfg!(target_os = "windows") {
-        Self::Windows
-    } else {
-        Self::Linux
-    };
-}
 
 type KeyList = &'static [&'static str];
 
@@ -468,7 +451,7 @@ pub fn listen(cx: &mut App) {
 }
 
 pub fn show_menu_bar(language: Language, now: &Now, cx: &mut App) {
-    if System::CURRENT == System::Mac {
+    if !habits(cx).menu_in_window {
         cx.set_menus(menu_bar(language, now));
     }
 }

@@ -1,7 +1,8 @@
 use gpui_kit::component::input::MoveEnd;
 use gpui_kit::{App, KeyBinding, NoAction, actions};
 
-use crate::commands::{COMMANDS, System};
+use crate::commands::COMMANDS;
+use crate::system::{System, running};
 use crate::terminal_view::CONTEXT as TERMINAL;
 
 actions!(
@@ -43,7 +44,7 @@ const INPUT_METHOD_KEYS: [&str; 16] = [
 ];
 
 pub fn bind_keys(cx: &mut App) {
-    cx.bind_keys(key_bindings(System::CURRENT));
+    cx.bind_keys(key_bindings(running(cx)));
 }
 
 pub fn key_bindings(system: System) -> Vec<KeyBinding> {

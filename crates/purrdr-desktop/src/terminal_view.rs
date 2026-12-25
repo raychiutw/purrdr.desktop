@@ -21,6 +21,7 @@ use purrdr_desktop_core::{
 use crate::host_status::told;
 use crate::menus::{CopyText, PasteText};
 use crate::parts::{Words, note, paragraph, try_again};
+use crate::system::habits;
 use crate::terminal_paint::{self, Frame, Grid, GridFont};
 use crate::{app, layout, platform_ime, theme};
 
@@ -222,7 +223,8 @@ impl TerminalView {
         if event.prefer_character_input {
             return;
         }
-        let Some((key, modifiers)) = pressed(&event.keystroke) else {
+        let Some((key, modifiers)) = pressed(&event.keystroke, habits(cx).option_types_symbols)
+        else {
             return;
         };
         cx.stop_propagation();
@@ -493,7 +495,10 @@ fn bar_view(bar: Bar, cx: &App) -> Div {
         .children(bar.button.map(|button| button.flex_none()))
 }
 
-fn pressed(keystroke: &Keystroke) -> Option<(TerminalKey, KeyModifiers)> {
+fn pressed(
+    keystroke: &Keystroke,
+    option_types_symbols: bool,
+) -> Option<(TerminalKey, KeyModifiers)> {
     let held = keystroke.modifiers;
     if held.platform {
         return None;
@@ -521,13 +526,13 @@ fn pressed(keystroke: &Keystroke) -> Option<(TerminalKey, KeyModifiers)> {
         "space" if held.control || held.alt => TerminalKey::Letter(' '),
         key => match key.strip_prefix('f').map(str::parse) {
             Some(Ok(number)) => TerminalKey::Function(number),
-            _ => TerminalKey::Letter(letter(keystroke)?),
+            _ => TerminalKey::Letter(letter(keystroke, option_types_symbols)?),
         },
     };
     Some((key, modifiers))
 }
 
-fn letter(keystroke: &Keystroke) -> Option<char> {
+fn letter(keystroke: &Keystroke, option_types_symbols: bool) -> Option<char> {
     let held = keystroke.modifiers;
     if !held.control && !held.alt {
         return None;
@@ -539,7 +544,7 @@ fn letter(keystroke: &Keystroke) -> Option<char> {
     let types = keystroke.key_char.as_deref().and_then(only);
     let types = types.filter(char::is_ascii_graphic);
     if held.alt && !held.control && types.is_some() {
-        if cfg!(target_os = "macos") {
+        if option_types_symbols {
             return None;
         }
         return types;

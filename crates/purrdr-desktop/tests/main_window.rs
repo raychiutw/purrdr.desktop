@@ -3,6 +3,7 @@ mod support;
 #[cfg(target_os = "macos")]
 use gpui_kit::OwnedMenuItem;
 use gpui_kit::TestAppContext;
+use purrdr_desktop::System;
 use purrdr_desktop_core::{Action, Area, Columns, WindowPlacement};
 use support::Screen;
 
@@ -104,10 +105,9 @@ fn only_the_main_window_can_fill_the_screen(cx: &mut TestAppContext) {
     assert!(!screen.step(settings, |window, _| window.is_fullscreen()));
 }
 
-#[cfg(not(target_os = "macos"))]
 #[gpui_kit::test]
-fn alt_f4_closes_the_window_in_front(cx: &mut TestAppContext) {
-    let mut screen = Screen::open(cx);
+fn alt_f4_closes_the_window_in_front_on_windows(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Windows, cx);
     let main = screen.main;
     screen.press("ctrl-,");
     screen.press("alt-f4");

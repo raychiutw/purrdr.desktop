@@ -19,6 +19,7 @@ use crate::main_window::MainWindow;
 use crate::menus::{self, LatestMessage, PageDown, PageUp};
 use crate::parts::window_options;
 use crate::settings_window::SettingsWindow;
+use crate::system::{self, System, habits};
 use crate::terminal_view::TerminalView;
 use crate::{layout, placement, system_message, theme};
 
@@ -37,7 +38,12 @@ struct Shell {
 
 impl Global for Shell {}
 
-pub fn start(mut desktop: Desktop, cx: &mut App) {
+pub fn start(desktop: Desktop, cx: &mut App) {
+    start_as(System::CURRENT, desktop, cx);
+}
+
+pub fn start_as(system: System, mut desktop: Desktop, cx: &mut App) {
+    system::run_as(system, cx);
     gpui_kit::init(cx);
     let mut shown = desktop.state().clone();
     let updates = desktop.take_updates();
@@ -167,7 +173,7 @@ fn listen(cx: &mut App) {
             cx.global_mut::<Shell>().main = None;
             keep_places(cx);
             apply(Action::SeeTerminal(false), cx);
-            if !cfg!(target_os = "macos") {
+            if habits(cx).quits_with_main_window {
                 cx.quit();
             }
         }

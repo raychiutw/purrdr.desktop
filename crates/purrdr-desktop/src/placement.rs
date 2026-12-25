@@ -5,6 +5,8 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{Area, Display, WindowPlacement};
 
+use crate::system::habits;
+
 pub fn opening(saved: Option<&WindowPlacement>, cx: &App) -> (WindowBounds, Option<DisplayId>) {
     let mut displays = cx.displays();
     if let Some(main) = cx.primary_display() {
@@ -38,15 +40,16 @@ pub fn current(window: &Window, cx: &App) -> Option<WindowPlacement> {
     if window.is_fullscreen() {
         return None;
     }
-    let bounds = if cfg!(target_os = "macos") {
-        Bounds::new(window.bounds().origin, window.viewport_size())
-    } else {
+    let keeps_maximized = habits(cx).keeps_maximized;
+    let bounds = if keeps_maximized {
         window.inner_window_bounds().get_bounds()
+    } else {
+        Bounds::new(window.bounds().origin, window.viewport_size())
     };
     Some(WindowPlacement {
         display: window.display(cx).as_ref().and_then(name),
         area: area(bounds),
-        maximized: !cfg!(target_os = "macos") && window.is_maximized(),
+        maximized: keeps_maximized && window.is_maximized(),
     })
 }
 
