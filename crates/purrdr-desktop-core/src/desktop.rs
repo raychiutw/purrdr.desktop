@@ -607,7 +607,6 @@ impl Desktop {
                     self.adding.refreshed(paired);
                 } else {
                     self.adding.host_gone(&paired);
-                    self.take_back(paired);
                 }
             }
             Outcome::TakeBack(paired) => self.take_back(paired),

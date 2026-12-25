@@ -1,9 +1,10 @@
+use std::collections::HashMap;
 use std::io;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use purrdr_relay_client::{Client, Credentials};
 use tokio::runtime::{Builder, Handle, Runtime};
-use tokio::sync::mpsc;
+use tokio::sync::{Mutex as Turn, OwnedMutexGuard, mpsc};
 use tokio::task::spawn_blocking;
 
 use crate::adding::{Attempt, Progress};
@@ -60,6 +61,7 @@ impl Services {
                 client: Arc::new(client),
                 secrets,
                 device_name: device_name.into(),
+                turns: Arc::default(),
             },
             runtime: None,
         }
@@ -110,13 +112,23 @@ pub(crate) struct Reach {
     pub client: Arc<Client>,
     secrets: Arc<dyn SecretStore>,
     pub device_name: Arc<str>,
+    turns: Arc<Mutex<HashMap<HostId, Arc<Turn<()>>>>>,
 }
 
 impl Reach {
     pub async fn remove(self, host: HostId, reporter: Reporter) {
+        let _turn = self.turn(&host).await;
         let still_on_host = self.revoke_saved(&host).await;
         let removed = self.delete(&host).await.map(|()| still_on_host);
         reporter.report(Event::Removed(host, removed));
+    }
+
+    pub async fn turn(&self, host: &HostId) -> OwnedMutexGuard<()> {
+        let turn = {
+            let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
+            turns.entry(host.clone()).or_default().clone()
+        };
+        turn.lock_owned().await
     }
 
     pub async fn revoke_saved(&self, host: &HostId) -> StillOnHost {
