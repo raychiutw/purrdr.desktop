@@ -4,10 +4,9 @@ use std::sync::{MutexGuard, Weak};
 use purrdr_relay_client::{
     ChatId, Connection, Scroll, ScrollDirection, ScrollSource, TerminalSize,
 };
-use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
-use crate::services::Reporter;
+use crate::runner::Work;
 use crate::terminal_keys::pasted;
 use crate::terminal_screen::{MOST_COLUMNS, MOST_ROWS};
 use crate::terminal_session::{Attachment, Command, SharedScreen, TerminalNews};
@@ -241,20 +240,19 @@ impl ChatTerminal {
         chat: ChatKey,
         place: Option<TerminalPlace>,
         lost: bool,
-        handle: &Handle,
-        reporter: &Reporter,
-    ) {
+    ) -> Option<Work> {
         if matches!(self.status, Some(TerminalStatus::Ended(_))) {
-            return;
+            return None;
         }
         if !self.in_sight || self.session.as_ref().is_some_and(|old| old.chat != chat) {
             self.session = None;
         }
+        let mut work = None;
         if self.session.is_none()
             && self.in_sight
             && let (Some(place), Some(size)) = (place, self.size)
         {
-            self.open(chat, place, size, handle, reporter);
+            work = Some(self.open(chat, place, size));
         }
         let opened = self.session.as_ref().and_then(|session| session.opened);
         self.status = Some(match opened {
@@ -262,16 +260,10 @@ impl ChatTerminal {
             Some(opened) => opened,
             None => TerminalStatus::Connecting,
         });
+        work
     }
 
-    fn open(
-        &mut self,
-        chat: ChatKey,
-        place: TerminalPlace,
-        size: TerminalSize,
-        handle: &Handle,
-        reporter: &Reporter,
-    ) {
+    fn open(&mut self, chat: ChatKey, place: TerminalPlace, size: TerminalSize) -> Work {
         self.sessions += 1;
         let (commands, received) = unbounded_channel();
         let screen = self.screen.get_or_insert_with(|| SharedScreen::new(size));
@@ -283,15 +275,14 @@ impl ChatTerminal {
             take_over: std::mem::take(&mut self.take_over),
             commands: received,
             screen: screen.clone(),
-            reporter: reporter.clone(),
         };
-        handle.spawn(attachment.run());
         self.session = Some(Session {
             number: self.sessions,
             chat,
             commands,
             opened: None,
         });
+        Work::Terminal(attachment)
     }
 
     pub(crate) fn heard(&mut self, number: u64, news: TerminalNews) {

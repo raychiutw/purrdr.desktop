@@ -105,7 +105,9 @@ fn nothing_goes_out_when_the_host_is_removed_right_after() {
     let card = running.state().request().expect("有請求");
     let allow = RequestAct::Answer(Verdict::AllowOnce);
     running.desktop.apply(Action::OnRequest(card.key, allow));
-    running.desktop.apply(Action::RemoveHost(chat.host().clone()));
+    running
+        .desktop
+        .apply(Action::RemoveHost(chat.host().clone()));
     running.settle();
     assert!(running.names().is_empty());
     assert!(host.agent_requests().answers().is_empty());
@@ -116,7 +118,9 @@ fn nothing_goes_out_when_the_host_is_removed_right_after() {
     write(&mut running, "Never mind");
     running.desktop.apply(Action::Send(chat.clone()));
     running.desktop.apply(Action::Stop(chat.clone()));
-    running.desktop.apply(Action::RemoveHost(chat.host().clone()));
+    running
+        .desktop
+        .apply(Action::RemoveHost(chat.host().clone()));
     running.settle();
     assert!(running.names().is_empty());
     assert_eq!(host.agent().times_asked(), 0);

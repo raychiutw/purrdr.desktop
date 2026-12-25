@@ -1,0 +1,128 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+use purrdr_relay_client::{Chat, Connection, Delivery, OutgoingMessage, StopReport};
+use tokio::sync::watch;
+use tokio::time::sleep;
+
+use crate::adding::{Paired, ToPair};
+use crate::cause::Cause;
+use crate::requests::{Answered, RequestNews, ToAnswer};
+use crate::services::{Event, Reporter};
+use crate::terminal_session::Attachment;
+use crate::watch::ToWatch;
+use crate::{ChatKey, HostId, OutgoingId, Services};
+
+#[must_use]
+pub(crate) enum Work {
+    Watch(ToWatch, Held),
+    Errand(Box<ToRun>, Held),
+    Remove(HostId),
+    Pair(ToPair, Vec<HostId>),
+    TakeBack(Paired),
+    Terminal(Attachment),
+    Later(Duration, RequestNews),
+}
+
+pub(crate) struct ToRun {
+    pub host: HostId,
+    pub batch: u64,
+    pub connection: Arc<Connection>,
+    pub errand: Errand,
+}
+
+pub(crate) enum Errand {
+    Send(ChatKey, OutgoingId, OutgoingMessage),
+    Stop(ChatKey, Chat),
+    Answer(ToAnswer),
+}
+
+pub(crate) enum Done {
+    Sent(ChatKey, OutgoingId, Result<Delivery, Cause>),
+    Stopped(ChatKey, Result<StopReport, Cause>),
+    Answered(Answered),
+}
+
+pub(crate) struct Hold(watch::Sender<()>);
+
+pub(crate) struct Held(watch::Receiver<()>);
+
+pub(crate) struct Runner {
+    services: Services,
+    reporter: Reporter,
+}
+
+impl Runner {
+    pub fn new(services: Services, reporter: Reporter) -> Self {
+        Self { services, reporter }
+    }
+
+    pub fn start(&self, work: Work) {
+        let reach = self.services.reach.clone();
+        let reporter = self.reporter.clone();
+        match work {
+            Work::Watch(to_watch, held) => self.spawn(held.run(reach.watch(to_watch, reporter))),
+            Work::Errand(to_run, held) => self.spawn(held.run(to_run.run(reporter))),
+            Work::Remove(host) => self.spawn(reach.remove(host, reporter)),
+            Work::Pair(to_pair, known) => self.spawn(reach.pair(to_pair, known, reporter)),
+            Work::TakeBack(paired) => self.spawn(reach.take_back(paired, reporter)),
+            Work::Terminal(attachment) => self.spawn(attachment.run(reporter)),
+            Work::Later(after, news) => self.spawn(async move {
+                sleep(after).await;
+                reporter.report(Event::Request(news));
+            }),
+        }
+    }
+
+    fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
+        self.services.handle.spawn(work);
+    }
+}
+
+impl ToRun {
+    async fn run(self, reporter: Reporter) {
+        let done = self.errand.run(self.connection).await;
+        reporter.report(Event::Finished(self.host, self.batch, done));
+    }
+}
+
+impl Errand {
+    async fn run(self, connection: Arc<Connection>) -> Done {
+        match self {
+            Self::Send(chat, id, message) => {
+                let result = connection.send(&message).await.map_err(Cause::from);
+                Done::Sent(chat, id, result)
+            }
+            Self::Stop(chat, known) => {
+                let result = connection.stop(&known).await.map_err(Cause::from);
+                Done::Stopped(chat, result)
+            }
+            Self::Answer(answer) => Done::Answered(answer.send(&connection).await),
+        }
+    }
+}
+
+impl Hold {
+    pub fn new() -> Self {
+        Self(watch::Sender::new(()))
+    }
+
+    pub fn held(&self) -> Held {
+        Held(self.0.subscribe())
+    }
+}
+
+impl Held {
+    async fn run(mut self, work: impl Future<Output = ()>) {
+        tokio::select! {
+            biased;
+            _ = self.0.changed() => {}
+            () = work => {}
+        }
+    }
+
+    #[cfg(test)]
+    pub fn is_let_go(&self) -> bool {
+        self.0.has_changed().is_err()
+    }
+}

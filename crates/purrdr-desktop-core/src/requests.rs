@@ -1,5 +1,4 @@
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::Arc;
 use std::time::Duration;
 
 use purrdr_relay_client as relay;
@@ -107,19 +106,19 @@ pub(crate) enum Answer {
     Reply(relay::Reply),
 }
 
-pub(crate) struct ToSend {
+pub(crate) struct ToAnswer {
     key: RequestKey,
     place: ChatPlace,
     id: RequestId,
     answer: Answer,
 }
 
-impl ToSend {
+impl ToAnswer {
     pub fn host(&self) -> &HostId {
         &self.place.host
     }
 
-    pub async fn send(self, connection: Arc<Connection>) -> Answered {
+    pub async fn send(self, connection: &Connection) -> Answered {
         let result = match self.answer {
             Answer::Decision(decision) => connection.answer_approval(&self.id, decision).await,
             Answer::Reply(reply) => connection.answer_question(&self.id, reply).await,
@@ -284,7 +283,7 @@ impl Requests {
         self.notices.retain(|told| told.place != *place);
     }
 
-    pub fn act(&mut self, key: RequestKey, act: RequestAct) -> Option<ToSend> {
+    pub fn act(&mut self, key: RequestKey, act: RequestAct) -> Option<ToAnswer> {
         let looking = self.looking.as_ref();
         let looked = looking.is_some_and(|looking| looking.key == key && looking.settled);
         let pending = self.pending.iter_mut().find(|pending| pending.key == key)?;
@@ -316,7 +315,7 @@ impl Requests {
         }
         pending.phase = Phase::Sending { closed: false };
         pending.problem = None;
-        Some(ToSend {
+        Some(ToAnswer {
             key,
             place: pending.place.clone(),
             id: pending.request.id.clone(),

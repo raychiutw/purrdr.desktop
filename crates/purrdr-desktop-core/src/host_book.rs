@@ -1,27 +1,23 @@
-use std::mem;
 use std::sync::{Arc, Weak};
 
 use purrdr_relay_client as relay;
 use relay::{Connection, ConversationId, RequestChange};
-use tokio::runtime::Handle;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
-use tokio::task::{AbortHandle, JoinSet};
 
 use crate::cause::Cause;
 use crate::chats::keep_last_messages;
 use crate::conversation::Change;
 use crate::requests::Abilities;
+use crate::runner::{Errand, Hold, ToRun, Work};
 use crate::secrets::SecretStoreFailed;
-use crate::services::{Errand, Event, Reach, Reporter, StillOnHost};
-use crate::watch::{News, SignedOut, Standing, ToRead};
-use crate::{Blocked, ChatKey, Host, HostId, HostStatus, HostTrouble, Services};
+use crate::services::StillOnHost;
+use crate::watch::{News, SignedOut, Standing, ToRead, ToWatch};
+use crate::{Blocked, ChatKey, Host, HostId, HostStatus, HostTrouble};
 
+#[derive(Default)]
 pub(crate) struct Hosts {
     kept: Vec<Kept>,
     generation: u64,
-    handle: Handle,
-    reach: Reach,
-    reporter: Reporter,
 }
 
 struct Kept {
@@ -30,7 +26,7 @@ struct Kept {
     chats: Option<Vec<relay::Chat>>,
     abilities: Option<Abilities>,
     reading: Option<ConversationId>,
-    errands: JoinSet<()>,
+    errands: Hold,
     batch: u64,
     stage: Stage,
 }
@@ -43,7 +39,7 @@ enum Stage {
 
 struct Watching {
     generation: u64,
-    task: AbortHandle,
+    _stops_when_dropped: Hold,
     asks: UnboundedSender<ToRead>,
     read_only: bool,
     link: Link,
@@ -84,16 +80,6 @@ pub(crate) enum Heard {
 }
 
 impl Hosts {
-    pub fn new(services: &Services, reporter: Reporter) -> Self {
-        Self {
-            kept: Vec::new(),
-            generation: 0,
-            handle: services.handle.clone(),
-            reach: services.reach.clone(),
-            reporter,
-        }
-    }
-
     pub fn shown(&self) -> Vec<Host> {
         self.kept.iter().map(Kept::shown).collect()
     }
@@ -102,18 +88,19 @@ impl Hosts {
         self.host(host).is_some()
     }
 
-    pub fn add(&mut self, id: HostId, name: String) {
-        let watching = self.watch(&id, None, Waiting::First);
+    pub fn add(&mut self, id: HostId, name: String) -> Work {
+        let (watching, work) = self.watch(&id, None, Waiting::First);
         self.kept.push(Kept {
             id,
             name,
             chats: None,
             abilities: None,
             reading: None,
-            errands: JoinSet::new(),
+            errands: Hold::new(),
             batch: 0,
             stage: Stage::Watched(watching),
         });
+        work
     }
 
     pub fn rename(&mut self, host: &HostId, name: String) {
@@ -122,13 +109,13 @@ impl Hosts {
         }
     }
 
-    pub fn sign_in_again(&mut self, host: &HostId) -> bool {
+    pub fn sign_in_again(&mut self, host: &HostId) -> Option<Work> {
         self.watch_again(host, Waiting::First, |host| {
             !matches!(host.stage, Stage::Leaving)
         })
     }
 
-    pub fn try_again(&mut self, host: &HostId) {
+    pub fn try_again(&mut self, host: &HostId) -> Option<Work> {
         self.watch_again(host, Waiting::Again, |host| {
             matches!(
                 host.status(),
@@ -136,24 +123,20 @@ impl Hosts {
                     | HostStatus::CredentialsUnreadable
                     | HostStatus::CredentialsMissing
             )
-        });
+        })
     }
 
-    pub fn remove(&mut self, id: &HostId) -> bool {
+    pub fn remove(&mut self, id: &HostId) -> Option<Work> {
         self.generation += 1;
         let batch = self.generation;
-        let Some(host) = self.host_mut(id) else {
-            return false;
-        };
+        let host = self.host_mut(id)?;
         if matches!(host.stage, Stage::Leaving) {
-            return false;
+            return None;
         }
         host.stage = Stage::Leaving;
         host.batch = batch;
-        drop(mem::take(&mut host.errands));
-        let removing = self.reach.clone().remove(id.clone(), self.reporter.clone());
-        self.handle.spawn(removing);
-        true
+        host.errands = Hold::new();
+        Some(Work::Remove(id.clone()))
     }
 
     pub fn removed(
@@ -287,16 +270,15 @@ impl Hosts {
         }
     }
 
-    pub fn run(&mut self, id: &HostId, errand: impl Future<Output = Errand> + Send + 'static) {
-        let (handle, reporter) = (self.handle.clone(), self.reporter.clone());
-        if let Some(host) = self.host_mut(id) {
-            while host.errands.try_join_next().is_some() {}
-            let (id, batch) = (id.clone(), host.batch);
-            let work = async move {
-                reporter.report(Event::Finished(id, batch, errand.await));
-            };
-            host.errands.spawn_on(work, &handle);
-        }
+    pub fn run(&self, host: &HostId, connection: Arc<Connection>, errand: Errand) -> Option<Work> {
+        let host = self.host(host)?;
+        let to_run = ToRun {
+            host: host.id.clone(),
+            batch: host.batch,
+            connection,
+            errand,
+        };
+        Some(Work::Errand(Box::new(to_run), host.errands.held()))
     }
 
     pub fn awaits(&self, host: &HostId, batch: u64) -> bool {
@@ -308,16 +290,15 @@ impl Hosts {
         id: &HostId,
         waiting: Waiting,
         may: impl FnOnce(&Kept) -> bool,
-    ) -> bool {
-        let Some(index) = self.kept.iter().position(|kept| kept.id == *id) else {
-            return false;
-        };
+    ) -> Option<Work> {
+        let index = self.kept.iter().position(|kept| kept.id == *id)?;
         if !may(&self.kept[index]) {
-            return false;
+            return None;
         }
         let reading = self.kept[index].reading.clone();
-        self.kept[index].stage = Stage::Watched(self.watch(id, reading, waiting));
-        true
+        let (watching, work) = self.watch(id, reading, waiting);
+        self.kept[index].stage = Stage::Watched(watching);
+        Some(work)
     }
 
     fn watch(
@@ -325,25 +306,25 @@ impl Hosts {
         id: &HostId,
         reading: Option<ConversationId>,
         waiting: Waiting,
-    ) -> Watching {
+    ) -> (Watching, Work) {
         self.generation += 1;
-        let generation = self.generation;
         let (asks, asked) = unbounded_channel();
-        let reach = self.reach.clone();
-        let work = reach.watch(
-            id.clone(),
-            generation,
+        let to_watch = ToWatch {
+            host: id.clone(),
+            generation: self.generation,
             reading,
             asked,
-            self.reporter.clone(),
-        );
-        Watching {
-            generation,
-            task: self.handle.spawn(work).abort_handle(),
+        };
+        let hold = Hold::new();
+        let work = Work::Watch(to_watch, hold.held());
+        let watching = Watching {
+            generation: self.generation,
+            _stops_when_dropped: hold,
             asks,
             read_only: false,
             link: Link::Waiting(waiting),
-        }
+        };
+        (watching, work)
     }
 
     fn host(&self, id: &HostId) -> Option<&Kept> {
@@ -388,12 +369,6 @@ impl Kept {
         if let Some(watching) = self.watching() {
             watching.asks.send(asked).ok();
         }
-    }
-}
-
-impl Drop for Watching {
-    fn drop(&mut self) {
-        self.task.abort();
     }
 }
 
@@ -474,5 +449,48 @@ impl From<HostTrouble> for Blocked {
             | HostTrouble::DifferentHost
             | HostTrouble::Unknown => Self::Offline,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runner::Held;
+
+    fn with_a_host() -> (Hosts, HostId, Held) {
+        let mut hosts = Hosts::default();
+        let id = HostId::new();
+        let work = hosts.add(id.clone(), "Studio Mac".into());
+        (hosts, id, watched(Some(work)))
+    }
+
+    fn watched(work: Option<Work>) -> Held {
+        match work {
+            Some(Work::Watch(_, held)) => held,
+            _ => panic!("要監看主機"),
+        }
+    }
+
+    #[test]
+    fn a_host_is_watched_by_one_at_a_time() {
+        let (mut hosts, id, first) = with_a_host();
+        assert!(!first.is_let_go());
+        let second = watched(hosts.sign_in_again(&id));
+        assert!(first.is_let_go());
+        assert!(!second.is_let_go());
+        assert!(hosts.try_again(&id).is_none());
+        assert!(!second.is_let_go());
+    }
+
+    #[test]
+    fn a_host_is_removed_once_and_nothing_is_done_for_it_meanwhile() {
+        let (mut hosts, id, watching) = with_a_host();
+        let errands = hosts.kept[0].errands.held();
+        assert!(matches!(hosts.remove(&id), Some(Work::Remove(host)) if host == id));
+        assert!(watching.is_let_go());
+        assert!(errands.is_let_go());
+        assert!(hosts.remove(&id).is_none());
+        assert!(hosts.sign_in_again(&id).is_none());
+        assert!(hosts.try_again(&id).is_none());
     }
 }
