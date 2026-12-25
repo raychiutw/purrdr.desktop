@@ -2,12 +2,12 @@ mod support;
 
 use std::collections::HashSet;
 
-#[cfg(target_os = "macos")]
-use gpui_kit::OwnedMenuItem;
-use gpui_kit::{App, KeyBinding, OperatingSystem, TestAppContext};
-#[cfg(not(target_os = "macos"))]
+use gpui_kit::{App, KeyBinding, OperatingSystem, OwnedMenuItem, TestAppContext};
 use gpui_kit::{Role, test::TestQueryExt as _};
-use purrdr_desktop::{COMMANDS, Chats, System, key_bindings, window_menu as window_menu_items};
+use purrdr_desktop::{
+    COMMANDS, Chats, InFront, Now, System, key_bindings, menu_bar as menu_bar_items,
+    window_menu as window_menu_items,
+};
 use purrdr_desktop_core::{Language, Text};
 use purrdr_desktop_testing::FakeChat;
 use support::{Screen, add_host};
@@ -19,6 +19,13 @@ const NO_CHATS: Chats = Chats {
     selected: false,
     selected_is_pinned: false,
     in_terminal: None,
+};
+
+const PINNED_IN_TERMINAL: Chats = Chats {
+    any: true,
+    selected: true,
+    selected_is_pinned: true,
+    in_terminal: Some(true),
 };
 
 const MAC_KEYS: &[&str] = &[
@@ -123,8 +130,8 @@ fn listening(cx: &App) -> Vec<String> {
     by_key(ours.map(described).collect())
 }
 
-fn with_a_chat(cx: &mut TestAppContext) -> Screen<'_> {
-    let mut screen = Screen::open(cx);
+fn with_a_chat(system: System, cx: &mut TestAppContext) -> Screen<'_> {
+    let mut screen = Screen::open_as(system, cx);
     screen.resize(1080.);
     add_host(&mut screen, "Studio Mac");
     let host = screen.computer.host.clone();
@@ -135,7 +142,6 @@ fn with_a_chat(cx: &mut TestAppContext) -> Screen<'_> {
     screen
 }
 
-#[cfg(target_os = "macos")]
 fn item(item: OwnedMenuItem) -> String {
     match item {
         OwnedMenuItem::Separator => "-".into(),
@@ -156,7 +162,6 @@ fn item(item: OwnedMenuItem) -> String {
     }
 }
 
-#[cfg(target_os = "macos")]
 fn menu_bar(screen: &mut Screen) -> Vec<String> {
     screen.cx.run_until_parked();
     let menus = screen.cx.update(|cx| cx.get_menus()).unwrap_or_default();
@@ -167,7 +172,6 @@ fn menu_bar(screen: &mut Screen) -> Vec<String> {
     lines.collect()
 }
 
-#[cfg(not(target_os = "macos"))]
 fn window_menu(screen: &mut Screen) -> Vec<(String, bool)> {
     let main = screen.main;
     screen.click(main, "menu");
@@ -219,8 +223,10 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
     let mut actions = HashSet::new();
     for command in COMMANDS {
         let name = command.name(NO_CHATS);
-        for language in [Language::English, Language::TraditionalChinese] {
-            assert!(!name.in_language(language).is_empty(), "{name:?}");
+        for name in [name, command.name(PINNED_IN_TERMINAL)] {
+            for language in [Language::English, Language::TraditionalChinese] {
+                assert!(!name.in_language(language).is_empty(), "{name:?}");
+            }
         }
         let Some(action) = command.action() else {
             assert_eq!(name, Text::Services);
@@ -236,6 +242,63 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
             }
         }
     }
+}
+
+#[test]
+fn the_menu_bar_turns_off_what_cannot_be_done() {
+    let off = |chats, in_front, can_copy| {
+        let now = Now {
+            chats,
+            in_front,
+            can_copy,
+        };
+        let menus = menu_bar_items(Language::English, &now).into_iter();
+        let items = menus.flat_map(|menu| menu.owned().items);
+        let off = items.filter_map(|item| match item {
+            OwnedMenuItem::Action {
+                name,
+                disabled: true,
+                ..
+            } => Some(name),
+            _ => None,
+        });
+        off.collect::<Vec<_>>()
+    };
+    let in_chats = ["Next Chat", "Previous Chat", "Show Terminal", "Pin Chat"];
+    assert_eq!(
+        off(NO_CHATS, InFront::Main, true),
+        [&["Search Chats"][..], &in_chats].concat()
+    );
+    assert_eq!(off(PINNED_IN_TERMINAL, InFront::Main, true), [""; 0]);
+    assert_eq!(off(PINNED_IN_TERMINAL, InFront::Main, false), ["Copy"]);
+    assert_eq!(
+        off(PINNED_IN_TERMINAL, InFront::Settings, true),
+        [
+            "Enter or Exit Full Screen",
+            "Search Chats",
+            "Next Chat",
+            "Previous Chat",
+            "Show Conversation",
+            "Unpin Chat",
+            "Minimize",
+            "Zoom",
+        ]
+    );
+    assert_eq!(
+        off(PINNED_IN_TERMINAL, InFront::Nothing, false),
+        [
+            "Close Window",
+            "Copy",
+            "Show or Hide Sidebar",
+            "Enter or Exit Full Screen",
+            "Next Chat",
+            "Previous Chat",
+            "Show Conversation",
+            "Unpin Chat",
+            "Minimize",
+            "Zoom",
+        ]
+    );
 }
 
 #[test]
@@ -261,14 +324,8 @@ fn the_window_menu_knows_what_can_be_done() {
             "Quit Purrdr = purrdr::Quit",
         ]
     );
-    let pinned_in_terminal = Chats {
-        any: true,
-        selected: true,
-        selected_is_pinned: true,
-        in_terminal: Some(true),
-    };
     assert_eq!(
-        shown(pinned_in_terminal)[1..4],
+        shown(PINNED_IN_TERMINAL)[1..4],
         [
             "Search Chats = purrdr::SearchChats",
             "Show Conversation = purrdr::ToggleTerminal",
@@ -277,10 +334,9 @@ fn the_window_menu_knows_what_can_be_done() {
     );
 }
 
-#[cfg(target_os = "macos")]
 #[gpui_kit::test]
 fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
-    let mut screen = with_a_chat(cx);
+    let mut screen = with_a_chat(System::Mac, cx);
     let main = screen.main;
     screen.click_label(main, CHAT);
     assert_eq!(
@@ -336,10 +392,9 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
     assert!(shown.contains(&"Show Conversation = purrdr::ToggleTerminal".to_owned()));
 }
 
-#[cfg(not(target_os = "macos"))]
 #[gpui_kit::test]
 fn the_window_menu_offers_what_can_be_done_now(cx: &mut TestAppContext) {
-    let mut screen = Screen::open(cx);
+    let mut screen = Screen::open_as(System::Linux, cx);
     let shown = [
         ("Add Host", true),
         ("Search Chats", false),
@@ -354,10 +409,9 @@ fn the_window_menu_offers_what_can_be_done_now(cx: &mut TestAppContext) {
     assert_eq!(window_menu(&mut screen), shown);
 }
 
-#[cfg(not(target_os = "macos"))]
 #[gpui_kit::test]
 fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
-    let mut screen = with_a_chat(cx);
+    let mut screen = with_a_chat(System::Windows, cx);
     let main = screen.main;
     let works = |screen: &mut Screen| {
         let items = window_menu(screen).into_iter();

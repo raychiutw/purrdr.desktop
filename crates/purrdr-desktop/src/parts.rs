@@ -16,6 +16,7 @@ use purrdr_desktop_core::{
     Action, Host, Language, LeftOnHost, PaletteMode, SettingsTrouble, State, Text, Token,
 };
 
+use crate::system::habits;
 use crate::{app, assets, layout, theme};
 
 pub const PAIR: &str = "purrdr pair --wait";
@@ -293,10 +294,10 @@ pub fn window_options() -> WindowOptions {
     }
 }
 
-pub fn title_bar(content: impl IntoElement) -> TitleBar {
+pub fn title_bar(content: impl IntoElement, cx: &App) -> TitleBar {
     TitleBar::new()
         .h(layout::TITLE_BAR_HEIGHT)
-        .pl(layout::TITLE_BAR_START)
+        .pl(habits(cx).title_bar_start)
         .bg(transparent_black())
         .border_b_0()
         .child(content)

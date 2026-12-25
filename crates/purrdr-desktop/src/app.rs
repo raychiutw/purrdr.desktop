@@ -13,12 +13,13 @@ use purrdr_desktop_core::{
     Text, WindowPlacement,
 };
 
-use crate::commands::{self, Now};
+use crate::commands::{self, Chats, InFront, Now, OpenHosts};
 use crate::conversation_view::ConversationView;
+use crate::keys::{self, LatestMessage, PageDown, PageUp};
 use crate::main_window::MainWindow;
-use crate::menus::{self, Chats, InFront, LatestMessage, OpenHosts, PageDown, PageUp};
 use crate::parts::window_options;
 use crate::settings_window::SettingsWindow;
+use crate::system::{self, System, habits};
 use crate::terminal_view::TerminalView;
 use crate::{layout, placement, system_message, theme};
 
@@ -37,7 +38,12 @@ struct Shell {
 
 impl Global for Shell {}
 
-pub fn start(mut desktop: Desktop, cx: &mut App) {
+pub fn start(desktop: Desktop, cx: &mut App) {
+    start_as(System::CURRENT, desktop, cx);
+}
+
+pub fn start_as(system: System, mut desktop: Desktop, cx: &mut App) {
+    system::run_as(system, cx);
     gpui_kit::init(cx);
     let mut shown = desktop.state().clone();
     let updates = desktop.take_updates();
@@ -129,7 +135,7 @@ pub fn show_menus(cx: &mut App) {
             in_front,
             can_copy: can_copy && window.is_some(),
         };
-        menus::show(language, &now, cx);
+        commands::show_menu_bar(language, &now, cx);
     });
 }
 
@@ -154,7 +160,7 @@ fn has_selected_input(window: &mut Window, cx: &mut App) -> bool {
 }
 
 fn listen(cx: &mut App) {
-    menus::bind_keys(cx);
+    keys::bind_keys(cx);
     commands::listen(cx);
     cx.on_action(|_: &OpenHosts, cx| cx.defer(open_hosts));
     cx.on_action(|_: &PageUp, cx| in_conversation(cx, |view, cx| view.turn_page(-1., cx)));
@@ -167,7 +173,7 @@ fn listen(cx: &mut App) {
             cx.global_mut::<Shell>().main = None;
             keep_places(cx);
             apply(Action::SeeTerminal(false), cx);
-            if !cfg!(target_os = "macos") {
+            if habits(cx).quits_with_main_window {
                 cx.quit();
             }
         }

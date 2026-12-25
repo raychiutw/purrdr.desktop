@@ -168,7 +168,7 @@ impl Render for HostsPage {
                     .icon(IconName::Plus)
                     .label(words.get(Text::AddHost))
                     .on_click(|_, window, cx| {
-                        window.dispatch_action(Box::new(crate::menus::AddHost), cx)
+                        window.dispatch_action(Box::new(crate::commands::AddHost), cx)
                     }),
             )
             .children(

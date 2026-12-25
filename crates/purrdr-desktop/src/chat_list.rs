@@ -15,7 +15,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::host_status::told;
-use crate::menus::{ChatDown, ChatUp, OpenChat};
+use crate::keys::{ChatDown, ChatUp, OpenChat};
 use crate::parts::{Words, note, sidebar, try_again};
 use crate::{app, layout, platform_ime, theme};
 
