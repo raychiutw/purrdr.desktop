@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use purrdr_relay_client as relay;
 use tokio::sync::mpsc;
-use tokio::time::sleep;
 
 use crate::adding::{Adding, Outcome, Paired};
 use crate::cause::{Cause, Refusal};
@@ -15,7 +14,8 @@ use crate::host_book::{Heard, Hosts, Line};
 use crate::hosts::host_name;
 use crate::outbox::Outbox;
 use crate::requests::{ChatPlace, Requests};
-use crate::services::{Errand, Event, Reach, Reporter};
+use crate::runner::{Done, Errand, Runner, Work};
+use crate::services::{Event, Reporter};
 use crate::settings::{SavedHost, Settings};
 use crate::settings_file::{self, Keeper, Opened};
 use crate::terminal::TerminalPlace;
@@ -252,8 +252,7 @@ pub struct Desktop {
     keeper: Keeper,
     system_languages: Vec<String>,
     state: State,
-    services: Services,
-    reporter: Reporter,
+    runner: Runner,
     updates: Option<Updates>,
     hosts: Hosts,
     terminal: ChatTerminal,
@@ -307,10 +306,11 @@ impl Desktop {
         state.sidebar_in_front = state.has_nothing_open();
         let (reporter, updates) = mpsc::unbounded_channel();
         let reporter = Reporter(reporter);
-        let mut hosts = Hosts::new(&services, reporter.clone());
-        for host in state.hosts.clone() {
-            hosts.add(host.id, host.name);
-        }
+        let mut hosts = Hosts::default();
+        let watching = state.hosts.iter();
+        let watching: Vec<_> = watching
+            .map(|host| hosts.add(host.id.clone(), host.name.clone()))
+            .collect();
         let keeper = Keeper::new(
             settings_file.filter(|_| may_write),
             state.settings(&hosts),
@@ -321,12 +321,15 @@ impl Desktop {
             services.handle.clone(),
             reporter.clone(),
         );
+        let runner = Runner::new(services, reporter);
+        for work in watching {
+            runner.start(work);
+        }
         let mut desktop = Self {
             keeper,
             system_languages,
             state,
-            services,
-            reporter,
+            runner,
             updates: Some(Updates(updates)),
             hosts,
             terminal: ChatTerminal::default(),
@@ -407,7 +410,10 @@ impl Desktop {
             }
             Action::RenameHost(host, name) => self.rename(&host, &name),
             Action::RemoveHost(host) => self.remove_host(host),
-            Action::TryHostAgain(host) => self.hosts.try_again(&host),
+            Action::TryHostAgain(host) => {
+                let work = self.hosts.try_again(&host);
+                self.runner.start(work);
+            }
             Action::SearchChats(typed) => self.state.search = typed,
             Action::TogglePin(chat) => {
                 let pinned = &mut self.state.pinned;
@@ -511,9 +517,9 @@ impl Desktop {
                 self.requests.heard(news);
                 self.show_chats();
             }
-            Event::Finished(host, batch, errand) => {
+            Event::Finished(host, batch, done) => {
                 if self.hosts.awaits(&host, batch) {
-                    self.finished(errand);
+                    self.finished(done);
                 }
             }
             Event::Pairing(attempt, progress) => {
@@ -534,18 +540,18 @@ impl Desktop {
         }
     }
 
-    fn finished(&mut self, errand: Errand) {
-        match errand {
-            Errand::Answered(answered) => {
+    fn finished(&mut self, done: Done) {
+        match done {
+            Done::Answered(answered) => {
                 self.requests.answered(answered);
                 self.show_chats();
             }
-            Errand::Stopped(chat, result) => {
+            Done::Stopped(chat, result) => {
                 if let Some(outbox) = self.outboxes.get_mut(&chat) {
                     outbox.stopped(result);
                 }
             }
-            Errand::Sent(chat, id, result) => {
+            Done::Sent(chat, id, result) => {
                 let delivered = result.is_ok();
                 if let Some(outbox) = self.outboxes.get_mut(&chat) {
                     outbox.finished(id, result);
@@ -583,7 +589,7 @@ impl Desktop {
             .filter(|host| host.status != HostStatus::Removing)
             .map(|host| host.id.clone())
             .collect();
-        self.start(|reach, reporter| reach.pair(to_pair, known, reporter));
+        self.runner.start(Work::Pair(to_pair, known));
     }
 
     fn paired(&mut self, outcome: Outcome) {
@@ -596,7 +602,8 @@ impl Desktop {
                 }
             }
             Outcome::Refresh(paired) => {
-                if self.hosts.sign_in_again(paired.host()) {
+                if let Some(work) = self.hosts.sign_in_again(paired.host()) {
+                    self.runner.start(work);
                     self.adding.refreshed(paired);
                 } else {
                     self.adding.host_gone(&paired);
@@ -620,13 +627,13 @@ impl Desktop {
         settings.hosts.push(SavedHost::from(&added));
         let is_saved = self.keeper.now(settings);
         if is_saved {
-            self.hosts.add(host.clone(), name);
+            self.runner.start(self.hosts.add(host.clone(), name));
         }
         is_saved
     }
 
     fn take_back(&self, paired: Paired) {
-        self.start(|reach, reporter| reach.take_back(paired, reporter));
+        self.runner.start(Work::TakeBack(paired));
     }
 
     fn unused_name(&self) -> String {
@@ -649,9 +656,10 @@ impl Desktop {
     }
 
     fn remove_host(&mut self, host: HostId) {
-        if !self.hosts.remove(&host) {
+        let Some(work) = self.hosts.remove(&host) else {
             return;
-        }
+        };
+        self.runner.start(work);
         let selected = self.state.selected.as_ref();
         if selected.is_some_and(|chat| chat.host == host) {
             self.terminal.leave();
@@ -807,9 +815,8 @@ impl Desktop {
                 });
                 let lost = self.hosts.has_lost_line(chat.host());
                 self.state.terminal_is_read_only = self.hosts.is_read_only(chat.host());
-                let handle = &self.services.handle;
-                self.terminal
-                    .keep(chat, place, lost, handle, &self.reporter);
+                let work = self.terminal.keep(chat, place, lost);
+                self.runner.start(work);
             }
             None => {
                 self.state.terminal_is_read_only = false;
@@ -833,8 +840,8 @@ impl Desktop {
             return;
         };
         let host = answer.host().clone();
-        let errand = async move { Errand::Answered(answer.send(connection).await) };
-        self.hosts.run(&host, errand);
+        self.runner
+            .start(self.hosts.run(&host, connection, Errand::Answer(answer)));
     }
 
     fn chat_place(&self) -> Option<ChatPlace> {
@@ -862,11 +869,7 @@ impl Desktop {
             self.requests.look_elsewhere(place, abilities)
         });
         for (after, news) in self.requests.timers() {
-            let reporter = self.reporter.clone();
-            self.services.handle.spawn(async move {
-                sleep(after).await;
-                reporter.report(Event::Request(news));
-            });
+            self.runner.start(Work::Later(after, news));
         }
     }
 
@@ -905,11 +908,9 @@ impl Desktop {
             Ok(connection) => connection,
             Err(why) => return outbox.not_sent(id, why.into()),
         };
-        let key = chat.clone();
-        self.hosts.run(chat.host(), async move {
-            let result = connection.send(&message).await.map_err(Cause::from);
-            Errand::Sent(key, id, result)
-        });
+        let errand = Errand::Send(chat.clone(), id, message);
+        self.runner
+            .start(self.hosts.run(chat.host(), connection, errand));
     }
 
     fn stop(&mut self, chat: &ChatKey) {
@@ -924,11 +925,9 @@ impl Desktop {
             return;
         }
         outbox.stops(known.status == relay::ChatStatus::Working);
-        let key = chat.clone();
-        self.hosts.run(chat.host(), async move {
-            let result = connection.stop(&known).await.map_err(Cause::from);
-            Errand::Stopped(key, result)
-        });
+        let errand = Errand::Stop(chat.clone(), known);
+        self.runner
+            .start(self.hosts.run(chat.host(), connection, errand));
     }
 
     fn show_composer(&mut self) {
@@ -988,14 +987,6 @@ impl Desktop {
         if self.state.closed.is_some() {
             self.state.in_terminal = false;
         }
-    }
-
-    fn start<F: Future<Output = ()> + Send + 'static>(
-        &self,
-        work: impl FnOnce(Reach, Reporter) -> F,
-    ) {
-        let work = work(self.services.reach.clone(), self.reporter.clone());
-        self.services.handle.spawn(work);
     }
 }
 

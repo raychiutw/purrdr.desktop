@@ -52,6 +52,13 @@ pub(crate) enum ToRead {
     Older,
 }
 
+pub(crate) struct ToWatch {
+    pub host: HostId,
+    pub generation: u64,
+    pub reading: Option<ConversationId>,
+    pub asked: UnboundedReceiver<ToRead>,
+}
+
 struct Teller {
     host: HostId,
     generation: u64,
@@ -66,14 +73,13 @@ impl Teller {
 }
 
 impl Reach {
-    pub async fn watch(
-        self,
-        host: HostId,
-        generation: u64,
-        wanted: Option<ConversationId>,
-        asked: UnboundedReceiver<ToRead>,
-        reporter: Reporter,
-    ) {
+    pub async fn watch(self, to_watch: ToWatch, reporter: Reporter) {
+        let ToWatch {
+            host,
+            generation,
+            reading: wanted,
+            asked,
+        } = to_watch;
         let teller = Teller {
             host,
             generation,

@@ -1,19 +1,18 @@
 use std::io;
 use std::sync::Arc;
 
-use purrdr_relay_client::{Client, Credentials, Delivery, StopReport};
+use purrdr_relay_client::{Client, Credentials};
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::sync::mpsc;
 use tokio::task::spawn_blocking;
 
 use crate::adding::{Attempt, Progress};
-use crate::cause::Cause;
 use crate::hosts::HostId;
-use crate::requests::{Answered, RequestNews};
+use crate::requests::RequestNews;
+use crate::runner::Done;
 use crate::secrets::{SecretStore, SecretStoreFailed, SystemSecretStore};
 use crate::terminal_session::TerminalNews;
 use crate::watch::News;
-use crate::{ChatKey, OutgoingId};
 
 const UNNAMED_COMPUTER: &str = "Computer";
 const WORKERS: usize = 2;
@@ -92,13 +91,7 @@ pub(crate) enum Event {
     SettingsWritten,
     Terminal(u64, TerminalNews),
     Request(RequestNews),
-    Finished(HostId, u64, Errand),
-}
-
-pub(crate) enum Errand {
-    Sent(ChatKey, OutgoingId, Result<Delivery, Cause>),
-    Stopped(ChatKey, Result<StopReport, Cause>),
-    Answered(Answered),
+    Finished(HostId, u64, Done),
 }
 
 pub(crate) type StillOnHost = bool;
