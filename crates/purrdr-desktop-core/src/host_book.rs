@@ -12,8 +12,8 @@ use crate::chats::keep_last_messages;
 use crate::conversation::Change;
 use crate::requests::Abilities;
 use crate::secrets::SecretStoreFailed;
-use crate::services::{Reach, Reporter, StillOnHost};
-use crate::watch::{News, SignedOut, Standing, ToRead, Waiting};
+use crate::services::{Errand, Event, Reach, Reporter, StillOnHost};
+use crate::watch::{News, SignedOut, Standing, ToRead};
 use crate::{Blocked, ChatKey, Host, HostId, HostStatus, HostTrouble, Services};
 
 pub(crate) struct Hosts {
@@ -31,6 +31,7 @@ struct Kept {
     abilities: Option<Abilities>,
     reading: Option<ConversationId>,
     errands: JoinSet<()>,
+    batch: u64,
     stage: Stage,
 }
 
@@ -53,8 +54,21 @@ enum Link {
     SignedOut(SignedOut),
     Listing(Weak<Connection>, Waiting),
     Ready(Weak<Connection>),
-    Lost(Weak<Connection>, Waiting),
+    Lost(Weak<Connection>, Option<HostTrouble>),
     Refused(Weak<Connection>, HostTrouble),
+}
+
+#[derive(Clone, Copy)]
+enum Waiting {
+    First,
+    Again,
+    After(HostTrouble),
+}
+
+pub(crate) enum Line {
+    Up(Arc<Connection>),
+    Down(Blocked),
+    Unsettled,
 }
 
 pub(crate) struct Access<'a> {
@@ -97,6 +111,7 @@ impl Hosts {
             abilities: None,
             reading: None,
             errands: JoinSet::new(),
+            batch: 0,
             stage: Stage::Watched(watching),
         });
     }
@@ -125,6 +140,8 @@ impl Hosts {
     }
 
     pub fn remove(&mut self, id: &HostId) -> bool {
+        self.generation += 1;
+        let batch = self.generation;
         let Some(host) = self.host_mut(id) else {
             return false;
         };
@@ -132,6 +149,7 @@ impl Hosts {
             return false;
         }
         host.stage = Stage::Leaving;
+        host.batch = batch;
         drop(mem::take(&mut host.errands));
         let removing = self.reach.clone().remove(id.clone(), self.reporter.clone());
         self.handle.spawn(removing);
@@ -191,6 +209,12 @@ impl Hosts {
         kept.map(|host| (host.shown(), host.chats.as_deref().unwrap_or_default()))
     }
 
+    pub fn chats_of(&self, host: &HostId) -> &[relay::Chat] {
+        let host = self.host(host);
+        host.and_then(|host| host.chats.as_deref())
+            .unwrap_or_default()
+    }
+
     pub fn chat(&self, key: &ChatKey) -> Option<&relay::Chat> {
         self.host(key.host())?.chat(key)
     }
@@ -220,8 +244,14 @@ impl Hosts {
         })
     }
 
-    pub fn connection(&self, host: &HostId) -> Option<Arc<Connection>> {
-        self.host(host)?.watching()?.link.connection()?.upgrade()
+    pub fn line(&self, host: &HostId) -> Line {
+        let Some(watching) = self.host(host).and_then(Kept::watching) else {
+            return Line::Down(Blocked::Offline);
+        };
+        match watching.link.connection() {
+            Some(connection) => connection.upgrade().map_or(Line::Unsettled, Line::Up),
+            None => Line::Down(watching.link.blocked()),
+        }
     }
 
     pub fn is_read_only(&self, host: &HostId) -> bool {
@@ -257,12 +287,20 @@ impl Hosts {
         }
     }
 
-    pub fn run(&mut self, host: &HostId, errand: impl Future<Output = ()> + Send + 'static) {
-        let handle = self.handle.clone();
-        if let Some(host) = self.host_mut(host) {
+    pub fn run(&mut self, id: &HostId, errand: impl Future<Output = Errand> + Send + 'static) {
+        let (handle, reporter) = (self.handle.clone(), self.reporter.clone());
+        if let Some(host) = self.host_mut(id) {
             while host.errands.try_join_next().is_some() {}
-            host.errands.spawn_on(errand, &handle);
+            let (id, batch) = (id.clone(), host.batch);
+            let work = async move {
+                reporter.report(Event::Finished(id, batch, errand.await));
+            };
+            host.errands.spawn_on(work, &handle);
         }
+    }
+
+    pub fn awaits(&self, host: &HostId, batch: u64) -> bool {
+        self.host(host).is_some_and(|host| host.batch == batch)
     }
 
     fn watch_again(
@@ -323,7 +361,7 @@ impl Kept {
             id: self.id.clone(),
             name: self.name.clone(),
             status: self.status(),
-            is_read: self.chats.is_some(),
+            chats_known: self.chats.is_some(),
         }
     }
 
@@ -362,12 +400,13 @@ impl Drop for Watching {
 impl Link {
     fn status(&self) -> HostStatus {
         match self {
-            Self::Waiting(waiting) | Self::Listing(_, waiting) | Self::Lost(_, waiting) => {
-                match *waiting {
-                    Waiting::First => HostStatus::Connecting,
-                    Waiting::Again => HostStatus::Reconnecting,
-                    Waiting::After(trouble) => HostStatus::Troubled(trouble),
-                }
+            Self::Waiting(waiting) | Self::Listing(_, waiting) => match *waiting {
+                Waiting::First => HostStatus::Connecting,
+                Waiting::Again => HostStatus::Reconnecting,
+                Waiting::After(trouble) => HostStatus::Troubled(trouble),
+            },
+            Self::Lost(_, trouble) => {
+                trouble.map_or(HostStatus::Reconnecting, HostStatus::Troubled)
             }
             Self::SignedOut(SignedOut::Missing) => HostStatus::CredentialsMissing,
             Self::SignedOut(SignedOut::Unreadable) => HostStatus::CredentialsUnreadable,
@@ -378,9 +417,9 @@ impl Link {
 
     fn waiting(&self) -> Waiting {
         match self {
-            Self::Waiting(waiting) | Self::Listing(_, waiting) | Self::Lost(_, waiting) => *waiting,
-            Self::Refused(_, trouble) => Waiting::After(*trouble),
-            Self::Ready(_) | Self::SignedOut(_) => Waiting::Again,
+            Self::Waiting(waiting) | Self::Listing(_, waiting) => *waiting,
+            Self::Lost(_, Some(trouble)) | Self::Refused(_, trouble) => Waiting::After(*trouble),
+            Self::Lost(_, None) | Self::Ready(_) | Self::SignedOut(_) => Waiting::Again,
         }
     }
 
@@ -397,13 +436,14 @@ impl Link {
     fn ready(&self) -> Result<&Weak<Connection>, Blocked> {
         match self {
             Self::Ready(connection) => Ok(connection),
-            Self::Waiting(Waiting::After(trouble))
-            | Self::Listing(_, Waiting::After(trouble))
-            | Self::Lost(_, Waiting::After(trouble))
-            | Self::Refused(_, trouble) => Err((*trouble).into()),
-            Self::Waiting(_) | Self::Listing(..) | Self::Lost(..) | Self::SignedOut(_) => {
-                Err(Blocked::Offline)
-            }
+            _ => Err(self.blocked()),
+        }
+    }
+
+    fn blocked(&self) -> Blocked {
+        match self.status() {
+            HostStatus::Troubled(trouble) => trouble.into(),
+            _ => Blocked::Offline,
         }
     }
 
@@ -411,7 +451,7 @@ impl Link {
         if let Some(connection) = self.connection().cloned() {
             *self = match standing {
                 Standing::Ready => Self::Ready(connection),
-                Standing::Lost(waiting) => Self::Lost(connection, waiting),
+                Standing::Lost(trouble) => Self::Lost(connection, trouble),
                 Standing::Refused(trouble) => Self::Refused(connection, trouble),
             };
         }

@@ -8,7 +8,7 @@ use tokio::task::spawn_blocking;
 
 use crate::cause::{Cause, LineTrouble, NotPaired};
 use crate::hosts::{HostId, PairingFailure, PairingLink, VerificationCode};
-use crate::requests::RequestNews;
+use crate::requests::{Answered, RequestNews};
 use crate::secrets::{SecretStore, SecretStoreFailed, SystemSecretStore};
 use crate::terminal_session::TerminalNews;
 use crate::watch::News;
@@ -92,8 +92,13 @@ pub(crate) enum Event {
     SettingsWritten,
     Terminal(u64, TerminalNews),
     Request(RequestNews),
+    Finished(HostId, u64, Errand),
+}
+
+pub(crate) enum Errand {
     Sent(ChatKey, OutgoingId, Result<Delivery, Cause>),
     Stopped(ChatKey, Result<StopReport, Cause>),
+    Answered(Answered),
 }
 
 pub(crate) enum Progress {

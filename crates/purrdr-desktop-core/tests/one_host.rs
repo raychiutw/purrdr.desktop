@@ -3,7 +3,7 @@ mod support;
 use std::sync::atomic::Ordering::SeqCst;
 
 use purrdr_desktop_core::{
-    Action, AddingHost, Blocked, ChatKey, ChatStatus, Hindrance, HostStatus, HostTrouble,
+    Action, AddingHost, Blocked, ChatKey, ChatStatus, Hindrance, HostStatus, HostTrouble, NotSent,
     OutgoingStatus, RequestAct, RequestNotice, RowContent, StopTold, Stopping, TerminalSize,
     TerminalStatus, Typed, Verdict,
 };
@@ -128,6 +128,98 @@ fn what_was_under_way_is_unknown_when_the_host_could_not_be_removed() {
     running.computer.secrets.cannot_delete.store(false, SeqCst);
     running.remove_first();
     assert!(running.names().is_empty());
+}
+
+#[test]
+fn what_comes_in_after_the_removal_began_does_not_change_what_is_unknown() {
+    let mut running = at_work();
+    let host = running.computer.host.clone();
+    running.computer.secrets.cannot_delete.store(true, SeqCst);
+    host.agent().holds_answers();
+    send(&mut running, "On its way");
+    stop(&mut running);
+    asks(&mut running);
+    host.agent_requests()
+        .replies(FakeReply::Refused("pane_changed"));
+    let chat = opened(&running);
+    let card = running.state().request().expect("有請求");
+    let allow = RequestAct::Answer(Verdict::AllowOnce);
+    running.desktop.apply(Action::OnRequest(card.key, allow));
+    host.agent().answers_at_once();
+    running.computer.settle();
+    assert_eq!(host.agent().prompts(), ["On its way"]);
+    assert_eq!(host.agent().stops(), 1);
+    assert_eq!(host.agent_requests().answers().len(), 1);
+
+    let id = chat.host().clone();
+    running.desktop.apply(Action::RemoveHost(id));
+    running.take_in();
+    assert_eq!(running.status(), HostStatus::NotRemoved);
+    assert_eq!(
+        outgoing(&running),
+        [("On its way", OutgoingStatus::Unknown)]
+    );
+    let stopping = running.state().composer().stopping;
+    assert_eq!(stopping, Stopping::Told(StopTold::Unknown));
+    assert!(running.state().request().is_none());
+    let notices = running.state().request_notices();
+    assert_eq!(notices, [RequestNotice::Unconfirmed]);
+}
+
+#[test]
+fn the_next_message_says_why_the_host_can_no_longer_be_reached() {
+    for (removed, reason) in [(false, NotSent::HostTooOld), (true, NotSent::Offline)] {
+        let mut running = talking();
+        let host = running.computer.host.clone();
+        host.agent().holds_answers();
+        send(&mut running, "First");
+        send(&mut running, "Second");
+        host.agent().answers();
+        running.computer.settle();
+        if removed {
+            host.removes_every_device();
+        } else {
+            host.refuses("hello", "protocol_version_unsupported");
+            host.goes_offline();
+            running.computer.settle();
+            host.comes_back();
+        }
+        running.computer.finish_retries();
+        running.take_in();
+        let trouble = if removed {
+            HostTrouble::Removed
+        } else {
+            HostTrouble::TooOld
+        };
+        assert_eq!(running.status(), HostStatus::Troubled(trouble));
+        let sent = outgoing(&running);
+        assert_eq!(
+            sent.last(),
+            Some(&("Second", OutgoingStatus::NotSent(reason)))
+        );
+        assert_eq!(host.agent().prompts(), ["First"]);
+    }
+}
+
+#[test]
+fn a_message_that_waits_for_the_reason_does_not_wait_forever_when_the_host_is_removed() {
+    let mut running = talking();
+    let host = running.computer.host.clone();
+    running.computer.secrets.cannot_delete.store(true, SeqCst);
+    host.agent().holds_answers();
+    send(&mut running, "First");
+    send(&mut running, "Second");
+    host.agent().answers();
+    running.computer.settle();
+    host.removes_every_device();
+    running.computer.finish_retries();
+    running.take_in_one();
+    let id = running.state().hosts[0].id.clone();
+    running.desktop.apply(Action::RemoveHost(id));
+    running.take_in();
+    assert_eq!(running.status(), HostStatus::NotRemoved);
+    let offline = OutgoingStatus::NotSent(NotSent::Offline);
+    assert_eq!(outgoing(&running).last(), Some(&("Second", offline)));
 }
 
 #[test]

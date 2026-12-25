@@ -52,7 +52,7 @@ pub struct Host {
     pub id: HostId,
     pub name: String,
     pub status: HostStatus,
-    pub(crate) is_read: bool,
+    pub(crate) chats_known: bool,
 }
 
 impl Host {
@@ -61,7 +61,7 @@ impl Host {
             id,
             name,
             status: HostStatus::default(),
-            is_read: false,
+            chats_known: false,
         }
     }
 }

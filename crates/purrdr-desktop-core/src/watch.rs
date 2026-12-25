@@ -40,16 +40,9 @@ pub(crate) enum SignedOut {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Waiting {
-    First,
-    Again,
-    After(HostTrouble),
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Standing {
     Ready,
-    Lost(Waiting),
+    Lost(Option<HostTrouble>),
     Refused(HostTrouble),
 }
 
@@ -218,8 +211,8 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ca
             },
         }
         let standing = match (lost, unlisted) {
-            (Some(Cause::Line(LineTrouble::Lost)), _) => Standing::Lost(Waiting::Again),
-            (Some(cause), _) => Standing::Lost(Waiting::After(cause.into())),
+            (Some(Cause::Line(LineTrouble::Lost)), _) => Standing::Lost(None),
+            (Some(cause), _) => Standing::Lost(Some(cause.into())),
             (None, Some(cause)) => Standing::Refused(cause.into()),
             (None, None) if listed => Standing::Ready,
             (None, None) => continue,

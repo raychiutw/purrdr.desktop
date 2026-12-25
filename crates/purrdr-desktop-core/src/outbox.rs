@@ -56,6 +56,18 @@ impl From<Cause> for NotSent {
     }
 }
 
+impl From<Blocked> for NotSent {
+    fn from(blocked: Blocked) -> Self {
+        match blocked {
+            Blocked::ChatClosed => Self::ChatChanged,
+            Blocked::ReadOnly => Self::ReadOnly,
+            Blocked::HostTooOld => Self::HostTooOld,
+            Blocked::Herdr => Self::HerdrTrouble,
+            Blocked::Offline => Self::Offline,
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct Outgoing {
     pub id: OutgoingId,
@@ -308,15 +320,27 @@ impl Outbox {
                 return self.put_away();
             }
             Err(Cause::OutcomeUnknown) => entry.shown.status = OutgoingStatus::Unknown,
-            Err(cause) => {
-                entry.shown.status = OutgoingStatus::NotSent(cause.into());
-                entry.message = None;
-                entry.is_written = false;
-            }
+            Err(cause) => return self.not_sent(id, cause.into()),
         }
+        self.give_up_waiting(NotSent::EarlierNotSent);
+    }
+
+    pub fn not_sent(&mut self, id: OutgoingId, why: NotSent) {
+        if self.under_way == Some(id) {
+            self.under_way = None;
+        }
+        if let Some(entry) = self.entries.iter_mut().find(|entry| entry.shown.id == id) {
+            entry.shown.status = OutgoingStatus::NotSent(why);
+            entry.message = None;
+            entry.is_written = false;
+        }
+        self.give_up_waiting(NotSent::EarlierNotSent);
+    }
+
+    fn give_up_waiting(&mut self, why: NotSent) {
         for entry in &mut self.entries {
             if entry.shown.status == OutgoingStatus::Sending {
-                entry.shown.status = OutgoingStatus::NotSent(NotSent::EarlierNotSent);
+                entry.shown.status = OutgoingStatus::NotSent(why);
             }
         }
     }
@@ -325,6 +349,7 @@ impl Outbox {
         if let Some(id) = self.under_way {
             self.finished(id, Err(Cause::OutcomeUnknown));
         }
+        self.give_up_waiting(NotSent::Offline);
         if self.stopping == Stopping::Asking {
             self.stopped(Err(Cause::OutcomeUnknown));
         }

@@ -18,24 +18,16 @@ const CATCHING_UP: Duration = Duration::from_secs(5);
 const REMEMBERED: usize = 256;
 
 pub(crate) enum RequestNews {
-    Answered {
-        key: RequestKey,
-        place: ChatPlace,
-        id: RequestId,
-        result: Result<AnswerOutcome, Cause>,
-    },
     Looked(u64),
     Passed(u64),
     StillBlocked(u64),
 }
 
-impl RequestNews {
-    pub fn host(&self) -> Option<&HostId> {
-        match self {
-            Self::Answered { place, .. } => Some(&place.host),
-            Self::Looked(_) | Self::Passed(_) | Self::StillBlocked(_) => None,
-        }
-    }
+pub(crate) struct Answered {
+    key: RequestKey,
+    place: ChatPlace,
+    id: RequestId,
+    result: Result<AnswerOutcome, Cause>,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -127,13 +119,13 @@ impl ToSend {
         &self.place.host
     }
 
-    pub async fn send(self, connection: Arc<Connection>) -> RequestNews {
+    pub async fn send(self, connection: Arc<Connection>) -> Answered {
         let result = match self.answer {
             Answer::Decision(decision) => connection.answer_approval(&self.id, decision).await,
             Answer::Reply(reply) => connection.answer_question(&self.id, reply).await,
         }
         .map_err(Cause::from);
-        RequestNews::Answered {
+        Answered {
             key: self.key,
             place: self.place,
             id: self.id,
@@ -160,13 +152,15 @@ impl Requests {
             pending.place.host == *host && matches!(pending.phase, Phase::Sending { .. })
         });
         let sending: Vec<_> = sending
-            .map(|pending| {
-                let id = pending.request.id.clone();
-                (pending.key, pending.place.clone(), id)
+            .map(|pending| Answered {
+                key: pending.key,
+                place: pending.place.clone(),
+                id: pending.request.id.clone(),
+                result: Err(Cause::OutcomeUnknown),
             })
             .collect();
-        for (key, place, id) in sending {
-            self.answered(key, place, id, Err(Cause::OutcomeUnknown));
+        for answered in sending {
+            self.answered(answered);
         }
     }
 
@@ -350,22 +344,16 @@ impl Requests {
                     blocked.is_told
                 });
             }
-            RequestNews::Answered {
-                key,
-                place,
-                id,
-                result,
-            } => self.answered(key, place, id, result),
         }
     }
 
-    fn answered(
-        &mut self,
-        key: RequestKey,
-        place: ChatPlace,
-        id: RequestId,
-        result: Result<AnswerOutcome, Cause>,
-    ) {
+    pub fn answered(&mut self, answered: Answered) {
+        let Answered {
+            key,
+            place,
+            id,
+            result,
+        } = answered;
         let index = self.pending.iter().position(|pending| pending.key == key);
         let closed = index.is_none_or(|index| {
             matches!(self.pending[index].phase, Phase::Sending { closed: true })
