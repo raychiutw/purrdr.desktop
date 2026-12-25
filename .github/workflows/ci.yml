@@ -27,6 +27,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: 色票與 App 一致
+        run: scripts/palette.sh check
       - name: 安裝系統相依套件
         run: |
           sudo apt-get update

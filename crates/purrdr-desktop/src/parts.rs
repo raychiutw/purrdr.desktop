@@ -13,7 +13,7 @@ use gpui_kit::{
     transparent_black,
 };
 use purrdr_desktop_core::{
-    Action, Host, Language, LeftOnHost, SettingsTrouble, State, Text, Token,
+    Action, Host, Language, LeftOnHost, PaletteMode, SettingsTrouble, State, Text, Token,
 };
 
 use crate::{app, assets, layout, theme};
@@ -274,12 +274,12 @@ fn notice(
         )
 }
 
-pub fn paw(size: Pixels, cx: &App) -> Svg {
+pub fn paw(size: Pixels) -> Svg {
     svg()
         .path(assets::PAW)
         .size(size)
         .flex_none()
-        .text_color(theme::color(Token::Accent, cx))
+        .text_color(theme::color_in(PaletteMode::Light, Token::Accent))
 }
 
 pub fn window_options() -> WindowOptions {
