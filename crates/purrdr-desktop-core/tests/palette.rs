@@ -18,7 +18,12 @@ fn colors_come_from_the_table_exported_by_the_ios_app() {
     use PaletteMode::{Dark, DarkHighContrast, Light, LightHighContrast};
     for (mode, token, expected) in [
         (Light, Token::Accent, solid(0x6D, 0xB1, 0x9A)),
-        (Dark, Token::Accent, solid(0x6D, 0xB1, 0x9A)),
+        (Dark, Token::Accent, solid(0x44, 0x81, 0x6C)),
+        (Dark, Token::BubbleUser, solid(0x44, 0x81, 0x6C)),
+        (Dark, Token::AccentText, solid(0x6D, 0xB1, 0x9A)),
+        (LightHighContrast, Token::Accent, solid(0x6D, 0xB1, 0x9A)),
+        (DarkHighContrast, Token::Accent, solid(0x17, 0x58, 0x42)),
+        (DarkHighContrast, Token::AccentText, solid(0xC6, 0xE1, 0xD8)),
         (Light, Token::AccentText, solid(0x28, 0x70, 0x5A)),
         (
             LightHighContrast,
@@ -57,6 +62,34 @@ fn every_token_has_a_color_in_every_mode() {
         let palette = Palette::new(mode);
         for token in Token::ALL {
             palette.color(*token);
+        }
+    }
+}
+
+fn luminance(color: Color) -> f64 {
+    let [red, green, blue] = [color.red, color.green, color.blue].map(|part| {
+        let part = f64::from(part) / 255.;
+        if part <= 0.04045 {
+            part / 12.92
+        } else {
+            ((part + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    0.2126 * red + 0.7152 * green + 0.0722 * blue
+}
+
+#[test]
+fn words_on_green_are_readable_in_every_mode() {
+    for mode in PaletteMode::ALL {
+        for (fill, ink) in [
+            (Token::Accent, Token::OnAccent),
+            (Token::BubbleUser, Token::OnBubbleUser),
+        ] {
+            let (fill_luminance, ink_luminance) =
+                (luminance(color(mode, fill)), luminance(color(mode, ink)));
+            let ratio = (fill_luminance.max(ink_luminance) + 0.05)
+                / (fill_luminance.min(ink_luminance) + 0.05);
+            assert!(ratio >= 4.5, "{mode:?} {fill:?} 的對比只有 {ratio:.2}");
         }
     }
 }
