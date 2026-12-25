@@ -12,55 +12,46 @@ use crate::parts::{Words, labelled, note, text_button, warning};
 use crate::request_frame::{Card, Field, Shown, boxed, does, giving_way, id, tell};
 use crate::{layout, theme};
 
-pub struct QuestionCard<'a> {
-    pub card: &'a RequestCard,
-    pub asked: &'a QuestionsAsked,
-}
-
-impl Card for QuestionCard<'_> {
+impl Card for QuestionsAsked {
     fn title(&self) -> Text {
         Text::HasQuestion
     }
 
     fn needs_a_look(&self) -> bool {
-        self.asked.hid_letters
+        self.hid_letters
     }
 
-    fn step(&self, words: &Words) -> Option<String> {
-        let count = self.asked.questions.len();
-        (count > 1 && !self.is_only_to_read()).then(|| {
-            let place = (self.card.draft.question + 1).to_string();
+    fn step(&self, card: &RequestCard, words: &Words) -> Option<String> {
+        let count = self.questions.len();
+        (count > 1 && !is_only_to_read(card)).then(|| {
+            let place = (card.draft.question + 1).to_string();
             let step = words.about(Text::QuestionOf, &place);
             step.replace("{count}", &count.to_string())
         })
     }
 
-    fn field(&self) -> Option<Field> {
-        let place = self.card.draft.question;
-        let question = self.asked.questions.get(place)?;
-        let answers = question.takes_text && !self.is_only_to_read();
-        answers.then_some(Field::Answer(place))
-    }
-
-    fn written(&self, field: Field) -> &str {
-        let Field::Answer(question) = field else {
-            return "";
-        };
-        let answer = self.card.draft.answers.get(question);
-        answer.map_or("", |answer| &answer.text)
-    }
-
-    fn on_enter(&self, field: Field) -> Option<RequestAct> {
-        let Field::Answer(question) = field else {
+    fn field<'a>(&self, card: &'a RequestCard) -> Option<Field<'a>> {
+        let place = card.draft.question;
+        let question = self.questions.get(place)?;
+        if !question.takes_text || is_only_to_read(card) {
             return None;
-        };
-        if question + 1 == self.asked.questions.len() {
-            let can_send = self.card.can_send_answers();
-            can_send.then_some(RequestAct::SendAnswers)
-        } else {
-            let can_go_on = self.is_answered(question);
-            can_go_on.then_some(RequestAct::ShowQuestion(question + 1))
         }
+        let answer = card.draft.answers.get(place);
+        let on_enter = if place + 1 == self.questions.len() {
+            card.can_send_answers().then_some(RequestAct::SendAnswers)
+        } else {
+            is_answered(card, self, place).then_some(RequestAct::ShowQuestion(place + 1))
+        };
+        Some(Field {
+            name: "own-answer",
+            place,
+            label: Text::OwnAnswer,
+            hint: Text::TypeAnswer,
+            text: answer.map_or("", |answer| &answer.text),
+            takes_focus: false,
+            write: |question, text| RequestAct::Write { question, text },
+            on_enter,
+        })
     }
 
     fn content(&self, on: &Shown) -> Option<Div> {
@@ -71,18 +62,17 @@ impl Card for QuestionCard<'_> {
             cx,
             ..
         } = *on;
-        let asked = self.asked;
         let room = on.height() * layout::REQUEST_SHARE;
-        let only_look = self.is_only_to_read();
+        let only_look = is_only_to_read(card);
         let parts = if only_look {
-            let questions = asked.questions.iter();
+            let questions = self.questions.iter();
             v_flex()
                 .w_full()
                 .gap(layout::MESSAGE_GAP)
                 .children(questions.map(|question| to_read(question, cx)))
         } else {
             let place = card.draft.question;
-            let question = asked.questions.get(place);
+            let question = self.questions.get(place);
             v_flex()
                 .w_full()
                 .children(question.map(|question| to_answer(on, place, question)))
@@ -93,71 +83,65 @@ impl Card for QuestionCard<'_> {
             .when(scrolls.asked.overflows(cx), |this| {
                 this.child(note(words.get(Text::ScrollToSeeAll), cx))
             })
-            .when(asked.hid_letters, |this| {
+            .when(self.hid_letters, |this| {
                 this.child(warning(words.get(Text::HidLetters), cx))
             })
             .when(!only_look, |this| {
-                let answer = card.draft.answers.get(card.draft.question);
-                let text = answer.map(|answer| answer.text.as_str());
-                on.with_field(this, "own-answer", Text::OwnAnswer, text)
-                    .child(self.steps(on))
+                on.with_field(this).child(steps(self, on))
             });
         Some(shown)
     }
 }
 
-impl QuestionCard<'_> {
-    fn is_only_to_read(&self) -> bool {
-        self.card.hindrance == Some(Hindrance::OnlyInTerminal)
-    }
+fn is_only_to_read(card: &RequestCard) -> bool {
+    card.hindrance == Some(Hindrance::OnlyInTerminal)
+}
 
-    fn is_answered(&self, question: usize) -> bool {
-        let asked = self.asked.questions.get(question);
-        let both = asked.zip(self.card.draft.answers.get(question));
-        both.is_some_and(|(asked, answer)| asked.is_answered(answer))
-    }
+fn is_answered(card: &RequestCard, asked: &QuestionsAsked, question: usize) -> bool {
+    let asked = asked.questions.get(question);
+    let both = asked.zip(card.draft.answers.get(question));
+    both.is_some_and(|(asked, answer)| asked.is_answered(answer))
+}
 
-    fn steps(&self, on: &Shown) -> Div {
-        let Shown {
-            card, words, cx, ..
-        } = *on;
-        let asked = self.asked;
-        let key = card.key;
-        let place = card.draft.question;
-        let is_last = place + 1 >= asked.questions.len();
-        let go_on = if is_last {
-            Button::new(id(key, "send"))
-                .label(words.get(Text::SendAnswers))
-                .disabled(!card.can_send_answers())
-                .on_click(does(key, RequestAct::SendAnswers))
-        } else {
-            Button::new(id(key, "next"))
-                .label(words.get(Text::NextQuestion))
-                .disabled(!self.is_answered(place))
-                .on_click(does(key, RequestAct::ShowQuestion(place + 1)))
-        };
-        let back = (place > 0).then(|| {
-            Button::new(id(key, "previous"))
-                .secondary()
-                .label(words.get(Text::PreviousQuestion))
-                .on_click(does(key, RequestAct::ShowQuestion(place - 1)))
-        });
-        let discuss = asked.can_discuss.then(|| {
-            text_button(id(key, "discuss"), theme::color(Token::AccentText, cx), cx)
-                .h(layout::CONTROL_SIZE)
-                .label(words.get(Text::DiscussFirst))
-                .disabled(!card.can_answer())
-                .on_click(does(key, RequestAct::Discuss))
-        });
-        h_flex()
-            .flex_none()
-            .w_full()
-            .flex_wrap()
-            .gap(layout::GAP)
-            .children(back)
-            .child(go_on.primary())
-            .children(discuss)
-    }
+fn steps(asked: &QuestionsAsked, on: &Shown) -> Div {
+    let Shown {
+        card, words, cx, ..
+    } = *on;
+    let key = card.key;
+    let place = card.draft.question;
+    let is_last = place + 1 >= asked.questions.len();
+    let go_on = if is_last {
+        Button::new(id(key, "send"))
+            .label(words.get(Text::SendAnswers))
+            .disabled(!card.can_send_answers())
+            .on_click(does(key, RequestAct::SendAnswers))
+    } else {
+        Button::new(id(key, "next"))
+            .label(words.get(Text::NextQuestion))
+            .disabled(!is_answered(card, asked, place))
+            .on_click(does(key, RequestAct::ShowQuestion(place + 1)))
+    };
+    let back = (place > 0).then(|| {
+        Button::new(id(key, "previous"))
+            .secondary()
+            .label(words.get(Text::PreviousQuestion))
+            .on_click(does(key, RequestAct::ShowQuestion(place - 1)))
+    });
+    let discuss = asked.can_discuss.then(|| {
+        text_button(id(key, "discuss"), theme::color(Token::AccentText, cx), cx)
+            .h(layout::CONTROL_SIZE)
+            .label(words.get(Text::DiscussFirst))
+            .disabled(!card.can_answer())
+            .on_click(does(key, RequestAct::Discuss))
+    });
+    h_flex()
+        .flex_none()
+        .w_full()
+        .flex_wrap()
+        .gap(layout::GAP)
+        .children(back)
+        .child(go_on.primary())
+        .children(discuss)
 }
 
 fn to_answer(on: &Shown, place: usize, question: &QuestionAsked) -> Div {

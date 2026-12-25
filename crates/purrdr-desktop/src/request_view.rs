@@ -5,12 +5,10 @@ use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Div, Entity, FocusHandle, Role, Subscription, Window};
 use purrdr_desktop_core::{
-    Action, Asked, Desktop, LookElsewhere, RequestCard, RequestKey, RequestNotice, Text, Typed,
+    Action, Asked, Desktop, LookElsewhere, RequestKey, RequestNotice, Text, Typed,
 };
 
-use crate::approval_card::ApprovalCard;
 use crate::parts::{Command, UPDATE, Words, labelled, paragraph};
-use crate::question_card::QuestionCard;
 use crate::request_frame::{
     Card, Field, Scrolls, Shown, framed, open_terminal, tell, title_row, washed,
 };
@@ -25,9 +23,10 @@ pub struct RequestView {
     scrolls: Scrolls,
 }
 
+type Place = (RequestKey, &'static str, usize);
+
 struct Typing {
-    key: RequestKey,
-    field: Field,
+    place: Place,
     input: Entity<InputState>,
     text: String,
     _changed: Subscription,
@@ -68,36 +67,34 @@ impl RequestView {
 
     fn follow(
         &mut self,
-        card: Option<&RequestCard>,
-        kind: Option<&dyn Card>,
+        key: Option<RequestKey>,
+        field: Option<&Field>,
         words: &Words,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let had_keyboard = self.inside.contains_focused(window, cx);
-        let key = card.map(|card| card.key);
         let is_new = std::mem::replace(&mut self.shown, key) != key;
         if is_new {
             self.scrolls = Scrolls::new(cx);
         }
-        let field = key.zip(kind.and_then(Card::field));
-        let typing = self.typing.as_ref();
-        let typed_in = typing.map(|typing| (typing.key, typing.field));
-        if typed_in != field {
-            self.typing = field.map(|(key, field)| self.type_in(key, field, words, window, cx));
+        let typed_in = self.typing.as_ref().map(|typing| typing.place);
+        let place = key.zip(field).map(|(key, field)| place(key, field));
+        if typed_in != place {
+            let typing = key.zip(field);
+            self.typing = typing.map(|(key, field)| Self::type_in(key, field, words, window, cx));
         }
-        if let Some((typing, kind)) = self.typing.as_mut().zip(kind) {
-            let written = kind.written(typing.field);
-            if typing.text != written {
-                typing.text = written.to_owned();
-                let text = typing.text.clone();
-                typing
-                    .input
-                    .update(cx, |input, cx| input.set_value(text, window, cx));
-            }
+        if let Some((typing, field)) = self.typing.as_mut().zip(field)
+            && typing.text != field.text
+        {
+            typing.text = field.text.to_owned();
+            let text = typing.text.clone();
+            typing
+                .input
+                .update(cx, |input, cx| input.set_value(text, window, cx));
         }
-        let starts_note = typed_in != field && matches!(field, Some((_, Field::Note(_))));
-        if starts_note
+        let takes_focus = typed_in != place && field.is_some_and(|field| field.takes_focus);
+        if takes_focus
             && !is_new
             && let Some(typing) = &self.typing
         {
@@ -112,30 +109,29 @@ impl RequestView {
     }
 
     fn type_in(
-        &self,
         key: RequestKey,
-        field: Field,
+        field: &Field,
         words: &Words,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Typing {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder(words.get(field.hint())));
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(words.get(field.hint)));
+        let (place, number, write) = (place(key, field), field.place, field.write);
         let changed = cx.subscribe(&input, move |this, input, event, cx| match event {
             InputEvent::Change => {
                 let text = input.read(cx).value().to_string();
                 if let Some(typing) = &mut this.typing {
                     typing.text.clone_from(&text);
                 }
-                tell(key, field.write(Typed::new(text)), cx);
+                tell(key, write(number, Typed::new(text)), cx);
             }
             InputEvent::PressEnter { .. } => {
-                this.go_on(key, field, cx);
+                this.go_on(place, cx);
             }
             _ => {}
         });
         Typing {
-            key,
-            field,
+            place,
             input,
             text: String::new(),
             _changed: changed,
@@ -149,11 +145,15 @@ impl RequestView {
         }
     }
 
-    fn go_on(&self, key: RequestKey, field: Field, cx: &mut Context<Self>) {
+    fn go_on(&self, typed_in: Place, cx: &mut Context<Self>) {
         let state = self.desktop.read(cx).state();
-        let card = state.request().filter(|card| card.key == key);
-        if let Some(act) = card.and_then(|card| card_for(card).on_enter(field)) {
-            tell(key, act, cx);
+        let Some(card) = state.request() else {
+            return;
+        };
+        let field = card_for(&card.asked).field(card);
+        let field = field.filter(|field| place(card.key, field) == typed_in);
+        if let Some(act) = field.and_then(|field| field.on_enter) {
+            tell(card.key, act, cx);
         }
     }
 }
@@ -163,20 +163,23 @@ impl Render for RequestView {
         let state = self.desktop.read(cx).state().clone();
         let words = Words(state.language);
         let card = state.request();
-        let kind = card.map(card_for);
-        self.follow(card, kind.as_deref(), &words, window, cx);
+        let kind = card.map(|card| card_for(&card.asked));
+        let field = card.zip(kind).and_then(|(card, kind)| kind.field(card));
+        let key = card.map(|card| card.key);
+        self.follow(key, field.as_ref(), &words, window, cx);
         let notices = state.request_notices().iter();
         let notices = notices.map(|notice| told(*notice, &words, cx));
         let card = card.zip(kind).map(|(card, kind)| {
+            let input = self.typing.as_ref().map(|typing| &typing.input);
             let shown = Shown {
                 card,
                 words: &words,
                 scrolls: &self.scrolls,
-                input: self.typing.as_ref().map(|typing| &typing.input),
+                field: field.as_ref().zip(input),
                 window,
                 cx,
             };
-            framed(&*kind, &shown)
+            framed(kind, &shown)
         });
         let elsewhere = state.look_elsewhere().filter(|_| card.is_none());
         let elsewhere = elsewhere.map(|look| look_there(look, &words, cx));
@@ -208,12 +211,16 @@ impl Render for RequestView {
     }
 }
 
-fn card_for(card: &RequestCard) -> Box<dyn Card + '_> {
-    match &card.asked {
-        Asked::Approval(asked) => Box::new(ApprovalCard { card, asked }),
-        Asked::Questions(asked) => Box::new(QuestionCard { card, asked }),
-        Asked::Unknown => Box::new(UnknownCard),
+fn card_for(asked: &Asked) -> &dyn Card {
+    match asked {
+        Asked::Approval(asked) => &**asked,
+        Asked::Questions(asked) => &**asked,
+        Asked::Unknown => &UnknownCard,
     }
+}
+
+fn place(key: RequestKey, field: &Field) -> Place {
+    (key, field.name, field.place)
 }
 
 fn told(notice: RequestNotice, words: &Words, cx: &App) -> Div {

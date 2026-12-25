@@ -8,7 +8,7 @@ use gpui_kit::{
     SharedString, Window, canvas, div,
 };
 use purrdr_desktop_core::{
-    Action, Hindrance, Problem, RequestAct, RequestCard, RequestKey, Text, Token, Typed, Verdict,
+    Action, Hindrance, Problem, RequestAct, RequestCard, RequestKey, Text, Token, Typed,
     is_too_long,
 };
 
@@ -20,19 +20,11 @@ pub trait Card {
 
     fn needs_a_look(&self) -> bool;
 
-    fn step(&self, _: &Words) -> Option<String> {
+    fn step(&self, _: &RequestCard, _: &Words) -> Option<String> {
         None
     }
 
-    fn field(&self) -> Option<Field> {
-        None
-    }
-
-    fn written(&self, _: Field) -> &str {
-        ""
-    }
-
-    fn on_enter(&self, _: Field) -> Option<RequestAct> {
+    fn field<'a>(&self, _: &'a RequestCard) -> Option<Field<'a>> {
         None
     }
 
@@ -45,19 +37,24 @@ pub trait Card {
     }
 }
 
+pub struct Field<'a> {
+    pub name: &'static str,
+    pub place: usize,
+    pub label: Text,
+    pub hint: Text,
+    pub text: &'a str,
+    pub takes_focus: bool,
+    pub write: fn(usize, Typed) -> RequestAct,
+    pub on_enter: Option<RequestAct>,
+}
+
 pub struct Shown<'a> {
     pub card: &'a RequestCard,
     pub words: &'a Words,
     pub scrolls: &'a Scrolls,
-    pub input: Option<&'a Entity<InputState>>,
+    pub field: Option<(&'a Field<'a>, &'a Entity<InputState>)>,
     pub window: &'a Window,
     pub cx: &'a App,
-}
-
-#[derive(Clone, Copy, PartialEq)]
-pub enum Field {
-    Note(Verdict),
-    Answer(usize),
 }
 
 pub struct Scrolls {
@@ -69,22 +66,6 @@ pub struct Scrolls {
 pub struct Scrolling {
     handle: ScrollHandle,
     overflows: Entity<bool>,
-}
-
-impl Field {
-    pub fn hint(self) -> Text {
-        match self {
-            Self::Note(_) => Text::NoteHint,
-            Self::Answer(_) => Text::TypeAnswer,
-        }
-    }
-
-    pub fn write(self, text: Typed) -> RequestAct {
-        match self {
-            Self::Note(_) => RequestAct::WriteNote(text),
-            Self::Answer(question) => RequestAct::Write { question, text },
-        }
-    }
 }
 
 impl Scrolls {
@@ -150,17 +131,17 @@ impl Shown<'_> {
         self.window.viewport_size().height
     }
 
-    pub fn with_field(&self, this: Div, name: &str, label: Text, text: Option<&str>) -> Div {
-        let input = self.input.map(|input| {
-            Input::new(input)
-                .id(id(self.card.key, name))
-                .aria_label(self.words.get(label))
-                .disabled(!self.card.can_write())
-        });
-        this.children(input)
-            .when(text.is_some_and(is_too_long), |this| {
-                this.child(warning(self.words.get(Text::TooLong), self.cx))
-            })
+    pub fn with_field(&self, this: Div) -> Div {
+        let Some((field, input)) = self.field else {
+            return this;
+        };
+        let input = Input::new(input)
+            .id(id(self.card.key, field.name))
+            .aria_label(self.words.get(field.label))
+            .disabled(!self.card.can_write());
+        this.child(input).when(is_too_long(field.text), |this| {
+            this.child(warning(self.words.get(Text::TooLong), self.cx))
+        })
     }
 }
 
@@ -176,7 +157,11 @@ pub fn framed(kind: &dyn Card, on: &Shown) -> Div {
     let too_old = card.hindrance == Some(Hindrance::HostTooOld);
     washed(cx)
         .when(kind.scrolls_as_one(on.window), Styled::flex_none)
-        .child(title_row(words.get(kind.title()), kind.step(words), cx))
+        .child(title_row(
+            words.get(kind.title()),
+            kind.step(card, words),
+            cx,
+        ))
         .children(kind.content(on))
         .children(
             card.hindrance
