@@ -98,6 +98,32 @@ fn removing_a_host_hangs_up_even_while_it_still_owes_an_answer() {
 }
 
 #[test]
+fn nothing_goes_out_when_the_host_is_removed_right_after() {
+    let mut running = asked();
+    let host = running.computer.host.clone();
+    let chat = opened(&running);
+    let card = running.state().request().expect("有請求");
+    let allow = RequestAct::Answer(Verdict::AllowOnce);
+    running.desktop.apply(Action::OnRequest(card.key, allow));
+    running.desktop.apply(Action::RemoveHost(chat.host().clone()));
+    running.settle();
+    assert!(running.names().is_empty());
+    assert!(host.agent_requests().answers().is_empty());
+
+    let mut running = at_work();
+    let host = running.computer.host.clone();
+    let chat = opened(&running);
+    write(&mut running, "Never mind");
+    running.desktop.apply(Action::Send(chat.clone()));
+    running.desktop.apply(Action::Stop(chat.clone()));
+    running.desktop.apply(Action::RemoveHost(chat.host().clone()));
+    running.settle();
+    assert!(running.names().is_empty());
+    assert_eq!(host.agent().times_asked(), 0);
+    assert_eq!(host.agent().stops(), 0);
+}
+
+#[test]
 fn what_was_under_way_is_unknown_when_the_host_could_not_be_removed() {
     let mut running = at_work();
     let host = holds_answers(&running);
