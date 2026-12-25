@@ -3,7 +3,6 @@ use std::sync::Arc;
 
 use jiff::Timestamp;
 use purrdr_relay_client::{ConversationId, Delivery, OutgoingMessage, StopOutcome, StopReport};
-use tokio::task::AbortHandle;
 
 use crate::cause::{Cause, Refusal};
 use crate::message::Prepared;
@@ -184,17 +183,11 @@ pub(crate) struct Outbox {
     draft: Arc<str>,
     entries: Vec<Entry>,
     seen: Seen,
-    under_way: Option<(OutgoingId, Option<AbortHandle>)>,
+    under_way: Option<OutgoingId>,
     is_open: bool,
     is_working: bool,
     stopping: Stopping,
     last_id: u64,
-}
-
-impl Drop for Outbox {
-    fn drop(&mut self) {
-        self.give_up();
-    }
 }
 
 impl Outbox {
@@ -286,7 +279,7 @@ impl Outbox {
             Some(message) => Ok(message.clone()),
             None => compose(&next.shown.text),
         };
-        self.under_way = Some((id, None));
+        self.under_way = Some(id);
         match message {
             Ok(message) => {
                 next.message = Some(message.clone());
@@ -299,18 +292,8 @@ impl Outbox {
         }
     }
 
-    pub fn started(&mut self, task: AbortHandle) {
-        if let Some((_, under_way)) = &mut self.under_way {
-            *under_way = Some(task);
-        }
-    }
-
     pub fn finished(&mut self, id: OutgoingId, result: Result<Delivery, Cause>) {
-        if self
-            .under_way
-            .as_ref()
-            .is_none_or(|(under_way, _)| *under_way != id)
-        {
+        if self.under_way != Some(id) {
             return;
         }
         self.under_way = None;
@@ -339,11 +322,11 @@ impl Outbox {
     }
 
     pub fn give_up(&mut self) {
-        if let Some((id, task)) = &self.under_way {
-            if let Some(task) = task {
-                task.abort();
-            }
-            self.finished(*id, Err(Cause::OutcomeUnknown));
+        if let Some(id) = self.under_way {
+            self.finished(id, Err(Cause::OutcomeUnknown));
+        }
+        if self.stopping == Stopping::Asking {
+            self.stopped(Err(Cause::OutcomeUnknown));
         }
     }
 
@@ -389,7 +372,7 @@ impl Outbox {
 
     fn claim(&mut self) {
         use OutgoingStatus::{Delivered, Unknown};
-        let under_way = self.under_way.as_ref().map(|(id, _)| *id);
+        let under_way = self.under_way;
         let is_expected = |entry: &Entry| {
             !entry.is_written
                 && (entry.shown.status == Delivered || Some(entry.shown.id) == under_way)

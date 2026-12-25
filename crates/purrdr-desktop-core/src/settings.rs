@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::chats::ChatKey;
-use crate::hosts::{Host, HostId, HostStatus};
+use crate::hosts::{Host, HostId};
 use crate::{LanguageChoice, Place, WindowPlacement};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,11 +48,7 @@ impl From<&Host> for SavedHost {
 
 impl From<SavedHost> for Host {
     fn from(SavedHost { id, name }: SavedHost) -> Self {
-        Self {
-            id,
-            name,
-            status: HostStatus::default(),
-        }
+        Self::new(id, name)
     }
 }
 

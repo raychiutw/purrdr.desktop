@@ -252,7 +252,6 @@ impl ChatTerminal {
         }
         if self.session.is_none()
             && self.in_sight
-            && !lost
             && let (Some(place), Some(size)) = (place, self.size)
         {
             self.open(chat, place, size, handle, reporter);

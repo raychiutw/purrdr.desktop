@@ -7,8 +7,6 @@ use purrdr_relay_client::{
     RequestChange,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
-use tokio::sync::mpsc::UnboundedSender;
-use tokio::task::AbortHandle;
 use tokio::time::sleep;
 
 use crate::cause::{Cause, HerdrTrouble, LineTrouble};
@@ -16,22 +14,43 @@ use crate::conversation::Change;
 use crate::requests::Abilities;
 use crate::secrets::SecretStoreFailed;
 use crate::services::{Event, Reach, Reporter};
-use crate::{HostId, HostStatus, HostTrouble};
+use crate::{HostId, HostTrouble};
 
 const FIRST_RETRY: Duration = Duration::from_secs(5);
 const LONGEST_RETRY: Duration = Duration::from_secs(60);
 
 pub(crate) enum News {
-    Status(HostStatus),
-    Chats(Vec<Chat>),
-    Conversation(ConversationId, Result<Change, Cause>),
+    SignedOut(SignedOut),
     Reached {
         connection: Weak<Connection>,
         read_only: bool,
         abilities: Abilities,
     },
+    Standing(Standing),
+    Ended(HostTrouble),
+    Chats(Vec<Chat>),
+    Conversation(ConversationId, Result<Change, Cause>),
     Request(RequestChange),
-    LineLost(bool),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SignedOut {
+    Missing,
+    Unreadable,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Waiting {
+    First,
+    Again,
+    After(HostTrouble),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Standing {
+    Ready,
+    Lost(Waiting),
+    Refused(HostTrouble),
 }
 
 pub(crate) enum ToRead {
@@ -40,33 +59,13 @@ pub(crate) enum ToRead {
     Older,
 }
 
-pub(crate) struct Watching {
-    pub generation: u64,
-    pub task: AbortHandle,
-    pub asks: UnboundedSender<ToRead>,
-}
-
-impl Drop for Watching {
-    fn drop(&mut self) {
-        self.task.abort();
-    }
-}
-
 struct Teller {
     host: HostId,
     generation: u64,
     reporter: Reporter,
-    told: Option<HostStatus>,
 }
 
 impl Teller {
-    fn status(&mut self, status: HostStatus) {
-        if self.told != Some(status) {
-            self.told = Some(status);
-            self.tell(News::Status(status));
-        }
-    }
-
     fn tell(&self, news: News) {
         self.reporter
             .report(Event::Watched(self.host.clone(), self.generation, news));
@@ -78,41 +77,44 @@ impl Reach {
         self,
         host: HostId,
         generation: u64,
+        wanted: Option<ConversationId>,
         asked: UnboundedReceiver<ToRead>,
         reporter: Reporter,
     ) {
-        let mut teller = Teller {
+        let teller = Teller {
             host,
             generation,
             reporter,
-            told: None,
         };
         let credentials = match self.load(&teller.host).await {
             Ok(Some(credentials)) => credentials,
-            Ok(None) => return teller.status(HostStatus::CredentialsMissing),
-            Err(SecretStoreFailed) => return teller.status(HostStatus::CredentialsUnreadable),
+            Ok(None) => return teller.tell(News::SignedOut(SignedOut::Missing)),
+            Err(SecretStoreFailed) => {
+                return teller.tell(News::SignedOut(SignedOut::Unreadable));
+            }
         };
-        let mut desk = Desk {
-            asked,
-            wanted: None,
-        };
+        let mut desk = Desk { asked, wanted };
+        let mut told = None;
         let mut wait = FIRST_RETRY;
         loop {
             let cause = match self.client.connect(&credentials).await {
                 Ok(connection) => {
                     wait = FIRST_RETRY;
+                    told = None;
                     let connection = Arc::new(connection);
                     teller.tell(News::Reached {
                         connection: Arc::downgrade(&connection),
                         read_only: connection.is_read_only(),
                         abilities: Abilities::of(&connection),
                     });
-                    follow(&connection, &mut desk, &mut teller).await
+                    follow(&connection, &mut desk, &teller).await
                 }
                 Err(error) => error.into(),
             };
             let trouble = HostTrouble::from(cause);
-            teller.status(HostStatus::Troubled(trouble));
+            if told.replace(trouble) != Some(trouble) {
+                teller.tell(News::Ended(trouble));
+            }
             if !trouble.may_pass() {
                 return;
             }
@@ -156,7 +158,7 @@ async fn next(
     }
 }
 
-async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -> Cause {
+async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Cause {
     while let Ok(asked) = desk.asked.try_recv() {
         if let ToRead::Read(wanted) = asked {
             desk.wanted = wanted;
@@ -171,7 +173,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -
     let mut unlisted = None;
     let mut listed = false;
     let mut listing = true;
-    let mut told_lost = false;
+    let mut told = None;
     loop {
         tokio::select! {
             status = statuses.next() => match status {
@@ -215,15 +217,15 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -
                 None => reading = None,
             },
         }
-        if told_lost != lost.is_some() {
-            told_lost = lost.is_some();
-            teller.tell(News::LineLost(told_lost));
-        }
-        match lost.or(unlisted) {
-            Some(Cause::Line(LineTrouble::Lost)) => teller.status(HostStatus::Reconnecting),
-            Some(cause) => teller.status(HostStatus::Troubled(cause.into())),
-            None if listed => teller.status(HostStatus::Connected),
-            None => {}
+        let standing = match (lost, unlisted) {
+            (Some(Cause::Line(LineTrouble::Lost)), _) => Standing::Lost(Waiting::Again),
+            (Some(cause), _) => Standing::Lost(Waiting::After(cause.into())),
+            (None, Some(cause)) => Standing::Refused(cause.into()),
+            (None, None) if listed => Standing::Ready,
+            (None, None) => continue,
+        };
+        if told.replace(standing) != Some(standing) {
+            teller.tell(News::Standing(standing));
         }
     }
 }

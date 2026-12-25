@@ -52,6 +52,18 @@ pub struct Host {
     pub id: HostId,
     pub name: String,
     pub status: HostStatus,
+    pub(crate) is_read: bool,
+}
+
+impl Host {
+    pub(crate) fn new(id: HostId, name: String) -> Self {
+        Self {
+            id,
+            name,
+            status: HostStatus::default(),
+            is_read: false,
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]

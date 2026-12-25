@@ -5,6 +5,7 @@ mod clean;
 mod conversation;
 mod desktop;
 mod highlight;
+mod host_book;
 mod hosts;
 mod language;
 mod markdown;
