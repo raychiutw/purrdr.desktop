@@ -1,11 +1,11 @@
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::Weak;
+use std::sync::Arc;
 use std::time::Duration;
 
 use purrdr_relay_client as relay;
 use relay::{AnswerOutcome, Capability, ChatId, CloseReason, Connection, RequestId};
 
-use crate::cause::{Cause, HerdrTrouble, LineTrouble, Refusal};
+use crate::cause::{Cause, HerdrTrouble, Refusal};
 use crate::request_card::{
     Asked, Draft, Hindrance, LookElsewhere, Note, Problem, RequestAct, RequestCard, RequestKey,
     RequestNotice,
@@ -18,15 +18,16 @@ const CATCHING_UP: Duration = Duration::from_secs(5);
 const REMEMBERED: usize = 256;
 
 pub(crate) enum RequestNews {
-    Answered {
-        key: RequestKey,
-        place: ChatPlace,
-        id: RequestId,
-        result: Result<AnswerOutcome, Cause>,
-    },
     Looked(u64),
     Passed(u64),
     StillBlocked(u64),
+}
+
+pub(crate) struct Answered {
+    key: RequestKey,
+    place: ChatPlace,
+    id: RequestId,
+    result: Result<AnswerOutcome, Cause>,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -97,7 +98,6 @@ pub(crate) struct Requests {
     notices: Vec<Told>,
     blocked: HashMap<ChatPlace, Waiting>,
     needs_you: HashSet<ChatPlace>,
-    abilities: HashMap<HostId, Abilities>,
     looking: Option<Looking>,
     timers: Vec<(Duration, RequestNews)>,
 }
@@ -119,16 +119,13 @@ impl ToSend {
         &self.place.host
     }
 
-    pub async fn send(self, connection: Weak<Connection>) -> RequestNews {
-        let result = match connection.upgrade() {
-            Some(connection) => match self.answer {
-                Answer::Decision(decision) => connection.answer_approval(&self.id, decision).await,
-                Answer::Reply(reply) => connection.answer_question(&self.id, reply).await,
-            }
-            .map_err(Cause::from),
-            None => Err(Cause::Line(LineTrouble::Lost)),
-        };
-        RequestNews::Answered {
+    pub async fn send(self, connection: Arc<Connection>) -> Answered {
+        let result = match self.answer {
+            Answer::Decision(decision) => connection.answer_approval(&self.id, decision).await,
+            Answer::Reply(reply) => connection.answer_question(&self.id, reply).await,
+        }
+        .map_err(Cause::from);
+        Answered {
             key: self.key,
             place: self.place,
             id: self.id,
@@ -142,19 +139,32 @@ impl Requests {
         std::mem::take(&mut self.timers)
     }
 
-    pub fn reached(&mut self, host: &HostId, abilities: Abilities) {
-        self.abilities.insert(host.clone(), abilities);
-    }
-
     pub fn forget(&mut self, host: &HostId) {
         self.pending.retain(|pending| pending.place.host != *host);
         self.notices.retain(|told| told.place.host != *host);
         self.blocked.retain(|place, _| place.host != *host);
         self.needs_you.retain(|place| place.host != *host);
-        self.abilities.remove(host);
+        self.answered.retain(|(of, _)| of != host);
     }
 
-    pub fn change(&mut self, host: &HostId, change: relay::RequestChange) {
+    pub fn give_up(&mut self, host: &HostId) {
+        let sending = self.pending.iter().filter(|pending| {
+            pending.place.host == *host && matches!(pending.phase, Phase::Sending { .. })
+        });
+        let sending: Vec<_> = sending
+            .map(|pending| Answered {
+                key: pending.key,
+                place: pending.place.clone(),
+                id: pending.request.id.clone(),
+                result: Err(Cause::OutcomeUnknown),
+            })
+            .collect();
+        for answered in sending {
+            self.answered(answered);
+        }
+    }
+
+    pub fn change(&mut self, host: &HostId, abilities: Abilities, change: relay::RequestChange) {
         match change {
             relay::RequestChange::All(requests) => {
                 let kept: Vec<_> = requests.iter().map(|request| request.id.clone()).collect();
@@ -166,15 +176,15 @@ impl Requests {
                     self.close(host, &id, CloseReason::Gone);
                 }
                 for request in requests {
-                    self.open(host, request);
+                    self.open(host, abilities, request);
                 }
             }
-            relay::RequestChange::Opened(request) => self.open(host, request),
+            relay::RequestChange::Opened(request) => self.open(host, abilities, request),
             relay::RequestChange::Closed { id, reason } => self.close(host, &id, reason),
         }
     }
 
-    fn open(&mut self, host: &HostId, request: relay::AgentRequest) {
+    fn open(&mut self, host: &HostId, abilities: Abilities, request: relay::AgentRequest) {
         let answered = &self.answered;
         if answered
             .iter()
@@ -186,7 +196,6 @@ impl Requests {
             host: host.clone(),
             chat: request.chat.clone(),
         };
-        let abilities = self.abilities.get(host).copied().unwrap_or_default();
         let asked = Asked::read(&request.content, abilities.explains);
         self.blocked.remove(&place);
         self.notices
@@ -335,22 +344,16 @@ impl Requests {
                     blocked.is_told
                 });
             }
-            RequestNews::Answered {
-                key,
-                place,
-                id,
-                result,
-            } => self.answered(key, place, id, result),
         }
     }
 
-    fn answered(
-        &mut self,
-        key: RequestKey,
-        place: ChatPlace,
-        id: RequestId,
-        result: Result<AnswerOutcome, Cause>,
-    ) {
+    pub fn answered(&mut self, answered: Answered) {
+        let Answered {
+            key,
+            place,
+            id,
+            result,
+        } = answered;
         let index = self.pending.iter().position(|pending| pending.key == key);
         let closed = index.is_none_or(|index| {
             matches!(self.pending[index].phase, Phase::Sending { closed: true })
@@ -521,8 +524,7 @@ impl Requests {
         told.map(|told| told.notice).collect()
     }
 
-    pub fn look_elsewhere(&self, place: &ChatPlace) -> Option<LookElsewhere> {
-        let abilities = self.abilities.get(&place.host)?;
+    pub fn look_elsewhere(&self, place: &ChatPlace, abilities: Abilities) -> Option<LookElsewhere> {
         let blocked = self.blocked.get(place)?;
         if !self.needs_you.contains(place) {
             return None;
