@@ -1,3 +1,4 @@
+mod adding;
 mod allowance;
 mod cause;
 mod chats;

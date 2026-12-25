@@ -4,9 +4,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use purrdr_relay_client as relay;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::mpsc;
 use tokio::time::sleep;
 
+use crate::adding::{Adding, Outcome, Paired};
 use crate::cause::{Cause, Refusal};
 use crate::chats::{found, merged};
 use crate::conversation::{Change, Conversation};
@@ -14,15 +15,15 @@ use crate::host_book::{Heard, Hosts, Line};
 use crate::hosts::host_name;
 use crate::outbox::Outbox;
 use crate::requests::{ChatPlace, Requests};
-use crate::services::{Errand, Event, Progress, Reach, Reporter};
+use crate::services::{Errand, Event, Reach, Reporter};
 use crate::settings::{SavedHost, Settings};
 use crate::settings_file::{self, Keeper, Opened};
 use crate::terminal::TerminalPlace;
 use crate::{
     AddingHost, AppearanceChoice, Chat, ChatKey, ChatStatus, ChatTerminal, Columns, Composer,
     ConversationPhase, Host, HostId, HostStatus, Language, LanguageChoice, LeftOnHost,
-    LookElsewhere, OutgoingId, PairingFailure, PairingLink, Panes, Place, RequestAct, RequestCard,
-    RequestKey, RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step, TerminalSize,
+    LookElsewhere, OutgoingId, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey,
+    RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step, TerminalSize,
     TerminalStatus, Text, Typed, Update, Updates, WindowPlacement,
 };
 
@@ -258,8 +259,7 @@ pub struct Desktop {
     terminal: ChatTerminal,
     requests: Requests,
     outboxes: HashMap<ChatKey, Outbox>,
-    attempt: u64,
-    pairing: Option<oneshot::Sender<()>>,
+    adding: Adding,
     reading: Option<ChatKey>,
 }
 
@@ -332,8 +332,7 @@ impl Desktop {
             terminal: ChatTerminal::default(),
             requests: Requests::default(),
             outboxes: HashMap::new(),
-            attempt: 0,
-            pairing: None,
+            adding: Adding::default(),
             reading: settings.open_chat,
         };
         if let Some(chat) = desktop.reading.clone()
@@ -390,30 +389,19 @@ impl Desktop {
             Action::ShowSidebar(Columns::One) => self.state.sidebar_in_front = true,
             Action::ShowSidebar(Columns::Two) => self.state.sidebar_hidden = false,
             Action::AddHost => {
-                if matches!(
-                    self.state.adding_host,
-                    None | Some(AddingHost::Added(_) | AddingHost::AlreadyHere(_))
-                ) {
-                    self.state.adding_host = Some(AddingHost::PasteLink { not_a_link: false });
-                }
+                self.adding.open();
                 self.state.sidebar_in_front = false;
                 self.state.guide_behind = false;
             }
             Action::PairHost(link) => self.pair_host(link),
-            Action::PasteAnotherLink => {
-                if matches!(self.state.adding_host, Some(AddingHost::Failed(_))) {
-                    self.state.adding_host = Some(AddingHost::PasteLink { not_a_link: false });
-                }
-            }
+            Action::PasteAnotherLink => self.adding.paste_another(),
             Action::CancelAddingHost => {
-                self.pairing = None;
-                self.state.adding_host = None;
+                self.adding.close();
                 self.state.sidebar_in_front = self.state.has_nothing_open();
             }
             Action::FinishAddingHost { name } => {
-                let added = self.state.adding_host.take();
                 self.state.sidebar_in_front = true;
-                if let Some(AddingHost::Added(host)) = added {
+                if let Some(host) = self.adding.close() {
                     self.rename(&host, &name);
                 }
             }
@@ -509,6 +497,7 @@ impl Desktop {
 
     fn show(&mut self) {
         self.state.hosts = self.hosts.shown();
+        self.state.adding_host = self.adding.shown();
         self.keep_terminal();
         self.keep_requests();
         self.show_composer();
@@ -527,25 +516,11 @@ impl Desktop {
                     self.finished(errand);
                 }
             }
-            Event::Pairing(attempt, Progress::Replaced(host)) => self.replaced(attempt, host),
-            Event::Pairing(attempt, progress) if attempt == self.attempt && self.is_pairing() => {
-                self.pairing_went_on(progress);
+            Event::Pairing(attempt, progress) => {
+                if let Some(outcome) = self.adding.heard(attempt, progress) {
+                    self.paired(outcome);
+                }
             }
-            Event::Pairing(_, Progress::Saved(host)) => {
-                self.start(|reach, reporter| reach.discard(host, reporter));
-            }
-            Event::Pairing(
-                _,
-                Progress::Failed(PairingFailure::NotSaved { left_on_host: true }),
-            )
-            | Event::LeftBehind(None) => self.state.left_on_host = Some(LeftOnHost { name: None }),
-            Event::LeftBehind(Some(host)) => {
-                let mut hosts = self.state.hosts.iter();
-                let host = hosts.find(|kept| kept.id == host);
-                let name = host.map(|host| host.name.clone());
-                self.state.left_on_host = Some(LeftOnHost { name });
-            }
-            Event::Pairing(..) => {}
             Event::Watched(host, generation, news) => {
                 let was = self.status_here();
                 if let Some(heard) = self.hosts.heard(&host, generation, news) {
@@ -595,70 +570,63 @@ impl Desktop {
                 name: Some(host.name),
             });
         }
-        if let Some(AddingHost::Added(added) | AddingHost::AlreadyHere(added)) =
-            &self.state.adding_host
-            && *added == host.id
-        {
-            self.state.adding_host = None;
-        }
+        self.adding.forget(&host.id);
         self.keeper.now(self.state.settings(&self.hosts));
     }
 
-    fn is_pairing(&self) -> bool {
-        matches!(
-            self.state.adding_host,
-            Some(AddingHost::Connecting | AddingHost::WaitingForApproval(_) | AddingHost::Saving)
-        )
-    }
-
     fn pair_host(&mut self, link: PairingLink) {
-        if !matches!(self.state.adding_host, Some(AddingHost::PasteLink { .. })) {
+        let Some(to_pair) = self.adding.pair(link) else {
             return;
-        }
-        self.state.adding_host = Some(AddingHost::Connecting);
-        self.attempt += 1;
-        let attempt = self.attempt;
-        let (pairing, cancelled) = oneshot::channel();
-        self.pairing = Some(pairing);
+        };
         let hosts = self.state.hosts.iter();
         let known = hosts
             .filter(|host| host.status != HostStatus::Removing)
             .map(|host| host.id.clone())
             .collect();
-        self.start(|reach, reporter| reach.pair(attempt, link, known, cancelled, reporter));
+        self.start(|reach, reporter| reach.pair(to_pair, known, reporter));
     }
 
-    fn pairing_went_on(&mut self, progress: Progress) {
-        self.state.adding_host = Some(match progress {
-            Progress::NotALink => AddingHost::PasteLink { not_a_link: true },
-            Progress::WaitingForApproval(code) => AddingHost::WaitingForApproval(code),
-            Progress::Saving => AddingHost::Saving,
-            Progress::Failed(failure) => AddingHost::Failed(failure),
-            Progress::Replaced(host) => AddingHost::AlreadyHere(host),
-            Progress::Saved(host) => {
-                let name = self.unused_name();
-                let added = Host::new(host.clone(), name.clone());
-                let mut settings = self.state.settings(&self.hosts);
-                settings.hosts.push(SavedHost::from(&added));
-                if !self.keeper.now(settings) {
-                    let attempt = self.attempt;
-                    self.start(|reach, reporter| reach.undo(attempt, host, reporter));
-                    return;
+    fn paired(&mut self, outcome: Outcome) {
+        match outcome {
+            Outcome::Add(paired) => {
+                if self.join(paired.host()) {
+                    self.adding.added(paired);
+                } else {
+                    self.take_back(paired);
                 }
-                self.hosts.add(host.clone(), name);
-                AddingHost::Added(host)
             }
-        });
+            Outcome::Refresh(paired) => {
+                if self.hosts.sign_in_again(paired.host()) {
+                    self.adding.refreshed(paired);
+                } else {
+                    self.adding.is_gone(&paired);
+                    self.take_back(paired);
+                }
+            }
+            Outcome::TakeBack(paired) => self.take_back(paired),
+            Outcome::LeftBehind(host) => {
+                let mut hosts = self.state.hosts.iter();
+                let host = hosts.find(|kept| Some(&kept.id) == host.as_ref());
+                let name = host.map(|host| host.name.clone());
+                self.state.left_on_host = Some(LeftOnHost { name });
+            }
+        }
     }
 
-    fn replaced(&mut self, attempt: u64, id: HostId) {
-        if !self.hosts.sign_in_again(&id) {
-            self.start(|reach, reporter| reach.discard(id, reporter));
-            return;
+    fn join(&mut self, host: &HostId) -> bool {
+        let name = self.unused_name();
+        let mut settings = self.state.settings(&self.hosts);
+        let added = Host::new(host.clone(), name.clone());
+        settings.hosts.push(SavedHost::from(&added));
+        let is_saved = self.keeper.now(settings);
+        if is_saved {
+            self.hosts.add(host.clone(), name);
         }
-        if attempt == self.attempt && self.is_pairing() {
-            self.pairing_went_on(Progress::Replaced(id));
-        }
+        is_saved
+    }
+
+    fn take_back(&self, paired: Paired) {
+        self.start(|reach, reporter| reach.take_back(paired, reporter));
     }
 
     fn unused_name(&self) -> String {
