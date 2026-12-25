@@ -599,7 +599,7 @@ impl Desktop {
                 if self.hosts.sign_in_again(paired.host()) {
                     self.adding.refreshed(paired);
                 } else {
-                    self.adding.is_gone(&paired);
+                    self.adding.host_gone(&paired);
                     self.take_back(paired);
                 }
             }
