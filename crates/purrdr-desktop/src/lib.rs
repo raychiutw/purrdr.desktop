@@ -3,6 +3,7 @@ mod app;
 mod approval_card;
 mod assets;
 mod chat_list;
+mod commands;
 mod composer;
 mod conversation_view;
 mod host_status;
@@ -26,4 +27,6 @@ mod theme;
 
 pub use app::{composer_input, listen_for_opening, reopen, request_input, start, terminal_view};
 pub use assets::Assets;
+pub use commands::{COMMANDS, System, window_menu};
+pub use menus::{Chats, key_bindings};
 pub use terminal_view::TerminalView;
