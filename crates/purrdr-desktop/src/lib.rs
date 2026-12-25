@@ -1,5 +1,6 @@
 mod add_host;
 mod app;
+mod approval_card;
 mod assets;
 mod chat_list;
 mod composer;
@@ -14,6 +15,8 @@ mod outgoing_view;
 mod parts;
 mod placement;
 mod platform_ime;
+mod question_card;
+mod request_frame;
 mod request_view;
 mod settings_window;
 pub mod system_message;
