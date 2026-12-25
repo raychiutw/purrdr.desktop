@@ -5,7 +5,7 @@ use tokio::sync::oneshot;
 
 use crate::cause::{Cause, LineTrouble, NotPaired};
 use crate::secrets::SecretStoreFailed;
-use crate::services::{Event, Reach, Reporter, StillOnHost};
+use crate::services::{Event, Reach, Reporter};
 use crate::{AddingHost, HostId, PairingFailure, PairingLink, VerificationCode};
 
 #[derive(Default)]
@@ -60,7 +60,6 @@ pub(crate) enum Progress {
     Saved(HostId),
     Replaced(HostId),
     Failed(PairingFailure),
-    TakenBack(StillOnHost),
     LeftBehind(Option<HostId>),
 }
 
@@ -144,16 +143,14 @@ impl Adding {
             return match progress {
                 Progress::Saved(host) => Some(Outcome::TakeBack(paired(host))),
                 Progress::Replaced(host) => Some(Outcome::Refresh(paired(host))),
-                Progress::TakenBack(true)
-                | Progress::Failed(PairingFailure::NotSaved { left_on_host: true }) => {
+                Progress::Failed(PairingFailure::NotSaved { left_on_host: true }) => {
                     Some(Outcome::LeftBehind(None))
                 }
                 Progress::LeftBehind(host) => Some(Outcome::LeftBehind(host)),
                 Progress::NotALink
                 | Progress::WaitingForApproval(_)
                 | Progress::Saving
-                | Progress::Failed(_)
-                | Progress::TakenBack(false) => None,
+                | Progress::Failed(_) => None,
             };
         };
         match progress {
@@ -161,9 +158,6 @@ impl Adding {
             Progress::Saving => under_way.step = Step::Saving,
             Progress::NotALink => self.flow = Flow::Pasting { not_a_link: true },
             Progress::Failed(failure) => self.flow = Flow::Failed(failure),
-            Progress::TakenBack(left_on_host) => {
-                self.flow = Flow::Failed(PairingFailure::NotSaved { left_on_host });
-            }
             Progress::Saved(host) => return Some(Outcome::Add(paired(host))),
             Progress::Replaced(host) => return Some(Outcome::Refresh(paired(host))),
             Progress::LeftBehind(host) => return Some(Outcome::LeftBehind(host)),
@@ -179,7 +173,7 @@ impl Adding {
         self.ends(&paired, Flow::AlreadyHere(paired.host.clone()));
     }
 
-    pub fn is_gone(&mut self, paired: &Paired) {
+    pub fn host_gone(&mut self, paired: &Paired) {
         self.ends(paired, Flow::Failed(PairingFailure::Unknown));
     }
 
@@ -302,8 +296,8 @@ impl Reach {
     pub async fn take_back(self, paired: Paired, reporter: Reporter) {
         let left_on_host = self.revoke_saved(&paired.host).await;
         let _ = self.delete(&paired.host).await;
-        let taken_back = Progress::TakenBack(left_on_host);
-        reporter.report(Event::Pairing(paired.attempt, taken_back));
+        let not_saved = Progress::Failed(PairingFailure::NotSaved { left_on_host });
+        reporter.report(Event::Pairing(paired.attempt, not_saved));
     }
 }
 
