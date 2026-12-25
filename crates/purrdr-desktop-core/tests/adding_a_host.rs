@@ -140,6 +140,7 @@ fn pairing_a_host_that_is_removed_meanwhile_comes_to_an_end() {
     running.settle();
     assert_eq!(running.failure(), PairingFailure::Unknown);
     assert!(running.names().is_empty());
+    assert_eq!(running.state().left_on_host, None);
     assert_eq!(running.computer.host.devices(), 0);
     assert_eq!(running.computer.secrets.count(), 0);
 }

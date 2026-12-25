@@ -277,19 +277,29 @@ impl Reach {
         new: Credentials,
         report: impl Fn(Progress),
     ) {
-        let unused = if let Err(error) = self.client.connect(&new).await {
+        if let Err(error) = self.client.connect(&new).await {
             report(Progress::Failed(Cause::from(error).into()));
-            new
-        } else if self.save(&host, &new).await.is_err() {
+            return self.let_go(new, Some(host), report).await;
+        }
+        let turn = self.turn(&host).await;
+        if matches!(self.load(&host).await, Ok(None)) {
+            report(Progress::Failed(PairingFailure::Unknown));
+            return self.let_go(new, None, report).await;
+        }
+        if self.save(&host, &new).await.is_err() {
             let _ = self.save(&host, &old).await;
+            drop(turn);
             let left_on_host = self.revoke(&new).await;
             return report(Progress::Failed(PairingFailure::NotSaved { left_on_host }));
-        } else {
-            report(Progress::Replaced(host.clone()));
-            old
-        };
+        }
+        report(Progress::Replaced(host.clone()));
+        drop(turn);
+        self.let_go(old, Some(host), report).await;
+    }
+
+    async fn let_go(&self, unused: Credentials, host: Option<HostId>, report: impl Fn(Progress)) {
         if self.revoke(&unused).await {
-            report(Progress::LeftBehind(Some(host)));
+            report(Progress::LeftBehind(host));
         }
     }
 
