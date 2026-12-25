@@ -16,7 +16,7 @@ use crate::{ChatKey, HostId, OutgoingId, Services};
 #[must_use]
 pub(crate) enum Work {
     Watch(ToWatch, Held),
-    Errand(Box<ToRun>, Held),
+    Errand(Box<HostErrand>, Held),
     Remove(HostId),
     Pair(ToPair, Vec<HostId>),
     TakeBack(Paired),
@@ -24,7 +24,7 @@ pub(crate) enum Work {
     Later(Duration, RequestNews),
 }
 
-pub(crate) struct ToRun {
+pub(crate) struct HostErrand {
     pub host: HostId,
     pub batch: u64,
     pub connection: Arc<Connection>,
@@ -57,12 +57,15 @@ impl Runner {
         Self { services, reporter }
     }
 
-    pub fn start(&self, work: Work) {
+    pub fn start(&self, work: impl Into<Option<Work>>) {
+        let Some(work) = work.into() else {
+            return;
+        };
         let reach = self.services.reach.clone();
         let reporter = self.reporter.clone();
         match work {
             Work::Watch(to_watch, held) => self.spawn(held.run(reach.watch(to_watch, reporter))),
-            Work::Errand(to_run, held) => self.spawn(held.run(to_run.run(reporter))),
+            Work::Errand(errand, held) => self.spawn(held.run(errand.run(reporter))),
             Work::Remove(host) => self.spawn(reach.remove(host, reporter)),
             Work::Pair(to_pair, known) => self.spawn(reach.pair(to_pair, known, reporter)),
             Work::TakeBack(paired) => self.spawn(reach.take_back(paired, reporter)),
@@ -79,7 +82,7 @@ impl Runner {
     }
 }
 
-impl ToRun {
+impl HostErrand {
     async fn run(self, reporter: Reporter) {
         let done = self.errand.run(self.connection).await;
         reporter.report(Event::Finished(self.host, self.batch, done));

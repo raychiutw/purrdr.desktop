@@ -8,7 +8,7 @@ use crate::cause::Cause;
 use crate::chats::keep_last_messages;
 use crate::conversation::Change;
 use crate::requests::Abilities;
-use crate::runner::{Errand, Hold, ToRun, Work};
+use crate::runner::{Errand, Hold, HostErrand, Work};
 use crate::secrets::SecretStoreFailed;
 use crate::services::StillOnHost;
 use crate::watch::{News, SignedOut, Standing, ToRead, ToWatch};
@@ -272,13 +272,14 @@ impl Hosts {
 
     pub fn run(&self, host: &HostId, connection: Arc<Connection>, errand: Errand) -> Option<Work> {
         let host = self.host(host)?;
-        let to_run = ToRun {
+        host.watching()?;
+        let errand = HostErrand {
             host: host.id.clone(),
             batch: host.batch,
             connection,
             errand,
         };
-        Some(Work::Errand(Box::new(to_run), host.errands.held()))
+        Some(Work::Errand(Box::new(errand), host.errands.held()))
     }
 
     pub fn awaits(&self, host: &HostId, batch: u64) -> bool {

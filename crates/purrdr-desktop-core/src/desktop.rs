@@ -412,7 +412,7 @@ impl Desktop {
             Action::RemoveHost(host) => self.remove_host(host),
             Action::TryHostAgain(host) => {
                 let work = self.hosts.try_again(&host);
-                self.start(work);
+                self.runner.start(work);
             }
             Action::SearchChats(typed) => self.state.search = typed,
             Action::TogglePin(chat) => {
@@ -816,7 +816,7 @@ impl Desktop {
                 let lost = self.hosts.has_lost_line(chat.host());
                 self.state.terminal_is_read_only = self.hosts.is_read_only(chat.host());
                 let work = self.terminal.keep(chat, place, lost);
-                self.start(work);
+                self.runner.start(work);
             }
             None => {
                 self.state.terminal_is_read_only = false;
@@ -840,7 +840,8 @@ impl Desktop {
             return;
         };
         let host = answer.host().clone();
-        self.start(self.hosts.run(&host, connection, Errand::Answer(answer)));
+        self.runner
+            .start(self.hosts.run(&host, connection, Errand::Answer(answer)));
     }
 
     fn chat_place(&self) -> Option<ChatPlace> {
@@ -908,7 +909,8 @@ impl Desktop {
             Err(why) => return outbox.not_sent(id, why.into()),
         };
         let errand = Errand::Send(chat.clone(), id, message);
-        self.start(self.hosts.run(chat.host(), connection, errand));
+        self.runner
+            .start(self.hosts.run(chat.host(), connection, errand));
     }
 
     fn stop(&mut self, chat: &ChatKey) {
@@ -924,7 +926,8 @@ impl Desktop {
         }
         outbox.stops(known.status == relay::ChatStatus::Working);
         let errand = Errand::Stop(chat.clone(), known);
-        self.start(self.hosts.run(chat.host(), connection, errand));
+        self.runner
+            .start(self.hosts.run(chat.host(), connection, errand));
     }
 
     fn show_composer(&mut self) {
@@ -983,12 +986,6 @@ impl Desktop {
         });
         if self.state.closed.is_some() {
             self.state.in_terminal = false;
-        }
-    }
-
-    fn start(&self, work: Option<Work>) {
-        if let Some(work) = work {
-            self.runner.start(work);
         }
     }
 }
