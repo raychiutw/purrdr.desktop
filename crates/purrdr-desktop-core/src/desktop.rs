@@ -14,7 +14,7 @@ use crate::hosts::host_name;
 use crate::outbox::Outbox;
 use crate::requests::{ChatPlace, Requests};
 use crate::services::{Event, Progress, Reach, Reporter};
-use crate::settings::Settings;
+use crate::settings::{SavedHost, Settings};
 use crate::settings_file::{self, Keeper, Opened};
 use crate::terminal::TerminalPlace;
 use crate::watch::{News, ToRead, Watching};
@@ -192,6 +192,21 @@ impl State {
         self.look_elsewhere
     }
 
+    fn settings(&self) -> Settings {
+        Settings {
+            language: self.language_choice,
+            appearance: self.appearance,
+            window: self.window.clone(),
+            sidebar_width: Some(self.sidebar_width),
+            sidebar_hidden: self.sidebar_hidden,
+            settings_page: self.settings_page,
+            hosts: self.hosts.iter().map(SavedHost::from).collect(),
+            pinned_chats: self.pinned.clone(),
+            open_chat: self.selected.clone(),
+            place: self.conversation.place.clone(),
+        }
+    }
+
     fn waited_host(&self) -> Option<&Host> {
         let host = &self.selected.as_ref()?.host;
         let mut hosts = self.hosts.iter();
@@ -285,7 +300,7 @@ impl Desktop {
             settings_page: settings.settings_page,
             settings_saved: true,
             settings_trouble: trouble,
-            hosts: settings.hosts,
+            hosts: settings.hosts.into_iter().map(Host::from).collect(),
             adding_host: None,
             left_on_host: None,
             chats: Vec::new(),
@@ -312,6 +327,11 @@ impl Desktop {
         let hosts: Vec<_> = state.hosts.iter().map(|host| host.id.clone()).collect();
         let keeper = Keeper::new(
             settings_file.filter(|_| may_write),
+            state.settings(),
+            matches!(
+                state.settings_trouble,
+                Some(SettingsTrouble::Damaged { .. })
+            ),
             services.handle.clone(),
             reporter.clone(),
         );
@@ -367,6 +387,8 @@ impl Desktop {
         self.keep_terminal();
         self.keep_requests();
         self.show_composer();
+        self.keeper.after_action(self.state.settings());
+        self.state.settings_saved = self.keeper.is_saved();
     }
 
     fn act(&mut self, action: Action) {
@@ -381,15 +403,11 @@ impl Desktop {
             Action::ShowSettingsPage(page) => self.state.settings_page = page,
             Action::ToggleSidebar(Columns::One) => {
                 self.state.sidebar_in_front = !self.state.sidebar_in_front;
-                return;
             }
             Action::ToggleSidebar(Columns::Two) => {
                 self.state.sidebar_hidden = !self.state.sidebar_hidden;
             }
-            Action::ShowSidebar(Columns::One) => {
-                self.state.sidebar_in_front = true;
-                return;
-            }
+            Action::ShowSidebar(Columns::One) => self.state.sidebar_in_front = true,
             Action::ShowSidebar(Columns::Two) => self.state.sidebar_hidden = false,
             Action::AddHost => {
                 if matches!(
@@ -400,36 +418,29 @@ impl Desktop {
                 }
                 self.state.sidebar_in_front = false;
                 self.state.guide_behind = false;
-                return;
             }
-            Action::PairHost(link) => return self.pair_host(link),
+            Action::PairHost(link) => self.pair_host(link),
             Action::PasteAnotherLink => {
                 if matches!(self.state.adding_host, Some(AddingHost::Failed(_))) {
                     self.state.adding_host = Some(AddingHost::PasteLink { not_a_link: false });
                 }
-                return;
             }
             Action::CancelAddingHost => {
                 self.pairing = None;
                 self.state.adding_host = None;
                 self.state.sidebar_in_front = self.state.has_nothing_open();
-                return;
             }
             Action::FinishAddingHost { name } => {
                 let added = self.state.adding_host.take();
                 self.state.sidebar_in_front = true;
-                let Some(AddingHost::Added(host)) = added else {
-                    return;
-                };
-                self.rename(&host, &name);
+                if let Some(AddingHost::Added(host)) = added {
+                    self.rename(&host, &name);
+                }
             }
             Action::RenameHost(host, name) => self.rename(&host, &name),
-            Action::RemoveHost(host) => return self.remove_host(host),
-            Action::TryHostAgain(host) => return self.try_again(host),
-            Action::SearchChats(typed) => {
-                self.state.search = typed;
-                return;
-            }
+            Action::RemoveHost(host) => self.remove_host(host),
+            Action::TryHostAgain(host) => self.try_again(host),
+            Action::SearchChats(typed) => self.state.search = typed,
             Action::TogglePin(chat) => {
                 let pinned = &mut self.state.pinned;
                 match pinned.iter().position(|pin| *pin == chat) {
@@ -437,85 +448,71 @@ impl Desktop {
                     None => pinned.push(chat),
                 }
             }
-            Action::OpenChat(chat) => {
-                self.select(chat);
-                self.state.sidebar_in_front = false;
-            }
+            Action::OpenChat(chat) => self.open_chat(chat),
             Action::OpenSelectedChat => {
                 let shown = self.state.shown_keys();
                 let selected = shown.iter().find(|chat| self.state.is_selected(chat));
-                let Some(chat) = selected.or(shown.first()) else {
-                    return;
-                };
-                self.select(chat.clone());
-                self.state.sidebar_in_front = false;
+                if let Some(chat) = selected.or(shown.first()) {
+                    self.open_chat(chat.clone());
+                }
             }
             Action::MoveSelection(step) => {
-                let Some(chat) = self.next_chat(step, false) else {
-                    return;
-                };
-                self.select(chat);
+                if let Some(chat) = self.next_chat(step, false) {
+                    self.select(chat);
+                }
             }
             Action::StepChat(step) => {
-                let Some(chat) = self.next_chat(step, true) else {
-                    return;
-                };
-                self.select(chat);
-                self.state.sidebar_in_front = false;
+                if let Some(chat) = self.next_chat(step, true) {
+                    self.open_chat(chat);
+                }
             }
             Action::LeaveAt(chat, place) => {
-                if !self.state.is_selected(&chat) {
-                    return;
+                if self.state.is_selected(&chat) {
+                    self.state.conversation.place = place;
                 }
-                self.state.conversation.place = place;
             }
-            Action::DismissLeftOnHost => {
-                self.state.left_on_host = None;
-                return;
-            }
+            Action::DismissLeftOnHost => self.state.left_on_host = None,
             Action::DismissSettingsTrouble => {
                 let trouble = self.state.settings_trouble.take();
-                if !matches!(trouble, Some(SettingsTrouble::Damaged { .. })) {
-                    return;
+                if matches!(trouble, Some(SettingsTrouble::Damaged { .. })) {
+                    self.keeper.replace_damaged();
                 }
             }
             Action::LoadOlderMessages => {
                 if self.state.conversation.wants_older() {
                     self.ask(ToRead::Older);
                 }
-                return;
             }
-            Action::ToggleSteps(steps) => return self.state.conversation.toggle_steps(&steps),
-            Action::ShowTerminal => return self.switch_to_terminal(true),
-            Action::ShowConversation => return self.switch_to_terminal(false),
-            Action::SeeTerminal(in_sight) => return self.terminal.see(in_sight),
-            Action::FitTerminal(size) => return self.terminal.fit(size),
-            Action::OpenTerminalAgain => return self.terminal.open_again(false),
-            Action::TakeOverTerminal => return self.terminal.open_again(true),
-            Action::OnRequest(key, act) => return self.act_on_request(key, act),
+            Action::ToggleSteps(steps) => self.state.conversation.toggle_steps(&steps),
+            Action::ShowTerminal => self.switch_to_terminal(true),
+            Action::ShowConversation => self.switch_to_terminal(false),
+            Action::SeeTerminal(in_sight) => self.terminal.see(in_sight),
+            Action::FitTerminal(size) => self.terminal.fit(size),
+            Action::OpenTerminalAgain => self.terminal.open_again(false),
+            Action::TakeOverTerminal => self.terminal.open_again(true),
+            Action::OnRequest(key, act) => self.act_on_request(key, act),
             Action::DismissRequestNotices => {
                 if let Some(place) = self.chat_place() {
                     self.requests.dismiss(&place);
                 }
-                return;
             }
-            Action::Write(chat, text) => return self.outbox(&chat).write(text.into_text()),
-            Action::EditOutgoing(chat, id) => return self.outbox(&chat).edit(id),
-            Action::DismissOutgoing(chat, id) => return self.outbox(&chat).dismiss(id),
-            Action::Stop(chat) => return self.stop(&chat),
-            Action::Send(chat) | Action::SendAgain(chat, _) if self.blocked(&chat).is_some() => {
-                return;
-            }
+            Action::Write(chat, text) => self.outbox(&chat).write(text.into_text()),
+            Action::EditOutgoing(chat, id) => self.outbox(&chat).edit(id),
+            Action::DismissOutgoing(chat, id) => self.outbox(&chat).dismiss(id),
+            Action::Stop(chat) => self.stop(&chat),
             Action::Send(chat) => {
-                self.outbox(&chat).send();
-                return self.send_next(&chat);
+                if self.blocked(&chat).is_none() {
+                    self.outbox(&chat).send();
+                    self.send_next(&chat);
+                }
             }
             Action::SendAgain(chat, id) => {
-                self.outbox(&chat).send_again(id);
-                return self.send_next(&chat);
+                if self.blocked(&chat).is_none() {
+                    self.outbox(&chat).send_again(id);
+                    self.send_next(&chat);
+                }
             }
         }
-        self.save();
     }
 
     pub fn receive(&mut self, update: Update) {
@@ -523,11 +520,13 @@ impl Desktop {
         self.keep_terminal();
         self.keep_requests();
         self.show_composer();
+        self.keeper.after_update(self.state.settings());
+        self.state.settings_saved = self.keeper.is_saved();
     }
 
     fn take_in(&mut self, event: Event) {
         match event {
-            Event::SettingsWritten => self.state.settings_saved = self.keeper.is_saved(),
+            Event::SettingsWritten => {}
             Event::Terminal(number, news) => self.terminal.heard(number, news),
             Event::Request(news) => {
                 self.requests.heard(news);
@@ -598,7 +597,7 @@ impl Desktop {
                 {
                     self.state.adding_host = None;
                 }
-                self.state.settings_saved = self.keeper.now(self.settings());
+                self.keeper.now(self.state.settings());
             }
             Event::Removed(host, Err(_)) => {
                 if let Some(host) = self.host(&host) {
@@ -646,10 +645,8 @@ impl Desktop {
                     name: self.unused_name(),
                     status: HostStatus::Connecting,
                 });
-                self.state.settings_saved = self.keeper.now(self.settings());
-                if !self.state.settings_saved {
+                if !self.keeper.now(self.state.settings()) {
                     self.state.hosts.pop();
-                    self.save();
                     let attempt = self.attempt;
                     self.start(|reach, reporter| reach.undo(attempt, host, reporter));
                     return;
@@ -873,6 +870,11 @@ impl Desktop {
         if let Some(watching) = host.and_then(|host| self.watching.get(host)) {
             watching.asks.send(asked).ok();
         }
+    }
+
+    fn open_chat(&mut self, chat: ChatKey) {
+        self.select(chat);
+        self.state.sidebar_in_front = false;
     }
 
     fn select(&mut self, chat: ChatKey) {
@@ -1110,26 +1112,6 @@ impl Desktop {
     ) {
         let work = work(self.services.reach.clone(), self.reporter.clone());
         self.services.handle.spawn(work);
-    }
-
-    fn save(&mut self) {
-        self.keeper.later(self.settings());
-        self.state.settings_saved = self.keeper.is_saved();
-    }
-
-    fn settings(&self) -> Settings {
-        Settings {
-            language: self.state.language_choice,
-            appearance: self.state.appearance,
-            window: self.state.window.clone(),
-            sidebar_width: Some(self.state.sidebar_width),
-            sidebar_hidden: self.state.sidebar_hidden,
-            settings_page: self.state.settings_page,
-            hosts: self.state.hosts.clone(),
-            pinned_chats: self.state.pinned.clone(),
-            open_chat: self.state.selected.clone(),
-            place: self.state.conversation.place.clone(),
-        }
     }
 }
 
