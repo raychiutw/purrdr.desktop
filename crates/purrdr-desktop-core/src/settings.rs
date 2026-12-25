@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::chats::ChatKey;
-use crate::hosts::Host;
+use crate::hosts::{Host, HostId};
 use crate::{LanguageChoice, Place, WindowPlacement};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,7 +31,28 @@ pub enum SettingsTrouble {
     Unreadable,
 }
 
-#[derive(Default, Serialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct SavedHost {
+    id: HostId,
+    name: String,
+}
+
+impl From<&Host> for SavedHost {
+    fn from(host: &Host) -> Self {
+        Self {
+            id: host.id.clone(),
+            name: host.name.clone(),
+        }
+    }
+}
+
+impl From<SavedHost> for Host {
+    fn from(SavedHost { id, name }: SavedHost) -> Self {
+        Self::new(id, name)
+    }
+}
+
+#[derive(Clone, Default, PartialEq, Serialize)]
 pub(crate) struct Settings {
     pub language: LanguageChoice,
     pub appearance: AppearanceChoice,
@@ -39,7 +60,7 @@ pub(crate) struct Settings {
     pub sidebar_width: Option<f32>,
     pub sidebar_hidden: bool,
     pub settings_page: SettingsPage,
-    pub hosts: Vec<Host>,
+    pub hosts: Vec<SavedHost>,
     pub pinned_chats: Vec<ChatKey>,
     pub open_chat: Option<ChatKey>,
     pub place: Option<Place>,

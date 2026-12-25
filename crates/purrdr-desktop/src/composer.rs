@@ -12,7 +12,7 @@ use purrdr_desktop_core::{
     Action, Blocked, ChatKey, ChatStatus, Desktop, StopTold, Stopping, Text, Token, Typed,
 };
 
-use crate::menus::{KeepComposing, NewLine, NextField, PreviousField};
+use crate::keys::{KeepComposing, NewLine, NextField, PreviousField};
 use crate::parts::{Words, labelled};
 use crate::{app, layout, platform_ime, theme};
 

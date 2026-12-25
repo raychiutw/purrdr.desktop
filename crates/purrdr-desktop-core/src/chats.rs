@@ -1,5 +1,4 @@
 use std::cmp::Reverse;
-use std::collections::HashMap;
 use std::fmt;
 use std::ops::Range;
 
@@ -8,6 +7,7 @@ use jiff::{Timestamp, ZonedDateTime};
 use purrdr_relay_client as relay;
 use serde::{Deserialize, Serialize};
 
+use crate::host_book::Hosts;
 use crate::requests::Requests;
 use crate::{Host, HostId, HostStatus, Language, Text, Token};
 
@@ -106,16 +106,12 @@ impl Chat {
     }
 }
 
-pub(crate) fn merged(
-    hosts: &[Host],
-    known: &HashMap<HostId, Vec<relay::Chat>>,
-    requests: &Requests,
-) -> Vec<Chat> {
+pub(crate) fn merged(hosts: &Hosts, requests: &Requests) -> Vec<Chat> {
     let mut chats: Vec<_> = hosts
-        .iter()
-        .flat_map(|host| {
-            let chats = known.get(&host.id).into_iter().flatten();
-            chats.map(|chat| shown(host, chat, requests.status(&host.id, chat)))
+        .chats()
+        .flat_map(|(host, chats)| {
+            let chats = chats.iter();
+            chats.map(move |chat| shown(&host, chat, requests.status(&host.id, chat)))
         })
         .collect();
     in_order(&mut chats);

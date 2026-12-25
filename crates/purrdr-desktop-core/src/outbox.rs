@@ -2,11 +2,9 @@ use std::fmt;
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use purrdr_relay_client::{
-    ConversationId, Delivery, Error, OutgoingMessage, StopOutcome, StopReport,
-};
-use tokio::task::AbortHandle;
+use purrdr_relay_client::{ConversationId, Delivery, OutgoingMessage, StopOutcome, StopReport};
 
+use crate::cause::{Cause, Refusal};
 use crate::message::Prepared;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,23 +37,33 @@ pub enum NotSent {
     Unknown,
 }
 
-impl From<Error> for NotSent {
-    fn from(error: Error) -> Self {
-        match error {
-            Error::ConnectionFailed
-            | Error::HostOffline
-            | Error::RelayUnreachable
-            | Error::RelayBusy
-            | Error::DeviceLimit
-            | Error::DeviceRevoked
-            | Error::AccessRefused => Self::Offline,
-            Error::ReadOnly => Self::ReadOnly,
-            Error::ChatChanged => Self::ChatChanged,
-            Error::NeedsAnswer => Self::NeedsAnswer,
-            Error::HostBusy => Self::HostBusy,
-            Error::HostTooOld | Error::VersionUnsupported => Self::HostTooOld,
-            Error::HerdrMissing | Error::HerdrStopped | Error::HerdrFailed => Self::HerdrTrouble,
-            _ => Self::Unknown,
+impl From<Cause> for NotSent {
+    fn from(cause: Cause) -> Self {
+        match cause {
+            Cause::Line(_) => Self::Offline,
+            Cause::Refused(Refusal::ReadOnly) => Self::ReadOnly,
+            Cause::Refused(Refusal::ChatChanged) => Self::ChatChanged,
+            Cause::Refused(Refusal::NeedsAnswer) => Self::NeedsAnswer,
+            Cause::HostBusy => Self::HostBusy,
+            Cause::HostTooOld => Self::HostTooOld,
+            Cause::Herdr(_) => Self::HerdrTrouble,
+            Cause::DifferentHost
+            | Cause::Refused(Refusal::InvalidAnswer | Refusal::NoConversation)
+            | Cause::NotPaired(_)
+            | Cause::OutcomeUnknown
+            | Cause::Unknown => Self::Unknown,
+        }
+    }
+}
+
+impl From<Blocked> for NotSent {
+    fn from(blocked: Blocked) -> Self {
+        match blocked {
+            Blocked::ChatClosed => Self::ChatChanged,
+            Blocked::ReadOnly => Self::ReadOnly,
+            Blocked::HostTooOld => Self::HostTooOld,
+            Blocked::Herdr => Self::HerdrTrouble,
+            Blocked::Offline => Self::Offline,
         }
     }
 }
@@ -104,15 +112,11 @@ pub enum StopTold {
     Unknown,
 }
 
-impl From<Result<StopReport, Error>> for StopTold {
-    fn from(result: Result<StopReport, Error>) -> Self {
+impl From<Result<StopReport, Cause>> for StopTold {
+    fn from(result: Result<StopReport, Cause>) -> Self {
         let report = match result {
             Ok(report) => report,
-            Err(Error::OutcomeUnknown) => return Self::Unknown,
-            Err(Error::ChatChanged) => return Self::ChatChanged,
-            Err(Error::ReadOnly) => return Self::ReadOnly,
-            Err(Error::HostTooOld) => return Self::HostTooOld,
-            Err(_) => return Self::NotStopped,
+            Err(cause) => return cause.into(),
         };
         let left = [report.background_agents, report.background_commands];
         match report.outcome {
@@ -124,6 +128,26 @@ impl From<Result<StopReport, Error>> for StopTold {
             StopOutcome::OnlyBackground => Self::OnlyBackground,
             StopOutcome::NeedsAnswer => Self::NeedsAnswer,
             StopOutcome::NotStopped => Self::NotStopped,
+        }
+    }
+}
+
+impl From<Cause> for StopTold {
+    fn from(cause: Cause) -> Self {
+        match cause {
+            Cause::OutcomeUnknown => Self::Unknown,
+            Cause::Refused(Refusal::ChatChanged) => Self::ChatChanged,
+            Cause::Refused(Refusal::ReadOnly) => Self::ReadOnly,
+            Cause::HostTooOld => Self::HostTooOld,
+            Cause::Line(_)
+            | Cause::DifferentHost
+            | Cause::HostBusy
+            | Cause::Herdr(_)
+            | Cause::Refused(
+                Refusal::NeedsAnswer | Refusal::InvalidAnswer | Refusal::NoConversation,
+            )
+            | Cause::NotPaired(_)
+            | Cause::Unknown => Self::NotStopped,
         }
     }
 }
@@ -171,17 +195,11 @@ pub(crate) struct Outbox {
     draft: Arc<str>,
     entries: Vec<Entry>,
     seen: Seen,
-    under_way: Option<(OutgoingId, Option<AbortHandle>)>,
+    under_way: Option<OutgoingId>,
     is_open: bool,
     is_working: bool,
     stopping: Stopping,
     last_id: u64,
-}
-
-impl Drop for Outbox {
-    fn drop(&mut self) {
-        self.give_up();
-    }
 }
 
 impl Outbox {
@@ -248,7 +266,7 @@ impl Outbox {
         self.stopping = Stopping::Asking;
     }
 
-    pub fn stopped(&mut self, result: Result<StopReport, Error>) {
+    pub fn stopped(&mut self, result: Result<StopReport, Cause>) {
         self.stopping = Stopping::Told(result.into());
     }
 
@@ -261,7 +279,7 @@ impl Outbox {
 
     pub fn start_next(
         &mut self,
-        compose: impl FnOnce(&str) -> Result<OutgoingMessage, Error>,
+        compose: impl FnOnce(&str) -> Result<OutgoingMessage, Cause>,
     ) -> Option<(OutgoingId, OutgoingMessage)> {
         if self.under_way.is_some() {
             return None;
@@ -273,31 +291,21 @@ impl Outbox {
             Some(message) => Ok(message.clone()),
             None => compose(&next.shown.text),
         };
-        self.under_way = Some((id, None));
+        self.under_way = Some(id);
         match message {
             Ok(message) => {
                 next.message = Some(message.clone());
                 Some((id, message))
             }
-            Err(error) => {
-                self.finished(id, Err(error));
+            Err(cause) => {
+                self.finished(id, Err(cause));
                 None
             }
         }
     }
 
-    pub fn started(&mut self, task: AbortHandle) {
-        if let Some((_, under_way)) = &mut self.under_way {
-            *under_way = Some(task);
-        }
-    }
-
-    pub fn finished(&mut self, id: OutgoingId, result: Result<Delivery, Error>) {
-        if self
-            .under_way
-            .as_ref()
-            .is_none_or(|(under_way, _)| *under_way != id)
-        {
+    pub fn finished(&mut self, id: OutgoingId, result: Result<Delivery, Cause>) {
+        if self.under_way != Some(id) {
             return;
         }
         self.under_way = None;
@@ -311,26 +319,39 @@ impl Outbox {
                 entry.was_left = !self.is_open;
                 return self.put_away();
             }
-            Err(Error::OutcomeUnknown) => entry.shown.status = OutgoingStatus::Unknown,
-            Err(error) => {
-                entry.shown.status = OutgoingStatus::NotSent(error.into());
-                entry.message = None;
-                entry.is_written = false;
-            }
+            Err(Cause::OutcomeUnknown) => entry.shown.status = OutgoingStatus::Unknown,
+            Err(cause) => return self.not_sent(id, cause.into()),
         }
+        self.give_up_waiting(NotSent::EarlierNotSent);
+    }
+
+    pub fn not_sent(&mut self, id: OutgoingId, why: NotSent) {
+        if self.under_way == Some(id) {
+            self.under_way = None;
+        }
+        if let Some(entry) = self.entries.iter_mut().find(|entry| entry.shown.id == id) {
+            entry.shown.status = OutgoingStatus::NotSent(why);
+            entry.message = None;
+            entry.is_written = false;
+        }
+        self.give_up_waiting(NotSent::EarlierNotSent);
+    }
+
+    fn give_up_waiting(&mut self, why: NotSent) {
         for entry in &mut self.entries {
             if entry.shown.status == OutgoingStatus::Sending {
-                entry.shown.status = OutgoingStatus::NotSent(NotSent::EarlierNotSent);
+                entry.shown.status = OutgoingStatus::NotSent(why);
             }
         }
     }
 
     pub fn give_up(&mut self) {
-        if let Some((id, task)) = &self.under_way {
-            if let Some(task) = task {
-                task.abort();
-            }
-            self.finished(*id, Err(Error::OutcomeUnknown));
+        if let Some(id) = self.under_way {
+            self.finished(id, Err(Cause::OutcomeUnknown));
+        }
+        self.give_up_waiting(NotSent::Offline);
+        if self.stopping == Stopping::Asking {
+            self.stopped(Err(Cause::OutcomeUnknown));
         }
     }
 
@@ -376,7 +397,7 @@ impl Outbox {
 
     fn claim(&mut self) {
         use OutgoingStatus::{Delivered, Unknown};
-        let under_way = self.under_way.as_ref().map(|(id, _)| *id);
+        let under_way = self.under_way;
         let is_expected = |entry: &Entry| {
             !entry.is_written
                 && (entry.shown.status == Delivered || Some(entry.shown.id) == under_way)

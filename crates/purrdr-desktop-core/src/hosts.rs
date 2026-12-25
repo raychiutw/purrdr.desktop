@@ -47,12 +47,23 @@ pub enum HostTrouble {
     Unknown,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Host {
     pub id: HostId,
     pub name: String,
-    #[serde(skip)]
     pub status: HostStatus,
+    pub(crate) chats_known: bool,
+}
+
+impl Host {
+    pub(crate) fn new(id: HostId, name: String) -> Self {
+        Self {
+            id,
+            name,
+            status: HostStatus::default(),
+            chats_known: false,
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]

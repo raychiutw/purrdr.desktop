@@ -1,0 +1,500 @@
+use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
+use gpui_kit::{
+    Action, App, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, Window, actions,
+};
+use purrdr_desktop_core::{Content, Language, State, Step, Text};
+
+use crate::app;
+use crate::system::{System, habits};
+
+actions!(
+    purrdr,
+    [
+        AddHost,
+        CloseWindow,
+        FullScreen,
+        HideOthers,
+        HidePurrdr,
+        Minimize,
+        NextChat,
+        OpenAbout,
+        OpenHelp,
+        OpenHosts,
+        OpenSettings,
+        PreviousChat,
+        Quit,
+        ReportProblem,
+        SearchChats,
+        ShowAll,
+        TogglePin,
+        ToggleSidebar,
+        ToggleTerminal,
+        Zoom,
+    ]
+);
+
+const HELP: &str = "https://github.com/raychiutw/purrdr.desktop#readme";
+const PROBLEMS: &str = "https://github.com/raychiutw/purrdr.desktop/issues";
+
+type KeyList = &'static [&'static str];
+
+struct Keys {
+    mac: KeyList,
+    windows: KeyList,
+    linux: KeyList,
+}
+
+impl Keys {
+    const NONE: Self = Self::everywhere(&[]);
+
+    const fn everywhere(keys: KeyList) -> Self {
+        Self::new(keys, keys)
+    }
+
+    const fn new(mac: KeyList, others: KeyList) -> Self {
+        Self {
+            mac,
+            windows: others,
+            linux: others,
+        }
+    }
+
+    fn on(&self, system: System) -> KeyList {
+        match system {
+            System::Mac => self.mac,
+            System::Windows => self.windows,
+            System::Linux => self.linux,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TopMenu {
+    Purrdr,
+    File,
+    Edit,
+    View,
+    Chat,
+    Window,
+    Help,
+}
+
+impl TopMenu {
+    const ALL: [Self; 7] = [
+        Self::Purrdr,
+        Self::File,
+        Self::Edit,
+        Self::View,
+        Self::Chat,
+        Self::Window,
+        Self::Help,
+    ];
+
+    fn name(self, language: Language) -> &'static str {
+        let name = match self {
+            Self::Purrdr => return "Purrdr",
+            Self::File => Text::FileMenu,
+            Self::Edit => Text::EditMenu,
+            Self::View => Text::ViewMenu,
+            Self::Chat => Text::ChatMenu,
+            Self::Window => Text::WindowMenu,
+            Self::Help => Text::HelpMenu,
+        };
+        name.in_language(language)
+    }
+}
+
+struct Place {
+    menu: TopMenu,
+    group: u8,
+    in_window: Option<u8>,
+}
+
+impl Place {
+    const fn new(menu: TopMenu, group: u8) -> Self {
+        Self {
+            menu,
+            group,
+            in_window: None,
+        }
+    }
+
+    const fn in_window(self, order: u8) -> Self {
+        Self {
+            in_window: Some(order),
+            ..self
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum InFront {
+    Main,
+    Settings,
+    Nothing,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub struct Chats {
+    pub any: bool,
+    pub selected: bool,
+    pub selected_is_pinned: bool,
+    pub in_terminal: Option<bool>,
+}
+
+impl Chats {
+    pub fn of(state: &State) -> Self {
+        let selected = state.selected_chat();
+        Self {
+            any: state.has_chats(),
+            selected: selected.is_some(),
+            selected_is_pinned: selected.is_some_and(|chat| state.is_pinned(&chat.key)),
+            in_terminal: matches!(state.content(), Content::Chat(_))
+                .then(|| state.terminal().is_some()),
+        }
+    }
+
+    pub fn terminal(self) -> Text {
+        if self.in_terminal == Some(true) {
+            Text::ShowConversation
+        } else {
+            Text::ShowTerminal
+        }
+    }
+
+    pub fn pin(self) -> Text {
+        if self.selected_is_pinned {
+            Text::UnpinChat
+        } else {
+            Text::PinChat
+        }
+    }
+}
+
+pub struct Now {
+    pub chats: Chats,
+    pub in_front: InFront,
+    pub can_copy: bool,
+}
+
+impl Now {
+    fn in_main(&self) -> bool {
+        self.in_front == InFront::Main
+    }
+
+    fn in_a_window(&self) -> bool {
+        self.in_front != InFront::Nothing
+    }
+}
+
+enum Does {
+    Run {
+        action: fn() -> Box<dyn Action>,
+        bind: fn(&'static str) -> KeyBinding,
+        listen: fn(fn(&mut App), &mut App),
+        run: fn(&mut App),
+    },
+    Edit(fn() -> Box<dyn Action>, OsAction),
+    Services,
+}
+
+const fn run<A: Action + Default>(run: fn(&mut App)) -> Does {
+    Does::Run {
+        action: || Box::new(A::default()),
+        bind: |keys| KeyBinding::new(keys, A::default(), None),
+        listen: |run, cx| {
+            cx.on_action(move |_: &A, cx| run(cx));
+        },
+        run,
+    }
+}
+
+const fn edit<A: Action + Default>(action: OsAction) -> Does {
+    Does::Edit(|| Box::new(A::default()), action)
+}
+
+pub struct Command {
+    name: fn(Chats) -> Text,
+    keys: Keys,
+    place: Place,
+    can_use: fn(&Now) -> bool,
+    does: Does,
+}
+
+impl Command {
+    pub fn name(&self, chats: Chats) -> Text {
+        (self.name)(chats)
+    }
+
+    pub fn action(&self) -> Option<Box<dyn Action>> {
+        match self.does {
+            Does::Run { action, .. } | Does::Edit(action, _) => Some(action()),
+            Does::Services => None,
+        }
+    }
+
+    pub fn key_bindings(&self, system: System) -> Vec<KeyBinding> {
+        match self.does {
+            Does::Run { bind, .. } => self.keys.on(system).iter().map(|keys| bind(keys)).collect(),
+            Does::Edit(..) | Does::Services => Vec::new(),
+        }
+    }
+
+    fn menu_item(&self, language: Language, now: &Now) -> MenuItem {
+        let name = self.name(now.chats).in_language(language).into();
+        let (action, os_action) = match self.does {
+            Does::Run { action, .. } => (action(), None),
+            Does::Edit(action, os_action) => (action(), Some(os_action)),
+            Does::Services => return MenuItem::os_submenu(name, SystemMenuType::Services),
+        };
+        MenuItem::Action {
+            name,
+            action,
+            os_action,
+            checked: false,
+            disabled: !(self.can_use)(now),
+        }
+    }
+}
+
+pub static COMMANDS: &[Command] = &[
+    Command {
+        name: |_| Text::AboutPurrdr,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Purrdr, 0).in_window(7),
+        can_use: |_| true,
+        does: run::<OpenAbout>(|cx| cx.defer(app::open_about)),
+    },
+    Command {
+        name: |_| Text::OpenSettings,
+        keys: Keys::new(&["cmd-,"], &["ctrl-,"]),
+        place: Place::new(TopMenu::Purrdr, 1).in_window(5),
+        can_use: |_| true,
+        does: run::<OpenSettings>(|cx| cx.defer(app::open_settings)),
+    },
+    Command {
+        name: |_| Text::Services,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Purrdr, 2),
+        can_use: |_| true,
+        does: Does::Services,
+    },
+    Command {
+        name: |_| Text::HidePurrdr,
+        keys: Keys::new(&["cmd-h"], &[]),
+        place: Place::new(TopMenu::Purrdr, 3),
+        can_use: |_| true,
+        does: run::<HidePurrdr>(|cx| cx.hide()),
+    },
+    Command {
+        name: |_| Text::HideOthers,
+        keys: Keys::new(&["alt-cmd-h"], &[]),
+        place: Place::new(TopMenu::Purrdr, 3),
+        can_use: |_| true,
+        does: run::<HideOthers>(|cx| cx.hide_other_apps()),
+    },
+    Command {
+        name: |_| Text::ShowAll,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Purrdr, 3),
+        can_use: |_| true,
+        does: run::<ShowAll>(|cx| cx.unhide_other_apps()),
+    },
+    Command {
+        name: |_| Text::Quit,
+        keys: Keys::new(&["cmd-q"], &["ctrl-shift-q"]),
+        place: Place::new(TopMenu::Purrdr, 4).in_window(8),
+        can_use: |_| true,
+        does: run::<Quit>(|cx| cx.quit()),
+    },
+    Command {
+        name: |_| Text::AddHost,
+        keys: Keys::new(&["shift-cmd-n"], &["ctrl-shift-n"]),
+        place: Place::new(TopMenu::File, 0).in_window(1),
+        can_use: |_| true,
+        does: run::<AddHost>(|cx| cx.defer(app::add_host)),
+    },
+    Command {
+        name: |_| Text::CloseWindow,
+        keys: Keys::new(&["cmd-w"], &["ctrl-shift-w", "alt-f4"]),
+        place: Place::new(TopMenu::File, 1),
+        can_use: Now::in_a_window,
+        does: run::<CloseWindow>(|cx| app::in_front(cx, Window::remove_window)),
+    },
+    Command {
+        name: |_| Text::Undo,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Edit, 0),
+        can_use: |_| true,
+        does: edit::<Undo>(OsAction::Undo),
+    },
+    Command {
+        name: |_| Text::Redo,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Edit, 0),
+        can_use: |_| true,
+        does: edit::<Redo>(OsAction::Redo),
+    },
+    Command {
+        name: |_| Text::Cut,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Edit, 1),
+        can_use: |_| true,
+        does: edit::<Cut>(OsAction::Cut),
+    },
+    Command {
+        name: |_| Text::Copy,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Edit, 1),
+        can_use: |now| now.can_copy,
+        does: edit::<Copy>(OsAction::Copy),
+    },
+    Command {
+        name: |_| Text::Paste,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Edit, 1),
+        can_use: |_| true,
+        does: edit::<Paste>(OsAction::Paste),
+    },
+    Command {
+        name: |_| Text::SelectAll,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Edit, 1),
+        can_use: |_| true,
+        does: edit::<SelectAll>(OsAction::SelectAll),
+    },
+    Command {
+        name: |_| Text::ToggleSidebar,
+        keys: Keys::new(&["ctrl-cmd-s"], &["ctrl-shift-b"]),
+        place: Place::new(TopMenu::View, 0),
+        can_use: Now::in_a_window,
+        does: run::<ToggleSidebar>(|cx| cx.defer(app::toggle_sidebar)),
+    },
+    Command {
+        name: |_| Text::FullScreen,
+        keys: Keys::new(&["ctrl-cmd-f"], &["f11"]),
+        place: Place::new(TopMenu::View, 0).in_window(6),
+        can_use: Now::in_main,
+        does: run::<FullScreen>(|cx| app::main_in_front(cx, |window| window.toggle_fullscreen())),
+    },
+    Command {
+        name: |_| Text::SearchChats,
+        keys: Keys::new(&["cmd-f"], &["ctrl-shift-f"]),
+        place: Place::new(TopMenu::Chat, 0).in_window(2),
+        can_use: |now| now.in_front != InFront::Settings && now.chats.any,
+        does: run::<SearchChats>(|cx| cx.defer(app::search_chats)),
+    },
+    Command {
+        name: |_| Text::NextChat,
+        keys: Keys::everywhere(&["ctrl-tab"]),
+        place: Place::new(TopMenu::Chat, 1),
+        can_use: |now| now.in_main() && now.chats.any,
+        does: run::<NextChat>(|cx| app::step_chat(Step::Next, cx)),
+    },
+    Command {
+        name: |_| Text::PreviousChat,
+        keys: Keys::everywhere(&["ctrl-shift-tab"]),
+        place: Place::new(TopMenu::Chat, 1),
+        can_use: |now| now.in_main() && now.chats.any,
+        does: run::<PreviousChat>(|cx| app::step_chat(Step::Previous, cx)),
+    },
+    Command {
+        name: Chats::terminal,
+        keys: Keys::new(&["ctrl-cmd-t"], &["ctrl-shift-t"]),
+        place: Place::new(TopMenu::Chat, 2).in_window(3),
+        can_use: |now| now.in_main() && now.chats.in_terminal.is_some(),
+        does: run::<ToggleTerminal>(|cx| app::in_main(cx, |_, cx| app::toggle_terminal(cx))),
+    },
+    Command {
+        name: Chats::pin,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 2).in_window(4),
+        can_use: |now| now.in_main() && now.chats.selected,
+        does: run::<TogglePin>(|cx| app::in_main(cx, |_, cx| app::toggle_pin(cx))),
+    },
+    Command {
+        name: |_| Text::Minimize,
+        keys: Keys::new(&["cmd-m"], &[]),
+        place: Place::new(TopMenu::Window, 0),
+        can_use: Now::in_main,
+        does: run::<Minimize>(|cx| app::main_in_front(cx, |window| window.minimize_window())),
+    },
+    Command {
+        name: |_| Text::Zoom,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Window, 0),
+        can_use: Now::in_main,
+        does: run::<Zoom>(|cx| app::main_in_front(cx, |window| window.zoom_window())),
+    },
+    Command {
+        name: |_| Text::PurrdrHelp,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Help, 0),
+        can_use: |_| true,
+        does: run::<OpenHelp>(|cx| cx.open_url(HELP)),
+    },
+    Command {
+        name: |_| Text::ReportProblem,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Help, 0),
+        can_use: |_| true,
+        does: run::<ReportProblem>(|cx| cx.open_url(PROBLEMS)),
+    },
+];
+
+pub fn listen(cx: &mut App) {
+    for command in COMMANDS {
+        if let Does::Run { listen, run, .. } = command.does {
+            listen(run, cx);
+        }
+    }
+}
+
+pub fn show_menu_bar(language: Language, now: &Now, cx: &mut App) {
+    if !habits(cx).menu_in_window {
+        cx.set_menus(menu_bar(language, now));
+    }
+}
+
+pub fn menu_bar(language: Language, now: &Now) -> Vec<Menu> {
+    let menus = TopMenu::ALL.into_iter().map(|menu| {
+        let mut items = Vec::new();
+        let mut group = None;
+        for command in COMMANDS.iter().filter(|command| command.place.menu == menu) {
+            let last = group.replace(command.place.group);
+            if last.is_some_and(|last| last != command.place.group) {
+                items.push(MenuItem::separator());
+            }
+            items.push(command.menu_item(language, now));
+        }
+        Menu::new(menu.name(language)).items(items)
+    });
+    menus.collect()
+}
+
+pub struct WindowMenuItem {
+    pub name: Text,
+    pub action: Box<dyn Action>,
+    pub usable: bool,
+}
+
+pub fn window_menu(chats: Chats) -> Vec<WindowMenuItem> {
+    let now = Now {
+        chats,
+        in_front: InFront::Main,
+        can_copy: false,
+    };
+    let mut commands: Vec<_> = COMMANDS
+        .iter()
+        .filter_map(|command| Some((command.place.in_window?, command)))
+        .collect();
+    commands.sort_by_key(|(order, _)| *order);
+    let items = commands.into_iter().filter_map(|(_, command)| {
+        Some(WindowMenuItem {
+            name: command.name(chats),
+            action: command.action()?,
+            usable: (command.can_use)(&now),
+        })
+    });
+    items.collect()
+}

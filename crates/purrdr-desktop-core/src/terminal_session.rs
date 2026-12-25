@@ -2,12 +2,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use purrdr_relay_client::{
-    self as relay, ChatId, Connection, Error, Scroll, Terminal, TerminalEvent, TerminalSize,
+    self as relay, ChatId, Connection, Scroll, Terminal, TerminalEvent, TerminalSize,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time::{Instant, sleep_until};
 
+use crate::cause::{Cause, LineTrouble, Refusal};
 use crate::services::{Event, Reporter};
 use crate::terminal_screen::{MOST_COLUMNS, MOST_ROWS};
 use crate::{HostTrouble, TerminalEnd, TerminalScreen};
@@ -48,7 +49,6 @@ pub(crate) struct Attachment {
     pub take_over: bool,
     pub commands: UnboundedReceiver<Command>,
     pub screen: SharedScreen,
-    pub reporter: Reporter,
 }
 
 enum Left {
@@ -58,27 +58,26 @@ enum Left {
 }
 
 impl Attachment {
-    pub async fn run(mut self) {
+    pub async fn run(mut self, reporter: Reporter) {
         loop {
             let terminal = match self.open().await {
                 Ok(Some(terminal)) => terminal,
                 Ok(None) => return,
-                Err(end) => return self.tell(TerminalNews::Ended(end)),
+                Err(end) => return self.tell(&reporter, TerminalNews::Ended(end)),
             };
             self.take_over = false;
-            self.tell(TerminalNews::Opened {
-                read_only: terminal.is_read_only(),
-            });
-            match self.follow(terminal).await {
+            let read_only = terminal.is_read_only();
+            self.tell(&reporter, TerminalNews::Opened { read_only });
+            match self.follow(terminal, &reporter).await {
                 Left::LetGo => return,
-                Left::Ended(end) => return self.tell(TerminalNews::Ended(end)),
+                Left::Ended(end) => return self.tell(&reporter, TerminalNews::Ended(end)),
                 Left::OpenAgain => {}
             }
         }
     }
 
-    fn tell(&self, news: TerminalNews) {
-        self.reporter.report(Event::Terminal(self.number, news));
+    fn tell(&self, reporter: &Reporter, news: TerminalNews) {
+        reporter.report(Event::Terminal(self.number, news));
     }
 
     async fn open(&mut self) -> Result<Option<Terminal>, TerminalEnd> {
@@ -94,7 +93,7 @@ impl Attachment {
         let mut opening = std::pin::pin!(opening);
         let terminal = loop {
             tokio::select! {
-                opened = &mut opening => break opened?,
+                opened = &mut opening => break opened.map_err(Cause::from)?,
                 command = self.commands.recv() => match command {
                     Some(Command::Resize(size)) => self.size = size,
                     Some(_) => {}
@@ -108,7 +107,7 @@ impl Attachment {
         Ok(Some(terminal))
     }
 
-    async fn follow(&mut self, mut terminal: Terminal) -> Left {
+    async fn follow(&mut self, mut terminal: Terminal, reporter: &Reporter) -> Left {
         let room = Arc::new(Semaphore::new(1));
         let mut changed = false;
         let mut next_delivery = Instant::now();
@@ -119,7 +118,7 @@ impl Attachment {
                 biased;
                 command = self.commands.recv() => match command {
                     Some(Command::Input(bytes)) => {
-                        if terminal.input(&bytes) == Err(Error::HostBusy) {
+                        if terminal.input(&bytes).is_err_and(|error| cannot_keep_up(error.into())) {
                             return Left::Ended(TerminalEnd::Interrupted);
                         }
                     }
@@ -146,7 +145,7 @@ impl Attachment {
                 permit = next_turn(room.clone(), next_delivery), if changed => {
                     next_delivery = Instant::now() + BETWEEN_DELIVERIES;
                     changed = false;
-                    self.tell(TerminalNews::Changed(permit));
+                    self.tell(reporter, TerminalNews::Changed(permit));
                 }
                 event = terminal.next() => match event {
                     Some(
@@ -171,6 +170,20 @@ impl Attachment {
     }
 }
 
+fn cannot_keep_up(cause: Cause) -> bool {
+    match cause {
+        Cause::HostBusy => true,
+        Cause::Line(_)
+        | Cause::HostTooOld
+        | Cause::DifferentHost
+        | Cause::Herdr(_)
+        | Cause::Refused(_)
+        | Cause::NotPaired(_)
+        | Cause::OutcomeUnknown
+        | Cause::Unknown => false,
+    }
+}
+
 async fn next_turn(room: Arc<Semaphore>, at: Instant) -> Option<OwnedSemaphorePermit> {
     sleep_until(at).await;
     room.acquire_owned().await.ok()
@@ -191,12 +204,30 @@ impl From<relay::TerminalEnd> for TerminalEnd {
     }
 }
 
-impl From<Error> for TerminalEnd {
-    fn from(error: Error) -> Self {
-        match error {
-            Error::ConnectionFailed | Error::OutcomeUnknown => Self::Interrupted,
-            Error::ChatChanged => Self::NotFound,
-            error => Self::NotOpened(error.into()),
+impl From<Cause> for TerminalEnd {
+    fn from(cause: Cause) -> Self {
+        match cause {
+            Cause::Line(LineTrouble::Lost) | Cause::OutcomeUnknown => Self::Interrupted,
+            Cause::Refused(Refusal::ChatChanged) => Self::NotFound,
+            Cause::Line(
+                LineTrouble::HostOffline
+                | LineTrouble::RelayUnreachable
+                | LineTrouble::RelayBusy
+                | LineTrouble::TooManyDevices
+                | LineTrouble::Removed,
+            )
+            | Cause::HostTooOld
+            | Cause::DifferentHost
+            | Cause::HostBusy
+            | Cause::Herdr(_)
+            | Cause::Refused(
+                Refusal::ReadOnly
+                | Refusal::NeedsAnswer
+                | Refusal::InvalidAnswer
+                | Refusal::NoConversation,
+            )
+            | Cause::NotPaired(_)
+            | Cause::Unknown => Self::NotOpened(cause.into()),
         }
     }
 }

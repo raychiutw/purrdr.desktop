@@ -5,9 +5,7 @@ use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::radio::Radio;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    Anchor, AnyElement, Axis, Context, Decorations, Div, Entity, Window, div, relative,
-};
+use gpui_kit::{Anchor, AnyElement, Axis, Context, Div, Entity, Window, div, relative};
 use purrdr_desktop_core::{
     Action, AppearanceChoice, Desktop, Language, LanguageChoice, PaletteMode, SettingsPage, State,
     Text, Token,
@@ -18,6 +16,7 @@ use crate::parts::{
     Words, card, heading, note, over_the_top, paw, row, settings_trouble, sidebar, sidebar_row,
     title_bar, title_bar_button, warning,
 };
+use crate::system::habits;
 use crate::{app, layout, licenses, theme};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -226,7 +225,7 @@ impl SettingsWindow {
                 v_flex()
                     .items_center()
                     .gap(layout::GAP)
-                    .child(paw(layout::ABOUT_PAW, cx))
+                    .child(paw(layout::ABOUT_PAW))
                     .child(heading("Purrdr", layout::TITLE_TEXT))
                     .child(note(&format!("{} {VERSION}", words.get(Text::Version)), cx)),
             )
@@ -267,9 +266,7 @@ impl Render for SettingsWindow {
             SettingsPage::Hosts => self.hosts.clone().into_any_element(),
             SettingsPage::About => Self::about(&words, cx),
         };
-        let draws_close = cfg!(target_os = "windows")
-            || (cfg!(target_os = "linux")
-                && matches!(window.window_decorations(), Decorations::Client { .. }));
+        let draws_close = habits(cx).draws_close(window.window_decorations());
         let close = h_flex()
             .flex_1()
             .justify_end()
@@ -324,7 +321,7 @@ impl Render for SettingsWindow {
                         )
                     }),
             )
-            .child(over_the_top(title_bar(close).window_controls(false)))
+            .child(over_the_top(title_bar(close, cx).window_controls(false)))
     }
 }
 

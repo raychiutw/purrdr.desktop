@@ -3,34 +3,47 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use purrdr_relay_client::{
-    Chat, Connection, ConnectionStatus, Conversation, ConversationChange, ConversationId, Error,
+    Chat, Connection, ConnectionStatus, Conversation, ConversationChange, ConversationId,
     RequestChange,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
-use tokio::sync::mpsc::UnboundedSender;
-use tokio::task::AbortHandle;
 use tokio::time::sleep;
 
+use crate::cause::{Cause, HerdrTrouble, LineTrouble};
 use crate::conversation::Change;
 use crate::requests::Abilities;
 use crate::secrets::SecretStoreFailed;
 use crate::services::{Event, Reach, Reporter};
-use crate::{HostId, HostStatus, HostTrouble};
+use crate::{HostId, HostTrouble};
 
 const FIRST_RETRY: Duration = Duration::from_secs(5);
 const LONGEST_RETRY: Duration = Duration::from_secs(60);
 
 pub(crate) enum News {
-    Status(HostStatus),
-    Chats(Vec<Chat>),
-    Conversation(ConversationId, Result<Change, Error>),
+    SignedOut(SignedOut),
     Reached {
         connection: Weak<Connection>,
         read_only: bool,
         abilities: Abilities,
     },
+    Standing(Standing),
+    Ended(HostTrouble),
+    Chats(Vec<Chat>),
+    Conversation(ConversationId, Result<Change, Cause>),
     Request(RequestChange),
-    LineLost(bool),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SignedOut {
+    Missing,
+    Unreadable,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Standing {
+    Ready,
+    Lost(Option<HostTrouble>),
+    Refused(HostTrouble),
 }
 
 pub(crate) enum ToRead {
@@ -39,33 +52,20 @@ pub(crate) enum ToRead {
     Older,
 }
 
-pub(crate) struct Watching {
+pub(crate) struct ToWatch {
+    pub host: HostId,
     pub generation: u64,
-    pub task: AbortHandle,
-    pub asks: UnboundedSender<ToRead>,
-}
-
-impl Drop for Watching {
-    fn drop(&mut self) {
-        self.task.abort();
-    }
+    pub reading: Option<ConversationId>,
+    pub asked: UnboundedReceiver<ToRead>,
 }
 
 struct Teller {
     host: HostId,
     generation: u64,
     reporter: Reporter,
-    told: Option<HostStatus>,
 }
 
 impl Teller {
-    fn status(&mut self, status: HostStatus) {
-        if self.told != Some(status) {
-            self.told = Some(status);
-            self.tell(News::Status(status));
-        }
-    }
-
     fn tell(&self, news: News) {
         self.reporter
             .report(Event::Watched(self.host.clone(), self.generation, news));
@@ -73,45 +73,47 @@ impl Teller {
 }
 
 impl Reach {
-    pub async fn watch(
-        self,
-        host: HostId,
-        generation: u64,
-        asked: UnboundedReceiver<ToRead>,
-        reporter: Reporter,
-    ) {
-        let mut teller = Teller {
+    pub async fn watch(self, to_watch: ToWatch, reporter: Reporter) {
+        let ToWatch {
+            host,
+            generation,
+            reading: wanted,
+            asked,
+        } = to_watch;
+        let teller = Teller {
             host,
             generation,
             reporter,
-            told: None,
         };
         let credentials = match self.load(&teller.host).await {
             Ok(Some(credentials)) => credentials,
-            Ok(None) => return teller.status(HostStatus::CredentialsMissing),
-            Err(SecretStoreFailed) => return teller.status(HostStatus::CredentialsUnreadable),
+            Ok(None) => return teller.tell(News::SignedOut(SignedOut::Missing)),
+            Err(SecretStoreFailed) => {
+                return teller.tell(News::SignedOut(SignedOut::Unreadable));
+            }
         };
-        let mut desk = Desk {
-            asked,
-            wanted: None,
-        };
+        let mut desk = Desk { asked, wanted };
+        let mut told = None;
         let mut wait = FIRST_RETRY;
         loop {
-            let error = match self.client.connect(&credentials).await {
+            let cause = match self.client.connect(&credentials).await {
                 Ok(connection) => {
                     wait = FIRST_RETRY;
+                    told = None;
                     let connection = Arc::new(connection);
                     teller.tell(News::Reached {
                         connection: Arc::downgrade(&connection),
                         read_only: connection.is_read_only(),
                         abilities: Abilities::of(&connection),
                     });
-                    follow(&connection, &mut desk, &mut teller).await
+                    follow(&connection, &mut desk, &teller).await
                 }
-                Err(error) => error,
+                Err(error) => error.into(),
             };
-            let trouble = HostTrouble::from(error);
-            teller.status(HostStatus::Troubled(trouble));
+            let trouble = HostTrouble::from(cause);
+            if told.replace(trouble) != Some(trouble) {
+                teller.tell(News::Ended(trouble));
+            }
             if !trouble.may_pass() {
                 return;
             }
@@ -142,14 +144,20 @@ impl Reading {
 
 async fn next(
     reading: &mut Option<Reading>,
-) -> (ConversationId, Option<Result<ConversationChange, Error>>) {
+) -> (ConversationId, Option<Result<ConversationChange, Cause>>) {
     match reading {
-        Some(reading) => (reading.id.clone(), reading.conversation.next().await),
+        Some(reading) => {
+            let change = reading.conversation.next().await;
+            (
+                reading.id.clone(),
+                change.map(|change| change.map_err(Cause::from)),
+            )
+        }
         None => pending().await,
     }
 }
 
-async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -> Error {
+async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Cause {
     while let Ok(asked) = desk.asked.try_recv() {
         if let ToRead::Read(wanted) = asked {
             desk.wanted = wanted;
@@ -164,29 +172,29 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -
     let mut unlisted = None;
     let mut listed = false;
     let mut listing = true;
-    let mut told_lost = false;
+    let mut told = None;
     loop {
         tokio::select! {
             status = statuses.next() => match status {
                 Some(ConnectionStatus::Connected) => lost = None,
-                Some(ConnectionStatus::Reconnecting(error)) => lost = Some(error),
-                Some(ConnectionStatus::Ended(error)) => return error,
-                None => return Error::ConnectionFailed,
+                Some(ConnectionStatus::Reconnecting(error)) => lost = Some(Cause::from(error)),
+                Some(ConnectionStatus::Ended(error)) => return error.into(),
+                None => return Cause::Line(LineTrouble::Lost),
             },
-            update = chats.next(), if listing => match update {
+            update = chats.next(), if listing => match update.map(|update| update.map_err(Cause::from)) {
                 Some(Ok(update)) => {
                     listed = true;
                     unlisted = None;
                     teller.tell(News::Chats(update));
                 }
-                Some(Err(error)) if is_about_the_line(error) => {}
-                Some(Err(error)) => unlisted = Some(error),
+                Some(Err(Cause::Line(_))) => {}
+                Some(Err(cause)) => unlisted = Some(cause),
                 None => listing = false,
             },
             change = requests.next(), if asks => match change {
                 Some(Ok(change)) => teller.tell(News::Request(change)),
-                Some(Err(Error::HostTooOld)) | None => asks = false,
-                Some(Err(_)) => {}
+                Some(Err(error)) => asks = may_ask_again(error.into()),
+                None => asks = false,
             },
             Some(asked) = desk.asked.recv() => match asked {
                 ToRead::Read(wanted) => {
@@ -203,35 +211,36 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &mut Teller) -
                 }
             },
             (id, change) = next(&mut reading) => match change {
-                Some(Err(error)) if is_about_the_line(error) => {}
+                Some(Err(Cause::Line(_))) => {}
                 Some(change) => teller.tell(News::Conversation(id, change.map(Change::from))),
                 None => reading = None,
             },
         }
-        if told_lost != lost.is_some() {
-            told_lost = lost.is_some();
-            teller.tell(News::LineLost(told_lost));
-        }
-        match lost.or(unlisted) {
-            Some(Error::ConnectionFailed) => teller.status(HostStatus::Reconnecting),
-            Some(error) => teller.status(HostStatus::Troubled(error.into())),
-            None if listed => teller.status(HostStatus::Connected),
-            None => {}
+        let standing = match (lost, unlisted) {
+            (Some(Cause::Line(LineTrouble::Lost)), _) => Standing::Lost(None),
+            (Some(cause), _) => Standing::Lost(Some(cause.into())),
+            (None, Some(cause)) => Standing::Refused(cause.into()),
+            (None, None) if listed => Standing::Ready,
+            (None, None) => continue,
+        };
+        if told.replace(standing) != Some(standing) {
+            teller.tell(News::Standing(standing));
         }
     }
 }
 
-fn is_about_the_line(error: Error) -> bool {
-    matches!(
-        error,
-        Error::ConnectionFailed
-            | Error::HostOffline
-            | Error::RelayUnreachable
-            | Error::RelayBusy
-            | Error::DeviceLimit
-            | Error::DeviceRevoked
-            | Error::AccessRefused
-    )
+fn may_ask_again(cause: Cause) -> bool {
+    match cause {
+        Cause::HostTooOld => false,
+        Cause::Line(_)
+        | Cause::DifferentHost
+        | Cause::HostBusy
+        | Cause::Herdr(_)
+        | Cause::Refused(_)
+        | Cause::NotPaired(_)
+        | Cause::OutcomeUnknown
+        | Cause::Unknown => true,
+    }
 }
 
 impl HostTrouble {
@@ -240,23 +249,25 @@ impl HostTrouble {
     }
 }
 
-impl From<Error> for HostTrouble {
-    fn from(error: Error) -> Self {
-        match error {
-            Error::HostOffline => Self::Offline,
-            Error::RelayUnreachable => Self::RelayUnreachable,
-            Error::RelayBusy => Self::RelayBusy,
-            Error::DeviceLimit => Self::TooManyDevices,
-            Error::HostBusy => Self::Busy,
-            Error::DeviceRevoked | Error::AccessRefused => Self::Removed,
-            Error::HostTooOld | Error::VersionUnsupported | Error::HostUpdateRequired => {
-                Self::TooOld
-            }
-            Error::HostMismatch => Self::DifferentHost,
-            Error::HerdrMissing => Self::HerdrMissing,
-            Error::HerdrStopped => Self::HerdrStopped,
-            Error::HerdrFailed => Self::HerdrFailed,
-            _ => Self::Unknown,
+impl From<Cause> for HostTrouble {
+    fn from(cause: Cause) -> Self {
+        match cause {
+            Cause::Line(LineTrouble::HostOffline) => Self::Offline,
+            Cause::Line(LineTrouble::RelayUnreachable) => Self::RelayUnreachable,
+            Cause::Line(LineTrouble::RelayBusy) => Self::RelayBusy,
+            Cause::Line(LineTrouble::TooManyDevices) => Self::TooManyDevices,
+            Cause::Line(LineTrouble::Removed) => Self::Removed,
+            Cause::HostTooOld => Self::TooOld,
+            Cause::DifferentHost => Self::DifferentHost,
+            Cause::HostBusy => Self::Busy,
+            Cause::Herdr(HerdrTrouble::Missing) => Self::HerdrMissing,
+            Cause::Herdr(HerdrTrouble::Stopped) => Self::HerdrStopped,
+            Cause::Herdr(HerdrTrouble::Failed) => Self::HerdrFailed,
+            Cause::Line(LineTrouble::Lost)
+            | Cause::Refused(_)
+            | Cause::NotPaired(_)
+            | Cause::OutcomeUnknown
+            | Cause::Unknown => Self::Unknown,
         }
     }
 }

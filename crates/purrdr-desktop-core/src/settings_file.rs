@@ -133,12 +133,20 @@ impl Shared {
 
 pub(crate) struct Keeper {
     shared: Arc<Shared>,
+    last: Option<Settings>,
+    is_damaged: bool,
     handle: Handle,
     reporter: Reporter,
 }
 
 impl Keeper {
-    pub fn new(file: Option<PathBuf>, handle: Handle, reporter: Reporter) -> Self {
+    pub fn new(
+        file: Option<PathBuf>,
+        opened: Settings,
+        is_damaged: bool,
+        handle: Handle,
+        reporter: Reporter,
+    ) -> Self {
         let waiting = Waiting {
             settings: None,
             is_planned: false,
@@ -150,6 +158,8 @@ impl Keeper {
                 writing: Mutex::new(()),
                 waiting: Mutex::new(waiting),
             }),
+            last: Some(opened),
+            is_damaged,
             handle,
             reporter,
         }
@@ -159,13 +169,41 @@ impl Keeper {
         self.shared.waiting().is_saved
     }
 
-    pub fn later(&self, settings: Settings) {
+    pub fn after_action(&mut self, settings: Settings) {
+        if self.last.as_ref() != Some(&settings) {
+            return self.later(settings);
+        }
+        let waiting = self.shared.waiting();
+        if waiting.settings.is_some() {
+            self.plan(waiting);
+        }
+    }
+
+    pub fn after_update(&mut self, settings: Settings) {
+        if self.is_damaged {
+            self.last = Some(settings);
+        } else if self.last.as_ref() != Some(&settings) {
+            self.later(settings);
+        }
+    }
+
+    pub fn replace_damaged(&mut self) {
+        self.last = None;
+    }
+
+    fn later(&mut self, settings: Settings) {
+        self.last = Some(settings.clone());
+        self.is_damaged = false;
         let mut waiting = self.shared.waiting();
         if self.shared.file.is_none() {
             waiting.is_saved = false;
             return;
         }
         waiting.settings = Some(settings);
+        self.plan(waiting);
+    }
+
+    fn plan(&self, mut waiting: MutexGuard<'_, Waiting>) {
         if std::mem::replace(&mut waiting.is_planned, true) {
             return;
         }
@@ -178,7 +216,7 @@ impl Keeper {
         });
     }
 
-    pub fn now(&self, settings: Settings) -> bool {
+    pub fn now(&mut self, settings: Settings) -> bool {
         self.later(settings);
         self.finish()
     }

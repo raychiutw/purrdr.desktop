@@ -13,21 +13,16 @@ use purrdr_desktop_core::{
     Text, WindowPlacement,
 };
 
+use crate::commands::{self, Chats, InFront, Now, OpenHosts};
 use crate::conversation_view::ConversationView;
+use crate::keys::{self, LatestMessage, PageDown, PageUp};
 use crate::main_window::MainWindow;
-use crate::menus::{
-    self, AddHost, Chats, CloseWindow, FullScreen, HideOthers, HidePurrdr, InFront, LatestMessage,
-    Minimize, NextChat, OpenAbout, OpenHelp, OpenHosts, OpenSettings, PageDown, PageUp,
-    PreviousChat, Quit, ReportProblem, SearchChats, ShowAll, TogglePin, ToggleSidebar,
-    ToggleTerminal, Zoom,
-};
 use crate::parts::window_options;
 use crate::settings_window::SettingsWindow;
+use crate::system::{self, System, habits};
 use crate::terminal_view::TerminalView;
 use crate::{layout, placement, system_message, theme};
 
-const HELP: &str = "https://github.com/raychiutw/purrdr.desktop#readme";
-const PROBLEMS: &str = "https://github.com/raychiutw/purrdr.desktop/issues";
 const LETTING_GO: Duration = Duration::from_millis(150);
 
 struct Shell {
@@ -43,7 +38,12 @@ struct Shell {
 
 impl Global for Shell {}
 
-pub fn start(mut desktop: Desktop, cx: &mut App) {
+pub fn start(desktop: Desktop, cx: &mut App) {
+    start_as(System::CURRENT, desktop, cx);
+}
+
+pub fn start_as(system: System, mut desktop: Desktop, cx: &mut App) {
+    system::run_as(system, cx);
     gpui_kit::init(cx);
     let mut shown = desktop.state().clone();
     let updates = desktop.take_updates();
@@ -130,8 +130,12 @@ pub fn show_menus(cx: &mut App) {
             Some(_) => InFront::Settings,
             None => InFront::Nothing,
         };
-        let can_copy = can_copy && window.is_some();
-        menus::show(language, chats, in_front, can_copy, cx);
+        let now = Now {
+            chats,
+            in_front,
+            can_copy: can_copy && window.is_some(),
+        };
+        commands::show_menu_bar(language, &now, cx);
     });
 }
 
@@ -156,32 +160,12 @@ fn has_selected_input(window: &mut Window, cx: &mut App) -> bool {
 }
 
 fn listen(cx: &mut App) {
-    menus::bind_keys(cx);
-    cx.on_action(|_: &ToggleSidebar, cx| cx.defer(toggle_sidebar));
-    cx.on_action(|_: &OpenSettings, cx| cx.defer(open_settings));
-    cx.on_action(|_: &OpenAbout, cx| cx.defer(open_about));
+    keys::bind_keys(cx);
+    commands::listen(cx);
     cx.on_action(|_: &OpenHosts, cx| cx.defer(open_hosts));
-    cx.on_action(|_: &AddHost, cx| cx.defer(add_host));
-    cx.on_action(|_: &OpenHelp, cx| cx.open_url(HELP));
-    cx.on_action(|_: &ReportProblem, cx| cx.open_url(PROBLEMS));
-    cx.on_action(|_: &SearchChats, cx| cx.defer(search_chats));
-    cx.on_action(|_: &NextChat, cx| in_main(cx, |_, cx| apply(Action::StepChat(Step::Next), cx)));
-    cx.on_action(|_: &PreviousChat, cx| {
-        in_main(cx, |_, cx| apply(Action::StepChat(Step::Previous), cx));
-    });
     cx.on_action(|_: &PageUp, cx| in_conversation(cx, |view, cx| view.turn_page(-1., cx)));
     cx.on_action(|_: &PageDown, cx| in_conversation(cx, |view, cx| view.turn_page(1., cx)));
     cx.on_action(|_: &LatestMessage, cx| in_conversation(cx, ConversationView::go_to_latest));
-    cx.on_action(|_: &TogglePin, cx| in_main(cx, |_, cx| toggle_pin(cx)));
-    cx.on_action(|_: &ToggleTerminal, cx| in_main(cx, |_, cx| toggle_terminal(cx)));
-    cx.on_action(|_: &CloseWindow, cx| in_front(cx, Window::remove_window));
-    cx.on_action(|_: &Minimize, cx| main_in_front(cx, |window| window.minimize_window()));
-    cx.on_action(|_: &Zoom, cx| main_in_front(cx, |window| window.zoom_window()));
-    cx.on_action(|_: &FullScreen, cx| main_in_front(cx, |window| window.toggle_fullscreen()));
-    cx.on_action(|_: &HidePurrdr, cx| cx.hide());
-    cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
-    cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
-    cx.on_action(|_: &Quit, cx| cx.quit());
     cx.on_window_closed(|cx, closed| {
         show_menus(cx);
         let main = cx.global::<Shell>().main;
@@ -189,7 +173,7 @@ fn listen(cx: &mut App) {
             cx.global_mut::<Shell>().main = None;
             keep_places(cx);
             apply(Action::SeeTerminal(false), cx);
-            if !cfg!(target_os = "macos") {
+            if habits(cx).quits_with_main_window {
                 cx.quit();
             }
         }
@@ -258,7 +242,7 @@ fn keep_places(cx: &mut App) {
     desktop.update(cx, |desktop, _| desktop.finish_saving());
 }
 
-fn in_front(cx: &mut App, action: impl FnOnce(&mut Window) + 'static) {
+pub fn in_front(cx: &mut App, action: impl FnOnce(&mut Window) + 'static) {
     cx.defer(|cx| {
         if let Some(window) = cx.active_window() {
             window.update(cx, |_, window, _| action(window)).ok();
@@ -266,11 +250,11 @@ fn in_front(cx: &mut App, action: impl FnOnce(&mut Window) + 'static) {
     });
 }
 
-fn main_in_front(cx: &mut App, action: impl FnOnce(&mut Window) + 'static) {
+pub fn main_in_front(cx: &mut App, action: impl FnOnce(&mut Window) + 'static) {
     in_main(cx, |window, _| action(window));
 }
 
-fn in_main(cx: &mut App, action: impl FnOnce(&mut Window, &mut App) + 'static) {
+pub fn in_main(cx: &mut App, action: impl FnOnce(&mut Window, &mut App) + 'static) {
     cx.defer(|cx| {
         let main = cx.global::<Shell>().main;
         if let Some(window) = main.filter(|main| cx.active_window() == Some(*main)) {
@@ -295,7 +279,11 @@ fn conversation_in_view(window: &Window, cx: &App) -> Option<Entity<Conversation
     main.read(cx).conversation_in_view(window, cx)
 }
 
-fn toggle_pin(cx: &mut App) {
+pub fn step_chat(step: Step, cx: &mut App) {
+    in_main(cx, move |_, cx| apply(Action::StepChat(step), cx));
+}
+
+pub fn toggle_pin(cx: &mut App) {
     let desktop = cx.global::<Shell>().desktop.clone();
     let selected = desktop.read(cx).state().selected_chat();
     if let Some(chat) = selected.map(|chat| chat.key.clone()) {
@@ -327,7 +315,7 @@ pub fn composer_input(cx: &App) -> Option<Entity<TextareaState>> {
     Some(main.read(cx).composer_input(cx))
 }
 
-fn search_chats(cx: &mut App) {
+pub fn search_chats(cx: &mut App) {
     let columns = main_columns(cx).unwrap_or(Columns::Two);
     apply(Action::ShowSidebar(columns), cx);
     let shell = cx.global::<Shell>();
@@ -387,7 +375,7 @@ fn open_main_window(cx: &mut App) {
     .detach();
 }
 
-fn open_about(cx: &mut App) {
+pub fn open_about(cx: &mut App) {
     apply(Action::ShowSettingsPage(SettingsPage::About), cx);
     open_settings(cx);
 }
@@ -397,12 +385,12 @@ fn open_hosts(cx: &mut App) {
     open_settings(cx);
 }
 
-fn add_host(cx: &mut App) {
+pub fn add_host(cx: &mut App) {
     apply(Action::AddHost, cx);
     reopen(cx);
 }
 
-fn open_settings(cx: &mut App) {
+pub fn open_settings(cx: &mut App) {
     if let Some(settings) = cx.global::<Shell>().settings {
         let shown = settings.update(cx, |_, window, _| window.activate_window());
         if shown.is_ok() {
@@ -425,7 +413,7 @@ fn open_settings(cx: &mut App) {
     .detach_and_log_err(cx);
 }
 
-fn toggle_sidebar(cx: &mut App) {
+pub fn toggle_sidebar(cx: &mut App) {
     if let Some(columns) = main_columns(cx) {
         apply(Action::ToggleSidebar(columns), cx);
     }
