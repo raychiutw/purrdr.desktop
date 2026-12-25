@@ -7,15 +7,17 @@ use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, ClipboardItem, ElementId, MouseMoveEvent, PlatformInput,
     TestAppContext, Window, px, size,
 };
-use purrdr_desktop::start;
+use purrdr_desktop::{System, start_as};
 use purrdr_desktop_core::{Action, Desktop};
 use purrdr_desktop_testing::Computer;
 
-pub const ADD_HOST: &str = if cfg!(target_os = "macos") {
-    "shift-cmd-n"
-} else {
-    "ctrl-shift-n"
-};
+pub const ADD_HOST: &str = add_host_keys(System::CURRENT);
+pub const fn add_host_keys(system: System) -> &'static str {
+    match system {
+        System::Mac => "shift-cmd-n",
+        System::Windows | System::Linux => "ctrl-shift-n",
+    }
+}
 pub const PASTE: &str = if cfg!(target_os = "macos") {
     "cmd-v"
 } else {
@@ -36,7 +38,7 @@ pub fn paste_link(screen: &mut Screen) {
 }
 
 pub fn pair(screen: &mut Screen) {
-    screen.press(ADD_HOST);
+    screen.press(add_host_keys(screen.system));
     paste_link(screen);
     screen.press("enter");
 }
@@ -63,6 +65,7 @@ pub struct Screen<'a> {
     pub cx: &'a mut TestAppContext,
     pub main: AnyWindowHandle,
     pub computer: Computer,
+    pub system: System,
 }
 
 impl<'a> Screen<'a> {
@@ -78,13 +81,26 @@ impl<'a> Screen<'a> {
         Self::open_on(computer, cx)
     }
 
+    pub fn open_as(system: System, cx: &'a mut TestAppContext) -> Self {
+        Self::open_on_as(Computer::new(), system, cx)
+    }
+
     pub fn open_on(computer: Computer, cx: &'a mut TestAppContext) -> Self {
+        Self::open_on_as(computer, System::CURRENT, cx)
+    }
+
+    fn open_on_as(computer: Computer, system: System, cx: &'a mut TestAppContext) -> Self {
         let desktop = computer.open("en-US");
         cx.update(|cx| cx.set_reduce_motion(true));
-        cx.update(|cx| start(desktop, cx));
+        cx.update(|cx| start_as(system, desktop, cx));
         cx.run_until_parked();
         let main = *cx.windows().first().expect("主視窗已開啟");
-        let mut screen = Self { cx, main, computer };
+        let mut screen = Self {
+            cx,
+            main,
+            computer,
+            system,
+        };
         screen.settle();
         screen
     }
@@ -186,7 +202,6 @@ impl<'a> Screen<'a> {
         })
     }
 
-    #[cfg(target_os = "macos")]
     fn menu_item(&mut self, wanted: &str) -> Option<(Box<dyn gpui_kit::Action>, bool)> {
         self.cx.run_until_parked();
         let menus = self.cx.update(|cx| cx.get_menus()).expect("選單列");
@@ -202,13 +217,11 @@ impl<'a> Screen<'a> {
         })
     }
 
-    #[cfg(target_os = "macos")]
     pub fn can_choose(&mut self, wanted: &str) -> bool {
         let (action, enabled) = self.menu_item(wanted).expect("選單項目");
         enabled && self.cx.update(|cx| cx.is_action_available(&*action))
     }
 
-    #[cfg(target_os = "macos")]
     pub fn choose(&mut self, wanted: &str) {
         assert!(self.can_choose(wanted), "{wanted} 不能用");
         let (action, _) = self.menu_item(wanted).expect("選單項目");

@@ -8,10 +8,10 @@ mod composer;
 mod conversation_view;
 mod host_status;
 mod hosts_page;
+mod keys;
 mod layout;
 mod licenses;
 mod main_window;
-mod menus;
 mod outgoing_view;
 mod parts;
 mod placement;
@@ -20,13 +20,17 @@ mod question_card;
 mod request_frame;
 mod request_view;
 mod settings_window;
+mod system;
 pub mod system_message;
 mod terminal_paint;
 mod terminal_view;
 mod theme;
 
-pub use app::{composer_input, listen_for_opening, reopen, request_input, start, terminal_view};
+pub use app::{
+    composer_input, listen_for_opening, reopen, request_input, start, start_as, terminal_view,
+};
 pub use assets::Assets;
-pub use commands::{COMMANDS, System, window_menu};
-pub use menus::{Chats, key_bindings};
+pub use commands::{COMMANDS, Chats, InFront, Now, menu_bar, window_menu};
+pub use keys::key_bindings;
+pub use system::System;
 pub use terminal_view::TerminalView;

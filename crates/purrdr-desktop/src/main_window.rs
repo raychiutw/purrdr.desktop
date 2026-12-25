@@ -17,11 +17,11 @@ use purrdr_desktop_core::{
 use crate::add_host::AddHost;
 use crate::app;
 use crate::chat_list::ChatList;
-use crate::commands::window_menu;
+use crate::commands::{AddHost as AddHostAction, Chats, OpenHosts, ToggleSidebar, window_menu};
 use crate::conversation_view::ConversationView;
 use crate::layout;
-use crate::menus::{AddHost as AddHostAction, Chats, OpenHosts, ToggleSidebar};
 use crate::parts::{Words, labelled, over_the_top, title_bar, title_bar_button};
+use crate::system::habits;
 use crate::terminal_view::TerminalView;
 use crate::theme;
 
@@ -167,7 +167,7 @@ impl MainWindow {
             .on_click(|_, window, cx| window.dispatch_action(Box::new(ToggleSidebar), cx));
         let start = h_flex()
             .flex_none()
-            .when(!cfg!(target_os = "macos"), |start| {
+            .when(habits(cx).menu_in_window, |start| {
                 start.child(menu_button(Chats::of(state), words, cx))
             });
         if !panes.sidebar {
@@ -193,7 +193,7 @@ impl MainWindow {
         );
         if panes.content {
             let width =
-                self.sidebar_width(state, cx) - layout::TITLE_BAR_START - layout::TITLE_BAR_END;
+                self.sidebar_width(state, cx) - habits(cx).title_bar_start - layout::TITLE_BAR_END;
             bar.flex_none().w(width)
         } else {
             bar.flex_1().pr(layout::TITLE_BAR_END)
@@ -255,6 +255,7 @@ impl Render for MainWindow {
                     .min_w_0()
                     .child(self.title_bar_buttons(&state, columns, &words, cx))
                     .children(title(&state, columns, &words, cx)),
+                cx,
             )))
     }
 }
