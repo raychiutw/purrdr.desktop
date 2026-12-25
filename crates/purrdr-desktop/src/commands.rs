@@ -1,13 +1,36 @@
 use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
-use gpui_kit::{Action, App, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, Window};
-use purrdr_desktop_core::{Language, Step, Text};
+use gpui_kit::{
+    Action, App, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, Window, actions,
+};
+use purrdr_desktop_core::{Content, Language, State, Step, Text};
 
 use crate::app;
-use crate::menus::{
-    AddHost, Chats, CloseWindow, FullScreen, HideOthers, HidePurrdr, InFront, Minimize, NextChat,
-    OpenAbout, OpenHelp, OpenSettings, PreviousChat, Quit, ReportProblem, SearchChats, ShowAll,
-    TogglePin, ToggleSidebar, ToggleTerminal, Zoom,
-};
+
+actions!(
+    purrdr,
+    [
+        AddHost,
+        CloseWindow,
+        FullScreen,
+        HideOthers,
+        HidePurrdr,
+        Minimize,
+        NextChat,
+        OpenAbout,
+        OpenHelp,
+        OpenHosts,
+        OpenSettings,
+        PreviousChat,
+        Quit,
+        ReportProblem,
+        SearchChats,
+        ShowAll,
+        TogglePin,
+        ToggleSidebar,
+        ToggleTerminal,
+        Zoom,
+    ]
+);
 
 const HELP: &str = "https://github.com/raychiutw/purrdr.desktop#readme";
 const PROBLEMS: &str = "https://github.com/raychiutw/purrdr.desktop/issues";
@@ -32,7 +55,7 @@ impl System {
 
 type KeyList = &'static [&'static str];
 
-pub struct Keys {
+struct Keys {
     mac: KeyList,
     windows: KeyList,
     linux: KeyList,
@@ -53,7 +76,7 @@ impl Keys {
         }
     }
 
-    pub fn on(&self, system: System) -> KeyList {
+    fn on(&self, system: System) -> KeyList {
         match system {
             System::Mac => self.mac,
             System::Windows => self.windows,
@@ -121,6 +144,50 @@ impl Place {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum InFront {
+    Main,
+    Settings,
+    Nothing,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub struct Chats {
+    pub any: bool,
+    pub selected: bool,
+    pub selected_is_pinned: bool,
+    pub in_terminal: Option<bool>,
+}
+
+impl Chats {
+    pub fn of(state: &State) -> Self {
+        let selected = state.selected_chat();
+        Self {
+            any: state.has_chats(),
+            selected: selected.is_some(),
+            selected_is_pinned: selected.is_some_and(|chat| state.is_pinned(&chat.key)),
+            in_terminal: matches!(state.content(), Content::Chat(_))
+                .then(|| state.terminal().is_some()),
+        }
+    }
+
+    pub fn terminal(self) -> Text {
+        if self.in_terminal == Some(true) {
+            Text::ShowConversation
+        } else {
+            Text::ShowTerminal
+        }
+    }
+
+    pub fn pin(self) -> Text {
+        if self.selected_is_pinned {
+            Text::UnpinChat
+        } else {
+            Text::PinChat
+        }
+    }
+}
+
 pub struct Now {
     pub chats: Chats,
     pub in_front: InFront,
@@ -165,7 +232,7 @@ const fn edit<A: Action + Default>(action: OsAction) -> Does {
 
 pub struct Command {
     name: fn(Chats) -> Text,
-    pub keys: Keys,
+    keys: Keys,
     place: Place,
     can_use: fn(&Now) -> bool,
     does: Does,
@@ -400,12 +467,19 @@ pub fn listen(cx: &mut App) {
     }
 }
 
+pub fn show_menu_bar(language: Language, now: &Now, cx: &mut App) {
+    if System::CURRENT == System::Mac {
+        cx.set_menus(menu_bar(language, now));
+    }
+}
+
 pub fn menu_bar(language: Language, now: &Now) -> Vec<Menu> {
     let menus = TopMenu::ALL.into_iter().map(|menu| {
         let mut items = Vec::new();
-        let mut group = 0;
+        let mut group = None;
         for command in COMMANDS.iter().filter(|command| command.place.menu == menu) {
-            if std::mem::replace(&mut group, command.place.group) != command.place.group {
+            let last = group.replace(command.place.group);
+            if last.is_some_and(|last| last != command.place.group) {
                 items.push(MenuItem::separator());
             }
             items.push(command.menu_item(language, now));

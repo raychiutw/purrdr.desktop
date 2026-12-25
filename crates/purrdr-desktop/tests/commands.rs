@@ -2,12 +2,13 @@ mod support;
 
 use std::collections::HashSet;
 
-#[cfg(target_os = "macos")]
-use gpui_kit::OwnedMenuItem;
-use gpui_kit::{App, KeyBinding, OperatingSystem, TestAppContext};
+use gpui_kit::{App, KeyBinding, OperatingSystem, OwnedMenuItem, TestAppContext};
 #[cfg(not(target_os = "macos"))]
 use gpui_kit::{Role, test::TestQueryExt as _};
-use purrdr_desktop::{COMMANDS, Chats, System, key_bindings, window_menu as window_menu_items};
+use purrdr_desktop::{
+    COMMANDS, Chats, InFront, Now, System, key_bindings, menu_bar as menu_bar_items,
+    window_menu as window_menu_items,
+};
 use purrdr_desktop_core::{Language, Text};
 use purrdr_desktop_testing::FakeChat;
 use support::{Screen, add_host};
@@ -19,6 +20,13 @@ const NO_CHATS: Chats = Chats {
     selected: false,
     selected_is_pinned: false,
     in_terminal: None,
+};
+
+const PINNED_IN_TERMINAL: Chats = Chats {
+    any: true,
+    selected: true,
+    selected_is_pinned: true,
+    in_terminal: Some(true),
 };
 
 const MAC_KEYS: &[&str] = &[
@@ -219,8 +227,10 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
     let mut actions = HashSet::new();
     for command in COMMANDS {
         let name = command.name(NO_CHATS);
-        for language in [Language::English, Language::TraditionalChinese] {
-            assert!(!name.in_language(language).is_empty(), "{name:?}");
+        for name in [name, command.name(PINNED_IN_TERMINAL)] {
+            for language in [Language::English, Language::TraditionalChinese] {
+                assert!(!name.in_language(language).is_empty(), "{name:?}");
+            }
         }
         let Some(action) = command.action() else {
             assert_eq!(name, Text::Services);
@@ -236,6 +246,63 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
             }
         }
     }
+}
+
+#[test]
+fn the_menu_bar_turns_off_what_cannot_be_done() {
+    let off = |chats, in_front, can_copy| {
+        let now = Now {
+            chats,
+            in_front,
+            can_copy,
+        };
+        let menus = menu_bar_items(Language::English, &now).into_iter();
+        let items = menus.flat_map(|menu| menu.owned().items);
+        let off = items.filter_map(|item| match item {
+            OwnedMenuItem::Action {
+                name,
+                disabled: true,
+                ..
+            } => Some(name),
+            _ => None,
+        });
+        off.collect::<Vec<_>>()
+    };
+    let in_chats = ["Next Chat", "Previous Chat", "Show Terminal", "Pin Chat"];
+    assert_eq!(
+        off(NO_CHATS, InFront::Main, true),
+        [&["Search Chats"][..], &in_chats].concat()
+    );
+    assert_eq!(off(PINNED_IN_TERMINAL, InFront::Main, true), [""; 0]);
+    assert_eq!(off(PINNED_IN_TERMINAL, InFront::Main, false), ["Copy"]);
+    assert_eq!(
+        off(PINNED_IN_TERMINAL, InFront::Settings, true),
+        [
+            "Enter or Exit Full Screen",
+            "Search Chats",
+            "Next Chat",
+            "Previous Chat",
+            "Show Conversation",
+            "Unpin Chat",
+            "Minimize",
+            "Zoom",
+        ]
+    );
+    assert_eq!(
+        off(PINNED_IN_TERMINAL, InFront::Nothing, false),
+        [
+            "Close Window",
+            "Copy",
+            "Show or Hide Sidebar",
+            "Enter or Exit Full Screen",
+            "Next Chat",
+            "Previous Chat",
+            "Show Conversation",
+            "Unpin Chat",
+            "Minimize",
+            "Zoom",
+        ]
+    );
 }
 
 #[test]
@@ -261,14 +328,8 @@ fn the_window_menu_knows_what_can_be_done() {
             "Quit Purrdr = purrdr::Quit",
         ]
     );
-    let pinned_in_terminal = Chats {
-        any: true,
-        selected: true,
-        selected_is_pinned: true,
-        in_terminal: Some(true),
-    };
     assert_eq!(
-        shown(pinned_in_terminal)[1..4],
+        shown(PINNED_IN_TERMINAL)[1..4],
         [
             "Search Chats = purrdr::SearchChats",
             "Show Conversation = purrdr::ToggleTerminal",

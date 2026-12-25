@@ -27,6 +27,6 @@ mod theme;
 
 pub use app::{composer_input, listen_for_opening, reopen, request_input, start, terminal_view};
 pub use assets::Assets;
-pub use commands::{COMMANDS, System, window_menu};
-pub use menus::{Chats, key_bindings};
+pub use commands::{COMMANDS, Chats, InFront, Now, System, menu_bar, window_menu};
+pub use menus::key_bindings;
 pub use terminal_view::TerminalView;

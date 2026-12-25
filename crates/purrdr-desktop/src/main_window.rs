@@ -17,10 +17,9 @@ use purrdr_desktop_core::{
 use crate::add_host::AddHost;
 use crate::app;
 use crate::chat_list::ChatList;
-use crate::commands::window_menu;
+use crate::commands::{AddHost as AddHostAction, Chats, OpenHosts, ToggleSidebar, window_menu};
 use crate::conversation_view::ConversationView;
 use crate::layout;
-use crate::menus::{AddHost as AddHostAction, Chats, OpenHosts, ToggleSidebar};
 use crate::parts::{Words, labelled, over_the_top, title_bar, title_bar_button};
 use crate::terminal_view::TerminalView;
 use crate::theme;

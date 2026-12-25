@@ -13,10 +13,10 @@ use purrdr_desktop_core::{
     Text, WindowPlacement,
 };
 
-use crate::commands::{self, Now};
+use crate::commands::{self, Chats, InFront, Now, OpenHosts};
 use crate::conversation_view::ConversationView;
 use crate::main_window::MainWindow;
-use crate::menus::{self, Chats, InFront, LatestMessage, OpenHosts, PageDown, PageUp};
+use crate::menus::{self, LatestMessage, PageDown, PageUp};
 use crate::parts::window_options;
 use crate::settings_window::SettingsWindow;
 use crate::terminal_view::TerminalView;
@@ -129,7 +129,7 @@ pub fn show_menus(cx: &mut App) {
             in_front,
             can_copy: can_copy && window.is_some(),
         };
-        menus::show(language, &now, cx);
+        commands::show_menu_bar(language, &now, cx);
     });
 }
 
