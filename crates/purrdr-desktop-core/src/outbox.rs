@@ -2,11 +2,10 @@ use std::fmt;
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use purrdr_relay_client::{
-    ConversationId, Delivery, Error, OutgoingMessage, StopOutcome, StopReport,
-};
+use purrdr_relay_client::{ConversationId, Delivery, OutgoingMessage, StopOutcome, StopReport};
 use tokio::task::AbortHandle;
 
+use crate::cause::{Cause, Refusal};
 use crate::message::Prepared;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,23 +38,21 @@ pub enum NotSent {
     Unknown,
 }
 
-impl From<Error> for NotSent {
-    fn from(error: Error) -> Self {
-        match error {
-            Error::ConnectionFailed
-            | Error::HostOffline
-            | Error::RelayUnreachable
-            | Error::RelayBusy
-            | Error::DeviceLimit
-            | Error::DeviceRevoked
-            | Error::AccessRefused => Self::Offline,
-            Error::ReadOnly => Self::ReadOnly,
-            Error::ChatChanged => Self::ChatChanged,
-            Error::NeedsAnswer => Self::NeedsAnswer,
-            Error::HostBusy => Self::HostBusy,
-            Error::HostTooOld | Error::VersionUnsupported => Self::HostTooOld,
-            Error::HerdrMissing | Error::HerdrStopped | Error::HerdrFailed => Self::HerdrTrouble,
-            _ => Self::Unknown,
+impl From<Cause> for NotSent {
+    fn from(cause: Cause) -> Self {
+        match cause {
+            Cause::Line(_) => Self::Offline,
+            Cause::Refused(Refusal::ReadOnly) => Self::ReadOnly,
+            Cause::Refused(Refusal::ChatChanged) => Self::ChatChanged,
+            Cause::Refused(Refusal::NeedsAnswer) => Self::NeedsAnswer,
+            Cause::HostBusy => Self::HostBusy,
+            Cause::HostTooOld => Self::HostTooOld,
+            Cause::Herdr(_) => Self::HerdrTrouble,
+            Cause::DifferentHost
+            | Cause::Refused(Refusal::InvalidAnswer | Refusal::NoConversation)
+            | Cause::NotPaired(_)
+            | Cause::OutcomeUnknown
+            | Cause::Unknown => Self::Unknown,
         }
     }
 }
@@ -104,15 +101,11 @@ pub enum StopTold {
     Unknown,
 }
 
-impl From<Result<StopReport, Error>> for StopTold {
-    fn from(result: Result<StopReport, Error>) -> Self {
+impl From<Result<StopReport, Cause>> for StopTold {
+    fn from(result: Result<StopReport, Cause>) -> Self {
         let report = match result {
             Ok(report) => report,
-            Err(Error::OutcomeUnknown) => return Self::Unknown,
-            Err(Error::ChatChanged) => return Self::ChatChanged,
-            Err(Error::ReadOnly) => return Self::ReadOnly,
-            Err(Error::HostTooOld) => return Self::HostTooOld,
-            Err(_) => return Self::NotStopped,
+            Err(cause) => return cause.into(),
         };
         let left = [report.background_agents, report.background_commands];
         match report.outcome {
@@ -124,6 +117,26 @@ impl From<Result<StopReport, Error>> for StopTold {
             StopOutcome::OnlyBackground => Self::OnlyBackground,
             StopOutcome::NeedsAnswer => Self::NeedsAnswer,
             StopOutcome::NotStopped => Self::NotStopped,
+        }
+    }
+}
+
+impl From<Cause> for StopTold {
+    fn from(cause: Cause) -> Self {
+        match cause {
+            Cause::OutcomeUnknown => Self::Unknown,
+            Cause::Refused(Refusal::ChatChanged) => Self::ChatChanged,
+            Cause::Refused(Refusal::ReadOnly) => Self::ReadOnly,
+            Cause::HostTooOld => Self::HostTooOld,
+            Cause::Line(_)
+            | Cause::DifferentHost
+            | Cause::HostBusy
+            | Cause::Herdr(_)
+            | Cause::Refused(
+                Refusal::NeedsAnswer | Refusal::InvalidAnswer | Refusal::NoConversation,
+            )
+            | Cause::NotPaired(_)
+            | Cause::Unknown => Self::NotStopped,
         }
     }
 }
@@ -248,7 +261,7 @@ impl Outbox {
         self.stopping = Stopping::Asking;
     }
 
-    pub fn stopped(&mut self, result: Result<StopReport, Error>) {
+    pub fn stopped(&mut self, result: Result<StopReport, Cause>) {
         self.stopping = Stopping::Told(result.into());
     }
 
@@ -261,7 +274,7 @@ impl Outbox {
 
     pub fn start_next(
         &mut self,
-        compose: impl FnOnce(&str) -> Result<OutgoingMessage, Error>,
+        compose: impl FnOnce(&str) -> Result<OutgoingMessage, Cause>,
     ) -> Option<(OutgoingId, OutgoingMessage)> {
         if self.under_way.is_some() {
             return None;
@@ -279,8 +292,8 @@ impl Outbox {
                 next.message = Some(message.clone());
                 Some((id, message))
             }
-            Err(error) => {
-                self.finished(id, Err(error));
+            Err(cause) => {
+                self.finished(id, Err(cause));
                 None
             }
         }
@@ -292,7 +305,7 @@ impl Outbox {
         }
     }
 
-    pub fn finished(&mut self, id: OutgoingId, result: Result<Delivery, Error>) {
+    pub fn finished(&mut self, id: OutgoingId, result: Result<Delivery, Cause>) {
         if self
             .under_way
             .as_ref()
@@ -311,9 +324,9 @@ impl Outbox {
                 entry.was_left = !self.is_open;
                 return self.put_away();
             }
-            Err(Error::OutcomeUnknown) => entry.shown.status = OutgoingStatus::Unknown,
-            Err(error) => {
-                entry.shown.status = OutgoingStatus::NotSent(error.into());
+            Err(Cause::OutcomeUnknown) => entry.shown.status = OutgoingStatus::Unknown,
+            Err(cause) => {
+                entry.shown.status = OutgoingStatus::NotSent(cause.into());
                 entry.message = None;
                 entry.is_written = false;
             }
@@ -330,7 +343,7 @@ impl Outbox {
             if let Some(task) = task {
                 task.abort();
             }
-            self.finished(*id, Err(Error::OutcomeUnknown));
+            self.finished(*id, Err(Cause::OutcomeUnknown));
         }
     }
 
