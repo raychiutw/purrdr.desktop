@@ -57,6 +57,9 @@ fn a_message_that_is_not_sent_keeps_its_text_and_says_why() {
         ("internal_error", None, NotSent::HostBusy),
         ("read_only_device", None, NotSent::ReadOnly),
         ("invalid_message", None, NotSent::HostTooOld),
+        ("protocol_version_unsupported", None, NotSent::HostTooOld),
+        ("herdr_capability_missing", None, NotSent::HerdrTrouble),
+        ("transcript_absent", None, NotSent::Unknown),
         ("herdr_error", Some("something"), NotSent::HerdrTrouble),
     ] {
         let mut running = talking();
@@ -243,6 +246,10 @@ fn a_stop_that_goes_wrong_says_what_to_do() {
         ("pane_changed", StopTold::ChatChanged),
         ("internal_error", StopTold::NotStopped),
         ("request_interrupted", StopTold::Unknown),
+        ("read_only_device", StopTold::ReadOnly),
+        ("invalid_message", StopTold::HostTooOld),
+        ("protocol_version_unsupported", StopTold::HostTooOld),
+        ("herdr_error", StopTold::NotStopped),
     ] {
         let mut running = talking();
         works(&mut running, "working");

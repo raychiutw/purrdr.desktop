@@ -401,6 +401,27 @@ fn the_reason_the_host_gives_is_kept() {
 }
 
 #[test]
+fn a_terminal_the_host_does_not_open_says_why() {
+    for (code, end) in [
+        ("pane_changed", TerminalEnd::NotFound),
+        ("request_interrupted", TerminalEnd::Interrupted),
+        ("transcript_absent", TerminalEnd::NotOpened(HostTrouble::Unknown)),
+        ("internal_error", TerminalEnd::NotOpened(HostTrouble::Busy)),
+        ("herdr_error", TerminalEnd::NotOpened(HostTrouble::HerdrFailed)),
+        ("invalid_message", TerminalEnd::NotOpened(HostTrouble::TooOld)),
+        (
+            "protocol_version_unsupported",
+            TerminalEnd::NotOpened(HostTrouble::TooOld),
+        ),
+    ] {
+        let mut running = with_two_chats();
+        running.computer.host.refuses("pane.terminal.open", code);
+        enter(&mut running);
+        assert_eq!(ended(&running), end, "{code}");
+    }
+}
+
+#[test]
 fn a_lost_connection_ends_the_terminal_and_nothing_is_typed_again() {
     let mut running = in_terminal();
     type_text(&mut running, "once");

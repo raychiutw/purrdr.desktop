@@ -189,6 +189,24 @@ fn a_host_that_cannot_show_conversations_asks_for_an_update() {
 }
 
 #[test]
+fn a_conversation_the_host_refuses_says_why() {
+    for (code, says) in [
+        ("transcript_absent", ConversationPhase::NothingYet),
+        ("invalid_message", ConversationPhase::HostTooOld),
+        ("internal_error", ConversationPhase::Unreadable),
+        ("read_only_device", ConversationPhase::Unreadable),
+    ] {
+        let mut running = Running::with_a_host();
+        let host = running.computer.host.clone();
+        host.refuses("conversation.open", code);
+        host.shows([FakeChat::new("t1", "Refund retries")]);
+        running.settle();
+        running.apply(Action::OpenChat(running.key("Refund retries")));
+        assert_eq!(phase(&running), says, "{code}");
+    }
+}
+
+#[test]
 fn a_conversation_the_host_cannot_find_yet_appears_later() {
     let mut running = Running::with_a_host();
     let host = running.computer.host.clone();

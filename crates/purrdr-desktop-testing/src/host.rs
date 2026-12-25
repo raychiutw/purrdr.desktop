@@ -109,6 +109,7 @@ struct Records {
     requests: usize,
     waiting: bool,
     dials: usize,
+    refusals: Vec<(&'static str, &'static str)>,
 }
 
 #[derive(Clone)]
@@ -169,6 +170,7 @@ impl FakeHost {
                 requests: 0,
                 waiting: false,
                 dials: 0,
+                refusals: Vec::new(),
             }),
             decision: watch::channel(Decision::None).0,
             changed: watch::channel(()).0,
@@ -252,6 +254,10 @@ impl FakeHost {
     pub fn herdr(&self, herdr: Herdr) {
         self.records().herdr = herdr;
         self.0.changed.send_replace(());
+    }
+
+    pub fn refuses(&self, asked: &'static str, code: &'static str) {
+        self.records().refusals.push((asked, code));
     }
 
     pub fn goes_offline(&self) {
@@ -429,7 +435,8 @@ impl FakeHost {
                         readings.retain(|reading| {
                             asked["type"] != "conversation.close" || !reading.is_closed_by(&asked)
                         });
-                        let answers = self.terminal().answer(&asked);
+                        let answers = self.refusal(&asked);
+                        let answers = answers.or_else(|| self.terminal().answer(&asked));
                         let answers = answers.or_else(|| self.agent_requests().answer(&asked));
                         let answers = answers.or_else(|| self.agent().answer(&asked));
                         answers.unwrap_or_else(|| vec![self.answer(&asked, token, &mut readings)])
@@ -466,6 +473,15 @@ impl FakeHost {
 
     fn knows(&self, token: &str) -> bool {
         self.records().tokens.iter().any(|known| known == token)
+    }
+
+    fn refusal(&self, asked: &Value) -> Option<Vec<Value>> {
+        let records = self.records();
+        let mut refusals = records.refusals.iter();
+        let (_, code) = refusals.find(|(kind, _)| asked["type"] == *kind)?;
+        Some(vec![json!({
+            "type": "error", "request_id": asked["request_id"], "code": code, "message": "?",
+        })])
     }
 
     fn answer(&self, asked: &Value, token: &str, readings: &mut Vec<Reading>) -> Value {
