@@ -283,7 +283,7 @@ fn welcome(words: &Words, cx: &App) -> Div {
     page()
         .max_w(layout::EMPTY_PAGE_WIDTH)
         .text_center()
-        .child(paw(layout::WELCOME_PAW, cx))
+        .child(paw(layout::WELCOME_PAW))
         .child(heading(words.get(Text::NoHosts), layout::WELCOME_TEXT))
         .child(note(words.get(Text::WhyAddAHost), cx))
         .child(
