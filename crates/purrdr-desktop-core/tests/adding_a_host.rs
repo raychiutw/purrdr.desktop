@@ -146,6 +146,38 @@ fn pairing_a_host_that_is_removed_meanwhile_comes_to_an_end() {
 }
 
 #[test]
+fn removing_a_host_while_it_is_approved_again_leaves_nothing_behind() {
+    let mut running = Running::with_a_host();
+    let id = running.state().hosts[0].id.clone();
+    running.pair();
+    running.computer.host.approve();
+    running.desktop.apply(Action::RemoveHost(id));
+    running.settle();
+    let kept = running.names().len();
+    assert_eq!(running.computer.host.devices(), kept);
+    assert_eq!(running.computer.secrets.count(), kept);
+    assert_eq!(running.state().left_on_host, None);
+}
+
+#[test]
+fn approving_the_same_host_twice_in_a_row_keeps_one_sign_in() {
+    let mut running = Running::with_a_host();
+    let link = PairingLink::new(&running.computer.host.link());
+    approved_but_not_heard(&mut running);
+    running.desktop.apply(Action::CancelAddingHost);
+    running.desktop.apply(Action::AddHost);
+    running.desktop.apply(Action::PairHost(link));
+    running.computer.settle();
+    running.computer.host.approve();
+    running.settle();
+    assert_eq!(running.names(), ["Studio Mac"]);
+    assert_eq!(running.computer.host.devices(), 1);
+    assert_eq!(running.computer.secrets.count(), 1);
+    assert_eq!(running.state().left_on_host, None);
+    assert_eq!(running.reopen().status(), HostStatus::Connected);
+}
+
+#[test]
 fn asking_to_add_a_host_again_does_not_disturb_what_is_going_on() {
     let mut running = Running::new();
     running.pair();
