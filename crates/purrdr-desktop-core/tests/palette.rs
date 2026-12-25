@@ -21,6 +21,9 @@ fn colors_come_from_the_table_exported_by_the_ios_app() {
         (Dark, Token::Accent, solid(0x44, 0x81, 0x6C)),
         (Dark, Token::BubbleUser, solid(0x44, 0x81, 0x6C)),
         (Dark, Token::AccentText, solid(0x6D, 0xB1, 0x9A)),
+        (LightHighContrast, Token::Accent, solid(0x6D, 0xB1, 0x9A)),
+        (DarkHighContrast, Token::Accent, solid(0x17, 0x58, 0x42)),
+        (DarkHighContrast, Token::AccentText, solid(0xC6, 0xE1, 0xD8)),
         (Light, Token::AccentText, solid(0x28, 0x70, 0x5A)),
         (
             LightHighContrast,
@@ -82,9 +85,10 @@ fn words_on_green_are_readable_in_every_mode() {
             (Token::Accent, Token::OnAccent),
             (Token::BubbleUser, Token::OnBubbleUser),
         ] {
-            let (fill_light, ink_light) =
+            let (fill_luminance, ink_luminance) =
                 (luminance(color(mode, fill)), luminance(color(mode, ink)));
-            let ratio = (fill_light.max(ink_light) + 0.05) / (fill_light.min(ink_light) + 0.05);
+            let ratio = (fill_luminance.max(ink_luminance) + 0.05)
+                / (fill_luminance.min(ink_luminance) + 0.05);
             assert!(ratio >= 4.5, "{mode:?} {fill:?} 的對比只有 {ratio:.2}");
         }
     }
