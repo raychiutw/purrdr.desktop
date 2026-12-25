@@ -2,12 +2,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use purrdr_relay_client::{
-    self as relay, ChatId, Connection, Error, Scroll, Terminal, TerminalEvent, TerminalSize,
+    self as relay, ChatId, Connection, Scroll, Terminal, TerminalEvent, TerminalSize,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time::{Instant, sleep_until};
 
+use crate::cause::{Cause, LineTrouble, Refusal};
 use crate::services::{Event, Reporter};
 use crate::terminal_screen::{MOST_COLUMNS, MOST_ROWS};
 use crate::{HostTrouble, TerminalEnd, TerminalScreen};
@@ -94,7 +95,7 @@ impl Attachment {
         let mut opening = std::pin::pin!(opening);
         let terminal = loop {
             tokio::select! {
-                opened = &mut opening => break opened?,
+                opened = &mut opening => break opened.map_err(Cause::from)?,
                 command = self.commands.recv() => match command {
                     Some(Command::Resize(size)) => self.size = size,
                     Some(_) => {}
@@ -119,7 +120,7 @@ impl Attachment {
                 biased;
                 command = self.commands.recv() => match command {
                     Some(Command::Input(bytes)) => {
-                        if terminal.input(&bytes) == Err(Error::HostBusy) {
+                        if terminal.input(&bytes).is_err_and(|error| cannot_keep_up(error.into())) {
                             return Left::Ended(TerminalEnd::Interrupted);
                         }
                     }
@@ -171,6 +172,20 @@ impl Attachment {
     }
 }
 
+fn cannot_keep_up(cause: Cause) -> bool {
+    match cause {
+        Cause::HostBusy => true,
+        Cause::Line(_)
+        | Cause::HostTooOld
+        | Cause::DifferentHost
+        | Cause::Herdr(_)
+        | Cause::Refused(_)
+        | Cause::NotPaired(_)
+        | Cause::OutcomeUnknown
+        | Cause::Unknown => false,
+    }
+}
+
 async fn next_turn(room: Arc<Semaphore>, at: Instant) -> Option<OwnedSemaphorePermit> {
     sleep_until(at).await;
     room.acquire_owned().await.ok()
@@ -191,12 +206,30 @@ impl From<relay::TerminalEnd> for TerminalEnd {
     }
 }
 
-impl From<Error> for TerminalEnd {
-    fn from(error: Error) -> Self {
-        match error {
-            Error::ConnectionFailed | Error::OutcomeUnknown => Self::Interrupted,
-            Error::ChatChanged => Self::NotFound,
-            error => Self::NotOpened(error.into()),
+impl From<Cause> for TerminalEnd {
+    fn from(cause: Cause) -> Self {
+        match cause {
+            Cause::Line(LineTrouble::Lost) | Cause::OutcomeUnknown => Self::Interrupted,
+            Cause::Refused(Refusal::ChatChanged) => Self::NotFound,
+            Cause::Line(
+                LineTrouble::HostOffline
+                | LineTrouble::RelayUnreachable
+                | LineTrouble::RelayBusy
+                | LineTrouble::TooManyDevices
+                | LineTrouble::Removed,
+            )
+            | Cause::HostTooOld
+            | Cause::DifferentHost
+            | Cause::HostBusy
+            | Cause::Herdr(_)
+            | Cause::Refused(
+                Refusal::ReadOnly
+                | Refusal::NeedsAnswer
+                | Refusal::InvalidAnswer
+                | Refusal::NoConversation,
+            )
+            | Cause::NotPaired(_)
+            | Cause::Unknown => Self::NotOpened(cause.into()),
         }
     }
 }

@@ -1,0 +1,80 @@
+use purrdr_relay_client::Error;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Cause {
+    Line(LineTrouble),
+    HostTooOld,
+    DifferentHost,
+    HostBusy,
+    Herdr(HerdrTrouble),
+    Refused(Refusal),
+    NotPaired(NotPaired),
+    OutcomeUnknown,
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LineTrouble {
+    Lost,
+    HostOffline,
+    RelayUnreachable,
+    RelayBusy,
+    TooManyDevices,
+    Removed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HerdrTrouble {
+    Missing,
+    Stopped,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Refusal {
+    ReadOnly,
+    ChatChanged,
+    NeedsAnswer,
+    InvalidAnswer,
+    NoConversation,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NotPaired {
+    NotALink,
+    LinkNotAccepted,
+    Denied,
+    NoApprover,
+}
+
+impl From<Error> for Cause {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::ConnectionFailed => Self::Line(LineTrouble::Lost),
+            Error::HostOffline => Self::Line(LineTrouble::HostOffline),
+            Error::RelayUnreachable => Self::Line(LineTrouble::RelayUnreachable),
+            Error::RelayBusy => Self::Line(LineTrouble::RelayBusy),
+            Error::DeviceLimit => Self::Line(LineTrouble::TooManyDevices),
+            Error::DeviceRevoked | Error::AccessRefused => Self::Line(LineTrouble::Removed),
+            Error::HostTooOld | Error::VersionUnsupported | Error::HostUpdateRequired => {
+                Self::HostTooOld
+            }
+            Error::HostMismatch => Self::DifferentHost,
+            Error::HostBusy => Self::HostBusy,
+            Error::HerdrMissing => Self::Herdr(HerdrTrouble::Missing),
+            Error::HerdrStopped => Self::Herdr(HerdrTrouble::Stopped),
+            Error::HerdrFailed => Self::Herdr(HerdrTrouble::Failed),
+            Error::ReadOnly => Self::Refused(Refusal::ReadOnly),
+            Error::ChatChanged => Self::Refused(Refusal::ChatChanged),
+            Error::NeedsAnswer => Self::Refused(Refusal::NeedsAnswer),
+            Error::InvalidAnswer => Self::Refused(Refusal::InvalidAnswer),
+            Error::ConversationUnavailable => Self::Refused(Refusal::NoConversation),
+            Error::InvalidLink => Self::NotPaired(NotPaired::NotALink),
+            Error::LinkExpired | Error::LinkRefused => Self::NotPaired(NotPaired::LinkNotAccepted),
+            Error::Denied => Self::NotPaired(NotPaired::Denied),
+            Error::NoApprover => Self::NotPaired(NotPaired::NoApprover),
+            Error::OutcomeUnknown => Self::OutcomeUnknown,
+            _ => Self::Unknown,
+        }
+    }
+}
