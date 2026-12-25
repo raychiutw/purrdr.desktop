@@ -122,15 +122,10 @@ impl ToSend {
     pub async fn send(self, connection: Weak<Connection>) -> RequestNews {
         let result = match connection.upgrade() {
             Some(connection) => match self.answer {
-                Answer::Decision(decision) => {
-                    let answered = connection.answer_approval(&self.id, decision).await;
-                    answered.map_err(Cause::from)
-                }
-                Answer::Reply(reply) => {
-                    let answered = connection.answer_question(&self.id, reply).await;
-                    answered.map_err(Cause::from)
-                }
-            },
+                Answer::Decision(decision) => connection.answer_approval(&self.id, decision).await,
+                Answer::Reply(reply) => connection.answer_question(&self.id, reply).await,
+            }
+            .map_err(Cause::from),
             None => Err(Cause::Line(LineTrouble::Lost)),
         };
         RequestNews::Answered {

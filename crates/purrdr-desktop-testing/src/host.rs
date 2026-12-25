@@ -477,7 +477,7 @@ impl FakeHost {
 
     fn refusal(&self, asked: &Value) -> Option<Vec<Value>> {
         let records = self.records();
-        let mut refusals = records.refusals.iter();
+        let mut refusals = records.refusals.iter().rev();
         let (_, code) = refusals.find(|(kind, _)| asked["type"] == *kind)?;
         Some(vec![json!({
             "type": "error", "request_id": asked["request_id"], "code": code, "message": "?",
