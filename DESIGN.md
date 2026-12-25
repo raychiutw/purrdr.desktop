@@ -6,7 +6,8 @@
 
 ## 顏色
 
-- 唯一來源是 iOS App 匯出的色票 `crates/purrdr-desktop-core/design/tokens.json`,**不要手改**。目前的內容來自 purrdr.ios commit `2a2c1980a0488570345f25eaad71b2b24266b520` 的 `docs/design/tokens.json`。更新時在 purrdr.ios 執行 `git show <commit>:docs/design/tokens.json`,整個檔案換掉,並改這裡的 commit。
+- 唯一來源是 iOS App 匯出的色票 `crates/purrdr-desktop-core/design/tokens.json`,**不要手改**。來源的 purrdr.ios commit 記在同一個資料夾的 `SOURCE`。用 `scripts/palette.sh update <commit>` 更新;CI 以 `scripts/palette.sh check` 比對,內容和來源不同就失敗,App 有更新的色票時只提醒。
+- 綠底一律是 `accent` 配 `on-accent`:淺色是 App 綠配黑字,深色是較深的綠配白字。貓掌標誌在兩種外觀都是 App 綠(`accent` 的淺色值)。
 - 畫面以用途取色,不寫色碼。需要新的用途時,在核心的 `palette.rs` 加一個 `Token`。
 - 元件庫的顏色全部由 `theme.rs` 換成色票,測試會擋下漏掉的顏色。
 
