@@ -1,11 +1,12 @@
 use std::io;
 use std::sync::Arc;
 
-use purrdr_relay_client::{Client, Credentials, Delivery, Error, Stage, StopReport};
+use purrdr_relay_client::{Client, Credentials, Delivery, Stage, StopReport};
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::spawn_blocking;
 
+use crate::cause::{Cause, LineTrouble, NotPaired};
 use crate::hosts::{HostId, PairingFailure, PairingLink, VerificationCode};
 use crate::requests::RequestNews;
 use crate::secrets::{SecretStore, SecretStoreFailed, SystemSecretStore};
@@ -91,8 +92,8 @@ pub(crate) enum Event {
     SettingsWritten,
     Terminal(u64, TerminalNews),
     Request(RequestNews),
-    Sent(ChatKey, OutgoingId, Result<Delivery, Error>),
-    Stopped(ChatKey, Result<StopReport, Error>),
+    Sent(ChatKey, OutgoingId, Result<Delivery, Cause>),
+    Stopped(ChatKey, Result<StopReport, Cause>),
 }
 
 pub(crate) enum Progress {
@@ -138,8 +139,12 @@ impl Reach {
         }
         let mut pairing = match self.client.pair(link.as_str(), &self.device_name) {
             Ok(pairing) => pairing,
-            Err(Error::InvalidLink) => return report(Progress::NotALink),
-            Err(error) => return report(Progress::Failed(failure(error))),
+            Err(error) => {
+                return report(match Cause::from(error) {
+                    Cause::NotPaired(NotPaired::NotALink) => Progress::NotALink,
+                    cause => Progress::Failed(cause.into()),
+                });
+            }
         };
         let credentials = loop {
             let stage = tokio::select! {
@@ -160,7 +165,7 @@ impl Reach {
                 ),
                 Some(Ok(Stage::Approved(credentials))) => break credentials,
                 Some(Ok(_)) => {}
-                Some(Err(error)) => return report(Progress::Failed(failure(error))),
+                Some(Err(error)) => return report(Progress::Failed(Cause::from(error).into())),
                 None => return report(Progress::Failed(PairingFailure::Unknown)),
             }
         };
@@ -205,7 +210,7 @@ impl Reach {
     ) {
         let report = |progress| reporter.report(Event::Pairing(attempt, progress));
         let unused = if let Err(error) = self.client.connect(&new).await {
-            report(Progress::Failed(failure(error)));
+            report(Progress::Failed(Cause::from(error).into()));
             new
         } else if self.save(&host, &new).await.is_err() {
             let _ = self.save(&host, &old).await;
@@ -297,20 +302,25 @@ impl Reach {
     }
 }
 
-fn failure(error: Error) -> PairingFailure {
-    match error {
-        Error::LinkExpired | Error::LinkRefused => PairingFailure::LinkNotAccepted,
-        Error::Denied => PairingFailure::Denied,
-        Error::NoApprover => PairingFailure::NoApprover,
-        Error::HostMismatch => PairingFailure::DifferentHost,
-        Error::HostUpdateRequired | Error::HostTooOld | Error::VersionUnsupported => {
-            PairingFailure::HostTooOld
+impl From<Cause> for PairingFailure {
+    fn from(cause: Cause) -> Self {
+        match cause {
+            Cause::NotPaired(NotPaired::LinkNotAccepted) => Self::LinkNotAccepted,
+            Cause::NotPaired(NotPaired::Denied) => Self::Denied,
+            Cause::NotPaired(NotPaired::NoApprover) => Self::NoApprover,
+            Cause::DifferentHost => Self::DifferentHost,
+            Cause::HostTooOld => Self::HostTooOld,
+            Cause::Line(LineTrouble::HostOffline) => Self::HostOffline,
+            Cause::Line(LineTrouble::RelayUnreachable) => Self::RelayUnreachable,
+            Cause::Line(LineTrouble::RelayBusy) => Self::RelayBusy,
+            Cause::Line(LineTrouble::TooManyDevices) => Self::TooManyDevices,
+            Cause::HostBusy => Self::HostBusy,
+            Cause::Line(LineTrouble::Lost | LineTrouble::Removed)
+            | Cause::Herdr(_)
+            | Cause::Refused(_)
+            | Cause::NotPaired(NotPaired::NotALink)
+            | Cause::OutcomeUnknown
+            | Cause::Unknown => Self::Unknown,
         }
-        Error::HostOffline => PairingFailure::HostOffline,
-        Error::RelayUnreachable => PairingFailure::RelayUnreachable,
-        Error::RelayBusy => PairingFailure::RelayBusy,
-        Error::DeviceLimit => PairingFailure::TooManyDevices,
-        Error::HostBusy => PairingFailure::HostBusy,
-        _ => PairingFailure::Unknown,
     }
 }

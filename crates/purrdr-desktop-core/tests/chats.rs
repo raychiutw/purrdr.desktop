@@ -144,6 +144,24 @@ fn a_host_that_removed_this_computer_is_not_asked_again() {
 }
 
 #[test]
+fn a_host_that_refuses_says_why() {
+    for (asked, code, trouble) in [
+        ("hello", "protocol_version_unsupported", HostTrouble::TooOld),
+        ("agents.list", "invalid_message", HostTrouble::TooOld),
+        ("agents.list", "herdr_error", HostTrouble::HerdrFailed),
+        ("agents.list", "internal_error", HostTrouble::Busy),
+        ("agents.list", "read_only_device", HostTrouble::Unknown),
+    ] {
+        let running = Running::with_a_host();
+        running.computer.host.refuses(asked, code);
+        let mut running = running.reopen();
+        running.settle();
+        let status = HostStatus::Troubled(trouble);
+        assert_eq!(running.status(), status, "{asked} {code}");
+    }
+}
+
+#[test]
 fn a_host_without_herdr_says_so_until_it_runs() {
     let mut running = Running::with_a_host();
     let host = running.computer.host.clone();

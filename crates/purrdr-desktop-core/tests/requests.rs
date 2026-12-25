@@ -335,6 +335,40 @@ fn an_answer_the_host_did_not_take_can_be_changed_and_sent_again() {
 }
 
 #[test]
+fn an_answer_the_host_refused_stays_and_says_why() {
+    for (code, hindrance, problem) in [
+        ("read_only_device", Some(Hindrance::ReadOnly), None),
+        (
+            "protocol_version_unsupported",
+            Some(Hindrance::HostTooOld),
+            None,
+        ),
+        ("transcript_absent", None, Some(Problem::NotSent)),
+    ] {
+        let mut running = asked_to("cargo test");
+        host(&running).replies(FakeReply::Refused(code));
+        on_card(&mut running, RequestAct::Answer(Verdict::AllowOnce));
+        assert_eq!(card(&running).hindrance, hindrance, "{code}");
+        assert_eq!(card(&running).problem, problem, "{code}");
+        assert_eq!(decisions(&running).len(), 1, "{code}");
+    }
+}
+
+#[test]
+fn an_answer_that_may_have_arrived_is_never_sent_again_by_itself() {
+    for code in ["request_interrupted", "internal_error", "herdr_error"] {
+        let mut running = asked_to("cargo test");
+        host(&running).replies(FakeReply::Refused(code));
+        on_card(&mut running, RequestAct::Answer(Verdict::AllowOnce));
+        assert!(running.state().request().is_none(), "{code}");
+        let told = running.state().request_notices();
+        assert_eq!(told, [RequestNotice::Unconfirmed], "{code}");
+        running.finish_retries();
+        assert_eq!(decisions(&running).len(), 1, "{code}");
+    }
+}
+
+#[test]
 fn an_unknown_answer_can_be_given_again_only_when_the_host_still_waits() {
     let mut running = asked_to("cargo test");
     host(&running).replies(FakeReply::Silence);
