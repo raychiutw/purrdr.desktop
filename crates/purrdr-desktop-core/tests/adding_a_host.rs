@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering::SeqCst;
 use purrdr_desktop_core::{
     Action, AddingHost, HostStatus, LeftOnHost, PairingFailure, PairingLink,
 };
-use purrdr_desktop_testing::TOKEN;
+use purrdr_desktop_testing::{FakeChat, TOKEN};
 use support::Running;
 
 const REVOKE: &str = "device.revoke_self";
@@ -69,6 +69,10 @@ fn pairing_again_keeps_the_new_sign_in_even_when_cancelled_too_late() {
     assert_eq!(running.adding(), None);
     assert_eq!(running.names(), ["Studio Mac"]);
     assert_eq!(running.state().hosts[0].id, id);
+    let chat = FakeChat::new("t1", "Refund retries");
+    running.computer.host.shows([chat]);
+    running.settle();
+    assert_eq!(running.chat_names(), ["Refund retries"]);
     assert_eq!(running.status(), HostStatus::Connected);
     assert_eq!(running.computer.host.tokens(), [format!("{TOKEN}-2")]);
     assert_eq!(running.computer.secrets.count(), 1);
