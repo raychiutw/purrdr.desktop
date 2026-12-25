@@ -226,7 +226,7 @@ impl SettingsWindow {
                 v_flex()
                     .items_center()
                     .gap(layout::GAP)
-                    .child(paw(layout::ABOUT_PAW, cx))
+                    .child(paw(layout::ABOUT_PAW))
                     .child(heading("Purrdr", layout::TITLE_TEXT))
                     .child(note(&format!("{} {VERSION}", words.get(Text::Version)), cx)),
             )
