@@ -47,11 +47,10 @@ pub enum HostTrouble {
     Unknown,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Host {
     pub id: HostId,
     pub name: String,
-    #[serde(skip)]
     pub status: HostStatus,
 }
 
