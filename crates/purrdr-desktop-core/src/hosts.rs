@@ -55,6 +55,17 @@ pub struct Host {
     pub status: HostStatus,
 }
 
+impl Host {
+    pub(crate) fn kept(&self) -> (&HostId, &str) {
+        let Self {
+            id,
+            name,
+            status: _,
+        } = self;
+        (id, name)
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct PairingLink(String);
 

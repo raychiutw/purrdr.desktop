@@ -31,7 +31,7 @@ pub enum SettingsTrouble {
     Unreadable,
 }
 
-#[derive(Default, Serialize)]
+#[derive(Clone, Default, Serialize)]
 pub(crate) struct Settings {
     pub language: LanguageChoice,
     pub appearance: AppearanceChoice,

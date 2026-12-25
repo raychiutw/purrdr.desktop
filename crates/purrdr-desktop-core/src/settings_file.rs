@@ -166,6 +166,17 @@ impl Keeper {
             return;
         }
         waiting.settings = Some(settings);
+        self.plan(waiting);
+    }
+
+    pub fn try_again(&self) {
+        let waiting = self.shared.waiting();
+        if waiting.settings.is_some() {
+            self.plan(waiting);
+        }
+    }
+
+    fn plan(&self, mut waiting: MutexGuard<'_, Waiting>) {
         if std::mem::replace(&mut waiting.is_planned, true) {
             return;
         }

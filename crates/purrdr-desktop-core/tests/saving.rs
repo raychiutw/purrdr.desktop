@@ -46,6 +46,7 @@ fn an_action_that_changes_no_setting_writes_nothing() {
     let mut running = talking();
     running.apply(Action::PlaceWindow(placement()));
     running.apply(Action::ShowSidebar(Columns::Two));
+    let chat = opened(&running);
     let actions: [Asked; 17] = [
         |_, _| Action::ChooseAppearance(AppearanceChoice::System),
         |_, _| Action::ChooseLanguage(LanguageChoice::System),
@@ -71,7 +72,7 @@ fn an_action_that_changes_no_setting_writes_nothing() {
         |_, _| Action::CancelAddingHost,
     ];
     for asked in actions {
-        let action = asked(&running, opened(&running));
+        let action = asked(&running, chat.clone());
         let told = format!("{action:?}");
         assert!(
             !writes(&mut running, |running| running.apply(action)),

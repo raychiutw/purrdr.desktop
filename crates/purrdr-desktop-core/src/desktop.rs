@@ -246,6 +246,7 @@ impl HostLine {
 
 pub struct Desktop {
     keeper: Keeper,
+    kept: Option<Settings>,
     system_languages: Vec<String>,
     state: State,
     services: Services,
@@ -316,6 +317,7 @@ impl Desktop {
         );
         let mut desktop = Self {
             keeper,
+            kept: None,
             system_languages,
             state,
             services,
@@ -338,6 +340,7 @@ impl Desktop {
         if let Some(chat) = desktop.reading.clone() {
             desktop.outbox(&chat).open();
         }
+        desktop.kept = Some(desktop.settings());
         desktop
     }
 
@@ -366,6 +369,8 @@ impl Desktop {
         self.keep_terminal();
         self.keep_requests();
         self.show_composer();
+        self.keep_settings();
+        self.keeper.try_again();
     }
 
     fn act(&mut self, action: Action) {
@@ -380,15 +385,11 @@ impl Desktop {
             Action::ShowSettingsPage(page) => self.state.settings_page = page,
             Action::ToggleSidebar(Columns::One) => {
                 self.state.sidebar_in_front = !self.state.sidebar_in_front;
-                return;
             }
             Action::ToggleSidebar(Columns::Two) => {
                 self.state.sidebar_hidden = !self.state.sidebar_hidden;
             }
-            Action::ShowSidebar(Columns::One) => {
-                self.state.sidebar_in_front = true;
-                return;
-            }
+            Action::ShowSidebar(Columns::One) => self.state.sidebar_in_front = true,
             Action::ShowSidebar(Columns::Two) => self.state.sidebar_hidden = false,
             Action::AddHost => {
                 if matches!(
@@ -399,36 +400,29 @@ impl Desktop {
                 }
                 self.state.sidebar_in_front = false;
                 self.state.guide_behind = false;
-                return;
             }
-            Action::PairHost(link) => return self.pair_host(link),
+            Action::PairHost(link) => self.pair_host(link),
             Action::PasteAnotherLink => {
                 if matches!(self.state.adding_host, Some(AddingHost::Failed(_))) {
                     self.state.adding_host = Some(AddingHost::PasteLink { not_a_link: false });
                 }
-                return;
             }
             Action::CancelAddingHost => {
                 self.pairing = None;
                 self.state.adding_host = None;
                 self.state.sidebar_in_front = self.state.has_nothing_open();
-                return;
             }
             Action::FinishAddingHost { name } => {
                 let added = self.state.adding_host.take();
                 self.state.sidebar_in_front = true;
-                let Some(AddingHost::Added(host)) = added else {
-                    return;
-                };
-                self.rename(&host, &name);
+                if let Some(AddingHost::Added(host)) = added {
+                    self.rename(&host, &name);
+                }
             }
             Action::RenameHost(host, name) => self.rename(&host, &name),
-            Action::RemoveHost(host) => return self.remove_host(host),
-            Action::TryHostAgain(host) => return self.try_again(host),
-            Action::SearchChats(typed) => {
-                self.state.search = typed;
-                return;
-            }
+            Action::RemoveHost(host) => self.remove_host(host),
+            Action::TryHostAgain(host) => self.try_again(host),
+            Action::SearchChats(typed) => self.state.search = typed,
             Action::TogglePin(chat) => {
                 let pinned = &mut self.state.pinned;
                 match pinned.iter().position(|pin| *pin == chat) {
@@ -436,85 +430,71 @@ impl Desktop {
                     None => pinned.push(chat),
                 }
             }
-            Action::OpenChat(chat) => {
-                self.select(chat);
-                self.state.sidebar_in_front = false;
-            }
+            Action::OpenChat(chat) => self.open_chat(chat),
             Action::OpenSelectedChat => {
                 let shown = self.state.shown_keys();
                 let selected = shown.iter().find(|chat| self.state.is_selected(chat));
-                let Some(chat) = selected.or(shown.first()) else {
-                    return;
-                };
-                self.select(chat.clone());
-                self.state.sidebar_in_front = false;
+                if let Some(chat) = selected.or(shown.first()) {
+                    self.open_chat(chat.clone());
+                }
             }
             Action::MoveSelection(step) => {
-                let Some(chat) = self.next_chat(step, false) else {
-                    return;
-                };
-                self.select(chat);
+                if let Some(chat) = self.next_chat(step, false) {
+                    self.select(chat);
+                }
             }
             Action::StepChat(step) => {
-                let Some(chat) = self.next_chat(step, true) else {
-                    return;
-                };
-                self.select(chat);
-                self.state.sidebar_in_front = false;
+                if let Some(chat) = self.next_chat(step, true) {
+                    self.open_chat(chat);
+                }
             }
             Action::LeaveAt(chat, place) => {
-                if !self.state.is_selected(&chat) {
-                    return;
+                if self.state.is_selected(&chat) {
+                    self.state.conversation.place = place;
                 }
-                self.state.conversation.place = place;
             }
-            Action::DismissLeftOnHost => {
-                self.state.left_on_host = None;
-                return;
-            }
+            Action::DismissLeftOnHost => self.state.left_on_host = None,
             Action::DismissSettingsTrouble => {
                 let trouble = self.state.settings_trouble.take();
-                if !matches!(trouble, Some(SettingsTrouble::Damaged { .. })) {
-                    return;
+                if matches!(trouble, Some(SettingsTrouble::Damaged { .. })) {
+                    self.kept = None;
                 }
             }
             Action::LoadOlderMessages => {
                 if self.state.conversation.wants_older() {
                     self.ask(ToRead::Older);
                 }
-                return;
             }
-            Action::ToggleSteps(steps) => return self.state.conversation.toggle_steps(&steps),
-            Action::ShowTerminal => return self.switch_to_terminal(true),
-            Action::ShowConversation => return self.switch_to_terminal(false),
-            Action::SeeTerminal(in_sight) => return self.terminal.see(in_sight),
-            Action::FitTerminal(size) => return self.terminal.fit(size),
-            Action::OpenTerminalAgain => return self.terminal.open_again(false),
-            Action::TakeOverTerminal => return self.terminal.open_again(true),
-            Action::OnRequest(key, act) => return self.act_on_request(key, act),
+            Action::ToggleSteps(steps) => self.state.conversation.toggle_steps(&steps),
+            Action::ShowTerminal => self.switch_to_terminal(true),
+            Action::ShowConversation => self.switch_to_terminal(false),
+            Action::SeeTerminal(in_sight) => self.terminal.see(in_sight),
+            Action::FitTerminal(size) => self.terminal.fit(size),
+            Action::OpenTerminalAgain => self.terminal.open_again(false),
+            Action::TakeOverTerminal => self.terminal.open_again(true),
+            Action::OnRequest(key, act) => self.act_on_request(key, act),
             Action::DismissRequestNotices => {
                 if let Some(place) = self.chat_place() {
                     self.requests.dismiss(&place);
                 }
-                return;
             }
-            Action::Write(chat, text) => return self.outbox(&chat).write(text.into_text()),
-            Action::EditOutgoing(chat, id) => return self.outbox(&chat).edit(id),
-            Action::DismissOutgoing(chat, id) => return self.outbox(&chat).dismiss(id),
-            Action::Stop(chat) => return self.stop(&chat),
-            Action::Send(chat) | Action::SendAgain(chat, _) if self.blocked(&chat).is_some() => {
-                return;
-            }
+            Action::Write(chat, text) => self.outbox(&chat).write(text.into_text()),
+            Action::EditOutgoing(chat, id) => self.outbox(&chat).edit(id),
+            Action::DismissOutgoing(chat, id) => self.outbox(&chat).dismiss(id),
+            Action::Stop(chat) => self.stop(&chat),
             Action::Send(chat) => {
-                self.outbox(&chat).send();
-                return self.send_next(&chat);
+                if self.blocked(&chat).is_none() {
+                    self.outbox(&chat).send();
+                    self.send_next(&chat);
+                }
             }
             Action::SendAgain(chat, id) => {
-                self.outbox(&chat).send_again(id);
-                return self.send_next(&chat);
+                if self.blocked(&chat).is_none() {
+                    self.outbox(&chat).send_again(id);
+                    self.send_next(&chat);
+                }
             }
         }
-        self.save();
     }
 
     pub fn receive(&mut self, update: Update) {
@@ -522,6 +502,7 @@ impl Desktop {
         self.keep_terminal();
         self.keep_requests();
         self.show_composer();
+        self.keep_settings();
     }
 
     fn take_in(&mut self, event: Event) {
@@ -597,7 +578,7 @@ impl Desktop {
                 {
                     self.state.adding_host = None;
                 }
-                self.state.settings_saved = self.keeper.now(self.settings());
+                self.keep_settings_now();
             }
             Event::Removed(host, Err(_)) => {
                 if let Some(host) = self.host(&host) {
@@ -645,10 +626,9 @@ impl Desktop {
                     name: self.unused_name(),
                     status: HostStatus::Connecting,
                 });
-                self.state.settings_saved = self.keeper.now(self.settings());
+                self.keep_settings_now();
                 if !self.state.settings_saved {
                     self.state.hosts.pop();
-                    self.save();
                     let attempt = self.attempt;
                     self.start(|reach, reporter| reach.undo(attempt, host, reporter));
                     return;
@@ -872,6 +852,11 @@ impl Desktop {
         if let Some(watching) = host.and_then(|host| self.watching.get(host)) {
             watching.asks.send(asked).ok();
         }
+    }
+
+    fn open_chat(&mut self, chat: ChatKey) {
+        self.select(chat);
+        self.state.sidebar_in_front = false;
     }
 
     fn select(&mut self, chat: ChatKey) {
@@ -1111,9 +1096,52 @@ impl Desktop {
         self.services.handle.spawn(work);
     }
 
-    fn save(&mut self) {
-        self.keeper.later(self.settings());
+    fn keep_settings(&mut self) {
+        if self.has_kept_settings() {
+            return;
+        }
+        let settings = self.settings();
+        self.keeper.later(settings.clone());
+        self.kept = Some(settings);
         self.state.settings_saved = self.keeper.is_saved();
+    }
+
+    fn keep_settings_now(&mut self) {
+        let settings = self.settings();
+        self.state.settings_saved = self.keeper.now(settings.clone());
+        self.kept = Some(settings);
+    }
+
+    fn has_kept_settings(&self) -> bool {
+        let Some(Settings {
+            language,
+            appearance,
+            window,
+            sidebar_width,
+            sidebar_hidden,
+            settings_page,
+            hosts,
+            pinned_chats,
+            open_chat,
+            place,
+        }) = &self.kept
+        else {
+            return false;
+        };
+        let state = &self.state;
+        *language == state.language_choice
+            && *appearance == state.appearance
+            && *window == state.window
+            && *sidebar_width == Some(state.sidebar_width)
+            && *sidebar_hidden == state.sidebar_hidden
+            && *settings_page == state.settings_page
+            && hosts
+                .iter()
+                .map(Host::kept)
+                .eq(state.hosts.iter().map(Host::kept))
+            && *pinned_chats == state.pinned
+            && *open_chat == state.selected
+            && *place == state.conversation.place
     }
 
     fn settings(&self) -> Settings {
