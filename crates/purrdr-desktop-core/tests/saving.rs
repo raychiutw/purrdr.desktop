@@ -192,3 +192,33 @@ fn a_damaged_file_is_told_until_it_is_dismissed() {
     drop(desktop);
     assert!(!is_told(&computer.open("en-US")));
 }
+
+#[test]
+fn a_damaged_file_is_only_written_over_by_what_the_user_changes() {
+    let mut running = talking();
+    let place = first_row(&running);
+    let chat = opened(&running);
+    running.apply(Action::LeaveAt(chat, place));
+    let mut damaged: serde_json::Value = serde_json::from_str(&running.settings()).expect("設定檔");
+    damaged["language"] = "xx".into();
+    let damaged = damaged.to_string();
+    let file = running.computer.settings_file();
+    fs::write(&file, &damaged).expect("弄壞設定檔");
+    let host = &running.computer.host;
+    host.rewrites("t1", [FakeMessage::user("u9", "Something else")]);
+
+    let mut running = running.reopen();
+    assert_eq!(running.state().conversation().place, None);
+    running.wait(1);
+    running.apply(Action::SearchChats(Typed::new("refund")));
+    let mut running = running.reopen();
+    assert!(matches!(
+        running.state().settings_trouble,
+        Some(SettingsTrouble::Damaged { .. })
+    ));
+    assert_eq!(fs::read_to_string(&file).expect("設定檔"), damaged);
+
+    running.apply(Action::ResizeSidebar(333.));
+    let written = running.settings();
+    assert!(written.contains("333") && written.contains("Studio Mac"));
+}
