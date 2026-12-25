@@ -14,7 +14,7 @@ use crate::hosts::host_name;
 use crate::outbox::Outbox;
 use crate::requests::{ChatPlace, Requests};
 use crate::services::{Event, Progress, Reach, Reporter};
-use crate::settings::Settings;
+use crate::settings::{SavedHost, Settings};
 use crate::settings_file::{self, Keeper, Opened};
 use crate::terminal::TerminalPlace;
 use crate::watch::{News, ToRead, Watching};
@@ -192,6 +192,21 @@ impl State {
         self.look_elsewhere
     }
 
+    fn settings(&self) -> Settings {
+        Settings {
+            language: self.language_choice,
+            appearance: self.appearance,
+            window: self.window.clone(),
+            sidebar_width: Some(self.sidebar_width),
+            sidebar_hidden: self.sidebar_hidden,
+            settings_page: self.settings_page,
+            hosts: self.hosts.iter().map(SavedHost::from).collect(),
+            pinned_chats: self.pinned.clone(),
+            open_chat: self.selected.clone(),
+            place: self.conversation.place.clone(),
+        }
+    }
+
     fn waited_host(&self) -> Option<&Host> {
         let host = &self.selected.as_ref()?.host;
         let mut hosts = self.hosts.iter();
@@ -247,7 +262,6 @@ impl HostLine {
 
 pub struct Desktop {
     keeper: Keeper,
-    kept: Option<Settings>,
     system_languages: Vec<String>,
     state: State,
     services: Services,
@@ -286,7 +300,7 @@ impl Desktop {
             settings_page: settings.settings_page,
             settings_saved: true,
             settings_trouble: trouble,
-            hosts: settings.hosts,
+            hosts: settings.hosts.into_iter().map(Host::from).collect(),
             adding_host: None,
             left_on_host: None,
             chats: Vec::new(),
@@ -313,12 +327,16 @@ impl Desktop {
         let hosts: Vec<_> = state.hosts.iter().map(|host| host.id.clone()).collect();
         let keeper = Keeper::new(
             settings_file.filter(|_| may_write),
+            state.settings(),
+            matches!(
+                state.settings_trouble,
+                Some(SettingsTrouble::Damaged { .. })
+            ),
             services.handle.clone(),
             reporter.clone(),
         );
         let mut desktop = Self {
             keeper,
-            kept: None,
             system_languages,
             state,
             services,
@@ -341,7 +359,6 @@ impl Desktop {
         if let Some(chat) = desktop.reading.clone() {
             desktop.outbox(&chat).open();
         }
-        desktop.kept = Some(desktop.settings());
         desktop
     }
 
@@ -370,8 +387,8 @@ impl Desktop {
         self.keep_terminal();
         self.keep_requests();
         self.show_composer();
-        self.keep_settings();
-        self.keeper.try_again();
+        self.keeper.after_action(self.state.settings());
+        self.state.settings_saved = self.keeper.is_saved();
     }
 
     fn act(&mut self, action: Action) {
@@ -458,7 +475,7 @@ impl Desktop {
             Action::DismissSettingsTrouble => {
                 let trouble = self.state.settings_trouble.take();
                 if matches!(trouble, Some(SettingsTrouble::Damaged { .. })) {
-                    self.kept = None;
+                    self.keeper.replace_damaged();
                 }
             }
             Action::LoadOlderMessages => {
@@ -503,12 +520,13 @@ impl Desktop {
         self.keep_terminal();
         self.keep_requests();
         self.show_composer();
-        self.keep_settings();
+        self.keeper.after_update(self.state.settings());
+        self.state.settings_saved = self.keeper.is_saved();
     }
 
     fn take_in(&mut self, event: Event) {
         match event {
-            Event::SettingsWritten => self.state.settings_saved = self.keeper.is_saved(),
+            Event::SettingsWritten => {}
             Event::Terminal(number, news) => self.terminal.heard(number, news),
             Event::Request(news) => {
                 self.requests.heard(news);
@@ -579,7 +597,7 @@ impl Desktop {
                 {
                     self.state.adding_host = None;
                 }
-                self.keep_settings_now();
+                self.keeper.now(self.state.settings());
             }
             Event::Removed(host, Err(_)) => {
                 if let Some(host) = self.host(&host) {
@@ -627,8 +645,7 @@ impl Desktop {
                     name: self.unused_name(),
                     status: HostStatus::Connecting,
                 });
-                self.keep_settings_now();
-                if !self.state.settings_saved {
+                if !self.keeper.now(self.state.settings()) {
                     self.state.hosts.pop();
                     let attempt = self.attempt;
                     self.start(|reach, reporter| reach.undo(attempt, host, reporter));
@@ -1095,69 +1112,6 @@ impl Desktop {
     ) {
         let work = work(self.services.reach.clone(), self.reporter.clone());
         self.services.handle.spawn(work);
-    }
-
-    fn keep_settings(&mut self) {
-        if self.has_kept_settings() {
-            return;
-        }
-        let settings = self.settings();
-        self.keeper.later(settings.clone());
-        self.kept = Some(settings);
-        self.state.settings_saved = self.keeper.is_saved();
-    }
-
-    fn keep_settings_now(&mut self) {
-        let settings = self.settings();
-        self.state.settings_saved = self.keeper.now(settings.clone());
-        self.kept = Some(settings);
-    }
-
-    fn has_kept_settings(&self) -> bool {
-        let Some(Settings {
-            language,
-            appearance,
-            window,
-            sidebar_width,
-            sidebar_hidden,
-            settings_page,
-            hosts,
-            pinned_chats,
-            open_chat,
-            place,
-        }) = &self.kept
-        else {
-            return false;
-        };
-        let state = &self.state;
-        *language == state.language_choice
-            && *appearance == state.appearance
-            && *window == state.window
-            && *sidebar_width == Some(state.sidebar_width)
-            && *sidebar_hidden == state.sidebar_hidden
-            && *settings_page == state.settings_page
-            && hosts
-                .iter()
-                .map(Host::kept)
-                .eq(state.hosts.iter().map(Host::kept))
-            && *pinned_chats == state.pinned
-            && *open_chat == state.selected
-            && *place == state.conversation.place
-    }
-
-    fn settings(&self) -> Settings {
-        Settings {
-            language: self.state.language_choice,
-            appearance: self.state.appearance,
-            window: self.state.window.clone(),
-            sidebar_width: Some(self.state.sidebar_width),
-            sidebar_hidden: self.state.sidebar_hidden,
-            settings_page: self.state.settings_page,
-            hosts: self.state.hosts.clone(),
-            pinned_chats: self.state.pinned.clone(),
-            open_chat: self.state.selected.clone(),
-            place: self.state.conversation.place.clone(),
-        }
     }
 }
 

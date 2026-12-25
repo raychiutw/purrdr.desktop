@@ -47,23 +47,11 @@ pub enum HostTrouble {
     Unknown,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Host {
     pub id: HostId,
     pub name: String,
-    #[serde(skip)]
     pub status: HostStatus,
-}
-
-impl Host {
-    pub(crate) fn kept(&self) -> (&HostId, &str) {
-        let Self {
-            id,
-            name,
-            status: _,
-        } = self;
-        (id, name)
-    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
