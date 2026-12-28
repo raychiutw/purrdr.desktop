@@ -214,7 +214,7 @@ fn asked_text(question: &QuestionAsked, cx: &App) -> Div {
     v_flex()
         .w_full()
         .gap(layout::TIGHT_GAP)
-        .children(title.map(|title| note(title, cx)))
+        .children(title.map(|title| set_apart("question-title", note(title, cx))))
         .child(
             labelled("question-text", Role::Label, text.clone())
                 .font_weight(FontWeight::SEMIBOLD)

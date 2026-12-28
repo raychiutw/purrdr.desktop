@@ -68,9 +68,22 @@ fn add_over_https(screen: &mut Screen, address: &str) {
     screen.click(main, "back-to-connections");
 }
 
+fn add_over_ssh(screen: &mut Screen, destination: &str) {
+    let main = screen.main;
+    let settings = screen.other_window().expect("設定視窗");
+    let host = screen.computer.host.clone();
+    screen.computer.ssh().leads_to(destination, &host);
+    screen.click(settings, "add-connection");
+    screen.click(main, "use-ssh");
+    screen.click(main, "ssh-destination");
+    screen.cx.simulate_input(main, destination);
+    screen.click(main, "join-over-ssh");
+    screen.click(main, "add-connection-method");
+    screen.click(main, "back-to-connections");
+}
+
 fn with_four<'a>(cx: &'a mut TestAppContext) -> (Screen<'a>, AnyWindowHandle) {
     let mut screen = Screen::open_on(identified(), cx);
-    let main = screen.main;
     add_host(&mut screen, "Studio Mac");
     let settings = open_connections(&mut screen);
     let studio = screen.computer.host.clone();
@@ -78,14 +91,7 @@ fn with_four<'a>(cx: &'a mut TestAppContext) -> (Screen<'a>, AnyWindowHandle) {
     studio.answers_at("https://studio.example", Certificate::Trusted);
     add_over_https(&mut screen, "192.0.2.20:47821");
     add_over_https(&mut screen, "studio.example");
-    screen.computer.ssh().leads_to("me@studio.example", &studio);
-    screen.click(settings, "add-connection");
-    screen.click(main, "use-ssh");
-    screen.click(main, "ssh-destination");
-    screen.cx.simulate_input(main, "me@studio.example");
-    screen.click(main, "join-over-ssh");
-    screen.click(main, "add-connection-method");
-    screen.click(main, "back-to-connections");
+    add_over_ssh(&mut screen, "me@studio.example");
     let expected = [
         "relay",
         "192.0.2.20:47821",
@@ -254,7 +260,14 @@ fn a_screen_reader_reads_a_host_named_like_the_heading(cx: &mut TestAppContext) 
     let mut screen = Screen::open(cx);
     add_host(&mut screen, "Connections");
     let settings = open_connections(&mut screen);
-    let read = screen.read_by_screen_reader(settings);
-    let named = read.iter().filter(|label| *label == "Connections");
-    assert_eq!(named.count(), 2);
+    assert_eq!(screen.times_read(settings, "Connections"), 2);
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_an_address_named_like_its_method(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_on(identified(), cx);
+    add_host(&mut screen, "Studio Mac");
+    let settings = open_connections(&mut screen);
+    add_over_ssh(&mut screen, "SSH");
+    assert_eq!(screen.times_read(settings, "SSH"), 2);
 }

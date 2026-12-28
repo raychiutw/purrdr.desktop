@@ -253,3 +253,12 @@ fn a_screen_reader_tells_two_hosts_with_the_same_name_apart(cx: &mut TestAppCont
     let hosts = ["Studio Mac", connected, "Studio Mac", offline];
     assert_eq!(only(&read, &hosts), hosts);
 }
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_a_host_named_like_its_status(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let connected = "Connected · Through a relay service";
+    add_host(&mut screen, connected);
+    let settings = open_hosts(&mut screen);
+    assert_eq!(screen.times_read(settings, connected), 2);
+}

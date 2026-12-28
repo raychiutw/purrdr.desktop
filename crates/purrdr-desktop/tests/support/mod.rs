@@ -226,6 +226,11 @@ impl<'a> Screen<'a> {
         labels
     }
 
+    pub fn times_read(&mut self, window: AnyWindowHandle, wanted: &str) -> usize {
+        let read = self.read_by_screen_reader(window);
+        read.iter().filter(|label| *label == wanted).count()
+    }
+
     fn menu_item(&mut self, wanted: &str) -> Option<(Box<dyn gpui_kit::Action>, bool)> {
         self.cx.run_until_parked();
         let menus = self.cx.update(|cx| cx.get_menus()).expect("選單列");

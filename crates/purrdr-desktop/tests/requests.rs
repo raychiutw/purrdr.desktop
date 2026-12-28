@@ -526,9 +526,7 @@ fn a_kind_of_request_purrdr_does_not_know_opens_the_terminal(cx: &mut TestAppCon
 }
 
 fn times_read(screen: &mut Screen, wanted: &str) -> usize {
-    let main = screen.main;
-    let read = screen.read_by_screen_reader(main);
-    read.iter().filter(|label| *label == wanted).count()
+    screen.times_read(screen.main, wanted)
 }
 
 #[gpui_kit::test]
@@ -586,9 +584,11 @@ fn a_screen_reader_reads_a_title_that_repeats_its_question(cx: &mut TestAppConte
 
 #[gpui_kit::test]
 fn a_screen_reader_reads_every_part_of_a_request_from_the_screen(cx: &mut TestAppContext) {
-    let says = json!({"question": "Proceed?", "summary": "Proceed?", "content": ["ls"]});
+    let says = json!({
+        "question": "Proceed?", "summary": "Proceed?", "note": "Proceed?", "content": ["ls"],
+    });
     let mut screen = asked(cx, from_screen(&says));
-    assert_eq!(times_read(&mut screen, "Proceed?"), 2);
+    assert_eq!(times_read(&mut screen, "Proceed?"), 3);
 }
 
 #[gpui_kit::test]
@@ -633,6 +633,17 @@ fn a_screen_reader_reads_a_preview_that_repeats_the_description(cx: &mut TestApp
     }]);
     let mut screen = asked(cx, questions("q", "t1", question));
     assert_eq!(times_read(&mut screen, "Same"), 2);
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_a_question_titled_like_its_hint(cx: &mut TestAppContext) {
+    let question = json!([{
+        "header": "You can pick more than one.", "question": "Which fruits?",
+        "multi_select": true, "options": [{"label": "Apple"}, {"label": "Banana"}],
+    }]);
+    let mut screen = asked(cx, questions("q", "t1", question));
+    let hint = "You can pick more than one.";
+    assert_eq!(times_read(&mut screen, hint), 2);
 }
 
 #[gpui_kit::test]
@@ -685,4 +696,11 @@ fn a_notice_and_a_chat_that_still_waits_each_open_the_terminal(cx: &mut TestAppC
     screen.computer.wait(Duration::from_secs(6));
     screen.settle();
     each_opens_the_terminal(&mut screen);
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_a_tool_named_like_what_is_said_about_it(cx: &mut TestAppContext) {
+    let unsaid = "The host didn't say what this will do. To allow it, open the terminal.";
+    let mut screen = asked(cx, screen_approval("a", "t1", unsaid, &json!({})));
+    assert_eq!(times_read(&mut screen, unsaid), 2);
 }

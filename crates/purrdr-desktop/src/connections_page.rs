@@ -211,6 +211,7 @@ impl Row<'_> {
         let connections = &self.host.connections;
         let shown = self.method();
         let (kind, name) = names(connections, self.place, words);
+        let address = shown.address.as_deref();
         let is_current = connections.current().id == shown.id;
         let instead = host_uses(self.host, shown);
         let state = match (is_current, instead) {
@@ -268,7 +269,7 @@ impl Row<'_> {
                     .min_w_0()
                     .gap(layout::TIGHT_GAP)
                     .child(paragraph(&kind))
-                    .children(shown.address.as_deref().map(|address| note(address, cx)))
+                    .children(address.map(|address| set_apart("address", note(address, cx))))
                     .children(shown.removal.map(|removal| match removal {
                         Removal::UnderWay => {
                             note(words.get(Text::RemovingHost), cx).into_any_element()

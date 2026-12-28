@@ -85,8 +85,8 @@ pub fn labelled(
     div().id(id).role(role).aria_label(label).test_support()
 }
 
-pub fn set_apart(id: impl Into<ElementId>, words: impl IntoElement) -> Stateful<Div> {
-    div().id(id).child(words)
+pub fn set_apart(id: impl Into<ElementId>, child: impl IntoElement) -> Stateful<Div> {
+    div().id(id).child(child)
 }
 
 type TextToCopy = Rc<dyn Fn(&App) -> Option<String>>;

@@ -89,7 +89,7 @@ impl Card for ApprovalAsked {
             .children(part("request-question", &self.question));
         let shown = giving_way()
             .gap(layout::GAP)
-            .child(paragraph(&wants))
+            .child(set_apart("request-tool", paragraph(&wants)))
             .map(|this| match self.says_nothing() {
                 true if self.is_cut || self.hid_letters => this,
                 true if self.is_unreadable => {
