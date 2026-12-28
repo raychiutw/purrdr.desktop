@@ -1,7 +1,6 @@
 #![cfg(unix)]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
@@ -54,8 +53,13 @@ fn the_system_ssh_is_used_with_a_record_of_host_keys_of_its_own() {
     fs::create_dir(&home).expect("資料夾");
     let ssh = programs.join("ssh");
     let script = SSH.replace("{fingerprint}", FINGERPRINT);
-    fs::write(&ssh, script.replace("{record}", RECORD)).expect("假的 ssh");
-    fs::set_permissions(&ssh, fs::Permissions::from_mode(0o755)).expect("可以執行");
+    let written = Command::new("sh")
+        .args(["-c", r#"printf %s "$2" > "$1" && chmod 755 "$1""#, "sh"])
+        .arg(&ssh)
+        .arg(script.replace("{record}", RECORD))
+        .status()
+        .expect("假的 ssh");
+    assert!(written.success());
     let output = Command::new(std::env::current_exe().expect("測試執行檔"))
         .args(["--exact", "with_only_a_made_up_ssh", "--ignored"])
         .env("PATH", &programs)
