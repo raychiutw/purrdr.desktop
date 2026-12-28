@@ -292,3 +292,14 @@ fn closing_on_windows_lets_the_terminal_go_and_remembers_the_place(cx: &mut Test
     let window = saved.state().window.as_ref().expect("記住位置");
     assert_eq!(window.area.width, 900.);
 }
+
+#[gpui_kit::test]
+fn the_words_count_as_read_only_once_the_window_closes(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Linux, cx);
+    close_main(&mut screen);
+    assert!(is_open(&screen));
+    assert!(!screen.saved().state().knows_about_tray);
+    close_main(&mut screen);
+    assert!(!is_open(&screen));
+    assert!(screen.saved().state().knows_about_tray);
+}

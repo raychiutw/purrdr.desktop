@@ -29,6 +29,7 @@
 | 錯誤與破壞性動作 | `destructive` |
 | 你的泡泡、Agent 的泡泡 | `bubble-user` 配 `on-bubble-user`、`bubble-agent` 配 `on-bubble-agent` |
 | 程式碼與工具步驟的底 | `surface-raised` |
+| 關閉說明裡的工作列、圖示的底 | `surface-raised`、`pressed-wash`,文字是 `ink`;Linux 的頂端列固定用深色值 |
 | 程式碼上色 | `syntax-*` |
 
 - 外觀可跟隨系統、淺色或深色,立即生效。
@@ -249,7 +250,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - macOS、Windows 的選單開著時內容不變,關上後才更新。Linux 的選單由桌面環境畫,開著時也會跟著變。
 - macOS、Windows 按圖示打開選單;Linux 按左鍵打開 Purrdr、右鍵打開選單,有些桌面環境兩個鍵都打開選單。
 - macOS 可以在通知頁關掉「在選單列中顯示」,仍能從 Dock 打開。
-- 系統不支援或圖示建立失敗時不顯示訊息,其他功能照常。
+- 系統不支援或圖示建立失敗時不跳出訊息,只在通知頁說明,並影響[關閉主視窗](#關閉主視窗);其他功能照常。
 
 ## 輔助使用
 

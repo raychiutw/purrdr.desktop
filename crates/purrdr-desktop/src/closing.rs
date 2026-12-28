@@ -3,12 +3,12 @@ use gpui_kit::component::dialog::DialogButtonProps;
 use gpui_kit::component::{Icon, IconName, Sizable as _, WindowExt as _};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, Pixels, Window};
+use gpui_kit::{App, Div, FontWeight, Pixels, Window};
 use purrdr_desktop_core::{PaletteMode, Text, Token};
 
 use crate::parts::{Words, heading, note, paw};
 use crate::system::habits;
-use crate::{layout, theme};
+use crate::{app, layout, theme};
 
 pub fn explain(words: Words, window: &mut Window, cx: &mut App) {
     window.open_alert_dialog(cx, move |dialog, _, cx| {
@@ -31,7 +31,7 @@ pub fn explain(words: Words, window: &mut Window, cx: &mut App) {
             .p(layout::CLOSING_INSET)
             .centered()
             .button_props(DialogButtonProps::default().ok_text(words.get(Text::GotIt)))
-            .on_close(|_, window, _| window.remove_window())
+            .on_close(|_, window, cx| app::close_main(window, cx))
     });
 }
 
@@ -56,6 +56,7 @@ fn taskbar(cx: &App) -> Div {
     let time = v_flex()
         .items_end()
         .text_size(layout::SMALL_TEXT)
+        .font_weight(FontWeight::NORMAL)
         .child("14:32")
         .child("2026/12/28");
     bar(layout::TASKBAR_HEIGHT)
@@ -76,7 +77,7 @@ fn top_bar() -> Div {
         .h(layout::TOP_BAR_ICON_HEIGHT)
         .px(layout::GAP)
         .rounded_full()
-        .bg(dark(Token::DisabledFill))
+        .bg(dark(Token::PressedWash))
         .child(paw(layout::TRAY_PAW).text_color(ink));
     bar(layout::TOP_BAR_HEIGHT)
         .bg(dark(Token::SurfaceRaised))

@@ -44,6 +44,7 @@ struct Shell {
     tray_look: Option<TrayLook>,
     quits_without_tray: bool,
     is_quitting: bool,
+    explains_closing: bool,
 }
 
 impl Global for Shell {}
@@ -86,6 +87,7 @@ pub fn start_as(
         tray_look: None,
         quits_without_tray: false,
         is_quitting: false,
+        explains_closing: false,
     });
     show_choices(&shown, cx);
     listen_for_clicks(&*notifier, cx);
@@ -206,11 +208,11 @@ fn follow_tray(cx: &mut App) {
     let shell = cx.global::<Shell>();
     let has_window = shell.main.is_some() || shell.opens_main;
     if habits(cx).lives_in_tray && !shell.is_quitting && !has_window {
-        stay_reachable(cx);
+        decide_without_window(cx);
     }
 }
 
-fn stay_reachable(cx: &mut App) {
+fn decide_without_window(cx: &mut App) {
     match tray_presence(cx) {
         TrayPresence::Unknown => {}
         TrayPresence::There => cx.global_mut::<Shell>().quits_without_tray = false,
@@ -225,7 +227,10 @@ pub fn may_close_main(window: &mut Window, cx: &mut App) -> bool {
     if state.knows_about_tray || !habits(cx).lives_in_tray || !has_tray(cx) {
         return true;
     }
-    apply_later(Action::LearnAboutTray, cx);
+    if std::mem::replace(&mut cx.global_mut::<Shell>().explains_closing, true) {
+        apply_later(Action::LearnAboutTray, cx);
+        return true;
+    }
     window.activate_window();
     closing::explain(words, window, cx);
     false
@@ -363,13 +368,15 @@ fn listen(cx: &mut App) {
         show_menus(cx);
         let main = cx.global::<Shell>().main;
         if main.is_some_and(|main| main.window_id() == closed) {
-            cx.global_mut::<Shell>().main = None;
+            let shell = cx.global_mut::<Shell>();
+            shell.main = None;
+            shell.explains_closing = false;
             keep_places(cx);
             apply(Action::SeeTerminal(false), cx);
             look_at_main(None, cx);
             if habits(cx).lives_in_tray {
                 cx.global_mut::<Shell>().quits_without_tray = true;
-                stay_reachable(cx);
+                decide_without_window(cx);
             }
         }
     })

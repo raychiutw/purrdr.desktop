@@ -336,7 +336,7 @@ Wayland 與 X11 要各登入一次;`env -u WAYLAND_DISPLAY purrdr-desktop` 只�
 | B7 | 在選單選「結束 Purrdr」 | 程式結束,圖示消失 | 未驗證 | 未驗證 | 未驗證 |
 | B8 | macOS:在通知頁關掉「在選單列中顯示」,再打開 | 圖示立刻消失、出現;重開後保持 | 未驗證 | — | — |
 | B9 | Windows:在工作管理員重新啟動「Windows 檔案總管」 | 圖示自己回來 | — | 未驗證 | — |
-| B10 | Linux:GNOME(有與沒有 AppIndicator 擴充功能)與 KDE | 有系統匣時看得到圖示;沒有時其他功能照常 | — | — | 未驗證 |
+| B10 | Linux:GNOME(有與沒有 AppIndicator 擴充功能)與 KDE | 有系統匣時看得到圖示;沒有時照 C7 | — | — | 未驗證 |
 
 ### 關閉主視窗
 
