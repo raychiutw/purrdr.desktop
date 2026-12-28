@@ -22,6 +22,7 @@ pub(crate) struct Door {
     server: LinkAddress,
     trusted: bool,
     is_open: bool,
+    is_silent: bool,
 }
 
 #[derive(Default)]
@@ -32,6 +33,7 @@ pub(crate) struct Doors {
     unapproved: Option<String>,
     refusal: Option<(u16, &'static str)>,
     asked: Vec<(String, String)>,
+    knocks: usize,
 }
 
 impl Doors {
@@ -87,12 +89,29 @@ impl FakeHost {
             },
             trusted,
             is_open: true,
+            is_silent: false,
         });
     }
 
     pub fn is_reachable_at(&self, address: &str, is_open: bool) {
         let mut records = self.records();
         records.doors.at(address).expect("主機的位址").is_open = is_open;
+    }
+
+    pub fn is_silent_at(&self, address: &str, is_silent: bool) {
+        let mut records = self.records();
+        records.doors.at(address).expect("主機的位址").is_silent = is_silent;
+    }
+
+    pub fn times_opened_over_https(&self) -> usize {
+        self.records().doors.knocks
+    }
+
+    pub(crate) fn says_nothing_at(&self, server: &LinkAddress) -> bool {
+        let mut records = self.records();
+        records.doors.knocks += 1;
+        let door = records.doors.at(&server.address);
+        door.is_some_and(|door| door.is_silent)
     }
 
     pub fn is_no_longer_trusted_at(&self, address: &str) {

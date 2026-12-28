@@ -68,6 +68,10 @@ pub enum Action {
     AddConnectionTo(HostId),
     UseConnection(HostId, ConnectionId),
     MoveConnection(HostId, ConnectionId, usize),
+    TryOtherConnections(HostId, bool),
+    TryRelayToo(HostId, bool),
+    SwitchBack(HostId),
+    ResumeConnection(HostId, ConnectionId),
     TryHostAgain(HostId),
     SearchChats(Typed),
     TogglePin(ChatKey),
@@ -481,6 +485,21 @@ impl Desktop {
             Action::MoveConnection(host, connection, place) => {
                 self.change_connections(&host, |connections| connections.put(&connection, place));
             }
+            Action::TryOtherConnections(host, tries) => {
+                self.change_connections(&host, |connections| connections.try_others(tries));
+            }
+            Action::TryRelayToo(host, tries) => {
+                self.change_connections(&host, |connections| connections.try_relay(tries));
+            }
+            Action::SwitchBack(host) => {
+                let work = self.hosts.switch_back(&host);
+                self.runner.start(work);
+                self.show_chats();
+            }
+            Action::ResumeConnection(host, connection) => {
+                let work = self.hosts.resume(&SignInKey { host, connection });
+                self.runner.start(work);
+            }
             Action::TryHostAgain(host) => {
                 let work = self.hosts.try_again(&host);
                 self.runner.start(work);
@@ -602,9 +621,9 @@ impl Desktop {
                     self.paired(outcome);
                 }
             }
-            Event::Watched(host, generation, news) => {
+            Event::Watched(host, generation, now, news) => {
                 let was = self.status_here();
-                if let Some(heard) = self.hosts.heard(&host, generation, news) {
+                if let Some(heard) = self.hosts.heard(&host, generation, now, news) {
                     self.heard(&host, heard, was);
                 }
             }
@@ -801,6 +820,8 @@ impl Desktop {
         let is_saved = self.keeper.now(self.state.settings(&self.hosts));
         if !is_saved {
             self.hosts.removed(key, true);
+        } else {
+            self.runner.start(self.hosts.look_again(&key.host));
         }
         is_saved
     }
@@ -859,7 +880,8 @@ impl Desktop {
 
     fn heard(&mut self, host: &HostId, heard: Heard, was: Option<(ChatKey, relay::ChatStatus)>) {
         match heard {
-            Heard::Status => {
+            Heard::Status(work) => {
+                self.runner.start(work);
                 self.show_chats();
                 let chats = self.outboxes.keys().filter(|chat| chat.host == *host);
                 for chat in chats.cloned().collect::<Vec<_>>() {

@@ -1,4 +1,5 @@
 use std::future::pending;
+use std::pin::pin;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -7,7 +8,7 @@ use purrdr_relay_client::{
     RequestChange,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
-use tokio::time::sleep;
+use tokio::time::{Instant, sleep, sleep_until};
 
 use crate::cause::{Cause, HerdrTrouble, LineTrouble};
 use crate::connections::SignInKey;
@@ -19,6 +20,7 @@ use crate::{HostId, HostServiceId, HostTrouble, SshTrouble};
 
 const FIRST_RETRY: Duration = Duration::from_secs(5);
 const LONGEST_RETRY: Duration = Duration::from_secs(60);
+const PATIENCE: Duration = Duration::from_secs(15);
 
 pub(crate) enum News {
     SignedOut(SignedOut),
@@ -30,6 +32,7 @@ pub(crate) enum News {
     },
     Standing(Standing),
     Ended(HostTrouble),
+    TakesLong,
     Chats(Vec<Chat>),
     Conversation(ConversationId, Result<Change, Cause>),
     Request(RequestChange),
@@ -57,6 +60,7 @@ pub(crate) enum ToRead {
 pub(crate) struct ToWatch {
     pub key: SignInKey,
     pub generation: u64,
+    pub after: Duration,
     pub reading: Option<ConversationId>,
     pub asked: UnboundedReceiver<ToRead>,
 }
@@ -69,8 +73,23 @@ struct Teller {
 
 impl Teller {
     fn tell(&self, news: News) {
+        let (host, now) = (self.host.clone(), Instant::now());
         self.reporter
-            .report(Event::Watched(self.host.clone(), self.generation, news));
+            .report(Event::Watched(host, self.generation, now, news));
+    }
+
+    async fn while_waiting<T>(&self, tells_at: &mut Instant, work: impl Future<Output = T>) -> T {
+        let mut work = pin!(work);
+        loop {
+            tokio::select! {
+                biased;
+                done = &mut work => return done,
+                () = sleep_until(*tells_at) => {
+                    self.tell(News::TakesLong);
+                    *tells_at += PATIENCE;
+                }
+            }
+        }
     }
 }
 
@@ -79,6 +98,7 @@ impl Reach {
         let ToWatch {
             key,
             generation,
+            after,
             reading: wanted,
             asked,
         } = to_watch;
@@ -87,6 +107,7 @@ impl Reach {
             generation,
             reporter,
         };
+        sleep(after).await;
         let credentials = match self.load(&key).await {
             Ok(Some(credentials)) => credentials,
             Ok(None) => return teller.tell(News::SignedOut(SignedOut::Missing)),
@@ -95,13 +116,13 @@ impl Reach {
             }
         };
         let mut desk = Desk { asked, wanted };
-        let mut told = None;
+        let mut tells_at = Instant::now() + PATIENCE;
         let mut wait = FIRST_RETRY;
         loop {
-            let cause = match self.client.connect(&credentials).await {
+            let connecting = self.client.connect(&credentials);
+            let cause = match teller.while_waiting(&mut tells_at, connecting).await {
                 Ok(connection) => {
                     wait = FIRST_RETRY;
-                    told = None;
                     let connection = Arc::new(connection);
                     teller.tell(News::Reached {
                         connection: Arc::downgrade(&connection),
@@ -109,18 +130,18 @@ impl Reach {
                         abilities: Abilities::of(&connection),
                         service: connection.host_id().map(HostServiceId::new),
                     });
-                    follow(&connection, &mut desk, &teller).await
+                    let ended = follow(&connection, &mut desk, &teller).await;
+                    tells_at = Instant::now() + PATIENCE;
+                    ended
                 }
                 Err(error) => error.into(),
             };
             let trouble = HostTrouble::from(cause);
-            if told.replace(trouble) != Some(trouble) {
-                teller.tell(News::Ended(trouble));
-            }
+            teller.tell(News::Ended(trouble));
             if !trouble.may_pass() {
                 return;
             }
-            sleep(wait).await;
+            teller.while_waiting(&mut tells_at, sleep(wait)).await;
             wait = (wait * 2).min(LONGEST_RETRY);
         }
     }
@@ -176,11 +197,22 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ca
     let mut listed = false;
     let mut listing = true;
     let mut told = None;
+    let mut tells_at = None;
     loop {
         tokio::select! {
+            () = passed(tells_at) => {
+                teller.tell(News::TakesLong);
+                tells_at = Some(Instant::now() + PATIENCE);
+            }
             status = statuses.next() => match status {
-                Some(ConnectionStatus::Connected) => lost = None,
-                Some(ConnectionStatus::Reconnecting(error)) => lost = Some(Cause::from(error)),
+                Some(ConnectionStatus::Connected) => {
+                    lost = None;
+                    tells_at = None;
+                }
+                Some(ConnectionStatus::Reconnecting(error)) => {
+                    lost = Some(Cause::from(error));
+                    tells_at = tells_at.or_else(|| Some(Instant::now() + PATIENCE));
+                }
                 Some(ConnectionStatus::Ended(error)) => return error.into(),
                 None => return Cause::Line(LineTrouble::Lost),
             },
@@ -229,6 +261,13 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ca
         if told.replace(standing) != Some(standing) {
             teller.tell(News::Standing(standing));
         }
+    }
+}
+
+async fn passed(moment: Option<Instant>) {
+    match moment {
+        Some(moment) => sleep_until(moment).await,
+        None => pending().await,
     }
 }
 

@@ -22,7 +22,7 @@ use crate::parts::{
     warning,
 };
 use crate::system::habits;
-use crate::{app, layout, theme};
+use crate::{app, backup, layout, theme};
 
 pub const ROW: &str = "ConnectionMethod";
 
@@ -93,11 +93,14 @@ pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
     let not_saved = state.connections_not_saved.as_ref() == Some(&host.id);
     let id = host.id.clone();
     let left = state.left_on_host.as_ref();
-    let status = words.get(help(host));
+    let status = match host.using_instead() {
+        Some(_) if !told.troubled => words.get(help(host)).to_owned(),
+        _ => backup::status(host, words),
+    };
     let status = if told.troubled {
-        warning(status, cx).into_any_element()
+        warning(&status, cx).into_any_element()
     } else {
-        note(status, cx).into_any_element()
+        note(&status, cx).into_any_element()
     };
     v_flex()
         .w_full()
@@ -120,11 +123,12 @@ pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
                         .w_full()
                         .gap(layout::GAP)
                         .child(div().flex_1().min_w_0().child(status))
-                        .when(told.can_retry, |line| {
+                        .when(backup::can_retry(host), |line| {
                             line.child(try_again("try-shown-host", host, words, cx))
                         }),
                 ),
         )
+        .children(backup::notice(host, words, cx))
         .child(
             v_flex()
                 .w_full()
@@ -176,6 +180,7 @@ pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
                     list.child(note(&how, cx))
                 }),
         )
+        .children(backup::choices(host, is_settled, words, cx))
         .children(left.map(|left| left_on_host(left, words, cx)))
 }
 
@@ -208,12 +213,18 @@ impl Row<'_> {
         let shown = self.method();
         let (kind, name) = names(connections, self.place, words);
         let is_current = connections.current().id == shown.id;
+        let instead = host_uses(self.host, shown);
+        let state = match (is_current, instead) {
+            (_, Some(true)) => Some(Text::MethodUsedForNow),
+            (true, Some(false)) => Some(Text::MethodChosen),
+            (true, None) => Some(Text::MethodInUse),
+            (false, _) => None,
+        };
         let is_usable = self.is_settled && shown.removal.is_none();
         let is_leaving = shown.removal == Some(Removal::UnderWay);
-        let label = if is_current {
-            format!("{name}, {}", words.get(Text::MethodInUse))
-        } else {
-            name.clone()
+        let label = match state {
+            Some(state) => format!("{name}, {}", words.get(state)),
+            None => name.clone(),
         };
         let up = self.move_to(self.place.checked_sub(1));
         let down = self.move_to(Some(self.place + 1));
@@ -266,7 +277,8 @@ impl Row<'_> {
                         Removal::Failed => {
                             warning(words.get(Text::ConnectionNotRemoved), cx).into_any_element()
                         }
-                    })),
+                    }))
+                    .children(backup::trouble(self.host, &shown.id, words, cx)),
             );
         h_flex()
             .id(self.id("connection"))
@@ -306,10 +318,9 @@ impl Row<'_> {
                 }
             })
             .child(named)
-            .child(if is_current {
-                in_use(words, cx).into_any_element()
-            } else {
-                self.use_it(&name, is_usable, cx).into_any_element()
+            .children(state.map(|state| in_use(state, words, cx)))
+            .when(!is_current, |row| {
+                row.child(self.use_it(&name, is_usable, cx))
             })
             .child(self.menu(&name, up, down, is_leaving, cx))
             .into_any_element()
@@ -342,6 +353,7 @@ impl Row<'_> {
         let words = *self.words;
         let host = self.host.clone();
         let method = self.method().id.clone();
+        let is_paused = backup::is_paused(self.host, &method);
         let may_remove = self.host.status != HostStatus::Removing && !is_leaving;
         Button::new(self.id("connection-menu"))
             .ghost()
@@ -364,6 +376,13 @@ impl Row<'_> {
                     )
                 });
                 let (host, method) = (host.clone(), method.clone());
+                let resume = Action::ResumeConnection(host.id.clone(), method.clone());
+                let menu = menu.when(is_paused, |menu| {
+                    menu.item(
+                        PopupMenuItem::new(words.get(Text::ResumeMethod))
+                            .on_click(move |_, _, cx| app::apply_later(resume.clone(), cx)),
+                    )
+                });
                 menu.separator().item(
                     PopupMenuItem::new(words.get(Text::RemoveEllipsis))
                         .danger()
@@ -376,14 +395,22 @@ impl Row<'_> {
     }
 }
 
-fn in_use(words: &Words, cx: &App) -> Div {
-    h_flex()
-        .flex_none()
-        .gap(layout::TIGHT_GAP)
-        .px(layout::GAP)
+fn host_uses(host: &Host, method: &ConnectionMethod) -> Option<bool> {
+    let instead = host.using_instead()?;
+    Some(instead.id == method.id)
+}
+
+fn in_use(state: Text, words: &Words, cx: &App) -> Div {
+    let shown = h_flex().flex_none().gap(layout::TIGHT_GAP).px(layout::GAP);
+    if state == Text::MethodChosen {
+        return shown
+            .text_color(cx.theme().muted_foreground)
+            .child(words.get(state));
+    }
+    shown
         .text_color(theme::color(Token::AccentText, cx))
         .child(Icon::new(IconName::Check).small())
-        .child(words.get(Text::MethodInUse))
+        .child(words.get(state))
 }
 
 fn names(connections: &Connections, place: usize, words: &Words) -> (String, String) {
@@ -401,7 +428,7 @@ fn names(connections: &Connections, place: usize, words: &Words) -> (String, Str
     (kind.to_owned(), format!("{kind} · {address}"))
 }
 
-fn name_of(connections: &Connections, id: &ConnectionId, words: &Words) -> String {
+pub fn name_of(connections: &Connections, id: &ConnectionId, words: &Words) -> String {
     let mut methods = connections.all().iter();
     let place = methods.position(|method| method.id == *id);
     place.map_or_else(String::new, |place| names(connections, place, words).1)

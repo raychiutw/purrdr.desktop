@@ -2,7 +2,10 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ConnectionKind, Connections, LinkProblem, PresentedHostKey, SshTrouble};
+use crate::{
+    ConnectionId, ConnectionKind, ConnectionMethod, Connections, LinkProblem, MethodTrouble,
+    PresentedHostKey, SshTrouble,
+};
 
 const LONGEST_NAME: usize = 64;
 
@@ -75,6 +78,8 @@ pub struct Host {
     pub status: HostStatus,
     pub connections: Connections,
     pub service: Option<HostServiceId>,
+    pub troubles: Vec<MethodTrouble>,
+    pub(crate) instead: Option<ConnectionId>,
     pub(crate) chats_known: bool,
 }
 
@@ -86,8 +91,34 @@ impl Host {
             status: HostStatus::default(),
             connections,
             service: None,
+            troubles: Vec::new(),
+            instead: None,
             chats_known: false,
         }
+    }
+
+    pub fn using_instead(&self) -> Option<&ConnectionMethod> {
+        self.connections.get(self.instead.as_ref()?)
+    }
+
+    pub fn trouble_of(&self, method: &ConnectionId) -> Option<&MethodTrouble> {
+        let mut troubles = self.troubles.iter();
+        troubles.find(|trouble| trouble.method == *method)
+    }
+
+    pub fn nothing_works(&self) -> bool {
+        let is_troubled = matches!(
+            self.status,
+            HostStatus::Troubled(_)
+                | HostStatus::CredentialsMissing
+                | HostStatus::CredentialsUnreadable
+        );
+        let mut candidates = self.connections.candidates();
+        is_troubled
+            && self.connections.tries_others()
+            && self.instead.is_none()
+            && self.connections.candidates().count() > 1
+            && candidates.all(|method| self.trouble_of(&method.id).is_some())
     }
 }
 

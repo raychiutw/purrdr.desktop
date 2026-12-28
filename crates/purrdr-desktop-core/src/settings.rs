@@ -158,8 +158,10 @@ impl Values {
         }
         let methods = self.take_each("connections");
         let current = self.take("current_connection");
-        let (connections, is_whole) =
+        let (mut connections, is_whole) =
             Connections::restored(methods, current).unwrap_or_else(|| (only_relay(), false));
+        connections.try_others(self.take("backup"));
+        connections.try_relay(self.take("backup_over_relay"));
         self.is_whole &= is_whole;
         connections
     }

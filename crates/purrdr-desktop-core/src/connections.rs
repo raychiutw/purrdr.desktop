@@ -125,6 +125,14 @@ pub struct Connections {
     methods: Vec<ConnectionMethod>,
     #[serde(rename = "current_connection")]
     current: ConnectionId,
+    #[serde(rename = "backup", skip_serializing_if = "is_off")]
+    tries_others: bool,
+    #[serde(rename = "backup_over_relay", skip_serializing_if = "is_off")]
+    tries_relay: bool,
+}
+
+fn is_off(choice: &bool) -> bool {
+    !choice
 }
 
 impl Connections {
@@ -132,6 +140,8 @@ impl Connections {
         Self {
             current: method.id.clone(),
             methods: vec![method],
+            tries_others: false,
+            tries_relay: false,
         }
     }
 
@@ -156,7 +166,47 @@ impl Connections {
         let current = current.filter(|id| methods.iter().any(|method| method.id == *id));
         is_whole &= current.is_some();
         let current = current.unwrap_or(first);
-        Some((Self { methods, current }, is_whole))
+        let restored = Self {
+            methods,
+            current,
+            tries_others: false,
+            tries_relay: false,
+        };
+        Some((restored, is_whole))
+    }
+
+    pub fn has_others(&self) -> bool {
+        self.methods.len() > 1
+    }
+
+    pub fn has_relay(&self) -> bool {
+        let mut methods = self.methods.iter();
+        methods.any(|method| method.kind == ConnectionKind::Relay)
+    }
+
+    pub fn tries_others(&self) -> bool {
+        self.tries_others && self.has_others()
+    }
+
+    pub fn tries_relay(&self) -> bool {
+        self.tries_relay && self.has_relay()
+    }
+
+    pub(crate) fn try_others(&mut self, tries: bool) -> bool {
+        std::mem::replace(&mut self.tries_others, tries) != tries
+    }
+
+    pub(crate) fn try_relay(&mut self, tries: bool) -> bool {
+        std::mem::replace(&mut self.tries_relay, tries) != tries
+    }
+
+    pub(crate) fn candidates(&self) -> impl Iterator<Item = &ConnectionMethod> {
+        let others = self.methods.iter().filter(|method| {
+            method.id != self.current
+                && method.removal.is_none()
+                && (method.kind != ConnectionKind::Relay || self.tries_relay)
+        });
+        std::iter::once(self.current()).chain(others)
     }
 
     pub fn all(&self) -> &[ConnectionMethod] {
@@ -165,13 +215,6 @@ impl Connections {
 
     pub fn current(&self) -> &ConnectionMethod {
         self.get(&self.current).unwrap_or(&self.methods[0])
-    }
-
-    pub(crate) fn key(&self, host: &HostId) -> SignInKey {
-        SignInKey {
-            host: host.clone(),
-            connection: self.current().id.clone(),
-        }
     }
 
     pub(crate) fn remove_all(&mut self) -> Vec<ConnectionId> {
@@ -261,6 +304,8 @@ impl Connections {
             return Left::Nothing;
         }
         self.methods.retain(|method| method.id != *id);
+        self.tries_others &= self.has_others();
+        self.tries_relay &= self.has_relay();
         if self.current == *id {
             self.current = self.methods[0].id.clone();
         }

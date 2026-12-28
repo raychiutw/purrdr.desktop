@@ -1,12 +1,15 @@
 use std::sync::{Arc, Weak};
+use std::time::Duration;
 
 use purrdr_relay_client as relay;
 use relay::{Connection, ConversationId, RequestChange};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
+use tokio::time::Instant;
 
+use crate::backup::{Backup, Happened, Next};
 use crate::cause::Cause;
 use crate::chats::keep_last_messages;
-use crate::connections::{Connections, Left, SignInKey};
+use crate::connections::{ConnectionId, Connections, Left, SignInKey};
 use crate::conversation::Change;
 use crate::requests::Abilities;
 use crate::runner::{Errand, Hold, HostErrand, Work};
@@ -25,6 +28,7 @@ struct Kept {
     id: HostId,
     name: String,
     connections: Connections,
+    backup: Backup,
     service: Option<HostServiceId>,
     chats: Option<Vec<relay::Chat>>,
     abilities: Option<Abilities>,
@@ -78,7 +82,7 @@ pub(crate) struct Access<'a> {
 pub(crate) struct NotKept;
 
 pub(crate) enum Heard {
-    Status,
+    Status(Option<Work>),
     Chats,
     Conversation(ConversationId, Result<Change, Cause>),
     Request(RequestChange),
@@ -101,12 +105,13 @@ impl Hosts {
             service,
             ..
         } = host;
-        let key = connections.key(&id);
-        let (watching, work) = self.watch(key, None, Waiting::First);
+        let key = SignInKey::of(&id, connections.current());
+        let (watching, work) = self.watch(key, None, Waiting::First, Duration::ZERO);
         self.kept.push(Kept {
             id,
             name,
             connections,
+            backup: Backup::default(),
             service,
             chats: None,
             abilities: None,
@@ -145,22 +150,54 @@ impl Hosts {
         }
         if matches!(host.stage, Stage::NotRemoved) {
             host.connections.switch_to(&key.connection);
+            host.backup.start_over();
         }
-        if host.connections.current().id != key.connection {
-            return Ok(None);
+        host.backup.is_fixed(&key.connection);
+        if host.key() != *key {
+            return Ok(self.look_again(&key.host));
         }
         Ok(self.watch_again(&key.host, Waiting::First, |_| true))
     }
 
-    pub fn try_again(&mut self, host: &HostId) -> Option<Work> {
-        self.watch_again(host, Waiting::Again, |host| {
-            matches!(
-                host.status(),
-                HostStatus::Troubled(_)
-                    | HostStatus::CredentialsUnreadable
-                    | HostStatus::CredentialsMissing
-            )
-        })
+    pub fn try_again(&mut self, id: &HostId) -> Option<Work> {
+        let host = self.host_mut(id)?;
+        let is_troubled = matches!(
+            host.status(),
+            HostStatus::Troubled(_)
+                | HostStatus::CredentialsUnreadable
+                | HostStatus::CredentialsMissing
+        );
+        if is_troubled {
+            host.backup.start_over();
+        }
+        self.watch_again(id, Waiting::Again, |_| is_troubled)
+    }
+
+    pub fn switch_back(&mut self, id: &HostId) -> Option<Work> {
+        let host = self.host_mut(id)?;
+        host.watching()?;
+        let was = host.key();
+        host.backup.go_back(&host.connections);
+        let has_moved = host.key() != was;
+        self.watch_again(id, Waiting::First, |_| has_moved)
+    }
+
+    pub fn resume(&mut self, key: &SignInKey) -> Option<Work> {
+        let host = self.host_mut(&key.host)?;
+        host.backup.is_fixed(&key.connection);
+        self.look_again(&key.host)
+    }
+
+    pub fn look_again(&mut self, id: &HostId) -> Option<Work> {
+        let host = self.host_mut(id)?;
+        let is_stuck = host.connections.tries_others()
+            && host
+                .watching()
+                .is_some_and(|watching| watching.link.connection().is_none());
+        if is_stuck {
+            host.backup.begin(&host.connections);
+        }
+        self.watch_again(id, Waiting::Again, |_| is_stuck)
     }
 
     pub fn remove(&mut self, id: &HostId) -> Option<Vec<Work>> {
@@ -196,9 +233,18 @@ impl Hosts {
     pub fn change_connections(&mut self, id: &HostId, changed: Connections) -> Option<Work> {
         let host = self.host_mut(id)?;
         let was = host.key();
-        host.connections = changed;
-        let has_moved = host.key() != was;
-        self.watch_again(id, Waiting::First, |_| has_moved)
+        let before = std::mem::replace(&mut host.connections, changed);
+        host.backup.fit(&before, &host.connections);
+        let may_try_more =
+            |connections: &Connections| (connections.tries_others(), connections.tries_relay());
+        let tries_more = may_try_more(&host.connections) != may_try_more(&before);
+        if host.key() != was {
+            return self.watch_again(id, Waiting::First, |_| true);
+        }
+        if tries_more {
+            return self.look_again(id);
+        }
+        None
     }
 
     pub fn removed(&mut self, key: &SignInKey, is_erased: bool) -> Option<Host> {
@@ -215,7 +261,13 @@ impl Hosts {
         None
     }
 
-    pub fn heard(&mut self, id: &HostId, generation: u64, news: News) -> Option<Heard> {
+    pub fn heard(
+        &mut self,
+        id: &HostId,
+        generation: u64,
+        now: Instant,
+        news: News,
+    ) -> Option<Heard> {
         let host = self.host_mut(id)?;
         let Stage::Watched(watching) = &mut host.stage else {
             return None;
@@ -223,21 +275,55 @@ impl Hosts {
         if watching.generation != generation {
             return None;
         }
-        match news {
-            News::SignedOut(why) => watching.link = Link::SignedOut(why),
+        let happened = match news {
+            News::SignedOut(why) => {
+                watching.link = Link::SignedOut(why);
+                Some(Happened::Failed(watching.link.status()))
+            }
             News::Reached {
                 connection,
                 read_only,
                 abilities,
                 service,
             } => {
-                host.service = service.or(host.service.take());
-                host.abilities = Some(abilities);
-                watching.read_only = read_only;
-                watching.link = Link::Listing(connection, watching.link.waiting());
+                if host.backup.is_instead() && host.service.is_some() && host.service != service {
+                    let trouble = HostTrouble::DifferentHost;
+                    watching.hang_up();
+                    watching.link = Link::Waiting(Waiting::After(trouble));
+                    Some(Happened::Failed(HostStatus::Troubled(trouble)))
+                } else {
+                    if !host.backup.is_instead() {
+                        host.service = service.or(host.service.take());
+                    }
+                    host.abilities = Some(abilities);
+                    watching.read_only = read_only;
+                    watching.link = Link::Listing(connection, watching.link.waiting());
+                    Some(Happened::Connected)
+                }
             }
-            News::Standing(standing) => watching.link.stands(standing),
-            News::Ended(trouble) => watching.link = Link::Waiting(Waiting::After(trouble)),
+            News::Standing(standing) => {
+                watching.link.stands(standing);
+                match standing {
+                    Standing::Lost(Some(trouble)) if trouble.is_a_limit() => {
+                        Some(Happened::Failed(HostStatus::Troubled(trouble)))
+                    }
+                    Standing::Lost(_) => Some(Happened::Dropped),
+                    Standing::Ready | Standing::Refused(_) => None,
+                }
+            }
+            News::Ended(trouble) => {
+                watching.link = Link::Waiting(Waiting::After(trouble));
+                Some(Happened::Failed(HostStatus::Troubled(trouble)))
+            }
+            News::TakesLong => {
+                let why = match watching.link.status() {
+                    HostStatus::Troubled(trouble) => trouble,
+                    _ => HostTrouble::Unknown,
+                };
+                let happened = Happened::TookLong(HostStatus::Troubled(why));
+                let work = self.goes_on(id, happened, now)?;
+                return Some(Heard::Status(Some(work)));
+            }
             News::Chats(mut chats) => {
                 keep_last_messages(&mut chats, host.chats.as_deref().unwrap_or_default());
                 host.chats = Some(chats);
@@ -248,8 +334,22 @@ impl Hosts {
                 return is_wanted.then_some(Heard::Conversation(id, change));
             }
             News::Request(change) => return Some(Heard::Request(change)),
-        }
-        Some(Heard::Status)
+        };
+        let work = happened.and_then(|happened| self.goes_on(id, happened, now));
+        Some(Heard::Status(work))
+    }
+
+    fn goes_on(&mut self, id: &HostId, happened: Happened, now: Instant) -> Option<Work> {
+        let host = self.host_mut(id)?;
+        let Next::Try { after } = host.backup.happened(happened, now, &host.connections) else {
+            return None;
+        };
+        let waiting = match (happened, host.status()) {
+            (Happened::Dropped, _) => Waiting::Again,
+            (_, HostStatus::Troubled(trouble)) => Waiting::After(trouble),
+            _ => Waiting::Again,
+        };
+        self.watch_after(id, waiting, after)
     }
 
     pub fn chats(&self) -> impl Iterator<Item = (Host, &[relay::Chat])> {
@@ -357,13 +457,17 @@ impl Hosts {
         waiting: Waiting,
         may: impl FnOnce(&Kept) -> bool,
     ) -> Option<Work> {
-        let index = self.kept.iter().position(|kept| kept.id == *id)?;
-        if !may(&self.kept[index]) {
+        if !may(self.host(id)?) {
             return None;
         }
+        self.watch_after(id, waiting, Duration::ZERO)
+    }
+
+    fn watch_after(&mut self, id: &HostId, waiting: Waiting, after: Duration) -> Option<Work> {
+        let index = self.kept.iter().position(|kept| kept.id == *id)?;
         let reading = self.kept[index].reading.clone();
         let key = self.kept[index].key();
-        let (watching, work) = self.watch(key, reading, waiting);
+        let (watching, work) = self.watch(key, reading, waiting, after);
         self.kept[index].stage = Stage::Watched(watching);
         Some(work)
     }
@@ -373,12 +477,14 @@ impl Hosts {
         key: SignInKey,
         reading: Option<ConversationId>,
         waiting: Waiting,
+        after: Duration,
     ) -> (Watching, Work) {
         self.generation += 1;
         let (asks, asked) = unbounded_channel();
         let to_watch = ToWatch {
             key,
             generation: self.generation,
+            after,
             reading,
             asked,
         };
@@ -403,9 +509,19 @@ impl Hosts {
     }
 }
 
+impl Watching {
+    fn hang_up(&mut self) {
+        self.generation = 0;
+        self._stops_when_dropped = Hold::new();
+    }
+}
+
 impl Kept {
     fn key(&self) -> SignInKey {
-        self.connections.key(&self.id)
+        SignInKey {
+            host: self.id.clone(),
+            connection: self.backup.in_use(&self.connections).clone(),
+        }
     }
 
     fn shown(&self) -> Host {
@@ -415,8 +531,16 @@ impl Kept {
             status: self.status(),
             connections: self.connections.clone(),
             service: self.service.clone(),
+            troubles: self.backup.troubles(),
+            instead: self.instead().cloned(),
             chats_known: self.chats.is_some(),
         }
+    }
+
+    fn instead(&self) -> Option<&ConnectionId> {
+        let connected = self.watching()?.link.connection().is_some();
+        let is_instead = connected && self.backup.is_instead();
+        is_instead.then(|| self.backup.in_use(&self.connections))
     }
 
     fn status(&self) -> HostStatus {
@@ -593,7 +717,7 @@ mod tests {
                 abilities: Abilities::default(),
                 service: service.map(|service| HostServiceId::new(service.into())),
             };
-            assert!(hosts.heard(&id, 1, news).is_some());
+            assert!(hosts.heard(&id, 1, Instant::now(), news).is_some());
             hosts.shown()[0].service.clone()
         };
         assert_eq!(reaches(None), None);

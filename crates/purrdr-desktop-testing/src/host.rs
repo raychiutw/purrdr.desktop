@@ -736,6 +736,9 @@ impl Connector for Relay {
             match place {
                 Place::Https(server) => {
                     let host = self.host_at(&server).ok_or(Error::HostUnreachable)?;
+                    if host.says_nothing_at(&server) {
+                        return std::future::pending().await;
+                    }
                     host.opens_over_https(&server, token)
                 }
                 Place::Ssh(place) => self.ssh.opens(&place, token),

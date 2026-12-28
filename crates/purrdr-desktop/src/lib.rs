@@ -3,6 +3,7 @@ mod add_ssh;
 mod app;
 mod approval_card;
 mod assets;
+mod backup;
 mod chat_list;
 mod commands;
 mod composer;
