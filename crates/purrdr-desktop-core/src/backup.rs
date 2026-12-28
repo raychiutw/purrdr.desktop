@@ -128,11 +128,6 @@ impl Backup {
                 }))
     }
 
-    pub fn was_unreadable(&self, connections: &Connections) -> bool {
-        let known = self.known(self.in_use(connections));
-        known.is_some_and(|known| known.why == HostStatus::CredentialsUnreadable)
-    }
-
     pub fn troubles(&self) -> Vec<MethodTrouble> {
         let known = self.troubles.iter();
         known

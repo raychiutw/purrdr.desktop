@@ -32,14 +32,14 @@ pub(crate) struct SystemSecretStore;
 
 impl SecretStore for SystemSecretStore {
     fn save(&self, name: &str, secret: &[u8]) -> Result<(), SecretStoreFailed> {
-        let _asking = may_ask();
+        let _turn = turn_to_ask();
         entry(name)?
             .set_secret(secret)
             .map_err(|_| SecretStoreFailed)
     }
 
     fn load(&self, name: &str) -> Result<Option<Vec<u8>>, SecretStoreFailed> {
-        let _asking = may_ask();
+        let _turn = turn_to_ask();
         read(name)
     }
 
@@ -48,7 +48,7 @@ impl SecretStore for SystemSecretStore {
     }
 
     fn delete(&self, name: &str) -> Result<(), SecretStoreFailed> {
-        let _asking = may_ask();
+        let _turn = turn_to_ask();
         match entry(name)?.delete_credential() {
             Ok(()) | Err(Error::NoEntry) => Ok(()),
             Err(_) => Err(SecretStoreFailed),
@@ -68,7 +68,7 @@ fn read(name: &str) -> Result<Option<Vec<u8>>, SecretStoreFailed> {
 static MAY_ASK: RwLock<()> = RwLock::new(());
 
 #[cfg(target_os = "macos")]
-fn may_ask() -> impl Drop {
+fn turn_to_ask() -> impl Drop {
     MAY_ASK.read().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -85,7 +85,7 @@ fn quietly<T>(
 }
 
 #[cfg(target_os = "linux")]
-fn may_ask() {}
+fn turn_to_ask() {}
 
 #[cfg(target_os = "linux")]
 fn quietly<T>(
@@ -103,7 +103,7 @@ fn quietly<T>(
 }
 
 #[cfg(target_os = "windows")]
-fn may_ask() {}
+fn turn_to_ask() {}
 
 #[cfg(target_os = "windows")]
 fn quietly<T>(

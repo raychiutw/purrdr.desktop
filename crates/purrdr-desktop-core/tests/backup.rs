@@ -505,19 +505,25 @@ fn secret_of(running: &Running, method: usize) -> String {
     names.next().expect("登入資料")
 }
 
+fn goes_around(running: &mut Running) {
+    for _ in 0..180 {
+        running.wait(10);
+    }
+}
+
 #[test]
 fn a_locked_password_storage_does_not_keep_the_host_away_after_unlocking() {
     let (mut running, _studio) = with_four();
     try_others(&mut running, true);
     let secrets = running.computer.secrets.clone();
     secrets.cannot_load.store(true, SeqCst);
+    let before = secrets.times_loaded();
     let mut running = running.reopen();
     assert_eq!(running.status(), HostStatus::CredentialsUnreadable);
-    assert_eq!(secrets.times_asked(), 3);
-    running.wait(60 * 60);
-    assert_eq!(secrets.times_asked(), 3);
-    let looked = secrets.times_looked();
-    assert!((60..=400).contains(&looked), "{looked}");
+    goes_around(&mut running);
+    assert_eq!(secrets.times_loaded() - before, 3);
+    let looked = secrets.times_loaded_quietly();
+    assert!((30..=200).contains(&looked), "{looked}");
 
     secrets.cannot_load.store(false, SeqCst);
     running.wait(60);
@@ -539,7 +545,6 @@ fn a_locked_one_is_tried_again_when_the_others_cannot_be_reached() {
     let mut running = running.reopen();
     running.wait(10 * 60);
     assert_eq!(studio.lines(), 0);
-    assert_eq!(secrets.times_asked(), 1);
     let unreadable = HostStatus::CredentialsUnreadable;
     assert_eq!(
         trouble(&running, AT_HOME),
@@ -550,4 +555,27 @@ fn a_locked_one_is_tried_again_when_the_others_cannot_be_reached() {
     running.wait(3 * 60);
     assert_eq!(running.status(), HostStatus::Connected);
     assert_eq!((instead(&running), current(&running)), (None, AT_HOME));
+}
+
+#[test]
+fn going_around_the_methods_may_ask_me_only_once_for_each() {
+    let (mut running, studio) = with_four();
+    try_others(&mut running, true);
+    let secrets = running.computer.secrets.clone();
+    studio.goes_offline();
+    for address in [HOME, AWAY] {
+        studio.is_reachable_at(address, false);
+    }
+    let unreachable = Error::SshUnreachable;
+    running.computer.ssh().refuses(Some(unreachable));
+    let before = secrets.times_loaded();
+    let mut running = running.reopen();
+    goes_around(&mut running);
+    assert_eq!(studio.lines(), 0);
+    assert_eq!(secrets.times_loaded() - before, 3);
+    assert!(secrets.times_loaded_quietly() > 3);
+
+    running.apply(Action::TryHostAgain(host(&running)));
+    goes_around(&mut running);
+    assert_eq!(secrets.times_loaded() - before, 6);
 }

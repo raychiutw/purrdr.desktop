@@ -1612,8 +1612,8 @@ texts! {
         zh_hant: "還沒有主機。",
     }
     CredentialsUnreadable {
-        en: "Can't read the sign-in for this host. Unlock your system's password storage, then try again.",
-        zh_hant: "讀不到這台主機的登入資料。請解鎖系統的密碼儲存區，再試一次。",
+        en: "Can't read the sign-in for this host. Unlock your system's password storage and Purrdr will try again.",
+        zh_hant: "讀不到這台主機的登入資料。請解鎖系統的密碼儲存區，Purrdr 會自動再試。",
     }
     CredentialsMissing {
         en: "The sign-in for this host is gone. Remove the host, then add it again.",

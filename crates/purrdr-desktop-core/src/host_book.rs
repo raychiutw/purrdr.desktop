@@ -40,6 +40,7 @@ struct Kept {
     reading: Option<ConversationId>,
     errands: Hold,
     batch: u64,
+    asked_about: Vec<ConnectionId>,
     stage: Stage,
 }
 
@@ -112,6 +113,7 @@ impl Hosts {
             ..
         } = host;
         let key = SignInKey::of(&id, connections.current());
+        let asked_about = vec![key.connection.clone()];
         let (watching, work) =
             self.watch(key, None, Waiting::First, Duration::ZERO, Asking::IfNeeded);
         self.kept.push(Kept {
@@ -126,6 +128,7 @@ impl Hosts {
             reading: None,
             errands: Hold::new(),
             batch: 0,
+            asked_about,
             stage: Stage::Watched(watching),
         });
         work
@@ -303,7 +306,7 @@ impl Hosts {
                 watching.link = Link::SignedOut(why);
                 Some(Happened::Failed(watching.link.status()))
             }
-            News::SignedIn => {
+            News::CredentialsRead => {
                 watching.link = Link::Waiting(Waiting::Again);
                 None
             }
@@ -505,16 +508,19 @@ impl Hosts {
         waiting: Waiting,
         may: impl FnOnce(&Kept) -> bool,
     ) -> Option<Work> {
-        if !may(self.host(id)?) {
+        let host = self.host_mut(id)?;
+        if !may(host) {
             return None;
         }
+        host.asked_about.clear();
         self.watch_after(id, waiting, Duration::ZERO)
     }
 
     fn watch_after(&mut self, id: &HostId, waiting: Waiting, after: Duration) -> Option<Work> {
         let index = self.kept.iter().position(|kept| kept.id == *id)?;
-        let reading = self.kept[index].reading.clone();
-        let (key, asking) = (self.kept[index].key(), self.kept[index].asking());
+        let host = &mut self.kept[index];
+        let (key, reading) = (host.key(), host.reading.clone());
+        let asking = host.asking_about(&key.connection);
         let (watching, work) = self.watch(key, reading, waiting, after, asking);
         self.kept[index].stage = Stage::Watched(watching);
         Some(work)
@@ -574,12 +580,12 @@ impl Kept {
         }
     }
 
-    fn asking(&self) -> Asking {
-        if self.backup.was_unreadable(&self.connections) {
-            Asking::Never
-        } else {
-            Asking::IfNeeded
+    fn asking_about(&mut self, connection: &ConnectionId) -> Asking {
+        if self.asked_about.contains(connection) {
+            return Asking::Never;
         }
+        self.asked_about.push(connection.clone());
+        Asking::IfNeeded
     }
 
     fn shown(&self) -> Host {

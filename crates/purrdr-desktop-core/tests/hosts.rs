@@ -321,18 +321,18 @@ fn unlocking_the_password_storage_connects_the_host_by_itself() {
 fn a_locked_password_storage_asks_me_only_once_and_is_looked_at_ever_less_often() {
     let mut running = locked();
     let secrets = running.computer.secrets.clone();
-    assert_eq!(secrets.times_asked(), 1);
+    let asked = secrets.times_loaded();
     running.wait(60);
-    let first_minute = secrets.times_looked();
+    let first_minute = secrets.times_loaded_quietly();
     assert!((3..=4).contains(&first_minute), "{first_minute}");
     running.wait(60 * 60);
-    let in_an_hour = secrets.times_looked() - first_minute;
+    let in_an_hour = secrets.times_loaded_quietly() - first_minute;
     assert!((55..=61).contains(&in_an_hour), "{in_an_hour}");
-    assert_eq!(secrets.times_asked(), 1);
+    assert_eq!(secrets.times_loaded(), asked);
 
     let host = running.state().hosts[0].id.clone();
     running.apply(Action::TryHostAgain(host));
-    assert_eq!(secrets.times_asked(), 2);
+    assert_eq!(secrets.times_loaded(), asked + 1);
 }
 
 #[test]
@@ -342,10 +342,10 @@ fn nothing_is_looked_for_once_the_host_is_gone_or_purrdr_has_quit() {
     running.wait(60);
     running.remove_first();
     assert!(running.names().is_empty());
-    let looked = secrets.times_looked();
+    let looked = secrets.times_loaded_quietly();
     assert!(looked > 0);
     running.wait(10 * 60);
-    assert_eq!(secrets.times_looked(), looked);
+    assert_eq!(secrets.times_loaded_quietly(), looked);
 
     let mut running = locked();
     running.wait(60);
@@ -354,10 +354,10 @@ fn nothing_is_looked_for_once_the_host_is_gone_or_purrdr_has_quit() {
     } = running;
     drop(desktop);
     computer.settle();
-    let looked = computer.secrets.times_looked();
+    let looked = computer.secrets.times_loaded_quietly();
     assert!(looked > 0);
     computer.wait(Duration::from_secs(10 * 60));
-    assert_eq!(computer.secrets.times_looked(), looked);
+    assert_eq!(computer.secrets.times_loaded_quietly(), looked);
 }
 
 #[test]

@@ -25,7 +25,7 @@ const PATIENCE: Duration = Duration::from_secs(15);
 
 pub(crate) enum News {
     SignedOut(SignedOut),
-    SignedIn,
+    CredentialsRead,
     Reached {
         connection: Weak<Connection>,
         read_only: bool,
@@ -159,7 +159,7 @@ impl Reach {
             wait = (wait * 2).min(LONGEST_RETRY);
             credentials = self.load(key, Asking::Never).await;
             if matches!(credentials, Ok(Some(_))) {
-                teller.tell(News::SignedIn);
+                teller.tell(News::CredentialsRead);
             }
         }
         credentials.ok().flatten()
