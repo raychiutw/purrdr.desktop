@@ -176,6 +176,11 @@ fn kind_choice(
             Text::WhenAnAgentNeedsYou,
         ),
         NotificationKind::Done => ("notify-when-done", Text::Done, Text::WhenAnAgentIsDone),
+        NotificationKind::HostOffline => (
+            "notify-when-offline",
+            Text::HostOfflineAndBack,
+            Text::WhenAHostIsOffline,
+        ),
     };
     let host_id = host.id.clone();
     Checkbox::new((id, index))

@@ -21,16 +21,25 @@ pub trait LoginItem {
 }
 
 #[derive(Clone)]
-pub struct LoginItemNews(Sender<LoginItemStatus>);
+pub struct LoginItemNews(Sender<LoginItemAnswer>);
+
+pub(crate) enum LoginItemAnswer {
+    Found(LoginItemStatus),
+    Turned(LoginItemStatus),
+}
 
 impl LoginItemNews {
-    pub(crate) fn new() -> (Self, Receiver<LoginItemStatus>) {
+    pub(crate) fn new() -> (Self, Receiver<LoginItemAnswer>) {
         let (news, learned) = unbounded();
         (Self(news), learned)
     }
 
-    pub fn tell(&self, status: LoginItemStatus) {
-        self.0.try_send(status).ok();
+    pub fn found(&self, status: LoginItemStatus) {
+        self.0.try_send(LoginItemAnswer::Found(status)).ok();
+    }
+
+    pub fn turned(&self, status: LoginItemStatus) {
+        self.0.try_send(LoginItemAnswer::Turned(status)).ok();
     }
 }
 
@@ -41,10 +50,11 @@ enum Errand {
 
 #[derive(Default)]
 struct SystemLoginItem {
+    news: OnceCell<LoginItemNews>,
     errands: OnceCell<mpsc::Sender<Errand>>,
 }
 
-pub(crate) fn system() -> Rc<dyn LoginItem> {
+pub fn system_login_item() -> Rc<dyn LoginItem> {
     Rc::new(SystemLoginItem::default())
 }
 
@@ -53,24 +63,24 @@ pub(crate) fn opened_at_login() -> bool {
 }
 
 impl SystemLoginItem {
-    fn send(&self, errand: Errand) {
-        if let Some(errands) = self.errands.get() {
-            errands.send(errand).ok();
-        }
+    fn send(&self, errand: Errand) -> bool {
+        let errands = self.errands.get();
+        errands.is_some_and(|errands| errands.send(errand).is_ok())
     }
 }
 
 impl LoginItem for SystemLoginItem {
     fn listen(&self, news: LoginItemNews) {
+        self.news.set(news.clone()).ok();
         let item = startup::Item::new();
         let (errands, waiting) = mpsc::channel();
         let worker = thread::Builder::new().name("login-item".into());
         let worker = worker.spawn(move || {
             for errand in waiting {
-                news.tell(match errand {
-                    Errand::LookUp => item.status(),
-                    Errand::Turn(on) => turn(&item, on),
-                });
+                match errand {
+                    Errand::LookUp => news.found(item.status()),
+                    Errand::Turn(on) => news.turned(turn(&item, on)),
+                }
             }
         });
         match worker {
@@ -84,7 +94,11 @@ impl LoginItem for SystemLoginItem {
     }
 
     fn turn(&self, on: bool) {
-        self.send(Errand::Turn(on));
+        if !self.send(Errand::Turn(on))
+            && let Some(news) = self.news.get()
+        {
+            news.turned(LoginItemStatus::NotAdded);
+        }
     }
 }
 

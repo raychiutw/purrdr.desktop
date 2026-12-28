@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext};
-use purrdr_desktop::{Opening, System, TrayPresence, reopen, start_as};
+use purrdr_desktop::{LoginItem as _, Opening, System, TrayPresence, reopen, start_as};
 use purrdr_desktop_core::LoginItemStatus;
 use purrdr_desktop_testing::Computer;
 use support::{Notices, Screen, Startup, TrayArea, pair, strike};
@@ -274,4 +274,46 @@ fn a_window_i_opened_while_waiting_stays_the_only_one(cx: &mut TestAppContext) {
     assert_eq!(opened.len(), 1);
     after(60., cx);
     assert_eq!(cx.windows(), opened);
+}
+
+#[gpui_kit::test]
+fn a_slow_system_does_not_hold_the_switch_back(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    screen.startup.is_slow();
+    let settings = open_page(&mut screen);
+    for on in [true, false] {
+        screen.click(settings, "open-at-login");
+        assert_eq!(is_on(&mut screen, settings, "open-at-login"), on);
+    }
+    assert_eq!(screen.startup.changes(), [true, false]);
+}
+
+#[gpui_kit::test]
+fn an_older_answer_does_not_undo_my_choice(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    screen.startup.is_slow();
+    let settings = open_page(&mut screen);
+    screen.startup.refuses_with(Some(LoginItemStatus::NotAdded));
+    screen.click(settings, "open-at-login");
+    screen.startup.look_up();
+    screen.settle();
+    assert!(is_on(&mut screen, settings, "open-at-login"));
+
+    screen.startup.answers();
+    screen.settle();
+    assert!(!is_on(&mut screen, settings, "open-at-login"));
+    assert!(screen.shows(settings, NOT_ADDED));
+
+    screen.startup.refuses_with(None);
+    screen.click(settings, "open-at-login");
+    screen.click(settings, "open-at-login");
+    screen.startup.becomes(LoginItemStatus::On);
+    screen.startup.answers();
+    screen.settle();
+    assert!(!is_on(&mut screen, settings, "open-at-login"));
+    screen.startup.becomes(LoginItemStatus::Off);
+    screen.startup.answers();
+    screen.startup.becomes(LoginItemStatus::On);
+    look_again(&mut screen, settings);
+    assert!(is_on(&mut screen, settings, "open-at-login"));
 }

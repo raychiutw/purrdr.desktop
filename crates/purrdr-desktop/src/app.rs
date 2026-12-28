@@ -10,16 +10,16 @@ use gpui_kit::{
     WindowOptions, px, size,
 };
 use purrdr_desktop_core::{
-    Action, AddingHost, ChatKey, Columns, Desktop, HostId, Language, Notification, OpenedAgain,
-    Place, SettingsPage, State, Step, Text, WindowPlacement,
+    Action, AddingHost, ChatKey, Columns, Desktop, HostId, Language, LoginItemStatus, Notification,
+    NotificationTag, OpenedAgain, Place, SettingsPage, State, Step, Text, WindowPlacement,
 };
 
 use crate::commands::{self, Chats, InFront, Now, OpenHosts};
 use crate::conversation_view::ConversationView;
 use crate::keys::{self, LatestMessage, PageDown, PageUp};
-use crate::login_item::{self, LoginItem, LoginItemNews};
+use crate::login_item::{self, LoginItem, LoginItemAnswer, LoginItemNews};
 use crate::main_window::MainWindow;
-use crate::notifier::{self, Clicks, Notifier, Permissions};
+use crate::notifier::{Clicks, Notifier, Permissions};
 use crate::parts::{Words, window_options};
 use crate::settings_window::SettingsWindow;
 use crate::system::{self, System, habits};
@@ -51,8 +51,10 @@ struct Shell {
     desktop: Entity<Desktop>,
     notifier: Rc<dyn Notifier>,
     login_item: Rc<dyn LoginItem>,
+    unanswered_turns: usize,
     main: Option<AnyWindowHandle>,
     opens_main: bool,
+    then_opens_settings: bool,
     looked_at: Option<Columns>,
     view: Option<WeakEntity<MainWindow>>,
     settings: Option<AnyWindowHandle>,
@@ -69,18 +71,6 @@ struct Shell {
 }
 
 impl Global for Shell {}
-
-pub fn start(opening: Opening, desktop: Desktop, cx: &mut App) {
-    start_as(
-        System::CURRENT,
-        opening,
-        desktop,
-        notifier::system(),
-        tray::system(),
-        login_item::system(),
-        cx,
-    );
-}
 
 pub fn start_as(
     system: System,
@@ -101,8 +91,10 @@ pub fn start_as(
         desktop: desktop.clone(),
         notifier: notifier.clone(),
         login_item: login_item.clone(),
+        unanswered_turns: 0,
         main: None,
         opens_main: false,
+        then_opens_settings: false,
         looked_at: None,
         view: None,
         settings: None,
@@ -165,10 +157,7 @@ fn follow(notifier: &dyn Notifier, cx: &mut App) {
     .detach();
     cx.spawn(async move |cx| {
         while let Ok(tag) = clicked.recv().await {
-            cx.update(|cx| {
-                apply(Action::OpenNotification(tag), cx);
-                come_forward(cx);
-            });
+            cx.update(|cx| open_notification(tag, cx));
         }
     })
     .detach();
@@ -178,15 +167,51 @@ fn follow_login_item(login_item: &dyn LoginItem, cx: &mut App) {
     let (news, learned) = LoginItemNews::new();
     login_item.listen(news);
     cx.spawn(async move |cx| {
-        while let Ok(status) = learned.recv().await {
-            cx.update(|cx| apply(Action::LearnLoginItem(status), cx));
+        while let Ok(answer) = learned.recv().await {
+            cx.update(|cx| learn_login_item(answer, cx));
         }
     })
     .detach();
 }
 
-pub fn open_at_login(on: bool, cx: &App) {
-    cx.global::<Shell>().login_item.turn(on);
+fn learn_login_item(answer: LoginItemAnswer, cx: &mut App) {
+    let unanswered = &mut cx.global_mut::<Shell>().unanswered_turns;
+    let status = match answer {
+        LoginItemAnswer::Found(status) => status,
+        LoginItemAnswer::Turned(status) => {
+            *unanswered -= 1;
+            status
+        }
+    };
+    if *unanswered == 0 {
+        apply(Action::LearnLoginItem(status), cx);
+    }
+}
+
+pub fn open_at_login(on: bool, cx: &mut App) {
+    let wanted = if on {
+        LoginItemStatus::On
+    } else {
+        LoginItemStatus::Off
+    };
+    apply_later(Action::LearnLoginItem(wanted), cx);
+    let shell = cx.global_mut::<Shell>();
+    shell.unanswered_turns += 1;
+    shell.login_item.turn(on);
+}
+
+fn open_notification(tag: NotificationTag, cx: &mut App) {
+    let shell = cx.global::<Shell>();
+    let is_about_host = shell.desktop.read(cx).state().host_of(&tag).is_some();
+    let has_main = shell.main.is_some();
+    apply(Action::OpenNotification(tag), cx);
+    if is_about_host && has_main {
+        open_settings(cx);
+        cx.activate(true);
+    } else {
+        cx.global_mut::<Shell>().then_opens_settings = is_about_host;
+        come_forward(cx);
+    }
 }
 
 fn listen_to_tray(tray: &dyn Tray, cx: &mut App) {
@@ -676,7 +701,11 @@ fn open_main_window(cx: &mut App) {
             let shell = cx.global_mut::<Shell>();
             shell.main = Some(window.into());
             shell.opens_main = false;
+            let opens_settings = std::mem::take(&mut shell.then_opens_settings);
             show_menus(cx);
+            if opens_settings {
+                open_settings(cx);
+            }
         }),
         Err(error) => {
             eprintln!("Purrdr 開不了視窗:{error}");

@@ -66,7 +66,7 @@ struct SystemNotifier {
     errands: OnceCell<mpsc::Sender<Errand>>,
 }
 
-pub(crate) fn system() -> Rc<dyn Notifier> {
+pub fn system_notifier() -> Rc<dyn Notifier> {
     Rc::new(SystemNotifier::default())
 }
 

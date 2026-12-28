@@ -289,6 +289,7 @@ struct Registered {
     news: Option<LoginItemNews>,
     status: LoginItemStatus,
     refusal: Option<LoginItemStatus>,
+    is_slow: bool,
     changes: Vec<bool>,
 }
 
@@ -301,17 +302,24 @@ impl Startup {
         self.0.borrow_mut().refusal = refusal;
     }
 
+    pub fn is_slow(&self) {
+        self.0.borrow_mut().is_slow = true;
+    }
+
     pub fn changes(&self) -> Vec<bool> {
         self.0.borrow().changes.clone()
     }
 
-    fn tell(&self, status: LoginItemStatus) {
-        self.0
-            .borrow()
-            .news
-            .as_ref()
-            .expect("有人在聽")
-            .tell(status);
+    fn news(&self) -> LoginItemNews {
+        self.0.borrow().news.clone().expect("有人在聽")
+    }
+
+    pub fn answers(&self) {
+        let (refusal, status) = {
+            let registered = self.0.borrow();
+            (registered.refusal, registered.status)
+        };
+        self.news().turned(refusal.unwrap_or(status));
     }
 }
 
@@ -322,21 +330,24 @@ impl LoginItem for Startup {
 
     fn look_up(&self) {
         let status = self.0.borrow().status;
-        self.tell(status);
+        self.news().found(status);
     }
 
     fn turn(&self, on: bool) {
-        self.0.borrow_mut().changes.push(on);
-        let refusal = self.0.borrow().refusal;
-        if refusal.is_none() {
-            self.becomes(if on {
+        let mut registered = self.0.borrow_mut();
+        registered.changes.push(on);
+        let is_slow = registered.is_slow;
+        if registered.refusal.is_none() {
+            registered.status = if on {
                 LoginItemStatus::On
             } else {
                 LoginItemStatus::Off
-            });
+            };
         }
-        let status = self.0.borrow().status;
-        self.tell(refusal.unwrap_or(status));
+        drop(registered);
+        if !is_slow {
+            self.answers();
+        }
     }
 }
 

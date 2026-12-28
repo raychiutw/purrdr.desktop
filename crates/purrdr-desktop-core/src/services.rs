@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::io;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::SystemTime;
 
 use purrdr_relay_client::{Client, Credentials, HostInstallation, SshSettings};
 use tokio::runtime::{Builder, Handle, Runtime};
@@ -9,6 +10,7 @@ use tokio::sync::{Mutex as Turn, OwnedMutexGuard, mpsc};
 use tokio::task::spawn_blocking;
 use tokio::time::Instant;
 
+use crate::absences::ToCount;
 use crate::adding::{Attempt, Progress};
 use crate::connections::SignInKey;
 use crate::hosts::HostId;
@@ -23,9 +25,12 @@ const UNNAMED_COMPUTER: &str = "Computer";
 const WORKERS: usize = 2;
 const SSH_HOST_KEYS: &str = "ssh_known_hosts";
 
+pub(crate) type Clock = Arc<dyn Fn() -> SystemTime + Send + Sync>;
+
 pub struct Services {
     pub(crate) handle: Handle,
     pub(crate) reach: Reach,
+    pub(crate) clock: Clock,
     runtime: Option<Runtime>,
 }
 
@@ -78,8 +83,14 @@ impl Services {
                 device_name: device_name.into(),
                 turns: Arc::default(),
             },
+            clock: Arc::new(SystemTime::now),
             runtime: None,
         }
+    }
+
+    pub fn with_clock(mut self, clock: impl Fn() -> SystemTime + Send + Sync + 'static) -> Self {
+        self.clock = Arc::new(clock);
+        self
     }
 }
 
@@ -109,6 +120,7 @@ pub(crate) enum Event {
     SettingsWritten,
     Terminal(u64, TerminalNews),
     Request(RequestNews),
+    AbsenceCounted(ToCount),
     Finished(HostId, u64, Done),
 }
 
