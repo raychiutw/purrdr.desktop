@@ -210,15 +210,15 @@ fn a_change_that_cannot_be_saved_is_told_and_not_shown(cx: &mut TestAppContext) 
     screen.computer.wait(std::time::Duration::from_secs(1));
     fs::remove_file(&file).expect("設定檔");
     fs::create_dir(&file).expect("擋住設定檔");
-    screen.click_label(settings, &format!("Use {SSH}"));
+    screen.click_label(settings, &format!("Use {HOME}"));
     assert!(screen.shows(settings, "Relay Service, In Use"));
     assert!(screen.shows(
         settings,
         "This change couldn't be saved, so the connections stay as they were. Make sure this computer has free disk space, then try again."
     ));
     fs::remove_dir(&file).expect("放開設定檔");
-    screen.click_label(settings, &format!("Use {SSH}"));
-    assert!(screen.shows(settings, &format!("{SSH}, In Use")));
+    screen.click_label(settings, &format!("Use {HOME}"));
+    assert!(screen.shows(settings, &format!("{HOME}, In Use")));
 }
 
 #[gpui_kit::test]
