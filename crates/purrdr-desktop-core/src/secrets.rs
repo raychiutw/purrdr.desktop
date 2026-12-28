@@ -32,15 +32,15 @@ pub(crate) struct SystemSecretStore;
 
 impl SecretStore for SystemSecretStore {
     fn save(&self, name: &str, secret: &[u8]) -> Result<(), SecretStoreFailed> {
-        let _turn = turn_to_ask();
-        entry(name)?
-            .set_secret(secret)
-            .map_err(|_| SecretStoreFailed)
+        may_ask(|| {
+            entry(name)?
+                .set_secret(secret)
+                .map_err(|_| SecretStoreFailed)
+        })
     }
 
     fn load(&self, name: &str) -> Result<Option<Vec<u8>>, SecretStoreFailed> {
-        let _turn = turn_to_ask();
-        read(name)
+        may_ask(|| read(name))
     }
 
     fn load_quietly(&self, name: &str) -> Result<Option<Vec<u8>>, SecretStoreFailed> {
@@ -48,11 +48,10 @@ impl SecretStore for SystemSecretStore {
     }
 
     fn delete(&self, name: &str) -> Result<(), SecretStoreFailed> {
-        let _turn = turn_to_ask();
-        match entry(name)?.delete_credential() {
+        may_ask(|| match entry(name)?.delete_credential() {
             Ok(()) | Err(Error::NoEntry) => Ok(()),
             Err(_) => Err(SecretStoreFailed),
-        }
+        })
     }
 }
 
@@ -68,8 +67,14 @@ fn read(name: &str) -> Result<Option<Vec<u8>>, SecretStoreFailed> {
 static MAY_ASK: RwLock<()> = RwLock::new(());
 
 #[cfg(target_os = "macos")]
-fn turn_to_ask() -> impl Drop {
-    MAY_ASK.read().unwrap_or_else(PoisonError::into_inner)
+fn may_ask<T>(work: impl FnOnce() -> T) -> T {
+    let _asking = MAY_ASK.read().unwrap_or_else(PoisonError::into_inner);
+    work()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn may_ask<T>(work: impl FnOnce() -> T) -> T {
+    work()
 }
 
 #[cfg(target_os = "macos")]
@@ -85,9 +90,6 @@ fn quietly<T>(
 }
 
 #[cfg(target_os = "linux")]
-fn turn_to_ask() {}
-
-#[cfg(target_os = "linux")]
 fn quietly<T>(
     name: &str,
     work: impl FnOnce() -> Result<T, SecretStoreFailed>,
@@ -101,9 +103,6 @@ fn quietly<T>(
     }
     work()
 }
-
-#[cfg(target_os = "windows")]
-fn turn_to_ask() {}
 
 #[cfg(target_os = "windows")]
 fn quietly<T>(
