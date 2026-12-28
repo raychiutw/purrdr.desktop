@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 use purrdr_relay_client as relay;
 
 use crate::absences::{Absences, Lasting, Presence, ToCount};
-use crate::first_words::first_words;
 use crate::host_book::Hosts;
+use crate::message_start::safe_start;
 use crate::requests::{ChatPlace, Need, Requests, Waits};
 use crate::runner::Work;
 use crate::{Chat, ChatKey, ChatStatus, HostId, Language, State, Text};
@@ -140,7 +140,7 @@ struct Coming {
     chat: ChatKey,
     kind: NotificationKind,
     message_before: Option<relay::LastMessage>,
-    is_late: bool,
+    waits_for_message: bool,
 }
 
 #[derive(Default)]
@@ -239,7 +239,7 @@ impl Notifications {
     pub fn message_is_late(&mut self, number: u64) {
         let mut coming = self.coming.iter_mut();
         if let Some(coming) = coming.find(|coming| coming.number == number) {
-            coming.is_late = true;
+            coming.waits_for_message = false;
         }
     }
 
@@ -285,7 +285,7 @@ impl Notifications {
             let same_wait = (waits.place.clone(), Need::Unexplained);
             let is_same_wait =
                 known.contains(&same_wait) && !self.known_before_break.contains(place);
-            let has_waited = waits.need == Need::Unexplained;
+            let waits_for_message = state.notifies_with_message && waits.need != Need::Unexplained;
             let waits = (waits.place, waits.need);
             let was_known = known.contains(&waits) || is_same_wait;
             if was_known || chat.is_some() {
@@ -298,7 +298,7 @@ impl Notifications {
                 works.extend(self.prepare(
                     &chat.key,
                     NotificationKind::NeedsYou,
-                    has_waited,
+                    waits_for_message,
                     hosts,
                 ));
             }
@@ -308,7 +308,13 @@ impl Notifications {
             .retain(|place| known.contains(&(place.clone(), Need::Unexplained)));
         for chat in self.take_finished(hosts, state) {
             if may_tell(&chat.key, NotificationKind::Done) {
-                works.extend(self.prepare(&chat.key, NotificationKind::Done, false, hosts));
+                let waits_for_message = state.notifies_with_message;
+                works.extend(self.prepare(
+                    &chat.key,
+                    NotificationKind::Done,
+                    waits_for_message,
+                    hosts,
+                ));
             }
         }
         self.tell_what_is_ready(hosts, state);
@@ -319,13 +325,13 @@ impl Notifications {
         &mut self,
         chat: &ChatKey,
         kind: NotificationKind,
-        has_waited: bool,
+        waits_for_message: bool,
         hosts: &Hosts,
     ) -> Option<Work> {
         let mut coming = self.coming.iter_mut();
         if let Some(coming) = coming.find(|coming| coming.chat == *chat) {
             coming.kind = kind;
-            coming.is_late |= has_waited;
+            coming.waits_for_message &= waits_for_message;
             return None;
         }
         self.last += 1;
@@ -334,24 +340,24 @@ impl Notifications {
             chat: chat.clone(),
             kind,
             message_before: last_message(hosts, chat).cloned(),
-            is_late: has_waited,
+            waits_for_message,
         });
-        (!has_waited).then_some(Work::WaitForMessage(self.last))
+        waits_for_message.then_some(Work::WaitForMessage(self.last))
     }
 
     fn tell_what_is_ready(&mut self, hosts: &Hosts, state: &State) {
         let (ready, coming) = mem::take(&mut self.coming).into_iter().partition(|coming| {
             let message = last_message(hosts, &coming.chat);
-            !state.notifies_with_message
-                || coming.is_late
-                || message != coming.message_before.as_ref()
+            let has_new_message = message != coming.message_before.as_ref()
+                && message.is_some_and(|message| !message.from_user);
+            !state.notifies_with_message || !coming.waits_for_message || has_new_message
         });
         self.coming = coming;
         let ready: Vec<Coming> = ready;
         for Coming { chat, kind, .. } in ready {
             let message = last_message(hosts, &chat)
                 .filter(|message| state.notifies_with_message && !message.from_user);
-            let message = message.and_then(|message| first_words(&message.text));
+            let message = message.and_then(|message| safe_start(&message.text));
             if let Some(chat) = state.chats().iter().find(|shown| shown.key == chat) {
                 self.tell_of_chat(chat, kind, message.as_deref(), state.language);
             }
@@ -439,16 +445,20 @@ fn may_tell_about(host: &HostId, hosts: &Hosts, state: &State) -> bool {
 }
 
 fn what_happened(kind: NotificationKind, is_named: bool, has_message: bool) -> Text {
-    match (kind == NotificationKind::Done, is_named, has_message) {
-        (false, true, false) => Text::NamedAgentNeedsYou,
-        (false, true, true) => Text::NamedAgentNeedsYouSaying,
-        (false, false, false) => Text::SomeAgentNeedsYou,
-        (false, false, true) => Text::SomeAgentNeedsYouSaying,
-        (true, true, false) => Text::NamedAgentIsDone,
-        (true, true, true) => Text::NamedAgentIsDoneSaying,
-        (true, false, false) => Text::SomeAgentIsDone,
-        (true, false, true) => Text::SomeAgentIsDoneSaying,
-    }
+    let (named, unnamed) = match (kind, has_message) {
+        (NotificationKind::Done, false) => (Text::NamedAgentIsDone, Text::SomeAgentIsDone),
+        (NotificationKind::Done, true) => {
+            (Text::NamedAgentIsDoneSaying, Text::SomeAgentIsDoneSaying)
+        }
+        (NotificationKind::NeedsYou | NotificationKind::HostOffline, false) => {
+            (Text::NamedAgentNeedsYou, Text::SomeAgentNeedsYou)
+        }
+        (NotificationKind::NeedsYou | NotificationKind::HostOffline, true) => (
+            Text::NamedAgentNeedsYouSaying,
+            Text::SomeAgentNeedsYouSaying,
+        ),
+    };
+    if is_named { named } else { unnamed }
 }
 
 fn last_message<'a>(hosts: &'a Hosts, chat: &ChatKey) -> Option<&'a relay::LastMessage> {

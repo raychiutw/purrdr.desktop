@@ -258,3 +258,22 @@ fn the_choice_is_kept_after_reopening() {
     let running = at_work_with_messages();
     assert!(running.reopen().state().notifies_with_message);
 }
+
+#[test]
+fn what_i_said_does_not_end_the_wait_for_the_agent() {
+    let mut running = at_work_with_messages();
+    asks(&mut running, "a");
+    shows(&mut running, refunds("blocked").i_said("Do it.", NOW));
+    assert_eq!(bodies(&running), [""; 0]);
+    shows(&mut running, refunds("working").said("May I?", NOW));
+    let needs_you = "Studio Mac · payments\nClaude Code needs you: May I?";
+    assert_eq!(bodies(&running), [needs_you]);
+}
+
+#[test]
+fn turning_the_message_off_while_waiting_tells_without_it() {
+    let mut running = at_work_with_messages();
+    asks(&mut running, "a");
+    running.apply(Action::ShowMessageInNotifications(false));
+    assert_eq!(bodies(&running), [NEEDS_YOU]);
+}

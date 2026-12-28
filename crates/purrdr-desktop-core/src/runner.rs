@@ -16,7 +16,7 @@ use crate::terminal_session::Attachment;
 use crate::watch::ToWatch;
 use crate::{ChatKey, HostId, OutgoingId, Services};
 
-const LATEST_MESSAGE: Duration = Duration::from_secs(3);
+const LONGEST_MESSAGE_WAIT: Duration = Duration::from_secs(3);
 
 #[must_use]
 pub(crate) enum Work {
@@ -101,7 +101,7 @@ impl Runner {
                 reporter.report(Event::Request(news));
             }),
             Work::WaitForMessage(number) => self.spawn(async move {
-                sleep(LATEST_MESSAGE).await;
+                sleep(LONGEST_MESSAGE_WAIT).await;
                 reporter.report(Event::MessageIsLate(number));
             }),
             Work::CountAbsence(to_count, held) => {
