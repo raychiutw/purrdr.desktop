@@ -43,7 +43,7 @@ pub use purrdr_relay_client::TerminalSize;
 
 pub use backup::{MethodTrouble, Pause};
 pub use chats::{Chat, ChatKey, ChatStatus, Step, told_moment, told_time};
-pub use clean::{one_line, opens_outside};
+pub use clean::{cut_to, one_line, opens_outside};
 pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, Removal};
 pub use conversation::{Conversation, ConversationPhase, Place};
 pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State};

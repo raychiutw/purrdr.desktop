@@ -15,6 +15,7 @@ pub struct Habits {
     pub quits_with_main_window: bool,
     pub keeps_maximized: bool,
     pub option_types_symbols: bool,
+    pub can_hide_tray_icon: bool,
     close_button: CloseButton,
 }
 
@@ -30,6 +31,7 @@ const MAC: Habits = Habits {
     quits_with_main_window: false,
     keeps_maximized: false,
     option_types_symbols: true,
+    can_hide_tray_icon: true,
     close_button: CloseButton::System,
 };
 
@@ -39,6 +41,7 @@ const WINDOWS: Habits = Habits {
     quits_with_main_window: true,
     keeps_maximized: true,
     option_types_symbols: false,
+    can_hide_tray_icon: false,
     close_button: CloseButton::Ours,
 };
 
