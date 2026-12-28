@@ -6,6 +6,7 @@ mod chat_list;
 mod commands;
 mod composer;
 mod conversation_view;
+mod enter_address;
 mod host_status;
 mod hosts_page;
 mod keys;

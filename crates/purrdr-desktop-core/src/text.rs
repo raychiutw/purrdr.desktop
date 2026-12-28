@@ -299,6 +299,66 @@ texts! {
         en: "If that shows an error, Purrdr on the host is an older version. Run purrdr update there, then try again.",
         zh_hant: "如果出現錯誤，表示主機上的 Purrdr 是舊版。請先在主機執行 purrdr update，再試一次。",
     }
+    OtherWays {
+        en: "Other ways to add a host:",
+        zh_hant: "其他加入方式：",
+    }
+    EnterAddress {
+        en: "Enter Address and Code",
+        zh_hant: "輸入位址與配對碼",
+    }
+    WhereToFindAddress {
+        en: "After you run purrdr pair --computer on the host, it shows both of these below the link.",
+        zh_hant: "在主機執行 purrdr pair --computer 後，連結下面會顯示這兩項。",
+    }
+    HostAddress {
+        en: "Address",
+        zh_hant: "位址",
+    }
+    WholeAddress {
+        en: "Type all of it, including the number at the end, such as :47821.",
+        zh_hant: "請照主機顯示的完整輸入，包括結尾的數字，例如 :47821。",
+    }
+    PairingCode {
+        en: "Pairing Code",
+        zh_hant: "配對碼",
+    }
+    NotAnAddress {
+        en: "This isn't an address Purrdr can use. Type the whole address the host shows next to Address.",
+        zh_hant: "這不是能用的位址。請完整輸入主機在 Address 後面顯示的位址。",
+    }
+    IsThisYourHost {
+        en: "Is This Your Host?",
+        zh_hant: "這是你的主機嗎？",
+    }
+    CannotTellByItself {
+        en: "This computer can't tell on its own whether {name} is your host, so please compare. Your pairing code hasn't been sent yet.",
+        zh_hant: "這台電腦沒辦法自己判斷 {name} 是不是你的主機，請你比對一下。配對碼還沒有送出。",
+    }
+    RunInAnotherTerminal {
+        en: "On the host, open another terminal window and run:",
+        zh_hant: "在主機另外打開一個終端機視窗，執行：",
+    }
+    CompareFingerprint {
+        en: "Check that TLS fingerprint there matches this exactly, including upper and lower case. The spaces are only here to make it easier to read.",
+        zh_hant: "確認那裡的 TLS fingerprint 和下面完全相同，大小寫也要一樣。空格只是為了方便看。",
+    }
+    IfItDiffers {
+        en: "If it is different, choose Cancel. Something other than your host is answering at that address.",
+        zh_hant: "如果不同，請按「取消」。在那個位址回應的不是你的主機。",
+    }
+    TlsFingerprint {
+        en: "TLS fingerprint",
+        zh_hant: "TLS fingerprint",
+    }
+    FingerprintMatches {
+        en: "It Matches, Continue",
+        zh_hant: "相同，繼續",
+    }
+    EnterAgain {
+        en: "Enter Again",
+        zh_hant: "重新輸入",
+    }
     ConnectingToHost {
         en: "Connecting to the Host…",
         zh_hant: "正在連上主機…",
@@ -371,6 +431,18 @@ texts! {
         en: "A link works only once and expires after a few minutes. Run this on the host again to get a new one.",
         zh_hant: "連結只能用一次，幾分鐘後就失效。請在主機再執行一次。",
     }
+    CodeNotAccepted {
+        en: "This Pairing Code Didn't Work",
+        zh_hant: "這個配對碼不能用",
+    }
+    CodeNotAcceptedNext {
+        en: "A code works only once and expires after a few minutes. Check what you typed, or run this on the host again to get a new one.",
+        zh_hant: "配對碼只能用一次，幾分鐘後就失效。請檢查有沒有打錯，或在主機再執行一次，取得新的配對碼。",
+    }
+    AddressUnreachableNext {
+        en: "Check the address, including the number at the end, such as :47821. Also make sure the host is on and awake, and that this computer is on a network that can reach it.",
+        zh_hant: "請檢查位址，包括結尾的數字，例如 :47821。也請確認主機已開機、沒有睡眠，而且這台電腦所在的網路連得到它。",
+    }
     PairingDenied {
         en: "The Host Said No",
         zh_hant: "主機沒有同意",
@@ -392,16 +464,16 @@ texts! {
         zh_hant: "連到的不是同一台主機",
     }
     DifferentHostNext {
-        en: "Nothing was sent to it. Run this on the host you want to add, then use the new link.",
-        zh_hant: "沒有送出任何資料。請在你要加入的主機執行，再用新的連結。",
+        en: "Nothing was sent to it. Run this on the host you want to add, then try again.",
+        zh_hant: "沒有送出任何資料。請在你要加入的主機執行，再試一次。",
     }
     HostTooOld {
         en: "Purrdr on the Host Needs an Update",
         zh_hant: "主機上的 Purrdr 需要更新",
     }
     HostTooOldNext {
-        en: "Run this on the host. When it finishes, get a new link and try again.",
-        zh_hant: "請在主機執行這個指令。更新完成後，取得新的連結再試一次。",
+        en: "Run this on the host. When it finishes, run purrdr pair --computer there and try again.",
+        zh_hant: "請在主機執行這個指令。更新完成後，在主機執行 purrdr pair --computer，再試一次。",
     }
     HostOffline {
         en: "The Host Is Offline",
@@ -432,16 +504,16 @@ texts! {
         zh_hant: "主機服務沒有在執行",
     }
     HostNotRunningNext {
-        en: "To start it, open a terminal on the host and run this. Then get a new link and try again.",
-        zh_hant: "要啟動它，請在主機打開終端機，執行這個指令，然後取得新的連結再試一次。",
+        en: "To start it, open a terminal on the host and run this. Then run purrdr pair --computer there and try again.",
+        zh_hant: "要啟動它，請在主機打開終端機，執行這個指令，然後再執行 purrdr pair --computer，再試一次。",
     }
     AddressNotListed {
         en: "The Host Doesn't List This Address",
         zh_hant: "主機的位址清單沒有這個位址",
     }
     AddressNotListedNext {
-        en: "This address reaches the host, but it isn't one the host gives out. Run this on the host to see which addresses you can use, then get a new link.",
-        zh_hant: "這個位址連得到主機，但不在主機公布的位址裡。請在主機執行這個指令，看看可以用哪些位址，再取得新的連結。",
+        en: "This address reaches the host, but it isn't one the host gives out. Run this on the host to see which addresses you can use, then run purrdr pair --computer there and try again.",
+        zh_hant: "這個位址連得到主機，但不在主機公布的位址裡。請在主機執行這個指令，看看可以用哪些位址，然後再執行 purrdr pair --computer，再試一次。",
     }
     RelayUnreachable {
         en: "Can't Reach the Relay Service",

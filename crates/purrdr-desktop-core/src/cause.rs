@@ -47,6 +47,7 @@ pub(crate) enum Refusal {
 pub(crate) enum NotPaired {
     NotALink,
     LinkNotAccepted,
+    CodeNotAccepted,
     Denied,
     NoApprover,
     AddressNotListed,
@@ -80,6 +81,7 @@ impl From<Error> for Cause {
             Error::ConversationUnavailable => Self::Refused(Refusal::NoConversation),
             Error::InvalidLink => Self::NotPaired(NotPaired::NotALink),
             Error::LinkExpired | Error::LinkRefused => Self::NotPaired(NotPaired::LinkNotAccepted),
+            Error::PairingCodeRefused => Self::NotPaired(NotPaired::CodeNotAccepted),
             Error::Denied => Self::NotPaired(NotPaired::Denied),
             Error::NoApprover => Self::NotPaired(NotPaired::NoApprover),
             Error::AddressNotPublished => Self::NotPaired(NotPaired::AddressNotListed),

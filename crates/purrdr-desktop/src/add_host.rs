@@ -12,6 +12,7 @@ use purrdr_desktop_core::{
     LinkProblem, PairingFailure, PairingLink, State, Text, Token, Typed, VerificationCode,
 };
 
+use crate::enter_address::{EnterAddress, confirm_fingerprint, other_ways};
 use crate::host_status::{method, told};
 use crate::parts::{
     Command, HTTPS_STATUS, PAIR, START, UPDATE, Words, heading, labelled, note, notices, paragraph,
@@ -33,6 +34,7 @@ struct Typing {
 pub struct AddHost {
     desktop: Entity<Desktop>,
     typing: Option<Typing>,
+    address: Option<Entity<EnterAddress>>,
     in_front: bool,
 }
 
@@ -46,6 +48,7 @@ impl AddHost {
         let mut this = Self {
             desktop,
             typing: None,
+            address: None,
             in_front: false,
         };
         this.prepare_field(window, cx);
@@ -58,6 +61,9 @@ impl AddHost {
         let in_front = matches!(state.content(), Content::Guide(_));
         let was_in_front = std::mem::replace(&mut self.in_front, in_front);
         let came_back = in_front && !was_in_front;
+        let step = state.adding_host.clone();
+        self.prepare_address(step.as_ref(), came_back, window, cx);
+        let state = self.desktop.read(cx).state();
         let (field, value) = match &state.adding_host {
             Some(AddingHost::PasteLink { .. }) => {
                 if let Some(Typing {
@@ -111,6 +117,26 @@ impl AddHost {
             field,
             input,
             _pressed_enter: pressed_enter,
+        });
+    }
+
+    fn prepare_address(
+        &mut self,
+        step: Option<&AddingHost>,
+        came_back: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !EnterAddress::is_needed(step) {
+            self.address = None;
+            return;
+        }
+        let desktop = self.desktop.clone();
+        let address = self
+            .address
+            .get_or_insert_with(|| cx.new(|cx| EnterAddress::new(desktop, window, cx)));
+        address.update(cx, |address, cx| {
+            address.follow(step, came_back, window, cx);
         });
     }
 
@@ -215,6 +241,7 @@ impl AddHost {
                             .on_click(cx.listener(|this, _, _, cx| this.go_on(cx))),
                     ),
             )
+            .child(other_ways(words, cx))
     }
 
     fn added(&self, words: &Words, cx: &Context<Self>) -> Div {
@@ -250,10 +277,15 @@ impl Render for AddHost {
                 AddingHost::Connecting(way) => {
                     let text = match way {
                         AddingWay::ThisComputer => Text::AddingThisComputer,
-                        AddingWay::Link => Text::ConnectingToHost,
+                        AddingWay::Link | AddingWay::Address => Text::ConnectingToHost,
                     };
                     waiting(text, *way, &words, cx)
                 }
+                AddingHost::EnterAddress { .. } => page().children(self.address.clone()),
+                AddingHost::ConfirmFingerprint {
+                    address,
+                    fingerprint,
+                } => confirm_fingerprint(address, fingerprint, &words, cx),
                 AddingHost::RelayOffered { reason } => relay_offered(*reason, &words, cx),
                 AddingHost::WaitingForApproval(code) => verification(code, &words, cx),
                 AddingHost::SameHost { host, kind } => same_host(state, host, *kind, &words, cx),
@@ -272,7 +304,7 @@ impl Render for AddHost {
                     way: AddingWay::ThisComputer,
                     failure,
                 } => this_computer::failed(*failure, &words, cx),
-                AddingHost::Failed { failure, .. } => failed(*failure, &words, cx),
+                AddingHost::Failed { way, failure } => failed(*way, *failure, &words, cx),
             },
         };
         let notices = notices(state, &words, cx);
@@ -400,7 +432,7 @@ fn waiting(text: Text, way: AddingWay, words: &Words, cx: &App) -> Div {
     page()
         .child(Spinner::new().color(cx.theme().muted_foreground))
         .child(heading(words.get(text), layout::WELCOME_TEXT))
-        .when(way == AddingWay::Link, |page| {
+        .when(way != AddingWay::ThisComputer, |page| {
             page.child(note(words.get(Text::KeepHostScreenOpen), cx))
         })
         .child(cancel(words))
@@ -469,7 +501,7 @@ fn verification(code: &VerificationCode, words: &Words, cx: &App) -> Div {
         .child(cancel(words))
 }
 
-fn failed(failure: PairingFailure, words: &Words, cx: &App) -> Div {
+fn failed(way: AddingWay, failure: PairingFailure, words: &Words, cx: &App) -> Div {
     let command_line = match failure {
         PairingFailure::NoSecureStorage => None,
         PairingFailure::HostTooOld => Some(UPDATE),
@@ -483,7 +515,19 @@ fn failed(failure: PairingFailure, words: &Words, cx: &App) -> Div {
             _ => Text::PasteNewLink,
         }))
         .on_click(|_, _, cx| app::apply_later(Action::PasteAnotherLink, cx));
-    failure_page(failure, explain(failure), command_line, next, words, cx)
+    let next = match way {
+        AddingWay::Address => Button::new("enter-again")
+            .label(words.get(Text::EnterAgain))
+            .on_click(|_, _, cx| app::apply_later(Action::EnterAddress, cx)),
+        _ => next,
+    };
+    let told = match (way, failure) {
+        (AddingWay::Address, PairingFailure::HostUnreachable) => {
+            (Text::HostUnreachable, Text::AddressUnreachableNext)
+        }
+        _ => explain(failure),
+    };
+    failure_page(failure, told, command_line, next, words, cx)
 }
 
 pub fn failure_page(
@@ -520,6 +564,7 @@ fn explain(failure: PairingFailure) -> (Text, Text) {
     use PairingFailure::*;
     match failure {
         LinkNotAccepted => (Text::LinkNotAccepted, Text::LinkNotAcceptedNext),
+        CodeNotAccepted => (Text::CodeNotAccepted, Text::CodeNotAcceptedNext),
         Denied => (Text::PairingDenied, Text::PairingDeniedNext),
         NoApprover => (Text::NoApprover, Text::NoApproverNext),
         DifferentHost => (Text::DifferentHost, Text::DifferentHostNext),
@@ -539,7 +584,7 @@ fn explain(failure: PairingFailure) -> (Text, Text) {
     }
 }
 
-fn step(number: &'static str, text: &str, control: impl IntoElement, cx: &App) -> AnyElement {
+pub fn step(number: &'static str, text: &str, control: impl IntoElement, cx: &App) -> AnyElement {
     h_flex()
         .w_full()
         .items_start()
