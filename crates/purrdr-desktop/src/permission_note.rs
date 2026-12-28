@@ -1,4 +1,4 @@
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Div};
@@ -31,7 +31,7 @@ pub fn permission_note(state: &State, words: &Words, cx: &App) -> Option<Div> {
     };
     let open = app::has_notification_settings(cx).then(|| {
         Button::new("open-system-settings")
-            .secondary()
+            .outline()
             .label(words.get(open))
             .on_click(|_, _, cx| app::open_notification_settings(cx))
     });
@@ -39,7 +39,12 @@ pub fn permission_note(state: &State, words: &Words, cx: &App) -> Option<Div> {
         h_flex()
             .items_start()
             .gap(layout::WIDE_GAP)
-            .child(Icon::new(icon).flex_none().text_color(color))
+            .child(
+                Icon::new(icon)
+                    .flex_none()
+                    .mt(layout::TIGHT_GAP)
+                    .text_color(color),
+            )
             .child(
                 v_flex()
                     .flex_1()
