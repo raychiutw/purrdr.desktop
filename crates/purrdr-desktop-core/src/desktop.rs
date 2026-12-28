@@ -15,6 +15,7 @@ use crate::connections::{
 use crate::conversation::{Change, Conversation};
 use crate::host_book::{Heard, Hosts, Line, NotKept};
 use crate::hosts::host_name;
+use crate::notifications::Notifications;
 use crate::outbox::Outbox;
 use crate::requests::{ChatPlace, Requests};
 use crate::runner::{Done, Errand, Runner, Work};
@@ -27,9 +28,10 @@ use crate::terminal::TerminalPlace;
 use crate::{
     AddingHost, AppearanceChoice, Chat, ChatKey, ChatStatus, ChatTerminal, Columns, Composer,
     ConversationPhase, Host, HostId, HostStatus, Language, LanguageChoice, LeftOnHost,
-    LookElsewhere, OutgoingId, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey,
-    RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step, TerminalSize,
-    TerminalStatus, Text, ThisComputer, Typed, Update, Updates, WindowPlacement,
+    LookElsewhere, Notification, NotificationTag, OutgoingId, PairingLink, Panes, Place,
+    RequestAct, RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage,
+    SettingsTrouble, Step, TerminalSize, TerminalStatus, Text, ThisComputer, Typed, Update,
+    Updates, WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -43,6 +45,9 @@ pub enum Action {
     PlaceWindow(WindowPlacement),
     ResizeSidebar(f32),
     ShowSettingsPage(SettingsPage),
+    TurnNotifications(bool),
+    LookAtMainWindow(Option<Columns>),
+    OpenNotification(NotificationTag),
     ToggleSidebar(Columns),
     ShowSidebar(Columns),
     AddHost,
@@ -105,6 +110,7 @@ pub struct State {
     pub language_choice: LanguageChoice,
     pub language: Language,
     pub appearance: AppearanceChoice,
+    pub notifies: bool,
     pub window: Option<WindowPlacement>,
     pub sidebar_width: f32,
     pub settings_page: SettingsPage,
@@ -134,6 +140,8 @@ pub struct State {
     look_elsewhere: Option<LookElsewhere>,
     composer: Composer,
     closed: Option<Chat>,
+    notifications: Vec<Notification>,
+    looked_at: Option<Columns>,
 }
 
 impl State {
@@ -163,6 +171,10 @@ impl State {
         }
         let pins = self.pinned.iter();
         pins.filter_map(|key| self.chat(key)).collect()
+    }
+
+    pub(crate) fn chats(&self) -> &[Chat] {
+        &self.chats
     }
 
     pub fn has_chats(&self) -> bool {
@@ -222,6 +234,16 @@ impl State {
         self.look_elsewhere
     }
 
+    pub fn notifications(&self) -> &[Notification] {
+        &self.notifications
+    }
+
+    pub(crate) fn is_looked_at(&self, chat: &ChatKey) -> bool {
+        let in_view = |columns| self.panes(columns).content;
+        self.looked_at.is_some_and(in_view)
+            && matches!(self.content(), Content::Chat(shown) if shown.key == *chat)
+    }
+
     fn settings(&self, hosts: &Hosts) -> Settings {
         Settings {
             language: self.language_choice,
@@ -230,6 +252,7 @@ impl State {
             sidebar_width: Some(self.sidebar_width),
             sidebar_hidden: self.sidebar_hidden,
             settings_page: self.settings_page,
+            notifies: self.notifies,
             hosts: hosts.shown().iter().map(SavedHost::from).collect(),
             pinned_chats: self.pinned.clone(),
             open_chat: self.selected.clone(),
@@ -287,6 +310,7 @@ pub struct Desktop {
     hosts: Hosts,
     terminal: ChatTerminal,
     requests: Requests,
+    notifications: Notifications,
     outboxes: HashMap<ChatKey, Outbox>,
     adding: Adding,
     reading: Option<ChatKey>,
@@ -308,6 +332,7 @@ impl Desktop {
             language_choice: settings.language,
             language: settings.language.language(&system_languages),
             appearance: settings.appearance,
+            notifies: settings.notifies,
             window: settings.window,
             sidebar_width: sidebar_width(settings.sidebar_width.unwrap_or(DEFAULT_SIDEBAR_WIDTH)),
             settings_page: settings.settings_page,
@@ -337,6 +362,8 @@ impl Desktop {
             look_elsewhere: None,
             composer: Composer::default(),
             closed: None,
+            notifications: Vec::new(),
+            looked_at: None,
         };
         state.sidebar_in_front = state.has_nothing_open();
         let (reporter, updates) = mpsc::unbounded_channel();
@@ -367,6 +394,7 @@ impl Desktop {
             hosts,
             terminal: ChatTerminal::default(),
             requests: Requests::default(),
+            notifications: Notifications::default(),
             outboxes: HashMap::new(),
             adding: Adding::default(),
             reading: settings.open_chat,
@@ -424,6 +452,14 @@ impl Desktop {
             Action::ShowSettingsPage(page) => {
                 self.state.settings_page = page;
                 self.show_connections(None);
+            }
+            Action::TurnNotifications(on) => self.state.notifies = on,
+            Action::LookAtMainWindow(columns) => self.state.looked_at = columns,
+            Action::OpenNotification(tag) => {
+                let chat = tag.chat().filter(|chat| !self.hosts.is_closed(chat));
+                if let Some(chat) = chat {
+                    self.open_chat(chat);
+                }
             }
             Action::ToggleSidebar(Columns::One) => {
                 self.state.sidebar_in_front = !self.state.sidebar_in_front;
@@ -606,6 +642,7 @@ impl Desktop {
         self.keep_terminal();
         self.keep_requests();
         self.show_composer();
+        self.keep_notifications();
     }
 
     fn take_in(&mut self, event: Event) {
@@ -894,6 +931,7 @@ impl Desktop {
             }
             Heard::Chats => {
                 self.requests.follow(host, self.hosts.chats_of(host));
+                self.notifications.starts_with_chats(host, &self.requests);
                 self.show_chats();
                 let is = self.status_here();
                 if was.is_some() && is.is_some() && was != is {
@@ -903,7 +941,12 @@ impl Desktop {
             Heard::Conversation(id, change) => self.conversation_went_on(&id, change),
             Heard::Request(change) => {
                 let abilities = self.hosts.abilities(host).unwrap_or_default();
+                let is_whole = matches!(change, relay::RequestChange::All(_));
                 self.requests.change(host, abilities, change);
+                if is_whole {
+                    self.notifications
+                        .starts_with_requests(host, &self.requests);
+                }
                 self.show_chats();
             }
         }
@@ -1081,6 +1124,12 @@ impl Desktop {
         for (after, news) in self.requests.timers() {
             self.runner.start(Work::Later(after, news));
         }
+    }
+
+    fn keep_notifications(&mut self) {
+        let state = &mut self.state;
+        self.notifications.keep(&self.hosts, &self.requests, state);
+        state.notifications = self.notifications.told().to_vec();
     }
 
     fn outbox(&mut self, chat: &ChatKey) -> Option<&mut Outbox> {

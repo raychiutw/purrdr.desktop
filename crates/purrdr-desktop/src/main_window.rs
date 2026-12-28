@@ -54,8 +54,11 @@ impl MainWindow {
         let chat = chat.map(|chat| chat.key.clone());
         cx.observe_in(&desktop, window, Self::changed).detach();
         cx.observe(&columns, |_, _, cx| cx.notify()).detach();
-        cx.observe_window_bounds(window, |_, window, cx| app::moved(window, cx))
-            .detach();
+        cx.observe_window_bounds(window, |_, window, cx| {
+            app::moved(window, cx);
+            app::looked_at(window, cx);
+        })
+        .detach();
         cx.observe_window_appearance(window, |_, _, cx| app::system_appearance_changed(cx))
             .detach();
         cx.observe_window_visibility(window, |this, visibility, _, cx| {
@@ -68,10 +71,12 @@ impl MainWindow {
             if window.is_window_active() && this.desktop.read(cx).state().adding_host.is_some() {
                 app::apply_later(Action::LookForThisComputer, cx);
             }
+            app::looked_at(window, cx);
             app::system_appearance_changed(cx);
             app::show_menus(cx);
         })
         .detach();
+        app::looked_at(window, cx);
         Self {
             desktop,
             columns,

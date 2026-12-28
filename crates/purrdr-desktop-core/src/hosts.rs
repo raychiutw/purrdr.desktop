@@ -18,6 +18,10 @@ impl HostId {
         Self(uuid::Uuid::new_v4().to_string())
     }
 
+    pub(crate) fn known(id: &str) -> Self {
+        Self(id.to_owned())
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }

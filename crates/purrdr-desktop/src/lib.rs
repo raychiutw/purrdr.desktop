@@ -17,6 +17,8 @@ mod keys;
 mod layout;
 mod licenses;
 mod main_window;
+mod notifications_page;
+mod notifier;
 mod outgoing_view;
 mod parts;
 mod placement;
@@ -38,5 +40,6 @@ pub use app::{
 pub use assets::Assets;
 pub use commands::{COMMANDS, Chats, InFront, Now, menu_bar, window_menu};
 pub use keys::key_bindings;
+pub use notifier::{Clicks, Notifier};
 pub use system::System;
 pub use terminal_view::TerminalView;

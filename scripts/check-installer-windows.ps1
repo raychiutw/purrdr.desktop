@@ -44,6 +44,7 @@ try {
     Confirm-That ($installing.ExitCode -eq 0) "安裝程式的結果是 $($installing.ExitCode)"
     Confirm-That (Test-Path $program) '程式沒有裝到使用者的資料夾'
     Confirm-That (Test-Path (Join-Path $folder 'THIRD-PARTY-LICENSES.html')) '沒有第三方授權清單'
+    Confirm-That (Test-Path (Join-Path $folder 'purrdr.png')) '沒有系統通知的圖示'
     Confirm-That (Test-Path $shortcut) '開始選單裡沒有 Purrdr'
 
     $installed = Get-Installed

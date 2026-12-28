@@ -1,3 +1,4 @@
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::base::{Root, TextSelection};
@@ -9,14 +10,15 @@ use gpui_kit::{
     px, size,
 };
 use purrdr_desktop_core::{
-    Action, AddingHost, ChatKey, Columns, Desktop, HostId, Language, OpenedAgain, Place,
-    SettingsPage, State, Step, Text, WindowPlacement,
+    Action, AddingHost, ChatKey, Columns, Desktop, HostId, Language, Notification, OpenedAgain,
+    Place, SettingsPage, State, Step, Text, WindowPlacement,
 };
 
 use crate::commands::{self, Chats, InFront, Now, OpenHosts};
 use crate::conversation_view::ConversationView;
 use crate::keys::{self, LatestMessage, PageDown, PageUp};
 use crate::main_window::MainWindow;
+use crate::notifier::{self, Clicks, Notifier};
 use crate::parts::window_options;
 use crate::settings_window::SettingsWindow;
 use crate::system::{self, System, habits};
@@ -29,6 +31,8 @@ const WITHDRAWING: Duration = Duration::from_secs(5);
 struct Shell {
     desktop: Entity<Desktop>,
     main: Option<AnyWindowHandle>,
+    opens_main: bool,
+    looked_at: Option<Columns>,
     view: Option<WeakEntity<MainWindow>>,
     settings: Option<AnyWindowHandle>,
     searches: bool,
@@ -40,10 +44,10 @@ struct Shell {
 impl Global for Shell {}
 
 pub fn start(desktop: Desktop, cx: &mut App) {
-    start_as(System::CURRENT, desktop, cx);
+    start_as(System::CURRENT, desktop, notifier::system(), cx);
 }
 
-pub fn start_as(system: System, mut desktop: Desktop, cx: &mut App) {
+pub fn start_as(system: System, mut desktop: Desktop, notifier: Rc<dyn Notifier>, cx: &mut App) {
     system::run_as(system, cx);
     gpui_kit::init(cx);
     let mut shown = desktop.state().clone();
@@ -52,6 +56,8 @@ pub fn start_as(system: System, mut desktop: Desktop, cx: &mut App) {
     cx.set_global(Shell {
         desktop: desktop.clone(),
         main: None,
+        opens_main: false,
+        looked_at: None,
         view: None,
         settings: None,
         searches: false,
@@ -60,6 +66,7 @@ pub fn start_as(system: System, mut desktop: Desktop, cx: &mut App) {
         left_at: None,
     });
     show_choices(&shown, cx);
+    listen_for_clicks(&*notifier, cx);
     cx.observe(&desktop, move |desktop, cx| {
         let state = desktop.read(cx).state().clone();
         if (state.language, state.appearance) != (shown.language, shown.appearance) {
@@ -67,6 +74,7 @@ pub fn start_as(system: System, mut desktop: Desktop, cx: &mut App) {
         } else if Chats::of(&state) != Chats::of(&shown) {
             show_menus(cx);
         }
+        notify(&shown, &state, &*notifier);
         shown = state;
     })
     .detach();
@@ -83,6 +91,31 @@ pub fn start_as(system: System, mut desktop: Desktop, cx: &mut App) {
     }
     listen(cx);
     open_main_window(cx);
+}
+
+fn listen_for_clicks(notifier: &dyn Notifier, cx: &mut App) {
+    let (clicks, clicked) = Clicks::new();
+    notifier.listen(clicks);
+    cx.spawn(async move |cx| {
+        while let Ok(tag) = clicked.recv().await {
+            cx.update(|cx| {
+                apply(Action::OpenNotification(tag), cx);
+                reopen(cx);
+                cx.activate(true);
+            });
+        }
+    })
+    .detach();
+}
+
+fn notify(shown: &State, state: &State, notifier: &dyn Notifier) {
+    if state.notifies && !shown.notifies {
+        notifier.ask_permission();
+    }
+    let is_new = |told: &&Notification| !shown.notifications().contains(told);
+    for told in state.notifications().iter().filter(is_new) {
+        notifier.show(told);
+    }
 }
 
 pub fn apply(action: Action, cx: &mut App) {
@@ -174,6 +207,7 @@ fn listen(cx: &mut App) {
             cx.global_mut::<Shell>().main = None;
             keep_places(cx);
             apply(Action::SeeTerminal(false), cx);
+            look_at_main(None, cx);
             if habits(cx).quits_with_main_window {
                 cx.quit();
             }
@@ -224,6 +258,18 @@ pub fn reopen(cx: &mut App) {
 pub fn moved(window: &Window, cx: &mut App) {
     if let Some(placement) = placement::current(window, cx) {
         cx.global_mut::<Shell>().moved = Some(placement);
+    }
+}
+
+pub fn looked_at(window: &Window, cx: &mut App) {
+    let width = window.viewport_size().width.as_f32();
+    let columns = Columns::for_width(width);
+    look_at_main(window.is_window_active().then_some(columns), cx);
+}
+
+fn look_at_main(columns: Option<Columns>, cx: &mut App) {
+    if std::mem::replace(&mut cx.global_mut::<Shell>().looked_at, columns) != columns {
+        apply_later(Action::LookAtMainWindow(columns), cx);
     }
 }
 
@@ -343,6 +389,9 @@ fn main_columns(cx: &mut App) -> Option<Columns> {
 }
 
 fn open_main_window(cx: &mut App) {
+    if std::mem::replace(&mut cx.global_mut::<Shell>().opens_main, true) {
+        return;
+    }
     let desktop = cx.global::<Shell>().desktop.clone();
     let (width, height) = WindowPlacement::MINIMUM_SIZE;
     let (bounds, display) = placement::opening(desktop.read(cx).state().window.as_ref(), cx);
@@ -364,7 +413,9 @@ fn open_main_window(cx: &mut App) {
     });
     cx.spawn(async move |cx| match opened.await {
         Ok(window) => cx.update(|cx| {
-            cx.global_mut::<Shell>().main = Some(window.into());
+            let shell = cx.global_mut::<Shell>();
+            shell.main = Some(window.into());
+            shell.opens_main = false;
             show_menus(cx);
         }),
         Err(error) => {

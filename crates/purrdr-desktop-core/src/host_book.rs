@@ -12,7 +12,7 @@ use crate::cause::Cause;
 use crate::chats::keep_last_messages;
 use crate::connections::{ConnectionId, Connections, Left, SignInKey};
 use crate::conversation::Change;
-use crate::requests::Abilities;
+use crate::requests::{Abilities, ChatPlace};
 use crate::runner::{Errand, Hold, HostErrand, Work};
 use crate::watch::{News, SignedOut, Standing, ToRead, ToWatch};
 use crate::{
@@ -368,6 +368,21 @@ impl Hosts {
 
     pub fn chat(&self, key: &ChatKey) -> Option<&relay::Chat> {
         self.host(key.host())?.chat(key)
+    }
+
+    pub fn is_closed(&self, key: &ChatKey) -> bool {
+        let host = self.host(key.host());
+        host.is_some_and(|host| host.chats.is_some() && host.chat(key).is_none())
+    }
+
+    pub fn is_connected(&self, id: &HostId) -> bool {
+        let host = self.host(id);
+        host.is_some_and(|host| host.status() == HostStatus::Connected)
+    }
+
+    pub fn is_at(&self, key: &ChatKey, place: &ChatPlace) -> bool {
+        let chat = self.chat(key);
+        *key.host() == place.host && chat.is_some_and(|chat| chat.id == place.chat)
     }
 
     pub fn may_act(&self, key: &ChatKey) -> Result<Access<'_>, Blocked> {
