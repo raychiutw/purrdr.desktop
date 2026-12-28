@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::fmt;
+use std::time::{Duration, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
@@ -10,6 +11,8 @@ use crate::host_book::Hosts;
 use crate::requests::{ChatPlace, Need, Requests, Waits};
 use crate::runner::Work;
 use crate::{Chat, ChatKey, ChatStatus, HostId, Language, State, Text};
+
+const BETWEEN_SOUNDS: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotificationKind {
@@ -121,6 +124,7 @@ pub struct Notification {
     pub number: u64,
     pub title: String,
     pub body: String,
+    pub has_sound: bool,
 }
 
 impl fmt::Debug for Notification {
@@ -144,6 +148,7 @@ pub(crate) struct Notifications {
     at_work: HashSet<ChatPlace>,
     absences: Absences,
     told: Vec<Notification>,
+    last_sound: Option<SystemTime>,
 }
 
 impl Notifications {
@@ -226,7 +231,7 @@ impl Notifications {
         self.tell_of_host(host, told, state);
     }
 
-    pub fn keep(&mut self, hosts: &Hosts, requests: &Requests, state: &State) {
+    pub fn keep(&mut self, hosts: &Hosts, requests: &Requests, state: &State, now: SystemTime) {
         let waiting: Vec<_> = requests.waits().collect();
         let still_waits = |chat: &ChatKey| {
             let waits_there = |waits: &Waits| waits.is_current && hosts.is_at(chat, &waits.place);
@@ -272,7 +277,9 @@ impl Notifications {
                 && may_tell(&chat.key, NotificationKind::NeedsYou)
             {
                 let told = (Text::NamedAgentNeedsYou, Text::SomeAgentNeedsYou);
-                self.tell_of_chat(chat, NotificationKind::NeedsYou, told, state.language);
+                let has_sound = !state.notifies_silently && self.may_sound(now);
+                let needs_you = NotificationKind::NeedsYou;
+                self.tell_of_chat(chat, needs_you, told, has_sound, state.language);
             }
         }
         let known = &self.known;
@@ -281,9 +288,20 @@ impl Notifications {
         for chat in self.take_finished(hosts, state) {
             if may_tell(&chat.key, NotificationKind::Done) {
                 let told = (Text::NamedAgentIsDone, Text::SomeAgentIsDone);
-                self.tell_of_chat(chat, NotificationKind::Done, told, state.language);
+                self.tell_of_chat(chat, NotificationKind::Done, told, false, state.language);
             }
         }
+    }
+
+    fn may_sound(&mut self, now: SystemTime) -> bool {
+        let passed = self
+            .last_sound
+            .and_then(|last| now.duration_since(last).ok());
+        let is_too_soon = passed.is_some_and(|passed| passed < BETWEEN_SOUNDS);
+        if !is_too_soon {
+            self.last_sound = Some(now);
+        }
+        !is_too_soon
     }
 
     fn take_finished<'a>(&mut self, hosts: &Hosts, state: &'a State) -> Vec<&'a Chat> {
@@ -320,6 +338,7 @@ impl Notifications {
         chat: &Chat,
         kind: NotificationKind,
         (named, unnamed): (Text, Text),
+        has_sound: bool,
         language: Language,
     ) {
         let what_happened = match &chat.agent {
@@ -330,8 +349,8 @@ impl Notifications {
         self.tell(
             NotificationTag::of(&chat.key),
             kind,
-            chat.name.clone(),
-            body,
+            (chat.name.clone(), body),
+            has_sound,
         );
     }
 
@@ -343,12 +362,21 @@ impl Notifications {
         self.tell(
             NotificationTag::about(&host.id),
             NotificationKind::HostOffline,
-            title.replace("{name}", &host.name),
-            body.in_language(state.language).to_owned(),
+            (
+                title.replace("{name}", &host.name),
+                body.in_language(state.language).to_owned(),
+            ),
+            false,
         );
     }
 
-    fn tell(&mut self, tag: NotificationTag, kind: NotificationKind, title: String, body: String) {
+    fn tell(
+        &mut self,
+        tag: NotificationTag,
+        kind: NotificationKind,
+        (title, body): (String, String),
+        has_sound: bool,
+    ) {
         self.last += 1;
         self.take_back(&tag);
         self.told.push(Notification {
@@ -357,6 +385,7 @@ impl Notifications {
             number: self.last,
             title,
             body,
+            has_sound,
         });
     }
 }

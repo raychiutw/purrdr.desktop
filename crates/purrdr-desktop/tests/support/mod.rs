@@ -10,8 +10,8 @@ use gpui_kit::{
     MouseMoveEvent, PlatformInput, TestAppContext, VisualTestContext, Window, px, size,
 };
 use purrdr_desktop::{
-    Clicks, Notifier, Permissions, System, Tray, TrayChoice, TrayEvents, TrayItem, TrayLook,
-    TrayPresence, start_as,
+    Clicks, Notifier, Permissions, Sounds, System, Tray, TrayChoice, TrayEvents, TrayItem,
+    TrayLook, TrayPresence, start_as,
 };
 use purrdr_desktop_core::{Action, Desktop, Notification, NotificationPermission, NotificationTag};
 use purrdr_desktop_testing::Computer;
@@ -86,6 +86,8 @@ struct Noticed {
     permissions: Option<Permissions>,
     permission: NotificationPermission,
     has_no_settings: bool,
+    sounds: Option<Sounds>,
+    has_no_sound: bool,
     opened_settings: usize,
     clicks: Option<Clicks>,
     clicked_before: Option<NotificationTag>,
@@ -107,6 +109,10 @@ impl Notices {
 
     pub fn has_no_settings(&self) {
         self.0.borrow_mut().has_no_settings = true;
+    }
+
+    pub fn sound_is(&self, has_sound: bool) {
+        self.0.borrow_mut().has_no_sound = !has_sound;
     }
 
     pub fn times_settings_opened(&self) -> usize {
@@ -136,7 +142,8 @@ impl Notices {
 }
 
 impl Notifier for Notices {
-    fn listen(&self, clicks: Clicks, permissions: Permissions) {
+    fn listen(&self, clicks: Clicks, permissions: Permissions, sounds: Sounds) {
+        self.0.borrow_mut().sounds = Some(sounds);
         self.0.borrow_mut().permissions = Some(permissions);
         if let Some(tag) = self.0.borrow_mut().clicked_before.take() {
             clicks.click(tag.as_str());
@@ -153,6 +160,12 @@ impl Notifier for Notices {
         let noticed = self.0.borrow();
         let permissions = noticed.permissions.as_ref().expect("有人在聽");
         permissions.tell(noticed.permission);
+    }
+
+    fn look_up_sound(&self) {
+        let noticed = self.0.borrow();
+        let sounds = noticed.sounds.as_ref().expect("有人在聽");
+        sounds.tell(!noticed.has_no_sound);
     }
 
     fn has_settings(&self) -> bool {

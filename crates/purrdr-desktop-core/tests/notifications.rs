@@ -1004,3 +1004,82 @@ fn unmuting_a_chat_while_disconnected_tells_only_what_came_up_since() {
     running.wait(10);
     assert_eq!(told(&running), [NOTES]);
 }
+
+fn sounds(running: &Running) -> Vec<(&str, bool)> {
+    let told = running.state().notifications().iter();
+    told.map(|told| (told.title.as_str(), told.has_sound))
+        .collect()
+}
+
+#[test]
+fn only_needing_me_has_a_sound() {
+    let mut running = at_work();
+    asks(&mut running, "a", "t1");
+    assert_eq!(sounds(&running), [("Refund retries", true)]);
+
+    let mut running = at_work();
+    tells_when_done(&mut running);
+    refunds_are(&mut running, "done");
+    assert_eq!(sounds(&running), [("Refund retries", false)]);
+}
+
+#[test]
+fn turning_the_sound_off_keeps_the_notifications() {
+    let mut running = at_work();
+    running.apply(Action::TurnNotificationSound(false));
+    let mut running = running.reopen();
+    running.wait(10);
+    asks(&mut running, "a", "t1");
+    assert_eq!(sounds(&running), [("Refund retries", false)]);
+    running.apply(Action::TurnNotificationSound(true));
+    assert_eq!(sounds(&running), [("Refund retries", false)]);
+    asks(&mut running, "b", "t2");
+    assert_eq!(
+        sounds(&running),
+        [("Refund retries", false), ("Release notes", true)]
+    );
+}
+
+#[test]
+fn chats_that_need_me_at_about_the_same_time_make_one_sound() {
+    let mut running = at_work();
+    let requests = running.computer.host.agent_requests();
+    requests.opens(approval("a", "t1", "command", "ls"));
+    requests.opens(approval("b", "t2", "command", "ls"));
+    running.settle();
+    let mut together = sounds(&running);
+    together.sort_by_key(|(_, has_sound)| !has_sound);
+    assert!(matches!(together[..], [(_, true), (_, false)]));
+
+    let mut running = at_work();
+    asks(&mut running, "a", "t1");
+    running.wait(1);
+    asks(&mut running, "b", "t2");
+    assert_eq!(
+        sounds(&running),
+        [("Refund retries", true), ("Release notes", false)]
+    );
+    running.wait(3);
+    asks(&mut running, "c", "t1");
+    assert_eq!(
+        sounds(&running),
+        [("Release notes", false), ("Refund retries", true)]
+    );
+}
+
+#[test]
+fn what_is_not_told_does_not_use_up_the_sound() {
+    let mut running = at_work();
+    running.apply(Action::OpenChat(running.key("Refund retries")));
+    looks(&mut running, Some(Columns::Two));
+    asks(&mut running, "a", "t1");
+    asks(&mut running, "b", "t2");
+    assert_eq!(sounds(&running), [("Release notes", true)]);
+
+    let mut running = at_work();
+    asks(&mut running, "a", "t1");
+    let mut running = running.reopen();
+    running.wait(10);
+    asks(&mut running, "b", "t2");
+    assert_eq!(sounds(&running), [("Release notes", true)]);
+}

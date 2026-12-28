@@ -17,9 +17,10 @@ mod center;
 mod center;
 
 pub trait Notifier {
-    fn listen(&self, clicks: Clicks, permissions: Permissions);
+    fn listen(&self, clicks: Clicks, permissions: Permissions, sounds: Sounds);
     fn ask_permission(&self);
     fn look_up_permission(&self);
+    fn look_up_sound(&self);
     fn has_settings(&self) -> bool;
     fn open_settings(&self);
     fn show(&self, notification: &Notification);
@@ -54,9 +55,24 @@ impl Permissions {
     }
 }
 
+#[derive(Clone)]
+pub struct Sounds(Sender<bool>);
+
+impl Sounds {
+    pub(crate) fn new() -> (Self, Receiver<bool>) {
+        let (sounds, learned) = unbounded();
+        (Self(sounds), learned)
+    }
+
+    pub fn tell(&self, has_sound: bool) {
+        self.0.try_send(has_sound).ok();
+    }
+}
+
 enum Errand {
     AskPermission,
     LookUpPermission,
+    LookUpSound,
     Show(Notification),
     Withdraw(NotificationTag),
 }
@@ -79,8 +95,8 @@ impl SystemNotifier {
 }
 
 impl Notifier for SystemNotifier {
-    fn listen(&self, clicks: Clicks, permissions: Permissions) {
-        let Some(mut run) = center::listen(clicks, permissions) else {
+    fn listen(&self, clicks: Clicks, permissions: Permissions, sounds: Sounds) {
+        let Some(mut run) = center::listen(clicks, permissions, sounds) else {
             return;
         };
         let (errands, waiting) = mpsc::channel();
@@ -102,6 +118,10 @@ impl Notifier for SystemNotifier {
 
     fn look_up_permission(&self) {
         self.send(Errand::LookUpPermission);
+    }
+
+    fn look_up_sound(&self) {
+        self.send(Errand::LookUpSound);
     }
 
     fn has_settings(&self) -> bool {

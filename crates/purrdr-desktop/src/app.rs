@@ -18,7 +18,7 @@ use crate::commands::{self, Chats, InFront, Now, OpenHosts};
 use crate::conversation_view::ConversationView;
 use crate::keys::{self, LatestMessage, PageDown, PageUp};
 use crate::main_window::MainWindow;
-use crate::notifier::{self, Clicks, Notifier, Permissions};
+use crate::notifier::{self, Clicks, Notifier, Permissions, Sounds};
 use crate::parts::{Words, window_options};
 use crate::settings_window::SettingsWindow;
 use crate::system::{self, System, habits};
@@ -127,7 +127,14 @@ pub fn start_as(
 fn follow(notifier: &dyn Notifier, cx: &mut App) {
     let (clicks, clicked) = Clicks::new();
     let (permissions, learned) = Permissions::new();
-    notifier.listen(clicks, permissions);
+    let (sounds, learned_sound) = Sounds::new();
+    notifier.listen(clicks, permissions, sounds);
+    cx.spawn(async move |cx| {
+        while let Ok(has_sound) = learned_sound.recv().await {
+            cx.update(|cx| apply(Action::LearnNotificationSound(has_sound), cx));
+        }
+    })
+    .detach();
     cx.spawn(async move |cx| {
         while let Ok(permission) = learned.recv().await {
             cx.update(|cx| apply(Action::LearnNotificationPermission(permission), cx));
@@ -304,14 +311,16 @@ fn notify(shown: &State, state: &State, notifier: &dyn Notifier) {
     }
 }
 
-pub fn look_up_notification_permission(cx: &App) {
-    cx.global::<Shell>().notifier.look_up_permission();
+pub fn look_up_notification_abilities(cx: &App) {
+    let notifier = &cx.global::<Shell>().notifier;
+    notifier.look_up_permission();
+    notifier.look_up_sound();
 }
 
-pub fn look_up_shown_notification_permission(cx: &App) {
+pub fn look_up_shown_notification_abilities(cx: &App) {
     let settings = cx.global::<Shell>().settings;
     if settings.is_some_and(|settings| cx.windows().contains(&settings)) {
-        look_up_notification_permission(cx);
+        look_up_notification_abilities(cx);
     }
 }
 
