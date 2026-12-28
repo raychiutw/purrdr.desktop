@@ -9,7 +9,9 @@ use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, ClipboardItem, ElementId, KeyUpEvent, Keystroke,
     MouseMoveEvent, PlatformInput, TestAppContext, VisualTestContext, Window, px, size,
 };
-use purrdr_desktop::{Clicks, Notifier, System, start_as};
+use purrdr_desktop::{
+    Clicks, Notifier, System, Tray, TrayChoice, TrayEvents, TrayItem, TrayLook, start_as,
+};
 use purrdr_desktop_core::{Action, Desktop, Notification, NotificationTag};
 use purrdr_desktop_testing::Computer;
 use serde_json::Value;
@@ -133,6 +135,90 @@ impl Notifier for Notices {
     }
 }
 
+#[derive(Clone, Default)]
+pub struct TrayArea(Rc<RefCell<Placed>>);
+
+#[derive(Default)]
+struct Placed {
+    events: Option<TrayEvents>,
+    look: Option<TrayLook>,
+    times_shown: usize,
+    is_missing: bool,
+}
+
+impl TrayArea {
+    pub fn missing() -> Self {
+        let area = Self::default();
+        area.0.borrow_mut().is_missing = true;
+        area
+    }
+
+    pub fn look(&self) -> Option<TrayLook> {
+        self.0.borrow().look.clone()
+    }
+
+    pub fn times_shown(&self) -> usize {
+        self.0.borrow().times_shown
+    }
+
+    pub fn has_dot(&self) -> bool {
+        self.look().expect("圖示").needs_you
+    }
+
+    pub fn menu(&self) -> Vec<String> {
+        let items = self.look().expect("圖示").items.into_iter();
+        let names = items.map(|item| match item {
+            TrayItem::Heading(name) => format!("[{name}]"),
+            TrayItem::Separator => "-".to_owned(),
+            TrayItem::Choice { name, .. } => name,
+        });
+        names.collect()
+    }
+
+    pub fn choice(&self, wanted: &str) -> TrayChoice {
+        let mut items = self.look().expect("圖示").items.into_iter();
+        let found = items.find_map(|item| match item {
+            TrayItem::Choice { name, choice } if name == wanted => Some(choice),
+            _ => None,
+        });
+        found.expect("選單項目")
+    }
+
+    pub fn pick(&self, choice: TrayChoice) {
+        self.0
+            .borrow()
+            .events
+            .as_ref()
+            .expect("有人在聽")
+            .pick(choice);
+    }
+
+    pub fn ask_again(&self) {
+        self.0
+            .borrow()
+            .events
+            .as_ref()
+            .expect("有人在聽")
+            .ask_again();
+    }
+}
+
+impl Tray for TrayArea {
+    fn listen(&self, events: TrayEvents) {
+        self.0.borrow_mut().events = Some(events);
+    }
+
+    fn show(&self, look: Option<&TrayLook>) {
+        let mut placed = self.0.borrow_mut();
+        placed.look = look.cloned();
+        placed.times_shown += 1;
+    }
+
+    fn is_there(&self) -> bool {
+        !self.0.borrow().is_missing
+    }
+}
+
 const HAND_OVERS: usize = 3;
 
 pub struct Screen<'a> {
@@ -141,6 +227,7 @@ pub struct Screen<'a> {
     pub computer: Computer,
     pub system: System,
     pub notices: Notices,
+    pub tray: TrayArea,
 }
 
 impl<'a> Screen<'a> {
@@ -170,10 +257,21 @@ impl<'a> Screen<'a> {
         notices: Notices,
         cx: &'a mut TestAppContext,
     ) -> Self {
+        Self::open_beside(TrayArea::default(), computer, system, notices, cx)
+    }
+
+    pub fn open_beside(
+        tray: TrayArea,
+        computer: Computer,
+        system: System,
+        notices: Notices,
+        cx: &'a mut TestAppContext,
+    ) -> Self {
         let desktop = computer.open("en-US");
         cx.update(|cx| cx.set_reduce_motion(true));
         let notifier = Rc::new(notices.clone());
-        cx.update(|cx| start_as(system, desktop, notifier, cx));
+        let shown_in = Rc::new(tray.clone());
+        cx.update(|cx| start_as(system, desktop, notifier, shown_in, cx));
         cx.run_until_parked();
         let main = *cx.windows().first().expect("主視窗已開啟");
         let mut screen = Self {
@@ -182,6 +280,7 @@ impl<'a> Screen<'a> {
             computer,
             system,
             notices,
+            tray,
         };
         screen.settle();
         screen
