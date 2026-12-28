@@ -386,3 +386,20 @@ fn the_system_settings_open_with_the_keyboard(cx: &mut TestAppContext) {
     strike(&mut screen, "space");
     assert_eq!(screen.notices.times_settings_opened(), 1);
 }
+
+#[gpui_kit::test]
+fn coming_back_to_the_main_window_also_looks_the_permission_up(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Mac, cx);
+    screen
+        .notices
+        .permission_is(NotificationPermission::Blocked);
+    let settings = open_page(&mut screen);
+    bring_forward(&mut screen, settings);
+    assert!(screen.shows(settings, BLOCKED));
+    screen
+        .notices
+        .permission_is(NotificationPermission::NotBlocked);
+    let main = screen.main;
+    bring_forward(&mut screen, main);
+    assert!(!screen.shows(settings, BLOCKED));
+}

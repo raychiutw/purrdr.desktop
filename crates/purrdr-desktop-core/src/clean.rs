@@ -2,6 +2,7 @@ use std::iter::Peekable;
 use std::str::Chars;
 
 use unicode_properties::UnicodeEmoji as _;
+use unicode_width::UnicodeWidthChar as _;
 
 const ESCAPE: char = '\u{1b}';
 const LONGEST_COMMAND: usize = 1024;
@@ -43,6 +44,19 @@ pub(crate) fn clean(text: &str) -> String {
 
 pub fn one_line(text: &str) -> String {
     clean(text).split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub fn cut_to(columns: usize, text: &str) -> String {
+    let line = one_line(text);
+    let mut used = 0;
+    let cut = line.char_indices().find(|(_, letter)| {
+        used += letter.width().unwrap_or_default();
+        used > columns
+    });
+    match cut {
+        Some((end, _)) => format!("{}…", line[..end].trim_end()),
+        None => line,
+    }
 }
 
 pub(crate) fn hides_letters(text: &str) -> bool {

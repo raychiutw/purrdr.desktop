@@ -298,6 +298,7 @@ fn settings_kept_before_notifications_existed_are_all_still_there() {
         desktop.state().content(),
         Content::AskAboutNotifications
     ));
+    assert!(!desktop.state().menu_bar_icon_hidden);
     desktop.apply(Action::TurnNotifications(true));
     desktop.finish_saving();
     let desktop = computer.open();

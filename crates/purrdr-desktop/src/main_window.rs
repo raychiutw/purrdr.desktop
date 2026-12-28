@@ -77,6 +77,9 @@ impl MainWindow {
             if window.is_window_active() && this.desktop.read(cx).state().adding_host.is_some() {
                 app::apply_later(Action::LookForThisComputer, cx);
             }
+            if window.is_window_active() {
+                app::look_up_shown_notification_permission(cx);
+            }
             app::looked_at(window, cx);
             app::system_appearance_changed(cx);
             app::show_menus(cx);

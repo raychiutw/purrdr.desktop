@@ -46,7 +46,8 @@ pub enum Action {
     ResizeSidebar(f32),
     ShowSettingsPage(SettingsPage),
     TurnNotifications(bool),
-    LearnPermission(NotificationPermission),
+    LearnNotificationPermission(NotificationPermission),
+    ShowInMenuBar(bool),
     LookAtMainWindow(Option<Columns>),
     OpenNotification(NotificationTag),
     ToggleSidebar(Columns),
@@ -113,6 +114,7 @@ pub struct State {
     pub appearance: AppearanceChoice,
     pub notifies: bool,
     pub notification_permission: NotificationPermission,
+    pub menu_bar_icon_hidden: bool,
     pub window: Option<WindowPlacement>,
     pub sidebar_width: f32,
     pub settings_page: SettingsPage,
@@ -178,6 +180,13 @@ impl State {
 
     pub(crate) fn chats(&self) -> &[Chat] {
         &self.chats
+    }
+
+    pub fn chats_needing_you(&self) -> Vec<&Chat> {
+        let chats = self.chats.iter();
+        chats
+            .filter(|chat| chat.status == ChatStatus::NeedsYou)
+            .collect()
     }
 
     pub fn has_chats(&self) -> bool {
@@ -258,6 +267,7 @@ impl State {
             settings_page: self.settings_page,
             notifies: self.notifies,
             asked_about_notifications: self.asked_about_notifications,
+            menu_bar_icon_hidden: self.menu_bar_icon_hidden,
             hosts: hosts.shown().iter().map(SavedHost::from).collect(),
             pinned_chats: self.pinned.clone(),
             open_chat: self.selected.clone(),
@@ -344,6 +354,7 @@ impl Desktop {
             appearance: settings.appearance,
             notifies: settings.notifies,
             notification_permission: NotificationPermission::default(),
+            menu_bar_icon_hidden: settings.menu_bar_icon_hidden,
             window: settings.window,
             sidebar_width: sidebar_width(settings.sidebar_width.unwrap_or(DEFAULT_SIDEBAR_WIDTH)),
             settings_page: settings.settings_page,
@@ -469,14 +480,14 @@ impl Desktop {
                 self.answered_about_notifications();
                 self.state.notifies = on;
             }
-            Action::LearnPermission(permission) => {
+            Action::LearnNotificationPermission(permission) => {
                 self.state.notification_permission = permission;
             }
+            Action::ShowInMenuBar(on) => self.state.menu_bar_icon_hidden = !on,
             Action::LookAtMainWindow(columns) => self.state.looked_at = columns,
             Action::OpenNotification(tag) => {
-                let chat = tag.chat().filter(|chat| !self.hosts.is_closed(chat));
-                if let Some(chat) = chat {
-                    self.open_chat(chat);
+                if let Some(chat) = tag.chat() {
+                    self.act(Action::OpenChat(chat));
                 }
             }
             Action::ToggleSidebar(Columns::One) => {
@@ -573,7 +584,11 @@ impl Desktop {
                     None => {}
                 }
             }
-            Action::OpenChat(chat) => self.open_chat(chat),
+            Action::OpenChat(chat) => {
+                if !self.hosts.is_closed(&chat) {
+                    self.open_chat(chat);
+                }
+            }
             Action::OpenSelectedChat => {
                 let shown = self.state.shown_keys();
                 let selected = shown.iter().find(|chat| self.state.is_selected(chat));
@@ -1073,7 +1088,7 @@ impl Desktop {
             self.state.in_terminal = false;
         }
         if matches!(self.state.content(), Content::AskAboutNotifications) {
-            self.state.asked_about_notifications = true;
+            self.answered_about_notifications();
         }
         self.state.selected = Some(chat);
         self.state.guide_behind = true;

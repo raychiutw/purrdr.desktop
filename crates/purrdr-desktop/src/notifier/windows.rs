@@ -30,7 +30,8 @@ pub fn listen(
             Errand::AskPermission => return,
             Errand::LookUpPermission => registered(&mut notifier)
                 .and_then(|notifier| permission(&notifier))
-                .map(|permission| permissions.tell(permission)),
+                .map(|permission| permissions.tell(permission))
+                .inspect_err(|_| permissions.tell(NotificationPermission::Unknown)),
             Errand::Show(notification) => registered(&mut notifier)
                 .and_then(|notifier| show(&notifier, &notification, clicks.clone()))
                 .map(|toast| drop(shown.insert(notification.tag, toast))),

@@ -70,12 +70,12 @@ pub fn listen(
     clicks: Clicks,
     permissions: Permissions,
 ) -> Option<impl FnMut(Errand) + Send + 'static> {
+    permissions.tell(NotificationPermission::Unknown);
     let shown = Shown::default();
     let mut session = None;
     Some(move |errand| {
         let done = match errand {
-            Errand::AskPermission => return,
-            Errand::LookUpPermission => return permissions.tell(NotificationPermission::Unknown),
+            Errand::AskPermission | Errand::LookUpPermission => return,
             Errand::Show(notification) => connected(&mut session, &shown, &clicks)
                 .and_then(|session| show(session, &shown, &notification)),
             Errand::Withdraw(tag) => connected(&mut session, &shown, &clicks)

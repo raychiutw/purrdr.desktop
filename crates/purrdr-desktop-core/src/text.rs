@@ -135,6 +135,22 @@ texts! {
         en: "Settings…",
         zh_hant: "設定…",
     }
+    OpenPurrdr {
+        en: "Open Purrdr",
+        zh_hant: "開啟 Purrdr",
+    }
+    OpenPurrdrOnMac {
+        en: "Open Purrdr",
+        zh_hant: "打開 Purrdr",
+    }
+    Settings {
+        en: "Settings",
+        zh_hant: "設定",
+    }
+    SettingsInMenuBar {
+        en: "Settings…",
+        zh_hant: "設定⋯",
+    }
     Services {
         en: "Services",
         zh_hant: "服務",
@@ -286,6 +302,18 @@ texts! {
     OpenLinuxSettings {
         en: "Open System Settings",
         zh_hant: "開啟系統設定",
+    }
+    InBackground {
+        en: "Running in the Background",
+        zh_hant: "在背景執行",
+    }
+    ShowInMenuBar {
+        en: "Show in menu bar",
+        zh_hant: "在選單列中顯示",
+    }
+    StillInTheDock {
+        en: "If hidden, you can still open Purrdr from the Dock.",
+        zh_hant: "隱藏後，仍可從 Dock 打開 Purrdr。",
     }
     Copy {
         en: "Copy",
@@ -986,6 +1014,10 @@ texts! {
     NeedsYou {
         en: "Needs You",
         zh_hant: "需要你",
+    }
+    ChatsNeedYou {
+        en: "{count} Chats Need You",
+        zh_hant: "{count} 個聊天需要你",
     }
     NamedAgentNeedsYou {
         en: "{name} needs you.",
