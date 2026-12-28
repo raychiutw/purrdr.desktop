@@ -84,8 +84,7 @@ fn without_its_menu_bar_icon_purrdr_starts_in_the_dock(cx: &mut TestAppContext) 
     screen.settle();
     screen.press("enter");
     let main = screen.main;
-    let will_run =
-        "After you log in, Purrdr runs without opening a window. Open it from the Dock.";
+    let will_run = "After you log in, Purrdr runs without opening a window. Open it from the Dock.";
     assert!(screen.shows(main, will_run));
 }
 

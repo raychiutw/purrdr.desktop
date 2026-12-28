@@ -82,9 +82,9 @@ DISPLAY="$display" xwininfo -id "$window" | grep -E 'Width|Height|Map State'
 DISPLAY="$display" xprop -id "$window" WM_CLASS WM_NAME
 echo "視窗出現了"
 
-echo "== 結束"
-kill -TERM "$pid"
-wait_for has_ended || fail "程式沒有結束"
+echo "== 關閉主視窗(這裡沒有系統匣,應該直接結束)"
+DISPLAY="$display" xdotool windowfocus --sync "$window" key ctrl+shift+w
+wait_for has_ended || fail "沒有系統匣時,關閉主視窗後程式沒有結束"
 
 echo "== 移除"
 apt-get remove -y -qq purrdr-desktop >/dev/null

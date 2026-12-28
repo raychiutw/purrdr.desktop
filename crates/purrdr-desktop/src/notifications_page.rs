@@ -57,6 +57,7 @@ fn in_background(state: &State, words: &Words, cx: &App) -> Div {
         System::Windows | System::Linux => Text::OpenAtLogin,
     };
     let open = Switch::new("open-at-login")
+        .small()
         .checked(state.login_item.is_on())
         .accessibility_label(words.get(name))
         .on_change(|is_on, _, cx| app::open_at_login(*is_on, cx));
@@ -78,7 +79,13 @@ fn in_background(state: &State, words: &Words, cx: &App) -> Div {
                 Action::ShowInMenuBar,
                 words,
             );
-            let show = choice(Text::ShowInMenuBar, Text::StillInTheDock, show, words, cx);
+            let show = choice(
+                Text::ShowInMenuBar,
+                Text::StillInTheDock,
+                show.small(),
+                words,
+                cx,
+            );
             card.child(divider(cx)).child(show)
         })
 }
