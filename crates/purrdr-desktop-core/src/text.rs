@@ -247,6 +247,18 @@ texts! {
         en: "Get notified on this computer when an agent needs you. This doesn't change the settings on your phone.",
         zh_hant: "Agent 需要你時，在這台電腦通知你。只影響這台電腦，不會改手機的設定。",
     }
+    EachHost {
+        en: "Each Host",
+        zh_hant: "每台主機",
+    }
+    WhenAnAgentNeedsYou {
+        en: "An agent is waiting for your approval or answer",
+        zh_hant: "Agent 等你核准或回答",
+    }
+    WhenAnAgentIsDone {
+        en: "An agent finished its work",
+        zh_hant: "Agent 做完工作",
+    }
     InBackground {
         en: "Running in the Background",
         zh_hant: "在背景執行",
@@ -990,6 +1002,14 @@ texts! {
     SomeAgentNeedsYou {
         en: "An agent needs you.",
         zh_hant: "Agent 需要你。",
+    }
+    NamedAgentIsDone {
+        en: "{name} is done.",
+        zh_hant: "{name} 完成了。",
+    }
+    SomeAgentIsDone {
+        en: "An agent is done.",
+        zh_hant: "Agent 完成了。",
     }
     Working {
         en: "Working",

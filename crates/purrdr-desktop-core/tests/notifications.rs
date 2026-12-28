@@ -1,7 +1,10 @@
 mod support;
 
+use std::sync::atomic::Ordering;
+
 use purrdr_desktop_core::{
-    Action, Columns, HostStatus, Language, LanguageChoice, NotificationTag, RequestAct, Verdict,
+    Action, Columns, HostStatus, Language, LanguageChoice, NotificationKind, NotificationTag,
+    RequestAct, Verdict,
 };
 use purrdr_desktop_testing::{FakeChat, FakeReply, approval, questions};
 use serde_json::json;
@@ -517,4 +520,264 @@ fn an_agent_still_waiting_after_its_request_ran_out_is_told_again() {
     running.wait(10);
     assert_eq!(told(&running), [REFUNDS]);
     assert_ne!(running.state().notifications()[0], first);
+}
+
+fn tells_when_done(running: &mut Running) {
+    let host = running.state().hosts[0].id.clone();
+    let done = NotificationKind::Done;
+    running.apply(Action::TurnNotificationKind(host, done, true));
+}
+
+const REFUNDS_DONE: (&str, &str) = (
+    "Refund retries",
+    "Studio Mac · payments\nClaude Code is done.",
+);
+
+#[test]
+fn an_agent_that_finishes_is_told_when_i_choose_so() {
+    let mut running = at_work();
+    refunds_are(&mut running, "done");
+    assert_eq!(told(&running), []);
+    refunds_are(&mut running, "working");
+    tells_when_done(&mut running);
+    assert_eq!(told(&running), []);
+    refunds_are(&mut running, "done");
+    assert_eq!(told(&running), [REFUNDS_DONE]);
+}
+
+#[test]
+fn turning_a_host_off_takes_back_and_stops_only_its_notifications() {
+    let mut running = at_work();
+    let studio = running.state().hosts[0].id.clone();
+    let office = running.computer.another_host();
+    office.shows([FakeChat::new("t1", "Invoices").status("working")]);
+    running.add(&office, "Office PC");
+    asks(&mut running, "a", "t1");
+    let request = approval("a", "t1", "command", "ls");
+    office.agent_requests().opens(request);
+    running.settle();
+    let invoices = ("Invoices", "Office PC · payments\nClaude Code needs you.");
+    assert_eq!(told(&running), [REFUNDS, invoices]);
+    running.apply(Action::TurnHostNotifications(studio.clone(), false));
+    assert_eq!(told(&running), [invoices]);
+    asks(&mut running, "b", "t2");
+    assert_eq!(told(&running), [invoices]);
+    tells_when_done(&mut running);
+    refunds_are(&mut running, "done");
+    assert_eq!(told(&running), [invoices]);
+    running.apply(Action::TurnHostNotifications(studio, true));
+    running.wait(10);
+    assert_eq!(told(&running), [invoices]);
+    asks(&mut running, "c", "t2");
+    assert_eq!(told(&running), [invoices, NOTES]);
+}
+
+#[test]
+fn turning_a_kind_off_takes_back_and_stops_only_that_kind() {
+    let mut running = at_work();
+    let studio = running.state().hosts[0].id.clone();
+    tells_when_done(&mut running);
+    refunds_are(&mut running, "done");
+    asks(&mut running, "a", "t2");
+    assert_eq!(told(&running), [REFUNDS_DONE, NOTES]);
+    let needs_you = NotificationKind::NeedsYou;
+    running.apply(Action::TurnNotificationKind(
+        studio.clone(),
+        needs_you,
+        false,
+    ));
+    assert_eq!(told(&running), [REFUNDS_DONE]);
+    asks(&mut running, "b", "t2");
+    assert_eq!(told(&running), [REFUNDS_DONE]);
+    let done = NotificationKind::Done;
+    running.apply(Action::TurnNotificationKind(studio, done, false));
+    assert_eq!(told(&running), []);
+    refunds_are(&mut running, "working");
+    refunds_are(&mut running, "done");
+    assert_eq!(told(&running), []);
+}
+
+#[test]
+fn a_new_chat_does_not_finish_the_work_of_a_closed_one() {
+    let mut running = at_work();
+    tells_when_done(&mut running);
+    let notes = FakeChat::new("t2", "Release notes").status("working");
+    running.computer.host.shows([notes]);
+    running.settle();
+    refunds_are(&mut running, "done");
+    assert_eq!(told(&running), []);
+}
+
+#[test]
+fn what_was_already_done_when_purrdr_opens_is_not_told() {
+    let mut running = at_work();
+    tells_when_done(&mut running);
+    refunds_are(&mut running, "done");
+    let mut running = running.reopen();
+    running.wait(10);
+    assert_eq!(told(&running), []);
+    refunds_are(&mut running, "working");
+    refunds_are(&mut running, "done");
+    assert_eq!(told(&running), [REFUNDS_DONE]);
+}
+
+#[test]
+fn a_chat_that_finishes_in_front_of_me_is_never_told() {
+    let mut running = at_work();
+    tells_when_done(&mut running);
+    running.apply(Action::OpenChat(running.key("Refund retries")));
+    looks(&mut running, Some(Columns::Two));
+    refunds_are(&mut running, "done");
+    looks(&mut running, None);
+    running.wait(10);
+    assert_eq!(told(&running), []);
+}
+
+#[test]
+fn opening_a_finished_chat_takes_its_notification_back() {
+    let mut running = at_work();
+    tells_when_done(&mut running);
+    refunds_are(&mut running, "done");
+    assert_eq!(told(&running), [REFUNDS_DONE]);
+    running.apply(Action::OpenChat(running.key("Refund retries")));
+    running.apply(Action::OpenChat(running.key("Release notes")));
+    running.wait(10);
+    assert_eq!(told(&running), []);
+}
+
+#[test]
+fn a_finished_chat_that_was_seen_or_works_again_is_no_longer_told() {
+    let mut running = at_work();
+    tells_when_done(&mut running);
+    for next in ["idle", "working"] {
+        refunds_are(&mut running, "working");
+        refunds_are(&mut running, "done");
+        assert_eq!(told(&running), [REFUNDS_DONE]);
+        refunds_are(&mut running, next);
+        assert_eq!(told(&running), [], "{next}");
+    }
+}
+
+#[test]
+fn a_chat_never_has_both_kinds_at_once() {
+    let mut running = at_work();
+    tells_when_done(&mut running);
+    asks(&mut running, "a", "t1");
+    assert_eq!(told(&running), [REFUNDS]);
+    refunds_are(&mut running, "done");
+    assert_eq!(told(&running), [REFUNDS]);
+    closes(&mut running, "a", "answered");
+    assert_eq!(told(&running), [REFUNDS_DONE]);
+    refunds_are(&mut running, "blocked");
+    asks(&mut running, "b", "t1");
+    assert_eq!(told(&running), [REFUNDS]);
+}
+
+#[test]
+fn what_finished_while_disconnected_is_told_after_reconnecting() {
+    let mut running = at_work();
+    tells_when_done(&mut running);
+    let host = running.computer.host.clone();
+    refunds_are(&mut running, "done");
+    let first = running.state().notifications().to_vec();
+    host.goes_offline();
+    running.finish_retries();
+    assert_eq!(running.state().notifications(), first);
+    host.shows([
+        FakeChat::new("t1", "Refund retries").status("done"),
+        FakeChat::new("t2", "Release notes").status("done"),
+    ]);
+    host.comes_back();
+    running.finish_retries();
+    running.wait(10);
+    let notes = (
+        "Release notes",
+        "Studio Mac · payments\nClaude Code is done.",
+    );
+    assert_eq!(told(&running), [REFUNDS_DONE, notes]);
+    assert_eq!(running.state().notifications()[0], first[0]);
+}
+
+#[test]
+fn choosing_done_on_one_host_leaves_the_others_alone() {
+    let mut running = at_work();
+    let office = running.computer.another_host();
+    let invoices = |status| FakeChat::new("t1", "Invoices").status(status);
+    office.shows([invoices("working")]);
+    running.add(&office, "Office PC");
+    tells_when_done(&mut running);
+    office.shows([invoices("done")]);
+    refunds_are(&mut running, "done");
+    assert_eq!(told(&running), [REFUNDS_DONE]);
+    let hosts = &running.state().hosts;
+    let chooses = |host: usize, kind| hosts[host].notifications.chooses(kind);
+    assert!(chooses(0, NotificationKind::Done));
+    assert!(!chooses(1, NotificationKind::Done));
+    assert!(hosts[1].notifications.is_on());
+    assert!(chooses(1, NotificationKind::NeedsYou));
+}
+
+#[test]
+fn choices_for_a_host_are_kept_and_go_away_with_it() {
+    let mut running = at_work();
+    let studio = running.state().hosts[0].id.clone();
+    tells_when_done(&mut running);
+    let needs_you = NotificationKind::NeedsYou;
+    running.apply(Action::TurnNotificationKind(
+        studio.clone(),
+        needs_you,
+        false,
+    ));
+    running.apply(Action::TurnHostNotifications(studio, false));
+    let chosen = running.state().hosts[0].notifications.clone();
+    let mut running = running.reopen();
+    assert_eq!(running.state().hosts[0].notifications, chosen);
+    assert!(!chosen.is_on());
+    assert!(!chosen.chooses(needs_you));
+    assert!(chosen.chooses(NotificationKind::Done));
+
+    running.remove_first();
+    assert!(!running.settings().contains("needs_you"));
+    let again = running.computer.another_host();
+    running.add(&again, "Studio Mac");
+    assert_ne!(running.state().hosts[0].notifications, chosen);
+    assert!(running.state().hosts[0].notifications.is_on());
+}
+
+#[test]
+fn another_agent_taking_over_a_tab_does_not_finish_the_work_before_it() {
+    let mut running = at_work();
+    tells_when_done(&mut running);
+    let mut another = FakeChat::new("t1", "Refund retries").status("done");
+    another.pane = "another-pane".into();
+    running.computer.host.shows([another]);
+    running.settle();
+    assert_eq!(told(&running), []);
+}
+
+#[test]
+fn a_finished_chat_stays_told_while_its_status_cannot_be_read() {
+    let mut running = at_work();
+    tells_when_done(&mut running);
+    refunds_are(&mut running, "done");
+    let first = running.state().notifications().to_vec();
+    assert_eq!(told(&running), [REFUNDS_DONE]);
+    refunds_are(&mut running, "unknown");
+    assert_eq!(running.state().notifications(), first);
+    refunds_are(&mut running, "done");
+    assert_eq!(running.state().notifications(), first);
+}
+
+#[test]
+fn choices_for_a_host_stay_when_it_could_not_be_removed() {
+    let mut running = at_work();
+    tells_when_done(&mut running);
+    let chosen = running.state().hosts[0].notifications.clone();
+    refunds_are(&mut running, "done");
+    let secrets = &running.computer.secrets;
+    secrets.cannot_delete.store(true, Ordering::SeqCst);
+    running.remove_first();
+    assert_eq!(running.status(), HostStatus::NotRemoved);
+    assert_eq!(told(&running), []);
+    assert_eq!(running.reopen().state().hosts[0].notifications, chosen);
 }

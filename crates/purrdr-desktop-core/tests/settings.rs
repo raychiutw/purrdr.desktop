@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use purrdr_desktop_core::{
-    Action, AppearanceChoice, Area, Desktop, Language, LanguageChoice, SettingsPage,
-    SettingsTrouble, WindowPlacement,
+    Action, AppearanceChoice, Area, Desktop, Language, LanguageChoice, NotificationKind,
+    SettingsPage, SettingsTrouble, WindowPlacement,
 };
 use support::Running;
 use tempfile::TempDir;
@@ -294,6 +294,10 @@ fn settings_kept_before_notifications_existed_are_all_still_there() {
     let mut desktop = computer.open();
     assert_eq!(desktop.state().settings_trouble, None);
     assert!(!desktop.state().notifies);
+    let studio = &desktop.state().hosts[0].notifications;
+    assert!(studio.is_on());
+    assert!(studio.chooses(NotificationKind::NeedsYou));
+    assert!(!studio.chooses(NotificationKind::Done));
     assert!(!desktop.state().menu_bar_icon_hidden);
     desktop.apply(Action::TurnNotifications(true));
     desktop.finish_saving();
