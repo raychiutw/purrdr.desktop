@@ -6,6 +6,7 @@ use purrdr_desktop_core::{Action, State, Text};
 
 use crate::parts::{Words, card, heading, small_note};
 use crate::system::habits;
+use crate::tray_note::tray_note;
 use crate::{app, layout};
 
 pub fn page(state: &State, words: &Words, cx: &App) -> Div {
@@ -25,6 +26,7 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
     );
     v_flex()
         .gap(layout::WIDE_GAP)
+        .children(tray_note(words, cx))
         .child(card(cx).p_0().child(notify))
         .when(habits(cx).can_hide_tray_icon, |page| {
             let show = switch(

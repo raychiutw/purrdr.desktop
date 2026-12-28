@@ -5,6 +5,7 @@ mod approval_card;
 mod assets;
 mod backup;
 mod chat_list;
+mod closing;
 mod commands;
 mod composer;
 mod connections_page;
@@ -34,6 +35,7 @@ mod terminal_view;
 mod theme;
 mod this_computer;
 mod tray;
+mod tray_note;
 
 pub use app::{
     composer_input, has_tray, listen_for_opening, reopen, request_input, start, start_as,
@@ -45,4 +47,4 @@ pub use keys::key_bindings;
 pub use notifier::{Clicks, Notifier};
 pub use system::System;
 pub use terminal_view::TerminalView;
-pub use tray::{Tray, TrayChoice, TrayEvents, TrayItem, TrayLook};
+pub use tray::{Tray, TrayChoice, TrayEvents, TrayItem, TrayLook, TrayPresence};
