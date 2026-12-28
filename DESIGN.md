@@ -13,7 +13,8 @@
 
 | 用途 | 色票 |
 |---|---|
-| 主要按鈕、開關、選取的圓點 | `accent` 配 `on-accent` |
+| 主要按鈕、選取的圓點 | `accent` 配 `on-accent` |
+| 開關:開著、關著 | `accent`、`quote-bar`,圓鈕都是 `on-fill` |
 | 綠色文字、連結、鍵盤焦點 | `accent-text` |
 | 內容區底 | `surface-chat` |
 | 側欄底 | `surface-list` |
