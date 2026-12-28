@@ -9,7 +9,7 @@ use crate::secrets::SecretStoreFailed;
 use crate::services::{Event, Reach, Reporter};
 use crate::{
     AddingHost, AddingWay, ConnectionKind, ConnectionMethod, HostId, HostServiceId, LinkProblem,
-    PairingFailure, PairingLink, ThisComputer, VerificationCode,
+    PairingFailure, PairingLink, ThisComputer, Typed, VerificationCode,
 };
 
 #[derive(Default)]
@@ -26,6 +26,9 @@ enum Flow {
     Closed,
     Pasting {
         problem: Option<LinkProblem>,
+    },
+    EnteringAddress {
+        not_an_address: bool,
     },
     UnderWay(UnderWay),
     Added(HostId),
@@ -44,6 +47,7 @@ struct UnderWay {
 enum Step {
     Connecting,
     WaitingForApproval(VerificationCode),
+    ConfirmingFingerprint(Presented, oneshot::Sender<()>),
     RelayOffered(PairingFailure, oneshot::Sender<()>),
     SameHost(HostId, ConnectionKind, oneshot::Sender<Keeping>),
     Saving,
@@ -54,7 +58,13 @@ pub(crate) struct Attempt(u64);
 
 pub(crate) enum Way {
     Link(PairingLink),
+    Address(String, Typed),
     ThisComputer,
+}
+
+pub(crate) struct Presented {
+    address: String,
+    fingerprint: String,
 }
 
 pub(crate) struct ToAdd {
@@ -89,6 +99,7 @@ pub(crate) struct Reached {
 
 pub(crate) enum Progress {
     NotHere(ThisComputer),
+    ConfirmFingerprint(Presented, oneshot::Sender<()>),
     RelayOffered(PairingFailure, oneshot::Sender<()>),
     WaitingForApproval(VerificationCode),
     Saving,
@@ -122,6 +133,7 @@ impl Way {
     fn shown(&self) -> AddingWay {
         match self {
             Self::Link(_) => AddingWay::Link,
+            Self::Address(..) => AddingWay::Address,
             Self::ThisComputer => AddingWay::ThisComputer,
         }
     }
@@ -138,8 +150,15 @@ impl Adding {
         Some(match &self.flow {
             Flow::Closed => return None,
             Flow::Pasting { problem } => AddingHost::PasteLink { problem: *problem },
+            Flow::EnteringAddress { not_an_address } => AddingHost::EnterAddress {
+                not_an_address: *not_an_address,
+            },
             Flow::UnderWay(UnderWay { step, way, .. }) => match step {
                 Step::Connecting => AddingHost::Connecting(*way),
+                Step::ConfirmingFingerprint(presented, _) => AddingHost::ConfirmFingerprint {
+                    address: presented.address.clone(),
+                    fingerprint: presented.fingerprint.clone(),
+                },
                 Step::RelayOffered(reason, _) => AddingHost::RelayOffered { reason: *reason },
                 Step::WaitingForApproval(code) => AddingHost::WaitingForApproval(code.clone()),
                 Step::SameHost(host, kind, _) => AddingHost::SameHost {
@@ -187,8 +206,31 @@ impl Adding {
     }
 
     pub fn paste_another(&mut self) {
-        if matches!(self.flow, Flow::Failed(..)) {
+        if matches!(self.flow, Flow::Failed(..) | Flow::EnteringAddress { .. }) {
             self.flow = Flow::Pasting { problem: None };
+        }
+    }
+
+    pub fn enter_address(&mut self) {
+        self.show_address_form(false);
+    }
+
+    pub fn not_an_address(&mut self) {
+        self.show_address_form(true);
+    }
+
+    fn show_address_form(&mut self, not_an_address: bool) {
+        if self.may_start() {
+            self.flow = Flow::EnteringAddress { not_an_address };
+        }
+    }
+
+    pub fn confirm_fingerprint(&mut self) {
+        if let Flow::UnderWay(UnderWay { step, .. }) = &mut self.flow
+            && matches!(step, Step::ConfirmingFingerprint(..))
+            && let Step::ConfirmingFingerprint(_, answer) = mem::replace(step, Step::Connecting)
+        {
+            let _ = answer.send(());
         }
     }
 
@@ -200,7 +242,10 @@ impl Adding {
     }
 
     fn may_start(&self) -> bool {
-        matches!(self.flow, Flow::Pasting { .. } | Flow::Failed(..))
+        matches!(
+            self.flow,
+            Flow::Pasting { .. } | Flow::EnteringAddress { .. } | Flow::Failed(..)
+        )
     }
 
     pub fn start(&mut self, way: Way) -> Option<ToAdd> {
@@ -273,6 +318,7 @@ impl Adding {
                 }
                 Progress::LeftBehind(host) => Some(Outcome::LeftBehind(host)),
                 Progress::NotHere(_)
+                | Progress::ConfirmFingerprint(..)
                 | Progress::RelayOffered(..)
                 | Progress::WaitingForApproval(_)
                 | Progress::Saving
@@ -283,6 +329,9 @@ impl Adding {
         match progress {
             Progress::WaitingForApproval(code) => under_way.step = Step::WaitingForApproval(code),
             Progress::Saving => under_way.step = Step::Saving,
+            Progress::ConfirmFingerprint(presented, answer) => {
+                under_way.step = Step::ConfirmingFingerprint(presented, answer);
+            }
             Progress::RelayOffered(reason, answer) => {
                 under_way.step = Step::RelayOffered(reason, answer);
             }
@@ -290,7 +339,10 @@ impl Adding {
                 self.flow = Flow::Pasting { problem: None };
                 self.this_computer = this_computer;
             }
-            Progress::Failed(failure) => self.flow = Flow::Failed(under_way.way, failure),
+            Progress::Failed(failure) => {
+                let failure = failure.told_for(under_way.way);
+                self.flow = Flow::Failed(under_way.way, failure);
+            }
             Progress::Reached(reached) => return Some(Outcome::Reached(attempt, reached)),
             Progress::Saved(key, method) => return Some(Outcome::Add(paired(key), method)),
             Progress::Replaced(key) => return Some(Outcome::Refresh(paired(key))),
@@ -353,6 +405,9 @@ impl Reach {
         }
         let credentials = match way {
             Way::Link(link) => self.pair(&link, &mut cancelled, &teller).await,
+            Way::Address(address, code) => {
+                self.pair_at(&address, &code, &mut cancelled, &teller).await
+            }
             Way::ThisComputer => self.join_this_computer(&mut cancelled, &teller).await,
         };
         if let Some(credentials) = credentials {
@@ -367,21 +422,37 @@ impl Reach {
         cancelled: &mut oneshot::Receiver<()>,
         teller: &Teller,
     ) -> Option<Credentials> {
-        match self.client.pair(link.as_str(), &self.device_name) {
-            Ok(pairing) => self.follow_pairing(pairing, cancelled, teller).await,
-            Err(error) => {
-                teller.tell(Progress::Failed(Cause::from(error).into()));
-                None
-            }
-        }
+        let pairing = self.client.pair(link.as_str(), &self.device_name);
+        self.follow_pairing(pairing, None, cancelled, teller).await
+    }
+
+    async fn pair_at(
+        &self,
+        address: &str,
+        code: &Typed,
+        cancelled: &mut oneshot::Receiver<()>,
+        teller: &Teller,
+    ) -> Option<Credentials> {
+        let code = code.text().trim();
+        let pairing = self.client.pair_at(address, code, &self.device_name);
+        self.follow_pairing(pairing, Some(address), cancelled, teller)
+            .await
     }
 
     async fn follow_pairing(
         &self,
-        mut pairing: Pairing,
+        pairing: Result<Pairing, purrdr_relay_client::Error>,
+        address: Option<&str>,
         cancelled: &mut oneshot::Receiver<()>,
         teller: &Teller,
     ) -> Option<Credentials> {
+        let mut pairing = match pairing {
+            Ok(pairing) => pairing,
+            Err(error) => {
+                teller.tell(Progress::Failed(Cause::from(error).into()));
+                return None;
+            }
+        };
         loop {
             let stage = tokio::select! {
                 biased;
@@ -397,6 +468,18 @@ impl Reach {
                 Some(Ok(Stage::WaitingForApproval { verification_code })) => {
                     let code = VerificationCode::new(verification_code);
                     teller.tell(Progress::WaitingForApproval(code));
+                    continue;
+                }
+                Some(Ok(Stage::ConfirmFingerprint { fingerprint })) => {
+                    let (answer, agreed) = oneshot::channel();
+                    let presented = Presented {
+                        address: address.map(shown_address).unwrap_or_default(),
+                        fingerprint,
+                    };
+                    teller.tell(Progress::ConfirmFingerprint(presented, answer));
+                    if agreed.await.is_ok() {
+                        pairing.proceed();
+                    }
                     continue;
                 }
                 Some(Ok(Stage::RelayOffered { reason })) => {
@@ -595,10 +678,21 @@ fn not_added(kind: ConnectionKind, cause: Cause) -> Progress {
     }
 }
 
+impl PairingFailure {
+    fn told_for(self, way: AddingWay) -> Self {
+        match (way, self) {
+            (AddingWay::Address, Self::LinkNotAccepted) => Self::CodeNotAccepted,
+            (AddingWay::Link, Self::CodeNotAccepted) => Self::LinkNotAccepted,
+            _ => self,
+        }
+    }
+}
+
 impl From<Cause> for PairingFailure {
     fn from(cause: Cause) -> Self {
         match cause {
             Cause::NotPaired(NotPaired::LinkNotAccepted) => Self::LinkNotAccepted,
+            Cause::NotPaired(NotPaired::CodeNotAccepted) => Self::CodeNotAccepted,
             Cause::NotPaired(NotPaired::Denied) => Self::Denied,
             Cause::NotPaired(NotPaired::NoApprover) => Self::NoApprover,
             Cause::NotPaired(NotPaired::AddressNotListed) => Self::AddressNotListed,

@@ -112,6 +112,7 @@ impl fmt::Debug for VerificationCode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AddingWay {
     Link,
+    Address,
     ThisComputer,
 }
 
@@ -120,7 +121,14 @@ pub enum AddingHost {
     PasteLink {
         problem: Option<LinkProblem>,
     },
+    EnterAddress {
+        not_an_address: bool,
+    },
     Connecting(AddingWay),
+    ConfirmFingerprint {
+        address: String,
+        fingerprint: String,
+    },
     RelayOffered {
         reason: PairingFailure,
     },
@@ -142,6 +150,7 @@ pub enum AddingHost {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairingFailure {
     LinkNotAccepted,
+    CodeNotAccepted,
     Denied,
     NoApprover,
     DifferentHost,

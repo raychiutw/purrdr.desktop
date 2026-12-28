@@ -51,6 +51,15 @@ pub(crate) fn shown_address(address: &str) -> String {
     address.strip_suffix(":443").unwrap_or(address).to_owned()
 }
 
+pub(crate) fn whole_address(typed: &str) -> Option<String> {
+    let typed = typed.trim();
+    let address = match typed.contains("://") {
+        true => typed.to_owned(),
+        false => format!("{SCHEME}{typed}"),
+    };
+    canonical_address(&address).map(|_| address)
+}
+
 pub(crate) fn is_same_address(one: Option<&str>, another: Option<&str>) -> bool {
     let whole = |address: &str| canonical_address(&format!("{SCHEME}{}", shown_address(address)));
     one.map(whole) == another.map(whole)

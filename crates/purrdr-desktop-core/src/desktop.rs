@@ -11,6 +11,7 @@ use crate::cause::{Cause, Refusal};
 use crate::chats::{found, merged};
 use crate::connections::{
     ConnectionId, ConnectionKind, ConnectionMethod, Connections, SignInKey, is_same_address,
+    whole_address,
 };
 use crate::conversation::{Change, Conversation};
 use crate::host_book::{Heard, Hosts, Line, NotKept};
@@ -47,6 +48,9 @@ pub enum Action {
     AddHost,
     PairHost(Typed),
     UseRelay,
+    EnterAddress,
+    PairAt { address: Typed, code: Typed },
+    ConfirmFingerprint,
     PasteAnotherLink,
     LookForThisComputer,
     JoinThisComputer,
@@ -413,6 +417,12 @@ impl Desktop {
                 Err(problem) => self.adding.cannot_use(problem),
             },
             Action::UseRelay => self.adding.use_relay(),
+            Action::EnterAddress => self.adding.enter_address(),
+            Action::PairAt { address, code } => match whole_address(address.text()) {
+                Some(address) => self.start_adding(Way::Address(address, code)),
+                None => self.adding.not_an_address(),
+            },
+            Action::ConfirmFingerprint => self.adding.confirm_fingerprint(),
             Action::PasteAnotherLink => {
                 self.adding.paste_another();
                 self.look_for_this_computer();
