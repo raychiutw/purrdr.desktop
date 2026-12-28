@@ -26,6 +26,7 @@ pub const AVATAR: Pixels = px(38.);
 pub const PINNED_AVATAR: Pixels = px(48.);
 pub const PINNED_WIDTH: DefiniteLength = relative(1. / 3.);
 pub const PINNED_INSET: Pixels = px(6.);
+pub const MUTED_ICON: Pixels = px(12.);
 pub const BADGE: Pixels = px(16.);
 pub const BADGE_ICON: Pixels = px(12.);
 pub const BADGE_RING: Pixels = px(9.);

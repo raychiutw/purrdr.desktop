@@ -9,13 +9,14 @@ use support::Screen;
 const NO_CHATS: &str = "Your chats will appear here after you add a host";
 const WELCOME: &str = "Watch Your Agents Work from Your Computer";
 
-const NO_CHAT_ITEMS: [&str; 6] = [
+const NO_CHAT_ITEMS: [&str; 7] = [
     "Copy",
     "Search Chats",
     "Next Chat",
     "Previous Chat",
     "Show Terminal",
     "Pin Chat",
+    "Mute Chat",
 ];
 
 const fn keys(macos: &'static str, others: &'static str) -> &'static str {
@@ -170,6 +171,7 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
             "Previous Chat",
             "Show Terminal",
             "Pin Chat",
+            "Mute Chat",
             "Minimize",
             "Zoom"
         ]
@@ -190,6 +192,7 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
             "Previous Chat",
             "Show Terminal",
             "Pin Chat",
+            "Mute Chat",
             "Minimize",
             "Zoom"
         ]

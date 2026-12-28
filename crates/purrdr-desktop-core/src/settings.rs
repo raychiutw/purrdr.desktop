@@ -82,6 +82,7 @@ pub(crate) struct Settings {
     pub knows_about_tray: bool,
     pub hosts: Vec<SavedHost>,
     pub pinned_chats: Vec<ChatKey>,
+    pub muted_chats: Vec<ChatKey>,
     pub open_chat: Option<ChatKey>,
     pub place: Option<Place>,
 }
@@ -113,6 +114,7 @@ impl Settings {
             knows_about_tray: values.take("knows_about_tray"),
             hosts: values.take_hosts(),
             pinned_chats: values.take_each("pinned_chats"),
+            muted_chats: values.take_each("muted_chats"),
             open_chat: values.take("open_chat"),
             place: values.take("place"),
         };

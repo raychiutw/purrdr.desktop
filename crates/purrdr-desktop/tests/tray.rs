@@ -4,7 +4,7 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 use purrdr_desktop::{System, has_tray};
 use purrdr_desktop_core::Action;
-use purrdr_desktop_testing::{Computer, FakeChat};
+use purrdr_desktop_testing::{Computer, FakeChat, approval};
 use support::{Notices, Screen, TrayArea, add_host, strike};
 
 fn with_a_host(system: System, cx: &mut TestAppContext) -> Screen<'_> {
@@ -75,6 +75,36 @@ fn the_tray_works_while_notifications_are_off(cx: &mut TestAppContext) {
     assert_eq!(screen.tray.menu()[1], "Rework refund flow · Studio Mac");
     assert_eq!(screen.notices.times_asked(), 0);
     assert!(screen.notices.shown().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_muted_chat_still_counts_in_the_icon_and_the_menu(cx: &mut TestAppContext) {
+    let mut screen = with_a_host(System::Mac, cx);
+    let settings = open_notifications(&mut screen);
+    screen.click(settings, "notify");
+    screen.step(settings, |window, _| window.remove_window());
+    let working = |tab, name| FakeChat::new(tab, name).status("working");
+    let main = screen.main;
+    let chats = [
+        working("t1", "Refund retries"),
+        working("t2", "Release notes"),
+    ];
+    shows(&mut screen, chats);
+    screen.right_click_label(main, "Refund retries, Working, Studio Mac · payments");
+    screen.click_label(main, "Mute");
+    let request = approval("a", "t1", "command", "ls");
+    screen.computer.host.agent_requests().opens(request);
+    screen.settle();
+    assert!(screen.notices.shown().is_empty());
+    assert!(screen.tray.has_dot());
+    let told = screen.tray.look().expect("圖示").told;
+    assert_eq!(told, "Purrdr · Needs You");
+    assert_eq!(
+        screen.tray.menu()[..3],
+        ["[Needs You]", "Refund retries · Studio Mac", "-"]
+    );
+    pick(&mut screen, "Refund retries · Studio Mac");
+    assert_eq!(opened(&mut screen), "Refund retries");
 }
 
 #[gpui_kit::test]

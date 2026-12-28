@@ -9,6 +9,7 @@ icon_assets!(
     MoreIcons,
     [
         BatteryMedium,
+        BellOff,
         Contrast,
         GripVertical,
         Monitor,

@@ -137,7 +137,9 @@ impl Notifications {
 
     pub fn starts_with_requests(&mut self, host: &HostId, requests: &Requests) {
         if self.with_requests.insert(host.clone()) {
-            self.knows(host, requests, |need| *need != Need::Unexplained);
+            self.knows(requests, |waits| {
+                waits.place.host == *host && waits.need != Need::Unexplained
+            });
         }
     }
 
@@ -151,13 +153,20 @@ impl Notifications {
 
     pub fn starts_with_chats(&mut self, host: &HostId, requests: &Requests) {
         if self.with_chats.insert(host.clone()) {
-            self.knows(host, requests, |need| *need == Need::Unexplained);
+            self.knows(requests, |waits| {
+                waits.place.host == *host && waits.need == Need::Unexplained
+            });
         }
     }
 
-    fn knows(&mut self, host: &HostId, requests: &Requests, which: impl Fn(&Need) -> bool) {
-        let waiting = requests.waits();
-        let waiting = waiting.filter(|waits| waits.place.host == *host && which(&waits.need));
+    pub fn unmuted(&mut self, chat: &ChatKey, hosts: &Hosts, requests: &Requests) {
+        self.knows(requests, |waits| {
+            !waits.follows_answer && hosts.is_at(chat, &waits.place)
+        });
+    }
+
+    fn knows(&mut self, requests: &Requests, which: impl Fn(&Waits) -> bool) {
+        let waiting = requests.waits().filter(which);
         self.known
             .extend(waiting.map(|waits| (waits.place, waits.need)));
     }
@@ -176,6 +185,7 @@ impl Notifications {
         let may_tell = |chat: &ChatKey, kind| {
             state.notifies
                 && hosts.is_kept_and_wants(chat.host(), kind)
+                && !state.is_muted(chat)
                 && !state.is_looked_at(chat)
         };
         self.told.retain(|told| {

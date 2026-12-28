@@ -883,3 +883,124 @@ fn choices_for_a_host_stay_when_it_could_not_be_removed() {
     assert_eq!(told(&running), []);
     assert_eq!(running.reopen().state().hosts[0].notifications, chosen);
 }
+
+fn toggle_mute(running: &mut Running, name: &str) {
+    running.apply(Action::ToggleMute(running.key(name)));
+}
+
+#[test]
+fn muting_a_chat_takes_back_and_stops_only_its_notifications() {
+    let mut running = at_work();
+    tells_when_done(&mut running);
+    asks(&mut running, "a", "t1");
+    asks(&mut running, "b", "t2");
+    assert_eq!(told(&running), [REFUNDS, NOTES]);
+    toggle_mute(&mut running, "Refund retries");
+    assert_eq!(told(&running), [NOTES]);
+    asks(&mut running, "c", "t1");
+    assert_eq!(told(&running), [NOTES]);
+    closes(&mut running, "a", "answered");
+    closes(&mut running, "c", "answered");
+    refunds_are(&mut running, "done");
+    assert_eq!(told(&running), [NOTES]);
+    assert_eq!(running.chat_names().len(), 2);
+}
+
+#[test]
+fn unmuting_a_chat_does_not_tell_what_already_waits_or_finished() {
+    let mut running = at_work();
+    tells_when_done(&mut running);
+    toggle_mute(&mut running, "Refund retries");
+    toggle_mute(&mut running, "Release notes");
+    refunds_are(&mut running, "done");
+    asks(&mut running, "a", "t2");
+    toggle_mute(&mut running, "Refund retries");
+    toggle_mute(&mut running, "Release notes");
+    running.wait(10);
+    assert_eq!(told(&running), []);
+    asks(&mut running, "b", "t2");
+    assert_eq!(told(&running), [NOTES]);
+}
+
+#[test]
+fn unmuting_a_chat_right_after_it_starts_to_wait_does_not_tell_that_wait() {
+    let mut running = at_work();
+    toggle_mute(&mut running, "Refund retries");
+    refunds_are(&mut running, "blocked");
+    toggle_mute(&mut running, "Refund retries");
+    running.wait(10);
+    assert_eq!(told(&running), []);
+    refunds_are(&mut running, "working");
+    refunds_are(&mut running, "blocked");
+    running.wait(10);
+    assert_eq!(told(&running), [REFUNDS]);
+}
+
+#[test]
+fn a_muted_chat_stays_muted_after_reopening_until_its_host_is_removed() {
+    let mut running = at_work();
+    let chat = running.key("Refund retries");
+    let office = running.computer.another_host();
+    office.shows([FakeChat::new("t9", "Invoices").status("working")]);
+    running.add(&office, "Office PC");
+    toggle_mute(&mut running, "Refund retries");
+    toggle_mute(&mut running, "Invoices");
+
+    let mut running = running.reopen();
+    assert_eq!(running.state().settings_trouble, None);
+    assert!(running.state().is_muted(&chat));
+    asks(&mut running, "a", "t1");
+    asks(&mut running, "b", "t2");
+    assert_eq!(told(&running), [NOTES]);
+
+    running.remove_first();
+    assert!(!running.state().is_muted(&chat));
+    assert!(running.state().is_muted(&running.key("Invoices")));
+    let running = running.reopen();
+    assert!(!running.state().is_muted(&chat));
+    assert!(running.state().is_muted(&running.key("Invoices")));
+}
+
+#[test]
+fn a_chat_stays_muted_when_its_host_could_not_be_removed() {
+    let mut running = at_work();
+    let chat = running.key("Refund retries");
+    toggle_mute(&mut running, "Refund retries");
+    let secrets = &running.computer.secrets;
+    secrets.cannot_delete.store(true, Ordering::SeqCst);
+    running.remove_first();
+    assert_eq!(running.status(), HostStatus::NotRemoved);
+    assert!(running.reopen().state().is_muted(&chat));
+}
+
+#[test]
+fn a_request_right_after_unmuting_is_told_when_the_one_before_it_was_answered() {
+    let mut running = at_work();
+    toggle_mute(&mut running, "Refund retries");
+    refunds_are(&mut running, "blocked");
+    asks(&mut running, "a", "t1");
+    closes(&mut running, "a", "answered");
+    toggle_mute(&mut running, "Refund retries");
+    assert_eq!(told(&running), []);
+    asks(&mut running, "b", "t1");
+    assert_eq!(told(&running), [REFUNDS]);
+}
+
+#[test]
+fn unmuting_a_chat_while_disconnected_tells_only_what_came_up_since() {
+    let mut running = at_work();
+    let host = running.computer.host.clone();
+    toggle_mute(&mut running, "Refund retries");
+    toggle_mute(&mut running, "Release notes");
+    asks(&mut running, "a", "t1");
+    host.goes_offline();
+    running.finish_retries();
+    host.agent_requests()
+        .opens(approval("b", "t2", "command", "ls"));
+    toggle_mute(&mut running, "Refund retries");
+    toggle_mute(&mut running, "Release notes");
+    host.comes_back();
+    running.finish_retries();
+    running.wait(10);
+    assert_eq!(told(&running), [NOTES]);
+}

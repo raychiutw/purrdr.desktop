@@ -1,6 +1,5 @@
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme as _, IconName};
-use gpui_kit::prelude::*;
 use gpui_kit::{App, Div};
 use purrdr_desktop_core::{NotificationPermission, State, Text, Token};
 
