@@ -8,6 +8,7 @@ use tokio::sync::{Mutex as Turn, OwnedMutexGuard, mpsc};
 use tokio::task::spawn_blocking;
 
 use crate::adding::{Attempt, Progress};
+use crate::connections::SignInKey;
 use crate::hosts::HostId;
 use crate::requests::RequestNews;
 use crate::runner::Done;
@@ -89,7 +90,7 @@ impl Updates {
 pub(crate) enum Event {
     Pairing(Attempt, Progress),
     Watched(HostId, u64, News),
-    Removed(HostId, Result<StillOnHost, SecretStoreFailed>),
+    Removed(SignInKey, Result<StillOnHost, SecretStoreFailed>),
     SettingsWritten,
     Terminal(u64, TerminalNews),
     Request(RequestNews),
@@ -112,27 +113,27 @@ pub(crate) struct Reach {
     pub client: Arc<Client>,
     secrets: Arc<dyn SecretStore>,
     pub device_name: Arc<str>,
-    turns: Arc<Mutex<HashMap<HostId, Arc<Turn<()>>>>>,
+    turns: Arc<Mutex<HashMap<SignInKey, Arc<Turn<()>>>>>,
 }
 
 impl Reach {
-    pub async fn remove(self, host: HostId, reporter: Reporter) {
-        let _turn = self.turn(&host).await;
-        let still_on_host = self.revoke_saved(&host).await;
-        let removed = self.delete(&host).await.map(|()| still_on_host);
-        reporter.report(Event::Removed(host, removed));
+    pub async fn remove(self, key: SignInKey, reporter: Reporter) {
+        let _turn = self.turn(&key).await;
+        let still_on_host = self.revoke_saved(&key).await;
+        let removed = self.delete(&key).await.map(|()| still_on_host);
+        reporter.report(Event::Removed(key, removed));
     }
 
-    pub async fn turn(&self, host: &HostId) -> OwnedMutexGuard<()> {
+    pub async fn turn(&self, key: &SignInKey) -> OwnedMutexGuard<()> {
         let turn = {
             let mut turns = self.turns.lock().unwrap_or_else(PoisonError::into_inner);
-            turns.entry(host.clone()).or_default().clone()
+            turns.entry(key.clone()).or_default().clone()
         };
         turn.lock_owned().await
     }
 
-    pub async fn revoke_saved(&self, host: &HostId) -> StillOnHost {
-        match self.load(host).await {
+    pub async fn revoke_saved(&self, key: &SignInKey) -> StillOnHost {
+        match self.load(key).await {
             Ok(Some(credentials)) => self.revoke(&credentials).await,
             Ok(None) | Err(SecretStoreFailed) => true,
         }
@@ -144,11 +145,11 @@ impl Reach {
 
     pub async fn save(
         &self,
-        host: &HostId,
+        key: &SignInKey,
         credentials: &Credentials,
     ) -> Result<(), SecretStoreFailed> {
         let secret = credentials.to_secret_string().into_bytes();
-        self.secrets(host, move |secrets, name| {
+        self.secrets(key, move |secrets, name| {
             secrets.save(name, &secret)?;
             match secrets.load(name)? {
                 Some(saved) if saved == secret => Ok(()),
@@ -158,27 +159,27 @@ impl Reach {
         .await
     }
 
-    pub async fn load(&self, host: &HostId) -> Result<Option<Credentials>, SecretStoreFailed> {
+    pub async fn load(&self, key: &SignInKey) -> Result<Option<Credentials>, SecretStoreFailed> {
         let secret = self
-            .secrets(host, |secrets, name| secrets.load(name))
+            .secrets(key, |secrets, name| secrets.load(name))
             .await?;
         Ok(secret
             .and_then(|secret| String::from_utf8(secret).ok())
             .and_then(|secret| Credentials::from_secret_string(&secret)))
     }
 
-    pub async fn delete(&self, host: &HostId) -> Result<(), SecretStoreFailed> {
-        self.secrets(host, |secrets, name| secrets.delete(name))
+    pub async fn delete(&self, key: &SignInKey) -> Result<(), SecretStoreFailed> {
+        self.secrets(key, |secrets, name| secrets.delete(name))
             .await
     }
 
     async fn secrets<T: Send + 'static>(
         &self,
-        host: &HostId,
+        key: &SignInKey,
         work: impl FnOnce(&dyn SecretStore, &str) -> Result<T, SecretStoreFailed> + Send + 'static,
     ) -> Result<T, SecretStoreFailed> {
         let secrets = self.secrets.clone();
-        let name = host.as_str().to_owned();
+        let name = key.secret_name();
         spawn_blocking(move || work(&*secrets, &name))
             .await
             .unwrap_or(Err(SecretStoreFailed))

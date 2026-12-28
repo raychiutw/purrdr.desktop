@@ -2,6 +2,8 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::Connections;
+
 const LONGEST_NAME: usize = 64;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -11,6 +13,21 @@ pub struct HostId(String);
 impl HostId {
     pub(crate) fn new() -> Self {
         Self(uuid::Uuid::new_v4().to_string())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct HostServiceId(String);
+
+impl HostServiceId {
+    #[cfg(test)]
+    pub(crate) fn new(id: &str) -> Self {
+        Self(id.to_owned())
     }
 
     pub fn as_str(&self) -> &str {
@@ -52,15 +69,19 @@ pub struct Host {
     pub id: HostId,
     pub name: String,
     pub status: HostStatus,
+    pub connections: Connections,
+    pub service: Option<HostServiceId>,
     pub(crate) chats_known: bool,
 }
 
 impl Host {
-    pub(crate) fn new(id: HostId, name: String) -> Self {
+    pub(crate) fn new(id: HostId, name: String, connections: Connections) -> Self {
         Self {
             id,
             name,
             status: HostStatus::default(),
+            connections,
+            service: None,
             chats_known: false,
         }
     }

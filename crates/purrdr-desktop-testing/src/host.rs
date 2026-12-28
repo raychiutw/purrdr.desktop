@@ -200,6 +200,20 @@ impl FakeHost {
         link(&self.0.room, &host_fingerprint(&[9; 32]))
     }
 
+    pub fn credentials_kept_by_0_1_0(&self) -> String {
+        let token = format!("{TOKEN}-from-0.1.0");
+        self.records().tokens.push(token.clone());
+        json!({
+            "app_key": APP_KEY,
+            "device_token": token,
+            "host_fingerprint": host_fingerprint(&self.0.public_key),
+            "relay_url": "https://relay.example",
+            "room": self.0.room,
+            "version": 1,
+        })
+        .to_string()
+    }
+
     pub fn replies(&self, reply: Reply) {
         self.records().reply = reply;
     }

@@ -1,0 +1,210 @@
+use serde::{Deserialize, Serialize};
+
+use crate::HostId;
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ConnectionId(String);
+
+impl ConnectionId {
+    fn first_of(host: &HostId) -> Self {
+        Self(host.as_str().to_owned())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConnectionKind {
+    ThisComputer,
+    Https,
+    Ssh,
+    Relay,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConnectionMethod {
+    pub id: ConnectionId,
+    pub kind: ConnectionKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    #[serde(skip)]
+    pub removal: Option<Removal>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Removal {
+    UnderWay,
+    Failed,
+}
+
+impl ConnectionMethod {
+    fn is_leaving(&self) -> bool {
+        self.removal == Some(Removal::UnderWay)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Connections {
+    #[serde(rename = "connections")]
+    methods: Vec<ConnectionMethod>,
+    #[serde(rename = "current_connection")]
+    current: ConnectionId,
+}
+
+impl Connections {
+    pub(crate) fn only(host: &HostId, kind: ConnectionKind) -> Self {
+        let id = ConnectionId::first_of(host);
+        let method = ConnectionMethod {
+            id: id.clone(),
+            kind,
+            address: None,
+            removal: None,
+        };
+        Self {
+            methods: vec![method],
+            current: id,
+        }
+    }
+
+    pub(crate) fn restored(
+        saved: Vec<ConnectionMethod>,
+        current: Option<ConnectionId>,
+    ) -> Option<(Self, bool)> {
+        let mut is_whole = true;
+        let mut methods: Vec<ConnectionMethod> = Vec::new();
+        for method in saved {
+            if methods.iter().any(|kept| kept.id == method.id) {
+                is_whole = false;
+            } else {
+                methods.push(method);
+            }
+        }
+        let first = methods.first()?.id.clone();
+        let current = current.filter(|id| methods.iter().any(|method| method.id == *id));
+        is_whole &= current.is_some();
+        let current = current.unwrap_or(first);
+        Some((Self { methods, current }, is_whole))
+    }
+
+    pub fn all(&self) -> &[ConnectionMethod] {
+        &self.methods
+    }
+
+    pub fn current(&self) -> &ConnectionMethod {
+        self.get(&self.current).unwrap_or(&self.methods[0])
+    }
+
+    pub(crate) fn key(&self, host: &HostId) -> SignInKey {
+        SignInKey {
+            host: host.clone(),
+            connection: self.current().id.clone(),
+        }
+    }
+
+    pub(crate) fn remove_all(&mut self) -> Vec<ConnectionId> {
+        let staying = self
+            .methods
+            .iter_mut()
+            .filter(|method| !method.is_leaving());
+        staying
+            .map(|method| {
+                method.removal = Some(Removal::UnderWay);
+                method.id.clone()
+            })
+            .collect()
+    }
+
+    pub(crate) fn remove(&mut self, id: &ConnectionId) -> bool {
+        let Some(method) = self.staying(id) else {
+            return false;
+        };
+        method.removal = Some(Removal::UnderWay);
+        if self.current == *id
+            && let Some(next) = self.methods.iter().find(|method| method.removal.is_none())
+        {
+            self.current = next.id.clone();
+        }
+        true
+    }
+
+    pub(crate) fn keep(&mut self, id: &ConnectionId) -> bool {
+        let method = self.staying(id);
+        method.map(|method| method.removal = None).is_some()
+    }
+
+    pub(crate) fn switch_to(&mut self, id: &ConnectionId) {
+        if self.get(id).is_some() {
+            self.current = id.clone();
+        }
+    }
+
+    pub(crate) fn is_last(&self, id: &ConnectionId) -> bool {
+        let mut usable = self.methods.iter().filter(|kept| kept.removal.is_none());
+        self.get(id).is_some_and(|method| !method.is_leaving())
+            && usable.all(|method| method.id == *id)
+    }
+
+    fn staying(&mut self, id: &ConnectionId) -> Option<&mut ConnectionMethod> {
+        let mut methods = self.methods.iter_mut();
+        methods.find(|method| method.id == *id && !method.is_leaving())
+    }
+
+    pub(crate) fn is_removing(&self) -> bool {
+        self.methods.iter().any(ConnectionMethod::is_leaving)
+    }
+
+    pub(crate) fn not_erased(&mut self, id: &ConnectionId) {
+        if let Some(method) = self.methods.iter_mut().find(|method| method.id == *id) {
+            method.removal = Some(Removal::Failed);
+        }
+    }
+
+    pub(crate) fn erased(&mut self, id: &ConnectionId) -> Left {
+        if self.methods.iter().all(|method| method.id == *id) {
+            return Left::Nothing;
+        }
+        self.methods.retain(|method| method.id != *id);
+        if self.current == *id {
+            self.current = self.methods[0].id.clone();
+        }
+        Left::Others
+    }
+
+    pub(crate) fn get(&self, id: &ConnectionId) -> Option<&ConnectionMethod> {
+        self.methods.iter().find(|method| method.id == *id)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Left {
+    Others,
+    Nothing,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct SignInKey {
+    pub host: HostId,
+    pub connection: ConnectionId,
+}
+
+impl SignInKey {
+    pub fn first_of(host: HostId) -> Self {
+        Self {
+            connection: ConnectionId::first_of(&host),
+            host,
+        }
+    }
+
+    pub fn secret_name(&self) -> String {
+        let (host, connection) = (self.host.as_str(), self.connection.as_str());
+        if connection == host {
+            host.to_owned()
+        } else {
+            format!("{host}:{connection}")
+        }
+    }
+}
