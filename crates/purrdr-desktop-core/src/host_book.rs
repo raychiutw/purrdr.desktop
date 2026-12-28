@@ -375,6 +375,11 @@ impl Hosts {
         host.is_some_and(|host| host.chats.is_some() && host.chat(key).is_none())
     }
 
+    pub fn is_connected(&self, id: &HostId) -> bool {
+        let host = self.host(id);
+        host.is_some_and(|host| host.status() == HostStatus::Connected)
+    }
+
     pub fn is_at(&self, key: &ChatKey, place: &ChatPlace) -> bool {
         let chat = self.chat(key);
         *key.host() == place.host && chat.is_some_and(|chat| chat.id == place.chat)

@@ -83,10 +83,11 @@ impl Notifications {
             let place = &waits.place;
             let chat = state.chats().iter();
             let chat = chat
-                .filter(|_| waits.is_settled)
+                .filter(|_| waits.is_settled && hosts.is_connected(&place.host))
                 .find(|chat| hosts.is_at(&chat.key, place));
+            let same_wait = (waits.place.clone(), Need::Unexplained);
             let waits = (waits.place, waits.need);
-            let was_known = known.contains(&waits);
+            let was_known = known.contains(&waits) || known.contains(&same_wait);
             if was_known || chat.is_some() {
                 self.known.insert(waits);
             }

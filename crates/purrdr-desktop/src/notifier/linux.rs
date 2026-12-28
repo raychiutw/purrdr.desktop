@@ -1,8 +1,10 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::Duration;
 
 use purrdr_desktop_core::Notification;
+use zbus::blocking::connection::Builder;
 use zbus::blocking::{Connection, MessageIterator, Proxy};
 use zbus::zvariant::Value;
 
@@ -14,6 +16,7 @@ const NAME: &str = "Purrdr";
 const PROGRAM: &str = "purrdr-desktop";
 const CLICKED: &str = "default";
 const UNTIL_THE_SERVICE_DECIDES: i32 = -1;
+const LONGEST_ANSWER: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Default)]
 struct Shown(Arc<Mutex<HashMap<u32, String>>>);
@@ -34,8 +37,10 @@ pub fn listen(clicks: Clicks) -> Option<impl FnMut(Errand) + Send + 'static> {
         let sent = connected(&mut session, &shown, &clicks)
             .and_then(|session| show(session, &shown, &notification));
         if let Err(error) = sent {
-            if !matches!(error, zbus::Error::MethodError(..)) {
-                session = None;
+            if !matches!(error, zbus::Error::MethodError(..))
+                && let Some(lost) = session.take()
+            {
+                lost.close().ok();
             }
             not_sent(&error);
         }
@@ -48,7 +53,7 @@ fn connected<'a>(
     clicks: &Clicks,
 ) -> zbus::Result<&'a Connection> {
     if session.is_none() {
-        let opened = Connection::session()?;
+        let opened = Builder::session()?.method_timeout(LONGEST_ANSWER).build()?;
         follow(&opened, shown.clone(), clicks.clone())?;
         *session = Some(opened);
     }

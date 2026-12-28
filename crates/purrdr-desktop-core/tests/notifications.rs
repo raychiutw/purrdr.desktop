@@ -227,3 +227,81 @@ fn each_new_request_is_told_and_a_chat_has_one_notification() {
     assert_eq!(second.tag, first.tag);
     assert!(second.number > first.number);
 }
+
+#[test]
+fn an_agent_is_not_told_as_waiting_while_its_host_is_out_of_reach() {
+    let mut running = at_work();
+    let host = running.computer.host.clone();
+    refunds_are(&mut running, "blocked");
+    host.goes_offline();
+    running.finish_retries();
+    running.wait(10);
+    assert_eq!(told(&running), []);
+    host.comes_back();
+    running.finish_retries();
+    running.wait(10);
+    assert_eq!(told(&running), [REFUNDS]);
+}
+
+#[test]
+fn a_request_that_comes_late_is_the_same_wait() {
+    let mut running = at_work();
+    refunds_are(&mut running, "blocked");
+    running.wait(10);
+    let first = running.state().notifications().to_vec();
+    assert_eq!(told(&running), [REFUNDS]);
+    asks(&mut running, "a", "t1");
+    assert_eq!(running.state().notifications(), first);
+    asks(&mut running, "b", "t1");
+    assert_ne!(running.state().notifications(), first);
+}
+
+#[test]
+fn what_came_up_while_disconnected_is_told_after_reconnecting() {
+    let mut running = at_work();
+    let host = running.computer.host.clone();
+    asks(&mut running, "a", "t1");
+    let first = running.state().notifications().to_vec();
+    host.goes_offline();
+    running.finish_retries();
+    host.agent_requests()
+        .opens(approval("b", "t2", "command", "ls"));
+    host.comes_back();
+    running.finish_retries();
+    running.wait(10);
+    assert_eq!(told(&running), [REFUNDS, NOTES]);
+    assert_eq!(running.state().notifications()[0], first[0]);
+}
+
+#[test]
+fn each_host_starts_with_what_it_first_shows() {
+    let mut running = at_work();
+    let office = running.computer.another_host();
+    office.shows([
+        FakeChat::new("t1", "Invoices").status("working"),
+        FakeChat::new("t2", "Website").status("working"),
+    ]);
+    office
+        .agent_requests()
+        .opens(approval("a", "t1", "command", "ls"));
+    running.add(&office, "Office PC");
+    running.wait(10);
+    assert_eq!(told(&running), []);
+    office
+        .agent_requests()
+        .opens(approval("b", "t2", "command", "ls"));
+    running.settle();
+    let website = ("Website", "Office PC · payments\nClaude Code needs you.");
+    assert_eq!(told(&running), [website]);
+}
+
+#[test]
+fn a_host_being_removed_tells_nothing_more() {
+    let mut running = at_work();
+    let id = running.state().hosts[0].id.clone();
+    refunds_are(&mut running, "blocked");
+    running.apply(Action::RemoveHost(id));
+    running.wait(10);
+    assert_eq!(running.state().hosts, []);
+    assert_eq!(told(&running), []);
+}
