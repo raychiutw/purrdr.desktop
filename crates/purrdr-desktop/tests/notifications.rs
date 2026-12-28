@@ -1,5 +1,7 @@
 mod support;
 
+use std::slice::from_ref;
+
 use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext};
 use purrdr_desktop::System;
 use purrdr_desktop_core::NotificationTag;
@@ -197,7 +199,7 @@ fn an_answered_request_is_withdrawn_from_the_system_once(cx: &mut TestAppContext
     let requests = screen.computer.host.agent_requests();
     requests.closes("a", "answered");
     screen.settle();
-    assert_eq!(screen.notices.withdrawn(), [tag.clone()]);
+    assert_eq!(screen.notices.withdrawn(), from_ref(&tag));
     screen.computer.finish_retries();
     screen.settle();
     assert_eq!(screen.notices.withdrawn(), [tag]);
@@ -215,7 +217,7 @@ fn a_clicked_notification_is_withdrawn_and_the_others_stay(cx: &mut TestAppConte
     screen.notices.click(&notes.tag);
     screen.settle();
     assert_eq!(title(&mut screen), "Release notes");
-    assert_eq!(screen.notices.withdrawn(), [notes.tag.clone()]);
+    assert_eq!(screen.notices.withdrawn(), from_ref(&notes.tag));
     let settings = open_page(&mut screen);
     screen.click(settings, "notify");
     assert_eq!(

@@ -165,6 +165,8 @@ impl Requests {
     pub fn follow_line(&mut self, host: &HostId, is_connected: bool) {
         if !is_connected {
             self.behind.insert(host.clone(), None);
+        } else if self.needs_you.iter().all(|place| place.host != *host) {
+            self.behind.remove(host);
         } else if let Some(catching_up @ None) = self.behind.get_mut(host) {
             self.last += 1;
             *catching_up = Some(self.last);
