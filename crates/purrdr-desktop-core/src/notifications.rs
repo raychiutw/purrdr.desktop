@@ -255,6 +255,7 @@ impl Notifications {
                 host.is_some_and(|host| may_tell_about(&host, hosts, state))
             }
         });
+        let before = self.last;
         let known = std::mem::take(&mut self.known);
         for waits in waiting {
             let place = &waits.place;
@@ -277,9 +278,7 @@ impl Notifications {
                 && may_tell(&chat.key, NotificationKind::NeedsYou)
             {
                 let told = (Text::NamedAgentNeedsYou, Text::SomeAgentNeedsYou);
-                let has_sound = !state.notifies_silently && self.may_sound(now);
-                let needs_you = NotificationKind::NeedsYou;
-                self.tell_of_chat(chat, needs_you, told, has_sound, state.language);
+                self.tell_of_chat(chat, NotificationKind::NeedsYou, told, state.language);
             }
         }
         let known = &self.known;
@@ -288,20 +287,27 @@ impl Notifications {
         for chat in self.take_finished(hosts, state) {
             if may_tell(&chat.key, NotificationKind::Done) {
                 let told = (Text::NamedAgentIsDone, Text::SomeAgentIsDone);
-                self.tell_of_chat(chat, NotificationKind::Done, told, false, state.language);
+                self.tell_of_chat(chat, NotificationKind::Done, told, state.language);
             }
+        }
+        if !state.notifies_silently {
+            self.add_sound(before, now);
         }
     }
 
-    fn may_sound(&mut self, now: SystemTime) -> bool {
+    fn add_sound(&mut self, before: u64, now: SystemTime) {
         let passed = self
             .last_sound
             .and_then(|last| now.duration_since(last).ok());
         let is_too_soon = passed.is_some_and(|passed| passed < BETWEEN_SOUNDS);
-        if !is_too_soon {
+        let mut told = self.told.iter_mut();
+        let first = told
+            .find(|told| told.number > before && told.kind == NotificationKind::NeedsYou)
+            .filter(|_| !is_too_soon);
+        if let Some(first) = first {
+            first.has_sound = true;
             self.last_sound = Some(now);
         }
-        !is_too_soon
     }
 
     fn take_finished<'a>(&mut self, hosts: &Hosts, state: &'a State) -> Vec<&'a Chat> {
@@ -338,7 +344,6 @@ impl Notifications {
         chat: &Chat,
         kind: NotificationKind,
         (named, unnamed): (Text, Text),
-        has_sound: bool,
         language: Language,
     ) {
         let what_happened = match &chat.agent {
@@ -349,8 +354,8 @@ impl Notifications {
         self.tell(
             NotificationTag::of(&chat.key),
             kind,
-            (chat.name.clone(), body),
-            has_sound,
+            chat.name.clone(),
+            body,
         );
     }
 
@@ -362,21 +367,12 @@ impl Notifications {
         self.tell(
             NotificationTag::about(&host.id),
             NotificationKind::HostOffline,
-            (
-                title.replace("{name}", &host.name),
-                body.in_language(state.language).to_owned(),
-            ),
-            false,
+            title.replace("{name}", &host.name),
+            body.in_language(state.language).to_owned(),
         );
     }
 
-    fn tell(
-        &mut self,
-        tag: NotificationTag,
-        kind: NotificationKind,
-        (title, body): (String, String),
-        has_sound: bool,
-    ) {
+    fn tell(&mut self, tag: NotificationTag, kind: NotificationKind, title: String, body: String) {
         self.last += 1;
         self.take_back(&tag);
         self.told.push(Notification {
@@ -385,7 +381,7 @@ impl Notifications {
             number: self.last,
             title,
             body,
-            has_sound,
+            has_sound: false,
         });
     }
 }

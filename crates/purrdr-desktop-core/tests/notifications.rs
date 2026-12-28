@@ -1083,3 +1083,19 @@ fn what_is_not_told_does_not_use_up_the_sound() {
     asks(&mut running, "b", "t2");
     assert_eq!(sounds(&running), [("Release notes", true)]);
 }
+
+#[test]
+fn a_chat_that_asks_twice_at_once_still_has_its_sound() {
+    let mut running = at_work();
+    let host = running.computer.host.clone();
+    host.goes_offline();
+    running.finish_retries();
+    for id in ["a", "b"] {
+        host.agent_requests()
+            .opens(approval(id, "t1", "command", "ls"));
+    }
+    host.comes_back();
+    running.finish_retries();
+    running.wait(10);
+    assert_eq!(sounds(&running), [("Refund retries", true)]);
+}

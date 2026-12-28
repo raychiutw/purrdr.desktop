@@ -77,7 +77,7 @@ pub(crate) struct Settings {
     pub settings_page: SettingsPage,
     #[serde(rename = "notifications")]
     pub notifies: bool,
-    pub silent_notifications: bool,
+    pub notifies_silently: bool,
     pub asked_about_notifications: bool,
     pub menu_bar_icon_hidden: bool,
     pub knows_about_tray: bool,
@@ -110,7 +110,7 @@ impl Settings {
             sidebar_hidden: values.take("sidebar_hidden"),
             settings_page: values.take("settings_page"),
             notifies: values.take("notifications"),
-            silent_notifications: values.take("silent_notifications"),
+            notifies_silently: values.take("notifies_silently"),
             asked_about_notifications: values.take("asked_about_notifications"),
             menu_bar_icon_hidden: values.take("menu_bar_icon_hidden"),
             knows_about_tray: values.take("knows_about_tray"),

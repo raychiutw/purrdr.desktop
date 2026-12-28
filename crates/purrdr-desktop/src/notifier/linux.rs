@@ -81,7 +81,8 @@ pub fn listen(
             Errand::AskPermission | Errand::LookUpPermission => return,
             Errand::LookUpSound => connected(&mut session, &shown, &clicks)
                 .and_then(abilities)
-                .map(|abilities| sounds.tell(can(&abilities, WITH_SOUND))),
+                .map(|abilities| sounds.tell(can(&abilities, WITH_SOUND)))
+                .inspect_err(|_| sounds.tell(false)),
             Errand::Show(notification) => connected(&mut session, &shown, &clicks)
                 .and_then(|session| show(session, &shown, &notification)),
             Errand::Withdraw(tag) => connected(&mut session, &shown, &clicks)
