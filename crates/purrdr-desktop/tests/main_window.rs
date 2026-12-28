@@ -115,7 +115,7 @@ fn alt_f4_closes_the_window_in_front_on_windows(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn the_window_size_is_kept_when_it_closes(cx: &mut TestAppContext) {
-    let mut screen = Screen::open(cx);
+    let mut screen = Screen::open_after(Some(Action::LearnAboutTray), cx);
     screen.resize(910.);
     screen.press(keys("cmd-w", "ctrl-shift-w"));
     assert!(screen.cx.windows().is_empty());
