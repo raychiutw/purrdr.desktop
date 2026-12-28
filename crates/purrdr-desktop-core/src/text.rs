@@ -231,6 +231,62 @@ texts! {
         en: "Get notified on this computer when an agent needs you. This doesn't change the settings on your phone.",
         zh_hant: "Agent 需要你時，在這台電腦通知你。只影響這台電腦，不會改手機的設定。",
     }
+    AskAboutNotifications {
+        en: "Turn On Notifications?",
+        zh_hant: "要開啟通知嗎？",
+    }
+    WhyNotifications {
+        en: "This computer notifies you when an agent needs your approval or answer. Click a notification to open that chat.",
+        zh_hant: "Agent 需要你核准或回答時，這台電腦會通知你。點通知就能打開那個聊天。",
+    }
+    WhyNotificationsOnMac {
+        en: "This computer notifies you when an agent needs your approval or answer. Click a notification to open that chat. After you choose Turn On, macOS asks whether to allow notifications.",
+        zh_hant: "Agent 需要你核准或回答時，這台電腦會通知你。點通知就能打開那個聊天。按「開啟」後，macOS 會詢問是否允許通知。",
+    }
+    NotNow {
+        en: "Not Now",
+        zh_hant: "稍後",
+    }
+    TurnOn {
+        en: "Turn On",
+        zh_hant: "開啟",
+    }
+    ChangeNotificationsLater {
+        en: "You can change this later in Settings, under Notifications.",
+        zh_hant: "之後可以在「設定」的「通知」更改。",
+    }
+    NotificationsBlocked {
+        en: "Your System Is Blocking Purrdr Notifications",
+        zh_hant: "系統擋掉了 Purrdr 的通知",
+    }
+    BlockedByMac {
+        en: "Notifications for Purrdr are turned off in macOS System Settings, so you won't get any. Allow them there.",
+        zh_hant: "macOS 的「系統設定」裡關閉了 Purrdr 的通知，所以你收不到。請到那裡允許 Purrdr 通知。",
+    }
+    BlockedByWindows {
+        en: "Notifications for Purrdr are turned off in Windows Settings, so you won't get any. Allow them there.",
+        zh_hant: "Windows 的「設定」裡關閉了 Purrdr 的通知，所以你收不到。請到那裡允許 Purrdr 通知。",
+    }
+    NotGettingNotifications {
+        en: "Not Getting Notifications?",
+        zh_hant: "收不到通知？",
+    }
+    MayBeBlocked {
+        en: "Purrdr can't tell whether this system is blocking its notifications. Check that they're allowed in system settings.",
+        zh_hant: "Purrdr 在這個系統上看不到通知有沒有被擋。請到系統設定，確認已允許 Purrdr 通知。",
+    }
+    OpenMacSettings {
+        en: "Open System Settings…",
+        zh_hant: "打開「系統設定」…",
+    }
+    OpenWindowsSettings {
+        en: "Open Windows Settings",
+        zh_hant: "開啟 Windows 設定",
+    }
+    OpenLinuxSettings {
+        en: "Open System Settings",
+        zh_hant: "開啟系統設定",
+    }
     Copy {
         en: "Copy",
         zh_hant: "拷貝",

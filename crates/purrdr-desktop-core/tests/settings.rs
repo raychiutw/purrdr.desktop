@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use purrdr_desktop_core::{
-    Action, AppearanceChoice, Area, Desktop, Language, LanguageChoice, SettingsPage,
+    Action, AppearanceChoice, Area, Content, Desktop, Language, LanguageChoice, SettingsPage,
     SettingsTrouble, WindowPlacement,
 };
 use support::Running;
@@ -294,6 +294,10 @@ fn settings_kept_before_notifications_existed_are_all_still_there() {
     let mut desktop = computer.open();
     assert_eq!(desktop.state().settings_trouble, None);
     assert!(!desktop.state().notifies);
+    assert!(matches!(
+        desktop.state().content(),
+        Content::AskAboutNotifications
+    ));
     desktop.apply(Action::TurnNotifications(true));
     desktop.finish_saving();
     let desktop = computer.open();
@@ -308,4 +312,16 @@ fn settings_kept_before_notifications_existed_are_all_still_there() {
     let kept: serde_json::Value = serde_json::from_str(&kept).expect("設定檔");
     assert_eq!(kept["pinned_chats"][0]["tab"], "t1");
     assert_eq!(kept["open_chat"]["tab"], "t2");
+}
+
+#[test]
+fn someone_who_already_turned_notifications_on_is_not_asked() {
+    let computer = Computer::with_settings(
+        r#"{"notifications": true, "hosts": [{"id": "studio", "name": "Studio Mac"}]}"#,
+    );
+    let desktop = computer.open();
+    assert!(!matches!(
+        desktop.state().content(),
+        Content::AskAboutNotifications
+    ));
 }

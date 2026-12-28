@@ -18,7 +18,7 @@ use crate::commands::{self, Chats, InFront, Now, OpenHosts};
 use crate::conversation_view::ConversationView;
 use crate::keys::{self, LatestMessage, PageDown, PageUp};
 use crate::main_window::MainWindow;
-use crate::notifier::{self, Clicks, Notifier};
+use crate::notifier::{self, Clicks, Notifier, Permissions};
 use crate::parts::window_options;
 use crate::settings_window::SettingsWindow;
 use crate::system::{self, System, habits};
@@ -30,6 +30,7 @@ const WITHDRAWING: Duration = Duration::from_secs(5);
 
 struct Shell {
     desktop: Entity<Desktop>,
+    notifier: Rc<dyn Notifier>,
     main: Option<AnyWindowHandle>,
     opens_main: bool,
     looked_at: Option<Columns>,
@@ -55,6 +56,7 @@ pub fn start_as(system: System, mut desktop: Desktop, notifier: Rc<dyn Notifier>
     let desktop = cx.new(|_| desktop);
     cx.set_global(Shell {
         desktop: desktop.clone(),
+        notifier: notifier.clone(),
         main: None,
         opens_main: false,
         looked_at: None,
@@ -66,7 +68,7 @@ pub fn start_as(system: System, mut desktop: Desktop, notifier: Rc<dyn Notifier>
         left_at: None,
     });
     show_choices(&shown, cx);
-    listen_for_clicks(&*notifier, cx);
+    follow(&*notifier, cx);
     cx.observe(&desktop, move |desktop, cx| {
         let state = desktop.read(cx).state().clone();
         if (state.language, state.appearance) != (shown.language, shown.appearance) {
@@ -93,9 +95,16 @@ pub fn start_as(system: System, mut desktop: Desktop, notifier: Rc<dyn Notifier>
     open_main_window(cx);
 }
 
-fn listen_for_clicks(notifier: &dyn Notifier, cx: &mut App) {
+fn follow(notifier: &dyn Notifier, cx: &mut App) {
     let (clicks, clicked) = Clicks::new();
-    notifier.listen(clicks);
+    let (permissions, learned) = Permissions::new();
+    notifier.listen(clicks, permissions);
+    cx.spawn(async move |cx| {
+        while let Ok(permission) = learned.recv().await {
+            cx.update(|cx| apply(Action::LearnPermission(permission), cx));
+        }
+    })
+    .detach();
     cx.spawn(async move |cx| {
         while let Ok(tag) = clicked.recv().await {
             cx.update(|cx| {
@@ -125,6 +134,18 @@ fn notify(shown: &State, state: &State, notifier: &dyn Notifier) {
             notifier.withdraw(&gone.tag);
         }
     }
+}
+
+pub fn look_up_notification_permission(cx: &App) {
+    cx.global::<Shell>().notifier.look_up_permission();
+}
+
+pub fn has_notification_settings(cx: &App) -> bool {
+    cx.global::<Shell>().notifier.has_settings()
+}
+
+pub fn open_notification_settings(cx: &App) {
+    cx.global::<Shell>().notifier.open_settings();
 }
 
 pub fn apply(action: Action, cx: &mut App) {

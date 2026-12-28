@@ -32,6 +32,7 @@ pub struct MainWindow {
     content: Entity<AddHost>,
     conversation: Entity<ConversationView>,
     guides: bool,
+    asks: bool,
     terminal: Entity<TerminalView>,
     in_terminal: bool,
     chat: Option<ChatKey>,
@@ -50,6 +51,11 @@ impl MainWindow {
             terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
         }
         let guides = matches!(desktop.read(cx).state().content(), Content::Guide(_));
+        let asks = asks(&desktop, cx);
+        if asks {
+            let question = content.read(cx).question().clone();
+            window.focus(&question, cx);
+        }
         let chat = desktop.read(cx).state().selected_chat();
         let chat = chat.map(|chat| chat.key.clone());
         cx.observe_in(&desktop, window, Self::changed).detach();
@@ -84,6 +90,7 @@ impl MainWindow {
             content,
             conversation,
             guides,
+            asks,
             terminal,
             in_terminal,
             chat,
@@ -125,6 +132,7 @@ impl MainWindow {
         if std::mem::replace(&mut self.guides, guides) && !guides {
             self.chats.update(cx, |chats, cx| chats.focus(window, cx));
         }
+        self.question_changed(&desktop, window, cx);
         let state = desktop.read(cx).state();
         let in_terminal = state.terminal().is_some();
         let chat = state.selected_chat().map(|chat| chat.key.clone());
@@ -138,13 +146,32 @@ impl MainWindow {
                 }
             });
             if !in_terminal && !guides && (had_keyboard || same_chat) {
-                match self.conversation_in_view(window, cx) {
-                    Some(shown) => shown.update(cx, |shown, cx| shown.focus(window, cx)),
-                    None => self.chats.update(cx, |chats, cx| chats.focus(window, cx)),
-                }
+                self.focus_chat(window, cx);
             }
         }
         cx.notify();
+    }
+
+    fn question_changed(
+        &mut self,
+        desktop: &Entity<Desktop>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let asks = asks(desktop, cx);
+        let question = self.content.read(cx).question().clone();
+        match (std::mem::replace(&mut self.asks, asks), asks) {
+            (false, true) => window.focus(&question, cx),
+            (true, false) if question.contains_focused(window, cx) => self.focus_chat(window, cx),
+            _ => {}
+        }
+    }
+
+    fn focus_chat(&self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.conversation_in_view(window, cx) {
+            Some(shown) => shown.update(cx, |shown, cx| shown.focus(window, cx)),
+            None => self.chats.update(cx, |chats, cx| chats.focus(window, cx)),
+        }
     }
 
     fn sidebar_width(&self, state: &State, cx: &Context<Self>) -> Pixels {
@@ -266,6 +293,11 @@ impl Render for MainWindow {
                 cx,
             )))
     }
+}
+
+fn asks(desktop: &Entity<Desktop>, cx: &App) -> bool {
+    let state = desktop.read(cx).state();
+    matches!(state.content(), Content::AskAboutNotifications)
 }
 
 fn title(state: &State, columns: Columns, words: &Words, cx: &App) -> Option<Div> {

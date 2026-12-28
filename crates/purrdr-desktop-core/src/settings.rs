@@ -73,6 +73,7 @@ pub(crate) struct Settings {
     pub settings_page: SettingsPage,
     #[serde(rename = "notifications")]
     pub notifies: bool,
+    pub asked_about_notifications: bool,
     pub hosts: Vec<SavedHost>,
     pub pinned_chats: Vec<ChatKey>,
     pub open_chat: Option<ChatKey>,
@@ -101,6 +102,7 @@ impl Settings {
             sidebar_hidden: values.take("sidebar_hidden"),
             settings_page: values.take("settings_page"),
             notifies: values.take("notifications"),
+            asked_about_notifications: values.take("asked_about_notifications"),
             hosts: values.take_hosts(),
             pinned_chats: values.take_each("pinned_chats"),
             open_chat: values.take("open_chat"),

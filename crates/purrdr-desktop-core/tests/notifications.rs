@@ -1,7 +1,8 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, Columns, HostStatus, Language, LanguageChoice, NotificationTag, RequestAct, Verdict,
+    Action, Columns, Content, HostStatus, Language, LanguageChoice, NotificationTag, RequestAct,
+    Verdict,
 };
 use purrdr_desktop_testing::{FakeChat, FakeReply, approval, questions};
 use serde_json::json;
@@ -517,4 +518,106 @@ fn an_agent_still_waiting_after_its_request_ran_out_is_told_again() {
     running.wait(10);
     assert_eq!(told(&running), [REFUNDS]);
     assert_ne!(running.state().notifications()[0], first);
+}
+
+fn asks_me(running: &Running) -> bool {
+    matches!(running.state().content(), Content::AskAboutNotifications)
+}
+
+#[test]
+fn the_first_host_brings_the_question_once() {
+    let mut running = Running::new();
+    assert!(!asks_me(&running));
+    running.pair();
+    running.computer.host.approve();
+    running.settle();
+    assert!(!asks_me(&running));
+    running.apply(Action::FinishAddingHost {
+        name: "Studio Mac".into(),
+    });
+    assert!(asks_me(&running));
+    running.apply(Action::TurnNotifications(false));
+    assert!(!asks_me(&running));
+    assert!(!running.state().notifies);
+    let another = running.computer.another_host();
+    running.add(&another, "Office PC");
+    assert!(!asks_me(&running));
+    assert!(!asks_me(&running.reopen()));
+}
+
+fn just_joined() -> Running {
+    let mut running = Running::new();
+    running.computer.host.shows([
+        FakeChat::new("t1", "Refund retries"),
+        FakeChat::new("t2", "Release notes"),
+    ]);
+    running.pair();
+    running.computer.host.approve();
+    running.settle();
+    running
+}
+
+fn joined() -> Running {
+    let mut running = just_joined();
+    running.apply(Action::FinishAddingHost {
+        name: "Studio Mac".into(),
+    });
+    assert!(asks_me(&running));
+    running
+}
+
+#[test]
+fn an_unanswered_question_is_still_there_next_time() {
+    let mut running = joined().reopen();
+    assert!(asks_me(&running));
+    running.apply(Action::TurnNotifications(true));
+    assert!(!asks_me(&running));
+    let mut running = running.reopen();
+    assert!(!asks_me(&running));
+    running.apply(Action::TurnNotifications(false));
+    assert!(!asks_me(&running));
+}
+
+#[test]
+fn opening_a_chat_puts_the_question_away_for_good() {
+    let mut running = joined();
+    running.apply(Action::OpenChat(running.key("Refund retries")));
+    assert_eq!(running.opened(), Some("Refund retries"));
+    assert!(!running.state().notifies);
+    assert_eq!(running.reopen().opened(), Some("Refund retries"));
+}
+
+#[test]
+fn a_chat_opened_instead_of_finishing_the_guide_waits_behind_the_question() {
+    let mut running = just_joined();
+    running.apply(Action::OpenChat(running.key("Release notes")));
+    assert!(asks_me(&running));
+    running.apply(Action::TurnNotifications(false));
+    assert_eq!(running.opened(), Some("Release notes"));
+}
+
+#[test]
+fn a_narrow_window_shows_the_question_and_then_the_list() {
+    let mut running = joined();
+    assert!(running.state().panes(Columns::One).content);
+    running.apply(Action::TurnNotifications(false));
+    assert!(running.state().panes(Columns::One).sidebar);
+}
+
+#[test]
+fn a_narrow_window_shows_the_open_chat_after_the_question() {
+    let mut running = just_joined();
+    running.apply(Action::OpenChat(running.key("Release notes")));
+    running.apply(Action::TurnNotifications(true));
+    assert!(running.state().panes(Columns::One).content);
+}
+
+#[test]
+fn adding_another_host_first_comes_back_to_the_question() {
+    let mut running = joined();
+    running.apply(Action::AddHost);
+    assert!(!asks_me(&running));
+    running.apply(Action::CancelAddingHost);
+    assert!(asks_me(&running));
+    assert!(running.state().panes(Columns::One).content);
 }
