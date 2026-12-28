@@ -178,6 +178,7 @@ impl Hosts {
             host.connections.switch_to(&key.connection);
             host.backup.start_over();
         }
+        host.asked_about.clear();
         host.backup.forget_trouble(&key.connection);
         if host.key() != *key {
             return Ok(self.look_again(&key.host));
@@ -187,6 +188,7 @@ impl Hosts {
 
     pub fn try_again(&mut self, id: &HostId) -> Option<Work> {
         let host = self.host_mut(id)?;
+        host.asked_about.clear();
         let is_troubled = matches!(
             host.status(),
             HostStatus::Troubled(_)
@@ -202,6 +204,7 @@ impl Hosts {
     pub fn switch_back(&mut self, id: &HostId) -> Option<Work> {
         let host = self.host_mut(id)?;
         host.watching()?;
+        host.asked_about.clear();
         let was = host.key();
         host.backup.go_back(&host.connections);
         let has_moved = host.key() != was;
@@ -216,6 +219,7 @@ impl Hosts {
 
     pub fn look_again(&mut self, id: &HostId) -> Option<Work> {
         let host = self.host_mut(id)?;
+        host.asked_about.clear();
         let is_stuck = host.connections.tries_others()
             && host
                 .watching()
@@ -258,6 +262,7 @@ impl Hosts {
 
     pub fn change_connections(&mut self, id: &HostId, changed: Connections) -> Option<Work> {
         let host = self.host_mut(id)?;
+        host.asked_about.clear();
         let was = host.key();
         let before = std::mem::replace(&mut host.connections, changed);
         host.backup.fit(&before, &host.connections);
@@ -508,11 +513,9 @@ impl Hosts {
         waiting: Waiting,
         may: impl FnOnce(&Kept) -> bool,
     ) -> Option<Work> {
-        let host = self.host_mut(id)?;
-        if !may(host) {
+        if !may(self.host(id)?) {
             return None;
         }
-        host.asked_about.clear();
         self.watch_after(id, waiting, Duration::ZERO)
     }
 

@@ -13,6 +13,7 @@ pub struct MemorySecrets {
     times_loaded_quietly: AtomicUsize,
     pub cannot_save: AtomicBool,
     pub cannot_load: AtomicBool,
+    pub cannot_load_quietly: AtomicBool,
     pub cannot_delete: AtomicBool,
 }
 
@@ -87,7 +88,8 @@ impl SecretStore for MemorySecrets {
     }
 
     fn load_quietly(&self, name: &str) -> Result<Option<Vec<u8>>, SecretStoreFailed> {
-        self.read(name, &self.times_loaded_quietly)
+        let secret = self.read(name, &self.times_loaded_quietly);
+        works(&self.cannot_load_quietly).and(secret)
     }
 
     fn delete(&self, name: &str) -> Result<(), SecretStoreFailed> {

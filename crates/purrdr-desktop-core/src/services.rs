@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::io;
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
 use purrdr_relay_client::{Client, Credentials, HostInstallation, SshSettings};
@@ -82,6 +82,7 @@ impl Services {
                 secrets,
                 device_name: device_name.into(),
                 turns: Arc::default(),
+                last_read: Arc::default(),
             },
             clock: Arc::new(SystemTime::now),
             runtime: None,
@@ -142,6 +143,7 @@ pub(crate) struct Reach {
     secrets: Arc<dyn SecretStore>,
     pub device_name: Arc<str>,
     turns: Arc<Mutex<HashMap<SignInKey, Arc<Turn<()>>>>>,
+    last_read: Arc<Mutex<HashMap<SignInKey, Vec<u8>>>>,
 }
 
 impl Reach {
@@ -176,6 +178,7 @@ impl Reach {
         key: &SignInKey,
         credentials: &Credentials,
     ) -> Result<(), SecretStoreFailed> {
+        self.last_read().remove(key);
         let secret = credentials.to_secret_string().into_bytes();
         self.secrets(key, move |secrets, name| {
             secrets.save(name, &secret)?;
@@ -196,15 +199,35 @@ impl Reach {
             Asking::IfNeeded => secrets.load(name),
             Asking::Never => secrets.load_quietly(name),
         };
-        let secret = self.secrets(key, load).await?;
+        let secret = match self.secrets(key, load).await {
+            Ok(Some(secret)) => {
+                self.last_read().insert(key.clone(), secret.clone());
+                Some(secret)
+            }
+            Ok(None) => {
+                self.last_read().remove(key);
+                None
+            }
+            Err(failed) => match (asking, self.last_read().get(key)) {
+                (Asking::Never, Some(secret)) => Some(secret.clone()),
+                _ => return Err(failed),
+            },
+        };
         Ok(secret
             .and_then(|secret| String::from_utf8(secret).ok())
             .and_then(|secret| Credentials::from_secret_string(&secret)))
     }
 
     pub async fn delete(&self, key: &SignInKey) -> Result<(), SecretStoreFailed> {
+        self.last_read().remove(key);
         self.secrets(key, |secrets, name| secrets.delete(name))
             .await
+    }
+
+    fn last_read(&self) -> MutexGuard<'_, HashMap<SignInKey, Vec<u8>>> {
+        self.last_read
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 
     async fn secrets<T: Send + 'static>(

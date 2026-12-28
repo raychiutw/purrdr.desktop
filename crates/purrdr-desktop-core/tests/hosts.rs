@@ -301,9 +301,12 @@ fn reopening_tells_when_credentials_are_unreadable_or_gone() {
 
 fn locked() -> Running {
     let running = Running::with_a_host();
-    running.computer.secrets.cannot_load.store(true, SeqCst);
+    let secrets = running.computer.secrets.clone();
+    secrets.cannot_load.store(true, SeqCst);
+    let before = secrets.times_loaded();
     let running = running.reopen();
     assert_eq!(running.status(), HostStatus::CredentialsUnreadable);
+    assert_eq!(secrets.times_loaded(), before + 1);
     running
 }
 

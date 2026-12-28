@@ -511,6 +511,15 @@ fn goes_around(running: &mut Running) {
     }
 }
 
+fn cannot_be_reached(running: &Running, studio: &FakeHost) {
+    studio.goes_offline();
+    for address in [HOME, AWAY] {
+        studio.is_reachable_at(address, false);
+    }
+    let unreachable = Error::SshUnreachable;
+    running.computer.ssh().refuses(Some(unreachable));
+}
+
 #[test]
 fn a_locked_password_storage_does_not_keep_the_host_away_after_unlocking() {
     let (mut running, _studio) = with_four();
@@ -562,12 +571,7 @@ fn going_around_the_methods_may_ask_me_only_once_for_each() {
     let (mut running, studio) = with_four();
     try_others(&mut running, true);
     let secrets = running.computer.secrets.clone();
-    studio.goes_offline();
-    for address in [HOME, AWAY] {
-        studio.is_reachable_at(address, false);
-    }
-    let unreachable = Error::SshUnreachable;
-    running.computer.ssh().refuses(Some(unreachable));
+    cannot_be_reached(&running, &studio);
     let before = secrets.times_loaded();
     let mut running = running.reopen();
     goes_around(&mut running);
@@ -578,4 +582,42 @@ fn going_around_the_methods_may_ask_me_only_once_for_each() {
     running.apply(Action::TryHostAgain(host(&running)));
     goes_around(&mut running);
     assert_eq!(secrets.times_loaded() - before, 6);
+}
+
+#[test]
+fn a_sign_in_i_allowed_once_still_connects_when_the_host_comes_back() {
+    let (mut running, studio) = with_four();
+    try_others(&mut running, true);
+    let secrets = running.computer.secrets.clone();
+    secrets.cannot_load_quietly.store(true, SeqCst);
+    cannot_be_reached(&running, &studio);
+    let before = secrets.times_loaded();
+    let mut running = running.reopen();
+    goes_around(&mut running);
+    let status = running.status();
+    assert_ne!(status, HostStatus::CredentialsUnreadable);
+
+    studio.comes_back();
+    studio.is_reachable_at(HOME, true);
+    goes_around(&mut running);
+    assert_eq!(running.status(), HostStatus::Connected);
+    assert_eq!(secrets.times_loaded() - before, 3);
+}
+
+#[test]
+fn what_i_do_to_a_method_while_connected_lets_it_ask_me_again() {
+    type Do = fn(&Running) -> Action;
+    let resumes: Do = |running| Action::ResumeConnection(host(running), id(running, AT_HOME));
+    let chooses: Do = |running| Action::UseConnection(host(running), id(running, OUTSIDE));
+    for does in [resumes, chooses] {
+        let (mut running, studio) = on_backup();
+        let secrets = running.computer.secrets.clone();
+        let action = does(&running);
+        running.apply(action);
+        assert_eq!(running.status(), HostStatus::Connected);
+        let before = secrets.times_loaded();
+        cannot_be_reached(&running, &studio);
+        goes_around(&mut running);
+        assert_eq!(secrets.times_loaded() - before, 3);
+    }
 }
