@@ -5,7 +5,10 @@ use gpui_kit::{AssetSource, Result, SharedString};
 
 pub const PAW: &str = "purrdr/paw.svg";
 
-icon_assets!(MoreIcons, [Contrast, GripVertical, Monitor, Terminal]);
+icon_assets!(
+    MoreIcons,
+    [BellOff, Contrast, GripVertical, Monitor, Terminal]
+);
 
 pub struct Assets;
 

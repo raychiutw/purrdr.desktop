@@ -345,14 +345,15 @@ fn menu_button(chats: Chats, words: &Words, cx: &Context<MainWindow>) -> impl In
     let items = window_menu(chats);
     let items: Vec<_> = items
         .into_iter()
-        .map(|item| (words.get(item.name), item.action, item.usable))
+        .map(|item| (words.get(item.name), item))
         .collect();
     title_bar_button("menu", IconName::Menu, words.get(Text::Menu), cx)
         .small()
         .tooltip(words.get(Text::Menu))
         .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, _| {
-            items.iter().fold(menu, |menu, (name, action, usable)| {
-                menu.menu_with_disabled(*name, action.boxed_clone(), !usable)
+            items.iter().fold(menu, |menu, (name, item)| {
+                menu.when(item.starts_group, |menu| menu.separator())
+                    .menu_with_disabled(*name, item.action.boxed_clone(), !item.usable)
             })
         })
 }

@@ -1043,6 +1043,26 @@ texts! {
         en: "Unpin",
         zh_hant: "取消釘選",
     }
+    MuteChat {
+        en: "Mute Chat",
+        zh_hant: "靜音聊天",
+    }
+    UnmuteChat {
+        en: "Unmute Chat",
+        zh_hant: "取消靜音聊天",
+    }
+    Mute {
+        en: "Mute",
+        zh_hant: "靜音",
+    }
+    Unmute {
+        en: "Unmute",
+        zh_hant: "取消靜音",
+    }
+    Muted {
+        en: "Muted",
+        zh_hant: "已靜音",
+    }
     TryAgain {
         en: "Try Again",
         zh_hant: "再試一次",

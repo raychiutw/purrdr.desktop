@@ -190,6 +190,7 @@ fn an_entry_that_cannot_be_read_is_kept_aside_and_the_rest_is_used() {
     for damaged in [
         r#"{"appearance": "dark", "hosts": [{"id": 3}]}"#,
         r#"{"appearance": "dark", "pinned_chats": [7]}"#,
+        r#"{"appearance": "dark", "muted_chats": [7]}"#,
         r#"{"appearance": "dark", "language": "xx"}"#,
     ] {
         let computer = Computer::with_settings(damaged);
