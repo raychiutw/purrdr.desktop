@@ -1,5 +1,6 @@
 mod adding;
 mod allowance;
+mod backup;
 mod cause;
 mod chats;
 mod clean;
@@ -39,6 +40,7 @@ mod window;
 
 pub use purrdr_relay_client::TerminalSize;
 
+pub use backup::{MethodTrouble, Pause};
 pub use chats::{Chat, ChatKey, ChatStatus, Step, told_moment, told_time};
 pub use clean::{one_line, opens_outside};
 pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, Removal};

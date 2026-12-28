@@ -7,6 +7,7 @@ use purrdr_relay_client::{Client, Credentials, HostInstallation, SshSettings};
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::sync::{Mutex as Turn, OwnedMutexGuard, mpsc};
 use tokio::task::spawn_blocking;
+use tokio::time::Instant;
 
 use crate::adding::{Attempt, Progress};
 use crate::connections::SignInKey;
@@ -103,7 +104,7 @@ impl Updates {
 pub(crate) enum Event {
     Adding(Attempt, Progress),
     ThisComputer(ThisComputer),
-    Watched(HostId, u64, News),
+    Watched(HostId, u64, Instant, News),
     Removed(SignInKey, Result<StillOnHost, SecretStoreFailed>),
     SettingsWritten,
     Terminal(u64, TerminalNews),
