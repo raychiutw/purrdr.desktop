@@ -280,6 +280,8 @@ fn the_question_can_be_answered_with_the_keyboard(cx: &mut TestAppContext) {
     screen.press("down");
     assert!(screen.shows(main, TITLE));
     screen.press("tab");
+    assert!(is_focused(&mut screen, "open-at-login"));
+    screen.press("tab");
     assert!(is_focused(&mut screen, "not-now"));
     screen.press("tab");
     assert!(is_focused(&mut screen, "turn-on"));

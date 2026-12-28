@@ -302,6 +302,7 @@ impl Render for AddHost {
         let page = match state.content() {
             Content::NoHost => welcome(&words, cx),
             Content::AskAboutNotifications => page().child(ask_about_notifications::question(
+                state,
                 &self.question,
                 &words,
                 cx,

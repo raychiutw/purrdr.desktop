@@ -1,8 +1,10 @@
 use std::fs;
+use std::time::Duration;
 
 use purrdr_desktop_core::{AlreadyOpen, OnlyOne};
 use tempfile::TempDir;
 use tokio::runtime::Builder;
+use tokio::time::timeout;
 
 #[test]
 fn opening_again_brings_the_first_one_forward() {
@@ -19,6 +21,23 @@ fn opening_again_brings_the_first_one_forward() {
         let runtime = Builder::new_current_thread().build().expect("runtime");
         assert_eq!(runtime.block_on(asked.next()), Some(()));
     }
+}
+
+#[test]
+fn opening_at_login_leaves_the_first_one_alone() {
+    let folder = TempDir::new().expect("暫存資料夾");
+    let mut first = OnlyOne::claim_quietly(folder.path()).expect("第一個");
+    let mut asked = first.take_opened_again().expect("只拿一次");
+    assert_eq!(
+        OnlyOne::claim_quietly(folder.path()).err(),
+        Some(AlreadyOpen::LeftAlone)
+    );
+    let runtime = Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .expect("runtime");
+    let asked = runtime.block_on(async { timeout(Duration::from_millis(200), asked.next()).await });
+    assert!(asked.is_err());
 }
 
 #[test]

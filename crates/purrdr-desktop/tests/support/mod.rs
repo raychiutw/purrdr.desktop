@@ -10,10 +10,12 @@ use gpui_kit::{
     MouseMoveEvent, PlatformInput, TestAppContext, VisualTestContext, Window, px, size,
 };
 use purrdr_desktop::{
-    Clicks, Notifier, Permissions, Sounds, System, Tray, TrayChoice, TrayEvents, TrayItem,
-    TrayLook, TrayPresence, start_as,
+    Clicks, LoginItem, LoginItemNews, Notifier, Opening, Permissions, Sounds, System, Tray,
+    TrayChoice, TrayEvents, TrayItem, TrayLook, TrayPresence, start_as,
 };
-use purrdr_desktop_core::{Action, Desktop, Notification, NotificationPermission, NotificationTag};
+use purrdr_desktop_core::{
+    Action, Desktop, LoginItemStatus, Notification, NotificationPermission, NotificationTag,
+};
 use purrdr_desktop_testing::Computer;
 use serde_json::Value;
 
@@ -292,6 +294,76 @@ impl Tray for TrayArea {
     }
 }
 
+#[derive(Clone, Default)]
+pub struct Startup(Rc<RefCell<Registered>>);
+
+#[derive(Default)]
+struct Registered {
+    news: Option<LoginItemNews>,
+    status: LoginItemStatus,
+    refusal: Option<LoginItemStatus>,
+    is_slow: bool,
+    changes: Vec<bool>,
+}
+
+impl Startup {
+    pub fn becomes(&self, status: LoginItemStatus) {
+        self.0.borrow_mut().status = status;
+    }
+
+    pub fn refuses_with(&self, refusal: Option<LoginItemStatus>) {
+        self.0.borrow_mut().refusal = refusal;
+    }
+
+    pub fn is_slow(&self) {
+        self.0.borrow_mut().is_slow = true;
+    }
+
+    pub fn changes(&self) -> Vec<bool> {
+        self.0.borrow().changes.clone()
+    }
+
+    fn news(&self) -> LoginItemNews {
+        self.0.borrow().news.clone().expect("有人在聽")
+    }
+
+    pub fn answers(&self) {
+        let (refusal, status) = {
+            let registered = self.0.borrow();
+            (registered.refusal, registered.status)
+        };
+        self.news().turned(refusal.unwrap_or(status));
+    }
+}
+
+impl LoginItem for Startup {
+    fn listen(&self, news: LoginItemNews) {
+        self.0.borrow_mut().news = Some(news);
+    }
+
+    fn look_up(&self) {
+        let status = self.0.borrow().status;
+        self.news().found(status);
+    }
+
+    fn turn(&self, on: bool) {
+        let mut registered = self.0.borrow_mut();
+        registered.changes.push(on);
+        let is_slow = registered.is_slow;
+        if registered.refusal.is_none() {
+            registered.status = if on {
+                LoginItemStatus::On
+            } else {
+                LoginItemStatus::Off
+            };
+        }
+        drop(registered);
+        if !is_slow {
+            self.answers();
+        }
+    }
+}
+
 const HAND_OVERS: usize = 3;
 
 pub struct Screen<'a> {
@@ -301,6 +373,7 @@ pub struct Screen<'a> {
     pub system: System,
     pub notices: Notices,
     pub tray: TrayArea,
+    pub startup: Startup,
 }
 
 impl<'a> Screen<'a> {
@@ -344,7 +417,19 @@ impl<'a> Screen<'a> {
         cx.update(|cx| cx.set_reduce_motion(true));
         let notifier = Rc::new(notices.clone());
         let shown_in = Rc::new(tray.clone());
-        cx.update(|cx| start_as(system, desktop, notifier, shown_in, cx));
+        let startup = Startup::default();
+        let login_item = Rc::new(startup.clone());
+        cx.update(|cx| {
+            start_as(
+                system,
+                Opening::ByHand,
+                desktop,
+                notifier,
+                shown_in,
+                login_item,
+                cx,
+            )
+        });
         cx.run_until_parked();
         let main = *cx.windows().first().expect("主視窗已開啟");
         let mut screen = Self {
@@ -354,6 +439,7 @@ impl<'a> Screen<'a> {
             system,
             notices,
             tray,
+            startup,
         };
         screen.settle();
         screen

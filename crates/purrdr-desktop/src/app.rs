@@ -10,13 +10,14 @@ use gpui_kit::{
     WindowOptions, px, size,
 };
 use purrdr_desktop_core::{
-    Action, AddingHost, ChatKey, Columns, Desktop, HostId, Language, Notification, NotificationTag,
-    OpenedAgain, Place, SettingsPage, State, Step, Text, WindowPlacement,
+    Action, AddingHost, ChatKey, Columns, Desktop, HostId, Language, LoginItemStatus, Notification,
+    NotificationTag, OpenedAgain, Place, SettingsPage, State, Step, Text, WindowPlacement,
 };
 
 use crate::commands::{self, Chats, InFront, Now, OpenHosts};
 use crate::conversation_view::ConversationView;
 use crate::keys::{self, LatestMessage, PageDown, PageUp};
+use crate::login_item::{self, LoginItem, LoginItemAnswer, LoginItemNews};
 use crate::main_window::MainWindow;
 use crate::notifier::{Clicks, Notifier, Permissions, Sounds};
 use crate::parts::{Words, window_options};
@@ -28,10 +29,29 @@ use crate::{closing, layout, placement, system_message, theme};
 
 const LETTING_GO: Duration = Duration::from_millis(150);
 const WITHDRAWING: Duration = Duration::from_secs(5);
+const TRAY_COMES_AFTER_LOGIN: Duration = Duration::from_secs(10);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Opening {
+    ByHand,
+    AtLogin,
+}
+
+impl Opening {
+    pub fn of_this_run() -> Self {
+        if login_item::opened_at_login() {
+            Self::AtLogin
+        } else {
+            Self::ByHand
+        }
+    }
+}
 
 struct Shell {
     desktop: Entity<Desktop>,
     notifier: Rc<dyn Notifier>,
+    login_item: Rc<dyn LoginItem>,
+    unanswered_turns: usize,
     main: Option<AnyWindowHandle>,
     opens_main: bool,
     then_opens_settings: bool,
@@ -45,6 +65,7 @@ struct Shell {
     tray: Rc<dyn Tray>,
     tray_look: Option<TrayLook>,
     quits_without_tray: bool,
+    waits_for_tray: bool,
     is_quitting: bool,
     explains_closing: bool,
 }
@@ -53,9 +74,11 @@ impl Global for Shell {}
 
 pub fn start_as(
     system: System,
+    opening: Opening,
     mut desktop: Desktop,
     notifier: Rc<dyn Notifier>,
     tray: Rc<dyn Tray>,
+    login_item: Rc<dyn LoginItem>,
     cx: &mut App,
 ) {
     system::run_as(system, cx);
@@ -67,6 +90,8 @@ pub fn start_as(
     cx.set_global(Shell {
         desktop: desktop.clone(),
         notifier: notifier.clone(),
+        login_item: login_item.clone(),
+        unanswered_turns: 0,
         main: None,
         opens_main: false,
         then_opens_settings: false,
@@ -80,11 +105,14 @@ pub fn start_as(
         tray: tray.clone(),
         tray_look: None,
         quits_without_tray: false,
+        waits_for_tray: false,
         is_quitting: false,
         explains_closing: false,
     });
     show_choices(&shown, cx);
     follow(&*notifier, cx);
+    follow_login_item(&*login_item, cx);
+    login_item.look_up();
     listen_to_tray(&*tray, cx);
     show_tray(cx);
     cx.observe(&desktop, move |desktop, cx| {
@@ -111,7 +139,10 @@ pub fn start_as(
         .detach();
     }
     listen(cx);
-    open_main_window(cx);
+    match opening {
+        Opening::ByHand => open_main_window(cx),
+        Opening::AtLogin => wait_for_tray(cx),
+    }
 }
 
 fn follow(notifier: &dyn Notifier, cx: &mut App) {
@@ -137,6 +168,43 @@ fn follow(notifier: &dyn Notifier, cx: &mut App) {
         }
     })
     .detach();
+}
+
+fn follow_login_item(login_item: &dyn LoginItem, cx: &mut App) {
+    let (news, learned) = LoginItemNews::new();
+    login_item.listen(news);
+    cx.spawn(async move |cx| {
+        while let Ok(answer) = learned.recv().await {
+            cx.update(|cx| learn_login_item(answer, cx));
+        }
+    })
+    .detach();
+}
+
+fn learn_login_item(answer: LoginItemAnswer, cx: &mut App) {
+    let unanswered = &mut cx.global_mut::<Shell>().unanswered_turns;
+    let status = match answer {
+        LoginItemAnswer::Found(status) => status,
+        LoginItemAnswer::Turned(status) => {
+            *unanswered -= 1;
+            status
+        }
+    };
+    if *unanswered == 0 {
+        apply(Action::LearnLoginItem(status), cx);
+    }
+}
+
+pub fn open_at_login(on: bool, cx: &mut App) {
+    let wanted = if on {
+        LoginItemStatus::On
+    } else {
+        LoginItemStatus::Off
+    };
+    apply_later(Action::LearnLoginItem(wanted), cx);
+    let shell = cx.global_mut::<Shell>();
+    shell.unanswered_turns += 1;
+    shell.login_item.turn(on);
 }
 
 fn open_notification(tag: NotificationTag, cx: &mut App) {
@@ -224,14 +292,28 @@ fn tray_presence(cx: &App) -> TrayPresence {
 fn follow_tray(cx: &mut App) {
     show_tray(cx);
     cx.refresh_windows();
-    let shell = cx.global::<Shell>();
-    let has_window = shell.main.is_some() || shell.opens_main;
-    if habits(cx).lives_in_tray && !shell.is_quitting && !has_window {
-        decide_without_window(cx);
-    }
+    decide_without_window(cx);
+}
+
+fn wait_for_tray(cx: &mut App) {
+    cx.global_mut::<Shell>().waits_for_tray = true;
+    let waited = cx.background_executor().timer(TRAY_COMES_AFTER_LOGIN);
+    cx.spawn(async move |cx| {
+        waited.await;
+        cx.update(|cx| {
+            cx.global_mut::<Shell>().waits_for_tray = false;
+            decide_without_window(cx);
+        });
+    })
+    .detach();
 }
 
 fn decide_without_window(cx: &mut App) {
+    let shell = cx.global::<Shell>();
+    let has_window = shell.main.is_some() || shell.opens_main;
+    if !habits(cx).lives_in_tray || shell.is_quitting || shell.waits_for_tray || has_window {
+        return;
+    }
     match tray_presence(cx) {
         TrayPresence::Unknown => {}
         TrayPresence::There => cx.global_mut::<Shell>().quits_without_tray = false,
@@ -301,16 +383,20 @@ fn notify(shown: &State, state: &State, notifier: &dyn Notifier) {
     }
 }
 
-pub fn look_up_notification_abilities(cx: &App) {
-    let notifier = &cx.global::<Shell>().notifier;
-    notifier.look_up_permission();
-    notifier.look_up_sound();
+pub fn look_up_system_choices(cx: &App) {
+    let shell = cx.global::<Shell>();
+    shell.notifier.look_up_permission();
+    shell.notifier.look_up_sound();
+    shell.login_item.look_up();
 }
 
-pub fn look_up_shown_notification_abilities(cx: &App) {
-    let settings = cx.global::<Shell>().settings;
+pub fn look_up_shown_system_choices(cx: &App) {
+    let shell = cx.global::<Shell>();
+    shell.login_item.look_up();
+    let settings = shell.settings;
     if settings.is_some_and(|settings| cx.windows().contains(&settings)) {
-        look_up_notification_abilities(cx);
+        shell.notifier.look_up_permission();
+        shell.notifier.look_up_sound();
     }
 }
 
@@ -414,10 +500,8 @@ fn listen(cx: &mut App) {
             keep_places(cx);
             apply(Action::SeeTerminal(false), cx);
             look_at_main(None, cx);
-            if habits(cx).lives_in_tray {
-                cx.global_mut::<Shell>().quits_without_tray = true;
-                decide_without_window(cx);
-            }
+            cx.global_mut::<Shell>().quits_without_tray = true;
+            decide_without_window(cx);
         }
     })
     .detach();

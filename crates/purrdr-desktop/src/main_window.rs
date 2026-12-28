@@ -78,7 +78,7 @@ impl MainWindow {
                 app::apply_later(Action::LookForThisComputer, cx);
             }
             if window.is_window_active() {
-                app::look_up_shown_notification_abilities(cx);
+                app::look_up_shown_system_choices(cx);
             }
             app::looked_at(window, cx);
             app::system_appearance_changed(cx);

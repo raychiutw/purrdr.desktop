@@ -367,6 +367,62 @@ texts! {
         en: "Closing the main window quits Purrdr, and notifications stop. To keep getting them, minimize the window instead of closing it.",
         zh_hant: "關閉主視窗時，Purrdr 會直接結束，之後就收不到通知。想繼續收到通知，請把視窗縮到最小，不要關閉。",
     }
+    OpenAtLoginOnMac {
+        en: "Open at login",
+        zh_hant: "在登入時打開",
+    }
+    OpenAtLogin {
+        en: "Open at login",
+        zh_hant: "登入時自動啟動",
+    }
+    OpenPurrdrAtLoginOnMac {
+        en: "Open Purrdr at login",
+        zh_hant: "在登入時打開 Purrdr",
+    }
+    OpenPurrdrAtLogin {
+        en: "Open Purrdr at login",
+        zh_hant: "登入時自動啟動 Purrdr",
+    }
+    WillRunInMenuBar {
+        en: "After you log in, Purrdr runs in the menu bar without opening a window.",
+        zh_hant: "登入這台電腦後，Purrdr 在選單列執行，不會打開主視窗。",
+    }
+    WillRunInTray {
+        en: "After you log in, Purrdr runs in the system tray without opening a window.",
+        zh_hant: "登入這台電腦後，Purrdr 在系統匣執行，不會打開主視窗。",
+    }
+    WillOpenItsWindow {
+        en: "After you log in, Purrdr opens its main window, because there is no system tray here.",
+        zh_hant: "登入這台電腦後，Purrdr 會打開主視窗，因為這裡沒有系統匣。",
+    }
+    StartsInMenuBar {
+        en: "Starts in the menu bar without opening the main window.",
+        zh_hant: "啟動後只出現在選單列，不會打開主視窗。",
+    }
+    StartsInTray {
+        en: "Starts in the system tray without opening the main window.",
+        zh_hant: "啟動後只出現在系統匣，不會打開主視窗。",
+    }
+    StartsWithWindow {
+        en: "Opens the main window, because there is no system tray here.",
+        zh_hant: "啟動後會打開主視窗，因為這裡沒有系統匣。",
+    }
+    AllowAtLogin {
+        en: "Not on yet. In System Settings, go to General > Login Items and allow Purrdr.",
+        zh_hant: "還沒開啟。請到「系統設定」的「一般 > 登入項目」允許 Purrdr。",
+    }
+    MoveToApplications {
+        en: "To use this, move Purrdr to the Applications folder, then open it from there.",
+        zh_hant: "要使用這個功能，請先把 Purrdr 移到「應用程式」，再從那裡打開。",
+    }
+    NotOpeningAtLogin {
+        en: "Couldn't turn this on. Try again.",
+        zh_hant: "沒辦法開啟，請再試一次。",
+    }
+    StillOpeningAtLogin {
+        en: "Couldn't turn this off. Try again.",
+        zh_hant: "沒辦法關閉，請再試一次。",
+    }
     ShowInMenuBar {
         en: "Show in menu bar",
         zh_hant: "在選單列中顯示",

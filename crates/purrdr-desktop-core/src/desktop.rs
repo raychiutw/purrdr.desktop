@@ -28,10 +28,10 @@ use crate::terminal::TerminalPlace;
 use crate::{
     AddingHost, AppearanceChoice, Chat, ChatKey, ChatStatus, ChatTerminal, Columns, Composer,
     ConversationPhase, Host, HostId, HostStatus, Language, LanguageChoice, LeftOnHost,
-    LookElsewhere, Notification, NotificationKind, NotificationPermission, NotificationTag,
-    OutgoingId, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey, RequestNotice,
-    RowId, Services, SettingsPage, SettingsTrouble, Step, TerminalSize, TerminalStatus, Text,
-    ThisComputer, Typed, Update, Updates, WindowPlacement,
+    LoginItemStatus, LookElsewhere, Notification, NotificationKind, NotificationPermission,
+    NotificationTag, OutgoingId, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey,
+    RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step, TerminalSize,
+    TerminalStatus, Text, ThisComputer, Typed, Update, Updates, WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -48,6 +48,7 @@ pub enum Action {
     TurnNotifications(bool),
     ShowMessageInNotifications(bool),
     LearnNotificationPermission(NotificationPermission),
+    LearnLoginItem(LoginItemStatus),
     TurnNotificationSound(bool),
     LearnNotificationSound(bool),
     TurnHostNotifications(HostId, bool),
@@ -122,6 +123,7 @@ pub struct State {
     pub notifies: bool,
     pub notifies_with_message: bool,
     pub notification_permission: NotificationPermission,
+    pub login_item: LoginItemStatus,
     pub notifies_silently: bool,
     pub system_has_sound: bool,
     pub menu_bar_icon_hidden: bool,
@@ -381,6 +383,7 @@ impl Desktop {
             notifies: settings.notifies,
             notifies_with_message: settings.notifies_with_message,
             notification_permission: NotificationPermission::default(),
+            login_item: LoginItemStatus::default(),
             notifies_silently: settings.notifies_silently,
             system_has_sound: true,
             menu_bar_icon_hidden: settings.menu_bar_icon_hidden,
@@ -515,6 +518,7 @@ impl Desktop {
             Action::LearnNotificationPermission(permission) => {
                 self.state.notification_permission = permission;
             }
+            Action::LearnLoginItem(status) => self.state.login_item.learn(status),
             Action::TurnNotificationSound(on) => self.state.notifies_silently = !on,
             Action::LearnNotificationSound(has_sound) => {
                 self.state.system_has_sound = has_sound;

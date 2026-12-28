@@ -6,9 +6,10 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, Role, Stateful, div};
 use purrdr_desktop_core::{Action, Host, NotificationKind, State, Text, Token};
 
+use crate::login_item_note::{WhereItStarts, login_item_note};
 use crate::parts::{Words, card, heading, set_apart, small_note};
 use crate::permission_note::permission_note;
-use crate::system::habits;
+use crate::system::{System, habits, running};
 use crate::tray_note::tray_note;
 use crate::{app, layout, theme};
 
@@ -46,7 +47,29 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
                 hosts.map(|(index, host)| about_host(index, host, state.notifies, words, cx)),
             )
         })
-        .when(habits(cx).can_hide_tray_icon, |page| {
+        .child(section(Text::InBackground, words))
+        .child(in_background(state, words, cx))
+}
+
+fn in_background(state: &State, words: &Words, cx: &App) -> Div {
+    let name = match running(cx) {
+        System::Mac => Text::OpenAtLoginOnMac,
+        System::Windows | System::Linux => Text::OpenAtLogin,
+    };
+    let open = Switch::new("open-at-login")
+        .checked(state.login_item.is_on())
+        .accessibility_label(words.get(name))
+        .on_change(|is_on, _, cx| app::open_at_login(*is_on, cx));
+    let starts = WhereItStarts {
+        in_menu_bar: Text::StartsInMenuBar,
+        in_tray: Text::StartsInTray,
+        with_window: Text::StartsWithWindow,
+    };
+    let told = login_item_note(state, starts, cx);
+    card(cx)
+        .p_0()
+        .child(choice(name, told, open, words, cx))
+        .when(habits(cx).can_hide_tray_icon, |card| {
             let show = switch(
                 "show-in-menu-bar",
                 Text::ShowInMenuBar,
@@ -55,8 +78,7 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
                 words,
             );
             let show = choice(Text::ShowInMenuBar, Text::StillInTheDock, show, words, cx);
-            page.child(section(Text::InBackground, words))
-                .child(card(cx).p_0().child(show))
+            card.child(divider(cx)).child(show)
         })
 }
 

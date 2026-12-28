@@ -9,6 +9,7 @@ $folder = Join-Path $env:LOCALAPPDATA 'Programs/Purrdr'
 $program = Join-Path $folder 'purrdr-desktop.exe'
 $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Purrdr.lnk'
 $settings = Join-Path $env:APPDATA 'purrdr-desktop'
+$startup = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $log = Join-Path ([IO.Path]::GetTempPath()) 'purrdr-setup.log'
 $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
 
@@ -82,14 +83,17 @@ try {
     Wait-For { -not (Get-Running) } '關閉視窗後程式沒有結束'
 
     Write-Output '== 移除'
+    Set-ItemProperty $startup -Name 'Purrdr' -Value "`"$program`" --at-login"
     $uninstaller = $installed.UninstallString.Trim('"')
     $removing = Start-Process $uninstaller -ArgumentList $quiet -Wait -PassThru
     Confirm-That ($removing.ExitCode -eq 0) "移除的結果是 $($removing.ExitCode)"
     Wait-For { -not (Test-Path $folder) } '程式的資料夾還在'
     Confirm-That (-not (Test-Path $shortcut)) '開始選單裡還有 Purrdr'
+    Confirm-That ($null -eq (Get-Item $startup).GetValue('Purrdr')) '登入時還會啟動 Purrdr'
     Confirm-That ($null -eq (Get-Installed)) '「已安裝的應用程式」裡還有 Purrdr'
     Write-Output "通過:$(Split-Path -Leaf $setup)"
 } finally {
     Get-Running | Stop-Process -Force
+    Remove-ItemProperty $startup -Name 'Purrdr' -ErrorAction Ignore
     Remove-Item -Recurse -Force -ErrorAction Ignore $settings
 }

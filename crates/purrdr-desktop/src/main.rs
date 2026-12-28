@@ -2,8 +2,8 @@
 
 use gpui_kit::application;
 use purrdr_desktop::{
-    Assets, System, listen_for_opening, reopen, start_as, system_message, system_notifier,
-    system_tray,
+    Assets, Opening, System, listen_for_opening, reopen, start_as, system_login_item,
+    system_message, system_notifier, system_tray,
 };
 use purrdr_desktop_core::{AlreadyOpen, Desktop, LanguageChoice, OnlyOne, Services, Text};
 
@@ -15,9 +15,13 @@ fn main() {
     };
     let folder = dirs::config_dir().map(|folder| folder.join("purrdr-desktop"));
     system_message::let_the_first_one_come_forward();
-    let mut only_one = match folder.as_deref().map(OnlyOne::claim).transpose() {
+    let claim = match Opening::of_this_run() {
+        Opening::ByHand => OnlyOne::claim,
+        Opening::AtLogin => OnlyOne::claim_quietly,
+    };
+    let mut only_one = match folder.as_deref().map(claim).transpose() {
         Ok(only_one) => only_one,
-        Err(AlreadyOpen::BroughtForward) => return,
+        Err(AlreadyOpen::BroughtForward | AlreadyOpen::LeftAlone) => return,
         Err(AlreadyOpen::NotAnswering) => return explain(Text::AlreadyOpen),
     };
     let services = match Services::system(folder.as_deref()) {
@@ -33,17 +37,22 @@ fn main() {
     let app = application().with_assets(Assets);
     app.on_reopen(reopen);
     app.run(move |cx| {
+        let opening = Opening::of_this_run();
         start_as(
             System::CURRENT,
+            opening,
             desktop,
             system_notifier(),
             system_tray(),
+            system_login_item(),
             cx,
         );
         if let Some(opened_again) = opened_again {
             listen_for_opening(opened_again, cx);
         }
-        cx.activate(true);
+        if opening == Opening::ByHand {
+            cx.activate(true);
+        }
     });
     drop(only_one);
 }
