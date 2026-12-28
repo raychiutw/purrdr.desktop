@@ -23,6 +23,9 @@ fn the_paw_and_every_icon_on_screen_can_be_loaded() {
         "icons/arrow-left.svg",
         "icons/menu.svg",
         "icons/chevron-right.svg",
+        "icons/chevron-left.svg",
+        "icons/ellipsis.svg",
+        "icons/grip-vertical.svg",
         "icons/chevron-down.svg",
         "icons/window-close.svg",
     ] {

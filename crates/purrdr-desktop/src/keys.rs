@@ -2,6 +2,7 @@ use gpui_kit::component::input::MoveEnd;
 use gpui_kit::{App, KeyBinding, NoAction, actions};
 
 use crate::commands::COMMANDS;
+use crate::connections_page::ROW;
 use crate::system::{System, running};
 use crate::terminal_view::CONTEXT as TERMINAL;
 
@@ -13,6 +14,8 @@ actions!(
         CopyText,
         KeepComposing,
         LatestMessage,
+        MoveDown,
+        MoveUp,
         NewLine,
         NextField,
         OpenChat,
@@ -61,6 +64,8 @@ pub fn key_bindings(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("pageup", PageUp, None),
             KeyBinding::new("pagedown", PageDown, None),
             KeyBinding::new("end", LatestMessage, None),
+            KeyBinding::new("alt-up", MoveUp, Some(ROW)),
+            KeyBinding::new("alt-down", MoveDown, Some(ROW)),
             KeyBinding::new("enter", OpenChat, Some("ChatList")),
             KeyBinding::new("tab", NoAction, Some(TERMINAL)),
             KeyBinding::new("shift-tab", NoAction, Some(TERMINAL)),

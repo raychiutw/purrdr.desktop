@@ -193,7 +193,7 @@ impl Connections {
         };
         method.removal = Some(Removal::UnderWay);
         if self.current == *id
-            && let Some(next) = self.methods.iter().find(|method| method.removal.is_none())
+            && let Some(next) = self.next_without(id)
         {
             self.current = next.id.clone();
         }
@@ -205,13 +205,37 @@ impl Connections {
         method.map(|method| method.removal = None).is_some()
     }
 
+    pub(crate) fn choose(&mut self, id: &ConnectionId) -> bool {
+        let chosen = self.get(id).filter(|method| method.removal.is_none());
+        let changes = chosen.is_some() && self.current().id != *id;
+        if changes {
+            self.current = id.clone();
+        }
+        changes
+    }
+
+    pub(crate) fn put(&mut self, id: &ConnectionId, place: usize) -> bool {
+        let Some(from) = self.methods.iter().position(|method| method.id == *id) else {
+            return false;
+        };
+        let place = place.min(self.methods.len() - 1);
+        let method = self.methods.remove(from);
+        self.methods.insert(place, method);
+        place != from
+    }
+
     pub(crate) fn switch_to(&mut self, id: &ConnectionId) {
         if self.get(id).is_some() {
             self.current = id.clone();
         }
     }
 
-    pub(crate) fn is_last(&self, id: &ConnectionId) -> bool {
+    pub fn next_without(&self, id: &ConnectionId) -> Option<&ConnectionMethod> {
+        let mut usable = self.methods.iter().filter(|kept| kept.removal.is_none());
+        usable.find(|method| method.id != *id)
+    }
+
+    pub fn is_last(&self, id: &ConnectionId) -> bool {
         let mut usable = self.methods.iter().filter(|kept| kept.removal.is_none());
         self.get(id).is_some_and(|method| !method.is_leaving())
             && usable.all(|method| method.id == *id)

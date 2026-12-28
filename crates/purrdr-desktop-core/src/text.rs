@@ -999,6 +999,94 @@ texts! {
         en: "{name} now has another way to connect. It still uses the same one as before.",
         zh_hant: "「{name}」多了一種連線方式。目前使用的仍是原本的那一種。",
     }
+    Connections {
+        en: "Connections",
+        zh_hant: "連線方式",
+    }
+    ConnectionsForHost {
+        en: "Connections for {name}",
+        zh_hant: "「{name}」的連線方式",
+    }
+    OneOfConnections {
+        en: "{name}, {count} in total",
+        zh_hant: "{name}，共 {count} 種",
+    }
+    BackToHosts {
+        en: "Back to Hosts",
+        zh_hant: "回到主機",
+    }
+    BackToConnections {
+        en: "Back to Connections",
+        zh_hant: "回到連線方式",
+    }
+    MethodInUse {
+        en: "In Use",
+        zh_hant: "目前使用",
+    }
+    UseMethod {
+        en: "Use",
+        zh_hant: "使用",
+    }
+    UseNamedMethod {
+        en: "Use {name}",
+        zh_hant: "使用 {name}",
+    }
+    MoreForMethod {
+        en: "More for {name}",
+        zh_hant: "{name} 的更多選項",
+    }
+    MoveUp {
+        en: "Move Up",
+        zh_hant: "上移",
+    }
+    MoveDown {
+        en: "Move Down",
+        zh_hant: "下移",
+    }
+    HowToOrder {
+        en: "Drag to change the order, or select a connection's ⋯ button and press {key}-Up or {key}-Down. If you remove the one in use, Purrdr goes to the first one left.",
+        zh_hant: "拖拉可以調整順序；也可以移到「⋯」按鈕，按 {key} 加上、下鍵。移除目前使用的那一種時，會改用剩下的第一種。",
+    }
+    ConnectionsNotSaved {
+        en: "This change couldn't be saved, so the connections stay as they were. Make sure this computer has free disk space, then try again.",
+        zh_hant: "這次的更改沒有存起來，所以連線方式維持原樣。請確認這台電腦還有儲存空間，再試一次。",
+    }
+    ConnectionNotRemoved {
+        en: "Couldn't remove this connection. Unlock your system's password storage, then remove it again.",
+        zh_hant: "沒有移除這種連線方式。請解鎖系統的密碼儲存區，再移除一次。",
+    }
+    AddConnection {
+        en: "Add Connection…",
+        zh_hant: "新增連線方式…",
+    }
+    AddConnectionTo {
+        en: "Add a Connection to {name}",
+        zh_hant: "為「{name}」新增連線方式",
+    }
+    HowAddingWorks {
+        en: "Connect to {name} in another way, such as a different address or SSH. A different host will be added as a new one.",
+        zh_hant: "用另一種方式連到「{name}」，例如另一個位址或 SSH。如果連到的是別台主機，會當成新的主機加入。",
+    }
+    AddedAsAnotherHost {
+        en: "Purrdr couldn't tell that this is {name}, so it was added as a new host. {name} hasn't changed.",
+        zh_hant: "沒辦法確認這就是「{name}」，所以當成新的主機加入。「{name}」沒有變。",
+    }
+    AskToRemoveMethod {
+        en: "Remove This Connection?",
+        zh_hant: "要移除這種連線方式嗎？",
+    }
+    RemovingAMethod {
+        en: "{host} will no longer be reached through {name}. Its other connections stay.",
+        zh_hant: "以後不會再用「{name}」連到「{host}」。其他連線方式都會留著。",
+    }
+    RemovingTheMethodInUse {
+        en: "You're using {name} now. After you remove it, Purrdr connects to {host} through {next} right away.",
+        zh_hant: "目前使用的就是「{name}」。移除後會立刻改用「{next}」連到「{host}」。",
+    }
+    RemovingTheLastMethod {
+        en: "{name} is the only connection left, so removing it removes the host. This computer will no longer be able to connect to it. If the host is offline, it may still list this computer.",
+        zh_hant: "「{name}」是最後一種連線方式，移除它就會移除這台主機。這台電腦將不能再連上它。如果主機離線，主機的裝置清單可能還會留著這台電腦。",
+    }
     RelayMethod {
         en: "Relay Service",
         zh_hant: "中繼服務",

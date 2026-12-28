@@ -2,9 +2,13 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
+use gpui_kit::component::button::{
+    Button, ButtonCustomVariant, ButtonVariant, ButtonVariants as _,
+};
+use gpui_kit::component::dialog::DialogButtonProps;
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, TitleBar, h_flex, v_flex,
+    ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, TitleBar, WindowExt as _,
+    h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -344,6 +348,42 @@ pub fn try_again(id: impl Into<ElementId>, host: &Host, words: &Words, cx: &App)
         .on_click(move |_, _, cx| {
             app::apply_later(Action::TryHostAgain(id_to_try.clone()), cx);
         })
+}
+
+pub fn ask_to_remove(
+    title: String,
+    told: String,
+    remove: Action,
+    words: Words,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    window.open_alert_dialog(cx, move |dialog, _, cx| {
+        let remove = remove.clone();
+        dialog
+            .title(title.clone())
+            .description(paragraph(&told))
+            .width(layout::DIALOG_WIDTH)
+            .centered()
+            .confirm()
+            .button_props(
+                DialogButtonProps::default()
+                    .cancel_text(words.get(Text::Cancel))
+                    .ok_text(words.get(Text::Remove))
+                    .cancel_variant(ButtonVariant::Secondary)
+                    .ok_variant(ButtonVariant::Custom(
+                        ButtonCustomVariant::new(cx)
+                            .color(cx.theme().secondary)
+                            .foreground(cx.theme().danger)
+                            .hover(cx.theme().secondary_hover)
+                            .active(cx.theme().secondary_active),
+                    )),
+            )
+            .on_ok(move |_, _, cx| {
+                app::apply_later(remove.clone(), cx);
+                true
+            })
+    });
 }
 
 pub fn sidebar(cx: &App) -> Div {

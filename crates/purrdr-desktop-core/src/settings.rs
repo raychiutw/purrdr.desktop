@@ -77,6 +77,13 @@ pub(crate) struct Settings {
 }
 
 impl Settings {
+    pub fn with_connections(mut self, host: &HostId, connections: &Connections) -> Self {
+        if let Some(host) = self.hosts.iter_mut().find(|kept| kept.id == *host) {
+            host.connections = connections.clone();
+        }
+        self
+    }
+
     pub fn read(contents: &[u8]) -> (Self, bool) {
         let values = serde_json::from_slice::<Map<String, Value>>(contents);
         let mut values = Values {

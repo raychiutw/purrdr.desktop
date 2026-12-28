@@ -63,6 +63,11 @@ pub enum Action {
     RenameHost(HostId, String),
     RemoveHost(HostId),
     RemoveConnection(HostId, ConnectionId),
+    ShowConnections(HostId),
+    LeaveConnections,
+    AddConnectionTo(HostId),
+    UseConnection(HostId, ConnectionId),
+    MoveConnection(HostId, ConnectionId, usize),
     TryHostAgain(HostId),
     SearchChats(Typed),
     TogglePin(ChatKey),
@@ -102,7 +107,10 @@ pub struct State {
     pub settings_saved: bool,
     pub settings_trouble: Option<SettingsTrouble>,
     pub hosts: Vec<Host>,
+    pub connections_shown: Option<HostId>,
+    pub connections_not_saved: Option<HostId>,
     pub adding_host: Option<AddingHost>,
+    pub adding_connection_to: Option<HostId>,
     pub this_computer: ThisComputer,
     pub looking_for_this_computer: bool,
     pub left_on_host: Option<LeftOnHost>,
@@ -302,7 +310,10 @@ impl Desktop {
             settings_saved: true,
             settings_trouble: trouble,
             hosts: settings.hosts.into_iter().map(Host::from).collect(),
+            connections_shown: None,
+            connections_not_saved: None,
             adding_host: None,
+            adding_connection_to: None,
             this_computer: ThisComputer::default(),
             looking_for_this_computer: false,
             left_on_host: None,
@@ -400,7 +411,10 @@ impl Desktop {
             Action::ChooseAppearance(choice) => self.state.appearance = choice,
             Action::PlaceWindow(placement) => self.state.window = Some(placement),
             Action::ResizeSidebar(width) => self.state.sidebar_width = sidebar_width(width),
-            Action::ShowSettingsPage(page) => self.state.settings_page = page,
+            Action::ShowSettingsPage(page) => {
+                self.state.settings_page = page;
+                self.show_connections(None);
+            }
             Action::ToggleSidebar(Columns::One) => {
                 self.state.sidebar_in_front = !self.state.sidebar_in_front;
             }
@@ -409,11 +423,11 @@ impl Desktop {
             }
             Action::ShowSidebar(Columns::One) => self.state.sidebar_in_front = true,
             Action::ShowSidebar(Columns::Two) => self.state.sidebar_hidden = false,
-            Action::AddHost => {
-                self.adding.open();
-                self.state.sidebar_in_front = false;
-                self.state.guide_behind = false;
-                self.look_for_this_computer();
+            Action::AddHost => self.open_guide(None),
+            Action::AddConnectionTo(host) => {
+                if self.hosts.connections(&host).is_some() {
+                    self.open_guide(Some(host));
+                }
             }
             Action::PairHost(pasted) => match PairingLink::found_in(pasted.text()) {
                 Ok(link) => self.start_adding(Way::Link(link)),
@@ -453,6 +467,19 @@ impl Desktop {
             Action::RemoveHost(host) => self.remove_host(host),
             Action::RemoveConnection(host, connection) => {
                 self.remove_connection(SignInKey { host, connection });
+            }
+            Action::ShowConnections(host) => {
+                if self.hosts.has(&host) {
+                    self.state.settings_page = SettingsPage::Hosts;
+                    self.show_connections(Some(host));
+                }
+            }
+            Action::LeaveConnections => self.show_connections(None),
+            Action::UseConnection(host, connection) => {
+                self.change_connections(&host, |connections| connections.choose(&connection));
+            }
+            Action::MoveConnection(host, connection, place) => {
+                self.change_connections(&host, |connections| connections.put(&connection, place));
             }
             Action::TryHostAgain(host) => {
                 let work = self.hosts.try_again(&host);
@@ -548,6 +575,7 @@ impl Desktop {
     fn show(&mut self) {
         self.state.hosts = self.hosts.shown();
         self.state.adding_host = self.adding.shown();
+        self.state.adding_connection_to = self.adding.to().cloned();
         self.state.this_computer = self.adding.this_computer();
         self.state.looking_for_this_computer = self.adding.is_looking();
         self.keep_terminal();
@@ -636,6 +664,46 @@ impl Desktop {
         self.state.selected = selected.filter(|chat| chat.host != host.id);
         self.show_chats();
         self.adding.forget(&host.id);
+        if self.state.connections_shown.as_ref() == Some(&host.id) {
+            self.show_connections(None);
+        }
+    }
+
+    fn open_guide(&mut self, to: Option<HostId>) {
+        self.adding.open(to);
+        self.state.sidebar_in_front = false;
+        self.state.guide_behind = false;
+        self.look_for_this_computer();
+    }
+
+    fn show_connections(&mut self, host: Option<HostId>) {
+        self.state.connections_shown = host;
+        self.state.connections_not_saved = None;
+    }
+
+    fn change_connections(
+        &mut self,
+        host: &HostId,
+        change: impl FnOnce(&mut Connections) -> bool,
+    ) -> bool {
+        self.state.connections_not_saved = None;
+        let Some(mut changed) = self.hosts.connections(host).cloned() else {
+            return false;
+        };
+        if !change(&mut changed) {
+            return false;
+        }
+        let settings = self.state.settings(&self.hosts);
+        let settings = settings.with_connections(host, &changed);
+        let is_saved = self.keeper.only_if_saved(settings);
+        if is_saved {
+            self.runner
+                .start(self.hosts.change_connections(host, changed));
+            self.show_chats();
+        } else {
+            self.state.connections_not_saved = Some(host.clone());
+        }
+        is_saved
     }
 
     fn look_for_this_computer(&mut self) {
@@ -764,10 +832,9 @@ impl Desktop {
         if self.hosts.is_last_connection(&key) {
             return self.remove_host(key.host);
         }
-        for work in self.hosts.remove_connection(&key) {
-            self.runner.start(work);
+        if self.change_connections(&key.host, |connections| connections.remove(&key.connection)) {
+            self.runner.start(Work::Remove(key));
         }
-        self.show_chats();
     }
 
     fn remove_host(&mut self, host: HostId) {
