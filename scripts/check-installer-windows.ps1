@@ -48,9 +48,23 @@ function Test-KnowsAboutTray {
 }
 
 function Confirm-InBackground([int] $Id) {
-    Wait-For { (Get-Running).MainWindowHandle -eq 0 } '主視窗沒有關閉'
+    Wait-For {
+        $running = Get-Running
+        Confirm-That ($null -ne $running) '關閉主視窗後程式沒有繼續執行'
+        $running.MainWindowHandle -eq 0
+    } '主視窗還開著'
     Start-Sleep -Seconds 5
     Confirm-That ((Get-Running).Id -eq $Id) '關閉主視窗後程式沒有繼續執行'
+}
+
+function Start-AtLogin {
+    Start-Process $program -ArgumentList '--at-login'
+    Wait-For { Get-Running } '登入時沒有啟動'
+    Start-Sleep -Seconds 15
+    $running = Get-Running
+    Confirm-That ($null -ne $running) '登入時啟動後自己結束了'
+    Confirm-That ($running.MainWindowHandle -eq 0) '登入時啟動卻打開了主視窗'
+    $running.Id
 }
 
 function Install-Purrdr {
@@ -123,23 +137,18 @@ try {
     $keyboard = New-Object -ComObject WScript.Shell
     Wait-For {
         if (-not (Get-Running)) { return $true }
-        if ($keyboard.AppActivate($first)) { $keyboard.SendKeys('^+q') }
+        if ($keyboard.AppActivate($first)) { $null = $keyboard.SendKeys('^+q') }
         Start-Sleep -Seconds 1
         -not (Get-Running)
     } '選「結束」後程式沒有結束'
 
     Write-Output '== 在背景執行時安裝新版'
-    Start-Process $program -ArgumentList '--at-login'
-    Wait-For { Get-Running } '登入時沒有啟動'
-    $before = (Get-Running).Id
-    Confirm-InBackground $before
+    $before = Start-AtLogin
     Install-Purrdr
     Confirm-That ($before -notin @(Get-Running).Id) '安裝新版後舊的程式還在執行'
 
     Write-Output '== 在背景執行時移除'
-    Start-Process $program -ArgumentList '--at-login'
-    Wait-For { Get-Running } '登入時沒有啟動'
-    Confirm-InBackground (Get-Running).Id
+    $null = Start-AtLogin
     Set-ItemProperty $startup -Name 'Purrdr' -Value "`"$program`" --at-login"
     $uninstaller = $installed.UninstallString.Trim('"')
     $removing = Start-Process $uninstaller -ArgumentList $quiet -Wait -PassThru
