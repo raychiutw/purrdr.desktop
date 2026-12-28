@@ -120,7 +120,7 @@ pub(crate) enum Event {
     SettingsWritten,
     Terminal(u64, TerminalNews),
     Request(RequestNews),
-    Counted(ToCount),
+    AbsenceCounted(ToCount),
     Finished(HostId, u64, Done),
 }
 

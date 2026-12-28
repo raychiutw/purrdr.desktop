@@ -25,7 +25,7 @@ pub(crate) enum Work {
     LookForThisComputer,
     Terminal(Attachment),
     Later(Duration, RequestNews),
-    Count(ToCount, Held),
+    CountAbsence(ToCount, Held),
 }
 
 pub(crate) struct HostErrand {
@@ -97,7 +97,7 @@ impl Runner {
                 sleep(after).await;
                 reporter.report(Event::Request(news));
             }),
-            Work::Count(to_count, held) => {
+            Work::CountAbsence(to_count, held) => {
                 let clock = self.services.clock.clone();
                 self.spawn(held.run(to_count.run(clock, reporter)));
             }

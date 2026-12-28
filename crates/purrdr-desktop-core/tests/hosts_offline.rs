@@ -332,13 +332,52 @@ fn a_host_that_is_back_only_for_a_moment_stays_told_as_offline() {
     goes_offline(&mut running, &office);
     running.wait(16 * MINUTE);
     let offline = running.state().notifications().to_vec();
-    office.comes_back();
-    running.apply(Action::TryHostAgain(id(&running, 1)));
-    assert_eq!(running.state().hosts[1].status, HostStatus::Connected);
-    running.wait(2);
+    reconnects(&mut running, &office);
     goes_offline(&mut running, &office);
     running.wait(20 * MINUTE);
     assert_eq!(running.state().notifications(), offline);
     comes_back(&mut running, &office);
     assert_eq!(told(&running), [OFFICE_BACK]);
+}
+
+fn reconnects(running: &mut Running, host: &FakeHost) {
+    host.comes_back();
+    running.apply(Action::TryHostAgain(id(running, 1)));
+    assert_eq!(running.state().hosts[1].status, HostStatus::Connected);
+    running.wait(2);
+}
+
+#[test]
+fn a_host_that_goes_offline_right_after_herdr_starts_again_is_told() {
+    let (mut running, office) = two_hosts();
+    tells_offline(&mut running, 1, true);
+    goes_offline(&mut running, &office);
+    running.wait(16 * MINUTE);
+    office.herdr(Herdr::NotRunning);
+    comes_back(&mut running, &office);
+    assert_eq!(told(&running), []);
+    goes_offline(&mut running, &office);
+    office.herdr(Herdr::Running);
+    reconnects(&mut running, &office);
+    goes_offline(&mut running, &office);
+    running.wait(14 * MINUTE);
+    assert_eq!(told(&running), []);
+    running.wait(2 * MINUTE);
+    assert_eq!(told(&running), [OFFICE_OFFLINE]);
+}
+
+#[test]
+fn a_host_is_not_told_as_back_right_after_i_wake_my_computer() {
+    for timers in [Timers::Stop, Timers::GoOn] {
+        let (mut running, office) = two_hosts();
+        tells_offline(&mut running, 1, true);
+        goes_offline(&mut running, &office);
+        running.wait(16 * MINUTE);
+        reconnects(&mut running, &office);
+        sleeps(&mut running, timers);
+        running.wait(4);
+        assert_eq!(told(&running), [OFFICE_OFFLINE], "{timers:?}");
+        running.wait(10);
+        assert_eq!(told(&running), [OFFICE_BACK], "{timers:?}");
+    }
 }
