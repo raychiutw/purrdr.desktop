@@ -65,6 +65,29 @@ fn the_page_says_where_purrdr_will_be_after_i_log_in(cx: &mut TestAppContext) {
     }
 }
 
+#[gpui_kit::test]
+fn without_its_menu_bar_icon_purrdr_starts_in_the_dock(cx: &mut TestAppContext) {
+    let in_menu_bar = "Starts in the menu bar without opening the main window.";
+    let in_dock = "Starts without opening the main window. Open it from the Dock.";
+    let mut screen = Screen::open_as(System::Mac, cx);
+    let settings = open_page(&mut screen);
+    screen.click(settings, "show-in-menu-bar");
+    assert!(screen.shows(settings, in_dock));
+    assert!(!screen.shows(settings, in_menu_bar));
+    screen.click(settings, "show-in-menu-bar");
+    assert!(screen.shows(settings, in_menu_bar));
+    screen.click(settings, "show-in-menu-bar");
+    screen.step(settings, |window, _| window.remove_window());
+
+    pair(&mut screen);
+    screen.computer.host.approve();
+    screen.settle();
+    screen.press("enter");
+    let main = screen.main;
+    let will_run = "After you log in, Purrdr runs without opening a window. Open it from the Dock.";
+    assert!(screen.shows(main, will_run));
+}
+
 fn joined(system: System, tray: TrayArea, cx: &mut TestAppContext) -> Screen<'_> {
     let mut screen = Screen::open_beside(tray, Computer::new(), system, Notices::default(), cx);
     pair(&mut screen);

@@ -204,6 +204,8 @@ impl Notifications {
 
     pub fn take_back(&mut self, tag: &NotificationTag) {
         self.told.retain(|told| told.tag != *tag);
+        self.coming
+            .retain(|coming| NotificationTag::of(&coming.chat) != *tag);
     }
 
     pub fn follow(&mut self, hosts: &Hosts, state: &State) -> Vec<Work> {

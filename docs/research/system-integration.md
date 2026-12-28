@@ -14,7 +14,7 @@ Windows 全部沒有執行過。Apple 晶片、macOS 14、GNOME、KDE 與 Waylan
 ## 結論
 
 1. **系統匣做得到。** 用 `tray-icon` 0.29.0,關掉預設功能、開 `ksni`。macOS 與 Linux 已實際和 GPUI 在同一個程式裡運作,Windows 只通過型別檢查。
-2. **登入項目做得到。** 用 `auto-launch` 0.6.1,macOS 選 `SMAppService`。ad-hoc 簽章可以加入,更新後還在。
+2. **登入項目做得到。** Windows、Linux 用 `auto-launch` 0.6.1,macOS 直接用 `smappservice-rs`(`SMAppService`)。ad-hoc 簽章可以加入,更新後還在。
 3. **ad-hoc 簽章不影響通知。** 換成新版本後,已經有的權限保留。人按「允許」的那一步還沒有執行。
 4. **GPUI 內建的通知不夠用。** Linux 收不回,同一個聊天也不會取代舊的;Windows 強制靜音;macOS 沒有聲音。改由自己的轉接層送出,見 [ADR-0002](../adr/0002-notification-adapter.md)。
 5. **Linux 查不到通知權限。** macOS 查得到,Windows 有查詢的 API。
@@ -105,7 +105,7 @@ GNOME 本身沒有系統匣,要靠 [AppIndicator 擴充功能][g-ext]。
 
 ## 登入項目
 
-**套件:`auto-launch` 0.6.1**(MIT)。
+**套件:Windows、Linux 用 `auto-launch` 0.6.1(MIT),macOS 用 `smappservice-rs`。** `auto-launch` 在 macOS 底下也是它,但會少回報一種狀態,原因在下面。
 
 | 系統 | 做法 | 怎麼知道是登入時啟動 |
 |---|---|---|
@@ -114,7 +114,7 @@ GNOME 本身沒有系統匣,要靠 [AppIndicator 擴充功能][g-ext]。
 | Linux | `~/.config/autostart/<名稱>.desktop`【執行】 | 帶 `--at-login`【執行】檔案內容正確 |
 
 - macOS 用同樣的 Apple event 模擬登入啟動,GPUI 的 `run` 回呼裡讀得到,也沒有打開視窗。【執行】真的登出再登入【未確認】。
-- `auto-launch` 在 macOS 把「需要使用者同意」也回報成沒有啟用。要分辨時用它底下的 `smappservice-rs` 讀狀態。【原始碼】
+- `auto-launch` 在 macOS 把「需要使用者同意」也回報成沒有啟用。所以 macOS 直接用它底下的 `smappservice-rs`。【原始碼】
 - `auto-launch` 在 Linux 不看 `XDG_CONFIG_HOME`,固定寫 `~/.config`。桌面讀的是另一個位置,所以改過這個變數時不能開啟:移除剛寫入的檔案,說明沒有開啟。【原始碼】
 - `auto-launch` 在 Linux 只看檔案在不在。使用者在桌面環境停用時,檔案還在,只多一行 `Hidden=true` 或 `X-GNOME-Autostart-enabled=false`,要自己讀。【原始碼】
 - 每個 bundle id 只有一個登入項目,指向最近一次查詢或登記的那一份程式。光是查詢狀態就會改掉它指的位置。【執行】(#69,看 `backgroundtaskmanagementd` 的紀錄)

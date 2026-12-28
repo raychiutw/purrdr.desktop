@@ -363,6 +363,29 @@ fn each_system_names_its_own_settings(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn only_the_main_switch_is_large(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Mac, cx);
+    let settings = open_page(&mut screen);
+    let mut width = |id: &'static str| screen.find(settings, id).bounds().size.width;
+    let small = width("notify-sound");
+    assert!(width("notify") > small);
+    for id in ["notify-with-message", "open-at-login", "show-in-menu-bar"] {
+        assert_eq!(width(id), small, "{id}");
+    }
+}
+
+#[gpui_kit::test]
+fn windows_may_have_turned_off_more_than_purrdr(cx: &mut TestAppContext) {
+    let told = "Either Purrdr's notifications or all notifications are turned off in Windows, so you won't get any. Check both in Windows Settings. If you can't change them, they're managed by your organization.";
+    let mut screen = Screen::open_as(System::Windows, cx);
+    screen
+        .notices
+        .permission_is(NotificationPermission::Blocked);
+    let settings = open_page(&mut screen);
+    assert!(screen.shows(settings, told));
+}
+
+#[gpui_kit::test]
 fn without_a_way_to_open_the_settings_there_is_only_text(cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(System::Linux, cx);
     screen

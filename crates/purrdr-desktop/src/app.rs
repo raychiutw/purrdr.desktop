@@ -392,11 +392,11 @@ pub fn look_up_system_choices(cx: &App) {
 
 pub fn look_up_shown_system_choices(cx: &App) {
     let shell = cx.global::<Shell>();
-    shell.login_item.look_up();
     let settings = shell.settings;
     if settings.is_some_and(|settings| cx.windows().contains(&settings)) {
-        shell.notifier.look_up_permission();
-        shell.notifier.look_up_sound();
+        look_up_system_choices(cx);
+    } else {
+        shell.login_item.look_up();
     }
 }
 

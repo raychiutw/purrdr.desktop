@@ -34,16 +34,53 @@ function Get-Running {
     Get-Process -Name 'purrdr-desktop' -ErrorAction Ignore
 }
 
+function Wait-ForWindow {
+    Wait-For {
+        $running = Get-Running
+        Confirm-That ($null -ne $running) '程式開啟後自己結束了'
+        $running.MainWindowHandle -ne 0 -and $running.MainWindowTitle -eq 'Purrdr' -and $running.Responding
+    } '程式開著但沒有視窗'
+}
+
+function Test-KnowsAboutTray {
+    $file = Join-Path $settings 'settings.json'
+    (Test-Path $file) -and (Get-Content -Raw $file | ConvertFrom-Json -AsHashtable)['knows_about_tray'] -eq $true
+}
+
+function Confirm-InBackground([int] $Id) {
+    Wait-For {
+        $running = Get-Running
+        Confirm-That ($null -ne $running) '關閉主視窗後程式沒有繼續執行'
+        $running.MainWindowHandle -eq 0
+    } '主視窗還開著'
+    Start-Sleep -Seconds 5
+    Confirm-That ((Get-Running).Id -eq $Id) '關閉主視窗後程式沒有繼續執行'
+}
+
+function Start-AtLogin {
+    Start-Process $program -ArgumentList '--at-login'
+    Wait-For { Get-Running } '登入時沒有啟動'
+    Start-Sleep -Seconds 15
+    $running = Get-Running
+    Confirm-That ($null -ne $running) '登入時啟動後自己結束了'
+    Confirm-That ($running.MainWindowHandle -eq 0) '登入時啟動卻打開了主視窗'
+    $running.Id
+}
+
+function Install-Purrdr {
+    $installing = Start-Process $setup -ArgumentList ($quiet + "/LOG=`"$log`"") -Wait -PassThru
+    if ($installing.ExitCode -ne 0) { Get-Content $log -ErrorAction Ignore }
+    Confirm-That ($installing.ExitCode -eq 0) "安裝程式的結果是 $($installing.ExitCode)"
+    Confirm-That (Test-Path $program) '程式沒有裝到使用者的資料夾'
+}
+
 if ((Test-Path $folder) -or (Test-Path $settings)) {
     throw '這台電腦已經有 Purrdr 或它的設定,不在這裡檢查'
 }
 
 try {
     Write-Output '== 安裝'
-    $installing = Start-Process $setup -ArgumentList ($quiet + "/LOG=`"$log`"") -Wait -PassThru
-    if ($installing.ExitCode -ne 0) { Get-Content $log -ErrorAction Ignore }
-    Confirm-That ($installing.ExitCode -eq 0) "安裝程式的結果是 $($installing.ExitCode)"
-    Confirm-That (Test-Path $program) '程式沒有裝到使用者的資料夾'
+    Install-Purrdr
     Confirm-That (Test-Path (Join-Path $folder 'THIRD-PARTY-LICENSES.html')) '沒有第三方授權清單'
     Confirm-That (Test-Path (Join-Path $folder 'purrdr.png')) '沒有系統通知的圖示'
     Confirm-That (Test-Path $shortcut) '開始選單裡沒有 Purrdr'
@@ -71,22 +108,52 @@ try {
     Write-Output '== 開啟'
     Start-Process $shortcut
     Wait-For { Get-Running } '程式沒有開啟'
-    Wait-For {
-        $running = Get-Running
-        Confirm-That ($null -ne $running) '程式開啟後自己結束了'
-        $running.MainWindowHandle -ne 0 -and $running.MainWindowTitle -eq 'Purrdr' -and $running.Responding
-    } '程式開著但沒有視窗'
+    Wait-ForWindow
+    $first = (Get-Running).Id
     Write-Output '視窗出現了'
 
-    Write-Output '== 結束'
+    Write-Output '== 第一次關閉主視窗'
     Confirm-That ((Get-Running).CloseMainWindow()) '視窗關不掉'
-    Wait-For { -not (Get-Running) } '關閉視窗後程式沒有結束'
+    Start-Sleep -Seconds 5
+    Wait-ForWindow
+    Confirm-That (-not (Test-KnowsAboutTray)) '還沒看完「仍在執行」的說明就當作看過'
+    Confirm-That ((Get-Running).CloseMainWindow()) '看過說明後視窗關不掉'
+    Confirm-InBackground $first
+    Wait-For { Test-KnowsAboutTray } '沒有記住看過「仍在執行」的說明'
+    Write-Output '先說明，之後在背景執行'
 
-    Write-Output '== 移除'
+    Write-Output '== 再次開啟'
+    Start-Process $shortcut
+    Wait-ForWindow
+    Wait-For { @(Get-Running).Count -eq 1 } '同時開著兩個程式'
+    Confirm-That ((Get-Running).Id -eq $first) '沒有回到同一個程式'
+    Confirm-That ((Get-Running).CloseMainWindow()) '視窗關不掉'
+    Confirm-InBackground $first
+    Write-Output '回到同一個程式，不再說明'
+
+    Write-Output '== 結束'
+    Start-Process $shortcut
+    Wait-ForWindow
+    $keyboard = New-Object -ComObject WScript.Shell
+    Wait-For {
+        if (-not (Get-Running)) { return $true }
+        if ($keyboard.AppActivate($first)) { $null = $keyboard.SendKeys('^+q') }
+        Start-Sleep -Seconds 1
+        -not (Get-Running)
+    } '選「結束」後程式沒有結束'
+
+    Write-Output '== 在背景執行時安裝新版'
+    $before = Start-AtLogin
+    Install-Purrdr
+    Confirm-That ($before -notin @(Get-Running).Id) '安裝新版後舊的程式還在執行'
+
+    Write-Output '== 在背景執行時移除'
+    $null = Start-AtLogin
     Set-ItemProperty $startup -Name 'Purrdr' -Value "`"$program`" --at-login"
     $uninstaller = $installed.UninstallString.Trim('"')
     $removing = Start-Process $uninstaller -ArgumentList $quiet -Wait -PassThru
     Confirm-That ($removing.ExitCode -eq 0) "移除的結果是 $($removing.ExitCode)"
+    Confirm-That (-not (Get-Running)) '移除後程式還在執行'
     Wait-For { -not (Test-Path $folder) } '程式的資料夾還在'
     Confirm-That (-not (Test-Path $shortcut)) '開始選單裡還有 Purrdr'
     Confirm-That ($null -eq (Get-Item $startup).GetValue('Purrdr')) '登入時還會啟動 Purrdr'
