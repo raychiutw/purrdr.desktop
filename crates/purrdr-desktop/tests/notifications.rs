@@ -2,9 +2,10 @@ mod support;
 
 use std::slice::from_ref;
 
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext};
 use purrdr_desktop::System;
-use purrdr_desktop_core::NotificationTag;
+use purrdr_desktop_core::{NotificationKind, NotificationTag};
 use purrdr_desktop_testing::{Computer, FakeChat, approval};
 use support::{Notices, Screen, add_host, strike};
 
@@ -236,4 +237,114 @@ fn coming_back_to_the_main_window_withdraws_the_open_chat(cx: &mut TestAppContex
     let main = screen.main;
     bring_forward(&mut screen, main);
     assert_eq!(screen.notices.withdrawn(), [tag]);
+}
+
+fn finishes(screen: &mut Screen) {
+    for status in ["working", "done"] {
+        screen.computer.host.shows([
+            FakeChat::new("t1", "Refund retries").status("working"),
+            FakeChat::new("t2", "Release notes").status(status),
+        ]);
+        screen.settle();
+    }
+}
+
+#[gpui_kit::test]
+fn a_finished_chat_is_told_after_i_choose_so_for_its_host(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    finishes(&mut screen);
+    assert_eq!(titles(&screen), [""; 0]);
+    let settings = open_page(&mut screen);
+    screen.click(settings, ("notify-when-done", 0_usize));
+    finishes(&mut screen);
+    assert_eq!(titles(&screen), ["Release notes"]);
+    screen.click(settings, ("notify-when-done", 0_usize));
+    let tag = screen.notices.shown()[0].tag.clone();
+    assert_eq!(screen.notices.withdrawn(), [tag]);
+}
+
+fn has(screen: &mut Screen, window: AnyWindowHandle, id: (&'static str, usize)) -> bool {
+    screen.step(window, |window, _| window.try_find(id).is_some())
+}
+
+#[gpui_kit::test]
+fn each_host_has_its_own_switch_and_kinds(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    let settings = open_page(&mut screen);
+    let read = screen.read_by_screen_reader(settings);
+    let start = read.iter().position(|label| label == "Each Host");
+    let shown = &read[start.expect("每台主機")..];
+    for label in [
+        "Needs You",
+        "An agent is waiting for your approval or answer",
+        "Done",
+        "An agent finished its work",
+    ] {
+        let times = shown.iter().filter(|read| *read == label).count();
+        assert_eq!(times, 1, "{label}: {shown:?}");
+    }
+    assert!(shown.iter().any(|label| label == "Studio Mac"));
+    let mut checked = |id| screen.find(settings, (id, 0_usize)).checked();
+    assert_eq!(checked("notify-host"), Some(true));
+    assert_eq!(checked("notify-when-needed"), Some(true));
+    assert_eq!(checked("notify-when-done"), Some(false));
+
+    screen.click(settings, ("notify-host", 0_usize));
+    assert!(!has(&mut screen, settings, ("notify-when-needed", 0)));
+    assert!(!screen.saved().state().hosts[0].notifications.is_on());
+    screen.click(settings, ("notify-host", 0_usize));
+    assert!(has(&mut screen, settings, ("notify-when-needed", 0)));
+
+    screen.click(settings, "notify");
+    assert!(!has(&mut screen, settings, ("notify-when-needed", 0)));
+    let host = screen.find(settings, ("notify-host", 0_usize));
+    assert_eq!(host.disabled(), Some(true));
+}
+
+#[gpui_kit::test]
+fn the_choices_of_a_host_can_be_made_with_the_keyboard(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    let settings = open_page(&mut screen);
+    for id in ["notify-host", "notify-when-needed", "notify-when-done"] {
+        let is_there =
+            |screen: &mut Screen| screen.find(settings, (id, 0_usize)).focused() == Some(true);
+        for _ in 0..20 {
+            if is_there(&mut screen) {
+                break;
+            }
+            screen.press("tab");
+        }
+        assert!(is_there(&mut screen), "{id}");
+    }
+    strike(&mut screen, "space");
+    let saved = screen.saved();
+    let chosen = &saved.state().hosts[0].notifications;
+    assert!(chosen.chooses(NotificationKind::Done));
+}
+
+#[gpui_kit::test]
+fn the_second_host_has_its_own_choices(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    screen.computer.host = screen.computer.another_host();
+    add_host(&mut screen, "Office PC");
+    let settings = open_page(&mut screen);
+    screen.click(settings, ("notify-when-needed", 1_usize));
+    screen.click(settings, ("notify-host", 0_usize));
+    let saved = screen.saved();
+    let [studio, office] = &saved.state().hosts[..] else {
+        panic!("兩台主機");
+    };
+    assert_eq!(office.name, "Office PC");
+    let needs_you = NotificationKind::NeedsYou;
+    assert!(!studio.notifications.is_on());
+    assert!(studio.notifications.chooses(needs_you));
+    assert!(office.notifications.is_on());
+    assert!(!office.notifications.chooses(needs_you));
+}
+
+#[gpui_kit::test]
+fn there_is_nothing_to_choose_without_a_host(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let settings = open_page(&mut screen);
+    assert!(!screen.shows(settings, "Each Host"));
 }
