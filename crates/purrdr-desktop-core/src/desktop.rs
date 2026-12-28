@@ -28,10 +28,10 @@ use crate::terminal::TerminalPlace;
 use crate::{
     AddingHost, AppearanceChoice, Chat, ChatKey, ChatStatus, ChatTerminal, Columns, Composer,
     ConversationPhase, Host, HostId, HostStatus, Language, LanguageChoice, LeftOnHost,
-    LookElsewhere, Notification, NotificationPermission, NotificationTag, OutgoingId, PairingLink,
-    Panes, Place, RequestAct, RequestCard, RequestKey, RequestNotice, RowId, Services,
-    SettingsPage, SettingsTrouble, Step, TerminalSize, TerminalStatus, Text, ThisComputer, Typed,
-    Update, Updates, WindowPlacement,
+    LookElsewhere, Notification, NotificationKind, NotificationPermission, NotificationTag,
+    OutgoingId, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey, RequestNotice,
+    RowId, Services, SettingsPage, SettingsTrouble, Step, TerminalSize, TerminalStatus, Text,
+    ThisComputer, Typed, Update, Updates, WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -47,6 +47,8 @@ pub enum Action {
     ShowSettingsPage(SettingsPage),
     TurnNotifications(bool),
     LearnNotificationPermission(NotificationPermission),
+    TurnHostNotifications(HostId, bool),
+    TurnNotificationKind(HostId, NotificationKind, bool),
     ShowInMenuBar(bool),
     LookAtMainWindow(Option<Columns>),
     OpenNotification(NotificationTag),
@@ -482,6 +484,15 @@ impl Desktop {
             }
             Action::LearnNotificationPermission(permission) => {
                 self.state.notification_permission = permission;
+            }
+            Action::TurnHostNotifications(host, is_on) => {
+                self.hosts
+                    .change_notifications(&host, |notifications| notifications.turn(is_on));
+            }
+            Action::TurnNotificationKind(host, kind, is_chosen) => {
+                self.hosts.change_notifications(&host, |notifications| {
+                    notifications.choose(kind, is_chosen);
+                });
             }
             Action::ShowInMenuBar(on) => self.state.menu_bar_icon_hidden = !on,
             Action::LookAtMainWindow(columns) => self.state.looked_at = columns,

@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 use crate::chats::ChatKey;
 use crate::connections::{ConnectionKind, ConnectionMethod, Connections};
 use crate::hosts::{Host, HostId, HostServiceId};
-use crate::{LanguageChoice, Place, WindowPlacement};
+use crate::{HostNotifications, LanguageChoice, Place, WindowPlacement};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -39,6 +39,8 @@ pub(crate) struct SavedHost {
     name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     host_service_id: Option<HostServiceId>,
+    #[serde(skip_serializing_if = "HostNotifications::is_default")]
+    notifications: HostNotifications,
     #[serde(flatten)]
     connections: Connections,
 }
@@ -49,6 +51,7 @@ impl From<&Host> for SavedHost {
             id: host.id.clone(),
             name: host.name.clone(),
             host_service_id: host.service.clone(),
+            notifications: host.notifications.clone(),
             connections: host.connections.clone(),
         }
     }
@@ -58,6 +61,7 @@ impl From<SavedHost> for Host {
     fn from(saved: SavedHost) -> Self {
         Self {
             service: saved.host_service_id,
+            notifications: saved.notifications,
             ..Self::new(saved.id, saved.name, saved.connections)
         }
     }
@@ -148,6 +152,7 @@ impl Values {
         let name: Option<String> = values.take("name");
         let saved = id.zip(name).map(|(id, name)| SavedHost {
             host_service_id: values.take("host_service_id"),
+            notifications: values.take("notifications"),
             connections: values.connections(&id),
             id,
             name,
