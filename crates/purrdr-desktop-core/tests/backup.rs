@@ -1,8 +1,8 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, ConnectionId, Host, HostId, HostStatus, HostTrouble, OutgoingStatus, Pause, SshTrouble,
-    Typed,
+    Action, ConnectionId, Host, HostId, HostStatus, HostTrouble, NotificationKind, OutgoingStatus,
+    Pause, SshTrouble, Typed,
 };
 use purrdr_desktop_testing::{Certificate, Computer, DialError, FakeHost, Reply};
 use purrdr_relay_client::Error;
@@ -450,4 +450,48 @@ fn removing_the_backup_in_use_goes_back_to_the_chosen_one() {
     assert_eq!((instead(&running), current(&running)), (None, AT_HOME));
     assert_eq!(running.status(), HostStatus::Connected);
     assert_eq!(studio.lines(), 1);
+}
+
+fn pass(running: &mut Running, minutes: usize) {
+    for _ in 0..minutes * 6 {
+        running.wait(10);
+    }
+}
+
+fn offline_on_every_line() -> (Running, FakeHost) {
+    let (mut running, studio) = ready_to_switch();
+    running.apply(Action::TurnNotifications(true));
+    let offline = NotificationKind::HostOffline;
+    running.apply(Action::TurnNotificationKind(host(&running), offline, true));
+    running.computer.ssh().refuses(Error::SshUnreachable);
+    loses_the_line(&mut running, &studio, &[HOME, AWAY]);
+    (running, studio)
+}
+
+#[test]
+fn a_host_is_told_as_offline_while_one_of_its_connections_waits_to_be_fixed() {
+    let (mut running, _studio) = offline_on_every_line();
+    pass(&mut running, 10);
+    running.computer.ssh().refuses(Error::SshPasswordRequired);
+    pass(&mut running, 4);
+    let paused = trouble(&running, SSH).expect("SSH 有問題").1;
+    assert_eq!(paused, Some(Pause::UntilFixed));
+    assert_eq!(running.state().notifications(), []);
+    pass(&mut running, 2);
+    assert_eq!(running.state().notifications().len(), 1);
+}
+
+#[test]
+fn a_host_is_not_told_as_offline_once_every_connection_waits_to_be_fixed() {
+    let (mut running, studio) = offline_on_every_line();
+    pass(&mut running, 16);
+    assert_eq!(running.state().notifications().len(), 1);
+    studio.removes_every_device();
+    for address in [HOME, AWAY] {
+        studio.is_reachable_at(address, true);
+    }
+    running.computer.ssh().refuses(None);
+    pass(&mut running, 5);
+    assert_eq!(running.status(), HostStatus::Troubled(HostTrouble::Removed));
+    assert_eq!(running.state().notifications(), []);
 }

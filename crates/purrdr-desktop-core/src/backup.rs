@@ -99,6 +99,10 @@ impl HostTrouble {
     }
 }
 
+pub(crate) fn still_answers(why: HostStatus) -> bool {
+    Meaning::of(why) == Meaning::NotTheConnection
+}
+
 impl Backup {
     pub fn in_use<'a>(&'a self, connections: &'a Connections) -> &'a ConnectionId {
         let current = &connections.current().id;
@@ -107,6 +111,13 @@ impl Backup {
 
     pub fn is_instead(&self) -> bool {
         self.instead.is_some()
+    }
+
+    pub fn needs_fixing(&self, why: HostStatus, connections: &Connections) -> bool {
+        let mut candidates = connections.candidates();
+        Meaning::of(why) == Meaning::NeedsFixing
+            && (!connections.tries_others()
+                || candidates.all(|method| self.rests(&method.id) == Rests::UntilFixed))
     }
 
     pub fn troubles(&self) -> Vec<MethodTrouble> {

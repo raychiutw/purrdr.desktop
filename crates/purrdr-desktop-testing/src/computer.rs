@@ -1,10 +1,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime};
 
 use purrdr_desktop_core::{Desktop, Services};
 use tempfile::TempDir;
 use tokio::runtime::{Builder, Runtime};
+use tokio::time::Instant;
 
 use crate::{FakeHost, HostHere, HostsOverSsh, MemorySecrets, Relay};
 
@@ -14,6 +16,13 @@ pub struct Computer {
     relay: Relay,
     runtime: Runtime,
     folder: TempDir,
+    asleep: Arc<AtomicU64>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Timers {
+    Stop,
+    GoOn,
 }
 
 impl Default for Computer {
@@ -35,6 +44,7 @@ impl Computer {
                 .build()
                 .expect("測試用 runtime"),
             folder: TempDir::new().expect("暫存資料夾"),
+            asleep: Arc::default(),
         }
     }
 
@@ -54,6 +64,30 @@ impl Computer {
         self.folder.path().join("purrdr").join("settings.json")
     }
 
+    pub fn sleeps(&self, time: Duration, timers: Timers) {
+        match timers {
+            Timers::Stop => {
+                self.asleep.fetch_add(time.as_secs(), Ordering::SeqCst);
+            }
+            Timers::GoOn => self
+                .runtime
+                .block_on(async { tokio::time::advance(time).await }),
+        }
+        self.settle();
+    }
+
+    fn clock(&self) -> impl Fn() -> SystemTime + Send + Sync + 'static {
+        let asleep = self.asleep.clone();
+        let opened = (
+            SystemTime::now(),
+            self.runtime.block_on(async { Instant::now() }),
+        );
+        move || {
+            let asleep = Duration::from_secs(asleep.load(Ordering::SeqCst));
+            opened.0 + opened.1.elapsed() + asleep
+        }
+    }
+
     pub fn services(&self) -> Services {
         Services::new(
             self.runtime.handle().clone(),
@@ -61,6 +95,7 @@ impl Computer {
             self.secrets.clone(),
             "Test Laptop",
         )
+        .with_clock(self.clock())
     }
 
     pub fn open(&self, system_language: &str) -> Desktop {

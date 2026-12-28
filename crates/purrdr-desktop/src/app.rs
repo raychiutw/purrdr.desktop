@@ -10,8 +10,8 @@ use gpui_kit::{
     WindowOptions, px, size,
 };
 use purrdr_desktop_core::{
-    Action, AddingHost, ChatKey, Columns, Desktop, HostId, Language, Notification, OpenedAgain,
-    Place, SettingsPage, State, Step, Text, WindowPlacement,
+    Action, AddingHost, ChatKey, Columns, Desktop, HostId, Language, Notification, NotificationTag,
+    OpenedAgain, Place, SettingsPage, State, Step, Text, WindowPlacement,
 };
 
 use crate::commands::{self, Chats, InFront, Now, OpenHosts};
@@ -125,13 +125,24 @@ fn listen_for_clicks(notifier: &dyn Notifier, cx: &mut App) {
     notifier.listen(clicks);
     cx.spawn(async move |cx| {
         while let Ok(tag) = clicked.recv().await {
-            cx.update(|cx| {
-                apply(Action::OpenNotification(tag), cx);
-                come_forward(cx);
-            });
+            cx.update(|cx| open_notification(tag, cx));
         }
     })
     .detach();
+}
+
+fn open_notification(tag: NotificationTag, cx: &mut App) {
+    let shell = cx.global::<Shell>();
+    let is_about_host = shell.desktop.read(cx).state().host_of(&tag).is_some();
+    let has_main = shell.main.is_some();
+    apply(Action::OpenNotification(tag), cx);
+    if !is_about_host || !has_main {
+        come_forward(cx);
+    }
+    if is_about_host {
+        open_settings(cx);
+        cx.activate(true);
+    }
 }
 
 fn listen_to_tray(tray: &dyn Tray, cx: &mut App) {
@@ -659,6 +670,7 @@ pub fn open_settings(cx: &mut App) {
     };
     cx.open_window(options, move |window, cx| {
         cx.global_mut::<Shell>().settings = Some(window.window_handle());
+        window.activate_window();
         let view = cx.new(|cx| SettingsWindow::new(desktop, window, cx));
         cx.new(|cx| Root::new(view, window, cx))
     })

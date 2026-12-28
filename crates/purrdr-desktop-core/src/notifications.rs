@@ -5,18 +5,21 @@ use serde::{Deserialize, Serialize};
 
 use purrdr_relay_client as relay;
 
+use crate::absences::{Absences, Presence, ToCount};
 use crate::host_book::Hosts;
 use crate::requests::{ChatPlace, Need, Requests, Waits};
+use crate::runner::Work;
 use crate::{Chat, ChatKey, ChatStatus, HostId, Language, State, Text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotificationKind {
     NeedsYou,
     Done,
+    HostOffline,
 }
 
 impl NotificationKind {
-    pub const ALL: [Self; 2] = [Self::NeedsYou, Self::Done];
+    pub const ALL: [Self; 3] = [Self::NeedsYou, Self::Done, Self::HostOffline];
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +29,7 @@ pub struct HostNotifications {
     is_on: bool,
     needs_you: bool,
     done: bool,
+    offline: bool,
 }
 
 impl Default for HostNotifications {
@@ -34,6 +38,7 @@ impl Default for HostNotifications {
             is_on: true,
             needs_you: true,
             done: false,
+            offline: false,
         }
     }
 }
@@ -47,6 +52,7 @@ impl HostNotifications {
         match kind {
             NotificationKind::NeedsYou => self.needs_you,
             NotificationKind::Done => self.done,
+            NotificationKind::HostOffline => self.offline,
         }
     }
 
@@ -66,6 +72,7 @@ impl HostNotifications {
         *match kind {
             NotificationKind::NeedsYou => &mut self.needs_you,
             NotificationKind::Done => &mut self.done,
+            NotificationKind::HostOffline => &mut self.offline,
         } = is_chosen;
     }
 }
@@ -86,8 +93,16 @@ impl NotificationTag {
         ChatKey::parse(&self.0)
     }
 
-    fn of(chat: &ChatKey) -> Self {
+    pub(crate) fn host(&self) -> Option<HostId> {
+        self.chat().is_none().then(|| HostId::known(&self.0))
+    }
+
+    pub(crate) fn of(chat: &ChatKey) -> Self {
         Self(chat.to_string())
+    }
+
+    fn about(host: &HostId) -> Self {
+        Self::new(host.as_str())
     }
 }
 
@@ -119,6 +134,7 @@ pub(crate) struct Notifications {
     known: HashSet<(ChatPlace, Need)>,
     known_before_break: HashSet<ChatPlace>,
     at_work: HashSet<ChatPlace>,
+    absences: Absences,
     told: Vec<Notification>,
 }
 
@@ -163,9 +179,37 @@ impl Notifications {
             .extend(waiting.map(|waits| (waits.place, waits.need)));
     }
 
-    pub fn take_back(&mut self, chat: &ChatKey) {
-        let tag = NotificationTag::of(chat);
-        self.told.retain(|told| told.tag != tag);
+    pub fn take_back(&mut self, tag: &NotificationTag) {
+        self.told.retain(|told| told.tag != *tag);
+    }
+
+    pub fn follow(&mut self, hosts: &Hosts, state: &State) -> Vec<Work> {
+        let mut works = Vec::new();
+        for host in &state.hosts {
+            match hosts.presence(&host.id) {
+                Presence::Here => {
+                    if self.absences.is_back(&host.id) && may_tell_about(&host.id, hosts, state) {
+                        let back = (Text::NamedHostIsBack, Text::ChatsAreBack);
+                        self.tell_of_host(&host.id, back, state);
+                    }
+                }
+                Presence::Away => works.extend(self.absences.is_away(&host.id)),
+                Presence::Answers => self.absences.answers(&host.id),
+                Presence::GivenUp => {
+                    self.absences.is_given_up(&host.id);
+                    self.take_back(&NotificationTag::about(&host.id));
+                }
+            }
+        }
+        works
+    }
+
+    pub fn long_away(&mut self, counted: &ToCount, hosts: &Hosts, state: &State) {
+        let may_tell = may_tell_about(&counted.host, hosts, state);
+        if self.absences.lasts_long(counted, may_tell) {
+            let offline = (Text::NamedHostIsOffline, Text::OutOfReachForLong);
+            self.tell_of_host(&counted.host, offline, state);
+        }
     }
 
     pub fn keep(&mut self, hosts: &Hosts, requests: &Requests, state: &State) {
@@ -180,14 +224,17 @@ impl Notifications {
                 && !state.is_muted(chat)
                 && !state.is_looked_at(chat)
         };
-        self.told.retain(|told| {
-            told.tag.chat().is_some_and(|chat| {
-                let is_current = match told.kind {
-                    NotificationKind::NeedsYou => still_waits(&chat),
-                    NotificationKind::Done => may_still_be_done(hosts, &chat),
-                };
-                is_current && may_tell(&chat, told.kind)
-            })
+        let of_chat = |told: &Notification, is_current: &dyn Fn(&ChatKey) -> bool| {
+            let chat = told.tag.chat();
+            chat.is_some_and(|chat| is_current(&chat) && may_tell(&chat, told.kind))
+        };
+        self.told.retain(|told| match told.kind {
+            NotificationKind::NeedsYou => of_chat(told, &still_waits),
+            NotificationKind::Done => of_chat(told, &|chat| may_still_be_done(hosts, chat)),
+            NotificationKind::HostOffline => {
+                let host = told.tag.host();
+                host.is_some_and(|host| may_tell_about(&host, hosts, state))
+            }
         });
         let known = std::mem::take(&mut self.known);
         for waits in waiting {
@@ -210,7 +257,8 @@ impl Notifications {
                 && !was_known
                 && may_tell(&chat.key, NotificationKind::NeedsYou)
             {
-                self.tell(chat, NotificationKind::NeedsYou, state.language);
+                let told = (Text::NamedAgentNeedsYou, Text::SomeAgentNeedsYou);
+                self.tell_of_chat(chat, NotificationKind::NeedsYou, told, state.language);
             }
         }
         let known = &self.known;
@@ -218,7 +266,8 @@ impl Notifications {
             .retain(|place| known.contains(&(place.clone(), Need::Unexplained)));
         for chat in self.take_finished(hosts, state) {
             if may_tell(&chat.key, NotificationKind::Done) {
-                self.tell(chat, NotificationKind::Done, state.language);
+                let told = (Text::NamedAgentIsDone, Text::SomeAgentIsDone);
+                self.tell_of_chat(chat, NotificationKind::Done, told, state.language);
             }
         }
     }
@@ -252,22 +301,54 @@ impl Notifications {
         finished
     }
 
-    fn tell(&mut self, chat: &Chat, kind: NotificationKind, language: Language) {
+    fn tell_of_chat(
+        &mut self,
+        chat: &Chat,
+        kind: NotificationKind,
+        (named, unnamed): (Text, Text),
+        language: Language,
+    ) {
+        let what_happened = match &chat.agent {
+            Some(agent) => named.in_language(language).replace("{name}", agent),
+            None => unnamed.in_language(language).to_owned(),
+        };
+        let body = format!("{} · {}\n{what_happened}", chat.host, chat.workspace);
+        self.tell(
+            NotificationTag::of(&chat.key),
+            kind,
+            chat.name.clone(),
+            body,
+        );
+    }
+
+    fn tell_of_host(&mut self, host: &HostId, (title, body): (Text, Text), state: &State) {
+        let Some(host) = state.hosts.iter().find(|kept| kept.id == *host) else {
+            return;
+        };
+        let title = title.in_language(state.language);
+        self.tell(
+            NotificationTag::about(&host.id),
+            NotificationKind::HostOffline,
+            title.replace("{name}", &host.name),
+            body.in_language(state.language).to_owned(),
+        );
+    }
+
+    fn tell(&mut self, tag: NotificationTag, kind: NotificationKind, title: String, body: String) {
         self.last += 1;
-        self.take_back(&chat.key);
+        self.take_back(&tag);
         self.told.push(Notification {
-            tag: NotificationTag::of(&chat.key),
+            tag,
             kind,
             number: self.last,
-            title: chat.name.clone(),
-            body: format!(
-                "{} · {}\n{}",
-                chat.host,
-                chat.workspace,
-                what_happened(kind, chat.agent.as_deref(), language)
-            ),
+            title,
+            body,
         });
     }
+}
+
+fn may_tell_about(host: &HostId, hosts: &Hosts, state: &State) -> bool {
+    state.notifies && hosts.is_kept_and_wants(host, NotificationKind::HostOffline)
 }
 
 fn may_still_be_done(hosts: &Hosts, chat: &ChatKey) -> bool {
@@ -276,15 +357,4 @@ fn may_still_be_done(hosts: &Hosts, chat: &ChatKey) -> bool {
         status,
         Some(relay::ChatStatus::Done | relay::ChatStatus::Unknown)
     )
-}
-
-fn what_happened(kind: NotificationKind, agent: Option<&str>, language: Language) -> String {
-    let (named, unnamed) = match kind {
-        NotificationKind::NeedsYou => (Text::NamedAgentNeedsYou, Text::SomeAgentNeedsYou),
-        NotificationKind::Done => (Text::NamedAgentIsDone, Text::SomeAgentIsDone),
-    };
-    match agent {
-        Some(agent) => named.in_language(language).replace("{name}", agent),
-        None => unnamed.in_language(language).to_owned(),
-    }
 }

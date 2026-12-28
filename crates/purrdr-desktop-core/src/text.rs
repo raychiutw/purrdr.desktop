@@ -259,6 +259,14 @@ texts! {
         en: "An agent finished its work",
         zh_hant: "Agent 做完工作",
     }
+    HostOfflineAndBack {
+        en: "Host offline and back online",
+        zh_hant: "主機離線與恢復",
+    }
+    WhenAHostIsOffline {
+        en: "After 15 minutes offline, and when it reconnects",
+        zh_hant: "離線滿 15 分鐘，以及之後恢復連線",
+    }
     InBackground {
         en: "Running in the Background",
         zh_hant: "在背景執行",
@@ -1010,6 +1018,22 @@ texts! {
     SomeAgentIsDone {
         en: "An agent is done.",
         zh_hant: "Agent 完成了。",
+    }
+    NamedHostIsOffline {
+        en: "{name} Is Offline",
+        zh_hant: "{name} 離線",
+    }
+    OutOfReachForLong {
+        en: "It hasn't been reachable for 15 minutes.",
+        zh_hant: "已經 15 分鐘連不上。",
+    }
+    NamedHostIsBack {
+        en: "{name} Is Back Online",
+        zh_hant: "{name} 已恢復連線",
+    }
+    ChatsAreBack {
+        en: "You can read and reply to chats again.",
+        zh_hant: "可以繼續看聊天、回覆。",
     }
     Working {
         en: "Working",

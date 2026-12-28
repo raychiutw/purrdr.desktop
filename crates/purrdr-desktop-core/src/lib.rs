@@ -1,3 +1,4 @@
+mod absences;
 mod adding;
 mod allowance;
 mod backup;
