@@ -65,6 +65,7 @@ pub enum HostTrouble {
     Removed,
     TooOld,
     DifferentHost,
+    IdentityChanged,
     HerdrMissing,
     HerdrStopped,
     HerdrFailed,
@@ -104,6 +105,14 @@ impl Host {
     pub fn trouble_of(&self, method: &ConnectionId) -> Option<&MethodTrouble> {
         let mut troubles = self.troubles.iter();
         troubles.find(|trouble| trouble.method == *method)
+    }
+
+    pub(crate) fn was_removed_through(&self, method: &ConnectionId) -> bool {
+        let is_in_use =
+            !self.connections.tries_others() && self.connections.current().id == *method;
+        let known = self.trouble_of(method).map(|trouble| trouble.why);
+        let why = known.or(is_in_use.then_some(self.status));
+        why == Some(HostStatus::Troubled(HostTrouble::Removed))
     }
 
     pub fn nothing_works(&self) -> bool {
@@ -191,6 +200,7 @@ pub enum PairingFailure {
     Denied,
     NoApprover,
     DifferentHost,
+    StoppedHalfway,
     HostTooOld,
     HostOffline,
     HostNotRunning,

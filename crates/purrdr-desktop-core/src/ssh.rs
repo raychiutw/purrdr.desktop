@@ -49,11 +49,8 @@ impl Reach {
         cancelled: &mut oneshot::Receiver<()>,
         teller: &Teller,
     ) -> Option<Credentials> {
-        let joined = tokio::select! {
-            biased;
-            _ = cancelled => return None,
-            joined = self.sign_in_over_ssh(destination, teller) => joined,
-        };
+        let joining = self.sign_in_over_ssh(destination, teller);
+        let joined = self.unless_cancelled(joining, cancelled, teller).await?;
         joined.unwrap_or_else(|error| {
             teller.tell(Progress::Failed(Cause::from(error).into()));
             None

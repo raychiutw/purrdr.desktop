@@ -174,3 +174,22 @@ fn a_paused_choice_is_not_said_to_come_back_by_itself(cx: &mut TestAppContext) {
         "Your choice hasn't changed, but it's paused. When it's fixed, switch back."
     ));
 }
+
+#[gpui_kit::test]
+fn one_that_broke_is_explained_on_its_own_while_there_are_others(cx: &mut TestAppContext) {
+    let (mut screen, settings) = with_three(cx);
+    screen.computer.host.identifies_as("another");
+    screen.click_label(settings, &format!("Use {SSH}"));
+    assert!(screen.shows(
+        settings,
+        "A different host answered. If you reinstalled the host, remove this connection, then add it again. Or use another connection."
+    ));
+
+    screen.computer.host.identifies_as("studio");
+    screen.computer.secrets.forget_all();
+    screen.click_label(settings, &format!("Use {HOME}"));
+    assert!(screen.shows(
+        settings,
+        "This computer can no longer sign in this way. Add this connection again, or use another one."
+    ));
+}

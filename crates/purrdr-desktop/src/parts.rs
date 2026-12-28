@@ -7,8 +7,8 @@ use gpui_kit::component::button::{
 };
 use gpui_kit::component::dialog::DialogButtonProps;
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, TitleBar, WindowExt as _,
-    h_flex, v_flex,
+    ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, TitleBar,
+    WindowExt as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -261,15 +261,8 @@ fn notice(
     words: &Words,
     cx: &App,
 ) -> Div {
-    v_flex()
-        .w_full()
+    bordered_card(cx)
         .flex_none()
-        .gap(layout::WIDE_GAP)
-        .p(layout::CARD_INSET)
-        .rounded(layout::CARD_RADIUS)
-        .border_1()
-        .border_color(cx.theme().border)
-        .bg(cx.theme().group_box)
         .child(paragraph(text))
         .children(command)
         .child(
@@ -442,6 +435,27 @@ pub fn card(cx: &App) -> Div {
         .p(layout::CARD_INSET)
         .rounded(layout::CARD_RADIUS)
         .bg(cx.theme().group_box)
+}
+
+pub fn bordered_card(cx: &App) -> Div {
+    card(cx)
+        .flex()
+        .flex_col()
+        .gap(layout::WIDE_GAP)
+        .border_1()
+        .border_color(cx.theme().border)
+}
+
+pub fn continue_button(id: &'static str, is_empty: bool, words: &Words, cx: &App) -> Button {
+    Button::new(id)
+        .primary()
+        .label(words.get(Text::Continue))
+        .when(is_empty, |button| {
+            button
+                .bg(theme::color(Token::DisabledFill, cx))
+                .text_color(cx.theme().muted_foreground)
+        })
+        .disabled(is_empty)
 }
 
 pub fn row(name: &'static str, control: AnyElement) -> Div {

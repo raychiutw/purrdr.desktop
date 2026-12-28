@@ -6,6 +6,7 @@ use relay::{Connection, ConversationId, RequestChange};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::time::Instant;
 
+use crate::adding::is_another_host;
 use crate::backup::{Backup, Happened, Next};
 use crate::cause::Cause;
 use crate::chats::keep_last_messages;
@@ -152,7 +153,7 @@ impl Hosts {
             host.connections.switch_to(&key.connection);
             host.backup.start_over();
         }
-        host.backup.is_fixed(&key.connection);
+        host.backup.forget_trouble(&key.connection);
         if host.key() != *key {
             return Ok(self.look_again(&key.host));
         }
@@ -184,7 +185,7 @@ impl Hosts {
 
     pub fn resume(&mut self, key: &SignInKey) -> Option<Work> {
         let host = self.host_mut(&key.host)?;
-        host.backup.is_fixed(&key.connection);
+        host.backup.forget_trouble(&key.connection);
         self.look_again(&key.host)
     }
 
@@ -286,8 +287,10 @@ impl Hosts {
                 abilities,
                 service,
             } => {
-                if host.backup.is_instead() && host.service.is_some() && host.service != service {
-                    let trouble = HostTrouble::DifferentHost;
+                let is_unconfirmed =
+                    host.backup.is_instead() && host.service.is_some() && service.is_none();
+                if is_unconfirmed || is_another_host(host.service.as_ref(), service.as_ref()) {
+                    let trouble = HostTrouble::IdentityChanged;
                     watching.hang_up();
                     watching.link = Link::Waiting(Waiting::After(trouble));
                     Some(Happened::Failed(HostStatus::Troubled(trouble)))
@@ -649,6 +652,7 @@ impl From<HostTrouble> for Blocked {
             | HostTrouble::Ssh(_)
             | HostTrouble::Removed
             | HostTrouble::DifferentHost
+            | HostTrouble::IdentityChanged
             | HostTrouble::Unknown => Self::Offline,
         }
     }
@@ -724,7 +728,6 @@ mod tests {
         let first = Some(HostServiceId::new("first".into()));
         assert_eq!(reaches(Some("first")), first);
         assert_eq!(reaches(None), first);
-        let set_up_again = Some(HostServiceId::new("set-up-again".into()));
-        assert_eq!(reaches(Some("set-up-again")), set_up_again);
+        assert_eq!(reaches(Some("another")), first);
     }
 }

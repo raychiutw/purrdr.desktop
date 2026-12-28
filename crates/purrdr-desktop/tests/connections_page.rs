@@ -214,7 +214,7 @@ fn a_change_that_cannot_be_saved_is_told_and_not_shown(cx: &mut TestAppContext) 
     assert!(screen.shows(settings, "Relay Service, In Use"));
     assert!(screen.shows(
         settings,
-        "This change couldn't be saved, so the connections stay as they were. Make sure this computer has free disk space, then try again."
+        "This change couldn't be saved, so the connections stay as they were. Make sure the disk isn't full, then try again."
     ));
     fs::remove_dir(&file).expect("放開設定檔");
     screen.click_label(settings, &format!("Use {HOME}"));
@@ -245,6 +245,6 @@ fn adding_another_host_by_mistake_is_explained(cx: &mut TestAppContext) {
     assert!(screen.shows(main, "Host Added"));
     assert!(screen.shows(
         main,
-        "Purrdr couldn't tell that this is Studio Mac, so it was added as a new host. Studio Mac hasn't changed."
+        "Purrdr couldn't tell that this is Studio Mac, so it was added as a new host. Studio Mac hasn't changed. If you reinstalled Studio Mac, remove the old one and keep this one."
     ));
 }

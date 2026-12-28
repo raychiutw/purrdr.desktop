@@ -24,6 +24,7 @@ use crate::terminal_view::TerminalView;
 use crate::{layout, placement, system_message, theme};
 
 const LETTING_GO: Duration = Duration::from_millis(150);
+const WITHDRAWING: Duration = Duration::from_secs(5);
 
 struct Shell {
     desktop: Entity<Desktop>,
@@ -184,6 +185,10 @@ fn listen(cx: &mut App) {
         let desktop = cx.global::<Shell>().desktop.clone();
         let in_terminal = desktop.read(cx).state().terminal().is_some();
         apply(Action::SeeTerminal(false), cx);
+        let withdrawing = desktop.update(cx, |desktop, _| desktop.withdraw());
+        let _ = cx
+            .foreground_executor()
+            .block_with_timeout(WITHDRAWING, withdrawing);
         let timer = in_terminal.then(|| cx.background_executor().timer(LETTING_GO));
         async move {
             if let Some(timer) = timer {

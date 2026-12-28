@@ -1,17 +1,19 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Div, Entity, Subscription, Window};
 use purrdr_desktop_core::{
     Action, AddingHost, AddingWay, Desktop, PairingFailure, PresentedHostKey, SshTrouble, Text,
-    Token, Typed,
+    Typed,
 };
 
 use crate::add_host::{failure_page, page};
 use crate::fingerprint::Comparison;
-use crate::parts::{Command, START, UPDATE, Words, heading, note, paragraph, warning};
-use crate::{app, layout, theme};
+use crate::parts::{
+    Command, START, UPDATE, Words, continue_button, heading, note, paragraph, warning,
+};
+use crate::{app, layout};
 
 const EXAMPLE: &str = "user@host";
 
@@ -118,15 +120,7 @@ impl Render for AddSsh {
                             .on_click(|_, _, cx| app::apply_later(Action::PasteAnotherLink, cx)),
                     )
                     .child(
-                        Button::new("join-over-ssh")
-                            .primary()
-                            .label(words.get(Text::Continue))
-                            .when(is_empty, |button| {
-                                button
-                                    .bg(theme::color(Token::DisabledFill, cx))
-                                    .text_color(cx.theme().muted_foreground)
-                            })
-                            .disabled(is_empty)
+                        continue_button("join-over-ssh", is_empty, &words, cx)
                             .on_click(cx.listener(|this, _, _, cx| this.go_on(cx))),
                     ),
             )

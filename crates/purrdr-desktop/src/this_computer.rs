@@ -1,12 +1,12 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, Icon, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Div};
 use purrdr_desktop_core::{Action, PairingFailure, State, Text, ThisComputer, Token};
 
 use crate::add_host::failure_page;
-use crate::parts::{Command, START, STATUS, UPDATE, Words, heading, note};
+use crate::parts::{Command, START, STATUS, UPDATE, Words, bordered_card, heading, note};
 use crate::{app, layout, theme};
 
 pub fn card(state: &State, words: &Words, cx: &App) -> Option<Div> {
@@ -44,14 +44,7 @@ pub fn card(state: &State, words: &Words, cx: &App) -> Option<Div> {
                 .text_color(theme::color(Token::AccentText, cx)),
         )
         .child(heading(words.get(Text::ThisComputer), layout::BODY_TEXT));
-    let card = v_flex()
-        .w_full()
-        .gap(layout::WIDE_GAP)
-        .p(layout::CARD_INSET)
-        .rounded(layout::CARD_RADIUS)
-        .border_1()
-        .border_color(cx.theme().border)
-        .bg(cx.theme().group_box)
+    let card = bordered_card(cx)
         .child(title)
         .child(note(words.get(told), cx))
         .children(command)

@@ -2,6 +2,7 @@ mod support;
 
 use std::fs;
 use std::sync::atomic::Ordering::SeqCst;
+use std::time::Duration;
 
 use purrdr_desktop_core::{
     Action, AddingHost, AddingWay, HostStatus, LeftOnHost, PairingFailure, Typed,
@@ -199,4 +200,58 @@ fn asking_to_add_a_host_again_does_not_disturb_what_is_going_on() {
         running.adding(),
         Some(&AddingHost::PasteLink { problem: None })
     );
+}
+
+fn withdraws(running: &mut Running) {
+    let withdrawing = running.desktop.withdraw();
+    let limit = Duration::from_secs(5);
+    assert!(running.computer.finishes(withdrawing, limit));
+    assert_eq!(running.computer.host.devices(), 0);
+    assert_eq!(running.computer.secrets.count(), 0);
+}
+
+#[test]
+fn leaving_the_app_takes_back_a_sign_in_that_was_not_added_yet() {
+    let mut running = Running::new();
+    approved_but_not_heard(&mut running);
+    assert_eq!(running.computer.host.devices(), 1);
+    withdraws(&mut running);
+    assert!(running.reopen().names().is_empty());
+}
+
+#[test]
+fn leaving_the_app_takes_back_an_approval_that_crosses_it() {
+    let mut running = Running::new();
+    running.pair();
+    running.computer.host.approve();
+    withdraws(&mut running);
+}
+
+#[test]
+fn leaving_the_app_takes_back_access_that_ssh_was_just_given() {
+    const STUDIO: &str = "me@studio.example";
+    let mut running = Running::new();
+    let host = running.computer.host.clone();
+    let ssh = running.computer.ssh().clone();
+    ssh.leads_to(STUDIO, &host);
+    ssh.answers(false);
+    running.apply(Action::AddHost);
+    running.apply(Action::EnterSshDestination);
+    running.apply(Action::JoinOverSsh(Typed::new(STUDIO)));
+    assert_eq!(host.devices(), 1);
+    let withdrawing = running.desktop.withdraw();
+    running.computer.settle();
+    ssh.answers(true);
+    let limit = Duration::from_secs(5);
+    assert!(running.computer.finishes(withdrawing, limit));
+    assert_eq!(host.devices(), 0);
+}
+
+#[test]
+fn leaving_the_app_keeps_a_host_that_was_already_added() {
+    let mut running = Running::with_a_host();
+    let withdrawing = running.desktop.withdraw();
+    assert!(running.computer.finishes(withdrawing, Duration::ZERO));
+    assert_eq!(running.computer.host.devices(), 1);
+    assert_eq!(running.reopen().names(), ["Studio Mac"]);
 }

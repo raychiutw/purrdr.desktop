@@ -10,7 +10,30 @@ pub struct Told {
     pub can_retry: bool,
 }
 
-pub fn told(status: HostStatus) -> Told {
+pub fn told(host: &Host) -> Told {
+    let told = told_about(host.status);
+    if !host.connections.has_others() {
+        return told;
+    }
+    Told {
+        help: about_method(host.status),
+        ..told
+    }
+}
+
+pub fn about_method(status: HostStatus) -> Text {
+    match status {
+        HostStatus::Troubled(HostTrouble::DifferentHost | HostTrouble::IdentityChanged) => {
+            Text::MethodLeadsElsewhere
+        }
+        HostStatus::Troubled(HostTrouble::Removed) | HostStatus::CredentialsMissing => {
+            Text::MethodNotSignedIn
+        }
+        status => told_about(status).help,
+    }
+}
+
+pub fn told_about(status: HostStatus) -> Told {
     let fine = |help| Told {
         hint: None,
         help,
@@ -56,7 +79,7 @@ pub fn help(host: &Host) -> Text {
         (HostStatus::Connected, ConnectionKind::Https) => Text::ConnectedOverHttps,
         (HostStatus::Connected, ConnectionKind::Ssh) => Text::ConnectedOverSsh,
         (HostStatus::Connected, ConnectionKind::ThisComputer) => Text::ConnectedHere,
-        (status, _) => told(status).help,
+        _ => told(host).help,
     }
 }
 
@@ -85,6 +108,7 @@ fn explain(trouble: HostTrouble) -> (Text, Text) {
         Removed => (Text::NameNotSignedIn, Text::RemovedHelp),
         TooOld => (Text::NameNeedsUpdate, Text::TooOldHelp),
         DifferentHost => (Text::NameUnreachable, Text::DifferentHostHelp),
+        IdentityChanged => (Text::NameUnreachable, Text::IdentityChangedHelp),
         HerdrMissing => (Text::NameNeedsHerdr, Text::HerdrMissingHelp),
         HerdrStopped => (Text::NameHerdrStopped, Text::HerdrStoppedHelp),
         HerdrFailed => (Text::NameHerdrFailed, Text::HerdrFailedHelp),

@@ -56,6 +56,26 @@ fn kinds(running: &Running) -> Vec<ConnectionKind> {
 }
 
 #[test]
+fn a_host_that_says_it_is_another_one_is_let_go_and_never_recorded() {
+    let mut running = with_this_computer();
+    let host = running.computer.host.clone();
+    host.identifies_as("another");
+    host.goes_offline();
+    running.wait(5);
+    host.comes_back();
+    running.finish_retries();
+    let another = HostStatus::Troubled(HostTrouble::IdentityChanged);
+    assert_eq!(running.status(), another);
+    assert_eq!(host.lines(), 0);
+    running.finish_retries();
+    assert_eq!(host.lines(), 0);
+    let running = running.reopen();
+    assert_eq!(running.status(), another);
+    let service = running.state().hosts[0].service.as_ref();
+    assert_eq!(service.map(HostServiceId::as_str), Some("studio"));
+}
+
+#[test]
 fn whether_this_computer_can_be_added_is_looked_up_when_the_guide_opens() {
     for (state, shown) in [
         (
@@ -260,6 +280,8 @@ fn joining_this_computer_again_renews_its_sign_in() {
     assert_eq!(running.adding(), Some(&AddingHost::AlreadyHere(id)));
     assert_eq!(kinds(&running), [HERE]);
     assert_eq!(running.status(), HostStatus::Connected);
+    let name = Some("Studio Mac".into());
+    assert_eq!(running.state().left_on_host, Some(LeftOnHost { name }));
 }
 
 #[test]

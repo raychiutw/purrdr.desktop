@@ -290,6 +290,26 @@ fn the_same_destination_renews_its_sign_in_and_another_one_is_another_way() {
 }
 
 #[test]
+fn a_different_host_at_the_same_destination_is_added_as_a_new_one() {
+    let mut running = added();
+    let studio = running.computer.host.clone();
+    let old = running.state().hosts[0].clone();
+    let office = running.computer.another_host();
+    office.identifies_as("office");
+    running.computer.ssh().leads_to(STUDIO, &office);
+    join(&mut running, STUDIO);
+    let hosts = &running.state().hosts;
+    assert_eq!(hosts.len(), 2);
+    assert_eq!(hosts[0].service, old.service);
+    assert_eq!(hosts[0].connections, old.connections);
+    let new = hosts[1].id.clone();
+    assert_eq!(running.adding(), Some(&AddingHost::Added(new)));
+    assert_eq!(running.state().adding_connection_to, Some(old.id));
+    assert_eq!((studio.devices(), office.devices()), (1, 1));
+    assert_eq!(running.computer.secrets.count(), 2);
+}
+
+#[test]
 fn only_what_may_pass_by_itself_is_tried_again() {
     for (refusal, trouble, tries_again) in [
         (Error::SshUnreachable, SshTrouble::Unreachable, true),

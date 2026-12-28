@@ -1,15 +1,17 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
+use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Div, Entity, Subscription, Window};
-use purrdr_desktop_core::{Action, AddingHost, AddingWay, Desktop, Text, Token, Typed};
+use purrdr_desktop_core::{Action, AddingHost, AddingWay, Desktop, Text, Typed};
 
 use crate::add_host::page;
 use crate::add_ssh;
 use crate::fingerprint::Comparison;
-use crate::parts::{Command, HTTPS_STATUS, Words, heading, note, paragraph, warning};
-use crate::{app, layout, theme};
+use crate::parts::{
+    Command, HTTPS_STATUS, Words, continue_button, heading, note, paragraph, warning,
+};
+use crate::{app, layout};
 
 const ADDRESS_EXAMPLE: &str = "https://192.0.2.10:47821";
 const CODE_EXAMPLE: &str = "XXXX-XXXX";
@@ -131,15 +133,7 @@ impl Render for EnterAddress {
                             .on_click(|_, _, cx| app::apply_later(Action::PasteAnotherLink, cx)),
                     )
                     .child(
-                        Button::new("pair-at-address")
-                            .primary()
-                            .label(words.get(Text::Continue))
-                            .when(incomplete, |button| {
-                                button
-                                    .bg(theme::color(Token::DisabledFill, cx))
-                                    .text_color(cx.theme().muted_foreground)
-                            })
-                            .disabled(incomplete)
+                        continue_button("pair-at-address", incomplete, &words, cx)
                             .on_click(cx.listener(|this, _, window, cx| this.go_on(window, cx))),
                     ),
             )

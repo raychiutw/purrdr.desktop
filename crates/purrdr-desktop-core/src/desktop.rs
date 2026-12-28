@@ -6,7 +6,7 @@ use std::sync::Arc;
 use purrdr_relay_client as relay;
 use tokio::sync::mpsc;
 
-use crate::adding::{Adding, Attempt, Keeping, Outcome, Paired, Reached, Way};
+use crate::adding::{Adding, Attempt, Keeping, KnownMethod, Outcome, Reached, Way};
 use crate::cause::{Cause, Refusal};
 use crate::chats::{found, merged};
 use crate::connections::{
@@ -391,6 +391,12 @@ impl Desktop {
         self.state.settings_saved = self.keeper.finish();
     }
 
+    pub fn withdraw(&mut self) -> impl Future<Output = ()> + use<> {
+        self.adding.close();
+        self.show();
+        self.runner.adding_ends()
+    }
+
     pub fn terminal(&self) -> &ChatTerminal {
         &self.terminal
     }
@@ -738,7 +744,7 @@ impl Desktop {
         let hosts = self.state.hosts.iter();
         let known = hosts
             .filter(|host| host.status != HostStatus::Removing)
-            .flat_map(sign_in_keys)
+            .flat_map(known_methods)
             .collect();
         self.runner.start(Work::Add(to_add, known));
     }
@@ -749,7 +755,7 @@ impl Desktop {
         let same_key_as = reached.same_key_as.as_ref();
         let known = known.or(same_key_as.filter(|host| self.hosts.has(host)));
         let Some(host) = known.cloned() else {
-            return reached.keep(Keeping::AsNewHost);
+            return self.adding.joins_as_new(attempt, reached);
         };
         match self.key_of_the_same_way(&host, &reached) {
             Some(key) => reached.keep(Keeping::InPlaceOf(key)),
@@ -758,32 +764,35 @@ impl Desktop {
     }
 
     fn key_of_the_same_way(&self, host: &HostId, reached: &Reached) -> Option<SignInKey> {
-        if reached.kind == ConnectionKind::Relay {
-            return None;
-        }
         let mut hosts = self.state.hosts.iter();
         let host = hosts.find(|kept| kept.id == *host)?;
-        let mut methods = host.connections.all().iter();
-        let method =
-            methods.find(|method| method.leads_to(reached.kind, reached.address.as_deref()))?;
-        Some(SignInKey::of(&host.id, method))
+        let mut keys = host
+            .connections
+            .all()
+            .iter()
+            .filter(|method| method.leads_to(reached.kind, reached.address.as_deref()))
+            .map(|method| SignInKey::of(&host.id, method));
+        if reached.kind != ConnectionKind::Relay {
+            return keys.next();
+        }
+        keys.find(|key| {
+            reached.not_signed_in.contains(key) || host.was_removed_through(&key.connection)
+        })
     }
 
     fn paired(&mut self, outcome: Outcome) {
         match outcome {
             Outcome::Reached(attempt, reached) => self.reached(attempt, reached),
-            Outcome::Add(paired, method) => {
+            Outcome::Add(paired, method, kept) => {
                 let host = paired.key().host.clone();
                 if self.hosts.has(&host) {
                     if self.add_method(paired.key(), method) {
+                        let _ = kept.send(());
                         self.adding.method_added(paired);
-                    } else {
-                        self.take_back(paired);
                     }
                 } else if self.join(&host, method) {
+                    let _ = kept.send(());
                     self.adding.added(paired);
-                } else {
-                    self.take_back(paired);
                 }
             }
             Outcome::Refresh(paired) => match self.hosts.sign_in_again(paired.key()) {
@@ -793,7 +802,6 @@ impl Desktop {
                 }
                 Err(NotKept) => self.adding.host_gone(&paired),
             },
-            Outcome::TakeBack(paired) => self.take_back(paired),
             Outcome::LeftBehind(host) => self.left_behind(host.as_ref()),
         }
     }
@@ -824,10 +832,6 @@ impl Desktop {
             self.runner.start(self.hosts.look_again(&key.host));
         }
         is_saved
-    }
-
-    fn take_back(&self, paired: Paired) {
-        self.runner.start(Work::TakeBack(paired));
     }
 
     fn unused_name(&self, name: Text) -> String {
@@ -1206,7 +1210,10 @@ fn sidebar_width(width: f32) -> f32 {
     width.clamp(*SIDEBAR_WIDTHS.start(), *SIDEBAR_WIDTHS.end())
 }
 
-fn sign_in_keys(host: &Host) -> impl Iterator<Item = SignInKey> {
+fn known_methods(host: &Host) -> impl Iterator<Item = KnownMethod> {
     let methods = host.connections.all().iter();
-    methods.map(|method| SignInKey::of(&host.id, method))
+    methods.map(|method| KnownMethod {
+        key: SignInKey::of(&host.id, method),
+        service: host.service.clone(),
+    })
 }

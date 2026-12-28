@@ -481,7 +481,7 @@ fn changed(old: &[Arc<Row>], new: &[Arc<Row>]) -> Option<(Range<usize>, Range<us
 fn banner(state: &State, words: &Words, cx: &App) -> Option<AnyElement> {
     let host = state.selected_chat()?.key.host();
     let host = state.hosts.iter().find(|known| known.id == *host)?;
-    let told = told(host.status);
+    let told = told(host);
     let (text, waits) = match host.status {
         HostStatus::Connected if state.conversation().is_behind => (Text::ConversationBehind, true),
         HostStatus::Connected | HostStatus::Removing => return None,

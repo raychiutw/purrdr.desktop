@@ -82,7 +82,9 @@ impl Records {
 impl HostsOverSsh {
     pub fn leads_to(&self, destination: &str, host: &FakeHost) {
         let route = (destination.to_owned(), host.clone());
-        self.records().routes.push(route);
+        let mut records = self.records();
+        records.routes.retain(|(known, _)| *known != route.0);
+        records.routes.push(route);
     }
 
     pub fn host_key_is(&self, key: HostKey) {

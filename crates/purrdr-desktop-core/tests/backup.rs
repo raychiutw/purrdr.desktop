@@ -369,7 +369,7 @@ fn a_backup_that_leads_to_another_host_is_not_used() {
     loses_the_line(&mut running, &studio, &[HOME]);
     studio.identifies_as("another");
     running.wait(16);
-    let another = HostStatus::Troubled(HostTrouble::DifferentHost);
+    let another = HostStatus::Troubled(HostTrouble::IdentityChanged);
     let paused = Some((another, Some(Pause::UntilFixed)));
     assert_eq!(trouble(&running, OUTSIDE), paused);
     assert_eq!(trouble(&running, SSH), paused);
