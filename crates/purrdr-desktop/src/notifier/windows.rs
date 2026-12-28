@@ -19,21 +19,18 @@ pub fn listen(clicks: Clicks) -> Option<impl FnMut(Errand) + Send + 'static> {
     let mut notifier = None;
     let mut shown = HashMap::new();
     Some(move |errand| {
-        if let Errand::AskPermission = errand {
-            return;
-        }
-        let done = registered(&mut notifier).and_then(|notifier| match errand {
-            Errand::AskPermission => Ok(()),
-            Errand::Show(notification) => {
-                let toast = show(&notifier, &notification, clicks.clone())?;
-                shown.insert(notification.tag, toast);
-                Ok(())
+        let done = match errand {
+            Errand::AskPermission => return,
+            Errand::Show(notification) => registered(&mut notifier)
+                .and_then(|notifier| show(&notifier, &notification, clicks.clone()))
+                .map(|toast| drop(shown.insert(notification.tag, toast))),
+            Errand::Withdraw(tag) => {
+                let Some(toast) = shown.remove(&tag) else {
+                    return;
+                };
+                registered(&mut notifier).and_then(|notifier| withdraw(&notifier, &tag, &toast))
             }
-            Errand::Withdraw(tag) => match shown.remove(&tag) {
-                Some(toast) => withdraw(&notifier, &tag, &toast),
-                None => Ok(()),
-            },
-        });
+        };
         if let Err(error) = done {
             went_wrong(&error);
         }

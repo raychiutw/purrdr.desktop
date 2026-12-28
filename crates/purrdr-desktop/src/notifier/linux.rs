@@ -27,7 +27,7 @@ struct Shown(Arc<Mutex<Numbered>>);
 #[derive(Default)]
 struct Numbered {
     by: Option<String>,
-    tags: HashMap<u32, String>,
+    tags: HashMap<u32, NotificationTag>,
 }
 
 impl Shown {
@@ -53,7 +53,7 @@ impl Shown {
 impl Numbered {
     fn number(&self, tag: &NotificationTag) -> Option<u32> {
         let mut tags = self.tags.iter();
-        let (number, _) = tags.find(|(_, shown)| *shown == tag.as_str())?;
+        let (number, _) = tags.find(|(_, shown)| *shown == tag)?;
         Some(*number)
     }
 }
@@ -62,14 +62,13 @@ pub fn listen(clicks: Clicks) -> Option<impl FnMut(Errand) + Send + 'static> {
     let shown = Shown::default();
     let mut session = None;
     Some(move |errand| {
-        if let Errand::AskPermission = errand {
-            return;
-        }
-        let done = connected(&mut session, &shown, &clicks).and_then(|session| match &errand {
-            Errand::AskPermission => Ok(()),
-            Errand::Show(notification) => show(session, &shown, notification),
-            Errand::Withdraw(tag) => withdraw(session, &shown, tag),
-        });
+        let done = match errand {
+            Errand::AskPermission => return,
+            Errand::Show(notification) => connected(&mut session, &shown, &clicks)
+                .and_then(|session| show(session, &shown, &notification)),
+            Errand::Withdraw(tag) => connected(&mut session, &shown, &clicks)
+                .and_then(|session| withdraw(session, &shown, &tag)),
+        };
         if let Err(error) = done {
             if !matches!(error, zbus::Error::MethodError(..))
                 && let Some(lost) = session.take()
@@ -102,20 +101,25 @@ fn follow(session: &Connection, shown: Shown, clicks: Clicks) -> zbus::Result<()
         for signal in signals.flatten() {
             let header = signal.header();
             let member = header.member().map(|member| member.as_str());
+            let mut numbered = shown.numbered();
+            let sender = header.sender().map(|sender| sender.as_str());
+            if sender != numbered.by.as_deref() {
+                continue;
+            }
             match member {
                 Some("ActionInvoked") => {
                     if let Ok((id, action)) = signal.body().deserialize::<(u32, String)>()
                         && action == CLICKED
-                        && let Some(tag) = shown.numbered().tags.get(&id)
+                        && let Some(tag) = numbered.tags.get(&id)
                     {
-                        clicks.click(tag);
+                        clicks.click(tag.as_str());
                     }
                 }
                 Some("NotificationClosed") => {
                     if let Ok((id, why)) = signal.body().deserialize::<(u32, u32)>()
                         && why != EXPIRED
                     {
-                        shown.numbered().tags.remove(&id);
+                        numbered.tags.remove(&id);
                     }
                 }
                 _ => {}
@@ -150,9 +154,9 @@ fn show(session: &Connection, shown: &Shown, notification: &Notification) -> zbu
             UNTIL_THE_SERVICE_DECIDES,
         ),
     )?;
-    let tag = notification.tag.as_str();
-    numbered.tags.retain(|_, shown| shown != tag);
-    numbered.tags.insert(id, tag.to_owned());
+    let tag = notification.tag.clone();
+    numbered.tags.retain(|_, shown| *shown != tag);
+    numbered.tags.insert(id, tag);
     Ok(())
 }
 

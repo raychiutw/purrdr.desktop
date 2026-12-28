@@ -1,7 +1,7 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, Columns, Language, LanguageChoice, NotificationTag, RequestAct, Verdict,
+    Action, Columns, HostStatus, Language, LanguageChoice, NotificationTag, RequestAct, Verdict,
 };
 use purrdr_desktop_testing::{FakeChat, FakeReply, approval, questions};
 use serde_json::json;
@@ -469,4 +469,52 @@ fn taking_a_notification_back_answers_nothing() {
     assert_eq!(requests.answers(), [json!(null); 0]);
     running.apply(Action::OpenChat(running.key("Release notes")));
     assert!(running.state().request().is_some());
+}
+
+#[test]
+fn a_wait_that_ended_while_disconnected_is_never_told() {
+    let mut running = at_work();
+    let host = running.computer.host.clone();
+    refunds_are(&mut running, "blocked");
+    host.goes_offline();
+    running.finish_retries();
+    refunds_are(&mut running, "working");
+    host.comes_back();
+    running.computer.finish_retries();
+    while running.take_in_one() > 0 {
+        assert_eq!(told(&running), []);
+        running.computer.settle();
+    }
+    assert_eq!(running.status(), HostStatus::Connected);
+}
+
+#[test]
+fn a_request_after_reconnecting_is_not_the_wait_i_saw_before() {
+    let mut running = at_work();
+    let host = running.computer.host.clone();
+    refunds_are(&mut running, "blocked");
+    running.wait(10);
+    running.apply(Action::OpenChat(running.key("Refund retries")));
+    running.apply(Action::OpenChat(running.key("Release notes")));
+    assert_eq!(told(&running), []);
+    host.goes_offline();
+    running.finish_retries();
+    host.agent_requests()
+        .opens(approval("a", "t1", "command", "ls"));
+    host.comes_back();
+    running.finish_retries();
+    assert_eq!(told(&running), [REFUNDS]);
+}
+
+#[test]
+fn an_agent_still_waiting_after_its_request_ran_out_is_told_again() {
+    let mut running = at_work();
+    refunds_are(&mut running, "blocked");
+    asks(&mut running, "a", "t1");
+    let first = running.state().notifications()[0].clone();
+    closes(&mut running, "a", "timed_out");
+    assert_eq!(told(&running), []);
+    running.wait(10);
+    assert_eq!(told(&running), [REFUNDS]);
+    assert_ne!(running.state().notifications()[0], first);
 }
