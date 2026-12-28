@@ -34,7 +34,7 @@ fn the_link_is_found_among_what_the_host_shows_around_it() {
         format!("({link})."),
         format!("{link}\n{link}"),
         format!("{link}\nstudio% "),
-        format!("{link}\nray@studio ~ %"),
+        format!("{link}\nme@studio ~ %"),
     ] {
         assert_eq!(found(&pasted).as_deref(), Ok(link.as_str()), "{pasted}");
     }
