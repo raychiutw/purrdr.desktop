@@ -120,8 +120,7 @@ fn listen_for_clicks(notifier: &dyn Notifier, cx: &mut App) {
         while let Ok(tag) = clicked.recv().await {
             cx.update(|cx| {
                 apply(Action::OpenNotification(tag), cx);
-                reopen(cx);
-                cx.activate(true);
+                come_forward(cx);
             });
         }
     })
@@ -146,13 +145,15 @@ fn choose_in_tray(choice: TrayChoice, cx: &mut App) {
     match choice {
         TrayChoice::Chat(chat) => {
             apply(Action::OpenChat(chat), cx);
-            reopen(cx);
+            come_forward(cx);
         }
-        TrayChoice::OpenPurrdr => reopen(cx),
-        TrayChoice::Settings => open_settings(cx),
-        TrayChoice::Quit => return cx.quit(),
+        TrayChoice::OpenPurrdr => come_forward(cx),
+        TrayChoice::Settings => {
+            open_settings(cx);
+            cx.activate(true);
+        }
+        TrayChoice::Quit => cx.quit(),
     }
-    cx.activate(true);
 }
 
 fn keep_tray(cx: &mut App) {
@@ -306,13 +307,15 @@ fn listen(cx: &mut App) {
 pub fn listen_for_opening(mut opened_again: OpenedAgain, cx: &mut App) {
     cx.spawn(async move |cx| {
         while opened_again.next().await.is_some() {
-            cx.update(|cx| {
-                reopen(cx);
-                cx.activate(true);
-            });
+            cx.update(come_forward);
         }
     })
     .detach();
+}
+
+fn come_forward(cx: &mut App) {
+    reopen(cx);
+    cx.activate(true);
 }
 
 pub fn reopen(cx: &mut App) {

@@ -33,7 +33,8 @@ enum News {
 #[derive(Default)]
 pub struct SystemTray {
     news: OnceCell<Sender<News>>,
-    is_there: Arc<AtomicBool>,
+    has_area: Arc<AtomicBool>,
+    is_placed: Arc<AtomicBool>,
 }
 
 impl Tray for SystemTray {
@@ -51,14 +52,15 @@ impl Tray for SystemTray {
         }));
         let (news, waiting) = mpsc::channel();
         let area = Area {
-            is_there: self.is_there.clone(),
-            events,
+            is_there: self.has_area.clone(),
+            events: events.clone(),
             news: news.clone(),
         };
+        let is_placed = self.is_placed.clone();
         let drawing = thread::Builder::new().name("tray".into());
         let following = thread::Builder::new().name("tray-area".into());
         let started = drawing
-            .spawn(move || draw(waiting))
+            .spawn(move || draw(waiting, &is_placed, &events))
             .and_then(|_| following.spawn(move || area.follow()));
         match started {
             Ok(_) => drop(self.news.set(news)),
@@ -73,25 +75,35 @@ impl Tray for SystemTray {
     }
 
     fn is_there(&self) -> bool {
-        self.is_there.load(Ordering::Relaxed)
+        self.has_area.load(Ordering::Relaxed) && self.is_placed.load(Ordering::Relaxed)
     }
 }
 
-fn draw(waiting: Receiver<News>) {
+fn draw(waiting: Receiver<News>, is_placed: &AtomicBool, events: &TrayEvents) {
     let mut placed = None;
     let mut look = None;
-    let mut dark = false;
+    let mut dark = has_dark_bar();
+    let mut has_failed = false;
     for news in waiting {
         match news {
             News::Look(new) => look = new,
             News::Dark(new) => dark = new,
         }
-        let Some(look) = &look else {
-            placed = None;
-            continue;
+        let done = match &look {
+            Some(look) => place(&mut placed, look, dark),
+            None => {
+                placed = None;
+                Ok(())
+            }
         };
-        if let Err(error) = place(&mut placed, look, dark) {
-            return drawn::not_shown(&error);
+        if let Err(error) = done {
+            placed = None;
+            if !std::mem::replace(&mut has_failed, true) {
+                drawn::not_shown(&error);
+            }
+        }
+        if is_placed.swap(placed.is_some(), Ordering::Relaxed) != placed.is_some() {
+            events.ask_again();
         }
     }
 }

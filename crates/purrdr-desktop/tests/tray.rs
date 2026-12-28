@@ -68,6 +68,16 @@ fn the_menu_lists_the_chats_that_need_me_above_the_rest(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
+fn the_tray_works_while_notifications_are_off(cx: &mut TestAppContext) {
+    let mut screen = with_a_host(System::Mac, cx);
+    shows(&mut screen, [waiting("t1", "Rework refund flow", 1)]);
+    assert!(screen.tray.has_dot());
+    assert_eq!(screen.tray.menu()[1], "Rework refund flow · Studio Mac");
+    assert_eq!(screen.notices.times_asked(), 0);
+    assert!(screen.notices.shown().is_empty());
+}
+
+#[gpui_kit::test]
 fn five_chats_are_listed_and_the_total_is_told(cx: &mut TestAppContext) {
     let mut screen = with_a_host(System::Mac, cx);
     let chat = |minute: u8| waiting(&format!("t{minute}"), &format!("Chat {minute}"), minute);
@@ -132,27 +142,24 @@ fn a_mac_uses_its_own_words(cx: &mut TestAppContext) {
     );
 }
 
+const OTHER_WORDS: [&str; 7] = [
+    "[需要你]",
+    "整理退款流程 · Studio Mac",
+    "-",
+    "開啟 Purrdr",
+    "設定",
+    "-",
+    "結束 Purrdr",
+];
+
 #[gpui_kit::test]
-fn windows_and_linux_use_their_own_words(cx: &mut TestAppContext) {
-    let words = [
-        "[需要你]",
-        "整理退款流程 · Studio Mac",
-        "-",
-        "開啟 Purrdr",
-        "設定",
-        "-",
-        "結束 Purrdr",
-    ];
-    assert_eq!(in_chinese(System::Windows, cx), words);
+fn windows_uses_its_own_words(cx: &mut TestAppContext) {
+    assert_eq!(in_chinese(System::Windows, cx), OTHER_WORDS);
 }
 
 #[gpui_kit::test]
-fn linux_says_settings_without_dots(cx: &mut TestAppContext) {
-    let screen = Screen::open_as(System::Linux, cx);
-    assert_eq!(
-        screen.tray.menu(),
-        ["Open Purrdr", "Settings", "-", "Quit Purrdr"]
-    );
+fn linux_uses_its_own_words(cx: &mut TestAppContext) {
+    assert_eq!(in_chinese(System::Linux, cx), OTHER_WORDS);
 }
 
 #[gpui_kit::test]

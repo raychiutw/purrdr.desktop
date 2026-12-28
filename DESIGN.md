@@ -36,7 +36,7 @@
 
 ## App 圖示
 
-- 貓掌、白到暖灰的底色都和 iOS App 的圖示相同(purrdr.ios `src/App/Purrdr/AppIcon.icon`),只有一種外觀。iOS 改圖示時,這裡的貓掌與 `crates/purrdr-desktop-icons` 的底色要一起改。
+- 貓掌、白到暖灰的底色都和 iOS App 的圖示相同(purrdr.ios `src/App/Purrdr/AppIcon.icon`),只有一種外觀。iOS 改圖示時,這裡的貓掌、`crates/purrdr-desktop-icons` 的底色與系統匣圖示的位置(`tray/drawn.rs`)要一起改。
 - macOS 的底板四周留白、圓角照系統圖示的比例;Windows、Linux 的底板幾乎佔滿。
 
 ## 尺寸
@@ -234,7 +234,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 滑鼠停在圖示上時,用文字說明有沒有聊天需要你。
 - 選單由上到下:需要你的聊天、打開主視窗、設定、結束。聊天最多列 5 個,超過時標題寫總數;順序和聊天列表相同。名稱太長就截斷,主機一定看得到。沒有聊天需要你時不顯示那一段。
 - 點聊天會打開它,主視窗關著時先打開。
-- 選單開著時內容不變,關上後才更新。
+- macOS、Windows 的選單開著時內容不變,關上後才更新。Linux 的選單由桌面環境畫,開著時也會跟著變。
 - macOS、Windows 按圖示打開選單;Linux 按左鍵打開 Purrdr、右鍵打開選單,有些桌面環境兩個鍵都打開選單。
 - macOS 可以在通知頁關掉「在選單列中顯示」,仍能從 Dock 打開。
 - 系統不支援或圖示建立失敗時不顯示訊息,其他功能照常。

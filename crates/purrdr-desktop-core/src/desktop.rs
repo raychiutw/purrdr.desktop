@@ -468,9 +468,8 @@ impl Desktop {
             Action::ShowInMenuBar(on) => self.state.menu_bar_icon_hidden = !on,
             Action::LookAtMainWindow(columns) => self.state.looked_at = columns,
             Action::OpenNotification(tag) => {
-                let chat = tag.chat().filter(|chat| !self.hosts.is_closed(chat));
-                if let Some(chat) = chat {
-                    self.open_chat(chat);
+                if let Some(chat) = tag.chat() {
+                    self.act(Action::OpenChat(chat));
                 }
             }
             Action::ToggleSidebar(Columns::One) => {

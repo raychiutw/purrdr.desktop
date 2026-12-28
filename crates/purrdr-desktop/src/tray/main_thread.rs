@@ -31,14 +31,14 @@ impl Tray for SystemTray {
     }
 
     fn show(&self, look: Option<&TrayLook>) {
-        if place::menu_is_open() {
-            return self.ask_again_later();
-        }
         let mut placed = self.placed.borrow_mut();
         let Some(look) = look else {
             *placed = None;
             return;
         };
+        if place::menu_is_open() {
+            return self.ask_again_later();
+        }
         if placed
             .as_ref()
             .is_some_and(|placed| change(placed, look).is_ok())
