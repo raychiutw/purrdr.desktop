@@ -23,6 +23,7 @@ mod secrets;
 mod services;
 mod settings;
 mod settings_file;
+mod ssh;
 mod terminal;
 mod terminal_colors;
 mod terminal_glyphs;
@@ -65,6 +66,7 @@ pub use request_card::{
 pub use secrets::{SecretStore, SecretStoreFailed};
 pub use services::{Services, Update, Updates};
 pub use settings::{AppearanceChoice, SettingsPage, SettingsTrouble};
+pub use ssh::{PresentedHostKey, SshTrouble};
 pub use terminal::{ChatTerminal, Pasted, TerminalEnd, TerminalStatus};
 pub use terminal_colors::{TERMINAL_BACKGROUND, TERMINAL_FOREGROUND};
 pub use terminal_glyphs::{Arms, Block, Glyph, LineWeight, glyph};

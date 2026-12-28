@@ -1,5 +1,7 @@
 use purrdr_relay_client::Error;
 
+use crate::SshTrouble;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Cause {
     Line(LineTrouble),
@@ -25,6 +27,7 @@ pub(crate) enum LineTrouble {
     Removed,
     NotInstalled,
     NotRunning,
+    Ssh(SshTrouble),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,6 +67,14 @@ impl From<Error> for Cause {
             Error::DeviceRevoked | Error::AccessRefused => Self::Line(LineTrouble::Removed),
             Error::HostNotInstalled => Self::Line(LineTrouble::NotInstalled),
             Error::HostNotRunning => Self::Line(LineTrouble::NotRunning),
+            Error::SshNotInstalled => Self::Line(LineTrouble::Ssh(SshTrouble::NotInstalled)),
+            Error::SshUnreachable => Self::Line(LineTrouble::Ssh(SshTrouble::Unreachable)),
+            Error::SshPasswordRequired => {
+                Self::Line(LineTrouble::Ssh(SshTrouble::PasswordRequired))
+            }
+            Error::SshKeyRefused => Self::Line(LineTrouble::Ssh(SshTrouble::KeyRefused)),
+            Error::SshHostKeyUnknown => Self::Line(LineTrouble::Ssh(SshTrouble::HostKeyUnknown)),
+            Error::SshHostKeyChanged => Self::Line(LineTrouble::Ssh(SshTrouble::HostKeyChanged)),
             Error::HostTooOld | Error::VersionUnsupported | Error::HostUpdateRequired => {
                 Self::HostTooOld
             }

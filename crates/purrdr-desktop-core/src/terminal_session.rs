@@ -218,7 +218,8 @@ impl From<Cause> for TerminalEnd {
                 | LineTrouble::TooManyDevices
                 | LineTrouble::Removed
                 | LineTrouble::NotInstalled
-                | LineTrouble::NotRunning,
+                | LineTrouble::NotRunning
+                | LineTrouble::Ssh(_),
             )
             | Cause::HostTooOld
             | Cause::DifferentHost

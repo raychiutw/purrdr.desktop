@@ -6,6 +6,7 @@ mod host;
 mod https;
 mod requests;
 mod secrets;
+mod ssh;
 mod terminal;
 
 pub use agent::FakeAgent;
@@ -21,4 +22,5 @@ pub use requests::{
     FakeReply, FakeRequests, REQUEST_FEATURES, approval, questions, screen_approval,
 };
 pub use secrets::MemorySecrets;
+pub use ssh::{HostKey, HostsOverSsh};
 pub use terminal::FakeTerminal;

@@ -1,21 +1,18 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::text::{TextView, TextViewStyle};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{
-    App, Context, Div, Entity, HighlightStyle, Role, Subscription, Window, div, transparent_black,
-};
+use gpui_kit::{App, Context, Div, Entity, Subscription, Window};
 use purrdr_desktop_core::{Action, AddingHost, AddingWay, Desktop, Text, Token, Typed};
 
-use crate::add_host::{cancel, page, step};
-use crate::parts::{Command, HTTPS_STATUS, Words, heading, labelled, note, paragraph, warning};
+use crate::add_host::page;
+use crate::add_ssh;
+use crate::fingerprint::Comparison;
+use crate::parts::{Command, HTTPS_STATUS, Words, heading, note, paragraph, warning};
 use crate::{app, layout, theme};
 
 const ADDRESS_EXAMPLE: &str = "https://192.0.2.10:47821";
 const CODE_EXAMPLE: &str = "XXXX-XXXX";
-const GROUP: usize = 4;
-const GROUPS_IN_A_LINE: usize = 6;
 
 pub struct EnterAddress {
     desktop: Entity<Desktop>,
@@ -165,73 +162,29 @@ pub fn other_ways(words: &Words, cx: &App) -> Div {
         .gap(layout::GAP)
         .child(note(words.get(Text::OtherWays), cx))
         .child(
-            Button::new("enter-address")
-                .secondary()
-                .label(words.get(Text::EnterAddress))
-                .on_click(|_, _, cx| app::apply_later(Action::EnterAddress, cx)),
+            h_flex()
+                .flex_wrap()
+                .gap(layout::GAP)
+                .child(
+                    Button::new("enter-address")
+                        .secondary()
+                        .label(words.get(Text::EnterAddress))
+                        .on_click(|_, _, cx| app::apply_later(Action::EnterAddress, cx)),
+                )
+                .child(add_ssh::choice(words)),
         )
 }
 
 pub fn confirm_fingerprint(address: &str, fingerprint: &str, words: &Words, cx: &App) -> Div {
-    let label = format!("{}: {fingerprint}", words.get(Text::TlsFingerprint));
-    let shown = TextView::markdown("fingerprint-text", in_groups(fingerprint))
-        .selectable(true)
-        .style(TextViewStyle {
-            inline_code: HighlightStyle {
-                background_color: Some(transparent_black()),
-                ..HighlightStyle::default()
-            },
-            ..TextViewStyle::default()
-        });
-    page()
-        .items_start()
-        .child(heading(
-            words.get(Text::IsThisYourHost),
-            layout::WELCOME_TEXT,
-        ))
-        .child(note(&words.about(Text::CannotTellByItself, address), cx))
-        .child(step(
-            "1",
-            words.get(Text::RunInAnotherTerminal),
-            Command::new("https-status-command", HTTPS_STATUS, words),
-            cx,
-        ))
-        .child(step(
-            "2",
-            words.get(Text::CompareFingerprint),
-            labelled("fingerprint", Role::Label, label.into())
-                .w_full()
-                .p(layout::WIDE_GAP)
-                .rounded(layout::CARD_RADIUS)
-                .border_1()
-                .border_color(cx.theme().border)
-                .bg(theme::color(Token::Page, cx))
-                .text_size(layout::BASE_TEXT)
-                .font_family(cx.theme().mono_font_family.clone())
-                .child(div().child(shown)),
-            cx,
-        ))
-        .child(note(words.get(Text::IfItDiffers), cx))
-        .child(
-            h_flex()
-                .w_full()
-                .justify_end()
-                .gap(layout::GAP)
-                .child(cancel(words))
-                .child(
-                    Button::new("confirm-fingerprint")
-                        .primary()
-                        .label(words.get(Text::FingerprintMatches))
-                        .on_click(|_, _, cx| app::apply_later(Action::ConfirmFingerprint, cx)),
-                ),
-        )
-}
-
-fn in_groups(fingerprint: &str) -> String {
-    let letters: Vec<char> = fingerprint.chars().collect();
-    let lines = letters.chunks(GROUP * GROUPS_IN_A_LINE).map(|line| {
-        let groups: Vec<String> = line.chunks(GROUP).map(String::from_iter).collect();
-        format!("`{}`", groups.join(" "))
-    });
-    lines.collect::<Vec<_>>().join("  \n")
+    Comparison {
+        why: words.about(Text::CannotTellByItself, address),
+        where_to_look: Text::RunInAnotherTerminal,
+        look: Command::new("https-status-command", HTTPS_STATUS, words).into_any_element(),
+        what_to_compare: Text::CompareFingerprint,
+        label: words.get(Text::TlsFingerprint).to_owned(),
+        fingerprint,
+        if_it_differs: Text::IfItDiffers,
+        confirm: Action::ConfirmFingerprint,
+    }
+    .page(words, cx)
 }

@@ -5,9 +5,9 @@ use base64::engine::general_purpose::STANDARD;
 use ml_kem::ml_kem_768::EncapsulationKey;
 use purrdr_relay_client::test_support::{
     BoxFuture, Connector, Dial, DialError, HttpsAnswer, HttpsFailure, HttpsRequest, Incoming,
-    LinkAddress, Place, Wire,
+    LinkAddress, Place, SshReach, Wire,
 };
-use purrdr_relay_client::{Client, Error, ThisComputer};
+use purrdr_relay_client::{Client, Error, SshDestination, SshHostKey, ThisComputer};
 use purrdr_relay_wire::close::UNAUTHORIZED_CLOSE_CODE;
 use purrdr_relay_wire::device_link::device_link;
 use purrdr_relay_wire::frame::{Frame, FrameDecoder, encode};
@@ -24,6 +24,7 @@ use tokio::sync::{mpsc, watch};
 use crate::conversation::{Conversations, FakeMessage, Reading};
 use crate::direct::{DirectLine, HostHere};
 use crate::https::Doors;
+use crate::ssh::HostsOverSsh;
 use crate::{FakeAgent, FakeRequests, FakeTerminal};
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
@@ -156,6 +157,7 @@ struct Shared {
 pub struct Relay {
     hosts: Arc<Mutex<Vec<FakeHost>>>,
     here: HostHere,
+    ssh: HostsOverSsh,
 }
 
 impl Relay {
@@ -172,6 +174,10 @@ impl Relay {
 
     pub fn here(&self) -> &HostHere {
         &self.here
+    }
+
+    pub fn ssh(&self) -> &HostsOverSsh {
+        &self.ssh
     }
 
     fn host_at(&self, server: &LinkAddress) -> Option<FakeHost> {
@@ -708,8 +714,21 @@ impl Connector for Relay {
         Box::pin(self.here.looks())
     }
 
-    fn join(&self, _: Place, device_name: String) -> BoxFuture<'_, Result<String, Error>> {
-        Box::pin(self.here.joins(device_name))
+    fn reach_ssh(&self, destination: SshDestination) -> BoxFuture<'_, Result<SshReach, Error>> {
+        Box::pin(async move { self.ssh.reach(destination) })
+    }
+
+    fn trust_ssh(&self, host_key: SshHostKey) -> BoxFuture<'_, Result<(), Error>> {
+        Box::pin(async move { self.ssh.trust(&host_key) })
+    }
+
+    fn join(&self, place: Place, device_name: String) -> BoxFuture<'_, Result<String, Error>> {
+        Box::pin(async move {
+            match place {
+                Place::Ssh(place) => self.ssh.joins(&place, device_name).await,
+                _ => self.here.joins(device_name).await,
+            }
+        })
     }
 
     fn open(&self, place: Place, token: String) -> BoxFuture<'_, Result<Wire<String>, Error>> {
@@ -719,6 +738,7 @@ impl Connector for Relay {
                     let host = self.host_at(&server).ok_or(Error::HostUnreachable)?;
                     host.opens_over_https(&server, token)
                 }
+                Place::Ssh(place) => self.ssh.opens(&place, token),
                 _ => self.here.opens(token),
             }
         })

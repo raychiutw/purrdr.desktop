@@ -36,6 +36,7 @@ impl From<relay::ConnectionMethod> for ConnectionKind {
         match method {
             relay::ConnectionMethod::ThisComputer => Self::ThisComputer,
             relay::ConnectionMethod::Https => Self::Https,
+            relay::ConnectionMethod::Ssh => Self::Ssh,
             relay::ConnectionMethod::Relay => Self::Relay,
             _ => unreachable!("連線套件的連線方式都要列在這裡"),
         }
@@ -58,6 +59,11 @@ pub(crate) fn whole_address(typed: &str) -> Option<String> {
         false => format!("{SCHEME}{typed}"),
     };
     canonical_address(&address).map(|_| address)
+}
+
+pub(crate) fn address_of(credentials: &relay::Credentials) -> Option<String> {
+    let over_ssh = credentials.ssh_destination().map(ToString::to_string);
+    over_ssh.or_else(|| credentials.address().map(shown_address))
 }
 
 pub(crate) fn is_same_address(one: Option<&str>, another: Option<&str>) -> bool {
@@ -97,6 +103,15 @@ impl ConnectionMethod {
             address,
             removal: None,
         }
+    }
+
+    pub(crate) fn leads_to(&self, kind: ConnectionKind, address: Option<&str>) -> bool {
+        let kept = self.address.as_deref();
+        self.kind == kind
+            && match kind {
+                ConnectionKind::Ssh => kept == address,
+                _ => is_same_address(kept, address),
+            }
     }
 
     fn is_leaving(&self) -> bool {

@@ -2,7 +2,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ConnectionKind, Connections, LinkProblem};
+use crate::{ConnectionKind, Connections, LinkProblem, PresentedHostKey, SshTrouble};
 
 const LONGEST_NAME: usize = 64;
 
@@ -58,6 +58,7 @@ pub enum HostTrouble {
     Busy,
     NotInstalled,
     NotRunning,
+    Ssh(SshTrouble),
     Removed,
     TooOld,
     DifferentHost,
@@ -113,6 +114,7 @@ impl fmt::Debug for VerificationCode {
 pub enum AddingWay {
     Link,
     Address,
+    Ssh,
     ThisComputer,
 }
 
@@ -124,7 +126,11 @@ pub enum AddingHost {
     EnterAddress {
         not_an_address: bool,
     },
+    EnterSshDestination {
+        not_a_destination: bool,
+    },
     Connecting(AddingWay),
+    ConfirmHostKey(PresentedHostKey),
     ConfirmFingerprint {
         address: String,
         fingerprint: String,
@@ -157,6 +163,7 @@ pub enum PairingFailure {
     HostTooOld,
     HostOffline,
     HostNotRunning,
+    HostNotInstalled,
     HostUnreachable,
     HostNotTrusted,
     AddressNotListed,
@@ -164,6 +171,7 @@ pub enum PairingFailure {
     RelayBusy,
     TooManyDevices,
     HostBusy,
+    Ssh(SshTrouble),
     NoSecureStorage,
     NotSaved { left_on_host: bool },
     Unknown,

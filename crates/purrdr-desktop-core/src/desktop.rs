@@ -10,8 +10,7 @@ use crate::adding::{Adding, Attempt, Keeping, Outcome, Paired, Reached, Way};
 use crate::cause::{Cause, Refusal};
 use crate::chats::{found, merged};
 use crate::connections::{
-    ConnectionId, ConnectionKind, ConnectionMethod, Connections, SignInKey, is_same_address,
-    whole_address,
+    ConnectionId, ConnectionKind, ConnectionMethod, Connections, SignInKey, whole_address,
 };
 use crate::conversation::{Change, Conversation};
 use crate::host_book::{Heard, Hosts, Line, NotKept};
@@ -23,6 +22,7 @@ use crate::secrets::SecretStoreFailed;
 use crate::services::{Event, Reporter, StillOnHost};
 use crate::settings::{SavedHost, Settings};
 use crate::settings_file::{self, Keeper, Opened};
+use crate::ssh::destination_in;
 use crate::terminal::TerminalPlace;
 use crate::{
     AddingHost, AppearanceChoice, Chat, ChatKey, ChatStatus, ChatTerminal, Columns, Composer,
@@ -51,6 +51,9 @@ pub enum Action {
     EnterAddress,
     PairAt { address: Typed, code: Typed },
     ConfirmFingerprint,
+    EnterSshDestination,
+    JoinOverSsh(Typed),
+    ConfirmHostKey,
     PasteAnotherLink,
     LookForThisComputer,
     JoinThisComputer,
@@ -423,6 +426,12 @@ impl Desktop {
                 None => self.adding.not_an_address(),
             },
             Action::ConfirmFingerprint => self.adding.confirm_fingerprint(),
+            Action::EnterSshDestination => self.adding.enter_ssh_destination(),
+            Action::JoinOverSsh(typed) => match destination_in(typed.text()) {
+                Some(destination) => self.start_adding(Way::Ssh(destination)),
+                None => self.adding.not_a_destination(),
+            },
+            Action::ConfirmHostKey => self.adding.confirm_host_key(),
             Action::PasteAnotherLink => {
                 self.adding.paste_another();
                 self.look_for_this_computer();
@@ -668,10 +677,8 @@ impl Desktop {
         let mut hosts = self.state.hosts.iter();
         let host = hosts.find(|kept| kept.id == *host)?;
         let mut methods = host.connections.all().iter();
-        let method = methods.find(|method| {
-            method.kind == reached.kind
-                && is_same_address(method.address.as_deref(), reached.address.as_deref())
-        })?;
+        let method =
+            methods.find(|method| method.leads_to(reached.kind, reached.address.as_deref()))?;
         Some(SignInKey::of(&host.id, method))
     }
 

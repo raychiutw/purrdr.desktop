@@ -15,7 +15,7 @@ use crate::conversation::Change;
 use crate::requests::Abilities;
 use crate::secrets::SecretStoreFailed;
 use crate::services::{Event, Reach, Reporter};
-use crate::{HostId, HostServiceId, HostTrouble};
+use crate::{HostId, HostServiceId, HostTrouble, SshTrouble};
 
 const FIRST_RETRY: Duration = Duration::from_secs(5);
 const LONGEST_RETRY: Duration = Duration::from_secs(60);
@@ -248,7 +248,13 @@ fn may_ask_again(cause: Cause) -> bool {
 
 impl HostTrouble {
     fn may_pass(self) -> bool {
-        !matches!(self, Self::Removed | Self::TooOld | Self::DifferentHost)
+        match self {
+            Self::Removed | Self::TooOld | Self::DifferentHost => false,
+            Self::Ssh(trouble) => {
+                matches!(trouble, SshTrouble::Unreachable | SshTrouble::NotInstalled)
+            }
+            _ => true,
+        }
     }
 }
 
@@ -264,6 +270,7 @@ impl From<Cause> for HostTrouble {
             Cause::Line(LineTrouble::Removed) => Self::Removed,
             Cause::Line(LineTrouble::NotInstalled) => Self::NotInstalled,
             Cause::Line(LineTrouble::NotRunning) => Self::NotRunning,
+            Cause::Line(LineTrouble::Ssh(trouble)) => Self::Ssh(trouble),
             Cause::HostTooOld => Self::TooOld,
             Cause::DifferentHost => Self::DifferentHost,
             Cause::HostBusy => Self::Busy,

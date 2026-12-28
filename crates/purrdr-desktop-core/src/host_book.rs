@@ -527,6 +527,7 @@ impl From<HostTrouble> for Blocked {
             | HostTrouble::Busy
             | HostTrouble::NotInstalled
             | HostTrouble::NotRunning
+            | HostTrouble::Ssh(_)
             | HostTrouble::Removed
             | HostTrouble::DifferentHost
             | HostTrouble::Unknown => Self::Offline,
