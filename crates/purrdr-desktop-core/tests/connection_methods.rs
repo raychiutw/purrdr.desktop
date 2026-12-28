@@ -78,7 +78,8 @@ fn with_two_methods(current: &str) -> (Computer, FakeHost) {
 #[test]
 fn what_0_1_0_left_works_without_pairing_again() {
     let (computer, office) = left_by_0_1_0();
-    let running = Running::on(computer);
+    let mut running = Running::on(computer);
+    running.apply(Action::TurnNotifications(false));
     assert_eq!(running.names(), ["Studio Mac", "Office PC"]);
     assert_eq!(running.state().settings_trouble, None);
     for (index, host) in running.state().hosts.iter().enumerate() {

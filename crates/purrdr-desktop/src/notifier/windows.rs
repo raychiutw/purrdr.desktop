@@ -1,26 +1,37 @@
 use std::collections::HashMap;
 use std::env;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+use std::process::Command;
 
-use purrdr_desktop_core::{Notification, NotificationTag};
+use purrdr_desktop_core::{Notification, NotificationPermission, NotificationTag};
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::Foundation::TypedEventHandler;
-use windows::UI::Notifications::{ToastNotification, ToastNotificationManager, ToastNotifier};
+use windows::UI::Notifications::{
+    NotificationSetting, ToastNotification, ToastNotificationManager, ToastNotifier,
+};
 use windows::core::{HSTRING, IInspectable, Result, h};
 use windows_registry::CURRENT_USER;
 
-use super::{Clicks, Errand, went_wrong};
+use super::{Clicks, Errand, Permissions, went_wrong};
 
 const PROGRAM: &str = "com.raychiu.purrdr.desktop";
 const GROUP: &str = "chats";
 const ICON: &str = "purrdr.png";
+const SETTINGS: &str = "ms-settings:notifications";
 
-pub fn listen(clicks: Clicks) -> Option<impl FnMut(Errand) + Send + 'static> {
+pub fn listen(
+    clicks: Clicks,
+    permissions: Permissions,
+) -> Option<impl FnMut(Errand) + Send + 'static> {
     let mut notifier = None;
     let mut shown = HashMap::new();
     Some(move |errand| {
         let done = match errand {
             Errand::AskPermission => return,
+            Errand::LookUpPermission => registered(&mut notifier)
+                .and_then(|notifier| permission(&notifier))
+                .map(|permission| permissions.tell(permission))
+                .inspect_err(|_| permissions.tell(NotificationPermission::Unknown)),
             Errand::Show(notification) => registered(&mut notifier)
                 .and_then(|notifier| show(&notifier, &notification, clicks.clone()))
                 .map(|toast| drop(shown.insert(notification.tag, toast))),
@@ -34,6 +45,23 @@ pub fn listen(clicks: Clicks) -> Option<impl FnMut(Errand) + Send + 'static> {
         if let Err(error) = done {
             went_wrong(&error);
         }
+    })
+}
+
+pub fn has_settings() -> bool {
+    true
+}
+
+pub fn open_settings() {
+    if let Err(error) = Command::new("explorer").arg(SETTINGS).spawn() {
+        went_wrong(&error);
+    }
+}
+
+fn permission(notifier: &ToastNotifier) -> Result<NotificationPermission> {
+    Ok(match notifier.Setting()? {
+        NotificationSetting::Enabled => NotificationPermission::NotBlocked,
+        _ => NotificationPermission::Blocked,
     })
 }
 

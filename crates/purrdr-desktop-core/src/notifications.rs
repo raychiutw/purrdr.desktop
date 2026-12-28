@@ -106,6 +106,14 @@ impl NotificationTag {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NotificationPermission {
+    #[default]
+    NotBlocked,
+    Blocked,
+    Unknown,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct Notification {
     pub tag: NotificationTag,

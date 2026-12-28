@@ -28,10 +28,10 @@ use crate::terminal::TerminalPlace;
 use crate::{
     AddingHost, AppearanceChoice, Chat, ChatKey, ChatStatus, ChatTerminal, Columns, Composer,
     ConversationPhase, Host, HostId, HostStatus, Language, LanguageChoice, LeftOnHost,
-    LookElsewhere, Notification, NotificationKind, NotificationTag, OutgoingId, PairingLink, Panes,
-    Place, RequestAct, RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage,
-    SettingsTrouble, Step, TerminalSize, TerminalStatus, Text, ThisComputer, Typed, Update,
-    Updates, WindowPlacement,
+    LookElsewhere, Notification, NotificationKind, NotificationPermission, NotificationTag,
+    OutgoingId, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey, RequestNotice,
+    RowId, Services, SettingsPage, SettingsTrouble, Step, TerminalSize, TerminalStatus, Text,
+    ThisComputer, Typed, Update, Updates, WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -46,6 +46,7 @@ pub enum Action {
     ResizeSidebar(f32),
     ShowSettingsPage(SettingsPage),
     TurnNotifications(bool),
+    LearnNotificationPermission(NotificationPermission),
     TurnHostNotifications(HostId, bool),
     TurnNotificationKind(HostId, NotificationKind, bool),
     ShowInMenuBar(bool),
@@ -116,6 +117,7 @@ pub struct State {
     pub language: Language,
     pub appearance: AppearanceChoice,
     pub notifies: bool,
+    pub notification_permission: NotificationPermission,
     pub menu_bar_icon_hidden: bool,
     pub knows_about_tray: bool,
     pub window: Option<WindowPlacement>,
@@ -148,6 +150,7 @@ pub struct State {
     look_elsewhere: Option<LookElsewhere>,
     composer: Composer,
     closed: Option<Chat>,
+    asked_about_notifications: bool,
     notifications: Vec<Notification>,
     looked_at: Option<Columns>,
 }
@@ -218,6 +221,7 @@ impl State {
         match (&self.adding_host, self.selected_chat()) {
             (Some(adding), _) if !self.guide_behind => Content::Guide(adding),
             _ if self.hosts.is_empty() => Content::NoHost,
+            _ if self.asks_about_notifications() => Content::AskAboutNotifications,
             (_, Some(chat)) => Content::Chat(chat),
             (_, None) => self
                 .waited_host()
@@ -278,6 +282,7 @@ impl State {
             sidebar_hidden: self.sidebar_hidden,
             settings_page: self.settings_page,
             notifies: self.notifies,
+            asked_about_notifications: self.asked_about_notifications,
             menu_bar_icon_hidden: self.menu_bar_icon_hidden,
             knows_about_tray: self.knows_about_tray,
             hosts: hosts.shown().iter().map(SavedHost::from).collect(),
@@ -294,8 +299,12 @@ impl State {
         hosts.find(|kept| kept.id == *host && !kept.chats_known)
     }
 
-    fn has_nothing_open(&self) -> bool {
-        !self.hosts.is_empty() && self.selected.is_none()
+    fn asks_about_notifications(&self) -> bool {
+        !self.hosts.is_empty() && !self.notifies && !self.asked_about_notifications
+    }
+
+    fn starts_with_list(&self) -> bool {
+        !self.hosts.is_empty() && self.selected.is_none() && !self.asks_about_notifications()
     }
 
     fn chat(&self, key: &ChatKey) -> Option<&Chat> {
@@ -323,6 +332,7 @@ impl State {
 
 pub enum Content<'a> {
     NoHost,
+    AskAboutNotifications,
     Guide(&'a AddingHost),
     NothingSelected,
     Waiting(&'a Host),
@@ -361,6 +371,7 @@ impl Desktop {
             language: settings.language.language(&system_languages),
             appearance: settings.appearance,
             notifies: settings.notifies,
+            notification_permission: NotificationPermission::default(),
             menu_bar_icon_hidden: settings.menu_bar_icon_hidden,
             knows_about_tray: settings.knows_about_tray,
             window: settings.window,
@@ -393,10 +404,11 @@ impl Desktop {
             look_elsewhere: None,
             composer: Composer::default(),
             closed: None,
+            asked_about_notifications: settings.asked_about_notifications,
             notifications: Vec::new(),
             looked_at: None,
         };
-        state.sidebar_in_front = state.has_nothing_open();
+        state.sidebar_in_front = state.starts_with_list();
         let (reporter, updates) = mpsc::unbounded_channel();
         let reporter = Reporter(reporter);
         let mut hosts = Hosts::default();
@@ -484,7 +496,13 @@ impl Desktop {
                 self.state.settings_page = page;
                 self.show_connections(None);
             }
-            Action::TurnNotifications(on) => self.state.notifies = on,
+            Action::TurnNotifications(on) => {
+                self.answered_about_notifications();
+                self.state.notifies = on;
+            }
+            Action::LearnNotificationPermission(permission) => {
+                self.state.notification_permission = permission;
+            }
             Action::TurnHostNotifications(host, is_on) => {
                 self.hosts
                     .change_notifications(&host, |notifications| notifications.turn(is_on));
@@ -545,10 +563,10 @@ impl Desktop {
             Action::AddAsConnectionMethod => self.adding.agree(),
             Action::CancelAddingHost => {
                 self.adding.close();
-                self.state.sidebar_in_front = self.state.has_nothing_open();
+                self.state.sidebar_in_front = self.state.starts_with_list();
             }
             Action::FinishAddingHost { name } => {
-                self.state.sidebar_in_front = true;
+                self.state.sidebar_in_front = !self.state.asks_about_notifications();
                 if let Some(host) = self.adding.close() {
                     self.rename(&host, &name);
                 }
@@ -793,6 +811,12 @@ impl Desktop {
         self.state.sidebar_in_front = false;
         self.state.guide_behind = false;
         self.look_for_this_computer();
+    }
+
+    fn answered_about_notifications(&mut self) {
+        let was_asking = matches!(self.state.content(), Content::AskAboutNotifications);
+        self.state.asked_about_notifications = true;
+        self.state.sidebar_in_front |= was_asking && self.state.starts_with_list();
     }
 
     fn show_connections(&mut self, host: Option<HostId>) {
@@ -1104,6 +1128,9 @@ impl Desktop {
     fn select(&mut self, chat: ChatKey) {
         if self.state.selected.as_ref() != Some(&chat) {
             self.state.in_terminal = false;
+        }
+        if matches!(self.state.content(), Content::AskAboutNotifications) {
+            self.answered_about_notifications();
         }
         self.state.selected = Some(chat);
         self.state.guide_behind = true;

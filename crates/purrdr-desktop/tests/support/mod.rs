@@ -10,10 +10,10 @@ use gpui_kit::{
     MouseMoveEvent, PlatformInput, TestAppContext, VisualTestContext, Window, px, size,
 };
 use purrdr_desktop::{
-    Clicks, Notifier, System, Tray, TrayChoice, TrayEvents, TrayItem, TrayLook, TrayPresence,
-    start_as,
+    Clicks, Notifier, Permissions, System, Tray, TrayChoice, TrayEvents, TrayItem, TrayLook,
+    TrayPresence, start_as,
 };
-use purrdr_desktop_core::{Action, Desktop, Notification, NotificationTag};
+use purrdr_desktop_core::{Action, Desktop, Notification, NotificationPermission, NotificationTag};
 use purrdr_desktop_testing::Computer;
 use serde_json::Value;
 
@@ -57,6 +57,10 @@ pub fn add_host(screen: &mut Screen, name: &str) {
     type_text(screen, name);
     let main = screen.main;
     screen.click(main, "show-chats");
+    let asks = screen.step(main, |window, _| window.try_find("not-now").is_some());
+    if asks {
+        screen.click(main, "not-now");
+    }
 }
 
 pub fn type_text(screen: &mut Screen, text: &str) {
@@ -79,6 +83,10 @@ pub struct Notices(Rc<RefCell<Noticed>>);
 
 #[derive(Default)]
 struct Noticed {
+    permissions: Option<Permissions>,
+    permission: NotificationPermission,
+    has_no_settings: bool,
+    opened_settings: usize,
     clicks: Option<Clicks>,
     clicked_before: Option<NotificationTag>,
     asked: usize,
@@ -91,6 +99,18 @@ impl Notices {
         let notices = Self::default();
         notices.0.borrow_mut().clicked_before = Some(tag);
         notices
+    }
+
+    pub fn permission_is(&self, permission: NotificationPermission) {
+        self.0.borrow_mut().permission = permission;
+    }
+
+    pub fn has_no_settings(&self) {
+        self.0.borrow_mut().has_no_settings = true;
+    }
+
+    pub fn times_settings_opened(&self) -> usize {
+        self.0.borrow().opened_settings
     }
 
     pub fn times_asked(&self) -> usize {
@@ -116,7 +136,8 @@ impl Notices {
 }
 
 impl Notifier for Notices {
-    fn listen(&self, clicks: Clicks) {
+    fn listen(&self, clicks: Clicks, permissions: Permissions) {
+        self.0.borrow_mut().permissions = Some(permissions);
         if let Some(tag) = self.0.borrow_mut().clicked_before.take() {
             clicks.click(tag.as_str());
         }
@@ -125,6 +146,21 @@ impl Notifier for Notices {
 
     fn ask_permission(&self) {
         self.0.borrow_mut().asked += 1;
+        self.look_up_permission();
+    }
+
+    fn look_up_permission(&self) {
+        let noticed = self.0.borrow();
+        let permissions = noticed.permissions.as_ref().expect("有人在聽");
+        permissions.tell(noticed.permission);
+    }
+
+    fn has_settings(&self) -> bool {
+        !self.0.borrow().has_no_settings
+    }
+
+    fn open_settings(&self) {
+        self.0.borrow_mut().opened_settings += 1;
     }
 
     fn show(&self, notification: &Notification) {

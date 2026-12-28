@@ -1,14 +1,16 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::env;
+use std::process::Command;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use purrdr_desktop_core::{Notification, NotificationTag};
+use purrdr_desktop_core::{Notification, NotificationPermission, NotificationTag};
 use zbus::blocking::connection::Builder;
 use zbus::blocking::{Connection, MessageIterator, Proxy};
 use zbus::zvariant::Value;
 
-use super::{Clicks, Errand, went_wrong};
+use super::{Clicks, Errand, Permissions, went_wrong};
 
 const SERVICE: &str = "org.freedesktop.Notifications";
 const PLACE: &str = "/org/freedesktop/Notifications";
@@ -20,6 +22,12 @@ const CLICKED: &str = "default";
 const UNTIL_THE_SERVICE_DECIDES: i32 = -1;
 const EXPIRED: u32 = 1;
 const LONGEST_ANSWER: Duration = Duration::from_secs(10);
+const SETTINGS: [(&str, &str, &[&str]); 4] = [
+    ("GNOME", "gnome-control-center", &["notifications"]),
+    ("KDE", "systemsettings", &["kcm_notifications"]),
+    ("KDE", "systemsettings5", &["kcm_notifications"]),
+    ("XFCE", "xfce4-notifyd-config", &[]),
+];
 
 #[derive(Clone, Default)]
 struct Shown(Arc<Mutex<Numbered>>);
@@ -58,12 +66,16 @@ impl Numbered {
     }
 }
 
-pub fn listen(clicks: Clicks) -> Option<impl FnMut(Errand) + Send + 'static> {
+pub fn listen(
+    clicks: Clicks,
+    permissions: Permissions,
+) -> Option<impl FnMut(Errand) + Send + 'static> {
+    permissions.tell(NotificationPermission::Unknown);
     let shown = Shown::default();
     let mut session = None;
     Some(move |errand| {
         let done = match errand {
-            Errand::AskPermission => return,
+            Errand::AskPermission | Errand::LookUpPermission => return,
             Errand::Show(notification) => connected(&mut session, &shown, &clicks)
                 .and_then(|session| show(session, &shown, &notification)),
             Errand::Withdraw(tag) => connected(&mut session, &shown, &clicks)
@@ -78,6 +90,44 @@ pub fn listen(clicks: Clicks) -> Option<impl FnMut(Errand) + Send + 'static> {
             went_wrong(&error);
         }
     })
+}
+
+pub fn has_settings() -> bool {
+    settings().is_some()
+}
+
+pub fn open_settings() {
+    let Some((program, page)) = settings() else {
+        return;
+    };
+    let opened = thread::Builder::new().name("notification-settings".into());
+    let opened = opened.spawn(move || {
+        if let Err(error) = Command::new(program).args(page).status() {
+            went_wrong(&error);
+        }
+    });
+    if let Err(error) = opened {
+        went_wrong(&error);
+    }
+}
+
+type Settings = (&'static str, &'static [&'static str]);
+
+fn settings() -> Option<Settings> {
+    static FOUND: OnceLock<Option<Settings>> = OnceLock::new();
+    *FOUND.get_or_init(find_settings)
+}
+
+fn find_settings() -> Option<Settings> {
+    let running = env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let folders = env::var_os("PATH")?;
+    let is_here =
+        |program: &str| env::split_paths(&folders).any(|folder| folder.join(program).is_file());
+    let mut known = SETTINGS.into_iter();
+    let (_, program, page) = known.find(|(desktop, program, _)| {
+        running.split(':').any(|name| name == *desktop) && is_here(program)
+    })?;
+    Some((program, page))
 }
 
 fn connected<'a>(

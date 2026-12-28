@@ -56,7 +56,9 @@ pub use language::{Language, LanguageChoice};
 pub use message::{
     Code, Notice, Row, RowContent, RowId, StepResult, Steps, ToolStep, UserSaid, images,
 };
-pub use notifications::{HostNotifications, Notification, NotificationKind, NotificationTag};
+pub use notifications::{
+    HostNotifications, Notification, NotificationKind, NotificationPermission, NotificationTag,
+};
 pub use only_one::{AlreadyOpen, OnlyOne, OpenedAgain};
 pub use outbox::{
     Blocked, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus, StopTold, Stopping,
