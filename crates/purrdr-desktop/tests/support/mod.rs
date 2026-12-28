@@ -80,6 +80,7 @@ struct Noticed {
     clicked_before: Option<NotificationTag>,
     asked: usize,
     shown: Vec<Notification>,
+    withdrawn: Vec<NotificationTag>,
 }
 
 impl Notices {
@@ -95,6 +96,10 @@ impl Notices {
 
     pub fn shown(&self) -> Vec<Notification> {
         self.0.borrow().shown.clone()
+    }
+
+    pub fn withdrawn(&self) -> Vec<NotificationTag> {
+        self.0.borrow().withdrawn.clone()
     }
 
     pub fn click(&self, tag: &NotificationTag) {
@@ -121,6 +126,10 @@ impl Notifier for Notices {
 
     fn show(&self, notification: &Notification) {
         self.0.borrow_mut().shown.push(notification.clone());
+    }
+
+    fn withdraw(&self, tag: &NotificationTag) {
+        self.0.borrow_mut().withdrawn.push(tag.clone());
     }
 }
 

@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 use crate::host_book::Hosts;
-use crate::requests::{ChatPlace, Need, Requests};
+use crate::requests::{ChatPlace, Need, Requests, Waits};
 use crate::{Chat, ChatKey, HostId, Language, State, Text};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -50,6 +50,7 @@ pub(crate) struct Notifications {
     with_requests: HashSet<HostId>,
     with_chats: HashSet<HostId>,
     known: HashSet<(ChatPlace, Need)>,
+    known_before_break: HashSet<ChatPlace>,
     told: Vec<Notification>,
 }
 
@@ -62,6 +63,14 @@ impl Notifications {
         if self.with_requests.insert(host.clone()) {
             self.knows(host, requests, |need| *need != Need::Unexplained);
         }
+    }
+
+    pub fn line_broke(&mut self, host: &HostId) {
+        let known = self.known.iter();
+        let unexplained = known
+            .filter(|(place, need)| place.host == *host && *need == Need::Unexplained)
+            .map(|(place, _)| place.clone());
+        self.known_before_break.extend(unexplained);
     }
 
     pub fn starts_with_chats(&mut self, host: &HostId, requests: &Requests) {
@@ -77,17 +86,38 @@ impl Notifications {
             .extend(waiting.map(|waits| (waits.place, waits.need)));
     }
 
+    pub fn take_back(&mut self, chat: &ChatKey) {
+        let tag = NotificationTag::of(chat);
+        self.told.retain(|told| told.tag != tag);
+    }
+
     pub fn keep(&mut self, hosts: &Hosts, requests: &Requests, state: &State) {
+        let waiting: Vec<_> = requests.waits().collect();
+        let still_waits = |chat: &ChatKey| {
+            let waits_there = |waits: &Waits| waits.is_current && hosts.is_at(chat, &waits.place);
+            waiting.iter().any(waits_there)
+        };
+        self.told.retain(|told| {
+            let is_current = |chat: ChatKey| {
+                let is_kept = hosts.connections(chat.host()).is_some();
+                is_kept && still_waits(&chat) && !state.is_looked_at(&chat)
+            };
+            state.notifies && told.tag.chat().is_some_and(is_current)
+        });
         let known = std::mem::take(&mut self.known);
-        for waits in requests.waits() {
+        for waits in waiting {
             let place = &waits.place;
+            let is_sure = waits.is_current && waits.is_up_to_date;
+            let may_tell = is_sure && hosts.is_connected(&place.host);
             let chat = state.chats().iter();
             let chat = chat
-                .filter(|_| waits.is_settled && hosts.is_connected(&place.host))
+                .filter(|_| may_tell)
                 .find(|chat| hosts.is_at(&chat.key, place));
             let same_wait = (waits.place.clone(), Need::Unexplained);
+            let is_same_wait =
+                known.contains(&same_wait) && !self.known_before_break.contains(place);
             let waits = (waits.place, waits.need);
-            let was_known = known.contains(&waits) || known.contains(&same_wait);
+            let was_known = known.contains(&waits) || is_same_wait;
             if was_known || chat.is_some() {
                 self.known.insert(waits);
             }
@@ -99,14 +129,16 @@ impl Notifications {
                 self.tell(chat, state.language);
             }
         }
+        let known = &self.known;
+        self.known_before_break
+            .retain(|place| known.contains(&(place.clone(), Need::Unexplained)));
     }
 
     fn tell(&mut self, chat: &Chat, language: Language) {
         self.last += 1;
-        let tag = NotificationTag::of(&chat.key);
-        self.told.retain(|told| told.tag != tag);
+        self.take_back(&chat.key);
         self.told.push(Notification {
-            tag,
+            tag: NotificationTag::of(&chat.key),
             number: self.last,
             title: chat.name.clone(),
             body: format!(
