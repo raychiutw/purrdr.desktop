@@ -84,6 +84,7 @@ pub enum Action {
     TryHostAgain(HostId),
     SearchChats(Typed),
     TogglePin(ChatKey),
+    ToggleMute(ChatKey),
     OpenChat(ChatKey),
     OpenSelectedChat,
     MoveSelection(Step),
@@ -133,6 +134,7 @@ pub struct State {
     chats: Vec<Chat>,
     search: Typed,
     pinned: Vec<ChatKey>,
+    muted: Vec<ChatKey>,
     selected: Option<ChatKey>,
     conversation: Conversation,
     guide_behind: bool,
@@ -196,6 +198,10 @@ impl State {
 
     pub fn is_pinned(&self, chat: &ChatKey) -> bool {
         self.pinned.contains(chat)
+    }
+
+    pub fn is_muted(&self, chat: &ChatKey) -> bool {
+        self.muted.contains(chat)
     }
 
     pub fn is_selected(&self, chat: &ChatKey) -> bool {
@@ -270,6 +276,7 @@ impl State {
             knows_about_tray: self.knows_about_tray,
             hosts: hosts.shown().iter().map(SavedHost::from).collect(),
             pinned_chats: self.pinned.clone(),
+            muted_chats: self.muted.clone(),
             open_chat: self.selected.clone(),
             place: self.conversation.place.clone(),
         }
@@ -366,6 +373,7 @@ impl Desktop {
             chats: Vec::new(),
             search: Typed::default(),
             pinned: settings.pinned_chats,
+            muted: settings.muted_chats,
             selected: settings.open_chat.clone(),
             conversation: Conversation::of(None, settings.place),
             guide_behind: false,
@@ -575,12 +583,16 @@ impl Desktop {
             }
             Action::SearchChats(typed) => self.state.search = typed,
             Action::TogglePin(chat) => {
-                let pinned = &mut self.state.pinned;
-                match pinned.iter().position(|pin| *pin == chat) {
-                    Some(index) => drop(pinned.remove(index)),
-                    None if self.hosts.has(chat.host()) => pinned.push(chat),
-                    None => {}
+                let is_known = self.hosts.has(chat.host());
+                toggle(&mut self.state.pinned, chat, is_known);
+            }
+            Action::ToggleMute(chat) => {
+                let is_known = self.hosts.has(chat.host());
+                if self.state.is_muted(&chat) {
+                    let (hosts, requests) = (&self.hosts, &self.requests);
+                    self.notifications.unmuted(&chat, hosts, requests);
                 }
+                toggle(&mut self.state.muted, chat, is_known);
             }
             Action::OpenChat(chat) => {
                 if !self.hosts.is_closed(&chat) {
@@ -753,6 +765,7 @@ impl Desktop {
         self.requests.forget(&host.id);
         self.outboxes.retain(|chat, _| chat.host != host.id);
         self.state.pinned.retain(|chat| chat.host != host.id);
+        self.state.muted.retain(|chat| chat.host != host.id);
         let selected = self.state.selected.take();
         self.state.selected = selected.filter(|chat| chat.host != host.id);
         self.show_chats();
@@ -1302,4 +1315,12 @@ fn known_methods(host: &Host) -> impl Iterator<Item = KnownMethod> {
         key: SignInKey::of(&host.id, method),
         service: host.service.clone(),
     })
+}
+
+fn toggle(chats: &mut Vec<ChatKey>, chat: ChatKey, may_add: bool) {
+    match chats.iter().position(|kept| *kept == chat) {
+        Some(index) => drop(chats.remove(index)),
+        None if may_add => chats.push(chat),
+        None => {}
+    }
 }

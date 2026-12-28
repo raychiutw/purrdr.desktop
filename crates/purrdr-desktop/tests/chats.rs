@@ -110,6 +110,23 @@ fn a_chat_can_be_pinned_and_unpinned(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_muted_chat_says_so_in_the_list_and_among_the_pinned(cx: &mut TestAppContext) {
+    const MUTED: &str = "Old branches, Idle, Muted, Studio Mac · catalog";
+    let mut screen = with_chats(cx);
+    let main = screen.main;
+    screen.right_click_label(main, BRANCHES);
+    screen.click_label(main, "Mute");
+    assert!(!screen.shows(main, BRANCHES));
+    assert_eq!(screen.times_read(main, MUTED), 1);
+    screen.right_click_label(main, MUTED);
+    screen.click_label(main, "Pin");
+    assert_eq!(screen.times_read(main, MUTED), 1);
+    screen.right_click_label(main, MUTED);
+    screen.click_label(main, "Unmute");
+    assert!(screen.shows(main, BRANCHES));
+}
+
+#[gpui_kit::test]
 fn a_troubled_host_says_why_and_can_be_tried_again(cx: &mut TestAppContext) {
     let mut screen = with_chats(cx);
     let main = screen.main;

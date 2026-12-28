@@ -5,6 +5,7 @@ use purrdr_desktop::Assets;
 fn the_paw_and_every_icon_on_screen_can_be_loaded() {
     for path in [
         "purrdr/paw.svg",
+        "icons/bell-off.svg",
         "icons/contrast.svg",
         "icons/monitor.svg",
         "icons/terminal.svg",
