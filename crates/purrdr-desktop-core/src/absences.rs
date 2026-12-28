@@ -42,7 +42,7 @@ pub(crate) struct Absences {
 enum Absence {
     Counting(Count),
     Long,
-    Returning(Count),
+    Returning { count: Count, was_long: bool },
 }
 
 struct Count {
@@ -57,25 +57,31 @@ impl Absences {
             self.away.remove(host);
             return None;
         }
-        if matches!(self.away.get(host), Some(Absence::Returning(_))) {
+        let was = self.away.get(host);
+        if matches!(was, Some(Absence::Returning { .. })) {
             return None;
         }
+        let was_long = matches!(was, Some(Absence::Long));
         let (count, work) = self.count(host, Lasting::Back);
-        self.away.insert(host.clone(), Absence::Returning(count));
+        let returning = Absence::Returning { count, was_long };
+        self.away.insert(host.clone(), returning);
         Some(work)
     }
 
     pub fn went_away(&mut self, host: &HostId) -> Option<Work> {
-        match self.away.get_mut(host) {
-            Some(absence @ Absence::Returning(_)) => *absence = Absence::Long,
-            None if self.met.contains(host) => {
+        match self.away.get(host) {
+            Some(Absence::Returning { was_long: true, .. }) => {
+                self.away.insert(host.clone(), Absence::Long);
+                None
+            }
+            Some(Absence::Counting(_) | Absence::Long) => None,
+            None if !self.met.contains(host) => None,
+            None | Some(Absence::Returning { .. }) => {
                 let (count, work) = self.count(host, Lasting::Away);
                 self.away.insert(host.clone(), Absence::Counting(count));
-                return Some(work);
+                Some(work)
             }
-            _ => {}
         }
-        None
     }
 
     pub fn answered(&mut self, host: &HostId) {
@@ -98,7 +104,7 @@ impl Absences {
             Absence::Counting(count) if count.number == counted.number => {
                 self.away.insert(host.clone(), Absence::Long);
             }
-            Absence::Returning(count) if count.number == counted.number => {
+            Absence::Returning { count, .. } if count.number == counted.number => {
                 self.away.remove(host);
                 self.told.remove(host);
             }
@@ -115,7 +121,7 @@ impl Absences {
             number,
             lasting,
         };
-        let work = Work::Count(to_count, hold.held());
+        let work = Work::CountAbsence(to_count, hold.held());
         let count = Count {
             number,
             _stops_when_dropped: hold,
@@ -127,20 +133,20 @@ impl Absences {
 impl ToCount {
     pub async fn run(self, clock: Clock, reporter: Reporter) {
         match self.lasting {
-            Lasting::Away => too_long(&clock).await,
-            Lasting::Back => sleep(SETTLING).await,
+            Lasting::Away => awake_for(TOO_LONG, MINUTE, &clock).await,
+            Lasting::Back => awake_for(1, SETTLING, &clock).await,
         }
-        reporter.report(Event::Counted(self));
+        reporter.report(Event::AbsenceCounted(self));
     }
 }
 
-async fn too_long(clock: &Clock) {
-    let mut minutes = 0;
-    while minutes < TOO_LONG {
+async fn awake_for(times: u32, step: Duration, clock: &Clock) {
+    let mut counted = 0;
+    while counted < times {
         let start = clock();
-        sleep(MINUTE).await;
+        sleep(step).await;
         let passed = clock().duration_since(start).unwrap_or_default();
-        let has_slept = passed >= MINUTE * 2;
-        minutes = if has_slept { 0 } else { minutes + 1 };
+        let has_slept = passed >= step * 2;
+        counted = if has_slept { 0 } else { counted + 1 };
     }
 }

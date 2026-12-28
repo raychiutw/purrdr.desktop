@@ -734,7 +734,7 @@ impl Desktop {
                 self.requests.heard(news);
                 self.show_chats();
             }
-            Event::Counted(counted) => {
+            Event::AbsenceCounted(counted) => {
                 self.notifications
                     .counted(&counted, &self.hosts, &self.state);
             }
