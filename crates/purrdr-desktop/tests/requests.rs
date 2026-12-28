@@ -3,10 +3,10 @@ mod support;
 use std::time::Duration;
 
 use gpui_kit::component::input::InputState;
-use gpui_kit::test::TestInput;
+use gpui_kit::test::{TestInput, TestWindowExt};
 use gpui_kit::{
     App, ElementInputHandler, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext,
-    VisualTestContext, px,
+    VisualTestContext, Window, px, size,
 };
 use purrdr_desktop::request_input;
 use purrdr_desktop_testing::{
@@ -523,4 +523,184 @@ fn a_kind_of_request_purrdr_does_not_know_opens_the_terminal(cx: &mut TestAppCon
     }
     click(&mut screen, "Open Terminal");
     assert!(screen.computer.host.terminal().is_open());
+}
+
+fn times_read(screen: &mut Screen, wanted: &str) -> usize {
+    screen.times_read(screen.main, wanted)
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_the_warning_on_every_risky_choice(cx: &mut TestAppContext) {
+    let mut request = command("a", "ls");
+    let options = [(0, "session"), (1, "projectSettings")].map(|(index, destination)| {
+        let suggestion =
+            json!({"type": "setMode", "mode": "bypassPermissions", "destination": destination});
+        json!({"index": index, "suggestion_json": suggestion.to_string()})
+    });
+    request["permission"]["options"] = json!(options);
+    let mut screen = asked(cx, request);
+    assert_eq!(times_read(&mut screen, "Be careful with this choice."), 2);
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_the_same_description_on_every_choice(cx: &mut TestAppContext) {
+    let mut request = from_screen(&json!({"content": ["ls"]}));
+    let options = [(0, "Run here"), (1, "Run in a copy")].map(|(index, label)| {
+        json!({
+            "index": index, "suggestion_json": "{}", "label": label,
+            "semantic": "other", "description": "Only this time",
+        })
+    });
+    request["permission"]["options"] = json!(options);
+    let mut screen = asked(cx, request);
+    assert_eq!(times_read(&mut screen, "Only this time"), 2);
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_the_same_option_under_every_question(cx: &mut TestAppContext) {
+    let options = json!([{"label": "Yes"}, {"label": "No"}]);
+    let mut request = questions(
+        "q",
+        "t1",
+        json!([
+            {"question": "Keep the logs?", "multi_select": false, "options": options},
+            {"question": "Keep the cache?", "multi_select": false, "options": options},
+        ]),
+    );
+    request["question"]["terminal_only"] = true.into();
+    let mut screen = asked(cx, request);
+    assert_eq!(times_read(&mut screen, "• Yes"), 2);
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_a_title_that_repeats_its_question(cx: &mut TestAppContext) {
+    let question = json!([{
+        "question": "Continue?", "header": "Continue?", "multi_select": false,
+        "options": [{"label": "Yes"}],
+    }]);
+    let mut screen = asked(cx, questions("q", "t1", question));
+    assert_eq!(times_read(&mut screen, "Continue?"), 2);
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_every_part_of_a_request_from_the_screen(cx: &mut TestAppContext) {
+    let says = json!({
+        "question": "Proceed?", "summary": "Proceed?", "note": "Proceed?", "content": ["ls"],
+    });
+    let mut screen = asked(cx, from_screen(&says));
+    assert_eq!(times_read(&mut screen, "Proceed?"), 3);
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_hears_that_both_the_command_and_the_choices_scroll(cx: &mut TestAppContext) {
+    let long: String = (0..60).map(|line| format!("echo {line}\n")).collect();
+    let mut request = command("a", &long);
+    let options = (0..12).map(|index| {
+        let rules = json!([{"toolName": "Bash", "ruleContent": format!("ls {index}")}]);
+        let suggestion = json!({
+            "type": "addRules", "behavior": "allow", "destination": "session", "rules": rules,
+        });
+        json!({"index": index, "suggestion_json": suggestion.to_string()})
+    });
+    request["permission"]["options"] = options.collect();
+    let mut screen = with_chats(cx);
+    let tall = size(px(1080.), px(900.));
+    screen.cx.simulate_window_resize(screen.main, tall);
+    arrives(&mut screen, request);
+    look(&mut screen);
+    assert_eq!(times_read(&mut screen, "Scroll to see all of it."), 2);
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_a_rule_that_is_listed_twice(cx: &mut TestAppContext) {
+    let rule = json!({"toolName": "Bash", "ruleContent": "ls"});
+    let suggestion = json!({
+        "type": "addRules", "behavior": "allow", "destination": "session", "rules": [rule, rule],
+    });
+    let mut request = command("a", "ls");
+    request["permission"]["options"] =
+        json!([{"index": 0, "suggestion_json": suggestion.to_string()}]);
+    let mut screen = asked(cx, request);
+    let told = "In this chat, Bash won't ask again for: ls";
+    assert_eq!(times_read(&mut screen, told), 2);
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_a_preview_that_repeats_the_description(cx: &mut TestAppContext) {
+    let question = json!([{
+        "question": "Which one?", "multi_select": false,
+        "options": [{"label": "A", "description": "Same", "preview": "Same"}],
+    }]);
+    let mut screen = asked(cx, questions("q", "t1", question));
+    assert_eq!(times_read(&mut screen, "Same"), 2);
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_a_question_titled_like_its_hint(cx: &mut TestAppContext) {
+    let question = json!([{
+        "header": "You can pick more than one.", "question": "Which fruits?",
+        "multi_select": true, "options": [{"label": "Apple"}, {"label": "Banana"}],
+    }]);
+    let mut screen = asked(cx, questions("q", "t1", question));
+    let hint = "You can pick more than one.";
+    assert_eq!(times_read(&mut screen, hint), 2);
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_options_with_the_same_name(cx: &mut TestAppContext) {
+    let question = json!([{
+        "question": "Which one?", "multi_select": false,
+        "options": [{"label": "A"}, {"label": "A"}],
+    }]);
+    let mut request = questions("q", "t1", question);
+    request["question"]["terminal_only"] = true.into();
+    let mut screen = asked(cx, request);
+    assert_eq!(times_read(&mut screen, "• A"), 2);
+}
+
+fn each_opens_the_terminal(screen: &mut Screen) {
+    let main = screen.main;
+    let find = |window: &mut Window| window.find_all("request-open-terminal");
+    assert_eq!(times_read(screen, "Open Terminal"), 2);
+    for index in 0..2 {
+        assert!(!screen.computer.host.terminal().is_open());
+        let button = screen.step(main, |window, _| find(window).remove(index));
+        screen.step(main, |window, cx| {
+            let place = button.bounds().center();
+            window.drag(place, place, cx);
+        });
+        assert!(screen.computer.host.terminal().is_open(), "{index}");
+        screen.click(main, "show-conversation");
+    }
+}
+
+#[gpui_kit::test]
+fn a_notice_and_a_question_for_the_terminal_each_open_it(cx: &mut TestAppContext) {
+    let mut screen = asked(cx, command("a", "ls"));
+    requests(&screen).closes("a", "timeout");
+    look(&mut screen);
+    let mut question = questions("q", "t1", two_questions());
+    question["question"]["terminal_only"] = true.into();
+    arrives(&mut screen, question);
+    look(&mut screen);
+    each_opens_the_terminal(&mut screen);
+}
+
+#[gpui_kit::test]
+fn a_notice_and_a_chat_that_still_waits_each_open_the_terminal(cx: &mut TestAppContext) {
+    let mut screen = asked(cx, command("a", "ls"));
+    requests(&screen).closes("a", "timeout");
+    let host = &screen.computer.host;
+    host.shows([FakeChat::new("t1", "Refund retries").status("blocked")]);
+    look(&mut screen);
+    screen.computer.wait(Duration::from_secs(6));
+    screen.settle();
+    each_opens_the_terminal(&mut screen);
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_a_tool_named_like_what_is_said_about_it(cx: &mut TestAppContext) {
+    let unsaid = "The host didn't say what this will do. To allow it, open the terminal.";
+    let mut screen = asked(cx, screen_approval("a", "t1", unsaid, &json!({})));
+    assert_eq!(times_read(&mut screen, unsaid), 2);
 }

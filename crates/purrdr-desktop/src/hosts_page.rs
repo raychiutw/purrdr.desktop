@@ -8,7 +8,7 @@ use purrdr_desktop_core::{Action, Desktop, Host, HostId, HostStatus, Text, Token
 
 use crate::host_status::told;
 use crate::parts::{
-    Words, ask_to_remove, card, left_on_host, note, paragraph, text_button, try_again,
+    Words, ask_to_remove, card, left_on_host, note, paragraph, set_apart, text_button, try_again,
 };
 use crate::{app, backup, connections_page, layout, theme};
 
@@ -107,7 +107,7 @@ impl HostsPage {
                 .flex_1()
                 .min_w_0()
                 .gap(layout::TIGHT_GAP)
-                .child(paragraph(&host.name))
+                .child(set_apart("host-name", paragraph(&host.name)))
                 .child(note(&backup::status(host, words), cx)),
         )
         .when(backup::can_retry(host), |row| {
@@ -164,6 +164,7 @@ impl Render for HostsPage {
                     })
                     .children(hosts.map(|(index, host)| {
                         v_flex()
+                            .id(("host", index))
                             .w_full()
                             .when(index > 0, |shown| {
                                 shown.border_t_1().border_color(cx.theme().border)
