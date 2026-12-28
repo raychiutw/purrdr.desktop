@@ -60,3 +60,29 @@ fn light_uses_only_the_palette_and_app_green(cx: &mut TestAppContext) {
 fn dark_uses_only_the_palette_and_app_green(cx: &mut TestAppContext) {
     check(AppearanceChoice::Dark, PaletteMode::Dark, cx);
 }
+
+fn contrast(one: Hsla, other: Hsla) -> f32 {
+    let luminance = |color: Hsla| {
+        let Rgba { r, g, b, .. } = color.into();
+        let [r, g, b] = [r, g, b].map(|part| {
+            if part <= 0.04045 {
+                part / 12.92
+            } else {
+                ((part + 0.055) / 1.055).powf(2.4)
+            }
+        });
+        0.2126 * r + 0.7152 * g + 0.0722 * b
+    };
+    let (one, other) = (luminance(one), luminance(other));
+    (one.max(other) + 0.05) / (one.min(other) + 0.05)
+}
+
+#[gpui_kit::test]
+fn a_switch_that_is_off_can_be_seen_on_its_card(cx: &mut TestAppContext) {
+    for appearance in [AppearanceChoice::Light, AppearanceChoice::Dark] {
+        start_with(appearance, cx);
+        let colors = cx.update(|cx| cx.theme().colors);
+        assert!(contrast(colors.switch, colors.group_box) > 1.5);
+        assert!(contrast(colors.switch_thumb, colors.switch) > 1.5);
+    }
+}

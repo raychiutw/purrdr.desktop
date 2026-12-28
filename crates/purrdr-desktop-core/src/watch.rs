@@ -10,6 +10,7 @@ use purrdr_relay_client::{
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::{Instant, sleep, sleep_until};
 
+use crate::adding::is_another_host;
 use crate::cause::{Cause, HerdrTrouble, LineTrouble};
 use crate::connections::SignInKey;
 use crate::conversation::Change;
@@ -120,7 +121,7 @@ impl Reach {
         let mut wait = FIRST_RETRY;
         loop {
             let connecting = self.client.connect(&credentials);
-            let cause = match teller.while_waiting(&mut tells_at, connecting).await {
+            let trouble = match teller.while_waiting(&mut tells_at, connecting).await {
                 Ok(connection) => {
                     wait = FIRST_RETRY;
                     let connection = Arc::new(connection);
@@ -134,9 +135,8 @@ impl Reach {
                     tells_at = Instant::now() + PATIENCE;
                     ended
                 }
-                Err(error) => error.into(),
+                Err(error) => HostTrouble::from(Cause::from(error)),
             };
-            let trouble = HostTrouble::from(cause);
             teller.tell(News::Ended(trouble));
             if !trouble.may_pass() {
                 return;
@@ -181,13 +181,14 @@ async fn next(
     }
 }
 
-async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Cause {
+async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> HostTrouble {
     while let Ok(asked) = desk.asked.try_recv() {
         if let ToRead::Read(wanted) = asked {
             desk.wanted = wanted;
         }
     }
     let mut reading = Reading::start(connection, desk.wanted.as_ref());
+    let service = connection.host_id().map(HostServiceId::new);
     let mut statuses = connection.status();
     let mut chats = connection.watch_chats();
     let mut requests = connection.requests();
@@ -206,6 +207,10 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ca
             }
             status = statuses.next() => match status {
                 Some(ConnectionStatus::Connected) => {
+                    let answered = connection.host_id().map(HostServiceId::new);
+                    if is_another_host(service.as_ref(), answered.as_ref()) {
+                        return HostTrouble::IdentityChanged;
+                    }
                     lost = None;
                     tells_at = None;
                 }
@@ -213,8 +218,8 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ca
                     lost = Some(Cause::from(error));
                     tells_at = tells_at.or_else(|| Some(Instant::now() + PATIENCE));
                 }
-                Some(ConnectionStatus::Ended(error)) => return error.into(),
-                None => return Cause::Line(LineTrouble::Lost),
+                Some(ConnectionStatus::Ended(error)) => return Cause::from(error).into(),
+                None => return Cause::Line(LineTrouble::Lost).into(),
             },
             update = chats.next(), if listing => match update.map(|update| update.map_err(Cause::from)) {
                 Some(Ok(update)) => {
@@ -288,7 +293,7 @@ fn may_ask_again(cause: Cause) -> bool {
 impl HostTrouble {
     fn may_pass(self) -> bool {
         match self {
-            Self::Removed | Self::TooOld | Self::DifferentHost => false,
+            Self::Removed | Self::TooOld | Self::DifferentHost | Self::IdentityChanged => false,
             Self::Ssh(trouble) => {
                 matches!(trouble, SshTrouble::Unreachable | SshTrouble::NotInstalled)
             }

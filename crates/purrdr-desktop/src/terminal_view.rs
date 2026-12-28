@@ -18,7 +18,7 @@ use purrdr_desktop_core::{
     TerminalKey, TerminalSize, TerminalStatus, Text, Token,
 };
 
-use crate::host_status::told;
+use crate::host_status::{Told, told, told_about};
 use crate::keys::{CopyText, PasteText};
 use crate::parts::{Words, note, paragraph, try_again};
 use crate::system::habits;
@@ -370,8 +370,9 @@ impl TerminalView {
         let Content::Chat(chat) = state.content() else {
             return None;
         };
-        let explained = |status| {
-            let told = told(status);
+        let mut hosts = state.hosts.iter();
+        let host = hosts.find(|host| &host.id == chat.key.host());
+        let explained = |told: Told| {
             let hint = told.hint.map(|hint| words.about(hint, &chat.host));
             Bar {
                 lines: hint
@@ -390,7 +391,9 @@ impl TerminalView {
                     TerminalEnd::Exited => says(Text::TerminalExited),
                     TerminalEnd::Interrupted => says(Text::TerminalInterrupted),
                     TerminalEnd::Unknown => says(Text::TerminalEnded),
-                    TerminalEnd::NotOpened(trouble) => explained(HostStatus::Troubled(trouble)),
+                    TerminalEnd::NotOpened(trouble) => {
+                        explained(told_about(HostStatus::Troubled(trouble)))
+                    }
                 };
                 let (id, label, action) = if end.is_someone_else() {
                     ("take-over", Text::UseItHere, Action::TakeOverTerminal)
@@ -412,19 +415,16 @@ impl TerminalView {
             }
             TerminalStatus::Reconnecting => Some(says(Text::TerminalReconnecting)),
             TerminalStatus::ReadOnly => Some(says(Text::TerminalReadOnly)),
-            TerminalStatus::Connecting => {
-                let host = state.hosts.iter().find(|host| &host.id == chat.key.host());
-                match host {
-                    Some(host) if told(host.status).troubled => Some(Bar {
-                        button: told(host.status)
-                            .can_retry
-                            .then(|| try_again("try-terminal-host", host, words, cx)),
-                        ..explained(host.status)
-                    }),
-                    _ if state.terminal_is_read_only() => Some(says(Text::TerminalReadOnly)),
-                    _ => None,
-                }
-            }
+            TerminalStatus::Connecting => match host {
+                Some(host) if told(host).troubled => Some(Bar {
+                    button: told(host)
+                        .can_retry
+                        .then(|| try_again("try-terminal-host", host, words, cx)),
+                    ..explained(told(host))
+                }),
+                _ if state.terminal_is_read_only() => Some(says(Text::TerminalReadOnly)),
+                _ => None,
+            },
             TerminalStatus::Open => None,
         }
     }

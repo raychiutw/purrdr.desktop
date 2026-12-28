@@ -1,7 +1,7 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, FontWeight, Role, SharedString, Subscription, Window,
@@ -16,8 +16,8 @@ use crate::add_ssh::{self, AddSsh};
 use crate::enter_address::{EnterAddress, confirm_fingerprint, other_ways};
 use crate::host_status::{method, told};
 use crate::parts::{
-    Command, HTTPS_STATUS, PAIR, START, UPDATE, Words, heading, labelled, note, notices, paragraph,
-    paw, try_again, warning,
+    Command, HTTPS_STATUS, PAIR, START, UPDATE, Words, continue_button, heading, labelled, note,
+    notices, paragraph, paw, try_again, warning,
 };
 use crate::{app, layout, theme, this_computer};
 
@@ -259,15 +259,7 @@ impl AddHost {
                     .gap(layout::GAP)
                     .child(cancel(words))
                     .child(
-                        Button::new("pair-host")
-                            .primary()
-                            .label(words.get(Text::Continue))
-                            .when(empty, |button| {
-                                button
-                                    .bg(theme::color(Token::DisabledFill, cx))
-                                    .text_color(cx.theme().muted_foreground)
-                            })
-                            .disabled(empty)
+                        continue_button("pair-host", empty, words, cx)
                             .on_click(cx.listener(|this, _, _, cx| this.go_on(cx))),
                     ),
             )
@@ -385,7 +377,7 @@ fn hint(text: Text, words: &Words, cx: &App) -> Div {
 }
 
 fn waiting_for(host: &Host, words: &Words, cx: &App) -> Div {
-    let told = told(host.status);
+    let told = told(host);
     let text = match host.status {
         HostStatus::Connecting | HostStatus::Connected => Text::LoadingChats,
         _ => told.help,
@@ -619,6 +611,7 @@ fn explain(failure: PairingFailure) -> (Text, Text) {
         Denied => (Text::PairingDenied, Text::PairingDeniedNext),
         NoApprover => (Text::NoApprover, Text::NoApproverNext),
         DifferentHost => (Text::DifferentHost, Text::DifferentHostNext),
+        StoppedHalfway => (Text::HostNotTrusted, Text::StoppedHalfwayNext),
         HostTooOld => (Text::HostTooOld, Text::HostTooOldNext),
         HostOffline => (Text::HostOffline, Text::HostOfflineNext),
         HostNotRunning => (Text::HostNotRunning, Text::HostNotRunningNext),

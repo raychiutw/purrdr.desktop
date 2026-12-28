@@ -348,3 +348,50 @@ fn which_host_service_it_is_stays_written_down() {
     running.apply(Action::ResizeSidebar(333.));
     assert_eq!(written(&running)["hosts"], settings["hosts"]);
 }
+
+#[test]
+fn a_relay_that_no_longer_signs_in_is_replaced_and_a_working_one_is_asked_about() {
+    type Breaks = fn(&Running);
+    let cases: [(&str, Breaks, bool); 4] = [
+        ("還能用", |_| {}, false),
+        (
+            "遺失",
+            |running| running.computer.secrets.forget_all(),
+            true,
+        ),
+        (
+            "讀不懂",
+            |running| {
+                let secrets = &running.computer.secrets;
+                secrets.put(&secrets.names()[0], "?");
+            },
+            true,
+        ),
+        (
+            "主機已移除",
+            |running| running.computer.host.removes_every_device(),
+            true,
+        ),
+    ];
+    for (name, breaks, is_replaced) in cases {
+        let computer = Computer::new();
+        computer.host.identifies_as("studio");
+        let mut running = Running::on(computer);
+        let host = running.computer.host.clone();
+        let id = running.add(&host, "Studio Mac");
+        breaks(&running);
+        let mut running = running.reopen();
+        let moved = running.computer.another_host();
+        moved.identifies_as("studio");
+        running.pair_with(&moved.link());
+        moved.approve();
+        running.settle();
+        let replaced = running.adding() == Some(&AddingHost::AlreadyHere(id));
+        assert_eq!(replaced, is_replaced, "{name}");
+        let asked = matches!(running.adding(), Some(AddingHost::SameHost { .. }));
+        assert_eq!(asked, !is_replaced, "{name}");
+        assert_eq!(running.state().hosts.len(), 1, "{name}");
+        assert_eq!(running.state().hosts[0].connections.all().len(), 1);
+        assert_eq!(running.status(), HostStatus::Connected, "{name}");
+    }
+}

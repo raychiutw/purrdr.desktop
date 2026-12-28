@@ -18,8 +18,8 @@ use purrdr_desktop_core::{
 use crate::host_status::{help, method, told};
 use crate::keys::{MoveDown, MoveUp};
 use crate::parts::{
-    Words, ask_to_remove, card, heading, left_on_host, note, paragraph, text_button, try_again,
-    warning,
+    Words, ask_to_remove, bordered_card, card, heading, left_on_host, note, paragraph, text_button,
+    try_again, warning,
 };
 use crate::system::habits;
 use crate::{app, backup, layout, theme};
@@ -37,14 +37,10 @@ struct DraggedName(SharedString);
 
 impl Render for DraggedName {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        bordered_card(cx)
+            .w_auto()
             .max_w(layout::DIALOG_WIDTH)
-            .px(layout::CARD_INSET)
             .py(layout::GAP)
-            .rounded(layout::CARD_RADIUS)
-            .border_1()
-            .border_color(cx.theme().border)
-            .bg(cx.theme().group_box)
             .text_size(layout::BODY_TEXT)
             .text_color(cx.theme().foreground)
             .child(self.0.clone())
@@ -87,7 +83,7 @@ pub fn summary(index: usize, host: &Host, words: &Words, cx: &App) -> Button {
 }
 
 pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
-    let told = told(host.status);
+    let told = told(host);
     let methods = host.connections.all();
     let is_settled = !matches!(host.status, HostStatus::Removing | HostStatus::NotRemoved);
     let not_saved = state.connections_not_saved.as_ref() == Some(&host.id);

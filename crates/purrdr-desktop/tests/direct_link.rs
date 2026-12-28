@@ -113,3 +113,14 @@ fn failures_without_a_relay_do_not_mention_one(cx: &mut TestAppContext) {
     assert!(screen.shows(main, "The Host Service Isn't Running"));
     assert!(screen.shows(main, "purrdr install --yes"));
 }
+
+#[gpui_kit::test]
+fn quitting_while_waiting_for_approval_withdraws_the_request(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_on(reachable(), cx);
+    pair(&mut screen);
+    let host = screen.computer.host.clone();
+    assert!(host.is_waiting());
+    screen.cx.update(|cx| cx.shutdown());
+    screen.computer.wait(std::time::Duration::from_secs(3));
+    assert!(!host.is_waiting());
+}

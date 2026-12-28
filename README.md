@@ -6,7 +6,20 @@
 - Agent 需要你同意或有問題時,直接在對話裡允許、拒絕或回答。
 - 打開終端機操作主機。
 
-安裝 Purrdr 的電腦不需要另外裝別的東西;主機要先裝好 [purrdr.host](https://github.com/raychiutw/purrdr.host) 0.30.0 以上,並設定中繼服務。還不能做的事寫在 [CHANGELOG.md](CHANGELOG.md)。
+安裝 Purrdr 的電腦不需要另外裝別的東西;主機要先裝好 [purrdr.host](https://github.com/raychiutw/purrdr.host) 0.30.0 以上,直接連線需要更新的版本。各版本做得到與做不到的事寫在 [CHANGELOG.md](CHANGELOG.md)。
+
+## 連到主機的方式
+
+有一種能用就可以。同一台主機可以加入好幾種,再選要用哪一種。
+
+| 方式 | 什麼時候用 | 主機要準備什麼 |
+|---|---|---|
+| 這台電腦 | 主機就是安裝 Purrdr 的這台電腦 | 主機服務正在執行 |
+| HTTPS | 這台電腦連得到主機,例如在同一個網路 | 開啟 HTTPS 位址 |
+| SSH | 平常就用 `ssh` 和金鑰登入主機,不必輸入密碼 | 登入的使用者裝了主機服務 |
+| 中繼服務 | 兩邊不在同一個網路,也沒有別的方法連到 | 設定中繼服務 |
+
+打開 Purrdr 按「新增主機」,照畫面做。HTTPS 與中繼要在主機執行 `purrdr pair --computer`;主機說不認得這個指令時,先執行 `purrdr update`。
 
 ## 系統需求
 
@@ -145,10 +158,10 @@ UPDATE_SYNTAX_LICENSES=1 cargo test -p purrdr-desktop-core --test syntax_license
 - 畫面設計規則見 [DESIGN.md](DESIGN.md)。
 - 發出測試版前要在真的電腦上做的檢查見 [docs/manual-checks.md](docs/manual-checks.md)。
 
-設定檔的位置:macOS 是 `~/Library/Application Support/purrdr-desktop/settings.json`,Windows 是 `%APPDATA%\purrdr-desktop\settings.json`,Linux 是 `~/.config/purrdr-desktop/settings.json`。刪掉它就回到預設值,主機也要重新加入。讀不懂的設定檔會先在同一個資料夾留一份 `settings.damaged.json`。
+設定檔的位置:macOS 是 `~/Library/Application Support/purrdr-desktop/settings.json`,Windows 是 `%APPDATA%\purrdr-desktop\settings.json`,Linux 是 `~/.config/purrdr-desktop/settings.json`。刪掉它就回到預設值,主機也要重新加入。在 Purrdr 裡確認過的 SSH 主機指紋記在同一個資料夾的 `ssh_known_hosts`,不會改你自己的 `known_hosts`。讀不懂的設定檔會先在同一個資料夾留一份 `settings.damaged.json`。
 
 同一個設定資料夾同時只能開一個 Purrdr;再開一次會把已經開著的視窗帶到前面。同一個資料夾裡的 `purrdr.lock` 與 `purrdr.port` 就是用來做這件事,可以不用理會。
 
-主機的登入資料不在設定檔裡,只存在系統的密碼儲存區:macOS 鑰匙圈、Windows 認證管理員、Linux 的 Secret Service(例如 GNOME Keyring)。
+主機的登入資料不在設定檔裡,每一種連線方式各有一份,只存在系統的密碼儲存區:macOS 鑰匙圈、Windows 認證管理員、Linux 的 Secret Service(例如 GNOME Keyring)。
 
 連線與配對使用 [purrdr.host](https://github.com/raychiutw/purrdr.host) 的 `purrdr-relay-client`,版本以 commit 釘在根目錄 `Cargo.toml`。

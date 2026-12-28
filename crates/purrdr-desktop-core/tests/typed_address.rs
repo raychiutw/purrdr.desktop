@@ -104,7 +104,7 @@ fn a_key_that_changes_after_it_was_confirmed_gets_no_code() {
     pair_at(&mut running, HOME, CODE);
     running.computer.host.changes_its_key();
     running.apply(Action::ConfirmFingerprint);
-    assert_eq!(running.failure(), PairingFailure::DifferentHost);
+    assert_eq!(running.failure(), PairingFailure::StoppedHalfway);
     assert!(!got_the_code(&running));
 }
 

@@ -1,5 +1,7 @@
 mod support;
 
+use std::sync::atomic::Ordering::SeqCst;
+
 use purrdr_desktop_core::{
     Action, AddingHost, AddingWay, ConnectionKind, HostStatus, HostTrouble, LeftOnHost,
     PairingFailure,
@@ -194,6 +196,26 @@ fn what_the_host_says_about_the_link_is_told() {
 }
 
 #[test]
+fn a_certificate_that_changes_after_the_code_was_sent_is_not_called_unsent() {
+    for is_trusted in [true, false] {
+        let computer = reachable();
+        let host = computer.host.clone();
+        host.is_reachable_at(HOME, !is_trusted);
+        let mut running = Running::on(computer);
+        running.pair();
+        assert!(running.shown_code().is_some());
+        if is_trusted {
+            host.is_no_longer_trusted_at(AWAY);
+        } else {
+            host.changes_its_key();
+        }
+        running.wait(3);
+        assert_eq!(running.failure(), PairingFailure::StoppedHalfway);
+        assert!(running.names().is_empty());
+    }
+}
+
+#[test]
 fn cancelling_a_direct_pairing_leaves_nothing_on_the_host() {
     let mut running = Running::on(reachable());
     running.pair();
@@ -238,6 +260,25 @@ fn a_host_with_a_new_key_at_the_same_address_keeps_one_way() {
     assert_eq!(running.status(), HostStatus::Connected);
     let name = Some("Studio Mac".into());
     assert_eq!(running.state().left_on_host, Some(LeftOnHost { name }));
+}
+
+#[test]
+fn the_first_sign_in_stays_when_the_one_in_its_place_cannot_be_saved() {
+    let mut running = added(reachable());
+    let host = running.computer.host.clone();
+    host.changes_its_key();
+    host.is_reachable_at(HOME, false);
+    host.answers_again_at(HOME);
+    running.pair();
+    let secrets = running.computer.secrets.clone();
+    secrets.cannot_save.store(true, SeqCst);
+    approve(&mut running);
+    let left_on_host = false;
+    assert_eq!(running.failure(), PairingFailure::NotSaved { left_on_host });
+    assert_eq!(host.tokens(), [TOKEN]);
+    assert_eq!(secrets.count(), 1);
+    host.changes_its_key();
+    assert_eq!(running.reopen().status(), HostStatus::Connected);
 }
 
 #[test]

@@ -467,6 +467,10 @@ texts! {
         en: "Nothing was sent to it. Run this on the host you want to add, then try again.",
         zh_hant: "沒有送出任何資料。請在你要加入的主機執行，再試一次。",
     }
+    StoppedHalfwayNext {
+        en: "Partway through, the host's identity changed, so Purrdr can't tell if it's still the same host. It stopped and didn't add the host. Check your network, then run this on the host again. If the host lists this computer as a device, remove it there.",
+        zh_hant: "加入到一半，主機的身分變了，沒辦法確認還是同一台，所以 Purrdr 停下來了，沒有加入主機。請檢查網路，然後在主機再執行一次。如果主機的裝置清單多出這台電腦，請在主機移除它。",
+    }
     HostTooOld {
         en: "Purrdr on the Host Needs an Update",
         zh_hant: "主機上的 Purrdr 需要更新",
@@ -657,7 +661,7 @@ texts! {
     }
     SshRecordMissingNext {
         en: "Purrdr stopped before signing in. Try again to check the fingerprint.",
-        zh_hant: "Purrdr 在登入之前就停下來了。請再試一次，核對指紋。",
+        zh_hant: "Purrdr 在登入之前就停下來了。請再試一次，比對指紋。",
     }
     NoHostService {
         en: "The Host Service Isn't Installed There",
@@ -1068,12 +1072,12 @@ texts! {
         zh_hant: "已暫停使用。{reason}處理好之後，在這一種的「⋯」選「恢復使用」。",
     }
     MethodLeadsElsewhere {
-        en: "A different host answered. If you reinstalled the host, remove this connection, then add it again.",
-        zh_hant: "回應的是另一台主機。如果你重裝過主機，請移除這種連線方式，再新增一次。",
+        en: "A different host answered. If you reinstalled the host, remove this connection, then add it again. Or use another connection.",
+        zh_hant: "回應的是另一台主機。如果你重裝過主機，請移除這種連線方式，再新增一次。也可以改用別種。",
     }
     MethodNotSignedIn {
-        en: "This computer can no longer sign in this way. Add this connection again.",
-        zh_hant: "這台電腦已經不能用這種方式登入。請把這種連線方式再新增一次。",
+        en: "This computer can no longer sign in this way. Add this connection again, or use another one.",
+        zh_hant: "這台電腦已經不能用這種方式登入。請把這種連線方式再新增一次，或改用別種。",
     }
     TryOthers {
         en: "Use another connection when the one in use doesn't work",
@@ -1116,8 +1120,8 @@ texts! {
         zh_hant: "現在每一種連線方式都連不上，原因寫在連線方式的清單裡。沒有暫停的會自動再試，間隔會慢慢拉長。",
     }
     ConnectionsNotSaved {
-        en: "This change couldn't be saved, so the connections stay as they were. Make sure this computer has free disk space, then try again.",
-        zh_hant: "這次的更改沒有存起來，所以連線方式維持原樣。請確認這台電腦還有儲存空間，再試一次。",
+        en: "This change couldn't be saved, so the connections stay as they were. Make sure the disk isn't full, then try again.",
+        zh_hant: "這次的更改沒有存起來，所以連線方式維持原樣。請確認磁碟還有空間，再試一次。",
     }
     ConnectionNotRemoved {
         en: "Couldn't remove this connection. Unlock your system's password storage, then remove it again.",
@@ -1136,8 +1140,8 @@ texts! {
         zh_hant: "用另一種方式連到「{name}」，例如另一個位址或 SSH。如果連到的是別台主機，會當成新的主機加入。",
     }
     AddedAsAnotherHost {
-        en: "Purrdr couldn't tell that this is {name}, so it was added as a new host. {name} hasn't changed.",
-        zh_hant: "沒辦法確認這就是「{name}」，所以當成新的主機加入。「{name}」沒有變。",
+        en: "Purrdr couldn't tell that this is {name}, so it was added as a new host. {name} hasn't changed. If you reinstalled {name}, remove the old one and keep this one.",
+        zh_hant: "沒辦法確認這就是「{name}」，所以當成新的主機加入。「{name}」沒有變。如果你重裝過「{name}」，請移除舊的那一台，留下這一台。",
     }
     AskToRemoveMethod {
         en: "Remove This Connection?",
@@ -1277,7 +1281,7 @@ texts! {
     }
     SshHostKeyUnknownHelp {
         en: "The host's fingerprint isn't on record, so Purrdr didn't sign in. Add this host with SSH again to check the fingerprint.",
-        zh_hant: "沒有這台主機的指紋紀錄，所以 Purrdr 沒有登入。請以 SSH 再加入一次這台主機，核對指紋。",
+        zh_hant: "沒有這台主機的指紋紀錄，所以 Purrdr 沒有登入。請以 SSH 再加入一次這台主機，比對指紋。",
     }
     SshHostKeyChangedHelp {
         en: "The host's fingerprint has changed, so Purrdr didn't sign in. Find out why. When ssh signs in from a terminal without a warning, add this host with SSH again.",
@@ -1294,6 +1298,10 @@ texts! {
     DifferentHostHelp {
         en: "A different host answered, so nothing was sent. If you reinstalled the host, remove it here, then add it again.",
         zh_hant: "回應的是另一台主機，所以沒有送出任何資料。如果你重裝過主機，請在這裡移除它，再新增一次。",
+    }
+    IdentityChangedHelp {
+        en: "The host that answered isn't the one Purrdr remembers, so Purrdr disconnected. If you reinstalled the host, remove it here, then add it again.",
+        zh_hant: "回應的主機和記下的不是同一台，所以 Purrdr 中斷了連線。如果你重裝過主機，請在這裡移除它，再新增一次。",
     }
     HerdrMissingHelp {
         en: "Purrdr shows the agents that run in herdr. Install herdr on the host, and your chats will appear here.",

@@ -87,7 +87,7 @@ impl Meaning {
             | Unknown => Self::Passing,
             Ssh(SshTrouble::Unreachable) => Self::Passing,
             RelayBusy | TooManyDevices => Self::Limited,
-            Removed | DifferentHost | Ssh(_) => Self::NeedsFixing,
+            Removed | DifferentHost | IdentityChanged | Ssh(_) => Self::NeedsFixing,
             Busy | TooOld | HerdrMissing | HerdrStopped | HerdrFailed => Self::NotTheConnection,
         }
     }
@@ -132,7 +132,7 @@ impl Backup {
         match what {
             Happened::Connected => {
                 let in_use = self.in_use(connections).clone();
-                self.is_fixed(&in_use);
+                self.forget_trouble(&in_use);
                 self.count_again();
                 Next::Stay
             }
@@ -225,7 +225,7 @@ impl Backup {
 
     fn note(&mut self, why: HostStatus, rests: Rests, connections: &Connections) {
         let method = self.in_use(connections).clone();
-        self.is_fixed(&method);
+        self.forget_trouble(&method);
         self.troubles.push(Known { method, why, rests });
     }
 
@@ -261,7 +261,7 @@ impl Backup {
     }
 
     pub fn go_back(&mut self, connections: &Connections) {
-        self.is_fixed(&connections.current().id);
+        self.forget_trouble(&connections.current().id);
         self.go_home();
     }
 
@@ -285,7 +285,7 @@ impl Backup {
         *self = Self::default();
     }
 
-    pub fn is_fixed(&mut self, method: &ConnectionId) {
+    pub fn forget_trouble(&mut self, method: &ConnectionId) {
         self.troubles.retain(|known| known.method != *method);
     }
 }
@@ -685,7 +685,7 @@ mod tests {
         bench.later(24 * 60 * 60);
         assert_eq!(bench.after(Dropped), stays(AWAY));
         let home = bench.ids[HOME].clone();
-        bench.backup.is_fixed(&home);
+        bench.backup.forget_trouble(&home);
         assert_eq!(bench.after(Dropped), tries(HOME, 0));
     }
 

@@ -88,7 +88,7 @@ impl HostsPage {
                         .on_click(cx.listener(|this, _, _, cx| this.save_name(cx))),
                 );
         }
-        let told = told(host.status);
+        let told = told(host);
         let troubled = told.troubled;
         let removing = host.status == HostStatus::Removing;
         let (renamed, removed) = (host.clone(), host.clone());

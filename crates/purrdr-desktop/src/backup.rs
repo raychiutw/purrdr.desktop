@@ -3,13 +3,11 @@ use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Div, div};
-use purrdr_desktop_core::{
-    Action, ConnectionId, Host, HostStatus, HostTrouble, MethodTrouble, Pause, Text,
-};
+use purrdr_desktop_core::{Action, ConnectionId, Host, HostStatus, MethodTrouble, Pause, Text};
 
 use crate::connections_page::name_of;
-use crate::host_status::{help, told};
-use crate::parts::{Words, card, note, paragraph, warning};
+use crate::host_status::{about_method, help, told};
+use crate::parts::{Words, bordered_card, card, note, paragraph, warning};
 use crate::{app, layout};
 
 pub fn status(host: &Host, words: &Words) -> String {
@@ -24,7 +22,7 @@ pub fn status(host: &Host, words: &Words) -> String {
 }
 
 pub fn can_retry(host: &Host) -> bool {
-    told(host.status).can_retry || host.nothing_works()
+    told(host).can_retry || host.nothing_works()
 }
 
 fn using_instead(host: &Host, words: &Words) -> Option<String> {
@@ -47,14 +45,7 @@ pub fn notice(host: &Host, words: &Words, cx: &App) -> Option<Div> {
     } else {
         Text::WhenItGoesBack
     };
-    let shown = v_flex()
-        .w_full()
-        .gap(layout::WIDE_GAP)
-        .p(layout::CARD_INSET)
-        .rounded(layout::CARD_RADIUS)
-        .border_1()
-        .border_color(cx.theme().border)
-        .bg(cx.theme().group_box)
+    let shown = bordered_card(cx)
         .child(paragraph(&told))
         .child(note(words.get(what_next), cx))
         .child(
@@ -146,13 +137,7 @@ impl Choice {
 
 pub fn trouble(host: &Host, method: &ConnectionId, words: &Words, cx: &App) -> Option<AnyElement> {
     let MethodTrouble { why, pause, .. } = host.trouble_of(method)?;
-    let reason = words.get(match why {
-        HostStatus::Troubled(HostTrouble::DifferentHost) => Text::MethodLeadsElsewhere,
-        HostStatus::Troubled(HostTrouble::Removed) | HostStatus::CredentialsMissing => {
-            Text::MethodNotSignedIn
-        }
-        why => told(*why).help,
-    });
+    let reason = words.get(about_method(*why));
     let about = |text| words.get(text).replace("{reason}", reason);
     Some(match pause {
         None => note(reason, cx).into_any_element(),

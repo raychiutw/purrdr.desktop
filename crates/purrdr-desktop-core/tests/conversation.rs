@@ -438,7 +438,7 @@ fn only_web_and_mail_links_open() {
         "https://example.com/a?b#c",
         "http://example.com",
         "HTTPS://EXAMPLE.com",
-        "mailto:ray@example.com",
+        "mailto:user@example.com",
     ] {
         assert!(opens_outside(link), "{link}");
     }

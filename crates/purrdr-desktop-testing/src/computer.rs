@@ -76,6 +76,11 @@ impl Computer {
             .block_on(async { tokio::time::sleep(time).await });
     }
 
+    pub fn finishes(&self, work: impl Future<Output = ()>, limit: Duration) -> bool {
+        self.runtime
+            .block_on(async { tokio::time::timeout(limit, work).await.is_ok() })
+    }
+
     pub fn settle(&self) {
         self.wait(Duration::from_millis(1));
     }
