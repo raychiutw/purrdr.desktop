@@ -52,6 +52,18 @@ impl Abilities {
     }
 }
 
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(crate) enum Need {
+    Request(RequestId),
+    Unexplained,
+}
+
+pub(crate) struct Waits {
+    pub place: ChatPlace,
+    pub need: Need,
+    pub is_settled: bool,
+}
+
 enum Phase {
     Open,
     Sending { closed: bool },
@@ -463,6 +475,28 @@ impl Requests {
             }
             status => status,
         }
+    }
+
+    pub fn waits(&self) -> impl Iterator<Item = Waits> {
+        let explained = self.pending.iter().map(|pending| Waits {
+            place: pending.place.clone(),
+            need: Need::Request(pending.request.id.clone()),
+            is_settled: true,
+        });
+        let is_explained =
+            |place: &ChatPlace| self.pending.iter().any(|pending| pending.place == *place);
+        let unexplained = self.needs_you.iter();
+        let unexplained = unexplained.filter(move |place| !is_explained(place));
+        explained.chain(unexplained.map(|place| {
+            Waits {
+                place: place.clone(),
+                need: Need::Unexplained,
+                is_settled: self
+                    .blocked
+                    .get(place)
+                    .is_some_and(|blocked| blocked.is_told),
+            }
+        }))
     }
 
     fn is_waiting(&self, place: &ChatPlace) -> bool {

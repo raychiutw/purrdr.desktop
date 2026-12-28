@@ -37,6 +37,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#Binary}"; DestDir: "{app}"; DestName: "{#Program}"; Flags: ignoreversion
 Source: "{#Licenses}"; DestDir: "{app}"; DestName: "THIRD-PARTY-LICENSES.html"; Flags: ignoreversion
+Source: "{#Picture}"; DestDir: "{app}"; DestName: "purrdr.png"; Flags: ignoreversion
+
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\com.raychiu.purrdr.desktop"; Flags: dontcreatekey uninsdeletekey
 
 [Icons]
 Name: "{autoprograms}\Purrdr"; Filename: "{app}\{#Program}"

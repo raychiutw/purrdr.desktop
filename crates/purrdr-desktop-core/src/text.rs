@@ -223,6 +223,14 @@ texts! {
         en: "Hosts",
         zh_hant: "主機",
     }
+    Notifications {
+        en: "Notifications",
+        zh_hant: "通知",
+    }
+    HowNotificationsWork {
+        en: "Get notified on this computer when an agent needs you. This doesn't change the settings on your phone.",
+        zh_hant: "Agent 需要你時，在這台電腦通知你。只影響這台電腦，不會改手機的設定。",
+    }
     Copy {
         en: "Copy",
         zh_hant: "拷貝",
@@ -922,6 +930,14 @@ texts! {
     NeedsYou {
         en: "Needs You",
         zh_hant: "需要你",
+    }
+    NamedAgentNeedsYou {
+        en: "{name} needs you.",
+        zh_hant: "{name} 需要你。",
+    }
+    SomeAgentNeedsYou {
+        en: "An agent needs you.",
+        zh_hant: "Agent 需要你。",
     }
     Working {
         en: "Working",

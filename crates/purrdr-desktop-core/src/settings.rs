@@ -23,6 +23,7 @@ pub enum SettingsPage {
     General,
     Appearance,
     Hosts,
+    Notifications,
     About,
 }
 
@@ -70,6 +71,8 @@ pub(crate) struct Settings {
     pub sidebar_width: Option<f32>,
     pub sidebar_hidden: bool,
     pub settings_page: SettingsPage,
+    #[serde(rename = "notifications")]
+    pub notifies: bool,
     pub hosts: Vec<SavedHost>,
     pub pinned_chats: Vec<ChatKey>,
     pub open_chat: Option<ChatKey>,
@@ -97,6 +100,7 @@ impl Settings {
             sidebar_width: values.take("sidebar_width"),
             sidebar_hidden: values.take("sidebar_hidden"),
             settings_page: values.take("settings_page"),
+            notifies: values.take("notifications"),
             hosts: values.take_hosts(),
             pinned_chats: values.take_each("pinned_chats"),
             open_chat: values.take("open_chat"),

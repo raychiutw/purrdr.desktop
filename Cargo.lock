@@ -6045,12 +6045,16 @@ dependencies = [
 name = "purrdr-desktop"
 version = "0.1.0"
 dependencies = [
+ "async-channel",
+ "block2 0.6.2",
  "dirs 6.0.0",
  "embed-resource",
  "gpui-kit",
  "jiff 1.1.1",
+ "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
+ "objc2-user-notifications",
  "purrdr-desktop-core",
  "purrdr-desktop-testing",
  "raw-window-handle",
@@ -6058,6 +6062,8 @@ dependencies = [
  "sys-locale",
  "tempfile",
  "windows 0.62.2",
+ "windows-registry 0.6.1",
+ "zbus 5.19.0",
 ]
 
 [[package]]

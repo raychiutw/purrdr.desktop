@@ -32,6 +32,7 @@ try {
         "/DBinary=$(Resolve-Path $Binary)" `
         "/DLicenses=$(Resolve-Path $Licenses)" `
         "/DIcon=$(Join-Path $root 'packaging/icons/purrdr.ico')" `
+        "/DPicture=$(Join-Path $root 'packaging/icons/purrdr-desktop-256.png')" `
         "/DChineseMessages=$messages" `
         "/DOutputFolder=$folder" `
         "/DOutputName=$([IO.Path]::GetFileNameWithoutExtension($output))" `

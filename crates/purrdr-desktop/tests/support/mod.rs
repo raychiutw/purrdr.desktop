@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::test::{ElementSnapshot, TestQueryExt, TestWindowExt};
@@ -7,8 +9,8 @@ use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, ClipboardItem, ElementId, KeyUpEvent, Keystroke,
     MouseMoveEvent, PlatformInput, TestAppContext, VisualTestContext, Window, px, size,
 };
-use purrdr_desktop::{System, start_as};
-use purrdr_desktop_core::{Action, Desktop};
+use purrdr_desktop::{Clicks, Notifier, System, start_as};
+use purrdr_desktop_core::{Action, Desktop, Notification, NotificationTag};
 use purrdr_desktop_testing::Computer;
 use serde_json::Value;
 
@@ -62,10 +64,64 @@ pub fn type_text(screen: &mut Screen, text: &str) {
 
 pub fn strike(screen: &mut Screen, key: &'static str) {
     let keystroke = Keystroke::parse(key).expect("按鍵");
+    let window = screen.other_window().unwrap_or(screen.main);
     screen.press(key);
-    let mut window = VisualTestContext::from_window(screen.main, screen.cx);
+    let mut window = VisualTestContext::from_window(window, screen.cx);
     window.simulate_event(KeyUpEvent { keystroke });
     screen.settle();
+}
+
+#[derive(Clone, Default)]
+pub struct Notices(Rc<RefCell<Noticed>>);
+
+#[derive(Default)]
+struct Noticed {
+    clicks: Option<Clicks>,
+    clicked_before: Option<NotificationTag>,
+    asked: usize,
+    shown: Vec<Notification>,
+}
+
+impl Notices {
+    pub fn clicked_before(tag: NotificationTag) -> Self {
+        let notices = Self::default();
+        notices.0.borrow_mut().clicked_before = Some(tag);
+        notices
+    }
+
+    pub fn times_asked(&self) -> usize {
+        self.0.borrow().asked
+    }
+
+    pub fn shown(&self) -> Vec<Notification> {
+        self.0.borrow().shown.clone()
+    }
+
+    pub fn click(&self, tag: &NotificationTag) {
+        let noticed = self.0.borrow();
+        noticed
+            .clicks
+            .as_ref()
+            .expect("有人在聽")
+            .click(tag.as_str());
+    }
+}
+
+impl Notifier for Notices {
+    fn listen(&self, clicks: Clicks) {
+        if let Some(tag) = self.0.borrow_mut().clicked_before.take() {
+            clicks.click(tag.as_str());
+        }
+        self.0.borrow_mut().clicks = Some(clicks);
+    }
+
+    fn ask_permission(&self) {
+        self.0.borrow_mut().asked += 1;
+    }
+
+    fn show(&self, notification: &Notification) {
+        self.0.borrow_mut().shown.push(notification.clone());
+    }
 }
 
 const HAND_OVERS: usize = 3;
@@ -75,6 +131,7 @@ pub struct Screen<'a> {
     pub main: AnyWindowHandle,
     pub computer: Computer,
     pub system: System,
+    pub notices: Notices,
 }
 
 impl<'a> Screen<'a> {
@@ -91,17 +148,23 @@ impl<'a> Screen<'a> {
     }
 
     pub fn open_as(system: System, cx: &'a mut TestAppContext) -> Self {
-        Self::open_on_as(Computer::new(), system, cx)
+        Self::open_with(Computer::new(), system, Notices::default(), cx)
     }
 
     pub fn open_on(computer: Computer, cx: &'a mut TestAppContext) -> Self {
-        Self::open_on_as(computer, System::CURRENT, cx)
+        Self::open_with(computer, System::CURRENT, Notices::default(), cx)
     }
 
-    fn open_on_as(computer: Computer, system: System, cx: &'a mut TestAppContext) -> Self {
+    pub fn open_with(
+        computer: Computer,
+        system: System,
+        notices: Notices,
+        cx: &'a mut TestAppContext,
+    ) -> Self {
         let desktop = computer.open("en-US");
         cx.update(|cx| cx.set_reduce_motion(true));
-        cx.update(|cx| start_as(system, desktop, cx));
+        let notifier = Rc::new(notices.clone());
+        cx.update(|cx| start_as(system, desktop, notifier, cx));
         cx.run_until_parked();
         let main = *cx.windows().first().expect("主視窗已開啟");
         let mut screen = Self {
@@ -109,6 +172,7 @@ impl<'a> Screen<'a> {
             main,
             computer,
             system,
+            notices,
         };
         screen.settle();
         screen

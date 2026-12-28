@@ -53,6 +53,11 @@ pub fn note(text: &str, cx: &App) -> impl IntoElement + use<> {
     words(text, Role::Label, layout::BODY_TEXT, Some(color))
 }
 
+pub fn small_note(text: &str, cx: &App) -> impl IntoElement + use<> {
+    let color = cx.theme().muted_foreground;
+    words(text, Role::Label, layout::SMALL_TEXT, Some(color))
+}
+
 pub fn paragraph(text: &str) -> impl IntoElement + use<> {
     words(text, Role::Label, layout::BODY_TEXT, None)
 }

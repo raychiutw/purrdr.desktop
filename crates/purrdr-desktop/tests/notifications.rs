@@ -1,0 +1,189 @@
+mod support;
+
+use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext};
+use purrdr_desktop::System;
+use purrdr_desktop_core::NotificationTag;
+use purrdr_desktop_testing::{Computer, FakeChat, approval};
+use support::{Notices, Screen, add_host, strike};
+
+const REFUNDS: &str = "Refund retries, Working, Studio Mac · payments";
+
+fn open_page(screen: &mut Screen) -> AnyWindowHandle {
+    screen.press(match screen.system {
+        System::Mac => "cmd-,",
+        System::Windows | System::Linux => "ctrl-,",
+    });
+    let settings = screen.other_window().expect("設定視窗已開啟");
+    screen.click(settings, "category-notifications");
+    settings
+}
+
+fn close(screen: &mut Screen, window: AnyWindowHandle) {
+    screen.step(window, |window, _| window.remove_window());
+}
+
+fn at_work(cx: &mut TestAppContext) -> Screen<'_> {
+    at_work_on(System::CURRENT, cx)
+}
+
+fn at_work_on(system: System, cx: &mut TestAppContext) -> Screen<'_> {
+    let mut screen = Screen::open_as(system, cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    screen.computer.host.shows([
+        FakeChat::new("t1", "Refund retries").status("working"),
+        FakeChat::new("t2", "Release notes").status("working"),
+    ]);
+    screen.settle();
+    let settings = open_page(&mut screen);
+    screen.click(settings, "notify");
+    close(&mut screen, settings);
+    let main = screen.main;
+    screen.click_label(main, REFUNDS);
+    bring_forward(&mut screen, main);
+    screen
+}
+
+fn bring_forward(screen: &mut Screen, window: AnyWindowHandle) {
+    screen.step(window, |window, _| window.activate_window());
+}
+
+fn send_back(screen: &mut Screen) {
+    VisualTestContext::from_window(screen.main, screen.cx).deactivate_window();
+    screen.settle();
+}
+
+fn asks(screen: &mut Screen, id: &str, tab: &str) {
+    let request = approval(id, tab, "command", "ls");
+    screen.computer.host.agent_requests().opens(request);
+    screen.settle();
+}
+
+fn titles(screen: &Screen) -> Vec<String> {
+    let shown = screen.notices.shown().into_iter();
+    shown.map(|shown| shown.title).collect()
+}
+
+fn title(screen: &mut Screen) -> String {
+    let main = screen.main;
+    let title = screen.find(main, "chat-title");
+    title.label().expect("聊天名稱").to_owned()
+}
+
+#[gpui_kit::test]
+fn permission_is_asked_for_only_when_i_turn_notifications_on(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let settings = open_page(&mut screen);
+    assert_eq!(screen.notices.times_asked(), 0);
+    screen.click(settings, "notify");
+    assert_eq!(screen.notices.times_asked(), 1);
+    assert!(screen.saved().state().notifies);
+    screen.click(settings, "notify");
+    assert_eq!(screen.notices.times_asked(), 1);
+    assert!(!screen.saved().state().notifies);
+}
+
+#[gpui_kit::test]
+fn a_request_goes_to_the_system_once(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    asks(&mut screen, "a", "t2");
+    assert_eq!(titles(&screen), ["Release notes"]);
+    screen.computer.finish_retries();
+    screen.settle();
+    assert_eq!(titles(&screen), ["Release notes"]);
+}
+
+#[gpui_kit::test]
+fn the_chat_in_front_of_me_is_left_alone(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    asks(&mut screen, "a", "t1");
+    assert_eq!(titles(&screen), [""; 0]);
+}
+
+#[gpui_kit::test]
+fn the_open_chat_is_told_while_i_am_in_the_settings_window(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    let settings = open_page(&mut screen);
+    bring_forward(&mut screen, settings);
+    asks(&mut screen, "a", "t1");
+    assert_eq!(titles(&screen), ["Refund retries"]);
+}
+
+#[gpui_kit::test]
+fn the_open_chat_is_told_while_i_am_in_another_program(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    send_back(&mut screen);
+    asks(&mut screen, "a", "t1");
+    assert_eq!(titles(&screen), ["Refund retries"]);
+}
+
+#[gpui_kit::test]
+fn the_open_chat_is_told_after_a_narrow_window_goes_back_to_the_list(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    screen.resize(560.);
+    let main = screen.main;
+    screen.click(main, "toggle-sidebar");
+    asks(&mut screen, "a", "t1");
+    assert_eq!(titles(&screen), ["Refund retries"]);
+}
+
+#[gpui_kit::test]
+fn a_click_opens_the_chat_in_the_main_window(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    asks(&mut screen, "a", "t2");
+    let settings = open_page(&mut screen);
+    let tag = screen.notices.shown()[0].tag.clone();
+    screen.notices.click(&tag);
+    screen.settle();
+    assert_eq!(title(&mut screen), "Release notes");
+    let front = screen.cx.update(|cx| cx.active_window());
+    assert_eq!(front, Some(screen.main));
+    assert_ne!(front, Some(settings));
+}
+
+#[gpui_kit::test]
+fn a_click_about_a_closed_chat_only_shows_the_main_window(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    screen.notices.click(&NotificationTag::new("gone/t9"));
+    screen.settle();
+    assert_eq!(title(&mut screen), "Refund retries");
+}
+
+#[gpui_kit::test]
+fn a_click_opens_the_main_window_again_after_it_was_closed(cx: &mut TestAppContext) {
+    let mut screen = at_work_on(System::Mac, cx);
+    let main = screen.main;
+    close(&mut screen, main);
+    asks(&mut screen, "a", "t1");
+    let tag = screen.notices.shown()[0].tag.clone();
+    screen.notices.click(&tag);
+    screen.settle();
+    let [main] = screen.cx.windows()[..] else {
+        panic!("只有主視窗");
+    };
+    screen.main = main;
+    screen.resize(1080.);
+    assert_eq!(title(&mut screen), "Refund retries");
+}
+
+#[gpui_kit::test]
+fn a_click_that_started_purrdr_opens_one_window(cx: &mut TestAppContext) {
+    let notices = Notices::clicked_before(NotificationTag::new("gone/t9"));
+    let screen = Screen::open_with(Computer::new(), System::CURRENT, notices, cx);
+    assert_eq!(screen.cx.windows().len(), 1);
+}
+
+#[gpui_kit::test]
+fn notifications_can_be_turned_on_with_the_keyboard(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let settings = open_page(&mut screen);
+    for _ in 0..20 {
+        screen.press("tab");
+        if screen.find(settings, "notify").focused() == Some(true) {
+            break;
+        }
+    }
+    assert_eq!(screen.find(settings, "notify").focused(), Some(true));
+    strike(&mut screen, "space");
+    assert!(screen.saved().state().notifies);
+}
