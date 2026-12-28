@@ -42,6 +42,7 @@ impl Running {
         running.apply(Action::FinishAddingHost {
             name: "Studio Mac".into(),
         });
+        running.apply(Action::TurnNotifications(false));
         assert_eq!(running.names(), ["Studio Mac"]);
         running
     }

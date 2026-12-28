@@ -5,9 +5,9 @@ use std::slice::from_ref;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext};
 use purrdr_desktop::System;
-use purrdr_desktop_core::{NotificationKind, NotificationTag};
+use purrdr_desktop_core::{NotificationKind, NotificationPermission, NotificationTag};
 use purrdr_desktop_testing::{Computer, FakeChat, approval};
-use support::{Notices, Screen, add_host, strike};
+use support::{Notices, Screen, add_host, pair, strike};
 
 const REFUNDS: &str = "Refund retries, Working, Studio Mac · payments";
 
@@ -237,6 +237,172 @@ fn coming_back_to_the_main_window_withdraws_the_open_chat(cx: &mut TestAppContex
     let main = screen.main;
     bring_forward(&mut screen, main);
     assert_eq!(screen.notices.withdrawn(), [tag]);
+}
+
+fn joined(system: System, cx: &mut TestAppContext) -> Screen<'_> {
+    let mut screen = Screen::open_as(system, cx);
+    screen.resize(1080.);
+    screen
+        .computer
+        .host
+        .shows([FakeChat::new("t1", "Refund retries").status("working")]);
+    pair(&mut screen);
+    screen.computer.host.approve();
+    screen.settle();
+    screen.press("enter");
+    screen
+}
+
+const TITLE: &str = "Turn On Notifications?";
+
+fn is_focused(screen: &mut Screen, id: &'static str) -> bool {
+    let main = screen.main;
+    screen.find(main, id).focused() == Some(true)
+}
+
+#[gpui_kit::test]
+fn turning_on_from_the_question_asks_for_permission(cx: &mut TestAppContext) {
+    let mut screen = joined(System::CURRENT, cx);
+    let main = screen.main;
+    assert!(screen.shows(main, TITLE));
+    assert_eq!(screen.notices.times_asked(), 0);
+    screen.click(main, "turn-on");
+    assert_eq!(screen.notices.times_asked(), 1);
+    assert!(!screen.shows(main, TITLE));
+    assert!(screen.saved().state().notifies);
+}
+
+#[gpui_kit::test]
+fn the_question_can_be_answered_with_the_keyboard(cx: &mut TestAppContext) {
+    let mut screen = joined(System::CURRENT, cx);
+    let main = screen.main;
+    screen.press("down");
+    assert!(screen.shows(main, TITLE));
+    screen.press("tab");
+    assert!(is_focused(&mut screen, "not-now"));
+    screen.press("tab");
+    assert!(is_focused(&mut screen, "turn-on"));
+    screen.press("shift-tab");
+    strike(&mut screen, "space");
+    assert!(!screen.shows(main, TITLE));
+    assert_eq!(screen.notices.times_asked(), 0);
+    screen.press("down");
+    screen.press("enter");
+    assert_eq!(title(&mut screen), "Refund retries");
+}
+
+#[gpui_kit::test]
+fn only_macos_says_that_the_system_will_ask(cx: &mut TestAppContext) {
+    let why = "This computer notifies you when an agent needs your approval or answer. Click a notification to open that chat.";
+    for system in System::ALL {
+        let mut screen = joined(system, cx);
+        let main = screen.main;
+        assert_eq!(screen.shows(main, why), system != System::Mac);
+        close(&mut screen, main);
+    }
+}
+
+const BLOCKED: &str = "Your System Is Blocking Purrdr Notifications";
+const MAY_BE_BLOCKED: &str = "Not Getting Notifications?";
+
+#[gpui_kit::test]
+fn a_blocked_permission_is_explained_until_it_is_allowed(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Mac, cx);
+    let settings = open_page(&mut screen);
+    assert!(!screen.shows(settings, BLOCKED));
+    screen
+        .notices
+        .permission_is(NotificationPermission::Blocked);
+    screen.click(settings, "notify");
+    assert!(screen.shows(settings, BLOCKED));
+    screen.click(settings, "open-system-settings");
+    assert_eq!(screen.notices.times_settings_opened(), 1);
+    screen
+        .notices
+        .permission_is(NotificationPermission::NotBlocked);
+    VisualTestContext::from_window(settings, screen.cx).deactivate_window();
+    bring_forward(&mut screen, settings);
+    assert!(!screen.shows(settings, BLOCKED));
+}
+
+#[gpui_kit::test]
+fn each_system_names_its_own_settings(cx: &mut TestAppContext) {
+    for (system, permission, told, button) in [
+        (
+            System::Mac,
+            NotificationPermission::Blocked,
+            BLOCKED,
+            "Open System Settings…",
+        ),
+        (
+            System::Windows,
+            NotificationPermission::Blocked,
+            BLOCKED,
+            "Open Windows Settings",
+        ),
+        (
+            System::Linux,
+            NotificationPermission::Unknown,
+            MAY_BE_BLOCKED,
+            "Open System Settings",
+        ),
+    ] {
+        let mut screen = Screen::open_as(system, cx);
+        screen.notices.permission_is(permission);
+        let settings = open_page(&mut screen);
+        assert!(screen.shows(settings, told));
+        assert!(screen.shows(settings, button));
+        assert_eq!(screen.notices.times_asked(), 0);
+        let main = screen.main;
+        close(&mut screen, settings);
+        close(&mut screen, main);
+    }
+}
+
+#[gpui_kit::test]
+fn without_a_way_to_open_the_settings_there_is_only_text(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Linux, cx);
+    screen
+        .notices
+        .permission_is(NotificationPermission::Unknown);
+    screen.notices.has_no_settings();
+    let settings = open_page(&mut screen);
+    assert!(screen.shows(settings, MAY_BE_BLOCKED));
+    assert!(!screen.shows(settings, "Open System Settings"));
+}
+
+#[gpui_kit::test]
+fn the_system_settings_open_with_the_keyboard(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    screen
+        .notices
+        .permission_is(NotificationPermission::Unknown);
+    let settings = open_page(&mut screen);
+    for _ in 0..20 {
+        screen.press("tab");
+        if screen.find(settings, "open-system-settings").focused() == Some(true) {
+            break;
+        }
+    }
+    strike(&mut screen, "space");
+    assert_eq!(screen.notices.times_settings_opened(), 1);
+}
+
+#[gpui_kit::test]
+fn coming_back_to_the_main_window_also_looks_the_permission_up(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Mac, cx);
+    screen
+        .notices
+        .permission_is(NotificationPermission::Blocked);
+    let settings = open_page(&mut screen);
+    bring_forward(&mut screen, settings);
+    assert!(screen.shows(settings, BLOCKED));
+    screen
+        .notices
+        .permission_is(NotificationPermission::NotBlocked);
+    let main = screen.main;
+    bring_forward(&mut screen, main);
+    assert!(!screen.shows(settings, BLOCKED));
 }
 
 fn finishes(screen: &mut Screen) {
