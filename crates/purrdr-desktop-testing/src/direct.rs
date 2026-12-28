@@ -95,16 +95,7 @@ impl HostHere {
         if host.is_offline() {
             return Err(Error::HostNotRunning);
         }
-        let (to_app, incoming) = mpsc::channel(QUEUE);
-        let (outgoing, from_app) = mpsc::channel(QUEUE);
-        let beat_at = Instant::now() + HEARTBEAT;
-        let line = DirectLine {
-            to_app,
-            from_app,
-            beat_at,
-        };
-        tokio::spawn(async move { host.answers(Talking::Direct(line), &token).await });
-        Ok(Wire { incoming, outgoing })
+        Ok(line_to(host, token))
     }
 
     fn reached(&self) -> Result<FakeHost, Error> {
@@ -115,6 +106,19 @@ impl HostHere {
             _ => Err(Error::HostNotInstalled),
         }
     }
+}
+
+pub(crate) fn line_to(host: FakeHost, token: String) -> Wire<String> {
+    let (to_app, incoming) = mpsc::channel(QUEUE);
+    let (outgoing, from_app) = mpsc::channel(QUEUE);
+    let beat_at = Instant::now() + HEARTBEAT;
+    let line = DirectLine {
+        to_app,
+        from_app,
+        beat_at,
+    };
+    tokio::spawn(async move { host.answers(Talking::Direct(line), &token).await });
+    Wire { incoming, outgoing }
 }
 
 pub(crate) struct DirectLine {

@@ -244,8 +244,8 @@ texts! {
         zh_hant: "在主機打開終端機，執行：",
     }
     PasteTheLink {
-        en: "Copy the link it shows and paste it here:",
-        zh_hant: "拷貝它顯示的連結，貼在這裡：",
+        en: "Copy the whole link. It is on a line of its own and starts with purrdr. Paste it here:",
+        zh_hant: "拷貝整個連結（自成一行，開頭是 purrdr），貼在這裡：",
     }
     ThisComputer {
         en: "This Computer",
@@ -288,8 +288,16 @@ texts! {
         zh_hant: "主機上的那個畫面先不要關。",
     }
     NotALink {
-        en: "This isn't a complete pairing link. Copy the whole link on the host, then paste it again.",
-        zh_hant: "這不是完整的配對連結。請在主機拷貝整個連結，再貼一次。",
+        en: "This isn't a complete pairing link. On the host, copy the whole line that starts with purrdr, then paste it again.",
+        zh_hant: "這不是完整的配對連結。請在主機拷貝開頭是 purrdr 的整行，再貼一次。",
+    }
+    SeveralLinks {
+        en: "There is more than one pairing link here. Clear the field and paste only the newest one.",
+        zh_hant: "這裡有不只一個配對連結。請清除欄位，只貼上最新的那一個。",
+    }
+    OlderHost {
+        en: "If that shows an error, Purrdr on the host is an older version. Run purrdr update there, then try again.",
+        zh_hant: "如果出現錯誤，表示主機上的 Purrdr 是舊版。請先在主機執行 purrdr update，再試一次。",
     }
     ConnectingToHost {
         en: "Connecting to the Host…",
@@ -298,6 +306,30 @@ texts! {
     AddingThisComputer {
         en: "Adding This Computer…",
         zh_hant: "正在加入這台電腦…",
+    }
+    CannotConnectDirectly {
+        en: "Can't Connect Directly",
+        zh_hant: "沒辦法直接連到主機",
+    }
+    DirectUnreachable {
+        en: "This computer can't reach the host's address. The two may be on different networks.",
+        zh_hant: "這台電腦連不到主機的位址，可能是兩邊不在同一個網路。",
+    }
+    DirectNotConfirmed {
+        en: "Something answered at the host's address, but this computer can't confirm it is the host. Nothing was sent.",
+        zh_hant: "主機的位址有回應，但沒辦法確認那就是你的主機。沒有送出任何資料。",
+    }
+    DirectNotRunning {
+        en: "The host's address answered, but the host service isn't running.",
+        zh_hant: "主機的位址有回應，但主機服務沒有在執行。",
+    }
+    AskToUseRelay {
+        en: "You can connect through your relay service instead. What you send stays encrypted between this computer and the host. It counts toward your relay allowance.",
+        zh_hant: "可以改成經中繼服務連線。內容全程加密，只有這台電腦和主機看得到。會用到你的中繼額度。",
+    }
+    UseRelay {
+        en: "Use Relay Service",
+        zh_hant: "經中繼服務連線",
     }
     EnterCodeOnHost {
         en: "Enter These 6 Digits on the Host",
@@ -378,6 +410,38 @@ texts! {
     HostOfflineNext {
         en: "Make sure the host is on, awake, and online. Then run this on the host again.",
         zh_hant: "請確認主機已開機、沒有睡眠，而且連得上網路，然後在主機再執行一次。",
+    }
+    HostUnreachable {
+        en: "Can't Reach the Host",
+        zh_hant: "連不到主機",
+    }
+    HostUnreachableNext {
+        en: "Make sure the host is on and awake, and that this computer is on a network that can reach it. Then run this on the host again.",
+        zh_hant: "請確認主機已開機、沒有睡眠，而且這台電腦所在的網路連得到它，然後在主機再執行一次。",
+    }
+    HostNotTrusted {
+        en: "Can't Confirm This Is Your Host",
+        zh_hant: "沒辦法確認這是你的主機",
+    }
+    HostNotTrustedNext {
+        en: "The host's address answered with a certificate this computer doesn't trust, so nothing was sent. Networks that ask you to sign in can cause this. Check your network, then run this on the host again.",
+        zh_hant: "主機的位址出示了這台電腦不信任的憑證，所以沒有送出任何資料。需要登入的網路（例如旅館 Wi-Fi）可能會這樣。請檢查網路，然後在主機再執行一次。",
+    }
+    HostNotRunning {
+        en: "The Host Service Isn't Running",
+        zh_hant: "主機服務沒有在執行",
+    }
+    HostNotRunningNext {
+        en: "To start it, open a terminal on the host and run this. Then get a new link and try again.",
+        zh_hant: "要啟動它，請在主機打開終端機，執行這個指令，然後取得新的連結再試一次。",
+    }
+    AddressNotListed {
+        en: "The Host Doesn't List This Address",
+        zh_hant: "主機的位址清單沒有這個位址",
+    }
+    AddressNotListedNext {
+        en: "This address reaches the host, but it isn't one the host gives out. Run this on the host to see which addresses you can use, then get a new link.",
+        zh_hant: "這個位址連得到主機，但不在主機公布的位址裡。請在主機執行這個指令，看看可以用哪些位址，再取得新的連結。",
     }
     RelayUnreachable {
         en: "Can't Reach the Relay Service",
@@ -759,6 +823,10 @@ texts! {
         en: "Connected · Through a relay service",
         zh_hant: "已連線 · 經中繼服務",
     }
+    ConnectedOverHttps {
+        en: "Connected · Over HTTPS",
+        zh_hant: "已連線 · 經 HTTPS",
+    }
     ConnectedHere {
         en: "Connected · On this computer",
         zh_hant: "已連線 · 在這台電腦上",
@@ -802,6 +870,14 @@ texts! {
     OfflineHelp {
         en: "Offline. Make sure the host is on, awake, and online.",
         zh_hant: "離線。請確認主機已開機、沒有睡眠，而且連得上網路。",
+    }
+    UnreachableHelp {
+        en: "Can't reach the host's address. Make sure the host is on and awake, and that this computer is on a network that can reach it.",
+        zh_hant: "連不到主機的位址。請確認主機已開機、沒有睡眠，而且這台電腦所在的網路連得到它。",
+    }
+    NotTrustedHelp {
+        en: "This computer doesn't trust the certificate that answered, so nothing was sent. If this network asks you to sign in, do that first.",
+        zh_hant: "這台電腦不信任回應的憑證，所以沒有送出任何資料。如果目前的網路需要登入，請先登入。",
     }
     RelayUnreachableHelp {
         en: "Can't reach the relay service. Check this computer's network, or try another one.",

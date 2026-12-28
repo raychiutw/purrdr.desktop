@@ -2,7 +2,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ConnectionKind, Connections};
+use crate::{ConnectionKind, Connections, LinkProblem};
 
 const LONGEST_NAME: usize = 64;
 
@@ -50,6 +50,8 @@ pub enum HostStatus {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HostTrouble {
     Offline,
+    Unreachable,
+    NotTrusted,
     RelayUnreachable,
     RelayBusy,
     TooManyDevices,
@@ -89,25 +91,6 @@ impl Host {
 }
 
 #[derive(Clone, PartialEq, Eq)]
-pub struct PairingLink(String);
-
-impl PairingLink {
-    pub fn new(pasted: &str) -> Self {
-        Self(pasted.split_whitespace().collect())
-    }
-
-    pub(crate) fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Debug for PairingLink {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("PairingLink(..)")
-    }
-}
-
-#[derive(Clone, PartialEq, Eq)]
 pub struct VerificationCode(String);
 
 impl VerificationCode {
@@ -126,23 +109,32 @@ impl fmt::Debug for VerificationCode {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AddingWay {
+    Link,
+    ThisComputer,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AddingHost {
     PasteLink {
-        not_a_link: bool,
+        problem: Option<LinkProblem>,
     },
-    Connecting(ConnectionKind),
+    Connecting(AddingWay),
+    RelayOffered {
+        reason: PairingFailure,
+    },
     WaitingForApproval(VerificationCode),
     SameHost {
         host: HostId,
         kind: ConnectionKind,
     },
-    Saving(ConnectionKind),
+    Saving(AddingWay),
     Added(HostId),
     MethodAdded(HostId),
     AlreadyHere(HostId),
     Failed {
-        kind: ConnectionKind,
+        way: AddingWay,
         failure: PairingFailure,
     },
 }
@@ -155,6 +147,10 @@ pub enum PairingFailure {
     DifferentHost,
     HostTooOld,
     HostOffline,
+    HostNotRunning,
+    HostUnreachable,
+    HostNotTrusted,
+    AddressNotListed,
     RelayUnreachable,
     RelayBusy,
     TooManyDevices,

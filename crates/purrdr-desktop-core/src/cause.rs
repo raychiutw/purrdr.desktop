@@ -17,6 +17,8 @@ pub(crate) enum Cause {
 pub(crate) enum LineTrouble {
     Lost,
     HostOffline,
+    HostUnreachable,
+    HostNotTrusted,
     RelayUnreachable,
     RelayBusy,
     TooManyDevices,
@@ -47,6 +49,7 @@ pub(crate) enum NotPaired {
     LinkNotAccepted,
     Denied,
     NoApprover,
+    AddressNotListed,
 }
 
 impl From<Error> for Cause {
@@ -63,7 +66,9 @@ impl From<Error> for Cause {
             Error::HostTooOld | Error::VersionUnsupported | Error::HostUpdateRequired => {
                 Self::HostTooOld
             }
-            Error::HostMismatch => Self::DifferentHost,
+            Error::HostUnreachable => Self::Line(LineTrouble::HostUnreachable),
+            Error::CertificateUntrusted => Self::Line(LineTrouble::HostNotTrusted),
+            Error::HostMismatch | Error::CertificateChanged => Self::DifferentHost,
             Error::HostBusy => Self::HostBusy,
             Error::HerdrMissing => Self::Herdr(HerdrTrouble::Missing),
             Error::HerdrStopped => Self::Herdr(HerdrTrouble::Stopped),
@@ -77,6 +82,7 @@ impl From<Error> for Cause {
             Error::LinkExpired | Error::LinkRefused => Self::NotPaired(NotPaired::LinkNotAccepted),
             Error::Denied => Self::NotPaired(NotPaired::Denied),
             Error::NoApprover => Self::NotPaired(NotPaired::NoApprover),
+            Error::AddressNotPublished => Self::NotPaired(NotPaired::AddressNotListed),
             Error::OutcomeUnknown => Self::OutcomeUnknown,
             _ => Self::Unknown,
         }

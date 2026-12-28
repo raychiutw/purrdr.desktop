@@ -4,7 +4,7 @@ use std::fs;
 use std::sync::atomic::Ordering::SeqCst;
 
 use purrdr_desktop_core::{
-    Action, AddingHost, ConnectionKind, HostStatus, LeftOnHost, PairingFailure, PairingLink,
+    Action, AddingHost, AddingWay, HostStatus, LeftOnHost, PairingFailure, Typed,
 };
 use purrdr_desktop_testing::{FakeChat, TOKEN};
 use support::Running;
@@ -41,7 +41,7 @@ fn a_cancelled_success_that_cannot_be_taken_back_says_so() {
 fn a_cancelled_success_does_not_touch_the_attempt_that_came_after() {
     let mut running = Running::new();
     approved_but_not_heard(&mut running);
-    let link = PairingLink::new(&running.computer.host.link());
+    let link = Typed::new(running.computer.host.link());
     running.desktop.apply(Action::CancelAddingHost);
     running.desktop.apply(Action::AddHost);
     running.desktop.apply(Action::PairHost(link));
@@ -118,14 +118,11 @@ fn cancelling_while_it_is_being_undone_still_says_what_stays_on_the_host() {
     cannot_write_settings(&running);
     running.computer.host.refuses(REVOKE, "internal_error");
     approved_but_not_heard(&mut running);
-    while running.adding() != Some(&AddingHost::Saving(ConnectionKind::Relay)) {
+    while running.adding() != Some(&AddingHost::Saving(AddingWay::Link)) {
         assert_eq!(running.take_in_one(), 1);
     }
     assert_eq!(running.take_in_one(), 1);
-    assert_eq!(
-        running.adding(),
-        Some(&AddingHost::Saving(ConnectionKind::Relay))
-    );
+    assert_eq!(running.adding(), Some(&AddingHost::Saving(AddingWay::Link)));
     running.desktop.apply(Action::CancelAddingHost);
     running.settle();
     assert_eq!(running.adding(), None);
@@ -165,7 +162,7 @@ fn removing_a_host_while_it_is_approved_again_leaves_nothing_behind() {
 #[test]
 fn approving_the_same_host_twice_in_a_row_keeps_one_sign_in() {
     let mut running = Running::with_a_host();
-    let link = PairingLink::new(&running.computer.host.link());
+    let link = Typed::new(running.computer.host.link());
     approved_but_not_heard(&mut running);
     running.desktop.apply(Action::CancelAddingHost);
     running.desktop.apply(Action::AddHost);
@@ -198,9 +195,8 @@ fn asking_to_add_a_host_again_does_not_disturb_what_is_going_on() {
     assert_eq!(running.names(), ["Host"]);
     assert_eq!(running.computer.host.devices(), 1);
     running.apply(Action::AddHost);
-    let not_a_link = false;
     assert_eq!(
         running.adding(),
-        Some(&AddingHost::PasteLink { not_a_link })
+        Some(&AddingHost::PasteLink { problem: None })
     );
 }

@@ -50,6 +50,7 @@ pub fn told(status: HostStatus) -> Told {
 pub fn help(host: &Host) -> Text {
     match (host.status, host.connections.current().kind) {
         (HostStatus::Connected, ConnectionKind::Relay) => Text::ConnectedThroughRelay,
+        (HostStatus::Connected, ConnectionKind::Https) => Text::ConnectedOverHttps,
         (HostStatus::Connected, ConnectionKind::ThisComputer) => Text::ConnectedHere,
         (status, _) => told(status).help,
     }
@@ -68,6 +69,8 @@ fn explain(trouble: HostTrouble) -> (Text, Text) {
     use HostTrouble::*;
     match trouble {
         Offline => (Text::NameOffline, Text::OfflineHelp),
+        Unreachable => (Text::NameUnreachable, Text::UnreachableHelp),
+        NotTrusted => (Text::NameUnreachable, Text::NotTrustedHelp),
         RelayUnreachable => (Text::NameUnreachable, Text::RelayUnreachableHelp),
         RelayBusy => (Text::NameUnreachable, Text::RelayBusyHelp),
         TooManyDevices => (Text::NameUnreachable, Text::TooManyDevicesHelp),

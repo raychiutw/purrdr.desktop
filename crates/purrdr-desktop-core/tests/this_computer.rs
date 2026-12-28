@@ -1,8 +1,8 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, AddingHost, ConnectionKind, HostServiceId, HostStatus, HostTrouble, LeftOnHost,
-    PairingFailure, RequestAct, RowContent, TerminalEnd, TerminalSize, TerminalStatus,
+    Action, AddingHost, AddingWay, ConnectionKind, HostServiceId, HostStatus, HostTrouble,
+    LeftOnHost, PairingFailure, RequestAct, RowContent, TerminalEnd, TerminalSize, TerminalStatus,
     ThisComputer, Verdict,
 };
 use purrdr_desktop_testing::{
@@ -100,7 +100,10 @@ fn this_computer_is_added_without_a_link_or_a_code() {
     running.apply(Action::AddHost);
     running.computer.here().answers(false);
     running.apply(Action::JoinThisComputer);
-    assert_eq!(running.adding(), Some(&AddingHost::Connecting(HERE)));
+    assert_eq!(
+        running.adding(),
+        Some(&AddingHost::Connecting(AddingWay::ThisComputer))
+    );
     running.computer.here().answers(true);
     running.settle();
     let id = running.state().hosts[0].id.clone();
@@ -265,8 +268,7 @@ fn a_host_service_that_stopped_meanwhile_goes_back_to_how_to_start_it() {
     running.apply(Action::AddHost);
     running.computer.here().is(relay::ThisComputer::NotRunning);
     running.apply(Action::JoinThisComputer);
-    let not_a_link = false;
-    let start = AddingHost::PasteLink { not_a_link };
+    let start = AddingHost::PasteLink { problem: None };
     assert_eq!(running.adding(), Some(&start));
     assert_eq!(running.state().this_computer, ThisComputer::NotRunning);
 }
@@ -278,7 +280,7 @@ fn joining_that_fails_can_be_tried_again_from_there() {
     join_here(&mut running);
     let failure = PairingFailure::HostBusy;
     let failed = AddingHost::Failed {
-        kind: HERE,
+        way: AddingWay::ThisComputer,
         failure,
     };
     assert_eq!(running.adding(), Some(&failed));

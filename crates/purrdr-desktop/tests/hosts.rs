@@ -26,13 +26,13 @@ fn a_host_is_added_with_a_link_and_a_code(cx: &mut TestAppContext) {
     let mut screen = Screen::open(cx);
     let main = screen.main;
     screen.click(main, "add-host");
-    assert!(screen.shows(main, "purrdr pair --wait"));
+    assert!(screen.shows(main, "purrdr pair --computer"));
     screen.click(main, "pair-command");
     assert_eq!(screen.find(main, "pair-command").label(), Some("Copied"));
     let copied = screen.cx.update(|cx| cx.read_from_clipboard());
     assert_eq!(
         copied.and_then(|copied| copied.text()).as_deref(),
-        Some("purrdr pair --wait")
+        Some("purrdr pair --computer")
     );
     assert_eq!(screen.find(main, "pair-host").disabled(), Some(true));
     paste_link(&mut screen);
@@ -83,7 +83,7 @@ fn a_failure_says_what_to_do_and_takes_a_new_link(cx: &mut TestAppContext) {
     screen.computer.host.replies(refused);
     pair(&mut screen);
     assert!(screen.shows(main, "No One Can Approve This Computer"));
-    assert!(screen.shows(main, "purrdr pair --wait"));
+    assert!(screen.shows(main, "purrdr pair --computer"));
     screen.click(main, "paste-new-link");
     assert_eq!(screen.find(main, "pair-host").disabled(), Some(true));
 
@@ -103,7 +103,7 @@ fn text_that_is_not_a_link_is_pointed_out(cx: &mut TestAppContext) {
     screen.press("enter");
     assert!(screen.shows(
         main,
-        "This isn't a complete pairing link. Copy the whole link on the host, then paste it again."
+        "This isn't a complete pairing link. On the host, copy the whole line that starts with purrdr, then paste it again."
     ));
     screen.find(main, "pairing-link");
 }
@@ -115,7 +115,7 @@ fn a_narrow_window_brings_the_guide_to_the_front(cx: &mut TestAppContext) {
     screen.resize(500.);
     screen.click(main, "toggle-sidebar");
     screen.click(main, "add-host-from-sidebar");
-    assert!(screen.shows(main, "purrdr pair --wait"));
+    assert!(screen.shows(main, "purrdr pair --computer"));
 }
 
 #[gpui_kit::test]
@@ -152,7 +152,7 @@ fn settings_rename_a_host_and_add_another(cx: &mut TestAppContext) {
     assert!(screen.shows(settings, "Office PC"));
     assert_eq!(names(&screen), ["Office PC", "Build Box"]);
     screen.click(settings, "add-host-from-settings");
-    assert!(screen.shows(main, "purrdr pair --wait"));
+    assert!(screen.shows(main, "purrdr pair --computer"));
 }
 
 #[gpui_kit::test]
@@ -185,7 +185,7 @@ fn a_locked_password_storage_is_explained(cx: &mut TestAppContext) {
     let main = screen.main;
     pair(&mut screen);
     assert!(screen.shows(main, "This Computer Can't Store the Sign-In Safely"));
-    assert!(!screen.shows(main, "purrdr pair --wait"));
+    assert!(!screen.shows(main, "purrdr pair --computer"));
 }
 
 #[gpui_kit::test]
