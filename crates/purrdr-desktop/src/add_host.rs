@@ -219,7 +219,15 @@ impl AddHost {
             .is_none_or(|typing| typing.input.read(cx).value().trim().is_empty());
         page()
             .items_start()
-            .child(heading(words.get(Text::AddHost), layout::WELCOME_TEXT))
+            .map(|page| match adding_to(state) {
+                Some(name) => page
+                    .child(heading(
+                        &words.about(Text::AddConnectionTo, name),
+                        layout::WELCOME_TEXT,
+                    ))
+                    .child(note(&words.about(Text::HowAddingWorks, name), cx)),
+                None => page.child(heading(words.get(Text::AddHost), layout::WELCOME_TEXT)),
+            })
             .children(this_computer::card(state, words, cx))
             .child(step(
                 "1",
@@ -266,10 +274,13 @@ impl AddHost {
             .child(other_ways(words, cx))
     }
 
-    fn added(&self, words: &Words, cx: &Context<Self>) -> Div {
+    fn added(&self, state: &State, words: &Words, cx: &Context<Self>) -> Div {
         page()
             .child(outcome(cx))
             .child(heading(words.get(Text::HostAdded), layout::WELCOME_TEXT))
+            .children(
+                adding_to(state).map(|name| note(&words.about(Text::AddedAsAnotherHost, name), cx)),
+            )
             .child(
                 v_flex()
                     .w_full()
@@ -316,15 +327,15 @@ impl Render for AddHost {
                 AddingHost::WaitingForApproval(code) => verification(code, &words, cx),
                 AddingHost::SameHost { host, kind } => same_host(state, host, *kind, &words, cx),
                 AddingHost::Saving(way) => waiting(Text::SavingHost, *way, &words, cx),
-                AddingHost::Added(_) => self.added(&words, cx),
+                AddingHost::Added(_) => self.added(state, &words, cx),
                 AddingHost::MethodAdded(host) => {
                     let name = host_name(state, host);
                     let note = words.about(Text::ConnectionAddedNote, name);
-                    done(Text::ConnectionAdded, &note, &words, cx)
+                    done(state, Text::ConnectionAdded, &note, &words, cx)
                 }
                 AddingHost::AlreadyHere(_) => {
                     let note = words.get(Text::SignInUpdated);
-                    done(Text::HostAlreadyHere, note, &words, cx)
+                    done(state, Text::HostAlreadyHere, note, &words, cx)
                 }
                 AddingHost::Failed {
                     way: AddingWay::ThisComputer,
@@ -409,19 +420,23 @@ fn welcome(words: &Words, cx: &App) -> Div {
         )
 }
 
-fn done(title: Text, told: &str, words: &Words, cx: &App) -> Div {
+fn done(state: &State, title: Text, told: &str, words: &Words, cx: &App) -> Div {
+    let (id, next) = match adding_to(state) {
+        Some(_) => ("back-to-connections", Text::BackToConnections),
+        None => ("show-chats", Text::ShowChats),
+    };
     page()
         .text_center()
         .child(outcome(cx))
         .child(heading(words.get(title), layout::WELCOME_TEXT))
         .child(note(told, cx))
         .child(
-            Button::new("show-chats")
+            Button::new(id)
                 .primary()
-                .label(words.get(Text::ShowChats))
+                .label(words.get(next))
                 .on_click(|_, _, cx| {
                     let name = String::new();
-                    app::apply_later(Action::FinishAddingHost { name }, cx);
+                    app::leave_guide(Action::FinishAddingHost { name }, cx);
                 }),
         )
 }
@@ -430,6 +445,11 @@ fn outcome(cx: &App) -> Icon {
     Icon::new(IconName::Check)
         .size(layout::OUTCOME_ICON)
         .text_color(theme::color(Token::AccentText, cx))
+}
+
+fn adding_to(state: &State) -> Option<&str> {
+    let host = state.adding_connection_to.as_ref()?;
+    Some(host_name(state, host))
 }
 
 fn host_name<'a>(state: &'a State, host: &HostId) -> &'a str {
@@ -646,5 +666,5 @@ pub fn cancel(words: &Words) -> Button {
     Button::new("cancel-adding-host")
         .secondary()
         .label(words.get(Text::Cancel))
-        .on_click(|_, _, cx| app::apply_later(Action::CancelAddingHost, cx))
+        .on_click(|_, _, cx| app::leave_guide(Action::CancelAddingHost, cx))
 }

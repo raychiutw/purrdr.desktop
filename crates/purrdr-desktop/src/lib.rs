@@ -6,6 +6,7 @@ mod assets;
 mod chat_list;
 mod commands;
 mod composer;
+mod connections_page;
 mod conversation_view;
 mod enter_address;
 mod fingerprint;
