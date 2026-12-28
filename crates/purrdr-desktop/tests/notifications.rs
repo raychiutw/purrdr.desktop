@@ -4,7 +4,7 @@ use std::slice::from_ref;
 use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext};
+use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext, px, size};
 use purrdr_desktop::System;
 use purrdr_desktop_core::{NotificationKind, NotificationPermission, NotificationTag};
 use purrdr_desktop_testing::{Computer, FakeChat, approval};
@@ -495,6 +495,9 @@ fn the_second_host_has_its_own_choices(cx: &mut TestAppContext) {
     screen.computer.host = screen.computer.another_host();
     add_host(&mut screen, "Office PC");
     let settings = open_page(&mut screen);
+    screen
+        .cx
+        .simulate_window_resize(settings, size(px(720.), px(1000.)));
     screen.click(settings, ("notify-when-needed", 1_usize));
     screen.click(settings, ("notify-host", 0_usize));
     let saved = screen.saved();
@@ -626,4 +629,50 @@ fn a_click_about_a_host_leaves_open_settings_in_front_of_a_new_main_window(
     let front = screen.cx.update(|cx| cx.active_window());
     assert_eq!(front, Some(settings));
     assert!(screen.shows(settings, "Rename Studio Mac"));
+}
+
+const WITH_MESSAGE: &str = "notify-with-message";
+
+#[gpui_kit::test]
+fn notifications_show_the_last_message_after_i_choose_so(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    let settings = open_page(&mut screen);
+    assert_eq!(screen.find(settings, WITH_MESSAGE).checked(), Some(false));
+    let read = screen.read_by_screen_reader(settings);
+    for label in [
+        "Show message in notifications",
+        "Adds the start of the last message. Hidden if it may have a password or key.",
+    ] {
+        assert!(read.iter().any(|read| read == label), "{label}: {read:?}");
+    }
+    for _ in 0..20 {
+        screen.press("tab");
+        if screen.find(settings, WITH_MESSAGE).focused() == Some(true) {
+            break;
+        }
+    }
+    assert_eq!(screen.find(settings, WITH_MESSAGE).focused(), Some(true));
+    strike(&mut screen, "space");
+    assert!(screen.saved().state().notifies_with_message);
+
+    asks(&mut screen, "a", "t2");
+    let notes = FakeChat::new("t2", "Release notes").status("blocked");
+    let notes = notes.said("May I?", "2026-12-28T01:05:00.000Z");
+    screen.computer.host.shows([notes]);
+    screen.settle();
+    let shown = screen.notices.shown();
+    let bodies: Vec<_> = shown.iter().map(|shown| shown.body.as_str()).collect();
+    assert_eq!(
+        bodies,
+        ["Studio Mac · payments\nClaude Code needs you: May I?"]
+    );
+}
+
+#[gpui_kit::test]
+fn the_message_cannot_be_chosen_while_notifications_are_off(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let settings = open_page(&mut screen);
+    assert_eq!(screen.find(settings, WITH_MESSAGE).disabled(), Some(true));
+    screen.click(settings, "notify");
+    assert_ne!(screen.find(settings, WITH_MESSAGE).disabled(), Some(true));
 }

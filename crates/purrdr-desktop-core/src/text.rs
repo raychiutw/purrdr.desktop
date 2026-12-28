@@ -247,6 +247,14 @@ texts! {
         en: "Get notified on this computer when an agent needs you. This doesn't change the settings on your phone.",
         zh_hant: "Agent 需要你時，在這台電腦通知你。只影響這台電腦，不會改手機的設定。",
     }
+    ShowMessageInNotifications {
+        en: "Show message in notifications",
+        zh_hant: "通知帶內容",
+    }
+    HowMessagesInNotificationsWork {
+        en: "Adds the start of the last message. Hidden if it may have a password or key.",
+        zh_hant: "多顯示最後一句的開頭。看起來有密碼或金鑰時不顯示。",
+    }
     AskAboutNotifications {
         en: "Turn On Notifications?",
         zh_hant: "要開啟通知嗎？",

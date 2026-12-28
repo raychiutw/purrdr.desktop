@@ -31,7 +31,13 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
         .gap(layout::WIDE_GAP)
         .children(tray_note(words, cx))
         .children(permission_note(state, words, cx))
-        .child(card(cx).p_0().child(notify))
+        .child(
+            card(cx)
+                .p_0()
+                .child(notify)
+                .child(divider(cx))
+                .child(with_message(state, words, cx)),
+        )
         .when(!state.hosts.is_empty(), |page| {
             let hosts = state.hosts.iter().enumerate();
             page.child(section(Text::EachHost, words)).children(
@@ -50,6 +56,31 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
             page.child(section(Text::InBackground, words))
                 .child(card(cx).p_0().child(show))
         })
+}
+
+fn with_message(state: &State, words: &Words, cx: &App) -> Div {
+    let with_message = switch(
+        "notify-with-message",
+        Text::ShowMessageInNotifications,
+        state.notifies_with_message,
+        Action::ShowMessageInNotifications,
+        words,
+    );
+    let with_message = with_message.small().disabled(!state.notifies);
+    let (name, told) = (
+        Text::ShowMessageInNotifications,
+        Text::HowMessagesInNotificationsWork,
+    );
+    choice(name, told, with_message, words, cx).when(!state.notifies, |row| {
+        row.text_color(cx.theme().muted_foreground)
+    })
+}
+
+fn divider(cx: &App) -> Div {
+    div()
+        .mx(layout::WIDE_GAP)
+        .border_t_1()
+        .border_color(cx.theme().border)
 }
 
 fn section(name: Text, words: &Words) -> Div {
