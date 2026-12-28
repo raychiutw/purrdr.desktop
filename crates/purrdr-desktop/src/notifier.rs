@@ -4,7 +4,7 @@ use std::sync::mpsc;
 use std::thread;
 
 use async_channel::{Receiver, Sender, unbounded};
-use purrdr_desktop_core::{Notification, NotificationTag};
+use purrdr_desktop_core::{Notification, NotificationPermission, NotificationTag};
 
 #[cfg(target_os = "linux")]
 #[path = "notifier/linux.rs"]
@@ -17,8 +17,11 @@ mod center;
 mod center;
 
 pub trait Notifier {
-    fn listen(&self, clicks: Clicks);
+    fn listen(&self, clicks: Clicks, permissions: Permissions);
     fn ask_permission(&self);
+    fn look_up_permission(&self);
+    fn has_settings(&self) -> bool;
+    fn open_settings(&self);
     fn show(&self, notification: &Notification);
     fn withdraw(&self, tag: &NotificationTag);
 }
@@ -37,8 +40,23 @@ impl Clicks {
     }
 }
 
+#[derive(Clone)]
+pub struct Permissions(Sender<NotificationPermission>);
+
+impl Permissions {
+    pub(crate) fn new() -> (Self, Receiver<NotificationPermission>) {
+        let (permissions, learned) = unbounded();
+        (Self(permissions), learned)
+    }
+
+    pub fn tell(&self, permission: NotificationPermission) {
+        self.0.try_send(permission).ok();
+    }
+}
+
 enum Errand {
     AskPermission,
+    LookUpPermission,
     Show(Notification),
     Withdraw(NotificationTag),
 }
@@ -61,8 +79,8 @@ impl SystemNotifier {
 }
 
 impl Notifier for SystemNotifier {
-    fn listen(&self, clicks: Clicks) {
-        let Some(mut run) = center::listen(clicks) else {
+    fn listen(&self, clicks: Clicks, permissions: Permissions) {
+        let Some(mut run) = center::listen(clicks, permissions) else {
             return;
         };
         let (errands, waiting) = mpsc::channel();
@@ -82,6 +100,18 @@ impl Notifier for SystemNotifier {
         self.send(Errand::AskPermission);
     }
 
+    fn look_up_permission(&self) {
+        self.send(Errand::LookUpPermission);
+    }
+
+    fn has_settings(&self) -> bool {
+        center::has_settings()
+    }
+
+    fn open_settings(&self) {
+        center::open_settings();
+    }
+
     fn show(&self, notification: &Notification) {
         self.send(Errand::Show(notification.clone()));
     }
@@ -92,5 +122,5 @@ impl Notifier for SystemNotifier {
 }
 
 fn went_wrong(error: &dyn std::fmt::Display) {
-    eprintln!("Purrdr 送不出或收不回系統通知:{error}");
+    eprintln!("Purrdr 處理系統通知時出錯:{error}");
 }

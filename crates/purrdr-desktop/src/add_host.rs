@@ -4,8 +4,8 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, FontWeight, Role, SharedString, Subscription, Window,
-    div,
+    AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight, Role, SharedString,
+    Subscription, Window, div,
 };
 use purrdr_desktop_core::{
     Action, AddingHost, AddingWay, ConnectionKind, Content, Desktop, Host, HostId, HostStatus,
@@ -19,7 +19,7 @@ use crate::parts::{
     Command, HTTPS_STATUS, PAIR, START, UPDATE, Words, continue_button, heading, labelled, note,
     notices, paragraph, paw, try_again, warning,
 };
-use crate::{app, layout, theme, this_computer};
+use crate::{app, ask_about_notifications, layout, theme, this_computer};
 
 enum Field {
     Link,
@@ -38,6 +38,7 @@ pub struct AddHost {
     address: Option<Entity<EnterAddress>>,
     ssh: Option<Entity<AddSsh>>,
     in_front: bool,
+    question: FocusHandle,
 }
 
 impl AddHost {
@@ -53,9 +54,14 @@ impl AddHost {
             address: None,
             ssh: None,
             in_front: false,
+            question: cx.focus_handle(),
         };
         this.prepare_field(window, cx);
         this
+    }
+
+    pub fn question(&self) -> &FocusHandle {
+        &self.question
     }
 
     fn prepare_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -295,6 +301,11 @@ impl Render for AddHost {
         let words = Words(state.language);
         let page = match state.content() {
             Content::NoHost => welcome(&words, cx),
+            Content::AskAboutNotifications => page().child(ask_about_notifications::question(
+                &self.question,
+                &words,
+                cx,
+            )),
             Content::Waiting(host) => waiting_for(host, &words, cx),
             Content::NothingSelected | Content::Chat(_) => hint(Text::ChooseAChat, &words, cx),
             Content::Guide(step) => match step {

@@ -69,7 +69,11 @@ impl SettingsWindow {
             cx.notify();
         })
         .detach();
-        cx.observe_window_activation(window, |_, _, cx| {
+        app::look_up_notification_permission(cx);
+        cx.observe_window_activation(window, |_, window, cx| {
+            if window.is_window_active() {
+                app::look_up_notification_permission(cx);
+            }
             app::show_menus(cx);
             cx.notify();
         })
