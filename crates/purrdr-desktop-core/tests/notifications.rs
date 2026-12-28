@@ -1,7 +1,9 @@
 mod support;
 
-use purrdr_desktop_core::{Action, Columns, Language, LanguageChoice, NotificationTag};
-use purrdr_desktop_testing::{FakeChat, approval, questions};
+use purrdr_desktop_core::{
+    Action, Columns, HostStatus, Language, LanguageChoice, NotificationTag, RequestAct, Verdict,
+};
+use purrdr_desktop_testing::{FakeChat, FakeReply, approval, questions};
 use serde_json::json;
 use support::Running;
 
@@ -304,4 +306,215 @@ fn a_host_being_removed_tells_nothing_more() {
     running.wait(10);
     assert_eq!(running.state().hosts, []);
     assert_eq!(told(&running), []);
+}
+
+fn closes(running: &mut Running, id: &str, outcome: &str) {
+    running.computer.host.agent_requests().closes(id, outcome);
+    running.settle();
+}
+
+#[test]
+fn a_closed_request_takes_its_notification_back() {
+    let mut running = at_work();
+    for outcome in ["answered", "answered_on_terminal", "timed_out", "gone"] {
+        asks(&mut running, outcome, "t1");
+        assert_eq!(told(&running), [REFUNDS], "{outcome}");
+        closes(&mut running, outcome, outcome);
+        assert_eq!(told(&running), [], "{outcome}");
+    }
+}
+
+#[test]
+fn opening_a_chat_takes_its_notification_back() {
+    let mut running = at_work();
+    asks(&mut running, "a", "t1");
+    asks(&mut running, "b", "t2");
+    running.apply(Action::OpenChat(running.key("Refund retries")));
+    assert_eq!(told(&running), [NOTES]);
+    running.wait(10);
+    assert_eq!(told(&running), [NOTES]);
+}
+
+#[test]
+fn coming_back_to_the_open_chat_takes_its_notification_back() {
+    let mut running = at_work();
+    running.apply(Action::OpenChat(running.key("Refund retries")));
+    asks(&mut running, "a", "t1");
+    assert_eq!(told(&running), [REFUNDS]);
+    looks(&mut running, Some(Columns::Two));
+    assert_eq!(told(&running), []);
+    looks(&mut running, None);
+    running.wait(10);
+    assert_eq!(told(&running), []);
+}
+
+#[test]
+fn turning_notifications_off_takes_them_all_back() {
+    let mut running = at_work();
+    asks(&mut running, "a", "t1");
+    asks(&mut running, "b", "t2");
+    running.apply(Action::TurnNotifications(false));
+    assert_eq!(told(&running), []);
+    running.apply(Action::TurnNotifications(true));
+    running.wait(10);
+    assert_eq!(told(&running), []);
+}
+
+#[test]
+fn removing_a_host_takes_back_only_its_notifications() {
+    let mut running = at_work();
+    let studio = running.state().hosts[0].id.clone();
+    let office = running.computer.another_host();
+    office.shows([FakeChat::new("t1", "Invoices").status("working")]);
+    running.add(&office, "Office PC");
+    asks(&mut running, "a", "t1");
+    office
+        .agent_requests()
+        .opens(approval("a", "t1", "command", "ls"));
+    running.settle();
+    let invoices = ("Invoices", "Office PC · payments\nClaude Code needs you.");
+    assert_eq!(told(&running), [REFUNDS, invoices]);
+    running.desktop.apply(Action::RemoveHost(studio));
+    assert_eq!(told(&running), [invoices]);
+    running.settle();
+    assert_eq!(running.names(), ["Office PC"]);
+    assert_eq!(told(&running), [invoices]);
+}
+
+#[test]
+fn a_notification_stays_while_another_request_waits() {
+    let mut running = at_work();
+    asks(&mut running, "a", "t1");
+    asks(&mut running, "b", "t1");
+    closes(&mut running, "b", "answered");
+    assert_eq!(told(&running), [REFUNDS]);
+    closes(&mut running, "a", "answered");
+    assert_eq!(told(&running), []);
+}
+
+#[test]
+fn a_request_i_already_answered_does_not_keep_the_notification() {
+    let mut running = at_work();
+    running.apply(Action::OpenChat(running.key("Refund retries")));
+    looks(&mut running, Some(Columns::Two));
+    asks(&mut running, "a", "t1");
+    running.wait(1);
+    let request = running.state().request().expect("有請求").key;
+    let requests = running.computer.host.agent_requests();
+    requests.replies(FakeReply::Refused("request_interrupted"));
+    running.apply(Action::OnRequest(
+        request,
+        RequestAct::Answer(Verdict::AllowOnce),
+    ));
+    assert!(running.state().request().is_none());
+    looks(&mut running, None);
+    asks(&mut running, "b", "t1");
+    assert_eq!(told(&running), [REFUNDS]);
+    closes(&mut running, "b", "answered");
+    assert_eq!(told(&running), []);
+}
+
+#[test]
+fn what_was_answered_while_disconnected_is_taken_back_and_the_rest_is_not_told_again() {
+    let mut running = at_work();
+    let host = running.computer.host.clone();
+    asks(&mut running, "a", "t1");
+    asks(&mut running, "b", "t2");
+    let notes = running.state().notifications()[1].clone();
+    host.goes_offline();
+    running.finish_retries();
+    assert_eq!(told(&running), [REFUNDS, NOTES]);
+    host.agent_requests().forgets("a");
+    host.comes_back();
+    running.finish_retries();
+    running.wait(10);
+    assert_eq!(running.state().notifications(), [notes]);
+}
+
+#[test]
+fn a_seen_request_is_not_told_again_after_reconnecting() {
+    let mut running = at_work();
+    let host = running.computer.host.clone();
+    asks(&mut running, "a", "t1");
+    running.apply(Action::OpenChat(running.key("Refund retries")));
+    running.apply(Action::OpenChat(running.key("Release notes")));
+    host.goes_offline();
+    running.finish_retries();
+    host.comes_back();
+    running.finish_retries();
+    running.wait(10);
+    assert_eq!(told(&running), []);
+}
+
+#[test]
+fn a_wait_without_a_reason_is_taken_back_when_it_ends() {
+    let mut running = at_work();
+    refunds_are(&mut running, "blocked");
+    running.wait(10);
+    assert_eq!(told(&running), [REFUNDS]);
+    refunds_are(&mut running, "working");
+    assert_eq!(told(&running), []);
+}
+
+#[test]
+fn taking_a_notification_back_answers_nothing() {
+    let mut running = at_work();
+    asks(&mut running, "a", "t1");
+    asks(&mut running, "b", "t2");
+    running.apply(Action::OpenChat(running.key("Refund retries")));
+    running.apply(Action::TurnNotifications(false));
+    running.wait(10);
+    assert_eq!(told(&running), []);
+    let requests = running.computer.host.agent_requests();
+    assert_eq!(requests.answers(), [json!(null); 0]);
+    running.apply(Action::OpenChat(running.key("Release notes")));
+    assert!(running.state().request().is_some());
+}
+
+#[test]
+fn a_wait_that_ended_while_disconnected_is_never_told() {
+    let mut running = at_work();
+    let host = running.computer.host.clone();
+    refunds_are(&mut running, "blocked");
+    host.goes_offline();
+    running.finish_retries();
+    refunds_are(&mut running, "working");
+    host.comes_back();
+    running.computer.finish_retries();
+    while running.take_in_one() > 0 {
+        assert_eq!(told(&running), []);
+        running.computer.settle();
+    }
+    assert_eq!(running.status(), HostStatus::Connected);
+}
+
+#[test]
+fn a_request_after_reconnecting_is_not_the_wait_i_saw_before() {
+    let mut running = at_work();
+    let host = running.computer.host.clone();
+    refunds_are(&mut running, "blocked");
+    running.wait(10);
+    running.apply(Action::OpenChat(running.key("Refund retries")));
+    running.apply(Action::OpenChat(running.key("Release notes")));
+    assert_eq!(told(&running), []);
+    host.goes_offline();
+    running.finish_retries();
+    host.agent_requests()
+        .opens(approval("a", "t1", "command", "ls"));
+    host.comes_back();
+    running.finish_retries();
+    assert_eq!(told(&running), [REFUNDS]);
+}
+
+#[test]
+fn an_agent_still_waiting_after_its_request_ran_out_is_told_again() {
+    let mut running = at_work();
+    refunds_are(&mut running, "blocked");
+    asks(&mut running, "a", "t1");
+    let first = running.state().notifications()[0].clone();
+    closes(&mut running, "a", "timed_out");
+    assert_eq!(told(&running), []);
+    running.wait(10);
+    assert_eq!(told(&running), [REFUNDS]);
+    assert_ne!(running.state().notifications()[0], first);
 }

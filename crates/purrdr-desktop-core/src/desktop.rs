@@ -46,6 +46,7 @@ pub enum Action {
     ResizeSidebar(f32),
     ShowSettingsPage(SettingsPage),
     TurnNotifications(bool),
+    ShowInMenuBar(bool),
     LookAtMainWindow(Option<Columns>),
     OpenNotification(NotificationTag),
     ToggleSidebar(Columns),
@@ -111,6 +112,7 @@ pub struct State {
     pub language: Language,
     pub appearance: AppearanceChoice,
     pub notifies: bool,
+    pub menu_bar_icon_hidden: bool,
     pub window: Option<WindowPlacement>,
     pub sidebar_width: f32,
     pub settings_page: SettingsPage,
@@ -175,6 +177,13 @@ impl State {
 
     pub(crate) fn chats(&self) -> &[Chat] {
         &self.chats
+    }
+
+    pub fn chats_needing_you(&self) -> Vec<&Chat> {
+        let chats = self.chats.iter();
+        chats
+            .filter(|chat| chat.status == ChatStatus::NeedsYou)
+            .collect()
     }
 
     pub fn has_chats(&self) -> bool {
@@ -253,6 +262,7 @@ impl State {
             sidebar_hidden: self.sidebar_hidden,
             settings_page: self.settings_page,
             notifies: self.notifies,
+            menu_bar_icon_hidden: self.menu_bar_icon_hidden,
             hosts: hosts.shown().iter().map(SavedHost::from).collect(),
             pinned_chats: self.pinned.clone(),
             open_chat: self.selected.clone(),
@@ -333,6 +343,7 @@ impl Desktop {
             language: settings.language.language(&system_languages),
             appearance: settings.appearance,
             notifies: settings.notifies,
+            menu_bar_icon_hidden: settings.menu_bar_icon_hidden,
             window: settings.window,
             sidebar_width: sidebar_width(settings.sidebar_width.unwrap_or(DEFAULT_SIDEBAR_WIDTH)),
             settings_page: settings.settings_page,
@@ -454,11 +465,11 @@ impl Desktop {
                 self.show_connections(None);
             }
             Action::TurnNotifications(on) => self.state.notifies = on,
+            Action::ShowInMenuBar(on) => self.state.menu_bar_icon_hidden = !on,
             Action::LookAtMainWindow(columns) => self.state.looked_at = columns,
             Action::OpenNotification(tag) => {
-                let chat = tag.chat().filter(|chat| !self.hosts.is_closed(chat));
-                if let Some(chat) = chat {
-                    self.open_chat(chat);
+                if let Some(chat) = tag.chat() {
+                    self.act(Action::OpenChat(chat));
                 }
             }
             Action::ToggleSidebar(Columns::One) => {
@@ -555,7 +566,11 @@ impl Desktop {
                     None => {}
                 }
             }
-            Action::OpenChat(chat) => self.open_chat(chat),
+            Action::OpenChat(chat) => {
+                if !self.hosts.is_closed(&chat) {
+                    self.open_chat(chat);
+                }
+            }
             Action::OpenSelectedChat => {
                 let shown = self.state.shown_keys();
                 let selected = shown.iter().find(|chat| self.state.is_selected(chat));
@@ -922,6 +937,11 @@ impl Desktop {
     fn heard(&mut self, host: &HostId, heard: Heard, was: Option<(ChatKey, relay::ChatStatus)>) {
         match heard {
             Heard::Status(work) => {
+                let is_connected = self.hosts.is_connected(host);
+                self.requests.follow_line(host, is_connected);
+                if !is_connected {
+                    self.notifications.line_broke(host);
+                }
                 self.runner.start(work);
                 self.show_chats();
                 let chats = self.outboxes.keys().filter(|chat| chat.host == *host);
@@ -1033,6 +1053,7 @@ impl Desktop {
 
     fn open_chat(&mut self, chat: ChatKey) {
         if self.hosts.has(chat.host()) {
+            self.notifications.take_back(&chat);
             self.select(chat);
             self.state.sidebar_in_front = false;
         }

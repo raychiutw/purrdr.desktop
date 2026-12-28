@@ -2,30 +2,37 @@ use std::collections::HashMap;
 use std::env;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 
-use purrdr_desktop_core::Notification;
+use purrdr_desktop_core::{Notification, NotificationTag};
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::Foundation::TypedEventHandler;
 use windows::UI::Notifications::{ToastNotification, ToastNotificationManager, ToastNotifier};
 use windows::core::{HSTRING, IInspectable, Result, h};
 use windows_registry::CURRENT_USER;
 
-use super::{Clicks, Errand, not_sent};
+use super::{Clicks, Errand, went_wrong};
 
 const PROGRAM: &str = "com.raychiu.purrdr.desktop";
+const GROUP: &str = "chats";
 const ICON: &str = "purrdr.png";
 
 pub fn listen(clicks: Clicks) -> Option<impl FnMut(Errand) + Send + 'static> {
     let mut notifier = None;
     let mut shown = HashMap::new();
     Some(move |errand| {
-        let Errand::Show(notification) = errand else {
-            return;
+        let done = match errand {
+            Errand::AskPermission => return,
+            Errand::Show(notification) => registered(&mut notifier)
+                .and_then(|notifier| show(&notifier, &notification, clicks.clone()))
+                .map(|toast| drop(shown.insert(notification.tag, toast))),
+            Errand::Withdraw(tag) => {
+                let Some(toast) = shown.remove(&tag) else {
+                    return;
+                };
+                registered(&mut notifier).and_then(|notifier| withdraw(&notifier, &tag, &toast))
+            }
         };
-        let toast = registered(&mut notifier)
-            .and_then(|notifier| show(&notifier, &notification, clicks.clone()));
-        match toast {
-            Ok(toast) => drop(shown.insert(notification.tag, toast)),
-            Err(error) => not_sent(&error),
+        if let Err(error) = done {
+            went_wrong(&error);
         }
     })
 }
@@ -53,7 +60,8 @@ fn show(
 ) -> Result<ToastNotification> {
     let toast = ToastNotification::CreateToastNotification(&drawn(notification)?)?;
     let tag = notification.tag.clone();
-    toast.SetTag(&HSTRING::from(short(tag.as_str())))?;
+    toast.SetTag(&HSTRING::from(short(&tag)))?;
+    toast.SetGroup(&HSTRING::from(GROUP))?;
     toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(
         move |_, _| {
             clicks.click(tag.as_str());
@@ -64,9 +72,22 @@ fn show(
     Ok(toast)
 }
 
-fn short(tag: &str) -> String {
+fn withdraw(
+    notifier: &ToastNotifier,
+    tag: &NotificationTag,
+    toast: &ToastNotification,
+) -> Result<()> {
+    notifier.Hide(toast).ok();
+    ToastNotificationManager::History()?.RemoveGroupedTagWithId(
+        &HSTRING::from(short(tag)),
+        &HSTRING::from(GROUP),
+        &HSTRING::from(PROGRAM),
+    )
+}
+
+fn short(tag: &NotificationTag) -> String {
     let mut hasher = DefaultHasher::new();
-    tag.hash(&mut hasher);
+    tag.as_str().hash(&mut hasher);
     format!("{:016x}", hasher.finish())
 }
 

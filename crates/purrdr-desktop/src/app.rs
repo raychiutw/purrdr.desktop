@@ -23,6 +23,7 @@ use crate::parts::window_options;
 use crate::settings_window::SettingsWindow;
 use crate::system::{self, System, habits};
 use crate::terminal_view::TerminalView;
+use crate::tray::{self, Tray, TrayChoice, TrayEvent, TrayEvents, TrayLook};
 use crate::{layout, placement, system_message, theme};
 
 const LETTING_GO: Duration = Duration::from_millis(150);
@@ -39,11 +40,19 @@ struct Shell {
     can_copy: bool,
     moved: Option<WindowPlacement>,
     left_at: Option<(ChatKey, Option<Place>)>,
+    tray: Rc<dyn Tray>,
+    tray_look: Option<TrayLook>,
 }
 
 impl Global for Shell {}
 
-pub fn start_as(system: System, mut desktop: Desktop, notifier: Rc<dyn Notifier>, cx: &mut App) {
+pub fn start_as(
+    system: System,
+    mut desktop: Desktop,
+    notifier: Rc<dyn Notifier>,
+    tray: Rc<dyn Tray>,
+    cx: &mut App,
+) {
     system::run_as(system, cx);
     gpui_kit::init(cx);
     let mut shown = desktop.state().clone();
@@ -60,9 +69,13 @@ pub fn start_as(system: System, mut desktop: Desktop, notifier: Rc<dyn Notifier>
         can_copy: false,
         moved: None,
         left_at: None,
+        tray: tray.clone(),
+        tray_look: None,
     });
     show_choices(&shown, cx);
     listen_for_clicks(&*notifier, cx);
+    listen_to_tray(&*tray, cx);
+    show_tray(cx);
     cx.observe(&desktop, move |desktop, cx| {
         let state = desktop.read(cx).state().clone();
         if (state.language, state.appearance) != (shown.language, shown.appearance) {
@@ -72,6 +85,7 @@ pub fn start_as(system: System, mut desktop: Desktop, notifier: Rc<dyn Notifier>
         }
         notify(&shown, &state, &*notifier);
         shown = state;
+        keep_tray(cx);
     })
     .detach();
     if let Some(mut updates) = updates {
@@ -96,12 +110,62 @@ fn listen_for_clicks(notifier: &dyn Notifier, cx: &mut App) {
         while let Ok(tag) = clicked.recv().await {
             cx.update(|cx| {
                 apply(Action::OpenNotification(tag), cx);
-                reopen(cx);
-                cx.activate(true);
+                come_forward(cx);
             });
         }
     })
     .detach();
+}
+
+fn listen_to_tray(tray: &dyn Tray, cx: &mut App) {
+    let (events, happened) = TrayEvents::new();
+    tray.listen(events);
+    cx.spawn(async move |cx| {
+        while let Ok(event) = happened.recv().await {
+            cx.update(|cx| match event {
+                TrayEvent::Picked(choice) => choose_in_tray(choice, cx),
+                TrayEvent::AskedAgain => show_tray(cx),
+            });
+        }
+    })
+    .detach();
+}
+
+fn choose_in_tray(choice: TrayChoice, cx: &mut App) {
+    match choice {
+        TrayChoice::Chat(chat) => {
+            apply(Action::OpenChat(chat), cx);
+            come_forward(cx);
+        }
+        TrayChoice::OpenPurrdr => come_forward(cx),
+        TrayChoice::Settings => {
+            open_settings(cx);
+            cx.activate(true);
+        }
+        TrayChoice::Quit => cx.quit(),
+    }
+}
+
+fn keep_tray(cx: &mut App) {
+    if tray_look(cx) != cx.global::<Shell>().tray_look {
+        show_tray(cx);
+    }
+}
+
+fn show_tray(cx: &mut App) {
+    let look = tray_look(cx);
+    let shell = cx.global_mut::<Shell>();
+    shell.tray.show(look.as_ref());
+    shell.tray_look = look;
+}
+
+pub fn has_tray(cx: &App) -> bool {
+    cx.global::<Shell>().tray.is_there()
+}
+
+fn tray_look(cx: &App) -> Option<TrayLook> {
+    let state = cx.global::<Shell>().desktop.read(cx).state();
+    tray::look(system::running(cx), state)
 }
 
 fn notify(shown: &State, state: &State, notifier: &dyn Notifier) {
@@ -111,6 +175,15 @@ fn notify(shown: &State, state: &State, notifier: &dyn Notifier) {
     let is_new = |told: &&Notification| !shown.notifications().contains(told);
     for told in state.notifications().iter().filter(is_new) {
         notifier.show(told);
+    }
+    for gone in shown.notifications() {
+        if state
+            .notifications()
+            .iter()
+            .all(|told| told.tag != gone.tag)
+        {
+            notifier.withdraw(&gone.tag);
+        }
     }
 }
 
@@ -211,6 +284,7 @@ fn listen(cx: &mut App) {
     })
     .detach();
     cx.on_app_quit(|cx| {
+        cx.global::<Shell>().tray.show(None);
         keep_places(cx);
         let desktop = cx.global::<Shell>().desktop.clone();
         let in_terminal = desktop.read(cx).state().terminal().is_some();
@@ -232,13 +306,15 @@ fn listen(cx: &mut App) {
 pub fn listen_for_opening(mut opened_again: OpenedAgain, cx: &mut App) {
     cx.spawn(async move |cx| {
         while opened_again.next().await.is_some() {
-            cx.update(|cx| {
-                reopen(cx);
-                cx.activate(true);
-            });
+            cx.update(come_forward);
         }
     })
     .detach();
+}
+
+fn come_forward(cx: &mut App) {
+    reopen(cx);
+    cx.activate(true);
 }
 
 pub fn reopen(cx: &mut App) {

@@ -33,11 +33,15 @@ mod terminal_paint;
 mod terminal_view;
 mod theme;
 mod this_computer;
+mod tray;
 
-pub use app::{composer_input, listen_for_opening, reopen, request_input, start_as, terminal_view};
+pub use app::{
+    composer_input, has_tray, listen_for_opening, reopen, request_input, start_as, terminal_view,
+};
 pub use assets::Assets;
 pub use commands::{COMMANDS, Chats, InFront, Now, menu_bar, window_menu};
 pub use keys::key_bindings;
 pub use notifier::{Clicks, Notifier, system_notifier};
 pub use system::System;
 pub use terminal_view::TerminalView;
+pub use tray::{Tray, TrayChoice, TrayEvents, TrayItem, TrayLook, system_tray};

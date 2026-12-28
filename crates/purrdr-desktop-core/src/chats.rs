@@ -32,7 +32,7 @@ impl ChatKey {
         &self.host
     }
 
-    pub(crate) fn parse(shown: &str) -> Option<Self> {
+    pub fn parse(shown: &str) -> Option<Self> {
         let (host, tab) = shown.split_once('/')?;
         Some(Self {
             host: HostId::known(host),

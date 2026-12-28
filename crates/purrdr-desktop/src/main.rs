@@ -3,6 +3,7 @@
 use gpui_kit::application;
 use purrdr_desktop::{
     Assets, System, listen_for_opening, reopen, start_as, system_message, system_notifier,
+    system_tray,
 };
 use purrdr_desktop_core::{AlreadyOpen, Desktop, LanguageChoice, OnlyOne, Services, Text};
 
@@ -32,7 +33,13 @@ fn main() {
     let app = application().with_assets(Assets);
     app.on_reopen(reopen);
     app.run(move |cx| {
-        start_as(System::CURRENT, desktop, system_notifier(), cx);
+        start_as(
+            System::CURRENT,
+            desktop,
+            system_notifier(),
+            system_tray(),
+            cx,
+        );
         if let Some(opened_again) = opened_again {
             listen_for_opening(opened_again, cx);
         }
