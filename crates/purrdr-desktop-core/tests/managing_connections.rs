@@ -3,12 +3,12 @@ mod support;
 use std::fs;
 
 use purrdr_desktop_core::{
-    Action, AddingHost, ConnectionId, ConnectionKind, HostId, HostStatus, HostTrouble, Removal,
-    SettingsPage, TerminalSize, TerminalStatus, Typed,
+    Action, AddingHost, ConnectionId, ConnectionKind, HostId, HostStatus, HostTrouble,
+    OutgoingStatus, Removal, SettingsPage, TerminalSize, TerminalStatus, Typed,
 };
 use purrdr_desktop_testing::{Certificate, Computer};
 use support::Running;
-use support::writing::{open, opened, two_chats, write};
+use support::writing::{open, opened, outgoing, send, two_chats, write};
 
 const HOME: &str = "https://192.0.2.20:47821";
 const AWAY: &str = "https://studio.example";
@@ -146,6 +146,26 @@ fn the_chosen_method_is_used_at_once_and_nothing_open_is_lost() {
     assert_eq!(current(&running), order[SSH]);
     assert_eq!(running.status(), HostStatus::Connected);
     assert_eq!(running.computer.host.dials(), dials);
+}
+
+#[test]
+fn a_message_on_its_way_is_sent_once_before_the_old_line_closes() {
+    let mut running = with_four();
+    let studio = running.computer.host.clone();
+    studio.shows(two_chats());
+    running.settle();
+    open(&mut running, "Refund retries");
+    studio.agent().holds_answers();
+    send(&mut running, "Check the logs");
+    let ssh = id(&running, SSH);
+    choose(&mut running, &ssh);
+    assert_eq!(running.status(), HostStatus::Connected);
+    studio.agent().answers_at_once();
+    running.wait(30);
+    let delivered = ("Check the logs", OutgoingStatus::Delivered);
+    assert_eq!(outgoing(&running), [delivered]);
+    assert_eq!(studio.agent().prompts(), ["Check the logs"]);
+    assert_eq!(studio.lines(), 1);
 }
 
 #[test]
