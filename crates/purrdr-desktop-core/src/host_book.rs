@@ -188,22 +188,17 @@ impl Hosts {
         host.is_some_and(|host| host.connections.is_last(&key.connection))
     }
 
-    pub fn remove_connection(&mut self, key: &SignInKey) -> Vec<Work> {
-        let Some(host) = self.host_mut(&key.host) else {
-            return Vec::new();
-        };
-        if host.watching().is_none() {
-            return Vec::new();
-        }
+    pub fn connections(&self, host: &HostId) -> Option<&Connections> {
+        let host = self.host(host)?;
+        host.watching().map(|_| &host.connections)
+    }
+
+    pub fn change_connections(&mut self, id: &HostId, changed: Connections) -> Option<Work> {
+        let host = self.host_mut(id)?;
         let was = host.key();
-        if !host.connections.remove(&key.connection) {
-            return Vec::new();
-        }
+        host.connections = changed;
         let has_moved = host.key() != was;
-        let watch = has_moved.then(|| self.watch_again(&key.host, Waiting::First, |_| true));
-        let mut work = vec![Work::Remove(key.clone())];
-        work.extend(watch.flatten());
-        work
+        self.watch_again(id, Waiting::First, |_| has_moved)
     }
 
     pub fn removed(&mut self, key: &SignInKey, is_erased: bool) -> Option<Host> {

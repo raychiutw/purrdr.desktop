@@ -15,6 +15,7 @@ use crate::{
 #[derive(Default)]
 pub(crate) struct Adding {
     flow: Flow,
+    to: Option<HostId>,
     last: u64,
     this_computer: ThisComputer,
     is_looking: bool,
@@ -188,6 +189,10 @@ impl Adding {
         })
     }
 
+    pub fn to(&self) -> Option<&HostId> {
+        self.to.as_ref()
+    }
+
     pub fn this_computer(&self) -> ThisComputer {
         self.this_computer
     }
@@ -207,7 +212,10 @@ impl Adding {
         self.is_looking = false;
     }
 
-    pub fn open(&mut self) {
+    pub fn open(&mut self, to: Option<HostId>) {
+        if !matches!(self.flow, Flow::UnderWay(_)) {
+            self.to = to;
+        }
         if matches!(
             self.flow,
             Flow::Closed | Flow::Added(_) | Flow::MethodAdded(_) | Flow::AlreadyHere(_)
@@ -333,6 +341,7 @@ impl Adding {
     }
 
     pub fn close(&mut self) -> Option<HostId> {
+        self.to = None;
         match mem::take(&mut self.flow) {
             Flow::Added(host) => Some(host),
             _ => None,
@@ -344,6 +353,9 @@ impl Adding {
             && shown == host
         {
             self.flow = Flow::Closed;
+        }
+        if self.to.as_ref() == Some(host) || matches!(self.flow, Flow::Closed) {
+            self.to = None;
         }
     }
 

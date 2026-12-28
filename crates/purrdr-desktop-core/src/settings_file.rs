@@ -221,6 +221,25 @@ impl Keeper {
         self.finish()
     }
 
+    pub fn only_if_saved(&mut self, settings: Settings) -> bool {
+        self.finish();
+        let last = self.last.clone();
+        let is_damaged = self.is_damaged;
+        let (unwritten, was_saved) = {
+            let waiting = self.shared.waiting();
+            (waiting.settings.clone(), waiting.is_saved)
+        };
+        if self.now(settings) {
+            return true;
+        }
+        self.last = last;
+        self.is_damaged = is_damaged;
+        let mut waiting = self.shared.waiting();
+        waiting.settings = unwritten;
+        waiting.is_saved = was_saved;
+        false
+    }
+
     pub fn finish(&self) -> bool {
         self.shared.write();
         self.is_saved()
