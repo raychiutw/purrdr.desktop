@@ -21,7 +21,14 @@ const LONGEST_NAME: usize = 25;
 pub trait Tray {
     fn listen(&self, events: TrayEvents);
     fn show(&self, look: Option<&TrayLook>);
-    fn is_there(&self) -> bool;
+    fn presence(&self) -> TrayPresence;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrayPresence {
+    Unknown,
+    There,
+    Missing,
 }
 
 #[derive(Clone, PartialEq)]

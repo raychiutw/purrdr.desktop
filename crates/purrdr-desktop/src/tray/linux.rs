@@ -1,8 +1,7 @@
 use std::cell::OnceCell;
 use std::env;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -13,7 +12,7 @@ use zbus::blocking::{Connection, MessageIterator, Proxy};
 use zbus::zvariant::{OwnedValue, Value};
 
 use super::drawn::{self, Colors, Failure};
-use super::{Tray, TrayChoice, TrayEvents, TrayLook};
+use super::{Tray, TrayChoice, TrayEvents, TrayLook, TrayPresence};
 
 const AREA: &str = "org.kde.StatusNotifierWatcher";
 const AREA_PLACE: &str = "/StatusNotifierWatcher";
@@ -30,11 +29,25 @@ enum News {
     Dark(bool),
 }
 
+#[derive(Clone, Default)]
+struct Known(Arc<Mutex<Option<bool>>>);
+
+impl Known {
+    fn get(&self) -> Option<bool> {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn change(&self, known: Option<bool>) -> bool {
+        let mut last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::replace(&mut *last, known) != known
+    }
+}
+
 #[derive(Default)]
 pub struct SystemTray {
     news: OnceCell<Sender<News>>,
-    has_area: Arc<AtomicBool>,
-    is_placed: Arc<AtomicBool>,
+    has_area: Known,
+    is_placed: Known,
 }
 
 impl Tray for SystemTray {
@@ -64,7 +77,10 @@ impl Tray for SystemTray {
             .and_then(|_| following.spawn(move || area.follow()));
         match started {
             Ok(_) => drop(self.news.set(news)),
-            Err(error) => drawn::not_shown(&error),
+            Err(error) => {
+                self.has_area.change(Some(false));
+                drawn::not_shown(&error);
+            }
         }
     }
 
@@ -74,12 +90,16 @@ impl Tray for SystemTray {
         }
     }
 
-    fn is_there(&self) -> bool {
-        self.has_area.load(Ordering::Relaxed) && self.is_placed.load(Ordering::Relaxed)
+    fn presence(&self) -> TrayPresence {
+        match (self.has_area.get(), self.is_placed.get()) {
+            (Some(false), _) | (_, Some(false)) => TrayPresence::Missing,
+            (Some(true), Some(true)) => TrayPresence::There,
+            _ => TrayPresence::Unknown,
+        }
     }
 }
 
-fn draw(waiting: Receiver<News>, is_placed: &AtomicBool, events: &TrayEvents) {
+fn draw(waiting: Receiver<News>, is_placed: &Known, events: &TrayEvents) {
     let mut placed = None;
     let mut look = None;
     let mut dark = has_dark_bar();
@@ -102,7 +122,7 @@ fn draw(waiting: Receiver<News>, is_placed: &AtomicBool, events: &TrayEvents) {
                 drawn::not_shown(&error);
             }
         }
-        if is_placed.swap(placed.is_some(), Ordering::Relaxed) != placed.is_some() {
+        if is_placed.change(look.is_some().then_some(placed.is_some())) {
             events.ask_again();
         }
     }
@@ -132,7 +152,7 @@ fn place(placed: &mut Option<TrayIcon>, look: &TrayLook, dark: bool) -> Result<(
 }
 
 struct Area {
-    is_there: Arc<AtomicBool>,
+    is_there: Known,
     events: TrayEvents,
     news: Sender<News>,
 }
@@ -185,7 +205,7 @@ impl Area {
     }
 
     fn found(&self, is_there: bool) {
-        if self.is_there.swap(is_there, Ordering::Relaxed) != is_there {
+        if self.is_there.change(Some(is_there)) {
             self.events.ask_again();
         }
     }
