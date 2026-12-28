@@ -138,6 +138,6 @@ pub(crate) fn look(system: System, state: &State) -> Option<TrayLook> {
     })
 }
 
-pub(crate) fn system() -> Rc<dyn Tray> {
+pub fn system_tray() -> Rc<dyn Tray> {
     Rc::new(area::SystemTray::default())
 }
