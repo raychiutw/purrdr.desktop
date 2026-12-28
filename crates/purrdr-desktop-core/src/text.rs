@@ -349,7 +349,7 @@ texts! {
     }
     TlsFingerprint {
         en: "TLS fingerprint",
-        zh_hant: "TLS fingerprint",
+        zh_hant: "TLS 指紋",
     }
     FingerprintMatches {
         en: "It Matches, Continue",
@@ -554,6 +554,130 @@ texts! {
     NoSecureStorageNext {
         en: "Purrdr keeps it only in your system's password storage, which isn't responding. Unlock or turn on that storage, then try again. The host was not contacted.",
         zh_hant: "Purrdr 只把登入資料放在系統的密碼儲存區，但它現在沒有回應。請先解鎖或開啟它，再試一次。還沒有聯絡主機。",
+    }
+    UseSsh {
+        en: "Use SSH",
+        zh_hant: "使用 SSH",
+    }
+    AddWithSsh {
+        en: "Add a Host with SSH",
+        zh_hant: "以 SSH 加入主機",
+    }
+    SshDestination {
+        en: "What you type after ssh in a terminal",
+        zh_hant: "在終端機的 ssh 後面打的內容",
+    }
+    WhatSshDestinationIs {
+        en: "For example, a name from your SSH settings, or user@host -p 2222.",
+        zh_hant: "例如 SSH 設定裡的名稱，或 user@host -p 2222。",
+    }
+    NewToSsh {
+        en: "This computer hasn't connected to {name} with SSH before, so please compare. Purrdr hasn't signed in yet.",
+        zh_hant: "這台電腦還沒有以 SSH 連過 {name}，請你比對一下。Purrdr 還沒有登入。",
+    }
+    RunOnHostItself {
+        en: "On the host itself, not over SSH, open a terminal. On a Mac or Linux, run:",
+        zh_hant: "直接在主機上（不要經由 SSH）打開終端機。Mac 或 Linux 執行：",
+    }
+    OnWindowsHost {
+        en: "On Windows, run this in PowerShell instead:",
+        zh_hant: "Windows 改在 PowerShell 執行：",
+    }
+    LookUpHostKey {
+        en: "Find the host's SSH fingerprint in a way you trust.",
+        zh_hant: "用你信任的方式，找出主機的 SSH 指紋。",
+    }
+    WhoKnowsHostKey {
+        en: "If someone else runs the host, ask them for its SSH fingerprint.",
+        zh_hant: "主機由別人管理時，請向他們要主機的 SSH 指紋。",
+    }
+    CompareHostKey {
+        en: "Check that the text starting with SHA256 there matches this exactly, including upper and lower case. The spaces are only here to make it easier to read.",
+        zh_hant: "確認那裡 SHA256 開頭的文字和下面完全相同，大小寫也要一樣。空格只是為了方便看。",
+    }
+    SshFingerprint {
+        en: "SSH fingerprint ({name})",
+        zh_hant: "SSH 指紋（{name}）",
+    }
+    IfHostKeyDiffers {
+        en: "If it is different, choose Cancel. The computer that answered may not be your host.",
+        zh_hant: "如果不同，請按「取消」。回應的可能不是你的主機。",
+    }
+    HowSshSignsIn {
+        en: "Purrdr signs in with this computer's ssh, using your own settings and keys. It never asks for a password. The host needs the host service.",
+        zh_hant: "Purrdr 用這台電腦的 ssh 登入，沿用你原本的設定與金鑰，不會要你輸入密碼。主機要先裝好主機服務。",
+    }
+    NotAnSshDestination {
+        en: "Purrdr can't use this. Enter only a name or user@host. You can add -p and a port number. Put any other options in your SSH settings.",
+        zh_hant: "這個內容不能用。只能輸入名稱或 user@host，後面可以加 -p 和埠號。其他選項請寫在你的 SSH 設定裡。",
+    }
+    NoSsh {
+        en: "This Computer Doesn't Have SSH",
+        zh_hant: "這台電腦沒有 SSH",
+    }
+    NoSshNext {
+        en: "Purrdr couldn't find the ssh program. On Windows, add OpenSSH Client in Settings, under Optional features. On Linux, install your system's OpenSSH client. Then quit Purrdr, open it again, and add the host.",
+        zh_hant: "找不到 ssh 這個程式。Windows 請到「設定」的「選用功能」加入「OpenSSH 用戶端」；Linux 請安裝系統的 OpenSSH 用戶端。裝好後結束 Purrdr 再重新打開，然後加入主機。",
+    }
+    SshUnreachable {
+        en: "Can't Reach the Host with SSH",
+        zh_hant: "以 SSH 連不到主機",
+    }
+    SshUnreachableNext {
+        en: "The reason isn't known. Check what you entered, and that the host is on, awake, and has SSH turned on. If you go through another computer to get there, check that one too. If ssh connects in a terminal on this computer, try again here.",
+        zh_hant: "沒辦法確定原因。請檢查輸入的內容，並確認主機已開機、沒有睡眠，而且開啟了 SSH。如果中間要經過另一台電腦，也請檢查那一台。在這台電腦的終端機用 ssh 連得上之後，再試一次。",
+    }
+    SshNeedsPassword {
+        en: "SSH Couldn't Sign In Without a Password",
+        zh_hant: "SSH 沒有密碼就登入不了",
+    }
+    SshNeedsPasswordNext {
+        en: "Purrdr doesn't use passwords, so it can't sign in here. Set up an SSH key for this host. If your key is locked with a passphrase, unlock it with ssh-add first. When ssh signs in from a terminal without asking anything, try again.",
+        zh_hant: "Purrdr 不使用密碼，所以沒辦法登入。請為這台主機設定 SSH 金鑰；如果金鑰有密語，請先用 ssh-add 解鎖。在終端機用 ssh 登入時不會再問任何問題之後，再試一次。",
+    }
+    SshKeyRefused {
+        en: "SSH Couldn't Sign In with Your Keys",
+        zh_hant: "SSH 用你的金鑰登入不了",
+    }
+    SshKeyRefusedNext {
+        en: "Check the user name, and that this computer's public key was added to the host. If your key is locked with a passphrase, unlock it with ssh-add first. When ssh signs in from a terminal without asking anything, try again.",
+        zh_hant: "請檢查使用者名稱，並確認這台電腦的公鑰已經加到主機上。如果金鑰有密語，請先用 ssh-add 解鎖。在終端機用 ssh 登入時不會再問任何問題之後，再試一次。",
+    }
+    SshHostKeyChanged {
+        en: "The Host's Fingerprint Has Changed",
+        zh_hant: "主機的指紋和之前不同",
+    }
+    SshHostKeyChangedNext {
+        en: "Purrdr stopped before signing in. The host may have been reinstalled, or another computer may be answering in its place. First find out why it changed. If the change is expected, connect with ssh in a terminal on this computer and fix the record it warns about. When ssh signs in without a warning, add the host again.",
+        zh_hant: "Purrdr 在登入之前就停下來了。可能是主機重裝過，也可能是別台電腦冒充它。請先查清楚為什麼不同。確定沒有問題後，在這台電腦的終端機用 ssh 連線，照警告處理好舊的紀錄。ssh 登入時不再出現警告之後，再加入一次。",
+    }
+    SshRecordMissing {
+        en: "The Host's Fingerprint Isn't on Record",
+        zh_hant: "沒有這台主機的指紋紀錄",
+    }
+    SshRecordMissingNext {
+        en: "Purrdr stopped before signing in. Try again to check the fingerprint.",
+        zh_hant: "Purrdr 在登入之前就停下來了。請再試一次，核對指紋。",
+    }
+    NoHostService {
+        en: "The Host Service Isn't Installed There",
+        zh_hant: "那台電腦沒有安裝主機服務",
+    }
+    NoHostServiceNext {
+        en: "SSH signed in, but the user you signed in as doesn't have the host service. Install it on that computer as the same user, then try again. The steps are at github.com/raychiutw/purrdr.host.",
+        zh_hant: "SSH 登入成功，但登入的那個使用者沒有安裝主機服務。請在那台電腦以同一個使用者安裝，再試一次。安裝步驟在 github.com/raychiutw/purrdr.host。",
+    }
+    StartOverSshNext {
+        en: "To start it, open a terminal on the host as the user you signed in as and run this. Then try again.",
+        zh_hant: "要啟動它，請在主機以登入的那個使用者打開終端機，執行這個指令，再試一次。",
+    }
+    UpdateOverSshNext {
+        en: "Run this on the host as the user you signed in as. When it finishes, try again.",
+        zh_hant: "請在主機以登入的那個使用者執行這個指令。更新完成後再試一次。",
+    }
+    FailedOverSshNext {
+        en: "The reason isn't known. Check that ssh signs in from a terminal on this computer without asking anything, then try again.",
+        zh_hant: "原因不明。請確認在這台電腦的終端機用 ssh 登入時不會問任何問題，再試一次。",
     }
     HostNotSaved {
         en: "The Host Couldn't Be Saved",
@@ -895,6 +1019,10 @@ texts! {
         en: "Connected · Through a relay service",
         zh_hant: "已連線 · 經中繼服務",
     }
+    ConnectedOverSsh {
+        en: "Connected · Over SSH",
+        zh_hant: "已連線 · 經 SSH",
+    }
     ConnectedOverHttps {
         en: "Connected · Over HTTPS",
         zh_hant: "已連線 · 經 HTTPS",
@@ -974,6 +1102,30 @@ texts! {
     NotRunningHelp {
         en: "The host service isn't running. On the host, run purrdr install --yes to start it.",
         zh_hant: "主機服務沒有在執行。請在主機執行 purrdr install --yes 啟動它。",
+    }
+    NoSshHelp {
+        en: "The ssh program is missing from this computer. Install the OpenSSH client, then quit Purrdr and open it again.",
+        zh_hant: "這台電腦找不到 ssh。請安裝 OpenSSH 用戶端，然後結束 Purrdr 再重新打開。",
+    }
+    SshUnreachableHelp {
+        en: "Can't reach the host with SSH. Check that the host is on and awake, and any computer you go through to get there.",
+        zh_hant: "以 SSH 連不到主機。請確認主機已開機、沒有睡眠；中間要經過另一台電腦時，也請檢查那一台。",
+    }
+    SshNeedsPasswordHelp {
+        en: "SSH couldn't sign in without a password, and Purrdr doesn't use passwords. If your key has a passphrase, unlock it with ssh-add, then try again.",
+        zh_hant: "SSH 沒有密碼就登入不了，而 Purrdr 不使用密碼。如果金鑰有密語，請用 ssh-add 解鎖，再試一次。",
+    }
+    SshKeyRefusedHelp {
+        en: "SSH couldn't sign in with your keys. If your key has a passphrase, unlock it with ssh-add. When ssh signs in from a terminal, try again.",
+        zh_hant: "SSH 用你的金鑰登入不了。如果金鑰有密語，請用 ssh-add 解鎖。在終端機用 ssh 登入得了之後，再試一次。",
+    }
+    SshHostKeyUnknownHelp {
+        en: "The host's fingerprint isn't on record, so Purrdr didn't sign in. Add this host with SSH again to check the fingerprint.",
+        zh_hant: "沒有這台主機的指紋紀錄，所以 Purrdr 沒有登入。請以 SSH 再加入一次這台主機，核對指紋。",
+    }
+    SshHostKeyChangedHelp {
+        en: "The host's fingerprint has changed, so Purrdr didn't sign in. Find out why. When ssh signs in from a terminal without a warning, add this host with SSH again.",
+        zh_hant: "主機的指紋和之前不同，所以 Purrdr 沒有登入。請先查清楚原因。在終端機用 ssh 登入時不再出現警告之後，以 SSH 再加入一次這台主機。",
     }
     RemovedHelp {
         en: "The host removed this computer. To use it again, add the host again.",

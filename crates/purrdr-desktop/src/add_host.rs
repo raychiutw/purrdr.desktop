@@ -12,6 +12,7 @@ use purrdr_desktop_core::{
     LinkProblem, PairingFailure, PairingLink, State, Text, Token, Typed, VerificationCode,
 };
 
+use crate::add_ssh::{self, AddSsh};
 use crate::enter_address::{EnterAddress, confirm_fingerprint, other_ways};
 use crate::host_status::{method, told};
 use crate::parts::{
@@ -35,6 +36,7 @@ pub struct AddHost {
     desktop: Entity<Desktop>,
     typing: Option<Typing>,
     address: Option<Entity<EnterAddress>>,
+    ssh: Option<Entity<AddSsh>>,
     in_front: bool,
 }
 
@@ -49,6 +51,7 @@ impl AddHost {
             desktop,
             typing: None,
             address: None,
+            ssh: None,
             in_front: false,
         };
         this.prepare_field(window, cx);
@@ -63,6 +66,7 @@ impl AddHost {
         let came_back = in_front && !was_in_front;
         let step = state.adding_host.clone();
         self.prepare_address(step.as_ref(), came_back, window, cx);
+        self.prepare_ssh(step.as_ref(), came_back, window, cx);
         let state = self.desktop.read(cx).state();
         let (field, value) = match &state.adding_host {
             Some(AddingHost::PasteLink { .. }) => {
@@ -138,6 +142,24 @@ impl AddHost {
         address.update(cx, |address, cx| {
             address.follow(step, came_back, window, cx);
         });
+    }
+
+    fn prepare_ssh(
+        &mut self,
+        step: Option<&AddingHost>,
+        came_back: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !AddSsh::is_needed(step) {
+            self.ssh = None;
+            return;
+        }
+        let desktop = self.desktop.clone();
+        let ssh = self
+            .ssh
+            .get_or_insert_with(|| cx.new(|cx| AddSsh::new(desktop, window, cx)));
+        ssh.update(cx, |ssh, cx| ssh.follow(step, came_back, window, cx));
     }
 
     fn go_on(&self, cx: &mut Context<Self>) {
@@ -277,7 +299,9 @@ impl Render for AddHost {
                 AddingHost::Connecting(way) => {
                     let text = match way {
                         AddingWay::ThisComputer => Text::AddingThisComputer,
-                        AddingWay::Link | AddingWay::Address => Text::ConnectingToHost,
+                        AddingWay::Link | AddingWay::Address | AddingWay::Ssh => {
+                            Text::ConnectingToHost
+                        }
                     };
                     waiting(text, *way, &words, cx)
                 }
@@ -286,6 +310,8 @@ impl Render for AddHost {
                     address,
                     fingerprint,
                 } => confirm_fingerprint(address, fingerprint, &words, cx),
+                AddingHost::EnterSshDestination { .. } => page().children(self.ssh.clone()),
+                AddingHost::ConfirmHostKey(key) => add_ssh::confirm(key, &words, cx),
                 AddingHost::RelayOffered { reason } => relay_offered(*reason, &words, cx),
                 AddingHost::WaitingForApproval(code) => verification(code, &words, cx),
                 AddingHost::SameHost { host, kind } => same_host(state, host, *kind, &words, cx),
@@ -304,6 +330,10 @@ impl Render for AddHost {
                     way: AddingWay::ThisComputer,
                     failure,
                 } => this_computer::failed(*failure, &words, cx),
+                AddingHost::Failed {
+                    way: AddingWay::Ssh,
+                    failure,
+                } => add_ssh::failed(*failure, &words, cx),
                 AddingHost::Failed { way, failure } => failed(*way, *failure, &words, cx),
             },
         };
@@ -432,9 +462,10 @@ fn waiting(text: Text, way: AddingWay, words: &Words, cx: &App) -> Div {
     page()
         .child(Spinner::new().color(cx.theme().muted_foreground))
         .child(heading(words.get(text), layout::WELCOME_TEXT))
-        .when(way != AddingWay::ThisComputer, |page| {
-            page.child(note(words.get(Text::KeepHostScreenOpen), cx))
-        })
+        .when(
+            matches!(way, AddingWay::Link | AddingWay::Address),
+            |page| page.child(note(words.get(Text::KeepHostScreenOpen), cx)),
+        )
         .child(cancel(words))
 }
 
@@ -580,7 +611,7 @@ fn explain(failure: PairingFailure) -> (Text, Text) {
         HostBusy => (Text::HostBusy, Text::HostBusyNext),
         NoSecureStorage => (Text::NoSecureStorage, Text::NoSecureStorageNext),
         NotSaved { .. } => (Text::HostNotSaved, Text::HostNotSavedNext),
-        Unknown => (Text::PairingFailed, Text::PairingFailedNext),
+        HostNotInstalled | Ssh(_) | Unknown => (Text::PairingFailed, Text::PairingFailedNext),
     }
 }
 

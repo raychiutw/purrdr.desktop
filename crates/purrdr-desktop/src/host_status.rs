@@ -1,5 +1,6 @@
 use purrdr_desktop_core::{ConnectionKind, Host, HostStatus, HostTrouble, Text};
 
+use crate::add_ssh;
 use crate::parts::Words;
 
 pub struct Told {
@@ -51,6 +52,7 @@ pub fn help(host: &Host) -> Text {
     match (host.status, host.connections.current().kind) {
         (HostStatus::Connected, ConnectionKind::Relay) => Text::ConnectedThroughRelay,
         (HostStatus::Connected, ConnectionKind::Https) => Text::ConnectedOverHttps,
+        (HostStatus::Connected, ConnectionKind::Ssh) => Text::ConnectedOverSsh,
         (HostStatus::Connected, ConnectionKind::ThisComputer) => Text::ConnectedHere,
         (status, _) => told(status).help,
     }
@@ -77,6 +79,7 @@ fn explain(trouble: HostTrouble) -> (Text, Text) {
         Busy => (Text::NameUnreachable, Text::HostBusyHelp),
         NotInstalled => (Text::NameUnreachable, Text::NotInstalledHelp),
         NotRunning => (Text::NameUnreachable, Text::NotRunningHelp),
+        Ssh(trouble) => add_ssh::help(trouble),
         Removed => (Text::NameNotSignedIn, Text::RemovedHelp),
         TooOld => (Text::NameNeedsUpdate, Text::TooOldHelp),
         DifferentHost => (Text::NameUnreachable, Text::DifferentHostHelp),

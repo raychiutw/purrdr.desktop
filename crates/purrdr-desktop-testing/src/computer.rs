@@ -6,7 +6,7 @@ use purrdr_desktop_core::{Desktop, Services};
 use tempfile::TempDir;
 use tokio::runtime::{Builder, Runtime};
 
-use crate::{FakeHost, HostHere, MemorySecrets, Relay};
+use crate::{FakeHost, HostHere, HostsOverSsh, MemorySecrets, Relay};
 
 pub struct Computer {
     pub host: FakeHost,
@@ -44,6 +44,10 @@ impl Computer {
 
     pub fn here(&self) -> &HostHere {
         self.relay.here()
+    }
+
+    pub fn ssh(&self) -> &HostsOverSsh {
+        self.relay.ssh()
     }
 
     pub fn settings_file(&self) -> PathBuf {

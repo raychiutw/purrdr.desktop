@@ -1,15 +1,15 @@
 use std::mem;
 
-use purrdr_relay_client::{Credentials, Pairing, Stage};
+use purrdr_relay_client::{Credentials, Pairing, SshDestination, Stage};
 use tokio::sync::oneshot;
 
 use crate::cause::{Cause, LineTrouble, NotPaired};
-use crate::connections::{SignInKey, is_same_address, shown_address};
+use crate::connections::{SignInKey, address_of, is_same_address, shown_address};
 use crate::secrets::SecretStoreFailed;
 use crate::services::{Event, Reach, Reporter};
 use crate::{
     AddingHost, AddingWay, ConnectionKind, ConnectionMethod, HostId, HostServiceId, LinkProblem,
-    PairingFailure, PairingLink, ThisComputer, Typed, VerificationCode,
+    PairingFailure, PairingLink, PresentedHostKey, ThisComputer, Typed, VerificationCode,
 };
 
 #[derive(Default)]
@@ -30,6 +30,9 @@ enum Flow {
     EnteringAddress {
         not_an_address: bool,
     },
+    EnteringSshDestination {
+        not_a_destination: bool,
+    },
     UnderWay(UnderWay),
     Added(HostId),
     MethodAdded(HostId),
@@ -47,6 +50,7 @@ struct UnderWay {
 enum Step {
     Connecting,
     WaitingForApproval(VerificationCode),
+    ConfirmingHostKey(PresentedHostKey, oneshot::Sender<()>),
     ConfirmingFingerprint(Presented, oneshot::Sender<()>),
     RelayOffered(PairingFailure, oneshot::Sender<()>),
     SameHost(HostId, ConnectionKind, oneshot::Sender<Keeping>),
@@ -59,6 +63,7 @@ pub(crate) struct Attempt(u64);
 pub(crate) enum Way {
     Link(PairingLink),
     Address(String, Typed),
+    Ssh(SshDestination),
     ThisComputer,
 }
 
@@ -99,6 +104,7 @@ pub(crate) struct Reached {
 
 pub(crate) enum Progress {
     NotHere(ThisComputer),
+    ConfirmHostKey(PresentedHostKey, oneshot::Sender<()>),
     ConfirmFingerprint(Presented, oneshot::Sender<()>),
     RelayOffered(PairingFailure, oneshot::Sender<()>),
     WaitingForApproval(VerificationCode),
@@ -118,13 +124,13 @@ pub(crate) enum Outcome {
     LeftBehind(Option<HostId>),
 }
 
-struct Teller {
+pub(crate) struct Teller {
     attempt: Attempt,
     reporter: Reporter,
 }
 
 impl Teller {
-    fn tell(&self, progress: Progress) {
+    pub fn tell(&self, progress: Progress) {
         self.reporter.report(Event::Adding(self.attempt, progress));
     }
 }
@@ -134,6 +140,7 @@ impl Way {
         match self {
             Self::Link(_) => AddingWay::Link,
             Self::Address(..) => AddingWay::Address,
+            Self::Ssh(_) => AddingWay::Ssh,
             Self::ThisComputer => AddingWay::ThisComputer,
         }
     }
@@ -153,8 +160,12 @@ impl Adding {
             Flow::EnteringAddress { not_an_address } => AddingHost::EnterAddress {
                 not_an_address: *not_an_address,
             },
+            Flow::EnteringSshDestination { not_a_destination } => AddingHost::EnterSshDestination {
+                not_a_destination: *not_a_destination,
+            },
             Flow::UnderWay(UnderWay { step, way, .. }) => match step {
                 Step::Connecting => AddingHost::Connecting(*way),
+                Step::ConfirmingHostKey(key, _) => AddingHost::ConfirmHostKey(key.clone()),
                 Step::ConfirmingFingerprint(presented, _) => AddingHost::ConfirmFingerprint {
                     address: presented.address.clone(),
                     fingerprint: presented.fingerprint.clone(),
@@ -206,7 +217,10 @@ impl Adding {
     }
 
     pub fn paste_another(&mut self) {
-        if matches!(self.flow, Flow::Failed(..) | Flow::EnteringAddress { .. }) {
+        if matches!(
+            self.flow,
+            Flow::Failed(..) | Flow::EnteringAddress { .. } | Flow::EnteringSshDestination { .. }
+        ) {
             self.flow = Flow::Pasting { problem: None };
         }
     }
@@ -234,6 +248,29 @@ impl Adding {
         }
     }
 
+    pub fn enter_ssh_destination(&mut self) {
+        self.show_ssh_form(false);
+    }
+
+    pub fn not_a_destination(&mut self) {
+        self.show_ssh_form(true);
+    }
+
+    fn show_ssh_form(&mut self, not_a_destination: bool) {
+        if self.may_start() {
+            self.flow = Flow::EnteringSshDestination { not_a_destination };
+        }
+    }
+
+    pub fn confirm_host_key(&mut self) {
+        if let Flow::UnderWay(UnderWay { step, .. }) = &mut self.flow
+            && matches!(step, Step::ConfirmingHostKey(..))
+            && let Step::ConfirmingHostKey(_, answer) = mem::replace(step, Step::Connecting)
+        {
+            let _ = answer.send(());
+        }
+    }
+
     pub fn cannot_use(&mut self, problem: LinkProblem) {
         if self.may_start() {
             let problem = Some(problem);
@@ -244,7 +281,10 @@ impl Adding {
     fn may_start(&self) -> bool {
         matches!(
             self.flow,
-            Flow::Pasting { .. } | Flow::EnteringAddress { .. } | Flow::Failed(..)
+            Flow::Pasting { .. }
+                | Flow::EnteringAddress { .. }
+                | Flow::EnteringSshDestination { .. }
+                | Flow::Failed(..)
         )
     }
 
@@ -318,6 +358,7 @@ impl Adding {
                 }
                 Progress::LeftBehind(host) => Some(Outcome::LeftBehind(host)),
                 Progress::NotHere(_)
+                | Progress::ConfirmHostKey(..)
                 | Progress::ConfirmFingerprint(..)
                 | Progress::RelayOffered(..)
                 | Progress::WaitingForApproval(_)
@@ -331,6 +372,9 @@ impl Adding {
             Progress::Saving => under_way.step = Step::Saving,
             Progress::ConfirmFingerprint(presented, answer) => {
                 under_way.step = Step::ConfirmingFingerprint(presented, answer);
+            }
+            Progress::ConfirmHostKey(key, answer) => {
+                under_way.step = Step::ConfirmingHostKey(key, answer);
             }
             Progress::RelayOffered(reason, answer) => {
                 under_way.step = Step::RelayOffered(reason, answer);
@@ -407,6 +451,10 @@ impl Reach {
             Way::Link(link) => self.pair(&link, &mut cancelled, &teller).await,
             Way::Address(address, code) => {
                 self.pair_at(&address, &code, &mut cancelled, &teller).await
+            }
+            Way::Ssh(destination) => {
+                self.join_over_ssh(&destination, &mut cancelled, &teller)
+                    .await
             }
             Way::ThisComputer => self.join_this_computer(&mut cancelled, &teller).await,
         };
@@ -523,7 +571,7 @@ impl Reach {
         teller: &Teller,
     ) {
         let kind = ConnectionKind::from(credentials.method());
-        let address = credentials.address().map(shown_address);
+        let address = address_of(&credentials);
         let is_first = known.is_empty();
         let same_key_as = match self.already_known(&credentials, known).await {
             Some(Known::SameWay(key)) => return self.replace(key, credentials, teller).await,
@@ -702,11 +750,13 @@ impl From<Cause> for PairingFailure {
             Cause::Line(LineTrouble::HostUnreachable) => Self::HostUnreachable,
             Cause::Line(LineTrouble::HostNotTrusted) => Self::HostNotTrusted,
             Cause::Line(LineTrouble::NotRunning) => Self::HostNotRunning,
+            Cause::Line(LineTrouble::NotInstalled) => Self::HostNotInstalled,
+            Cause::Line(LineTrouble::Ssh(trouble)) => Self::Ssh(trouble),
             Cause::Line(LineTrouble::RelayUnreachable) => Self::RelayUnreachable,
             Cause::Line(LineTrouble::RelayBusy) => Self::RelayBusy,
             Cause::Line(LineTrouble::TooManyDevices) => Self::TooManyDevices,
             Cause::HostBusy => Self::HostBusy,
-            Cause::Line(LineTrouble::Lost | LineTrouble::Removed | LineTrouble::NotInstalled)
+            Cause::Line(LineTrouble::Lost | LineTrouble::Removed)
             | Cause::Herdr(_)
             | Cause::Refused(_)
             | Cause::NotPaired(NotPaired::NotALink)

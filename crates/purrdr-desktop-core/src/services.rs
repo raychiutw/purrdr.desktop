@@ -1,8 +1,9 @@
 use std::collections::HashMap;
 use std::io;
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use purrdr_relay_client::{Client, Credentials};
+use purrdr_relay_client::{Client, Credentials, HostInstallation, SshSettings};
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::sync::{Mutex as Turn, OwnedMutexGuard, mpsc};
 use tokio::task::spawn_blocking;
@@ -19,6 +20,7 @@ use crate::watch::News;
 
 const UNNAMED_COMPUTER: &str = "Computer";
 const WORKERS: usize = 2;
+const SSH_HOST_KEYS: &str = "ssh_known_hosts";
 
 pub struct Services {
     pub(crate) handle: Handle,
@@ -27,7 +29,7 @@ pub struct Services {
 }
 
 impl Services {
-    pub fn system() -> io::Result<Self> {
+    pub fn system(folder: Option<&Path>) -> io::Result<Self> {
         let runtime = Builder::new_multi_thread()
             .worker_threads(WORKERS)
             .enable_all()
@@ -38,12 +40,22 @@ impl Services {
             .to_owned();
         let mut services = Self::new(
             runtime.handle().clone(),
-            Client::new(),
+            Self::client(folder),
             Arc::new(SystemSecretStore),
             &device_name,
         );
         services.runtime = Some(runtime);
         Ok(services)
+    }
+
+    pub fn client(folder: Option<&Path>) -> Client {
+        match folder {
+            Some(folder) => Client::with_ssh(
+                HostInstallation::in_home(),
+                SshSettings::new(folder.join(SSH_HOST_KEYS)),
+            ),
+            None => Client::new(),
+        }
     }
 
     pub fn new(

@@ -1,4 +1,5 @@
 mod add_host;
+mod add_ssh;
 mod app;
 mod approval_card;
 mod assets;
@@ -7,6 +8,7 @@ mod commands;
 mod composer;
 mod conversation_view;
 mod enter_address;
+mod fingerprint;
 mod host_status;
 mod hosts_page;
 mod keys;

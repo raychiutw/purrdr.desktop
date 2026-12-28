@@ -17,7 +17,7 @@ fn main() {
         Err(AlreadyOpen::BroughtForward) => return,
         Err(AlreadyOpen::NotAnswering) => return explain(Text::AlreadyOpen),
     };
-    let services = match Services::system() {
+    let services = match Services::system(folder.as_deref()) {
         Ok(services) => services,
         Err(error) => {
             eprintln!("Purrdr 開不起來:{error}");
