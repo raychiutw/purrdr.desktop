@@ -1033,6 +1033,7 @@ impl Desktop {
 
     fn open_chat(&mut self, chat: ChatKey) {
         if self.hosts.has(chat.host()) {
+            self.notifications.opened(&chat);
             self.select(chat);
             self.state.sidebar_in_front = false;
         }

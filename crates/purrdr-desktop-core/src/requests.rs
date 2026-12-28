@@ -481,7 +481,7 @@ impl Requests {
         let explained = self.pending.iter().map(|pending| Waits {
             place: pending.place.clone(),
             need: Need::Request(pending.request.id.clone()),
-            is_settled: true,
+            is_settled: !matches!(pending.phase, Phase::Unknown),
         });
         let is_explained =
             |place: &ChatPlace| self.pending.iter().any(|pending| pending.place == *place);

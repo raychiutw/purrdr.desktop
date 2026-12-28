@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::fmt;
 
 use crate::host_book::Hosts;
-use crate::requests::{ChatPlace, Need, Requests};
+use crate::requests::{ChatPlace, Need, Requests, Waits};
 use crate::{Chat, ChatKey, HostId, Language, State, Text};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -77,9 +77,26 @@ impl Notifications {
             .extend(waiting.map(|waits| (waits.place, waits.need)));
     }
 
+    pub fn opened(&mut self, chat: &ChatKey) {
+        let tag = NotificationTag::of(chat);
+        self.told.retain(|told| told.tag != tag);
+    }
+
     pub fn keep(&mut self, hosts: &Hosts, requests: &Requests, state: &State) {
+        let waiting: Vec<_> = requests.waits().collect();
+        let still_waits = |chat: &ChatKey| {
+            let waits_there = |waits: &Waits| waits.is_settled && hosts.is_at(chat, &waits.place);
+            waiting.iter().any(waits_there)
+        };
+        self.told.retain(|told| {
+            let is_current = |chat: ChatKey| {
+                let is_kept = hosts.connections(chat.host()).is_some();
+                is_kept && still_waits(&chat) && !state.is_looked_at(&chat)
+            };
+            state.notifies && told.tag.chat().is_some_and(is_current)
+        });
         let known = std::mem::take(&mut self.known);
-        for waits in requests.waits() {
+        for waits in waiting {
             let place = &waits.place;
             let chat = state.chats().iter();
             let chat = chat

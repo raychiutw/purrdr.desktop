@@ -3,27 +3,58 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use purrdr_desktop_core::Notification;
+use purrdr_desktop_core::{Notification, NotificationTag};
 use zbus::blocking::connection::Builder;
 use zbus::blocking::{Connection, MessageIterator, Proxy};
 use zbus::zvariant::Value;
 
-use super::{Clicks, Errand, not_sent};
+use super::{Clicks, Errand, went_wrong};
 
 const SERVICE: &str = "org.freedesktop.Notifications";
 const PLACE: &str = "/org/freedesktop/Notifications";
+const BUS: &str = "org.freedesktop.DBus";
+const BUS_PLACE: &str = "/org/freedesktop/DBus";
 const NAME: &str = "Purrdr";
 const PROGRAM: &str = "purrdr-desktop";
 const CLICKED: &str = "default";
 const UNTIL_THE_SERVICE_DECIDES: i32 = -1;
+const EXPIRED: u32 = 1;
 const LONGEST_ANSWER: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Default)]
-struct Shown(Arc<Mutex<HashMap<u32, String>>>);
+struct Shown(Arc<Mutex<Numbered>>);
+
+#[derive(Default)]
+struct Numbered {
+    by: Option<String>,
+    tags: HashMap<u32, String>,
+}
 
 impl Shown {
-    fn tags(&self) -> MutexGuard<'_, HashMap<u32, String>> {
+    fn numbered(&self) -> MutexGuard<'_, Numbered> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn still_numbered(&self, session: &Connection) -> zbus::Result<MutexGuard<'_, Numbered>> {
+        let bus = Proxy::new(session, BUS, BUS_PLACE, BUS)?;
+        let service = match bus.call("GetNameOwner", &(SERVICE,)) {
+            Err(zbus::Error::MethodError(..)) => None,
+            service => Some(service?),
+        };
+        let mut numbered = self.numbered();
+        if numbered.by != service {
+            numbered.tags.clear();
+            numbered.by = service;
+        }
+        Ok(numbered)
+    }
+}
+
+impl Numbered {
+    fn number(&self, tag: &NotificationTag) -> Option<u32> {
+        let mut tags = self.tags.iter();
+        let (number, _) = tags.find(|(_, shown)| *shown == tag.as_str())?;
+        Some(*number)
     }
 }
 
@@ -31,18 +62,21 @@ pub fn listen(clicks: Clicks) -> Option<impl FnMut(Errand) + Send + 'static> {
     let shown = Shown::default();
     let mut session = None;
     Some(move |errand| {
-        let Errand::Show(notification) = errand else {
+        if let Errand::AskPermission = errand {
             return;
-        };
-        let sent = connected(&mut session, &shown, &clicks)
-            .and_then(|session| show(session, &shown, &notification));
-        if let Err(error) = sent {
+        }
+        let done = connected(&mut session, &shown, &clicks).and_then(|session| match &errand {
+            Errand::AskPermission => Ok(()),
+            Errand::Show(notification) => show(session, &shown, notification),
+            Errand::Withdraw(tag) => withdraw(session, &shown, tag),
+        });
+        if let Err(error) = done {
             if !matches!(error, zbus::Error::MethodError(..))
                 && let Some(lost) = session.take()
             {
                 lost.close().ok();
             }
-            not_sent(&error);
+            went_wrong(&error);
         }
     })
 }
@@ -72,14 +106,16 @@ fn follow(session: &Connection, shown: Shown, clicks: Clicks) -> zbus::Result<()
                 Some("ActionInvoked") => {
                     if let Ok((id, action)) = signal.body().deserialize::<(u32, String)>()
                         && action == CLICKED
-                        && let Some(tag) = shown.tags().get(&id)
+                        && let Some(tag) = shown.numbered().tags.get(&id)
                     {
                         clicks.click(tag);
                     }
                 }
                 Some("NotificationClosed") => {
-                    if let Ok((id, _)) = signal.body().deserialize::<(u32, u32)>() {
-                        shown.tags().remove(&id);
+                    if let Ok((id, why)) = signal.body().deserialize::<(u32, u32)>()
+                        && why != EXPIRED
+                    {
+                        shown.numbered().tags.remove(&id);
                     }
                 }
                 _ => {}
@@ -99,12 +135,13 @@ fn show(session: &Connection, shown: &Shown, notification: &Notification) -> zbu
         notification.body.clone()
     };
     let hints = HashMap::from([("desktop-entry", Value::from(PROGRAM))]);
-    let mut tags = shown.tags();
+    let mut numbered = shown.still_numbered(session)?;
+    let replaced = numbered.number(&notification.tag);
     let id = service.call(
         "Notify",
         &(
             NAME,
-            0u32,
+            replaced.unwrap_or_default(),
             PROGRAM,
             notification.title.as_str(),
             body,
@@ -113,7 +150,22 @@ fn show(session: &Connection, shown: &Shown, notification: &Notification) -> zbu
             UNTIL_THE_SERVICE_DECIDES,
         ),
     )?;
-    tags.insert(id, notification.tag.as_str().to_owned());
+    let tag = notification.tag.as_str();
+    numbered.tags.retain(|_, shown| shown != tag);
+    numbered.tags.insert(id, tag.to_owned());
+    Ok(())
+}
+
+fn withdraw(session: &Connection, shown: &Shown, tag: &NotificationTag) -> zbus::Result<()> {
+    let mut numbered = shown.still_numbered(session)?;
+    let Some(id) = numbered.number(tag) else {
+        return Ok(());
+    };
+    let service = Proxy::new(session, SERVICE, PLACE, SERVICE)?;
+    match service.call("CloseNotification", &(id,)) {
+        Ok(()) | Err(zbus::Error::MethodError(..)) => numbered.tags.remove(&id),
+        Err(error) => return Err(error),
+    };
     Ok(())
 }
 
