@@ -487,10 +487,18 @@ pub fn step_chat(step: Step, cx: &mut App) {
 }
 
 pub fn toggle_pin(cx: &mut App) {
+    on_selected_chat(Action::TogglePin, cx);
+}
+
+pub fn toggle_mute(cx: &mut App) {
+    on_selected_chat(Action::ToggleMute, cx);
+}
+
+fn on_selected_chat(action: fn(ChatKey) -> Action, cx: &mut App) {
     let desktop = cx.global::<Shell>().desktop.clone();
     let selected = desktop.read(cx).state().selected_chat();
     if let Some(chat) = selected.map(|chat| chat.key.clone()) {
-        apply(Action::TogglePin(chat), cx);
+        apply(action(chat), cx);
     }
 }
 

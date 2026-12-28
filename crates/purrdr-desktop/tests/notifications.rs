@@ -348,3 +348,16 @@ fn there_is_nothing_to_choose_without_a_host(cx: &mut TestAppContext) {
     let settings = open_page(&mut screen);
     assert!(!screen.shows(settings, "Each Host"));
 }
+
+#[gpui_kit::test]
+fn muting_a_chat_withdraws_its_notification_from_the_system(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    asks(&mut screen, "a", "t2");
+    let tag = screen.notices.shown()[0].tag.clone();
+    let main = screen.main;
+    screen.right_click_label(main, "Release notes, Needs You, Studio Mac · payments");
+    screen.click_label(main, "Mute");
+    assert_eq!(screen.notices.withdrawn(), from_ref(&tag));
+    asks(&mut screen, "b", "t2");
+    assert_eq!(titles(&screen), ["Release notes"]);
+}

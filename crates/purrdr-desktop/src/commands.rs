@@ -24,6 +24,7 @@ actions!(
         ReportProblem,
         SearchChats,
         ShowAll,
+        ToggleMute,
         TogglePin,
         ToggleSidebar,
         ToggleTerminal,
@@ -105,7 +106,7 @@ impl TopMenu {
 struct Place {
     menu: TopMenu,
     group: u8,
-    in_window: Option<u8>,
+    in_window: Option<(u8, u8)>,
 }
 
 impl Place {
@@ -117,9 +118,9 @@ impl Place {
         }
     }
 
-    const fn in_window(self, order: u8) -> Self {
+    const fn in_window(self, group: u8, order: u8) -> Self {
         Self {
-            in_window: Some(order),
+            in_window: Some((group, order)),
             ..self
         }
     }
@@ -137,6 +138,7 @@ pub struct Chats {
     pub any: bool,
     pub selected: bool,
     pub selected_is_pinned: bool,
+    pub selected_is_muted: bool,
     pub in_terminal: Option<bool>,
 }
 
@@ -147,6 +149,7 @@ impl Chats {
             any: state.has_chats(),
             selected: selected.is_some(),
             selected_is_pinned: selected.is_some_and(|chat| state.is_pinned(&chat.key)),
+            selected_is_muted: selected.is_some_and(|chat| state.is_muted(&chat.key)),
             in_terminal: matches!(state.content(), Content::Chat(_))
                 .then(|| state.terminal().is_some()),
         }
@@ -165,6 +168,14 @@ impl Chats {
             Text::UnpinChat
         } else {
             Text::PinChat
+        }
+    }
+
+    pub fn mute(self) -> Text {
+        if self.selected_is_muted {
+            Text::UnmuteChat
+        } else {
+            Text::MuteChat
         }
     }
 }
@@ -259,14 +270,14 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: |_| Text::AboutPurrdr,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::Purrdr, 0).in_window(7),
+        place: Place::new(TopMenu::Purrdr, 0).in_window(4, 1),
         can_use: |_| true,
         does: run::<OpenAbout>(|cx| cx.defer(app::open_about)),
     },
     Command {
         name: |_| Text::OpenSettings,
         keys: Keys::new(&["cmd-,"], &["ctrl-,"]),
-        place: Place::new(TopMenu::Purrdr, 1).in_window(5),
+        place: Place::new(TopMenu::Purrdr, 1).in_window(4, 0),
         can_use: |_| true,
         does: run::<OpenSettings>(|cx| cx.defer(app::open_settings)),
     },
@@ -301,14 +312,14 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: |_| Text::Quit,
         keys: Keys::new(&["cmd-q"], &["ctrl-shift-q"]),
-        place: Place::new(TopMenu::Purrdr, 4).in_window(8),
+        place: Place::new(TopMenu::Purrdr, 4).in_window(4, 2),
         can_use: |_| true,
         does: run::<Quit>(app::quit),
     },
     Command {
         name: |_| Text::AddHost,
         keys: Keys::new(&["shift-cmd-n"], &["ctrl-shift-n"]),
-        place: Place::new(TopMenu::File, 0).in_window(1),
+        place: Place::new(TopMenu::File, 0).in_window(0, 0),
         can_use: |_| true,
         does: run::<AddHost>(|cx| cx.defer(app::add_host)),
     },
@@ -371,14 +382,14 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: |_| Text::FullScreen,
         keys: Keys::new(&["ctrl-cmd-f"], &["f11"]),
-        place: Place::new(TopMenu::View, 0).in_window(6),
+        place: Place::new(TopMenu::View, 0).in_window(3, 0),
         can_use: Now::in_main,
         does: run::<FullScreen>(|cx| app::main_in_front(cx, |window| window.toggle_fullscreen())),
     },
     Command {
         name: |_| Text::SearchChats,
         keys: Keys::new(&["cmd-f"], &["ctrl-shift-f"]),
-        place: Place::new(TopMenu::Chat, 0).in_window(2),
+        place: Place::new(TopMenu::Chat, 0).in_window(1, 0),
         can_use: |now| now.in_front != InFront::Settings && now.chats.any,
         does: run::<SearchChats>(|cx| cx.defer(app::search_chats)),
     },
@@ -399,16 +410,23 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: Chats::terminal,
         keys: Keys::new(&["ctrl-cmd-t"], &["ctrl-shift-t"]),
-        place: Place::new(TopMenu::Chat, 2).in_window(3),
+        place: Place::new(TopMenu::Chat, 2).in_window(1, 1),
         can_use: |now| now.in_main() && now.chats.in_terminal.is_some(),
         does: run::<ToggleTerminal>(|cx| app::in_main(cx, |_, cx| app::toggle_terminal(cx))),
     },
     Command {
         name: Chats::pin,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::Chat, 2).in_window(4),
+        place: Place::new(TopMenu::Chat, 3).in_window(2, 0),
         can_use: |now| now.in_main() && now.chats.selected,
         does: run::<TogglePin>(|cx| app::in_main(cx, |_, cx| app::toggle_pin(cx))),
+    },
+    Command {
+        name: Chats::mute,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 3).in_window(2, 1),
+        can_use: |now| now.in_main() && now.chats.selected,
+        does: run::<ToggleMute>(|cx| app::in_main(cx, |_, cx| app::toggle_mute(cx))),
     },
     Command {
         name: |_| Text::Minimize,
@@ -474,6 +492,7 @@ pub struct WindowMenuItem {
     pub name: Text,
     pub action: Box<dyn Action>,
     pub usable: bool,
+    pub starts_group: bool,
 }
 
 pub fn window_menu(chats: Chats) -> Vec<WindowMenuItem> {
@@ -486,12 +505,15 @@ pub fn window_menu(chats: Chats) -> Vec<WindowMenuItem> {
         .iter()
         .filter_map(|command| Some((command.place.in_window?, command)))
         .collect();
-    commands.sort_by_key(|(order, _)| *order);
-    let items = commands.into_iter().filter_map(|(_, command)| {
+    commands.sort_by_key(|(place, _)| *place);
+    let mut last = None;
+    let items = commands.into_iter().filter_map(|((group, _), command)| {
+        let last = last.replace(group);
         Some(WindowMenuItem {
             name: command.name(chats),
             action: command.action()?,
             usable: (command.can_use)(&now),
+            starts_group: last.is_some_and(|last| last != group),
         })
     });
     items.collect()

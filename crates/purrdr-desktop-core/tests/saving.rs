@@ -84,7 +84,7 @@ fn an_action_that_changes_no_setting_writes_nothing() {
 #[test]
 fn an_action_that_changes_a_setting_is_always_written() {
     let mut running = talking();
-    let actions: [Asked; 13] = [
+    let actions: [Asked; 15] = [
         |_, _| Action::ChooseAppearance(AppearanceChoice::Dark),
         |_, _| Action::ChooseLanguage(LanguageChoice::Fixed(Language::English)),
         |_, _| Action::PlaceWindow(placement()),
@@ -95,6 +95,8 @@ fn an_action_that_changes_a_setting_is_always_written() {
         |running, _| Action::RenameHost(host(running), "Office PC".into()),
         |_, chat| Action::TogglePin(chat),
         |_, chat| Action::TogglePin(chat),
+        |_, chat| Action::ToggleMute(chat),
+        |_, chat| Action::ToggleMute(chat),
         |running, chat| Action::LeaveAt(chat, first_row(running)),
         |_, _| Action::StepChat(Step::Next),
         |_, _| Action::MoveSelection(Step::Previous),

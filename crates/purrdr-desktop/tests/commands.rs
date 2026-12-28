@@ -10,7 +10,7 @@ use purrdr_desktop::{
 };
 use purrdr_desktop_core::{Language, Text};
 use purrdr_desktop_testing::FakeChat;
-use support::{Screen, add_host};
+use support::{Screen, add_host, strike};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac · payments";
 
@@ -18,13 +18,15 @@ const NO_CHATS: Chats = Chats {
     any: false,
     selected: false,
     selected_is_pinned: false,
+    selected_is_muted: false,
     in_terminal: None,
 };
 
-const PINNED_IN_TERMINAL: Chats = Chats {
+const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
     any: true,
     selected: true,
     selected_is_pinned: true,
+    selected_is_muted: true,
     in_terminal: Some(true),
 };
 
@@ -225,7 +227,7 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
     let mut actions = HashSet::new();
     for command in COMMANDS {
         let name = command.name(NO_CHATS);
-        for name in [name, command.name(PINNED_IN_TERMINAL)] {
+        for name in [name, command.name(PINNED_AND_MUTED_IN_TERMINAL)] {
             for language in [Language::English, Language::TraditionalChinese] {
                 assert!(!name.in_language(language).is_empty(), "{name:?}");
             }
@@ -266,15 +268,27 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
         });
         off.collect::<Vec<_>>()
     };
-    let in_chats = ["Next Chat", "Previous Chat", "Show Terminal", "Pin Chat"];
+    let in_chats = [
+        "Next Chat",
+        "Previous Chat",
+        "Show Terminal",
+        "Pin Chat",
+        "Mute Chat",
+    ];
     assert_eq!(
         off(NO_CHATS, InFront::Main, true),
         [&["Search Chats"][..], &in_chats].concat()
     );
-    assert_eq!(off(PINNED_IN_TERMINAL, InFront::Main, true), [""; 0]);
-    assert_eq!(off(PINNED_IN_TERMINAL, InFront::Main, false), ["Copy"]);
     assert_eq!(
-        off(PINNED_IN_TERMINAL, InFront::Settings, true),
+        off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Main, true),
+        [""; 0]
+    );
+    assert_eq!(
+        off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Main, false),
+        ["Copy"]
+    );
+    assert_eq!(
+        off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Settings, true),
         [
             "Enter or Exit Full Screen",
             "Search Chats",
@@ -282,12 +296,13 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Previous Chat",
             "Show Conversation",
             "Unpin Chat",
+            "Unmute Chat",
             "Minimize",
             "Zoom",
         ]
     );
     assert_eq!(
-        off(PINNED_IN_TERMINAL, InFront::Nothing, false),
+        off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Nothing, false),
         [
             "Close Window",
             "Copy",
@@ -297,6 +312,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Previous Chat",
             "Show Conversation",
             "Unpin Chat",
+            "Unmute Chat",
             "Minimize",
             "Zoom",
         ]
@@ -306,32 +322,41 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
 #[test]
 fn the_window_menu_knows_what_can_be_done() {
     let shown = |chats| {
-        let items = window_menu_items(chats).into_iter().map(|item| {
+        let mut lines = Vec::new();
+        for item in window_menu_items(chats) {
             let name = item.name.in_language(Language::English);
             let off = if item.usable { "" } else { " off" };
-            format!("{name} = {}{off}", item.action.name())
-        });
-        items.collect::<Vec<_>>()
+            lines.extend(item.starts_group.then(|| "-".to_owned()));
+            lines.push(format!("{name} = {}{off}", item.action.name()));
+        }
+        lines
     };
     assert_eq!(
         shown(NO_CHATS),
         [
             "Add Host = purrdr::AddHost",
+            "-",
             "Search Chats = purrdr::SearchChats off",
             "Show Terminal = purrdr::ToggleTerminal off",
+            "-",
             "Pin Chat = purrdr::TogglePin off",
-            "Settings… = purrdr::OpenSettings",
+            "Mute Chat = purrdr::ToggleMute off",
+            "-",
             "Enter or Exit Full Screen = purrdr::FullScreen",
+            "-",
+            "Settings… = purrdr::OpenSettings",
             "About Purrdr = purrdr::OpenAbout",
             "Quit Purrdr = purrdr::Quit",
         ]
     );
     assert_eq!(
-        shown(PINNED_IN_TERMINAL)[1..4],
+        shown(PINNED_AND_MUTED_IN_TERMINAL)[2..7],
         [
             "Search Chats = purrdr::SearchChats",
             "Show Conversation = purrdr::ToggleTerminal",
+            "-",
             "Unpin Chat = purrdr::TogglePin",
+            "Unmute Chat = purrdr::ToggleMute",
         ]
     );
 }
@@ -378,7 +403,9 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "Previous Chat = purrdr::PreviousChat",
             "-",
             "Show Terminal = purrdr::ToggleTerminal",
+            "-",
             "Pin Chat = purrdr::TogglePin",
+            "Mute Chat = purrdr::ToggleMute",
             "# Window",
             "Minimize = purrdr::Minimize",
             "Zoom = purrdr::Zoom",
@@ -388,9 +415,11 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
         ]
     );
     screen.choose("Pin Chat");
+    screen.choose("Mute Chat");
     screen.choose("Show Terminal");
     let shown = menu_bar(&mut screen);
     assert!(shown.contains(&"Unpin Chat = purrdr::TogglePin".to_owned()));
+    assert!(shown.contains(&"Unmute Chat = purrdr::ToggleMute".to_owned()));
     assert!(shown.contains(&"Show Conversation = purrdr::ToggleTerminal".to_owned()));
 }
 
@@ -402,8 +431,9 @@ fn the_window_menu_offers_what_can_be_done_now(cx: &mut TestAppContext) {
         ("Search Chats", false),
         ("Show Terminal", false),
         ("Pin Chat", false),
-        ("Settings…", true),
+        ("Mute Chat", false),
         ("Enter or Exit Full Screen", true),
+        ("Settings…", true),
         ("About Purrdr", true),
         ("Quit Purrdr", true),
     ]
@@ -418,22 +448,50 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     let works = |screen: &mut Screen| {
         let items = window_menu(screen).into_iter();
         let works = items.filter_map(|(name, works)| works.then_some(name));
-        works.skip(1).take(3).collect::<Vec<_>>()
+        works.skip(1).take(4).collect::<Vec<_>>()
     };
     assert_eq!(
         works(&mut screen),
-        ["Search Chats", "Settings…", "Enter or Exit Full Screen"]
+        [
+            "Search Chats",
+            "Enter or Exit Full Screen",
+            "Settings…",
+            "About Purrdr"
+        ]
     );
     screen.click_label(main, CHAT);
     assert_eq!(
         works(&mut screen),
-        ["Search Chats", "Show Terminal", "Pin Chat"]
+        ["Search Chats", "Show Terminal", "Pin Chat", "Mute Chat"]
     );
     screen.click(main, "menu");
     screen.click_label(main, "Pin Chat");
+    screen.click(main, "menu");
+    screen.click_label(main, "Mute Chat");
     screen.click(main, "show-terminal");
     assert_eq!(
         works(&mut screen),
-        ["Search Chats", "Show Conversation", "Unpin Chat"]
+        [
+            "Search Chats",
+            "Show Conversation",
+            "Unpin Chat",
+            "Unmute Chat"
+        ]
     );
+}
+
+#[gpui_kit::test]
+fn a_chat_can_be_muted_with_the_keyboard(cx: &mut TestAppContext) {
+    let mut screen = with_a_chat(System::Linux, cx);
+    let main = screen.main;
+    screen.click_label(main, CHAT);
+    for _ in 0..20 {
+        screen.press("tab");
+        if screen.find(main, "menu").focused() == Some(true) {
+            break;
+        }
+    }
+    strike(&mut screen, "enter");
+    screen.press("down down down down down enter");
+    assert!(screen.shows(main, "Refund retries, Idle, Muted, Studio Mac · payments"));
 }

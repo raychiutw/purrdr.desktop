@@ -1,3 +1,4 @@
+use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
@@ -147,16 +148,18 @@ impl ChatList {
     fn chat(&self, chat: &Chat, state: &State, shown: Div, colors: Colors, cx: &App) -> AnyElement {
         let words = Words(state.language);
         let (opened, turned) = (chat.key.clone(), chat.key.clone());
+        let is_muted = state.is_muted(&chat.key);
         let pin = words.get(if state.is_pinned(&chat.key) {
             Text::Unpin
         } else {
             Text::Pin
         });
+        let mute = words.get(if is_muted { Text::Unmute } else { Text::Mute });
         let hover = theme::color(Token::PressedWash, cx);
         shown
             .id(ElementId::Name(chat.key.to_string().into()))
             .role(Role::ListBoxOption)
-            .aria_label(described(chat, &words))
+            .aria_label(described(chat, is_muted, &words))
             .aria_selected(state.is_selected(&chat.key))
             .test_support()
             .rounded(layout::CARD_RADIUS)
@@ -167,9 +170,12 @@ impl ChatList {
             })
             .on_click(move |_, _, cx| app::open_to_write(Action::OpenChat(opened.clone()), cx))
             .context_menu(move |menu, _, _| {
-                let turned = turned.clone();
+                let (pinned, muted) = (turned.clone(), turned.clone());
                 menu.item(PopupMenuItem::new(pin).on_click(move |_, _, cx| {
-                    app::apply_later(Action::TogglePin(turned.clone()), cx);
+                    app::apply_later(Action::TogglePin(pinned.clone()), cx);
+                }))
+                .item(PopupMenuItem::new(mute).on_click(move |_, _, cx| {
+                    app::apply_later(Action::ToggleMute(muted.clone()), cx);
                 }))
             })
             .into_any_element()
@@ -196,7 +202,11 @@ impl ChatList {
                             .text_size(layout::SMALL_TEXT)
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(SharedString::from(chat.name.clone())),
-                    );
+                    )
+                    .when(state.is_muted(&chat.key), |shown| {
+                        let muted = Words(state.language).get(Text::Muted);
+                        shown.child(small_line(true, colors).child(muted))
+                    });
                 self.chat(chat, state, shown, colors, cx)
             }))
         })
@@ -234,6 +244,12 @@ impl ChatList {
                 .map(|place| (place, found_style(cx)))
                 .collect::<Vec<_>>(),
         );
+        let is_muted = state.is_muted(&chat.key);
+        let place_line = if is_muted {
+            format!("{} · {}", words.get(Text::Muted), place(chat))
+        } else {
+            place(chat)
+        };
         let shown = h_flex()
             .w_full()
             .flex_none()
@@ -276,7 +292,11 @@ impl ChatList {
                         quiet_line(one_line(chat.last_message().unwrap_or_default()), colors)
                             .text_size(layout::LAST_MESSAGE_TEXT),
                     )
-                    .child(quiet_line(place(chat), colors).text_size(layout::SMALL_TEXT)),
+                    .child(
+                        small_line(is_muted, colors)
+                            .w_full()
+                            .child(quiet_line(place_line, colors).flex_1().min_w_0()),
+                    ),
             );
         self.chat(chat, state, shown, colors, cx)
     }
@@ -420,7 +440,7 @@ fn results(count: usize, words: &Words) -> String {
     }
 }
 
-fn described(chat: &Chat, words: &Words) -> SharedString {
+fn described(chat: &Chat, is_muted: bool, words: &Words) -> SharedString {
     let status = match chat.status {
         ChatStatus::NeedsYou => Some(Text::NeedsYou),
         ChatStatus::Working => Some(Text::Working),
@@ -432,6 +452,7 @@ fn described(chat: &Chat, words: &Words) -> SharedString {
     let parts = [
         Some(chat.name.as_str()),
         status.map(|status| words.get(status)),
+        is_muted.then(|| words.get(Text::Muted)),
         chat.last_message(),
         Some(&place),
     ];
@@ -441,6 +462,15 @@ fn described(chat: &Chat, words: &Words) -> SharedString {
 
 fn place(chat: &Chat) -> String {
     format!("{} · {}", chat.host, chat.workspace)
+}
+
+fn small_line(is_muted: bool, colors: Colors) -> Div {
+    let icon = Icon::new(MoreIcons::BellOff).size(layout::MUTED_ICON);
+    h_flex()
+        .gap(layout::TIGHT_GAP)
+        .text_size(layout::SMALL_TEXT)
+        .text_color(colors.quiet)
+        .children(is_muted.then(|| icon.flex_none()))
 }
 
 fn quiet_line(text: String, colors: Colors) -> Div {

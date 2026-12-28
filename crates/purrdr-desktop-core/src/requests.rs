@@ -64,6 +64,7 @@ pub(crate) struct Waits {
     pub need: Need,
     pub is_current: bool,
     pub is_up_to_date: bool,
+    pub follows_answer: bool,
 }
 
 enum Phase {
@@ -94,6 +95,12 @@ struct Waiting {
     number: u64,
     after_answer: bool,
     is_told: bool,
+}
+
+impl Waiting {
+    fn follows_answer(&self) -> bool {
+        self.after_answer && !self.is_told
+    }
 }
 
 struct Looking {
@@ -489,9 +496,7 @@ impl Requests {
         }
         let blocked = self.blocked.get(&place);
         match chat.status {
-            relay::ChatStatus::NeedsYou
-                if blocked.is_some_and(|blocked| blocked.after_answer && !blocked.is_told) =>
-            {
+            relay::ChatStatus::NeedsYou if blocked.is_some_and(Waiting::follows_answer) => {
                 relay::ChatStatus::Working
             }
             status => status,
@@ -504,20 +509,20 @@ impl Requests {
             need: Need::Request(pending.request.id.clone()),
             is_current: pending.is_waiting(),
             is_up_to_date: true,
+            follows_answer: false,
         });
         let is_explained =
             |place: &ChatPlace| self.pending.iter().any(|pending| pending.place == *place);
         let unexplained = self.needs_you.iter();
         let unexplained = unexplained.filter(move |place| !is_explained(place));
         explained.chain(unexplained.map(|place| {
+            let blocked = self.blocked.get(place);
             Waits {
                 place: place.clone(),
                 need: Need::Unexplained,
-                is_current: self
-                    .blocked
-                    .get(place)
-                    .is_some_and(|blocked| blocked.is_told),
+                is_current: blocked.is_some_and(|blocked| blocked.is_told),
                 is_up_to_date: !self.behind.contains_key(&place.host),
+                follows_answer: blocked.is_some_and(Waiting::follows_answer),
             }
         }))
     }
