@@ -259,6 +259,14 @@ texts! {
         en: "Notifications on this system don't support sounds, so there's no sound.",
         zh_hant: "這個系統的通知不支援聲音，所以沒有提示音。",
     }
+    ShowMessageInNotifications {
+        en: "Show message in notifications",
+        zh_hant: "通知帶內容",
+    }
+    HowMessagesInNotificationsWork {
+        en: "Adds the start of the last message. Hidden if it may have a password or key.",
+        zh_hant: "多顯示最後一句的開頭。看起來有密碼或金鑰時不顯示。",
+    }
     AskAboutNotifications {
         en: "Turn On Notifications?",
         zh_hant: "要開啟通知嗎？",
@@ -1075,17 +1083,33 @@ texts! {
         en: "{name} needs you.",
         zh_hant: "{name} 需要你。",
     }
+    NamedAgentNeedsYouSaying {
+        en: "{name} needs you: {message}",
+        zh_hant: "{name} 需要你：{message}",
+    }
     SomeAgentNeedsYou {
         en: "An agent needs you.",
         zh_hant: "Agent 需要你。",
+    }
+    SomeAgentNeedsYouSaying {
+        en: "An agent needs you: {message}",
+        zh_hant: "Agent 需要你：{message}",
     }
     NamedAgentIsDone {
         en: "{name} is done.",
         zh_hant: "{name} 完成了。",
     }
+    NamedAgentIsDoneSaying {
+        en: "{name} is done: {message}",
+        zh_hant: "{name} 完成了：{message}",
+    }
     SomeAgentIsDone {
         en: "An agent is done.",
         zh_hant: "Agent 完成了。",
+    }
+    SomeAgentIsDoneSaying {
+        en: "An agent is done: {message}",
+        zh_hant: "Agent 完成了：{message}",
     }
     NamedHostIsOffline {
         en: "{name} Is Offline",

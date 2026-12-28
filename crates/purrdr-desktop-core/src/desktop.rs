@@ -46,6 +46,7 @@ pub enum Action {
     ResizeSidebar(f32),
     ShowSettingsPage(SettingsPage),
     TurnNotifications(bool),
+    ShowMessageInNotifications(bool),
     LearnNotificationPermission(NotificationPermission),
     TurnNotificationSound(bool),
     LearnNotificationSound(bool),
@@ -119,6 +120,7 @@ pub struct State {
     pub language: Language,
     pub appearance: AppearanceChoice,
     pub notifies: bool,
+    pub notifies_with_message: bool,
     pub notification_permission: NotificationPermission,
     pub notifies_silently: bool,
     pub system_has_sound: bool,
@@ -287,6 +289,7 @@ impl State {
             settings_page: self.settings_page,
             notifies: self.notifies,
             notifies_silently: self.notifies_silently,
+            notifies_with_message: self.notifies_with_message,
             asked_about_notifications: self.asked_about_notifications,
             menu_bar_icon_hidden: self.menu_bar_icon_hidden,
             knows_about_tray: self.knows_about_tray,
@@ -376,6 +379,7 @@ impl Desktop {
             language: settings.language.language(&system_languages),
             appearance: settings.appearance,
             notifies: settings.notifies,
+            notifies_with_message: settings.notifies_with_message,
             notification_permission: NotificationPermission::default(),
             notifies_silently: settings.notifies_silently,
             system_has_sound: true,
@@ -507,6 +511,7 @@ impl Desktop {
                 self.answered_about_notifications();
                 self.state.notifies = on;
             }
+            Action::ShowMessageInNotifications(on) => self.state.notifies_with_message = on,
             Action::LearnNotificationPermission(permission) => {
                 self.state.notification_permission = permission;
             }
@@ -738,6 +743,7 @@ impl Desktop {
                 self.notifications
                     .counted(&counted, &self.hosts, &self.state);
             }
+            Event::MessageIsLate(number) => self.notifications.message_is_late(number),
             Event::Finished(host, batch, done) => {
                 if self.hosts.awaits(&host, batch) {
                     self.finished(done);
@@ -1233,8 +1239,12 @@ impl Desktop {
         }
         let state = &mut self.state;
         let now = self.runner.now();
-        self.notifications
+        let works = self
+            .notifications
             .keep(&self.hosts, &self.requests, state, now);
+        for work in works {
+            self.runner.start(work);
+        }
         state.notifications = self.notifications.told().to_vec();
     }
 
