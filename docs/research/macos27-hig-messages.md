@@ -1,6 +1,6 @@
 # macOS 27 的 HIG 與系統 App 慣例(以「訊息」為主)
 
-研究日期:2026-12-24。所有連結的查閱日期都是 2026-12-24。
+研究日期:2026-12-24。連結的查閱日期是 2026-12-24;[補查](#補查液態玻璃與-gpui)的是 2026-12-28。
 
 用途:檢查 Purrdr 桌面版的「畫面設計」規格(purrdr.desktop#15,以下稱 `layout.md`)。桌面版用 Rust 的 GPUI 自己畫,不是 AppKit,也支援 Windows 與 Linux。
 
@@ -17,7 +17,7 @@
 
 1. **兩欄、側欄頂端搜尋、可收合、13 點內文、終端機鈕在標題列尾端,都合乎慣例**,可以照做。
 2. **最該改的是三件事**:側欄底部不要放重要資訊與動作、選單項目不能用時要停用而不是隱藏、主機的快速鍵不要佔用 Cmd+N。
-3. **不要仿 Liquid Glass**。HIG 直接說不要自製視窗框、也不要仿系統外觀;自己畫時用不透明的底、1 點分隔線,視窗框與紅黃綠用系統的。
+3. **用系統材質,不自己模擬折射與反光;內容層不用玻璃**(2026-12-28 修改,原本是「不要仿 Liquid Glass」)。HIG 說不要自製視窗框、也不要仿系統外觀,所以側欄、選單與提示用系統的,視窗框與紅黃綠也是。理由見[補查](#補查液態玻璃與-gpui)。
 4. **「訊息」的鍵盤慣例可以直接沿用**:Return 送出、Option-Return 或 Shift-Return 換行、Cmd+F 搜尋所有對話、Control-Tab 切換對話。
 5. **AI 聊天怎麼排版,HIG 沒有規定**。Agent 長回覆用滿版文字、使用者訊息用泡泡,是我們的判斷,不能寫成「HIG 要求」。
 6. Apple **沒有公布**視窗圓角、泡泡最大寬度、側欄最小與最大寬度的數值。`layout.md` 的 260、200–400、720 都是我們的判斷。
@@ -135,7 +135,7 @@
 | 硬體 | 最後支援 Intel 的版本 | 只有 Apple silicon([102][w102]) |
 
 - 圓角、控制項高度、工具列高度的**數值 Apple 沒有寫出來**【查不到】。
-- 我們支援 Intel Mac 與 macOS 14 以上。Intel 使用者最高停在 macOS 26,**仿 27 的外觀在他們的機器上反而不像系統**【推論】。這是不仿的另一個理由。
+- 我們支援 Intel Mac 與 macOS 14 以上。Intel 使用者最高停在 macOS 26,**自己畫出 27 的外觀,在他們的機器上反而不像系統**【推論】。所以要用系統材質,讓外觀跟著系統版本走。
 - 2026-10-28 起 HIG 加了觸控 Mac 的指引([Designing for macOS][h-mac])。滑過才出現的按鈕要有別的方法叫出來,例如右鍵選單。
 
 ### 自己畫時,做與不做
@@ -143,17 +143,63 @@
 **要做**
 
 - 用系統的視窗框、陰影、圓角與紅黃綠按鈕;內容延伸到標題列底下。
-- 側欄用不透明的 `surface-list`,一路到視窗左緣與上緣。這剛好也是 27 的方向。
+- 側欄用系統的側欄材質,一路到視窗左緣與上緣。減少透明度或視窗不在最前面時用不透明的 `surface-list`。
 - 側欄與內容之間 1 點分隔線([Split views][h-split])。
 - 對話捲到標題列底下時,標題列用不透明底加一條細線。兩欄的標題列高度一致([Scroll views][h-scroll])。沒有內容在底下時不要畫線:這個效果不是裝飾。
 - 處理使用中與背景視窗兩種外觀。
 
-**不要仿**
+**不要自己模擬**
 
 - 玻璃的折射、反光與按下的彈跳。HIG 說不要仿系統外觀,做不像會讓 App 感覺壞掉([Windows][h-win])。
-- 浮起的玻璃側欄與浮動工具列膠囊。
+- macOS 26 那種浮起的玻璃側欄;27 已經改成延伸到視窗邊緣。
+- 工具列的玻璃。第一版由 GPUI 畫膠囊形的底與細邊,不畫折射與反光;系統玻璃先做實驗再決定。
 - 在對話內容上用玻璃或半透明。HIG 說內容層不要用 Liquid Glass([Materials][h-mat])。
 - 量出系統圓角再寫死。三個版本的圓角都不同。
+
+## 補查:液態玻璃與 GPUI
+
+查閱日期:2026-12-28。擁有者要求 macOS 的畫面符合 macOS 27 的風格,所以重新查證,並修改原本「不要仿 Liquid Glass」的結論。定案寫在 [`DESIGN.md`](../../DESIGN.md) 的「macOS 27 風格」,由 #79 實作。
+
+**這次看了什麼**:HIG、WWDC 影片的內容、macOS 27 使用手冊裡訊息、Finder、備忘錄與系統設定的截圖,以及 GPUI 0.3.0 與 gpui-component 1.1.0 的原始碼。**沒有在 macOS 27 實機並排比對,也沒有寫程式試過 GPUI 的做法。**
+
+### 官方依據
+
+| 項目 | 做法 | 來源 |
+|---|---|---|
+| 玻璃的範圍 | 只用在浮在內容上的控制層,內容層不用 | 【一手】[Materials][h-mat] |
+| 側欄 | 延伸到視窗邊緣,選取用半粗體 | 【一手】[WWDC26 289][w289]、[訊息][m-welcome] |
+| 工具列 | 按鈕依功能分組;標題不放在玻璃上 | 【一手】[Toolbars][h-tool]、[WWDC25 310][w310] |
+| 捲動邊緣 | 有標題這類浮動文字時用清楚的分界 | 【一手】[Scroll views][h-scroll]、[WWDC26 289][w289] |
+| 按鈕形狀 | mini 到 medium 是圓角矩形,large 以上是膠囊 | 【一手】[WWDC25 310][w310]、[Buttons][h-buttons] |
+| 選單 | 少用圖示 | 【一手】[Menus][h-menus]、[macOS 27 release notes][rn27] |
+| 確認對話框 | 圖示、標題與說明靠左,膠囊按鈕上下排 | 【一手】[Alerts][h-alerts] 的示意圖 |
+| 有欄位的對話框 | 附在視窗上的 sheet,父視窗變暗 | 【一手】[Sheets][h-sheets] |
+| 設定視窗 | 縮小與放大按鈕停用,標題跟著分類 | 【一手】[Settings][h-set] |
+| 彈出式按鈕、開關 | 文字加小圓鈕;圓鈕是寬的膠囊形 | 【推論】看[系統設定][s-sys]的截圖 |
+
+### GPUI 0.3.0 做得到什麼
+
+都是讀原始碼的結論,【推論】,實作時要先試。
+
+| 效果 | 結論 | 做法或原因 |
+|---|---|---|
+| 系統的側欄材質 | 做得到 | `attach_native_view` 把 `NSVisualEffectView` 放在 GPUI 內容下方。內建的 `WindowBackgroundAppearance::Blurred` 只是模糊,不是側欄材質 |
+| 系統的提示與 sheet | 做得到 | `window.prompt` 用 `NSAlert`;`WindowKind::Dialog` 用 `beginSheet` |
+| 右鍵與彈出選單 | 做得到,有限制 | gpui-component 的 `native_menu` 用系統選單,但項目沒有第二行說明 |
+| 工具列的系統玻璃 | 要另外接 | GPUI 沒有 `NSToolbar` 的 API,要自己接 `NSToolbar` 或 `NSGlassEffectView`(macOS 26 起)。先做實驗再決定 |
+| 內容從側欄或按鈕後面透出、折射、反光 | 做不到 | GPUI 沒有背景模糊,系統材質也讀不到 GPUI 畫的內容 |
+| 漸淡的捲動邊緣 | 做不到 | 同上,改用清楚的分界 |
+
+### 估的數值
+
+Apple 沒有公布這些數值。以下是從官方截圖的比例估的,只給原型用,不是規格:標題列高 52、工具列按鈕高 32、視窗圓角 14、選單圓角 13、提示圓角 26、sheet 圓角 20、區段圓角 12。例如視窗圓角是用紅黃綠按鈕直徑的 1.0 到 1.2 倍推的。視窗、選單與提示交給系統畫,就不會受估計誤差影響。
+
+### 舊版 macOS 與輔助使用
+
+- macOS 14、15:側欄用 `NSVisualEffectView`,按鈕不透明;選單與提示照該版系統。
+- Intel:最高到 macOS 26,照所用的版本。用系統材質就不會出現「在舊系統仿 27」的問題。
+- 減少透明度:讀 [`accessibilityDisplayShouldReduceTransparency`][d-reduce],側欄改成不透明。
+- 增加對比:用色票的高對比值,按鈕與區段加邊框。
 
 ## 「訊息」在 macOS 27 的做法
 
@@ -247,7 +293,7 @@ macOS 內建 text style([Typography][h-type]):
 
 - **對比**:17 點以下 4.5:1,18 點以上或粗體 3:1([Accessibility][h-acc])。
 - **不以顏色區分**:系統有這個設定([顯示設定][s-display])。需要你、工作中要同時有文字或不同形狀。
-- **減少透明度**:改用不透明底。我們本來就不透明,不用另外做。
+- **減少透明度**:改用不透明底。側欄改用系統材質後要讀這個設定(#79)。
 - **減少動態效果**:關掉自動與重複的動畫([動態效果][s-motion])。工作中的轉圈改成靜止圖示加文字。同一頁還有「游標不閃爍」,輸入框與終端機要跟著【推論】。
 - **顯示工具列按鈕形狀**:開啟時標題列按鈕加外框([顯示設定][s-display])。
 - **鍵盤**:Tab 走遍所有控制項,上下鍵在清單裡移動,Space 選取([全鍵盤操作][s-fka])。終端機會吃掉 Tab,**一定要有離開終端機的鍵**,Control-Tab 或選單都可以【推論】。
@@ -327,6 +373,9 @@ macOS 內建 text style([Typography][h-type]):
 [h-launch]: https://developer.apple.com/design/human-interface-guidelines/launching
 [h-search]: https://developer.apple.com/design/human-interface-guidelines/search-fields
 [h-mat]: https://developer.apple.com/design/human-interface-guidelines/materials
+[h-alerts]: https://developer.apple.com/design/human-interface-guidelines/alerts
+[h-sheets]: https://developer.apple.com/design/human-interface-guidelines/sheets
+[h-buttons]: https://developer.apple.com/design/human-interface-guidelines/buttons
 [h-scroll]: https://developer.apple.com/design/human-interface-guidelines/scroll-views
 [h-mac]: https://developer.apple.com/design/human-interface-guidelines/designing-for-macos
 [h-notif]: https://developer.apple.com/design/human-interface-guidelines/notifications
@@ -335,10 +384,12 @@ macOS 內建 text style([Typography][h-type]):
 [h-text]: https://developer.apple.com/design/human-interface-guidelines/text-views
 [h-disc]: https://developer.apple.com/design/human-interface-guidelines/disclosure-controls
 [d-glass]: https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass
+[d-reduce]: https://developer.apple.com/documentation/appkit/nsworkspace/accessibilitydisplayshouldreducetransparency
 [rn27]: https://developer.apple.com/documentation/macos-release-notes/macos-27-release-notes
 [w310]: https://developer.apple.com/videos/play/wwdc2025/310/
 [w102]: https://developer.apple.com/videos/play/wwdc2026/102/
 [w289]: https://developer.apple.com/videos/play/wwdc2026/289/
+[m-welcome]: https://support.apple.com/guide/messages/welcome/mac
 [m-keys]: https://support.apple.com/guide/messages/keyboard-shortcuts-ichtc78b3bff/mac
 [m-track]: https://support.apple.com/guide/messages/keep-track-of-messages-ichtd3bb127f/mac
 [m-send]: https://support.apple.com/guide/messages/send-messages-icht35827/mac
