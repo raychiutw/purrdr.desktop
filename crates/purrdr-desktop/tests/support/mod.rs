@@ -11,7 +11,7 @@ use gpui_kit::{
 };
 use purrdr_desktop::{
     Clicks, Notifier, Permissions, System, Tray, TrayChoice, TrayEvents, TrayItem, TrayLook,
-    start_as,
+    TrayPresence, start_as,
 };
 use purrdr_desktop_core::{Action, Desktop, Notification, NotificationPermission, NotificationTag};
 use purrdr_desktop_testing::Computer;
@@ -175,19 +175,42 @@ impl Notifier for Notices {
 #[derive(Clone, Default)]
 pub struct TrayArea(Rc<RefCell<Placed>>);
 
-#[derive(Default)]
 struct Placed {
     events: Option<TrayEvents>,
     look: Option<TrayLook>,
     times_shown: usize,
-    is_missing: bool,
+    presence: TrayPresence,
+}
+
+impl Default for Placed {
+    fn default() -> Self {
+        Self {
+            events: None,
+            look: None,
+            times_shown: 0,
+            presence: TrayPresence::There,
+        }
+    }
 }
 
 impl TrayArea {
-    pub fn missing() -> Self {
+    fn being(presence: TrayPresence) -> Self {
         let area = Self::default();
-        area.0.borrow_mut().is_missing = true;
+        area.0.borrow_mut().presence = presence;
         area
+    }
+
+    pub fn missing() -> Self {
+        Self::being(TrayPresence::Missing)
+    }
+
+    pub fn unknown() -> Self {
+        Self::being(TrayPresence::Unknown)
+    }
+
+    pub fn becomes(&self, presence: TrayPresence) {
+        self.0.borrow_mut().presence = presence;
+        self.ask_again();
     }
 
     pub fn look(&self) -> Option<TrayLook> {
@@ -251,8 +274,8 @@ impl Tray for TrayArea {
         placed.times_shown += 1;
     }
 
-    fn is_there(&self) -> bool {
-        !self.0.borrow().is_missing
+    fn presence(&self) -> TrayPresence {
+        self.0.borrow().presence
     }
 }
 

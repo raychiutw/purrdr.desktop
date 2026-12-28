@@ -319,6 +319,26 @@ texts! {
         en: "Running in the Background",
         zh_hant: "在背景執行",
     }
+    StillRunning {
+        en: "Purrdr Is Still Running",
+        zh_hant: "Purrdr 仍在執行",
+    }
+    HowToQuit {
+        en: "Purrdr stays in the system tray after you close the window. To quit, right-click the Purrdr icon in the system tray and choose Quit Purrdr.",
+        zh_hant: "關閉視窗後，Purrdr 會留在系統匣。要完全結束，請在系統匣的 Purrdr 圖示上按右鍵，選「結束 Purrdr」。",
+    }
+    WhereTheIconIs {
+        en: "If you don't see the icon, click ^ on the taskbar, then drag the icon onto the taskbar.",
+        zh_hant: "看不到圖示時，按工作列的「^」，把圖示拖到工作列上。",
+    }
+    NoTray {
+        en: "This Desktop Has No System Tray",
+        zh_hant: "這個桌面環境沒有系統匣",
+    }
+    ClosingQuits {
+        en: "Closing the main window quits Purrdr, and notifications stop. To keep getting them, minimize the window instead of closing it.",
+        zh_hant: "關閉主視窗時，Purrdr 會直接結束，之後就收不到通知。想繼續收到通知，請把視窗縮到最小，不要關閉。",
+    }
     ShowInMenuBar {
         en: "Show in menu bar",
         zh_hant: "在選單列中顯示",

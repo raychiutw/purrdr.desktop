@@ -446,6 +446,34 @@ pub fn card(cx: &App) -> Div {
         .bg(cx.theme().group_box)
 }
 
+pub fn explained(
+    icon: IconName,
+    color: Hsla,
+    title: Text,
+    told: Text,
+    next: Option<Button>,
+    words: &Words,
+    cx: &App,
+) -> Div {
+    let icon = Icon::new(icon).flex_none().mt(layout::TIGHT_GAP);
+    card(cx).child(
+        h_flex()
+            .items_start()
+            .gap(layout::WIDE_GAP)
+            .child(icon.text_color(color))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .items_start()
+                    .gap(layout::GAP)
+                    .child(heading(words.get(title), layout::BODY_TEXT))
+                    .child(note(words.get(told), cx))
+                    .children(next),
+            ),
+    )
+}
+
 pub fn bordered_card(cx: &App) -> Div {
     card(cx)
         .flex()

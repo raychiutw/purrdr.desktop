@@ -9,6 +9,7 @@ use purrdr_desktop_core::{Action, Host, NotificationKind, State, Text, Token};
 use crate::parts::{Words, card, heading, set_apart, small_note};
 use crate::permission_note::permission_note;
 use crate::system::habits;
+use crate::tray_note::tray_note;
 use crate::{app, layout, theme};
 
 pub fn page(state: &State, words: &Words, cx: &App) -> Div {
@@ -28,6 +29,7 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
     );
     v_flex()
         .gap(layout::WIDE_GAP)
+        .children(tray_note(words, cx))
         .children(permission_note(state, words, cx))
         .child(card(cx).p_0().child(notify))
         .when(!state.hosts.is_empty(), |page| {

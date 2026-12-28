@@ -6,8 +6,8 @@ use gpui_kit::component::input::{AnyInputState, InputState, TextareaState};
 use gpui_kit::component::{WindowExt as _, set_locale};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyWindowHandle, App, Context, Entity, Global, WeakEntity, Window, WindowBounds, WindowOptions,
-    px, size,
+    AnyWindowHandle, App, Context, Entity, Global, QuitMode, WeakEntity, Window, WindowBounds,
+    WindowOptions, px, size,
 };
 use purrdr_desktop_core::{
     Action, AddingHost, ChatKey, Columns, Desktop, HostId, Language, Notification, OpenedAgain,
@@ -19,12 +19,12 @@ use crate::conversation_view::ConversationView;
 use crate::keys::{self, LatestMessage, PageDown, PageUp};
 use crate::main_window::MainWindow;
 use crate::notifier::{self, Clicks, Notifier, Permissions};
-use crate::parts::window_options;
+use crate::parts::{Words, window_options};
 use crate::settings_window::SettingsWindow;
 use crate::system::{self, System, habits};
 use crate::terminal_view::TerminalView;
-use crate::tray::{self, Tray, TrayChoice, TrayEvent, TrayEvents, TrayLook};
-use crate::{layout, placement, system_message, theme};
+use crate::tray::{self, Tray, TrayChoice, TrayEvent, TrayEvents, TrayLook, TrayPresence};
+use crate::{closing, layout, placement, system_message, theme};
 
 const LETTING_GO: Duration = Duration::from_millis(150);
 const WITHDRAWING: Duration = Duration::from_secs(5);
@@ -43,6 +43,9 @@ struct Shell {
     left_at: Option<(ChatKey, Option<Place>)>,
     tray: Rc<dyn Tray>,
     tray_look: Option<TrayLook>,
+    quits_without_tray: bool,
+    is_quitting: bool,
+    explains_closing: bool,
 }
 
 impl Global for Shell {}
@@ -65,6 +68,7 @@ pub fn start_as(
     cx: &mut App,
 ) {
     system::run_as(system, cx);
+    cx.set_quit_mode(QuitMode::Explicit);
     gpui_kit::init(cx);
     let mut shown = desktop.state().clone();
     let updates = desktop.take_updates();
@@ -83,6 +87,9 @@ pub fn start_as(
         left_at: None,
         tray: tray.clone(),
         tray_look: None,
+        quits_without_tray: false,
+        is_quitting: false,
+        explains_closing: false,
     });
     show_choices(&shown, cx);
     follow(&*notifier, cx);
@@ -143,7 +150,7 @@ fn listen_to_tray(tray: &dyn Tray, cx: &mut App) {
         while let Ok(event) = happened.recv().await {
             cx.update(|cx| match event {
                 TrayEvent::Picked(choice) => choose_in_tray(choice, cx),
-                TrayEvent::AskedAgain => show_tray(cx),
+                TrayEvent::AskedAgain => follow_tray(cx),
             });
         }
     })
@@ -161,8 +168,19 @@ fn choose_in_tray(choice: TrayChoice, cx: &mut App) {
             open_settings(cx);
             cx.activate(true);
         }
-        TrayChoice::Quit => cx.quit(),
+        TrayChoice::Quit => quit(cx),
     }
+}
+
+pub fn quit(cx: &mut App) {
+    leave_tray(cx);
+    cx.quit();
+}
+
+fn leave_tray(cx: &mut App) {
+    let shell = cx.global_mut::<Shell>();
+    shell.is_quitting = true;
+    shell.tray.show(None);
 }
 
 fn keep_tray(cx: &mut App) {
@@ -172,6 +190,9 @@ fn keep_tray(cx: &mut App) {
 }
 
 fn show_tray(cx: &mut App) {
+    if cx.global::<Shell>().is_quitting {
+        return;
+    }
     let look = tray_look(cx);
     let shell = cx.global_mut::<Shell>();
     shell.tray.show(look.as_ref());
@@ -179,7 +200,71 @@ fn show_tray(cx: &mut App) {
 }
 
 pub fn has_tray(cx: &App) -> bool {
-    cx.global::<Shell>().tray.is_there()
+    tray_presence(cx) == TrayPresence::There
+}
+
+pub fn quits_when_closed(cx: &App) -> bool {
+    habits(cx).lives_in_tray && tray_presence(cx) == TrayPresence::Missing
+}
+
+fn tray_presence(cx: &App) -> TrayPresence {
+    cx.global::<Shell>().tray.presence()
+}
+
+fn follow_tray(cx: &mut App) {
+    show_tray(cx);
+    cx.refresh_windows();
+    let shell = cx.global::<Shell>();
+    let has_window = shell.main.is_some() || shell.opens_main;
+    if habits(cx).lives_in_tray && !shell.is_quitting && !has_window {
+        decide_without_window(cx);
+    }
+}
+
+fn decide_without_window(cx: &mut App) {
+    match tray_presence(cx) {
+        TrayPresence::Unknown => {}
+        TrayPresence::There => cx.global_mut::<Shell>().quits_without_tray = false,
+        TrayPresence::Missing if cx.global::<Shell>().quits_without_tray => quit(cx),
+        TrayPresence::Missing => open_main_window(cx),
+    }
+}
+
+pub fn may_close_main(window: &mut Window, cx: &mut App) -> bool {
+    let state = cx.global::<Shell>().desktop.read(cx).state();
+    let words = Words(state.language);
+    if state.knows_about_tray || !habits(cx).lives_in_tray || !has_tray(cx) {
+        return true;
+    }
+    if std::mem::replace(&mut cx.global_mut::<Shell>().explains_closing, true) {
+        apply_later(Action::LearnAboutTray, cx);
+        return true;
+    }
+    window.activate_window();
+    closing::explain(words, window, cx);
+    false
+}
+
+pub fn close_main(window: &mut Window, cx: &mut App) {
+    if may_close_main(window, cx) {
+        window.remove_window();
+    }
+}
+
+pub fn close_in_front(cx: &mut App) {
+    let Some(front) = cx.active_window() else {
+        return;
+    };
+    let is_main = cx.global::<Shell>().main == Some(front);
+    front
+        .update(cx, |_, window, cx| {
+            if is_main {
+                close_main(window, cx);
+            } else {
+                window.remove_window();
+            }
+        })
+        .ok();
 }
 
 fn tray_look(cx: &App) -> Option<TrayLook> {
@@ -311,18 +396,21 @@ fn listen(cx: &mut App) {
         show_menus(cx);
         let main = cx.global::<Shell>().main;
         if main.is_some_and(|main| main.window_id() == closed) {
-            cx.global_mut::<Shell>().main = None;
+            let shell = cx.global_mut::<Shell>();
+            shell.main = None;
+            shell.explains_closing = false;
             keep_places(cx);
             apply(Action::SeeTerminal(false), cx);
             look_at_main(None, cx);
-            if habits(cx).quits_with_main_window {
-                cx.quit();
+            if habits(cx).lives_in_tray {
+                cx.global_mut::<Shell>().quits_without_tray = true;
+                decide_without_window(cx);
             }
         }
     })
     .detach();
     cx.on_app_quit(|cx| {
-        cx.global::<Shell>().tray.show(None);
+        leave_tray(cx);
         keep_places(cx);
         let desktop = cx.global::<Shell>().desktop.clone();
         let in_terminal = desktop.read(cx).state().terminal().is_some();
@@ -401,14 +489,6 @@ fn keep_places(cx: &mut App) {
     }
     let desktop = cx.global::<Shell>().desktop.clone();
     desktop.update(cx, |desktop, _| desktop.finish_saving());
-}
-
-pub fn in_front(cx: &mut App, action: impl FnOnce(&mut Window) + 'static) {
-    cx.defer(|cx| {
-        if let Some(window) = cx.active_window() {
-            window.update(cx, |_, window, _| action(window)).ok();
-        }
-    });
 }
 
 pub fn main_in_front(cx: &mut App, action: impl FnOnce(&mut Window) + 'static) {
@@ -535,7 +615,7 @@ fn open_main_window(cx: &mut App) {
                 desktop.read(cx).state().language
             });
             system_message::show(Text::CannotOpenWindow.in_language(language));
-            cx.update(|cx| cx.quit());
+            cx.update(quit);
         }
     })
     .detach();

@@ -85,6 +85,7 @@ impl MainWindow {
             app::show_menus(cx);
         })
         .detach();
+        window.on_window_should_close(cx, app::may_close_main);
         app::looked_at(window, cx);
         Self {
             desktop,
@@ -287,14 +288,17 @@ impl Render for MainWindow {
             .size_full()
             .text_size(layout::BODY_TEXT)
             .child(body)
-            .child(over_the_top(title_bar(
-                h_flex()
-                    .w_full()
-                    .min_w_0()
-                    .child(self.title_bar_buttons(&state, columns, &words, cx))
-                    .children(title(&state, columns, &words, cx)),
-                cx,
-            )))
+            .child(over_the_top(
+                title_bar(
+                    h_flex()
+                        .w_full()
+                        .min_w_0()
+                        .child(self.title_bar_buttons(&state, columns, &words, cx))
+                        .children(title(&state, columns, &words, cx)),
+                    cx,
+                )
+                .on_close_window(|_, window, cx| app::close_main(window, cx)),
+            ))
     }
 }
 

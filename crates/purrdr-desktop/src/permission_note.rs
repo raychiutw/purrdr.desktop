@@ -1,12 +1,12 @@
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, IconName};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Div};
 use purrdr_desktop_core::{NotificationPermission, State, Text, Token};
 
-use crate::parts::{Words, card, heading, note};
+use crate::parts::{Words, explained};
 use crate::system::{System, running};
-use crate::{app, layout, theme};
+use crate::{app, theme};
 
 pub fn permission_note(state: &State, words: &Words, cx: &App) -> Option<Div> {
     let (blocked, open) = match running(cx) {
@@ -35,26 +35,5 @@ pub fn permission_note(state: &State, words: &Words, cx: &App) -> Option<Div> {
             .label(words.get(open))
             .on_click(|_, _, cx| app::open_notification_settings(cx))
     });
-    let shown = card(cx).child(
-        h_flex()
-            .items_start()
-            .gap(layout::WIDE_GAP)
-            .child(
-                Icon::new(icon)
-                    .flex_none()
-                    .mt(layout::TIGHT_GAP)
-                    .text_color(color),
-            )
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .items_start()
-                    .gap(layout::GAP)
-                    .child(heading(words.get(title), layout::BODY_TEXT))
-                    .child(note(words.get(told), cx))
-                    .children(open),
-            ),
-    );
-    Some(shown)
+    Some(explained(icon, color, title, told, open, words, cx))
 }
