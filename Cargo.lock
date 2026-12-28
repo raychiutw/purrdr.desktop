@@ -6072,6 +6072,7 @@ dependencies = [
  "markdown",
  "purrdr-desktop-testing",
  "purrdr-relay-client",
+ "purrdr-relay-wire",
  "serde",
  "serde_json",
  "syntect",
@@ -6110,7 +6111,7 @@ dependencies = [
 [[package]]
 name = "purrdr-protocol"
 version = "0.0.0"
-source = "git+https://github.com/raychiutw/purrdr.host?rev=36837292a18b02316067b66530f5299637e851ac#36837292a18b02316067b66530f5299637e851ac"
+source = "git+https://github.com/raychiutw/purrdr.host?rev=2b86d342762efebb940b979b1e6e679067fed531#2b86d342762efebb940b979b1e6e679067fed531"
 dependencies = [
  "serde",
 ]
@@ -6118,25 +6119,32 @@ dependencies = [
 [[package]]
 name = "purrdr-relay-client"
 version = "0.0.0"
-source = "git+https://github.com/raychiutw/purrdr.host?rev=36837292a18b02316067b66530f5299637e851ac#36837292a18b02316067b66530f5299637e851ac"
+source = "git+https://github.com/raychiutw/purrdr.host?rev=2b86d342762efebb940b979b1e6e679067fed531#2b86d342762efebb940b979b1e6e679067fed531"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
  "getrandom 0.4.4",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "ml-kem",
  "purrdr-protocol",
  "purrdr-relay-wire",
+ "rustls",
  "serde",
  "serde_json",
+ "sha2",
  "snow",
  "tokio",
+ "tokio-rustls",
+ "webpki-roots",
  "yawc",
 ]
 
 [[package]]
 name = "purrdr-relay-wire"
 version = "0.0.0"
-source = "git+https://github.com/raychiutw/purrdr.host?rev=36837292a18b02316067b66530f5299637e851ac#36837292a18b02316067b66530f5299637e851ac"
+source = "git+https://github.com/raychiutw/purrdr.host?rev=2b86d342762efebb940b979b1e6e679067fed531#2b86d342762efebb940b979b1e6e679067fed531"
 dependencies = [
  "base64 0.22.1",
  "hmac",

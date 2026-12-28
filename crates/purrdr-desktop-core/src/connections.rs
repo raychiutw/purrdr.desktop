@@ -1,3 +1,5 @@
+use purrdr_relay_client as relay;
+use purrdr_relay_wire::https_pairing::canonical_address;
 use serde::{Deserialize, Serialize};
 
 use crate::HostId;
@@ -27,6 +29,31 @@ pub enum ConnectionKind {
     Https,
     Ssh,
     Relay,
+}
+
+impl From<relay::ConnectionMethod> for ConnectionKind {
+    fn from(method: relay::ConnectionMethod) -> Self {
+        match method {
+            relay::ConnectionMethod::ThisComputer => Self::ThisComputer,
+            relay::ConnectionMethod::Https => Self::Https,
+            relay::ConnectionMethod::Relay => Self::Relay,
+            _ => unreachable!("連線套件的連線方式都要列在這裡"),
+        }
+    }
+}
+
+const SCHEME: &str = "https://";
+
+pub(crate) fn shown_address(address: &str) -> String {
+    let address = address.to_ascii_lowercase();
+    let address = address.strip_prefix(SCHEME).unwrap_or(&address);
+    let address = address.strip_suffix('/').unwrap_or(address);
+    address.strip_suffix(":443").unwrap_or(address).to_owned()
+}
+
+pub(crate) fn is_same_address(one: Option<&str>, another: Option<&str>) -> bool {
+    let whole = |address: &str| canonical_address(&format!("{SCHEME}{}", shown_address(address)));
+    one.map(whole) == another.map(whole)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

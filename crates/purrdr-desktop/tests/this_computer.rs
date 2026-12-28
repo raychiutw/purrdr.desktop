@@ -46,7 +46,7 @@ fn a_computer_without_the_host_service_only_offers_the_link(cx: &mut TestAppCont
     let mut screen = Screen::open(cx);
     let main = screen.main;
     screen.press(ADD_HOST);
-    assert!(screen.shows(main, "purrdr pair --wait"));
+    assert!(screen.shows(main, "purrdr pair --computer"));
     assert!(!screen.shows(main, "This Computer"));
 }
 

@@ -519,6 +519,8 @@ impl From<HostTrouble> for Blocked {
                 Self::Herdr
             }
             HostTrouble::Offline
+            | HostTrouble::Unreachable
+            | HostTrouble::NotTrusted
             | HostTrouble::RelayUnreachable
             | HostTrouble::RelayBusy
             | HostTrouble::TooManyDevices

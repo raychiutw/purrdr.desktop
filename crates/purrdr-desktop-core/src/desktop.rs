@@ -9,7 +9,9 @@ use tokio::sync::mpsc;
 use crate::adding::{Adding, Attempt, Keeping, Outcome, Paired, Reached, Way};
 use crate::cause::{Cause, Refusal};
 use crate::chats::{found, merged};
-use crate::connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, SignInKey};
+use crate::connections::{
+    ConnectionId, ConnectionKind, ConnectionMethod, Connections, SignInKey, is_same_address,
+};
 use crate::conversation::{Change, Conversation};
 use crate::host_book::{Heard, Hosts, Line, NotKept};
 use crate::hosts::host_name;
@@ -43,7 +45,8 @@ pub enum Action {
     ToggleSidebar(Columns),
     ShowSidebar(Columns),
     AddHost,
-    PairHost(PairingLink),
+    PairHost(Typed),
+    UseRelay,
     PasteAnotherLink,
     LookForThisComputer,
     JoinThisComputer,
@@ -405,7 +408,11 @@ impl Desktop {
                 self.state.guide_behind = false;
                 self.look_for_this_computer();
             }
-            Action::PairHost(link) => self.start_adding(Way::Link(link)),
+            Action::PairHost(pasted) => match PairingLink::found_in(pasted.text()) {
+                Ok(link) => self.start_adding(Way::Link(link)),
+                Err(problem) => self.adding.cannot_use(problem),
+            },
+            Action::UseRelay => self.adding.use_relay(),
             Action::PasteAnotherLink => {
                 self.adding.paste_another();
                 self.look_for_this_computer();
@@ -631,22 +638,30 @@ impl Desktop {
     }
 
     fn reached(&mut self, attempt: Attempt, reached: Reached) {
-        let Some(host) = self.hosts.known_as(&reached.service).cloned() else {
+        let known = reached.service.as_ref();
+        let known = known.and_then(|service| self.hosts.known_as(service));
+        let same_key_as = reached.same_key_as.as_ref();
+        let known = known.or(same_key_as.filter(|host| self.hosts.has(host)));
+        let Some(host) = known.cloned() else {
             return reached.keep(Keeping::AsNewHost);
         };
-        match self.this_computer_key(&host) {
-            Some(key) if reached.kind == ConnectionKind::ThisComputer => {
-                reached.keep(Keeping::InPlaceOf(key));
-            }
-            _ => self.adding.ask(attempt, host, reached),
+        match self.key_of_the_same_way(&host, &reached) {
+            Some(key) => reached.keep(Keeping::InPlaceOf(key)),
+            None => self.adding.ask(attempt, host, reached),
         }
     }
 
-    fn this_computer_key(&self, host: &HostId) -> Option<SignInKey> {
+    fn key_of_the_same_way(&self, host: &HostId, reached: &Reached) -> Option<SignInKey> {
+        if reached.kind == ConnectionKind::Relay {
+            return None;
+        }
         let mut hosts = self.state.hosts.iter();
         let host = hosts.find(|kept| kept.id == *host)?;
         let mut methods = host.connections.all().iter();
-        let method = methods.find(|method| method.kind == ConnectionKind::ThisComputer)?;
+        let method = methods.find(|method| {
+            method.kind == reached.kind
+                && is_same_address(method.address.as_deref(), reached.address.as_deref())
+        })?;
         Some(SignInKey::of(&host.id, method))
     }
 

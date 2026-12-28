@@ -19,10 +19,11 @@ use purrdr_desktop_core::{
 use crate::system::habits;
 use crate::{app, assets, layout, theme};
 
-pub const PAIR: &str = "purrdr pair --wait";
+pub const PAIR: &str = "purrdr pair --computer";
 pub const UPDATE: &str = "purrdr update";
 pub const START: &str = "purrdr install --yes";
 pub const STATUS: &str = "purrdr status";
+pub const HTTPS_STATUS: &str = "purrdr https status";
 const DEVICES: &str = "purrdr devices";
 const SHOWS_COPIED: Duration = Duration::from_secs(2);
 

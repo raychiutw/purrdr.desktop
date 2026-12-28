@@ -14,6 +14,7 @@ mod markdown;
 mod message;
 mod only_one;
 mod outbox;
+mod pairing_link;
 mod palette;
 mod request_card;
 mod requests;
@@ -43,8 +44,8 @@ pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connection
 pub use conversation::{Conversation, ConversationPhase, Place};
 pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State};
 pub use hosts::{
-    AddingHost, Host, HostId, HostServiceId, HostStatus, HostTrouble, LeftOnHost, PairingFailure,
-    PairingLink, VerificationCode,
+    AddingHost, AddingWay, Host, HostId, HostServiceId, HostStatus, HostTrouble, LeftOnHost,
+    PairingFailure, VerificationCode,
 };
 pub use language::{Language, LanguageChoice};
 pub use message::{
@@ -54,6 +55,7 @@ pub use only_one::{AlreadyOpen, OnlyOne, OpenedAgain};
 pub use outbox::{
     Blocked, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus, StopTold, Stopping,
 };
+pub use pairing_link::{LinkProblem, PairingLink};
 pub use palette::{Color, Palette, PaletteMode, Token};
 pub use request_card::{
     ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,

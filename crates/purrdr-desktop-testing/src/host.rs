@@ -4,15 +4,17 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use ml_kem::ml_kem_768::EncapsulationKey;
 use purrdr_relay_client::test_support::{
-    BoxFuture, Connector, Dial, DialError, Incoming, Place, Wire,
+    BoxFuture, Connector, Dial, DialError, HttpsAnswer, HttpsFailure, HttpsRequest, Incoming,
+    LinkAddress, Place, Wire,
 };
 use purrdr_relay_client::{Client, Error, ThisComputer};
 use purrdr_relay_wire::close::UNAUTHORIZED_CLOSE_CODE;
+use purrdr_relay_wire::device_link::device_link;
 use purrdr_relay_wire::frame::{Frame, FrameDecoder, encode};
 use purrdr_relay_wire::negotiation::{SUITE_MLKEM768_NKPSK0, prologue, protocol_name};
 use purrdr_relay_wire::pairing_code::{Commitment, Nonce, verification_code};
 use purrdr_relay_wire::pairing_wire::{
-    FailureReason, PairingReveal, PairingStatus, host_fingerprint, pair_link,
+    FailureReason, PairingReveal, PairingStatus, host_fingerprint,
 };
 use purrdr_relay_wire::resume::reply_json;
 use serde_json::{Value, json};
@@ -21,11 +23,13 @@ use tokio::sync::{mpsc, watch};
 
 use crate::conversation::{Conversations, FakeMessage, Reading};
 use crate::direct::{DirectLine, HostHere};
+use crate::https::Doors;
 use crate::{FakeAgent, FakeRequests, FakeTerminal};
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const APP_KEY: &str = "b0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const TOKEN: &str = "made-up-device-token";
+pub(crate) const CODE: &str = "K7QM-2XPA";
 const FIRST_ROOM: &str = "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd";
 const QUEUE: usize = 64;
 
@@ -96,11 +100,11 @@ enum Decision {
     Expire,
 }
 
-struct Records {
+pub(crate) struct Records {
     reply: Reply,
-    code: Option<String>,
-    device_name: Option<String>,
-    tokens: Vec<String>,
+    pub code: Option<String>,
+    pub device_name: Option<String>,
+    pub tokens: Vec<String>,
     approved: usize,
     herdr: Herdr,
     chats: Vec<FakeChat>,
@@ -109,20 +113,25 @@ struct Records {
     reading_now: usize,
     times_read: usize,
     lines: usize,
-    requests: usize,
-    waiting: bool,
+    pub requests: usize,
+    pub waiting: bool,
     dials: usize,
     refusals: Vec<(&'static str, &'static str)>,
     service: Option<String>,
+    pub doors: Doors,
 }
 
 impl Records {
-    fn approved(&mut self) -> String {
+    pub fn new_token(&mut self) -> String {
         self.approved += 1;
-        let token = match self.approved {
+        match self.approved {
             1 => TOKEN.to_owned(),
             number => format!("{TOKEN}-{number}"),
-        };
+        }
+    }
+
+    fn approved(&mut self) -> String {
+        let token = self.new_token();
         self.tokens.push(token.clone());
         token
     }
@@ -165,6 +174,13 @@ impl Relay {
         &self.here
     }
 
+    fn host_at(&self, server: &LinkAddress) -> Option<FakeHost> {
+        let hosts = self.hosts.lock().expect("主機");
+        let mut hosts = hosts.iter();
+        let host = hosts.find(|host| host.records().doors.is_at(&server.address))?;
+        Some(host.clone())
+    }
+
     pub fn client(&self) -> Client {
         Client::with_connector(Arc::new(self.clone()))
     }
@@ -173,10 +189,11 @@ impl Relay {
 impl FakeHost {
     fn new(room: String) -> Self {
         let keys = noise().generate_keypair().expect("主機金鑰");
+        let public_key: [u8; 32] = keys.public.try_into().expect("公鑰長度");
         Self(Arc::new(Shared {
             room,
             private_key: keys.private,
-            public_key: keys.public.try_into().expect("公鑰長度"),
+            public_key,
             records: Mutex::new(Records {
                 reply: Reply::AskForApproval,
                 code: None,
@@ -195,6 +212,7 @@ impl FakeHost {
                 dials: 0,
                 refusals: Vec::new(),
                 service: None,
+                doors: Doors::new(public_key),
             }),
             decision: watch::channel(Decision::None).0,
             changed: watch::channel(()).0,
@@ -217,11 +235,17 @@ impl FakeHost {
     }
 
     pub fn link(&self) -> String {
-        link(&self.0.room, &host_fingerprint(&self.0.public_key))
+        let addresses = self.records().doors.listed();
+        let fingerprint = host_fingerprint(&self.0.public_key);
+        link(&addresses, Some((&self.0.room, &fingerprint)))
+    }
+
+    pub fn link_without_a_relay(&self) -> String {
+        link(&self.records().doors.listed(), None)
     }
 
     pub fn link_to_another_host(&self) -> String {
-        link(&self.0.room, &host_fingerprint(&[9; 32]))
+        link(&[], Some((&self.0.room, &host_fingerprint(&[9; 32]))))
     }
 
     pub fn credentials_kept_by_0_1_0(&self) -> String {
@@ -293,6 +317,10 @@ impl FakeHost {
         self.records().service = Some(service.into());
     }
 
+    pub fn does_not_say_which_it_is(&self) {
+        self.records().service = None;
+    }
+
     pub fn herdr(&self, herdr: Herdr) {
         self.records().herdr = herdr;
         self.0.changed.send_replace(());
@@ -333,6 +361,11 @@ impl FakeHost {
     }
 
     pub fn approve(&self) {
+        {
+            let mut records = self.records();
+            let token = records.doors.approve();
+            records.tokens.extend(token);
+        }
         self.0.decision.send_replace(Decision::Approve);
     }
 
@@ -344,7 +377,19 @@ impl FakeHost {
         self.0.decision.send_replace(Decision::Expire);
     }
 
-    fn records(&self) -> MutexGuard<'_, Records> {
+    pub(crate) fn nobody_decided_yet(&self) {
+        self.0.decision.send_replace(Decision::None);
+    }
+
+    pub(crate) fn refused_or_pending(&self) -> &'static str {
+        match *self.0.decision.borrow() {
+            Decision::Deny => "denied",
+            Decision::Expire => "expired",
+            Decision::None | Decision::Approve => "pending",
+        }
+    }
+
+    pub(crate) fn records(&self) -> MutexGuard<'_, Records> {
         self.0.records.lock().expect("主機紀錄")
     }
 
@@ -411,7 +456,7 @@ impl FakeHost {
         assert!(commitment.matches(&app.handshake_hash, &device_nonce));
         let host_nonce = Nonce::from_bytes(nonce);
         let code = verification_code(&app.handshake_hash, &device_nonce, &host_nonce);
-        self.0.decision.send_replace(Decision::None);
+        self.nobody_decided_yet();
         {
             let mut records = self.records();
             records.code = Some(code);
@@ -515,7 +560,7 @@ impl FakeHost {
         }
     }
 
-    fn knows(&self, token: &str) -> bool {
+    pub(crate) fn knows(&self, token: &str) -> bool {
         self.records().tokens.iter().any(|known| known == token)
     }
 
@@ -667,8 +712,27 @@ impl Connector for Relay {
         Box::pin(self.here.joins(device_name))
     }
 
-    fn open(&self, _: Place, token: String) -> BoxFuture<'_, Result<Wire<String>, Error>> {
-        Box::pin(async move { self.here.opens(token) })
+    fn open(&self, place: Place, token: String) -> BoxFuture<'_, Result<Wire<String>, Error>> {
+        Box::pin(async move {
+            match place {
+                Place::Https(server) => {
+                    let host = self.host_at(&server).ok_or(Error::HostUnreachable)?;
+                    host.opens_over_https(&server, token)
+                }
+                _ => self.here.opens(token),
+            }
+        })
+    }
+
+    fn https(
+        &self,
+        server: LinkAddress,
+        request: HttpsRequest,
+    ) -> BoxFuture<'_, Result<HttpsAnswer, HttpsFailure>> {
+        Box::pin(async move {
+            let host = self.host_at(&server).ok_or(HttpsFailure::Unreachable)?;
+            host.hears_https(&server, &request)
+        })
     }
 }
 
@@ -820,9 +884,10 @@ fn noise() -> Builder<'static> {
     Builder::new(name.parse().expect("協定參數"))
 }
 
-fn link(room: &str, fingerprint: &str) -> String {
-    let relay = (room, fingerprint, "https://relay.example", PAIRING_KEY);
-    pair_link("purrdr", "", "K7QM-2XPA", Some(relay))
+fn link(addresses: &[LinkAddress], relay: Option<(&str, &str)>) -> String {
+    let relay =
+        relay.map(|(room, fingerprint)| (room, fingerprint, "https://relay.example", PAIRING_KEY));
+    device_link("purrdr", addresses, CODE, relay)
 }
 
 fn hex(bytes: &[u8]) -> String {

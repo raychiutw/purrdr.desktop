@@ -256,6 +256,8 @@ impl From<Cause> for HostTrouble {
     fn from(cause: Cause) -> Self {
         match cause {
             Cause::Line(LineTrouble::HostOffline) => Self::Offline,
+            Cause::Line(LineTrouble::HostUnreachable) => Self::Unreachable,
+            Cause::Line(LineTrouble::HostNotTrusted) => Self::NotTrusted,
             Cause::Line(LineTrouble::RelayUnreachable) => Self::RelayUnreachable,
             Cause::Line(LineTrouble::RelayBusy) => Self::RelayBusy,
             Cause::Line(LineTrouble::TooManyDevices) => Self::TooManyDevices,

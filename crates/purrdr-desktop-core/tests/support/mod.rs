@@ -6,8 +6,8 @@ use std::fs;
 use std::time::Duration;
 
 use purrdr_desktop_core::{
-    Action, AddingHost, Chat, ChatKey, Content, Desktop, HostId, HostStatus, PairingFailure,
-    PairingLink, State, Update, Updates,
+    Action, AddingHost, Chat, ChatKey, Content, Desktop, HostId, HostStatus, PairingFailure, State,
+    Typed, Update, Updates,
 };
 use purrdr_desktop_testing::{Computer, FakeHost};
 
@@ -93,7 +93,7 @@ impl Running {
 
     pub fn pair_with(&mut self, link: &str) {
         self.apply(Action::AddHost);
-        self.apply(Action::PairHost(PairingLink::new(link)));
+        self.apply(Action::PairHost(Typed::new(link)));
     }
 
     pub fn adding(&self) -> Option<&AddingHost> {
