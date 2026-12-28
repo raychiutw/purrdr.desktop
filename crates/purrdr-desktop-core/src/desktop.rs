@@ -261,6 +261,12 @@ impl State {
         &self.notifications
     }
 
+    pub fn host_of(&self, tag: &NotificationTag) -> Option<&HostId> {
+        let about = tag.host()?;
+        let host = self.hosts.iter().find(|host| host.id == about)?;
+        Some(&host.id)
+    }
+
     pub(crate) fn is_looked_at(&self, chat: &ChatKey) -> bool {
         let in_view = |columns| self.panes(columns).content;
         self.looked_at.is_some_and(in_view)
@@ -512,6 +518,9 @@ impl Desktop {
             Action::OpenNotification(tag) => {
                 if let Some(chat) = tag.chat() {
                     self.act(Action::OpenChat(chat));
+                } else if self.state.host_of(&tag).is_some() {
+                    self.notifications.take_back(&tag);
+                    self.act(Action::ShowSettingsPage(SettingsPage::Hosts));
                 }
             }
             Action::ToggleSidebar(Columns::One) => {
@@ -713,6 +722,10 @@ impl Desktop {
             Event::Request(news) => {
                 self.requests.heard(news);
                 self.show_chats();
+            }
+            Event::AbsenceCounted(counted) => {
+                self.notifications
+                    .counted(&counted, &self.hosts, &self.state);
             }
             Event::Finished(host, batch, done) => {
                 if self.hosts.awaits(&host, batch) {
@@ -1106,7 +1119,7 @@ impl Desktop {
 
     fn open_chat(&mut self, chat: ChatKey) {
         if self.hosts.has(chat.host()) {
-            self.notifications.take_back(&chat);
+            self.notifications.take_back(&NotificationTag::of(&chat));
             self.select(chat);
             self.state.sidebar_in_front = false;
         }
@@ -1204,6 +1217,9 @@ impl Desktop {
     }
 
     fn keep_notifications(&mut self) {
+        for work in self.notifications.follow(&self.hosts, &self.state) {
+            self.runner.start(work);
+        }
         let state = &mut self.state;
         self.notifications.keep(&self.hosts, &self.requests, state);
         state.notifications = self.notifications.told().to_vec();

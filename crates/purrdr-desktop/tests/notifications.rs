@@ -1,6 +1,7 @@
 mod support;
 
 use std::slice::from_ref;
+use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext};
@@ -526,4 +527,103 @@ fn muting_a_chat_withdraws_its_notification_from_the_system(cx: &mut TestAppCont
     assert_eq!(screen.notices.withdrawn(), from_ref(&tag));
     asks(&mut screen, "b", "t2");
     assert_eq!(titles(&screen), ["Release notes"]);
+}
+
+const WHEN_OFFLINE: (&str, usize) = ("notify-when-offline", 0);
+
+fn told_offline(screen: &mut Screen) -> NotificationTag {
+    let settings = open_page(screen);
+    screen.click(settings, WHEN_OFFLINE);
+    close(screen, settings);
+    screen.computer.host.goes_offline();
+    screen.settle();
+    screen.computer.wait(Duration::from_secs(16 * 60));
+    screen.settle();
+    assert_eq!(titles(screen), ["Studio Mac Is Offline"]);
+    screen.notices.shown()[0].tag.clone()
+}
+
+#[gpui_kit::test]
+fn each_host_can_tell_me_when_it_is_offline(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    let settings = open_page(&mut screen);
+    assert_eq!(screen.find(settings, WHEN_OFFLINE).checked(), Some(false));
+    let read = screen.read_by_screen_reader(settings);
+    for label in [
+        "Host offline and back online",
+        "After 15 minutes offline, and when it reconnects",
+    ] {
+        assert!(read.iter().any(|read| read == label), "{label}: {read:?}");
+    }
+    for _ in 0..20 {
+        screen.press("tab");
+        if screen.find(settings, WHEN_OFFLINE).focused() == Some(true) {
+            break;
+        }
+    }
+    assert_eq!(screen.find(settings, WHEN_OFFLINE).focused(), Some(true));
+    strike(&mut screen, "space");
+    let saved = screen.saved();
+    let chosen = &saved.state().hosts[0].notifications;
+    assert!(chosen.chooses(NotificationKind::HostOffline));
+}
+
+#[gpui_kit::test]
+fn a_host_that_comes_back_takes_the_place_of_its_offline_notification(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    let tag = told_offline(&mut screen);
+    screen.computer.host.comes_back();
+    screen.computer.finish_retries();
+    screen.settle();
+    screen.computer.wait(Duration::from_secs(10));
+    screen.settle();
+    let [_, back] = &screen.notices.shown()[..] else {
+        panic!("離線與恢復各一則");
+    };
+    assert_eq!(back.title, "Studio Mac Is Back Online");
+    assert_eq!(back.tag, tag);
+    assert_eq!(screen.notices.withdrawn(), []);
+}
+
+#[gpui_kit::test]
+fn a_click_about_a_host_opens_the_hosts_in_the_settings_window(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    let tag = told_offline(&mut screen);
+    screen.notices.click(&tag);
+    screen.settle();
+    let settings = screen.other_window().expect("設定視窗已開啟");
+    assert!(screen.shows(settings, "Rename Studio Mac"));
+    assert_eq!(screen.notices.withdrawn(), [tag]);
+    assert_eq!(title(&mut screen), "Refund retries");
+}
+
+#[gpui_kit::test]
+fn a_click_about_a_host_opens_the_main_window_too_after_it_was_closed(cx: &mut TestAppContext) {
+    let mut screen = at_work_on(System::Mac, cx);
+    let tag = told_offline(&mut screen);
+    let main = screen.main;
+    close(&mut screen, main);
+    screen.notices.click(&tag);
+    screen.settle();
+    let windows = screen.cx.windows();
+    assert_eq!(windows.len(), 2);
+    let mut windows = windows.into_iter();
+    assert!(windows.any(|window| screen.shows(window, "Rename Studio Mac")));
+}
+
+#[gpui_kit::test]
+fn a_click_about_a_host_leaves_open_settings_in_front_of_a_new_main_window(
+    cx: &mut TestAppContext,
+) {
+    let mut screen = at_work_on(System::Mac, cx);
+    let tag = told_offline(&mut screen);
+    let settings = open_page(&mut screen);
+    let main = screen.main;
+    close(&mut screen, main);
+    screen.notices.click(&tag);
+    screen.settle();
+    assert_eq!(screen.cx.windows().len(), 2);
+    let front = screen.cx.update(|cx| cx.active_window());
+    assert_eq!(front, Some(settings));
+    assert!(screen.shows(settings, "Rename Studio Mac"));
 }

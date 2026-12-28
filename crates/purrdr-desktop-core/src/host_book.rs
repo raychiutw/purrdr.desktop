@@ -6,8 +6,9 @@ use relay::{Connection, ConversationId, RequestChange};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::time::Instant;
 
+use crate::absences::Presence;
 use crate::adding::is_another_host;
-use crate::backup::{Backup, Happened, Next};
+use crate::backup::{self, Backup, Happened, Next};
 use crate::cause::Cause;
 use crate::chats::keep_last_messages;
 use crate::connections::{ConnectionId, Connections, Left, SignInKey};
@@ -399,6 +400,10 @@ impl Hosts {
         host.is_some_and(|host| host.status() == HostStatus::Connected)
     }
 
+    pub fn presence(&self, id: &HostId) -> Presence {
+        self.host(id).map_or(Presence::GivenUp, Kept::presence)
+    }
+
     pub fn is_at(&self, key: &ChatKey, place: &ChatPlace) -> bool {
         let chat = self.chat(key);
         *key.host() == place.host && chat.is_some_and(|chat| chat.id == place.chat)
@@ -586,6 +591,22 @@ impl Kept {
             Stage::Watched(watching) => watching.link.status(),
             Stage::Leaving => HostStatus::Removing,
             Stage::NotRemoved => HostStatus::NotRemoved,
+        }
+    }
+
+    fn presence(&self) -> Presence {
+        let Some(watching) = self.watching() else {
+            return Presence::GivenUp;
+        };
+        let status = watching.link.status();
+        if matches!(watching.link, Link::Ready(_)) {
+            Presence::Here
+        } else if matches!(watching.link, Link::Refused(..)) || backup::still_answers(status) {
+            Presence::Answers
+        } else if self.backup.needs_fixing(status, &self.connections) {
+            Presence::GivenUp
+        } else {
+            Presence::Away
         }
     }
 
