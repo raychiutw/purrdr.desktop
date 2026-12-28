@@ -247,6 +247,38 @@ texts! {
         en: "Copy the link it shows and paste it here:",
         zh_hant: "拷貝它顯示的連結，貼在這裡：",
     }
+    ThisComputer {
+        en: "This Computer",
+        zh_hant: "這台電腦",
+    }
+    WhatJoiningDoes {
+        en: "Purrdr will use the host service on this computer. You can read the chats here, reply, and use the terminal. No link or code needed.",
+        zh_hant: "Purrdr 會使用這台電腦上的主機服務。加入後可以看這裡的聊天、回覆，也能操作終端機。不需要連結或驗證碼。",
+    }
+    Join {
+        en: "Add",
+        zh_hant: "加入",
+    }
+    JoinThisComputer {
+        en: "Add This Computer",
+        zh_hant: "加入這台電腦",
+    }
+    HostServiceStopped {
+        en: "The host service on this computer isn't running. To start it, open a terminal and run this. Then come back and check again.",
+        zh_hant: "這台電腦的主機服務沒有在執行。要啟動它，請打開終端機，執行這個指令，再回來重新檢查。",
+    }
+    CheckAgain {
+        en: "Check Again",
+        zh_hant: "重新檢查",
+    }
+    Checking {
+        en: "Checking…",
+        zh_hant: "正在檢查…",
+    }
+    OrAnotherComputer {
+        en: "To add another computer:",
+        zh_hant: "要加入另一台電腦：",
+    }
     PasteLink {
         en: "Paste link",
         zh_hant: "貼上連結",
@@ -262,6 +294,10 @@ texts! {
     ConnectingToHost {
         en: "Connecting to the Host…",
         zh_hant: "正在連上主機…",
+    }
+    AddingThisComputer {
+        en: "Adding This Computer…",
+        zh_hant: "正在加入這台電腦…",
     }
     EnterCodeOnHost {
         en: "Enter These 6 Digits on the Host",
@@ -398,6 +434,22 @@ texts! {
     PairingFailedNext {
         en: "The connection ended and the reason isn't known. Make sure the host is online, then run this on the host again.",
         zh_hant: "連線中斷了，原因不明。請確認主機連得上網路，然後在主機再執行一次。",
+    }
+    UpdateHereNext {
+        en: "Open a terminal on this computer and run this. When it finishes, try again.",
+        zh_hant: "請在這台電腦打開終端機，執行這個指令。更新完成後再試一次。",
+    }
+    BusyHereNext {
+        en: "Wait a minute, then try again.",
+        zh_hant: "請等一分鐘再試一次。",
+    }
+    NotSavedHereNext {
+        en: "Make sure your system's password storage is unlocked and the disk isn't full. Then try again.",
+        zh_hant: "請確認系統的密碼儲存區已解鎖、磁碟還有空間，再試一次。",
+    }
+    FailedHereNext {
+        en: "The host service on this computer didn't answer as expected. To see how it is doing, open a terminal and run this. Then try again.",
+        zh_hant: "這台電腦的主機服務沒有正常回應。請打開終端機，執行這個指令看看它的狀況，再試一次。",
     }
     ThisComputerMayRemain {
         en: "The host may still list this computer.",
@@ -671,6 +723,26 @@ texts! {
         en: "This Host Is Already Here",
         zh_hant: "這台主機已經加入過了",
     }
+    AskToAddMethod {
+        en: "This is the same host as {name}. Add {method} as another way to connect to it? Its name, pinned chats, and current connection stay the same.",
+        zh_hant: "這和「{name}」是同一台主機。要把「{method}」加成它的另一種連線方式嗎？名稱、釘選的聊天和目前使用的連線方式都不會變。",
+    }
+    AddAsConnection {
+        en: "Add Connection",
+        zh_hant: "加為連線方式",
+    }
+    ConnectionAdded {
+        en: "Connection Added",
+        zh_hant: "已加為連線方式",
+    }
+    ConnectionAddedNote {
+        en: "{name} now has another way to connect. It still uses the same one as before.",
+        zh_hant: "「{name}」多了一種連線方式。目前使用的仍是原本的那一種。",
+    }
+    RelayMethod {
+        en: "Relay Service",
+        zh_hant: "中繼服務",
+    }
     SignInUpdated {
         en: "Its sign-in was updated. The name and your pinned chats stay the same.",
         zh_hant: "登入資料已經更新。名稱和釘選的聊天都沒有變。",
@@ -680,8 +752,16 @@ texts! {
         zh_hant: "正在連線…",
     }
     Connected {
+        en: "Connected",
+        zh_hant: "已連線",
+    }
+    ConnectedThroughRelay {
         en: "Connected · Through a relay service",
         zh_hant: "已連線 · 經中繼服務",
+    }
+    ConnectedHere {
+        en: "Connected · On this computer",
+        zh_hant: "已連線 · 在這台電腦上",
     }
     Reconnecting {
         en: "Reconnecting…",
@@ -738,6 +818,14 @@ texts! {
     HostBusyHelp {
         en: "The host is busy. Wait a minute, then try again.",
         zh_hant: "主機忙碌中。請等一分鐘再試一次。",
+    }
+    NotInstalledHelp {
+        en: "The host service isn't installed on the host any more. Install it again, and Purrdr will reconnect.",
+        zh_hant: "主機上已經沒有主機服務。重新安裝後，Purrdr 會再連上。",
+    }
+    NotRunningHelp {
+        en: "The host service isn't running. On the host, run purrdr install --yes to start it.",
+        zh_hant: "主機服務沒有在執行。請在主機執行 purrdr install --yes 啟動它。",
     }
     RemovedHelp {
         en: "The host removed this computer. To use it again, add the host again.",

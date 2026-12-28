@@ -11,6 +11,10 @@ impl ConnectionId {
         Self(host.as_str().to_owned())
     }
 
+    fn new() -> Self {
+        Self(uuid::Uuid::new_v4().to_string())
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -42,6 +46,23 @@ pub enum Removal {
 }
 
 impl ConnectionMethod {
+    pub(crate) fn first_of(host: &HostId, kind: ConnectionKind, address: Option<String>) -> Self {
+        Self::called(ConnectionId::first_of(host), kind, address)
+    }
+
+    pub(crate) fn another(kind: ConnectionKind, address: Option<String>) -> Self {
+        Self::called(ConnectionId::new(), kind, address)
+    }
+
+    fn called(id: ConnectionId, kind: ConnectionKind, address: Option<String>) -> Self {
+        Self {
+            id,
+            kind,
+            address,
+            removal: None,
+        }
+    }
+
     fn is_leaving(&self) -> bool {
         self.removal == Some(Removal::UnderWay)
     }
@@ -56,18 +77,15 @@ pub struct Connections {
 }
 
 impl Connections {
-    pub(crate) fn only(host: &HostId, kind: ConnectionKind) -> Self {
-        let id = ConnectionId::first_of(host);
-        let method = ConnectionMethod {
-            id: id.clone(),
-            kind,
-            address: None,
-            removal: None,
-        };
+    pub(crate) fn only(method: ConnectionMethod) -> Self {
         Self {
+            current: method.id.clone(),
             methods: vec![method],
-            current: id,
         }
+    }
+
+    pub(crate) fn add(&mut self, method: ConnectionMethod) {
+        self.methods.push(method);
     }
 
     pub(crate) fn restored(
@@ -192,10 +210,10 @@ pub(crate) struct SignInKey {
 }
 
 impl SignInKey {
-    pub fn first_of(host: HostId) -> Self {
+    pub fn of(host: &HostId, method: &ConnectionMethod) -> Self {
         Self {
-            connection: ConnectionId::first_of(&host),
-            host,
+            host: host.clone(),
+            connection: method.id.clone(),
         }
     }
 

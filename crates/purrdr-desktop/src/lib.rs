@@ -25,6 +25,7 @@ pub mod system_message;
 mod terminal_paint;
 mod terminal_view;
 mod theme;
+mod this_computer;
 
 pub use app::{
     composer_input, listen_for_opening, reopen, request_input, start, start_as, terminal_view,

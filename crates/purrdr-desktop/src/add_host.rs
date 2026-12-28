@@ -8,16 +8,16 @@ use gpui_kit::{
     div,
 };
 use purrdr_desktop_core::{
-    Action, AddingHost, Content, Desktop, Host, HostId, HostStatus, PairingFailure, PairingLink,
-    Text, Token, VerificationCode,
+    Action, AddingHost, ConnectionKind, Content, Desktop, Host, HostId, HostStatus, PairingFailure,
+    PairingLink, State, Text, Token, VerificationCode,
 };
 
-use crate::host_status::told;
+use crate::host_status::{method, told};
 use crate::parts::{
     Command, PAIR, UPDATE, Words, heading, labelled, note, notices, paragraph, paw, try_again,
     warning,
 };
-use crate::{app, layout, theme};
+use crate::{app, layout, theme, this_computer};
 
 enum Field {
     Link,
@@ -139,7 +139,7 @@ impl AddHost {
         )
     }
 
-    fn paste_link(&self, not_a_link: bool, words: &Words, cx: &Context<Self>) -> Div {
+    fn start(&self, state: &State, not_a_link: bool, words: &Words, cx: &Context<Self>) -> Div {
         let empty = self
             .typing
             .as_ref()
@@ -147,6 +147,7 @@ impl AddHost {
         page()
             .items_start()
             .child(heading(words.get(Text::AddHost), layout::WELCOME_TEXT))
+            .children(this_computer::card(state, words, cx))
             .child(step(
                 "1",
                 words.get(Text::RunOnHost),
@@ -213,13 +214,32 @@ impl Render for AddHost {
             Content::Waiting(host) => waiting_for(host, &words, cx),
             Content::NothingSelected | Content::Chat(_) => hint(Text::ChooseAChat, &words, cx),
             Content::Guide(step) => match step {
-                AddingHost::PasteLink { not_a_link } => self.paste_link(*not_a_link, &words, cx),
-                AddingHost::Connecting => waiting(Text::ConnectingToHost, &words, cx),
+                AddingHost::PasteLink { not_a_link } => self.start(state, *not_a_link, &words, cx),
+                AddingHost::Connecting(kind) => {
+                    let text = match kind {
+                        ConnectionKind::ThisComputer => Text::AddingThisComputer,
+                        _ => Text::ConnectingToHost,
+                    };
+                    waiting(text, *kind, &words, cx)
+                }
                 AddingHost::WaitingForApproval(code) => verification(code, &words, cx),
-                AddingHost::Saving => waiting(Text::SavingHost, &words, cx),
+                AddingHost::SameHost { host, kind } => same_host(state, host, *kind, &words, cx),
+                AddingHost::Saving(kind) => waiting(Text::SavingHost, *kind, &words, cx),
                 AddingHost::Added(_) => self.added(&words, cx),
-                AddingHost::AlreadyHere(_) => already_here(&words, cx),
-                AddingHost::Failed(failure) => failed(*failure, &words, cx),
+                AddingHost::MethodAdded(host) => {
+                    let name = host_name(state, host);
+                    let note = words.about(Text::ConnectionAddedNote, name);
+                    done(Text::ConnectionAdded, &note, &words, cx)
+                }
+                AddingHost::AlreadyHere(_) => {
+                    let note = words.get(Text::SignInUpdated);
+                    done(Text::HostAlreadyHere, note, &words, cx)
+                }
+                AddingHost::Failed {
+                    kind: ConnectionKind::ThisComputer,
+                    failure,
+                } => this_computer::failed(*failure, &words, cx),
+                AddingHost::Failed { failure, .. } => failed(*failure, &words, cx),
             },
         };
         let notices = notices(state, &words, cx);
@@ -242,7 +262,7 @@ impl Render for AddHost {
     }
 }
 
-fn page() -> Div {
+pub fn page() -> Div {
     v_flex()
         .w_full()
         .max_w(layout::GUIDE_WIDTH)
@@ -294,15 +314,12 @@ fn welcome(words: &Words, cx: &App) -> Div {
         )
 }
 
-fn already_here(words: &Words, cx: &App) -> Div {
+fn done(title: Text, told: &str, words: &Words, cx: &App) -> Div {
     page()
         .text_center()
         .child(outcome(cx))
-        .child(heading(
-            words.get(Text::HostAlreadyHere),
-            layout::WELCOME_TEXT,
-        ))
-        .child(note(words.get(Text::SignInUpdated), cx))
+        .child(heading(words.get(title), layout::WELCOME_TEXT))
+        .child(note(told, cx))
         .child(
             Button::new("show-chats")
                 .primary()
@@ -320,11 +337,39 @@ fn outcome(cx: &App) -> Icon {
         .text_color(theme::color(Token::AccentText, cx))
 }
 
-fn waiting(text: Text, words: &Words, cx: &App) -> Div {
+fn host_name<'a>(state: &'a State, host: &HostId) -> &'a str {
+    let host = state.hosts.iter().find(|kept| kept.id == *host);
+    host.map(|host| host.name.as_str()).unwrap_or_default()
+}
+
+fn same_host(state: &State, host: &HostId, kind: ConnectionKind, words: &Words, cx: &App) -> Div {
+    let question = words
+        .about(Text::AskToAddMethod, host_name(state, host))
+        .replace("{method}", method(kind, words));
+    page()
+        .text_center()
+        .child(heading(
+            words.get(Text::HostAlreadyHere),
+            layout::WELCOME_TEXT,
+        ))
+        .child(note(&question, cx))
+        .child(
+            h_flex().gap(layout::GAP).child(cancel(words)).child(
+                Button::new("add-connection-method")
+                    .primary()
+                    .label(words.get(Text::AddAsConnection))
+                    .on_click(|_, _, cx| app::apply_later(Action::AddAsConnectionMethod, cx)),
+            ),
+        )
+}
+
+fn waiting(text: Text, kind: ConnectionKind, words: &Words, cx: &App) -> Div {
     page()
         .child(Spinner::new().color(cx.theme().muted_foreground))
         .child(heading(words.get(text), layout::WELCOME_TEXT))
-        .child(note(words.get(Text::KeepHostScreenOpen), cx))
+        .when(kind == ConnectionKind::Relay, |page| {
+            page.child(note(words.get(Text::KeepHostScreenOpen), cx))
+        })
         .child(cancel(words))
 }
 
@@ -368,12 +413,28 @@ fn verification(code: &VerificationCode, words: &Words, cx: &App) -> Div {
 }
 
 fn failed(failure: PairingFailure, words: &Words, cx: &App) -> Div {
-    let (title, next) = explain(failure);
     let command_line = match failure {
         PairingFailure::NoSecureStorage => None,
         PairingFailure::HostTooOld => Some(UPDATE),
         _ => Some(PAIR),
     };
+    let next = Button::new("paste-new-link")
+        .label(words.get(match failure {
+            PairingFailure::NoSecureStorage => Text::PasteLink,
+            _ => Text::PasteNewLink,
+        }))
+        .on_click(|_, _, cx| app::apply_later(Action::PasteAnotherLink, cx));
+    failure_page(failure, explain(failure), command_line, next, words, cx)
+}
+
+pub fn failure_page(
+    failure: PairingFailure,
+    (title, next): (Text, Text),
+    command_line: Option<&'static str>,
+    go_on: Button,
+    words: &Words,
+    cx: &App,
+) -> Div {
     let left_on_host = matches!(failure, PairingFailure::NotSaved { left_on_host: true });
     page()
         .text_center()
@@ -389,15 +450,10 @@ fn failed(failure: PairingFailure, words: &Words, cx: &App) -> Div {
         })
         .children(command_line.map(|line| Command::new("failed-command", line, words)))
         .child(
-            h_flex().gap(layout::GAP).child(cancel(words)).child(
-                Button::new("paste-new-link")
-                    .primary()
-                    .label(words.get(match failure {
-                        PairingFailure::NoSecureStorage => Text::PasteLink,
-                        _ => Text::PasteNewLink,
-                    }))
-                    .on_click(|_, _, cx| app::apply_later(Action::PasteAnotherLink, cx)),
-            ),
+            h_flex()
+                .gap(layout::GAP)
+                .child(cancel(words))
+                .child(go_on.primary()),
         )
 }
 
@@ -447,7 +503,7 @@ fn step(number: &'static str, text: &str, control: impl IntoElement, cx: &App) -
         .into_any_element()
 }
 
-fn cancel(words: &Words) -> Button {
+pub fn cancel(words: &Words) -> Button {
     Button::new("cancel-adding-host")
         .secondary()
         .label(words.get(Text::Cancel))

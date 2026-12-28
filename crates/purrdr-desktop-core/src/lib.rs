@@ -30,6 +30,7 @@ mod terminal_preedit;
 mod terminal_screen;
 mod terminal_session;
 mod text;
+mod this_computer;
 mod typed;
 mod watch;
 mod window;
@@ -71,5 +72,6 @@ pub use terminal_screen::{
     Cursor, CursorShape, ScreenPoint, ScreenRun, SelectionUnit, TerminalScreen,
 };
 pub use text::Text;
+pub use this_computer::ThisComputer;
 pub use typed::Typed;
 pub use window::{Area, Columns, Display, Panes, WindowPlacement};

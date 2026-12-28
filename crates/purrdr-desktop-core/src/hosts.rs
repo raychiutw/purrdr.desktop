@@ -2,7 +2,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::Connections;
+use crate::{ConnectionKind, Connections};
 
 const LONGEST_NAME: usize = 64;
 
@@ -25,9 +25,8 @@ impl HostId {
 pub struct HostServiceId(String);
 
 impl HostServiceId {
-    #[cfg(test)]
-    pub(crate) fn new(id: &str) -> Self {
-        Self(id.to_owned())
+    pub(crate) fn new(id: String) -> Self {
+        Self(id)
     }
 
     pub fn as_str(&self) -> &str {
@@ -55,6 +54,8 @@ pub enum HostTrouble {
     RelayBusy,
     TooManyDevices,
     Busy,
+    NotInstalled,
+    NotRunning,
     Removed,
     TooOld,
     DifferentHost,
@@ -127,13 +128,23 @@ impl fmt::Debug for VerificationCode {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AddingHost {
-    PasteLink { not_a_link: bool },
-    Connecting,
+    PasteLink {
+        not_a_link: bool,
+    },
+    Connecting(ConnectionKind),
     WaitingForApproval(VerificationCode),
-    Saving,
+    SameHost {
+        host: HostId,
+        kind: ConnectionKind,
+    },
+    Saving(ConnectionKind),
     Added(HostId),
+    MethodAdded(HostId),
     AlreadyHere(HostId),
-    Failed(PairingFailure),
+    Failed {
+        kind: ConnectionKind,
+        failure: PairingFailure,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

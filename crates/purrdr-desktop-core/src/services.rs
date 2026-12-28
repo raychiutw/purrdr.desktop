@@ -14,6 +14,7 @@ use crate::requests::RequestNews;
 use crate::runner::Done;
 use crate::secrets::{SecretStore, SecretStoreFailed, SystemSecretStore};
 use crate::terminal_session::TerminalNews;
+use crate::this_computer::ThisComputer;
 use crate::watch::News;
 
 const UNNAMED_COMPUTER: &str = "Computer";
@@ -88,7 +89,8 @@ impl Updates {
 }
 
 pub(crate) enum Event {
-    Pairing(Attempt, Progress),
+    Adding(Attempt, Progress),
+    ThisComputer(ThisComputer),
     Watched(HostId, u64, News),
     Removed(SignInKey, Result<StillOnHost, SecretStoreFailed>),
     SettingsWritten,

@@ -6,10 +6,10 @@ use std::sync::Arc;
 use purrdr_relay_client as relay;
 use tokio::sync::mpsc;
 
-use crate::adding::{Adding, Outcome, Paired};
+use crate::adding::{Adding, Attempt, Keeping, Outcome, Paired, Reached, Way};
 use crate::cause::{Cause, Refusal};
 use crate::chats::{found, merged};
-use crate::connections::{ConnectionId, ConnectionKind, Connections, SignInKey};
+use crate::connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, SignInKey};
 use crate::conversation::{Change, Conversation};
 use crate::host_book::{Heard, Hosts, Line, NotKept};
 use crate::hosts::host_name;
@@ -26,7 +26,7 @@ use crate::{
     ConversationPhase, Host, HostId, HostStatus, Language, LanguageChoice, LeftOnHost,
     LookElsewhere, OutgoingId, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey,
     RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step, TerminalSize,
-    TerminalStatus, Text, Typed, Update, Updates, WindowPlacement,
+    TerminalStatus, Text, ThisComputer, Typed, Update, Updates, WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -45,6 +45,9 @@ pub enum Action {
     AddHost,
     PairHost(PairingLink),
     PasteAnotherLink,
+    LookForThisComputer,
+    JoinThisComputer,
+    AddAsConnectionMethod,
     CancelAddingHost,
     FinishAddingHost { name: String },
     RenameHost(HostId, String),
@@ -90,6 +93,8 @@ pub struct State {
     pub settings_trouble: Option<SettingsTrouble>,
     pub hosts: Vec<Host>,
     pub adding_host: Option<AddingHost>,
+    pub this_computer: ThisComputer,
+    pub looking_for_this_computer: bool,
     pub left_on_host: Option<LeftOnHost>,
     chats: Vec<Chat>,
     search: Typed,
@@ -288,6 +293,8 @@ impl Desktop {
             settings_trouble: trouble,
             hosts: settings.hosts.into_iter().map(Host::from).collect(),
             adding_host: None,
+            this_computer: ThisComputer::default(),
+            looking_for_this_computer: false,
             left_on_host: None,
             chats: Vec::new(),
             search: Typed::default(),
@@ -396,9 +403,16 @@ impl Desktop {
                 self.adding.open();
                 self.state.sidebar_in_front = false;
                 self.state.guide_behind = false;
+                self.look_for_this_computer();
             }
-            Action::PairHost(link) => self.pair_host(link),
-            Action::PasteAnotherLink => self.adding.paste_another(),
+            Action::PairHost(link) => self.start_adding(Way::Link(link)),
+            Action::PasteAnotherLink => {
+                self.adding.paste_another();
+                self.look_for_this_computer();
+            }
+            Action::LookForThisComputer => self.look_for_this_computer(),
+            Action::JoinThisComputer => self.start_adding(Way::ThisComputer),
+            Action::AddAsConnectionMethod => self.adding.agree(),
             Action::CancelAddingHost => {
                 self.adding.close();
                 self.state.sidebar_in_front = self.state.has_nothing_open();
@@ -508,6 +522,8 @@ impl Desktop {
     fn show(&mut self) {
         self.state.hosts = self.hosts.shown();
         self.state.adding_host = self.adding.shown();
+        self.state.this_computer = self.adding.this_computer();
+        self.state.looking_for_this_computer = self.adding.is_looking();
         self.keep_terminal();
         self.keep_requests();
         self.show_composer();
@@ -526,7 +542,8 @@ impl Desktop {
                     self.finished(done);
                 }
             }
-            Event::Pairing(attempt, progress) => {
+            Event::ThisComputer(found) => self.adding.found(found),
+            Event::Adding(attempt, progress) => {
                 if let Some(outcome) = self.adding.heard(attempt, progress) {
                     self.paired(outcome);
                 }
@@ -595,22 +612,56 @@ impl Desktop {
         self.adding.forget(&host.id);
     }
 
-    fn pair_host(&mut self, link: PairingLink) {
-        let Some(to_pair) = self.adding.pair(link) else {
+    fn look_for_this_computer(&mut self) {
+        if self.adding.starts_looking() {
+            self.runner.start(Work::LookForThisComputer);
+        }
+    }
+
+    fn start_adding(&mut self, way: Way) {
+        let Some(to_add) = self.adding.start(way) else {
             return;
         };
         let hosts = self.state.hosts.iter();
         let known = hosts
             .filter(|host| host.status != HostStatus::Removing)
-            .flat_map(relay_keys)
+            .flat_map(sign_in_keys)
             .collect();
-        self.runner.start(Work::Pair(to_pair, known));
+        self.runner.start(Work::Add(to_add, known));
+    }
+
+    fn reached(&mut self, attempt: Attempt, reached: Reached) {
+        let Some(host) = self.hosts.known_as(&reached.service).cloned() else {
+            return reached.keep(Keeping::AsNewHost);
+        };
+        match self.this_computer_key(&host) {
+            Some(key) if reached.kind == ConnectionKind::ThisComputer => {
+                reached.keep(Keeping::InPlaceOf(key));
+            }
+            _ => self.adding.ask(attempt, host, reached),
+        }
+    }
+
+    fn this_computer_key(&self, host: &HostId) -> Option<SignInKey> {
+        let mut hosts = self.state.hosts.iter();
+        let host = hosts.find(|kept| kept.id == *host)?;
+        let mut methods = host.connections.all().iter();
+        let method = methods.find(|method| method.kind == ConnectionKind::ThisComputer)?;
+        Some(SignInKey::of(&host.id, method))
     }
 
     fn paired(&mut self, outcome: Outcome) {
         match outcome {
-            Outcome::Add(paired) => {
-                if self.join(paired.host()) {
+            Outcome::Reached(attempt, reached) => self.reached(attempt, reached),
+            Outcome::Add(paired, method) => {
+                let host = paired.key().host.clone();
+                if self.hosts.has(&host) {
+                    if self.add_method(paired.key(), method) {
+                        self.adding.method_added(paired);
+                    } else {
+                        self.take_back(paired);
+                    }
+                } else if self.join(&host, method) {
                     self.adding.added(paired);
                 } else {
                     self.take_back(paired);
@@ -628,11 +679,13 @@ impl Desktop {
         }
     }
 
-    fn join(&mut self, host: &HostId) -> bool {
-        let name = self.unused_name();
+    fn join(&mut self, host: &HostId, method: ConnectionMethod) -> bool {
+        let name = self.unused_name(match method.kind {
+            ConnectionKind::ThisComputer => Text::ThisComputer,
+            ConnectionKind::Https | ConnectionKind::Ssh | ConnectionKind::Relay => Text::Host,
+        });
         let mut settings = self.state.settings(&self.hosts);
-        let relay = Connections::only(host, ConnectionKind::Relay);
-        let added = Host::new(host.clone(), name, relay);
+        let added = Host::new(host.clone(), name, Connections::only(method));
         settings.hosts.push(SavedHost::from(&added));
         let is_saved = self.keeper.now(settings);
         if is_saved {
@@ -641,12 +694,23 @@ impl Desktop {
         is_saved
     }
 
+    fn add_method(&mut self, key: &SignInKey, method: ConnectionMethod) -> bool {
+        if self.hosts.add_method(&key.host, method).is_err() {
+            return false;
+        }
+        let is_saved = self.keeper.now(self.state.settings(&self.hosts));
+        if !is_saved {
+            self.hosts.removed(key, true);
+        }
+        is_saved
+    }
+
     fn take_back(&self, paired: Paired) {
         self.runner.start(Work::TakeBack(paired));
     }
 
-    fn unused_name(&self) -> String {
-        let name = Text::Host.in_language(self.state.language);
+    fn unused_name(&self, name: Text) -> String {
+        let name = name.in_language(self.state.language);
         let taken = |name: &str| self.state.hosts.iter().any(|host| host.name == name);
         if !taken(name) {
             return name.to_owned();
@@ -1021,11 +1085,7 @@ fn sidebar_width(width: f32) -> f32 {
     width.clamp(*SIDEBAR_WIDTHS.start(), *SIDEBAR_WIDTHS.end())
 }
 
-fn relay_keys(host: &Host) -> impl Iterator<Item = SignInKey> {
+fn sign_in_keys(host: &Host) -> impl Iterator<Item = SignInKey> {
     let methods = host.connections.all().iter();
-    let relays = methods.filter(|method| method.kind == ConnectionKind::Relay);
-    relays.map(|method| SignInKey {
-        host: host.id.clone(),
-        connection: method.id.clone(),
-    })
+    methods.map(|method| SignInKey::of(&host.id, method))
 }

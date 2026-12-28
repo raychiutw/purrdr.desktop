@@ -5,7 +5,7 @@ use purrdr_relay_client::{Chat, Connection, Delivery, OutgoingMessage, StopRepor
 use tokio::sync::watch;
 use tokio::time::sleep;
 
-use crate::adding::{Paired, ToPair};
+use crate::adding::{Paired, ToAdd};
 use crate::cause::Cause;
 use crate::connections::SignInKey;
 use crate::requests::{Answered, RequestNews, ToAnswer};
@@ -19,7 +19,8 @@ pub(crate) enum Work {
     Watch(ToWatch, Held),
     Errand(Box<HostErrand>, Held),
     Remove(SignInKey),
-    Pair(ToPair, Vec<SignInKey>),
+    Add(ToAdd, Vec<SignInKey>),
+    LookForThisComputer,
     TakeBack(Paired),
     Terminal(Attachment),
     Later(Duration, RequestNews),
@@ -68,7 +69,8 @@ impl Runner {
             Work::Watch(to_watch, held) => self.spawn(held.run(reach.watch(to_watch, reporter))),
             Work::Errand(errand, held) => self.spawn(held.run(errand.run(reporter))),
             Work::Remove(key) => self.spawn(reach.remove(key, reporter)),
-            Work::Pair(to_pair, known) => self.spawn(reach.pair(to_pair, known, reporter)),
+            Work::Add(to_add, known) => self.spawn(reach.add(to_add, known, reporter)),
+            Work::LookForThisComputer => self.spawn(reach.look_for_this_computer(reporter)),
             Work::TakeBack(paired) => self.spawn(reach.take_back(paired, reporter)),
             Work::Terminal(attachment) => self.spawn(attachment.run(reporter)),
             Work::Later(after, news) => self.spawn(async move {

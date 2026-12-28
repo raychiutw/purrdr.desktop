@@ -107,7 +107,7 @@ impl Reach {
                         connection: Arc::downgrade(&connection),
                         read_only: connection.is_read_only(),
                         abilities: Abilities::of(&connection),
-                        service: None,
+                        service: connection.host_id().map(HostServiceId::new),
                     });
                     follow(&connection, &mut desk, &teller).await
                 }
@@ -260,6 +260,8 @@ impl From<Cause> for HostTrouble {
             Cause::Line(LineTrouble::RelayBusy) => Self::RelayBusy,
             Cause::Line(LineTrouble::TooManyDevices) => Self::TooManyDevices,
             Cause::Line(LineTrouble::Removed) => Self::Removed,
+            Cause::Line(LineTrouble::NotInstalled) => Self::NotInstalled,
+            Cause::Line(LineTrouble::NotRunning) => Self::NotRunning,
             Cause::HostTooOld => Self::TooOld,
             Cause::DifferentHost => Self::DifferentHost,
             Cause::HostBusy => Self::Busy,

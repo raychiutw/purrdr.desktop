@@ -1,4 +1,6 @@
-use purrdr_desktop_core::{HostStatus, HostTrouble, Text};
+use purrdr_desktop_core::{ConnectionKind, Host, HostStatus, HostTrouble, Text};
+
+use crate::parts::Words;
 
 pub struct Told {
     pub hint: Option<Text>,
@@ -45,6 +47,23 @@ pub fn told(status: HostStatus) -> Told {
     }
 }
 
+pub fn help(host: &Host) -> Text {
+    match (host.status, host.connections.current().kind) {
+        (HostStatus::Connected, ConnectionKind::Relay) => Text::ConnectedThroughRelay,
+        (HostStatus::Connected, ConnectionKind::ThisComputer) => Text::ConnectedHere,
+        (status, _) => told(status).help,
+    }
+}
+
+pub fn method(kind: ConnectionKind, words: &Words) -> &'static str {
+    match kind {
+        ConnectionKind::ThisComputer => words.get(Text::ThisComputer),
+        ConnectionKind::Https => "HTTPS",
+        ConnectionKind::Ssh => "SSH",
+        ConnectionKind::Relay => words.get(Text::RelayMethod),
+    }
+}
+
 fn explain(trouble: HostTrouble) -> (Text, Text) {
     use HostTrouble::*;
     match trouble {
@@ -53,6 +72,8 @@ fn explain(trouble: HostTrouble) -> (Text, Text) {
         RelayBusy => (Text::NameUnreachable, Text::RelayBusyHelp),
         TooManyDevices => (Text::NameUnreachable, Text::TooManyDevicesHelp),
         Busy => (Text::NameUnreachable, Text::HostBusyHelp),
+        NotInstalled => (Text::NameUnreachable, Text::NotInstalledHelp),
+        NotRunning => (Text::NameUnreachable, Text::NotRunningHelp),
         Removed => (Text::NameNotSignedIn, Text::RemovedHelp),
         TooOld => (Text::NameNeedsUpdate, Text::TooOldHelp),
         DifferentHost => (Text::NameUnreachable, Text::DifferentHostHelp),

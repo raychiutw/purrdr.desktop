@@ -4,7 +4,7 @@ use std::fs;
 use std::sync::atomic::Ordering::SeqCst;
 
 use purrdr_desktop_core::{
-    Action, AddingHost, HostStatus, LeftOnHost, PairingFailure, PairingLink,
+    Action, AddingHost, ConnectionKind, HostStatus, LeftOnHost, PairingFailure, PairingLink,
 };
 use purrdr_desktop_testing::{FakeChat, TOKEN};
 use support::Running;
@@ -118,11 +118,14 @@ fn cancelling_while_it_is_being_undone_still_says_what_stays_on_the_host() {
     cannot_write_settings(&running);
     running.computer.host.refuses(REVOKE, "internal_error");
     approved_but_not_heard(&mut running);
-    while running.adding() != Some(&AddingHost::Saving) {
+    while running.adding() != Some(&AddingHost::Saving(ConnectionKind::Relay)) {
         assert_eq!(running.take_in_one(), 1);
     }
     assert_eq!(running.take_in_one(), 1);
-    assert_eq!(running.adding(), Some(&AddingHost::Saving));
+    assert_eq!(
+        running.adding(),
+        Some(&AddingHost::Saving(ConnectionKind::Relay))
+    );
     running.desktop.apply(Action::CancelAddingHost);
     running.settle();
     assert_eq!(running.adding(), None);

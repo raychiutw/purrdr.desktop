@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use gpui_kit::test::{ElementSnapshot, TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, ClipboardItem, ElementId, MouseMoveEvent, PlatformInput,
-    TestAppContext, Window, px, size,
+    AnyWindowHandle, App, AppContext as _, ClipboardItem, ElementId, KeyUpEvent, Keystroke,
+    MouseMoveEvent, PlatformInput, TestAppContext, VisualTestContext, Window, px, size,
 };
 use purrdr_desktop::{System, start_as};
 use purrdr_desktop_core::{Action, Desktop};
@@ -56,6 +56,14 @@ pub fn add_host(screen: &mut Screen, name: &str) {
 pub fn type_text(screen: &mut Screen, text: &str) {
     let window = screen.other_window().unwrap_or(screen.main);
     screen.cx.simulate_input(window, text);
+    screen.settle();
+}
+
+pub fn strike(screen: &mut Screen, key: &'static str) {
+    let keystroke = Keystroke::parse(key).expect("按鍵");
+    screen.press(key);
+    let mut window = VisualTestContext::from_window(screen.main, screen.cx);
+    window.simulate_event(KeyUpEvent { keystroke });
     screen.settle();
 }
 

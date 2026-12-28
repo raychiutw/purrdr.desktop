@@ -21,6 +21,8 @@ pub(crate) enum LineTrouble {
     RelayBusy,
     TooManyDevices,
     Removed,
+    NotInstalled,
+    NotRunning,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,6 +58,8 @@ impl From<Error> for Cause {
             Error::RelayBusy => Self::Line(LineTrouble::RelayBusy),
             Error::DeviceLimit => Self::Line(LineTrouble::TooManyDevices),
             Error::DeviceRevoked | Error::AccessRefused => Self::Line(LineTrouble::Removed),
+            Error::HostNotInstalled => Self::Line(LineTrouble::NotInstalled),
+            Error::HostNotRunning => Self::Line(LineTrouble::NotRunning),
             Error::HostTooOld | Error::VersionUnsupported | Error::HostUpdateRequired => {
                 Self::HostTooOld
             }
