@@ -248,3 +248,13 @@ fn adding_another_host_by_mistake_is_explained(cx: &mut TestAppContext) {
         "Purrdr couldn't tell that this is Studio Mac, so it was added as a new host. Studio Mac hasn't changed. If you reinstalled Studio Mac, remove the old one and keep this one."
     ));
 }
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_a_host_named_like_the_heading(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    add_host(&mut screen, "Connections");
+    let settings = open_connections(&mut screen);
+    let read = screen.read_by_screen_reader(settings);
+    let named = read.iter().filter(|label| *label == "Connections");
+    assert_eq!(named.count(), 2);
+}

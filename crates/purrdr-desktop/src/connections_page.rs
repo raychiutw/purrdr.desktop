@@ -18,8 +18,8 @@ use purrdr_desktop_core::{
 use crate::host_status::{help, method, told};
 use crate::keys::{MoveDown, MoveUp};
 use crate::parts::{
-    Words, ask_to_remove, bordered_card, card, heading, left_on_host, note, paragraph, text_button,
-    try_again, warning,
+    Words, ask_to_remove, bordered_card, card, heading, left_on_host, note, paragraph, set_apart,
+    text_button, try_again, warning,
 };
 use crate::system::habits;
 use crate::{app, backup, layout, theme};
@@ -113,7 +113,10 @@ pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
             v_flex()
                 .w_full()
                 .gap(layout::TIGHT_GAP)
-                .child(heading(&host.name, layout::TITLE_TEXT))
+                .child(set_apart(
+                    "host-name",
+                    heading(&host.name, layout::TITLE_TEXT),
+                ))
                 .child(
                     h_flex()
                         .w_full()

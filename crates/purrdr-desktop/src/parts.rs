@@ -13,8 +13,8 @@ use gpui_kit::component::{
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, ClipboardItem, Div, ElementId, FocusHandle, FontWeight, Hsla, Pixels, Role,
-    SharedString, Svg, Task, TitlebarOptions, Window, WindowDecorations, WindowOptions, div, svg,
-    transparent_black,
+    SharedString, Stateful, Svg, Task, TitlebarOptions, Window, WindowDecorations, WindowOptions,
+    div, svg, transparent_black,
 };
 use purrdr_desktop_core::{
     Action, Host, Language, LeftOnHost, PaletteMode, SettingsTrouble, State, Text, Token,
@@ -83,6 +83,10 @@ pub fn labelled(
     label: SharedString,
 ) -> impl ParentElement + Styled + IntoElement {
     div().id(id).role(role).aria_label(label).test_support()
+}
+
+pub fn set_apart(id: impl Into<ElementId>, words: impl IntoElement) -> Stateful<Div> {
+    div().id(id).child(words)
 }
 
 type TextToCopy = Rc<dyn Fn(&App) -> Option<String>>;

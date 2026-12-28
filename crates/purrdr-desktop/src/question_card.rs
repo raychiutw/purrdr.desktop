@@ -8,7 +8,7 @@ use purrdr_desktop_core::{
     Hindrance, QuestionAsked, QuestionsAsked, RequestAct, RequestCard, Text, Token,
 };
 
-use crate::parts::{Words, labelled, note, text_button, warning};
+use crate::parts::{Words, labelled, note, set_apart, text_button, warning};
 use crate::request_frame::{Card, Field, Shown, boxed, does, giving_way, id, tell};
 use crate::{layout, theme};
 
@@ -154,7 +154,8 @@ fn to_answer(on: &Shown, place: usize, question: &QuestionAsked) -> Div {
         let name = id(key, &format!("option-{place}-{number}"));
         let label = SharedString::from(option.label.clone());
         let more = [&option.description, &option.preview];
-        let more = more.into_iter().flatten().map(|text| note(text, cx));
+        let more = more.into_iter().flatten().enumerate();
+        let more = more.map(|(line, text)| set_apart(("more", line), note(text, cx)));
         let more = v_flex()
             .w_full()
             .gap(layout::TIGHT_GAP)
@@ -195,8 +196,11 @@ fn to_answer(on: &Shown, place: usize, question: &QuestionAsked) -> Div {
 }
 
 fn to_read(question: &QuestionAsked, cx: &App) -> Div {
-    let options = question.options.iter();
-    let options = options.map(|option| note(&format!("• {}", option.label), cx));
+    let options = question.options.iter().enumerate();
+    let options = options.map(|(number, option)| {
+        let shown = note(&format!("• {}", option.label), cx);
+        set_apart(("option", number), shown)
+    });
     v_flex()
         .w_full()
         .gap(layout::TIGHT_GAP * 2.)

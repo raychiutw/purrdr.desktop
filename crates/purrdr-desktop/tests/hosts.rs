@@ -29,7 +29,7 @@ fn with_two_hosts<'a>(names: [&str; 2], cx: &'a mut TestAppContext) -> Screen<'a
     screen
 }
 
-fn about_hosts<'a>(read: &'a [String], wanted: &[&str]) -> Vec<&'a str> {
+fn only<'a>(read: &'a [String], wanted: &[&str]) -> Vec<&'a str> {
     let read = read.iter().map(String::as_str);
     read.filter(|label| wanted.contains(label)).collect()
 }
@@ -236,7 +236,7 @@ fn a_screen_reader_reads_the_status_of_every_host(cx: &mut TestAppContext) {
     let read = screen.read_by_screen_reader(settings);
     let connected = "Connected · Through a relay service";
     let hosts = ["Studio Mac", connected, "Build Box", connected];
-    assert_eq!(about_hosts(&read, &hosts), hosts);
+    assert_eq!(only(&read, &hosts), hosts);
 }
 
 #[gpui_kit::test]
@@ -251,5 +251,5 @@ fn a_screen_reader_tells_two_hosts_with_the_same_name_apart(cx: &mut TestAppCont
     let connected = "Connected · Through a relay service";
     let offline = "Offline. Make sure the host is on, awake, and online.";
     let hosts = ["Studio Mac", connected, "Studio Mac", offline];
-    assert_eq!(about_hosts(&read, &hosts), hosts);
+    assert_eq!(only(&read, &hosts), hosts);
 }

@@ -1,12 +1,12 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Div, Pixels, Role, SharedString, Stateful, Window, div};
+use gpui_kit::{Div, Pixels, Role, SharedString, Stateful, Window};
 use purrdr_desktop_core::{
     ActionKind, ApprovalAsked, Choice, RequestAct, RequestCard, Text, Token, Verdict,
 };
 
-use crate::parts::{Words, labelled, note, paragraph, text_button, warning};
+use crate::parts::{Words, labelled, note, paragraph, set_apart, text_button, warning};
 use crate::request_frame::{Card, Field, Shown, boxed, does, giving_way, id, is_short};
 use crate::{layout, theme};
 
@@ -70,7 +70,7 @@ impl Card for ApprovalAsked {
         };
         let part = |id: &'static str, text: &Option<String>| {
             let text = text.as_deref();
-            text.map(|text| div().id(id).child(paragraph(text)))
+            text.map(|text| set_apart(id, paragraph(text)))
         };
         let text = self.text.as_ref().map(|text| {
             let text = SharedString::from(text.clone());
@@ -174,13 +174,14 @@ fn verdicts(asked: &ApprovalAsked, on: &Shown) -> Div {
         .filter(|choice| !choice.is_remembered)
         .enumerate()
         .map(|(place, choice)| {
-            let told = choice.told(words.0);
+            let told = choice.told(words.0).into_iter().enumerate();
+            let told = told.map(|(line, told)| set_apart(("told", line), note(&told, cx)));
             v_flex()
                 .id(("choice", place))
                 .min_w_0()
                 .gap(layout::TIGHT_GAP)
                 .child(h_flex().child(choice_button(card, choice, words)))
-                .children(told.iter().map(|told| note(told, cx)))
+                .children(told)
         });
     h_flex()
         .flex_none()
@@ -232,10 +233,10 @@ fn lasting(asked: &ApprovalAsked, on: &Shown, room: Option<Pixels>) -> Option<St
     let lasting: Vec<_> = lasting
         .enumerate()
         .map(|(place, choice)| {
-            let told = choice.told(words.0);
-            let told = told.into_iter().map(|told| paragraph(&told));
+            let told = choice.told(words.0).into_iter().enumerate();
+            let told = told.map(|(line, told)| set_apart(("told", line), paragraph(&told)));
             v_flex()
-                .id(("lasting-choice", place))
+                .id(("remembered", place))
                 .w_full()
                 .gap(layout::TIGHT_GAP * 2.)
                 .children(told)
