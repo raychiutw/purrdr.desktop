@@ -16,7 +16,7 @@ Windows 全部沒有執行過。Apple 晶片、macOS 14、GNOME、KDE 與 Waylan
 1. **系統匣做得到。** 用 `tray-icon` 0.29.0,關掉預設功能、開 `ksni`。macOS 與 Linux 已實際和 GPUI 在同一個程式裡運作,Windows 只通過型別檢查。
 2. **登入項目做得到。** 用 `auto-launch` 0.6.1,macOS 選 `SMAppService`。ad-hoc 簽章可以加入,更新後還在。
 3. **ad-hoc 簽章不影響通知。** 換成新版本後,已經有的權限保留。人按「允許」的那一步還沒有執行。
-4. **GPUI 內建的通知不夠用。** Linux 收不回,同一個聊天也不會取代舊的;Windows 強制靜音;macOS 沒有聲音。規格要改做法,見[需要擁有者決定](#需要擁有者決定)。
+4. **GPUI 內建的通知不夠用。** Linux 收不回,同一個聊天也不會取代舊的;Windows 強制靜音;macOS 沒有聲音。改由自己的轉接層送出,見 [ADR-0002](../adr/0002-notification-adapter.md)。
 5. **Linux 查不到通知權限。** macOS 查得到,Windows 有查詢的 API。
 
 ## 驗收條件
@@ -80,10 +80,10 @@ GNOME 本身沒有系統匣,要靠 [AppIndicator 擴充功能][g-ext]。
 
 原始碼在 `gpui_platform_macos`、`gpui_platform_windows` 與 `gpui_platform_linux` 的 `system_notifications.rs`。
 
-### 建議的做法:各系統的轉接層自己送
+### 採用的做法:各系統的轉接層自己送
 
 - **macOS**:用 `objc2-user-notifications` 送,帶 `UNNotificationSound::defaultSound()`。識別碼和 GPUI 的 tag 相同時,可以用 GPUI 的方法收回。【執行】點擊應該也會走 GPUI 的回呼,因為它用同一個識別碼。【原始碼】
-- **macOS 的例外**:Purrdr 在最前面時,GPUI 的 delegate 只要求橫幅,不要求聲音。【原始碼】看著別的聊天時要另外播放,或換成自己的 delegate。
+- **macOS 的例外**:Purrdr 在最前面時,GPUI 的 delegate 只要求橫幅,不要求聲音。【原始碼】看著別的聊天時也要有聲音,所以要換成自己的 delegate;還沒有執行過。【未確認】
 - **Windows**:自己建 toast,`<audio src="ms-winsoundevent:Notification.Default"/>`。【建置】收回與點擊也要自己處理,因為 GPUI 只管自己送的。
 - **Linux**:用已經在相依清單裡的 `zbus` 呼叫 `org.freedesktop.Notifications`。`replaces_id` 取代與 `CloseNotification` 收回都成功。【執行】
 
@@ -122,19 +122,19 @@ GNOME 本身沒有系統匣,要靠 [AppIndicator 擴充功能][g-ext]。
 
 在完整的 workspace 加入 `tray-icon`、`auto-launch`、`smappservice-rs`、`objc2-user-notifications`、`block2`、`zbus`,執行 `scripts/licenses.sh`,用 CI 指定的 `cargo-about` 0.9.3(雜湊值相同)。結果通過,不必改 `packaging/licenses.toml`。`Cargo.lock` 多 13 個套件。
 
-## 需要擁有者決定
+## 已決定
 
-| # | 規格現在寫的 | 做不到或不夠的地方 | 替代做法 |
-|---|---|---|---|
-| 1 | 使用 GPUI 內建通知,聲音由轉接層補 | Linux 收不回也不會取代;Windows、macOS 沒有聲音 | **A(建議)** 三個系統都由轉接層自己送。B:只有 Linux 自己送,Windows、macOS 用 GPUI 加上另外播放音效,音效不受專注模式控制 |
-| 2 | 「需要你」有提示音 | Linux 要看通知服務支不支援,Xfce 0.6.3 不支援 | **A(建議)** 不支援就沒有聲音,在設定說明。B:自己播放,要多帶音效相依套件 |
-| 3 | 圖示有點,看一眼就知道 | Windows 圖示預設可能收在「^」裡 | 第一次關閉視窗的提示加一句,教人把圖示拉出來 |
-| 4 | 偵測不到系統匣時,關閉視窗就結束 | 沒寫執行到一半系統匣消失怎麼辦 | 主視窗已經關閉時,自動打開主視窗 |
-| 5 | 登入啟動時沒有系統匣,就開主視窗 | Linux 登入時面板可能比 Purrdr 晚出現 | 先等幾秒再判斷;要等多久需要實測 |
+擁有者於 2026-12-28 決定,5 項都採用建議的做法,#56 已經照著更新。
 
-第 1 項選 A 時,畫面測試不能再靠 GPUI 的測試平台記錄通知,要改由轉接層的替身記錄。規格的 Testing Decisions 要一起改。
+| # | 做不到或不夠的地方 | 決定 |
+|---|---|---|
+| 1 | GPUI 內建的通知在 Linux 收不回也不會取代;Windows、macOS 沒有聲音 | 三個系統都由轉接層自己送。原因與取捨見 [ADR-0002](../adr/0002-notification-adapter.md) |
+| 2 | Linux 有沒有提示音要看通知服務,Xfce 0.6.3 不支援 | 不支援就沒有聲音,在設定說明,不自己播放 |
+| 3 | Windows 圖示預設可能收在「^」裡 | 第一次關閉視窗的提示加一句,教人把圖示拉出來 |
+| 4 | 主視窗關閉期間系統匣可能消失 | 自動打開主視窗 |
+| 5 | Linux 登入時面板可能比 Purrdr 晚出現 | 先等幾秒再判斷有沒有系統匣,秒數由實測決定 |
 
-沒有開 ADR:最重要的取捨(第 1 項)還沒決定。選 A 的話再開一份。
+第 1 項讓畫面測試不能再靠 GPUI 的測試平台記錄通知,改由轉接層的替身記錄。
 
 ## 還要實機確認
 
