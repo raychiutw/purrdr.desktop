@@ -468,8 +468,8 @@ texts! {
         zh_hant: "沒有送出任何資料。請在你要加入的主機執行，再試一次。",
     }
     StoppedHalfwayNext {
-        en: "Partway through, something else answered at the host's address, so Purrdr stopped and didn't add the host. Check your network, then run this on the host again. If the host lists this computer as a device, remove it there.",
-        zh_hant: "加入到一半，主機的位址換成別的回應，所以 Purrdr 停下來了，沒有加入主機。請檢查網路，然後在主機再執行一次。如果主機的裝置清單多出這台電腦，請在主機移除它。",
+        en: "Partway through, the host's identity changed, so Purrdr can't tell if it's still the same host. It stopped and didn't add the host. Check your network, then run this on the host again. If the host lists this computer as a device, remove it there.",
+        zh_hant: "加入到一半，主機的身分變了，沒辦法確認還是同一台，所以 Purrdr 停下來了，沒有加入主機。請檢查網路，然後在主機再執行一次。如果主機的裝置清單多出這台電腦，請在主機移除它。",
     }
     HostTooOld {
         en: "Purrdr on the Host Needs an Update",
