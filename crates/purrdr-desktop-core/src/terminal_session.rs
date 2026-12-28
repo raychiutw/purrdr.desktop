@@ -214,7 +214,9 @@ impl From<Cause> for TerminalEnd {
                 | LineTrouble::RelayUnreachable
                 | LineTrouble::RelayBusy
                 | LineTrouble::TooManyDevices
-                | LineTrouble::Removed,
+                | LineTrouble::Removed
+                | LineTrouble::NotInstalled
+                | LineTrouble::NotRunning,
             )
             | Cause::HostTooOld
             | Cause::DifferentHost

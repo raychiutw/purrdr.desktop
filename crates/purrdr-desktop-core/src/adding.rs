@@ -7,12 +7,17 @@ use crate::cause::{Cause, LineTrouble, NotPaired};
 use crate::connections::SignInKey;
 use crate::secrets::SecretStoreFailed;
 use crate::services::{Event, Reach, Reporter};
-use crate::{AddingHost, HostId, PairingFailure, PairingLink, VerificationCode};
+use crate::{
+    AddingHost, ConnectionKind, ConnectionMethod, HostId, HostServiceId, PairingFailure,
+    PairingLink, ThisComputer, VerificationCode,
+};
 
 #[derive(Default)]
 pub(crate) struct Adding {
     flow: Flow,
     last: u64,
+    this_computer: ThisComputer,
+    is_looking: bool,
 }
 
 #[derive(Default)]
@@ -22,14 +27,16 @@ enum Flow {
     Pasting {
         not_a_link: bool,
     },
-    Pairing(UnderWay),
+    UnderWay(UnderWay),
     Added(HostId),
+    MethodAdded(HostId),
     AlreadyHere(HostId),
-    Failed(PairingFailure),
+    Failed(ConnectionKind, PairingFailure),
 }
 
 struct UnderWay {
     attempt: Attempt,
+    kind: ConnectionKind,
     step: Step,
     _cancels_when_dropped: oneshot::Sender<()>,
 }
@@ -37,15 +44,21 @@ struct UnderWay {
 enum Step {
     Connecting,
     WaitingForApproval(VerificationCode),
+    SameHost(HostId, oneshot::Sender<Keeping>),
     Saving,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Attempt(u64);
 
-pub(crate) struct ToPair {
+pub(crate) enum Way {
+    Link(PairingLink),
+    ThisComputer,
+}
+
+pub(crate) struct ToAdd {
     attempt: Attempt,
-    link: PairingLink,
+    way: Way,
     cancelled: oneshot::Receiver<()>,
 }
 
@@ -54,21 +67,62 @@ pub(crate) struct Paired {
     key: SignInKey,
 }
 
+pub(crate) enum Keeping {
+    AsNewHost,
+    With(HostId),
+    InPlaceOf(SignInKey),
+}
+
+pub(crate) struct Reached {
+    pub service: HostServiceId,
+    pub kind: ConnectionKind,
+    answer: oneshot::Sender<Keeping>,
+}
+
 pub(crate) enum Progress {
     NotALink,
+    NotHere(ThisComputer),
     WaitingForApproval(VerificationCode),
     Saving,
-    Saved(SignInKey),
+    Reached(Reached),
+    Saved(SignInKey, ConnectionMethod),
     Replaced(SignInKey),
     Failed(PairingFailure),
     LeftBehind(Option<HostId>),
 }
 
 pub(crate) enum Outcome {
-    Add(Paired),
+    Reached(Attempt, Reached),
+    Add(Paired, ConnectionMethod),
     Refresh(Paired),
     TakeBack(Paired),
     LeftBehind(Option<HostId>),
+}
+
+struct Teller {
+    attempt: Attempt,
+    reporter: Reporter,
+}
+
+impl Teller {
+    fn tell(&self, progress: Progress) {
+        self.reporter.report(Event::Adding(self.attempt, progress));
+    }
+}
+
+impl Way {
+    fn kind(&self) -> ConnectionKind {
+        match self {
+            Self::Link(_) => ConnectionKind::Relay,
+            Self::ThisComputer => ConnectionKind::ThisComputer,
+        }
+    }
+}
+
+impl Reached {
+    pub fn keep(self, keeping: Keeping) {
+        let _ = self.answer.send(keeping);
+    }
 }
 
 impl Adding {
@@ -78,49 +132,92 @@ impl Adding {
             Flow::Pasting { not_a_link } => AddingHost::PasteLink {
                 not_a_link: *not_a_link,
             },
-            Flow::Pairing(under_way) => match &under_way.step {
-                Step::Connecting => AddingHost::Connecting,
+            Flow::UnderWay(UnderWay { step, kind, .. }) => match step {
+                Step::Connecting => AddingHost::Connecting(*kind),
                 Step::WaitingForApproval(code) => AddingHost::WaitingForApproval(code.clone()),
-                Step::Saving => AddingHost::Saving,
+                Step::SameHost(host, _) => AddingHost::SameHost {
+                    host: host.clone(),
+                    kind: *kind,
+                },
+                Step::Saving => AddingHost::Saving(*kind),
             },
             Flow::Added(host) => AddingHost::Added(host.clone()),
+            Flow::MethodAdded(host) => AddingHost::MethodAdded(host.clone()),
             Flow::AlreadyHere(host) => AddingHost::AlreadyHere(host.clone()),
-            Flow::Failed(failure) => AddingHost::Failed(*failure),
+            Flow::Failed(kind, failure) => AddingHost::Failed {
+                kind: *kind,
+                failure: *failure,
+            },
         })
+    }
+
+    pub fn this_computer(&self) -> ThisComputer {
+        self.this_computer
+    }
+
+    pub fn is_looking(&self) -> bool {
+        self.is_looking
+    }
+
+    pub fn starts_looking(&mut self) -> bool {
+        let starts = matches!(self.flow, Flow::Pasting { .. }) && !self.is_looking;
+        self.is_looking |= starts;
+        starts
+    }
+
+    pub fn found(&mut self, this_computer: ThisComputer) {
+        self.this_computer = this_computer;
+        self.is_looking = false;
     }
 
     pub fn open(&mut self) {
         if matches!(
             self.flow,
-            Flow::Closed | Flow::Added(_) | Flow::AlreadyHere(_)
+            Flow::Closed | Flow::Added(_) | Flow::MethodAdded(_) | Flow::AlreadyHere(_)
         ) {
             self.flow = Flow::Pasting { not_a_link: false };
         }
     }
 
     pub fn paste_another(&mut self) {
-        if matches!(self.flow, Flow::Failed(_)) {
+        if matches!(self.flow, Flow::Failed(..)) {
             self.flow = Flow::Pasting { not_a_link: false };
         }
     }
 
-    pub fn pair(&mut self, link: PairingLink) -> Option<ToPair> {
-        if !matches!(self.flow, Flow::Pasting { .. }) {
+    pub fn start(&mut self, way: Way) -> Option<ToAdd> {
+        if !matches!(self.flow, Flow::Pasting { .. } | Flow::Failed(..)) {
             return None;
         }
         self.last += 1;
         let attempt = Attempt(self.last);
         let (cancels, cancelled) = oneshot::channel();
-        self.flow = Flow::Pairing(UnderWay {
+        self.flow = Flow::UnderWay(UnderWay {
             attempt,
+            kind: way.kind(),
             step: Step::Connecting,
             _cancels_when_dropped: cancels,
         });
-        Some(ToPair {
+        Some(ToAdd {
             attempt,
-            link,
+            way,
             cancelled,
         })
+    }
+
+    pub fn ask(&mut self, attempt: Attempt, host: HostId, reached: Reached) {
+        if let Some(under_way) = self.under_way(attempt) {
+            under_way.step = Step::SameHost(host, reached.answer);
+        }
+    }
+
+    pub fn agree(&mut self) {
+        if let Flow::UnderWay(UnderWay { step, .. }) = &mut self.flow
+            && matches!(step, Step::SameHost(..))
+            && let Step::SameHost(host, answer) = mem::replace(step, Step::Saving)
+        {
+            let _ = answer.send(Keeping::With(host));
+        }
     }
 
     pub fn close(&mut self) -> Option<HostId> {
@@ -131,7 +228,7 @@ impl Adding {
     }
 
     pub fn forget(&mut self, host: &HostId) {
-        if let Flow::Added(shown) | Flow::AlreadyHere(shown) = &self.flow
+        if let Flow::Added(shown) | Flow::MethodAdded(shown) | Flow::AlreadyHere(shown) = &self.flow
             && shown == host
         {
             self.flow = Flow::Closed;
@@ -142,15 +239,17 @@ impl Adding {
         let paired = |key| Paired { attempt, key };
         let Some(under_way) = self.under_way(attempt) else {
             return match progress {
-                Progress::Saved(key) => Some(Outcome::TakeBack(paired(key))),
+                Progress::Saved(key, _) => Some(Outcome::TakeBack(paired(key))),
                 Progress::Replaced(key) => Some(Outcome::Refresh(paired(key))),
                 Progress::Failed(PairingFailure::NotSaved { left_on_host: true }) => {
                     Some(Outcome::LeftBehind(None))
                 }
                 Progress::LeftBehind(host) => Some(Outcome::LeftBehind(host)),
                 Progress::NotALink
+                | Progress::NotHere(_)
                 | Progress::WaitingForApproval(_)
                 | Progress::Saving
+                | Progress::Reached(_)
                 | Progress::Failed(_) => None,
             };
         };
@@ -158,8 +257,13 @@ impl Adding {
             Progress::WaitingForApproval(code) => under_way.step = Step::WaitingForApproval(code),
             Progress::Saving => under_way.step = Step::Saving,
             Progress::NotALink => self.flow = Flow::Pasting { not_a_link: true },
-            Progress::Failed(failure) => self.flow = Flow::Failed(failure),
-            Progress::Saved(key) => return Some(Outcome::Add(paired(key))),
+            Progress::NotHere(this_computer) => {
+                self.flow = Flow::Pasting { not_a_link: false };
+                self.this_computer = this_computer;
+            }
+            Progress::Failed(failure) => self.flow = Flow::Failed(under_way.kind, failure),
+            Progress::Reached(reached) => return Some(Outcome::Reached(attempt, reached)),
+            Progress::Saved(key, method) => return Some(Outcome::Add(paired(key), method)),
             Progress::Replaced(key) => return Some(Outcome::Refresh(paired(key))),
             Progress::LeftBehind(host) => return Some(Outcome::LeftBehind(host)),
         }
@@ -170,12 +274,18 @@ impl Adding {
         self.ends(&paired, Flow::Added(paired.key.host.clone()));
     }
 
+    pub fn method_added(&mut self, paired: Paired) {
+        self.ends(&paired, Flow::MethodAdded(paired.key.host.clone()));
+    }
+
     pub fn refreshed(&mut self, paired: Paired) {
         self.ends(&paired, Flow::AlreadyHere(paired.key.host.clone()));
     }
 
     pub fn host_gone(&mut self, paired: &Paired) {
-        self.ends(paired, Flow::Failed(PairingFailure::Unknown));
+        if let Some(under_way) = self.under_way(paired.attempt) {
+            self.flow = Flow::Failed(under_way.kind, PairingFailure::Unknown);
+        }
     }
 
     fn ends(&mut self, paired: &Paired, flow: Flow) {
@@ -186,78 +296,173 @@ impl Adding {
 
     fn under_way(&mut self, attempt: Attempt) -> Option<&mut UnderWay> {
         match &mut self.flow {
-            Flow::Pairing(under_way) if under_way.attempt == attempt => Some(under_way),
+            Flow::UnderWay(under_way) if under_way.attempt == attempt => Some(under_way),
             _ => None,
         }
     }
 }
 
 impl Paired {
-    pub fn host(&self) -> &HostId {
-        &self.key.host
-    }
-
     pub fn key(&self) -> &SignInKey {
         &self.key
     }
 }
 
 impl Reach {
-    pub async fn pair(self, to_pair: ToPair, known: Vec<SignInKey>, reporter: Reporter) {
-        let ToPair {
+    pub async fn add(self, to_add: ToAdd, known: Vec<SignInKey>, reporter: Reporter) {
+        let ToAdd {
             attempt,
-            link,
+            way,
             mut cancelled,
-        } = to_pair;
-        let report = |progress| reporter.report(Event::Pairing(attempt, progress));
-        let new = SignInKey::first_of(HostId::new());
-        if self.load(&new).await.is_err() {
-            return report(Progress::Failed(PairingFailure::NoSecureStorage));
+        } = to_add;
+        let teller = Teller { attempt, reporter };
+        let kind = way.kind();
+        let unused = HostId::new();
+        let unused = SignInKey::of(&unused, &ConnectionMethod::first_of(&unused, kind, None));
+        if self.load(&unused).await.is_err() {
+            return teller.tell(Progress::Failed(PairingFailure::NoSecureStorage));
         }
+        let credentials = match way {
+            Way::Link(link) => self.pair(&link, &mut cancelled, &teller).await,
+            Way::ThisComputer => self.join_this_computer(&mut cancelled, &teller).await,
+        };
+        if let Some(credentials) = credentials {
+            teller.tell(Progress::Saving);
+            self.keep(kind, credentials, known, cancelled, &teller)
+                .await;
+        }
+    }
+
+    async fn pair(
+        &self,
+        link: &PairingLink,
+        cancelled: &mut oneshot::Receiver<()>,
+        teller: &Teller,
+    ) -> Option<Credentials> {
         let mut pairing = match self.client.pair(link.as_str(), &self.device_name) {
             Ok(pairing) => pairing,
             Err(error) => {
-                return report(match Cause::from(error) {
+                teller.tell(match Cause::from(error) {
                     Cause::NotPaired(NotPaired::NotALink) => Progress::NotALink,
                     cause => Progress::Failed(cause.into()),
                 });
+                return None;
             }
         };
-        let credentials = loop {
+        loop {
             let stage = tokio::select! {
                 biased;
-                _ = &mut cancelled => {
-                    if let Some(credentials) = pairing.cancel().await
-                        && self.revoke(&credentials).await
-                    {
-                        report(Progress::LeftBehind(None));
+                _ = &mut *cancelled => {
+                    if let Some(credentials) = pairing.cancel().await {
+                        self.let_go(credentials, None, teller).await;
                     }
-                    return;
+                    return None;
                 }
                 stage = pairing.next() => stage,
             };
-            match stage {
-                Some(Ok(Stage::WaitingForApproval { verification_code })) => report(
-                    Progress::WaitingForApproval(VerificationCode::new(verification_code)),
-                ),
-                Some(Ok(Stage::Approved(credentials))) => break credentials,
-                Some(Ok(_)) => {}
-                Some(Err(error)) => return report(Progress::Failed(Cause::from(error).into())),
-                None => return report(Progress::Failed(PairingFailure::Unknown)),
+            let failure = match stage {
+                Some(Ok(Stage::WaitingForApproval { verification_code })) => {
+                    let code = VerificationCode::new(verification_code);
+                    teller.tell(Progress::WaitingForApproval(code));
+                    continue;
+                }
+                Some(Ok(Stage::Approved(credentials))) => return Some(credentials),
+                Some(Ok(_)) => continue,
+                Some(Err(error)) => Cause::from(error).into(),
+                None => PairingFailure::Unknown,
+            };
+            teller.tell(Progress::Failed(failure));
+            return None;
+        }
+    }
+
+    async fn join_this_computer(
+        &self,
+        cancelled: &mut oneshot::Receiver<()>,
+        teller: &Teller,
+    ) -> Option<Credentials> {
+        let joined = tokio::select! {
+            biased;
+            _ = cancelled => return None,
+            joined = self.client.join_this_computer(&self.device_name) => joined,
+        };
+        joined
+            .map_err(|error| teller.tell(not_added(error.into())))
+            .ok()
+    }
+
+    async fn keep(
+        &self,
+        kind: ConnectionKind,
+        credentials: Credentials,
+        known: Vec<SignInKey>,
+        cancelled: oneshot::Receiver<()>,
+        teller: &Teller,
+    ) {
+        let is_first = known.is_empty();
+        if let Some(key) = self.already_known(&credentials, known).await {
+            return self.replace(key, credentials, teller).await;
+        }
+        let service = if kind == ConnectionKind::Relay && is_first {
+            None
+        } else {
+            let reached = tokio::select! {
+                biased;
+                _ = cancelled => return self.let_go(credentials, None, teller).await,
+                reached = self.client.connect(&credentials) => reached,
+            };
+            match reached {
+                Ok(connection) => {
+                    let service = connection.host_id().map(HostServiceId::new);
+                    connection.close().await;
+                    service
+                }
+                Err(_) if kind == ConnectionKind::Relay => None,
+                Err(error) => {
+                    teller.tell(not_added(error.into()));
+                    return self.let_go(credentials, None, teller).await;
+                }
             }
         };
-        report(Progress::Saving);
-        if let Some(key) = self.already_known(&credentials, known).await {
-            return self.replace(key, credentials, report).await;
-        }
-        match self.save(&new, &credentials).await {
-            Ok(()) => report(Progress::Saved(new)),
+        let keeping = match service {
+            None => Keeping::AsNewHost,
+            Some(service) => {
+                let (answer, answered) = oneshot::channel();
+                teller.tell(Progress::Reached(Reached {
+                    service,
+                    kind,
+                    answer,
+                }));
+                match answered.await {
+                    Ok(keeping) => keeping,
+                    Err(_) => return self.let_go(credentials, None, teller).await,
+                }
+            }
+        };
+        let (key, saved) = match keeping {
+            Keeping::AsNewHost => {
+                let host = HostId::new();
+                let method = ConnectionMethod::first_of(&host, kind, None);
+                let key = SignInKey::of(&host, &method);
+                (key.clone(), Progress::Saved(key, method))
+            }
+            Keeping::With(host) => {
+                let method = ConnectionMethod::another(kind, None);
+                let key = SignInKey::of(&host, &method);
+                (key.clone(), Progress::Saved(key, method))
+            }
+            Keeping::InPlaceOf(key) => (key.clone(), Progress::Replaced(key)),
+        };
+        let turn = self.turn(&key).await;
+        match self.save(&key, &credentials).await {
+            Ok(()) => teller.tell(saved),
             Err(SecretStoreFailed) => {
                 let left_on_host = self.revoke(&credentials).await;
-                let _ = self.delete(&new).await;
-                report(Progress::Failed(PairingFailure::NotSaved { left_on_host }));
+                let _ = self.delete(&key).await;
+                teller.tell(Progress::Failed(PairingFailure::NotSaved { left_on_host }));
             }
         }
+        drop(turn);
     }
 
     async fn already_known(
@@ -275,42 +480,42 @@ impl Reach {
         None
     }
 
-    async fn replace(&self, key: SignInKey, new: Credentials, report: impl Fn(Progress)) {
+    async fn replace(&self, key: SignInKey, new: Credentials, teller: &Teller) {
         if let Err(error) = self.client.connect(&new).await {
-            report(Progress::Failed(Cause::from(error).into()));
-            return self.let_go(new, Some(key.host), report).await;
+            teller.tell(not_added(error.into()));
+            return self.let_go(new, Some(key.host), teller).await;
         }
         let turn = self.turn(&key).await;
         let old = match self.load(&key).await {
             Ok(Some(old)) => old,
             Ok(None) => {
                 drop(turn);
-                report(Progress::Failed(PairingFailure::Unknown));
-                return self.let_go(new, None, report).await;
+                teller.tell(Progress::Failed(PairingFailure::Unknown));
+                return self.let_go(new, None, teller).await;
             }
             Err(SecretStoreFailed) => {
                 drop(turn);
-                return self.not_saved(new, report).await;
+                return self.not_saved(new, teller).await;
             }
         };
         if self.save(&key, &new).await.is_err() {
             let _ = self.save(&key, &old).await;
             drop(turn);
-            return self.not_saved(new, report).await;
+            return self.not_saved(new, teller).await;
         }
-        report(Progress::Replaced(key.clone()));
+        teller.tell(Progress::Replaced(key.clone()));
         drop(turn);
-        self.let_go(old, Some(key.host), report).await;
+        self.let_go(old, Some(key.host), teller).await;
     }
 
-    async fn not_saved(&self, new: Credentials, report: impl Fn(Progress)) {
+    async fn not_saved(&self, new: Credentials, teller: &Teller) {
         let left_on_host = self.revoke(&new).await;
-        report(Progress::Failed(PairingFailure::NotSaved { left_on_host }));
+        teller.tell(Progress::Failed(PairingFailure::NotSaved { left_on_host }));
     }
 
-    async fn let_go(&self, unused: Credentials, host: Option<HostId>, report: impl Fn(Progress)) {
+    async fn let_go(&self, unused: Credentials, host: Option<HostId>, teller: &Teller) {
         if self.revoke(&unused).await {
-            report(Progress::LeftBehind(host));
+            teller.tell(Progress::LeftBehind(host));
         }
     }
 
@@ -318,7 +523,15 @@ impl Reach {
         let left_on_host = self.revoke_saved(&paired.key).await;
         let _ = self.delete(&paired.key).await;
         let not_saved = Progress::Failed(PairingFailure::NotSaved { left_on_host });
-        reporter.report(Event::Pairing(paired.attempt, not_saved));
+        reporter.report(Event::Adding(paired.attempt, not_saved));
+    }
+}
+
+fn not_added(cause: Cause) -> Progress {
+    match cause {
+        Cause::Line(LineTrouble::NotInstalled) => Progress::NotHere(ThisComputer::NotInstalled),
+        Cause::Line(LineTrouble::NotRunning) => Progress::NotHere(ThisComputer::NotRunning),
+        cause => Progress::Failed(cause.into()),
     }
 }
 
@@ -335,7 +548,12 @@ impl From<Cause> for PairingFailure {
             Cause::Line(LineTrouble::RelayBusy) => Self::RelayBusy,
             Cause::Line(LineTrouble::TooManyDevices) => Self::TooManyDevices,
             Cause::HostBusy => Self::HostBusy,
-            Cause::Line(LineTrouble::Lost | LineTrouble::Removed)
+            Cause::Line(
+                LineTrouble::Lost
+                | LineTrouble::Removed
+                | LineTrouble::NotInstalled
+                | LineTrouble::NotRunning,
+            )
             | Cause::Herdr(_)
             | Cause::Refused(_)
             | Cause::NotPaired(NotPaired::NotALink)

@@ -109,7 +109,7 @@ impl Running {
 
     pub fn failure(&self) -> PairingFailure {
         match self.adding() {
-            Some(AddingHost::Failed(failure)) => *failure,
+            Some(AddingHost::Failed { failure, .. }) => *failure,
             other => panic!("應該失敗:{other:?}"),
         }
     }

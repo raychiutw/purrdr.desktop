@@ -11,7 +11,9 @@ use crate::conversation::Change;
 use crate::requests::Abilities;
 use crate::runner::{Errand, Hold, HostErrand, Work};
 use crate::watch::{News, SignedOut, Standing, ToRead, ToWatch};
-use crate::{Blocked, ChatKey, Host, HostId, HostServiceId, HostStatus, HostTrouble};
+use crate::{
+    Blocked, ChatKey, ConnectionMethod, Host, HostId, HostServiceId, HostStatus, HostTrouble,
+};
 
 #[derive(Default)]
 pub(crate) struct Hosts {
@@ -114,6 +116,20 @@ impl Hosts {
             stage: Stage::Watched(watching),
         });
         work
+    }
+
+    pub fn known_as(&self, service: &HostServiceId) -> Option<&HostId> {
+        let mut hosts = self.kept.iter();
+        let host = hosts
+            .find(|host| host.watching().is_some() && host.service.as_ref() == Some(service))?;
+        Some(&host.id)
+    }
+
+    pub fn add_method(&mut self, host: &HostId, method: ConnectionMethod) -> Result<(), NotKept> {
+        let host = self.host_mut(host).ok_or(NotKept)?;
+        host.watching().ok_or(NotKept)?;
+        host.connections.add(method);
+        Ok(())
     }
 
     pub fn rename(&mut self, host: &HostId, name: String) {
@@ -507,6 +523,8 @@ impl From<HostTrouble> for Blocked {
             | HostTrouble::RelayBusy
             | HostTrouble::TooManyDevices
             | HostTrouble::Busy
+            | HostTrouble::NotInstalled
+            | HostTrouble::NotRunning
             | HostTrouble::Removed
             | HostTrouble::DifferentHost
             | HostTrouble::Unknown => Self::Offline,
@@ -528,7 +546,8 @@ mod tests {
     }
 
     fn studio(id: &HostId) -> Host {
-        let connections = Connections::only(id, ConnectionKind::Relay);
+        let relay = ConnectionMethod::first_of(id, ConnectionKind::Relay, None);
+        let connections = Connections::only(relay);
         Host::new(id.clone(), "Studio Mac".into(), connections)
     }
 
@@ -574,16 +593,16 @@ mod tests {
                 connection: Weak::new(),
                 read_only: false,
                 abilities: Abilities::default(),
-                service: service.map(HostServiceId::new),
+                service: service.map(|service| HostServiceId::new(service.into())),
             };
             assert!(hosts.heard(&id, 1, news).is_some());
             hosts.shown()[0].service.clone()
         };
         assert_eq!(reaches(None), None);
-        let first = Some(HostServiceId::new("first"));
+        let first = Some(HostServiceId::new("first".into()));
         assert_eq!(reaches(Some("first")), first);
         assert_eq!(reaches(None), first);
-        let set_up_again = Some(HostServiceId::new("set-up-again"));
+        let set_up_again = Some(HostServiceId::new("set-up-again".into()));
         assert_eq!(reaches(Some("set-up-again")), set_up_again);
     }
 }

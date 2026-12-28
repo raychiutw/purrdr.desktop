@@ -3,8 +3,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use ml_kem::ml_kem_768::EncapsulationKey;
-use purrdr_relay_client::Client;
-use purrdr_relay_client::test_support::{BoxFuture, Connector, Dial, DialError, Incoming, Wire};
+use purrdr_relay_client::test_support::{
+    BoxFuture, Connector, Dial, DialError, Incoming, Place, Wire,
+};
+use purrdr_relay_client::{Client, Error, ThisComputer};
 use purrdr_relay_wire::close::UNAUTHORIZED_CLOSE_CODE;
 use purrdr_relay_wire::frame::{Frame, FrameDecoder, encode};
 use purrdr_relay_wire::negotiation::{SUITE_MLKEM768_NKPSK0, prologue, protocol_name};
@@ -18,6 +20,7 @@ use snow::{Builder, TransportState};
 use tokio::sync::{mpsc, watch};
 
 use crate::conversation::{Conversations, FakeMessage, Reading};
+use crate::direct::{DirectLine, HostHere};
 use crate::{FakeAgent, FakeRequests, FakeTerminal};
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
@@ -110,6 +113,19 @@ struct Records {
     waiting: bool,
     dials: usize,
     refusals: Vec<(&'static str, &'static str)>,
+    service: Option<String>,
+}
+
+impl Records {
+    fn approved(&mut self) -> String {
+        self.approved += 1;
+        let token = match self.approved {
+            1 => TOKEN.to_owned(),
+            number => format!("{TOKEN}-{number}"),
+        };
+        self.tokens.push(token.clone());
+        token
+    }
 }
 
 #[derive(Clone)]
@@ -128,11 +144,14 @@ struct Shared {
 }
 
 #[derive(Clone, Default)]
-pub struct Relay(Arc<Mutex<Vec<FakeHost>>>);
+pub struct Relay {
+    hosts: Arc<Mutex<Vec<FakeHost>>>,
+    here: HostHere,
+}
 
 impl Relay {
     pub fn add_host(&self) -> FakeHost {
-        let mut hosts = self.0.lock().expect("主機");
+        let mut hosts = self.hosts.lock().expect("主機");
         let room = match hosts.len() {
             0 => FIRST_ROOM.to_owned(),
             number => format!("{number:064x}"),
@@ -140,6 +159,10 @@ impl Relay {
         let host = FakeHost::new(room);
         hosts.push(host.clone());
         host
+    }
+
+    pub fn here(&self) -> &HostHere {
+        &self.here
     }
 
     pub fn client(&self) -> Client {
@@ -171,6 +194,7 @@ impl FakeHost {
                 waiting: false,
                 dials: 0,
                 refusals: Vec::new(),
+                service: None,
             }),
             decision: watch::channel(Decision::None).0,
             changed: watch::channel(()).0,
@@ -265,6 +289,10 @@ impl FakeHost {
         self.records().times_read
     }
 
+    pub fn identifies_as(&self, service: &str) {
+        self.records().service = Some(service.into());
+    }
+
     pub fn herdr(&self, herdr: Herdr) {
         self.records().herdr = herdr;
         self.0.changed.send_replace(());
@@ -337,13 +365,10 @@ impl FakeHost {
                 self.pair(app, request.commitment?, reply).await
             }
             Frame::Auth(token) => {
-                self.records().lines += 1;
-                let ended = self.talk(app, &token).await;
-                self.records().lines -= 1;
-                self.terminal().is_cut_off();
-                self.agent_requests().is_cut_off();
-                self.agent().is_cut_off();
-                ended
+                let Frame::Resume(_) = app.receive().await? else {
+                    return None;
+                };
+                self.answers(Talking::Relayed(app), &token).await
             }
             _ => None,
         }
@@ -406,16 +431,7 @@ impl FakeHost {
             Decision::Deny => app.status(PairingStatus::Denied).await,
             Decision::Expire => app.status(PairingStatus::Expired).await,
             Decision::Approve => {
-                let device_token = {
-                    let mut records = self.records();
-                    records.approved += 1;
-                    let token = match records.approved {
-                        1 => TOKEN.to_owned(),
-                        number => format!("{TOKEN}-{number}"),
-                    };
-                    records.tokens.push(token.clone());
-                    token
-                };
+                let device_token = self.records().approved();
                 app.status(PairingStatus::ApprovedWithToken {
                     device_token,
                     app_key: Some(APP_KEY.into()),
@@ -425,23 +441,39 @@ impl FakeHost {
         }
     }
 
-    async fn talk(&self, mut app: App, token: &str) -> Option<()> {
+    pub(crate) fn is_offline(&self) -> bool {
+        self.records().reply == Reply::Offline
+    }
+
+    pub(crate) fn joins(&self, device_name: String) -> String {
+        let mut records = self.records();
+        records.device_name = Some(device_name);
+        records.approved()
+    }
+
+    pub(crate) async fn answers(&self, app: Talking, token: &str) -> Option<()> {
+        self.records().lines += 1;
+        let ended = self.talk(app, token).await;
+        self.records().lines -= 1;
+        self.terminal().is_cut_off();
+        self.agent_requests().is_cut_off();
+        self.agent().is_cut_off();
+        ended
+    }
+
+    async fn talk(&self, mut app: Talking, token: &str) -> Option<()> {
         let mut changed = self.0.changed.subscribe();
-        let Frame::Resume(_) = app.receive().await? else {
-            return None;
-        };
         if !self.knows(token) {
             return app.close().await;
         }
-        app.send(Frame::ResumeReply(reply_json(false, 0))).await?;
-        let mut seq = 0;
+        app.starts().await?;
         let mut streams = Vec::new();
         let mut readings: Vec<Reading> = Vec::new();
         loop {
             self.records().reading_now = readings.len();
             let messages = tokio::select! {
-                frame = app.receive() => match frame? {
-                    Frame::Sequenced { text, .. } => {
+                heard = app.hears() => match heard? {
+                    Some(text) => {
                         let asked: Value = serde_json::from_str(&text).ok()?;
                         if asked["type"] == "events.subscribe" {
                             streams.push(asked["stream_id"].clone());
@@ -455,8 +487,7 @@ impl FakeHost {
                         let answers = answers.or_else(|| self.agent().answer(&asked));
                         answers.unwrap_or_else(|| vec![self.answer(&asked, token, &mut readings)])
                     }
-                    Frame::Close { .. } => return None,
-                    _ => vec![],
+                    None => vec![],
                 },
                 pushes = self.terminal().pushes() => pushes,
                 pushes = self.agent_requests().pushes() => pushes,
@@ -479,8 +510,7 @@ impl FakeHost {
                 }
             };
             for message in messages {
-                seq += 1;
-                app.say(seq, message).await?;
+                app.say(message).await?;
             }
         }
     }
@@ -517,11 +547,17 @@ impl FakeHost {
             }
             "conversation.older" => records.conversations.older(asked),
             "conversation.close" => json!({"type": "conversation.close.result"}),
-            "hello" => json!({
-                "type": "welcome", "protocol_version": 1, "host_service_version": "0.30.0",
-                "read_only": self.terminal().reads_only(), "features": features,
-                "herdr": {"version": "0.9.5", "protocol": 1, "capabilities": []},
-            }),
+            "hello" => {
+                let mut welcome = json!({
+                    "type": "welcome", "protocol_version": 1, "host_service_version": "0.30.0",
+                    "read_only": self.terminal().reads_only(), "features": features,
+                    "herdr": {"version": "0.9.5", "protocol": 1, "capabilities": []},
+                });
+                if let Some(service) = &records.service {
+                    welcome["host_id"] = service.as_str().into();
+                }
+                welcome
+            }
             "device.revoke_self" => {
                 records.tokens.retain(|known| known != token);
                 json!({"type": "device.revoke_self.result", "device_id": "d"})
@@ -603,7 +639,7 @@ fn preview(chats: &[FakeChat], entry: &Value) -> Option<Value> {
 impl Connector for Relay {
     fn connect(&self, dial: Dial) -> BoxFuture<'_, Result<Wire, DialError>> {
         assert_eq!(dial.relay_url, "https://relay.example");
-        let hosts = self.0.lock().expect("主機");
+        let hosts = self.hosts.lock().expect("主機");
         let host = hosts.iter().find(|host| host.0.room == dial.room);
         let host = host.expect("房間裡有主機").clone();
         assert!([PAIRING_KEY, APP_KEY].contains(&dial.app_key.as_str()));
@@ -621,6 +657,57 @@ impl Connector for Relay {
             tokio::spawn(host.serve(Line { to_app, from_app }, reply));
             Ok(Wire { incoming, outgoing })
         })
+    }
+
+    fn this_computer(&self) -> BoxFuture<'_, ThisComputer> {
+        Box::pin(self.here.looks())
+    }
+
+    fn join(&self, _: Place, device_name: String) -> BoxFuture<'_, Result<String, Error>> {
+        Box::pin(self.here.joins(device_name))
+    }
+
+    fn open(&self, _: Place, token: String) -> BoxFuture<'_, Result<Wire<String>, Error>> {
+        Box::pin(async move { self.here.opens(token) })
+    }
+}
+
+pub(crate) enum Talking {
+    Relayed(App),
+    Direct(DirectLine),
+}
+
+impl Talking {
+    async fn starts(&mut self) -> Option<()> {
+        match self {
+            Self::Relayed(app) => app.send(Frame::ResumeReply(reply_json(false, 0))).await,
+            Self::Direct(_) => Some(()),
+        }
+    }
+
+    async fn hears(&mut self) -> Option<Option<String>> {
+        match self {
+            Self::Relayed(app) => match app.receive().await? {
+                Frame::Sequenced { text, .. } => Some(Some(text)),
+                Frame::Close { .. } => None,
+                _ => Some(None),
+            },
+            Self::Direct(line) => line.hears().await.map(Some),
+        }
+    }
+
+    async fn say(&mut self, message: Value) -> Option<()> {
+        match self {
+            Self::Relayed(app) => app.say(message).await,
+            Self::Direct(line) => line.say(message).await,
+        }
+    }
+
+    async fn close(&mut self) -> Option<()> {
+        match self {
+            Self::Relayed(app) => app.close().await,
+            Self::Direct(line) => line.close().await,
+        }
     }
 }
 
@@ -662,6 +749,7 @@ impl Line {
         let answer = Incoming::Binary(buffer[..length].to_vec());
         self.to_app.send(answer).await.ok()?;
         Some(App {
+            said: 0,
             line: self,
             handshake_hash: handshake.get_handshake_hash().try_into().ok()?,
             transport: handshake.into_transport_mode().ok()?,
@@ -670,7 +758,8 @@ impl Line {
     }
 }
 
-struct App {
+pub(crate) struct App {
+    said: u64,
     line: Line,
     handshake_hash: [u8; 32],
     transport: TransportState,
@@ -694,8 +783,9 @@ impl App {
         self.send(Frame::PairingStatus(status)).await
     }
 
-    async fn say(&mut self, seq: u64, message: Value) -> Option<()> {
-        let text = message.to_string();
+    async fn say(&mut self, message: Value) -> Option<()> {
+        self.said += 1;
+        let (seq, text) = (self.said, message.to_string());
         self.send(Frame::Sequenced { seq, text }).await
     }
 

@@ -247,6 +247,10 @@ texts! {
         en: "Copy the link it shows and paste it here:",
         zh_hant: "拷貝它顯示的連結，貼在這裡：",
     }
+    ThisComputer {
+        en: "This Computer",
+        zh_hant: "這台電腦",
+    }
     PasteLink {
         en: "Paste link",
         zh_hant: "貼上連結",

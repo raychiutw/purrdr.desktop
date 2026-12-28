@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::chats::ChatKey;
-use crate::connections::{ConnectionKind, Connections};
+use crate::connections::{ConnectionKind, ConnectionMethod, Connections};
 use crate::hosts::{Host, HostId, HostServiceId};
 use crate::{LanguageChoice, Place, WindowPlacement};
 
@@ -142,7 +142,10 @@ impl Values {
     }
 
     fn connections(&mut self, host: &HostId) -> Connections {
-        let only_relay = || Connections::only(host, ConnectionKind::Relay);
+        let only_relay = || {
+            let relay = ConnectionMethod::first_of(host, ConnectionKind::Relay, None);
+            Connections::only(relay)
+        };
         if !self.left.contains_key("connections") {
             return only_relay();
         }
