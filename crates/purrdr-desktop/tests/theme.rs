@@ -1,7 +1,12 @@
+mod support;
+
+use std::rc::Rc;
+
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{Hsla, Rgba, TestAppContext};
-use purrdr_desktop::start;
+use purrdr_desktop::{System, start_as};
 use purrdr_desktop_core::{Action, AppearanceChoice, Color, Desktop, Palette, PaletteMode, Token};
+use support::Notices;
 
 fn start_with(appearance: AppearanceChoice, cx: &mut TestAppContext) {
     let mut desktop = Desktop::open(
@@ -10,7 +15,8 @@ fn start_with(appearance: AppearanceChoice, cx: &mut TestAppContext) {
         purrdr_desktop_testing::Computer::new().services(),
     );
     desktop.apply(Action::ChooseAppearance(appearance));
-    cx.update(|cx| start(desktop, cx));
+    let notifier = Rc::new(Notices::default());
+    cx.update(|cx| start_as(System::CURRENT, desktop, notifier, cx));
 }
 
 fn same_paint(shown: Hsla, expected: Color) -> bool {

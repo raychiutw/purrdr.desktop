@@ -34,12 +34,10 @@ mod terminal_view;
 mod theme;
 mod this_computer;
 
-pub use app::{
-    composer_input, listen_for_opening, reopen, request_input, start, start_as, terminal_view,
-};
+pub use app::{composer_input, listen_for_opening, reopen, request_input, start_as, terminal_view};
 pub use assets::Assets;
 pub use commands::{COMMANDS, Chats, InFront, Now, menu_bar, window_menu};
 pub use keys::key_bindings;
-pub use notifier::{Clicks, Notifier};
+pub use notifier::{Clicks, Notifier, system_notifier};
 pub use system::System;
 pub use terminal_view::TerminalView;

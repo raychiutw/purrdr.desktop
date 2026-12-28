@@ -18,7 +18,7 @@ use crate::commands::{self, Chats, InFront, Now, OpenHosts};
 use crate::conversation_view::ConversationView;
 use crate::keys::{self, LatestMessage, PageDown, PageUp};
 use crate::main_window::MainWindow;
-use crate::notifier::{self, Clicks, Notifier};
+use crate::notifier::{Clicks, Notifier};
 use crate::parts::window_options;
 use crate::settings_window::SettingsWindow;
 use crate::system::{self, System, habits};
@@ -42,10 +42,6 @@ struct Shell {
 }
 
 impl Global for Shell {}
-
-pub fn start(desktop: Desktop, cx: &mut App) {
-    start_as(System::CURRENT, desktop, notifier::system(), cx);
-}
 
 pub fn start_as(system: System, mut desktop: Desktop, notifier: Rc<dyn Notifier>, cx: &mut App) {
     system::run_as(system, cx);
