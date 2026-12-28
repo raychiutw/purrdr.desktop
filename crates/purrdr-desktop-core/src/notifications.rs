@@ -196,15 +196,18 @@ impl Notifications {
         for host in &state.hosts {
             match hosts.presence(&host.id) {
                 Presence::Here => {
-                    if self.absences.is_back(&host.id) && may_tell_about(&host.id, hosts, state) {
+                    if self.absences.came_back(&host.id) && may_tell_about(&host.id, hosts, state) {
                         let back = (Text::NamedHostIsBack, Text::ChatsAreBack);
                         self.tell_of_host(&host.id, back, state);
                     }
                 }
-                Presence::Away => works.extend(self.absences.is_away(&host.id)),
-                Presence::Answers => self.absences.answers(&host.id),
+                Presence::Away => works.extend(self.absences.went_away(&host.id)),
+                Presence::Answers => {
+                    self.absences.answered(&host.id);
+                    self.take_back(&NotificationTag::about(&host.id));
+                }
                 Presence::GivenUp => {
-                    self.absences.is_given_up(&host.id);
+                    self.absences.gave_up(&host.id);
                     self.take_back(&NotificationTag::about(&host.id));
                 }
             }
@@ -213,10 +216,11 @@ impl Notifications {
     }
 
     pub fn long_away(&mut self, counted: &ToCount, hosts: &Hosts, state: &State) {
-        let may_tell = may_tell_about(&counted.host, hosts, state);
-        if self.absences.lasts_long(counted, may_tell) {
+        let host = &counted.host;
+        if self.absences.lasted_long(counted) && may_tell_about(host, hosts, state) {
+            self.absences.was_told(host);
             let offline = (Text::NamedHostIsOffline, Text::OutOfReachForLong);
-            self.tell_of_host(&counted.host, offline, state);
+            self.tell_of_host(host, offline, state);
         }
     }
 

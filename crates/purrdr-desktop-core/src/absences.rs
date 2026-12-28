@@ -27,6 +27,7 @@ pub(crate) struct ToCount {
 pub(crate) struct Absences {
     last: u64,
     met: HashSet<HostId>,
+    told: HashSet<HostId>,
     away: HashMap<HostId, Absence>,
 }
 
@@ -35,30 +36,27 @@ enum Absence {
         number: u64,
         _stops_when_dropped: Hold,
     },
-    Long {
-        is_told: bool,
-    },
+    Long,
 }
 
 impl Absences {
-    pub fn is_back(&mut self, host: &HostId) -> bool {
+    pub fn came_back(&mut self, host: &HostId) -> bool {
         self.met.insert(host.clone());
-        let was = self.away.remove(host);
-        matches!(was, Some(Absence::Long { is_told: true }))
+        self.away.remove(host);
+        self.told.remove(host)
     }
 
-    pub fn answers(&mut self, host: &HostId) {
-        if matches!(self.away.get(host), Some(Absence::Counting { .. })) {
-            self.away.remove(host);
-        }
-    }
-
-    pub fn is_given_up(&mut self, host: &HostId) {
-        self.met.remove(host);
+    pub fn answered(&mut self, host: &HostId) {
         self.away.remove(host);
     }
 
-    pub fn is_away(&mut self, host: &HostId) -> Option<Work> {
+    pub fn gave_up(&mut self, host: &HostId) {
+        self.met.remove(host);
+        self.away.remove(host);
+        self.told.remove(host);
+    }
+
+    pub fn went_away(&mut self, host: &HostId) -> Option<Work> {
         if !self.met.contains(host) || self.away.contains_key(host) {
             return None;
         }
@@ -77,14 +75,18 @@ impl Absences {
         Some(work)
     }
 
-    pub fn lasts_long(&mut self, counted: &ToCount, is_told: bool) -> bool {
+    pub fn lasted_long(&mut self, counted: &ToCount) -> bool {
         match self.away.get_mut(&counted.host) {
             Some(absence) if absence.is_counted_by(counted.number) => {
-                *absence = Absence::Long { is_told };
-                is_told
+                *absence = Absence::Long;
+                true
             }
             _ => false,
         }
+    }
+
+    pub fn was_told(&mut self, host: &HostId) {
+        self.told.insert(host.clone());
     }
 }
 

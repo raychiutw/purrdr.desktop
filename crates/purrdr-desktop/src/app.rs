@@ -34,6 +34,7 @@ struct Shell {
     notifier: Rc<dyn Notifier>,
     main: Option<AnyWindowHandle>,
     opens_main: bool,
+    then_opens_settings: bool,
     looked_at: Option<Columns>,
     view: Option<WeakEntity<MainWindow>>,
     settings: Option<AnyWindowHandle>,
@@ -78,6 +79,7 @@ pub fn start_as(
         notifier: notifier.clone(),
         main: None,
         opens_main: false,
+        then_opens_settings: false,
         looked_at: None,
         view: None,
         settings: None,
@@ -145,12 +147,12 @@ fn open_notification(tag: NotificationTag, cx: &mut App) {
     let is_about_host = shell.desktop.read(cx).state().host_of(&tag).is_some();
     let has_main = shell.main.is_some();
     apply(Action::OpenNotification(tag), cx);
-    if !is_about_host || !has_main {
-        come_forward(cx);
-    }
-    if is_about_host {
+    if is_about_host && has_main {
         open_settings(cx);
         cx.activate(true);
+    } else {
+        cx.global_mut::<Shell>().then_opens_settings = is_about_host;
+        come_forward(cx);
     }
 }
 
@@ -625,7 +627,11 @@ fn open_main_window(cx: &mut App) {
             let shell = cx.global_mut::<Shell>();
             shell.main = Some(window.into());
             shell.opens_main = false;
+            let opens_settings = std::mem::take(&mut shell.then_opens_settings);
             show_menus(cx);
+            if opens_settings {
+                open_settings(cx);
+            }
         }),
         Err(error) => {
             eprintln!("Purrdr 開不了視窗:{error}");
@@ -698,7 +704,6 @@ pub fn open_settings(cx: &mut App) {
     };
     cx.open_window(options, move |window, cx| {
         cx.global_mut::<Shell>().settings = Some(window.window_handle());
-        window.activate_window();
         let view = cx.new(|cx| SettingsWindow::new(desktop, window, cx));
         cx.new(|cx| Root::new(view, window, cx))
     })

@@ -294,3 +294,26 @@ fn a_notification_about_a_host_i_removed_changes_nothing() {
     running.apply(Action::OpenNotification(gone));
     assert_eq!(running.state().settings_page, page);
 }
+
+#[test]
+fn a_host_that_answers_again_without_herdr_is_no_longer_offline_and_can_go_offline_again() {
+    let (mut running, office) = two_hosts();
+    tells_offline(&mut running, 1, true);
+    goes_offline(&mut running, &office);
+    running.wait(16 * MINUTE);
+    assert_eq!(told(&running), [OFFICE_OFFLINE]);
+    office.herdr(Herdr::NotRunning);
+    comes_back(&mut running, &office);
+    let stopped = HostStatus::Troubled(HostTrouble::HerdrStopped);
+    assert_eq!(running.state().hosts[1].status, stopped);
+    assert_eq!(told(&running), []);
+
+    goes_offline(&mut running, &office);
+    running.wait(16 * MINUTE);
+    assert_eq!(told(&running), [OFFICE_OFFLINE]);
+    comes_back(&mut running, &office);
+    assert_eq!(told(&running), []);
+    office.herdr(Herdr::Running);
+    running.finish_retries();
+    assert_eq!(told(&running), [OFFICE_BACK]);
+}
