@@ -49,6 +49,7 @@ pub enum Action {
     TurnHostNotifications(HostId, bool),
     TurnNotificationKind(HostId, NotificationKind, bool),
     ShowInMenuBar(bool),
+    LearnAboutTray,
     LookAtMainWindow(Option<Columns>),
     OpenNotification(NotificationTag),
     ToggleSidebar(Columns),
@@ -116,6 +117,7 @@ pub struct State {
     pub appearance: AppearanceChoice,
     pub notifies: bool,
     pub menu_bar_icon_hidden: bool,
+    pub knows_about_tray: bool,
     pub window: Option<WindowPlacement>,
     pub sidebar_width: f32,
     pub settings_page: SettingsPage,
@@ -271,6 +273,7 @@ impl State {
             settings_page: self.settings_page,
             notifies: self.notifies,
             menu_bar_icon_hidden: self.menu_bar_icon_hidden,
+            knows_about_tray: self.knows_about_tray,
             hosts: hosts.shown().iter().map(SavedHost::from).collect(),
             pinned_chats: self.pinned.clone(),
             muted_chats: self.muted.clone(),
@@ -353,6 +356,7 @@ impl Desktop {
             appearance: settings.appearance,
             notifies: settings.notifies,
             menu_bar_icon_hidden: settings.menu_bar_icon_hidden,
+            knows_about_tray: settings.knows_about_tray,
             window: settings.window,
             sidebar_width: sidebar_width(settings.sidebar_width.unwrap_or(DEFAULT_SIDEBAR_WIDTH)),
             settings_page: settings.settings_page,
@@ -485,6 +489,7 @@ impl Desktop {
                 });
             }
             Action::ShowInMenuBar(on) => self.state.menu_bar_icon_hidden = !on,
+            Action::LearnAboutTray => self.state.knows_about_tray = true,
             Action::LookAtMainWindow(columns) => self.state.looked_at = columns,
             Action::OpenNotification(tag) => {
                 if let Some(chat) = tag.chat() {

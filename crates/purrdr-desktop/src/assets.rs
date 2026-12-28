@@ -7,7 +7,17 @@ pub const PAW: &str = "purrdr/paw.svg";
 
 icon_assets!(
     MoreIcons,
-    [BellOff, Contrast, GripVertical, Monitor, Terminal]
+    [
+        BatteryMedium,
+        BellOff,
+        Contrast,
+        GripVertical,
+        Monitor,
+        Power,
+        Terminal,
+        Volume1,
+        Wifi
+    ]
 );
 
 pub struct Assets;

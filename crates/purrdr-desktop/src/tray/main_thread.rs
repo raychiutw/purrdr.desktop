@@ -5,7 +5,7 @@ use std::time::Duration;
 use tray_icon::{TrayIcon, TrayIconBuilder};
 
 use super::drawn::{self, Failure};
-use super::{Tray, TrayEvents, TrayLook};
+use super::{Tray, TrayEvents, TrayLook, TrayPresence};
 
 #[cfg(target_os = "macos")]
 #[path = "macos.rs"]
@@ -58,8 +58,11 @@ impl Tray for SystemTray {
         }
     }
 
-    fn is_there(&self) -> bool {
-        self.placed.borrow().is_some()
+    fn presence(&self) -> TrayPresence {
+        match *self.placed.borrow() {
+            Some(_) => TrayPresence::There,
+            None => TrayPresence::Missing,
+        }
     }
 }
 
