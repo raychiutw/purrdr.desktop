@@ -49,7 +49,9 @@ pub fn told(status: HostStatus) -> Told {
 }
 
 pub fn help(host: &Host) -> Text {
-    match (host.status, host.connections.current().kind) {
+    let used = host.using_instead();
+    let used = used.unwrap_or_else(|| host.connections.current());
+    match (host.status, used.kind) {
         (HostStatus::Connected, ConnectionKind::Relay) => Text::ConnectedThroughRelay,
         (HostStatus::Connected, ConnectionKind::Https) => Text::ConnectedOverHttps,
         (HostStatus::Connected, ConnectionKind::Ssh) => Text::ConnectedOverSsh,

@@ -6,11 +6,11 @@ use gpui_kit::prelude::*;
 use gpui_kit::{Context, Div, Entity, Subscription, Window};
 use purrdr_desktop_core::{Action, Desktop, Host, HostId, HostStatus, Text, Token};
 
-use crate::host_status::{help, told};
+use crate::host_status::told;
 use crate::parts::{
     Words, ask_to_remove, card, left_on_host, note, paragraph, text_button, try_again,
 };
-use crate::{app, connections_page, layout, theme};
+use crate::{app, backup, connections_page, layout, theme};
 
 struct Renaming {
     host: HostId,
@@ -108,9 +108,9 @@ impl HostsPage {
                 .min_w_0()
                 .gap(layout::TIGHT_GAP)
                 .child(paragraph(&host.name))
-                .child(note(words.get(help(host)), cx)),
+                .child(note(&backup::status(host, words), cx)),
         )
-        .when(told.can_retry, |row| {
+        .when(backup::can_retry(host), |row| {
             row.child(try_again(("try-host-again", index), host, words, cx))
         })
         .child(

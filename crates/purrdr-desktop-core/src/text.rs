@@ -1047,6 +1047,70 @@ texts! {
         en: "Drag to change the order, or select a connection's ⋯ button and press {key}-Up or {key}-Down. If you remove the one in use, Purrdr goes to the first one left.",
         zh_hant: "拖拉可以調整順序；也可以移到「⋯」按鈕，按 {key} 加上、下鍵。移除目前使用的那一種時，會改用剩下的第一種。",
     }
+    MethodUsedForNow {
+        en: "Using for Now",
+        zh_hant: "暫時使用中",
+    }
+    MethodChosen {
+        en: "Your Choice",
+        zh_hant: "你選的",
+    }
+    ResumeMethod {
+        en: "Resume",
+        zh_hant: "恢復使用",
+    }
+    MethodRests {
+        en: "Paused for a few minutes. {reason}",
+        zh_hant: "先暫停幾分鐘。{reason}",
+    }
+    MethodPaused {
+        en: "Paused. {reason} When it's fixed, choose Resume from this connection's ⋯ menu.",
+        zh_hant: "已暫停使用。{reason}處理好之後，在這一種的「⋯」選「恢復使用」。",
+    }
+    MethodLeadsElsewhere {
+        en: "A different host answered. If you reinstalled the host, remove this connection, then add it again.",
+        zh_hant: "回應的是另一台主機。如果你重裝過主機，請移除這種連線方式，再新增一次。",
+    }
+    MethodNotSignedIn {
+        en: "This computer can no longer sign in this way. Add this connection again.",
+        zh_hant: "這台電腦已經不能用這種方式登入。請把這種連線方式再新增一次。",
+    }
+    TryOthers {
+        en: "Use another connection when the one in use doesn't work",
+        zh_hant: "連不上時自動改用其他連線方式",
+    }
+    HowTryingOthersWorks {
+        en: "Purrdr tries the others in the order above. It never changes a connection that's working.",
+        zh_hant: "目前使用的那一種連不上時，依上面的順序試其他種。連著的時候不會更換。",
+    }
+    TryRelayToo {
+        en: "The relay service may be used too",
+        zh_hant: "也可以自動改用中繼服務",
+    }
+    RelayHasLimits {
+        en: "This counts toward your relay service's limits, such as messages per day and connected devices.",
+        zh_hant: "會用到中繼服務的額度，例如每天的訊息數，以及同時連線的裝置數。",
+    }
+    UsingInstead {
+        en: "{current} didn't work, so Purrdr is using {name} for now.",
+        zh_hant: "「{current}」連不上，暫時改用「{name}」。",
+    }
+    WhenItGoesBack {
+        en: "Your choice hasn't changed. Purrdr tries it first the next time it has to connect.",
+        zh_hant: "你選的連線方式沒有變。下次需要重新連線時，會先試你選的那一種。",
+    }
+    SwitchBack {
+        en: "Switch Back",
+        zh_hant: "切回",
+    }
+    SwitchBackTo {
+        en: "Switch back to {name}",
+        zh_hant: "切回「{name}」",
+    }
+    NothingWorks {
+        en: "None of the connections work right now. The list of connections says why. Purrdr keeps trying the ones that aren't paused, waiting longer each time.",
+        zh_hant: "現在每一種連線方式都連不上，原因寫在連線方式的清單裡。沒有暫停的會自動再試，間隔會慢慢拉長。",
+    }
     ConnectionsNotSaved {
         en: "This change couldn't be saved, so the connections stay as they were. Make sure this computer has free disk space, then try again.",
         zh_hant: "這次的更改沒有存起來，所以連線方式維持原樣。請確認這台電腦還有儲存空間，再試一次。",
