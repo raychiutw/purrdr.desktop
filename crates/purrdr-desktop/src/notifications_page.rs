@@ -37,7 +37,9 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
                 .p_0()
                 .child(notify)
                 .child(divider(cx))
-                .child(sound(state, words, cx)),
+                .child(sound(state, words, cx))
+                .child(divider(cx))
+                .child(with_message(state, words, cx)),
         )
         .when(!state.hosts.is_empty(), |page| {
             let hosts = state.hosts.iter().enumerate();
@@ -96,6 +98,24 @@ fn sound(state: &State, words: &Words, cx: &App) -> Div {
     );
     let sound = sound.small().disabled(!can_choose);
     choice(Text::NotificationSound, told, sound, words, cx).when(!can_choose, |row| {
+        row.text_color(cx.theme().muted_foreground)
+    })
+}
+
+fn with_message(state: &State, words: &Words, cx: &App) -> Div {
+    let with_message = switch(
+        "notify-with-message",
+        Text::ShowMessageInNotifications,
+        state.notifies_with_message,
+        Action::ShowMessageInNotifications,
+        words,
+    );
+    let with_message = with_message.small().disabled(!state.notifies);
+    let (name, told) = (
+        Text::ShowMessageInNotifications,
+        Text::HowMessagesInNotificationsWork,
+    );
+    choice(name, told, with_message, words, cx).when(!state.notifies, |row| {
         row.text_color(cx.theme().muted_foreground)
     })
 }

@@ -15,6 +15,7 @@ mod language;
 mod login_item;
 mod markdown;
 mod message;
+mod message_start;
 mod notifications;
 mod only_one;
 mod outbox;
