@@ -115,7 +115,7 @@ GNOME 本身沒有系統匣,要靠 [AppIndicator 擴充功能][g-ext]。
 
 - macOS 用同樣的 Apple event 模擬登入啟動,GPUI 的 `run` 回呼裡讀得到,也沒有打開視窗。【執行】真的登出再登入【未確認】。
 - `auto-launch` 在 macOS 把「需要使用者同意」也回報成沒有啟用。要分辨時用它底下的 `smappservice-rs` 讀狀態。【原始碼】
-- `auto-launch` 在 Linux 不看 `XDG_CONFIG_HOME`,固定寫 `~/.config`。【原始碼】
+- `auto-launch` 在 Linux 不看 `XDG_CONFIG_HOME`,固定寫 `~/.config`。桌面讀的是另一個位置,所以改過這個變數時不能開啟:移除剛寫入的檔案,說明沒有開啟。【原始碼】
 - `auto-launch` 在 Linux 只看檔案在不在。使用者在桌面環境停用時,檔案還在,只多一行 `Hidden=true` 或 `X-GNOME-Autostart-enabled=false`,要自己讀。【原始碼】
 - 每個 bundle id 只有一個登入項目,指向最近一次查詢或登記的那一份程式。光是查詢狀態就會改掉它指的位置。【執行】(#69,看 `backgroundtaskmanagementd` 的紀錄)
 - 從 `.dmg` 直接執行時,系統照樣接受登記並回報已啟用,項目指到 `/Volumes/…`,退出映像檔後就找不到。【執行】
