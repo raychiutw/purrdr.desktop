@@ -11,6 +11,7 @@ mod highlight;
 mod host_book;
 mod hosts;
 mod language;
+mod login_item;
 mod markdown;
 mod message;
 mod notifications;
@@ -52,6 +53,7 @@ pub use hosts::{
     PairingFailure, VerificationCode,
 };
 pub use language::{Language, LanguageChoice};
+pub use login_item::LoginItemStatus;
 pub use message::{
     Code, Notice, Row, RowContent, RowId, StepResult, Steps, ToolStep, UserSaid, images,
 };

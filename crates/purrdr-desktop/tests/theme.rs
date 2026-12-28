@@ -4,9 +4,9 @@ use std::rc::Rc;
 
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{Hsla, Rgba, TestAppContext};
-use purrdr_desktop::{System, start_as};
+use purrdr_desktop::{Opening, System, start_as};
 use purrdr_desktop_core::{Action, AppearanceChoice, Color, Desktop, Palette, PaletteMode, Token};
-use support::{Notices, TrayArea};
+use support::{Notices, Startup, TrayArea};
 
 fn start_with(appearance: AppearanceChoice, cx: &mut TestAppContext) {
     let mut desktop = Desktop::open(
@@ -16,7 +16,8 @@ fn start_with(appearance: AppearanceChoice, cx: &mut TestAppContext) {
     );
     desktop.apply(Action::ChooseAppearance(appearance));
     let (notices, tray) = (Rc::new(Notices::default()), Rc::new(TrayArea::default()));
-    cx.update(|cx| start_as(System::CURRENT, desktop, notices, tray, cx));
+    let (system, startup) = (System::CURRENT, Rc::new(Startup::default()));
+    cx.update(|cx| start_as(system, Opening::ByHand, desktop, notices, tray, startup, cx));
 }
 
 fn same_paint(shown: Hsla, expected: Color) -> bool {

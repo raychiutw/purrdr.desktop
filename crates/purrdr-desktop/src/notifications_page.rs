@@ -8,7 +8,7 @@ use purrdr_desktop_core::{Action, Host, NotificationKind, State, Text, Token};
 
 use crate::parts::{Words, card, heading, set_apart, small_note};
 use crate::permission_note::permission_note;
-use crate::system::habits;
+use crate::system::{System, habits, running};
 use crate::tray_note::tray_note;
 use crate::{app, layout, theme};
 
@@ -38,7 +38,29 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
                 hosts.map(|(index, host)| about_host(index, host, state.notifies, words, cx)),
             )
         })
-        .when(habits(cx).can_hide_tray_icon, |page| {
+        .child(section(Text::InBackground, words))
+        .child(in_background(state, words, cx))
+}
+
+fn in_background(state: &State, words: &Words, cx: &App) -> Div {
+    let name = match running(cx) {
+        System::Mac => Text::OpenAtLoginOnMac,
+        System::Windows | System::Linux => Text::OpenAtLogin,
+    };
+    let open = Switch::new("open-at-login")
+        .checked(state.login_item.is_on())
+        .accessibility_label(words.get(name))
+        .on_change(|is_on, _, cx| app::open_at_login(*is_on, cx));
+    let told = match running(cx) {
+        System::Mac => Text::StartsInMenuBar,
+        System::Windows | System::Linux if app::quits_when_closed(cx) => Text::StartsWithWindow,
+        System::Windows | System::Linux => Text::StartsInTray,
+    };
+    let told = state.login_item.trouble().unwrap_or(told);
+    card(cx)
+        .p_0()
+        .child(choice(name, told, open, words, cx))
+        .when(habits(cx).can_hide_tray_icon, |card| {
             let show = switch(
                 "show-in-menu-bar",
                 Text::ShowInMenuBar,
@@ -47,8 +69,13 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
                 words,
             );
             let show = choice(Text::ShowInMenuBar, Text::StillInTheDock, show, words, cx);
-            page.child(section(Text::InBackground, words))
-                .child(card(cx).p_0().child(show))
+            card.child(
+                div()
+                    .mx(layout::WIDE_GAP)
+                    .border_t_1()
+                    .border_color(cx.theme().border),
+            )
+            .child(show)
         })
 }
 

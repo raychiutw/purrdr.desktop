@@ -28,10 +28,10 @@ use crate::terminal::TerminalPlace;
 use crate::{
     AddingHost, AppearanceChoice, Chat, ChatKey, ChatStatus, ChatTerminal, Columns, Composer,
     ConversationPhase, Host, HostId, HostStatus, Language, LanguageChoice, LeftOnHost,
-    LookElsewhere, Notification, NotificationKind, NotificationPermission, NotificationTag,
-    OutgoingId, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey, RequestNotice,
-    RowId, Services, SettingsPage, SettingsTrouble, Step, TerminalSize, TerminalStatus, Text,
-    ThisComputer, Typed, Update, Updates, WindowPlacement,
+    LoginItemStatus, LookElsewhere, Notification, NotificationKind, NotificationPermission,
+    NotificationTag, OutgoingId, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey,
+    RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step, TerminalSize,
+    TerminalStatus, Text, ThisComputer, Typed, Update, Updates, WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -47,6 +47,7 @@ pub enum Action {
     ShowSettingsPage(SettingsPage),
     TurnNotifications(bool),
     LearnNotificationPermission(NotificationPermission),
+    LearnLoginItem(LoginItemStatus),
     TurnHostNotifications(HostId, bool),
     TurnNotificationKind(HostId, NotificationKind, bool),
     ShowInMenuBar(bool),
@@ -118,6 +119,7 @@ pub struct State {
     pub appearance: AppearanceChoice,
     pub notifies: bool,
     pub notification_permission: NotificationPermission,
+    pub login_item: LoginItemStatus,
     pub menu_bar_icon_hidden: bool,
     pub knows_about_tray: bool,
     pub window: Option<WindowPlacement>,
@@ -366,6 +368,7 @@ impl Desktop {
             appearance: settings.appearance,
             notifies: settings.notifies,
             notification_permission: NotificationPermission::default(),
+            login_item: LoginItemStatus::default(),
             menu_bar_icon_hidden: settings.menu_bar_icon_hidden,
             knows_about_tray: settings.knows_about_tray,
             window: settings.window,
@@ -497,6 +500,7 @@ impl Desktop {
             Action::LearnNotificationPermission(permission) => {
                 self.state.notification_permission = permission;
             }
+            Action::LearnLoginItem(status) => self.state.login_item.learn(status),
             Action::TurnHostNotifications(host, is_on) => {
                 self.hosts
                     .change_notifications(&host, |notifications| notifications.turn(is_on));

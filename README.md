@@ -76,20 +76,23 @@ sudo apt install ./Purrdr-*-linux-x64.deb
 
 ## 移除
 
-**移除程式不會刪掉設定和主機的登入資料。** 不想留下的話,先做第一步:
+**移除程式不會刪掉設定和主機的登入資料。** 不想留下的話,先做前兩步:
 
 1. 打開 Purrdr 的「設定 > 主機」,按每台主機的「移除…」。這會刪掉這台電腦上的登入資料,也會請主機把這台電腦從清單拿掉。
-2. 結束 Purrdr,再移除程式:
+2. 開過「登入時自動啟動」(macOS 是「在登入時打開」)的話,先在「設定 > 通知」關閉。
+3. 結束 Purrdr,再移除程式:
    - macOS:把「應用程式」裡的 `Purrdr` 丟到垃圾桶。
    - Windows:「設定 > 應用程式 > 已安裝的應用程式」,找到 `Purrdr`,按「解除安裝」。
    - Linux:`sudo apt remove purrdr-desktop`
-3. 想連設定也刪掉,就刪除這個資料夾:
+4. 想連設定也刪掉,就刪除這個資料夾:
 
 | 系統 | 設定的資料夾 |
 |---|---|
 | macOS | `~/Library/Application Support/purrdr-desktop` |
 | Windows | `%APPDATA%\purrdr-desktop` |
 | Linux | `~/.config/purrdr-desktop` |
+
+Linux 先移除了程式才想到登入時自動啟動的話,刪除 `~/.config/autostart/Purrdr.desktop`。Windows 解除安裝時會一併移除;macOS 可以在「系統設定 > 一般 > 登入項目」移除。
 
 已經先移除程式的話:重新安裝再做第一步最簡單。也可以自己刪除系統密碼儲存區裡名稱有 `purrdr-desktop` 的項目(macOS「鑰匙圈存取」、Windows「認證管理員 > Windows 認證」、Ubuntu「密碼和金鑰」),再到主機執行 `purrdr devices` 找到這台電腦,用 `purrdr revoke` 加上它的 ID 移除。
 

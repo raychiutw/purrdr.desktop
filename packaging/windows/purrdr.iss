@@ -41,6 +41,8 @@ Source: "{#Picture}"; DestDir: "{app}"; DestName: "purrdr.png"; Flags: ignorever
 
 [Registry]
 Root: HKCU; Subkey: "Software\Classes\AppUserModelId\com.raychiu.purrdr.desktop"; Flags: dontcreatekey uninsdeletekey
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Purrdr"; Flags: dontcreatekey uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueType: none; ValueName: "Purrdr"; Flags: dontcreatekey uninsdeletevalue
 
 [Icons]
 Name: "{autoprograms}\Purrdr"; Filename: "{app}\{#Program}"

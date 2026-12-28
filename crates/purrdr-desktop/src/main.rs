@@ -1,7 +1,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 use gpui_kit::application;
-use purrdr_desktop::{Assets, listen_for_opening, reopen, start, system_message};
+use purrdr_desktop::{Assets, Opening, listen_for_opening, reopen, start, system_message};
 use purrdr_desktop_core::{AlreadyOpen, Desktop, LanguageChoice, OnlyOne, Services, Text};
 
 fn main() {
@@ -30,11 +30,14 @@ fn main() {
     let app = application().with_assets(Assets);
     app.on_reopen(reopen);
     app.run(move |cx| {
-        start(desktop, cx);
+        let opening = Opening::of_this_run();
+        start(opening, desktop, cx);
         if let Some(opened_again) = opened_again {
             listen_for_opening(opened_again, cx);
         }
-        cx.activate(true);
+        if opening == Opening::ByHand {
+            cx.activate(true);
+        }
     });
     drop(only_one);
 }
