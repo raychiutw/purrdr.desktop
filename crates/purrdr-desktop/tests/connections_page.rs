@@ -3,7 +3,7 @@ mod support;
 use std::fs;
 
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{AnyWindowHandle, ScrollDelta, TestAppContext, point};
+use gpui_kit::{AnyWindowHandle, TestAppContext};
 use purrdr_desktop_core::Connections;
 use purrdr_desktop_testing::{Certificate, Computer};
 use support::{Screen, add_host};
@@ -47,22 +47,10 @@ fn open_connections(screen: &mut Screen) -> AnyWindowHandle {
     settings
 }
 
-fn click_add(screen: &mut Screen, settings: AnyWindowHandle) {
-    screen.step(settings, |window, cx| {
-        let delta = ScrollDelta::Lines(point(0., -100.));
-        window.scroll("connections", delta, cx);
-    });
-    screen.click(settings, "add-connection");
-    screen.step(settings, |window, cx| {
-        let delta = ScrollDelta::Lines(point(0., 100.));
-        window.scroll("connections", delta, cx);
-    });
-}
-
 fn add_over_https(screen: &mut Screen, address: &str) {
     let main = screen.main;
     let settings = screen.other_window().expect("設定視窗");
-    click_add(screen, settings);
+    screen.click(settings, "add-connection");
     screen.step(main, |window, _| window.activate_window());
     screen.click(main, "enter-address");
     let main_types = |screen: &mut Screen, field: &'static str, text: &str| {
@@ -91,7 +79,7 @@ fn with_four<'a>(cx: &'a mut TestAppContext) -> (Screen<'a>, AnyWindowHandle) {
     add_over_https(&mut screen, "192.0.2.20:47821");
     add_over_https(&mut screen, "studio.example");
     screen.computer.ssh().leads_to("me@studio.example", &studio);
-    click_add(&mut screen, settings);
+    screen.click(settings, "add-connection");
     screen.click(main, "use-ssh");
     screen.click(main, "ssh-destination");
     screen.cx.simulate_input(main, "me@studio.example");

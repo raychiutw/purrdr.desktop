@@ -105,8 +105,8 @@ pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
         .gap(layout::GUIDE_GAP)
         .child(
             text_button("leave-connections", theme::color(Token::AccentText, cx), cx)
-                .icon(MoreIcons::ChevronLeft)
-                .label(words.get(Text::Hosts))
+                .icon(IconName::ChevronLeft)
+                .label(words.get(Text::Back))
                 .accessibility_label(words.get(Text::BackToHosts))
                 .on_click(|_, _, cx| app::apply_later(Action::LeaveConnections, cx)),
         )
@@ -129,7 +129,22 @@ pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
             v_flex()
                 .w_full()
                 .gap(layout::GAP)
-                .child(heading(words.get(Text::Connections), layout::BODY_TEXT))
+                .child(
+                    h_flex()
+                        .w_full()
+                        .justify_between()
+                        .gap(layout::GAP)
+                        .child(heading(words.get(Text::Connections), layout::BODY_TEXT))
+                        .child(
+                            Button::new("add-connection")
+                                .secondary()
+                                .small()
+                                .icon(IconName::Plus)
+                                .label(words.get(Text::AddConnection))
+                                .disabled(!is_settled)
+                                .on_click(move |_, _, cx| app::add_connection(id.clone(), cx)),
+                        ),
+                )
                 .child(
                     card(cx).p_0().child(
                         v_flex()
@@ -160,14 +175,6 @@ pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
                     let how = words.get(Text::HowToOrder).replace("{key}", key);
                     list.child(note(&how, cx))
                 }),
-        )
-        .child(
-            Button::new("add-connection")
-                .secondary()
-                .icon(IconName::Plus)
-                .label(words.get(Text::AddConnection))
-                .disabled(!is_settled)
-                .on_click(move |_, _, cx| app::add_connection(id.clone(), cx)),
         )
         .children(left.map(|left| left_on_host(left, words, cx)))
 }
