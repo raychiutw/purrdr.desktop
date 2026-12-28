@@ -18,8 +18,8 @@ use purrdr_desktop_core::{
 use crate::host_status::{help, method, told};
 use crate::keys::{MoveDown, MoveUp};
 use crate::parts::{
-    Words, ask_to_remove, bordered_card, card, heading, left_on_host, note, paragraph, text_button,
-    try_again, warning,
+    Words, ask_to_remove, bordered_card, card, heading, left_on_host, note, paragraph, set_apart,
+    text_button, try_again, warning,
 };
 use crate::system::habits;
 use crate::{app, backup, layout, theme};
@@ -113,7 +113,10 @@ pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
             v_flex()
                 .w_full()
                 .gap(layout::TIGHT_GAP)
-                .child(heading(&host.name, layout::TITLE_TEXT))
+                .child(set_apart(
+                    "host-name",
+                    heading(&host.name, layout::TITLE_TEXT),
+                ))
                 .child(
                     h_flex()
                         .w_full()
@@ -208,6 +211,7 @@ impl Row<'_> {
         let connections = &self.host.connections;
         let shown = self.method();
         let (kind, name) = names(connections, self.place, words);
+        let address = shown.address.as_deref();
         let is_current = connections.current().id == shown.id;
         let instead = host_uses(self.host, shown);
         let state = match (is_current, instead) {
@@ -265,7 +269,7 @@ impl Row<'_> {
                     .min_w_0()
                     .gap(layout::TIGHT_GAP)
                     .child(paragraph(&kind))
-                    .children(shown.address.as_deref().map(|address| note(address, cx)))
+                    .children(address.map(|address| set_apart("address", note(address, cx))))
                     .children(shown.removal.map(|removal| match removal {
                         Removal::UnderWay => {
                             note(words.get(Text::RemovingHost), cx).into_any_element()

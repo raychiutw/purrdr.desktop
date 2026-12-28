@@ -10,6 +10,7 @@ use gpui_kit::{
 use purrdr_desktop::{System, start_as};
 use purrdr_desktop_core::{Action, Desktop};
 use purrdr_desktop_testing::Computer;
+use serde_json::Value;
 
 pub const ADD_HOST: &str = add_host_keys(System::CURRENT);
 pub const fn add_host_keys(system: System) -> &'static str {
@@ -208,6 +209,26 @@ impl<'a> Screen<'a> {
         self.step(window, |window, _| {
             window.try_find_by_label(label).is_some()
         })
+    }
+
+    pub fn read_by_screen_reader(&mut self, window: AnyWindowHandle) -> Vec<String> {
+        VisualTestContext::from_window(window, self.cx).simulate_accessibility_activation();
+        let tree = self.step(window, |window, _| window.debug_a11y_tree_json());
+        let tree: Value = serde_json::from_str(&tree.expect("無障礙樹")).expect("無障礙樹");
+        let mut labels = Vec::new();
+        let mut waiting = vec![&tree["root"]];
+        while let Some(id) = waiting.pop() {
+            let node = &tree["nodes"][id.as_str().expect("節點編號")];
+            labels.extend(node["aria"]["label"].as_str().map(str::to_owned));
+            let children = node["children"].as_array().into_iter().flatten();
+            waiting.extend(children.rev());
+        }
+        labels
+    }
+
+    pub fn times_read(&mut self, window: AnyWindowHandle, wanted: &str) -> usize {
+        let read = self.read_by_screen_reader(window);
+        read.iter().filter(|label| *label == wanted).count()
     }
 
     fn menu_item(&mut self, wanted: &str) -> Option<(Box<dyn gpui_kit::Action>, bool)> {
