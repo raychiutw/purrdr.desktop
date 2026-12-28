@@ -1,5 +1,7 @@
 mod support;
 
+use std::slice::from_ref;
+
 use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext};
 use purrdr_desktop::System;
 use purrdr_desktop_core::NotificationTag;
@@ -186,4 +188,52 @@ fn notifications_can_be_turned_on_with_the_keyboard(cx: &mut TestAppContext) {
     assert_eq!(screen.find(settings, "notify").focused(), Some(true));
     strike(&mut screen, "space");
     assert!(screen.saved().state().notifies);
+}
+
+#[gpui_kit::test]
+fn an_answered_request_is_withdrawn_from_the_system_once(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    asks(&mut screen, "a", "t2");
+    let tag = screen.notices.shown()[0].tag.clone();
+    assert_eq!(screen.notices.withdrawn(), []);
+    let requests = screen.computer.host.agent_requests();
+    requests.closes("a", "answered");
+    screen.settle();
+    assert_eq!(screen.notices.withdrawn(), from_ref(&tag));
+    screen.computer.finish_retries();
+    screen.settle();
+    assert_eq!(screen.notices.withdrawn(), [tag]);
+}
+
+#[gpui_kit::test]
+fn a_clicked_notification_is_withdrawn_and_the_others_stay(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    send_back(&mut screen);
+    asks(&mut screen, "a", "t1");
+    asks(&mut screen, "b", "t2");
+    let [refunds, notes] = &screen.notices.shown()[..] else {
+        panic!("兩則通知");
+    };
+    screen.notices.click(&notes.tag);
+    screen.settle();
+    assert_eq!(title(&mut screen), "Release notes");
+    assert_eq!(screen.notices.withdrawn(), from_ref(&notes.tag));
+    let settings = open_page(&mut screen);
+    screen.click(settings, "notify");
+    assert_eq!(
+        screen.notices.withdrawn(),
+        [notes.tag.clone(), refunds.tag.clone()]
+    );
+}
+
+#[gpui_kit::test]
+fn coming_back_to_the_main_window_withdraws_the_open_chat(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    send_back(&mut screen);
+    asks(&mut screen, "a", "t1");
+    let tag = screen.notices.shown()[0].tag.clone();
+    assert_eq!(screen.notices.withdrawn(), []);
+    let main = screen.main;
+    bring_forward(&mut screen, main);
+    assert_eq!(screen.notices.withdrawn(), [tag]);
 }

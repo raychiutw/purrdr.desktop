@@ -2,15 +2,15 @@ use block2::{DynBlock, RcBlock};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{Bool, NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{AnyThread as _, DefinedClass as _, define_class, msg_send};
-use objc2_foundation::{NSBundle, NSError, NSString};
+use objc2_foundation::{NSArray, NSBundle, NSError, NSString};
 use objc2_user_notifications::{
     UNAuthorizationOptions, UNMutableNotificationContent, UNNotification,
     UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse,
     UNUserNotificationCenter, UNUserNotificationCenterDelegate,
 };
-use purrdr_desktop_core::Notification;
+use purrdr_desktop_core::{Notification, NotificationTag};
 
-use super::{Clicks, Errand, not_sent};
+use super::{Clicks, Errand, went_wrong};
 
 pub fn listen(clicks: Clicks) -> Option<impl FnMut(Errand) + Send + 'static> {
     NSBundle::mainBundle().bundleIdentifier()?;
@@ -32,6 +32,7 @@ fn run(errand: Errand) {
             );
         }
         Errand::Show(notification) => show(&center, &notification),
+        Errand::Withdraw(tag) => withdraw(&center, &tag),
     }
 }
 
@@ -48,9 +49,15 @@ fn show(center: &UNUserNotificationCenter, notification: &Notification) {
     center.addNotificationRequest_withCompletionHandler(&request, Some(&sent));
 }
 
+fn withdraw(center: &UNUserNotificationCenter, tag: &NotificationTag) {
+    let tags = NSArray::from_retained_slice(&[NSString::from_str(tag.as_str())]);
+    center.removePendingNotificationRequestsWithIdentifiers(&tags);
+    center.removeDeliveredNotificationsWithIdentifiers(&tags);
+}
+
 fn report(error: *mut NSError) {
     if let Some(error) = unsafe { error.as_ref() } {
-        not_sent(&error.localizedDescription());
+        went_wrong(&error.localizedDescription());
     }
 }
 

@@ -937,6 +937,11 @@ impl Desktop {
     fn heard(&mut self, host: &HostId, heard: Heard, was: Option<(ChatKey, relay::ChatStatus)>) {
         match heard {
             Heard::Status(work) => {
+                let is_connected = self.hosts.is_connected(host);
+                self.requests.follow_line(host, is_connected);
+                if !is_connected {
+                    self.notifications.line_broke(host);
+                }
                 self.runner.start(work);
                 self.show_chats();
                 let chats = self.outboxes.keys().filter(|chat| chat.host == *host);
@@ -1048,6 +1053,7 @@ impl Desktop {
 
     fn open_chat(&mut self, chat: ChatKey) {
         if self.hosts.has(chat.host()) {
+            self.notifications.take_back(&chat);
             self.select(chat);
             self.state.sidebar_in_front = false;
         }

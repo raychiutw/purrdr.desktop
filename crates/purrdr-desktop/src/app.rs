@@ -186,6 +186,15 @@ fn notify(shown: &State, state: &State, notifier: &dyn Notifier) {
     for told in state.notifications().iter().filter(is_new) {
         notifier.show(told);
     }
+    for gone in shown.notifications() {
+        if state
+            .notifications()
+            .iter()
+            .all(|told| told.tag != gone.tag)
+        {
+            notifier.withdraw(&gone.tag);
+        }
+    }
 }
 
 pub fn apply(action: Action, cx: &mut App) {

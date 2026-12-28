@@ -20,6 +20,7 @@ pub trait Notifier {
     fn listen(&self, clicks: Clicks);
     fn ask_permission(&self);
     fn show(&self, notification: &Notification);
+    fn withdraw(&self, tag: &NotificationTag);
 }
 
 #[derive(Clone)]
@@ -39,6 +40,7 @@ impl Clicks {
 enum Errand {
     AskPermission,
     Show(Notification),
+    Withdraw(NotificationTag),
 }
 
 #[derive(Default)]
@@ -72,7 +74,7 @@ impl Notifier for SystemNotifier {
         });
         match worker {
             Ok(_) => drop(self.errands.set(errands)),
-            Err(error) => not_sent(&error),
+            Err(error) => went_wrong(&error),
         }
     }
 
@@ -83,8 +85,12 @@ impl Notifier for SystemNotifier {
     fn show(&self, notification: &Notification) {
         self.send(Errand::Show(notification.clone()));
     }
+
+    fn withdraw(&self, tag: &NotificationTag) {
+        self.send(Errand::Withdraw(tag.clone()));
+    }
 }
 
-fn not_sent(error: &dyn std::fmt::Display) {
-    eprintln!("Purrdr 送不出系統通知:{error}");
+fn went_wrong(error: &dyn std::fmt::Display) {
+    eprintln!("Purrdr 送不出或收不回系統通知:{error}");
 }
