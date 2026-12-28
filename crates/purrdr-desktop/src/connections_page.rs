@@ -145,6 +145,9 @@ pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
                                 .on_click(move |_, _, cx| app::add_connection(id.clone(), cx)),
                         ),
                 )
+                .when(not_saved, |list| {
+                    list.child(warning(words.get(Text::ConnectionsNotSaved), cx))
+                })
                 .child(
                     card(cx).p_0().child(
                         v_flex()
@@ -163,9 +166,6 @@ pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
                             })),
                     ),
                 )
-                .when(not_saved, |list| {
-                    list.child(warning(words.get(Text::ConnectionsNotSaved), cx))
-                })
                 .when(methods.len() > 1, |list| {
                     let key = if habits(cx).option_types_symbols {
                         "Option"
