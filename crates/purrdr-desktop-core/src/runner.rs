@@ -7,6 +7,7 @@ use tokio::time::sleep;
 
 use crate::adding::{Paired, ToPair};
 use crate::cause::Cause;
+use crate::connections::SignInKey;
 use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Event, Reporter};
 use crate::terminal_session::Attachment;
@@ -17,8 +18,8 @@ use crate::{ChatKey, HostId, OutgoingId, Services};
 pub(crate) enum Work {
     Watch(ToWatch, Held),
     Errand(Box<HostErrand>, Held),
-    Remove(HostId),
-    Pair(ToPair, Vec<HostId>),
+    Remove(SignInKey),
+    Pair(ToPair, Vec<SignInKey>),
     TakeBack(Paired),
     Terminal(Attachment),
     Later(Duration, RequestNews),
@@ -66,7 +67,7 @@ impl Runner {
         match work {
             Work::Watch(to_watch, held) => self.spawn(held.run(reach.watch(to_watch, reporter))),
             Work::Errand(errand, held) => self.spawn(held.run(errand.run(reporter))),
-            Work::Remove(host) => self.spawn(reach.remove(host, reporter)),
+            Work::Remove(key) => self.spawn(reach.remove(key, reporter)),
             Work::Pair(to_pair, known) => self.spawn(reach.pair(to_pair, known, reporter)),
             Work::TakeBack(paired) => self.spawn(reach.take_back(paired, reporter)),
             Work::Terminal(attachment) => self.spawn(attachment.run(reporter)),

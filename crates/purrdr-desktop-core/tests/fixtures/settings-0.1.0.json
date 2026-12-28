@@ -1,0 +1,29 @@
+{
+  "language": "system",
+  "appearance": "system",
+  "window": null,
+  "sidebar_width": 290.0,
+  "sidebar_hidden": false,
+  "settings_page": "general",
+  "hosts": [
+    {
+      "id": "c57417d8-636c-4cdd-9985-06645f814fee",
+      "name": "Studio Mac"
+    },
+    {
+      "id": "c241c274-be48-4395-9521-90dbb68150ed",
+      "name": "Office PC"
+    }
+  ],
+  "pinned_chats": [
+    {
+      "host": "c57417d8-636c-4cdd-9985-06645f814fee",
+      "tab": "t1"
+    }
+  ],
+  "open_chat": {
+    "host": "c57417d8-636c-4cdd-9985-06645f814fee",
+    "tab": "t2"
+  },
+  "place": null
+}

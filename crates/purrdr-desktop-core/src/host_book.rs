@@ -6,13 +6,12 @@ use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 use crate::cause::Cause;
 use crate::chats::keep_last_messages;
+use crate::connections::{Connections, Left, SignInKey};
 use crate::conversation::Change;
 use crate::requests::Abilities;
 use crate::runner::{Errand, Hold, HostErrand, Work};
-use crate::secrets::SecretStoreFailed;
-use crate::services::StillOnHost;
 use crate::watch::{News, SignedOut, Standing, ToRead, ToWatch};
-use crate::{Blocked, ChatKey, Host, HostId, HostStatus, HostTrouble};
+use crate::{Blocked, ChatKey, Host, HostId, HostServiceId, HostStatus, HostTrouble};
 
 #[derive(Default)]
 pub(crate) struct Hosts {
@@ -23,6 +22,8 @@ pub(crate) struct Hosts {
 struct Kept {
     id: HostId,
     name: String,
+    connections: Connections,
+    service: Option<HostServiceId>,
     chats: Option<Vec<relay::Chat>>,
     abilities: Option<Abilities>,
     reading: Option<ConversationId>,
@@ -72,6 +73,8 @@ pub(crate) struct Access<'a> {
     pub chat: &'a relay::Chat,
 }
 
+pub(crate) struct NotKept;
+
 pub(crate) enum Heard {
     Status,
     Chats,
@@ -88,11 +91,21 @@ impl Hosts {
         self.host(host).is_some()
     }
 
-    pub fn add(&mut self, id: HostId, name: String) -> Work {
-        let (watching, work) = self.watch(&id, None, Waiting::First);
+    pub fn add(&mut self, host: Host) -> Work {
+        let Host {
+            id,
+            name,
+            connections,
+            service,
+            ..
+        } = host;
+        let key = connections.key(&id);
+        let (watching, work) = self.watch(key, None, Waiting::First);
         self.kept.push(Kept {
             id,
             name,
+            connections,
+            service,
             chats: None,
             abilities: None,
             reading: None,
@@ -109,10 +122,18 @@ impl Hosts {
         }
     }
 
-    pub fn sign_in_again(&mut self, host: &HostId) -> Option<Work> {
-        self.watch_again(host, Waiting::First, |host| {
-            !matches!(host.stage, Stage::Leaving)
-        })
+    pub fn sign_in_again(&mut self, key: &SignInKey) -> Result<Option<Work>, NotKept> {
+        let host = self.host_mut(&key.host).ok_or(NotKept)?;
+        if matches!(host.stage, Stage::Leaving) || !host.connections.keep(&key.connection) {
+            return Err(NotKept);
+        }
+        if matches!(host.stage, Stage::NotRemoved) {
+            host.connections.switch_to(&key.connection);
+        }
+        if host.connections.current().id != key.connection {
+            return Ok(None);
+        }
+        Ok(self.watch_again(&key.host, Waiting::First, |_| true))
     }
 
     pub fn try_again(&mut self, host: &HostId) -> Option<Work> {
@@ -126,7 +147,7 @@ impl Hosts {
         })
     }
 
-    pub fn remove(&mut self, id: &HostId) -> Option<Work> {
+    pub fn remove(&mut self, id: &HostId) -> Option<Vec<Work>> {
         self.generation += 1;
         let batch = self.generation;
         let host = self.host_mut(id)?;
@@ -136,20 +157,51 @@ impl Hosts {
         host.stage = Stage::Leaving;
         host.batch = batch;
         host.errands = Hold::new();
-        Some(Work::Remove(id.clone()))
+        let connections = host.connections.remove_all().into_iter();
+        let work = connections.map(|connection| {
+            Work::Remove(SignInKey {
+                host: id.clone(),
+                connection,
+            })
+        });
+        Some(work.collect())
     }
 
-    pub fn removed(
-        &mut self,
-        id: &HostId,
-        result: &Result<StillOnHost, SecretStoreFailed>,
-    ) -> Option<Host> {
-        let index = self.kept.iter().position(|kept| kept.id == *id)?;
-        if result.is_err() {
-            self.kept[index].stage = Stage::NotRemoved;
-            return None;
+    pub fn is_last_connection(&self, key: &SignInKey) -> bool {
+        let host = self.host(&key.host);
+        host.is_some_and(|host| host.connections.is_last(&key.connection))
+    }
+
+    pub fn remove_connection(&mut self, key: &SignInKey) -> Vec<Work> {
+        let Some(host) = self.host_mut(&key.host) else {
+            return Vec::new();
+        };
+        if host.watching().is_none() {
+            return Vec::new();
         }
-        Some(self.kept.remove(index).shown())
+        let was = host.key();
+        if !host.connections.remove(&key.connection) {
+            return Vec::new();
+        }
+        let has_moved = host.key() != was;
+        let watch = has_moved.then(|| self.watch_again(&key.host, Waiting::First, |_| true));
+        let mut work = vec![Work::Remove(key.clone())];
+        work.extend(watch.flatten());
+        work
+    }
+
+    pub fn removed(&mut self, key: &SignInKey, is_erased: bool) -> Option<Host> {
+        let index = self.kept.iter().position(|kept| kept.id == key.host)?;
+        let host = &mut self.kept[index];
+        if !is_erased {
+            host.connections.not_erased(&key.connection);
+        } else if host.connections.erased(&key.connection) == Left::Nothing {
+            return Some(self.kept.remove(index).shown());
+        }
+        if matches!(host.stage, Stage::Leaving) && !host.connections.is_removing() {
+            host.stage = Stage::NotRemoved;
+        }
+        None
     }
 
     pub fn heard(&mut self, id: &HostId, generation: u64, news: News) -> Option<Heard> {
@@ -166,7 +218,9 @@ impl Hosts {
                 connection,
                 read_only,
                 abilities,
+                service,
             } => {
+                host.service = service.or(host.service.take());
                 host.abilities = Some(abilities);
                 watching.read_only = read_only;
                 watching.link = Link::Listing(connection, watching.link.waiting());
@@ -297,21 +351,22 @@ impl Hosts {
             return None;
         }
         let reading = self.kept[index].reading.clone();
-        let (watching, work) = self.watch(id, reading, waiting);
+        let key = self.kept[index].key();
+        let (watching, work) = self.watch(key, reading, waiting);
         self.kept[index].stage = Stage::Watched(watching);
         Some(work)
     }
 
     fn watch(
         &mut self,
-        id: &HostId,
+        key: SignInKey,
         reading: Option<ConversationId>,
         waiting: Waiting,
     ) -> (Watching, Work) {
         self.generation += 1;
         let (asks, asked) = unbounded_channel();
         let to_watch = ToWatch {
-            host: id.clone(),
+            key,
             generation: self.generation,
             reading,
             asked,
@@ -338,11 +393,17 @@ impl Hosts {
 }
 
 impl Kept {
+    fn key(&self) -> SignInKey {
+        self.connections.key(&self.id)
+    }
+
     fn shown(&self) -> Host {
         Host {
             id: self.id.clone(),
             name: self.name.clone(),
             status: self.status(),
+            connections: self.connections.clone(),
+            service: self.service.clone(),
             chats_known: self.chats.is_some(),
         }
     }
@@ -456,13 +517,19 @@ impl From<HostTrouble> for Blocked {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ConnectionKind;
     use crate::runner::Held;
 
     fn with_a_host() -> (Hosts, HostId, Held) {
         let mut hosts = Hosts::default();
         let id = HostId::new();
-        let work = hosts.add(id.clone(), "Studio Mac".into());
+        let work = hosts.add(studio(&id));
         (hosts, id, watched(Some(work)))
+    }
+
+    fn studio(id: &HostId) -> Host {
+        let connections = Connections::only(id, ConnectionKind::Relay);
+        Host::new(id.clone(), "Studio Mac".into(), connections)
     }
 
     fn watched(work: Option<Work>) -> Held {
@@ -475,8 +542,9 @@ mod tests {
     #[test]
     fn a_host_is_watched_by_one_at_a_time() {
         let (mut hosts, id, first) = with_a_host();
+        let key = hosts.kept[0].key();
         assert!(!first.is_let_go());
-        let second = watched(hosts.sign_in_again(&id));
+        let second = watched(hosts.sign_in_again(&key).ok().flatten());
         assert!(first.is_let_go());
         assert!(!second.is_let_go());
         assert!(hosts.try_again(&id).is_none());
@@ -486,12 +554,36 @@ mod tests {
     #[test]
     fn a_host_is_removed_once_and_nothing_is_done_for_it_meanwhile() {
         let (mut hosts, id, watching) = with_a_host();
+        let key = hosts.kept[0].key();
         let errands = hosts.kept[0].errands.held();
-        assert!(matches!(hosts.remove(&id), Some(Work::Remove(host)) if host == id));
+        assert!(
+            matches!(hosts.remove(&id).as_deref(), Some([Work::Remove(key)]) if key.host == id)
+        );
         assert!(watching.is_let_go());
         assert!(errands.is_let_go());
         assert!(hosts.remove(&id).is_none());
-        assert!(hosts.sign_in_again(&id).is_none());
+        assert!(hosts.sign_in_again(&key).is_err());
         assert!(hosts.try_again(&id).is_none());
+    }
+
+    #[test]
+    fn which_host_service_answered_is_learned_and_never_forgotten() {
+        let (mut hosts, id, _watching) = with_a_host();
+        let mut reaches = |service: Option<&str>| {
+            let news = News::Reached {
+                connection: Weak::new(),
+                read_only: false,
+                abilities: Abilities::default(),
+                service: service.map(HostServiceId::new),
+            };
+            assert!(hosts.heard(&id, 1, news).is_some());
+            hosts.shown()[0].service.clone()
+        };
+        assert_eq!(reaches(None), None);
+        let first = Some(HostServiceId::new("first"));
+        assert_eq!(reaches(Some("first")), first);
+        assert_eq!(reaches(None), first);
+        let set_up_again = Some(HostServiceId::new("set-up-again"));
+        assert_eq!(reaches(Some("set-up-again")), set_up_again);
     }
 }

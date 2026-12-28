@@ -10,11 +10,12 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::sleep;
 
 use crate::cause::{Cause, HerdrTrouble, LineTrouble};
+use crate::connections::SignInKey;
 use crate::conversation::Change;
 use crate::requests::Abilities;
 use crate::secrets::SecretStoreFailed;
 use crate::services::{Event, Reach, Reporter};
-use crate::{HostId, HostTrouble};
+use crate::{HostId, HostServiceId, HostTrouble};
 
 const FIRST_RETRY: Duration = Duration::from_secs(5);
 const LONGEST_RETRY: Duration = Duration::from_secs(60);
@@ -25,6 +26,7 @@ pub(crate) enum News {
         connection: Weak<Connection>,
         read_only: bool,
         abilities: Abilities,
+        service: Option<HostServiceId>,
     },
     Standing(Standing),
     Ended(HostTrouble),
@@ -53,7 +55,7 @@ pub(crate) enum ToRead {
 }
 
 pub(crate) struct ToWatch {
-    pub host: HostId,
+    pub key: SignInKey,
     pub generation: u64,
     pub reading: Option<ConversationId>,
     pub asked: UnboundedReceiver<ToRead>,
@@ -75,17 +77,17 @@ impl Teller {
 impl Reach {
     pub async fn watch(self, to_watch: ToWatch, reporter: Reporter) {
         let ToWatch {
-            host,
+            key,
             generation,
             reading: wanted,
             asked,
         } = to_watch;
         let teller = Teller {
-            host,
+            host: key.host.clone(),
             generation,
             reporter,
         };
-        let credentials = match self.load(&teller.host).await {
+        let credentials = match self.load(&key).await {
             Ok(Some(credentials)) => credentials,
             Ok(None) => return teller.tell(News::SignedOut(SignedOut::Missing)),
             Err(SecretStoreFailed) => {
@@ -105,6 +107,7 @@ impl Reach {
                         connection: Arc::downgrade(&connection),
                         read_only: connection.is_read_only(),
                         abilities: Abilities::of(&connection),
+                        service: None,
                     });
                     follow(&connection, &mut desk, &teller).await
                 }

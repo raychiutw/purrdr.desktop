@@ -3,7 +3,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::chats::ChatKey;
-use crate::hosts::{Host, HostId};
+use crate::connections::{ConnectionKind, Connections};
+use crate::hosts::{Host, HostId, HostServiceId};
 use crate::{LanguageChoice, Place, WindowPlacement};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,10 +32,14 @@ pub enum SettingsTrouble {
     Unreadable,
 }
 
-#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize)]
 pub(crate) struct SavedHost {
     id: HostId,
     name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    host_service_id: Option<HostServiceId>,
+    #[serde(flatten)]
+    connections: Connections,
 }
 
 impl From<&Host> for SavedHost {
@@ -42,13 +47,18 @@ impl From<&Host> for SavedHost {
         Self {
             id: host.id.clone(),
             name: host.name.clone(),
+            host_service_id: host.service.clone(),
+            connections: host.connections.clone(),
         }
     }
 }
 
 impl From<SavedHost> for Host {
-    fn from(SavedHost { id, name }: SavedHost) -> Self {
-        Self::new(id, name)
+    fn from(saved: SavedHost) -> Self {
+        Self {
+            service: saved.host_service_id,
+            ..Self::new(saved.id, saved.name, saved.connections)
+        }
     }
 }
 
@@ -80,7 +90,7 @@ impl Settings {
             sidebar_width: values.take("sidebar_width"),
             sidebar_hidden: values.take("sidebar_hidden"),
             settings_page: values.take("settings_page"),
-            hosts: values.take_each("hosts"),
+            hosts: values.take_hosts(),
             pinned_chats: values.take_each("pinned_chats"),
             open_chat: values.take("open_chat"),
             place: values.take("place"),
@@ -106,6 +116,42 @@ impl Values {
         let values: Vec<Value> = self.take(name);
         let entries = values.into_iter();
         entries.filter_map(|value| self.decoded(value)).collect()
+    }
+
+    fn take_hosts(&mut self) -> Vec<SavedHost> {
+        let hosts: Vec<Value> = self.take("hosts");
+        let hosts = hosts.into_iter();
+        hosts.filter_map(|host| self.host(host)).collect()
+    }
+
+    fn host(&mut self, value: Value) -> Option<SavedHost> {
+        let mut values = Values {
+            left: self.decoded(value)?,
+            is_whole: true,
+        };
+        let id: Option<HostId> = values.take("id");
+        let name: Option<String> = values.take("name");
+        let saved = id.zip(name).map(|(id, name)| SavedHost {
+            host_service_id: values.take("host_service_id"),
+            connections: values.connections(&id),
+            id,
+            name,
+        });
+        self.is_whole &= values.is_whole && saved.is_some();
+        saved
+    }
+
+    fn connections(&mut self, host: &HostId) -> Connections {
+        let only_relay = || Connections::only(host, ConnectionKind::Relay);
+        if !self.left.contains_key("connections") {
+            return only_relay();
+        }
+        let methods = self.take_each("connections");
+        let current = self.take("current_connection");
+        let (connections, is_whole) =
+            Connections::restored(methods, current).unwrap_or_else(|| (only_relay(), false));
+        self.is_whole &= is_whole;
+        connections
     }
 
     fn decoded<T: DeserializeOwned>(&mut self, value: Value) -> Option<T> {

@@ -9,13 +9,15 @@ use tokio::sync::mpsc;
 use crate::adding::{Adding, Outcome, Paired};
 use crate::cause::{Cause, Refusal};
 use crate::chats::{found, merged};
+use crate::connections::{ConnectionId, ConnectionKind, Connections, SignInKey};
 use crate::conversation::{Change, Conversation};
-use crate::host_book::{Heard, Hosts, Line};
+use crate::host_book::{Heard, Hosts, Line, NotKept};
 use crate::hosts::host_name;
 use crate::outbox::Outbox;
 use crate::requests::{ChatPlace, Requests};
 use crate::runner::{Done, Errand, Runner, Work};
-use crate::services::{Event, Reporter};
+use crate::secrets::SecretStoreFailed;
+use crate::services::{Event, Reporter, StillOnHost};
 use crate::settings::{SavedHost, Settings};
 use crate::settings_file::{self, Keeper, Opened};
 use crate::terminal::TerminalPlace;
@@ -47,6 +49,7 @@ pub enum Action {
     FinishAddingHost { name: String },
     RenameHost(HostId, String),
     RemoveHost(HostId),
+    RemoveConnection(HostId, ConnectionId),
     TryHostAgain(HostId),
     SearchChats(Typed),
     TogglePin(ChatKey),
@@ -308,9 +311,7 @@ impl Desktop {
         let reporter = Reporter(reporter);
         let mut hosts = Hosts::default();
         let watching = state.hosts.iter();
-        let watching: Vec<_> = watching
-            .map(|host| hosts.add(host.id.clone(), host.name.clone()))
-            .collect();
+        let watching: Vec<_> = watching.map(|host| hosts.add(host.clone())).collect();
         let keeper = Keeper::new(
             settings_file.filter(|_| may_write),
             state.settings(&hosts),
@@ -410,6 +411,9 @@ impl Desktop {
             }
             Action::RenameHost(host, name) => self.rename(&host, &name),
             Action::RemoveHost(host) => self.remove_host(host),
+            Action::RemoveConnection(host, connection) => {
+                self.remove_connection(SignInKey { host, connection });
+            }
             Action::TryHostAgain(host) => {
                 let work = self.hosts.try_again(&host);
                 self.runner.start(work);
@@ -533,10 +537,7 @@ impl Desktop {
                     self.heard(&host, heard, was);
                 }
             }
-            Event::Removed(host, result) => match self.hosts.removed(&host, &result) {
-                Some(host) => self.forget(host, matches!(result, Ok(true))),
-                None => self.show_chats(),
-            },
+            Event::Removed(key, result) => self.removed(&key, result),
         }
     }
 
@@ -564,20 +565,34 @@ impl Desktop {
         }
     }
 
-    fn forget(&mut self, host: Host, still_on_host: bool) {
+    fn removed(&mut self, key: &SignInKey, result: Result<StillOnHost, SecretStoreFailed>) {
+        if result == Ok(true) {
+            self.left_behind(Some(&key.host));
+        }
+        match self.hosts.removed(key, result.is_ok()) {
+            Some(host) => self.forget(&host),
+            None => self.show_chats(),
+        }
+        if result.is_ok() {
+            self.keeper.now(self.state.settings(&self.hosts));
+        }
+    }
+
+    fn left_behind(&mut self, host: Option<&HostId>) {
+        let mut hosts = self.state.hosts.iter();
+        let host = hosts.find(|kept| Some(&kept.id) == host);
+        let name = host.map(|host| host.name.clone());
+        self.state.left_on_host = Some(LeftOnHost { name });
+    }
+
+    fn forget(&mut self, host: &Host) {
         self.requests.forget(&host.id);
         self.outboxes.retain(|chat, _| chat.host != host.id);
         self.state.pinned.retain(|chat| chat.host != host.id);
         let selected = self.state.selected.take();
         self.state.selected = selected.filter(|chat| chat.host != host.id);
         self.show_chats();
-        if still_on_host {
-            self.state.left_on_host = Some(LeftOnHost {
-                name: Some(host.name),
-            });
-        }
         self.adding.forget(&host.id);
-        self.keeper.now(self.state.settings(&self.hosts));
     }
 
     fn pair_host(&mut self, link: PairingLink) {
@@ -587,7 +602,7 @@ impl Desktop {
         let hosts = self.state.hosts.iter();
         let known = hosts
             .filter(|host| host.status != HostStatus::Removing)
-            .map(|host| host.id.clone())
+            .flat_map(relay_keys)
             .collect();
         self.runner.start(Work::Pair(to_pair, known));
     }
@@ -601,32 +616,27 @@ impl Desktop {
                     self.take_back(paired);
                 }
             }
-            Outcome::Refresh(paired) => {
-                if let Some(work) = self.hosts.sign_in_again(paired.host()) {
+            Outcome::Refresh(paired) => match self.hosts.sign_in_again(paired.key()) {
+                Ok(work) => {
                     self.runner.start(work);
                     self.adding.refreshed(paired);
-                } else {
-                    self.adding.host_gone(&paired);
                 }
-            }
+                Err(NotKept) => self.adding.host_gone(&paired),
+            },
             Outcome::TakeBack(paired) => self.take_back(paired),
-            Outcome::LeftBehind(host) => {
-                let mut hosts = self.state.hosts.iter();
-                let host = hosts.find(|kept| Some(&kept.id) == host.as_ref());
-                let name = host.map(|host| host.name.clone());
-                self.state.left_on_host = Some(LeftOnHost { name });
-            }
+            Outcome::LeftBehind(host) => self.left_behind(host.as_ref()),
         }
     }
 
     fn join(&mut self, host: &HostId) -> bool {
         let name = self.unused_name();
         let mut settings = self.state.settings(&self.hosts);
-        let added = Host::new(host.clone(), name.clone());
+        let relay = Connections::only(host, ConnectionKind::Relay);
+        let added = Host::new(host.clone(), name, relay);
         settings.hosts.push(SavedHost::from(&added));
         let is_saved = self.keeper.now(settings);
         if is_saved {
-            self.runner.start(self.hosts.add(host.clone(), name));
+            self.runner.start(self.hosts.add(added));
         }
         is_saved
     }
@@ -654,11 +664,23 @@ impl Desktop {
         }
     }
 
+    fn remove_connection(&mut self, key: SignInKey) {
+        if self.hosts.is_last_connection(&key) {
+            return self.remove_host(key.host);
+        }
+        for work in self.hosts.remove_connection(&key) {
+            self.runner.start(work);
+        }
+        self.show_chats();
+    }
+
     fn remove_host(&mut self, host: HostId) {
         let Some(work) = self.hosts.remove(&host) else {
             return;
         };
-        self.runner.start(work);
+        for work in work {
+            self.runner.start(work);
+        }
         let selected = self.state.selected.as_ref();
         if selected.is_some_and(|chat| chat.host == host) {
             self.terminal.leave();
@@ -997,4 +1019,13 @@ impl Drop for Desktop {
 
 fn sidebar_width(width: f32) -> f32 {
     width.clamp(*SIDEBAR_WIDTHS.start(), *SIDEBAR_WIDTHS.end())
+}
+
+fn relay_keys(host: &Host) -> impl Iterator<Item = SignInKey> {
+    let methods = host.connections.all().iter();
+    let relays = methods.filter(|method| method.kind == ConnectionKind::Relay);
+    relays.map(|method| SignInKey {
+        host: host.id.clone(),
+        connection: method.id.clone(),
+    })
 }
