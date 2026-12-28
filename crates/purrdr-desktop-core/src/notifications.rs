@@ -213,7 +213,12 @@ impl Notifications {
         for host in &state.hosts {
             match hosts.presence(&host.id) {
                 Presence::Here => works.extend(self.absences.came_back(&host.id)),
-                Presence::Away => works.extend(self.absences.went_away(&host.id)),
+                Presence::Away => {
+                    if let Some(counting) = self.absences.went_away(&host.id) {
+                        self.take_back(&NotificationTag::about(&host.id));
+                        works.push(counting);
+                    }
+                }
                 Presence::Answers => {
                     self.absences.answered(&host.id);
                     self.take_back(&NotificationTag::about(&host.id));

@@ -115,6 +115,27 @@ fn a_host_that_comes_back_replaces_its_offline_notification() {
 }
 
 #[test]
+fn a_host_that_goes_away_again_is_no_longer_told_as_back() {
+    let (mut running, office) = two_hosts();
+    tells_offline(&mut running, 1, true);
+    goes_offline(&mut running, &office);
+    running.wait(16 * MINUTE);
+    comes_back(&mut running, &office);
+    assert_eq!(told(&running), [OFFICE_BACK]);
+
+    goes_offline(&mut running, &office);
+    assert_eq!(told(&running), []);
+    running.wait(14 * MINUTE);
+    assert_eq!(told(&running), []);
+    comes_back(&mut running, &office);
+    assert_eq!(told(&running), []);
+
+    goes_offline(&mut running, &office);
+    running.wait(16 * MINUTE);
+    assert_eq!(told(&running), [OFFICE_OFFLINE]);
+}
+
+#[test]
 fn short_breaks_are_never_told_and_do_not_add_up() {
     let (mut running, office) = two_hosts();
     tells_offline(&mut running, 1, true);
