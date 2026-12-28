@@ -1,12 +1,14 @@
+use std::mem;
 use std::sync::Arc;
 use std::time::Duration;
 
 use purrdr_relay_client::{Chat, Connection, Delivery, OutgoingMessage, StopReport};
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 use tokio::time::sleep;
 
-use crate::adding::{Paired, ToPair};
+use crate::adding::{KnownMethod, ToAdd};
 use crate::cause::Cause;
+use crate::connections::SignInKey;
 use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Event, Reporter};
 use crate::terminal_session::Attachment;
@@ -17,9 +19,9 @@ use crate::{ChatKey, HostId, OutgoingId, Services};
 pub(crate) enum Work {
     Watch(ToWatch, Held),
     Errand(Box<HostErrand>, Held),
-    Remove(HostId),
-    Pair(ToPair, Vec<HostId>),
-    TakeBack(Paired),
+    Remove(SignInKey),
+    Add(ToAdd, Vec<KnownMethod>),
+    LookForThisComputer,
     Terminal(Attachment),
     Later(Duration, RequestNews),
 }
@@ -50,11 +52,24 @@ pub(crate) struct Held(watch::Receiver<()>);
 pub(crate) struct Runner {
     services: Services,
     reporter: Reporter,
+    adding: (mpsc::Sender<()>, mpsc::Receiver<()>),
 }
 
 impl Runner {
     pub fn new(services: Services, reporter: Reporter) -> Self {
-        Self { services, reporter }
+        Self {
+            services,
+            reporter,
+            adding: mpsc::channel(1),
+        }
+    }
+
+    pub fn adding_ends(&mut self) -> impl Future<Output = ()> + use<> {
+        let (under_way, mut ended) = mem::replace(&mut self.adding, mpsc::channel(1));
+        drop(under_way);
+        async move {
+            ended.recv().await;
+        }
     }
 
     pub fn start(&self, work: impl Into<Option<Work>>) {
@@ -66,9 +81,15 @@ impl Runner {
         match work {
             Work::Watch(to_watch, held) => self.spawn(held.run(reach.watch(to_watch, reporter))),
             Work::Errand(errand, held) => self.spawn(held.run(errand.run(reporter))),
-            Work::Remove(host) => self.spawn(reach.remove(host, reporter)),
-            Work::Pair(to_pair, known) => self.spawn(reach.pair(to_pair, known, reporter)),
-            Work::TakeBack(paired) => self.spawn(reach.take_back(paired, reporter)),
+            Work::Remove(key) => self.spawn(reach.remove(key, reporter)),
+            Work::Add(to_add, known) => {
+                let under_way = self.adding.0.clone();
+                self.spawn(async move {
+                    reach.add(to_add, known, reporter).await;
+                    drop(under_way);
+                });
+            }
+            Work::LookForThisComputer => self.spawn(reach.look_for_this_computer(reporter)),
             Work::Terminal(attachment) => self.spawn(attachment.run(reporter)),
             Work::Later(after, news) => self.spawn(async move {
                 sleep(after).await;

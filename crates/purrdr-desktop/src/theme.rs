@@ -83,8 +83,10 @@ fn paint(theme: &mut ThemeColor, palette: Palette) {
     paint! { theme,
         transparent_black() => scrollbar table_even list_even tab tab_bar title_bar_border;
         of(Token::SurfaceChat) => background accordion list table title_bar status_bar;
-        of(Token::SurfaceCard) => group_box tab_active button switch_thumb slider_thumb;
-        of(Token::SurfaceField) => muted secondary skeleton switch tab_bar_segmented
+        of(Token::SurfaceCard) => group_box tab_active button;
+        of(Token::OnFill) => switch_thumb slider_thumb;
+        of(Token::QuoteBar) => switch;
+        of(Token::SurfaceField) => muted secondary skeleton tab_bar_segmented
             button_secondary description_list_label list_head table_head table_foot;
         of(Token::SurfaceRaised) => popover;
         of(Token::SurfaceList) => sidebar;

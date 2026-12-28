@@ -6,7 +6,7 @@ use purrdr_desktop_core::{Desktop, Services};
 use tempfile::TempDir;
 use tokio::runtime::{Builder, Runtime};
 
-use crate::{FakeHost, MemorySecrets, Relay};
+use crate::{FakeHost, HostHere, HostsOverSsh, MemorySecrets, Relay};
 
 pub struct Computer {
     pub host: FakeHost,
@@ -42,6 +42,14 @@ impl Computer {
         self.relay.add_host()
     }
 
+    pub fn here(&self) -> &HostHere {
+        self.relay.here()
+    }
+
+    pub fn ssh(&self) -> &HostsOverSsh {
+        self.relay.ssh()
+    }
+
     pub fn settings_file(&self) -> PathBuf {
         self.folder.path().join("purrdr").join("settings.json")
     }
@@ -66,6 +74,11 @@ impl Computer {
     pub fn wait(&self, time: Duration) {
         self.runtime
             .block_on(async { tokio::time::sleep(time).await });
+    }
+
+    pub fn finishes(&self, work: impl Future<Output = ()>, limit: Duration) -> bool {
+        self.runtime
+            .block_on(async { tokio::time::timeout(limit, work).await.is_ok() })
     }
 
     pub fn settle(&self) {

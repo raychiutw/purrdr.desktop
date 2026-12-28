@@ -6,25 +6,30 @@ use std::sync::Arc;
 use purrdr_relay_client as relay;
 use tokio::sync::mpsc;
 
-use crate::adding::{Adding, Outcome, Paired};
+use crate::adding::{Adding, Attempt, Keeping, KnownMethod, Outcome, Reached, Way};
 use crate::cause::{Cause, Refusal};
 use crate::chats::{found, merged};
+use crate::connections::{
+    ConnectionId, ConnectionKind, ConnectionMethod, Connections, SignInKey, whole_address,
+};
 use crate::conversation::{Change, Conversation};
-use crate::host_book::{Heard, Hosts, Line};
+use crate::host_book::{Heard, Hosts, Line, NotKept};
 use crate::hosts::host_name;
 use crate::outbox::Outbox;
 use crate::requests::{ChatPlace, Requests};
 use crate::runner::{Done, Errand, Runner, Work};
-use crate::services::{Event, Reporter};
+use crate::secrets::SecretStoreFailed;
+use crate::services::{Event, Reporter, StillOnHost};
 use crate::settings::{SavedHost, Settings};
 use crate::settings_file::{self, Keeper, Opened};
+use crate::ssh::destination_in;
 use crate::terminal::TerminalPlace;
 use crate::{
     AddingHost, AppearanceChoice, Chat, ChatKey, ChatStatus, ChatTerminal, Columns, Composer,
     ConversationPhase, Host, HostId, HostStatus, Language, LanguageChoice, LeftOnHost,
     LookElsewhere, OutgoingId, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey,
     RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step, TerminalSize,
-    TerminalStatus, Text, Typed, Update, Updates, WindowPlacement,
+    TerminalStatus, Text, ThisComputer, Typed, Update, Updates, WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -41,12 +46,32 @@ pub enum Action {
     ToggleSidebar(Columns),
     ShowSidebar(Columns),
     AddHost,
-    PairHost(PairingLink),
+    PairHost(Typed),
+    UseRelay,
+    EnterAddress,
+    PairAt { address: Typed, code: Typed },
+    ConfirmFingerprint,
+    EnterSshDestination,
+    JoinOverSsh(Typed),
+    ConfirmHostKey,
     PasteAnotherLink,
+    LookForThisComputer,
+    JoinThisComputer,
+    AddAsConnectionMethod,
     CancelAddingHost,
     FinishAddingHost { name: String },
     RenameHost(HostId, String),
     RemoveHost(HostId),
+    RemoveConnection(HostId, ConnectionId),
+    ShowConnections(HostId),
+    LeaveConnections,
+    AddConnectionTo(HostId),
+    UseConnection(HostId, ConnectionId),
+    MoveConnection(HostId, ConnectionId, usize),
+    TryOtherConnections(HostId, bool),
+    TryRelayToo(HostId, bool),
+    SwitchBack(HostId),
+    ResumeConnection(HostId, ConnectionId),
     TryHostAgain(HostId),
     SearchChats(Typed),
     TogglePin(ChatKey),
@@ -86,7 +111,12 @@ pub struct State {
     pub settings_saved: bool,
     pub settings_trouble: Option<SettingsTrouble>,
     pub hosts: Vec<Host>,
+    pub connections_shown: Option<HostId>,
+    pub connections_not_saved: Option<HostId>,
     pub adding_host: Option<AddingHost>,
+    pub adding_connection_to: Option<HostId>,
+    pub this_computer: ThisComputer,
+    pub looking_for_this_computer: bool,
     pub left_on_host: Option<LeftOnHost>,
     chats: Vec<Chat>,
     search: Typed,
@@ -284,7 +314,12 @@ impl Desktop {
             settings_saved: true,
             settings_trouble: trouble,
             hosts: settings.hosts.into_iter().map(Host::from).collect(),
+            connections_shown: None,
+            connections_not_saved: None,
             adding_host: None,
+            adding_connection_to: None,
+            this_computer: ThisComputer::default(),
+            looking_for_this_computer: false,
             left_on_host: None,
             chats: Vec::new(),
             search: Typed::default(),
@@ -308,9 +343,7 @@ impl Desktop {
         let reporter = Reporter(reporter);
         let mut hosts = Hosts::default();
         let watching = state.hosts.iter();
-        let watching: Vec<_> = watching
-            .map(|host| hosts.add(host.id.clone(), host.name.clone()))
-            .collect();
+        let watching: Vec<_> = watching.map(|host| hosts.add(host.clone())).collect();
         let keeper = Keeper::new(
             settings_file.filter(|_| may_write),
             state.settings(&hosts),
@@ -358,6 +391,12 @@ impl Desktop {
         self.state.settings_saved = self.keeper.finish();
     }
 
+    pub fn withdraw(&mut self) -> impl Future<Output = ()> + use<> {
+        self.adding.close();
+        self.show();
+        self.runner.adding_ends()
+    }
+
     pub fn terminal(&self) -> &ChatTerminal {
         &self.terminal
     }
@@ -382,7 +421,10 @@ impl Desktop {
             Action::ChooseAppearance(choice) => self.state.appearance = choice,
             Action::PlaceWindow(placement) => self.state.window = Some(placement),
             Action::ResizeSidebar(width) => self.state.sidebar_width = sidebar_width(width),
-            Action::ShowSettingsPage(page) => self.state.settings_page = page,
+            Action::ShowSettingsPage(page) => {
+                self.state.settings_page = page;
+                self.show_connections(None);
+            }
             Action::ToggleSidebar(Columns::One) => {
                 self.state.sidebar_in_front = !self.state.sidebar_in_front;
             }
@@ -391,13 +433,36 @@ impl Desktop {
             }
             Action::ShowSidebar(Columns::One) => self.state.sidebar_in_front = true,
             Action::ShowSidebar(Columns::Two) => self.state.sidebar_hidden = false,
-            Action::AddHost => {
-                self.adding.open();
-                self.state.sidebar_in_front = false;
-                self.state.guide_behind = false;
+            Action::AddHost => self.open_guide(None),
+            Action::AddConnectionTo(host) => {
+                if self.hosts.connections(&host).is_some() {
+                    self.open_guide(Some(host));
+                }
             }
-            Action::PairHost(link) => self.pair_host(link),
-            Action::PasteAnotherLink => self.adding.paste_another(),
+            Action::PairHost(pasted) => match PairingLink::found_in(pasted.text()) {
+                Ok(link) => self.start_adding(Way::Link(link)),
+                Err(problem) => self.adding.cannot_use(problem),
+            },
+            Action::UseRelay => self.adding.use_relay(),
+            Action::EnterAddress => self.adding.enter_address(),
+            Action::PairAt { address, code } => match whole_address(address.text()) {
+                Some(address) => self.start_adding(Way::Address(address, code)),
+                None => self.adding.not_an_address(),
+            },
+            Action::ConfirmFingerprint => self.adding.confirm_fingerprint(),
+            Action::EnterSshDestination => self.adding.enter_ssh_destination(),
+            Action::JoinOverSsh(typed) => match destination_in(typed.text()) {
+                Some(destination) => self.start_adding(Way::Ssh(destination)),
+                None => self.adding.not_a_destination(),
+            },
+            Action::ConfirmHostKey => self.adding.confirm_host_key(),
+            Action::PasteAnotherLink => {
+                self.adding.paste_another();
+                self.look_for_this_computer();
+            }
+            Action::LookForThisComputer => self.look_for_this_computer(),
+            Action::JoinThisComputer => self.start_adding(Way::ThisComputer),
+            Action::AddAsConnectionMethod => self.adding.agree(),
             Action::CancelAddingHost => {
                 self.adding.close();
                 self.state.sidebar_in_front = self.state.has_nothing_open();
@@ -410,6 +475,37 @@ impl Desktop {
             }
             Action::RenameHost(host, name) => self.rename(&host, &name),
             Action::RemoveHost(host) => self.remove_host(host),
+            Action::RemoveConnection(host, connection) => {
+                self.remove_connection(SignInKey { host, connection });
+            }
+            Action::ShowConnections(host) => {
+                if self.hosts.has(&host) {
+                    self.state.settings_page = SettingsPage::Hosts;
+                    self.show_connections(Some(host));
+                }
+            }
+            Action::LeaveConnections => self.show_connections(None),
+            Action::UseConnection(host, connection) => {
+                self.change_connections(&host, |connections| connections.choose(&connection));
+            }
+            Action::MoveConnection(host, connection, place) => {
+                self.change_connections(&host, |connections| connections.put(&connection, place));
+            }
+            Action::TryOtherConnections(host, tries) => {
+                self.change_connections(&host, |connections| connections.try_others(tries));
+            }
+            Action::TryRelayToo(host, tries) => {
+                self.change_connections(&host, |connections| connections.try_relay(tries));
+            }
+            Action::SwitchBack(host) => {
+                let work = self.hosts.switch_back(&host);
+                self.runner.start(work);
+                self.show_chats();
+            }
+            Action::ResumeConnection(host, connection) => {
+                let work = self.hosts.resume(&SignInKey { host, connection });
+                self.runner.start(work);
+            }
             Action::TryHostAgain(host) => {
                 let work = self.hosts.try_again(&host);
                 self.runner.start(work);
@@ -504,6 +600,9 @@ impl Desktop {
     fn show(&mut self) {
         self.state.hosts = self.hosts.shown();
         self.state.adding_host = self.adding.shown();
+        self.state.adding_connection_to = self.adding.to().cloned();
+        self.state.this_computer = self.adding.this_computer();
+        self.state.looking_for_this_computer = self.adding.is_looking();
         self.keep_terminal();
         self.keep_requests();
         self.show_composer();
@@ -522,21 +621,19 @@ impl Desktop {
                     self.finished(done);
                 }
             }
-            Event::Pairing(attempt, progress) => {
+            Event::ThisComputer(found) => self.adding.found(found),
+            Event::Adding(attempt, progress) => {
                 if let Some(outcome) = self.adding.heard(attempt, progress) {
                     self.paired(outcome);
                 }
             }
-            Event::Watched(host, generation, news) => {
+            Event::Watched(host, generation, now, news) => {
                 let was = self.status_here();
-                if let Some(heard) = self.hosts.heard(&host, generation, news) {
+                if let Some(heard) = self.hosts.heard(&host, generation, now, news) {
                     self.heard(&host, heard, was);
                 }
             }
-            Event::Removed(host, result) => match self.hosts.removed(&host, &result) {
-                Some(host) => self.forget(host, matches!(result, Ok(true))),
-                None => self.show_chats(),
-            },
+            Event::Removed(key, result) => self.removed(&key, result),
         }
     }
 
@@ -564,79 +661,181 @@ impl Desktop {
         }
     }
 
-    fn forget(&mut self, host: Host, still_on_host: bool) {
+    fn removed(&mut self, key: &SignInKey, result: Result<StillOnHost, SecretStoreFailed>) {
+        if result == Ok(true) {
+            self.left_behind(Some(&key.host));
+        }
+        match self.hosts.removed(key, result.is_ok()) {
+            Some(host) => self.forget(&host),
+            None => self.show_chats(),
+        }
+        if result.is_ok() {
+            self.keeper.now(self.state.settings(&self.hosts));
+        }
+    }
+
+    fn left_behind(&mut self, host: Option<&HostId>) {
+        let mut hosts = self.state.hosts.iter();
+        let host = hosts.find(|kept| Some(&kept.id) == host);
+        let name = host.map(|host| host.name.clone());
+        self.state.left_on_host = Some(LeftOnHost { name });
+    }
+
+    fn forget(&mut self, host: &Host) {
         self.requests.forget(&host.id);
         self.outboxes.retain(|chat, _| chat.host != host.id);
         self.state.pinned.retain(|chat| chat.host != host.id);
         let selected = self.state.selected.take();
         self.state.selected = selected.filter(|chat| chat.host != host.id);
         self.show_chats();
-        if still_on_host {
-            self.state.left_on_host = Some(LeftOnHost {
-                name: Some(host.name),
-            });
-        }
         self.adding.forget(&host.id);
-        self.keeper.now(self.state.settings(&self.hosts));
+        if self.state.connections_shown.as_ref() == Some(&host.id) {
+            self.show_connections(None);
+        }
     }
 
-    fn pair_host(&mut self, link: PairingLink) {
-        let Some(to_pair) = self.adding.pair(link) else {
+    fn open_guide(&mut self, to: Option<HostId>) {
+        self.adding.open(to);
+        self.state.sidebar_in_front = false;
+        self.state.guide_behind = false;
+        self.look_for_this_computer();
+    }
+
+    fn show_connections(&mut self, host: Option<HostId>) {
+        self.state.connections_shown = host;
+        self.state.connections_not_saved = None;
+    }
+
+    fn change_connections(
+        &mut self,
+        host: &HostId,
+        change: impl FnOnce(&mut Connections) -> bool,
+    ) -> bool {
+        self.state.connections_not_saved = None;
+        let Some(mut changed) = self.hosts.connections(host).cloned() else {
+            return false;
+        };
+        if !change(&mut changed) {
+            return false;
+        }
+        let settings = self.state.settings(&self.hosts);
+        let settings = settings.with_connections(host, &changed);
+        let is_saved = self.keeper.only_if_saved(settings);
+        if is_saved {
+            self.runner
+                .start(self.hosts.change_connections(host, changed));
+            self.show_chats();
+        } else {
+            self.state.connections_not_saved = Some(host.clone());
+        }
+        is_saved
+    }
+
+    fn look_for_this_computer(&mut self) {
+        if self.adding.starts_looking() {
+            self.runner.start(Work::LookForThisComputer);
+        }
+    }
+
+    fn start_adding(&mut self, way: Way) {
+        let Some(to_add) = self.adding.start(way) else {
             return;
         };
         let hosts = self.state.hosts.iter();
         let known = hosts
             .filter(|host| host.status != HostStatus::Removing)
-            .map(|host| host.id.clone())
+            .flat_map(known_methods)
             .collect();
-        self.runner.start(Work::Pair(to_pair, known));
+        self.runner.start(Work::Add(to_add, known));
+    }
+
+    fn reached(&mut self, attempt: Attempt, reached: Reached) {
+        let known = reached.service.as_ref();
+        let known = known.and_then(|service| self.hosts.known_as(service));
+        let same_key_as = reached.same_key_as.as_ref();
+        let known = known.or(same_key_as.filter(|host| self.hosts.has(host)));
+        let Some(host) = known.cloned() else {
+            return self.adding.joins_as_new(attempt, reached);
+        };
+        match self.key_of_the_same_way(&host, &reached) {
+            Some(key) => reached.keep(Keeping::InPlaceOf(key)),
+            None => self.adding.ask(attempt, host, reached),
+        }
+    }
+
+    fn key_of_the_same_way(&self, host: &HostId, reached: &Reached) -> Option<SignInKey> {
+        let mut hosts = self.state.hosts.iter();
+        let host = hosts.find(|kept| kept.id == *host)?;
+        let mut keys = host
+            .connections
+            .all()
+            .iter()
+            .filter(|method| method.leads_to(reached.kind, reached.address.as_deref()))
+            .map(|method| SignInKey::of(&host.id, method));
+        if reached.kind != ConnectionKind::Relay {
+            return keys.next();
+        }
+        keys.find(|key| {
+            reached.not_signed_in.contains(key) || host.was_removed_through(&key.connection)
+        })
     }
 
     fn paired(&mut self, outcome: Outcome) {
         match outcome {
-            Outcome::Add(paired) => {
-                if self.join(paired.host()) {
+            Outcome::Reached(attempt, reached) => self.reached(attempt, reached),
+            Outcome::Add(paired, method, kept) => {
+                let host = paired.key().host.clone();
+                if self.hosts.has(&host) {
+                    if self.add_method(paired.key(), method) {
+                        let _ = kept.send(());
+                        self.adding.method_added(paired);
+                    }
+                } else if self.join(&host, method) {
+                    let _ = kept.send(());
                     self.adding.added(paired);
-                } else {
-                    self.take_back(paired);
                 }
             }
-            Outcome::Refresh(paired) => {
-                if let Some(work) = self.hosts.sign_in_again(paired.host()) {
+            Outcome::Refresh(paired) => match self.hosts.sign_in_again(paired.key()) {
+                Ok(work) => {
                     self.runner.start(work);
                     self.adding.refreshed(paired);
-                } else {
-                    self.adding.host_gone(&paired);
                 }
-            }
-            Outcome::TakeBack(paired) => self.take_back(paired),
-            Outcome::LeftBehind(host) => {
-                let mut hosts = self.state.hosts.iter();
-                let host = hosts.find(|kept| Some(&kept.id) == host.as_ref());
-                let name = host.map(|host| host.name.clone());
-                self.state.left_on_host = Some(LeftOnHost { name });
-            }
+                Err(NotKept) => self.adding.host_gone(&paired),
+            },
+            Outcome::LeftBehind(host) => self.left_behind(host.as_ref()),
         }
     }
 
-    fn join(&mut self, host: &HostId) -> bool {
-        let name = self.unused_name();
+    fn join(&mut self, host: &HostId, method: ConnectionMethod) -> bool {
+        let name = self.unused_name(match method.kind {
+            ConnectionKind::ThisComputer => Text::ThisComputer,
+            ConnectionKind::Https | ConnectionKind::Ssh | ConnectionKind::Relay => Text::Host,
+        });
         let mut settings = self.state.settings(&self.hosts);
-        let added = Host::new(host.clone(), name.clone());
+        let added = Host::new(host.clone(), name, Connections::only(method));
         settings.hosts.push(SavedHost::from(&added));
         let is_saved = self.keeper.now(settings);
         if is_saved {
-            self.runner.start(self.hosts.add(host.clone(), name));
+            self.runner.start(self.hosts.add(added));
         }
         is_saved
     }
 
-    fn take_back(&self, paired: Paired) {
-        self.runner.start(Work::TakeBack(paired));
+    fn add_method(&mut self, key: &SignInKey, method: ConnectionMethod) -> bool {
+        if self.hosts.add_method(&key.host, method).is_err() {
+            return false;
+        }
+        let is_saved = self.keeper.now(self.state.settings(&self.hosts));
+        if !is_saved {
+            self.hosts.removed(key, true);
+        } else {
+            self.runner.start(self.hosts.look_again(&key.host));
+        }
+        is_saved
     }
 
-    fn unused_name(&self) -> String {
-        let name = Text::Host.in_language(self.state.language);
+    fn unused_name(&self, name: Text) -> String {
+        let name = name.in_language(self.state.language);
         let taken = |name: &str| self.state.hosts.iter().any(|host| host.name == name);
         if !taken(name) {
             return name.to_owned();
@@ -654,11 +853,22 @@ impl Desktop {
         }
     }
 
+    fn remove_connection(&mut self, key: SignInKey) {
+        if self.hosts.is_last_connection(&key) {
+            return self.remove_host(key.host);
+        }
+        if self.change_connections(&key.host, |connections| connections.remove(&key.connection)) {
+            self.runner.start(Work::Remove(key));
+        }
+    }
+
     fn remove_host(&mut self, host: HostId) {
         let Some(work) = self.hosts.remove(&host) else {
             return;
         };
-        self.runner.start(work);
+        for work in work {
+            self.runner.start(work);
+        }
         let selected = self.state.selected.as_ref();
         if selected.is_some_and(|chat| chat.host == host) {
             self.terminal.leave();
@@ -674,7 +884,8 @@ impl Desktop {
 
     fn heard(&mut self, host: &HostId, heard: Heard, was: Option<(ChatKey, relay::ChatStatus)>) {
         match heard {
-            Heard::Status => {
+            Heard::Status(work) => {
+                self.runner.start(work);
                 self.show_chats();
                 let chats = self.outboxes.keys().filter(|chat| chat.host == *host);
                 for chat in chats.cloned().collect::<Vec<_>>() {
@@ -997,4 +1208,12 @@ impl Drop for Desktop {
 
 fn sidebar_width(width: f32) -> f32 {
     width.clamp(*SIDEBAR_WIDTHS.start(), *SIDEBAR_WIDTHS.end())
+}
+
+fn known_methods(host: &Host) -> impl Iterator<Item = KnownMethod> {
+    let methods = host.connections.all().iter();
+    methods.map(|method| KnownMethod {
+        key: SignInKey::of(&host.id, method),
+        service: host.service.clone(),
+    })
 }

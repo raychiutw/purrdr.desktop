@@ -2,9 +2,10 @@ mod support;
 
 use std::fs;
 use std::sync::atomic::Ordering::SeqCst;
+use std::time::Duration;
 
 use purrdr_desktop_core::{
-    Action, AddingHost, HostStatus, LeftOnHost, PairingFailure, PairingLink,
+    Action, AddingHost, AddingWay, HostStatus, LeftOnHost, PairingFailure, Typed,
 };
 use purrdr_desktop_testing::{FakeChat, TOKEN};
 use support::Running;
@@ -41,7 +42,7 @@ fn a_cancelled_success_that_cannot_be_taken_back_says_so() {
 fn a_cancelled_success_does_not_touch_the_attempt_that_came_after() {
     let mut running = Running::new();
     approved_but_not_heard(&mut running);
-    let link = PairingLink::new(&running.computer.host.link());
+    let link = Typed::new(running.computer.host.link());
     running.desktop.apply(Action::CancelAddingHost);
     running.desktop.apply(Action::AddHost);
     running.desktop.apply(Action::PairHost(link));
@@ -118,11 +119,11 @@ fn cancelling_while_it_is_being_undone_still_says_what_stays_on_the_host() {
     cannot_write_settings(&running);
     running.computer.host.refuses(REVOKE, "internal_error");
     approved_but_not_heard(&mut running);
-    while running.adding() != Some(&AddingHost::Saving) {
+    while running.adding() != Some(&AddingHost::Saving(AddingWay::Link)) {
         assert_eq!(running.take_in_one(), 1);
     }
     assert_eq!(running.take_in_one(), 1);
-    assert_eq!(running.adding(), Some(&AddingHost::Saving));
+    assert_eq!(running.adding(), Some(&AddingHost::Saving(AddingWay::Link)));
     running.desktop.apply(Action::CancelAddingHost);
     running.settle();
     assert_eq!(running.adding(), None);
@@ -162,7 +163,7 @@ fn removing_a_host_while_it_is_approved_again_leaves_nothing_behind() {
 #[test]
 fn approving_the_same_host_twice_in_a_row_keeps_one_sign_in() {
     let mut running = Running::with_a_host();
-    let link = PairingLink::new(&running.computer.host.link());
+    let link = Typed::new(running.computer.host.link());
     approved_but_not_heard(&mut running);
     running.desktop.apply(Action::CancelAddingHost);
     running.desktop.apply(Action::AddHost);
@@ -195,9 +196,62 @@ fn asking_to_add_a_host_again_does_not_disturb_what_is_going_on() {
     assert_eq!(running.names(), ["Host"]);
     assert_eq!(running.computer.host.devices(), 1);
     running.apply(Action::AddHost);
-    let not_a_link = false;
     assert_eq!(
         running.adding(),
-        Some(&AddingHost::PasteLink { not_a_link })
+        Some(&AddingHost::PasteLink { problem: None })
     );
+}
+
+fn withdraws(running: &mut Running) {
+    let withdrawing = running.desktop.withdraw();
+    let limit = Duration::from_secs(5);
+    assert!(running.computer.finishes(withdrawing, limit));
+    assert_eq!(running.computer.host.devices(), 0);
+    assert_eq!(running.computer.secrets.count(), 0);
+}
+
+#[test]
+fn leaving_the_app_takes_back_a_sign_in_that_was_not_added_yet() {
+    let mut running = Running::new();
+    approved_but_not_heard(&mut running);
+    assert_eq!(running.computer.host.devices(), 1);
+    withdraws(&mut running);
+    assert!(running.reopen().names().is_empty());
+}
+
+#[test]
+fn leaving_the_app_takes_back_an_approval_that_crosses_it() {
+    let mut running = Running::new();
+    running.pair();
+    running.computer.host.approve();
+    withdraws(&mut running);
+}
+
+#[test]
+fn leaving_the_app_takes_back_access_that_ssh_was_just_given() {
+    const STUDIO: &str = "me@studio.example";
+    let mut running = Running::new();
+    let host = running.computer.host.clone();
+    let ssh = running.computer.ssh().clone();
+    ssh.leads_to(STUDIO, &host);
+    ssh.answers(false);
+    running.apply(Action::AddHost);
+    running.apply(Action::EnterSshDestination);
+    running.apply(Action::JoinOverSsh(Typed::new(STUDIO)));
+    assert_eq!(host.devices(), 1);
+    let withdrawing = running.desktop.withdraw();
+    running.computer.settle();
+    ssh.answers(true);
+    let limit = Duration::from_secs(5);
+    assert!(running.computer.finishes(withdrawing, limit));
+    assert_eq!(host.devices(), 0);
+}
+
+#[test]
+fn leaving_the_app_keeps_a_host_that_was_already_added() {
+    let mut running = Running::with_a_host();
+    let withdrawing = running.desktop.withdraw();
+    assert!(running.computer.finishes(withdrawing, Duration::ZERO));
+    assert_eq!(running.computer.host.devices(), 1);
+    assert_eq!(running.reopen().names(), ["Studio Mac"]);
 }

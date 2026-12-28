@@ -356,7 +356,7 @@ impl Render for ChatList {
 }
 
 fn hint(index: usize, host: &Host, words: &Words, cx: &App) -> Option<AnyElement> {
-    let told = told(host.status);
+    let told = told(host);
     let line = words.about(told.hint?, &host.name);
     let help = words.get(told.help);
     let label = if told.troubled {
@@ -406,7 +406,7 @@ fn empty(state: &State) -> Option<Text> {
     {
         Text::NoChatsYet
     } else {
-        told(hosts[0].status).help
+        told(&hosts[0]).help
     })
 }
 

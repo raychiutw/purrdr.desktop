@@ -211,10 +211,15 @@ impl From<Cause> for TerminalEnd {
             Cause::Refused(Refusal::ChatChanged) => Self::NotFound,
             Cause::Line(
                 LineTrouble::HostOffline
+                | LineTrouble::HostUnreachable
+                | LineTrouble::HostNotTrusted
                 | LineTrouble::RelayUnreachable
                 | LineTrouble::RelayBusy
                 | LineTrouble::TooManyDevices
-                | LineTrouble::Removed,
+                | LineTrouble::Removed
+                | LineTrouble::NotInstalled
+                | LineTrouble::NotRunning
+                | LineTrouble::Ssh(_),
             )
             | Cause::HostTooOld
             | Cause::DifferentHost

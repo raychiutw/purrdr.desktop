@@ -2,6 +2,11 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::{
+    ConnectionId, ConnectionKind, ConnectionMethod, Connections, LinkProblem, MethodTrouble,
+    PresentedHostKey, SshTrouble,
+};
+
 const LONGEST_NAME: usize = 64;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -11,6 +16,20 @@ pub struct HostId(String);
 impl HostId {
     pub(crate) fn new() -> Self {
         Self(uuid::Uuid::new_v4().to_string())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct HostServiceId(String);
+
+impl HostServiceId {
+    pub(crate) fn new(id: String) -> Self {
+        Self(id)
     }
 
     pub fn as_str(&self) -> &str {
@@ -34,13 +53,19 @@ pub enum HostStatus {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HostTrouble {
     Offline,
+    Unreachable,
+    NotTrusted,
     RelayUnreachable,
     RelayBusy,
     TooManyDevices,
     Busy,
+    NotInstalled,
+    NotRunning,
+    Ssh(SshTrouble),
     Removed,
     TooOld,
     DifferentHost,
+    IdentityChanged,
     HerdrMissing,
     HerdrStopped,
     HerdrFailed,
@@ -52,36 +77,57 @@ pub struct Host {
     pub id: HostId,
     pub name: String,
     pub status: HostStatus,
+    pub connections: Connections,
+    pub service: Option<HostServiceId>,
+    pub troubles: Vec<MethodTrouble>,
+    pub(crate) instead: Option<ConnectionId>,
     pub(crate) chats_known: bool,
 }
 
 impl Host {
-    pub(crate) fn new(id: HostId, name: String) -> Self {
+    pub(crate) fn new(id: HostId, name: String, connections: Connections) -> Self {
         Self {
             id,
             name,
             status: HostStatus::default(),
+            connections,
+            service: None,
+            troubles: Vec::new(),
+            instead: None,
             chats_known: false,
         }
     }
-}
 
-#[derive(Clone, PartialEq, Eq)]
-pub struct PairingLink(String);
-
-impl PairingLink {
-    pub fn new(pasted: &str) -> Self {
-        Self(pasted.split_whitespace().collect())
+    pub fn using_instead(&self) -> Option<&ConnectionMethod> {
+        self.connections.get(self.instead.as_ref()?)
     }
 
-    pub(crate) fn as_str(&self) -> &str {
-        &self.0
+    pub fn trouble_of(&self, method: &ConnectionId) -> Option<&MethodTrouble> {
+        let mut troubles = self.troubles.iter();
+        troubles.find(|trouble| trouble.method == *method)
     }
-}
 
-impl fmt::Debug for PairingLink {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("PairingLink(..)")
+    pub(crate) fn was_removed_through(&self, method: &ConnectionId) -> bool {
+        let is_in_use =
+            !self.connections.tries_others() && self.connections.current().id == *method;
+        let known = self.trouble_of(method).map(|trouble| trouble.why);
+        let why = known.or(is_in_use.then_some(self.status));
+        why == Some(HostStatus::Troubled(HostTrouble::Removed))
+    }
+
+    pub fn nothing_works(&self) -> bool {
+        let is_troubled = matches!(
+            self.status,
+            HostStatus::Troubled(_)
+                | HostStatus::CredentialsMissing
+                | HostStatus::CredentialsUnreadable
+        );
+        let mut candidates = self.connections.candidates();
+        is_troubled
+            && self.connections.tries_others()
+            && self.instead.is_none()
+            && self.connections.candidates().count() > 1
+            && candidates.all(|method| self.trouble_of(&method.id).is_some())
     }
 }
 
@@ -104,29 +150,69 @@ impl fmt::Debug for VerificationCode {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AddingWay {
+    Link,
+    Address,
+    Ssh,
+    ThisComputer,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AddingHost {
-    PasteLink { not_a_link: bool },
-    Connecting,
+    PasteLink {
+        problem: Option<LinkProblem>,
+    },
+    EnterAddress {
+        not_an_address: bool,
+    },
+    EnterSshDestination {
+        not_a_destination: bool,
+    },
+    Connecting(AddingWay),
+    ConfirmHostKey(PresentedHostKey),
+    ConfirmFingerprint {
+        address: String,
+        fingerprint: String,
+    },
+    RelayOffered {
+        reason: PairingFailure,
+    },
     WaitingForApproval(VerificationCode),
-    Saving,
+    SameHost {
+        host: HostId,
+        kind: ConnectionKind,
+    },
+    Saving(AddingWay),
     Added(HostId),
+    MethodAdded(HostId),
     AlreadyHere(HostId),
-    Failed(PairingFailure),
+    Failed {
+        way: AddingWay,
+        failure: PairingFailure,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairingFailure {
     LinkNotAccepted,
+    CodeNotAccepted,
     Denied,
     NoApprover,
     DifferentHost,
+    StoppedHalfway,
     HostTooOld,
     HostOffline,
+    HostNotRunning,
+    HostNotInstalled,
+    HostUnreachable,
+    HostNotTrusted,
+    AddressNotListed,
     RelayUnreachable,
     RelayBusy,
     TooManyDevices,
     HostBusy,
+    Ssh(SshTrouble),
     NoSecureStorage,
     NotSaved { left_on_host: bool },
     Unknown,

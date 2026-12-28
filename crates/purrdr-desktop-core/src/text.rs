@@ -244,8 +244,40 @@ texts! {
         zh_hant: "在主機打開終端機，執行：",
     }
     PasteTheLink {
-        en: "Copy the link it shows and paste it here:",
-        zh_hant: "拷貝它顯示的連結，貼在這裡：",
+        en: "Copy the whole link. It is on a line of its own and starts with purrdr. Paste it here:",
+        zh_hant: "拷貝整個連結（自成一行，開頭是 purrdr），貼在這裡：",
+    }
+    ThisComputer {
+        en: "This Computer",
+        zh_hant: "這台電腦",
+    }
+    WhatJoiningDoes {
+        en: "Purrdr will use the host service on this computer. You can read the chats here, reply, and use the terminal. No link or code needed.",
+        zh_hant: "Purrdr 會使用這台電腦上的主機服務。加入後可以看這裡的聊天、回覆，也能操作終端機。不需要連結或驗證碼。",
+    }
+    Join {
+        en: "Add",
+        zh_hant: "加入",
+    }
+    JoinThisComputer {
+        en: "Add This Computer",
+        zh_hant: "加入這台電腦",
+    }
+    HostServiceStopped {
+        en: "The host service on this computer isn't running. To start it, open a terminal and run this. Then come back and check again.",
+        zh_hant: "這台電腦的主機服務沒有在執行。要啟動它，請打開終端機，執行這個指令，再回來重新檢查。",
+    }
+    CheckAgain {
+        en: "Check Again",
+        zh_hant: "重新檢查",
+    }
+    Checking {
+        en: "Checking…",
+        zh_hant: "正在檢查…",
+    }
+    OrAnotherComputer {
+        en: "To add another computer:",
+        zh_hant: "要加入另一台電腦：",
     }
     PasteLink {
         en: "Paste link",
@@ -256,12 +288,108 @@ texts! {
         zh_hant: "主機上的那個畫面先不要關。",
     }
     NotALink {
-        en: "This isn't a complete pairing link. Copy the whole link on the host, then paste it again.",
-        zh_hant: "這不是完整的配對連結。請在主機拷貝整個連結，再貼一次。",
+        en: "This isn't a complete pairing link. On the host, copy the whole line that starts with purrdr, then paste it again.",
+        zh_hant: "這不是完整的配對連結。請在主機拷貝開頭是 purrdr 的整行，再貼一次。",
+    }
+    SeveralLinks {
+        en: "There is more than one pairing link here. Clear the field and paste only the newest one.",
+        zh_hant: "這裡有不只一個配對連結。請清除欄位，只貼上最新的那一個。",
+    }
+    OlderHost {
+        en: "If that shows an error, Purrdr on the host is an older version. Run purrdr update there, then try again.",
+        zh_hant: "如果出現錯誤，表示主機上的 Purrdr 是舊版。請先在主機執行 purrdr update，再試一次。",
+    }
+    OtherWays {
+        en: "Other ways to add a host:",
+        zh_hant: "其他加入方式：",
+    }
+    EnterAddress {
+        en: "Enter Address and Code",
+        zh_hant: "輸入位址與配對碼",
+    }
+    WhereToFindAddress {
+        en: "After you run purrdr pair --computer on the host, it shows both of these below the link.",
+        zh_hant: "在主機執行 purrdr pair --computer 後，連結下面會顯示這兩項。",
+    }
+    HostAddress {
+        en: "Address",
+        zh_hant: "位址",
+    }
+    WholeAddress {
+        en: "Type all of it, including the number at the end, such as :47821.",
+        zh_hant: "請照主機顯示的完整輸入，包括結尾的數字，例如 :47821。",
+    }
+    PairingCode {
+        en: "Pairing Code",
+        zh_hant: "配對碼",
+    }
+    NotAnAddress {
+        en: "This isn't an address Purrdr can use. Type the whole address the host shows next to Address.",
+        zh_hant: "這不是能用的位址。請完整輸入主機在 Address 後面顯示的位址。",
+    }
+    IsThisYourHost {
+        en: "Is This Your Host?",
+        zh_hant: "這是你的主機嗎？",
+    }
+    CannotTellByItself {
+        en: "This computer can't tell on its own whether {name} is your host, so please compare. Your pairing code hasn't been sent yet.",
+        zh_hant: "這台電腦沒辦法自己判斷 {name} 是不是你的主機，請你比對一下。配對碼還沒有送出。",
+    }
+    RunInAnotherTerminal {
+        en: "On the host, open another terminal window and run:",
+        zh_hant: "在主機另外打開一個終端機視窗，執行：",
+    }
+    CompareFingerprint {
+        en: "Check that TLS fingerprint there matches this exactly, including upper and lower case. The spaces are only here to make it easier to read.",
+        zh_hant: "確認那裡的 TLS fingerprint 和下面完全相同，大小寫也要一樣。空格只是為了方便看。",
+    }
+    IfItDiffers {
+        en: "If it is different, choose Cancel. Something other than your host is answering at that address.",
+        zh_hant: "如果不同，請按「取消」。在那個位址回應的不是你的主機。",
+    }
+    TlsFingerprint {
+        en: "TLS fingerprint",
+        zh_hant: "TLS 指紋",
+    }
+    FingerprintMatches {
+        en: "It Matches, Continue",
+        zh_hant: "相同，繼續",
+    }
+    EnterAgain {
+        en: "Enter Again",
+        zh_hant: "重新輸入",
     }
     ConnectingToHost {
         en: "Connecting to the Host…",
         zh_hant: "正在連上主機…",
+    }
+    AddingThisComputer {
+        en: "Adding This Computer…",
+        zh_hant: "正在加入這台電腦…",
+    }
+    CannotConnectDirectly {
+        en: "Can't Connect Directly",
+        zh_hant: "沒辦法直接連到主機",
+    }
+    DirectUnreachable {
+        en: "This computer can't reach the host's address. The two may be on different networks.",
+        zh_hant: "這台電腦連不到主機的位址，可能是兩邊不在同一個網路。",
+    }
+    DirectNotConfirmed {
+        en: "Something answered at the host's address, but this computer can't confirm it is the host. Nothing was sent.",
+        zh_hant: "主機的位址有回應，但沒辦法確認那就是你的主機。沒有送出任何資料。",
+    }
+    DirectNotRunning {
+        en: "The host's address answered, but the host service isn't running.",
+        zh_hant: "主機的位址有回應，但主機服務沒有在執行。",
+    }
+    AskToUseRelay {
+        en: "You can connect through your relay service instead. What you send stays encrypted between this computer and the host. It counts toward your relay allowance.",
+        zh_hant: "可以改成經中繼服務連線。內容全程加密，只有這台電腦和主機看得到。會用到你的中繼額度。",
+    }
+    UseRelay {
+        en: "Use Relay Service",
+        zh_hant: "經中繼服務連線",
     }
     EnterCodeOnHost {
         en: "Enter These 6 Digits on the Host",
@@ -303,6 +431,18 @@ texts! {
         en: "A link works only once and expires after a few minutes. Run this on the host again to get a new one.",
         zh_hant: "連結只能用一次，幾分鐘後就失效。請在主機再執行一次。",
     }
+    CodeNotAccepted {
+        en: "This Pairing Code Didn't Work",
+        zh_hant: "這個配對碼不能用",
+    }
+    CodeNotAcceptedNext {
+        en: "A code works only once and expires after a few minutes. Check what you typed, or run this on the host again to get a new one.",
+        zh_hant: "配對碼只能用一次，幾分鐘後就失效。請檢查有沒有打錯，或在主機再執行一次，取得新的配對碼。",
+    }
+    AddressUnreachableNext {
+        en: "Check the address, including the number at the end, such as :47821. Also make sure the host is on and awake, and that this computer is on a network that can reach it.",
+        zh_hant: "請檢查位址，包括結尾的數字，例如 :47821。也請確認主機已開機、沒有睡眠，而且這台電腦所在的網路連得到它。",
+    }
     PairingDenied {
         en: "The Host Said No",
         zh_hant: "主機沒有同意",
@@ -324,16 +464,20 @@ texts! {
         zh_hant: "連到的不是同一台主機",
     }
     DifferentHostNext {
-        en: "Nothing was sent to it. Run this on the host you want to add, then use the new link.",
-        zh_hant: "沒有送出任何資料。請在你要加入的主機執行，再用新的連結。",
+        en: "Nothing was sent to it. Run this on the host you want to add, then try again.",
+        zh_hant: "沒有送出任何資料。請在你要加入的主機執行，再試一次。",
+    }
+    StoppedHalfwayNext {
+        en: "Partway through, the host's identity changed, so Purrdr can't tell if it's still the same host. It stopped and didn't add the host. Check your network, then run this on the host again. If the host lists this computer as a device, remove it there.",
+        zh_hant: "加入到一半，主機的身分變了，沒辦法確認還是同一台，所以 Purrdr 停下來了，沒有加入主機。請檢查網路，然後在主機再執行一次。如果主機的裝置清單多出這台電腦，請在主機移除它。",
     }
     HostTooOld {
         en: "Purrdr on the Host Needs an Update",
         zh_hant: "主機上的 Purrdr 需要更新",
     }
     HostTooOldNext {
-        en: "Run this on the host. When it finishes, get a new link and try again.",
-        zh_hant: "請在主機執行這個指令。更新完成後，取得新的連結再試一次。",
+        en: "Run this on the host. When it finishes, run purrdr pair --computer there and try again.",
+        zh_hant: "請在主機執行這個指令。更新完成後，在主機執行 purrdr pair --computer，再試一次。",
     }
     HostOffline {
         en: "The Host Is Offline",
@@ -342,6 +486,38 @@ texts! {
     HostOfflineNext {
         en: "Make sure the host is on, awake, and online. Then run this on the host again.",
         zh_hant: "請確認主機已開機、沒有睡眠，而且連得上網路，然後在主機再執行一次。",
+    }
+    HostUnreachable {
+        en: "Can't Reach the Host",
+        zh_hant: "連不到主機",
+    }
+    HostUnreachableNext {
+        en: "Make sure the host is on and awake, and that this computer is on a network that can reach it. Then run this on the host again.",
+        zh_hant: "請確認主機已開機、沒有睡眠，而且這台電腦所在的網路連得到它，然後在主機再執行一次。",
+    }
+    HostNotTrusted {
+        en: "Can't Confirm This Is Your Host",
+        zh_hant: "沒辦法確認這是你的主機",
+    }
+    HostNotTrustedNext {
+        en: "The host's address answered with a certificate this computer doesn't trust, so nothing was sent. Networks that ask you to sign in can cause this. Check your network, then run this on the host again.",
+        zh_hant: "主機的位址出示了這台電腦不信任的憑證，所以沒有送出任何資料。需要登入的網路（例如旅館 Wi-Fi）可能會這樣。請檢查網路，然後在主機再執行一次。",
+    }
+    HostNotRunning {
+        en: "The Host Service Isn't Running",
+        zh_hant: "主機服務沒有在執行",
+    }
+    HostNotRunningNext {
+        en: "To start it, open a terminal on the host and run this. Then run purrdr pair --computer there and try again.",
+        zh_hant: "要啟動它，請在主機打開終端機，執行這個指令，然後再執行 purrdr pair --computer，再試一次。",
+    }
+    AddressNotListed {
+        en: "The Host Doesn't List This Address",
+        zh_hant: "主機的位址清單沒有這個位址",
+    }
+    AddressNotListedNext {
+        en: "This address reaches the host, but it isn't one the host gives out. Run this on the host to see which addresses you can use, then run purrdr pair --computer there and try again.",
+        zh_hant: "這個位址連得到主機，但不在主機公布的位址裡。請在主機執行這個指令，看看可以用哪些位址，然後再執行 purrdr pair --computer，再試一次。",
     }
     RelayUnreachable {
         en: "Can't Reach the Relay Service",
@@ -383,6 +559,130 @@ texts! {
         en: "Purrdr keeps it only in your system's password storage, which isn't responding. Unlock or turn on that storage, then try again. The host was not contacted.",
         zh_hant: "Purrdr 只把登入資料放在系統的密碼儲存區，但它現在沒有回應。請先解鎖或開啟它，再試一次。還沒有聯絡主機。",
     }
+    UseSsh {
+        en: "Use SSH",
+        zh_hant: "使用 SSH",
+    }
+    AddWithSsh {
+        en: "Add a Host with SSH",
+        zh_hant: "以 SSH 加入主機",
+    }
+    SshDestination {
+        en: "What you type after ssh in a terminal",
+        zh_hant: "在終端機的 ssh 後面打的內容",
+    }
+    WhatSshDestinationIs {
+        en: "For example, a name from your SSH settings, or user@host -p 2222.",
+        zh_hant: "例如 SSH 設定裡的名稱，或 user@host -p 2222。",
+    }
+    NewToSsh {
+        en: "This computer hasn't connected to {name} with SSH before, so please compare. Purrdr hasn't signed in yet.",
+        zh_hant: "這台電腦還沒有以 SSH 連過 {name}，請你比對一下。Purrdr 還沒有登入。",
+    }
+    RunOnHostItself {
+        en: "On the host itself, not over SSH, open a terminal. On a Mac or Linux, run:",
+        zh_hant: "直接在主機上（不要經由 SSH）打開終端機。Mac 或 Linux 執行：",
+    }
+    OnWindowsHost {
+        en: "On Windows, run this in PowerShell instead:",
+        zh_hant: "Windows 改在 PowerShell 執行：",
+    }
+    LookUpHostKey {
+        en: "Find the host's SSH fingerprint in a way you trust.",
+        zh_hant: "用你信任的方式，找出主機的 SSH 指紋。",
+    }
+    WhoKnowsHostKey {
+        en: "If someone else runs the host, ask them for its SSH fingerprint.",
+        zh_hant: "主機由別人管理時，請向他們要主機的 SSH 指紋。",
+    }
+    CompareHostKey {
+        en: "Check that the text starting with SHA256 there matches this exactly, including upper and lower case. The spaces are only here to make it easier to read.",
+        zh_hant: "確認那裡 SHA256 開頭的文字和下面完全相同，大小寫也要一樣。空格只是為了方便看。",
+    }
+    SshFingerprint {
+        en: "SSH fingerprint ({name})",
+        zh_hant: "SSH 指紋（{name}）",
+    }
+    IfHostKeyDiffers {
+        en: "If it is different, choose Cancel. The computer that answered may not be your host.",
+        zh_hant: "如果不同，請按「取消」。回應的可能不是你的主機。",
+    }
+    HowSshSignsIn {
+        en: "Purrdr signs in with this computer's ssh, using your own settings and keys. It never asks for a password. The host needs the host service.",
+        zh_hant: "Purrdr 用這台電腦的 ssh 登入，沿用你原本的設定與金鑰，不會要你輸入密碼。主機要先裝好主機服務。",
+    }
+    NotAnSshDestination {
+        en: "Purrdr can't use this. Enter only a name or user@host. You can add -p and a port number. Put any other options in your SSH settings.",
+        zh_hant: "這個內容不能用。只能輸入名稱或 user@host，後面可以加 -p 和埠號。其他選項請寫在你的 SSH 設定裡。",
+    }
+    NoSsh {
+        en: "This Computer Doesn't Have SSH",
+        zh_hant: "這台電腦沒有 SSH",
+    }
+    NoSshNext {
+        en: "Purrdr couldn't find the ssh program. On Windows, add OpenSSH Client in Settings, under Optional features. On Linux, install your system's OpenSSH client. Then quit Purrdr, open it again, and add the host.",
+        zh_hant: "找不到 ssh 這個程式。Windows 請到「設定」的「選用功能」加入「OpenSSH 用戶端」；Linux 請安裝系統的 OpenSSH 用戶端。裝好後結束 Purrdr 再重新打開，然後加入主機。",
+    }
+    SshUnreachable {
+        en: "Can't Reach the Host with SSH",
+        zh_hant: "以 SSH 連不到主機",
+    }
+    SshUnreachableNext {
+        en: "The reason isn't known. Check what you entered, and that the host is on, awake, and has SSH turned on. If you go through another computer to get there, check that one too. If ssh connects in a terminal on this computer, try again here.",
+        zh_hant: "沒辦法確定原因。請檢查輸入的內容，並確認主機已開機、沒有睡眠，而且開啟了 SSH。如果中間要經過另一台電腦，也請檢查那一台。在這台電腦的終端機用 ssh 連得上之後，再試一次。",
+    }
+    SshNeedsPassword {
+        en: "SSH Couldn't Sign In Without a Password",
+        zh_hant: "SSH 沒有密碼就登入不了",
+    }
+    SshNeedsPasswordNext {
+        en: "Purrdr doesn't use passwords, so it can't sign in here. Set up an SSH key for this host. If your key is locked with a passphrase, unlock it with ssh-add first. When ssh signs in from a terminal without asking anything, try again.",
+        zh_hant: "Purrdr 不使用密碼，所以沒辦法登入。請為這台主機設定 SSH 金鑰；如果金鑰有密語，請先用 ssh-add 解鎖。在終端機用 ssh 登入時不會再問任何問題之後，再試一次。",
+    }
+    SshKeyRefused {
+        en: "SSH Couldn't Sign In with Your Keys",
+        zh_hant: "SSH 用你的金鑰登入不了",
+    }
+    SshKeyRefusedNext {
+        en: "Check the user name, and that this computer's public key was added to the host. If your key is locked with a passphrase, unlock it with ssh-add first. When ssh signs in from a terminal without asking anything, try again.",
+        zh_hant: "請檢查使用者名稱，並確認這台電腦的公鑰已經加到主機上。如果金鑰有密語，請先用 ssh-add 解鎖。在終端機用 ssh 登入時不會再問任何問題之後，再試一次。",
+    }
+    SshHostKeyChanged {
+        en: "The Host's Fingerprint Has Changed",
+        zh_hant: "主機的指紋和之前不同",
+    }
+    SshHostKeyChangedNext {
+        en: "Purrdr stopped before signing in. The host may have been reinstalled, or another computer may be answering in its place. First find out why it changed. If the change is expected, connect with ssh in a terminal on this computer and fix the record it warns about. When ssh signs in without a warning, add the host again.",
+        zh_hant: "Purrdr 在登入之前就停下來了。可能是主機重裝過，也可能是別台電腦冒充它。請先查清楚為什麼不同。確定沒有問題後，在這台電腦的終端機用 ssh 連線，照警告處理好舊的紀錄。ssh 登入時不再出現警告之後，再加入一次。",
+    }
+    SshRecordMissing {
+        en: "The Host's Fingerprint Isn't on Record",
+        zh_hant: "沒有這台主機的指紋紀錄",
+    }
+    SshRecordMissingNext {
+        en: "Purrdr stopped before signing in. Try again to check the fingerprint.",
+        zh_hant: "Purrdr 在登入之前就停下來了。請再試一次，比對指紋。",
+    }
+    NoHostService {
+        en: "The Host Service Isn't Installed There",
+        zh_hant: "那台電腦沒有安裝主機服務",
+    }
+    NoHostServiceNext {
+        en: "SSH signed in, but the user you signed in as doesn't have the host service. Install it on that computer as the same user, then try again. The steps are at github.com/raychiutw/purrdr.host.",
+        zh_hant: "SSH 登入成功，但登入的那個使用者沒有安裝主機服務。請在那台電腦以同一個使用者安裝，再試一次。安裝步驟在 github.com/raychiutw/purrdr.host。",
+    }
+    StartOverSshNext {
+        en: "To start it, open a terminal on the host as the user you signed in as and run this. Then try again.",
+        zh_hant: "要啟動它，請在主機以登入的那個使用者打開終端機，執行這個指令，再試一次。",
+    }
+    UpdateOverSshNext {
+        en: "Run this on the host as the user you signed in as. When it finishes, try again.",
+        zh_hant: "請在主機以登入的那個使用者執行這個指令。更新完成後再試一次。",
+    }
+    FailedOverSshNext {
+        en: "The reason isn't known. Check that ssh signs in from a terminal on this computer without asking anything, then try again.",
+        zh_hant: "原因不明。請確認在這台電腦的終端機用 ssh 登入時不會問任何問題，再試一次。",
+    }
     HostNotSaved {
         en: "The Host Couldn't Be Saved",
         zh_hant: "主機沒有存起來",
@@ -398,6 +698,22 @@ texts! {
     PairingFailedNext {
         en: "The connection ended and the reason isn't known. Make sure the host is online, then run this on the host again.",
         zh_hant: "連線中斷了，原因不明。請確認主機連得上網路，然後在主機再執行一次。",
+    }
+    UpdateHereNext {
+        en: "Open a terminal on this computer and run this. When it finishes, try again.",
+        zh_hant: "請在這台電腦打開終端機，執行這個指令。更新完成後再試一次。",
+    }
+    BusyHereNext {
+        en: "Wait a minute, then try again.",
+        zh_hant: "請等一分鐘再試一次。",
+    }
+    NotSavedHereNext {
+        en: "Make sure your system's password storage is unlocked and the disk isn't full. Then try again.",
+        zh_hant: "請確認系統的密碼儲存區已解鎖、磁碟還有空間，再試一次。",
+    }
+    FailedHereNext {
+        en: "The host service on this computer didn't answer as expected. To see how it is doing, open a terminal and run this. Then try again.",
+        zh_hant: "這台電腦的主機服務沒有正常回應。請打開終端機，執行這個指令看看它的狀況，再試一次。",
     }
     ThisComputerMayRemain {
         en: "The host may still list this computer.",
@@ -671,6 +987,182 @@ texts! {
         en: "This Host Is Already Here",
         zh_hant: "這台主機已經加入過了",
     }
+    AskToAddMethod {
+        en: "This is the same host as {name}. Add {method} as another way to connect to it? Its name, pinned chats, and current connection stay the same.",
+        zh_hant: "這和「{name}」是同一台主機。要把「{method}」加成它的另一種連線方式嗎？名稱、釘選的聊天和目前使用的連線方式都不會變。",
+    }
+    AddAsConnection {
+        en: "Add Connection",
+        zh_hant: "加為連線方式",
+    }
+    ConnectionAdded {
+        en: "Connection Added",
+        zh_hant: "已加為連線方式",
+    }
+    ConnectionAddedNote {
+        en: "{name} now has another way to connect. It still uses the same one as before.",
+        zh_hant: "「{name}」多了一種連線方式。目前使用的仍是原本的那一種。",
+    }
+    Connections {
+        en: "Connections",
+        zh_hant: "連線方式",
+    }
+    ConnectionsForHost {
+        en: "Connections for {name}",
+        zh_hant: "「{name}」的連線方式",
+    }
+    OneOfConnections {
+        en: "{name}, {count} in total",
+        zh_hant: "{name}，共 {count} 種",
+    }
+    BackToHosts {
+        en: "Back to Hosts",
+        zh_hant: "回到主機",
+    }
+    BackToConnections {
+        en: "Back to Connections",
+        zh_hant: "回到連線方式",
+    }
+    MethodInUse {
+        en: "In Use",
+        zh_hant: "目前使用",
+    }
+    UseMethod {
+        en: "Use",
+        zh_hant: "使用",
+    }
+    UseNamedMethod {
+        en: "Use {name}",
+        zh_hant: "使用 {name}",
+    }
+    MoreForMethod {
+        en: "More for {name}",
+        zh_hant: "{name} 的更多選項",
+    }
+    MoveUp {
+        en: "Move Up",
+        zh_hant: "上移",
+    }
+    MoveDown {
+        en: "Move Down",
+        zh_hant: "下移",
+    }
+    HowToOrder {
+        en: "Drag to change the order, or select a connection's ⋯ button and press {key}-Up or {key}-Down. If you remove the one in use, Purrdr goes to the first one left.",
+        zh_hant: "拖拉可以調整順序；也可以移到「⋯」按鈕，按 {key} 加上、下鍵。移除目前使用的那一種時，會改用剩下的第一種。",
+    }
+    MethodUsedForNow {
+        en: "Using for Now",
+        zh_hant: "暫時使用中",
+    }
+    MethodChosen {
+        en: "Your Choice",
+        zh_hant: "你選的",
+    }
+    ResumeMethod {
+        en: "Resume",
+        zh_hant: "恢復使用",
+    }
+    MethodRests {
+        en: "Paused for a few minutes. {reason}",
+        zh_hant: "先暫停幾分鐘。{reason}",
+    }
+    MethodPaused {
+        en: "Paused. {reason} When it's fixed, choose Resume from this connection's ⋯ menu.",
+        zh_hant: "已暫停使用。{reason}處理好之後，在這一種的「⋯」選「恢復使用」。",
+    }
+    MethodLeadsElsewhere {
+        en: "A different host answered. If you reinstalled the host, remove this connection, then add it again. Or use another connection.",
+        zh_hant: "回應的是另一台主機。如果你重裝過主機，請移除這種連線方式，再新增一次。也可以改用別種。",
+    }
+    MethodNotSignedIn {
+        en: "This computer can no longer sign in this way. Add this connection again, or use another one.",
+        zh_hant: "這台電腦已經不能用這種方式登入。請把這種連線方式再新增一次，或改用別種。",
+    }
+    TryOthers {
+        en: "Use another connection when the one in use doesn't work",
+        zh_hant: "連不上時自動改用其他連線方式",
+    }
+    HowTryingOthersWorks {
+        en: "Purrdr tries the others in the order above. It never changes a connection that's working.",
+        zh_hant: "目前使用的那一種連不上時，依上面的順序試其他種。連著的時候不會更換。",
+    }
+    TryRelayToo {
+        en: "The relay service may be used too",
+        zh_hant: "也可以自動改用中繼服務",
+    }
+    RelayHasLimits {
+        en: "This counts toward your relay service's limits, such as messages per day and connected devices.",
+        zh_hant: "會用到中繼服務的額度，例如每天的訊息數，以及同時連線的裝置數。",
+    }
+    UsingInstead {
+        en: "{current} didn't work, so Purrdr is using {name} for now.",
+        zh_hant: "「{current}」連不上，暫時改用「{name}」。",
+    }
+    WhenItGoesBack {
+        en: "Your choice hasn't changed. Purrdr tries it first the next time it has to connect.",
+        zh_hant: "你選的連線方式沒有變。下次需要重新連線時，會先試你選的那一種。",
+    }
+    WhenFixedSwitchBack {
+        en: "Your choice hasn't changed, but it's paused. When it's fixed, switch back.",
+        zh_hant: "你選的連線方式沒有變，但已經暫停使用。處理好之後，再按「切回」。",
+    }
+    SwitchBack {
+        en: "Switch Back",
+        zh_hant: "切回",
+    }
+    SwitchBackTo {
+        en: "Switch back to {name}",
+        zh_hant: "切回「{name}」",
+    }
+    NothingWorks {
+        en: "None of the connections work right now. The list of connections says why. Purrdr keeps trying the ones that aren't paused, waiting longer each time.",
+        zh_hant: "現在每一種連線方式都連不上，原因寫在連線方式的清單裡。沒有暫停的會自動再試，間隔會慢慢拉長。",
+    }
+    ConnectionsNotSaved {
+        en: "This change couldn't be saved, so the connections stay as they were. Make sure the disk isn't full, then try again.",
+        zh_hant: "這次的更改沒有存起來，所以連線方式維持原樣。請確認磁碟還有空間，再試一次。",
+    }
+    ConnectionNotRemoved {
+        en: "Couldn't remove this connection. Unlock your system's password storage, then remove it again.",
+        zh_hant: "沒有移除這種連線方式。請解鎖系統的密碼儲存區，再移除一次。",
+    }
+    AddConnection {
+        en: "Add Connection…",
+        zh_hant: "新增連線方式…",
+    }
+    AddConnectionTo {
+        en: "Add a Connection to {name}",
+        zh_hant: "為「{name}」新增連線方式",
+    }
+    HowAddingWorks {
+        en: "Connect to {name} in another way, such as a different address or SSH. A different host will be added as a new one.",
+        zh_hant: "用另一種方式連到「{name}」，例如另一個位址或 SSH。如果連到的是別台主機，會當成新的主機加入。",
+    }
+    AddedAsAnotherHost {
+        en: "Purrdr couldn't tell that this is {name}, so it was added as a new host. {name} hasn't changed. If you reinstalled {name}, remove the old one and keep this one.",
+        zh_hant: "沒辦法確認這就是「{name}」，所以當成新的主機加入。「{name}」沒有變。如果你重裝過「{name}」，請移除舊的那一台，留下這一台。",
+    }
+    AskToRemoveMethod {
+        en: "Remove This Connection?",
+        zh_hant: "要移除這種連線方式嗎？",
+    }
+    RemovingAMethod {
+        en: "{host} will no longer be reached through {name}. Its other connections stay.",
+        zh_hant: "以後不會再用「{name}」連到「{host}」。其他連線方式都會留著。",
+    }
+    RemovingTheMethodInUse {
+        en: "You're using {name} now. After you remove it, Purrdr connects to {host} through {next} right away.",
+        zh_hant: "目前使用的就是「{name}」。移除後會立刻改用「{next}」連到「{host}」。",
+    }
+    RemovingTheLastMethod {
+        en: "{name} is the only connection left, so removing it removes the host. This computer will no longer be able to connect to it. If the host is offline, it may still list this computer.",
+        zh_hant: "「{name}」是最後一種連線方式，移除它就會移除這台主機。這台電腦將不能再連上它。如果主機離線，主機的裝置清單可能還會留著這台電腦。",
+    }
+    RelayMethod {
+        en: "Relay Service",
+        zh_hant: "中繼服務",
+    }
     SignInUpdated {
         en: "Its sign-in was updated. The name and your pinned chats stay the same.",
         zh_hant: "登入資料已經更新。名稱和釘選的聊天都沒有變。",
@@ -680,8 +1172,24 @@ texts! {
         zh_hant: "正在連線…",
     }
     Connected {
+        en: "Connected",
+        zh_hant: "已連線",
+    }
+    ConnectedThroughRelay {
         en: "Connected · Through a relay service",
         zh_hant: "已連線 · 經中繼服務",
+    }
+    ConnectedOverSsh {
+        en: "Connected · Over SSH",
+        zh_hant: "已連線 · 經 SSH",
+    }
+    ConnectedOverHttps {
+        en: "Connected · Over HTTPS",
+        zh_hant: "已連線 · 經 HTTPS",
+    }
+    ConnectedHere {
+        en: "Connected · On this computer",
+        zh_hant: "已連線 · 在這台電腦上",
     }
     Reconnecting {
         en: "Reconnecting…",
@@ -723,6 +1231,14 @@ texts! {
         en: "Offline. Make sure the host is on, awake, and online.",
         zh_hant: "離線。請確認主機已開機、沒有睡眠，而且連得上網路。",
     }
+    UnreachableHelp {
+        en: "Can't reach the host's address. Make sure the host is on and awake, and that this computer is on a network that can reach it.",
+        zh_hant: "連不到主機的位址。請確認主機已開機、沒有睡眠，而且這台電腦所在的網路連得到它。",
+    }
+    NotTrustedHelp {
+        en: "This computer doesn't trust the certificate that answered, so nothing was sent. If this network asks you to sign in, do that first.",
+        zh_hant: "這台電腦不信任回應的憑證，所以沒有送出任何資料。如果目前的網路需要登入，請先登入。",
+    }
     RelayUnreachableHelp {
         en: "Can't reach the relay service. Check this computer's network, or try another one.",
         zh_hant: "連不上中繼服務。請檢查這台電腦的網路，或換一個網路。",
@@ -739,6 +1255,38 @@ texts! {
         en: "The host is busy. Wait a minute, then try again.",
         zh_hant: "主機忙碌中。請等一分鐘再試一次。",
     }
+    NotInstalledHelp {
+        en: "The host service isn't installed on the host any more. Install it again, and Purrdr will reconnect.",
+        zh_hant: "主機上已經沒有主機服務。重新安裝後，Purrdr 會再連上。",
+    }
+    NotRunningHelp {
+        en: "The host service isn't running. On the host, run purrdr install --yes to start it.",
+        zh_hant: "主機服務沒有在執行。請在主機執行 purrdr install --yes 啟動它。",
+    }
+    NoSshHelp {
+        en: "The ssh program is missing from this computer. Install the OpenSSH client, then quit Purrdr and open it again.",
+        zh_hant: "這台電腦找不到 ssh。請安裝 OpenSSH 用戶端，然後結束 Purrdr 再重新打開。",
+    }
+    SshUnreachableHelp {
+        en: "Can't reach the host with SSH. Check that the host is on and awake, and any computer you go through to get there.",
+        zh_hant: "以 SSH 連不到主機。請確認主機已開機、沒有睡眠；中間要經過另一台電腦時，也請檢查那一台。",
+    }
+    SshNeedsPasswordHelp {
+        en: "SSH couldn't sign in without a password, and Purrdr doesn't use passwords. If your key has a passphrase, unlock it with ssh-add, then try again.",
+        zh_hant: "SSH 沒有密碼就登入不了，而 Purrdr 不使用密碼。如果金鑰有密語，請用 ssh-add 解鎖，再試一次。",
+    }
+    SshKeyRefusedHelp {
+        en: "SSH couldn't sign in with your keys. If your key has a passphrase, unlock it with ssh-add. When ssh signs in from a terminal, try again.",
+        zh_hant: "SSH 用你的金鑰登入不了。如果金鑰有密語，請用 ssh-add 解鎖。在終端機用 ssh 登入得了之後，再試一次。",
+    }
+    SshHostKeyUnknownHelp {
+        en: "The host's fingerprint isn't on record, so Purrdr didn't sign in. Add this host with SSH again to check the fingerprint.",
+        zh_hant: "沒有這台主機的指紋紀錄，所以 Purrdr 沒有登入。請以 SSH 再加入一次這台主機，比對指紋。",
+    }
+    SshHostKeyChangedHelp {
+        en: "The host's fingerprint has changed, so Purrdr didn't sign in. Find out why. When ssh signs in from a terminal without a warning, add this host with SSH again.",
+        zh_hant: "主機的指紋和之前不同，所以 Purrdr 沒有登入。請先查清楚原因。在終端機用 ssh 登入時不再出現警告之後，以 SSH 再加入一次這台主機。",
+    }
     RemovedHelp {
         en: "The host removed this computer. To use it again, add the host again.",
         zh_hant: "主機已經移除這台電腦。要再使用的話，請再新增一次這台主機。",
@@ -750,6 +1298,10 @@ texts! {
     DifferentHostHelp {
         en: "A different host answered, so nothing was sent. If you reinstalled the host, remove it here, then add it again.",
         zh_hant: "回應的是另一台主機，所以沒有送出任何資料。如果你重裝過主機，請在這裡移除它，再新增一次。",
+    }
+    IdentityChangedHelp {
+        en: "The host that answered isn't the one Purrdr remembers, so Purrdr disconnected. If you reinstalled the host, remove it here, then add it again.",
+        zh_hant: "回應的主機和記下的不是同一台，所以 Purrdr 中斷了連線。如果你重裝過主機，請在這裡移除它，再新增一次。",
     }
     HerdrMissingHelp {
         en: "Purrdr shows the agents that run in herdr. Install herdr on the host, and your chats will appear here.",

@@ -9,8 +9,8 @@ use gpui_kit::{
     px, size,
 };
 use purrdr_desktop_core::{
-    Action, ChatKey, Columns, Desktop, Language, OpenedAgain, Place, SettingsPage, State, Step,
-    Text, WindowPlacement,
+    Action, AddingHost, ChatKey, Columns, Desktop, HostId, Language, OpenedAgain, Place,
+    SettingsPage, State, Step, Text, WindowPlacement,
 };
 
 use crate::commands::{self, Chats, InFront, Now, OpenHosts};
@@ -24,6 +24,7 @@ use crate::terminal_view::TerminalView;
 use crate::{layout, placement, system_message, theme};
 
 const LETTING_GO: Duration = Duration::from_millis(150);
+const WITHDRAWING: Duration = Duration::from_secs(5);
 
 struct Shell {
     desktop: Entity<Desktop>,
@@ -184,6 +185,10 @@ fn listen(cx: &mut App) {
         let desktop = cx.global::<Shell>().desktop.clone();
         let in_terminal = desktop.read(cx).state().terminal().is_some();
         apply(Action::SeeTerminal(false), cx);
+        let withdrawing = desktop.update(cx, |desktop, _| desktop.withdraw());
+        let _ = cx
+            .foreground_executor()
+            .block_with_timeout(WITHDRAWING, withdrawing);
         let timer = in_terminal.then(|| cx.background_executor().timer(LETTING_GO));
         async move {
             if let Some(timer) = timer {
@@ -383,6 +388,32 @@ pub fn open_about(cx: &mut App) {
 fn open_hosts(cx: &mut App) {
     apply(Action::ShowSettingsPage(SettingsPage::Hosts), cx);
     open_settings(cx);
+}
+
+pub fn add_connection(host: HostId, cx: &mut App) {
+    cx.defer(|cx| {
+        apply(Action::AddConnectionTo(host), cx);
+        reopen(cx);
+    });
+}
+
+pub fn leave_guide(action: Action, cx: &mut App) {
+    cx.defer(|cx| {
+        let desktop = cx.global::<Shell>().desktop.clone();
+        let state = desktop.read(cx).state();
+        let to = state.adding_connection_to.clone();
+        let host = match &state.adding_host {
+            Some(AddingHost::MethodAdded(host) | AddingHost::AlreadyHere(host)) => {
+                to.map(|_| host.clone())
+            }
+            _ => to,
+        };
+        apply(action, cx);
+        if let Some(host) = host {
+            apply(Action::ShowConnections(host), cx);
+            open_settings(cx);
+        }
+    });
 }
 
 pub fn add_host(cx: &mut App) {

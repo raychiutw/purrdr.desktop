@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -7,6 +7,7 @@ use purrdr_desktop_core::{SecretStore, SecretStoreFailed};
 #[derive(Default)]
 pub struct MemorySecrets {
     kept: Mutex<HashMap<String, Vec<u8>>>,
+    stuck: Mutex<HashSet<String>>,
     pub cannot_save: AtomicBool,
     pub cannot_load: AtomicBool,
     pub cannot_delete: AtomicBool,
@@ -15,6 +16,27 @@ pub struct MemorySecrets {
 impl MemorySecrets {
     pub fn count(&self) -> usize {
         self.kept.lock().expect("祕密").len()
+    }
+
+    pub fn names(&self) -> Vec<String> {
+        let kept = self.kept.lock().expect("祕密");
+        let mut names: Vec<_> = kept.keys().cloned().collect();
+        names.sort();
+        names
+    }
+
+    pub fn put(&self, name: &str, secret: impl Into<Vec<u8>>) {
+        let mut kept = self.kept.lock().expect("祕密");
+        kept.insert(name.into(), secret.into());
+    }
+
+    pub fn keep(&self, name: &str, is_stuck: bool) {
+        let mut stuck = self.stuck.lock().expect("祕密");
+        if is_stuck {
+            stuck.insert(name.into());
+        } else {
+            stuck.remove(name);
+        }
     }
 
     pub fn forget_all(&self) {
@@ -39,6 +61,9 @@ impl SecretStore for MemorySecrets {
 
     fn delete(&self, name: &str) -> Result<(), SecretStoreFailed> {
         works(&self.cannot_delete)?;
+        if self.stuck.lock().expect("祕密").contains(name) {
+            return Err(SecretStoreFailed);
+        }
         self.kept.lock().expect("祕密").remove(name);
         Ok(())
     }

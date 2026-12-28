@@ -60,6 +60,8 @@ const OTHER_KEYS: &[&str] = &[
 ];
 
 const SHARED_KEYS: &[&str] = &[
+    "alt-down: MoveDown in ConnectionMethod",
+    "alt-up: MoveUp in ConnectionMethod",
     "alt-enter: NewLine in Composer > Input",
     "alt-enter: KeepComposing in Composer && composing > Input",
     "cmd-enter: KeepComposing in Composer && composing > Input",

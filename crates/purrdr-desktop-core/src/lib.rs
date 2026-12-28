@@ -1,8 +1,10 @@
 mod adding;
 mod allowance;
+mod backup;
 mod cause;
 mod chats;
 mod clean;
+mod connections;
 mod conversation;
 mod desktop;
 mod highlight;
@@ -13,6 +15,7 @@ mod markdown;
 mod message;
 mod only_one;
 mod outbox;
+mod pairing_link;
 mod palette;
 mod request_card;
 mod requests;
@@ -21,6 +24,7 @@ mod secrets;
 mod services;
 mod settings;
 mod settings_file;
+mod ssh;
 mod terminal;
 mod terminal_colors;
 mod terminal_glyphs;
@@ -29,19 +33,22 @@ mod terminal_preedit;
 mod terminal_screen;
 mod terminal_session;
 mod text;
+mod this_computer;
 mod typed;
 mod watch;
 mod window;
 
 pub use purrdr_relay_client::TerminalSize;
 
+pub use backup::{MethodTrouble, Pause};
 pub use chats::{Chat, ChatKey, ChatStatus, Step, told_moment, told_time};
 pub use clean::{one_line, opens_outside};
+pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, Removal};
 pub use conversation::{Conversation, ConversationPhase, Place};
 pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State};
 pub use hosts::{
-    AddingHost, Host, HostId, HostStatus, HostTrouble, LeftOnHost, PairingFailure, PairingLink,
-    VerificationCode,
+    AddingHost, AddingWay, Host, HostId, HostServiceId, HostStatus, HostTrouble, LeftOnHost,
+    PairingFailure, VerificationCode,
 };
 pub use language::{Language, LanguageChoice};
 pub use message::{
@@ -51,6 +58,7 @@ pub use only_one::{AlreadyOpen, OnlyOne, OpenedAgain};
 pub use outbox::{
     Blocked, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus, StopTold, Stopping,
 };
+pub use pairing_link::{LinkProblem, PairingLink};
 pub use palette::{Color, Palette, PaletteMode, Token};
 pub use request_card::{
     ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,
@@ -60,6 +68,7 @@ pub use request_card::{
 pub use secrets::{SecretStore, SecretStoreFailed};
 pub use services::{Services, Update, Updates};
 pub use settings::{AppearanceChoice, SettingsPage, SettingsTrouble};
+pub use ssh::{PresentedHostKey, SshTrouble};
 pub use terminal::{ChatTerminal, Pasted, TerminalEnd, TerminalStatus};
 pub use terminal_colors::{TERMINAL_BACKGROUND, TERMINAL_FOREGROUND};
 pub use terminal_glyphs::{Arms, Block, Glyph, LineWeight, glyph};
@@ -69,5 +78,6 @@ pub use terminal_screen::{
     Cursor, CursorShape, ScreenPoint, ScreenRun, SelectionUnit, TerminalScreen,
 };
 pub use text::Text;
+pub use this_computer::ThisComputer;
 pub use typed::Typed;
 pub use window::{Area, Columns, Display, Panes, WindowPlacement};

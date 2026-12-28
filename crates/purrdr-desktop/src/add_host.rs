@@ -1,23 +1,25 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, FontWeight, Role, SharedString, Subscription, Window,
     div,
 };
 use purrdr_desktop_core::{
-    Action, AddingHost, Content, Desktop, Host, HostId, HostStatus, PairingFailure, PairingLink,
-    Text, Token, VerificationCode,
+    Action, AddingHost, AddingWay, ConnectionKind, Content, Desktop, Host, HostId, HostStatus,
+    LinkProblem, PairingFailure, PairingLink, State, Text, Token, Typed, VerificationCode,
 };
 
-use crate::host_status::told;
+use crate::add_ssh::{self, AddSsh};
+use crate::enter_address::{EnterAddress, confirm_fingerprint, other_ways};
+use crate::host_status::{method, told};
 use crate::parts::{
-    Command, PAIR, UPDATE, Words, heading, labelled, note, notices, paragraph, paw, try_again,
-    warning,
+    Command, HTTPS_STATUS, PAIR, START, UPDATE, Words, continue_button, heading, labelled, note,
+    notices, paragraph, paw, try_again, warning,
 };
-use crate::{app, layout, theme};
+use crate::{app, layout, theme, this_computer};
 
 enum Field {
     Link,
@@ -33,6 +35,8 @@ struct Typing {
 pub struct AddHost {
     desktop: Entity<Desktop>,
     typing: Option<Typing>,
+    address: Option<Entity<EnterAddress>>,
+    ssh: Option<Entity<AddSsh>>,
     in_front: bool,
 }
 
@@ -46,6 +50,8 @@ impl AddHost {
         let mut this = Self {
             desktop,
             typing: None,
+            address: None,
+            ssh: None,
             in_front: false,
         };
         this.prepare_field(window, cx);
@@ -58,6 +64,10 @@ impl AddHost {
         let in_front = matches!(state.content(), Content::Guide(_));
         let was_in_front = std::mem::replace(&mut self.in_front, in_front);
         let came_back = in_front && !was_in_front;
+        let step = state.adding_host.clone();
+        self.prepare_address(step.as_ref(), came_back, window, cx);
+        self.prepare_ssh(step.as_ref(), came_back, window, cx);
+        let state = self.desktop.read(cx).state();
         let (field, value) = match &state.adding_host {
             Some(AddingHost::PasteLink { .. }) => {
                 if let Some(Typing {
@@ -114,6 +124,44 @@ impl AddHost {
         });
     }
 
+    fn prepare_address(
+        &mut self,
+        step: Option<&AddingHost>,
+        came_back: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !EnterAddress::is_needed(step) {
+            self.address = None;
+            return;
+        }
+        let desktop = self.desktop.clone();
+        let address = self
+            .address
+            .get_or_insert_with(|| cx.new(|cx| EnterAddress::new(desktop, window, cx)));
+        address.update(cx, |address, cx| {
+            address.follow(step, came_back, window, cx);
+        });
+    }
+
+    fn prepare_ssh(
+        &mut self,
+        step: Option<&AddingHost>,
+        came_back: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !AddSsh::is_needed(step) {
+            self.ssh = None;
+            return;
+        }
+        let desktop = self.desktop.clone();
+        let ssh = self
+            .ssh
+            .get_or_insert_with(|| cx.new(|cx| AddSsh::new(desktop, window, cx)));
+        ssh.update(cx, |ssh, cx| ssh.follow(step, came_back, window, cx));
+    }
+
     fn go_on(&self, cx: &mut Context<Self>) {
         let Some(typing) = &self.typing else {
             return;
@@ -121,7 +169,7 @@ impl AddHost {
         let typed = typing.input.read(cx).value();
         match typing.field {
             Field::Link if typed.trim().is_empty() => {}
-            Field::Link => app::apply_later(Action::PairHost(PairingLink::new(&typed)), cx),
+            Field::Link => app::apply_later(Action::PairHost(Typed::new(typed)), cx),
             Field::Name(_) => app::apply_later(
                 Action::FinishAddingHost {
                     name: typed.to_string(),
@@ -139,29 +187,70 @@ impl AddHost {
         )
     }
 
-    fn paste_link(&self, not_a_link: bool, words: &Words, cx: &Context<Self>) -> Div {
+    fn link_field(&self, words: &Words) -> impl IntoElement + use<> {
+        div().w_full().children(self.typing.as_ref().map(|typing| {
+            let input = typing.input.clone();
+            Input::new(&typing.input)
+                .id("pairing-link")
+                .aria_label(words.get(Text::PasteLink))
+                .on_paste(move |pasted, window, cx| {
+                    let link = pasted.text().map(|text| PairingLink::found_in(&text));
+                    let Some(Ok(link)) = link else {
+                        return false;
+                    };
+                    let link = link.as_str().to_owned();
+                    input.update(cx, |input, cx| input.set_value(link, window, cx));
+                    cx.notify(input.entity_id());
+                    true
+                })
+        }))
+    }
+
+    fn start(
+        &self,
+        state: &State,
+        problem: Option<LinkProblem>,
+        words: &Words,
+        cx: &Context<Self>,
+    ) -> Div {
         let empty = self
             .typing
             .as_ref()
             .is_none_or(|typing| typing.input.read(cx).value().trim().is_empty());
         page()
             .items_start()
-            .child(heading(words.get(Text::AddHost), layout::WELCOME_TEXT))
+            .map(|page| match adding_to(state) {
+                Some(name) => page
+                    .child(heading(
+                        &words.about(Text::AddConnectionTo, name),
+                        layout::WELCOME_TEXT,
+                    ))
+                    .child(note(&words.about(Text::HowAddingWorks, name), cx)),
+                None => page.child(heading(words.get(Text::AddHost), layout::WELCOME_TEXT)),
+            })
+            .children(this_computer::card(state, words, cx))
             .child(step(
                 "1",
                 words.get(Text::RunOnHost),
-                Command::new("pair-command", PAIR, words),
+                v_flex()
+                    .gap(layout::GAP)
+                    .child(Command::new("pair-command", PAIR, words))
+                    .child(note(words.get(Text::OlderHost), cx)),
                 cx,
             ))
             .child(step(
                 "2",
                 words.get(Text::PasteTheLink),
-                self.field("pairing-link", words.get(Text::PasteLink)),
+                self.link_field(words),
                 cx,
             ))
-            .when(not_a_link, |page| {
-                page.child(warning(words.get(Text::NotALink), cx))
-            })
+            .children(problem.map(|problem| {
+                let text = match problem {
+                    LinkProblem::NotALink => Text::NotALink,
+                    LinkProblem::SeveralLinks => Text::SeveralLinks,
+                };
+                warning(words.get(text), cx)
+            }))
             .child(note(words.get(Text::KeepHostScreenOpen), cx))
             .child(
                 h_flex()
@@ -170,24 +259,20 @@ impl AddHost {
                     .gap(layout::GAP)
                     .child(cancel(words))
                     .child(
-                        Button::new("pair-host")
-                            .primary()
-                            .label(words.get(Text::Continue))
-                            .when(empty, |button| {
-                                button
-                                    .bg(theme::color(Token::DisabledFill, cx))
-                                    .text_color(cx.theme().muted_foreground)
-                            })
-                            .disabled(empty)
+                        continue_button("pair-host", empty, words, cx)
                             .on_click(cx.listener(|this, _, _, cx| this.go_on(cx))),
                     ),
             )
+            .child(other_ways(words, cx))
     }
 
-    fn added(&self, words: &Words, cx: &Context<Self>) -> Div {
+    fn added(&self, state: &State, words: &Words, cx: &Context<Self>) -> Div {
         page()
             .child(outcome(cx))
             .child(heading(words.get(Text::HostAdded), layout::WELCOME_TEXT))
+            .children(
+                adding_to(state).map(|name| note(&words.about(Text::AddedAsAnotherHost, name), cx)),
+            )
             .child(
                 v_flex()
                     .w_full()
@@ -213,13 +298,46 @@ impl Render for AddHost {
             Content::Waiting(host) => waiting_for(host, &words, cx),
             Content::NothingSelected | Content::Chat(_) => hint(Text::ChooseAChat, &words, cx),
             Content::Guide(step) => match step {
-                AddingHost::PasteLink { not_a_link } => self.paste_link(*not_a_link, &words, cx),
-                AddingHost::Connecting => waiting(Text::ConnectingToHost, &words, cx),
+                AddingHost::PasteLink { problem } => self.start(state, *problem, &words, cx),
+                AddingHost::Connecting(way) => {
+                    let text = match way {
+                        AddingWay::ThisComputer => Text::AddingThisComputer,
+                        AddingWay::Link | AddingWay::Address | AddingWay::Ssh => {
+                            Text::ConnectingToHost
+                        }
+                    };
+                    waiting(text, *way, &words, cx)
+                }
+                AddingHost::EnterAddress { .. } => page().children(self.address.clone()),
+                AddingHost::ConfirmFingerprint {
+                    address,
+                    fingerprint,
+                } => confirm_fingerprint(address, fingerprint, &words, cx),
+                AddingHost::EnterSshDestination { .. } => page().children(self.ssh.clone()),
+                AddingHost::ConfirmHostKey(key) => add_ssh::confirm(key, &words, cx),
+                AddingHost::RelayOffered { reason } => relay_offered(*reason, &words, cx),
                 AddingHost::WaitingForApproval(code) => verification(code, &words, cx),
-                AddingHost::Saving => waiting(Text::SavingHost, &words, cx),
-                AddingHost::Added(_) => self.added(&words, cx),
-                AddingHost::AlreadyHere(_) => already_here(&words, cx),
-                AddingHost::Failed(failure) => failed(*failure, &words, cx),
+                AddingHost::SameHost { host, kind } => same_host(state, host, *kind, &words, cx),
+                AddingHost::Saving(way) => waiting(Text::SavingHost, *way, &words, cx),
+                AddingHost::Added(_) => self.added(state, &words, cx),
+                AddingHost::MethodAdded(host) => {
+                    let name = host_name(state, host);
+                    let note = words.about(Text::ConnectionAddedNote, name);
+                    done(state, Text::ConnectionAdded, &note, &words, cx)
+                }
+                AddingHost::AlreadyHere(_) => {
+                    let note = words.get(Text::SignInUpdated);
+                    done(state, Text::HostAlreadyHere, note, &words, cx)
+                }
+                AddingHost::Failed {
+                    way: AddingWay::ThisComputer,
+                    failure,
+                } => this_computer::failed(*failure, &words, cx),
+                AddingHost::Failed {
+                    way: AddingWay::Ssh,
+                    failure,
+                } => add_ssh::failed(*failure, &words, cx),
+                AddingHost::Failed { way, failure } => failed(*way, *failure, &words, cx),
             },
         };
         let notices = notices(state, &words, cx);
@@ -242,7 +360,7 @@ impl Render for AddHost {
     }
 }
 
-fn page() -> Div {
+pub fn page() -> Div {
     v_flex()
         .w_full()
         .max_w(layout::GUIDE_WIDTH)
@@ -259,7 +377,7 @@ fn hint(text: Text, words: &Words, cx: &App) -> Div {
 }
 
 fn waiting_for(host: &Host, words: &Words, cx: &App) -> Div {
-    let told = told(host.status);
+    let told = told(host);
     let text = match host.status {
         HostStatus::Connecting | HostStatus::Connected => Text::LoadingChats,
         _ => told.help,
@@ -294,22 +412,23 @@ fn welcome(words: &Words, cx: &App) -> Div {
         )
 }
 
-fn already_here(words: &Words, cx: &App) -> Div {
+fn done(state: &State, title: Text, told: &str, words: &Words, cx: &App) -> Div {
+    let (id, next) = match adding_to(state) {
+        Some(_) => ("back-to-connections", Text::BackToConnections),
+        None => ("show-chats", Text::ShowChats),
+    };
     page()
         .text_center()
         .child(outcome(cx))
-        .child(heading(
-            words.get(Text::HostAlreadyHere),
-            layout::WELCOME_TEXT,
-        ))
-        .child(note(words.get(Text::SignInUpdated), cx))
+        .child(heading(words.get(title), layout::WELCOME_TEXT))
+        .child(note(told, cx))
         .child(
-            Button::new("show-chats")
+            Button::new(id)
                 .primary()
-                .label(words.get(Text::ShowChats))
+                .label(words.get(next))
                 .on_click(|_, _, cx| {
                     let name = String::new();
-                    app::apply_later(Action::FinishAddingHost { name }, cx);
+                    app::leave_guide(Action::FinishAddingHost { name }, cx);
                 }),
         )
 }
@@ -320,12 +439,70 @@ fn outcome(cx: &App) -> Icon {
         .text_color(theme::color(Token::AccentText, cx))
 }
 
-fn waiting(text: Text, words: &Words, cx: &App) -> Div {
+fn adding_to(state: &State) -> Option<&str> {
+    let host = state.adding_connection_to.as_ref()?;
+    Some(host_name(state, host))
+}
+
+fn host_name<'a>(state: &'a State, host: &HostId) -> &'a str {
+    let host = state.hosts.iter().find(|kept| kept.id == *host);
+    host.map(|host| host.name.as_str()).unwrap_or_default()
+}
+
+fn same_host(state: &State, host: &HostId, kind: ConnectionKind, words: &Words, cx: &App) -> Div {
+    let question = words
+        .about(Text::AskToAddMethod, host_name(state, host))
+        .replace("{method}", method(kind, words));
+    page()
+        .text_center()
+        .child(heading(
+            words.get(Text::HostAlreadyHere),
+            layout::WELCOME_TEXT,
+        ))
+        .child(note(&question, cx))
+        .child(
+            h_flex().gap(layout::GAP).child(cancel(words)).child(
+                Button::new("add-connection-method")
+                    .primary()
+                    .label(words.get(Text::AddAsConnection))
+                    .on_click(|_, _, cx| app::apply_later(Action::AddAsConnectionMethod, cx)),
+            ),
+        )
+}
+
+fn waiting(text: Text, way: AddingWay, words: &Words, cx: &App) -> Div {
     page()
         .child(Spinner::new().color(cx.theme().muted_foreground))
         .child(heading(words.get(text), layout::WELCOME_TEXT))
-        .child(note(words.get(Text::KeepHostScreenOpen), cx))
+        .when(
+            matches!(way, AddingWay::Link | AddingWay::Address),
+            |page| page.child(note(words.get(Text::KeepHostScreenOpen), cx)),
+        )
         .child(cancel(words))
+}
+
+fn relay_offered(reason: PairingFailure, words: &Words, cx: &App) -> Div {
+    let reason = match reason {
+        PairingFailure::HostNotTrusted | PairingFailure::DifferentHost => Text::DirectNotConfirmed,
+        PairingFailure::HostNotRunning => Text::DirectNotRunning,
+        _ => Text::DirectUnreachable,
+    };
+    page()
+        .text_center()
+        .child(heading(
+            words.get(Text::CannotConnectDirectly),
+            layout::WELCOME_TEXT,
+        ))
+        .child(note(words.get(reason), cx))
+        .child(note(words.get(Text::AskToUseRelay), cx))
+        .child(
+            h_flex().gap(layout::GAP).child(cancel(words)).child(
+                Button::new("use-relay")
+                    .primary()
+                    .label(words.get(Text::UseRelay))
+                    .on_click(|_, _, cx| app::apply_later(Action::UseRelay, cx)),
+            ),
+        )
 }
 
 fn verification(code: &VerificationCode, words: &Words, cx: &App) -> Div {
@@ -367,13 +544,43 @@ fn verification(code: &VerificationCode, words: &Words, cx: &App) -> Div {
         .child(cancel(words))
 }
 
-fn failed(failure: PairingFailure, words: &Words, cx: &App) -> Div {
-    let (title, next) = explain(failure);
+fn failed(way: AddingWay, failure: PairingFailure, words: &Words, cx: &App) -> Div {
     let command_line = match failure {
         PairingFailure::NoSecureStorage => None,
         PairingFailure::HostTooOld => Some(UPDATE),
+        PairingFailure::HostNotRunning => Some(START),
+        PairingFailure::AddressNotListed => Some(HTTPS_STATUS),
         _ => Some(PAIR),
     };
+    let next = Button::new("paste-new-link")
+        .label(words.get(match failure {
+            PairingFailure::NoSecureStorage => Text::PasteLink,
+            _ => Text::PasteNewLink,
+        }))
+        .on_click(|_, _, cx| app::apply_later(Action::PasteAnotherLink, cx));
+    let next = match way {
+        AddingWay::Address => Button::new("enter-again")
+            .label(words.get(Text::EnterAgain))
+            .on_click(|_, _, cx| app::apply_later(Action::EnterAddress, cx)),
+        _ => next,
+    };
+    let told = match (way, failure) {
+        (AddingWay::Address, PairingFailure::HostUnreachable) => {
+            (Text::HostUnreachable, Text::AddressUnreachableNext)
+        }
+        _ => explain(failure),
+    };
+    failure_page(failure, told, command_line, next, words, cx)
+}
+
+pub fn failure_page(
+    failure: PairingFailure,
+    (title, next): (Text, Text),
+    command_line: Option<&'static str>,
+    go_on: Button,
+    words: &Words,
+    cx: &App,
+) -> Div {
     let left_on_host = matches!(failure, PairingFailure::NotSaved { left_on_host: true });
     page()
         .text_center()
@@ -389,15 +596,10 @@ fn failed(failure: PairingFailure, words: &Words, cx: &App) -> Div {
         })
         .children(command_line.map(|line| Command::new("failed-command", line, words)))
         .child(
-            h_flex().gap(layout::GAP).child(cancel(words)).child(
-                Button::new("paste-new-link")
-                    .primary()
-                    .label(words.get(match failure {
-                        PairingFailure::NoSecureStorage => Text::PasteLink,
-                        _ => Text::PasteNewLink,
-                    }))
-                    .on_click(|_, _, cx| app::apply_later(Action::PasteAnotherLink, cx)),
-            ),
+            h_flex()
+                .gap(layout::GAP)
+                .child(cancel(words))
+                .child(go_on.primary()),
         )
 }
 
@@ -405,22 +607,28 @@ fn explain(failure: PairingFailure) -> (Text, Text) {
     use PairingFailure::*;
     match failure {
         LinkNotAccepted => (Text::LinkNotAccepted, Text::LinkNotAcceptedNext),
+        CodeNotAccepted => (Text::CodeNotAccepted, Text::CodeNotAcceptedNext),
         Denied => (Text::PairingDenied, Text::PairingDeniedNext),
         NoApprover => (Text::NoApprover, Text::NoApproverNext),
         DifferentHost => (Text::DifferentHost, Text::DifferentHostNext),
+        StoppedHalfway => (Text::HostNotTrusted, Text::StoppedHalfwayNext),
         HostTooOld => (Text::HostTooOld, Text::HostTooOldNext),
         HostOffline => (Text::HostOffline, Text::HostOfflineNext),
+        HostNotRunning => (Text::HostNotRunning, Text::HostNotRunningNext),
+        HostUnreachable => (Text::HostUnreachable, Text::HostUnreachableNext),
+        HostNotTrusted => (Text::HostNotTrusted, Text::HostNotTrustedNext),
+        AddressNotListed => (Text::AddressNotListed, Text::AddressNotListedNext),
         RelayUnreachable => (Text::RelayUnreachable, Text::RelayUnreachableNext),
         RelayBusy => (Text::RelayBusy, Text::RelayBusyNext),
         TooManyDevices => (Text::TooManyDevices, Text::TooManyDevicesNext),
         HostBusy => (Text::HostBusy, Text::HostBusyNext),
         NoSecureStorage => (Text::NoSecureStorage, Text::NoSecureStorageNext),
         NotSaved { .. } => (Text::HostNotSaved, Text::HostNotSavedNext),
-        Unknown => (Text::PairingFailed, Text::PairingFailedNext),
+        HostNotInstalled | Ssh(_) | Unknown => (Text::PairingFailed, Text::PairingFailedNext),
     }
 }
 
-fn step(number: &'static str, text: &str, control: impl IntoElement, cx: &App) -> AnyElement {
+pub fn step(number: &'static str, text: &str, control: impl IntoElement, cx: &App) -> AnyElement {
     h_flex()
         .w_full()
         .items_start()
@@ -447,9 +655,9 @@ fn step(number: &'static str, text: &str, control: impl IntoElement, cx: &App) -
         .into_any_element()
 }
 
-fn cancel(words: &Words) -> Button {
+pub fn cancel(words: &Words) -> Button {
     Button::new("cancel-adding-host")
         .secondary()
         .label(words.get(Text::Cancel))
-        .on_click(|_, _, cx| app::apply_later(Action::CancelAddingHost, cx))
+        .on_click(|_, _, cx| app::leave_guide(Action::CancelAddingHost, cx))
 }

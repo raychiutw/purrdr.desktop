@@ -4,7 +4,7 @@ use std::fs;
 use std::sync::atomic::Ordering::SeqCst;
 
 use purrdr_desktop_core::{
-    Action, AddingHost, HostStatus, HostTrouble, LeftOnHost, PairingFailure, PairingLink,
+    Action, AddingHost, HostStatus, HostTrouble, LeftOnHost, LinkProblem, PairingFailure, Typed,
 };
 use purrdr_desktop_testing::{
     APP_KEY, DialError, FailureReason, FakeChat, PAIRING_KEY, Reply, TOKEN,
@@ -55,11 +55,13 @@ fn something_that_is_not_a_link_can_be_pasted_again() {
     running.pair_with("https://example.com");
     assert_eq!(
         running.adding(),
-        Some(&AddingHost::PasteLink { not_a_link: true })
+        Some(&AddingHost::PasteLink {
+            problem: Some(LinkProblem::NotALink)
+        })
     );
     assert_eq!(running.computer.host.dials(), 0);
     let link = running.computer.host.link();
-    running.apply(Action::PairHost(PairingLink::new(&link)));
+    running.apply(Action::PairHost(Typed::new(&link)));
     assert!(running.shown_code().is_some());
 }
 
@@ -101,7 +103,7 @@ fn every_failure_says_its_reason_and_is_not_tried_again() {
         running.apply(Action::PasteAnotherLink);
         assert_eq!(
             running.adding(),
-            Some(&AddingHost::PasteLink { not_a_link: false })
+            Some(&AddingHost::PasteLink { problem: None })
         );
     }
 }
@@ -310,7 +312,7 @@ fn one_unreadable_host_does_not_lose_the_others() {
 fn links_codes_keys_and_tokens_are_never_written_or_printed() {
     let mut running = Running::new();
     let link = running.computer.host.link();
-    let mut printed = format!("{:?}", Action::PairHost(PairingLink::new(&link)));
+    let mut printed = format!("{:?}", Action::PairHost(Typed::new(&link)));
     running.pair();
     printed += &format!("{:?}", running.desktop.state());
     let code = running.shown_code().expect("驗證碼").to_owned();

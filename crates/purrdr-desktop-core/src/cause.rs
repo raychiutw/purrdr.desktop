@@ -1,5 +1,7 @@
 use purrdr_relay_client::Error;
 
+use crate::SshTrouble;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Cause {
     Line(LineTrouble),
@@ -17,10 +19,15 @@ pub(crate) enum Cause {
 pub(crate) enum LineTrouble {
     Lost,
     HostOffline,
+    HostUnreachable,
+    HostNotTrusted,
     RelayUnreachable,
     RelayBusy,
     TooManyDevices,
     Removed,
+    NotInstalled,
+    NotRunning,
+    Ssh(SshTrouble),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,8 +50,10 @@ pub(crate) enum Refusal {
 pub(crate) enum NotPaired {
     NotALink,
     LinkNotAccepted,
+    CodeNotAccepted,
     Denied,
     NoApprover,
+    AddressNotListed,
 }
 
 impl From<Error> for Cause {
@@ -56,10 +65,22 @@ impl From<Error> for Cause {
             Error::RelayBusy => Self::Line(LineTrouble::RelayBusy),
             Error::DeviceLimit => Self::Line(LineTrouble::TooManyDevices),
             Error::DeviceRevoked | Error::AccessRefused => Self::Line(LineTrouble::Removed),
+            Error::HostNotInstalled => Self::Line(LineTrouble::NotInstalled),
+            Error::HostNotRunning => Self::Line(LineTrouble::NotRunning),
+            Error::SshNotInstalled => Self::Line(LineTrouble::Ssh(SshTrouble::NotInstalled)),
+            Error::SshUnreachable => Self::Line(LineTrouble::Ssh(SshTrouble::Unreachable)),
+            Error::SshPasswordRequired => {
+                Self::Line(LineTrouble::Ssh(SshTrouble::PasswordRequired))
+            }
+            Error::SshKeyRefused => Self::Line(LineTrouble::Ssh(SshTrouble::KeyRefused)),
+            Error::SshHostKeyUnknown => Self::Line(LineTrouble::Ssh(SshTrouble::HostKeyUnknown)),
+            Error::SshHostKeyChanged => Self::Line(LineTrouble::Ssh(SshTrouble::HostKeyChanged)),
             Error::HostTooOld | Error::VersionUnsupported | Error::HostUpdateRequired => {
                 Self::HostTooOld
             }
-            Error::HostMismatch => Self::DifferentHost,
+            Error::HostUnreachable => Self::Line(LineTrouble::HostUnreachable),
+            Error::CertificateUntrusted => Self::Line(LineTrouble::HostNotTrusted),
+            Error::HostMismatch | Error::CertificateChanged => Self::DifferentHost,
             Error::HostBusy => Self::HostBusy,
             Error::HerdrMissing => Self::Herdr(HerdrTrouble::Missing),
             Error::HerdrStopped => Self::Herdr(HerdrTrouble::Stopped),
@@ -71,8 +92,10 @@ impl From<Error> for Cause {
             Error::ConversationUnavailable => Self::Refused(Refusal::NoConversation),
             Error::InvalidLink => Self::NotPaired(NotPaired::NotALink),
             Error::LinkExpired | Error::LinkRefused => Self::NotPaired(NotPaired::LinkNotAccepted),
+            Error::PairingCodeRefused => Self::NotPaired(NotPaired::CodeNotAccepted),
             Error::Denied => Self::NotPaired(NotPaired::Denied),
             Error::NoApprover => Self::NotPaired(NotPaired::NoApprover),
+            Error::AddressNotPublished => Self::NotPaired(NotPaired::AddressNotListed),
             Error::OutcomeUnknown => Self::OutcomeUnknown,
             _ => Self::Unknown,
         }

@@ -1,0 +1,453 @@
+mod support;
+
+use purrdr_desktop_core::{
+    Action, ConnectionId, Host, HostId, HostStatus, HostTrouble, OutgoingStatus, Pause, SshTrouble,
+    Typed,
+};
+use purrdr_desktop_testing::{Certificate, Computer, DialError, FakeHost, Reply};
+use purrdr_relay_client::Error;
+use support::Running;
+use support::writing::{open, opened, outgoing, send, two_chats, write};
+
+const HOME: &str = "https://192.0.2.20:47821";
+const AWAY: &str = "https://studio.example";
+const STUDIO: &str = "me@studio.example";
+const CODE: &str = "K7QM-2XPA";
+
+const RELAY: usize = 0;
+const AT_HOME: usize = 1;
+const OUTSIDE: usize = 2;
+const SSH: usize = 3;
+
+fn shown(running: &Running) -> &Host {
+    &running.state().hosts[0]
+}
+
+fn host(running: &Running) -> HostId {
+    shown(running).id.clone()
+}
+
+fn id(running: &Running, method: usize) -> ConnectionId {
+    shown(running).connections.all()[method].id.clone()
+}
+
+fn current(running: &Running) -> usize {
+    let connections = &shown(running).connections;
+    let mut methods = connections.all().iter();
+    let current = &connections.current().id;
+    methods.position(|method| method.id == *current).unwrap()
+}
+
+fn instead(running: &Running) -> Option<usize> {
+    let instead = &shown(running).using_instead()?.id;
+    let mut methods = shown(running).connections.all().iter();
+    methods.position(|method| method.id == *instead)
+}
+
+fn trouble(running: &Running, method: usize) -> Option<(HostStatus, Option<Pause>)> {
+    let trouble = shown(running).trouble_of(&id(running, method))?;
+    Some((trouble.why, trouble.pause))
+}
+
+fn try_others(running: &mut Running, tries: bool) {
+    running.apply(Action::TryOtherConnections(host(running), tries));
+}
+
+fn try_relay(running: &mut Running, tries: bool) {
+    running.apply(Action::TryRelayToo(host(running), tries));
+}
+
+fn choose(running: &mut Running, method: usize) {
+    running.apply(Action::UseConnection(host(running), id(running, method)));
+}
+
+fn with_relay() -> Running {
+    let computer = Computer::new();
+    computer.host.identifies_as("studio");
+    let mut running = Running::on(computer);
+    running.pair();
+    running.computer.host.approve();
+    running.wait(3);
+    let name = "Studio Mac".into();
+    running.apply(Action::FinishAddingHost { name });
+    running
+}
+
+fn with_four() -> (Running, FakeHost) {
+    let mut running = with_relay();
+    let studio = running.computer.host.clone();
+    for address in [HOME, AWAY] {
+        studio.answers_at(address, Certificate::Trusted);
+        running.apply(Action::AddConnectionTo(host(&running)));
+        running.apply(Action::EnterAddress);
+        running.apply(Action::PairAt {
+            address: Typed::new(address),
+            code: Typed::new(CODE),
+        });
+        studio.approve();
+        running.wait(3);
+        running.apply(Action::AddAsConnectionMethod);
+        running.apply(Action::CancelAddingHost);
+    }
+    running.computer.ssh().leads_to(STUDIO, &studio);
+    running.apply(Action::AddConnectionTo(host(&running)));
+    running.apply(Action::EnterSshDestination);
+    running.apply(Action::JoinOverSsh(Typed::new(STUDIO)));
+    running.apply(Action::AddAsConnectionMethod);
+    running.apply(Action::CancelAddingHost);
+    choose(&mut running, AT_HOME);
+    assert_eq!(shown(&running).connections.all().len(), 4);
+    assert_eq!(running.status(), HostStatus::Connected);
+    (running, studio)
+}
+
+fn ready_to_switch() -> (Running, FakeHost) {
+    let (mut running, studio) = with_four();
+    try_others(&mut running, true);
+    studio.shows(two_chats());
+    running.settle();
+    open(&mut running, "Refund retries");
+    (running, studio)
+}
+
+fn loses_the_line(running: &mut Running, studio: &FakeHost, closed: &[&str]) {
+    for address in closed {
+        studio.is_reachable_at(address, false);
+    }
+    studio.goes_offline();
+    running.settle();
+    studio.comes_back();
+}
+
+fn on_backup() -> (Running, FakeHost) {
+    let (mut running, studio) = ready_to_switch();
+    loses_the_line(&mut running, &studio, &[HOME]);
+    running.wait(16);
+    assert_eq!(instead(&running), Some(OUTSIDE));
+    assert_eq!(running.status(), HostStatus::Connected);
+    (running, studio)
+}
+
+#[test]
+fn the_choices_are_off_until_turned_on_and_are_kept_on_this_computer() {
+    let running = with_relay();
+    assert!(!shown(&running).connections.has_others());
+    let (mut running, _) = with_four();
+    let connections = &shown(&running).connections;
+    assert!(connections.has_others() && connections.has_relay());
+    assert!(!connections.tries_others() && !connections.tries_relay());
+    assert!(!running.settings().contains("backup"));
+
+    let dials = running.computer.host.times_opened_over_https();
+    try_others(&mut running, true);
+    try_relay(&mut running, true);
+    assert_eq!(running.computer.host.times_opened_over_https(), dials);
+    let mut running = running.reopen();
+    let connections = &shown(&running).connections;
+    assert!(connections.tries_others() && connections.tries_relay());
+
+    for method in [SSH, OUTSIDE, RELAY] {
+        let method = id(&running, method);
+        running.apply(Action::RemoveConnection(host(&running), method));
+    }
+    let connections = &shown(&running).connections;
+    assert!(!connections.tries_others() && !connections.tries_relay());
+    assert!(!running.settings().contains("backup"));
+}
+
+#[test]
+fn a_choice_that_cannot_be_saved_is_not_made() {
+    let (mut running, _) = with_four();
+    let file = running.computer.settings_file();
+    std::fs::remove_file(&file).ok();
+    std::fs::create_dir_all(&file).unwrap();
+    try_others(&mut running, true);
+    assert!(!shown(&running).connections.tries_others());
+    assert_eq!(running.state().connections_not_saved, Some(host(&running)));
+}
+
+#[test]
+fn nothing_else_is_tried_while_it_is_off() {
+    let (mut running, studio) = with_four();
+    loses_the_line(&mut running, &studio, &[HOME]);
+    for _ in 0..4 {
+        running.wait(60);
+        let unreachable = HostStatus::Troubled(HostTrouble::Unreachable);
+        assert_eq!(running.status(), unreachable);
+        assert_eq!(studio.lines(), 0);
+        assert_eq!(shown(&running).troubles, []);
+    }
+}
+
+#[test]
+fn the_next_one_is_used_after_two_failures_and_the_choice_stays() {
+    let (mut running, studio) = with_four();
+    try_others(&mut running, true);
+    choose(&mut running, SSH);
+    studio.is_reachable_at(HOME, false);
+    choose(&mut running, AT_HOME);
+    assert_eq!(studio.lines(), 0);
+    assert_eq!(instead(&running), None);
+    running.wait(6);
+    assert_eq!(running.status(), HostStatus::Connected);
+    assert_eq!(instead(&running), Some(OUTSIDE));
+    assert_eq!(current(&running), AT_HOME);
+    assert_eq!(studio.lines(), 1);
+    let unreachable = HostStatus::Troubled(HostTrouble::Unreachable);
+    assert_eq!(trouble(&running, AT_HOME), Some((unreachable, None)));
+
+    studio.is_reachable_at(HOME, true);
+    let running = running.reopen();
+    assert_eq!(current(&running), AT_HOME);
+    assert_eq!(instead(&running), None);
+    assert_eq!(running.status(), HostStatus::Connected);
+}
+
+#[test]
+fn a_line_that_is_up_is_never_changed_and_a_short_break_is_waited_out() {
+    let (mut running, studio) = ready_to_switch();
+    write(&mut running, "Half a thought");
+    let chat = opened(&running);
+    studio.is_reachable_at(HOME, false);
+    running.wait(300);
+    assert_eq!((instead(&running), studio.lines()), (None, 1));
+
+    loses_the_line(&mut running, &studio, &[HOME]);
+    running.wait(10);
+    assert_eq!((instead(&running), studio.lines()), (None, 0));
+    studio.is_reachable_at(HOME, true);
+    running.wait(4);
+    assert_eq!((instead(&running), studio.lines()), (None, 1));
+    running.wait(60);
+    assert_eq!(instead(&running), None);
+
+    loses_the_line(&mut running, &studio, &[HOME]);
+    running.wait(16);
+    assert_eq!((instead(&running), studio.lines()), (Some(OUTSIDE), 1));
+    assert_eq!(opened(&running), chat);
+    assert_eq!(&*running.state().composer().draft, "Half a thought");
+}
+
+#[test]
+fn one_that_does_not_answer_is_given_up_after_fifteen_seconds() {
+    let (mut running, studio) = ready_to_switch();
+    studio.is_silent_at(HOME, true);
+    choose(&mut running, SSH);
+    choose(&mut running, AT_HOME);
+    running.wait(14);
+    assert_eq!((instead(&running), studio.lines()), (None, 0));
+    running.wait(2);
+    assert_eq!((instead(&running), studio.lines()), (Some(OUTSIDE), 1));
+}
+
+#[test]
+fn a_slow_one_is_not_cut_off_when_there_is_nothing_else() {
+    let mut running = with_relay();
+    let studio = running.computer.host.clone();
+    try_others(&mut running, true);
+    studio.goes_offline();
+    running.wait(120);
+    let offline = HostStatus::Troubled(HostTrouble::Offline);
+    assert_eq!(running.status(), offline);
+    studio.comes_back();
+    running.wait(61);
+    assert_eq!(running.status(), HostStatus::Connected);
+}
+
+#[test]
+fn when_the_backup_breaks_the_chosen_one_is_tried_first() {
+    let (mut running, studio) = on_backup();
+    studio.is_reachable_at(HOME, true);
+    running.wait(600);
+    assert_eq!(instead(&running), Some(OUTSIDE));
+    loses_the_line(&mut running, &studio, &[]);
+    running.wait(6);
+    assert_eq!(running.status(), HostStatus::Connected);
+    assert_eq!((instead(&running), current(&running)), (None, AT_HOME));
+    assert_eq!(studio.lines(), 1);
+}
+
+#[test]
+fn the_user_can_switch_back_or_keep_the_backup() {
+    let (mut running, studio) = on_backup();
+    write(&mut running, "Half a thought");
+    studio.is_reachable_at(HOME, true);
+    running.apply(Action::SwitchBack(host(&running)));
+    assert_eq!(instead(&running), None);
+    assert_eq!(running.status(), HostStatus::Connected);
+    assert_eq!(studio.lines(), 1);
+    assert_eq!(&*running.state().composer().draft, "Half a thought");
+
+    let (mut running, studio) = on_backup();
+    let opened = studio.times_opened_over_https();
+    choose(&mut running, OUTSIDE);
+    assert_eq!((instead(&running), current(&running)), (None, OUTSIDE));
+    assert_eq!(running.status(), HostStatus::Connected);
+    assert_eq!(studio.times_opened_over_https(), opened);
+}
+
+#[test]
+fn turning_it_off_goes_back_to_the_chosen_one() {
+    let (mut running, studio) = on_backup();
+    try_others(&mut running, false);
+    assert_eq!((instead(&running), studio.lines()), (None, 0));
+    running.wait(120);
+    assert_eq!((instead(&running), studio.lines()), (None, 0));
+    try_others(&mut running, true);
+    running.wait(6);
+    assert_eq!((instead(&running), studio.lines()), (Some(OUTSIDE), 1));
+}
+
+#[test]
+fn a_message_on_its_way_is_not_sent_twice() {
+    let (mut running, studio) = ready_to_switch();
+    studio.agent().holds_answers();
+    send(&mut running, "Check the logs");
+    write(&mut running, "Half a thought");
+    loses_the_line(&mut running, &studio, &[HOME]);
+    running.wait(16);
+    assert_eq!(instead(&running), Some(OUTSIDE));
+    running.wait(60);
+    assert_eq!(studio.agent().prompts(), ["Check the logs"]);
+    let unknown = ("Check the logs", OutgoingStatus::Unknown);
+    assert_eq!(outgoing(&running), [unknown]);
+    assert_eq!(&*running.state().composer().draft, "Half a thought");
+    assert_eq!(studio.lines(), 1);
+}
+
+#[test]
+fn the_relay_is_not_used_without_agreement() {
+    let (mut running, studio) = ready_to_switch();
+    running
+        .computer
+        .ssh()
+        .refuses(Some(Error::SshPasswordRequired));
+    let dials = studio.dials();
+    loses_the_line(&mut running, &studio, &[HOME, AWAY]);
+    for _ in 0..10 {
+        running.wait(30);
+    }
+    assert_eq!(studio.dials(), dials);
+    assert!(shown(&running).nothing_works());
+    let password = HostStatus::Troubled(HostTrouble::Ssh(SshTrouble::PasswordRequired));
+    let paused = Some((password, Some(Pause::UntilFixed)));
+    assert_eq!(trouble(&running, SSH), paused);
+
+    try_relay(&mut running, true);
+    for _ in 0..4 {
+        running.wait(6);
+    }
+    assert_eq!(instead(&running), Some(RELAY));
+    assert_eq!(studio.lines(), 1);
+    try_relay(&mut running, false);
+    assert_eq!((instead(&running), studio.lines()), (None, 0));
+}
+
+#[test]
+fn a_used_up_relay_rests_and_the_next_one_is_used_at_once() {
+    let (mut running, studio) = ready_to_switch();
+    studio.replies(Reply::Unreachable(DialError::Rejected(429)));
+    choose(&mut running, RELAY);
+    assert_eq!(instead(&running), Some(AT_HOME));
+    let busy = HostStatus::Troubled(HostTrouble::RelayBusy);
+    assert_eq!(trouble(&running, RELAY), Some((busy, Some(Pause::ForNow))));
+    let dials = studio.dials();
+    loses_the_line(&mut running, &studio, &[]);
+    running.wait(16);
+    assert_eq!(studio.dials(), dials);
+    assert_eq!(instead(&running), Some(AT_HOME));
+    running.wait(300);
+    loses_the_line(&mut running, &studio, &[]);
+    running.wait(6);
+    assert_eq!(instead(&running), None);
+    assert_eq!(running.status(), HostStatus::Connected);
+}
+
+#[test]
+fn a_backup_that_leads_to_another_host_is_not_used() {
+    let (mut running, studio) = ready_to_switch();
+    loses_the_line(&mut running, &studio, &[HOME]);
+    studio.identifies_as("another");
+    running.wait(16);
+    let another = HostStatus::Troubled(HostTrouble::IdentityChanged);
+    let paused = Some((another, Some(Pause::UntilFixed)));
+    assert_eq!(trouble(&running, OUTSIDE), paused);
+    assert_eq!(trouble(&running, SSH), paused);
+    assert_eq!((instead(&running), studio.lines()), (None, 0));
+    let service = shown(&running).service.as_ref().unwrap();
+    assert_eq!(service.as_str(), "studio");
+
+    studio.identifies_as("studio");
+    running.wait(600);
+    assert_eq!((instead(&running), studio.lines()), (None, 0));
+    let ssh = id(&running, SSH);
+    running.apply(Action::ResumeConnection(host(&running), ssh));
+    assert_eq!(trouble(&running, SSH), None);
+    running.wait(6);
+    assert_eq!((instead(&running), studio.lines()), (Some(SSH), 1));
+}
+
+#[test]
+fn a_wrong_host_is_let_go_even_when_nothing_else_is_left() {
+    let (mut running, studio) = ready_to_switch();
+    let away = id(&running, OUTSIDE);
+    running.apply(Action::RemoveConnection(host(&running), away));
+    choose(&mut running, 2);
+    studio.shows([]);
+    running.settle();
+    running
+        .computer
+        .ssh()
+        .refuses(Some(Error::SshHostKeyChanged));
+    studio.identifies_as("another");
+    studio.shows(two_chats());
+    loses_the_line(&mut running, &studio, &[]);
+    running.wait(16);
+    running.wait(60);
+    assert_eq!(studio.lines(), 0);
+    assert!(shown(&running).nothing_works());
+}
+
+#[test]
+fn when_nothing_works_the_tries_come_further_apart() {
+    let (mut running, studio) = ready_to_switch();
+    loses_the_line(&mut running, &studio, &[HOME, AWAY]);
+    running.computer.ssh().refuses(Some(Error::SshUnreachable));
+    for _ in 0..12 {
+        running.wait(30);
+    }
+    assert!(shown(&running).nothing_works());
+    let opened = studio.times_opened_over_https();
+    for _ in 0..20 {
+        running.wait(30);
+    }
+    let tries = studio.times_opened_over_https() - opened;
+    assert!((8..=40).contains(&tries), "{tries}");
+
+    studio.is_reachable_at(HOME, true);
+    running.apply(Action::TryHostAgain(host(&running)));
+    assert_eq!(running.status(), HostStatus::Connected);
+    assert_eq!((instead(&running), studio.lines()), (None, 1));
+    assert_eq!(shown(&running).troubles, []);
+}
+
+#[test]
+fn a_host_without_herdr_does_not_make_it_try_others() {
+    let (mut running, studio) = ready_to_switch();
+    studio.herdr(purrdr_desktop_testing::Herdr::NotInstalled);
+    running.wait(120);
+    let missing = HostStatus::Troubled(HostTrouble::HerdrMissing);
+    assert_eq!(running.status(), missing);
+    assert_eq!((instead(&running), studio.lines()), (None, 1));
+}
+
+#[test]
+fn removing_the_backup_in_use_goes_back_to_the_chosen_one() {
+    let (mut running, studio) = on_backup();
+    studio.is_reachable_at(HOME, true);
+    let away = id(&running, OUTSIDE);
+    running.apply(Action::RemoveConnection(host(&running), away));
+    assert_eq!((instead(&running), current(&running)), (None, AT_HOME));
+    assert_eq!(running.status(), HostStatus::Connected);
+    assert_eq!(studio.lines(), 1);
+}

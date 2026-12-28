@@ -1,4 +1,5 @@
 use std::future::pending;
+use std::pin::pin;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -7,17 +8,20 @@ use purrdr_relay_client::{
     RequestChange,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
-use tokio::time::sleep;
+use tokio::time::{Instant, sleep, sleep_until};
 
+use crate::adding::is_another_host;
 use crate::cause::{Cause, HerdrTrouble, LineTrouble};
+use crate::connections::SignInKey;
 use crate::conversation::Change;
 use crate::requests::Abilities;
 use crate::secrets::SecretStoreFailed;
 use crate::services::{Event, Reach, Reporter};
-use crate::{HostId, HostTrouble};
+use crate::{HostId, HostServiceId, HostTrouble, SshTrouble};
 
 const FIRST_RETRY: Duration = Duration::from_secs(5);
 const LONGEST_RETRY: Duration = Duration::from_secs(60);
+const PATIENCE: Duration = Duration::from_secs(15);
 
 pub(crate) enum News {
     SignedOut(SignedOut),
@@ -25,9 +29,11 @@ pub(crate) enum News {
         connection: Weak<Connection>,
         read_only: bool,
         abilities: Abilities,
+        service: Option<HostServiceId>,
     },
     Standing(Standing),
     Ended(HostTrouble),
+    TakesLong,
     Chats(Vec<Chat>),
     Conversation(ConversationId, Result<Change, Cause>),
     Request(RequestChange),
@@ -53,8 +59,9 @@ pub(crate) enum ToRead {
 }
 
 pub(crate) struct ToWatch {
-    pub host: HostId,
+    pub key: SignInKey,
     pub generation: u64,
+    pub after: Duration,
     pub reading: Option<ConversationId>,
     pub asked: UnboundedReceiver<ToRead>,
 }
@@ -67,25 +74,42 @@ struct Teller {
 
 impl Teller {
     fn tell(&self, news: News) {
+        let (host, now) = (self.host.clone(), Instant::now());
         self.reporter
-            .report(Event::Watched(self.host.clone(), self.generation, news));
+            .report(Event::Watched(host, self.generation, now, news));
+    }
+
+    async fn while_waiting<T>(&self, tells_at: &mut Instant, work: impl Future<Output = T>) -> T {
+        let mut work = pin!(work);
+        loop {
+            tokio::select! {
+                biased;
+                done = &mut work => return done,
+                () = sleep_until(*tells_at) => {
+                    self.tell(News::TakesLong);
+                    *tells_at += PATIENCE;
+                }
+            }
+        }
     }
 }
 
 impl Reach {
     pub async fn watch(self, to_watch: ToWatch, reporter: Reporter) {
         let ToWatch {
-            host,
+            key,
             generation,
+            after,
             reading: wanted,
             asked,
         } = to_watch;
         let teller = Teller {
-            host,
+            host: key.host.clone(),
             generation,
             reporter,
         };
-        let credentials = match self.load(&teller.host).await {
+        sleep(after).await;
+        let credentials = match self.load(&key).await {
             Ok(Some(credentials)) => credentials,
             Ok(None) => return teller.tell(News::SignedOut(SignedOut::Missing)),
             Err(SecretStoreFailed) => {
@@ -93,31 +117,31 @@ impl Reach {
             }
         };
         let mut desk = Desk { asked, wanted };
-        let mut told = None;
+        let mut tells_at = Instant::now() + PATIENCE;
         let mut wait = FIRST_RETRY;
         loop {
-            let cause = match self.client.connect(&credentials).await {
+            let connecting = self.client.connect(&credentials);
+            let trouble = match teller.while_waiting(&mut tells_at, connecting).await {
                 Ok(connection) => {
                     wait = FIRST_RETRY;
-                    told = None;
                     let connection = Arc::new(connection);
                     teller.tell(News::Reached {
                         connection: Arc::downgrade(&connection),
                         read_only: connection.is_read_only(),
                         abilities: Abilities::of(&connection),
+                        service: connection.host_id().map(HostServiceId::new),
                     });
-                    follow(&connection, &mut desk, &teller).await
+                    let ended = follow(&connection, &mut desk, &teller).await;
+                    tells_at = Instant::now() + PATIENCE;
+                    ended
                 }
-                Err(error) => error.into(),
+                Err(error) => HostTrouble::from(Cause::from(error)),
             };
-            let trouble = HostTrouble::from(cause);
-            if told.replace(trouble) != Some(trouble) {
-                teller.tell(News::Ended(trouble));
-            }
+            teller.tell(News::Ended(trouble));
             if !trouble.may_pass() {
                 return;
             }
-            sleep(wait).await;
+            teller.while_waiting(&mut tells_at, sleep(wait)).await;
             wait = (wait * 2).min(LONGEST_RETRY);
         }
     }
@@ -157,13 +181,14 @@ async fn next(
     }
 }
 
-async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Cause {
+async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> HostTrouble {
     while let Ok(asked) = desk.asked.try_recv() {
         if let ToRead::Read(wanted) = asked {
             desk.wanted = wanted;
         }
     }
     let mut reading = Reading::start(connection, desk.wanted.as_ref());
+    let service = connection.host_id().map(HostServiceId::new);
     let mut statuses = connection.status();
     let mut chats = connection.watch_chats();
     let mut requests = connection.requests();
@@ -173,13 +198,28 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ca
     let mut listed = false;
     let mut listing = true;
     let mut told = None;
+    let mut tells_at = None;
     loop {
         tokio::select! {
+            () = passed(tells_at) => {
+                teller.tell(News::TakesLong);
+                tells_at = Some(Instant::now() + PATIENCE);
+            }
             status = statuses.next() => match status {
-                Some(ConnectionStatus::Connected) => lost = None,
-                Some(ConnectionStatus::Reconnecting(error)) => lost = Some(Cause::from(error)),
-                Some(ConnectionStatus::Ended(error)) => return error.into(),
-                None => return Cause::Line(LineTrouble::Lost),
+                Some(ConnectionStatus::Connected) => {
+                    let answered = connection.host_id().map(HostServiceId::new);
+                    if is_another_host(service.as_ref(), answered.as_ref()) {
+                        return HostTrouble::IdentityChanged;
+                    }
+                    lost = None;
+                    tells_at = None;
+                }
+                Some(ConnectionStatus::Reconnecting(error)) => {
+                    lost = Some(Cause::from(error));
+                    tells_at = tells_at.or_else(|| Some(Instant::now() + PATIENCE));
+                }
+                Some(ConnectionStatus::Ended(error)) => return Cause::from(error).into(),
+                None => return Cause::Line(LineTrouble::Lost).into(),
             },
             update = chats.next(), if listing => match update.map(|update| update.map_err(Cause::from)) {
                 Some(Ok(update)) => {
@@ -229,6 +269,13 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ca
     }
 }
 
+async fn passed(moment: Option<Instant>) {
+    match moment {
+        Some(moment) => sleep_until(moment).await,
+        None => pending().await,
+    }
+}
+
 fn may_ask_again(cause: Cause) -> bool {
     match cause {
         Cause::HostTooOld => false,
@@ -245,7 +292,13 @@ fn may_ask_again(cause: Cause) -> bool {
 
 impl HostTrouble {
     fn may_pass(self) -> bool {
-        !matches!(self, Self::Removed | Self::TooOld | Self::DifferentHost)
+        match self {
+            Self::Removed | Self::TooOld | Self::DifferentHost | Self::IdentityChanged => false,
+            Self::Ssh(trouble) => {
+                matches!(trouble, SshTrouble::Unreachable | SshTrouble::NotInstalled)
+            }
+            _ => true,
+        }
     }
 }
 
@@ -253,10 +306,15 @@ impl From<Cause> for HostTrouble {
     fn from(cause: Cause) -> Self {
         match cause {
             Cause::Line(LineTrouble::HostOffline) => Self::Offline,
+            Cause::Line(LineTrouble::HostUnreachable) => Self::Unreachable,
+            Cause::Line(LineTrouble::HostNotTrusted) => Self::NotTrusted,
             Cause::Line(LineTrouble::RelayUnreachable) => Self::RelayUnreachable,
             Cause::Line(LineTrouble::RelayBusy) => Self::RelayBusy,
             Cause::Line(LineTrouble::TooManyDevices) => Self::TooManyDevices,
             Cause::Line(LineTrouble::Removed) => Self::Removed,
+            Cause::Line(LineTrouble::NotInstalled) => Self::NotInstalled,
+            Cause::Line(LineTrouble::NotRunning) => Self::NotRunning,
+            Cause::Line(LineTrouble::Ssh(trouble)) => Self::Ssh(trouble),
             Cause::HostTooOld => Self::TooOld,
             Cause::DifferentHost => Self::DifferentHost,
             Cause::HostBusy => Self::Busy,

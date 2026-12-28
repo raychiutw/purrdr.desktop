@@ -2,9 +2,13 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
+use gpui_kit::component::button::{
+    Button, ButtonCustomVariant, ButtonVariant, ButtonVariants as _,
+};
+use gpui_kit::component::dialog::DialogButtonProps;
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, TitleBar, h_flex, v_flex,
+    ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, TitleBar,
+    WindowExt as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -19,8 +23,11 @@ use purrdr_desktop_core::{
 use crate::system::habits;
 use crate::{app, assets, layout, theme};
 
-pub const PAIR: &str = "purrdr pair --wait";
+pub const PAIR: &str = "purrdr pair --computer";
 pub const UPDATE: &str = "purrdr update";
+pub const START: &str = "purrdr install --yes";
+pub const STATUS: &str = "purrdr status";
+pub const HTTPS_STATUS: &str = "purrdr https status";
 const DEVICES: &str = "purrdr devices";
 const SHOWS_COPIED: Duration = Duration::from_secs(2);
 
@@ -254,15 +261,8 @@ fn notice(
     words: &Words,
     cx: &App,
 ) -> Div {
-    v_flex()
-        .w_full()
+    bordered_card(cx)
         .flex_none()
-        .gap(layout::WIDE_GAP)
-        .p(layout::CARD_INSET)
-        .rounded(layout::CARD_RADIUS)
-        .border_1()
-        .border_color(cx.theme().border)
-        .bg(cx.theme().group_box)
         .child(paragraph(text))
         .children(command)
         .child(
@@ -343,6 +343,42 @@ pub fn try_again(id: impl Into<ElementId>, host: &Host, words: &Words, cx: &App)
         })
 }
 
+pub fn ask_to_remove(
+    title: String,
+    told: String,
+    remove: Action,
+    words: Words,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    window.open_alert_dialog(cx, move |dialog, _, cx| {
+        let remove = remove.clone();
+        dialog
+            .title(title.clone())
+            .description(paragraph(&told))
+            .width(layout::DIALOG_WIDTH)
+            .centered()
+            .confirm()
+            .button_props(
+                DialogButtonProps::default()
+                    .cancel_text(words.get(Text::Cancel))
+                    .ok_text(words.get(Text::Remove))
+                    .cancel_variant(ButtonVariant::Secondary)
+                    .ok_variant(ButtonVariant::Custom(
+                        ButtonCustomVariant::new(cx)
+                            .color(cx.theme().secondary)
+                            .foreground(cx.theme().danger)
+                            .hover(cx.theme().secondary_hover)
+                            .active(cx.theme().secondary_active),
+                    )),
+            )
+            .on_ok(move |_, _, cx| {
+                app::apply_later(remove.clone(), cx);
+                true
+            })
+    });
+}
+
 pub fn sidebar(cx: &App) -> Div {
     v_flex()
         .h_full()
@@ -399,6 +435,27 @@ pub fn card(cx: &App) -> Div {
         .p(layout::CARD_INSET)
         .rounded(layout::CARD_RADIUS)
         .bg(cx.theme().group_box)
+}
+
+pub fn bordered_card(cx: &App) -> Div {
+    card(cx)
+        .flex()
+        .flex_col()
+        .gap(layout::WIDE_GAP)
+        .border_1()
+        .border_color(cx.theme().border)
+}
+
+pub fn continue_button(id: &'static str, is_empty: bool, words: &Words, cx: &App) -> Button {
+    Button::new(id)
+        .primary()
+        .label(words.get(Text::Continue))
+        .when(is_empty, |button| {
+            button
+                .bg(theme::color(Token::DisabledFill, cx))
+                .text_color(cx.theme().muted_foreground)
+        })
+        .disabled(is_empty)
 }
 
 pub fn row(name: &'static str, control: AnyElement) -> Div {

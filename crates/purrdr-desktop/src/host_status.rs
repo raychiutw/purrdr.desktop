@@ -1,4 +1,7 @@
-use purrdr_desktop_core::{HostStatus, HostTrouble, Text};
+use purrdr_desktop_core::{ConnectionKind, Host, HostStatus, HostTrouble, Text};
+
+use crate::add_ssh;
+use crate::parts::Words;
 
 pub struct Told {
     pub hint: Option<Text>,
@@ -7,7 +10,30 @@ pub struct Told {
     pub can_retry: bool,
 }
 
-pub fn told(status: HostStatus) -> Told {
+pub fn told(host: &Host) -> Told {
+    let told = told_about(host.status);
+    if !host.connections.has_others() {
+        return told;
+    }
+    Told {
+        help: about_method(host.status),
+        ..told
+    }
+}
+
+pub fn about_method(status: HostStatus) -> Text {
+    match status {
+        HostStatus::Troubled(HostTrouble::DifferentHost | HostTrouble::IdentityChanged) => {
+            Text::MethodLeadsElsewhere
+        }
+        HostStatus::Troubled(HostTrouble::Removed) | HostStatus::CredentialsMissing => {
+            Text::MethodNotSignedIn
+        }
+        status => told_about(status).help,
+    }
+}
+
+pub fn told_about(status: HostStatus) -> Told {
     let fine = |help| Told {
         hint: None,
         help,
@@ -45,17 +71,44 @@ pub fn told(status: HostStatus) -> Told {
     }
 }
 
+pub fn help(host: &Host) -> Text {
+    let used = host.using_instead();
+    let used = used.unwrap_or_else(|| host.connections.current());
+    match (host.status, used.kind) {
+        (HostStatus::Connected, ConnectionKind::Relay) => Text::ConnectedThroughRelay,
+        (HostStatus::Connected, ConnectionKind::Https) => Text::ConnectedOverHttps,
+        (HostStatus::Connected, ConnectionKind::Ssh) => Text::ConnectedOverSsh,
+        (HostStatus::Connected, ConnectionKind::ThisComputer) => Text::ConnectedHere,
+        _ => told(host).help,
+    }
+}
+
+pub fn method(kind: ConnectionKind, words: &Words) -> &'static str {
+    match kind {
+        ConnectionKind::ThisComputer => words.get(Text::ThisComputer),
+        ConnectionKind::Https => "HTTPS",
+        ConnectionKind::Ssh => "SSH",
+        ConnectionKind::Relay => words.get(Text::RelayMethod),
+    }
+}
+
 fn explain(trouble: HostTrouble) -> (Text, Text) {
     use HostTrouble::*;
     match trouble {
         Offline => (Text::NameOffline, Text::OfflineHelp),
+        Unreachable => (Text::NameUnreachable, Text::UnreachableHelp),
+        NotTrusted => (Text::NameUnreachable, Text::NotTrustedHelp),
         RelayUnreachable => (Text::NameUnreachable, Text::RelayUnreachableHelp),
         RelayBusy => (Text::NameUnreachable, Text::RelayBusyHelp),
         TooManyDevices => (Text::NameUnreachable, Text::TooManyDevicesHelp),
         Busy => (Text::NameUnreachable, Text::HostBusyHelp),
+        NotInstalled => (Text::NameUnreachable, Text::NotInstalledHelp),
+        NotRunning => (Text::NameUnreachable, Text::NotRunningHelp),
+        Ssh(trouble) => add_ssh::help(trouble),
         Removed => (Text::NameNotSignedIn, Text::RemovedHelp),
         TooOld => (Text::NameNeedsUpdate, Text::TooOldHelp),
         DifferentHost => (Text::NameUnreachable, Text::DifferentHostHelp),
+        IdentityChanged => (Text::NameUnreachable, Text::IdentityChangedHelp),
         HerdrMissing => (Text::NameNeedsHerdr, Text::HerdrMissingHelp),
         HerdrStopped => (Text::NameHerdrStopped, Text::HerdrStoppedHelp),
         HerdrFailed => (Text::NameHerdrFailed, Text::HerdrFailedHelp),

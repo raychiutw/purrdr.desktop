@@ -1,11 +1,16 @@
 mod add_host;
+mod add_ssh;
 mod app;
 mod approval_card;
 mod assets;
+mod backup;
 mod chat_list;
 mod commands;
 mod composer;
+mod connections_page;
 mod conversation_view;
+mod enter_address;
+mod fingerprint;
 mod host_status;
 mod hosts_page;
 mod keys;
@@ -25,6 +30,7 @@ pub mod system_message;
 mod terminal_paint;
 mod terminal_view;
 mod theme;
+mod this_computer;
 
 pub use app::{
     composer_input, listen_for_opening, reopen, request_input, start, start_as, terminal_view,

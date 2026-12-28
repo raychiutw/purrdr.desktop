@@ -3,14 +3,18 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use ml_kem::ml_kem_768::EncapsulationKey;
-use purrdr_relay_client::Client;
-use purrdr_relay_client::test_support::{BoxFuture, Connector, Dial, DialError, Incoming, Wire};
+use purrdr_relay_client::test_support::{
+    BoxFuture, Connector, Dial, DialError, HttpsAnswer, HttpsFailure, HttpsRequest, Incoming,
+    LinkAddress, Place, SshReach, Wire,
+};
+use purrdr_relay_client::{Client, Error, SshDestination, SshHostKey, ThisComputer};
 use purrdr_relay_wire::close::UNAUTHORIZED_CLOSE_CODE;
+use purrdr_relay_wire::device_link::device_link;
 use purrdr_relay_wire::frame::{Frame, FrameDecoder, encode};
 use purrdr_relay_wire::negotiation::{SUITE_MLKEM768_NKPSK0, prologue, protocol_name};
 use purrdr_relay_wire::pairing_code::{Commitment, Nonce, verification_code};
 use purrdr_relay_wire::pairing_wire::{
-    FailureReason, PairingReveal, PairingStatus, host_fingerprint, pair_link,
+    FailureReason, PairingReveal, PairingStatus, host_fingerprint,
 };
 use purrdr_relay_wire::resume::reply_json;
 use serde_json::{Value, json};
@@ -18,11 +22,15 @@ use snow::{Builder, TransportState};
 use tokio::sync::{mpsc, watch};
 
 use crate::conversation::{Conversations, FakeMessage, Reading};
+use crate::direct::{DirectLine, HostHere};
+use crate::https::Doors;
+use crate::ssh::HostsOverSsh;
 use crate::{FakeAgent, FakeRequests, FakeTerminal};
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const APP_KEY: &str = "b0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const TOKEN: &str = "made-up-device-token";
+pub(crate) const CODE: &str = "K7QM-2XPA";
 const FIRST_ROOM: &str = "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd";
 const QUEUE: usize = 64;
 
@@ -93,11 +101,11 @@ enum Decision {
     Expire,
 }
 
-struct Records {
+pub(crate) struct Records {
     reply: Reply,
-    code: Option<String>,
-    device_name: Option<String>,
-    tokens: Vec<String>,
+    pub code: Option<String>,
+    pub device_name: Option<String>,
+    pub tokens: Vec<String>,
     approved: usize,
     herdr: Herdr,
     chats: Vec<FakeChat>,
@@ -106,10 +114,28 @@ struct Records {
     reading_now: usize,
     times_read: usize,
     lines: usize,
-    requests: usize,
-    waiting: bool,
+    pub requests: usize,
+    pub waiting: bool,
     dials: usize,
     refusals: Vec<(&'static str, &'static str)>,
+    service: Option<String>,
+    pub doors: Doors,
+}
+
+impl Records {
+    pub fn new_token(&mut self) -> String {
+        self.approved += 1;
+        match self.approved {
+            1 => TOKEN.to_owned(),
+            number => format!("{TOKEN}-{number}"),
+        }
+    }
+
+    fn approved(&mut self) -> String {
+        let token = self.new_token();
+        self.tokens.push(token.clone());
+        token
+    }
 }
 
 #[derive(Clone)]
@@ -128,11 +154,15 @@ struct Shared {
 }
 
 #[derive(Clone, Default)]
-pub struct Relay(Arc<Mutex<Vec<FakeHost>>>);
+pub struct Relay {
+    hosts: Arc<Mutex<Vec<FakeHost>>>,
+    here: HostHere,
+    ssh: HostsOverSsh,
+}
 
 impl Relay {
     pub fn add_host(&self) -> FakeHost {
-        let mut hosts = self.0.lock().expect("主機");
+        let mut hosts = self.hosts.lock().expect("主機");
         let room = match hosts.len() {
             0 => FIRST_ROOM.to_owned(),
             number => format!("{number:064x}"),
@@ -140,6 +170,21 @@ impl Relay {
         let host = FakeHost::new(room);
         hosts.push(host.clone());
         host
+    }
+
+    pub fn here(&self) -> &HostHere {
+        &self.here
+    }
+
+    pub fn ssh(&self) -> &HostsOverSsh {
+        &self.ssh
+    }
+
+    fn host_at(&self, server: &LinkAddress) -> Option<FakeHost> {
+        let hosts = self.hosts.lock().expect("主機");
+        let mut hosts = hosts.iter();
+        let host = hosts.find(|host| host.records().doors.is_at(&server.address))?;
+        Some(host.clone())
     }
 
     pub fn client(&self) -> Client {
@@ -150,10 +195,11 @@ impl Relay {
 impl FakeHost {
     fn new(room: String) -> Self {
         let keys = noise().generate_keypair().expect("主機金鑰");
+        let public_key: [u8; 32] = keys.public.try_into().expect("公鑰長度");
         Self(Arc::new(Shared {
             room,
             private_key: keys.private,
-            public_key: keys.public.try_into().expect("公鑰長度"),
+            public_key,
             records: Mutex::new(Records {
                 reply: Reply::AskForApproval,
                 code: None,
@@ -171,6 +217,8 @@ impl FakeHost {
                 waiting: false,
                 dials: 0,
                 refusals: Vec::new(),
+                service: None,
+                doors: Doors::new(public_key),
             }),
             decision: watch::channel(Decision::None).0,
             changed: watch::channel(()).0,
@@ -193,11 +241,31 @@ impl FakeHost {
     }
 
     pub fn link(&self) -> String {
-        link(&self.0.room, &host_fingerprint(&self.0.public_key))
+        let addresses = self.records().doors.listed();
+        let fingerprint = host_fingerprint(&self.0.public_key);
+        link(&addresses, Some((&self.0.room, &fingerprint)))
+    }
+
+    pub fn link_without_a_relay(&self) -> String {
+        link(&self.records().doors.listed(), None)
     }
 
     pub fn link_to_another_host(&self) -> String {
-        link(&self.0.room, &host_fingerprint(&[9; 32]))
+        link(&[], Some((&self.0.room, &host_fingerprint(&[9; 32]))))
+    }
+
+    pub fn credentials_kept_by_0_1_0(&self) -> String {
+        let token = format!("{TOKEN}-from-0.1.0");
+        self.records().tokens.push(token.clone());
+        json!({
+            "app_key": APP_KEY,
+            "device_token": token,
+            "host_fingerprint": host_fingerprint(&self.0.public_key),
+            "relay_url": "https://relay.example",
+            "room": self.0.room,
+            "version": 1,
+        })
+        .to_string()
     }
 
     pub fn replies(&self, reply: Reply) {
@@ -251,6 +319,14 @@ impl FakeHost {
         self.records().times_read
     }
 
+    pub fn identifies_as(&self, service: &str) {
+        self.records().service = Some(service.into());
+    }
+
+    pub fn does_not_say_which_it_is(&self) {
+        self.records().service = None;
+    }
+
     pub fn herdr(&self, herdr: Herdr) {
         self.records().herdr = herdr;
         self.0.changed.send_replace(());
@@ -291,6 +367,11 @@ impl FakeHost {
     }
 
     pub fn approve(&self) {
+        {
+            let mut records = self.records();
+            let token = records.doors.approve();
+            records.tokens.extend(token);
+        }
         self.0.decision.send_replace(Decision::Approve);
     }
 
@@ -302,7 +383,19 @@ impl FakeHost {
         self.0.decision.send_replace(Decision::Expire);
     }
 
-    fn records(&self) -> MutexGuard<'_, Records> {
+    pub(crate) fn nobody_decided_yet(&self) {
+        self.0.decision.send_replace(Decision::None);
+    }
+
+    pub(crate) fn refused_or_pending(&self) -> &'static str {
+        match *self.0.decision.borrow() {
+            Decision::Deny => "denied",
+            Decision::Expire => "expired",
+            Decision::None | Decision::Approve => "pending",
+        }
+    }
+
+    pub(crate) fn records(&self) -> MutexGuard<'_, Records> {
         self.0.records.lock().expect("主機紀錄")
     }
 
@@ -323,13 +416,10 @@ impl FakeHost {
                 self.pair(app, request.commitment?, reply).await
             }
             Frame::Auth(token) => {
-                self.records().lines += 1;
-                let ended = self.talk(app, &token).await;
-                self.records().lines -= 1;
-                self.terminal().is_cut_off();
-                self.agent_requests().is_cut_off();
-                self.agent().is_cut_off();
-                ended
+                let Frame::Resume(_) = app.receive().await? else {
+                    return None;
+                };
+                self.answers(Talking::Relayed(app), &token).await
             }
             _ => None,
         }
@@ -372,7 +462,7 @@ impl FakeHost {
         assert!(commitment.matches(&app.handshake_hash, &device_nonce));
         let host_nonce = Nonce::from_bytes(nonce);
         let code = verification_code(&app.handshake_hash, &device_nonce, &host_nonce);
-        self.0.decision.send_replace(Decision::None);
+        self.nobody_decided_yet();
         {
             let mut records = self.records();
             records.code = Some(code);
@@ -392,16 +482,7 @@ impl FakeHost {
             Decision::Deny => app.status(PairingStatus::Denied).await,
             Decision::Expire => app.status(PairingStatus::Expired).await,
             Decision::Approve => {
-                let device_token = {
-                    let mut records = self.records();
-                    records.approved += 1;
-                    let token = match records.approved {
-                        1 => TOKEN.to_owned(),
-                        number => format!("{TOKEN}-{number}"),
-                    };
-                    records.tokens.push(token.clone());
-                    token
-                };
+                let device_token = self.records().approved();
                 app.status(PairingStatus::ApprovedWithToken {
                     device_token,
                     app_key: Some(APP_KEY.into()),
@@ -411,23 +492,39 @@ impl FakeHost {
         }
     }
 
-    async fn talk(&self, mut app: App, token: &str) -> Option<()> {
+    pub(crate) fn is_offline(&self) -> bool {
+        self.records().reply == Reply::Offline
+    }
+
+    pub(crate) fn joins(&self, device_name: String) -> String {
+        let mut records = self.records();
+        records.device_name = Some(device_name);
+        records.approved()
+    }
+
+    pub(crate) async fn answers(&self, app: Talking, token: &str) -> Option<()> {
+        self.records().lines += 1;
+        let ended = self.talk(app, token).await;
+        self.records().lines -= 1;
+        self.terminal().is_cut_off();
+        self.agent_requests().is_cut_off();
+        self.agent().is_cut_off();
+        ended
+    }
+
+    async fn talk(&self, mut app: Talking, token: &str) -> Option<()> {
         let mut changed = self.0.changed.subscribe();
-        let Frame::Resume(_) = app.receive().await? else {
-            return None;
-        };
         if !self.knows(token) {
             return app.close().await;
         }
-        app.send(Frame::ResumeReply(reply_json(false, 0))).await?;
-        let mut seq = 0;
+        app.starts().await?;
         let mut streams = Vec::new();
         let mut readings: Vec<Reading> = Vec::new();
         loop {
             self.records().reading_now = readings.len();
             let messages = tokio::select! {
-                frame = app.receive() => match frame? {
-                    Frame::Sequenced { text, .. } => {
+                heard = app.hears() => match heard? {
+                    Some(text) => {
                         let asked: Value = serde_json::from_str(&text).ok()?;
                         if asked["type"] == "events.subscribe" {
                             streams.push(asked["stream_id"].clone());
@@ -441,8 +538,7 @@ impl FakeHost {
                         let answers = answers.or_else(|| self.agent().answer(&asked));
                         answers.unwrap_or_else(|| vec![self.answer(&asked, token, &mut readings)])
                     }
-                    Frame::Close { .. } => return None,
-                    _ => vec![],
+                    None => vec![],
                 },
                 pushes = self.terminal().pushes() => pushes,
                 pushes = self.agent_requests().pushes() => pushes,
@@ -465,13 +561,12 @@ impl FakeHost {
                 }
             };
             for message in messages {
-                seq += 1;
-                app.say(seq, message).await?;
+                app.say(message).await?;
             }
         }
     }
 
-    fn knows(&self, token: &str) -> bool {
+    pub(crate) fn knows(&self, token: &str) -> bool {
         self.records().tokens.iter().any(|known| known == token)
     }
 
@@ -503,11 +598,17 @@ impl FakeHost {
             }
             "conversation.older" => records.conversations.older(asked),
             "conversation.close" => json!({"type": "conversation.close.result"}),
-            "hello" => json!({
-                "type": "welcome", "protocol_version": 1, "host_service_version": "0.30.0",
-                "read_only": self.terminal().reads_only(), "features": features,
-                "herdr": {"version": "0.9.5", "protocol": 1, "capabilities": []},
-            }),
+            "hello" => {
+                let mut welcome = json!({
+                    "type": "welcome", "protocol_version": 1, "host_service_version": "0.30.0",
+                    "read_only": self.terminal().reads_only(), "features": features,
+                    "herdr": {"version": "0.9.5", "protocol": 1, "capabilities": []},
+                });
+                if let Some(service) = &records.service {
+                    welcome["host_id"] = service.as_str().into();
+                }
+                welcome
+            }
             "device.revoke_self" => {
                 records.tokens.retain(|known| known != token);
                 json!({"type": "device.revoke_self.result", "device_id": "d"})
@@ -589,7 +690,7 @@ fn preview(chats: &[FakeChat], entry: &Value) -> Option<Value> {
 impl Connector for Relay {
     fn connect(&self, dial: Dial) -> BoxFuture<'_, Result<Wire, DialError>> {
         assert_eq!(dial.relay_url, "https://relay.example");
-        let hosts = self.0.lock().expect("主機");
+        let hosts = self.hosts.lock().expect("主機");
         let host = hosts.iter().find(|host| host.0.room == dial.room);
         let host = host.expect("房間裡有主機").clone();
         assert!([PAIRING_KEY, APP_KEY].contains(&dial.app_key.as_str()));
@@ -607,6 +708,93 @@ impl Connector for Relay {
             tokio::spawn(host.serve(Line { to_app, from_app }, reply));
             Ok(Wire { incoming, outgoing })
         })
+    }
+
+    fn this_computer(&self) -> BoxFuture<'_, ThisComputer> {
+        Box::pin(self.here.looks())
+    }
+
+    fn reach_ssh(&self, destination: SshDestination) -> BoxFuture<'_, Result<SshReach, Error>> {
+        Box::pin(async move { self.ssh.reach(destination) })
+    }
+
+    fn trust_ssh(&self, host_key: SshHostKey) -> BoxFuture<'_, Result<(), Error>> {
+        Box::pin(async move { self.ssh.trust(&host_key) })
+    }
+
+    fn join(&self, place: Place, device_name: String) -> BoxFuture<'_, Result<String, Error>> {
+        Box::pin(async move {
+            match place {
+                Place::Ssh(place) => self.ssh.joins(&place, device_name).await,
+                _ => self.here.joins(device_name).await,
+            }
+        })
+    }
+
+    fn open(&self, place: Place, token: String) -> BoxFuture<'_, Result<Wire<String>, Error>> {
+        Box::pin(async move {
+            match place {
+                Place::Https(server) => {
+                    let host = self.host_at(&server).ok_or(Error::HostUnreachable)?;
+                    if host.says_nothing_at(&server) {
+                        return std::future::pending().await;
+                    }
+                    host.opens_over_https(&server, token)
+                }
+                Place::Ssh(place) => self.ssh.opens(&place, token),
+                _ => self.here.opens(token),
+            }
+        })
+    }
+
+    fn https(
+        &self,
+        server: LinkAddress,
+        request: HttpsRequest,
+    ) -> BoxFuture<'_, Result<HttpsAnswer, HttpsFailure>> {
+        Box::pin(async move {
+            let host = self.host_at(&server).ok_or(HttpsFailure::Unreachable)?;
+            host.hears_https(&server, &request)
+        })
+    }
+}
+
+pub(crate) enum Talking {
+    Relayed(App),
+    Direct(DirectLine),
+}
+
+impl Talking {
+    async fn starts(&mut self) -> Option<()> {
+        match self {
+            Self::Relayed(app) => app.send(Frame::ResumeReply(reply_json(false, 0))).await,
+            Self::Direct(_) => Some(()),
+        }
+    }
+
+    async fn hears(&mut self) -> Option<Option<String>> {
+        match self {
+            Self::Relayed(app) => match app.receive().await? {
+                Frame::Sequenced { text, .. } => Some(Some(text)),
+                Frame::Close { .. } => None,
+                _ => Some(None),
+            },
+            Self::Direct(line) => line.hears().await.map(Some),
+        }
+    }
+
+    async fn say(&mut self, message: Value) -> Option<()> {
+        match self {
+            Self::Relayed(app) => app.say(message).await,
+            Self::Direct(line) => line.say(message).await,
+        }
+    }
+
+    async fn close(&mut self) -> Option<()> {
+        match self {
+            Self::Relayed(app) => app.close().await,
+            Self::Direct(line) => line.close().await,
+        }
     }
 }
 
@@ -648,6 +836,7 @@ impl Line {
         let answer = Incoming::Binary(buffer[..length].to_vec());
         self.to_app.send(answer).await.ok()?;
         Some(App {
+            said: 0,
             line: self,
             handshake_hash: handshake.get_handshake_hash().try_into().ok()?,
             transport: handshake.into_transport_mode().ok()?,
@@ -656,7 +845,8 @@ impl Line {
     }
 }
 
-struct App {
+pub(crate) struct App {
+    said: u64,
     line: Line,
     handshake_hash: [u8; 32],
     transport: TransportState,
@@ -680,8 +870,9 @@ impl App {
         self.send(Frame::PairingStatus(status)).await
     }
 
-    async fn say(&mut self, seq: u64, message: Value) -> Option<()> {
-        let text = message.to_string();
+    async fn say(&mut self, message: Value) -> Option<()> {
+        self.said += 1;
+        let (seq, text) = (self.said, message.to_string());
         self.send(Frame::Sequenced { seq, text }).await
     }
 
@@ -716,9 +907,10 @@ fn noise() -> Builder<'static> {
     Builder::new(name.parse().expect("協定參數"))
 }
 
-fn link(room: &str, fingerprint: &str) -> String {
-    let relay = (room, fingerprint, "https://relay.example", PAIRING_KEY);
-    pair_link("purrdr", "", "K7QM-2XPA", Some(relay))
+fn link(addresses: &[LinkAddress], relay: Option<(&str, &str)>) -> String {
+    let relay =
+        relay.map(|(room, fingerprint)| (room, fingerprint, "https://relay.example", PAIRING_KEY));
+    device_link("purrdr", addresses, CODE, relay)
 }
 
 fn hex(bytes: &[u8]) -> String {

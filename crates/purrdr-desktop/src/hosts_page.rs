@@ -1,19 +1,16 @@
 use gpui_kit::assets::IconName as MoreIcons;
-use gpui_kit::component::button::{
-    Button, ButtonCustomVariant, ButtonVariant, ButtonVariants as _,
-};
-use gpui_kit::component::dialog::DialogButtonProps;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, WindowExt as _, h_flex, v_flex,
-};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Div, Entity, Subscription, Window};
+use gpui_kit::{Context, Div, Entity, Subscription, Window};
 use purrdr_desktop_core::{Action, Desktop, Host, HostId, HostStatus, Text, Token};
 
 use crate::host_status::told;
-use crate::parts::{Words, card, left_on_host, note, paragraph, text_button, try_again};
-use crate::{app, layout, theme};
+use crate::parts::{
+    Words, ask_to_remove, card, left_on_host, note, paragraph, text_button, try_again,
+};
+use crate::{app, backup, connections_page, layout, theme};
 
 struct Renaming {
     host: HostId,
@@ -65,10 +62,7 @@ impl HostsPage {
             .w_full()
             .gap(layout::WIDE_GAP)
             .px(layout::CARD_INSET)
-            .py(layout::WIDE_GAP)
-            .when(index > 0, |row| {
-                row.border_t_1().border_color(cx.theme().border)
-            });
+            .py(layout::WIDE_GAP);
         if let Some(renaming) = &self.renaming
             && renaming.host == host.id
         {
@@ -94,7 +88,7 @@ impl HostsPage {
                         .on_click(cx.listener(|this, _, _, cx| this.save_name(cx))),
                 );
         }
-        let told = told(host.status);
+        let told = told(host);
         let troubled = told.troubled;
         let removing = host.status == HostStatus::Removing;
         let (renamed, removed) = (host.clone(), host.clone());
@@ -114,9 +108,9 @@ impl HostsPage {
                 .min_w_0()
                 .gap(layout::TIGHT_GAP)
                 .child(paragraph(&host.name))
-                .child(note(words.get(told.help), cx)),
+                .child(note(&backup::status(host, words), cx)),
         )
-        .when(told.can_retry, |row| {
+        .when(backup::can_retry(host), |row| {
             row.child(try_again(("try-host-again", index), host, words, cx))
         })
         .child(
@@ -139,7 +133,12 @@ impl HostsPage {
                 .disabled(removing)
                 .on_click({
                     let words = *words;
-                    move |_, window, cx| ask_to_remove(&removed, words, window, cx)
+                    move |_, window, cx| {
+                        let title = words.about(Text::AskToRemove, &removed.name);
+                        let told = words.get(Text::WhatRemovingDoes).to_owned();
+                        let remove = Action::RemoveHost(removed.id.clone());
+                        ask_to_remove(title, told, remove, words, window, cx);
+                    }
                 }),
         )
     }
@@ -149,6 +148,9 @@ impl Render for HostsPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.desktop.read(cx).state().clone();
         let words = Words(state.language);
+        if let Some(host) = connections_page::shown(&state) {
+            return connections_page::page(&state, host, &words, cx);
+        }
         let hosts = state.hosts.iter().enumerate();
         v_flex()
             .w_full()
@@ -160,7 +162,15 @@ impl Render for HostsPage {
                     .when(state.hosts.is_empty(), |card| {
                         card.child(note(words.get(Text::NoHostsYet), cx))
                     })
-                    .children(hosts.map(|(index, host)| self.row(index, host, &words, cx))),
+                    .children(hosts.map(|(index, host)| {
+                        v_flex()
+                            .w_full()
+                            .when(index > 0, |shown| {
+                                shown.border_t_1().border_color(cx.theme().border)
+                            })
+                            .child(self.row(index, host, &words, cx))
+                            .child(connections_page::summary(index, host, &words, cx))
+                    })),
             )
             .child(
                 Button::new("add-host-from-settings")
@@ -177,34 +187,4 @@ impl Render for HostsPage {
                     .map(|left| left_on_host(&left, &words, cx)),
             )
     }
-}
-
-fn ask_to_remove(host: &Host, words: Words, window: &mut Window, cx: &mut App) {
-    let host = host.clone();
-    window.open_alert_dialog(cx, move |dialog, _, cx| {
-        let id = host.id.clone();
-        dialog
-            .title(words.about(Text::AskToRemove, &host.name))
-            .description(words.get(Text::WhatRemovingDoes))
-            .width(layout::DIALOG_WIDTH)
-            .centered()
-            .confirm()
-            .button_props(
-                DialogButtonProps::default()
-                    .cancel_text(words.get(Text::Cancel))
-                    .ok_text(words.get(Text::Remove))
-                    .cancel_variant(ButtonVariant::Secondary)
-                    .ok_variant(ButtonVariant::Custom(
-                        ButtonCustomVariant::new(cx)
-                            .color(cx.theme().secondary)
-                            .foreground(cx.theme().danger)
-                            .hover(cx.theme().secondary_hover)
-                            .active(cx.theme().secondary_active),
-                    )),
-            )
-            .on_ok(move |_, _, cx| {
-                app::apply_later(Action::RemoveHost(id.clone()), cx);
-                true
-            })
-    });
 }
