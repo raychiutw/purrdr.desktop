@@ -12,7 +12,7 @@ use windows::UI::Notifications::{
 use windows::core::{HSTRING, IInspectable, Result, h};
 use windows_registry::CURRENT_USER;
 
-use super::{Clicks, Errand, Permissions, went_wrong};
+use super::{Clicks, Errand, Permissions, Sounds, went_wrong};
 
 const PROGRAM: &str = "com.raychiu.purrdr.desktop";
 const GROUP: &str = "chats";
@@ -22,12 +22,13 @@ const SETTINGS: &str = "ms-settings:notifications";
 pub fn listen(
     clicks: Clicks,
     permissions: Permissions,
+    _: Sounds,
 ) -> Option<impl FnMut(Errand) + Send + 'static> {
     let mut notifier = None;
     let mut shown = HashMap::new();
     Some(move |errand| {
         let done = match errand {
-            Errand::AskPermission => return,
+            Errand::AskPermission | Errand::LookUpSound => return,
             Errand::LookUpPermission => registered(&mut notifier)
                 .and_then(|notifier| permission(&notifier))
                 .map(|permission| permissions.tell(permission))
@@ -137,7 +138,11 @@ fn drawn(notification: &Notification) -> Result<XmlDocument> {
         binding.AppendChild(&text)?;
     }
     let audio = document.CreateElement(h!("audio"))?;
-    audio.SetAttribute(h!("silent"), h!("true"))?;
+    if notification.has_sound {
+        audio.SetAttribute(h!("src"), h!("ms-winsoundevent:Notification.Default"))?;
+    } else {
+        audio.SetAttribute(h!("silent"), h!("true"))?;
+    }
     toast.AppendChild(&audio)?;
     Ok(document)
 }

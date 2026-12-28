@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::time::{Duration, SystemTime};
 use std::{fmt, mem};
 
 use serde::{Deserialize, Serialize};
@@ -11,6 +12,8 @@ use crate::message_start::safe_start;
 use crate::requests::{ChatPlace, Need, Requests, Waits};
 use crate::runner::Work;
 use crate::{Chat, ChatKey, ChatStatus, HostId, Language, State, Text};
+
+const BETWEEN_SOUNDS: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotificationKind {
@@ -122,6 +125,7 @@ pub struct Notification {
     pub number: u64,
     pub title: String,
     pub body: String,
+    pub has_sound: bool,
 }
 
 impl fmt::Debug for Notification {
@@ -154,6 +158,7 @@ pub(crate) struct Notifications {
     absences: Absences,
     coming: Vec<Coming>,
     told: Vec<Notification>,
+    last_sound: Option<SystemTime>,
 }
 
 impl Notifications {
@@ -243,7 +248,13 @@ impl Notifications {
         }
     }
 
-    pub fn keep(&mut self, hosts: &Hosts, requests: &Requests, state: &State) -> Vec<Work> {
+    pub fn keep(
+        &mut self,
+        hosts: &Hosts,
+        requests: &Requests,
+        state: &State,
+        now: SystemTime,
+    ) -> Vec<Work> {
         let waiting: Vec<_> = requests.waits().collect();
         let still_waits = |chat: &ChatKey| {
             let waits_there = |waits: &Waits| waits.is_current && hosts.is_at(chat, &waits.place);
@@ -270,6 +281,7 @@ impl Notifications {
                 chat.is_some_and(|chat| is_current(&chat, told.kind))
             }
         });
+        let before = self.last;
         self.coming
             .retain(|coming| is_current(&coming.chat, coming.kind));
         let mut works = Vec::new();
@@ -318,6 +330,9 @@ impl Notifications {
             }
         }
         self.tell_what_is_ready(hosts, state);
+        if !state.notifies_silently {
+            self.add_sound(before, now);
+        }
         works
     }
 
@@ -361,6 +376,21 @@ impl Notifications {
             if let Some(chat) = state.chats().iter().find(|shown| shown.key == chat) {
                 self.tell_of_chat(chat, kind, message.as_deref(), state.language);
             }
+        }
+    }
+
+    fn add_sound(&mut self, before: u64, now: SystemTime) {
+        let passed = self
+            .last_sound
+            .and_then(|last| now.duration_since(last).ok());
+        let is_too_soon = passed.is_some_and(|passed| passed < BETWEEN_SOUNDS);
+        let mut told = self.told.iter_mut();
+        let first = told
+            .find(|told| told.number > before && told.kind == NotificationKind::NeedsYou)
+            .filter(|_| !is_too_soon);
+        if let Some(first) = first {
+            first.has_sound = true;
+            self.last_sound = Some(now);
         }
     }
 
@@ -436,6 +466,7 @@ impl Notifications {
             number: self.last,
             title,
             body,
+            has_sound: false,
         });
     }
 }

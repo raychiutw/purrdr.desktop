@@ -1,6 +1,6 @@
 use std::mem;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use purrdr_relay_client::{Chat, Connection, Delivery, OutgoingMessage, StopReport};
 use tokio::sync::{mpsc, watch};
@@ -75,6 +75,10 @@ impl Runner {
         async move {
             ended.recv().await;
         }
+    }
+
+    pub fn now(&self) -> SystemTime {
+        (self.services.clock)()
     }
 
     pub fn start(&self, work: impl Into<Option<Work>>) {

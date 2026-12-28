@@ -48,6 +48,8 @@ pub enum Action {
     TurnNotifications(bool),
     ShowMessageInNotifications(bool),
     LearnNotificationPermission(NotificationPermission),
+    TurnNotificationSound(bool),
+    LearnNotificationSound(bool),
     TurnHostNotifications(HostId, bool),
     TurnNotificationKind(HostId, NotificationKind, bool),
     ShowInMenuBar(bool),
@@ -120,6 +122,8 @@ pub struct State {
     pub notifies: bool,
     pub notifies_with_message: bool,
     pub notification_permission: NotificationPermission,
+    pub notifies_silently: bool,
+    pub system_has_sound: bool,
     pub menu_bar_icon_hidden: bool,
     pub knows_about_tray: bool,
     pub window: Option<WindowPlacement>,
@@ -284,6 +288,7 @@ impl State {
             sidebar_hidden: self.sidebar_hidden,
             settings_page: self.settings_page,
             notifies: self.notifies,
+            notifies_silently: self.notifies_silently,
             notifies_with_message: self.notifies_with_message,
             asked_about_notifications: self.asked_about_notifications,
             menu_bar_icon_hidden: self.menu_bar_icon_hidden,
@@ -376,6 +381,8 @@ impl Desktop {
             notifies: settings.notifies,
             notifies_with_message: settings.notifies_with_message,
             notification_permission: NotificationPermission::default(),
+            notifies_silently: settings.notifies_silently,
+            system_has_sound: true,
             menu_bar_icon_hidden: settings.menu_bar_icon_hidden,
             knows_about_tray: settings.knows_about_tray,
             window: settings.window,
@@ -507,6 +514,10 @@ impl Desktop {
             Action::ShowMessageInNotifications(on) => self.state.notifies_with_message = on,
             Action::LearnNotificationPermission(permission) => {
                 self.state.notification_permission = permission;
+            }
+            Action::TurnNotificationSound(on) => self.state.notifies_silently = !on,
+            Action::LearnNotificationSound(has_sound) => {
+                self.state.system_has_sound = has_sound;
             }
             Action::TurnHostNotifications(host, is_on) => {
                 self.hosts
@@ -1227,7 +1238,11 @@ impl Desktop {
             self.runner.start(work);
         }
         let state = &mut self.state;
-        for work in self.notifications.keep(&self.hosts, &self.requests, state) {
+        let now = self.runner.now();
+        let works = self
+            .notifications
+            .keep(&self.hosts, &self.requests, state, now);
+        for work in works {
             self.runner.start(work);
         }
         state.notifications = self.notifications.told().to_vec();

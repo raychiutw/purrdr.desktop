@@ -36,6 +36,8 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
                 .p_0()
                 .child(notify)
                 .child(divider(cx))
+                .child(sound(state, words, cx))
+                .child(divider(cx))
                 .child(with_message(state, words, cx)),
         )
         .when(!state.hosts.is_empty(), |page| {
@@ -56,6 +58,26 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
             page.child(section(Text::InBackground, words))
                 .child(card(cx).p_0().child(show))
         })
+}
+
+fn sound(state: &State, words: &Words, cx: &App) -> Div {
+    let can_choose = state.notifies && state.system_has_sound;
+    let told = if state.system_has_sound {
+        Text::OnlyNeedsYouHasSound
+    } else {
+        Text::NoNotificationSound
+    };
+    let sound = switch(
+        "notify-sound",
+        Text::NotificationSound,
+        state.system_has_sound && !state.notifies_silently,
+        Action::TurnNotificationSound,
+        words,
+    );
+    let sound = sound.small().disabled(!can_choose);
+    choice(Text::NotificationSound, told, sound, words, cx).when(!can_choose, |row| {
+        row.text_color(cx.theme().muted_foreground)
+    })
 }
 
 fn with_message(state: &State, words: &Words, cx: &App) -> Div {

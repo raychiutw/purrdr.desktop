@@ -277,3 +277,12 @@ fn turning_the_message_off_while_waiting_tells_without_it() {
     running.apply(Action::ShowMessageInNotifications(false));
     assert_eq!(bodies(&running), [NEEDS_YOU]);
 }
+
+#[test]
+fn needing_me_still_has_its_sound_after_waiting_for_the_message() {
+    let mut running = at_work_with_messages();
+    asks(&mut running, "a");
+    running.wait(4);
+    let told = running.state().notifications();
+    assert!(told[0].has_sound);
+}

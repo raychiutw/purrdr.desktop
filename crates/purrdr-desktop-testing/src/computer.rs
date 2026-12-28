@@ -78,11 +78,13 @@ impl Computer {
 
     fn clock(&self) -> impl Fn() -> SystemTime + Send + Sync + 'static {
         let asleep = self.asleep.clone();
+        let runtime = self.runtime.handle().clone();
         let opened = (
             SystemTime::now(),
             self.runtime.block_on(async { Instant::now() }),
         );
         move || {
+            let _entered = runtime.enter();
             let asleep = Duration::from_secs(asleep.load(Ordering::SeqCst));
             opened.0 + opened.1.elapsed() + asleep
         }

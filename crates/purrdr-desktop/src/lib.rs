@@ -45,7 +45,7 @@ pub use app::{
 pub use assets::Assets;
 pub use commands::{COMMANDS, Chats, InFront, Now, menu_bar, window_menu};
 pub use keys::key_bindings;
-pub use notifier::{Clicks, Notifier, Permissions, system_notifier};
+pub use notifier::{Clicks, Notifier, Permissions, Sounds, system_notifier};
 pub use system::System;
 pub use terminal_view::TerminalView;
 pub use tray::{Tray, TrayChoice, TrayEvents, TrayItem, TrayLook, TrayPresence, system_tray};
