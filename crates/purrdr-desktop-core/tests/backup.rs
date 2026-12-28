@@ -511,6 +511,14 @@ fn goes_around(running: &mut Running) {
     }
 }
 
+fn only_home_answers(running: &mut Running, studio: &FakeHost) {
+    studio.replies(Reply::Unreachable(DialError::Rejected(429)));
+    studio.is_reachable_at(HOME, true);
+    goes_around(running);
+    assert_eq!(running.status(), HostStatus::Connected);
+    assert_eq!(instead(running), None);
+}
+
 fn cannot_be_reached(running: &Running, studio: &FakeHost) {
     studio.goes_offline();
     for address in [HOME, AWAY] {
@@ -619,5 +627,33 @@ fn what_i_do_to_a_method_while_connected_lets_it_ask_me_again() {
         cannot_be_reached(&running, &studio);
         goes_around(&mut running);
         assert_eq!(secrets.times_loaded() - before, 3);
+    }
+}
+
+#[test]
+fn signing_in_again_leaves_a_sign_in_that_works_whether_or_not_it_is_saved() {
+    for is_saved in [false, true] {
+        let (mut running, studio) = with_four();
+        try_others(&mut running, true);
+        try_relay(&mut running, true);
+        cannot_be_reached(&running, &studio);
+        goes_around(&mut running);
+        only_home_answers(&mut running, &studio);
+        studio.comes_back();
+
+        let secrets = running.computer.secrets.clone();
+        let tokens = studio.tokens();
+        secrets.cannot_save.store(!is_saved, SeqCst);
+        running.apply(Action::AddHost);
+        running.pair();
+        studio.approve();
+        running.wait(3);
+        running.apply(Action::CancelAddingHost);
+        assert_eq!(studio.tokens() != tokens, is_saved);
+
+        secrets.cannot_load.store(true, SeqCst);
+        cannot_be_reached(&running, &studio);
+        goes_around(&mut running);
+        only_home_answers(&mut running, &studio);
     }
 }

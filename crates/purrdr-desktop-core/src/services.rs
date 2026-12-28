@@ -178,8 +178,8 @@ impl Reach {
         key: &SignInKey,
         credentials: &Credentials,
     ) -> Result<(), SecretStoreFailed> {
-        self.last_read().remove(key);
         let secret = credentials.to_secret_string().into_bytes();
+        let saved = secret.clone();
         self.secrets(key, move |secrets, name| {
             secrets.save(name, &secret)?;
             match secrets.load(name)? {
@@ -187,7 +187,9 @@ impl Reach {
                 _ => Err(SecretStoreFailed),
             }
         })
-        .await
+        .await?;
+        self.last_read().insert(key.clone(), saved);
+        Ok(())
     }
 
     pub async fn load(
