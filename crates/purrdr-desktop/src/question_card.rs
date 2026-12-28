@@ -65,11 +65,10 @@ impl Card for QuestionsAsked {
         let room = on.height() * layout::REQUEST_SHARE;
         let only_look = is_only_to_read(card);
         let parts = if only_look {
-            let questions = self.questions.iter();
-            v_flex()
-                .w_full()
-                .gap(layout::MESSAGE_GAP)
-                .children(questions.map(|question| to_read(question, cx)))
+            let questions = self.questions.iter().enumerate();
+            v_flex().w_full().gap(layout::MESSAGE_GAP).children(
+                questions.map(|(place, question)| to_read(question, cx).id(("question", place))),
+            )
         } else {
             let place = card.draft.question;
             let question = self.questions.get(place);
@@ -213,7 +212,7 @@ fn asked_text(question: &QuestionAsked, cx: &App) -> Div {
         .gap(layout::TIGHT_GAP)
         .children(title.map(|title| note(title, cx)))
         .child(
-            labelled(text.clone(), Role::Label, text.clone())
+            labelled("question-text", Role::Label, text.clone())
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(text),
         )

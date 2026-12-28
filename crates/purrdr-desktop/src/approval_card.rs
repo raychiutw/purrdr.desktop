@@ -1,7 +1,7 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Div, Pixels, Role, SharedString, Window};
+use gpui_kit::{Div, Pixels, Role, SharedString, Stateful, Window, div};
 use purrdr_desktop_core::{
     ActionKind, ApprovalAsked, Choice, RequestAct, RequestCard, Text, Token, Verdict,
 };
@@ -68,7 +68,10 @@ impl Card for ApprovalAsked {
             true => self.tool.clone(),
             false => words.about(wants, &self.tool),
         };
-        let part = |text: &Option<String>| text.as_deref().map(paragraph);
+        let part = |id: &'static str, text: &Option<String>| {
+            let text = text.as_deref();
+            text.map(|text| div().id(id).child(paragraph(text)))
+        };
         let text = self.text.as_ref().map(|text| {
             let text = SharedString::from(text.clone());
             labelled("request-text", Role::Label, text.clone())
@@ -80,10 +83,10 @@ impl Card for ApprovalAsked {
             .w_full()
             .p(layout::WIDE_GAP)
             .gap(layout::GAP)
-            .children(part(&self.summary))
+            .children(part("request-summary", &self.summary))
             .children(text)
-            .children(part(&self.note))
-            .children(part(&self.question));
+            .children(part("request-note", &self.note))
+            .children(part("request-question", &self.question));
         let shown = giving_way()
             .gap(layout::GAP)
             .child(paragraph(&wants))
@@ -169,9 +172,11 @@ fn verdicts(asked: &ApprovalAsked, on: &Shown) -> Div {
         .choices
         .iter()
         .filter(|choice| !choice.is_remembered)
-        .map(|choice| {
+        .enumerate()
+        .map(|(place, choice)| {
             let told = choice.told(words.0);
             v_flex()
+                .id(("choice", place))
                 .min_w_0()
                 .gap(layout::TIGHT_GAP)
                 .child(h_flex().child(choice_button(card, choice, words)))
@@ -215,7 +220,7 @@ fn verdicts(asked: &ApprovalAsked, on: &Shown) -> Div {
         })
 }
 
-fn lasting(asked: &ApprovalAsked, on: &Shown, room: Option<Pixels>) -> Option<Div> {
+fn lasting(asked: &ApprovalAsked, on: &Shown, room: Option<Pixels>) -> Option<Stateful<Div>> {
     let Shown {
         card,
         words,
@@ -225,10 +230,12 @@ fn lasting(asked: &ApprovalAsked, on: &Shown, room: Option<Pixels>) -> Option<Di
     } = *on;
     let lasting = asked.choices.iter().filter(|choice| choice.is_remembered);
     let lasting: Vec<_> = lasting
-        .map(|choice| {
+        .enumerate()
+        .map(|(place, choice)| {
             let told = choice.told(words.0);
             let told = told.into_iter().map(|told| paragraph(&told));
             v_flex()
+                .id(("lasting-choice", place))
                 .w_full()
                 .gap(layout::TIGHT_GAP * 2.)
                 .children(told)
@@ -242,6 +249,7 @@ fn lasting(asked: &ApprovalAsked, on: &Shown, room: Option<Pixels>) -> Option<Di
     let has_lasting = asked.choices.iter().any(|choice| choice.is_remembered);
     has_lasting.then(|| {
         giving_way()
+            .id("lasting-choices")
             .gap(layout::GAP)
             .pt(layout::WIDE_GAP)
             .mt(layout::TIGHT_GAP * 2.)

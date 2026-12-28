@@ -21,6 +21,19 @@ fn names(screen: &Screen) -> Vec<String> {
     hosts.map(|host| host.name.clone()).collect()
 }
 
+fn with_two_hosts<'a>(names: [&str; 2], cx: &'a mut TestAppContext) -> Screen<'a> {
+    let mut screen = Screen::open(cx);
+    add_host(&mut screen, names[0]);
+    screen.computer.host = screen.computer.another_host();
+    add_host(&mut screen, names[1]);
+    screen
+}
+
+fn about_hosts<'a>(read: &'a [String], wanted: &[&str]) -> Vec<&'a str> {
+    let read = read.iter().map(String::as_str);
+    read.filter(|label| wanted.contains(label)).collect()
+}
+
 #[gpui_kit::test]
 fn a_host_is_added_with_a_link_and_a_code(cx: &mut TestAppContext) {
     let mut screen = Screen::open(cx);
@@ -133,7 +146,6 @@ fn settings_rename_a_host_and_add_another(cx: &mut TestAppContext) {
     let settings = open_hosts(&mut screen);
     assert!(screen.shows(settings, "Studio Mac"));
     assert!(screen.shows(settings, "Build Box"));
-    assert!(screen.shows(settings, "Connected · Through a relay service"));
     first.goes_offline();
     screen.settle();
     screen.computer.finish_retries();
@@ -215,4 +227,29 @@ fn adding_the_same_host_again_says_it_is_already_here(cx: &mut TestAppContext) {
     assert!(screen.shows(main, "This Host Is Already Here"));
     screen.click(main, "show-chats");
     assert_eq!(names(&screen), ["Studio Mac"]);
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_the_status_of_every_host(cx: &mut TestAppContext) {
+    let mut screen = with_two_hosts(["Studio Mac", "Build Box"], cx);
+    let settings = open_hosts(&mut screen);
+    let read = screen.read_by_screen_reader(settings);
+    let connected = "Connected · Through a relay service";
+    let hosts = ["Studio Mac", connected, "Build Box", connected];
+    assert_eq!(about_hosts(&read, &hosts), hosts);
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_tells_two_hosts_with_the_same_name_apart(cx: &mut TestAppContext) {
+    let mut screen = with_two_hosts(["Studio Mac", "Studio Mac"], cx);
+    screen.computer.host.goes_offline();
+    screen.settle();
+    screen.computer.finish_retries();
+    screen.settle();
+    let settings = open_hosts(&mut screen);
+    let read = screen.read_by_screen_reader(settings);
+    let connected = "Connected · Through a relay service";
+    let offline = "Offline. Make sure the host is on, awake, and online.";
+    let hosts = ["Studio Mac", connected, "Studio Mac", offline];
+    assert_eq!(about_hosts(&read, &hosts), hosts);
 }

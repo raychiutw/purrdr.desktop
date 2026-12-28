@@ -164,6 +164,7 @@ impl Render for HostsPage {
                     })
                     .children(hosts.map(|(index, host)| {
                         v_flex()
+                            .id(("host", index))
                             .w_full()
                             .when(index > 0, |shown| {
                                 shown.border_t_1().border_color(cx.theme().border)
