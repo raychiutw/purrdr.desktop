@@ -4,7 +4,7 @@ use std::slice::from_ref;
 use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext};
+use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext, px, size};
 use purrdr_desktop::System;
 use purrdr_desktop_core::{NotificationKind, NotificationPermission, NotificationTag};
 use purrdr_desktop_testing::{Computer, FakeChat, approval};
@@ -497,6 +497,9 @@ fn the_second_host_has_its_own_choices(cx: &mut TestAppContext) {
     screen.computer.host = screen.computer.another_host();
     add_host(&mut screen, "Office PC");
     let settings = open_page(&mut screen);
+    screen
+        .cx
+        .simulate_window_resize(settings, size(px(720.), px(1000.)));
     screen.click(settings, ("notify-when-needed", 1_usize));
     screen.click(settings, ("notify-host", 0_usize));
     let saved = screen.saved();
@@ -628,4 +631,68 @@ fn a_click_about_a_host_leaves_open_settings_in_front_of_a_new_main_window(
     let front = screen.cx.update(|cx| cx.active_window());
     assert_eq!(front, Some(settings));
     assert!(screen.shows(settings, "Rename Studio Mac"));
+}
+
+const NO_SOUND_HERE: &str =
+    "Notifications on this system don't support sounds, so there's no sound.";
+
+#[gpui_kit::test]
+fn the_sound_is_on_until_i_turn_it_off_with_the_keyboard(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    asks(&mut screen, "a", "t2");
+    assert!(screen.notices.shown()[0].has_sound);
+    let settings = open_page(&mut screen);
+    assert_eq!(screen.find(settings, "notify-sound").checked(), Some(true));
+    let read = screen.read_by_screen_reader(settings);
+    for label in ["Sound", "Only Needs You notifications make a sound"] {
+        assert!(read.iter().any(|read| read == label), "{label}: {read:?}");
+    }
+    assert!(!read.iter().any(|read| read == NO_SOUND_HERE));
+    for _ in 0..20 {
+        screen.press("tab");
+        if screen.find(settings, "notify-sound").focused() == Some(true) {
+            break;
+        }
+    }
+    strike(&mut screen, "space");
+    assert_eq!(screen.find(settings, "notify-sound").checked(), Some(false));
+    assert!(screen.saved().state().notifies_silently);
+    screen.computer.wait(Duration::from_secs(10));
+    asks(&mut screen, "b", "t2");
+    let shown = screen.notices.shown();
+    assert_eq!(shown.len(), 2);
+    assert!(!shown[1].has_sound);
+}
+
+#[gpui_kit::test]
+fn the_sound_cannot_be_chosen_while_notifications_are_off(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let settings = open_page(&mut screen);
+    let sound = screen.find(settings, "notify-sound");
+    assert_eq!(sound.disabled(), Some(true));
+    assert_eq!(sound.checked(), Some(true));
+    screen.click(settings, "notify");
+    let sound = screen.find(settings, "notify-sound");
+    assert_ne!(sound.disabled(), Some(true));
+}
+
+#[gpui_kit::test]
+fn a_system_without_sounds_says_so_and_keeps_my_choice(cx: &mut TestAppContext) {
+    let mut screen = at_work_on(System::Linux, cx);
+    screen.notices.sound_is(false);
+    let settings = open_page(&mut screen);
+    let sound = screen.find(settings, "notify-sound");
+    assert_eq!(sound.disabled(), Some(true));
+    assert_eq!(sound.checked(), Some(false));
+    assert!(screen.shows(settings, NO_SOUND_HERE));
+    assert!(!screen.shows(settings, "Only Needs You notifications make a sound"));
+    assert!(!screen.saved().state().notifies_silently);
+
+    screen.notices.sound_is(true);
+    VisualTestContext::from_window(settings, screen.cx).deactivate_window();
+    bring_forward(&mut screen, settings);
+    let sound = screen.find(settings, "notify-sound");
+    assert_ne!(sound.disabled(), Some(true));
+    assert_eq!(sound.checked(), Some(true));
+    assert!(!screen.shows(settings, NO_SOUND_HERE));
 }

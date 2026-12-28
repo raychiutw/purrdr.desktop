@@ -48,6 +48,8 @@ pub enum Action {
     TurnNotifications(bool),
     LearnNotificationPermission(NotificationPermission),
     LearnLoginItem(LoginItemStatus),
+    TurnNotificationSound(bool),
+    LearnNotificationSound(bool),
     TurnHostNotifications(HostId, bool),
     TurnNotificationKind(HostId, NotificationKind, bool),
     ShowInMenuBar(bool),
@@ -120,6 +122,8 @@ pub struct State {
     pub notifies: bool,
     pub notification_permission: NotificationPermission,
     pub login_item: LoginItemStatus,
+    pub notifies_silently: bool,
+    pub system_has_sound: bool,
     pub menu_bar_icon_hidden: bool,
     pub knows_about_tray: bool,
     pub window: Option<WindowPlacement>,
@@ -284,6 +288,7 @@ impl State {
             sidebar_hidden: self.sidebar_hidden,
             settings_page: self.settings_page,
             notifies: self.notifies,
+            notifies_silently: self.notifies_silently,
             asked_about_notifications: self.asked_about_notifications,
             menu_bar_icon_hidden: self.menu_bar_icon_hidden,
             knows_about_tray: self.knows_about_tray,
@@ -375,6 +380,8 @@ impl Desktop {
             notifies: settings.notifies,
             notification_permission: NotificationPermission::default(),
             login_item: LoginItemStatus::default(),
+            notifies_silently: settings.notifies_silently,
+            system_has_sound: true,
             menu_bar_icon_hidden: settings.menu_bar_icon_hidden,
             knows_about_tray: settings.knows_about_tray,
             window: settings.window,
@@ -507,6 +514,10 @@ impl Desktop {
                 self.state.notification_permission = permission;
             }
             Action::LearnLoginItem(status) => self.state.login_item.learn(status),
+            Action::TurnNotificationSound(on) => self.state.notifies_silently = !on,
+            Action::LearnNotificationSound(has_sound) => {
+                self.state.system_has_sound = has_sound;
+            }
             Action::TurnHostNotifications(host, is_on) => {
                 self.hosts
                     .change_notifications(&host, |notifications| notifications.turn(is_on));
@@ -1225,7 +1236,9 @@ impl Desktop {
             self.runner.start(work);
         }
         let state = &mut self.state;
-        self.notifications.keep(&self.hosts, &self.requests, state);
+        let now = self.runner.now();
+        self.notifications
+            .keep(&self.hosts, &self.requests, state, now);
         state.notifications = self.notifications.told().to_vec();
     }
 

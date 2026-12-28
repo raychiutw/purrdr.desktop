@@ -247,6 +247,18 @@ texts! {
         en: "Get notified on this computer when an agent needs you. This doesn't change the settings on your phone.",
         zh_hant: "Agent 需要你時，在這台電腦通知你。只影響這台電腦，不會改手機的設定。",
     }
+    NotificationSound {
+        en: "Sound",
+        zh_hant: "提示音",
+    }
+    OnlyNeedsYouHasSound {
+        en: "Only Needs You notifications make a sound",
+        zh_hant: "只有「需要你」的通知有聲音",
+    }
+    NoNotificationSound {
+        en: "Notifications on this system don't support sounds, so there's no sound.",
+        zh_hant: "這個系統的通知不支援聲音，所以沒有提示音。",
+    }
     AskAboutNotifications {
         en: "Turn On Notifications?",
         zh_hant: "要開啟通知嗎？",

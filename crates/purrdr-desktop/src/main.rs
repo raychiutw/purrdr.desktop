@@ -15,9 +15,13 @@ fn main() {
     };
     let folder = dirs::config_dir().map(|folder| folder.join("purrdr-desktop"));
     system_message::let_the_first_one_come_forward();
-    let mut only_one = match folder.as_deref().map(OnlyOne::claim).transpose() {
+    let claim = match Opening::of_this_run() {
+        Opening::ByHand => OnlyOne::claim,
+        Opening::AtLogin => OnlyOne::claim_quietly,
+    };
+    let mut only_one = match folder.as_deref().map(claim).transpose() {
         Ok(only_one) => only_one,
-        Err(AlreadyOpen::BroughtForward) => return,
+        Err(AlreadyOpen::BroughtForward | AlreadyOpen::LeftAlone) => return,
         Err(AlreadyOpen::NotAnswering) => return explain(Text::AlreadyOpen),
     };
     let services = match Services::system(folder.as_deref()) {

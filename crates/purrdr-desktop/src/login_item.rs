@@ -97,7 +97,11 @@ impl LoginItem for SystemLoginItem {
         if !self.send(Errand::Turn(on))
             && let Some(news) = self.news.get()
         {
-            news.turned(LoginItemStatus::NotAdded);
+            news.turned(if on {
+                LoginItemStatus::NotAdded
+            } else {
+                LoginItemStatus::NotRemoved
+            });
         }
     }
 }

@@ -6,6 +6,7 @@ use gpui_kit::{App, FocusHandle};
 use purrdr_desktop_core::{Action, State, Text, Token};
 
 use crate::add_host::page;
+use crate::login_item_note::{WhereItStarts, login_item_note};
 use crate::parts::{Words, heading, note, set_apart, small_note};
 use crate::system::{System, running};
 use crate::{app, layout, theme};
@@ -60,12 +61,12 @@ fn open_at_login(state: &State, words: &Words, cx: &App) -> Checkbox {
         System::Mac => Text::OpenPurrdrAtLoginOnMac,
         System::Windows | System::Linux => Text::OpenPurrdrAtLogin,
     };
-    let told = match running(cx) {
-        System::Mac => Text::WillRunInMenuBar,
-        System::Windows | System::Linux if app::quits_when_closed(cx) => Text::WillOpenItsWindow,
-        System::Windows | System::Linux => Text::WillRunInTray,
+    let starts = WhereItStarts {
+        in_menu_bar: Text::WillRunInMenuBar,
+        in_tray: Text::WillRunInTray,
+        with_window: Text::WillOpenItsWindow,
     };
-    let told = state.login_item.trouble().unwrap_or(told);
+    let told = login_item_note(state, starts, cx);
     Checkbox::new("open-at-login")
         .checked(state.login_item.is_on())
         .text_left()

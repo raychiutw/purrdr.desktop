@@ -9,17 +9,19 @@ use objc2_foundation::{NSArray, NSBundle, NSError, NSString, NSURL};
 use objc2_user_notifications::{
     UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent, UNNotification,
     UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse,
-    UNNotificationSettings, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+    UNNotificationSettings, UNNotificationSound, UNUserNotificationCenter,
+    UNUserNotificationCenterDelegate,
 };
 use purrdr_desktop_core::{Notification, NotificationPermission, NotificationTag};
 
-use super::{Clicks, Errand, Permissions, went_wrong};
+use super::{Clicks, Errand, Permissions, Sounds, went_wrong};
 
 const SETTINGS: &str = "x-apple.systempreferences:com.apple.Notifications-Settings.extension";
 
 pub fn listen(
     clicks: Clicks,
     permissions: Permissions,
+    _: Sounds,
 ) -> Option<impl FnMut(Errand) + Send + 'static> {
     NSBundle::mainBundle().bundleIdentifier()?;
     let listener = Listener::new(clicks);
@@ -56,6 +58,7 @@ fn run(errand: Errand, permissions: &Permissions) {
             );
         }
         Errand::LookUpPermission => look_up(permissions),
+        Errand::LookUpSound => {}
         Errand::Show(notification) => show(&center, &notification),
         Errand::Withdraw(tag) => withdraw(&center, &tag),
     }
@@ -79,6 +82,9 @@ fn show(center: &UNUserNotificationCenter, notification: &Notification) {
     let content = UNMutableNotificationContent::new();
     content.setTitle(&NSString::from_str(&notification.title));
     content.setBody(&NSString::from_str(&notification.body));
+    if notification.has_sound {
+        content.setSound(Some(&UNNotificationSound::defaultSound()));
+    }
     let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
         &NSString::from_str(notification.tag.as_str()),
         &content,

@@ -6,6 +6,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, Role, Stateful, div};
 use purrdr_desktop_core::{Action, Host, NotificationKind, State, Text, Token};
 
+use crate::login_item_note::{WhereItStarts, login_item_note};
 use crate::parts::{Words, card, heading, set_apart, small_note};
 use crate::permission_note::permission_note;
 use crate::system::{System, habits, running};
@@ -31,7 +32,13 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
         .gap(layout::WIDE_GAP)
         .children(tray_note(words, cx))
         .children(permission_note(state, words, cx))
-        .child(card(cx).p_0().child(notify))
+        .child(
+            card(cx)
+                .p_0()
+                .child(notify)
+                .child(divider(cx))
+                .child(sound(state, words, cx)),
+        )
         .when(!state.hosts.is_empty(), |page| {
             let hosts = state.hosts.iter().enumerate();
             page.child(section(Text::EachHost, words)).children(
@@ -51,12 +58,12 @@ fn in_background(state: &State, words: &Words, cx: &App) -> Div {
         .checked(state.login_item.is_on())
         .accessibility_label(words.get(name))
         .on_change(|is_on, _, cx| app::open_at_login(*is_on, cx));
-    let told = match running(cx) {
-        System::Mac => Text::StartsInMenuBar,
-        System::Windows | System::Linux if app::quits_when_closed(cx) => Text::StartsWithWindow,
-        System::Windows | System::Linux => Text::StartsInTray,
+    let starts = WhereItStarts {
+        in_menu_bar: Text::StartsInMenuBar,
+        in_tray: Text::StartsInTray,
+        with_window: Text::StartsWithWindow,
     };
-    let told = state.login_item.trouble().unwrap_or(told);
+    let told = login_item_note(state, starts, cx);
     card(cx)
         .p_0()
         .child(choice(name, told, open, words, cx))
@@ -69,14 +76,35 @@ fn in_background(state: &State, words: &Words, cx: &App) -> Div {
                 words,
             );
             let show = choice(Text::ShowInMenuBar, Text::StillInTheDock, show, words, cx);
-            card.child(
-                div()
-                    .mx(layout::WIDE_GAP)
-                    .border_t_1()
-                    .border_color(cx.theme().border),
-            )
-            .child(show)
+            card.child(divider(cx)).child(show)
         })
+}
+
+fn sound(state: &State, words: &Words, cx: &App) -> Div {
+    let can_choose = state.notifies && state.system_has_sound;
+    let told = if state.system_has_sound {
+        Text::OnlyNeedsYouHasSound
+    } else {
+        Text::NoNotificationSound
+    };
+    let sound = switch(
+        "notify-sound",
+        Text::NotificationSound,
+        state.system_has_sound && !state.notifies_silently,
+        Action::TurnNotificationSound,
+        words,
+    );
+    let sound = sound.small().disabled(!can_choose);
+    choice(Text::NotificationSound, told, sound, words, cx).when(!can_choose, |row| {
+        row.text_color(cx.theme().muted_foreground)
+    })
+}
+
+fn divider(cx: &App) -> Div {
+    div()
+        .mx(layout::WIDE_GAP)
+        .border_t_1()
+        .border_color(cx.theme().border)
 }
 
 fn section(name: Text, words: &Words) -> Div {

@@ -46,6 +46,12 @@ impl Item {
         if let Err(error) = turned {
             went_wrong(&error);
         }
+        if on
+            && self.status() == LoginItemStatus::Off
+            && let Err(error) = entry.disable()
+        {
+            went_wrong(&error);
+        }
     }
 }
 
