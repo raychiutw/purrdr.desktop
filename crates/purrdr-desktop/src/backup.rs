@@ -40,6 +40,13 @@ pub fn notice(host: &Host, words: &Words, cx: &App) -> Option<Div> {
     let connections = &host.connections;
     let current = name_of(connections, &connections.current().id, words);
     let id = host.id.clone();
+    let paused = host.trouble_of(&connections.current().id);
+    let paused = paused.is_some_and(|trouble| trouble.pause == Some(Pause::UntilFixed));
+    let what_next = if paused {
+        Text::WhenFixedSwitchBack
+    } else {
+        Text::WhenItGoesBack
+    };
     let shown = v_flex()
         .w_full()
         .gap(layout::WIDE_GAP)
@@ -49,7 +56,7 @@ pub fn notice(host: &Host, words: &Words, cx: &App) -> Option<Div> {
         .border_color(cx.theme().border)
         .bg(cx.theme().group_box)
         .child(paragraph(&told))
-        .child(note(words.get(Text::WhenItGoesBack), cx))
+        .child(note(words.get(what_next), cx))
         .child(
             h_flex().justify_end().child(
                 Button::new("switch-back")

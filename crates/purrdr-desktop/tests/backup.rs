@@ -154,3 +154,23 @@ fn a_paused_one_says_why_and_can_be_resumed(cx: &mut TestAppContext) {
     wait(&mut screen, 16);
     assert!(screen.shows(settings, &format!("{SSH}, Using for Now")));
 }
+
+#[gpui_kit::test]
+fn a_paused_choice_is_not_said_to_come_back_by_itself(cx: &mut TestAppContext) {
+    let (mut screen, settings) = with_three(cx);
+    screen.click(settings, "try-other-connections");
+    screen
+        .computer
+        .ssh()
+        .refuses(Some(Error::SshPasswordRequired));
+    screen.click_label(settings, &format!("Use {SSH}"));
+    assert!(screen.shows(settings, &format!("{SSH}, Your Choice")));
+    assert!(!screen.shows(
+        settings,
+        "Your choice hasn't changed. Purrdr tries it first the next time it has to connect."
+    ));
+    assert!(screen.shows(
+        settings,
+        "Your choice hasn't changed, but it's paused. When it's fixed, switch back."
+    ));
+}

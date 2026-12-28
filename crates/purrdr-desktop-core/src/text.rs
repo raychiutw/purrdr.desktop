@@ -1099,6 +1099,10 @@ texts! {
         en: "Your choice hasn't changed. Purrdr tries it first the next time it has to connect.",
         zh_hant: "你選的連線方式沒有變。下次需要重新連線時，會先試你選的那一種。",
     }
+    WhenFixedSwitchBack {
+        en: "Your choice hasn't changed, but it's paused. When it's fixed, switch back.",
+        zh_hant: "你選的連線方式沒有變，但已經暫停使用。處理好之後，再按「切回」。",
+    }
     SwitchBack {
         en: "Switch Back",
         zh_hant: "切回",

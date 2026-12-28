@@ -136,14 +136,14 @@ impl Backup {
                 self.count_again();
                 Next::Stay
             }
-            Happened::Dropped => self.from_the_top(now, connections),
+            Happened::Dropped => self.begin_from_first(now, connections),
             Happened::TookLong(why) => {
                 self.note(why, Rests::No, connections);
                 self.next(now, connections)
             }
             Happened::Failed(why) => match Meaning::of(why) {
                 Meaning::NotTheConnection => Next::Stay,
-                Meaning::Passing if was_up => self.from_the_top(now, connections),
+                Meaning::Passing if was_up => self.begin_from_first(now, connections),
                 Meaning::Passing => {
                     self.note(why, Rests::No, connections);
                     self.failures += 1;
@@ -164,7 +164,7 @@ impl Backup {
         }
     }
 
-    fn from_the_top(&mut self, now: Instant, connections: &Connections) -> Next {
+    fn begin_from_first(&mut self, now: Instant, connections: &Connections) -> Next {
         self.count_again();
         let first = connections.candidates().map(|method| &method.id);
         match first.into_iter().find(|id| self.is_usable(id, now)) {
@@ -408,9 +408,11 @@ mod tests {
     const AWAY_AND_HOME_PAUSED: &[Happened] =
         &[Failed(ANOTHER_HOST), Failed(ANOTHER_HOST), Connected];
 
+    type Situation = (&'static str, &'static [Happened], [(Happened, Then); 6]);
+
     #[test]
     fn every_event_in_every_situation() {
-        let table: &[(&str, &[Happened], [(Happened, Then); 6])] = &[
+        let table: &[Situation] = &[
             (
                 "剛開始連",
                 &[],
