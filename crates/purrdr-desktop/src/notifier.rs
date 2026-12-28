@@ -25,6 +25,7 @@ pub trait Notifier {
     fn open_settings(&self);
     fn show(&self, notification: &Notification);
     fn withdraw(&self, tag: &NotificationTag);
+    fn withdraw_all(&self, withdrawn: Withdrawn);
 }
 
 #[derive(Clone)]
@@ -69,12 +70,29 @@ impl Sounds {
     }
 }
 
+pub struct Withdrawn {
+    _tells_when_dropped: Sender<()>,
+}
+
+impl Withdrawn {
+    pub(crate) fn new() -> (Self, impl Future<Output = ()> + use<>) {
+        let (withdrawn, told) = unbounded();
+        let withdrawn = Self {
+            _tells_when_dropped: withdrawn,
+        };
+        (withdrawn, async move {
+            told.recv().await.ok();
+        })
+    }
+}
+
 enum Errand {
     AskPermission,
     LookUpPermission,
     LookUpSound,
     Show(Notification),
     Withdraw(NotificationTag),
+    WithdrawAll(Withdrawn),
 }
 
 #[derive(Default)]
@@ -138,6 +156,10 @@ impl Notifier for SystemNotifier {
 
     fn withdraw(&self, tag: &NotificationTag) {
         self.send(Errand::Withdraw(tag.clone()));
+    }
+
+    fn withdraw_all(&self, withdrawn: Withdrawn) {
+        self.send(Errand::WithdrawAll(withdrawn));
     }
 }
 

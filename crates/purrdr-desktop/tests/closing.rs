@@ -1,5 +1,7 @@
 mod support;
 
+use std::time::{Duration, Instant};
+
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, KeyUpEvent, Keystroke, PlatformInput, TestAppContext,
     VisualTestContext, Window,
@@ -37,6 +39,59 @@ fn quitting_from_the_tray_takes_the_icon_away_at_once(cx: &mut TestAppContext) {
     screen.tray.pick(quit);
     screen.settle();
     assert!(has_quit(&screen));
+}
+
+fn waits_for_me(system: System, cx: &mut TestAppContext) -> Screen<'_> {
+    let mut screen = Screen::open_as(system, cx);
+    add_host(&mut screen, "Studio Mac");
+    let chat = FakeChat::new("t1", "Refund retries").status("working");
+    screen.computer.host.shows([chat]);
+    screen.settle();
+    let settings = open_notifications(&mut screen);
+    screen.click(settings, "notify");
+    remove(&mut screen, settings);
+    let main = screen.main;
+    remove(&mut screen, main);
+    asks_me(&mut screen, "a");
+    assert_eq!(screen.notices.shown().len(), 1);
+    assert_eq!(screen.notices.times_all_withdrawn(), 0);
+    screen
+}
+
+fn asks_me(screen: &mut Screen, id: &str) {
+    let request = approval(id, "t1", "command", "ls");
+    screen.computer.host.agent_requests().opens(request);
+    screen.settle();
+}
+
+#[gpui_kit::test]
+fn quitting_takes_every_notification_away_and_shows_no_more(cx: &mut TestAppContext) {
+    let mut screen = waits_for_me(System::Windows, cx);
+    let quit = screen.tray.choice("Quit Purrdr");
+    screen.tray.pick(quit);
+    screen.settle();
+    asks_me(&mut screen, "b");
+    assert_eq!(screen.notices.shown().len(), 1);
+    screen.cx.update(|cx| cx.shutdown());
+    assert_eq!(screen.notices.times_all_withdrawn(), 1);
+    assert_eq!(screen.notices.shown().len(), 1);
+}
+
+#[gpui_kit::test]
+fn the_system_quitting_purrdr_takes_every_notification_away(cx: &mut TestAppContext) {
+    let screen = waits_for_me(System::Mac, cx);
+    screen.cx.update(|cx| cx.shutdown());
+    assert_eq!(screen.notices.times_all_withdrawn(), 1);
+}
+
+#[gpui_kit::test]
+fn notifications_that_cannot_be_taken_away_do_not_hold_up_quitting(cx: &mut TestAppContext) {
+    let screen = waits_for_me(System::Linux, cx);
+    screen.notices.never_withdraws();
+    let started = Instant::now();
+    screen.cx.update(|cx| cx.shutdown());
+    assert_eq!(screen.notices.times_all_withdrawn(), 1);
+    assert!(started.elapsed() < Duration::from_secs(3));
 }
 
 fn keeps_running_and_telling_me(system: System, cx: &mut TestAppContext) {

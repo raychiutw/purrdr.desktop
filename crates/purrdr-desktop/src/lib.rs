@@ -3,6 +3,8 @@ mod add_ssh;
 mod app;
 mod approval_card;
 mod ask_about_notifications;
+#[cfg(target_os = "linux")]
+mod asked_to_quit;
 mod assets;
 mod backup;
 mod chat_list;
@@ -45,11 +47,13 @@ pub use app::{
     Opening, composer_input, has_tray, listen_for_opening, reopen, request_input, start_as,
     terminal_view,
 };
+#[cfg(target_os = "linux")]
+pub use asked_to_quit::quit_when_asked;
 pub use assets::Assets;
 pub use commands::{COMMANDS, Chats, InFront, Now, menu_bar, window_menu};
 pub use keys::key_bindings;
 pub use login_item::{LoginItem, LoginItemNews, system_login_item};
-pub use notifier::{Clicks, Notifier, Permissions, Sounds, system_notifier};
+pub use notifier::{Clicks, Notifier, Permissions, Sounds, Withdrawn, system_notifier};
 pub use system::System;
 pub use terminal_view::TerminalView;
 pub use tray::{Tray, TrayChoice, TrayEvents, TrayItem, TrayLook, TrayPresence, system_tray};

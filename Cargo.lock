@@ -6202,6 +6202,7 @@ dependencies = [
  "raw-window-handle",
  "resvg",
  "serde_json",
+ "signal-hook",
  "smappservice-rs",
  "sys-locale",
  "tempfile",

@@ -11,7 +11,7 @@ use gpui_kit::{
 };
 use purrdr_desktop::{
     Clicks, LoginItem, LoginItemNews, Notifier, Opening, Permissions, Sounds, System, Tray,
-    TrayChoice, TrayEvents, TrayItem, TrayLook, TrayPresence, start_as,
+    TrayChoice, TrayEvents, TrayItem, TrayLook, TrayPresence, Withdrawn, start_as,
 };
 use purrdr_desktop_core::{
     Action, Desktop, LoginItemStatus, Notification, NotificationPermission, NotificationTag,
@@ -96,6 +96,9 @@ struct Noticed {
     asked: usize,
     shown: Vec<Notification>,
     withdrawn: Vec<NotificationTag>,
+    times_all_withdrawn: usize,
+    never_withdraws: bool,
+    withdrawing: Option<Withdrawn>,
 }
 
 impl Notices {
@@ -131,6 +134,14 @@ impl Notices {
 
     pub fn withdrawn(&self) -> Vec<NotificationTag> {
         self.0.borrow().withdrawn.clone()
+    }
+
+    pub fn times_all_withdrawn(&self) -> usize {
+        self.0.borrow().times_all_withdrawn
+    }
+
+    pub fn never_withdraws(&self) {
+        self.0.borrow_mut().never_withdraws = true;
     }
 
     pub fn click(&self, tag: &NotificationTag) {
@@ -184,6 +195,13 @@ impl Notifier for Notices {
 
     fn withdraw(&self, tag: &NotificationTag) {
         self.0.borrow_mut().withdrawn.push(tag.clone());
+    }
+
+    fn withdraw_all(&self, withdrawn: Withdrawn) {
+        let mut noticed = self.0.borrow_mut();
+        noticed.times_all_withdrawn += 1;
+        let never_withdraws = noticed.never_withdraws;
+        noticed.withdrawing = never_withdraws.then_some(withdrawn);
     }
 }
 

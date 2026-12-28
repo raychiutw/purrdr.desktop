@@ -19,7 +19,7 @@ use crate::conversation_view::ConversationView;
 use crate::keys::{self, LatestMessage, PageDown, PageUp};
 use crate::login_item::{self, LoginItem, LoginItemAnswer, LoginItemNews};
 use crate::main_window::MainWindow;
-use crate::notifier::{Clicks, Notifier, Permissions, Sounds};
+use crate::notifier::{Clicks, Notifier, Permissions, Sounds, Withdrawn};
 use crate::parts::{Words, window_options};
 use crate::settings_window::SettingsWindow;
 use crate::system::{self, System, habits};
@@ -29,6 +29,7 @@ use crate::{closing, layout, placement, system_message, theme};
 
 const LETTING_GO: Duration = Duration::from_millis(150);
 const WITHDRAWING: Duration = Duration::from_secs(5);
+const CLEARING_NOTIFICATIONS: Duration = Duration::from_secs(1);
 const TRAY_COMES_AFTER_LOGIN: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,7 +123,9 @@ pub fn start_as(
         } else if Chats::of(&state) != Chats::of(&shown) {
             show_menus(cx);
         }
-        notify(&shown, &state, &*notifier);
+        if !cx.global::<Shell>().is_quitting {
+            notify(&shown, &state, &*notifier);
+        }
         shown = state;
         keep_tray(cx);
     })
@@ -507,6 +510,8 @@ fn listen(cx: &mut App) {
     .detach();
     cx.on_app_quit(|cx| {
         leave_tray(cx);
+        let (withdrawn, notifications_gone) = Withdrawn::new();
+        cx.global::<Shell>().notifier.withdraw_all(withdrawn);
         keep_places(cx);
         let desktop = cx.global::<Shell>().desktop.clone();
         let in_terminal = desktop.read(cx).state().terminal().is_some();
@@ -515,6 +520,9 @@ fn listen(cx: &mut App) {
         let _ = cx
             .foreground_executor()
             .block_with_timeout(WITHDRAWING, withdrawing);
+        let _ = cx
+            .foreground_executor()
+            .block_with_timeout(CLEARING_NOTIFICATIONS, notifications_gone);
         let timer = in_terminal.then(|| cx.background_executor().timer(LETTING_GO));
         async move {
             if let Some(timer) = timer {

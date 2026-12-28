@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::ptr::NonNull;
 
 use block2::{DynBlock, RcBlock};
@@ -14,7 +15,7 @@ use objc2_user_notifications::{
 };
 use purrdr_desktop_core::{Notification, NotificationPermission, NotificationTag};
 
-use super::{Clicks, Errand, Permissions, Sounds, went_wrong};
+use super::{Clicks, Errand, Permissions, Sounds, Withdrawn, went_wrong};
 
 const SETTINGS: &str = "x-apple.systempreferences:com.apple.Notifications-Settings.extension";
 
@@ -61,6 +62,7 @@ fn run(errand: Errand, permissions: &Permissions) {
         Errand::LookUpSound => {}
         Errand::Show(notification) => show(&center, &notification),
         Errand::Withdraw(tag) => withdraw(&center, &tag),
+        Errand::WithdrawAll(withdrawn) => withdraw_all(&center, withdrawn),
     }
 }
 
@@ -98,6 +100,16 @@ fn withdraw(center: &UNUserNotificationCenter, tag: &NotificationTag) {
     let tags = NSArray::from_retained_slice(&[NSString::from_str(tag.as_str())]);
     center.removePendingNotificationRequestsWithIdentifiers(&tags);
     center.removeDeliveredNotificationsWithIdentifiers(&tags);
+}
+
+fn withdraw_all(center: &UNUserNotificationCenter, withdrawn: Withdrawn) {
+    center.removeAllPendingNotificationRequests();
+    center.removeAllDeliveredNotifications();
+    let withdrawn = Cell::new(Some(withdrawn));
+    let answered = RcBlock::new(move |_: NonNull<NSArray<UNNotification>>| {
+        drop(withdrawn.take());
+    });
+    center.getDeliveredNotificationsWithCompletionHandler(&answered);
 }
 
 fn report(error: *mut NSError) {

@@ -45,6 +45,10 @@ impl Shown {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    fn tags(&self) -> Vec<NotificationTag> {
+        self.numbered().tags.values().cloned().collect()
+    }
+
     fn still_numbered(&self, session: &Connection) -> zbus::Result<MutexGuard<'_, Numbered>> {
         let bus = Proxy::new(session, BUS, BUS_PLACE, BUS)?;
         let service = match bus.call("GetNameOwner", &(SERVICE,)) {
@@ -87,6 +91,16 @@ pub fn listen(
                 .and_then(|session| show(session, &shown, &notification)),
             Errand::Withdraw(tag) => connected(&mut session, &shown, &clicks)
                 .and_then(|session| withdraw(session, &shown, &tag)),
+            Errand::WithdrawAll(_withdrawn) => {
+                let tags = shown.tags();
+                if tags.is_empty() {
+                    return;
+                }
+                connected(&mut session, &shown, &clicks).and_then(|session| {
+                    let mut tags = tags.iter();
+                    tags.try_for_each(|tag| withdraw(session, &shown, tag))
+                })
+            }
         };
         if let Err(error) = done {
             if !matches!(error, zbus::Error::MethodError(..))

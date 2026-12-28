@@ -42,6 +42,9 @@ pub fn listen(
                 };
                 registered(&mut notifier).and_then(|notifier| withdraw(&notifier, &tag, &toast))
             }
+            Errand::WithdrawAll(_withdrawn) => {
+                registered(&mut notifier).and_then(|notifier| withdraw_all(&notifier, &mut shown))
+            }
         };
         if let Err(error) = done {
             went_wrong(&error);
@@ -112,6 +115,16 @@ fn withdraw(
         &HSTRING::from(GROUP),
         &HSTRING::from(PROGRAM),
     )
+}
+
+fn withdraw_all(
+    notifier: &ToastNotifier,
+    shown: &mut HashMap<NotificationTag, ToastNotification>,
+) -> Result<()> {
+    for (_, toast) in shown.drain() {
+        notifier.Hide(&toast).ok();
+    }
+    ToastNotificationManager::History()?.ClearWithId(&HSTRING::from(PROGRAM))
 }
 
 fn short(tag: &NotificationTag) -> String {

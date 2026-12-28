@@ -47,6 +47,8 @@ fn main() {
             system_login_item(),
             cx,
         );
+        #[cfg(target_os = "linux")]
+        purrdr_desktop::quit_when_asked(cx);
         if let Some(opened_again) = opened_again {
             listen_for_opening(opened_again, cx);
         }
