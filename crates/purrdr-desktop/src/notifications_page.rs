@@ -62,6 +62,7 @@ fn in_background(state: &State, words: &Words, cx: &App) -> Div {
         .on_change(|is_on, _, cx| app::open_at_login(*is_on, cx));
     let starts = WhereItStarts {
         in_menu_bar: Text::StartsInMenuBar,
+        in_dock: Text::StartsInDock,
         in_tray: Text::StartsInTray,
         with_window: Text::StartsWithWindow,
     };

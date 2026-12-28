@@ -63,6 +63,7 @@ fn open_at_login(state: &State, words: &Words, cx: &App) -> Checkbox {
     };
     let starts = WhereItStarts {
         in_menu_bar: Text::WillRunInMenuBar,
+        in_dock: Text::WillRunInDock,
         in_tray: Text::WillRunInTray,
         with_window: Text::WillOpenItsWindow,
     };

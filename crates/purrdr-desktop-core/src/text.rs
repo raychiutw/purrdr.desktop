@@ -300,8 +300,8 @@ texts! {
         zh_hant: "macOS 的「系統設定」裡關閉了 Purrdr 的通知，所以你收不到。請到那裡允許 Purrdr 通知。",
     }
     BlockedByWindows {
-        en: "Notifications for Purrdr are turned off in Windows Settings, so you won't get any. Allow them there.",
-        zh_hant: "Windows 的「設定」裡關閉了 Purrdr 的通知，所以你收不到。請到那裡允許 Purrdr 通知。",
+        en: "Either Purrdr's notifications or all notifications are turned off in Windows, so you won't get any. Check both in Windows Settings. If you can't change them, they're managed by your organization.",
+        zh_hant: "Windows 關閉了 Purrdr 的通知，或關閉了全部程式的通知，所以你收不到。請到 Windows 的「設定」確認兩個都開著。如果不能更改，是由管理這台電腦的單位設定的。",
     }
     NotGettingNotifications {
         en: "Not Getting Notifications?",
@@ -313,7 +313,7 @@ texts! {
     }
     OpenMacSettings {
         en: "Open System Settings…",
-        zh_hant: "打開「系統設定」…",
+        zh_hant: "打開「系統設定」⋯",
     }
     OpenWindowsSettings {
         en: "Open Windows Settings",
@@ -387,6 +387,10 @@ texts! {
         en: "After you log in, Purrdr runs in the menu bar without opening a window.",
         zh_hant: "登入這台電腦後，Purrdr 在選單列執行，不會打開主視窗。",
     }
+    WillRunInDock {
+        en: "After you log in, Purrdr runs without opening a window. Open it from the Dock.",
+        zh_hant: "登入這台電腦後，Purrdr 會在背景執行，不會打開主視窗。可以從 Dock 打開。",
+    }
     WillRunInTray {
         en: "After you log in, Purrdr runs in the system tray without opening a window.",
         zh_hant: "登入這台電腦後，Purrdr 在系統匣執行，不會打開主視窗。",
@@ -398,6 +402,10 @@ texts! {
     StartsInMenuBar {
         en: "Starts in the menu bar without opening the main window.",
         zh_hant: "啟動後只出現在選單列，不會打開主視窗。",
+    }
+    StartsInDock {
+        en: "Starts without opening the main window. Open it from the Dock.",
+        zh_hant: "啟動後不會打開主視窗，可以從 Dock 打開。",
     }
     StartsInTray {
         en: "Starts in the system tray without opening the main window.",

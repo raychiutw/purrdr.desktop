@@ -106,6 +106,15 @@ fn nothing_is_told_when_it_is_over_before_the_message_came() {
     assert_eq!(bodies(&running), [""; 0]);
 }
 
+#[test]
+fn a_chat_i_open_before_the_message_came_is_not_told() {
+    let mut running = at_work_with_messages();
+    asks(&mut running, "a");
+    running.apply(Action::OpenChat(running.key("Refund retries")));
+    running.wait(10);
+    assert_eq!(bodies(&running), [""; 0]);
+}
+
 fn told_with(last: FakeChat) -> String {
     let mut running = at_work_with_messages();
     shows(&mut running, last);
