@@ -24,7 +24,7 @@ UninstallDisplayName=Purrdr
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
+CloseApplications=force
 RestartApplications=no
 
 [Languages]
@@ -50,3 +50,20 @@ Name: "{autodesktop}\Purrdr"; Filename: "{app}\{#Program}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#Program}"; Description: "{cm:LaunchProgram,Purrdr}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Outcome, Tries: Integer;
+begin
+  if CurUninstallStep <> usUninstall then
+    Exit;
+  for Tries := 1 to 20 do
+  begin
+    if not Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#Program}', '', SW_HIDE, ewWaitUntilTerminated, Outcome) then
+      Exit;
+    if Outcome <> 0 then
+      Exit;
+    Sleep(250);
+  end;
+end;
