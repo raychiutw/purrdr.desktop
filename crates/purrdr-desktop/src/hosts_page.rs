@@ -11,7 +11,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Div, Entity, Subscription, Window};
 use purrdr_desktop_core::{Action, Desktop, Host, HostId, HostStatus, Text, Token};
 
-use crate::host_status::told;
+use crate::host_status::{help, told};
 use crate::parts::{Words, card, left_on_host, note, paragraph, text_button, try_again};
 use crate::{app, layout, theme};
 
@@ -114,7 +114,7 @@ impl HostsPage {
                 .min_w_0()
                 .gap(layout::TIGHT_GAP)
                 .child(paragraph(&host.name))
-                .child(note(words.get(told.help), cx)),
+                .child(note(words.get(help(host)), cx)),
         )
         .when(told.can_retry, |row| {
             row.child(try_again(("try-host-again", index), host, words, cx))

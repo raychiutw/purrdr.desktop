@@ -5,15 +5,15 @@ use std::time::Duration;
 use gpui_kit::component::input::InputState;
 use gpui_kit::test::TestInput;
 use gpui_kit::{
-    App, ElementInputHandler, Entity, KeyUpEvent, Keystroke, Modifiers, MouseButton, Pixels, Point,
-    TestAppContext, VisualTestContext, px,
+    App, ElementInputHandler, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext,
+    VisualTestContext, px,
 };
 use purrdr_desktop::request_input;
 use purrdr_desktop_testing::{
     FakeChat, FakeReply, FakeRequests, approval, questions, screen_approval,
 };
 use serde_json::{Value, json};
-use support::{Screen, add_host, type_text};
+use support::{Screen, add_host, strike, type_text};
 
 const REFUNDS: &str = "Refund retries, Working, Studio Mac · payments";
 const REFUNDS_WAITING: &str = "Refund retries, Needs You, Studio Mac · payments";
@@ -112,14 +112,6 @@ fn with_ime<R>(screen: &mut Screen, action: impl FnOnce(&mut TestInput, &mut App
         let handler = ElementInputHandler::new(window.bounds(), input);
         action(&mut TestInput::new(handler, window), cx)
     })
-}
-
-fn strike(screen: &mut Screen, key: &'static str) {
-    let keystroke = Keystroke::parse(key).expect("按鍵");
-    screen.press(key);
-    let mut window = VisualTestContext::from_window(screen.main, screen.cx);
-    window.simulate_event(KeyUpEvent { keystroke });
-    screen.settle();
 }
 
 fn enter_into_ime(screen: &mut Screen) {

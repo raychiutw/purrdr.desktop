@@ -64,7 +64,10 @@ impl MainWindow {
                 .update(cx, |terminal, cx| terminal.set_visible(visible, cx));
         })
         .detach();
-        cx.observe_window_activation(window, |_, _, cx| {
+        cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() && this.desktop.read(cx).state().adding_host.is_some() {
+                app::apply_later(Action::LookForThisComputer, cx);
+            }
             app::system_appearance_changed(cx);
             app::show_menus(cx);
         })
