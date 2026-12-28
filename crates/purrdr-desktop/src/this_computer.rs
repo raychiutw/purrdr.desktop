@@ -17,7 +17,7 @@ pub fn card(state: &State, words: &Words, cx: &App) -> Option<Div> {
             Text::HostServiceStopped,
             Some(Command::new("start-command", START, words)),
             Button::new("look-for-this-computer")
-                .secondary()
+                .outline()
                 .label(words.get(if looking {
                     Text::Checking
                 } else {
