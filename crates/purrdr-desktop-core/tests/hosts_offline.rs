@@ -93,6 +93,7 @@ const OFFICE_BACK: (&str, &str) = (
 fn comes_back(running: &mut Running, host: &FakeHost) {
     host.comes_back();
     running.finish_retries();
+    running.wait(10);
 }
 
 #[test]
@@ -303,7 +304,12 @@ fn a_host_that_answers_again_without_herdr_is_no_longer_offline_and_can_go_offli
     running.wait(16 * MINUTE);
     assert_eq!(told(&running), [OFFICE_OFFLINE]);
     office.herdr(Herdr::NotRunning);
-    comes_back(&mut running, &office);
+    office.comes_back();
+    running.computer.finish_retries();
+    while running.take_in_one() > 0 {
+        assert_ne!(told(&running), [OFFICE_BACK]);
+        running.computer.settle();
+    }
     let stopped = HostStatus::Troubled(HostTrouble::HerdrStopped);
     assert_eq!(running.state().hosts[1].status, stopped);
     assert_eq!(told(&running), []);
@@ -315,5 +321,24 @@ fn a_host_that_answers_again_without_herdr_is_no_longer_offline_and_can_go_offli
     assert_eq!(told(&running), []);
     office.herdr(Herdr::Running);
     running.finish_retries();
+    running.wait(10);
+    assert_eq!(told(&running), [OFFICE_BACK]);
+}
+
+#[test]
+fn a_host_that_is_back_only_for_a_moment_stays_told_as_offline() {
+    let (mut running, office) = two_hosts();
+    tells_offline(&mut running, 1, true);
+    goes_offline(&mut running, &office);
+    running.wait(16 * MINUTE);
+    let offline = running.state().notifications().to_vec();
+    office.comes_back();
+    running.apply(Action::TryHostAgain(id(&running, 1)));
+    assert_eq!(running.state().hosts[1].status, HostStatus::Connected);
+    running.wait(2);
+    goes_offline(&mut running, &office);
+    running.wait(20 * MINUTE);
+    assert_eq!(running.state().notifications(), offline);
+    comes_back(&mut running, &office);
     assert_eq!(told(&running), [OFFICE_BACK]);
 }

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use purrdr_relay_client as relay;
 
-use crate::absences::{Absences, Presence, ToCount};
+use crate::absences::{Absences, Lasting, Presence, ToCount};
 use crate::host_book::Hosts;
 use crate::requests::{ChatPlace, Need, Requests, Waits};
 use crate::runner::Work;
@@ -195,12 +195,7 @@ impl Notifications {
         let mut works = Vec::new();
         for host in &state.hosts {
             match hosts.presence(&host.id) {
-                Presence::Here => {
-                    if self.absences.came_back(&host.id) && may_tell_about(&host.id, hosts, state) {
-                        let back = (Text::NamedHostIsBack, Text::ChatsAreBack);
-                        self.tell_of_host(&host.id, back, state);
-                    }
-                }
+                Presence::Here => works.extend(self.absences.came_back(&host.id)),
                 Presence::Away => works.extend(self.absences.went_away(&host.id)),
                 Presence::Answers => {
                     self.absences.answered(&host.id);
@@ -215,13 +210,20 @@ impl Notifications {
         works
     }
 
-    pub fn long_away(&mut self, counted: &ToCount, hosts: &Hosts, state: &State) {
+    pub fn counted(&mut self, counted: &ToCount, hosts: &Hosts, state: &State) {
         let host = &counted.host;
-        if self.absences.lasted_long(counted) && may_tell_about(host, hosts, state) {
-            self.absences.was_told(host);
-            let offline = (Text::NamedHostIsOffline, Text::OutOfReachForLong);
-            self.tell_of_host(host, offline, state);
-        }
+        let lasting = self.absences.counted(counted);
+        let Some(lasting) = lasting.filter(|_| may_tell_about(host, hosts, state)) else {
+            return;
+        };
+        let told = match lasting {
+            Lasting::Away => {
+                self.absences.was_told(host);
+                (Text::NamedHostIsOffline, Text::OutOfReachForLong)
+            }
+            Lasting::Back => (Text::NamedHostIsBack, Text::ChatsAreBack),
+        };
+        self.tell_of_host(host, told, state);
     }
 
     pub fn keep(&mut self, hosts: &Hosts, requests: &Requests, state: &State) {

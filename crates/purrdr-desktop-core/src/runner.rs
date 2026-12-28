@@ -6,7 +6,7 @@ use purrdr_relay_client::{Chat, Connection, Delivery, OutgoingMessage, StopRepor
 use tokio::sync::{mpsc, watch};
 use tokio::time::sleep;
 
-use crate::absences::{ToCount, too_long};
+use crate::absences::ToCount;
 use crate::adding::{KnownMethod, ToAdd};
 use crate::cause::Cause;
 use crate::connections::SignInKey;
@@ -25,7 +25,7 @@ pub(crate) enum Work {
     LookForThisComputer,
     Terminal(Attachment),
     Later(Duration, RequestNews),
-    CountAbsence(ToCount, Held),
+    Count(ToCount, Held),
 }
 
 pub(crate) struct HostErrand {
@@ -97,12 +97,9 @@ impl Runner {
                 sleep(after).await;
                 reporter.report(Event::Request(news));
             }),
-            Work::CountAbsence(to_count, held) => {
+            Work::Count(to_count, held) => {
                 let clock = self.services.clock.clone();
-                self.spawn(held.run(async move {
-                    too_long(&clock).await;
-                    reporter.report(Event::LongAway(to_count));
-                }));
+                self.spawn(held.run(to_count.run(clock, reporter)));
             }
         }
     }

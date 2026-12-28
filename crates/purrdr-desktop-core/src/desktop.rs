@@ -723,9 +723,9 @@ impl Desktop {
                 self.requests.heard(news);
                 self.show_chats();
             }
-            Event::LongAway(counted) => {
+            Event::Counted(counted) => {
                 self.notifications
-                    .long_away(&counted, &self.hosts, &self.state);
+                    .counted(&counted, &self.hosts, &self.state);
             }
             Event::Finished(host, batch, done) => {
                 if self.hosts.awaits(&host, batch) {

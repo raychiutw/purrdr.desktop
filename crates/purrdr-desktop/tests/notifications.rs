@@ -575,6 +575,8 @@ fn a_host_that_comes_back_takes_the_place_of_its_offline_notification(cx: &mut T
     screen.computer.host.comes_back();
     screen.computer.finish_retries();
     screen.settle();
+    screen.computer.wait(Duration::from_secs(10));
+    screen.settle();
     let [_, back] = &screen.notices.shown()[..] else {
         panic!("離線與恢復各一則");
     };
