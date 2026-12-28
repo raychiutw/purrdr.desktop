@@ -16,7 +16,8 @@ use crate::requests::{Abilities, ChatPlace};
 use crate::runner::{Errand, Hold, HostErrand, Work};
 use crate::watch::{News, SignedOut, Standing, ToRead, ToWatch};
 use crate::{
-    Blocked, ChatKey, ConnectionMethod, Host, HostId, HostServiceId, HostStatus, HostTrouble,
+    Blocked, ChatKey, ConnectionMethod, Host, HostId, HostNotifications, HostServiceId, HostStatus,
+    HostTrouble, NotificationKind,
 };
 
 #[derive(Default)]
@@ -31,6 +32,7 @@ struct Kept {
     connections: Connections,
     backup: Backup,
     service: Option<HostServiceId>,
+    notifications: HostNotifications,
     chats: Option<Vec<relay::Chat>>,
     abilities: Option<Abilities>,
     reading: Option<ConversationId>,
@@ -104,6 +106,7 @@ impl Hosts {
             name,
             connections,
             service,
+            notifications,
             ..
         } = host;
         let key = SignInKey::of(&id, connections.current());
@@ -114,6 +117,7 @@ impl Hosts {
             connections,
             backup: Backup::default(),
             service,
+            notifications,
             chats: None,
             abilities: None,
             reading: None,
@@ -141,6 +145,21 @@ impl Hosts {
     pub fn rename(&mut self, host: &HostId, name: String) {
         if let Some(host) = self.host_mut(host) {
             host.name = name;
+        }
+    }
+
+    pub fn is_kept_and_wants(&self, host: &HostId, kind: NotificationKind) -> bool {
+        let host = self.host(host).filter(|host| host.watching().is_some());
+        host.is_some_and(|host| host.notifications.wants(kind))
+    }
+
+    pub fn change_notifications(
+        &mut self,
+        host: &HostId,
+        change: impl FnOnce(&mut HostNotifications),
+    ) {
+        if let Some(host) = self.host_mut(host) {
+            change(&mut host.notifications);
         }
     }
 
@@ -550,6 +569,7 @@ impl Kept {
             connections: self.connections.clone(),
             service: self.service.clone(),
             troubles: self.backup.troubles(),
+            notifications: self.notifications.clone(),
             instead: self.instead().cloned(),
             chats_known: self.chats.is_some(),
         }
