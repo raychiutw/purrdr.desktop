@@ -78,6 +78,7 @@ pub(crate) struct Settings {
     #[serde(rename = "notifications")]
     pub notifies: bool,
     pub menu_bar_icon_hidden: bool,
+    pub knows_about_tray: bool,
     pub hosts: Vec<SavedHost>,
     pub pinned_chats: Vec<ChatKey>,
     pub open_chat: Option<ChatKey>,
@@ -107,6 +108,7 @@ impl Settings {
             settings_page: values.take("settings_page"),
             notifies: values.take("notifications"),
             menu_bar_icon_hidden: values.take("menu_bar_icon_hidden"),
+            knows_about_tray: values.take("knows_about_tray"),
             hosts: values.take_hosts(),
             pinned_chats: values.take_each("pinned_chats"),
             open_chat: values.take("open_chat"),

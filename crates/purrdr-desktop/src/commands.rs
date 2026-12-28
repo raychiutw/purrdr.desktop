@@ -1,7 +1,5 @@
 use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
-use gpui_kit::{
-    Action, App, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, Window, actions,
-};
+use gpui_kit::{Action, App, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, actions};
 use purrdr_desktop_core::{Content, Language, State, Step, Text};
 
 use crate::app;
@@ -305,7 +303,7 @@ pub static COMMANDS: &[Command] = &[
         keys: Keys::new(&["cmd-q"], &["ctrl-shift-q"]),
         place: Place::new(TopMenu::Purrdr, 4).in_window(8),
         can_use: |_| true,
-        does: run::<Quit>(|cx| cx.quit()),
+        does: run::<Quit>(app::quit),
     },
     Command {
         name: |_| Text::AddHost,
@@ -319,7 +317,7 @@ pub static COMMANDS: &[Command] = &[
         keys: Keys::new(&["cmd-w"], &["ctrl-shift-w", "alt-f4"]),
         place: Place::new(TopMenu::File, 1),
         can_use: Now::in_a_window,
-        does: run::<CloseWindow>(|cx| app::in_front(cx, Window::remove_window)),
+        does: run::<CloseWindow>(|cx| cx.defer(app::close_in_front)),
     },
     Command {
         name: |_| Text::Undo,
