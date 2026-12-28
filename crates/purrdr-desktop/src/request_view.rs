@@ -167,8 +167,9 @@ impl Render for RequestView {
         let field = card.zip(kind).and_then(|(card, kind)| kind.field(card));
         let key = card.map(|card| card.key);
         self.follow(key, field.as_ref(), &words, window, cx);
-        let notices = state.request_notices().iter();
-        let notices = notices.map(|notice| told(*notice, &words, cx));
+        let notices = state.request_notices().iter().enumerate();
+        let notices =
+            notices.map(|(index, notice)| told(*notice, &words, cx).id(("notice", index)));
         let card = card.zip(kind).map(|(card, kind)| {
             let input = self.typing.as_ref().map(|typing| &typing.input);
             let shown = Shown {

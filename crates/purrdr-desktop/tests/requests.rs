@@ -3,10 +3,10 @@ mod support;
 use std::time::Duration;
 
 use gpui_kit::component::input::InputState;
-use gpui_kit::test::TestInput;
+use gpui_kit::test::{TestInput, TestWindowExt};
 use gpui_kit::{
     App, ElementInputHandler, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext,
-    VisualTestContext, px, size,
+    VisualTestContext, Window, px, size,
 };
 use purrdr_desktop::request_input;
 use purrdr_desktop_testing::{
@@ -645,4 +645,44 @@ fn a_screen_reader_reads_options_with_the_same_name(cx: &mut TestAppContext) {
     request["question"]["terminal_only"] = true.into();
     let mut screen = asked(cx, request);
     assert_eq!(times_read(&mut screen, "• A"), 2);
+}
+
+fn each_opens_the_terminal(screen: &mut Screen) {
+    let main = screen.main;
+    let find = |window: &mut Window| window.find_all("request-open-terminal");
+    assert_eq!(times_read(screen, "Open Terminal"), 2);
+    for index in 0..2 {
+        assert!(!screen.computer.host.terminal().is_open());
+        let button = screen.step(main, |window, _| find(window).remove(index));
+        screen.step(main, |window, cx| {
+            let place = button.bounds().center();
+            window.drag(place, place, cx);
+        });
+        assert!(screen.computer.host.terminal().is_open(), "{index}");
+        screen.click(main, "show-conversation");
+    }
+}
+
+#[gpui_kit::test]
+fn a_notice_and_a_question_for_the_terminal_each_open_it(cx: &mut TestAppContext) {
+    let mut screen = asked(cx, command("a", "ls"));
+    requests(&screen).closes("a", "timeout");
+    look(&mut screen);
+    let mut question = questions("q", "t1", two_questions());
+    question["question"]["terminal_only"] = true.into();
+    arrives(&mut screen, question);
+    look(&mut screen);
+    each_opens_the_terminal(&mut screen);
+}
+
+#[gpui_kit::test]
+fn a_notice_and_a_chat_that_still_waits_each_open_the_terminal(cx: &mut TestAppContext) {
+    let mut screen = asked(cx, command("a", "ls"));
+    requests(&screen).closes("a", "timeout");
+    let host = &screen.computer.host;
+    host.shows([FakeChat::new("t1", "Refund retries").status("blocked")]);
+    look(&mut screen);
+    screen.computer.wait(Duration::from_secs(6));
+    screen.settle();
+    each_opens_the_terminal(&mut screen);
 }
