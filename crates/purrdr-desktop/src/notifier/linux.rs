@@ -10,7 +10,7 @@ use zbus::blocking::connection::Builder;
 use zbus::blocking::{Connection, MessageIterator, Proxy};
 use zbus::zvariant::Value;
 
-use super::{Clicks, Errand, Permissions, went_wrong};
+use super::{Clicks, Errand, Permissions, Sounds, went_wrong};
 
 const SERVICE: &str = "org.freedesktop.Notifications";
 const PLACE: &str = "/org/freedesktop/Notifications";
@@ -19,6 +19,8 @@ const BUS_PLACE: &str = "/org/freedesktop/DBus";
 const NAME: &str = "Purrdr";
 const PROGRAM: &str = "purrdr-desktop";
 const CLICKED: &str = "default";
+const WITH_SOUND: &str = "sound";
+const NEW_MESSAGE: &str = "message-new-instant";
 const UNTIL_THE_SERVICE_DECIDES: i32 = -1;
 const EXPIRED: u32 = 1;
 const LONGEST_ANSWER: Duration = Duration::from_secs(10);
@@ -69,6 +71,7 @@ impl Numbered {
 pub fn listen(
     clicks: Clicks,
     permissions: Permissions,
+    sounds: Sounds,
 ) -> Option<impl FnMut(Errand) + Send + 'static> {
     permissions.tell(NotificationPermission::Unknown);
     let shown = Shown::default();
@@ -76,6 +79,10 @@ pub fn listen(
     Some(move |errand| {
         let done = match errand {
             Errand::AskPermission | Errand::LookUpPermission => return,
+            Errand::LookUpSound => connected(&mut session, &shown, &clicks)
+                .and_then(abilities)
+                .map(|abilities| sounds.tell(can(&abilities, WITH_SOUND)))
+                .inspect_err(|_| sounds.tell(false)),
             Errand::Show(notification) => connected(&mut session, &shown, &clicks)
                 .and_then(|session| show(session, &shown, &notification)),
             Errand::Withdraw(tag) => connected(&mut session, &shown, &clicks)
@@ -179,16 +186,28 @@ fn follow(session: &Connection, shown: Shown, clicks: Clicks) -> zbus::Result<()
     Ok(())
 }
 
+fn abilities(session: &Connection) -> zbus::Result<Vec<String>> {
+    Proxy::new(session, SERVICE, PLACE, SERVICE)?.call("GetCapabilities", &())
+}
+
+fn can(abilities: &[String], wanted: &str) -> bool {
+    abilities.iter().any(|ability| ability == wanted)
+}
+
 fn show(session: &Connection, shown: &Shown, notification: &Notification) -> zbus::Result<()> {
     let service = Proxy::new(session, SERVICE, PLACE, SERVICE)?;
-    let abilities: Vec<String> = service.call("GetCapabilities", &())?;
-    let reads_markup = abilities.iter().any(|ability| ability == "body-markup");
-    let body = if reads_markup {
+    let abilities = abilities(session)?;
+    let body = if can(&abilities, "body-markup") {
         without_markup(&notification.body)
     } else {
         notification.body.clone()
     };
-    let hints = HashMap::from([("desktop-entry", Value::from(PROGRAM))]);
+    let mut hints = HashMap::from([("desktop-entry", Value::from(PROGRAM))]);
+    if !notification.has_sound {
+        hints.insert("suppress-sound", Value::from(true));
+    } else if can(&abilities, WITH_SOUND) {
+        hints.insert("sound-name", Value::from(NEW_MESSAGE));
+    }
     let mut numbered = shown.still_numbered(session)?;
     let replaced = numbered.number(&notification.tag);
     let id = service.call(
