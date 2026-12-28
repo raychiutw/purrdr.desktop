@@ -1,11 +1,12 @@
 use std::collections::HashSet;
-use std::fmt;
+use std::{fmt, mem};
 
 use serde::{Deserialize, Serialize};
 
 use purrdr_relay_client as relay;
 
 use crate::absences::{Absences, Lasting, Presence, ToCount};
+use crate::first_words::first_words;
 use crate::host_book::Hosts;
 use crate::requests::{ChatPlace, Need, Requests, Waits};
 use crate::runner::Work;
@@ -134,6 +135,14 @@ impl fmt::Debug for Notification {
     }
 }
 
+struct Coming {
+    number: u64,
+    chat: ChatKey,
+    kind: NotificationKind,
+    message_before: Option<relay::LastMessage>,
+    is_late: bool,
+}
+
 #[derive(Default)]
 pub(crate) struct Notifications {
     last: u64,
@@ -143,6 +152,7 @@ pub(crate) struct Notifications {
     known_before_break: HashSet<ChatPlace>,
     at_work: HashSet<ChatPlace>,
     absences: Absences,
+    coming: Vec<Coming>,
     told: Vec<Notification>,
 }
 
@@ -226,7 +236,14 @@ impl Notifications {
         self.tell_of_host(host, told, state);
     }
 
-    pub fn keep(&mut self, hosts: &Hosts, requests: &Requests, state: &State) {
+    pub fn message_is_late(&mut self, number: u64) {
+        let mut coming = self.coming.iter_mut();
+        if let Some(coming) = coming.find(|coming| coming.number == number) {
+            coming.is_late = true;
+        }
+    }
+
+    pub fn keep(&mut self, hosts: &Hosts, requests: &Requests, state: &State) -> Vec<Work> {
         let waiting: Vec<_> = requests.waits().collect();
         let still_waits = |chat: &ChatKey| {
             let waits_there = |waits: &Waits| waits.is_current && hosts.is_at(chat, &waits.place);
@@ -238,19 +255,25 @@ impl Notifications {
                 && !state.is_muted(chat)
                 && !state.is_looked_at(chat)
         };
-        let of_chat = |told: &Notification, is_current: &dyn Fn(&ChatKey) -> bool| {
-            let chat = told.tag.chat();
-            chat.is_some_and(|chat| is_current(&chat) && may_tell(&chat, told.kind))
+        let is_current = |chat: &ChatKey, kind| {
+            let is_current = match kind {
+                NotificationKind::NeedsYou => still_waits(chat),
+                NotificationKind::Done => may_still_be_done(hosts, chat),
+                NotificationKind::HostOffline => false,
+            };
+            is_current && may_tell(chat, kind)
         };
-        self.told.retain(|told| match told.kind {
-            NotificationKind::NeedsYou => of_chat(told, &still_waits),
-            NotificationKind::Done => of_chat(told, &|chat| may_still_be_done(hosts, chat)),
-            NotificationKind::HostOffline => {
-                let host = told.tag.host();
-                host.is_some_and(|host| may_tell_about(&host, hosts, state))
+        self.told.retain(|told| match told.tag.host() {
+            Some(host) => may_tell_about(&host, hosts, state),
+            None => {
+                let chat = told.tag.chat();
+                chat.is_some_and(|chat| is_current(&chat, told.kind))
             }
         });
-        let known = std::mem::take(&mut self.known);
+        self.coming
+            .retain(|coming| is_current(&coming.chat, coming.kind));
+        let mut works = Vec::new();
+        let known = mem::take(&mut self.known);
         for waits in waiting {
             let place = &waits.place;
             let is_sure = waits.is_current && waits.is_up_to_date;
@@ -262,6 +285,7 @@ impl Notifications {
             let same_wait = (waits.place.clone(), Need::Unexplained);
             let is_same_wait =
                 known.contains(&same_wait) && !self.known_before_break.contains(place);
+            let has_waited = waits.need == Need::Unexplained;
             let waits = (waits.place, waits.need);
             let was_known = known.contains(&waits) || is_same_wait;
             if was_known || chat.is_some() {
@@ -271,8 +295,12 @@ impl Notifications {
                 && !was_known
                 && may_tell(&chat.key, NotificationKind::NeedsYou)
             {
-                let told = (Text::NamedAgentNeedsYou, Text::SomeAgentNeedsYou);
-                self.tell_of_chat(chat, NotificationKind::NeedsYou, told, state.language);
+                works.extend(self.prepare(
+                    &chat.key,
+                    NotificationKind::NeedsYou,
+                    has_waited,
+                    hosts,
+                ));
             }
         }
         let known = &self.known;
@@ -280,8 +308,52 @@ impl Notifications {
             .retain(|place| known.contains(&(place.clone(), Need::Unexplained)));
         for chat in self.take_finished(hosts, state) {
             if may_tell(&chat.key, NotificationKind::Done) {
-                let told = (Text::NamedAgentIsDone, Text::SomeAgentIsDone);
-                self.tell_of_chat(chat, NotificationKind::Done, told, state.language);
+                works.extend(self.prepare(&chat.key, NotificationKind::Done, false, hosts));
+            }
+        }
+        self.tell_what_is_ready(hosts, state);
+        works
+    }
+
+    fn prepare(
+        &mut self,
+        chat: &ChatKey,
+        kind: NotificationKind,
+        has_waited: bool,
+        hosts: &Hosts,
+    ) -> Option<Work> {
+        let mut coming = self.coming.iter_mut();
+        if let Some(coming) = coming.find(|coming| coming.chat == *chat) {
+            coming.kind = kind;
+            coming.is_late |= has_waited;
+            return None;
+        }
+        self.last += 1;
+        self.coming.push(Coming {
+            number: self.last,
+            chat: chat.clone(),
+            kind,
+            message_before: last_message(hosts, chat).cloned(),
+            is_late: has_waited,
+        });
+        (!has_waited).then_some(Work::WaitForMessage(self.last))
+    }
+
+    fn tell_what_is_ready(&mut self, hosts: &Hosts, state: &State) {
+        let (ready, coming) = mem::take(&mut self.coming).into_iter().partition(|coming| {
+            let message = last_message(hosts, &coming.chat);
+            !state.notifies_with_message
+                || coming.is_late
+                || message != coming.message_before.as_ref()
+        });
+        self.coming = coming;
+        let ready: Vec<Coming> = ready;
+        for Coming { chat, kind, .. } in ready {
+            let message = last_message(hosts, &chat)
+                .filter(|message| state.notifies_with_message && !message.from_user);
+            let message = message.and_then(|message| first_words(&message.text));
+            if let Some(chat) = state.chats().iter().find(|shown| shown.key == chat) {
+                self.tell_of_chat(chat, kind, message.as_deref(), state.language);
             }
         }
     }
@@ -319,13 +391,14 @@ impl Notifications {
         &mut self,
         chat: &Chat,
         kind: NotificationKind,
-        (named, unnamed): (Text, Text),
+        message: Option<&str>,
         language: Language,
     ) {
-        let what_happened = match &chat.agent {
-            Some(agent) => named.in_language(language).replace("{name}", agent),
-            None => unnamed.in_language(language).to_owned(),
-        };
+        let what_happened = what_happened(kind, chat.agent.is_some(), message.is_some());
+        let what_happened = what_happened
+            .in_language(language)
+            .replace("{name}", chat.agent.as_deref().unwrap_or_default())
+            .replace("{message}", message.unwrap_or_default());
         let body = format!("{} · {}\n{what_happened}", chat.host, chat.workspace);
         self.tell(
             NotificationTag::of(&chat.key),
@@ -363,6 +436,23 @@ impl Notifications {
 
 fn may_tell_about(host: &HostId, hosts: &Hosts, state: &State) -> bool {
     state.notifies && hosts.is_kept_and_wants(host, NotificationKind::HostOffline)
+}
+
+fn what_happened(kind: NotificationKind, is_named: bool, has_message: bool) -> Text {
+    match (kind == NotificationKind::Done, is_named, has_message) {
+        (false, true, false) => Text::NamedAgentNeedsYou,
+        (false, true, true) => Text::NamedAgentNeedsYouSaying,
+        (false, false, false) => Text::SomeAgentNeedsYou,
+        (false, false, true) => Text::SomeAgentNeedsYouSaying,
+        (true, true, false) => Text::NamedAgentIsDone,
+        (true, true, true) => Text::NamedAgentIsDoneSaying,
+        (true, false, false) => Text::SomeAgentIsDone,
+        (true, false, true) => Text::SomeAgentIsDoneSaying,
+    }
+}
+
+fn last_message<'a>(hosts: &'a Hosts, chat: &ChatKey) -> Option<&'a relay::LastMessage> {
+    hosts.chat(chat)?.last_message.as_ref()
 }
 
 fn may_still_be_done(hosts: &Hosts, chat: &ChatKey) -> bool {

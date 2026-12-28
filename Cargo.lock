@@ -6153,6 +6153,7 @@ dependencies = [
  "tokio",
  "two-face",
  "unicode-properties",
+ "unicode-segmentation",
  "unicode-width",
  "uuid",
  "windows-native-keyring-store",

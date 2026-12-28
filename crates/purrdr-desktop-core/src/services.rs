@@ -121,6 +121,7 @@ pub(crate) enum Event {
     Terminal(u64, TerminalNews),
     Request(RequestNews),
     AbsenceCounted(ToCount),
+    MessageIsLate(u64),
     Finished(HostId, u64, Done),
 }
 

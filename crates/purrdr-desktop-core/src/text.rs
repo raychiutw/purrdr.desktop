@@ -1063,17 +1063,33 @@ texts! {
         en: "{name} needs you.",
         zh_hant: "{name} 需要你。",
     }
+    NamedAgentNeedsYouSaying {
+        en: "{name} needs you: {message}",
+        zh_hant: "{name} 需要你：{message}",
+    }
     SomeAgentNeedsYou {
         en: "An agent needs you.",
         zh_hant: "Agent 需要你。",
+    }
+    SomeAgentNeedsYouSaying {
+        en: "An agent needs you: {message}",
+        zh_hant: "Agent 需要你：{message}",
     }
     NamedAgentIsDone {
         en: "{name} is done.",
         zh_hant: "{name} 完成了。",
     }
+    NamedAgentIsDoneSaying {
+        en: "{name} is done: {message}",
+        zh_hant: "{name} 完成了：{message}",
+    }
     SomeAgentIsDone {
         en: "An agent is done.",
         zh_hant: "Agent 完成了。",
+    }
+    SomeAgentIsDoneSaying {
+        en: "An agent is done: {message}",
+        zh_hant: "Agent 完成了：{message}",
     }
     NamedHostIsOffline {
         en: "{name} Is Offline",

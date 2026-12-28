@@ -16,6 +16,8 @@ use crate::terminal_session::Attachment;
 use crate::watch::ToWatch;
 use crate::{ChatKey, HostId, OutgoingId, Services};
 
+const LATEST_MESSAGE: Duration = Duration::from_secs(3);
+
 #[must_use]
 pub(crate) enum Work {
     Watch(ToWatch, Held),
@@ -26,6 +28,7 @@ pub(crate) enum Work {
     Terminal(Attachment),
     Later(Duration, RequestNews),
     CountAbsence(ToCount, Held),
+    WaitForMessage(u64),
 }
 
 pub(crate) struct HostErrand {
@@ -96,6 +99,10 @@ impl Runner {
             Work::Later(after, news) => self.spawn(async move {
                 sleep(after).await;
                 reporter.report(Event::Request(news));
+            }),
+            Work::WaitForMessage(number) => self.spawn(async move {
+                sleep(LATEST_MESSAGE).await;
+                reporter.report(Event::MessageIsLate(number));
             }),
             Work::CountAbsence(to_count, held) => {
                 let clock = self.services.clock.clone();
