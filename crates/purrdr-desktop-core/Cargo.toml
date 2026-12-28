@@ -24,11 +24,13 @@ unicode-width = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1", features = ["keychain"] }
+security-framework = "3"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows-native-keyring-store = { version = "1", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+secret-service = { version = "6", features = ["crypto-rust"] }
 zbus-secret-service-keyring-store = { version = "2", features = ["crypto-rust"] }
 
 [dev-dependencies]

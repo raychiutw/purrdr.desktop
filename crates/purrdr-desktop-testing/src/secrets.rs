@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use purrdr_desktop_core::{SecretStore, SecretStoreFailed};
 
@@ -8,6 +8,9 @@ use purrdr_desktop_core::{SecretStore, SecretStoreFailed};
 pub struct MemorySecrets {
     kept: Mutex<HashMap<String, Vec<u8>>>,
     stuck: Mutex<HashSet<String>>,
+    locked: Mutex<HashSet<String>>,
+    times_asked: AtomicUsize,
+    times_looked: AtomicUsize,
     pub cannot_save: AtomicBool,
     pub cannot_load: AtomicBool,
     pub cannot_delete: AtomicBool,
@@ -39,6 +42,31 @@ impl MemorySecrets {
         }
     }
 
+    pub fn lock(&self, name: &str) {
+        self.locked.lock().expect("祕密").insert(name.into());
+    }
+
+    pub fn unlock(&self, name: &str) {
+        self.locked.lock().expect("祕密").remove(name);
+    }
+
+    pub fn times_asked(&self) -> usize {
+        self.times_asked.load(Ordering::SeqCst)
+    }
+
+    pub fn times_looked(&self) -> usize {
+        self.times_looked.load(Ordering::SeqCst)
+    }
+
+    fn read(&self, name: &str, failed: &AtomicUsize) -> Result<Option<Vec<u8>>, SecretStoreFailed> {
+        let is_locked = self.locked.lock().expect("祕密").contains(name);
+        if is_locked || works(&self.cannot_load).is_err() {
+            failed.fetch_add(1, Ordering::SeqCst);
+            return Err(SecretStoreFailed);
+        }
+        Ok(self.kept.lock().expect("祕密").get(name).cloned())
+    }
+
     pub fn forget_all(&self) {
         self.kept.lock().expect("祕密").clear();
     }
@@ -55,8 +83,11 @@ impl SecretStore for MemorySecrets {
     }
 
     fn load(&self, name: &str) -> Result<Option<Vec<u8>>, SecretStoreFailed> {
-        works(&self.cannot_load)?;
-        Ok(self.kept.lock().expect("祕密").get(name).cloned())
+        self.read(name, &self.times_asked)
+    }
+
+    fn load_quietly(&self, name: &str) -> Result<Option<Vec<u8>>, SecretStoreFailed> {
+        self.read(name, &self.times_looked)
     }
 
     fn delete(&self, name: &str) -> Result<(), SecretStoreFailed> {

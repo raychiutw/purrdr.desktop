@@ -9,6 +9,7 @@ const TRIES: u32 = 2;
 const FIRST_PAUSE: Duration = Duration::from_secs(5);
 const LONGEST_PAUSE: Duration = Duration::from_secs(60);
 const LIMIT_LASTS: Duration = Duration::from_secs(5 * 60);
+const LOCK_LASTS: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pause {
@@ -64,6 +65,7 @@ pub(crate) enum Next {
 enum Meaning {
     Passing,
     Limited,
+    Locked,
     NeedsFixing,
     NotTheConnection,
 }
@@ -73,9 +75,8 @@ impl Meaning {
         use HostTrouble::*;
         let trouble = match why {
             HostStatus::Troubled(trouble) => trouble,
-            HostStatus::CredentialsMissing | HostStatus::CredentialsUnreadable => {
-                return Self::NeedsFixing;
-            }
+            HostStatus::CredentialsMissing => return Self::NeedsFixing,
+            HostStatus::CredentialsUnreadable => return Self::Locked,
             HostStatus::Connecting
             | HostStatus::Connected
             | HostStatus::Reconnecting
@@ -99,6 +100,10 @@ impl HostTrouble {
     }
 }
 
+fn waits_for_me(why: HostStatus) -> bool {
+    matches!(Meaning::of(why), Meaning::NeedsFixing | Meaning::Locked)
+}
+
 pub(crate) fn still_answers(why: HostStatus) -> bool {
     Meaning::of(why) == Meaning::NotTheConnection
 }
@@ -115,9 +120,17 @@ impl Backup {
 
     pub fn needs_fixing(&self, why: HostStatus, connections: &Connections) -> bool {
         let mut candidates = connections.candidates();
-        Meaning::of(why) == Meaning::NeedsFixing
+        waits_for_me(why)
             && (!connections.tries_others()
-                || candidates.all(|method| self.rests(&method.id) == Rests::UntilFixed))
+                || candidates.all(|method| {
+                    let known = self.known(&method.id);
+                    known.is_some_and(|known| waits_for_me(known.why))
+                }))
+    }
+
+    pub fn was_unreadable(&self, connections: &Connections) -> bool {
+        let known = self.known(self.in_use(connections));
+        known.is_some_and(|known| known.why == HostStatus::CredentialsUnreadable)
     }
 
     pub fn troubles(&self) -> Vec<MethodTrouble> {
@@ -165,6 +178,10 @@ impl Backup {
                 }
                 Meaning::Limited => {
                     self.note(why, Rests::Until(now + LIMIT_LASTS), connections);
+                    self.next(now, connections)
+                }
+                Meaning::Locked => {
+                    self.note(why, Rests::Until(now + LOCK_LASTS), connections);
                     self.next(now, connections)
                 }
                 Meaning::NeedsFixing => {
@@ -240,10 +257,13 @@ impl Backup {
         self.troubles.push(Known { method, why, rests });
     }
 
-    fn rests(&self, id: &ConnectionId) -> Rests {
+    fn known(&self, id: &ConnectionId) -> Option<&Known> {
         let mut known = self.troubles.iter();
-        let known = known.find(|known| known.method == *id);
-        known.map_or(Rests::No, |known| known.rests)
+        known.find(|known| known.method == *id)
+    }
+
+    fn rests(&self, id: &ConnectionId) -> Rests {
+        self.known(id).map_or(Rests::No, |known| known.rests)
     }
 
     fn is_usable(&self, id: &ConnectionId, now: Instant) -> bool {
@@ -606,7 +626,7 @@ mod tests {
             (
                 HostStatus::CredentialsUnreadable,
                 tries(AWAY, 0),
-                Some(Pause::UntilFixed),
+                Some(Pause::ForNow),
             ),
         ];
         for (why, expected, pause) in table {

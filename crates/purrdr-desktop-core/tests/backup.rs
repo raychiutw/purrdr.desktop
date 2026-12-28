@@ -1,5 +1,7 @@
 mod support;
 
+use std::sync::atomic::Ordering::SeqCst;
+
 use purrdr_desktop_core::{
     Action, ConnectionId, Host, HostId, HostStatus, HostTrouble, NotificationKind, OutgoingStatus,
     Pause, SshTrouble, Typed,
@@ -494,4 +496,58 @@ fn a_host_is_not_told_as_offline_once_every_connection_waits_to_be_fixed() {
     pass(&mut running, 5);
     assert_eq!(running.status(), HostStatus::Troubled(HostTrouble::Removed));
     assert_eq!(running.state().notifications(), []);
+}
+
+fn secret_of(running: &Running, method: usize) -> String {
+    let id = id(running, method);
+    let names = running.computer.secrets.names();
+    let mut names = names.into_iter().filter(|name| name.ends_with(id.as_str()));
+    names.next().expect("登入資料")
+}
+
+#[test]
+fn a_locked_password_storage_does_not_keep_the_host_away_after_unlocking() {
+    let (mut running, _studio) = with_four();
+    try_others(&mut running, true);
+    let secrets = running.computer.secrets.clone();
+    secrets.cannot_load.store(true, SeqCst);
+    let mut running = running.reopen();
+    assert_eq!(running.status(), HostStatus::CredentialsUnreadable);
+    assert_eq!(secrets.times_asked(), 3);
+    running.wait(60 * 60);
+    assert_eq!(secrets.times_asked(), 3);
+    let looked = secrets.times_looked();
+    assert!((60..=400).contains(&looked), "{looked}");
+
+    secrets.cannot_load.store(false, SeqCst);
+    running.wait(60);
+    assert_eq!(running.status(), HostStatus::Connected);
+}
+
+#[test]
+fn a_locked_one_is_tried_again_when_the_others_cannot_be_reached() {
+    let (mut running, studio) = with_four();
+    try_others(&mut running, true);
+    let at_home = secret_of(&running, AT_HOME);
+    let secrets = running.computer.secrets.clone();
+    secrets.lock(&at_home);
+    studio.is_reachable_at(AWAY, false);
+    running
+        .computer
+        .ssh()
+        .refuses(Some(Error::SshPasswordRequired));
+    let mut running = running.reopen();
+    running.wait(10 * 60);
+    assert_eq!(studio.lines(), 0);
+    assert_eq!(secrets.times_asked(), 1);
+    let unreadable = HostStatus::CredentialsUnreadable;
+    assert_eq!(
+        trouble(&running, AT_HOME),
+        Some((unreadable, Some(Pause::ForNow)))
+    );
+
+    secrets.unlock(&at_home);
+    running.wait(3 * 60);
+    assert_eq!(running.status(), HostStatus::Connected);
+    assert_eq!((instead(&running), current(&running)), (None, AT_HOME));
 }

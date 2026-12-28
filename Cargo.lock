@@ -6224,6 +6224,8 @@ dependencies = [
  "purrdr-desktop-testing",
  "purrdr-relay-client",
  "purrdr-relay-wire",
+ "secret-service",
+ "security-framework",
  "serde",
  "serde_json",
  "syntect",

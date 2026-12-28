@@ -2,9 +2,11 @@ mod support;
 
 use std::fs;
 use std::sync::atomic::Ordering::SeqCst;
+use std::time::Duration;
 
 use purrdr_desktop_core::{
-    Action, AddingHost, HostStatus, HostTrouble, LeftOnHost, LinkProblem, PairingFailure, Typed,
+    Action, AddingHost, HostStatus, HostTrouble, LeftOnHost, LinkProblem, PairingFailure,
+    SecretStore as _, Typed,
 };
 use purrdr_desktop_testing::{
     APP_KEY, DialError, FailureReason, FakeChat, PAIRING_KEY, Reply, TOKEN,
@@ -294,6 +296,82 @@ fn reopening_tells_when_credentials_are_unreadable_or_gone() {
     running.computer.secrets.cannot_load.store(false, SeqCst);
     running.computer.secrets.forget_all();
     let running = running.reopen();
+    assert_eq!(running.status(), HostStatus::CredentialsMissing);
+}
+
+fn locked() -> Running {
+    let running = Running::with_a_host();
+    running.computer.secrets.cannot_load.store(true, SeqCst);
+    let running = running.reopen();
+    assert_eq!(running.status(), HostStatus::CredentialsUnreadable);
+    running
+}
+
+#[test]
+fn unlocking_the_password_storage_connects_the_host_by_itself() {
+    let mut running = locked();
+    running.wait(30 * 60);
+    assert_eq!(running.status(), HostStatus::CredentialsUnreadable);
+    running.computer.secrets.cannot_load.store(false, SeqCst);
+    running.wait(60);
+    assert_eq!(running.status(), HostStatus::Connected);
+}
+
+#[test]
+fn a_locked_password_storage_asks_me_only_once_and_is_looked_at_ever_less_often() {
+    let mut running = locked();
+    let secrets = running.computer.secrets.clone();
+    assert_eq!(secrets.times_asked(), 1);
+    running.wait(60);
+    let first_minute = secrets.times_looked();
+    assert!((3..=4).contains(&first_minute), "{first_minute}");
+    running.wait(60 * 60);
+    let in_an_hour = secrets.times_looked() - first_minute;
+    assert!((55..=61).contains(&in_an_hour), "{in_an_hour}");
+    assert_eq!(secrets.times_asked(), 1);
+
+    let host = running.state().hosts[0].id.clone();
+    running.apply(Action::TryHostAgain(host));
+    assert_eq!(secrets.times_asked(), 2);
+}
+
+#[test]
+fn nothing_is_looked_for_once_the_host_is_gone_or_purrdr_has_quit() {
+    let mut running = locked();
+    let secrets = running.computer.secrets.clone();
+    running.wait(60);
+    running.remove_first();
+    assert!(running.names().is_empty());
+    let looked = secrets.times_looked();
+    assert!(looked > 0);
+    running.wait(10 * 60);
+    assert_eq!(secrets.times_looked(), looked);
+
+    let mut running = locked();
+    running.wait(60);
+    let Running {
+        computer, desktop, ..
+    } = running;
+    drop(desktop);
+    computer.settle();
+    let looked = computer.secrets.times_looked();
+    assert!(looked > 0);
+    computer.wait(Duration::from_secs(10 * 60));
+    assert_eq!(computer.secrets.times_looked(), looked);
+}
+
+#[test]
+fn credentials_found_missing_after_unlocking_are_not_looked_for_again() {
+    let mut running = locked();
+    let secrets = running.computer.secrets.clone();
+    let name = secrets.names()[0].clone();
+    secrets.cannot_load.store(false, SeqCst);
+    let secret = secrets.load(&name).expect("讀得到").expect("還在");
+    secrets.forget_all();
+    running.wait(60);
+    assert_eq!(running.status(), HostStatus::CredentialsMissing);
+    secrets.put(&name, secret);
+    running.wait(10 * 60);
     assert_eq!(running.status(), HostStatus::CredentialsMissing);
 }
 

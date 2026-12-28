@@ -15,6 +15,7 @@ use crate::connections::{ConnectionId, Connections, Left, SignInKey};
 use crate::conversation::Change;
 use crate::requests::{Abilities, ChatPlace};
 use crate::runner::{Errand, Hold, HostErrand, Work};
+use crate::secrets::Asking;
 use crate::watch::{News, SignedOut, Standing, ToRead, ToWatch};
 use crate::{
     Blocked, ChatKey, ConnectionMethod, Host, HostId, HostNotifications, HostServiceId, HostStatus,
@@ -111,7 +112,8 @@ impl Hosts {
             ..
         } = host;
         let key = SignInKey::of(&id, connections.current());
-        let (watching, work) = self.watch(key, None, Waiting::First, Duration::ZERO);
+        let (watching, work) =
+            self.watch(key, None, Waiting::First, Duration::ZERO, Asking::IfNeeded);
         self.kept.push(Kept {
             id,
             name,
@@ -300,6 +302,10 @@ impl Hosts {
             News::SignedOut(why) => {
                 watching.link = Link::SignedOut(why);
                 Some(Happened::Failed(watching.link.status()))
+            }
+            News::SignedIn => {
+                watching.link = Link::Waiting(Waiting::Again);
+                None
             }
             News::Reached {
                 connection,
@@ -508,8 +514,8 @@ impl Hosts {
     fn watch_after(&mut self, id: &HostId, waiting: Waiting, after: Duration) -> Option<Work> {
         let index = self.kept.iter().position(|kept| kept.id == *id)?;
         let reading = self.kept[index].reading.clone();
-        let key = self.kept[index].key();
-        let (watching, work) = self.watch(key, reading, waiting, after);
+        let (key, asking) = (self.kept[index].key(), self.kept[index].asking());
+        let (watching, work) = self.watch(key, reading, waiting, after, asking);
         self.kept[index].stage = Stage::Watched(watching);
         Some(work)
     }
@@ -520,6 +526,7 @@ impl Hosts {
         reading: Option<ConversationId>,
         waiting: Waiting,
         after: Duration,
+        asking: Asking,
     ) -> (Watching, Work) {
         self.generation += 1;
         let (asks, asked) = unbounded_channel();
@@ -527,6 +534,7 @@ impl Hosts {
             key,
             generation: self.generation,
             after,
+            asking,
             reading,
             asked,
         };
@@ -563,6 +571,14 @@ impl Kept {
         SignInKey {
             host: self.id.clone(),
             connection: self.backup.in_use(&self.connections).clone(),
+        }
+    }
+
+    fn asking(&self) -> Asking {
+        if self.backup.was_unreadable(&self.connections) {
+            Asking::Never
+        } else {
+            Asking::IfNeeded
         }
     }
 

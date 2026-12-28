@@ -16,7 +16,7 @@ use crate::connections::SignInKey;
 use crate::hosts::HostId;
 use crate::requests::RequestNews;
 use crate::runner::Done;
-use crate::secrets::{SecretStore, SecretStoreFailed, SystemSecretStore};
+use crate::secrets::{Asking, SecretStore, SecretStoreFailed, SystemSecretStore};
 use crate::terminal_session::TerminalNews;
 use crate::this_computer::ThisComputer;
 use crate::watch::News;
@@ -161,7 +161,7 @@ impl Reach {
     }
 
     pub async fn revoke_saved(&self, key: &SignInKey) -> StillOnHost {
-        match self.load(key).await {
+        match self.load(key, Asking::IfNeeded).await {
             Ok(Some(credentials)) => self.revoke(&credentials).await,
             Ok(None) | Err(SecretStoreFailed) => true,
         }
@@ -187,10 +187,16 @@ impl Reach {
         .await
     }
 
-    pub async fn load(&self, key: &SignInKey) -> Result<Option<Credentials>, SecretStoreFailed> {
-        let secret = self
-            .secrets(key, |secrets, name| secrets.load(name))
-            .await?;
+    pub async fn load(
+        &self,
+        key: &SignInKey,
+        asking: Asking,
+    ) -> Result<Option<Credentials>, SecretStoreFailed> {
+        let load = move |secrets: &dyn SecretStore, name: &str| match asking {
+            Asking::IfNeeded => secrets.load(name),
+            Asking::Never => secrets.load_quietly(name),
+        };
+        let secret = self.secrets(key, load).await?;
         Ok(secret
             .and_then(|secret| String::from_utf8(secret).ok())
             .and_then(|secret| Credentials::from_secret_string(&secret)))
