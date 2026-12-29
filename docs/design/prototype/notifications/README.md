@@ -2,7 +2,7 @@
 
 擁有者於 2026-12-28 確認定案。規格是 #56,原型的票是 #58。
 
-macOS 的圖已換成 macOS 27 的樣式,由 #79 完成,見 `DESIGN.md` 的「macOS 27 風格」。圓角與高度是估的,沒有在 macOS 27 實機比對過。Windows、Linux 只改了通知文字(「Claude Code 需要你」)。
+macOS 的圖已換成 macOS 27 的樣式,見 `DESIGN.md` 的「macOS 27 風格」。圓角與高度是估的,沒有在 macOS 27 實機比對過。Windows、Linux 只改了通知文字(「Claude Code 需要你」)。
 
 - 來自拋棄式原型 [Purrdr 桌面版畫面原型](https://claude.ai/artifact/FmEmAzCKd8DYuzRJUFUk1a)(只有擁有者能打開)。編號和原型裡的相同。
 - 圖和 [`DESIGN.md`](../../../../DESIGN.md) 衝突時,以 `DESIGN.md` 為準;行為以 #56 為準。
