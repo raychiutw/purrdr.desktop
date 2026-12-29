@@ -6,7 +6,7 @@
 
 這份文件寫的是程式現在的樣子,還沒實作的會註明由哪一張票完成:
 
-- [新版提示、新增聊天與列表管理](docs/design/prototype/updates-and-chats/README.md):#87–#92、#173、#175、#183
+- [新版提示、新增聊天與列表管理](docs/design/prototype/updates-and-chats/README.md):#88–#92、#173、#175、#183
 - [輸入與對話內容](docs/design/prototype/input/README.md):#99–#111、#170、#174、#181
 - [聊天面板與 Git 變更](docs/design/prototype/chat-panel/README.md):#114–#119
 - [主機管理、核准新裝置與用量](docs/design/prototype/hosts/README.md):#122–#131
@@ -69,7 +69,7 @@
 
 - 側欄加內容兩欄。側欄預設 290 點,可拖曳到 240–400,可收合;寬度與收合狀態會記住。
 - 視窗窄於 720 點時一次只顯示一欄,標題列左邊有返回。這時切換欄位不影響記住的收合狀態。
-- 側欄上方右側是新增主機與收合;Windows、Linux 在新增主機前面多一顆「主機」(開設定的主機頁),macOS 從「Purrdr」選單的「設定…」進去。Windows、Linux 的選單鈕在最左邊。側欄收合時,收合鈕(與選單鈕)移到內容區左上。下面是搜尋框與排序篩選的按鈕,再下面依序是「只顯示」哪台主機的提示、[新版提示](#檢查更新)、主機連線提示與聊天列表。側欄底部不放任何東西。
+- 側欄上方右側是新增聊天與收合;Windows、Linux 在新增聊天前面多一顆「主機」(開設定的主機頁),macOS 從「Purrdr」選單的「設定…」進去。Windows、Linux 的選單鈕在最左邊。側欄收合時,收合鈕(與選單鈕)移到內容區左上。下面是搜尋框與排序篩選的按鈕,再下面依序是「只顯示」哪台主機的提示、[新版提示](#檢查更新)、主機連線提示與聊天列表。側欄底部不放任何東西。
 - 標題列透明,和下方的側欄與內容連成一體;空白處可拖動視窗,點兩下照系統設定動作。macOS 用系統的紅黃綠按鈕,Windows、Linux 的按鈕照各自的位置。
 - 還沒有主機:置中顯示貓掌、標題、一句說明與「新增主機…」。貓掌是 App 圖示的圖形 `crates/purrdr-desktop/assets/paw.svg`,顏色用 App 綠(`accent` 的淺色值)。
 - 有主機但沒選聊天:內容區只顯示一句提示。
@@ -291,6 +291,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 | 隱藏、隱藏其他 | Cmd+H、Option-Cmd+H | — | |
 | 全螢幕 | Control-Cmd+F | F11 | |
 | 結束 | Cmd+Q | Ctrl+Shift+Q | |
+| 新增聊天 | Cmd+N | Ctrl+N | Windows、Linux 在終端機時送到主機 |
 | 新增主機 | Shift+Cmd+N | Ctrl+Shift+N | |
 | 搜尋聊天 | Cmd+F | Ctrl+Shift+F | |
 | 下一個、上一個聊天 | Control-Tab、Control-Shift-Tab | 相同 | |
@@ -303,7 +304,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 | 對話往上、往下一頁 | Page Up、Page Down | 相同 | 在終端機時送到主機 |
 | 回到最新的訊息 | End | 相同 | 在終端機時送到主機;輸入框有字時移到行尾 |
 | 上移、下移連線方式 | Option-上、Option-下 | Alt+上、Alt+下 | 在連線方式頁的那一列 |
-| 離開輸入框 | Tab、Shift-Tab | 相同 | |
+| 離開輸入框 | Tab、Shift-Tab | 相同 | 新增聊天的第一則訊息也是 |
 | 送出、換行 | Return、Shift-Return 或 Option-Return | Enter、Shift+Enter 或 Alt+Enter | 在輸入框 |
 
 - 「編輯」選單:復原、重做、剪下、拷貝、貼上、全選,作用在有鍵盤焦點的輸入框、對話或終端機;終端機只有拷貝與貼上。不能用的停用。
@@ -312,7 +313,18 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 「聊天」選單:搜尋、下一個、上一個、[下一個需要你的](docs/design/prototype/updates-and-chats/NextNeedsYou.png)、顯示終端機或對話、釘選或取消釘選、靜音或取消靜音、標成未讀。
 - 「下一個需要你的聊天」照列表的順序(釘選的在前)往下找,到最後回到第一個;篩選主機與搜尋不影響。打開後焦點在輸入框。沒有需要你的聊天時停用。
 - 在終端機時,其餘的 Ctrl、Alt 組合鍵、Tab 與功能鍵(包括 F11)都送到主機;上表的快速鍵仍由 Purrdr 處理。
-- Cmd+N 留給日後的「新增聊天」,不拿來做別的事。
+
+## 新增聊天
+
+原型:[新增聊天](docs/design/prototype/updates-and-chats/NewChat.png)、[正在開始](docs/design/prototype/updates-and-chats/NewChatStarting.png)、[開始失敗](docs/design/prototype/updates-and-chats/NewChatFailed.png)、[不確定有沒有開始](docs/design/prototype/updates-and-chats/NewChatUnknown.png)
+
+- 從側欄的「＋」、「檔案」選單(Windows、Linux 是選單鈕)或快速鍵打開,在主視窗的內容區填寫。還沒有主機時停用。
+- 主機預設是正在篩選的那一台,其次是目前聊天的主機;Workspace 預設是目前聊天所在的那一個。只能看的主機可以選,選了會說明原因;離線的主機在選單裡停用。
+- Agent 與 Workspace 以主機回報為準。Workspace 的第二行是資料夾,家目錄縮成「~」。
+- 開始後打開那個聊天,游標在輸入框,第一則訊息只送出一次。Agent 還沒準備好,或結果不明後才找到那個聊天時不自動送出,把內容放在輸入框。
+- 沒有開始時說明原因,填的內容都在,再按一次會用同一個 Tab;那個 Tab 已經有別的程式在用時關掉它,另開一個。結果不明時先重新讀取,讀完以前不能再開始;讀不到時說明原因,可以按「再試一次」。
+- 寫了訊息或正在開始時,打開別的聊天前先詢問,回答以前不會送出第一則訊息;寫了訊息時按「取消」也先詢問。正在開始時「取消」停用。沒開始就離開時關掉已經建立的 Tab;主機離線或關不掉時,等連回來再關,結束 Purrdr 後不再處理。
+- 第一則訊息可以換行;Cmd+Return(Windows、Linux 是 Ctrl+Enter)開始。
 
 ## 檢查更新
 

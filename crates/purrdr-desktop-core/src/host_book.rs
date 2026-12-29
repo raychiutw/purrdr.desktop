@@ -427,6 +427,25 @@ impl Hosts {
         self.access(key, false)
     }
 
+    pub fn may_change(&self, id: &HostId) -> Result<Arc<Connection>, Blocked> {
+        let watching = self.host(id).and_then(Kept::watching);
+        let watching = watching.ok_or(Blocked::Offline)?;
+        if watching.read_only {
+            return Err(Blocked::ReadOnly);
+        }
+        self.may_ask(id)
+    }
+
+    pub fn may_ask(&self, id: &HostId) -> Result<Arc<Connection>, Blocked> {
+        let watching = self.host(id).and_then(Kept::watching);
+        let ready = watching.ok_or(Blocked::Offline)?.link.ready()?;
+        ready.upgrade().ok_or(Blocked::Offline)
+    }
+
+    pub fn status_of(&self, id: &HostId) -> Option<HostStatus> {
+        self.host(id).map(Kept::status)
+    }
+
     pub fn may_look(&self, key: &ChatKey) -> Result<Access<'_>, Blocked> {
         self.access(key, true)
     }
@@ -441,9 +460,8 @@ impl Hosts {
         if watching.read_only && !only_looks {
             return Err(Blocked::ReadOnly);
         }
-        let connection = watching.link.ready()?;
         Ok(Access {
-            connection: connection.upgrade().ok_or(Blocked::Offline)?,
+            connection: self.may_ask(key.host())?,
             chat: chat?,
         })
     }

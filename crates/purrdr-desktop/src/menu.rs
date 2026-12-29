@@ -4,7 +4,9 @@ use std::rc::Rc;
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{ContextMenuExt, DropdownMenu as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
+};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     Action, Anchor, AnyElement, App, Bounds, ElementId, FocusHandle, MouseButton, Pixels,
@@ -247,11 +249,15 @@ pub fn pop_up_button(
     id: impl Into<ElementId>,
     label: String,
     shown: impl Into<SharedString>,
+    is_disabled: bool,
     menu: impl Fn(&mut Window, &mut App) -> Menu + 'static,
     cx: &App,
 ) -> AnyElement {
     let shown = shown.into();
-    let button = Button::new(id).small().accessibility_label(label);
+    let button = Button::new(id)
+        .small()
+        .accessibility_label(label)
+        .disabled(is_disabled);
     if !habits(cx).uses_system_panels {
         let button = button
             .plain(cx)

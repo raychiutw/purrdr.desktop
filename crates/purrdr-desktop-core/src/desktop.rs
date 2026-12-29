@@ -18,6 +18,7 @@ use crate::connections::{
 use crate::conversation::{Change, Conversation};
 use crate::host_book::{Heard, Hosts, Line, NotKept};
 use crate::hosts::host_name;
+use crate::new_chat::{Leaving, NewChats};
 use crate::notifications::Notifications;
 use crate::outbox::Outbox;
 use crate::requests::{ChatPlace, Requests};
@@ -32,11 +33,11 @@ use crate::unread::Unread;
 use crate::{
     AddingHost, AppearanceChoice, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal, CheckFailure,
     Columns, Composer, ConversationPhase, Host, HostId, HostStatus, Language, LanguageChoice,
-    LeftOnHost, LoginItemStatus, LookElsewhere, NewVersion, Notification, NotificationKind,
-    NotificationPermission, NotificationTag, OutgoingId, PairingLink, Panes, Place, RequestAct,
-    RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step,
-    TerminalSize, TerminalStatus, Text, ThisComputer, Typed, Update, Updates, VersionCheck,
-    WindowPlacement,
+    LeftOnHost, LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewVersion, Notification,
+    NotificationKind, NotificationPermission, NotificationTag, OutgoingId, PairingLink, Panes,
+    Place, RequestAct, RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage,
+    SettingsTrouble, Step, TerminalSize, TerminalStatus, Text, ThisComputer, Typed, Update,
+    Updates, VersionCheck, WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -70,6 +71,8 @@ pub enum Action {
     OpenNotification(NotificationTag),
     ToggleSidebar(Columns),
     ShowSidebar(Columns),
+    NewChat,
+    OnNewChat(NewChatAct),
     AddHost,
     PairHost(Typed),
     UseRelay,
@@ -166,6 +169,7 @@ pub struct State {
     pub left_on_host: Option<LeftOnHost>,
     pub chat_sort: ChatSort,
     pub shown_host: Option<HostId>,
+    new_chat: Option<NewChat>,
     chats: Vec<Chat>,
     search: Typed,
     pinned: Vec<ChatKey>,
@@ -297,25 +301,34 @@ impl State {
     }
 
     pub fn is_selected(&self, chat: &ChatKey) -> bool {
-        self.selected.as_ref() == Some(chat)
+        self.new_chat.is_none() && self.selected.as_ref() == Some(chat)
     }
 
     pub fn selected_chat(&self) -> Option<&Chat> {
+        self.chat_behind().filter(|_| self.new_chat.is_none())
+    }
+
+    fn chat_behind(&self) -> Option<&Chat> {
         let selected = self.selected.as_ref()?;
         let closed = self.closed.as_ref().filter(|chat| chat.key == *selected);
         self.chat(selected).or(closed)
     }
 
     pub fn content(&self) -> Content<'_> {
-        match (&self.adding_host, self.selected_chat()) {
-            (Some(adding), _) if !self.guide_behind => Content::Guide(adding),
+        match (&self.adding_host, &self.new_chat, self.selected_chat()) {
+            (Some(adding), ..) if !self.guide_behind => Content::Guide(adding),
             _ if self.hosts.is_empty() => Content::NoHost,
             _ if self.asks_about_notifications() => Content::AskAboutNotifications,
-            (_, Some(chat)) => Content::Chat(chat),
-            (_, None) => self
+            (_, Some(new_chat), _) => Content::NewChat(new_chat),
+            (.., Some(chat)) => Content::Chat(chat),
+            (.., None) => self
                 .waited_host()
                 .map_or(Content::NothingSelected, Content::Waiting),
         }
+    }
+
+    pub fn new_chat(&self) -> Option<&NewChat> {
+        self.new_chat.as_ref()
     }
 
     pub fn conversation(&self) -> &Conversation {
@@ -401,7 +414,10 @@ impl State {
     }
 
     fn starts_with_list(&self) -> bool {
-        !self.hosts.is_empty() && self.selected.is_none() && !self.asks_about_notifications()
+        !self.hosts.is_empty()
+            && self.selected.is_none()
+            && self.new_chat.is_none()
+            && !self.asks_about_notifications()
     }
 
     fn chat(&self, key: &ChatKey) -> Option<&Chat> {
@@ -431,6 +447,7 @@ pub enum Content<'a> {
     NoHost,
     AskAboutNotifications,
     Guide(&'a AddingHost),
+    NewChat(&'a NewChat),
     NothingSelected,
     Waiting(&'a Host),
     Chat(&'a Chat),
@@ -448,6 +465,7 @@ pub struct Desktop {
     notifications: Notifications,
     outboxes: HashMap<ChatKey, Outbox>,
     adding: Adding,
+    new_chats: NewChats,
     reading: Option<ChatKey>,
     checking: Option<Hold>,
     until_next_check: Option<Hold>,
@@ -501,6 +519,7 @@ impl Desktop {
             left_on_host: None,
             chat_sort: settings.chat_sort,
             shown_host: settings.shown_host,
+            new_chat: None,
             chats: Vec::new(),
             search: Typed::default(),
             pinned: settings.pinned_chats,
@@ -557,6 +576,7 @@ impl Desktop {
             notifications: Notifications::default(),
             outboxes: HashMap::new(),
             adding: Adding::default(),
+            new_chats: NewChats::default(),
             reading: settings.open_chat,
             checking: None,
             until_next_check: None,
@@ -586,8 +606,10 @@ impl Desktop {
 
     pub fn withdraw(&mut self) -> impl Future<Output = ()> + use<> {
         self.adding.close();
+        self.new_chats.close();
+        self.new_chats.closes_without_waiting();
         self.show();
-        self.runner.adding_ends()
+        self.runner.changes_end()
     }
 
     pub fn terminal(&self) -> &ChatTerminal {
@@ -681,6 +703,8 @@ impl Desktop {
             }
             Action::ShowSidebar(Columns::One) => self.state.sidebar_in_front = true,
             Action::ShowSidebar(Columns::Two) => self.state.sidebar_hidden = false,
+            Action::NewChat => self.open_new_chat(),
+            Action::OnNewChat(act) => self.act_on_new_chat(act),
             Action::AddHost => self.open_guide(None),
             Action::AddConnectionTo(host) => {
                 if self.hosts.connections(&host).is_some() {
@@ -796,7 +820,9 @@ impl Desktop {
                 }
             }
             Action::MoveSelection(step) => {
-                if let Some(chat) = self.next_chat(step, false) {
+                if let Some(chat) = self.next_chat(step, false)
+                    && !self.stays_with_new_chat(&chat)
+                {
                     let is_another = !self.state.is_selected(&chat);
                     self.select(chat.clone());
                     if is_another && self.state.is_looked_at(&chat) {
@@ -881,6 +907,7 @@ impl Desktop {
         self.state.adding_connection_to = self.adding.to().cloned();
         self.state.this_computer = self.adding.this_computer();
         self.state.looking_for_this_computer = self.adding.is_looking();
+        self.keep_new_chat();
         self.keep_terminal();
         self.keep_requests();
         self.show_composer();
@@ -894,6 +921,7 @@ impl Desktop {
             Event::DayPassed => self.restart_daily_check(),
             Event::VersionChecked(checked) => self.version_checked(checked),
             Event::LookAgain => self.looks_again_at = None,
+            Event::NewChatWaited(ticket) => self.new_chats.waited(ticket),
             Event::Terminal(number, news) => self.terminal.heard(number, news),
             Event::Request(news) => {
                 self.requests.heard(news);
@@ -927,6 +955,10 @@ impl Desktop {
 
     fn finished(&mut self, done: Done) {
         match done {
+            Done::LookedForNewChat(looked) => self.new_chats.looked(looked),
+            Done::ChatStarted(host, started) => self.new_chats.started(&host, *started),
+            Done::NotDiscarded(host, tab) => self.new_chats.close_later(host, tab),
+            Done::Discarded => {}
             Done::Answered(answered) => {
                 self.requests.answered(answered);
                 self.show_chats();
@@ -984,6 +1016,122 @@ impl Desktop {
         if self.state.connections_shown.as_ref() == Some(&host.id) {
             self.show_connections(None);
         }
+    }
+
+    fn open_new_chat(&mut self) {
+        let writable = |host: &&Host| self.hosts.may_change(&host.id).is_ok();
+        let selected = self.state.selected.as_ref();
+        let selected = selected.filter(|chat| self.hosts.connections(chat.host()).is_some());
+        let selected = selected.cloned();
+        let mut hosts = self.state.hosts.iter();
+        let host = self.state.shown_host.as_ref();
+        let host = host.or(selected.as_ref().map(ChatKey::host));
+        let host = host.or(hosts.clone().find(writable).map(|host| &host.id));
+        let Some(host) = host.or(hosts.next().map(|host| &host.id)).cloned() else {
+            return;
+        };
+        if self.state.asks_about_notifications() {
+            self.answered_about_notifications();
+        }
+        self.new_chats.open(host, selected);
+        self.state.guide_behind = true;
+        self.state.sidebar_in_front = false;
+    }
+
+    fn act_on_new_chat(&mut self, act: NewChatAct) {
+        match act {
+            NewChatAct::ChooseHost(host) => {
+                if self.hosts.connections(&host).is_some() {
+                    self.new_chats.choose_host(host);
+                }
+            }
+            NewChatAct::ChooseAgent(agent) => self.new_chats.choose_agent(agent),
+            NewChatAct::ChooseWorkspace(workspace) => self.new_chats.choose_workspace(workspace),
+            NewChatAct::Write(text) => self.new_chats.write(text.into_text()),
+            NewChatAct::LookAgain => self.new_chats.look_again(),
+            NewChatAct::Stay => self.new_chats.stay(),
+            NewChatAct::Leave => {
+                if !self.new_chats.holds_back(Leaving::ToWhereItWas) {
+                    self.leave_new_chat();
+                }
+            }
+            NewChatAct::Abandon => self.leave_new_chat(),
+            NewChatAct::Start => self.start_chat(),
+        }
+    }
+
+    fn start_chat(&mut self) {
+        if !self.state.new_chat.as_ref().is_some_and(NewChat::can_start) {
+            return;
+        }
+        let host = self.new_chats.host().cloned();
+        let Some(Ok(connection)) = host.map(|host| self.hosts.may_change(&host)) else {
+            return;
+        };
+        if let Some((host, start)) = self.new_chats.start() {
+            let errand = Errand::StartChat(host.clone(), Box::new(start));
+            self.runner.start(self.hosts.run(&host, connection, errand));
+        }
+    }
+
+    fn leave_new_chat(&mut self) {
+        let leaving = self.new_chats.close();
+        self.state.new_chat = None;
+        match leaving {
+            Some(Leaving::ToChat(chat)) => self.open_chat(chat),
+            Some(Leaving::ToWhereItWas) | None => {
+                self.state.sidebar_in_front = self.state.starts_with_list();
+            }
+        }
+    }
+
+    fn stays_with_new_chat(&mut self, chat: &ChatKey) -> bool {
+        if self.new_chats.holds_back(Leaving::ToChat(chat.clone())) {
+            self.state.guide_behind = true;
+            self.state.sidebar_in_front = false;
+            return true;
+        }
+        self.new_chats.close();
+        self.state.new_chat = None;
+        false
+    }
+
+    fn keep_new_chat(&mut self) {
+        self.new_chats.forget(&self.hosts);
+        if let Some(host) = self.new_chats.host().cloned()
+            && let Ok(connection) = self.hosts.may_ask(&host)
+            && let Some((host, look)) = self.new_chats.wants_a_look()
+        {
+            let errand = Errand::LookForNewChat(look);
+            self.runner.start(self.hosts.run(&host, connection, errand));
+        }
+        let may_change = |host: &HostId| self.hosts.may_change(host).is_ok();
+        for (host, tab) in self.new_chats.take_unused(may_change) {
+            match self.hosts.may_change(&host) {
+                Ok(connection) => {
+                    let errand = Errand::Discard(host.clone(), tab);
+                    self.runner.start(self.hosts.run(&host, connection, errand));
+                }
+                Err(_) => self.new_chats.close_later(host, tab),
+            }
+        }
+        for (ticket, time) in self.new_chats.take_waits() {
+            self.runner.start(Work::WaitForNewChat(ticket, time));
+        }
+        if let Some(arrived) = self.new_chats.arrived(&self.hosts) {
+            let guide_behind = self.state.guide_behind;
+            self.state.new_chat = None;
+            self.open_chat(arrived.chat.clone());
+            self.state.guide_behind = guide_behind;
+            if let Some(outbox) = self.outbox(&arrived.chat) {
+                match arrived.first {
+                    Some(message) => outbox.put_in(arrived.text, Some(message)),
+                    None => outbox.write(arrived.text.to_string()),
+                }
+                self.send_next(&arrived.chat);
+            }
+        }
+        self.state.new_chat = self.new_chats.shown(&self.hosts);
     }
 
     fn open_guide(&mut self, to: Option<HostId>) {
@@ -1232,6 +1380,7 @@ impl Desktop {
     fn heard(&mut self, host: &HostId, heard: Heard, was: Option<(ChatKey, relay::ChatStatus)>) {
         match heard {
             Heard::Status(work) => {
+                self.new_chats.host_changed(host);
                 let is_connected = self.hosts.is_connected(host);
                 self.requests.follow_line(host, is_connected);
                 if !is_connected {
@@ -1351,7 +1500,7 @@ impl Desktop {
     }
 
     fn open_chat(&mut self, chat: ChatKey) {
-        if self.hosts.has(chat.host()) {
+        if self.hosts.has(chat.host()) && !self.stays_with_new_chat(&chat) {
             self.notifications.take_back(&NotificationTag::of(&chat));
             self.state.unread.unmark(&chat);
             self.select(chat);
@@ -1451,7 +1600,7 @@ impl Desktop {
     }
 
     fn keep_read(&mut self) {
-        let chat = self.state.selected_chat();
+        let chat = self.state.chat_behind();
         let chat = chat.filter(|chat| self.state.is_looked_at(&chat.key));
         let looking_at = chat.map(|chat| chat.key.clone());
         if let Some(chat) = chat {
@@ -1607,7 +1756,7 @@ impl Desktop {
     }
 
     fn show_chats(&mut self) {
-        let shown = self.state.selected_chat().cloned();
+        let shown = self.state.chat_behind().cloned();
         self.state.chats = merged(
             &self.hosts,
             &self.requests,

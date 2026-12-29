@@ -36,17 +36,28 @@ impl Question {
         cx: &mut App,
         on_yes: impl Fn(&mut Window, &mut App) + Clone + 'static,
     ) {
+        self.ask_either(window, cx, move |is_yes, window, cx| {
+            if is_yes {
+                on_yes(window, cx);
+            }
+        });
+    }
+
+    pub fn ask_either(
+        self,
+        window: &mut Window,
+        cx: &mut App,
+        on_answer: impl Fn(bool, &mut Window, &mut App) + Clone + 'static,
+    ) {
         if !habits(cx).uses_system_panels {
-            return self.ask_ourselves(window, cx, on_yes);
+            return self.ask_ourselves(window, cx, on_answer);
         }
         let answer = panels(cx).ask(&self, window);
         window
             .spawn(cx, async move |cx| {
                 let is_yes = answer.recv().await == Ok(true);
                 cx.update(|window, cx| {
-                    if is_yes {
-                        on_yes(window, cx);
-                    }
+                    on_answer(is_yes, window, cx);
                     window.refresh();
                 })
                 .ok();
@@ -58,10 +69,10 @@ impl Question {
         self,
         window: &mut Window,
         cx: &mut App,
-        on_yes: impl Fn(&mut Window, &mut App) + Clone + 'static,
+        on_answer: impl Fn(bool, &mut Window, &mut App) + Clone + 'static,
     ) {
         window.open_alert_dialog(cx, move |dialog, _, cx| {
-            let on_yes = on_yes.clone();
+            let (on_yes, on_no) = (on_answer.clone(), on_answer.clone());
             let mut buttons = DialogButtonProps::default()
                 .ok_text(self.yes.clone())
                 .cancel_variant(ButtonVariant::Secondary);
@@ -85,7 +96,11 @@ impl Question {
                 .when(self.no.is_some(), |dialog| dialog.confirm())
                 .button_props(buttons)
                 .on_ok(move |_, window, cx| {
-                    on_yes(window, cx);
+                    on_yes(true, window, cx);
+                    true
+                })
+                .on_cancel(move |_, window, cx| {
+                    on_no(false, window, cx);
                     true
                 })
         });

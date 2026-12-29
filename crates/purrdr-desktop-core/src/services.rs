@@ -145,6 +145,7 @@ pub(crate) enum Event {
     Request(RequestNews),
     AbsenceCounted(ToCount),
     MessageIsLate(u64),
+    NewChatWaited(u64),
     LookAgain,
     Finished(HostId, u64, Done),
 }

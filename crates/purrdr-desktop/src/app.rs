@@ -825,6 +825,11 @@ pub fn leave_guide(action: Action, cx: &mut App) {
     });
 }
 
+pub fn new_chat(cx: &mut App) {
+    apply(Action::NewChat, cx);
+    reopen(cx);
+}
+
 pub fn add_host(cx: &mut App) {
     apply(Action::AddHost, cx);
     reopen(cx);

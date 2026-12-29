@@ -311,7 +311,9 @@ impl Render for AddHost {
                 cx,
             )),
             Content::Waiting(host) => waiting_for(host, &words, cx),
-            Content::NothingSelected | Content::Chat(_) => hint(Text::ChooseAChat, &words, cx),
+            Content::NothingSelected | Content::Chat(_) | Content::NewChat(_) => {
+                hint(Text::ChooseAChat, &words, cx)
+            }
             Content::Guide(step) => match step {
                 AddingHost::PasteLink { problem } => self.start(state, *problem, &words, cx),
                 AddingHost::Connecting(way) => {

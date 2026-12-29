@@ -27,6 +27,7 @@ actions!(
 );
 
 const COMPOSER: &str = "Composer > Input";
+const FIRST_MESSAGE: &str = "NewChat > Input";
 const INPUT_METHOD_KEYS: [&str; 16] = [
     "enter",
     "shift-enter",
@@ -79,6 +80,8 @@ pub fn key_bindings(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("end", LatestMessage, Some("(Composer && empty) > Input")),
             KeyBinding::new("tab", NextField, Some(COMPOSER)),
             KeyBinding::new("shift-tab", PreviousField, Some(COMPOSER)),
+            KeyBinding::new("tab", NextField, Some(FIRST_MESSAGE)),
+            KeyBinding::new("shift-tab", PreviousField, Some(FIRST_MESSAGE)),
         ])
         .chain(INPUT_METHOD_KEYS.map(|key| {
             KeyBinding::new(key, KeepComposing, Some("(Composer && composing) > Input"))
@@ -96,6 +99,7 @@ fn terminal_keys(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("ctrl-shift-c", CopyText, Some(TERMINAL)),
             KeyBinding::new("ctrl-shift-v", PasteText, Some(TERMINAL)),
             KeyBinding::new("f11", NoAction, Some(TERMINAL)),
+            KeyBinding::new("ctrl-n", NoAction, Some(TERMINAL)),
         ],
     }
 }

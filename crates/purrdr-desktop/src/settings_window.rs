@@ -184,7 +184,7 @@ impl SettingsWindow {
                 menu.choice(Choice::new(name).checked(is_current).on_choose(choose))
             })
         };
-        let button = pop_up_button("language", label, shown, menu, cx);
+        let button = pop_up_button("language", label, shown, false, menu, cx);
         let check = switch(
             "check-every-day",
             Text::CheckEveryDay,

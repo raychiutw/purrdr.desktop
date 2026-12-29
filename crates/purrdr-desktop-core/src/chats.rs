@@ -44,8 +44,19 @@ impl ChatKey {
         })
     }
 
+    pub(crate) fn of(host: &HostId, chat: &relay::Chat) -> Self {
+        Self {
+            host: host.clone(),
+            tab: chat.tab.as_str().to_owned(),
+        }
+    }
+
     pub(crate) fn names(&self, chat: &relay::Chat) -> bool {
-        chat.tab.as_str() == self.tab
+        self.is_tab(&chat.tab)
+    }
+
+    pub(crate) fn is_tab(&self, tab: &relay::TabId) -> bool {
+        tab.as_str() == self.tab
     }
 }
 
@@ -169,10 +180,7 @@ fn shown(host: &Host, chat: &relay::Chat, status: relay::ChatStatus) -> Chat {
         relay::ChatStatus::Unknown => ChatStatus::Unknown,
     };
     Chat {
-        key: ChatKey {
-            host: host.id.clone(),
-            tab: chat.tab.as_str().to_owned(),
-        },
+        key: ChatKey::of(&host.id, chat),
         name: chat.name.clone(),
         host: host.name.clone(),
         workspace: chat.workspace.clone(),

@@ -113,6 +113,7 @@ pub const TOP_BAR_ICON_HEIGHT: Pixels = px(26.);
 pub const TRAY_PAW: Pixels = px(18.);
 pub const WELCOME_PAW: Pixels = px(104.);
 pub const ABOUT_PAW: Pixels = px(88.);
+pub const CHOICE_ROW_HEIGHT: Pixels = px(38.);
 pub const POP_UP_HEIGHT: Pixels = px(24.);
 pub const POP_UP_CIRCLE: Pixels = px(20.);
 pub const POP_UP_ARROWS: Pixels = px(12.);

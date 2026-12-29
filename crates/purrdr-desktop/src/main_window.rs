@@ -3,7 +3,9 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
-use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
+};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     Anchor, AnyElement, App, Context, Div, Entity, FontWeight, Pixels, Role, SharedString, Window,
@@ -19,12 +21,13 @@ use crate::app;
 use crate::arrangement::Arrangement;
 use crate::chat_list::ChatList;
 use crate::commands::{
-    AddHost as AddHostAction, Chats, InFront, Now, OpenHosts, Opens, ToggleSidebar, View,
+    Chats, InFront, NewChat as NewChatAction, Now, OpenHosts, Opens, ToggleSidebar, View,
     WindowMenuItem, window_menu,
 };
 use crate::controls::{tool_button, tool_group};
 use crate::conversation_view::ConversationView;
 use crate::layout;
+use crate::new_chat_view::{NewChatView, ask_before_leaving};
 use crate::new_version::{new_version, tell_failure, tell_up_to_date};
 use crate::parts::{Words, labelled, over_the_top, title_bar, title_bar_button};
 use crate::system::{habits, running};
@@ -37,6 +40,9 @@ pub struct MainWindow {
     chats: Entity<ChatList>,
     content: Entity<AddHost>,
     conversation: Entity<ConversationView>,
+    new_chat: Entity<NewChatView>,
+    is_new_chat: bool,
+    asks_before_leaving: bool,
     guides: bool,
     asks: bool,
     terminal: Entity<TerminalView>,
@@ -52,12 +58,14 @@ impl MainWindow {
         chats.update(cx, |chats, cx| chats.focus(window, cx));
         let content = cx.new(|cx| AddHost::new(desktop.clone(), window, cx));
         let conversation = cx.new(|cx| ConversationView::new(desktop.clone(), window, cx));
+        let new_chat = cx.new(|cx| NewChatView::new(desktop.clone(), window, cx));
         let terminal = cx.new(|cx| TerminalView::new(desktop.clone(), window, cx));
         let in_terminal = desktop.read(cx).state().terminal().is_some();
         if in_terminal {
             terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
         }
         let guides = matches!(desktop.read(cx).state().content(), Content::Guide(_));
+        let is_new_chat = desktop.read(cx).state().new_chat().is_some();
         let asks = asks(&desktop, cx);
         if asks {
             let question = content.read(cx).question().clone();
@@ -95,12 +103,16 @@ impl MainWindow {
         window.on_window_should_close(cx, app::may_close_main);
         app::looked_at(window, cx);
         cx.defer_in(window, Self::version_checked);
+        cx.defer_in(window, Self::leaving_new_chat);
         Self {
             desktop,
             columns,
             chats,
             content,
             conversation,
+            new_chat,
+            is_new_chat,
+            asks_before_leaving: false,
             guides,
             asks,
             terminal,
@@ -146,6 +158,7 @@ impl MainWindow {
             self.chats.update(cx, |chats, cx| chats.focus(window, cx));
         }
         self.version_checked(window, cx);
+        self.leaving_new_chat(window, cx);
         self.question_changed(&desktop, window, cx);
         let state = desktop.read(cx).state();
         let in_terminal = state.terminal().is_some();
@@ -163,7 +176,21 @@ impl MainWindow {
                 self.focus_chat(window, cx);
             }
         }
+        let is_new_chat = desktop.read(cx).state().new_chat().is_some();
+        if std::mem::replace(&mut self.is_new_chat, is_new_chat) && !is_new_chat && !guides {
+            self.focus_chat(window, cx);
+        }
         cx.notify();
+    }
+
+    fn leaving_new_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let state = self.desktop.read(cx).state();
+        let words = Words(state.language);
+        let asks = state.new_chat().is_some_and(|it| it.asks_before_leaving);
+        if asks && !std::mem::replace(&mut self.asks_before_leaving, asks) {
+            ask_before_leaving(words, window, cx);
+        }
+        self.asks_before_leaving = asks;
     }
 
     fn version_checked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -242,14 +269,15 @@ impl MainWindow {
         if !panes.sidebar {
             return start.child(toggle);
         }
-        let add_host = title_bar_button(
-            "add-host-from-sidebar",
+        let new_chat = title_bar_button(
+            "new-chat-from-sidebar",
             IconName::Plus,
-            words.get(Text::AddHost),
+            words.get(Text::NewChat),
             cx,
         )
-        .tooltip_with_action(words.get(Text::AddHost), &AddHostAction, None)
-        .on_click(|_, window, cx| window.dispatch_action(Box::new(AddHostAction), cx));
+        .disabled(state.hosts.is_empty())
+        .tooltip_with_action(words.get(Text::NewChat), &NewChatAction, None)
+        .on_click(|_, window, cx| window.dispatch_action(Box::new(NewChatAction), cx));
         let hosts = habits(cx).has_hosts_button.then(|| {
             title_bar_button("hosts", MoreIcons::Monitor, words.get(Text::Hosts), cx)
                 .tooltip(words.get(Text::Hosts))
@@ -258,7 +286,7 @@ impl MainWindow {
         let tools = h_flex()
             .flex_none()
             .when(habits(cx).mac_look, |tools| tools.gap(layout::GAP))
-            .child(tool_group(hosts.into_iter().chain([add_host]), cx))
+            .child(tool_group(hosts.into_iter().chain([new_chat]), cx))
             .child(toggle);
         let bar = h_flex().justify_between().child(start).child(tools);
         if panes.content {
@@ -295,6 +323,7 @@ impl Render for MainWindow {
         let content = match state.content() {
             Content::Chat(_) if in_terminal => self.terminal.clone().into_any_element(),
             Content::Chat(_) => self.conversation.clone().into_any_element(),
+            Content::NewChat(_) => self.new_chat.clone().into_any_element(),
             _ => self.content.clone().into_any_element(),
         };
         let body = match state.panes(columns) {

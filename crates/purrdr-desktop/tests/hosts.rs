@@ -159,7 +159,7 @@ fn a_narrow_window_brings_the_guide_to_the_front(cx: &mut TestAppContext) {
     let main = screen.main;
     screen.resize(500.);
     screen.click(main, "toggle-sidebar");
-    screen.click(main, "add-host-from-sidebar");
+    screen.press(ADD_HOST);
     assert!(screen.shows(main, "purrdr pair --computer"));
 }
 

@@ -212,21 +212,25 @@ impl Outbox {
         if text.is_empty() {
             return;
         }
-        self.last_id += 1;
-        self.entries.push(Entry {
-            shown: Outgoing {
-                id: OutgoingId(self.last_id),
-                text: text.into(),
-                status: OutgoingStatus::Sending,
-            },
-            message: None,
-            is_written: false,
-            was_left: false,
-        });
+        self.put_in(text.into(), None);
         self.draft = Arc::default();
         if self.stopping != Stopping::Asking {
             self.stopping = Stopping::Ready;
         }
+    }
+
+    pub fn put_in(&mut self, text: Arc<str>, message: Option<OutgoingMessage>) {
+        self.last_id += 1;
+        self.entries.push(Entry {
+            shown: Outgoing {
+                id: OutgoingId(self.last_id),
+                text,
+                status: OutgoingStatus::Sending,
+            },
+            message,
+            is_written: false,
+            was_left: false,
+        });
     }
 
     pub fn send_again(&mut self, id: OutgoingId) {

@@ -9,6 +9,7 @@ mod requests;
 mod secrets;
 mod ssh;
 mod terminal;
+mod workspaces;
 
 pub use agent::FakeAgent;
 pub use computer::{Computer, Timers};
@@ -26,3 +27,4 @@ pub use requests::{
 pub use secrets::MemorySecrets;
 pub use ssh::{HostKey, HostsOverSsh};
 pub use terminal::FakeTerminal;
+pub use workspaces::{herdr_error, may_have_reached_herdr};

@@ -18,6 +18,7 @@ mod login_item;
 mod markdown;
 mod message;
 mod message_start;
+mod new_chat;
 mod new_version;
 mod notifications;
 mod only_one;
@@ -46,7 +47,7 @@ mod unread;
 mod watch;
 mod window;
 
-pub use purrdr_relay_client::TerminalSize;
+pub use purrdr_relay_client::{AgentKind, TerminalSize, WorkspaceId};
 
 pub use away::Away;
 pub use backup::{MethodTrouble, Pause};
@@ -64,6 +65,10 @@ pub use language::{Language, LanguageChoice};
 pub use login_item::LoginItemStatus;
 pub use message::{
     Code, Notice, Row, RowContent, RowId, StepResult, Steps, ToolStep, UserSaid, images,
+};
+pub use new_chat::{
+    AgentChoice, Barrier, HostChoice, NewChat, NewChatAct, NewChatStage, NotStarted,
+    WorkspaceChoice,
 };
 pub use new_version::{CheckFailure, NewVersion, VersionCheck};
 pub use notifications::{

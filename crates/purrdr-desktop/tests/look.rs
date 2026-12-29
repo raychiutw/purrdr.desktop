@@ -70,8 +70,8 @@ fn chats_can_still_be_reached_over_the_material(cx: &mut TestAppContext) {
     let mut screen = open(System::Mac, cx);
     let main = screen.main;
     screen.click(main, "search-chats");
-    screen.click(main, "add-host-from-sidebar");
-    assert!(screen.shows(main, "Paste Link"));
+    screen.click(main, "new-chat-from-sidebar");
+    assert!(screen.has(main, "start-chat"));
 }
 
 #[gpui_kit::test]
@@ -86,7 +86,7 @@ fn a_mac_sets_its_tool_bar_buttons_apart(cx: &mut TestAppContext) {
     let mut screen = open(System::Mac, cx);
     let main = screen.main;
     assert!(!screen.has(main, "hosts"));
-    let (_, add_end) = sides(&mut screen, "add-host-from-sidebar");
+    let (_, add_end) = sides(&mut screen, "new-chat-from-sidebar");
     let (toggle_start, _) = sides(&mut screen, "toggle-sidebar");
     assert!(toggle_start - add_end >= 8.);
     assert_eq!(
@@ -116,7 +116,7 @@ fn other_systems_keep_an_opaque_search_field(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn other_systems_keep_their_tool_bar_together(cx: &mut TestAppContext) {
     let mut screen = open(System::Linux, cx);
-    let (_, add_end) = sides(&mut screen, "add-host-from-sidebar");
+    let (_, add_end) = sides(&mut screen, "new-chat-from-sidebar");
     let (toggle_start, _) = sides(&mut screen, "toggle-sidebar");
     assert_eq!(add_end, toggle_start);
 }

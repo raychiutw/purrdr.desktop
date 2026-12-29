@@ -29,6 +29,7 @@ mod login_item_note;
 mod main_window;
 mod material;
 mod menu;
+mod new_chat_view;
 mod new_version;
 mod notifications_page;
 mod notifier;

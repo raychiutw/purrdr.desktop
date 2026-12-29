@@ -9,7 +9,8 @@ use support::{Screen, open_hosts_page};
 const NO_CHATS: &str = "Your chats will appear here after you add a host";
 const WELCOME: &str = "Watch Your Agents Work from Your Computer";
 
-const NO_CHAT_ITEMS: [&str; 9] = [
+const NO_CHAT_ITEMS: [&str; 10] = [
+    "New Chat",
     "Copy",
     "Search Chats",
     "Next Chat",
@@ -49,13 +50,13 @@ fn sidebar_buttons_sit_at_its_top_right(cx: &mut TestAppContext) {
     let mut screen = Screen::open(cx);
     let main = screen.main;
     screen.resize(1080.);
-    let add_host = screen.find(main, "add-host-from-sidebar");
+    let new_chat = screen.find(main, "new-chat-from-sidebar");
     let toggle = screen.find(main, "toggle-sidebar").bounds();
-    assert_eq!(add_host.label(), Some("Add Host"));
-    assert_ne!(add_host.disabled(), Some(true));
-    let add_host = add_host.bounds();
-    assert_eq!(add_host.origin.y, toggle.origin.y);
-    assert!(add_host.right() <= toggle.left());
+    assert_eq!(new_chat.label(), Some("New Chat"));
+    assert_eq!(new_chat.disabled(), Some(true));
+    let new_chat = new_chat.bounds();
+    assert_eq!(new_chat.origin.y, toggle.origin.y);
+    assert!(new_chat.right() <= toggle.left());
     assert!((270. ..=290.).contains(&toggle.right().as_f32()));
     assert!(toggle.bottom().as_f32() < 60.);
 }
@@ -66,7 +67,7 @@ fn a_mac_has_no_hosts_button_and_opens_them_in_settings(cx: &mut TestAppContext)
     let main = screen.main;
     screen.resize(1080.);
     assert!(!screen.has(main, "hosts"));
-    assert!(screen.has(main, "add-host-from-sidebar"));
+    assert!(screen.has(main, "new-chat-from-sidebar"));
     let settings = open_hosts_page(&mut screen);
     assert!(screen.shows(settings, "No hosts yet."));
 }
@@ -77,9 +78,9 @@ fn other_systems_keep_the_hosts_button_beside_the_one_that_adds(cx: &mut TestApp
     let main = screen.main;
     screen.resize(1080.);
     let hosts = screen.find(main, "hosts").bounds();
-    let add_host = screen.find(main, "add-host-from-sidebar").bounds();
-    assert_eq!(hosts.origin.y, add_host.origin.y);
-    assert!(hosts.right() <= add_host.left());
+    let new_chat = screen.find(main, "new-chat-from-sidebar").bounds();
+    assert_eq!(hosts.origin.y, new_chat.origin.y);
+    assert!(hosts.right() <= new_chat.left());
     screen.click(main, "hosts");
     let settings = screen.other_window().expect("設定視窗已開啟");
     assert!(screen.shows(settings, "No hosts yet."));
@@ -188,6 +189,7 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
     assert_eq!(
         turned_off(&mut screen),
         [
+            "New Chat",
             "Copy",
             "Enter Full Screen",
             "Search Chats",
@@ -209,6 +211,7 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
     assert_eq!(
         turned_off(&mut screen),
         [
+            "New Chat",
             "Close Window",
             "Copy",
             "Hide Sidebar",

@@ -62,6 +62,7 @@ const MAC_KEYS: &[&str] = &[
     "cmd-f: SearchChats",
     "cmd-h: HidePurrdr",
     "cmd-m: Minimize",
+    "cmd-n: NewChat",
     "cmd-q: Quit",
     "cmd-shift-j: NextNeedingYou",
     "cmd-shift-n: AddHost",
@@ -72,6 +73,8 @@ const MAC_KEYS: &[&str] = &[
 const OTHER_KEYS: &[&str] = &[
     "alt-f4: CloseWindow",
     "ctrl-,: OpenSettings",
+    "ctrl-n: NewChat",
+    "ctrl-n: NoAction in Terminal",
     "ctrl-shift-b: ToggleSidebar",
     "ctrl-shift-c: CopyText in Terminal",
     "ctrl-shift-f: SearchChats",
@@ -119,9 +122,11 @@ const SHARED_KEYS: &[&str] = &[
     "shift-f10: NoAction in Terminal",
     "shift-tab: NoAction in Terminal",
     "shift-tab: PreviousField in Composer > Input",
+    "shift-tab: PreviousField in NewChat > Input",
     "shift-tab: KeepComposing in Composer && composing > Input",
     "tab: NoAction in Terminal",
     "tab: NextField in Composer > Input",
+    "tab: NextField in NewChat > Input",
     "tab: KeepComposing in Composer && composing > Input",
     "up: ChatUp in Chats",
     "up: ChatUp in Chats > Input",
@@ -315,19 +320,20 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
     ];
     assert_eq!(
         off(NO_CHATS, InFront::Main, true),
-        [&["Search Chats"][..], &in_chats].concat()
+        [&["New Chat", "Search Chats"][..], &in_chats].concat()
     );
     assert_eq!(
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Main, true),
-        [""; 0]
+        ["New Chat"]
     );
     assert_eq!(
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Main, false),
-        ["Copy"]
+        ["New Chat", "Copy"]
     );
     assert_eq!(
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Settings, true),
         [
+            "New Chat",
             "Enter Full Screen",
             "Search Chats",
             "Next Chat",
@@ -344,6 +350,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
     assert_eq!(
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Nothing, false),
         [
+            "New Chat",
             "Close Window",
             "Copy",
             "Hide Sidebar",
@@ -395,6 +402,7 @@ fn the_window_menu_knows_what_can_be_done() {
     assert_eq!(
         shown(NO_CHATS),
         [
+            "New Chat = purrdr::NewChat off",
             "Add Host… = purrdr::AddHost",
             "-",
             "Search Chats = purrdr::SearchChats off",
@@ -420,7 +428,7 @@ fn the_window_menu_knows_what_can_be_done() {
         ]
     );
     assert_eq!(
-        shown(PINNED_AND_MUTED_IN_TERMINAL)[2..11],
+        shown(PINNED_AND_MUTED_IN_TERMINAL)[3..12],
         [
             "Search Chats = purrdr::SearchChats",
             "Next Chat That Needs You = purrdr::NextNeedingYou",
@@ -543,6 +551,8 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "-",
             "Quit Purrdr = purrdr::Quit",
             "# File",
+            "New Chat = purrdr::NewChat",
+            "-",
             "Add Host… = purrdr::AddHost",
             "-",
             "Close Window = purrdr::CloseWindow",
@@ -594,6 +604,7 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
 fn the_window_menu_offers_what_can_be_done_now(cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(System::Linux, cx);
     let shown = [
+        ("New Chat", false),
         ("Add Host…", true),
         ("Search Chats", false),
         ("Next Chat That Needs You", false),
@@ -620,7 +631,7 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     let works = |screen: &mut Screen| {
         let items = window_menu(screen).into_iter();
         let works = items.filter_map(|(name, works)| works.then_some(name));
-        works.skip(1).take(7).collect::<Vec<_>>()
+        works.skip(2).take(7).collect::<Vec<_>>()
     };
     assert_eq!(
         works(&mut screen),
@@ -678,7 +689,7 @@ fn a_chat_can_be_muted_with_the_keyboard(cx: &mut TestAppContext) {
         }
     }
     strike(&mut screen, "enter");
-    screen.press("down down down down down down down enter");
+    screen.press("down down down down down down down down enter");
     assert!(screen.shows(main, "Refund retries, Idle, Muted, Studio Mac"));
 }
 

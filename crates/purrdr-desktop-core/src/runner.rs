@@ -2,7 +2,7 @@ use std::mem;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use purrdr_relay_client::{Chat, Connection, Delivery, OutgoingMessage, StopReport};
+use purrdr_relay_client::{Chat, Connection, Delivery, NewTab, OutgoingMessage, StopReport};
 use tokio::sync::{mpsc, watch};
 use tokio::time::{sleep, timeout};
 
@@ -10,6 +10,7 @@ use crate::absences::ToCount;
 use crate::adding::{KnownMethod, ToAdd};
 use crate::cause::Cause;
 use crate::connections::SignInKey;
+use crate::new_chat::{Looked, Started, ToLook, ToStart};
 use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Clock, Event, Reporter};
 use crate::terminal_session::Attachment;
@@ -34,6 +35,7 @@ pub(crate) enum Work {
     Later(Duration, RequestNews),
     CountAbsence(ToCount, Held),
     WaitForMessage(u64),
+    WaitForNewChat(u64, Duration),
     LookAgain(Duration),
 }
 
@@ -48,12 +50,19 @@ pub(crate) enum Errand {
     Send(ChatKey, OutgoingId, OutgoingMessage),
     Stop(ChatKey, Chat),
     Answer(ToAnswer),
+    LookForNewChat(ToLook),
+    StartChat(HostId, Box<ToStart>),
+    Discard(HostId, NewTab),
 }
 
 pub(crate) enum Done {
     Sent(ChatKey, OutgoingId, Result<Delivery, Cause>),
     Stopped(ChatKey, Result<StopReport, Cause>),
     Answered(Answered),
+    LookedForNewChat(Looked),
+    ChatStarted(HostId, Box<Started>),
+    NotDiscarded(HostId, NewTab),
+    Discarded,
 }
 
 pub(crate) struct Hold(watch::Sender<()>);
@@ -63,7 +72,7 @@ pub(crate) struct Held(watch::Receiver<()>);
 pub(crate) struct Runner {
     services: Services,
     reporter: Reporter,
-    adding: (mpsc::Sender<()>, mpsc::Receiver<()>),
+    under_way: (mpsc::Sender<()>, mpsc::Receiver<()>),
 }
 
 impl Runner {
@@ -71,12 +80,12 @@ impl Runner {
         Self {
             services,
             reporter,
-            adding: mpsc::channel(1),
+            under_way: mpsc::channel(1),
         }
     }
 
-    pub fn adding_ends(&mut self) -> impl Future<Output = ()> + use<> {
-        let (under_way, mut ended) = mem::replace(&mut self.adding, mpsc::channel(1));
+    pub fn changes_end(&mut self) -> impl Future<Output = ()> + use<> {
+        let (under_way, mut ended) = mem::replace(&mut self.under_way, mpsc::channel(1));
         drop(under_way);
         async move {
             ended.recv().await;
@@ -95,10 +104,19 @@ impl Runner {
         let reporter = self.reporter.clone();
         match work {
             Work::Watch(to_watch, held) => self.spawn(held.run(reach.watch(to_watch, reporter))),
-            Work::Errand(errand, held) => self.spawn(held.run(errand.run(reporter))),
+            Work::Errand(errand, held) => {
+                let under_way = errand
+                    .errand
+                    .leaves_something()
+                    .then(|| self.under_way.0.clone());
+                self.spawn(async move {
+                    held.run(errand.run(reporter)).await;
+                    drop(under_way);
+                });
+            }
             Work::Remove(key) => self.spawn(reach.remove(key, reporter)),
             Work::Add(to_add, known) => {
-                let under_way = self.adding.0.clone();
+                let under_way = self.under_way.0.clone();
                 self.spawn(async move {
                     reach.add(to_add, known, reporter).await;
                     drop(under_way);
@@ -128,6 +146,10 @@ impl Runner {
             Work::WaitForMessage(number) => self.spawn(async move {
                 sleep(LONGEST_MESSAGE_WAIT).await;
                 reporter.report(Event::MessageIsLate(number));
+            }),
+            Work::WaitForNewChat(ticket, time) => self.spawn(async move {
+                sleep(time).await;
+                reporter.report(Event::NewChatWaited(ticket));
             }),
             Work::LookAgain(after) => self.spawn(async move {
                 sleep(after).await;
@@ -163,6 +185,10 @@ impl HostErrand {
 }
 
 impl Errand {
+    fn leaves_something(&self) -> bool {
+        matches!(self, Self::StartChat(..) | Self::Discard(..))
+    }
+
     async fn run(self, connection: Arc<Connection>) -> Done {
         match self {
             Self::Send(chat, id, message) => {
@@ -174,6 +200,14 @@ impl Errand {
                 Done::Stopped(chat, result)
             }
             Self::Answer(answer) => Done::Answered(answer.send(&connection).await),
+            Self::LookForNewChat(look) => Done::LookedForNewChat(look.run(&connection).await),
+            Self::StartChat(host, start) => {
+                Done::ChatStarted(host, Box::new(start.run(&connection).await))
+            }
+            Self::Discard(host, tab) => match connection.discard(&tab).await {
+                Ok(_) => Done::Discarded,
+                Err(_) => Done::NotDiscarded(host, tab),
+            },
         }
     }
 }

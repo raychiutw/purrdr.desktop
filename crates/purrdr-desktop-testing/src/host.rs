@@ -25,6 +25,7 @@ use crate::conversation::{Conversations, FakeMessage, Reading};
 use crate::direct::{DirectLine, HostHere};
 use crate::https::Doors;
 use crate::ssh::HostsOverSsh;
+use crate::workspaces::{Built, HOME, agents};
 use crate::{FakeAgent, FakeRequests, FakeTerminal};
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
@@ -121,8 +122,10 @@ pub(crate) struct Records {
     pub device_name: Option<String>,
     pub tokens: Vec<String>,
     approved: usize,
-    herdr: Herdr,
-    chats: Vec<FakeChat>,
+    pub herdr: Herdr,
+    pub version: &'static str,
+    pub chats: Vec<FakeChat>,
+    pub built: Built,
     conversations: Conversations,
     reads_conversations: bool,
     reading_now: usize,
@@ -221,7 +224,9 @@ impl FakeHost {
                 tokens: Vec::new(),
                 approved: 0,
                 herdr: Herdr::Running,
+                version: "0.30.0",
                 chats: Vec::new(),
+                built: Built::default(),
                 conversations: Conversations::default(),
                 reads_conversations: true,
                 reading_now: 0,
@@ -348,6 +353,14 @@ impl FakeHost {
 
     pub fn refuses(&self, asked: &'static str, code: &'static str) {
         self.records().refusals.push((asked, code));
+    }
+
+    pub fn is_version(&self, version: &'static str) {
+        self.records().version = version;
+    }
+
+    pub(crate) fn tells_what_changed(&self) {
+        self.0.changed.send_replace(());
     }
 
     pub fn goes_offline(&self) {
@@ -551,6 +564,10 @@ impl FakeHost {
                         let answers = answers.or_else(|| self.terminal().answer(&asked));
                         let answers = answers.or_else(|| self.agent_requests().answer(&asked));
                         let answers = answers.or_else(|| self.agent().answer(&asked));
+                        let answers = answers.or_else(|| self.builds(&asked));
+                        if self.is_cut_off_after(&asked) {
+                            return None;
+                        }
                         answers.unwrap_or_else(|| vec![self.answer(&asked, token, &mut readings)])
                     }
                     None => vec![],
@@ -615,9 +632,10 @@ impl FakeHost {
             "conversation.close" => json!({"type": "conversation.close.result"}),
             "hello" => {
                 let mut welcome = json!({
-                    "type": "welcome", "protocol_version": 1, "host_service_version": "0.30.0",
+                    "type": "welcome", "protocol_version": 1, "host_service_version": records.version,
                     "read_only": self.terminal().reads_only(), "features": features,
                     "herdr": {"version": "0.9.5", "protocol": 1, "capabilities": []},
+                    "home_directory": HOME,
                 });
                 if let Some(service) = &records.service {
                     welcome["host_id"] = service.as_str().into();
@@ -651,44 +669,6 @@ impl FakeHost {
 
 fn conversation(tab: &str) -> String {
     format!("{tab}-conversation")
-}
-
-fn agents(records: &Records) -> Value {
-    let state = match records.herdr {
-        Herdr::Running => None,
-        Herdr::NotInstalled => Some("not_installed"),
-        Herdr::NotRunning => Some("not_running"),
-    };
-    if let Some(state) = state {
-        return json!({
-            "type": "error", "code": "herdr_unavailable", "message": "?", "herdr_state": state,
-        });
-    }
-    let chats = &records.chats;
-    let workspaces: Vec<Value> = chats
-        .iter()
-        .map(|chat| json!({"workspace_id": chat.workspace, "label": chat.workspace}))
-        .collect();
-    let tabs: Vec<Value> = chats
-        .iter()
-        .map(|chat| json!({"tab_id": chat.tab, "workspace_id": chat.workspace, "label": chat.name}))
-        .collect();
-    let agents: Vec<Value> = chats
-        .iter()
-        .map(|chat| {
-            json!({
-                "pane_id": chat.pane, "workspace_id": chat.workspace, "tab_id": chat.tab,
-                "status": chat.status, "agent": chat.agent,
-                "session": {
-                    "source": format!("herdr:{}", chat.agent), "agent": chat.agent,
-                    "kind": "id", "value": chat.conversation,
-                },
-            })
-        })
-        .collect();
-    json!({
-        "type": "agents.list.result", "workspaces": workspaces, "tabs": tabs, "agents": agents,
-    })
 }
 
 fn preview(chats: &[FakeChat], entry: &Value) -> Option<Value> {

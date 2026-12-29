@@ -2319,4 +2319,176 @@ texts! {
         en: "It may or may not have stopped. Check the conversation.",
         zh_hant: "不確定有沒有停下來，先看一下對話。",
     }
+    NewChat {
+        en: "New Chat",
+        zh_hant: "新增聊天",
+    }
+    OpensATab {
+        en: "A new tab opens in this workspace.",
+        zh_hant: "會在這個 Workspace 裡新增一個 Tab。",
+    }
+    FirstMessage {
+        en: "First Message (Optional)",
+        zh_hant: "第一則訊息（選填）",
+    }
+    FirstMessageHint {
+        en: "What should the agent do?",
+        zh_hant: "要 Agent 做什麼？",
+    }
+    StartChat {
+        en: "Start",
+        zh_hant: "開始",
+    }
+    StartingChat {
+        en: "Starting…",
+        zh_hant: "正在開始…",
+    }
+    Loading {
+        en: "Loading…",
+        zh_hant: "正在讀取…",
+    }
+    NoneToChoose {
+        en: "None",
+        zh_hant: "沒有",
+    }
+    OnlyWatching {
+        en: "Can only watch",
+        zh_hant: "只能看",
+    }
+    NeedsUpdate {
+        en: "Needs an update",
+        zh_hant: "需要更新",
+    }
+    HerdrNotReady {
+        en: "herdr isn't running",
+        zh_hant: "herdr 沒有執行",
+    }
+    Offline {
+        en: "Offline",
+        zh_hant: "離線",
+    }
+    NewChatOnlyWatching {
+        en: "This Computer Can Only Watch {name}",
+        zh_hant: "這台電腦在 {name} 只能看，不能新增聊天",
+    }
+    PairAgainToStart {
+        en: "To start chats, pair again on {name} without choosing read-only, or choose another host.",
+        zh_hant: "要改成可以操作，請在 {name} 重新配對，不要選唯讀；或改選別台主機。",
+    }
+    UpdateToStartChat {
+        en: "Update the Host Service to Start Chats from Here",
+        zh_hant: "更新主機服務後，才能從這裡新增聊天",
+    }
+    RunToUpdate {
+        en: "Run this command on {name}. You can start chats when the update finishes:",
+        zh_hant: "在 {name} 執行這個指令，更新完成後就能使用：",
+    }
+    NewChatOffline {
+        en: "You can start a chat when the host is back online, or choose another host.",
+        zh_hant: "主機恢復連線後就能新增聊天，也可以改選別台主機。",
+    }
+    HerdrNotAnswering {
+        en: "herdr Isn't Responding on {name}",
+        zh_hant: "{name} 的 herdr 沒有回應",
+    }
+    NewChatHerdr {
+        en: "Make sure herdr is installed and open on the host. You can then start a chat.",
+        zh_hant: "請確認主機已安裝並開啟 herdr，之後就能新增聊天。",
+    }
+    NewChatUnreadable {
+        en: "Couldn't Load Agents and Workspaces",
+        zh_hant: "沒有讀到 Agent 和 Workspace",
+    }
+    NewChatUnreadableTold {
+        en: "{name} didn't answer. Your message is kept.",
+        zh_hant: "{name} 沒有回應。你寫的內容還在。",
+    }
+    NoAgents {
+        en: "No Agents on {name}",
+        zh_hant: "{name} 沒有可以用的 Agent",
+    }
+    NoAgentsTold {
+        en: "Install an agent on the host, such as Claude Code, then try again.",
+        zh_hant: "請先在主機安裝 Agent，例如 Claude Code，再試一次。",
+    }
+    NoWorkspaces {
+        en: "No Workspaces on {name}",
+        zh_hant: "{name} 還沒有 Workspace",
+    }
+    NoWorkspacesTold {
+        en: "Open a workspace in herdr on the host, then try again.",
+        zh_hant: "請先在主機的 herdr 開一個 Workspace，再試一次。",
+    }
+    ChatNotStarted {
+        en: "The Chat Didn't Start",
+        zh_hant: "沒有開始",
+    }
+    MayHaveStarted {
+        en: "The Chat May or May Not Have Started",
+        zh_hant: "不確定有沒有開始",
+    }
+    MayHaveStartedTold {
+        en: "The connection dropped before the host answered. Reading your chats again. You can't start another until that's done.",
+        zh_hant: "連線在主機回覆前中斷了。正在重新讀取聊天列表，讀完之前不能再開始一次。",
+    }
+    NotStartedOffline {
+        en: "{host} went offline. Try again when it's back online.",
+        zh_hant: "{host} 離線了。恢復連線後再試一次。",
+    }
+    NotStartedTooOld {
+        en: "Update Purrdr on {host}, then try again.",
+        zh_hant: "請更新 {host} 上的 Purrdr，再試一次。",
+    }
+    NotStartedHerdr {
+        en: "herdr on {host} didn't answer. Make sure it's running, then try again.",
+        zh_hant: "{host} 的 herdr 沒有回應。請確認它正在執行，再試一次。",
+    }
+    NotStartedHerdrTooOld {
+        en: "Update herdr on {host}, then try again.",
+        zh_hant: "請更新 {host} 上的 herdr，再試一次。",
+    }
+    NotStartedNoWorkspace {
+        en: "That workspace was closed. Choose another one, then try again.",
+        zh_hant: "那個 Workspace 已經關閉。請改選別的，再試一次。",
+    }
+    NotStartedUnsupported {
+        en: "{agent} can't be started from here. Choose another agent.",
+        zh_hant: "不能從這裡啟動 {agent}。請改選別的 Agent。",
+    }
+    NotStartedRefused {
+        en: "{agent} didn't start on {host}. Make sure it's installed, then try again.",
+        zh_hant: "{agent} 沒有在 {host} 上啟動。請確認已經安裝，再試一次。",
+    }
+    NotStartedInUse {
+        en: "The new tab is already in use. Try again to open another one.",
+        zh_hant: "新開的 Tab 已經有別的程式在用。再試一次會開另一個。",
+    }
+    NotStartedNotFound {
+        en: "The chat isn't on {host}, so you can start it again.",
+        zh_hant: "{host} 上沒有這個聊天，可以再開始一次。",
+    }
+    NotStartedLeftATab {
+        en: "The chat isn't on {host}, but there's a new tab in {workspace} that may be empty. You can start the chat again.",
+        zh_hant: "{host} 上沒有這個聊天，但 {workspace} 多了一個 Tab，可能是空的。可以再開始一次。",
+    }
+    NotStartedUnknown {
+        en: "Something went wrong on {host}. Try again.",
+        zh_hant: "{host} 發生問題。請再試一次。",
+    }
+    DiscardNewChat {
+        en: "Discard This New Chat?",
+        zh_hant: "要放棄這個新聊天嗎？",
+    }
+    DiscardNewChatTold {
+        en: "What you've filled in won't be kept.",
+        zh_hant: "填好的內容不會保留。",
+    }
+    Discard {
+        en: "Discard",
+        zh_hant: "放棄",
+    }
+    KeepEditing {
+        en: "Keep Editing",
+        zh_hant: "繼續編輯",
+    }
 }
