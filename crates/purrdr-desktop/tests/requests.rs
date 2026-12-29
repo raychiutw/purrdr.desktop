@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 use purrdr_desktop::request_input;
 use purrdr_desktop_testing::{
-    FakeChat, FakeReply, FakeRequests, approval, questions, screen_approval,
+    FakeChat, FakeReply, FakeRequests, REQUEST_FEATURES, approval, questions, screen_approval,
 };
 use serde_json::{Value, json};
 use support::{Screen, add_host, strike, type_text};
@@ -397,18 +397,103 @@ fn an_answer_can_be_composed_and_enter_sends_it_only_when_confirmed(cx: &mut Tes
     assert_eq!(answer["answers"], json!([{"text": "貓咪"}]));
 }
 
+fn judged(mut request: Value, completeness: Option<&str>) -> Value {
+    request["permission"]["completeness"] = completeness.into();
+    request
+}
+
 #[gpui_kit::test]
 fn an_action_you_cannot_see_all_of_points_to_the_terminal(cx: &mut TestAppContext) {
     let cut = format!("{}…", "x".repeat(2000));
-    let mut screen = asked(cx, command("a", &cut));
-    assert!(!shows(&mut screen, "Allow Once"));
-    assert!(shows(&mut screen, "Deny"));
-    assert!(shows(&mut screen, "Deny with Note…"));
+    let mut screen = asked(cx, judged(command("a", &cut), Some("truncated")));
+    assert!(!shows(&mut screen, ALLOW));
+    assert!(shows(&mut screen, "There's more that isn't shown"));
+    let why = "The host only sent part of this, so you can't allow it here. See all of it in the terminal before you decide.";
+    let places =
+        [why, "Open Terminal", DENY, DENY_WITH_NOTE].map(|label| screen.look_up(label).bounds());
+    assert!(places[0].bottom() <= places[1].top(), "{places:?}");
+    assert!(places[1].right() <= places[2].left(), "{places:?}");
+    assert!(places[2].right() <= places[3].left(), "{places:?}");
+    focus_on(&mut screen, "Open Terminal");
+    strike(&mut screen, "enter");
+    assert!(screen.computer.host.terminal().is_open());
+}
+
+#[gpui_kit::test]
+fn each_reason_an_action_is_not_all_shown_is_told(cx: &mut TestAppContext) {
+    let mut screen = with_chats(cx);
+    let content = json!({"content": ["echo 1", "… +12 lines"]});
+    let one_line = json!({"content": ["echo 1", "… +1 line"]});
+    let cases = [
+        (
+            judged(from_screen(&content), Some("truncated")),
+            "The agent collapsed 12 lines, so they can't be shown here.",
+        ),
+        (
+            judged(from_screen(&one_line), Some("truncated")),
+            "The agent collapsed part of this, so it can't be shown here.",
+        ),
+        (
+            judged(command("a", "ls"), Some("offscreen")),
+            "Part of this is outside the agent's screen, so it can't be shown here.",
+        ),
+        (
+            judged(command("a", "ls"), Some("missing")),
+            "The host couldn't read what this request is for.",
+        ),
+        (
+            judged(command("a", "ls"), None),
+            "The host doesn't recognize this kind of request, so it can't tell whether everything is shown.",
+        ),
+    ];
+    for (request, why) in cases {
+        arrives(&mut screen, request);
+        assert!(shows(&mut screen, why), "{why}");
+        assert!(!shows(&mut screen, ALLOW));
+        assert!(shows(&mut screen, "Open Terminal") && shows(&mut screen, DENY));
+    }
+}
+
+#[gpui_kit::test]
+fn an_allow_that_was_not_sent_says_so(cx: &mut TestAppContext) {
+    let mut screen = asked(cx, command("a", "ls"));
+    requests(&screen).replies(FakeReply::Refused("pane_changed"));
+    click(&mut screen, ALLOW);
+    arrives(
+        &mut screen,
+        judged(command("a", "ls; rm"), Some("truncated")),
+    );
     assert!(shows(
         &mut screen,
-        "This is only part of it. To allow it, open the terminal."
+        "Allow wasn't sent. The request just changed, and not all of it is shown."
     ));
-    assert!(shows(&mut screen, "Open Terminal"));
+}
+
+#[gpui_kit::test]
+fn an_old_host_is_to_be_updated_when_not_everything_is_shown(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    screen.resize(1080.);
+    requests(&screen).can_only(REQUEST_FEATURES.split_at(4).0);
+    add_host(&mut screen, "Studio Mac");
+    show_chats(&mut screen);
+    let request = json!({"content": ["ls"], "details_offscreen": true});
+    arrives(&mut screen, judged(from_screen(&request), None));
+    assert!(shows(
+        &mut screen,
+        "This may be incomplete. Update the host service on Studio Mac so the host can check. Run this command there:"
+    ));
+    assert!(shows(&mut screen, "purrdr update"));
+    assert!(!shows(&mut screen, ALLOW));
+}
+
+#[gpui_kit::test]
+fn a_file_shown_only_by_its_path_is_to_be_checked_on_the_host(cx: &mut TestAppContext) {
+    let mut screen = asked(cx, approval("a", "t1", "path", "/work/a.rs"));
+    let reminder = "Only the path is shown here. Check the contents on the host computer before you allow this.";
+    assert!(shows(&mut screen, reminder));
+    assert!(shows(&mut screen, ALLOW));
+    arrives(&mut screen, command("a", "ls"));
+    assert!(!shows(&mut screen, reminder));
 }
 
 #[gpui_kit::test]
@@ -444,7 +529,7 @@ fn a_request_you_cannot_read_here_points_to_the_terminal(cx: &mut TestAppContext
     assert!(shows(&mut screen, DENY));
     assert!(shows(
         &mut screen,
-        "The host didn't say what this will do. To allow it, open the terminal."
+        "The agent didn't say what it wants to do, so you can't allow it here."
     ));
     click(&mut screen, "Open Terminal");
     assert!(screen.computer.host.terminal().is_open());
@@ -700,7 +785,7 @@ fn a_notice_and_a_chat_that_still_waits_each_open_the_terminal(cx: &mut TestAppC
 
 #[gpui_kit::test]
 fn a_screen_reader_reads_a_tool_named_like_what_is_said_about_it(cx: &mut TestAppContext) {
-    let unsaid = "The host didn't say what this will do. To allow it, open the terminal.";
+    let unsaid = "The agent didn't say what it wants to do, so you can't allow it here.";
     let mut screen = asked(cx, screen_approval("a", "t1", unsaid, &json!({})));
     assert_eq!(times_read(&mut screen, unsaid), 2);
 }

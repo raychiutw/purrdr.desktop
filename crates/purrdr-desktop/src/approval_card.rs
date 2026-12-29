@@ -1,14 +1,19 @@
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, Pixels, Role, SharedString, Stateful, Window};
+use gpui_kit::{App, Div, Pixels, Role, SharedString, Stateful, Window, div};
 use purrdr_desktop_core::{
-    ActionKind, ApprovalAsked, Choice, RequestAct, RequestCard, Text, Token, Verdict,
+    ActionKind, ApprovalAsked, Choice, Problem, RequestAct, RequestCard, Text, Token, Verdict,
+    Withheld,
 };
 
 use crate::controls::ButtonLook as _;
-use crate::parts::{Words, labelled, note, paragraph, set_apart, text_button, warning};
-use crate::request_frame::{Card, Field, Shown, boxed, does, giving_way, id, is_short};
+use crate::parts::{
+    Command, UPDATE, Words, labelled, note, paragraph, reason, set_apart, text_button, warning,
+};
+use crate::request_frame::{
+    Card, Field, Shown, boxed, does, giving_way, id, is_short, terminal_button,
+};
 use crate::{layout, theme};
 
 impl Card for ApprovalAsked {
@@ -17,7 +22,11 @@ impl Card for ApprovalAsked {
     }
 
     fn needs_a_look(&self) -> bool {
-        !self.is_all_shown || self.has_unexplained_choices
+        !self.is_all_shown() || self.has_unexplained_choices
+    }
+
+    fn has_terminal_button(&self, card: &RequestCard) -> bool {
+        !self.is_all_shown() && card.draft.note.is_none()
     }
 
     fn field<'a>(&self, card: &'a RequestCard) -> Option<Field<'a>> {
@@ -80,23 +89,44 @@ impl Card for ApprovalAsked {
                 .font_family(cx.theme().mono_font_family.clone())
                 .child(text)
         });
+        let tail = self.tail.clone();
+        let is_shortened = self.withheld == Some(Withheld::Shortened);
+        let tail = tail.or_else(|| is_shortened.then(|| words.get(Text::MoreNotShown).to_owned()));
+        let tail = tail.map(|tail| {
+            div()
+                .w_full()
+                .pt(layout::GAP)
+                .border_t_1()
+                .border_dashed()
+                .border_color(cx.theme().border)
+                .child(set_apart("request-tail", note(&tail, cx)))
+        });
         let parts = v_flex()
             .w_full()
             .p(layout::WIDE_GAP)
             .gap(layout::GAP)
             .children(part("request-summary", &self.summary))
             .children(text)
+            .children(tail)
             .children(part("request-note", &self.note))
             .children(part("request-question", &self.question));
+        let is_changed = card.problem == Some(Problem::ChangedBeforeAllowing);
+        let why = [
+            is_changed.then(|| words.get(Text::AllowNotSent).to_owned()),
+            self.withheld
+                .filter(|withheld| !is_changed || *withheld == Withheld::HostTooOld)
+                .map(|withheld| told(withheld, on)),
+        ];
+        let explains = !is_short(on.window) || card.draft.note.is_none();
+        let is_too_old = self.withheld == Some(Withheld::HostTooOld);
         let shown = giving_way()
             .gap(layout::GAP)
             .child(set_apart("request-tool", paragraph(&wants)))
             .map(|this| match self.says_nothing() {
-                true if self.is_cut || self.hid_letters => this,
-                true if self.is_unreadable => {
-                    this.child(warning(words.get(Text::HostDidNotSay), cx))
+                true if self.is_all_shown() => {
+                    this.child(note(words.get(Text::NoOtherDetails), cx))
                 }
-                true => this.child(note(words.get(Text::NoOtherDetails), cx)),
+                true => this,
                 false => this.child(
                     boxed(cx)
                         .flex()
@@ -106,18 +136,25 @@ impl Card for ApprovalAsked {
                         .child(scrolls.asked.wrap("request-scroll", parts, room)),
                 ),
             })
-            .when(self.is_all_shown && scrolls.asked.overflows(cx), |this| {
+            .when(self.is_all_shown() && scrolls.asked.overflows(cx), |this| {
                 this.child(note(words.get(Text::ScrollToSeeAll), cx))
             })
             .children(folder.map(|folder| note(&folder, cx)))
-            .when(self.is_only_a_question && !self.is_cut, |this| {
-                this.child(warning(words.get(Text::OnlyAQuestion), cx))
-            })
-            .when(self.is_cut, |this| {
-                this.child(warning(words.get(Text::OnlyPartOfIt), cx))
+            .children(
+                why.into_iter()
+                    .flatten()
+                    .filter(|_| explains)
+                    .enumerate()
+                    .map(|(line, why)| set_apart(("request-withheld", line), reason(&why, cx))),
+            )
+            .when(is_too_old && explains, |this| {
+                this.child(Command::new("request-check-command", UPDATE, words))
             })
             .when(self.hid_letters, |this| {
-                this.child(warning(words.get(Text::ActionHidLetters), cx))
+                this.child(reason(words.get(Text::ActionHidLetters), cx))
+            })
+            .when(self.shows_only_paths() && self.is_all_shown(), |this| {
+                this.child(reason(words.get(Text::OnlyThePath), cx))
             })
             .map(|this| match &card.draft.note {
                 Some(_) => this.child(note_field(on)),
@@ -130,6 +167,25 @@ impl Card for ApprovalAsked {
             });
         Some(shown)
     }
+}
+
+fn told(withheld: Withheld, on: &Shown) -> String {
+    let words = on.words;
+    let text = match withheld {
+        Withheld::Collapsed { lines: Some(lines) } if lines > 1 => {
+            return words
+                .get(Text::CollapsedLines)
+                .replace("{count}", &lines.to_string());
+        }
+        Withheld::HostTooOld => return words.about(Text::MayBeIncomplete, on.host),
+        Withheld::Collapsed { .. } => Text::CollapsedAction,
+        Withheld::Shortened => Text::ShortenedAction,
+        Withheld::PartlyOffscreen => Text::OffscreenAction,
+        Withheld::Unreadable => Text::UnreadableAction,
+        Withheld::Unrecognized => Text::UnrecognizedAction,
+        Withheld::NothingSaid => Text::AgentDidNotSay,
+    };
+    words.get(text).to_owned()
 }
 
 fn note_field(on: &Shown) -> Div {
@@ -193,6 +249,9 @@ fn verdicts(asked: &ApprovalAsked, on: &Shown) -> Div {
         .items_start()
         .gap(layout::GAP)
         .pt(layout::TIGHT_GAP * 2.)
+        .when(!asked.is_all_shown(), |this| {
+            this.child(terminal_button(words).main(cx))
+        })
         .when(asked.can_allow_once, |this| {
             this.child(
                 Button::new(id(key, "allow"))

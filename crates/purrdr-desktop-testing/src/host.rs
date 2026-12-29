@@ -62,6 +62,7 @@ pub struct FakeChat {
     pub conversation: String,
     pub last: Option<(String, String)>,
     pub last_is_mine: bool,
+    pub may_contain_secret: Option<bool>,
 }
 
 impl FakeChat {
@@ -76,6 +77,7 @@ impl FakeChat {
             conversation: conversation(tab),
             last: None,
             last_is_mine: false,
+            may_contain_secret: None,
         }
     }
 
@@ -91,6 +93,11 @@ impl FakeChat {
 
     pub fn said(mut self, text: &str, at: &str) -> Self {
         self.last = Some((text.into(), at.into()));
+        self
+    }
+
+    pub fn may_contain_secret(mut self, may_contain_secret: bool) -> Self {
+        self.may_contain_secret = Some(may_contain_secret);
         self
     }
 
@@ -692,6 +699,7 @@ fn preview(chats: &[FakeChat], entry: &Value) -> Option<Value> {
     Some(json!({
         "key": entry["key"], "change": "whole", "version": format!("{text}{at}"),
         "text": text, "date": at, "is_from_user": chat.last_is_mine,
+        "may_contain_secret": chat.may_contain_secret,
     }))
 }
 

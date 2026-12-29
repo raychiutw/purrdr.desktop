@@ -75,6 +75,8 @@ enum Phase {
 
 struct Pending {
     key: RequestKey,
+    replaced: Option<(RequestKey, Asked)>,
+    allowing: bool,
     place: ChatPlace,
     request: relay::AgentRequest,
     asked: Asked,
@@ -89,6 +91,7 @@ struct Told {
     place: ChatPlace,
     id: RequestId,
     notice: RequestNotice,
+    was_allowing: bool,
 }
 
 struct Waiting {
@@ -233,6 +236,10 @@ impl Requests {
         };
         let asked = Asked::read(&request.content, abilities.explains);
         self.blocked.remove(&place);
+        let was_allowing = self
+            .notices
+            .iter()
+            .any(|told| told.place == place && told.was_allowing);
         self.notices
             .retain(|told| told.place != place || told.id != request.id && !told.notice.passes());
         let mut known = self.pending.iter_mut();
@@ -250,12 +257,22 @@ impl Requests {
                 return;
             }
             self.last += 1;
+            let was_allowing = known.changed_while_allowing();
+            let replaced = (known.key, known.asked.clone());
             *known = Pending::new(RequestKey(self.last), place, request, asked);
+            known.replaced = Some(replaced);
+            if was_allowing {
+                known.tell_not_allowed();
+            }
             return;
         }
         self.last += 1;
         let key = RequestKey(self.last);
-        self.pending.push(Pending::new(key, place, request, asked));
+        let mut pending = Pending::new(key, place, request, asked);
+        if was_allowing {
+            pending.tell_not_allowed();
+        }
+        self.pending.push(pending);
     }
 
     fn close(&mut self, host: &HostId, id: &RequestId, reason: CloseReason) {
@@ -278,7 +295,8 @@ impl Requests {
             CloseReason::TimedOut => RequestNotice::TooLate,
             CloseReason::Unconfirmed => RequestNotice::Unconfirmed,
         };
-        self.tell(pending.place, id.clone(), notice);
+        let was_allowing = pending.changed_while_allowing();
+        self.tell(pending.place, id.clone(), notice, was_allowing);
     }
 
     fn remove(&mut self, index: usize) -> Pending {
@@ -301,7 +319,7 @@ impl Requests {
             .push((CATCHING_UP, RequestNews::StillBlocked(self.last)));
     }
 
-    fn tell(&mut self, place: ChatPlace, id: RequestId, notice: RequestNotice) {
+    fn tell(&mut self, place: ChatPlace, id: RequestId, notice: RequestNotice, was_allowing: bool) {
         self.last += 1;
         self.notices.retain(|told| told.place != place);
         self.notices.push(Told {
@@ -309,6 +327,7 @@ impl Requests {
             place,
             id,
             notice,
+            was_allowing,
         });
         if notice.passes() {
             self.timers.push((PASSING, RequestNews::Passed(self.last)));
@@ -322,10 +341,24 @@ impl Requests {
     pub fn act(&mut self, key: RequestKey, act: RequestAct) -> Option<ToAnswer> {
         let looking = self.looking.as_ref();
         let looked = looking.is_some_and(|looking| looking.key == key && looking.settled);
-        let pending = self.pending.iter_mut().find(|pending| pending.key == key)?;
+        let mut waiting = self.pending.iter_mut();
+        let pending = waiting.find(|pending| pending.key == key || pending.has_replaced(key))?;
+        if pending.key != key {
+            let before = pending.replaced.as_ref().map(|(_, before)| before);
+            if matches!(act, RequestAct::Answer(verdict) if before.is_some_and(|it| it.allows(verdict)))
+            {
+                pending.tell_not_allowed();
+            }
+            return None;
+        }
         if !matches!(pending.phase, Phase::Open) {
             return None;
         }
+        let verdict = match &act {
+            RequestAct::Answer(verdict) => Some(*verdict),
+            _ => pending.draft.note.as_ref().map(|note| note.verdict),
+        };
+        let allowing = verdict.is_some_and(|verdict| pending.asked.allows(verdict));
         let answer = match act {
             RequestAct::Answer(verdict) => Answer::Decision(pending.asked.decision(verdict, None)?),
             RequestAct::SendNote => {
@@ -350,6 +383,7 @@ impl Requests {
             return None;
         }
         pending.phase = Phase::Sending { closed: false };
+        pending.allowing = allowing;
         pending.problem = None;
         Some(ToAnswer {
             key,
@@ -397,6 +431,7 @@ impl Requests {
         let closed = index.is_none_or(|index| {
             matches!(self.pending[index].phase, Phase::Sending { closed: true })
         });
+        let was_allowing = index.is_some_and(|index| self.pending[index].allowing);
         let notice = match result {
             Ok(AnswerOutcome::Delivered) => None,
             Ok(AnswerOutcome::TextNotDelivered) => Some(RequestNotice::TextNotDelivered),
@@ -417,7 +452,7 @@ impl Requests {
                 if let (Some(index), false) = (index, closed) {
                     self.pending[index].phase = Phase::Unknown;
                     self.block(place.clone(), true);
-                    return self.tell(place, id, RequestNotice::Unconfirmed);
+                    return self.tell(place, id, RequestNotice::Unconfirmed, false);
                 }
                 Some(RequestNotice::Unconfirmed)
             }
@@ -450,7 +485,16 @@ impl Requests {
             self.remove(index);
         }
         if let Some(notice) = notice {
-            self.tell(place, id, notice);
+            let is_changed = matches!(notice, RequestNotice::ScreenChanged | RequestNotice::Gone);
+            let was_allowing = is_changed && was_allowing;
+            if was_allowing {
+                let mut newer = self.pending.iter_mut().rev();
+                let newer = newer.find(|pending| pending.place == place && pending.key.0 > key.0);
+                if let Some(newer) = newer {
+                    newer.tell_not_allowed();
+                }
+            }
+            self.tell(place, id, notice, was_allowing);
         }
     }
 
@@ -613,6 +657,8 @@ impl Pending {
     fn new(key: RequestKey, place: ChatPlace, request: relay::AgentRequest, asked: Asked) -> Self {
         Self {
             key,
+            replaced: None,
+            allowing: false,
             place,
             request,
             draft: asked.draft(),
@@ -620,6 +666,20 @@ impl Pending {
             phase: Phase::Open,
             hindrance: None,
             problem: None,
+        }
+    }
+
+    fn has_replaced(&self, key: RequestKey) -> bool {
+        matches!(self.replaced, Some((before, _)) if before == key)
+    }
+
+    fn changed_while_allowing(&self) -> bool {
+        self.allowing && self.hindrance == Some(Hindrance::Changed)
+    }
+
+    fn tell_not_allowed(&mut self) {
+        if self.asked.withholds() {
+            self.problem = Some(Problem::ChangedBeforeAllowing);
         }
     }
 

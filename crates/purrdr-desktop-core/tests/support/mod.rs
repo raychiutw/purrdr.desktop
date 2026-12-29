@@ -35,7 +35,11 @@ impl Running {
     }
 
     pub fn with_a_host() -> Self {
-        let mut running = Self::new();
+        Self::with_the_host_of(Computer::new())
+    }
+
+    pub fn with_the_host_of(computer: Computer) -> Self {
+        let mut running = Self::on(computer);
         running.pair();
         running.computer.host.approve();
         running.settle();

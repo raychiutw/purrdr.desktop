@@ -132,6 +132,21 @@ fn shown(message: &str) -> String {
 }
 
 #[test]
+fn whether_a_message_holds_a_secret_is_up_to_the_host_when_it_says() {
+    let said = |message: &str, judged| {
+        told_with(
+            refunds("done")
+                .said(message, NOW)
+                .may_contain_secret(judged),
+        )
+    };
+    assert_eq!(said("All good.", true), DONE);
+    let password = "password: hunter2-hunter2";
+    assert_eq!(told_saying(password), DONE);
+    assert_eq!(said(password, false), shown(password));
+}
+
+#[test]
 fn a_message_that_may_hold_a_secret_is_left_out() {
     let samples = [
         concat!(

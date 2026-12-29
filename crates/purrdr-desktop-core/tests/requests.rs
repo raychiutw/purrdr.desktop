@@ -3,10 +3,10 @@ mod support;
 use purrdr_desktop_core::{
     Action, ApprovalAsked, Asked, Blocked, ChatStatus, Hindrance, Language, LookElsewhere, Problem,
     QuestionsAsked, RequestAct, RequestCard, RequestKey, RequestNotice, StopTold, Stopping, Typed,
-    Verdict,
+    Verdict, Withheld,
 };
 use purrdr_desktop_testing::{
-    FakeChat, FakeReply, FakeRequests, Herdr, REQUEST_FEATURES, approval, questions,
+    Computer, FakeChat, FakeReply, FakeRequests, Herdr, REQUEST_FEATURES, approval, questions,
     screen_approval,
 };
 use serde_json::{Value, json};
@@ -14,8 +14,16 @@ use support::Running;
 
 const WAIT_TO_ANSWER: u64 = 1;
 
+const OLD_FEATURES: &[&str] = REQUEST_FEATURES.split_at(4).0;
+
 fn waiting() -> Running {
-    let mut running = Running::with_a_host();
+    waiting_on(&REQUEST_FEATURES)
+}
+
+fn waiting_on(features: &[&'static str]) -> Running {
+    let computer = Computer::new();
+    computer.host.agent_requests().can_only(features);
+    let mut running = Running::with_the_host_of(computer);
     running.computer.host.shows([
         FakeChat::new("t1", "Refund retries").status("working"),
         FakeChat::new("t2", "Release notes").status("working"),
@@ -459,15 +467,13 @@ fn a_choice_nobody_can_explain_is_not_offered() {
 #[test]
 fn nothing_in_the_action_is_hidden_without_saying_so() {
     let running = asked_to("cargo test\n\tls");
-    assert!(!asked(&running).hid_letters && !asked(&running).is_cut);
+    assert!(asked(&running).is_all_shown());
     let running = asked_to("ls \u{202e}fdp.sh\u{1b}[8m; rm -rf ~");
     assert_eq!(command(&running), "ls fdp.sh; rm -rf ~");
     assert!(asked(&running).hid_letters);
-    let running = asked_to(&format!("{}…", "x".repeat(2000)));
-    assert!(asked(&running).is_cut);
 }
 
-fn with_every_choice(says: &Value) -> Running {
+fn every_choice(says: &Value) -> Value {
     let mut request = screen_approval("a", "t1", "Bash command", says);
     let options = request["permission"]["options"].as_array_mut();
     options.expect("選項").extend([
@@ -476,23 +482,16 @@ fn with_every_choice(says: &Value) -> Running {
         json!({"index": 4, "suggestion_json": "{}", "label": "Yes, but carefully",
             "semantic": "allow", "accepts_text": true}),
     ]);
-    let mut running = waiting();
-    shows(&mut running, request);
-    running
+    request
 }
 
-fn can_only_be_denied(says: &Value) {
-    let ways = [
-        RequestAct::Answer(Verdict::AllowOnce),
-        RequestAct::Answer(Verdict::Choose(0)),
-        RequestAct::Answer(Verdict::Choose(1)),
-        RequestAct::Answer(Verdict::Choose(3)),
-        RequestAct::Answer(Verdict::Choose(4)),
-    ];
-    let mut running = with_every_choice(says);
-    assert!(!asked(&running).can_allow_once, "{says}");
-    assert!(asked(&running).choices.is_empty());
-    assert!(asked(&running).can_deny && asked(&running).can_explain);
+fn can_only_be_denied(mut running: Running, request: Value) -> Running {
+    let ways = [0, 1, 3, 4].map(|number| RequestAct::Answer(Verdict::Choose(number)));
+    shows(&mut running, request);
+    let approval = asked(&running);
+    assert!(!approval.is_all_shown() && !approval.can_allow_once);
+    assert!(approval.choices.is_empty() && approval.can_deny && approval.can_explain);
+    on_card(&mut running, RequestAct::Answer(Verdict::AllowOnce));
     for way in ways {
         on_card(&mut running, way);
     }
@@ -500,34 +499,211 @@ fn can_only_be_denied(says: &Value) {
     on_card(&mut running, RequestAct::WriteNote(typed("ok")));
     on_card(&mut running, RequestAct::SendNote);
     assert_eq!(decisions(&running), [""; 0]);
+    running
+}
 
+fn withheld(running: Running, request: Value) -> Option<Withheld> {
+    let mut running = can_only_be_denied(running, request);
+    let withheld = asked(&running).withheld;
     on_card(&mut running, RequestAct::StartNote(Verdict::Deny));
     on_card(&mut running, RequestAct::WriteNote(typed("show me")));
     on_card(&mut running, RequestAct::SendNote);
-    assert_eq!(decisions(&running).len(), 1);
-    assert_eq!(host(&running).answers()[0]["decision"], "deny");
-}
-
-#[test]
-fn an_action_the_host_shortened_cannot_be_allowed_here() {
-    let mut request = approval("a", "t1", "command", &format!("{}…", "x".repeat(2000)));
-    let suggestion = json!({"type": "setMode", "mode": "acceptEdits", "destination": "session"});
-    request["permission"]["options"] = suggested(&suggestion);
-    let mut running = waiting();
-    shows(&mut running, request);
-    assert!(asked(&running).is_cut && asked(&running).choices.is_empty());
-    on_card(&mut running, RequestAct::Answer(Verdict::AllowOnce));
-    on_card(&mut running, RequestAct::Answer(Verdict::Choose(0)));
-    assert_eq!(decisions(&running), [""; 0]);
-    on_card(&mut running, RequestAct::Answer(Verdict::Deny));
     assert_eq!(decisions(&running), ["a deny"]);
+    withheld
+}
+
+fn judged(mut request: Value, completeness: Option<&str>) -> Value {
+    request["permission"]["completeness"] = completeness.into();
+    request
 }
 
 #[test]
-fn an_action_partly_outside_the_screen_cannot_be_allowed_here() {
-    can_only_be_denied(&json!({
-        "question": "Do you want to proceed?", "content": ["ls -la"], "details_offscreen": true,
+fn what_the_host_says_is_not_everything_cannot_be_allowed_here() {
+    for (completeness, reason) in [
+        (Some("truncated"), Withheld::Collapsed { lines: None }),
+        (Some("offscreen"), Withheld::PartlyOffscreen),
+        (Some("missing"), Withheld::Unreadable),
+        (Some("from_a_newer_host"), Withheld::Unrecognized),
+        (None, Withheld::Unrecognized),
+    ] {
+        let request = every_choice(&json!({"content": ["ls -la"], "question": "Proceed?"}));
+        let request = judged(request, completeness);
+        assert_eq!(
+            withheld(waiting(), request),
+            Some(reason),
+            "{completeness:?}"
+        );
+    }
+    let mut running = waiting();
+    let request = judged(approval("a", "t1", "command", "ls"), Some("truncated"));
+    shows(&mut running, request);
+    assert_eq!(asked(&running).withheld, Some(Withheld::Shortened));
+    assert!(!asked(&running).can_allow_once && asked(&running).can_deny);
+}
+
+#[test]
+fn what_the_agent_collapsed_is_told_apart_from_the_rest() {
+    for (last, lines) in [
+        ("… +12 lines (ctrl+o to expand)", Some(12)),
+        ("⎿  … +3 lines", Some(3)),
+        ("⋯ (28 lines hidden)", Some(28)),
+        ("@@ 14 lines hidden @@", Some(14)),
+    ] {
+        let says = json!({"content": ["echo 1", "echo 2", last]});
+        let request = judged(every_choice(&says), Some("truncated"));
+        let running = can_only_be_denied(waiting(), request);
+        let approval = asked(&running);
+        assert_eq!(approval.withheld, Some(Withheld::Collapsed { lines }));
+        assert_eq!(approval.text.as_deref(), Some("echo 1\necho 2"));
+        assert_eq!(approval.tail.as_deref(), Some(last));
+    }
+    let says = json!({"content": ["echo 1", "… +12 lines"]});
+    let running = {
+        let mut running = waiting();
+        shows(&mut running, every_choice(&says));
+        running
+    };
+    assert_eq!(command(&running), "echo 1\n… +12 lines");
+    assert!(asked(&running).can_allow_once && asked(&running).tail.is_none());
+}
+
+#[test]
+fn what_the_host_says_is_everything_can_be_allowed() {
+    for says in [
+        json!({"question": "Trust /work?"}),
+        json!({"content": [format!("{}…", "x".repeat(2000))]}),
+    ] {
+        let mut running = waiting();
+        shows(&mut running, every_choice(&says));
+        assert!(asked(&running).is_all_shown() && asked(&running).can_allow_once);
+        on_card(&mut running, RequestAct::Answer(Verdict::AllowOnce));
+        assert_eq!(decisions(&running), ["a allow_once"]);
+    }
+}
+
+#[test]
+fn nothing_to_see_cannot_be_allowed_even_when_the_host_says_it_is_everything() {
+    for says in [
+        json!({}),
+        json!("ls"),
+        json!({"question": " ", "summary": "", "content": ["", "  "], "note": "\n"}),
+    ] {
+        let reason = withheld(waiting(), every_choice(&says));
+        assert_eq!(reason, Some(Withheld::NothingSaid), "{says}");
+    }
+}
+
+#[test]
+fn a_choice_that_denies_stays_when_not_everything_is_shown() {
+    let mut request = every_choice(&json!({"content": ["ls"]}));
+    let options = request["permission"]["options"].as_array_mut();
+    options.expect("選項").push(json!({
+        "index": 5, "suggestion_json": "{}", "label": "Never", "semantic": "deny",
+        "persistent": true,
     }));
+    let mut running = waiting();
+    shows(&mut running, judged(request, Some("offscreen")));
+    let numbers: Vec<_> = asked(&running).choices.iter().map(|it| it.number).collect();
+    assert_eq!(numbers, [5]);
+    on_card(&mut running, RequestAct::Answer(Verdict::Choose(5)));
+    assert_eq!(host(&running).answers()[0]["option_index"], 5);
+}
+
+#[test]
+fn only_a_path_is_told_apart_from_what_is_written_there() {
+    for (kind, only_paths) in [("path", true), ("paths", true), ("command", false)] {
+        let mut running = waiting();
+        shows(&mut running, approval("a", "t1", kind, "/work/a.rs"));
+        assert_eq!(asked(&running).shows_only_paths(), only_paths, "{kind}");
+        assert!(asked(&running).can_allow_once);
+    }
+}
+
+#[test]
+fn allowing_what_changed_in_the_meantime_says_it_was_not_sent() {
+    let mut running = asked_to("cargo test");
+    let before = card(&running).key;
+    let changed = judged(
+        approval("a", "t1", "command", "cargo test --all"),
+        Some("truncated"),
+    );
+    shows(&mut running, changed.clone());
+    assert_eq!(card(&running).problem, None);
+    act(&mut running, &before, RequestAct::Answer(Verdict::Deny));
+    assert_eq!(card(&running).problem, None);
+    act(
+        &mut running,
+        &before,
+        RequestAct::Answer(Verdict::AllowOnce),
+    );
+    assert_eq!(card(&running).problem, Some(Problem::ChangedBeforeAllowing));
+    assert_eq!(decisions(&running), [""; 0]);
+
+    for (verdict, problem) in [
+        (Verdict::AllowOnce, Some(Problem::ChangedBeforeAllowing)),
+        (Verdict::Deny, None),
+    ] {
+        let mut running = asked_to("cargo test");
+        host(&running).replies(FakeReply::Refused("pane_changed"));
+        on_card(&mut running, RequestAct::Answer(verdict));
+        shows(&mut running, changed.clone());
+        assert_eq!(card(&running).problem, problem);
+    }
+}
+
+#[test]
+fn allowing_what_changed_is_told_on_the_request_that_takes_its_place() {
+    let changed = |completeness| {
+        let next = approval("b", "t1", "command", "cargo test --all");
+        judged(next, Some(completeness))
+    };
+    for (verdict, completeness, problem) in [
+        (
+            Verdict::AllowOnce,
+            "truncated",
+            Some(Problem::ChangedBeforeAllowing),
+        ),
+        (Verdict::AllowOnce, "complete", None),
+        (Verdict::Deny, "truncated", None),
+    ] {
+        let mut running = asked_to("cargo test");
+        host(&running).replies(FakeReply::Refused("pane_changed"));
+        on_card(&mut running, RequestAct::Answer(verdict));
+        host(&running).closes("a", "gone");
+        shows(&mut running, changed(completeness));
+        assert_eq!(card(&running).problem, problem);
+        assert!(card(&running).can_answer());
+    }
+}
+
+#[test]
+fn an_old_host_keeps_the_stricter_look_at_what_is_shown() {
+    let old = || waiting_on(OLD_FEATURES);
+    let unjudged = |request| judged(request, None);
+    for says in [
+        json!({"question": "Proceed?", "content": ["ls -la"], "details_offscreen": true}),
+        json!({"question": "Trust /work?", "content": [" "]}),
+        json!({}),
+    ] {
+        let reason = withheld(old(), unjudged(every_choice(&says)));
+        assert_eq!(reason, Some(Withheld::HostTooOld), "{says}");
+    }
+    let cut = format!("{}…", "x".repeat(2000));
+    let mut running = old();
+    shows(&mut running, unjudged(approval("a", "t1", "command", &cut)));
+    assert_eq!(asked(&running).withheld, Some(Withheld::HostTooOld));
+    assert!(!asked(&running).can_allow_once);
+
+    for command in ["ls".to_owned(), "x".repeat(2000), "echo …".to_owned()] {
+        let mut running = old();
+        shows(
+            &mut running,
+            unjudged(every_choice(&json!({"content": [command]}))),
+        );
+        assert!(asked(&running).is_all_shown() && asked(&running).can_allow_once);
+        on_card(&mut running, RequestAct::Answer(Verdict::AllowOnce));
+        assert_eq!(decisions(&running), ["a allow_once"]);
+    }
 }
 
 #[test]
@@ -539,19 +715,8 @@ fn hidden_letters_anywhere_on_the_screen_keep_it_from_being_allowed() {
         json!({"content": ["ls"], "note": hidden}),
         json!({"content": ["ls"], "question": hidden}),
     ] {
-        can_only_be_denied(&says);
-    }
-}
-
-#[test]
-fn a_request_from_the_screen_that_says_nothing_cannot_be_allowed_here() {
-    for says in [
-        json!({}),
-        json!("ls"),
-        json!({"question": " ", "summary": "", "content": ["", "  "], "note": "\n"}),
-    ] {
-        can_only_be_denied(&says);
-        assert!(asked(&on_screen(&says)).is_unreadable, "{says}");
+        let running = can_only_be_denied(waiting(), every_choice(&says));
+        assert!(asked(&running).hid_letters && asked(&running).withheld.is_none());
     }
 }
 
@@ -569,7 +734,11 @@ fn a_request_the_host_did_not_explain_cannot_be_allowed_here() {
         request["permission"]["options"] = suggested(&suggestion);
         let mut running = waiting();
         shows(&mut running, request);
-        assert!(asked(&running).is_unreadable, "{preview}");
+        assert_eq!(
+            asked(&running).withheld,
+            Some(Withheld::NothingSaid),
+            "{preview}"
+        );
         assert!(asked(&running).choices.is_empty());
         on_card(&mut running, RequestAct::Answer(Verdict::AllowOnce));
         on_card(&mut running, RequestAct::Answer(Verdict::Choose(0)));
@@ -587,7 +756,7 @@ fn a_tool_that_needs_nothing_can_still_be_allowed() {
     let mut running = waiting();
     shows(&mut running, request);
     let approval = asked(&running);
-    assert!(approval.says_nothing() && !approval.is_unreadable);
+    assert!(approval.says_nothing() && approval.is_all_shown());
     assert!(approval.can_allow_once);
     on_card(&mut running, RequestAct::Answer(Verdict::AllowOnce));
     assert_eq!(decisions(&running), ["a allow_once"]);
@@ -612,30 +781,6 @@ fn a_request_from_the_screen_shows_what_the_screen_says() {
     let approval = asked(&running);
     assert!(approval.summary.is_none() && approval.text.is_none() && approval.note.is_none());
     assert!(!approval.says_nothing());
-}
-
-#[test]
-fn a_request_from_the_screen_with_only_a_question_cannot_be_allowed_here() {
-    for question in ["Do you want to proceed?", "Trust /work?"] {
-        let says = json!({"question": question, "content": [" "]});
-        can_only_be_denied(&says);
-        let running = on_screen(&says);
-        assert!(asked(&running).is_only_a_question && !asked(&running).is_unreadable);
-    }
-    let running = on_screen(&json!({"question": "Run this command?", "summary": "ls"}));
-    assert!(asked(&running).can_allow_once && !asked(&running).is_only_a_question);
-}
-
-#[test]
-fn an_action_shown_in_full_can_be_allowed_however_long_it_is() {
-    for command in ["ls".to_owned(), "x".repeat(2000), "echo …".to_owned()] {
-        let mut running = with_every_choice(&json!({"content": [command]}));
-        assert!(asked(&running).can_allow_once);
-        let numbers: Vec<_> = asked(&running).choices.iter().map(|it| it.number).collect();
-        assert_eq!(numbers, [1, 3, 4]);
-        on_card(&mut running, RequestAct::Answer(Verdict::AllowOnce));
-        assert_eq!(decisions(&running), ["a allow_once"]);
-    }
 }
 
 #[test]
