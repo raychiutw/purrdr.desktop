@@ -388,7 +388,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 
 ## 還沒實作的定案規則
 
-擁有者於 2026-12-29 定案。這一節和其他段落不同的地方,其他段落寫的是程式現在的樣子,做的時候以這一節為準。較早存檔的圖還看得到「主機」按鈕、列表的 Workspace 與舊的輸入框,也以這一節為準。少了新項目的舊圖見[以新圖為準的舊圖](#以新圖為準的舊圖)。
+擁有者於 2026-12-29 定案。這一節和其他段落不同的地方,其他段落寫的是程式現在的樣子,做的時候以這一節為準。所有的圖都已換成目前定案的版本,其他段落連到的圖也會看到還沒實作的項目。少了新項目的圖見[以新圖為準的舊圖](#以新圖為準的舊圖)。
 
 ### 主視窗與聊天列表(還沒有票)
 
@@ -483,7 +483,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 
 ### 以新圖為準的舊圖
 
-這些舊圖其他部分仍然有效,只是少了後來定案的項目,沒有重畫。
+這些圖和目前的原型相同,只是少了後來定案的項目,原型也沒有重畫。其他部分仍然有效。
 
 | 舊圖 | 少了什麼 | 以哪張為準 |
 |---|---|---|
@@ -498,8 +498,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 | [279](docs/design/prototype/files-and-terminal/README.md) | 「視窗」選單的聊天視窗、「前往」選單 | 356、376 |
 | [299](docs/design/prototype/files-and-terminal/README.md#終端機外觀) | 「顯示 Claude Code 狀態列」 | 373 |
 | [338、339](docs/design/prototype/orca-and-ade/README.md#檔案視窗的主選單) | 「前往」選單 | 376 |
-| [62](docs/design/prototype/updates-and-chats/README.md) | 「方案用量快用完」「仍在等你」「主機服務有新版」「傳送測試通知」 | 30 |
-| [24–32](docs/design/prototype/notifications/README.md#設定的通知分頁) | 「Cloudflare 權杖快到期」 | 378 |
+| [24–32](docs/design/prototype/notifications/README.md#設定的通知分頁)、[62](docs/design/prototype/updates-and-chats/README.md) | 「Cloudflare 權杖快到期」 | 378 |
 
 ### 快速鍵
 
