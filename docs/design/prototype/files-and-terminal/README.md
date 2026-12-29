@@ -16,6 +16,9 @@
 | ⑫ 把主機的檔案存到電腦 | 直接拖出去;做不到就用「下載⋯」 | 只有下載按鈕 |
 | 傳輸進度 | 工具列的進度按鈕與彈出清單 | 視窗下方的長條 |
 | 刪除資料夾 | 確認一次,寫出數量 | 確認兩次 |
+| 同名的資料夾 | 「取代」整個換掉,不合併;預設是「保留兩者」 | 合併資料夾 |
+| Claude Code 狀態列 | 「外觀」的開關「顯示 Claude Code 狀態列」,預設開 | 「隱藏⋯」 |
+| 找不到資料夾 | 側欄的「找不到資料夾？」,macOS 另有「前往」選單 | 直接在視窗裡加資料夾 |
 
 ## 畫面與票
 
@@ -95,7 +98,32 @@
 | 305 | 編輯文字檔：未儲存的標示（Windows、Linux） | [看](TextEditorWin.png) | [看](DarkTextEditorWin.png) | [看](EnglishTextEditorWin.png) | #138 |
 | 306 | 終端機文字大小的快速鍵（Windows、Linux） | [看](TerminalTextWin.png) | [看](DarkTerminalTextWin.png) | [看](EnglishTerminalTextWin.png) | #140 |
 
+### 同名的資料夾
+
+| 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
+|---|---|---|---|---|---|
+| 366 | 同名資料夾：取代會整個換掉 | [看](FolderConflict.png) | [看](DarkFolderConflict.png) | [看](EnglishFolderConflict.png) | #136、#137 |
+| 367 | 同名：主機不支援、結果與失敗 | [看](FolderConflictStates.png) | [看](DarkFolderConflictStates.png) | [看](EnglishFolderConflictStates.png) | #136、#137 |
+
+### Claude Code 狀態列
+
+| 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
+|---|---|---|---|---|---|
+| 373 | 設定「外觀」：顯示 Claude Code 狀態列 | [看](StatusBarSetting.png) | [看](DarkStatusBarSetting.png) | [看](EnglishStatusBarSetting.png) | #140 |
+| 374 | 隱藏狀態列：前後與照原樣顯示的情況 | [看](StatusBarStates.png) | [看](DarkStatusBarStates.png) | [看](EnglishStatusBarStates.png) | #140 |
+
+### 允許的資料夾
+
+| 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
+|---|---|---|---|---|---|
+| 375 | 檔案視窗：找不到資料夾 | [看](AllowedFolders.png) | [看](DarkAllowedFolders.png) | [看](EnglishAllowedFolders.png) | #135 |
+| 376 | 打開「允許的資料夾」 | [看](AllowedFoldersOpen.png) | [看](DarkAllowedFoldersOpen.png) | [看](EnglishAllowedFoldersOpen.png) | #135 |
+
 ## 看圖時要注意
 
 - 288、289:能不能拖出去要先由 #133 確認。做得到用 288,做不到用 289;右鍵選單兩種都有「下載⋯」。
 - 338、339(檔案視窗的主選單)放在 [Orca 與 ADE](../orca-and-ade/README.md),票是 #135。
+- 273:側欄少了「找不到資料夾？」,以 375 為準。
+- 279:macOS 的選單列少了「前往」選單,以 376 為準;「視窗」選單少了聊天視窗,以[列表管理](../updates-and-chats/README.md)的 356 為準。[338、339](../orca-and-ade/README.md) 也沒有「前往」選單。
+- 299:少了狀態列的開關,以 373 為準。
+- 373:手機 App 的開關是「隱藏 Claude Code 狀態列」,意思相反。
