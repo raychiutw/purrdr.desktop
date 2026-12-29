@@ -494,7 +494,8 @@ impl FakeHost {
                     device_token,
                     app_key: Some(APP_KEY.into()),
                 })
-                .await
+                .await?;
+                app.receive().await.map(|_| ())
             }
         }
     }
