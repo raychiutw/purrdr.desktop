@@ -1,6 +1,6 @@
 # 新版提示、新增聊天與列表管理的定案畫面
 
-擁有者於 2026-12-28 確認定案。規格是 #72 與 #73,原型的票是 #80。**#81 已實作,其他都還沒。**
+擁有者於 2026-12-28 確認定案。規格是 #72 與 #73,原型的票是 #80。**#81 已實作,其他都還沒。** 347–351、354–357、364、365、380 於 2026-12-29 定案。
 
 - 來自拋棄式原型 [Purrdr 桌面版畫面原型](https://claude.ai/artifact/FmEmAzCKd8DYuzRJUFUk1a)(只有擁有者能打開)。編號和原型裡的相同。
 - 圖和 [`DESIGN.md`](../../../../DESIGN.md) 衝突時,以 `DESIGN.md` 為準;行為以 #72、#73 為準。
@@ -16,6 +16,9 @@
 | ⑤ 新版提示 | 側欄搜尋框下方的卡片 | 對話上方一列 |
 | ⑥ 新增聊天 | 彈出式選單,一頁看完 | 像手機一樣全部攤開 |
 | ⑦ 未讀的點 | 頭像左側 | 右側、時間下方 |
+| 新增聊天的權限模式 | 放在模型與推理強度下面,每項一行說明 | 收進「更多」 |
+| Workspace 的操作 | 選單最下面自成一區,標題寫 Workspace 名稱 | 子選單、和 Tab 的項目混在一起 |
+| 聊天視窗 | 「在新視窗中打開」與按兩下 | 分頁、浮在最上層 |
 
 ## 畫面與票
 
@@ -111,6 +114,33 @@
 | 95 | 多 Pane 的 Tab 版面圖 | [看](PaneLayout.png) | [看](DarkPaneLayout.png) | [看](EnglishPaneLayout.png) | #92 |
 | 96 | 版面圖：讀取失敗、主機服務太舊 | [看](PaneLayoutStates.png) | [看](DarkPaneLayoutStates.png) | [看](EnglishPaneLayoutStates.png) | #92 |
 
+### 新增聊天的權限模式
+
+| 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
+|---|---|---|---|---|---|
+| 364 | 新增聊天：選權限模式 | [看](NewChatMode.png) | [看](DarkNewChatMode.png) | [看](EnglishNewChatMode.png) | #88 |
+| 365 | 新增聊天的權限模式：各種狀態 | [看](NewChatModeStates.png) | [看](DarkNewChatModeStates.png) | [看](EnglishNewChatModeStates.png) | #88 |
+
+### Workspace 改名與關閉
+
+| 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
+|---|---|---|---|---|---|
+| 347 | 右鍵選單：Workspace 自成一區 | [看](WorkspaceContextMenu.png) | [看](DarkWorkspaceContextMenu.png) | [看](EnglishWorkspaceContextMenu.png) | #173 |
+| 348 | 「聊天」選單：Workspace 與在新視窗中打開 | [看](WorkspaceChatMenu.png) | [看](DarkWorkspaceChatMenu.png) | [看](EnglishWorkspaceChatMenu.png) | #173、#175 |
+| 349 | 重新命名 Workspace | [看](WorkspaceRename.png) | [看](DarkWorkspaceRename.png) | [看](EnglishWorkspaceRename.png) | #173 |
+| 350 | 關閉 Workspace 前先確認 | [看](WorkspaceClose.png) | [看](DarkWorkspaceClose.png) | [看](EnglishWorkspaceClose.png) | #173 |
+| 351 | 關閉 Workspace：各種狀態 | [看](WorkspaceCloseStates.png) | [看](DarkWorkspaceCloseStates.png) | [看](EnglishWorkspaceCloseStates.png) | #173 |
+
+### 聊天視窗
+
+| 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
+|---|---|---|---|---|---|
+| 354 | 每個聊天各開一個視窗：同一個聊天兩邊一致 | [看](ChatWindow.png) | [看](DarkChatWindow.png) | [看](EnglishChatWindow.png) | #175 |
+| 355 | 從右鍵選單在新視窗中打開（也可以按兩下） | [看](ChatWindowOpen.png) | [看](DarkChatWindowOpen.png) | [看](EnglishChatWindowOpen.png) | #175 |
+| 356 | 「視窗」選單列出聊天視窗 | [看](ChatWindowMenu.png) | [看](DarkChatWindowMenu.png) | [看](EnglishChatWindowMenu.png) | #175 |
+| 357 | 聊天視窗：關閉後、離線與通知 | [看](ChatWindowStates.png) | [看](DarkChatWindowStates.png) | [看](EnglishChatWindowStates.png) | #175 |
+| 380 | Windows、Linux 不同的地方 | [看](GapsWin.png) | [看](DarkGapsWin.png) | [看](EnglishGapsWin.png) | #106、#173、#175 |
+
 ## 看圖時要注意
 
 - 80:平常不會出現。主機當下查不到哪些 session 開著時才顯示(#89)。
@@ -118,6 +148,10 @@
 - 92:顯示主機回報的原因,圖上只是一個例子。
 - 98:事先判斷不了是不是 Git 專案時,送出後才說明,只有「知道了」(#91)。
 - 61、62:只有 macOS 有。#86 要先確認做得到。
+- 63:少了權限模式,以 364、365 為準。
+- 82、83、86:選單少了 Workspace 與「在新視窗中打開」,以 347、348 為準。84、85 也一樣,以 380 為準。
+- 87、88:只有 Tab;Workspace 的改名與關閉以 349–351 為準。
+- 380:也包含[檔案](../input/README.md)右鍵選單的「複製路徑」「複製內容」(#106)。
 
 ## 三個系統的差異
 

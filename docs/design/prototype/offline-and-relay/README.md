@@ -15,6 +15,7 @@
 |---|---|---|
 | ⑪ 中繼服務放哪裡 | 設定「主機」裡 | 自己一個分頁 |
 | 沒送出的訊息 | 「再送一次」「刪除」,「放回輸入框」在右鍵選單 | 「放回輸入框」「刪除」 |
+| 權杖快到期 | 中繼服務那一區最上面說明,30、7、1 天各通知一次 | 每次打開都跳視窗 |
 
 ## 畫面與票
 
@@ -89,7 +90,15 @@
 | 269 | 設定中繼：權杖存放的地方（Windows） | [看](RelaySetupWin.png) | [看](DarkRelaySetupWin.png) | [看](EnglishRelaySetupWin.png) | #146 |
 | 270 | 設定中繼：權杖存放的地方（Linux） | [看](RelaySetupLinux.png) | [看](DarkRelaySetupLinux.png) | [看](EnglishRelaySetupLinux.png) | #146 |
 
+### 權杖快到期
+
+| 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
+|---|---|---|---|---|---|
+| 377 | 設定「主機」：權杖快到期 | [看](TokenExpiring.png) | [看](DarkTokenExpiring.png) | [看](EnglishTokenExpiring.png) | #146 |
+| 378 | 權杖到期：通知與說明 | [看](TokenExpiringStates.png) | [看](DarkTokenExpiringStates.png) | [看](EnglishTokenExpiringStates.png) | #146 |
+
 ## 看圖時要注意
 
 - 247–249 是離線時的排隊,和已決定不做的「做完再送」是兩件事。
 - 249:「可能已經送到」的訊息用「收起」「再送一次」,不自動重送。
+- 378:通知設定的「Cloudflare 權杖快到期」預設開;[設定的「通知」分頁](../notifications/README.md)的舊圖沒有這一項。

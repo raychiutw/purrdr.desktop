@@ -14,6 +14,7 @@
 | 項目 | 選定 | 沒選 |
 |---|---|---|
 | ⑨ 用量的樣子 | 三個圓環並排 | 橫條 |
+| 工作多久 | 接在「工作中」後面,中文寫「12 分 8 秒」,英文寫 12m 8s | 另放一個計時器 |
 
 ## 畫面與票
 
@@ -66,6 +67,12 @@
 | 192 | 聊天面板（Windows） | [看](PanelWin.png) | [看](DarkPanelWin.png) | [看](EnglishPanelWin.png) | #114 |
 | 193 | 聊天面板（Linux） | [看](PanelLinux.png) | [看](DarkPanelLinux.png) | [看](EnglishPanelLinux.png) | #114 |
 | 194 | 改過的檔案與差異（Windows） | [看](DiffWin.png) | [看](DarkDiffWin.png) | [看](EnglishDiffWin.png) | #118 |
+
+### 工作多久與停止的結果
+
+| 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
+|---|---|---|---|---|---|
+| 345 | 工作多久、背景子 Agent 與停止的結果 | [看](WorkingTime.png) | [看](DarkWorkingTime.png) | [看](EnglishWorkingTime.png) | #116、#152 |
 
 ## 看圖時要注意
 
