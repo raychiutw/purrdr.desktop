@@ -17,9 +17,9 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, ChatKey, Code, Conversation, ConversationPhase, Desktop, HostStatus, Outgoing, Place,
-    Row, RowContent, RowId, State, StepResult, Steps, Text, Token, ToolStep, UserSaid, images,
-    opens_outside, told_moment,
+    Action, Away, ChatKey, Code, Conversation, ConversationPhase, Desktop, HostStatus, Outgoing,
+    Place, Row, RowContent, RowId, State, StepResult, Steps, Text, Token, ToolStep, UserSaid,
+    images, opens_outside, told_moment,
 };
 
 use crate::composer::Composer;
@@ -227,6 +227,7 @@ impl ConversationView {
             RowContent::Time(at) => {
                 aside(&told_moment(*at, &ZonedDateTime::now(), words.0), &id, cx)
             }
+            RowContent::Away(away) => away_line(*away, &id, &words, cx),
             RowContent::Notice(notice) => aside(&notice.text(words.0), &id, cx),
             RowContent::User(said) => mine(said, &id, &words, cx),
             RowContent::Prose(text) => {
@@ -544,6 +545,56 @@ fn aside(text: &str, id: &SharedString, cx: &App) -> AnyElement {
         .text_size(layout::SMALL_TEXT)
         .text_color(cx.theme().muted_foreground)
         .child(text)
+        .into_any_element()
+}
+
+fn away_line(away: Away, id: &SharedString, words: &Words, cx: &App) -> AnyElement {
+    let text = SharedString::from(away.text(|text| words.asking(text, cx)));
+    let line = || div().flex_1().h_px().bg(cx.theme().border);
+    let quiet = cx.theme().muted_foreground;
+    let told = match away {
+        Away::Reading => labelled(id.clone(), Role::Label, text.clone())
+            .px(layout::WIDE_GAP)
+            .text_size(layout::AWAY_TEXT)
+            .text_color(quiet)
+            .child(text)
+            .into_any_element(),
+        Away::Done { is_folded, .. } => {
+            let icon = if is_folded {
+                IconName::ChevronRight
+            } else {
+                IconName::ChevronDown
+            };
+            Button::new(part(id, "toggle"))
+                .ghost()
+                .h(layout::CONTROL_SIZE)
+                .px(layout::WIDE_GAP)
+                .accessibility_label(text.clone())
+                .aria_expanded(!is_folded)
+                .child(
+                    h_flex()
+                        .gap(layout::GAP)
+                        .child(
+                            div()
+                                .text_size(layout::AWAY_TEXT)
+                                .text_color(quiet)
+                                .child(text),
+                        )
+                        .child(
+                            Icon::new(icon)
+                                .xsmall()
+                                .text_color(theme::color(Token::AccentText, cx)),
+                        ),
+                )
+                .on_click(|_, _, cx| app::apply_later(Action::ToggleAway, cx))
+                .into_any_element()
+        }
+    };
+    h_flex()
+        .w_full()
+        .child(line())
+        .child(told)
+        .child(line())
         .into_any_element()
 }
 

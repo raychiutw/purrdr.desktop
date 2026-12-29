@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::clean::{clean, one_line};
 use crate::markdown::pieces;
-use crate::{Language, Text, Token};
+use crate::{Away, Language, Text, Token};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -20,6 +20,10 @@ impl RowId {
 
     pub(crate) fn time(message: &str) -> Self {
         Self(format!("{message}#time"))
+    }
+
+    pub(crate) fn away(message: &str) -> Self {
+        Self(format!("{message}#away"))
     }
 
     pub(crate) fn message(&self) -> &str {
@@ -46,6 +50,7 @@ impl fmt::Debug for Row {
 #[derive(Clone, PartialEq, Eq)]
 pub enum RowContent {
     Time(Timestamp),
+    Away(Away),
     User(UserSaid),
     Prose(String),
     Code(Code),
@@ -227,6 +232,13 @@ pub(crate) enum Item {
     CommandOutput(Arc<StepResult>),
 }
 
+impl Item {
+    pub fn is_said(&self) -> bool {
+        use RowContent::{Code, Prose, Table};
+        matches!(self, Self::Row(row) if matches!(row.content, Prose(_) | Code(_) | Table(_)))
+    }
+}
+
 #[derive(PartialEq, Eq)]
 pub(crate) struct Prepared {
     pub id: String,
@@ -237,6 +249,31 @@ pub(crate) struct Prepared {
 }
 
 impl Prepared {
+    pub fn is_reply(&self) -> bool {
+        !self.is_from_user && self.items.iter().any(Item::is_said)
+    }
+
+    pub fn starts_turn(&self) -> bool {
+        let is_mine = |item: &Item| match item {
+            Item::Row(row) => matches!(row.content, RowContent::User(_)),
+            _ => false,
+        };
+        self.items.iter().any(is_mine)
+    }
+
+    pub fn counts_from(&self) -> Option<Timestamp> {
+        let counts = |item: &Item| match item {
+            Item::Row(row) => !matches!(row.content, RowContent::Notice(_)),
+            Item::Step(step) => matches!(
+                step.asked.doing,
+                Doing::Command | Doing::Delegated(_) | Doing::File(_)
+            ),
+            Item::Result(_, result) => !result.files.is_empty(),
+            Item::CommandOutput(_) => false,
+        };
+        self.at.filter(|_| self.items.iter().any(counts))
+    }
+
     pub fn new(message: Message) -> Self {
         let mut items = Items {
             message: message.id,

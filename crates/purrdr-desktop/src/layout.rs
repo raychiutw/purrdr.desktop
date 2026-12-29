@@ -43,6 +43,10 @@ pub const BADGE: Pixels = px(16.);
 pub const BADGE_ICON: Pixels = px(12.);
 pub const BADGE_RING: Pixels = px(9.);
 pub const BADGE_TEXT: Pixels = px(10.);
+pub const AWAY_TEXT: Pixels = px(12.);
+pub const TAG_GAP: Pixels = px(6.);
+pub const TAG_INSET: Pixels = px(5.);
+pub const TAG_RADIUS: Pixels = px(4.);
 
 pub const CONVERSATION_WIDTH: Pixels = px(840.);
 pub const SAID_WIDTH: DefiniteLength = relative(0.76);

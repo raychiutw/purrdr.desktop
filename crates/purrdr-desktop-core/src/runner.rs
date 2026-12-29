@@ -34,6 +34,7 @@ pub(crate) enum Work {
     Later(Duration, RequestNews),
     CountAbsence(ToCount, Held),
     WaitForMessage(u64),
+    LookAgain(Duration),
 }
 
 pub(crate) struct HostErrand {
@@ -127,6 +128,10 @@ impl Runner {
             Work::WaitForMessage(number) => self.spawn(async move {
                 sleep(LONGEST_MESSAGE_WAIT).await;
                 reporter.report(Event::MessageIsLate(number));
+            }),
+            Work::LookAgain(after) => self.spawn(async move {
+                sleep(after).await;
+                reporter.report(Event::LookAgain);
             }),
             Work::CountAbsence(to_count, held) => {
                 let clock = self.services.clock.clone();

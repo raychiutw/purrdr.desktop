@@ -12,7 +12,7 @@ pub(crate) struct FirstSeen {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct ReadUntil {
+pub(crate) struct ChatTime {
     chat: ChatKey,
     at: Timestamp,
 }
@@ -22,7 +22,9 @@ pub(crate) struct Unread {
     #[serde(rename = "hosts_first_seen")]
     pub first_seen: Vec<FirstSeen>,
     #[serde(rename = "chats_read_until")]
-    pub read_until: Vec<ReadUntil>,
+    pub read_until: Vec<ChatTime>,
+    #[serde(rename = "chats_last_open")]
+    pub last_open: Vec<ChatTime>,
     #[serde(rename = "chats_marked_unread")]
     pub marked: Vec<ChatKey>,
 }
@@ -39,11 +41,23 @@ impl Unread {
         let mut chats = self.read_until.iter_mut();
         match chats.find(|read| read.chat == *chat) {
             Some(read) => read.at = max(read.at, until),
-            None => self.read_until.push(ReadUntil {
+            None => self.read_until.push(ChatTime {
                 chat: chat.clone(),
                 at: until,
             }),
         }
+    }
+
+    pub fn was_open(&mut self, chat: &ChatKey, now: Timestamp) {
+        let at = self.read_until(chat).map_or(now, |read| max(read, now));
+        self.last_open.retain(|open| open.chat != *chat);
+        let chat = chat.clone();
+        self.last_open.push(ChatTime { chat, at });
+    }
+
+    pub fn away_from(&self, chat: &ChatKey) -> Option<Timestamp> {
+        let open = self.last_open.iter().find(|open| open.chat == *chat)?;
+        Some(open.at)
     }
 
     pub fn mark(&mut self, chat: ChatKey) {
@@ -57,13 +71,18 @@ impl Unread {
     }
 
     pub fn is_unread(&self, chat: &Chat) -> bool {
+        self.marked.contains(&chat.key) || self.has_new_reply(chat)
+    }
+
+    pub fn has_new_reply(&self, chat: &Chat) -> bool {
         let is_new = |at| self.read_until(&chat.key).is_some_and(|read| at > read);
-        self.marked.contains(&chat.key) || chat.last_reply.is_some_and(is_new)
+        chat.last_reply.is_some_and(is_new)
     }
 
     pub fn forget(&mut self, host: &HostId) {
         self.first_seen.retain(|seen| seen.host != *host);
         self.read_until.retain(|read| read.chat.host() != host);
+        self.last_open.retain(|open| open.chat.host() != host);
         self.marked.retain(|chat| chat.host() != host);
     }
 

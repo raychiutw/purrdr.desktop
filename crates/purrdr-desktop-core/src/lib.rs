@@ -1,6 +1,7 @@
 mod absences;
 mod adding;
 mod allowance;
+mod away;
 mod backup;
 mod cause;
 mod chats;
@@ -47,6 +48,7 @@ mod window;
 
 pub use purrdr_relay_client::TerminalSize;
 
+pub use away::Away;
 pub use backup::{MethodTrouble, Pause};
 pub use chats::{Chat, ChatKey, ChatSort, ChatStatus, Step, told_moment, told_time};
 pub use clean::{cut_to, one_line, opens_outside};

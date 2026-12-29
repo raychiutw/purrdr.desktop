@@ -188,7 +188,7 @@ impl ChatList {
         let shown = shown
             .id(ElementId::Name(chat.key.to_string().into()))
             .role(Role::ListBoxOption)
-            .aria_label(described(chat, is_unread, is_muted, &words))
+            .aria_label(described(chat, state, &words))
             .aria_selected(state.is_selected(&chat.key))
             .test_support()
             .rounded(layout::ROW_RADIUS)
@@ -326,8 +326,21 @@ impl ChatList {
                             ),
                     )
                     .child(
-                        quiet_line(one_line(chat.last_message().unwrap_or_default()), colors)
-                            .text_size(layout::LAST_MESSAGE_TEXT),
+                        h_flex()
+                            .w_full()
+                            .gap(layout::TAG_GAP)
+                            .when(state.replied_while_away(&chat.key), |line| {
+                                line.child(away_tag(words.get(Text::WhileAway), colors, cx))
+                            })
+                            .child(
+                                quiet_line(
+                                    one_line(chat.last_message().unwrap_or_default()),
+                                    colors,
+                                )
+                                .flex_1()
+                                .min_w_0()
+                                .text_size(layout::LAST_MESSAGE_TEXT),
+                            ),
                     )
                     .child(
                         small_line(is_muted, colors)
@@ -513,7 +526,7 @@ fn results(count: usize, words: &Words) -> String {
     }
 }
 
-fn described(chat: &Chat, is_unread: bool, is_muted: bool, words: &Words) -> SharedString {
+fn described(chat: &Chat, state: &State, words: &Words) -> SharedString {
     let status = match chat.status {
         ChatStatus::NeedsYou => Some(Text::NeedsYou),
         ChatStatus::Working => Some(Text::Working),
@@ -523,9 +536,12 @@ fn described(chat: &Chat, is_unread: bool, is_muted: bool, words: &Words) -> Sha
     };
     let parts = [
         Some(chat.name.as_str()),
-        is_unread.then(|| words.get(Text::Unread)),
+        state.is_unread(&chat.key).then(|| words.get(Text::Unread)),
+        state
+            .replied_while_away(&chat.key)
+            .then(|| words.get(Text::RepliedWhileAway)),
         status.map(|status| words.get(status)),
-        is_muted.then(|| words.get(Text::Muted)),
+        state.is_muted(&chat.key).then(|| words.get(Text::Muted)),
         chat.last_message(),
         Some(&chat.host),
     ];
@@ -540,6 +556,23 @@ fn small_line(is_muted: bool, colors: Colors) -> Div {
         .text_size(layout::SMALL_TEXT)
         .text_color(colors.quiet)
         .children(is_muted.then(|| icon.flex_none()))
+}
+
+fn away_tag(text: &'static str, colors: Colors, cx: &App) -> Div {
+    let fill = if colors.on_fill {
+        theme::color(Token::PressedWash, cx)
+    } else {
+        cx.theme().border
+    };
+    div()
+        .flex_none()
+        .px(layout::TAG_INSET)
+        .rounded(layout::TAG_RADIUS)
+        .bg(fill)
+        .text_size(layout::BADGE_TEXT)
+        .text_color(colors.text)
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(text)
 }
 
 fn quiet_line(text: String, colors: Colors) -> Div {

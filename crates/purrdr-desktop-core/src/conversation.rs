@@ -6,11 +6,12 @@ use jiff::{SignedDuration, Timestamp};
 use purrdr_relay_client::{ConversationChange, ConversationId};
 use serde::{Deserialize, Serialize};
 
+use crate::away::{TimeAway, last_words};
 use crate::cause::{Cause, Refusal};
 use crate::message::{Asked, Doing, Item, Prepared, StepResult};
 use crate::{Row, RowContent, RowId, Steps, ToolStep};
 
-const MOST_PAGES_LOOKED_IN: usize = 20;
+pub(crate) const MOST_PAGES_LOOKED_IN: usize = 20;
 const PAUSE: SignedDuration = SignedDuration::from_mins(15);
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -41,6 +42,7 @@ pub struct Conversation {
     messages: Arc<Vec<Arc<Prepared>>>,
     unfolded: HashSet<RowId>,
     pages: usize,
+    time_away: Option<TimeAway>,
 }
 
 pub(crate) enum Change {
@@ -135,6 +137,49 @@ impl Conversation {
         self.lay_out();
     }
 
+    pub(crate) fn was_away(&mut self, from: Timestamp, until: Timestamp) -> bool {
+        let Some(time_away) = TimeAway::new(from, until) else {
+            return false;
+        };
+        self.time_away = Some(time_away);
+        self.lay_out();
+        self.looks_further_back()
+    }
+
+    pub(crate) fn toggle_away(&mut self) {
+        if let Some(time_away) = &mut self.time_away {
+            time_away.is_folded = !time_away.is_folded;
+            self.lay_out();
+        }
+    }
+
+    pub(crate) fn leave_at(&mut self, place: Option<Place>) {
+        self.place = place.map(|place| {
+            let mut rows = self.rows.iter().skip_while(|row| row.id != place.row);
+            let is_away = |row: &&Arc<Row>| matches!(row.content, RowContent::Away(_));
+            let next = rows.next().filter(is_away).and_then(|_| rows.next());
+            next.map_or(place, |next| Place {
+                row: next.id.clone(),
+                offset: 0.,
+            })
+        });
+    }
+
+    pub(crate) fn take_time_away(&mut self) -> Option<TimeAway> {
+        self.time_away.take()
+    }
+
+    pub(crate) fn with_time_away(self, time_away: Option<TimeAway>) -> Self {
+        Self { time_away, ..self }
+    }
+
+    fn looks_further_back(&mut self) -> bool {
+        let time_away = self.time_away.as_ref();
+        !self.messages.is_empty()
+            && time_away.is_some_and(|time_away| time_away.wants_older(&self.messages))
+            && self.wants_older()
+    }
+
     pub fn can_load_older(&self) -> bool {
         self.has_older && !self.loading_older
     }
@@ -202,12 +247,16 @@ impl Conversation {
                 older.retain(|older| !known.contains_key(&older.id));
                 self.has_older = has_older;
                 self.loading_older = has_older && older.is_empty();
+                if let Some(time_away) = &mut self.time_away {
+                    time_away.pages += 1;
+                }
                 messages.splice(0..0, older);
             }
         }
         self.lay_out();
         self.show_when_found();
-        asks && self.loading_older
+        let asks = asks && self.loading_older;
+        self.looks_further_back() || asks
     }
 
     fn show_when_found(&mut self) {
@@ -227,8 +276,19 @@ impl Conversation {
 
     fn lay_out(&mut self) {
         let mut layout = Layout::new(&self.unfolded);
+        let time_away = self.time_away.as_ref();
+        let told = time_away.and_then(|time_away| time_away.told(&self.messages, self.has_older));
         let mut last_heard = (!self.has_older).then_some(Timestamp::MIN);
-        for message in self.messages.iter() {
+        for (nth, message) in self.messages.iter().enumerate() {
+            if let Some(told) = told.as_ref().filter(|told| told.first == nth) {
+                layout.row(Arc::new(Row {
+                    id: RowId::away(&message.id),
+                    content: RowContent::Away(told.away),
+                }));
+                layout.folds_from = layout.rows.len();
+            }
+            let is_reply = told.as_ref().is_some_and(|told| told.reply == nth);
+            let words = is_reply.then(|| last_words(&message.items));
             let adds = |item: &Item| matches!(item, Item::Row(_) | Item::Step(_));
             if let Some(at) = message.at {
                 let paused = last_heard.is_some_and(|last| at.duration_since(last) >= PAUSE);
@@ -240,11 +300,18 @@ impl Conversation {
                 }
                 last_heard = Some(at);
             }
-            for item in &message.items {
+            for (item, nth) in message.items.iter().zip(0..) {
+                if words == Some(nth) {
+                    layout.end_group();
+                    layout.folds_to = layout.rows.len();
+                }
                 layout.add(item);
             }
         }
         layout.end_group();
+        if told.is_some_and(|told| told.away.is_folded()) {
+            layout.fold();
+        }
         self.rows = Arc::new(layout.rows);
     }
 }
@@ -254,6 +321,8 @@ struct Layout<'a> {
     rows: Vec<Arc<Row>>,
     group: Vec<ToolStep>,
     calls: HashMap<&'a str, (usize, usize)>,
+    folds_from: usize,
+    folds_to: usize,
 }
 
 impl<'a> Layout<'a> {
@@ -263,6 +332,8 @@ impl<'a> Layout<'a> {
             rows: Vec::new(),
             group: Vec::new(),
             calls: HashMap::new(),
+            folds_from: 0,
+            folds_to: 0,
         }
     }
 
@@ -294,6 +365,11 @@ impl<'a> Layout<'a> {
     fn row(&mut self, row: Arc<Row>) {
         self.end_group();
         self.rows.push(row);
+    }
+
+    fn fold(&mut self) {
+        let end = self.folds_to.max(self.folds_from);
+        self.rows.drain(self.folds_from..end);
     }
 
     fn finish(&mut self, place: Option<(usize, usize)>, result: &Arc<StepResult>) {

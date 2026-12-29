@@ -6,7 +6,8 @@ use gpui_kit::{
     Bounds, Modifiers, MouseButton, Pixels, ScrollDelta, ScrollEvent, TestAppContext,
     VisualTestContext, point, px,
 };
-use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
+use jiff::{SignedDuration, Timestamp};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage, Timers};
 use support::{Screen, add_host};
 
 const COPY: &str = if cfg!(target_os = "macos") {
@@ -329,4 +330,45 @@ fn closing_and_reopening_goes_back_to_where_i_was(cx: &mut TestAppContext) {
     screen.resize(1080.);
     screen.settle();
     assert_eq!(bounds(&mut screen, &line(45)).top(), before.top());
+}
+
+#[gpui_kit::test]
+fn what_happened_while_i_was_away_can_be_folded_with_the_keyboard(cx: &mut TestAppContext) {
+    const AWAY: &str = "While you were away · 2 turns · worked 3 min";
+    const LAST: &str = "Claude Code: All tests pass.";
+    let at = |minutes| (Timestamp::now() + SignedDuration::from_mins(minutes)).to_string();
+    let first = FakeMessage::user("u1", "Speed it up").at(&at(-5));
+    let mut screen = reading(vec![first], cx);
+    let main = screen.main;
+    screen.leave(main);
+    let host = screen.computer.host.clone();
+    host.writes(
+        "t1",
+        [
+            FakeMessage::agent("a1", "Measured it.").at(&at(2)),
+            FakeMessage::agent("a2", "Fixed it.").at(&at(4)),
+            FakeMessage::user("u2", "Test it").at(&at(5)),
+            FakeMessage::agent("a3", "All tests pass.").at(&at(6)),
+        ],
+    );
+    let hour = Duration::from_secs(3600);
+    screen.computer.sleeps(hour, Timers::Stop);
+    screen.settle();
+    screen.come_back(main);
+    let line = screen.look_up(AWAY);
+    assert_eq!(line.expanded(), Some(true));
+    assert!(shows(&mut screen, "Claude Code: Measured it."));
+    for _ in 0..30 {
+        screen.press("tab");
+        if screen.look_up(AWAY).focused() == Some(true) {
+            break;
+        }
+    }
+    support::strike(&mut screen, "enter");
+    assert_eq!(screen.look_up(AWAY).expanded(), Some(false));
+    assert!(!shows(&mut screen, "Claude Code: Measured it."));
+    assert!(shows(&mut screen, LAST));
+    screen.click_label(main, AWAY);
+    assert!(shows(&mut screen, "Claude Code: Measured it."));
+    assert!(shows(&mut screen, LAST));
 }

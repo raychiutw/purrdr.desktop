@@ -1399,6 +1399,30 @@ texts! {
         en: "Unread",
         zh_hant: "未讀",
     }
+    WhileYouWereAway {
+        en: "While you were away · {turns} · worked {minutes} min",
+        zh_hant: "你離開期間 · {turns} · 工作 {minutes} 分鐘",
+    }
+    ReadingWhileAway {
+        en: "While you were away · Loading…",
+        zh_hant: "你離開期間 · 正在讀取…",
+    }
+    OneTurn {
+        en: "1 turn",
+        zh_hant: "1 輪",
+    }
+    Turns {
+        en: "{count} turns",
+        zh_hant: "{count} 輪",
+    }
+    WhileAway {
+        en: "While away",
+        zh_hant: "離開期間",
+    }
+    RepliedWhileAway {
+        en: "New replies while you were away",
+        zh_hant: "離開期間有新回覆",
+    }
     Muted {
         en: "Muted",
         zh_hant: "已靜音",
