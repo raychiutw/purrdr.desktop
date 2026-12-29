@@ -118,11 +118,11 @@ pub(crate) fn look(system: System, state: &State) -> Option<TrayLook> {
         items.push(TrayItem::Separator);
     }
     let choice = |name, choice| TrayItem::Choice {
-        name: words.get(name).to_owned(),
+        name: system.writes(name, state.language),
         choice,
     };
     let (open, settings) = match system {
-        System::Mac => (Text::OpenPurrdrOnMac, Text::SettingsInMenuBar),
+        System::Mac => (Text::OpenPurrdrOnMac, Text::OpenSettings),
         System::Windows | System::Linux => (Text::OpenPurrdr, Text::Settings),
     };
     items.extend([

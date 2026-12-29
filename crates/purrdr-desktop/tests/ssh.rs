@@ -69,6 +69,7 @@ fn a_new_host_key_is_compared_before_signing_in(cx: &mut TestAppContext) {
         let down = ScrollDelta::Lines(point(0., -40.));
         window.scroll("windows-host-key", down, cx);
     });
+    assert!(screen.looks_the_same(main, "confirm-fingerprint", "cancel-adding-host"));
     screen.click(main, "confirm-fingerprint");
     assert!(screen.shows(main, "Host Added"));
     assert_eq!(screen.computer.ssh().trusted(), [fingerprint]);
@@ -83,6 +84,7 @@ fn a_changed_host_key_cannot_be_skipped(cx: &mut TestAppContext) {
     join(&mut screen, STUDIO);
     assert!(screen.shows(main, "The Host's Fingerprint Has Changed"));
     assert!(!screen.shows(main, "It Matches, Continue"));
+    assert!(screen.looks_the_same(main, "try-ssh-again", "cancel-adding-host"));
     screen.click(main, "try-ssh-again");
     let typed = screen.find(main, "ssh-destination");
     assert_eq!(typed.value(), Some(STUDIO));
@@ -136,6 +138,7 @@ fn every_failure_has_its_own_explanation(cx: &mut TestAppContext) {
             assert_eq!(screen.shows(main, line), command == Some(line), "{title}");
         }
         assert!(!screen.shows(main, "Paste a New Link"));
+        assert!(!screen.looks_the_same(main, "try-ssh-again", "cancel-adding-host"));
         screen.click(main, "cancel-adding-host");
     }
 }

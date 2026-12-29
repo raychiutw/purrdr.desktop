@@ -33,7 +33,7 @@ fn a_new_language_shows_everywhere_at_once_and_is_kept(cx: &mut TestAppContext) 
     let main = screen.main;
     let settings = open_settings(&mut screen);
     screen.click(settings, "language");
-    screen.click_label(settings, "繁體中文");
+    screen.pick(settings, "繁體中文");
     assert!(screen.shows(settings, "語言: 繁體中文"));
     assert!(screen.shows(main, "從電腦看著 Agent 工作"));
     assert_eq!(
@@ -41,7 +41,7 @@ fn a_new_language_shows_everywhere_at_once_and_is_kept(cx: &mut TestAppContext) 
         LanguageChoice::Fixed(Language::TraditionalChinese)
     );
     screen.click(settings, "language");
-    screen.click_label(settings, "跟隨系統");
+    screen.pick(settings, "跟隨系統");
     assert!(screen.shows(settings, "Language: Same as System (English)"));
     assert!(screen.shows(main, "Watch Your Agents Work from Your Computer"));
 }
@@ -98,7 +98,7 @@ fn checking_for_updates_is_turned_off_with_the_keyboard_and_stays_off(cx: &mut T
     strike(&mut screen, "space");
     assert!(!screen.saved().state().checks_every_day);
     screen.click(settings, "language");
-    screen.click_label(settings, "繁體中文");
+    screen.pick(settings, "繁體中文");
     assert_eq!(screen.times_read(settings, "自動檢查更新"), 1);
     let told = "每天連到 GitHub 查一次有沒有新版，不會送出你的資料。";
     assert_eq!(screen.times_read(settings, told), 1);

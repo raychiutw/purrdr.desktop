@@ -91,7 +91,7 @@ fn a_muted_chat_still_counts_in_the_icon_and_the_menu(cx: &mut TestAppContext) {
     ];
     shows(&mut screen, chats);
     screen.right_click_label(main, "Refund retries, Working, Studio Mac · payments");
-    screen.click_label(main, "Mute");
+    screen.pick(main, "Mute");
     let request = approval("a", "t1", "command", "ls");
     screen.computer.host.agent_requests().opens(request);
     screen.settle();
@@ -152,7 +152,7 @@ fn in_chinese(system: System, cx: &mut TestAppContext) -> Vec<String> {
     shows(&mut screen, [waiting("t1", "整理退款流程", 1)]);
     let settings = open_settings(&mut screen);
     screen.click(settings, "language");
-    screen.click_label(settings, "繁體中文");
+    screen.pick(settings, "繁體中文");
     screen.tray.menu()
 }
 

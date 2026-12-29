@@ -154,6 +154,30 @@ pub struct Chats {
     pub in_terminal: Option<bool>,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub struct View {
+    pub has_sidebar: bool,
+    pub is_full_screen: bool,
+}
+
+impl View {
+    pub fn sidebar(self) -> Text {
+        if self.has_sidebar {
+            Text::HideSidebar
+        } else {
+            Text::ShowSidebar
+        }
+    }
+
+    pub fn full_screen(self) -> Text {
+        if self.is_full_screen {
+            Text::ExitFullScreen
+        } else {
+            Text::EnterFullScreen
+        }
+    }
+}
+
 impl Chats {
     pub fn of(state: &State) -> Self {
         let selected = state.selected_chat();
@@ -195,18 +219,25 @@ impl Chats {
 pub struct Now {
     pub system: System,
     pub chats: Chats,
+    pub view: View,
     pub is_checking_version: bool,
     pub in_front: InFront,
     pub can_copy: bool,
 }
 
 impl Now {
+    fn settings(&self) -> Text {
+        match self.system {
+            System::Mac => Text::OpenSettings,
+            System::Windows | System::Linux => Text::Settings,
+        }
+    }
+
     fn check_for_updates(&self) -> Text {
         match (self.system, self.is_checking_version) {
+            (_, true) => Text::CheckingForUpdates,
             (System::Mac, false) => Text::CheckForUpdatesOnMac,
-            (System::Mac, true) => Text::CheckingForUpdatesOnMac,
             (System::Windows | System::Linux, false) => Text::CheckForUpdates,
-            (System::Windows | System::Linux, true) => Text::CheckingForUpdates,
         }
     }
 
@@ -273,7 +304,7 @@ impl Command {
     }
 
     fn menu_item(&self, language: Language, now: &Now) -> MenuItem {
-        let name = self.name(now).in_language(language).into();
+        let name = now.system.writes(self.name(now), language).into();
         let (action, os_action) = match self.does {
             Does::Run { action, .. } => (action(), None),
             Does::Edit(action, os_action) => (action(), Some(os_action)),
@@ -305,7 +336,7 @@ pub static COMMANDS: &[Command] = &[
         does: run::<CheckForUpdates>(|cx| cx.defer(app::check_for_updates)),
     },
     Command {
-        name: |_| Text::OpenSettings,
+        name: Now::settings,
         keys: Keys::new(&["cmd-,"], &["ctrl-,"]),
         place: Place::new(TopMenu::Purrdr, 1).in_window(4, 1),
         can_use: |_| true,
@@ -347,7 +378,7 @@ pub static COMMANDS: &[Command] = &[
         does: run::<Quit>(app::quit),
     },
     Command {
-        name: |_| Text::AddHost,
+        name: |_| Text::AddHostEllipsis,
         keys: Keys::new(&["shift-cmd-n"], &["ctrl-shift-n"]),
         place: Place::new(TopMenu::File, 0).in_window(0, 0),
         can_use: |_| true,
@@ -403,14 +434,14 @@ pub static COMMANDS: &[Command] = &[
         does: edit::<SelectAll>(OsAction::SelectAll),
     },
     Command {
-        name: |_| Text::ToggleSidebar,
+        name: |now| now.view.sidebar(),
         keys: Keys::new(&["ctrl-cmd-s"], &["ctrl-shift-b"]),
         place: Place::new(TopMenu::View, 0),
         can_use: Now::in_a_window,
         does: run::<ToggleSidebar>(|cx| cx.defer(app::toggle_sidebar)),
     },
     Command {
-        name: |_| Text::FullScreen,
+        name: |now| now.view.full_screen(),
         keys: Keys::new(&["ctrl-cmd-f"], &["f11"]),
         place: Place::new(TopMenu::View, 0).in_window(3, 0),
         can_use: Now::in_main,

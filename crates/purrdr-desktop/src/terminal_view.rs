@@ -1,9 +1,8 @@
 use std::ops::Range;
 
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Copy, Paste};
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenu};
 use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -18,8 +17,10 @@ use purrdr_desktop_core::{
     TerminalKey, TerminalSize, TerminalStatus, Text, Token,
 };
 
+use crate::controls::ButtonLook as _;
 use crate::host_status::{Told, told, told_about};
 use crate::keys::{CopyText, PasteText};
+use crate::menu::{Choice, Menu, has_context_menu};
 use crate::parts::{Words, note, paragraph, try_again};
 use crate::system::habits;
 use crate::terminal_paint::{self, Frame, Grid, GridFont};
@@ -402,7 +403,7 @@ impl TerminalView {
                 };
                 let button =
                     Button::new(id)
-                        .primary()
+                        .main(cx)
                         .label(words.get(label))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.focus.focus(window, cx);
@@ -681,12 +682,13 @@ impl Render for TerminalView {
         let overlays = self.overlays(&words, connecting, cx);
         let (focus, view) = (self.focus.clone(), cx.entity());
         let (copy, paste) = (words.get(Text::Copy), words.get(Text::Paste));
-        let menu = move |menu: PopupMenu, _: &mut Window, cx: &mut Context<PopupMenu>| {
+        let menu = move |_: &mut Window, cx: &mut App| {
             let view = view.read(cx);
             let (selected, open) = (view.selected_text(cx).is_some(), view.is_open(cx));
-            menu.action_context(focus.clone())
-                .menu_with_disabled(copy, Box::new(CopyText), !selected)
-                .menu_with_disabled(paste, Box::new(PasteText), !open)
+            Menu::new()
+                .acts_on(focus.clone())
+                .choice(Choice::new(copy).action(CopyText).disabled(!selected))
+                .choice(Choice::new(paste).action(PasteText).disabled(!open))
         };
         let screen = div()
             .id("terminal")
@@ -710,15 +712,15 @@ impl Render for TerminalView {
             .on_key_down(cx.listener(Self::on_key_down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_scroll(cx.listener(Self::on_scroll))
-            .child(self.drawing(moved_by, cx))
-            .context_menu(menu);
+            .child(self.drawing(moved_by, cx));
+        let screen = has_context_menu(screen, menu, cx);
         v_flex()
             .size_full()
             .child(
                 div()
                     .w_full()
                     .flex_none()
-                    .h(layout::TITLE_BAR_HEIGHT)
+                    .h(habits(cx).title_bar_height)
                     .border_b_1()
                     .border_color(cx.theme().border),
             )

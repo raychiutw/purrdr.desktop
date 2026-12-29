@@ -1,11 +1,12 @@
 use gpui_kit::assets::IconName as MoreIcons;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::{Disableable as _, Icon, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Div};
 use purrdr_desktop_core::{Action, PairingFailure, State, Text, ThisComputer, Token};
 
 use crate::add_host::failure_page;
+use crate::controls::ButtonLook as _;
 use crate::parts::{Command, START, STATUS, UPDATE, Words, bordered_card, heading, note};
 use crate::{app, layout, theme};
 
@@ -17,7 +18,7 @@ pub fn card(state: &State, words: &Words, cx: &App) -> Option<Div> {
             Text::HostServiceStopped,
             Some(Command::new("start-command", START, words)),
             Button::new("look-for-this-computer")
-                .outline()
+                .plain(cx)
                 .label(words.get(if looking {
                     Text::Checking
                 } else {
@@ -30,7 +31,7 @@ pub fn card(state: &State, words: &Words, cx: &App) -> Option<Div> {
             Text::WhatJoiningDoes,
             None,
             Button::new("join-this-computer")
-                .primary()
+                .main(cx)
                 .label(words.get(Text::Join))
                 .accessibility_label(words.get(Text::JoinThisComputer))
                 .on_click(|_, _, cx| app::apply_later(Action::JoinThisComputer, cx)),

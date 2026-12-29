@@ -294,8 +294,7 @@ fn a_right_click_offers_copy_and_paste(cx: &mut TestAppContext) {
     copy_to_clipboard(&mut screen, "pasted");
     screen.right_click_label(screen.main, "Terminal screen");
     let main = screen.main;
-    assert!(screen.shows(main, "Copy"));
-    screen.click_label(main, "Paste");
+    screen.pick(main, "Paste");
     assert_eq!(remote(&screen).typed(), "\x1b[200~pasted\x1b[201~");
 }
 

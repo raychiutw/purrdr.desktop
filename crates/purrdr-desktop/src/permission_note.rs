@@ -3,6 +3,7 @@ use gpui_kit::component::{ActiveTheme as _, IconName};
 use gpui_kit::{App, Div};
 use purrdr_desktop_core::{NotificationPermission, State, Text, Token};
 
+use crate::controls::ButtonLook as _;
 use crate::parts::{Words, explained};
 use crate::system::{System, running};
 use crate::{app, theme};
@@ -30,8 +31,8 @@ pub fn permission_note(state: &State, words: &Words, cx: &App) -> Option<Div> {
     };
     let open = app::has_notification_settings(cx).then(|| {
         Button::new("open-system-settings")
-            .outline()
-            .label(words.get(open))
+            .plain(cx)
+            .label(words.asking(open, cx))
             .on_click(|_, _, cx| app::open_notification_settings(cx))
     });
     Some(explained(icon, color, title, told, open, words, cx))

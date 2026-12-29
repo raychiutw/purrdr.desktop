@@ -26,7 +26,7 @@ fn has_menu_bar(cx: &mut TestAppContext) -> bool {
 
 #[gpui_kit::test]
 fn a_mac_has_a_menu_bar_and_leaves_room_for_the_window_buttons(cx: &mut TestAppContext) {
-    assert_eq!(first_button(System::Mac, cx), ("toggle-sidebar", 80.));
+    assert_eq!(first_button(System::Mac, cx), ("toggle-sidebar", 81.));
     assert!(has_menu_bar(cx));
 }
 

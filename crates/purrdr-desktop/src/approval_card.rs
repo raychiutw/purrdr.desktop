@@ -1,11 +1,12 @@
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Div, Pixels, Role, SharedString, Stateful, Window};
+use gpui_kit::{App, Div, Pixels, Role, SharedString, Stateful, Window};
 use purrdr_desktop_core::{
     ActionKind, ApprovalAsked, Choice, RequestAct, RequestCard, Text, Token, Verdict,
 };
 
+use crate::controls::ButtonLook as _;
 use crate::parts::{Words, labelled, note, paragraph, set_apart, text_button, warning};
 use crate::request_frame::{Card, Field, Shown, boxed, does, giving_way, id, is_short};
 use crate::{layout, theme};
@@ -132,7 +133,9 @@ impl Card for ApprovalAsked {
 }
 
 fn note_field(on: &Shown) -> Div {
-    let Shown { card, words, .. } = *on;
+    let Shown {
+        card, words, cx, ..
+    } = *on;
     let key = card.key;
     let written = card.draft.note.as_ref();
     let denies = written.is_some_and(|note| note.verdict == Verdict::Deny);
@@ -147,14 +150,14 @@ fn note_field(on: &Shown) -> Div {
             .gap(layout::GAP)
             .child(
                 Button::new(id(key, "drop-note"))
-                    .secondary()
+                    .plain(cx)
                     .label(words.get(Text::Cancel))
                     .disabled(!card.can_write())
                     .on_click(does(key, RequestAct::DropNote)),
             )
             .child(
                 Button::new(id(key, "send-note"))
-                    .primary()
+                    .main(cx)
                     .label(words.get(send))
                     .disabled(!card.can_send_note())
                     .on_click(does(key, RequestAct::SendNote)),
@@ -180,7 +183,7 @@ fn verdicts(asked: &ApprovalAsked, on: &Shown) -> Div {
                 .id(("choice", place))
                 .min_w_0()
                 .gap(layout::TIGHT_GAP)
-                .child(h_flex().child(choice_button(card, choice, words)))
+                .child(h_flex().child(choice_button(card, choice, words, cx)))
                 .children(told)
         });
     h_flex()
@@ -193,7 +196,7 @@ fn verdicts(asked: &ApprovalAsked, on: &Shown) -> Div {
         .when(asked.can_allow_once, |this| {
             this.child(
                 Button::new(id(key, "allow"))
-                    .primary()
+                    .main(cx)
                     .label(words.get(Text::AllowOnce))
                     .disabled(!can_answer)
                     .on_click(does(key, RequestAct::Answer(Verdict::AllowOnce))),
@@ -202,7 +205,7 @@ fn verdicts(asked: &ApprovalAsked, on: &Shown) -> Div {
         .when(asked.can_deny, |this| {
             this.child(
                 Button::new(id(key, "deny"))
-                    .secondary()
+                    .plain(cx)
                     .label(words.get(Text::Deny))
                     .disabled(!can_answer)
                     .on_click(does(key, RequestAct::Answer(Verdict::Deny))),
@@ -214,7 +217,7 @@ fn verdicts(asked: &ApprovalAsked, on: &Shown) -> Div {
             this.child(
                 text_button(id(key, "deny-with-note"), color, cx)
                     .h(layout::CONTROL_SIZE)
-                    .label(words.get(Text::DenyWithNote))
+                    .label(words.asking(Text::DenyWithNote, cx))
                     .disabled(!can_answer)
                     .on_click(does(key, RequestAct::StartNote(Verdict::Deny))),
             )
@@ -243,7 +246,7 @@ fn lasting(asked: &ApprovalAsked, on: &Shown, room: Option<Pixels>) -> Option<St
                 .when(choice.allows_anything(), |this| {
                     this.child(warning(words.get(Text::BeCareful), cx))
                 })
-                .child(h_flex().child(choice_button(card, choice, words)))
+                .child(h_flex().child(choice_button(card, choice, words, cx)))
         })
         .collect();
     let shown = v_flex().w_full().gap(layout::WIDE_GAP).children(lasting);
@@ -268,7 +271,7 @@ fn lasting(asked: &ApprovalAsked, on: &Shown, room: Option<Pixels>) -> Option<St
     })
 }
 
-fn choice_button(card: &RequestCard, choice: &Choice, words: &Words) -> Button {
+fn choice_button(card: &RequestCard, choice: &Choice, words: &Words, cx: &App) -> Button {
     let key = card.key;
     let verdict = Verdict::Choose(choice.number);
     let label = choice.label(words.0).to_owned();
@@ -281,7 +284,7 @@ fn choice_button(card: &RequestCard, choice: &Choice, words: &Words) -> Button {
     name.extend(choice.told(words.0));
     let name = name.join(", ");
     Button::new(id(key, &format!("choose-{}", choice.number)))
-        .outline()
+        .plain(cx)
         .label(label)
         .accessibility_label(if choice.is_remembered {
             words.about(Text::IsRemembered, &name)

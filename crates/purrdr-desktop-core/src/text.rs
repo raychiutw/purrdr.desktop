@@ -75,9 +75,17 @@ texts! {
         en: "Add Host",
         zh_hant: "新增主機",
     }
-    ToggleSidebar {
-        en: "Show or Hide Sidebar",
-        zh_hant: "顯示或隱藏側邊欄",
+    AddHostEllipsis {
+        en: "Add Host…",
+        zh_hant: "新增主機…",
+    }
+    ShowSidebar {
+        en: "Show Sidebar",
+        zh_hant: "顯示側邊欄",
+    }
+    HideSidebar {
+        en: "Hide Sidebar",
+        zh_hant: "隱藏側邊欄",
     }
     Back {
         en: "Back",
@@ -141,15 +149,11 @@ texts! {
     }
     CheckForUpdatesOnMac {
         en: "Check for Updates…",
-        zh_hant: "檢查更新⋯",
+        zh_hant: "檢查更新…",
     }
     CheckingForUpdates {
         en: "Checking for Updates…",
         zh_hant: "正在檢查更新…",
-    }
-    CheckingForUpdatesOnMac {
-        en: "Checking for Updates…",
-        zh_hant: "正在檢查更新⋯",
     }
     CheckEveryDay {
         en: "Check for updates automatically",
@@ -215,10 +219,6 @@ texts! {
         en: "Settings",
         zh_hant: "設定",
     }
-    SettingsInMenuBar {
-        en: "Settings…",
-        zh_hant: "設定⋯",
-    }
     Services {
         en: "Services",
         zh_hant: "服務",
@@ -283,9 +283,13 @@ texts! {
         en: "View",
         zh_hant: "顯示方式",
     }
-    FullScreen {
-        en: "Enter or Exit Full Screen",
-        zh_hant: "進入或離開全螢幕",
+    EnterFullScreen {
+        en: "Enter Full Screen",
+        zh_hant: "進入全螢幕",
+    }
+    ExitFullScreen {
+        en: "Exit Full Screen",
+        zh_hant: "離開全螢幕",
     }
     WindowMenu {
         en: "Window",
@@ -381,7 +385,7 @@ texts! {
     }
     OpenMacSettings {
         en: "Open System Settings…",
-        zh_hant: "打開「系統設定」⋯",
+        zh_hant: "打開「系統設定」…",
     }
     OpenWindowsSettings {
         en: "Open Windows Settings",
@@ -564,7 +568,7 @@ texts! {
         zh_hant: "要加入另一台電腦：",
     }
     PasteLink {
-        en: "Paste link",
+        en: "Paste Link",
         zh_hant: "貼上連結",
     }
     KeepHostScreenOpen {

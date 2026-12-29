@@ -4,6 +4,7 @@ use std::sync::atomic::Ordering::SeqCst;
 use std::time::Duration;
 
 use gpui_kit::{AnyWindowHandle, TestAppContext};
+use purrdr_desktop::System;
 use purrdr_desktop_core::Action;
 use purrdr_desktop_testing::{Computer, FailureReason, Reply};
 use support::{ADD_HOST, SELECT_ALL, Screen, add_host, pair, paste_link, type_text};
@@ -75,6 +76,40 @@ fn a_copied_command_can_be_copied_again_after_a_moment(cx: &mut TestAppContext) 
     assert_eq!(screen.find(main, "pair-command").label(), Some("Copied"));
     screen.cx.executor().advance_clock(Duration::from_secs(3));
     assert_eq!(screen.find(main, "pair-command").label(), Some("Copy"));
+}
+
+#[gpui_kit::test]
+fn buttons_say_when_more_is_asked(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let main = screen.main;
+    let add = screen.find(main, "add-host");
+    assert_eq!(add.label(), Some("Add Host…"));
+    screen.press(ADD_HOST);
+    let link = screen.find(main, "pairing-link");
+    assert_eq!(link.label(), Some("Paste Link"));
+    screen.click(main, "cancel-adding-host");
+    add_host(&mut screen, "Studio Mac");
+    screen.resize(1080.);
+    screen.click(main, "hosts");
+    let settings = screen.other_window().expect("設定視窗已開啟");
+    assert!(screen.shows(settings, "Rename Studio Mac"));
+    assert!(screen.shows(settings, "Remove Studio Mac…"));
+    assert!(screen.shows(settings, "Add Host…"));
+}
+
+#[gpui_kit::test]
+fn a_mac_in_chinese_reads_out_the_same_ellipsis_it_shows(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Mac, cx);
+    let main = screen.main;
+    add_host(&mut screen, "Studio Mac");
+    screen.resize(1080.);
+    screen.click(main, "hosts");
+    let settings = screen.other_window().expect("設定視窗已開啟");
+    screen.click(settings, "category-general");
+    screen.click(settings, "language");
+    screen.pick(settings, "繁體中文");
+    screen.click(settings, "category-hosts");
+    assert!(screen.shows(settings, "移除 Studio Mac⋯"));
 }
 
 #[gpui_kit::test]
@@ -173,12 +208,12 @@ fn removing_a_host_asks_first(cx: &mut TestAppContext) {
     add_host(&mut screen, "Studio Mac");
     let settings = open_hosts(&mut screen);
     screen.click(settings, ("remove-host", 0_usize));
-    screen.click(settings, "cancel");
+    screen.answer(settings, false);
     assert_eq!(names(&screen), ["Studio Mac"]);
 
     screen.computer.host.replies(Reply::Offline);
     screen.click(settings, ("remove-host", 0_usize));
-    screen.click(settings, "ok");
+    screen.answer(settings, true);
     assert!(screen.shows(settings, "Removing…"));
     screen.computer.finish_retries();
     screen.settle();

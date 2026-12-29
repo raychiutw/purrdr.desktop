@@ -3,10 +3,11 @@ mod support;
 use std::fs;
 
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{AnyWindowHandle, TestAppContext};
+use gpui_kit::{AnyWindowHandle, TestAppContext, px};
+use purrdr_desktop::System;
 use purrdr_desktop_core::Connections;
 use purrdr_desktop_testing::{Certificate, Computer};
-use support::{Screen, add_host};
+use support::{Notices, Screen, add_host};
 
 const HOME: &str = "HTTPS · 192.0.2.20:47821";
 const AWAY: &str = "HTTPS · studio.example";
@@ -104,7 +105,7 @@ fn with_four<'a>(cx: &'a mut TestAppContext) -> (Screen<'a>, AnyWindowHandle) {
 
 fn choose(screen: &mut Screen, window: AnyWindowHandle, method: &str, item: &str) {
     screen.click_label(window, &format!("More for {method}"));
-    screen.click_label(window, item);
+    screen.pick(window, item);
 }
 
 #[gpui_kit::test]
@@ -133,6 +134,55 @@ fn every_method_is_listed_and_another_one_can_be_used(cx: &mut TestAppContext) {
 
     screen.click(settings, "leave-connections");
     assert!(screen.shows(settings, "Connections for Studio Mac: HTTPS, 4 in total"));
+}
+
+#[gpui_kit::test]
+fn a_mac_uses_a_plain_button_to_switch(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_with(identified(), System::Mac, Notices::default(), cx);
+    add_host(&mut screen, "Studio Mac");
+    let settings = open_connections(&mut screen);
+    let studio = screen.computer.host.clone();
+    studio.answers_at("https://studio.example", Certificate::Trusted);
+    add_over_https(&mut screen, "studio.example");
+    let other = connections(&screen).all()[1].id.as_str().to_owned();
+    let id = format!("use-connection-{other}");
+    assert!(screen.looks_the_same(settings, &id, "add-connection"));
+}
+
+fn goes_back_from_the_title_bar(system: System, cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(system, cx);
+    add_host(&mut screen, "Studio Mac");
+    let settings = open_connections(&mut screen);
+    let back = screen.find(settings, "leave-connections");
+    assert_eq!(back.label(), Some("Back to Hosts"));
+    let name = screen.find(settings, "host-name").bounds();
+    assert!(back.bounds().bottom() <= px(50.), "{:?}", back.bounds());
+    assert!(name.left() > back.bounds().right());
+    assert!(name.bottom() <= px(50.));
+    let reached = |screen: &mut Screen, id: &'static str| {
+        (0..40).find(|_| {
+            screen.step(settings, |window, _| window.activate_window());
+            screen.press("tab");
+            screen.find(settings, id).focused() == Some(true)
+        })
+    };
+    assert!(reached(&mut screen, "category-about").is_some());
+    let back = reached(&mut screen, "leave-connections");
+    let rest = reached(&mut screen, "add-connection");
+    assert!(back.is_some() && back < Some(3), "{back:?}");
+    assert!(rest < Some(3), "{rest:?}");
+    screen.click(settings, "leave-connections");
+    assert!(screen.shows(settings, "Connections for Studio Mac: Relay Service"));
+}
+
+#[gpui_kit::test]
+fn a_mac_goes_back_from_the_title_bar(cx: &mut TestAppContext) {
+    goes_back_from_the_title_bar(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn windows_goes_back_from_the_title_bar(cx: &mut TestAppContext) {
+    goes_back_from_the_title_bar(System::Windows, cx);
 }
 
 #[gpui_kit::test]
@@ -178,33 +228,33 @@ fn the_order_changes_with_the_menu_the_keyboard_and_by_dragging(cx: &mut TestApp
 fn removing_a_method_says_what_happens_first(cx: &mut TestAppContext) {
     let (mut screen, settings) = with_four(cx);
     choose(&mut screen, settings, HOME, "Remove…");
-    assert!(screen.shows(settings, "Remove This Connection?"));
-    assert!(screen.shows(
+    assert!(screen.is_asked(settings, "Remove This Connection?"));
+    assert!(screen.is_asked(
         settings,
         "Studio Mac will no longer be reached through HTTPS · 192.0.2.20:47821. Its other connections stay."
     ));
-    screen.click(settings, "cancel");
+    screen.answer(settings, false);
     assert_eq!(order(&screen).len(), 4);
 
     choose(&mut screen, settings, RELAY, "Remove…");
-    assert!(screen.shows(
+    assert!(screen.is_asked(
         settings,
         "You're using Relay Service now. After you remove it, Purrdr connects to Studio Mac through HTTPS · 192.0.2.20:47821 right away."
     ));
-    screen.click(settings, "ok");
+    screen.answer(settings, true);
     assert!(screen.shows(settings, &format!("{HOME}, In Use")));
     assert_eq!(order(&screen).len(), 3);
     for method in [AWAY, SSH] {
         choose(&mut screen, settings, method, "Remove…");
-        screen.click(settings, "ok");
+        screen.answer(settings, true);
     }
     choose(&mut screen, settings, HOME, "Remove…");
-    assert!(screen.shows(settings, "Remove Studio Mac?"));
-    assert!(screen.shows(
+    assert!(screen.is_asked(settings, "Remove Studio Mac?"));
+    assert!(screen.is_asked(
         settings,
         "HTTPS · 192.0.2.20:47821 is the only connection left, so removing it removes the host. This computer will no longer be able to connect to it. If the host is offline, it may still list this computer."
     ));
-    screen.click(settings, "ok");
+    screen.answer(settings, true);
     assert!(screen.shows(settings, "No hosts yet."));
     assert!(screen.saved().state().hosts.is_empty());
 }

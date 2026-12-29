@@ -66,6 +66,35 @@ fn every_token_has_a_color_in_every_mode() {
     }
 }
 
+fn over(top: Color, below: Color) -> Color {
+    let mix = |top_part: u8, below_part: u8| {
+        let mixed = f32::from(top_part) * top.opacity + f32::from(below_part) * (1. - top.opacity);
+        mixed.round() as u8
+    };
+    solid(
+        mix(top.red, below.red),
+        mix(top.green, below.green),
+        mix(top.blue, below.blue),
+    )
+}
+
+#[test]
+fn the_search_hint_is_readable_on_its_capsule_in_every_mode() {
+    for mode in PaletteMode::ALL {
+        let capsule = over(
+            color(mode, Token::CapsuleWash),
+            color(mode, Token::SurfaceList),
+        );
+        let ratio = contrast(capsule, color(mode, Token::InkPlaceholder));
+        assert!(ratio >= 4.5, "{mode:?} 的對比只有 {ratio:.2}");
+    }
+}
+
+fn contrast(one: Color, other: Color) -> f64 {
+    let (one, other) = (luminance(one), luminance(other));
+    (one.max(other) + 0.05) / (one.min(other) + 0.05)
+}
+
 fn luminance(color: Color) -> f64 {
     let [red, green, blue] = [color.red, color.green, color.blue].map(|part| {
         let part = f64::from(part) / 255.;
@@ -85,10 +114,7 @@ fn words_on_green_are_readable_in_every_mode() {
             (Token::Accent, Token::OnAccent),
             (Token::BubbleUser, Token::OnBubbleUser),
         ] {
-            let (fill_luminance, ink_luminance) =
-                (luminance(color(mode, fill)), luminance(color(mode, ink)));
-            let ratio = (fill_luminance.max(ink_luminance) + 0.05)
-                / (fill_luminance.min(ink_luminance) + 0.05);
+            let ratio = contrast(color(mode, fill), color(mode, ink));
             assert!(ratio >= 4.5, "{mode:?} {fill:?} 的對比只有 {ratio:.2}");
         }
     }

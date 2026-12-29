@@ -15,7 +15,7 @@ use purrdr_desktop_core::{
     WindowPlacement,
 };
 
-use crate::commands::{self, Chats, InFront, Now, OpenHosts};
+use crate::commands::{self, Chats, InFront, Now, OpenHosts, View};
 use crate::conversation_view::ConversationView;
 use crate::keys::{self, LatestMessage, PageDown, PageUp};
 use crate::login_item::{self, LoginItem, LoginItemAnswer, LoginItemNews};
@@ -62,6 +62,7 @@ struct Shell {
     settings: Option<AnyWindowHandle>,
     searches: bool,
     can_copy: bool,
+    view_of_main: View,
     moved: Option<WindowPlacement>,
     left_at: Option<(ChatKey, Option<Place>)>,
     tray: Rc<dyn Tray>,
@@ -102,6 +103,10 @@ pub fn start_as(
         settings: None,
         searches: false,
         can_copy: false,
+        view_of_main: View {
+            has_sidebar: true,
+            is_full_screen: false,
+        },
         moved: None,
         left_at: None,
         tray: tray.clone(),
@@ -451,7 +456,8 @@ pub fn show_menus(cx: &mut App) {
         let shell = cx.global::<Shell>();
         let main = shell.main;
         let state = shell.desktop.read(cx).state();
-        let (language, chats, can_copy) = (state.language, Chats::of(state), shell.can_copy);
+        let (language, chats) = (state.language, Chats::of(state));
+        let (view, can_copy) = (shell.view_of_main, shell.can_copy);
         let is_checking_version = state.version_check == VersionCheck::Checking;
         let window = cx
             .active_window()
@@ -464,12 +470,19 @@ pub fn show_menus(cx: &mut App) {
         let now = Now {
             system: system::running(cx),
             chats,
+            view,
             is_checking_version,
             in_front,
             can_copy: can_copy && window.is_some(),
         };
         commands::show_menu_bar(language, &now, cx);
     });
+}
+
+pub fn main_looks_like(view: View, cx: &mut App) {
+    if std::mem::replace(&mut cx.global_mut::<Shell>().view_of_main, view) != view {
+        show_menus(cx);
+    }
 }
 
 pub fn show_what_can_be_copied(terminal: Option<bool>, window: &mut Window, cx: &mut App) {

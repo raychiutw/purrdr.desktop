@@ -1,5 +1,4 @@
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::radio::Radio;
 use gpui_kit::component::{Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -8,6 +7,7 @@ use purrdr_desktop_core::{
     Hindrance, QuestionAsked, QuestionsAsked, RequestAct, RequestCard, Text, Token,
 };
 
+use crate::controls::{ButtonLook as _, CheckBox};
 use crate::parts::{Words, labelled, note, set_apart, text_button, warning};
 use crate::request_frame::{Card, Field, Shown, boxed, does, giving_way, id, tell};
 use crate::{layout, theme};
@@ -122,7 +122,7 @@ fn steps(asked: &QuestionsAsked, on: &Shown) -> Div {
     };
     let back = (place > 0).then(|| {
         Button::new(id(key, "previous"))
-            .secondary()
+            .plain(cx)
             .label(words.get(Text::PreviousQuestion))
             .on_click(does(key, RequestAct::ShowQuestion(place - 1)))
     });
@@ -139,7 +139,7 @@ fn steps(asked: &QuestionsAsked, on: &Shown) -> Div {
         .flex_wrap()
         .gap(layout::GAP)
         .children(back)
-        .child(go_on.primary())
+        .child(go_on.main(cx))
         .children(discuss)
 }
 
@@ -165,21 +165,19 @@ fn to_answer(on: &Shown, place: usize, question: &QuestionAsked) -> Div {
             question: place,
             option: number,
         };
-        let pick = move |_: &bool, _: &mut Window, cx: &mut App| tell(key, act.clone(), cx);
+        let pick = move |_: &mut Window, cx: &mut App| tell(key, act.clone(), cx);
         let row: AnyElement = if question.multiple {
-            Checkbox::new(name)
-                .label(label)
-                .checked(is_picked)
+            let pick = move |_, window: &mut Window, cx: &mut App| pick(window, cx);
+            CheckBox::new(name, label, is_picked, pick)
                 .disabled(!card.can_write())
-                .on_change(pick)
-                .child(more)
+                .told(more)
                 .into_any_element()
         } else {
             Radio::new(name)
                 .label(label)
                 .checked(is_picked)
                 .disabled(!card.can_write())
-                .on_change(pick)
+                .on_change(move |_, window, cx| pick(window, cx))
                 .child(more)
                 .into_any_element()
         };

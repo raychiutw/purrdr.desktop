@@ -3,7 +3,7 @@ mod support;
 use std::time::Duration;
 
 use gpui_kit::{TestAppContext, px};
-use purrdr_desktop::{System, reopen};
+use purrdr_desktop::{COMMANDS, System, reopen};
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{Computer, FakeChat, FakeRelease};
 use support::{Notices, Screen, add_host, strike, type_text};
@@ -110,22 +110,53 @@ fn i_am_told_when_there_is_nothing_newer(cx: &mut TestAppContext) {
     let main = screen.main;
     for _ in 0..2 {
         check(&mut screen);
-        assert!(screen.shows(main, "You're Up to Date"));
-        assert!(screen.shows(main, "Purrdr 0.1.0 is the latest version."));
-        strike(&mut screen, "enter");
-        assert!(!screen.shows(main, "You're Up to Date"));
+        assert!(screen.is_asked(main, "You're Up to Date"));
+        assert!(screen.is_asked(main, "Purrdr 0.1.0 is the latest version."));
+        screen.answer(main, true);
+        assert!(!screen.is_asked(main, "You're Up to Date"));
     }
     assert_eq!(screen.computer.github.asked().len(), 3);
 }
 
 #[gpui_kit::test]
-fn a_failed_check_can_be_tried_again(cx: &mut TestAppContext) {
+fn a_failed_check_on_a_mac_can_be_tried_again(cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(System::Mac, cx);
     let main = screen.main;
     let github = screen.computer.github.clone();
     let offline = "Can't reach GitHub. Make sure this computer is online, then try again.";
     github.is_offline(true);
     check(&mut screen);
+    assert!(screen.is_asked(main, "Couldn't Check for Updates"));
+    assert!(screen.is_asked(main, offline));
+    github.is_offline(false);
+    github.answers(403, "");
+    screen.answer(main, true);
+    assert!(!screen.is_asked(main, offline));
+    let busy = "GitHub has had too many requests from this network. Try again in an hour.";
+    assert!(screen.is_asked(main, busy));
+    screen.answer(main, false);
+    assert!(!screen.is_asked(main, "Couldn't Check for Updates"));
+    assert_eq!(github.asked().len(), 3);
+    assert!(screen.can_choose("Check for Updates…"));
+}
+
+fn check_from_command(screen: &mut Screen) {
+    let main = screen.main;
+    let mut actions = COMMANDS.iter().filter_map(|command| command.action());
+    let check = actions.find(|action| action.name() == "purrdr::CheckForUpdates");
+    screen.step(main, |window, cx| {
+        window.dispatch_action(check.expect("檢查更新"), cx);
+    });
+}
+
+#[gpui_kit::test]
+fn a_failed_check_can_be_tried_again(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Linux, cx);
+    let main = screen.main;
+    let github = screen.computer.github.clone();
+    let offline = "Can't reach GitHub. Make sure this computer is online, then try again.";
+    github.is_offline(true);
+    check_from_command(&mut screen);
     assert!(screen.shows(main, "Couldn't Check for Updates"));
     assert!(screen.shows(main, offline));
     github.is_offline(false);
@@ -136,9 +167,8 @@ fn a_failed_check_can_be_tried_again(cx: &mut TestAppContext) {
     let busy = "GitHub has had too many requests from this network. Try again in an hour.";
     assert!(screen.shows(main, busy));
     screen.press("escape");
-    assert!(!screen.shows(main, "Couldn't Check for Updates"));
+    assert!(!screen.is_asked(main, "Couldn't Check for Updates"));
     assert_eq!(github.asked().len(), 3);
-    assert!(screen.can_choose("Check for Updates…"));
 }
 
 #[gpui_kit::test]
@@ -198,7 +228,7 @@ fn the_result_waits_for_the_main_window(cx: &mut TestAppContext) {
     screen.cx.update(reopen);
     screen.settle();
     let main = screen.cx.windows()[0];
-    assert!(screen.shows(main, "Couldn't Check for Updates"));
+    assert!(screen.is_asked(main, "Couldn't Check for Updates"));
 }
 
 #[gpui_kit::test]
@@ -212,9 +242,9 @@ fn everything_is_written_in_chinese_too(cx: &mut TestAppContext) {
     let main = screen.main;
     let github = screen.computer.github.clone();
     screen.choose("檢查更新⋯");
-    assert!(screen.shows(main, "已是最新版本"));
-    assert!(screen.shows(main, "Purrdr 0.1.0 是目前最新的版本。"));
-    strike(&mut screen, "enter");
+    assert!(screen.is_asked(main, "已是最新版本"));
+    assert!(screen.is_asked(main, "Purrdr 0.1.0 是目前最新的版本。"));
+    screen.answer(main, true);
     github.publishes([FakeRelease::new("0.2.0")]);
     screen.choose("檢查更新⋯");
     assert_eq!(screen.times_read(main, "有新版 0.2.0"), 1);
@@ -251,8 +281,8 @@ fn a_daily_check_that_finds_nothing_or_fails_stays_quiet(cx: &mut TestAppContext
         screen.computer.github.is_offline(is_offline);
         screen.computer.wait(Duration::from_hours(25));
         screen.settle();
-        assert!(!screen.shows(main, "You're Up to Date"));
-        assert!(!screen.shows(main, "Couldn't Check for Updates"));
+        assert!(!screen.is_asked(main, "You're Up to Date"));
+        assert!(!screen.is_asked(main, "Couldn't Check for Updates"));
     }
     assert_eq!(screen.computer.github.asked().len(), 3);
 }

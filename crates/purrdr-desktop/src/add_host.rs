@@ -1,4 +1,4 @@
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
@@ -9,16 +9,19 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Action, AddingHost, AddingWay, ConnectionKind, Content, Desktop, Host, HostId, HostStatus,
-    LinkProblem, PairingFailure, PairingLink, State, Text, Token, Typed, VerificationCode,
+    LinkProblem, PairingFailure, PairingLink, SshTrouble, State, Text, Token, Typed,
+    VerificationCode,
 };
 
 use crate::add_ssh::{self, AddSsh};
+use crate::controls::ButtonLook as _;
 use crate::enter_address::{EnterAddress, confirm_fingerprint, other_ways};
 use crate::host_status::{method, told};
 use crate::parts::{
     Command, HTTPS_STATUS, PAIR, START, UPDATE, Words, continue_button, heading, labelled, note,
     notices, paragraph, paw, try_again, warning,
 };
+use crate::system::habits;
 use crate::{app, ask_about_notifications, layout, theme, this_computer};
 
 enum Field {
@@ -263,7 +266,7 @@ impl AddHost {
                     .w_full()
                     .justify_end()
                     .gap(layout::GAP)
-                    .child(cancel(words))
+                    .child(cancel(words, cx))
                     .child(
                         continue_button("pair-host", empty, words, cx)
                             .on_click(cx.listener(|this, _, _, cx| this.go_on(cx))),
@@ -288,7 +291,7 @@ impl AddHost {
             )
             .child(
                 Button::new("show-chats")
-                    .primary()
+                    .main(cx)
                     .label(words.get(Text::ShowChats))
                     .on_click(cx.listener(|this, _, _, cx| this.go_on(cx))),
             )
@@ -359,7 +362,7 @@ impl Render for AddHost {
             .overflow_y_scroll()
             .bg(cx.theme().background)
             .px(layout::PAGE_INSET)
-            .pt(layout::TITLE_BAR_HEIGHT)
+            .pt(habits(cx).title_bar_height)
             .pb(layout::PAGE_INSET)
             .gap(layout::GUIDE_GAP)
             .items_center()
@@ -418,8 +421,8 @@ fn welcome(words: &Words, cx: &App) -> Div {
         .child(note(words.get(Text::WhyAddAHost), cx))
         .child(
             Button::new("add-host")
-                .primary()
-                .label(words.get(Text::AddHost))
+                .main(cx)
+                .label(words.asking(Text::AddHostEllipsis, cx))
                 .on_click(|_, _, cx| app::apply_later(Action::AddHost, cx)),
         )
 }
@@ -436,7 +439,7 @@ fn done(state: &State, title: Text, told: &str, words: &Words, cx: &App) -> Div 
         .child(note(told, cx))
         .child(
             Button::new(id)
-                .primary()
+                .main(cx)
                 .label(words.get(next))
                 .on_click(|_, _, cx| {
                     let name = String::new();
@@ -473,9 +476,9 @@ fn same_host(state: &State, host: &HostId, kind: ConnectionKind, words: &Words, 
         ))
         .child(note(&question, cx))
         .child(
-            h_flex().gap(layout::GAP).child(cancel(words)).child(
+            h_flex().gap(layout::GAP).child(cancel(words, cx)).child(
                 Button::new("add-connection-method")
-                    .primary()
+                    .main(cx)
                     .label(words.get(Text::AddAsConnection))
                     .on_click(|_, _, cx| app::apply_later(Action::AddAsConnectionMethod, cx)),
             ),
@@ -490,7 +493,7 @@ fn waiting(text: Text, way: AddingWay, words: &Words, cx: &App) -> Div {
             matches!(way, AddingWay::Link | AddingWay::Address),
             |page| page.child(note(words.get(Text::KeepHostScreenOpen), cx)),
         )
-        .child(cancel(words))
+        .child(cancel(words, cx))
 }
 
 fn relay_offered(reason: PairingFailure, words: &Words, cx: &App) -> Div {
@@ -508,9 +511,9 @@ fn relay_offered(reason: PairingFailure, words: &Words, cx: &App) -> Div {
         .child(note(words.get(reason), cx))
         .child(note(words.get(Text::AskToUseRelay), cx))
         .child(
-            h_flex().gap(layout::GAP).child(cancel(words)).child(
+            h_flex().gap(layout::GAP).child(cancel(words, cx)).child(
                 Button::new("use-relay")
-                    .primary()
+                    .main(cx)
                     .label(words.get(Text::UseRelay))
                     .on_click(|_, _, cx| app::apply_later(Action::UseRelay, cx)),
             ),
@@ -528,7 +531,7 @@ fn verification(code: &VerificationCode, words: &Words, cx: &App) -> Div {
                     .justify_center()
                     .w(layout::DIGIT_WIDTH)
                     .h(layout::DIGIT_HEIGHT)
-                    .rounded(layout::CARD_RADIUS)
+                    .rounded(habits(cx).card_radius)
                     .bg(cx.theme().secondary)
                     .text_size(layout::DIGIT_TEXT)
                     .font_weight(FontWeight::BOLD)
@@ -553,7 +556,7 @@ fn verification(code: &VerificationCode, words: &Words, cx: &App) -> Div {
             .child(boxes(&digits[half..])),
         )
         .child(note(words.get(Text::WhereToEnterCode), cx))
-        .child(cancel(words))
+        .child(cancel(words, cx))
 }
 
 fn failed(way: AddingWay, failure: PairingFailure, words: &Words, cx: &App) -> Div {
@@ -594,6 +597,12 @@ pub fn failure_page(
     cx: &App,
 ) -> Div {
     let left_on_host = matches!(failure, PairingFailure::NotSaved { left_on_host: true });
+    let is_a_warning = matches!(failure, PairingFailure::Ssh(SshTrouble::HostKeyChanged));
+    let go_on = if is_a_warning {
+        go_on.plain(cx)
+    } else {
+        go_on.main(cx)
+    };
     page()
         .text_center()
         .child(
@@ -610,8 +619,8 @@ pub fn failure_page(
         .child(
             h_flex()
                 .gap(layout::GAP)
-                .child(cancel(words))
-                .child(go_on.primary()),
+                .child(cancel(words, cx))
+                .child(go_on),
         )
 }
 
@@ -667,9 +676,9 @@ pub fn step(number: &'static str, text: &str, control: impl IntoElement, cx: &Ap
         .into_any_element()
 }
 
-pub fn cancel(words: &Words) -> Button {
+pub fn cancel(words: &Words, cx: &App) -> Button {
     Button::new("cancel-adding-host")
-        .secondary()
+        .plain(cx)
         .label(words.get(Text::Cancel))
         .on_click(|_, _, cx| app::leave_guide(Action::CancelAddingHost, cx))
 }

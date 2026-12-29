@@ -1,4 +1,4 @@
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::text::{TextView, TextViewStyle};
 use gpui_kit::component::{ActiveTheme as _, h_flex};
 use gpui_kit::prelude::*;
@@ -6,7 +6,9 @@ use gpui_kit::{AnyElement, App, Div, HighlightStyle, Role, div, transparent_blac
 use purrdr_desktop_core::{Action, Text, Token};
 
 use crate::add_host::{cancel, page, step};
+use crate::controls::ButtonLook as _;
 use crate::parts::{Words, heading, labelled, note};
+use crate::system::habits;
 use crate::{app, layout, theme};
 
 const GROUP: usize = 4;
@@ -50,7 +52,7 @@ impl Comparison<'_> {
                 labelled("fingerprint", Role::Label, label.into())
                     .w_full()
                     .p(layout::WIDE_GAP)
-                    .rounded(layout::CARD_RADIUS)
+                    .rounded(habits(cx).card_radius)
                     .border_1()
                     .border_color(cx.theme().border)
                     .bg(theme::color(Token::Page, cx))
@@ -65,10 +67,10 @@ impl Comparison<'_> {
                     .w_full()
                     .justify_end()
                     .gap(layout::GAP)
-                    .child(cancel(words))
+                    .child(cancel(words, cx))
                     .child(
                         Button::new("confirm-fingerprint")
-                            .primary()
+                            .plain(cx)
                             .label(words.get(Text::FingerprintMatches))
                             .on_click(move |_, _, cx| app::apply_later(confirm.clone(), cx)),
                     ),

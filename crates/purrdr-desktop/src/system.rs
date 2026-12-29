@@ -1,5 +1,7 @@
 use gpui_kit::{App, Decorations, Global, Pixels};
 
+use purrdr_desktop_core::{Language, Text};
+
 use crate::layout;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -17,6 +19,11 @@ pub struct Habits {
     pub keeps_maximized: bool,
     pub option_types_symbols: bool,
     pub can_hide_tray_icon: bool,
+    pub uses_system_panels: bool,
+    pub mac_look: bool,
+    pub title_bar_height: Pixels,
+    pub card_radius: Pixels,
+    pub composer_radius: Pixels,
     close_button: CloseButton,
 }
 
@@ -34,6 +41,11 @@ const MAC: Habits = Habits {
     keeps_maximized: false,
     option_types_symbols: true,
     can_hide_tray_icon: true,
+    uses_system_panels: true,
+    mac_look: true,
+    title_bar_height: layout::MAC_TITLE_BAR_HEIGHT,
+    card_radius: layout::MAC_CARD_RADIUS,
+    composer_radius: layout::MAC_COMPOSER_RADIUS,
     close_button: CloseButton::System,
 };
 
@@ -45,6 +57,11 @@ const WINDOWS: Habits = Habits {
     keeps_maximized: true,
     option_types_symbols: false,
     can_hide_tray_icon: false,
+    uses_system_panels: false,
+    mac_look: false,
+    title_bar_height: layout::TITLE_BAR_HEIGHT,
+    card_radius: layout::CARD_RADIUS,
+    composer_radius: layout::COMPOSER_RADIUS,
     close_button: CloseButton::Ours,
 };
 
@@ -69,6 +86,14 @@ impl System {
             Self::Mac => &MAC,
             Self::Windows => &WINDOWS,
             Self::Linux => &LINUX,
+        }
+    }
+
+    pub fn writes(self, text: Text, language: Language) -> String {
+        let written = text.in_language(language);
+        match (self, language) {
+            (Self::Mac, Language::TraditionalChinese) => written.replace('…', "⋯"),
+            _ => written.to_owned(),
         }
     }
 }

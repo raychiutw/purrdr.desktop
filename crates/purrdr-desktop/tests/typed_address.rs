@@ -62,6 +62,7 @@ fn the_fingerprint_is_compared_before_anything_is_sent(cx: &mut TestAppContext) 
     assert!(screen.shows(main, "Is This Your Host?"));
     assert!(!got_the_code(&screen));
 
+    assert!(screen.looks_the_same(main, "confirm-fingerprint", "cancel-adding-host"));
     screen.click(main, "confirm-fingerprint");
     assert!(screen.shows(main, "Enter These 6 Digits on the Host"));
     assert!(got_the_code(&screen));

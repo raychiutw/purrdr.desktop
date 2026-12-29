@@ -1,0 +1,93 @@
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::component::button::{ButtonCustomVariant, ButtonVariant};
+use gpui_kit::component::{ActiveTheme as _, dialog::DialogButtonProps};
+use gpui_kit::prelude::*;
+use gpui_kit::{App, Window};
+
+use crate::layout;
+use crate::parts::paragraph;
+use crate::system::habits;
+use crate::system_panels::{Question, panels};
+
+impl Question {
+    pub fn new(title: impl Into<String>, told: impl Into<String>, yes: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            told: told.into(),
+            yes: yes.into(),
+            no: None,
+            is_destructive: false,
+        }
+    }
+
+    pub fn or(mut self, no: impl Into<String>) -> Self {
+        self.no = Some(no.into());
+        self
+    }
+
+    pub fn destructive(mut self) -> Self {
+        self.is_destructive = true;
+        self
+    }
+
+    pub fn ask(
+        self,
+        window: &mut Window,
+        cx: &mut App,
+        on_yes: impl Fn(&mut Window, &mut App) + Clone + 'static,
+    ) {
+        if !habits(cx).uses_system_panels {
+            return self.ask_ourselves(window, cx, on_yes);
+        }
+        let answer = panels(cx).ask(&self, window);
+        window
+            .spawn(cx, async move |cx| {
+                let is_yes = answer.recv().await == Ok(true);
+                cx.update(|window, cx| {
+                    if is_yes {
+                        on_yes(window, cx);
+                    }
+                    window.refresh();
+                })
+                .ok();
+            })
+            .detach();
+    }
+
+    fn ask_ourselves(
+        self,
+        window: &mut Window,
+        cx: &mut App,
+        on_yes: impl Fn(&mut Window, &mut App) + Clone + 'static,
+    ) {
+        window.open_alert_dialog(cx, move |dialog, _, cx| {
+            let on_yes = on_yes.clone();
+            let mut buttons = DialogButtonProps::default()
+                .ok_text(self.yes.clone())
+                .cancel_variant(ButtonVariant::Secondary);
+            if let Some(no) = &self.no {
+                buttons = buttons.cancel_text(no.clone());
+            }
+            if self.is_destructive {
+                buttons = buttons.ok_variant(ButtonVariant::Custom(
+                    ButtonCustomVariant::new(cx)
+                        .color(cx.theme().secondary)
+                        .foreground(cx.theme().danger)
+                        .hover(cx.theme().secondary_hover)
+                        .active(cx.theme().secondary_active),
+                ));
+            }
+            dialog
+                .title(self.title.clone())
+                .description(paragraph(&self.told))
+                .width(layout::DIALOG_WIDTH)
+                .centered()
+                .when(self.no.is_some(), |dialog| dialog.confirm())
+                .button_props(buttons)
+                .on_ok(move |_, window, cx| {
+                    on_yes(window, cx);
+                    true
+                })
+        });
+    }
+}

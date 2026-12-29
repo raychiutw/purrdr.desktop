@@ -1,7 +1,6 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -15,10 +14,13 @@ use purrdr_desktop_core::{
     one_line, told_time,
 };
 
+use crate::controls::capsule;
 use crate::host_status::told;
 use crate::keys::{ChatDown, ChatUp, OpenChat};
+use crate::menu::{Choice, Menu, has_context_menu};
 use crate::new_version::new_version;
 use crate::parts::{Words, note, sidebar, try_again};
+use crate::system::habits;
 use crate::{app, layout, platform_ime, theme};
 
 pub struct ChatList {
@@ -27,6 +29,7 @@ pub struct ChatList {
     list: FocusHandle,
     scroll: ScrollHandle,
     selected: Option<ChatKey>,
+    has_typed: bool,
     _typed: Subscription,
 }
 
@@ -38,10 +41,23 @@ struct Colors {
     on_fill: bool,
 }
 
+fn has_text(field: &Entity<InputState>, cx: &App) -> bool {
+    let field = field.read(cx);
+    field.is_composing() || !field.value().is_empty()
+}
+
+fn search_hint(state: &State, cx: &App) -> &'static str {
+    if habits(cx).mac_look {
+        ""
+    } else {
+        Words(state.language).get(Text::SearchChats)
+    }
+}
+
 impl ChatList {
     pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let state = desktop.read(cx).state();
-        let placeholder = Words(state.language).get(Text::SearchChats);
+        let placeholder = search_hint(state, cx);
         let typed = state.search().to_owned();
         let search = cx.new(|cx| {
             InputState::new(window, cx)
@@ -70,6 +86,15 @@ impl ChatList {
             }
         })
         .detach();
+        let has_typed = has_text(&search, cx);
+        cx.observe(&search, |this, search, cx| {
+            let has_typed = has_text(&search, cx);
+            if has_typed != this.has_typed {
+                this.has_typed = has_typed;
+                cx.notify();
+            }
+        })
+        .detach();
         cx.observe_in(&desktop, window, Self::changed).detach();
         let list = cx.focus_handle().tab_stop(true);
         cx.on_focus(&list, window, |_, _, cx| cx.notify()).detach();
@@ -82,6 +107,7 @@ impl ChatList {
             list,
             scroll: ScrollHandle::new(),
             selected: None,
+            has_typed,
             _typed: typed,
         }
     }
@@ -97,7 +123,7 @@ impl ChatList {
 
     fn changed(&mut self, desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) {
         let state = desktop.read(cx).state().clone();
-        let placeholder = Words(state.language).get(Text::SearchChats);
+        let placeholder = search_hint(&state, cx);
         self.search.update(cx, |search, cx| {
             search.set_placeholder(placeholder, window, cx);
         });
@@ -157,29 +183,30 @@ impl ChatList {
         });
         let mute = words.get(if is_muted { Text::Unmute } else { Text::Mute });
         let hover = theme::color(Token::PressedWash, cx);
-        shown
+        let shown = shown
             .id(ElementId::Name(chat.key.to_string().into()))
             .role(Role::ListBoxOption)
             .aria_label(described(chat, is_muted, &words))
             .aria_selected(state.is_selected(&chat.key))
             .test_support()
-            .rounded(layout::CARD_RADIUS)
+            .rounded(layout::ROW_RADIUS)
             .text_color(colors.text)
             .map(|row| match colors.fill {
                 Some(fill) => row.bg(fill),
                 None => row.hover(|row| row.bg(hover)),
             })
-            .on_click(move |_, _, cx| app::open_to_write(Action::OpenChat(opened.clone()), cx))
-            .context_menu(move |menu, _, _| {
-                let (pinned, muted) = (turned.clone(), turned.clone());
-                menu.item(PopupMenuItem::new(pin).on_click(move |_, _, cx| {
+            .on_click(move |_, _, cx| app::open_to_write(Action::OpenChat(opened.clone()), cx));
+        let menu = move |_: &mut Window, _: &mut App| {
+            let (pinned, muted) = (turned.clone(), turned.clone());
+            Menu::new()
+                .choice(Choice::new(pin).on_choose(move |_, cx| {
                     app::apply_later(Action::TogglePin(pinned.clone()), cx);
                 }))
-                .item(PopupMenuItem::new(mute).on_click(move |_, _, cx| {
+                .choice(Choice::new(mute).on_choose(move |_, cx| {
                     app::apply_later(Action::ToggleMute(muted.clone()), cx);
                 }))
-            })
-            .into_any_element()
+        };
+        has_context_menu(shown, menu, cx)
     }
 
     fn pinned(&self, state: &State, window: &Window, cx: &App) -> Option<Div> {
@@ -342,12 +369,35 @@ impl Render for ChatList {
         let state = self.desktop.read(cx).state().clone();
         let words = Words(state.language);
         let hints = state.hosts.iter().enumerate();
+        let label = words.get(Text::SearchChats);
         let search = Input::new(&self.search)
             .id("search-chats")
-            .aria_label(words.get(Text::SearchChats))
-            .prefix(Icon::new(IconName::Search).text_color(cx.theme().muted_foreground))
+            .aria_label(label)
             .cleanable(true);
-        sidebar(cx)
+        let icon = Icon::new(IconName::Search);
+        let search = if habits(cx).mac_look {
+            let quiet = theme::color(Token::InkPlaceholder, cx);
+            let prefix =
+                div()
+                    .relative()
+                    .child(icon.text_color(quiet))
+                    .when(!self.has_typed, |prefix| {
+                        prefix.child(
+                            h_flex()
+                                .absolute()
+                                .left(layout::SEARCH_HINT_START)
+                                .top_0()
+                                .bottom_0()
+                                .whitespace_nowrap()
+                                .text_color(quiet)
+                                .child(label),
+                        )
+                    });
+            capsule(search.prefix(prefix), cx).h(layout::SEARCH_HEIGHT)
+        } else {
+            search.prefix(icon.text_color(cx.theme().muted_foreground))
+        };
+        sidebar(window, cx)
             .w_full()
             .key_context("Chats")
             .on_action(|_: &ChatUp, _, cx| {

@@ -1,17 +1,19 @@
 #![allow(dead_code)]
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
+use async_channel::{Receiver, Sender, bounded};
 use gpui_kit::test::{ElementSnapshot, TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, ClipboardItem, ElementId, KeyUpEvent, Keystroke,
-    MouseMoveEvent, PlatformInput, TestAppContext, VisualTestContext, Window, px, size,
+    AnyWindowHandle, App, AppContext as _, Background, ClipboardItem, ElementId, KeyUpEvent,
+    Keystroke, MouseMoveEvent, PlatformInput, TestAppContext, VisualTestContext, Window, px, size,
 };
 use purrdr_desktop::{
-    Clicks, LoginItem, LoginItemNews, Notifier, Opening, Permissions, Sounds, System, Tray,
-    TrayChoice, TrayEvents, TrayItem, TrayLook, TrayPresence, Withdrawn, start_as,
+    Clicks, DisplayNeeds, LoginItem, LoginItemNews, MenuLine, MenuPlace, Notifier, Opening,
+    Permissions, Question, Sounds, System, SystemPanels, Tray, TrayChoice, TrayEvents, TrayItem,
+    TrayLook, TrayPresence, Withdrawn, start_as, tell_display_needs, use_system_panels,
 };
 use purrdr_desktop_core::{
     Action, Desktop, LoginItemStatus, Notification, NotificationPermission, NotificationTag,
@@ -382,6 +384,61 @@ impl LoginItem for Startup {
     }
 }
 
+#[derive(Clone, Default)]
+pub struct Panels(Rc<RefCell<OnScreen>>);
+
+#[derive(Default)]
+struct OnScreen {
+    menu: Option<(Vec<MenuLine>, MenuPlace, Sender<usize>)>,
+    question: Option<(Question, Sender<bool>)>,
+}
+
+impl Panels {
+    pub fn menu(&self) -> Option<Vec<MenuLine>> {
+        let shown = self.0.borrow();
+        shown.menu.as_ref().map(|(lines, ..)| lines.clone())
+    }
+
+    pub fn menu_place(&self) -> MenuPlace {
+        self.0.borrow().menu.as_ref().expect("選單").1
+    }
+
+    pub fn question(&self) -> Option<Question> {
+        let shown = self.0.borrow();
+        shown.question.as_ref().map(|(asked, _)| asked.clone())
+    }
+
+    fn pick(&self, wanted: &str) {
+        let (lines, _, picked) = self.0.borrow_mut().menu.take().expect("選單");
+        let mut lines = lines.iter();
+        let line = lines.position(|line| {
+            matches!(line, MenuLine::Choice { name, is_disabled: false, .. } if name == wanted)
+        });
+        picked
+            .try_send(line.expect("可以選的項目"))
+            .expect("有人在等");
+    }
+
+    fn answer(&self, yes: bool) {
+        let (_, answer) = self.0.borrow_mut().question.take().expect("問題");
+        answer.try_send(yes).expect("有人在等");
+    }
+}
+
+impl SystemPanels for Panels {
+    fn menu(&self, lines: &[MenuLine], place: MenuPlace, _: &Window) -> Receiver<usize> {
+        let (picked, answer) = bounded(1);
+        self.0.borrow_mut().menu = Some((lines.to_vec(), place, picked));
+        answer
+    }
+
+    fn ask(&self, question: &Question, _: &Window) -> Receiver<bool> {
+        let (told, answer) = bounded(1);
+        self.0.borrow_mut().question = Some((question.clone(), told));
+        answer
+    }
+}
+
 const HAND_OVERS: usize = 3;
 
 pub struct Screen<'a> {
@@ -392,6 +449,8 @@ pub struct Screen<'a> {
     pub notices: Notices,
     pub tray: TrayArea,
     pub startup: Startup,
+    pub panels: Panels,
+    pub needs: Rc<Cell<DisplayNeeds>>,
 }
 
 impl<'a> Screen<'a> {
@@ -437,7 +496,12 @@ impl<'a> Screen<'a> {
         let shown_in = Rc::new(tray.clone());
         let startup = Startup::default();
         let login_item = Rc::new(startup.clone());
+        let panels = Panels::default();
+        let needs = Rc::new(Cell::new(DisplayNeeds::default()));
+        let told = needs.clone();
         cx.update(|cx| {
+            use_system_panels(Rc::new(panels.clone()), cx);
+            tell_display_needs(move || told.get(), cx);
             start_as(
                 system,
                 Opening::ByHand,
@@ -458,6 +522,8 @@ impl<'a> Screen<'a> {
             notices,
             tray,
             startup,
+            panels,
+            needs,
         };
         screen.settle();
         screen
@@ -536,6 +602,83 @@ impl<'a> Screen<'a> {
             let id = found.path().last().expect("元件有識別碼").clone();
             window.right_click(id, cx);
         });
+    }
+
+    pub fn pick(&mut self, window: AnyWindowHandle, wanted: &str) {
+        if self.system == System::Mac {
+            self.panels.pick(wanted);
+            self.settle();
+        } else {
+            self.click_label(window, wanted);
+        }
+    }
+
+    pub fn answer(&mut self, window: AnyWindowHandle, yes: bool) {
+        if self.system == System::Mac {
+            self.panels.answer(yes);
+            self.settle();
+        } else {
+            self.click(window, if yes { "ok" } else { "cancel" });
+        }
+    }
+
+    pub fn is_asked(&mut self, window: AnyWindowHandle, text: &str) -> bool {
+        match self.panels.question() {
+            Some(asked) => asked.title == text || asked.told == text,
+            None => self.shows(window, text),
+        }
+    }
+
+    pub fn needs(&mut self, window: AnyWindowHandle, needs: DisplayNeeds) {
+        self.needs.set(needs);
+        self.leave(window);
+        self.come_back(window);
+    }
+
+    pub fn leave(&mut self, window: AnyWindowHandle) {
+        VisualTestContext::from_window(window, self.cx).deactivate_window();
+        self.settle();
+    }
+
+    pub fn come_back(&mut self, window: AnyWindowHandle) {
+        self.step(window, |window, _| window.activate_window());
+    }
+
+    pub fn has(&mut self, window: AnyWindowHandle, id: &'static str) -> bool {
+        self.step(window, |window, _| window.try_find(id).is_some())
+    }
+
+    pub fn has_edge(&mut self, window: AnyWindowHandle, id: impl Into<ElementId>) -> bool {
+        self.step(window, |window, _| {
+            let shown = window.find(id).bounds().scale(window.scale_factor());
+            let quads = window.painted_quads().into_iter();
+            let mut same = quads.filter(|quad| {
+                let (from, to) = (quad.bounds.origin - shown.origin, quad.bounds.size);
+                let wide = (to.width - shown.size.width).0.abs();
+                let high = (to.height - shown.size.height).0.abs();
+                from.x.0.abs() < 1. && from.y.0.abs() < 1. && wide < 1. && high < 1.
+            });
+            same.any(|quad| quad.border_widths.left.0 > 0. && quad.border_color.a > 0.)
+        })
+    }
+
+    pub fn looks_the_same(&mut self, window: AnyWindowHandle, one: &str, other: &str) -> bool {
+        self.fill(window, one) == self.fill(window, other)
+    }
+
+    pub fn is_see_through(&mut self, window: AnyWindowHandle, id: &str) -> bool {
+        let fill = self.fill(window, id).as_solid().expect("單一顏色");
+        fill.a < 1.
+    }
+
+    fn fill(&mut self, window: AnyWindowHandle, id: &str) -> Background {
+        self.step(window, |window, _| {
+            let shown = window.find(id.to_owned()).bounds();
+            let shown = shown.scale(window.scale_factor());
+            let quads = window.painted_quads().into_iter();
+            let mut same = quads.filter(|quad| quad.bounds == shown);
+            same.next().expect("有底色").background
+        })
     }
 
     pub fn press(&mut self, keys: &str) {

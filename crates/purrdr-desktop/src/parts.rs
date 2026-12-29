@@ -2,13 +2,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::button::{
-    Button, ButtonCustomVariant, ButtonVariant, ButtonVariants as _,
-};
-use gpui_kit::component::dialog::DialogButtonProps;
+use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, TitleBar,
-    WindowExt as _, h_flex, v_flex,
+    h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -20,7 +17,10 @@ use purrdr_desktop_core::{
     Action, Host, Language, LeftOnHost, PaletteMode, SettingsTrouble, State, Text, Token,
 };
 
-use crate::system::habits;
+use crate::controls::{ButtonLook as _, edged};
+use crate::material::sidebar_fill;
+use crate::system::{habits, running};
+use crate::system_panels::Question;
 use crate::{app, assets, layout, theme};
 
 pub const PAIR: &str = "purrdr pair --computer";
@@ -37,6 +37,10 @@ pub struct Words(pub Language);
 impl Words {
     pub fn get(&self, text: Text) -> &'static str {
         text.in_language(self.0)
+    }
+
+    pub fn asking(&self, text: Text, cx: &App) -> String {
+        running(cx).writes(text, self.0)
     }
 
     pub fn about(&self, text: Text, name: &str) -> String {
@@ -191,7 +195,7 @@ impl RenderOnce for CopyButton {
                 .small()
                 .text_color(theme::color(Token::AccentText, cx))
                 .label(said(label)),
-            CopyLook::InCommand => button.secondary().label(name),
+            CopyLook::InCommand => button.plain(cx).label(name),
         };
         div().flex_none().child(button)
     }
@@ -221,7 +225,7 @@ impl RenderOnce for Command {
             .gap(layout::GAP)
             .p(layout::COMMAND_INSET)
             .pl(layout::WIDE_GAP)
-            .rounded(layout::CARD_RADIUS)
+            .rounded(habits(cx).card_radius)
             .border_1()
             .border_color(cx.theme().border)
             .bg(theme::color(Token::Page, cx))
@@ -277,7 +281,7 @@ fn notice(
         .child(
             h_flex().justify_end().child(
                 Button::new(id)
-                    .outline()
+                    .plain(cx)
                     .label(words.get(Text::GotIt))
                     .on_click(move |_, _, cx| app::apply_later(dismiss.clone(), cx)),
             ),
@@ -305,7 +309,7 @@ pub fn window_options() -> WindowOptions {
 
 pub fn title_bar(content: impl IntoElement, cx: &App) -> TitleBar {
     TitleBar::new()
-        .h(layout::TITLE_BAR_HEIGHT)
+        .h(habits(cx).title_bar_height)
         .pl(habits(cx).title_bar_start)
         .bg(transparent_black())
         .border_b_0()
@@ -360,39 +364,21 @@ pub fn ask_to_remove(
     window: &mut Window,
     cx: &mut App,
 ) {
-    window.open_alert_dialog(cx, move |dialog, _, cx| {
-        let remove = remove.clone();
-        dialog
-            .title(title.clone())
-            .description(paragraph(&told))
-            .width(layout::DIALOG_WIDTH)
-            .centered()
-            .confirm()
-            .button_props(
-                DialogButtonProps::default()
-                    .cancel_text(words.get(Text::Cancel))
-                    .ok_text(words.get(Text::Remove))
-                    .cancel_variant(ButtonVariant::Secondary)
-                    .ok_variant(ButtonVariant::Custom(
-                        ButtonCustomVariant::new(cx)
-                            .color(cx.theme().secondary)
-                            .foreground(cx.theme().danger)
-                            .hover(cx.theme().secondary_hover)
-                            .active(cx.theme().secondary_active),
-                    )),
-            )
-            .on_ok(move |_, _, cx| {
-                app::apply_later(remove.clone(), cx);
-                true
-            })
-    });
+    Question::new(title, told, words.get(Text::Remove))
+        .or(words.get(Text::Cancel))
+        .destructive()
+        .ask(window, cx, move |_, cx| {
+            app::apply_later(remove.clone(), cx)
+        });
 }
 
-pub fn sidebar(cx: &App) -> Div {
+pub fn sidebar(window: &mut Window, cx: &mut App) -> Div {
+    let fill = sidebar_fill(window, cx);
     v_flex()
+        .relative()
         .h_full()
-        .bg(cx.theme().sidebar)
-        .pt(layout::TITLE_BAR_HEIGHT)
+        .pt(habits(cx).title_bar_height)
+        .child(fill)
 }
 
 pub fn sidebar_row(
@@ -439,11 +425,12 @@ pub fn sidebar_row(
 }
 
 pub fn card(cx: &App) -> Div {
-    div()
+    let card = div()
         .w_full()
         .p(layout::CARD_INSET)
-        .rounded(layout::CARD_RADIUS)
-        .bg(cx.theme().group_box)
+        .rounded(habits(cx).card_radius)
+        .bg(cx.theme().group_box);
+    edged(card, cx)
 }
 
 pub fn explained(
@@ -479,13 +466,14 @@ pub fn bordered_card(cx: &App) -> Div {
         .flex()
         .flex_col()
         .gap(layout::WIDE_GAP)
-        .border_1()
-        .border_color(cx.theme().border)
+        .when(!theme::needs(cx).more_contrast, |card| {
+            card.border_1().border_color(cx.theme().border)
+        })
 }
 
 pub fn continue_button(id: &'static str, is_empty: bool, words: &Words, cx: &App) -> Button {
     Button::new(id)
-        .primary()
+        .main(cx)
         .label(words.get(Text::Continue))
         .when(is_empty, |button| {
             button

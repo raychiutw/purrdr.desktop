@@ -150,7 +150,7 @@ fn a_paused_one_says_why_and_can_be_resumed(cx: &mut TestAppContext) {
 
     screen.computer.ssh().refuses(None);
     screen.click_label(settings, &format!("More for {SSH}"));
-    screen.click_label(settings, "Resume");
+    screen.pick(settings, "Resume");
     wait(&mut screen, 16);
     assert!(screen.shows(settings, &format!("{SSH}, Using for Now")));
 }

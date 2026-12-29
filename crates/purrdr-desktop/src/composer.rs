@@ -14,6 +14,7 @@ use purrdr_desktop_core::{
 
 use crate::keys::{KeepComposing, NewLine, NextField, PreviousField};
 use crate::parts::{Words, labelled};
+use crate::system::habits;
 use crate::{app, layout, platform_ime, theme};
 
 const MOST_LINES: usize = 8;
@@ -242,10 +243,10 @@ impl Render for Composer {
             .pl(layout::GAP)
             .pr(layout::COMPOSER_INSET)
             .py(layout::COMPOSER_INSET)
-            .rounded(layout::COMPOSER_RADIUS)
+            .rounded(habits(cx).composer_radius)
             .border_1()
             .border_color(cx.theme().border)
-            .bg(theme::color(Token::Page, cx))
+            .bg(cx.theme().background)
             .child(
                 div().flex_1().min_w_0().child(
                     Textarea::new(&self.input)

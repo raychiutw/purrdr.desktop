@@ -1,11 +1,11 @@
 use gpui_kit::component::button::Button;
-use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Div, div};
 use purrdr_desktop_core::{Action, ConnectionId, Host, HostStatus, MethodTrouble, Pause, Text};
 
 use crate::connections_page::name_of;
+use crate::controls::{ButtonLook as _, Switch};
 use crate::host_status::{about_method, help, told};
 use crate::parts::{Words, bordered_card, card, note, paragraph, warning};
 use crate::{app, layout};
@@ -51,7 +51,7 @@ pub fn notice(host: &Host, words: &Words, cx: &App) -> Option<Div> {
         .child(
             h_flex().justify_end().child(
                 Button::new("switch-back")
-                    .outline()
+                    .plain(cx)
                     .label(words.get(Text::SwitchBack))
                     .accessibility_label(words.about(Text::SwitchBackTo, &current))
                     .on_click(move |_, _, cx| {
@@ -123,13 +123,15 @@ impl Choice {
             )
             .child(
                 div().flex_none().child(
-                    Switch::new(self.id)
-                        .checked(self.is_on)
-                        .disabled(!self.is_open)
-                        .accessibility_label(words.get(self.name))
-                        .on_change(move |is_on, _, cx| {
-                            app::apply_later(action(id.clone(), *is_on), cx);
-                        }),
+                    Switch::new(
+                        self.id,
+                        words.get(self.name),
+                        self.is_on,
+                        move |is_on, _, cx| {
+                            app::apply_later(action(id.clone(), is_on), cx);
+                        },
+                    )
+                    .disabled(!self.is_open),
                 ),
             )
     }

@@ -165,7 +165,7 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
         turned_off(&mut screen),
         [
             "Copy",
-            "Enter or Exit Full Screen",
+            "Enter Full Screen",
             "Search Chats",
             "Next Chat",
             "Previous Chat",
@@ -185,8 +185,8 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
         [
             "Close Window",
             "Copy",
-            "Show or Hide Sidebar",
-            "Enter or Exit Full Screen",
+            "Hide Sidebar",
+            "Enter Full Screen",
             "Search Chats",
             "Next Chat",
             "Previous Chat",
