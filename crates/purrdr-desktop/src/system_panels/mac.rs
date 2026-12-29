@@ -7,11 +7,12 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol as _};
 use objc2::{AnyThread as _, DefinedClass as _, MainThreadMarker, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAlert, NSAlertFirstButtonReturn, NSColor, NSControlStateValueOn, NSFont, NSFontAttributeName,
-    NSForegroundColorAttributeName, NSMenu, NSMenuItem, NSView,
+    NSAccessibility as _, NSAlert, NSAlertFirstButtonReturn, NSButton, NSColor,
+    NSControlStateValueOn, NSFont, NSFontAttributeName, NSForegroundColorAttributeName, NSMenu,
+    NSMenuItem, NSView,
 };
 use objc2_foundation::{
-    NSMutableAttributedString, NSPoint, NSRange, NSRunLoop, NSString, ns_string,
+    NSMutableAttributedString, NSPoint, NSRange, NSRunLoop, NSSize, NSString, ns_string,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -188,17 +189,40 @@ fn show_alert(
     let alert = NSAlert::new(main_thread);
     alert.setMessageText(&NSString::from_str(&question.title));
     alert.setInformativeText(&NSString::from_str(&question.told));
-    let yes = alert.addButtonWithTitle(&NSString::from_str(&question.yes));
-    if question.is_destructive {
-        yes.setHasDestructiveAction(true);
-        yes.setKeyEquivalent(ns_string!(""));
-    }
-    if let Some(no) = &question.no {
-        let no = alert.addButtonWithTitle(&NSString::from_str(no));
-        no.setKeyEquivalent(ns_string!("\u{1b}"));
+    match &question.no {
+        Some(no) => {
+            let yes = alert.addButtonWithTitle(&NSString::from_str(&question.yes));
+            if question.is_destructive {
+                yes.setHasDestructiveAction(true);
+                yes.setKeyEquivalent(ns_string!(""));
+            }
+            let no = alert.addButtonWithTitle(&NSString::from_str(no));
+            no.setKeyEquivalent(ns_string!("\u{1b}"));
+        }
+        None => only_button(&alert, &question.yes, main_thread),
     }
     let answered = RcBlock::new(move |button| {
         told.try_send(button == NSAlertFirstButtonReturn).ok();
     });
     alert.beginSheetModalForWindow_completionHandler(&window, Some(&answered));
+}
+
+pub fn only_button(alert: &NSAlert, name: &str, main_thread: MainThreadMarker) {
+    let button = alert.addButtonWithTitle(&NSString::from_str(name));
+    let escape = unsafe {
+        NSButton::buttonWithTitle_target_action(
+            ns_string!(""),
+            Some(&button),
+            Some(sel!(performClick:)),
+            main_thread,
+        )
+    };
+    escape.setKeyEquivalent(ns_string!("\u{1b}"));
+    escape.setTransparent(true);
+    escape.setRefusesFirstResponder(true);
+    escape.setAccessibilityElement(false);
+    escape.setFrameSize(NSSize::ZERO);
+    if let Some(content) = alert.window().contentView() {
+        content.addSubview(&escape);
+    }
 }

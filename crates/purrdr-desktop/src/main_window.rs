@@ -250,13 +250,15 @@ impl MainWindow {
         )
         .tooltip_with_action(words.get(Text::AddHost), &AddHostAction, None)
         .on_click(|_, window, cx| window.dispatch_action(Box::new(AddHostAction), cx));
-        let hosts = title_bar_button("hosts", MoreIcons::Monitor, words.get(Text::Hosts), cx)
-            .tooltip(words.get(Text::Hosts))
-            .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenHosts), cx));
+        let hosts = habits(cx).has_hosts_button.then(|| {
+            title_bar_button("hosts", MoreIcons::Monitor, words.get(Text::Hosts), cx)
+                .tooltip(words.get(Text::Hosts))
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenHosts), cx))
+        });
         let tools = h_flex()
             .flex_none()
             .when(habits(cx).mac_look, |tools| tools.gap(layout::GAP))
-            .child(tool_group([hosts, add_host], cx))
+            .child(tool_group(hosts.into_iter().chain([add_host]), cx))
             .child(toggle);
         let bar = h_flex().justify_between().child(start).child(tools);
         if panes.content {

@@ -3,7 +3,7 @@ mod support;
 use gpui_kit::{AnyWindowHandle, ElementId, TestAppContext, px};
 use purrdr_desktop::{DisplayNeeds, System};
 use purrdr_desktop_testing::{FakeChat, FakeMessage};
-use support::{Screen, add_host};
+use support::{Screen, add_host, open_hosts_page};
 
 const LESS_TRANSPARENCY: DisplayNeeds = DisplayNeeds {
     more_contrast: false,
@@ -25,9 +25,7 @@ fn open(system: System, cx: &mut TestAppContext) -> Screen<'_> {
 }
 
 fn open_hosts(screen: &mut Screen) -> AnyWindowHandle {
-    let main = screen.main;
-    screen.click(main, "hosts");
-    let settings = screen.other_window().expect("設定視窗已開啟");
+    let settings = open_hosts_page(screen);
     screen.come_back(settings);
     settings
 }
@@ -72,8 +70,8 @@ fn chats_can_still_be_reached_over_the_material(cx: &mut TestAppContext) {
     let mut screen = open(System::Mac, cx);
     let main = screen.main;
     screen.click(main, "search-chats");
-    screen.click(main, "hosts");
-    assert!(screen.other_window().is_some());
+    screen.click(main, "add-host-from-sidebar");
+    assert!(screen.shows(main, "Paste Link"));
 }
 
 #[gpui_kit::test]
@@ -84,13 +82,12 @@ fn other_systems_keep_an_opaque_sidebar(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_mac_groups_its_tool_bar_buttons(cx: &mut TestAppContext) {
+fn a_mac_sets_its_tool_bar_buttons_apart(cx: &mut TestAppContext) {
     let mut screen = open(System::Mac, cx);
     let main = screen.main;
-    let (_, hosts_end) = sides(&mut screen, "hosts");
-    let (add_start, add_end) = sides(&mut screen, "add-host-from-sidebar");
+    assert!(!screen.has(main, "hosts"));
+    let (_, add_end) = sides(&mut screen, "add-host-from-sidebar");
     let (toggle_start, _) = sides(&mut screen, "toggle-sidebar");
-    assert_eq!(hosts_end, add_start);
     assert!(toggle_start - add_end >= 8.);
     assert_eq!(
         screen.find(main, "search-chats").bounds().size.height,

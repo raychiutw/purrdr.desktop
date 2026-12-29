@@ -7,13 +7,13 @@ use gpui_kit::{AnyWindowHandle, TestAppContext};
 use purrdr_desktop::System;
 use purrdr_desktop_core::Action;
 use purrdr_desktop_testing::{Computer, FailureReason, Reply};
-use support::{ADD_HOST, SELECT_ALL, Screen, add_host, pair, paste_link, type_text};
+use support::{
+    ADD_HOST, SELECT_ALL, Screen, add_host, open_hosts_page, pair, paste_link, type_text,
+};
 
 fn open_hosts(screen: &mut Screen) -> AnyWindowHandle {
-    let main = screen.main;
     screen.resize(1080.);
-    screen.click(main, "hosts");
-    screen.other_window().expect("設定視窗已開啟")
+    open_hosts_page(screen)
 }
 
 fn names(screen: &Screen) -> Vec<String> {
@@ -90,8 +90,7 @@ fn buttons_say_when_more_is_asked(cx: &mut TestAppContext) {
     screen.click(main, "cancel-adding-host");
     add_host(&mut screen, "Studio Mac");
     screen.resize(1080.);
-    screen.click(main, "hosts");
-    let settings = screen.other_window().expect("設定視窗已開啟");
+    let settings = open_hosts_page(&mut screen);
     assert!(screen.shows(settings, "Rename Studio Mac"));
     assert!(screen.shows(settings, "Remove Studio Mac…"));
     assert!(screen.shows(settings, "Add Host…"));
@@ -100,11 +99,9 @@ fn buttons_say_when_more_is_asked(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_mac_in_chinese_reads_out_the_same_ellipsis_it_shows(cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(System::Mac, cx);
-    let main = screen.main;
     add_host(&mut screen, "Studio Mac");
     screen.resize(1080.);
-    screen.click(main, "hosts");
-    let settings = screen.other_window().expect("設定視窗已開啟");
+    let settings = open_hosts_page(&mut screen);
     screen.click(settings, "category-general");
     screen.click(settings, "language");
     screen.pick(settings, "繁體中文");

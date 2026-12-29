@@ -2,7 +2,7 @@ mod support;
 
 use gpui_kit::{ClipboardItem, TestAppContext};
 use purrdr_desktop_testing::{Certificate, Computer};
-use support::{ADD_HOST, PASTE, Screen, pair};
+use support::{ADD_HOST, PASTE, Screen, open_hosts_page, pair};
 
 const HOME: &str = "https://192.0.2.20:47821";
 
@@ -50,8 +50,7 @@ fn everything_the_host_shows_can_be_pasted_at_once(cx: &mut TestAppContext) {
     screen.settle();
     screen.click(main, "show-chats");
     screen.resize(1080.);
-    screen.click(main, "hosts");
-    let settings = screen.other_window().expect("設定視窗已開啟");
+    let settings = open_hosts_page(&mut screen);
     assert!(screen.shows(settings, "Connected · Over HTTPS"));
 }
 

@@ -11,7 +11,7 @@ fn main() {
     let system_languages: Vec<String> = sys_locale::get_locales().collect();
     let explain = |text: Text| {
         let language = LanguageChoice::System.language(&system_languages);
-        system_message::show(text.in_language(language));
+        system_message::show(text, language);
     };
     let folder = dirs::config_dir().map(|folder| folder.join("purrdr-desktop"));
     system_message::let_the_first_one_come_forward();

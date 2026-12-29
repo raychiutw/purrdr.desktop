@@ -67,6 +67,18 @@ pub fn add_host(screen: &mut Screen, name: &str) {
     }
 }
 
+pub fn open_hosts_page(screen: &mut Screen) -> AnyWindowHandle {
+    let main = screen.main;
+    if screen.system == System::Mac {
+        screen.press("cmd-,");
+        let settings = screen.other_window().expect("設定視窗已開啟");
+        screen.click(settings, "category-hosts");
+        return settings;
+    }
+    screen.click(main, "hosts");
+    screen.other_window().expect("設定視窗已開啟")
+}
+
 pub fn type_text(screen: &mut Screen, text: &str) {
     let window = screen.other_window().unwrap_or(screen.main);
     screen.cx.simulate_input(window, text);

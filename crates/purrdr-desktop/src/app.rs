@@ -758,7 +758,7 @@ fn open_main_window(cx: &mut App) {
                 let desktop = cx.global::<Shell>().desktop.clone();
                 desktop.read(cx).state().language
             });
-            system_message::show(Text::CannotOpenWindow.in_language(language));
+            system_message::show(Text::CannotOpenWindow, language);
             cx.update(quit);
         }
     })

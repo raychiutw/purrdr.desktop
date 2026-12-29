@@ -119,6 +119,28 @@ fn i_am_told_when_there_is_nothing_newer(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_mac_only_told_something_is_closed_with_ok(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Mac, cx);
+    let button = |screen: &Screen| {
+        let asked = screen.panels.question().expect("系統的提示");
+        assert_eq!(asked.no, None);
+        asked.yes
+    };
+    let main = screen.main;
+    check(&mut screen);
+    assert_eq!(button(&screen), "OK");
+    screen.answer(main, true);
+    screen.press("cmd-,");
+    let settings = screen.other_window().expect("設定視窗已開啟");
+    screen.click(settings, "language");
+    screen.pick(settings, "繁體中文");
+    screen.press("cmd-w");
+    screen.come_back(main);
+    screen.choose("檢查更新⋯");
+    assert_eq!(button(&screen), "好");
+}
+
+#[gpui_kit::test]
 fn a_failed_check_on_a_mac_can_be_tried_again(cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(System::Mac, cx);
     let main = screen.main;

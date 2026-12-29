@@ -2,7 +2,7 @@ mod support;
 
 use gpui_kit::{TestAppContext, VisualTestContext};
 use purrdr_desktop_testing::{Computer, Error, ThisComputer};
-use support::{ADD_HOST, Screen, add_host, pair, strike};
+use support::{ADD_HOST, Screen, add_host, open_hosts_page, pair, strike};
 
 fn beside_a_host_service() -> Computer {
     let computer = Computer::new();
@@ -35,8 +35,7 @@ fn this_computer_is_added_with_the_keyboard(cx: &mut TestAppContext) {
     assert!(screen.shows(main, "Host Added"));
     screen.press("enter");
     screen.resize(1080.);
-    screen.click(main, "hosts");
-    let settings = screen.other_window().expect("設定視窗已開啟");
+    let settings = open_hosts_page(&mut screen);
     assert!(screen.shows(settings, "This Computer"));
     assert!(screen.shows(settings, "Connected · On this computer"));
 }

@@ -7,7 +7,7 @@ use gpui_kit::{AnyWindowHandle, TestAppContext, px};
 use purrdr_desktop::System;
 use purrdr_desktop_core::Connections;
 use purrdr_desktop_testing::{Certificate, Computer};
-use support::{Notices, Screen, add_host};
+use support::{Notices, Screen, add_host, open_hosts_page};
 
 const HOME: &str = "HTTPS · 192.0.2.20:47821";
 const AWAY: &str = "HTTPS · studio.example";
@@ -40,10 +40,8 @@ fn in_use(screen: &Screen) -> Option<String> {
 }
 
 fn open_connections(screen: &mut Screen) -> AnyWindowHandle {
-    let main = screen.main;
     screen.resize(1080.);
-    screen.click(main, "hosts");
-    let settings = screen.other_window().expect("設定視窗已開啟");
+    let settings = open_hosts_page(screen);
     screen.click(settings, ("show-connections", 0_usize));
     settings
 }

@@ -5,7 +5,7 @@ use std::time::Duration;
 use gpui_kit::{AnyWindowHandle, TestAppContext, px, size};
 use purrdr_desktop_core::Connections;
 use purrdr_desktop_testing::{Certificate, Computer, Error};
-use support::{Screen, add_host};
+use support::{Screen, add_host, open_hosts_page};
 
 const HOME: &str = "HTTPS · 192.0.2.20:47821";
 const SSH: &str = "SSH · me@studio.example";
@@ -47,11 +47,9 @@ fn with_three<'a>(cx: &'a mut TestAppContext) -> (Screen<'a>, AnyWindowHandle) {
     let computer = Computer::new();
     computer.host.identifies_as("studio");
     let mut screen = Screen::open_on(computer, cx);
-    let main = screen.main;
     add_host(&mut screen, "Studio Mac");
     screen.resize(1080.);
-    screen.click(main, "hosts");
-    let settings = screen.other_window().expect("設定視窗已開啟");
+    let settings = open_hosts_page(&mut screen);
     let tall = size(px(720.), px(1000.));
     screen.cx.simulate_window_resize(settings, tall);
     screen.click(settings, ("show-connections", 0_usize));
