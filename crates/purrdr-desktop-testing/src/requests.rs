@@ -4,11 +4,12 @@ use std::sync::{Mutex, MutexGuard};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
-pub const REQUEST_FEATURES: [&str; 4] = [
+pub const REQUEST_FEATURES: [&str; 5] = [
     "agent_requests",
     "agent_questions",
     "deny_reason",
     "screen_requests",
+    "approval_completeness",
 ];
 
 pub struct FakeRequests {
@@ -185,6 +186,7 @@ pub fn approval(id: &str, tab: &str, kind: &str, text: &str) -> Value {
         "session_id": "s", "opened_at": 1_796_169_600,
         "permission": {
             "tool_name": "Bash", "tool_input_json": "{}", "options": [],
+            "completeness": "complete",
             "preview": {"state": "found", "kind": kind, "text": text},
         },
     })
@@ -196,6 +198,7 @@ pub fn screen_approval(id: &str, tab: &str, tool: &str, says: &Value) -> Value {
         "session_id": "s", "opened_at": 1_796_169_600, "source": "screen",
         "permission": {
             "tool_name": tool, "tool_input_json": says.to_string(),
+            "completeness": "complete",
             "options": [
                 {"index": 0, "suggestion_json": "{}", "label": "Yes", "semantic": "allow"},
                 {"index": 1, "suggestion_json": "{}",

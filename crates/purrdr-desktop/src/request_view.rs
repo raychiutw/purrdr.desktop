@@ -177,6 +177,7 @@ impl Render for RequestView {
             let shown = Shown {
                 card,
                 words: &words,
+                host: state.selected_chat().map_or("", |chat| chat.host.as_str()),
                 scrolls: &self.scrolls,
                 field: field.as_ref().zip(input),
                 window,

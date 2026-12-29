@@ -75,6 +75,20 @@ pub fn warning(text: &str, cx: &App) -> impl IntoElement + use<> {
     )
 }
 
+pub fn reason(text: &str, cx: &App) -> impl IntoElement + use<> {
+    h_flex()
+        .w_full()
+        .items_start()
+        .gap(layout::GAP)
+        .child(
+            Icon::new(IconName::TriangleAlert)
+                .small()
+                .flex_none()
+                .text_color(theme::color(Token::StatusNeedsYou, cx)),
+        )
+        .child(div().flex_1().min_w_0().child(paragraph(text)))
+}
+
 fn words(text: &str, role: Role, size: Pixels, color: Option<Hsla>) -> impl IntoElement + use<> {
     let text = SharedString::from(text.to_owned());
     labelled(text.clone(), role, text.clone())

@@ -1967,21 +1967,53 @@ texts! {
         en: "This action has no other details.",
         zh_hant: "這個動作沒有其他內容。",
     }
-    HostDidNotSay {
-        en: "The host didn't say what this will do. To allow it, open the terminal.",
-        zh_hant: "主機沒有說明要做什麼。要允許，請到終端機。",
+    ShortenedAction {
+        en: "The host only sent part of this, so you can't allow it here. See all of it in the terminal before you decide.",
+        zh_hant: "主機只傳來一部分內容，所以不能在這裡允許。請到終端機看完整內容，再決定要不要允許。",
     }
-    OnlyAQuestion {
-        en: "Only the question can be seen here. To allow it, open the terminal.",
-        zh_hant: "這裡只看得到問題。要允許，請到終端機。",
+    CollapsedLines {
+        en: "The agent collapsed {count} lines, so they can't be shown here.",
+        zh_hant: "Agent 收合了 {count} 行，這裡看不到。",
+    }
+    CollapsedAction {
+        en: "The agent collapsed part of this, so it can't be shown here.",
+        zh_hant: "Agent 收合了一部分內容，這裡看不到。",
+    }
+    OffscreenAction {
+        en: "Part of this is outside the agent's screen, so it can't be shown here.",
+        zh_hant: "有一部分在 Agent 的畫面外，這裡看不到。",
+    }
+    UnreadableAction {
+        en: "The host couldn't read what this request is for.",
+        zh_hant: "主機讀不到這個要求的內容。",
+    }
+    UnrecognizedAction {
+        en: "The host doesn't recognize this kind of request, so it can't tell whether everything is shown.",
+        zh_hant: "主機不認得這種要求，無法確認內容是否完整。",
+    }
+    AgentDidNotSay {
+        en: "The agent didn't say what it wants to do, so you can't allow it here.",
+        zh_hant: "Agent 沒有說明要做什麼，所以不能在這裡允許。",
+    }
+    MayBeIncomplete {
+        en: "This may be incomplete. Update the host service on {name} so the host can check. Run this command there:",
+        zh_hant: "內容可能不完整。更新 {name} 的主機服務後，就能由主機確認。在主機上執行這個指令：",
+    }
+    AllowNotSent {
+        en: "Allow wasn't sent. The request just changed, and not all of it is shown.",
+        zh_hant: "沒有送出「允許」。內容剛剛變了，而且沒有全部顯示。",
+    }
+    MoreNotShown {
+        en: "There's more that isn't shown",
+        zh_hant: "後面還有內容沒有顯示",
+    }
+    OnlyThePath {
+        en: "Only the path is shown here. Check the contents on the host computer before you allow this.",
+        zh_hant: "這裡只看得到路徑。允許前，請先到主機那台電腦上看內容。",
     }
     ScrollToSeeAll {
         en: "Scroll to see all of it.",
         zh_hant: "捲動可以看到全部內容。",
-    }
-    OnlyPartOfIt {
-        en: "This is only part of it. To allow it, open the terminal.",
-        zh_hant: "這裡只有一部分內容。要允許，請到終端機。",
     }
     ActionHidLetters {
         en: "This has hidden characters, so you can't see all of it here. To allow it, open the terminal.",

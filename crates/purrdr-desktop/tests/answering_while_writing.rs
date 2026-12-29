@@ -173,7 +173,9 @@ fn the_smallest_window_has_room_to_deny_what_is_not_all_shown(cx: &mut TestAppCo
     let mut screen = talking(cx);
     write_ten_lines(&mut screen);
     let cut = format!("{}…", "x".repeat(2000));
-    arrives(&mut screen, approval("a", "t1", "command", &cut));
+    let mut request = approval("a", "t1", "command", &cut);
+    request["permission"]["completeness"] = "truncated".into();
+    arrives(&mut screen, request);
     shrink_to(&mut screen, 480., 420.);
     assert!(!shows(&mut screen, "Scroll to see all of it."));
     let field = place(&mut screen, FIELD);

@@ -6298,7 +6298,7 @@ dependencies = [
 [[package]]
 name = "purrdr-protocol"
 version = "0.0.0"
-source = "git+https://github.com/raychiutw/purrdr.host?rev=2913431b73c055eb138b414fb521b03918d29ce8#2913431b73c055eb138b414fb521b03918d29ce8"
+source = "git+https://github.com/raychiutw/purrdr.host?rev=aa6e617987fe8b4da20a356a28f92ec9a940d255#aa6e617987fe8b4da20a356a28f92ec9a940d255"
 dependencies = [
  "serde",
 ]
@@ -6306,7 +6306,7 @@ dependencies = [
 [[package]]
 name = "purrdr-relay-client"
 version = "0.0.0"
-source = "git+https://github.com/raychiutw/purrdr.host?rev=2913431b73c055eb138b414fb521b03918d29ce8#2913431b73c055eb138b414fb521b03918d29ce8"
+source = "git+https://github.com/raychiutw/purrdr.host?rev=aa6e617987fe8b4da20a356a28f92ec9a940d255#aa6e617987fe8b4da20a356a28f92ec9a940d255"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -6332,7 +6332,7 @@ dependencies = [
 [[package]]
 name = "purrdr-relay-wire"
 version = "0.0.0"
-source = "git+https://github.com/raychiutw/purrdr.host?rev=2913431b73c055eb138b414fb521b03918d29ce8#2913431b73c055eb138b414fb521b03918d29ce8"
+source = "git+https://github.com/raychiutw/purrdr.host?rev=aa6e617987fe8b4da20a356a28f92ec9a940d255#aa6e617987fe8b4da20a356a28f92ec9a940d255"
 dependencies = [
  "base64 0.22.1",
  "hmac",

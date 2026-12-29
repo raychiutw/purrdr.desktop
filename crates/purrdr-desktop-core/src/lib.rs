@@ -78,7 +78,7 @@ pub use palette::{Color, Palette, PaletteMode, Token};
 pub use request_card::{
     ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,
     LookElsewhere, Note, Problem, QuestionAsked, QuestionsAsked, RequestAct, RequestCard,
-    RequestKey, RequestNotice, Verdict, is_too_long,
+    RequestKey, RequestNotice, Verdict, Withheld, is_too_long,
 };
 pub use secrets::{SecretStore, SecretStoreFailed};
 pub use services::{Services, Update, Updates};

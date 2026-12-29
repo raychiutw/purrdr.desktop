@@ -59,6 +59,17 @@ pub enum Asked {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Withheld {
+    Shortened,
+    Collapsed { lines: Option<u32> },
+    PartlyOffscreen,
+    Unreadable,
+    Unrecognized,
+    NothingSaid,
+    HostTooOld,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActionKind {
     Command,
     Path,
@@ -77,11 +88,9 @@ pub struct ApprovalAsked {
     pub note: Option<String>,
     pub question: Option<String>,
     pub folder: Option<String>,
-    pub is_cut: bool,
+    pub tail: Option<String>,
+    pub withheld: Option<Withheld>,
     pub hid_letters: bool,
-    pub is_unreadable: bool,
-    pub is_only_a_question: bool,
-    pub is_all_shown: bool,
     pub can_allow_once: bool,
     pub can_deny: bool,
     pub can_explain: bool,
@@ -96,6 +105,7 @@ pub struct Choice {
     description: Option<String>,
     pub is_remembered: bool,
     pub takes_text: bool,
+    denies: bool,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -163,6 +173,7 @@ pub enum Problem {
     NotSent,
     NotAccepted,
     MaybeNotReceived,
+    ChangedBeforeAllowing,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -307,6 +318,24 @@ impl Asked {
         })
     }
 
+    pub(crate) fn allows(&self, verdict: Verdict) -> bool {
+        let Self::Approval(approval) = self else {
+            return false;
+        };
+        match verdict {
+            Verdict::AllowOnce => true,
+            Verdict::Deny => false,
+            Verdict::Choose(number) => approval
+                .choices
+                .iter()
+                .any(|choice| choice.number == number && !choice.denies),
+        }
+    }
+
+    pub(crate) fn withholds(&self) -> bool {
+        matches!(self, Self::Approval(approval) if !approval.is_all_shown())
+    }
+
     pub(crate) fn takes_note(&self, verdict: Verdict) -> bool {
         self.decision(verdict, Some("?")).is_some()
     }
@@ -326,6 +355,14 @@ impl ApprovalAsked {
     pub fn says_nothing(&self) -> bool {
         let parts = [&self.summary, &self.text, &self.note, &self.question];
         parts.into_iter().all(Option::is_none)
+    }
+
+    pub fn is_all_shown(&self) -> bool {
+        self.withheld.is_none() && !self.hid_letters
+    }
+
+    pub fn shows_only_paths(&self) -> bool {
+        matches!(self.kind, ActionKind::Path | ActionKind::Paths)
     }
 
     fn read(approval: &relay::Approval, can_explain: bool) -> Self {
@@ -364,24 +401,57 @@ impl ApprovalAsked {
             preview.map(|preview| preview.text.as_str()),
             preview.and_then(|preview| preview.working_directory.as_deref()),
         ];
-        let is_cut = screen.is_some_and(|screen| screen.is_cut);
-        let is_cut = is_cut
-            || preview.is_some_and(|preview| {
-                preview.text.ends_with(CUT) && preview.text.chars().count() > HOST_CUTS_AT
-            });
         let hid_letters = shown.into_iter().flatten().any(hides_letters);
         let [summary, text, note, question] = [summary, text, note, question]
             .map(|part| part.map(clean).filter(|it| says_something(it)));
         let says_nothing = [&summary, &text, &note, &question]
             .into_iter()
             .all(Option::is_none);
-        let is_unreadable = says_nothing && !approval.has_no_input;
-        let is_only_a_question =
-            question.is_some() && [&summary, &text, &note].into_iter().all(Option::is_none);
-        let is_all_shown = !is_cut && !hid_letters && !is_unreadable && !is_only_a_question;
+        let says_what = [&summary, &text, &note].into_iter().any(Option::is_some);
+        let withheld = match approval.completeness {
+            relay::Completeness::Complete if says_nothing && !approval.has_no_input => {
+                Some(Withheld::NothingSaid)
+            }
+            relay::Completeness::Complete => None,
+            relay::Completeness::Truncated if screen.is_some() => Some(Withheld::Collapsed {
+                lines: text
+                    .as_deref()
+                    .and_then(collapsed)
+                    .and_then(|(_, lines)| lines),
+            }),
+            relay::Completeness::Truncated => Some(Withheld::Shortened),
+            relay::Completeness::PartlyOffscreen => Some(Withheld::PartlyOffscreen),
+            relay::Completeness::Unreadable => Some(Withheld::Unreadable),
+            relay::Completeness::HostTooOld => {
+                let is_cut = screen.is_some_and(|screen| screen.is_cut)
+                    || preview.is_some_and(|preview| {
+                        preview.text.ends_with(CUT) && preview.text.chars().count() > HOST_CUTS_AT
+                    });
+                let says_enough = says_what || says_nothing && approval.has_no_input;
+                (is_cut || !says_enough).then_some(Withheld::HostTooOld)
+            }
+            _ => Some(Withheld::Unrecognized),
+        };
+        let (text, tail) = match text {
+            Some(text) if matches!(withheld, Some(Withheld::Collapsed { .. })) => {
+                match collapsed(&text) {
+                    Some((start, _)) => {
+                        let tail = text[start..].trim().to_owned();
+                        let kept = text[..start].trim_end().to_owned();
+                        (Some(kept).filter(|text| says_something(text)), Some(tail))
+                    }
+                    None => (Some(text), None),
+                }
+            }
+            text => (text, None),
+        };
+        let is_all_shown = withheld.is_none() && !hid_letters;
         let mut choices = Vec::new();
         let mut has_unexplained_choices = false;
-        for option in rest.filter(|_| is_all_shown) {
+        let only_denies = |option: &relay::ApprovalOption| {
+            option.effect == OptionEffect::Deny && option.grants.is_none()
+        };
+        for option in rest.filter(|option| is_all_shown || only_denies(option)) {
             match Choice::read(option, can_explain || !has_labels) {
                 Some(choice) => choices.push(choice),
                 None => has_unexplained_choices = true,
@@ -396,16 +466,14 @@ impl ApprovalAsked {
                 Some(relay::PreviewKind::Url) => ActionKind::Link,
                 _ => ActionKind::Other,
             },
-            is_cut,
+            tail,
+            withheld,
             hid_letters,
             is_from_screen: screen.is_some(),
             summary,
             text,
             note,
             question,
-            is_unreadable,
-            is_only_a_question,
-            is_all_shown,
             folder: preview
                 .and_then(|preview| preview.working_directory.as_deref())
                 .map(one_line)
@@ -462,6 +530,7 @@ impl Choice {
                 .map(clean)
                 .filter(|text| !text.trim().is_empty()),
             is_remembered: option.remembered,
+            denies: option.effect == OptionEffect::Deny,
             takes_text: option.accepts_text && can_explain,
         })
     }
@@ -569,4 +638,15 @@ pub fn is_too_long(text: &str) -> bool {
 
 fn says_something(text: &str) -> bool {
     !text.trim().is_empty()
+}
+
+fn collapsed(text: &str) -> Option<(usize, Option<u32>)> {
+    let shown = text.trim_end();
+    let start = shown.rfind('\n').map_or(0, |at| at + 1);
+    let last = shown[start..].trim_start_matches(|letter: char| !"…⋯@".contains(letter));
+    let digits = last.trim_start_matches(|letter: char| !letter.is_ascii_digit());
+    let end = digits.find(|letter: char| !letter.is_ascii_digit());
+    let (count, rest) = digits.split_at(end.unwrap_or(digits.len()));
+    let is_marker = rest.trim_start().starts_with("line");
+    is_marker.then(|| (start, count.parse().ok()))
 }

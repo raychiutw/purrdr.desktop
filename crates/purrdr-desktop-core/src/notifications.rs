@@ -379,7 +379,8 @@ impl Notifications {
         for Coming { chat, kind, .. } in ready {
             let message = last_message(hosts, &chat)
                 .filter(|message| state.notifies_with_message && !message.from_user);
-            let message = message.and_then(|message| safe_start(&message.text));
+            let message =
+                message.and_then(|message| safe_start(&message.text, message.may_contain_secret));
             if let Some(chat) = state.chats().iter().find(|shown| shown.key == chat) {
                 self.tell_of_chat(chat, kind, message.as_deref(), state.language);
             }

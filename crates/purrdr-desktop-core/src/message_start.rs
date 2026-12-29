@@ -50,10 +50,11 @@ const WEB_TOKEN: &str = "eyJ";
 const SHORTEST_WEB_TOKEN: usize = 20;
 const OPAQUE: usize = 32;
 
-pub(crate) fn safe_start(message: &str) -> Option<String> {
+pub(crate) fn safe_start(message: &str, host_says_secret: Option<bool>) -> Option<String> {
     let plain = without_marks(message);
     let shown = one_line(&plain);
-    let may_be_secret = [message, &plain, &shown].into_iter().any(may_hold_secret);
+    let may_be_secret = host_says_secret
+        .unwrap_or_else(|| [message, &plain, &shown].into_iter().any(may_hold_secret));
     (!shown.is_empty() && !may_be_secret).then(|| cut(shown))
 }
 

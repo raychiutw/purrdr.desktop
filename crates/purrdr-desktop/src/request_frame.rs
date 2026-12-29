@@ -1,3 +1,4 @@
+use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
@@ -21,6 +22,10 @@ pub trait Card {
     fn title(&self) -> Text;
 
     fn needs_a_look(&self) -> bool;
+
+    fn has_terminal_button(&self, _: &RequestCard) -> bool {
+        false
+    }
 
     fn step(&self, _: &RequestCard, _: &Words) -> Option<String> {
         None
@@ -53,6 +58,7 @@ pub struct Field<'a> {
 pub struct Shown<'a> {
     pub card: &'a RequestCard,
     pub words: &'a Words,
+    pub host: &'a str,
     pub scrolls: &'a Scrolls,
     pub field: Option<(&'a Field<'a>, &'a Entity<InputState>)>,
     pub window: &'a Window,
@@ -156,6 +162,7 @@ pub fn framed(kind: &dyn Card, on: &Shown) -> Div {
         card.hindrance,
         Some(Hindrance::OnlyInTerminal | Hindrance::Changed | Hindrance::HostTooOld)
     ) || kind.needs_a_look();
+    let offers_terminal = offers_terminal && !kind.has_terminal_button(card);
     let too_old = card.hindrance == Some(Hindrance::HostTooOld);
     washed(cx)
         .when(kind.scrolls_as_one(on.window), Styled::flex_none)
@@ -171,7 +178,8 @@ pub fn framed(kind: &dyn Card, on: &Shown) -> Div {
         )
         .children(
             card.problem
-                .map(|problem| warning(words.get(went_wrong(problem)), cx)),
+                .and_then(went_wrong)
+                .map(|problem| warning(words.get(problem), cx)),
         )
         .when(card.is_sending(), |this| {
             this.child(note(words.get(Text::SendingAnswer), cx))
@@ -242,12 +250,14 @@ pub fn title_row(title: &str, step: Option<String>, cx: &App) -> Div {
 }
 
 pub fn open_terminal(words: &Words, cx: &App) -> Div {
-    h_flex().child(
-        Button::new("request-open-terminal")
-            .plain(cx)
-            .label(words.get(Text::OpenTerminal))
-            .on_click(|_, _, cx| app::apply_later(Action::ShowTerminal, cx)),
-    )
+    h_flex().child(terminal_button(words).plain(cx))
+}
+
+pub fn terminal_button(words: &Words) -> Button {
+    Button::new("request-open-terminal")
+        .icon(MoreIcons::SquareTerminal)
+        .label(words.get(Text::OpenTerminal))
+        .on_click(|_, _, cx| app::apply_later(Action::ShowTerminal, cx))
 }
 
 pub fn is_short(window: &Window) -> bool {
@@ -265,10 +275,11 @@ fn hindered(hindrance: Hindrance) -> Text {
     }
 }
 
-fn went_wrong(problem: Problem) -> Text {
+fn went_wrong(problem: Problem) -> Option<Text> {
     match problem {
-        Problem::NotSent => Text::AnswerNotSent,
-        Problem::NotAccepted => Text::AnswerNotAccepted,
-        Problem::MaybeNotReceived => Text::AnswerMaybeLost,
+        Problem::NotSent => Some(Text::AnswerNotSent),
+        Problem::NotAccepted => Some(Text::AnswerNotAccepted),
+        Problem::MaybeNotReceived => Some(Text::AnswerMaybeLost),
+        Problem::ChangedBeforeAllowing => None,
     }
 }
