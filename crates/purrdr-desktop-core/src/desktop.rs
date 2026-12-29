@@ -9,6 +9,7 @@ use purrdr_relay_client as relay;
 use tokio::sync::mpsc;
 
 use crate::adding::{Adding, Attempt, Keeping, KnownMethod, Outcome, Reached, Way};
+use crate::away::AWAY;
 use crate::cause::{Cause, Refusal};
 use crate::chats::{found, merged};
 use crate::connections::{
@@ -111,6 +112,7 @@ pub enum Action {
     DismissSettingsTrouble,
     LoadOlderMessages,
     ToggleSteps(RowId),
+    ToggleAway,
     LeaveAt(ChatKey, Option<Place>),
     ShowTerminal,
     ShowConversation,
@@ -166,6 +168,7 @@ pub struct State {
     pinned: Vec<ChatKey>,
     muted: Vec<ChatKey>,
     unread: Unread,
+    replied_while_away: Vec<ChatKey>,
     selected: Option<ChatKey>,
     conversation: Conversation,
     guide_behind: bool,
@@ -284,6 +287,10 @@ impl State {
 
     pub fn can_mark_unread(&self, chat: &ChatKey) -> bool {
         self.chat(chat).is_some() && !self.is_unread(chat)
+    }
+
+    pub fn replied_while_away(&self, chat: &ChatKey) -> bool {
+        self.replied_while_away.contains(chat)
     }
 
     pub fn is_selected(&self, chat: &ChatKey) -> bool {
@@ -437,6 +444,8 @@ pub struct Desktop {
     outboxes: HashMap<ChatKey, Outbox>,
     adding: Adding,
     reading: Option<ChatKey>,
+    looking_at: Option<ChatKey>,
+    looks_again_at: Option<Timestamp>,
 }
 
 impl Desktop {
@@ -488,6 +497,7 @@ impl Desktop {
             pinned: settings.pinned_chats,
             muted: settings.muted_chats,
             unread: settings.unread,
+            replied_while_away: Vec::new(),
             selected: settings.open_chat.clone(),
             conversation: Conversation::of(None, settings.place),
             guide_behind: false,
@@ -539,6 +549,8 @@ impl Desktop {
             outboxes: HashMap::new(),
             adding: Adding::default(),
             reading: settings.open_chat,
+            looking_at: None,
+            looks_again_at: None,
         };
         if let Some(chat) = desktop.reading.clone()
             && let Some(outbox) = desktop.outbox(&chat)
@@ -786,7 +798,7 @@ impl Desktop {
             }
             Action::LeaveAt(chat, place) => {
                 if self.state.is_selected(&chat) {
-                    self.state.conversation.place = place;
+                    self.state.conversation.leave_at(place);
                 }
             }
             Action::DismissLeftOnHost => self.state.left_on_host = None,
@@ -802,6 +814,7 @@ impl Desktop {
                 }
             }
             Action::ToggleSteps(steps) => self.state.conversation.toggle_steps(&steps),
+            Action::ToggleAway => self.state.conversation.toggle_away(),
             Action::ShowTerminal => self.switch_to_terminal(true),
             Action::ShowConversation => self.switch_to_terminal(false),
             Action::SeeTerminal(in_sight) => self.terminal.see(in_sight),
@@ -860,6 +873,7 @@ impl Desktop {
     fn take_in(&mut self, event: Event) {
         match event {
             Event::SettingsWritten => {}
+            Event::LookAgain => self.looks_again_at = None,
             Event::VersionChecked(Ok(Some(found))) => {
                 self.state.version_check = VersionCheck::Found;
                 self.state.new_version = Some(found);
@@ -1256,7 +1270,8 @@ impl Desktop {
         let conversation = &mut self.state.conversation;
         let is_first = same_chat && conversation.id().is_none();
         let place = conversation.place.take().filter(|_| is_first);
-        *conversation = Conversation::of(id.clone(), place);
+        let time_away = conversation.take_time_away().filter(|_| same_chat);
+        *conversation = Conversation::of(id.clone(), place).with_time_away(time_away);
         if let Some(chat) = &self.reading {
             self.hosts.read(chat.host(), id);
         }
@@ -1385,14 +1400,56 @@ impl Desktop {
 
     fn keep_read(&mut self) {
         let chat = self.state.selected_chat();
-        let Some(chat) = chat.filter(|chat| self.state.is_looked_at(&chat.key)) else {
-            return;
-        };
-        let messages = self.state.conversation.messages().iter();
-        let latest = messages.rev().find_map(|message| message.at);
-        if let Some(until) = latest.max(chat.last_active) {
-            let chat = chat.key.clone();
-            self.state.unread.read(&chat, until);
+        let chat = chat.filter(|chat| self.state.is_looked_at(&chat.key));
+        let looking_at = chat.map(|chat| chat.key.clone());
+        if let Some(chat) = chat {
+            let messages = self.state.conversation.messages().iter();
+            let latest = messages.rev().find_map(|message| message.at);
+            let (key, until) = (chat.key.clone(), latest.max(chat.last_active));
+            if let Some(until) = until {
+                self.state.unread.read(&key, until);
+            }
+        }
+        if let Ok(now) = Timestamp::try_from(self.runner.now()) {
+            if looking_at != self.looking_at {
+                self.looks_at(looking_at, now);
+            }
+            self.keep_replied_while_away(now);
+        }
+    }
+
+    fn looks_at(&mut self, chat: Option<ChatKey>, now: Timestamp) {
+        if let Some(left) = replace(&mut self.looking_at, chat.clone()) {
+            self.state.unread.was_open(&left, now);
+        }
+        let Some(chat) = chat else { return };
+        let left = self.state.unread.away_from(&chat);
+        if left.is_some_and(|left| self.state.conversation.was_away(left, now)) {
+            self.read_older();
+        }
+        self.state.unread.was_open(&chat, now);
+    }
+
+    fn keep_replied_while_away(&mut self, now: Timestamp) {
+        self.state.replied_while_away.clear();
+        let mut next: Option<Timestamp> = None;
+        for chat in &self.state.chats {
+            let left = self.state.unread.away_from(&chat.key);
+            let Some(left) = left.filter(|_| self.state.unread.has_new_reply(chat)) else {
+                continue;
+            };
+            let is_away_at = left + AWAY;
+            if is_away_at <= now {
+                self.state.replied_while_away.push(chat.key.clone());
+            } else {
+                next = Some(next.map_or(is_away_at, |next| next.min(is_away_at)));
+            }
+        }
+        let is_sooner = |at: &Timestamp| self.looks_again_at.is_none_or(|waits| *at < waits);
+        if let Some(at) = next.filter(is_sooner) {
+            self.looks_again_at = Some(at);
+            let after = at.duration_since(now).unsigned_abs();
+            self.runner.start(Work::LookAgain(after));
         }
     }
 

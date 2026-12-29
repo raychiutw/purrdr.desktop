@@ -1,7 +1,7 @@
 mod support;
 
 use gpui_kit::TestAppContext;
-use purrdr_desktop_testing::{FakeChat, Herdr};
+use purrdr_desktop_testing::{FakeChat, Herdr, Timers};
 use support::{Screen, add_host, type_text};
 
 const SEARCH: &str = if cfg!(target_os = "macos") {
@@ -150,6 +150,29 @@ fn an_unread_chat_has_a_dot_and_says_so_until_it_is_opened(cx: &mut TestAppConte
     screen.click_label(main, UNREAD);
     assert_eq!(screen.times_read(main, READ), 1);
     assert!(!screen.has(main, "unread"));
+}
+
+#[gpui_kit::test]
+fn a_chat_that_replied_while_i_was_away_has_a_tag(cx: &mut TestAppContext) {
+    const AWAY: &str =
+        "Release notes, Unread, New replies while you were away, Done, Section four, Studio Mac";
+    let mut screen = with_chats(cx);
+    let main = screen.main;
+    screen.click_label(main, NOTES);
+    screen.leave(main);
+    let hour = std::time::Duration::from_secs(3600);
+    screen.computer.sleeps(hour, Timers::Stop);
+    let host = screen.computer.host.clone();
+    host.shows([
+        FakeChat::new("t2", "Release notes")
+            .status("done")
+            .said("Section four", "2099-01-01T01:00:00.000Z"),
+        FakeChat::new("t3", "Old branches"),
+    ]);
+    screen.settle();
+    assert_eq!(screen.times_read(main, AWAY), 1);
+    screen.come_back(main);
+    assert!(!screen.shows(main, AWAY));
 }
 
 #[gpui_kit::test]

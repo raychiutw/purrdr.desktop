@@ -37,6 +37,7 @@ fn shown(running: &Running) -> Vec<String> {
     rows.iter()
         .map(|row| match &row.content {
             RowContent::Time(at) => format!("at {at}"),
+            RowContent::Away(_) => "away".to_owned(),
             RowContent::User(said) => format!("me: {}", said.text),
             RowContent::Prose(text) => format!("agent: {text}"),
             RowContent::Code(code) => format!("code: {}", code.text),

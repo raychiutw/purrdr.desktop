@@ -559,6 +559,7 @@ fn listen(cx: &mut App) {
         let desktop = cx.global::<Shell>().desktop.clone();
         let in_terminal = desktop.read(cx).state().terminal().is_some();
         apply(Action::SeeTerminal(false), cx);
+        apply(Action::LookAtMainWindow(None), cx);
         let withdrawing = desktop.update(cx, |desktop, _| desktop.withdraw());
         let _ = cx
             .foreground_executor()

@@ -135,6 +135,7 @@ impl Settings {
             unread: Unread {
                 first_seen: values.take_each("hosts_first_seen"),
                 read_until: values.take_each("chats_read_until"),
+                last_open: values.take_each("chats_last_open"),
                 marked: values.take_each("chats_marked_unread"),
             },
             chat_sort: values.take("chat_sort"),
