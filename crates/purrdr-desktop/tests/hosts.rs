@@ -78,6 +78,25 @@ fn a_copied_command_can_be_copied_again_after_a_moment(cx: &mut TestAppContext) 
 }
 
 #[gpui_kit::test]
+fn buttons_say_when_more_is_asked(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let main = screen.main;
+    let add = screen.find(main, "add-host");
+    assert_eq!(add.label(), Some("Add Host…"));
+    screen.press(ADD_HOST);
+    let link = screen.find(main, "pairing-link");
+    assert_eq!(link.label(), Some("Paste Link"));
+    screen.click(main, "cancel-adding-host");
+    add_host(&mut screen, "Studio Mac");
+    screen.resize(1080.);
+    screen.click(main, "hosts");
+    let settings = screen.other_window().expect("設定視窗已開啟");
+    assert!(screen.shows(settings, "Rename Studio Mac"));
+    assert!(screen.shows(settings, "Remove Studio Mac…"));
+    assert!(screen.shows(settings, "Add Host…"));
+}
+
+#[gpui_kit::test]
 fn cancelling_goes_back_and_withdraws_the_request(cx: &mut TestAppContext) {
     let mut screen = Screen::open(cx);
     let main = screen.main;

@@ -246,7 +246,7 @@ impl Render for Composer {
             .rounded(habits(cx).composer_radius)
             .border_1()
             .border_color(cx.theme().border)
-            .bg(theme::color(Token::Page, cx))
+            .bg(cx.theme().background)
             .child(
                 div().flex_1().min_w_0().child(
                     Textarea::new(&self.input)

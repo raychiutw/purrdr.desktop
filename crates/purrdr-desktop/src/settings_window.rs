@@ -4,7 +4,9 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::radio::Radio;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Axis, Context, Div, Entity, Window, div, relative};
+use gpui_kit::{
+    AnyElement, App, Axis, Context, Div, Entity, FontWeight, Role, Window, div, relative,
+};
 use purrdr_desktop_core::{
     Action, AppearanceChoice, Desktop, Language, LanguageChoice, PaletteMode, SettingsPage, State,
     Text, Token,
@@ -13,11 +15,11 @@ use purrdr_desktop_core::{
 use crate::hosts_page::HostsPage;
 use crate::menu::{Choice, Menu, pop_up_button};
 use crate::parts::{
-    Words, card, heading, note, over_the_top, paw, row, settings_trouble, sidebar, sidebar_row,
-    title_bar, title_bar_button, warning,
+    Words, card, heading, labelled, note, over_the_top, paw, row, settings_trouble, sidebar,
+    sidebar_row, title_bar, title_bar_button, warning,
 };
 use crate::system::habits;
-use crate::{app, layout, licenses, notifications_page, theme};
+use crate::{app, connections_page, layout, licenses, notifications_page, theme};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -116,6 +118,35 @@ impl SettingsWindow {
                 )
                 .on_click(move |_, _, cx| app::apply(Action::ShowSettingsPage(page), cx))
             }))
+    }
+
+    fn title(state: &State, words: &Words, cx: &Context<Self>) -> Div {
+        let host =
+            connections_page::shown(state).filter(|_| state.settings_page == SettingsPage::Hosts);
+        let title = h_flex()
+            .absolute()
+            .top_0()
+            .left(layout::SETTINGS_SIDEBAR_WIDTH)
+            .right(layout::CONTROL_SIZE + layout::TITLE_BAR_END)
+            .h(habits(cx).title_bar_height);
+        match host {
+            Some(host) => title
+                .pl(layout::CARD_INSET)
+                .gap(layout::GAP)
+                .child(connections_page::back(words, cx))
+                .child(
+                    labelled("host-name", Role::Heading, host.name.clone().into())
+                        .min_w_0()
+                        .truncate()
+                        .text_size(layout::BASE_TEXT)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(host.name.clone()),
+                ),
+            None => title.pl(layout::PAGE_INSET).child(heading(
+                words.get(name(state.settings_page)),
+                layout::BASE_TEXT,
+            )),
+        }
     }
 
     fn general(state: &State, words: &Words, cx: &Context<Self>) -> AnyElement {
@@ -298,37 +329,35 @@ impl Render for SettingsWindow {
             .child(Self::categories(&state, &words, window, cx))
             .child(
                 v_flex()
-                    .id("page")
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .overflow_y_scroll()
-                    .px(layout::PAGE_INSET)
-                    .pb(layout::PAGE_INSET)
+                    .pt(habits(cx).title_bar_height)
                     .child(
-                        h_flex()
-                            .flex_none()
-                            .h(habits(cx).title_bar_height)
-                            .child(heading(
-                                words.get(name(state.settings_page)),
-                                layout::BASE_TEXT,
-                            )),
-                    )
-                    .child(page)
-                    .children(state.settings_trouble.as_ref().map(|trouble| {
-                        div()
-                            .pt(layout::WIDE_GAP)
-                            .child(settings_trouble(trouble, &words, cx))
-                    }))
-                    .when(!state.settings_saved, |page| {
-                        page.child(
-                            div()
-                                .pt(layout::WIDE_GAP)
-                                .child(warning(words.get(Text::SettingsNotSaved), cx)),
-                        )
-                    }),
+                        v_flex()
+                            .id("page")
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .px(layout::PAGE_INSET)
+                            .pb(layout::PAGE_INSET)
+                            .child(page)
+                            .children(state.settings_trouble.as_ref().map(|trouble| {
+                                div()
+                                    .pt(layout::WIDE_GAP)
+                                    .child(settings_trouble(trouble, &words, cx))
+                            }))
+                            .when(!state.settings_saved, |page| {
+                                page.child(
+                                    div()
+                                        .pt(layout::WIDE_GAP)
+                                        .child(warning(words.get(Text::SettingsNotSaved), cx)),
+                                )
+                            }),
+                    ),
             )
             .child(over_the_top(title_bar(close, cx).window_controls(false)))
+            .child(Self::title(&state, &words, cx))
     }
 }
 

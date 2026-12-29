@@ -662,6 +662,19 @@ impl<'a> Screen<'a> {
         })
     }
 
+    pub fn looks_the_same(&mut self, window: AnyWindowHandle, one: &str, other: &str) -> bool {
+        let fill = |window: &Window, id: &str| {
+            let shown = window
+                .find(id.to_owned())
+                .bounds()
+                .scale(window.scale_factor());
+            let quads = window.painted_quads().into_iter();
+            let mut same = quads.filter(|quad| quad.bounds == shown);
+            same.next().expect("按鈕有底色").background
+        };
+        self.step(window, |window, _| fill(window, one) == fill(window, other))
+    }
+
     pub fn press(&mut self, keys: &str) {
         let window = self.other_window().unwrap_or(self.main);
         self.step(window, |window, _| window.activate_window());

@@ -70,7 +70,7 @@ impl Comparison<'_> {
                     .child(cancel(words, cx))
                     .child(
                         Button::new("confirm-fingerprint")
-                            .main(cx)
+                            .plain(cx)
                             .label(words.get(Text::FingerprintMatches))
                             .on_click(move |_, _, cx| app::apply_later(confirm.clone(), cx)),
                     ),

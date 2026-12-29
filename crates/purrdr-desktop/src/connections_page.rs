@@ -14,13 +14,13 @@ use purrdr_desktop_core::{
     Text, Token,
 };
 
-use crate::controls::ButtonLook as _;
+use crate::controls::{ButtonLook as _, tool_group};
 use crate::host_status::{help, method, told};
 use crate::keys::{MoveDown, MoveUp};
 use crate::menu::{Choice, Menu, opens_menu};
 use crate::parts::{
     Words, ask_to_remove, bordered_card, card, heading, left_on_host, note, paragraph, set_apart,
-    text_button, try_again, warning,
+    text_button, title_bar_button, try_again, warning,
 };
 use crate::system::habits;
 use crate::{app, backup, layout, theme};
@@ -83,6 +83,19 @@ pub fn summary(index: usize, host: &Host, words: &Words, cx: &App) -> Button {
         .on_click(move |_, _, cx| app::apply_later(Action::ShowConnections(id.clone()), cx))
 }
 
+pub fn back(words: &Words, cx: &App) -> impl IntoElement + use<> {
+    let label = words.get(Text::BackToHosts);
+    let icon = if habits(cx).mac_look {
+        IconName::ChevronLeft
+    } else {
+        IconName::ArrowLeft
+    };
+    let button = title_bar_button("leave-connections", icon, label, cx)
+        .tooltip(label)
+        .on_click(|_, _, cx| app::apply_later(Action::LeaveConnections, cx));
+    tool_group([button], cx).occlude()
+}
+
 pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
     let told = told(host);
     let methods = host.connections.all();
@@ -104,29 +117,13 @@ pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
         .items_start()
         .gap(layout::GUIDE_GAP)
         .child(
-            text_button("leave-connections", theme::color(Token::AccentText, cx), cx)
-                .icon(IconName::ChevronLeft)
-                .label(words.get(Text::Back))
-                .accessibility_label(words.get(Text::BackToHosts))
-                .on_click(|_, _, cx| app::apply_later(Action::LeaveConnections, cx)),
-        )
-        .child(
-            v_flex()
+            h_flex()
                 .w_full()
-                .gap(layout::TIGHT_GAP)
-                .child(set_apart(
-                    "host-name",
-                    heading(&host.name, layout::TITLE_TEXT),
-                ))
-                .child(
-                    h_flex()
-                        .w_full()
-                        .gap(layout::GAP)
-                        .child(div().flex_1().min_w_0().child(status))
-                        .when(backup::can_retry(host), |line| {
-                            line.child(try_again("try-shown-host", host, words, cx))
-                        }),
-                ),
+                .gap(layout::GAP)
+                .child(div().flex_1().min_w_0().child(status))
+                .when(backup::can_retry(host), |line| {
+                    line.child(try_again("try-shown-host", host, words, cx))
+                }),
         )
         .children(backup::notice(host, words, cx))
         .child(

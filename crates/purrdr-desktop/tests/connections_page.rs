@@ -3,7 +3,8 @@ mod support;
 use std::fs;
 
 use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{AnyWindowHandle, TestAppContext};
+use gpui_kit::{AnyWindowHandle, TestAppContext, px};
+use purrdr_desktop::System;
 use purrdr_desktop_core::Connections;
 use purrdr_desktop_testing::{Certificate, Computer};
 use support::{Screen, add_host};
@@ -133,6 +134,30 @@ fn every_method_is_listed_and_another_one_can_be_used(cx: &mut TestAppContext) {
 
     screen.click(settings, "leave-connections");
     assert!(screen.shows(settings, "Connections for Studio Mac: HTTPS, 4 in total"));
+}
+
+fn goes_back_from_the_title_bar(system: System, cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(system, cx);
+    add_host(&mut screen, "Studio Mac");
+    let settings = open_connections(&mut screen);
+    let back = screen.find(settings, "leave-connections");
+    assert_eq!(back.label(), Some("Back to Hosts"));
+    let name = screen.find(settings, "host-name").bounds();
+    assert!(back.bounds().bottom() <= px(50.), "{:?}", back.bounds());
+    assert!(name.left() > back.bounds().right());
+    assert!(name.bottom() <= px(50.));
+    screen.click(settings, "leave-connections");
+    assert!(screen.shows(settings, "Connections for Studio Mac: Relay Service"));
+}
+
+#[gpui_kit::test]
+fn a_mac_goes_back_from_the_title_bar(cx: &mut TestAppContext) {
+    goes_back_from_the_title_bar(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn windows_goes_back_from_the_title_bar(cx: &mut TestAppContext) {
+    goes_back_from_the_title_bar(System::Windows, cx);
 }
 
 #[gpui_kit::test]

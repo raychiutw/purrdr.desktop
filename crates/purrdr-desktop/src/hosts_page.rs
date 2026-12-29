@@ -119,7 +119,7 @@ impl HostsPage {
             Button::new(("rename-host", index))
                 .plain(cx)
                 .h(layout::CONTROL_SIZE)
-                .label(words.asking(Text::RenameEllipsis, cx))
+                .label(words.get(Text::Rename))
                 .accessibility_label(words.about(Text::RenameHost, &host.name))
                 .disabled(removing)
                 .on_click(cx.listener(move |this, _, window, cx| {

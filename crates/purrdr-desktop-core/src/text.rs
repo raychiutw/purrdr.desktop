@@ -504,7 +504,7 @@ texts! {
         zh_hant: "要加入另一台電腦：",
     }
     PasteLink {
-        en: "Paste link",
+        en: "Paste Link",
         zh_hant: "貼上連結",
     }
     KeepHostScreenOpen {
@@ -1635,9 +1635,9 @@ texts! {
         en: "Couldn't remove this host. Unlock your system's password storage, then try again.",
         zh_hant: "沒有移除這台主機。請解鎖系統的密碼儲存區，再試一次。",
     }
-    RenameEllipsis {
-        en: "Rename…",
-        zh_hant: "重新命名…",
+    Rename {
+        en: "Rename",
+        zh_hant: "重新命名",
     }
     RenameHost {
         en: "Rename {name}",

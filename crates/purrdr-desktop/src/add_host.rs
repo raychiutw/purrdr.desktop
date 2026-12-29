@@ -9,7 +9,8 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Action, AddingHost, AddingWay, ConnectionKind, Content, Desktop, Host, HostId, HostStatus,
-    LinkProblem, PairingFailure, PairingLink, State, Text, Token, Typed, VerificationCode,
+    LinkProblem, PairingFailure, PairingLink, SshTrouble, State, Text, Token, Typed,
+    VerificationCode,
 };
 
 use crate::add_ssh::{self, AddSsh};
@@ -421,7 +422,7 @@ fn welcome(words: &Words, cx: &App) -> Div {
         .child(
             Button::new("add-host")
                 .main(cx)
-                .label(words.get(Text::AddHost))
+                .label(words.asking(Text::AddHostEllipsis, cx))
                 .on_click(|_, _, cx| app::apply_later(Action::AddHost, cx)),
         )
 }
@@ -596,6 +597,12 @@ pub fn failure_page(
     cx: &App,
 ) -> Div {
     let left_on_host = matches!(failure, PairingFailure::NotSaved { left_on_host: true });
+    let is_a_warning = matches!(failure, PairingFailure::Ssh(SshTrouble::HostKeyChanged));
+    let go_on = if is_a_warning {
+        go_on.plain(cx)
+    } else {
+        go_on.main(cx)
+    };
     page()
         .text_center()
         .child(
@@ -613,7 +620,7 @@ pub fn failure_page(
             h_flex()
                 .gap(layout::GAP)
                 .child(cancel(words, cx))
-                .child(go_on.main(cx)),
+                .child(go_on),
         )
 }
 
