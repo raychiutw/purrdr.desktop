@@ -9,11 +9,13 @@ mod clean;
 mod connections;
 mod conversation;
 mod desktop;
+mod folder_picker;
 mod github;
 mod highlight;
 mod host_book;
 mod hosts;
 mod language;
+mod launch_choices;
 mod login_item;
 mod markdown;
 mod message;
@@ -47,7 +49,9 @@ mod unread;
 mod watch;
 mod window;
 
-pub use purrdr_relay_client::{AgentKind, TerminalSize, WorkspaceId};
+pub use purrdr_relay_client::{
+    AgentKind, LaunchEffort, LaunchModel, PermissionMode, TerminalSize, WorkspaceId,
+};
 
 pub use away::Away;
 pub use backup::{MethodTrouble, Pause};
@@ -55,20 +59,22 @@ pub use chats::{Chat, ChatKey, ChatSort, ChatStatus, Step, told_moment, told_tim
 pub use clean::{cut_to, one_line, opens_outside};
 pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, Removal};
 pub use conversation::{Conversation, ConversationPhase, Place};
-pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State};
+pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State, TabTerminal};
+pub use folder_picker::{FolderChoice, FolderName, FolderPicker, FolderTrouble};
 pub use github::{GitHub, GitHubAnswer, GitHubUnreachable};
 pub use hosts::{
     AddingHost, AddingWay, Host, HostId, HostServiceId, HostStatus, HostTrouble, LeftOnHost,
     PairingFailure, VerificationCode,
 };
 pub use language::{Language, LanguageChoice};
+pub use launch_choices::{LaunchChoices, Setting};
 pub use login_item::LoginItemStatus;
 pub use message::{
     Code, Notice, Row, RowContent, RowId, StepResult, Steps, ToolStep, UserSaid, images,
 };
 pub use new_chat::{
-    AgentChoice, Barrier, HostChoice, NewChat, NewChatAct, NewChatStage, NotStarted,
-    WorkspaceChoice,
+    AgentChoice, Barrier, FolderAct, HostChoice, NewChat, NewChatAct, NewChatStage, NotStarted,
+    Runs, TabPlace, WorkspaceChoice,
 };
 pub use new_version::{CheckFailure, NewVersion, VersionCheck};
 pub use notifications::{

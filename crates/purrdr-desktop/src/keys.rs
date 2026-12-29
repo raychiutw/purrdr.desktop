@@ -3,6 +3,7 @@ use gpui_kit::{App, KeyBinding, NoAction, actions};
 
 use crate::commands::COMMANDS;
 use crate::connections_page::ROW;
+use crate::folder_view::CONTEXT as FOLDERS;
 use crate::system::{System, running};
 use crate::terminal_view::CONTEXT as TERMINAL;
 
@@ -12,8 +13,12 @@ actions!(
         ChatDown,
         ChatUp,
         CopyText,
+        EnterFolder,
+        FolderDown,
+        FolderUp,
         KeepComposing,
         LatestMessage,
+        LeaveFolder,
         MoveDown,
         MoveUp,
         NewLine,
@@ -56,7 +61,7 @@ pub fn key_bindings(system: System) -> Vec<KeyBinding> {
         .iter()
         .flat_map(|command| command.key_bindings(system));
     commands
-        .chain(terminal_keys(system))
+        .chain(system_keys(system))
         .chain([
             KeyBinding::new("up", ChatUp, Some("Chats")),
             KeyBinding::new("down", ChatDown, Some("Chats")),
@@ -68,6 +73,10 @@ pub fn key_bindings(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("alt-up", MoveUp, Some(ROW)),
             KeyBinding::new("alt-down", MoveDown, Some(ROW)),
             KeyBinding::new("enter", OpenChat, Some("ChatList")),
+            KeyBinding::new("up", FolderUp, Some(FOLDERS)),
+            KeyBinding::new("down", FolderDown, Some(FOLDERS)),
+            KeyBinding::new("right", EnterFolder, Some(FOLDERS)),
+            KeyBinding::new("left", LeaveFolder, Some(FOLDERS)),
             KeyBinding::new("tab", NoAction, Some(TERMINAL)),
             KeyBinding::new("shift-tab", NoAction, Some(TERMINAL)),
             KeyBinding::new("shift-f10", NoAction, Some(TERMINAL)),
@@ -89,17 +98,21 @@ pub fn key_bindings(system: System) -> Vec<KeyBinding> {
         .collect()
 }
 
-fn terminal_keys(system: System) -> Vec<KeyBinding> {
+fn system_keys(system: System) -> Vec<KeyBinding> {
     match system {
         System::Mac => vec![
             KeyBinding::new("cmd-c", CopyText, Some(TERMINAL)),
             KeyBinding::new("cmd-v", PasteText, Some(TERMINAL)),
+            KeyBinding::new("cmd-down", EnterFolder, Some(FOLDERS)),
+            KeyBinding::new("cmd-up", LeaveFolder, Some(FOLDERS)),
         ],
         System::Windows | System::Linux => vec![
             KeyBinding::new("ctrl-shift-c", CopyText, Some(TERMINAL)),
             KeyBinding::new("ctrl-shift-v", PasteText, Some(TERMINAL)),
             KeyBinding::new("f11", NoAction, Some(TERMINAL)),
             KeyBinding::new("ctrl-n", NoAction, Some(TERMINAL)),
+            KeyBinding::new("ctrl-down", EnterFolder, Some(FOLDERS)),
+            KeyBinding::new("ctrl-up", LeaveFolder, Some(FOLDERS)),
         ],
     }
 }

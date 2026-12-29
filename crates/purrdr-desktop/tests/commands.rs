@@ -68,6 +68,8 @@ const MAC_KEYS: &[&str] = &[
     "cmd-shift-n: AddHost",
     "cmd-v: PasteText in Terminal",
     "cmd-w: CloseWindow",
+    "cmd-down: EnterFolder in Folders",
+    "cmd-up: LeaveFolder in Folders",
 ];
 
 const OTHER_KEYS: &[&str] = &[
@@ -86,6 +88,8 @@ const OTHER_KEYS: &[&str] = &[
     "ctrl-shift-w: CloseWindow",
     "f11: FullScreen",
     "f11: NoAction in Terminal",
+    "ctrl-down: EnterFolder in Folders",
+    "ctrl-up: LeaveFolder in Folders",
 ];
 
 const SHARED_KEYS: &[&str] = &[
@@ -100,6 +104,7 @@ const SHARED_KEYS: &[&str] = &[
     "ctrl-tab: NextChat",
     "down: ChatDown in Chats",
     "down: ChatDown in Chats > Input",
+    "down: FolderDown in Folders",
     "down: KeepComposing in Composer && composing > Input",
     "end: LatestMessage",
     "end: NoAction in Terminal",
@@ -110,6 +115,7 @@ const SHARED_KEYS: &[&str] = &[
     "enter: KeepComposing in Composer && composing > Input",
     "escape: KeepComposing in Composer && composing > Input",
     "home: KeepComposing in Composer && composing > Input",
+    "left: LeaveFolder in Folders",
     "left: KeepComposing in Composer && composing > Input",
     "pagedown: PageDown",
     "pagedown: NoAction in Terminal",
@@ -117,6 +123,7 @@ const SHARED_KEYS: &[&str] = &[
     "pageup: PageUp",
     "pageup: NoAction in Terminal",
     "pageup: KeepComposing in Composer && composing > Input",
+    "right: EnterFolder in Folders",
     "right: KeepComposing in Composer && composing > Input",
     "shift-enter: KeepComposing in Composer && composing > Input",
     "shift-f10: NoAction in Terminal",
@@ -130,6 +137,7 @@ const SHARED_KEYS: &[&str] = &[
     "tab: KeepComposing in Composer && composing > Input",
     "up: ChatUp in Chats",
     "up: ChatUp in Chats > Input",
+    "up: FolderUp in Folders",
     "up: KeepComposing in Composer && composing > Input",
 ];
 

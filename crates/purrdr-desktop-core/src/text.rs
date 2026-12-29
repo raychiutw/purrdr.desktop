@@ -2408,16 +2408,196 @@ texts! {
         zh_hant: "{name} 沒有可以用的 Agent",
     }
     NoAgentsTold {
-        en: "Install an agent on the host, such as Claude Code, then try again.",
-        zh_hant: "請先在主機安裝 Agent，例如 Claude Code，再試一次。",
+        en: "Install an agent on the host, such as Claude Code, then try again. You can also open a tab with only a terminal.",
+        zh_hant: "請先在主機安裝 Agent，例如 Claude Code，再試一次。也可以開只有終端機的 Tab。",
     }
     NoWorkspaces {
         en: "No Workspaces on {name}",
         zh_hant: "{name} 還沒有 Workspace",
     }
     NoWorkspacesTold {
-        en: "Open a workspace in herdr on the host, then try again.",
-        zh_hant: "請先在主機的 herdr 開一個 Workspace，再試一次。",
+        en: "Choose a folder to open one in.",
+        zh_hant: "選一個資料夾，在那裡開新的 Workspace。",
+    }
+    ChooseAnotherFolder {
+        en: "Choose Another Folder…",
+        zh_hant: "選擇其他資料夾…",
+    }
+    ChooseFolder {
+        en: "Choose Folder",
+        zh_hant: "選擇資料夾",
+    }
+    FolderAbove {
+        en: "Up",
+        zh_hant: "上一層",
+    }
+    HomeFolder {
+        en: "Home",
+        zh_hant: "家目錄",
+    }
+    OpensAWorkspace {
+        en: "A new workspace opens in this folder.",
+        zh_hant: "會在這個資料夾開一個新的 Workspace。",
+    }
+    OpensAWorkspaceThere {
+        en: "A new workspace opens in the folder you choose.",
+        zh_hant: "會在選好的資料夾開一個新的 Workspace。",
+    }
+    UseThisFolder {
+        en: "Use This Folder",
+        zh_hant: "使用這個資料夾",
+    }
+    CannotOpenFolder {
+        en: "Can't Open This Folder",
+        zh_hant: "無法打開這個資料夾",
+    }
+    FolderGone {
+        en: "This folder isn't on {host}.",
+        zh_hant: "{host} 上沒有這個資料夾。",
+    }
+    FolderNotAllowed {
+        en: "{host} doesn't show this folder to other devices.",
+        zh_hant: "{host} 不讓其他裝置看這個資料夾。",
+    }
+    FolderUnreadable {
+        en: "You don't have permission to open it on {host}.",
+        zh_hant: "你在 {host} 上沒有權限打開。",
+    }
+    FolderTooOld {
+        en: "Update Purrdr on {host} to choose a folder.",
+        zh_hant: "更新 {host} 上的 Purrdr 後，才能選資料夾。",
+    }
+    FolderOffline {
+        en: "{host} is offline. Try again when it's back online.",
+        zh_hant: "{host} 離線了。恢復連線後再試一次。",
+    }
+    FolderUnknown {
+        en: "{host} didn't answer. Try again.",
+        zh_hant: "{host} 沒有回應。請再試一次。",
+    }
+    NoFoldersInside {
+        en: "No Folders Inside",
+        zh_hant: "裡面沒有資料夾",
+    }
+    OnlyFirstFolders {
+        en: "There are too many folders to show them all.",
+        zh_hant: "資料夾太多，只顯示前面一部分。",
+    }
+    Model {
+        en: "Model",
+        zh_hant: "模型",
+    }
+    ReasoningEffort {
+        en: "Reasoning Effort",
+        zh_hant: "推理強度",
+    }
+    PermissionMode {
+        en: "Permission Mode",
+        zh_hant: "權限模式",
+    }
+    HostChooses {
+        en: "Default",
+        zh_hant: "預設",
+    }
+    HostChoosesNamed {
+        en: "Default ({name})",
+        zh_hant: "預設（{name}）",
+    }
+    HostSetting {
+        en: "Uses the setting on {name}.",
+        zh_hant: "使用 {name} 上的設定。",
+    }
+    HostDefault {
+        en: "Host default",
+        zh_hant: "主機的預設值",
+    }
+    CannotReadChoices {
+        en: "Can't read what this host offers. Trying again shortly.",
+        zh_hant: "讀不到主機提供的選項，稍後會再試。",
+    }
+    EffortMayBeIgnored {
+        en: "Your host may override the reasoning effort.",
+        zh_hant: "你的主機可能會改用它自己設定的推理強度。",
+    }
+    UpdateToChoose {
+        en: "Update the host service to choose one here.",
+        zh_hant: "更新主機服務後，才能在這裡選。",
+    }
+    EffortLow {
+        en: "Low",
+        zh_hant: "低",
+    }
+    EffortMedium {
+        en: "Medium",
+        zh_hant: "中",
+    }
+    EffortHigh {
+        en: "High",
+        zh_hant: "高",
+    }
+    EffortExtraHigh {
+        en: "Extra High",
+        zh_hant: "特高",
+    }
+    EffortMax {
+        en: "Max",
+        zh_hant: "最高",
+    }
+    ModeNormal {
+        en: "Normal",
+        zh_hant: "一般",
+    }
+    ModeNormalTold {
+        en: "Asks before it edits files or runs commands.",
+        zh_hant: "修改檔案、執行指令前都會問你。",
+    }
+    ModeAcceptEdits {
+        en: "Accept Edits",
+        zh_hant: "接受編輯",
+    }
+    ModeAcceptEditsTold {
+        en: "Edits files without asking. Still asks before commands.",
+        zh_hant: "直接修改檔案，執行指令前仍會問你。",
+    }
+    ModePlan {
+        en: "Plan",
+        zh_hant: "規劃",
+    }
+    ModePlanTold {
+        en: "Only reads and plans. Doesn't change files.",
+        zh_hant: "只讀取和規劃，不會修改檔案。",
+    }
+    ModeAuto {
+        en: "Auto",
+        zh_hant: "自動",
+    }
+    ModeAutoTold {
+        en: "Claude decides when to ask. Some commands may run without asking.",
+        zh_hant: "由 Claude 判斷要不要問你，有些指令可能不會問就執行。",
+    }
+    ModeBypass {
+        en: "Bypass Permissions",
+        zh_hant: "略過權限",
+    }
+    ModeBypassTold {
+        en: "Never asks. Edits files and runs any command.",
+        zh_hant: "完全不問，直接修改檔案和執行任何指令。",
+    }
+    TerminalOnly {
+        en: "Terminal Only",
+        zh_hant: "只有終端機",
+    }
+    TerminalOnlyTold {
+        en: "Opens a tab without an agent, so you can run your own commands in the terminal.",
+        zh_hant: "開一個沒有 Agent 的 Tab，直接在終端機執行你的指令。",
+    }
+    StartTerminal {
+        en: "Open Terminal",
+        zh_hant: "打開終端機",
+    }
+    NotStartedChoice {
+        en: "{host} no longer offers what you chose. Check the choices, then try again.",
+        zh_hant: "{host} 已經沒有你選的項目。請確認選項，再試一次。",
     }
     ChatNotStarted {
         en: "The Chat Didn't Start",

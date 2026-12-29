@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use purrdr_relay_client::{
-    self as relay, ChatId, Connection, Scroll, Terminal, TerminalEvent, TerminalSize,
+    self as relay, Connection, Scroll, Terminal, TerminalEvent, TerminalSize,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
@@ -10,6 +10,7 @@ use tokio::time::{Instant, sleep_until};
 
 use crate::cause::{Cause, LineTrouble, Refusal};
 use crate::services::{Event, Reporter};
+use crate::terminal::Target;
 use crate::terminal_screen::{MOST_COLUMNS, MOST_ROWS};
 use crate::{HostTrouble, TerminalEnd, TerminalScreen};
 
@@ -44,7 +45,7 @@ pub(crate) enum TerminalNews {
 pub(crate) struct Attachment {
     pub number: u64,
     pub connection: Weak<Connection>,
-    pub chat: ChatId,
+    pub target: Target,
     pub size: TerminalSize,
     pub take_over: bool,
     pub commands: UnboundedReceiver<Command>,
@@ -84,10 +85,11 @@ impl Attachment {
         let connection = self.connection.upgrade().ok_or(TerminalEnd::Interrupted)?;
         let asked = self.size;
         let opening = async {
-            if self.take_over {
-                connection.take_over_terminal(&self.chat, asked).await
-            } else {
-                connection.open_terminal(&self.chat, asked).await
+            match (&self.target, self.take_over) {
+                (Target::Chat(chat), true) => connection.take_over_terminal(chat, asked).await,
+                (Target::Chat(chat), false) => connection.open_terminal(chat, asked).await,
+                (Target::Pane(pane), true) => connection.take_over_pane_terminal(pane, asked).await,
+                (Target::Pane(pane), false) => connection.open_pane_terminal(pane, asked).await,
             }
         };
         let mut opening = std::pin::pin!(opening);

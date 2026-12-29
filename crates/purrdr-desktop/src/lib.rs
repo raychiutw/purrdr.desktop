@@ -19,6 +19,7 @@ mod display_needs;
 mod dock;
 mod enter_address;
 mod fingerprint;
+mod folder_view;
 mod host_status;
 mod hosts_page;
 mod keys;

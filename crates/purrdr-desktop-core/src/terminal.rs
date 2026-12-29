@@ -2,7 +2,7 @@ use std::fmt;
 use std::sync::{MutexGuard, Weak};
 
 use purrdr_relay_client::{
-    ChatId, Connection, Scroll, ScrollDirection, ScrollSource, TerminalSize,
+    ChatId, Connection, PaneId, Scroll, ScrollDirection, ScrollSource, TerminalSize,
 };
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
@@ -11,7 +11,8 @@ use crate::terminal_keys::pasted;
 use crate::terminal_screen::{MOST_COLUMNS, MOST_ROWS};
 use crate::terminal_session::{Attachment, Command, SharedScreen, TerminalNews};
 use crate::{
-    ChatKey, HostTrouble, KeyModifiers, ScreenPoint, SelectionUnit, TerminalKey, TerminalScreen,
+    ChatKey, HostId, HostTrouble, KeyModifiers, ScreenPoint, SelectionUnit, TerminalKey,
+    TerminalScreen,
 };
 
 const LONGEST_PASTE: usize = 48 * 1024;
@@ -50,14 +51,35 @@ pub enum Pasted {
     TooLong,
 }
 
+#[derive(Clone)]
+pub(crate) enum Target {
+    Chat(ChatId),
+    Pane(PaneId),
+}
+
+#[derive(Clone, PartialEq)]
+pub(crate) enum Seat {
+    Chat(ChatKey),
+    Pane(HostId, PaneId),
+}
+
+impl Seat {
+    pub fn host(&self) -> &HostId {
+        match self {
+            Self::Chat(chat) => chat.host(),
+            Self::Pane(host, _) => host,
+        }
+    }
+}
+
 pub(crate) struct TerminalPlace {
-    pub target: ChatId,
+    pub target: Target,
     pub connection: Weak<Connection>,
 }
 
 struct Session {
     number: u64,
-    chat: ChatKey,
+    seat: Seat,
     commands: UnboundedSender<Command>,
     opened: Option<TerminalStatus>,
 }
@@ -237,14 +259,14 @@ impl ChatTerminal {
 
     pub(crate) fn keep(
         &mut self,
-        chat: ChatKey,
+        seat: Seat,
         place: Option<TerminalPlace>,
         lost: bool,
     ) -> Option<Work> {
         if matches!(self.status, Some(TerminalStatus::Ended(_))) {
             return None;
         }
-        if !self.in_sight || self.session.as_ref().is_some_and(|old| old.chat != chat) {
+        if !self.in_sight || self.session.as_ref().is_some_and(|old| old.seat != seat) {
             self.session = None;
         }
         let mut work = None;
@@ -252,7 +274,7 @@ impl ChatTerminal {
             && self.in_sight
             && let (Some(place), Some(size)) = (place, self.size)
         {
-            work = Some(self.open(chat, place, size));
+            work = Some(self.open(seat, place, size));
         }
         let opened = self.session.as_ref().and_then(|session| session.opened);
         self.status = Some(match opened {
@@ -263,14 +285,14 @@ impl ChatTerminal {
         work
     }
 
-    fn open(&mut self, chat: ChatKey, place: TerminalPlace, size: TerminalSize) -> Work {
+    fn open(&mut self, seat: Seat, place: TerminalPlace, size: TerminalSize) -> Work {
         self.sessions += 1;
         let (commands, received) = unbounded_channel();
         let screen = self.screen.get_or_insert_with(|| SharedScreen::new(size));
         let attachment = Attachment {
             number: self.sessions,
             connection: place.connection,
-            chat: place.target,
+            target: place.target,
             size,
             take_over: std::mem::take(&mut self.take_over),
             commands: received,
@@ -278,7 +300,7 @@ impl ChatTerminal {
         };
         self.session = Some(Session {
             number: self.sessions,
-            chat,
+            seat,
             commands,
             opened: None,
         });

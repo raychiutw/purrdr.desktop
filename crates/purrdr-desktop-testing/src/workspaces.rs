@@ -18,7 +18,14 @@ pub(crate) struct Built {
     cut_off_after: Option<&'static str>,
     leaves_agents_waiting: bool,
     agents_end_at_once: bool,
+    folders: HashMap<String, Vec<String>>,
+    is_shortened: bool,
+    alone: Vec<String>,
+    offers: HashMap<String, Value>,
+    lacks: Vec<&'static str>,
 }
+
+const LAUNCH_FEATURES: [&str; 2] = ["agent_launch_options", "launch_permission_modes"];
 
 impl FakeHost {
     pub fn has_workspace(&self, name: &str, folder: &str) {
@@ -30,6 +37,24 @@ impl FakeHost {
     pub fn loses_workspace(&self, name: &str) {
         let mut records = self.records();
         records.built.workspaces.retain(|(kept, _)| kept != name);
+    }
+
+    pub fn has_folders(&self, inside: &str, names: impl IntoIterator<Item = &'static str>) {
+        let names = names.into_iter().map(str::to_owned).collect();
+        self.records().built.folders.insert(inside.into(), names);
+    }
+
+    pub fn shortens_folders(&self) {
+        self.records().built.is_shortened = true;
+    }
+
+    pub fn offers_for(&self, agent: &str, offers: Value) {
+        self.records().built.offers.insert(agent.into(), offers);
+    }
+
+    pub fn lacks(&self, feature: &'static str) {
+        assert!(LAUNCH_FEATURES.contains(&feature), "不認得的功能");
+        self.records().built.lacks.push(feature);
     }
 
     pub fn has_agents(&self, agents: impl IntoIterator<Item = &'static str>) {
@@ -95,7 +120,10 @@ impl FakeHost {
             None => records.builds(kind, asked)?,
         };
         drop(records);
-        if matches!(kind, "tab.create" | "agent.start" | "tab.close") {
+        if matches!(
+            kind,
+            "tab.create" | "workspace.create" | "agent.start" | "tab.close" | "workspace.close"
+        ) {
             self.tells_what_changed();
         }
         answer["request_id"] = asked["request_id"].clone();
@@ -114,10 +142,38 @@ impl Records {
                 json!({"type": "agents.installed.result", "agents": agents})
             }
             "directory.list" => {
+                let path = asked["path"].as_str()?;
+                let Some(folders) = self.built.folders_in(path) else {
+                    return Some(json!({
+                        "type": "error", "code": "directory_not_found", "message": "?",
+                    }));
+                };
                 json!({
-                    "type": "directory.list.result", "path": asked["path"],
-                    "directories": [], "truncated": false,
+                    "type": "directory.list.result", "path": path,
+                    "directories": folders, "truncated": self.built.is_shortened,
                 })
+            }
+            "agent.launch_options" => self.built.offered(asked["kind"].as_str()?),
+            "workspace.create" => {
+                let folder = asked["cwd"].as_str()?;
+                let name = folder.rsplit('/').next()?.to_owned();
+                self.built.count += 1;
+                let tab = format!("made-{}", self.built.count);
+                let pane = pane_of(&tab);
+                self.built.workspaces.push((name.clone(), folder.into()));
+                self.built.alone.push(name.clone());
+                self.built.tabs.push((tab, name.clone()));
+                json!({
+                    "type": "workspace.create.result", "workspace_id": name, "root_pane_id": pane,
+                })
+            }
+            "workspace.close" => {
+                let workspace = asked["workspace_id"].as_str()?;
+                self.built.workspaces.retain(|(kept, _)| kept != workspace);
+                self.built.tabs.retain(|(_, kept)| kept != workspace);
+                self.chats.retain(|chat| chat.workspace != workspace);
+                self.built.closed.push(workspace.into());
+                json!({"type": "workspace.close.result"})
             }
             "tab.create" => {
                 let workspace = asked["workspace_id"].as_str()?;
@@ -177,6 +233,41 @@ impl Records {
     }
 }
 
+impl Built {
+    pub(crate) fn features(&self) -> impl Iterator<Item = &'static str> {
+        let features = LAUNCH_FEATURES.into_iter();
+        features.filter(|feature| !self.lacks.contains(feature))
+    }
+
+    fn folders_in(&self, path: &str) -> Option<Vec<String>> {
+        if let Some(folders) = self.folders.get(path) {
+            return Some(folders.clone());
+        }
+        let is_listed = path.rsplit_once('/').is_some_and(|(above, name)| {
+            let above = if above.is_empty() { "/" } else { above };
+            let folders = self.folders.get(above);
+            folders.is_some_and(|folders| folders.iter().any(|kept| kept == name))
+        });
+        (is_listed || path == HOME).then(Vec::new)
+    }
+
+    fn offered(&self, agent: &str) -> Value {
+        let mut offered = self.offers.get(agent).cloned().unwrap_or(json!({}));
+        offered["type"] = "agent.launch_options.result".into();
+        offered["kind"] = agent.into();
+        let models = offered["models"].is_array();
+        offered["support"] = if models { "supported" } else { "unsupported" }.into();
+        if !models {
+            offered["models"] = json!([]);
+        }
+        offered["resume"] = json!({"model": true, "effort": true});
+        if offered["effort_may_be_ignored"].is_null() {
+            offered["effort_may_be_ignored"] = false.into();
+        }
+        offered
+    }
+}
+
 pub(crate) const HOME: &str = "/home/ada";
 
 fn pane_of(tab: &str) -> String {
@@ -218,7 +309,7 @@ pub(crate) fn agents(records: &Records) -> Value {
         .collect();
     let first_tabs = places.iter().filter(|(name, _)| {
         let mut chats = chats.iter();
-        chats.all(|chat| chat.workspace != *name)
+        !records.built.alone.contains(name) && chats.all(|chat| chat.workspace != *name)
     });
     let shells = first_tabs.map(|(name, _)| (format!("{name}-shell"), name.clone()));
     let shells: Vec<_> = shells.chain(records.built.tabs.iter().cloned()).collect();
@@ -260,5 +351,31 @@ pub(crate) fn agents(records: &Records) -> Value {
     json!({
         "type": "agents.list.result", "workspaces": workspaces, "tabs": tabs, "agents": agents,
         "panes": panes,
+    })
+}
+
+pub fn claude_offers() -> Value {
+    json!({
+        "models": [
+            {
+                "value": "sonnet", "display": "Sonnet", "default_effort": "medium",
+                "effort_options": [
+                    {"value": "low", "display": "Low"},
+                    {"value": "medium", "display": "Medium", "badge": "Recommended"},
+                    {"value": "high", "display": "High"},
+                ],
+            },
+            {
+                "value": "opus", "display": "Opus", "default_effort": "high",
+                "effort_options": [
+                    {"value": "high", "display": "High"},
+                    {"value": "max", "display": "Max"},
+                ],
+            },
+            {"value": "haiku", "display": "Haiku", "effort_options": []},
+        ],
+        "default_model": "sonnet",
+        "permission_modes": ["manual", "acceptEdits", "plan", "auto"],
+        "default_permission_mode": "manual",
     })
 }

@@ -2,22 +2,25 @@ use std::sync::Arc;
 
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::button::Button;
+use gpui_kit::component::dialog::DialogId;
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, WindowExt as _, h_flex,
+    v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, Hsla, KeyContext, SharedString, Window, div,
 };
 use purrdr_desktop_core::{
-    Action, Barrier, Blocked, Desktop, NewChat, NewChatAct, NewChatStage, NotStarted, Text, Token,
-    Typed,
+    Action, Barrier, Blocked, Desktop, FolderAct, LaunchEffort, NewChat, NewChatAct, NewChatStage,
+    NotStarted, PermissionMode, Setting, Text, Token, Typed,
 };
 
 use crate::add_host::page;
 use crate::controls::ButtonLook as _;
+use crate::folder_view::{self, FolderView};
 use crate::keys::{NextField, PreviousField};
 use crate::menu::{Choice, Menu, pop_up_button};
 use crate::parts::{Command, UPDATE, Words, card, heading, note, small_note};
@@ -34,6 +37,8 @@ pub struct NewChatView {
     message: Arc<str>,
     hint: &'static str,
     is_open: bool,
+    folders: Entity<FolderView>,
+    folder_dialog: Option<DialogId>,
 }
 
 impl NewChatView {
@@ -50,12 +55,15 @@ impl NewChatView {
         .detach();
         cx.observe(&input, Self::typed).detach();
         cx.observe_in(&desktop, window, Self::changed).detach();
+        let folders = cx.new(|cx| FolderView::new(desktop.clone(), cx));
         let mut this = Self {
             desktop: desktop.clone(),
             input,
             message: Arc::default(),
             hint: "",
             is_open: false,
+            folders,
+            folder_dialog: None,
         };
         this.changed(desktop, window, cx);
         this
@@ -89,7 +97,44 @@ impl NewChatView {
         if self.is_open && !was_open {
             self.input.update(cx, |input, cx| input.focus(window, cx));
         }
+        self.folders_changed(&desktop, window, cx);
         cx.notify();
+    }
+
+    fn folders_changed(
+        &mut self,
+        desktop: &Entity<Desktop>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let new_chat = desktop.read(cx).state().new_chat();
+        let picks = new_chat.is_some_and(|new_chat| new_chat.folders.is_some());
+        match (picks, self.folder_dialog.take()) {
+            (true, None) => {
+                let folders = self.folders.clone();
+                let dialog = window.open_dialog(cx, move |dialog, _, _| {
+                    dialog
+                        .w(layout::ASK_WIDTH)
+                        .centered()
+                        .close_button(false)
+                        .overlay_closable(false)
+                        .on_ok(|_, _, cx| {
+                            folder_view::tell(FolderAct::Use, cx);
+                            false
+                        })
+                        .on_cancel(|_, _, cx| {
+                            folder_view::tell(FolderAct::Cancel, cx);
+                            false
+                        })
+                        .child(folders.clone())
+                });
+                self.folder_dialog = Some(dialog);
+                self.folders
+                    .update(cx, |folders, cx| folders.focus(window, cx));
+            }
+            (false, Some(dialog)) => window.close_dialog_by_id(dialog, cx),
+            (_, dialog) => self.folder_dialog = dialog,
+        }
     }
 
     fn choices(new_chat: &NewChat, words: &Words, cx: &App) -> Div {
@@ -102,36 +147,41 @@ impl NewChatView {
             is_away: matches!(host.blocked, Some(Blocked::Offline | Blocked::ChatClosed)),
             act: NewChatAct::ChooseHost(host.id.clone()),
         });
-        let agents = new_chat.agents.iter().map(|agent| Offer {
-            name: agent.name.clone(),
-            detail: None,
-            is_chosen: Some(&agent.kind) == new_chat.agent.as_ref(),
-            is_away: false,
-            act: NewChatAct::ChooseAgent(agent.kind.clone()),
+        let agents = new_chat.agents.iter().map(|agent| {
+            let act = NewChatAct::ChooseAgent(agent.kind.clone());
+            Offer::new(&agent.name, new_chat.runs_agent(&agent.kind), act)
         });
+        let terminal = words.get(Text::TerminalOnly);
+        let is_terminal = new_chat.is_only_a_terminal();
+        let only_a_terminal = Offer::new(terminal, is_terminal, NewChatAct::ChooseOnlyATerminal);
         let workspaces = new_chat.workspaces.iter().map(|workspace| Offer {
             name: workspace.name.clone(),
             detail: workspace.folder.clone(),
-            is_chosen: Some(&workspace.id) == new_chat.workspace.as_ref(),
+            is_chosen: new_chat.is_in(&workspace.id),
             is_away: false,
             act: NewChatAct::ChooseWorkspace(workspace.id.clone()),
         });
+        let another = words.get(Text::ChooseAnotherFolder);
+        let another = Offer::new(another, false, NewChatAct::PickAFolder);
+        let folder = new_chat
+            .folder()
+            .map(|folder| folder_view::name(&folder.name, words));
         let nothing = match new_chat.is_loading {
             true => Text::Loading,
             false => Text::NoneToChoose,
         };
         let nothing = words.get(nothing);
         let is_starting = new_chat.stage == NewChatStage::Starting;
-        let can_choose = |any: bool| any && new_chat.can_edit();
+        let can_choose = new_chat.can_edit() && !new_chat.is_loading;
         choice_card(cx)
             .child(choice_row(
                 Picker {
                     id: "new-chat-host",
                     name: words.get(Text::Host),
                     told: None,
-                    shown: new_chat.host_name(),
+                    shown: new_chat.host_name().to_owned(),
                     can_choose: !is_starting,
-                    offers: hosts.collect(),
+                    groups: vec![hosts.collect()],
                 },
                 true,
                 cx,
@@ -141,9 +191,12 @@ impl NewChatView {
                     id: "new-chat-agent",
                     name: "Agent",
                     told: None,
-                    shown: new_chat.agent_name().unwrap_or(nothing),
-                    can_choose: can_choose(!new_chat.agents.is_empty()),
-                    offers: agents.collect(),
+                    shown: match is_terminal {
+                        true => terminal.to_owned(),
+                        false => new_chat.agent_name().unwrap_or(nothing).to_owned(),
+                    },
+                    can_choose,
+                    groups: vec![agents.collect(), vec![only_a_terminal]],
                 },
                 false,
                 cx,
@@ -152,10 +205,16 @@ impl NewChatView {
                 Picker {
                     id: "new-chat-workspace",
                     name: "Workspace",
-                    told: Some(words.get(Text::OpensATab)),
-                    shown: new_chat.workspace_name().unwrap_or(nothing),
-                    can_choose: can_choose(!new_chat.workspaces.is_empty()),
-                    offers: workspaces.collect(),
+                    told: Some(words.get(match folder {
+                        Some(_) => Text::OpensAWorkspace,
+                        None => Text::OpensATab,
+                    })),
+                    shown: folder
+                        .or(new_chat.workspace_name())
+                        .unwrap_or(nothing)
+                        .to_owned(),
+                    can_choose,
+                    groups: vec![workspaces.collect(), vec![another]],
                 },
                 false,
                 cx,
@@ -193,7 +252,10 @@ impl NewChatView {
                     .disabled(true)
             } else {
                 button
-                    .label(words.get(Text::StartChat))
+                    .label(words.get(match new_chat.is_only_a_terminal() {
+                        true => Text::StartTerminal,
+                        false => Text::StartChat,
+                    }))
                     .disabled(!new_chat.can_start())
             }
         });
@@ -223,7 +285,11 @@ impl Render for NewChatView {
                 .my_auto()
                 .child(heading(words.get(Text::NewChat), layout::WELCOME_TEXT))
                 .child(Self::choices(new_chat, &words, cx))
-                .child(self.message(new_chat, &words, cx))
+                .children(launch(new_chat, &words, cx))
+                .child(match new_chat.is_only_a_terminal() {
+                    true => div().child(note(words.get(Text::TerminalOnlyTold), cx)),
+                    false => self.message(new_chat, &words, cx),
+                })
                 .children(told(new_chat, &words, cx))
                 .child(Self::buttons(new_chat, &words, cx))
         });
@@ -261,6 +327,155 @@ fn tell(act: NewChatAct, cx: &mut App) {
     app::apply_later(Action::OnNewChat(act), cx);
 }
 
+fn launch(new_chat: &NewChat, words: &Words, cx: &App) -> Option<Div> {
+    let launch = new_chat.launch.as_ref()?;
+    let host = new_chat.host_name();
+    let can_choose = new_chat.can_edit();
+    let models = setting(
+        &launch.models,
+        ("new-chat-model", words.get(Text::Model)),
+        can_choose,
+        words,
+        |model| Some((model.name.clone(), None)),
+        NewChatAct::ChooseModel,
+    );
+    let efforts = match launch.models {
+        Setting::Loading => None,
+        _ => setting(
+            &launch.efforts,
+            ("new-chat-effort", words.get(Text::ReasoningEffort)),
+            can_choose,
+            words,
+            |effort| Some((effort_name(effort, words), None)),
+            NewChatAct::ChooseEffort,
+        ),
+    };
+    let efforts = efforts.map(|picker| match launch.effort_may_be_ignored {
+        true => Picker {
+            told: Some(words.get(Text::EffortMayBeIgnored)),
+            ..picker
+        },
+        false => picker,
+    });
+    let modes = match launch.modes {
+        Setting::Loading => None,
+        _ => setting(
+            &launch.modes,
+            ("new-chat-mode", words.get(Text::PermissionMode)),
+            can_choose,
+            words,
+            |mode| {
+                let (name, told) = mode_told(*mode)?;
+                Some((words.get(name).to_owned(), Some(words.get(told).to_owned())))
+            },
+            NewChatAct::ChooseMode,
+        ),
+    };
+    let modes = modes.map(|mut picker| {
+        let mut offers = picker.groups.iter_mut().flatten();
+        if let Some(default) = offers.next() {
+            default.detail = Some(words.about(Text::HostSetting, host));
+        }
+        picker
+    });
+    let rows: Vec<_> = [models, efforts, modes].into_iter().flatten().collect();
+    if rows.is_empty() {
+        return None;
+    }
+    let rows = rows.into_iter().enumerate();
+    Some(choice_card(cx).children(rows.map(|(place, picker)| choice_row(picker, place == 0, cx))))
+}
+
+fn setting<T: Clone + PartialEq + 'static>(
+    offered: &Setting<T>,
+    (id, name): (&'static str, &'static str),
+    can_choose: bool,
+    words: &Words,
+    told: impl Fn(&T) -> Option<(String, Option<String>)>,
+    act: impl Fn(Option<T>) -> NewChatAct,
+) -> Option<Picker> {
+    let fixed = |told, shown| Picker {
+        id,
+        name,
+        told,
+        shown: words.get(shown).to_owned(),
+        can_choose: false,
+        groups: Vec::new(),
+    };
+    let name_of = |choice: &T| told(choice).map(|(name, _)| name);
+    let (choices, default, chosen) = match offered {
+        Setting::NotOffered => return None,
+        Setting::Loading => return Some(fixed(None, Text::Loading)),
+        Setting::HostTooOld => {
+            let update = words.get(Text::UpdateToChoose);
+            return Some(fixed(Some(update), Text::HostDefault));
+        }
+        Setting::Unreadable { chosen } => {
+            let cannot = words.get(Text::CannotReadChoices);
+            let host = fixed(Some(cannot), Text::HostDefault);
+            let Some(kept) = chosen.as_ref().and_then(name_of) else {
+                return Some(host);
+            };
+            let first = Offer::new(&host.shown, false, act(None));
+            let offer = Offer::new(&kept, true, act(chosen.clone()));
+            return Some(Picker {
+                shown: kept,
+                can_choose,
+                groups: vec![vec![first], vec![offer]],
+                ..host
+            });
+        }
+        Setting::Known {
+            choices,
+            default,
+            chosen,
+        } => (choices, default, chosen),
+    };
+    let default = match default.as_ref().and_then(name_of) {
+        Some(name) => words.about(Text::HostChoosesNamed, &name),
+        None => words.get(Text::HostChooses).to_owned(),
+    };
+    let offers = choices.iter().filter_map(|choice| {
+        let (name, detail) = told(choice)?;
+        let is_chosen = chosen.as_ref() == Some(choice);
+        let offer = Offer::new(&name, is_chosen, act(Some(choice.clone())));
+        Some(Offer { detail, ..offer })
+    });
+    let shown = chosen.as_ref().and_then(name_of);
+    let first = Offer::new(&default, chosen.is_none(), act(None));
+    Some(Picker {
+        id,
+        name,
+        told: None,
+        shown: shown.unwrap_or(default),
+        can_choose,
+        groups: vec![vec![first], offers.collect()],
+    })
+}
+
+fn effort_name(effort: &LaunchEffort, words: &Words) -> String {
+    let name = match effort.id.as_str() {
+        "low" => Text::EffortLow,
+        "medium" => Text::EffortMedium,
+        "high" => Text::EffortHigh,
+        "xhigh" => Text::EffortExtraHigh,
+        "max" => Text::EffortMax,
+        _ => return effort.name.clone(),
+    };
+    words.get(name).to_owned()
+}
+
+fn mode_told(mode: PermissionMode) -> Option<(Text, Text)> {
+    Some(match mode {
+        PermissionMode::Manual => (Text::ModeNormal, Text::ModeNormalTold),
+        PermissionMode::AcceptEdits => (Text::ModeAcceptEdits, Text::ModeAcceptEditsTold),
+        PermissionMode::Plan => (Text::ModePlan, Text::ModePlanTold),
+        PermissionMode::Auto => (Text::ModeAuto, Text::ModeAutoTold),
+        PermissionMode::BypassPermissions => (Text::ModeBypass, Text::ModeBypassTold),
+        _ => return None,
+    })
+}
+
 struct Offer {
     name: String,
     detail: Option<String>,
@@ -270,6 +485,16 @@ struct Offer {
 }
 
 impl Offer {
+    fn new(name: &str, is_chosen: bool, act: NewChatAct) -> Self {
+        Self {
+            name: name.to_owned(),
+            detail: None,
+            is_chosen,
+            is_away: false,
+            act,
+        }
+    }
+
     fn choice(&self) -> Choice {
         let act = self.act.clone();
         let choice = Choice::new(self.name.clone())
@@ -283,13 +508,13 @@ impl Offer {
     }
 }
 
-struct Picker<'a> {
+struct Picker {
     id: &'static str,
     name: &'static str,
     told: Option<&'static str>,
-    shown: &'a str,
+    shown: String,
     can_choose: bool,
-    offers: Vec<Offer>,
+    groups: Vec<Vec<Offer>>,
 }
 
 fn choice_card(cx: &App) -> Div {
@@ -303,16 +528,24 @@ fn choice_row(picker: Picker, is_first: bool, cx: &App) -> Div {
         told,
         shown,
         can_choose,
-        offers,
+        groups,
     } = picker;
-    let menu = move |_: &mut Window, _: &mut App| {
-        let menu = Menu::new();
-        offers
-            .iter()
-            .fold(menu, |menu, offer| menu.choice(offer.choice()))
+    let control = if groups.is_empty() {
+        note(&shown, cx).into_any_element()
+    } else {
+        let menu = move |_: &mut Window, _: &mut App| {
+            let groups = groups.iter().filter(|group| !group.is_empty());
+            groups
+                .enumerate()
+                .fold(Menu::new(), |menu, (place, group)| {
+                    let menu = if place > 0 { menu.separator() } else { menu };
+                    let offers = group.iter();
+                    offers.fold(menu, |menu, offer| menu.choice(offer.choice()))
+                })
+        };
+        let label = format!("{name}: {shown}");
+        pop_up_button(id, label, shown, !can_choose, menu, cx)
     };
-    let label = format!("{name}: {shown}");
-    let button = pop_up_button(id, label, shown.to_owned(), !can_choose, menu, cx);
     h_flex()
         .w_full()
         .min_h(layout::CHOICE_ROW_HEIGHT)
@@ -329,7 +562,7 @@ fn choice_row(picker: Picker, is_first: bool, cx: &App) -> Div {
                 .child(name)
                 .children(told.map(|told| small_note(told, cx))),
         )
-        .child(button)
+        .child(control)
 }
 
 fn why(blocked: Blocked) -> Text {
@@ -368,7 +601,9 @@ fn told(new_chat: &NewChat, words: &Words, cx: &App) -> Option<AnyElement> {
         (None, NewChatStage::NotStarted(why)) => {
             let told = words.get(not_started(why)).replace("{host}", host);
             let told = told.replace("{agent}", new_chat.agent_name().unwrap_or("Agent"));
-            let told = told.replace("{workspace}", new_chat.workspace_name().unwrap_or_default());
+            let place = new_chat.place_name();
+            let place = place.as_ref().map(|place| folder_view::name(place, words));
+            let told = told.replace("{workspace}", place.unwrap_or_default());
             Some(
                 explain(
                     Icon::new(IconName::TriangleAlert),
@@ -478,6 +713,10 @@ fn not_started(why: NotStarted) -> Text {
         NotStarted::Herdr => Text::NotStartedHerdr,
         NotStarted::HerdrTooOld => Text::NotStartedHerdrTooOld,
         NotStarted::WorkspaceGone => Text::NotStartedNoWorkspace,
+        NotStarted::FolderGone => Text::FolderGone,
+        NotStarted::FolderNotAllowed => Text::FolderNotAllowed,
+        NotStarted::FolderUnreadable => Text::FolderUnreadable,
+        NotStarted::ChoiceNotOffered => Text::NotStartedChoice,
         NotStarted::AgentUnsupported => Text::NotStartedUnsupported,
         NotStarted::AgentRefused => Text::NotStartedRefused,
         NotStarted::TabInUse => Text::NotStartedInUse,

@@ -6,7 +6,7 @@
 
 這份文件寫的是程式現在的樣子,還沒實作的會註明由哪一張票完成:
 
-- [新版提示、新增聊天與列表管理](docs/design/prototype/updates-and-chats/README.md):#88–#92、#173、#175、#183
+- [新版提示、新增聊天與列表管理](docs/design/prototype/updates-and-chats/README.md):#89–#92、#173、#175、#183
 - [輸入與對話內容](docs/design/prototype/input/README.md):#99–#111、#170、#174、#181
 - [聊天面板與 Git 變更](docs/design/prototype/chat-panel/README.md):#114–#119
 - [主機管理、核准新裝置與用量](docs/design/prototype/hosts/README.md):#122–#131
@@ -205,7 +205,7 @@ GPUI 0.3.0 做不到、所以不做:對話內容從側欄或按鈕後面透出�
 
 原型:[終端機](docs/design/prototype/Terminal.png)、[別的裝置接手](docs/design/prototype/TerminalEnded.png)
 
-- 和對話用同一個內容區,不另開分頁。標題列右側的按鈕、「聊天」選單與快速鍵都能切換;在終端機時副標題的 Agent 換成「終端機」。換到別的聊天會先回到對話。切換後鍵盤跟著看得到的那一個;回到對話時,捲動位置與展開的步驟都和離開時一樣。
+- 和對話用同一個內容區,不另開分頁。標題列右側的按鈕、「聊天」選單與快速鍵都能切換;在終端機時副標題的 Agent 換成「終端機」。只有終端機的 Tab 沒有對話,所以沒有切換鈕,見「新增聊天」。換到別的聊天會先回到對話。切換後鍵盤跟著看得到的那一個;回到對話時,捲動位置與展開的步驟都和離開時一樣。
 - 黑底淺灰字,深色與淺色外觀都一樣,16 色和 iOS App 的預設配色相同,定義在核心的 `terminal_colors.rs`。表格線與色塊自己畫,才接得起來;其他字交給等寬字型。
 - 主機上的大小跟著視窗,停下來之後才送出。離開終端機、換聊天、關閉或收起視窗時放開,主機才能還原。最大 500 欄、200 列;主機送來更大的畫面時當作連線中斷。
 - 組字顯示在游標處,用「需要你」的顏色加底線;確認後才送出。切換到別的地方時,沒確認的字會取消。
@@ -301,6 +301,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 | 在終端機往上、往下看一頁 | Shift+Page Up、Shift+Page Down | 相同 | |
 | 在列表或搜尋框移動選取 | 上、下 | 相同 | |
 | 打開選取的聊天 | Return | Enter | |
+| 進入選取的資料夾、回上一層 | 右、左,或 Cmd-下、Cmd-上 | 右、左,或 Ctrl+下、Ctrl+上 | 選資料夾時 |
 | 對話往上、往下一頁 | Page Up、Page Down | 相同 | 在終端機時送到主機 |
 | 回到最新的訊息 | End | 相同 | 在終端機時送到主機;輸入框有字時移到行尾 |
 | 上移、下移連線方式 | Option-上、Option-下 | Alt+上、Alt+下 | 在連線方式頁的那一列 |
@@ -316,7 +317,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 
 ## 新增聊天
 
-原型:[新增聊天](docs/design/prototype/updates-and-chats/NewChat.png)、[正在開始](docs/design/prototype/updates-and-chats/NewChatStarting.png)、[開始失敗](docs/design/prototype/updates-and-chats/NewChatFailed.png)、[不確定有沒有開始](docs/design/prototype/updates-and-chats/NewChatUnknown.png)
+原型:[新增聊天](docs/design/prototype/updates-and-chats/NewChat.png)、[正在開始](docs/design/prototype/updates-and-chats/NewChatStarting.png)、[開始失敗](docs/design/prototype/updates-and-chats/NewChatFailed.png)、[不確定有沒有開始](docs/design/prototype/updates-and-chats/NewChatUnknown.png)、[選資料夾](docs/design/prototype/updates-and-chats/NewChatFolder.png)、[權限模式](docs/design/prototype/updates-and-chats/NewChatMode.png)、[只有終端機](docs/design/prototype/updates-and-chats/NewChatTerminal.png)
 
 - 從側欄的「＋」、「檔案」選單(Windows、Linux 是選單鈕)或快速鍵打開,在主視窗的內容區填寫。還沒有主機時停用。
 - 主機預設是正在篩選的那一台,其次是目前聊天的主機;Workspace 預設是目前聊天所在的那一個。只能看的主機可以選,選了會說明原因;離線的主機在選單裡停用。
@@ -324,6 +325,10 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 開始後打開那個聊天,游標在輸入框,第一則訊息只送出一次。Agent 還沒準備好,或結果不明後才找到那個聊天時不自動送出,把內容放在輸入框。
 - 沒有開始時說明原因,填的內容都在,再按一次會用同一個 Tab;那個 Tab 已經有別的程式在用時關掉它,另開一個。結果不明時先重新讀取,讀完以前不能再開始;讀不到時說明原因,可以按「再試一次」。
 - 寫了訊息或正在開始時,打開別的聊天前先詢問,回答以前不會送出第一則訊息;寫了訊息時按「取消」也先詢問。正在開始時「取消」停用。沒開始就離開時關掉已經建立的 Tab;主機離線或關不掉時,等連回來再關,結束 Purrdr 後不再處理。
+- 「選擇其他資料夾」從主機的家目錄開始瀏覽,在選好的資料夾開新的 Workspace。按一下選取,按兩下或按右方向鍵進入;左方向鍵或「上一層」回上一層;Return 是「使用這個資料夾」,沒有選取時就用目前這一個。讀不到時說明原因,仍可以回上一層。
+- 模型、推理強度與權限模式只列主機給的,第一項是「預設」,括號裡是主機目前的設定。沒有選就不指定,由主機決定。權限模式放在模型與推理強度下面,每一項多一行說明。換模型時,新模型沒有的推理強度會改回預設;主機可能改用自己的推理強度時,選了之後說明。還沒讀到選項時也可以開始;讀不到時說明,隔一下再讀,已經選好的不變。
+- Agent 沒有的設定不顯示。主機服務太舊時,那一列寫「主機的預設值」並說明要更新。
+- 「只有終端機」開一個沒有 Agent 的 Tab,直接打開終端機。標題是「終端機」,副標題是主機與 Workspace,沒有切換到對話的按鈕。離開後它在主機上繼續執行。
 - 第一則訊息可以換行;Cmd+Return(Windows、Linux 是 Ctrl+Enter)開始。
 
 ## 檢查更新
@@ -425,9 +430,8 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 
 - 聊天列表第二行在主機後面加來源標籤,所有出現聊天列表的畫面都一樣;只有一種來源時不顯示標籤,只寫主機。
 
-### 新增聊天、Workspace 與聊天視窗(#88、#173、#175)
+### Workspace 與聊天視窗(#173、#175)
 
-- 新增聊天的權限模式放在模型與推理強度下面,每一項一行說明,預設用主機的設定。Agent 沒有這項設定時不顯示(#88)。
 - Workspace 的操作在右鍵選單與「聊天」選單最下面自成一區,標題寫 Workspace 名稱,項目寫「重新命名 Workspace⋯」「關閉 Workspace⋯」。沒有快速鍵;其他來源的聊天沒有這一區。
 - 關閉 Workspace 前寫出 Tab 與 Pane 數,並列出正在工作的 Agent;內容變了就更新後再問一次。同一個 repo 的 worktree 還開著時列出要先關哪幾個,主機沒有回報名稱時只寫原因。
 - 聊天可以從右鍵選單、「聊天」選單的「在新視窗中打開」或按兩下打開自己的視窗;已經有視窗時移到最前面。標題是「聊天名稱 · 主機」,列在「視窗」選單,目前的打勾。

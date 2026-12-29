@@ -615,6 +615,7 @@ impl FakeHost {
         let mut records = self.records();
         let mut features = self.agent_requests().features();
         features.push("terminal_replay");
+        features.extend(records.built.features());
         if records.reads_conversations {
             features.push("conversation_channel");
         }

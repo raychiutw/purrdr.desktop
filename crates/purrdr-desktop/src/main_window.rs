@@ -26,13 +26,13 @@ use crate::commands::{
 };
 use crate::controls::{tool_button, tool_group};
 use crate::conversation_view::ConversationView;
-use crate::layout;
 use crate::new_chat_view::{NewChatView, ask_before_leaving};
 use crate::new_version::{new_version, tell_failure, tell_up_to_date};
 use crate::parts::{Words, labelled, over_the_top, title_bar, title_bar_button};
 use crate::system::{habits, running};
 use crate::terminal_view::TerminalView;
 use crate::theme;
+use crate::{folder_view, layout};
 
 pub struct MainWindow {
     desktop: Entity<Desktop>,
@@ -177,7 +177,8 @@ impl MainWindow {
             }
         }
         let is_new_chat = desktop.read(cx).state().new_chat().is_some();
-        if std::mem::replace(&mut self.is_new_chat, is_new_chat) && !is_new_chat && !guides {
+        let was_new_chat = std::mem::replace(&mut self.is_new_chat, is_new_chat);
+        if was_new_chat && !is_new_chat && !guides && !in_terminal {
             self.focus_chat(window, cx);
         }
         cx.notify();
@@ -321,6 +322,7 @@ impl Render for MainWindow {
                 .update(cx, |terminal, cx| terminal.lose_sight(cx));
         }
         let content = match state.content() {
+            Content::Terminal(_) => self.terminal.clone().into_any_element(),
             Content::Chat(_) if in_terminal => self.terminal.clone().into_any_element(),
             Content::Chat(_) => self.conversation.clone().into_any_element(),
             Content::NewChat(_) => self.new_chat.clone().into_any_element(),
@@ -400,20 +402,36 @@ fn asks(desktop: &Entity<Desktop>, cx: &App) -> bool {
 
 fn title(state: &State, columns: Columns, words: &Words, cx: &App) -> Option<Div> {
     let panes = state.panes(columns);
-    let Content::Chat(chat) = state.content() else {
-        return None;
-    };
     let in_terminal = state.terminal().is_some();
-    let needs_you = chat.status == ChatStatus::NeedsYou;
-    let shown = if in_terminal {
-        Some(words.get(Text::Terminal))
-    } else {
-        chat.agent.as_deref()
+    let terminal = words.get(Text::Terminal);
+    let (name, place, switch) = match state.content() {
+        Content::Chat(chat) => {
+            let needs_you = chat.status == ChatStatus::NeedsYou;
+            let shown = if in_terminal {
+                Some(terminal)
+            } else {
+                chat.agent.as_deref()
+            };
+            (
+                chat.name.clone(),
+                [Some(chat.host.as_str()), Some(&chat.workspace), shown],
+                Some(switch(in_terminal, needs_you, words, cx)),
+            )
+        }
+        Content::Terminal(shown) => (
+            terminal.to_owned(),
+            [
+                Some(shown.host_name.as_str()),
+                Some(folder_view::name(&shown.workspace, words)),
+                None,
+            ],
+            None,
+        ),
+        _ => return None,
     };
-    let place = [Some(chat.host.as_str()), Some(&chat.workspace), shown];
     let place: Vec<_> = place.into_iter().flatten().collect();
     let (name, place) = (
-        SharedString::from(chat.name.clone()),
+        SharedString::from(name),
         SharedString::from(place.join(" · ")),
     );
     panes.content.then(|| {
@@ -444,7 +462,7 @@ fn title(state: &State, columns: Columns, words: &Words, cx: &App) -> Option<Div
                 layout::GAP
             })
             .child(name)
-            .child(switch(in_terminal, needs_you, words, cx))
+            .children(switch)
     })
 }
 

@@ -10,6 +10,8 @@ use crate::absences::ToCount;
 use crate::adding::{KnownMethod, ToAdd};
 use crate::cause::Cause;
 use crate::connections::SignInKey;
+use crate::folder_picker::{Listed, ToList};
+use crate::launch_choices::{ChoicesRead, ToReadChoices};
 use crate::new_chat::{Looked, Started, ToLook, ToStart};
 use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Clock, Event, Reporter};
@@ -51,6 +53,8 @@ pub(crate) enum Errand {
     Stop(ChatKey, Chat),
     Answer(ToAnswer),
     LookForNewChat(ToLook),
+    ListFolders(ToList),
+    ReadChoices(ToReadChoices),
     StartChat(HostId, Box<ToStart>),
     Discard(HostId, NewTab),
 }
@@ -60,6 +64,8 @@ pub(crate) enum Done {
     Stopped(ChatKey, Result<StopReport, Cause>),
     Answered(Answered),
     LookedForNewChat(Looked),
+    FoldersListed(Listed),
+    ChoicesRead(ChoicesRead),
     ChatStarted(HostId, Box<Started>),
     NotDiscarded(HostId, NewTab),
     Discarded,
@@ -201,6 +207,8 @@ impl Errand {
             }
             Self::Answer(answer) => Done::Answered(answer.send(&connection).await),
             Self::LookForNewChat(look) => Done::LookedForNewChat(look.run(&connection).await),
+            Self::ListFolders(list) => Done::FoldersListed(list.run(&connection).await),
+            Self::ReadChoices(read) => Done::ChoicesRead(read.run(&connection).await),
             Self::StartChat(host, start) => {
                 Done::ChatStarted(host, Box::new(start.run(&connection).await))
             }

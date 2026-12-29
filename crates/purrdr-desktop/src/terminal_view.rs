@@ -368,13 +368,15 @@ impl TerminalView {
         if self.pasted_too_much {
             return Some(says(Text::PastedTooMuch));
         }
-        let Content::Chat(chat) = state.content() else {
-            return None;
+        let (id, name) = match state.content() {
+            Content::Chat(chat) => (chat.key.host(), chat.host.as_str()),
+            Content::Terminal(terminal) => (&terminal.host, terminal.host_name.as_str()),
+            _ => return None,
         };
         let mut hosts = state.hosts.iter();
-        let host = hosts.find(|host| &host.id == chat.key.host());
+        let host = hosts.find(|host| host.id == *id);
         let explained = |told: Told| {
-            let hint = told.hint.map(|hint| words.about(hint, &chat.host));
+            let hint = told.hint.map(|hint| words.about(hint, name));
             Bar {
                 lines: hint
                     .into_iter()

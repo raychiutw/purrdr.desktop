@@ -170,6 +170,8 @@ fn the_menus_say_what_the_host_offers(cx: &mut TestAppContext) {
     let workspaces = [
         line("payments", Some("~/payments"), true, false),
         line("notes", Some("~/notes"), false, false),
+        MenuLine::Separator,
+        line("Choose Another Folder…", None, false, false),
     ];
     assert_eq!(screen.panels.menu(), Some(workspaces.to_vec()));
     screen.pick(main, "notes");
