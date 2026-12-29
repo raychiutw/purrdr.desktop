@@ -12,8 +12,8 @@ use purrdr_desktop_testing::{FakeChat, FakeTerminal};
 use support::{Screen, add_host, type_text};
 
 const TERMINAL: &str = "terminal";
-const REFUNDS: &str = "Refund retries, Idle, Studio Mac · payments";
-const NOTES: &str = "Release notes, Idle, Studio Mac · docs";
+const REFUNDS: &str = "Refund retries, Idle, Studio Mac";
+const NOTES: &str = "Release notes, Idle, Studio Mac";
 const TOGGLE: &str = keys("ctrl-cmd-t", "ctrl-shift-t");
 const COPY: &str = keys("cmd-c", "ctrl-shift-c");
 const PASTE: &str = keys("cmd-v", "ctrl-shift-v");

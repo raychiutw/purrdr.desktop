@@ -12,7 +12,7 @@ use purrdr_desktop_core::{Language, Text};
 use purrdr_desktop_testing::FakeChat;
 use support::{Screen, add_host, strike};
 
-const CHAT: &str = "Refund retries, Idle, Studio Mac · payments";
+const CHAT: &str = "Refund retries, Idle, Studio Mac";
 
 const NO_CHATS: Chats = Chats {
     any: false,
@@ -615,5 +615,5 @@ fn a_chat_can_be_muted_with_the_keyboard(cx: &mut TestAppContext) {
     }
     strike(&mut screen, "enter");
     screen.press("down down down down down enter");
-    assert!(screen.shows(main, "Refund retries, Idle, Muted, Studio Mac · payments"));
+    assert!(screen.shows(main, "Refund retries, Idle, Muted, Studio Mac"));
 }

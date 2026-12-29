@@ -193,7 +193,7 @@ fn an_offer_does_not_interrupt_writing_in_a_narrow_window(cx: &mut TestAppContex
     let host = screen.computer.host.clone();
     host.shows([FakeChat::new("t1", "Refund retries")]);
     screen.settle();
-    screen.click_label(main, "Refund retries, Idle, Studio Mac · payments");
+    screen.click_label(main, "Refund retries, Idle, Studio Mac");
     screen.resize(500.);
     let input = screen.cx.update(|cx| purrdr_desktop::composer_input(cx));
     let id = ("input", input.expect("有輸入框").entity_id());

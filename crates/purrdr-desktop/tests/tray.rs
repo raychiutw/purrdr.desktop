@@ -90,7 +90,7 @@ fn a_muted_chat_still_counts_in_the_icon_and_the_menu(cx: &mut TestAppContext) {
         working("t2", "Release notes"),
     ];
     shows(&mut screen, chats);
-    screen.right_click_label(main, "Refund retries, Working, Studio Mac · payments");
+    screen.right_click_label(main, "Refund retries, Working, Studio Mac");
     screen.pick(main, "Mute");
     let request = approval("a", "t1", "command", "ls");
     screen.computer.host.agent_requests().opens(request);
@@ -368,10 +368,7 @@ fn everything_else_works_without_a_tray(cx: &mut TestAppContext) {
     add_host(&mut screen, "Studio Mac");
     shows(&mut screen, [waiting("t1", "Refund retries", 1)]);
     let main = screen.main;
-    screen.click_label(
-        main,
-        "Refund retries, Needs You, May I?, Studio Mac · payments",
-    );
+    screen.click_label(main, "Refund retries, Needs You, May I?, Studio Mac");
     assert_eq!(opened(&mut screen), "Refund retries");
 }
 

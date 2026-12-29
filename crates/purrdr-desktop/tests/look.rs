@@ -132,7 +132,7 @@ fn more_contrast_draws_an_edge_around_what_the_agent_says(cx: &mut TestAppContex
     host.writes("t1", [FakeMessage::agent("a1", "Hello")]);
     host.shows([FakeChat::new("t1", "Refund retries")]);
     screen.settle();
-    screen.click_label(main, "Refund retries, Idle, Studio Mac · payments");
+    screen.click_label(main, "Refund retries, Idle, Studio Mac");
     let said = screen.look_up("Claude Code: Hello");
     let said = said.path().last().expect("元件有識別碼").clone();
     assert!(!screen.has_edge(main, said.clone()));

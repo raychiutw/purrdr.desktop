@@ -274,9 +274,9 @@ impl ChatList {
         );
         let is_muted = state.is_muted(&chat.key);
         let place_line = if is_muted {
-            format!("{} · {}", words.get(Text::Muted), place(chat))
+            format!("{} · {}", words.get(Text::Muted), chat.host)
         } else {
-            place(chat)
+            chat.host.clone()
         };
         let shown = h_flex()
             .w_full()
@@ -502,20 +502,15 @@ fn described(chat: &Chat, is_muted: bool, words: &Words) -> SharedString {
         ChatStatus::Idle => Some(Text::Idle),
         ChatStatus::Unknown => None,
     };
-    let place = place(chat);
     let parts = [
         Some(chat.name.as_str()),
         status.map(|status| words.get(status)),
         is_muted.then(|| words.get(Text::Muted)),
         chat.last_message(),
-        Some(&place),
+        Some(&chat.host),
     ];
     let parts: Vec<_> = parts.into_iter().flatten().collect();
     parts.join(", ").into()
-}
-
-fn place(chat: &Chat) -> String {
-    format!("{} · {}", chat.host, chat.workspace)
 }
 
 fn small_line(is_muted: bool, colors: Colors) -> Div {

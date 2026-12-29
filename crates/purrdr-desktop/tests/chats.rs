@@ -9,9 +9,9 @@ const SEARCH: &str = if cfg!(target_os = "macos") {
 } else {
     "ctrl-shift-f"
 };
-const REFUNDS: &str = "Refund retries, Needs You, May I run it?, Studio Mac · payments";
-const NOTES: &str = "Release notes, Working, Section three, Studio Mac · docs";
-const BRANCHES: &str = "Old branches, Idle, Studio Mac · catalog";
+const REFUNDS: &str = "Refund retries, Needs You, May I run it?, Studio Mac";
+const NOTES: &str = "Release notes, Working, Section three, Studio Mac";
+const BRANCHES: &str = "Old branches, Idle, Studio Mac";
 const NOTHING: &str = "Nothing here yet. Messages show up once the agent starts.";
 
 fn with_chats(cx: &mut TestAppContext) -> Screen<'_> {
@@ -111,7 +111,7 @@ fn a_chat_can_be_pinned_and_unpinned(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_muted_chat_says_so_in_the_list_and_among_the_pinned(cx: &mut TestAppContext) {
-    const MUTED: &str = "Old branches, Idle, Muted, Studio Mac · catalog";
+    const MUTED: &str = "Old branches, Idle, Muted, Studio Mac";
     let mut screen = with_chats(cx);
     let main = screen.main;
     screen.right_click_label(main, BRANCHES);
