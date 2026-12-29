@@ -192,8 +192,8 @@ texts! {
         zh_hant: "這個網路向 GitHub 查詢太多次，暫時不能再查。請一小時後再試一次。",
     }
     GitHubUnreadable {
-        en: "GitHub gave an answer Purrdr can't read. Try again later.",
-        zh_hant: "GitHub 的回應讀不懂。請稍後再試一次。",
+        en: "GitHub isn't answering properly right now. Try again later.",
+        zh_hant: "GitHub 現在無法正常回應。請稍後再試一次。",
     }
     OpenPurrdr {
         en: "Open Purrdr",

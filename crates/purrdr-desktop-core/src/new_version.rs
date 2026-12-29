@@ -86,7 +86,7 @@ impl ToCheck {
             let found = self.page(page).await?;
             let is_last = found.len() < ON_A_PAGE;
             releases.extend(found.into_iter().filter_map(Known::of));
-            if is_last || releases.iter().any(|known| known.version <= *current) {
+            if is_last {
                 break;
             }
         }

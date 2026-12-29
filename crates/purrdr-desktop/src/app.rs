@@ -452,7 +452,7 @@ pub fn show_menus(cx: &mut App) {
         let main = shell.main;
         let state = shell.desktop.read(cx).state();
         let (language, chats, can_copy) = (state.language, Chats::of(state), shell.can_copy);
-        let checks_version = state.version_check == VersionCheck::Checking;
+        let is_checking_version = state.version_check == VersionCheck::Checking;
         let window = cx
             .active_window()
             .filter(|window| cx.windows().contains(window));
@@ -464,7 +464,7 @@ pub fn show_menus(cx: &mut App) {
         let now = Now {
             system: system::running(cx),
             chats,
-            checks_version,
+            is_checking_version,
             in_front,
             can_copy: can_copy && window.is_some(),
         };

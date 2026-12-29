@@ -127,14 +127,23 @@ fn a_regular_version_is_found_behind_many_test_versions() {
         FakeRelease::new(&version).for_testing()
     });
     let regular = ["0.3.0", "0.2.0"].map(FakeRelease::new);
-    let long_ago = (0..500).map(|_| FakeRelease::new("0.1.0"));
-    let releases = tests.chain(regular).chain(long_ago);
+    let late_fix = [FakeRelease::new("0.1.9")];
+    let releases = late_fix.into_iter().chain(tests).chain(regular);
     running.computer.github.publishes(releases);
     check(&mut running);
     assert_eq!(offered(&running), Some("0.3.0"));
     let page =
         |number| format!("/repos/raychiutw/purrdr.desktop/releases?per_page=100&page={number}");
     assert_eq!(running.computer.github.asked(), [1, 2, 3].map(page));
+}
+
+#[test]
+fn a_long_history_is_not_read_forever() {
+    let mut running = running_version("0.2.0");
+    let long_ago = (0..5000).map(|_| FakeRelease::new("0.1.0"));
+    running.computer.github.publishes(long_ago);
+    assert_eq!(check(&mut running), VersionCheck::UpToDate);
+    assert_eq!(running.computer.github.asked().len(), 10);
 }
 
 #[test]

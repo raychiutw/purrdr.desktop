@@ -59,7 +59,7 @@ async fn ask(path: String) -> Result<GitHubAnswer, GitHubUnreachable> {
     while let Some(part) = answer.chunk().await? {
         body.extend_from_slice(&part);
         if body.len() > LONGEST_ANSWER {
-            return Err(GitHubUnreachable);
+            break;
         }
     }
     Ok(GitHubAnswer {

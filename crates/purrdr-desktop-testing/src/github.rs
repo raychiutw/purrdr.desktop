@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use purrdr_desktop_core::{GitHub, GitHubAnswer, GitHubUnreachable};
 use serde_json::{Value, json};
 
-pub const RELEASES_ON_A_PAGE: usize = 100;
+const RELEASES_ON_A_PAGE: usize = 100;
 
 const INSTALLERS: [&str; 4] = [
     "linux-x64.deb",

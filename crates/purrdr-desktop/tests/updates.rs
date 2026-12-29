@@ -2,11 +2,11 @@ mod support;
 
 use std::time::Duration;
 
-use gpui_kit::TestAppContext;
+use gpui_kit::{TestAppContext, px};
 use purrdr_desktop::{System, reopen};
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
-use purrdr_desktop_testing::{Computer, FakeRelease};
-use support::{Notices, Screen, strike};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeRelease};
+use support::{Notices, Screen, add_host, strike, type_text};
 
 fn check(screen: &mut Screen) {
     screen.choose("Check for Updates…");
@@ -142,18 +142,46 @@ fn a_failed_check_can_be_tried_again(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn an_offer_brings_back_a_hidden_list(cx: &mut TestAppContext) {
+fn an_offer_is_told_above_the_content_when_the_list_is_hidden(cx: &mut TestAppContext) {
     let mut screen = with_an_offer(cx);
     let main = screen.main;
     screen.click(main, "put-off-new-version");
     screen.click(main, "toggle-sidebar");
+    check(&mut screen);
     assert_eq!(screen.times_read(main, "Chat"), 0);
-    check(&mut screen);
     assert_eq!(screen.times_read(main, OFFER), 1);
+    screen.click(main, "toggle-sidebar");
+    assert_eq!(screen.times_read(main, "Chat"), 1);
+    assert_eq!(screen.times_read(main, OFFER), 1);
+}
+
+#[gpui_kit::test]
+fn an_offer_does_not_interrupt_writing_in_a_narrow_window(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Mac, cx);
+    let main = screen.main;
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    screen.settle();
+    screen.click_label(main, "Refund retries, Idle, Studio Mac · payments");
+    screen.resize(500.);
+    let input = screen.cx.update(|cx| purrdr_desktop::composer_input(cx));
+    let id = ("input", input.expect("有輸入框").entity_id());
+    screen.click(main, id);
+    type_text(&mut screen, "Ship ");
+    screen
+        .computer
+        .github
+        .publishes([FakeRelease::new("0.2.0")]);
+    check(&mut screen);
+    type_text(&mut screen, "it");
+    let written = screen.look_up("Message Claude Code");
+    assert_eq!(written.value(), Some("Ship it"));
+    assert_eq!(screen.times_read(main, OFFER), 1);
+    let offer = screen.find(main, "download-new-version").bounds();
+    assert!(offer.top() > px(50.) && offer.bottom() < written.bounds().top());
     screen.click(main, "put-off-new-version");
-    screen.resize(600.);
-    check(&mut screen);
-    assert_eq!(screen.times_read(main, OFFER), 1);
+    assert_eq!(screen.times_read(main, OFFER), 0);
 }
 
 #[gpui_kit::test]

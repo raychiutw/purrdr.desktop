@@ -14,7 +14,7 @@ pub use agent::FakeAgent;
 pub use computer::{Computer, Timers};
 pub use conversation::FakeMessage;
 pub use direct::HostHere;
-pub use github::{FakeGitHub, FakeRelease, RELEASES_ON_A_PAGE};
+pub use github::{FakeGitHub, FakeRelease};
 pub use host::{APP_KEY, FakeChat, FakeHost, Herdr, PAIRING_KEY, Relay, Reply, TOKEN};
 pub use https::Certificate;
 pub use purrdr_relay_client::test_support::DialError;

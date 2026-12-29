@@ -6,7 +6,7 @@ use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_pane
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Anchor, App, Context, Div, Entity, FontWeight, Pixels, Role, SharedString, Window,
+    Anchor, AnyElement, App, Context, Div, Entity, FontWeight, Pixels, Role, SharedString, Window,
     WindowVisibility, div, px,
 };
 use purrdr_desktop_core::{
@@ -23,7 +23,7 @@ use crate::commands::{
 };
 use crate::conversation_view::ConversationView;
 use crate::layout;
-use crate::new_version::{tell_failure, tell_up_to_date};
+use crate::new_version::{new_version, tell_failure, tell_up_to_date};
 use crate::parts::{Words, labelled, over_the_top, title_bar, title_bar_button};
 use crate::system::{habits, running};
 use crate::terminal_view::TerminalView;
@@ -172,10 +172,7 @@ impl MainWindow {
         }
         match check {
             VersionCheck::NotAsked | VersionCheck::Checking => return,
-            VersionCheck::Found => {
-                let columns = Columns::for_width(window.viewport_size().width.as_f32());
-                app::apply_later(Action::ShowSidebar(columns), cx);
-            }
+            VersionCheck::Found => {}
             VersionCheck::UpToDate => {
                 let version = state.version.clone();
                 tell_up_to_date(&version, words, window, cx);
@@ -309,7 +306,7 @@ impl Render for MainWindow {
                 })
                 .into_any_element(),
             Panes { sidebar: true, .. } => self.chats.clone().into_any_element(),
-            Panes { .. } => content,
+            Panes { .. } => below_the_offer(content, &state, &words, cx),
         };
 
         div()
@@ -329,6 +326,30 @@ impl Render for MainWindow {
                 .on_close_window(|_, window, cx| app::close_main(window, cx)),
             ))
     }
+}
+
+fn below_the_offer(content: AnyElement, state: &State, words: &Words, cx: &App) -> AnyElement {
+    let Some(offer) = new_version(state, words, cx) else {
+        return content;
+    };
+    let content = div()
+        .flex_1()
+        .min_h_0()
+        .mt(-layout::TITLE_BAR_HEIGHT)
+        .child(content);
+    let offer = h_flex()
+        .flex_none()
+        .justify_center()
+        .px(layout::WIDE_GAP)
+        .pt(layout::TITLE_BAR_HEIGHT)
+        .child(offer.max_w(layout::DIALOG_WIDTH));
+    div()
+        .flex()
+        .flex_col_reverse()
+        .size_full()
+        .child(content)
+        .child(offer)
+        .into_any_element()
 }
 
 fn asks(desktop: &Entity<Desktop>, cx: &App) -> bool {
@@ -413,7 +434,7 @@ fn menu_button(state: &State, words: &Words, cx: &Context<MainWindow>) -> impl I
     let items = window_menu(&Now {
         system: running(cx),
         chats: Chats::of(state),
-        checks_version: state.version_check == VersionCheck::Checking,
+        is_checking_version: state.version_check == VersionCheck::Checking,
         in_front: InFront::Main,
         can_copy: false,
     });

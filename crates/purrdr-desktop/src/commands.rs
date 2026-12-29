@@ -195,14 +195,14 @@ impl Chats {
 pub struct Now {
     pub system: System,
     pub chats: Chats,
-    pub checks_version: bool,
+    pub is_checking_version: bool,
     pub in_front: InFront,
     pub can_copy: bool,
 }
 
 impl Now {
     fn check_for_updates(&self) -> Text {
-        match (self.system, self.checks_version) {
+        match (self.system, self.is_checking_version) {
             (System::Mac, false) => Text::CheckForUpdatesOnMac,
             (System::Mac, true) => Text::CheckingForUpdatesOnMac,
             (System::Windows | System::Linux, false) => Text::CheckForUpdates,
@@ -301,7 +301,7 @@ pub static COMMANDS: &[Command] = &[
         name: Now::check_for_updates,
         keys: Keys::NONE,
         place: Place::new(TopMenu::Purrdr, 0).in_window_help(1, 0),
-        can_use: |now| !now.checks_version,
+        can_use: |now| !now.is_checking_version,
         does: run::<CheckForUpdates>(|cx| cx.defer(app::check_for_updates)),
     },
     Command {

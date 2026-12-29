@@ -34,7 +34,7 @@ fn now(system: System, chats: Chats) -> Now {
     Now {
         system,
         chats,
-        checks_version: false,
+        is_checking_version: false,
         in_front: InFront::Main,
         can_copy: false,
     }
@@ -238,7 +238,7 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
     for command in COMMANDS {
         let name = command.name(&now(System::Mac, NO_CHATS));
         let otherwise = Now {
-            checks_version: true,
+            is_checking_version: true,
             ..now(System::Linux, PINNED_AND_MUTED_IN_TERMINAL)
         };
         for name in [name, command.name(&otherwise)] {
