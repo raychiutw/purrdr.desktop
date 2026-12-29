@@ -4,7 +4,7 @@ use std::time::{Duration, SystemTime};
 
 use purrdr_relay_client::{Chat, Connection, Delivery, OutgoingMessage, StopReport};
 use tokio::sync::{mpsc, watch};
-use tokio::time::sleep;
+use tokio::time::{sleep, timeout};
 
 use crate::absences::ToCount;
 use crate::adding::{KnownMethod, ToAdd};
@@ -14,8 +14,9 @@ use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Event, Reporter};
 use crate::terminal_session::Attachment;
 use crate::watch::ToWatch;
-use crate::{ChatKey, HostId, OutgoingId, Services};
+use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services};
 
+const LONGEST_CHECK: Duration = Duration::from_secs(30);
 const LONGEST_MESSAGE_WAIT: Duration = Duration::from_secs(3);
 
 #[must_use]
@@ -25,6 +26,7 @@ pub(crate) enum Work {
     Remove(SignInKey),
     Add(ToAdd, Vec<KnownMethod>),
     LookForThisComputer,
+    CheckVersion,
     Terminal(Attachment),
     Later(Duration, RequestNews),
     CountAbsence(ToCount, Held),
@@ -99,6 +101,14 @@ impl Runner {
                 });
             }
             Work::LookForThisComputer => self.spawn(reach.look_for_this_computer(reporter)),
+            Work::CheckVersion => {
+                let to_check = self.services.to_check();
+                self.spawn(async move {
+                    let checked = timeout(LONGEST_CHECK, to_check.run()).await;
+                    let checked = checked.unwrap_or(Err(CheckFailure::Unreachable));
+                    reporter.report(Event::VersionChecked(checked));
+                });
+            }
             Work::Terminal(attachment) => self.spawn(attachment.run(reporter)),
             Work::Later(after, news) => self.spawn(async move {
                 sleep(after).await;

@@ -9,7 +9,7 @@ use std::time::Duration;
 use purrdr_desktop_core::{
     Action, AddingHost, Desktop, PairingFailure, Services, SshTrouble, Typed, Updates,
 };
-use purrdr_desktop_testing::MemorySecrets;
+use purrdr_desktop_testing::{FakeGitHub, MemorySecrets};
 use tokio::runtime::Runtime;
 use tokio::time::timeout;
 
@@ -86,6 +86,7 @@ fn with_only_a_made_up_ssh() {
         runtime.handle().clone(),
         Services::client(Some(&folder)),
         Arc::<MemorySecrets>::default(),
+        Arc::new(FakeGitHub::default()),
         "Test Laptop",
     );
     let mut desktop = Desktop::open(None, vec!["en-US".into()], services);

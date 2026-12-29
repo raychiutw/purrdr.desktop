@@ -8,11 +8,14 @@ use tempfile::TempDir;
 use tokio::runtime::{Builder, Runtime};
 use tokio::time::Instant;
 
-use crate::{FakeHost, HostHere, HostsOverSsh, MemorySecrets, Relay};
+use crate::{FakeGitHub, FakeHost, HostHere, HostsOverSsh, MemorySecrets, Relay};
 
 pub struct Computer {
     pub host: FakeHost,
     pub secrets: Arc<MemorySecrets>,
+    pub github: FakeGitHub,
+    pub version: &'static str,
+    pub installer: &'static str,
     relay: Relay,
     runtime: Runtime,
     folder: TempDir,
@@ -37,6 +40,9 @@ impl Computer {
         Self {
             host: relay.add_host(),
             secrets: Arc::default(),
+            github: FakeGitHub::default(),
+            version: "0.1.0",
+            installer: "macos-arm64.dmg",
             relay,
             runtime: Builder::new_current_thread()
                 .enable_time()
@@ -95,8 +101,10 @@ impl Computer {
             self.runtime.handle().clone(),
             self.relay.client(),
             self.secrets.clone(),
+            Arc::new(self.github.clone()),
             "Test Laptop",
         )
+        .with_build(self.version, self.installer)
         .with_clock(self.clock())
     }
 

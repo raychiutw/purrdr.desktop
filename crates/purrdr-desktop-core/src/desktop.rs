@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::mem::replace;
 use std::ops::{Range, RangeInclusive};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -28,10 +29,11 @@ use crate::terminal::TerminalPlace;
 use crate::{
     AddingHost, AppearanceChoice, Chat, ChatKey, ChatStatus, ChatTerminal, Columns, Composer,
     ConversationPhase, Host, HostId, HostStatus, Language, LanguageChoice, LeftOnHost,
-    LoginItemStatus, LookElsewhere, Notification, NotificationKind, NotificationPermission,
-    NotificationTag, OutgoingId, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey,
-    RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step, TerminalSize,
-    TerminalStatus, Text, ThisComputer, Typed, Update, Updates, WindowPlacement,
+    LoginItemStatus, LookElsewhere, NewVersion, Notification, NotificationKind,
+    NotificationPermission, NotificationTag, OutgoingId, PairingLink, Panes, Place, RequestAct,
+    RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step,
+    TerminalSize, TerminalStatus, Text, ThisComputer, Typed, Update, Updates, VersionCheck,
+    WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -55,6 +57,9 @@ pub enum Action {
     TurnNotificationKind(HostId, NotificationKind, bool),
     ShowInMenuBar(bool),
     LearnAboutTray,
+    CheckForNewVersion,
+    PutOffNewVersion,
+    DismissVersionCheck,
     LookAtMainWindow(Option<Columns>),
     OpenNotification(NotificationTag),
     ToggleSidebar(Columns),
@@ -128,6 +133,9 @@ pub struct State {
     pub system_has_sound: bool,
     pub menu_bar_icon_hidden: bool,
     pub knows_about_tray: bool,
+    pub version: String,
+    pub version_check: VersionCheck,
+    pub new_version: Option<NewVersion>,
     pub window: Option<WindowPlacement>,
     pub sidebar_width: f32,
     pub settings_page: SettingsPage,
@@ -388,6 +396,9 @@ impl Desktop {
             system_has_sound: true,
             menu_bar_icon_hidden: settings.menu_bar_icon_hidden,
             knows_about_tray: settings.knows_about_tray,
+            version: services.build.version.to_string(),
+            version_check: VersionCheck::default(),
+            new_version: None,
             window: settings.window,
             sidebar_width: sidebar_width(settings.sidebar_width.unwrap_or(DEFAULT_SIDEBAR_WIDTH)),
             settings_page: settings.settings_page,
@@ -534,6 +545,17 @@ impl Desktop {
             }
             Action::ShowInMenuBar(on) => self.state.menu_bar_icon_hidden = !on,
             Action::LearnAboutTray => self.state.knows_about_tray = true,
+            Action::CheckForNewVersion => {
+                let was = replace(&mut self.state.version_check, VersionCheck::Checking);
+                if was != VersionCheck::Checking {
+                    self.runner.start(Work::CheckVersion);
+                }
+            }
+            Action::PutOffNewVersion => {
+                self.state.new_version = None;
+                self.dismiss_version_check();
+            }
+            Action::DismissVersionCheck => self.dismiss_version_check(),
             Action::LookAtMainWindow(columns) => self.state.looked_at = columns,
             Action::OpenNotification(tag) => {
                 if let Some(chat) = tag.chat() {
@@ -738,6 +760,17 @@ impl Desktop {
     fn take_in(&mut self, event: Event) {
         match event {
             Event::SettingsWritten => {}
+            Event::VersionChecked(Ok(Some(found))) => {
+                self.state.version_check = VersionCheck::Found;
+                self.state.new_version = Some(found);
+            }
+            Event::VersionChecked(Ok(None)) => {
+                self.state.version_check = VersionCheck::UpToDate;
+                self.state.new_version = None;
+            }
+            Event::VersionChecked(Err(failure)) => {
+                self.state.version_check = VersionCheck::Failed(failure);
+            }
             Event::Terminal(number, news) => self.terminal.heard(number, news),
             Event::Request(news) => {
                 self.requests.heard(news);
@@ -832,6 +865,12 @@ impl Desktop {
         self.state.sidebar_in_front = false;
         self.state.guide_behind = false;
         self.look_for_this_computer();
+    }
+
+    fn dismiss_version_check(&mut self) {
+        if self.state.version_check != VersionCheck::Checking {
+            self.state.version_check = VersionCheck::NotAsked;
+        }
     }
 
     fn answered_about_notifications(&mut self) {
