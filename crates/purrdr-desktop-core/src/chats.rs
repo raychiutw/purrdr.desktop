@@ -98,6 +98,7 @@ pub struct Chat {
     pub agent: Option<String>,
     pub status: ChatStatus,
     pub last_active: Option<Timestamp>,
+    pub(crate) last_reply: Option<Timestamp>,
     last_message: Option<String>,
 }
 
@@ -156,6 +157,9 @@ pub(crate) fn merged(
 
 fn shown(host: &Host, chat: &relay::Chat, status: relay::ChatStatus) -> Chat {
     let last = chat.last_message.as_ref();
+    let last_active = last
+        .and_then(|last| last.sent_at.as_ref())
+        .and_then(|at| at.parse().ok());
     let status = match status {
         _ if !is_followed(host.status) => ChatStatus::Unknown,
         relay::ChatStatus::NeedsYou => ChatStatus::NeedsYou,
@@ -174,9 +178,8 @@ fn shown(host: &Host, chat: &relay::Chat, status: relay::ChatStatus) -> Chat {
         workspace: chat.workspace.clone(),
         agent: chat.agent.clone(),
         status,
-        last_active: last
-            .and_then(|last| last.sent_at.as_ref())
-            .and_then(|at| at.parse().ok()),
+        last_active,
+        last_reply: last_active.filter(|_| last.is_some_and(|last| !last.from_user)),
         last_message: last.map(|last| last.text.clone()),
     }
 }

@@ -660,6 +660,10 @@ pub fn toggle_mute(cx: &mut App) {
     on_selected_chat(Action::ToggleMute, cx);
 }
 
+pub fn mark_unread(cx: &mut App) {
+    on_selected_chat(Action::MarkUnread, cx);
+}
+
 fn on_selected_chat(action: fn(ChatKey) -> Action, cx: &mut App) {
     let desktop = cx.global::<Shell>().desktop.clone();
     let selected = desktop.read(cx).state().selected_chat();

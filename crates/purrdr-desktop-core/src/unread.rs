@@ -1,0 +1,80 @@
+use std::cmp::max;
+
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+
+use crate::{Chat, ChatKey, HostId};
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct FirstSeen {
+    host: HostId,
+    at: Timestamp,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct ReadUntil {
+    chat: ChatKey,
+    at: Timestamp,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub(crate) struct Unread {
+    #[serde(rename = "hosts_first_seen")]
+    pub first_seen: Vec<FirstSeen>,
+    #[serde(rename = "chats_read_until")]
+    pub read_until: Vec<ReadUntil>,
+    #[serde(rename = "chats_marked_unread")]
+    pub marked: Vec<ChatKey>,
+}
+
+impl Unread {
+    pub fn see_host(&mut self, host: &HostId, at: Timestamp) {
+        if self.first_seen.iter().all(|seen| seen.host != *host) {
+            let host = host.clone();
+            self.first_seen.push(FirstSeen { host, at });
+        }
+    }
+
+    pub fn read(&mut self, chat: &ChatKey, until: Timestamp) {
+        let mut chats = self.read_until.iter_mut();
+        match chats.find(|read| read.chat == *chat) {
+            Some(read) => read.at = max(read.at, until),
+            None => self.read_until.push(ReadUntil {
+                chat: chat.clone(),
+                at: until,
+            }),
+        }
+    }
+
+    pub fn mark(&mut self, chat: ChatKey) {
+        if !self.marked.contains(&chat) {
+            self.marked.push(chat);
+        }
+    }
+
+    pub fn unmark(&mut self, chat: &ChatKey) {
+        self.marked.retain(|marked| marked != chat);
+    }
+
+    pub fn is_unread(&self, chat: &Chat) -> bool {
+        let is_new = |at| self.read_until(&chat.key).is_some_and(|read| at > read);
+        self.marked.contains(&chat.key) || chat.last_reply.is_some_and(is_new)
+    }
+
+    pub fn forget(&mut self, host: &HostId) {
+        self.first_seen.retain(|seen| seen.host != *host);
+        self.read_until.retain(|read| read.chat.host() != host);
+        self.marked.retain(|chat| chat.host() != host);
+    }
+
+    fn read_until(&self, chat: &ChatKey) -> Option<Timestamp> {
+        let read = self.read_until.iter().find(|read| read.chat == *chat);
+        let first_seen = || {
+            self.first_seen
+                .iter()
+                .find(|seen| seen.host == *chat.host())
+        };
+        read.map(|read| read.at)
+            .or_else(|| first_seen().map(|seen| seen.at))
+    }
+}

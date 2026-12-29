@@ -4,6 +4,7 @@ use std::ops::{Range, RangeInclusive};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use jiff::Timestamp;
 use purrdr_relay_client as relay;
 use tokio::sync::mpsc;
 
@@ -26,6 +27,7 @@ use crate::settings::{SavedHost, Settings};
 use crate::settings_file::{self, Keeper, Opened};
 use crate::ssh::destination_in;
 use crate::terminal::TerminalPlace;
+use crate::unread::Unread;
 use crate::{
     AddingHost, AppearanceChoice, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal, Columns,
     Composer, ConversationPhase, Host, HostId, HostStatus, Language, LanguageChoice, LeftOnHost,
@@ -97,6 +99,7 @@ pub enum Action {
     ShowHost(Option<HostId>),
     TogglePin(ChatKey),
     ToggleMute(ChatKey),
+    MarkUnread(ChatKey),
     OpenChat(ChatKey),
     OpenSelectedChat,
     MoveSelection(Step),
@@ -157,6 +160,7 @@ pub struct State {
     search: Typed,
     pinned: Vec<ChatKey>,
     muted: Vec<ChatKey>,
+    unread: Unread,
     selected: Option<ChatKey>,
     conversation: Conversation,
     guide_behind: bool,
@@ -245,6 +249,15 @@ impl State {
         self.muted.contains(chat)
     }
 
+    pub fn is_unread(&self, chat: &ChatKey) -> bool {
+        self.chat(chat)
+            .is_some_and(|chat| self.unread.is_unread(chat))
+    }
+
+    pub fn can_mark_unread(&self, chat: &ChatKey) -> bool {
+        self.chat(chat).is_some() && !self.is_unread(chat)
+    }
+
     pub fn is_selected(&self, chat: &ChatKey) -> bool {
         self.selected.as_ref() == Some(chat)
     }
@@ -328,6 +341,7 @@ impl State {
             hosts: hosts.shown().iter().map(SavedHost::from).collect(),
             pinned_chats: self.pinned.clone(),
             muted_chats: self.muted.clone(),
+            unread: self.unread.clone(),
             chat_sort: self.chat_sort,
             shown_host: self.shown_host.clone(),
             open_chat: self.selected.clone(),
@@ -442,6 +456,7 @@ impl Desktop {
             search: Typed::default(),
             pinned: settings.pinned_chats,
             muted: settings.muted_chats,
+            unread: settings.unread,
             selected: settings.open_chat.clone(),
             conversation: Conversation::of(None, settings.place),
             guide_behind: false,
@@ -698,6 +713,11 @@ impl Desktop {
                 }
                 toggle(&mut self.state.muted, chat, is_known);
             }
+            Action::MarkUnread(chat) => {
+                if self.state.chat(&chat).is_some() {
+                    self.state.unread.mark(chat);
+                }
+            }
             Action::OpenChat(chat) => {
                 if !self.hosts.is_closed(&chat) {
                     self.open_chat(chat);
@@ -712,7 +732,11 @@ impl Desktop {
             }
             Action::MoveSelection(step) => {
                 if let Some(chat) = self.next_chat(step, false) {
-                    self.select(chat);
+                    let is_another = !self.state.is_selected(&chat);
+                    self.select(chat.clone());
+                    if is_another && self.state.is_looked_at(&chat) {
+                        self.state.unread.unmark(&chat);
+                    }
                 }
             }
             Action::StepChat(step) => {
@@ -789,6 +813,7 @@ impl Desktop {
         self.keep_terminal();
         self.keep_requests();
         self.show_composer();
+        self.keep_read();
         self.keep_notifications();
     }
 
@@ -886,6 +911,7 @@ impl Desktop {
         self.outboxes.retain(|chat, _| chat.host != host.id);
         self.state.pinned.retain(|chat| chat.host != host.id);
         self.state.muted.retain(|chat| chat.host != host.id);
+        self.state.unread.forget(&host.id);
         let shown_host = self.state.shown_host.take();
         self.state.shown_host = shown_host.filter(|shown| *shown != host.id);
         let selected = self.state.selected.take();
@@ -1113,6 +1139,9 @@ impl Desktop {
                 }
             }
             Heard::Chats => {
+                if let Ok(now) = Timestamp::try_from(self.runner.now()) {
+                    self.state.unread.see_host(host, now);
+                }
                 self.requests.follow(host, self.hosts.chats_of(host));
                 self.notifications.starts_with_chats(host, &self.requests);
                 self.show_chats();
@@ -1217,6 +1246,7 @@ impl Desktop {
     fn open_chat(&mut self, chat: ChatKey) {
         if self.hosts.has(chat.host()) {
             self.notifications.take_back(&NotificationTag::of(&chat));
+            self.state.unread.unmark(&chat);
             self.select(chat);
             self.state.sidebar_in_front = false;
         }
@@ -1310,6 +1340,19 @@ impl Desktop {
         });
         for (after, news) in self.requests.timers() {
             self.runner.start(Work::Later(after, news));
+        }
+    }
+
+    fn keep_read(&mut self) {
+        let chat = self.state.selected_chat();
+        let Some(chat) = chat.filter(|chat| self.state.is_looked_at(&chat.key)) else {
+            return;
+        };
+        let messages = self.state.conversation.messages().iter();
+        let latest = messages.rev().find_map(|message| message.at);
+        if let Some(until) = latest.max(chat.last_active) {
+            let chat = chat.key.clone();
+            self.state.unread.read(&chat, until);
         }
     }
 

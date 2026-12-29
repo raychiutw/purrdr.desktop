@@ -1363,6 +1363,14 @@ texts! {
         en: "Unmute",
         zh_hant: "取消靜音",
     }
+    MarkUnread {
+        en: "Mark as Unread",
+        zh_hant: "標成未讀",
+    }
+    Unread {
+        en: "Unread",
+        zh_hant: "未讀",
+    }
     Muted {
         en: "Muted",
         zh_hant: "已靜音",

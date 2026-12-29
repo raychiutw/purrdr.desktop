@@ -176,18 +176,19 @@ impl ChatList {
     fn chat(&self, chat: &Chat, state: &State, shown: Div, colors: Colors, cx: &App) -> AnyElement {
         let words = Words(state.language);
         let (opened, turned) = (chat.key.clone(), chat.key.clone());
-        let is_muted = state.is_muted(&chat.key);
+        let (is_muted, is_unread) = (state.is_muted(&chat.key), state.is_unread(&chat.key));
         let pin = words.get(if state.is_pinned(&chat.key) {
             Text::Unpin
         } else {
             Text::Pin
         });
         let mute = words.get(if is_muted { Text::Unmute } else { Text::Mute });
+        let mark = words.get(Text::MarkUnread);
         let hover = theme::color(Token::PressedWash, cx);
         let shown = shown
             .id(ElementId::Name(chat.key.to_string().into()))
             .role(Role::ListBoxOption)
-            .aria_label(described(chat, is_muted, &words))
+            .aria_label(described(chat, is_unread, is_muted, &words))
             .aria_selected(state.is_selected(&chat.key))
             .test_support()
             .rounded(layout::ROW_RADIUS)
@@ -198,7 +199,7 @@ impl ChatList {
             })
             .on_click(move |_, _, cx| app::open_to_write(Action::OpenChat(opened.clone()), cx));
         let menu = move |_: &mut Window, _: &mut App| {
-            let (pinned, muted) = (turned.clone(), turned.clone());
+            let (pinned, muted, unread) = (turned.clone(), turned.clone(), turned.clone());
             Menu::new()
                 .choice(Choice::new(pin).on_choose(move |_, cx| {
                     app::apply_later(Action::TogglePin(pinned.clone()), cx);
@@ -206,6 +207,13 @@ impl ChatList {
                 .choice(Choice::new(mute).on_choose(move |_, cx| {
                     app::apply_later(Action::ToggleMute(muted.clone()), cx);
                 }))
+                .choice(
+                    Choice::new(mark)
+                        .disabled(is_unread)
+                        .on_choose(move |_, cx| {
+                            app::apply_later(Action::MarkUnread(unread.clone()), cx);
+                        }),
+                )
         };
         has_context_menu(shown, menu, cx)
     }
@@ -222,14 +230,14 @@ impl ChatList {
                     .items_center()
                     .gap(layout::TIGHT_GAP)
                     .p(layout::PINNED_INSET)
-                    .child(avatar(chat, true, cx))
+                    .child(avatar(chat, true, unread_dot(chat, state, colors, cx), cx))
                     .child(
                         div()
                             .w_full()
                             .truncate()
                             .text_center()
                             .text_size(layout::SMALL_TEXT)
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .font_weight(name_weight(chat, state))
                             .child(SharedString::from(chat.name.clone())),
                     )
                     .when(state.is_muted(&chat.key), |shown| {
@@ -285,7 +293,7 @@ impl ChatList {
             .h(layout::CHAT_ROW_HEIGHT)
             .gap(layout::CHAT_ROW_GAP)
             .px(layout::CHAT_ROW_INSET)
-            .child(avatar(chat, false, cx))
+            .child(avatar(chat, false, unread_dot(chat, state, colors, cx), cx))
             .child(
                 v_flex()
                     .flex_1()
@@ -299,7 +307,7 @@ impl ChatList {
                                     .flex_1()
                                     .min_w_0()
                                     .truncate()
-                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .font_weight(name_weight(chat, state))
                                     .child(name),
                             )
                             .child(
@@ -505,7 +513,7 @@ fn results(count: usize, words: &Words) -> String {
     }
 }
 
-fn described(chat: &Chat, is_muted: bool, words: &Words) -> SharedString {
+fn described(chat: &Chat, is_unread: bool, is_muted: bool, words: &Words) -> SharedString {
     let status = match chat.status {
         ChatStatus::NeedsYou => Some(Text::NeedsYou),
         ChatStatus::Working => Some(Text::Working),
@@ -515,6 +523,7 @@ fn described(chat: &Chat, is_muted: bool, words: &Words) -> SharedString {
     };
     let parts = [
         Some(chat.name.as_str()),
+        is_unread.then(|| words.get(Text::Unread)),
         status.map(|status| words.get(status)),
         is_muted.then(|| words.get(Text::Muted)),
         chat.last_message(),
@@ -548,7 +557,31 @@ fn found_style(cx: &App) -> HighlightStyle {
     }
 }
 
-fn avatar(chat: &Chat, large: bool, cx: &App) -> Div {
+fn name_weight(chat: &Chat, state: &State) -> FontWeight {
+    if state.is_unread(&chat.key) || state.is_selected(&chat.key) {
+        FontWeight::SEMIBOLD
+    } else {
+        FontWeight::NORMAL
+    }
+}
+
+fn unread_dot(
+    chat: &Chat,
+    state: &State,
+    colors: Colors,
+    cx: &App,
+) -> Option<impl IntoElement + use<>> {
+    let color = if colors.on_fill {
+        colors.text
+    } else {
+        theme::color(Token::AccentText, cx)
+    };
+    let dot = div().id("unread").test_support();
+    let dot = dot.size(layout::UNREAD_DOT).rounded_full().bg(color);
+    state.is_unread(&chat.key).then_some(dot)
+}
+
+fn avatar(chat: &Chat, large: bool, dot: Option<impl IntoElement>, cx: &App) -> Div {
     let (size, text) = if large {
         (layout::PINNED_AVATAR, layout::WELCOME_TEXT)
     } else {
@@ -565,6 +598,13 @@ fn avatar(chat: &Chat, large: bool, cx: &App) -> Div {
         .text_size(text)
         .font_weight(FontWeight::SEMIBOLD)
         .child(chat.initial())
+        .children(dot.map(|dot| {
+            h_flex()
+                .absolute()
+                .h_full()
+                .left(-layout::UNREAD_DOT_INSET)
+                .child(dot)
+        }))
         .children(badge(chat.status, cx).map(|badge| {
             h_flex()
                 .absolute()

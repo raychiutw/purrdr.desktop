@@ -41,6 +41,7 @@ mod terminal_session;
 mod text;
 mod this_computer;
 mod typed;
+mod unread;
 mod watch;
 mod window;
 

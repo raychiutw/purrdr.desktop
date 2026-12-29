@@ -5,6 +5,7 @@ use serde_json::{Map, Value};
 use crate::chats::{ChatKey, ChatSort};
 use crate::connections::{ConnectionKind, ConnectionMethod, Connections};
 use crate::hosts::{Host, HostId, HostServiceId};
+use crate::unread::Unread;
 use crate::{HostNotifications, LanguageChoice, Place, WindowPlacement};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,6 +86,8 @@ pub(crate) struct Settings {
     pub hosts: Vec<SavedHost>,
     pub pinned_chats: Vec<ChatKey>,
     pub muted_chats: Vec<ChatKey>,
+    #[serde(flatten)]
+    pub unread: Unread,
     pub chat_sort: ChatSort,
     pub shown_host: Option<HostId>,
     pub open_chat: Option<ChatKey>,
@@ -97,6 +100,12 @@ impl Settings {
             host.connections = connections.clone();
         }
         self
+    }
+
+    pub fn differs_only_in_hosts_seen(&self, other: &Self) -> bool {
+        let mut same = self.clone();
+        same.unread.first_seen = other.unread.first_seen.clone();
+        self != other && same == *other
     }
 
     pub fn read(contents: &[u8]) -> (Self, bool) {
@@ -121,6 +130,11 @@ impl Settings {
             hosts: values.take_hosts(),
             pinned_chats: values.take_each("pinned_chats"),
             muted_chats: values.take_each("muted_chats"),
+            unread: Unread {
+                first_seen: values.take_each("hosts_first_seen"),
+                read_until: values.take_each("chats_read_until"),
+                marked: values.take_each("chats_marked_unread"),
+            },
             chat_sort: values.take("chat_sort"),
             shown_host: values.take("shown_host"),
             open_chat: values.take("open_chat"),

@@ -19,6 +19,7 @@ actions!(
         FullScreen,
         HideOthers,
         HidePurrdr,
+        MarkUnread,
         Minimize,
         NextChat,
         OpenAbout,
@@ -158,6 +159,7 @@ pub struct Chats {
     pub selected: bool,
     pub selected_is_pinned: bool,
     pub selected_is_muted: bool,
+    pub can_mark_unread: bool,
     pub in_terminal: Option<bool>,
 }
 
@@ -193,6 +195,7 @@ impl Chats {
             selected: selected.is_some(),
             selected_is_pinned: selected.is_some_and(|chat| state.is_pinned(&chat.key)),
             selected_is_muted: selected.is_some_and(|chat| state.is_muted(&chat.key)),
+            can_mark_unread: selected.is_some_and(|chat| state.can_mark_unread(&chat.key)),
             in_terminal: matches!(state.content(), Content::Chat(_))
                 .then(|| state.terminal().is_some()),
         }
@@ -548,6 +551,13 @@ pub static COMMANDS: &[Command] = &[
         place: Place::new(TopMenu::Chat, 3).in_window(2, 1),
         can_use: |now| now.in_main() && now.chats.selected,
         does: run::<ToggleMute>(|cx| app::in_main(cx, |_, cx| app::toggle_mute(cx))),
+    },
+    Command {
+        name: |_| Text::MarkUnread,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 3).in_window(2, 2),
+        can_use: |now| now.in_main() && now.chats.can_mark_unread,
+        does: run::<MarkUnread>(|cx| app::in_main(cx, |_, cx| app::mark_unread(cx))),
     },
     Command {
         name: |_| Text::Minimize,

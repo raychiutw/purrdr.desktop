@@ -19,6 +19,7 @@ const NO_CHATS: Chats = Chats {
     selected: false,
     selected_is_pinned: false,
     selected_is_muted: false,
+    can_mark_unread: false,
     in_terminal: None,
 };
 
@@ -27,6 +28,7 @@ const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
     selected: true,
     selected_is_pinned: true,
     selected_is_muted: true,
+    can_mark_unread: true,
     in_terminal: Some(true),
 };
 
@@ -303,6 +305,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
         "Show Terminal",
         "Pin Chat",
         "Mute Chat",
+        "Mark as Unread",
     ];
     assert_eq!(
         off(NO_CHATS, InFront::Main, true),
@@ -326,6 +329,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Show Conversation",
             "Unpin Chat",
             "Unmute Chat",
+            "Mark as Unread",
             "Minimize",
             "Zoom",
         ]
@@ -342,6 +346,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Show Conversation",
             "Unpin Chat",
             "Unmute Chat",
+            "Mark as Unread",
             "Minimize",
             "Zoom",
         ]
@@ -391,6 +396,7 @@ fn the_window_menu_knows_what_can_be_done() {
             "-",
             "Pin Chat = purrdr::TogglePin off",
             "Mute Chat = purrdr::ToggleMute off",
+            "Mark as Unread = purrdr::MarkUnread off",
             "-",
             "Enter Full Screen = purrdr::FullScreen",
             "-",
@@ -405,7 +411,7 @@ fn the_window_menu_knows_what_can_be_done() {
         ]
     );
     assert_eq!(
-        shown(PINNED_AND_MUTED_IN_TERMINAL)[2..9],
+        shown(PINNED_AND_MUTED_IN_TERMINAL)[2..10],
         [
             "Search Chats = purrdr::SearchChats",
             "Show Conversation = purrdr::ToggleTerminal",
@@ -414,6 +420,7 @@ fn the_window_menu_knows_what_can_be_done() {
             "-",
             "Unpin Chat = purrdr::TogglePin",
             "Unmute Chat = purrdr::ToggleMute",
+            "Mark as Unread = purrdr::MarkUnread",
         ]
     );
 }
@@ -554,6 +561,7 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "-",
             "Pin Chat = purrdr::TogglePin",
             "Mute Chat = purrdr::ToggleMute",
+            "Mark as Unread = purrdr::MarkUnread",
             "# Window",
             "Minimize = purrdr::Minimize",
             "Zoom = purrdr::Zoom",
@@ -582,6 +590,7 @@ fn the_window_menu_offers_what_can_be_done_now(cx: &mut TestAppContext) {
         ("Show Host", false),
         ("Pin Chat", false),
         ("Mute Chat", false),
+        ("Mark as Unread", false),
         ("Enter Full Screen", true),
         ("Help", true),
         ("Settings", true),
@@ -599,7 +608,7 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     let works = |screen: &mut Screen| {
         let items = window_menu(screen).into_iter();
         let works = items.filter_map(|(name, works)| works.then_some(name));
-        works.skip(1).take(6).collect::<Vec<_>>()
+        works.skip(1).take(7).collect::<Vec<_>>()
     };
     assert_eq!(
         works(&mut screen),
@@ -609,7 +618,8 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
             "Show Host",
             "Enter Full Screen",
             "Help",
-            "Settings"
+            "Settings",
+            "About Purrdr"
         ]
     );
     screen.click_label(main, CHAT);
@@ -621,7 +631,8 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
             "Sort By",
             "Show Host",
             "Pin Chat",
-            "Mute Chat"
+            "Mute Chat",
+            "Mark as Unread"
         ]
     );
     screen.click(main, "menu");
@@ -637,7 +648,8 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
             "Sort By",
             "Show Host",
             "Unpin Chat",
-            "Unmute Chat"
+            "Unmute Chat",
+            "Mark as Unread"
         ]
     );
 }
@@ -656,4 +668,18 @@ fn a_chat_can_be_muted_with_the_keyboard(cx: &mut TestAppContext) {
     strike(&mut screen, "enter");
     screen.press("down down down down down down down enter");
     assert!(screen.shows(main, "Refund retries, Idle, Muted, Studio Mac"));
+}
+
+#[gpui_kit::test]
+fn the_open_chat_can_be_marked_unread_from_the_menu(cx: &mut TestAppContext) {
+    const UNREAD: &str = "Refund retries, Unread, Idle, Studio Mac";
+    let mut screen = with_a_chat(System::Mac, cx);
+    let main = screen.main;
+    screen.click_label(main, CHAT);
+    screen.choose("Mark as Unread");
+    assert!(screen.shows(main, UNREAD));
+    let shown = menu_bar(&mut screen);
+    assert!(shown.contains(&"Mark as Unread = purrdr::MarkUnread off".to_owned()));
+    screen.click_label(main, UNREAD);
+    assert!(screen.shows(main, CHAT));
 }

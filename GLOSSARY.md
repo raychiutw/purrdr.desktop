@@ -6,7 +6,7 @@
 
 | 詞 | 定義在 |
 |---|---|
-| 主機、連線方式、目前使用、優先序、自動備援、備援中、加為連線方式、中繼模式、聊天排序 | [purrdr.ios 的 GLOSSARY.md](https://github.com/raychiutw/purrdr.ios/blob/master/GLOSSARY.md) |
+| 主機、連線方式、目前使用、優先序、自動備援、備援中、加為連線方式、中繼模式、聊天排序、未讀 | [purrdr.ios 的 GLOSSARY.md](https://github.com/raychiutw/purrdr.ios/blob/master/GLOSSARY.md) |
 | 主機服務、主機 ID、主機橋接、中繼服務、HTTPS 位址、配對碼、驗證碼、裝置權杖、已配對裝置 | [purrdr.host 的 GLOSSARY.md](https://github.com/raychiutw/purrdr.host/blob/master/GLOSSARY.md) |
 
 程式裡的名稱:
@@ -18,6 +18,7 @@
 | 目前使用 | `Connections::current` |
 | 自動備援、備援中 | `Backup`;備援中實際在用的是 `Host::using_instead` |
 | 聊天排序 | `ChatSort` |
+| 未讀 | `State::is_unread`;手動標成未讀的也算,只存在這台電腦 |
 | 只看一台主機 | `State::shown_host`;沒有值就是所有主機 |
 | 主機 ID | `HostServiceId`;`HostId` 是這台電腦給主機的編號,不是主機 ID |
 
