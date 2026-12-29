@@ -54,11 +54,13 @@ echo "== 開啟(虛擬螢幕,用處理器模擬 Vulkan)"
 apt-get install -y -qq --no-install-recommends \
   mesa-vulkan-drivers xvfb xdotool x11-utils >/dev/null
 useradd --create-home someone
+home=/home/someone
+settings=$home/.config/purrdr-desktop/settings.json
 display=:99
 runuser -u someone -- Xvfb "$display" -screen 0 1280x800x24 -nolisten tcp &
 wait_for test -S "/tmp/.X11-unix/X${display#:}" || fail "虛擬螢幕沒有開啟"
 touch "$work/output.txt"
-runuser -u someone -- env -u WAYLAND_DISPLAY DISPLAY="$display" purrdr-desktop \
+runuser -u someone -- env -u WAYLAND_DISPLAY HOME="$home" DISPLAY="$display" purrdr-desktop \
   >"$work/output.txt" 2>&1 &
 opened=$!
 
@@ -73,6 +75,18 @@ has_window() {
   [ -n "$window" ]
 }
 
+sidebar_is_hidden() {
+  grep -q '"sidebar_hidden": *true' "$settings" 2>/dev/null
+}
+
+takes_keys() {
+  kill -0 "$pid" 2>/dev/null || fail "程式開啟後自己結束了"
+  sidebar_is_hidden && return
+  DISPLAY="$display" xdotool key ctrl+shift+b
+  sleep 1
+  sidebar_is_hidden
+}
+
 has_ended() {
   ! kill -0 "$pid" 2>/dev/null
 }
@@ -84,7 +98,9 @@ DISPLAY="$display" xprop -id "$window" WM_CLASS WM_NAME
 echo "視窗出現了"
 
 echo "== 關閉主視窗(這裡沒有系統匣,應該直接結束)"
-DISPLAY="$display" xdotool windowfocus --sync "$window" key ctrl+shift+w
+DISPLAY="$display" xdotool windowfocus --sync "$window"
+wait_for takes_keys || fail "主視窗收不到按鍵"
+DISPLAY="$display" xdotool key ctrl+shift+w
 wait_for has_ended || fail "沒有系統匣時,關閉主視窗後程式沒有結束"
 wait "$opened" || fail "關閉主視窗時程式沒有正常結束"
 
