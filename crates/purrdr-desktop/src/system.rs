@@ -1,4 +1,4 @@
-use gpui_kit::{App, Decorations, Global, Pixels, px};
+use gpui_kit::{App, Decorations, Global, Pixels};
 
 use purrdr_desktop_core::{Language, Text};
 
@@ -43,9 +43,9 @@ const MAC: Habits = Habits {
     can_hide_tray_icon: true,
     uses_system_panels: true,
     mac_look: true,
-    title_bar_height: px(52.),
-    card_radius: px(12.),
-    composer_radius: px(21.),
+    title_bar_height: layout::MAC_TITLE_BAR_HEIGHT,
+    card_radius: layout::MAC_CARD_RADIUS,
+    composer_radius: layout::MAC_COMPOSER_RADIUS,
     close_button: CloseButton::System,
 };
 
@@ -59,9 +59,9 @@ const WINDOWS: Habits = Habits {
     can_hide_tray_icon: false,
     uses_system_panels: false,
     mac_look: false,
-    title_bar_height: px(50.),
-    card_radius: px(10.),
-    composer_radius: px(20.),
+    title_bar_height: layout::TITLE_BAR_HEIGHT,
+    card_radius: layout::CARD_RADIUS,
+    composer_radius: layout::COMPOSER_RADIUS,
     close_button: CloseButton::Ours,
 };
 

@@ -5,16 +5,19 @@ use gpui_kit::base::{
     spring,
 };
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::checkbox::Checkbox as SystemlessCheckbox;
-use gpui_kit::component::switch::Switch as SystemlessSwitch;
+use gpui_kit::component::checkbox::Checkbox as LibraryCheckbox;
+use gpui_kit::component::switch::Switch as LibrarySwitch;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _, h_flex,
     v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Div, ElementId, FocusHandle, SharedString, Window, px, relative};
+use gpui_kit::{
+    AnyElement, App, Div, ElementId, FocusHandle, Hsla, SharedString, Window, px, relative,
+};
 use purrdr_desktop_core::Token;
 
+use crate::parts::text_button;
 use crate::system::habits;
 use crate::{layout, theme};
 
@@ -32,6 +35,14 @@ impl ButtonLook for Button {
 
     fn main(self, cx: &App) -> Self {
         edged(self.primary(), cx)
+    }
+}
+
+pub fn row_button(id: impl Into<ElementId>, cx: &App) -> Button {
+    if habits(cx).mac_look {
+        Button::new(id).plain(cx).small()
+    } else {
+        text_button(id, theme::color(Token::AccentText, cx), cx)
     }
 }
 
@@ -72,6 +83,19 @@ pub fn tool_button(button: Button, cx: &App) -> Button {
     capsule(button.ghost(), cx)
         .h(layout::TOOL_HEIGHT)
         .px(layout::CARD_INSET)
+}
+
+fn fill(is_on: bool, is_disabled: bool, cx: &App) -> Hsla {
+    let fill = if is_on {
+        cx.theme().primary
+    } else {
+        cx.theme().switch
+    };
+    if is_disabled {
+        fill.opacity(layout::DISABLED_ICON)
+    } else {
+        fill
+    }
 }
 
 fn focus_of(id: &ElementId, window: &mut Window, cx: &mut App) -> (FocusHandle, bool) {
@@ -135,16 +159,7 @@ impl Switch {
             window,
             cx,
         );
-        let fill = if self.is_on {
-            cx.theme().primary
-        } else {
-            cx.theme().switch
-        };
-        let fill = if self.is_disabled {
-            fill.opacity(layout::DISABLED_ICON)
-        } else {
-            fill
-        };
+        let fill = fill(self.is_on, self.is_disabled, cx);
         let ring = cx.theme().ring;
         let turn = self.turn;
         BaseSwitch::new(self.id.clone())
@@ -187,7 +202,7 @@ impl RenderOnce for Switch {
             return self.drawn_by_us(window, cx);
         }
         let turn = self.turn;
-        let switch = SystemlessSwitch::new(self.id)
+        let switch = LibrarySwitch::new(self.id)
             .checked(self.is_on)
             .disabled(self.is_disabled)
             .accessibility_label(self.name)
@@ -239,16 +254,7 @@ impl CheckBox {
 
     fn drawn_by_us(self, window: &mut Window, cx: &mut App) -> AnyElement {
         let (focus, is_reached) = focus_of(&self.id, window, cx);
-        let fill = if self.is_on {
-            cx.theme().primary
-        } else {
-            cx.theme().switch
-        };
-        let fill = if self.is_disabled {
-            fill.opacity(layout::DISABLED_ICON)
-        } else {
-            fill
-        };
+        let fill = fill(self.is_on, self.is_disabled, cx);
         let (ring, quiet) = (cx.theme().ring, cx.theme().muted_foreground);
         let turn = self.turn;
         let mark = Icon::new(IconName::Check)
@@ -283,7 +289,7 @@ impl CheckBox {
                 v_flex()
                     .flex_1()
                     .min_w_0()
-                    .line_height(relative(1.25))
+                    .line_height(relative(layout::CHECK_BOX_LINES))
                     .gap(layout::TIGHT_GAP)
                     .child(self.name)
                     .children(self.told),
@@ -298,7 +304,7 @@ impl RenderOnce for CheckBox {
             return self.drawn_by_us(window, cx);
         }
         let turn = self.turn;
-        SystemlessCheckbox::new(self.id)
+        LibraryCheckbox::new(self.id)
             .checked(self.is_on)
             .disabled(self.is_disabled)
             .text_size(layout::BODY_TEXT)

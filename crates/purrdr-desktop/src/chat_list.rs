@@ -188,7 +188,7 @@ impl ChatList {
             .aria_label(described(chat, is_muted, &words))
             .aria_selected(state.is_selected(&chat.key))
             .test_support()
-            .rounded(layout::CARD_RADIUS)
+            .rounded(layout::ROW_RADIUS)
             .text_color(colors.text)
             .map(|row| match colors.fill {
                 Some(fill) => row.bg(fill),

@@ -32,7 +32,7 @@ pub fn permission_note(state: &State, words: &Words, cx: &App) -> Option<Div> {
     let open = app::has_notification_settings(cx).then(|| {
         Button::new("open-system-settings")
             .plain(cx)
-            .label(words.get(open))
+            .label(words.asking(open, cx))
             .on_click(|_, _, cx| app::open_notification_settings(cx))
     });
     Some(explained(icon, color, title, told, open, words, cx))

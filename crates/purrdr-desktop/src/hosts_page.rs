@@ -138,7 +138,11 @@ impl HostsPage {
                 .plain(cx)
                 .h(layout::CONTROL_SIZE)
                 .label(words.asking(Text::RemoveEllipsis, cx))
-                .accessibility_label(words.about(Text::RemoveHostEllipsis, &host.name))
+                .accessibility_label(
+                    words
+                        .asking(Text::RemoveHostEllipsis, cx)
+                        .replace("{name}", &host.name),
+                )
                 .disabled(removing)
                 .on_click({
                     let words = *words;

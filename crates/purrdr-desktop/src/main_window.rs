@@ -380,7 +380,7 @@ fn switch(in_terminal: bool, needs_you: bool, words: &Words, cx: &App) -> Button
             })
     } else {
         Button::new("show-terminal")
-            .icon(MoreIcons::Terminal)
+            .icon(MoreIcons::SquareTerminal)
             .label(words.get(Text::Terminal))
     };
     tool_button(button, cx)

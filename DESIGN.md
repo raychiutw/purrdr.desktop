@@ -164,13 +164,14 @@
 | macOS 14、15 | 側欄用同一個系統材質;按鈕由程式畫,和其他版本相同 |
 | Intel Mac | 最高到 macOS 26,照所用的版本,不另外做一套 |
 | 減少透明度、視窗不在最前面 | 側欄改成不透明的 `surface-list` |
-| 增加對比 | 色票的高對比值,按鈕與區段加邊框 |
+| 增加對比 | 色票的高對比值,按鈕、區段與 Agent 的泡泡加邊框 |
 
-共用元件(各系統的差別都在元件裡,畫面不必自己判斷):
+共用元件。各系統的差別集中在這些元件與 `system.rs` 的 `Habits`:
 
 | 元件 | 位置 |
 |---|---|
 | 一般按鈕、主要按鈕 | `controls.rs` 的 `ButtonLook`(`plain`、`main`) |
+| 清單每一列的動作(macOS 是一般按鈕,其他是文字) | `controls.rs` 的 `row_button` |
 | 工具列的一組按鈕、有字的按鈕 | `controls.rs` 的 `tool_group`、`tool_button` |
 | 開關、核取方塊 | `controls.rs` 的 `Switch`、`CheckBox` |
 | 選單、彈出式按鈕、右鍵選單 | `menu.rs` 的 `Menu`、`opens_menu`、`pop_up_button`、`has_context_menu` |

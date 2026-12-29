@@ -14,13 +14,13 @@ use purrdr_desktop_core::{
     Text, Token,
 };
 
-use crate::controls::{ButtonLook as _, tool_group};
+use crate::controls::{ButtonLook as _, row_button, tool_group};
 use crate::host_status::{help, method, told};
 use crate::keys::{MoveDown, MoveUp};
 use crate::menu::{Choice, Menu, opens_menu};
 use crate::parts::{
     Words, ask_to_remove, bordered_card, card, heading, left_on_host, note, paragraph, set_apart,
-    text_button, title_bar_button, try_again, warning,
+    title_bar_button, try_again, warning,
 };
 use crate::system::habits;
 use crate::{app, backup, layout, theme};
@@ -326,18 +326,14 @@ impl Row<'_> {
 
     fn use_it(&self, name: &str, is_usable: bool, cx: &App) -> Button {
         let (host, method) = (self.host.id.clone(), self.method().id.clone());
-        text_button(
-            self.id("use-connection"),
-            theme::color(Token::AccentText, cx),
-            cx,
-        )
-        .flex_none()
-        .label(self.words.get(Text::UseMethod))
-        .accessibility_label(self.words.about(Text::UseNamedMethod, name))
-        .disabled(!is_usable)
-        .on_click(move |_, _, cx| {
-            app::apply_later(Action::UseConnection(host.clone(), method.clone()), cx);
-        })
+        row_button(self.id("use-connection"), cx)
+            .flex_none()
+            .label(self.words.get(Text::UseMethod))
+            .accessibility_label(self.words.about(Text::UseNamedMethod, name))
+            .disabled(!is_usable)
+            .on_click(move |_, _, cx| {
+                app::apply_later(Action::UseConnection(host.clone(), method.clone()), cx);
+            })
     }
 
     fn menu(

@@ -327,6 +327,8 @@ impl Render for SettingsWindow {
                 theme::color(Token::Page, cx)
             })
             .child(Self::categories(&state, &words, window, cx))
+            .child(over_the_top(title_bar(close, cx).window_controls(false)))
+            .child(Self::title(&state, &words, cx))
             .child(
                 v_flex()
                     .flex_1()
@@ -356,8 +358,6 @@ impl Render for SettingsWindow {
                             }),
                     ),
             )
-            .child(over_the_top(title_bar(close, cx).window_controls(false)))
-            .child(Self::title(&state, &words, cx))
     }
 }
 

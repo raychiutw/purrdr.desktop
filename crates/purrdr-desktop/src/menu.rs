@@ -13,7 +13,7 @@ use gpui_kit::{
 
 use purrdr_desktop_core::Token;
 
-use crate::controls::ButtonLook as _;
+use crate::controls::{ButtonLook as _, edged};
 use crate::system::habits;
 use crate::system_panels::{MenuLine, MenuPlace, panels};
 use crate::{layout, theme};
@@ -263,13 +263,16 @@ pub fn pop_up_button(
     let arrows = Icon::new(IconName::ChevronsUpDown).size(layout::POP_UP_ARROWS);
     let button = button.ghost().h(layout::POP_UP_HEIGHT).px(px(0.)).child(
         h_flex().gap(layout::POP_UP_GAP).child(shown).child(
-            h_flex()
-                .flex_none()
-                .justify_center()
-                .size(layout::POP_UP_CIRCLE)
-                .rounded_full()
-                .bg(theme::color(Token::PressedWash, cx))
-                .child(arrows),
+            edged(
+                h_flex()
+                    .flex_none()
+                    .justify_center()
+                    .size(layout::POP_UP_CIRCLE)
+                    .rounded_full()
+                    .bg(theme::color(Token::PressedWash, cx)),
+                cx,
+            )
+            .child(arrows),
         ),
     );
     opens_system_menu(button, menu, |bounds| MenuPlace {

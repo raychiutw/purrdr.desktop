@@ -51,10 +51,11 @@ pub fn refresh(choice: AppearanceChoice, cx: &mut App) {
         ThemeMode::Light
     };
     Theme::change(mode, None, cx);
+    let card_radius = habits(cx).card_radius;
     Theme::update(cx, |theme| {
         theme.font_size = layout::BASE_TEXT;
         theme.radius = layout::CONTROL_RADIUS;
-        theme.radius_lg = layout::CARD_RADIUS;
+        theme.radius_lg = card_radius;
         paint(&mut theme.colors, palette);
         if mac_look {
             paint_mac(&mut theme.colors, palette);

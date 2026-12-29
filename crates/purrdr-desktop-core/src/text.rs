@@ -321,7 +321,7 @@ texts! {
     }
     OpenMacSettings {
         en: "Open System Settings…",
-        zh_hant: "打開「系統設定」⋯",
+        zh_hant: "打開「系統設定」…",
     }
     OpenWindowsSettings {
         en: "Open Windows Settings",

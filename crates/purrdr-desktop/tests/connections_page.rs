@@ -7,7 +7,7 @@ use gpui_kit::{AnyWindowHandle, TestAppContext, px};
 use purrdr_desktop::System;
 use purrdr_desktop_core::Connections;
 use purrdr_desktop_testing::{Certificate, Computer};
-use support::{Screen, add_host};
+use support::{Notices, Screen, add_host};
 
 const HOME: &str = "HTTPS · 192.0.2.20:47821";
 const AWAY: &str = "HTTPS · studio.example";
@@ -136,6 +136,19 @@ fn every_method_is_listed_and_another_one_can_be_used(cx: &mut TestAppContext) {
     assert!(screen.shows(settings, "Connections for Studio Mac: HTTPS, 4 in total"));
 }
 
+#[gpui_kit::test]
+fn a_mac_uses_a_plain_button_to_switch(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_with(identified(), System::Mac, Notices::default(), cx);
+    add_host(&mut screen, "Studio Mac");
+    let settings = open_connections(&mut screen);
+    let studio = screen.computer.host.clone();
+    studio.answers_at("https://studio.example", Certificate::Trusted);
+    add_over_https(&mut screen, "studio.example");
+    let other = connections(&screen).all()[1].id.as_str().to_owned();
+    let id = format!("use-connection-{other}");
+    assert!(screen.looks_the_same(settings, &id, "add-connection"));
+}
+
 fn goes_back_from_the_title_bar(system: System, cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(system, cx);
     add_host(&mut screen, "Studio Mac");
@@ -146,6 +159,18 @@ fn goes_back_from_the_title_bar(system: System, cx: &mut TestAppContext) {
     assert!(back.bounds().bottom() <= px(50.), "{:?}", back.bounds());
     assert!(name.left() > back.bounds().right());
     assert!(name.bottom() <= px(50.));
+    let reached = |screen: &mut Screen, id: &'static str| {
+        (0..40).find(|_| {
+            screen.step(settings, |window, _| window.activate_window());
+            screen.press("tab");
+            screen.find(settings, id).focused() == Some(true)
+        })
+    };
+    assert!(reached(&mut screen, "category-about").is_some());
+    let back = reached(&mut screen, "leave-connections");
+    let rest = reached(&mut screen, "add-connection");
+    assert!(back.is_some() && back < Some(3), "{back:?}");
+    assert!(rest < Some(3), "{rest:?}");
     screen.click(settings, "leave-connections");
     assert!(screen.shows(settings, "Connections for Studio Mac: Relay Service"));
 }

@@ -2,6 +2,7 @@ mod support;
 
 use gpui_kit::{AnyWindowHandle, ElementId, TestAppContext, px};
 use purrdr_desktop::{DisplayNeeds, System};
+use purrdr_desktop_testing::{FakeChat, FakeMessage};
 use support::{Screen, add_host};
 
 const LESS_TRANSPARENCY: DisplayNeeds = DisplayNeeds {
@@ -121,6 +122,22 @@ fn other_systems_keep_their_tool_bar_together(cx: &mut TestAppContext) {
     let (_, add_end) = sides(&mut screen, "add-host-from-sidebar");
     let (toggle_start, _) = sides(&mut screen, "toggle-sidebar");
     assert_eq!(add_end, toggle_start);
+}
+
+#[gpui_kit::test]
+fn more_contrast_draws_an_edge_around_what_the_agent_says(cx: &mut TestAppContext) {
+    let mut screen = open(System::Mac, cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    host.writes("t1", [FakeMessage::agent("a1", "Hello")]);
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    screen.settle();
+    screen.click_label(main, "Refund retries, Idle, Studio Mac · payments");
+    let said = screen.look_up("Claude Code: Hello");
+    let said = said.path().last().expect("元件有識別碼").clone();
+    assert!(!screen.has_edge(main, said.clone()));
+    screen.needs(main, MORE_CONTRAST);
+    assert!(screen.has_edge(main, said));
 }
 
 #[gpui_kit::test]

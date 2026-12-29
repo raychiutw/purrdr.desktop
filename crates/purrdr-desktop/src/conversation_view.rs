@@ -23,7 +23,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::composer::Composer;
-use crate::controls::ButtonLook as _;
+use crate::controls::{ButtonLook as _, edged};
 use crate::host_status::told;
 use crate::outgoing_view::outgoing;
 use crate::parts::{
@@ -562,6 +562,13 @@ fn bubble(
         .rounded(layout::BUBBLE_RADIUS)
         .bg(theme::color(fill, cx))
         .text_color(theme::color(text, cx))
+        .map(|shown| {
+            if fill == Token::BubbleAgent {
+                edged(shown, cx)
+            } else {
+                shown
+            }
+        })
 }
 
 fn card(

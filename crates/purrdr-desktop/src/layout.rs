@@ -73,7 +73,14 @@ pub const TERMINAL_BAR_HEIGHT: Pixels = px(44.);
 
 pub const PAGE_INSET: Pixels = px(24.);
 pub const CARD_INSET: Pixels = px(14.);
+pub const ROW_RADIUS: Pixels = px(10.);
 pub const CARD_RADIUS: Pixels = px(10.);
+pub const MAC_CARD_RADIUS: Pixels = px(12.);
+pub const COMPOSER_RADIUS: Pixels = px(20.);
+pub const MAC_COMPOSER_RADIUS: Pixels = px(21.);
+pub const TITLE_BAR_HEIGHT: Pixels = px(50.);
+pub const MAC_TITLE_BAR_HEIGHT: Pixels = px(52.);
+pub const CHECK_BOX_LINES: f32 = 1.25;
 pub const KIND_INSET: Pixels = px(27.);
 pub const DISABLED_ICON: f32 = 0.5;
 pub const CONTROL_RADIUS: Pixels = px(6.);
