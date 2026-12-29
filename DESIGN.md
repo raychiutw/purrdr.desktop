@@ -6,7 +6,7 @@
 
 這份文件寫的是程式現在的樣子,還沒實作的會註明由哪一張票完成:
 
-- [新版提示、新增聊天與列表管理](docs/design/prototype/updates-and-chats/README.md):#89–#92、#173、#175、#183
+- [新版提示、新增聊天與列表管理](docs/design/prototype/updates-and-chats/README.md):#89、#91、#92、#173、#175、#183
 - [輸入與對話內容](docs/design/prototype/input/README.md):#99–#111、#170、#174、#181
 - [聊天面板與 Git 變更](docs/design/prototype/chat-panel/README.md):#114–#119
 - [主機管理、核准新裝置與用量](docs/design/prototype/hosts/README.md):#122–#131
@@ -158,7 +158,7 @@
 | 工具列按鈕的底 | GPUI 畫膠囊形的底與細邊。系統玻璃要在 macOS 26 以上實機確認點擊、焦點與拖動視窗都正常才能接,還沒確認,所以不接 |
 | 搜尋欄 | 膠囊形 |
 | 右鍵與彈出選單 | 系統選單(`NSMenu`),不放圖示。第二行說明用 `NSMenuItem.subtitle`;macOS 14.4 以前沒有,用兩行的標題代替 |
-| 確認對話框 | 系統的提示(`NSAlert`),附在視窗上。破壞性的那一顆不能用 Return 按下;Esc 是取消。只告知一件事的只有「好」(英文 OK),Return 與 Esc 都能關。放在視窗裡的說明不是對話框,仍然寫「知道了」。有欄位的用附在視窗上的 sheet;還沒有這種畫面,由第一張需要的票加上 |
+| 確認對話框 | 系統的提示(`NSAlert`),附在視窗上。破壞性的那一顆不能用 Return 按下;Esc 是取消。只告知一件事的只有「好」(英文 OK),Return 與 Esc 都能關。放在視窗裡的說明不是對話框,仍然寫「知道了」。要填寫或挑選的(重新命名 Tab、選資料夾)照定案圖放在視窗裡,三種系統相同 |
 | 下拉選單 | 彈出式按鈕:文字加小圓鈕 |
 | 開關、核取方塊 | 較寬的膠囊形圓鈕、灰底的方塊,顏色照色票 |
 | 設定視窗 | 內容底是 `surface-chat`,區段是 `surface-raised`;縮小與放大按鈕顯示成停用 |
@@ -311,9 +311,18 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 「編輯」選單:復原、重做、剪下、拷貝、貼上、全選,作用在有鍵盤焦點的輸入框、對話或終端機;終端機只有拷貝與貼上。不能用的停用。
 - 「輔助說明」選單:使用說明(README)、回報問題(GitHub 的 issues);Windows、Linux 多一項「檢查更新」,macOS 的在 Purrdr 選單。只有 macOS 有「編輯」選單。
 - macOS 的「顯示方式」選單:側邊欄、顯示主機、排序方式、全螢幕。Windows、Linux 的「排序方式」「顯示主機」在選單鈕裡。還沒有主機時停用。
-- 「聊天」選單:搜尋、下一個、上一個、[下一個需要你的](docs/design/prototype/updates-and-chats/NextNeedsYou.png)、顯示終端機或對話、釘選或取消釘選、靜音或取消靜音、標成未讀。
+- 「聊天」選單:搜尋、下一個、上一個、[下一個需要你的](docs/design/prototype/updates-and-chats/NextNeedsYou.png)、顯示終端機或對話、釘選或取消釘選、靜音或取消靜音、標成未讀,最下面一區是[重新命名 Tab、關閉 Tab](#重新命名與關閉-tab)。Windows、Linux 在選單鈕的「聊天」裡,內容相同;「搜尋聊天」在選單鈕的第一層也有。
 - 「下一個需要你的聊天」照列表的順序(釘選的在前)往下找,到最後回到第一個;篩選主機與搜尋不影響。打開後焦點在輸入框。沒有需要你的聊天時停用。
 - 在終端機時,其餘的 Ctrl、Alt 組合鍵、Tab 與功能鍵(包括 F11)都送到主機;上表的快速鍵仍由 Purrdr 處理。
+
+## 重新命名與關閉 Tab
+
+原型:[右鍵選單](docs/design/prototype/updates-and-chats/TabContextMenu.png)、[不能用的原因](docs/design/prototype/updates-and-chats/ChatMenuDisabled.png)、[重新命名](docs/design/prototype/updates-and-chats/RenameTab.png)、[關閉](docs/design/prototype/updates-and-chats/CloseTabWorking.png)、[最後一個 Tab](docs/design/prototype/updates-and-chats/CloseTabLast.png)、[結果不明](docs/design/prototype/updates-and-chats/CloseTabUnknown.png)
+
+- 「重新命名 Tab…」「關閉 Tab…」在聊天的右鍵選單與「聊天」選單,沒有快速鍵;Cmd+W 只關閉視窗。只能看、主機服務太舊、離線或 herdr 沒有執行時停用,上面一行寫原因。
+- 重新命名時欄位先填目前的名稱並全選,按 Return 送出、按 Esc 取消。主機不接受時對話框留著,下面寫原因;不確定有沒有改成功時也照實寫,不自動再送。等主機回覆時不能取消。
+- 關閉前向主機讀一次最新的內容,再詢問:寫出哪個 Agent 正在工作或在等回覆、有幾個 Pane;Workspace 的最後一個 Tab 寫明 Workspace 會一併關閉,按鈕寫「關閉 Tab 與 Workspace」。確認後如果會停止的東西比說過的多,再問一次。詢問或改名的視窗開著時,不能再對別的 Tab 改名或關閉。
+- 關閉正開著的聊天後回到沒有選取聊天的畫面。連線在主機回覆前中斷時說明不確定有沒有關閉,Purrdr 不再送一次;重新連線後列表會更新。
 
 ## 新增聊天
 

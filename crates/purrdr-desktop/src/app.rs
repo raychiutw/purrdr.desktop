@@ -688,6 +688,14 @@ pub fn mark_unread(cx: &mut App) {
     on_selected_chat(Action::MarkUnread, cx);
 }
 
+pub fn rename_tab(cx: &mut App) {
+    on_selected_chat(Action::RenameTab, cx);
+}
+
+pub fn close_tab(cx: &mut App) {
+    on_selected_chat(Action::CloseTab, cx);
+}
+
 fn on_selected_chat(action: fn(ChatKey) -> Action, cx: &mut App) {
     let desktop = cx.global::<Shell>().desktop.clone();
     let selected = desktop.read(cx).state().selected_chat();

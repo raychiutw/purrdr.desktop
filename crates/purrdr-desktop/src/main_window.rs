@@ -30,6 +30,7 @@ use crate::new_chat_view::{NewChatView, ask_before_leaving};
 use crate::new_version::{new_version, tell_failure, tell_up_to_date};
 use crate::parts::{Words, labelled, over_the_top, title_bar, title_bar_button};
 use crate::system::{habits, running};
+use crate::tab_change_view::TabChangeView;
 use crate::terminal_view::TerminalView;
 use crate::theme;
 use crate::{folder_view, layout};
@@ -45,6 +46,7 @@ pub struct MainWindow {
     asks_before_leaving: bool,
     guides: bool,
     asks: bool,
+    _tab_change: Entity<TabChangeView>,
     terminal: Entity<TerminalView>,
     in_terminal: bool,
     chat: Option<ChatKey>,
@@ -59,6 +61,7 @@ impl MainWindow {
         let content = cx.new(|cx| AddHost::new(desktop.clone(), window, cx));
         let conversation = cx.new(|cx| ConversationView::new(desktop.clone(), window, cx));
         let new_chat = cx.new(|cx| NewChatView::new(desktop.clone(), window, cx));
+        let tab_change = cx.new(|cx| TabChangeView::new(desktop.clone(), window, cx));
         let terminal = cx.new(|cx| TerminalView::new(desktop.clone(), window, cx));
         let in_terminal = desktop.read(cx).state().terminal().is_some();
         if in_terminal {
@@ -115,6 +118,7 @@ impl MainWindow {
             asks_before_leaving: false,
             guides,
             asks,
+            _tab_change: tab_change,
             terminal,
             in_terminal,
             chat,
@@ -527,6 +531,7 @@ fn filled(
             Opens::Choice { action, is_chosen } => {
                 menu.menu_with_check(name, *is_chosen, action.boxed_clone())
             }
+            Opens::Nothing => menu.item(PopupMenuItem::new(name).disabled(true)),
             Opens::Menu(_) if !item.usable => menu.item(PopupMenuItem::new(name).disabled(true)),
             Opens::Menu(items) => {
                 let items = items.clone();

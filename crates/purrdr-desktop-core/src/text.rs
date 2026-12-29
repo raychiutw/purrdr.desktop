@@ -2351,6 +2351,146 @@ texts! {
         en: "None",
         zh_hant: "沒有",
     }
+    RenameTabEllipsis {
+        en: "Rename Tab…",
+        zh_hant: "重新命名 Tab…",
+    }
+    CloseTabEllipsis {
+        en: "Close Tab…",
+        zh_hant: "關閉 Tab…",
+    }
+    TabsOnlyWatched {
+        en: "This Computer Can Only Watch",
+        zh_hant: "這台電腦只能看，不能操作",
+    }
+    UpdateToChangeTabs {
+        en: "Update the Host Service to Change Tabs",
+        zh_hant: "更新主機服務後才能更改 Tab",
+    }
+    HerdrToChangeTabs {
+        en: "Start herdr on the Host to Change Tabs",
+        zh_hant: "主機上的 herdr 執行後才能更改 Tab",
+    }
+    ReconnectToChangeTabs {
+        en: "Reconnect to the Host to Change Tabs",
+        zh_hant: "重新連線後才能更改 Tab",
+    }
+    CannotChangeTabs {
+        en: "This Tab Can't Be Changed Now",
+        zh_hant: "目前不能更改這個 Tab",
+    }
+    RenameTab {
+        en: "Rename Tab",
+        zh_hant: "重新命名 Tab",
+    }
+    RenameTabTold {
+        en: "The tab in “{workspace}”. herdr on the host will be renamed too.",
+        zh_hant: "「{workspace}」裡的 Tab。主機上的 herdr 也會一起改。",
+    }
+    TabName {
+        en: "Tab Name",
+        zh_hant: "Tab 名稱",
+    }
+    CloseTab {
+        en: "Close Tab",
+        zh_hant: "關閉 Tab",
+    }
+    CloseTabAndWorkspace {
+        en: "Close Tab and Workspace",
+        zh_hant: "關閉 Tab 與 Workspace",
+    }
+    CloseThisTab {
+        en: "Close Tab “{name}”?",
+        zh_hant: "要關閉 Tab「{name}」嗎？",
+    }
+    AgentIsWorking {
+        en: "{agent} is working.",
+        zh_hant: "{agent} 正在工作。",
+    }
+    AgentsAreWorking {
+        en: "{count} agents are working.",
+        zh_hant: "{count} 個 Agent 正在工作。",
+    }
+    AgentIsWaiting {
+        en: "{agent} is waiting for you.",
+        zh_hant: "{agent} 在等你回覆。",
+    }
+    AgentsAreWaiting {
+        en: "{count} agents are waiting for you.",
+        zh_hant: "{count} 個 Agent 在等你回覆。",
+    }
+    NoAgentIsWorking {
+        en: "No agent is working.",
+        zh_hant: "沒有 Agent 在工作。",
+    }
+    OnePane {
+        en: "1 pane",
+        zh_hant: "1 個 Pane",
+    }
+    ManyPanes {
+        en: "{count} panes",
+        zh_hant: "{count} 個 Pane",
+    }
+    TabStops {
+        en: "This tab has {panes}. Everything running in it will stop, including its agents.",
+        zh_hant: "這個 Tab 有 {panes}，裡面執行的所有東西都會停止，包括 Agent。",
+    }
+    TabIsTheLast {
+        en: "This tab has {panes}. It's the last tab in “{workspace}”, so the workspace closes too.",
+        zh_hant: "這個 Tab 有 {panes}，也是「{workspace}」的最後一個 Tab，所以 Workspace 會一併關閉。",
+    }
+    TabIsAlsoTheLast {
+        en: "It's also the last tab in “{workspace}”, so the workspace closes too.",
+        zh_hant: "這也是「{workspace}」的最後一個 Tab，所以 Workspace 會一併關閉。",
+    }
+    HistoryStays {
+        en: "Chat history stays on the host.",
+        zh_hant: "對話紀錄會留在主機上。",
+    }
+    TabMayHaveClosed {
+        en: "The Tab May or May Not Have Closed",
+        zh_hant: "不確定 Tab 有沒有關閉",
+    }
+    TabMayHaveClosedTold {
+        en: "The connection dropped before the host answered. Purrdr won't send it again. The list updates after it reconnects. Check whether the tab is still there, then decide.",
+        zh_hant: "連線在主機回覆前中斷了。Purrdr 不會再送一次。重新連線後會更新列表，請先看 Tab 還在不在，再決定。",
+    }
+    TabNotClosed {
+        en: "The Tab Wasn't Closed",
+        zh_hant: "Tab 沒有關閉",
+    }
+    TabMayBeRenamed {
+        en: "The connection dropped before the host answered, so the tab may already have the new name. Check the list before you try again.",
+        zh_hant: "連線在主機回覆前中斷了，Tab 可能已經改名。請先看列表，再決定要不要重試。",
+    }
+    TabGone {
+        en: "This tab was closed on the host.",
+        zh_hant: "這個 Tab 已經在主機上關閉。",
+    }
+    TabNameNotAllowed {
+        en: "The host doesn't accept this name. Try a shorter one.",
+        zh_hant: "主機不接受這個名稱，請改短一點。",
+    }
+    TabOffline {
+        en: "The host is offline. Try again after it reconnects.",
+        zh_hant: "主機離線。重新連線後再試一次。",
+    }
+    TabReadOnly {
+        en: "This computer can only watch this host.",
+        zh_hant: "這台電腦在這部主機只能看。",
+    }
+    TabHostTooOld {
+        en: "Update the host service on this host first.",
+        zh_hant: "請先更新這部主機上的主機服務。",
+    }
+    TabHerdr {
+        en: "herdr isn't running on the host.",
+        zh_hant: "主機上的 herdr 沒有執行。",
+    }
+    TabUnknown {
+        en: "The host couldn't do this. Try again.",
+        zh_hant: "主機沒有完成。請再試一次。",
+    }
     OnlyWatching {
         en: "Can only watch",
         zh_hant: "只能看",

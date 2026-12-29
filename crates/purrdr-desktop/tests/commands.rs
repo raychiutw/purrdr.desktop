@@ -8,7 +8,7 @@ use purrdr_desktop::{
     Arrangement, COMMANDS, Chats, InFront, Now, Opens, System, View, WindowMenuItem, key_bindings,
     menu_bar as menu_bar_items, window_menu as window_menu_items,
 };
-use purrdr_desktop_core::{Language, Text};
+use purrdr_desktop_core::{Blocked, Language, Text};
 use purrdr_desktop_testing::FakeChat;
 use support::{Screen, add_host, strike};
 
@@ -23,6 +23,7 @@ const NO_CHATS: Chats = Chats {
     selected_is_muted: false,
     can_mark_unread: false,
     in_terminal: None,
+    tabs_blocked: None,
 };
 
 const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
@@ -33,6 +34,7 @@ const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
     selected_is_muted: true,
     can_mark_unread: true,
     in_terminal: Some(true),
+    tabs_blocked: None,
 };
 
 const USUAL: View = View {
@@ -280,7 +282,10 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
         }
         let Some(action) = command.action() else {
             assert!(
-                matches!(name, Text::Services | Text::ShowHost | Text::SortBy),
+                matches!(
+                    name,
+                    Text::Services | Text::ShowHost | Text::SortBy | Text::CannotChangeTabs
+                ),
                 "{name:?}"
             );
             continue;
@@ -325,6 +330,8 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
         "Pin Chat",
         "Mute Chat",
         "Mark as Unread",
+        "Rename Tab…",
+        "Close Tab…",
     ];
     assert_eq!(
         off(NO_CHATS, InFront::Main, true),
@@ -351,6 +358,8 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Unpin Chat",
             "Unmute Chat",
             "Mark as Unread",
+            "Rename Tab…",
+            "Close Tab…",
             "Minimize",
             "Zoom",
         ]
@@ -370,6 +379,8 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Unpin Chat",
             "Unmute Chat",
             "Mark as Unread",
+            "Rename Tab…",
+            "Close Tab…",
             "Minimize",
             "Zoom",
         ]
@@ -392,6 +403,7 @@ fn the_window_menu_knows_what_can_be_done() {
                     let mark = if *is_chosen { "✓ " } else { "" };
                     shown.push(format!("{indent}{mark}{name} = {}", action.name()));
                 }
+                Opens::Nothing => shown.push(format!("{indent}{name}{off}")),
                 Opens::Menu(_) if !item.usable => shown.push(format!("{indent}{name} >{off}")),
                 Opens::Menu(items) => {
                     shown.push(format!("{indent}{name} >"));
@@ -414,14 +426,23 @@ fn the_window_menu_knows_what_can_be_done() {
             "Add Host… = purrdr::AddHost",
             "-",
             "Search Chats = purrdr::SearchChats off",
-            "Next Chat That Needs You = purrdr::NextNeedingYou off",
-            "Show Terminal = purrdr::ToggleTerminal off",
+            "Chat >",
+            "  Search Chats = purrdr::SearchChats off",
+            "  -",
+            "  Next Chat = purrdr::NextChat off",
+            "  Previous Chat = purrdr::PreviousChat off",
+            "  Next Chat That Needs You = purrdr::NextNeedingYou off",
+            "  -",
+            "  Show Terminal = purrdr::ToggleTerminal off",
+            "  -",
+            "  Pin Chat = purrdr::TogglePin off",
+            "  Mute Chat = purrdr::ToggleMute off",
+            "  Mark as Unread = purrdr::MarkUnread off",
+            "  -",
+            "  Rename Tab… = purrdr::RenameTab off",
+            "  Close Tab… = purrdr::CloseTab off",
             "Sort By > off",
             "Show Host > off",
-            "-",
-            "Pin Chat = purrdr::TogglePin off",
-            "Mute Chat = purrdr::ToggleMute off",
-            "Mark as Unread = purrdr::MarkUnread off",
             "-",
             "Enter Full Screen = purrdr::FullScreen",
             "-",
@@ -436,17 +457,36 @@ fn the_window_menu_knows_what_can_be_done() {
         ]
     );
     assert_eq!(
-        shown(PINNED_AND_MUTED_IN_TERMINAL)[3..12],
+        shown(PINNED_AND_MUTED_IN_TERMINAL)[4..19],
         [
-            "Search Chats = purrdr::SearchChats",
-            "Next Chat That Needs You = purrdr::NextNeedingYou",
-            "Show Conversation = purrdr::ToggleTerminal",
-            "Sort By > off",
-            "Show Host > off",
-            "-",
-            "Unpin Chat = purrdr::TogglePin",
-            "Unmute Chat = purrdr::ToggleMute",
-            "Mark as Unread = purrdr::MarkUnread",
+            "Chat >",
+            "  Search Chats = purrdr::SearchChats",
+            "  -",
+            "  Next Chat = purrdr::NextChat",
+            "  Previous Chat = purrdr::PreviousChat",
+            "  Next Chat That Needs You = purrdr::NextNeedingYou",
+            "  -",
+            "  Show Conversation = purrdr::ToggleTerminal",
+            "  -",
+            "  Unpin Chat = purrdr::TogglePin",
+            "  Unmute Chat = purrdr::ToggleMute",
+            "  Mark as Unread = purrdr::MarkUnread",
+            "  -",
+            "  Rename Tab… = purrdr::RenameTab",
+            "  Close Tab… = purrdr::CloseTab",
+        ]
+    );
+    let only_watching = Chats {
+        tabs_blocked: Some(Blocked::ReadOnly),
+        ..PINNED_AND_MUTED_IN_TERMINAL
+    };
+    assert_eq!(
+        shown(only_watching)[16..20],
+        [
+            "  -",
+            "  This Computer Can Only Watch off",
+            "  Rename Tab… = purrdr::RenameTab off",
+            "  Close Tab… = purrdr::CloseTab off",
         ]
     );
 }
@@ -591,6 +631,9 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "Pin Chat = purrdr::TogglePin",
             "Mute Chat = purrdr::ToggleMute",
             "Mark as Unread = purrdr::MarkUnread",
+            "-",
+            "Rename Tab… = purrdr::RenameTab",
+            "Close Tab… = purrdr::CloseTab",
             "# Window",
             "Minimize = purrdr::Minimize",
             "Zoom = purrdr::Zoom",
@@ -615,13 +658,9 @@ fn the_window_menu_offers_what_can_be_done_now(cx: &mut TestAppContext) {
         ("New Chat", false),
         ("Add Host…", true),
         ("Search Chats", false),
-        ("Next Chat That Needs You", false),
-        ("Show Terminal", false),
+        ("Chat", true),
         ("Sort By", false),
         ("Show Host", false),
-        ("Pin Chat", false),
-        ("Mute Chat", false),
-        ("Mark as Unread", false),
         ("Enter Full Screen", true),
         ("Help", true),
         ("Settings", true),
@@ -637,52 +676,64 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     let mut screen = with_a_chat(System::Windows, cx);
     let main = screen.main;
     let works = |screen: &mut Screen| {
-        let items = window_menu(screen).into_iter();
-        let works = items.filter_map(|(name, works)| works.then_some(name));
-        works.skip(2).take(7).collect::<Vec<_>>()
+        screen.click(main, "menu");
+        screen.press("down down down down right");
+        let items = screen.step(main, |window, _| window.find_all_by_role(Role::MenuItem));
+        screen.press("escape");
+        screen.press("escape");
+        let items = items.iter().filter(|item| item.disabled() != Some(true));
+        let names = items.map(|item| item.label().unwrap_or_default().to_owned());
+        names
+            .filter(|name| {
+                name.contains("Chat")
+                    || name.contains("Tab")
+                    || name.contains("Terminal")
+                    || name.contains("Conversation")
+                    || name.contains("Unread")
+            })
+            .collect::<HashSet<_>>()
     };
-    assert_eq!(
-        works(&mut screen),
-        [
-            "Search Chats",
-            "Sort By",
-            "Show Host",
-            "Enter Full Screen",
-            "Help",
-            "Settings",
-            "About Purrdr"
-        ]
-    );
+    let names = |groups: &[&[&str]]| {
+        let names = groups.concat().into_iter();
+        names.map(str::to_owned).collect::<HashSet<_>>()
+    };
+    let always = [
+        "New Chat",
+        "Search Chats",
+        "Chat",
+        "Next Chat",
+        "Previous Chat",
+    ];
+    assert_eq!(works(&mut screen), names(&[&always]));
     screen.click_label(main, CHAT);
-    assert_eq!(
-        works(&mut screen),
-        [
-            "Search Chats",
-            "Show Terminal",
-            "Sort By",
-            "Show Host",
-            "Pin Chat",
-            "Mute Chat",
-            "Mark as Unread"
-        ]
+    let with_a_chat = [
+        "Show Terminal",
+        "Pin Chat",
+        "Mute Chat",
+        "Mark as Unread",
+        "Rename Tab…",
+        "Close Tab…",
+    ];
+    assert_eq!(works(&mut screen), names(&[&always, &with_a_chat]));
+    let (pin, mute) = (
+        "down down down down enter",
+        "down down down down down enter",
     );
-    screen.click(main, "menu");
-    screen.click_label(main, "Pin Chat");
-    screen.click(main, "menu");
-    screen.click_label(main, "Mute Chat");
+    for keys in [pin, mute] {
+        screen.click(main, "menu");
+        screen.press("down down down down right");
+        screen.press(keys);
+    }
     screen.click(main, "show-terminal");
-    assert_eq!(
-        works(&mut screen),
-        [
-            "Search Chats",
-            "Show Conversation",
-            "Sort By",
-            "Show Host",
-            "Unpin Chat",
-            "Unmute Chat",
-            "Mark as Unread"
-        ]
-    );
+    let in_the_terminal = [
+        "Show Conversation",
+        "Unpin Chat",
+        "Unmute Chat",
+        "Mark as Unread",
+        "Rename Tab…",
+        "Close Tab…",
+    ];
+    assert_eq!(works(&mut screen), names(&[&always, &in_the_terminal]));
 }
 
 #[gpui_kit::test]
@@ -697,7 +748,8 @@ fn a_chat_can_be_muted_with_the_keyboard(cx: &mut TestAppContext) {
         }
     }
     strike(&mut screen, "enter");
-    screen.press("down down down down down down down down enter");
+    screen.press("down down down down right");
+    screen.press("down down down down down enter");
     assert!(screen.shows(main, "Refund retries, Idle, Muted, Studio Mac"));
 }
 

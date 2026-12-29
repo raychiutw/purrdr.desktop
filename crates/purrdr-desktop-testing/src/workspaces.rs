@@ -23,6 +23,12 @@ pub(crate) struct Built {
     alone: Vec<String>,
     offers: HashMap<String, Value>,
     lacks: Vec<&'static str>,
+    beside: Vec<Beside>,
+}
+
+struct Beside {
+    tab: String,
+    agent: Option<(&'static str, &'static str)>,
 }
 
 const LAUNCH_FEATURES: [&str; 2] = ["agent_launch_options", "launch_permission_modes"];
@@ -42,6 +48,33 @@ impl FakeHost {
     pub fn has_folders(&self, inside: &str, names: impl IntoIterator<Item = &'static str>) {
         let names = names.into_iter().map(str::to_owned).collect();
         self.records().built.folders.insert(inside.into(), names);
+    }
+
+    pub fn has_a_terminal_beside(&self, tab: &str) {
+        self.adds_beside(tab, None);
+    }
+
+    pub fn has_an_agent_beside(&self, tab: &str, agent: &'static str, status: &'static str) {
+        self.adds_beside(tab, Some((agent, status)));
+    }
+
+    pub fn starts_working_beside(&self, tab: &str) {
+        let mut records = self.records();
+        let beside = records.built.beside.iter_mut();
+        for (_, status) in beside
+            .filter(|kept| kept.tab == tab)
+            .filter_map(|kept| kept.agent.as_mut())
+        {
+            *status = "working";
+        }
+        drop(records);
+        self.tells_what_changed();
+    }
+
+    fn adds_beside(&self, tab: &str, agent: Option<(&'static str, &'static str)>) {
+        let tab = tab.to_owned();
+        self.records().built.beside.push(Beside { tab, agent });
+        self.tells_what_changed();
     }
 
     pub fn shortens_folders(&self) {
@@ -122,7 +155,12 @@ impl FakeHost {
         drop(records);
         if matches!(
             kind,
-            "tab.create" | "workspace.create" | "agent.start" | "tab.close" | "workspace.close"
+            "tab.create"
+                | "workspace.create"
+                | "agent.start"
+                | "tab.rename"
+                | "tab.close"
+                | "workspace.close"
         ) {
             self.tells_what_changed();
         }
@@ -210,8 +248,21 @@ impl Records {
                 self.built.starts.insert(key, answer.clone());
                 answer
             }
+            "tab.rename" => {
+                let mut chats = self.chats.iter_mut();
+                let Some(chat) = chats.find(|chat| asked["tab_id"] == *chat.tab) else {
+                    return Some(herdr_error("tab_not_found"));
+                };
+                chat.name = asked["label"].as_str()?.into();
+                json!({"type": "tab.rename.result"})
+            }
             "tab.close" => {
                 let tab = asked["tab_id"].as_str()?;
+                let mut tabs = self.built.tabs.iter().map(|(kept, _)| kept);
+                let is_built = tabs.any(|kept| kept == tab);
+                if !is_built && self.chats.iter().all(|chat| chat.tab != tab) {
+                    return Some(herdr_error("tab_not_found"));
+                }
                 self.built.tabs.retain(|(kept, _)| kept != tab);
                 self.chats.retain(|chat| chat.tab != tab);
                 self.built.closed.push(tab.into());
@@ -334,7 +385,22 @@ pub(crate) fn agents(records: &Records) -> Value {
             "cwd": folder(workspace), "agent_status": "unknown",
         })
     });
-    let panes: Vec<Value> = panes.chain(shells).collect();
+    let beside = records.built.beside.iter().enumerate();
+    let beside = beside.filter_map(|(place, beside)| {
+        let mut chats = chats.iter();
+        let chat = chats.find(|chat| chat.tab == beside.tab)?;
+        let mut pane = json!({
+            "pane_id": format!("beside-{place}"), "terminal_id": format!("beside-{place}-terminal"),
+            "workspace_id": chat.workspace, "tab_id": chat.tab, "focused": false,
+            "agent_status": "unknown",
+        });
+        if let Some((agent, status)) = beside.agent {
+            pane["agent"] = agent.into();
+            pane["agent_status"] = status.into();
+        }
+        Some(pane)
+    });
+    let panes: Vec<Value> = panes.chain(shells).chain(beside).collect();
     let agents: Vec<Value> = chats
         .iter()
         .map(|chat| {

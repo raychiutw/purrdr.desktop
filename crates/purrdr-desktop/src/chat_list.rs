@@ -15,6 +15,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::arrangement::{only_one_host, sort_and_filter};
+use crate::commands::why_tabs_stay;
 use crate::controls::capsule;
 use crate::host_status::told;
 use crate::keys::{ChatDown, ChatUp, OpenChat};
@@ -184,6 +185,10 @@ impl ChatList {
         });
         let mute = words.get(if is_muted { Text::Unmute } else { Text::Mute });
         let mark = words.get(Text::MarkUnread);
+        let blocked = state.tabs_blocked(&chat.key);
+        let why = blocked.map(|blocked| words.get(why_tabs_stay(blocked)));
+        let rename = words.asking(Text::RenameTabEllipsis, cx);
+        let close = words.asking(Text::CloseTabEllipsis, cx);
         let hover = theme::color(Token::PressedWash, cx);
         let shown = shown
             .id(ElementId::Name(chat.key.to_string().into()))
@@ -200,7 +205,8 @@ impl ChatList {
             .on_click(move |_, _, cx| app::open_to_write(Action::OpenChat(opened.clone()), cx));
         let menu = move |_: &mut Window, _: &mut App| {
             let (pinned, muted, unread) = (turned.clone(), turned.clone(), turned.clone());
-            Menu::new()
+            let (renamed, closed) = (turned.clone(), turned.clone());
+            let menu = Menu::new()
                 .choice(Choice::new(pin).on_choose(move |_, cx| {
                     app::apply_later(Action::TogglePin(pinned.clone()), cx);
                 }))
@@ -214,6 +220,26 @@ impl ChatList {
                             app::apply_later(Action::MarkUnread(unread.clone()), cx);
                         }),
                 )
+                .separator();
+            let menu = match why {
+                Some(why) => menu.heading(why),
+                None => menu,
+            };
+            menu.choice(
+                Choice::new(rename.clone())
+                    .disabled(blocked.is_some())
+                    .on_choose(move |_, cx| {
+                        app::apply_later(Action::RenameTab(renamed.clone()), cx);
+                    }),
+            )
+            .separator()
+            .choice(
+                Choice::new(close.clone())
+                    .disabled(blocked.is_some())
+                    .on_choose(move |_, cx| {
+                        app::apply_later(Action::CloseTab(closed.clone()), cx);
+                    }),
+            )
         };
         has_context_menu(shown, menu, cx)
     }

@@ -41,6 +41,7 @@ pub(crate) struct Abilities {
     requests: bool,
     explains: bool,
     reads_screens: bool,
+    pub changes_tabs: bool,
 }
 
 impl Abilities {
@@ -49,6 +50,9 @@ impl Abilities {
             requests: connection.supports(Capability::Approvals),
             explains: connection.supports(Capability::DenyReason),
             reads_screens: connection.supports(Capability::ScreenRequests),
+            changes_tabs: connection.supports(Capability::RenameTab)
+                && connection.supports(Capability::CloseTab)
+                && connection.supports(Capability::Workspaces),
         }
     }
 }

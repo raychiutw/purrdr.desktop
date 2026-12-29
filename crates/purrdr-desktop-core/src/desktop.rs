@@ -29,16 +29,17 @@ use crate::services::{Event, Reporter, StillOnHost};
 use crate::settings::{SavedHost, Settings};
 use crate::settings_file::{self, Keeper, Opened};
 use crate::ssh::destination_in;
+use crate::tab_changes::{TabChanges, ToChangeTab};
 use crate::terminal::{Seat, Target, TerminalPlace};
 use crate::unread::Unread;
 use crate::{
-    AddingHost, AppearanceChoice, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal, CheckFailure,
-    Columns, Composer, ConversationPhase, FolderName, Host, HostId, HostStatus, Language,
-    LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewVersion,
-    Notification, NotificationKind, NotificationPermission, NotificationTag, OutgoingId,
-    PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey, RequestNotice, RowId, Services,
-    SettingsPage, SettingsTrouble, Step, TerminalSize, TerminalStatus, Text, ThisComputer, Typed,
-    Update, Updates, VersionCheck, WindowPlacement,
+    AddingHost, AppearanceChoice, Blocked, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal,
+    CheckFailure, Columns, Composer, ConversationPhase, FolderName, Host, HostId, HostStatus,
+    Language, LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat, NewChatAct,
+    NewVersion, Notification, NotificationKind, NotificationPermission, NotificationTag,
+    OutgoingId, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey, RequestNotice,
+    RowId, Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TerminalSize,
+    TerminalStatus, Text, ThisComputer, Typed, Update, Updates, VersionCheck, WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -108,6 +109,9 @@ pub enum Action {
     TogglePin(ChatKey),
     ToggleMute(ChatKey),
     MarkUnread(ChatKey),
+    RenameTab(ChatKey),
+    CloseTab(ChatKey),
+    OnTab(TabAct),
     OpenChat(ChatKey),
     OpenSelectedChat,
     MoveSelection(Step),
@@ -172,6 +176,7 @@ pub struct State {
     pub shown_host: Option<HostId>,
     new_chat: Option<NewChat>,
     tab_terminal: Option<TabTerminal>,
+    tab_change: Option<TabChange>,
     chats: Vec<Chat>,
     search: Typed,
     pinned: Vec<ChatKey>,
@@ -335,6 +340,18 @@ impl State {
         }
     }
 
+    pub fn tab_change(&self) -> Option<&TabChange> {
+        self.tab_change.as_ref()
+    }
+
+    pub fn tabs_blocked(&self, chat: &ChatKey) -> Option<Blocked> {
+        if self.chat(chat).is_none() {
+            return Some(Blocked::ChatClosed);
+        }
+        let mut hosts = self.hosts.iter();
+        hosts.find(|host| host.id == *chat.host())?.tabs_blocked
+    }
+
     pub fn new_chat(&self) -> Option<&NewChat> {
         self.new_chat.as_ref()
     }
@@ -487,6 +504,7 @@ pub struct Desktop {
     updates: Option<Updates>,
     hosts: Hosts,
     terminal: ChatTerminal,
+    tab_changes: TabChanges,
     requests: Requests,
     notifications: Notifications,
     outboxes: HashMap<ChatKey, Outbox>,
@@ -547,6 +565,7 @@ impl Desktop {
             shown_host: settings.shown_host,
             new_chat: None,
             tab_terminal: None,
+            tab_change: None,
             chats: Vec::new(),
             search: Typed::default(),
             pinned: settings.pinned_chats,
@@ -599,6 +618,7 @@ impl Desktop {
             updates: Some(Updates(updates)),
             hosts,
             terminal: ChatTerminal::default(),
+            tab_changes: TabChanges::default(),
             requests: Requests::default(),
             notifications: Notifications::default(),
             outboxes: HashMap::new(),
@@ -834,6 +854,33 @@ impl Desktop {
                     self.state.unread.mark(chat);
                 }
             }
+            Action::RenameTab(chat) => {
+                if self.state.tabs_blocked(&chat).is_none()
+                    && let Some(known) = self.hosts.chat(&chat)
+                {
+                    self.tab_changes.rename(chat, known);
+                }
+            }
+            Action::CloseTab(chat) => {
+                if self.state.tabs_blocked(&chat).is_none()
+                    && let Some(known) = self.hosts.chat(&chat)
+                {
+                    let look = self.tab_changes.close(chat, known);
+                    self.change_tab(look);
+                }
+            }
+            Action::OnTab(act) => match act {
+                TabAct::Write(name) => self.tab_changes.write(name),
+                TabAct::Dismiss => self.tab_changes.dismiss(),
+                TabAct::Rename => {
+                    let rename = self.tab_changes.send_name();
+                    self.change_tab(rename);
+                }
+                TabAct::Answer { question, closes } => {
+                    let close = self.tab_changes.answer(question, closes);
+                    self.change_tab(close);
+                }
+            },
             Action::OpenChat(chat) => {
                 if !self.hosts.is_closed(&chat) {
                     self.open_chat(chat);
@@ -935,6 +982,7 @@ impl Desktop {
         self.state.this_computer = self.adding.this_computer();
         self.state.looking_for_this_computer = self.adding.is_looking();
         self.keep_new_chat();
+        self.keep_tab_changes();
         self.keep_terminal();
         self.keep_requests();
         self.show_composer();
@@ -988,6 +1036,11 @@ impl Desktop {
             Done::ChatStarted(host, started) => self.new_chats.started(&host, *started),
             Done::NotDiscarded(host, tab) => self.new_chats.close_later(host, tab),
             Done::Discarded => {}
+            Done::TabChanged(changed) => {
+                if let Some(closed) = self.tab_changes.changed(changed) {
+                    self.leave_closed(&closed);
+                }
+            }
             Done::Answered(answered) => {
                 self.requests.answered(answered);
                 self.show_chats();
@@ -1047,6 +1100,42 @@ impl Desktop {
         self.adding.forget(&host.id);
         if self.state.connections_shown.as_ref() == Some(&host.id) {
             self.show_connections(None);
+        }
+    }
+
+    fn change_tab(&mut self, change: Option<ToChangeTab>) {
+        let Some(change) = change else { return };
+        let Some(host) = self.tab_changes.host().cloned() else {
+            return;
+        };
+        match self.hosts.may_change(&host) {
+            Ok(connection) => {
+                let errand = Errand::ChangeTab(change);
+                self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+            Err(blocked) => self.tab_changes.cannot_reach(blocked.into()),
+        }
+    }
+
+    fn keep_tab_changes(&mut self) {
+        self.tab_changes.forget(&self.hosts);
+        if let Some(closed) = self.tab_changes.has_closed(&self.hosts) {
+            self.leave_closed(&closed);
+        }
+        self.state.tab_change = self.tab_changes.shown();
+    }
+
+    fn leave_closed(&mut self, chat: &ChatKey) {
+        if self
+            .state
+            .selected
+            .take_if(|selected| selected == chat)
+            .is_some()
+        {
+            self.state.closed = None;
+            self.state.in_terminal = false;
+            self.state.sidebar_in_front = self.state.starts_with_list();
+            self.read_selected();
         }
     }
 
@@ -1442,6 +1531,7 @@ impl Desktop {
             }
         }
         self.requests.give_up(&host);
+        self.tab_changes.give_up(&host);
         self.show_chats();
     }
 

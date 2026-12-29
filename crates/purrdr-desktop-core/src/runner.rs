@@ -15,6 +15,7 @@ use crate::launch_choices::{ChoicesRead, ToReadChoices};
 use crate::new_chat::{Looked, Started, ToLook, ToStart};
 use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Clock, Event, Reporter};
+use crate::tab_changes::{TabChanged, ToChangeTab};
 use crate::terminal_session::Attachment;
 use crate::watch::ToWatch;
 use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services};
@@ -57,6 +58,7 @@ pub(crate) enum Errand {
     ReadChoices(ToReadChoices),
     StartChat(HostId, Box<ToStart>),
     Discard(HostId, NewTab),
+    ChangeTab(ToChangeTab),
 }
 
 pub(crate) enum Done {
@@ -68,6 +70,7 @@ pub(crate) enum Done {
     ChoicesRead(ChoicesRead),
     ChatStarted(HostId, Box<Started>),
     NotDiscarded(HostId, NewTab),
+    TabChanged(TabChanged),
     Discarded,
 }
 
@@ -192,7 +195,11 @@ impl HostErrand {
 
 impl Errand {
     fn leaves_something(&self) -> bool {
-        matches!(self, Self::StartChat(..) | Self::Discard(..))
+        match self {
+            Self::StartChat(..) | Self::Discard(..) => true,
+            Self::ChangeTab(change) => change.leaves_something(),
+            _ => false,
+        }
     }
 
     async fn run(self, connection: Arc<Connection>) -> Done {
@@ -207,6 +214,7 @@ impl Errand {
             }
             Self::Answer(answer) => Done::Answered(answer.send(&connection).await),
             Self::LookForNewChat(look) => Done::LookedForNewChat(look.run(&connection).await),
+            Self::ChangeTab(change) => Done::TabChanged(change.run(&connection).await),
             Self::ListFolders(list) => Done::FoldersListed(list.run(&connection).await),
             Self::ReadChoices(read) => Done::ChoicesRead(read.run(&connection).await),
             Self::StartChat(host, start) => {

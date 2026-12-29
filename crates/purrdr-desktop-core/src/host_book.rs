@@ -618,9 +618,23 @@ impl Kept {
             service: self.service.clone(),
             troubles: self.backup.troubles(),
             notifications: self.notifications.clone(),
+            tabs_blocked: self.tabs_blocked(),
             instead: self.instead().cloned(),
             chats_known: self.chats.is_some(),
         }
+    }
+
+    fn tabs_blocked(&self) -> Option<Blocked> {
+        let Some(watching) = self.watching() else {
+            return Some(Blocked::Offline);
+        };
+        if watching.read_only {
+            return Some(Blocked::ReadOnly);
+        }
+        if self.abilities.is_some_and(|it| !it.changes_tabs) {
+            return Some(Blocked::HostTooOld);
+        }
+        watching.link.ready().err()
     }
 
     fn instead(&self) -> Option<&ConnectionId> {

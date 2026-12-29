@@ -2,9 +2,10 @@ use std::rc::Rc;
 
 use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 use gpui_kit::{
-    Action, App, KeyBinding, Menu, MenuItem, OsAction, SharedString, SystemMenuType, actions,
+    Action, App, KeyBinding, Menu, MenuItem, NoAction, OsAction, SharedString, SystemMenuType,
+    actions,
 };
-use purrdr_desktop_core::{Action as CoreAction, Content, Language, State, Step, Text};
+use purrdr_desktop_core::{Action as CoreAction, Blocked, Content, Language, State, Step, Text};
 
 use crate::app;
 use crate::arrangement::{Arrangement, ArrangementChoice};
@@ -15,6 +16,7 @@ actions!(
     [
         AddHost,
         CheckForUpdates,
+        CloseTab,
         CloseWindow,
         FullScreen,
         HideOthers,
@@ -30,6 +32,7 @@ actions!(
         OpenSettings,
         PreviousChat,
         Quit,
+        RenameTab,
         ReportProblem,
         SearchChats,
         ShowAll,
@@ -164,6 +167,7 @@ pub struct Chats {
     pub selected_is_muted: bool,
     pub can_mark_unread: bool,
     pub in_terminal: Option<bool>,
+    pub tabs_blocked: Option<Blocked>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -202,6 +206,7 @@ impl Chats {
             can_mark_unread: selected.is_some_and(|chat| state.can_mark_unread(&chat.key)),
             in_terminal: matches!(state.content(), Content::Chat(_))
                 .then(|| state.terminal().is_some()),
+            tabs_blocked: selected.and_then(|chat| state.tabs_blocked(&chat.key)),
         }
     }
 
@@ -211,6 +216,15 @@ impl Chats {
         } else {
             Text::ShowTerminal
         }
+    }
+
+    fn can_change_tab(self) -> bool {
+        self.selected && self.tabs_blocked.is_none()
+    }
+
+    fn tabs_told(self) -> Text {
+        self.tabs_blocked
+            .map_or(Text::CannotChangeTabs, why_tabs_stay)
     }
 
     pub fn pin(self) -> Text {
@@ -227,6 +241,16 @@ impl Chats {
         } else {
             Text::MuteChat
         }
+    }
+}
+
+pub fn why_tabs_stay(blocked: Blocked) -> Text {
+    match blocked {
+        Blocked::ReadOnly => Text::TabsOnlyWatched,
+        Blocked::HostTooOld => Text::UpdateToChangeTabs,
+        Blocked::Herdr => Text::HerdrToChangeTabs,
+        Blocked::Offline => Text::ReconnectToChangeTabs,
+        Blocked::ChatClosed => Text::CannotChangeTabs,
     }
 }
 
@@ -279,6 +303,7 @@ enum Does {
     Edit(fn() -> Box<dyn Action>, OsAction),
     Arrange(fn(&Arrangement, Language) -> Vec<ArrangementChoice>),
     Services,
+    Tell(fn(&Now) -> bool),
 }
 
 const fn run<A: Action + Default>(run: fn(&mut App)) -> Does {
@@ -312,14 +337,21 @@ impl Command {
     pub fn action(&self) -> Option<Box<dyn Action>> {
         match self.does {
             Does::Run { action, .. } | Does::Edit(action, _) => Some(action()),
-            Does::Arrange(_) | Does::Services => None,
+            Does::Arrange(_) | Does::Services | Does::Tell(_) => None,
+        }
+    }
+
+    fn is_shown(&self, now: &Now) -> bool {
+        match self.does {
+            Does::Tell(is_shown) => is_shown(now),
+            _ => true,
         }
     }
 
     pub fn key_bindings(&self, system: System) -> Vec<KeyBinding> {
         match self.does {
             Does::Run { bind, .. } => self.keys.on(system).iter().map(|keys| bind(keys)).collect(),
-            Does::Edit(..) | Does::Arrange(_) | Does::Services => Vec::new(),
+            Does::Edit(..) | Does::Arrange(_) | Does::Services | Does::Tell(_) => Vec::new(),
         }
     }
 
@@ -328,8 +360,10 @@ impl Command {
     }
 
     fn opens(&self, language: Language, now: &Now) -> Option<Opens> {
-        let Does::Arrange(choices) = self.does else {
-            return Some(Opens::Action(self.action()?));
+        let choices = match self.does {
+            Does::Arrange(choices) => choices,
+            Does::Tell(_) => return Some(Opens::Nothing),
+            _ => return Some(Opens::Action(self.action()?)),
         };
         let choices = choices(&now.arrangement, language).into_iter();
         let choices = choices.map(|choice| WindowMenuItem {
@@ -361,6 +395,7 @@ impl Command {
                 let menu = Menu::new(name).items(choices);
                 return MenuItem::submenu(menu.disabled(!(self.can_use)(now)));
             }
+            Does::Tell(_) => (Box::new(NoAction) as Box<dyn Action>, None),
             Does::Services => return MenuItem::os_submenu(name, SystemMenuType::Services),
         };
         MenuItem::Action {
@@ -503,14 +538,14 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: |_| Text::ShowHost,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::View, 1).in_window(1, 4),
+        place: Place::new(TopMenu::View, 1).in_window(1, 3),
         can_use: Now::has_hosts,
         does: Does::Arrange(Arrangement::hosts),
     },
     Command {
         name: |_| Text::SortBy,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::View, 1).in_window(1, 3),
+        place: Place::new(TopMenu::View, 1).in_window(1, 2),
         can_use: Now::has_hosts,
         does: Does::Arrange(Arrangement::sorts),
     },
@@ -545,37 +580,58 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: |_| Text::NextNeedingYou,
         keys: Keys::new(&["shift-cmd-j"], &["ctrl-shift-j"]),
-        place: Place::new(TopMenu::Chat, 1).in_window(1, 1),
+        place: Place::new(TopMenu::Chat, 1),
         can_use: |now| now.in_main() && now.chats.any_needs_you,
         does: run::<NextNeedingYou>(app::open_next_needing_you),
     },
     Command {
         name: |now| now.chats.terminal(),
         keys: Keys::new(&["ctrl-cmd-t"], &["ctrl-shift-t"]),
-        place: Place::new(TopMenu::Chat, 2).in_window(1, 2),
+        place: Place::new(TopMenu::Chat, 2),
         can_use: |now| now.in_main() && now.chats.in_terminal.is_some(),
         does: run::<ToggleTerminal>(|cx| app::in_main(cx, |_, cx| app::toggle_terminal(cx))),
     },
     Command {
         name: |now| now.chats.pin(),
         keys: Keys::NONE,
-        place: Place::new(TopMenu::Chat, 3).in_window(2, 0),
+        place: Place::new(TopMenu::Chat, 3),
         can_use: |now| now.in_main() && now.chats.selected,
         does: run::<TogglePin>(|cx| app::in_main(cx, |_, cx| app::toggle_pin(cx))),
     },
     Command {
         name: |now| now.chats.mute(),
         keys: Keys::NONE,
-        place: Place::new(TopMenu::Chat, 3).in_window(2, 1),
+        place: Place::new(TopMenu::Chat, 3),
         can_use: |now| now.in_main() && now.chats.selected,
         does: run::<ToggleMute>(|cx| app::in_main(cx, |_, cx| app::toggle_mute(cx))),
     },
     Command {
         name: |_| Text::MarkUnread,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::Chat, 3).in_window(2, 2),
+        place: Place::new(TopMenu::Chat, 3),
         can_use: |now| now.in_main() && now.chats.can_mark_unread,
         does: run::<MarkUnread>(|cx| app::in_main(cx, |_, cx| app::mark_unread(cx))),
+    },
+    Command {
+        name: |now| now.chats.tabs_told(),
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 4),
+        can_use: |_| false,
+        does: Does::Tell(|now| now.chats.tabs_blocked.is_some()),
+    },
+    Command {
+        name: |_| Text::RenameTabEllipsis,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 4),
+        can_use: |now| now.in_main() && now.chats.can_change_tab(),
+        does: run::<RenameTab>(|cx| app::in_main(cx, |_, cx| app::rename_tab(cx))),
+    },
+    Command {
+        name: |_| Text::CloseTabEllipsis,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 4),
+        can_use: |now| now.in_main() && now.chats.can_change_tab(),
+        does: run::<CloseTab>(|cx| app::in_main(cx, |_, cx| app::close_tab(cx))),
     },
     Command {
         name: |_| Text::Minimize,
@@ -625,7 +681,8 @@ pub fn menu_bar(language: Language, now: &Now) -> Vec<Menu> {
     let menus = TopMenu::ALL.into_iter().map(|menu| {
         let mut items = Vec::new();
         let mut group = None;
-        for command in COMMANDS.iter().filter(|command| command.place.menu == menu) {
+        let commands = COMMANDS.iter().filter(|command| command.place.menu == menu);
+        for command in commands.filter(|command| command.is_shown(now)) {
             let last = group.replace(command.place.group);
             if last.is_some_and(|last| last != command.place.group) {
                 items.push(MenuItem::separator());
@@ -637,6 +694,7 @@ pub fn menu_bar(language: Language, now: &Now) -> Vec<Menu> {
     menus.collect()
 }
 
+const CHAT_IN_WINDOW: (u8, u8) = (1, 1);
 const HELP_IN_WINDOW: (u8, u8) = (4, 0);
 
 pub enum Opens {
@@ -646,6 +704,7 @@ pub enum Opens {
         is_chosen: bool,
     },
     Menu(Rc<[WindowMenuItem]>),
+    Nothing,
 }
 
 pub struct WindowMenuItem {
@@ -657,21 +716,31 @@ pub struct WindowMenuItem {
 
 pub fn window_menu(language: Language, now: &Now) -> Rc<[WindowMenuItem]> {
     let mut items = placed(language, now, |place| place.in_window);
-    let help = in_order(placed(language, now, |place| place.in_window_help));
-    let help = WindowMenuItem {
-        name: Text::HelpMenu.in_language(language).into(),
-        opens: Opens::Menu(help),
-        usable: true,
-        starts_group: false,
-    };
-    items.push((HELP_IN_WINDOW, help));
+    let chat = placed(language, now, |place| {
+        (place.menu == TopMenu::Chat).then_some((place.group, 0))
+    });
+    let help = placed(language, now, |place| place.in_window_help);
+    let menus = [
+        (CHAT_IN_WINDOW, TopMenu::Chat, chat),
+        (HELP_IN_WINDOW, TopMenu::Help, help),
+    ];
+    items.extend(menus.map(|(place, menu, inside)| {
+        let menu = WindowMenuItem {
+            name: menu.name(language).into(),
+            opens: Opens::Menu(in_order(inside)),
+            usable: true,
+            starts_group: false,
+        };
+        (place, menu)
+    }));
     in_order(items)
 }
 
 type Placed = ((u8, u8), WindowMenuItem);
 
 fn placed(language: Language, now: &Now, find: fn(&Place) -> Option<(u8, u8)>) -> Vec<Placed> {
-    let items = COMMANDS.iter().filter_map(|command| {
+    let items = COMMANDS.iter().filter(|command| command.is_shown(now));
+    let items = items.filter_map(|command| {
         let item = WindowMenuItem {
             name: command.written(language, now),
             opens: command.opens(language, now)?,
