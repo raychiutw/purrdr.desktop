@@ -139,6 +139,7 @@ pub(crate) enum Event {
     Watched(HostId, u64, Instant, News),
     Removed(SignInKey, Result<StillOnHost, SecretStoreFailed>),
     SettingsWritten,
+    DayPassed,
     VersionChecked(Result<Option<NewVersion>, CheckFailure>),
     Terminal(u64, TerminalNews),
     Request(RequestNews),

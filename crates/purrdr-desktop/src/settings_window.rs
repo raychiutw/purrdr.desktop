@@ -162,8 +162,24 @@ impl SettingsWindow {
                     },
                 )
             });
-        card(cx)
-            .child(row(name, menu.into_any_element()))
+        let check = notifications_page::switch(
+            "check-every-day",
+            Text::CheckEveryDay,
+            state.checks_every_day,
+            Action::CheckEveryDay,
+            words,
+        );
+        let check = notifications_page::choice(
+            Text::CheckEveryDay,
+            Text::HowCheckingWorks,
+            check,
+            words,
+            cx,
+        );
+        v_flex()
+            .gap(layout::WIDE_GAP)
+            .child(card(cx).child(row(name, menu.into_any_element())))
+            .child(card(cx).p_0().child(check))
             .into_any_element()
     }
 

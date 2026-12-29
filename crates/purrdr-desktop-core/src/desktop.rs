@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::mem::replace;
 use std::ops::{Range, RangeInclusive};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -19,7 +18,7 @@ use crate::hosts::host_name;
 use crate::notifications::Notifications;
 use crate::outbox::Outbox;
 use crate::requests::{ChatPlace, Requests};
-use crate::runner::{Done, Errand, Runner, Work};
+use crate::runner::{Done, Errand, Hold, Runner, Work};
 use crate::secrets::SecretStoreFailed;
 use crate::services::{Event, Reporter, StillOnHost};
 use crate::settings::{SavedHost, Settings};
@@ -27,8 +26,8 @@ use crate::settings_file::{self, Keeper, Opened};
 use crate::ssh::destination_in;
 use crate::terminal::TerminalPlace;
 use crate::{
-    AddingHost, AppearanceChoice, Chat, ChatKey, ChatStatus, ChatTerminal, Columns, Composer,
-    ConversationPhase, Host, HostId, HostStatus, Language, LanguageChoice, LeftOnHost,
+    AddingHost, AppearanceChoice, Chat, ChatKey, ChatStatus, ChatTerminal, CheckFailure, Columns,
+    Composer, ConversationPhase, Host, HostId, HostStatus, Language, LanguageChoice, LeftOnHost,
     LoginItemStatus, LookElsewhere, NewVersion, Notification, NotificationKind,
     NotificationPermission, NotificationTag, OutgoingId, PairingLink, Panes, Place, RequestAct,
     RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step,
@@ -57,6 +56,7 @@ pub enum Action {
     TurnNotificationKind(HostId, NotificationKind, bool),
     ShowInMenuBar(bool),
     LearnAboutTray,
+    CheckEveryDay(bool),
     CheckForNewVersion,
     PutOffNewVersion,
     DismissVersionCheck,
@@ -134,8 +134,10 @@ pub struct State {
     pub menu_bar_icon_hidden: bool,
     pub knows_about_tray: bool,
     pub version: String,
+    pub checks_every_day: bool,
     pub version_check: VersionCheck,
     pub new_version: Option<NewVersion>,
+    put_off_version: Option<String>,
     pub window: Option<WindowPlacement>,
     pub sidebar_width: f32,
     pub settings_page: SettingsPage,
@@ -303,6 +305,8 @@ impl State {
             asked_about_notifications: self.asked_about_notifications,
             menu_bar_icon_hidden: self.menu_bar_icon_hidden,
             knows_about_tray: self.knows_about_tray,
+            daily_check_off: !self.checks_every_day,
+            put_off_version: self.put_off_version.clone(),
             hosts: hosts.shown().iter().map(SavedHost::from).collect(),
             pinned_chats: self.pinned.clone(),
             muted_chats: self.muted.clone(),
@@ -370,6 +374,8 @@ pub struct Desktop {
     outboxes: HashMap<ChatKey, Outbox>,
     adding: Adding,
     reading: Option<ChatKey>,
+    checking: Option<Hold>,
+    until_next_check: Option<Hold>,
 }
 
 impl Desktop {
@@ -397,8 +403,10 @@ impl Desktop {
             menu_bar_icon_hidden: settings.menu_bar_icon_hidden,
             knows_about_tray: settings.knows_about_tray,
             version: services.build.version.to_string(),
+            checks_every_day: !settings.daily_check_off,
             version_check: VersionCheck::default(),
             new_version: None,
+            put_off_version: settings.put_off_version,
             window: settings.window,
             sidebar_width: sidebar_width(settings.sidebar_width.unwrap_or(DEFAULT_SIDEBAR_WIDTH)),
             settings_page: settings.settings_page,
@@ -466,7 +474,10 @@ impl Desktop {
             outboxes: HashMap::new(),
             adding: Adding::default(),
             reading: settings.open_chat,
+            checking: None,
+            until_next_check: None,
         };
+        desktop.check_every_day();
         if let Some(chat) = desktop.reading.clone()
             && let Some(outbox) = desktop.outbox(&chat)
         {
@@ -545,14 +556,20 @@ impl Desktop {
             }
             Action::ShowInMenuBar(on) => self.state.menu_bar_icon_hidden = !on,
             Action::LearnAboutTray => self.state.knows_about_tray = true,
-            Action::CheckForNewVersion => {
-                let was = replace(&mut self.state.version_check, VersionCheck::Checking);
-                if was != VersionCheck::Checking {
-                    self.runner.start(Work::CheckVersion);
+            Action::CheckEveryDay(on) => {
+                if self.state.checks_every_day != on {
+                    self.state.checks_every_day = on;
+                    self.check_every_day();
                 }
             }
+            Action::CheckForNewVersion => {
+                self.state.version_check = VersionCheck::Checking;
+                self.check_version();
+            }
             Action::PutOffNewVersion => {
-                self.state.new_version = None;
+                if let Some(offered) = self.state.new_version.take() {
+                    self.state.put_off_version = Some(offered.version);
+                }
                 self.dismiss_version_check();
             }
             Action::DismissVersionCheck => self.dismiss_version_check(),
@@ -760,17 +777,8 @@ impl Desktop {
     fn take_in(&mut self, event: Event) {
         match event {
             Event::SettingsWritten => {}
-            Event::VersionChecked(Ok(Some(found))) => {
-                self.state.version_check = VersionCheck::Found;
-                self.state.new_version = Some(found);
-            }
-            Event::VersionChecked(Ok(None)) => {
-                self.state.version_check = VersionCheck::UpToDate;
-                self.state.new_version = None;
-            }
-            Event::VersionChecked(Err(failure)) => {
-                self.state.version_check = VersionCheck::Failed(failure);
-            }
+            Event::DayPassed => self.check_every_day(),
+            Event::VersionChecked(checked) => self.version_checked(checked),
             Event::Terminal(number, news) => self.terminal.heard(number, news),
             Event::Request(news) => {
                 self.requests.heard(news);
@@ -865,6 +873,49 @@ impl Desktop {
         self.state.sidebar_in_front = false;
         self.state.guide_behind = false;
         self.look_for_this_computer();
+    }
+
+    fn check_every_day(&mut self) {
+        if !self.state.checks_every_day {
+            self.until_next_check = None;
+            if self.state.version_check != VersionCheck::Checking {
+                self.checking = None;
+            }
+            return;
+        }
+        let hold = Hold::new();
+        self.runner.start(Work::WaitADay(hold.held()));
+        self.until_next_check = Some(hold);
+        self.check_version();
+    }
+
+    fn check_version(&mut self) {
+        if self.checking.is_none() {
+            let hold = Hold::new();
+            self.runner.start(Work::CheckVersion(hold.held()));
+            self.checking = Some(hold);
+        }
+    }
+
+    fn version_checked(&mut self, checked: Result<Option<NewVersion>, CheckFailure>) {
+        if self.checking.take().is_none() {
+            return;
+        }
+        let was_asked = self.state.version_check == VersionCheck::Checking;
+        if was_asked {
+            self.state.version_check = match &checked {
+                Ok(Some(_)) => VersionCheck::Found,
+                Ok(None) => VersionCheck::UpToDate,
+                Err(failure) => VersionCheck::Failed(*failure),
+            };
+        }
+        if let Ok(found) = checked {
+            let shown = self.state.new_version.take();
+            let put_off = self.state.put_off_version.as_ref();
+            self.state.new_version = found.filter(|found| {
+                was_asked || put_off != Some(&found.version) || shown.as_ref() == Some(found)
+            });
+        }
     }
 
     fn dismiss_version_check(&mut self) {

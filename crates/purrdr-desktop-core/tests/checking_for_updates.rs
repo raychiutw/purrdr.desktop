@@ -134,7 +134,7 @@ fn a_regular_version_is_found_behind_many_test_versions() {
     assert_eq!(offered(&running), Some("0.3.0"));
     let page =
         |number| format!("/repos/raychiutw/purrdr.desktop/releases?per_page=100&page={number}");
-    assert_eq!(running.computer.github.asked(), [1, 2, 3].map(page));
+    assert_eq!(running.computer.github.asked()[1..], [1, 2, 3].map(page));
 }
 
 #[test]
@@ -143,7 +143,7 @@ fn a_long_history_is_not_read_forever() {
     let long_ago = (0..5000).map(|_| FakeRelease::new("0.1.0"));
     running.computer.github.publishes(long_ago);
     assert_eq!(check(&mut running), VersionCheck::UpToDate);
-    assert_eq!(running.computer.github.asked().len(), 10);
+    assert_eq!(running.computer.github.asked()[1..].len(), 10);
 }
 
 #[test]
@@ -177,13 +177,13 @@ fn only_one_check_runs_and_it_does_not_wait_forever() {
     github.is_silent(true);
     assert_eq!(check(&mut running), VersionCheck::Checking);
     assert_eq!(check(&mut running), VersionCheck::Checking);
-    assert_eq!(github.asked().len(), 1);
+    assert_eq!(github.asked().len(), 2);
     running.wait(60);
     let unreachable = VersionCheck::Failed(CheckFailure::Unreachable);
     assert_eq!(running.state().version_check, unreachable);
     github.is_silent(false);
     assert_eq!(check(&mut running), VersionCheck::Found);
-    assert_eq!(github.asked().len(), 2);
+    assert_eq!(github.asked().len(), 3);
 }
 
 #[test]

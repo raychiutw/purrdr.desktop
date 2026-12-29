@@ -3,7 +3,7 @@ mod support;
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 use purrdr_desktop_core::{AppearanceChoice, Language, LanguageChoice};
-use support::Screen;
+use support::{Screen, strike};
 
 const SETTINGS: &str = if cfg!(target_os = "macos") {
     "cmd-,"
@@ -78,4 +78,28 @@ fn settings_open_on_the_last_page(cx: &mut TestAppContext) {
     });
     let settings = open_settings(&mut screen);
     screen.find(settings, "appearance-dark");
+}
+
+#[gpui_kit::test]
+fn checking_for_updates_is_turned_off_with_the_keyboard_and_stays_off(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let settings = open_settings(&mut screen);
+    let name = "Check for updates automatically";
+    assert_eq!(screen.times_read(settings, name), 1);
+    let told = "Checks GitHub once a day. None of your data is sent.";
+    assert_eq!(screen.times_read(settings, told), 1);
+    for _ in 0..20 {
+        screen.press("tab");
+        if screen.find(settings, "check-every-day").focused() == Some(true) {
+            break;
+        }
+    }
+    assert!(screen.saved().state().checks_every_day);
+    strike(&mut screen, "space");
+    assert!(!screen.saved().state().checks_every_day);
+    screen.click(settings, "language");
+    screen.click_label(settings, "繁體中文");
+    assert_eq!(screen.times_read(settings, "自動檢查更新"), 1);
+    let told = "每天連到 GitHub 查一次有沒有新版，不會送出你的資料。";
+    assert_eq!(screen.times_read(settings, told), 1);
 }

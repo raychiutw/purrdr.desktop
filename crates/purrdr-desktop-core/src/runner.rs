@@ -11,12 +11,14 @@ use crate::adding::{KnownMethod, ToAdd};
 use crate::cause::Cause;
 use crate::connections::SignInKey;
 use crate::requests::{Answered, RequestNews, ToAnswer};
-use crate::services::{Event, Reporter};
+use crate::services::{Clock, Event, Reporter};
 use crate::terminal_session::Attachment;
 use crate::watch::ToWatch;
 use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services};
 
 const LONGEST_CHECK: Duration = Duration::from_secs(30);
+const DAY: Duration = Duration::from_hours(24);
+const BETWEEN_LOOKS: Duration = Duration::from_mins(1);
 const LONGEST_MESSAGE_WAIT: Duration = Duration::from_secs(3);
 
 #[must_use]
@@ -26,7 +28,8 @@ pub(crate) enum Work {
     Remove(SignInKey),
     Add(ToAdd, Vec<KnownMethod>),
     LookForThisComputer,
-    CheckVersion,
+    CheckVersion(Held),
+    WaitADay(Held),
     Terminal(Attachment),
     Later(Duration, RequestNews),
     CountAbsence(ToCount, Held),
@@ -101,13 +104,20 @@ impl Runner {
                 });
             }
             Work::LookForThisComputer => self.spawn(reach.look_for_this_computer(reporter)),
-            Work::CheckVersion => {
+            Work::CheckVersion(held) => {
                 let to_check = self.services.to_check();
-                self.spawn(async move {
+                self.spawn(held.run(async move {
                     let checked = timeout(LONGEST_CHECK, to_check.run()).await;
                     let checked = checked.unwrap_or(Err(CheckFailure::Unreachable));
                     reporter.report(Event::VersionChecked(checked));
-                });
+                }));
+            }
+            Work::WaitADay(held) => {
+                let clock = self.services.clock.clone();
+                self.spawn(held.run(async move {
+                    a_day_passes(&clock).await;
+                    reporter.report(Event::DayPassed);
+                }));
             }
             Work::Terminal(attachment) => self.spawn(attachment.run(reporter)),
             Work::Later(after, news) => self.spawn(async move {
@@ -127,6 +137,16 @@ impl Runner {
 
     fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
         self.services.handle.spawn(work);
+    }
+}
+
+async fn a_day_passes(clock: &Clock) {
+    let mut passed = Duration::ZERO;
+    while passed < DAY {
+        let start = clock();
+        sleep(BETWEEN_LOOKS).await;
+        let by_clock = clock().duration_since(start).unwrap_or_default();
+        passed += by_clock.max(BETWEEN_LOOKS);
     }
 }
 

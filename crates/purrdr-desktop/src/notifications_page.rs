@@ -142,7 +142,7 @@ fn section(name: Text, words: &Words) -> Div {
         .child(heading(words.get(name), layout::BODY_TEXT))
 }
 
-fn switch(
+pub fn switch(
     id: &'static str,
     name: Text,
     is_on: bool,
@@ -155,7 +155,7 @@ fn switch(
         .on_change(move |is_on, _, cx| app::apply_later(action(*is_on), cx))
 }
 
-fn choice(name: Text, told: Text, switch: Switch, words: &Words, cx: &App) -> Div {
+pub fn choice(name: Text, told: Text, switch: Switch, words: &Words, cx: &App) -> Div {
     h_flex()
         .w_full()
         .gap(layout::WIDE_GAP)

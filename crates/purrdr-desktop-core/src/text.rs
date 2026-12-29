@@ -151,6 +151,14 @@ texts! {
         en: "Checking for Updates…",
         zh_hant: "正在檢查更新⋯",
     }
+    CheckEveryDay {
+        en: "Check for updates automatically",
+        zh_hant: "自動檢查更新",
+    }
+    HowCheckingWorks {
+        en: "Checks GitHub once a day. None of your data is sent.",
+        zh_hant: "每天連到 GitHub 查一次有沒有新版，不會送出你的資料。",
+    }
     NewVersionAvailable {
         en: "Version {name} Is Available",
         zh_hant: "有新版 {name}",

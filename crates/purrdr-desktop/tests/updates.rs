@@ -19,7 +19,7 @@ fn a_mac_checks_from_the_purrdr_menu_once_at_a_time(cx: &mut TestAppContext) {
     github.is_silent(true);
     check(&mut screen);
     assert!(!screen.can_choose("Checking for Updates…"));
-    assert_eq!(github.asked().len(), 1);
+    assert_eq!(github.asked().len(), 2);
 }
 
 fn checks_from_help_with_the_keyboard(system: System, cx: &mut TestAppContext) {
@@ -37,7 +37,7 @@ fn checks_from_help_with_the_keyboard(system: System, cx: &mut TestAppContext) {
     screen.press("up up up up right");
     assert!(screen.shows(main, "Purrdr Help"));
     screen.press("down down enter");
-    assert_eq!(github.asked().len(), 1);
+    assert_eq!(github.asked().len(), 2);
 }
 
 #[gpui_kit::test]
@@ -115,7 +115,7 @@ fn i_am_told_when_there_is_nothing_newer(cx: &mut TestAppContext) {
         strike(&mut screen, "enter");
         assert!(!screen.shows(main, "You're Up to Date"));
     }
-    assert_eq!(screen.computer.github.asked().len(), 2);
+    assert_eq!(screen.computer.github.asked().len(), 3);
 }
 
 #[gpui_kit::test]
@@ -137,7 +137,7 @@ fn a_failed_check_can_be_tried_again(cx: &mut TestAppContext) {
     assert!(screen.shows(main, busy));
     screen.press("escape");
     assert!(!screen.shows(main, "Couldn't Check for Updates"));
-    assert_eq!(github.asked().len(), 2);
+    assert_eq!(github.asked().len(), 3);
     assert!(screen.can_choose("Check for Updates…"));
 }
 
@@ -222,4 +222,37 @@ fn everything_is_written_in_chinese_too(cx: &mut TestAppContext) {
     for name in ["更新內容", "稍後", "下載"] {
         assert!(screen.shows(main, name), "{name}");
     }
+}
+
+#[gpui_kit::test]
+fn a_new_version_is_told_without_asking(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    let github = computer.github.clone();
+    github.publishes([FakeRelease::new("0.2.0")]);
+    let mut screen = Screen::open_on(computer, cx);
+    let main = screen.main;
+    assert_eq!(screen.times_read(main, OFFER), 1);
+    screen.click(main, "put-off-new-version");
+    screen.computer.wait(Duration::from_hours(25));
+    screen.settle();
+    assert_eq!(github.asked().len(), 2);
+    assert_eq!(screen.times_read(main, OFFER), 0);
+    github.publishes([FakeRelease::new("0.3.0")]);
+    screen.computer.wait(Duration::from_hours(25));
+    screen.settle();
+    assert_eq!(screen.times_read(main, "Version 0.3.0 Is Available"), 1);
+}
+
+#[gpui_kit::test]
+fn a_daily_check_that_finds_nothing_or_fails_stays_quiet(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let main = screen.main;
+    for is_offline in [false, true] {
+        screen.computer.github.is_offline(is_offline);
+        screen.computer.wait(Duration::from_hours(25));
+        screen.settle();
+        assert!(!screen.shows(main, "You're Up to Date"));
+        assert!(!screen.shows(main, "Couldn't Check for Updates"));
+    }
+    assert_eq!(screen.computer.github.asked().len(), 3);
 }
