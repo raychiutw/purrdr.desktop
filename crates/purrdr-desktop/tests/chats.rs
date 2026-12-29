@@ -9,9 +9,9 @@ const SEARCH: &str = if cfg!(target_os = "macos") {
 } else {
     "ctrl-shift-f"
 };
-const REFUNDS: &str = "Refund retries, Needs You, May I run it?, Studio Mac · payments";
-const NOTES: &str = "Release notes, Working, Section three, Studio Mac · docs";
-const BRANCHES: &str = "Old branches, Idle, Studio Mac · catalog";
+const REFUNDS: &str = "Refund retries, Needs You, May I run it?, Studio Mac";
+const NOTES: &str = "Release notes, Working, Section three, Studio Mac";
+const BRANCHES: &str = "Old branches, Idle, Studio Mac";
 const NOTHING: &str = "Nothing here yet. Messages show up once the agent starts.";
 
 fn with_chats(cx: &mut TestAppContext) -> Screen<'_> {
@@ -111,7 +111,7 @@ fn a_chat_can_be_pinned_and_unpinned(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_muted_chat_says_so_in_the_list_and_among_the_pinned(cx: &mut TestAppContext) {
-    const MUTED: &str = "Old branches, Idle, Muted, Studio Mac · catalog";
+    const MUTED: &str = "Old branches, Idle, Muted, Studio Mac";
     let mut screen = with_chats(cx);
     let main = screen.main;
     screen.right_click_label(main, BRANCHES);
@@ -124,6 +124,46 @@ fn a_muted_chat_says_so_in_the_list_and_among_the_pinned(cx: &mut TestAppContext
     screen.right_click_label(main, MUTED);
     screen.pick(main, "Unmute");
     assert!(screen.shows(main, BRANCHES));
+}
+
+#[gpui_kit::test]
+fn an_unread_chat_has_a_dot_and_says_so_until_it_is_opened(cx: &mut TestAppContext) {
+    const READ: &str = "Old branches, Done, Nothing left., Studio Mac";
+    const UNREAD: &str = "Old branches, Unread, Done, Nothing left., Studio Mac";
+    let mut screen = with_chats(cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    assert!(!screen.has(main, "unread"));
+    let branches = FakeChat::new("t3", "Old branches");
+    host.shows([branches.clone().status("working")]);
+    screen.settle();
+    host.shows([branches
+        .status("done")
+        .said("Nothing left.", "2099-01-01T01:00:00.000Z")]);
+    screen.settle();
+    assert_eq!(screen.times_read(main, UNREAD), 1);
+    assert!(screen.has(main, "unread"));
+    screen.right_click_label(main, UNREAD);
+    screen.pick(main, "Pin");
+    assert_eq!(screen.times_read(main, UNREAD), 1);
+    assert!(screen.has(main, "unread"));
+    screen.click_label(main, UNREAD);
+    assert_eq!(screen.times_read(main, READ), 1);
+    assert!(!screen.has(main, "unread"));
+}
+
+#[gpui_kit::test]
+fn a_chat_can_be_marked_unread(cx: &mut TestAppContext) {
+    const UNREAD: &str = "Old branches, Unread, Idle, Studio Mac";
+    let mut screen = with_chats(cx);
+    let main = screen.main;
+    screen.right_click_label(main, BRANCHES);
+    screen.pick(main, "Mark as Unread");
+    assert!(screen.shows(main, UNREAD));
+    assert!(screen.has(main, "unread"));
+    screen.click_label(main, UNREAD);
+    assert!(screen.shows(main, BRANCHES));
+    assert!(!screen.has(main, "unread"));
 }
 
 #[gpui_kit::test]

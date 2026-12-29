@@ -4,7 +4,7 @@ use gpui_kit::base::{
     Checkbox as BaseCheckbox, CheckboxIndicator, Switch as BaseSwitch, SwitchThumb, SwitchTrack,
     spring,
 };
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox as LibraryCheckbox;
 use gpui_kit::component::switch::Switch as LibrarySwitch;
 use gpui_kit::component::{
@@ -83,6 +83,27 @@ pub fn tool_button(button: Button, cx: &App) -> Button {
     capsule(button.ghost(), cx)
         .h(layout::TOOL_HEIGHT)
         .px(layout::CARD_INSET)
+}
+
+pub fn round_button(button: Button, is_on: bool, cx: &App) -> Button {
+    let mac_look = habits(cx).mac_look;
+    let button = if is_on {
+        let (fill, text) = (Token::SelectedFill, Token::OnFill);
+        let (fill, text) = (theme::color(fill, cx), theme::color(text, cx));
+        let look = ButtonCustomVariant::new(cx).color(fill).foreground(text);
+        edged(button.custom(look.hover(fill).active(fill)), cx).bg(fill)
+    } else if mac_look {
+        capsule(button.ghost(), cx).text_color(cx.theme().foreground)
+    } else {
+        let quiet = cx.theme().muted_foreground;
+        button.ghost().text_color(quiet)
+    };
+    let button = button.flex_none().p_0();
+    if mac_look {
+        button.size(layout::SEARCH_HEIGHT).rounded_full()
+    } else {
+        button.size(layout::CONTROL_SIZE)
+    }
 }
 
 fn fill(is_on: bool, is_disabled: bool, cx: &App) -> Hsla {

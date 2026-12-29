@@ -10,7 +10,7 @@ use purrdr_desktop_core::{NotificationKind, NotificationPermission, Notification
 use purrdr_desktop_testing::{Computer, FakeChat, approval};
 use support::{Notices, Screen, add_host, pair, strike};
 
-const REFUNDS: &str = "Refund retries, Working, Studio Mac · payments";
+const REFUNDS: &str = "Refund retries, Working, Studio Mac";
 
 fn open_page(screen: &mut Screen) -> AnyWindowHandle {
     screen.press(match screen.system {
@@ -550,7 +550,7 @@ fn muting_a_chat_withdraws_its_notification_from_the_system(cx: &mut TestAppCont
     asks(&mut screen, "a", "t2");
     let tag = screen.notices.shown()[0].tag.clone();
     let main = screen.main;
-    screen.right_click_label(main, "Release notes, Needs You, Studio Mac · payments");
+    screen.right_click_label(main, "Release notes, Needs You, Studio Mac");
     screen.pick(main, "Mute");
     assert_eq!(screen.notices.withdrawn(), from_ref(&tag));
     asks(&mut screen, "b", "t2");

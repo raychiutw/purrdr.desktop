@@ -4,6 +4,12 @@ use gpui_kit::assets::{Assets as KitAssets, icon_assets};
 use gpui_kit::{AssetSource, Result, SharedString};
 
 pub const PAW: &str = "purrdr/paw.svg";
+pub const FILTER: &str = "purrdr/filter.svg";
+
+const OURS: [(&str, &[u8]); 2] = [
+    (PAW, include_bytes!("../assets/paw.svg")),
+    (FILTER, include_bytes!("../assets/filter.svg")),
+];
 
 icon_assets!(
     MoreIcons,
@@ -25,8 +31,8 @@ pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        if path == PAW {
-            return Ok(Some(Cow::Borrowed(include_bytes!("../assets/paw.svg"))));
+        if let Some((_, ours)) = OURS.iter().find(|(name, _)| *name == path) {
+            return Ok(Some(Cow::Borrowed(ours)));
         }
         match MoreIcons.load(path)? {
             Some(icon) => Ok(Some(icon)),
@@ -37,9 +43,8 @@ impl AssetSource for Assets {
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
         let mut found = KitAssets.list(path)?;
         found.extend(MoreIcons.list(path)?);
-        if PAW.starts_with(path) {
-            found.push(PAW.into());
-        }
+        let ours = OURS.iter().map(|(name, _)| *name);
+        found.extend(ours.filter(|name| name.starts_with(path)).map(Into::into));
         Ok(found)
     }
 }

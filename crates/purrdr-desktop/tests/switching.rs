@@ -8,8 +8,8 @@ use purrdr_desktop_testing::{Computer, FakeChat, FakeHost, FakeMessage};
 use support::{Screen, add_host, type_text};
 
 const TERMINAL: &str = "terminal";
-const REFUNDS: &str = "Refund retries, Idle, Studio Mac · payments";
-const NOTES: &str = "Release notes, Idle, Studio Mac · docs";
+const REFUNDS: &str = "Refund retries, Idle, Studio Mac";
+const NOTES: &str = "Release notes, Idle, Studio Mac";
 const STEPS: &str = "Read, 1 step";
 const STEP: &str = "Read: retry.rs";
 const TOGGLE: &str = keys("ctrl-cmd-t", "ctrl-shift-t");

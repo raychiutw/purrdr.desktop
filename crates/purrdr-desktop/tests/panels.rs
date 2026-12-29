@@ -5,7 +5,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::prelude::*;
 use gpui_kit::{Anchor, AnyWindowHandle, App, Context, Global, TestAppContext, Window, div, px};
 use purrdr_desktop::{Choice, Menu, MenuLine, Question, System, opens_menu};
-use support::{Screen, add_host};
+use support::{Screen, add_host, open_hosts_page};
 
 #[derive(Default)]
 struct Chosen(Vec<&'static str>);
@@ -69,12 +69,6 @@ fn choice(name: &str, detail: Option<&str>, is_checked: bool, is_disabled: bool)
     }
 }
 
-fn open_settings(screen: &mut Screen) -> AnyWindowHandle {
-    let main = screen.main;
-    screen.click(main, "hosts");
-    screen.other_window().expect("設定視窗已開啟")
-}
-
 #[gpui_kit::test]
 fn a_mac_menu_keeps_both_lines(cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(System::Mac, cx);
@@ -133,7 +127,7 @@ fn a_mac_asks_with_the_system_alert(cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(System::Mac, cx);
     screen.resize(1080.);
     add_host(&mut screen, "Studio Mac");
-    let settings = open_settings(&mut screen);
+    let settings = open_hosts_page(&mut screen);
     screen.click(settings, ("remove-host", 0_usize));
     let told = "This computer will no longer be able to connect to it. If the host is offline, it may still list this computer.";
     assert_eq!(
@@ -158,7 +152,7 @@ fn other_systems_ask_in_the_window(cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(System::Linux, cx);
     screen.resize(1080.);
     add_host(&mut screen, "Studio Mac");
-    let settings = open_settings(&mut screen);
+    let settings = open_hosts_page(&mut screen);
     screen.click(settings, ("remove-host", 0_usize));
     assert_eq!(screen.panels.question(), None);
     assert!(screen.shows(settings, "Remove Studio Mac?"));

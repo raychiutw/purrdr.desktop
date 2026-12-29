@@ -333,7 +333,7 @@ fn closing_on_windows_lets_the_terminal_go_and_remembers_the_place(cx: &mut Test
         .shows([FakeChat::new("t1", "Refund retries")]);
     screen.settle();
     let main = screen.main;
-    screen.click_label(main, "Refund retries, Idle, Studio Mac · payments");
+    screen.click_label(main, "Refund retries, Idle, Studio Mac");
     screen.click(main, "show-terminal");
     let host = screen.computer.host.clone();
     let terminal = host.terminal();

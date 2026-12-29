@@ -4,19 +4,21 @@ use gpui_kit::OwnedMenuItem;
 use gpui_kit::TestAppContext;
 use purrdr_desktop::System;
 use purrdr_desktop_core::{Action, Area, Columns, WindowPlacement};
-use support::Screen;
+use support::{Screen, open_hosts_page};
 
 const NO_CHATS: &str = "Your chats will appear here after you add a host";
 const WELCOME: &str = "Watch Your Agents Work from Your Computer";
 
-const NO_CHAT_ITEMS: [&str; 7] = [
+const NO_CHAT_ITEMS: [&str; 9] = [
     "Copy",
     "Search Chats",
     "Next Chat",
     "Previous Chat",
+    "Next Chat That Needs You",
     "Show Terminal",
     "Pin Chat",
     "Mute Chat",
+    "Mark as Unread",
 ];
 
 const fn keys(macos: &'static str, others: &'static str) -> &'static str {
@@ -52,13 +54,35 @@ fn sidebar_buttons_sit_at_its_top_right(cx: &mut TestAppContext) {
     assert_eq!(add_host.label(), Some("Add Host"));
     assert_ne!(add_host.disabled(), Some(true));
     let add_host = add_host.bounds();
-    let hosts = screen.find(main, "hosts").bounds();
-    assert_eq!(hosts.origin.y, add_host.origin.y);
-    assert!(hosts.right() <= add_host.left());
     assert_eq!(add_host.origin.y, toggle.origin.y);
     assert!(add_host.right() <= toggle.left());
     assert!((270. ..=290.).contains(&toggle.right().as_f32()));
     assert!(toggle.bottom().as_f32() < 60.);
+}
+
+#[gpui_kit::test]
+fn a_mac_has_no_hosts_button_and_opens_them_in_settings(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Mac, cx);
+    let main = screen.main;
+    screen.resize(1080.);
+    assert!(!screen.has(main, "hosts"));
+    assert!(screen.has(main, "add-host-from-sidebar"));
+    let settings = open_hosts_page(&mut screen);
+    assert!(screen.shows(settings, "No hosts yet."));
+}
+
+#[gpui_kit::test]
+fn other_systems_keep_the_hosts_button_beside_the_one_that_adds(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Windows, cx);
+    let main = screen.main;
+    screen.resize(1080.);
+    let hosts = screen.find(main, "hosts").bounds();
+    let add_host = screen.find(main, "add-host-from-sidebar").bounds();
+    assert_eq!(hosts.origin.y, add_host.origin.y);
+    assert!(hosts.right() <= add_host.left());
+    screen.click(main, "hosts");
+    let settings = screen.other_window().expect("設定視窗已開啟");
+    assert!(screen.shows(settings, "No hosts yet."));
 }
 
 #[gpui_kit::test]
@@ -169,9 +193,11 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
             "Search Chats",
             "Next Chat",
             "Previous Chat",
+            "Next Chat That Needs You",
             "Show Terminal",
             "Pin Chat",
             "Mute Chat",
+            "Mark as Unread",
             "Minimize",
             "Zoom"
         ]
@@ -190,9 +216,11 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
             "Search Chats",
             "Next Chat",
             "Previous Chat",
+            "Next Chat That Needs You",
             "Show Terminal",
             "Pin Chat",
             "Mute Chat",
+            "Mark as Unread",
             "Minimize",
             "Zoom"
         ]

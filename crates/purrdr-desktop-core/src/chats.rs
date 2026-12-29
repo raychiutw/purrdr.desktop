@@ -2,6 +2,10 @@ use std::cmp::Reverse;
 use std::fmt;
 use std::ops::Range;
 
+use icu_collator::options::{CollatorOptions, Strength};
+use icu_collator::preferences::CollationNumericOrdering;
+use icu_collator::{Collator, CollatorBorrowed, CollatorPreferences};
+use icu_locale_core::locale;
 use jiff::civil::Weekday;
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_relay_client as relay;
@@ -60,6 +64,25 @@ pub enum ChatStatus {
     Unknown,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChatSort {
+    #[default]
+    NeedsYouFirst,
+    RecentActivity,
+    Host,
+    Name,
+}
+
+impl ChatSort {
+    pub const ALL: [Self; 4] = [
+        Self::NeedsYouFirst,
+        Self::RecentActivity,
+        Self::Host,
+        Self::Name,
+    ];
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Next,
@@ -75,6 +98,7 @@ pub struct Chat {
     pub agent: Option<String>,
     pub status: ChatStatus,
     pub last_active: Option<Timestamp>,
+    pub(crate) last_reply: Option<Timestamp>,
     last_message: Option<String>,
 }
 
@@ -114,7 +138,12 @@ impl Chat {
     }
 }
 
-pub(crate) fn merged(hosts: &Hosts, requests: &Requests) -> Vec<Chat> {
+pub(crate) fn merged(
+    hosts: &Hosts,
+    requests: &Requests,
+    sort: ChatSort,
+    language: Language,
+) -> Vec<Chat> {
     let mut chats: Vec<_> = hosts
         .chats()
         .flat_map(|(host, chats)| {
@@ -122,12 +151,15 @@ pub(crate) fn merged(hosts: &Hosts, requests: &Requests) -> Vec<Chat> {
             chats.map(move |chat| shown(&host, chat, requests.status(&host.id, chat)))
         })
         .collect();
-    in_order(&mut chats);
+    in_order(&mut chats, sort, language);
     chats
 }
 
 fn shown(host: &Host, chat: &relay::Chat, status: relay::ChatStatus) -> Chat {
     let last = chat.last_message.as_ref();
+    let last_active = last
+        .and_then(|last| last.sent_at.as_ref())
+        .and_then(|at| at.parse().ok());
     let status = match status {
         _ if !is_followed(host.status) => ChatStatus::Unknown,
         relay::ChatStatus::NeedsYou => ChatStatus::NeedsYou,
@@ -146,9 +178,8 @@ fn shown(host: &Host, chat: &relay::Chat, status: relay::ChatStatus) -> Chat {
         workspace: chat.workspace.clone(),
         agent: chat.agent.clone(),
         status,
-        last_active: last
-            .and_then(|last| last.sent_at.as_ref())
-            .and_then(|at| at.parse().ok()),
+        last_active,
+        last_reply: last_active.filter(|_| last.is_some_and(|last| !last.from_user)),
         last_message: last.map(|last| last.text.clone()),
     }
 }
@@ -209,13 +240,48 @@ pub(crate) fn found(search: &str, name: &str) -> Vec<Range<usize>> {
     joined
 }
 
-pub(crate) fn in_order(chats: &mut [Chat]) {
-    chats.sort_by_key(|chat| {
-        (
-            chat.status != ChatStatus::NeedsYou,
-            Reverse(chat.last_active),
-        )
-    });
+fn in_order(chats: &mut [Chat], sort: ChatSort, language: Language) {
+    match sort {
+        ChatSort::NeedsYouFirst => {
+            chats.sort_by_key(|chat| (urgency(chat.status), Reverse(latest(chat))));
+        }
+        ChatSort::RecentActivity => chats.sort_by_key(|chat| Reverse(latest(chat))),
+        ChatSort::Host => {
+            let words = in_words(language);
+            chats.sort_by(|one, other| words.compare(&one.host, &other.host));
+        }
+        ChatSort::Name => {
+            let words = in_words(language);
+            chats.sort_by(|one, other| words.compare(&one.name, &other.name));
+        }
+    }
+}
+
+fn urgency(status: ChatStatus) -> u8 {
+    match status {
+        ChatStatus::NeedsYou => 0,
+        ChatStatus::Working => 1,
+        ChatStatus::Done | ChatStatus::Idle | ChatStatus::Unknown => 2,
+    }
+}
+
+fn latest(chat: &Chat) -> Option<Timestamp> {
+    match chat.status {
+        ChatStatus::Working => Some(Timestamp::MAX),
+        _ => chat.last_active,
+    }
+}
+
+fn in_words(language: Language) -> CollatorBorrowed<'static> {
+    let locale = match language {
+        Language::TraditionalChinese => locale!("zh-Hant-TW"),
+        Language::English => locale!("en-US"),
+    };
+    let mut order = CollatorPreferences::from(locale);
+    order.numeric_ordering = Some(CollationNumericOrdering::True);
+    let mut options = CollatorOptions::default();
+    options.strength = Some(Strength::Primary);
+    Collator::try_new(order, options).expect("內建的排序資料")
 }
 
 pub fn told_moment(at: Timestamp, now: &ZonedDateTime, language: Language) -> String {

@@ -3,6 +3,7 @@ use std::ops::{Range, RangeInclusive};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use jiff::Timestamp;
 use purrdr_relay_client as relay;
 use tokio::sync::mpsc;
 
@@ -25,10 +26,11 @@ use crate::settings::{SavedHost, Settings};
 use crate::settings_file::{self, Keeper, Opened};
 use crate::ssh::destination_in;
 use crate::terminal::TerminalPlace;
+use crate::unread::Unread;
 use crate::{
-    AddingHost, AppearanceChoice, Chat, ChatKey, ChatStatus, ChatTerminal, CheckFailure, Columns,
-    Composer, ConversationPhase, Host, HostId, HostStatus, Language, LanguageChoice, LeftOnHost,
-    LoginItemStatus, LookElsewhere, NewVersion, Notification, NotificationKind,
+    AddingHost, AppearanceChoice, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal, CheckFailure,
+    Columns, Composer, ConversationPhase, Host, HostId, HostStatus, Language, LanguageChoice,
+    LeftOnHost, LoginItemStatus, LookElsewhere, NewVersion, Notification, NotificationKind,
     NotificationPermission, NotificationTag, OutgoingId, PairingLink, Panes, Place, RequestAct,
     RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step,
     TerminalSize, TerminalStatus, Text, ThisComputer, Typed, Update, Updates, VersionCheck,
@@ -93,12 +95,16 @@ pub enum Action {
     ResumeConnection(HostId, ConnectionId),
     TryHostAgain(HostId),
     SearchChats(Typed),
+    SortChats(ChatSort),
+    ShowHost(Option<HostId>),
     TogglePin(ChatKey),
     ToggleMute(ChatKey),
+    MarkUnread(ChatKey),
     OpenChat(ChatKey),
     OpenSelectedChat,
     MoveSelection(Step),
     StepChat(Step),
+    OpenNextNeedingYou,
     DismissLeftOnHost,
     DismissSettingsTrouble,
     LoadOlderMessages,
@@ -151,10 +157,13 @@ pub struct State {
     pub this_computer: ThisComputer,
     pub looking_for_this_computer: bool,
     pub left_on_host: Option<LeftOnHost>,
+    pub chat_sort: ChatSort,
+    pub shown_host: Option<HostId>,
     chats: Vec<Chat>,
     search: Typed,
     pinned: Vec<ChatKey>,
     muted: Vec<ChatKey>,
+    unread: Unread,
     selected: Option<ChatKey>,
     conversation: Conversation,
     guide_behind: bool,
@@ -187,19 +196,32 @@ impl State {
     }
 
     pub fn listed_chats(&self) -> Vec<&Chat> {
-        let chats = self.chats.iter();
-        if self.is_searching() {
-            return chats.filter(|chat| chat.matches(self.search())).collect();
-        }
-        chats.filter(|chat| !self.is_pinned(&chat.key)).collect()
+        let is_searching = self.is_searching();
+        let is_listed = |chat: &&Chat| {
+            let is_pinned = self.is_pinned(&chat.key);
+            let is_shown = self.shows_host(chat.key.host()) || chat.status == ChatStatus::NeedsYou;
+            if is_searching {
+                (is_pinned || is_shown) && chat.matches(self.search())
+            } else {
+                !is_pinned && is_shown
+            }
+        };
+        self.chats.iter().filter(is_listed).collect()
+    }
+
+    pub fn shows_host(&self, host: &HostId) -> bool {
+        self.shown_host.as_ref().is_none_or(|shown| shown == host)
     }
 
     pub fn pinned_chats(&self) -> Vec<&Chat> {
         if self.is_searching() {
             return Vec::new();
         }
-        let pins = self.pinned.iter();
-        pins.filter_map(|key| self.chat(key)).collect()
+        self.pins().collect()
+    }
+
+    fn pins(&self) -> impl Iterator<Item = &Chat> {
+        self.pinned.iter().filter_map(|key| self.chat(key))
     }
 
     pub(crate) fn chats(&self) -> &[Chat] {
@@ -213,8 +235,25 @@ impl State {
             .collect()
     }
 
+    pub fn next_needing_you(&self) -> Option<&Chat> {
+        let others = self.chats.iter().filter(|chat| !self.is_pinned(&chat.key));
+        let all: Vec<_> = self.pins().chain(others).collect();
+        let here = all.iter().position(|chat| self.is_selected(&chat.key));
+        let (before, after) = all.split_at(here.map_or(0, |here| here + 1));
+        let mut from_here = after.iter().chain(before).copied();
+        from_here.find(|chat| chat.status == ChatStatus::NeedsYou)
+    }
+
     pub fn has_chats(&self) -> bool {
         !self.chats.is_empty()
+    }
+
+    pub fn has_chats_shown(&self) -> bool {
+        if self.is_searching() {
+            return self.has_chats();
+        }
+        let mut chats = self.chats.iter();
+        !self.listed_chats().is_empty() || chats.any(|chat| self.shows_host(chat.key.host()))
     }
 
     pub fn is_pinned(&self, chat: &ChatKey) -> bool {
@@ -223,6 +262,15 @@ impl State {
 
     pub fn is_muted(&self, chat: &ChatKey) -> bool {
         self.muted.contains(chat)
+    }
+
+    pub fn is_unread(&self, chat: &ChatKey) -> bool {
+        self.chat(chat)
+            .is_some_and(|chat| self.unread.is_unread(chat))
+    }
+
+    pub fn can_mark_unread(&self, chat: &ChatKey) -> bool {
+        self.chat(chat).is_some() && !self.is_unread(chat)
     }
 
     pub fn is_selected(&self, chat: &ChatKey) -> bool {
@@ -310,6 +358,9 @@ impl State {
             hosts: hosts.shown().iter().map(SavedHost::from).collect(),
             pinned_chats: self.pinned.clone(),
             muted_chats: self.muted.clone(),
+            unread: self.unread.clone(),
+            chat_sort: self.chat_sort,
+            shown_host: self.shown_host.clone(),
             open_chat: self.selected.clone(),
             place: self.conversation.place.clone(),
         }
@@ -420,10 +471,13 @@ impl Desktop {
             this_computer: ThisComputer::default(),
             looking_for_this_computer: false,
             left_on_host: None,
+            chat_sort: settings.chat_sort,
+            shown_host: settings.shown_host,
             chats: Vec::new(),
             search: Typed::default(),
             pinned: settings.pinned_chats,
             muted: settings.muted_chats,
+            unread: settings.unread,
             selected: settings.open_chat.clone(),
             conversation: Conversation::of(None, settings.place),
             guide_behind: false,
@@ -447,6 +501,7 @@ impl Desktop {
         let mut hosts = Hosts::default();
         let watching = state.hosts.iter();
         let watching: Vec<_> = watching.map(|host| hosts.add(host.clone())).collect();
+        state.shown_host = state.shown_host.take().filter(|host| hosts.has(host));
         let keeper = Keeper::new(
             settings_file.filter(|_| may_write),
             state.settings(&hosts),
@@ -524,6 +579,7 @@ impl Desktop {
             Action::ChooseLanguage(choice) => {
                 self.state.language_choice = choice;
                 self.state.language = choice.language(&self.system_languages);
+                self.show_chats();
             }
             Action::ChooseAppearance(choice) => self.state.appearance = choice,
             Action::PlaceWindow(placement) => self.state.window = Some(placement),
@@ -668,6 +724,13 @@ impl Desktop {
                 self.runner.start(work);
             }
             Action::SearchChats(typed) => self.state.search = typed,
+            Action::SortChats(sort) => {
+                self.state.chat_sort = sort;
+                self.show_chats();
+            }
+            Action::ShowHost(host) => {
+                self.state.shown_host = host.filter(|host| self.hosts.has(host));
+            }
             Action::TogglePin(chat) => {
                 let is_known = self.hosts.has(chat.host());
                 toggle(&mut self.state.pinned, chat, is_known);
@@ -679,6 +742,11 @@ impl Desktop {
                     self.notifications.unmuted(&chat, hosts, requests);
                 }
                 toggle(&mut self.state.muted, chat, is_known);
+            }
+            Action::MarkUnread(chat) => {
+                if self.state.chat(&chat).is_some() {
+                    self.state.unread.mark(chat);
+                }
             }
             Action::OpenChat(chat) => {
                 if !self.hosts.is_closed(&chat) {
@@ -694,12 +762,21 @@ impl Desktop {
             }
             Action::MoveSelection(step) => {
                 if let Some(chat) = self.next_chat(step, false) {
-                    self.select(chat);
+                    let is_another = !self.state.is_selected(&chat);
+                    self.select(chat.clone());
+                    if is_another && self.state.is_looked_at(&chat) {
+                        self.state.unread.unmark(&chat);
+                    }
                 }
             }
             Action::StepChat(step) => {
                 if let Some(chat) = self.next_chat(step, true) {
                     self.open_chat(chat);
+                }
+            }
+            Action::OpenNextNeedingYou => {
+                if let Some(chat) = self.state.next_needing_you() {
+                    self.open_chat(chat.key.clone());
                 }
             }
             Action::LeaveAt(chat, place) => {
@@ -771,6 +848,7 @@ impl Desktop {
         self.keep_terminal();
         self.keep_requests();
         self.show_composer();
+        self.keep_read();
         self.keep_notifications();
     }
 
@@ -859,6 +937,9 @@ impl Desktop {
         self.outboxes.retain(|chat, _| chat.host != host.id);
         self.state.pinned.retain(|chat| chat.host != host.id);
         self.state.muted.retain(|chat| chat.host != host.id);
+        self.state.unread.forget(&host.id);
+        let shown_host = self.state.shown_host.take();
+        self.state.shown_host = shown_host.filter(|shown| *shown != host.id);
         let selected = self.state.selected.take();
         self.state.selected = selected.filter(|chat| chat.host != host.id);
         self.show_chats();
@@ -1127,6 +1208,9 @@ impl Desktop {
                 }
             }
             Heard::Chats => {
+                if let Ok(now) = Timestamp::try_from(self.runner.now()) {
+                    self.state.unread.see_host(host, now);
+                }
                 self.requests.follow(host, self.hosts.chats_of(host));
                 self.notifications.starts_with_chats(host, &self.requests);
                 self.show_chats();
@@ -1231,6 +1315,7 @@ impl Desktop {
     fn open_chat(&mut self, chat: ChatKey) {
         if self.hosts.has(chat.host()) {
             self.notifications.take_back(&NotificationTag::of(&chat));
+            self.state.unread.unmark(&chat);
             self.select(chat);
             self.state.sidebar_in_front = false;
         }
@@ -1324,6 +1409,19 @@ impl Desktop {
         });
         for (after, news) in self.requests.timers() {
             self.runner.start(Work::Later(after, news));
+        }
+    }
+
+    fn keep_read(&mut self) {
+        let chat = self.state.selected_chat();
+        let Some(chat) = chat.filter(|chat| self.state.is_looked_at(&chat.key)) else {
+            return;
+        };
+        let messages = self.state.conversation.messages().iter();
+        let latest = messages.rev().find_map(|message| message.at);
+        if let Some(until) = latest.max(chat.last_active) {
+            let chat = chat.key.clone();
+            self.state.unread.read(&chat, until);
         }
     }
 
@@ -1430,7 +1528,12 @@ impl Desktop {
 
     fn show_chats(&mut self) {
         let shown = self.state.selected_chat().cloned();
-        self.state.chats = merged(&self.hosts, &self.requests);
+        self.state.chats = merged(
+            &self.hosts,
+            &self.requests,
+            self.state.chat_sort,
+            self.state.language,
+        );
         for chat in &self.state.chats {
             if let Some(outbox) = self.outboxes.get_mut(&chat.key) {
                 let host_says = self.hosts.chat(&chat.key).map(|chat| chat.status);

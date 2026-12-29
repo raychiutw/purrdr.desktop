@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use support::{Screen, add_host, type_text};
 
 const FIELD: &str = "Message Claude Code";
-const REFUNDS: &str = "Refund retries, Working, Studio Mac · payments";
+const REFUNDS: &str = "Refund retries, Working, Studio Mac";
 const ALLOW: &str = "Allow Once";
 const DENY: &str = "Deny";
 const DENY_WITH_NOTE: &str = "Deny with Note…";

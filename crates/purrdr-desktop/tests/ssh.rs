@@ -3,7 +3,7 @@ mod support;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{ScrollDelta, TestAppContext, point};
 use purrdr_desktop_testing::{Computer, Error, HostKey};
-use support::{ADD_HOST, Screen, add_host, type_text};
+use support::{ADD_HOST, Screen, add_host, open_hosts_page, type_text};
 
 const STUDIO: &str = "me@studio.example -p 2222";
 
@@ -35,8 +35,7 @@ fn a_host_is_added_over_ssh(cx: &mut TestAppContext) {
     assert!(screen.shows(main, "Host Added"));
     screen.click(main, "show-chats");
     screen.resize(1080.);
-    screen.click(main, "hosts");
-    let settings = screen.other_window().expect("設定視窗已開啟");
+    let settings = open_hosts_page(&mut screen);
     assert!(screen.shows(settings, "Connected · Over SSH"));
 }
 

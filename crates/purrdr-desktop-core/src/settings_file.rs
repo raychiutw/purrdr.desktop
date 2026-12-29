@@ -180,7 +180,9 @@ impl Keeper {
     }
 
     pub fn after_update(&mut self, settings: Settings) {
-        if self.is_damaged {
+        let last = self.last.as_ref();
+        let only_saw_hosts = last.is_some_and(|last| last.differs_only_in_hosts_seen(&settings));
+        if self.is_damaged || only_saw_hosts {
             self.last = Some(settings);
         } else if self.last.as_ref() != Some(&settings) {
             self.later(settings);

@@ -6,7 +6,7 @@
 
 | 詞 | 定義在 |
 |---|---|
-| 主機、連線方式、目前使用、優先序、自動備援、備援中、加為連線方式、中繼模式 | [purrdr.ios 的 GLOSSARY.md](https://github.com/raychiutw/purrdr.ios/blob/master/GLOSSARY.md) |
+| 主機、連線方式、目前使用、優先序、自動備援、備援中、加為連線方式、中繼模式、聊天排序、未讀 | [purrdr.ios 的 GLOSSARY.md](https://github.com/raychiutw/purrdr.ios/blob/master/GLOSSARY.md) |
 | 主機服務、主機 ID、主機橋接、中繼服務、HTTPS 位址、配對碼、驗證碼、裝置權杖、已配對裝置 | [purrdr.host 的 GLOSSARY.md](https://github.com/raychiutw/purrdr.host/blob/master/GLOSSARY.md) |
 
 程式裡的名稱:
@@ -17,6 +17,9 @@
 | 連線方式的種類 | `ConnectionKind` |
 | 目前使用 | `Connections::current` |
 | 自動備援、備援中 | `Backup`;備援中實際在用的是 `Host::using_instead` |
+| 聊天排序 | `ChatSort` |
+| 未讀 | `State::is_unread`;手動標成未讀的也算,只存在這台電腦 |
+| 只看一台主機 | `State::shown_host`;沒有值就是所有主機 |
 | 主機 ID | `HostServiceId`;`HostId` 是這台電腦給主機的編號,不是主機 ID |
 
 ## 桌面版自己的詞
@@ -40,6 +43,10 @@ _避免_:通知類型、事件
 **靜音**:
 讓一個聊天在這台電腦不再通知,哪一種都一樣;聊天仍在列表與系統匣,狀態照常顯示。只存在這台電腦,和手機的靜音各自獨立,互不影響。
 _避免_:關閉通知、勿擾、隱藏提示
+
+**只看一台主機**:
+聊天列表只列一台主機的聊天;別台需要你的聊天與釘選的不受影響。只存在這台電腦。畫面的選單寫「顯示主機」。
+_避免_:目前主機(手機 App 的詞,還會影響列表以外的畫面)
 
 **登入時自動啟動**:
 使用者登入這台電腦後,由系統替他打開桌面版,不開主視窗。每個系統用自己的登入項目,實際狀態以系統為準。macOS 的畫面寫「在登入時打開」。

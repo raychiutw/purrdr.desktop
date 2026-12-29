@@ -1,7 +1,7 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{InputState, TextareaState};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -16,6 +16,7 @@ use purrdr_desktop_core::{
 
 use crate::add_host::AddHost;
 use crate::app;
+use crate::arrangement::Arrangement;
 use crate::chat_list::ChatList;
 use crate::commands::{
     AddHost as AddHostAction, Chats, InFront, Now, OpenHosts, Opens, ToggleSidebar, View,
@@ -249,13 +250,15 @@ impl MainWindow {
         )
         .tooltip_with_action(words.get(Text::AddHost), &AddHostAction, None)
         .on_click(|_, window, cx| window.dispatch_action(Box::new(AddHostAction), cx));
-        let hosts = title_bar_button("hosts", MoreIcons::Monitor, words.get(Text::Hosts), cx)
-            .tooltip(words.get(Text::Hosts))
-            .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenHosts), cx));
+        let hosts = habits(cx).has_hosts_button.then(|| {
+            title_bar_button("hosts", MoreIcons::Monitor, words.get(Text::Hosts), cx)
+                .tooltip(words.get(Text::Hosts))
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenHosts), cx))
+        });
         let tools = h_flex()
             .flex_none()
             .when(habits(cx).mac_look, |tools| tools.gap(layout::GAP))
-            .child(tool_group([hosts, add_host], cx))
+            .child(tool_group(hosts.into_iter().chain([add_host]), cx))
             .child(toggle);
         let bar = h_flex().justify_between().child(start).child(tools);
         if panes.content {
@@ -443,41 +446,45 @@ fn menu_button(
     words: &Words,
     cx: &Context<MainWindow>,
 ) -> impl IntoElement + use<> {
-    let items = window_menu(&Now {
+    let now = Now {
         system: running(cx),
         chats: Chats::of(state),
+        arrangement: Arrangement::of(state),
         view,
         is_checking_version: state.version_check == VersionCheck::Checking,
         in_front: InFront::Main,
         can_copy: false,
-    });
-    let words = *words;
+    };
+    let items = window_menu(state.language, &now);
     title_bar_button("menu", IconName::Menu, words.get(Text::Menu), cx)
         .small()
         .tooltip(words.get(Text::Menu))
         .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, window, cx| {
-            filled(menu, &items, words, window, cx)
+            filled(menu, &items, window, cx)
         })
 }
 
 fn filled(
     menu: PopupMenu,
     items: &[WindowMenuItem],
-    words: Words,
     window: &mut Window,
     cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
     items.iter().fold(menu, |menu, item| {
         let menu = menu.when(item.starts_group, |menu| menu.separator());
-        let name = words.asking(item.name, cx);
+        let name = item.name.clone();
         match &item.opens {
             Opens::Action(action) => {
                 menu.menu_with_disabled(name, action.boxed_clone(), !item.usable)
             }
+            Opens::Choice { action, is_chosen } => {
+                menu.menu_with_check(name, *is_chosen, action.boxed_clone())
+            }
+            Opens::Menu(_) if !item.usable => menu.item(PopupMenuItem::new(name).disabled(true)),
             Opens::Menu(items) => {
                 let items = items.clone();
                 menu.submenu(name, window, cx, move |menu, window, cx| {
-                    filled(menu, &items, words, window, cx)
+                    filled(menu, &items, window, cx)
                 })
             }
         }

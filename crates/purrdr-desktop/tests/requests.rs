@@ -15,9 +15,9 @@ use purrdr_desktop_testing::{
 use serde_json::{Value, json};
 use support::{Screen, add_host, strike, type_text};
 
-const REFUNDS: &str = "Refund retries, Working, Studio Mac · payments";
-const REFUNDS_WAITING: &str = "Refund retries, Needs You, Studio Mac · payments";
-const NOTES: &str = "Release notes, Working, Studio Mac · payments";
+const REFUNDS: &str = "Refund retries, Working, Studio Mac";
+const REFUNDS_WAITING: &str = "Refund retries, Needs You, Studio Mac";
+const NOTES: &str = "Release notes, Working, Studio Mac";
 const ALLOW: &str = "Allow Once";
 const DENY: &str = "Deny";
 const DENY_WITH_NOTE: &str = "Deny with Note…";

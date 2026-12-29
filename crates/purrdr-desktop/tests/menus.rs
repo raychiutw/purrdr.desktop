@@ -11,7 +11,7 @@ use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{FakeChat, FakeMessage};
 use support::{Screen, add_host, type_text};
 
-const CHAT: &str = "Refund retries, Idle, Studio Mac · payments";
+const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const EDIT: [&str; 6] = ["Undo", "Redo", "Cut", "Copy", "Paste", "Select All"];
 
 fn menus(screen: &mut Screen) -> Vec<(String, Vec<String>)> {

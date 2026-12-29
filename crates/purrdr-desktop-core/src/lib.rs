@@ -41,13 +41,14 @@ mod terminal_session;
 mod text;
 mod this_computer;
 mod typed;
+mod unread;
 mod watch;
 mod window;
 
 pub use purrdr_relay_client::TerminalSize;
 
 pub use backup::{MethodTrouble, Pause};
-pub use chats::{Chat, ChatKey, ChatStatus, Step, told_moment, told_time};
+pub use chats::{Chat, ChatKey, ChatSort, ChatStatus, Step, told_moment, told_time};
 pub use clean::{cut_to, one_line, opens_outside};
 pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, Removal};
 pub use conversation::{Conversation, ConversationPhase, Place};

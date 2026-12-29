@@ -6,11 +6,13 @@ publish.workspace = true
 
 [dependencies]
 alacritty_terminal = { version = "=0.26.0", default-features = false }
+icu_collator = "2.4"
+icu_locale_core = "2.4"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "system-proxy"] }
 semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-jiff = "1"
+jiff = { version = "1", features = ["serde"] }
 markdown = "1"
 syntect = { version = "5.3", default-features = false, features = ["parsing", "regex-fancy"] }
 two-face = { version = "0.5.3", default-features = false, features = ["syntect-fancy"] }

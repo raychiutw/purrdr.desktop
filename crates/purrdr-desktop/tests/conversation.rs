@@ -14,7 +14,7 @@ const COPY: &str = if cfg!(target_os = "macos") {
 } else {
     "ctrl-c"
 };
-const CHAT: &str = "Refund retries, Idle, Studio Mac · payments";
+const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const OFFLINE: &str = "Offline. Make sure the host is on, awake, and online.";
 const LATEST: &str = "Go to the latest message";
 

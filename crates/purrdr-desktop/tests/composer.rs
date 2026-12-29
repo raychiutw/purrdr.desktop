@@ -6,8 +6,8 @@ use purrdr_desktop_testing::{FakeChat, FakeHost, FakeMessage};
 use support::{PASTE, Screen, add_host, type_text};
 
 const FIELD: &str = "Message Claude Code";
-const REFUNDS: &str = "Refund retries, Idle, Studio Mac · payments";
-const NOTES: &str = "Release notes, Idle, Studio Mac · payments";
+const REFUNDS: &str = "Refund retries, Idle, Studio Mac";
+const NOTES: &str = "Release notes, Idle, Studio Mac";
 const TOGGLE: &str = if cfg!(target_os = "macos") {
     "ctrl-cmd-t"
 } else {
@@ -214,7 +214,7 @@ fn a_first_message_is_shown_in_a_chat_without_a_conversation(cx: &mut TestAppCon
     let host = listed(&mut screen);
     host.shows([FakeChat::new("t9", "Fresh start")]);
     screen.settle();
-    open(&mut screen, "Fresh start, Idle, Studio Mac · payments");
+    open(&mut screen, "Fresh start, Idle, Studio Mac");
     write_here(&mut screen);
     type_text(&mut screen, "Hello");
     screen.press("enter");

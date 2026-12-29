@@ -6,7 +6,7 @@ use purrdr_desktop::System;
 use purrdr_desktop_testing::FakeChat;
 use support::{Screen, add_host};
 
-const CHAT: &str = "Refund retries, Idle, Studio Mac · payments";
+const CHAT: &str = "Refund retries, Idle, Studio Mac";
 
 fn first_button(system: System, cx: &mut TestAppContext) -> (&'static str, f32) {
     let mut screen = Screen::open_as(system, cx);

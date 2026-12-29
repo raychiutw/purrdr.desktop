@@ -2,6 +2,7 @@ mod add_host;
 mod add_ssh;
 mod app;
 mod approval_card;
+mod arrangement;
 mod ask_about_notifications;
 #[cfg(target_os = "linux")]
 mod asked_to_quit;
@@ -54,6 +55,7 @@ pub use app::{
     Opening, composer_input, has_tray, listen_for_opening, reopen, request_input, start_as,
     terminal_view,
 };
+pub use arrangement::Arrangement;
 #[cfg(target_os = "linux")]
 pub use asked_to_quit::quit_when_asked;
 pub use assets::Assets;
