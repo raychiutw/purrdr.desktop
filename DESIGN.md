@@ -498,9 +498,8 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 | [279](docs/design/prototype/files-and-terminal/README.md) | 「視窗」選單的聊天視窗、「前往」選單 | 356、376 |
 | [299](docs/design/prototype/files-and-terminal/README.md#終端機外觀) | 「顯示 Claude Code 狀態列」 | 373 |
 | [338、339](docs/design/prototype/orca-and-ade/README.md#檔案視窗的主選單) | 「前往」選單 | 376 |
-| [24–32](docs/design/prototype/notifications/README.md#設定的通知分頁) | 「仍在等你」「方案用量快用完」「主機服務有新版」「傳送測試通知」 | 原型裡的同編號、379 |
+| [62](docs/design/prototype/updates-and-chats/README.md) | 「方案用量快用完」「仍在等你」「主機服務有新版」「傳送測試通知」 | 30 |
 | [24–32](docs/design/prototype/notifications/README.md#設定的通知分頁) | 「Cloudflare 權杖快到期」 | 378 |
-| [44–46](docs/design/prototype/notifications/README.md#系統通知的文字) | 上面這幾種通知的文字 | 原型裡的同編號、378、379 |
 
 ### 快速鍵
 
