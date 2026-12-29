@@ -13,7 +13,9 @@ use tokio::time::Instant;
 use crate::absences::ToCount;
 use crate::adding::{Attempt, Progress};
 use crate::connections::SignInKey;
+use crate::github::{GitHub, PublicGitHub};
 use crate::hosts::HostId;
+use crate::new_version::{Build, CheckFailure, NewVersion, ToCheck};
 use crate::requests::RequestNews;
 use crate::runner::Done;
 use crate::secrets::{Asking, SecretStore, SecretStoreFailed, SystemSecretStore};
@@ -31,6 +33,8 @@ pub struct Services {
     pub(crate) handle: Handle,
     pub(crate) reach: Reach,
     pub(crate) clock: Clock,
+    pub(crate) build: Build,
+    github: Arc<dyn GitHub>,
     runtime: Option<Runtime>,
 }
 
@@ -48,6 +52,7 @@ impl Services {
             runtime.handle().clone(),
             Self::client(folder),
             Arc::new(SystemSecretStore),
+            Arc::new(PublicGitHub),
             &device_name,
         );
         services.runtime = Some(runtime);
@@ -68,6 +73,7 @@ impl Services {
         handle: Handle,
         client: Client,
         secrets: Arc<dyn SecretStore>,
+        github: Arc<dyn GitHub>,
         device_name: &str,
     ) -> Self {
         let device_name = if device_name.is_empty() {
@@ -85,6 +91,8 @@ impl Services {
                 last_read: Arc::default(),
             },
             clock: Arc::new(SystemTime::now),
+            build: Build::current(),
+            github,
             runtime: None,
         }
     }
@@ -92,6 +100,18 @@ impl Services {
     pub fn with_clock(mut self, clock: impl Fn() -> SystemTime + Send + Sync + 'static) -> Self {
         self.clock = Arc::new(clock);
         self
+    }
+
+    pub fn with_build(mut self, version: &str, installer: &'static str) -> Self {
+        self.build = Build::new(version, installer);
+        self
+    }
+
+    pub(crate) fn to_check(&self) -> ToCheck {
+        ToCheck {
+            github: self.github.clone(),
+            build: self.build.clone(),
+        }
     }
 }
 
@@ -119,6 +139,7 @@ pub(crate) enum Event {
     Watched(HostId, u64, Instant, News),
     Removed(SignInKey, Result<StillOnHost, SecretStoreFailed>),
     SettingsWritten,
+    VersionChecked(Result<Option<NewVersion>, CheckFailure>),
     Terminal(u64, TerminalNews),
     Request(RequestNews),
     AbsenceCounted(ToCount),

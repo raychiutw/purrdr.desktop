@@ -5,8 +5,8 @@ use std::collections::HashSet;
 use gpui_kit::{App, KeyBinding, OperatingSystem, OwnedMenuItem, TestAppContext};
 use gpui_kit::{Role, test::TestQueryExt as _};
 use purrdr_desktop::{
-    COMMANDS, Chats, InFront, Now, System, View, key_bindings, menu_bar as menu_bar_items,
-    window_menu as window_menu_items,
+    COMMANDS, Chats, InFront, Now, Opens, System, View, WindowMenuItem, key_bindings,
+    menu_bar as menu_bar_items, window_menu as window_menu_items,
 };
 use purrdr_desktop_core::{Language, Text};
 use purrdr_desktop_testing::FakeChat;
@@ -40,6 +40,7 @@ const fn now(system: System, chats: Chats) -> Now {
         system,
         chats,
         view: USUAL,
+        is_checking_version: false,
         in_front: InFront::Main,
         can_copy: true,
     }
@@ -244,9 +245,15 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
         let name = command.name(&now(System::Mac, NO_CHATS));
         for system in System::ALL {
             for chats in [NO_CHATS, PINNED_AND_MUTED_IN_TERMINAL] {
-                let name = command.name(&now(system, chats));
-                for language in [Language::English, Language::TraditionalChinese] {
-                    assert!(!name.in_language(language).is_empty(), "{name:?}");
+                let usual = now(system, chats);
+                let checking = Now {
+                    is_checking_version: true,
+                    ..now(system, chats)
+                };
+                for name in [command.name(&usual), command.name(&checking)] {
+                    for language in [Language::English, Language::TraditionalChinese] {
+                        assert!(!name.in_language(language).is_empty(), "{name:?}");
+                    }
                 }
             }
         }
@@ -339,16 +346,25 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
 
 #[test]
 fn the_window_menu_knows_what_can_be_done() {
-    let shown = |chats| {
-        let mut lines = Vec::new();
-        for item in window_menu_items(Language::English, &now(System::Windows, chats)) {
-            let name = item.name;
+    fn lines(items: &[WindowMenuItem], indent: &str) -> Vec<String> {
+        let mut shown = Vec::new();
+        for item in items {
+            let name = item.name.in_language(Language::English);
             let off = if item.usable { "" } else { " off" };
-            lines.extend(item.starts_group.then(|| "-".to_owned()));
-            lines.push(format!("{name} = {}{off}", item.action.name()));
+            shown.extend(item.starts_group.then(|| format!("{indent}-")));
+            match &item.opens {
+                Opens::Action(action) => {
+                    shown.push(format!("{indent}{name} = {}{off}", action.name()));
+                }
+                Opens::Menu(items) => {
+                    shown.push(format!("{indent}{name} >"));
+                    shown.extend(lines(items, "  "));
+                }
+            }
         }
-        lines
-    };
+        shown
+    }
+    let shown = |chats| lines(&window_menu_items(&now(System::Linux, chats)), "");
     assert_eq!(
         shown(NO_CHATS),
         [
@@ -362,6 +378,11 @@ fn the_window_menu_knows_what_can_be_done() {
             "-",
             "Enter Full Screen = purrdr::FullScreen",
             "-",
+            "Help >",
+            "  Purrdr Help = purrdr::OpenHelp",
+            "  Report a Problem = purrdr::ReportProblem",
+            "  -",
+            "  Check for Updates = purrdr::CheckForUpdates",
             "Settings = purrdr::OpenSettings",
             "About Purrdr = purrdr::OpenAbout",
             "Quit Purrdr = purrdr::Quit",
@@ -397,8 +418,9 @@ fn a_menu_says_what_will_happen_now() {
                 names.collect::<Vec<_>>()
             }
             _ => {
-                let items = window_menu_items(language, &now).into_iter();
-                items.map(|item| item.name).collect()
+                let items = window_menu_items(&now);
+                let names = items.iter().map(|item| system.writes(item.name, language));
+                names.collect()
             }
         };
         let changing = [
@@ -474,6 +496,7 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
         [
             "# Purrdr",
             "About Purrdr = purrdr::OpenAbout",
+            "Check for Updates… = purrdr::CheckForUpdates",
             "-",
             "Settings… = purrdr::OpenSettings",
             "-",
@@ -536,6 +559,7 @@ fn the_window_menu_offers_what_can_be_done_now(cx: &mut TestAppContext) {
         ("Pin Chat", false),
         ("Mute Chat", false),
         ("Enter Full Screen", true),
+        ("Help", true),
         ("Settings", true),
         ("About Purrdr", true),
         ("Quit Purrdr", true),
@@ -555,12 +579,7 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     };
     assert_eq!(
         works(&mut screen),
-        [
-            "Search Chats",
-            "Enter Full Screen",
-            "Settings",
-            "About Purrdr"
-        ]
+        ["Search Chats", "Enter Full Screen", "Help", "Settings"]
     );
     screen.click_label(main, CHAT);
     assert_eq!(

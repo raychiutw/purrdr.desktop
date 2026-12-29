@@ -27,6 +27,7 @@ mod login_item_note;
 mod main_window;
 mod material;
 mod menu;
+mod new_version;
 mod notifications_page;
 mod notifier;
 mod outgoing_view;
@@ -56,7 +57,9 @@ pub use app::{
 #[cfg(target_os = "linux")]
 pub use asked_to_quit::quit_when_asked;
 pub use assets::Assets;
-pub use commands::{COMMANDS, Chats, InFront, Now, View, menu_bar, window_menu};
+pub use commands::{
+    COMMANDS, Chats, InFront, Now, Opens, View, WindowMenuItem, menu_bar, window_menu,
+};
 pub use display_needs::{DisplayNeeds, tell_display_needs};
 pub use keys::key_bindings;
 pub use login_item::{LoginItem, LoginItemNews, system_login_item};

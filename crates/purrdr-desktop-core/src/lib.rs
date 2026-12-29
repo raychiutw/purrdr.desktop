@@ -8,6 +8,7 @@ mod clean;
 mod connections;
 mod conversation;
 mod desktop;
+mod github;
 mod highlight;
 mod host_book;
 mod hosts;
@@ -16,6 +17,7 @@ mod login_item;
 mod markdown;
 mod message;
 mod message_start;
+mod new_version;
 mod notifications;
 mod only_one;
 mod outbox;
@@ -50,6 +52,7 @@ pub use clean::{cut_to, one_line, opens_outside};
 pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, Removal};
 pub use conversation::{Conversation, ConversationPhase, Place};
 pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State};
+pub use github::{GitHub, GitHubAnswer, GitHubUnreachable};
 pub use hosts::{
     AddingHost, AddingWay, Host, HostId, HostServiceId, HostStatus, HostTrouble, LeftOnHost,
     PairingFailure, VerificationCode,
@@ -59,6 +62,7 @@ pub use login_item::LoginItemStatus;
 pub use message::{
     Code, Notice, Row, RowContent, RowId, StepResult, Steps, ToolStep, UserSaid, images,
 };
+pub use new_version::{CheckFailure, NewVersion, VersionCheck};
 pub use notifications::{
     HostNotifications, Notification, NotificationKind, NotificationPermission, NotificationTag,
 };

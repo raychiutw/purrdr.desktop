@@ -143,6 +143,62 @@ texts! {
         en: "Settings…",
         zh_hant: "設定…",
     }
+    CheckForUpdates {
+        en: "Check for Updates",
+        zh_hant: "檢查更新",
+    }
+    CheckForUpdatesOnMac {
+        en: "Check for Updates…",
+        zh_hant: "檢查更新…",
+    }
+    CheckingForUpdates {
+        en: "Checking for Updates…",
+        zh_hant: "正在檢查更新…",
+    }
+    NewVersionAvailable {
+        en: "Version {name} Is Available",
+        zh_hant: "有新版 {name}",
+    }
+    YouHaveVersion {
+        en: "You have {name}.",
+        zh_hant: "你目前使用 {name}。",
+    }
+    WhatsNew {
+        en: "What's New",
+        zh_hant: "更新內容",
+    }
+    Download {
+        en: "Download",
+        zh_hant: "下載",
+    }
+    UpToDate {
+        en: "You're Up to Date",
+        zh_hant: "已是最新版本",
+    }
+    LatestVersion {
+        en: "Purrdr {name} is the latest version.",
+        zh_hant: "Purrdr {name} 是目前最新的版本。",
+    }
+    Ok {
+        en: "OK",
+        zh_hant: "好",
+    }
+    CannotCheckForUpdates {
+        en: "Couldn't Check for Updates",
+        zh_hant: "無法檢查更新",
+    }
+    GitHubUnreachable {
+        en: "Can't reach GitHub. Make sure this computer is online, then try again.",
+        zh_hant: "連不上 GitHub。請確認這台電腦已連上網路，再試一次。",
+    }
+    GitHubBusy {
+        en: "GitHub has had too many requests from this network. Try again in an hour.",
+        zh_hant: "這個網路向 GitHub 查詢太多次，暫時不能再查。請一小時後再試一次。",
+    }
+    GitHubUnreadable {
+        en: "GitHub isn't answering properly right now. Try again later.",
+        zh_hant: "GitHub 現在無法正常回應。請稍後再試一次。",
+    }
     OpenPurrdr {
         en: "Open Purrdr",
         zh_hant: "開啟 Purrdr",
