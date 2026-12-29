@@ -28,6 +28,7 @@ pub struct ChatList {
     list: FocusHandle,
     scroll: ScrollHandle,
     selected: Option<ChatKey>,
+    has_typed: bool,
     _typed: Subscription,
 }
 
@@ -39,10 +40,23 @@ struct Colors {
     on_fill: bool,
 }
 
+fn has_text(field: &Entity<InputState>, cx: &App) -> bool {
+    let field = field.read(cx);
+    field.is_composing() || !field.value().is_empty()
+}
+
+fn search_hint(state: &State, cx: &App) -> &'static str {
+    if habits(cx).mac_look {
+        ""
+    } else {
+        Words(state.language).get(Text::SearchChats)
+    }
+}
+
 impl ChatList {
     pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let state = desktop.read(cx).state();
-        let placeholder = Words(state.language).get(Text::SearchChats);
+        let placeholder = search_hint(state, cx);
         let typed = state.search().to_owned();
         let search = cx.new(|cx| {
             InputState::new(window, cx)
@@ -71,6 +85,15 @@ impl ChatList {
             }
         })
         .detach();
+        let has_typed = has_text(&search, cx);
+        cx.observe(&search, |this, search, cx| {
+            let has_typed = has_text(&search, cx);
+            if has_typed != this.has_typed {
+                this.has_typed = has_typed;
+                cx.notify();
+            }
+        })
+        .detach();
         cx.observe_in(&desktop, window, Self::changed).detach();
         let list = cx.focus_handle().tab_stop(true);
         cx.on_focus(&list, window, |_, _, cx| cx.notify()).detach();
@@ -83,6 +106,7 @@ impl ChatList {
             list,
             scroll: ScrollHandle::new(),
             selected: None,
+            has_typed,
             _typed: typed,
         }
     }
@@ -98,7 +122,7 @@ impl ChatList {
 
     fn changed(&mut self, desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) {
         let state = desktop.read(cx).state().clone();
-        let placeholder = Words(state.language).get(Text::SearchChats);
+        let placeholder = search_hint(&state, cx);
         self.search.update(cx, |search, cx| {
             search.set_placeholder(placeholder, window, cx);
         });
@@ -344,15 +368,32 @@ impl Render for ChatList {
         let state = self.desktop.read(cx).state().clone();
         let words = Words(state.language);
         let hints = state.hosts.iter().enumerate();
+        let label = words.get(Text::SearchChats);
         let search = Input::new(&self.search)
             .id("search-chats")
-            .aria_label(words.get(Text::SearchChats))
-            .prefix(Icon::new(IconName::Search).text_color(cx.theme().muted_foreground))
+            .aria_label(label)
             .cleanable(true);
+        let icon = Icon::new(IconName::Search);
         let search = if habits(cx).mac_look {
-            capsule(search, cx).h(layout::SEARCH_HEIGHT)
+            let quiet = theme::color(Token::InkPlaceholder, cx);
+            let prefix =
+                div()
+                    .relative()
+                    .child(icon.text_color(quiet))
+                    .when(!self.has_typed, |prefix| {
+                        prefix.child(
+                            div()
+                                .absolute()
+                                .left(layout::SEARCH_HINT_START)
+                                .top_0()
+                                .whitespace_nowrap()
+                                .text_color(quiet)
+                                .child(label),
+                        )
+                    });
+            capsule(search.prefix(prefix), cx).h(layout::SEARCH_HEIGHT)
         } else {
-            search
+            search.prefix(icon.text_color(cx.theme().muted_foreground))
         };
         sidebar(window, cx)
             .w_full()

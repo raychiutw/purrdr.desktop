@@ -98,6 +98,24 @@ fn a_mac_groups_its_tool_bar_buttons(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_mac_search_field_lets_the_sidebar_through(cx: &mut TestAppContext) {
+    let mut screen = open(System::Mac, cx);
+    let main = screen.main;
+    assert!(screen.is_see_through(main, "search-chats"));
+    assert_eq!(
+        screen.find(main, "search-chats").label(),
+        Some("Search Chats")
+    );
+}
+
+#[gpui_kit::test]
+fn other_systems_keep_an_opaque_search_field(cx: &mut TestAppContext) {
+    let mut screen = open(System::Windows, cx);
+    let main = screen.main;
+    assert!(!screen.is_see_through(main, "search-chats"));
+}
+
+#[gpui_kit::test]
 fn other_systems_keep_their_tool_bar_together(cx: &mut TestAppContext) {
     let mut screen = open(System::Linux, cx);
     let (_, add_end) = sides(&mut screen, "add-host-from-sidebar");

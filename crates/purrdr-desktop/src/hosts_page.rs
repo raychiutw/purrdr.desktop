@@ -4,7 +4,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Context, Div, Entity, Subscription, Window};
+use gpui_kit::{App, Context, Div, Entity, Subscription, Window, div};
 use purrdr_desktop_core::{Action, Desktop, Host, HostId, HostStatus, Text, Token};
 
 use crate::controls::ButtonLook as _;
@@ -13,6 +13,13 @@ use crate::parts::{
     Words, ask_to_remove, card, left_on_host, note, paragraph, set_apart, try_again,
 };
 use crate::{app, backup, connections_page, layout, theme};
+
+fn line(cx: &App) -> Div {
+    div()
+        .mx(layout::CARD_INSET)
+        .h(layout::LINE)
+        .bg(cx.theme().border)
+}
 
 struct Renaming {
     host: HostId,
@@ -170,10 +177,9 @@ impl Render for HostsPage {
                         v_flex()
                             .id(("host", index))
                             .w_full()
-                            .when(index > 0, |shown| {
-                                shown.border_t_1().border_color(cx.theme().border)
-                            })
+                            .when(index > 0, |shown| shown.child(line(cx)))
                             .child(self.row(index, host, &words, cx))
+                            .child(line(cx))
                             .child(connections_page::summary(index, host, &words, cx))
                     })),
             )

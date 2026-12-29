@@ -7,8 +7,8 @@ use std::time::Duration;
 use async_channel::{Receiver, Sender, bounded};
 use gpui_kit::test::{ElementSnapshot, TestQueryExt, TestWindowExt};
 use gpui_kit::{
-    AnyWindowHandle, App, AppContext as _, ClipboardItem, ElementId, KeyUpEvent, Keystroke,
-    MouseMoveEvent, PlatformInput, TestAppContext, VisualTestContext, Window, px, size,
+    AnyWindowHandle, App, AppContext as _, Background, ClipboardItem, ElementId, KeyUpEvent,
+    Keystroke, MouseMoveEvent, PlatformInput, TestAppContext, VisualTestContext, Window, px, size,
 };
 use purrdr_desktop::{
     Clicks, DisplayNeeds, LoginItem, LoginItemNews, MenuLine, MenuPlace, Notifier, Opening,
@@ -663,16 +663,22 @@ impl<'a> Screen<'a> {
     }
 
     pub fn looks_the_same(&mut self, window: AnyWindowHandle, one: &str, other: &str) -> bool {
-        let fill = |window: &Window, id: &str| {
-            let shown = window
-                .find(id.to_owned())
-                .bounds()
-                .scale(window.scale_factor());
+        self.fill(window, one) == self.fill(window, other)
+    }
+
+    pub fn is_see_through(&mut self, window: AnyWindowHandle, id: &str) -> bool {
+        let fill = self.fill(window, id).as_solid().expect("單一顏色");
+        fill.a < 1.
+    }
+
+    fn fill(&mut self, window: AnyWindowHandle, id: &str) -> Background {
+        self.step(window, |window, _| {
+            let shown = window.find(id.to_owned()).bounds();
+            let shown = shown.scale(window.scale_factor());
             let quads = window.painted_quads().into_iter();
             let mut same = quads.filter(|quad| quad.bounds == shown);
-            same.next().expect("按鈕有底色").background
-        };
-        self.step(window, |window, _| fill(window, one) == fill(window, other))
+            same.next().expect("有底色").background
+        })
     }
 
     pub fn press(&mut self, keys: &str) {
