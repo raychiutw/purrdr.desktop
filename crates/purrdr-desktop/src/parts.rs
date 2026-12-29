@@ -17,7 +17,7 @@ use purrdr_desktop_core::{
     Action, Host, Language, LeftOnHost, PaletteMode, SettingsTrouble, State, Text, Token,
 };
 
-use crate::controls::{ButtonLook as _, edged};
+use crate::controls::{ButtonLook as _, Switch, edged};
 use crate::material::sidebar_fill;
 use crate::system::{habits, running};
 use crate::system_panels::Question;
@@ -55,6 +55,34 @@ pub fn heading(text: &str, size: Pixels) -> impl IntoElement + use<> {
 pub fn note(text: &str, cx: &App) -> impl IntoElement + use<> {
     let color = cx.theme().muted_foreground;
     words(text, Role::Label, layout::BODY_TEXT, Some(color))
+}
+
+pub fn switch(
+    id: &'static str,
+    name: Text,
+    is_on: bool,
+    action: fn(bool) -> Action,
+    words: &Words,
+) -> Switch {
+    Switch::new(id, words.get(name), is_on, move |is_on, _, cx| {
+        app::apply_later(action(is_on), cx);
+    })
+}
+
+pub fn choice(name: Text, told: Text, switch: Switch, words: &Words, cx: &App) -> Div {
+    h_flex()
+        .w_full()
+        .gap(layout::WIDE_GAP)
+        .px(layout::WIDE_GAP)
+        .py(layout::GAP)
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .child(words.get(name))
+                .child(small_note(words.get(told), cx)),
+        )
+        .child(div().flex_none().child(switch))
 }
 
 pub fn small_note(text: &str, cx: &App) -> impl IntoElement + use<> {

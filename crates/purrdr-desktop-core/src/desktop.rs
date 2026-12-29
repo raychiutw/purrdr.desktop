@@ -477,7 +477,7 @@ impl Desktop {
             checking: None,
             until_next_check: None,
         };
-        desktop.check_every_day();
+        desktop.restart_daily_check();
         if let Some(chat) = desktop.reading.clone()
             && let Some(outbox) = desktop.outbox(&chat)
         {
@@ -559,7 +559,7 @@ impl Desktop {
             Action::CheckEveryDay(on) => {
                 if self.state.checks_every_day != on {
                     self.state.checks_every_day = on;
-                    self.check_every_day();
+                    self.restart_daily_check();
                 }
             }
             Action::CheckForNewVersion => {
@@ -777,7 +777,7 @@ impl Desktop {
     fn take_in(&mut self, event: Event) {
         match event {
             Event::SettingsWritten => {}
-            Event::DayPassed => self.check_every_day(),
+            Event::DayPassed => self.restart_daily_check(),
             Event::VersionChecked(checked) => self.version_checked(checked),
             Event::Terminal(number, news) => self.terminal.heard(number, news),
             Event::Request(news) => {
@@ -875,7 +875,7 @@ impl Desktop {
         self.look_for_this_computer();
     }
 
-    fn check_every_day(&mut self) {
+    fn restart_daily_check(&mut self) {
         if !self.state.checks_every_day {
             self.until_next_check = None;
             if self.state.version_check != VersionCheck::Checking {

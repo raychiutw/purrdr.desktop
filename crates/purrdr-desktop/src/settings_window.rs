@@ -15,8 +15,8 @@ use purrdr_desktop_core::{
 use crate::hosts_page::HostsPage;
 use crate::menu::{Choice, Menu, pop_up_button};
 use crate::parts::{
-    Words, card, heading, labelled, note, over_the_top, paw, row, settings_trouble, sidebar,
-    sidebar_row, title_bar, title_bar_button, warning,
+    Words, card, choice, heading, labelled, note, over_the_top, paw, row, settings_trouble,
+    sidebar, sidebar_row, switch, title_bar, title_bar_button, warning,
 };
 use crate::system::habits;
 use crate::{app, connections_page, layout, licenses, notifications_page, theme};
@@ -185,17 +185,17 @@ impl SettingsWindow {
             })
         };
         let button = pop_up_button("language", label, shown, menu, cx);
-        let check = notifications_page::switch(
+        let check = switch(
             "check-every-day",
             Text::CheckEveryDay,
             state.checks_every_day,
             Action::CheckEveryDay,
             words,
         );
-        let check = notifications_page::choice(
+        let check = choice(
             Text::CheckEveryDay,
             Text::HowCheckingWorks,
-            check,
+            check.small(),
             words,
             cx,
         );

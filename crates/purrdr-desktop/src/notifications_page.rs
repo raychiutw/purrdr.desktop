@@ -6,7 +6,7 @@ use purrdr_desktop_core::{Action, Host, NotificationKind, State, Text, Token};
 
 use crate::controls::{CheckBox, Switch};
 use crate::login_item_note::{WhereItStarts, login_item_note};
-use crate::parts::{Words, card, heading, set_apart, small_note};
+use crate::parts::{Words, card, choice, heading, set_apart, small_note, switch};
 use crate::permission_note::permission_note;
 use crate::system::{System, habits, running};
 use crate::tray_note::tray_note;
@@ -138,34 +138,6 @@ fn section(name: Text, words: &Words) -> Div {
         .pt(layout::GAP)
         .px(layout::WIDE_GAP)
         .child(heading(words.get(name), layout::BODY_TEXT))
-}
-
-pub fn switch(
-    id: &'static str,
-    name: Text,
-    is_on: bool,
-    action: fn(bool) -> Action,
-    words: &Words,
-) -> Switch {
-    Switch::new(id, words.get(name), is_on, move |is_on, _, cx| {
-        app::apply_later(action(is_on), cx);
-    })
-}
-
-pub fn choice(name: Text, told: Text, switch: Switch, words: &Words, cx: &App) -> Div {
-    h_flex()
-        .w_full()
-        .gap(layout::WIDE_GAP)
-        .px(layout::WIDE_GAP)
-        .py(layout::GAP)
-        .child(
-            v_flex()
-                .flex_1()
-                .min_w_0()
-                .child(words.get(name))
-                .child(small_note(words.get(told), cx)),
-        )
-        .child(div().flex_none().child(switch))
 }
 
 fn about_host(index: usize, host: &Host, notifies: bool, words: &Words, cx: &App) -> Stateful<Div> {
