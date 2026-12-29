@@ -1,10 +1,13 @@
 use std::rc::Rc;
 
 use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
-use gpui_kit::{Action, App, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, actions};
-use purrdr_desktop_core::{Content, Language, State, Step, Text};
+use gpui_kit::{
+    Action, App, KeyBinding, Menu, MenuItem, OsAction, SharedString, SystemMenuType, actions,
+};
+use purrdr_desktop_core::{Action as CoreAction, Content, Language, State, Step, Text};
 
 use crate::app;
+use crate::arrangement::{Arrangement, Arranging};
 use crate::system::{System, habits};
 
 actions!(
@@ -34,6 +37,10 @@ actions!(
         Zoom,
     ]
 );
+
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = purrdr, no_json)]
+pub struct Arrange(pub CoreAction);
 
 const HELP: &str = "https://github.com/raychiutw/purrdr.desktop#readme";
 const PROBLEMS: &str = "https://github.com/raychiutw/purrdr.desktop/issues";
@@ -219,6 +226,7 @@ impl Chats {
 pub struct Now {
     pub system: System,
     pub chats: Chats,
+    pub arrangement: Arrangement,
     pub view: View,
     pub is_checking_version: bool,
     pub in_front: InFront,
@@ -241,6 +249,10 @@ impl Now {
         }
     }
 
+    fn has_hosts(&self) -> bool {
+        self.arrangement.has_hosts()
+    }
+
     fn in_main(&self) -> bool {
         self.in_front == InFront::Main
     }
@@ -258,6 +270,7 @@ enum Does {
         run: fn(&mut App),
     },
     Edit(fn() -> Box<dyn Action>, OsAction),
+    Arrange(fn(&Arrangement, Language) -> Vec<Arranging>),
     Services,
 }
 
@@ -292,22 +305,52 @@ impl Command {
     pub fn action(&self) -> Option<Box<dyn Action>> {
         match self.does {
             Does::Run { action, .. } | Does::Edit(action, _) => Some(action()),
-            Does::Services => None,
+            Does::Arrange(_) | Does::Services => None,
         }
     }
 
     pub fn key_bindings(&self, system: System) -> Vec<KeyBinding> {
         match self.does {
             Does::Run { bind, .. } => self.keys.on(system).iter().map(|keys| bind(keys)).collect(),
-            Does::Edit(..) | Does::Services => Vec::new(),
+            Does::Edit(..) | Does::Arrange(_) | Does::Services => Vec::new(),
         }
     }
 
+    fn written(&self, language: Language, now: &Now) -> SharedString {
+        now.system.writes(self.name(now), language).into()
+    }
+
+    fn opens(&self, language: Language, now: &Now) -> Option<Opens> {
+        let Does::Arrange(choices) = self.does else {
+            return Some(Opens::Action(self.action()?));
+        };
+        let choices = choices(&now.arrangement, language).into_iter();
+        let choices = choices.map(|choice| WindowMenuItem {
+            name: choice.name,
+            opens: Opens::Choice(Box::new(Arrange(choice.action)), choice.is_chosen),
+            usable: true,
+            starts_group: false,
+        });
+        Some(Opens::Menu(choices.collect()))
+    }
+
     fn menu_item(&self, language: Language, now: &Now) -> MenuItem {
-        let name = now.system.writes(self.name(now), language).into();
+        let name = self.written(language, now);
         let (action, os_action) = match self.does {
             Does::Run { action, .. } => (action(), None),
             Does::Edit(action, os_action) => (action(), Some(os_action)),
+            Does::Arrange(choices) => {
+                let choices = choices(&now.arrangement, language).into_iter();
+                let choices = choices.map(|choice| MenuItem::Action {
+                    name: choice.name,
+                    action: Box::new(Arrange(choice.action)),
+                    os_action: None,
+                    checked: choice.is_chosen,
+                    disabled: false,
+                });
+                let menu = Menu::new(name).items(choices);
+                return MenuItem::submenu(menu.disabled(!(self.can_use)(now)));
+            }
             Does::Services => return MenuItem::os_submenu(name, SystemMenuType::Services),
         };
         MenuItem::Action {
@@ -441,9 +484,23 @@ pub static COMMANDS: &[Command] = &[
         does: run::<ToggleSidebar>(|cx| cx.defer(app::toggle_sidebar)),
     },
     Command {
+        name: |_| Text::ShowHost,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::View, 1).in_window(1, 3),
+        can_use: Now::has_hosts,
+        does: Does::Arrange(Arrangement::hosts),
+    },
+    Command {
+        name: |_| Text::SortBy,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::View, 1).in_window(1, 2),
+        can_use: Now::has_hosts,
+        does: Does::Arrange(Arrangement::sorts),
+    },
+    Command {
         name: |now| now.view.full_screen(),
         keys: Keys::new(&["ctrl-cmd-f"], &["f11"]),
-        place: Place::new(TopMenu::View, 0).in_window(3, 0),
+        place: Place::new(TopMenu::View, 2).in_window(3, 0),
         can_use: Now::in_main,
         does: run::<FullScreen>(|cx| app::main_in_front(cx, |window| window.toggle_fullscreen())),
     },
@@ -553,21 +610,22 @@ const HELP_IN_WINDOW: (u8, u8) = (4, 0);
 
 pub enum Opens {
     Action(Box<dyn Action>),
+    Choice(Box<dyn Action>, bool),
     Menu(Rc<[WindowMenuItem]>),
 }
 
 pub struct WindowMenuItem {
-    pub name: Text,
+    pub name: SharedString,
     pub opens: Opens,
     pub usable: bool,
     pub starts_group: bool,
 }
 
-pub fn window_menu(now: &Now) -> Rc<[WindowMenuItem]> {
-    let mut items = placed(now, |place| place.in_window);
-    let help = in_order(placed(now, |place| place.in_window_help));
+pub fn window_menu(language: Language, now: &Now) -> Rc<[WindowMenuItem]> {
+    let mut items = placed(language, now, |place| place.in_window);
+    let help = in_order(placed(language, now, |place| place.in_window_help));
     let help = WindowMenuItem {
-        name: Text::HelpMenu,
+        name: Text::HelpMenu.in_language(language).into(),
         opens: Opens::Menu(help),
         usable: true,
         starts_group: false,
@@ -578,11 +636,11 @@ pub fn window_menu(now: &Now) -> Rc<[WindowMenuItem]> {
 
 type Placed = ((u8, u8), WindowMenuItem);
 
-fn placed(now: &Now, find: fn(&Place) -> Option<(u8, u8)>) -> Vec<Placed> {
+fn placed(language: Language, now: &Now, find: fn(&Place) -> Option<(u8, u8)>) -> Vec<Placed> {
     let items = COMMANDS.iter().filter_map(|command| {
         let item = WindowMenuItem {
-            name: command.name(now),
-            opens: Opens::Action(command.action()?),
+            name: command.written(language, now),
+            opens: command.opens(language, now)?,
             usable: (command.can_use)(now),
             starts_group: false,
         };

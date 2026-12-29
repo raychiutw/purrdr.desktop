@@ -60,6 +60,25 @@ pub enum ChatStatus {
     Unknown,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChatSort {
+    #[default]
+    NeedsYouFirst,
+    RecentActivity,
+    Host,
+    Name,
+}
+
+impl ChatSort {
+    pub const ALL: [Self; 4] = [
+        Self::NeedsYouFirst,
+        Self::RecentActivity,
+        Self::Host,
+        Self::Name,
+    ];
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Next,
@@ -114,7 +133,7 @@ impl Chat {
     }
 }
 
-pub(crate) fn merged(hosts: &Hosts, requests: &Requests) -> Vec<Chat> {
+pub(crate) fn merged(hosts: &Hosts, requests: &Requests, sort: ChatSort) -> Vec<Chat> {
     let mut chats: Vec<_> = hosts
         .chats()
         .flat_map(|(host, chats)| {
@@ -122,7 +141,7 @@ pub(crate) fn merged(hosts: &Hosts, requests: &Requests) -> Vec<Chat> {
             chats.map(move |chat| shown(&host, chat, requests.status(&host.id, chat)))
         })
         .collect();
-    in_order(&mut chats);
+    in_order(&mut chats, sort);
     chats
 }
 
@@ -209,13 +228,58 @@ pub(crate) fn found(search: &str, name: &str) -> Vec<Range<usize>> {
     joined
 }
 
-pub(crate) fn in_order(chats: &mut [Chat]) {
-    chats.sort_by_key(|chat| {
-        (
-            chat.status != ChatStatus::NeedsYou,
-            Reverse(chat.last_active),
-        )
-    });
+fn in_order(chats: &mut [Chat], sort: ChatSort) {
+    match sort {
+        ChatSort::NeedsYouFirst => {
+            chats.sort_by_key(|chat| (urgency(chat.status), Reverse(latest(chat))));
+        }
+        ChatSort::RecentActivity => chats.sort_by_key(|chat| Reverse(latest(chat))),
+        ChatSort::Host => chats.sort_by_cached_key(|chat| alphabetical(&chat.host)),
+        ChatSort::Name => chats.sort_by_cached_key(|chat| alphabetical(&chat.name)),
+    }
+}
+
+fn urgency(status: ChatStatus) -> u8 {
+    match status {
+        ChatStatus::NeedsYou => 0,
+        ChatStatus::Working => 1,
+        ChatStatus::Done | ChatStatus::Idle | ChatStatus::Unknown => 2,
+    }
+}
+
+fn latest(chat: &Chat) -> Option<Timestamp> {
+    match chat.status {
+        ChatStatus::Working => Some(Timestamp::MAX),
+        _ => chat.last_active,
+    }
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+enum NamePart {
+    Number { digits: usize, number: String },
+    Letter(char),
+}
+
+fn alphabetical(name: &str) -> Vec<NamePart> {
+    let name = name.to_lowercase();
+    let mut letters = name.chars().peekable();
+    let mut parts = Vec::new();
+    while let Some(letter) = letters.next() {
+        if !letter.is_ascii_digit() {
+            parts.push(NamePart::Letter(letter));
+            continue;
+        }
+        let mut number = String::from(letter);
+        while let Some(digit) = letters.next_if(char::is_ascii_digit) {
+            number.push(digit);
+        }
+        let number = number.trim_start_matches('0').to_owned();
+        parts.push(NamePart::Number {
+            digits: number.len(),
+            number,
+        });
+    }
+    parts
 }
 
 pub fn told_moment(at: Timestamp, now: &ZonedDateTime, language: Language) -> String {

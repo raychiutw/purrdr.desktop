@@ -14,6 +14,7 @@ use purrdr_desktop_core::{
     one_line, told_time,
 };
 
+use crate::arrangement::{only_one_host, sort_and_filter};
 use crate::controls::capsule;
 use crate::host_status::told;
 use crate::keys::{ChatDown, ChatUp, OpenChat};
@@ -369,6 +370,7 @@ impl Render for ChatList {
         let state = self.desktop.read(cx).state().clone();
         let words = Words(state.language);
         let hints = state.hosts.iter().enumerate();
+        let hints = hints.filter(|(_, host)| state.shows_host(&host.id));
         let label = words.get(Text::SearchChats);
         let search = Input::new(&self.search)
             .id("search-chats")
@@ -412,7 +414,15 @@ impl Render for ChatList {
                     .px(layout::SIDEBAR_INSET)
                     .pb(layout::GAP)
                     .gap(layout::TIGHT_GAP)
-                    .when(!state.hosts.is_empty(), |top| top.child(search))
+                    .when(!state.hosts.is_empty(), |top| {
+                        top.child(
+                            h_flex()
+                                .gap(layout::SEARCH_GAP)
+                                .child(div().flex_1().min_w_0().child(search))
+                                .child(sort_and_filter(&state, words, cx)),
+                        )
+                    })
+                    .children(only_one_host(&state, &words, cx))
                     .children(state.is_searching().then(|| {
                         let count = state.listed_chats().len();
                         h_flex()
@@ -460,11 +470,17 @@ fn hint(index: usize, host: &Host, words: &Words, cx: &App) -> Option<AnyElement
 }
 
 fn empty(state: &State) -> Option<Text> {
-    if state.has_chats() {
+    let has_any = if state.is_searching() {
+        state.has_chats()
+    } else {
+        state.has_chats_shown()
+    };
+    if has_any {
         return None;
     }
-    let hosts = &state.hosts;
-    let waiting = |host: &Host| {
+    let hosts = state.hosts.iter();
+    let hosts: Vec<_> = hosts.filter(|host| state.shows_host(&host.id)).collect();
+    let waiting = |host: &&Host| {
         matches!(
             host.status,
             HostStatus::Connecting | HostStatus::Reconnecting
@@ -480,7 +496,7 @@ fn empty(state: &State) -> Option<Text> {
     {
         Text::NoChatsYet
     } else {
-        told(&hosts[0]).help
+        told(hosts[0]).help
     })
 }
 

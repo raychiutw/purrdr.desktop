@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use gpui_kit::{App, KeyBinding, OperatingSystem, OwnedMenuItem, TestAppContext};
 use gpui_kit::{Role, test::TestQueryExt as _};
 use purrdr_desktop::{
-    COMMANDS, Chats, InFront, Now, Opens, System, View, WindowMenuItem, key_bindings,
+    Arrangement, COMMANDS, Chats, InFront, Now, Opens, System, View, WindowMenuItem, key_bindings,
     menu_bar as menu_bar_items, window_menu as window_menu_items,
 };
 use purrdr_desktop_core::{Language, Text};
@@ -39,6 +39,7 @@ const fn now(system: System, chats: Chats) -> Now {
     Now {
         system,
         chats,
+        arrangement: Arrangement::EMPTY,
         view: USUAL,
         is_checking_version: false,
         in_front: InFront::Main,
@@ -258,7 +259,10 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
             }
         }
         let Some(action) = command.action() else {
-            assert_eq!(name, Text::Services);
+            assert!(
+                matches!(name, Text::Services | Text::ShowHost | Text::SortBy),
+                "{name:?}"
+            );
             continue;
         };
         assert!(actions.insert(action.name()), "{name:?}");
@@ -349,13 +353,18 @@ fn the_window_menu_knows_what_can_be_done() {
     fn lines(items: &[WindowMenuItem], indent: &str) -> Vec<String> {
         let mut shown = Vec::new();
         for item in items {
-            let name = item.name.in_language(Language::English);
+            let name = &item.name;
             let off = if item.usable { "" } else { " off" };
             shown.extend(item.starts_group.then(|| format!("{indent}-")));
             match &item.opens {
                 Opens::Action(action) => {
                     shown.push(format!("{indent}{name} = {}{off}", action.name()));
                 }
+                Opens::Choice(action, is_chosen) => {
+                    let mark = if *is_chosen { "✓ " } else { "" };
+                    shown.push(format!("{indent}{mark}{name} = {}", action.name()));
+                }
+                Opens::Menu(_) if !item.usable => shown.push(format!("{indent}{name} >{off}")),
                 Opens::Menu(items) => {
                     shown.push(format!("{indent}{name} >"));
                     shown.extend(lines(items, "  "));
@@ -364,7 +373,12 @@ fn the_window_menu_knows_what_can_be_done() {
         }
         shown
     }
-    let shown = |chats| lines(&window_menu_items(&now(System::Linux, chats)), "");
+    let shown = |chats| {
+        lines(
+            &window_menu_items(Language::English, &now(System::Linux, chats)),
+            "",
+        )
+    };
     assert_eq!(
         shown(NO_CHATS),
         [
@@ -372,6 +386,8 @@ fn the_window_menu_knows_what_can_be_done() {
             "-",
             "Search Chats = purrdr::SearchChats off",
             "Show Terminal = purrdr::ToggleTerminal off",
+            "Sort By > off",
+            "Show Host > off",
             "-",
             "Pin Chat = purrdr::TogglePin off",
             "Mute Chat = purrdr::ToggleMute off",
@@ -389,10 +405,12 @@ fn the_window_menu_knows_what_can_be_done() {
         ]
     );
     assert_eq!(
-        shown(PINNED_AND_MUTED_IN_TERMINAL)[2..7],
+        shown(PINNED_AND_MUTED_IN_TERMINAL)[2..9],
         [
             "Search Chats = purrdr::SearchChats",
             "Show Conversation = purrdr::ToggleTerminal",
+            "Sort By > off",
+            "Show Host > off",
             "-",
             "Unpin Chat = purrdr::TogglePin",
             "Unmute Chat = purrdr::ToggleMute",
@@ -418,8 +436,8 @@ fn a_menu_says_what_will_happen_now() {
                 names.collect::<Vec<_>>()
             }
             _ => {
-                let items = window_menu_items(&now);
-                let names = items.iter().map(|item| system.writes(item.name, language));
+                let items = window_menu_items(language, &now);
+                let names = items.iter().map(|item| item.name.to_string());
                 names.collect()
             }
         };
@@ -521,6 +539,10 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "Select All = input::SelectAll (system)",
             "# View",
             "Hide Sidebar = purrdr::ToggleSidebar",
+            "-",
+            "Show Host >",
+            "Sort By >",
+            "-",
             "Enter Full Screen = purrdr::FullScreen",
             "# Chat",
             "Search Chats = purrdr::SearchChats",
@@ -556,6 +578,8 @@ fn the_window_menu_offers_what_can_be_done_now(cx: &mut TestAppContext) {
         ("Add Host…", true),
         ("Search Chats", false),
         ("Show Terminal", false),
+        ("Sort By", false),
+        ("Show Host", false),
         ("Pin Chat", false),
         ("Mute Chat", false),
         ("Enter Full Screen", true),
@@ -575,16 +599,30 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     let works = |screen: &mut Screen| {
         let items = window_menu(screen).into_iter();
         let works = items.filter_map(|(name, works)| works.then_some(name));
-        works.skip(1).take(4).collect::<Vec<_>>()
+        works.skip(1).take(6).collect::<Vec<_>>()
     };
     assert_eq!(
         works(&mut screen),
-        ["Search Chats", "Enter Full Screen", "Help", "Settings"]
+        [
+            "Search Chats",
+            "Sort By",
+            "Show Host",
+            "Enter Full Screen",
+            "Help",
+            "Settings"
+        ]
     );
     screen.click_label(main, CHAT);
     assert_eq!(
         works(&mut screen),
-        ["Search Chats", "Show Terminal", "Pin Chat", "Mute Chat"]
+        [
+            "Search Chats",
+            "Show Terminal",
+            "Sort By",
+            "Show Host",
+            "Pin Chat",
+            "Mute Chat"
+        ]
     );
     screen.click(main, "menu");
     screen.click_label(main, "Pin Chat");
@@ -596,6 +634,8 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
         [
             "Search Chats",
             "Show Conversation",
+            "Sort By",
+            "Show Host",
             "Unpin Chat",
             "Unmute Chat"
         ]
@@ -614,6 +654,6 @@ fn a_chat_can_be_muted_with_the_keyboard(cx: &mut TestAppContext) {
         }
     }
     strike(&mut screen, "enter");
-    screen.press("down down down down down enter");
+    screen.press("down down down down down down down enter");
     assert!(screen.shows(main, "Refund retries, Idle, Muted, Studio Mac"));
 }

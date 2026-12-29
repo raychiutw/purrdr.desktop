@@ -14,6 +14,7 @@ pub const CONTROL_SIZE: Pixels = px(28.);
 pub const TOOL_HEIGHT: Pixels = px(32.);
 pub const TOOL_WIDTH: Pixels = px(31.);
 pub const SEARCH_HEIGHT: Pixels = px(30.);
+pub const SEARCH_GAP: Pixels = px(5.);
 pub const SWITCH: Size<Pixels> = size(px(48.), px(22.));
 pub const SWITCH_THUMB: Size<Pixels> = size(px(29.), px(18.));
 pub const SMALL_SWITCH: Size<Pixels> = size(px(34.), px(16.));

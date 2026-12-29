@@ -2,7 +2,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::chats::ChatKey;
+use crate::chats::{ChatKey, ChatSort};
 use crate::connections::{ConnectionKind, ConnectionMethod, Connections};
 use crate::hosts::{Host, HostId, HostServiceId};
 use crate::{HostNotifications, LanguageChoice, Place, WindowPlacement};
@@ -85,6 +85,8 @@ pub(crate) struct Settings {
     pub hosts: Vec<SavedHost>,
     pub pinned_chats: Vec<ChatKey>,
     pub muted_chats: Vec<ChatKey>,
+    pub chat_sort: ChatSort,
+    pub shown_host: Option<HostId>,
     pub open_chat: Option<ChatKey>,
     pub place: Option<Place>,
 }
@@ -119,6 +121,8 @@ impl Settings {
             hosts: values.take_hosts(),
             pinned_chats: values.take_each("pinned_chats"),
             muted_chats: values.take_each("muted_chats"),
+            chat_sort: values.take("chat_sort"),
+            shown_host: values.take("shown_host"),
             open_chat: values.take("open_chat"),
             place: values.take("place"),
         };

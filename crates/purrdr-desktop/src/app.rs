@@ -15,7 +15,8 @@ use purrdr_desktop_core::{
     WindowPlacement,
 };
 
-use crate::commands::{self, Chats, InFront, Now, OpenHosts, View};
+use crate::arrangement::Arrangement;
+use crate::commands::{self, Arrange, Chats, InFront, Now, OpenHosts, View};
 use crate::conversation_view::ConversationView;
 use crate::keys::{self, LatestMessage, PageDown, PageUp};
 use crate::login_item::{self, LoginItem, LoginItemAnswer, LoginItemNews};
@@ -127,6 +128,7 @@ pub fn start_as(
         if (state.language, state.appearance) != (shown.language, shown.appearance) {
             show_choices(&state, cx);
         } else if Chats::of(&state) != Chats::of(&shown)
+            || Arrangement::of(&state) != Arrangement::of(&shown)
             || state.version_check != shown.version_check
         {
             show_menus(cx);
@@ -457,6 +459,7 @@ pub fn show_menus(cx: &mut App) {
         let main = shell.main;
         let state = shell.desktop.read(cx).state();
         let (language, chats) = (state.language, Chats::of(state));
+        let arrangement = Arrangement::of(state);
         let (view, can_copy) = (shell.view_of_main, shell.can_copy);
         let is_checking_version = state.version_check == VersionCheck::Checking;
         let window = cx
@@ -470,6 +473,7 @@ pub fn show_menus(cx: &mut App) {
         let now = Now {
             system: system::running(cx),
             chats,
+            arrangement,
             view,
             is_checking_version,
             in_front,
@@ -508,6 +512,7 @@ fn has_selected_input(window: &mut Window, cx: &mut App) -> bool {
 fn listen(cx: &mut App) {
     keys::bind_keys(cx);
     commands::listen(cx);
+    cx.on_action(|Arrange(action): &Arrange, cx| apply_later(action.clone(), cx));
     cx.on_action(|_: &OpenHosts, cx| cx.defer(open_hosts));
     cx.on_action(|_: &PageUp, cx| in_conversation(cx, |view, cx| view.turn_page(-1., cx)));
     cx.on_action(|_: &PageDown, cx| in_conversation(cx, |view, cx| view.turn_page(1., cx)));

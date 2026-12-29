@@ -839,7 +839,7 @@ fn choices_for_a_host_are_kept_and_go_away_with_it() {
     assert!(chosen.chooses(NotificationKind::Done));
 
     running.remove_first();
-    assert!(!running.settings().contains("needs_you"));
+    assert!(!running.settings().contains("\"needs_you\""));
     let again = running.computer.another_host();
     running.add(&again, "Studio Mac");
     assert_ne!(running.state().hosts[0].notifications, chosen);

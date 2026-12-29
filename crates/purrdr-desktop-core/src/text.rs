@@ -1187,6 +1187,46 @@ texts! {
         en: "Search Chats",
         zh_hant: "搜尋聊天",
     }
+    SortAndFilter {
+        en: "Sort and Filter",
+        zh_hant: "排序與篩選",
+    }
+    ShowHeading {
+        en: "Show",
+        zh_hant: "顯示",
+    }
+    AllHosts {
+        en: "All Hosts",
+        zh_hant: "所有主機",
+    }
+    OnlyChatsOn {
+        en: "Showing chats on {name}",
+        zh_hant: "只顯示 {name} 的聊天",
+    }
+    ShowHost {
+        en: "Show Host",
+        zh_hant: "顯示主機",
+    }
+    SortBy {
+        en: "Sort By",
+        zh_hant: "排序方式",
+    }
+    SortHeading {
+        en: "Sort",
+        zh_hant: "排序",
+    }
+    NeedsYouFirst {
+        en: "Needs You First",
+        zh_hant: "需要你優先",
+    }
+    RecentActivity {
+        en: "Recent Activity",
+        zh_hant: "最近活動",
+    }
+    Name {
+        en: "Name",
+        zh_hant: "名稱",
+    }
     NoResults {
         en: "No results",
         zh_hant: "沒有結果",

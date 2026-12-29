@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use purrdr_desktop_core::{
-    Action, AppearanceChoice, Area, Content, Desktop, Language, LanguageChoice, NotificationKind,
-    SettingsPage, SettingsTrouble, WindowPlacement,
+    Action, AppearanceChoice, Area, ChatSort, Content, Desktop, Language, LanguageChoice,
+    NotificationKind, SettingsPage, SettingsTrouble, WindowPlacement,
 };
 use support::Running;
 use tempfile::TempDir;
@@ -192,6 +192,7 @@ fn an_entry_that_cannot_be_read_is_kept_aside_and_the_rest_is_used() {
         r#"{"appearance": "dark", "pinned_chats": [7]}"#,
         r#"{"appearance": "dark", "muted_chats": [7]}"#,
         r#"{"appearance": "dark", "language": "xx"}"#,
+        r#"{"appearance": "dark", "chat_sort": "xx"}"#,
     ] {
         let computer = Computer::with_settings(damaged);
         let mut desktop = computer.open();
@@ -305,6 +306,8 @@ fn settings_kept_before_notifications_existed_are_all_still_there() {
     assert!(!studio.chooses(NotificationKind::Done));
     assert!(!desktop.state().menu_bar_icon_hidden);
     assert!(!desktop.state().notifies_silently);
+    assert_eq!(desktop.state().chat_sort, ChatSort::NeedsYouFirst);
+    assert_eq!(desktop.state().shown_host, None);
     desktop.apply(Action::TurnNotifications(true));
     desktop.finish_saving();
     let desktop = computer.open();
@@ -331,4 +334,16 @@ fn someone_who_already_turned_notifications_on_is_not_asked() {
         desktop.state().content(),
         Content::AskAboutNotifications
     ));
+}
+
+#[test]
+fn a_shown_host_that_is_no_longer_known_hides_nothing() {
+    let computer = Computer::with_settings(
+        r#"{"hosts": [{"id": "studio", "name": "Studio Mac"}],
+            "chat_sort": "host", "shown_host": "gone"}"#,
+    );
+    let desktop = computer.open();
+    assert_eq!(desktop.state().settings_trouble, None);
+    assert_eq!(desktop.state().chat_sort, ChatSort::Host);
+    assert_eq!(desktop.state().shown_host, None);
 }
