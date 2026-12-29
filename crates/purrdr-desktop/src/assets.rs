@@ -11,6 +11,7 @@ icon_assets!(
         BatteryMedium,
         BellOff,
         Contrast,
+        Download,
         GripVertical,
         Monitor,
         Power,

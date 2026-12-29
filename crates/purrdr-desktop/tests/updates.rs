@@ -1,0 +1,197 @@
+mod support;
+
+use std::time::Duration;
+
+use gpui_kit::TestAppContext;
+use purrdr_desktop::{System, reopen};
+use purrdr_desktop_core::{Action, Language, LanguageChoice};
+use purrdr_desktop_testing::{Computer, FakeRelease};
+use support::{Notices, Screen, strike};
+
+fn check(screen: &mut Screen) {
+    screen.choose("Check for Updates…");
+}
+
+#[gpui_kit::test]
+fn a_mac_checks_from_the_purrdr_menu_once_at_a_time(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Mac, cx);
+    let github = screen.computer.github.clone();
+    github.is_silent(true);
+    check(&mut screen);
+    assert!(!screen.can_choose("Checking for Updates…"));
+    assert_eq!(github.asked().len(), 1);
+}
+
+fn checks_from_help_with_the_keyboard(system: System, cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(system, cx);
+    let main = screen.main;
+    let github = screen.computer.github.clone();
+    github.is_silent(true);
+    for _ in 0..20 {
+        screen.press("tab");
+        if screen.find(main, "menu").focused() == Some(true) {
+            break;
+        }
+    }
+    strike(&mut screen, "enter");
+    screen.press("up up up up right");
+    assert!(screen.shows(main, "Purrdr Help"));
+    screen.press("down down enter");
+    assert_eq!(github.asked().len(), 1);
+}
+
+#[gpui_kit::test]
+fn windows_checks_from_help(cx: &mut TestAppContext) {
+    checks_from_help_with_the_keyboard(System::Windows, cx);
+}
+
+#[gpui_kit::test]
+fn linux_checks_from_help(cx: &mut TestAppContext) {
+    checks_from_help_with_the_keyboard(System::Linux, cx);
+}
+
+const PAGE: &str = "https://github.com/raychiutw/purrdr.desktop/releases/tag/v0.2.0";
+const OFFER: &str = "Version 0.2.0 Is Available";
+
+fn with_an_offer(cx: &mut TestAppContext) -> Screen<'_> {
+    let mut screen = Screen::open_as(System::Mac, cx);
+    screen.resize(1080.);
+    let github = screen.computer.github.clone();
+    github.publishes([FakeRelease::new("0.2.0")]);
+    check(&mut screen);
+    screen
+}
+
+#[gpui_kit::test]
+fn a_new_version_is_told_beside_the_chats(cx: &mut TestAppContext) {
+    let mut screen = with_an_offer(cx);
+    let main = screen.main;
+    assert_eq!(screen.times_read(main, OFFER), 1);
+    assert_eq!(screen.times_read(main, "You have 0.1.0."), 1);
+    for button in ["whats-new", "download-new-version"] {
+        screen.cx.update(|cx| cx.open_url("about:blank"));
+        screen.click(main, button);
+        assert_eq!(screen.cx.opened_url().as_deref(), Some(PAGE), "{button}");
+    }
+    assert_eq!(screen.times_read(main, OFFER), 1);
+    screen.click(main, "put-off-new-version");
+    assert_eq!(screen.times_read(main, OFFER), 0);
+    check(&mut screen);
+    assert_eq!(screen.times_read(main, OFFER), 1);
+}
+
+#[gpui_kit::test]
+fn the_offer_is_reached_with_the_keyboard(cx: &mut TestAppContext) {
+    let mut screen = with_an_offer(cx);
+    let main = screen.main;
+    let mut reached = Vec::new();
+    for _ in 0..20 {
+        screen.press("tab");
+        for button in ["whats-new", "put-off-new-version", "download-new-version"] {
+            if screen.find(main, button).focused() == Some(true) && !reached.contains(&button) {
+                reached.push(button);
+            }
+        }
+        if reached.len() == 3 {
+            break;
+        }
+    }
+    assert_eq!(
+        reached,
+        ["whats-new", "put-off-new-version", "download-new-version"]
+    );
+    strike(&mut screen, "enter");
+    assert_eq!(screen.cx.opened_url().as_deref(), Some(PAGE));
+}
+
+#[gpui_kit::test]
+fn i_am_told_when_there_is_nothing_newer(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Mac, cx);
+    let main = screen.main;
+    for _ in 0..2 {
+        check(&mut screen);
+        assert!(screen.shows(main, "You're Up to Date"));
+        assert!(screen.shows(main, "Purrdr 0.1.0 is the latest version."));
+        strike(&mut screen, "enter");
+        assert!(!screen.shows(main, "You're Up to Date"));
+    }
+    assert_eq!(screen.computer.github.asked().len(), 2);
+}
+
+#[gpui_kit::test]
+fn a_failed_check_can_be_tried_again(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Mac, cx);
+    let main = screen.main;
+    let github = screen.computer.github.clone();
+    let offline = "Can't reach GitHub. Make sure this computer is online, then try again.";
+    github.is_offline(true);
+    check(&mut screen);
+    assert!(screen.shows(main, "Couldn't Check for Updates"));
+    assert!(screen.shows(main, offline));
+    github.is_offline(false);
+    github.answers(403, "");
+    screen.press("tab");
+    strike(&mut screen, "enter");
+    assert!(!screen.shows(main, offline));
+    let busy = "GitHub has had too many requests from this network. Try again in an hour.";
+    assert!(screen.shows(main, busy));
+    screen.press("escape");
+    assert!(!screen.shows(main, "Couldn't Check for Updates"));
+    assert_eq!(github.asked().len(), 2);
+    assert!(screen.can_choose("Check for Updates…"));
+}
+
+#[gpui_kit::test]
+fn an_offer_brings_back_a_hidden_list(cx: &mut TestAppContext) {
+    let mut screen = with_an_offer(cx);
+    let main = screen.main;
+    screen.click(main, "put-off-new-version");
+    screen.click(main, "toggle-sidebar");
+    assert_eq!(screen.times_read(main, "Chat"), 0);
+    check(&mut screen);
+    assert_eq!(screen.times_read(main, OFFER), 1);
+    screen.click(main, "put-off-new-version");
+    screen.resize(600.);
+    check(&mut screen);
+    assert_eq!(screen.times_read(main, OFFER), 1);
+}
+
+#[gpui_kit::test]
+fn the_result_waits_for_the_main_window(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Mac, cx);
+    let main = screen.main;
+    let github = screen.computer.github.clone();
+    github.is_silent(true);
+    check(&mut screen);
+    screen.press("cmd-w");
+    assert!(!screen.cx.windows().contains(&main));
+    screen.computer.wait(Duration::from_secs(60));
+    screen.settle();
+    screen.cx.update(reopen);
+    screen.settle();
+    let main = screen.cx.windows()[0];
+    assert!(screen.shows(main, "Couldn't Check for Updates"));
+}
+
+#[gpui_kit::test]
+fn everything_is_written_in_chinese_too(cx: &mut TestAppContext) {
+    let chinese = LanguageChoice::Fixed(Language::TraditionalChinese);
+    let computer = Computer::new();
+    let language = Action::ChooseLanguage(chinese);
+    computer.open("en-US").apply(language);
+    let notices = Notices::default();
+    let mut screen = Screen::open_with(computer, System::Mac, notices, cx);
+    let main = screen.main;
+    let github = screen.computer.github.clone();
+    screen.choose("檢查更新⋯");
+    assert!(screen.shows(main, "已是最新版本"));
+    assert!(screen.shows(main, "Purrdr 0.1.0 是目前最新的版本。"));
+    strike(&mut screen, "enter");
+    github.publishes([FakeRelease::new("0.2.0")]);
+    screen.choose("檢查更新⋯");
+    assert_eq!(screen.times_read(main, "有新版 0.2.0"), 1);
+    assert_eq!(screen.times_read(main, "你目前使用 0.1.0。"), 1);
+    for name in ["更新內容", "稍後", "下載"] {
+        assert!(screen.shows(main, name), "{name}");
+    }
+}

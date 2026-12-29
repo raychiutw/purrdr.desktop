@@ -11,7 +11,8 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Action, AddingHost, ChatKey, Columns, Desktop, HostId, Language, LoginItemStatus, Notification,
-    NotificationTag, OpenedAgain, Place, SettingsPage, State, Step, Text, WindowPlacement,
+    NotificationTag, OpenedAgain, Place, SettingsPage, State, Step, Text, VersionCheck,
+    WindowPlacement,
 };
 
 use crate::commands::{self, Chats, InFront, Now, OpenHosts};
@@ -120,7 +121,9 @@ pub fn start_as(
         let state = desktop.read(cx).state().clone();
         if (state.language, state.appearance) != (shown.language, shown.appearance) {
             show_choices(&state, cx);
-        } else if Chats::of(&state) != Chats::of(&shown) {
+        } else if Chats::of(&state) != Chats::of(&shown)
+            || state.version_check != shown.version_check
+        {
             show_menus(cx);
         }
         if !cx.global::<Shell>().is_quitting {
@@ -449,6 +452,7 @@ pub fn show_menus(cx: &mut App) {
         let main = shell.main;
         let state = shell.desktop.read(cx).state();
         let (language, chats, can_copy) = (state.language, Chats::of(state), shell.can_copy);
+        let checks_version = state.version_check == VersionCheck::Checking;
         let window = cx
             .active_window()
             .filter(|window| cx.windows().contains(window));
@@ -458,7 +462,9 @@ pub fn show_menus(cx: &mut App) {
             None => InFront::Nothing,
         };
         let now = Now {
+            system: system::running(cx),
             chats,
+            checks_version,
             in_front,
             can_copy: can_copy && window.is_some(),
         };
@@ -775,6 +781,11 @@ pub fn leave_guide(action: Action, cx: &mut App) {
 
 pub fn add_host(cx: &mut App) {
     apply(Action::AddHost, cx);
+    reopen(cx);
+}
+
+pub fn check_for_updates(cx: &mut App) {
+    apply(Action::CheckForNewVersion, cx);
     reopen(cx);
 }
 

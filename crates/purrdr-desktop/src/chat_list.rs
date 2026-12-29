@@ -17,6 +17,7 @@ use purrdr_desktop_core::{
 
 use crate::host_status::told;
 use crate::keys::{ChatDown, ChatUp, OpenChat};
+use crate::new_version::new_version;
 use crate::parts::{Words, note, sidebar, try_again};
 use crate::{app, layout, platform_ime, theme};
 
@@ -369,6 +370,7 @@ impl Render for ChatList {
                             .pt(layout::TIGHT_GAP)
                             .child(note(&results(count, &words), cx))
                     }))
+                    .children(new_version(&state, &words, cx))
                     .children(hints.filter_map(|(index, host)| hint(index, host, &words, cx))),
             )
             .child(self.list(&state, window, cx))

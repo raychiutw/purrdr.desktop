@@ -1,7 +1,7 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::{InputState, TextareaState};
-use gpui_kit::component::menu::DropdownMenu as _;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu};
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -11,17 +11,21 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Action, ChatKey, ChatStatus, Columns, Content, Desktop, Panes, SIDEBAR_WIDTHS, State, Text,
-    Token,
+    Token, VersionCheck,
 };
 
 use crate::add_host::AddHost;
 use crate::app;
 use crate::chat_list::ChatList;
-use crate::commands::{AddHost as AddHostAction, Chats, OpenHosts, ToggleSidebar, window_menu};
+use crate::commands::{
+    AddHost as AddHostAction, Chats, InFront, Now, OpenHosts, Opens, ToggleSidebar, WindowMenuItem,
+    window_menu,
+};
 use crate::conversation_view::ConversationView;
 use crate::layout;
+use crate::new_version::{tell_failure, tell_up_to_date};
 use crate::parts::{Words, labelled, over_the_top, title_bar, title_bar_button};
-use crate::system::habits;
+use crate::system::{habits, running};
 use crate::terminal_view::TerminalView;
 use crate::theme;
 
@@ -36,6 +40,7 @@ pub struct MainWindow {
     terminal: Entity<TerminalView>,
     in_terminal: bool,
     chat: Option<ChatKey>,
+    version_check: VersionCheck,
 }
 
 impl MainWindow {
@@ -87,6 +92,7 @@ impl MainWindow {
         .detach();
         window.on_window_should_close(cx, app::may_close_main);
         app::looked_at(window, cx);
+        cx.defer_in(window, Self::version_checked);
         Self {
             desktop,
             columns,
@@ -98,6 +104,7 @@ impl MainWindow {
             terminal,
             in_terminal,
             chat,
+            version_check: VersionCheck::default(),
         }
     }
 
@@ -136,6 +143,7 @@ impl MainWindow {
         if std::mem::replace(&mut self.guides, guides) && !guides {
             self.chats.update(cx, |chats, cx| chats.focus(window, cx));
         }
+        self.version_checked(window, cx);
         self.question_changed(&desktop, window, cx);
         let state = desktop.read(cx).state();
         let in_terminal = state.terminal().is_some();
@@ -154,6 +162,27 @@ impl MainWindow {
             }
         }
         cx.notify();
+    }
+
+    fn version_checked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let state = self.desktop.read(cx).state();
+        let (check, words) = (state.version_check, Words(state.language));
+        if std::mem::replace(&mut self.version_check, check) == check {
+            return;
+        }
+        match check {
+            VersionCheck::NotAsked | VersionCheck::Checking => return,
+            VersionCheck::Found => {
+                let columns = Columns::for_width(window.viewport_size().width.as_f32());
+                app::apply_later(Action::ShowSidebar(columns), cx);
+            }
+            VersionCheck::UpToDate => {
+                let version = state.version.clone();
+                tell_up_to_date(&version, words, window, cx);
+            }
+            VersionCheck::Failed(failure) => tell_failure(failure, words, window, cx),
+        }
+        app::apply_later(Action::DismissVersionCheck, cx);
     }
 
     fn question_changed(
@@ -207,7 +236,7 @@ impl MainWindow {
         let start = h_flex()
             .flex_none()
             .when(habits(cx).menu_in_window, |start| {
-                start.child(menu_button(Chats::of(state), words, cx))
+                start.child(menu_button(state, words, cx))
             });
         if !panes.sidebar {
             return start.child(toggle);
@@ -380,19 +409,43 @@ fn switch(in_terminal: bool, needs_you: bool, words: &Words, cx: &App) -> Button
         .on_click(|_, _, cx| cx.defer(app::toggle_terminal))
 }
 
-fn menu_button(chats: Chats, words: &Words, cx: &Context<MainWindow>) -> impl IntoElement + use<> {
-    let items = window_menu(chats);
-    let items: Vec<_> = items
-        .into_iter()
-        .map(|item| (words.get(item.name), item))
-        .collect();
+fn menu_button(state: &State, words: &Words, cx: &Context<MainWindow>) -> impl IntoElement + use<> {
+    let items = window_menu(&Now {
+        system: running(cx),
+        chats: Chats::of(state),
+        checks_version: state.version_check == VersionCheck::Checking,
+        in_front: InFront::Main,
+        can_copy: false,
+    });
+    let words = *words;
     title_bar_button("menu", IconName::Menu, words.get(Text::Menu), cx)
         .small()
         .tooltip(words.get(Text::Menu))
-        .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, _| {
-            items.iter().fold(menu, |menu, (name, item)| {
-                menu.when(item.starts_group, |menu| menu.separator())
-                    .menu_with_disabled(*name, item.action.boxed_clone(), !item.usable)
-            })
+        .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, window, cx| {
+            filled(menu, &items, words, window, cx)
         })
+}
+
+fn filled(
+    menu: PopupMenu,
+    items: &[WindowMenuItem],
+    words: Words,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
+    items.iter().fold(menu, |menu, item| {
+        let menu = menu.when(item.starts_group, |menu| menu.separator());
+        let name = words.get(item.name);
+        match &item.opens {
+            Opens::Action(action) => {
+                menu.menu_with_disabled(name, action.boxed_clone(), !item.usable)
+            }
+            Opens::Menu(items) => {
+                let items = items.clone();
+                menu.submenu(name, window, cx, move |menu, window, cx| {
+                    filled(menu, &items, words, window, cx)
+                })
+            }
+        }
+    })
 }

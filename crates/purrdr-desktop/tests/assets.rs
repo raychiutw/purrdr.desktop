@@ -7,6 +7,7 @@ fn the_paw_and_every_icon_on_screen_can_be_loaded() {
         "purrdr/paw.svg",
         "icons/bell-off.svg",
         "icons/contrast.svg",
+        "icons/download.svg",
         "icons/monitor.svg",
         "icons/terminal.svg",
         "icons/arrow-down.svg",

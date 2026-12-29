@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 use gpui_kit::{Action, App, KeyBinding, Menu, MenuItem, OsAction, SystemMenuType, actions};
 use purrdr_desktop_core::{Content, Language, State, Step, Text};
@@ -9,6 +11,7 @@ actions!(
     purrdr,
     [
         AddHost,
+        CheckForUpdates,
         CloseWindow,
         FullScreen,
         HideOthers,
@@ -107,6 +110,7 @@ struct Place {
     menu: TopMenu,
     group: u8,
     in_window: Option<(u8, u8)>,
+    in_window_help: Option<(u8, u8)>,
 }
 
 impl Place {
@@ -115,12 +119,20 @@ impl Place {
             menu,
             group,
             in_window: None,
+            in_window_help: None,
         }
     }
 
     const fn in_window(self, group: u8, order: u8) -> Self {
         Self {
             in_window: Some((group, order)),
+            ..self
+        }
+    }
+
+    const fn in_window_help(self, group: u8, order: u8) -> Self {
+        Self {
+            in_window_help: Some((group, order)),
             ..self
         }
     }
@@ -181,12 +193,23 @@ impl Chats {
 }
 
 pub struct Now {
+    pub system: System,
     pub chats: Chats,
+    pub checks_version: bool,
     pub in_front: InFront,
     pub can_copy: bool,
 }
 
 impl Now {
+    fn check_for_updates(&self) -> Text {
+        match (self.system, self.checks_version) {
+            (System::Mac, false) => Text::CheckForUpdatesOnMac,
+            (System::Mac, true) => Text::CheckingForUpdatesOnMac,
+            (System::Windows | System::Linux, false) => Text::CheckForUpdates,
+            (System::Windows | System::Linux, true) => Text::CheckingForUpdates,
+        }
+    }
+
     fn in_main(&self) -> bool {
         self.in_front == InFront::Main
     }
@@ -223,7 +246,7 @@ const fn edit<A: Action + Default>(action: OsAction) -> Does {
 }
 
 pub struct Command {
-    name: fn(Chats) -> Text,
+    name: fn(&Now) -> Text,
     keys: Keys,
     place: Place,
     can_use: fn(&Now) -> bool,
@@ -231,8 +254,8 @@ pub struct Command {
 }
 
 impl Command {
-    pub fn name(&self, chats: Chats) -> Text {
-        (self.name)(chats)
+    pub fn name(&self, now: &Now) -> Text {
+        (self.name)(now)
     }
 
     pub fn action(&self) -> Option<Box<dyn Action>> {
@@ -250,7 +273,7 @@ impl Command {
     }
 
     fn menu_item(&self, language: Language, now: &Now) -> MenuItem {
-        let name = self.name(now.chats).in_language(language).into();
+        let name = self.name(now).in_language(language).into();
         let (action, os_action) = match self.does {
             Does::Run { action, .. } => (action(), None),
             Does::Edit(action, os_action) => (action(), Some(os_action)),
@@ -270,14 +293,21 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: |_| Text::AboutPurrdr,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::Purrdr, 0).in_window(4, 1),
+        place: Place::new(TopMenu::Purrdr, 0).in_window(4, 2),
         can_use: |_| true,
         does: run::<OpenAbout>(|cx| cx.defer(app::open_about)),
     },
     Command {
+        name: Now::check_for_updates,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Purrdr, 0).in_window_help(1, 0),
+        can_use: |now| !now.checks_version,
+        does: run::<CheckForUpdates>(|cx| cx.defer(app::check_for_updates)),
+    },
+    Command {
         name: |_| Text::OpenSettings,
         keys: Keys::new(&["cmd-,"], &["ctrl-,"]),
-        place: Place::new(TopMenu::Purrdr, 1).in_window(4, 0),
+        place: Place::new(TopMenu::Purrdr, 1).in_window(4, 1),
         can_use: |_| true,
         does: run::<OpenSettings>(|cx| cx.defer(app::open_settings)),
     },
@@ -312,7 +342,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: |_| Text::Quit,
         keys: Keys::new(&["cmd-q"], &["ctrl-shift-q"]),
-        place: Place::new(TopMenu::Purrdr, 4).in_window(4, 2),
+        place: Place::new(TopMenu::Purrdr, 4).in_window(4, 3),
         can_use: |_| true,
         does: run::<Quit>(app::quit),
     },
@@ -408,21 +438,21 @@ pub static COMMANDS: &[Command] = &[
         does: run::<PreviousChat>(|cx| app::step_chat(Step::Previous, cx)),
     },
     Command {
-        name: Chats::terminal,
+        name: |now| now.chats.terminal(),
         keys: Keys::new(&["ctrl-cmd-t"], &["ctrl-shift-t"]),
         place: Place::new(TopMenu::Chat, 2).in_window(1, 1),
         can_use: |now| now.in_main() && now.chats.in_terminal.is_some(),
         does: run::<ToggleTerminal>(|cx| app::in_main(cx, |_, cx| app::toggle_terminal(cx))),
     },
     Command {
-        name: Chats::pin,
+        name: |now| now.chats.pin(),
         keys: Keys::NONE,
         place: Place::new(TopMenu::Chat, 3).in_window(2, 0),
         can_use: |now| now.in_main() && now.chats.selected,
         does: run::<TogglePin>(|cx| app::in_main(cx, |_, cx| app::toggle_pin(cx))),
     },
     Command {
-        name: Chats::mute,
+        name: |now| now.chats.mute(),
         keys: Keys::NONE,
         place: Place::new(TopMenu::Chat, 3).in_window(2, 1),
         can_use: |now| now.in_main() && now.chats.selected,
@@ -445,14 +475,14 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: |_| Text::PurrdrHelp,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::Help, 0),
+        place: Place::new(TopMenu::Help, 0).in_window_help(0, 0),
         can_use: |_| true,
         does: run::<OpenHelp>(|cx| cx.open_url(HELP)),
     },
     Command {
         name: |_| Text::ReportProblem,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::Help, 0),
+        place: Place::new(TopMenu::Help, 0).in_window_help(0, 1),
         can_use: |_| true,
         does: run::<ReportProblem>(|cx| cx.open_url(PROBLEMS)),
     },
@@ -488,33 +518,54 @@ pub fn menu_bar(language: Language, now: &Now) -> Vec<Menu> {
     menus.collect()
 }
 
+const HELP_IN_WINDOW: (u8, u8) = (4, 0);
+
+pub enum Opens {
+    Action(Box<dyn Action>),
+    Menu(Rc<[WindowMenuItem]>),
+}
+
 pub struct WindowMenuItem {
     pub name: Text,
-    pub action: Box<dyn Action>,
+    pub opens: Opens,
     pub usable: bool,
     pub starts_group: bool,
 }
 
-pub fn window_menu(chats: Chats) -> Vec<WindowMenuItem> {
-    let now = Now {
-        chats,
-        in_front: InFront::Main,
-        can_copy: false,
+pub fn window_menu(now: &Now) -> Rc<[WindowMenuItem]> {
+    let mut items = placed(now, |place| place.in_window);
+    let help = in_order(placed(now, |place| place.in_window_help));
+    let help = WindowMenuItem {
+        name: Text::HelpMenu,
+        opens: Opens::Menu(help),
+        usable: true,
+        starts_group: false,
     };
-    let mut commands: Vec<_> = COMMANDS
-        .iter()
-        .filter_map(|command| Some((command.place.in_window?, command)))
-        .collect();
-    commands.sort_by_key(|(place, _)| *place);
+    items.push((HELP_IN_WINDOW, help));
+    in_order(items)
+}
+
+type Placed = ((u8, u8), WindowMenuItem);
+
+fn placed(now: &Now, find: fn(&Place) -> Option<(u8, u8)>) -> Vec<Placed> {
+    let items = COMMANDS.iter().filter_map(|command| {
+        let item = WindowMenuItem {
+            name: command.name(now),
+            opens: Opens::Action(command.action()?),
+            usable: (command.can_use)(now),
+            starts_group: false,
+        };
+        Some((find(&command.place)?, item))
+    });
+    items.collect()
+}
+
+fn in_order(mut items: Vec<Placed>) -> Rc<[WindowMenuItem]> {
+    items.sort_by_key(|(place, _)| *place);
     let mut last = None;
-    let items = commands.into_iter().filter_map(|((group, _), command)| {
-        let last = last.replace(group);
-        Some(WindowMenuItem {
-            name: command.name(chats),
-            action: command.action()?,
-            usable: (command.can_use)(&now),
-            starts_group: last.is_some_and(|last| last != group),
-        })
+    let items = items.into_iter().map(|((group, _), item)| WindowMenuItem {
+        starts_group: last.replace(group).is_some_and(|last| last != group),
+        ..item
     });
     items.collect()
 }
