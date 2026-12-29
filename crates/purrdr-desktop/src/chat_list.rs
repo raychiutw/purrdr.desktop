@@ -370,7 +370,9 @@ impl Render for ChatList {
                             .pt(layout::TIGHT_GAP)
                             .child(note(&results(count, &words), cx))
                     }))
-                    .children(new_version(&state, &words, cx))
+                    .children(
+                        new_version(&state, &words, cx).map(|offer| offer.mt(layout::TIGHT_GAP)),
+                    )
                     .children(hints.filter_map(|(index, host)| hint(index, host, &words, cx))),
             )
             .child(self.list(&state, window, cx))

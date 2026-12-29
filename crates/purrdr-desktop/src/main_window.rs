@@ -342,6 +342,7 @@ fn below_the_offer(content: AnyElement, state: &State, words: &Words, cx: &App) 
         .justify_center()
         .px(layout::WIDE_GAP)
         .pt(layout::TITLE_BAR_HEIGHT)
+        .pb(layout::GAP)
         .child(offer.max_w(layout::DIALOG_WIDTH).occlude());
     div()
         .flex()
