@@ -305,6 +305,7 @@ fn settings_kept_before_notifications_existed_are_all_still_there() {
     assert!(studio.chooses(NotificationKind::NeedsYou));
     assert!(!studio.chooses(NotificationKind::Done));
     assert!(!desktop.state().menu_bar_icon_hidden);
+    assert!(!desktop.state().dock_number_hidden);
     assert!(!desktop.state().notifies_silently);
     assert_eq!(desktop.state().chat_sort, ChatSort::NeedsYouFirst);
     assert_eq!(desktop.state().shown_host, None);

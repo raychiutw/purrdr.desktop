@@ -21,13 +21,13 @@ use crate::conversation_view::ConversationView;
 use crate::keys::{self, LatestMessage, PageDown, PageUp};
 use crate::login_item::{self, LoginItem, LoginItemAnswer, LoginItemNews};
 use crate::main_window::MainWindow;
-use crate::notifier::{Clicks, Notifier, Permissions, Sounds, Withdrawn};
+use crate::notifier::{Clicks, Notifier, Permission, Permissions, Sounds, Withdrawn};
 use crate::parts::{Words, window_options};
 use crate::settings_window::SettingsWindow;
 use crate::system::{self, System, habits};
 use crate::terminal_view::TerminalView;
 use crate::tray::{self, Tray, TrayChoice, TrayEvent, TrayEvents, TrayLook, TrayPresence};
-use crate::{closing, layout, placement, system_message, theme};
+use crate::{closing, dock, layout, placement, system_message, theme};
 
 const LETTING_GO: Duration = Duration::from_millis(150);
 const WITHDRAWING: Duration = Duration::from_secs(5);
@@ -68,6 +68,7 @@ struct Shell {
     left_at: Option<(ChatKey, Option<Place>)>,
     tray: Rc<dyn Tray>,
     tray_look: Option<TrayLook>,
+    dock_number: usize,
     quits_without_tray: bool,
     waits_for_tray: bool,
     is_quitting: bool,
@@ -112,6 +113,7 @@ pub fn start_as(
         left_at: None,
         tray: tray.clone(),
         tray_look: None,
+        dock_number: 0,
         quits_without_tray: false,
         waits_for_tray: false,
         is_quitting: false,
@@ -123,6 +125,9 @@ pub fn start_as(
     login_item.look_up();
     listen_to_tray(&*tray, cx);
     show_tray(cx);
+    if habits(cx).has_dock_number {
+        notifier.look_up_permission();
+    }
     cx.observe(&desktop, move |desktop, cx| {
         let state = desktop.read(cx).state().clone();
         if (state.language, state.appearance) != (shown.language, shown.appearance) {
@@ -138,6 +143,7 @@ pub fn start_as(
         }
         shown = state;
         keep_tray(cx);
+        keep_dock_number(cx);
     })
     .detach();
     if let Some(mut updates) = updates {
@@ -171,7 +177,11 @@ fn follow(notifier: &dyn Notifier, cx: &mut App) {
     .detach();
     cx.spawn(async move |cx| {
         while let Ok(permission) = learned.recv().await {
-            cx.update(|cx| apply(Action::LearnNotificationPermission(permission), cx));
+            let learned = match permission {
+                Permission::ToNotify(permission) => Action::LearnNotificationPermission(permission),
+                Permission::DockNumberIsBlocked(is) => Action::LearnDockNumberIsBlocked(is),
+            };
+            cx.update(|cx| apply(learned, cx));
         }
     })
     .detach();
@@ -277,6 +287,15 @@ fn leave_tray(cx: &mut App) {
 fn keep_tray(cx: &mut App) {
     if tray_look(cx) != cx.global::<Shell>().tray_look {
         show_tray(cx);
+    }
+}
+
+fn keep_dock_number(cx: &mut App) {
+    let shell = cx.global::<Shell>();
+    let number = shell.desktop.read(cx).state().dock_number();
+    if habits(cx).has_dock_number && number != shell.dock_number {
+        cx.global_mut::<Shell>().dock_number = number;
+        dock::show(number, cx);
     }
 }
 

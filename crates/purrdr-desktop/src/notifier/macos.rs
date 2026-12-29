@@ -10,7 +10,7 @@ use objc2_foundation::{NSArray, NSBundle, NSError, NSString, NSURL};
 use objc2_user_notifications::{
     UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent, UNNotification,
     UNNotificationPresentationOptions, UNNotificationRequest, UNNotificationResponse,
-    UNNotificationSettings, UNNotificationSound, UNUserNotificationCenter,
+    UNNotificationSetting, UNNotificationSettings, UNNotificationSound, UNUserNotificationCenter,
     UNUserNotificationCenterDelegate,
 };
 use purrdr_desktop_core::{Notification, NotificationPermission, NotificationTag};
@@ -47,18 +47,8 @@ pub fn open_settings() {
 fn run(errand: Errand, permissions: &Permissions) {
     let center = UNUserNotificationCenter::currentNotificationCenter();
     match errand {
-        Errand::AskPermission => {
-            let permissions = permissions.clone();
-            let answered = RcBlock::new(move |_: Bool, error: *mut NSError| {
-                report(error);
-                look_up(&permissions);
-            });
-            center.requestAuthorizationWithOptions_completionHandler(
-                UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
-                &answered,
-            );
-        }
-        Errand::LookUpPermission => look_up(permissions),
+        Errand::AskPermission => ask(permissions),
+        Errand::LookUpPermission => look_up(permissions, MissingBadges::Ask),
         Errand::LookUpSound => {}
         Errand::Show(notification) => show(&center, &notification),
         Errand::Withdraw(tag) => withdraw(&center, &tag),
@@ -66,10 +56,41 @@ fn run(errand: Errand, permissions: &Permissions) {
     }
 }
 
-fn look_up(permissions: &Permissions) {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MissingBadges {
+    Ask,
+    Leave,
+}
+
+fn ask(permissions: &Permissions) {
+    let permissions = permissions.clone();
+    let answered = RcBlock::new(move |_: Bool, error: *mut NSError| {
+        report(error);
+        look_up(&permissions, MissingBadges::Leave);
+    });
+    UNUserNotificationCenter::currentNotificationCenter()
+        .requestAuthorizationWithOptions_completionHandler(
+            UNAuthorizationOptions::Alert
+                | UNAuthorizationOptions::Sound
+                | UNAuthorizationOptions::Badge,
+            &answered,
+        );
+}
+
+fn look_up(permissions: &Permissions, missing_badges: MissingBadges) {
     let permissions = permissions.clone();
     let found = RcBlock::new(move |settings: NonNull<UNNotificationSettings>| {
-        let status = unsafe { settings.as_ref() }.authorizationStatus();
+        let settings = unsafe { settings.as_ref() };
+        let status = settings.authorizationStatus();
+        let badges = settings.badgeSetting();
+        let was_asked = status != UNAuthorizationStatus::NotDetermined;
+        let is_allowed = was_asked && status != UNAuthorizationStatus::Denied;
+        let were_never_asked = is_allowed && badges == UNNotificationSetting::NotSupported;
+        if were_never_asked && missing_badges == MissingBadges::Ask {
+            return ask(&permissions);
+        }
+        permissions
+            .tell_dock_number_is_blocked(was_asked && badges != UNNotificationSetting::Enabled);
         permissions.tell(if status == UNAuthorizationStatus::Denied {
             NotificationPermission::Blocked
         } else {

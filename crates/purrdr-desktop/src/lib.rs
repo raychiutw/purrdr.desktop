@@ -16,6 +16,7 @@ mod connections_page;
 mod controls;
 mod conversation_view;
 mod display_needs;
+mod dock;
 mod enter_address;
 mod fingerprint;
 mod host_status;
@@ -63,6 +64,7 @@ pub use commands::{
     COMMANDS, Chats, InFront, Now, Opens, View, WindowMenuItem, menu_bar, window_menu,
 };
 pub use display_needs::{DisplayNeeds, tell_display_needs};
+pub use dock::{Dock, use_dock};
 pub use keys::key_bindings;
 pub use login_item::{LoginItem, LoginItemNews, system_login_item};
 pub use menu::{Choice, Menu, has_context_menu, opens_menu, pop_up_button};

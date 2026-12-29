@@ -11,9 +11,9 @@ use gpui_kit::{
     Keystroke, MouseMoveEvent, PlatformInput, TestAppContext, VisualTestContext, Window, px, size,
 };
 use purrdr_desktop::{
-    Clicks, DisplayNeeds, LoginItem, LoginItemNews, MenuLine, MenuPlace, Notifier, Opening,
+    Clicks, DisplayNeeds, Dock, LoginItem, LoginItemNews, MenuLine, MenuPlace, Notifier, Opening,
     Permissions, Question, Sounds, System, SystemPanels, Tray, TrayChoice, TrayEvents, TrayItem,
-    TrayLook, TrayPresence, Withdrawn, start_as, tell_display_needs, use_system_panels,
+    TrayLook, TrayPresence, Withdrawn, start_as, tell_display_needs, use_dock, use_system_panels,
 };
 use purrdr_desktop_core::{
     Action, Desktop, LoginItemStatus, Notification, NotificationPermission, NotificationTag,
@@ -101,6 +101,8 @@ pub struct Notices(Rc<RefCell<Noticed>>);
 struct Noticed {
     permissions: Option<Permissions>,
     permission: NotificationPermission,
+    dock_number_is_blocked: bool,
+    times_looked_up: usize,
     has_no_settings: bool,
     sounds: Option<Sounds>,
     has_no_sound: bool,
@@ -124,6 +126,14 @@ impl Notices {
 
     pub fn permission_is(&self, permission: NotificationPermission) {
         self.0.borrow_mut().permission = permission;
+    }
+
+    pub fn dock_number_is_blocked(&self, is_blocked: bool) {
+        self.0.borrow_mut().dock_number_is_blocked = is_blocked;
+    }
+
+    pub fn times_looked_up(&self) -> usize {
+        self.0.borrow().times_looked_up
     }
 
     pub fn has_no_settings(&self) {
@@ -184,9 +194,11 @@ impl Notifier for Notices {
     }
 
     fn look_up_permission(&self) {
+        self.0.borrow_mut().times_looked_up += 1;
         let noticed = self.0.borrow();
         let permissions = noticed.permissions.as_ref().expect("有人在聽");
         permissions.tell(noticed.permission);
+        permissions.tell_dock_number_is_blocked(noticed.dock_number_is_blocked);
     }
 
     fn look_up_sound(&self) {
@@ -327,6 +339,21 @@ impl Tray for TrayArea {
 }
 
 #[derive(Clone, Default)]
+pub struct DockIcon(Rc<Cell<Option<usize>>>);
+
+impl DockIcon {
+    pub fn number(&self) -> Option<usize> {
+        self.0.get()
+    }
+}
+
+impl Dock for DockIcon {
+    fn show(&self, number: Option<usize>) {
+        self.0.set(number);
+    }
+}
+
+#[derive(Clone, Default)]
 pub struct Startup(Rc<RefCell<Registered>>);
 
 #[derive(Default)]
@@ -460,6 +487,7 @@ pub struct Screen<'a> {
     pub system: System,
     pub notices: Notices,
     pub tray: TrayArea,
+    pub dock: DockIcon,
     pub startup: Startup,
     pub panels: Panels,
     pub needs: Rc<Cell<DisplayNeeds>>,
@@ -506,6 +534,7 @@ impl<'a> Screen<'a> {
         cx.update(|cx| cx.set_reduce_motion(true));
         let notifier = Rc::new(notices.clone());
         let shown_in = Rc::new(tray.clone());
+        let dock = DockIcon::default();
         let startup = Startup::default();
         let login_item = Rc::new(startup.clone());
         let panels = Panels::default();
@@ -513,6 +542,7 @@ impl<'a> Screen<'a> {
         let told = needs.clone();
         cx.update(|cx| {
             use_system_panels(Rc::new(panels.clone()), cx);
+            use_dock(Rc::new(dock.clone()), cx);
             tell_display_needs(move || told.get(), cx);
             start_as(
                 system,
@@ -533,6 +563,7 @@ impl<'a> Screen<'a> {
             system,
             notices,
             tray,
+            dock,
             startup,
             panels,
             needs,
