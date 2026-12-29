@@ -102,10 +102,10 @@ fn a_chat_can_be_pinned_and_unpinned(cx: &mut TestAppContext) {
     let mut screen = with_chats(cx);
     let main = screen.main;
     screen.right_click_label(main, BRANCHES);
-    screen.click_label(main, "Pin");
+    screen.pick(main, "Pin");
     assert!(screen.look_up(BRANCHES).bounds().top() < screen.look_up(REFUNDS).bounds().top());
     screen.right_click_label(main, BRANCHES);
-    screen.click_label(main, "Unpin");
+    screen.pick(main, "Unpin");
     assert!(screen.look_up(BRANCHES).bounds().top() > screen.look_up(REFUNDS).bounds().top());
 }
 
@@ -115,14 +115,14 @@ fn a_muted_chat_says_so_in_the_list_and_among_the_pinned(cx: &mut TestAppContext
     let mut screen = with_chats(cx);
     let main = screen.main;
     screen.right_click_label(main, BRANCHES);
-    screen.click_label(main, "Mute");
+    screen.pick(main, "Mute");
     assert!(!screen.shows(main, BRANCHES));
     assert_eq!(screen.times_read(main, MUTED), 1);
     screen.right_click_label(main, MUTED);
-    screen.click_label(main, "Pin");
+    screen.pick(main, "Pin");
     assert_eq!(screen.times_read(main, MUTED), 1);
     screen.right_click_label(main, MUTED);
-    screen.click_label(main, "Unmute");
+    screen.pick(main, "Unmute");
     assert!(screen.shows(main, BRANCHES));
 }
 

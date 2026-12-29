@@ -12,7 +12,9 @@ use purrdr_desktop_core::{
     is_too_long,
 };
 
+use crate::controls::ButtonLook as _;
 use crate::parts::{Command, UPDATE, Words, labelled, note, warning};
+use crate::system::habits;
 use crate::{app, layout, theme};
 
 pub trait Card {
@@ -177,7 +179,7 @@ pub fn framed(kind: &dyn Card, on: &Shown) -> Div {
         .when(too_old, |this| {
             this.child(Command::new("request-update-command", UPDATE, words))
         })
-        .when(offers_terminal, |this| this.child(open_terminal(words)))
+        .when(offers_terminal, |this| this.child(open_terminal(words, cx)))
         .children(more.map(|more| note(&more, cx)))
 }
 
@@ -211,7 +213,7 @@ pub fn washed(cx: &App) -> Div {
         .max_w(layout::REQUEST_WIDTH)
         .gap(layout::GAP)
         .p(layout::CARD_INSET)
-        .rounded(layout::CARD_RADIUS)
+        .rounded(habits(cx).card_radius)
         .bg(theme::color(Token::NeedsYouWash, cx))
 }
 
@@ -239,10 +241,10 @@ pub fn title_row(title: &str, step: Option<String>, cx: &App) -> Div {
         .children(step.map(|step| note(&step, cx)))
 }
 
-pub fn open_terminal(words: &Words) -> Div {
+pub fn open_terminal(words: &Words, cx: &App) -> Div {
     h_flex().child(
         Button::new("request-open-terminal")
-            .outline()
+            .plain(cx)
             .label(words.get(Text::OpenTerminal))
             .on_click(|_, _, cx| app::apply_later(Action::ShowTerminal, cx)),
     )

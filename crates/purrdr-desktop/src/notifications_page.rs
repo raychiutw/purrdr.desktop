@@ -1,11 +1,10 @@
 use gpui_kit::assets::IconName as MoreIcons;
-use gpui_kit::component::checkbox::Checkbox;
-use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, Role, Stateful, div};
+use gpui_kit::{App, Div, Role, Stateful, Window, div};
 use purrdr_desktop_core::{Action, Host, NotificationKind, State, Text, Token};
 
+use crate::controls::{CheckBox, Switch};
 use crate::login_item_note::{WhereItStarts, login_item_note};
 use crate::parts::{Words, card, heading, set_apart, small_note};
 use crate::permission_note::permission_note;
@@ -56,11 +55,10 @@ fn in_background(state: &State, words: &Words, cx: &App) -> Div {
         System::Mac => Text::OpenAtLoginOnMac,
         System::Windows | System::Linux => Text::OpenAtLogin,
     };
-    let open = Switch::new("open-at-login")
-        .small()
-        .checked(state.login_item.is_on())
-        .accessibility_label(words.get(name))
-        .on_change(|is_on, _, cx| app::open_at_login(*is_on, cx));
+    let is_on = state.login_item.is_on();
+    let open = Switch::new("open-at-login", words.get(name), is_on, |is_on, _, cx| {
+        app::open_at_login(is_on, cx);
+    });
     let starts = WhereItStarts {
         in_menu_bar: Text::StartsInMenuBar,
         in_dock: Text::StartsInDock,
@@ -70,7 +68,7 @@ fn in_background(state: &State, words: &Words, cx: &App) -> Div {
     let told = login_item_note(state, starts, cx);
     card(cx)
         .p_0()
-        .child(choice(name, told, open, words, cx))
+        .child(choice(name, told, open.small(), words, cx))
         .when(habits(cx).can_hide_tray_icon, |card| {
             let show = switch(
                 "show-in-menu-bar",
@@ -149,10 +147,9 @@ fn switch(
     action: fn(bool) -> Action,
     words: &Words,
 ) -> Switch {
-    Switch::new(id)
-        .checked(is_on)
-        .accessibility_label(words.get(name))
-        .on_change(move |is_on, _, cx| app::apply_later(action(*is_on), cx))
+    Switch::new(id, words.get(name), is_on, move |is_on, _, cx| {
+        app::apply_later(action(is_on), cx);
+    })
 }
 
 fn choice(name: Text, told: Text, switch: Switch, words: &Words, cx: &App) -> Div {
@@ -174,14 +171,11 @@ fn choice(name: Text, told: Text, switch: Switch, words: &Words, cx: &App) -> Di
 fn about_host(index: usize, host: &Host, notifies: bool, words: &Words, cx: &App) -> Stateful<Div> {
     let is_on = host.notifications.is_on();
     let id = host.id.clone();
-    let notify = Switch::new(("notify-host", index))
-        .small()
-        .checked(is_on)
-        .disabled(!notifies)
-        .accessibility_label(host.name.clone())
-        .on_change(move |is_on, _, cx| {
-            app::apply_later(Action::TurnHostNotifications(id.clone(), *is_on), cx);
-        });
+    let turn = move |is_on, _: &mut Window, cx: &mut App| {
+        app::apply_later(Action::TurnHostNotifications(id.clone(), is_on), cx);
+    };
+    let notify = Switch::new(("notify-host", index), host.name.clone(), is_on, turn);
+    let notify = notify.small().disabled(!notifies);
     let row = h_flex()
         .w_full()
         .gap(layout::WIDE_GAP)
@@ -224,7 +218,7 @@ fn kind_choice(
     kind: NotificationKind,
     words: &Words,
     cx: &App,
-) -> Checkbox {
+) -> CheckBox {
     let (id, name, told) = match kind {
         NotificationKind::NeedsYou => (
             "notify-when-needed",
@@ -239,13 +233,11 @@ fn kind_choice(
         ),
     };
     let host_id = host.id.clone();
-    Checkbox::new((id, index))
-        .checked(host.notifications.chooses(kind))
-        .text_size(layout::BODY_TEXT)
-        .label(words.get(name))
-        .child(set_apart("told", small_note(words.get(told), cx)))
-        .on_change(move |is_chosen, _, cx| {
-            let action = Action::TurnNotificationKind(host_id.clone(), kind, *is_chosen);
-            app::apply_later(action, cx);
-        })
+    let is_chosen = host.notifications.chooses(kind);
+    let turn = move |is_chosen, _: &mut Window, cx: &mut App| {
+        let action = Action::TurnNotificationKind(host_id.clone(), kind, is_chosen);
+        app::apply_later(action, cx);
+    };
+    CheckBox::new((id, index), words.get(name), is_chosen, turn)
+        .told(set_apart("told", small_note(words.get(told), cx)))
 }

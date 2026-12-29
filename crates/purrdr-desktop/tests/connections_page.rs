@@ -104,7 +104,7 @@ fn with_four<'a>(cx: &'a mut TestAppContext) -> (Screen<'a>, AnyWindowHandle) {
 
 fn choose(screen: &mut Screen, window: AnyWindowHandle, method: &str, item: &str) {
     screen.click_label(window, &format!("More for {method}"));
-    screen.click_label(window, item);
+    screen.pick(window, item);
 }
 
 #[gpui_kit::test]
@@ -178,33 +178,33 @@ fn the_order_changes_with_the_menu_the_keyboard_and_by_dragging(cx: &mut TestApp
 fn removing_a_method_says_what_happens_first(cx: &mut TestAppContext) {
     let (mut screen, settings) = with_four(cx);
     choose(&mut screen, settings, HOME, "Remove…");
-    assert!(screen.shows(settings, "Remove This Connection?"));
-    assert!(screen.shows(
+    assert!(screen.is_asked(settings, "Remove This Connection?"));
+    assert!(screen.is_asked(
         settings,
         "Studio Mac will no longer be reached through HTTPS · 192.0.2.20:47821. Its other connections stay."
     ));
-    screen.click(settings, "cancel");
+    screen.answer(settings, false);
     assert_eq!(order(&screen).len(), 4);
 
     choose(&mut screen, settings, RELAY, "Remove…");
-    assert!(screen.shows(
+    assert!(screen.is_asked(
         settings,
         "You're using Relay Service now. After you remove it, Purrdr connects to Studio Mac through HTTPS · 192.0.2.20:47821 right away."
     ));
-    screen.click(settings, "ok");
+    screen.answer(settings, true);
     assert!(screen.shows(settings, &format!("{HOME}, In Use")));
     assert_eq!(order(&screen).len(), 3);
     for method in [AWAY, SSH] {
         choose(&mut screen, settings, method, "Remove…");
-        screen.click(settings, "ok");
+        screen.answer(settings, true);
     }
     choose(&mut screen, settings, HOME, "Remove…");
-    assert!(screen.shows(settings, "Remove Studio Mac?"));
-    assert!(screen.shows(
+    assert!(screen.is_asked(settings, "Remove Studio Mac?"));
+    assert!(screen.is_asked(
         settings,
         "HTTPS · 192.0.2.20:47821 is the only connection left, so removing it removes the host. This computer will no longer be able to connect to it. If the host is offline, it may still list this computer."
     ));
-    screen.click(settings, "ok");
+    screen.answer(settings, true);
     assert!(screen.shows(settings, "No hosts yet."));
     assert!(screen.saved().state().hosts.is_empty());
 }

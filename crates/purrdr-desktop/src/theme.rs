@@ -2,14 +2,20 @@ use gpui_kit::component::{Theme, ThemeColor, ThemeMode};
 use gpui_kit::{App, Global, Hsla, Rgba, WindowAppearance, transparent_black};
 use purrdr_desktop_core::{AppearanceChoice, Palette, PaletteMode, Token};
 
+use crate::display_needs::{DisplayNeeds, display_needs};
 use crate::layout;
+use crate::system::habits;
 
-struct CurrentPalette(Palette);
+struct CurrentPalette(Palette, DisplayNeeds);
 
 impl Global for CurrentPalette {}
 
 pub fn color(token: Token, cx: &App) -> Hsla {
     hsla(cx.global::<CurrentPalette>().0, token)
+}
+
+pub fn needs(cx: &App) -> DisplayNeeds {
+    cx.global::<CurrentPalette>().1
 }
 
 pub fn color_in(mode: PaletteMode, token: Token) -> Hsla {
@@ -35,8 +41,10 @@ pub fn refresh(choice: AppearanceChoice, cx: &mut App) {
         AppearanceChoice::Light => false,
         AppearanceChoice::Dark => true,
     };
-    let palette = Palette::new(PaletteMode::new(dark, increases_contrast()));
-    cx.set_global(CurrentPalette(palette));
+    let needs = display_needs(cx);
+    let palette = Palette::new(PaletteMode::new(dark, needs.more_contrast));
+    cx.set_global(CurrentPalette(palette, needs));
+    let mac_look = habits(cx).mac_look;
     let mode = if dark {
         ThemeMode::Dark
     } else {
@@ -48,17 +56,10 @@ pub fn refresh(choice: AppearanceChoice, cx: &mut App) {
         theme.radius = layout::CONTROL_RADIUS;
         theme.radius_lg = layout::CARD_RADIUS;
         paint(&mut theme.colors, palette);
+        if mac_look {
+            paint_mac(&mut theme.colors, palette);
+        }
     });
-}
-
-#[cfg(target_os = "macos")]
-fn increases_contrast() -> bool {
-    objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldIncreaseContrast()
-}
-
-#[cfg(not(target_os = "macos"))]
-fn increases_contrast() -> bool {
-    false
 }
 
 fn hsla(palette: Palette, token: Token) -> Hsla {
@@ -76,6 +77,15 @@ macro_rules! paint {
     ($theme:ident, $($color:expr => $($field:ident)+;)*) => {
         $($($theme.$field = $color;)+)*
     };
+}
+
+fn paint_mac(theme: &mut ThemeColor, palette: Palette) {
+    let of = |token| hsla(palette, token);
+    paint! { theme,
+        of(Token::SurfaceRaised) => group_box;
+        of(Token::PressedWash) => button_secondary;
+        of(Token::QuoteBar) => button_secondary_active;
+    }
 }
 
 fn paint(theme: &mut ThemeColor, palette: Palette) {

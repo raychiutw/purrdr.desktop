@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use gpui_kit::{App, KeyBinding, OperatingSystem, OwnedMenuItem, TestAppContext};
 use gpui_kit::{Role, test::TestQueryExt as _};
 use purrdr_desktop::{
-    COMMANDS, Chats, InFront, Now, System, key_bindings, menu_bar as menu_bar_items,
+    COMMANDS, Chats, InFront, Now, System, View, key_bindings, menu_bar as menu_bar_items,
     window_menu as window_menu_items,
 };
 use purrdr_desktop_core::{Language, Text};
@@ -29,6 +29,21 @@ const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
     selected_is_muted: true,
     in_terminal: Some(true),
 };
+
+const USUAL: View = View {
+    has_sidebar: true,
+    is_full_screen: false,
+};
+
+const fn now(system: System, chats: Chats) -> Now {
+    Now {
+        system,
+        chats,
+        view: USUAL,
+        in_front: InFront::Main,
+        can_copy: true,
+    }
+}
 
 const MAC_KEYS: &[&str] = &[
     "ctrl-cmd-f: FullScreen",
@@ -226,10 +241,13 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
     let screen = Screen::open(cx);
     let mut actions = HashSet::new();
     for command in COMMANDS {
-        let name = command.name(NO_CHATS);
-        for name in [name, command.name(PINNED_AND_MUTED_IN_TERMINAL)] {
-            for language in [Language::English, Language::TraditionalChinese] {
-                assert!(!name.in_language(language).is_empty(), "{name:?}");
+        let name = command.name(&now(System::Mac, NO_CHATS));
+        for system in System::ALL {
+            for chats in [NO_CHATS, PINNED_AND_MUTED_IN_TERMINAL] {
+                let name = command.name(&now(system, chats));
+                for language in [Language::English, Language::TraditionalChinese] {
+                    assert!(!name.in_language(language).is_empty(), "{name:?}");
+                }
             }
         }
         let Some(action) = command.action() else {
@@ -252,9 +270,9 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
 fn the_menu_bar_turns_off_what_cannot_be_done() {
     let off = |chats, in_front, can_copy| {
         let now = Now {
-            chats,
             in_front,
             can_copy,
+            ..now(System::Mac, chats)
         };
         let menus = menu_bar_items(Language::English, &now).into_iter();
         let items = menus.flat_map(|menu| menu.owned().items);
@@ -290,7 +308,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
     assert_eq!(
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Settings, true),
         [
-            "Enter or Exit Full Screen",
+            "Enter Full Screen",
             "Search Chats",
             "Next Chat",
             "Previous Chat",
@@ -306,8 +324,8 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
         [
             "Close Window",
             "Copy",
-            "Show or Hide Sidebar",
-            "Enter or Exit Full Screen",
+            "Hide Sidebar",
+            "Enter Full Screen",
             "Next Chat",
             "Previous Chat",
             "Show Conversation",
@@ -323,8 +341,8 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
 fn the_window_menu_knows_what_can_be_done() {
     let shown = |chats| {
         let mut lines = Vec::new();
-        for item in window_menu_items(chats) {
-            let name = item.name.in_language(Language::English);
+        for item in window_menu_items(Language::English, &now(System::Windows, chats)) {
+            let name = item.name;
             let off = if item.usable { "" } else { " off" };
             lines.extend(item.starts_group.then(|| "-".to_owned()));
             lines.push(format!("{name} = {}{off}", item.action.name()));
@@ -334,7 +352,7 @@ fn the_window_menu_knows_what_can_be_done() {
     assert_eq!(
         shown(NO_CHATS),
         [
-            "Add Host = purrdr::AddHost",
+            "Add Host… = purrdr::AddHost",
             "-",
             "Search Chats = purrdr::SearchChats off",
             "Show Terminal = purrdr::ToggleTerminal off",
@@ -342,9 +360,9 @@ fn the_window_menu_knows_what_can_be_done() {
             "Pin Chat = purrdr::TogglePin off",
             "Mute Chat = purrdr::ToggleMute off",
             "-",
-            "Enter or Exit Full Screen = purrdr::FullScreen",
+            "Enter Full Screen = purrdr::FullScreen",
             "-",
-            "Settings… = purrdr::OpenSettings",
+            "Settings = purrdr::OpenSettings",
             "About Purrdr = purrdr::OpenAbout",
             "Quit Purrdr = purrdr::Quit",
         ]
@@ -359,6 +377,91 @@ fn the_window_menu_knows_what_can_be_done() {
             "Unmute Chat = purrdr::ToggleMute",
         ]
     );
+}
+
+#[test]
+fn a_menu_says_what_will_happen_now() {
+    let shown = |system, language, view| {
+        let now = Now {
+            view,
+            ..now(system, NO_CHATS)
+        };
+        let names = match system {
+            System::Mac => {
+                let menus = menu_bar_items(language, &now).into_iter();
+                let items = menus.flat_map(|menu| menu.owned().items);
+                let names = items.filter_map(|item| match item {
+                    OwnedMenuItem::Action { name, .. } => Some(name),
+                    _ => None,
+                });
+                names.collect::<Vec<_>>()
+            }
+            _ => {
+                let items = window_menu_items(language, &now).into_iter();
+                items.map(|item| item.name).collect()
+            }
+        };
+        let changing = [
+            "Sidebar",
+            "Full Screen",
+            "Add Host",
+            "Settings",
+            "側邊欄",
+            "全螢幕",
+            "新增主機",
+            "設定",
+        ];
+        let names = names.into_iter();
+        names
+            .filter(|name| changing.iter().any(|part| name.contains(part)))
+            .collect::<Vec<_>>()
+    };
+    let filled = View {
+        has_sidebar: false,
+        is_full_screen: true,
+    };
+    let (english, chinese) = (Language::English, Language::TraditionalChinese);
+    assert_eq!(
+        shown(System::Mac, english, USUAL),
+        [
+            "Settings…",
+            "Add Host…",
+            "Hide Sidebar",
+            "Enter Full Screen"
+        ]
+    );
+    assert_eq!(
+        shown(System::Mac, english, filled),
+        ["Settings…", "Add Host…", "Show Sidebar", "Exit Full Screen"]
+    );
+    assert_eq!(
+        shown(System::Mac, chinese, USUAL),
+        ["設定⋯", "新增主機⋯", "隱藏側邊欄", "進入全螢幕"]
+    );
+    assert_eq!(
+        shown(System::Mac, chinese, filled),
+        ["設定⋯", "新增主機⋯", "顯示側邊欄", "離開全螢幕"]
+    );
+    for system in [System::Windows, System::Linux] {
+        assert_eq!(
+            shown(system, english, USUAL),
+            ["Add Host…", "Enter Full Screen", "Settings"]
+        );
+        assert_eq!(
+            shown(system, chinese, filled),
+            ["新增主機…", "離開全螢幕", "設定"]
+        );
+    }
+}
+
+#[gpui_kit::test]
+fn the_menu_bar_follows_the_window(cx: &mut TestAppContext) {
+    let mut screen = with_a_chat(System::Mac, cx);
+    screen.choose("Hide Sidebar");
+    screen.choose("Show Sidebar");
+    screen.choose("Enter Full Screen");
+    screen.choose("Exit Full Screen");
+    assert!(screen.can_choose("Enter Full Screen"));
 }
 
 #[gpui_kit::test]
@@ -382,7 +485,7 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "-",
             "Quit Purrdr = purrdr::Quit",
             "# File",
-            "Add Host = purrdr::AddHost",
+            "Add Host… = purrdr::AddHost",
             "-",
             "Close Window = purrdr::CloseWindow",
             "# Edit",
@@ -394,8 +497,8 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "Paste = input::Paste (system)",
             "Select All = input::SelectAll (system)",
             "# View",
-            "Show or Hide Sidebar = purrdr::ToggleSidebar",
-            "Enter or Exit Full Screen = purrdr::FullScreen",
+            "Hide Sidebar = purrdr::ToggleSidebar",
+            "Enter Full Screen = purrdr::FullScreen",
             "# Chat",
             "Search Chats = purrdr::SearchChats",
             "-",
@@ -427,13 +530,13 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
 fn the_window_menu_offers_what_can_be_done_now(cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(System::Linux, cx);
     let shown = [
-        ("Add Host", true),
+        ("Add Host…", true),
         ("Search Chats", false),
         ("Show Terminal", false),
         ("Pin Chat", false),
         ("Mute Chat", false),
-        ("Enter or Exit Full Screen", true),
-        ("Settings…", true),
+        ("Enter Full Screen", true),
+        ("Settings", true),
         ("About Purrdr", true),
         ("Quit Purrdr", true),
     ]
@@ -454,8 +557,8 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
         works(&mut screen),
         [
             "Search Chats",
-            "Enter or Exit Full Screen",
-            "Settings…",
+            "Enter Full Screen",
+            "Settings",
             "About Purrdr"
         ]
     );

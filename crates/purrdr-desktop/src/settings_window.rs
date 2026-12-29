@@ -1,17 +1,17 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::{RadioGroup, TestSupportExt as _};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::radio::Radio;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{Anchor, AnyElement, Axis, Context, Div, Entity, Window, div, relative};
+use gpui_kit::{AnyElement, App, Axis, Context, Div, Entity, Window, div, relative};
 use purrdr_desktop_core::{
     Action, AppearanceChoice, Desktop, Language, LanguageChoice, PaletteMode, SettingsPage, State,
     Text, Token,
 };
 
 use crate::hosts_page::HostsPage;
+use crate::menu::{Choice, Menu, pop_up_button};
 use crate::parts::{
     Words, card, heading, note, over_the_top, paw, row, settings_trouble, sidebar, sidebar_row,
     title_bar, title_bar_button, warning,
@@ -74,6 +74,7 @@ impl SettingsWindow {
             if window.is_window_active() {
                 app::look_up_system_choices(cx);
             }
+            app::system_appearance_changed(cx);
             app::show_menus(cx);
             cx.notify();
         })
@@ -94,10 +95,10 @@ impl SettingsWindow {
     fn categories(
         state: &State,
         words: &Words,
-        window: &Window,
-        cx: &Context<Self>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        sidebar(cx)
+        sidebar(window, cx)
             .w(layout::SETTINGS_SIDEBAR_WIDTH)
             .flex_none()
             .border_r_1()
@@ -141,30 +142,19 @@ impl SettingsWindow {
             ),
         ];
         let name = words.get(Text::Language);
-        let menu = Button::new("language")
-            .outline()
-            .small()
-            .h(layout::CONTROL_SIZE)
-            .accessibility_label(format!("{name}: {shown}"))
-            .label(shown)
-            .dropdown_caret(true)
-            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                choices.into_iter().fold(
-                    menu.min_w(layout::LANGUAGE_MENU_WIDTH),
-                    |menu, (choice, name)| {
-                        menu.item(
-                            PopupMenuItem::new(name)
-                                .checked(choice == current)
-                                .on_click(move |_, _, cx| {
-                                    app::apply(Action::ChooseLanguage(choice), cx);
-                                }),
-                        )
-                    },
-                )
-            });
-        card(cx)
-            .child(row(name, menu.into_any_element()))
-            .into_any_element()
+        let label = format!("{name}: {shown}");
+        let menu = move |_: &mut Window, _: &mut App| {
+            let menu = Menu::new().min_w(layout::LANGUAGE_MENU_WIDTH);
+            choices.into_iter().fold(menu, |menu, (choice, name)| {
+                let choose = move |_: &mut Window, cx: &mut App| {
+                    app::apply(Action::ChooseLanguage(choice), cx);
+                };
+                let is_current = choice == current;
+                menu.choice(Choice::new(name).checked(is_current).on_choose(choose))
+            })
+        };
+        let button = pop_up_button("language", label, shown, menu, cx);
+        card(cx).child(row(name, button)).into_any_element()
     }
 
     fn appearance(state: &State, words: &Words, cx: &Context<Self>) -> AnyElement {
@@ -196,7 +186,7 @@ impl SettingsWindow {
                     .gap(layout::CARD_INSET)
                     .children(choices.map(|(choice, id, preview_id, label)| {
                         let selected = choice == state.appearance;
-                        let choose = move |cx: &mut gpui_kit::App| {
+                        let choose = move |cx: &mut App| {
                             app::apply(Action::ChooseAppearance(choice), cx);
                         };
                         v_flex()
@@ -248,7 +238,7 @@ impl SettingsWindow {
                             .w_full()
                             .h_auto()
                             .p(layout::CARD_INSET)
-                            .rounded(layout::CARD_RADIUS)
+                            .rounded(habits(cx).card_radius)
                             .accessibility_label(name)
                             .child(row(
                                 name,
@@ -300,7 +290,11 @@ impl Render for SettingsWindow {
             .size_full()
             .items_start()
             .text_size(layout::BODY_TEXT)
-            .bg(theme::color(Token::Page, cx))
+            .bg(if habits(cx).mac_look {
+                cx.theme().background
+            } else {
+                theme::color(Token::Page, cx)
+            })
             .child(Self::categories(&state, &words, window, cx))
             .child(
                 v_flex()
@@ -314,10 +308,10 @@ impl Render for SettingsWindow {
                     .child(
                         h_flex()
                             .flex_none()
-                            .h(layout::TITLE_BAR_HEIGHT)
+                            .h(habits(cx).title_bar_height)
                             .child(heading(
                                 words.get(name(state.settings_page)),
-                                layout::BODY_TEXT,
+                                layout::BASE_TEXT,
                             )),
                     )
                     .child(page)

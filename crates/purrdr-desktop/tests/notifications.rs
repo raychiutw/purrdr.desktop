@@ -551,7 +551,7 @@ fn muting_a_chat_withdraws_its_notification_from_the_system(cx: &mut TestAppCont
     let tag = screen.notices.shown()[0].tag.clone();
     let main = screen.main;
     screen.right_click_label(main, "Release notes, Needs You, Studio Mac · payments");
-    screen.click_label(main, "Mute");
+    screen.pick(main, "Mute");
     assert_eq!(screen.notices.withdrawn(), from_ref(&tag));
     asks(&mut screen, "b", "t2");
     assert_eq!(titles(&screen), ["Release notes"]);

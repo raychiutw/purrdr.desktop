@@ -1,14 +1,16 @@
 use gpui_kit::assets::IconName as MoreIcons;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::base::TestSupportExt as _;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{Context, Div, Entity, Subscription, Window};
 use purrdr_desktop_core::{Action, Desktop, Host, HostId, HostStatus, Text, Token};
 
+use crate::controls::ButtonLook as _;
 use crate::host_status::told;
 use crate::parts::{
-    Words, ask_to_remove, card, left_on_host, note, paragraph, set_apart, text_button, try_again,
+    Words, ask_to_remove, card, left_on_host, note, paragraph, set_apart, try_again,
 };
 use crate::{app, backup, connections_page, layout, theme};
 
@@ -74,7 +76,7 @@ impl HostsPage {
                 )
                 .child(
                     Button::new("cancel-renaming")
-                        .secondary()
+                        .plain(cx)
                         .label(words.get(Text::Cancel))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.renaming = None;
@@ -83,7 +85,7 @@ impl HostsPage {
                 )
                 .child(
                     Button::new("save-host-name")
-                        .primary()
+                        .main(cx)
                         .label(words.get(Text::Save))
                         .on_click(cx.listener(|this, _, _, cx| this.save_name(cx))),
                 );
@@ -114,21 +116,21 @@ impl HostsPage {
             row.child(try_again(("try-host-again", index), host, words, cx))
         })
         .child(
-            text_button(
-                ("rename-host", index),
-                theme::color(Token::AccentText, cx),
-                cx,
-            )
-            .label(words.get(Text::Rename))
-            .accessibility_label(words.about(Text::RenameHost, &host.name))
-            .disabled(removing)
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.rename(&renamed, window, cx);
-            })),
+            Button::new(("rename-host", index))
+                .plain(cx)
+                .h(layout::CONTROL_SIZE)
+                .label(words.asking(Text::RenameEllipsis, cx))
+                .accessibility_label(words.about(Text::RenameHost, &host.name))
+                .disabled(removing)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.rename(&renamed, window, cx);
+                })),
         )
         .child(
-            text_button(("remove-host", index), cx.theme().danger, cx)
-                .label(words.get(Text::RemoveEllipsis))
+            Button::new(("remove-host", index))
+                .plain(cx)
+                .h(layout::CONTROL_SIZE)
+                .label(words.asking(Text::RemoveEllipsis, cx))
                 .accessibility_label(words.about(Text::RemoveHostEllipsis, &host.name))
                 .disabled(removing)
                 .on_click({
@@ -158,6 +160,8 @@ impl Render for HostsPage {
             .gap(layout::GUIDE_GAP)
             .child(
                 card(cx)
+                    .id("section")
+                    .test_support()
                     .when(!state.hosts.is_empty(), |card| card.p_0())
                     .when(state.hosts.is_empty(), |card| {
                         card.child(note(words.get(Text::NoHostsYet), cx))
@@ -175,9 +179,9 @@ impl Render for HostsPage {
             )
             .child(
                 Button::new("add-host-from-settings")
-                    .secondary()
+                    .plain(cx)
                     .icon(IconName::Plus)
-                    .label(words.get(Text::AddHost))
+                    .label(words.asking(Text::AddHostEllipsis, cx))
                     .on_click(|_, window, cx| {
                         window.dispatch_action(Box::new(crate::commands::AddHost), cx)
                     }),

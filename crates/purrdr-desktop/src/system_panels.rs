@@ -1,0 +1,61 @@
+use std::rc::Rc;
+
+use async_channel::Receiver;
+use gpui_kit::{App, Global, Pixels, Point, Window};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MenuLine {
+    Choice {
+        name: String,
+        detail: Option<String>,
+        is_checked: bool,
+        is_disabled: bool,
+    },
+    Heading(String),
+    Separator,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MenuPlace {
+    pub at: Point<Pixels>,
+    pub puts_checked_there: bool,
+    pub least_width: Pixels,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Question {
+    pub title: String,
+    pub told: String,
+    pub yes: String,
+    pub no: Option<String>,
+    pub is_destructive: bool,
+}
+
+pub trait SystemPanels {
+    fn menu(&self, lines: &[MenuLine], place: MenuPlace, window: &Window) -> Receiver<usize>;
+    fn ask(&self, question: &Question, window: &Window) -> Receiver<bool>;
+}
+
+struct Panels(Rc<dyn SystemPanels>);
+
+impl Global for Panels {}
+
+pub fn use_system_panels(panels: Rc<dyn SystemPanels>, cx: &mut App) {
+    cx.set_global(Panels(panels));
+}
+
+#[cfg(target_os = "macos")]
+pub fn panels(cx: &App) -> Rc<dyn SystemPanels> {
+    match cx.try_global::<Panels>() {
+        Some(panels) => panels.0.clone(),
+        None => Rc::new(mac::AppKit),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn panels(cx: &App) -> Rc<dyn SystemPanels> {
+    cx.global::<Panels>().0.clone()
+}
+
+#[cfg(target_os = "macos")]
+mod mac;

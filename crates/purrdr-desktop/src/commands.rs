@@ -142,6 +142,30 @@ pub struct Chats {
     pub in_terminal: Option<bool>,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub struct View {
+    pub has_sidebar: bool,
+    pub is_full_screen: bool,
+}
+
+impl View {
+    pub fn sidebar(self) -> Text {
+        if self.has_sidebar {
+            Text::HideSidebar
+        } else {
+            Text::ShowSidebar
+        }
+    }
+
+    pub fn full_screen(self) -> Text {
+        if self.is_full_screen {
+            Text::ExitFullScreen
+        } else {
+            Text::EnterFullScreen
+        }
+    }
+}
+
 impl Chats {
     pub fn of(state: &State) -> Self {
         let selected = state.selected_chat();
@@ -181,12 +205,21 @@ impl Chats {
 }
 
 pub struct Now {
+    pub system: System,
     pub chats: Chats,
+    pub view: View,
     pub in_front: InFront,
     pub can_copy: bool,
 }
 
 impl Now {
+    fn settings(&self) -> Text {
+        match self.system {
+            System::Mac => Text::OpenSettings,
+            System::Windows | System::Linux => Text::Settings,
+        }
+    }
+
     fn in_main(&self) -> bool {
         self.in_front == InFront::Main
     }
@@ -223,7 +256,7 @@ const fn edit<A: Action + Default>(action: OsAction) -> Does {
 }
 
 pub struct Command {
-    name: fn(Chats) -> Text,
+    name: fn(&Now) -> Text,
     keys: Keys,
     place: Place,
     can_use: fn(&Now) -> bool,
@@ -231,8 +264,8 @@ pub struct Command {
 }
 
 impl Command {
-    pub fn name(&self, chats: Chats) -> Text {
-        (self.name)(chats)
+    pub fn name(&self, now: &Now) -> Text {
+        (self.name)(now)
     }
 
     pub fn action(&self) -> Option<Box<dyn Action>> {
@@ -250,7 +283,7 @@ impl Command {
     }
 
     fn menu_item(&self, language: Language, now: &Now) -> MenuItem {
-        let name = self.name(now.chats).in_language(language).into();
+        let name = now.system.writes(self.name(now), language).into();
         let (action, os_action) = match self.does {
             Does::Run { action, .. } => (action(), None),
             Does::Edit(action, os_action) => (action(), Some(os_action)),
@@ -275,7 +308,7 @@ pub static COMMANDS: &[Command] = &[
         does: run::<OpenAbout>(|cx| cx.defer(app::open_about)),
     },
     Command {
-        name: |_| Text::OpenSettings,
+        name: Now::settings,
         keys: Keys::new(&["cmd-,"], &["ctrl-,"]),
         place: Place::new(TopMenu::Purrdr, 1).in_window(4, 0),
         can_use: |_| true,
@@ -317,7 +350,7 @@ pub static COMMANDS: &[Command] = &[
         does: run::<Quit>(app::quit),
     },
     Command {
-        name: |_| Text::AddHost,
+        name: |_| Text::AddHostEllipsis,
         keys: Keys::new(&["shift-cmd-n"], &["ctrl-shift-n"]),
         place: Place::new(TopMenu::File, 0).in_window(0, 0),
         can_use: |_| true,
@@ -373,14 +406,14 @@ pub static COMMANDS: &[Command] = &[
         does: edit::<SelectAll>(OsAction::SelectAll),
     },
     Command {
-        name: |_| Text::ToggleSidebar,
+        name: |now| now.view.sidebar(),
         keys: Keys::new(&["ctrl-cmd-s"], &["ctrl-shift-b"]),
         place: Place::new(TopMenu::View, 0),
         can_use: Now::in_a_window,
         does: run::<ToggleSidebar>(|cx| cx.defer(app::toggle_sidebar)),
     },
     Command {
-        name: |_| Text::FullScreen,
+        name: |now| now.view.full_screen(),
         keys: Keys::new(&["ctrl-cmd-f"], &["f11"]),
         place: Place::new(TopMenu::View, 0).in_window(3, 0),
         can_use: Now::in_main,
@@ -408,21 +441,21 @@ pub static COMMANDS: &[Command] = &[
         does: run::<PreviousChat>(|cx| app::step_chat(Step::Previous, cx)),
     },
     Command {
-        name: Chats::terminal,
+        name: |now| now.chats.terminal(),
         keys: Keys::new(&["ctrl-cmd-t"], &["ctrl-shift-t"]),
         place: Place::new(TopMenu::Chat, 2).in_window(1, 1),
         can_use: |now| now.in_main() && now.chats.in_terminal.is_some(),
         does: run::<ToggleTerminal>(|cx| app::in_main(cx, |_, cx| app::toggle_terminal(cx))),
     },
     Command {
-        name: Chats::pin,
+        name: |now| now.chats.pin(),
         keys: Keys::NONE,
         place: Place::new(TopMenu::Chat, 3).in_window(2, 0),
         can_use: |now| now.in_main() && now.chats.selected,
         does: run::<TogglePin>(|cx| app::in_main(cx, |_, cx| app::toggle_pin(cx))),
     },
     Command {
-        name: Chats::mute,
+        name: |now| now.chats.mute(),
         keys: Keys::NONE,
         place: Place::new(TopMenu::Chat, 3).in_window(2, 1),
         can_use: |now| now.in_main() && now.chats.selected,
@@ -489,18 +522,13 @@ pub fn menu_bar(language: Language, now: &Now) -> Vec<Menu> {
 }
 
 pub struct WindowMenuItem {
-    pub name: Text,
+    pub name: String,
     pub action: Box<dyn Action>,
     pub usable: bool,
     pub starts_group: bool,
 }
 
-pub fn window_menu(chats: Chats) -> Vec<WindowMenuItem> {
-    let now = Now {
-        chats,
-        in_front: InFront::Main,
-        can_copy: false,
-    };
+pub fn window_menu(language: Language, now: &Now) -> Vec<WindowMenuItem> {
     let mut commands: Vec<_> = COMMANDS
         .iter()
         .filter_map(|command| Some((command.place.in_window?, command)))
@@ -510,9 +538,9 @@ pub fn window_menu(chats: Chats) -> Vec<WindowMenuItem> {
     let items = commands.into_iter().filter_map(|((group, _), command)| {
         let last = last.replace(group);
         Some(WindowMenuItem {
-            name: command.name(chats),
+            name: now.system.writes(command.name(now), language),
             action: command.action()?,
-            usable: (command.can_use)(&now),
+            usable: (command.can_use)(now),
             starts_group: last.is_some_and(|last| last != group),
         })
     });

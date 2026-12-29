@@ -23,12 +23,14 @@ use purrdr_desktop_core::{
 };
 
 use crate::composer::Composer;
+use crate::controls::ButtonLook as _;
 use crate::host_status::told;
 use crate::outgoing_view::outgoing;
 use crate::parts::{
     Command, CopyButton, CopyLook, UPDATE, Words, labelled, note, notices, try_again,
 };
 use crate::request_view::RequestView;
+use crate::system::habits;
 use crate::{app, layout, theme};
 
 const PARSED_AT_ONCE: usize = 4096;
@@ -391,7 +393,7 @@ impl ConversationView {
                         .justify_center()
                         .child(
                             Button::new("latest-message")
-                                .outline()
+                                .plain(cx)
                                 .icon(IconName::ArrowDown)
                                 .rounded(layout::CONTROL_SIZE)
                                 .bg(theme::color(Token::SurfaceRaised, cx))
@@ -421,7 +423,7 @@ impl Render for ConversationView {
             .size_full()
             .track_focus(&self.focus)
             .bg(cx.theme().background)
-            .pt(layout::TITLE_BAR_HEIGHT)
+            .pt(habits(cx).title_bar_height)
             .child(
                 div()
                     .flex_none()
@@ -573,7 +575,7 @@ fn card(
         .flex_none()
         .w(layout::SAID_WIDTH)
         .overflow_hidden()
-        .rounded(layout::CARD_RADIUS)
+        .rounded(habits(cx).card_radius)
         .bg(theme::color(Token::SurfaceRaised, cx))
 }
 

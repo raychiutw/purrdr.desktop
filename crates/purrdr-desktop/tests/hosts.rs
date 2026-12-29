@@ -173,12 +173,12 @@ fn removing_a_host_asks_first(cx: &mut TestAppContext) {
     add_host(&mut screen, "Studio Mac");
     let settings = open_hosts(&mut screen);
     screen.click(settings, ("remove-host", 0_usize));
-    screen.click(settings, "cancel");
+    screen.answer(settings, false);
     assert_eq!(names(&screen), ["Studio Mac"]);
 
     screen.computer.host.replies(Reply::Offline);
     screen.click(settings, ("remove-host", 0_usize));
-    screen.click(settings, "ok");
+    screen.answer(settings, true);
     assert!(screen.shows(settings, "Removing…"));
     screen.computer.finish_retries();
     screen.settle();

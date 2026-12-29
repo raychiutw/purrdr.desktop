@@ -8,10 +8,12 @@ use purrdr_desktop_core::{
     Action, Asked, Desktop, LookElsewhere, RequestKey, RequestNotice, Text, Typed,
 };
 
+use crate::controls::ButtonLook as _;
 use crate::parts::{Command, UPDATE, Words, labelled, paragraph};
 use crate::request_frame::{
     Card, Field, Scrolls, Shown, framed, open_terminal, tell, title_row, washed,
 };
+use crate::system::habits;
 use crate::{app, layout};
 
 pub struct RequestView {
@@ -238,7 +240,7 @@ fn told(notice: RequestNotice, words: &Words, cx: &App) -> Div {
         .max_w(layout::REQUEST_WIDTH)
         .gap(layout::GAP)
         .p(layout::WIDE_GAP)
-        .rounded(layout::CARD_RADIUS)
+        .rounded(habits(cx).card_radius)
         .border_1()
         .border_color(cx.theme().border)
         .bg(cx.theme().group_box)
@@ -252,11 +254,11 @@ fn told(notice: RequestNotice, words: &Words, cx: &App) -> Div {
                 .justify_end()
                 .gap(layout::GAP)
                 .when(notice.needs_a_look(), |this| {
-                    this.child(open_terminal(words))
+                    this.child(open_terminal(words, cx))
                 })
                 .child(
                     Button::new("dismiss-request-notice")
-                        .outline()
+                        .plain(cx)
                         .label(words.get(Text::GotIt))
                         .on_click(|_, _, cx| {
                             app::apply_later(Action::DismissRequestNotices, cx);
@@ -276,5 +278,5 @@ fn look_there(look: LookElsewhere, words: &Words, cx: &App) -> Div {
         .when(look == LookElsewhere::UpdateHost, |this| {
             this.child(Command::new("request-update-command", UPDATE, words))
         })
-        .child(open_terminal(words))
+        .child(open_terminal(words, cx))
 }

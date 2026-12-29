@@ -1,5 +1,5 @@
 use gpui_kit::assets::IconName as MoreIcons;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
@@ -17,11 +17,14 @@ use purrdr_desktop_core::{
 use crate::add_host::AddHost;
 use crate::app;
 use crate::chat_list::ChatList;
-use crate::commands::{AddHost as AddHostAction, Chats, OpenHosts, ToggleSidebar, window_menu};
+use crate::commands::{
+    AddHost as AddHostAction, Chats, InFront, Now, OpenHosts, ToggleSidebar, View, window_menu,
+};
+use crate::controls::{tool_button, tool_group};
 use crate::conversation_view::ConversationView;
 use crate::layout;
 use crate::parts::{Words, labelled, over_the_top, title_bar, title_bar_button};
-use crate::system::habits;
+use crate::system::{habits, running};
 use crate::terminal_view::TerminalView;
 use crate::theme;
 
@@ -191,6 +194,7 @@ impl MainWindow {
         &self,
         state: &State,
         columns: Columns,
+        view: View,
         words: &Words,
         cx: &Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -199,7 +203,7 @@ impl MainWindow {
         let (icon, label) = if returns {
             (IconName::ArrowLeft, Text::Back)
         } else {
-            (IconName::PanelLeft, Text::ToggleSidebar)
+            (IconName::PanelLeft, view.sidebar())
         };
         let toggle = title_bar_button("toggle-sidebar", icon, words.get(label), cx)
             .tooltip_with_action(words.get(label), &ToggleSidebar, None)
@@ -207,8 +211,9 @@ impl MainWindow {
         let start = h_flex()
             .flex_none()
             .when(habits(cx).menu_in_window, |start| {
-                start.child(menu_button(Chats::of(state), words, cx))
+                start.child(menu_button(Chats::of(state), view, words, cx))
             });
+        let toggle = tool_group([toggle], cx);
         if !panes.sidebar {
             return start.child(toggle);
         }
@@ -223,13 +228,12 @@ impl MainWindow {
         let hosts = title_bar_button("hosts", MoreIcons::Monitor, words.get(Text::Hosts), cx)
             .tooltip(words.get(Text::Hosts))
             .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenHosts), cx));
-        let bar = h_flex().justify_between().child(start).child(
-            h_flex()
-                .flex_none()
-                .child(hosts)
-                .child(add_host)
-                .child(toggle),
-        );
+        let tools = h_flex()
+            .flex_none()
+            .when(habits(cx).mac_look, |tools| tools.gap(layout::GAP))
+            .child(tool_group([hosts, add_host], cx))
+            .child(toggle);
+        let bar = h_flex().justify_between().child(start).child(tools);
         if panes.content {
             let width =
                 self.sidebar_width(state, cx) - habits(cx).title_bar_start - layout::TITLE_BAR_END;
@@ -249,6 +253,12 @@ impl Render for MainWindow {
         let state = self.desktop.read(cx).state().clone();
         let words = Words(state.language);
         let columns = Columns::for_width(window.viewport_size().width.as_f32());
+
+        let view = View {
+            has_sidebar: state.panes(columns).sidebar,
+            is_full_screen: window.is_fullscreen(),
+        };
+        app::main_looks_like(view, cx);
 
         let in_terminal = state.terminal().is_some();
         if !in_terminal || !state.panes(columns).content {
@@ -293,7 +303,7 @@ impl Render for MainWindow {
                     h_flex()
                         .w_full()
                         .min_w_0()
-                        .child(self.title_bar_buttons(&state, columns, &words, cx))
+                        .child(self.title_bar_buttons(&state, columns, view, &words, cx))
                         .children(title(&state, columns, &words, cx)),
                     cx,
                 )
@@ -373,26 +383,32 @@ fn switch(in_terminal: bool, needs_you: bool, words: &Words, cx: &App) -> Button
             .icon(MoreIcons::Terminal)
             .label(words.get(Text::Terminal))
     };
-    button
-        .secondary()
+    tool_button(button, cx)
         .flex_none()
-        .h(layout::CONTROL_SIZE)
         .on_click(|_, _, cx| cx.defer(app::toggle_terminal))
 }
 
-fn menu_button(chats: Chats, words: &Words, cx: &Context<MainWindow>) -> impl IntoElement + use<> {
-    let items = window_menu(chats);
-    let items: Vec<_> = items
-        .into_iter()
-        .map(|item| (words.get(item.name), item))
-        .collect();
+fn menu_button(
+    chats: Chats,
+    view: View,
+    words: &Words,
+    cx: &Context<MainWindow>,
+) -> impl IntoElement + use<> {
+    let now = Now {
+        system: running(cx),
+        chats,
+        view,
+        in_front: InFront::Main,
+        can_copy: false,
+    };
+    let items = window_menu(words.0, &now);
     title_bar_button("menu", IconName::Menu, words.get(Text::Menu), cx)
         .small()
         .tooltip(words.get(Text::Menu))
         .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, _, _| {
-            items.iter().fold(menu, |menu, (name, item)| {
+            items.iter().fold(menu, |menu, item| {
                 menu.when(item.starts_group, |menu| menu.separator())
-                    .menu_with_disabled(*name, item.action.boxed_clone(), !item.usable)
+                    .menu_with_disabled(item.name.clone(), item.action.boxed_clone(), !item.usable)
             })
         })
 }

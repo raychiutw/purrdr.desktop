@@ -1,11 +1,11 @@
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::{Icon, IconName, h_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, FocusHandle};
+use gpui_kit::{App, FocusHandle, div};
 use purrdr_desktop_core::{Action, State, Text, Token};
 
 use crate::add_host::page;
+use crate::controls::{ButtonLook as _, CheckBox};
 use crate::login_item_note::{WhereItStarts, login_item_note};
 use crate::parts::{Words, heading, note, set_apart, small_note};
 use crate::system::{System, running};
@@ -27,13 +27,13 @@ pub fn question(
         .gap(layout::GAP)
         .child(
             Button::new("not-now")
-                .secondary()
+                .plain(cx)
                 .label(words.get(Text::NotNow))
                 .on_click(move |_, _, cx| not_now(cx)),
         )
         .child(
             Button::new("turn-on")
-                .primary()
+                .main(cx)
                 .label(words.get(Text::TurnOn))
                 .on_click(move |_, _, cx| turn_on(cx)),
         );
@@ -51,12 +51,12 @@ pub fn question(
             layout::WELCOME_TEXT,
         ))
         .child(note(words.get(why), cx))
-        .child(open_at_login(state, words, cx))
+        .child(div().text_left().child(open_at_login(state, words, cx)))
         .child(answers)
         .child(small_note(words.get(Text::ChangeNotificationsLater), cx))
 }
 
-fn open_at_login(state: &State, words: &Words, cx: &App) -> Checkbox {
+fn open_at_login(state: &State, words: &Words, cx: &App) -> CheckBox {
     let name = match running(cx) {
         System::Mac => Text::OpenPurrdrAtLoginOnMac,
         System::Windows | System::Linux => Text::OpenPurrdrAtLogin,
@@ -68,11 +68,9 @@ fn open_at_login(state: &State, words: &Words, cx: &App) -> Checkbox {
         with_window: Text::WillOpenItsWindow,
     };
     let told = login_item_note(state, starts, cx);
-    Checkbox::new("open-at-login")
-        .checked(state.login_item.is_on())
-        .text_left()
-        .text_size(layout::BODY_TEXT)
-        .label(words.get(name))
-        .child(set_apart("told", small_note(words.get(told), cx)))
-        .on_change(|is_on, _, cx| app::open_at_login(*is_on, cx))
+    let is_on = state.login_item.is_on();
+    CheckBox::new("open-at-login", words.get(name), is_on, |is_on, _, cx| {
+        app::open_at_login(is_on, cx);
+    })
+    .told(set_apart("told", small_note(words.get(told), cx)))
 }

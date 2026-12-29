@@ -75,9 +75,17 @@ texts! {
         en: "Add Host",
         zh_hant: "新增主機",
     }
-    ToggleSidebar {
-        en: "Show or Hide Sidebar",
-        zh_hant: "顯示或隱藏側邊欄",
+    AddHostEllipsis {
+        en: "Add Host…",
+        zh_hant: "新增主機…",
+    }
+    ShowSidebar {
+        en: "Show Sidebar",
+        zh_hant: "顯示側邊欄",
+    }
+    HideSidebar {
+        en: "Hide Sidebar",
+        zh_hant: "隱藏側邊欄",
     }
     Back {
         en: "Back",
@@ -147,10 +155,6 @@ texts! {
         en: "Settings",
         zh_hant: "設定",
     }
-    SettingsInMenuBar {
-        en: "Settings…",
-        zh_hant: "設定⋯",
-    }
     Services {
         en: "Services",
         zh_hant: "服務",
@@ -215,9 +219,13 @@ texts! {
         en: "View",
         zh_hant: "顯示方式",
     }
-    FullScreen {
-        en: "Enter or Exit Full Screen",
-        zh_hant: "進入或離開全螢幕",
+    EnterFullScreen {
+        en: "Enter Full Screen",
+        zh_hant: "進入全螢幕",
+    }
+    ExitFullScreen {
+        en: "Exit Full Screen",
+        zh_hant: "離開全螢幕",
     }
     WindowMenu {
         en: "Window",
@@ -1627,9 +1635,9 @@ texts! {
         en: "Couldn't remove this host. Unlock your system's password storage, then try again.",
         zh_hant: "沒有移除這台主機。請解鎖系統的密碼儲存區，再試一次。",
     }
-    Rename {
-        en: "Rename",
-        zh_hant: "重新命名",
+    RenameEllipsis {
+        en: "Rename…",
+        zh_hant: "重新命名…",
     }
     RenameHost {
         en: "Rename {name}",

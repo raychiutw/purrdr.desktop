@@ -1,7 +1,6 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
 };
@@ -15,8 +14,10 @@ use purrdr_desktop_core::{
     Text, Token,
 };
 
+use crate::controls::ButtonLook as _;
 use crate::host_status::{help, method, told};
 use crate::keys::{MoveDown, MoveUp};
+use crate::menu::{Choice, Menu, opens_menu};
 use crate::parts::{
     Words, ask_to_remove, bordered_card, card, heading, left_on_host, note, paragraph, set_apart,
     text_button, try_again, warning,
@@ -140,10 +141,10 @@ pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
                         .child(heading(words.get(Text::Connections), layout::BODY_TEXT))
                         .child(
                             Button::new("add-connection")
-                                .secondary()
+                                .plain(cx)
                                 .small()
                                 .icon(IconName::Plus)
-                                .label(words.get(Text::AddConnection))
+                                .label(words.asking(Text::AddConnection, cx))
                                 .disabled(!is_settled)
                                 .on_click(move |_, _, cx| app::add_connection(id.clone(), cx)),
                         ),
@@ -349,49 +350,47 @@ impl Row<'_> {
         down: Option<Action>,
         is_leaving: bool,
         cx: &App,
-    ) -> impl IntoElement + use<> {
+    ) -> AnyElement {
         let words = *self.words;
         let host = self.host.clone();
         let method = self.method().id.clone();
         let is_paused = backup::is_paused(self.host, &method);
         let may_remove = self.host.status != HostStatus::Removing && !is_leaving;
-        Button::new(self.id("connection-menu"))
+        let button = Button::new(self.id("connection-menu"))
             .ghost()
             .small()
             .flex_none()
             .icon(IconName::Ellipsis)
             .text_color(cx.theme().muted_foreground)
-            .accessibility_label(words.about(Text::MoreForMethod, name))
-            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
-                let moves = [(Text::MoveUp, up.clone()), (Text::MoveDown, down.clone())];
-                let menu = moves.into_iter().fold(menu, |menu, (text, action)| {
-                    menu.item(
-                        PopupMenuItem::new(words.get(text))
-                            .disabled(action.is_none())
-                            .on_click(move |_, _, cx| {
-                                action
-                                    .iter()
-                                    .for_each(|action| app::apply_later(action.clone(), cx));
-                            }),
-                    )
-                });
-                let (host, method) = (host.clone(), method.clone());
-                let resume = Action::ResumeConnection(host.id.clone(), method.clone());
-                let menu = menu.when(is_paused, |menu| {
-                    menu.item(
-                        PopupMenuItem::new(words.get(Text::ResumeMethod))
-                            .on_click(move |_, _, cx| app::apply_later(resume.clone(), cx)),
-                    )
-                });
-                menu.separator().item(
-                    PopupMenuItem::new(words.get(Text::RemoveEllipsis))
-                        .danger()
-                        .disabled(!may_remove)
-                        .on_click(move |_, window, cx| {
-                            ask_to_remove_method(&host, &method, words, window, cx);
-                        }),
-                )
-            })
+            .accessibility_label(words.about(Text::MoreForMethod, name));
+        let menu = move |_: &mut Window, cx: &mut App| {
+            let moves = [(Text::MoveUp, up.clone()), (Text::MoveDown, down.clone())];
+            let menu = moves.into_iter().fold(Menu::new(), |menu, (text, action)| {
+                let choice = Choice::new(words.get(text)).disabled(action.is_none());
+                menu.choice(choice.on_choose(move |_, cx| {
+                    action
+                        .iter()
+                        .for_each(|action| app::apply_later(action.clone(), cx));
+                }))
+            });
+            let (host, method) = (host.clone(), method.clone());
+            let resume = Action::ResumeConnection(host.id.clone(), method.clone());
+            let menu = if is_paused {
+                let choice = Choice::new(words.get(Text::ResumeMethod));
+                menu.choice(choice.on_choose(move |_, cx| app::apply_later(resume.clone(), cx)))
+            } else {
+                menu
+            };
+            menu.separator().choice(
+                Choice::new(words.asking(Text::RemoveEllipsis, cx))
+                    .destructive()
+                    .disabled(!may_remove)
+                    .on_choose(move |window, cx| {
+                        ask_to_remove_method(&host, &method, words, window, cx);
+                    }),
+            )
+        };
+        opens_menu(button, Anchor::TopRight, menu, cx)
     }
 }
 

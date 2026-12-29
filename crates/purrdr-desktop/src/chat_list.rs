@@ -1,7 +1,6 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -15,9 +14,12 @@ use purrdr_desktop_core::{
     one_line, told_time,
 };
 
+use crate::controls::capsule;
 use crate::host_status::told;
 use crate::keys::{ChatDown, ChatUp, OpenChat};
+use crate::menu::{Choice, Menu, has_context_menu};
 use crate::parts::{Words, note, sidebar, try_again};
+use crate::system::habits;
 use crate::{app, layout, platform_ime, theme};
 
 pub struct ChatList {
@@ -156,7 +158,7 @@ impl ChatList {
         });
         let mute = words.get(if is_muted { Text::Unmute } else { Text::Mute });
         let hover = theme::color(Token::PressedWash, cx);
-        shown
+        let shown = shown
             .id(ElementId::Name(chat.key.to_string().into()))
             .role(Role::ListBoxOption)
             .aria_label(described(chat, is_muted, &words))
@@ -168,17 +170,18 @@ impl ChatList {
                 Some(fill) => row.bg(fill),
                 None => row.hover(|row| row.bg(hover)),
             })
-            .on_click(move |_, _, cx| app::open_to_write(Action::OpenChat(opened.clone()), cx))
-            .context_menu(move |menu, _, _| {
-                let (pinned, muted) = (turned.clone(), turned.clone());
-                menu.item(PopupMenuItem::new(pin).on_click(move |_, _, cx| {
+            .on_click(move |_, _, cx| app::open_to_write(Action::OpenChat(opened.clone()), cx));
+        let menu = move |_: &mut Window, _: &mut App| {
+            let (pinned, muted) = (turned.clone(), turned.clone());
+            Menu::new()
+                .choice(Choice::new(pin).on_choose(move |_, cx| {
                     app::apply_later(Action::TogglePin(pinned.clone()), cx);
                 }))
-                .item(PopupMenuItem::new(mute).on_click(move |_, _, cx| {
+                .choice(Choice::new(mute).on_choose(move |_, cx| {
                     app::apply_later(Action::ToggleMute(muted.clone()), cx);
                 }))
-            })
-            .into_any_element()
+        };
+        has_context_menu(shown, menu, cx)
     }
 
     fn pinned(&self, state: &State, window: &Window, cx: &App) -> Option<Div> {
@@ -346,7 +349,12 @@ impl Render for ChatList {
             .aria_label(words.get(Text::SearchChats))
             .prefix(Icon::new(IconName::Search).text_color(cx.theme().muted_foreground))
             .cleanable(true);
-        sidebar(cx)
+        let search = if habits(cx).mac_look {
+            capsule(search, cx).h(layout::SEARCH_HEIGHT)
+        } else {
+            search
+        };
+        sidebar(window, cx)
             .w_full()
             .key_context("Chats")
             .on_action(|_: &ChatUp, _, cx| {

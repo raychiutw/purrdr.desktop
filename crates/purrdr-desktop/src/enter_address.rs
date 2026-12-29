@@ -1,4 +1,4 @@
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -7,6 +7,7 @@ use purrdr_desktop_core::{Action, AddingHost, AddingWay, Desktop, Text, Typed};
 
 use crate::add_host::page;
 use crate::add_ssh;
+use crate::controls::ButtonLook as _;
 use crate::fingerprint::Comparison;
 use crate::parts::{
     Command, HTTPS_STATUS, Words, continue_button, heading, note, paragraph, warning,
@@ -128,7 +129,7 @@ impl Render for EnterAddress {
                     .gap(layout::GAP)
                     .child(
                         Button::new("back-to-link")
-                            .secondary()
+                            .plain(cx)
                             .label(words.get(Text::Back))
                             .on_click(|_, _, cx| app::apply_later(Action::PasteAnotherLink, cx)),
                     )
@@ -161,11 +162,11 @@ pub fn other_ways(words: &Words, cx: &App) -> Div {
                 .gap(layout::GAP)
                 .child(
                     Button::new("enter-address")
-                        .secondary()
+                        .plain(cx)
                         .label(words.get(Text::EnterAddress))
                         .on_click(|_, _, cx| app::apply_later(Action::EnterAddress, cx)),
                 )
-                .child(add_ssh::choice(words)),
+                .child(add_ssh::choice(words, cx)),
         )
 }
 

@@ -1,4 +1,4 @@
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -9,6 +9,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::add_host::{failure_page, page};
+use crate::controls::ButtonLook as _;
 use crate::fingerprint::Comparison;
 use crate::parts::{
     Command, START, UPDATE, Words, continue_button, heading, note, paragraph, warning,
@@ -115,7 +116,7 @@ impl Render for AddSsh {
                     .gap(layout::GAP)
                     .child(
                         Button::new("back-to-link")
-                            .secondary()
+                            .plain(cx)
                             .label(words.get(Text::Back))
                             .on_click(|_, _, cx| app::apply_later(Action::PasteAnotherLink, cx)),
                     )
@@ -127,9 +128,9 @@ impl Render for AddSsh {
     }
 }
 
-pub fn choice(words: &Words) -> Button {
+pub fn choice(words: &Words, cx: &App) -> Button {
     Button::new("use-ssh")
-        .secondary()
+        .plain(cx)
         .label(words.get(Text::UseSsh))
         .on_click(|_, _, cx| app::apply_later(Action::EnterSshDestination, cx))
 }
