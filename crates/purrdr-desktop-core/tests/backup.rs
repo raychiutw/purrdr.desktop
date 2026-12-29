@@ -1,8 +1,10 @@
 mod support;
 
+use std::sync::atomic::Ordering::SeqCst;
+
 use purrdr_desktop_core::{
-    Action, ConnectionId, Host, HostId, HostStatus, HostTrouble, OutgoingStatus, Pause, SshTrouble,
-    Typed,
+    Action, ConnectionId, Host, HostId, HostStatus, HostTrouble, NotificationKind, OutgoingStatus,
+    Pause, SshTrouble, Typed,
 };
 use purrdr_desktop_testing::{Certificate, Computer, DialError, FakeHost, Reply};
 use purrdr_relay_client::Error;
@@ -450,4 +452,208 @@ fn removing_the_backup_in_use_goes_back_to_the_chosen_one() {
     assert_eq!((instead(&running), current(&running)), (None, AT_HOME));
     assert_eq!(running.status(), HostStatus::Connected);
     assert_eq!(studio.lines(), 1);
+}
+
+fn pass(running: &mut Running, minutes: usize) {
+    for _ in 0..minutes * 6 {
+        running.wait(10);
+    }
+}
+
+fn offline_on_every_line() -> (Running, FakeHost) {
+    let (mut running, studio) = ready_to_switch();
+    running.apply(Action::TurnNotifications(true));
+    let offline = NotificationKind::HostOffline;
+    running.apply(Action::TurnNotificationKind(host(&running), offline, true));
+    running.computer.ssh().refuses(Error::SshUnreachable);
+    loses_the_line(&mut running, &studio, &[HOME, AWAY]);
+    (running, studio)
+}
+
+#[test]
+fn a_host_is_told_as_offline_while_one_of_its_connections_waits_to_be_fixed() {
+    let (mut running, _studio) = offline_on_every_line();
+    pass(&mut running, 10);
+    running.computer.ssh().refuses(Error::SshPasswordRequired);
+    pass(&mut running, 4);
+    let paused = trouble(&running, SSH).expect("SSH 有問題").1;
+    assert_eq!(paused, Some(Pause::UntilFixed));
+    assert_eq!(running.state().notifications(), []);
+    pass(&mut running, 2);
+    assert_eq!(running.state().notifications().len(), 1);
+}
+
+#[test]
+fn a_host_is_not_told_as_offline_once_every_connection_waits_to_be_fixed() {
+    let (mut running, studio) = offline_on_every_line();
+    pass(&mut running, 16);
+    assert_eq!(running.state().notifications().len(), 1);
+    studio.removes_every_device();
+    for address in [HOME, AWAY] {
+        studio.is_reachable_at(address, true);
+    }
+    running.computer.ssh().refuses(None);
+    pass(&mut running, 5);
+    assert_eq!(running.status(), HostStatus::Troubled(HostTrouble::Removed));
+    assert_eq!(running.state().notifications(), []);
+}
+
+fn secret_of(running: &Running, method: usize) -> String {
+    let id = id(running, method);
+    let names = running.computer.secrets.names();
+    let mut names = names.into_iter().filter(|name| name.ends_with(id.as_str()));
+    names.next().expect("登入資料")
+}
+
+fn goes_around(running: &mut Running) {
+    for _ in 0..180 {
+        running.wait(10);
+    }
+}
+
+fn only_home_answers(running: &mut Running, studio: &FakeHost) {
+    studio.replies(Reply::Unreachable(DialError::Rejected(429)));
+    studio.is_reachable_at(HOME, true);
+    goes_around(running);
+    assert_eq!(running.status(), HostStatus::Connected);
+    assert_eq!(instead(running), None);
+}
+
+fn cannot_be_reached(running: &Running, studio: &FakeHost) {
+    studio.goes_offline();
+    for address in [HOME, AWAY] {
+        studio.is_reachable_at(address, false);
+    }
+    let unreachable = Error::SshUnreachable;
+    running.computer.ssh().refuses(Some(unreachable));
+}
+
+#[test]
+fn a_locked_password_storage_does_not_keep_the_host_away_after_unlocking() {
+    let (mut running, _studio) = with_four();
+    try_others(&mut running, true);
+    let secrets = running.computer.secrets.clone();
+    secrets.cannot_load.store(true, SeqCst);
+    let before = secrets.times_loaded();
+    let mut running = running.reopen();
+    assert_eq!(running.status(), HostStatus::CredentialsUnreadable);
+    goes_around(&mut running);
+    assert_eq!(secrets.times_loaded() - before, 3);
+    let looked = secrets.times_loaded_quietly();
+    assert!((30..=200).contains(&looked), "{looked}");
+
+    secrets.cannot_load.store(false, SeqCst);
+    running.wait(60);
+    assert_eq!(running.status(), HostStatus::Connected);
+}
+
+#[test]
+fn a_locked_one_is_tried_again_when_the_others_cannot_be_reached() {
+    let (mut running, studio) = with_four();
+    try_others(&mut running, true);
+    let at_home = secret_of(&running, AT_HOME);
+    let secrets = running.computer.secrets.clone();
+    secrets.lock(&at_home);
+    studio.is_reachable_at(AWAY, false);
+    running
+        .computer
+        .ssh()
+        .refuses(Some(Error::SshPasswordRequired));
+    let mut running = running.reopen();
+    running.wait(10 * 60);
+    assert_eq!(studio.lines(), 0);
+    let unreadable = HostStatus::CredentialsUnreadable;
+    assert_eq!(
+        trouble(&running, AT_HOME),
+        Some((unreadable, Some(Pause::ForNow)))
+    );
+
+    secrets.unlock(&at_home);
+    running.wait(3 * 60);
+    assert_eq!(running.status(), HostStatus::Connected);
+    assert_eq!((instead(&running), current(&running)), (None, AT_HOME));
+}
+
+#[test]
+fn going_around_the_methods_may_ask_me_only_once_for_each() {
+    let (mut running, studio) = with_four();
+    try_others(&mut running, true);
+    let secrets = running.computer.secrets.clone();
+    cannot_be_reached(&running, &studio);
+    let before = secrets.times_loaded();
+    let mut running = running.reopen();
+    goes_around(&mut running);
+    assert_eq!(studio.lines(), 0);
+    assert_eq!(secrets.times_loaded() - before, 3);
+    assert!(secrets.times_loaded_quietly() > 3);
+
+    running.apply(Action::TryHostAgain(host(&running)));
+    goes_around(&mut running);
+    assert_eq!(secrets.times_loaded() - before, 6);
+}
+
+#[test]
+fn a_sign_in_i_allowed_once_still_connects_when_the_host_comes_back() {
+    let (mut running, studio) = with_four();
+    try_others(&mut running, true);
+    let secrets = running.computer.secrets.clone();
+    secrets.cannot_load_quietly.store(true, SeqCst);
+    cannot_be_reached(&running, &studio);
+    let before = secrets.times_loaded();
+    let mut running = running.reopen();
+    goes_around(&mut running);
+    let status = running.status();
+    assert_ne!(status, HostStatus::CredentialsUnreadable);
+
+    studio.comes_back();
+    studio.is_reachable_at(HOME, true);
+    goes_around(&mut running);
+    assert_eq!(running.status(), HostStatus::Connected);
+    assert_eq!(secrets.times_loaded() - before, 3);
+}
+
+#[test]
+fn what_i_do_to_a_method_while_connected_lets_it_ask_me_again() {
+    type Do = fn(&Running) -> Action;
+    let resumes: Do = |running| Action::ResumeConnection(host(running), id(running, AT_HOME));
+    let chooses: Do = |running| Action::UseConnection(host(running), id(running, OUTSIDE));
+    for does in [resumes, chooses] {
+        let (mut running, studio) = on_backup();
+        let secrets = running.computer.secrets.clone();
+        let action = does(&running);
+        running.apply(action);
+        assert_eq!(running.status(), HostStatus::Connected);
+        let before = secrets.times_loaded();
+        cannot_be_reached(&running, &studio);
+        goes_around(&mut running);
+        assert_eq!(secrets.times_loaded() - before, 3);
+    }
+}
+
+#[test]
+fn signing_in_again_leaves_a_sign_in_that_works_whether_or_not_it_is_saved() {
+    for is_saved in [false, true] {
+        let (mut running, studio) = with_four();
+        try_others(&mut running, true);
+        try_relay(&mut running, true);
+        cannot_be_reached(&running, &studio);
+        goes_around(&mut running);
+        only_home_answers(&mut running, &studio);
+        studio.comes_back();
+
+        let secrets = running.computer.secrets.clone();
+        let tokens = studio.tokens();
+        secrets.cannot_save.store(!is_saved, SeqCst);
+        running.apply(Action::AddHost);
+        running.pair();
+        studio.approve();
+        running.wait(3);
+        running.apply(Action::CancelAddingHost);
+        assert_eq!(studio.tokens() != tokens, is_saved);
+
+        secrets.cannot_load.store(true, SeqCst);
+        cannot_be_reached(&running, &studio);
+        goes_around(&mut running);
+        only_home_answers(&mut running, &studio);
+    }
 }

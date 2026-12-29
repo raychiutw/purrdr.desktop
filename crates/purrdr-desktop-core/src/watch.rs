@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use purrdr_relay_client::{
     Chat, Connection, ConnectionStatus, Conversation, ConversationChange, ConversationId,
-    RequestChange,
+    Credentials, RequestChange,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::{Instant, sleep, sleep_until};
@@ -15,7 +15,7 @@ use crate::cause::{Cause, HerdrTrouble, LineTrouble};
 use crate::connections::SignInKey;
 use crate::conversation::Change;
 use crate::requests::Abilities;
-use crate::secrets::SecretStoreFailed;
+use crate::secrets::Asking;
 use crate::services::{Event, Reach, Reporter};
 use crate::{HostId, HostServiceId, HostTrouble, SshTrouble};
 
@@ -25,6 +25,7 @@ const PATIENCE: Duration = Duration::from_secs(15);
 
 pub(crate) enum News {
     SignedOut(SignedOut),
+    CredentialsRead,
     Reached {
         connection: Weak<Connection>,
         read_only: bool,
@@ -62,6 +63,7 @@ pub(crate) struct ToWatch {
     pub key: SignInKey,
     pub generation: u64,
     pub after: Duration,
+    pub asking: Asking,
     pub reading: Option<ConversationId>,
     pub asked: UnboundedReceiver<ToRead>,
 }
@@ -100,6 +102,7 @@ impl Reach {
             key,
             generation,
             after,
+            asking,
             reading: wanted,
             asked,
         } = to_watch;
@@ -109,12 +112,8 @@ impl Reach {
             reporter,
         };
         sleep(after).await;
-        let credentials = match self.load(&key).await {
-            Ok(Some(credentials)) => credentials,
-            Ok(None) => return teller.tell(News::SignedOut(SignedOut::Missing)),
-            Err(SecretStoreFailed) => {
-                return teller.tell(News::SignedOut(SignedOut::Unreadable));
-            }
+        let Some(credentials) = self.wait_for_credentials(&key, asking, &teller).await else {
+            return teller.tell(News::SignedOut(SignedOut::Missing));
         };
         let mut desk = Desk { asked, wanted };
         let mut tells_at = Instant::now() + PATIENCE;
@@ -144,6 +143,26 @@ impl Reach {
             teller.while_waiting(&mut tells_at, sleep(wait)).await;
             wait = (wait * 2).min(LONGEST_RETRY);
         }
+    }
+
+    async fn wait_for_credentials(
+        &self,
+        key: &SignInKey,
+        asking: Asking,
+        teller: &Teller,
+    ) -> Option<Credentials> {
+        let mut wait = FIRST_RETRY;
+        let mut credentials = self.load(key, asking).await;
+        while credentials.is_err() {
+            teller.tell(News::SignedOut(SignedOut::Unreadable));
+            sleep(wait).await;
+            wait = (wait * 2).min(LONGEST_RETRY);
+            credentials = self.load(key, Asking::Never).await;
+            if matches!(credentials, Ok(Some(_))) {
+                teller.tell(News::CredentialsRead);
+            }
+        }
+        credentials.ok().flatten()
     }
 }
 

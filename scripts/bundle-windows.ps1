@@ -23,7 +23,7 @@ New-Item -ItemType Directory -Force $folder | Out-Null
 $messages = Join-Path ([IO.Path]::GetTempPath()) "$([guid]::NewGuid()).isl"
 try {
     $address = "https://raw.githubusercontent.com/jrsoftware/issrc/$messagesCommit/Files/Languages/Unofficial/ChineseTraditional.isl"
-    Invoke-WebRequest $address -OutFile $messages
+    Invoke-WebRequest $address -OutFile $messages -MaximumRetryCount 5 -RetryIntervalSec 5
     if ((Get-FileHash $messages -Algorithm SHA256).Hash -ne $messagesHash) {
         throw '下載的安裝程式中文翻譯和預期不同'
     }
@@ -32,6 +32,7 @@ try {
         "/DBinary=$(Resolve-Path $Binary)" `
         "/DLicenses=$(Resolve-Path $Licenses)" `
         "/DIcon=$(Join-Path $root 'packaging/icons/purrdr.ico')" `
+        "/DPicture=$(Join-Path $root 'packaging/icons/purrdr-desktop-256.png')" `
         "/DChineseMessages=$messages" `
         "/DOutputFolder=$folder" `
         "/DOutputName=$([IO.Path]::GetFileNameWithoutExtension($output))" `

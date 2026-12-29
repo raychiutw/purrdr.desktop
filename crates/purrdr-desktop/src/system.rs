@@ -12,9 +12,11 @@ pub enum System {
 pub struct Habits {
     pub menu_in_window: bool,
     pub title_bar_start: Pixels,
-    pub quits_with_main_window: bool,
+    pub lives_in_tray: bool,
+    pub hides_tray_icons: bool,
     pub keeps_maximized: bool,
     pub option_types_symbols: bool,
+    pub can_hide_tray_icon: bool,
     close_button: CloseButton,
 }
 
@@ -27,22 +29,27 @@ enum CloseButton {
 const MAC: Habits = Habits {
     menu_in_window: false,
     title_bar_start: layout::TITLE_BAR_START_AFTER_LIGHTS,
-    quits_with_main_window: false,
+    lives_in_tray: false,
+    hides_tray_icons: false,
     keeps_maximized: false,
     option_types_symbols: true,
+    can_hide_tray_icon: true,
     close_button: CloseButton::System,
 };
 
 const WINDOWS: Habits = Habits {
     menu_in_window: true,
     title_bar_start: layout::TITLE_BAR_START,
-    quits_with_main_window: true,
+    lives_in_tray: true,
+    hides_tray_icons: true,
     keeps_maximized: true,
     option_types_symbols: false,
+    can_hide_tray_icon: false,
     close_button: CloseButton::Ours,
 };
 
 const LINUX: Habits = Habits {
+    hides_tray_icons: false,
     close_button: CloseButton::OursInOurFrame,
     ..WINDOWS
 };

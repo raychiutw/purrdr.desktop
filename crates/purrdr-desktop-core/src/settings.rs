@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 use crate::chats::ChatKey;
 use crate::connections::{ConnectionKind, ConnectionMethod, Connections};
 use crate::hosts::{Host, HostId, HostServiceId};
-use crate::{LanguageChoice, Place, WindowPlacement};
+use crate::{HostNotifications, LanguageChoice, Place, WindowPlacement};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -23,6 +23,7 @@ pub enum SettingsPage {
     General,
     Appearance,
     Hosts,
+    Notifications,
     About,
 }
 
@@ -38,6 +39,8 @@ pub(crate) struct SavedHost {
     name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     host_service_id: Option<HostServiceId>,
+    #[serde(skip_serializing_if = "HostNotifications::is_default")]
+    notifications: HostNotifications,
     #[serde(flatten)]
     connections: Connections,
 }
@@ -48,6 +51,7 @@ impl From<&Host> for SavedHost {
             id: host.id.clone(),
             name: host.name.clone(),
             host_service_id: host.service.clone(),
+            notifications: host.notifications.clone(),
             connections: host.connections.clone(),
         }
     }
@@ -57,6 +61,7 @@ impl From<SavedHost> for Host {
     fn from(saved: SavedHost) -> Self {
         Self {
             service: saved.host_service_id,
+            notifications: saved.notifications,
             ..Self::new(saved.id, saved.name, saved.connections)
         }
     }
@@ -70,8 +75,16 @@ pub(crate) struct Settings {
     pub sidebar_width: Option<f32>,
     pub sidebar_hidden: bool,
     pub settings_page: SettingsPage,
+    #[serde(rename = "notifications")]
+    pub notifies: bool,
+    pub notifies_silently: bool,
+    pub notifies_with_message: bool,
+    pub asked_about_notifications: bool,
+    pub menu_bar_icon_hidden: bool,
+    pub knows_about_tray: bool,
     pub hosts: Vec<SavedHost>,
     pub pinned_chats: Vec<ChatKey>,
+    pub muted_chats: Vec<ChatKey>,
     pub open_chat: Option<ChatKey>,
     pub place: Option<Place>,
 }
@@ -97,8 +110,15 @@ impl Settings {
             sidebar_width: values.take("sidebar_width"),
             sidebar_hidden: values.take("sidebar_hidden"),
             settings_page: values.take("settings_page"),
+            notifies: values.take("notifications"),
+            notifies_silently: values.take("notifies_silently"),
+            notifies_with_message: values.take("notifies_with_message"),
+            asked_about_notifications: values.take("asked_about_notifications"),
+            menu_bar_icon_hidden: values.take("menu_bar_icon_hidden"),
+            knows_about_tray: values.take("knows_about_tray"),
             hosts: values.take_hosts(),
             pinned_chats: values.take_each("pinned_chats"),
+            muted_chats: values.take_each("muted_chats"),
             open_chat: values.take("open_chat"),
             place: values.take("place"),
         };
@@ -140,6 +160,7 @@ impl Values {
         let name: Option<String> = values.take("name");
         let saved = id.zip(name).map(|(id, name)| SavedHost {
             host_service_id: values.take("host_service_id"),
+            notifications: values.take("notifications"),
             connections: values.connections(&id),
             id,
             name,

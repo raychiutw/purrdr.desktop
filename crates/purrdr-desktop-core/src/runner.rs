@@ -1,11 +1,12 @@
 use std::mem;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use purrdr_relay_client::{Chat, Connection, Delivery, OutgoingMessage, StopReport};
 use tokio::sync::{mpsc, watch};
 use tokio::time::sleep;
 
+use crate::absences::ToCount;
 use crate::adding::{KnownMethod, ToAdd};
 use crate::cause::Cause;
 use crate::connections::SignInKey;
@@ -14,6 +15,8 @@ use crate::services::{Event, Reporter};
 use crate::terminal_session::Attachment;
 use crate::watch::ToWatch;
 use crate::{ChatKey, HostId, OutgoingId, Services};
+
+const LONGEST_MESSAGE_WAIT: Duration = Duration::from_secs(3);
 
 #[must_use]
 pub(crate) enum Work {
@@ -24,6 +27,8 @@ pub(crate) enum Work {
     LookForThisComputer,
     Terminal(Attachment),
     Later(Duration, RequestNews),
+    CountAbsence(ToCount, Held),
+    WaitForMessage(u64),
 }
 
 pub(crate) struct HostErrand {
@@ -72,6 +77,10 @@ impl Runner {
         }
     }
 
+    pub fn now(&self) -> SystemTime {
+        (self.services.clock)()
+    }
+
     pub fn start(&self, work: impl Into<Option<Work>>) {
         let Some(work) = work.into() else {
             return;
@@ -95,6 +104,14 @@ impl Runner {
                 sleep(after).await;
                 reporter.report(Event::Request(news));
             }),
+            Work::WaitForMessage(number) => self.spawn(async move {
+                sleep(LONGEST_MESSAGE_WAIT).await;
+                reporter.report(Event::MessageIsLate(number));
+            }),
+            Work::CountAbsence(to_count, held) => {
+                let clock = self.services.clock.clone();
+                self.spawn(held.run(to_count.run(clock, reporter)));
+            }
         }
     }
 

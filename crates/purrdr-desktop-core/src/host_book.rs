@@ -6,17 +6,20 @@ use relay::{Connection, ConversationId, RequestChange};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::time::Instant;
 
+use crate::absences::Presence;
 use crate::adding::is_another_host;
-use crate::backup::{Backup, Happened, Next};
+use crate::backup::{self, Backup, Happened, Next};
 use crate::cause::Cause;
 use crate::chats::keep_last_messages;
 use crate::connections::{ConnectionId, Connections, Left, SignInKey};
 use crate::conversation::Change;
-use crate::requests::Abilities;
+use crate::requests::{Abilities, ChatPlace};
 use crate::runner::{Errand, Hold, HostErrand, Work};
+use crate::secrets::Asking;
 use crate::watch::{News, SignedOut, Standing, ToRead, ToWatch};
 use crate::{
-    Blocked, ChatKey, ConnectionMethod, Host, HostId, HostServiceId, HostStatus, HostTrouble,
+    Blocked, ChatKey, ConnectionMethod, Host, HostId, HostNotifications, HostServiceId, HostStatus,
+    HostTrouble, NotificationKind,
 };
 
 #[derive(Default)]
@@ -31,11 +34,13 @@ struct Kept {
     connections: Connections,
     backup: Backup,
     service: Option<HostServiceId>,
+    notifications: HostNotifications,
     chats: Option<Vec<relay::Chat>>,
     abilities: Option<Abilities>,
     reading: Option<ConversationId>,
     errands: Hold,
     batch: u64,
+    asked_about: Vec<ConnectionId>,
     stage: Stage,
 }
 
@@ -104,21 +109,26 @@ impl Hosts {
             name,
             connections,
             service,
+            notifications,
             ..
         } = host;
         let key = SignInKey::of(&id, connections.current());
-        let (watching, work) = self.watch(key, None, Waiting::First, Duration::ZERO);
+        let asked_about = vec![key.connection.clone()];
+        let (watching, work) =
+            self.watch(key, None, Waiting::First, Duration::ZERO, Asking::IfNeeded);
         self.kept.push(Kept {
             id,
             name,
             connections,
             backup: Backup::default(),
             service,
+            notifications,
             chats: None,
             abilities: None,
             reading: None,
             errands: Hold::new(),
             batch: 0,
+            asked_about,
             stage: Stage::Watched(watching),
         });
         work
@@ -144,6 +154,21 @@ impl Hosts {
         }
     }
 
+    pub fn is_kept_and_wants(&self, host: &HostId, kind: NotificationKind) -> bool {
+        let host = self.host(host).filter(|host| host.watching().is_some());
+        host.is_some_and(|host| host.notifications.wants(kind))
+    }
+
+    pub fn change_notifications(
+        &mut self,
+        host: &HostId,
+        change: impl FnOnce(&mut HostNotifications),
+    ) {
+        if let Some(host) = self.host_mut(host) {
+            change(&mut host.notifications);
+        }
+    }
+
     pub fn sign_in_again(&mut self, key: &SignInKey) -> Result<Option<Work>, NotKept> {
         let host = self.host_mut(&key.host).ok_or(NotKept)?;
         if matches!(host.stage, Stage::Leaving) || !host.connections.keep(&key.connection) {
@@ -153,6 +178,7 @@ impl Hosts {
             host.connections.switch_to(&key.connection);
             host.backup.start_over();
         }
+        host.asked_about.clear();
         host.backup.forget_trouble(&key.connection);
         if host.key() != *key {
             return Ok(self.look_again(&key.host));
@@ -162,6 +188,7 @@ impl Hosts {
 
     pub fn try_again(&mut self, id: &HostId) -> Option<Work> {
         let host = self.host_mut(id)?;
+        host.asked_about.clear();
         let is_troubled = matches!(
             host.status(),
             HostStatus::Troubled(_)
@@ -177,6 +204,7 @@ impl Hosts {
     pub fn switch_back(&mut self, id: &HostId) -> Option<Work> {
         let host = self.host_mut(id)?;
         host.watching()?;
+        host.asked_about.clear();
         let was = host.key();
         host.backup.go_back(&host.connections);
         let has_moved = host.key() != was;
@@ -191,6 +219,7 @@ impl Hosts {
 
     pub fn look_again(&mut self, id: &HostId) -> Option<Work> {
         let host = self.host_mut(id)?;
+        host.asked_about.clear();
         let is_stuck = host.connections.tries_others()
             && host
                 .watching()
@@ -233,6 +262,7 @@ impl Hosts {
 
     pub fn change_connections(&mut self, id: &HostId, changed: Connections) -> Option<Work> {
         let host = self.host_mut(id)?;
+        host.asked_about.clear();
         let was = host.key();
         let before = std::mem::replace(&mut host.connections, changed);
         host.backup.fit(&before, &host.connections);
@@ -280,6 +310,10 @@ impl Hosts {
             News::SignedOut(why) => {
                 watching.link = Link::SignedOut(why);
                 Some(Happened::Failed(watching.link.status()))
+            }
+            News::CredentialsRead => {
+                watching.link = Link::Waiting(Waiting::Again);
+                None
             }
             News::Reached {
                 connection,
@@ -368,6 +402,25 @@ impl Hosts {
 
     pub fn chat(&self, key: &ChatKey) -> Option<&relay::Chat> {
         self.host(key.host())?.chat(key)
+    }
+
+    pub fn is_closed(&self, key: &ChatKey) -> bool {
+        let host = self.host(key.host());
+        host.is_some_and(|host| host.chats.is_some() && host.chat(key).is_none())
+    }
+
+    pub fn is_connected(&self, id: &HostId) -> bool {
+        let host = self.host(id);
+        host.is_some_and(|host| host.status() == HostStatus::Connected)
+    }
+
+    pub fn presence(&self, id: &HostId) -> Presence {
+        self.host(id).map_or(Presence::GivenUp, Kept::presence)
+    }
+
+    pub fn is_at(&self, key: &ChatKey, place: &ChatPlace) -> bool {
+        let chat = self.chat(key);
+        *key.host() == place.host && chat.is_some_and(|chat| chat.id == place.chat)
     }
 
     pub fn may_act(&self, key: &ChatKey) -> Result<Access<'_>, Blocked> {
@@ -468,9 +521,10 @@ impl Hosts {
 
     fn watch_after(&mut self, id: &HostId, waiting: Waiting, after: Duration) -> Option<Work> {
         let index = self.kept.iter().position(|kept| kept.id == *id)?;
-        let reading = self.kept[index].reading.clone();
-        let key = self.kept[index].key();
-        let (watching, work) = self.watch(key, reading, waiting, after);
+        let host = &mut self.kept[index];
+        let (key, reading) = (host.key(), host.reading.clone());
+        let asking = host.asking_about(&key.connection);
+        let (watching, work) = self.watch(key, reading, waiting, after, asking);
         self.kept[index].stage = Stage::Watched(watching);
         Some(work)
     }
@@ -481,6 +535,7 @@ impl Hosts {
         reading: Option<ConversationId>,
         waiting: Waiting,
         after: Duration,
+        asking: Asking,
     ) -> (Watching, Work) {
         self.generation += 1;
         let (asks, asked) = unbounded_channel();
@@ -488,6 +543,7 @@ impl Hosts {
             key,
             generation: self.generation,
             after,
+            asking,
             reading,
             asked,
         };
@@ -527,6 +583,14 @@ impl Kept {
         }
     }
 
+    fn asking_about(&mut self, connection: &ConnectionId) -> Asking {
+        if self.asked_about.contains(connection) {
+            return Asking::Never;
+        }
+        self.asked_about.push(connection.clone());
+        Asking::IfNeeded
+    }
+
     fn shown(&self) -> Host {
         Host {
             id: self.id.clone(),
@@ -535,6 +599,7 @@ impl Kept {
             connections: self.connections.clone(),
             service: self.service.clone(),
             troubles: self.backup.troubles(),
+            notifications: self.notifications.clone(),
             instead: self.instead().cloned(),
             chats_known: self.chats.is_some(),
         }
@@ -551,6 +616,22 @@ impl Kept {
             Stage::Watched(watching) => watching.link.status(),
             Stage::Leaving => HostStatus::Removing,
             Stage::NotRemoved => HostStatus::NotRemoved,
+        }
+    }
+
+    fn presence(&self) -> Presence {
+        let Some(watching) = self.watching() else {
+            return Presence::GivenUp;
+        };
+        let status = watching.link.status();
+        if matches!(watching.link, Link::Ready(_)) {
+            Presence::Here
+        } else if matches!(watching.link, Link::Refused(..)) || backup::still_answers(status) {
+            Presence::Answers
+        } else if self.backup.needs_fixing(status, &self.connections) {
+            Presence::GivenUp
+        } else {
+            Presence::Away
         }
     }
 

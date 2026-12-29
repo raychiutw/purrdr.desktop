@@ -10,7 +10,7 @@ mod ssh;
 mod terminal;
 
 pub use agent::FakeAgent;
-pub use computer::Computer;
+pub use computer::{Computer, Timers};
 pub use conversation::FakeMessage;
 pub use direct::HostHere;
 pub use host::{APP_KEY, FakeChat, FakeHost, Herdr, PAIRING_KEY, Relay, Reply, TOKEN};

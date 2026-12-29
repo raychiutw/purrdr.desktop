@@ -18,6 +18,7 @@ const PATIENCE: Duration = Duration::from_millis(500);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AlreadyOpen {
     BroughtForward,
+    LeftAlone,
     NotAnswering,
 }
 
@@ -29,9 +30,13 @@ pub struct OnlyOne {
 
 impl OnlyOne {
     pub fn claim(folder: &Path) -> Result<Self, AlreadyOpen> {
+        Self::claim_quietly(folder).map_err(|_| bring_forward(folder))
+    }
+
+    pub fn claim_quietly(folder: &Path) -> Result<Self, AlreadyOpen> {
         let lock = match take_lock(folder) {
             Ok(lock) => lock,
-            Err(TryLockError::WouldBlock) => return Err(bring_forward(folder)),
+            Err(TryLockError::WouldBlock) => return Err(AlreadyOpen::LeftAlone),
             Err(TryLockError::Error(_)) => {
                 return Ok(Self {
                     _lock: None,

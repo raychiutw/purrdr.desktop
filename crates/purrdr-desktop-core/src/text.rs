@@ -135,6 +135,22 @@ texts! {
         en: "Settings…",
         zh_hant: "設定…",
     }
+    OpenPurrdr {
+        en: "Open Purrdr",
+        zh_hant: "開啟 Purrdr",
+    }
+    OpenPurrdrOnMac {
+        en: "Open Purrdr",
+        zh_hant: "打開 Purrdr",
+    }
+    Settings {
+        en: "Settings",
+        zh_hant: "設定",
+    }
+    SettingsInMenuBar {
+        en: "Settings…",
+        zh_hant: "設定⋯",
+    }
     Services {
         en: "Services",
         zh_hant: "服務",
@@ -222,6 +238,206 @@ texts! {
     Hosts {
         en: "Hosts",
         zh_hant: "主機",
+    }
+    Notifications {
+        en: "Notifications",
+        zh_hant: "通知",
+    }
+    HowNotificationsWork {
+        en: "Get notified on this computer when an agent needs you. This doesn't change the settings on your phone.",
+        zh_hant: "Agent 需要你時，在這台電腦通知你。只影響這台電腦，不會改手機的設定。",
+    }
+    NotificationSound {
+        en: "Sound",
+        zh_hant: "提示音",
+    }
+    OnlyNeedsYouHasSound {
+        en: "Only Needs You notifications make a sound",
+        zh_hant: "只有「需要你」的通知有聲音",
+    }
+    NoNotificationSound {
+        en: "Notifications on this system don't support sounds, so there's no sound.",
+        zh_hant: "這個系統的通知不支援聲音，所以沒有提示音。",
+    }
+    ShowMessageInNotifications {
+        en: "Show message in notifications",
+        zh_hant: "通知帶內容",
+    }
+    HowMessagesInNotificationsWork {
+        en: "Adds the start of the last message. Hidden if it may have a password or key.",
+        zh_hant: "多顯示最後一句的開頭。看起來有密碼或金鑰時不顯示。",
+    }
+    AskAboutNotifications {
+        en: "Turn On Notifications?",
+        zh_hant: "要開啟通知嗎？",
+    }
+    WhyNotifications {
+        en: "This computer notifies you when an agent needs your approval or answer. Click a notification to open that chat.",
+        zh_hant: "Agent 需要你核准或回答時，這台電腦會通知你。點通知就能打開那個聊天。",
+    }
+    WhyNotificationsOnMac {
+        en: "This computer notifies you when an agent needs your approval or answer. Click a notification to open that chat. After you choose Turn On, macOS asks whether to allow notifications.",
+        zh_hant: "Agent 需要你核准或回答時，這台電腦會通知你。點通知就能打開那個聊天。按「開啟」後，macOS 會詢問是否允許通知。",
+    }
+    NotNow {
+        en: "Not Now",
+        zh_hant: "稍後",
+    }
+    TurnOn {
+        en: "Turn On",
+        zh_hant: "開啟",
+    }
+    ChangeNotificationsLater {
+        en: "You can change this later in Settings, under Notifications.",
+        zh_hant: "之後可以在「設定」的「通知」更改。",
+    }
+    NotificationsBlocked {
+        en: "Your System Is Blocking Purrdr Notifications",
+        zh_hant: "系統擋掉了 Purrdr 的通知",
+    }
+    BlockedByMac {
+        en: "Notifications for Purrdr are turned off in macOS System Settings, so you won't get any. Allow them there.",
+        zh_hant: "macOS 的「系統設定」裡關閉了 Purrdr 的通知，所以你收不到。請到那裡允許 Purrdr 通知。",
+    }
+    BlockedByWindows {
+        en: "Either Purrdr's notifications or all notifications are turned off in Windows, so you won't get any. Check both in Windows Settings. If you can't change them, they're managed by your organization.",
+        zh_hant: "Windows 關閉了 Purrdr 的通知，或關閉了全部程式的通知，所以你收不到。請到 Windows 的「設定」確認兩個都開著。如果不能更改，是由管理這台電腦的單位設定的。",
+    }
+    NotGettingNotifications {
+        en: "Not Getting Notifications?",
+        zh_hant: "收不到通知？",
+    }
+    MayBeBlocked {
+        en: "Purrdr can't tell whether this system is blocking its notifications. Check that they're allowed in system settings.",
+        zh_hant: "Purrdr 在這個系統上看不到通知有沒有被擋。請到系統設定，確認已允許 Purrdr 通知。",
+    }
+    OpenMacSettings {
+        en: "Open System Settings…",
+        zh_hant: "打開「系統設定」⋯",
+    }
+    OpenWindowsSettings {
+        en: "Open Windows Settings",
+        zh_hant: "開啟 Windows 設定",
+    }
+    OpenLinuxSettings {
+        en: "Open System Settings",
+        zh_hant: "開啟系統設定",
+    }
+    EachHost {
+        en: "Each Host",
+        zh_hant: "每台主機",
+    }
+    WhenAnAgentNeedsYou {
+        en: "An agent is waiting for your approval or answer",
+        zh_hant: "Agent 等你核准或回答",
+    }
+    WhenAnAgentIsDone {
+        en: "An agent finished its work",
+        zh_hant: "Agent 做完工作",
+    }
+    HostOfflineAndBack {
+        en: "Host offline and back online",
+        zh_hant: "主機離線與恢復",
+    }
+    WhenAHostIsOffline {
+        en: "After 15 minutes offline, and when it reconnects",
+        zh_hant: "離線滿 15 分鐘，以及之後恢復連線",
+    }
+    InBackground {
+        en: "Running in the Background",
+        zh_hant: "在背景執行",
+    }
+    StillRunning {
+        en: "Purrdr Is Still Running",
+        zh_hant: "Purrdr 仍在執行",
+    }
+    HowToQuit {
+        en: "Purrdr stays in the system tray after you close the window. To quit, right-click the Purrdr icon in the system tray and choose Quit Purrdr.",
+        zh_hant: "關閉視窗後，Purrdr 會留在系統匣。要完全結束，請在系統匣的 Purrdr 圖示上按右鍵，選「結束 Purrdr」。",
+    }
+    WhereTheIconIs {
+        en: "If you don't see the icon, click ^ on the taskbar, then drag the icon onto the taskbar.",
+        zh_hant: "看不到圖示時，按工作列的「^」，把圖示拖到工作列上。",
+    }
+    NoTray {
+        en: "This Desktop Has No System Tray",
+        zh_hant: "這個桌面環境沒有系統匣",
+    }
+    ClosingQuits {
+        en: "Closing the main window quits Purrdr, and notifications stop. To keep getting them, minimize the window instead of closing it.",
+        zh_hant: "關閉主視窗時，Purrdr 會直接結束，之後就收不到通知。想繼續收到通知，請把視窗縮到最小，不要關閉。",
+    }
+    OpenAtLoginOnMac {
+        en: "Open at login",
+        zh_hant: "在登入時打開",
+    }
+    OpenAtLogin {
+        en: "Open at login",
+        zh_hant: "登入時自動啟動",
+    }
+    OpenPurrdrAtLoginOnMac {
+        en: "Open Purrdr at login",
+        zh_hant: "在登入時打開 Purrdr",
+    }
+    OpenPurrdrAtLogin {
+        en: "Open Purrdr at login",
+        zh_hant: "登入時自動啟動 Purrdr",
+    }
+    WillRunInMenuBar {
+        en: "After you log in, Purrdr runs in the menu bar without opening a window.",
+        zh_hant: "登入這台電腦後，Purrdr 在選單列執行，不會打開主視窗。",
+    }
+    WillRunInDock {
+        en: "After you log in, Purrdr runs without opening a window. Open it from the Dock.",
+        zh_hant: "登入這台電腦後，Purrdr 會在背景執行，不會打開主視窗。可以從 Dock 打開。",
+    }
+    WillRunInTray {
+        en: "After you log in, Purrdr runs in the system tray without opening a window.",
+        zh_hant: "登入這台電腦後，Purrdr 在系統匣執行，不會打開主視窗。",
+    }
+    WillOpenItsWindow {
+        en: "After you log in, Purrdr opens its main window, because there is no system tray here.",
+        zh_hant: "登入這台電腦後，Purrdr 會打開主視窗，因為這裡沒有系統匣。",
+    }
+    StartsInMenuBar {
+        en: "Starts in the menu bar without opening the main window.",
+        zh_hant: "啟動後只出現在選單列，不會打開主視窗。",
+    }
+    StartsInDock {
+        en: "Starts without opening the main window. Open it from the Dock.",
+        zh_hant: "啟動後不會打開主視窗，可以從 Dock 打開。",
+    }
+    StartsInTray {
+        en: "Starts in the system tray without opening the main window.",
+        zh_hant: "啟動後只出現在系統匣，不會打開主視窗。",
+    }
+    StartsWithWindow {
+        en: "Opens the main window, because there is no system tray here.",
+        zh_hant: "啟動後會打開主視窗，因為這裡沒有系統匣。",
+    }
+    AllowAtLogin {
+        en: "Not on yet. In System Settings, go to General > Login Items and allow Purrdr.",
+        zh_hant: "還沒開啟。請到「系統設定」的「一般 > 登入項目」允許 Purrdr。",
+    }
+    MoveToApplications {
+        en: "To use this, move Purrdr to the Applications folder, then open it from there.",
+        zh_hant: "要使用這個功能，請先把 Purrdr 移到「應用程式」，再從那裡打開。",
+    }
+    NotOpeningAtLogin {
+        en: "Couldn't turn this on. Try again.",
+        zh_hant: "沒辦法開啟，請再試一次。",
+    }
+    StillOpeningAtLogin {
+        en: "Couldn't turn this off. Try again.",
+        zh_hant: "沒辦法關閉，請再試一次。",
+    }
+    ShowInMenuBar {
+        en: "Show in menu bar",
+        zh_hant: "在選單列中顯示",
+    }
+    StillInTheDock {
+        en: "If hidden, you can still open Purrdr from the Dock.",
+        zh_hant: "隱藏後，仍可從 Dock 打開 Purrdr。",
     }
     Copy {
         en: "Copy",
@@ -923,6 +1139,58 @@ texts! {
         en: "Needs You",
         zh_hant: "需要你",
     }
+    ChatsNeedYou {
+        en: "{count} Chats Need You",
+        zh_hant: "{count} 個聊天需要你",
+    }
+    NamedAgentNeedsYou {
+        en: "{name} needs you.",
+        zh_hant: "{name} 需要你。",
+    }
+    NamedAgentNeedsYouSaying {
+        en: "{name} needs you: {message}",
+        zh_hant: "{name} 需要你：{message}",
+    }
+    SomeAgentNeedsYou {
+        en: "An agent needs you.",
+        zh_hant: "Agent 需要你。",
+    }
+    SomeAgentNeedsYouSaying {
+        en: "An agent needs you: {message}",
+        zh_hant: "Agent 需要你：{message}",
+    }
+    NamedAgentIsDone {
+        en: "{name} is done.",
+        zh_hant: "{name} 完成了。",
+    }
+    NamedAgentIsDoneSaying {
+        en: "{name} is done: {message}",
+        zh_hant: "{name} 完成了：{message}",
+    }
+    SomeAgentIsDone {
+        en: "An agent is done.",
+        zh_hant: "Agent 完成了。",
+    }
+    SomeAgentIsDoneSaying {
+        en: "An agent is done: {message}",
+        zh_hant: "Agent 完成了：{message}",
+    }
+    NamedHostIsOffline {
+        en: "{name} Is Offline",
+        zh_hant: "{name} 離線",
+    }
+    OutOfReachForLong {
+        en: "It hasn't been reachable for 15 minutes.",
+        zh_hant: "已經 15 分鐘連不上。",
+    }
+    NamedHostIsBack {
+        en: "{name} Is Back Online",
+        zh_hant: "{name} 已恢復連線",
+    }
+    ChatsAreBack {
+        en: "You can read and reply to chats again.",
+        zh_hant: "可以繼續看聊天、回覆。",
+    }
     Working {
         en: "Working",
         zh_hant: "工作中",
@@ -974,6 +1242,26 @@ texts! {
     Unpin {
         en: "Unpin",
         zh_hant: "取消釘選",
+    }
+    MuteChat {
+        en: "Mute Chat",
+        zh_hant: "靜音聊天",
+    }
+    UnmuteChat {
+        en: "Unmute Chat",
+        zh_hant: "取消靜音聊天",
+    }
+    Mute {
+        en: "Mute",
+        zh_hant: "靜音",
+    }
+    Unmute {
+        en: "Unmute",
+        zh_hant: "取消靜音",
+    }
+    Muted {
+        en: "Muted",
+        zh_hant: "已靜音",
     }
     TryAgain {
         en: "Try Again",
@@ -1324,8 +1612,8 @@ texts! {
         zh_hant: "還沒有主機。",
     }
     CredentialsUnreadable {
-        en: "Can't read the sign-in for this host. Unlock your system's password storage, then try again.",
-        zh_hant: "讀不到這台主機的登入資料。請解鎖系統的密碼儲存區，再試一次。",
+        en: "Can't read the sign-in for this host. Unlock your system's password storage and Purrdr will try again.",
+        zh_hant: "讀不到這台主機的登入資料。請解鎖系統的密碼儲存區，Purrdr 會自動再試。",
     }
     CredentialsMissing {
         en: "The sign-in for this host is gone. Remove the host, then add it again.",

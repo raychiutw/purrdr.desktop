@@ -60,6 +60,7 @@ wait_for test -S "/tmp/.X11-unix/X${display#:}" || fail "虛擬螢幕沒有開�
 touch "$work/output.txt"
 runuser -u someone -- env -u WAYLAND_DISPLAY DISPLAY="$display" purrdr-desktop \
   >"$work/output.txt" 2>&1 &
+opened=$!
 
 is_running() {
   pid=$(pgrep -u someone -f purrdr-desktop | head -n 1)
@@ -82,9 +83,10 @@ DISPLAY="$display" xwininfo -id "$window" | grep -E 'Width|Height|Map State'
 DISPLAY="$display" xprop -id "$window" WM_CLASS WM_NAME
 echo "視窗出現了"
 
-echo "== 結束"
-kill -TERM "$pid"
-wait_for has_ended || fail "程式沒有結束"
+echo "== 關閉主視窗(這裡沒有系統匣,應該直接結束)"
+DISPLAY="$display" xdotool windowfocus --sync "$window" key ctrl+shift+w
+wait_for has_ended || fail "沒有系統匣時,關閉主視窗後程式沒有結束"
+wait "$opened" || fail "關閉主視窗時程式沒有正常結束"
 
 echo "== 移除"
 apt-get remove -y -qq purrdr-desktop >/dev/null

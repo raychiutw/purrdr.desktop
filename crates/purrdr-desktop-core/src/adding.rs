@@ -8,7 +8,7 @@ use tokio::time::timeout;
 
 use crate::cause::{Cause, LineTrouble, NotPaired};
 use crate::connections::{SignInKey, address_of, is_same_address, shown_address};
-use crate::secrets::SecretStoreFailed;
+use crate::secrets::{Asking, SecretStoreFailed};
 use crate::services::{Event, Reach, Reporter};
 use crate::{
     AddingHost, AddingWay, ConnectionKind, ConnectionMethod, HostId, HostServiceId, LinkProblem,
@@ -478,7 +478,7 @@ impl Reach {
         let unused = HostId::new();
         let any = ConnectionMethod::first_of(&unused, ConnectionKind::Relay, None);
         let unused = SignInKey::of(&unused, &any);
-        if self.load(&unused).await.is_err() {
+        if self.load(&unused, Asking::IfNeeded).await.is_err() {
             return teller.tell(Progress::Failed(PairingFailure::NoSecureStorage));
         }
         let credentials = match way {
@@ -725,7 +725,7 @@ impl Reach {
         let mut found = None;
         let mut not_signed_in = Vec::new();
         for method in known {
-            let Ok(Some(saved)) = self.load(&method.key).await else {
+            let Ok(Some(saved)) = self.load(&method.key, Asking::IfNeeded).await else {
                 not_signed_in.push(method.key);
                 continue;
             };
@@ -746,7 +746,7 @@ impl Reach {
 
     async fn swap(&self, key: SignInKey, new: Credentials, was_there: bool, teller: &Teller) {
         let turn = self.turn(&key).await;
-        let old = self.load(&key).await;
+        let old = self.load(&key, Asking::IfNeeded).await;
         if was_there && matches!(old, Ok(None)) {
             drop(turn);
             teller.tell(Progress::Failed(PairingFailure::Unknown));

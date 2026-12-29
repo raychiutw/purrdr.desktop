@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use purrdr_desktop_core::{
-    Action, AppearanceChoice, Area, Desktop, Language, LanguageChoice, SettingsPage,
-    SettingsTrouble, WindowPlacement,
+    Action, AppearanceChoice, Area, Content, Desktop, Language, LanguageChoice, NotificationKind,
+    SettingsPage, SettingsTrouble, WindowPlacement,
 };
 use support::Running;
 use tempfile::TempDir;
@@ -190,6 +190,7 @@ fn an_entry_that_cannot_be_read_is_kept_aside_and_the_rest_is_used() {
     for damaged in [
         r#"{"appearance": "dark", "hosts": [{"id": 3}]}"#,
         r#"{"appearance": "dark", "pinned_chats": [7]}"#,
+        r#"{"appearance": "dark", "muted_chats": [7]}"#,
         r#"{"appearance": "dark", "language": "xx"}"#,
     ] {
         let computer = Computer::with_settings(damaged);
@@ -281,4 +282,53 @@ fn a_change_that_could_not_be_written_is_told_and_written_later() {
     fs::remove_dir(file).expect("放開設定檔");
     let running = running.reopen();
     assert_eq!(running.state().sidebar_width, 333.);
+}
+
+#[test]
+fn settings_kept_before_notifications_existed_are_all_still_there() {
+    let computer = Computer::with_settings(
+        r#"{"language": "en", "appearance": "dark", "settings_page": "about",
+            "hosts": [{"id": "studio", "name": "Studio Mac"}],
+            "pinned_chats": [{"host": "studio", "tab": "t1"}],
+            "open_chat": {"host": "studio", "tab": "t2"}}"#,
+    );
+    let mut desktop = computer.open();
+    assert_eq!(desktop.state().settings_trouble, None);
+    assert!(!desktop.state().notifies);
+    assert!(matches!(
+        desktop.state().content(),
+        Content::AskAboutNotifications
+    ));
+    let studio = &desktop.state().hosts[0].notifications;
+    assert!(studio.is_on());
+    assert!(studio.chooses(NotificationKind::NeedsYou));
+    assert!(!studio.chooses(NotificationKind::Done));
+    assert!(!desktop.state().menu_bar_icon_hidden);
+    assert!(!desktop.state().notifies_silently);
+    desktop.apply(Action::TurnNotifications(true));
+    desktop.finish_saving();
+    let desktop = computer.open();
+    let state = desktop.state();
+    assert!(state.notifies);
+    assert_eq!(
+        state.language_choice,
+        LanguageChoice::Fixed(Language::English)
+    );
+    assert_eq!(state.hosts[0].name, "Studio Mac");
+    let kept = String::from_utf8(computer.contents()).expect("設定檔");
+    let kept: serde_json::Value = serde_json::from_str(&kept).expect("設定檔");
+    assert_eq!(kept["pinned_chats"][0]["tab"], "t1");
+    assert_eq!(kept["open_chat"]["tab"], "t2");
+}
+
+#[test]
+fn someone_who_already_turned_notifications_on_is_not_asked() {
+    let computer = Computer::with_settings(
+        r#"{"notifications": true, "hosts": [{"id": "studio", "name": "Studio Mac"}]}"#,
+    );
+    let desktop = computer.open();
+    assert!(!matches!(
+        desktop.state().content(),
+        Content::AskAboutNotifications
+    ));
 }

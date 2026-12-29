@@ -20,6 +20,7 @@ pub(crate) enum RequestNews {
     Looked(u64),
     Passed(u64),
     StillBlocked(u64),
+    CaughtUp(u64),
 }
 
 pub(crate) struct Answered {
@@ -52,6 +53,20 @@ impl Abilities {
     }
 }
 
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(crate) enum Need {
+    Request(RequestId),
+    Unexplained,
+}
+
+pub(crate) struct Waits {
+    pub place: ChatPlace,
+    pub need: Need,
+    pub is_current: bool,
+    pub is_up_to_date: bool,
+    pub follows_answer: bool,
+}
+
 enum Phase {
     Open,
     Sending { closed: bool },
@@ -82,6 +97,12 @@ struct Waiting {
     is_told: bool,
 }
 
+impl Waiting {
+    fn follows_answer(&self) -> bool {
+        self.after_answer && !self.is_told
+    }
+}
+
 struct Looking {
     number: u64,
     key: RequestKey,
@@ -97,6 +118,7 @@ pub(crate) struct Requests {
     notices: Vec<Told>,
     blocked: HashMap<ChatPlace, Waiting>,
     needs_you: HashSet<ChatPlace>,
+    behind: HashMap<HostId, Option<u64>>,
     looking: Option<Looking>,
     timers: Vec<(Duration, RequestNews)>,
 }
@@ -144,6 +166,20 @@ impl Requests {
         self.blocked.retain(|place, _| place.host != *host);
         self.needs_you.retain(|place| place.host != *host);
         self.answered.retain(|(of, _)| of != host);
+        self.behind.remove(host);
+    }
+
+    pub fn follow_line(&mut self, host: &HostId, is_connected: bool) {
+        if !is_connected {
+            self.behind.insert(host.clone(), None);
+        } else if self.needs_you.iter().all(|place| place.host != *host) {
+            self.behind.remove(host);
+        } else if let Some(catching_up @ None) = self.behind.get_mut(host) {
+            self.last += 1;
+            *catching_up = Some(self.last);
+            self.timers
+                .push((CATCHING_UP, RequestNews::CaughtUp(self.last)));
+        }
     }
 
     pub fn give_up(&mut self, host: &HostId) {
@@ -333,6 +369,10 @@ impl Requests {
                 }
             }
             RequestNews::Passed(number) => self.notices.retain(|told| told.number != number),
+            RequestNews::CaughtUp(number) => {
+                self.behind
+                    .retain(|_, catching_up| *catching_up != Some(number));
+            }
             RequestNews::StillBlocked(number) => {
                 let needs_you = &self.needs_you;
                 self.blocked.retain(|place, blocked| {
@@ -456,13 +496,35 @@ impl Requests {
         }
         let blocked = self.blocked.get(&place);
         match chat.status {
-            relay::ChatStatus::NeedsYou
-                if blocked.is_some_and(|blocked| blocked.after_answer && !blocked.is_told) =>
-            {
+            relay::ChatStatus::NeedsYou if blocked.is_some_and(Waiting::follows_answer) => {
                 relay::ChatStatus::Working
             }
             status => status,
         }
+    }
+
+    pub fn waits(&self) -> impl Iterator<Item = Waits> {
+        let explained = self.pending.iter().map(|pending| Waits {
+            place: pending.place.clone(),
+            need: Need::Request(pending.request.id.clone()),
+            is_current: pending.is_waiting(),
+            is_up_to_date: true,
+            follows_answer: false,
+        });
+        let is_explained =
+            |place: &ChatPlace| self.pending.iter().any(|pending| pending.place == *place);
+        let unexplained = self.needs_you.iter();
+        let unexplained = unexplained.filter(move |place| !is_explained(place));
+        explained.chain(unexplained.map(|place| {
+            let blocked = self.blocked.get(place);
+            Waits {
+                place: place.clone(),
+                need: Need::Unexplained,
+                is_current: blocked.is_some_and(|blocked| blocked.is_told),
+                is_up_to_date: !self.behind.contains_key(&place.host),
+                follows_answer: blocked.is_some_and(Waiting::follows_answer),
+            }
+        }))
     }
 
     fn is_waiting(&self, place: &ChatPlace) -> bool {
@@ -471,9 +533,7 @@ impl Requests {
 
     fn on<'a>(&'a self, place: &'a ChatPlace) -> impl Iterator<Item = &'a Pending> {
         let pending = self.pending.iter();
-        pending.filter(move |pending| {
-            pending.place == *place && !matches!(pending.phase, Phase::Unknown)
-        })
+        pending.filter(move |pending| pending.place == *place && pending.is_waiting())
     }
 
     pub fn look(&mut self, place: Option<&ChatPlace>, in_front: bool) {
@@ -561,6 +621,10 @@ impl Pending {
             hindrance: None,
             problem: None,
         }
+    }
+
+    fn is_waiting(&self) -> bool {
+        !matches!(self.phase, Phase::Unknown)
     }
 
     fn write(&mut self, writing: RequestAct) {

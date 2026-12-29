@@ -3,8 +3,8 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    ConnectionId, ConnectionKind, ConnectionMethod, Connections, LinkProblem, MethodTrouble,
-    PresentedHostKey, SshTrouble,
+    ConnectionId, ConnectionKind, ConnectionMethod, Connections, HostNotifications, LinkProblem,
+    MethodTrouble, PresentedHostKey, SshTrouble,
 };
 
 const LONGEST_NAME: usize = 64;
@@ -16,6 +16,10 @@ pub struct HostId(String);
 impl HostId {
     pub(crate) fn new() -> Self {
         Self(uuid::Uuid::new_v4().to_string())
+    }
+
+    pub(crate) fn known(id: &str) -> Self {
+        Self(id.to_owned())
     }
 
     pub fn as_str(&self) -> &str {
@@ -80,6 +84,7 @@ pub struct Host {
     pub connections: Connections,
     pub service: Option<HostServiceId>,
     pub troubles: Vec<MethodTrouble>,
+    pub notifications: HostNotifications,
     pub(crate) instead: Option<ConnectionId>,
     pub(crate) chats_known: bool,
 }
@@ -93,6 +98,7 @@ impl Host {
             connections,
             service: None,
             troubles: Vec::new(),
+            notifications: HostNotifications::default(),
             instead: None,
             chats_known: false,
         }

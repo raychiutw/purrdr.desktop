@@ -1,0 +1,251 @@
+use gpui_kit::assets::IconName as MoreIcons;
+use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::switch::Switch;
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{App, Div, Role, Stateful, div};
+use purrdr_desktop_core::{Action, Host, NotificationKind, State, Text, Token};
+
+use crate::login_item_note::{WhereItStarts, login_item_note};
+use crate::parts::{Words, card, heading, set_apart, small_note};
+use crate::permission_note::permission_note;
+use crate::system::{System, habits, running};
+use crate::tray_note::tray_note;
+use crate::{app, layout, theme};
+
+pub fn page(state: &State, words: &Words, cx: &App) -> Div {
+    let notify = switch(
+        "notify",
+        Text::Notifications,
+        state.notifies,
+        Action::TurnNotifications,
+        words,
+    );
+    let notify = choice(
+        Text::Notifications,
+        Text::HowNotificationsWork,
+        notify,
+        words,
+        cx,
+    );
+    v_flex()
+        .gap(layout::WIDE_GAP)
+        .children(tray_note(words, cx))
+        .children(permission_note(state, words, cx))
+        .child(
+            card(cx)
+                .p_0()
+                .child(notify)
+                .child(divider(cx))
+                .child(sound(state, words, cx))
+                .child(divider(cx))
+                .child(with_message(state, words, cx)),
+        )
+        .when(!state.hosts.is_empty(), |page| {
+            let hosts = state.hosts.iter().enumerate();
+            page.child(section(Text::EachHost, words)).children(
+                hosts.map(|(index, host)| about_host(index, host, state.notifies, words, cx)),
+            )
+        })
+        .child(section(Text::InBackground, words))
+        .child(in_background(state, words, cx))
+}
+
+fn in_background(state: &State, words: &Words, cx: &App) -> Div {
+    let name = match running(cx) {
+        System::Mac => Text::OpenAtLoginOnMac,
+        System::Windows | System::Linux => Text::OpenAtLogin,
+    };
+    let open = Switch::new("open-at-login")
+        .small()
+        .checked(state.login_item.is_on())
+        .accessibility_label(words.get(name))
+        .on_change(|is_on, _, cx| app::open_at_login(*is_on, cx));
+    let starts = WhereItStarts {
+        in_menu_bar: Text::StartsInMenuBar,
+        in_dock: Text::StartsInDock,
+        in_tray: Text::StartsInTray,
+        with_window: Text::StartsWithWindow,
+    };
+    let told = login_item_note(state, starts, cx);
+    card(cx)
+        .p_0()
+        .child(choice(name, told, open, words, cx))
+        .when(habits(cx).can_hide_tray_icon, |card| {
+            let show = switch(
+                "show-in-menu-bar",
+                Text::ShowInMenuBar,
+                !state.menu_bar_icon_hidden,
+                Action::ShowInMenuBar,
+                words,
+            );
+            let show = choice(
+                Text::ShowInMenuBar,
+                Text::StillInTheDock,
+                show.small(),
+                words,
+                cx,
+            );
+            card.child(divider(cx)).child(show)
+        })
+}
+
+fn sound(state: &State, words: &Words, cx: &App) -> Div {
+    let can_choose = state.notifies && state.system_has_sound;
+    let told = if state.system_has_sound {
+        Text::OnlyNeedsYouHasSound
+    } else {
+        Text::NoNotificationSound
+    };
+    let sound = switch(
+        "notify-sound",
+        Text::NotificationSound,
+        state.system_has_sound && !state.notifies_silently,
+        Action::TurnNotificationSound,
+        words,
+    );
+    let sound = sound.small().disabled(!can_choose);
+    choice(Text::NotificationSound, told, sound, words, cx).when(!can_choose, |row| {
+        row.text_color(cx.theme().muted_foreground)
+    })
+}
+
+fn with_message(state: &State, words: &Words, cx: &App) -> Div {
+    let with_message = switch(
+        "notify-with-message",
+        Text::ShowMessageInNotifications,
+        state.notifies_with_message,
+        Action::ShowMessageInNotifications,
+        words,
+    );
+    let with_message = with_message.small().disabled(!state.notifies);
+    let (name, told) = (
+        Text::ShowMessageInNotifications,
+        Text::HowMessagesInNotificationsWork,
+    );
+    choice(name, told, with_message, words, cx).when(!state.notifies, |row| {
+        row.text_color(cx.theme().muted_foreground)
+    })
+}
+
+fn divider(cx: &App) -> Div {
+    div()
+        .mx(layout::WIDE_GAP)
+        .border_t_1()
+        .border_color(cx.theme().border)
+}
+
+fn section(name: Text, words: &Words) -> Div {
+    div()
+        .pt(layout::GAP)
+        .px(layout::WIDE_GAP)
+        .child(heading(words.get(name), layout::BODY_TEXT))
+}
+
+fn switch(
+    id: &'static str,
+    name: Text,
+    is_on: bool,
+    action: fn(bool) -> Action,
+    words: &Words,
+) -> Switch {
+    Switch::new(id)
+        .checked(is_on)
+        .accessibility_label(words.get(name))
+        .on_change(move |is_on, _, cx| app::apply_later(action(*is_on), cx))
+}
+
+fn choice(name: Text, told: Text, switch: Switch, words: &Words, cx: &App) -> Div {
+    h_flex()
+        .w_full()
+        .gap(layout::WIDE_GAP)
+        .px(layout::WIDE_GAP)
+        .py(layout::GAP)
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .child(words.get(name))
+                .child(small_note(words.get(told), cx)),
+        )
+        .child(div().flex_none().child(switch))
+}
+
+fn about_host(index: usize, host: &Host, notifies: bool, words: &Words, cx: &App) -> Stateful<Div> {
+    let is_on = host.notifications.is_on();
+    let id = host.id.clone();
+    let notify = Switch::new(("notify-host", index))
+        .small()
+        .checked(is_on)
+        .disabled(!notifies)
+        .accessibility_label(host.name.clone())
+        .on_change(move |is_on, _, cx| {
+            app::apply_later(Action::TurnHostNotifications(id.clone(), *is_on), cx);
+        });
+    let row = h_flex()
+        .w_full()
+        .gap(layout::WIDE_GAP)
+        .py(layout::GAP)
+        .child(
+            Icon::from(MoreIcons::Monitor)
+                .flex_none()
+                .text_color(theme::color(Token::AccentText, cx))
+                .when(!notifies, |icon| icon.opacity(layout::DISABLED_ICON)),
+        )
+        .child(div().flex_1().min_w_0().child(host.name.clone()))
+        .when(!notifies, |row| row.text_color(cx.theme().muted_foreground))
+        .child(div().flex_none().child(notify));
+    let kinds = NotificationKind::ALL.map(|kind| kind_choice(index, host, kind, words, cx));
+    card(cx)
+        .py_0()
+        .px(layout::WIDE_GAP)
+        .id(("host-notifications", index))
+        .role(Role::Group)
+        .aria_label(host.name.clone())
+        .child(row)
+        .when(notifies && is_on, |shown| {
+            shown.child(
+                v_flex()
+                    .w_full()
+                    .gap(layout::GAP)
+                    .pt(layout::WIDE_GAP)
+                    .pb(layout::WIDE_GAP)
+                    .pl(layout::KIND_INSET)
+                    .border_t_1()
+                    .border_color(cx.theme().border)
+                    .children(kinds),
+            )
+        })
+}
+
+fn kind_choice(
+    index: usize,
+    host: &Host,
+    kind: NotificationKind,
+    words: &Words,
+    cx: &App,
+) -> Checkbox {
+    let (id, name, told) = match kind {
+        NotificationKind::NeedsYou => (
+            "notify-when-needed",
+            Text::NeedsYou,
+            Text::WhenAnAgentNeedsYou,
+        ),
+        NotificationKind::Done => ("notify-when-done", Text::Done, Text::WhenAnAgentIsDone),
+        NotificationKind::HostOffline => (
+            "notify-when-offline",
+            Text::HostOfflineAndBack,
+            Text::WhenAHostIsOffline,
+        ),
+    };
+    let host_id = host.id.clone();
+    Checkbox::new((id, index))
+        .checked(host.notifications.chooses(kind))
+        .text_size(layout::BODY_TEXT)
+        .label(words.get(name))
+        .child(set_apart("told", small_note(words.get(told), cx)))
+        .on_change(move |is_chosen, _, cx| {
+            let action = Action::TurnNotificationKind(host_id.clone(), kind, *is_chosen);
+            app::apply_later(action, cx);
+        })
+}

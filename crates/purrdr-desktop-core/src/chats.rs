@@ -32,6 +32,14 @@ impl ChatKey {
         &self.host
     }
 
+    pub fn parse(shown: &str) -> Option<Self> {
+        let (host, tab) = shown.split_once('/')?;
+        Some(Self {
+            host: HostId::known(host),
+            tab: tab.to_owned(),
+        })
+    }
+
     pub(crate) fn names(&self, chat: &relay::Chat) -> bool {
         chat.tab.as_str() == self.tab
     }

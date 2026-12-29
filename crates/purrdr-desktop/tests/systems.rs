@@ -105,13 +105,13 @@ fn each_system_keeps_its_habits() {
     let ours = Decorations::Client {
         tiling: Tiling::default(),
     };
-    for (system, quits, maximizes, closes, closes_in_our_frame, start) in [
+    for (system, in_tray, maximizes, closes, closes_in_our_frame, start) in [
         (System::Mac, false, false, false, false, 80.),
         (System::Windows, true, true, true, true, 8.),
         (System::Linux, true, true, false, true, 8.),
     ] {
         let habits = system.habits();
-        assert_eq!(habits.quits_with_main_window, quits, "{system:?}");
+        assert_eq!(habits.lives_in_tray, in_tray, "{system:?}");
         assert_eq!(habits.keeps_maximized, maximizes, "{system:?}");
         let closing = [Decorations::Server, ours].map(|frame| habits.draws_close(frame));
         assert_eq!(closing, [closes, closes_in_our_frame], "{system:?}");

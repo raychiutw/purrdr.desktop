@@ -17,11 +17,11 @@ use crate::parts::{
     title_bar, title_bar_button, warning,
 };
 use crate::system::habits;
-use crate::{app, layout, licenses, theme};
+use crate::{app, layout, licenses, notifications_page, theme};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-fn categories() -> [(SettingsPage, &'static str, Icon); 4] {
+fn categories() -> [(SettingsPage, &'static str, Icon); 5] {
     [
         (
             SettingsPage::General,
@@ -38,6 +38,11 @@ fn categories() -> [(SettingsPage, &'static str, Icon); 4] {
             "category-hosts",
             MoreIcons::Monitor.into(),
         ),
+        (
+            SettingsPage::Notifications,
+            "category-notifications",
+            IconName::Bell.into(),
+        ),
         (SettingsPage::About, "category-about", IconName::Info.into()),
     ]
 }
@@ -47,6 +52,7 @@ fn name(page: SettingsPage) -> Text {
         SettingsPage::General => Text::General,
         SettingsPage::Appearance => Text::Appearance,
         SettingsPage::Hosts => Text::Hosts,
+        SettingsPage::Notifications => Text::Notifications,
         SettingsPage::About => Text::About,
     }
 }
@@ -63,7 +69,11 @@ impl SettingsWindow {
             cx.notify();
         })
         .detach();
-        cx.observe_window_activation(window, |_, _, cx| {
+        app::look_up_system_choices(cx);
+        cx.observe_window_activation(window, |_, window, cx| {
+            if window.is_window_active() {
+                app::look_up_system_choices(cx);
+            }
             app::show_menus(cx);
             cx.notify();
         })
@@ -264,6 +274,9 @@ impl Render for SettingsWindow {
             SettingsPage::General => Self::general(&state, &words, cx),
             SettingsPage::Appearance => Self::appearance(&state, &words, cx),
             SettingsPage::Hosts => self.hosts.clone().into_any_element(),
+            SettingsPage::Notifications => {
+                notifications_page::page(&state, &words, cx).into_any_element()
+            }
             SettingsPage::About => Self::about(&words, cx),
         };
         let draws_close = habits(cx).draws_close(window.window_decorations());

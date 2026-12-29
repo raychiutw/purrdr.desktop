@@ -15,6 +15,7 @@ use crate::connections::{
 use crate::conversation::{Change, Conversation};
 use crate::host_book::{Heard, Hosts, Line, NotKept};
 use crate::hosts::host_name;
+use crate::notifications::Notifications;
 use crate::outbox::Outbox;
 use crate::requests::{ChatPlace, Requests};
 use crate::runner::{Done, Errand, Runner, Work};
@@ -27,7 +28,8 @@ use crate::terminal::TerminalPlace;
 use crate::{
     AddingHost, AppearanceChoice, Chat, ChatKey, ChatStatus, ChatTerminal, Columns, Composer,
     ConversationPhase, Host, HostId, HostStatus, Language, LanguageChoice, LeftOnHost,
-    LookElsewhere, OutgoingId, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey,
+    LoginItemStatus, LookElsewhere, Notification, NotificationKind, NotificationPermission,
+    NotificationTag, OutgoingId, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey,
     RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step, TerminalSize,
     TerminalStatus, Text, ThisComputer, Typed, Update, Updates, WindowPlacement,
 };
@@ -43,6 +45,18 @@ pub enum Action {
     PlaceWindow(WindowPlacement),
     ResizeSidebar(f32),
     ShowSettingsPage(SettingsPage),
+    TurnNotifications(bool),
+    ShowMessageInNotifications(bool),
+    LearnNotificationPermission(NotificationPermission),
+    LearnLoginItem(LoginItemStatus),
+    TurnNotificationSound(bool),
+    LearnNotificationSound(bool),
+    TurnHostNotifications(HostId, bool),
+    TurnNotificationKind(HostId, NotificationKind, bool),
+    ShowInMenuBar(bool),
+    LearnAboutTray,
+    LookAtMainWindow(Option<Columns>),
+    OpenNotification(NotificationTag),
     ToggleSidebar(Columns),
     ShowSidebar(Columns),
     AddHost,
@@ -75,6 +89,7 @@ pub enum Action {
     TryHostAgain(HostId),
     SearchChats(Typed),
     TogglePin(ChatKey),
+    ToggleMute(ChatKey),
     OpenChat(ChatKey),
     OpenSelectedChat,
     MoveSelection(Step),
@@ -105,6 +120,14 @@ pub struct State {
     pub language_choice: LanguageChoice,
     pub language: Language,
     pub appearance: AppearanceChoice,
+    pub notifies: bool,
+    pub notifies_with_message: bool,
+    pub notification_permission: NotificationPermission,
+    pub login_item: LoginItemStatus,
+    pub notifies_silently: bool,
+    pub system_has_sound: bool,
+    pub menu_bar_icon_hidden: bool,
+    pub knows_about_tray: bool,
     pub window: Option<WindowPlacement>,
     pub sidebar_width: f32,
     pub settings_page: SettingsPage,
@@ -121,6 +144,7 @@ pub struct State {
     chats: Vec<Chat>,
     search: Typed,
     pinned: Vec<ChatKey>,
+    muted: Vec<ChatKey>,
     selected: Option<ChatKey>,
     conversation: Conversation,
     guide_behind: bool,
@@ -134,6 +158,9 @@ pub struct State {
     look_elsewhere: Option<LookElsewhere>,
     composer: Composer,
     closed: Option<Chat>,
+    asked_about_notifications: bool,
+    notifications: Vec<Notification>,
+    looked_at: Option<Columns>,
 }
 
 impl State {
@@ -165,12 +192,27 @@ impl State {
         pins.filter_map(|key| self.chat(key)).collect()
     }
 
+    pub(crate) fn chats(&self) -> &[Chat] {
+        &self.chats
+    }
+
+    pub fn chats_needing_you(&self) -> Vec<&Chat> {
+        let chats = self.chats.iter();
+        chats
+            .filter(|chat| chat.status == ChatStatus::NeedsYou)
+            .collect()
+    }
+
     pub fn has_chats(&self) -> bool {
         !self.chats.is_empty()
     }
 
     pub fn is_pinned(&self, chat: &ChatKey) -> bool {
         self.pinned.contains(chat)
+    }
+
+    pub fn is_muted(&self, chat: &ChatKey) -> bool {
+        self.muted.contains(chat)
     }
 
     pub fn is_selected(&self, chat: &ChatKey) -> bool {
@@ -187,6 +229,7 @@ impl State {
         match (&self.adding_host, self.selected_chat()) {
             (Some(adding), _) if !self.guide_behind => Content::Guide(adding),
             _ if self.hosts.is_empty() => Content::NoHost,
+            _ if self.asks_about_notifications() => Content::AskAboutNotifications,
             (_, Some(chat)) => Content::Chat(chat),
             (_, None) => self
                 .waited_host()
@@ -222,6 +265,22 @@ impl State {
         self.look_elsewhere
     }
 
+    pub fn notifications(&self) -> &[Notification] {
+        &self.notifications
+    }
+
+    pub fn host_of(&self, tag: &NotificationTag) -> Option<&HostId> {
+        let about = tag.host()?;
+        let host = self.hosts.iter().find(|host| host.id == about)?;
+        Some(&host.id)
+    }
+
+    pub(crate) fn is_looked_at(&self, chat: &ChatKey) -> bool {
+        let in_view = |columns| self.panes(columns).content;
+        self.looked_at.is_some_and(in_view)
+            && matches!(self.content(), Content::Chat(shown) if shown.key == *chat)
+    }
+
     fn settings(&self, hosts: &Hosts) -> Settings {
         Settings {
             language: self.language_choice,
@@ -230,8 +289,15 @@ impl State {
             sidebar_width: Some(self.sidebar_width),
             sidebar_hidden: self.sidebar_hidden,
             settings_page: self.settings_page,
+            notifies: self.notifies,
+            notifies_silently: self.notifies_silently,
+            notifies_with_message: self.notifies_with_message,
+            asked_about_notifications: self.asked_about_notifications,
+            menu_bar_icon_hidden: self.menu_bar_icon_hidden,
+            knows_about_tray: self.knows_about_tray,
             hosts: hosts.shown().iter().map(SavedHost::from).collect(),
             pinned_chats: self.pinned.clone(),
+            muted_chats: self.muted.clone(),
             open_chat: self.selected.clone(),
             place: self.conversation.place.clone(),
         }
@@ -243,8 +309,12 @@ impl State {
         hosts.find(|kept| kept.id == *host && !kept.chats_known)
     }
 
-    fn has_nothing_open(&self) -> bool {
-        !self.hosts.is_empty() && self.selected.is_none()
+    fn asks_about_notifications(&self) -> bool {
+        !self.hosts.is_empty() && !self.notifies && !self.asked_about_notifications
+    }
+
+    fn starts_with_list(&self) -> bool {
+        !self.hosts.is_empty() && self.selected.is_none() && !self.asks_about_notifications()
     }
 
     fn chat(&self, key: &ChatKey) -> Option<&Chat> {
@@ -272,6 +342,7 @@ impl State {
 
 pub enum Content<'a> {
     NoHost,
+    AskAboutNotifications,
     Guide(&'a AddingHost),
     NothingSelected,
     Waiting(&'a Host),
@@ -287,6 +358,7 @@ pub struct Desktop {
     hosts: Hosts,
     terminal: ChatTerminal,
     requests: Requests,
+    notifications: Notifications,
     outboxes: HashMap<ChatKey, Outbox>,
     adding: Adding,
     reading: Option<ChatKey>,
@@ -308,6 +380,14 @@ impl Desktop {
             language_choice: settings.language,
             language: settings.language.language(&system_languages),
             appearance: settings.appearance,
+            notifies: settings.notifies,
+            notifies_with_message: settings.notifies_with_message,
+            notification_permission: NotificationPermission::default(),
+            login_item: LoginItemStatus::default(),
+            notifies_silently: settings.notifies_silently,
+            system_has_sound: true,
+            menu_bar_icon_hidden: settings.menu_bar_icon_hidden,
+            knows_about_tray: settings.knows_about_tray,
             window: settings.window,
             sidebar_width: sidebar_width(settings.sidebar_width.unwrap_or(DEFAULT_SIDEBAR_WIDTH)),
             settings_page: settings.settings_page,
@@ -324,6 +404,7 @@ impl Desktop {
             chats: Vec::new(),
             search: Typed::default(),
             pinned: settings.pinned_chats,
+            muted: settings.muted_chats,
             selected: settings.open_chat.clone(),
             conversation: Conversation::of(None, settings.place),
             guide_behind: false,
@@ -337,8 +418,11 @@ impl Desktop {
             look_elsewhere: None,
             composer: Composer::default(),
             closed: None,
+            asked_about_notifications: settings.asked_about_notifications,
+            notifications: Vec::new(),
+            looked_at: None,
         };
-        state.sidebar_in_front = state.has_nothing_open();
+        state.sidebar_in_front = state.starts_with_list();
         let (reporter, updates) = mpsc::unbounded_channel();
         let reporter = Reporter(reporter);
         let mut hosts = Hosts::default();
@@ -367,6 +451,7 @@ impl Desktop {
             hosts,
             terminal: ChatTerminal::default(),
             requests: Requests::default(),
+            notifications: Notifications::default(),
             outboxes: HashMap::new(),
             adding: Adding::default(),
             reading: settings.open_chat,
@@ -425,6 +510,39 @@ impl Desktop {
                 self.state.settings_page = page;
                 self.show_connections(None);
             }
+            Action::TurnNotifications(on) => {
+                self.answered_about_notifications();
+                self.state.notifies = on;
+            }
+            Action::ShowMessageInNotifications(on) => self.state.notifies_with_message = on,
+            Action::LearnNotificationPermission(permission) => {
+                self.state.notification_permission = permission;
+            }
+            Action::LearnLoginItem(status) => self.state.login_item.learn(status),
+            Action::TurnNotificationSound(on) => self.state.notifies_silently = !on,
+            Action::LearnNotificationSound(has_sound) => {
+                self.state.system_has_sound = has_sound;
+            }
+            Action::TurnHostNotifications(host, is_on) => {
+                self.hosts
+                    .change_notifications(&host, |notifications| notifications.turn(is_on));
+            }
+            Action::TurnNotificationKind(host, kind, is_chosen) => {
+                self.hosts.change_notifications(&host, |notifications| {
+                    notifications.choose(kind, is_chosen);
+                });
+            }
+            Action::ShowInMenuBar(on) => self.state.menu_bar_icon_hidden = !on,
+            Action::LearnAboutTray => self.state.knows_about_tray = true,
+            Action::LookAtMainWindow(columns) => self.state.looked_at = columns,
+            Action::OpenNotification(tag) => {
+                if let Some(chat) = tag.chat() {
+                    self.act(Action::OpenChat(chat));
+                } else if self.state.host_of(&tag).is_some() {
+                    self.notifications.take_back(&tag);
+                    self.act(Action::ShowSettingsPage(SettingsPage::Hosts));
+                }
+            }
             Action::ToggleSidebar(Columns::One) => {
                 self.state.sidebar_in_front = !self.state.sidebar_in_front;
             }
@@ -465,10 +583,10 @@ impl Desktop {
             Action::AddAsConnectionMethod => self.adding.agree(),
             Action::CancelAddingHost => {
                 self.adding.close();
-                self.state.sidebar_in_front = self.state.has_nothing_open();
+                self.state.sidebar_in_front = self.state.starts_with_list();
             }
             Action::FinishAddingHost { name } => {
-                self.state.sidebar_in_front = true;
+                self.state.sidebar_in_front = !self.state.asks_about_notifications();
                 if let Some(host) = self.adding.close() {
                     self.rename(&host, &name);
                 }
@@ -512,14 +630,22 @@ impl Desktop {
             }
             Action::SearchChats(typed) => self.state.search = typed,
             Action::TogglePin(chat) => {
-                let pinned = &mut self.state.pinned;
-                match pinned.iter().position(|pin| *pin == chat) {
-                    Some(index) => drop(pinned.remove(index)),
-                    None if self.hosts.has(chat.host()) => pinned.push(chat),
-                    None => {}
+                let is_known = self.hosts.has(chat.host());
+                toggle(&mut self.state.pinned, chat, is_known);
+            }
+            Action::ToggleMute(chat) => {
+                let is_known = self.hosts.has(chat.host());
+                if self.state.is_muted(&chat) {
+                    let (hosts, requests) = (&self.hosts, &self.requests);
+                    self.notifications.unmuted(&chat, hosts, requests);
+                }
+                toggle(&mut self.state.muted, chat, is_known);
+            }
+            Action::OpenChat(chat) => {
+                if !self.hosts.is_closed(&chat) {
+                    self.open_chat(chat);
                 }
             }
-            Action::OpenChat(chat) => self.open_chat(chat),
             Action::OpenSelectedChat => {
                 let shown = self.state.shown_keys();
                 let selected = shown.iter().find(|chat| self.state.is_selected(chat));
@@ -606,6 +732,7 @@ impl Desktop {
         self.keep_terminal();
         self.keep_requests();
         self.show_composer();
+        self.keep_notifications();
     }
 
     fn take_in(&mut self, event: Event) {
@@ -616,6 +743,11 @@ impl Desktop {
                 self.requests.heard(news);
                 self.show_chats();
             }
+            Event::AbsenceCounted(counted) => {
+                self.notifications
+                    .counted(&counted, &self.hosts, &self.state);
+            }
+            Event::MessageIsLate(number) => self.notifications.message_is_late(number),
             Event::Finished(host, batch, done) => {
                 if self.hosts.awaits(&host, batch) {
                     self.finished(done);
@@ -685,6 +817,7 @@ impl Desktop {
         self.requests.forget(&host.id);
         self.outboxes.retain(|chat, _| chat.host != host.id);
         self.state.pinned.retain(|chat| chat.host != host.id);
+        self.state.muted.retain(|chat| chat.host != host.id);
         let selected = self.state.selected.take();
         self.state.selected = selected.filter(|chat| chat.host != host.id);
         self.show_chats();
@@ -699,6 +832,12 @@ impl Desktop {
         self.state.sidebar_in_front = false;
         self.state.guide_behind = false;
         self.look_for_this_computer();
+    }
+
+    fn answered_about_notifications(&mut self) {
+        let was_asking = matches!(self.state.content(), Content::AskAboutNotifications);
+        self.state.asked_about_notifications = true;
+        self.state.sidebar_in_front |= was_asking && self.state.starts_with_list();
     }
 
     fn show_connections(&mut self, host: Option<HostId>) {
@@ -885,6 +1024,11 @@ impl Desktop {
     fn heard(&mut self, host: &HostId, heard: Heard, was: Option<(ChatKey, relay::ChatStatus)>) {
         match heard {
             Heard::Status(work) => {
+                let is_connected = self.hosts.is_connected(host);
+                self.requests.follow_line(host, is_connected);
+                if !is_connected {
+                    self.notifications.line_broke(host);
+                }
                 self.runner.start(work);
                 self.show_chats();
                 let chats = self.outboxes.keys().filter(|chat| chat.host == *host);
@@ -894,6 +1038,7 @@ impl Desktop {
             }
             Heard::Chats => {
                 self.requests.follow(host, self.hosts.chats_of(host));
+                self.notifications.starts_with_chats(host, &self.requests);
                 self.show_chats();
                 let is = self.status_here();
                 if was.is_some() && is.is_some() && was != is {
@@ -903,7 +1048,12 @@ impl Desktop {
             Heard::Conversation(id, change) => self.conversation_went_on(&id, change),
             Heard::Request(change) => {
                 let abilities = self.hosts.abilities(host).unwrap_or_default();
+                let is_whole = matches!(change, relay::RequestChange::All(_));
                 self.requests.change(host, abilities, change);
+                if is_whole {
+                    self.notifications
+                        .starts_with_requests(host, &self.requests);
+                }
                 self.show_chats();
             }
         }
@@ -990,6 +1140,7 @@ impl Desktop {
 
     fn open_chat(&mut self, chat: ChatKey) {
         if self.hosts.has(chat.host()) {
+            self.notifications.take_back(&NotificationTag::of(&chat));
             self.select(chat);
             self.state.sidebar_in_front = false;
         }
@@ -998,6 +1149,9 @@ impl Desktop {
     fn select(&mut self, chat: ChatKey) {
         if self.state.selected.as_ref() != Some(&chat) {
             self.state.in_terminal = false;
+        }
+        if matches!(self.state.content(), Content::AskAboutNotifications) {
+            self.answered_about_notifications();
         }
         self.state.selected = Some(chat);
         self.state.guide_behind = true;
@@ -1081,6 +1235,21 @@ impl Desktop {
         for (after, news) in self.requests.timers() {
             self.runner.start(Work::Later(after, news));
         }
+    }
+
+    fn keep_notifications(&mut self) {
+        for work in self.notifications.follow(&self.hosts, &self.state) {
+            self.runner.start(work);
+        }
+        let state = &mut self.state;
+        let now = self.runner.now();
+        let works = self
+            .notifications
+            .keep(&self.hosts, &self.requests, state, now);
+        for work in works {
+            self.runner.start(work);
+        }
+        state.notifications = self.notifications.told().to_vec();
     }
 
     fn outbox(&mut self, chat: &ChatKey) -> Option<&mut Outbox> {
@@ -1216,4 +1385,12 @@ fn known_methods(host: &Host) -> impl Iterator<Item = KnownMethod> {
         key: SignInKey::of(&host.id, method),
         service: host.service.clone(),
     })
+}
+
+fn toggle(chats: &mut Vec<ChatKey>, chat: ChatKey, may_add: bool) {
+    match chats.iter().position(|kept| *kept == chat) {
+        Some(index) => drop(chats.remove(index)),
+        None if may_add => chats.push(chat),
+        None => {}
+    }
 }

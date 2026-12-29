@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::Duration;
 
 use gpui_kit::test::{ElementSnapshot, TestQueryExt, TestWindowExt};
@@ -7,8 +9,13 @@ use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, ClipboardItem, ElementId, KeyUpEvent, Keystroke,
     MouseMoveEvent, PlatformInput, TestAppContext, VisualTestContext, Window, px, size,
 };
-use purrdr_desktop::{System, start_as};
-use purrdr_desktop_core::{Action, Desktop};
+use purrdr_desktop::{
+    Clicks, LoginItem, LoginItemNews, Notifier, Opening, Permissions, Sounds, System, Tray,
+    TrayChoice, TrayEvents, TrayItem, TrayLook, TrayPresence, Withdrawn, start_as,
+};
+use purrdr_desktop_core::{
+    Action, Desktop, LoginItemStatus, Notification, NotificationPermission, NotificationTag,
+};
 use purrdr_desktop_testing::Computer;
 use serde_json::Value;
 
@@ -52,6 +59,10 @@ pub fn add_host(screen: &mut Screen, name: &str) {
     type_text(screen, name);
     let main = screen.main;
     screen.click(main, "show-chats");
+    let asks = screen.step(main, |window, _| window.try_find("not-now").is_some());
+    if asks {
+        screen.click(main, "not-now");
+    }
 }
 
 pub fn type_text(screen: &mut Screen, text: &str) {
@@ -62,10 +73,313 @@ pub fn type_text(screen: &mut Screen, text: &str) {
 
 pub fn strike(screen: &mut Screen, key: &'static str) {
     let keystroke = Keystroke::parse(key).expect("按鍵");
+    let window = screen.other_window().unwrap_or(screen.main);
     screen.press(key);
-    let mut window = VisualTestContext::from_window(screen.main, screen.cx);
+    let mut window = VisualTestContext::from_window(window, screen.cx);
     window.simulate_event(KeyUpEvent { keystroke });
     screen.settle();
+}
+
+#[derive(Clone, Default)]
+pub struct Notices(Rc<RefCell<Noticed>>);
+
+#[derive(Default)]
+struct Noticed {
+    permissions: Option<Permissions>,
+    permission: NotificationPermission,
+    has_no_settings: bool,
+    sounds: Option<Sounds>,
+    has_no_sound: bool,
+    opened_settings: usize,
+    clicks: Option<Clicks>,
+    clicked_before: Option<NotificationTag>,
+    asked: usize,
+    shown: Vec<Notification>,
+    withdrawn: Vec<NotificationTag>,
+    times_all_withdrawn: usize,
+    never_withdraws: bool,
+    withdrawing: Option<Withdrawn>,
+}
+
+impl Notices {
+    pub fn clicked_before(tag: NotificationTag) -> Self {
+        let notices = Self::default();
+        notices.0.borrow_mut().clicked_before = Some(tag);
+        notices
+    }
+
+    pub fn permission_is(&self, permission: NotificationPermission) {
+        self.0.borrow_mut().permission = permission;
+    }
+
+    pub fn has_no_settings(&self) {
+        self.0.borrow_mut().has_no_settings = true;
+    }
+
+    pub fn sound_is(&self, has_sound: bool) {
+        self.0.borrow_mut().has_no_sound = !has_sound;
+    }
+
+    pub fn times_settings_opened(&self) -> usize {
+        self.0.borrow().opened_settings
+    }
+
+    pub fn times_asked(&self) -> usize {
+        self.0.borrow().asked
+    }
+
+    pub fn shown(&self) -> Vec<Notification> {
+        self.0.borrow().shown.clone()
+    }
+
+    pub fn withdrawn(&self) -> Vec<NotificationTag> {
+        self.0.borrow().withdrawn.clone()
+    }
+
+    pub fn times_all_withdrawn(&self) -> usize {
+        self.0.borrow().times_all_withdrawn
+    }
+
+    pub fn never_withdraws(&self) {
+        self.0.borrow_mut().never_withdraws = true;
+    }
+
+    pub fn click(&self, tag: &NotificationTag) {
+        let noticed = self.0.borrow();
+        noticed
+            .clicks
+            .as_ref()
+            .expect("有人在聽")
+            .click(tag.as_str());
+    }
+}
+
+impl Notifier for Notices {
+    fn listen(&self, clicks: Clicks, permissions: Permissions, sounds: Sounds) {
+        self.0.borrow_mut().sounds = Some(sounds);
+        self.0.borrow_mut().permissions = Some(permissions);
+        if let Some(tag) = self.0.borrow_mut().clicked_before.take() {
+            clicks.click(tag.as_str());
+        }
+        self.0.borrow_mut().clicks = Some(clicks);
+    }
+
+    fn ask_permission(&self) {
+        self.0.borrow_mut().asked += 1;
+        self.look_up_permission();
+    }
+
+    fn look_up_permission(&self) {
+        let noticed = self.0.borrow();
+        let permissions = noticed.permissions.as_ref().expect("有人在聽");
+        permissions.tell(noticed.permission);
+    }
+
+    fn look_up_sound(&self) {
+        let noticed = self.0.borrow();
+        let sounds = noticed.sounds.as_ref().expect("有人在聽");
+        sounds.tell(!noticed.has_no_sound);
+    }
+
+    fn has_settings(&self) -> bool {
+        !self.0.borrow().has_no_settings
+    }
+
+    fn open_settings(&self) {
+        self.0.borrow_mut().opened_settings += 1;
+    }
+
+    fn show(&self, notification: &Notification) {
+        self.0.borrow_mut().shown.push(notification.clone());
+    }
+
+    fn withdraw(&self, tag: &NotificationTag) {
+        self.0.borrow_mut().withdrawn.push(tag.clone());
+    }
+
+    fn withdraw_all(&self, withdrawn: Withdrawn) {
+        let mut noticed = self.0.borrow_mut();
+        noticed.times_all_withdrawn += 1;
+        let never_withdraws = noticed.never_withdraws;
+        noticed.withdrawing = never_withdraws.then_some(withdrawn);
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct TrayArea(Rc<RefCell<Placed>>);
+
+struct Placed {
+    events: Option<TrayEvents>,
+    look: Option<TrayLook>,
+    times_shown: usize,
+    presence: TrayPresence,
+}
+
+impl Default for Placed {
+    fn default() -> Self {
+        Self {
+            events: None,
+            look: None,
+            times_shown: 0,
+            presence: TrayPresence::There,
+        }
+    }
+}
+
+impl TrayArea {
+    fn being(presence: TrayPresence) -> Self {
+        let area = Self::default();
+        area.0.borrow_mut().presence = presence;
+        area
+    }
+
+    pub fn missing() -> Self {
+        Self::being(TrayPresence::Missing)
+    }
+
+    pub fn unknown() -> Self {
+        Self::being(TrayPresence::Unknown)
+    }
+
+    pub fn becomes(&self, presence: TrayPresence) {
+        self.0.borrow_mut().presence = presence;
+        self.ask_again();
+    }
+
+    pub fn look(&self) -> Option<TrayLook> {
+        self.0.borrow().look.clone()
+    }
+
+    pub fn times_shown(&self) -> usize {
+        self.0.borrow().times_shown
+    }
+
+    pub fn has_dot(&self) -> bool {
+        self.look().expect("圖示").needs_you
+    }
+
+    pub fn menu(&self) -> Vec<String> {
+        let items = self.look().expect("圖示").items.into_iter();
+        let names = items.map(|item| match item {
+            TrayItem::Heading(name) => format!("[{name}]"),
+            TrayItem::Separator => "-".to_owned(),
+            TrayItem::Choice { name, .. } => name,
+        });
+        names.collect()
+    }
+
+    pub fn choice(&self, wanted: &str) -> TrayChoice {
+        let mut items = self.look().expect("圖示").items.into_iter();
+        let found = items.find_map(|item| match item {
+            TrayItem::Choice { name, choice } if name == wanted => Some(choice),
+            _ => None,
+        });
+        found.expect("選單項目")
+    }
+
+    pub fn pick(&self, choice: TrayChoice) {
+        self.0
+            .borrow()
+            .events
+            .as_ref()
+            .expect("有人在聽")
+            .pick(choice);
+    }
+
+    pub fn ask_again(&self) {
+        self.0
+            .borrow()
+            .events
+            .as_ref()
+            .expect("有人在聽")
+            .ask_again();
+    }
+}
+
+impl Tray for TrayArea {
+    fn listen(&self, events: TrayEvents) {
+        self.0.borrow_mut().events = Some(events);
+    }
+
+    fn show(&self, look: Option<&TrayLook>) {
+        let mut placed = self.0.borrow_mut();
+        placed.look = look.cloned();
+        placed.times_shown += 1;
+    }
+
+    fn presence(&self) -> TrayPresence {
+        self.0.borrow().presence
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct Startup(Rc<RefCell<Registered>>);
+
+#[derive(Default)]
+struct Registered {
+    news: Option<LoginItemNews>,
+    status: LoginItemStatus,
+    refusal: Option<LoginItemStatus>,
+    is_slow: bool,
+    changes: Vec<bool>,
+}
+
+impl Startup {
+    pub fn becomes(&self, status: LoginItemStatus) {
+        self.0.borrow_mut().status = status;
+    }
+
+    pub fn refuses_with(&self, refusal: Option<LoginItemStatus>) {
+        self.0.borrow_mut().refusal = refusal;
+    }
+
+    pub fn is_slow(&self) {
+        self.0.borrow_mut().is_slow = true;
+    }
+
+    pub fn changes(&self) -> Vec<bool> {
+        self.0.borrow().changes.clone()
+    }
+
+    fn news(&self) -> LoginItemNews {
+        self.0.borrow().news.clone().expect("有人在聽")
+    }
+
+    pub fn answers(&self) {
+        let (refusal, status) = {
+            let registered = self.0.borrow();
+            (registered.refusal, registered.status)
+        };
+        self.news().turned(refusal.unwrap_or(status));
+    }
+}
+
+impl LoginItem for Startup {
+    fn listen(&self, news: LoginItemNews) {
+        self.0.borrow_mut().news = Some(news);
+    }
+
+    fn look_up(&self) {
+        let status = self.0.borrow().status;
+        self.news().found(status);
+    }
+
+    fn turn(&self, on: bool) {
+        let mut registered = self.0.borrow_mut();
+        registered.changes.push(on);
+        let is_slow = registered.is_slow;
+        if registered.refusal.is_none() {
+            registered.status = if on {
+                LoginItemStatus::On
+            } else {
+                LoginItemStatus::Off
+            };
+        }
+        drop(registered);
+        if !is_slow {
+            self.answers();
+        }
+    }
 }
 
 const HAND_OVERS: usize = 3;
@@ -75,6 +389,9 @@ pub struct Screen<'a> {
     pub main: AnyWindowHandle,
     pub computer: Computer,
     pub system: System,
+    pub notices: Notices,
+    pub tray: TrayArea,
+    pub startup: Startup,
 }
 
 impl<'a> Screen<'a> {
@@ -91,17 +408,46 @@ impl<'a> Screen<'a> {
     }
 
     pub fn open_as(system: System, cx: &'a mut TestAppContext) -> Self {
-        Self::open_on_as(Computer::new(), system, cx)
+        Self::open_with(Computer::new(), system, Notices::default(), cx)
     }
 
     pub fn open_on(computer: Computer, cx: &'a mut TestAppContext) -> Self {
-        Self::open_on_as(computer, System::CURRENT, cx)
+        Self::open_with(computer, System::CURRENT, Notices::default(), cx)
     }
 
-    fn open_on_as(computer: Computer, system: System, cx: &'a mut TestAppContext) -> Self {
+    pub fn open_with(
+        computer: Computer,
+        system: System,
+        notices: Notices,
+        cx: &'a mut TestAppContext,
+    ) -> Self {
+        Self::open_beside(TrayArea::default(), computer, system, notices, cx)
+    }
+
+    pub fn open_beside(
+        tray: TrayArea,
+        computer: Computer,
+        system: System,
+        notices: Notices,
+        cx: &'a mut TestAppContext,
+    ) -> Self {
         let desktop = computer.open("en-US");
         cx.update(|cx| cx.set_reduce_motion(true));
-        cx.update(|cx| start_as(system, desktop, cx));
+        let notifier = Rc::new(notices.clone());
+        let shown_in = Rc::new(tray.clone());
+        let startup = Startup::default();
+        let login_item = Rc::new(startup.clone());
+        cx.update(|cx| {
+            start_as(
+                system,
+                Opening::ByHand,
+                desktop,
+                notifier,
+                shown_in,
+                login_item,
+                cx,
+            )
+        });
         cx.run_until_parked();
         let main = *cx.windows().first().expect("主視窗已開啟");
         let mut screen = Self {
@@ -109,6 +455,9 @@ impl<'a> Screen<'a> {
             main,
             computer,
             system,
+            notices,
+            tray,
+            startup,
         };
         screen.settle();
         screen

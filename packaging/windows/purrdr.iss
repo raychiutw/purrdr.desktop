@@ -24,7 +24,7 @@ UninstallDisplayName=Purrdr
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
+CloseApplications=force
 RestartApplications=no
 
 [Languages]
@@ -37,6 +37,12 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#Binary}"; DestDir: "{app}"; DestName: "{#Program}"; Flags: ignoreversion
 Source: "{#Licenses}"; DestDir: "{app}"; DestName: "THIRD-PARTY-LICENSES.html"; Flags: ignoreversion
+Source: "{#Picture}"; DestDir: "{app}"; DestName: "purrdr.png"; Flags: ignoreversion
+
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\com.raychiu.purrdr.desktop"; Flags: dontcreatekey uninsdeletekey
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Purrdr"; Flags: dontcreatekey uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueType: none; ValueName: "Purrdr"; Flags: dontcreatekey uninsdeletevalue
 
 [Icons]
 Name: "{autoprograms}\Purrdr"; Filename: "{app}\{#Program}"
@@ -44,3 +50,20 @@ Name: "{autodesktop}\Purrdr"; Filename: "{app}\{#Program}"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#Program}"; Description: "{cm:LaunchProgram,Purrdr}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Outcome, Tries: Integer;
+begin
+  if CurUninstallStep <> usUninstall then
+    Exit;
+  for Tries := 1 to 20 do
+  begin
+    if not Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#Program}', '', SW_HIDE, ewWaitUntilTerminated, Outcome) then
+      Exit;
+    if Outcome <> 0 then
+      Exit;
+    Sleep(250);
+  end;
+end;

@@ -1,0 +1,512 @@
+use std::collections::HashSet;
+use std::time::{Duration, SystemTime};
+use std::{fmt, mem};
+
+use serde::{Deserialize, Serialize};
+
+use purrdr_relay_client as relay;
+
+use crate::absences::{Absences, Lasting, Presence, ToCount};
+use crate::host_book::Hosts;
+use crate::message_start::safe_start;
+use crate::requests::{ChatPlace, Need, Requests, Waits};
+use crate::runner::Work;
+use crate::{Chat, ChatKey, ChatStatus, HostId, Language, State, Text};
+
+const BETWEEN_SOUNDS: Duration = Duration::from_secs(3);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotificationKind {
+    NeedsYou,
+    Done,
+    HostOffline,
+}
+
+impl NotificationKind {
+    pub const ALL: [Self; 3] = [Self::NeedsYou, Self::Done, Self::HostOffline];
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HostNotifications {
+    #[serde(rename = "on")]
+    is_on: bool,
+    needs_you: bool,
+    done: bool,
+    offline: bool,
+}
+
+impl Default for HostNotifications {
+    fn default() -> Self {
+        Self {
+            is_on: true,
+            needs_you: true,
+            done: false,
+            offline: false,
+        }
+    }
+}
+
+impl HostNotifications {
+    pub fn is_on(&self) -> bool {
+        self.is_on
+    }
+
+    pub fn chooses(&self, kind: NotificationKind) -> bool {
+        match kind {
+            NotificationKind::NeedsYou => self.needs_you,
+            NotificationKind::Done => self.done,
+            NotificationKind::HostOffline => self.offline,
+        }
+    }
+
+    pub(crate) fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub(crate) fn wants(&self, kind: NotificationKind) -> bool {
+        self.is_on && self.chooses(kind)
+    }
+
+    pub(crate) fn turn(&mut self, is_on: bool) {
+        self.is_on = is_on;
+    }
+
+    pub(crate) fn choose(&mut self, kind: NotificationKind, is_chosen: bool) {
+        *match kind {
+            NotificationKind::NeedsYou => &mut self.needs_you,
+            NotificationKind::Done => &mut self.done,
+            NotificationKind::HostOffline => &mut self.offline,
+        } = is_chosen;
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct NotificationTag(String);
+
+impl NotificationTag {
+    pub fn new(tag: &str) -> Self {
+        Self(tag.to_owned())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub(crate) fn chat(&self) -> Option<ChatKey> {
+        ChatKey::parse(&self.0)
+    }
+
+    pub(crate) fn host(&self) -> Option<HostId> {
+        self.chat().is_none().then(|| HostId::known(&self.0))
+    }
+
+    pub(crate) fn of(chat: &ChatKey) -> Self {
+        Self(chat.to_string())
+    }
+
+    fn about(host: &HostId) -> Self {
+        Self::new(host.as_str())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum NotificationPermission {
+    #[default]
+    NotBlocked,
+    Blocked,
+    Unknown,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Notification {
+    pub tag: NotificationTag,
+    pub kind: NotificationKind,
+    pub number: u64,
+    pub title: String,
+    pub body: String,
+    pub has_sound: bool,
+}
+
+impl fmt::Debug for Notification {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Notification")
+            .field("tag", &self.tag)
+            .field("kind", &self.kind)
+            .field("number", &self.number)
+            .finish_non_exhaustive()
+    }
+}
+
+struct Coming {
+    number: u64,
+    chat: ChatKey,
+    kind: NotificationKind,
+    message_before: Option<relay::LastMessage>,
+    waits_for_message: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct Notifications {
+    last: u64,
+    with_requests: HashSet<HostId>,
+    with_chats: HashSet<HostId>,
+    known: HashSet<(ChatPlace, Need)>,
+    known_before_break: HashSet<ChatPlace>,
+    at_work: HashSet<ChatPlace>,
+    absences: Absences,
+    coming: Vec<Coming>,
+    told: Vec<Notification>,
+    last_sound: Option<SystemTime>,
+}
+
+impl Notifications {
+    pub fn told(&self) -> &[Notification] {
+        &self.told
+    }
+
+    pub fn starts_with_requests(&mut self, host: &HostId, requests: &Requests) {
+        if self.with_requests.insert(host.clone()) {
+            self.knows(requests, |waits| {
+                waits.place.host == *host && waits.need != Need::Unexplained
+            });
+        }
+    }
+
+    pub fn line_broke(&mut self, host: &HostId) {
+        let known = self.known.iter();
+        let unexplained = known
+            .filter(|(place, need)| place.host == *host && *need == Need::Unexplained)
+            .map(|(place, _)| place.clone());
+        self.known_before_break.extend(unexplained);
+    }
+
+    pub fn starts_with_chats(&mut self, host: &HostId, requests: &Requests) {
+        if self.with_chats.insert(host.clone()) {
+            self.knows(requests, |waits| {
+                waits.place.host == *host && waits.need == Need::Unexplained
+            });
+        }
+    }
+
+    pub fn unmuted(&mut self, chat: &ChatKey, hosts: &Hosts, requests: &Requests) {
+        self.knows(requests, |waits| {
+            !waits.follows_answer && hosts.is_at(chat, &waits.place)
+        });
+    }
+
+    fn knows(&mut self, requests: &Requests, which: impl Fn(&Waits) -> bool) {
+        let waiting = requests.waits().filter(which);
+        self.known
+            .extend(waiting.map(|waits| (waits.place, waits.need)));
+    }
+
+    pub fn take_back(&mut self, tag: &NotificationTag) {
+        self.told.retain(|told| told.tag != *tag);
+        self.coming
+            .retain(|coming| NotificationTag::of(&coming.chat) != *tag);
+    }
+
+    pub fn follow(&mut self, hosts: &Hosts, state: &State) -> Vec<Work> {
+        let mut works = Vec::new();
+        for host in &state.hosts {
+            match hosts.presence(&host.id) {
+                Presence::Here => works.extend(self.absences.came_back(&host.id)),
+                Presence::Away => {
+                    if let Some(counting) = self.absences.went_away(&host.id) {
+                        self.take_back(&NotificationTag::about(&host.id));
+                        works.push(counting);
+                    }
+                }
+                Presence::Answers => {
+                    self.absences.answered(&host.id);
+                    self.take_back(&NotificationTag::about(&host.id));
+                }
+                Presence::GivenUp => {
+                    self.absences.gave_up(&host.id);
+                    self.take_back(&NotificationTag::about(&host.id));
+                }
+            }
+        }
+        works
+    }
+
+    pub fn counted(&mut self, counted: &ToCount, hosts: &Hosts, state: &State) {
+        let host = &counted.host;
+        let lasting = self.absences.counted(counted);
+        let Some(lasting) = lasting.filter(|_| may_tell_about(host, hosts, state)) else {
+            return;
+        };
+        let told = match lasting {
+            Lasting::Away => {
+                self.absences.was_told(host);
+                (Text::NamedHostIsOffline, Text::OutOfReachForLong)
+            }
+            Lasting::Back => (Text::NamedHostIsBack, Text::ChatsAreBack),
+        };
+        self.tell_of_host(host, told, state);
+    }
+
+    pub fn message_is_late(&mut self, number: u64) {
+        let mut coming = self.coming.iter_mut();
+        if let Some(coming) = coming.find(|coming| coming.number == number) {
+            coming.waits_for_message = false;
+        }
+    }
+
+    pub fn keep(
+        &mut self,
+        hosts: &Hosts,
+        requests: &Requests,
+        state: &State,
+        now: SystemTime,
+    ) -> Vec<Work> {
+        let waiting: Vec<_> = requests.waits().collect();
+        let still_waits = |chat: &ChatKey| {
+            let waits_there = |waits: &Waits| waits.is_current && hosts.is_at(chat, &waits.place);
+            waiting.iter().any(waits_there)
+        };
+        let may_tell = |chat: &ChatKey, kind| {
+            state.notifies
+                && hosts.is_kept_and_wants(chat.host(), kind)
+                && !state.is_muted(chat)
+                && !state.is_looked_at(chat)
+        };
+        let is_current = |chat: &ChatKey, kind| {
+            let is_current = match kind {
+                NotificationKind::NeedsYou => still_waits(chat),
+                NotificationKind::Done => may_still_be_done(hosts, chat),
+                NotificationKind::HostOffline => false,
+            };
+            is_current && may_tell(chat, kind)
+        };
+        self.told.retain(|told| match told.tag.host() {
+            Some(host) => may_tell_about(&host, hosts, state),
+            None => {
+                let chat = told.tag.chat();
+                chat.is_some_and(|chat| is_current(&chat, told.kind))
+            }
+        });
+        let before = self.last;
+        self.coming
+            .retain(|coming| is_current(&coming.chat, coming.kind));
+        let mut works = Vec::new();
+        let known = mem::take(&mut self.known);
+        for waits in waiting {
+            let place = &waits.place;
+            let is_sure = waits.is_current && waits.is_up_to_date;
+            let is_heard = is_sure && hosts.is_connected(&place.host);
+            let chat = state.chats().iter();
+            let chat = chat
+                .filter(|_| is_heard)
+                .find(|chat| hosts.is_at(&chat.key, place));
+            let same_wait = (waits.place.clone(), Need::Unexplained);
+            let is_same_wait =
+                known.contains(&same_wait) && !self.known_before_break.contains(place);
+            let waits_for_message = state.notifies_with_message && waits.need != Need::Unexplained;
+            let waits = (waits.place, waits.need);
+            let was_known = known.contains(&waits) || is_same_wait;
+            if was_known || chat.is_some() {
+                self.known.insert(waits);
+            }
+            if let Some(chat) = chat
+                && !was_known
+                && may_tell(&chat.key, NotificationKind::NeedsYou)
+            {
+                works.extend(self.prepare(
+                    &chat.key,
+                    NotificationKind::NeedsYou,
+                    waits_for_message,
+                    hosts,
+                ));
+            }
+        }
+        let known = &self.known;
+        self.known_before_break
+            .retain(|place| known.contains(&(place.clone(), Need::Unexplained)));
+        for chat in self.take_finished(hosts, state) {
+            if may_tell(&chat.key, NotificationKind::Done) {
+                let waits_for_message = state.notifies_with_message;
+                works.extend(self.prepare(
+                    &chat.key,
+                    NotificationKind::Done,
+                    waits_for_message,
+                    hosts,
+                ));
+            }
+        }
+        self.tell_what_is_ready(hosts, state);
+        if !state.notifies_silently {
+            self.add_sound(before, now);
+        }
+        works
+    }
+
+    fn prepare(
+        &mut self,
+        chat: &ChatKey,
+        kind: NotificationKind,
+        waits_for_message: bool,
+        hosts: &Hosts,
+    ) -> Option<Work> {
+        let mut coming = self.coming.iter_mut();
+        if let Some(coming) = coming.find(|coming| coming.chat == *chat) {
+            coming.kind = kind;
+            coming.waits_for_message &= waits_for_message;
+            return None;
+        }
+        self.last += 1;
+        self.coming.push(Coming {
+            number: self.last,
+            chat: chat.clone(),
+            kind,
+            message_before: last_message(hosts, chat).cloned(),
+            waits_for_message,
+        });
+        waits_for_message.then_some(Work::WaitForMessage(self.last))
+    }
+
+    fn tell_what_is_ready(&mut self, hosts: &Hosts, state: &State) {
+        let (ready, coming) = mem::take(&mut self.coming).into_iter().partition(|coming| {
+            let message = last_message(hosts, &coming.chat);
+            let has_new_message = message != coming.message_before.as_ref()
+                && message.is_some_and(|message| !message.from_user);
+            !state.notifies_with_message || !coming.waits_for_message || has_new_message
+        });
+        self.coming = coming;
+        let ready: Vec<Coming> = ready;
+        for Coming { chat, kind, .. } in ready {
+            let message = last_message(hosts, &chat)
+                .filter(|message| state.notifies_with_message && !message.from_user);
+            let message = message.and_then(|message| safe_start(&message.text));
+            if let Some(chat) = state.chats().iter().find(|shown| shown.key == chat) {
+                self.tell_of_chat(chat, kind, message.as_deref(), state.language);
+            }
+        }
+    }
+
+    fn add_sound(&mut self, before: u64, now: SystemTime) {
+        let passed = self
+            .last_sound
+            .and_then(|last| now.duration_since(last).ok());
+        let is_too_soon = passed.is_some_and(|passed| passed < BETWEEN_SOUNDS);
+        let mut told = self.told.iter_mut();
+        let first = told
+            .find(|told| told.number > before && told.kind == NotificationKind::NeedsYou)
+            .filter(|_| !is_too_soon);
+        if let Some(first) = first {
+            first.has_sound = true;
+            self.last_sound = Some(now);
+        }
+    }
+
+    fn take_finished<'a>(&mut self, hosts: &Hosts, state: &'a State) -> Vec<&'a Chat> {
+        let mut at_work = HashSet::new();
+        let mut finished = Vec::new();
+        for chat in state.chats() {
+            let Some(on_host) = hosts.chat(&chat.key) else {
+                continue;
+            };
+            let place = ChatPlace {
+                host: chat.key.host().clone(),
+                chat: on_host.id.clone(),
+            };
+            let was_at_work = self.at_work.contains(&place);
+            let is_at_work = match on_host.status {
+                relay::ChatStatus::Working | relay::ChatStatus::NeedsYou => true,
+                relay::ChatStatus::Idle => false,
+                relay::ChatStatus::Done if chat.status == ChatStatus::Done => {
+                    finished.extend(was_at_work.then_some(chat));
+                    false
+                }
+                relay::ChatStatus::Done | relay::ChatStatus::Unknown => was_at_work,
+            };
+            if is_at_work {
+                at_work.insert(place);
+            }
+        }
+        self.at_work = at_work;
+        finished
+    }
+
+    fn tell_of_chat(
+        &mut self,
+        chat: &Chat,
+        kind: NotificationKind,
+        message: Option<&str>,
+        language: Language,
+    ) {
+        let what_happened = what_happened(kind, chat.agent.is_some(), message.is_some());
+        let what_happened = what_happened
+            .in_language(language)
+            .replace("{name}", chat.agent.as_deref().unwrap_or_default())
+            .replace("{message}", message.unwrap_or_default());
+        let body = format!("{} · {}\n{what_happened}", chat.host, chat.workspace);
+        self.tell(
+            NotificationTag::of(&chat.key),
+            kind,
+            chat.name.clone(),
+            body,
+        );
+    }
+
+    fn tell_of_host(&mut self, host: &HostId, (title, body): (Text, Text), state: &State) {
+        let Some(host) = state.hosts.iter().find(|kept| kept.id == *host) else {
+            return;
+        };
+        let title = title.in_language(state.language);
+        self.tell(
+            NotificationTag::about(&host.id),
+            NotificationKind::HostOffline,
+            title.replace("{name}", &host.name),
+            body.in_language(state.language).to_owned(),
+        );
+    }
+
+    fn tell(&mut self, tag: NotificationTag, kind: NotificationKind, title: String, body: String) {
+        self.last += 1;
+        self.take_back(&tag);
+        self.told.push(Notification {
+            tag,
+            kind,
+            number: self.last,
+            title,
+            body,
+            has_sound: false,
+        });
+    }
+}
+
+fn may_tell_about(host: &HostId, hosts: &Hosts, state: &State) -> bool {
+    state.notifies && hosts.is_kept_and_wants(host, NotificationKind::HostOffline)
+}
+
+fn what_happened(kind: NotificationKind, is_named: bool, has_message: bool) -> Text {
+    let (named, unnamed) = match (kind, has_message) {
+        (NotificationKind::Done, false) => (Text::NamedAgentIsDone, Text::SomeAgentIsDone),
+        (NotificationKind::Done, true) => {
+            (Text::NamedAgentIsDoneSaying, Text::SomeAgentIsDoneSaying)
+        }
+        (NotificationKind::NeedsYou | NotificationKind::HostOffline, false) => {
+            (Text::NamedAgentNeedsYou, Text::SomeAgentNeedsYou)
+        }
+        (NotificationKind::NeedsYou | NotificationKind::HostOffline, true) => (
+            Text::NamedAgentNeedsYouSaying,
+            Text::SomeAgentNeedsYouSaying,
+        ),
+    };
+    if is_named { named } else { unnamed }
+}
+
+fn last_message<'a>(hosts: &'a Hosts, chat: &ChatKey) -> Option<&'a relay::LastMessage> {
+    hosts.chat(chat)?.last_message.as_ref()
+}
+
+fn may_still_be_done(hosts: &Hosts, chat: &ChatKey) -> bool {
+    let status = hosts.chat(chat).map(|chat| chat.status);
+    matches!(
+        status,
+        Some(relay::ChatStatus::Done | relay::ChatStatus::Unknown)
+    )
+}

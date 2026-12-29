@@ -5,6 +5,7 @@
 - 在一個列表看到所有主機的聊天,閱讀完整對話,傳訊息給 Agent,也能請它停止。
 - Agent 需要你同意或有問題時,直接在對話裡允許、拒絕或回答。
 - 打開終端機操作主機。
+- Agent 需要你時通知你,關閉視窗後也收得到。
 
 安裝 Purrdr 的電腦不需要另外裝別的東西;主機要先裝好 [purrdr.host](https://github.com/raychiutw/purrdr.host) 0.30.0 以上,直接連線需要更新的版本。各版本做得到與做不到的事寫在 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -20,6 +21,14 @@
 | 中繼服務 | 兩邊不在同一個網路,也沒有別的方法連到 | 設定中繼服務 |
 
 打開 Purrdr 按「新增主機」,照畫面做。HTTPS 與中繼要在主機執行 `purrdr pair --computer`;主機說不認得這個指令時,先執行 `purrdr update`。
+
+## 通知與背景執行
+
+- 第一次加入主機後會問要不要開啟通知。之後在「設定 > 通知」更改,可以選每台主機要通知什麼、要不要聲音、要不要顯示內容。
+- 關閉視窗後 Purrdr 繼續執行。圖示在 Mac 的選單列、Windows 與 Linux 的系統匣;Windows 可能把它收在工作列的「^」裡。
+- 要完全關閉,按圖示選「結束 Purrdr」。結束後就收不到通知。
+- 有些 Linux 桌面沒有系統匣,關閉視窗就會結束。想繼續收到通知,請把視窗縮到最小。使用 GNOME 時,可以安裝 AppIndicator 擴充功能來加上系統匣。
+- 收不到通知時,打開「設定 > 通知」看說明,再到系統設定確認已允許 Purrdr 通知。
 
 ## 系統需求
 
@@ -72,24 +81,27 @@ sudo apt install ./Purrdr-*-linux-x64.deb
 
 之後從應用程式選單開啟 `Purrdr`。
 
-更新時,下載新的安裝檔再裝一次。主機和設定都會留著。macOS 更新後可能會問要不要讓 Purrdr 使用鑰匙圈:輸入 Mac 的登入密碼,按「永遠允許」。
+更新時,先結束 Purrdr(按選單列或系統匣的圖示,選「結束 Purrdr」),再下載新的安裝檔裝一次。Windows 的安裝程式會自己關閉它。主機和設定都會留著。macOS 更新後可能會問要不要讓 Purrdr 使用鑰匙圈:輸入 Mac 的登入密碼,按「永遠允許」。
 
 ## 移除
 
-**移除程式不會刪掉設定和主機的登入資料。** 不想留下的話,先做第一步:
+**移除程式不會刪掉設定和主機的登入資料。** 不想留下的話,先做前兩步:
 
 1. 打開 Purrdr 的「設定 > 主機」,按每台主機的「移除…」。這會刪掉這台電腦上的登入資料,也會請主機把這台電腦從清單拿掉。
-2. 結束 Purrdr,再移除程式:
+2. 開過「登入時自動啟動」(macOS 是「在登入時打開」)的話,先在「設定 > 通知」關閉。
+3. 按選單列或系統匣的圖示,選「結束 Purrdr」,再移除程式。只關閉視窗的話,Purrdr 還在執行:
    - macOS:把「應用程式」裡的 `Purrdr` 丟到垃圾桶。
    - Windows:「設定 > 應用程式 > 已安裝的應用程式」,找到 `Purrdr`,按「解除安裝」。
    - Linux:`sudo apt remove purrdr-desktop`
-3. 想連設定也刪掉,就刪除這個資料夾:
+4. 想連設定也刪掉,就刪除這個資料夾:
 
 | 系統 | 設定的資料夾 |
 |---|---|
 | macOS | `~/Library/Application Support/purrdr-desktop` |
 | Windows | `%APPDATA%\purrdr-desktop` |
 | Linux | `~/.config/purrdr-desktop` |
+
+Linux 先移除了程式才想到登入時自動啟動的話,刪除 `~/.config/autostart/Purrdr.desktop`。Windows 解除安裝時會一併移除;macOS 可以在「系統設定 > 一般 > 登入項目」移除。
 
 已經先移除程式的話:重新安裝再做第一步最簡單。也可以自己刪除系統密碼儲存區裡名稱有 `purrdr-desktop` 的項目(macOS「鑰匙圈存取」、Windows「認證管理員 > Windows 認證」、Ubuntu「密碼和金鑰」),再到主機執行 `purrdr devices` 找到這台電腦,用 `purrdr revoke` 加上它的 ID 移除。
 
@@ -134,7 +146,7 @@ scripts/bundle-windows.ps1 target/release/purrdr-desktop.exe dist/THIRD-PARTY-LI
 scripts/check-installer-windows.ps1 dist/Purrdr-setup.exe
 ```
 
-`check-installer-*` 會安裝、開啟、確認視窗出現、再移除,不連任何主機。macOS 只裝到暫存資料夾;Windows 會真的裝到目前的使用者,已經有 Purrdr 時不執行。
+`check-installer-*` 會安裝、開啟、確認視窗出現、再移除,不連任何主機。Windows 還會檢查關閉視窗後繼續執行、再開一次、結束,以及在背景執行時更新與移除。macOS 只裝到暫存資料夾;Windows 會真的裝到目前的使用者,已經有 Purrdr 時不執行。
 
 圖示由貓掌產生。改了 `crates/purrdr-desktop/assets/paw.svg` 後執行 `cargo run -p purrdr-desktop-icons`,一起提交 `packaging/icons`。
 
