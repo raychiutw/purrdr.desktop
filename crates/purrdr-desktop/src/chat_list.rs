@@ -382,10 +382,11 @@ impl Render for ChatList {
                     .child(icon.text_color(quiet))
                     .when(!self.has_typed, |prefix| {
                         prefix.child(
-                            div()
+                            h_flex()
                                 .absolute()
                                 .left(layout::SEARCH_HINT_START)
                                 .top_0()
+                                .bottom_0()
                                 .whitespace_nowrap()
                                 .text_color(quiet)
                                 .child(label),
