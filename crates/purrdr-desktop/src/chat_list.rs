@@ -470,12 +470,7 @@ fn hint(index: usize, host: &Host, words: &Words, cx: &App) -> Option<AnyElement
 }
 
 fn empty(state: &State) -> Option<Text> {
-    let has_any = if state.is_searching() {
-        state.has_chats()
-    } else {
-        state.has_chats_shown()
-    };
-    if has_any {
+    if state.has_chats_shown() {
         return None;
     }
     let hosts = state.hosts.iter();

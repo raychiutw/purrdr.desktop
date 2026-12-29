@@ -475,7 +475,7 @@ fn filled(
             Opens::Action(action) => {
                 menu.menu_with_disabled(name, action.boxed_clone(), !item.usable)
             }
-            Opens::Choice(action, is_chosen) => {
+            Opens::Choice { action, is_chosen } => {
                 menu.menu_with_check(name, *is_chosen, action.boxed_clone())
             }
             Opens::Menu(_) if !item.usable => menu.item(PopupMenuItem::new(name).disabled(true)),

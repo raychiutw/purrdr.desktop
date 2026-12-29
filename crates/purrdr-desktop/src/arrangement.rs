@@ -9,26 +9,20 @@ use crate::menu::{Choice, Menu, opens_menu};
 use crate::parts::{Words, labelled, text_button};
 use crate::{app, assets, layout, theme};
 
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub struct Arrangement {
     hosts: Vec<(HostId, String)>,
     shown_host: Option<HostId>,
     sort: ChatSort,
 }
 
-pub struct Arranging {
+pub struct ArrangementChoice {
     pub name: SharedString,
     pub is_chosen: bool,
     pub action: Action,
 }
 
 impl Arrangement {
-    pub const EMPTY: Self = Self {
-        hosts: Vec::new(),
-        shown_host: None,
-        sort: ChatSort::NeedsYouFirst,
-    };
-
     pub fn has_hosts(&self) -> bool {
         !self.hosts.is_empty()
     }
@@ -44,13 +38,13 @@ impl Arrangement {
         }
     }
 
-    pub fn hosts(&self, language: Language) -> Vec<Arranging> {
-        let all = Arranging {
+    pub fn hosts(&self, language: Language) -> Vec<ArrangementChoice> {
+        let all = ArrangementChoice {
             name: Text::AllHosts.in_language(language).into(),
             is_chosen: self.shown_host.is_none(),
             action: Action::ShowHost(None),
         };
-        let hosts = self.hosts.iter().map(|(host, name)| Arranging {
+        let hosts = self.hosts.iter().map(|(host, name)| ArrangementChoice {
             name: name.clone().into(),
             is_chosen: self.shown_host.as_ref() == Some(host),
             action: Action::ShowHost(Some(host.clone())),
@@ -58,8 +52,8 @@ impl Arrangement {
         std::iter::once(all).chain(hosts).collect()
     }
 
-    pub fn sorts(&self, language: Language) -> Vec<Arranging> {
-        let sorts = ChatSort::ALL.into_iter().map(|sort| Arranging {
+    pub fn sorts(&self, language: Language) -> Vec<ArrangementChoice> {
+        let sorts = ChatSort::ALL.into_iter().map(|sort| ArrangementChoice {
             name: sort_name(sort).in_language(language).into(),
             is_chosen: self.sort == sort,
             action: Action::SortChats(sort),
@@ -68,7 +62,7 @@ impl Arrangement {
     }
 
     fn menu(&self, words: Words) -> Menu {
-        let with = |menu: Menu, choices: Vec<Arranging>| {
+        let with = |menu: Menu, choices: Vec<ArrangementChoice>| {
             choices.into_iter().fold(menu, |menu, choice| {
                 let action = choice.action;
                 menu.choice(

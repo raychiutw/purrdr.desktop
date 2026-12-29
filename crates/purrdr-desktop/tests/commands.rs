@@ -35,11 +35,11 @@ const USUAL: View = View {
     is_full_screen: false,
 };
 
-const fn now(system: System, chats: Chats) -> Now {
+fn now(system: System, chats: Chats) -> Now {
     Now {
         system,
         chats,
-        arrangement: Arrangement::EMPTY,
+        arrangement: Arrangement::default(),
         view: USUAL,
         is_checking_version: false,
         in_front: InFront::Main,
@@ -360,7 +360,7 @@ fn the_window_menu_knows_what_can_be_done() {
                 Opens::Action(action) => {
                     shown.push(format!("{indent}{name} = {}{off}", action.name()));
                 }
-                Opens::Choice(action, is_chosen) => {
+                Opens::Choice { action, is_chosen } => {
                     let mark = if *is_chosen { "✓ " } else { "" };
                     shown.push(format!("{indent}{mark}{name} = {}", action.name()));
                 }

@@ -1,6 +1,6 @@
 mod support;
 
-use purrdr_desktop_core::{Action, ChatSort, HostId, Step, Typed};
+use purrdr_desktop_core::{Action, ChatSort, HostId, Language, LanguageChoice, Step, Typed};
 use purrdr_desktop_testing::FakeChat;
 use support::Running;
 
@@ -71,6 +71,30 @@ fn chats_can_be_sorted_four_ways() {
     }
 }
 
+#[test]
+fn names_are_ordered_the_way_the_language_does() {
+    let mut running = Running::with_a_host();
+    running.computer.host.shows([
+        FakeChat::new("t1", "整理退款"),
+        FakeChat::new("t2", "更新說明"),
+        FakeChat::new("t3", "補上測試"),
+        FakeChat::new("t4", "Zebra"),
+        FakeChat::new("t5", "Éclair 10"),
+        FakeChat::new("t6", "eclair 9"),
+    ]);
+    running.settle();
+    running.apply(Action::SortChats(ChatSort::Name));
+    let (chinese, latin) = (
+        ["更新說明", "補上測試", "整理退款"],
+        ["eclair 9", "Éclair 10", "Zebra"],
+    );
+    let in_language = |language| Action::ChooseLanguage(LanguageChoice::Fixed(language));
+    running.apply(in_language(Language::TraditionalChinese));
+    assert_eq!(running.chat_names(), [chinese, latin].concat());
+    running.apply(in_language(Language::English));
+    assert_eq!(running.chat_names()[..3], latin);
+}
+
 fn host(running: &Running, name: &str) -> HostId {
     let mut hosts = running.state().hosts.iter();
     let host = hosts.find(|host| host.name == name).expect("主機");
@@ -91,6 +115,19 @@ fn only_one_host_is_shown_but_a_chat_that_needs_you_stays() {
     assert_eq!(running.chat_names(), ["Audit", "Backup", "deploy", "Tab 2"]);
     running.apply(Action::ShowHost(None));
     assert_eq!(running.chats().len(), 7);
+}
+
+#[test]
+fn another_hosts_chat_is_listed_only_while_it_needs_you() {
+    let mut running = two_hosts();
+    show_only(&mut running, "office PC");
+    for (status, is_listed) in [("done", false), ("blocked", true), ("working", false)] {
+        let deploy = FakeChat::new("t4", "deploy").status(status);
+        running.computer.host.shows([deploy]);
+        running.settle();
+        let listed = running.chat_names().contains(&"deploy");
+        assert_eq!(listed, is_listed, "{status}");
+    }
 }
 
 #[test]

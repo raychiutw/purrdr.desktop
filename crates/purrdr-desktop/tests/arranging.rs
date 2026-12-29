@@ -2,9 +2,9 @@ mod support;
 
 use gpui_kit::{OwnedMenu, OwnedMenuItem, TestAppContext};
 use purrdr_desktop::{MenuLine, System};
-use purrdr_desktop_core::{Action, ChatSort, Language, LanguageChoice};
-use purrdr_desktop_testing::{Computer, FakeChat, Herdr};
-use support::{Notices, Screen, add_host, strike};
+use purrdr_desktop_core::ChatSort;
+use purrdr_desktop_testing::{FakeChat, Herdr};
+use support::{Screen, add_host, strike};
 
 const BUTTON: &str = "sort-and-filter";
 const SHOW_ALL: &str = "show-all-hosts";
@@ -36,11 +36,12 @@ fn two_hosts(system: System, cx: &mut TestAppContext) -> Screen<'_> {
 
 fn listed(screen: &mut Screen) -> Vec<&'static str> {
     let main = screen.main;
-    let mut shown: Vec<_> = [REFUNDS, NOTES, BACKUP, AUDIT]
-        .into_iter()
-        .filter(|chat| screen.shows(main, chat))
-        .map(|chat| (chat, screen.look_up(chat).bounds().top()))
-        .collect();
+    let mut shown = Vec::new();
+    for chat in [REFUNDS, NOTES, BACKUP, AUDIT] {
+        if screen.shows(main, chat) {
+            shown.push((chat, screen.look_up(chat).bounds().top()));
+        }
+    }
     shown.sort_by(|one, other| f32::from(one.1).total_cmp(&f32::from(other.1)));
     shown.into_iter().map(|(chat, _)| chat).collect()
 }
@@ -183,16 +184,13 @@ fn a_shown_host_without_chats_says_so(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn arranging_is_in_chinese_too(cx: &mut TestAppContext) {
-    let chinese = LanguageChoice::Fixed(Language::TraditionalChinese);
-    let screen = two_hosts(System::Linux, cx);
-    let Screen { cx, computer, .. } = screen;
-    let computer: Computer = computer;
-    computer
-        .open("en-US")
-        .apply(Action::ChooseLanguage(chinese));
-    let mut screen = Screen::open_with(computer, System::Mac, Notices::default(), cx);
-    screen.resize(1080.);
+    let mut screen = two_hosts(System::Mac, cx);
     let main = screen.main;
+    screen.press("cmd-,");
+    let settings = screen.other_window().expect("設定視窗已開啟");
+    screen.click(settings, "language");
+    screen.pick(settings, "繁體中文");
+    screen.come_back(main);
     assert_eq!(screen.find(main, BUTTON).label(), Some("排序與篩選"));
     pick(&mut screen, "Office PC");
     assert!(screen.shows(main, "只顯示 Office PC 的聊天"));
@@ -288,14 +286,13 @@ fn the_view_menu_follows_the_hosts(cx: &mut TestAppContext) {
 fn the_window_menu_arranges_with_the_keyboard(system: System, cx: &mut TestAppContext) {
     let mut screen = two_hosts(system, cx);
     let main = screen.main;
-    for (keys, chosen) in [
-        ("down down down down right", "Name"),
-        ("down down down down down right", "Office PC"),
+    for (open, choose) in [
+        ("down down down right", "down down down enter"),
+        ("down down down down right", "down down enter"),
     ] {
         screen.click(main, "menu");
-        screen.press(keys);
-        assert!(screen.shows(main, chosen), "{chosen}");
-        screen.click_label(main, chosen);
+        screen.press(open);
+        screen.press(choose);
     }
     assert_eq!(listed(&mut screen), [AUDIT, BACKUP, REFUNDS]);
     assert!(screen.shows(main, ONLY_OFFICE));

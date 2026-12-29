@@ -2,6 +2,10 @@ use std::cmp::Reverse;
 use std::fmt;
 use std::ops::Range;
 
+use icu_collator::options::{CollatorOptions, Strength};
+use icu_collator::preferences::CollationNumericOrdering;
+use icu_collator::{Collator, CollatorBorrowed, CollatorPreferences};
+use icu_locale_core::locale;
 use jiff::civil::Weekday;
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_relay_client as relay;
@@ -133,7 +137,12 @@ impl Chat {
     }
 }
 
-pub(crate) fn merged(hosts: &Hosts, requests: &Requests, sort: ChatSort) -> Vec<Chat> {
+pub(crate) fn merged(
+    hosts: &Hosts,
+    requests: &Requests,
+    sort: ChatSort,
+    language: Language,
+) -> Vec<Chat> {
     let mut chats: Vec<_> = hosts
         .chats()
         .flat_map(|(host, chats)| {
@@ -141,7 +150,7 @@ pub(crate) fn merged(hosts: &Hosts, requests: &Requests, sort: ChatSort) -> Vec<
             chats.map(move |chat| shown(&host, chat, requests.status(&host.id, chat)))
         })
         .collect();
-    in_order(&mut chats, sort);
+    in_order(&mut chats, sort, language);
     chats
 }
 
@@ -228,14 +237,20 @@ pub(crate) fn found(search: &str, name: &str) -> Vec<Range<usize>> {
     joined
 }
 
-fn in_order(chats: &mut [Chat], sort: ChatSort) {
+fn in_order(chats: &mut [Chat], sort: ChatSort, language: Language) {
     match sort {
         ChatSort::NeedsYouFirst => {
             chats.sort_by_key(|chat| (urgency(chat.status), Reverse(latest(chat))));
         }
         ChatSort::RecentActivity => chats.sort_by_key(|chat| Reverse(latest(chat))),
-        ChatSort::Host => chats.sort_by_cached_key(|chat| alphabetical(&chat.host)),
-        ChatSort::Name => chats.sort_by_cached_key(|chat| alphabetical(&chat.name)),
+        ChatSort::Host => {
+            let words = in_words(language);
+            chats.sort_by(|one, other| words.compare(&one.host, &other.host));
+        }
+        ChatSort::Name => {
+            let words = in_words(language);
+            chats.sort_by(|one, other| words.compare(&one.name, &other.name));
+        }
     }
 }
 
@@ -254,32 +269,16 @@ fn latest(chat: &Chat) -> Option<Timestamp> {
     }
 }
 
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
-enum NamePart {
-    Number { digits: usize, number: String },
-    Letter(char),
-}
-
-fn alphabetical(name: &str) -> Vec<NamePart> {
-    let name = name.to_lowercase();
-    let mut letters = name.chars().peekable();
-    let mut parts = Vec::new();
-    while let Some(letter) = letters.next() {
-        if !letter.is_ascii_digit() {
-            parts.push(NamePart::Letter(letter));
-            continue;
-        }
-        let mut number = String::from(letter);
-        while let Some(digit) = letters.next_if(char::is_ascii_digit) {
-            number.push(digit);
-        }
-        let number = number.trim_start_matches('0').to_owned();
-        parts.push(NamePart::Number {
-            digits: number.len(),
-            number,
-        });
-    }
-    parts
+fn in_words(language: Language) -> CollatorBorrowed<'static> {
+    let locale = match language {
+        Language::TraditionalChinese => locale!("zh-Hant-TW"),
+        Language::English => locale!("en-US"),
+    };
+    let mut order = CollatorPreferences::from(locale);
+    order.numeric_ordering = Some(CollationNumericOrdering::True);
+    let mut options = CollatorOptions::default();
+    options.strength = Some(Strength::Primary);
+    Collator::try_new(order, options).expect("內建的排序資料")
 }
 
 pub fn told_moment(at: Timestamp, now: &ZonedDateTime, language: Language) -> String {

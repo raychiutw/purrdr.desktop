@@ -230,6 +230,9 @@ impl State {
     }
 
     pub fn has_chats_shown(&self) -> bool {
+        if self.is_searching() {
+            return self.has_chats();
+        }
         let mut chats = self.chats.iter();
         !self.listed_chats().is_empty() || chats.any(|chat| self.shows_host(chat.key.host()))
     }
@@ -537,6 +540,7 @@ impl Desktop {
             Action::ChooseLanguage(choice) => {
                 self.state.language_choice = choice;
                 self.state.language = choice.language(&self.system_languages);
+                self.show_chats();
             }
             Action::ChooseAppearance(choice) => self.state.appearance = choice,
             Action::PlaceWindow(placement) => self.state.window = Some(placement),
@@ -1412,7 +1416,12 @@ impl Desktop {
 
     fn show_chats(&mut self) {
         let shown = self.state.selected_chat().cloned();
-        self.state.chats = merged(&self.hosts, &self.requests, self.state.chat_sort);
+        self.state.chats = merged(
+            &self.hosts,
+            &self.requests,
+            self.state.chat_sort,
+            self.state.language,
+        );
         for chat in &self.state.chats {
             if let Some(outbox) = self.outboxes.get_mut(&chat.key) {
                 let host_says = self.hosts.chat(&chat.key).map(|chat| chat.status);

@@ -7,7 +7,7 @@ use gpui_kit::{
 use purrdr_desktop_core::{Action as CoreAction, Content, Language, State, Step, Text};
 
 use crate::app;
-use crate::arrangement::{Arrangement, Arranging};
+use crate::arrangement::{Arrangement, ArrangementChoice};
 use crate::system::{System, habits};
 
 actions!(
@@ -270,7 +270,7 @@ enum Does {
         run: fn(&mut App),
     },
     Edit(fn() -> Box<dyn Action>, OsAction),
-    Arrange(fn(&Arrangement, Language) -> Vec<Arranging>),
+    Arrange(fn(&Arrangement, Language) -> Vec<ArrangementChoice>),
     Services,
 }
 
@@ -327,7 +327,10 @@ impl Command {
         let choices = choices(&now.arrangement, language).into_iter();
         let choices = choices.map(|choice| WindowMenuItem {
             name: choice.name,
-            opens: Opens::Choice(Box::new(Arrange(choice.action)), choice.is_chosen),
+            opens: Opens::Choice {
+                action: Box::new(Arrange(choice.action)),
+                is_chosen: choice.is_chosen,
+            },
             usable: true,
             starts_group: false,
         });
@@ -610,7 +613,10 @@ const HELP_IN_WINDOW: (u8, u8) = (4, 0);
 
 pub enum Opens {
     Action(Box<dyn Action>),
-    Choice(Box<dyn Action>, bool),
+    Choice {
+        action: Box<dyn Action>,
+        is_chosen: bool,
+    },
     Menu(Rc<[WindowMenuItem]>),
 }
 
