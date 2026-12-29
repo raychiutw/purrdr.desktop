@@ -7,7 +7,7 @@ use purrdr_desktop_core::{Action, Host, NotificationKind, State, Text, Token};
 use crate::controls::{CheckBox, Switch};
 use crate::login_item_note::{WhereItStarts, login_item_note};
 use crate::parts::{Words, card, choice, heading, set_apart, small_note, switch};
-use crate::permission_note::permission_note;
+use crate::permission_note::{dock_number_note, permission_note};
 use crate::system::{System, habits, running};
 use crate::tray_note::tray_note;
 use crate::{app, layout, theme};
@@ -48,6 +48,7 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
         })
         .child(section(Text::InBackground, words))
         .child(in_background(state, words, cx))
+        .children(dock_number_note(state, words, cx))
 }
 
 fn in_background(state: &State, words: &Words, cx: &App) -> Div {
@@ -85,6 +86,18 @@ fn in_background(state: &State, words: &Words, cx: &App) -> Div {
                 cx,
             );
             card.child(divider(cx)).child(show)
+        })
+        .when(habits(cx).has_dock_number, |card| {
+            let show = switch(
+                "show-dock-number",
+                Text::ShowDockNumber,
+                !state.dock_number_hidden,
+                Action::ShowDockNumber,
+                words,
+            );
+            let (name, told) = (Text::ShowDockNumber, Text::WhatTheDockNumberIs);
+            card.child(divider(cx))
+                .child(choice(name, told, show.small(), words, cx))
         })
 }
 

@@ -51,12 +51,14 @@ pub enum Action {
     TurnNotifications(bool),
     ShowMessageInNotifications(bool),
     LearnNotificationPermission(NotificationPermission),
+    LearnDockNumberIsBlocked(bool),
     LearnLoginItem(LoginItemStatus),
     TurnNotificationSound(bool),
     LearnNotificationSound(bool),
     TurnHostNotifications(HostId, bool),
     TurnNotificationKind(HostId, NotificationKind, bool),
     ShowInMenuBar(bool),
+    ShowDockNumber(bool),
     LearnAboutTray,
     CheckEveryDay(bool),
     CheckForNewVersion,
@@ -138,6 +140,8 @@ pub struct State {
     pub notifies_silently: bool,
     pub system_has_sound: bool,
     pub menu_bar_icon_hidden: bool,
+    pub dock_number_hidden: bool,
+    pub dock_number_is_blocked: bool,
     pub knows_about_tray: bool,
     pub version: String,
     pub checks_every_day: bool,
@@ -242,6 +246,17 @@ impl State {
         let (before, after) = all.split_at(here.map_or(0, |here| here + 1));
         let mut from_here = after.iter().chain(before).copied();
         from_here.find(|chat| chat.status == ChatStatus::NeedsYou)
+    }
+
+    pub fn dock_number(&self) -> usize {
+        if self.dock_number_hidden {
+            return 0;
+        }
+        let counts = |chat: &&Chat| {
+            chat.status == ChatStatus::NeedsYou
+                || (self.is_unread(&chat.key) && !self.is_muted(&chat.key))
+        };
+        self.chats.iter().filter(counts).count()
     }
 
     pub fn has_chats(&self) -> bool {
@@ -352,6 +367,7 @@ impl State {
             notifies_with_message: self.notifies_with_message,
             asked_about_notifications: self.asked_about_notifications,
             menu_bar_icon_hidden: self.menu_bar_icon_hidden,
+            dock_number_hidden: self.dock_number_hidden,
             knows_about_tray: self.knows_about_tray,
             daily_check_off: !self.checks_every_day,
             put_off_version: self.put_off_version.clone(),
@@ -452,6 +468,8 @@ impl Desktop {
             notifies_silently: settings.notifies_silently,
             system_has_sound: true,
             menu_bar_icon_hidden: settings.menu_bar_icon_hidden,
+            dock_number_hidden: settings.dock_number_hidden,
+            dock_number_is_blocked: false,
             knows_about_tray: settings.knows_about_tray,
             version: services.build.version.to_string(),
             checks_every_day: !settings.daily_check_off,
@@ -611,6 +629,10 @@ impl Desktop {
                 });
             }
             Action::ShowInMenuBar(on) => self.state.menu_bar_icon_hidden = !on,
+            Action::ShowDockNumber(on) => self.state.dock_number_hidden = !on,
+            Action::LearnDockNumberIsBlocked(is_blocked) => {
+                self.state.dock_number_is_blocked = is_blocked;
+            }
             Action::LearnAboutTray => self.state.knows_about_tray = true,
             Action::CheckEveryDay(on) => {
                 if self.state.checks_every_day != on {

@@ -511,6 +511,22 @@ texts! {
         en: "If hidden, you can still open Purrdr from the Dock.",
         zh_hant: "隱藏後，仍可從 Dock 打開 Purrdr。",
     }
+    ShowDockNumber {
+        en: "Show number on Dock icon",
+        zh_hant: "在 Dock 圖示顯示數字",
+    }
+    WhatTheDockNumberIs {
+        en: "Chats that need you or are unread. Shown even when notifications are off.",
+        zh_hant: "需要你和未讀的聊天數。沒有開啟通知時也會顯示。",
+    }
+    DockNumberBlocked {
+        en: "The Dock Number Isn't Showing",
+        zh_hant: "Dock 圖示沒有顯示數字",
+    }
+    HowToAllowBadges {
+        en: "macOS isn't allowing badges for Purrdr. In System Settings, allow notifications for Purrdr and turn on “Badge application icon”.",
+        zh_hant: "macOS 沒有允許 Purrdr 的標記。請到「系統設定」允許 Purrdr 的通知，並打開「標記應用程式圖像」。",
+    }
     Copy {
         en: "Copy",
         zh_hant: "拷貝",

@@ -43,15 +43,25 @@ impl Clicks {
 }
 
 #[derive(Clone)]
-pub struct Permissions(Sender<NotificationPermission>);
+pub struct Permissions(Sender<Permission>);
+
+pub(crate) enum Permission {
+    ToNotify(NotificationPermission),
+    DockNumberIsBlocked(bool),
+}
 
 impl Permissions {
-    pub(crate) fn new() -> (Self, Receiver<NotificationPermission>) {
+    pub(crate) fn new() -> (Self, Receiver<Permission>) {
         let (permissions, learned) = unbounded();
         (Self(permissions), learned)
     }
 
     pub fn tell(&self, permission: NotificationPermission) {
+        self.0.try_send(Permission::ToNotify(permission)).ok();
+    }
+
+    pub fn tell_dock_number_is_blocked(&self, is_blocked: bool) {
+        let permission = Permission::DockNumberIsBlocked(is_blocked);
         self.0.try_send(permission).ok();
     }
 }

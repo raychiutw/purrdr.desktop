@@ -369,7 +369,12 @@ fn only_the_main_switch_is_large(cx: &mut TestAppContext) {
     let mut width = |id: &'static str| screen.find(settings, id).bounds().size.width;
     let small = width("notify-sound");
     assert!(width("notify") > small);
-    for id in ["notify-with-message", "open-at-login", "show-in-menu-bar"] {
+    for id in [
+        "notify-with-message",
+        "open-at-login",
+        "show-in-menu-bar",
+        "show-dock-number",
+    ] {
         assert_eq!(width(id), small, "{id}");
     }
 }

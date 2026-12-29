@@ -5,7 +5,7 @@ use purrdr_desktop_core::{NotificationPermission, State, Text, Token};
 
 use crate::controls::ButtonLook as _;
 use crate::parts::{Words, explained};
-use crate::system::{System, running};
+use crate::system::{System, habits, running};
 use crate::{app, theme};
 
 pub fn permission_note(state: &State, words: &Words, cx: &App) -> Option<Div> {
@@ -29,11 +29,25 @@ pub fn permission_note(state: &State, words: &Words, cx: &App) -> Option<Div> {
             Text::MayBeBlocked,
         ),
     };
-    let open = app::has_notification_settings(cx).then(|| {
-        Button::new("open-system-settings")
-            .plain(cx)
-            .label(words.asking(open, cx))
-            .on_click(|_, _, cx| app::open_notification_settings(cx))
-    });
+    let open = open_settings("open-system-settings", open, words, cx);
     Some(explained(icon, color, title, told, open, words, cx))
+}
+
+pub fn dock_number_note(state: &State, words: &Words, cx: &App) -> Option<Div> {
+    let is_wanted = habits(cx).has_dock_number && !state.dock_number_hidden;
+    (is_wanted && state.dock_number_is_blocked).then(|| {
+        let color = cx.theme().danger;
+        let (title, told) = (Text::DockNumberBlocked, Text::HowToAllowBadges);
+        let open = open_settings("open-badge-settings", Text::OpenMacSettings, words, cx);
+        explained(IconName::TriangleAlert, color, title, told, open, words, cx)
+    })
+}
+
+fn open_settings(id: &'static str, name: Text, words: &Words, cx: &App) -> Option<Button> {
+    app::has_notification_settings(cx).then(|| {
+        Button::new(id)
+            .plain(cx)
+            .label(words.asking(name, cx))
+            .on_click(|_, _, cx| app::open_notification_settings(cx))
+    })
 }
