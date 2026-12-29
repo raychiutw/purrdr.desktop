@@ -1,6 +1,6 @@
 # 輸入與對話內容的定案畫面
 
-擁有者於 2026-12-29 確認定案。規格是 #74,原型的票是 #98。**都還沒實作。**
+擁有者於 2026-12-29 確認定案。規格是 #74,原型的票是 #98。**都還沒實作。** 381–384 於 2026-12-30 加入,規格是 #150 與 #181。
 
 - 來自拋棄式原型 [Purrdr 桌面版畫面原型](https://claude.ai/artifact/FmEmAzCKd8DYuzRJUFUk1a)(只有擁有者能打開)。編號和原型裡的相同。
 - 圖和 [`DESIGN.md`](../../../../DESIGN.md) 衝突時,以 `DESIGN.md` 為準;行為以 #74 為準。
@@ -22,6 +22,8 @@
 | Ultracode | 推理強度選單最下面的打勾項目 | 滑動開關、另一顆按鈕 |
 | 文中的 `/`、`$` | 和訊息開頭同一種選單 | 另一種外觀 |
 | 拷貝主機檔案 | 檔案右鍵選單的「拷貝路徑」「拷貝內容」 | 卡片上多放兩顆按鈕 |
+| Agent 之間的訊息:看全文 | 在卡片下方原地展開 | 彈出視窗 |
+| Agent 之間的訊息:寄出的位置 | 和收到的一樣靠左,用「交給」分辨 | 靠右 |
 
 不做「做完再送」:送出按鈕只負責送出,Agent 忙碌時也能直接送出。
 
@@ -131,10 +133,21 @@
 | 362 | 拷貝主機檔案的路徑與內容 | [看](FileCopy.png) | [看](DarkFileCopy.png) | [看](EnglishFileCopy.png) | #106 |
 | 363 | 不能拷貝內容的情況 | [看](FileCopyStates.png) | [看](DarkFileCopyStates.png) | [看](EnglishFileCopyStates.png) | #106 |
 
+### Agent 之間的訊息
+
+| 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
+|---|---|---|---|---|---|
+| 381 | Agent 之間的訊息：收到、寄出與合併 | [看](AgentMessages.png) | [看](DarkAgentMessages.png) | [看](EnglishAgentMessages.png) | #181 |
+| 382 | 看全文：在對話裡展開 | [看](AgentMessagesOpen.png) | [看](DarkAgentMessagesOpen.png) | [看](EnglishAgentMessagesOpen.png) | #181 |
+| 383 | Agent 之間的訊息：各種狀態 | [看](AgentMessageStates.png) | [看](DarkAgentMessageStates.png) | [看](EnglishAgentMessageStates.png) | #181 |
+| 384 | Agent 之間的訊息（Windows、Linux） | [看](AgentMessagesWin.png) | [看](DarkAgentMessagesWin.png) | [看](EnglishAgentMessagesWin.png) | #181 |
+
 ## 看圖時要注意
 
 - 113、114 不存在:「做完再送」已決定不做,編號不重用。
 - 128:終端機裡的文字大小項目畫成停用;以[檔案與終端機](../files-and-terminal/README.md)的 302 為準,在終端機時調整的是終端機的文字。
 - 103:推理強度選單少了 Ultracode,以 358、359 為準。
 - 344:不能用的情況裡,只有終端機的 Tab 與不支援的來源完全不顯示。
+- 128–130:「顯示方式」與選單鈕的「重新載入」屬於[重新載入](../updates-and-chats/README.md#重新載入)(#183)。
 - 352、353:卡片標題在中文介面也寫 You should know,和手機 App 相同。
+- 381–384:通知、搜尋與引用沒有另外畫,規則照 #181。

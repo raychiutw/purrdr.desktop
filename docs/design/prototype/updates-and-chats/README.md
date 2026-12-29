@@ -1,6 +1,6 @@
 # 新版提示、新增聊天與列表管理的定案畫面
 
-擁有者於 2026-12-28 確認定案。規格是 #72 與 #73,原型的票是 #80。**#81、#83、#84、#85、#86、#93 已實作,其他都還沒。** 聊天列表不寫 Workspace 也是 2026-12-29 決定的。347–351、354–357、364、365、380 於 2026-12-29 定案。
+擁有者於 2026-12-28 確認定案。規格是 #72 與 #73,原型的票是 #80。**#81、#83、#84、#85、#86、#93 已實作,其他都還沒。** 聊天列表不寫 Workspace 也是 2026-12-29 決定的。347–351、354–357、364、365、380 於 2026-12-29 定案。385–395 於 2026-12-30 加入。
 
 - 來自拋棄式原型 [Purrdr 桌面版畫面原型](https://claude.ai/artifact/FmEmAzCKd8DYuzRJUFUk1a)(只有擁有者能打開)。編號和原型裡的相同。
 - 圖和 [`DESIGN.md`](../../../../DESIGN.md) 衝突時,以 `DESIGN.md` 為準;行為以 #72、#73 為準。
@@ -19,6 +19,7 @@
 | 新增聊天的權限模式 | 放在模型與推理強度下面,每項一行說明 | 收進「更多」 |
 | Workspace 的操作 | 選單最下面自成一區,標題寫 Workspace 名稱 | 子選單、和 Tab 的項目混在一起 |
 | 聊天視窗 | 「在新視窗中打開」與按兩下 | 分頁、浮在最上層 |
+| Cmd+R | 只留給「重新載入」 | 「重新整理變更」也用 |
 
 ## 畫面與票
 
@@ -141,6 +142,22 @@
 | 357 | 聊天視窗：關閉後、離線與通知 | [看](ChatWindowStates.png) | [看](DarkChatWindowStates.png) | [看](EnglishChatWindowStates.png) | #175 |
 | 380 | Windows、Linux 不同的地方 | [看](GapsWin.png) | [看](DarkGapsWin.png) | [看](EnglishGapsWin.png) | #106、#173、#175 |
 
+### 重新載入
+
+| 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
+|---|---|---|---|---|---|
+| 385 | 「顯示方式」選單的「重新載入」（macOS） | [看](ReloadMenuMac.png) | [看](DarkReloadMenuMac.png) | [看](EnglishReloadMenuMac.png) | #183 |
+| 386 | 重新載入中：聊天列表與目前的對話 | [看](Reloading.png) | [看](DarkReloading.png) | [看](EnglishReloading.png) | #183 |
+| 387 | 重新載入失敗：聊天列表與目前的對話 | [看](ReloadFailed.png) | [看](DarkReloadFailed.png) | [看](EnglishReloadFailed.png) | #183 |
+| 388 | 設定「主機」：重新載入中 | [看](ReloadHosts.png) | [看](DarkReloadHosts.png) | [看](EnglishReloadHosts.png) | #183 |
+| 389 | 設定「主機」：重新載入失敗 | [看](ReloadHostsFailed.png) | [看](DarkReloadHostsFailed.png) | [看](EnglishReloadHostsFailed.png) | #183 |
+| 390 | 連線方式頁：重新載入中 | [看](ReloadConnections.png) | [看](DarkReloadConnections.png) | [看](EnglishReloadConnections.png) | #183 |
+| 391 | 連線方式頁：重新載入失敗 | [看](ReloadConnectionsFailed.png) | [看](DarkReloadConnectionsFailed.png) | [看](EnglishReloadConnectionsFailed.png) | #183 |
+| 392 | 重新載入：各種狀態 | [看](ReloadStates.png) | [看](DarkReloadStates.png) | [看](EnglishReloadStates.png) | #183 |
+| 393 | 選單的「重新載入」（Windows） | [看](ReloadMenuWin.png) | [看](DarkReloadMenuWin.png) | [看](EnglishReloadMenuWin.png) | #183 |
+| 394 | 選單的「重新載入」（Linux） | [看](ReloadMenuLinux.png) | [看](DarkReloadMenuLinux.png) | [看](EnglishReloadMenuLinux.png) | #183 |
+| 395 | 重新載入（Windows、Linux 不同的地方） | [看](ReloadWin.png) | [看](DarkReloadWin.png) | [看](EnglishReloadWin.png) | #183 |
+
 ## 看圖時要注意
 
 - 80:平常不會出現。主機當下查不到哪些 session 開著時才顯示(#89)。
@@ -155,6 +172,9 @@
 - 82、83、86:選單少了 Workspace 與「在新視窗中打開」,以 347、348 為準。84、85 也一樣,以 380 為準。
 - 87、88:只有 Tab;Workspace 的改名與關閉以 349–351 為準。
 - 380:也包含[檔案](../input/README.md)右鍵選單的「複製路徑」「複製內容」(#106)。
+- 51、52、56、84、85:選單裡的「重新載入」屬於 #183,以 385、393、394 為準。
+- 385–395:其他畫面的選單也已補上「重新載入」,編號是 43、128–130、175、267、302。
+- 393、394:深色選取列的文字對比是 4.07,來自既有的色票,已決定不改。
 
 ## 三個系統的差異
 
@@ -164,5 +184,6 @@
 | 新增聊天 | 「檔案」選單,Cmd+N | 選單鈕,Ctrl+N |
 | 排序與主機篩選 | 「顯示方式」選單與篩選按鈕 | 選單鈕與篩選按鈕 |
 | 下一個需要你的聊天 | Shift+Cmd+J | Ctrl+Shift+J |
+| 重新載入 | 「顯示方式」選單,Cmd+R | 選單鈕,F5;Ctrl+R 也能用 |
 | 刪節號 | ⋯ | … |
 | Dock 數字 | 有,可以在設定關閉 | 沒有,也沒有開關 |
