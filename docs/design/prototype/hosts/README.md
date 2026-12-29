@@ -17,6 +17,10 @@
 | 核准新裝置 | 輸入新裝置上的 6 位數驗證碼 | 兩邊比對 |
 | 核准的按鈕 | 「允許」「不允許」 | 「核准」「拒絕」「稍後」 |
 | macOS 的「關於」 | 獨立的小視窗 | 設定裡的一個分頁 |
+| 一次清除多台 | 按「選取多台⋯」才出現勾選框 | 一直顯示勾選框 |
+| 帳號的電子郵件 | 沿用 231 的開關,預設遮住 | 點郵件才顯示 |
+| 每日流量 | 長條圖,收到用實色、送出用斜線 | 每台主機一種顏色 |
+| 各主機的中繼用量 | 橫條加主機名稱與數字 | 圓餅圖 |
 
 ## 畫面與票
 
@@ -121,7 +125,25 @@
 | 238 | 核准新裝置的系統通知（Windows、Linux） | [看](ApproveDeviceNotifWin.png) | [看](DarkApproveDeviceNotifWin.png) | [看](EnglishApproveDeviceNotifWin.png) | #127 |
 | 239 | 設定「用量」（Windows、Linux） | [看](UsageWin.png) | [看](DarkUsageWin.png) | [看](EnglishUsageWin.png) | #130、#131 |
 
+### 一次清除多台裝置
+
+| 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
+|---|---|---|---|---|---|
+| 368 | 選取多台裝置 | [看](DevicesSelect.png) | [看](DarkDevicesSelect.png) | [看](EnglishDevicesSelect.png) | #126 |
+| 369 | 清除多台前先確認 | [看](DevicesSelectAsk.png) | [看](DarkDevicesSelectAsk.png) | [看](EnglishDevicesSelectAsk.png) | #126 |
+| 370 | 清除多台：各種狀態 | [看](DevicesSelectStates.png) | [看](DarkDevicesSelectStates.png) | [看](EnglishDevicesSelectStates.png) | #126 |
+
+### 每日流量、中繼用量與電子郵件
+
+| 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
+|---|---|---|---|---|---|
+| 371 | 用量：完整電子郵件、各主機的中繼與每日流量（整頁內容） | [看](UsageCharts.png) | [看](DarkUsageCharts.png) | [看](EnglishUsageCharts.png) | #130、#131、#148 |
+| 372 | 每日流量與中繼用量：各種狀態 | [看](UsageChartStates.png) | [看](DarkUsageChartStates.png) | [看](EnglishUsageChartStates.png) | #131、#148 |
+
 ## 看圖時要注意
 
 - 196、199、200、235 的「ADE」一列屬於 [Orca 與 ADE](../orca-and-ade/README.md),不在 #76 的範圍。
 - 209:列出的改變以主機端完成後的實際項目為準。
+- 217:清單下方少了「選取多台⋯」,以 368、370 為準。
+- 231:沒有每日流量與各主機中繼的圖表,以 371、372 為準。
+- 372:更新到有這項功能的版本之前只有總數,沒有每日的數字。

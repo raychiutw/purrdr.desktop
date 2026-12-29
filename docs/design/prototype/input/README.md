@@ -16,6 +16,12 @@
 | ⑧ 模型、推理強度與權限的位置 | 放在輸入框裡 | 輸入框下方一列 |
 | 大於 8 MB 的圖片 | 一律自動載入 | 按了才載入 |
 | 搜尋標示 | 現有的綠色 | 新增顏色 |
+| 核准內容不完整 | 拿掉「允許」,主要按鈕換成「打開終端機」,原因寫在按鈕上方 | 停用的「允許」 |
+| 強制結束 | 停止沒有效果時才在輸入框上方出現 | 一直放在選單 |
+| You Should Know 註記 | 輸入框上方一張卡,放不下時收成一行 | 側欄、通知 |
+| Ultracode | 推理強度選單最下面的打勾項目 | 滑動開關、另一顆按鈕 |
+| 文中的 `/`、`$` | 和訊息開頭同一種選單 | 另一種外觀 |
+| 拷貝主機檔案 | 檔案右鍵選單的「拷貝路徑」「拷貝內容」 | 卡片上多放兩顆按鈕 |
 
 不做「做完再送」:送出按鈕只負責送出,Agent 忙碌時也能直接送出。
 
@@ -102,8 +108,33 @@
 | 134 | 窄視窗 | [看](InputNarrow.png) | [看](DarkInputNarrow.png) | [看](EnglishInputNarrow.png) | #98 |
 | 135 | 輸入列（Windows、Linux） | [看](AttachWin.png) | [看](DarkAttachWin.png) | [看](EnglishAttachWin.png) | #98 |
 
+### 核准內容不完整、強制結束與註記
+
+| 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
+|---|---|---|---|---|---|
+| 340 | 核准內容不完整：收起「允許」 | [看](ApprovalPartial.png) | [看](DarkApprovalPartial.png) | [看](EnglishApprovalPartial.png) | #163 |
+| 341 | 核准內容不完整：每一種原因 | [看](ApprovalPartialReasons.png) | [看](DarkApprovalPartialReasons.png) | [看](EnglishApprovalPartialReasons.png) | #163 |
+| 342 | 停不下來：出現「強制結束⋯」 | [看](ForceQuit.png) | [看](DarkForceQuit.png) | [看](EnglishForceQuit.png) | #170 |
+| 343 | 強制結束前先確認 | [看](ForceQuitAsk.png) | [看](DarkForceQuitAsk.png) | [看](EnglishForceQuitAsk.png) | #170 |
+| 344 | 強制結束：結果與不能用的情況 | [看](ForceQuitStates.png) | [看](DarkForceQuitStates.png) | [看](EnglishForceQuitStates.png) | #170 |
+| 352 | You Should Know 註記 | [看](Note.png) | [看](DarkNote.png) | [看](EnglishNote.png) | #174 |
+| 353 | You Should Know：同意、討論與各種狀態 | [看](NoteStates.png) | [看](DarkNoteStates.png) | [看](EnglishNoteStates.png) | #174 |
+
+### Ultracode、文中的選單與拷貝檔案
+
+| 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
+|---|---|---|---|---|---|
+| 358 | 推理強度下方的 Ultracode | [看](Ultracode.png) | [看](DarkUltracode.png) | [看](EnglishUltracode.png) | #101 |
+| 359 | Ultracode：各種狀態 | [看](UltracodeStates.png) | [看](DarkUltracodeStates.png) | [看](EnglishUltracodeStates.png) | #101 |
+| 360 | 文中的 / 選單 | [看](InlineMenu.png) | [看](DarkInlineMenu.png) | [看](EnglishInlineMenu.png) | #102 |
+| 361 | 文中的 $、參數與不能用的情況 | [看](InlineMenuStates.png) | [看](DarkInlineMenuStates.png) | [看](EnglishInlineMenuStates.png) | #102 |
+| 362 | 拷貝主機檔案的路徑與內容 | [看](FileCopy.png) | [看](DarkFileCopy.png) | [看](EnglishFileCopy.png) | #106 |
+| 363 | 不能拷貝內容的情況 | [看](FileCopyStates.png) | [看](DarkFileCopyStates.png) | [看](EnglishFileCopyStates.png) | #106 |
+
 ## 看圖時要注意
 
-- 7:取代[原本的「聊天」](../Chat.png);那一張沒有輸入框裡的設定,還有「主機」按鈕與 Workspace。
 - 113、114 不存在:「做完再送」已決定不做,編號不重用。
 - 128:終端機裡的文字大小項目畫成停用;以[檔案與終端機](../files-and-terminal/README.md)的 302 為準,在終端機時調整的是終端機的文字。
+- 103:推理強度選單少了 Ultracode,以 358、359 為準。
+- 344:不能用的情況裡,只有終端機的 Tab 與不支援的來源完全不顯示。
+- 352、353:卡片標題在中文介面也寫 You should know,和手機 App 相同。

@@ -1,6 +1,6 @@
 # Orca、ADE 與新增的定案畫面
 
-擁有者於 2026-12-29 確認定案。**還沒有規格**,之後另開;除了 338、339(#135),也還沒有票。**都還沒實作。**
+擁有者於 2026-12-29 確認定案。規格是 #150。票欄寫「—」的,到 #150 底下的票找。**都還沒實作。**
 
 - 來自拋棄式原型 [Purrdr 桌面版畫面原型](https://claude.ai/artifact/FmEmAzCKd8DYuzRJUFUk1a)(只有擁有者能打開)。編號和原型裡的相同。
 - 圖和 [`DESIGN.md`](../../../../DESIGN.md) 衝突時,以 `DESIGN.md` 為準。
@@ -15,6 +15,7 @@
 |---|---|---|
 | 聊天列表第二行 | 主機與來源標籤;只有一種來源時只寫主機 | 主機與 Workspace |
 | ADE 列右側 | 版本;沒配對寫「未配對」,沒安裝寫「未安裝」 | 「已連接」「還沒連接」 |
+| 停止其他來源的聊天 | 有背景工作,或主機說不出有沒有時先問 | 每次都問 |
 
 ## 畫面與票
 
@@ -88,7 +89,15 @@
 | 338 | 檔案視窗的「檔案」選單（macOS） | [看](FilesMenuBar.png) | [看](DarkFilesMenuBar.png) | [看](EnglishFilesMenuBar.png) | #135 |
 | 339 | 檔案視窗的「編輯」選單，與不能用的項目（macOS） | [看](FilesMenuBarStates.png) | [看](DarkFilesMenuBarStates.png) | [看](EnglishFilesMenuBarStates.png) | #135 |
 
+### 停止其他來源的聊天
+
+| 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
+|---|---|---|---|---|---|
+| 346 | 停止 Orca 的聊天：背景工作會一起停 | [看](OrcaStop.png) | [看](DarkOrcaStop.png) | [看](EnglishOrcaStop.png) | #152 |
+
 ## 看圖時要注意
 
 - 6:所有出現聊天列表的畫面都照這裡,不顯示 Workspace;Workspace 仍在聊天的標題列。
 - 311–325:多數要等主機或連線套件補上能力才做得出來,開規格時再確認。
+- 346:停止的各種結果見[聊天面板](../chat-panel/README.md)的 345。
+- 338、339:macOS 的選單列少了「前往」選單,以[檔案與終端機](../files-and-terminal/README.md)的 376 為準。

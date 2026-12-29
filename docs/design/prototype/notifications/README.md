@@ -1,8 +1,8 @@
 # 通知、系統匣與靜音的定案畫面
 
-擁有者於 2026-12-28 確認定案。規格是 #56,原型的票是 #58。
+擁有者於 2026-12-28 確認定案。規格是 #56,原型的票是 #58。圖於 2026-12-29 換成目前定案的版本,379 於同一天定案;其中 #164、#165、#167 的部分還沒實作。
 
-macOS 的圖已換成 macOS 27 的樣式,見 `DESIGN.md` 的「macOS 27 風格」。圓角與高度是估的,沒有在 macOS 27 實機比對過。Windows、Linux 只改了通知文字(「Claude Code 需要你」)。
+macOS 的圖是 macOS 27 的樣式,見 `DESIGN.md` 的「macOS 27 風格」。圓角與高度是估的,沒有在 macOS 27 實機比對過。
 
 - 來自拋棄式原型 [Purrdr 桌面版畫面原型](https://claude.ai/artifact/FmEmAzCKd8DYuzRJUFUk1a)(只有擁有者能打開)。編號和原型裡的相同。
 - 圖和 [`DESIGN.md`](../../../../DESIGN.md) 衝突時,以 `DESIGN.md` 為準;行為以 #56 為準。
@@ -23,15 +23,15 @@ macOS 的圖已換成 macOS 27 的樣式,見 `DESIGN.md` 的「macOS 27 風格�
 
 | 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
 |---|---|---|---|---|---|
-| 24 | 總開關關閉（預設） | [看](NotifOff.png) | [看](DarkNotifOff.png) | [看](EnglishNotifOff.png) | #59 |
-| 25 | 開啟後，實際視窗大小，內容往下捲 | [看](NotifOn.png) | [看](DarkNotifOn.png) | [看](EnglishNotifOn.png) | #59、#62、#65、#66 |
-| 26 | 通知被系統擋掉（macOS） | [看](NotifBlockedMac.png) | [看](DarkNotifBlockedMac.png) | [看](EnglishNotifBlockedMac.png) | #61 |
-| 27 | 通知被系統擋掉（Windows） | [看](NotifBlockedWin.png) | [看](DarkNotifBlockedWin.png) | [看](EnglishNotifBlockedWin.png) | #61 |
-| 28 | 查不到有沒有被擋，固定顯示說明（Linux） | [看](NotifUnknown.png) | [看](DarkNotifUnknown.png) | [看](EnglishNotifUnknown.png) | #61 |
-| 29 | 沒有系統匣（Linux） | [看](NotifNoTray.png) | [看](DarkNotifNoTray.png) | [看](EnglishNotifNoTray.png) | #61、#66、#68、#69 |
-| 30 | 整頁內容（macOS） | [看](NotifFullMac.png) | [看](DarkNotifFullMac.png) | [看](EnglishNotifFullMac.png) | #59、#62、#65、#66、#67、#69 |
-| 31 | 整頁內容（Windows） | [看](NotifFullWin.png) | [看](DarkNotifFullWin.png) | [看](EnglishNotifFullWin.png) | #59、#62、#65、#66、#69 |
-| 32 | 整頁內容（Linux，沒有系統匣、通知不支援聲音） | [看](NotifFullLinux.png) | [看](DarkNotifFullLinux.png) | [看](EnglishNotifFullLinux.png) | #59、#61、#62、#65、#66、#68、#69 |
+| 24 | 總開關關閉（預設） | [看](NotifOff.png) | [看](DarkNotifOff.png) | [看](EnglishNotifOff.png) | #59、#164、#167 |
+| 25 | 開啟後，實際視窗大小，內容往下捲 | [看](NotifOn.png) | [看](DarkNotifOn.png) | [看](EnglishNotifOn.png) | #59、#62、#65、#66、#164、#165、#167 |
+| 26 | 通知被系統擋掉（macOS） | [看](NotifBlockedMac.png) | [看](DarkNotifBlockedMac.png) | [看](EnglishNotifBlockedMac.png) | #61、#164、#167 |
+| 27 | 通知被系統擋掉（Windows） | [看](NotifBlockedWin.png) | [看](DarkNotifBlockedWin.png) | [看](EnglishNotifBlockedWin.png) | #61、#164、#167 |
+| 28 | 查不到有沒有被擋，固定顯示說明（Linux） | [看](NotifUnknown.png) | [看](DarkNotifUnknown.png) | [看](EnglishNotifUnknown.png) | #61、#164、#167 |
+| 29 | 沒有系統匣（Linux） | [看](NotifNoTray.png) | [看](DarkNotifNoTray.png) | [看](EnglishNotifNoTray.png) | #61、#66、#68、#69、#167 |
+| 30 | 整頁內容（macOS） | [看](NotifFullMac.png) | [看](DarkNotifFullMac.png) | [看](EnglishNotifFullMac.png) | #59、#62、#65、#66、#67、#69、#164、#165、#167 |
+| 31 | 整頁內容（Windows） | [看](NotifFullWin.png) | [看](DarkNotifFullWin.png) | [看](EnglishNotifFullWin.png) | #59、#62、#65、#66、#69、#164、#165、#167 |
+| 32 | 整頁內容（Linux，沒有系統匣、通知不支援聲音） | [看](NotifFullLinux.png) | [看](DarkNotifFullLinux.png) | [看](EnglishNotifFullLinux.png) | #59、#61、#62、#65、#66、#68、#69、#164、#165、#167 |
 
 ### 系統匣
 
@@ -63,12 +63,20 @@ macOS 的圖已換成 macOS 27 的樣式,見 `DESIGN.md` 的「macOS 27 風格�
 
 | 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
 |---|---|---|---|---|---|
-| 44 | macOS | [看](ToastMac.png) | [看](DarkToastMac.png) | [看](EnglishToastMac.png) | #59、#62、#65；離線與恢復 #63 |
-| 45 | Windows | [看](ToastWin.png) | [看](DarkToastWin.png) | [看](EnglishToastWin.png) | #59、#62、#65；離線與恢復 #63 |
-| 46 | Linux | [看](ToastLinux.png) | [看](DarkToastLinux.png) | [看](EnglishToastLinux.png) | #59、#62、#65；離線與恢復 #63 |
+| 44 | macOS | [看](ToastMac.png) | [看](DarkToastMac.png) | [看](EnglishToastMac.png) | #59、#62、#65；離線與恢復 #63；仍在等你與測試 #164、主機服務有新版 #165、方案用量 #167 |
+| 45 | Windows | [看](ToastWin.png) | [看](DarkToastWin.png) | [看](EnglishToastWin.png) | #59、#62、#65；離線與恢復 #63；仍在等你與測試 #164、主機服務有新版 #165、方案用量 #167 |
+| 46 | Linux | [看](ToastLinux.png) | [看](DarkToastLinux.png) | [看](EnglishToastLinux.png) | #59、#62、#65；離線與恢復 #63；仍在等你與測試 #164、主機服務有新版 #165、方案用量 #167 |
+
+### 更新失敗、方案用量與主機太舊
+
+| 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
+|---|---|---|---|---|---|
+| 379 | 通知補充：更新失敗、95% 與主機太舊 | [看](NotifMore.png) | [看](DarkNotifMore.png) | [看](EnglishNotifMore.png) | #164、#165、#167 |
 
 - 「通知」分頁裡的「主機離線與恢復」屬於 #63。
 - #60(通知不重複、不過時)沒有自己的畫面。
+- 24–32、44–46 裡的「仍在等你」與「傳送測試通知」是 #164,「主機服務有新版」是 #165,「方案用量快用完」是 #167。
+- 24–32 沒有「Cloudflare 權杖快到期」(#146),這個開關畫在[中繼](../offline-and-relay/README.md)的 378。
 
 ## 三個系統的差異
 
