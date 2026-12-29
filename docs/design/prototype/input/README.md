@@ -25,7 +25,7 @@
 
 | 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
 |---|---|---|---|---|---|
-| 7 | 對話 | [看](Chat.png) | [看](DarkChat.png) | — | #101 |
+| 7 | 對話 | [看](Chat.png) | [看](DarkChat.png) | [看](EnglishChat.png) | #101 |
 
 ### 附件
 
@@ -95,12 +95,12 @@
 |---|---|---|---|---|---|
 | 128 | 尋找、文字大小與聊天選單（macOS） | [看](InputMenusMac.png) | [看](DarkInputMenusMac.png) | [看](EnglishInputMenusMac.png) | #110 |
 | 129 | 尋找與文字大小（Windows） | [看](InputMenuWin.png) | [看](DarkInputMenuWin.png) | [看](EnglishInputMenuWin.png) | #110 |
-| 130 | 尋找與文字大小（Linux） | [看](InputMenuLinux.png) | — | — | #110 |
+| 130 | 尋找與文字大小（Linux） | [看](InputMenuLinux.png) | [看](DarkInputMenuLinux.png) | [看](EnglishInputMenuLinux.png) | #110 |
 | 131 | 放大對話文字 | [看](TextSize.png) | [看](DarkTextSize.png) | [看](EnglishTextSize.png) | #111 |
 | 132 | 只用鍵盤：焦點 | [看](InputFocus.png) | [看](DarkInputFocus.png) | [看](EnglishInputFocus.png) | #98 |
 | 133 | 唯讀裝置 | [看](InputReadOnly.png) | [看](DarkInputReadOnly.png) | [看](EnglishInputReadOnly.png) | #98 |
 | 134 | 窄視窗 | [看](InputNarrow.png) | [看](DarkInputNarrow.png) | [看](EnglishInputNarrow.png) | #98 |
-| 135 | 輸入列（Windows、Linux） | [看](AttachWin.png) | [看](DarkAttachWin.png) | — | #98 |
+| 135 | 輸入列（Windows、Linux） | [看](AttachWin.png) | [看](DarkAttachWin.png) | [看](EnglishAttachWin.png) | #98 |
 
 ## 看圖時要注意
 

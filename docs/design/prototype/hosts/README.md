@@ -24,7 +24,7 @@
 
 | 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
 |---|---|---|---|---|---|
-| 20 | 關於 Purrdr：從 Purrdr 選單打開 | [看](SettingsAbout.png) | — | — | #130 |
+| 20 | 關於 Purrdr：從 Purrdr 選單打開 | [看](SettingsAbout.png) | [看](DarkSettingsAbout.png) | [看](EnglishSettingsAbout.png) | #130 |
 
 ### 單台主機與圖示
 
@@ -115,11 +115,11 @@
 
 | 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
 |---|---|---|---|---|---|
-| 235 | 單台主機的頁面（Windows、Linux） | [看](HostWin.png) | [看](DarkHostWin.png) | — | #122 |
-| 236 | 這台電腦：安裝指令（Windows） | [看](HostInstallHereWin.png) | [看](DarkHostInstallHereWin.png) | — | #124 |
-| 237 | 這台電腦：安裝指令（Linux） | [看](HostInstallHereLinux.png) | — | — | #124 |
-| 238 | 核准新裝置的系統通知（Windows、Linux） | [看](ApproveDeviceNotifWin.png) | [看](DarkApproveDeviceNotifWin.png) | — | #127 |
-| 239 | 設定「用量」（Windows、Linux） | [看](UsageWin.png) | [看](DarkUsageWin.png) | — | #130、#131 |
+| 235 | 單台主機的頁面（Windows、Linux） | [看](HostWin.png) | [看](DarkHostWin.png) | [看](EnglishHostWin.png) | #122 |
+| 236 | 這台電腦：安裝指令（Windows） | [看](HostInstallHereWin.png) | [看](DarkHostInstallHereWin.png) | [看](EnglishHostInstallHereWin.png) | #124 |
+| 237 | 這台電腦：安裝指令（Linux） | [看](HostInstallHereLinux.png) | [看](DarkHostInstallHereLinux.png) | [看](EnglishHostInstallHereLinux.png) | #124 |
+| 238 | 核准新裝置的系統通知（Windows、Linux） | [看](ApproveDeviceNotifWin.png) | [看](DarkApproveDeviceNotifWin.png) | [看](EnglishApproveDeviceNotifWin.png) | #127 |
+| 239 | 設定「用量」（Windows、Linux） | [看](UsageWin.png) | [看](DarkUsageWin.png) | [看](EnglishUsageWin.png) | #130、#131 |
 
 ## 看圖時要注意
 

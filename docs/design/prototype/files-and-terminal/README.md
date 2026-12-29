@@ -90,10 +90,10 @@
 
 | 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
 |---|---|---|---|---|---|
-| 303 | 檔案視窗與右鍵選單（Windows） | [看](FilesWindowWin.png) | [看](DarkFilesWindowWin.png) | — | #135 |
-| 304 | 檔案視窗（Linux） | [看](FilesWindowLinux.png) | — | — | #135 |
-| 305 | 編輯文字檔：未儲存的標示（Windows、Linux） | [看](TextEditorWin.png) | [看](DarkTextEditorWin.png) | — | #138 |
-| 306 | 終端機文字大小的快速鍵（Windows、Linux） | [看](TerminalTextWin.png) | [看](DarkTerminalTextWin.png) | — | #140 |
+| 303 | 檔案視窗與右鍵選單（Windows） | [看](FilesWindowWin.png) | [看](DarkFilesWindowWin.png) | [看](EnglishFilesWindowWin.png) | #135 |
+| 304 | 檔案視窗（Linux） | [看](FilesWindowLinux.png) | [看](DarkFilesWindowLinux.png) | [看](EnglishFilesWindowLinux.png) | #135 |
+| 305 | 編輯文字檔：未儲存的標示（Windows、Linux） | [看](TextEditorWin.png) | [看](DarkTextEditorWin.png) | [看](EnglishTextEditorWin.png) | #138 |
+| 306 | 終端機文字大小的快速鍵（Windows、Linux） | [看](TerminalTextWin.png) | [看](DarkTerminalTextWin.png) | [看](EnglishTerminalTextWin.png) | #140 |
 
 ## 看圖時要注意
 

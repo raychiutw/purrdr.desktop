@@ -63,9 +63,9 @@
 | 189 | 變更與差異：各種狀態 | [看](ChangeStates.png) | [看](DarkChangeStates.png) | [看](EnglishChangeStates.png) | #118、#119 |
 | 190 | 只用鍵盤：差異裡的焦點 | [看](PanelFocus.png) | [看](DarkPanelFocus.png) | [看](EnglishPanelFocus.png) | #114、#118、#119 |
 | 191 | 唯讀裝置：只能看 | [看](PanelReadOnly.png) | [看](DarkPanelReadOnly.png) | [看](EnglishPanelReadOnly.png) | #116、#119 |
-| 192 | 聊天面板（Windows） | [看](PanelWin.png) | [看](DarkPanelWin.png) | — | #114 |
-| 193 | 聊天面板（Linux） | [看](PanelLinux.png) | — | — | #114 |
-| 194 | 改過的檔案與差異（Windows） | [看](DiffWin.png) | [看](DarkDiffWin.png) | — | #118 |
+| 192 | 聊天面板（Windows） | [看](PanelWin.png) | [看](DarkPanelWin.png) | [看](EnglishPanelWin.png) | #114 |
+| 193 | 聊天面板（Linux） | [看](PanelLinux.png) | [看](DarkPanelLinux.png) | [看](EnglishPanelLinux.png) | #114 |
+| 194 | 改過的檔案與差異（Windows） | [看](DiffWin.png) | [看](DarkDiffWin.png) | [看](EnglishDiffWin.png) | #118 |
 
 ## 看圖時要注意
 

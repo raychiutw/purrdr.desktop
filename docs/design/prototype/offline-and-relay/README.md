@@ -84,10 +84,10 @@
 
 | 編號 | 畫面 | 淺色 | 深色 | 英文 | 票 |
 |---|---|---|---|---|---|
-| 267 | 「輔助說明」的匯出診斷記錄（Windows、Linux） | [看](HelpExportWin.png) | [看](DarkHelpExportWin.png) | — | #145 |
-| 268 | 匯出診斷記錄（Windows、Linux） | [看](DiagnosticExportWin.png) | — | — | #145 |
-| 269 | 設定中繼：權杖存放的地方（Windows） | [看](RelaySetupWin.png) | [看](DarkRelaySetupWin.png) | — | #146 |
-| 270 | 設定中繼：權杖存放的地方（Linux） | [看](RelaySetupLinux.png) | — | — | #146 |
+| 267 | 「輔助說明」的匯出診斷記錄（Windows、Linux） | [看](HelpExportWin.png) | [看](DarkHelpExportWin.png) | [看](EnglishHelpExportWin.png) | #145 |
+| 268 | 匯出診斷記錄（Windows、Linux） | [看](DiagnosticExportWin.png) | [看](DarkDiagnosticExportWin.png) | [看](EnglishDiagnosticExportWin.png) | #145 |
+| 269 | 設定中繼：權杖存放的地方（Windows） | [看](RelaySetupWin.png) | [看](DarkRelaySetupWin.png) | [看](EnglishRelaySetupWin.png) | #146 |
+| 270 | 設定中繼：權杖存放的地方（Linux） | [看](RelaySetupLinux.png) | [看](DarkRelaySetupLinux.png) | [看](EnglishRelaySetupLinux.png) | #146 |
 
 ## 看圖時要注意
 
