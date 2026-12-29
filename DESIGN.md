@@ -6,7 +6,7 @@
 
 這份文件寫的是程式現在的樣子,還沒實作的會註明由哪一張票完成:
 
-- [新版提示、新增聊天與列表管理](docs/design/prototype/updates-and-chats/README.md):#82、#85–#93、#173、#175
+- [新版提示、新增聊天與列表管理](docs/design/prototype/updates-and-chats/README.md):#82、#85–#92、#173、#175
 - [輸入與對話內容](docs/design/prototype/input/README.md):#99–#111、#163、#170、#174
 - [聊天面板與 Git 變更](docs/design/prototype/chat-panel/README.md):#114–#119
 - [主機管理、核准新裝置與用量](docs/design/prototype/hosts/README.md):#122–#131
@@ -288,6 +288,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 | 新增主機 | Shift+Cmd+N | Ctrl+Shift+N | |
 | 搜尋聊天 | Cmd+F | Ctrl+Shift+F | |
 | 下一個、上一個聊天 | Control-Tab、Control-Shift-Tab | 相同 | |
+| 下一個需要你的聊天 | Shift+Cmd+J | Ctrl+Shift+J | |
 | 切換對話與終端機 | Ctrl+Cmd+T | Ctrl+Shift+T | |
 | 在終端機拷貝、貼上 | Cmd+C、Cmd+V | Ctrl+Shift+C、Ctrl+Shift+V | |
 | 在終端機往上、往下看一頁 | Shift+Page Up、Shift+Page Down | 相同 | |
@@ -302,7 +303,8 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 「編輯」選單:復原、重做、剪下、拷貝、貼上、全選,作用在有鍵盤焦點的輸入框、對話或終端機;終端機只有拷貝與貼上。不能用的停用。
 - 「輔助說明」選單:使用說明(README)、回報問題(GitHub 的 issues);Windows、Linux 多一項「檢查更新」,macOS 的在 Purrdr 選單。只有 macOS 有「編輯」選單。
 - macOS 的「顯示方式」選單:側邊欄、顯示主機、排序方式、全螢幕。Windows、Linux 的「排序方式」「顯示主機」在選單鈕裡。還沒有主機時停用。
-- 「聊天」選單:搜尋、下一個、上一個、顯示終端機或對話、釘選或取消釘選、靜音或取消靜音、標成未讀。
+- 「聊天」選單:搜尋、下一個、上一個、[下一個需要你的](docs/design/prototype/updates-and-chats/NextNeedsYou.png)、顯示終端機或對話、釘選或取消釘選、靜音或取消靜音、標成未讀。
+- 「下一個需要你的聊天」照列表的順序(釘選的在前)往下找,到最後回到第一個;篩選主機與搜尋不影響。打開後焦點在輸入框。沒有需要你的聊天時停用。
 - 在終端機時,其餘的 Ctrl、Alt 組合鍵、Tab 與功能鍵(包括 F11)都送到主機;上表的快速鍵仍由 Purrdr 處理。
 - Cmd+N 留給日後的「新增聊天」,不拿來做別的事。
 

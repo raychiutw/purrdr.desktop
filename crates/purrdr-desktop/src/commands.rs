@@ -22,6 +22,7 @@ actions!(
         MarkUnread,
         Minimize,
         NextChat,
+        NextNeedingYou,
         OpenAbout,
         OpenHelp,
         OpenHosts,
@@ -156,6 +157,7 @@ pub enum InFront {
 #[derive(Clone, Copy, PartialEq)]
 pub struct Chats {
     pub any: bool,
+    pub any_needs_you: bool,
     pub selected: bool,
     pub selected_is_pinned: bool,
     pub selected_is_muted: bool,
@@ -192,6 +194,7 @@ impl Chats {
         let selected = state.selected_chat();
         Self {
             any: state.has_chats(),
+            any_needs_you: state.next_needing_you().is_some(),
             selected: selected.is_some(),
             selected_is_pinned: selected.is_some_and(|chat| state.is_pinned(&chat.key)),
             selected_is_muted: selected.is_some_and(|chat| state.is_muted(&chat.key)),
@@ -492,14 +495,14 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: |_| Text::ShowHost,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::View, 1).in_window(1, 3),
+        place: Place::new(TopMenu::View, 1).in_window(1, 4),
         can_use: Now::has_hosts,
         does: Does::Arrange(Arrangement::hosts),
     },
     Command {
         name: |_| Text::SortBy,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::View, 1).in_window(1, 2),
+        place: Place::new(TopMenu::View, 1).in_window(1, 3),
         can_use: Now::has_hosts,
         does: Does::Arrange(Arrangement::sorts),
     },
@@ -532,9 +535,16 @@ pub static COMMANDS: &[Command] = &[
         does: run::<PreviousChat>(|cx| app::step_chat(Step::Previous, cx)),
     },
     Command {
+        name: |_| Text::NextNeedingYou,
+        keys: Keys::new(&["shift-cmd-j"], &["ctrl-shift-j"]),
+        place: Place::new(TopMenu::Chat, 1).in_window(1, 1),
+        can_use: |now| now.in_main() && now.chats.any_needs_you,
+        does: run::<NextNeedingYou>(app::open_next_needing_you),
+    },
+    Command {
         name: |now| now.chats.terminal(),
         keys: Keys::new(&["ctrl-cmd-t"], &["ctrl-shift-t"]),
-        place: Place::new(TopMenu::Chat, 2).in_window(1, 1),
+        place: Place::new(TopMenu::Chat, 2).in_window(1, 2),
         can_use: |now| now.in_main() && now.chats.in_terminal.is_some(),
         does: run::<ToggleTerminal>(|cx| app::in_main(cx, |_, cx| app::toggle_terminal(cx))),
     },

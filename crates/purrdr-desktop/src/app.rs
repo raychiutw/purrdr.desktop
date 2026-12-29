@@ -652,6 +652,10 @@ pub fn step_chat(step: Step, cx: &mut App) {
     in_main(cx, move |_, cx| apply(Action::StepChat(step), cx));
 }
 
+pub fn open_next_needing_you(cx: &mut App) {
+    open_to_write(Action::OpenNextNeedingYou, cx);
+}
+
 pub fn toggle_pin(cx: &mut App) {
     on_selected_chat(Action::TogglePin, cx);
 }

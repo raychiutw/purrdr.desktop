@@ -13,9 +13,11 @@ use purrdr_desktop_testing::FakeChat;
 use support::{Screen, add_host, strike};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
+const COMPOSER: &str = "Message Claude Code";
 
 const NO_CHATS: Chats = Chats {
     any: false,
+    any_needs_you: false,
     selected: false,
     selected_is_pinned: false,
     selected_is_muted: false,
@@ -25,6 +27,7 @@ const NO_CHATS: Chats = Chats {
 
 const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
     any: true,
+    any_needs_you: true,
     selected: true,
     selected_is_pinned: true,
     selected_is_muted: true,
@@ -60,6 +63,7 @@ const MAC_KEYS: &[&str] = &[
     "cmd-h: HidePurrdr",
     "cmd-m: Minimize",
     "cmd-q: Quit",
+    "cmd-shift-j: NextNeedingYou",
     "cmd-shift-n: AddHost",
     "cmd-v: PasteText in Terminal",
     "cmd-w: CloseWindow",
@@ -71,6 +75,7 @@ const OTHER_KEYS: &[&str] = &[
     "ctrl-shift-b: ToggleSidebar",
     "ctrl-shift-c: CopyText in Terminal",
     "ctrl-shift-f: SearchChats",
+    "ctrl-shift-j: NextNeedingYou",
     "ctrl-shift-n: AddHost",
     "ctrl-shift-q: Quit",
     "ctrl-shift-t: ToggleTerminal",
@@ -302,6 +307,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
     let in_chats = [
         "Next Chat",
         "Previous Chat",
+        "Next Chat That Needs You",
         "Show Terminal",
         "Pin Chat",
         "Mute Chat",
@@ -326,6 +332,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Search Chats",
             "Next Chat",
             "Previous Chat",
+            "Next Chat That Needs You",
             "Show Conversation",
             "Unpin Chat",
             "Unmute Chat",
@@ -343,6 +350,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Enter Full Screen",
             "Next Chat",
             "Previous Chat",
+            "Next Chat That Needs You",
             "Show Conversation",
             "Unpin Chat",
             "Unmute Chat",
@@ -390,6 +398,7 @@ fn the_window_menu_knows_what_can_be_done() {
             "Add Host… = purrdr::AddHost",
             "-",
             "Search Chats = purrdr::SearchChats off",
+            "Next Chat That Needs You = purrdr::NextNeedingYou off",
             "Show Terminal = purrdr::ToggleTerminal off",
             "Sort By > off",
             "Show Host > off",
@@ -411,9 +420,10 @@ fn the_window_menu_knows_what_can_be_done() {
         ]
     );
     assert_eq!(
-        shown(PINNED_AND_MUTED_IN_TERMINAL)[2..10],
+        shown(PINNED_AND_MUTED_IN_TERMINAL)[2..11],
         [
             "Search Chats = purrdr::SearchChats",
+            "Next Chat That Needs You = purrdr::NextNeedingYou",
             "Show Conversation = purrdr::ToggleTerminal",
             "Sort By > off",
             "Show Host > off",
@@ -556,6 +566,7 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "-",
             "Next Chat = purrdr::NextChat",
             "Previous Chat = purrdr::PreviousChat",
+            "Next Chat That Needs You = purrdr::NextNeedingYou off",
             "-",
             "Show Terminal = purrdr::ToggleTerminal",
             "-",
@@ -585,6 +596,7 @@ fn the_window_menu_offers_what_can_be_done_now(cx: &mut TestAppContext) {
     let shown = [
         ("Add Host…", true),
         ("Search Chats", false),
+        ("Next Chat That Needs You", false),
         ("Show Terminal", false),
         ("Sort By", false),
         ("Show Host", false),
@@ -682,4 +694,29 @@ fn the_open_chat_can_be_marked_unread_from_the_menu(cx: &mut TestAppContext) {
     assert!(shown.contains(&"Mark as Unread = purrdr::MarkUnread off".to_owned()));
     screen.click_label(main, UNREAD);
     assert!(screen.shows(main, CHAT));
+}
+
+fn opens_what_needs_you_with(keys: &str, system: System, cx: &mut TestAppContext) {
+    let mut screen = with_a_chat(system, cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    let waiting = |tab, name| FakeChat::new(tab, name).status("blocked");
+    host.shows([waiting("t2", "Invoices"), waiting("t3", "Deploy")]);
+    screen.settle();
+    for opened in ["Invoices", "Deploy", "Invoices"] {
+        screen.press(keys);
+        assert_eq!(screen.find(main, "chat-title").label(), Some(opened));
+        assert_eq!(screen.look_up(COMPOSER).focused(), Some(true));
+        screen.click(main, "search-chats");
+    }
+}
+
+#[gpui_kit::test]
+fn a_mac_opens_the_next_chat_that_needs_you_with_its_keys(cx: &mut TestAppContext) {
+    opens_what_needs_you_with("shift-cmd-j", System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn other_systems_open_the_next_chat_that_needs_you_with_theirs(cx: &mut TestAppContext) {
+    opens_what_needs_you_with("ctrl-shift-j", System::Linux, cx);
 }

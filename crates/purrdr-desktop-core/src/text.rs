@@ -1331,6 +1331,10 @@ texts! {
         en: "Previous Chat",
         zh_hant: "上一個聊天",
     }
+    NextNeedingYou {
+        en: "Next Chat That Needs You",
+        zh_hant: "下一個需要你的聊天",
+    }
     PinChat {
         en: "Pin Chat",
         zh_hant: "釘選聊天",

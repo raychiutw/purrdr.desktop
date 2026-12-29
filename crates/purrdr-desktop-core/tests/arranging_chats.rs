@@ -206,3 +206,35 @@ fn the_keyboard_follows_the_order_that_is_shown() {
         assert_eq!(running.opened(), Some(opened));
     }
 }
+
+#[test]
+fn chats_that_need_you_are_opened_in_turn_in_the_order_shown() {
+    let mut running = two_hosts();
+    let office = running.state().hosts[1].id.clone();
+    running.apply(Action::TogglePin(running.key("deploy")));
+    running.apply(Action::ShowHost(Some(running.state().hosts[0].id.clone())));
+    for opened in ["deploy", "Audit", "deploy"] {
+        running.apply(Action::OpenNextNeedingYou);
+        assert_eq!(running.opened(), Some(opened));
+    }
+    running.apply(Action::ShowHost(Some(office)));
+    running.apply(Action::OpenChat(running.key("Tab 2")));
+    running.apply(Action::OpenNextNeedingYou);
+    assert_eq!(running.opened(), Some("deploy"));
+    running.apply(Action::SearchChats(Typed::new("silent")));
+    running.apply(Action::OpenNextNeedingYou);
+    assert_eq!(running.opened(), Some("Audit"));
+}
+
+#[test]
+fn nothing_opens_when_no_chat_needs_you() {
+    let mut running = Running::with_a_host();
+    running
+        .computer
+        .host
+        .shows([FakeChat::new("t1", "Release").status("working")]);
+    running.settle();
+    assert!(running.state().next_needing_you().is_none());
+    running.apply(Action::OpenNextNeedingYou);
+    assert_eq!(running.opened(), None);
+}

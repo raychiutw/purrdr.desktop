@@ -104,6 +104,7 @@ pub enum Action {
     OpenSelectedChat,
     MoveSelection(Step),
     StepChat(Step),
+    OpenNextNeedingYou,
     DismissLeftOnHost,
     DismissSettingsTrouble,
     LoadOlderMessages,
@@ -214,8 +215,11 @@ impl State {
         if self.is_searching() {
             return Vec::new();
         }
-        let pins = self.pinned.iter();
-        pins.filter_map(|key| self.chat(key)).collect()
+        self.pins().collect()
+    }
+
+    fn pins(&self) -> impl Iterator<Item = &Chat> {
+        self.pinned.iter().filter_map(|key| self.chat(key))
     }
 
     pub(crate) fn chats(&self) -> &[Chat] {
@@ -227,6 +231,15 @@ impl State {
         chats
             .filter(|chat| chat.status == ChatStatus::NeedsYou)
             .collect()
+    }
+
+    pub fn next_needing_you(&self) -> Option<&Chat> {
+        let others = self.chats.iter().filter(|chat| !self.is_pinned(&chat.key));
+        let all: Vec<_> = self.pins().chain(others).collect();
+        let here = all.iter().position(|chat| self.is_selected(&chat.key));
+        let (before, after) = all.split_at(here.map_or(0, |here| here + 1));
+        let mut from_here = after.iter().chain(before).copied();
+        from_here.find(|chat| chat.status == ChatStatus::NeedsYou)
     }
 
     pub fn has_chats(&self) -> bool {
@@ -742,6 +755,11 @@ impl Desktop {
             Action::StepChat(step) => {
                 if let Some(chat) = self.next_chat(step, true) {
                     self.open_chat(chat);
+                }
+            }
+            Action::OpenNextNeedingYou => {
+                if let Some(chat) = self.state.next_needing_you() {
+                    self.open_chat(chat.key.clone());
                 }
             }
             Action::LeaveAt(chat, place) => {
