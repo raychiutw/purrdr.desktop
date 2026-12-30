@@ -4,6 +4,7 @@ mod cloudflare;
 mod computer;
 mod conversation;
 mod direct;
+mod elsewhere;
 mod files;
 mod github;
 mod host;
@@ -27,6 +28,7 @@ pub use cloudflare::{CLOUDFLARE_TOKEN, FakeCloudflare, PERSONAL};
 pub use computer::{Computer, Timers};
 pub use conversation::FakeMessage;
 pub use direct::HostHere;
+pub use elsewhere::{FakeOtherChat, FakeSource};
 pub use files::FakeFiles;
 pub use github::{FakeGitHub, FakeRelease};
 pub use host::{APP_KEY, FakeChat, FakeHost, Herdr, PAIRING_KEY, Relay, Reply, TOKEN};
@@ -39,13 +41,14 @@ pub use purrdr_relay_client::test_support::DialError;
 pub use purrdr_relay_client::{Error, ThisComputer};
 pub use purrdr_relay_wire::pairing_wire::FailureReason;
 pub use requests::{
-    FakeReply, FakeRequests, REQUEST_FEATURES, approval, questions, screen_approval,
+    FakeReply, FakeRequests, REQUEST_FEATURES, approval, asked_elsewhere, questions,
+    screen_approval,
 };
 pub use secrets::MemorySecrets;
 pub use service_setup::{Installing, Removing, ServiceSetup};
 pub use ssh::{HostKey, HostsOverSsh, SIGN_IN_PAGE};
 pub use terminal::FakeTerminal;
-pub use upkeep::FakeUpkeep;
+pub use upkeep::{FakeTool, FakeUpkeep};
 pub use usage::{FakePlan, FakeUsage};
 pub use workspaces::{
     FakeSession, FakeUpload, claude_controls, claude_offers, command, git_refused, herdr_error,

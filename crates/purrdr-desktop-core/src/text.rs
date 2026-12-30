@@ -2787,9 +2787,9 @@ texts! {
         en: "Host Service",
         zh_hant: "主機服務",
     }
-    HerdrOnTheHost {
-        en: "herdr",
-        zh_hant: "herdr 的狀態",
+    Tools {
+        en: "ADE",
+        zh_hant: "ADE",
     }
     LastTimeItWas {
         en: "Was {name}",
@@ -3073,7 +3073,7 @@ texts! {
     }
     HerdrNotInstalled {
         en: "Not installed",
-        zh_hant: "沒有安裝",
+        zh_hant: "未安裝",
     }
     HerdrDoesNotRun {
         en: "Not running",
@@ -7402,6 +7402,338 @@ texts! {
     DefaultTextSize {
         en: "Default Size",
         zh_hant: "預設大小",
+    }
+    NoChatsAnywhereYet {
+        en: "No chats yet. Start an agent on the host, and it will appear here.",
+        zh_hant: "還沒有聊天。在主機上開始一個 Agent，就會出現在這裡。",
+    }
+    NameHasNoWorkingTool {
+        en: "No working tool on {name}",
+        zh_hant: "{name} 沒有能用的工具",
+    }
+    NoWorkingToolHelp {
+        en: "Open one of your tools on the host, and your chats will appear here.",
+        zh_hant: "在主機上打開其中一個工具，聊天就會出現在這裡。",
+    }
+    SourceNotRunning {
+        en: "{name} isn't running. Open it on the host to get new messages.",
+        zh_hant: "{name} 沒在執行。在主機上打開 {name}，就會繼續收到新訊息。",
+    }
+    SourceNeedsPairing {
+        en: "{name} needs to be paired again on the host before new messages can arrive.",
+        zh_hant: "{name} 需要重新配對。在主機上重新配對後，就會繼續收到新訊息。",
+    }
+    SourceTooOld {
+        en: "{name} is too old. Update it on the host to get new messages.",
+        zh_hant: "{name} 的版本太舊。在主機上更新 {name}，就會繼續收到新訊息。",
+    }
+    SourceUnclear {
+        en: "Can't tell whether {name} is working. This chat may be out of date.",
+        zh_hant: "無法確認 {name} 的狀態，這個聊天可能不是最新的。",
+    }
+    ReadOnlyInSource {
+        en: "What's said in this chat can only be read in {name}.",
+        zh_hant: "這個聊天的內容只能在 {name} 裡看。",
+    }
+    SourceToSend {
+        en: "{name} isn't running. Open it on the host to keep chatting.",
+        zh_hant: "{name} 沒在執行。在主機上打開 {name}，就能繼續傳送。",
+    }
+    PairSourceToSend {
+        en: "Pair {name} again on the host to keep chatting.",
+        zh_hant: "在主機上重新配對 {name}，就能繼續傳送。",
+    }
+    UpdateSourceToSend {
+        en: "Update {name} on the host to keep chatting.",
+        zh_hant: "在主機上更新 {name}，就能繼續傳送。",
+    }
+    SourceUnclearToSend {
+        en: "Can't send right now because {name}'s status is unknown.",
+        zh_hant: "無法確認 {name} 的狀態，暫時不能傳送。",
+    }
+    NotOfferedToSend {
+        en: "This chat doesn't take messages from here.",
+        zh_hant: "這個聊天不能從這裡傳訊息。",
+    }
+    NotSentSource {
+        en: "Not sent. The tool this chat runs in isn't available on the host.",
+        zh_hant: "沒有送出。主機上執行這個聊天的工具目前不能用。",
+    }
+    SourceToAnswer {
+        en: "You can answer once {name} is working on the host again.",
+        zh_hant: "主機上的 {name} 恢復後，就能在這裡回答。",
+    }
+    NotTakenStaysHere {
+        en: "What you wrote is still in the message field.",
+        zh_hant: "寫好的內容還在輸入框。",
+    }
+    GroupSeesThis {
+        en: "Everyone in {name} will see this",
+        zh_hant: "「{name}」整個群組都看得到",
+    }
+    AskToStopAgent {
+        en: "Stop {name}?",
+        zh_hant: "要停止 {name} 嗎？",
+    }
+    StoppingEndsMore {
+        en: "This chat was started in {name}. Any background work stops too. Files that were already changed are kept.",
+        zh_hant: "這個聊天是從 {name} 開的。如果有背景工作，也會一起停止。已經改過的檔案會留著。",
+    }
+    StoppingWithBackground {
+        en: "Stopping… Background work stops too.",
+        zh_hant: "正在停止… 背景工作也會一起停下。",
+    }
+    OnlyInSource {
+        en: "This can only be answered in {name}.",
+        zh_hant: "這個只能在 {name} 回答。",
+    }
+    WaitingInSource {
+        en: "The agent is waiting for you. Answer it in {name} on the host.",
+        zh_hant: "Agent 在等你。請在主機上打開 {name} 回答。",
+    }
+    AnswerHandedOver {
+        en: "{name} took your answer. The agent hasn't reacted yet.",
+        zh_hant: "{name} 已經收下你的回答，還沒看到 Agent 繼續。",
+    }
+    UnconfirmedInSource {
+        en: "Purrdr can't tell whether your answer arrived. Check in {name}. It won't be sent again.",
+        zh_hant: "無法確認你的回答有沒有送到。請到 {name} 看，Purrdr 不會再送一次。",
+    }
+    TooLateInSource {
+        en: "The agent stopped waiting for an answer. Check in {name}.",
+        zh_hant: "等太久了，Agent 不再等這個回答。請到 {name} 看。",
+    }
+    MoreChoicesInSource {
+        en: "There are more choices in {name}.",
+        zh_hant: "{name} 裡還有其他選擇。",
+    }
+    ShortenedInSource {
+        en: "The host only sent part of this, so you can't allow it here. See all of it in {name} before you decide.",
+        zh_hant: "主機只傳來一部分內容，所以不能在這裡允許。請到 {name} 看完整內容，再決定要不要允許。",
+    }
+    ThisIsRemembered {
+        en: "This choice is remembered, so you won't be asked again.",
+        zh_hant: "這個選擇會被記住，之後不再問你。",
+    }
+    UnclearInSource {
+        en: "Purrdr can't tell exactly what this request is for, so you can't allow it here. Check in {name}.",
+        zh_hant: "無法確認這個要求的完整內容，所以不能在這裡允許。請到 {name} 看。",
+    }
+    HidLettersInSource {
+        en: "This has hidden characters, so you can't see all of it here. Check in {name} before you answer.",
+        zh_hant: "內容裡有看不見的字元，這裡看不到全部。請先到 {name} 看清楚再回答。",
+    }
+    DidNotStopInSource {
+        en: "It didn't stop. Try again, or check in {name}.",
+        zh_hant: "沒有停下來。再試一次，或到 {name} 看看。",
+    }
+    NotSentNeedsAnswerInSource {
+        en: "Not sent. The agent is waiting for an answer, or something is already typed there. Check in {name}.",
+        zh_hant: "沒有送出。Agent 在等你回答，或那裡還有沒送出的字。到 {name} 看看。",
+    }
+    Ended {
+        en: "Ended",
+        zh_hant: "已結束",
+    }
+    TerminalFitsWindow {
+        en: "The terminal is sized to fit this window. When you leave, {name} on the host goes back to its own size.",
+        zh_hant: "打開時會依這個視窗調整大小；離開後，主機上的 {name} 會恢復原本的大小。",
+    }
+    TerminalHasHostSize {
+        en: "This is the size {name} uses on the host.",
+        zh_hant: "目前用的是主機上 {name} 的大小。",
+    }
+    FitThisWindow {
+        en: "Fit This Window",
+        zh_hant: "依這個視窗調整",
+    }
+    ChatIsGone {
+        en: "This Chat Is No Longer There",
+        zh_hant: "這個聊天已經不在了",
+    }
+    ChatIsGoneHelp {
+        en: "It was closed on the host. Pick another chat from the list.",
+        zh_hant: "它在主機上已經關閉。從列表選另一個聊天。",
+    }
+    AnotherAgent {
+        en: "Another Agent",
+        zh_hant: "另一個 Agent",
+    }
+    ToAnotherAgent {
+        en: "To Another Agent",
+        zh_hant: "交給另一個 Agent",
+    }
+    HandedTo {
+        en: "To {name}",
+        zh_hant: "交給 {name}",
+    }
+    AndOthers {
+        en: "{names}, and {count} others",
+        zh_hant: "{names} 與另外 {count} 個",
+    }
+    MessageCount {
+        en: "{count} messages",
+        zh_hant: "{count} 則訊息",
+    }
+    NothingToReport {
+        en: "Nothing to report",
+        zh_hant: "沒有要回報的事",
+    }
+    CopyThisMessage {
+        en: "Copy This Message",
+        zh_hant: "拷貝這則訊息",
+    }
+    CopyThisMessageThere {
+        en: "Copy This Message",
+        zh_hant: "複製這則訊息",
+    }
+    CopyAllMessages {
+        en: "Copy All {count} Messages",
+        zh_hant: "拷貝 {count} 則訊息",
+    }
+    CopyAllMessagesThere {
+        en: "Copy All {count} Messages",
+        zh_hant: "複製 {count} 則訊息",
+    }
+    CopyThere {
+        en: "Copy",
+        zh_hant: "複製",
+    }
+    AgentMessages {
+        en: "Messages between agents",
+        zh_hant: "Agent 之間的訊息",
+    }
+    SetUpOneTool {
+        en: "Install and pair one to start agents.",
+        zh_hant: "裝好並配對一個，才能開 Agent。",
+    }
+    ToolsNeedHostUpdate {
+        en: "Update the host service to see the other tools.",
+        zh_hant: "更新主機服務，才看得到其他工具。",
+    }
+    ToolPaired {
+        en: "Paired",
+        zh_hant: "已配對",
+    }
+    ToolNotPaired {
+        en: "Not paired",
+        zh_hant: "未配對",
+    }
+    ToolDoesNotRun {
+        en: "Not running",
+        zh_hant: "沒在執行",
+    }
+    ToolNeedsPairingAgain {
+        en: "Needs pairing again",
+        zh_hant: "要重新配對",
+    }
+    WhatAToolAdds {
+        en: "Chats, bots, and bot groups you start in {name} show up in the list with your other chats. This page updates by itself.",
+        zh_hant: "在 {name} 裡開的聊天、Bot 與 Bot 群組，會和其他聊天一起出現在列表。這一頁會自己更新。",
+    }
+    ToolWasThen {
+        en: "It was “{status}” {time}. That may have changed.",
+        zh_hant: "{time}是「{status}」，現在可能不同。",
+    }
+    CannotTellAboutTool {
+        en: "Couldn't Check {name}",
+        zh_hant: "無法確認 {name} 的狀態",
+    }
+    ToolMayStillRun {
+        en: "The host didn't report {name}'s status. It may still be running fine.",
+        zh_hant: "主機沒有回報 {name} 的狀態。它可能仍在正常執行。",
+    }
+    NoToolOnHost {
+        en: "{name} Isn't Installed on This Host",
+        zh_hant: "這台主機沒有安裝 {name}",
+    }
+    InstallToolThere {
+        en: "Install {name} on the host, then come back here to pair it.",
+        zh_hant: "在主機上安裝 {name}，再回到這裡配對。",
+    }
+    ToolIsStopped {
+        en: "{name} Isn't Running",
+        zh_hant: "{name} 沒在執行",
+    }
+    OpenToolThere {
+        en: "Open {name} on the host. This page updates by itself.",
+        zh_hant: "在主機上打開 {name}，這裡會自己更新。",
+    }
+    ToolLostPairing {
+        en: "{name} Needs to Be Paired Again",
+        zh_hant: "{name} 要重新配對",
+    }
+    PairToolAgain {
+        en: "{name} no longer accepts the old pairing. Go through the steps again.",
+        zh_hant: "{name} 不再接受原本的配對。請重新做一次配對的步驟。",
+    }
+    ToolIsTooOld {
+        en: "{name} {version} Is Too Old",
+        zh_hant: "{name} {version} 太舊",
+    }
+    UpdateToolThere {
+        en: "Update {name} on the host. Its chats don't show until you do.",
+        zh_hant: "在主機上更新 {name}。更新前看不到 {name} 的聊天。",
+    }
+    CheckingTool {
+        en: "Checking {name}…",
+        zh_hant: "正在檢查 {name}…",
+    }
+    PairTool {
+        en: "Pair {name}",
+        zh_hant: "配對 {name}",
+    }
+    PairToolAgainEllipsis {
+        en: "Pair Again…",
+        zh_hant: "重新配對…",
+    }
+    PairToolAgainTitle {
+        en: "Pair Again",
+        zh_hant: "重新配對",
+    }
+    WhenToPairAgain {
+        en: "If {name} chats don't show up, go through the pairing steps again.",
+        zh_hant: "看不到 {name} 的聊天時，重新做一次配對的步驟。",
+    }
+    MakePairingLinkOnMac {
+        en: "Open {name} on this host, open a new terminal, paste this line, then press Return:",
+        zh_hant: "在這台主機上打開 {name}，開一個新的終端機，貼上這行再按 Return：",
+    }
+    MakePairingLink {
+        en: "Open {name} on this host, open a new terminal, paste this line, then press Enter:",
+        zh_hant: "在這台主機上開啟 {name}，開一個新的終端機，貼上這行再按 Enter：",
+    }
+    CopyPairingLinkOnMac {
+        en: "Copy the link that appears.",
+        zh_hant: "拷貝出現的連結。",
+    }
+    CopyPairingLink {
+        en: "Copy the link that appears.",
+        zh_hant: "複製出現的連結。",
+    }
+    HandOverLinkOnMac {
+        en: "In the same terminal, paste this line, press Return, then paste the link:",
+        zh_hant: "在同一個終端機貼上這行，按 Return，再貼上剛才的連結：",
+    }
+    HandOverLink {
+        en: "In the same terminal, paste this line, press Enter, then paste the link:",
+        zh_hant: "在同一個終端機貼上這行，按 Enter，再貼上剛才的連結：",
+    }
+    HostOnMacOrWindows {
+        en: "macOS or Windows",
+        zh_hant: "macOS 或 Windows 主機",
+    }
+    HostOnLinux {
+        en: "Linux",
+        zh_hant: "Linux 主機",
+    }
+    PairingLinkIsAPassword {
+        en: "This link works like a password, so don't share it. Nothing shows on screen when you paste it, which is normal. Purrdr never receives the link.",
+        zh_hant: "這條連結等於密碼，不要傳給別人。貼上時畫面不會顯示內容，這是正常的。Purrdr 不會收到這條連結。",
+    }
+    PairingUpdatesPage {
+        en: "This page updates by itself once {name} is paired.",
+        zh_hant: "配對好之後，這一頁會自己更新。",
     }
     RelayServices {
         en: "Relay Services",

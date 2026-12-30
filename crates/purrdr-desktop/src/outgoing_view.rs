@@ -248,12 +248,15 @@ fn describe(status: OutgoingStatus, line: Line) -> Text {
         OutgoingStatus::Sending => Text::Sending,
         OutgoingStatus::Delivered => Text::Delivered,
         OutgoingStatus::Unknown => Text::MayHaveArrived,
-        OutgoingStatus::NotSent(why) => why_not_sent(why),
+        OutgoingStatus::NotSent(why) => why_not_sent(why, false),
     }
 }
 
-pub fn why_not_sent(why: NotSent) -> Text {
+pub fn why_not_sent(why: NotSent, is_elsewhere: bool) -> Text {
     match why {
+        NotSent::NeedsAnswer | NotSent::AgentAsks if is_elsewhere => {
+            Text::NotSentNeedsAnswerInSource
+        }
         NotSent::WaitedTooLong => Text::WaitedTooLong,
         NotSent::AgentAsks => Text::AgentAsksYou,
         NotSent::ConversationChanged => Text::ConversationChanged,
@@ -266,6 +269,7 @@ pub fn why_not_sent(why: NotSent) -> Text {
         NotSent::HostBusy => Text::NotSentBusy,
         NotSent::HostTooOld => Text::NotSentTooOld,
         NotSent::HerdrTrouble => Text::NotSentHerdr,
+        NotSent::SourceTrouble => Text::NotSentSource,
         NotSent::Unknown => Text::NotSentUnknown,
     }
 }

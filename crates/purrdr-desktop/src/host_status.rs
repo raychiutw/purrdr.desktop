@@ -27,6 +27,15 @@ pub fn told(host: &Host) -> Told {
     }
 }
 
+pub fn about_herdr(host: &Host) -> Told {
+    let status = host.herdr_status();
+    if status == host.status {
+        told(host)
+    } else {
+        told_about(status)
+    }
+}
+
 pub fn why_not(host: &Host, why: HostStatus) -> Text {
     if host.connections.has_others() {
         about_method(why)

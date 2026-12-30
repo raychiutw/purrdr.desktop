@@ -2,7 +2,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use purrdr_relay_client::{
-    self as relay, Connection, Scroll, Terminal, TerminalEvent, TerminalSize,
+    self as relay, Capability, Connection, Scroll, Terminal, TerminalEvent, TerminalOpening,
+    TerminalSize,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
@@ -12,9 +13,10 @@ use crate::cause::{Cause, LineTrouble, Refusal};
 use crate::services::{Event, Reporter};
 use crate::terminal::Target;
 use crate::terminal_screen::{MOST_COLUMNS, MOST_ROWS};
-use crate::{HostTrouble, TerminalEnd, TerminalScreen};
+use crate::{HostTrouble, TerminalEnd, TerminalFit, TerminalScreen};
 
 const SIZE_SETTLES: Duration = Duration::from_millis(250);
+const FIT_SETTLES: Duration = Duration::from_millis(500);
 const BETWEEN_DELIVERIES: Duration = Duration::from_millis(8);
 
 pub(crate) enum Command {
@@ -39,6 +41,7 @@ impl SharedScreen {
 pub(crate) enum TerminalNews {
     Opened { read_only: bool },
     Changed(Option<OwnedSemaphorePermit>),
+    Fits(TerminalFit),
     Ended(TerminalEnd),
 }
 
@@ -48,6 +51,7 @@ pub(crate) struct Attachment {
     pub target: Target,
     pub size: TerminalSize,
     pub take_over: bool,
+    pub is_opened_again: bool,
     pub commands: UnboundedReceiver<Command>,
     pub screen: SharedScreen,
 }
@@ -67,6 +71,7 @@ impl Attachment {
                 Err(end) => return self.tell(&reporter, TerminalNews::Ended(end)),
             };
             self.take_over = false;
+            self.is_opened_again = true;
             let read_only = terminal.is_read_only();
             self.tell(&reporter, TerminalNews::Opened { read_only });
             match self.follow(terminal, &reporter).await {
@@ -90,6 +95,13 @@ impl Attachment {
                 (Target::Chat(chat), false) => connection.open_terminal(chat, asked).await,
                 (Target::Pane(pane), true) => connection.take_over_pane_terminal(pane, asked).await,
                 (Target::Pane(pane), false) => connection.open_pane_terminal(pane, asked).await,
+                (Target::Other(chat), _) => {
+                    let opening = match self.is_opened_again {
+                        true => TerminalOpening::Automatic,
+                        false => TerminalOpening::User,
+                    };
+                    connection.open_other_terminal(chat, asked, opening).await
+                }
             }
         };
         let mut opening = std::pin::pin!(opening);
@@ -109,12 +121,39 @@ impl Attachment {
         Ok(Some(terminal))
     }
 
+    fn fit_settles(
+        &self,
+        terminal: &Terminal,
+        told: Option<TerminalFit>,
+        settles: Option<Instant>,
+    ) -> Option<Instant> {
+        let is_new = self.fit(terminal) != told;
+        is_new.then(|| settles.unwrap_or_else(|| Instant::now() + FIT_SETTLES))
+    }
+
+    fn fit(&self, terminal: &Terminal) -> Option<TerminalFit> {
+        if !matches!(self.target, Target::Other(_)) || terminal.is_read_only() {
+            return None;
+        }
+        Some(match terminal.is_sized_here() {
+            true => TerminalFit::Window,
+            false => TerminalFit::Host {
+                can_change: self
+                    .connection
+                    .upgrade()
+                    .is_some_and(|connection| connection.supports(Capability::OtherTerminalSizes)),
+            },
+        })
+    }
+
     async fn follow(&mut self, mut terminal: Terminal, reporter: &Reporter) -> Left {
         let room = Arc::new(Semaphore::new(1));
         let mut changed = false;
         let mut next_delivery = Instant::now();
         let mut shown_size = self.size;
         let mut size_settles = None;
+        let mut told_fit = None;
+        let mut fit_settles = None;
         loop {
             tokio::select! {
                 biased;
@@ -144,6 +183,15 @@ impl Attachment {
                         }
                     }
                 }
+                () = sleep_until(fit_settles.unwrap_or_else(Instant::now)),
+                    if fit_settles.is_some() => {
+                    fit_settles = None;
+                    let fit = self.fit(&terminal);
+                    if let Some(fit) = fit.filter(|_| fit != told_fit) {
+                        told_fit = Some(fit);
+                        self.tell(reporter, TerminalNews::Fits(fit));
+                    }
+                }
                 permit = next_turn(room.clone(), next_delivery), if changed => {
                     next_delivery = Instant::now() + BETWEEN_DELIVERIES;
                     changed = false;
@@ -159,10 +207,12 @@ impl Attachment {
                         let remembered = TerminalScreen::remembered(size, &bytes);
                         *self.screen.lock() = remembered;
                         changed = true;
+                        fit_settles = self.fit_settles(&terminal, told_fit, fit_settles);
                     }
                     Some(TerminalEvent::Output { size, bytes }) => {
                         self.screen.lock().show(size, &bytes);
                         changed = true;
+                        fit_settles = self.fit_settles(&terminal, told_fit, fit_settles);
                     }
                     Some(TerminalEvent::Closed(end)) => return Left::Ended(end.into()),
                     None => return Left::Ended(TerminalEnd::Interrupted),
@@ -210,7 +260,8 @@ impl From<Cause> for TerminalEnd {
     fn from(cause: Cause) -> Self {
         match cause {
             Cause::Line(LineTrouble::Lost) | Cause::OutcomeUnknown => Self::Interrupted,
-            Cause::Refused(Refusal::ChatChanged) => Self::NotFound,
+            Cause::Refused(Refusal::ChatChanged | Refusal::NotOffered) => Self::NotFound,
+            Cause::Refused(Refusal::SourceUnavailable) => Self::Interrupted,
             Cause::Line(
                 LineTrouble::HostOffline
                 | LineTrouble::HostUnreachable
@@ -231,7 +282,8 @@ impl From<Cause> for TerminalEnd {
                 Refusal::ReadOnly
                 | Refusal::NeedsAnswer
                 | Refusal::InvalidAnswer
-                | Refusal::NoConversation,
+                | Refusal::NoConversation
+                | Refusal::NotNow,
             )
             | Cause::NotPaired(_)
             | Cause::Unknown => Self::NotOpened(cause.into()),

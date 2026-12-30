@@ -19,18 +19,19 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, DismissEvent, Div, ElementId, Entity, FocusHandle, FollowMode,
-    FontWeight, HighlightStyle, ListAlignment, ListOffset, ListState, Overflow, Pixels, Role,
-    SharedString, StyleRefinement, Subscription, Window, combine_highlights, div, list, px,
+    AnyElement, App, ClipboardItem, Context, DismissEvent, Div, ElementId, Entity, FocusHandle,
+    FollowMode, FontWeight, HighlightStyle, ListAlignment, ListOffset, ListState, Overflow, Pixels,
+    Role, SharedString, StyleRefinement, Subscription, Window, combine_highlights, div, list, px,
     transparent_black,
 };
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
-    Away, ChatKey, ChatView, Code, Conversation, ConversationPhase, ConversationSearch, Desktop,
-    FileKind, FileTrouble, Hit, HitPlace, Host, HostCommand, HostPath, HostPicture, HostStatus,
-    HostTrouble, NoOfflineCopy, Outgoing, PageAct, Place, Row, RowContent, RowId, State,
-    StepResult, Steps, Stopping, Text, TextSize, Token, ToolStep, Typed, UserSaid, ViewAct, Viewer,
-    WorkState, images, opens_outside, path_in_link, told_moment, without_path_links,
+    AgentLetter, AgentLetters, Away, ChatKey, ChatStatus, ChatView, Code, Conversation,
+    ConversationPhase, ConversationSearch, Desktop, FileKind, FileTrouble, Hit, HitPlace, Host,
+    HostCommand, HostPath, HostPicture, HostStatus, HostTrouble, Language, NoOfflineCopy, Outgoing,
+    PageAct, Place, Row, RowContent, RowId, SourceTrouble, State, StepResult, Steps, Stopping,
+    Text, TextSize, Token, ToolStep, Typed, UserSaid, ViewAct, Viewer, WorkState, images,
+    opens_outside, path_in_link, told_moment, told_time, without_path_links,
 };
 
 use crate::attachments_view::takes_drops;
@@ -38,15 +39,15 @@ use crate::composer::Composer;
 use crate::controls::{ButtonLook as _, edged};
 use crate::file_card::file_card;
 use crate::find_bar::{self, HitMark, find_bar, marks, nothing_found};
-use crate::host_status::{Told, moment_in_a_sentence, told};
+use crate::host_status::{Told, about_herdr, moment_in_a_sentence, told};
 use crate::keys::{CloseFinding, FindBefore};
-use crate::menu::has_context_menu;
+use crate::menu::{Choice, Menu, has_context_menu};
 use crate::new_chat_view::mode_told;
 use crate::outgoing_view::outgoing;
 use crate::page_view::{back_to_chat, middle};
 use crate::parts::{
     Command, CopyButton, CopyLook, UPDATE, Words, explained, heading, labelled, note, notices,
-    small_note, try_again,
+    set_apart, small_note, try_again,
 };
 use crate::picture_card::{OnPicture, PictureAct, agent_picture, my_picture, outside_picture};
 use crate::picture_viewer::PictureViewer;
@@ -213,7 +214,14 @@ impl ConversationView {
     }
 
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        let state = self.desktop.read(cx).state();
+        let reads_only = state
+            .chat_in(&self.viewer)
+            .is_some_and(|chat| !chat.abilities.writes());
         if let Some(parts) = &self.chat_parts {
+            if reads_only {
+                return window.focus(&self.focus, cx);
+            }
             parts
                 .composer
                 .update(cx, |composer, cx| composer.focus(window, cx));
@@ -527,6 +535,10 @@ impl ConversationView {
                     .gap(layout::GAP)
                     .children(files)
                     .into_any_element()
+            }
+            RowContent::Quiet => nothing_to_report(&id, &words, cx),
+            RowContent::AgentLetters(letters) => {
+                letters_card(letters, &row.id, &id, &source, &words, cx)
             }
             RowContent::Steps(steps) => {
                 let look = StepsLook {
@@ -885,7 +897,9 @@ impl ConversationView {
             ConversationPhase::NothingYet => Text::NothingSaidYet,
             ConversationPhase::Unreadable => Text::ConversationUnreadable,
             ConversationPhase::HostTooOld => Text::UpdateToRead,
+            ConversationPhase::NotOffered => Text::ReadOnlyInSource,
         };
+        let source = state.chat_in(&self.viewer)?.source_name();
         let page = v_flex()
             .size_full()
             .items_center()
@@ -893,7 +907,7 @@ impl ConversationView {
             .text_center()
             .gap(layout::GUIDE_GAP)
             .px(layout::PAGE_INSET)
-            .child(note(words.get(text), cx))
+            .child(note(&words.about(text, source), cx))
             .when(
                 conversation.phase == ConversationPhase::HostTooOld,
                 |page| {
@@ -1010,6 +1024,11 @@ impl Render for ConversationView {
         let mode_not_applied = (self.viewer == Viewer::Main && !is_page)
             .then(|| mode_not_applied(&state, &words, cx))
             .flatten();
+        let chat = state.chat_in(&self.viewer);
+        let has_composer = chat.is_none_or(|chat| {
+            let is_working = chat.status == ChatStatus::Working;
+            chat.abilities.writes() || (chat.abilities.stops && is_working)
+        });
         let near_start = self.list.logical_scroll_top().item_ix < NEAR_THE_START;
         v_flex()
             .relative()
@@ -1050,18 +1069,21 @@ impl Render for ConversationView {
             )
             .when(is_page, |page| page.pb(layout::WIDE_GAP))
             .when_some(self.chat_parts.as_ref(), |page, parts| {
-                page.child(parts.request.clone()).child(
-                    v_flex()
-                        .flex_none()
-                        .w_full()
-                        .max_w(layout::CONVERSATION_WIDTH + layout::PAGE_INSET * 2.)
-                        .mx_auto()
-                        .px(layout::PAGE_INSET)
-                        .py(layout::WIDE_GAP)
-                        .gap(layout::WIDE_GAP)
-                        .children(mode_not_applied)
-                        .child(parts.composer.clone()),
-                )
+                page.child(parts.request.clone())
+                    .when(has_composer, |page| {
+                        page.child(
+                            v_flex()
+                                .flex_none()
+                                .w_full()
+                                .max_w(layout::CONVERSATION_WIDTH + layout::PAGE_INSET * 2.)
+                                .mx_auto()
+                                .px(layout::PAGE_INSET)
+                                .py(layout::WIDE_GAP)
+                                .gap(layout::WIDE_GAP)
+                                .children(mode_not_applied)
+                                .child(parts.composer.clone()),
+                        )
+                    })
             })
             .children(
                 self.viewer_of_pictures
@@ -1100,7 +1122,12 @@ fn banner(
     words: &Words,
     cx: &App,
 ) -> Option<AnyElement> {
+    let chat = state.chat_in(&source.viewer)?;
     let host = host_of(state, &source.viewer)?;
+    let (status, about) = match chat.abilities.has_tab {
+        true => (host.herdr_status(), about_herdr(host)),
+        false => (host.status, told(host)),
+    };
     let reload = || {
         let source = source.clone();
         Button::new("reload-conversation")
@@ -1121,12 +1148,16 @@ fn banner(
             text,
         )
     };
-    let retry = |told: &Told| {
-        told.can_retry
+    let retry = || {
+        about
+            .can_retry
             .then(|| try_again("retry-chat-host", host, words, cx))
     };
-    let banner = match host.status {
+    let banner = match status {
         HostStatus::Removing => return None,
+        HostStatus::Connected if let Some(trouble) = chat.source_trouble() => {
+            Banner::stopped(source_is(trouble)).and(copy(Text::ShowingOfflineCopy))
+        }
         HostStatus::Connected if conversation.not_reloaded.is_some() => {
             let read_at = conversation.not_reloaded.and_then(|kept| kept.read_at);
             Banner::stopped(Text::ConversationNotReloaded)
@@ -1151,18 +1182,26 @@ fn banner(
         HostStatus::Troubled(HostTrouble::Offline) if conversation.is_offline() => {
             Banner::stopped(Text::OfflineCopy)
                 .and(copy(Text::OfflineCopyReadAt))
-                .button(retry(&told(host)))
+                .button(retry())
         }
         HostStatus::Troubled(HostTrouble::Offline) if conversation.no_offline_copy.is_some() => {
             return None;
         }
         _ => {
-            let told = told(host);
-            let banner = Banner::stopped(told.help).button(retry(&told));
+            let banner = Banner::stopped(about.help).button(retry());
             banner.and(copy(Text::ShowingOfflineCopy))
         }
     };
-    Some(banner.element(words, cx))
+    Some(banner.element(chat.source_name(), words, cx))
+}
+
+pub fn source_is(trouble: SourceTrouble) -> Text {
+    match trouble {
+        SourceTrouble::NotRunning => Text::SourceNotRunning,
+        SourceTrouble::ReconnectRequired => Text::SourceNeedsPairing,
+        SourceTrouble::UnsupportedVersion => Text::SourceTooOld,
+        SourceTrouble::Unknown => Text::SourceUnclear,
+    }
 }
 
 fn host_of<'a>(state: &'a State, viewer: &Viewer) -> Option<&'a Host> {
@@ -1220,12 +1259,12 @@ impl Banner {
         Self { button, ..self }
     }
 
-    fn element(self, words: &Words, cx: &App) -> AnyElement {
-        let title = words.get(self.title);
+    fn element(self, source_name: &str, words: &Words, cx: &App) -> AnyElement {
+        let title = words.about(self.title, source_name);
         let told = match &self.aside {
             Some(aside) if title.ends_with(['.', '。', '…']) => format!("{title} {aside}"),
             Some(aside) => format!("{title}. {aside}"),
-            None => title.to_owned(),
+            None => title.clone(),
         };
         let (color, fill) = if self.is_calm {
             (cx.theme().muted_foreground, cx.theme().secondary)
@@ -1617,6 +1656,232 @@ fn steps_card(
             step_card(step, &id, look, cx)
         }))
         .into_any_element()
+}
+
+fn nothing_to_report(id: &SharedString, words: &Words, cx: &App) -> AnyElement {
+    let text = words.get(Text::NothingToReport);
+    labelled(id.clone(), Role::Label, text.into())
+        .text_size(layout::SMALL_TEXT)
+        .text_color(cx.theme().muted_foreground)
+        .child(text)
+        .into_any_element()
+}
+
+fn letters_card(
+    letters: &AgentLetters,
+    row: &RowId,
+    id: &SharedString,
+    source: &Source,
+    words: &Words,
+    cx: &App,
+) -> AnyElement {
+    let (title, about) = (letters.title(words.0), letters.about(words.0));
+    let now = ZonedDateTime::now();
+    let time = letters.at().map(|at| told_shortly(at, &now, words.0));
+    let label = [Some(&title), about.as_ref(), time.as_ref()];
+    let label = label.into_iter().flatten().cloned().collect::<Vec<_>>();
+    let label = label.join(match words.0 {
+        Language::English => ", ",
+        Language::TraditionalChinese => "，",
+    });
+    let quiet = cx.theme().muted_foreground;
+    let icon = match letters.unfolded {
+        true => IconName::ChevronDown,
+        false => IconName::ChevronRight,
+    };
+    let (row, toggles) = (row.clone(), source.clone());
+    let header = Button::new(part(id, "toggle"))
+        .ghost()
+        .w_full()
+        .h_auto()
+        .min_h(layout::STEPS_HEIGHT)
+        .py(layout::TIGHT_GAP)
+        .accessibility_label(label)
+        .aria_expanded(letters.unfolded)
+        .child(
+            h_flex()
+                .w_full()
+                .gap(layout::GAP)
+                .child(
+                    Icon::new(MoreIcons::User)
+                        .small()
+                        .flex_none()
+                        .text_color(quiet),
+                )
+                .child(
+                    h_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .flex_wrap()
+                        .gap_x(layout::GAP)
+                        .whitespace_normal()
+                        .child(
+                            div()
+                                .max_w_full()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(title),
+                        )
+                        .children(
+                            about.map(|about| div().max_w_full().text_color(quiet).child(about)),
+                        ),
+                )
+                .children(time.map(|time| {
+                    div()
+                        .flex_none()
+                        .text_size(layout::SMALL_TEXT)
+                        .text_color(quiet)
+                        .child(time)
+                }))
+                .child(Icon::new(icon).small().flex_none().text_color(quiet)),
+        )
+        .on_click(move |_, _, cx| {
+            toggles.act(PageAct::ToggleSteps(row.clone()), cx);
+        });
+    let is_alone = letters.all.len() == 1;
+    let header = match &letters.all[..] {
+        [only] => can_be_copied(part(id, "head"), header, only, letters, words, cx),
+        _ => can_all_be_copied(part(id, "head"), header, letters, words, cx),
+    };
+    let shown = letters.all.iter().filter(|_| letters.unfolded).enumerate();
+    card(id, words.get(Text::AgentMessages).to_owned(), cx)
+        .child(header)
+        .children(shown.map(|(place, letter)| {
+            let id = SharedString::from(format!("{id}-{place}"));
+            let shown = letter_card(letter, is_alone, &id, &now, words, cx);
+            can_be_copied(part(&id, "letter"), shown, letter, letters, words, cx)
+        }))
+        .into_any_element()
+}
+
+fn letter_card(
+    letter: &AgentLetter,
+    is_alone: bool,
+    id: &SharedString,
+    now: &ZonedDateTime,
+    words: &Words,
+    cx: &App,
+) -> Div {
+    let quiet = cx.theme().muted_foreground;
+    let copied = letter.copied();
+    let copy = match habits(cx).uses_system_panels {
+        true => Text::Copy,
+        false => Text::CopyThere,
+    };
+    let subject = letter.subject.as_ref();
+    let heading = (!is_alone).then(|| {
+        let time = letter.at.map(|at| told_shortly(at, now, words.0));
+        h_flex()
+            .w_full()
+            .items_start()
+            .gap(layout::GAP)
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .flex_wrap()
+                    .gap_x(layout::GAP)
+                    .child(
+                        div()
+                            .max_w_full()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(letter.who(words.0).to_owned()),
+                    )
+                    .children(subject.map(|subject| {
+                        div().max_w_full().text_color(quiet).child(subject.clone())
+                    })),
+            )
+            .children(time.map(|time| {
+                div()
+                    .flex_none()
+                    .text_size(layout::SMALL_TEXT)
+                    .text_color(quiet)
+                    .child(time)
+            }))
+    });
+    let body = Some(&letter.body).filter(|body| !body.is_empty());
+    v_flex()
+        .w_full()
+        .gap(layout::TIGHT_GAP)
+        .px(layout::WIDE_GAP)
+        .py(layout::GAP)
+        .border_t_1()
+        .border_color(cx.theme().border)
+        .children(heading)
+        .children(body.map(|body| {
+            let text = SelectableText::new(part(id, "text"), on_screen(body)).in_paint_order();
+            set_apart(part(id, "body"), text)
+        }))
+        .child(h_flex().w_full().justify_end().child(CopyButton::new(
+            part(id, "copy-letter"),
+            Text::CopyMessage,
+            CopyLook::Beside(words.get(copy)),
+            words,
+            move |_| Some(copied.clone()),
+        )))
+}
+
+fn can_be_copied(
+    id: ElementId,
+    shown: impl IntoElement,
+    letter: &AgentLetter,
+    letters: &AgentLetters,
+    words: &Words,
+    cx: &App,
+) -> AnyElement {
+    let is_mac = habits(cx).uses_system_panels;
+    let one = match is_mac {
+        true => Text::CopyThisMessage,
+        false => Text::CopyThisMessageThere,
+    };
+    let mut choices = vec![(words.get(one).to_owned(), letter.copied())];
+    if letters.all.len() > 1 {
+        choices.push(copy_all(letters, words, cx));
+    }
+    offers_copies(id, shown, choices, cx)
+}
+
+fn can_all_be_copied(
+    id: ElementId,
+    shown: impl IntoElement,
+    letters: &AgentLetters,
+    words: &Words,
+    cx: &App,
+) -> AnyElement {
+    offers_copies(id, shown, vec![copy_all(letters, words, cx)], cx)
+}
+
+fn copy_all(letters: &AgentLetters, words: &Words, cx: &App) -> (String, String) {
+    let all = match habits(cx).uses_system_panels {
+        true => Text::CopyAllMessages,
+        false => Text::CopyAllMessagesThere,
+    };
+    let name = words.counted(all, letters.all.len());
+    (name, letters.copied(words.0))
+}
+
+fn offers_copies(
+    id: ElementId,
+    shown: impl IntoElement,
+    choices: Vec<(String, String)>,
+    cx: &App,
+) -> AnyElement {
+    let menu = move |_: &mut Window, _: &mut App| {
+        let choices = choices.iter().cloned();
+        choices.fold(Menu::new(), |menu, (name, copied)| {
+            menu.choice(Choice::new(name).on_choose(move |_, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
+            }))
+        })
+    };
+    has_context_menu(div().id(id).w_full().child(shown), menu, cx)
+}
+
+fn told_shortly(at: Timestamp, now: &ZonedDateTime, language: Language) -> String {
+    let day = at.to_zoned_datetime(now.time_zone().clone()).date();
+    match day >= now.date() {
+        true => told_time(at, now, language),
+        false => told_moment(at, now, language),
+    }
 }
 
 fn host_command(

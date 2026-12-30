@@ -238,8 +238,10 @@ impl TabLayout {
                     let status = chat.map_or(agent.status, |chat| requests.status(&host.id, &chat));
                     PaneRuns::Agent {
                         name: agent.name.clone(),
-                        status: listed
-                            .map_or_else(|| shown_status(&host, status), |chat| chat.status),
+                        status: listed.map_or_else(
+                            || shown_status(host.herdr_status(), status),
+                            |chat| chat.status,
+                        ),
                         last_message: listed
                             .and_then(Chat::last_message)
                             .map(str::to_owned)
@@ -282,7 +284,9 @@ fn stage(
     if trouble == Some(Cause::HostTooOld) {
         return LayoutStage::HostTooOld;
     }
-    if !is_followed(host.status) || trouble.is_some_and(|cause| !matches!(cause, Cause::Line(_))) {
+    if !is_followed(host.herdr_status())
+        || trouble.is_some_and(|cause| !matches!(cause, Cause::Line(_)))
+    {
         return LayoutStage::Unreadable;
     }
     match tab {
@@ -300,7 +304,7 @@ fn stage(
             });
             LayoutStage::Shown(cards)
         }
-        None if trouble.is_some() && host.status == HostStatus::Connected => {
+        None if trouble.is_some() && host.herdr_status() == HostStatus::Connected => {
             LayoutStage::Unreadable
         }
         None => LayoutStage::Loading,
@@ -338,7 +342,7 @@ fn shares(tab: &relay::Tab) -> Option<Vec<PaneShare>> {
 
 pub(crate) fn terminal_tabs(hosts: &Hosts) -> Vec<TerminalTab> {
     let shown = hosts.shown().into_iter();
-    let shown = shown.filter(|host| host.status == HostStatus::Connected);
+    let shown = shown.filter(|host| host.herdr_status() == HostStatus::Connected);
     let tabs = shown.flat_map(|host| {
         let workspaces = hosts.workspaces(&host.id).unwrap_or_default().iter();
         let tabs = workspaces.flat_map(|workspace| {
