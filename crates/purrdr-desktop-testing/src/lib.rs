@@ -56,5 +56,5 @@ pub use upkeep::{FakeTool, FakeUpkeep};
 pub use usage::{FakePlan, FakeUsage};
 pub use workspaces::{
     FakeSession, FakeUpload, claude_controls, claude_offers, command, git_refused, herdr_error,
-    may_have_reached_herdr,
+    may_have_reached_herdr, worktrees_open,
 };

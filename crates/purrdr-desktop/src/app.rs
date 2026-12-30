@@ -382,11 +382,8 @@ pub fn quit(cx: &mut App) {
         if losses.is_nothing() {
             return quit_now(cx);
         }
-        let front = cx.active_window();
-        let Some(window) = front
-            .or(shell.main)
-            .or_else(|| cx.windows().first().copied())
-        else {
+        let window = window_to_ask_in(cx);
+        let Some(window) = window.or_else(|| cx.windows().first().copied()) else {
             cx.global_mut::<Shell>().then_asks_to_quit = true;
             return open_main_window(cx);
         };

@@ -473,16 +473,29 @@ fn files_the_agent_made_get_a_card_only_when_they_open_elsewhere() {
 }
 
 #[test]
-fn pictures_someone_attached_are_told_apart_from_other_files() {
-    let running = talking([FakeMessage::user("u1", "Look at these").part(json!({
-        "type": "files", "files": ["/tmp/a.png", "/tmp/b.pdf"],
-    }))]);
+fn pictures_i_sent_are_shown_and_only_the_rest_are_counted() {
+    let uploads = [
+        ("image", "/tmp/a.png"),
+        ("image", "/tmp/b.jpg"),
+        ("image", "/tmp/c.heic"),
+        ("file", "/tmp/d.pdf"),
+    ];
+    let running = talking([FakeMessage::user("u1", "Look").uploads(4, &uploads)]);
     let RowContent::User(said) = &running.state().conversation().rows[0].content else {
         panic!("自己說的話")
     };
-    assert_eq!(said.pictures.len(), 1);
-    assert_eq!(said.pictures[0].path, "/tmp/a.png");
-    assert_eq!(said.files, ["/tmp/b.pdf"]);
+    let pictures: Vec<_> = said.pictures.iter().map(|it| it.path.as_str()).collect();
+    assert_eq!(pictures, ["/tmp/a.png", "/tmp/b.jpg"]);
+    assert_eq!(said.files, ["/tmp/c.heic", "/tmp/d.pdf"]);
+    assert_eq!(said.images, 1);
+    assert_eq!(said.text, "Look");
+
+    let counted = json!({"type": "images", "count": 2});
+    let older = talking([FakeMessage::user("u1", "Look").part(counted)]);
+    let RowContent::User(said) = &older.state().conversation().rows[0].content else {
+        panic!("自己說的話")
+    };
+    assert_eq!((said.images, said.pictures.len()), (2, 0));
 }
 
 #[test]

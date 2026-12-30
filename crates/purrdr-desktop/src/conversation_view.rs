@@ -573,7 +573,8 @@ impl ConversationView {
             }
         };
         let is_mine = matches!(row.content, RowContent::User(_));
-        let copy = starts.then(|| self.copy_message(&row.id, &id, &words));
+        let has_text = !matches!(&row.content, RowContent::User(said) if said.text.is_empty());
+        let copy = (starts && has_text).then(|| self.copy_message(&row.id, &id, &words));
         let is_said = {
             use RowContent::{Code, Prose, Table};
             matches!(row.content, Prose(_) | Code(_) | Table(_))
@@ -753,7 +754,8 @@ impl ConversationView {
 
     fn look_at(&mut self, file: &HostPath, cx: &mut Context<Self>) -> Look {
         let state = self.desktop.read(cx).state();
-        let is_away = host_of(state, &self.viewer).is_some_and(|host| told(host).troubled);
+        let is_away = host_of(state, &self.viewer)
+            .is_some_and(|host| !host.is_reached && told(host).troubled);
         let known = state.file(file).cloned();
         match self.pictures.look(file, known.as_ref(), cx) {
             Look::Loading(_) if is_away => Look::Failed(FileTrouble::LostConnection),

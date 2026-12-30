@@ -52,6 +52,18 @@ impl FakeMessage {
         Self::new(id, "assistant").part(json!({"type": "quiet"}))
     }
 
+    pub fn uploads(mut self, pictures: u64, uploads: &[(&str, &str)]) -> Self {
+        let text = self.0["parts"][0]["text"].clone();
+        let items = uploads
+            .iter()
+            .map(|(kind, path)| json!({"kind": kind, "path": path}));
+        self.0["uploads"] = json!({
+            "state": "found", "text": text, "image_count": pictures,
+            "items": items.collect::<Vec<_>>(),
+        });
+        self
+    }
+
     pub fn part(mut self, part: Value) -> Self {
         self.0["parts"].as_array_mut().expect("片段").push(part);
         self

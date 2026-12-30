@@ -1,10 +1,10 @@
 mod support;
 
-use gpui_kit::{AnyWindowHandle, TestAppContext};
+use gpui_kit::{AnyWindowHandle, TestAppContext, px};
 use purrdr_desktop::System;
 use purrdr_desktop_core::{Action, Language, LanguageChoice, SettingsPage};
 use purrdr_desktop_testing::Computer;
-use support::{Notices, Screen, is_tall};
+use support::{Notices, Screen};
 
 const VERSION: &str = concat!("Version ", env!("CARGO_PKG_VERSION"));
 const PRIVACY: &str = "https://raychiutw.github.io/purrdr/privacy/";
@@ -53,8 +53,11 @@ fn on_a_mac_settings_no_longer_have_about(cx: &mut TestAppContext) {
 fn elsewhere_about_stays_in_settings_and_comes_last(cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(System::Windows, cx);
     let main = screen.main;
-    is_tall(&mut screen, main);
+    screen.resize(1080.);
     screen.click(main, "menu");
+    screen.press("up");
+    let about = screen.look_up("About Purrdr").bounds();
+    assert!(about.bottom() <= px(600.), "{about:?}");
     screen.click_label(main, "About Purrdr");
     let settings = screen.other_window().expect("設定視窗已開啟");
     assert!(screen.shows(settings, VERSION));
