@@ -972,7 +972,7 @@ impl State {
     fn waited_host(&self) -> Option<&Host> {
         let chat = self.main.selected.as_ref()?;
         let is_known =
-            |host: &Host| host.chats_known || chat.source().is_some() && host.has_other_sources();
+            |host: &Host| host.chats_known || chat.source().is_some() && host.other_chats_known;
         let mut hosts = self.hosts.iter();
         hosts.find(|kept| kept.id == chat.host && !is_known(kept))
     }
@@ -4897,6 +4897,10 @@ impl Desktop {
         Some(InLine {
             since: Timestamp::try_from(self.runner.now()).ok()?,
             session: self.session_of(chat),
+            to_group: self
+                .state
+                .chat(chat)
+                .is_some_and(|chat| chat.posts_to().is_some()),
         })
     }
 
@@ -5120,7 +5124,8 @@ impl Desktop {
         let shown = self.state.chat(chat);
         let asks = shown.is_some_and(|chat| chat.status == ChatStatus::NeedsYou);
         let now = Timestamp::try_from(self.runner.now()).unwrap_or_default();
-        let turn = |in_line: InLine| match (may_act, in_line.turn(now, session)) {
+        let to_group = other.is_some_and(|other| !other.abilities.sends);
+        let turn = |in_line: InLine| match (may_act, in_line.turn(now, session, to_group)) {
             (Err(Blocked::Offline | Blocked::Source(SourceTrouble::Unknown)), _) => Turn::Waits,
             (_, Turn::Ends(why)) => Turn::Ends(why),
             (Err(blocked), _) => Turn::Ends(blocked.into()),

@@ -26,6 +26,8 @@ pub(crate) struct Unsent {
     pub said: Option<Arc<str>>,
     pub since: Timestamp,
     pub session: Option<Session>,
+    #[serde(default)]
+    pub to_group: bool,
     pub left: Left,
 }
 

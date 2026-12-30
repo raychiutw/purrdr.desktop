@@ -93,11 +93,14 @@ pub(crate) struct Elsewhere {
     chats: Vec<FakeOtherChat>,
     lines: usize,
     keeps_sizes: bool,
+    is_too_old: bool,
 }
 
 impl Elsewhere {
     pub fn features(&self) -> &'static [&'static str] {
-        if self.keeps_sizes {
+        if self.is_too_old {
+            &[]
+        } else if self.keeps_sizes {
             &["agent_sources"]
         } else {
             &["agent_sources", "agent_terminal_fit"]
@@ -171,6 +174,10 @@ impl FakeHost {
     pub fn has_sources(&self, sources: impl IntoIterator<Item = FakeSource>) {
         self.records().elsewhere.sources = sources.into_iter().collect();
         self.tells_what_changed();
+    }
+
+    pub fn is_too_old_for_sources(&self) {
+        self.records().elsewhere.is_too_old = true;
     }
 
     pub fn keeps_terminal_sizes(&self) {

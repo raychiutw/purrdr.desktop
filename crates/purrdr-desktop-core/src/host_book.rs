@@ -1155,6 +1155,7 @@ impl Kept {
             reads_usage: self.abilities.is_none_or(|it| it.reads_usage),
             instead: self.instead().cloned(),
             chats_known: self.chats.is_some(),
+            other_chats_known: self.others.were_listed(),
             herdr_trouble: self.herdr_trouble(),
             has_other_sources: self.others.are_set_up(),
         }
