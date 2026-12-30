@@ -475,6 +475,30 @@ texts! {
         en: "A reminder when an agent has waited a while",
         zh_hant: "Agent 等你一陣子了，再提醒一次",
     }
+    HostServiceHasUpdate {
+        en: "Host service update",
+        zh_hant: "主機服務有新版",
+    }
+    ClickOpensHostService {
+        en: "Click it to open Host Service",
+        zh_hant: "點通知會打開主機服務",
+    }
+    UpdateAvailableForHost {
+        en: "Update Available for {name}",
+        zh_hant: "{name} 的主機服務有新版",
+    }
+    ServiceCanBeUpdated {
+        en: "Host service {from} can be updated to {to}.",
+        zh_hant: "可以從 {from} 更新到 {to}。",
+    }
+    ServiceOnHostNotUpdated {
+        en: "Host Service on {name} Wasn't Updated",
+        zh_hant: "{name} 的主機服務沒有更新",
+    }
+    ServiceKeepsWorking {
+        en: "It's still {version} and keeps working.",
+        zh_hant: "還是 {version}，可以繼續使用。",
+    }
     UpdateServiceToUseThese {
         en: "Update the host service to use these.",
         zh_hant: "更新主機服務後才能使用。",

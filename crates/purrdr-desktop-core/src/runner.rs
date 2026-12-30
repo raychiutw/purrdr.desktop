@@ -37,7 +37,7 @@ use crate::worktrees::{ProjectSeen, ToCreateWorktree, ToLookAtProject, WorktreeC
 use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services, UsageAgent};
 
 const LONGEST_CHECK: Duration = Duration::from_secs(30);
-const DAY: Duration = Duration::from_hours(24);
+pub(crate) const DAY: Duration = Duration::from_hours(24);
 const BETWEEN_LOOKS: Duration = Duration::from_mins(1);
 const UNNOTICED: Duration = Duration::from_secs(1);
 const READS_NOTES_EVERY: Duration = Duration::from_secs(10);

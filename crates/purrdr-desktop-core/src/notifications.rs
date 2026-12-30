@@ -13,9 +13,12 @@ use crate::new_devices::NewDevices;
 use crate::reminders::{Reminders, ToRemind, Waiting};
 use crate::requests::{ChatPlace, Need, Requests, Waits};
 use crate::runner::Work;
+use crate::service_news::ServiceNews;
 use crate::{Chat, ChatKey, ChatStatus, HostId, Language, State, Text};
 
 const NEW_DEVICE: &str = "new-device:";
+const NEW_SERVICE: &str = "new-service-version:";
+const SERVICE_NOT_UPDATED: &str = "service-not-updated:";
 const TEST: &str = "test-notification";
 const BETWEEN_SOUNDS: Duration = Duration::from_secs(3);
 
@@ -25,18 +28,20 @@ pub enum NotificationKind {
     Done,
     HostOffline,
     StillWaiting,
+    HostServiceUpdate,
 }
 
 impl NotificationKind {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::NeedsYou,
         Self::Done,
         Self::HostOffline,
         Self::StillWaiting,
+        Self::HostServiceUpdate,
     ];
 
     pub fn needs_newer_service(self) -> bool {
-        self == Self::StillWaiting
+        matches!(self, Self::StillWaiting | Self::HostServiceUpdate)
     }
 }
 
@@ -49,6 +54,7 @@ pub struct HostNotifications {
     done: bool,
     offline: bool,
     still_waiting: bool,
+    host_service_update: bool,
 }
 
 impl Default for HostNotifications {
@@ -59,6 +65,7 @@ impl Default for HostNotifications {
             done: false,
             offline: false,
             still_waiting: false,
+            host_service_update: false,
         }
     }
 }
@@ -74,6 +81,7 @@ impl HostNotifications {
             NotificationKind::Done => self.done,
             NotificationKind::HostOffline => self.offline,
             NotificationKind::StillWaiting => self.still_waiting,
+            NotificationKind::HostServiceUpdate => self.host_service_update,
         }
     }
 
@@ -95,6 +103,7 @@ impl HostNotifications {
             NotificationKind::Done => &mut self.done,
             NotificationKind::HostOffline => &mut self.offline,
             NotificationKind::StillWaiting => &mut self.still_waiting,
+            NotificationKind::HostServiceUpdate => &mut self.host_service_update,
         } = is_chosen;
     }
 }
@@ -102,6 +111,7 @@ impl HostNotifications {
 pub(crate) enum Subject {
     Chat(ChatKey),
     Host(HostId),
+    Service(HostId),
     NewDevice,
     Test,
 }
@@ -123,11 +133,25 @@ impl NotificationTag {
             Subject::Test
         } else if self.0.starts_with(NEW_DEVICE) {
             Subject::NewDevice
+        } else if let Some(host) = self.after(NEW_SERVICE).or(self.after(SERVICE_NOT_UPDATED)) {
+            Subject::Service(HostId::known(host))
         } else if let Some(chat) = ChatKey::parse(&self.0) {
             Subject::Chat(chat)
         } else {
             Subject::Host(HostId::known(&self.0))
         }
+    }
+
+    fn after(&self, start: &str) -> Option<&str> {
+        self.0.strip_prefix(start)
+    }
+
+    fn about_service(host: &HostId, news: &ServiceNews) -> Self {
+        let start = match news {
+            ServiceNews::NewVersion { .. } => NEW_SERVICE,
+            ServiceNews::NotUpdated { .. } => SERVICE_NOT_UPDATED,
+        };
+        Self(format!("{start}{}", host.as_str()))
     }
 
     pub(crate) fn about_new_device(host: &HostId, asked_at: &str, number: u64) -> Self {
@@ -343,7 +367,7 @@ impl Notifications {
             let is_current = match kind {
                 NotificationKind::NeedsYou | NotificationKind::StillWaiting => still_waits(chat),
                 NotificationKind::Done => may_still_be_done(hosts, chat),
-                NotificationKind::HostOffline => false,
+                NotificationKind::HostOffline | NotificationKind::HostServiceUpdate => false,
             };
             is_current && may_tell(chat, kind)
         };
@@ -352,7 +376,7 @@ impl Notifications {
             Subject::Chat(chat) => is_current(&chat, told.kind),
             Subject::Host(host) => may_tell_about(&host, hosts, state),
             Subject::NewDevice => state.notifies && waits(&told.tag),
-            Subject::Test => state.notifies,
+            Subject::Service(_) | Subject::Test => state.notifies,
         });
         let before = self.last;
         let mut still_waiting = Waiting::new();
@@ -548,6 +572,42 @@ impl Notifications {
         );
     }
 
+    pub fn keep_of_service(&mut self, host: &HostId, news: &[ServiceNews]) {
+        let current = news.iter();
+        let current = current.map(|news| NotificationTag::about_service(host, news));
+        let current: Vec<_> = current.collect();
+        self.told.retain(|told| match told.tag.subject() {
+            Subject::Service(about) if about == *host => current.contains(&told.tag),
+            _ => true,
+        });
+    }
+
+    pub fn tell_of_service(&mut self, host: &HostId, news: &ServiceNews, state: &State) {
+        let Some(host) = state.hosts.iter().find(|kept| kept.id == *host) else {
+            return;
+        };
+        let title = match news {
+            ServiceNews::NewVersion { .. } => Text::UpdateAvailableForHost,
+            ServiceNews::NotUpdated { .. } => Text::ServiceOnHostNotUpdated,
+        };
+        let title = title.in_language(state.language);
+        let body = match news {
+            ServiceNews::NewVersion { running, latest } => Text::ServiceCanBeUpdated
+                .in_language(state.language)
+                .replace("{from}", running)
+                .replace("{to}", latest),
+            ServiceNews::NotUpdated { running, .. } => Text::ServiceKeepsWorking
+                .in_language(state.language)
+                .replace("{version}", running),
+        };
+        self.tell(
+            NotificationTag::about_service(&host.id, news),
+            NotificationKind::HostServiceUpdate,
+            title.replace("{name}", &host.name),
+            body,
+        );
+    }
+
     fn tell_of_new_devices(&mut self, new_devices: &NewDevices, state: &State) {
         let known = mem::take(&mut self.known_devices);
         for (tag, device) in new_devices.waiting() {
@@ -596,10 +656,8 @@ fn what_happened(kind: NotificationKind, is_named: bool, has_message: bool) -> T
         (NotificationKind::StillWaiting, _) => {
             (Text::NamedAgentStillWaits, Text::SomeAgentStillWaits)
         }
-        (NotificationKind::NeedsYou | NotificationKind::HostOffline, false) => {
-            (Text::NamedAgentNeedsYou, Text::SomeAgentNeedsYou)
-        }
-        (NotificationKind::NeedsYou | NotificationKind::HostOffline, true) => (
+        (_, false) => (Text::NamedAgentNeedsYou, Text::SomeAgentNeedsYou),
+        (_, true) => (
             Text::NamedAgentNeedsYouSaying,
             Text::SomeAgentNeedsYouSaying,
         ),

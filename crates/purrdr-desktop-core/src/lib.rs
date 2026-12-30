@@ -50,6 +50,7 @@ mod request_card;
 mod requests;
 mod runner;
 mod secrets;
+mod service_news;
 mod service_upkeep;
 mod services;
 mod settings;

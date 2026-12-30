@@ -52,6 +52,8 @@ pub(crate) struct SavedHost {
     backup_declined: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     notes_allowed: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    told_service_news: Vec<String>,
     #[serde(flatten)]
     connections: Connections,
 }
@@ -67,6 +69,7 @@ impl From<&Host> for SavedHost {
             last_connected: host.last_connected,
             backup_declined: host.backup_declined,
             notes_allowed: host.notes_allowed,
+            told_service_news: host.told_service_news.clone(),
             connections: host.connections.clone(),
         }
     }
@@ -81,6 +84,7 @@ impl From<SavedHost> for Host {
             last_connected: saved.last_connected,
             backup_declined: saved.backup_declined,
             notes_allowed: saved.notes_allowed,
+            told_service_news: saved.told_service_news,
             ..Self::new(saved.id, saved.name, saved.connections)
         }
     }
@@ -239,6 +243,7 @@ impl Values {
             last_connected: values.take("last_connected"),
             backup_declined: values.take("backup_declined"),
             notes_allowed: values.take("notes_allowed"),
+            told_service_news: values.take_each("told_service_news"),
             connections: values.connections(&id),
             id,
             name,

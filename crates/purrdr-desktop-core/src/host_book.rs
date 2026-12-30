@@ -29,6 +29,8 @@ use crate::{
     Viewer,
 };
 
+const NEWS_KEPT: usize = 20;
+
 #[derive(Default)]
 pub(crate) struct Hosts {
     kept: Vec<Kept>,
@@ -54,6 +56,7 @@ struct Kept {
     backup_declined: bool,
     notes_allowed: bool,
     undo: Undo,
+    told_service_news: Vec<String>,
     was_reached: bool,
     reading: Vec<ToFollow>,
     reload: Option<Reload>,
@@ -171,6 +174,7 @@ impl Hosts {
             last_connected,
             backup_declined,
             notes_allowed,
+            told_service_news,
             ..
         } = host;
         let method = connections.current().clone();
@@ -202,6 +206,7 @@ impl Hosts {
             backup_declined,
             notes_allowed,
             undo: Undo::default(),
+            told_service_news,
             was_reached: false,
             reading: Vec::new(),
             reload: None,
@@ -310,6 +315,19 @@ impl Hosts {
             let is_too_old = kind.needs_newer_service() && host.service_is_too_old();
             host.notifications.wants(kind) && !is_too_old
         })
+    }
+
+    pub fn is_first_told(&mut self, host: &HostId, news: String) -> bool {
+        let Some(host) = self.host_mut(host) else {
+            return false;
+        };
+        let is_new = !host.told_service_news.contains(&news);
+        if is_new {
+            host.told_service_news.push(news);
+            let too_many = host.told_service_news.len().saturating_sub(NEWS_KEPT);
+            host.told_service_news.drain(..too_many);
+        }
+        is_new
     }
 
     pub fn change_notifications(
@@ -1021,6 +1039,12 @@ impl Kept {
             workspaces_blocked: self
                 .blocked(|abilities| abilities.changes_workspaces)
                 .or(self.workspaces.is_none().then_some(Blocked::ChatClosed)),
+            told_service_news: self.told_service_news.clone(),
+            reloading: self.reload.as_ref().map(|reload| match reload.is_slow {
+                true => Reloading::TakesLong,
+                false => Reloading::JustBegan,
+            }),
+            tabs_blocked: self.tabs_blocked(),
             lets_devices_in: self.abilities.is_none_or(|it| it.lets_devices_in),
             service_is_too_old: self.service_is_too_old(),
             instead: self.instead().cloned(),
