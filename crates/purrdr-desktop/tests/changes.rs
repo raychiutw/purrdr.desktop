@@ -196,3 +196,33 @@ fn a_file_changed_again_offers_the_newest(cx: &mut TestAppContext) {
     assert!(screen.shows(main, "Line 1, Added, newest"));
     assert!(!screen.shows(main, "This File Has Changed Again"));
 }
+
+#[gpui_kit::test]
+fn the_list_follows_the_file_the_keyboard_is_on(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    let files = (10..90).map(|number| {
+        let path = format!("Sources/File{number}.swift");
+        FakeFile::new("added", &path, "@@ -0,0 +1 @@\n+one\n")
+    });
+    let host = screen.computer.host.clone();
+    host.changes().are("csv-dates", files);
+    screen.click(main, "reload-changes");
+    for _ in 0..40 {
+        if has_keyboard(&mut screen, "changed-files") {
+            break;
+        }
+        screen.press("tab");
+    }
+    for _ in 0..79 {
+        screen.press("down");
+    }
+    let sections = screen.find(main, "chat-panel-sections").bounds();
+    let last = screen.look_up("File89.swift, Added · Sources, +1 −0");
+    assert!(last.bounds().bottom() <= sections.bottom());
+    for _ in 0..79 {
+        screen.press("up");
+    }
+    let first = screen.look_up("File10.swift, Added · Sources, +1 −0");
+    assert!(first.bounds().top() >= sections.top());
+}

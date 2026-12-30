@@ -17,7 +17,7 @@ use purrdr_desktop_core::{
     WorkflowPage, WorkflowPhase, WorkflowShown,
 };
 
-use crate::agents_view::{Ticks, ask_to_stop_one, minutes_since};
+use crate::agents_view::{Ticks, ask_to_stop_one, minutes_since, name, told_without_the_panel};
 use crate::controls::{ButtonLook as _, tool_button, tool_group};
 use crate::conversation_view::{ConversationView, failure, wrapped_source};
 use crate::keys::{LeavePage, PageDown, PageUp};
@@ -226,14 +226,20 @@ impl PageView {
 }
 
 impl Render for PageView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.desktop.read(cx).state();
         let words = Words(state.language);
         let page = state.view(&self.viewer).and_then(ChatView::page);
         let viewer = self.viewer.clone();
         let is_agent = matches!(page, Some(Page::Agent(_)));
+        let stopped = told_without_the_panel(state, &viewer, &words, window, cx);
         let content = page.map(|page| match page {
-            Page::Agent(_) => self.agent.clone().into_any_element(),
+            Page::Agent(_) => div()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(self.agent.clone())
+                .into_any_element(),
             Page::Workflow(workflow) => self.workflow(workflow, &words, cx),
             Page::Output(output) => self.output(output, &words, cx),
         });
@@ -257,6 +263,16 @@ impl Render for PageView {
                 )
             })
             .children(content)
+            .children(stopped.map(|stopped| {
+                div()
+                    .flex_none()
+                    .w_full()
+                    .px(layout::PAGE_INSET)
+                    .py(layout::GAP)
+                    .border_t_1()
+                    .border_color(cx.theme().border)
+                    .child(stopped)
+            }))
     }
 }
 
@@ -489,7 +505,7 @@ pub fn title(page: &Page, words: &Words) -> (String, String) {
                 false => Text::Subagent,
             };
             let name = agent.work.name.clone();
-            let name = name.unwrap_or_else(|| words.get(Text::UnnamedAgent).to_owned());
+            let name = name.unwrap_or_else(|| words.get(kind).to_owned());
             (name, told_of(kind, &agent.work, words))
         }
         Page::Workflow(page) => {
@@ -583,7 +599,7 @@ fn stop(
     if agent.run != AgentRun::Running || !background.can_stop_one || !background.may_stop() {
         return None;
     }
-    let (chat, task, name) = (chat.key.clone(), agent.task.clone()?, agent.name.clone());
+    let (chat, task, name) = (chat.key.clone(), agent.task.clone()?, name(agent, &words));
     let button = Button::new("stop-this-agent").label(words.asking(Text::StopEllipsis, cx));
     let button = tool_button(button, cx)
         .flex_none()

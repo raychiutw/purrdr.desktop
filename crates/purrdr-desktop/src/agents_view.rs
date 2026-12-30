@@ -12,7 +12,8 @@ use gpui_kit::{AnyElement, App, Context, Div, Entity, FontWeight, Role, Task, Wi
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
     Action, AgentRun, AgentStop, AgentStopTold, BackgroundAgent, BackgroundWork, Blocked, Chat,
-    ChatKey, ChatView, Desktop, Page, PanelPlace, TaskId, Text, Token, ViewAct, Viewer, told_time,
+    ChatKey, ChatView, Desktop, Page, PanelPlace, PanelSection, State, TaskId, Text, Token,
+    ViewAct, Viewer, told_time,
 };
 
 use crate::chat_panel_view::section;
@@ -130,7 +131,7 @@ impl Render for AgentsView {
             .children(list)
             .children(work.stop.as_ref().and_then(|stop| {
                 let told = stop.told?;
-                Some(message(stop, told, chat, &words, cx))
+                Some(message(stop, told, &Viewer::Main, chat, &words, cx))
             }))
             .when(work.can_stop_all, |body| {
                 body.child(h_flex().child(stop_all(work, chat, words, cx)))
@@ -356,9 +357,29 @@ enum Next {
     Terminal,
 }
 
+pub fn told_without_the_panel(
+    state: &State,
+    viewer: &Viewer,
+    words: &Words,
+    window: &Window,
+    cx: &App,
+) -> Option<AnyElement> {
+    let width = window.viewport_size().width.as_f32();
+    let in_panel = *viewer == Viewer::Main
+        && state.panel(width).is_some()
+        && state.panel_sections().contains(&PanelSection::Agents);
+    if in_panel {
+        return None;
+    }
+    let stop = state.view(viewer)?.background.stop.as_ref()?;
+    let chat = state.chat_in(viewer)?;
+    Some(message(stop, stop.told?, viewer, chat, words, cx))
+}
+
 fn message(
     stop: &AgentStop,
     told: AgentStopTold,
+    viewer: &Viewer,
     chat: &Chat,
     words: &Words,
     cx: &App,
@@ -393,10 +414,11 @@ fn message(
             Some(again)
         }
         Next::Terminal => {
+            let viewer = viewer.clone();
             let open = Button::new("open-terminal-to-stop")
                 .plain(cx)
                 .label(words.get(Text::OpenTerminal))
-                .on_click(|_, _, cx| app::act_later(&Viewer::Main, ViewAct::ShowTerminal, cx));
+                .on_click(move |_, _, cx| app::act_later(&viewer, ViewAct::ShowTerminal, cx));
             Some(open)
         }
     };

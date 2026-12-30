@@ -372,8 +372,8 @@ texts! {
         zh_hant: "無法確認是否已停止",
     }
     AgentStopUnsureTold {
-        en: "The connection dropped before the host answered. The real status shows after it reconnects.",
-        zh_hant: "連線在主機回覆前中斷了。重新連上後會顯示實際的狀態。",
+        en: "It may still be running. The real status shows after the next update.",
+        zh_hant: "可能還在執行。下次更新後會顯示實際的狀態。",
     }
     Changes {
         en: "Changes",

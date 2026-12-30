@@ -837,7 +837,7 @@ impl State {
 
     pub fn panel_sections(&self) -> &'static [PanelSection] {
         match self.content() {
-            Content::Chat(_) if self.open_diff.is_some() => PanelSection::BESIDE_A_PAGE,
+            Content::Chat(_) if self.open_diff.is_some() => PanelSection::BESIDE_A_DIFF,
             Content::Chat(_) if self.terminal().is_some() => PanelSection::BESIDE_A_TERMINAL,
             Content::Chat(_) => PanelSection::OF_A_CHAT,
             _ => &[],
@@ -1767,11 +1767,9 @@ impl Desktop {
         let reads = sight.page.as_ref().filter(|read| read.number == number);
         let reads = reads.map(|read| read.connection.clone());
         let Some(connection) = connection else {
-            if reads.is_none()
-                && let Some(view) = self.state.view_mut(viewer)
-            {
-                view.pages
-                    .heard(number, PageNews::Output(OutputShown::Failed));
+            let view = self.state.view_mut(viewer);
+            if let Some(page) = view.and_then(|view| view.pages.front_mut()) {
+                page.lost_the_line();
             }
             return;
         };
@@ -3319,6 +3317,7 @@ impl Desktop {
         match viewer {
             Viewer::Main if matches!(self.state.content(), Content::Chat(_)) => {
                 self.state.main.pages.clear();
+                self.changes.close();
                 self.state.main.in_terminal = in_terminal;
                 self.state.sidebar_in_front = false;
             }

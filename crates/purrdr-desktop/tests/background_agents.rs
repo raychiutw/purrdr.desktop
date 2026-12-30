@@ -205,3 +205,24 @@ fn an_old_host_is_asked_to_update(cx: &mut TestAppContext) {
         &["Update the Host Service to See Background Agents"],
     );
 }
+
+#[gpui_kit::test]
+fn what_came_of_stopping_is_told_without_the_panel(cx: &mut TestAppContext) {
+    let mut screen = at_work(System::Mac, true, cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    host.agent().stops_background_with("not_stopped", json!({}));
+    screen.click(main, "toggle-chat-panel");
+    screen.choose("Stop “Update the docs”…");
+    screen.answer(main, true);
+    let told = "Couldn’t Confirm It Stopped. It may still be running. The real status shows after the next update.";
+    let times = |screen: &mut Screen| {
+        let read = screen.read_by_screen_reader(main);
+        read.iter().filter(|line| *line == told).count()
+    };
+    assert_eq!(times(&mut screen), 1);
+    screen.click(main, "toggle-chat-panel");
+    assert_eq!(times(&mut screen), 1);
+    screen.click(main, "dismiss-agent-stop");
+    assert_eq!(times(&mut screen), 0);
+}

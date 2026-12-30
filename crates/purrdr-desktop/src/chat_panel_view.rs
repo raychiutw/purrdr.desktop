@@ -34,12 +34,13 @@ pub struct ChatPanelView {
 impl ChatPanelView {
     pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&desktop, |_, _, cx| cx.notify()).detach();
+        let scroll = ScrollHandle::new();
         Self {
             focus: cx.focus_handle().tab_stop(true),
-            scroll: ScrollHandle::new(),
             place: PanelPlace::Beside,
             agents: cx.new(|cx| AgentsView::new(desktop.clone(), cx)),
-            changes: cx.new(|cx| ChangesView::new(desktop.clone(), window, cx)),
+            changes: cx.new(|cx| ChangesView::new(desktop.clone(), scroll.clone(), window, cx)),
+            scroll,
             desktop,
         }
     }
