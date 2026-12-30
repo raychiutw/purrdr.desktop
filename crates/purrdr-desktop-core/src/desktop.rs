@@ -87,17 +87,17 @@ use crate::{
     FileAct, FileToOpen, FilesAct, FilesWindow, FolderName, Host, HostFile, HostIcon, HostId,
     HostPart, HostPath, HostShells, HostStatus, HostUpkeep, Language, LanguageChoice, LeftOnHost,
     LinkNotice, LogExport, LoginItemStatus, LookElsewhere, NetworkTraffic, NewChat, NewChatAct,
-    NewDevice, NewDeviceKey, NewVersion, NewWorktree, NotSent, NoteAct, NoteNumber, Notification,
-    NotificationKind, NotificationPermission, NotificationTag, OfflineContent, OpenDiff, Outgoing,
-    OutgoingId, OutgoingStatus, OutputShown, Page, PageAct, PairingFailure, PairingLink,
-    PanelPlace, PanelSection, Panes, QuotaToUse, ReadyFile, RelayAct, RelayFarewell, RelayPage,
-    RelayQuota, RelayService, Reloading, RequestAct, RequestCard, RequestKey, RequestNotice,
-    Review, ReviewAct, ReviewBlocked, Runs, SecretFinding, Services, SettingsPage, SettingsTrouble,
-    ShellAct, ShellKey, ShellQuestion, ShellWindow, SlashAct, SourceTrouble, Step, TabAct,
-    TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey, TerminalColors, TerminalStatus,
-    TerminalTab, TerminalTextSize, Text, TextChange, TextEditor, TextSize, ThisComputer, ToAttach,
-    TrafficAct, Typed, Update, Updates, UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct,
-    Viewer, Wanted, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
+    NewDevice, NewDeviceKey, NewVersion, NewWorktree, NotOnRelay, NotSent, NoteAct, NoteNumber,
+    Notification, NotificationKind, NotificationPermission, NotificationTag, OfflineContent,
+    OpenDiff, Outgoing, OutgoingId, OutgoingStatus, OutputShown, Page, PageAct, PairingFailure,
+    PairingLink, PanelPlace, PanelSection, Panes, QuotaToUse, ReadyFile, RelayAct, RelayFarewell,
+    RelayPage, RelayQuota, RelayService, Reloading, RequestAct, RequestCard, RequestKey,
+    RequestNotice, Review, ReviewAct, ReviewBlocked, Runs, SecretFinding, Services, SettingsPage,
+    SettingsTrouble, ShellAct, ShellKey, ShellQuestion, ShellWindow, SlashAct, SourceTrouble, Step,
+    TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey, TerminalColors,
+    TerminalStatus, TerminalTab, TerminalTextSize, Text, TextChange, TextEditor, TextSize,
+    ThisComputer, ToAttach, TrafficAct, Typed, Update, Updates, UpkeepAct, UsageAgent, UsageCard,
+    VersionCheck, ViewAct, Viewer, Wanted, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
 };
 
 const DIAGNOSTICS_FOLDER: &str = "diagnostics";
@@ -3381,30 +3381,21 @@ impl Desktop {
             RelayJoined::Added(key, method, kept) => {
                 if self.relays.is_on_host(number) && self.add_method(&key, method) {
                     let _ = kept.send(());
-                    Joined::OnRelay { is_new: true }
-                } else {
-                    Joined::Failed(NotOnRelay::Unsettled)
                 }
+                return;
             }
-            RelayJoined::Renewed {
-                key,
-                relay,
-                leaves_old,
-            } => match self.hosts.sign_in_again(&key) {
+            RelayJoined::Ready { key, relay, is_new } => match self.hosts.sign_in_again(&key) {
                 Ok(work) => {
                     self.runner.start(work);
-                    if leaves_old {
-                        self.left_behind(Some(host));
-                    }
                     let is_there = self.relays.lets_use(number, &relay);
                     self.hosts.note_relay(&key, relay);
                     match is_there {
-                        true => Joined::OnRelay { is_new: false },
+                        true => Joined::OnRelay { is_new },
                         false => Joined::OnAnother,
                     }
                 }
                 Err(NotKept) => {
-                    self.runner.start(Work::Remove(key, Removing::Connection));
+                    self.runner.start(Work::Forget(key));
                     Joined::Failed(NotOnRelay::Unsettled)
                 }
             },
@@ -3413,7 +3404,7 @@ impl Desktop {
             RelayJoined::HostTooOld => Joined::HostTooOld,
             RelayJoined::Failed(why) => Joined::Failed(why),
         };
-        let work = self.relays.joined(number, outcome);
+        let work = self.relays.joined(number, host, outcome);
         self.runner.start(work);
     }
 
@@ -3450,6 +3441,7 @@ impl Desktop {
         if let Some((host, number, relay)) = self.relays.host_to_join() {
             let work = match self.hosts.reached(&host) {
                 Some(connection) => {
+                    self.relays.is_joining(&host);
                     let kept = self.hosts.connections(&host);
                     let kept = kept.into_iter().flat_map(Connections::all);
                     let kept = kept.filter(|kept| {

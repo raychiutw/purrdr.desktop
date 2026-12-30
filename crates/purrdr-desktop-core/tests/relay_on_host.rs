@@ -17,6 +17,16 @@ fn act(running: &mut Running, act: RelayAct) {
 fn ready() -> Running {
     let computer = Computer::new();
     computer.host.answers_at(HOME, Certificate::Trusted);
+    with_a_relay(computer)
+}
+
+fn relay_sign_ins(running: &Running) -> Vec<String> {
+    let names = running.computer.secrets.names().into_iter();
+    let is_later = |name: &String| name.contains(':') && !name.starts_with("cloudflare-token:");
+    names.filter(is_later).collect()
+}
+
+fn with_a_relay(computer: Computer) -> Running {
     let mut running = Running::with_the_host_of(computer);
     act(&mut running, RelayAct::SetUp);
     act(&mut running, RelayAct::Submit(Typed::new(CLOUDFLARE_TOKEN)));
@@ -36,6 +46,18 @@ fn joins(running: &Running, state: &'static str) {
     let relay = studio(running);
     relay.relay().moves_to(&on_host(running).relay);
     relay.relay().is(state);
+}
+
+fn gets_on_relay(running: &mut Running) {
+    joins(running, "connected");
+    running.wait(5);
+    running.wait(5);
+}
+
+fn check_again(running: &mut Running) {
+    act(running, RelayAct::CheckHost);
+    running.wait(5);
+    running.wait(5);
 }
 
 fn ways(running: &Running) -> Vec<ConnectionKind> {
@@ -90,8 +112,7 @@ fn it_waits_until_the_host_is_on_the_relay() {
     running.wait(5);
     assert_eq!(on_host(&running).stage, RelayOnHostStage::Waiting);
     assert_eq!(times_given(&running), 0);
-    joins(&running, "connected");
-    running.wait(5);
+    gets_on_relay(&mut running);
     assert_eq!(on_host(&running).stage, RelayOnHostStage::Done);
     assert!(!on_host(&running).is_unfinished());
     assert!(on_host(&running).is_newly_added);
@@ -121,8 +142,7 @@ fn a_host_that_takes_long_can_be_looked_at_again() {
     running.wait(60);
     assert_eq!(running.computer.asked()["relay.status"], asked);
     joins(&running, "connected");
-    act(&mut running, RelayAct::CheckHost);
-    running.wait(5);
+    check_again(&mut running);
     assert_eq!(on_host(&running).stage, RelayOnHostStage::Done);
     assert!(!code.is_empty());
 }
@@ -136,8 +156,7 @@ fn a_host_on_another_relay_is_told_and_waits_for_the_change() {
     assert_eq!(on_host(&running).stage, RelayOnHostStage::Waiting);
     joins(&running, "connecting");
     running.wait(5);
-    joins(&running, "connected");
-    running.wait(5);
+    gets_on_relay(&mut running);
     assert_eq!(on_host(&running).stage, RelayOnHostStage::Done);
 }
 
@@ -211,9 +230,110 @@ fn a_relay_that_cannot_be_kept_is_told_and_tried_again() {
     assert_eq!(ways(&running), [ConnectionKind::Https]);
     assert_eq!(times_given(&running), 1);
     studio(&running).accepts("relay.access");
-    act(&mut running, RelayAct::CheckHost);
-    running.wait(5);
+    check_again(&mut running);
     assert_eq!(on_host(&running).stage, RelayOnHostStage::Done);
+}
+
+#[test]
+fn a_relay_it_already_has_gets_a_new_way_in() {
+    let mut running = added();
+    let relay = way(&running, ConnectionKind::Relay);
+    let_use(&mut running);
+    check_again(&mut running);
+    assert_eq!(on_host(&running).stage, RelayOnHostStage::Done);
+    assert!(!on_host(&running).is_newly_added);
+    assert_eq!(times_given(&running), 2);
+    assert_eq!(ways(&running).len(), 2);
+    assert_eq!(way(&running, ConnectionKind::Relay), relay);
+    assert_eq!(studio(&running).devices(), 1);
+    assert_eq!(running.state().left_on_host, None);
+}
+
+#[test]
+fn a_host_reached_through_the_relay_needs_another_way_first() {
+    let mut running = added();
+    let host = running.state().hosts[0].id.clone();
+    let relay = way(&running, ConnectionKind::Relay);
+    running.apply(Action::UseConnection(host.clone(), relay));
+    running.wait(5);
+    let_use(&mut running);
+    check_again(&mut running);
+    let needs = RelayOnHostStage::NotAdded(NotOnRelay::ThroughRelay);
+    assert_eq!(on_host(&running).stage, needs);
+    assert_eq!(times_given(&running), 1);
+    let direct = way(&running, ConnectionKind::Https);
+    running.apply(Action::UseConnection(host, direct));
+    running.wait(5);
+    check_again(&mut running);
+    assert_eq!(on_host(&running).stage, RelayOnHostStage::Done);
+}
+
+#[test]
+fn a_read_only_device_cannot_add_the_relay() {
+    let computer = Computer::new();
+    computer.host.answers_at(HOME, Certificate::Trusted);
+    computer.host.terminal().is_read_only();
+    let mut running = with_a_relay(computer);
+    studio(&running).relay().is("not_configured");
+    let_use(&mut running);
+    gets_on_relay(&mut running);
+    let refused = RelayOnHostStage::NotAdded(NotOnRelay::ReadOnly);
+    assert_eq!(on_host(&running).stage, refused);
+    assert_eq!(times_given(&running), 0);
+    assert_eq!(ways(&running), [ConnectionKind::Https]);
+}
+
+#[test]
+fn removing_the_relay_right_after_it_was_added_leaves_nothing() {
+    let mut running = ready();
+    studio(&running).relay().is("not_configured");
+    let_use(&mut running);
+    joins(&running, "connected");
+    running.wait(5);
+    let host = running.state().hosts[0].id.clone();
+    let relay = way(&running, ConnectionKind::Relay);
+    running.apply(Action::RemoveConnection(host, relay));
+    running.wait(5);
+    assert_eq!(ways(&running), [ConnectionKind::Https]);
+    assert_eq!(relay_sign_ins(&running), [""; 0]);
+    assert_eq!(running.state().left_on_host, None);
+    assert_eq!(studio(&running).devices(), 1);
+    assert_eq!(running.status(), HostStatus::Connected);
+}
+
+#[test]
+fn leaving_the_page_halfway_does_not_ask_twice_at_once() {
+    let mut running = ready();
+    studio(&running).relay().is("not_configured");
+    let_use(&mut running);
+    joins(&running, "connected");
+    running.wait(5);
+    act(&mut running, RelayAct::GoBack);
+    let_use(&mut running);
+    act(&mut running, RelayAct::CheckHost);
+    assert_eq!(times_given(&running), 1);
+    running.wait(5);
+    running.wait(5);
+    running.wait(5);
+    assert_eq!(times_given(&running), 2);
+    assert_eq!(on_host(&running).stage, RelayOnHostStage::Done);
+    assert_eq!(ways(&running).len(), 2);
+    assert_eq!(relay_sign_ins(&running).len(), 1);
+}
+
+#[test]
+fn a_device_that_may_be_shared_is_kept_and_told() {
+    let running = added();
+    let names = relay_sign_ins(&running);
+    running.computer.secrets.lock(&names[0]);
+    let mut running = running.reopen();
+    let host = running.state().hosts[0].id.clone();
+    let direct = way(&running, ConnectionKind::Https);
+    running.apply(Action::RemoveConnection(host, direct));
+    running.wait(5);
+    assert_eq!(ways(&running), [ConnectionKind::Relay]);
+    assert_eq!(studio(&running).devices(), 1);
+    assert!(running.state().left_on_host.is_some());
 }
 
 #[test]
@@ -300,8 +420,7 @@ fn a_change_between_two_looks_is_noticed() {
     let mut running = ready();
     studio(&running).relay().is("not_configured");
     let_use(&mut running);
-    joins(&running, "connected");
-    running.wait(5);
+    gets_on_relay(&mut running);
     assert_eq!(on_host(&running).stage, RelayOnHostStage::Done);
 }
 
@@ -309,8 +428,7 @@ fn added() -> Running {
     let mut running = ready();
     studio(&running).relay().is("not_configured");
     let_use(&mut running);
-    joins(&running, "connected");
-    running.wait(5);
+    gets_on_relay(&mut running);
     assert_eq!(on_host(&running).stage, RelayOnHostStage::Done);
     running
 }

@@ -22,10 +22,10 @@ pub(crate) struct ToJoinRelay {
 
 pub(crate) enum RelayJoined {
     Added(SignInKey, ConnectionMethod, oneshot::Sender<()>),
-    Renewed {
+    Ready {
         key: SignInKey,
         relay: String,
-        leaves_old: bool,
+        is_new: bool,
     },
     OnAnother,
     NotYet,
@@ -40,65 +40,99 @@ impl Reach {
         under_way: mpsc::Sender<()>,
         reporter: Reporter,
     ) {
+        let (number, host) = (to_join.number, to_join.host.clone());
+        let joined = self.get_on_relay(to_join, under_way, &reporter).await;
+        if let RelayJoined::Ready { .. } = joined {
+            sleep(RELAY_LEARNS_THE_KEY).await;
+        }
+        reporter.report(Event::RelayJoined(number, host, joined));
+    }
+
+    async fn get_on_relay(
+        &self,
+        to_join: ToJoinRelay,
+        _under_way: mpsc::Sender<()>,
+        reporter: &Reporter,
+    ) -> RelayJoined {
         let ToJoinRelay {
             number,
             host,
             relay,
             connection,
-            kept,
+            mut kept,
         } = to_join;
-        let report = |joined| reporter.report(Event::RelayJoined(number, host.clone(), joined));
         let credentials = match connection.relay_credentials().await {
             Ok(credentials) => credentials,
-            Err(error) => return report(RelayJoined::from(error)),
+            Err(Error::OutcomeUnknown) if !kept.is_empty() => {
+                return RelayJoined::Failed(NotOnRelay::OldMayHaveStopped);
+            }
+            Err(error) => return error.into(),
         };
         drop(connection);
         let answered = credentials.relay_address().unwrap_or_default();
         let answered = answered.trim_end_matches('/').to_owned();
         let is_there = answered == relay;
-        let mut kept = kept.into_iter();
-        let old = kept.find(|kept| is_there || kept.relay.as_deref() == Some(&answered));
+        let same = kept
+            .iter()
+            .position(|kept| kept.relay.as_deref() == Some(&answered));
+        let old = same.or_else(|| (is_there && !kept.is_empty()).then_some(0));
         if let Some(old) = old {
-            let key = SignInKey::of(&host, &old);
-            let Some(leaves_old) = self.renew(&key, &credentials).await else {
-                return report(RelayJoined::Failed(NotOnRelay::Unsettled));
+            let key = SignInKey::of(&host, &kept.swap_remove(old));
+            let old = match self.renew(&key, &credentials).await {
+                Ok(old) => old,
+                Err(why) => return RelayJoined::Failed(why),
             };
-            drop(under_way);
-            sleep(RELAY_LEARNS_THE_KEY).await;
-            return report(RelayJoined::Renewed {
+            if let Some(old) = old
+                && self.revoke(&old, Some(&host)).await
+            {
+                reporter.report(Event::LeftBehind(host));
+            }
+            return RelayJoined::Ready {
                 key,
                 relay: answered,
-                leaves_old,
-            });
+                is_new: false,
+            };
         }
         if !is_there {
-            return report(RelayJoined::OnAnother);
+            return RelayJoined::OnAnother;
         }
-        let method = ConnectionMethod::another(ConnectionKind::Relay, None).through(answered);
+        let method =
+            ConnectionMethod::another(ConnectionKind::Relay, None).through(answered.clone());
         let key = SignInKey::of(&host, &method);
         let turn = self.turn(&key).await;
-        if self.save(&key, &credentials).await.is_err() {
-            let _ = self.delete(&key).await;
-            return report(RelayJoined::Failed(NotOnRelay::Unsettled));
+        let is_saved = self.save(&key, &credentials).await.is_ok();
+        drop(turn);
+        if is_saved {
+            let (kept, is_kept) = oneshot::channel();
+            let added = RelayJoined::Added(key.clone(), method, kept);
+            reporter.report(Event::RelayJoined(number, host, added));
+            if is_kept.await.is_ok() {
+                return RelayJoined::Ready {
+                    key,
+                    relay: answered,
+                    is_new: true,
+                };
+            }
         }
-        drop((turn, under_way));
-        let (kept, is_kept) = oneshot::channel();
-        report(RelayJoined::Added(key.clone(), method, kept));
-        if is_kept.await.is_err() {
-            let _ = self.delete(&key).await;
-        }
+        self.clone().forget(key).await;
+        RelayJoined::Failed(NotOnRelay::Unsettled)
     }
 
-    async fn renew(&self, key: &SignInKey, new: &Credentials) -> Option<bool> {
+    async fn renew(
+        &self,
+        key: &SignInKey,
+        new: &Credentials,
+    ) -> Result<Option<Credentials>, NotOnRelay> {
         let _turn = self.turn(key).await;
         let old = self.load(key, Asking::IfNeeded).await;
         if self.save(key, new).await.is_err() {
             if let Ok(old) = &old {
                 self.put_back(key, old.as_ref()).await;
             }
-            return None;
+            return Err(NotOnRelay::OldMayHaveStopped);
         }
-        Some(matches!(old, Ok(Some(old)) if device_of(&old) != device_of(new)))
+        let old = old.ok().flatten();
+        Ok(old.filter(|old| device_of(old) != device_of(new)))
     }
 }
 
@@ -106,7 +140,8 @@ impl From<Error> for RelayJoined {
     fn from(error: Error) -> Self {
         match error {
             Error::HostTooOld => Self::HostTooOld,
-            Error::RelayNotConfigured | Error::NotThroughRelay | Error::HostBusy => Self::NotYet,
+            Error::RelayNotConfigured | Error::HostBusy => Self::NotYet,
+            Error::NotThroughRelay => Self::Failed(NotOnRelay::ThroughRelay),
             Error::ReadOnly => Self::Failed(NotOnRelay::ReadOnly),
             _ => Self::Failed(NotOnRelay::Unsettled),
         }

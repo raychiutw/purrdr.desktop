@@ -804,10 +804,13 @@ impl RelayView {
             }
             RelayOnHostStage::NotAdded(why) => {
                 let title = about(Text::RelayNotAdded);
-                let (told, again) = match why {
-                    NotOnRelay::ReadOnly => (Text::WhyReadOnly, None),
-                    NotOnRelay::Unsettled => (Text::RelayNotAddedNext, Some(check_host(words, cx))),
+                let told = match why {
+                    NotOnRelay::ReadOnly => Text::WhyReadOnly,
+                    NotOnRelay::ThroughRelay => Text::RelayNeedsDirect,
+                    NotOnRelay::OldMayHaveStopped => Text::OldRelayMayHaveStopped,
+                    NotOnRelay::Unsettled => Text::RelayNotAddedNext,
                 };
+                let again = (why != NotOnRelay::ReadOnly).then(|| check_host(words, cx));
                 let told = Some(words.get(told));
                 let done = go_back("finish-host-relay", Text::Done, words).main(cx);
                 return page()

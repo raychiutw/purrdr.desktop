@@ -66,6 +66,7 @@ fn host_joins(screen: &mut Screen) {
     screen.computer.host.relay().moves_to(&relay);
     screen.computer.host.relay().is("connected");
     time_passes(screen, WAIT);
+    time_passes(screen, WAIT);
 }
 
 fn on_service_page(cx: &mut TestAppContext) -> (Screen<'_>, AnyWindowHandle) {
@@ -278,6 +279,8 @@ fn a_relay_that_could_not_be_added_can_be_tried_again(cx: &mut TestAppContext) {
     screen.computer.host.accepts("relay.access");
     screen.click(settings, "check-host-relay");
     time_passes(&mut screen, WAIT);
+    time_passes(&mut screen, WAIT);
+    assert!(!screen.shows(settings, told));
     assert!(!screen.has(settings, "setup-code"));
 }
 

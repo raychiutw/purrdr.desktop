@@ -138,6 +138,8 @@ pub enum RelayOnHostStage {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotOnRelay {
     ReadOnly,
+    ThroughRelay,
+    OldMayHaveStopped,
     Unsettled,
 }
 
@@ -201,6 +203,7 @@ pub(crate) struct Relays {
     service: Option<String>,
     setup: Option<Setup>,
     on_host: Option<OnHost>,
+    joining: HashSet<HostId>,
     looked_for: HashSet<SignInKey>,
     checks: HashMap<String, Timestamp>,
     until_due: Option<(Timestamp, Hold)>,
@@ -904,9 +907,15 @@ impl Relays {
 
     pub fn host_to_join(&mut self) -> Option<(HostId, u64, String)> {
         let on_host = self.on_host.as_mut().filter(|on_host| on_host.may_join)?;
-        on_host.may_join = false;
         let shown = &on_host.shown;
-        Some((shown.host.clone()?, on_host.number, shown.relay.clone()))
+        let host = shown.host.as_ref();
+        let host = host.filter(|host| !self.joining.contains(*host))?;
+        on_host.may_join = false;
+        Some((host.clone(), on_host.number, shown.relay.clone()))
+    }
+
+    pub fn is_joining(&mut self, host: &HostId) {
+        self.joining.insert(host.clone());
     }
 
     pub fn is_on_host(&self, number: u64) -> bool {
@@ -919,7 +928,8 @@ impl Relays {
         on_host.is_some_and(|on_host| on_host.number == number && on_host.shown.relay == relay)
     }
 
-    pub fn joined(&mut self, number: u64, joined: Joined) -> Option<Work> {
+    pub fn joined(&mut self, number: u64, host: &HostId, joined: Joined) -> Option<Work> {
+        self.joining.remove(host);
         let on_host = self.on_host.as_mut();
         let on_host = on_host.filter(|on_host| on_host.number == number)?;
         match joined {

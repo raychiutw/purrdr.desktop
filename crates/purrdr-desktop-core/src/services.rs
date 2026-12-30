@@ -127,6 +127,7 @@ impl Services {
                 last_read: Arc::default(),
                 may_share: Arc::default(),
                 revoked: Arc::default(),
+                leaving: Arc::default(),
                 signing_in: SigningIn::default(),
             },
             clock: Arc::new(SystemTime::now),
@@ -253,6 +254,13 @@ pub(crate) enum Removing {
     Host,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sharing {
+    Nobody,
+    Somebody,
+    Unknown,
+}
+
 #[derive(Clone)]
 pub(crate) struct Reporter(pub(crate) mpsc::UnboundedSender<Update>);
 
@@ -274,47 +282,50 @@ pub(crate) struct Reach {
     turns: Arc<Mutex<HashMap<SignInKey, Arc<Turn<()>>>>>,
     last_read: Arc<Mutex<HashMap<SignInKey, Vec<u8>>>>,
     may_share: Arc<Mutex<Vec<SignInKey>>>,
-    revoked: Arc<Turn<HashSet<String>>>,
+    revoked: Arc<Mutex<HashSet<String>>>,
+    leaving: Arc<Turn<()>>,
     pub signing_in: SigningIn,
 }
 
 impl Reach {
     pub async fn remove(self, key: SignInKey, what: Removing, reporter: Reporter) {
         let _turn = self.turn(&key).await;
-        let removed = match self.load(&key, Asking::IfNeeded).await {
-            Ok(Some(kept)) if !self.sharing(&kept, Some(&key)).await.is_empty() => {
-                self.remove_shared(&key, &kept, what).await
-            }
-            Ok(Some(kept)) => {
-                let still_on_host = match device_of(&kept) {
-                    Some(device) if self.revoked.lock().await.contains(&device) => false,
-                    _ => self.client.revoke(&kept).await.is_err(),
-                };
-                self.delete(&key).await.map(|()| still_on_host)
-            }
-            Ok(None) | Err(SecretStoreFailed) => self.delete(&key).await.map(|()| true),
+        let still_on_host = match self.load(&key, Asking::IfNeeded).await {
+            Ok(Some(kept)) => self.leave(&key, &kept, what).await,
+            Ok(None) | Err(SecretStoreFailed) => true,
         };
+        let removed = self.delete(&key).await.map(|()| still_on_host);
         reporter.report(Event::Removed(key, removed));
     }
 
-    async fn remove_shared(
-        &self,
-        key: &SignInKey,
-        kept: &Credentials,
-        what: Removing,
-    ) -> Result<StillOnHost, SecretStoreFailed> {
-        let mut revoked = self.revoked.lock().await;
-        let device = device_of(kept).unwrap_or_default();
-        let is_last = self.sharing(kept, Some(key)).await.is_empty();
-        let mut still_on_host = false;
-        if (is_last || what == Removing::Host) && !revoked.contains(&device) {
-            let is_revoked = self.client.revoke(kept).await.is_ok();
-            if is_revoked {
-                revoked.insert(device);
-            }
-            still_on_host = is_last && !is_revoked;
+    async fn leave(&self, key: &SignInKey, kept: &Credentials, what: Removing) -> StillOnHost {
+        let may_share = self.may_share_mut().iter().any(|it| it.host == key.host);
+        let _one_at_a_time = match may_share {
+            true => Some(self.leaving.lock().await),
+            false => None,
+        };
+        let device = device_of(kept);
+        if device.is_some_and(|device| self.revoked().contains(&device)) {
+            return false;
         }
-        self.delete(key).await.map(|()| still_on_host)
+        let sharing = self.sharing(kept, &key.host, Some(key)).await;
+        if what == Removing::Connection && sharing != Sharing::Nobody {
+            return sharing == Sharing::Unknown;
+        }
+        if self.client.revoke(kept).await.is_ok() {
+            self.revoked().extend(device_of(kept));
+            return false;
+        }
+        sharing != Sharing::Somebody
+    }
+
+    pub async fn forget(self, key: SignInKey) {
+        let _turn = self.turn(&key).await;
+        let _ = self.delete(&key).await;
+    }
+
+    fn revoked(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.revoked.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn may_share(&self, keys: Vec<SignInKey>) {
@@ -327,17 +338,16 @@ impl Reach {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    async fn sharing(&self, kept: &Credentials, but: Option<&SignInKey>) -> Vec<SignInKey> {
+    async fn sharing(&self, kept: &Credentials, host: &HostId, but: Option<&SignInKey>) -> Sharing {
         let keys = self.may_share_mut().clone();
+        let others = |key: &SignInKey| key.host == *host && Some(key) != but;
         let device = device_of(kept);
-        let mut sharing = Vec::new();
-        for key in keys.into_iter().filter(|key| Some(key) != but) {
-            let shares = match self.load(&key, Asking::Never).await {
-                Ok(other) => other.is_some_and(|other| device_of(&other) == device),
-                Err(SecretStoreFailed) => true,
-            };
-            if shares {
-                sharing.push(key);
+        let mut sharing = Sharing::Nobody;
+        for key in keys.into_iter().filter(others) {
+            match self.load(&key, Asking::Never).await {
+                Ok(Some(other)) if device_of(&other) == device => return Sharing::Somebody,
+                Ok(_) => {}
+                Err(SecretStoreFailed) => sharing = Sharing::Unknown,
             }
         }
         sharing
@@ -351,9 +361,16 @@ impl Reach {
         turn.lock_owned().await
     }
 
-    pub async fn revoke(&self, credentials: &Credentials) -> StillOnHost {
-        self.sharing(credentials, None).await.is_empty()
-            && self.client.revoke(credentials).await.is_err()
+    pub async fn revoke(&self, credentials: &Credentials, host: Option<&HostId>) -> StillOnHost {
+        let sharing = match host {
+            Some(host) => self.sharing(credentials, host, None).await,
+            None => Sharing::Nobody,
+        };
+        match sharing {
+            Sharing::Nobody => self.client.revoke(credentials).await.is_err(),
+            Sharing::Somebody => false,
+            Sharing::Unknown => true,
+        }
     }
 
     pub async fn save(

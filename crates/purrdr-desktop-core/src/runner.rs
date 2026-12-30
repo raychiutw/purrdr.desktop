@@ -119,6 +119,7 @@ pub(crate) enum Work {
     WaitForRelays(Timestamp, Held),
     WaitForRelayOnHost(u64, Duration),
     JoinRelay(Box<ToJoinRelay>),
+    Forget(SignInKey),
     WaitForTraffic(Duration),
 }
 
@@ -263,6 +264,7 @@ impl Runner {
                 });
             }
             Work::Remove(key, what) => self.spawn(reach.remove(key, what, reporter)),
+            Work::Forget(key) => self.spawn(reach.forget(key)),
             Work::JoinRelay(to_join) => {
                 let under_way = self.under_way.0.clone();
                 self.spawn(reach.join_relay(*to_join, under_way, reporter));

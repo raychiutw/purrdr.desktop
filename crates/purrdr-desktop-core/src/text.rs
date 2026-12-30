@@ -9447,6 +9447,14 @@ texts! {
         en: "The host is on the relay, but Purrdr couldn't save how to connect through it.",
         zh_hant: "主機已經接到中繼，但 Purrdr 還沒有存好用中繼連線的方式。",
     }
+    RelayNeedsDirect {
+        en: "Purrdr is connected to this host through a relay. Switch to HTTPS or SSH on the host page, then check again.",
+        zh_hant: "現在是經中繼連到這台主機。請先在主機頁改用 HTTPS 或 SSH，再重新檢查。",
+    }
+    OldRelayMayHaveStopped {
+        en: "The host is on the relay, but Purrdr couldn't save the new way in. The relay connection it had may not work until you check again.",
+        zh_hant: "主機已經接到中繼，但 Purrdr 還沒有存好新的登入資料。原本的中繼連線可能不能用了，請重新檢查。",
+    }
     AskToLeaveCode {
         en: "Leave This Screen?",
         zh_hant: "要離開嗎？",
