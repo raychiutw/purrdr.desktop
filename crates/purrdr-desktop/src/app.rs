@@ -7,14 +7,14 @@ use gpui_kit::component::input::{AnyInputState, InputState, TextareaState};
 use gpui_kit::component::{WindowExt as _, set_locale};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyWindowHandle, App, Context, Entity, Global, PathPromptOptions, QuitMode, WeakEntity, Window,
-    WindowBounds, WindowId, WindowOptions, px, size,
+    AnyWindowHandle, App, ClipboardItem, Context, Entity, Global, PathPromptOptions, QuitMode,
+    WeakEntity, Window, WindowBounds, WindowId, WindowOptions, px, size,
 };
 use purrdr_desktop_core::{
     Action, AddingHost, AskedTo, ChatKey, Columns, Content, Desktop, HostId, HostPart, Language,
-    LoginItemStatus, NewDeviceKey, Notification, NotificationTag, OpenedAgain, Place, SettingsPage,
-    State, Step, TabAct, Text, ToAttach, Typed, UpkeepAct, VersionCheck, ViewAct, Viewer,
-    WindowPlacement,
+    LoginItemStatus, NewDeviceKey, Notification, NotificationTag, OpenedAgain, Place, ReadyFile,
+    SettingsPage, State, Step, TabAct, Text, TextChange, ToAttach, Typed, UpkeepAct, VersionCheck,
+    ViewAct, Viewer, WindowPlacement,
 };
 
 use crate::about::AboutWindow;
@@ -38,8 +38,8 @@ use crate::tailscale_view::TailscaleView;
 use crate::terminal_view::TerminalView;
 use crate::tray::{self, Tray, TrayChoice, TrayEvent, TrayEvents, TrayLook, TrayPresence};
 use crate::{
-    agents_view, closing, diagnostic_view, dock, layout, placement, setup_code, system_message,
-    theme,
+    agents_view, closing, diagnostic_view, dock, layout, placement, setup_code, system_files,
+    system_message, theme,
 };
 
 const LETTING_GO: Duration = Duration::from_millis(150);
@@ -181,6 +181,7 @@ pub fn start_as(
             notify(&shown, &state, &*notifier);
         }
         shown = state;
+        take_files(&desktop, cx);
         keep_tray(cx);
         keep_dock_number(cx);
     })
@@ -200,6 +201,19 @@ pub fn start_as(
     match opening {
         Opening::ByHand => open_main_window(cx),
         Opening::AtLogin => wait_for_tray(cx),
+    }
+}
+
+fn take_files(desktop: &Entity<Desktop>, cx: &mut App) {
+    for file in desktop.update(cx, |desktop, _| desktop.take_ready_files()) {
+        if let Some(text) = file.copied() {
+            cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
+        }
+        match file {
+            ReadyFile::Open(file) => system_files::open(&file, cx),
+            ReadyFile::QuickLook(file) => system_files::quick_look(&file, cx),
+            ReadyFile::Copy(_) => {}
+        }
     }
 }
 
@@ -900,6 +914,52 @@ pub fn comment_on_line(cx: &mut App) {
 fn conversation_in_view(window: &Window, cx: &App) -> Option<Entity<ConversationView>> {
     let main = cx.global::<Shell>().view.as_ref()?.upgrade()?;
     main.read(cx).conversation_in_view(window, cx)
+}
+
+fn in_front_when(
+    can: fn(Chats) -> bool,
+    cx: &mut App,
+    act: impl FnOnce(&Viewer, &mut Window, &mut App) + 'static,
+) {
+    on_front(cx, |viewer, window, cx| {
+        if can(Chats::seen_by(viewer, desktop(cx).read(cx).state())) {
+            act(viewer, window, cx);
+        }
+    });
+}
+
+pub fn find(cx: &mut App) {
+    in_front_when(Chats::can_find, cx, |viewer, window, cx| {
+        if let Some(view) = conversation_view(viewer, cx) {
+            view.update(cx, |view, cx| view.find(window, cx));
+        }
+    });
+}
+
+pub fn step_hit(step: Step, cx: &mut App) {
+    in_front_when(Chats::can_find, cx, move |viewer, _, cx| {
+        let step = match step {
+            Step::Next => ViewAct::FindNext,
+            Step::Previous => ViewAct::FindPrevious,
+        };
+        act(viewer, step, cx);
+    });
+}
+
+pub fn resize_text(change: TextChange, cx: &mut App) {
+    in_front_when(Chats::in_conversation, cx, move |_, _, cx| {
+        apply(Action::ResizeText(change), cx)
+    });
+}
+
+pub fn leave_finding(viewer: &Viewer, window: &mut Window, cx: &mut App) {
+    act_later(viewer, ViewAct::LeaveFinding, cx);
+    if let Some(view) = conversation_view(viewer, cx) {
+        let view = view.clone();
+        window.defer(cx, move |window, cx| {
+            view.update(cx, |view, cx| view.focus(window, cx));
+        });
+    }
 }
 
 pub fn step_chat(step: Step, cx: &mut App) {

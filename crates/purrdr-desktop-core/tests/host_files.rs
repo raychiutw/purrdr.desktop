@@ -1,0 +1,292 @@
+mod support;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use purrdr_desktop_core::{
+    Action, FileAct, FileKind, FileStage, FileTrouble, HostFile, HostPath, ReadyFile, safe_name,
+    told_file_size,
+};
+use purrdr_desktop_testing::{Certificate, Computer, FakeHost};
+use support::Running;
+use tempfile::TempDir;
+
+const PICTURE: &str = "/work/shots/chart.png";
+const REPORT: &str = "/work/報告 v2.pdf";
+const MB: usize = 1024 * 1024;
+
+fn file(running: &Running, path: &str) -> HostPath {
+    HostPath::new(&running.state().hosts[0].id, path)
+}
+
+fn act(running: &mut Running, path: &str, act: FileAct) {
+    let file = file(running, path);
+    running.apply(Action::OnFile(file, act));
+}
+
+fn shown<'a>(running: &'a Running, path: &str) -> &'a HostFile {
+    let file = file(running, path);
+    running.state().file(&file).expect("檔案")
+}
+
+fn stage<'a>(running: &'a Running, path: &str) -> &'a FileStage {
+    &shown(running, path).stage
+}
+
+fn with_files() -> (Running, FakeHost) {
+    let running = Running::with_a_host();
+    let host = running.computer.host.clone();
+    host.files().has(PICTURE, "a picture");
+    host.files().has(REPORT, "a report");
+    (running, host)
+}
+
+fn ready(running: &mut Running) -> ReadyFile {
+    let mut ready = running.desktop.take_ready_files();
+    assert_eq!(ready.len(), 1);
+    ready.remove(0)
+}
+
+fn opened(running: &mut Running) -> PathBuf {
+    match ready(running) {
+        ReadyFile::Open(path) | ReadyFile::QuickLook(path) => path,
+        ReadyFile::Copy(_) => panic!("應該是檔案"),
+    }
+}
+
+fn is_inside(folder: &Path, wanted: &[u8]) -> bool {
+    let entries = fs::read_dir(folder).expect("資料夾");
+    entries
+        .map(|entry| entry.expect("檔案").path())
+        .any(|entry| {
+            if entry.is_dir() {
+                return is_inside(&entry, wanted);
+            }
+            let content = fs::read(entry).expect("內容");
+            content.windows(wanted.len()).any(|part| part == wanted)
+        })
+}
+
+#[test]
+fn a_picture_is_read_once_and_kept_only_in_memory() {
+    let (mut running, host) = with_files();
+    act(&mut running, PICTURE, FileAct::Show);
+    let FileStage::Shown(content) = stage(&running, PICTURE) else {
+        panic!("圖片")
+    };
+    assert_eq!(content.bytes(), b"a picture");
+    act(&mut running, PICTURE, FileAct::Show);
+    assert_eq!(host.files().read(), [PICTURE]);
+    let settings = running.computer.settings_file();
+    let folder = settings.parent().expect("資料夾");
+    assert!(!is_inside(folder, b"a picture"));
+}
+
+#[test]
+fn a_large_picture_shows_how_far_it_is() {
+    let (mut running, host) = with_files();
+    host.files().has(PICTURE, vec![7; 12 * MB]);
+    host.files().pauses_after(Some(6 * MB as u64));
+    act(&mut running, PICTURE, FileAct::Show);
+    assert_eq!(shown(&running, PICTURE).percent(), Some(50));
+    assert!(shown(&running, PICTURE).over_relay);
+    assert!(shown(&running, PICTURE).picture_uses_quota());
+    host.files().pauses_after(None);
+    act(&mut running, PICTURE, FileAct::Cancel);
+    act(&mut running, PICTURE, FileAct::Show);
+    assert!(matches!(stage(&running, PICTURE), FileStage::Shown(_)));
+}
+
+#[test]
+fn a_direct_connection_does_not_use_the_quota() {
+    const HOME: &str = "https://192.0.2.20:47821";
+    let computer = Computer::new();
+    computer.host.identifies_as("studio");
+    computer.host.answers_at(HOME, Certificate::SelfSigned);
+    let mut running = Running::on(computer);
+    running.pair();
+    running.computer.host.approve();
+    running.wait(3);
+    running.apply(Action::FinishAddingHost {
+        name: "Studio Mac".into(),
+    });
+    let host = running.computer.host.clone();
+    host.files().has(PICTURE, vec![7; 12 * MB]);
+    act(&mut running, PICTURE, FileAct::Look);
+    let found = shown(&running, PICTURE);
+    assert_eq!(found.stage, FileStage::Found);
+    assert!(!found.over_relay);
+    assert!(!found.picture_uses_quota() && !found.asks_before_reading());
+}
+
+#[test]
+fn what_the_host_says_no_to_is_told_apart() {
+    let (mut running, host) = with_files();
+    for (status, trouble) in [
+        ("missing", FileTrouble::Missing),
+        ("not_regular_file", FileTrouble::NotAFile),
+        ("denied", FileTrouble::NotAllowed),
+        ("too_large", FileTrouble::TooLarge),
+        ("unreadable", FileTrouble::Unreadable),
+    ] {
+        let path = format!("/work/{status}.png");
+        host.files().says(&path, status);
+        act(&mut running, &path, FileAct::Show);
+        assert_eq!(*stage(&running, &path), FileStage::Failed(trouble));
+    }
+    host.files().has("/work/missing.png", "back again");
+    act(&mut running, "/work/missing.png", FileAct::TryAgain);
+    assert!(matches!(
+        stage(&running, "/work/missing.png"),
+        FileStage::Shown(_)
+    ));
+}
+
+#[test]
+fn an_old_host_service_is_asked_to_be_updated() {
+    let computer = Computer::new();
+    computer.host.is_version("0.3.0");
+    let mut running = Running::with_the_host_of(computer);
+    act(&mut running, PICTURE, FileAct::Show);
+    let old = FileStage::Failed(FileTrouble::HostTooOld);
+    assert_eq!(*stage(&running, PICTURE), old);
+}
+
+#[test]
+fn a_file_changed_while_reading_leaves_nothing_behind() {
+    let (mut running, host) = with_files();
+    let folder = TempDir::new().expect("暫存資料夾");
+    let place = folder.path().join("report.pdf");
+    host.files().has(REPORT, vec![1; 2 * MB]);
+    host.files().pauses_after(Some(MB as u64));
+    act(&mut running, REPORT, FileAct::Save(place.clone()));
+    assert!(shown(&running, REPORT).is_busy());
+    host.goes_offline();
+    running.settle();
+    let lost = FileStage::Failed(FileTrouble::LostConnection);
+    assert_eq!(*stage(&running, REPORT), lost);
+    assert_eq!(fs::read_dir(folder.path()).expect("資料夾").count(), 0);
+    host.comes_back();
+    host.files().pauses_after(None);
+    running.finish_retries();
+    act(&mut running, REPORT, FileAct::TryAgain);
+    assert_eq!(*stage(&running, REPORT), FileStage::Saved);
+    assert_eq!(fs::read(place).expect("存好的檔案").len(), 2 * MB);
+    assert_eq!(fs::read_dir(folder.path()).expect("資料夾").count(), 1);
+}
+
+#[test]
+fn a_picture_goes_on_loading_after_the_connection_comes_back() {
+    let (mut running, host) = with_files();
+    host.files().pauses_after(Some(0));
+    act(&mut running, PICTURE, FileAct::Show);
+    host.goes_offline();
+    running.settle();
+    host.files().pauses_after(None);
+    host.comes_back();
+    running.finish_retries();
+    assert!(matches!(stage(&running, PICTURE), FileStage::Shown(_)));
+}
+
+#[test]
+fn an_opened_file_is_kept_until_the_app_ends() {
+    let (mut running, _host) = with_files();
+    act(&mut running, REPORT, FileAct::Open);
+    let opened_at = opened(&mut running);
+    assert_eq!(fs::read(&opened_at).expect("檔案"), b"a report");
+    assert_eq!(
+        opened_at.file_name().and_then(|name| name.to_str()),
+        Some("報告 v2.pdf")
+    );
+    act(&mut running, REPORT, FileAct::QuickLook);
+    assert!(matches!(ready(&mut running), ReadyFile::QuickLook(_)));
+    drop(running.desktop);
+    assert!(!opened_at.exists());
+}
+
+#[test]
+fn opened_files_do_not_pile_up() {
+    let (mut running, host) = with_files();
+    let mut places = Vec::new();
+    for number in 0..14 {
+        let path = format!("/work/{number}.pdf");
+        host.files().has(&path, vec![1; 24 * MB]);
+        act(&mut running, &path, FileAct::Open);
+        places.push(opened(&mut running));
+    }
+    let left: u64 = places
+        .iter()
+        .filter_map(|place| fs::metadata(place).ok())
+        .map(|kept| kept.len())
+        .sum();
+    assert!(left <= 256 * MB as u64, "{left}");
+    assert!(!places[0].exists());
+    assert!(places[13].exists());
+}
+
+#[test]
+fn a_program_is_only_ever_saved() {
+    let (mut running, host) = with_files();
+    host.files().has("/work/deploy.sh", "echo hi");
+    host.files().has("/work/notes.txt", "#!/bin/sh\necho hi");
+    for path in ["/work/deploy.sh", "/work/notes.txt"] {
+        act(&mut running, path, FileAct::Open);
+        let refused = FileStage::Failed(FileTrouble::IsProgram);
+        assert_eq!(*stage(&running, path), refused);
+        assert!(running.desktop.take_ready_files().is_empty());
+    }
+    assert!(!host.files().read().contains(&"/work/deploy.sh".to_owned()));
+    let long = format!("/work/{}.bat.{}", "a".repeat(116), "b".repeat(20));
+    for path in ["/work/evil.bat.", "/work/evil.bat. .", &long] {
+        assert_eq!(file(&running, path).kind(), FileKind::Program, "{path}");
+    }
+    let page = file(&running, "/work/report.html.");
+    assert_eq!(page.kind(), FileKind::WebPage);
+    let folder = TempDir::new().expect("暫存資料夾");
+    let place = folder.path().join("deploy.sh");
+    act(
+        &mut running,
+        "/work/deploy.sh",
+        FileAct::Save(place.clone()),
+    );
+    assert_eq!(fs::read(place).expect("存好的檔案"), b"echo hi");
+}
+
+#[test]
+fn only_small_text_can_be_copied() {
+    let (mut running, host) = with_files();
+    host.files().has("/work/a.txt", "第一行\nsecond");
+    act(&mut running, "/work/a.txt", FileAct::CopyText);
+    assert_eq!(ready(&mut running).copied(), Some("第一行\nsecond"));
+    assert_eq!(*stage(&running, "/work/a.txt"), FileStage::Copied);
+    host.files().has("/work/b.txt", vec![0xff, 0xfe, 0]);
+    host.files().has("/work/c.txt", vec![b'a'; 2 * MB]);
+    for (path, trouble) in [
+        ("/work/b.txt", FileTrouble::NotText),
+        ("/work/c.txt", FileTrouble::TooLargeToCopy),
+    ] {
+        act(&mut running, path, FileAct::CopyText);
+        assert_eq!(*stage(&running, path), FileStage::Failed(trouble));
+    }
+    assert!(!host.files().read().contains(&"/work/c.txt".to_owned()));
+}
+
+#[test]
+fn names_and_sizes_are_safe_to_show_and_keep() {
+    for (name, kept) in [
+        ("報告 v2.pdf", "報告 v2.pdf"),
+        ("a:b?.txt", "a_b_.txt"),
+        ("CON.txt", "_CON.txt"),
+        ("..", "file"),
+    ] {
+        assert_eq!(safe_name(name), kept);
+    }
+    for (bytes, told) in [
+        (12, "12 bytes"),
+        (3_000, "3 KB"),
+        (1_200_000, "1.2 MB"),
+        (18_400_000, "18 MB"),
+    ] {
+        assert_eq!(told_file_size(bytes), told);
+    }
+}

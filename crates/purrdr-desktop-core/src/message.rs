@@ -7,9 +7,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::background::about_delegation;
 use crate::clean::{clean, one_line};
+use crate::file_kind::{FileKind, is_shown_as_a_card};
 use crate::highlight::colors as colors_of;
 use crate::markdown::pieces;
-use crate::{Away, Language, Text, Token};
+use crate::path_mentions::is_on_a_drive;
+use crate::{AgentLetter, AgentLetters, Away, Language, Text, Token};
 
 const TAB: &str = "    ";
 
@@ -61,16 +63,44 @@ pub enum RowContent {
     Prose(String),
     Code(Code),
     Table(String),
+    Pictures(Vec<HostPicture>),
+    OutsidePicture(OutsidePicture),
+    Files(Vec<String>),
+
     #[serde(skip)]
     Steps(Steps),
+    AgentLetters(AgentLetters),
+    Quiet,
     Notice(Notice),
     HostCommand(HostCommand),
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostPicture {
+    pub path: String,
+    pub told: String,
+}
+
+impl HostPicture {
+    pub(crate) fn new(path: impl Into<String>, told: &str) -> Self {
+        Self {
+            path: path.into(),
+            told: told.trim().to_owned(),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutsidePicture {
+    pub told: String,
+    pub link: String,
 }
 
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UserSaid {
     pub text: String,
     pub images: u64,
+    pub pictures: Vec<HostPicture>,
     pub files: Vec<String>,
 }
 
@@ -322,18 +352,51 @@ pub struct StepResult {
     pub(crate) full: Option<OutputId>,
 }
 
+impl StepResult {
+    pub fn told(&self) -> String {
+        let text = Some(&self.text).filter(|text| !text.is_empty());
+        let parts: Vec<_> = text.into_iter().chain(&self.files).cloned().collect();
+        parts.join("\n")
+    }
+}
+
 #[derive(PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Item {
     Row(Arc<Row>),
     Step(ToolStep),
+    Letter(Arc<AgentLetter>),
+    Quiet(RowId),
     Result(String, Arc<StepResult>),
     CommandOutput(Arc<StepResult>),
 }
 
 impl Item {
+    pub fn starts_turn(&self) -> bool {
+        match self {
+            Self::Row(row) => matches!(row.content, RowContent::User(_)),
+            Self::Letter(letter) => !letter.is_sent,
+            _ => false,
+        }
+    }
+
+    pub fn is_work(&self) -> bool {
+        match self {
+            Self::Row(_) => self.is_said(),
+            Self::Step(step) => step.asked.doing != Doing::Thinking,
+            Self::Letter(letter) => letter.is_sent,
+            Self::Quiet(_) | Self::Result(..) | Self::CommandOutput(_) => false,
+        }
+    }
+
     pub fn is_said(&self) -> bool {
-        use RowContent::{Code, Prose, Table};
-        matches!(self, Self::Row(row) if matches!(row.content, Prose(_) | Code(_) | Table(_)))
+        use RowContent::{Code, OutsidePicture, Prose, Table};
+        let is_said = |row: &Row| {
+            matches!(
+                row.content,
+                Prose(_) | Code(_) | Table(_) | OutsidePicture(_)
+            )
+        };
+        matches!(self, Self::Row(row) if is_said(row))
     }
 }
 
@@ -365,15 +428,18 @@ impl Prepared {
             Item::Row(row) => !matches!(row.content, RowContent::Notice(_)),
             Item::Step(step) => matches!(step.asked.doing, Doing::Delegated(_) | Doing::File(_)),
             Item::Result(_, result) => !result.files.is_empty(),
-            Item::CommandOutput(_) => false,
+            Item::Letter(_) => true,
+            Item::CommandOutput(_) | Item::Quiet(_) => false,
         };
         self.at.filter(|_| self.items.iter().any(counts))
     }
 
     pub fn new(message: Message) -> Self {
+        let at = message.sent_at.and_then(|at| at.parse().ok());
         let delegation = about_delegation(&message);
         let mut items = Items {
             message: message.id,
+            at,
             count: 0,
             items: Vec::new(),
         };
@@ -393,14 +459,25 @@ impl Prepared {
                     said.push(text);
                 }
                 (Role::User, Part::Images(count)) => user.images += count,
-                (_, Part::Files(files)) => user.files.extend(files.iter().map(|file| clean(file))),
+                (_, Part::Files(files)) => {
+                    let files = files.iter().map(|file| clean(file));
+                    let (pictures, files): (Vec<_>, Vec<_>) =
+                        files.partition(|file| is_picture_on_host(file));
+                    let pictures = pictures.into_iter();
+                    user.pictures
+                        .extend(pictures.map(|path| HostPicture::new(path, "")));
+                    user.files.extend(files);
+                }
                 (Role::System, Part::Text(text)) => {
                     items.row(RowContent::Notice(Notice::Host(clean(&text))));
                 }
                 (Role::Agent, Part::Text(text)) => {
                     let text = clean(&text);
                     for piece in pieces(&text) {
-                        items.row(piece);
+                        match piece {
+                            RowContent::Pictures(pictures) => items.pictures(pictures),
+                            piece => items.row(piece),
+                        }
                     }
                     said.push(text);
                 }
@@ -413,7 +490,7 @@ impl Prepared {
         }
         Self {
             id: items.message,
-            at: message.sent_at.and_then(|at| at.parse().ok()),
+            at,
             said: said.join("\n\n"),
             is_from_user,
             items: items.items,
@@ -422,8 +499,17 @@ impl Prepared {
     }
 }
 
+fn is_on_host(path: &str) -> bool {
+    path.starts_with('/') || is_on_a_drive(path)
+}
+
+fn is_picture_on_host(path: &str) -> bool {
+    is_on_host(path) && FileKind::of(path) == FileKind::Picture
+}
+
 struct Items {
     message: String,
+    at: Option<Timestamp>,
     count: usize,
     items: Vec<Item>,
 }
@@ -437,6 +523,17 @@ impl Items {
     fn row(&mut self, content: RowContent) {
         let id = self.id();
         self.items.push(Item::Row(Arc::new(Row { id, content })));
+    }
+
+    fn pictures(&mut self, more: Vec<HostPicture>) {
+        if let Some(Item::Row(row)) = self.items.last_mut()
+            && let Some(row) = Arc::get_mut(row)
+            && let RowContent::Pictures(pictures) = &mut row.content
+        {
+            pictures.extend(more);
+        } else {
+            self.row(RowContent::Pictures(more));
+        }
     }
 
     fn step(&mut self, call: Option<String>, doing: Doing, input: &str) {
@@ -551,6 +648,16 @@ impl Items {
             }
             Part::File { action, path } => {
                 let path = clean(&path);
+                let is_new = matches!(action, FileAction::Created | FileAction::Overwritten);
+                let is_picture = match action {
+                    FileAction::Image => is_on_host(&path),
+                    _ => is_new && is_picture_on_host(&path),
+                };
+                if is_picture {
+                    return self.pictures(vec![HostPicture::new(path, "")]);
+                }
+                let shown = is_shown_as_a_card(&path);
+                let card = (is_new && shown && is_on_host(&path)).then(|| path.clone());
                 if let Some(Item::Result(_, result)) = self.items.last_mut()
                     && let Some(result) = Arc::get_mut(result)
                 {
@@ -558,6 +665,22 @@ impl Items {
                 } else {
                     self.step(None, Doing::File(action.into()), &path);
                 }
+                if let Some(file) = card {
+                    self.row(RowContent::Files(vec![file]));
+                }
+            }
+            Part::AgentMessages {
+                direction,
+                messages,
+            } if !messages.is_empty() => {
+                for letter in messages {
+                    let letter = AgentLetter::new(self.id(), letter, direction, self.at);
+                    self.items.push(Item::Letter(Arc::new(letter)));
+                }
+            }
+            Part::Quiet => {
+                let id = self.id();
+                self.items.push(Item::Quiet(id));
             }
             Part::Text(_) | Part::Files(_) => {}
             _ => self.row(RowContent::Notice(Notice::NotUnderstood)),

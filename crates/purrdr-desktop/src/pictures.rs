@@ -1,0 +1,143 @@
+use std::collections::HashMap;
+use std::io::Cursor;
+use std::sync::Arc;
+
+use gpui_kit::{App, Context, RenderImage, Task};
+use image::metadata::Orientation;
+use image::{DynamicImage, Frame, ImageDecoder as _, ImageReader, Limits};
+use purrdr_desktop_core::{Action, FileAct, FileStage, FileTrouble, HostFile, HostPath};
+
+use crate::app;
+
+const WIDEST: u32 = 20_000;
+const MOST_MEMORY: u64 = 512 * 1024 * 1024;
+const MOST_KEPT: usize = 40;
+
+pub enum Look {
+    Loading(Option<HostFile>),
+    Drawn(Arc<RenderImage>),
+    Failed(FileTrouble),
+}
+
+enum Drawn {
+    Drawing(#[expect(dead_code)] Task<()>),
+    Done(Arc<RenderImage>),
+    Broken,
+}
+
+pub struct Pictures {
+    largest: (u32, u32),
+    drawn: HashMap<HostPath, Drawn>,
+    order: Vec<HostPath>,
+}
+
+pub trait HasPictures: Sized {
+    fn pictures(&mut self) -> &mut Pictures;
+}
+
+impl Pictures {
+    pub fn up_to(width: u32, height: u32) -> Self {
+        Self {
+            largest: (width, height),
+            drawn: HashMap::new(),
+            order: Vec::new(),
+        }
+    }
+
+    pub fn look<V: HasPictures + 'static>(
+        &mut self,
+        file: &HostPath,
+        known: Option<&HostFile>,
+        cx: &mut Context<V>,
+    ) -> Look {
+        match self.drawn.get(file) {
+            Some(Drawn::Done(picture)) => return Look::Drawn(picture.clone()),
+            Some(Drawn::Broken) => return Look::Failed(FileTrouble::Unreadable),
+            Some(Drawn::Drawing(_)) => return Look::Loading(known.cloned()),
+            None => {}
+        }
+        let Some(known) = known else {
+            app::apply_later(Action::OnFile(file.clone(), FileAct::Show), cx);
+            return Look::Loading(None);
+        };
+        match &known.stage {
+            FileStage::Failed(trouble) => return Look::Failed(*trouble),
+            FileStage::Looking | FileStage::Reading(_) => {}
+            FileStage::Found | FileStage::Saved | FileStage::Copied => {
+                app::apply_later(Action::OnFile(file.clone(), FileAct::Show), cx);
+            }
+            FileStage::Shown(content) => {
+                let (content, largest) = (content.clone(), self.largest);
+                let drawn = cx
+                    .background_executor()
+                    .spawn(async move { decoded(content.bytes(), largest) });
+                let file_drawn = file.clone();
+                let task = cx.spawn(async move |view, cx| {
+                    let drawn = drawn.await;
+                    view.update(cx, |view, cx| {
+                        view.pictures().keep(file_drawn, drawn, cx);
+                        cx.notify();
+                    })
+                    .ok();
+                });
+                self.drawn.insert(file.clone(), Drawn::Drawing(task));
+            }
+        }
+        Look::Loading(Some(known.clone()))
+    }
+
+    fn keep(&mut self, file: HostPath, drawn: Option<RenderImage>, cx: &mut App) {
+        let drawn = match drawn {
+            Some(picture) => Drawn::Done(Arc::new(picture)),
+            None => Drawn::Broken,
+        };
+        self.drawn.insert(file.clone(), drawn);
+        self.order.push(file);
+        if self.order.len() > MOST_KEPT {
+            let oldest = self.order.remove(0);
+            self.let_go(&oldest, cx);
+        }
+    }
+
+    pub fn try_again(&mut self, file: &HostPath, cx: &mut App) {
+        self.order.retain(|kept| kept != file);
+        self.let_go(file, cx);
+        app::apply_later(Action::OnFile(file.clone(), FileAct::TryAgain), cx);
+    }
+
+    pub fn clear(&mut self, cx: &mut App) {
+        self.order.clear();
+        for file in self.drawn.keys().cloned().collect::<Vec<_>>() {
+            self.let_go(&file, cx);
+        }
+    }
+
+    fn let_go(&mut self, file: &HostPath, cx: &mut App) {
+        if let Some(Drawn::Done(picture)) = self.drawn.remove(file) {
+            cx.defer(move |cx| cx.drop_image(picture, None));
+        }
+    }
+}
+
+pub fn decoded(bytes: &[u8], (width, height): (u32, u32)) -> Option<RenderImage> {
+    let mut reader = ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(WIDEST);
+    limits.max_image_height = Some(WIDEST);
+    limits.max_alloc = Some(MOST_MEMORY);
+    reader.limits(limits);
+    let mut decoder = reader.into_decoder().ok()?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut picture = DynamicImage::from_decoder(decoder).ok()?;
+    picture.apply_orientation(orientation);
+    if picture.width() > width || picture.height() > height {
+        picture = picture.thumbnail(width, height);
+    }
+    let mut pixels = picture.into_rgba8();
+    for pixel in pixels.pixels_mut() {
+        pixel.0.swap(0, 2);
+    }
+    Some(RenderImage::new(vec![Frame::new(pixels)]))
+}

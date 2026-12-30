@@ -278,7 +278,9 @@ fn why_blocked(why: ReviewBlocked, state: &State, words: &Words) -> String {
         ReviewBlocked::Chat(Blocked::Offline) => Text::ReconnectToSendComments,
         ReviewBlocked::Chat(Blocked::HostTooOld) => Text::UpdateToSend,
         ReviewBlocked::Chat(Blocked::Herdr) => Text::HerdrToSend,
-        ReviewBlocked::Chat(Blocked::ChatClosed) => Text::ChatClosed,
+        ReviewBlocked::Chat(Blocked::ChatClosed | Blocked::NotOffered | Blocked::Source(_)) => {
+            Text::ChatClosed
+        }
         ReviewBlocked::ConversationChanged => Text::CommentsForAnotherConversation,
     };
     let host = state.chat_behind().map_or("", |chat| &*chat.host);
@@ -306,7 +308,7 @@ pub fn review_foot(state: &State, words: &Words, cx: &App) -> Option<Div> {
                 .child(small_note(words.get(Text::SendingComments), cx)),
         ),
         Some(ReviewTold::NotSent(why)) => {
-            let told = small_trouble(words.get(why_not_sent(why)), cx);
+            let told = small_trouble(words.get(why_not_sent(why, false)), cx);
             Some(div().w_full().child(told))
         }
         Some(ReviewTold::Unsure) => {

@@ -9,11 +9,15 @@ use serde::{Deserialize, Serialize};
 use crate::away::{TimeAway, last_words};
 use crate::cause::{Cause, Refusal};
 use crate::clean::one_line;
+use crate::conversation_search::{ConversationSearch, Hit};
 use crate::hosts::Reload;
 use crate::message::{Asked, Item, Prepared, StepResult};
 use crate::offline::NoOfflineCopy;
 use crate::offline_files::{About, Copy, Session};
-use crate::{HostCommand, NotReloaded, Reloading, Row, RowContent, RowId, Steps, Todo, ToolStep};
+use crate::{
+    AgentLetter, AgentLetters, HostCommand, HostPicture, NotReloaded, Reloading, Row, RowContent,
+    RowId, Steps, Todo, ToolStep, ViewAct,
+};
 
 pub(crate) const MOST_PAGES_LOOKED_IN: usize = 20;
 const PAUSE: SignedDuration = SignedDuration::from_mins(15);
@@ -25,6 +29,7 @@ pub enum ConversationPhase {
     NothingYet,
     Unreadable,
     HostTooOld,
+    NotOffered,
     Open,
 }
 
@@ -52,6 +57,7 @@ pub struct Conversation {
     time_away: Option<TimeAway>,
     reload: Option<Reload>,
     read_at: Option<Timestamp>,
+    finding: Option<ConversationSearch>,
     pub no_offline_copy: Option<NoOfflineCopy>,
     is_offline: bool,
     copied_from: Option<Option<Session>>,
@@ -102,6 +108,25 @@ impl Conversation {
         }
     }
 
+    pub(crate) fn not_open(why: ConversationPhase, place: Option<Place>) -> Self {
+        Self {
+            phase: why,
+            place,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn moved_to(self, id: ConversationId) -> Self {
+        Self {
+            id: Some(id),
+            is_behind: !self.is_offline,
+            loading_older: false,
+            copied_from: None,
+            reload: None,
+            ..self
+        }
+    }
+
     pub(crate) fn id(&self) -> Option<&ConversationId> {
         self.id.as_ref()
     }
@@ -123,6 +148,7 @@ impl Conversation {
     pub fn position(&self, id: &RowId) -> Option<usize> {
         self.rows.iter().position(|row| match &row.content {
             RowContent::Steps(steps) => steps.all.iter().any(|step| step.is(id)),
+            RowContent::AgentLetters(letters) => letters.all.iter().any(|letter| letter.id == *id),
             _ => row.id == *id,
         })
     }
@@ -143,7 +169,10 @@ impl Conversation {
     pub fn starts_message(&self, row: usize) -> bool {
         let is_said = |row: &Row| {
             use RowContent::*;
-            matches!(row.content, User(_) | Prose(_) | Code(_) | Table(_))
+            matches!(
+                row.content,
+                User(_) | Prose(_) | Code(_) | Table(_) | OutsidePicture(_)
+            )
         };
         let message = self.rows[row].id.message();
         let earlier = self.rows[..row].iter().rev();
@@ -153,18 +182,97 @@ impl Conversation {
                 .any(|row| is_said(row))
     }
 
+    pub fn pictures_beside(&self, row: &RowId) -> Vec<&HostPicture> {
+        let message = row.message();
+        let rows = self.rows.iter();
+        let rows = rows.filter(|row| row.id.message() == message);
+        let pictures = rows.flat_map(|row| match &row.content {
+            RowContent::Pictures(pictures) => pictures.as_slice(),
+            RowContent::User(said) => &said.pictures,
+            _ => &[],
+        });
+        pictures.collect()
+    }
+
+    pub fn finding(&self) -> Option<&ConversationSearch> {
+        self.finding.as_ref()
+    }
+
+    pub(crate) fn find(&mut self, act: ViewAct) -> bool {
+        if act == ViewAct::Find {
+            self.finding.get_or_insert_default();
+        }
+        let Some(finding) = &mut self.finding else {
+            return false;
+        };
+        let before = (finding.current().cloned(), finding.steps());
+        match act {
+            ViewAct::FindText(text) => finding.look_for(text),
+            ViewAct::FindNext => finding.step(true),
+            ViewAct::FindPrevious => finding.step(false),
+            ViewAct::StopFinding => finding.stop(true),
+            ViewAct::GoOnFinding => finding.stop(false),
+            ViewAct::LeaveFinding => self.finding = None,
+            _ => {}
+        }
+        self.lay_out_once();
+        self.show_moved_hit(&before);
+        self.finds_further_back()
+    }
+
+    fn finds_further_back(&mut self) -> bool {
+        self.finding
+            .as_ref()
+            .is_some_and(ConversationSearch::wants_older)
+            && self.wants_older()
+    }
+
+    fn show_hit(&mut self) -> bool {
+        let Some(hit) = self
+            .finding
+            .as_ref()
+            .and_then(ConversationSearch::current)
+            .cloned()
+        else {
+            return false;
+        };
+        let mut is_changed = false;
+        if self.position(&hit.row).is_none()
+            && let Some(time_away) = &mut self.time_away
+        {
+            is_changed = std::mem::take(&mut time_away.is_folded);
+        }
+        let is_folded = self.rows.iter().any(|row| match &row.content {
+            RowContent::Steps(steps) => {
+                !steps.unfolded && steps.all.iter().any(|step| step.is(&hit.row))
+            }
+            _ => false,
+        });
+        if is_folded {
+            self.unfolded.insert(hit.row);
+        }
+        is_changed || is_folded
+    }
+
     pub(crate) fn toggle_steps(&mut self, id: &RowId) {
         let Some(row) = self.position(id) else {
             return;
         };
-        if let RowContent::Steps(steps) = &self.rows[row].content {
-            let mut ids = steps.all.iter().map(|step| &step.asked.id);
-            if steps.unfolded {
-                let ids: Vec<_> = ids.cloned().collect();
-                self.unfolded.retain(|id| !ids.contains(id));
-            } else if let Some(first) = ids.next() {
-                self.unfolded.insert(first.clone());
+        let (ids, unfolded): (Vec<_>, _) = match &self.rows[row].content {
+            RowContent::Steps(steps) => {
+                let ids = steps.all.iter().map(|step| step.asked.id.clone());
+                (ids.collect(), steps.unfolded)
             }
+            RowContent::AgentLetters(letters) => {
+                let ids = letters.all.iter().map(|letter| letter.id.clone());
+                (ids.collect(), letters.unfolded)
+            }
+            _ => return,
+        };
+        if unfolded {
+            self.unfolded.retain(|id| !ids.contains(id));
+        } else {
+            self.unfolded.extend(ids.into_iter().next());
         }
         self.lay_out();
     }
@@ -369,7 +477,10 @@ impl Conversation {
                 Refusal::ReadOnly
                 | Refusal::ChatChanged
                 | Refusal::NeedsAnswer
-                | Refusal::InvalidAnswer,
+                | Refusal::InvalidAnswer
+                | Refusal::NotOffered
+                | Refusal::NotNow
+                | Refusal::SourceUnavailable,
             )
             | Cause::NotPaired(_)
             | Cause::OutcomeUnknown
@@ -429,7 +540,8 @@ impl Conversation {
         self.lay_out();
         self.show_when_found();
         let asks = asks && self.loading_older;
-        self.looks_further_back() || asks
+        let looks = self.looks_further_back();
+        self.finds_further_back() || looks || asks
     }
 
     fn show_when_found(&mut self) {
@@ -448,7 +560,28 @@ impl Conversation {
     }
 
     fn lay_out(&mut self) {
-        let mut layout = Layout::new(&self.unfolded);
+        let before = self.looked_at();
+        self.lay_out_once();
+        self.show_moved_hit(&before);
+    }
+
+    pub fn looked_at(&self) -> (Option<Hit>, usize) {
+        let finding = self.finding.as_ref();
+        finding.map_or((None, 0), |finding| {
+            (finding.current().cloned(), finding.steps())
+        })
+    }
+
+    fn show_moved_hit(&mut self, before: &(Option<Hit>, usize)) {
+        if self.looked_at() != *before {
+            while self.show_hit() {
+                self.lay_out_once();
+            }
+        }
+    }
+
+    fn lay_out_once(&mut self) {
+        let mut layout = Layout::new(&self.unfolded, quiet_turns(&self.messages));
         let time_away = self.time_away.as_ref();
         let told = time_away.and_then(|time_away| time_away.told(&self.messages, self.has_older));
         let mut last_heard = (!self.has_older).then_some(Timestamp::MIN);
@@ -462,7 +595,7 @@ impl Conversation {
             }
             let is_reply = told.as_ref().is_some_and(|told| told.reply == nth);
             let words = is_reply.then(|| last_words(&message.items));
-            let adds = |item: &Item| matches!(item, Item::Row(_) | Item::Step(_));
+            let adds = |item: &Item| matches!(item, Item::Row(_) | Item::Step(_) | Item::Letter(_));
             if let Some(at) = message.at {
                 let paused = last_heard.is_some_and(|last| at.duration_since(last) >= PAUSE);
                 if paused && message.items.iter().any(adds) {
@@ -482,28 +615,56 @@ impl Conversation {
             }
         }
         layout.end_group();
-        if told.is_some_and(|told| told.away.is_folded()) {
-            layout.fold();
+        let folds = told.is_some_and(|told| told.away.is_folded());
+        let folded = layout.folds_from..layout.folds_to.max(layout.folds_from);
+        let mut rows = layout.rows;
+        if let Some(finding) = &mut self.finding {
+            let reached = self.messages.iter().find_map(|message| message.at);
+            finding.look_through(&rows, self.has_older, reached);
         }
-        self.rows = Arc::new(layout.rows);
+        if folds {
+            rows.drain(folded);
+        }
+        self.rows = Arc::new(rows);
     }
+}
+
+fn quiet_turns(messages: &[Arc<Prepared>]) -> HashSet<&RowId> {
+    let mut shown = HashSet::new();
+    let (mut quiet, mut has_worked) = (Vec::new(), false);
+    for item in messages.iter().flat_map(|message| &message.items) {
+        if item.starts_turn() {
+            shown.extend(quiet.drain(..).filter(|_| !has_worked));
+            has_worked = false;
+        }
+        has_worked |= item.is_work();
+        if let Item::Quiet(id) = item {
+            quiet.push(id);
+        }
+    }
+    shown.extend(quiet.into_iter().filter(|_| !has_worked));
+    shown
 }
 
 struct Layout<'a> {
     unfolded: &'a HashSet<RowId>,
     rows: Vec<Arc<Row>>,
     group: Vec<ToolStep>,
+    letters: Vec<Arc<AgentLetter>>,
+    quiet: HashSet<&'a RowId>,
     calls: HashMap<&'a str, (usize, usize)>,
     folds_from: usize,
     folds_to: usize,
 }
 
 impl<'a> Layout<'a> {
-    fn new(unfolded: &'a HashSet<RowId>) -> Self {
+    fn new(unfolded: &'a HashSet<RowId>, quiet: HashSet<&'a RowId>) -> Self {
         Self {
             unfolded,
             rows: Vec::new(),
             group: Vec::new(),
+            letters: Vec::new(),
+            quiet,
             calls: HashMap::new(),
             folds_from: 0,
             folds_to: 0,
@@ -513,7 +674,20 @@ impl<'a> Layout<'a> {
     fn add(&mut self, item: &'a Item) {
         match item {
             Item::Row(row) => self.row(row.clone()),
+            Item::Letter(letter) => {
+                let last = self.letters.last();
+                if last.is_none_or(|last| last.is_sent != letter.is_sent) {
+                    self.end_group();
+                }
+                self.letters.push(letter.clone());
+            }
+            Item::Quiet(id) if self.quiet.contains(id) => self.row(Arc::new(Row {
+                id: id.clone(),
+                content: RowContent::Quiet,
+            })),
+            Item::Quiet(_) => {}
             Item::Step(step) => {
+                self.end_letters();
                 if let Some(call) = &step.asked.call {
                     let place = (self.rows.len(), self.group.len());
                     self.calls.insert(call, place);
@@ -537,16 +711,14 @@ impl<'a> Layout<'a> {
         self.rows.push(row);
     }
 
-    fn fold(&mut self) {
-        let end = self.folds_to.max(self.folds_from);
-        self.rows.drain(self.folds_from..end);
-    }
-
     fn finish_command(&mut self, result: &Arc<StepResult>) -> bool {
         let is_beside =
             |row: &&mut Arc<Row>| !matches!(row.content, RowContent::Time(_) | RowContent::Away(_));
         let mut rows = self.rows.iter_mut().rev();
-        let Some(row) = rows.find(is_beside).filter(|_| self.group.is_empty()) else {
+        let Some(row) = rows
+            .find(is_beside)
+            .filter(|_| self.group.is_empty() && self.letters.is_empty())
+        else {
             return false;
         };
         let RowContent::HostCommand(ran) = &row.content else {
@@ -578,14 +750,32 @@ impl<'a> Layout<'a> {
         });
         match step {
             Some(step) => step.result = Some(result.clone()),
-            None => self.group.push(ToolStep {
-                asked: Arc::new(Asked::of(result)),
-                result: Some(result.clone()),
-            }),
+            None => {
+                self.end_letters();
+                self.group.push(ToolStep {
+                    asked: Arc::new(Asked::of(result)),
+                    result: Some(result.clone()),
+                });
+            }
         }
     }
 
+    fn end_letters(&mut self) {
+        let all = std::mem::take(&mut self.letters);
+        let Some(first) = all.first() else {
+            return;
+        };
+        self.rows.push(Arc::new(Row {
+            id: first.id.clone(),
+            content: RowContent::AgentLetters(AgentLetters {
+                unfolded: all.iter().any(|letter| self.unfolded.contains(&letter.id)),
+                all,
+            }),
+        }));
+    }
+
     fn end_group(&mut self) {
+        self.end_letters();
         let all = std::mem::take(&mut self.group);
         let Some(first) = all.first() else {
             return;

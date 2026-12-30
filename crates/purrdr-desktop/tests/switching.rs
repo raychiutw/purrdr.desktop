@@ -15,7 +15,7 @@ const STEP: &str = "Read: retry.rs";
 const TOGGLE: &str = keys("ctrl-cmd-t", "ctrl-shift-t");
 const COPY: &str = keys("cmd-c", "ctrl-shift-c");
 const COPY_OUTSIDE: &str = keys("cmd-c", "ctrl-c");
-const SEARCH: &str = keys("cmd-f", "ctrl-shift-f");
+const SEARCH: &str = keys("alt-cmd-f", "ctrl-shift-f");
 
 const fn keys(macos: &'static str, others: &'static str) -> &'static str {
     if cfg!(target_os = "macos") {

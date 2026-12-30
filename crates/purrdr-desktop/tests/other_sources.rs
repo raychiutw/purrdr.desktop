@@ -1,0 +1,275 @@
+mod support;
+
+use gpui_kit::TestAppContext;
+use purrdr_desktop_core::{Action, Language, LanguageChoice};
+use purrdr_desktop_testing::{
+    FakeChat, FakeMessage, FakeOtherChat, FakeSource, Herdr, approval, asked_elsewhere,
+};
+use serde_json::json;
+use support::{Screen, add_host, strike, type_text};
+
+const LEDGER: &str = "Ledger totals, Working, Studio Mac, Nestor";
+const REFUNDS: &str = "Refund retries, Idle, Studio Mac, herdr";
+
+fn with_two_sources(cx: &mut TestAppContext) -> Screen<'_> {
+    shows_two_sources(Screen::open(cx))
+}
+
+fn shows_two_sources(mut screen: Screen<'_>) -> Screen<'_> {
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    host.has_sources([FakeSource::new("nestor", "Nestor")]);
+    host.shows_elsewhere([FakeOtherChat::new("nestor", "a1", "Ledger totals")
+        .status("working")
+        .folder("/Users/me/payments")]);
+    host.writes("nestor:a1", [FakeMessage::agent("m1", "Adding them up")]);
+    screen.settle();
+    screen
+}
+
+#[gpui_kit::test]
+fn the_list_names_the_source_only_when_there_is_more_than_one(cx: &mut TestAppContext) {
+    let mut screen = with_two_sources(cx);
+    let main = screen.main;
+    assert!(screen.shows(main, LEDGER));
+    assert!(screen.shows(main, REFUNDS));
+    assert!(screen.has(main, "chat-source"));
+    screen.computer.host.shows([]);
+    screen.settle();
+    assert!(screen.shows(main, "Ledger totals, Working, Studio Mac"));
+    assert!(!screen.has(main, "chat-source"));
+}
+
+#[gpui_kit::test]
+fn the_keyboard_opens_a_chat_that_only_shows_what_it_can_do(cx: &mut TestAppContext) {
+    let mut screen = with_two_sources(cx);
+    let main = screen.main;
+    screen.click_label(main, REFUNDS);
+    assert!(screen.has(main, "show-terminal"));
+    assert!(screen.has(main, "send"));
+    screen.press("ctrl-shift-tab");
+    assert!(screen.shows(main, "Studio Mac · payments · Claude Code"));
+    assert!(screen.shows(main, "Adding them up"));
+    assert!(!screen.has(main, "show-terminal"));
+    assert!(!screen.has(main, "send"));
+    screen.right_click_label(main, LEDGER);
+    assert!(screen.shows(main, "Pin"));
+    assert!(!screen.shows(main, "Close Tab…"));
+}
+
+#[gpui_kit::test]
+fn a_source_that_is_away_says_so_in_the_chat(cx: &mut TestAppContext) {
+    let mut screen = with_two_sources(cx);
+    let main = screen.main;
+    screen.click_label(main, LEDGER);
+    assert!(!screen.has(main, "conversation-banner"));
+    screen.computer.host.source_is("nestor", "not_running");
+    screen.settle();
+    let away = "Nestor isn't running. Open it on the host to get new messages.";
+    assert!(screen.shows(main, away));
+    screen.computer.host.source_is("nestor", "available");
+    screen.settle();
+    assert!(!screen.has(main, "conversation-banner"));
+}
+
+#[gpui_kit::test]
+fn a_chat_of_another_tool_is_told_in_chinese_too(cx: &mut TestAppContext) {
+    let chinese = Action::ChooseLanguage(LanguageChoice::Fixed(Language::TraditionalChinese));
+    let mut screen = shows_two_sources(Screen::open_after(Some(chinese), cx));
+    let main = screen.main;
+    screen.click_label(main, "Ledger totals, 工作中, Studio Mac, Nestor");
+    screen.computer.host.source_is("nestor", "not_running");
+    screen.settle();
+    let away = "Nestor 沒在執行。在主機上打開 Nestor，就會繼續收到新訊息。";
+    assert!(screen.shows(main, away));
+}
+
+#[gpui_kit::test]
+fn only_a_host_without_any_working_tool_is_troubled(cx: &mut TestAppContext) {
+    let mut screen = with_two_sources(cx);
+    let main = screen.main;
+    let help = "Open one of your tools on the host, and your chats will appear here.";
+    let warning = format!("No working tool on Studio Mac. {help}");
+    screen.computer.host.herdr(Herdr::NotRunning);
+    screen.settle();
+    assert!(!screen.shows(main, &warning));
+    screen.computer.host.source_is("nestor", "not_running");
+    screen.settle();
+    assert!(screen.shows(main, &warning));
+}
+
+fn can_do<'a>(can: &[&'static str], cx: &'a mut TestAppContext) -> Screen<'a> {
+    let mut screen = with_two_sources(cx);
+    let chat = FakeOtherChat::new("nestor", "a1", "Ledger totals");
+    let chat = chat.status("working").group("Release crew").can(can);
+    screen.computer.host.shows_elsewhere([chat]);
+    screen.settle();
+    let main = screen.main;
+    screen.click_label(main, LEDGER);
+    screen
+}
+
+#[gpui_kit::test]
+fn a_group_says_who_will_see_the_message(cx: &mut TestAppContext) {
+    let mut screen = can_do(&["read", "post_to_group"], cx);
+    let main = screen.main;
+    assert!(screen.shows(main, "Message Release crew"));
+    assert!(screen.shows(main, "Everyone in Release crew will see this"));
+    assert!(!screen.has(main, "stop"));
+    type_text(&mut screen, "Shipping today");
+    screen.press("enter");
+    let host = screen.computer.host.clone();
+    assert_eq!(host.agent().prompts(), ["Shipping today"]);
+}
+
+#[gpui_kit::test]
+fn a_message_that_was_not_taken_stays_in_the_field(cx: &mut TestAppContext) {
+    let mut screen = can_do(&["read", "send"], cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    host.agent().refuses("agent_action_refused", None);
+    type_text(&mut screen, "Check March too");
+    screen.press("enter");
+    assert!(screen.has(main, "not-sent"));
+    host.agent().accepts();
+    screen.press("enter");
+    assert_eq!(host.agent().prompts(), ["Check March too"]);
+    assert!(!screen.has(main, "not-sent"));
+}
+
+#[gpui_kit::test]
+fn stopping_says_that_background_work_ends_too(cx: &mut TestAppContext) {
+    let mut screen = can_do(&["read", "stop"], cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    assert!(!screen.has(main, "send"));
+    screen.click(main, "stop");
+    assert!(screen.is_asked(main, "Stop Claude Code?"));
+    screen.answer(main, false);
+    assert_eq!(host.agent().stops(), 0);
+    screen.click(main, "stop");
+    screen.answer(main, true);
+    assert_eq!(host.agent().stops(), 1);
+}
+
+#[gpui_kit::test]
+fn stopping_in_herdr_asks_nothing(cx: &mut TestAppContext) {
+    let mut screen = with_two_sources(cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    host.shows([FakeChat::new("t1", "Refund retries").status("working")]);
+    screen.settle();
+    screen.click_label(main, "Refund retries, Working, Studio Mac, herdr");
+    screen.click(main, "stop");
+    assert_eq!(host.agent().stops(), 1);
+}
+
+fn asks_to_run<'a>(can: &[&'static str], cx: &'a mut TestAppContext) -> Screen<'a> {
+    let mut screen = can_do(can, cx);
+    let mut request = approval("r", "t1", "command", "ls");
+    request["permission"]["options"] = json!([
+        {"index": 4, "suggestion_json": "{}", "label": "Never", "semantic": "deny"},
+        {"index": 7, "suggestion_json": "{}", "label": "Always", "semantic": "allow",
+         "persistent": true},
+    ]);
+    let host = screen.computer.host.clone();
+    let request = asked_elsewhere(request, "nestor:a1");
+    host.agent_requests().opens(request);
+    screen.settle();
+    screen.computer.wait(std::time::Duration::from_secs(1));
+    screen.settle();
+    screen
+}
+
+#[gpui_kit::test]
+fn a_request_shows_only_the_choices_of_the_host(cx: &mut TestAppContext) {
+    let mut screen = asks_to_run(&["read", "answer"], cx);
+    let main = screen.main;
+    assert!(!screen.shows(main, "Allow Once"));
+    assert!(!screen.shows(main, "Deny"));
+    assert!(!screen.has(main, "request-open-terminal"));
+    let host = screen.computer.host.clone();
+    screen.click_label(main, "Never");
+    assert_eq!(host.agent_requests().answers()[0]["option_index"], 4);
+}
+
+#[gpui_kit::test]
+fn a_request_that_cannot_be_answered_here_names_the_tool(cx: &mut TestAppContext) {
+    let mut screen = asks_to_run(&["read"], cx);
+    let main = screen.main;
+    assert!(!screen.shows(main, "Never"));
+    let told = "The agent is waiting for you. Answer it in Nestor on the host.";
+    assert!(screen.shows(main, told));
+    assert!(!screen.has(main, "request-open-terminal"));
+}
+
+#[gpui_kit::test]
+fn the_terminal_says_whose_size_it_uses(cx: &mut TestAppContext) {
+    let mut screen = can_do(&["read", "terminal"], cx);
+    let main = screen.main;
+    screen.click(main, "show-terminal");
+    let fits = "The terminal is sized to fit this window. When you leave, Nestor on the host goes back to its own size.";
+    assert!(screen.shows(main, fits));
+    let host = screen.computer.host.clone();
+    let size = host.terminal().sizes()[0];
+    host.terminal()
+        .shows_at((size.0 + 20, size.1 + 5), "taken back");
+    screen.settle();
+    screen.computer.wait(std::time::Duration::from_secs(1));
+    screen.settle();
+    assert!(screen.shows(main, "This is the size Nestor uses on the host."));
+    screen.click_label(main, "Fit This Window");
+    assert_eq!(host.terminal().asked_by_user(), [true, true]);
+}
+
+#[gpui_kit::test]
+fn a_terminal_that_ended_is_named_in_the_title(cx: &mut TestAppContext) {
+    let mut screen = can_do(&["read", "terminal"], cx);
+    let main = screen.main;
+    screen.click(main, "show-terminal");
+    let chat = FakeOtherChat::new("nestor", "a1", "Ledger totals").folder("/Users/me/payments");
+    screen.computer.host.shows_elsewhere([chat]);
+    screen.settle();
+    assert!(screen.shows(main, "The program in this terminal has ended."));
+    assert!(!screen.has(main, "open-again"));
+    screen.click(main, "show-conversation");
+    assert!(screen.shows(main, "Studio Mac · payments · Ended"));
+    assert!(!screen.has(main, "show-terminal"));
+}
+
+#[gpui_kit::test]
+fn an_agent_message_opens_with_the_keyboard_and_can_be_copied(cx: &mut TestAppContext) {
+    let mut screen = with_two_sources(cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    let checked = ("Review Bot", "Check finished", "All 214 tests pass.");
+    host.writes(
+        "nestor:a1",
+        [
+            FakeMessage::letters("m2", "received", &[checked]).at("2026-01-05T01:54:00Z"),
+            FakeMessage::quiet("m3"),
+        ],
+    );
+    screen.settle();
+    screen.click_label(main, LEDGER);
+    assert!(screen.shows(main, "Nothing to report"));
+    assert!(!screen.shows(main, "All 214 tests pass."));
+    for _ in 0..40 {
+        if screen.find(main, "m2#0-toggle").focused() == Some(true) {
+            break;
+        }
+        screen.press("tab");
+    }
+    strike(&mut screen, "space");
+    assert!(screen.shows(main, "All 214 tests pass."));
+    screen.click(main, "m2#0-0-copy-letter");
+    let copied = screen.cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(
+        copied.as_deref(),
+        Some("Check finished\n\nAll 214 tests pass.")
+    );
+    screen.click(main, "m2#0-toggle");
+    assert!(!screen.shows(main, "All 214 tests pass."));
+}

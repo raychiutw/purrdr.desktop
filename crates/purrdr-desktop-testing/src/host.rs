@@ -26,12 +26,13 @@ use tokio::sync::{mpsc, watch};
 
 use crate::conversation::{Conversations, FakeMessage, Reading};
 use crate::direct::{DirectLine, HostHere};
+use crate::elsewhere::Elsewhere;
 use crate::https::Doors;
 use crate::ssh::HostsOverSsh;
 use crate::workspaces::{Built, HOME, agents, said_beside};
 use crate::{
-    FakeAgent, FakeChanges, FakeHostRelay, FakeNewDevices, FakeNotes, FakePages, FakeRequests,
-    FakeTerminal, FakeUpkeep, FakeUsage,
+    FakeAgent, FakeChanges, FakeFiles, FakeHostRelay, FakeNewDevices, FakeNotes, FakePages,
+    FakeRequests, FakeTerminal, FakeUpkeep, FakeUsage,
 };
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
@@ -134,8 +135,10 @@ pub(crate) struct Records {
     approved: usize,
     pub herdr: Herdr,
     pub version: &'static str,
+    os: Option<&'static str>,
     pub chats: Vec<FakeChat>,
     pub built: Built,
+    pub elsewhere: Elsewhere,
     conversations: Conversations,
     reads_conversations: bool,
     reading_now: usize,
@@ -188,6 +191,7 @@ struct Shared {
     requests: FakeRequests,
     agent: FakeAgent,
     notes: FakeNotes,
+    files: FakeFiles,
     changes: FakeChanges,
     pages: FakePages,
     upkeep: FakeUpkeep,
@@ -261,8 +265,10 @@ impl FakeHost {
                 approved: 0,
                 herdr: Herdr::Running,
                 version: VERSION,
+                os: None,
                 chats: Vec::new(),
                 built: Built::default(),
+                elsewhere: Elsewhere::default(),
                 conversations: Conversations::default(),
                 reads_conversations: true,
                 reading_now: 0,
@@ -286,6 +292,7 @@ impl FakeHost {
             requests: FakeRequests::default(),
             agent: FakeAgent::default(),
             notes: FakeNotes::default(),
+            files: FakeFiles::default(),
             changes: FakeChanges::default(),
             pages: FakePages::default(),
             upkeep: FakeUpkeep::default(),
@@ -305,6 +312,10 @@ impl FakeHost {
 
     pub fn notes(&self) -> &FakeNotes {
         &self.0.notes
+    }
+
+    pub fn files(&self) -> &FakeFiles {
+        &self.0.files
     }
 
     pub fn pages(&self) -> &FakePages {
@@ -519,6 +530,10 @@ impl FakeHost {
         self.records().version = version;
     }
 
+    pub fn runs(&self, os: &'static str) {
+        self.records().os = Some(os);
+    }
+
     pub(crate) fn tells_what_changed(&self) {
         self.0.changed.send_replace(());
     }
@@ -708,7 +723,11 @@ impl FakeHost {
     }
 
     pub(crate) async fn answers(&self, app: Talking, token: &str) -> Option<()> {
-        self.records().lines += 1;
+        {
+            let mut records = self.records();
+            records.lines += 1;
+            records.elsewhere.starts_a_line();
+        }
         let ended = self.talk(app, token).await;
         self.records().lines -= 1;
         self.terminal().is_cut_off();
@@ -840,6 +859,7 @@ impl FakeHost {
         let answers = answers.or_else(|| self.agent_requests().answer(asked));
         let answers = answers.or_else(|| self.agent().answer(asked));
         let answers = answers.or_else(|| self.notes().answer(asked));
+        let answers = answers.or_else(|| self.files().answer(asked));
         let answers = answers.or_else(|| self.changes().answer(asked));
         let answers = answers.or_else(|| self.pages().answer(asked));
         let answers = answers.or_else(|| self.new_devices().answer(asked));
@@ -855,6 +875,8 @@ impl FakeHost {
         let mut features = self.agent_requests().features();
         features.push("terminal_replay");
         features.extend(records.built.features());
+        let takes_others = asked["accepts_agent_sources"] == true;
+        features.extend(records.elsewhere.features().iter().filter(|_| takes_others));
         features.extend(self.upkeep().features());
         features.extend(self.new_devices().feature());
         if records.reads_conversations {
@@ -872,11 +894,15 @@ impl FakeHost {
         let mut answer = match asked["type"].as_str().unwrap_or_default() {
             "conversation.open" => {
                 records.times_read += 1;
-                let (answer, reading) = records.conversations.open(asked);
+                let named = records.elsewhere.conversation(asked);
+                let (answer, reading) = records.conversations.open(asked, named);
                 readings.extend(reading);
                 answer
             }
-            "conversation.older" => records.conversations.older(asked),
+            "conversation.older" => {
+                let named = records.elsewhere.conversation(asked);
+                records.conversations.older(asked, named)
+            }
             "conversation.close" => json!({"type": "conversation.close.result"}),
             "hello" => {
                 let mut welcome = json!({
@@ -885,6 +911,9 @@ impl FakeHost {
                     "herdr": {"version": "0.9.5", "protocol": 1, "capabilities": []},
                     "home_directory": HOME,
                 });
+                if let Some(os) = records.os {
+                    welcome["host_os"] = os.into();
+                }
                 if let Some(service) = &records.service {
                     welcome["host_id"] = service.as_str().into();
                 }
@@ -943,6 +972,9 @@ fn agent_conversation(path: &Value, call: &Value) -> String {
 }
 
 fn preview(records: &Records, entry: &Value) -> Option<Value> {
+    if entry["conversation"].is_string() {
+        return records.elsewhere.preview(entry);
+    }
     if let Some(text) = said_beside(records, &entry["path"]) {
         return Some(json!({
             "key": entry["key"], "change": "whole", "version": text, "text": text,
@@ -1028,6 +1060,7 @@ impl Connector for Relay {
         place: Place,
         token: String,
         _: Deadline,
+        _: TrafficCounter,
         _: TrafficCounter,
         traffic: TrafficCounter,
     ) -> BoxFuture<'_, Result<Wire<String>, Error>> {

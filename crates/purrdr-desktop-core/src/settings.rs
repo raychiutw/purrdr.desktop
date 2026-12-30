@@ -10,7 +10,9 @@ use crate::relays::KeptRelay;
 use crate::traffic::TrafficLog;
 use crate::unread::Unread;
 use crate::usage_news::ToldUsage;
-use crate::{ChatWindow, HostIcon, HostNotifications, LanguageChoice, Place, WindowPlacement};
+use crate::{
+    ChatWindow, HostIcon, HostNotifications, LanguageChoice, Place, TextSize, WindowPlacement,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -100,6 +102,9 @@ pub(crate) struct Settings {
     pub window: Option<WindowPlacement>,
     pub sidebar_width: Option<f32>,
     pub sidebar_hidden: bool,
+    #[serde(skip_serializing_if = "TextSize::is_default")]
+    pub conversation_text_size: TextSize,
+
     pub panel_width: Option<f32>,
     pub panel_open: bool,
     pub settings_page: SettingsPage,
@@ -196,6 +201,7 @@ impl Settings {
             window: values.take("window"),
             sidebar_width: values.take("sidebar_width"),
             sidebar_hidden: values.take("sidebar_hidden"),
+            conversation_text_size: values.take("conversation_text_size"),
             panel_width: values.take("panel_width"),
             panel_open: values.take("panel_open"),
             settings_page: values.take("settings_page"),

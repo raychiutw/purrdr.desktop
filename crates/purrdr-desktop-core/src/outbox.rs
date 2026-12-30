@@ -4,11 +4,12 @@ use std::sync::Arc;
 
 use jiff::{SignedDuration, Timestamp};
 use purrdr_relay_client::{
-    self as relay, Attachment, ConversationId, Delivery, ForceStopOutcome, OutgoingMessage,
-    StopOutcome, StopReport,
+    self as relay, Attachment, ConversationId, Delivery, ForceStopOutcome, OtherStopOutcome,
+    OutgoingMessage, StopOutcome, StopReport,
 };
 use serde::{Deserialize, Serialize};
 
+use crate::SourceTrouble;
 use crate::attachments::{Attached, Attaching, Kept, Tray, UploadTrouble};
 use crate::cause::{Cause, Refusal};
 use crate::force_quit::{ForceQuit, Forcing, Now};
@@ -53,6 +54,7 @@ pub enum NotSent {
     HostBusy,
     HostTooOld,
     HerdrTrouble,
+    SourceTrouble,
     Unknown,
 }
 
@@ -67,9 +69,12 @@ impl From<Cause> for NotSent {
             Cause::HostBusy => Self::HostBusy,
             Cause::HostTooOld => Self::HostTooOld,
             Cause::Herdr(_) => Self::HerdrTrouble,
-            Cause::DifferentHost | Cause::NotPaired(_) | Cause::OutcomeUnknown | Cause::Unknown => {
-                Self::Unknown
-            }
+            Cause::Refused(Refusal::SourceUnavailable) => Self::SourceTrouble,
+            Cause::DifferentHost
+            | Cause::Refused(Refusal::NotOffered | Refusal::NotNow)
+            | Cause::NotPaired(_)
+            | Cause::OutcomeUnknown
+            | Cause::Unknown => Self::Unknown,
         }
     }
 }
@@ -82,6 +87,8 @@ impl From<Blocked> for NotSent {
             Blocked::HostTooOld => Self::HostTooOld,
             Blocked::Herdr => Self::HerdrTrouble,
             Blocked::Offline => Self::Offline,
+            Blocked::NotOffered => Self::Unknown,
+            Blocked::Source(_) => Self::SourceTrouble,
         }
     }
 }
@@ -107,6 +114,8 @@ pub enum Blocked {
     HostTooOld,
     Herdr,
     Offline,
+    NotOffered,
+    Source(SourceTrouble),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -157,6 +166,17 @@ impl From<Result<StopReport, Cause>> for StopTold {
     }
 }
 
+impl From<Result<OtherStopOutcome, Cause>> for StopTold {
+    fn from(result: Result<OtherStopOutcome, Cause>) -> Self {
+        match result {
+            Ok(OtherStopOutcome::Stopped) => Self::Stopped { still_running: 0 },
+            Ok(OtherStopOutcome::Requested) => Self::Requested,
+            Ok(_) => Self::Unknown,
+            Err(cause) => cause.into(),
+        }
+    }
+}
+
 impl From<Cause> for StopTold {
     fn from(cause: Cause) -> Self {
         match cause {
@@ -169,7 +189,12 @@ impl From<Cause> for StopTold {
             | Cause::HostBusy
             | Cause::Herdr(_)
             | Cause::Refused(
-                Refusal::NeedsAnswer | Refusal::InvalidAnswer | Refusal::NoConversation,
+                Refusal::NeedsAnswer
+                | Refusal::InvalidAnswer
+                | Refusal::NoConversation
+                | Refusal::NotOffered
+                | Refusal::NotNow
+                | Refusal::SourceUnavailable,
             )
             | Cause::NotPaired(_)
             | Cause::Unknown => Self::NotStopped,
@@ -183,6 +208,7 @@ pub struct Composer {
     pub quote: Option<Quote>,
     pub suggestion: Option<Arc<str>>,
     pub outgoing: Vec<Outgoing>,
+    pub refused: Option<NotSent>,
     pub blocked: Option<Blocked>,
     pub cannot_queue: Option<CannotQueue>,
     pub stopping: Stopping,
@@ -206,7 +232,10 @@ impl Composer {
 
     pub fn can_attach(&self) -> bool {
         let attaching = &self.attaching;
-        self.blocked.is_none() && !attaching.needs_newer_host && !attaching.is_uploading
+        self.blocked.is_none()
+            && !attaching.is_not_offered
+            && !attaching.needs_newer_host
+            && !attaching.is_uploading
     }
 }
 
@@ -215,6 +244,7 @@ impl fmt::Debug for Composer {
         formatter
             .debug_struct("Composer")
             .field("outgoing", &self.outgoing)
+            .field("refused", &self.refused)
             .field("blocked", &self.blocked)
             .field("stopping", &self.stopping)
             .field("force_quit", &self.force_quit)
@@ -281,6 +311,8 @@ pub(crate) struct Outbox {
     cannot_queue: Option<CannotQueue>,
     is_open: bool,
     is_working: bool,
+    is_elsewhere: bool,
+    refused: Option<NotSent>,
     stopping: Stopping,
     aimed_at: Option<relay::Chat>,
     forcing: Forcing,
@@ -289,6 +321,13 @@ pub(crate) struct Outbox {
 }
 
 impl Outbox {
+    pub fn elsewhere() -> Self {
+        Self {
+            is_elsewhere: true,
+            ..Self::default()
+        }
+    }
+
     pub fn draft(&self) -> &Arc<str> {
         &self.draft
     }
@@ -460,6 +499,7 @@ impl Outbox {
         message: Option<OutgoingMessage>,
     ) -> OutgoingId {
         self.last_id += 1;
+        self.refused = None;
         let id = OutgoingId(self.last_id);
         self.entries.push(Entry {
             shown: Outgoing {
@@ -549,7 +589,16 @@ impl Outbox {
         (self.stopping == Stopping::Told(StopTold::Requested)).then(|| self.wait())
     }
 
+    pub fn stopped_elsewhere(&mut self, result: Result<OtherStopOutcome, Cause>) -> Option<u64> {
+        self.stopping = Stopping::Told(result.into());
+        (self.stopping == Stopping::Told(StopTold::Requested)).then(|| self.wait())
+    }
+
     fn did_not_stop(&mut self) {
+        if self.is_elsewhere {
+            self.stopping = Stopping::Told(StopTold::NotStopped);
+            return;
+        }
         self.stopping = Stopping::Ready;
         if let Some(chat) = self.aimed_at.take() {
             self.forcing.offer(chat);
@@ -635,11 +684,11 @@ impl Outbox {
     }
 
     fn next_in_line(&mut self, turn: impl Fn(InLine) -> Turn) -> Option<&mut Entry> {
-        let mut next = None;
-        for (place, entry) in self.entries.iter_mut().enumerate() {
+        let (mut next, mut has_ended) = (None, false);
+        for entry in &mut self.entries {
             let in_line = match (entry.shown.status, entry.in_line) {
                 (OutgoingStatus::Sending, _) => {
-                    next = Some(place);
+                    next = Some(entry.shown.id);
                     break;
                 }
                 (OutgoingStatus::Queued, Some(in_line)) => in_line,
@@ -649,16 +698,23 @@ impl Outbox {
                 return None;
             }
             match turn(in_line) {
-                Turn::Waits => return None,
+                Turn::Waits => break,
                 Turn::Goes => {
                     entry.shown.status = OutgoingStatus::Sending;
-                    next = Some(place);
+                    next = Some(entry.shown.id);
                     break;
                 }
-                Turn::Ends(why) => entry.shown.status = OutgoingStatus::NotSent(why),
+                Turn::Ends(why) => {
+                    entry.shown.status = OutgoingStatus::NotSent(why);
+                    has_ended = true;
+                }
             }
         }
-        self.entries.get_mut(next?)
+        if has_ended && self.is_elsewhere {
+            self.take_back();
+        }
+        let next = next?;
+        self.entries.iter_mut().find(|entry| entry.shown.id == next)
     }
 
     pub fn finished(&mut self, id: OutgoingId, result: Result<Delivery, Cause>) {
@@ -708,6 +764,25 @@ impl Outbox {
                 entry.shown.status = OutgoingStatus::NotSent(why);
             }
         }
+        if self.is_elsewhere {
+            self.take_back();
+        }
+    }
+
+    fn take_back(&mut self) {
+        let entries = std::mem::take(&mut self.entries);
+        let (back, kept): (Vec<_>, _) = entries
+            .into_iter()
+            .partition(|entry| matches!(entry.shown.status, OutgoingStatus::NotSent(_)));
+        self.entries = kept;
+        let Some(OutgoingStatus::NotSent(why)) = back.first().map(|entry| entry.shown.status)
+        else {
+            return;
+        };
+        self.refused = Some(why);
+        let texts = back.iter().map(|entry| &*entry.shown.text);
+        let texts = texts.chain([&*self.draft]).filter(|text| !text.is_empty());
+        self.draft = texts.collect::<Vec<_>>().join("\n\n").into();
     }
 
     pub fn give_up(&mut self) {
@@ -731,6 +806,12 @@ impl Outbox {
         self.is_open = false;
         for entry in &mut self.entries {
             entry.was_left |= entry.shown.status == OutgoingStatus::Delivered;
+        }
+    }
+
+    pub fn moved_to(&mut self, id: &ConversationId) {
+        if let Seen::Until { conversation, .. } = &mut self.seen {
+            conversation.clone_from(id);
         }
     }
 
@@ -793,6 +874,7 @@ impl Outbox {
             draft: self.draft.clone(),
             quote: self.quote.clone(),
             outgoing: shown.map(|entry| entry.shown.clone()).collect(),
+            refused: self.refused,
             blocked,
             cannot_queue: match blocked {
                 Some(Blocked::Offline) if !self.tray.is_empty() => {

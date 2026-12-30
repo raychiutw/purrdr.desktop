@@ -2,7 +2,7 @@ use std::fmt;
 use std::sync::{MutexGuard, Weak};
 
 use purrdr_relay_client::{
-    ChatId, Connection, PaneId, Scroll, ScrollDirection, ScrollSource, TerminalSize,
+    ChatId, Connection, OtherChat, PaneId, Scroll, ScrollDirection, ScrollSource, TerminalSize,
 };
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
@@ -38,7 +38,28 @@ pub enum TerminalEnd {
     Unknown,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TerminalFit {
+    Window,
+    Host { can_change: bool },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TerminalLine {
+    Fine,
+    Lost,
+    SourceAway,
+    Gone,
+}
+
 impl TerminalEnd {
+    fn may_come_back(self) -> bool {
+        matches!(
+            self,
+            Self::Detached | Self::Interrupted | Self::NotOpened(_) | Self::Unknown
+        )
+    }
+
     pub fn is_someone_else(self) -> bool {
         matches!(self, Self::TakenOver | Self::InUse)
     }
@@ -55,6 +76,7 @@ pub enum Pasted {
 pub(crate) enum Target {
     Chat(ChatId),
     Pane(PaneId),
+    Other(Box<OtherChat>),
 }
 
 #[derive(Clone, PartialEq)]
@@ -82,6 +104,7 @@ struct Session {
     seat: Seat,
     commands: UnboundedSender<Command>,
     opened: Option<TerminalStatus>,
+    fit: Option<TerminalFit>,
 }
 
 #[derive(Default)]
@@ -90,6 +113,7 @@ pub struct ChatTerminal {
     size: Option<TerminalSize>,
     status: Option<TerminalStatus>,
     take_over: bool,
+    is_opened_again: bool,
     screen: Option<SharedScreen>,
     session: Option<Session>,
 }
@@ -228,6 +252,16 @@ impl ChatTerminal {
         self.status
     }
 
+    pub(crate) fn fit_shown(&self) -> Option<TerminalFit> {
+        self.session.as_ref()?.fit
+    }
+
+    pub(crate) fn fit_here(&mut self) {
+        if self.fit_shown() == Some(TerminalFit::Host { can_change: true }) {
+            self.session = None;
+        }
+    }
+
     pub(crate) fn see(&mut self, in_sight: bool) {
         self.in_sight = in_sight;
     }
@@ -246,6 +280,7 @@ impl ChatTerminal {
         if matches!(self.status, Some(TerminalStatus::Ended(_))) {
             self.status = Some(TerminalStatus::Connecting);
             self.take_over = take_over;
+            self.is_opened_again = false;
         }
     }
 
@@ -254,6 +289,7 @@ impl ChatTerminal {
         self.status = None;
         self.screen = None;
         self.take_over = false;
+        self.is_opened_again = false;
     }
 
     pub(crate) fn keep(
@@ -261,8 +297,26 @@ impl ChatTerminal {
         number: u64,
         seat: Seat,
         place: Option<TerminalPlace>,
-        lost: bool,
+        line: TerminalLine,
     ) -> Option<Work> {
+        match (line, self.status) {
+            (TerminalLine::SourceAway, Some(TerminalStatus::Ended(end)))
+                if !end.may_come_back() => {}
+            (TerminalLine::SourceAway, _) => {
+                self.session = None;
+                self.is_opened_again = true;
+                self.status = Some(TerminalStatus::Reconnecting);
+                return None;
+            }
+            (TerminalLine::Gone, status) => {
+                self.session = None;
+                if !matches!(status, Some(TerminalStatus::Ended(_))) {
+                    self.status = Some(TerminalStatus::Ended(TerminalEnd::Exited));
+                }
+                return None;
+            }
+            _ => {}
+        }
         if matches!(self.status, Some(TerminalStatus::Ended(_))) {
             return None;
         }
@@ -278,7 +332,7 @@ impl ChatTerminal {
         }
         let opened = self.session.as_ref().and_then(|session| session.opened);
         self.status = Some(match opened {
-            Some(_) if lost => TerminalStatus::Reconnecting,
+            Some(_) if line == TerminalLine::Lost => TerminalStatus::Reconnecting,
             Some(opened) => opened,
             None => TerminalStatus::Connecting,
         });
@@ -294,6 +348,7 @@ impl ChatTerminal {
             target: place.target,
             size,
             take_over: std::mem::take(&mut self.take_over),
+            is_opened_again: std::mem::take(&mut self.is_opened_again),
             commands: received,
             screen: screen.clone(),
         };
@@ -302,6 +357,7 @@ impl ChatTerminal {
             seat,
             commands,
             opened: None,
+            fit: None,
         });
         Work::Terminal(attachment)
     }
@@ -323,6 +379,7 @@ impl ChatTerminal {
                 session.opened = Some(TerminalStatus::Open);
             }
             TerminalNews::Changed(_permit) => {}
+            TerminalNews::Fits(fit) => session.fit = Some(fit),
             TerminalNews::Ended(end) => {
                 self.session = None;
                 self.status = Some(TerminalStatus::Ended(end));

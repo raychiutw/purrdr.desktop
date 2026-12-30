@@ -1,0 +1,197 @@
+mod support;
+
+use std::fs;
+
+use gpui_kit::{Role, TestAppContext};
+use purrdr_desktop::System;
+use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
+use serde_json::json;
+use support::{OpenedBy, Screen, add_host};
+
+const CHAT: &str = "Refund retries, Idle, Studio Mac";
+const MB: usize = 1024 * 1024;
+
+fn with_file<'a>(
+    system: System,
+    path: &str,
+    content: impl Into<Vec<u8>>,
+    cx: &'a mut TestAppContext,
+) -> Screen<'a> {
+    let mut screen = Screen::open_as(system, cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    host.files().has(path, content);
+    let made = json!({"type": "file", "action": "created", "path": path});
+    host.writes("t1", [FakeMessage::new("a1", "assistant").part(made)]);
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    screen.settle();
+    let main = screen.main;
+    screen.click_label(main, CHAT);
+    screen.settle();
+    screen
+}
+
+fn shows(screen: &mut Screen, label: &str) -> bool {
+    let main = screen.main;
+    screen.shows(main, label)
+}
+
+fn copied(screen: &mut Screen) -> Option<String> {
+    screen.cx.read_from_clipboard()?.text()
+}
+
+#[gpui_kit::test]
+fn a_file_the_agent_made_opens_in_its_app(cx: &mut TestAppContext) {
+    let mut screen = with_file(System::Mac, "/work/report.pdf", "a report", cx);
+    let main = screen.main;
+    assert!(shows(&mut screen, "report.pdf, PDF · 8 bytes"));
+    screen.click_label(main, "Open report.pdf");
+    let opened = screen.opened.take();
+    assert_eq!(opened[0].0, OpenedBy::App);
+    assert_eq!(fs::read(&opened[0].1).expect("檔案"), b"a report");
+}
+
+#[gpui_kit::test]
+fn space_shows_a_file_quickly_on_a_mac(cx: &mut TestAppContext) {
+    let mut screen = with_file(System::Mac, "/work/report.pdf", "a report", cx);
+    let main = screen.main;
+    screen.click_label(main, "report.pdf, PDF · 8 bytes");
+    screen.press("space");
+    let opened = screen.opened.take();
+    assert_eq!(opened[0].0, OpenedBy::QuickLook);
+}
+
+#[gpui_kit::test]
+fn space_on_a_button_presses_that_button(cx: &mut TestAppContext) {
+    let mut screen = with_file(System::Mac, "/work/report.pdf", "a report", cx);
+    let main = screen.main;
+    screen.click_label(main, "report.pdf, PDF · 8 bytes");
+    screen.press("tab space");
+    assert_eq!(screen.opened.take()[0].0, OpenedBy::App);
+}
+
+#[gpui_kit::test]
+fn looking_quickly_at_a_web_page_asks_first(cx: &mut TestAppContext) {
+    let mut screen = with_file(System::Mac, "/work/report.html", "<p>hi", cx);
+    let main = screen.main;
+    screen.click_label(main, "report.html, Web page · 5 bytes");
+    screen.press("space");
+    assert!(screen.is_asked(main, "Show “report.html” in Quick Look?"));
+    assert!(screen.opened.take().is_empty());
+    screen.answer(main, true);
+    assert_eq!(screen.opened.take()[0].0, OpenedBy::QuickLook);
+}
+
+#[gpui_kit::test]
+fn space_opens_a_file_elsewhere(cx: &mut TestAppContext) {
+    let mut screen = with_file(System::Linux, "/work/report.pdf", "a report", cx);
+    let main = screen.main;
+    screen.click_label(main, "report.pdf, PDF · 8 bytes");
+    screen.press("space");
+    assert_eq!(screen.opened.take()[0].0, OpenedBy::App);
+}
+
+#[gpui_kit::test]
+fn a_web_page_asks_every_time(cx: &mut TestAppContext) {
+    let mut screen = with_file(System::Mac, "/work/report.html", "<p>hi", cx);
+    let main = screen.main;
+    let asked = "Open “report.html” in Your Browser?";
+    screen.click_label(main, "Open report.html");
+    assert!(screen.is_asked(main, asked));
+    screen.answer(main, false);
+    assert!(screen.opened.take().is_empty());
+    for _ in 0..2 {
+        screen.click_label(main, "Open report.html");
+        assert!(screen.is_asked(main, asked));
+        screen.answer(main, true);
+        assert_eq!(screen.opened.take().len(), 1);
+    }
+}
+
+#[gpui_kit::test]
+fn a_program_can_only_be_saved(cx: &mut TestAppContext) {
+    let mut screen = with_file(System::Mac, "/work/setup.pkg", "x", cx);
+    assert!(shows(
+        &mut screen,
+        "setup.pkg, Program · 1 byte · Can be saved, not opened"
+    ));
+    assert!(!shows(&mut screen, "Open setup.pkg"));
+    assert!(shows(&mut screen, "Save setup.pkg"));
+}
+
+#[gpui_kit::test]
+fn a_large_file_asks_before_it_uses_the_quota(cx: &mut TestAppContext) {
+    let mut screen = with_file(System::Mac, "/work/film.mp4", vec![0; 12 * MB], cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    assert!(shows(
+        &mut screen,
+        "film.mp4, Video · 13 MB · Uses Cloudflare quota"
+    ));
+    host.files().pauses_after(Some(6 * MB as u64));
+    screen.click_label(main, "Open film.mp4");
+    assert!(screen.is_asked(main, "Download “film.mp4” (13 MB)?"));
+    assert!(host.files().read().is_empty());
+    screen.answer(main, true);
+    assert!(shows(&mut screen, "film.mp4, 50% of 13 MB"));
+    screen.click_label(main, "Cancel");
+    assert!(shows(
+        &mut screen,
+        "film.mp4, Video · 13 MB · Uses Cloudflare quota"
+    ));
+    assert!(screen.opened.take().is_empty());
+}
+
+#[gpui_kit::test]
+fn the_menu_copies_the_path_or_what_is_inside(cx: &mut TestAppContext) {
+    let mut screen = with_file(System::Mac, "/work/notes.md", "第一行", cx);
+    let main = screen.main;
+    let card = screen.step(main, |window, _| {
+        let cards = window.find_all_by_role(Role::Group).into_iter();
+        let mut labels = cards.filter_map(|card| card.label().map(str::to_owned));
+        labels.find(|label| label.starts_with("notes.md"))
+    });
+    let card = card.expect("檔案卡片");
+    screen.right_click_label(main, &card);
+    screen.pick(main, "Copy Path");
+    assert_eq!(copied(&mut screen).as_deref(), Some("/work/notes.md"));
+    screen.right_click_label(main, &card);
+    screen.pick(main, "Copy Content");
+    assert_eq!(copied(&mut screen).as_deref(), Some("第一行"));
+}
+
+#[gpui_kit::test]
+fn a_file_that_cannot_be_opened_says_why(cx: &mut TestAppContext) {
+    let mut screen = with_file(System::Mac, "/work/report.pdf", "a report", cx);
+    let host = screen.computer.host.clone();
+    let main = screen.main;
+    host.files().says("/work/report.pdf", "denied");
+    screen.click_label(main, "Open report.pdf");
+    assert!(shows(
+        &mut screen,
+        "report.pdf, The host doesn't allow Purrdr to read this location."
+    ));
+    assert!(!shows(&mut screen, "Open report.pdf"));
+}
+
+#[gpui_kit::test]
+fn an_old_host_service_is_asked_to_be_updated(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.is_version("0.3.0");
+    let mut screen = Screen::open_on(computer, cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    let made = json!({"type": "file", "action": "created", "path": "/work/report.pdf"});
+    host.writes("t1", [FakeMessage::new("a1", "assistant").part(made)]);
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    screen.settle();
+    let main = screen.main;
+    screen.click_label(main, CHAT);
+    screen.settle();
+    assert!(shows(
+        &mut screen,
+        "report.pdf, Update the host service to open it. Run purrdr update on the host."
+    ));
+}

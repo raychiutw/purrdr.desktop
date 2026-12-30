@@ -128,9 +128,12 @@ impl From<Blocked> for UploadTrouble {
     fn from(blocked: Blocked) -> Self {
         match blocked {
             Blocked::Offline => Self::Disconnected,
-            Blocked::ReadOnly | Blocked::HostTooOld | Blocked::ChatClosed | Blocked::Herdr => {
-                Self::Unknown
-            }
+            Blocked::ReadOnly
+            | Blocked::HostTooOld
+            | Blocked::ChatClosed
+            | Blocked::Herdr
+            | Blocked::NotOffered
+            | Blocked::Source(_) => Self::Unknown,
         }
     }
 }
@@ -156,6 +159,7 @@ pub struct Attaching {
     pub is_reading: bool,
     pub is_uploading: bool,
     pub needs_newer_host: bool,
+    pub is_not_offered: bool,
 }
 
 pub fn told_size(size: u64) -> String {
@@ -448,6 +452,7 @@ impl Tray {
             is_reading: self.reads > 0,
             is_uploading: self.is_sending,
             needs_newer_host: false,
+            is_not_offered: false,
         }
     }
 }

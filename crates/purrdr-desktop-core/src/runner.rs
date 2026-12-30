@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 use jiff::Timestamp;
 use purrdr_relay_client::{
     self as relay, Chat, Connection, Delivery, Error, ForceStopOutcome, HostRelay, NewTab,
-    OutgoingMessage, PlanUsage, StopReport,
+    OtherChat, OtherStopOutcome, OutgoingMessage, PlanUsage, StopReport,
 };
 use tokio::sync::{mpsc, watch};
 use tokio::task::spawn_blocking;
@@ -28,6 +28,7 @@ use crate::connections::SignInKey;
 use crate::diagnostic_log::DiagnosticLog;
 use crate::editing::ToEdit;
 use crate::folder_picker::{Listed, ToList};
+use crate::host_files::{FileRead, ToReadFile};
 use crate::host_setup::ToRemoveService;
 use crate::launch_choices::{ChoicesRead, ToReadChoices};
 use crate::new_chat::{Looked, Started, ToLook, ToStart};
@@ -121,6 +122,7 @@ pub(crate) enum Errand {
     Send(ChatKey, OutgoingId, OutgoingMessage),
     Upload(ChatKey, ToUpload),
     Stop(ChatKey, Chat),
+    StopElsewhere(ChatKey, Box<OtherChat>),
     ForceQuit(ChatKey, Chat),
     ReadNote(ToReadNote),
     ReadChanges(ToReadChanges),
@@ -145,6 +147,7 @@ pub(crate) enum Errand {
     AnswerNewDevice(ToAnswerDevice),
     CreateWorktree(ToCreateWorktree),
     LookAtProject(ToLookAtProject),
+    ReadFile(ToReadFile),
     ReadUsage(ToReadUsage),
     ReadContext(ToReadContext),
     ReadHostRelay(HostId, u64),
@@ -155,6 +158,7 @@ pub(crate) enum Done {
     Sent(ChatKey, OutgoingId, Result<Delivery, Cause>),
     Uploaded(ChatKey, u64, Result<relay::Attachment, UploadTrouble>),
     Stopped(ChatKey, Result<StopReport, Cause>),
+    StoppedElsewhere(ChatKey, Result<OtherStopOutcome, Cause>),
     Forced(ChatKey, Result<ForceStopOutcome, Cause>),
     NoteRead(NoteRead),
     ChangesRead(ChangesRead),
@@ -179,6 +183,7 @@ pub(crate) enum Done {
     NewDeviceAnswered(DeviceAnswered),
     WorktreeCreated(WorktreeCreated),
     ProjectSeen(ProjectSeen),
+    FileRead(FileRead),
     UsageRead(HostId, UsageAgent, Result<PlanUsage, Error>),
     ContextRead(ContextRead),
     HostRelayRead(HostId, u64, Result<HostRelay, Error>),
@@ -501,6 +506,10 @@ impl Errand {
                 let result = connection.stop(&known).await.map_err(Cause::from);
                 Done::Stopped(chat, result)
             }
+            Self::StopElsewhere(chat, known) => {
+                let result = connection.stop_other(&known).await.map_err(Cause::from);
+                Done::StoppedElsewhere(chat, result)
+            }
             Self::ForceQuit(chat, known) => {
                 let result = connection.force_stop(&known).await.map_err(Cause::from);
                 Done::Forced(chat, result)
@@ -536,6 +545,10 @@ impl Errand {
             }
             Self::ReadRelayQuota(host) => Done::RelayQuotaRead(host, connection.relay().await),
             Self::LookAtProject(look) => Done::ProjectSeen(look.run(&connection).await),
+            Self::ReadFile(read) => match read.run(&connection, reporter).await {
+                Some(read) => Done::FileRead(read),
+                None => Done::Discarded,
+            },
             Self::ListFolders(list) => Done::FoldersListed(list.run(&connection).await),
             Self::ReadChoices(read) => Done::ChoicesRead(read.run(&connection).await),
             Self::ReadSessions(read) => Done::SessionsRead(read.run(&connection).await),
@@ -565,7 +578,7 @@ impl Hold {
 }
 
 impl Held {
-    async fn run(mut self, work: impl Future<Output = ()>) {
+    pub async fn run(mut self, work: impl Future<Output = ()>) {
         tokio::select! {
             biased;
             _ = self.0.changed() => {}

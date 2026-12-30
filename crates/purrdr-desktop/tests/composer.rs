@@ -18,7 +18,7 @@ const TOGGLE: &str = if cfg!(target_os = "macos") {
     "ctrl-shift-t"
 };
 const SEARCH: &str = if cfg!(target_os = "macos") {
-    "cmd-f"
+    "alt-cmd-f"
 } else {
     "ctrl-shift-f"
 };

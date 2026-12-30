@@ -6,7 +6,7 @@ use relay::OptionEffect;
 
 use crate::allowance::Allowance;
 use crate::clean::{clean, hides_letters, one_line};
-use crate::{Language, Typed};
+use crate::{Language, SourceTrouble, Typed};
 
 const LONGEST_ANSWER: usize = 2000;
 const HOST_CUTS_AT: usize = 2000;
@@ -96,6 +96,7 @@ pub struct ApprovalAsked {
     pub can_explain: bool,
     pub choices: Vec<Choice>,
     pub has_unexplained_choices: bool,
+    pub has_only_choices: bool,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -165,6 +166,7 @@ pub enum Hindrance {
     Offline,
     HostTooOld,
     Herdr,
+    Source(SourceTrouble),
     Changed,
 }
 
@@ -179,6 +181,7 @@ pub enum Problem {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RequestNotice {
     AnsweredElsewhere,
+    HandedOver,
     TextNotDelivered,
     TooLate,
     Gone,
@@ -190,6 +193,7 @@ pub enum RequestNotice {
 pub enum LookElsewhere {
     Terminal,
     UpdateHost,
+    Source,
 }
 
 #[derive(Clone, PartialEq)]
@@ -245,7 +249,7 @@ impl RequestNotice {
     pub(crate) fn passes(self) -> bool {
         matches!(
             self,
-            Self::AnsweredElsewhere | Self::Gone | Self::ScreenChanged
+            Self::AnsweredElsewhere | Self::HandedOver | Self::Gone | Self::ScreenChanged
         )
     }
 
@@ -373,8 +377,11 @@ impl ApprovalAsked {
             let options = approval.options.iter();
             options.filter(move |option| option.effect == effect && !option.remembered)
         };
+        let has_only_choices = approval.has_only_options;
         let explains = once(OptionEffect::Deny).find(|option| option.accepts_text);
-        let can_deny = !has_labels || once(OptionEffect::Deny).next().is_some();
+        let can_deny =
+            !has_only_choices && (!has_labels || once(OptionEffect::Deny).next().is_some());
+        let takes_reasons = can_explain;
         let can_explain = can_explain && can_deny && (!has_labels || explains.is_some());
         let plain = once(OptionEffect::Deny).find(|option| !option.accepts_text);
         let plain = plain.or_else(|| once(OptionEffect::Deny).next());
@@ -385,7 +392,7 @@ impl ApprovalAsked {
         ];
         let fixed = fixed.map(|option| option.map(|option| option.number));
         let rest = approval.options.iter();
-        let rest = rest.filter(|option| !fixed.contains(&Some(option.number)));
+        let rest = rest.filter(|option| has_only_choices || !fixed.contains(&Some(option.number)));
         let summary = screen.and_then(|screen| screen.summary.as_deref());
         let note = screen.and_then(|screen| screen.note.as_deref());
         let question = screen.and_then(|screen| screen.question.as_deref());
@@ -451,8 +458,12 @@ impl ApprovalAsked {
         let only_denies = |option: &relay::ApprovalOption| {
             option.effect == OptionEffect::Deny && option.grants.is_none()
         };
+        let may_explain = match has_only_choices {
+            true => takes_reasons,
+            false => can_explain || !has_labels,
+        };
         for option in rest.filter(|option| is_all_shown || only_denies(option)) {
-            match Choice::read(option, can_explain || !has_labels) {
+            match Choice::read(option, may_explain) {
                 Some(choice) => choices.push(choice),
                 None => has_unexplained_choices = true,
             }
@@ -478,12 +489,14 @@ impl ApprovalAsked {
                 .and_then(|preview| preview.working_directory.as_deref())
                 .map(one_line)
                 .filter(|folder| !folder.is_empty()),
-            can_allow_once: is_all_shown
+            can_allow_once: !has_only_choices
+                && is_all_shown
                 && (!has_labels || once(OptionEffect::Allow).next().is_some()),
             can_deny,
             can_explain,
             choices,
             has_unexplained_choices,
+            has_only_choices,
         }
     }
 }

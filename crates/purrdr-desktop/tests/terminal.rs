@@ -18,7 +18,7 @@ const NOTES: &str = "Release notes, Idle, Studio Mac";
 const TOGGLE: &str = keys("ctrl-cmd-t", "ctrl-shift-t");
 const COPY: &str = keys("cmd-c", "ctrl-shift-c");
 const PASTE: &str = keys("cmd-v", "ctrl-shift-v");
-const SEARCH: &str = keys("cmd-f", "ctrl-shift-f");
+const SEARCH: &str = keys("alt-cmd-f", "ctrl-shift-f");
 
 const fn keys(macos: &'static str, others: &'static str) -> &'static str {
     if cfg!(target_os = "macos") {

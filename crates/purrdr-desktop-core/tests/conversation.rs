@@ -4,9 +4,10 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use purrdr_desktop_core::{
     Action, ConversationPhase, HostStatus, HostTrouble, Language, Place, RowContent, Token,
-    ViewAct, Viewer, opens_outside, told_moment,
+    ViewAct, Viewer, opens_outside, path_in_link, told_moment,
 };
 use purrdr_desktop_testing::{FakeChat, FakeMessage};
+use serde_json::{Value, json};
 use support::Running;
 
 fn talking(messages: impl IntoIterator<Item = FakeMessage>) -> Running {
@@ -42,6 +43,17 @@ fn shown(running: &Running) -> Vec<String> {
             RowContent::Prose(text) => format!("agent: {text}"),
             RowContent::Code(code) => format!("code: {}", code.text),
             RowContent::Table(source) => format!("table: {source}"),
+            RowContent::Pictures(pictures) => {
+                let pictures = pictures.iter().map(|picture| match picture.told.as_str() {
+                    "" => picture.path.clone(),
+                    told => format!("{} ({told})", picture.path),
+                });
+                format!("pictures: {}", pictures.collect::<Vec<_>>().join(", "))
+            }
+            RowContent::OutsidePicture(picture) => {
+                format!("outside: {} {}", picture.told, picture.link)
+            }
+            RowContent::Files(paths) => format!("files: {}", paths.join(", ")),
             RowContent::Steps(steps) => {
                 let steps = steps
                     .all
@@ -376,10 +388,133 @@ fn pictures_become_links_so_nothing_is_fetched() {
         ["agent: [badge](https://example.com/ci)"]
     );
     assert_eq!(
-        said("![chart][c]\n\n[c]: https://example.com/c.png"),
-        ["agent: [chart][c]\n\n[c]: https://example.com/c.png"]
+        said("Look: ![chart][c]\n\n[c]: https://example.com/c.png"),
+        ["agent: Look: [chart][c]\n\n[c]: https://example.com/c.png"]
     );
     assert_eq!(said("`![kept](as code)`"), ["agent: `![kept](as code)`"]);
+}
+
+#[test]
+fn a_picture_on_its_own_becomes_a_card_and_an_outside_one_is_only_told() {
+    assert_eq!(
+        said("Before\n\n![](/tmp/shots/one.png)\n\n![Two](/tmp/shots/two.png)\n\nAfter"),
+        [
+            "agent: Before",
+            "pictures: /tmp/shots/one.png, /tmp/shots/two.png (Two)",
+            "agent: After"
+        ]
+    );
+    assert_eq!(
+        said("![Sales chart](https://example.com/a.png)"),
+        ["outside: Sales chart https://example.com/a.png"]
+    );
+    assert_eq!(
+        said("![](https://example.com/a.png)"),
+        ["outside:  https://example.com/a.png"]
+    );
+}
+
+fn file(action: &str, path: &str) -> Value {
+    json!({"type": "file", "action": action, "path": path})
+}
+
+#[test]
+fn pictures_the_agent_made_or_read_stand_beside_each_other() {
+    let running = talking([
+        FakeMessage::new("a1", "assistant")
+            .part(file("readImage", "/tmp/shots/one.png"))
+            .part(file("generatedImage", "/tmp/shots/two.png"))
+            .part(json!({"type": "text", "text": "Both look right."}))
+            .part(file("created", "/tmp/shots/three.png")),
+        FakeMessage::agent("a2", "![](/tmp/shots/other.png)"),
+    ]);
+    assert_eq!(
+        shown(&running),
+        [
+            "pictures: /tmp/shots/one.png, /tmp/shots/two.png",
+            "agent: Both look right.",
+            "pictures: /tmp/shots/three.png",
+            "pictures: /tmp/shots/other.png"
+        ]
+    );
+    let conversation = running.state().conversation();
+    assert_eq!(
+        conversation
+            .pictures_beside(&conversation.rows[2].id)
+            .iter()
+            .map(|picture| picture.path.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "/tmp/shots/one.png",
+            "/tmp/shots/two.png",
+            "/tmp/shots/three.png"
+        ]
+    );
+}
+
+#[test]
+fn files_the_agent_made_get_a_card_only_when_they_open_elsewhere() {
+    let running = talking([FakeMessage::new("a1", "assistant")
+        .part(file("created", "/work/report.pdf"))
+        .part(file("created", "/work/src/main.rs"))
+        .part(file("edited", "/work/old.pdf"))]);
+    assert_eq!(
+        shown(&running),
+        [
+            "steps: Created File",
+            "files: /work/report.pdf",
+            "steps: Created File, Changed File"
+        ]
+    );
+}
+
+#[test]
+fn pictures_someone_attached_are_told_apart_from_other_files() {
+    let running = talking([FakeMessage::user("u1", "Look at these").part(json!({
+        "type": "files", "files": ["/tmp/a.png", "/tmp/b.pdf"],
+    }))]);
+    let RowContent::User(said) = &running.state().conversation().rows[0].content else {
+        panic!("自己說的話")
+    };
+    assert_eq!(said.pictures.len(), 1);
+    assert_eq!(said.pictures[0].path, "/tmp/a.png");
+    assert_eq!(said.files, ["/tmp/b.pdf"]);
+}
+
+#[test]
+fn paths_on_the_host_become_links_like_on_the_phone() {
+    assert_eq!(
+        said("Saved to /work/報告 v2.pdf and `/work/my notes.txt`, see [docs](/work/a.md)."),
+        [
+            "agent: Saved to [/work/報告](purrdr-host-path:/work/%E5%A0%B1%E5%91%8A) v2.pdf and [`/work/my notes.txt`](purrdr-host-path:/work/my%20notes.txt), see [docs](/work/a.md)."
+        ]
+    );
+    let cases = include_str!("fixtures/host-path-mentions.json");
+    let cases: Value = serde_json::from_str(cases).expect("共用案例");
+    let mut looked = 0;
+    for case in cases["cases"].as_array().expect("案例") {
+        let text = case["text"].as_str().expect("文字");
+        if text.contains(['`', '[', '*', '_', '\\', '<', '&', '~']) || text.contains("\n") {
+            continue;
+        }
+        let found: Vec<String> = said(text)
+            .iter()
+            .flat_map(|row| {
+                let links = row.split("](").skip(1);
+                let links = links.filter_map(|link| path_in_link(link.split(')').next()?));
+                links.collect::<Vec<_>>()
+            })
+            .collect();
+        let expected: Vec<String> = case["paths"]
+            .as_array()
+            .expect("路徑")
+            .iter()
+            .map(|path| path.as_str().expect("路徑").to_owned())
+            .collect();
+        assert_eq!(found, expected, "{text}");
+        looked += 1;
+    }
+    assert!(looked > 10, "{looked}");
 }
 
 #[test]

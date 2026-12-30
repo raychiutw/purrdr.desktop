@@ -15,6 +15,7 @@ struct Records {
     prompts: Vec<(String, String)>,
     times_asked: usize,
     known: HashMap<String, Value>,
+    outcomes: HashMap<&'static str, &'static str>,
     prompt_refusal: Option<Value>,
     stop_outcome: Option<Value>,
     stops: usize,
@@ -46,6 +47,10 @@ impl FakeAgent {
 
     pub fn refuses(&self, code: &str, herdr_code: Option<&str>) {
         self.records().prompt_refusal = Some(refusal(code, herdr_code));
+    }
+
+    pub fn ends_elsewhere_with(&self, asked: &'static str, outcome: &'static str) {
+        self.records().outcomes.insert(asked, outcome);
     }
 
     pub fn accepts(&self) {
@@ -165,6 +170,7 @@ impl FakeAgent {
                             json!({
                                 "type": "agent.prompt.result", "delivery": "written_to_pty",
                                 "submit_confirmed": true, "enter_sent": false,
+                                "outcome": records.outcomes.get("send").unwrap_or(&"confirmed"),
                             })
                         });
                         if answer["type"] != "error" {
@@ -190,8 +196,9 @@ impl FakeAgent {
             }
             "agent.stop" => {
                 records.stops += 1;
+                let outcome = *records.outcomes.get("stop").unwrap_or(&"stopped");
                 records.stop_outcome.clone().unwrap_or_else(
-                    || json!({"type": "agent.stop.result", "target": "turn", "outcome": "stopped"}),
+                    || json!({"type": "agent.stop.result", "target": "turn", "outcome": outcome}),
                 )
             }
             "pane.screen_state" => {

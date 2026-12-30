@@ -1,0 +1,453 @@
+use std::path::PathBuf;
+
+use gpui_kit::assets::IconName as MoreIcons;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
+};
+use gpui_kit::prelude::*;
+use gpui_kit::{
+    Anchor, AnyElement, App, ClipboardItem, Div, FontWeight, Role, SharedString, Window, div,
+    relative,
+};
+use purrdr_desktop_core::{
+    Action, FileAct, FileKind, FileStage, FileTrouble, HostFile, HostPath, LARGEST_FILE, Text,
+    Token, safe_name, told_file_size,
+};
+
+use crate::controls::ButtonLook as _;
+use crate::conversation_view::failure;
+use crate::keys::QuickLookFile;
+use crate::menu::{Choice, Menu, has_context_menu, opens_menu};
+use crate::parts::Words;
+use crate::system::{System, habits, running};
+use crate::system_panels::Question;
+use crate::{app, layout, theme};
+
+pub const CONTEXT: &str = "FileCard";
+pub const BUTTONS: &str = "FileCardButtons";
+
+pub fn file_card(
+    id: &SharedString,
+    file: &HostPath,
+    known: Option<&HostFile>,
+    words: &Words,
+    cx: &mut App,
+) -> AnyElement {
+    if known.is_none() {
+        act(file, FileAct::Look, cx);
+    }
+    let kind = file.kind();
+    let name = SharedString::from(file.name().to_owned());
+    let about = about(kind, known, words);
+    let progress = known.and_then(|known| progress(known, words));
+    let trouble = known.and_then(|known| trouble(known, words));
+    let told = match (&progress, &trouble) {
+        (Some((_, told)), _) | (_, Some(told)) => told.clone(),
+        _ => about,
+    };
+    let is_refused = matches!(
+        known.map(|known| &known.stage),
+        Some(FileStage::Failed(FileTrouble::HostTooOld))
+    );
+    let color = if trouble.is_some() && !is_refused {
+        cx.theme().danger
+    } else {
+        cx.theme().muted_foreground
+    };
+    let was_not_copied = known
+        .is_some_and(|known| known.is_for_copying && matches!(known.stage, FileStage::Failed(_)));
+    let title = match was_not_copied {
+        true => format!("{name}: {}", words.get(Text::NothingCopied)),
+        false => name.to_string(),
+    };
+    let label = SharedString::from(format!("{title}, {told}"));
+    let buttons = buttons(id, file, known, words, cx);
+    let (menu_file, menu_words) = (file.clone(), *words);
+    let looked_at = file.clone();
+    let shown = div()
+        .id(id.clone())
+        .role(Role::Group)
+        .aria_label(label)
+        .test_support()
+        .key_context(CONTEXT)
+        .focusable()
+        .tab_stop(true)
+        .on_action(move |_: &QuickLookFile, window, cx| {
+            let act = match habits(cx).uses_system_panels {
+                true => FileAct::QuickLook,
+                false => FileAct::Open,
+            };
+            ask_then(&looked_at, act, window, cx);
+        })
+        .flex()
+        .items_center()
+        .gap(layout::WIDE_GAP)
+        .w_full()
+        .px(layout::WIDE_GAP)
+        .py(layout::GAP)
+        .rounded(habits(cx).card_radius)
+        .bg(theme::color(Token::SurfaceRaised, cx))
+        .focus_visible(|shown| {
+            shown
+                .border_2()
+                .border_color(theme::color(Token::Accent, cx))
+        })
+        .child(
+            icon(kind)
+                .flex_none()
+                .text_color(theme::color(Token::AccentText, cx)),
+        )
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap(layout::TIGHT_GAP)
+                .child(
+                    h_flex()
+                        .gap(layout::TAG_GAP)
+                        .when(was_not_copied, |line| line.child(failure(cx)))
+                        .child(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(title),
+                        ),
+                )
+                .child(
+                    h_flex()
+                        .gap(layout::GAP)
+                        .text_size(layout::SMALL_TEXT)
+                        .text_color(color)
+                        .children(progress.map(|(share, _)| bar(share, cx)))
+                        .child(div().min_w_0().child(SharedString::from(told))),
+                ),
+        )
+        .child(
+            h_flex()
+                .flex_none()
+                .gap(layout::WIDE_GAP)
+                .key_context(BUTTONS)
+                .children(buttons),
+        );
+    has_context_menu(shown, move |_, cx| menu(&menu_file, &menu_words, cx), cx)
+}
+
+fn icon(kind: FileKind) -> Icon {
+    match kind {
+        FileKind::Picture => Icon::new(MoreIcons::Image),
+        FileKind::Video => Icon::new(MoreIcons::SquarePlay),
+        FileKind::Audio => Icon::new(MoreIcons::Music),
+        FileKind::WebPage => Icon::new(IconName::Globe),
+        FileKind::Program => Icon::new(MoreIcons::SquareTerminal),
+        FileKind::Pdf | FileKind::Text | FileKind::Table | FileKind::Document | FileKind::Other => {
+            Icon::new(IconName::File)
+        }
+    }
+}
+
+fn kind_told(kind: FileKind) -> Text {
+    match kind {
+        FileKind::Picture => Text::KindPicture,
+        FileKind::Video => Text::KindVideo,
+        FileKind::Audio => Text::KindAudio,
+        FileKind::Pdf => Text::KindPdf,
+        FileKind::WebPage => Text::KindWebPage,
+        FileKind::Text => Text::KindText,
+        FileKind::Table => Text::KindTable,
+        FileKind::Document => Text::KindDocument,
+        FileKind::Program => Text::KindProgram,
+        FileKind::Other => Text::KindFile,
+    }
+}
+
+fn about(kind: FileKind, known: Option<&HostFile>, words: &Words) -> String {
+    let size = known.and_then(|known| known.size).map(told_file_size);
+    let done = known.and_then(|known| match known.stage {
+        FileStage::Saved => Some(Text::FileSaved),
+        FileStage::Copied => Some(Text::FileCopied),
+        _ if known.asks_before_reading() => Some(Text::UsesQuota),
+        _ => None,
+    });
+    let only_saved = (kind == FileKind::Program).then(|| words.get(Text::OnlySaved).to_owned());
+    let parts = [
+        Some(words.get(kind_told(kind)).to_owned()),
+        size,
+        only_saved,
+        done.map(|done| words.get(done).to_owned()),
+    ];
+    parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
+}
+
+fn progress(known: &HostFile, words: &Words) -> Option<(f32, String)> {
+    let percent = known.percent()?;
+    let told = words
+        .get(Text::FileProgress)
+        .replace("{percent}", &percent.to_string())
+        .replace("{size}", &told_file_size(known.size?));
+    let whole = u16::try_from(percent).ok()?;
+    Some((f32::from(whole) / 100., told))
+}
+
+fn trouble(known: &HostFile, words: &Words) -> Option<String> {
+    let FileStage::Failed(trouble) = &known.stage else {
+        return None;
+    };
+    let text = match trouble {
+        FileTrouble::Missing => Text::FileIsGone,
+        FileTrouble::NotAFile => Text::NotAFile,
+        FileTrouble::NotAllowed => Text::FileNotAllowed,
+        FileTrouble::TooLarge => Text::TooLargeToDownload,
+        FileTrouble::Changed => Text::FileChanged,
+        FileTrouble::HostTooOld => Text::UpdateToOpenFiles,
+        FileTrouble::LostConnection => Text::DownloadCutOff,
+        FileTrouble::Unreadable => Text::DownloadFailed,
+        FileTrouble::IsProgram => Text::IsAProgram,
+        FileTrouble::NotText => Text::NotATextFile,
+        FileTrouble::TooLargeToCopy => Text::TooLargeToCopy,
+        FileTrouble::NotSaved => Text::NotSavedHere,
+    };
+    let size = match trouble {
+        FileTrouble::TooLarge => LARGEST_FILE,
+        _ => known.size.unwrap_or_default(),
+    };
+    Some(words.get(text).replace("{size}", &told_file_size(size)))
+}
+
+fn bar(share: f32, cx: &App) -> Div {
+    div()
+        .flex_none()
+        .w(layout::PROGRESS_WIDTH)
+        .h(layout::PROGRESS_HEIGHT)
+        .rounded_full()
+        .bg(cx.theme().border)
+        .child(
+            div()
+                .h_full()
+                .w(relative(share))
+                .rounded_full()
+                .bg(theme::color(Token::AccentText, cx)),
+        )
+}
+
+fn buttons(
+    id: &SharedString,
+    file: &HostPath,
+    known: Option<&HostFile>,
+    words: &Words,
+    cx: &App,
+) -> Vec<AnyElement> {
+    let button = |name: &str, label: Text, told: String| {
+        Button::new(SharedString::from(format!("{id}-{name}")))
+            .plain(cx)
+            .small()
+            .flex_none()
+            .label(words.asking(label, cx))
+            .accessibility_label(told)
+    };
+    let does = |button: Button, act: FileAct| {
+        let file = file.clone();
+        button
+            .on_click(move |_, window, cx| ask_then(&file, act.clone(), window, cx))
+            .into_any_element()
+    };
+    let label = |text: Text| words.get(text).to_owned();
+    let stage = known.map(|known| &known.stage);
+    match stage {
+        Some(FileStage::Reading(_)) => {
+            return vec![does(
+                button("cancel", Text::Cancel, label(Text::Cancel)),
+                FileAct::Cancel,
+            )];
+        }
+        Some(FileStage::Failed(trouble)) if trouble.stays() => {
+            return vec![more(id, file, words, cx)];
+        }
+        Some(FileStage::Failed(FileTrouble::Changed)) => {
+            let again = button("again", Text::DownloadAgain, label(Text::DownloadAgain));
+            return vec![does(again, FileAct::TryAgain), more(id, file, words, cx)];
+        }
+        Some(FileStage::Failed(
+            FileTrouble::LostConnection | FileTrouble::Unreadable | FileTrouble::NotSaved,
+        )) => {
+            let again = button("again", Text::TryAgain, label(Text::TryAgain));
+            return vec![does(again, FileAct::TryAgain), more(id, file, words, cx)];
+        }
+        _ => {}
+    }
+    let is_program = file.kind() == FileKind::Program
+        || matches!(stage, Some(FileStage::Failed(FileTrouble::IsProgram)));
+    let waits = known.is_none_or(HostFile::is_being_looked_up);
+    let open = (!is_program).then(|| {
+        let asks = known.is_some_and(HostFile::asks_before_reading);
+        let name = match (file.kind(), asks) {
+            (FileKind::WebPage, _) => Text::OpenInBrowserEllipsis,
+            (_, true) => Text::OpenEllipsis,
+            _ => Text::Open,
+        };
+        let open = button("open", name, words.about(Text::OpenNamed, file.name())).disabled(waits);
+        does(open, FileAct::Open)
+    });
+    let to_save = file.clone();
+    let save = button(
+        "save",
+        Text::SaveEllipsis,
+        words.about(Text::SaveNamed, file.name()),
+    )
+    .disabled(waits)
+    .on_click(move |_, window, cx| save_as(&to_save, window, cx))
+    .into_any_element();
+    let shown = open.into_iter().chain([save, more(id, file, words, cx)]);
+    shown.collect()
+}
+
+fn more(id: &SharedString, file: &HostPath, words: &Words, cx: &App) -> AnyElement {
+    let button = Button::new(SharedString::from(format!("{id}-more")))
+        .ghost()
+        .small()
+        .flex_none()
+        .icon(IconName::Ellipsis)
+        .accessibility_label(words.about(Text::MoreForFile, file.name()));
+    let (file, words) = (file.clone(), *words);
+    opens_menu(
+        button,
+        Anchor::TopRight,
+        move |_, cx| menu(&file, &words, cx),
+        cx,
+    )
+}
+
+fn menu(file: &HostPath, words: &Words, cx: &App) -> Menu {
+    let known = app::desktop(cx).read(cx).state().file(file).cloned();
+    let known = known.as_ref();
+    let is_refused = known.is_none_or(|known| match known.stage {
+        FileStage::Failed(trouble) => trouble.stays(),
+        _ => known.is_being_looked_up(),
+    });
+    let does = |name: Text, act: FileAct| {
+        let file = file.clone();
+        Choice::new(words.asking(name, cx))
+            .on_choose(move |window, cx| ask_then(&file, act.clone(), window, cx))
+    };
+    let is_program = file.kind() == FileKind::Program;
+    let open = match file.kind() {
+        FileKind::WebPage => Text::OpenInBrowserEllipsis,
+        _ => Text::Open,
+    };
+    let mut menu = Menu::new();
+    if !is_program {
+        menu = menu.choice(does(open, FileAct::Open).disabled(is_refused));
+    }
+    if running(cx) == System::Mac {
+        menu = menu.choice(does(Text::QuickLook, FileAct::QuickLook).disabled(is_refused));
+    }
+    let to_save = file.clone();
+    let save = Choice::new(words.asking(Text::SaveAsEllipsis, cx))
+        .disabled(is_refused)
+        .on_choose(move |window, cx| save_as(&to_save, window, cx));
+    let path = file.path().to_owned();
+    let copy_path = Choice::new(words.get(Text::CopyPath))
+        .on_choose(move |_, cx| cx.write_to_clipboard(ClipboardItem::new_string(path.clone())));
+    let why_not = match known {
+        Some(known) if matches!(known.stage, FileStage::Failed(FileTrouble::NotText)) => {
+            Some(words.get(Text::NotATextFile).to_owned())
+        }
+        Some(known) if known.is_too_large_to_copy() => {
+            let size = told_file_size(known.size.unwrap_or_default());
+            Some(words.get(Text::TooLargeToCopy).replace("{size}", &size))
+        }
+        _ if !may_be_text(file.kind()) => Some(words.get(Text::NotATextFile).to_owned()),
+        _ => None,
+    };
+    let copy = does(Text::CopyContent, FileAct::CopyText);
+    let copy = match why_not {
+        Some(why) => copy.disabled(true).detail(why),
+        None => copy.disabled(is_refused),
+    };
+    menu.choice(save).separator().choice(copy_path).choice(copy)
+}
+
+fn may_be_text(kind: FileKind) -> bool {
+    match kind {
+        FileKind::WebPage
+        | FileKind::Text
+        | FileKind::Table
+        | FileKind::Program
+        | FileKind::Other => true,
+        FileKind::Picture
+        | FileKind::Video
+        | FileKind::Audio
+        | FileKind::Pdf
+        | FileKind::Document => false,
+    }
+}
+
+fn act(file: &HostPath, act: FileAct, cx: &mut App) {
+    app::apply_later(Action::OnFile(file.clone(), act), cx);
+}
+
+fn ask_then(file: &HostPath, wanted: FileAct, window: &mut Window, cx: &mut App) {
+    let state = app::desktop(cx).read(cx).state();
+    let words = Words(state.language);
+    let known = state.file(file);
+    if known.is_none_or(HostFile::is_being_looked_up) {
+        return;
+    }
+    let size = known.and_then(|known| known.size).map(told_file_size);
+    let uses_quota = known.is_some_and(HostFile::asks_before_reading)
+        && !matches!(wanted, FileAct::Cancel | FileAct::CopyText);
+    let quota = words.get(Text::UsesQuotaOverRelay);
+    let name = file.name();
+    let question = match (file.kind(), &wanted) {
+        (FileKind::WebPage, FileAct::Open) => {
+            let told = words.get(Text::WhatWebPagesDo);
+            let told = match uses_quota {
+                true => format!("{told}\n\n{quota}"),
+                false => told.to_owned(),
+            };
+            Question::new(
+                words.about(Text::AskToOpenWebPage, name),
+                told,
+                words.get(Text::OpenInBrowser),
+            )
+        }
+        (FileKind::WebPage, FileAct::QuickLook) => {
+            let told = words.get(Text::WhatWebPagesShow);
+            let told = match uses_quota {
+                true => format!("{told}\n\n{quota}"),
+                false => told.to_owned(),
+            };
+            Question::new(
+                words.about(Text::AskToLookAtWebPage, name),
+                told,
+                words.get(Text::QuickLook),
+            )
+        }
+        _ if uses_quota => {
+            let title = words.about(Text::AskToDownload, name);
+            let title = title.replace("{size}", &size.unwrap_or_default());
+            Question::new(title, quota, words.get(Text::Download))
+        }
+        _ => return act(file, wanted, cx),
+    };
+    let file = file.clone();
+    question
+        .or(words.get(Text::Cancel))
+        .ask(window, cx, move |_, cx| act(&file, wanted.clone(), cx));
+}
+
+pub fn save_as(file: &HostPath, window: &mut Window, cx: &mut App) {
+    let folder = dirs::download_dir().or_else(dirs::home_dir);
+    let folder = folder.unwrap_or_else(|| PathBuf::from("/"));
+    let picked = cx.prompt_for_new_path(&folder, Some(&safe_name(file.name())));
+    let file = file.clone();
+    window
+        .spawn(cx, async move |cx| {
+            if let Ok(Ok(Some(place))) = picked.await {
+                cx.update(|window, cx| ask_then(&file, FileAct::Save(place), window, cx))
+                    .ok();
+            }
+        })
+        .detach();
+}

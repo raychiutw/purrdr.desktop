@@ -327,7 +327,7 @@ fn why(blocked: Blocked, chat: &Chat, words: &Words) -> String {
         Blocked::HostTooOld => Text::UpdateToStop,
         Blocked::Herdr => Text::HerdrToStop,
         Blocked::Offline => Text::ReconnectToStop,
-        Blocked::ChatClosed => Text::ChatClosed,
+        Blocked::ChatClosed | Blocked::NotOffered | Blocked::Source(_) => Text::ChatClosed,
     };
     words.about(text, &chat.host)
 }

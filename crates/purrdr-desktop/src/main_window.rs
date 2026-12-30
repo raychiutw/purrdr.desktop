@@ -748,13 +748,16 @@ fn title(
             let needs_you = chat.status == ChatStatus::NeedsYou;
             let shown = if in_terminal {
                 Some(terminal)
+            } else if chat.has_ended {
+                Some(words.get(Text::Ended))
             } else {
                 chat.agent.as_deref()
             };
             (
                 chat.name.clone(),
-                [Some(chat.host.as_str()), Some(&chat.workspace), shown],
-                Some(switch(Viewer::Main, in_terminal, needs_you, words, cx)),
+                [Some(chat.host.as_str()), chat.place(), shown],
+                (in_terminal || chat.abilities.opens_terminal)
+                    .then(|| switch(Viewer::Main, in_terminal, needs_you, words, cx)),
             )
         }
         Content::Terminal(shown) => (
