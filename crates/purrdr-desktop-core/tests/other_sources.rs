@@ -39,7 +39,7 @@ fn said(running: &Running) -> Vec<String> {
 fn beside_herdr((id, name): (&str, &str)) -> Running {
     let mut running = Running::with_a_host();
     let host = &running.computer.host;
-    host.shows([FakeChat::new("t1", "Refund retries")]);
+    host.shows([FakeChat::new("t1", "Refund retries").workspace("ledger")]);
     host.has_sources([FakeSource::new(id, name)]);
     host.shows_elsewhere([
         FakeOtherChat::new(id, "a1", "Ledger totals")
