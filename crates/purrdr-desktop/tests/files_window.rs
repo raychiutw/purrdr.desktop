@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AnyWindowHandle, ExternalPaths, FileDropEvent, PlatformInput, TestAppContext,
+    AnyWindowHandle, ExternalPaths, FileDropEvent, MouseMoveEvent, PlatformInput, TestAppContext,
     VisualTestContext, px, size,
 };
 use purrdr_desktop::{MenuLine, System};
@@ -68,6 +68,16 @@ fn on_this_computer(screen: &Screen, name: &str, contents: &str) -> PathBuf {
     let path = folder.join(name);
     std::fs::write(&path, contents).expect("檔案");
     path
+}
+
+fn move_pointer(screen: &mut Screen, files: AnyWindowHandle) {
+    let moved = MouseMoveEvent {
+        position: screen.find(files, "files").bounds().center(),
+        ..Default::default()
+    };
+    screen.step(files, |window, cx| {
+        window.dispatch_event(PlatformInput::MouseMove(moved), cx);
+    });
 }
 
 fn drop_on(screen: &mut Screen, files: AnyWindowHandle, id: String, paths: Vec<PathBuf>) {
@@ -536,6 +546,7 @@ fn a_dropped_file_with_a_known_name_asks(system: System, cx: &mut TestAppContext
     let there_now = |name: &str| host.managed_files().contents(&there(name));
     assert_eq!(there_now("report.csv").as_deref(), Some("report.csv"));
 
+    move_pointer(&mut screen, files);
     drop_on(&mut screen, files, "files".into(), vec![report.clone()]);
     screen.click(files, "skip-file");
     assert_eq!(host.managed_files().names_in(LEDGER).len(), 2);
