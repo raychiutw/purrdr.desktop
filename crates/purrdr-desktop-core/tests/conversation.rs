@@ -831,6 +831,7 @@ fn a_place_is_found_with_the_latest_messages_after_a_short_break() {
     running.computer.host.falls_silent();
     running.take_in_until(|state| !state.hosts[0].is_reached);
     running.desktop.receive(copy);
+    assert_eq!(running.state().hosts[0].status, HostStatus::Reconnecting);
     running.computer.host.comes_back();
     running.finish_retries();
     is_back_at(&running, place);

@@ -3981,6 +3981,7 @@ impl Desktop {
         };
         let conversation = &mut view.conversation;
         match change {
+            Ok(change) if !conversation.takes(&change) => {}
             Ok(change) => {
                 let was_offline = conversation.is_offline();
                 let wants_older = conversation.change(change);

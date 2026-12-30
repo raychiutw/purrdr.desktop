@@ -384,6 +384,11 @@ impl Conversation {
         self.place = place.filter(|place| self.position(&place.row).is_some());
     }
 
+    pub(crate) fn takes(&self, change: &Change) -> bool {
+        let is_only_a_copy = self.copied > 0 && self.copied == self.messages.len();
+        !is_only_a_copy || matches!(change, Change::Replaced(..))
+    }
+
     pub(crate) fn is_copy(&self) -> bool {
         self.copied_from.is_some()
     }
@@ -391,9 +396,9 @@ impl Conversation {
     pub(crate) fn continues_as(&mut self, id: &ConversationId) -> bool {
         let is_same = self.copied_from == Some(Some(Session::of(id)));
         if is_same {
+            self.asked_for_latest |= self.id.as_ref() != Some(id);
             self.id = Some(id.clone());
             self.copied_from = None;
-            self.asked_for_latest = true;
         }
         is_same
     }
