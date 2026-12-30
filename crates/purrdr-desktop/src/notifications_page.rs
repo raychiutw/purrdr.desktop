@@ -1,12 +1,12 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::{ActiveTheme as _, Icon, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, Role, Stateful, Window, div};
+use gpui_kit::{App, Div, Role, SharedString, Stateful, Window, div};
 use purrdr_desktop_core::{Action, Host, NotificationKind, State, Text, Token};
 
 use crate::controls::{CheckBox, Switch};
 use crate::login_item_note::{WhereItStarts, login_item_note};
-use crate::parts::{Words, card, choice, heading, set_apart, small_note, switch};
+use crate::parts::{Words, card, choice, heading, note, set_apart, small_note, switch};
 use crate::permission_note::{dock_number_note, permission_note};
 use crate::system::{System, habits, running};
 use crate::tray_note::tray_note;
@@ -155,12 +155,7 @@ fn section(name: Text, words: &Words) -> Div {
 
 fn about_host(index: usize, host: &Host, notifies: bool, words: &Words, cx: &App) -> Stateful<Div> {
     let is_on = host.notifications.is_on();
-    let id = host.id.clone();
-    let turn = move |is_on, _: &mut Window, cx: &mut App| {
-        app::apply_later(Action::TurnHostNotifications(id.clone(), is_on), cx);
-    };
-    let notify = Switch::new(("notify-host", index), host.name.clone(), is_on, turn);
-    let notify = notify.small().disabled(!notifies);
+    let notify = host_switch(index, host, host.name.clone(), notifies);
     let row = h_flex()
         .w_full()
         .gap(layout::WIDE_GAP)
@@ -174,7 +169,10 @@ fn about_host(index: usize, host: &Host, notifies: bool, words: &Words, cx: &App
         .child(div().flex_1().min_w_0().child(host.name.clone()))
         .when(!notifies, |row| row.text_color(cx.theme().muted_foreground))
         .child(div().flex_none().child(notify));
-    let kinds = NotificationKind::ALL.map(|kind| kind_choice(index, host, kind, words, cx));
+    let kinds = NotificationKind::ALL.map(|kind| {
+        let (choice, told) = kind_choice(index, host, kind, words);
+        choice.told(set_apart("told", small_note(words.get(told), cx)))
+    });
     card(cx)
         .py_0()
         .px(layout::WIDE_GAP)
@@ -197,13 +195,62 @@ fn about_host(index: usize, host: &Host, notifies: bool, words: &Words, cx: &App
         })
 }
 
+fn host_switch(index: usize, host: &Host, name: impl Into<SharedString>, notifies: bool) -> Switch {
+    let id = host.id.clone();
+    let turn = move |is_on, _: &mut Window, cx: &mut App| {
+        app::apply_later(Action::TurnHostNotifications(id.clone(), is_on), cx);
+    };
+    let is_on = host.notifications.is_on();
+    let notify = Switch::new(("notify-host", index), name, is_on, turn);
+    notify.small().disabled(!notifies)
+}
+
+pub fn for_one_host(index: usize, host: &Host, notifies: bool, words: &Words, cx: &App) -> Div {
+    let name = words.get(Text::NotificationsFromHost);
+    let row = h_flex()
+        .w_full()
+        .gap(layout::WIDE_GAP)
+        .py(layout::GAP)
+        .child(div().flex_1().min_w_0().child(name))
+        .when(!notifies, |row| row.text_color(cx.theme().muted_foreground))
+        .child(
+            div()
+                .flex_none()
+                .child(host_switch(index, host, name, notifies)),
+        );
+    let kinds = NotificationKind::ALL.map(|kind| kind_choice(index, host, kind, words).0);
+    v_flex()
+        .w_full()
+        .gap(layout::GAP)
+        .child(heading(words.get(Text::Notifications), layout::BODY_TEXT))
+        .child(
+            card(cx)
+                .py_0()
+                .child(row)
+                .when(notifies && host.notifications.is_on(), |shown| {
+                    shown.child(
+                        div()
+                            .grid()
+                            .grid_cols(layout::KIND_COLUMNS)
+                            .gap(layout::GAP)
+                            .py(layout::WIDE_GAP)
+                            .border_t_1()
+                            .border_color(cx.theme().border)
+                            .children(kinds),
+                    )
+                }),
+        )
+        .when(!notifies, |shown| {
+            shown.child(note(words.get(Text::NotificationsAreOff), cx))
+        })
+}
+
 fn kind_choice(
     index: usize,
     host: &Host,
     kind: NotificationKind,
     words: &Words,
-    cx: &App,
-) -> CheckBox {
+) -> (CheckBox, Text) {
     let (id, name, told) = match kind {
         NotificationKind::NeedsYou => (
             "notify-when-needed",
@@ -223,6 +270,6 @@ fn kind_choice(
         let action = Action::TurnNotificationKind(host_id.clone(), kind, is_chosen);
         app::apply_later(action, cx);
     };
-    CheckBox::new((id, index), words.get(name), is_chosen, turn)
-        .told(set_apart("told", small_note(words.get(told), cx)))
+    let choice = CheckBox::new((id, index), words.get(name), is_chosen, turn);
+    (choice, told)
 }

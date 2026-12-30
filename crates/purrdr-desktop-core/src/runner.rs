@@ -23,6 +23,7 @@ use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services};
 const LONGEST_CHECK: Duration = Duration::from_secs(30);
 const DAY: Duration = Duration::from_hours(24);
 const BETWEEN_LOOKS: Duration = Duration::from_mins(1);
+const UNNOTICED: Duration = Duration::from_secs(1);
 const LONGEST_MESSAGE_WAIT: Duration = Duration::from_secs(3);
 
 #[must_use]
@@ -40,6 +41,7 @@ pub(crate) enum Work {
     WaitForMessage(u64),
     WaitForNewChat(u64, Duration),
     LookAgain(Duration),
+    ReloadTakesLong(HostId, u64),
 }
 
 pub(crate) struct HostErrand {
@@ -163,6 +165,10 @@ impl Runner {
             Work::LookAgain(after) => self.spawn(async move {
                 sleep(after).await;
                 reporter.report(Event::LookAgain);
+            }),
+            Work::ReloadTakesLong(host, number) => self.spawn(async move {
+                sleep(UNNOTICED).await;
+                reporter.report(Event::ReloadTakesLong(host, number));
             }),
             Work::CountAbsence(to_count, held) => {
                 let clock = self.services.clock.clone();

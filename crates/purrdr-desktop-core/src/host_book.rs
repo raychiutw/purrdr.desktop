@@ -1,6 +1,8 @@
+use std::mem::replace;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
+use jiff::Timestamp;
 use purrdr_relay_client as relay;
 use relay::{Connection, ConversationId, RequestChange};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
@@ -18,8 +20,8 @@ use crate::runner::{Errand, Hold, HostErrand, Work};
 use crate::secrets::Asking;
 use crate::watch::{News, SignedOut, Standing, ToRead, ToWatch};
 use crate::{
-    Blocked, ChatKey, ConnectionMethod, Host, HostId, HostNotifications, HostServiceId, HostStatus,
-    HostTrouble, NotificationKind,
+    Blocked, ChatKey, ConnectionMethod, Host, HostIcon, HostId, HostNotifications, HostServiceId,
+    HostStatus, HostTrouble, NotificationKind, Reloading,
 };
 
 #[derive(Default)]
@@ -31,17 +33,27 @@ pub(crate) struct Hosts {
 struct Kept {
     id: HostId,
     name: String,
+    icon: HostIcon,
     connections: Connections,
     backup: Backup,
     service: Option<HostServiceId>,
     notifications: HostNotifications,
     chats: Option<Vec<relay::Chat>>,
     abilities: Option<Abilities>,
+    read_only: bool,
+    last_connected: Option<Timestamp>,
+    was_reached: bool,
     reading: Option<ConversationId>,
+    reload: Option<Reload>,
     errands: Hold,
     batch: u64,
     asked_about: Vec<ConnectionId>,
     stage: Stage,
+}
+
+struct Reload {
+    number: u64,
+    is_slow: bool,
 }
 
 enum Stage {
@@ -99,6 +111,23 @@ impl Hosts {
         self.kept.iter().map(Kept::shown).collect()
     }
 
+    pub fn note_lost(&mut self, now: Timestamp) {
+        for host in &mut self.kept {
+            let is_reached = host.is_reached();
+            if replace(&mut host.was_reached, is_reached) && !is_reached {
+                host.last_connected = Some(now);
+            }
+        }
+    }
+
+    pub fn note_closing(&mut self, now: Timestamp) {
+        for host in &mut self.kept {
+            if host.is_reached() {
+                host.last_connected = Some(now);
+            }
+        }
+    }
+
     pub fn has(&self, host: &HostId) -> bool {
         self.host(host).is_some()
     }
@@ -107,9 +136,11 @@ impl Hosts {
         let Host {
             id,
             name,
+            icon,
             connections,
             service,
             notifications,
+            last_connected,
             ..
         } = host;
         let key = SignInKey::of(&id, connections.current());
@@ -119,13 +150,18 @@ impl Hosts {
         self.kept.push(Kept {
             id,
             name,
+            icon,
             connections,
             backup: Backup::default(),
             service,
             notifications,
             chats: None,
             abilities: None,
+            read_only: false,
+            last_connected,
+            was_reached: false,
             reading: None,
+            reload: None,
             errands: Hold::new(),
             batch: 0,
             asked_about,
@@ -151,6 +187,12 @@ impl Hosts {
     pub fn rename(&mut self, host: &HostId, name: String) {
         if let Some(host) = self.host_mut(host) {
             host.name = name;
+        }
+    }
+
+    pub fn choose_icon(&mut self, host: &HostId, icon: HostIcon) {
+        if let Some(host) = self.host_mut(host) {
+            host.icon = icon;
         }
     }
 
@@ -189,16 +231,41 @@ impl Hosts {
     pub fn try_again(&mut self, id: &HostId) -> Option<Work> {
         let host = self.host_mut(id)?;
         host.asked_about.clear();
-        let is_troubled = matches!(
-            host.status(),
-            HostStatus::Troubled(_)
-                | HostStatus::CredentialsUnreadable
-                | HostStatus::CredentialsMissing
-        );
+        let is_troubled = host.status().is_trouble();
         if is_troubled {
-            host.backup.start_over();
+            host.backup.try_all_again();
         }
         self.watch_again(id, Waiting::Again, |_| is_troubled)
+    }
+
+    pub fn reload(&mut self, id: &HostId) -> Vec<Work> {
+        self.generation += 1;
+        let number = self.generation;
+        let Some(host) = self.host_mut(id) else {
+            return Vec::new();
+        };
+        if host.watching().is_none() || host.reload.is_some() {
+            return Vec::new();
+        }
+        host.reload = Some(Reload {
+            number,
+            is_slow: false,
+        });
+        let work = if host.is_reached() {
+            host.ask(ToRead::ListAgain);
+            None
+        } else {
+            self.try_again(id)
+        };
+        let is_slow = Work::ReloadTakesLong(id.clone(), number);
+        work.into_iter().chain([is_slow]).collect()
+    }
+
+    pub fn reload_takes_long(&mut self, id: &HostId, number: u64) {
+        let reload = self.host_mut(id).and_then(|host| host.reload.as_mut());
+        if let Some(reload) = reload.filter(|reload| reload.number == number) {
+            reload.is_slow = true;
+        }
     }
 
     pub fn switch_back(&mut self, id: &HostId) -> Option<Work> {
@@ -238,6 +305,7 @@ impl Hosts {
             return None;
         }
         host.stage = Stage::Leaving;
+        host.reload = None;
         host.batch = batch;
         host.errands = Hold::new();
         let connections = host.connections.remove_all().into_iter();
@@ -264,7 +332,7 @@ impl Hosts {
         let host = self.host_mut(id)?;
         host.asked_about.clear();
         let was = host.key();
-        let before = std::mem::replace(&mut host.connections, changed);
+        let before = replace(&mut host.connections, changed);
         host.backup.fit(&before, &host.connections);
         let may_try_more =
             |connections: &Connections| (connections.tries_others(), connections.tries_relay());
@@ -333,6 +401,7 @@ impl Hosts {
                         host.service = service.or(host.service.take());
                     }
                     host.abilities = Some(abilities);
+                    host.read_only = read_only;
                     watching.read_only = read_only;
                     watching.link = Link::Listing(connection, watching.link.waiting());
                     Some(Happened::Connected)
@@ -359,6 +428,9 @@ impl Hosts {
                 };
                 let happened = Happened::TookLong(HostStatus::Troubled(why));
                 let work = self.goes_on(id, happened, now)?;
+                if let Some(host) = self.host_mut(id) {
+                    host.may_end_reload(true);
+                }
                 return Some(Heard::Status(Some(work)));
             }
             News::Chats(mut chats) => {
@@ -371,8 +443,18 @@ impl Hosts {
                 return is_wanted.then_some(Heard::Conversation(id, change));
             }
             News::Request(change) => return Some(Heard::Request(change)),
+            News::ListedAgain => {
+                host.reload = None;
+                return None;
+            }
         };
         let work = happened.and_then(|happened| self.goes_on(id, happened, now));
+        if let Some(host) = self.host_mut(id) {
+            let (status, is_reached) = (host.status(), host.is_reached());
+            host.backup
+                .note_status(status, is_reached, &host.connections);
+            host.may_end_reload(work.is_some());
+        }
         Some(Heard::Status(work))
     }
 
@@ -613,11 +695,19 @@ impl Kept {
         Host {
             id: self.id.clone(),
             name: self.name.clone(),
+            icon: self.icon,
             status: self.status(),
             connections: self.connections.clone(),
             service: self.service.clone(),
             troubles: self.backup.troubles(),
             notifications: self.notifications.clone(),
+            is_reached: self.is_reached(),
+            read_only: self.read_only,
+            last_connected: self.last_connected,
+            reloading: self.reload.as_ref().map(|reload| match reload.is_slow {
+                true => Reloading::TakesLong,
+                false => Reloading::JustBegan,
+            }),
             tabs_blocked: self.tabs_blocked(),
             instead: self.instead().cloned(),
             chats_known: self.chats.is_some(),
@@ -641,6 +731,21 @@ impl Kept {
         let connected = self.watching()?.link.connection().is_some();
         let is_instead = connected && self.backup.is_instead();
         is_instead.then(|| self.backup.in_use(&self.connections))
+    }
+
+    fn may_end_reload(&mut self, tries_more: bool) {
+        let status = self.status();
+        let is_settled = status == HostStatus::Connected || status.is_trouble();
+        let mut candidates = self.connections.candidates();
+        let all_failed = candidates.all(|method| self.backup.has_failed(&method.id));
+        if all_failed || is_settled && !tries_more {
+            self.reload = None;
+        }
+    }
+
+    fn is_reached(&self) -> bool {
+        let link = self.watching().map(|watching| &watching.link);
+        link.is_some_and(|link| link.connection().is_some() && !matches!(link, Link::Lost(..)))
     }
 
     fn status(&self) -> HostStatus {

@@ -6,7 +6,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Anchor, AnyElement, App, Context, Div, ElementId, Render, Role, SharedString, Window, div,
+    Anchor, AnyElement, App, Context, Div, ElementId, Render, Role, SharedString, Window,
     transparent_black,
 };
 use purrdr_desktop_core::{
@@ -14,13 +14,12 @@ use purrdr_desktop_core::{
     Text, Token,
 };
 
-use crate::controls::{ButtonLook as _, row_button, tool_group};
-use crate::host_status::{help, method, told};
+use crate::controls::{ButtonLook as _, row_button};
+use crate::host_status::method;
 use crate::keys::{MoveDown, MoveUp};
 use crate::menu::{Choice, Menu, opens_menu};
 use crate::parts::{
-    Words, ask_to_remove, bordered_card, card, heading, left_on_host, note, paragraph, set_apart,
-    title_bar_button, try_again, warning,
+    Words, ask_to_remove, bordered_card, card, heading, note, paragraph, set_apart, warning,
 };
 use crate::system::habits;
 use crate::{app, backup, layout, theme};
@@ -48,137 +47,64 @@ impl Render for DraggedName {
     }
 }
 
-pub fn summary(index: usize, host: &Host, words: &Words, cx: &App) -> Button {
-    let count = host.connections.all().len();
-    let kind = method(host.connections.current().kind, words);
-    let shown = match count {
-        1 => kind.to_owned(),
-        _ => words
-            .about(Text::OneOfConnections, kind)
-            .replace("{count}", &count.to_string()),
-    };
-    let label = words.about(Text::ConnectionsForHost, &host.name);
+pub fn section(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
+    let methods = host.connections.all();
+    let is_settled = is_settled(host);
+    let not_saved = state.connections_not_saved.as_ref() == Some(&host.id);
     let id = host.id.clone();
-    Button::new(("show-connections", index))
-        .ghost()
+    v_flex()
         .w_full()
-        .h_auto()
-        .px(layout::CARD_INSET)
-        .py(layout::GAP)
-        .accessibility_label(format!("{label}: {shown}"))
+        .gap(layout::GAP)
         .child(
             h_flex()
                 .w_full()
                 .justify_between()
-                .gap(layout::WIDE_GAP)
-                .child(words.get(Text::Connections))
+                .gap(layout::GAP)
+                .child(heading(words.get(Text::Connections), layout::BODY_TEXT))
                 .child(
-                    h_flex()
-                        .gap(layout::GAP)
-                        .text_color(cx.theme().muted_foreground)
-                        .child(shown)
-                        .child(Icon::new(IconName::ChevronRight).small()),
+                    Button::new("add-connection")
+                        .plain(cx)
+                        .small()
+                        .icon(IconName::Plus)
+                        .label(words.asking(Text::AddConnection, cx))
+                        .disabled(!is_settled)
+                        .on_click(move |_, _, cx| app::add_connection(id.clone(), cx)),
                 ),
         )
-        .on_click(move |_, _, cx| app::apply_later(Action::ShowConnections(id.clone()), cx))
+        .when(not_saved, |list| {
+            list.child(warning(words.get(Text::ConnectionsNotSaved), cx))
+        })
+        .child(
+            card(cx).p_0().child(
+                v_flex()
+                    .id("connections")
+                    .role(Role::List)
+                    .aria_label(words.about(Text::ConnectionsForHost, &host.name))
+                    .test_support()
+                    .children((0..methods.len()).map(|place| {
+                        Row {
+                            host,
+                            place,
+                            is_settled,
+                            words,
+                        }
+                        .element(cx)
+                    })),
+            ),
+        )
+        .when(methods.len() > 1, |list| {
+            let key = if habits(cx).option_types_symbols {
+                "Option"
+            } else {
+                "Alt"
+            };
+            let how = words.get(Text::HowToOrder).replace("{key}", key);
+            list.child(note(&how, cx))
+        })
 }
 
-pub fn back(words: &Words, cx: &App) -> impl IntoElement + use<> {
-    let label = words.get(Text::BackToHosts);
-    let icon = if habits(cx).mac_look {
-        IconName::ChevronLeft
-    } else {
-        IconName::ArrowLeft
-    };
-    let button = title_bar_button("leave-connections", icon, label, cx)
-        .tooltip(label)
-        .on_click(|_, _, cx| app::apply_later(Action::LeaveConnections, cx));
-    tool_group([button], cx).occlude()
-}
-
-pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
-    let told = told(host);
-    let methods = host.connections.all();
-    let is_settled = !matches!(host.status, HostStatus::Removing | HostStatus::NotRemoved);
-    let not_saved = state.connections_not_saved.as_ref() == Some(&host.id);
-    let id = host.id.clone();
-    let left = state.left_on_host.as_ref();
-    let status = match host.using_instead() {
-        Some(_) if !told.troubled => words.get(help(host)).to_owned(),
-        _ => backup::status(host, words),
-    };
-    let status = if told.troubled {
-        warning(&status, cx).into_any_element()
-    } else {
-        note(&status, cx).into_any_element()
-    };
-    v_flex()
-        .w_full()
-        .items_start()
-        .gap(layout::GUIDE_GAP)
-        .child(
-            h_flex()
-                .w_full()
-                .gap(layout::GAP)
-                .child(div().flex_1().min_w_0().child(status))
-                .when(backup::can_retry(host), |line| {
-                    line.child(try_again("try-shown-host", host, words, cx))
-                }),
-        )
-        .children(backup::notice(host, words, cx))
-        .child(
-            v_flex()
-                .w_full()
-                .gap(layout::GAP)
-                .child(
-                    h_flex()
-                        .w_full()
-                        .justify_between()
-                        .gap(layout::GAP)
-                        .child(heading(words.get(Text::Connections), layout::BODY_TEXT))
-                        .child(
-                            Button::new("add-connection")
-                                .plain(cx)
-                                .small()
-                                .icon(IconName::Plus)
-                                .label(words.asking(Text::AddConnection, cx))
-                                .disabled(!is_settled)
-                                .on_click(move |_, _, cx| app::add_connection(id.clone(), cx)),
-                        ),
-                )
-                .when(not_saved, |list| {
-                    list.child(warning(words.get(Text::ConnectionsNotSaved), cx))
-                })
-                .child(
-                    card(cx).p_0().child(
-                        v_flex()
-                            .id("connections")
-                            .role(Role::List)
-                            .aria_label(words.about(Text::ConnectionsForHost, &host.name))
-                            .test_support()
-                            .children((0..methods.len()).map(|place| {
-                                Row {
-                                    host,
-                                    place,
-                                    is_settled,
-                                    words,
-                                }
-                                .element(cx)
-                            })),
-                    ),
-                )
-                .when(methods.len() > 1, |list| {
-                    let key = if habits(cx).option_types_symbols {
-                        "Option"
-                    } else {
-                        "Alt"
-                    };
-                    let how = words.get(Text::HowToOrder).replace("{key}", key);
-                    list.child(note(&how, cx))
-                }),
-        )
-        .children(backup::choices(host, is_settled, words, cx))
-        .children(left.map(|left| left_on_host(left, words, cx)))
+pub fn is_settled(host: &Host) -> bool {
+    !matches!(host.status, HostStatus::Removing | HostStatus::NotRemoved)
 }
 
 struct Row<'a> {
@@ -220,6 +146,8 @@ impl Row<'_> {
         };
         let is_usable = self.is_settled && shown.removal.is_none();
         let is_leaving = shown.removal == Some(Removal::UnderWay);
+        let is_host_leaving = self.host.status == HostStatus::Removing;
+        let removal = shown.removal.filter(|_| !is_host_leaving);
         let label = match state {
             Some(state) => format!("{name}, {}", words.get(state)),
             None => name.clone(),
@@ -268,7 +196,7 @@ impl Row<'_> {
                     .gap(layout::TIGHT_GAP)
                     .child(paragraph(&kind))
                     .children(address.map(|address| set_apart("address", note(address, cx))))
-                    .children(shown.removal.map(|removal| match removal {
+                    .children(removal.map(|removal| match removal {
                         Removal::UnderWay => {
                             note(words.get(Text::RemovingHost), cx).into_any_element()
                         }
@@ -453,9 +381,4 @@ fn ask_to_remove_method(
     let title = words.get(Text::AskToRemoveMethod).to_owned();
     let remove = Action::RemoveConnection(host.id.clone(), id.clone());
     ask_to_remove(title, told, remove, words, window, cx);
-}
-
-pub fn shown(state: &State) -> Option<&Host> {
-    let shown = state.connections_shown.as_ref()?;
-    state.hosts.iter().find(|host| host.id == *shown)
 }

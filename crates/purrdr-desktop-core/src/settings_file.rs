@@ -135,6 +135,7 @@ pub(crate) struct Keeper {
     shared: Arc<Shared>,
     last: Option<Settings>,
     is_damaged: bool,
+    has_only_seen_hosts: bool,
     handle: Handle,
     reporter: Reporter,
 }
@@ -160,6 +161,7 @@ impl Keeper {
             }),
             last: Some(opened),
             is_damaged,
+            has_only_seen_hosts: false,
             handle,
             reporter,
         }
@@ -183,6 +185,7 @@ impl Keeper {
         let last = self.last.as_ref();
         let only_saw_hosts = last.is_some_and(|last| last.differs_only_in_hosts_seen(&settings));
         if self.is_damaged || only_saw_hosts {
+            self.has_only_seen_hosts |= only_saw_hosts;
             self.last = Some(settings);
         } else if self.last.as_ref() != Some(&settings) {
             self.later(settings);
@@ -196,6 +199,7 @@ impl Keeper {
     fn later(&mut self, settings: Settings) {
         self.last = Some(settings.clone());
         self.is_damaged = false;
+        self.has_only_seen_hosts = false;
         let mut waiting = self.shared.waiting();
         if self.shared.file.is_none() {
             waiting.is_saved = false;
@@ -240,6 +244,14 @@ impl Keeper {
         waiting.settings = unwritten;
         waiting.is_saved = was_saved;
         false
+    }
+
+    pub fn close(&mut self, settings: Settings) -> bool {
+        self.after_update(settings.clone());
+        if self.has_only_seen_hosts && !self.is_damaged {
+            self.later(settings);
+        }
+        self.finish()
     }
 
     pub fn finish(&self) -> bool {

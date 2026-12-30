@@ -50,6 +50,7 @@ tokens! {
     OnAccent = "on-accent",
     AccentText = "accent-text",
     AccentWash = "accent-wash",
+    IconWash = "accent-wash-strong",
     SelectedFill = "avatar-3",
     Avatar1 = "avatar-1",
     Avatar2 = "avatar-2",

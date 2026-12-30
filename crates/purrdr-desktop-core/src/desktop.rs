@@ -34,12 +34,13 @@ use crate::terminal::{Seat, Target, TerminalPlace};
 use crate::unread::Unread;
 use crate::{
     AddingHost, AppearanceChoice, Blocked, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal,
-    CheckFailure, Columns, Composer, ConversationPhase, FolderName, Host, HostId, HostStatus,
-    Language, LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat, NewChatAct,
-    NewVersion, Notification, NotificationKind, NotificationPermission, NotificationTag,
-    OutgoingId, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey, RequestNotice,
-    RowId, Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TerminalSize,
-    TerminalStatus, Text, ThisComputer, Typed, Update, Updates, VersionCheck, WindowPlacement,
+    CheckFailure, Columns, Composer, ConversationPhase, FolderName, Host, HostIcon, HostId,
+    HostStatus, Language, LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat,
+    NewChatAct, NewVersion, Notification, NotificationKind, NotificationPermission,
+    NotificationTag, OutgoingId, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey,
+    RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange,
+    TerminalSize, TerminalStatus, Text, ThisComputer, Typed, Update, Updates, VersionCheck,
+    WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -91,10 +92,11 @@ pub enum Action {
     CancelAddingHost,
     FinishAddingHost { name: String },
     RenameHost(HostId, String),
+    ChooseHostIcon(HostId, HostIcon),
     RemoveHost(HostId),
     RemoveConnection(HostId, ConnectionId),
-    ShowConnections(HostId),
-    LeaveConnections,
+    ShowHostPage(HostId),
+    LeaveHostPage,
     AddConnectionTo(HostId),
     UseConnection(HostId, ConnectionId),
     MoveConnection(HostId, ConnectionId, usize),
@@ -103,6 +105,7 @@ pub enum Action {
     SwitchBack(HostId),
     ResumeConnection(HostId, ConnectionId),
     TryHostAgain(HostId),
+    ReloadHost(HostId),
     SearchChats(Typed),
     SortChats(ChatSort),
     ShowHost(Option<HostId>),
@@ -165,7 +168,7 @@ pub struct State {
     pub settings_saved: bool,
     pub settings_trouble: Option<SettingsTrouble>,
     pub hosts: Vec<Host>,
-    pub connections_shown: Option<HostId>,
+    pub host_page: Option<HostId>,
     pub connections_not_saved: Option<HostId>,
     pub adding_host: Option<AddingHost>,
     pub adding_connection_to: Option<HostId>,
@@ -554,7 +557,7 @@ impl Desktop {
             settings_saved: true,
             settings_trouble: trouble,
             hosts: settings.hosts.into_iter().map(Host::from).collect(),
-            connections_shown: None,
+            host_page: None,
             connections_not_saved: None,
             adding_host: None,
             adding_connection_to: None,
@@ -648,7 +651,12 @@ impl Desktop {
     }
 
     pub fn finish_saving(&mut self) {
-        self.state.settings_saved = self.keeper.finish();
+        if let Ok(now) = Timestamp::try_from(self.runner.now()) {
+            self.hosts.note_closing(now);
+            self.state.hosts = self.hosts.shown();
+        }
+        let settings = self.state.settings(&self.hosts);
+        self.state.settings_saved = self.keeper.close(settings);
     }
 
     pub fn withdraw(&mut self) -> impl Future<Output = ()> + use<> {
@@ -686,7 +694,7 @@ impl Desktop {
             Action::ResizeSidebar(width) => self.state.sidebar_width = sidebar_width(width),
             Action::ShowSettingsPage(page) => {
                 self.state.settings_page = page;
-                self.show_connections(None);
+                self.show_host_page(None);
             }
             Action::TurnNotifications(on) => {
                 self.answered_about_notifications();
@@ -793,17 +801,18 @@ impl Desktop {
                 }
             }
             Action::RenameHost(host, name) => self.rename(&host, &name),
+            Action::ChooseHostIcon(host, icon) => self.hosts.choose_icon(&host, icon),
             Action::RemoveHost(host) => self.remove_host(host),
             Action::RemoveConnection(host, connection) => {
                 self.remove_connection(SignInKey { host, connection });
             }
-            Action::ShowConnections(host) => {
+            Action::ShowHostPage(host) => {
                 if self.hosts.has(&host) {
                     self.state.settings_page = SettingsPage::Hosts;
-                    self.show_connections(Some(host));
+                    self.show_host_page(Some(host));
                 }
             }
-            Action::LeaveConnections => self.show_connections(None),
+            Action::LeaveHostPage => self.show_host_page(None),
             Action::UseConnection(host, connection) => {
                 self.change_connections(&host, |connections| connections.choose(&connection));
             }
@@ -828,6 +837,11 @@ impl Desktop {
             Action::TryHostAgain(host) => {
                 let work = self.hosts.try_again(&host);
                 self.runner.start(work);
+            }
+            Action::ReloadHost(host) => {
+                for work in self.hosts.reload(&host) {
+                    self.runner.start(work);
+                }
             }
             Action::SearchChats(typed) => self.state.search = typed,
             Action::SortChats(sort) => {
@@ -976,6 +990,9 @@ impl Desktop {
     }
 
     fn show(&mut self) {
+        if let Ok(now) = Timestamp::try_from(self.runner.now()) {
+            self.hosts.note_lost(now);
+        }
         self.state.hosts = self.hosts.shown();
         self.state.adding_host = self.adding.shown();
         self.state.adding_connection_to = self.adding.to().cloned();
@@ -1023,6 +1040,9 @@ impl Desktop {
                 if let Some(heard) = self.hosts.heard(&host, generation, now, news) {
                     self.heard(&host, heard, was);
                 }
+            }
+            Event::ReloadTakesLong(host, number) => {
+                self.hosts.reload_takes_long(&host, number);
             }
             Event::Removed(key, result) => self.removed(&key, result),
         }
@@ -1098,8 +1118,8 @@ impl Desktop {
             .take_if(|shown| shown.host == host.id);
         self.show_chats();
         self.adding.forget(&host.id);
-        if self.state.connections_shown.as_ref() == Some(&host.id) {
-            self.show_connections(None);
+        if self.state.host_page.as_ref() == Some(&host.id) {
+            self.show_host_page(None);
         }
     }
 
@@ -1350,8 +1370,8 @@ impl Desktop {
         self.state.sidebar_in_front |= was_asking && self.state.starts_with_list();
     }
 
-    fn show_connections(&mut self, host: Option<HostId>) {
-        self.state.connections_shown = host;
+    fn show_host_page(&mut self, host: Option<HostId>) {
+        self.state.host_page = host;
         self.state.connections_not_saved = None;
     }
 

@@ -141,13 +141,16 @@ fn more_contrast_draws_an_edge_around_what_the_agent_says(cx: &mut TestAppContex
 fn more_contrast_draws_an_edge_around_buttons_and_sections(cx: &mut TestAppContext) {
     let mut screen = open(System::Mac, cx);
     let settings = open_hosts(&mut screen);
-    let rename: ElementId = ("rename-host", 0_usize).into();
-    let shown = [rename, "add-host-from-settings".into(), "section".into()];
+    let shown: [ElementId; 2] = ["add-host-from-settings".into(), "section".into()];
     for id in shown.clone() {
         assert!(!screen.has_edge(settings, id.clone()), "{id}");
     }
     screen.needs(settings, MORE_CONTRAST);
     for id in shown {
         assert!(screen.has_edge(settings, id.clone()), "{id}");
+    }
+    screen.click(settings, ("show-host", 0_usize));
+    for id in ["rename-host", "remove-host"] {
+        assert!(screen.has_edge(settings, id), "{id}");
     }
 }

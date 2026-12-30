@@ -1,3 +1,4 @@
+use jiff::Timestamp;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -6,7 +7,7 @@ use crate::chats::{ChatKey, ChatSort};
 use crate::connections::{ConnectionKind, ConnectionMethod, Connections};
 use crate::hosts::{Host, HostId, HostServiceId};
 use crate::unread::Unread;
-use crate::{HostNotifications, LanguageChoice, Place, WindowPlacement};
+use crate::{HostIcon, HostNotifications, LanguageChoice, Place, WindowPlacement};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -38,10 +39,14 @@ pub enum SettingsTrouble {
 pub(crate) struct SavedHost {
     id: HostId,
     name: String,
+    #[serde(skip_serializing_if = "HostIcon::is_default")]
+    icon: HostIcon,
     #[serde(skip_serializing_if = "Option::is_none")]
     host_service_id: Option<HostServiceId>,
     #[serde(skip_serializing_if = "HostNotifications::is_default")]
     notifications: HostNotifications,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_connected: Option<Timestamp>,
     #[serde(flatten)]
     connections: Connections,
 }
@@ -51,8 +56,10 @@ impl From<&Host> for SavedHost {
         Self {
             id: host.id.clone(),
             name: host.name.clone(),
+            icon: host.icon,
             host_service_id: host.service.clone(),
             notifications: host.notifications.clone(),
+            last_connected: host.last_connected,
             connections: host.connections.clone(),
         }
     }
@@ -61,8 +68,10 @@ impl From<&Host> for SavedHost {
 impl From<SavedHost> for Host {
     fn from(saved: SavedHost) -> Self {
         Self {
+            icon: saved.icon,
             service: saved.host_service_id,
             notifications: saved.notifications,
+            last_connected: saved.last_connected,
             ..Self::new(saved.id, saved.name, saved.connections)
         }
     }
@@ -108,6 +117,9 @@ impl Settings {
     pub fn differs_only_in_hosts_seen(&self, other: &Self) -> bool {
         let mut same = self.clone();
         same.unread.first_seen = other.unread.first_seen.clone();
+        for (host, other) in same.hosts.iter_mut().zip(&other.hosts) {
+            host.last_connected = other.last_connected;
+        }
         self != other && same == *other
     }
 
@@ -184,8 +196,10 @@ impl Values {
         let id: Option<HostId> = values.take("id");
         let name: Option<String> = values.take("name");
         let saved = id.zip(name).map(|(id, name)| SavedHost {
+            icon: values.take("icon"),
             host_service_id: values.take("host_service_id"),
             notifications: values.take("notifications"),
+            last_connected: values.take("last_connected"),
             connections: values.connections(&id),
             id,
             name,

@@ -177,7 +177,8 @@ fn nothing_else_is_tried_while_it_is_off() {
         let unreachable = HostStatus::Troubled(HostTrouble::Unreachable);
         assert_eq!(running.status(), unreachable);
         assert_eq!(studio.lines(), 0);
-        assert_eq!(shown(&running).troubles, []);
+        assert_eq!(trouble(&running, AT_HOME), Some((unreachable, None)));
+        assert_eq!(shown(&running).troubles.len(), 1);
     }
 }
 
@@ -656,4 +657,43 @@ fn signing_in_again_leaves_a_sign_in_that_works_whether_or_not_it_is_saved() {
         goes_around(&mut running);
         only_home_answers(&mut running, &studio);
     }
+}
+
+#[test]
+fn choosing_another_one_keeps_why_the_first_did_not_work() {
+    let (mut running, studio) = with_four();
+    loses_the_line(&mut running, &studio, &[HOME]);
+    running.wait(60);
+    let unreachable = HostStatus::Troubled(HostTrouble::Unreachable);
+    assert_eq!(trouble(&running, AT_HOME), Some((unreachable, None)));
+    choose(&mut running, OUTSIDE);
+    assert_eq!(running.status(), HostStatus::Connected);
+    assert_eq!(trouble(&running, AT_HOME), Some((unreachable, None)));
+    assert_eq!(trouble(&running, OUTSIDE), None);
+    studio.is_reachable_at(HOME, true);
+    choose(&mut running, AT_HOME);
+    assert_eq!(running.status(), HostStatus::Connected);
+    assert_eq!(trouble(&running, AT_HOME), None);
+}
+
+#[test]
+fn reloading_ends_once_every_one_was_tried_even_when_none_answers() {
+    let (mut running, studio) = ready_to_switch();
+    loses_the_line(&mut running, &studio, &[HOME, AWAY]);
+    running.computer.ssh().refuses(Some(Error::SshUnreachable));
+    for _ in 0..12 {
+        running.wait(30);
+    }
+    assert!(shown(&running).nothing_works());
+    for address in [HOME, AWAY] {
+        studio.is_reachable_at(address, true);
+        studio.is_silent_at(address, true);
+    }
+    running.apply(Action::ReloadHost(host(&running)));
+    assert!(shown(&running).reloading.is_some());
+    for _ in 0..12 {
+        running.wait(30);
+    }
+    assert_ne!(running.status(), HostStatus::Connected);
+    assert_eq!(shown(&running).reloading, None);
 }

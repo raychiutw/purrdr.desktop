@@ -79,6 +79,21 @@ pub fn open_hosts_page(screen: &mut Screen) -> AnyWindowHandle {
     screen.other_window().expect("設定視窗已開啟")
 }
 
+pub fn open_tall_hosts(screen: &mut Screen) -> AnyWindowHandle {
+    screen.resize(1080.);
+    let settings = open_hosts_page(screen);
+    let tall = size(px(720.), px(1400.));
+    screen.cx.simulate_window_resize(settings, tall);
+    screen.settle();
+    settings
+}
+
+pub fn open_host_page(screen: &mut Screen) -> AnyWindowHandle {
+    let settings = open_tall_hosts(screen);
+    screen.click(settings, ("show-host", 0_usize));
+    settings
+}
+
 pub fn type_text(screen: &mut Screen, text: &str) {
     let window = screen.other_window().unwrap_or(screen.main);
     screen.cx.simulate_input(window, text);

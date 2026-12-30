@@ -13,6 +13,7 @@ mod folder_picker;
 mod github;
 mod highlight;
 mod host_book;
+mod host_icon;
 mod hosts;
 mod language;
 mod launch_choices;
@@ -63,9 +64,10 @@ pub use conversation::{Conversation, ConversationPhase, Place};
 pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State, TabTerminal};
 pub use folder_picker::{FolderChoice, FolderName, FolderPicker, FolderTrouble};
 pub use github::{GitHub, GitHubAnswer, GitHubUnreachable};
+pub use host_icon::HostIcon;
 pub use hosts::{
     AddingHost, AddingWay, Host, HostId, HostServiceId, HostStatus, HostTrouble, LeftOnHost,
-    PairingFailure, VerificationCode,
+    PairingFailure, Reloading, VerificationCode, is_host_name,
 };
 pub use language::{Language, LanguageChoice};
 pub use launch_choices::{LaunchChoices, Setting};
@@ -105,7 +107,7 @@ pub use terminal_preedit::{Preedit, PreeditCell, PreeditLayout};
 pub use terminal_screen::{
     Cursor, CursorShape, ScreenPoint, ScreenRun, SelectionUnit, TerminalScreen,
 };
-pub use text::Text;
+pub use text::{Text, what_works_without_the_host};
 pub use this_computer::ThisComputer;
 pub use typed::Typed;
 pub use window::{Area, Columns, Display, Panes, WindowPlacement};

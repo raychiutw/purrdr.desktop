@@ -1,4 +1,5 @@
 use std::future::pending;
+use std::mem::replace;
 use std::pin::pin;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -36,6 +37,7 @@ pub(crate) enum News {
     Ended(HostTrouble),
     TakesLong,
     Chats(Vec<Chat>),
+    ListedAgain,
     Conversation(ConversationId, Result<Change, Cause>),
     Request(RequestChange),
 }
@@ -54,6 +56,7 @@ pub(crate) enum Standing {
 }
 
 pub(crate) enum ToRead {
+    ListAgain,
     Read(Option<ConversationId>),
     ReadAgain,
     Older,
@@ -216,9 +219,11 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
     let mut unlisted = None;
     let mut listed = false;
     let mut listing = true;
+    let mut lists_again = false;
     let mut told = None;
     let mut tells_at = None;
     loop {
+        let mut listed_again = false;
         tokio::select! {
             () = passed(tells_at) => {
                 teller.tell(News::TakesLong);
@@ -243,11 +248,15 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
             update = chats.next(), if listing => match update.map(|update| update.map_err(Cause::from)) {
                 Some(Ok(update)) => {
                     listed = true;
+                    listed_again = true;
                     unlisted = None;
                     teller.tell(News::Chats(update));
                 }
                 Some(Err(Cause::Line(_))) => {}
-                Some(Err(cause)) => unlisted = Some(cause),
+                Some(Err(cause)) => {
+                    listed_again = true;
+                    unlisted = Some(cause);
+                }
                 None => listing = false,
             },
             change = requests.next(), if asks => match change {
@@ -256,6 +265,11 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                 None => asks = false,
             },
             Some(asked) = desk.asked.recv() => match asked {
+                ToRead::ListAgain => {
+                    chats = connection.watch_chats();
+                    listing = true;
+                    lists_again = true;
+                }
                 ToRead::Read(wanted) => {
                     if wanted != desk.wanted {
                         reading = Reading::start(connection, wanted.as_ref());
@@ -284,6 +298,9 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
         };
         if told.replace(standing) != Some(standing) {
             teller.tell(News::Standing(standing));
+        }
+        if listed_again && replace(&mut lists_again, false) {
+            teller.tell(News::ListedAgain);
         }
     }
 }

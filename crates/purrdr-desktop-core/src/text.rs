@@ -1463,10 +1463,6 @@ texts! {
         en: "Connections for {name}",
         zh_hant: "「{name}」的連線方式",
     }
-    OneOfConnections {
-        en: "{name}, {count} in total",
-        zh_hant: "{name}，共 {count} 種",
-    }
     BackToHosts {
         en: "Back to Hosts",
         zh_hant: "回到主機",
@@ -1642,6 +1638,138 @@ texts! {
     ConnectedHere {
         en: "Connected · On this computer",
         zh_hant: "已連線 · 在這台電腦上",
+    }
+    HostIsOffline {
+        en: "Offline",
+        zh_hant: "離線",
+    }
+    HostNotSignedIn {
+        en: "Can't sign in",
+        zh_hant: "無法登入",
+    }
+    HostNeedsUpdate {
+        en: "Needs an update",
+        zh_hant: "需要更新",
+    }
+    AnotherHostAnswered {
+        en: "A different host answered",
+        zh_hant: "回應的是另一台主機",
+    }
+    NoHerdr {
+        en: "herdr isn't installed",
+        zh_hant: "沒有安裝 herdr",
+    }
+    HerdrNotRunning {
+        en: "herdr isn't running",
+        zh_hant: "herdr 沒有執行",
+    }
+    HerdrNotResponding {
+        en: "herdr isn't responding",
+        zh_hant: "herdr 沒有回應",
+    }
+    LastConnected {
+        en: "{status} · Last connected {time}",
+        zh_hant: "{status} · 最後連線：{time}",
+    }
+    ConnectedReadOnly {
+        en: "Connected · Read-Only",
+        zh_hant: "已連線 · 唯讀",
+    }
+    ReadOnly {
+        en: "Read-Only",
+        zh_hant: "唯讀",
+    }
+    ReadOnlyDevice {
+        en: "Read-Only Device",
+        zh_hant: "唯讀裝置",
+    }
+    WhyReadOnly {
+        en: "This computer is paired read-only. It can look at this host but can't change it. To make changes, create a new pairing code on the host without choosing read-only, then pair again.",
+        zh_hant: "這台電腦以唯讀方式配對，只能查看，不能改變這台主機。要改，請在主機上產生新的配對碼，不要選唯讀，再重新配對。",
+    }
+    HostIsUnreachable {
+        en: "Can't connect",
+        zh_hant: "無法連線",
+    }
+    CannotConnectToHost {
+        en: "Can't Connect to This Host",
+        zh_hant: "連不上這台主機",
+    }
+    NeedsTheHost {
+        en: "Connect to the host to see or change {names}.",
+        zh_hant: "連上主機後才能查看與更改{names}。",
+    }
+    WorksWithoutTheHost {
+        en: "You can change connections, notifications, the name, and the icon now.",
+        zh_hant: "連線方式、通知、名稱與圖示現在就能改。",
+    }
+    Reloading {
+        en: "Reloading",
+        zh_hant: "正在重新載入",
+    }
+    NotificationsFromHost {
+        en: "Notifications from this host",
+        zh_hant: "這台主機的通知",
+    }
+    NotificationsAreOff {
+        en: "Notifications are off on this computer. Turn them on in Notifications first.",
+        zh_hant: "這台電腦的通知已關閉。請先到「通知」打開。",
+    }
+    HostIcon {
+        en: "Icon",
+        zh_hant: "圖示",
+    }
+    HostIconIs {
+        en: "Icon: {name}",
+        zh_hant: "圖示：{name}",
+    }
+    NameRules {
+        en: "Names can be up to 60 characters. With None, the chat list shows only the host name.",
+        zh_hant: "名稱最多 60 個字。選「無」時，聊天列表只顯示主機名稱。",
+    }
+    RemoveThisHost {
+        en: "Remove Host…",
+        zh_hant: "移除主機…",
+    }
+    IconDesktop {
+        en: "Desktop",
+        zh_hant: "桌機",
+    }
+    IconLaptop {
+        en: "Laptop",
+        zh_hant: "筆電",
+    }
+    IconRack {
+        en: "Rack",
+        zh_hant: "機架",
+    }
+    IconDisplay {
+        en: "Display",
+        zh_hant: "螢幕",
+    }
+    IconBoard {
+        en: "Dev Board",
+        zh_hant: "開發板",
+    }
+    IconConsole {
+        en: "Game Console",
+        zh_hant: "遊戲機",
+    }
+    IconHome {
+        en: "Home",
+        zh_hant: "家",
+    }
+    IconCloud {
+        en: "Cloud",
+        zh_hant: "雲",
+    }
+    IconTerminal {
+        en: "Terminal",
+        zh_hant: "終端機",
+    }
+    IconNone {
+        en: "None",
+        zh_hant: "無",
     }
     Reconnecting {
         en: "Reconnecting…",
@@ -2810,5 +2938,69 @@ texts! {
     KeepEditing {
         en: "Keep Editing",
         zh_hant: "繼續編輯",
+    }
+}
+
+pub fn what_works_without_the_host(needing: &[Text], language: Language) -> String {
+    let works = Text::WorksWithoutTheHost.in_language(language);
+    let names: Vec<_> = needing
+        .iter()
+        .map(|name| name.in_language(language))
+        .collect();
+    let (all, space) = match language {
+        Language::English => (in_english(&names), " "),
+        Language::TraditionalChinese => (names.join("、"), ""),
+    };
+    if names.is_empty() {
+        return works.to_owned();
+    }
+    let needs = Text::NeedsTheHost.in_language(language);
+    format!("{}{space}{works}", needs.replace("{names}", &all))
+}
+
+fn in_english(names: &[&str]) -> String {
+    match names {
+        [] => String::new(),
+        [only] => (*only).to_owned(),
+        [one, other] => format!("{one} and {other}"),
+        [others @ .., last] => format!("{}, and {last}", others.join(", ")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_needs_the_host_is_named_before_what_still_works() {
+        let told = |names: &[Text]| {
+            [Language::English, Language::TraditionalChinese]
+                .map(|language| what_works_without_the_host(names, language))
+        };
+        let works = [
+            "You can change connections, notifications, the name, and the icon now.",
+            "連線方式、通知、名稱與圖示現在就能改。",
+        ];
+        assert_eq!(told(&[]), works);
+        assert_eq!(
+            told(&[Text::Hosts]),
+            [
+                format!("Connect to the host to see or change Hosts. {}", works[0]),
+                format!("連上主機後才能查看與更改主機。{}", works[1]),
+            ]
+        );
+        assert_eq!(
+            told(&[Text::Hosts, Text::Appearance]),
+            [
+                format!(
+                    "Connect to the host to see or change Hosts and Appearance. {}",
+                    works[0]
+                ),
+                format!("連上主機後才能查看與更改主機、外觀。{}", works[1]),
+            ]
+        );
+        let three = told(&[Text::Hosts, Text::Appearance, Text::Notifications]);
+        assert!(three[0].contains("change Hosts, Appearance, and Notifications."));
+        assert!(three[1].contains("更改主機、外觀、通知。"));
     }
 }

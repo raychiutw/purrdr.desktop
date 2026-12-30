@@ -2,10 +2,10 @@ mod support;
 
 use std::time::Duration;
 
-use gpui_kit::{AnyWindowHandle, TestAppContext, px, size};
+use gpui_kit::{AnyWindowHandle, TestAppContext};
 use purrdr_desktop_core::Connections;
 use purrdr_desktop_testing::{Certificate, Computer, Error};
-use support::{Screen, add_host, open_hosts_page};
+use support::{Screen, add_host, open_host_page};
 
 const HOME: &str = "HTTPS · 192.0.2.20:47821";
 const SSH: &str = "SSH · me@studio.example";
@@ -48,11 +48,7 @@ fn with_three<'a>(cx: &'a mut TestAppContext) -> (Screen<'a>, AnyWindowHandle) {
     computer.host.identifies_as("studio");
     let mut screen = Screen::open_on(computer, cx);
     add_host(&mut screen, "Studio Mac");
-    screen.resize(1080.);
-    let settings = open_hosts_page(&mut screen);
-    let tall = size(px(720.), px(1000.));
-    screen.cx.simulate_window_resize(settings, tall);
-    screen.click(settings, ("show-connections", 0_usize));
+    let settings = open_host_page(&mut screen);
     assert!(!screen.shows(settings, OTHERS));
     assert!(!screen.shows(settings, RELAY_TOO));
 
@@ -112,9 +108,9 @@ fn the_page_says_what_is_used_for_now_and_can_switch_back(cx: &mut TestAppContex
     assert!(screen.shows(settings, "Connected · Over SSH"));
     assert!(screen.shows(settings, &format!("{HOME}, Your Choice")));
     assert!(screen.shows(settings, &format!("{SSH}, Using for Now")));
-    screen.click(settings, "leave-connections");
-    assert!(screen.shows(settings, &told));
-    screen.click(settings, ("show-connections", 0_usize));
+    screen.click(settings, "leave-host");
+    assert!(screen.shows(settings, "Studio Mac, Connected · Over SSH, SSH"));
+    screen.click(settings, ("show-host", 0_usize));
 
     let studio = screen.computer.host.clone();
     studio.is_reachable_at("https://192.0.2.20:47821", true);

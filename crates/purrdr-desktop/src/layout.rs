@@ -78,6 +78,17 @@ pub const TERMINAL_LINE: f32 = 1.2;
 pub const TERMINAL_INSET: Pixels = px(18.);
 pub const TERMINAL_BAR_HEIGHT: Pixels = px(44.);
 
+pub const HOST_ICON: Pixels = px(32.);
+pub const BIG_HOST_ICON: Pixels = px(40.);
+pub const SMALL_HOST_ICON: Pixels = px(28.);
+pub const HOST_ICON_CHOICE: Pixels = px(36.);
+pub const HOST_ICON_CHOICE_WIDTH: Pixels = px(78.);
+pub const HOST_ICON_COLUMNS: u16 = 4;
+pub const HOST_ICON_SHARE: f32 = 0.5;
+pub const STATUS_DOT: Pixels = px(8.);
+pub const TROUBLE_MARK: Pixels = px(13.);
+pub const KIND_COLUMNS: u16 = 2;
+
 pub const PAGE_INSET: Pixels = px(24.);
 pub const CARD_INSET: Pixels = px(14.);
 pub const ROW_RADIUS: Pixels = px(10.);

@@ -20,6 +20,8 @@ mod dock;
 mod enter_address;
 mod fingerprint;
 mod folder_view;
+mod host_icon;
+mod host_page;
 mod host_status;
 mod hosts_page;
 mod keys;
@@ -56,8 +58,8 @@ mod tray;
 mod tray_note;
 
 pub use app::{
-    Opening, composer_input, has_tray, listen_for_opening, reopen, request_input, start_as,
-    terminal_view,
+    Opening, composer_input, has_tray, listen_for_opening, reload_shown_host, reopen,
+    request_input, start_as, terminal_view,
 };
 pub use arrangement::Arrangement;
 #[cfg(target_os = "linux")]

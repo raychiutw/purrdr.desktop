@@ -1,13 +1,14 @@
 use std::fmt;
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Blocked, ConnectionId, ConnectionKind, ConnectionMethod, Connections, HostNotifications,
-    LinkProblem, MethodTrouble, PresentedHostKey, SshTrouble,
+    Blocked, ConnectionId, ConnectionKind, ConnectionMethod, Connections, HostIcon,
+    HostNotifications, LinkProblem, MethodTrouble, PresentedHostKey, SshTrouble,
 };
 
-const LONGEST_NAME: usize = 64;
+const LONGEST_NAME: usize = 60;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -54,6 +55,15 @@ pub enum HostStatus {
     NotRemoved,
 }
 
+impl HostStatus {
+    pub(crate) fn is_trouble(self) -> bool {
+        matches!(
+            self,
+            Self::Troubled(_) | Self::CredentialsUnreadable | Self::CredentialsMissing
+        )
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HostTrouble {
     Offline,
@@ -76,15 +86,26 @@ pub enum HostTrouble {
     Unknown,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reloading {
+    JustBegan,
+    TakesLong,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Host {
     pub id: HostId,
     pub name: String,
+    pub icon: HostIcon,
     pub status: HostStatus,
     pub connections: Connections,
     pub service: Option<HostServiceId>,
     pub troubles: Vec<MethodTrouble>,
     pub notifications: HostNotifications,
+    pub is_reached: bool,
+    pub read_only: bool,
+    pub last_connected: Option<Timestamp>,
+    pub reloading: Option<Reloading>,
     pub tabs_blocked: Option<Blocked>,
     pub(crate) instead: Option<ConnectionId>,
     pub(crate) chats_known: bool,
@@ -95,11 +116,16 @@ impl Host {
         Self {
             id,
             name,
+            icon: HostIcon::default(),
             status: HostStatus::default(),
             connections,
             service: None,
             troubles: Vec::new(),
             notifications: HostNotifications::default(),
+            is_reached: false,
+            read_only: false,
+            last_connected: None,
+            reloading: None,
             tabs_blocked: None,
             instead: None,
             chats_known: false,
@@ -108,6 +134,11 @@ impl Host {
 
     pub fn using_instead(&self) -> Option<&ConnectionMethod> {
         self.connections.get(self.instead.as_ref()?)
+    }
+
+    pub fn method_in_use(&self) -> &ConnectionMethod {
+        self.using_instead()
+            .unwrap_or_else(|| self.connections.current())
     }
 
     pub fn trouble_of(&self, method: &ConnectionId) -> Option<&MethodTrouble> {
@@ -124,18 +155,15 @@ impl Host {
     }
 
     pub fn nothing_works(&self) -> bool {
-        let is_troubled = matches!(
-            self.status,
-            HostStatus::Troubled(_)
-                | HostStatus::CredentialsMissing
-                | HostStatus::CredentialsUnreadable
-        );
         let mut candidates = self.connections.candidates();
-        is_troubled
+        self.status.is_trouble()
             && self.connections.tries_others()
             && self.instead.is_none()
             && self.connections.candidates().count() > 1
-            && candidates.all(|method| self.trouble_of(&method.id).is_some())
+            && candidates.all(|method| {
+                let trouble = self.trouble_of(&method.id);
+                trouble.is_some_and(|trouble| !trouble.is_old)
+            })
     }
 }
 
@@ -229,6 +257,10 @@ pub enum PairingFailure {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LeftOnHost {
     pub name: Option<String>,
+}
+
+pub fn is_host_name(typed: &str) -> bool {
+    host_name(typed).is_some()
 }
 
 pub(crate) fn host_name(name: &str) -> Option<String> {

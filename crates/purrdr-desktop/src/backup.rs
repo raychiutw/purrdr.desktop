@@ -2,24 +2,13 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Div, div};
-use purrdr_desktop_core::{Action, ConnectionId, Host, HostStatus, MethodTrouble, Pause, Text};
+use purrdr_desktop_core::{Action, ConnectionId, Host, MethodTrouble, Pause, Text};
 
-use crate::connections_page::name_of;
+use crate::connections_page::{is_settled, name_of};
 use crate::controls::{ButtonLook as _, Switch};
-use crate::host_status::{about_method, help, told};
-use crate::parts::{Words, bordered_card, card, note, paragraph, warning};
+use crate::host_status::{told, why_not};
+use crate::parts::{Words, bordered_card, card, note, paragraph, small_trouble};
 use crate::{app, layout};
-
-pub fn status(host: &Host, words: &Words) -> String {
-    if host.nothing_works() {
-        return words.get(Text::NothingWorks).to_owned();
-    }
-    match host.status {
-        HostStatus::Connected => using_instead(host, words),
-        _ => None,
-    }
-    .unwrap_or_else(|| words.get(help(host)).to_owned())
-}
 
 pub fn can_retry(host: &Host) -> bool {
     told(host).can_retry || host.nothing_works()
@@ -62,11 +51,12 @@ pub fn notice(host: &Host, words: &Words, cx: &App) -> Option<Div> {
     Some(shown)
 }
 
-pub fn choices(host: &Host, is_settled: bool, words: &Words, cx: &App) -> Option<Div> {
+pub fn choices(host: &Host, words: &Words, cx: &App) -> Option<Div> {
     let connections = &host.connections;
     if !connections.has_others() {
         return None;
     }
+    let is_settled = is_settled(host);
     let tries_others = connections.tries_others();
     let others = Choice {
         id: "try-other-connections",
@@ -139,13 +129,14 @@ impl Choice {
 
 pub fn trouble(host: &Host, method: &ConnectionId, words: &Words, cx: &App) -> Option<AnyElement> {
     let MethodTrouble { why, pause, .. } = host.trouble_of(method)?;
-    let reason = words.get(about_method(*why));
+    let reason = words.get(why_not(host, *why));
     let about = |text| words.get(text).replace("{reason}", reason);
-    Some(match pause {
-        None => note(reason, cx).into_any_element(),
-        Some(Pause::ForNow) => note(&about(Text::MethodRests), cx).into_any_element(),
-        Some(Pause::UntilFixed) => warning(&about(Text::MethodPaused), cx).into_any_element(),
-    })
+    let told = match pause {
+        None => reason.to_owned(),
+        Some(Pause::ForNow) => about(Text::MethodRests),
+        Some(Pause::UntilFixed) => about(Text::MethodPaused),
+    };
+    Some(small_trouble(&told, cx).into_any_element())
 }
 
 pub fn is_paused(host: &Host, method: &ConnectionId) -> bool {

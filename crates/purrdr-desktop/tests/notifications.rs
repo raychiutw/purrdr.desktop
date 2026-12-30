@@ -625,7 +625,7 @@ fn a_click_about_a_host_opens_the_hosts_in_the_settings_window(cx: &mut TestAppC
     screen.notices.click(&tag);
     screen.settle();
     let settings = screen.other_window().expect("設定視窗已開啟");
-    assert!(screen.shows(settings, "Rename Studio Mac"));
+    assert!(screen.shows(settings, "Studio Mac, Offline, Relay Service"));
     assert_eq!(screen.notices.withdrawn(), [tag]);
     assert_eq!(title(&mut screen), "Refund retries");
 }
@@ -641,7 +641,7 @@ fn a_click_about_a_host_opens_the_main_window_too_after_it_was_closed(cx: &mut T
     let windows = screen.cx.windows();
     assert_eq!(windows.len(), 2);
     let mut windows = windows.into_iter();
-    assert!(windows.any(|window| screen.shows(window, "Rename Studio Mac")));
+    assert!(windows.any(|window| screen.shows(window, "Studio Mac, Offline, Relay Service")));
 }
 
 #[gpui_kit::test]
@@ -658,7 +658,7 @@ fn a_click_about_a_host_leaves_open_settings_in_front_of_a_new_main_window(
     assert_eq!(screen.cx.windows().len(), 2);
     let front = screen.cx.update(|cx| cx.active_window());
     assert_eq!(front, Some(settings));
-    assert!(screen.shows(settings, "Rename Studio Mac"));
+    assert!(screen.shows(settings, "Studio Mac, Offline, Relay Service"));
 }
 
 const NO_SOUND_HERE: &str =

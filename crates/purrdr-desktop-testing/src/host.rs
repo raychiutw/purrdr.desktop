@@ -131,6 +131,8 @@ pub(crate) struct Records {
     reads_conversations: bool,
     reading_now: usize,
     times_read: usize,
+    times_listed: usize,
+    holds_lists: bool,
     lines: usize,
     pub requests: usize,
     pub waiting: bool,
@@ -232,6 +234,8 @@ impl FakeHost {
                 reads_conversations: true,
                 reading_now: 0,
                 times_read: 0,
+                times_listed: 0,
+                holds_lists: false,
                 lines: 0,
                 requests: 0,
                 waiting: false,
@@ -310,6 +314,19 @@ impl FakeHost {
 
     pub fn shows(&self, chats: impl IntoIterator<Item = FakeChat>) {
         self.records().chats = chats.into_iter().collect();
+        self.0.changed.send_replace(());
+    }
+
+    pub fn times_listed(&self) -> usize {
+        self.records().times_listed
+    }
+
+    pub fn holds_lists(&self) {
+        self.records().holds_lists = true;
+    }
+
+    pub fn answers_lists(&self) {
+        self.records().holds_lists = false;
         self.0.changed.send_replace(());
     }
 
@@ -553,6 +570,7 @@ impl FakeHost {
         app.starts().await?;
         let mut streams = Vec::new();
         let mut readings: Vec<Reading> = Vec::new();
+        let mut held: Vec<Value> = Vec::new();
         loop {
             self.records().reading_now = readings.len();
             let messages = tokio::select! {
@@ -565,6 +583,10 @@ impl FakeHost {
                         readings.retain(|reading| {
                             asked["type"] != "conversation.close" || !reading.is_closed_by(&asked)
                         });
+                        if asked["type"] == "agents.list" && self.records().holds_lists {
+                            held.push(asked);
+                            continue;
+                        }
                         let answers = self.refusal(&asked);
                         let answers = answers.or_else(|| self.terminal().answer(&asked));
                         let answers = answers.or_else(|| self.agent_requests().answer(&asked));
@@ -587,6 +609,12 @@ impl FakeHost {
                     if !self.knows(token) {
                         return app.close().await;
                     }
+                    let is_held = self.records().holds_lists;
+                    let late = if is_held { Vec::new() } else { std::mem::take(&mut held) };
+                    let late: Vec<_> = late
+                        .iter()
+                        .map(|asked| self.answer(asked, token, &mut readings))
+                        .collect();
                     let conversations = &self.records().conversations;
                     let events = streams.iter().map(|stream| json!({
                         "type": "events.event", "stream_id": stream,
@@ -594,7 +622,7 @@ impl FakeHost {
                     }));
                     let read = readings.iter_mut();
                     let news = read.filter_map(|reading| conversations.news(reading));
-                    events.chain(news).collect()
+                    late.into_iter().chain(events).chain(news).collect()
                 }
             };
             for message in messages {
@@ -652,7 +680,10 @@ impl FakeHost {
                 records.tokens.retain(|known| known != token);
                 json!({"type": "device.revoke_self.result", "device_id": "d"})
             }
-            "agents.list" => agents(&records),
+            "agents.list" => {
+                records.times_listed += 1;
+                agents(&records)
+            }
             "events.subscribe" => {
                 json!({"type": "events.subscribe.result", "stream_id": asked["stream_id"]})
             }

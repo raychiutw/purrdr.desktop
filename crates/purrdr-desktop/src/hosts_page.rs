@@ -1,18 +1,15 @@
-use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::button::Button;
-use gpui_kit::component::input::{Input, InputEvent, InputState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, h_flex, v_flex};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Div, Entity, Subscription, Window, div};
-use purrdr_desktop_core::{Action, Desktop, Host, HostId, HostStatus, Text, Token};
+use gpui_kit::{App, Div, div};
+use purrdr_desktop_core::{Action, Host, State, Text};
 
 use crate::controls::ButtonLook as _;
-use crate::host_status::told;
-use crate::parts::{
-    Words, ask_to_remove, card, left_on_host, note, paragraph, set_apart, try_again,
-};
-use crate::{app, backup, connections_page, layout, theme};
+use crate::host_status::{in_brief, method};
+use crate::parts::{Words, card, left_on_host, note, paragraph, set_apart};
+use crate::system::habits;
+use crate::{app, host_icon, layout};
 
 fn line(cx: &App) -> Div {
     div()
@@ -21,185 +18,74 @@ fn line(cx: &App) -> Div {
         .bg(cx.theme().border)
 }
 
-struct Renaming {
-    host: HostId,
-    input: Entity<InputState>,
-    _pressed_enter: Subscription,
-}
-
-pub struct HostsPage {
-    desktop: Entity<Desktop>,
-    renaming: Option<Renaming>,
-}
-
-impl HostsPage {
-    pub fn new(desktop: Entity<Desktop>, cx: &mut Context<Self>) -> Self {
-        cx.observe(&desktop, |_, _, cx| cx.notify()).detach();
-        Self {
-            desktop,
-            renaming: None,
-        }
-    }
-
-    fn rename(&mut self, host: &Host, window: &mut Window, cx: &mut Context<Self>) {
-        let name = host.name.clone();
-        let input = cx.new(|cx| InputState::new(window, cx).default_value(name));
-        input.update(cx, |input, cx| input.focus(window, cx));
-        let pressed_enter = cx.subscribe(&input, |this, _, event, cx| {
-            if matches!(event, InputEvent::PressEnter { .. }) {
-                this.save_name(cx);
-            }
-        });
-        self.renaming = Some(Renaming {
-            host: host.id.clone(),
-            input,
-            _pressed_enter: pressed_enter,
-        });
-        cx.notify();
-    }
-
-    fn save_name(&mut self, cx: &mut Context<Self>) {
-        if let Some(renaming) = self.renaming.take() {
-            let name = renaming.input.read(cx).value().to_string();
-            app::apply_later(Action::RenameHost(renaming.host, name), cx);
-        }
-        cx.notify();
-    }
-
-    fn row(&self, index: usize, host: &Host, words: &Words, cx: &Context<Self>) -> Div {
-        let row = h_flex()
-            .w_full()
-            .gap(layout::WIDE_GAP)
-            .px(layout::CARD_INSET)
-            .py(layout::WIDE_GAP);
-        if let Some(renaming) = &self.renaming
-            && renaming.host == host.id
-        {
-            return row
-                .child(
-                    Input::new(&renaming.input)
-                        .id("new-host-name")
-                        .aria_label(words.get(Text::HostName)),
-                )
-                .child(
-                    Button::new("cancel-renaming")
-                        .plain(cx)
-                        .label(words.get(Text::Cancel))
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.renaming = None;
-                            cx.notify();
-                        })),
-                )
-                .child(
-                    Button::new("save-host-name")
-                        .main(cx)
-                        .label(words.get(Text::Save))
-                        .on_click(cx.listener(|this, _, _, cx| this.save_name(cx))),
-                );
-        }
-        let told = told(host);
-        let troubled = told.troubled;
-        let removing = host.status == HostStatus::Removing;
-        let (renamed, removed) = (host.clone(), host.clone());
-        let icon: Icon = if troubled {
-            IconName::TriangleAlert.into()
-        } else {
-            MoreIcons::Monitor.into()
-        };
-        row.child(icon.flex_none().text_color(if troubled {
-            cx.theme().danger
-        } else {
-            theme::color(Token::AccentText, cx)
-        }))
+fn row(index: usize, host: &Host, words: &Words, cx: &App) -> Button {
+    let status = in_brief(host, words);
+    let kind = method(host.method_in_use().kind, words);
+    let id = host.id.clone();
+    Button::new(("show-host", index))
+        .ghost()
+        .w_full()
+        .h_auto()
+        .px(layout::CARD_INSET)
+        .py(layout::GAP)
+        .rounded(habits(cx).card_radius)
+        .accessibility_label(format!("{}, {}, {kind}", host.name, status.text))
         .child(
-            v_flex()
-                .flex_1()
-                .min_w_0()
-                .gap(layout::TIGHT_GAP)
-                .child(set_apart("host-name", paragraph(&host.name)))
-                .child(note(&backup::status(host, words), cx)),
+            h_flex()
+                .w_full()
+                .gap(layout::WIDE_GAP)
+                .child(host_icon::badge(host.icon, layout::HOST_ICON, cx))
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .items_start()
+                        .child(set_apart("host-name", paragraph(&host.name)))
+                        .child(status.element(cx)),
+                )
+                .child(
+                    h_flex()
+                        .flex_none()
+                        .gap(layout::GAP)
+                        .text_color(cx.theme().muted_foreground)
+                        .child(kind)
+                        .child(Icon::new(IconName::ChevronRight).small()),
+                ),
         )
-        .when(backup::can_retry(host), |row| {
-            row.child(try_again(("try-host-again", index), host, words, cx))
-        })
+        .on_click(move |_, _, cx| app::apply_later(Action::ShowHostPage(id.clone()), cx))
+}
+
+pub fn page(state: &State, words: &Words, cx: &App) -> Div {
+    let hosts = state.hosts.iter().enumerate();
+    let left = state.left_on_host.as_ref();
+    v_flex()
+        .w_full()
+        .items_start()
+        .gap(layout::GUIDE_GAP)
         .child(
-            Button::new(("rename-host", index))
-                .plain(cx)
-                .h(layout::CONTROL_SIZE)
-                .label(words.get(Text::Rename))
-                .accessibility_label(words.about(Text::RenameHost, &host.name))
-                .disabled(removing)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.rename(&renamed, window, cx);
+            card(cx)
+                .id("section")
+                .test_support()
+                .when(!state.hosts.is_empty(), |card| card.p_0())
+                .when(state.hosts.is_empty(), |card| {
+                    card.child(note(words.get(Text::NoHostsYet), cx))
+                })
+                .children(hosts.map(|(index, host)| {
+                    v_flex()
+                        .id(("host", index))
+                        .w_full()
+                        .when(index > 0, |shown| shown.child(line(cx)))
+                        .child(row(index, host, words, cx))
                 })),
         )
         .child(
-            Button::new(("remove-host", index))
+            Button::new("add-host-from-settings")
                 .plain(cx)
-                .h(layout::CONTROL_SIZE)
-                .label(words.asking(Text::RemoveEllipsis, cx))
-                .accessibility_label(
-                    words
-                        .asking(Text::RemoveHostEllipsis, cx)
-                        .replace("{name}", &host.name),
-                )
-                .disabled(removing)
-                .on_click({
-                    let words = *words;
-                    move |_, window, cx| {
-                        let title = words.about(Text::AskToRemove, &removed.name);
-                        let told = words.get(Text::WhatRemovingDoes).to_owned();
-                        let remove = Action::RemoveHost(removed.id.clone());
-                        ask_to_remove(title, told, remove, words, window, cx);
-                    }
+                .icon(IconName::Plus)
+                .label(words.asking(Text::AddHostEllipsis, cx))
+                .on_click(|_, window, cx| {
+                    window.dispatch_action(Box::new(crate::commands::AddHost), cx)
                 }),
         )
-    }
-}
-
-impl Render for HostsPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let state = self.desktop.read(cx).state().clone();
-        let words = Words(state.language);
-        if let Some(host) = connections_page::shown(&state) {
-            return connections_page::page(&state, host, &words, cx);
-        }
-        let hosts = state.hosts.iter().enumerate();
-        v_flex()
-            .w_full()
-            .items_start()
-            .gap(layout::GUIDE_GAP)
-            .child(
-                card(cx)
-                    .id("section")
-                    .test_support()
-                    .when(!state.hosts.is_empty(), |card| card.p_0())
-                    .when(state.hosts.is_empty(), |card| {
-                        card.child(note(words.get(Text::NoHostsYet), cx))
-                    })
-                    .children(hosts.map(|(index, host)| {
-                        v_flex()
-                            .id(("host", index))
-                            .w_full()
-                            .when(index > 0, |shown| shown.child(line(cx)))
-                            .child(self.row(index, host, &words, cx))
-                            .child(line(cx))
-                            .child(connections_page::summary(index, host, &words, cx))
-                    })),
-            )
-            .child(
-                Button::new("add-host-from-settings")
-                    .plain(cx)
-                    .icon(IconName::Plus)
-                    .label(words.asking(Text::AddHostEllipsis, cx))
-                    .on_click(|_, window, cx| {
-                        window.dispatch_action(Box::new(crate::commands::AddHost), cx)
-                    }),
-            )
-            .children(
-                state
-                    .left_on_host
-                    .map(|left| left_on_host(&left, &words, cx)),
-            )
-    }
+        .children(left.map(|left| left_on_host(left, words, cx)))
 }

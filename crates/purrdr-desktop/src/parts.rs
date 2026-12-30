@@ -18,6 +18,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::controls::{ButtonLook as _, Switch, edged};
+use crate::host_status::trouble_mark;
 use crate::material::sidebar_fill;
 use crate::system::{habits, running};
 use crate::system_panels::Question;
@@ -101,6 +102,21 @@ pub fn warning(text: &str, cx: &App) -> impl IntoElement + use<> {
         layout::BODY_TEXT,
         Some(cx.theme().danger),
     )
+}
+
+pub fn small_trouble(text: &str, cx: &App) -> impl IntoElement + use<> {
+    let color = cx.theme().danger;
+    h_flex()
+        .w_full()
+        .items_start()
+        .gap(layout::TAG_GAP)
+        .child(trouble_mark(cx).mt(layout::TIGHT_GAP))
+        .child(div().flex_1().min_w_0().child(words(
+            text,
+            Role::Label,
+            layout::SMALL_TEXT,
+            Some(color),
+        )))
 }
 
 pub fn reason(text: &str, cx: &App) -> impl IntoElement + use<> {
@@ -476,15 +492,15 @@ pub fn card(cx: &App) -> Div {
 }
 
 pub fn explained(
-    icon: IconName,
+    icon: impl Into<Icon>,
     color: Hsla,
     title: Text,
-    told: Text,
+    told: &str,
     next: Option<Button>,
     words: &Words,
     cx: &App,
 ) -> Div {
-    let icon = Icon::new(icon).flex_none().mt(layout::TIGHT_GAP);
+    let icon = icon.into().flex_none().mt(layout::TIGHT_GAP);
     card(cx).child(
         h_flex()
             .items_start()
@@ -497,7 +513,7 @@ pub fn explained(
                     .items_start()
                     .gap(layout::GAP)
                     .child(heading(words.get(title), layout::BODY_TEXT))
-                    .child(note(words.get(told), cx))
+                    .child(note(told, cx))
                     .children(next),
             ),
     )
