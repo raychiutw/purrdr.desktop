@@ -121,6 +121,7 @@ impl Conversation {
             id: Some(id),
             is_behind: !self.is_offline,
             loading_older: false,
+            asked_for_latest: true,
             copied_from: None,
             reload: None,
             ..self
@@ -340,9 +341,10 @@ impl Conversation {
         self.caught_up.is_some()
     }
 
-    pub(crate) fn has_nothing_from(&self, is_listed: bool) -> bool {
+    pub(crate) fn has_nothing_from(&self, is_listed: bool, is_answering: bool) -> bool {
         match self.phase {
             ConversationPhase::Open => false,
+            ConversationPhase::Loading => self.messages.is_empty() || !is_answering,
             ConversationPhase::NothingYet => !is_listed,
             _ => true,
         }
@@ -366,6 +368,8 @@ impl Conversation {
     }
 
     pub(crate) fn show_copy(&mut self, copy: &Copy) {
+        let is_being_read = self.phase == ConversationPhase::Loading && self.id.is_some();
+        self.asked_for_latest = is_being_read && self.messages.is_empty();
         self.phase = ConversationPhase::Open;
         self.messages = Arc::new(copy.messages.clone());
         self.has_older = copy.about.has_older;
@@ -380,6 +384,11 @@ impl Conversation {
         self.place = place.filter(|place| self.position(&place.row).is_some());
     }
 
+    pub(crate) fn takes(&self, change: &Change) -> bool {
+        let is_only_a_copy = self.copied > 0 && self.copied == self.messages.len();
+        !is_only_a_copy || matches!(change, Change::Replaced(..))
+    }
+
     pub(crate) fn is_copy(&self) -> bool {
         self.copied_from.is_some()
     }
@@ -387,9 +396,9 @@ impl Conversation {
     pub(crate) fn continues_as(&mut self, id: &ConversationId) -> bool {
         let is_same = self.copied_from == Some(Some(Session::of(id)));
         if is_same {
+            self.asked_for_latest |= self.id.as_ref() != Some(id);
             self.id = Some(id.clone());
             self.copied_from = None;
-            self.asked_for_latest = true;
         }
         is_same
     }
