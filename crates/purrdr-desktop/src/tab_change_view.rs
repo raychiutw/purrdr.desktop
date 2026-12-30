@@ -6,7 +6,8 @@ use gpui_kit::component::{Disableable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Entity, Focusable as _, Subscription, Window};
 use purrdr_desktop_core::{
-    Action, ClosingTab, Desktop, Language, RenamingTab, TabAct, TabChange, TabTrouble, Text, Typed,
+    Action, ClosingTab, ClosingWorkspace, Desktop, Language, Renamed, RenamingTab, TabAct,
+    TabChange, TabTrouble, Text, Typed,
 };
 
 use crate::controls::ButtonLook as _;
@@ -80,6 +81,22 @@ impl TabChangeView {
                 let title = words.get(Text::TabNotClosed);
                 tell(title, words.get(why(trouble)), &words, window, cx);
             }
+            TabChange::AskingAboutWorkspace(closing) => {
+                self.stop_renaming(window, cx);
+                ask_to_close_workspace(&closing, &words, window, cx);
+            }
+            TabChange::WorkspaceMayHaveClosed => {
+                self.stop_renaming(window, cx);
+                let title = words.get(Text::WorkspaceMayHaveClosed);
+                let told = words.get(Text::WorkspaceMayHaveClosedTold);
+                tell(title, told, &words, window, cx);
+            }
+            TabChange::WorkspaceNotClosed { name, trouble } => {
+                self.stop_renaming(window, cx);
+                let title = words.about(Text::WorkspaceNotClosed, &name);
+                let told = words.get(why_workspace(trouble));
+                tell(&title, told, &words, window, cx);
+            }
         }
     }
 
@@ -140,24 +157,43 @@ impl Render for RenameForm {
         let Some(TabChange::Renaming(renaming)) = state.tab_change() else {
             return v_flex();
         };
-        let told = words.get(Text::RenameTabTold);
-        let told = told.replace("{workspace}", &renaming.workspace);
+        let (title, label, told) = match &renaming.what {
+            Renamed::TabIn(workspace) => (
+                Text::RenameTab,
+                Text::TabName,
+                words
+                    .get(Text::RenameTabTold)
+                    .replace("{workspace}", workspace),
+            ),
+            Renamed::Workspace { tabs } => (
+                Text::RenameWorkspace,
+                Text::WorkspaceName,
+                words
+                    .get(match tabs {
+                        1 => Text::RenameWorkspaceOfOneTab,
+                        _ => Text::RenameWorkspaceTold,
+                    })
+                    .replace("{count}", &tabs.to_string()),
+            ),
+        };
         let trouble = renaming.trouble.map(|trouble| {
-            words.get(match trouble {
-                TabTrouble::Unsure => Text::TabMayBeRenamed,
-                trouble => why(trouble),
+            words.get(match (trouble, &renaming.what) {
+                (TabTrouble::Unsure, Renamed::TabIn(_)) => Text::TabMayBeRenamed,
+                (TabTrouble::Unsure, Renamed::Workspace { .. }) => Text::WorkspaceMayBeRenamed,
+                (trouble, Renamed::TabIn(_)) => why(trouble),
+                (trouble, Renamed::Workspace { .. }) => why_workspace(trouble),
             })
         });
         v_flex()
             .w_full()
             .gap(layout::WIDE_GAP)
             .text_size(layout::BODY_TEXT)
-            .child(heading(words.get(Text::RenameTab), layout::BODY_TEXT))
+            .child(heading(words.get(title), layout::BODY_TEXT))
             .child(note(&told, cx))
             .child(
                 Input::new(&self.name)
                     .id("tab-name")
-                    .aria_label(words.get(Text::TabName))
+                    .aria_label(words.get(label))
                     .disabled(renaming.is_under_way),
             )
             .children(trouble.map(|trouble| warning(trouble, cx)))
@@ -212,6 +248,50 @@ fn ask_to_close(closing: &ClosingTab, words: &Words, window: &mut Window, cx: &m
     });
 }
 
+fn ask_to_close_workspace(
+    closing: &ClosingWorkspace,
+    words: &Words,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let question = closing.question;
+    let told = words.get(match (closing.has_changed, closing.working.is_empty()) {
+        (true, _) => Text::ChangedWorkspaceStops,
+        (false, true) => Text::QuietWorkspaceStops,
+        (false, false) => Text::WorkspaceStops,
+    });
+    let told = told.replace("{tabs}", &tabs(closing.tabs, words));
+    let told = told.replace("{panes}", &panes(closing.panes, words));
+    let working = closing.working.iter();
+    let working = working.map(|agent| (agent.chat.clone(), agent.agent.clone()));
+    Question::new(
+        words.about(Text::CloseThisWorkspace, &closing.name),
+        told,
+        words.get(Text::CloseWorkspace),
+    )
+    .listing(words.get(Text::AgentsAtWork), working.collect())
+    .or(words.get(Text::Cancel))
+    .destructive()
+    .ask_either(window, cx, move |closes, _, cx| {
+        act_later(TabAct::Answer { question, closes }, cx);
+    });
+}
+
+fn counted(count: usize, one: Text, many: Text, words: &Words) -> String {
+    match count {
+        1 => words.get(one).to_owned(),
+        count => words.get(many).replace("{count}", &count.to_string()),
+    }
+}
+
+fn tabs(count: usize, words: &Words) -> String {
+    counted(count, Text::OneTab, Text::ManyTabs, words)
+}
+
+fn panes(count: usize, words: &Words) -> String {
+    counted(count, Text::OnePane, Text::ManyPanes, words)
+}
+
 fn what_stops(closing: &ClosingTab, words: &Words) -> String {
     let agents = |agents: &[String], one, many| match agents {
         [] => None,
@@ -234,12 +314,7 @@ fn what_stops(closing: &ClosingTab, words: &Words) -> String {
     );
     let is_quiet = working.is_none() && waiting.is_none();
     let nobody = is_quiet.then(|| words.get(Text::NoAgentIsWorking).to_owned());
-    let panes = match closing.panes {
-        1 => words.get(Text::OnePane).to_owned(),
-        panes => words
-            .get(Text::ManyPanes)
-            .replace("{count}", &panes.to_string()),
-    };
+    let panes = panes(closing.panes, words);
     let about = |text| {
         let told = words.get(text).replace("{panes}", &panes);
         told.replace("{workspace}", &closing.workspace)
@@ -261,6 +336,13 @@ fn what_stops(closing: &ClosingTab, words: &Words) -> String {
     })
 }
 
+fn why_workspace(trouble: TabTrouble) -> Text {
+    match trouble {
+        TabTrouble::Gone => Text::WorkspaceGone,
+        trouble => why(trouble),
+    }
+}
+
 fn why(trouble: TabTrouble) -> Text {
     match trouble {
         TabTrouble::Offline => Text::TabOffline,
@@ -270,6 +352,7 @@ fn why(trouble: TabTrouble) -> Text {
         TabTrouble::Herdr => Text::TabHerdr,
         TabTrouble::Gone => Text::TabGone,
         TabTrouble::InvalidName => Text::TabNameNotAllowed,
+        TabTrouble::WorktreesOpen => Text::WorktreesOpen,
         TabTrouble::Unsure | TabTrouble::Unknown => Text::TabUnknown,
     }
 }

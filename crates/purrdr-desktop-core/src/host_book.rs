@@ -876,20 +876,23 @@ impl Kept {
                 true => Reloading::TakesLong,
                 false => Reloading::JustBegan,
             }),
-            tabs_blocked: self.tabs_blocked(),
+            tabs_blocked: self.blocked(|abilities| abilities.changes_tabs),
+            workspaces_blocked: self
+                .blocked(|abilities| abilities.changes_workspaces)
+                .or(self.workspaces.is_none().then_some(Blocked::ChatClosed)),
             instead: self.instead().cloned(),
             chats_known: self.chats.is_some(),
         }
     }
 
-    fn tabs_blocked(&self) -> Option<Blocked> {
+    fn blocked(&self, is_able: fn(Abilities) -> bool) -> Option<Blocked> {
         let Some(watching) = self.watching() else {
             return Some(Blocked::Offline);
         };
         if watching.read_only {
             return Some(Blocked::ReadOnly);
         }
-        if self.abilities.is_some_and(|it| !it.changes_tabs) {
+        if self.abilities.is_some_and(|it| !is_able(it)) {
             return Some(Blocked::HostTooOld);
         }
         watching.link.ready().err()

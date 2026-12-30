@@ -18,6 +18,7 @@ actions!(
         CheckForUpdates,
         CloseTab,
         CloseWindow,
+        CloseWorkspace,
         FullScreen,
         HideOthers,
         HidePurrdr,
@@ -34,6 +35,7 @@ actions!(
         PreviousChat,
         Quit,
         RenameTab,
+        RenameWorkspace,
         ReportProblem,
         SearchChats,
         ShowAll,
@@ -170,6 +172,7 @@ pub struct Chats {
     pub can_mark_unread: bool,
     pub in_terminal: Option<bool>,
     pub tabs_blocked: Option<Blocked>,
+    pub workspace_blocked: Option<Blocked>,
     pub can_show_layout: bool,
     pub can_branch: bool,
 }
@@ -211,6 +214,9 @@ impl Chats {
             in_terminal: matches!(state.content(), Content::Chat(_))
                 .then(|| state.terminal().is_some()),
             tabs_blocked: state.tab_in_front().and_then(|tab| state.tabs_blocked(tab)),
+            workspace_blocked: state
+                .tab_in_front()
+                .and_then(|tab| state.workspace_blocked(tab)),
             can_show_layout: match state.content() {
                 Content::Chat(chat) => state.tabs_blocked(&chat.key) != Some(Blocked::ChatClosed),
                 Content::Terminal(_) => state.terminal_tab().is_some(),
@@ -237,6 +243,11 @@ impl Chats {
     fn tabs_told(self) -> Text {
         self.tabs_blocked
             .map_or(Text::CannotChangeTabs, why_tabs_stay)
+    }
+
+    fn workspaces_told(self) -> Text {
+        self.workspace_blocked
+            .map_or(Text::CannotChangeWorkspace, why_workspaces_stay)
     }
 
     pub fn pin(self) -> Text {
@@ -266,6 +277,21 @@ pub fn why_tabs_stay(blocked: Blocked) -> Text {
     }
 }
 
+pub fn why_workspaces_stay(blocked: Blocked) -> Text {
+    match blocked {
+        Blocked::ReadOnly => Text::TabsOnlyWatched,
+        Blocked::HostTooOld => Text::UpdateToManageWorkspaces,
+        Blocked::Herdr => Text::HerdrToManageWorkspaces,
+        Blocked::Offline => Text::ReconnectToManageWorkspaces,
+        Blocked::ChatClosed => Text::CannotChangeWorkspace,
+    }
+}
+
+pub fn workspace_in_front(state: &State) -> Option<SharedString> {
+    let name = state.workspace_name(state.tab_in_front()?)?;
+    Some(SharedString::from(name.to_owned()))
+}
+
 pub fn not_in_git(state: &State) -> Option<SharedString> {
     let tab = state.tab_in_front()?;
     let workspace = state.workspace_not_in_git(tab)?;
@@ -277,6 +303,7 @@ pub struct Now {
     pub system: System,
     pub chats: Chats,
     pub not_in_git: Option<SharedString>,
+    pub workspace: Option<SharedString>,
     pub arrangement: Arrangement,
     pub view: View,
     pub is_checking_version: bool,
@@ -306,6 +333,10 @@ impl Now {
 
     fn in_main(&self) -> bool {
         self.in_front == InFront::Main
+    }
+
+    fn can_change_workspace(&self) -> bool {
+        self.in_main() && self.workspace.is_some() && self.chats.workspace_blocked.is_none()
     }
 
     fn in_a_window(&self) -> bool {
@@ -378,8 +409,10 @@ impl Command {
 
     fn written(&self, language: Language, now: &Now) -> SharedString {
         let name = now.system.writes(self.name(now), language);
-        let workspace = now.not_in_git.as_deref().unwrap_or_default();
-        name.replace("{name}", workspace).into()
+        let not_in_git = now.not_in_git.as_deref().unwrap_or_default();
+        let workspace = now.workspace.as_deref().unwrap_or_default();
+        let name = name.replace("{name}", not_in_git);
+        name.replace("{workspace}", workspace).into()
     }
 
     fn opens(&self, language: Language, now: &Now) -> Option<Opens> {
@@ -683,6 +716,34 @@ pub static COMMANDS: &[Command] = &[
         place: Place::new(TopMenu::Chat, 4),
         can_use: |now| now.in_main() && now.chats.can_change_tab(),
         does: run::<CloseTab>(|cx| app::in_main(cx, |_, cx| app::close_tab(cx))),
+    },
+    Command {
+        name: |_| Text::WorkspaceNamed,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 5),
+        can_use: |_| false,
+        does: Does::Tell(|now| now.workspace.is_some()),
+    },
+    Command {
+        name: |now| now.chats.workspaces_told(),
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 5),
+        can_use: |_| false,
+        does: Does::Tell(|now| now.workspace.is_some() && now.chats.workspace_blocked.is_some()),
+    },
+    Command {
+        name: |_| Text::RenameWorkspaceEllipsis,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 5),
+        can_use: Now::can_change_workspace,
+        does: run::<RenameWorkspace>(|cx| app::in_main(cx, |_, cx| app::rename_workspace(cx))),
+    },
+    Command {
+        name: |_| Text::CloseWorkspaceEllipsis,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 5),
+        can_use: Now::can_change_workspace,
+        does: run::<CloseWorkspace>(|cx| app::in_main(cx, |_, cx| app::close_workspace(cx))),
     },
     Command {
         name: |_| Text::Minimize,

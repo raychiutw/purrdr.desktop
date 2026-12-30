@@ -22,7 +22,7 @@ use crate::arrangement::Arrangement;
 use crate::chat_list::ChatList;
 use crate::commands::{
     Chats, InFront, NewChat as NewChatAction, Now, OpenHosts, Opens, ToggleSidebar, View,
-    WindowMenuItem, not_in_git, window_menu,
+    WindowMenuItem, not_in_git, window_menu, workspace_in_front,
 };
 use crate::controls::{tool_button, tool_group};
 use crate::conversation_view::ConversationView;
@@ -565,6 +565,7 @@ fn menu_button(
         system: running(cx),
         chats: Chats::of(state),
         not_in_git: not_in_git(state),
+        workspace: workspace_in_front(state),
         arrangement: Arrangement::of(state),
         view,
         is_checking_version: state.version_check == VersionCheck::Checking,

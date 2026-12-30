@@ -6,7 +6,7 @@
 
 這份文件寫的是程式現在的樣子,還沒實作的會註明由哪一張票完成:
 
-- [新版提示、新增聊天與列表管理](docs/design/prototype/updates-and-chats/README.md):#173、#175、#183
+- [新版提示、新增聊天與列表管理](docs/design/prototype/updates-and-chats/README.md):#175、#183
 - [輸入與對話內容](docs/design/prototype/input/README.md):#99–#111、#170、#174、#181
 - [聊天面板與 Git 變更](docs/design/prototype/chat-panel/README.md):#114–#119
 - [主機管理、核准新裝置與用量](docs/design/prototype/hosts/README.md):#122–#131
@@ -337,7 +337,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 「編輯」選單:復原、重做、剪下、拷貝、貼上、全選,作用在有鍵盤焦點的輸入框、對話或終端機;終端機只有拷貝與貼上。不能用的停用。
 - 「輔助說明」選單:使用說明(README)、回報問題(GitHub 的 issues);Windows、Linux 多一項「檢查更新」,macOS 的在 Purrdr 選單。只有 macOS 有「編輯」選單。
 - macOS 的「顯示方式」選單:側邊欄、顯示主機、排序方式、全螢幕。Windows、Linux 的「排序方式」「顯示主機」在選單鈕裡。還沒有主機時停用。
-- 「聊天」選單:搜尋、下一個、上一個、[下一個需要你的](docs/design/prototype/updates-and-chats/NextNeedsYou.png)、顯示終端機或對話、[顯示版面](#多-pane-的版面圖)、只有終端機的 Tab、釘選或取消釘選、靜音或取消靜音、標成未讀,最下面一區是[重新命名 Tab、關閉 Tab](#重新命名與關閉-tab)與[新增 Worktree](#新增-worktree)。Windows、Linux 在選單鈕的「聊天」裡,內容相同;「搜尋聊天」在選單鈕的第一層也有。
+- 「聊天」選單:搜尋、下一個、上一個、[下一個需要你的](docs/design/prototype/updates-and-chats/NextNeedsYou.png)、顯示終端機或對話、[顯示版面](#多-pane-的版面圖)、只有終端機的 Tab、釘選或取消釘選、靜音或取消靜音、標成未讀,接著一區是[重新命名 Tab、關閉 Tab](#重新命名與關閉-tab)與[新增 Worktree](#新增-worktree),最下面是[重新命名與關閉 Workspace](#重新命名與關閉-workspace)。Windows、Linux 在選單鈕的「聊天」裡,內容相同;「搜尋聊天」在選單鈕的第一層也有。
 - 「下一個需要你的聊天」照列表的順序(釘選的在前)往下找,到最後回到第一個;篩選主機與搜尋不影響。打開後焦點在輸入框。沒有需要你的聊天時停用。
 - 在終端機時,其餘的 Ctrl、Alt 組合鍵、Tab 與功能鍵(包括 F11)都送到主機;上表的快速鍵仍由 Purrdr 處理。
 
@@ -349,6 +349,16 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 重新命名時欄位先填目前的名稱並全選,按 Return 送出、按 Esc 取消。主機不接受時對話框留著,下面寫原因;不確定有沒有改成功時也照實寫,不自動再送。等主機回覆時不能取消。
 - 關閉前向主機讀一次最新的內容,再詢問:寫出哪個 Agent 正在工作或在等回覆、有幾個 Pane;Workspace 的最後一個 Tab 寫明 Workspace 會一併關閉,按鈕寫「關閉 Tab 與 Workspace」。確認後如果會停止的東西比說過的多,再問一次。詢問或改名的視窗開著時,不能再對別的 Tab 改名或關閉。
 - 關閉正開著的聊天後回到沒有選取聊天的畫面。沒有收到主機的回覆時說明不確定有沒有關閉,不寫原因,Purrdr 不再送一次。
+
+## 重新命名與關閉 Workspace
+
+原型:[右鍵選單](docs/design/prototype/updates-and-chats/WorkspaceContextMenu.png)、[「聊天」選單](docs/design/prototype/updates-and-chats/WorkspaceChatMenu.png)、[重新命名](docs/design/prototype/updates-and-chats/WorkspaceRename.png)、[關閉前先確認](docs/design/prototype/updates-and-chats/WorkspaceClose.png)、[各種狀態](docs/design/prototype/updates-and-chats/WorkspaceCloseStates.png)
+
+- 在右鍵選單與「聊天」選單最下面自成一區,標題寫 Workspace 名稱,項目寫「重新命名 Workspace…」「關閉 Workspace…」。沒有快速鍵。看著沒有 Agent 的終端機 Tab 時,「聊天」選單改的是那個 Tab 的 Workspace。只能看、主機服務太舊、離線或 herdr 沒有執行時停用,標題下面一行寫原因。
+- 重新命名說明 Tab 不會跟著改名。
+- 關閉前寫出 Tab 與 Pane 數,並列出正在工作的 Agent。確認後先向主機再讀一次,多了 Tab、Pane 或工作中的 Agent、或改了名稱時更新內容再問,還沒關閉任何東西。
+- 同一個 repo 的 worktree 還開著時不能關閉,寫出原因;主機沒有回報是哪幾個。沒有收到主機的回覆時說明不確定,Purrdr 不再送一次。
+- 關閉正在看的 Workspace 後,內容區寫已關閉哪一個,請使用者從左側選聊天。
 
 ## 新增 Worktree
 
@@ -488,10 +498,8 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 
 - 聊天列表第二行在主機後面加來源標籤,所有出現聊天列表的畫面都一樣;只有一種來源時不顯示標籤,只寫主機。
 
-### Workspace 與聊天視窗(#173、#175)
+### 聊天視窗(#175)
 
-- Workspace 的操作在右鍵選單與「聊天」選單最下面自成一區,標題寫 Workspace 名稱,項目寫「重新命名 Workspace⋯」「關閉 Workspace⋯」。沒有快速鍵;其他來源的聊天沒有這一區。
-- 關閉 Workspace 前寫出 Tab 與 Pane 數,並列出正在工作的 Agent;內容變了就更新後再問一次。同一個 repo 的 worktree 還開著時列出要先關哪幾個,主機沒有回報名稱時只寫原因。
 - 聊天可以從右鍵選單、「聊天」選單的「在新視窗中打開」或按兩下打開自己的視窗;已經有視窗時移到最前面。標題是「聊天名稱 · 主機」,列在「視窗」選單,目前的打勾。
 - 同一個聊天在兩個視窗的草稿與送出狀態一致。關閉聊天視窗不影響 Agent,也不再問;Tab 關閉或主機移除後在視窗裡說明。
 

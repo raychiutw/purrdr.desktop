@@ -3055,6 +3055,114 @@ texts! {
         en: "herdr isn't running on the host.",
         zh_hant: "主機上的 herdr 沒有執行。",
     }
+    OneTab {
+        en: "1 tab",
+        zh_hant: "1 個 Tab",
+    }
+    ManyTabs {
+        en: "{count} tabs",
+        zh_hant: "{count} 個 Tab",
+    }
+    WorkspaceNamed {
+        en: "Workspace “{workspace}”",
+        zh_hant: "Workspace「{workspace}」",
+    }
+    RenameWorkspaceEllipsis {
+        en: "Rename Workspace…",
+        zh_hant: "重新命名 Workspace…",
+    }
+    CloseWorkspaceEllipsis {
+        en: "Close Workspace…",
+        zh_hant: "關閉 Workspace…",
+    }
+    UpdateToManageWorkspaces {
+        en: "Update the Host Service to Manage Workspaces",
+        zh_hant: "更新主機服務，才能管理 Workspace",
+    }
+    HerdrToManageWorkspaces {
+        en: "Start herdr on the Host to Manage Workspaces",
+        zh_hant: "主機上的 herdr 執行後，才能管理 Workspace",
+    }
+    ReconnectToManageWorkspaces {
+        en: "Reconnect to the Host to Manage Workspaces",
+        zh_hant: "重新連線後，才能管理 Workspace",
+    }
+    CannotChangeWorkspace {
+        en: "This Workspace Can't Be Changed Now",
+        zh_hant: "目前不能更改這個 Workspace",
+    }
+    RenameWorkspace {
+        en: "Rename Workspace",
+        zh_hant: "重新命名 Workspace",
+    }
+    RenameWorkspaceTold {
+        en: "This names the whole workspace. Its {count} tabs keep their names. herdr on the host will be renamed too.",
+        zh_hant: "這是整個 Workspace 的名稱，裡面的 {count} 個 Tab 不會改名。主機上的 herdr 也會一起改。",
+    }
+    RenameWorkspaceOfOneTab {
+        en: "This names the whole workspace. Its tab keeps its name. herdr on the host will be renamed too.",
+        zh_hant: "這是整個 Workspace 的名稱，裡面的 Tab 不會改名。主機上的 herdr 也會一起改。",
+    }
+    WorkspaceName {
+        en: "Workspace Name",
+        zh_hant: "Workspace 名稱",
+    }
+    WorkspaceMayBeRenamed {
+        en: "The host didn't reply, so the workspace may already have the new name. Check its name in the menu before you try again.",
+        zh_hant: "沒有收到主機的回覆，Workspace 可能已經改名。請先看選單上的名稱，再決定要不要重試。",
+    }
+    WorkspaceGone {
+        en: "This workspace was closed on the host.",
+        zh_hant: "這個 Workspace 已經在主機上關閉。",
+    }
+    CloseWorkspace {
+        en: "Close Workspace",
+        zh_hant: "關閉 Workspace",
+    }
+    CloseThisWorkspace {
+        en: "Close Workspace “{name}”?",
+        zh_hant: "要關閉 Workspace「{name}」嗎？",
+    }
+    WorkspaceStops {
+        en: "It has {tabs} and {panes}. Everything running in this workspace will stop, including its agents. Chat history stays on the host.",
+        zh_hant: "裡面有 {tabs}、{panes}。執行中的一切都會停止，包含 Agent。聊天紀錄仍留在主機上。",
+    }
+    QuietWorkspaceStops {
+        en: "It has {tabs} and {panes}, and no agent is working. Everything running in it will stop. Chat history stays on the host.",
+        zh_hant: "裡面有 {tabs}、{panes}，沒有 Agent 在工作。執行中的一切都會停止。聊天紀錄仍留在主機上。",
+    }
+    ChangedWorkspaceStops {
+        en: "Something just changed, so check again. It now has {tabs} and {panes}. Everything running in it will stop.",
+        zh_hant: "剛剛有變動，請再確認一次。裡面現在有 {tabs}、{panes}，執行中的一切都會停止。",
+    }
+    AgentsAtWork {
+        en: "Agents at work",
+        zh_hant: "正在工作的 Agent",
+    }
+    WorkspaceMayHaveClosed {
+        en: "The Workspace May or May Not Have Closed",
+        zh_hant: "不確定 Workspace 有沒有關閉",
+    }
+    WorkspaceMayHaveClosedTold {
+        en: "The host didn't reply, so Purrdr can't tell whether this finished. Purrdr won't send it again. After the list updates, check whether its chats are still there, then decide.",
+        zh_hant: "沒有收到主機的回覆，不確定有沒有完成。Purrdr 不會再送一次。列表更新後，請先看裡面的聊天還在不在，再決定。",
+    }
+    WorkspaceNotClosed {
+        en: "Couldn't Close Workspace “{name}”",
+        zh_hant: "無法關閉 Workspace「{name}」",
+    }
+    WorktreesOpen {
+        en: "This repo's worktree workspaces are still open. Close them first.",
+        zh_hant: "這個 repo 的 worktree Workspace 還開著，請先關閉它們。",
+    }
+    ClosedWorkspace {
+        en: "Closed Workspace “{name}”",
+        zh_hant: "已關閉 Workspace「{name}」",
+    }
+    ChooseOnTheLeft {
+        en: "Choose a chat on the left.",
+        zh_hant: "從左側選一個聊天。",
+    }
     NewWorktreeEllipsis {
         en: "New Worktree…",
         zh_hant: "新增 Worktree…",

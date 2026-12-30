@@ -236,8 +236,12 @@ fn a_computer_that_only_watches_says_why_tabs_stay(cx: &mut TestAppContext) {
                 is_disabled: false,
             },
             off("New Worktree…"),
-            MenuLine::Separator,
             off("Close Tab…"),
+            MenuLine::Separator,
+            MenuLine::Heading("Workspace “payments”".into()),
+            off("This Computer Can Only Watch"),
+            off("Rename Workspace…"),
+            off("Close Workspace…"),
         ]
     );
     screen.click_label(main, REFUNDS);

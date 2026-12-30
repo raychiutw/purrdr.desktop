@@ -134,6 +134,7 @@ fn a_mac_asks_with_the_system_alert(cx: &mut TestAppContext) {
         Some(Question {
             title: "Remove Studio Mac?".to_owned(),
             told: told.to_owned(),
+            list: None,
             yes: "Remove".to_owned(),
             no: Some("Cancel".to_owned()),
             is_destructive: true,

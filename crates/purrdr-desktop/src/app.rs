@@ -134,6 +134,7 @@ pub fn start_as(
             show_choices(&state, cx);
         } else if Chats::of(&state) != Chats::of(&shown)
             || Arrangement::of(&state) != Arrangement::of(&shown)
+            || commands::workspace_in_front(&state) != commands::workspace_in_front(&shown)
             || state.version_check != shown.version_check
         {
             show_menus(cx);
@@ -483,6 +484,7 @@ pub fn show_menus(cx: &mut App) {
         let state = shell.desktop.read(cx).state();
         let (language, chats) = (state.language, Chats::of(state));
         let not_in_git = commands::not_in_git(state);
+        let workspace = commands::workspace_in_front(state);
         let arrangement = Arrangement::of(state);
         let (view, can_copy) = (shell.view_of_main, shell.can_copy);
         let is_checking_version = state.version_check == VersionCheck::Checking;
@@ -498,6 +500,7 @@ pub fn show_menus(cx: &mut App) {
             system: system::running(cx),
             chats,
             not_in_git,
+            workspace,
             arrangement,
             view,
             is_checking_version,
@@ -703,10 +706,22 @@ pub fn close_tab(cx: &mut App) {
 }
 
 pub fn new_worktree(cx: &mut App) {
+    on_tab_in_front(Action::NewWorktree, cx);
+}
+
+pub fn rename_workspace(cx: &mut App) {
+    on_tab_in_front(Action::RenameWorkspace, cx);
+}
+
+pub fn close_workspace(cx: &mut App) {
+    on_tab_in_front(Action::CloseWorkspace, cx);
+}
+
+fn on_tab_in_front(action: fn(ChatKey) -> Action, cx: &mut App) {
     let desktop = cx.global::<Shell>().desktop.clone();
     let tab = desktop.read(cx).state().tab_in_front().cloned();
     if let Some(tab) = tab {
-        apply(Action::NewWorktree(tab), cx);
+        apply(action(tab), cx);
     }
 }
 

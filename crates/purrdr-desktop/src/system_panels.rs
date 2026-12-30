@@ -26,9 +26,16 @@ pub struct MenuPlace {
 pub struct Question {
     pub title: String,
     pub told: String,
+    pub list: Option<QuestionList>,
     pub yes: String,
     pub no: Option<String>,
     pub is_destructive: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QuestionList {
+    pub heading: String,
+    pub rows: Vec<(String, String)>,
 }
 
 pub trait SystemPanels {

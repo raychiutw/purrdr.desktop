@@ -24,6 +24,8 @@ const NO_CHAT_ITEMS: [&str; 14] = [
     "Rename Tab…",
     "New Worktree…",
     "Close Tab…",
+    "Rename Workspace…",
+    "Close Workspace…",
 ];
 
 const fn keys(macos: &'static str, others: &'static str) -> &'static str {
@@ -208,6 +210,8 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
             "Rename Tab…",
             "New Worktree…",
             "Close Tab…",
+            "Rename Workspace…",
+            "Close Workspace…",
             "Minimize",
             "Zoom"
         ]
@@ -236,6 +240,8 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
             "Rename Tab…",
             "New Worktree…",
             "Close Tab…",
+            "Rename Workspace…",
+            "Close Workspace…",
             "Minimize",
             "Zoom"
         ]

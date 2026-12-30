@@ -30,6 +30,7 @@ pub(crate) struct Built {
     sessions: Vec<FakeSession>,
     cannot_tell_what_runs: bool,
     not_in_git: Vec<String>,
+    labels: HashMap<String, String>,
 }
 
 #[derive(Clone)]
@@ -265,6 +266,7 @@ impl FakeHost {
                 | "tab.rename"
                 | "tab.close"
                 | "workspace.close"
+                | "workspace.rename"
         ) {
             self.tells_what_changed();
         }
@@ -347,6 +349,13 @@ impl Records {
                 self.chats.retain(|chat| chat.workspace != workspace);
                 self.built.closed.push(workspace.into());
                 json!({"type": "workspace.close.result"})
+            }
+            "workspace.rename" => {
+                let workspace = asked["workspace_id"].as_str()?;
+                let label = asked["label"].as_str()?;
+                let labels = &mut self.built.labels;
+                labels.insert(workspace.into(), label.into());
+                json!({"type": "workspace.rename.result", "label": label})
             }
             "tab.create" => {
                 let workspace = asked["workspace_id"].as_str()?;
@@ -554,7 +563,10 @@ pub(crate) fn agents(records: &Records) -> Value {
     };
     let workspaces: Vec<Value> = places
         .iter()
-        .map(|(name, _)| json!({"workspace_id": name, "label": name}))
+        .map(|(name, _)| {
+            let label = records.built.labels.get(name).unwrap_or(name);
+            json!({"workspace_id": name, "label": label})
+        })
         .collect();
     let first_tabs = places.iter().filter(|(name, _)| {
         let mut chats = chats.iter();

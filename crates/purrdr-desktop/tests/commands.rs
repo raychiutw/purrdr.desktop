@@ -24,6 +24,7 @@ const NO_CHATS: Chats = Chats {
     can_mark_unread: false,
     in_terminal: None,
     tabs_blocked: None,
+    workspace_blocked: None,
     can_show_layout: false,
     can_branch: false,
 };
@@ -37,6 +38,7 @@ const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
     can_mark_unread: true,
     in_terminal: Some(true),
     tabs_blocked: None,
+    workspace_blocked: None,
     can_show_layout: true,
     can_branch: true,
 };
@@ -51,6 +53,7 @@ fn now(system: System, chats: Chats) -> Now {
         system,
         chats,
         not_in_git: None,
+        workspace: chats.selected.then(|| "payments".into()),
         arrangement: Arrangement::default(),
         view: USUAL,
         is_checking_version: false,
@@ -305,6 +308,8 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
                         | Text::CannotChangeTabs
                         | Text::TerminalTabs
                         | Text::NotInGit
+                        | Text::WorkspaceNamed
+                        | Text::CannotChangeWorkspace
                 ),
                 "{name:?}"
             );
@@ -354,6 +359,8 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
         "Rename Tab…",
         "New Worktree…",
         "Close Tab…",
+        "Rename Workspace…",
+        "Close Workspace…",
     ];
     assert_eq!(
         off(NO_CHATS, InFront::Main, true),
@@ -384,6 +391,8 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Rename Tab…",
             "New Worktree…",
             "Close Tab…",
+            "Rename Workspace…",
+            "Close Workspace…",
             "Minimize",
             "Zoom",
         ]
@@ -407,6 +416,8 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Rename Tab…",
             "New Worktree…",
             "Close Tab…",
+            "Rename Workspace…",
+            "Close Workspace…",
             "Minimize",
             "Zoom",
         ]
@@ -469,6 +480,9 @@ fn the_window_menu_knows_what_can_be_done() {
             "  Rename Tab… = purrdr::RenameTab off",
             "  New Worktree… = purrdr::NewWorktree off",
             "  Close Tab… = purrdr::CloseTab off",
+            "  -",
+            "  Rename Workspace… = purrdr::RenameWorkspace off",
+            "  Close Workspace… = purrdr::CloseWorkspace off",
             "Sort By > off",
             "Show Host > off",
             "-",
@@ -485,7 +499,7 @@ fn the_window_menu_knows_what_can_be_done() {
         ]
     );
     assert_eq!(
-        shown(PINNED_AND_MUTED_IN_TERMINAL)[4..21],
+        shown(PINNED_AND_MUTED_IN_TERMINAL)[4..25],
         [
             "Chat >",
             "  Search Chats = purrdr::SearchChats",
@@ -504,21 +518,31 @@ fn the_window_menu_knows_what_can_be_done() {
             "  Rename Tab… = purrdr::RenameTab",
             "  New Worktree… = purrdr::NewWorktree",
             "  Close Tab… = purrdr::CloseTab",
+            "  -",
+            "  Workspace “payments” off",
+            "  Rename Workspace… = purrdr::RenameWorkspace",
+            "  Close Workspace… = purrdr::CloseWorkspace",
         ]
     );
     let only_watching = Chats {
         tabs_blocked: Some(Blocked::ReadOnly),
+        workspace_blocked: Some(Blocked::ReadOnly),
         can_branch: false,
         ..PINNED_AND_MUTED_IN_TERMINAL
     };
     assert_eq!(
-        shown(only_watching)[17..22],
+        shown(only_watching)[17..27],
         [
             "  -",
             "  This Computer Can Only Watch off",
             "  Rename Tab… = purrdr::RenameTab off",
             "  New Worktree… = purrdr::NewWorktree off",
             "  Close Tab… = purrdr::CloseTab off",
+            "  -",
+            "  Workspace “payments” off",
+            "  This Computer Can Only Watch off",
+            "  Rename Workspace… = purrdr::RenameWorkspace off",
+            "  Close Workspace… = purrdr::CloseWorkspace off",
         ]
     );
 }
@@ -668,6 +692,10 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "Rename Tab… = purrdr::RenameTab",
             "New Worktree… = purrdr::NewWorktree",
             "Close Tab… = purrdr::CloseTab",
+            "-",
+            "Workspace “payments” off",
+            "Rename Workspace… = purrdr::RenameWorkspace",
+            "Close Workspace… = purrdr::CloseWorkspace",
             "# Window",
             "Minimize = purrdr::Minimize",
             "Zoom = purrdr::Zoom",
@@ -726,6 +754,7 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
                     || name.contains("Unread")
                     || name.contains("Layout")
                     || name.contains("Worktree")
+                    || name.contains("Workspace")
             })
             .collect::<HashSet<_>>()
     };
@@ -751,6 +780,8 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
         "Rename Tab…",
         "New Worktree…",
         "Close Tab…",
+        "Rename Workspace…",
+        "Close Workspace…",
     ];
     assert_eq!(works(&mut screen), names(&[&always, &with_a_chat]));
     let (pin, mute) = (
@@ -772,6 +803,8 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
         "Rename Tab…",
         "New Worktree…",
         "Close Tab…",
+        "Rename Workspace…",
+        "Close Workspace…",
     ];
     assert_eq!(works(&mut screen), names(&[&always, &in_the_terminal]));
 }

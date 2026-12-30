@@ -113,7 +113,9 @@ pub use secrets::{SecretStore, SecretStoreFailed};
 pub use services::{Services, Update, Updates};
 pub use settings::{AppearanceChoice, SettingsPage, SettingsTrouble};
 pub use ssh::{PresentedHostKey, SshTrouble};
-pub use tab_changes::{ClosingTab, RenamingTab, TabAct, TabChange, TabTrouble};
+pub use tab_changes::{
+    ClosingTab, ClosingWorkspace, Renamed, RenamingTab, TabAct, TabChange, TabTrouble, WorkingAgent,
+};
 pub use terminal::{ChatTerminal, Pasted, TerminalEnd, TerminalStatus};
 pub use terminal_colors::{TERMINAL_BACKGROUND, TERMINAL_FOREGROUND};
 pub use terminal_glyphs::{Arms, Block, Glyph, LineWeight, glyph};

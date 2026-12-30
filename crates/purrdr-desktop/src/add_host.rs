@@ -312,6 +312,9 @@ impl Render for AddHost {
                 cx,
             )),
             Content::Waiting(host) => waiting_for(host, &words, cx),
+            Content::NothingSelected if let Some(name) = state.closed_workspace() => {
+                workspace_closed(name, &words, cx)
+            }
             Content::NothingSelected
             | Content::Chat(_)
             | Content::NewChat(_)
@@ -408,6 +411,15 @@ fn hint(text: Text, words: &Words, cx: &App) -> Div {
         .max_w(layout::EMPTY_PAGE_WIDTH)
         .text_center()
         .child(note(words.get(text), cx))
+}
+
+fn workspace_closed(name: &str, words: &Words, cx: &App) -> Div {
+    let title = words.about(Text::ClosedWorkspace, name);
+    page()
+        .max_w(layout::EMPTY_PAGE_WIDTH)
+        .text_center()
+        .child(heading(&title, layout::TITLE_TEXT))
+        .child(note(words.get(Text::ChooseOnTheLeft), cx))
 }
 
 fn waiting_for(host: &Host, words: &Words, cx: &App) -> Div {

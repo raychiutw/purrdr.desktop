@@ -3,7 +3,8 @@ mod support;
 use std::sync::atomic::Ordering::SeqCst;
 
 use purrdr_desktop_core::{
-    Action, Blocked, ClosingTab, Content, RenamingTab, TabAct, TabChange, TabTrouble, Typed,
+    Action, Blocked, ClosingTab, Content, Renamed, RenamingTab, TabAct, TabChange, TabTrouble,
+    Typed,
 };
 use purrdr_desktop_testing::{Computer, FakeChat, FakeHost, herdr_error};
 use support::Running;
@@ -86,7 +87,8 @@ fn a_tab_is_renamed_on_the_host() {
     let mut running = with_chats();
     rename(&mut running, "refunds");
     assert_eq!(renaming(&running).name, "refunds");
-    assert_eq!(renaming(&running).workspace, "payments");
+    let workspace = "payments".into();
+    assert_eq!(renaming(&running).what, Renamed::TabIn(workspace));
     assert!(!renaming(&running).can_rename());
     write(&mut running, " Refund retries ");
     assert!(renaming(&running).can_rename());

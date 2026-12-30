@@ -15,7 +15,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::arrangement::{only_one_host, sort_and_filter};
-use crate::commands::why_tabs_stay;
+use crate::commands::{why_tabs_stay, why_workspaces_stay};
 use crate::controls::capsule;
 use crate::host_status::told;
 use crate::keys::{ChatDown, ChatUp, OpenChat};
@@ -194,6 +194,14 @@ impl ChatList {
         let not_in_git = not_in_git.filter(|_| blocked.is_none());
         let not_in_git = not_in_git.map(|name| words.about(Text::NotInGit, name));
         let close = words.asking(Text::CloseTabEllipsis, cx);
+        let workspace = words
+            .get(Text::WorkspaceNamed)
+            .replace("{workspace}", &chat.workspace);
+        let workspace_blocked = state.workspace_blocked(&chat.key);
+        let why_workspace =
+            workspace_blocked.map(|blocked| words.get(why_workspaces_stay(blocked)));
+        let rename_workspace = words.asking(Text::RenameWorkspaceEllipsis, cx);
+        let close_workspace = words.asking(Text::CloseWorkspaceEllipsis, cx);
         let hover = theme::color(Token::PressedWash, cx);
         let shown = shown
             .id(ElementId::Name(chat.key.to_string().into()))
@@ -212,6 +220,7 @@ impl ChatList {
             let (pinned, muted, unread) = (turned.clone(), turned.clone(), turned.clone());
             let (renamed, closed, laid_out) = (turned.clone(), turned.clone(), turned.clone());
             let branched = turned.clone();
+            let (named, shut) = (turned.clone(), turned.clone());
             let menu = Menu::new()
                 .choice(Choice::new(pin).on_choose(move |_, cx| {
                     app::apply_later(Action::TogglePin(pinned.clone()), cx);
@@ -246,19 +255,39 @@ impl ChatList {
                 Some(why) => menu.heading(why.clone()),
                 None => menu,
             };
+            let menu = menu
+                .choice(
+                    Choice::new(worktree.clone())
+                        .disabled(blocked.is_some() || not_in_git.is_some())
+                        .on_choose(move |_, cx| {
+                            app::apply_later(Action::NewWorktree(branched.clone()), cx);
+                        }),
+                )
+                .choice(
+                    Choice::new(close.clone())
+                        .disabled(blocked.is_some())
+                        .on_choose(move |_, cx| {
+                            app::apply_later(Action::CloseTab(closed.clone()), cx);
+                        }),
+                )
+                .separator()
+                .heading(workspace.clone());
+            let menu = match why_workspace {
+                Some(why) => menu.choice(Choice::new(why).disabled(true)),
+                None => menu,
+            };
             menu.choice(
-                Choice::new(worktree.clone())
-                    .disabled(blocked.is_some() || not_in_git.is_some())
+                Choice::new(rename_workspace.clone())
+                    .disabled(workspace_blocked.is_some())
                     .on_choose(move |_, cx| {
-                        app::apply_later(Action::NewWorktree(branched.clone()), cx);
+                        app::apply_later(Action::RenameWorkspace(named.clone()), cx);
                     }),
             )
-            .separator()
             .choice(
-                Choice::new(close.clone())
-                    .disabled(blocked.is_some())
+                Choice::new(close_workspace.clone())
+                    .disabled(workspace_blocked.is_some())
                     .on_choose(move |_, cx| {
-                        app::apply_later(Action::CloseTab(closed.clone()), cx);
+                        app::apply_later(Action::CloseWorkspace(shut.clone()), cx);
                     }),
             )
         };

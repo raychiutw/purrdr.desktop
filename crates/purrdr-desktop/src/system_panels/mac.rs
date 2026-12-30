@@ -5,18 +5,25 @@ use block2::RcBlock;
 use gpui_kit::Window;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol as _};
-use objc2::{AnyThread as _, DefinedClass as _, MainThreadMarker, define_class, msg_send, sel};
+use objc2::{
+    AnyThread as _, DefinedClass as _, MainThreadMarker, MainThreadOnly as _, define_class,
+    msg_send, sel,
+};
 use objc2_app_kit::{
     NSAccessibility as _, NSAlert, NSAlertFirstButtonReturn, NSButton, NSColor,
-    NSControlStateValueOn, NSFont, NSFontAttributeName, NSForegroundColorAttributeName, NSMenu,
-    NSMenuItem, NSView,
+    NSControlStateValueOn, NSFont, NSFontAttributeName, NSForegroundColorAttributeName,
+    NSLineBreakMode, NSMenu, NSMenuItem, NSTextField, NSView,
 };
 use objc2_foundation::{
-    NSMutableAttributedString, NSPoint, NSRange, NSRunLoop, NSSize, NSString, ns_string,
+    NSMutableAttributedString, NSPoint, NSRange, NSRect, NSRunLoop, NSSize, NSString, ns_string,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-use super::{MenuLine, MenuPlace, Question, SystemPanels};
+use super::{MenuLine, MenuPlace, Question, QuestionList, SystemPanels};
+
+const LIST_WIDTH: f64 = 260.;
+const LINE_HEIGHT: f64 = 18.;
+const BETWEEN: f64 = 8.;
 
 pub struct AppKit;
 
@@ -189,6 +196,9 @@ fn show_alert(
     let alert = NSAlert::new(main_thread);
     alert.setMessageText(&NSString::from_str(&question.title));
     alert.setInformativeText(&NSString::from_str(&question.told));
+    if let Some(list) = &question.list {
+        alert.setAccessoryView(Some(&listed(list, main_thread)));
+    }
     match &question.no {
         Some(no) => {
             let yes = alert.addButtonWithTitle(&NSString::from_str(&question.yes));
@@ -205,6 +215,45 @@ fn show_alert(
         told.try_send(button == NSAlertFirstButtonReturn).ok();
     });
     alert.beginSheetModalForWindow_completionHandler(&window, Some(&answered));
+}
+
+fn listed(list: &QuestionList, main_thread: MainThreadMarker) -> Retained<NSView> {
+    let lines = u32::try_from(list.rows.len() + 1).unwrap_or(u32::MAX);
+    let height = f64::from(lines) * LINE_HEIGHT;
+    let shown = NSView::initWithFrame(
+        NSView::alloc(main_thread),
+        NSRect::new(NSPoint::ZERO, NSSize::new(LIST_WIDTH, height)),
+    );
+    let mut bottom = height - LINE_HEIGHT;
+    let heading = line(&list.heading, main_thread);
+    heading.setFont(Some(
+        &NSFont::boldSystemFontOfSize(NSFont::systemFontSize()),
+    ));
+    put(&heading, 0., LIST_WIDTH, bottom, &shown);
+    for (name, aside) in &list.rows {
+        bottom -= LINE_HEIGHT;
+        let aside = line(aside, main_thread);
+        aside.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        let width = aside.intrinsicContentSize().width.min(LIST_WIDTH / 2.);
+        let left = LIST_WIDTH - width;
+        put(&line(name, main_thread), 0., left - BETWEEN, bottom, &shown);
+        put(&aside, left, width, bottom, &shown);
+    }
+    shown
+}
+
+fn line(text: &str, main_thread: MainThreadMarker) -> Retained<NSTextField> {
+    let line = NSTextField::labelWithString(&NSString::from_str(text), main_thread);
+    line.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+    line
+}
+
+fn put(line: &NSTextField, left: f64, width: f64, bottom: f64, view: &NSView) {
+    line.setFrame(NSRect::new(
+        NSPoint::new(left, bottom),
+        NSSize::new(width, LINE_HEIGHT),
+    ));
+    view.addSubview(line);
 }
 
 pub fn only_button(alert: &NSAlert, name: &str, main_thread: MainThreadMarker) {

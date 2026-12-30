@@ -1,19 +1,20 @@
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{ButtonCustomVariant, ButtonVariant};
-use gpui_kit::component::{ActiveTheme as _, dialog::DialogButtonProps};
+use gpui_kit::component::{ActiveTheme as _, dialog::DialogButtonProps, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Window};
+use gpui_kit::{App, IntoElement, Role, Window, div};
 
 use crate::layout;
-use crate::parts::paragraph;
+use crate::parts::{heading, labelled, paragraph};
 use crate::system::habits;
-use crate::system_panels::{Question, panels};
+use crate::system_panels::{Question, QuestionList, panels};
 
 impl Question {
     pub fn new(title: impl Into<String>, told: impl Into<String>, yes: impl Into<String>) -> Self {
         Self {
             title: title.into(),
             told: told.into(),
+            list: None,
             yes: yes.into(),
             no: None,
             is_destructive: false,
@@ -22,6 +23,14 @@ impl Question {
 
     pub fn or(mut self, no: impl Into<String>) -> Self {
         self.no = Some(no.into());
+        self
+    }
+
+    pub fn listing(mut self, heading: impl Into<String>, rows: Vec<(String, String)>) -> Self {
+        self.list = (!rows.is_empty()).then(|| QuestionList {
+            heading: heading.into(),
+            rows,
+        });
         self
     }
 
@@ -90,7 +99,13 @@ impl Question {
             }
             dialog
                 .title(self.title.clone())
-                .description(paragraph(&self.told))
+                .description(
+                    v_flex()
+                        .w_full()
+                        .gap(layout::GAP)
+                        .child(paragraph(&self.told))
+                        .children(self.list.as_ref().map(|list| listed(list, cx))),
+                )
                 .width(layout::DIALOG_WIDTH)
                 .centered()
                 .when(self.no.is_some(), |dialog| dialog.confirm())
@@ -105,4 +120,36 @@ impl Question {
                 })
         });
     }
+}
+
+fn listed(list: &QuestionList, cx: &App) -> impl IntoElement + use<> {
+    let rows = list.rows.iter().map(|(name, aside)| {
+        labelled(
+            "question-row",
+            Role::Label,
+            format!("{name}, {aside}").into(),
+        )
+        .w_full()
+        .child(
+            h_flex()
+                .w_full()
+                .gap(layout::GAP)
+                .child(div().flex_1().min_w_0().truncate().child(name.clone()))
+                .child(
+                    div()
+                        .flex_none()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(aside.clone()),
+                ),
+        )
+    });
+    v_flex()
+        .w_full()
+        .gap(layout::TIGHT_GAP)
+        .p(layout::GAP)
+        .rounded(layout::ROW_RADIUS)
+        .bg(cx.theme().secondary)
+        .text_size(layout::BODY_TEXT)
+        .child(heading(&list.heading, layout::BODY_TEXT))
+        .children(rows)
 }

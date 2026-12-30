@@ -32,7 +32,7 @@ use crate::services::{Event, Reporter, StillOnHost};
 use crate::settings::{SavedHost, Settings};
 use crate::settings_file::{self, Keeper, Opened};
 use crate::ssh::destination_in;
-use crate::tab_changes::{TabChanges, ToChangeTab};
+use crate::tab_changes::{Closed, TabChanges, ToChangeTab};
 use crate::terminal::{Seat, Target, TerminalPlace};
 use crate::unread::Unread;
 use crate::worktrees::Worktrees;
@@ -127,6 +127,8 @@ pub enum Action {
     MarkUnread(ChatKey),
     RenameTab(ChatKey),
     CloseTab(ChatKey),
+    RenameWorkspace(ChatKey),
+    CloseWorkspace(ChatKey),
     OnTab(TabAct),
     NewWorktree(ChatKey),
     OnWorktree(WorktreeAct),
@@ -230,6 +232,7 @@ pub struct State {
     look_elsewhere: Option<LookElsewhere>,
     composer: Composer,
     closed: Option<Chat>,
+    closed_workspace: Option<String>,
     asked_about_notifications: bool,
     notifications: Vec<Notification>,
     looked_at: Option<Columns>,
@@ -404,6 +407,34 @@ impl State {
         }
         let mut hosts = self.hosts.iter();
         hosts.find(|host| host.id == *chat.host())?.tabs_blocked
+    }
+
+    pub fn workspace_name(&self, tab: &ChatKey) -> Option<&str> {
+        if let Some(chat) = self.chat(tab) {
+            return Some(&chat.workspace);
+        }
+        let shown = self.tab_terminal.as_ref();
+        match &shown
+            .filter(|_| self.terminal_tab.as_ref() == Some(tab))?
+            .workspace
+        {
+            FolderName::Named(name) => Some(name),
+            FolderName::Home => None,
+        }
+    }
+
+    pub fn workspace_blocked(&self, tab: &ChatKey) -> Option<Blocked> {
+        if self.workspace_name(tab).is_none() {
+            return Some(Blocked::ChatClosed);
+        }
+        let mut hosts = self.hosts.iter();
+        hosts
+            .find(|host| host.id == *tab.host())?
+            .workspaces_blocked
+    }
+
+    pub fn closed_workspace(&self) -> Option<&str> {
+        self.closed_workspace.as_deref()
     }
 
     pub fn new_worktree(&self) -> Option<&NewWorktree> {
@@ -674,6 +705,7 @@ impl Desktop {
             look_elsewhere: None,
             composer: Composer::default(),
             closed: None,
+            closed_workspace: None,
             asked_about_notifications: settings.asked_about_notifications,
             notifications: Vec::new(),
             looked_at: None,
@@ -1003,6 +1035,21 @@ impl Desktop {
                     self.change_tab(look);
                 }
             }
+            Action::RenameWorkspace(tab) => {
+                if self.state.workspace_blocked(&tab).is_none()
+                    && let Some((workspace, _)) = self.hosts.tab(&tab)
+                {
+                    self.tab_changes.rename_workspace(tab, workspace);
+                }
+            }
+            Action::CloseWorkspace(tab) => {
+                if self.state.workspace_blocked(&tab).is_none()
+                    && let Some((workspace, _)) = self.hosts.tab(&tab)
+                {
+                    let look = self.tab_changes.close_workspace(tab, workspace);
+                    self.change_tab(look);
+                }
+            }
             Action::OnTab(act) => match act {
                 TabAct::Write(name) => self.tab_changes.write(name),
                 TabAct::Dismiss => self.tab_changes.dismiss(),
@@ -1156,6 +1203,9 @@ impl Desktop {
         self.keep_tab_changes();
         self.keep_layout();
         self.keep_worktrees();
+        if !matches!(self.state.content(), Content::NothingSelected) {
+            self.state.closed_workspace = None;
+        }
         self.keep_terminal();
         self.keep_requests();
         self.show_composer();
@@ -1238,7 +1288,7 @@ impl Desktop {
             }
             Done::TabChanged(changed) => {
                 if let Some(closed) = self.tab_changes.changed(changed) {
-                    self.leave_closed(&closed);
+                    self.leave_closed(closed);
                 }
             }
             Done::Answered(answered) => {
@@ -1347,18 +1397,22 @@ impl Desktop {
     fn keep_tab_changes(&mut self) {
         self.tab_changes.forget(&self.hosts);
         if let Some(closed) = self.tab_changes.has_closed(&self.hosts) {
-            self.leave_closed(&closed);
+            self.leave_closed(closed);
         }
         self.state.tab_change = self.tab_changes.shown();
     }
 
-    fn leave_closed(&mut self, chat: &ChatKey) {
-        if self
-            .state
-            .selected
-            .take_if(|selected| selected.is_same_tab(chat))
-            .is_some()
-        {
+    fn leave_closed(&mut self, closed: Closed) {
+        let is_closed = |tab: &ChatKey| closed.tabs.iter().any(|kept| kept.is_same_tab(tab));
+        let selected = &mut self.state.selected;
+        let selected = selected.take_if(|selected| is_closed(selected));
+        let has_left_terminal =
+            closed.workspace.is_some() && self.state.terminal_tab.as_ref().is_some_and(is_closed);
+        if has_left_terminal {
+            self.state.tab_terminal = None;
+        }
+        if selected.is_some() || has_left_terminal {
+            self.state.closed_workspace = closed.workspace;
             self.state.closed = None;
             self.state.in_terminal = false;
             self.state.sidebar_in_front = self.state.starts_with_list();
