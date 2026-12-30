@@ -164,8 +164,8 @@ fn pictures_i_sent_without_words_open_large_and_have_nothing_to_copy(cx: &mut Te
     let messages = vec![FakeMessage::user("u1", "").uploads(3, &uploads)];
     let mut screen = talking(computer, messages, cx);
     let main = screen.main;
-    assert!(shows(&mut screen, "You: 1 image"));
-    assert!(!shows(&mut screen, "Copy Message"));
+    assert!(shows(&mut screen, "You: Images: 1"));
+    assert!(!shows(&mut screen, "Copy message"));
     screen.click_label(main, "View a.png");
     assert!(shows(&mut screen, "a.png, 1 of 2"));
     screen.press("right");
