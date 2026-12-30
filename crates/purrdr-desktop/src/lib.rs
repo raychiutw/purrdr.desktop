@@ -10,6 +10,7 @@ mod asked_to_quit;
 mod assets;
 mod backup;
 mod chat_list;
+mod chat_panel_view;
 mod chat_window;
 mod closing;
 mod commands;

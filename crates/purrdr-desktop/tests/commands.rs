@@ -28,6 +28,7 @@ const NO_CHATS: Chats = Chats {
     can_open_window: false,
     can_show_layout: false,
     can_branch: false,
+    panel: None,
 };
 
 const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
@@ -43,6 +44,7 @@ const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
     can_open_window: true,
     can_show_layout: true,
     can_branch: true,
+    panel: Some(true),
 };
 
 const USUAL: View = View {
@@ -75,6 +77,7 @@ const MAC_KEYS: &[&str] = &[
     "ctrl-cmd-s: ToggleSidebar",
     "ctrl-cmd-t: ToggleTerminal",
     "alt-cmd-h: HideOthers",
+    "alt-cmd-i: ToggleChatPanel",
     "cmd-,: OpenSettings",
     "cmd-c: CopyText in Terminal",
     "cmd-f: SearchChats",
@@ -102,6 +105,7 @@ const OTHER_KEYS: &[&str] = &[
     "ctrl-shift-b: ToggleSidebar",
     "ctrl-shift-c: CopyText in Terminal",
     "ctrl-shift-f: SearchChats",
+    "ctrl-shift-i: ToggleChatPanel",
     "ctrl-shift-j: NextNeedingYou",
     "ctrl-shift-n: AddHost",
     "ctrl-shift-q: Quit",
@@ -142,6 +146,7 @@ const SHARED_KEYS: &[&str] = &[
     "enter: ResumeSession in Sessions",
     "enter: OpenPane in Layout",
     "enter: KeepComposing in Composer && composing > Input",
+    "escape: HidePanel in ChatPanelOver",
     "escape: LeaveLayout in LayoutPage",
     "escape: KeepComposing in Composer && composing > Input",
     "home: KeepComposing in Composer && composing > Input",
@@ -710,6 +715,7 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "Select All = input::SelectAll (system)",
             "# View",
             "Hide Sidebar = purrdr::ToggleSidebar",
+            "Show Chat Panel = purrdr::ToggleChatPanel",
             "-",
             "Reload = purrdr::Reload",
             "-",
@@ -771,6 +777,7 @@ fn the_window_menu_offers_what_can_be_done_now(cx: &mut TestAppContext) {
         ("Reload", false),
         ("Sort By", false),
         ("Show Host", false),
+        ("Show Chat Panel", false),
         ("Enter Full Screen", true),
         ("Window", true),
         ("Help", true),

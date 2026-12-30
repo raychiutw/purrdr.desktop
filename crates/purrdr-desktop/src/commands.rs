@@ -46,6 +46,7 @@ actions!(
         SearchChats,
         ShowAll,
         ShowLayout,
+        ToggleChatPanel,
         ToggleMute,
         TogglePin,
         ToggleSidebar,
@@ -236,6 +237,7 @@ pub struct Chats {
     pub can_open_window: bool,
     pub can_show_layout: bool,
     pub can_branch: bool,
+    pub panel: Option<bool>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -298,6 +300,7 @@ impl Chats {
             can_branch: tab.is_some_and(|tab| {
                 state.tabs_blocked(tab).is_none() && state.workspace_not_in_git(tab).is_none()
             }),
+            panel: (*viewer == Viewer::Main && state.has_panel()).then(|| state.panel_is_open()),
         }
     }
 
@@ -306,6 +309,14 @@ impl Chats {
             Text::ShowConversation
         } else {
             Text::ShowTerminal
+        }
+    }
+
+    pub fn panel(self) -> Text {
+        if self.panel == Some(true) {
+            Text::HideChatPanel
+        } else {
+            Text::ShowChatPanel
         }
     }
 
@@ -717,6 +728,13 @@ pub static COMMANDS: &[Command] = &[
         place: Place::new(TopMenu::View, 0),
         can_use: Now::in_a_window,
         does: run::<ToggleSidebar>(|cx| cx.defer(app::toggle_sidebar)),
+    },
+    Command {
+        name: |now| now.chats.panel(),
+        keys: Keys::new(&["alt-cmd-i"], &["ctrl-shift-i"]),
+        place: Place::new(TopMenu::View, 0).in_window(1, 5),
+        can_use: |now| now.in_main() && now.chats.panel.is_some(),
+        does: run::<ToggleChatPanel>(|cx| cx.defer(app::toggle_chat_panel)),
     },
     Command {
         name: |_| Text::Reload,

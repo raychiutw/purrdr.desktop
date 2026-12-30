@@ -725,7 +725,7 @@ impl State {
     }
 
     pub fn has_panel(&self) -> bool {
-        false
+        matches!(self.content(), Content::Chat(_) | Content::Terminal(_))
     }
 
     pub fn panel(&self, window_width: f32) -> Option<PanelPlace> {
@@ -736,7 +736,11 @@ impl State {
     }
 
     pub fn panel_sections(&self) -> &'static [PanelSection] {
-        &[]
+        match self.content() {
+            Content::Chat(_) if self.terminal().is_some() => PanelSection::BESIDE_A_TERMINAL,
+            Content::Chat(_) => PanelSection::OF_A_CHAT,
+            _ => &[],
+        }
     }
 
     pub fn panes(&self, columns: Columns) -> Panes {
@@ -1032,7 +1036,8 @@ impl Desktop {
             Action::PlaceWindow(placement) => self.state.window = Some(placement),
             Action::ResizeSidebar(width) => self.state.sidebar_width = sidebar_width(width),
             Action::ResizeChatPanel(width) => self.state.panel_width = panel_width(width),
-            Action::ToggleChatPanel | Action::HideChatPanel => {}
+            Action::ToggleChatPanel => self.state.panel_open = !self.state.panel_open,
+            Action::HideChatPanel => self.state.panel_open = false,
             Action::ShowSettingsPage(page) => {
                 self.state.settings_page = page;
                 self.show_host_page(None);

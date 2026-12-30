@@ -1295,6 +1295,13 @@ pub fn open_settings(cx: &mut App) {
     .detach_and_log_err(cx);
 }
 
+pub fn toggle_chat_panel(cx: &mut App) {
+    let state = cx.global::<Shell>().desktop.read(cx).state();
+    if state.has_panel() {
+        apply(Action::ToggleChatPanel, cx);
+    }
+}
+
 pub fn toggle_sidebar(cx: &mut App) {
     if let Some(columns) = main_columns(cx) {
         apply(Action::ToggleSidebar(columns), cx);

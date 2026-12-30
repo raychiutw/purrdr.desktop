@@ -1,6 +1,7 @@
 use gpui_kit::component::input::MoveEnd;
 use gpui_kit::{App, KeyBinding, NoAction, actions};
 
+use crate::chat_panel_view::OVER as PANEL_OVER;
 use crate::commands::COMMANDS;
 use crate::connections_page::ROW;
 use crate::folder_view::CONTEXT as FOLDERS;
@@ -19,6 +20,7 @@ actions!(
         EnterFolder,
         FolderDown,
         FolderUp,
+        HidePanel,
         KeepComposing,
         LatestMessage,
         LeaveFolder,
@@ -99,6 +101,7 @@ pub fn key_bindings(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("enter", OpenPane, Some(LAYOUT)),
             KeyBinding::new("space", OpenPane, Some(LAYOUT)),
             KeyBinding::new("escape", LeaveLayout, Some(LAYOUT_PAGE)),
+            KeyBinding::new("escape", HidePanel, Some(PANEL_OVER)),
             KeyBinding::new("tab", NoAction, Some(TERMINAL)),
             KeyBinding::new("shift-tab", NoAction, Some(TERMINAL)),
             KeyBinding::new("shift-f10", NoAction, Some(TERMINAL)),

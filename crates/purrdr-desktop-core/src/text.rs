@@ -87,6 +87,26 @@ texts! {
         en: "Hide Sidebar",
         zh_hant: "隱藏側邊欄",
     }
+    ChatPanel {
+        en: "Chat Panel",
+        zh_hant: "聊天面板",
+    }
+    ShowChatPanel {
+        en: "Show Chat Panel",
+        zh_hant: "顯示聊天面板",
+    }
+    HideChatPanel {
+        en: "Hide Chat Panel",
+        zh_hant: "隱藏聊天面板",
+    }
+    NothingInPanel {
+        en: "Nothing to show for this chat yet",
+        zh_hant: "這個聊天還沒有可以顯示的內容",
+    }
+    NoPanelWithoutAgent {
+        en: "This tab only has a terminal, so there’s nothing to show here",
+        zh_hant: "這個 Tab 只有終端機，這裡沒有可以顯示的內容",
+    }
     Back {
         en: "Back",
         zh_hant: "返回",

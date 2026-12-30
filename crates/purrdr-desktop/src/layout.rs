@@ -28,6 +28,8 @@ pub const CHECK_MARK: Pixels = px(11.);
 
 pub const SIDEBAR_INSET: Pixels = px(8.);
 pub const SIDEBAR_ROW_HEIGHT: Pixels = px(30.);
+pub const PANEL_INSET: Pixels = px(16.);
+pub const PANEL_LEAST_UNCOVERED: Pixels = px(48.);
 pub const SETTINGS_SIDEBAR_WIDTH: Pixels = px(192.);
 
 pub const SMALL_TEXT: Pixels = px(11.);

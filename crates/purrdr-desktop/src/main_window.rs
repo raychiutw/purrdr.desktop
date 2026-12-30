@@ -9,14 +9,15 @@ use gpui_kit::{
     Role, SharedString, Window, WindowVisibility, div, px,
 };
 use purrdr_desktop_core::{
-    Action, ChatKey, ChatStatus, Columns, Content, Desktop, HostId, PaneId, Panes, SIDEBAR_WIDTHS,
-    State, Text, Token, VersionCheck, Viewer,
+    Action, ChatKey, ChatStatus, Columns, Content, Desktop, HostId, PANEL_WIDTHS, PaneId,
+    PanelPlace, Panes, SIDEBAR_WIDTHS, State, Text, Token, VersionCheck, Viewer,
 };
 
 use crate::add_host::AddHost;
 use crate::app;
 use crate::arrangement::Arrangement;
 use crate::chat_list::ChatList;
+use crate::chat_panel_view::{self, ChatPanelView};
 use crate::commands::{
     Chats, InFront, NewChat as NewChatAction, Now, OpenHosts, OpenWindow, Opens, ToggleSidebar,
     View, WindowMenuItem, not_in_git, window_menu, workspace_seen_by,
@@ -40,6 +41,9 @@ use crate::{folder_view, layout, system_panels};
 pub struct MainWindow {
     desktop: Entity<Desktop>,
     columns: Entity<ResizableState>,
+    panel_columns: Entity<ResizableState>,
+    panel: Entity<ChatPanelView>,
+    panel_place: Option<PanelPlace>,
     chats: Entity<ChatList>,
     content: Entity<AddHost>,
     conversation: Entity<ConversationView>,
@@ -64,6 +68,14 @@ pub struct MainWindow {
 impl MainWindow {
     fn pressed(&mut self, press: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let was_on_list = std::mem::take(&mut self.pressed_on_list);
+        let state = self.desktop.read(cx).state();
+        let width = window.viewport_size().width;
+        let is_beside_panel = state.panel(width.as_f32()) == Some(PanelPlace::Over)
+            && press.position.x < width - panel_width(state, width)
+            && press.position.y > habits(cx).title_bar_height;
+        if is_beside_panel {
+            return app::apply_later(Action::HideChatPanel, cx);
+        }
         if press.button != MouseButton::Left || press.click_count != 2 {
             return;
         }
@@ -85,6 +97,8 @@ impl MainWindow {
 
     pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let columns = cx.new(|_| ResizableState::default());
+        let panel_columns = cx.new(|_| ResizableState::default());
+        let panel = cx.new(|cx| ChatPanelView::new(desktop.clone(), cx));
         let chats = cx.new(|cx| ChatList::new(desktop.clone(), window, cx));
         chats.update(cx, |chats, cx| chats.focus(window, cx));
         let content = cx.new(|cx| AddHost::new(desktop.clone(), window, cx));
@@ -115,11 +129,13 @@ impl MainWindow {
         let chat = chat.map(|chat| chat.key.clone());
         cx.observe_in(&desktop, window, Self::changed).detach();
         cx.observe(&columns, |_, _, cx| cx.notify()).detach();
+        cx.observe(&panel_columns, |_, _, cx| cx.notify()).detach();
         cx.observe_window_bounds(window, |_, window, cx| {
             app::moved(window, cx);
             app::looked_at(window, cx);
         })
         .detach();
+        cx.observe_window_bounds(window, Self::panel_moved).detach();
         cx.observe_window_appearance(window, |_, _, cx| app::system_appearance_changed(cx))
             .detach();
         cx.observe_window_visibility(window, |this, visibility, _, cx| {
@@ -148,6 +164,9 @@ impl MainWindow {
         Self {
             desktop,
             columns,
+            panel_columns,
+            panel,
+            panel_place: None,
             chats,
             content,
             conversation,
@@ -247,6 +266,7 @@ impl MainWindow {
         {
             self.focus_chat(window, cx);
         }
+        self.panel_moved(window, cx);
         cx.notify();
     }
 
@@ -291,6 +311,90 @@ impl MainWindow {
             (true, false) if question.contains_focused(window, cx) => self.focus_chat(window, cx),
             _ => {}
         }
+    }
+
+    fn panel_moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let width = window.viewport_size().width.as_f32();
+        let state = self.desktop.read(cx).state();
+        let (place, in_terminal) = (state.panel(width), state.terminal().is_some());
+        let was = std::mem::replace(&mut self.panel_place, place);
+        if was == place {
+            return;
+        }
+        if let Some(place) = place {
+            self.panel.update(cx, |panel, _| panel.is_put(place));
+        }
+        let opens = was.is_none() && place.is_some();
+        if opens && (place == Some(PanelPlace::Over) || in_terminal) {
+            self.panel.update(cx, |panel, cx| panel.focus(window, cx));
+        } else if place.is_none() && self.panel.read(cx).has_keyboard(window, cx) {
+            self.focus_shown(window, cx);
+        }
+    }
+
+    fn focus_shown(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.in_terminal {
+            self.terminal
+                .update(cx, |terminal, cx| terminal.focus(window, cx));
+        } else {
+            self.focus_chat(window, cx);
+        }
+    }
+
+    fn beside_the_panel(&self, state: &State, content: AnyElement) -> AnyElement {
+        h_resizable("panel-columns")
+            .with_state(&self.panel_columns)
+            .child(resizable_panel().child(content))
+            .child(
+                resizable_panel()
+                    .size(px(state.panel_width))
+                    .size_range(px(*PANEL_WIDTHS.start())..px(*PANEL_WIDTHS.end()))
+                    .fixed()
+                    .child(self.panel.clone()),
+            )
+            .on_resize(|sizes, _, cx| {
+                if let Some(width) = sizes.read(cx).sizes().get(1) {
+                    app::apply(Action::ResizeChatPanel(width.as_f32()), cx);
+                }
+            })
+            .into_any_element()
+    }
+
+    fn over_the_chat(&self, state: &State, window: &Window, cx: &App) -> Div {
+        let width = window.viewport_size().width;
+        let panes = state.panes(Columns::for_width(width.as_f32()));
+        let sidebar = px(state.sidebar_width);
+        let around = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .right_0()
+            .map(|around| match panes.sidebar {
+                true => around.left(sidebar),
+                false => around.left_0().bg(cx.theme().overlay),
+            })
+            .occlude();
+        let panel = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .right_0()
+            .w(panel_width(state, width))
+            .occlude()
+            .shadow_xl()
+            .child(self.panel.clone());
+        div().absolute().inset_0().child(around).child(panel)
+    }
+
+    fn shown_panel_width(&self, state: &State, window: &Window, cx: &App) -> Pixels {
+        let columns = self.panel_columns.read(cx);
+        let dragged = columns
+            .is_resizing()
+            .then(|| columns.sizes().get(1).copied());
+        let width = window.viewport_size().width;
+        dragged
+            .flatten()
+            .unwrap_or_else(|| panel_width(state, width))
     }
 
     fn focus_chat(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -398,6 +502,12 @@ impl Render for MainWindow {
             Content::Layout(_) => self.layout.clone().into_any_element(),
             _ => self.content.clone().into_any_element(),
         };
+        let width = window.viewport_size().width;
+        let panel = state.panel(width.as_f32());
+        let with_panel = |content: AnyElement| match panel {
+            Some(PanelPlace::Beside) => self.beside_the_panel(&state, content),
+            _ => content,
+        };
         let body = match state.panes(columns) {
             Panes {
                 sidebar: true,
@@ -411,14 +521,35 @@ impl Render for MainWindow {
                         .fixed()
                         .child(self.chats.clone()),
                 )
-                .child(resizable_panel().child(content))
+                .child(resizable_panel().child(with_panel(content)))
                 .on_resize(|sizes, _, cx| {
                     let width = sizes.read(cx).sizes()[0].as_f32();
                     app::apply(Action::ResizeSidebar(width), cx);
                 })
                 .into_any_element(),
             Panes { sidebar: true, .. } => self.chats.clone().into_any_element(),
-            Panes { .. } => below_the_offer(content, &state, &words, cx),
+            Panes { .. } => with_panel(below_the_offer(content, &state, &words, cx)),
+        };
+        let bar = h_flex()
+            .min_w_0()
+            .child(self.title_bar_buttons(&state, columns, view, &words, cx))
+            .children(title(&state, columns, panel.is_some(), &words, cx));
+        let bar = match panel {
+            None => h_flex().w_full().min_w_0().child(bar.w_full()),
+            Some(_) => {
+                let uncovered = width - self.shown_panel_width(&state, window, cx);
+                let toggle = chat_panel_view::toggle(true, &words, cx);
+                let toggle = h_flex().flex_1().justify_end().child(toggle);
+                h_flex()
+                    .w_full()
+                    .min_w_0()
+                    .child(
+                        bar.flex_none()
+                            .overflow_hidden()
+                            .w(uncovered - habits(cx).title_bar_start),
+                    )
+                    .child(toggle.pr(layout::WIDE_GAP))
+            }
         };
 
         div()
@@ -427,16 +558,11 @@ impl Render for MainWindow {
             .capture_any_mouse_down(cx.listener(Self::pressed))
             .text_size(layout::BODY_TEXT)
             .child(body)
+            .when(panel == Some(PanelPlace::Over), |main| {
+                main.child(self.over_the_chat(&state, window, cx))
+            })
             .child(over_the_top(
-                title_bar(
-                    h_flex()
-                        .w_full()
-                        .min_w_0()
-                        .child(self.title_bar_buttons(&state, columns, view, &words, cx))
-                        .children(title(&state, columns, &words, cx)),
-                    cx,
-                )
-                .on_close_window(|_, window, cx| app::close_main(window, cx)),
+                title_bar(bar, cx).on_close_window(|_, window, cx| app::close_main(window, cx)),
             ))
     }
 }
@@ -478,7 +604,17 @@ fn asks(desktop: &Entity<Desktop>, cx: &App) -> bool {
     matches!(state.content(), Content::AskAboutNotifications)
 }
 
-fn title(state: &State, columns: Columns, words: &Words, cx: &App) -> Option<Div> {
+fn panel_width(state: &State, window: Pixels) -> Pixels {
+    px(state.panel_width).min(window - layout::PANEL_LEAST_UNCOVERED)
+}
+
+fn title(
+    state: &State,
+    columns: Columns,
+    is_panel_shown: bool,
+    words: &Words,
+    cx: &App,
+) -> Option<Div> {
     let panes = state.panes(columns);
     let in_terminal = state.terminal().is_some();
     let terminal = words.get(Text::Terminal);
@@ -558,6 +694,9 @@ fn title(state: &State, columns: Columns, words: &Words, cx: &App) -> Option<Div
             })
             .child(name)
             .children(switch)
+            .when(state.has_panel() && !is_panel_shown, |title| {
+                title.child(chat_panel_view::toggle(false, words, cx))
+            })
     })
 }
 
