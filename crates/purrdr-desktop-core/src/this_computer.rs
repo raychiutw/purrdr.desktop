@@ -5,6 +5,7 @@ use crate::services::{Event, Reach, Reporter};
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ThisComputer {
     #[default]
+    NotLookedFor,
     NotInstalled,
     NotRunning,
     Ready,

@@ -9,7 +9,7 @@ use jiff::Timestamp;
 use purrdr_relay_client::{self as relay, PaneId, PermissionMode};
 use tokio::sync::mpsc;
 
-use crate::adding::{Adding, Attempt, Keeping, KnownMethod, Outcome, Reached, Way};
+use crate::adding::{Adding, Attempt, Keeping, KnownMethod, Outcome, Paired, Reached, ToAdd, Way};
 use crate::away::AWAY;
 use crate::cause::{Cause, Refusal};
 use crate::chat_view::{Reloads, Sight};
@@ -22,8 +22,10 @@ use crate::conversation::{Change, Conversation};
 use crate::editing::{Edited, Editing};
 use crate::force_quit::Now;
 use crate::host_book::{Heard, Hosts, Line, NotKept};
+use crate::host_setup::ToRemoveService;
 use crate::hosts::host_name;
 use crate::new_chat::{Arrived, Leaving, NewChats};
+use crate::new_devices::NewDevices;
 use crate::notes::{Notes, Wanted};
 use crate::notifications::Notifications;
 use crate::outbox::Outbox;
@@ -31,6 +33,7 @@ use crate::pane_layout::terminal_tabs;
 use crate::requests::{ChatPlace, Requests};
 use crate::runner::{Done, Errand, Hold, Runner, Work};
 use crate::secrets::SecretStoreFailed;
+use crate::service_upkeep::Interrupted;
 use crate::services::{Event, Reporter, StillOnHost};
 use crate::settings::{SavedHost, SavedWindow, Settings};
 use crate::settings_file::{self, Keeper, Opened};
@@ -38,16 +41,18 @@ use crate::ssh::destination_in;
 use crate::tab_changes::{Closed, TabChanges, ToChangeTab};
 use crate::terminal::{Seat, Target, TerminalPlace};
 use crate::unread::Unread;
+use crate::upkeep::{Tended, Upkeep};
 use crate::worktrees::Worktrees;
 use crate::{
     AddingHost, AppearanceChoice, Blocked, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal,
     ChatView, ChatWindow, CheckFailure, Columns, Composer, ConnectionDraft, ConnectionTest,
-    ConversationPhase, EditingConnection, FolderName, Host, HostIcon, HostId, HostStatus, Language,
-    LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewVersion,
-    NewWorktree, NoteAct, NoteNumber, Notification, NotificationKind, NotificationPermission,
-    NotificationTag, OutgoingId, PairingFailure, PairingLink, Panes, Reloading, RequestAct,
-    RequestCard, RequestKey, RequestNotice, Services, SettingsPage, SettingsTrouble, Step, TabAct,
-    TabChange, TabLayout, TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates,
+    ConversationPhase, EditingConnection, FolderName, Host, HostIcon, HostId, HostStatus,
+    HostUpkeep, Language, LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat,
+    NewChatAct, NewDevice, NewDeviceKey, NewVersion, NewWorktree, NoteAct, NoteNumber,
+    Notification, NotificationKind, NotificationPermission, NotificationTag, OutgoingId,
+    PairingFailure, PairingLink, Panes, Reloading, RequestAct, RequestCard, RequestKey,
+    RequestNotice, Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TabLayout,
+    TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates, UpkeepAct,
     VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
 };
 
@@ -110,7 +115,17 @@ pub enum Action {
     RemoveConnection(HostId, ConnectionId),
     ShowHostPage(HostId),
     LeaveHostPage,
+    OnHost(HostId, UpkeepAct),
+    AllowNewDevice(NewDeviceKey, Typed),
+    RefuseNewDevice(NewDeviceKey),
+    NewDeviceAppears(NewDeviceKey),
+    PutNewDeviceAway(NewDeviceKey),
+    ShowNewDevice(NewDeviceKey),
+    DismissNewDevice(NewDeviceKey),
     AddConnectionTo(HostId),
+    ReinstallHostService(HostId),
+    GoOnSettingUp,
+    StopWaitingForInstall,
     EditConnection(HostId, ConnectionId),
     SaveConnection(ConnectionDraft),
     SaveConnectionAnyway,
@@ -196,6 +211,8 @@ pub struct State {
     pub settings_trouble: Option<SettingsTrouble>,
     pub hosts: Vec<Host>,
     pub host_page: Option<HostId>,
+    pub host_upkeep: Option<HostUpkeep>,
+    new_devices: Vec<NewDevice>,
     pub connections_not_saved: Option<HostId>,
     pub editing_connection: Option<EditingConnection>,
     pub connection_test: Option<ConnectionTest>,
@@ -275,6 +292,25 @@ impl State {
 
     fn pins(&self) -> impl Iterator<Item = &Chat> {
         self.pinned.iter().filter_map(|key| self.chat(key))
+    }
+
+    pub fn chats_working_on(&self, host: &HostId) -> Vec<&Chat> {
+        let chats = self.chats.iter();
+        let is_working =
+            |chat: &&Chat| chat.key.host() == host && chat.status == ChatStatus::Working;
+        chats.filter(is_working).collect()
+    }
+
+    pub fn interrupted_by_updating(&self, host: &HostId) -> Interrupted<'_> {
+        let working = self.chats_working_on(host);
+        let upkeep = self.host_upkeep.as_ref();
+        let known = upkeep.and_then(|upkeep| upkeep.service.status.known.as_ref());
+        let are_working = known.and_then(|known| known.agents_working);
+        match are_working {
+            _ if !working.is_empty() => Interrupted::Chats(working),
+            Some(false) => Interrupted::NoOne,
+            _ => Interrupted::MaybeSomeone,
+        }
     }
 
     pub(crate) fn chats(&self) -> &[Chat] {
@@ -493,6 +529,22 @@ impl State {
 
     pub fn notifications(&self) -> &[Notification] {
         &self.notifications
+    }
+
+    pub fn new_device(&self) -> Option<&NewDevice> {
+        self.new_devices.iter().find(|device| !device.is_put_away)
+    }
+
+    pub fn new_devices_in_line(&self) -> usize {
+        let in_line = self.new_devices.iter();
+        in_line
+            .filter(|device| !device.is_put_away && !device.is_over())
+            .count()
+    }
+
+    pub fn new_devices_for(&self, host: &HostId) -> impl Iterator<Item = &NewDevice> {
+        let waiting = self.new_devices.iter();
+        waiting.filter(move |device| device.host == *host && !device.is_over())
     }
 
     pub fn host_of(&self, tag: &NotificationTag) -> Option<&HostId> {
@@ -722,6 +774,8 @@ pub struct Desktop {
     editing: Editing,
     testing: Testing,
     new_chats: NewChats,
+    new_devices: NewDevices,
+    upkeep: Upkeep,
     checking: Option<Hold>,
     until_next_check: Option<Hold>,
     looking_at: Option<ChatKey>,
@@ -766,6 +820,8 @@ impl Desktop {
             settings_trouble: trouble,
             hosts: settings.hosts.into_iter().map(Host::from).collect(),
             host_page: None,
+            host_upkeep: None,
+            new_devices: Vec::new(),
             connections_not_saved: None,
             editing_connection: None,
             connection_test: None,
@@ -856,6 +912,8 @@ impl Desktop {
             editing: Editing::default(),
             testing: Testing::default(),
             new_chats: NewChats::default(),
+            upkeep: Upkeep::default(),
+            new_devices: NewDevices::default(),
             checking: None,
             until_next_check: None,
             looking_at: None,
@@ -1004,7 +1062,10 @@ impl Desktop {
             Action::LookAtChatWindow(chat) => self.state.window_in_front = chat,
             Action::InView(viewer, act) => self.act_in_view(&viewer, act),
             Action::OpenNotification(tag) => {
-                if let Some(chat) = tag.chat() {
+                if let Some(device) = self.new_devices.tagged(&tag) {
+                    self.notifications.take_back(&tag);
+                    self.new_devices.show(device);
+                } else if let Some(chat) = tag.chat() {
                     if self.state.window_showing(&chat).is_some() {
                         self.notifications.take_back(&tag);
                         self.state.unread.unmark(&chat);
@@ -1032,6 +1093,9 @@ impl Desktop {
                     self.open_guide(Some(host));
                 }
             }
+            Action::ReinstallHostService(host) => self.reinstall(&host),
+            Action::GoOnSettingUp => self.adding.go_on_setting_up(),
+            Action::StopWaitingForInstall => self.adding.stop_waiting_for_install(),
             Action::PairHost(pasted) => match PairingLink::found_in(pasted.text()) {
                 Ok(link) => self.start_adding(Way::Link(link)),
                 Err(problem) => self.adding.cannot_use(problem),
@@ -1079,6 +1143,13 @@ impl Desktop {
                 }
             }
             Action::LeaveHostPage => self.show_host_page(None),
+            Action::AllowNewDevice(device, code) => self.answer_new_device(device, Some(code)),
+            Action::RefuseNewDevice(device) => self.answer_new_device(device, None),
+            Action::NewDeviceAppears(device) => self.new_devices.appears(device),
+            Action::PutNewDeviceAway(device) => self.new_devices.put_away(device),
+            Action::ShowNewDevice(device) => self.new_devices.show(device),
+            Action::DismissNewDevice(device) => self.new_devices.dismiss(device),
+            Action::OnHost(host, act) => self.tend(&host, act),
             Action::EditConnection(host, connection) => {
                 let connections = self.hosts.connections(&host);
                 if let Some(method) = connections.and_then(|known| known.get(&connection)) {
@@ -1404,7 +1475,9 @@ impl Desktop {
         }
         self.keep_notes();
         self.keep_read();
+        self.keep_new_devices();
         self.keep_notifications();
+        self.keep_upkeep();
     }
 
     fn take_in(&mut self, event: Event) {
@@ -1480,6 +1553,11 @@ impl Desktop {
                 }
             },
             Event::Removed(key, result) => self.removed(&key, result),
+            Event::NewDeviceWaited(wait) => self.new_devices.waited(wait, &self.hosts),
+            Event::UpkeepWaited(host, ticket) => self.upkeep.waited(&host, ticket),
+            Event::HostServiceRemoved(host, removed) => {
+                self.upkeep.service_removed(&host, removed);
+            }
         }
     }
 
@@ -1493,6 +1571,8 @@ impl Desktop {
             Done::ChatStarted(host, started) => self.new_chats.started(&host, *started),
             Done::NotDiscarded(host, tab) => self.new_chats.close_later(host, tab),
             Done::Discarded => {}
+            Done::NewDeviceAnswered(answered) => self.new_devices.answered(answered),
+            Done::Tended(host, tended) => self.tended(&host, tended),
             Done::ProjectSeen(seen) => self.worktrees.seen(seen),
             Done::WorktreeCreated(created) => {
                 if let Some((host, tab)) = self.worktrees.created(created) {
@@ -1891,8 +1971,63 @@ impl Desktop {
     }
 
     fn show_host_page(&mut self, host: Option<HostId>) {
+        self.upkeep.show(host.as_ref());
         self.state.host_page = host;
         self.state.connections_not_saved = None;
+    }
+
+    fn remove_host_service(&mut self, host: &HostId) {
+        let connections = self.hosts.connections(host);
+        let method = connections.and_then(Connections::over_ssh).cloned();
+        if let Some(method) = method
+            && let Some(destination) = method.ssh_destination()
+            && self.hosts.may_tend(host).is_ok()
+            && self.upkeep.remove_service(host)
+        {
+            let to_remove = ToRemoveService {
+                key: SignInKey::of(host, &method),
+                service: self.hosts.service(host),
+                method,
+                destination,
+            };
+            self.runner.start(Work::RemoveHostService(to_remove));
+        }
+    }
+
+    fn tend(&mut self, host: &HostId, act: UpkeepAct) {
+        if act == UpkeepAct::RemoveService {
+            return self.remove_host_service(host);
+        }
+        let Some(duty) = self.upkeep.act(host, act) else {
+            return;
+        };
+        match self.hosts.may_tend(host) {
+            Ok(connection) => {
+                let errand = Errand::Tend(host.clone(), duty);
+                self.runner.start(self.hosts.run(host, connection, errand));
+            }
+            Err(blocked) => self.upkeep.tended(host, duty.blocked(blocked.into())),
+        }
+    }
+
+    fn tended(&mut self, host: &HostId, tended: Tended) {
+        self.upkeep.tended(host, tended);
+        if self.upkeep.found_herdr(host) {
+            self.hosts.list_if_refused(host);
+        }
+    }
+
+    fn keep_upkeep(&mut self) {
+        for (host, duty) in self.upkeep.due(&self.hosts) {
+            if let Some(connection) = self.hosts.reached(&host) {
+                let errand = Errand::Tend(host.clone(), duty);
+                self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+        }
+        for to_wait in self.upkeep.take_waits() {
+            self.runner.start(Work::WaitForUpkeep(to_wait));
+        }
+        self.state.host_upkeep = self.upkeep.shown();
     }
 
     fn change_connections(
@@ -2005,7 +2140,26 @@ impl Desktop {
     }
 
     fn start_adding(&mut self, way: Way) {
-        let Some(to_add) = self.adding.start(way) else {
+        let to_add = self.adding.start(way);
+        self.add(to_add);
+    }
+
+    fn reinstall(&mut self, host: &HostId) {
+        let connections = self.hosts.connections(host);
+        let Some(method) = connections.and_then(Connections::over_ssh) else {
+            return;
+        };
+        let Some(destination) = method.ssh_destination() else {
+            return;
+        };
+        let key = SignInKey::of(host, method);
+        self.open_guide(Some(host.clone()));
+        let to_add = self.adding.start_again(Way::Ssh(destination), key);
+        self.add(to_add);
+    }
+
+    fn add(&mut self, to_add: Option<ToAdd>) {
+        let Some(to_add) = to_add else {
             return;
         };
         let hosts = self.state.hosts.iter();
@@ -2017,6 +2171,11 @@ impl Desktop {
     }
 
     fn reached(&mut self, attempt: Attempt, reached: Reached) {
+        if let Some(key) = self.adding.key_to_replace(attempt)
+            && self.hosts.has(&key.host)
+        {
+            return reached.keep(Keeping::InPlaceOf(key.clone()));
+        }
         let known = reached.service.as_ref();
         let known = known.and_then(|service| self.hosts.known_as(service));
         let same_key_as = reached.same_key_as.as_ref();
@@ -2062,7 +2221,7 @@ impl Desktop {
                     self.adding.added(paired);
                 }
             }
-            Outcome::Refresh(paired) => match self.hosts.sign_in_again(paired.key()) {
+            Outcome::Refresh(paired) => match self.sign_in_again(&paired) {
                 Ok(work) => {
                     self.runner.start(work);
                     self.adding.refreshed(paired);
@@ -2071,6 +2230,13 @@ impl Desktop {
             },
             Outcome::LeftBehind(host) => self.left_behind(host.as_ref()),
         }
+    }
+
+    fn sign_in_again(&mut self, paired: &Paired) -> Result<Option<Work>, NotKept> {
+        if self.adding.key_to_replace(paired.attempt()) == Some(paired.key()) {
+            self.hosts.starts_over(&paired.key().host);
+        }
+        self.hosts.sign_in_again(paired.key())
     }
 
     fn join(&mut self, host: &HostId, method: ConnectionMethod) -> bool {
@@ -2157,6 +2323,7 @@ impl Desktop {
         self.notes.give_up(&host);
         self.hosts.stop_undoing(&host);
         self.tab_changes.give_up(&host);
+        self.new_devices.give_up(&host);
         self.worktrees.give_up(&host);
         self.show_chats();
     }
@@ -2191,6 +2358,14 @@ impl Desktop {
             }
             Heard::Conversation(viewer, id, change) => {
                 self.conversation_went_on(&viewer, &id, change);
+            }
+            Heard::NewDevices(change) => {
+                if let relay::NewDeviceChange::Ended { reason, .. } = &change
+                    && *reason == relay::NewDeviceEnd::Approved
+                {
+                    self.upkeep.read_devices_again(host);
+                }
+                self.new_devices.change(host, change);
             }
             Heard::Request(change) => {
                 let abilities = self.hosts.abilities(host).unwrap_or_default();
@@ -2366,6 +2541,7 @@ impl Desktop {
     }
 
     fn reload_host(&mut self, host: &HostId) {
+        self.upkeep.read_again(host);
         for work in self.hosts.reload(host) {
             self.runner.start(work);
         }
@@ -2777,15 +2953,35 @@ impl Desktop {
         }
     }
 
+    fn answer_new_device(&mut self, device: NewDeviceKey, code: Option<Typed>) {
+        let Some((host, answer)) = self.new_devices.answer(device, code) else {
+            return;
+        };
+        match self.hosts.may_tend(&host) {
+            Ok(connection) => {
+                let errand = Errand::AnswerNewDevice(answer);
+                self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+            Err(blocked) => self.new_devices.answered(answer.blocked(blocked.into())),
+        }
+    }
+
+    fn keep_new_devices(&mut self) {
+        for (wait, time) in self.new_devices.take_waits() {
+            self.runner.start(Work::WaitForNewDevice(wait, time));
+        }
+        self.state.new_devices = self.new_devices.shown();
+    }
+
     fn keep_notifications(&mut self) {
         for work in self.notifications.follow(&self.hosts, &self.state) {
             self.runner.start(work);
         }
         let state = &mut self.state;
         let now = self.runner.now();
-        let works = self
-            .notifications
-            .keep(&self.hosts, &self.requests, state, now);
+        let works =
+            self.notifications
+                .keep(&self.hosts, &self.requests, &self.new_devices, state, now);
         for work in works {
             self.runner.start(work);
         }

@@ -16,15 +16,18 @@ use crate::connection_test::ToTest;
 use crate::connections::SignInKey;
 use crate::editing::ToEdit;
 use crate::folder_picker::{Listed, ToList};
+use crate::host_setup::ToRemoveService;
 use crate::launch_choices::{ChoicesRead, ToReadChoices};
 use crate::mode_check::{ModeRead, ToReadMode};
 use crate::new_chat::{Looked, Started, ToLook, ToStart};
+use crate::new_devices::{DeviceAnswered, NewDeviceWait, ToAnswerDevice};
 use crate::notes::{NoteHandled, NoteRead, ToHandleNote, ToReadNote};
 use crate::past_sessions::{SessionsRead, ToReadSessions};
 use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Clock, Event, Reporter};
 use crate::tab_changes::{TabChanged, ToChangeTab};
 use crate::terminal_session::Attachment;
+use crate::upkeep::{Duty, Tended, ToWait};
 use crate::watch::{Finishing, ToWatch};
 use crate::worktrees::{ProjectSeen, ToCreateWorktree, ToLookAtProject, WorktreeCreated};
 use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services};
@@ -57,6 +60,9 @@ pub(crate) enum Work {
     ReloadTakesLong(Reloads, u64),
     WaitToStop(ChatKey, u64),
     WaitForNotes,
+    WaitForUpkeep(ToWait),
+    WaitForNewDevice(NewDeviceWait, Duration),
+    RemoveHostService(ToRemoveService),
 }
 
 pub(crate) struct HostErrand {
@@ -82,6 +88,8 @@ pub(crate) enum Errand {
     StartChat(HostId, Box<ToStart>),
     Discard(HostId, NewTab),
     ChangeTab(ToChangeTab),
+    Tend(HostId, Duty),
+    AnswerNewDevice(ToAnswerDevice),
     CreateWorktree(ToCreateWorktree),
     LookAtProject(ToLookAtProject),
 }
@@ -102,6 +110,8 @@ pub(crate) enum Done {
     ChatStarted(HostId, Box<Started>),
     NotDiscarded(HostId, NewTab),
     TabChanged(TabChanged),
+    Tended(HostId, Tended),
+    NewDeviceAnswered(DeviceAnswered),
     WorktreeCreated(WorktreeCreated),
     ProjectSeen(ProjectSeen),
     Discarded,
@@ -223,6 +233,23 @@ impl Runner {
                 sleep(UNNOTICED).await;
                 reporter.report(Event::ReloadTakesLong(what, number));
             }),
+            Work::WaitForUpkeep(to_wait) => self.spawn(async move {
+                sleep(to_wait.time).await;
+                reporter.report(Event::UpkeepWaited(to_wait.host, to_wait.ticket));
+            }),
+            Work::WaitForNewDevice(wait, time) => self.spawn(async move {
+                sleep(time).await;
+                reporter.report(Event::NewDeviceWaited(wait));
+            }),
+            Work::RemoveHostService(to_remove) => {
+                let under_way = self.under_way.0.clone();
+                let host = to_remove.key.host.clone();
+                self.spawn(async move {
+                    let removed = reach.remove_host_service(to_remove).await;
+                    reporter.report(Event::HostServiceRemoved(host, removed));
+                    drop(under_way);
+                });
+            }
             Work::CountAbsence(to_count, held) => {
                 let clock = self.services.clock.clone();
                 self.spawn(held.run(to_count.run(clock, reporter)));
@@ -255,8 +282,12 @@ impl HostErrand {
 impl Errand {
     fn leaves_something(&self) -> bool {
         match self {
-            Self::StartChat(..) | Self::Discard(..) | Self::CreateWorktree(_) => true,
+            Self::StartChat(..)
+            | Self::Discard(..)
+            | Self::AnswerNewDevice(_)
+            | Self::CreateWorktree(_) => true,
             Self::ChangeTab(change) => change.leaves_something(),
+            Self::Tend(_, duty) => duty.leaves_something(),
             _ => false,
         }
     }
@@ -284,6 +315,10 @@ impl Errand {
             Self::Answer(answer) => Done::Answered(answer.send(&connection).await),
             Self::LookForNewChat(look) => Done::LookedForNewChat(look.run(&connection).await),
             Self::ChangeTab(change) => Done::TabChanged(change.run(&connection).await),
+            Self::Tend(host, duty) => Done::Tended(host, duty.run(&connection).await),
+            Self::AnswerNewDevice(answer) => {
+                Done::NewDeviceAnswered(answer.send(&connection).await)
+            }
             Self::CreateWorktree(create) => Done::WorktreeCreated(create.run(&connection).await),
             Self::LookAtProject(look) => Done::ProjectSeen(look.run(&connection).await),
             Self::ListFolders(list) => Done::FoldersListed(list.run(&connection).await),

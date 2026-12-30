@@ -11,9 +11,9 @@ use gpui_kit::{
     WindowId, WindowOptions, px, size,
 };
 use purrdr_desktop_core::{
-    Action, AddingHost, ChatKey, Columns, Content, Desktop, HostId, Language, LoginItemStatus,
-    Notification, NotificationTag, OpenedAgain, Place, SettingsPage, State, Step, TabAct, Text,
-    VersionCheck, ViewAct, Viewer, WindowPlacement,
+    Action, AddingHost, ChatKey, Columns, Content, Desktop, HostId, HostPart, Language,
+    LoginItemStatus, NewDeviceKey, Notification, NotificationTag, OpenedAgain, Place, SettingsPage,
+    State, Step, TabAct, Text, UpkeepAct, VersionCheck, ViewAct, Viewer, WindowPlacement,
 };
 
 use crate::arrangement::Arrangement;
@@ -851,6 +851,15 @@ pub fn show_host_page(host: HostId, cx: &mut App) {
     });
 }
 
+pub fn show_host_service(host: HostId, cx: &mut App) {
+    cx.defer(|cx| {
+        apply(Action::ShowHostPage(host.clone()), cx);
+        let show = UpkeepAct::Show(HostPart::HostService);
+        apply(Action::OnHost(host, show), cx);
+        open_settings(cx);
+    });
+}
+
 fn move_to_main_from(viewer: &Viewer, cx: &mut App) {
     if *viewer != Viewer::Main {
         cx.defer(reopen);
@@ -1179,6 +1188,20 @@ pub fn add_connection(host: HostId, cx: &mut App) {
     cx.defer(|cx| {
         apply(Action::AddConnectionTo(host), cx);
         reopen(cx);
+    });
+}
+
+pub fn reinstall_host_service(host: HostId, cx: &mut App) {
+    cx.defer(|cx| {
+        apply(Action::ReinstallHostService(host), cx);
+        reopen(cx);
+    });
+}
+
+pub fn show_new_device(device: NewDeviceKey, cx: &mut App) {
+    cx.defer(move |cx| {
+        apply(Action::ShowNewDevice(device), cx);
+        come_forward(cx);
     });
 }
 

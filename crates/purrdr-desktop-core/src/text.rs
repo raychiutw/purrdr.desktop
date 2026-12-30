@@ -1723,6 +1723,1206 @@ texts! {
         en: "Can't Connect to This Host",
         zh_hant: "連不上這台主機",
     }
+    HostService {
+        en: "Host Service",
+        zh_hant: "主機服務",
+    }
+    HerdrOnTheHost {
+        en: "herdr",
+        zh_hant: "herdr 的狀態",
+    }
+    LastTimeItWas {
+        en: "Was {name}",
+        zh_hant: "上次是 {name}",
+    }
+    UpdatingNow {
+        en: "Updating…",
+        zh_hant: "正在更新…",
+    }
+    UpdateAvailable {
+        en: "Update available",
+        zh_hant: "有新版",
+    }
+    LookNotUpdate {
+        en: "You can look, not update",
+        zh_hant: "可以查看，不能更新",
+    }
+    HostNotReachedNow {
+        en: "This Host Isn't Connected",
+        zh_hant: "現在沒有連上這台主機",
+    }
+    WhatIsShownIsOld {
+        en: "What's shown is from the last time it was connected. You can make changes once it's back.",
+        zh_hant: "這裡顯示的是上次連線時的內容。連上後才能更改。",
+    }
+    UpkeepOffline {
+        en: "Couldn't reach the host. Check the connection, then try again.",
+        zh_hant: "沒有連上主機。請確認連線，再試一次。",
+    }
+    UpkeepNeedsUpdate {
+        en: "Update the host service to do this from Purrdr.",
+        zh_hant: "更新主機服務後，才能從 Purrdr 做這件事。",
+    }
+    UpkeepHostBusy {
+        en: "The host is busy. Wait a moment, then try again.",
+        zh_hant: "主機正在忙。請稍等一下，再試一次。",
+    }
+    UpkeepUnsure {
+        en: "Not sure the change went through.",
+        zh_hant: "不確定有沒有改成功。",
+    }
+    ReadsAgainWhenBack {
+        en: "Purrdr reads it again once the host is connected, and doesn't send it again.",
+        zh_hant: "連上主機後會重新讀取，不會再送一次。",
+    }
+    UpkeepFailed {
+        en: "The host couldn't do it. Try again.",
+        zh_hant: "主機沒有做到。請再試一次。",
+    }
+    CouldNotRead {
+        en: "Couldn't Read This from the Host",
+        zh_hant: "沒有從主機讀到這些資料",
+    }
+    ReadingFromHost {
+        en: "Reading from the host…",
+        zh_hant: "正在從主機讀取…",
+    }
+    WaitingForHost {
+        en: "Waiting for the host",
+        zh_hant: "正在等主機確認",
+    }
+    UpdateItOnce {
+        en: "Update It Once on the Host",
+        zh_hant: "要先在主機上更新一次",
+    }
+    ManagingNeedsUpdate {
+        en: "The host service on this host is too old to be managed from Purrdr. Run this on the host:",
+        zh_hant: "這台主機的主機服務太舊，還不能從 Purrdr 管理。請在主機上執行：",
+    }
+    NotTheInstalledCopy {
+        en: "This host service isn't the installed copy, so it can't be managed from Purrdr.",
+        zh_hant: "這台主機跑的不是安裝好的主機服務，無法從 Purrdr 管理。",
+    }
+    NewestVersion {
+        en: "Latest Version",
+        zh_hant: "最新版本",
+    }
+    IsUpToDate {
+        en: "Up to date",
+        zh_hant: "已是最新版",
+    }
+    CouldNotCheck {
+        en: "Couldn't check",
+        zh_hant: "無法檢查",
+    }
+    UpdateToEllipsis {
+        en: "Update to {name}…",
+        zh_hant: "更新到 {name}…",
+    }
+    AskToUpdateHost {
+        en: "Update the Host Service?",
+        zh_hant: "要更新主機服務嗎？",
+    }
+    UpdateNow {
+        en: "Update",
+        zh_hant: "更新",
+    }
+    AgentsToInterrupt {
+        en: "Agents working now: {count}. Updating may interrupt them. ",
+        zh_hant: "目前有 {count} 個 Agent 正在工作，更新可能會中斷它們。",
+    }
+    MayInterruptAgents {
+        en: "Agents may be working on this host, and updating may interrupt them. ",
+        zh_hant: "這台主機可能有 Agent 正在工作，更新可能會中斷它們。",
+    }
+    NoAgentToInterrupt {
+        en: "No agents are working now. ",
+        zh_hant: "目前沒有 Agent 在工作。",
+    }
+    WhatUpdatingDoes {
+        en: "Updating restarts the host service. The connection drops for a moment, then Purrdr reconnects and checks the result.",
+        zh_hant: "更新會重新啟動主機服務，連線會短暫中斷，之後 Purrdr 會自動重新連線並確認結果。",
+    }
+    AlreadyUpdating {
+        en: "An update of the host service is already in progress.",
+        zh_hant: "主機服務已有更新正在進行。",
+    }
+    ResultShowsHere {
+        en: "The result shows here when it finishes.",
+        zh_hant: "完成後會顯示結果。",
+    }
+    UpdatingTo {
+        en: "Updating to {name}…",
+        zh_hant: "正在更新到 {name}…",
+    }
+    ReconnectingAfterUpdate {
+        en: "Reconnecting…",
+        zh_hant: "正在重新連線…",
+    }
+    NotUpdatedTwice {
+        en: "Once connected, the version is checked. The update isn't sent again.",
+        zh_hant: "連上後會確認版本，不會再送一次更新。",
+    }
+    UpdateSteps {
+        en: "Update steps",
+        zh_hant: "更新的步驟",
+    }
+    HostStartsUpdating {
+        en: "The host starts updating",
+        zh_hant: "主機開始更新",
+    }
+    HostRestarts {
+        en: "The host service restarts and the connection drops",
+        zh_hant: "主機服務重新啟動，連線會中斷",
+    }
+    PurrdrReconnects {
+        en: "Reconnect",
+        zh_hant: "重新連線",
+    }
+    PurrdrChecksVersion {
+        en: "Check the version",
+        zh_hant: "確認版本",
+    }
+    StepDone {
+        en: "Done",
+        zh_hant: "完成",
+    }
+    StepNow {
+        en: "In progress",
+        zh_hant: "進行中",
+    }
+    StepLater {
+        en: "Not started",
+        zh_hant: "還沒開始",
+    }
+    HostWasUpdated {
+        en: "Host service updated to {name}.",
+        zh_hant: "主機服務已更新到 {name}。",
+    }
+    HostIsUpToDate {
+        en: "The host service is already up to date.",
+        zh_hant: "主機服務已經是最新版。",
+    }
+    HostWentBack {
+        en: "{name} didn't start, so {old} was put back.",
+        zh_hant: "{name} 無法啟動，已換回 {old}。",
+    }
+    KeepUsingTheOldOne {
+        en: "You can keep using it. Wait for the next version, or check the log on the host.",
+        zh_hant: "可以繼續使用。等下一個版本，或查看主機上的記錄。",
+    }
+    HostWasNotUpdated {
+        en: "The host service wasn't updated.",
+        zh_hant: "主機服務沒有更新。",
+    }
+    TheHostSays {
+        en: "The host says: {name}",
+        zh_hant: "主機回報：{name}",
+    }
+    MakeSureItIsOnline {
+        en: "Make sure the host is online, then try again.",
+        zh_hant: "請確認主機有連上網路，再試一次。",
+    }
+    UpdateDidNotStart {
+        en: "The host couldn't start the update.",
+        zh_hant: "主機無法開始更新。",
+    }
+    CouldNotConfirmUpdate {
+        en: "Couldn't confirm the update to {name}.",
+        zh_hant: "無法確認是否已更新到 {name}。",
+    }
+    CheckingOnlyLooks {
+        en: "It may have finished. Check Again reads the host's version and doesn't update again.",
+        zh_hant: "更新可能已經完成。重新檢查會讀取主機目前的版本，不會再更新一次。",
+    }
+    UpdateChannel {
+        en: "Update Channel",
+        zh_hant: "更新頻道",
+    }
+    WhatBetaIs {
+        en: "Beta gets new versions earlier, but they may be less stable.",
+        zh_hant: "Beta 會更早拿到新版，但可能比較不穩定。",
+    }
+    StableChannel {
+        en: "Stable",
+        zh_hant: "穩定版",
+    }
+    AutomaticUpdates {
+        en: "Automatic Updates",
+        zh_hant: "自動更新",
+    }
+    HowHostUpdatesItself {
+        en: "The host updates itself when a new version is out.",
+        zh_hant: "有新版時，主機會自己更新。",
+    }
+    LastUpdateCheck {
+        en: "Last Update",
+        zh_hant: "上次更新",
+    }
+    ChannelNotChanged {
+        en: "The update channel wasn't changed.",
+        zh_hant: "沒有更改更新頻道。",
+    }
+    AutoUpdateNotChanged {
+        en: "Automatic updates weren't changed.",
+        zh_hant: "沒有更改自動更新。",
+    }
+    AskToJoinBeta {
+        en: "Join Beta?",
+        zh_hant: "要加入 Beta 嗎？",
+    }
+    WhatJoiningBetaDoes {
+        en: "This host will get new versions earlier, but they may be less stable.",
+        zh_hant: "這台主機會更早拿到新版，但可能比較不穩定。",
+    }
+    JoinBeta {
+        en: "Join Beta",
+        zh_hant: "加入 Beta",
+    }
+    AskToLeaveBeta {
+        en: "Switch Back to Stable?",
+        zh_hant: "要切回穩定版嗎？",
+    }
+    WhatLeavingBetaDoes {
+        en: "The host won't go back to an older version right away. It switches when a new stable version comes out.",
+        zh_hant: "主機不會馬上退回舊版，等穩定版出了新版本才會換過去。",
+    }
+    LeaveBeta {
+        en: "Switch Back to Stable",
+        zh_hant: "切回穩定版",
+    }
+    BackTo {
+        en: "Back to {name}",
+        zh_hant: "返回：{name}",
+    }
+    Status {
+        en: "Status",
+        zh_hant: "狀態",
+    }
+    HerdrRuns {
+        en: "Running",
+        zh_hant: "執行中",
+    }
+    SettingUp {
+        en: "Setting up…",
+        zh_hant: "正在設定…",
+    }
+    HerdrTooOldInBrief {
+        en: "Too old",
+        zh_hant: "太舊",
+    }
+    HerdrNotInstalled {
+        en: "Not installed",
+        zh_hant: "沒有安裝",
+    }
+    HerdrDoesNotRun {
+        en: "Not running",
+        zh_hant: "沒有啟動",
+    }
+    HerdrUnknown {
+        en: "Unknown",
+        zh_hant: "不明",
+    }
+    WhatHerdrIs {
+        en: "Purrdr shows the agents that run in herdr 0.9.0 or later. This page only affects chats started in herdr.",
+        zh_hant: "Purrdr 顯示在 herdr 裡執行的 Agent，需要 herdr 0.9.0 以上。這一頁只影響在 herdr 裡開的聊天。",
+    }
+    HerdrNeedsHostUpdate {
+        en: "This host can't do it for you. Updating the host service may help.",
+        zh_hant: "這台主機還不能代為處理。更新主機服務後，也許就能從這裡處理。",
+    }
+    InstallHerdrThere {
+        en: "Install herdr on the Host",
+        zh_hant: "請在主機上安裝 herdr",
+    }
+    StartHerdrThere {
+        en: "Start herdr on the Host",
+        zh_hant: "請在主機上啟動 herdr",
+    }
+    RunThisOn {
+        en: "Run this on {name}:",
+        zh_hant: "請在「{name}」執行：",
+    }
+    OrRunThisOn {
+        en: "If it keeps failing, run this on {name}:",
+        zh_hant: "一直失敗時，請在「{name}」執行：",
+    }
+    OnMacAndLinux {
+        en: "macOS or Linux",
+        zh_hant: "macOS 或 Linux 主機",
+    }
+    OnWindows {
+        en: "Windows (PowerShell)",
+        zh_hant: "Windows 主機（PowerShell）",
+    }
+    StartingHerdr {
+        en: "Starting herdr on {name}…",
+        zh_hant: "正在「{name}」啟動 herdr…",
+    }
+    InstallingHerdr {
+        en: "Installing herdr on {name}…",
+        zh_hant: "正在「{name}」安裝 herdr…",
+    }
+    PageUpdatesItself {
+        en: "This page updates when it's done.",
+        zh_hant: "完成後，這一頁會自己更新。",
+    }
+    StartsByItself {
+        en: "It starts by itself when it's done, and this page updates.",
+        zh_hant: "裝好後會自動啟動，這一頁會自己更新。",
+    }
+    CannotTellAboutHerdr {
+        en: "The host can't tell whether herdr is running.",
+        zh_hant: "主機無法判斷 herdr 有沒有在執行。",
+    }
+    NoHerdrOnHost {
+        en: "herdr Isn't Installed on This Host",
+        zh_hant: "這台主機沒有安裝 herdr",
+    }
+    PurrdrCanInstallHerdr {
+        en: "Purrdr can install it for you.",
+        zh_hant: "Purrdr 可以幫你安裝。",
+    }
+    HerdrIsStopped {
+        en: "herdr Isn't Running",
+        zh_hant: "herdr 沒有啟動",
+    }
+    ChatsWaitForHerdr {
+        en: "Chats started in herdr won't update for now.",
+        zh_hant: "在 herdr 裡開的聊天暫時不會更新。",
+    }
+    HerdrIsTooOld {
+        en: "herdr {name} Is Too Old",
+        zh_hant: "herdr {name} 太舊",
+    }
+    HerdrNeedsNewer {
+        en: "Purrdr needs 0.9.0 or later. Chats on this host don't show until you update.",
+        zh_hant: "Purrdr 需要 0.9.0 以上。更新前看不到這台主機的聊天。",
+    }
+    NotSureHerdrStarted {
+        en: "Not sure the host started doing it.",
+        zh_hant: "不確定主機有沒有開始處理。",
+    }
+    HerdrWasNotInstalled {
+        en: "herdr wasn't installed.",
+        zh_hant: "沒有安裝 herdr。",
+    }
+    HerdrDidNotStart {
+        en: "herdr didn't start.",
+        zh_hant: "herdr 沒有啟動成功。",
+    }
+    HerdrNotDownloaded {
+        en: "The host couldn't download it. Make sure the host is online, then try again.",
+        zh_hant: "主機下載不到。請確認主機有連上網路，再試一次。",
+    }
+    HerdrNotVerified {
+        en: "The download was incomplete or had been changed, so it wasn't used. Try again.",
+        zh_hant: "下載的檔案不完整或被改過，所以沒有使用。請再試一次。",
+    }
+    HerdrNotPermitted {
+        en: "The host doesn't have permission to write there.",
+        zh_hant: "主機沒有寫入的權限。",
+    }
+    HerdrSystemUnsupported {
+        en: "herdr's installer doesn't support this host's system.",
+        zh_hant: "herdr 的安裝程式不支援這台主機的系統。",
+    }
+    HerdrInstalledNotStarted {
+        en: "It's installed, but it couldn't be started.",
+        zh_hant: "已經安裝，但沒辦法啟動。",
+    }
+    HerdrTookTooLong {
+        en: "It took too long, so the host stopped.",
+        zh_hant: "花的時間太久，主機已經停止。",
+    }
+    HerdrFailedSomehow {
+        en: "Something else on the host got in the way.",
+        zh_hant: "主機上有其他問題。",
+    }
+    InstallHerdrEllipsis {
+        en: "Install herdr…",
+        zh_hant: "安裝 herdr…",
+    }
+    AskToInstallHerdr {
+        en: "Install herdr on {name}?",
+        zh_hant: "要在「{name}」安裝 herdr 嗎？",
+    }
+    WhatInstallingHerdrDoes {
+        en: "The host downloads herdr's official installer, runs it, and then starts herdr. Your projects aren't changed.",
+        zh_hant: "主機會下載 herdr 官方的安裝程式並執行，裝好後啟動 herdr。不會改變你的專案。",
+    }
+    Install {
+        en: "Install",
+        zh_hant: "安裝",
+    }
+    StartHerdrEllipsis {
+        en: "Start herdr…",
+        zh_hant: "啟動 herdr…",
+    }
+    AskToStartHerdr {
+        en: "Start herdr on {name}?",
+        zh_hant: "要在「{name}」啟動 herdr 嗎？",
+    }
+    WhatStartingHerdrDoes {
+        en: "herdr runs in the background on the host. Nothing else on the host is changed.",
+        zh_hant: "herdr 會在主機的背景執行，主機上的其他東西不會改變。",
+    }
+    Start {
+        en: "Start",
+        zh_hant: "啟動",
+    }
+    AgentIntegration {
+        en: "Agent Integration",
+        zh_hant: "Agent 整合",
+    }
+    AgentsOn {
+        en: "{count} on",
+        zh_hant: "{count} 種已開啟",
+    }
+    NoAgentOn {
+        en: "None on",
+        zh_hant: "都沒有開啟",
+    }
+    OnlyToLook {
+        en: "View only",
+        zh_hant: "只能查看",
+    }
+    UpdateHostServiceFirst {
+        en: "Update the host service first",
+        zh_hant: "要先更新主機服務",
+    }
+    AgentsNeedHostUpdate {
+        en: "Update the host service to change this from Purrdr.",
+        zh_hant: "更新主機服務後，才能從 Purrdr 更改這個。",
+    }
+    UpdateHostServiceEllipsis {
+        en: "Update Host Service…",
+        zh_hant: "更新主機服務…",
+    }
+    WhatAgentIntegrationIs {
+        en: "Turning one on sets up that agent on this host so chats, approvals, and usage work. Turning it off puts things back, unless another device still uses it. Reading plan usage goes on and off with it. There's no separate switch.",
+        zh_hant: "打開後，Purrdr 會在這台主機設定好這種 Agent，讓聊天、核准與用量正常運作；關閉會還原。其他裝置還在使用時會保留。方案用量的讀取也跟著一起打開或關閉，沒有另外的開關。",
+    }
+    TurningOffAgent {
+        en: "Turning off…",
+        zh_hant: "正在關閉…",
+    }
+    AgentWasNotTurnedOn {
+        en: "It wasn't turned on.",
+        zh_hant: "沒有打開。",
+    }
+    AgentWasNotTurnedOff {
+        en: "It wasn't turned off and is still in use.",
+        zh_hant: "沒有關閉，仍在使用。",
+    }
+    AgentNotSetUp {
+        en: "Setup didn't finish.",
+        zh_hant: "沒有設定完成。",
+    }
+    AgentIsBlocked {
+        en: "A setting on the host blocks this.",
+        zh_hant: "被主機上的設定擋住了。",
+    }
+    AgentNeedsRestart {
+        en: "Quit {name} on the host, then open it again.",
+        zh_hant: "請在主機上關掉 {name} 再重新開啟。",
+    }
+    OneOtherDevice {
+        en: "1 other device also uses this",
+        zh_hant: "另外 1 台裝置也在使用",
+    }
+    OtherDevices {
+        en: "{count} other devices also use this",
+        zh_hant: "另外 {count} 台裝置也在使用",
+    }
+    AgentFound {
+        en: "Found on the host",
+        zh_hant: "在主機上找到",
+    }
+    AgentNotFound {
+        en: "Not found on the host",
+        zh_hant: "在主機上沒找到",
+    }
+    IfItKeepsFailing {
+        en: "If it keeps failing, run this on the host:",
+        zh_hant: "一直失敗時，請在主機上執行：",
+    }
+    AgentNeedsHerdr {
+        en: "herdr isn't installed on the host. Install it first.",
+        zh_hant: "主機上沒有安裝 herdr，請先安裝。",
+    }
+    AgentNeedsNewerHerdr {
+        en: "herdr on the host is too old. Update it first.",
+        zh_hant: "主機上的 herdr 太舊，請先更新。",
+    }
+    AgentHasNoSettings {
+        en: "Purrdr can't find {name} on the host. Install it, open it once, then try again.",
+        zh_hant: "在主機上找不到 {name}。請先安裝並打開一次，再試一次。",
+    }
+    HerdrDoesNotKnowAgent {
+        en: "herdr on the host doesn't support {name}.",
+        zh_hant: "主機上的 herdr 不支援 {name}。",
+    }
+    ClaudeSettingsBlock {
+        en: "A Claude Code setting on the host blocks this, and Purrdr can't change it. Change that setting, then turn this off and on again.",
+        zh_hant: "這台主機的 Claude Code 設定擋住了這個，Purrdr 不能改。請先改掉那項設定，再把這裡關掉重新打開。",
+    }
+    AgentSettingsUnreadable {
+        en: "The {name} settings on the host can't be read. Fix or delete that file, then turn this off and on again.",
+        zh_hant: "主機上 {name} 的設定檔讀不懂。請修好或刪掉那個檔案，再把這裡關掉重新打開。",
+    }
+    AgentSettingsNotEditable {
+        en: "The {name} settings on the host can't be changed. Make that file editable, then turn this off and on again.",
+        zh_hant: "主機上 {name} 的設定檔不能修改。請讓它可以編輯，再把這裡關掉重新打開。",
+    }
+    AntigravityApprovals {
+        en: "Antigravity approval",
+        zh_hant: "Antigravity 核准",
+    }
+    AntigravityUsage {
+        en: "Antigravity usage",
+        zh_hant: "Antigravity 用量",
+    }
+    TryAgentAgain {
+        en: "Try {name} Again",
+        zh_hant: "再試一次 {name}",
+    }
+    CheckAgentAgain {
+        en: "Check {name} Again",
+        zh_hant: "重新檢查 {name}",
+    }
+    PairedDevices {
+        en: "Paired Devices",
+        zh_hant: "已配對裝置",
+    }
+    UnnamedDevice {
+        en: "Unnamed Device",
+        zh_hant: "未命名的裝置",
+    }
+    ThisDevice {
+        en: "This computer",
+        zh_hant: "這台電腦",
+    }
+    ReadOnlyInBrief {
+        en: "Read-only",
+        zh_hant: "唯讀",
+    }
+    PairedOn {
+        en: "Paired {name}",
+        zh_hant: "配對於 {name}",
+    }
+    ConnectedNowBy {
+        en: "Connected now: {name}",
+        zh_hant: "現在連線中：{name}",
+    }
+    AnotherWay {
+        en: "Another way",
+        zh_hant: "其他方式",
+    }
+    LastConnectedAt {
+        en: "Last connected {name}",
+        zh_hant: "最後連線：{name}",
+    }
+    NeverConnected {
+        en: "Never connected",
+        zh_hant: "從未連線",
+    }
+    HowToRemoveThisComputer {
+        en: "To remove this computer, use Remove Host… at the bottom of the host page.",
+        zh_hant: "要移除這台電腦，請用主機頁最下面的「移除主機…」。",
+    }
+    LastConnectedNeedsUpdate {
+        en: "Update the host service to see when each device last connected.",
+        zh_hant: "更新主機服務後，就能看到每台裝置最後連線的時間。",
+    }
+    DevicesNeedHostUpdate {
+        en: "Update the host service to see paired devices.",
+        zh_hant: "更新主機服務後，才能查看已配對裝置。",
+    }
+    CouldNotLoadDevices {
+        en: "Couldn't Load the Devices",
+        zh_hant: "無法載入裝置清單",
+    }
+    ClearAuthorization {
+        en: "Clear Authorization…",
+        zh_hant: "清除授權…",
+    }
+    ClearAuthorizationOf {
+        en: "Clear Authorization of {name}",
+        zh_hant: "清除「{name}」的授權",
+    }
+    ClearingDevice {
+        en: "Clearing…",
+        zh_hant: "正在清除…",
+    }
+    Clear {
+        en: "Clear",
+        zh_hant: "清除",
+    }
+    AskToClearDevice {
+        en: "Clear the Authorization for “{name}”?",
+        zh_hant: "要清除「{name}」的授權嗎？",
+    }
+    WhatClearingDoes {
+        en: "This device can't connect to this host until it's paired again.",
+        zh_hant: "清除後，這台裝置要重新配對才能再連上這台主機。",
+    }
+    WhatClearingAConnectedOneDoes {
+        en: "This device is connected right now and will be disconnected. It can't connect to this host until it's paired again.",
+        zh_hant: "這台裝置現在正在連線，清除後會斷線，要重新配對才能再連上這台主機。",
+    }
+    AskToClearDevices {
+        en: "Clear the Authorizations for {count} Devices?",
+        zh_hant: "要清除 {count} 台裝置的授權嗎？",
+    }
+    WhatClearingManyDoes {
+        en: "These devices can't connect to this host until they're paired again.",
+        zh_hant: "清除後，這些裝置要重新配對才能再連上這台主機。",
+    }
+    SomeAreConnected {
+        en: "Some of them are connected right now and will be disconnected.",
+        zh_hant: "其中有裝置現在正在連線，清除後會斷線。",
+    }
+    SelectDevicesEllipsis {
+        en: "Select Devices…",
+        zh_hant: "選取多台…",
+    }
+    SelectDevicesToClear {
+        en: "Select the devices to clear",
+        zh_hant: "選擇要清除的裝置",
+    }
+    DevicesSelected {
+        en: "{count} selected",
+        zh_hant: "已選 {count} 台",
+    }
+    ClearSelectedEllipsis {
+        en: "Clear Selected…",
+        zh_hant: "清除已選的裝置…",
+    }
+    ThisCannotBeSelected {
+        en: "This computer can't be selected. Use Remove Host… instead.",
+        zh_hant: "不能選這台電腦，請用「移除主機…」。",
+    }
+    ClearedOneDevice {
+        en: "Cleared 1 Device",
+        zh_hant: "已清除 1 台裝置的授權",
+    }
+    ClearedDevices {
+        en: "Cleared {count} Devices",
+        zh_hant: "已清除 {count} 台裝置的授權",
+    }
+    SomeNotCleared {
+        en: "{done} Cleared, {count} Not Cleared",
+        zh_hant: "已清除 {done} 台，{count} 台沒有清除",
+    }
+    NoneCleared {
+        en: "{count} Devices Weren't Cleared",
+        zh_hant: "{count} 台裝置都沒有清除",
+    }
+    WereCleared {
+        en: "Cleared: {name}.",
+        zh_hant: "已清除：{name}。",
+    }
+    WereNotCleared {
+        en: "Not cleared: {name}.",
+        zh_hant: "沒有清除：{name}。",
+    }
+    DeviceNotCleared {
+        en: "Not cleared.",
+        zh_hant: "沒有清除。",
+    }
+    DeviceMaybeCleared {
+        en: "Not sure whether it was cleared. The list reloads once connected.",
+        zh_hant: "不確定有沒有清除。連上後會重新讀取清單。",
+    }
+    NotSureDevicesCleared {
+        en: "Not Sure Whether {count} Devices Were Cleared",
+        zh_hant: "不確定有沒有清除 {count} 台裝置",
+    }
+    NotClearedTwice {
+        en: "The list reloads once connected. It won't clear them again.",
+        zh_hant: "連上後會重新讀取清單，不會再清除一次。",
+    }
+    InstallGuide {
+        en: "Install Guide",
+        zh_hant: "安裝說明",
+    }
+    InstallHostService {
+        en: "Install the Host Service",
+        zh_hant: "安裝主機服務",
+    }
+    HostHasNoService {
+        en: "You're signed in to {name} over SSH, but it doesn't have the host service. Purrdr can install it for you. This is what changes:",
+        zh_hant: "已經用 SSH 登入 {name}，但那台主機還沒有主機服務。Purrdr 可以幫你安裝，會做這些事：",
+    }
+    InstallsInFolder {
+        en: "Install the host service in {name}",
+        zh_hant: "把主機服務安裝到 {name}",
+    }
+    ForThisAccountOnly {
+        en: "For this account only. No administrator access needed",
+        zh_hant: "只用這個帳號，不需要系統管理員權限",
+    }
+    AddsTheCommand {
+        en: "Add the purrdr command",
+        zh_hant: "加入 purrdr 指令",
+    }
+    ChangesTheShellPath {
+        en: "Adds its location to your shell settings",
+        zh_hant: "在 shell 的設定檔加上它的位置",
+    }
+    StartsAtLogin {
+        en: "Start it when you sign in",
+        zh_hant: "登入時自動啟動",
+    }
+    ComesBackAfterRestart {
+        en: "Adds a login item so it comes back after a restart",
+        zh_hant: "加入一個登入項目，關機後會自己恢復",
+    }
+    UpdatesByItself {
+        en: "Turn on automatic updates",
+        zh_hant: "自動更新",
+    }
+    CanBeTurnedOffLater {
+        en: "You can turn this off later on the host page",
+        zh_hant: "之後可以在主機頁關閉",
+    }
+    AddsAHerdrShortcut {
+        en: "Add a herdr shortcut",
+        zh_hant: "加入 herdr 的快捷鍵",
+    }
+    ShortcutOpensPairing {
+        en: "Opens the pairing screen from herdr",
+        zh_hant: "在 herdr 裡打開配對畫面",
+    }
+    WhatStaysTheSame {
+        en: "Your agents and projects aren't changed. You can remove it later on the host page.",
+        zh_hant: "不會改變 Agent 或你的專案。之後可以在主機頁移除。",
+    }
+    InstallingHostService {
+        en: "Installing the Host Service…",
+        zh_hant: "正在安裝主機服務…",
+    }
+    InstallSteps {
+        en: "Install Steps",
+        zh_hant: "安裝步驟",
+    }
+    LooksAtTheHost {
+        en: "Look at the host",
+        zh_hant: "查看主機",
+    }
+    DownloadsAndInstalls {
+        en: "Download, verify, and install",
+        zh_hant: "下載、核對並安裝",
+    }
+    ChecksItStarted {
+        en: "Make sure it started",
+        zh_hant: "確認已經啟動",
+    }
+    KeepThisComputerConnected {
+        en: "Keep this computer connected. If you cancel, Purrdr stops waiting, but the host may still finish installing.",
+        zh_hant: "請保持這台電腦的連線。按「取消」後 Purrdr 不再等，但主機可能會繼續裝完。",
+    }
+    LookingAfterCutOff {
+        en: "SSH dropped. Purrdr is looking at the host for the result and won't install again.",
+        zh_hant: "SSH 中斷了。Purrdr 正在看主機上的結果，不會再安裝一次。",
+    }
+    HostServiceInstalled {
+        en: "The Host Service Is Installed",
+        zh_hant: "主機服務安裝好了",
+    }
+    NextAddTheHost {
+        en: "Next, add this host to Purrdr.",
+        zh_hant: "接著把這台主機加到 Purrdr。",
+    }
+    WasNotInstalled {
+        en: "Not Installed",
+        zh_hant: "沒有安裝",
+    }
+    InstallerNotDownloaded {
+        en: "The host couldn't download the installer, and nothing on it was changed. Make sure it's online, then try again.",
+        zh_hant: "主機下載不到安裝檔，主機上沒有任何改變。請確認主機有連上網路，再試一次。",
+    }
+    InstallerNotVerified {
+        en: "The download didn't match what was published, so the host didn't install it. Try again later.",
+        zh_hant: "下載的檔案和發行的不一樣，所以主機沒有安裝。請稍後再試一次。",
+    }
+    CouldNotStartAtLogin {
+        en: "The host couldn't set the host service to start when you sign in, so it wasn't installed. On a Mac, sign in to the desktop first. On Linux, make sure systemctl --user works.",
+        zh_hant: "主機沒辦法設定登入時啟動，所以沒有安裝。Mac 請先登入桌面；Linux 請確認 systemctl --user 可以使用。",
+    }
+    InstallerStopped {
+        en: "The installer stopped before it finished. Fix what the host says, then try again.",
+        zh_hant: "安裝程式沒有做完就停了。請照主機回報的原因處理，再試一次。",
+    }
+    HostStillHasNoService {
+        en: "The host doesn't have the host service yet. If you try again, Purrdr installs it.",
+        zh_hant: "主機上還沒有主機服務。再試一次會重新安裝。",
+    }
+    HostServiceDidNotStart {
+        en: "The Host Service Didn't Start",
+        zh_hant: "主機服務沒有啟動",
+    }
+    InstalledButNotStarted {
+        en: "It's installed but didn't start. Run this on the host, then check again:",
+        zh_hant: "已經安裝，但沒有啟動。請在主機上執行下面的指令，再重新檢查：",
+    }
+    StoppedWaiting {
+        en: "Purrdr Stopped Waiting",
+        zh_hant: "已經不再等待安裝",
+    }
+    InstallMayGoOn {
+        en: "The host may still finish installing. Check Again only looks at the host and doesn't install again.",
+        zh_hant: "主機可能會繼續裝完。重新檢查只會看主機上的狀態，不會再安裝一次。",
+    }
+    NotSureItWasInstalled {
+        en: "Not Sure It Was Installed",
+        zh_hant: "不確定有沒有裝好",
+    }
+    CheckingDoesNotInstall {
+        en: "SSH dropped partway through. Check Again only looks at the host and doesn't install again.",
+        zh_hant: "安裝到一半時 SSH 中斷。重新檢查只會看主機上的狀態，不會再安裝一次。",
+    }
+    CannotInstallHere {
+        en: "Can't Install on This Host",
+        zh_hant: "沒辦法在這台主機上安裝",
+    }
+    FollowTheGuideThere {
+        en: "Purrdr can't install it on this kind of host. Follow the install guide on the host.",
+        zh_hant: "Purrdr 沒辦法在這種主機上安裝。請在主機上照安裝說明操作。",
+    }
+    InstallHereOnMac {
+        en: "The host service isn't installed on this computer yet. Paste this command in Terminal. Purrdr doesn't run it for you. When it's done, choose Check Again.",
+        zh_hant: "這台電腦還沒有安裝主機服務。在「終端機」貼上這行指令。Purrdr 不會自己執行，裝好後按「重新檢查」。",
+    }
+    InstallHereOnWindows {
+        en: "The host service isn't installed on this computer yet. Paste this command in PowerShell. Purrdr doesn't run it for you. When it's done, choose Check Again.",
+        zh_hant: "這台電腦還沒有安裝主機服務。在 PowerShell 貼上這行指令。Purrdr 不會自己執行，裝好後按「重新檢查」。",
+    }
+    InstallHereOnLinux {
+        en: "The host service isn't installed on this computer yet. Paste this command in a terminal. Purrdr doesn't run it for you. When it's done, choose Check Again.",
+        zh_hant: "這台電腦還沒有安裝主機服務。在終端機貼上這行指令。Purrdr 不會自己執行，裝好後按「重新檢查」。",
+    }
+    RemoveHostService {
+        en: "Remove the Host Service",
+        zh_hant: "移除主機服務",
+    }
+    RemoveHostServiceEllipsis {
+        en: "Remove the Host Service…",
+        zh_hant: "移除主機服務…",
+    }
+    AskToRemoveHostService {
+        en: "Remove the Host Service?",
+        zh_hant: "要移除主機服務嗎？",
+    }
+    WhatRemovingTheServiceDoes {
+        en: "After removing it, this host can't be used in Purrdr until you reinstall the host service. All paired devices will disconnect and must be paired again. herdr and its agents aren't affected.",
+        zh_hant: "移除後，在重新安裝主機服務之前，Purrdr 無法使用這台主機。所有已配對的裝置都會斷線，要重新配對。herdr 與上面的 Agent 不受影響。",
+    }
+    RemovingHostService {
+        en: "Removing the host service…",
+        zh_hant: "正在移除主機服務…",
+    }
+    ConnectionEndsThen {
+        en: "The connection ends when it's done.",
+        zh_hant: "完成後連線會中斷。",
+    }
+    ServiceWasRemoved {
+        en: "Host service removed.",
+        zh_hant: "已移除主機服務。",
+    }
+    ServiceIsGone {
+        en: "Removed",
+        zh_hant: "已移除",
+    }
+    HostStaysInTheList {
+        en: "The host stays in your list. Reinstall to use it again, or remove the host.",
+        zh_hant: "主機還留在清單裡。要再使用，請重新安裝；不用了可以移除主機。",
+    }
+    ReinstallEllipsis {
+        en: "Reinstall…",
+        zh_hant: "重新安裝…",
+    }
+    NotSureItWasRemoved {
+        en: "Not Sure It Was Removed",
+        zh_hant: "不確定有沒有移除",
+    }
+    SeeOnTheHost {
+        en: "The connection dropped before the host replied. Run this on the host to check.",
+        zh_hant: "送出後連線中斷，主機沒有回覆。請在主機上執行下面的指令確認。",
+    }
+    ServiceWasNotRemoved {
+        en: "The host service wasn't removed.",
+        zh_hant: "沒有移除主機服務。",
+    }
+    RemoveItOnTheHost {
+        en: "Run this on the host:",
+        zh_hant: "請在主機上執行：",
+    }
+    NewDevice {
+        en: "New Device",
+        zh_hant: "新裝置",
+    }
+    NewDeviceAsks {
+        en: "A new device wants to join your host.",
+        zh_hant: "有新裝置想加入你的主機。",
+    }
+    NewDeviceWantsToJoin {
+        en: "A New Device Wants to Join Your Host",
+        zh_hant: "有新裝置想加入你的主機",
+    }
+    OnlyYourOwnDevice {
+        en: "Allow it only if this is your own device.",
+        zh_hant: "只有這是你自己的裝置時才允許。",
+    }
+    NewDeviceHost {
+        en: "Host: {name}",
+        zh_hant: "主機：{name}",
+    }
+    OneOfSeveralDevices {
+        en: "1 of {count}",
+        zh_hant: "第 1 台，共 {count} 台",
+    }
+    TypeTheCodeItShows {
+        en: "Look at the new device. Type the 6-digit code it shows.",
+        zh_hant: "看一下新裝置，輸入它顯示的 6 位數驗證碼。",
+    }
+    CodeOnTheNewDevice {
+        en: "6-digit code on the new device",
+        zh_hant: "新裝置上的 6 位數驗證碼",
+    }
+    NewDeviceCodeIsWrong {
+        en: "That number doesn't match. Check the new device and try again.",
+        zh_hant: "數字不一樣。看一下新裝置再試一次。",
+    }
+    NewDeviceAnswerNotSent {
+        en: "Your answer didn't go through.",
+        zh_hant: "你的回答沒有送出去。",
+    }
+    NewDeviceEndsSoon {
+        en: "This request ends after 10 minutes.",
+        zh_hant: "10 分鐘內沒有處理就會失效。",
+    }
+    DontAllow {
+        en: "Don't Allow",
+        zh_hant: "不允許",
+    }
+    AllowDevice {
+        en: "Allow",
+        zh_hant: "允許",
+    }
+    AllowingDevice {
+        en: "Allowing…",
+        zh_hant: "正在允許…",
+    }
+    NewDeviceTimedOut {
+        en: "This Request Timed Out",
+        zh_hant: "這個請求已經逾時",
+    }
+    NobodyAnsweredNewDevice {
+        en: "No one answered within 10 minutes, so “{name}” wasn't added. It can try again with a new pairing code.",
+        zh_hant: "10 分鐘內沒有人處理，「{name}」沒有加入。它可以用新的配對碼再試一次。",
+    }
+    NewDeviceHandledElsewhere {
+        en: "Already Handled on Another Device",
+        zh_hant: "已經在其他裝置上處理",
+    }
+    SeeItInPairedDevices {
+        en: "See the result in Paired Devices on the host page.",
+        zh_hant: "可以在主機頁的「已配對裝置」查看結果。",
+    }
+    NewDeviceNotAdded {
+        en: "Not Added",
+        zh_hant: "沒有加入",
+    }
+    NewDeviceCanceledOrRefused {
+        en: "“{name}” wasn't added. The new device canceled, or it wasn't allowed somewhere else.",
+        zh_hant: "「{name}」沒有加入。新裝置取消了，或已經在別的地方按了「不允許」。",
+    }
+    TooManyWrongDeviceCodes {
+        en: "Too many wrong numbers, so “{name}” wasn't added. It can try again with a new pairing code.",
+        zh_hant: "驗證碼輸入錯太多次，「{name}」沒有加入。它可以用新的配對碼再試一次。",
+    }
+    NotSureItWasAllowed {
+        en: "Not Sure It Was Allowed",
+        zh_hant: "不確定有沒有允許",
+    }
+    SeeWhetherItConnected {
+        en: "Couldn't tell whether your answer got through. Check whether the new device connected.",
+        zh_hant: "不確定有沒有送到，請看新裝置有沒有連上。",
+    }
+    NotSureItWasRefused {
+        en: "Not Sure It Was Refused",
+        zh_hant: "不確定有沒有拒絕",
+    }
+    NewDeviceNoLongerWaits {
+        en: "This Request Is No Longer Waiting",
+        zh_hant: "這個請求已經結束",
+    }
+    NewDeviceEndedWhileAway {
+        en: "“{name}” is no longer waiting, but Purrdr doesn't know why. See the result in Paired Devices on the host page.",
+        zh_hant: "「{name}」已經不再等候，但不知道結果。可以在主機頁的「已配對裝置」查看。",
+    }
+    NamedDeviceWantsToJoin {
+        en: "“{name}” wants to join this host",
+        zh_hant: "「{name}」想加入這台主機",
+    }
+    AnswerNewDeviceEllipsis {
+        en: "Answer…",
+        zh_hant: "處理…",
+    }
+    SomeDeviceWaits {
+        en: "A new device is waiting",
+        zh_hant: "有新裝置在等你處理",
+    }
+    ReadOnlyCannotApprove {
+        en: "This computer is paired read-only, so it can't approve new devices. Use another paired device, or do it on the host.",
+        zh_hant: "這台電腦以唯讀方式配對，不能核准新裝置。請用另一台已配對的裝置，或在主機上處理。",
+    }
+    ApprovingNeedsHostUpdate {
+        en: "Update the host service to approve new devices here.",
+        zh_hant: "更新主機服務後，才能在這裡核准新裝置。",
+    }
+    UpdateHerdrEllipsis {
+        en: "Update herdr…",
+        zh_hant: "更新 herdr…",
+    }
+    AskToUpdateHerdr {
+        en: "Update herdr?",
+        zh_hant: "要更新 herdr 嗎？",
+    }
+    WhatUpdatingHerdrDoes {
+        en: "Purrdr updates herdr on this host from {old} to {name}. Updating doesn't interrupt agents, but herdr has to restart to use the new version, and that interrupts the agents running in it.",
+        zh_hant: "Purrdr 會把這台主機上的 herdr 從 {old} 更新到 {name}。更新本身不會中斷 Agent，但要重新啟動 herdr 才會使用新版本，到時候正在執行的 Agent 會中斷。",
+    }
+    UpdatingHerdr {
+        en: "Updating herdr on {name}…",
+        zh_hant: "正在更新「{name}」上的 herdr…",
+    }
+    HerdrWasUpdated {
+        en: "herdr was updated.",
+        zh_hant: "herdr 已更新。",
+    }
+    RestartHerdrThere {
+        en: "Restart herdr on the host, then check again. Restarting interrupts the agents running in it.",
+        zh_hant: "請在主機上重新啟動 herdr，再重新檢查。重新啟動會中斷正在執行的 Agent。",
+    }
+    HerdrWasNotUpdated {
+        en: "Couldn't update herdr.",
+        zh_hant: "無法更新 herdr。",
+    }
+    NotSureHerdrUpdated {
+        en: "Not Sure herdr Was Updated",
+        zh_hant: "不確定 herdr 有沒有更新",
+    }
+    CheckingReadsHerdr {
+        en: "Check Again reads the current version and doesn't update again.",
+        zh_hant: "重新檢查會讀取目前的版本，不會再更新一次。",
+    }
+    UpdateHerdrThere {
+        en: "Update herdr on the Host",
+        zh_hant: "請在主機上更新 herdr",
+    }
+    HerdrUpdateNeedsHost {
+        en: "Update the host service to update herdr from here.",
+        zh_hant: "更新主機服務後，就能從這裡更新 herdr。",
+    }
+    HerdrFromPackages {
+        en: "herdr was installed with a package manager on this host, so Purrdr doesn't update it.",
+        zh_hant: "這台主機的 herdr 是用套件管理工具安裝的，Purrdr 不代為更新。",
+    }
+    HerdrNeedsAdmin {
+        en: "The host service can't write to the place where herdr is installed.",
+        zh_hant: "主機服務沒有 herdr 安裝位置的寫入權限。",
+    }
+    HerdrMustStop {
+        en: "The new version can't work with the herdr that's running. It has to be stopped to update, and the agents and terminals in it end too.",
+        zh_hant: "新版接不上正在執行的 herdr。更新要先結束它，裡面的 Agent 與終端機也會一起結束。",
+    }
+    AgentMayNotWrite {
+        en: "The host service doesn't have permission to change the settings. Give the account it runs as permission to write there, then try again.",
+        zh_hant: "主機服務沒有權限更改設定。請讓執行主機服務的帳號可以寫入，再試一次。",
+    }
+    CutOffWhileClearing {
+        en: "The connection dropped before it was cleared. Try again.",
+        zh_hant: "還沒清除就斷線了，請再試一次。",
+    }
+    NotSureOneCleared {
+        en: "Not Sure Whether 1 Device Was Cleared",
+        zh_hant: "不確定有沒有清除 1 台裝置",
+    }
+    OtherChangesToo {
+        en: "Other changes on the host",
+        zh_hant: "主機上的其他變更",
+    }
+    SeeTheGuideForThem {
+        en: "The install guide lists them",
+        zh_hant: "安裝說明列出了內容",
+    }
+    InstallCutOff {
+        en: "SSH dropped before installing finished, and the host service isn't there. Trying again installs it from the start.",
+        zh_hant: "安裝完成前 SSH 就中斷了，主機上沒有主機服務。再試一次會從頭安裝。",
+    }
+    MayStillBeInstalling {
+        en: "The host service isn't there yet, but the host may still be installing it. Wait a moment, then check again. To start over, cancel and connect to the host again.",
+        zh_hant: "主機上還沒有主機服務，但可能還在安裝。請稍等再重新檢查。要重新開始，請取消後再連線一次。",
+    }
+    RemovalCutOff {
+        en: "The connection dropped before it finished, and the host service is still there.",
+        zh_hant: "完成前連線就中斷了，主機服務還在主機上。",
+    }
+    LeadsToAnotherHost {
+        en: "This SSH connection now leads to a different host, so Purrdr changed nothing. Fix the connection, or run this on the right host:",
+        zh_hant: "這個 SSH 連線現在連到另一台主機，所以 Purrdr 沒有做任何變更。請修正連線，或在正確的主機上執行：",
+    }
+    HostNotConfirmed {
+        en: "Purrdr couldn't make sure this SSH connection leads to the same host, so it changed nothing. Test the connection, or run this on the host:",
+        zh_hant: "無法確認這個 SSH 連線連到的是同一台主機，所以 Purrdr 沒有做任何變更。請測試連線，或在主機上執行：",
+    }
+    NothingToRemoveThere {
+        en: "There's no installed host service for the user this SSH connection signs in as. Check which user installed it on the host.",
+        zh_hant: "這個 SSH 連線登入的使用者沒有安裝主機服務。請在主機上確認是哪個使用者安裝的。",
+    }
+    HostDoesNotAllowIt {
+        en: "The host doesn't allow this change. Run this on the host:",
+        zh_hant: "主機不允許這項變更。請在主機上執行：",
+    }
+    ServiceBeingRemoved {
+        en: "Removing…",
+        zh_hant: "正在移除…",
+    }
+    ServiceMaybeRemoved {
+        en: "Not sure it was removed",
+        zh_hant: "不確定有沒有移除",
+    }
+    ServiceIsMissing {
+        en: "Not installed",
+        zh_hant: "沒有安裝",
+    }
+    ReinstallToUseIt {
+        en: "The host service isn't on this host any more. Reinstall to use the host again, or remove the host.",
+        zh_hant: "這台主機上已經沒有主機服務。要再使用，請重新安裝；不用了可以移除主機。",
+    }
+    HostHasNoServiceNow {
+        en: "This Host Has No Host Service",
+        zh_hant: "這台主機沒有主機服務",
+    }
+    NotSureAnswerArrived {
+        en: "Purrdr isn't sure your answer got through. Check whether the new device connected, or answer again.",
+        zh_hant: "不確定你的回答有沒有送到。請看新裝置有沒有連上，或再回答一次。",
+    }
+    HerdrUpdateWayUnknown {
+        en: "This host can't tell how herdr was installed, so Purrdr doesn't update it.",
+        zh_hant: "這台主機看不出 herdr 是怎麼安裝的，Purrdr 不代為更新。",
+    }
+    HerdrMayBeUpdatedAgain {
+        en: "The host isn't updating it now, and there's no result from last time. You can update it again.",
+        zh_hant: "主機現在沒有在更新，也沒有上次的結果。可以再更新一次。",
+    }
+    NoServiceThereYet {
+        en: "The Host Service Isn't There Yet",
+        zh_hant: "還沒看到主機服務",
+    }
     NeedsTheHost {
         en: "Connect to the host to see or change {names}.",
         zh_hant: "連上主機後才能查看與更改{names}。",
@@ -1938,6 +3138,22 @@ texts! {
     SshNeedsPasswordHelp {
         en: "SSH couldn't sign in without a password, and Purrdr doesn't use passwords. If your key has a passphrase, unlock it with ssh-add, then try again.",
         zh_hant: "SSH 沒有密碼就登入不了，而 Purrdr 不使用密碼。如果金鑰有密語，請用 ssh-add 解鎖，再試一次。",
+    }
+    TailscaleSignInNeeded {
+        en: "Sign In to Tailscale First",
+        zh_hant: "要先登入 Tailscale",
+    }
+    TailscaleSignInNeededNext {
+        en: "The host uses Tailscale SSH, which asks you to sign in to Tailscale in a browser. Sign in to the host with ssh in a terminal once and open the page it shows. When you've signed in there, try again.",
+        zh_hant: "這台主機使用 Tailscale SSH，要你在瀏覽器登入 Tailscale。請在終端機用 ssh 登入這台主機一次，打開它顯示的網頁。登入完成後，再試一次。",
+    }
+    TailscaleNotAllowed {
+        en: "Tailscale Doesn't Allow SSH to This Host",
+        zh_hant: "Tailscale 不允許用 SSH 連到這台主機",
+    }
+    TailscaleNotAllowedNext {
+        en: "Tailscale doesn't let this account use SSH on this host. Check that you signed in with the right account and that your tailnet's SSH access rules allow it. Then try again.",
+        zh_hant: "Tailscale 不允許這個帳號用 SSH 連到這台主機。請檢查登入的帳號對不對，以及 tailnet 的 SSH 存取規則是否允許。然後再試一次。",
     }
     SshKeyRefusedHelp {
         en: "SSH couldn't sign in with your keys. If your key has a passphrase, unlock it with ssh-add. When ssh signs in from a terminal, try again.",
@@ -3939,15 +5155,23 @@ pub fn what_works_without_the_host(needing: &[Text], language: Language) -> Stri
         .iter()
         .map(|name| name.in_language(language))
         .collect();
-    let (all, space) = match language {
-        Language::English => (in_english(&names), " "),
-        Language::TraditionalChinese => (names.join("、"), ""),
+    let space = match language {
+        Language::English => " ",
+        Language::TraditionalChinese => "",
     };
     if names.is_empty() {
         return works.to_owned();
     }
     let needs = Text::NeedsTheHost.in_language(language);
-    format!("{}{space}{works}", needs.replace("{names}", &all))
+    let needs = needs.replace("{names}", &listed(&names, language));
+    format!("{needs}{space}{works}")
+}
+
+pub fn listed(names: &[&str], language: Language) -> String {
+    match language {
+        Language::English => in_english(names),
+        Language::TraditionalChinese => names.join("、"),
+    }
 }
 
 fn in_english(names: &[&str]) -> String {

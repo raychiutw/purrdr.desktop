@@ -177,7 +177,7 @@ fn buttons(
                 Button::new("update-host-service")
                     .plain(cx)
                     .label(words.asking(Text::UpdateHostService, cx))
-                    .on_click(move |_, _, cx| app::show_host_page(host.clone(), cx)),
+                    .on_click(move |_, _, cx| app::show_host_service(host.clone(), cx)),
             ]
         }
         ForceQuit::Quit { tab_is_open: true } => {

@@ -23,7 +23,7 @@ use crate::parts::{
     notices, paragraph, paw, try_again, warning,
 };
 use crate::system::habits;
-use crate::{app, ask_about_notifications, layout, theme, this_computer};
+use crate::{app, ask_about_notifications, install_host, layout, theme, this_computer};
 
 enum Field {
     Link,
@@ -43,6 +43,7 @@ pub struct AddHost {
     ssh: Option<Entity<AddSsh>>,
     in_front: bool,
     question: FocusHandle,
+    focus: FocusHandle,
 }
 
 impl AddHost {
@@ -52,7 +53,9 @@ impl AddHost {
             cx.notify();
         })
         .detach();
+        cx.on_focus_lost(window, Self::keep_focus).detach();
         let mut this = Self {
+            focus: cx.focus_handle(),
             desktop,
             typing: None,
             address: None,
@@ -62,6 +65,14 @@ impl AddHost {
         };
         this.prepare_field(window, cx);
         this
+    }
+
+    fn keep_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let target = window.focus_lost_restore_target(cx);
+        if let Some(target) = target.filter(|target| self.focus.contains(target, window)) {
+            window.focus(&target, cx);
+            window.defer(cx, |window, _| window.refresh());
+        }
     }
 
     pub fn question(&self) -> &FocusHandle {
@@ -349,6 +360,7 @@ impl Render for AddHost {
                     verification(code, cancel(&words, cx), &words, cx)
                 }
                 AddingHost::SameHost { host, kind } => same_host(state, host, *kind, &words, cx),
+                AddingHost::SettingUp(setup) => install_host::shown(setup, &words, cx),
                 AddingHost::Saving(way) => waiting(Text::SavingHost, *way, &words, cx),
                 AddingHost::Added(_) => self.added(state, &words, cx),
                 AddingHost::MethodAdded(host) => {
@@ -380,6 +392,8 @@ impl Render for AddHost {
         let notices = notices(state, &words, cx);
         v_flex()
             .id("content")
+            .track_focus(&self.focus)
+            .on_any_mouse_down(|_, window, _| window.prevent_default())
             .size_full()
             .overflow_y_scroll()
             .bg(cx.theme().background)

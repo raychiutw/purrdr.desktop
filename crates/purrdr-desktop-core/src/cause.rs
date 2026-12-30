@@ -68,13 +68,21 @@ impl From<Error> for Cause {
             Error::HostNotInstalled => Self::Line(LineTrouble::NotInstalled),
             Error::HostNotRunning => Self::Line(LineTrouble::NotRunning),
             Error::SshNotInstalled => Self::Line(LineTrouble::Ssh(SshTrouble::NotInstalled)),
-            Error::SshUnreachable => Self::Line(LineTrouble::Ssh(SshTrouble::Unreachable)),
+            Error::SshUnreachable | Error::TailscaleOffline => {
+                Self::Line(LineTrouble::Ssh(SshTrouble::Unreachable))
+            }
             Error::SshPasswordRequired => {
                 Self::Line(LineTrouble::Ssh(SshTrouble::PasswordRequired))
             }
             Error::SshKeyRefused => Self::Line(LineTrouble::Ssh(SshTrouble::KeyRefused)),
             Error::SshHostKeyUnknown => Self::Line(LineTrouble::Ssh(SshTrouble::HostKeyUnknown)),
             Error::SshHostKeyChanged => Self::Line(LineTrouble::Ssh(SshTrouble::HostKeyChanged)),
+            Error::TailscaleSignInRequired | Error::TailscaleSignInTimedOut => {
+                Self::Line(LineTrouble::Ssh(SshTrouble::TailscaleSignInNeeded))
+            }
+            Error::TailscaleNotAllowed => {
+                Self::Line(LineTrouble::Ssh(SshTrouble::TailscaleNotAllowed))
+            }
             Error::HostTooOld | Error::VersionUnsupported | Error::HostUpdateRequired => {
                 Self::HostTooOld
             }

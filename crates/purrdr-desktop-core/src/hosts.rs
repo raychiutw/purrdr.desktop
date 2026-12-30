@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Blocked, ConnectionId, ConnectionKind, ConnectionMethod, Connections, HostIcon,
-    HostNotifications, LinkProblem, MethodTrouble, PresentedHostKey, SshTrouble,
+    HostNotifications, HostSetup, LinkProblem, MethodTrouble, PresentedHostKey, SshTrouble,
 };
 
 const LONGEST_NAME: usize = 60;
@@ -149,6 +149,7 @@ pub struct Host {
     pub not_reloaded: Option<NotReloaded>,
     pub tabs_blocked: Option<Blocked>,
     pub workspaces_blocked: Option<Blocked>,
+    pub lets_devices_in: bool,
     pub asks_about_backup: bool,
     pub(crate) backup_declined: bool,
     pub notes: Option<HostNotes>,
@@ -175,6 +176,7 @@ impl Host {
             not_reloaded: None,
             tabs_blocked: None,
             workspaces_blocked: None,
+            lets_devices_in: true,
             asks_about_backup: false,
             backup_declined: false,
             notes: None,
@@ -182,6 +184,11 @@ impl Host {
             instead: None,
             chats_known: false,
         }
+    }
+
+    pub fn lost_its_service(&self) -> bool {
+        self.status == HostStatus::Troubled(HostTrouble::NotInstalled)
+            && self.connections.current().kind == ConnectionKind::Ssh
     }
 
     pub fn using_instead(&self) -> Option<&ConnectionMethod> {
@@ -271,6 +278,7 @@ pub enum AddingHost {
         host: HostId,
         kind: ConnectionKind,
     },
+    SettingUp(HostSetup),
     Saving(AddingWay),
     Added(HostId),
     MethodAdded(HostId),

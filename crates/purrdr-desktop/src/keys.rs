@@ -5,6 +5,7 @@ use crate::commands::COMMANDS;
 use crate::connections_page::ROW;
 use crate::folder_view::CONTEXT as FOLDERS;
 use crate::layout_view::{CONTEXT as LAYOUT, PAGE as LAYOUT_PAGE};
+use crate::new_device_view::CONTEXT as DEVICE_CODE;
 use crate::session_view::CONTEXT as SESSIONS;
 use crate::system::{System, running};
 use crate::terminal_view::CONTEXT as TERMINAL;
@@ -124,12 +125,14 @@ fn system_keys(system: System) -> Vec<KeyBinding> {
         System::Mac => vec![
             KeyBinding::new("cmd-c", CopyText, Some(TERMINAL)),
             KeyBinding::new("cmd-v", PasteText, Some(TERMINAL)),
+            KeyBinding::new("cmd-v", PasteText, Some(DEVICE_CODE)),
             KeyBinding::new("cmd-down", EnterFolder, Some(FOLDERS)),
             KeyBinding::new("cmd-up", LeaveFolder, Some(FOLDERS)),
         ],
         System::Windows | System::Linux => vec![
             KeyBinding::new("ctrl-shift-c", CopyText, Some(TERMINAL)),
             KeyBinding::new("ctrl-shift-v", PasteText, Some(TERMINAL)),
+            KeyBinding::new("ctrl-v", PasteText, Some(DEVICE_CODE)),
             KeyBinding::new("f11", NoAction, Some(TERMINAL)),
             KeyBinding::new("f5", NoAction, Some(TERMINAL)),
             KeyBinding::new("ctrl-r", NoAction, Some(TERMINAL)),

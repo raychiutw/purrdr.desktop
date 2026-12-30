@@ -30,6 +30,7 @@ pub const PAIR: &str = "purrdr pair --computer";
 pub const UPDATE: &str = "purrdr update";
 pub const START: &str = "purrdr install --yes";
 pub const STATUS: &str = "purrdr status";
+pub const UNINSTALL: &str = "purrdr uninstall";
 pub const HTTPS_STATUS: &str = "purrdr https status";
 const DEVICES: &str = "purrdr devices";
 const SHOWS_COPIED: Duration = Duration::from_secs(2);
@@ -48,6 +49,17 @@ impl Words {
 
     pub fn about(&self, text: Text, name: &str) -> String {
         self.get(text).replace("{name}", name)
+    }
+
+    pub fn counted(&self, text: Text, count: impl ToString) -> String {
+        self.get(text).replace("{count}", &count.to_string())
+    }
+}
+
+pub fn device_name<'a>(name: &'a str, words: &Words) -> &'a str {
+    match name {
+        "" => words.get(Text::UnnamedDevice),
+        name => name,
     }
 }
 
@@ -297,13 +309,15 @@ impl RenderOnce for CopyButton {
 
 #[derive(IntoElement)]
 pub struct Command {
-    line: &'static str,
+    line: SharedString,
     copy: CopyButton,
 }
 
 impl Command {
-    pub fn new(id: &'static str, line: &'static str, words: &Words) -> Self {
-        let text = move |_: &App| Some(line.to_owned());
+    pub fn new(id: impl Into<ElementId>, line: impl Into<SharedString>, words: &Words) -> Self {
+        let line = line.into();
+        let copied = line.to_string();
+        let text = move |_: &App| Some(copied.clone());
         Self {
             line,
             copy: CopyButton::new(id, Text::Copy, CopyLook::InCommand, words, text),
@@ -327,7 +341,7 @@ impl RenderOnce for Command {
                 div()
                     .min_w_0()
                     .font_family(cx.theme().mono_font_family.clone())
-                    .child(paragraph(self.line)),
+                    .child(paragraph(&self.line)),
             )
             .child(self.copy)
     }

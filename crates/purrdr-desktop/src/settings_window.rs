@@ -8,11 +8,12 @@ use gpui_kit::{
     AnyElement, App, Axis, Context, Div, Entity, FontWeight, Role, Window, div, relative,
 };
 use purrdr_desktop_core::{
-    Action, AppearanceChoice, Desktop, Language, LanguageChoice, PaletteMode, Reloading,
-    SettingsPage, State, Text, Token,
+    Action, AppearanceChoice, Desktop, Host, HostPart, Language, LanguageChoice, PaletteMode,
+    Reloading, SettingsPage, State, Text, Token,
 };
 
 use crate::controls::tool_group;
+use crate::herdr_page::HERDR;
 use crate::host_page::{self, HostPage};
 use crate::menu::{Choice, Menu, pop_up_button};
 use crate::parts::{
@@ -130,18 +131,26 @@ impl SettingsWindow {
             .left(layout::SETTINGS_SIDEBAR_WIDTH)
             .right(layout::CONTROL_SIZE + layout::TITLE_BAR_END)
             .h(habits(cx).title_bar_height);
+        let part = host_page::part(state);
+        let shown = match part {
+            Some(HostPart::HostService) => words.get(Text::HostService).to_owned(),
+            Some(HostPart::Herdr) => HERDR.to_owned(),
+            Some(HostPart::Agents) => words.get(Text::AgentIntegration).to_owned(),
+            Some(HostPart::Devices) => words.get(Text::PairedDevices).to_owned(),
+            None => host.map(|host| host.name.clone()).unwrap_or_default(),
+        };
         match host {
             Some(host) => title
                 .pl(layout::CARD_INSET)
                 .gap(layout::GAP)
-                .child(back(words, cx))
+                .child(back(host, part, words, cx))
                 .child(
-                    labelled("host-name", Role::Heading, host.name.clone().into())
+                    labelled("host-name", Role::Heading, shown.clone().into())
                         .min_w_0()
                         .truncate()
                         .text_size(layout::BASE_TEXT)
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(host.name.clone()),
+                        .child(shown),
                 )
                 .when(host.reloading == Some(Reloading::TakesLong), |title| {
                     title.child(reloading(words, cx))
@@ -395,16 +404,26 @@ impl Render for SettingsWindow {
     }
 }
 
-fn back(words: &Words, cx: &App) -> impl IntoElement + use<> {
-    let label = words.get(Text::BackToHosts);
+fn back(host: &Host, part: Option<HostPart>, words: &Words, cx: &App) -> impl IntoElement + use<> {
+    let (label, action) = match part {
+        Some(_) => (
+            words.about(Text::BackTo, &host.name),
+            Action::ShowHostPage(host.id.clone()),
+        ),
+        None => (
+            words.get(Text::BackToHosts).to_owned(),
+            Action::LeaveHostPage,
+        ),
+    };
     let icon = if habits(cx).mac_look {
         IconName::ChevronLeft
     } else {
         IconName::ArrowLeft
     };
-    let button = title_bar_button("leave-host", icon, label, cx)
+    let button = title_bar_button("leave-host", icon, "", cx)
+        .accessibility_label(label.clone())
         .tooltip(label)
-        .on_click(|_, _, cx| app::apply_later(Action::LeaveHostPage, cx));
+        .on_click(move |_, _, cx| app::apply_later(action.clone(), cx));
     tool_group([button], cx).occlude()
 }
 

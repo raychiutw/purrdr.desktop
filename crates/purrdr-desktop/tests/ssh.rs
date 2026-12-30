@@ -114,6 +114,16 @@ fn every_failure_has_its_own_explanation(cx: &mut TestAppContext) {
             None,
         ),
         (
+            Error::TailscaleSignInRequired,
+            "Sign In to Tailscale First",
+            None,
+        ),
+        (
+            Error::TailscaleNotAllowed,
+            "Tailscale Doesn't Allow SSH to This Host",
+            None,
+        ),
+        (
             Error::HostNotInstalled,
             "The Host Service Isn't Installed There",
             None,

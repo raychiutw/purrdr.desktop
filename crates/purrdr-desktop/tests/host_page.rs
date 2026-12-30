@@ -233,7 +233,7 @@ fn a_host_that_is_offline_says_since_when_why_and_what_still_works(cx: &mut Test
     assert!(screen.shows(settings, "Can't Connect to This Host"));
     assert!(screen.shows(
         settings,
-        "You can change connections, notifications, the name, and the icon now."
+        "Connect to the host to see or change Host Service, herdr, Agent Integration, and Paired Devices. You can change connections, notifications, the name, and the icon now."
     ));
     let why = "Offline. Make sure the host is on, awake, and online.";
     assert_eq!(screen.times_read(settings, why), 1);

@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use purrdr_relay_client::{
     Chat, Connection, ConnectionStatus, Conversation, ConversationChange, ConversationId,
-    Credentials, Error, RequestChange, SshDestination, SshJoin, Workspace, WorkspaceUpdates,
+    Credentials, Error, NewDeviceChange, RequestChange, SshDestination, SshJoin, Workspace,
+    WorkspaceUpdates,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, WeakSender};
 use tokio::sync::oneshot;
@@ -21,7 +22,6 @@ use crate::editing::{Sameness, has_moved};
 use crate::requests::Abilities;
 use crate::secrets::Asking;
 use crate::services::{Event, Reach, Reporter};
-use crate::ssh::destination_in;
 use crate::{
     ConnectionKind, ConnectionMethod, HostId, HostServiceId, HostTrouble, SshTrouble, Viewer,
 };
@@ -47,6 +47,7 @@ pub(crate) enum News {
     ListedAgain(Result<(), Cause>),
     Conversation(ToFollow, Result<Change, Cause>),
     Request(RequestChange),
+    NewDevices(NewDeviceChange),
 }
 
 #[derive(Clone, Copy)]
@@ -329,14 +330,6 @@ impl From<SshTrouble> for HostTrouble {
     }
 }
 
-impl ConnectionMethod {
-    fn ssh_destination(&self) -> Option<SshDestination> {
-        let address = self.address.as_deref();
-        let address = address.filter(|_| self.kind == ConnectionKind::Ssh);
-        address.and_then(destination_in)
-    }
-}
-
 struct Desk {
     asked: UnboundedReceiver<ToRead>,
     wanted: Vec<ToFollow>,
@@ -424,6 +417,8 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
     let mut requests = connection.requests();
     let mut workspaces = Some(connection.watch_workspaces());
     let mut asks = true;
+    let mut new_devices = connection.new_devices();
+    let mut hears_new_devices = true;
     let mut lost = None;
     let mut unlisted = None;
     let mut listed = false;
@@ -450,6 +445,10 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                         requests = connection.requests();
                         asks = true;
                     }
+                    if !hears_new_devices {
+                        new_devices = connection.new_devices();
+                        hears_new_devices = true;
+                    }
                     workspaces.get_or_insert_with(|| connection.watch_workspaces());
                     let refused = readings.iter_mut().filter(|reading| reading.is_refused);
                     for reading in refused {
@@ -458,7 +457,6 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                 }
                 Some(ConnectionStatus::Reconnecting(error)) => {
                     lost = Some(Cause::from(error));
-                    workspaces = None;
                     tells_at = tells_at.or_else(|| Some(Instant::now() + PATIENCE));
                 }
                 Some(ConnectionStatus::Ended(error)) => return Cause::from(error).into(),
@@ -487,6 +485,11 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                 Some(Ok(change)) => teller.tell(News::Request(change)),
                 Some(Err(error)) => asks = may_ask_again(error.into()),
                 None => asks = false,
+            },
+            change = new_devices.next(), if hears_new_devices => match change {
+                Some(Ok(change)) => teller.tell(News::NewDevices(change)),
+                Some(Err(error)) => hears_new_devices = may_ask_again(error.into()),
+                None => hears_new_devices = false,
             },
             Some(asked) = desk.asked.recv() => match asked {
                 ToRead::ListAgain => {

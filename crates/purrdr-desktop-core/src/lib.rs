@@ -1,5 +1,6 @@
 mod absences;
 mod adding;
+mod agents_upkeep;
 mod allowance;
 mod away;
 mod backup;
@@ -12,13 +13,17 @@ mod connection_test;
 mod connections;
 mod conversation;
 mod desktop;
+mod devices_upkeep;
 mod editing;
 mod folder_picker;
 mod force_quit;
 mod github;
+mod herdr_update;
+mod herdr_upkeep;
 mod highlight;
 mod host_book;
 mod host_icon;
+mod host_setup;
 mod hosts;
 mod language;
 mod launch_choices;
@@ -28,6 +33,7 @@ mod message;
 mod message_start;
 mod mode_check;
 mod new_chat;
+mod new_devices;
 mod new_version;
 mod notes;
 mod notifications;
@@ -41,6 +47,7 @@ mod request_card;
 mod requests;
 mod runner;
 mod secrets;
+mod service_upkeep;
 mod services;
 mod settings;
 mod settings_file;
@@ -57,14 +64,20 @@ mod text;
 mod this_computer;
 mod typed;
 mod unread;
+mod upkeep;
 mod watch;
 mod window;
 mod worktrees;
 
 pub use purrdr_relay_client::{
-    AgentKind, LaunchEffort, LaunchModel, PaneId, PermissionMode, TerminalSize, WorkspaceId,
+    ActivationItem, ActivationItemKind, ActivationItemState, ActivationProblem, AgentKind,
+    DeviceTransport, HerdrByCommand, HerdrSetupFailure, HerdrSetupPhase, HerdrUpdateFailure,
+    HerdrUpdateProgress, HerdrVersions, HostChange, HostServiceStatus, LastConnected, LastUpdate,
+    LaunchEffort, LaunchModel, NewestHerdr, PairedDevice, PaneId, PermissionMode, TerminalSize,
+    UpdateChannel, WorkspaceId,
 };
 
+pub use agents_upkeep::{AgentNote, AgentOnHost, AgentsUpkeep};
 pub use away::Away;
 pub use backup::{MethodTrouble, Pause};
 pub use chat_view::{ChatView, ChatWindow, ViewAct, Viewer, WindowEnd};
@@ -74,13 +87,19 @@ pub use connection_test::{ConnectionTest, Finding, LinkPart, NextStep, PartStatu
 pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, Removal};
 pub use conversation::{Conversation, ConversationPhase, Place};
 pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State, TabTerminal};
+pub use devices_upkeep::{ClearedDevices, DevicesUpkeep, is_connected};
 pub use editing::{
     ConnectionDraft, ConnectionFields, EditingConnection, EditingStep, WhyNotChanged,
 };
 pub use folder_picker::{FolderChoice, FolderName, FolderPicker, FolderTrouble};
 pub use force_quit::{ForceQuit, NotForced};
 pub use github::{GitHub, GitHubAnswer, GitHubUnreachable};
+pub use herdr_update::{HerdrUpdate, HerdrUpdateNews};
+pub use herdr_upkeep::{HerdrNeed, HerdrOnHost, HerdrStanding, HerdrUpkeep};
 pub use host_icon::HostIcon;
+pub use host_setup::{
+    HostSetup, InstallStep, ServiceRemoval, SetupNext, SetupStopped, SetupTrouble,
+};
 pub use hosts::{
     AddingHost, AddingWay, Host, HostId, HostNotes, HostServiceId, HostStatus, HostTrouble,
     LeftOnHost, NotReloaded, PairingFailure, Reloading, VerificationCode, is_host_name,
@@ -94,6 +113,9 @@ pub use message::{
 pub use new_chat::{
     AgentChoice, Barrier, FolderAct, HostChoice, NewChat, NewChatAct, NewChatStage, NotStarted,
     Runs, SessionAct, TabPlace, WorkspaceChoice,
+};
+pub use new_devices::{
+    AnswerTrouble, CODE_LENGTH, NewDevice, NewDeviceKey, NewDeviceOver, NewDeviceStep,
 };
 pub use new_version::{CheckFailure, NewVersion, VersionCheck};
 pub use notes::{ChatNote, NoteAct, NoteNumber, NoteTrouble};
@@ -116,6 +138,7 @@ pub use request_card::{
     RequestKey, RequestNotice, Verdict, Withheld, is_too_long,
 };
 pub use secrets::{SecretStore, SecretStoreFailed};
+pub use service_upkeep::{Interrupted, ServiceUpdate, ServiceUpkeep, UpdateStep};
 pub use services::{Services, Update, Updates};
 pub use settings::{AppearanceChoice, SettingsPage, SettingsTrouble};
 pub use ssh::{PresentedHostKey, SshTrouble};
@@ -130,8 +153,9 @@ pub use terminal_preedit::{Preedit, PreeditCell, PreeditLayout};
 pub use terminal_screen::{
     Cursor, CursorShape, ScreenPoint, ScreenRun, SelectionUnit, TerminalScreen,
 };
-pub use text::{Text, what_works_without_the_host};
+pub use text::{Text, listed, what_works_without_the_host};
 pub use this_computer::ThisComputer;
 pub use typed::Typed;
+pub use upkeep::{HostPart, HostUpkeep, Reading, SettingChange, UpkeepAct, UpkeepTrouble};
 pub use window::{Area, Columns, Display, Panes, WindowPlacement};
 pub use worktrees::{NewWorktree, WorktreeAct, WorktreeStage, WorktreeTrouble};

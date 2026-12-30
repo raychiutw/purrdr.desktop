@@ -41,12 +41,12 @@ fn this_computer_is_added_with_the_keyboard(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_computer_without_the_host_service_only_offers_the_link(cx: &mut TestAppContext) {
+fn a_computer_without_the_host_service_cannot_be_joined(cx: &mut TestAppContext) {
     let mut screen = Screen::open(cx);
     let main = screen.main;
     screen.press(ADD_HOST);
     assert!(screen.shows(main, "purrdr pair --computer"));
-    assert!(!screen.shows(main, "This Computer"));
+    assert!(!screen.has(main, "join-this-computer"));
 }
 
 #[gpui_kit::test]

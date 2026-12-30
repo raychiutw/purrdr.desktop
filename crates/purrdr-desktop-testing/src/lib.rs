@@ -5,11 +5,14 @@ mod direct;
 mod github;
 mod host;
 mod https;
+mod new_devices;
 mod notes;
 mod requests;
 mod secrets;
+mod service_setup;
 mod ssh;
 mod terminal;
+mod upkeep;
 mod workspaces;
 
 pub use agent::FakeAgent;
@@ -19,6 +22,7 @@ pub use direct::HostHere;
 pub use github::{FakeGitHub, FakeRelease};
 pub use host::{APP_KEY, FakeChat, FakeHost, Herdr, PAIRING_KEY, Relay, Reply, TOKEN};
 pub use https::Certificate;
+pub use new_devices::FakeNewDevices;
 pub use notes::FakeNotes;
 pub use purrdr_relay_client::test_support::DialError;
 pub use purrdr_relay_client::{Error, ThisComputer};
@@ -27,8 +31,10 @@ pub use requests::{
     FakeReply, FakeRequests, REQUEST_FEATURES, approval, questions, screen_approval,
 };
 pub use secrets::MemorySecrets;
+pub use service_setup::{Installing, Removing, ServiceSetup};
 pub use ssh::{HostKey, HostsOverSsh};
 pub use terminal::FakeTerminal;
+pub use upkeep::FakeUpkeep;
 pub use workspaces::{
     FakeSession, claude_offers, git_refused, herdr_error, may_have_reached_herdr,
 };

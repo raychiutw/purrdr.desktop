@@ -179,6 +179,16 @@ fn what_stops_ssh_is_told_apart() {
         ),
         (Error::SshKeyRefused, Some(SignIn), Text::HostRefusesSignIn),
         (
+            Error::TailscaleSignInRequired,
+            Some(SignIn),
+            Text::TailscaleSignInNeeded,
+        ),
+        (
+            Error::TailscaleNotAllowed,
+            Some(SignIn),
+            Text::TailscaleNotAllowed,
+        ),
+        (
             Error::HostNotInstalled,
             Some(HostPurrdr),
             Text::NoHostService,

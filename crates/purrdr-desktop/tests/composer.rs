@@ -472,12 +472,12 @@ fn the_offer_to_force_quit_can_be_closed_with_the_keyboard(cx: &mut TestAppConte
     assert!(!screen.has(main, "force-quit"));
 }
 
-fn told_after(
-    cx: &mut TestAppContext,
+fn told_after<'a>(
+    cx: &'a mut TestAppContext,
     happens: impl FnOnce(&FakeHost),
     confirms: bool,
     told: &str,
-) {
+) -> Screen<'a> {
     let (mut screen, host) = keeps_working(cx);
     let main = screen.main;
     if confirms {
@@ -494,6 +494,7 @@ fn told_after(
     screen.settle();
     assert!(shows(&mut screen, told), "{told}");
     assert!(!screen.has(main, "force-quit-agent"), "{told}");
+    screen
 }
 
 #[gpui_kit::test]
@@ -526,5 +527,10 @@ fn a_computer_that_can_only_watch_can_not_force_quit(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_host_that_is_too_old_leads_to_its_page(cx: &mut TestAppContext) {
     let told = "Claude Code Didn't Stop. Update the host service to force quit from here.";
-    told_after(cx, |host| host.is_version("0.6.9"), false, told);
+    let mut screen = told_after(cx, |host| host.is_version("0.6.9"), false, told);
+    let main = screen.main;
+    screen.click(main, "update-host-service");
+    let settings = screen.other_window().expect("設定視窗已開啟");
+    let page = screen.find(settings, "host-name");
+    assert_eq!(page.label(), Some("Host Service"));
 }

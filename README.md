@@ -7,7 +7,7 @@
 - 打開終端機操作主機。
 - Agent 需要你時通知你,關閉視窗後也收得到。
 
-安裝 Purrdr 的電腦不需要另外裝別的東西;主機要先裝好 [purrdr.host](https://github.com/raychiutw/purrdr.host) 0.30.0 以上,直接連線需要更新的版本。各版本做得到與做不到的事寫在 [CHANGELOG.md](CHANGELOG.md)。
+安裝 Purrdr 的電腦不需要另外裝別的東西;主機要有 [purrdr.host](https://github.com/raychiutw/purrdr.host) 0.30.0 以上,用 SSH 連的主機可以由 Purrdr 代為安裝;直接連線需要更新的版本。各版本做得到與做不到的事寫在 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 連到主機的方式
 
@@ -17,7 +17,7 @@
 |---|---|---|
 | 這台電腦 | 主機就是安裝 Purrdr 的這台電腦 | 主機服務正在執行 |
 | HTTPS | 這台電腦連得到主機,例如在同一個網路 | 開啟 HTTPS 位址 |
-| SSH | 平常就用 `ssh` 和金鑰登入主機,不必輸入密碼 | 登入的使用者裝了主機服務 |
+| SSH | 平常就用 `ssh` 和金鑰登入主機,不必輸入密碼 | 不必先裝主機服務,Purrdr 會先問再代為安裝 |
 | 中繼服務 | 兩邊不在同一個網路,也沒有別的方法連到 | 設定中繼服務 |
 
 打開 Purrdr 按「新增主機」,照畫面做。HTTPS 與中繼要在主機執行 `purrdr pair --computer`;主機說不認得這個指令時,先執行 `purrdr update`。
@@ -28,6 +28,7 @@
 - 關閉視窗後 Purrdr 繼續執行。圖示在 Mac 的選單列、Windows 與 Linux 的系統匣;Windows 可能把它收在工作列的「^」裡。
 - 要完全關閉,按圖示選「結束 Purrdr」。結束後就收不到通知。
 - 有些 Linux 桌面沒有系統匣,關閉視窗就會結束。想繼續收到通知,請把視窗縮到最小。使用 GNOME 時,可以安裝 AppIndicator 擴充功能來加上系統匣。
+- 有新裝置想加入你的主機時也會通知。點通知,再輸入新裝置上的驗證碼就能允許。
 - 收不到通知時,打開「設定 > 通知」看說明,再到系統設定確認已允許 Purrdr 通知。
 
 ## 系統需求

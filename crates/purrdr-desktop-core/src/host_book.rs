@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use purrdr_relay_client as relay;
-use relay::{Connection, ConversationId, RequestChange};
+use relay::{Connection, ConversationId, NewDeviceChange, RequestChange};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::time::Instant;
 
@@ -131,6 +131,7 @@ pub(crate) enum Heard {
     Workspaces,
     Conversation(Viewer, ConversationId, Result<Change, Cause>),
     Request(RequestChange),
+    NewDevices(NewDeviceChange),
 }
 
 impl Hosts {
@@ -311,6 +312,12 @@ impl Hosts {
     ) {
         if let Some(host) = self.host_mut(host) {
             change(&mut host.notifications);
+        }
+    }
+
+    pub fn starts_over(&mut self, id: &HostId) {
+        if let Some(host) = self.host_mut(id) {
+            host.service = None;
         }
     }
 
@@ -606,6 +613,7 @@ impl Hosts {
                 return is_wanted.then_some(Heard::Conversation(viewer, id, change));
             }
             News::Request(change) => return Some(Heard::Request(change)),
+            News::NewDevices(change) => return Some(Heard::NewDevices(change)),
             News::ListedAgain(result) => {
                 match (host.reload.take(), result) {
                     (_, Ok(())) => host.was_read(at),
@@ -747,6 +755,32 @@ impl Hosts {
         let watching = self.host(id).and_then(Kept::watching);
         let ready = watching.ok_or(Blocked::Offline)?.link.ready()?;
         ready.upgrade().ok_or(Blocked::Offline)
+    }
+
+    pub fn reached(&self, id: &HostId) -> Option<Arc<Connection>> {
+        let host = self.host(id).filter(|host| host.is_reached())?;
+        host.watching()?.link.connection()?.upgrade()
+    }
+
+    pub fn service(&self, id: &HostId) -> Option<HostServiceId> {
+        self.host(id)?.service.clone()
+    }
+
+    pub fn may_tend(&self, id: &HostId) -> Result<Arc<Connection>, Blocked> {
+        let connection = self.reached(id).ok_or(Blocked::Offline)?;
+        if self.is_read_only(id) {
+            return Err(Blocked::ReadOnly);
+        }
+        Ok(connection)
+    }
+
+    pub fn list_if_refused(&self, id: &HostId) {
+        if let Some(host) = self.host(id)
+            && let Some(watching) = host.watching()
+            && matches!(watching.link, Link::Refused(..))
+        {
+            host.ask(ToRead::ListAgain);
+        }
     }
 
     pub fn status_of(&self, id: &HostId) -> Option<HostStatus> {
@@ -976,6 +1010,7 @@ impl Kept {
             workspaces_blocked: self
                 .blocked(|abilities| abilities.changes_workspaces)
                 .or(self.workspaces.is_none().then_some(Blocked::ChatClosed)),
+            lets_devices_in: self.abilities.is_none_or(|it| it.lets_devices_in),
             instead: self.instead().cloned(),
             chats_known: self.chats.is_some(),
         }
