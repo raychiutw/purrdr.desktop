@@ -1482,6 +1482,7 @@ impl Desktop {
             }
             ViewAct::ToggleSteps(steps) => view.conversation.toggle_steps(&steps),
             ViewAct::ReloadConversation => self.reload_conversation(viewer),
+            ViewAct::OpenWork(_) | ViewAct::OpenOutput(_) | ViewAct::InPage(_) => {}
             ViewAct::ToggleAway => view.conversation.toggle_away(),
             ViewAct::ShowTerminal => self.switch_to_terminal(viewer, true),
             ViewAct::ShowConversation => self.switch_to_terminal(viewer, false),

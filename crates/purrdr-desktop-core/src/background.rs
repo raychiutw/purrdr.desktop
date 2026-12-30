@@ -29,6 +29,7 @@ pub struct BackgroundAgent {
     pub call: Option<String>,
     pub since: Option<Timestamp>,
     pub run: AgentRun,
+    pub is_workflow: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -367,6 +368,7 @@ impl Seen {
                     call: handed.map(|handed| handed.work.call.clone()),
                     since: handed.and_then(|handed| handed.since),
                     run: run(agent.task.as_ref()),
+                    is_workflow: false,
                 }
             });
             return agents.collect();
@@ -382,6 +384,7 @@ impl Seen {
                 call: Some(work.call.clone()),
                 since: handed.since,
                 run: run(None),
+                is_workflow: false,
             }
         });
         agents.collect()

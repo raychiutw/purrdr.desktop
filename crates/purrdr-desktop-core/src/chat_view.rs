@@ -1,9 +1,10 @@
 use jiff::Timestamp;
 
+use crate::pages::Pages;
 use crate::{
     BackgroundWork, Chat, ChatKey, ChatNote, ChatTerminal, Composer, Conversation, HostId,
-    LookElsewhere, Place, RequestCard, RequestNotice, RowId, TerminalSize, TerminalStatus,
-    WindowPlacement,
+    LookElsewhere, Page, PageAct, Place, RequestCard, RequestNotice, RowId, TerminalSize,
+    TerminalStatus, WindowPlacement,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -33,6 +34,9 @@ pub enum ViewAct {
     OpenTerminalAgain,
     TakeOverTerminal,
     DismissRequestNotices,
+    OpenWork(String),
+    OpenOutput(RowId),
+    InPage(PageAct),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -47,6 +51,8 @@ pub struct ChatView {
     pub note: Option<ChatNote>,
     pub background: BackgroundWork,
     pub working_since: Option<Timestamp>,
+    pub host_reads_outputs: bool,
+    pub(crate) pages: Pages,
     pub(crate) selected: Option<ChatKey>,
     pub(crate) listed_as: Option<ChatKey>,
     pub(crate) closed: Option<Chat>,
@@ -60,6 +66,10 @@ impl ChatView {
             conversation: Conversation::of(None, place),
             ..Self::default()
         }
+    }
+
+    pub fn page(&self) -> Option<&Page> {
+        self.pages.front()
     }
 
     pub(crate) fn shows(&self, chat: &ChatKey) -> bool {

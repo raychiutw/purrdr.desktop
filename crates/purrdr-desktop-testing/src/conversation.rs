@@ -73,6 +73,10 @@ impl Conversations {
         written.messages = messages.into_iter().collect();
     }
 
+    pub fn has(&self, conversation: &str) -> bool {
+        self.written.contains_key(conversation)
+    }
+
     pub fn open(&self, asked: &Value) -> (Value, Option<Reading>) {
         let conversation = asked["path"].as_str().unwrap_or_default();
         let Some(written) = self.written.get(conversation) else {

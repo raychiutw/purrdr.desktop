@@ -29,7 +29,8 @@ use crate::https::Doors;
 use crate::ssh::HostsOverSsh;
 use crate::workspaces::{Built, HOME, agents, said_beside};
 use crate::{
-    FakeAgent, FakeChanges, FakeNewDevices, FakeNotes, FakeRequests, FakeTerminal, FakeUpkeep,
+    FakeAgent, FakeChanges, FakeNewDevices, FakeNotes, FakePages, FakeRequests, FakeTerminal,
+    FakeUpkeep,
 };
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
@@ -186,6 +187,7 @@ struct Shared {
     agent: FakeAgent,
     notes: FakeNotes,
     changes: FakeChanges,
+    pages: FakePages,
     upkeep: FakeUpkeep,
     new_devices: FakeNewDevices,
 }
@@ -280,6 +282,7 @@ impl FakeHost {
             agent: FakeAgent::default(),
             notes: FakeNotes::default(),
             changes: FakeChanges::default(),
+            pages: FakePages::default(),
             upkeep: FakeUpkeep::default(),
             new_devices: FakeNewDevices::default(),
         }))
@@ -295,6 +298,10 @@ impl FakeHost {
 
     pub fn notes(&self) -> &FakeNotes {
         &self.0.notes
+    }
+
+    pub fn pages(&self) -> &FakePages {
+        &self.0.pages
     }
 
     pub fn changes(&self) -> &FakeChanges {
@@ -389,6 +396,17 @@ impl FakeHost {
 
     pub fn writes(&self, tab: &str, messages: impl IntoIterator<Item = FakeMessage>) {
         let conversation = conversation(tab);
+        self.records().conversations.write(&conversation, messages);
+        self.0.changed.send_replace(());
+    }
+
+    pub fn writes_agent(
+        &self,
+        tab: &str,
+        call: &str,
+        messages: impl IntoIterator<Item = FakeMessage>,
+    ) {
+        let conversation = agent_conversation(&json!(conversation(tab)), &json!(call));
         self.records().conversations.write(&conversation, messages);
         self.0.changed.send_replace(());
     }
@@ -761,6 +779,7 @@ impl FakeHost {
         let answers = answers.or_else(|| self.agent().answer(asked));
         let answers = answers.or_else(|| self.notes().answer(asked));
         let answers = answers.or_else(|| self.changes().answer(asked));
+        let answers = answers.or_else(|| self.pages().answer(asked));
         let answers = answers.or_else(|| self.new_devices().answer(asked));
         let answers = answers.or_else(|| self.keeps_up(asked));
         let answers = answers.or_else(|| self.builds(asked));
@@ -782,6 +801,7 @@ impl FakeHost {
             features.push("agent_stop");
         }
         features.extend(self.agent().feature());
+        features.extend(self.pages().features());
         let mut answer = match asked["type"].as_str().unwrap_or_default() {
             "conversation.open" => {
                 records.times_read += 1;
@@ -817,6 +837,14 @@ impl FakeHost {
             "transcript.locate" => json!({
                 "type": "transcript.locate.result", "path": asked["session"]["value"], "size": 1,
             }),
+            "conversation.subagent" => {
+                let path = agent_conversation(&asked["path"], &asked["call_id"]);
+                let is_known = records.conversations.has(&path);
+                json!({
+                    "type": "conversation.subagent.result", "checksum": path,
+                    "subagent_path": is_known.then_some(path),
+                })
+            }
             "conversation.previews" => {
                 let entries = asked["entries"].as_array().into_iter().flatten();
                 let previews: Vec<Value> = entries
@@ -840,6 +868,11 @@ async fn is_replaced(newest: &mut watch::Receiver<usize>, mine: Option<usize>) {
 
 pub(crate) fn conversation(tab: &str) -> String {
     format!("{tab}-conversation")
+}
+
+fn agent_conversation(path: &Value, call: &Value) -> String {
+    let [path, call] = [path, call].map(|part| part.as_str().unwrap_or_default());
+    format!("{path}/{call}")
 }
 
 fn preview(records: &Records, entry: &Value) -> Option<Value> {

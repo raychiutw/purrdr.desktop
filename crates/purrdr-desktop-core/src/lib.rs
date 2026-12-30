@@ -42,6 +42,7 @@ mod notes;
 mod notifications;
 mod only_one;
 mod outbox;
+mod pages;
 mod pairing_link;
 mod palette;
 mod pane_layout;
@@ -77,7 +78,8 @@ pub use purrdr_relay_client::{
     DeviceTransport, HerdrByCommand, HerdrSetupFailure, HerdrSetupPhase, HerdrUpdateFailure,
     HerdrUpdateProgress, HerdrVersions, HostChange, HostServiceStatus, LastConnected, LastUpdate,
     LaunchEffort, LaunchModel, NewestHerdr, PairedDevice, PaneId, PermissionMode, TaskId,
-    TerminalSize, UpdateChannel, WorkspaceId,
+    TerminalSize, UpdateChannel, Workflow, WorkflowAgent, WorkflowAgentState, WorkflowPhase,
+    WorkspaceId,
 };
 
 pub use agents_upkeep::{AgentNote, AgentOnHost, AgentsUpkeep};
@@ -134,6 +136,9 @@ pub use notifications::{
 pub use only_one::{AlreadyOpen, OnlyOne, OpenedAgain};
 pub use outbox::{
     Blocked, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus, StopTold, Stopping,
+};
+pub use pages::{
+    AgentPage, OutputPage, OutputShown, Page, PageAct, Work, WorkState, WorkflowPage, WorkflowShown,
 };
 pub use pairing_link::{LinkProblem, PairingLink};
 pub use palette::{Color, Palette, PaletteMode, Token};

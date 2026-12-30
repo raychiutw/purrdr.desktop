@@ -8,6 +8,7 @@ mod host;
 mod https;
 mod new_devices;
 mod notes;
+mod pages;
 mod requests;
 mod secrets;
 mod service_setup;
@@ -26,6 +27,7 @@ pub use host::{APP_KEY, FakeChat, FakeHost, Herdr, PAIRING_KEY, Relay, Reply, TO
 pub use https::Certificate;
 pub use new_devices::FakeNewDevices;
 pub use notes::FakeNotes;
+pub use pages::FakePages;
 pub use purrdr_relay_client::test_support::DialError;
 pub use purrdr_relay_client::{Error, ThisComputer};
 pub use purrdr_relay_wire::pairing_wire::FailureReason;

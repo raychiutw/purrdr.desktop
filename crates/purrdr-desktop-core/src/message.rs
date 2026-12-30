@@ -167,6 +167,10 @@ impl ToolStep {
         }
     }
 
+    pub fn id(&self) -> &RowId {
+        &self.asked.id
+    }
+
     pub fn input(&self) -> &str {
         &self.asked.input
     }
