@@ -18,6 +18,7 @@ use crate::main_window::switch;
 use crate::parts::{
     Words, chat_place, heading, labelled, note, over_the_top, takes_long, title_bar,
 };
+use crate::secret_check_view::SecretCheckView;
 use crate::system::habits;
 use crate::tab_change_view::TabChangeView;
 use crate::terminal_view::TerminalView;
@@ -32,6 +33,7 @@ pub struct ChatWindowView {
     terminal: Entity<TerminalView>,
     in_terminal: bool,
     _tab_change: Entity<TabChangeView>,
+    _secret_check: Entity<SecretCheckView>,
 }
 
 impl ChatWindowView {
@@ -47,6 +49,8 @@ impl ChatWindowView {
         let terminal = cx.new(|cx| TerminalView::new(desktop.clone(), viewer.clone(), window, cx));
         let tab_change =
             cx.new(|cx| TabChangeView::new(desktop.clone(), viewer.clone(), window, cx));
+        let secret_check =
+            cx.new(|cx| SecretCheckView::new(desktop.clone(), viewer.clone(), window, cx));
         cx.observe_in(&desktop, window, |this, _, window, cx| {
             this.changed(window, cx);
         })
@@ -81,6 +85,7 @@ impl ChatWindowView {
             terminal,
             in_terminal: false,
             _tab_change: tab_change,
+            _secret_check: secret_check,
         };
         this.changed(window, cx);
         cx.defer_in(window, |this, window, cx| {

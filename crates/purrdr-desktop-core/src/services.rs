@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
@@ -10,8 +10,10 @@ use tokio::sync::{Mutex as Turn, OwnedMutexGuard, mpsc};
 use tokio::task::spawn_blocking;
 use tokio::time::Instant;
 
+use crate::Viewer;
 use crate::absences::ToCount;
 use crate::adding::{Attempt, Progress};
+use crate::attachments::Read;
 use crate::chat_view::Reloads;
 use crate::chats::ChatKey;
 use crate::connection_test::TestNews;
@@ -22,6 +24,7 @@ use crate::host_setup::SetupStopped;
 use crate::hosts::HostId;
 use crate::new_devices::NewDeviceWait;
 use crate::new_version::{Build, CheckFailure, NewVersion, ToCheck};
+use crate::offline::Shelved;
 use crate::reminders::ToRemind;
 use crate::requests::RequestNews;
 use crate::runner::Done;
@@ -173,8 +176,17 @@ pub(crate) enum Event {
     Request(RequestNews),
     AbsenceCounted(ToCount),
     WaitCounted(ToRemind),
+    Offline(Shelved),
+    KeepsOfflineNow,
+    LogExported(PathBuf, bool),
+    CaughtUpWasTold(Viewer, u64),
     MessageIsLate(u64),
     NewChatWaited(u64),
+    SettingsWaited(u64),
+    CommandsWaited(u64),
+    FilesRead(ChatKey, Vec<Read>),
+    UploadWentOn(ChatKey, u64, u64),
+    SecondPassed,
     LookAgain,
     ReloadTakesLong(Reloads, u64),
     WaitedToStop(ChatKey, u64),

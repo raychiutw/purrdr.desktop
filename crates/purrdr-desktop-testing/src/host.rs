@@ -677,7 +677,13 @@ impl FakeHost {
                         let kind = asked["type"].as_str().unwrap_or_default().to_owned();
                         *self.records().asked.entry(kind).or_default() += 1;
                         if asked["type"] == "events.subscribe" {
-                            streams.push(asked["stream_id"].clone());
+                            streams.push((asked["stream_id"].clone(), None));
+                            let named = asked["subscriptions"].as_array().into_iter().flatten();
+                            let named = named.filter(|_| self.agent().reads_screens());
+                            let panes = named.filter_map(|named| named["pane_id"].as_str());
+                            streams.extend(
+                                panes.map(|pane| (asked["stream_id"].clone(), Some(pane.to_owned()))),
+                            );
                         }
                         readings.retain(|reading| {
                             asked["type"] != "conversation.close" || !reading.is_closed_by(&asked)
@@ -719,10 +725,16 @@ impl FakeHost {
                         .flat_map(|asked| self.answers_to(asked, token, &mut readings))
                         .collect();
                     let conversations = &self.records().conversations;
-                    let events = streams.iter().map(|stream| json!({
-                        "type": "events.event", "stream_id": stream,
-                        "event": "pane_agent_status_changed", "data": "{}",
-                    }));
+                    let events = streams.iter().map(|(stream, pane)| {
+                        let mut event = json!({
+                            "type": "events.event", "stream_id": stream,
+                            "event": "pane_agent_status_changed", "data": "{}",
+                        });
+                        if let Some(pane) = pane {
+                            event["pane_id"] = pane.as_str().into();
+                        }
+                        event
+                    });
                     let read = readings.iter_mut();
                     let news = read.filter_map(|reading| conversations.news(reading));
                     late.into_iter().chain(events).chain(news).collect()
@@ -782,6 +794,9 @@ impl FakeHost {
         features.extend(self.notes().feature());
         if self.agent().can_stop() {
             features.push("agent_stop");
+        }
+        if self.agent().reads_screens() {
+            features.push("pane_screen_state");
         }
         let mut answer = match asked["type"].as_str().unwrap_or_default() {
             "conversation.open" => {

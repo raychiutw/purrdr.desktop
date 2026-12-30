@@ -1,6 +1,10 @@
+use std::sync::Arc;
+use std::time::Duration;
+
 use crate::{
-    Chat, ChatKey, ChatNote, ChatTerminal, Composer, Conversation, HostId, LookElsewhere, Place,
-    RequestCard, RequestNotice, RowId, TerminalSize, TerminalStatus, WindowPlacement,
+    AgentSettings, Chat, ChatKey, ChatNote, ChatTerminal, Composer, Conversation, HostId,
+    LookElsewhere, Place, QuotaToUse, RequestCard, RequestNotice, RowId, SecretFinding,
+    TerminalSize, TerminalStatus, WindowPlacement,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -42,6 +46,10 @@ pub struct ChatView {
     pub request_notices: Vec<RequestNotice>,
     pub look_elsewhere: Option<LookElsewhere>,
     pub note: Option<ChatNote>,
+    pub findings: Option<Arc<[SecretFinding]>>,
+    pub quota_to_use: Option<QuotaToUse>,
+    pub agent_settings: AgentSettings,
+    pub host_command_runs_for: Option<Duration>,
     pub(crate) selected: Option<ChatKey>,
     pub(crate) listed_as: Option<ChatKey>,
     pub(crate) closed: Option<Chat>,

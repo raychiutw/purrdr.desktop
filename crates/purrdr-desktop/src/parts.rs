@@ -54,6 +54,13 @@ impl Words {
     pub fn counted(&self, text: Text, count: impl ToString) -> String {
         self.get(text).replace("{count}", &count.to_string())
     }
+
+    pub fn one_after_another(&self, first: &str, next: &str) -> String {
+        match self.0 {
+            Language::English => format!("{first} {next}"),
+            Language::TraditionalChinese => format!("{first}{next}"),
+        }
+    }
 }
 
 pub fn device_name<'a>(name: &'a str, words: &Words) -> &'a str {

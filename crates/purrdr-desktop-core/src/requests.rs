@@ -7,7 +7,7 @@ use relay::{AnswerOutcome, Capability, ChatId, CloseReason, Connection, RequestI
 use crate::cause::{Cause, HerdrTrouble, Refusal};
 use crate::request_card::{
     Asked, Draft, Hindrance, LookElsewhere, Note, Problem, RequestAct, RequestCard, RequestKey,
-    RequestNotice,
+    RequestNotice, is_too_long,
 };
 use crate::{Blocked, HostId, Viewer};
 
@@ -42,6 +42,10 @@ pub(crate) struct Abilities {
     explains: bool,
     reads_screens: bool,
     pub changes_tabs: bool,
+    pub switches_settings: bool,
+    pub switches_while_working: bool,
+    pub has_ultracode: bool,
+    pub takes_files: bool,
     pub changes_workspaces: bool,
     pub force_quits: bool,
     pub notes: bool,
@@ -60,6 +64,10 @@ impl Abilities {
             changes_tabs: connection.supports(Capability::RenameTab)
                 && connection.supports(Capability::CloseTab)
                 && connection.supports(Capability::Workspaces),
+            switches_settings: connection.supports(Capability::SwitchControls),
+            switches_while_working: connection.supports(Capability::SwitchWhileWorking),
+            takes_files: connection.supports(Capability::Attachments),
+            has_ultracode: connection.supports(Capability::Ultracode),
             changes_workspaces: connection.supports(Capability::ChangeWorkspaces)
                 && connection.supports(Capability::Workspaces),
             force_quits: connection.supports(Capability::ForceStop),
@@ -416,6 +424,28 @@ impl Requests {
             id: pending.request.id.clone(),
             answer,
         })
+    }
+
+    pub fn texts_to_send(&self, key: RequestKey, act: &RequestAct) -> Vec<String> {
+        let mut waiting = self.pending.iter();
+        let Some(pending) = waiting.find(|pending| pending.key == key) else {
+            return Vec::new();
+        };
+        if !matches!(pending.phase, Phase::Open) {
+            return Vec::new();
+        }
+        let draft = &pending.draft;
+        match act {
+            RequestAct::SendNote => {
+                let note = draft.note.iter().filter(|note| !is_too_long(&note.text));
+                note.map(|note| note.text.clone()).collect()
+            }
+            RequestAct::SendAnswers if pending.asked.replies(draft).is_some() => {
+                let answers = draft.answers.iter();
+                answers.map(|answer| answer.text.clone()).collect()
+            }
+            _ => Vec::new(),
+        }
     }
 
     pub fn heard(&mut self, news: RequestNews) {

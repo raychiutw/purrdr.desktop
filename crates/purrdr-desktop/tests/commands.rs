@@ -28,6 +28,7 @@ const NO_CHATS: Chats = Chats {
     can_open_window: false,
     can_show_layout: false,
     can_branch: false,
+    can_attach: false,
 };
 
 const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
@@ -43,6 +44,7 @@ const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
     can_open_window: true,
     can_show_layout: true,
     can_branch: true,
+    can_attach: false,
 };
 
 const USUAL: View = View {
@@ -82,6 +84,7 @@ const MAC_KEYS: &[&str] = &[
     "cmd-m: Minimize",
     "cmd-n: NewChat",
     "cmd-q: Quit",
+    "cmd-shift-a: AttachFiles",
     "cmd-r: Reload",
     "cmd-shift-j: NextNeedingYou",
     "cmd-shift-n: AddHost",
@@ -97,6 +100,7 @@ const OTHER_KEYS: &[&str] = &[
     "ctrl-,: OpenSettings",
     "ctrl-n: NewChat",
     "ctrl-n: NoAction in Terminal",
+    "ctrl-shift-a: AttachFiles",
     "ctrl-r: Reload",
     "ctrl-r: NoAction in Terminal",
     "ctrl-shift-b: ToggleSidebar",
@@ -367,6 +371,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
         "Next Chat",
         "Previous Chat",
         "Next Chat That Needs You",
+        "Attach Files…",
         "Open in New Window",
         "Show Terminal",
         "Show Layout",
@@ -385,11 +390,11 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
     );
     assert_eq!(
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Main, true),
-        ["New Chat", "Workspace “payments”"]
+        ["New Chat", "Attach Files…", "Workspace “payments”"]
     );
     assert_eq!(
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Main, false),
-        ["New Chat", "Copy", "Workspace “payments”"]
+        ["New Chat", "Copy", "Attach Files…", "Workspace “payments”"]
     );
     assert_eq!(
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Chat, true),
@@ -398,6 +403,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Next Chat",
             "Previous Chat",
             "Next Chat That Needs You",
+            "Attach Files…",
             "Open in New Window",
             "Workspace “payments”",
         ]
@@ -411,6 +417,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Next Chat",
             "Previous Chat",
             "Next Chat That Needs You",
+            "Attach Files…",
             "Open in New Window",
             "Show Conversation",
             "Show Layout",
@@ -439,6 +446,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Next Chat",
             "Previous Chat",
             "Next Chat That Needs You",
+            "Attach Files…",
             "Open in New Window",
             "Show Conversation",
             "Show Layout",
@@ -503,6 +511,7 @@ fn the_window_menu_knows_what_can_be_done() {
             "  Previous Chat = purrdr::PreviousChat off",
             "  Next Chat That Needs You = purrdr::NextNeedingYou off",
             "  -",
+            "  Attach Files… = purrdr::AttachFiles off",
             "  Open in New Window = purrdr::OpenInNewWindow off",
             "  Show Terminal = purrdr::ToggleTerminal off",
             "  Show Layout = purrdr::ShowLayout off",
@@ -532,6 +541,7 @@ fn the_window_menu_knows_what_can_be_done() {
             "  -",
             "  Contact Support… = purrdr::ContactSupport",
             "  Report a Problem… = purrdr::ReportProblem",
+            "  Export Diagnostic Log… = purrdr::ExportLog",
             "  -",
             "  Check for Updates = purrdr::CheckForUpdates",
             "Settings = purrdr::OpenSettings",
@@ -540,7 +550,7 @@ fn the_window_menu_knows_what_can_be_done() {
         ]
     );
     assert_eq!(
-        shown(PINNED_AND_MUTED_IN_TERMINAL)[4..26],
+        shown(PINNED_AND_MUTED_IN_TERMINAL)[4..27],
         [
             "Chat >",
             "  Search Chats = purrdr::SearchChats",
@@ -549,6 +559,7 @@ fn the_window_menu_knows_what_can_be_done() {
             "  Previous Chat = purrdr::PreviousChat",
             "  Next Chat That Needs You = purrdr::NextNeedingYou",
             "  -",
+            "  Attach Files… = purrdr::AttachFiles off",
             "  Open in New Window = purrdr::OpenInNewWindow",
             "  Show Conversation = purrdr::ToggleTerminal",
             "  Show Layout = purrdr::ShowLayout",
@@ -573,7 +584,7 @@ fn the_window_menu_knows_what_can_be_done() {
         ..PINNED_AND_MUTED_IN_TERMINAL
     };
     assert_eq!(
-        shown(only_watching)[18..28],
+        shown(only_watching)[19..29],
         [
             "  -",
             "  This Computer Can Only Watch off",
@@ -726,6 +737,7 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "Previous Chat = purrdr::PreviousChat",
             "Next Chat That Needs You = purrdr::NextNeedingYou off",
             "-",
+            "Attach Files… = purrdr::AttachFiles",
             "Open in New Window = purrdr::OpenInNewWindow",
             "Show Terminal = purrdr::ToggleTerminal",
             "Show Layout = purrdr::ShowLayout",
@@ -753,6 +765,7 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "-",
             "Contact Support… = purrdr::ContactSupport",
             "Report a Problem… = purrdr::ReportProblem",
+            "Export Diagnostic Log… = purrdr::ExportLog",
         ]
     );
     screen.choose("Pin Chat");
@@ -838,8 +851,8 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     ];
     assert_eq!(works(&mut screen), names(&[&always, &with_a_chat]));
     let (pin, mute) = (
-        "down down down down down down enter",
         "down down down down down down down enter",
+        "down down down down down down down down enter",
     );
     for keys in [pin, mute] {
         screen.click(main, "menu");
@@ -875,7 +888,7 @@ fn a_chat_can_be_muted_with_the_keyboard(cx: &mut TestAppContext) {
     }
     strike(&mut screen, "enter");
     screen.press("down down down down right");
-    screen.press("down down down down down down down enter");
+    screen.press("down down down down down down down down enter");
     assert!(screen.shows(main, "Refund retries, Idle, Muted, Studio Mac"));
 }
 

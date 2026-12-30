@@ -1,0 +1,289 @@
+mod support;
+
+use std::fs::{self, File};
+use std::path::PathBuf;
+use std::time::Duration;
+
+use gpui_kit::{
+    ClipboardEntry, ClipboardItem, ClipboardString, ExternalPaths, FileDropEvent, Image,
+    ImageFormat, PlatformInput, TestAppContext,
+};
+use purrdr_desktop::System;
+use purrdr_desktop_core::{Action, Language, LanguageChoice, Viewer};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
+use support::{Notices, PASTE, Screen, add_host, type_text};
+use tempfile::TempDir;
+
+const FIELD: &str = "Message Claude Code";
+const REFUNDS: &str = "Refund retries, Idle, Studio Mac";
+const ATTACH: &str = if cfg!(target_os = "macos") {
+    "shift-cmd-a"
+} else {
+    "ctrl-shift-a"
+};
+const MEGABYTE: u64 = 1024 * 1024;
+
+struct Files(TempDir);
+
+impl Files {
+    fn new() -> Self {
+        Self(TempDir::new().expect("資料夾"))
+    }
+
+    fn of_size(&self, name: &str, size: u64) -> PathBuf {
+        let path = self.0.path().join(name);
+        let file = File::create(&path).expect("建立檔案");
+        file.set_len(size).expect("調整大小");
+        path
+    }
+
+    fn notes(&self) -> PathBuf {
+        let path = self.0.path().join("notes.txt");
+        fs::write(&path, b"notes").expect("寫入檔案");
+        path
+    }
+}
+
+fn talking(cx: &mut TestAppContext) -> Screen<'_> {
+    talking_on(Screen::open(cx), REFUNDS)
+}
+
+fn talking_on<'a>(mut screen: Screen<'a>, chat: &str) -> Screen<'a> {
+    screen.resize(1080.);
+    let host = screen.computer.host.clone();
+    host.writes("t1", [FakeMessage::agent("m1", "Hello")]);
+    add_host(&mut screen, "Studio Mac");
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    screen.settle();
+    let main = screen.main;
+    screen.click_label(main, chat);
+    let input = screen
+        .cx
+        .update(|cx| purrdr_desktop::composer_input(&Viewer::Main, cx));
+    let id = ("input", input.expect("有輸入框").entity_id());
+    screen.click(main, id);
+    screen
+}
+
+fn wait_for(screen: &mut Screen, label: &str) {
+    let main = screen.main;
+    for _ in 0..200 {
+        if screen.shows(main, label) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("沒有出現:{label}");
+}
+
+fn choose(screen: &mut Screen, paths: impl IntoIterator<Item = PathBuf>) {
+    screen.press(ATTACH);
+    assert!(screen.cx.did_prompt_for_paths());
+    let paths = paths.into_iter().collect();
+    screen.cx.simulate_path_prompt_response(|options| {
+        assert!(options.files && options.multiple && !options.directories);
+        Some(paths)
+    });
+    screen.settle();
+}
+
+fn copy(screen: &mut Screen, entries: Vec<ClipboardEntry>) {
+    let copied = ClipboardItem { entries };
+    screen.cx.update(|cx| cx.write_to_clipboard(copied));
+}
+
+fn draft(screen: &mut Screen) -> String {
+    screen.look_up(FIELD).value().unwrap_or_default().to_owned()
+}
+
+fn prompts(screen: &Screen) -> Vec<String> {
+    screen.computer.host.agent().prompts()
+}
+
+#[gpui_kit::test]
+fn a_chosen_file_goes_with_the_message(cx: &mut TestAppContext) {
+    let (mut screen, files) = (talking(cx), Files::new());
+    let main = screen.main;
+    choose(&mut screen, [files.notes()]);
+    wait_for(&mut screen, "notes.txt, 1 KB");
+    assert_eq!(screen.times_read(main, "notes.txt, 1 KB"), 1);
+    assert_eq!(screen.times_read(main, "Remove notes.txt"), 1);
+    assert_eq!(screen.times_read(main, "Attach Files…"), 1);
+    type_text(&mut screen, "Read this");
+    screen.press("enter");
+    assert_eq!(prompts(&screen), ["Read this\n/tmp/purrdr-uploads/0.txt"]);
+    assert!(!screen.shows(main, "notes.txt, 1 KB"));
+}
+
+#[gpui_kit::test]
+fn a_file_can_be_removed_or_go_alone(cx: &mut TestAppContext) {
+    let (mut screen, files) = (talking(cx), Files::new());
+    let main = screen.main;
+    choose(&mut screen, [files.notes(), files.of_size("spec.pdf", 9)]);
+    wait_for(&mut screen, "spec.pdf, 1 KB");
+    screen.click_label(main, "Remove notes.txt");
+    assert!(!screen.shows(main, "notes.txt, 1 KB"));
+    screen.click(main, "send");
+    assert_eq!(prompts(&screen), ["/tmp/purrdr-uploads/0.pdf"]);
+}
+
+#[gpui_kit::test]
+fn images_and_copied_files_are_pasted_but_text_stays_text(cx: &mut TestAppContext) {
+    let (mut screen, files) = (talking(cx), Files::new());
+    let main = screen.main;
+    let image = Image::from_bytes(ImageFormat::Png, b"picture".to_vec());
+    copy(&mut screen, vec![ClipboardEntry::Image(image.clone())]);
+    screen.press(PASTE);
+    assert!(screen.shows(main, "Pasted image.png, 1 KB"));
+
+    let text = |text: &str| ClipboardEntry::String(ClipboardString::new(text.into()));
+    copy(
+        &mut screen,
+        vec![text("Only words"), ClipboardEntry::Image(image)],
+    );
+    screen.press(PASTE);
+    assert_eq!(draft(&mut screen), "Only words");
+    assert_eq!(screen.times_read(main, "Pasted image.png, 1 KB"), 1);
+
+    let paths = ExternalPaths([files.notes()].into_iter().collect());
+    let copied = vec![ClipboardEntry::ExternalPaths(paths), text("notes.txt")];
+    copy(&mut screen, copied);
+    screen.press(PASTE);
+    wait_for(&mut screen, "notes.txt, 1 KB");
+    assert_eq!(draft(&mut screen), "Only words");
+}
+
+#[gpui_kit::test]
+fn files_can_be_dropped_on_the_conversation(cx: &mut TestAppContext) {
+    let (mut screen, files) = (talking(cx), Files::new());
+    let main = screen.main;
+    let paths = ExternalPaths([files.notes()].into_iter().collect());
+    let position = screen.look_up(FIELD).bounds().center();
+    let dropping = [
+        FileDropEvent::Entered { position, paths },
+        FileDropEvent::Pending { position },
+        FileDropEvent::Submit { position },
+    ];
+    for event in dropping {
+        screen.step(main, |window, cx| {
+            window.dispatch_event(PlatformInput::FileDrop(event), cx);
+        });
+    }
+    wait_for(&mut screen, "notes.txt, 1 KB");
+}
+
+#[gpui_kit::test]
+fn what_cannot_be_added_is_told(cx: &mut TestAppContext) {
+    let (mut screen, files) = (talking(cx), Files::new());
+    let main = screen.main;
+    choose(
+        &mut screen,
+        [files.of_size("recording.mov", 64 * MEGABYTE), files.notes()],
+    );
+    wait_for(&mut screen, "“recording.mov” Wasn't Added");
+    assert!(screen.shows(
+        main,
+        "It's 64 MB. Images can be up to 20 MB, and other files up to 25 MB."
+    ));
+    assert!(screen.shows(main, "notes.txt, 1 KB"));
+    screen.click(main, "dismiss-not-attached");
+    assert!(!screen.has(main, "attaching-told"));
+
+    let more = (0..12).map(|place| files.of_size(&format!("{place}.txt"), 1));
+    let more: Vec<_> = more.collect();
+    choose(&mut screen, more);
+    wait_for(&mut screen, "You Can Attach up to 10 Items");
+    assert!(screen.shows(main, "The other 3 weren't added."));
+}
+
+#[gpui_kit::test]
+fn quota_is_asked_about_before_a_large_upload(cx: &mut TestAppContext) {
+    let (mut screen, files) = (talking(cx), Files::new());
+    let main = screen.main;
+    choose(
+        &mut screen,
+        [files.of_size("export spec.pdf", 18 * MEGABYTE)],
+    );
+    wait_for(&mut screen, "export spec.pdf, 18 MB");
+    screen.click(main, "send");
+    let told = "“export spec.pdf” is 18 MB. Sending it through the relay uses part of your Cloudflare free quota.";
+    assert!(screen.is_asked(main, "Use Cloudflare Quota?"));
+    assert!(screen.is_asked(main, told));
+    screen.answer(main, false);
+    assert!(screen.computer.host.uploads().is_empty());
+    assert!(screen.shows(main, "export spec.pdf, 18 MB"));
+
+    screen.click(main, "send");
+    screen.answer(main, true);
+    assert_eq!(prompts(&screen), ["/tmp/purrdr-uploads/0.pdf"]);
+}
+
+#[gpui_kit::test]
+fn a_failed_upload_can_be_tried_again(cx: &mut TestAppContext) {
+    let (mut screen, files) = (talking(cx), Files::new());
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    host.takes_only_chunks(0);
+    choose(&mut screen, [files.notes()]);
+    wait_for(&mut screen, "notes.txt, 1 KB");
+    screen.click(main, "send");
+    assert!(screen.shows(main, "notes.txt, 0% uploaded"));
+    let note = "Sends when the upload finishes. To leave something out, click ×.";
+    assert!(screen.shows(main, note));
+
+    screen.computer.wait(Duration::from_secs(70));
+    screen.settle();
+    assert!(screen.shows(main, "Couldn't Upload the File to the Host"));
+    assert!(screen.shows(main, "notes.txt, Not uploaded"));
+    assert!(prompts(&screen).is_empty());
+    host.takes_only_chunks(None);
+    screen.click(main, "upload-again");
+    assert_eq!(prompts(&screen).len(), 1);
+    assert!(!screen.has(main, "attaching-told"));
+}
+
+#[gpui_kit::test]
+fn an_offline_host_makes_attachments_wait(cx: &mut TestAppContext) {
+    let (mut screen, files) = (talking(cx), Files::new());
+    let main = screen.main;
+    choose(&mut screen, [files.notes()]);
+    wait_for(&mut screen, "notes.txt, 1 KB");
+    screen.computer.host.goes_offline();
+    screen.settle();
+    assert!(screen.has(main, "cannot-queue"));
+    assert!(screen.shows(main, "Messages with Attachments Can't Wait in Line"));
+    assert_eq!(screen.find(main, "send").disabled(), Some(true));
+}
+
+#[gpui_kit::test]
+fn an_older_host_has_to_be_updated_first(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.is_version("0.6.0");
+    let mut screen = talking_on(Screen::open_on(computer, cx), REFUNDS);
+    let main = screen.main;
+    assert!(screen.shows(main, "Update the Host Service to Attach Files"));
+    assert!(screen.has(main, "update-to-attach"));
+    assert_eq!(screen.find(main, "attach").disabled(), Some(true));
+    screen.press(ATTACH);
+    assert!(!screen.cx.did_prompt_for_paths());
+}
+
+#[gpui_kit::test]
+fn attachments_are_told_in_chinese(cx: &mut TestAppContext) {
+    let chinese = LanguageChoice::Fixed(Language::TraditionalChinese);
+    let computer = Computer::new();
+    let language = Action::ChooseLanguage(chinese);
+    computer.open("en-US").apply(language);
+    let screen = Screen::open_with(computer, System::CURRENT, Notices::default(), cx);
+    let mut screen = talking_on(screen, "Refund retries, 閒置, Studio Mac");
+    let (main, files) = (screen.main, Files::new());
+    choose(&mut screen, [files.of_size("recording.mov", 64 * MEGABYTE)]);
+    wait_for(&mut screen, "「recording.mov」沒有加入");
+    for told in [
+        "它有 64 MB。圖片最多 20 MB，其他檔案最多 25 MB。",
+        "知道了",
+        "附加檔案⋯",
+    ] {
+        assert!(screen.shows(main, told), "{told}");
+    }
+}

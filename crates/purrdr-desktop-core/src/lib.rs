@@ -1,9 +1,12 @@
 mod absences;
 mod adding;
+mod agent_settings;
 mod agents_upkeep;
 mod allowance;
+mod attachments;
 mod away;
 mod backup;
+mod built_in_commands;
 mod cause;
 mod chat_view;
 mod chats;
@@ -14,6 +17,7 @@ mod connections;
 mod conversation;
 mod desktop;
 mod devices_upkeep;
+mod diagnostic_log;
 mod editing;
 mod folder_picker;
 mod force_quit;
@@ -37,6 +41,8 @@ mod new_devices;
 mod new_version;
 mod notes;
 mod notifications;
+mod offline;
+mod offline_files;
 mod only_one;
 mod opened_links;
 mod outbox;
@@ -45,17 +51,22 @@ mod palette;
 mod pane_layout;
 mod past_sessions;
 mod plan_usage;
+mod private_files;
+mod quote;
 mod reminders;
 mod request_card;
 mod requests;
 mod runner;
+mod secret_check;
 mod secrets;
 mod service_news;
 mod service_upkeep;
 mod services;
 mod settings;
 mod settings_file;
+mod slash_menu;
 mod ssh;
+mod system_version;
 mod tab_changes;
 mod tailscale;
 mod terminal;
@@ -69,6 +80,7 @@ mod text;
 mod this_computer;
 mod typed;
 mod unread;
+mod unsent;
 mod upkeep;
 mod usage_news;
 mod watch;
@@ -83,7 +95,15 @@ pub use purrdr_relay_client::{
     TerminalSize, UpdateChannel, UsagePeriod, WorkspaceId,
 };
 
+pub use agent_settings::{
+    AgentSetting, AgentSettings, Model, NotSwitched, SettingsLock, Ultracode, UltracodeLock,
+    Wanted, WhyNotSwitched,
+};
 pub use agents_upkeep::{AgentNote, AgentOnHost, AgentsUpkeep};
+pub use attachments::{
+    Attached, Attaching, AttachmentId, FileContent, ImageKind, NotAttached, QuotaToUse, ToAttach,
+    UploadStatus, UploadTrouble, told_size,
+};
 pub use away::Away;
 pub use backup::{MethodTrouble, Pause};
 pub use chat_view::{ChatView, ChatWindow, ViewAct, Viewer, WindowEnd};
@@ -92,8 +112,9 @@ pub use clean::{cut_to, one_line, opens_outside};
 pub use connection_test::{ConnectionTest, Finding, LinkPart, NextStep, PartStatus};
 pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, Removal};
 pub use conversation::{Conversation, ConversationPhase, Place};
-pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State, TabTerminal};
+pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State, TabTerminal, UnsentMessages};
 pub use devices_upkeep::{ClearedDevices, DevicesUpkeep, is_connected};
+pub use diagnostic_log::{Diagnostics, LogExport, diagnostic_log_name};
 pub use editing::{
     ConnectionDraft, ConnectionFields, EditingConnection, EditingStep, WhyNotChanged,
 };
@@ -114,7 +135,8 @@ pub use language::{Language, LanguageChoice};
 pub use launch_choices::{LaunchChoices, Setting};
 pub use login_item::LoginItemStatus;
 pub use message::{
-    Code, Notice, Row, RowContent, RowId, StepResult, Steps, ToolStep, UserSaid, images,
+    Code, HostCommand, Notice, Row, RowContent, RowId, StepResult, Steps, ToolStep, UserSaid,
+    images,
 };
 pub use new_chat::{
     AgentChoice, Barrier, FolderAct, HostChoice, NewChat, NewChatAct, NewChatStage, NotStarted,
@@ -128,10 +150,12 @@ pub use notes::{ChatNote, NoteAct, NoteNumber, NoteTrouble};
 pub use notifications::{
     HostNotifications, Notification, NotificationKind, NotificationPermission, NotificationTag,
 };
+pub use offline::{NoOfflineCopy, OfflineContent, OfflineNews};
 pub use only_one::{AlreadyOpen, AskedTo, OnlyOne, OpenedAgain};
 pub use opened_links::{LinkNotice, LinkedHost};
 pub use outbox::{
-    Blocked, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus, StopTold, Stopping,
+    Blocked, CannotQueue, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus, StopTold,
+    Stopping,
 };
 pub use pairing_link::{LinkProblem, PairingLink};
 pub use palette::{Color, Palette, PaletteMode, Token};
@@ -142,15 +166,18 @@ pub use past_sessions::{SessionChoice, SessionPicker, SessionsStage};
 pub use plan_usage::{
     NoUsage, OldUsage, Plan, PlanLimit, UsageAgent, UsageCard, UsageLevel, told_reset,
 };
+pub use quote::Quote;
 pub use request_card::{
     ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,
     LookElsewhere, Note, Problem, QuestionAsked, QuestionsAsked, RequestAct, RequestCard,
     RequestKey, RequestNotice, Verdict, Withheld, is_too_long,
 };
+pub use secret_check::{SecretFinding, SecretKind};
 pub use secrets::{SecretStore, SecretStoreFailed};
 pub use service_upkeep::{Interrupted, ServiceUpdate, ServiceUpkeep, UpdateStep};
 pub use services::{Services, Update, Updates};
 pub use settings::{AppearanceChoice, SettingsPage, SettingsTrouble};
+pub use slash_menu::{Caret, CommandSource, SlashAct, SlashCommand, SlashList, SlashMenu};
 pub use ssh::{PresentedHostKey, SshTrouble};
 pub use tab_changes::{
     ClosingTab, ClosingWorkspace, Renamed, RenamingTab, TabAct, TabChange, TabTrouble, WorkingAgent,

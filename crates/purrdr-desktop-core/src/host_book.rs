@@ -133,6 +133,7 @@ pub(crate) enum Heard {
     Chats,
     Workspaces,
     Conversation(Viewer, ConversationId, Result<Change, Cause>),
+    Suggestion(Viewer, ConversationId, Option<String>),
     Request(RequestChange),
     NewDevices(NewDeviceChange),
 }
@@ -636,6 +637,11 @@ impl Hosts {
                 let is_wanted = host.reading.contains(&followed);
                 let (viewer, id) = followed;
                 return is_wanted.then_some(Heard::Conversation(viewer, id, change));
+            }
+            News::Suggestion(followed, text) => {
+                let is_wanted = host.reading.contains(&followed);
+                let (viewer, id) = followed;
+                return is_wanted.then_some(Heard::Suggestion(viewer, id, text));
             }
             News::Request(change) => return Some(Heard::Request(change)),
             News::NewDevices(change) => return Some(Heard::NewDevices(change)),

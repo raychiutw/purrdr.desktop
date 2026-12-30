@@ -2,12 +2,15 @@ use std::fmt;
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use purrdr_relay_client::{FileAction, Message, Part, Role};
+use purrdr_relay_client::{self as relay, Message, Part, Role};
 use serde::{Deserialize, Serialize};
 
 use crate::clean::{clean, one_line};
+use crate::highlight::colors as colors_of;
 use crate::markdown::pieces;
 use crate::{Away, Language, Text, Token};
+
+const TAB: &str = "    ";
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -35,7 +38,7 @@ impl RowId {
     }
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Row {
     pub id: RowId,
     pub content: RowContent,
@@ -47,26 +50,37 @@ impl fmt::Debug for Row {
     }
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RowContent {
+    #[serde(skip)]
     Time(Timestamp),
+    #[serde(skip)]
     Away(Away),
     User(UserSaid),
     Prose(String),
     Code(Code),
     Table(String),
+    #[serde(skip)]
     Steps(Steps),
     Notice(Notice),
+    HostCommand(HostCommand),
 }
 
-#[derive(Clone, Default, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UserSaid {
     pub text: String,
     pub images: u64,
     pub files: Vec<String>,
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostCommand {
+    pub command: String,
+    pub output: Option<Arc<StepResult>>,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "PlainCode", into = "PlainCode")]
 pub struct Code {
     pub language: Option<String>,
     pub text: String,
@@ -74,7 +88,42 @@ pub struct Code {
     pub colors: Vec<(std::ops::Range<usize>, Token)>,
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Serialize, Deserialize)]
+struct PlainCode {
+    language: Option<String>,
+    text: String,
+}
+
+impl From<PlainCode> for Code {
+    fn from(plain: PlainCode) -> Self {
+        Self::new(plain.language, plain.text)
+    }
+}
+
+impl From<Code> for PlainCode {
+    fn from(code: Code) -> Self {
+        Self {
+            language: code.language,
+            text: code.text,
+        }
+    }
+}
+
+impl Code {
+    pub(crate) fn new(language: Option<String>, text: String) -> Self {
+        let shown = text.replace('\t', TAB);
+        let colors = language.as_deref();
+        let colors = colors.map_or_else(Vec::new, |language| colors_of(language, &shown));
+        Self {
+            language,
+            text,
+            shown,
+            colors,
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Notice {
     Host(String),
     Images(u64),
@@ -141,7 +190,7 @@ impl Steps {
     }
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolStep {
     pub(crate) asked: Arc<Asked>,
     pub(crate) result: Option<Arc<StepResult>>,
@@ -157,12 +206,11 @@ impl ToolStep {
             Doing::Delegated(Some(title)) => title.clone(),
             Doing::Delegated(None) => text(Text::HandedOff),
             Doing::Thinking => text(Text::Thinking),
-            Doing::Command => text(Text::Command),
             Doing::BackgroundWork => text(Text::BackgroundWork),
             Doing::Unknown => text(Text::StepResult),
-            Doing::File(FileAction::Created) => text(Text::CreatedFile),
-            Doing::File(FileAction::Overwritten | FileAction::Edited) => text(Text::ChangedFile),
-            Doing::File(_) => text(Text::Image),
+            Doing::File(FileWork::Created) => text(Text::CreatedFile),
+            Doing::File(FileWork::Changed) => text(Text::ChangedFile),
+            Doing::File(FileWork::Image) => text(Text::Image),
         }
     }
 
@@ -174,6 +222,10 @@ impl ToolStep {
         self.result.as_deref()
     }
 
+    pub fn is_left_out(&self) -> bool {
+        self.asked.is_left_out
+    }
+
     pub fn has_failed(&self) -> bool {
         self.result.as_ref().is_some_and(|result| result.failed)
     }
@@ -183,48 +235,76 @@ impl ToolStep {
     }
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Asked {
     pub id: RowId,
     pub call: Option<String>,
     pub doing: Doing,
+    #[serde(skip)]
     input: String,
+    #[serde(skip, default = "left_out")]
+    is_left_out: bool,
+}
+
+fn left_out() -> bool {
+    true
 }
 
 impl Asked {
-    pub fn unknown(id: RowId) -> Self {
+    pub fn of(result: &StepResult) -> Self {
         Self {
-            id,
+            id: result.id.clone(),
             call: None,
             doing: Doing::Unknown,
             input: String::new(),
+            is_left_out: result.is_left_out,
         }
     }
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum FileWork {
+    Created,
+    Changed,
+    Image,
+}
+
+impl From<relay::FileAction> for FileWork {
+    fn from(action: relay::FileAction) -> Self {
+        match action {
+            relay::FileAction::Created => Self::Created,
+            relay::FileAction::Overwritten | relay::FileAction::Edited => Self::Changed,
+            _ => Self::Image,
+        }
+    }
+}
+
+#[derive(PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Doing {
     Tool(String),
     Skill(String),
     HandBack(String),
     Delegated(Option<String>),
-    File(FileAction),
+    File(FileWork),
     Thinking,
-    Command,
     BackgroundWork,
     Unknown,
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(PartialEq, Eq, Serialize, Deserialize)]
 pub struct StepResult {
     pub(crate) id: RowId,
+    #[serde(skip)]
     pub text: String,
+    #[serde(skip)]
     pub files: Vec<String>,
     pub failed: bool,
     pub truncated: bool,
+    #[serde(skip, default = "left_out")]
+    pub is_left_out: bool,
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Item {
     Row(Arc<Row>),
     Step(ToolStep),
@@ -239,7 +319,7 @@ impl Item {
     }
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Prepared {
     pub id: String,
     pub at: Option<Timestamp>,
@@ -264,10 +344,7 @@ impl Prepared {
     pub fn counts_from(&self) -> Option<Timestamp> {
         let counts = |item: &Item| match item {
             Item::Row(row) => !matches!(row.content, RowContent::Notice(_)),
-            Item::Step(step) => matches!(
-                step.asked.doing,
-                Doing::Command | Doing::Delegated(_) | Doing::File(_)
-            ),
+            Item::Step(step) => matches!(step.asked.doing, Doing::Delegated(_) | Doing::File(_)),
             Item::Result(_, result) => !result.files.is_empty(),
             Item::CommandOutput(_) => false,
         };
@@ -349,6 +426,7 @@ impl Items {
                 call,
                 doing,
                 input: clean(input),
+                is_left_out: false,
             }),
             result: None,
         }));
@@ -361,6 +439,7 @@ impl Items {
             files: Vec::new(),
             failed,
             truncated,
+            is_left_out: false,
         })
     }
 
@@ -426,7 +505,10 @@ impl Items {
             Part::HandBack { from, report } => {
                 self.finished_step(Doing::HandBack(one_line(&from)), "", Some(&report), false);
             }
-            Part::Command(command) => self.step(None, Doing::Command, &command),
+            Part::Command(command) => self.row(RowContent::HostCommand(HostCommand {
+                command: clean(&command),
+                output: None,
+            })),
             Part::CommandOutput {
                 stdout,
                 stderr,
@@ -445,7 +527,7 @@ impl Items {
                 {
                     result.files.push(path);
                 } else {
-                    self.step(None, Doing::File(action), &path);
+                    self.step(None, Doing::File(action.into()), &path);
                 }
             }
             Part::Text(_) | Part::Files(_) => {}

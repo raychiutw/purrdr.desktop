@@ -20,7 +20,10 @@ use crate::parts::{
     sidebar, sidebar_row, switch, title_bar, title_bar_button, warning,
 };
 use crate::system::habits;
-use crate::{about, app, hosts_page, layout, notifications_page, system_panels, theme, usage_page};
+use crate::{
+    about, app, hosts_page, layout, notifications_page, offline_page, system_panels, theme,
+    usage_page,
+};
 
 fn categories(cx: &App) -> Vec<(SettingsPage, &'static str, Icon)> {
     let mut categories = vec![
@@ -262,6 +265,7 @@ impl SettingsWindow {
             .gap(layout::WIDE_GAP)
             .child(card(cx).child(row(name, button)))
             .child(card(cx).p_0().child(check))
+            .child(offline_page::section(state, words, cx))
             .into_any_element()
     }
 
