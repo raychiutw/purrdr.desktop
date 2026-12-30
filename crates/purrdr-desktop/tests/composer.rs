@@ -336,9 +336,9 @@ fn messages_wait_in_line_while_the_host_is_offline(cx: &mut TestAppContext) {
     click(&mut screen, "Send");
     assert_eq!(draft(&mut screen), "");
     assert!(shows(&mut screen, "You: Later"));
-    assert!(shows(&mut screen, "Queued · Sends when reconnected"));
     screen.click(main, "outgoing-2-cancel");
     assert!(!shows(&mut screen, "You: Never mind"));
+    assert!(shows(&mut screen, "Queued · Sends when reconnected"));
 
     reconnects(&mut screen);
     assert_eq!(host.agent().prompts(), ["Later"]);

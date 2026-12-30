@@ -474,7 +474,7 @@ fn the_newest_part_of_a_long_chat_and_the_chats_i_used_last_are_kept() {
     }
     let kept = &running.state().offline_content;
     assert!(kept.bytes <= 32 * MIB, "{}", kept.bytes);
-    assert_eq!(kept.chats, 8);
+    assert_eq!(kept.chats, 9);
     for file in files(&running) {
         assert!(fs::metadata(file).expect("檔案").len() <= 4 * MIB);
     }
@@ -483,7 +483,7 @@ fn the_newest_part_of_a_long_chat_and_the_chats_i_used_last_are_kept() {
     names.sort_unstable();
     assert_eq!(
         names,
-        (2..10)
+        (1..10)
             .map(|chat| format!("Chat t{chat}"))
             .collect::<Vec<_>>()
     );

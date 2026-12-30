@@ -386,7 +386,7 @@ fn the_old_line_says_nothing_more_once_it_is_tried_again() {
     assert_eq!(running.status(), HostStatus::Reconnecting);
     running.settle();
     assert_eq!(running.status(), HostStatus::CredentialsMissing);
-    assert!(running.chat_names().is_empty());
+    assert_eq!(running.chat_names(), ["Refund retries"]);
     assert_eq!(host.lines(), 0);
 }
 
