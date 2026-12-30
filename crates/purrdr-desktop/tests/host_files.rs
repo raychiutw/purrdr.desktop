@@ -68,7 +68,8 @@ fn space_on_a_button_presses_that_button(cx: &mut TestAppContext) {
     let mut screen = with_file(System::Mac, "/work/report.pdf", "a report", cx);
     let main = screen.main;
     screen.click_label(main, "report.pdf, PDF · 8 bytes");
-    screen.press("tab space");
+    screen.press("tab");
+    support::strike(&mut screen, "space");
     assert_eq!(screen.opened.take()[0].0, OpenedBy::App);
 }
 
