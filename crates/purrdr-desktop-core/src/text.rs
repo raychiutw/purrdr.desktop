@@ -5291,6 +5291,14 @@ texts! {
         en: "Fit This Window",
         zh_hant: "依這個視窗調整",
     }
+    ChatIsGone {
+        en: "This Chat Is No Longer There",
+        zh_hant: "這個聊天已經不在了",
+    }
+    ChatIsGoneHelp {
+        en: "It was closed on the host. Pick another chat from the list.",
+        zh_hant: "它在主機上已經關閉。從列表選另一個聊天。",
+    }
 }
 
 pub fn what_works_without_the_host(needing: &[Text], language: Language) -> String {

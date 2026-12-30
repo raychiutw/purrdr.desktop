@@ -2,9 +2,9 @@ mod support;
 
 use purrdr_desktop_core::{
     Action, Asked, Blocked, ChatSort, ChatStatus, ConversationPhase, Hindrance, HostStatus,
-    HostTrouble, Language, LookElsewhere, NotSent, OutgoingStatus, RequestAct, RequestNotice,
-    RowContent, SourceTrouble, StopTold, Stopping, TerminalEnd, TerminalFit, TerminalSize,
-    TerminalStatus, Typed, Verdict, ViewAct, Viewer,
+    HostTrouble, Language, LookElsewhere, NotSent, NotificationKind, NotificationTag,
+    OutgoingStatus, RequestAct, RequestNotice, RowContent, SourceTrouble, StopTold, Stopping,
+    TerminalEnd, TerminalFit, TerminalSize, TerminalStatus, Typed, Verdict, ViewAct, Viewer,
 };
 use purrdr_desktop_testing::{
     FakeChat, FakeMessage, FakeOtherChat, FakeReply, FakeSource, Herdr, approval, asked_elsewhere,
@@ -696,4 +696,118 @@ fn a_read_only_device_only_watches_the_terminal() {
     assert_eq!(running.state().terminal(), Some(TerminalStatus::ReadOnly));
     type_in_terminal(&mut running, "ls");
     assert_eq!(running.computer.host.terminal().typed(), "");
+}
+
+fn told(running: &Running) -> Vec<(&str, &str)> {
+    let told = running.state().notifications().iter();
+    told.map(|told| (told.title.as_str(), told.body.as_str()))
+        .collect()
+}
+
+fn a_chat_is(running: &mut Running, source: &str, status: &'static str) {
+    let chat = FakeOtherChat::new(source, "a1", "Ledger totals")
+        .status(status)
+        .folder("/Users/me/payments");
+    running.computer.host.shows_elsewhere([chat]);
+    running.settle();
+    running.wait(10);
+}
+
+fn told_about(source: (&str, &str)) -> Running {
+    let mut running = beside_herdr(source);
+    running.apply(Action::TurnNotifications(true));
+    let host = running.state().hosts[0].id.clone();
+    let done = Action::TurnNotificationKind(host, NotificationKind::Done, true);
+    running.apply(done);
+    running
+}
+
+const NEEDS_YOU: (&str, &str) = (
+    "Ledger totals",
+    "Studio Mac · payments\nClaude Code needs you.",
+);
+
+#[test]
+fn waiting_and_finishing_are_told_like_in_herdr() {
+    for source in SOURCES {
+        let mut running = told_about(source);
+        a_chat_is(&mut running, source.0, "blocked");
+        assert_eq!(told(&running), [NEEDS_YOU]);
+        a_chat_is(&mut running, source.0, "working");
+        assert_eq!(told(&running), []);
+        a_chat_is(&mut running, source.0, "done");
+        let done = "Studio Mac · payments\nClaude Code is done.";
+        assert_eq!(told(&running), [("Ledger totals", done)]);
+    }
+}
+
+#[test]
+fn a_muted_chat_of_another_tool_is_not_told() {
+    let mut running = told_about(SOURCES[0]);
+    let chat = running.key("Ledger totals");
+    running.apply(Action::ToggleMute(chat));
+    a_chat_is(&mut running, "nestor", "blocked");
+    assert_eq!(told(&running), []);
+}
+
+#[test]
+fn what_a_source_first_shows_is_not_told() {
+    let mut running = Running::with_a_host();
+    running.apply(Action::TurnNotifications(true));
+    let host = running.computer.host.clone();
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    running.settle();
+    let mut nestor = FakeSource::new("nestor", "Nestor");
+    nestor.state = "not_running";
+    host.has_sources([nestor]);
+    a_chat_is(&mut running, "nestor", "blocked");
+    assert_eq!(told(&running), []);
+    host.source_is("nestor", "available");
+    running.settle();
+    running.wait(10);
+    assert_eq!(status(&running, "Ledger totals"), ChatStatus::NeedsYou);
+    assert_eq!(told(&running), []);
+}
+
+#[test]
+fn a_source_that_comes_back_only_tells_what_is_new() {
+    let mut running = told_about(SOURCES[0]);
+    let host = running.computer.host.clone();
+    a_chat_is(&mut running, "nestor", "blocked");
+    assert_eq!(told(&running), [NEEDS_YOU]);
+    let away_and_back = |running: &mut Running, status| {
+        host.source_is("nestor", "not_running");
+        running.settle();
+        a_chat_is(running, "nestor", status);
+        host.source_is("nestor", "available");
+        running.settle();
+        running.wait(10);
+    };
+    away_and_back(&mut running, "blocked");
+    assert_eq!(told(&running), []);
+    a_chat_is(&mut running, "nestor", "working");
+    away_and_back(&mut running, "blocked");
+    assert_eq!(told(&running), [NEEDS_YOU]);
+}
+
+#[test]
+fn a_notification_opens_the_chat_of_another_tool_or_says_it_is_gone() {
+    for source in SOURCES {
+        let mut running = told_about(source);
+        open(&mut running, "Refund retries");
+        a_chat_is(&mut running, source.0, "blocked");
+        let tag = running.state().notifications()[0].tag.clone();
+        let click = Action::OpenNotification(NotificationTag::new(tag.as_str()));
+        running.apply(click.clone());
+        assert_eq!(running.opened(), Some("Ledger totals"));
+        assert!(!running.state().is_chat_gone());
+        open(&mut running, "Refund retries");
+        running.computer.host.shows_elsewhere([]);
+        running.settle();
+        running.apply(click);
+        assert_eq!(running.opened(), None);
+        assert!(running.state().is_chat_gone());
+        open(&mut running, "Refund retries");
+        assert!(!running.state().is_chat_gone());
+    }
 }

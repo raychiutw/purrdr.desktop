@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, SystemTime};
 use std::{fmt, mem};
 
@@ -163,6 +163,8 @@ pub(crate) struct Notifications {
     last: u64,
     with_requests: HashSet<HostId>,
     with_chats: HashSet<HostId>,
+    with_sources: HashSet<(HostId, String)>,
+    known_before_source_left: HashMap<(HostId, String), HashSet<ChatPlace>>,
     known: HashSet<(ChatPlace, Need)>,
     known_before_break: HashSet<ChatPlace>,
     at_work: HashSet<ChatPlace>,
@@ -200,6 +202,45 @@ impl Notifications {
                 waits.place.host == *host && waits.need == Need::Unexplained
             });
         }
+    }
+
+    pub fn source_left(
+        &mut self,
+        host: &HostId,
+        source: &str,
+        chats: &HashSet<ChatPlace>,
+        requests: &Requests,
+    ) {
+        let source = (host.clone(), source.to_owned());
+        if !self.with_sources.contains(&source) {
+            return;
+        }
+        self.known_before_source_left
+            .entry(source)
+            .or_insert_with(|| {
+                let waiting = requests.waits().filter(|waits| {
+                    waits.need == Need::Unexplained && chats.contains(&waits.place)
+                });
+                waiting.map(|waits| waits.place).collect()
+            });
+    }
+
+    pub fn source_works(
+        &mut self,
+        host: &HostId,
+        source: &str,
+        chats: &HashSet<ChatPlace>,
+        requests: &Requests,
+    ) {
+        let source = (host.clone(), source.to_owned());
+        let known = self.known_before_source_left.remove(&source);
+        let known = match self.with_sources.insert(source) {
+            true => chats.clone(),
+            false => known.unwrap_or_default(),
+        };
+        self.knows(requests, |waits| {
+            waits.need == Need::Unexplained && known.contains(&waits.place)
+        });
     }
 
     pub fn unmuted(&mut self, chat: &ChatKey, hosts: &Hosts, requests: &Requests) {

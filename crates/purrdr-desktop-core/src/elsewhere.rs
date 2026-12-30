@@ -162,6 +162,10 @@ impl OtherChats {
         })
     }
 
+    pub fn sources(&self) -> impl Iterator<Item = &str> {
+        self.sources.iter().map(|source| source.id.as_str())
+    }
+
     pub fn working(&self) -> impl Iterator<Item = &str> {
         let sources = self.sources.iter();
         sources

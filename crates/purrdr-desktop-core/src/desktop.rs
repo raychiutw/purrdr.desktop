@@ -247,6 +247,7 @@ pub struct State {
     sidebar_hidden: bool,
     sidebar_in_front: bool,
     closed_workspace: Option<String>,
+    is_chat_gone: bool,
     asked_about_notifications: bool,
     notifications: Vec<Notification>,
     looked_at: Option<Columns>,
@@ -489,6 +490,10 @@ impl State {
         hosts
             .find(|host| host.id == *tab.host())?
             .workspaces_blocked
+    }
+
+    pub fn is_chat_gone(&self) -> bool {
+        self.is_chat_gone
     }
 
     pub fn closed_workspace(&self) -> Option<&str> {
@@ -877,6 +882,7 @@ impl Desktop {
             sidebar_hidden: settings.sidebar_hidden,
             sidebar_in_front: false,
             closed_workspace: None,
+            is_chat_gone: false,
             asked_about_notifications: settings.asked_about_notifications,
             notifications: Vec::new(),
             looked_at: None,
@@ -1086,6 +1092,14 @@ impl Desktop {
                     if self.state.window_showing(&chat).is_some() {
                         self.notifications.take_back(&tag);
                         self.state.unread.unmark(&chat);
+                    } else if chat.source().is_some() && self.hosts.is_closed(&chat) {
+                        self.notifications.take_back(&tag);
+                        if !self.stays_with_new_chat(&chat) {
+                            self.layout = None;
+                            self.leave_content();
+                            self.state.is_chat_gone = true;
+                            self.read_selected(&Viewer::Main);
+                        }
                     } else {
                         self.act(Action::OpenChat(chat));
                     }
@@ -1485,6 +1499,7 @@ impl Desktop {
         self.keep_worktrees();
         if !matches!(self.state.content(), Content::NothingSelected) {
             self.state.closed_workspace = None;
+            self.state.is_chat_gone = false;
         }
         for viewer in self.state.viewers() {
             self.keep_reloading(&viewer);
@@ -2384,7 +2399,9 @@ impl Desktop {
                         self.state.unread.see_source(host, source, now);
                     }
                 }
+                self.follow_sources(host, false);
                 self.requests.follow(host, &self.hosts.every_chat(host));
+                self.follow_sources(host, true);
                 let is_connected = self.hosts.is_connected(host);
                 self.requests.follow_line(host, is_connected);
                 self.show_chats_after(&was);
@@ -2413,6 +2430,27 @@ impl Desktop {
                         .starts_with_requests(host, &self.requests);
                 }
                 self.show_chats();
+            }
+        }
+    }
+
+    fn follow_sources(&mut self, host: &HostId, that_work: bool) {
+        let Some(others) = self.hosts.others(host) else {
+            return;
+        };
+        let sources = others.sources();
+        for source in sources.filter(|source| others.trouble(source).is_none() == that_work) {
+            let chats = others.all().iter();
+            let chats = chats.filter(|other| other.known.source.as_str() == source);
+            let chats = chats.map(|other| ChatPlace {
+                host: host.clone(),
+                chat: other.chat.id.clone(),
+            });
+            let chats = chats.collect();
+            let notifications = &mut self.notifications;
+            match that_work {
+                true => notifications.source_works(host, source, &chats, &self.requests),
+                false => notifications.source_left(host, source, &chats, &self.requests),
             }
         }
     }
