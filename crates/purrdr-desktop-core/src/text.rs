@@ -2143,6 +2143,126 @@ texts! {
         en: "Start",
         zh_hant: "啟動",
     }
+    AgentIntegration {
+        en: "Agent Integration",
+        zh_hant: "Agent 整合",
+    }
+    AgentsOn {
+        en: "{count} on",
+        zh_hant: "{count} 種已開啟",
+    }
+    NoAgentOn {
+        en: "None on",
+        zh_hant: "都沒有開啟",
+    }
+    OnlyToLook {
+        en: "View only",
+        zh_hant: "只能查看",
+    }
+    UpdateHostServiceFirst {
+        en: "Update the host service first",
+        zh_hant: "要先更新主機服務",
+    }
+    AgentsNeedHostUpdate {
+        en: "Update the host service to change this from Purrdr.",
+        zh_hant: "更新主機服務後，才能從 Purrdr 更改這個。",
+    }
+    UpdateHostServiceEllipsis {
+        en: "Update Host Service…",
+        zh_hant: "更新主機服務…",
+    }
+    WhatAgentIntegrationIs {
+        en: "Turning one on sets up that agent on this host so chats, approvals, and usage work. Turning it off puts things back, unless another device still uses it. Reading plan usage goes on and off with it. There's no separate switch.",
+        zh_hant: "打開後，Purrdr 會在這台主機設定好這種 Agent，讓聊天、核准與用量正常運作；關閉會還原。其他裝置還在使用時會保留。方案用量的讀取也跟著一起打開或關閉，沒有另外的開關。",
+    }
+    TurningOffAgent {
+        en: "Turning off…",
+        zh_hant: "正在關閉…",
+    }
+    AgentWasNotTurnedOn {
+        en: "It wasn't turned on.",
+        zh_hant: "沒有打開。",
+    }
+    AgentWasNotTurnedOff {
+        en: "It wasn't turned off and is still in use.",
+        zh_hant: "沒有關閉，仍在使用。",
+    }
+    AgentNotSetUp {
+        en: "Setup didn't finish.",
+        zh_hant: "沒有設定完成。",
+    }
+    AgentIsBlocked {
+        en: "A setting on the host blocks this.",
+        zh_hant: "被主機上的設定擋住了。",
+    }
+    AgentNeedsRestart {
+        en: "Quit {name} on the host, then open it again.",
+        zh_hant: "請在主機上關掉 {name} 再重新開啟。",
+    }
+    OneOtherDevice {
+        en: "1 other device also uses this",
+        zh_hant: "另外 1 台裝置也在使用",
+    }
+    OtherDevices {
+        en: "{count} other devices also use this",
+        zh_hant: "另外 {count} 台裝置也在使用",
+    }
+    AgentFound {
+        en: "Found on the host",
+        zh_hant: "在主機上找到",
+    }
+    AgentNotFound {
+        en: "Not found on the host",
+        zh_hant: "在主機上沒找到",
+    }
+    IfItKeepsFailing {
+        en: "If it keeps failing, run this on the host:",
+        zh_hant: "一直失敗時，請在主機上執行：",
+    }
+    AgentNeedsHerdr {
+        en: "herdr isn't installed on the host. Install it first.",
+        zh_hant: "主機上沒有安裝 herdr，請先安裝。",
+    }
+    AgentNeedsNewerHerdr {
+        en: "herdr on the host is too old. Update it first.",
+        zh_hant: "主機上的 herdr 太舊，請先更新。",
+    }
+    AgentHasNoSettings {
+        en: "Purrdr can't find {name} on the host. Install it, open it once, then try again.",
+        zh_hant: "在主機上找不到 {name}。請先安裝並打開一次，再試一次。",
+    }
+    HerdrDoesNotKnowAgent {
+        en: "herdr on the host doesn't support {name}.",
+        zh_hant: "主機上的 herdr 不支援 {name}。",
+    }
+    ClaudeSettingsBlock {
+        en: "A Claude Code setting on the host blocks this, and Purrdr can't change it. Change that setting, then turn this off and on again.",
+        zh_hant: "這台主機的 Claude Code 設定擋住了這個，Purrdr 不能改。請先改掉那項設定，再把這裡關掉重新打開。",
+    }
+    AgentSettingsUnreadable {
+        en: "The {name} settings on the host can't be read. Fix or delete that file, then turn this off and on again.",
+        zh_hant: "主機上 {name} 的設定檔讀不懂。請修好或刪掉那個檔案，再把這裡關掉重新打開。",
+    }
+    AgentSettingsNotEditable {
+        en: "The {name} settings on the host can't be changed. Make that file editable, then turn this off and on again.",
+        zh_hant: "主機上 {name} 的設定檔不能修改。請讓它可以編輯，再把這裡關掉重新打開。",
+    }
+    AntigravityApprovals {
+        en: "Antigravity approval",
+        zh_hant: "Antigravity 核准",
+    }
+    AntigravityUsage {
+        en: "Antigravity usage",
+        zh_hant: "Antigravity 用量",
+    }
+    TryAgentAgain {
+        en: "Try {name} Again",
+        zh_hant: "再試一次 {name}",
+    }
+    CheckAgentAgain {
+        en: "Check {name} Again",
+        zh_hant: "重新檢查 {name}",
+    }
     UpdateHerdrEllipsis {
         en: "Update herdr…",
         zh_hant: "更新 herdr…",
@@ -2198,6 +2318,10 @@ texts! {
     HerdrMustStop {
         en: "The new version can't work with the herdr that's running. It has to be stopped to update, and the agents and terminals in it end too.",
         zh_hant: "新版接不上正在執行的 herdr。更新要先結束它，裡面的 Agent 與終端機也會一起結束。",
+    }
+    AgentMayNotWrite {
+        en: "The host service doesn't have permission to change the settings. Give the account it runs as permission to write there, then try again.",
+        zh_hant: "主機服務沒有權限更改設定。請讓執行主機服務的帳號可以寫入，再試一次。",
     }
     HerdrUpdateWayUnknown {
         en: "This host can't tell how herdr was installed, so Purrdr doesn't update it.",

@@ -299,3 +299,13 @@ pub fn not_read(host: &Host, trouble: UpkeepTrouble, words: &Words, cx: &App) ->
 pub fn reading(words: &Words, cx: &App) -> Div {
     outcome(Mark::Busy, words.get(Text::ReadingFromHost), None, None, cx)
 }
+
+pub fn too_old(host: &Host, title: Text, words: &Words, cx: &App) -> Div {
+    let id = host.id.clone();
+    let next = Button::new("go-to-host-service")
+        .plain(cx)
+        .label(words.asking(Text::UpdateHostServiceEllipsis, cx))
+        .disabled(!host.is_reached)
+        .on_click(move |_, _, cx| act(&id, UpkeepAct::Show(HostPart::HostService), cx));
+    outcome(Mark::Info, words.get(title), None, Some(next), cx)
+}

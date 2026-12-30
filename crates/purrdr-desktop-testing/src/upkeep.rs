@@ -9,12 +9,28 @@ const UPDATE_CHANNEL: &str = "update_channel";
 const HERDR_SETUP: &str = "herdr_setup";
 const HERDR_UPDATE: &str = "herdr_update";
 const ADE_STATUS: &str = "ade_status";
-const FEATURES: [&str; 4] = [UPDATE_CHANNEL, HERDR_SETUP, HERDR_UPDATE, ADE_STATUS];
+const AGENT_ACTIVATION: &str = "agent_activation";
+const FEATURES: [&str; 5] = [
+    UPDATE_CHANNEL,
+    HERDR_SETUP,
+    HERDR_UPDATE,
+    ADE_STATUS,
+    AGENT_ACTIVATION,
+];
+const AGENTS: [&str; 3] = ["claude", "codex", "agy"];
 
 #[derive(Default)]
 pub struct FakeUpkeep {
     records: Mutex<Records>,
     released: Notify,
+}
+
+struct Activation {
+    agent: &'static str,
+    is_on: bool,
+    others: u64,
+    items: Value,
+    needs_restart: bool,
 }
 
 struct Records {
@@ -36,6 +52,7 @@ struct Records {
     newest_herdr: Option<&'static str>,
     herdr_way: Value,
     herdr_update: Value,
+    activations: Vec<Activation>,
 }
 
 impl Default for Records {
@@ -59,6 +76,15 @@ impl Default for Records {
             newest_herdr: Some("0.9.5"),
             herdr_way: json!({"method": "by_purrdr"}),
             herdr_update: json!({"phase": "idle"}),
+            activations: AGENTS
+                .map(|agent| Activation {
+                    agent,
+                    is_on: false,
+                    others: 0,
+                    items: json!([{"item": "agent_integration", "state": "installed"}]),
+                    needs_restart: false,
+                })
+                .into(),
         }
     }
 }
@@ -127,6 +153,30 @@ impl FakeUpkeep {
 
     pub fn herdr_restarts(&self) {
         self.records().running_herdr = None;
+    }
+
+    pub fn agent_is_on(&self, agent: &str) -> bool {
+        self.change_agent(agent, |agent| agent.is_on)
+    }
+
+    pub fn turns_agent(&self, agent: &str, on: bool) {
+        self.change_agent(agent, |agent| agent.is_on = on);
+    }
+
+    pub fn others_use(&self, agent: &str, others: u64) {
+        self.change_agent(agent, |agent| agent.others = others);
+    }
+
+    pub fn sets_agent_up_as(&self, agent: &str, items: Value) {
+        self.change_agent(agent, |agent| agent.items = items);
+    }
+
+    pub fn needs_agent_restarted(&self, agent: &str) {
+        self.change_agent(agent, |agent| agent.needs_restart = true);
+    }
+
+    fn change_agent<T>(&self, agent: &str, change: impl FnOnce(&mut Activation) -> T) -> T {
+        change(self.records().activation(agent).expect("認得的 Agent"))
     }
 
     pub fn lacks(&self, features: impl IntoIterator<Item = &'static str>) {
@@ -202,6 +252,14 @@ impl FakeUpkeep {
                 records.herdr_update.clone()
             }
             "ade.status" => records.ades(herdr),
+            "agent_activation.status" => records.activations(None),
+            "agent_activation.enable" | "agent_activation.disable" => {
+                let agent = records.activation(asked["agent"].as_str()?)?;
+                let turns_on = kind == "agent_activation.enable";
+                agent.is_on = turns_on;
+                let agent = agent.agent;
+                records.activations(turns_on.then_some(agent))
+            }
             _ => return None,
         };
         if answer["type"].is_null() {
@@ -277,6 +335,26 @@ impl Records {
         answer
     }
 
+    fn activation(&mut self, agent: &str) -> Option<&mut Activation> {
+        self.activations
+            .iter_mut()
+            .find(|known| known.agent == agent)
+    }
+
+    fn activations(&self, just_on: Option<&str>) -> Value {
+        let agents = self.activations.iter().map(|known| {
+            let is_new = just_on == Some(known.agent);
+            json!({
+                "agent": known.agent,
+                "enabled": known.is_on,
+                "device_count": known.others + u64::from(known.is_on),
+                "items": if is_new { known.items.clone() } else { left_of(&known.items) },
+                "restart_required": is_new && known.needs_restart,
+            })
+        });
+        json!({"agents": agents.collect::<Vec<_>>()})
+    }
+
     fn ades(&self, herdr: Herdr) -> Value {
         let state = match herdr {
             Herdr::Running if self.herdr_is_too_old => "unsupported_version",
@@ -287,4 +365,13 @@ impl Records {
         let version = self.herdr_version.filter(|_| herdr != Herdr::NotInstalled);
         json!({"ades": [{"id": "herdr", "name": "herdr", "state": state, "version": version}]})
     }
+}
+
+fn left_of(items: &Value) -> Value {
+    let items = items.as_array().into_iter().flatten();
+    let items = items.map(|item| match item["state"].as_str() {
+        Some("failed") => json!({"item": item["item"], "state": "not_installed"}),
+        _ => item.clone(),
+    });
+    items.collect()
 }

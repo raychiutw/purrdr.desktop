@@ -19,8 +19,9 @@ use purrdr_desktop_core::{
 use crate::controls::{ButtonLook as _, row_button};
 use crate::host_status::{on_its_page, told};
 use crate::parts::{Words, ask_to_remove, card, explained, left_on_host, note};
+use crate::upkeep_parts::doors;
 use crate::{
-    app, backup, connections_page, herdr_page, host_icon, host_service_page, layout,
+    agents_page, app, backup, connections_page, herdr_page, host_icon, host_service_page, layout,
     notifications_page, theme,
 };
 
@@ -68,6 +69,14 @@ const SECTIONS: &[Section] = &[
             let notifies = state.notifies;
             let section = notifications_page::for_one_host(index, host, notifies, shown.words, cx);
             Some(section.into_any_element())
+        },
+    },
+    Section {
+        needs_host: &[Text::AgentIntegration],
+        shown: |_, shown, cx| {
+            let Shown { state, host, words } = shown;
+            let agents = agents_page::entrance(state, host, words, cx)?;
+            Some(doors([agents], cx).into_any_element())
         },
     },
     Section {
@@ -441,6 +450,7 @@ impl Render for HostPage {
             return page.child(match part {
                 HostPart::HostService => host_service_page::page(&state, host, upkeep, &words, cx),
                 HostPart::Herdr => herdr_page::page(host, upkeep, &words, cx),
+                HostPart::Agents => agents_page::page(host, upkeep, &words, cx),
             });
         }
         page.child(head(host, &words, cx))

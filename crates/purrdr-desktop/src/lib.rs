@@ -1,5 +1,6 @@
 mod add_host;
 mod add_ssh;
+mod agents_page;
 mod app;
 mod approval_card;
 mod arrangement;
