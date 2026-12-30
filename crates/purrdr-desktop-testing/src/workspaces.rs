@@ -835,7 +835,7 @@ pub(crate) fn agents(records: &Records) -> Value {
         "type": "agents.list.result", "workspaces": workspaces, "tabs": tabs, "agents": agents,
         "panes": panes,
     });
-    if !records.elsewhere.features().is_empty() {
+    if records.elsewhere.is_set_up() {
         listed["agent_sources"] = records.elsewhere.sources().into();
     }
     if !records.built.says_no_layouts {

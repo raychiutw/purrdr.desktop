@@ -89,7 +89,7 @@ impl FakeOtherChat {
 
 #[derive(Default)]
 pub(crate) struct Elsewhere {
-    sources: Option<Vec<FakeSource>>,
+    sources: Vec<FakeSource>,
     chats: Vec<FakeOtherChat>,
     lines: usize,
     keeps_sizes: bool,
@@ -97,15 +97,15 @@ pub(crate) struct Elsewhere {
 
 impl Elsewhere {
     pub fn features(&self) -> &'static [&'static str] {
-        match (&self.sources, self.keeps_sizes) {
-            (None, _) => &[],
-            (Some(_), true) => &["agent_sources"],
-            (Some(_), false) => &["agent_sources", "agent_terminal_fit"],
+        if self.keeps_sizes {
+            &["agent_sources"]
+        } else {
+            &["agent_sources", "agent_terminal_fit"]
         }
     }
 
     pub fn is_set_up(&self) -> bool {
-        self.sources.as_ref().is_some_and(|all| !all.is_empty())
+        !self.sources.is_empty()
     }
 
     pub fn starts_a_line(&mut self) {
@@ -129,14 +129,14 @@ impl Elsewhere {
     }
 
     pub fn sources(&self) -> Vec<Value> {
-        let sources = self.sources.iter().flatten();
+        let sources = self.sources.iter();
         sources
             .map(|source| json!({"id": source.id, "name": source.name, "state": source.state}))
             .collect()
     }
 
     pub fn agents(&self) -> Vec<Value> {
-        let sources = self.sources.iter().flatten();
+        let sources = self.sources.iter();
         let listed = sources.flat_map(|source| {
             let chats = self.chats.iter();
             let chats = chats.filter(|chat| chat.source == source.id);
@@ -169,7 +169,7 @@ impl Elsewhere {
 
 impl FakeHost {
     pub fn has_sources(&self, sources: impl IntoIterator<Item = FakeSource>) {
-        self.records().elsewhere.sources = Some(sources.into_iter().collect());
+        self.records().elsewhere.sources = sources.into_iter().collect();
         self.tells_what_changed();
     }
 
@@ -185,7 +185,7 @@ impl FakeHost {
     pub fn source_is(&self, id: &str, state: &'static str) {
         {
             let mut records = self.records();
-            let mut sources = records.elsewhere.sources.iter_mut().flatten();
+            let mut sources = records.elsewhere.sources.iter_mut();
             let source = sources.find(|source| source.id == id);
             source.expect("有這個來源").state = state;
         }

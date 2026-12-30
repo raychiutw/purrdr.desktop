@@ -51,7 +51,7 @@ use crate::outgoing_view::outgoing;
 use crate::page_view::{back_to_chat, middle};
 use crate::parts::{
     Command, CopyButton, CopyLook, UPDATE, Words, explained, heading, labelled, note, notices,
-    said_card, set_apart, small_note, try_again,
+    said_card, small_note, try_again,
 };
 use crate::picture_card::{OnPicture, PictureAct, agent_picture, my_picture, outside_picture};
 use crate::picture_viewer::{PictureViewer, Shown};
@@ -1985,11 +1985,9 @@ fn letter_card(
             let text = on_screen(body);
             let marks = marks(&text, look.finding, &letter.id, HitPlace::Text);
             let text = SelectableText::new(part(id, "text"), text).in_paint_order();
-            set_apart(
-                part(id, "body"),
-                marked(text, Vec::new(), &marks, false, cx),
-            )
-            .text_size(sized(layout::BODY_TEXT, look.size))
+            labelled(part(id, "body"), Role::Label, body.clone().into())
+                .text_size(sized(layout::BODY_TEXT, look.size))
+                .child(marked(text, Vec::new(), &marks, false, cx))
         }))
         .child(h_flex().w_full().justify_end().child(CopyButton::new(
             part(id, "copy-letter"),
