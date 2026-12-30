@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use purrdr_relay_client::{self as relay, Ability, SourceId, SourceState};
+use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
 use crate::ChatKey;
@@ -29,7 +30,7 @@ impl SourceTrouble {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatAbilities {
     pub reads: bool,
     pub sends: bool,

@@ -33,6 +33,10 @@ wait_for() {
   done
 }
 
+opens_links() {
+  runuser -u someone -- env HOME="$home" xdg-mime query default x-scheme-handler/purrdr
+}
+
 echo "== 只裝必要的相依套件"
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends "$package" >/dev/null
@@ -52,9 +56,11 @@ files=$(dpkg-query -L purrdr-desktop | while read -r file; do [ -d "$file" ] || 
 
 echo "== 開啟(虛擬螢幕,用處理器模擬 Vulkan)"
 apt-get install -y -qq --no-install-recommends \
-  mesa-vulkan-drivers xvfb xdotool x11-utils >/dev/null
+  mesa-vulkan-drivers xvfb xdotool x11-utils \
+  desktop-file-utils xdg-utils >/dev/null
 useradd --create-home someone
 home=/home/someone
+[ "$(opens_links)" = purrdr-desktop.desktop ] || fail "沒有登記 purrdr 連結"
 settings=$home/.config/purrdr-desktop/settings.json
 display=:99
 runuser -u someone -- Xvfb "$display" -screen 0 1280x800x24 -nolisten tcp &
@@ -109,4 +115,5 @@ apt-get remove -y -qq purrdr-desktop >/dev/null
 while read -r file; do
   [ ! -e "$file" ] || fail "$file 還在"
 done <<<"$files"
+[ -z "$(opens_links)" ] || fail "移除後還登記著 purrdr 連結"
 echo "通過:$(basename "$package")"

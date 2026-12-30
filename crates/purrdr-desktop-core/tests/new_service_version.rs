@@ -1,0 +1,193 @@
+mod support;
+
+use purrdr_desktop_core::{
+    Action, HostPart, Language, LanguageChoice, NotificationKind, SettingsPage, UpkeepAct,
+};
+use support::Running;
+
+const HAS_UPDATE: NotificationKind = NotificationKind::HostServiceUpdate;
+const STATUS: &str = "host_service.status";
+const DAY: u64 = 24 * 60 * 60;
+
+fn choose(running: &mut Running, is_chosen: bool) {
+    let host = running.state().hosts[0].id.clone();
+    running.apply(Action::TurnNotificationKind(host, HAS_UPDATE, is_chosen));
+    running.settle();
+}
+
+fn with_an_older_version() -> Running {
+    let mut running = Running::with_a_host();
+    let upkeep = running.computer.host.clone();
+    upkeep.upkeep().latest_is("0.31.0");
+    upkeep.upkeep().updates_by_itself(false);
+    running.apply(Action::TurnNotifications(true));
+    running
+}
+
+fn told(running: &Running) -> Vec<(&str, &str)> {
+    let told = running.state().notifications().iter();
+    told.map(|told| (told.title.as_str(), told.body.as_str()))
+        .collect()
+}
+
+fn reconnects(running: &mut Running) {
+    running.computer.host.goes_offline();
+    running.settle();
+    running.computer.host.comes_back();
+    running.finish_retries();
+    running.wait(10);
+}
+
+const NEW_VERSION: (&str, &str) = (
+    "Update Available for Studio Mac",
+    "Host service 0.30.0 can be updated to 0.31.0.",
+);
+const NEWER_VERSION: (&str, &str) = (
+    "Update Available for Studio Mac",
+    "Host service 0.30.0 can be updated to 0.32.0.",
+);
+const NOT_UPDATED: (&str, &str) = (
+    "Host Service on Studio Mac Wasn't Updated",
+    "It's still 0.30.0 and keeps working.",
+);
+
+#[test]
+fn a_new_version_is_told_only_for_a_host_i_choose() {
+    let mut running = with_an_older_version();
+    assert!(!running.state().hosts[0].notifications.chooses(HAS_UPDATE));
+    running.wait(2 * DAY);
+    assert_eq!(told(&running), []);
+    assert_eq!(running.computer.host.upkeep().times_asked(STATUS), 0);
+    choose(&mut running, true);
+    assert_eq!(told(&running), [NEW_VERSION]);
+    assert!(!running.state().notifications()[0].has_sound);
+    choose(&mut running, false);
+    assert_eq!(told(&running), []);
+    choose(&mut running, true);
+    assert_eq!(told(&running), []);
+}
+
+#[test]
+fn each_new_version_is_told_once_even_after_reopening() {
+    let mut running = with_an_older_version();
+    choose(&mut running, true);
+    let first = running.state().notifications()[0].clone();
+    running.wait(3 * DAY);
+    reconnects(&mut running);
+    assert_eq!(running.state().notifications(), [first]);
+    let mut running = running.reopen();
+    running.wait(2 * DAY);
+    assert_eq!(told(&running), []);
+    running.computer.host.upkeep().latest_is("0.32.0");
+    running.wait(DAY + 10);
+    assert_eq!(told(&running), [NEWER_VERSION]);
+}
+
+#[test]
+fn a_host_that_updates_itself_is_told_only_when_that_fails() {
+    let mut running = with_an_older_version();
+    let studio = running.computer.host.clone();
+    studio.upkeep().updates_by_itself(true);
+    choose(&mut running, true);
+    assert_eq!(told(&running), []);
+    studio.upkeep().rolled_back("0.31.0");
+    reconnects(&mut running);
+    assert_eq!(told(&running), [NOT_UPDATED]);
+    let mut running = running.reopen();
+    running.wait(DAY + 10);
+    assert_eq!(told(&running), []);
+}
+
+#[test]
+fn a_version_that_failed_is_not_offered_again() {
+    let mut running = with_an_older_version();
+    running.computer.host.upkeep().rolled_back("0.31.0");
+    choose(&mut running, true);
+    assert_eq!(told(&running), [NOT_UPDATED]);
+    running.computer.host.upkeep().latest_is("0.32.0");
+    running.wait(DAY + 10);
+    assert_eq!(told(&running), [NOT_UPDATED, NEWER_VERSION]);
+}
+
+#[test]
+fn an_updated_host_takes_its_notification_back() {
+    let mut running = with_an_older_version();
+    choose(&mut running, true);
+    running.computer.host.is_version("0.31.0");
+    reconnects(&mut running);
+    assert_eq!(told(&running), []);
+}
+
+#[test]
+fn nothing_is_told_without_a_line_or_a_version() {
+    let mut running = with_an_older_version();
+    let studio = running.computer.host.clone();
+    studio.upkeep().cannot_look_up_latest("offline");
+    choose(&mut running, true);
+    assert_eq!(told(&running), []);
+    studio.goes_offline();
+    running.settle();
+    studio.upkeep().latest_is("0.31.0");
+    running.wait(DAY + 10);
+    assert_eq!(told(&running), []);
+    studio.comes_back();
+    running.finish_retries();
+    running.wait(10);
+    assert_eq!(told(&running), [NEW_VERSION]);
+}
+
+#[test]
+fn a_host_that_is_too_old_is_not_asked() {
+    let mut running = with_an_older_version();
+    running.computer.host.is_version("0.6.0");
+    reconnects(&mut running);
+    choose(&mut running, true);
+    assert!(running.state().hosts[0].service_is_too_old);
+    assert_eq!(told(&running), []);
+    assert_eq!(running.computer.host.upkeep().times_asked(STATUS), 0);
+}
+
+#[test]
+fn a_click_opens_the_host_service_of_that_host() {
+    let mut running = with_an_older_version();
+    choose(&mut running, true);
+    let tag = running.state().notifications()[0].tag.clone();
+    let id = running.state().hosts[0].id.clone();
+    assert_eq!(running.state().host_of(&tag), Some(&id));
+    running.apply(Action::OpenNotification(tag));
+    running.settle();
+    let state = running.state();
+    assert_eq!(state.settings_page, SettingsPage::Hosts);
+    assert_eq!(state.host_page.as_ref(), Some(&id));
+    let upkeep = state.host_upkeep.as_ref().expect("主機頁開著");
+    assert_eq!(upkeep.part, Some(HostPart::HostService));
+    assert_eq!(told(&running), []);
+}
+
+#[test]
+fn what_i_already_see_on_the_page_is_not_told() {
+    let mut running = with_an_older_version();
+    let id = running.state().hosts[0].id.clone();
+    running.apply(Action::ShowHostPage(id.clone()));
+    let show = UpkeepAct::Show(HostPart::HostService);
+    running.apply(Action::OnHost(id, show));
+    running.apply(Action::LookAtSettings(true));
+    choose(&mut running, true);
+    assert_eq!(told(&running), []);
+    running.apply(Action::LookAtSettings(false));
+    running.wait(DAY + 10);
+    assert_eq!(told(&running), []);
+    running.computer.host.upkeep().latest_is("0.32.0");
+    running.wait(DAY + 10);
+    assert_eq!(told(&running), [NEWER_VERSION]);
+}
+
+#[test]
+fn a_new_version_is_told_in_my_language() {
+    let mut running = with_an_older_version();
+    let chinese = LanguageChoice::Fixed(Language::TraditionalChinese);
+    running.apply(Action::ChooseLanguage(chinese));
+    choose(&mut running, true);
+    let title = "Studio Mac 的主機服務有新版";
+    assert_eq!(told(&running), [(title, "可以從 0.30.0 更新到 0.31.0。")]);
+}

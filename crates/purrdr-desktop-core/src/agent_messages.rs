@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use jiff::Timestamp;
 use purrdr_relay_client::{AgentMessage, AgentMessageDirection};
+use serde::{Deserialize, Serialize};
 
 use crate::clean::{clean, one_line};
 use crate::{Language, RowId, Text};
@@ -9,7 +10,7 @@ use crate::{Language, RowId, Text};
 const MOST_NAMES: usize = 3;
 const NAMES_BEFORE_OTHERS: usize = 2;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentLetter {
     pub id: RowId,
     pub name: Option<String>,
@@ -19,7 +20,7 @@ pub struct AgentLetter {
     pub is_sent: bool,
 }
 
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentLetters {
     pub all: Vec<Arc<AgentLetter>>,
     pub unfolded: bool,

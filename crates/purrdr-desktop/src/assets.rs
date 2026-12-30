@@ -4,10 +4,12 @@ use gpui_kit::assets::{Assets as KitAssets, icon_assets};
 use gpui_kit::{AssetSource, Result, SharedString};
 
 pub const PAW: &str = "purrdr/paw.svg";
+pub const ICON: &str = "purrdr/icon.png";
 pub const FILTER: &str = "purrdr/filter.svg";
 
-const OURS: [(&str, &[u8]); 2] = [
+const OURS: [(&str, &[u8]); 3] = [
     (PAW, include_bytes!("../assets/paw.svg")),
+    (ICON, include_bytes!("../assets/icon.png")),
     (FILTER, include_bytes!("../assets/filter.svg")),
 ];
 
@@ -22,6 +24,7 @@ icon_assets!(
         Cpu,
         Download,
         Gamepad2,
+        Gauge,
         GripVertical,
         HardDrive,
         House,
@@ -30,6 +33,7 @@ icon_assets!(
         Monitor,
         PcCase,
         Power,
+        Reply,
         Server,
         Sparkle,
         SquareTerminal,

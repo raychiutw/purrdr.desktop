@@ -99,6 +99,7 @@ fn line(name: &str, detail: Option<&str>, is_checked: bool, is_disabled: bool) -
     MenuLine::Choice {
         name: name.to_owned(),
         detail: detail.map(str::to_owned),
+        mark: None,
         is_checked,
         is_disabled,
     }

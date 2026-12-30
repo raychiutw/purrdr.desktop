@@ -1,0 +1,164 @@
+mod support;
+
+use gpui_kit::TestAppContext;
+use purrdr_desktop_core::Viewer;
+use purrdr_desktop_testing::{FakeChat, FakeHost, FakeMessage, command};
+use serde_json::json;
+use support::{Screen, add_host, type_text};
+
+const FIELD: &str = "Message Claude Code";
+const REFUNDS: &str = "Refund retries, Idle, Studio Mac";
+const REPORT: &str = "/refund-report <month>, Summarize refunds, Project";
+const STYLE: &str = "/review-style, Check writing style, Personal";
+
+fn talking_when(
+    prepare: impl FnOnce(&FakeHost),
+    cx: &mut TestAppContext,
+) -> (Screen<'_>, FakeHost) {
+    let mut screen = Screen::open(cx);
+    screen.resize(1080.);
+    let host = screen.computer.host.clone();
+    let mut report = command("refund-report", "project", "Summarize refunds");
+    report["argument_hint"] = "<month>".into();
+    host.has_commands([
+        report,
+        command("review-style", "user", "Check writing style"),
+    ]);
+    host.writes("t1", [FakeMessage::agent("m1", "Hello")]);
+    prepare(&host);
+    add_host(&mut screen, "Studio Mac");
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    screen.settle();
+    let main = screen.main;
+    screen.click_label(main, REFUNDS);
+    let input = screen
+        .cx
+        .update(|cx| purrdr_desktop::composer_input(&Viewer::Main, cx));
+    let id = ("input", input.expect("有輸入框").entity_id());
+    screen.click(main, id);
+    (screen, host)
+}
+
+fn talking(cx: &mut TestAppContext) -> (Screen<'_>, FakeHost) {
+    talking_when(|_| {}, cx)
+}
+
+fn draft(screen: &mut Screen) -> String {
+    let field = screen.look_up(FIELD);
+    field.value().unwrap_or_default().to_owned()
+}
+
+fn shows(screen: &mut Screen, label: &str) -> bool {
+    let main = screen.main;
+    screen.shows(main, label)
+}
+
+fn has_menu(screen: &mut Screen) -> bool {
+    let main = screen.main;
+    screen.has(main, "slash-menu")
+}
+
+#[gpui_kit::test]
+fn a_command_is_chosen_with_the_keyboard_and_not_sent(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    type_text(&mut screen, "Then /re");
+    assert_eq!(screen.look_up(REPORT).selected(), Some(true));
+    assert_eq!(screen.look_up(STYLE).selected(), Some(false));
+    let main = screen.main;
+    assert_eq!(screen.times_read(main, REPORT), 1);
+    screen.press("down");
+    assert_eq!(screen.look_up(STYLE).selected(), Some(true));
+    screen.press("up");
+    screen.press("enter");
+    assert_eq!(draft(&mut screen), "Then /refund-report ");
+    assert!(!has_menu(&mut screen));
+    assert!(shows(&mut screen, "<month>"));
+    assert_eq!(host.agent().times_asked(), 0);
+    type_text(&mut screen, "May");
+    assert!(!shows(&mut screen, "<month>"));
+    screen.press("enter");
+    assert_eq!(host.agent().prompts(), ["Then /refund-report May"]);
+}
+
+#[gpui_kit::test]
+fn tab_and_a_click_choose_too(cx: &mut TestAppContext) {
+    let (mut screen, _) = talking(cx);
+    type_text(&mut screen, "/refund");
+    screen.press("tab");
+    assert_eq!(draft(&mut screen), "/refund-report ");
+    type_text(&mut screen, "/rev");
+    let main = screen.main;
+    screen.click_label(main, STYLE);
+    assert_eq!(draft(&mut screen), "/refund-report /review-style ");
+    type_text(&mut screen, "on");
+    assert_eq!(draft(&mut screen), "/refund-report /review-style on");
+}
+
+#[gpui_kit::test]
+fn escape_closes_the_menu_and_keeps_the_draft(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    type_text(&mut screen, "/re");
+    assert!(has_menu(&mut screen));
+    screen.press("escape");
+    assert!(!has_menu(&mut screen));
+    assert_eq!(draft(&mut screen), "/re");
+    screen.press("enter");
+    assert_eq!(host.agent().prompts(), ["/re"]);
+}
+
+#[gpui_kit::test]
+fn what_matches_nothing_is_sent_as_it_is(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    type_text(&mut screen, "/refnd");
+    assert!(shows(&mut screen, "No Matching Commands"));
+    screen.press("enter");
+    assert_eq!(host.agent().prompts(), ["/refnd"]);
+}
+
+#[gpui_kit::test]
+fn an_old_host_says_how_to_update(cx: &mut TestAppContext) {
+    let (mut screen, _) = talking_when(|host| host.lacks("slash_list_agents"), cx);
+    type_text(&mut screen, "/");
+    assert!(shows(
+        &mut screen,
+        "Update the Host Service to List Commands"
+    ));
+    assert!(shows(&mut screen, "Run this on Studio Mac:"));
+}
+
+#[gpui_kit::test]
+fn a_known_command_is_colored_in_the_draft(cx: &mut TestAppContext) {
+    let (mut screen, _) = talking(cx);
+    type_text(&mut screen, "Use /review-style now ");
+    let input = screen
+        .cx
+        .update(|cx| purrdr_desktop::composer_input(&Viewer::Main, cx));
+    let input = input.expect("有輸入框");
+    let decorated = screen.cx.update(|cx| input.read(cx).decorations().len());
+    assert_eq!(decorated, 1);
+}
+
+#[gpui_kit::test]
+fn a_host_command_is_told_apart_and_shows_what_it_printed(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    let told = "This runs on the host and won't be sent to Claude Code.";
+    assert!(!shows(&mut screen, told));
+    type_text(&mut screen, "!git status");
+    assert!(shows(&mut screen, told));
+    screen.press("enter");
+    assert_eq!(host.agent().prompts(), ["!git status"]);
+    let part = |id: &str, part| FakeMessage::new(id, "user").part(part);
+    host.writes(
+        "t1",
+        [
+            part("c1", json!({"type": "shellInput", "command": "git status"})),
+            part(
+                "c2",
+                json!({"type": "shellOutput", "stdout": "clean", "stderr": "", "isTruncated": false}),
+            ),
+        ],
+    );
+    screen.settle();
+    assert!(shows(&mut screen, "Ran on host: git status"));
+    assert!(shows(&mut screen, "Result: clean"));
+}

@@ -1,7 +1,14 @@
+use crate::pages::{PageRead, Pages};
 use crate::{
-    Chat, ChatKey, ChatNote, ChatTerminal, Composer, Conversation, HostId, LookElsewhere, Place,
-    RequestCard, RequestNotice, RowId, TerminalFit, TerminalSize, TerminalStatus, WindowPlacement,
+    AgentPage, AgentSettings, BackgroundWork, Chat, ChatKey, ChatNote, ChatTerminal, Composer,
+    Conversation, HostId, LookElsewhere, Page, PageAct, Place, QuotaToUse, RequestCard,
+    RequestNotice, RowId, SecretFinding, TerminalFit, TerminalSize, TerminalStatus,
+    WindowPlacement,
 };
+use jiff::Timestamp;
+use purrdr_relay_client::ConversationId;
+use std::sync::Arc;
+use std::time::Duration;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Viewer {
@@ -31,6 +38,9 @@ pub enum ViewAct {
     TakeOverTerminal,
     FitTerminalHere,
     DismissRequestNotices,
+    OpenWork(String),
+    OpenOutput(RowId),
+    InPage(PageAct),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -44,6 +54,14 @@ pub struct ChatView {
     pub request_notices: Vec<RequestNotice>,
     pub look_elsewhere: Option<LookElsewhere>,
     pub note: Option<ChatNote>,
+    pub findings: Option<Arc<[SecretFinding]>>,
+    pub quota_to_use: Option<QuotaToUse>,
+    pub agent_settings: AgentSettings,
+    pub host_command_runs_for: Option<Duration>,
+    pub background: BackgroundWork,
+    pub working_since: Option<Timestamp>,
+    pub host_reads_outputs: bool,
+    pub(crate) pages: Pages,
     pub(crate) selected: Option<ChatKey>,
     pub(crate) listed_as: Option<ChatKey>,
     pub(crate) closed: Option<Chat>,
@@ -57,6 +75,14 @@ impl ChatView {
             conversation: Conversation::of(None, place),
             ..Self::default()
         }
+    }
+
+    pub fn page(&self) -> Option<&Page> {
+        self.pages.front()
+    }
+
+    pub fn agent_page(&self) -> Option<&AgentPage> {
+        self.pages.agent()
     }
 
     pub(crate) fn shows(&self, chat: &ChatKey) -> bool {
@@ -95,4 +121,6 @@ impl ChatWindow {
 pub(crate) struct Sight {
     pub terminal: ChatTerminal,
     pub reading: Option<ChatKey>,
+    pub agent: Option<(HostId, ConversationId)>,
+    pub page: Option<PageRead>,
 }

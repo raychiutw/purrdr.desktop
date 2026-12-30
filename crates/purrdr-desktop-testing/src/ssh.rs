@@ -1,7 +1,10 @@
 use std::future::pending;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use purrdr_relay_client::test_support::{HostTask, SshPlace, SshReach, TaskOutput, Wire};
+use purrdr_desktop_core::{AskedToSignIn, Typed};
+use purrdr_relay_client::test_support::{
+    HostTask, SshPlace, SshReach, TaskOutput, TrafficCounter, Wire,
+};
 use purrdr_relay_client::{Error, SshDestination, SshHostKey};
 use tokio::sync::{mpsc, watch};
 
@@ -10,6 +13,8 @@ use crate::direct::line_to;
 use crate::service_setup::ServiceSetup;
 
 const ALGORITHM: &str = "ssh-ed25519";
+
+pub const SIGN_IN_PAGE: &str = "https://login.tailscale.com/a/1a2b3c4d5e6f";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HostKey {
@@ -24,6 +29,7 @@ pub struct HostsOverSsh(Arc<Ssh>);
 struct Ssh {
     records: Mutex<Records>,
     answering: watch::Sender<bool>,
+    signed_in_to_tailscale: watch::Sender<Result<(), Error>>,
     setup: ServiceSetup,
 }
 
@@ -35,6 +41,8 @@ struct Records {
     refusal: Option<Error>,
     signed_in: usize,
     silent: Vec<String>,
+    asks_for_tailscale: bool,
+    asker: Option<mpsc::UnboundedSender<AskedToSignIn>>,
 }
 
 impl Default for HostsOverSsh {
@@ -48,8 +56,11 @@ impl Default for HostsOverSsh {
                 refusal: None,
                 signed_in: 0,
                 silent: Vec::new(),
+                asks_for_tailscale: false,
+                asker: None,
             }),
             answering: watch::Sender::new(true),
+            signed_in_to_tailscale: watch::Sender::new(Ok(())),
             setup: ServiceSetup::default(),
         }))
     }
@@ -121,6 +132,43 @@ impl HostsOverSsh {
         self.records().silent.push(destination.to_owned());
     }
 
+    pub fn asks_to_sign_in_to_tailscale(&self) {
+        self.records().asks_for_tailscale = true;
+    }
+
+    pub fn tailscale_sign_in_ends(&self, result: Result<(), Error>) {
+        self.records().asks_for_tailscale = result.is_err();
+        let _ = self.0.signed_in_to_tailscale.send_replace(result);
+    }
+
+    pub(crate) fn tells_of_sign_ins(&self, asker: mpsc::UnboundedSender<AskedToSignIn>) {
+        self.records().asker = Some(asker);
+    }
+
+    async fn passes_tailscale(&self, destination: &SshDestination) -> Result<(), Error> {
+        let mut signed_in = self.0.signed_in_to_tailscale.subscribe();
+        let (waits, mut over) = watch::channel(());
+        {
+            let records = self.records();
+            if !records.asks_for_tailscale {
+                return Ok(());
+            }
+            let asker = records.asker.as_ref();
+            let asker = asker.ok_or(Error::TailscaleSignInRequired)?;
+            let over = async move {
+                let _ = over.changed().await;
+            };
+            let page = Typed::new(SIGN_IN_PAGE);
+            let asked = AskedToSignIn::new(destination.to_string(), page, over);
+            let sent = asker.send(asked);
+            sent.map_err(|_| Error::TailscaleSignInRequired)?;
+        }
+        tokio::select! {
+            () = waits.closed() => Err(Error::TailscaleSignInRequired),
+            _ = signed_in.changed() => *signed_in.borrow(),
+        }
+    }
+
     pub fn answers(&self, answering: bool) {
         self.0.answering.send_replace(answering);
     }
@@ -137,9 +185,10 @@ impl HostsOverSsh {
         self.0.records.lock().expect("SSH")
     }
 
-    pub(crate) fn reach(&self, destination: SshDestination) -> Result<SshReach, Error> {
+    pub(crate) async fn reach(&self, destination: SshDestination) -> Result<SshReach, Error> {
+        self.records().host_at(&destination)?;
+        self.passes_tailscale(&destination).await?;
         let mut records = self.records();
-        records.host_at(&destination)?;
         match records.may_sign_in() {
             Ok(()) => {
                 records.signed_in += 1;
@@ -178,7 +227,13 @@ impl HostsOverSsh {
         Ok(token)
     }
 
-    pub(crate) fn opens(&self, place: &SshPlace, token: String) -> Result<Wire<String>, Error> {
+    pub(crate) async fn opens(
+        &self,
+        place: &SshPlace,
+        token: String,
+        traffic: TrafficCounter,
+    ) -> Result<Wire<String>, Error> {
+        self.passes_tailscale(place.destination()).await?;
         let host = self.signs_in(place)?;
         if !self.setup().is_installed() {
             return Err(Error::HostNotInstalled);
@@ -189,7 +244,7 @@ impl HostsOverSsh {
         if self.records().is_silent_at(place.destination()) {
             return Ok(silent_line());
         }
-        Ok(line_to(host, token))
+        Ok(line_to(host, token, traffic))
     }
 
     pub(crate) async fn runs(&self, place: &SshPlace, task: HostTask) -> Result<TaskOutput, Error> {

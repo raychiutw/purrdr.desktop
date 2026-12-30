@@ -15,8 +15,8 @@ use gpui_kit::{
     AnyElement, App, Context, Div, Entity, Hsla, KeyContext, Role, SharedString, Window, div,
 };
 use purrdr_desktop_core::{
-    Action, Barrier, Blocked, Desktop, FolderAct, LaunchEffort, NewChat, NewChatAct, NewChatStage,
-    NotStarted, PermissionMode, Setting, Text, Token, Typed,
+    Action, Barrier, Blocked, Desktop, FolderAct, NewChat, NewChatAct, NewChatStage, NotStarted,
+    PermissionMode, Setting, Text, Token, Typed,
 };
 
 use crate::add_host::page;
@@ -395,7 +395,7 @@ fn launch(new_chat: &NewChat, words: &Words, cx: &App) -> Option<Div> {
             ("new-chat-effort", words.get(Text::ReasoningEffort)),
             can_choose,
             words,
-            |effort| Some((effort_name(effort, words), None)),
+            |effort| Some((effort_name(&effort.id, &effort.name, words), None)),
             NewChatAct::ChooseEffort,
         ),
     };
@@ -502,16 +502,16 @@ fn setting<T: Clone + PartialEq + 'static>(
     })
 }
 
-fn effort_name(effort: &LaunchEffort, words: &Words) -> String {
-    let name = match effort.id.as_str() {
+pub(crate) fn effort_name(id: &str, name: &str, words: &Words) -> String {
+    let known = match id {
         "low" => Text::EffortLow,
         "medium" => Text::EffortMedium,
         "high" => Text::EffortHigh,
         "xhigh" => Text::EffortExtraHigh,
         "max" => Text::EffortMax,
-        _ => return effort.name.clone(),
+        _ => return name.to_owned(),
     };
-    words.get(name).to_owned()
+    words.get(known).to_owned()
 }
 
 pub(crate) fn mode_told(mode: PermissionMode) -> Option<(Text, Text)> {

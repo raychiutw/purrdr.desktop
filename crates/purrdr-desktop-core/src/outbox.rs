@@ -1,16 +1,25 @@
 use std::fmt;
+use std::ops::Range;
 use std::sync::Arc;
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use purrdr_relay_client::{
-    self as relay, ConversationId, Delivery, ForceStopOutcome, OtherStopOutcome, OutgoingMessage,
-    StopOutcome, StopReport,
+    self as relay, Attachment, ConversationId, Delivery, ForceStopOutcome, OtherStopOutcome,
+    OutgoingMessage, StopOutcome, StopReport,
 };
+use serde::{Deserialize, Serialize};
 
 use crate::SourceTrouble;
+use crate::attachments::{Attached, Attaching, Kept, Tray, UploadTrouble};
 use crate::cause::{Cause, Refusal};
 use crate::force_quit::{ForceQuit, Forcing, Now};
 use crate::message::Prepared;
+use crate::offline_files::Session;
+use crate::quote::Quote;
+use crate::slash_menu::SlashMenu;
+use crate::unsent::{Left, Unsent};
+
+const LONGEST_IN_LINE: SignedDuration = SignedDuration::from_mins(10);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OutgoingId(u64);
@@ -23,14 +32,20 @@ impl From<OutgoingId> for u64 {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OutgoingStatus {
+    Queued,
     Sending,
     Delivered,
     NotSent(NotSent),
     Unknown,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum NotSent {
+    WaitedTooLong,
+    AgentAsks,
+    ConversationChanged,
+    Refused,
     EarlierNotSent,
     Offline,
     ReadOnly,
@@ -50,17 +65,13 @@ impl From<Cause> for NotSent {
             Cause::Refused(Refusal::ReadOnly) => Self::ReadOnly,
             Cause::Refused(Refusal::ChatChanged) => Self::ChatChanged,
             Cause::Refused(Refusal::NeedsAnswer) => Self::NeedsAnswer,
+            Cause::Refused(Refusal::InvalidAnswer | Refusal::NoConversation) => Self::Refused,
             Cause::HostBusy => Self::HostBusy,
             Cause::HostTooOld => Self::HostTooOld,
             Cause::Herdr(_) => Self::HerdrTrouble,
             Cause::Refused(Refusal::SourceUnavailable) => Self::SourceTrouble,
             Cause::DifferentHost
-            | Cause::Refused(
-                Refusal::InvalidAnswer
-                | Refusal::NoConversation
-                | Refusal::NotOffered
-                | Refusal::NotNow,
-            )
+            | Cause::Refused(Refusal::NotOffered | Refusal::NotNow)
             | Cause::NotPaired(_)
             | Cause::OutcomeUnknown
             | Cause::Unknown => Self::Unknown,
@@ -86,6 +97,7 @@ impl From<Blocked> for NotSent {
 pub struct Outgoing {
     pub id: OutgoingId,
     pub text: Arc<str>,
+    pub files: Vec<Attached>,
     pub status: OutgoingStatus,
 }
 
@@ -104,6 +116,12 @@ pub enum Blocked {
     Offline,
     NotOffered,
     Source(SourceTrouble),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CannotQueue {
+    HasAttachments,
+    LineIsFull,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -187,11 +205,38 @@ impl From<Cause> for StopTold {
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Composer {
     pub draft: Arc<str>,
+    pub quote: Option<Quote>,
+    pub suggestion: Option<Arc<str>>,
     pub outgoing: Vec<Outgoing>,
     pub refused: Option<NotSent>,
     pub blocked: Option<Blocked>,
+    pub cannot_queue: Option<CannotQueue>,
     pub stopping: Stopping,
     pub force_quit: Option<ForceQuit>,
+    pub caret: Option<usize>,
+    pub slash_menu: Option<SlashMenu>,
+    pub commands: Vec<Range<usize>>,
+    pub argument_hint: Option<String>,
+    pub runs_on_host: bool,
+    pub attaching: Attaching,
+}
+
+impl Composer {
+    pub fn queues(&self) -> bool {
+        self.blocked == Some(Blocked::Offline)
+    }
+
+    pub fn can_write(&self) -> bool {
+        self.blocked.is_none() || self.queues()
+    }
+
+    pub fn can_attach(&self) -> bool {
+        let attaching = &self.attaching;
+        self.blocked.is_none()
+            && !attaching.is_not_offered
+            && !attaching.needs_newer_host
+            && !attaching.is_uploading
+    }
 }
 
 impl fmt::Debug for Composer {
@@ -207,9 +252,36 @@ impl fmt::Debug for Composer {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) struct InLine {
+    pub since: Timestamp,
+    pub session: Option<Session>,
+}
+
+pub(crate) enum Turn {
+    Waits,
+    Goes,
+    Ends(NotSent),
+}
+
+impl InLine {
+    pub fn turn(self, now: Timestamp, session: Option<Session>) -> Turn {
+        if now.duration_since(self.since) >= LONGEST_IN_LINE {
+            return Turn::Ends(NotSent::WaitedTooLong);
+        }
+        match (self.session, session) {
+            (Some(before), now) if now != Some(before) => Turn::Ends(NotSent::ConversationChanged),
+            _ => Turn::Goes,
+        }
+    }
+}
+
 struct Entry {
     shown: Outgoing,
+    in_line: Option<InLine>,
+    quoted: Option<(Quote, Arc<str>)>,
     message: Option<OutgoingMessage>,
+    files: Vec<Kept>,
     is_written: bool,
     was_left: bool,
 }
@@ -229,9 +301,14 @@ enum Seen {
 #[derive(Default)]
 pub(crate) struct Outbox {
     draft: Arc<str>,
+    quote: Option<Quote>,
+    tray: Tray,
     entries: Vec<Entry>,
     seen: Seen,
     under_way: Option<OutgoingId>,
+    line_moves: bool,
+    was_cut_off: bool,
+    cannot_queue: Option<CannotQueue>,
     is_open: bool,
     is_working: bool,
     is_elsewhere: bool,
@@ -251,8 +328,16 @@ impl Outbox {
         }
     }
 
-    pub fn write(&mut self, text: String) {
-        self.draft = text.into();
+    pub fn draft(&self) -> &Arc<str> {
+        &self.draft
+    }
+
+    pub fn write(&mut self, text: impl Into<Arc<str>>) {
+        let text = text.into();
+        if text != self.draft {
+            self.cannot_queue = None;
+        }
+        self.draft = text;
     }
 
     pub fn add_to_draft(&mut self, text: &str) {
@@ -265,53 +350,217 @@ impl Outbox {
         };
     }
 
+    pub fn quoted(&self) -> Option<&Quote> {
+        self.quote.as_ref()
+    }
+
+    pub fn quote(&mut self, text: &str) {
+        if !self.tray.is_sending()
+            && let Some(quote) = Quote::of(text)
+        {
+            self.quote = Some(quote);
+        }
+    }
+
+    pub fn remove_quote(&mut self) {
+        if !self.tray.is_sending() {
+            self.quote = None;
+        }
+    }
+
+    pub fn tray(&self) -> &Tray {
+        &self.tray
+    }
+
+    pub fn tray_mut(&mut self) -> &mut Tray {
+        &mut self.tray
+    }
+
     pub fn send(&mut self) {
-        let text = self.draft.trim();
-        if text.is_empty() {
+        if !self.tray.can_send() {
             return;
         }
-        self.put_in(text.into(), None);
+        if self.tray.is_empty() {
+            self.say(Vec::new());
+        } else {
+            self.tray.begin();
+        }
+    }
+
+    pub fn queue(&mut self, in_line: InLine, is_full: bool) {
+        if !self.may_queue(self.tray.is_empty(), is_full) {
+            return;
+        }
+        let before = self.entries.len();
+        self.say(Vec::new());
+        for entry in &mut self.entries[before..] {
+            entry.wait_in_line(in_line);
+        }
+    }
+
+    pub fn queue_again(&mut self, id: OutgoingId, in_line: InLine, is_full: bool) {
+        let entry = self.entries.iter().find(|entry| entry.shown.id == id);
+        let has_no_files = entry.is_some_and(|entry| entry.files.is_empty());
+        if self.may_queue(has_no_files, is_full)
+            && let Some(mut entry) = self.take(id, Entry::has_failed)
+        {
+            entry.wait_in_line(in_line);
+            self.entries.push(entry);
+        }
+    }
+
+    fn may_queue(&mut self, has_no_files: bool, is_full: bool) -> bool {
+        self.cannot_queue = if !has_no_files {
+            Some(CannotQueue::HasAttachments)
+        } else if is_full {
+            Some(CannotQueue::LineIsFull)
+        } else {
+            None
+        };
+        self.cannot_queue.is_none()
+    }
+
+    pub fn queued(&self) -> usize {
+        let queued = self.entries.iter().filter(|entry| entry.is_queued());
+        queued.count()
+    }
+
+    pub fn line_moves(&mut self, moves: bool) {
+        self.line_moves = moves;
+        if moves {
+            self.cannot_queue = None;
+        }
+    }
+
+    pub fn unsent(&self) -> impl Iterator<Item = Unsent> {
+        self.entries.iter().filter_map(Entry::unsent)
+    }
+
+    pub fn restore(&mut self, unsent: Unsent) {
+        let status = match unsent.left {
+            Left::InLine => OutgoingStatus::Queued,
+            Left::NotSent(why) => OutgoingStatus::NotSent(why),
+            Left::UnderWay | Left::Unknown => OutgoingStatus::Unknown,
+        };
+        self.add(unsent.text, Vec::new(), None);
+        if let Some(entry) = self.entries.last_mut() {
+            entry.shown.status = status;
+            entry.in_line = Some(InLine {
+                since: unsent.since,
+                session: unsent.session,
+            });
+            let quote = unsent.quote.as_deref().and_then(Quote::of);
+            entry.quoted = quote.zip(unsent.said);
+        }
+        self.was_cut_off |= unsent.left == Left::UnderWay;
+    }
+
+    pub fn all_restored(&mut self) {
+        if std::mem::take(&mut self.was_cut_off) {
+            self.give_up_waiting(NotSent::EarlierNotSent, |_| true);
+        }
+    }
+
+    pub fn say_once_uploaded(&mut self) {
+        if let Some(files) = self.tray.take_if_all_uploaded() {
+            self.say(files);
+        }
+    }
+
+    fn say(&mut self, files: Vec<Kept>) {
+        let text = self.draft.trim();
+        if text.is_empty() && files.is_empty() {
+            return;
+        }
+        let said: Arc<str> = text.into();
+        let quoted = self.quote.take().map(|quote| (quote, said.clone()));
+        let text = match &quoted {
+            Some((quote, said)) => quote.before(said).into(),
+            None => said,
+        };
+        self.add(text, files, None);
+        if let Some(entry) = self.entries.last_mut() {
+            entry.quoted = quoted;
+        }
         self.draft = Arc::default();
         if self.stopping != Stopping::Asking {
             self.stopping = Stopping::Ready;
         }
     }
 
-    pub fn put_in(&mut self, text: Arc<str>, message: Option<OutgoingMessage>) {
+    pub fn put_in(&mut self, text: Arc<str>, message: Option<OutgoingMessage>) -> OutgoingId {
+        self.add(text, Vec::new(), message)
+    }
+
+    fn add(
+        &mut self,
+        text: Arc<str>,
+        files: Vec<Kept>,
+        message: Option<OutgoingMessage>,
+    ) -> OutgoingId {
         self.last_id += 1;
         self.refused = None;
+        let id = OutgoingId(self.last_id);
         self.entries.push(Entry {
             shown: Outgoing {
-                id: OutgoingId(self.last_id),
+                id,
                 text,
+                files: files.iter().map(Kept::shown).collect(),
                 status: OutgoingStatus::Sending,
             },
+            in_line: None,
+            quoted: None,
             message,
+            files,
             is_written: false,
             was_left: false,
         });
+        id
     }
 
-    pub fn send_again(&mut self, id: OutgoingId) {
+    pub fn status(&self, id: OutgoingId) -> Option<OutgoingStatus> {
+        let mut entries = self.entries.iter();
+        let entry = entries.find(|entry| entry.shown.id == id)?;
+        Some(entry.shown.status)
+    }
+
+    pub fn send_again(&mut self, id: OutgoingId, in_line: Option<InLine>) {
         if let Some(mut entry) = self.take(id, Entry::has_failed) {
             entry.shown.status = OutgoingStatus::Sending;
+            entry.in_line = entry.in_line.and(in_line);
             self.entries.push(entry);
         }
     }
 
     pub fn edit(&mut self, id: OutgoingId) {
+        if self.tray.is_sending() {
+            return;
+        }
         let is_not_sent = |entry: &Entry| matches!(entry.shown.status, OutgoingStatus::NotSent(_));
         if let Some(entry) = self.take(id, is_not_sent) {
-            self.draft = if self.draft.trim().is_empty() {
-                entry.shown.text
-            } else {
-                format!("{}\n{}", entry.shown.text, self.draft).into()
+            let text = match entry.quoted {
+                Some((quote, said)) if self.quote.is_none() => {
+                    self.quote = Some(quote);
+                    said
+                }
+                _ => entry.shown.text,
             };
+            self.draft = if self.draft.trim().is_empty() {
+                text
+            } else {
+                format!("{text}\n{}", self.draft).into()
+            };
+            self.tray.put_back(entry.files);
         }
     }
 
     pub fn dismiss(&mut self, id: OutgoingId) {
-        self.take(id, Entry::has_failed);
+        self.take(id, |entry| entry.has_failed() || entry.is_queued());
+    }
+
+    pub fn has_room_in_line(&mut self) {
+        self.cannot_queue
+            .take_if(|why| *why == CannotQueue::LineIsFull);
     }
 
     fn take(&mut self, id: OutgoingId, may: impl Fn(&Entry) -> bool) -> Option<Entry> {
@@ -406,29 +655,66 @@ impl Outbox {
 
     pub fn start_next(
         &mut self,
-        compose: impl FnOnce(&str) -> Result<OutgoingMessage, Cause>,
+        turn: impl Fn(InLine) -> Turn,
+        compose: impl FnOnce(&str, &[Attachment]) -> Result<OutgoingMessage, Cause>,
     ) -> Option<(OutgoingId, OutgoingMessage)> {
         if self.under_way.is_some() {
             return None;
         }
-        let is_waiting = |entry: &&mut Entry| entry.shown.status == OutgoingStatus::Sending;
-        let next = self.entries.iter_mut().find(is_waiting)?;
+        let next = self.next_in_line(turn)?;
         let id = next.shown.id;
         let message = match &next.message {
             Some(message) => Ok(message.clone()),
-            None => compose(&next.shown.text),
+            None => {
+                let files = next.files.iter().filter_map(Kept::uploaded);
+                compose(&next.shown.text, &files.cloned().collect::<Vec<_>>())
+            }
         };
+        if let Ok(message) = &message {
+            next.message = Some(message.clone());
+        }
         self.under_way = Some(id);
         match message {
-            Ok(message) => {
-                next.message = Some(message.clone());
-                Some((id, message))
-            }
+            Ok(message) => Some((id, message)),
             Err(cause) => {
                 self.finished(id, Err(cause));
                 None
             }
         }
+    }
+
+    fn next_in_line(&mut self, turn: impl Fn(InLine) -> Turn) -> Option<&mut Entry> {
+        let (mut next, mut has_ended) = (None, false);
+        for entry in &mut self.entries {
+            let in_line = match (entry.shown.status, entry.in_line) {
+                (OutgoingStatus::Sending, _) => {
+                    next = Some(entry.shown.id);
+                    break;
+                }
+                (OutgoingStatus::Queued, Some(in_line)) => in_line,
+                _ => continue,
+            };
+            if !self.line_moves {
+                return None;
+            }
+            match turn(in_line) {
+                Turn::Waits => break,
+                Turn::Goes => {
+                    entry.shown.status = OutgoingStatus::Sending;
+                    next = Some(entry.shown.id);
+                    break;
+                }
+                Turn::Ends(why) => {
+                    entry.shown.status = OutgoingStatus::NotSent(why);
+                    has_ended = true;
+                }
+            }
+        }
+        if has_ended && self.is_elsewhere {
+            self.take_back();
+        }
+        let next = next?;
+        self.entries.iter_mut().find(|entry| entry.shown.id == next)
     }
 
     pub fn finished(&mut self, id: OutgoingId, result: Result<Delivery, Cause>) {
@@ -447,9 +733,15 @@ impl Outbox {
                 return self.put_away();
             }
             Err(Cause::OutcomeUnknown) => entry.shown.status = OutgoingStatus::Unknown,
+            Err(Cause::Line(_)) if entry.in_line.is_some() => {
+                entry.shown.status = OutgoingStatus::Queued;
+                entry.message = None;
+                self.line_moves = false;
+                return;
+            }
             Err(cause) => return self.not_sent(id, cause.into()),
         }
-        self.give_up_waiting(NotSent::EarlierNotSent);
+        self.give_up_waiting(NotSent::EarlierNotSent, |_| true);
     }
 
     pub fn not_sent(&mut self, id: OutgoingId, why: NotSent) {
@@ -461,12 +753,14 @@ impl Outbox {
             entry.message = None;
             entry.is_written = false;
         }
-        self.give_up_waiting(NotSent::EarlierNotSent);
+        self.give_up_waiting(NotSent::EarlierNotSent, |_| true);
     }
 
-    fn give_up_waiting(&mut self, why: NotSent) {
+    fn give_up_waiting(&mut self, why: NotSent, gives_up: impl Fn(&Entry) -> bool) {
+        let waits =
+            |entry: &Entry| entry.shown.status == OutgoingStatus::Sending || entry.is_queued();
         for entry in &mut self.entries {
-            if entry.shown.status == OutgoingStatus::Sending {
+            if waits(entry) && gives_up(entry) {
                 entry.shown.status = OutgoingStatus::NotSent(why);
             }
         }
@@ -495,7 +789,9 @@ impl Outbox {
         if let Some(id) = self.under_way {
             self.finished(id, Err(Cause::OutcomeUnknown));
         }
-        self.give_up_waiting(NotSent::Offline);
+        self.line_moves = false;
+        self.give_up_waiting(NotSent::Offline, |entry| !entry.is_queued());
+        self.tray.give_up(UploadTrouble::Disconnected);
         if self.stopping == Stopping::Asking {
             self.stopping = Stopping::Told(StopTold::Unknown);
         }
@@ -576,16 +872,55 @@ impl Outbox {
         let shown = self.entries.iter().filter(|entry| !entry.was_left);
         Composer {
             draft: self.draft.clone(),
+            quote: self.quote.clone(),
             outgoing: shown.map(|entry| entry.shown.clone()).collect(),
             refused: self.refused,
             blocked,
+            cannot_queue: match blocked {
+                Some(Blocked::Offline) if !self.tray.is_empty() => {
+                    Some(CannotQueue::HasAttachments)
+                }
+                Some(Blocked::Offline) => self.cannot_queue,
+                _ => None,
+            },
             stopping: self.stopping,
             force_quit: self.forcing.shown(cannot_force, tab_is_open),
+            attaching: self.tray.shown(),
+            ..Composer::default()
         }
     }
 }
 
 impl Entry {
+    fn is_queued(&self) -> bool {
+        self.shown.status == OutgoingStatus::Queued
+    }
+
+    fn wait_in_line(&mut self, in_line: InLine) {
+        self.in_line = Some(in_line);
+        self.shown.status = OutgoingStatus::Queued;
+    }
+
+    fn unsent(&self) -> Option<Unsent> {
+        let in_line = self.in_line?;
+        let left = match self.shown.status {
+            OutgoingStatus::Queued => Left::InLine,
+            OutgoingStatus::Sending => Left::UnderWay,
+            OutgoingStatus::Unknown => Left::Unknown,
+            OutgoingStatus::NotSent(why) => Left::NotSent(why),
+            OutgoingStatus::Delivered => return None,
+        };
+        let quoted = self.quoted.as_ref();
+        Some(Unsent {
+            text: self.shown.text.clone(),
+            quote: quoted.map(|(quote, _)| quote.text().into()),
+            said: quoted.map(|(_, said)| said.clone()),
+            since: in_line.since,
+            session: in_line.session,
+            left,
+        })
+    }
+
     fn has_failed(&self) -> bool {
         matches!(
             self.shown.status,
