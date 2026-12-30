@@ -53,6 +53,7 @@ mod plan_usage;
 mod reminders;
 mod request_card;
 mod requests;
+mod review;
 mod runner;
 mod secrets;
 mod service_news;
@@ -162,6 +163,9 @@ pub use request_card::{
     ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,
     LookElsewhere, Note, Problem, QuestionAsked, QuestionsAsked, RequestAct, RequestCard,
     RequestKey, RequestNotice, Verdict, Withheld, is_too_long,
+};
+pub use review::{
+    Comment, CommentId, EditingComment, LineIssue, Review, ReviewAct, ReviewBlocked, ReviewTold,
 };
 pub use secrets::{SecretStore, SecretStoreFailed};
 pub use service_upkeep::{Interrupted, ServiceUpdate, ServiceUpkeep, UpdateStep};

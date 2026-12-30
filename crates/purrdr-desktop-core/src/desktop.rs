@@ -63,10 +63,11 @@ use crate::{
     NewVersion, NewWorktree, NoteAct, NoteNumber, Notification, NotificationKind,
     NotificationPermission, NotificationTag, OpenDiff, OutgoingId, OutputShown, Page, PageAct,
     PairingFailure, PairingLink, PanelPlace, PanelSection, Panes, Reloading, RequestAct,
-    RequestCard, RequestKey, RequestNotice, Services, SettingsPage, SettingsTrouble, Step, TabAct,
-    TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey, TerminalStatus, TerminalTab, Text,
-    ThisComputer, Typed, Update, Updates, UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct,
-    Viewer, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
+    RequestCard, RequestKey, RequestNotice, Review, ReviewAct, Services, SettingsPage,
+    SettingsTrouble, Step, TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey,
+    TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates, UpkeepAct, UsageAgent,
+    UsageCard, VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd, WindowPlacement,
+    WorktreeAct,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -87,6 +88,7 @@ pub enum Action {
     OpenDiff(String),
     StepFile(Step),
     StepChange(Step),
+    OnReview(ReviewAct),
     LeavePage,
     StopAgent(ChatKey, TaskId),
     StopAgents(ChatKey),
@@ -297,6 +299,7 @@ pub struct State {
     panel_open: bool,
     changes: Changes,
     open_diff: Option<OpenDiff>,
+    review: Review,
     sidebar_in_front: bool,
     closed_workspace: Option<String>,
     asked_about_notifications: bool,
@@ -827,6 +830,10 @@ impl State {
         self.open_diff.as_ref().filter(|_| is_shown)
     }
 
+    pub fn review(&self) -> &Review {
+        &self.review
+    }
+
     pub fn can_reload_changes(&self) -> bool {
         let is_shown = self.panel_open || self.open_diff.is_some();
         matches!(self.content(), Content::Chat(_))
@@ -1013,6 +1020,7 @@ impl Desktop {
             panel_open: settings.panel_open,
             changes: Changes::default(),
             open_diff: None,
+            review: Review::default(),
             sidebar_in_front: false,
             closed_workspace: None,
             asked_about_notifications: settings.asked_about_notifications,
@@ -1185,6 +1193,7 @@ impl Desktop {
             }
             Action::StepFile(step) => self.changes.step_file(step),
             Action::StepChange(step) => self.changes.step_change(step),
+            Action::OnReview(_) => {}
             Action::LeavePage if self.state.main.pages.is_empty() => self.changes.close(),
             Action::LeavePage => self.state.main.pages.leave(),
             Action::StopAgent(chat, task) => self.stop_agents(&chat, Some(task)),
