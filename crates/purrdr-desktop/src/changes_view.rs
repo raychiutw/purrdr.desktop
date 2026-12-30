@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName as MoreIcons;
@@ -37,7 +37,7 @@ pub struct ChangesView {
     opened: Option<String>,
     place: PanelPlace,
     scroll: ScrollHandle,
-    rows: Rc<RefCell<Vec<Bounds<Pixels>>>>,
+    to_reveal: Rc<Cell<Option<usize>>>,
 }
 
 impl ChangesView {
@@ -59,7 +59,7 @@ impl ChangesView {
             opened: None,
             place: PanelPlace::Beside,
             scroll,
-            rows: Rc::default(),
+            to_reveal: Rc::default(),
         }
     }
 
@@ -70,24 +70,9 @@ impl ChangesView {
             let mut files = state.changes().files.iter();
             let place = files.position(|file| Some(&file.path) == opened.as_ref());
             self.opened = opened;
-            self.reveal(place);
+            self.to_reveal.set(place);
         }
         cx.notify();
-    }
-
-    fn reveal(&self, place: Option<usize>) {
-        let rows = self.rows.borrow();
-        let Some(row) = place.and_then(|place| rows.get(place)) else {
-            return;
-        };
-        let shown = self.scroll.bounds();
-        let mut offset = self.scroll.offset();
-        if row.top() < shown.top() {
-            offset.y += shown.top() - row.top();
-        } else if row.bottom() > shown.bottom() {
-            offset.y -= row.bottom() - shown.bottom();
-        }
-        self.scroll.set_offset(offset);
     }
 
     pub fn is_put(&mut self, place: PanelPlace) {
@@ -117,7 +102,7 @@ impl ChangesView {
         });
         if let Some(next) = next {
             self.pointed = Some(files[next].path.clone());
-            self.reveal(Some(next));
+            self.to_reveal.set(Some(next));
             cx.notify();
         }
     }
@@ -145,9 +130,14 @@ impl ChangesView {
             row(file, look, self.place, words, cx)
         });
         let rows: Vec<_> = rows.collect();
-        let shown = self.rows.clone();
+        let (to_reveal, scroll) = (self.to_reveal.clone(), self.scroll.clone());
         let list = v_flex()
-            .on_children_prepainted(move |rows, _, _| *shown.borrow_mut() = rows)
+            .on_children_prepainted(move |rows, window, cx| {
+                let row = to_reveal.take().and_then(|place| rows.get(place));
+                if row.is_some_and(|row| reveal(row, &scroll)) {
+                    window.defer(cx, |window, _| window.refresh());
+                }
+            })
             .id("changed-files")
             .role(Role::ListBox)
             .aria_label(words.get(Text::ChangedFiles))
@@ -222,11 +212,25 @@ impl Render for ChangesView {
     }
 }
 
+fn reveal(row: &Bounds<Pixels>, scroll: &ScrollHandle) -> bool {
+    let shown = scroll.bounds();
+    let mut offset = scroll.offset();
+    if row.top() < shown.top() {
+        offset.y += shown.top() - row.top();
+    } else if row.bottom() > shown.bottom() {
+        offset.y -= row.bottom() - shown.bottom();
+    } else {
+        return false;
+    }
+    scroll.set_offset(offset);
+    true
+}
+
 fn show(path: String, place: PanelPlace, cx: &mut App) {
     cx.defer(move |cx| {
         app::apply(Action::OpenDiff(path), cx);
         if place == PanelPlace::Over {
-            app::apply(Action::HideChatPanel, cx);
+            app::apply(Action::PutChatPanelAway, cx);
         }
     });
 }

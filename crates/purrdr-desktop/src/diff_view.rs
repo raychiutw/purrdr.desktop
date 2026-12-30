@@ -382,10 +382,12 @@ fn section(before: (u32, usize), after: (u32, usize), cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn marked(row: Div, kind: LineKind) -> Div {
-    row.when(kind == LineKind::Added, |row| {
-        row.font_weight(FontWeight::SEMIBOLD)
-    })
+fn marked(row: Div, kind: LineKind, cx: &App) -> Div {
+    match kind {
+        LineKind::Same => row,
+        LineKind::Added => row.bg(theme::color(Token::DiffAddedWash, cx)),
+        LineKind::Deleted => row.bg(theme::color(Token::DiffRemovedWash, cx)),
+    }
 }
 
 fn add_comment(index: usize, is_pointed: bool, words: &Words, cx: &App) -> AnyElement {
@@ -473,7 +475,7 @@ fn line(
         .group("diff-line")
         .relative()
         .w_full()
-        .child(marked(body, shown.kind))
+        .child(marked(body, shown.kind, cx))
         .children(add)
         .when(is_pointed, |row| {
             let ring = div().absolute().inset_0().border_2();

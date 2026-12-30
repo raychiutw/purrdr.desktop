@@ -370,6 +370,7 @@ pub struct State {
     guide_behind: bool,
     sidebar_hidden: bool,
     panel_open: bool,
+    panel_put_away: bool,
     changes: Changes,
     open_diff: Option<OpenDiff>,
     review: Review,
@@ -901,7 +902,11 @@ impl State {
     }
 
     pub fn panel_is_open(&self) -> bool {
-        self.panel_open
+        self.panel_open && !self.panel_put_away
+    }
+
+    pub fn panel_is_put_away(&self) -> bool {
+        self.panel_open && self.panel_put_away
     }
 
     pub fn has_panel(&self) -> bool {
@@ -912,7 +917,8 @@ impl State {
         let panes = self.panes(Columns::for_width(window_width));
         let sidebar = panes.sidebar.then_some(self.sidebar_width);
         let is_shown = self.panel_open && panes.content && self.has_panel();
-        is_shown.then(|| PanelPlace::of(window_width, sidebar, self.panel_width))
+        let place = is_shown.then(|| PanelPlace::of(window_width, sidebar, self.panel_width));
+        place.filter(|place| *place == PanelPlace::Beside || !self.panel_put_away)
     }
 
     pub fn background(&self) -> &BackgroundWork {
@@ -945,7 +951,7 @@ impl State {
     }
 
     pub fn can_reload_changes(&self) -> bool {
-        let is_shown = self.panel_open || self.open_diff.is_some();
+        let is_shown = self.panel_is_open() || self.open_diff.is_some();
         matches!(self.content(), Content::Chat(_))
             && is_shown
             && !self.changes.is_reading
@@ -953,7 +959,7 @@ impl State {
     }
 
     fn chat_with_usage(&self) -> Option<&Chat> {
-        let is_shown = self.panel_open && self.panel_sections().contains(&PanelSection::Usage);
+        let is_shown = self.panel_is_open() && self.panel_sections().contains(&PanelSection::Usage);
         self.chat_behind().filter(|_| is_shown)
     }
 
@@ -1173,6 +1179,7 @@ impl Desktop {
             guide_behind: false,
             sidebar_hidden: settings.sidebar_hidden,
             panel_open: settings.panel_open,
+            panel_put_away: false,
             changes: Changes::default(),
             open_diff: None,
             review: Review::default(),
@@ -1382,6 +1389,9 @@ impl Desktop {
     }
 
     pub fn apply(&mut self, action: Action) {
+        if let Action::OnReview(ReviewAct::Send | ReviewAct::SendAsIs) = action {
+            self.on_review(ReviewAct::Save);
+        }
         match self.hold_back(&self.state.viewer_in_front(), &action) {
             Some(held) => self.hold(held),
             None => self.act(action),
@@ -1402,9 +1412,13 @@ impl Desktop {
             Action::PlaceWindow(placement) => self.state.window = Some(placement),
             Action::ResizeSidebar(width) => self.state.sidebar_width = sidebar_width(width),
             Action::ResizeChatPanel(width) => self.state.panel_width = panel_width(width),
-            Action::ToggleChatPanel => self.state.panel_open = !self.state.panel_open,
+            Action::ToggleChatPanel => {
+                self.state.panel_open = !self.state.panel_is_open();
+                self.state.panel_put_away = false;
+            }
             Action::HideChatPanel => self.state.panel_open = false,
-            Action::PutChatPanelAway | Action::BringChatPanelBack => {}
+            Action::PutChatPanelAway => self.state.panel_put_away = self.state.panel_open,
+            Action::BringChatPanelBack => self.state.panel_put_away = false,
             Action::ReloadChanges => self.changes.reload(),
             Action::OpenDiff(path) => {
                 self.state.main.pages.clear();
@@ -4780,7 +4794,7 @@ impl Desktop {
     }
 
     fn keep_changes(&mut self) {
-        let is_shown = self.state.panel_open || self.state.open_diff.is_some();
+        let is_shown = self.state.panel_is_open() || self.state.open_diff.is_some();
         let following = self.state.chat_behind().map(|chat| {
             let host = chat.key.host();
             let abilities = self.hosts.abilities(host);
@@ -4867,7 +4881,7 @@ impl Desktop {
         if let Some(earlier) = earlier {
             outbox.dismiss(earlier);
         }
-        let outgoing = outbox.put_in(message, None);
+        let outgoing = outbox.put_in(message.into(), None);
         self.reviews.of(chat).is_sent_as(outgoing);
         self.send_next(chat);
     }
@@ -5023,6 +5037,13 @@ impl Desktop {
                     [Some(outbox.draft().to_string().into()), quoted]
                 });
                 texts.flatten().collect()
+            }
+            Action::OnReview(ReviewAct::Send | ReviewAct::SendAsIs) => {
+                let chat = self.state.chat_behind().map(|chat| &chat.key);
+                let chat = chat.filter(|chat| self.review_blocked(chat).is_none());
+                let review = chat.and_then(|chat| self.reviews.known(chat));
+                let message = review.and_then(|review| review.message(self.state.language));
+                message.into_iter().map(ToCheck::from).collect()
             }
             Action::OnRequest(key, act) => {
                 let texts = self.requests.texts_to_send(*key, act).into_iter();

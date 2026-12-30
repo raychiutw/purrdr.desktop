@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::assets::IconName as MoreIcons;
-use gpui_kit::base::SelectableText;
+use gpui_kit::base::{SelectableText, TestSupportExt as _};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::component::scroll::ScrollableElement as _;
@@ -585,6 +585,7 @@ impl ConversationView {
         div()
             .id("messages")
             .role(Role::Log)
+            .test_support()
             .relative()
             .size_full()
             .child(rows.size_full())

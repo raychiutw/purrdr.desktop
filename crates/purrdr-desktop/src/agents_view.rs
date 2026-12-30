@@ -255,7 +255,7 @@ fn open(call: String, place: PanelPlace, cx: &mut App) {
         let act = ViewAct::OpenWork(call);
         app::apply(Action::InView(Viewer::Main, act), cx);
         if place == PanelPlace::Over {
-            app::apply(Action::HideChatPanel, cx);
+            app::apply(Action::PutChatPanelAway, cx);
         }
     });
 }
@@ -270,10 +270,10 @@ pub fn name(agent: &BackgroundAgent, words: &Words) -> String {
 pub fn told_of(agent: &BackgroundAgent, words: &Words) -> String {
     match agent.run {
         AgentRun::Stopping => words.get(Text::Stopping).to_owned(),
-        AgentRun::Stopped(None) => words.get(Text::Stopped).to_owned(),
+        AgentRun::Stopped(None) => words.get(Text::AgentStopped).to_owned(),
         AgentRun::Stopped(Some(at)) => {
             let at = told_time(at, &ZonedDateTime::now(), words.0);
-            format!("{} · {at}", words.get(Text::Stopped))
+            format!("{} · {at}", words.get(Text::AgentStopped))
         }
         AgentRun::Running => {
             let kind = agent
@@ -479,7 +479,12 @@ fn message(
 fn tells(told: AgentStopTold) -> (Weight, Text, Text, Next) {
     use Weight::{Told, Trouble, Warning};
     match told {
-        AgentStopTold::Stopped => (Told, Text::Stopped, Text::OtherWorkGoesOn, Next::Nothing),
+        AgentStopTold::Stopped => (
+            Told,
+            Text::AgentStopped,
+            Text::OtherWorkGoesOn,
+            Next::Nothing,
+        ),
         AgentStopTold::StoppedLeavingCommands(Some(1)) => (
             Warning,
             Text::OneCommandStillRuns,

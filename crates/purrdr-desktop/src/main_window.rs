@@ -3,7 +3,8 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, WindowExt as _, h_flex,
+    v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
@@ -16,6 +17,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::add_host::AddHost;
+use crate::agents_view::told_without_the_panel;
 use crate::app;
 use crate::arrangement::Arrangement;
 use crate::chat_list::ChatList;
@@ -103,10 +105,9 @@ impl MainWindow {
         let was_on_list = std::mem::take(&mut self.pressed_on_list);
         let state = self.desktop.read(cx).state();
         let width = window.viewport_size().width;
-        let is_beside_panel = state.panel(width.as_f32()) == Some(PanelPlace::Over)
-            && press.position.x < width - panel_width(state, width)
+        let is_on_sidebar = state.panel(width.as_f32()) == Some(PanelPlace::Over)
             && press.position.y > habits(cx).title_bar_height;
-        if is_beside_panel {
+        if is_on_sidebar {
             return app::apply_later(Action::HideChatPanel, cx);
         }
         if press.button != MouseButton::Left || press.click_count != 2 {
@@ -386,6 +387,10 @@ impl MainWindow {
         let width = window.viewport_size().width.as_f32();
         let state = self.desktop.read(cx).state();
         let (place, in_terminal) = (state.panel(width), state.terminal().is_some());
+        let is_back = state.panel_is_put_away() && place.is_some();
+        if is_back {
+            app::apply_later(Action::BringChatPanelBack, cx);
+        }
         let was = std::mem::replace(&mut self.panel_place, place);
         if was == place {
             return;
@@ -393,8 +398,11 @@ impl MainWindow {
         if let Some(place) = place {
             self.panel.update(cx, |panel, cx| panel.is_put(place, cx));
         }
-        let opens = was.is_none() && place.is_some();
-        if place == Some(PanelPlace::Over) || opens && in_terminal {
+        let opens = was.is_none() && place.is_some() && !is_back;
+        let covers = place == Some(PanelPlace::Over)
+            && !self.panel.read(cx).has_keyboard(window, cx)
+            && !window.has_active_dialog(cx);
+        if covers || opens && in_terminal {
             self.panel.update(cx, |panel, cx| panel.focus(window, cx));
         } else if place.is_none() && self.panel.read(cx).has_keyboard(window, cx) {
             self.focus_shown(window, cx);
@@ -444,7 +452,12 @@ impl MainWindow {
                 true => around.left(sidebar),
                 false => around.left_0().bg(cx.theme().overlay),
             })
-            .occlude();
+            .occlude()
+            .on_any_mouse_down(|press, _, cx| {
+                if press.position.y > habits(cx).title_bar_height {
+                    app::apply_later(Action::HideChatPanel, cx);
+                }
+            });
         let panel = div()
             .absolute()
             .top_0()
@@ -455,6 +468,25 @@ impl MainWindow {
             .shadow_xl()
             .child(self.panel.clone());
         div().absolute().inset_0().child(around).child(panel)
+    }
+
+    fn with_the_stop(
+        &self,
+        content: AnyElement,
+        state: &State,
+        words: &Words,
+        window: &Window,
+        cx: &App,
+    ) -> AnyElement {
+        let Some(told) = told_without_the_panel(state, &Viewer::Main, words, window, cx) else {
+            return content;
+        };
+        v_flex()
+            .size_full()
+            .bg(cx.theme().background)
+            .child(div().flex_1().min_h_0().w_full().child(content))
+            .child(div().flex_none().w_full().p(layout::WIDE_GAP).child(told))
+            .into_any_element()
     }
 
     fn shown_panel_width(&self, state: &State, window: &Window, cx: &App) -> Pixels {
@@ -575,6 +607,11 @@ impl Render for MainWindow {
             Content::NewChat(_) => self.new_chat.clone().into_any_element(),
             Content::Layout(_) => self.layout.clone().into_any_element(),
             _ => self.content.clone().into_any_element(),
+        };
+        let content = match front {
+            Front::Diff => self.with_the_stop(content, &state, &words, window, cx),
+            Front::Chat if in_terminal => self.with_the_stop(content, &state, &words, window, cx),
+            _ => content,
         };
         let width = window.viewport_size().width;
         let panel = state.panel(width.as_f32());
