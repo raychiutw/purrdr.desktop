@@ -720,10 +720,14 @@ fn ask_what_waits(cx: &mut App) {
 }
 
 pub fn window_in_front(cx: &mut App) -> Option<AnyWindowHandle> {
-    if cx.active_window().is_none() {
+    let active = |cx: &App| {
+        let active = cx.active_window();
+        active.filter(|active| cx.windows().contains(active))
+    };
+    if active(cx).is_none() {
         come_forward(cx);
     }
-    cx.active_window().or_else(|| window_to_ask_in(cx))
+    active(cx).or_else(|| window_to_ask_in(cx))
 }
 
 pub fn window_to_ask_in(cx: &App) -> Option<AnyWindowHandle> {

@@ -146,13 +146,16 @@ impl Replying {
     ) -> Option<Self> {
         let state = desktop.read(cx).state();
         let composer = &state.view(viewer)?.composer;
+        let chat = state.chat_in(viewer)?;
         Some(Self {
-            chat: state.chat_in(viewer)?.key.clone(),
+            chat: chat.key.clone(),
             row: row.clone(),
             viewer: viewer.clone(),
             desktop: desktop.clone(),
             conversation,
-            can_reply: composer.can_write() && !composer.attaching.is_uploading,
+            can_reply: chat.abilities.writes()
+                && composer.can_write()
+                && !composer.attaching.is_uploading,
         })
     }
 

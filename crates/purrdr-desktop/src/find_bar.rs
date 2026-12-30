@@ -182,7 +182,7 @@ fn how_far(
 }
 
 fn told_day(at: Timestamp, language: Language) -> String {
-    let at = at.to_zoned(TimeZone::system());
+    let at = at.to_zoned_datetime(TimeZone::system());
     match language {
         Language::English => at.strftime("%b %-d").to_string(),
         Language::TraditionalChinese => format!("{}月{}日", at.month(), at.day()),

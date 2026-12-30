@@ -32,6 +32,7 @@ use crate::connections::{
 use crate::conversation::{Change, Conversation};
 use crate::diagnostic_log::DiagnosticLog;
 use crate::editing::{Edited, Editing};
+use crate::elsewhere::OtherChats;
 use crate::files_windows::FilesWindows;
 use crate::force_quit::Now;
 use crate::host_book::{Heard, Hosts, Line, NotKept};
@@ -91,11 +92,11 @@ use crate::{
     PanelPlace, PanelSection, Panes, QuotaToUse, ReadyFile, RelayAct, RelayFarewell, RelayPage,
     RelayQuota, RelayService, Reloading, RequestAct, RequestCard, RequestKey, RequestNotice,
     Review, ReviewAct, ReviewBlocked, Runs, SecretFinding, Services, SettingsPage, SettingsTrouble,
-    ShellAct, ShellKey, ShellQuestion, ShellWindow, SlashAct, Step, TabAct, TabChange, TabLayout,
-    TailscaleSignIn, TailscaleSignInKey, TerminalColors, TerminalStatus, TerminalTab,
-    TerminalTextSize, Text, TextChange, TextEditor, TextSize, ThisComputer, ToAttach, TrafficAct,
-    Typed, Update, Updates, UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct, Viewer,
-    Wanted, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
+    ShellAct, ShellKey, ShellQuestion, ShellWindow, SlashAct, SourceTrouble, Step, TabAct,
+    TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey, TerminalColors, TerminalStatus,
+    TerminalTab, TerminalTextSize, Text, TextChange, TextEditor, TextSize, ThisComputer, ToAttach,
+    TrafficAct, Typed, Update, Updates, UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct,
+    Viewer, Wanted, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
 };
 
 const DIAGNOSTICS_FOLDER: &str = "diagnostics";
@@ -969,9 +970,11 @@ impl State {
     }
 
     fn waited_host(&self) -> Option<&Host> {
-        let host = &self.main.selected.as_ref()?.host;
+        let chat = self.main.selected.as_ref()?;
+        let is_known =
+            |host: &Host| host.chats_known || chat.source().is_some() && host.has_other_sources();
         let mut hosts = self.hosts.iter();
-        hosts.find(|kept| kept.id == *host && !kept.chats_known)
+        hosts.find(|kept| kept.id == chat.host && !is_known(kept))
     }
 
     fn asks_about_notifications(&self) -> bool {
@@ -1011,7 +1014,11 @@ impl State {
     }
 
     pub fn has_panel(&self) -> bool {
-        matches!(self.content(), Content::Chat(_) | Content::Terminal(_))
+        match self.content() {
+            Content::Chat(_) => !self.panel_sections().is_empty(),
+            Content::Terminal(_) => true,
+            _ => false,
+        }
     }
 
     pub fn panel(&self, window_width: f32) -> Option<PanelPlace> {
@@ -1053,7 +1060,7 @@ impl State {
 
     pub fn can_reload_changes(&self) -> bool {
         let is_shown = self.panel_is_open() || self.open_diff.is_some();
-        matches!(self.content(), Content::Chat(_))
+        self.panel_sections().contains(&PanelSection::Changes)
             && is_shown
             && !self.changes.is_reading
             && self.changes.trouble != Some(ChangesTrouble::HostTooOld)
@@ -1066,6 +1073,13 @@ impl State {
 
     pub fn panel_sections(&self) -> &'static [PanelSection] {
         match self.content() {
+            Content::Chat(chat) if !chat.abilities.has_tab => {
+                if self.terminal().is_some() || self.todos().is_empty() {
+                    &[]
+                } else {
+                    PanelSection::ELSEWHERE
+                }
+            }
             Content::Chat(_) if self.open_diff.is_some() => PanelSection::BESIDE_A_DIFF,
             Content::Chat(_) if self.terminal().is_some() => PanelSection::BESIDE_A_TERMINAL,
             Content::Chat(_) => PanelSection::OF_A_CHAT,
@@ -1339,7 +1353,8 @@ impl Desktop {
         let mut outboxes = HashMap::<ChatKey, Outbox>::new();
         for left in unsent.read() {
             if hosts.has(left.chat.host()) {
-                let outbox = outboxes.entry(left.chat.clone()).or_default();
+                let outbox = outboxes.entry(left.chat.clone());
+                let outbox = outbox.or_insert_with(|| Outbox::of(&left.chat));
                 outbox.restore(left.message.clone());
             }
         }
@@ -2294,9 +2309,10 @@ impl Desktop {
     }
 
     fn keep_page(&mut self, viewer: &Viewer) {
-        let host = self.reading(viewer).map(|chat| chat.host().clone());
+        let chat = self.reading(viewer);
+        let connection = chat.and_then(|chat| self.hosts.reads(chat));
+        let host = chat.map(|chat| chat.host().clone());
         let abilities = host.as_ref().and_then(|host| self.hosts.abilities(host));
-        let connection = host.as_ref().and_then(|host| self.hosts.may_ask(host).ok());
         let Some(view) = self.state.view_mut(viewer) else {
             return;
         };
@@ -3779,6 +3795,7 @@ impl Desktop {
                 if !is_connected {
                     self.line_stops(host);
                 }
+                self.line_moves_elsewhere(host);
                 self.runner.start(work);
                 self.show_chats();
                 self.send_waiting(host);
@@ -3795,6 +3812,7 @@ impl Desktop {
                 }
                 self.show_chats_after(&was);
                 self.line_moves(host, |chat| chat.source().is_none());
+                self.line_moves_elsewhere(host);
                 self.send_waiting(host);
             }
             Heard::OtherChats => {
@@ -3812,10 +3830,8 @@ impl Desktop {
                 let is_connected = self.hosts.is_connected(host);
                 self.requests.follow_line(host, is_connected);
                 self.show_chats_after(&was);
-                if is_connected {
-                    self.line_moves(host, |chat| chat.source().is_some());
-                    self.send_waiting(host);
-                }
+                self.line_moves_elsewhere(host);
+                self.send_waiting(host);
             }
             Heard::Workspaces => {
                 self.requests.follow(host, &self.hosts.every_chat(host));
@@ -4855,10 +4871,7 @@ impl Desktop {
         let is_known = self.hosts.has(chat.host());
         is_known.then(|| {
             let outbox = self.outboxes.entry(chat.clone());
-            outbox.or_insert_with(|| match chat.source() {
-                Some(_) => Outbox::elsewhere(),
-                None => Outbox::default(),
-            })
+            outbox.or_insert_with(|| Outbox::of(chat))
         })
     }
 
@@ -4922,6 +4935,13 @@ impl Desktop {
             if chat.host == *host && is_listed(chat) {
                 outbox.line_moves(true);
             }
+        }
+    }
+
+    fn line_moves_elsewhere(&mut self, host: &HostId) {
+        let others = self.hosts.others(host);
+        if self.hosts.is_connected(host) && others.is_some_and(OtherChats::are_listed) {
+            self.line_moves(host, |chat| chat.source().is_some());
         }
     }
 

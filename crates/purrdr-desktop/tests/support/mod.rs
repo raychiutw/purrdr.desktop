@@ -85,12 +85,16 @@ pub fn open_hosts_page(screen: &mut Screen) -> AnyWindowHandle {
     screen.other_window().expect("設定視窗已開啟")
 }
 
-pub fn open_tall_hosts(screen: &mut Screen) -> AnyWindowHandle {
-    screen.resize(1080.);
-    let settings = open_hosts_page(screen);
+pub fn is_tall(screen: &mut Screen, settings: AnyWindowHandle) {
     let tall = size(px(720.), px(1400.));
     screen.cx.simulate_window_resize(settings, tall);
     screen.settle();
+}
+
+pub fn open_tall_hosts(screen: &mut Screen) -> AnyWindowHandle {
+    screen.resize(1080.);
+    let settings = open_hosts_page(screen);
+    is_tall(screen, settings);
     settings
 }
 

@@ -277,9 +277,13 @@ pub(crate) fn merged(
             listed.chain(others).collect::<Vec<_>>()
         })
         .collect();
-    for (host, ..) in hosts.chats().filter(|(host, ..)| !host.chats_known) {
+    for (host, ..) in hosts.chats() {
         let kept = offline.chats_of(&host.id, &host.name);
-        chats.extend(kept.filter(|chat| !chat.key.is_beside()));
+        let kept = kept.filter(|chat| {
+            let is_missing = !hosts.knows_chats_like(&chat.key) && hosts.chat(&chat.key).is_none();
+            is_missing && !chat.key.is_beside()
+        });
+        chats.extend(kept);
     }
     in_order(&mut chats, sort, language);
     chats

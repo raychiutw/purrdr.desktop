@@ -1079,8 +1079,6 @@ impl Connector for Relay {
         place: Place,
         token: String,
         _: Deadline,
-        _: TrafficCounter,
-        _: TrafficCounter,
         traffic: TrafficCounter,
     ) -> BoxFuture<'_, Result<Wire<String>, Error>> {
         Box::pin(async move {

@@ -4,7 +4,7 @@ use gpui_kit::TestAppContext;
 use purrdr_desktop::{Links, System, listen_for_links};
 use purrdr_desktop_core::{Action, Language, LanguageChoice, Typed};
 use purrdr_desktop_testing::{Certificate, Computer, FailureReason, FakeChat, Reply};
-use support::{Screen, add_host};
+use support::{Screen, add_host, strike};
 
 const HOME: &str = "https://192.0.2.20:47821";
 const TITLE: &str = "Add Host with Link";
@@ -67,6 +67,17 @@ fn a_link_that_only_uses_the_relay_says_so(cx: &mut TestAppContext) {
     assert!(!screen.has(main, "linked-relay"));
 }
 
+fn reaches(screen: &mut Screen, wanted: &'static str) {
+    let main = screen.main;
+    for _ in 0..4 {
+        screen.press("tab");
+        if screen.find(main, wanted).focused() == Some(true) {
+            return;
+        }
+    }
+    panic!("按 Tab 走不到 {wanted}");
+}
+
 #[gpui_kit::test]
 fn the_keyboard_reaches_both_answers(cx: &mut TestAppContext) {
     let mut screen = with_an_address(cx);
@@ -74,16 +85,15 @@ fn the_keyboard_reaches_both_answers(cx: &mut TestAppContext) {
     let outside = Outside::of(&mut screen);
     let link = screen.computer.host.link();
     outside.opens(&link, &mut screen);
-    screen.press("tab");
-    screen.press("tab");
-    screen.press("space");
+    reaches(&mut screen, "join-by-link");
+    strike(&mut screen, "space");
     assert!(!screen.shows(main, TITLE));
     assert!(!screen.computer.host.asked_over_https().is_empty());
     screen.click(main, "cancel-adding-host");
 
     outside.opens(&link, &mut screen);
-    screen.press("tab");
-    screen.press("space");
+    reaches(&mut screen, "cancel-adding-host");
+    strike(&mut screen, "space");
     assert!(!screen.shows(main, TITLE));
     assert!(screen.has(main, "add-host"));
 }
