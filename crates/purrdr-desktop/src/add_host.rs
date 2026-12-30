@@ -17,7 +17,7 @@ use crate::add_ssh::{self, AddSsh};
 use crate::controls::ButtonLook as _;
 use crate::enter_address::{EnterAddress, confirm_fingerprint, other_ways};
 use crate::fingerprint::Answers;
-use crate::host_status::{method, told};
+use crate::host_status::{about_herdr, method};
 use crate::parts::{
     Command, HTTPS_STATUS, PAIR, START, UPDATE, Words, continue_button, heading, labelled, note,
     notices, paragraph, paw, try_again, warning,
@@ -452,8 +452,8 @@ fn workspace_closed(name: &str, words: &Words, cx: &App) -> Div {
 }
 
 pub fn waiting_for(host: &Host, words: &Words, cx: &App) -> Div {
-    let told = told(host);
-    let text = match host.status {
+    let told = about_herdr(host);
+    let text = match host.herdr_status() {
         HostStatus::Connecting | HostStatus::Connected => Text::LoadingChats,
         _ => told.help,
     };

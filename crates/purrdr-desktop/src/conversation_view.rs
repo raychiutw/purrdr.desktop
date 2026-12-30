@@ -39,7 +39,7 @@ use crate::composer::Composer;
 use crate::controls::{ButtonLook as _, edged};
 use crate::file_card::file_card;
 use crate::find_bar::{self, HitMark, find_bar, marks, nothing_found};
-use crate::host_status::{Told, about_herdr, moment_in_a_sentence, told};
+use crate::host_status::{about_herdr, moment_in_a_sentence, told};
 use crate::keys::{CloseFinding, FindBefore};
 use crate::menu::{Choice, Menu, has_context_menu};
 use crate::new_chat_view::mode_told;
