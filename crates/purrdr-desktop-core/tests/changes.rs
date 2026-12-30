@@ -53,7 +53,7 @@ fn open_file(running: &mut Running, path: &str) {
 }
 
 fn times_listed(running: &Running) -> usize {
-    let asked = running.computer.host.asked();
+    let asked = running.computer.asked();
     asked.get("git.status").copied().unwrap_or_default()
 }
 
