@@ -3900,6 +3900,7 @@ impl Desktop {
                 self.show_chats_after(&was);
                 self.line_moves_elsewhere(host);
                 self.send_waiting(host);
+                self.time_line(host);
             }
             Heard::Workspaces => {
                 self.requests.follow(host, &self.hosts.every_chat(host));
@@ -5015,7 +5016,7 @@ impl Desktop {
     fn line_moves_elsewhere(&mut self, host: &HostId) {
         let others = self.hosts.others(host);
         let is_settled = |others: &OtherChats| others.are_listed() || others.host_is_too_old();
-        if self.hosts.is_connected(host) && others.is_some_and(is_settled) {
+        if self.hosts.is_reached(host) && others.is_some_and(is_settled) {
             self.line_moves(host, |chat| chat.source().is_some());
             let mut outboxes = self.outboxes.iter();
             let waits = outboxes.any(|(chat, outbox)| {
@@ -5042,14 +5043,14 @@ impl Desktop {
         let waits = outboxes.any(|(chat, outbox)| {
             chat.host == *host && chat.source().is_some() && outbox.queued() > 0
         });
-        if waits && self.hosts.is_connected(host) && self.timed_lines.insert(host.clone()) {
+        if waits && self.hosts.is_reached(host) && self.timed_lines.insert(host.clone()) {
             self.runner.start(Work::WaitInLine(host.clone()));
         }
     }
 
     fn waited_in_line(&mut self, host: &HostId) {
         self.timed_lines.remove(host);
-        if self.hosts.is_connected(host)
+        if self.hosts.is_reached(host)
             && let Ok(now) = Timestamp::try_from(self.runner.now())
         {
             for (chat, outbox) in &mut self.outboxes {
@@ -5057,6 +5058,7 @@ impl Desktop {
                     outbox.end_overdue(now);
                 }
             }
+            self.send_waiting(host);
         }
         self.time_line(host);
     }

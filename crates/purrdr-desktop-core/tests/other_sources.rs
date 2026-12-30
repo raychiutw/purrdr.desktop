@@ -552,6 +552,35 @@ fn a_source_that_never_comes_back_does_not_keep_a_message_waiting() {
 }
 
 #[test]
+fn a_message_does_not_wait_forever_on_a_host_without_any_working_tool() {
+    let in_line_without_herdr = || {
+        let mut running = at_work(&["read", "send"]);
+        let host = running.computer.host.clone();
+        host.herdr(Herdr::NotInstalled);
+        running.settle();
+        host.goes_offline();
+        running.finish_retries();
+        send(&mut running, "Check March too");
+        let queued = [("Check March too", OutgoingStatus::Queued)];
+        assert_eq!(outgoing(&running), queued);
+        (running, host)
+    };
+    let (mut running, host) = in_line_without_herdr();
+    host.source_is("nestor", "not_running");
+    host.comes_back();
+    running.finish_retries();
+    let why = OutgoingStatus::NotSent(NotSent::SourceTrouble);
+    assert_eq!(outgoing(&running), [("Check March too", why)]);
+
+    let (mut running, host) = in_line_without_herdr();
+    host.has_sources([]);
+    host.comes_back();
+    running.wait(35 + 10 * 60);
+    let why = OutgoingStatus::NotSent(NotSent::WaitedTooLong);
+    assert_eq!(outgoing(&running), [("Check March too", why)]);
+}
+
+#[test]
 fn a_source_that_is_away_after_reopening_is_named_as_the_reason() {
     let running = in_line(&["read", "send"]);
     let host = running.computer.host.clone();
