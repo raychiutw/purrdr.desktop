@@ -7831,6 +7831,10 @@ texts! {
         en: "Open “{name}” in Your Browser?",
         zh_hant: "要用瀏覽器開啟「{name}」嗎？",
     }
+    LookAtPageTold {
+        en: "It may connect to other websites when it is shown. Only look at it if you trust it.",
+        zh_hant: "顯示時可能連到外部網站。只查看你信任的內容。",
+    }
     OpenPageInBrowserTold {
         en: "Pages can run code and connect to the internet. Open it only if you trust it.",
         zh_hant: "網頁可以執行程式並連到網路。信任它的來源才打開。",

@@ -5,62 +5,40 @@ use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
-use crate::file_kind::runs;
+use crate::file_kind::{extension, runs};
 use crate::{FileKind, HostId};
 
 const MOST_BYTES: u64 = 500 << 20;
 
-const TEXTS: [&str; 82] = [
+const ALSO_TEXTS: [&str; 49] = [
     "astro",
     "bash",
-    "c",
-    "cc",
     "cfg",
+    "cjs",
     "clj",
     "cmake",
-    "conf",
-    "cpp",
-    "cs",
-    "css",
-    "csv",
+    "csh",
     "cts",
-    "dart",
-    "diff",
     "env",
     "ex",
     "exs",
     "fish",
     "fs",
-    "go",
     "gql",
     "gradle",
     "graphql",
-    "h",
-    "hpp",
     "hs",
-    "ini",
-    "java",
     "jl",
     "js",
-    "json",
     "json5",
     "jsonc",
-    "jsx",
-    "kt",
+    "ksh",
     "kts",
     "less",
     "lock",
-    "log",
-    "lua",
-    "m",
-    "markdown",
-    "md",
-    "mdx",
     "mjs",
-    "mm",
     "mts",
     "nix",
-    "patch",
     "php",
     "pl",
     "plist",
@@ -72,27 +50,16 @@ const TEXTS: [&str; 82] = [
     "py",
     "r",
     "rb",
-    "rs",
     "rst",
     "sass",
-    "scala",
-    "scss",
     "sh",
-    "sql",
     "svelte",
-    "swift",
     "tex",
     "tf",
-    "toml",
-    "ts",
-    "tsv",
-    "tsx",
-    "txt",
     "vbs",
     "vue",
     "wsf",
-    "xml",
-    "yaml",
+    "zsh",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -119,11 +86,8 @@ pub struct FileToOpen {
 
 impl OpensAs {
     pub fn of(name: &str) -> Self {
-        let extension = match name.rsplit_once('.') {
-            Some((stem, extension)) if !stem.is_empty() => extension.to_lowercase(),
-            _ => return Self::Text,
-        };
-        if TEXTS.contains(&extension.as_str()) {
+        let extension = extension(name);
+        if extension.is_empty() || ALSO_TEXTS.contains(&extension.as_str()) {
             return Self::Text;
         }
         match FileKind::of(name) {
@@ -202,20 +166,11 @@ fn create_private(folder: &Path) -> io::Result<()> {
     fs::create_dir(folder)
 }
 
-pub(crate) fn is_program(place: &Path) -> bool {
+pub(crate) fn may_be_program(place: &Path) -> bool {
     let mut start = Vec::new();
     let opened = fs::File::open(place);
     let read = opened.and_then(|file| file.take(4).read_to_end(&mut start));
-    read.is_ok() && runs(&start)
-}
-
-pub(crate) fn shown_as_source(path: PathBuf) -> PathBuf {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let source = path.with_file_name(format!("{name}.txt"));
-    match fs::rename(&path, &source) {
-        Ok(()) => source,
-        Err(_) => path,
-    }
+    read.is_err() || runs(&start)
 }
 
 #[cfg(test)]
@@ -249,6 +204,9 @@ mod tests {
             (".env", OpensAs::Text),
             ("Makefile", OpensAs::Text),
             ("deploy.sh", OpensAs::Text),
+            ("deploy.zsh", OpensAs::Text),
+            ("notes.", OpensAs::Text),
+            ("setup.exe.", OpensAs::Program),
             ("export.csv", OpensAs::Text),
             ("profile.mobileconfig", OpensAs::Program),
             ("saved.webarchive", OpensAs::Page),
@@ -256,5 +214,7 @@ mod tests {
         ] {
             assert_eq!(OpensAs::of(name), kind, "{name}");
         }
+        let long = format!("{}.mobileconfig", "a".repeat(200));
+        assert_eq!(OpensAs::of(&long), OpensAs::Program);
     }
 }

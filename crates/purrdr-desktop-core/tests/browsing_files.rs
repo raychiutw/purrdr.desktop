@@ -152,7 +152,7 @@ fn opening_files_follows_the_same_rules_everywhere() {
     assert_eq!(std::fs::read(&opened[0].path).unwrap(), b"photo.png");
 
     running.select_file("photo.png");
-    running.on_files(FilesAct::QuickLook);
+    running.on_files(FilesAct::QuickLook { can_preview: true });
     assert_eq!(
         running.desktop.take_files_to_open()[0].how,
         OpenHow::QuickLook
@@ -187,12 +187,48 @@ fn a_program_with_another_name_is_not_opened() {
     running
         .managed_files()
         .has_file(&there("photo.png"), "#!/bin/sh\n");
-    running.on_files(FilesAct::Open(there("photo.png")));
+    running.select_file("photo.png");
+    for act in [
+        FilesAct::Open(there("photo.png")),
+        FilesAct::QuickLook { can_preview: false },
+    ] {
+        running.on_files(act);
+        assert!(running.desktop.take_files_to_open().is_empty());
+        assert!(matches!(
+            running.window().question,
+            Some(FilesQuestion::CannotOpen { .. })
+        ));
+        running.on_files(FilesAct::Answer(false));
+    }
+}
+
+#[test]
+fn a_program_that_looks_like_a_page_is_not_opened() {
+    let mut running = Running::with_files(&["page.html"]);
+    running
+        .managed_files()
+        .has_file(&there("page.html"), "#!/bin/sh\n");
+    running.on_files(FilesAct::Open(there("page.html")));
+    running.on_files(FilesAct::Answer(true));
     assert!(running.desktop.take_files_to_open().is_empty());
     assert!(matches!(
         running.window().question,
         Some(FilesQuestion::CannotOpen { .. })
     ));
+}
+
+#[test]
+fn looking_quickly_at_a_page_asks_first() {
+    let mut running = Running::with_files(&["page.html"]);
+    running.select_file("page.html");
+    running.on_files(FilesAct::QuickLook { can_preview: true });
+    assert!(running.window().question == Some(FilesQuestion::LookAtPage("page.html".into())));
+    assert!(running.desktop.take_files_to_open().is_empty());
+    running.on_files(FilesAct::Answer(true));
+    assert_eq!(
+        running.desktop.take_files_to_open()[0].how,
+        OpenHow::QuickLook
+    );
 }
 
 #[test]

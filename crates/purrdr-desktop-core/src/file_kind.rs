@@ -1,7 +1,6 @@
 use std::fmt;
 
 use crate::HostId;
-use crate::host_files::safe_name;
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct HostPath {
@@ -105,8 +104,8 @@ pub(crate) fn is_shown_as_a_card(path: &str) -> bool {
     }
 }
 
-fn extension(path: &str) -> String {
-    let name = safe_name(file_name(path));
+pub(crate) fn extension(path: &str) -> String {
+    let name = file_name(path).trim_matches(|letter: char| letter == '.' || letter.is_whitespace());
     let extension = name
         .rsplit_once('.')
         .filter(|(before, _)| !before.is_empty());
