@@ -20,9 +20,9 @@ use gpui_kit::component::{
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, ClipboardItem, Context, DismissEvent, Div, ElementId, Entity, FocusHandle,
-    FollowMode, FontWeight, HighlightStyle, ListAlignment, ListOffset, ListState, Overflow, Pixels,
-    Role, SharedString, StyleRefinement, StyledText, Subscription, Window, combine_highlights, div,
-    list, px, transparent_black,
+    FollowMode, FontWeight, HighlightStyle, KeyContext, ListAlignment, ListOffset, ListState,
+    Overflow, Pixels, Role, SharedString, StyleRefinement, StyledText, Subscription, Window,
+    combine_highlights, div, list, px, transparent_black,
 };
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
@@ -40,7 +40,7 @@ use crate::controls::{ButtonLook as _, edged};
 use crate::file_card::file_card;
 use crate::find_bar::{self, HitMark, find_bar, marks, nothing_found};
 use crate::host_status::{about_herdr, moment_in_a_sentence, told};
-use crate::keys::{CloseFinding, FindBefore};
+use crate::keys::{CloseFinding, FindAfter, FindBefore, KeepComposing};
 use crate::menu::{Choice, Menu, has_context_menu};
 use crate::new_chat_view::mode_told;
 use crate::outgoing_view::outgoing;
@@ -142,20 +142,12 @@ impl ConversationView {
     ) -> Self {
         let focus = cx.focus_handle();
         let looked_for = cx.new(|cx| InputState::new(window, cx));
-        cx.subscribe_in(
-            &looked_for,
-            window,
-            |this, input, event, _, cx| match event {
-                InputEvent::Change => {
-                    let text = Typed::new(input.read(cx).value().to_string());
-                    app::act_later(&this.viewer, ViewAct::FindText(text), cx);
-                }
-                InputEvent::PressEnter { shift: false, .. } => {
-                    app::act_later(&this.viewer, ViewAct::FindNext, cx);
-                }
-                _ => {}
-            },
-        )
+        cx.subscribe_in(&looked_for, window, |this, input, event, _, cx| {
+            if matches!(event, InputEvent::Change) {
+                let text = Typed::new(input.read(cx).value().to_string());
+                app::act_later(&this.viewer, ViewAct::FindText(text), cx);
+            }
+        })
         .detach();
         let composer = cx.new(|cx| Composer::new(desktop.clone(), viewer.clone(), window, cx));
         let request =
@@ -231,6 +223,10 @@ impl ConversationView {
     pub fn composer_input(&self, cx: &App) -> Option<Entity<TextareaState>> {
         let parts = self.chat_parts.as_ref()?;
         Some(parts.composer.read(cx).input())
+    }
+
+    pub fn find_input(&self) -> Option<Entity<InputState>> {
+        Some(self.chat_parts.as_ref()?.looked_for.clone())
     }
 
     fn is_page(&self) -> bool {
@@ -490,12 +486,14 @@ impl ConversationView {
                 let has_words = said.images > 0 || !said.files.is_empty() || !said.text.is_empty();
                 let bubble = has_words.then(|| mine(said, &id, &words, size, &marks, cx));
                 let pictures = self.pictures(&said.pictures, &row.id, true, cx);
+                let others = self.files(&said.undrawable_pictures, Some(""), &id, &words, cx);
                 v_flex()
                     .min_w_0()
                     .max_w(layout::SAID_WIDTH)
                     .items_end()
                     .gap(layout::GAP)
                     .children(pictures)
+                    .children(others)
                     .children(bubble)
                     .into_any_element()
             }
@@ -523,19 +521,20 @@ impl ConversationView {
                 .pictures(pictures, &row.id, false, cx)
                 .map_or_else(|| div().into_any_element(), IntoElement::into_any_element),
             RowContent::OutsidePicture(picture) => outside_picture(&id, picture, &words, cx),
-            RowContent::Files(files) => {
-                let files = files.iter().enumerate();
-                let files = files.filter_map(|(place, path)| {
-                    let id = SharedString::from(format!("{id}-{place}"));
-                    self.file(path, &id, &words, cx)
+            RowContent::UndrawablePicture(picture) => {
+                let card = self.chat.as_ref().map(|chat| {
+                    let file = HostPath::new(chat.host(), picture.path.clone());
+                    let known = self.desktop.read(cx).state().file(&file).cloned();
+                    file_card(&id, &file, Some(&picture.told), known.as_ref(), &words, cx)
                 });
-                let files = files.collect::<Vec<_>>();
-                v_flex()
+                div()
                     .w(layout::SAID_WIDTH)
-                    .gap(layout::GAP)
-                    .children(files)
+                    .children(card)
                     .into_any_element()
             }
+            RowContent::Files(files) => self
+                .files(files, None, &id, &words, cx)
+                .map_or_else(|| div().into_any_element(), IntoElement::into_any_element),
             RowContent::Quiet => nothing_to_report(&id, &words, cx),
             RowContent::AgentLetters(letters) => {
                 let look = StepsLook {
@@ -728,7 +727,7 @@ impl ConversationView {
             agent_picture(&id, &picture, &file, &look, &on, words, cx)
         } else {
             let known = self.desktop.read(cx).state().file(&file).cloned();
-            file_card(&id, &file, known.as_ref(), words, cx)
+            file_card(&id, &file, None, known.as_ref(), words, cx)
         };
         v_flex()
             .flex_1()
@@ -740,16 +739,29 @@ impl ConversationView {
             .into_any_element()
     }
 
-    fn file(
+    fn files(
         &self,
-        path: &str,
+        paths: &[String],
+        undrawable: Option<&str>,
         id: &SharedString,
         words: &Words,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let file = HostPath::new(self.chat.as_ref()?.host(), path);
-        let known = self.desktop.read(cx).state().file(&file).cloned();
-        Some(file_card(id, &file, known.as_ref(), words, cx))
+    ) -> Option<Div> {
+        let host = self.chat.as_ref()?.host();
+        let mut cards = Vec::new();
+        for (place, path) in paths.iter().enumerate() {
+            let id = SharedString::from(format!("{id}-file-{place}"));
+            let file = HostPath::new(host, path.clone());
+            let known = self.desktop.read(cx).state().file(&file).cloned();
+            cards.push(file_card(&id, &file, undrawable, known.as_ref(), words, cx));
+        }
+        (!cards.is_empty()).then(|| {
+            v_flex()
+                .w(layout::SAID_WIDTH)
+                .max_w_full()
+                .gap(layout::GAP)
+                .children(cards)
+        })
     }
 
     fn look_at(&mut self, file: &HostPath, cx: &mut Context<Self>) -> Look {
@@ -768,10 +780,7 @@ impl ConversationView {
         Rc::new(move |file, act, window, cx| {
             this.update(cx, |this, cx| match act {
                 PictureAct::View => this.view_picture(file, beside.clone(), window, cx),
-                PictureAct::TryAgain => {
-                    this.pictures.try_again(file, cx);
-                    cx.notify();
-                }
+                PictureAct::TryAgain => Pictures::try_again(file, cx),
             })
             .ok();
         })
@@ -860,17 +869,27 @@ impl ConversationView {
         cx: &Context<Self>,
     ) -> Option<impl IntoElement> {
         let looked_for = &self.chat_parts.as_ref()?.looked_for;
-        let (before, leaves) = (self.viewer.clone(), self.viewer.clone());
+        let (before, after) = (self.viewer.clone(), self.viewer.clone());
+        let leaves = self.viewer.clone();
         let state = self.desktop.read(cx).state();
         let chat = state.chat_in(&self.viewer);
         let is_connected = chat.is_some_and(|chat| {
             let mut hosts = state.hosts.iter();
             hosts.any(|host| host.id == *chat.key.host() && host.status == HostStatus::Connected)
         });
+        let mut context = KeyContext::default();
+        context.add(find_bar::CONTEXT);
+        if looked_for.read(cx).is_composing() {
+            context.add("composing");
+        }
         let bar = find_bar(finding, looked_for, &self.viewer, is_connected, words, cx)
-            .key_context(find_bar::CONTEXT)
+            .key_context(context)
+            .on_action(|_: &KeepComposing, _, _| {})
             .on_action(move |_: &FindBefore, _, cx| {
                 app::act_later(&before, ViewAct::FindPrevious, cx);
+            })
+            .on_action(move |_: &FindAfter, _, cx| {
+                app::act_later(&after, ViewAct::FindNext, cx);
             })
             .on_action(move |_: &CloseFinding, window, cx| {
                 app::leave_finding(&leaves, window, cx);

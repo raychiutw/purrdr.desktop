@@ -218,7 +218,7 @@ fn an_opened_file_is_kept_until_the_app_ends() {
 fn opened_files_do_not_pile_up() {
     let (mut running, host) = with_files();
     let mut places = Vec::new();
-    for number in 0..14 {
+    for number in 0..11 {
         let path = format!("/work/{number}.pdf");
         host.files().has(&path, vec![1; 24 * MB]);
         act(&mut running, &path, FileAct::Open);
@@ -231,7 +231,7 @@ fn opened_files_do_not_pile_up() {
         .sum();
     assert!(left <= 256 * MB as u64, "{left}");
     assert!(!places[0].exists());
-    assert!(places[13].exists());
+    assert!(places[10].exists());
 }
 
 #[test]

@@ -23,7 +23,7 @@ fn with_file<'a>(
     add_host(&mut screen, "Studio Mac");
     let host = screen.computer.host.clone();
     host.files().has(path, content);
-    let made = json!({"type": "file", "action": "created", "path": path});
+    let made = json!({"type": "agentFile", "origin": "created", "path": path});
     host.writes("t1", [FakeMessage::new("a1", "assistant").part(made)]);
     host.shows([FakeChat::new("t1", "Refund retries")]);
     screen.settle();
@@ -68,7 +68,8 @@ fn space_on_a_button_presses_that_button(cx: &mut TestAppContext) {
     let mut screen = with_file(System::Mac, "/work/report.pdf", "a report", cx);
     let main = screen.main;
     screen.click_label(main, "report.pdf, PDF · 8 bytes");
-    screen.press("tab space");
+    screen.press("tab");
+    support::strike(&mut screen, "space");
     assert_eq!(screen.opened.take()[0].0, OpenedBy::App);
 }
 
@@ -200,7 +201,7 @@ fn an_old_host_service_is_asked_to_be_updated(cx: &mut TestAppContext) {
     screen.resize(1080.);
     add_host(&mut screen, "Studio Mac");
     let host = screen.computer.host.clone();
-    let made = json!({"type": "file", "action": "created", "path": "/work/report.pdf"});
+    let made = json!({"type": "agentFile", "origin": "created", "path": "/work/report.pdf"});
     host.writes("t1", [FakeMessage::new("a1", "assistant").part(made)]);
     host.shows([FakeChat::new("t1", "Refund retries")]);
     screen.settle();

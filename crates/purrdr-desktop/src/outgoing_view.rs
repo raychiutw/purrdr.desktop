@@ -62,6 +62,7 @@ fn one(
         text: message.text.to_string(),
         images: 0,
         pictures: Vec::new(),
+        undrawable_pictures: Vec::new(),
         files: message
             .files
             .iter()
