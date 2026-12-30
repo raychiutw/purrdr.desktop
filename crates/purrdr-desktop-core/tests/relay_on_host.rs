@@ -344,6 +344,17 @@ fn a_device_that_may_be_shared_is_kept_and_told() {
 }
 
 #[test]
+fn a_new_way_in_that_did_not_arrive_may_stop_the_old_one() {
+    let mut running = added();
+    let_use(&mut running);
+    studio(&running).refuses("relay.access", "internal_error");
+    check_again(&mut running);
+    let failed = RelayOnHostStage::NotAdded(NotOnRelay::OldMayHaveStopped);
+    assert_eq!(on_host(&running).stage, failed);
+    assert_eq!(ways(&running).len(), 2);
+}
+
+#[test]
 fn an_old_host_service_has_to_be_updated_first() {
     let mut running = ready();
     studio(&running).is_version("0.20.0");

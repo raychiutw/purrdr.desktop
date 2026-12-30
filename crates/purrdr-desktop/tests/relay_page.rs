@@ -101,7 +101,8 @@ fn a_relay_is_set_up_with_the_keyboard(cx: &mut TestAppContext) {
     let entry = "Not Set Up, Uses your own Cloudflare account to reach hosts from any network.";
     assert_eq!(screen.find(settings, "set-up-relay").label(), Some(entry));
     screen.click(settings, "set-up-relay");
-    assert!(screen.shows(settings, "Set Up Relay"));
+    let title = screen.find(settings, "host-name");
+    assert_eq!(title.label(), Some("Set Up Relay"));
     let submit = screen.find(settings, "submit-token");
     assert_eq!(submit.disabled(), Some(true));
     enter(&mut screen, CLOUDFLARE_TOKEN);
@@ -335,7 +336,8 @@ fn the_token_can_be_deleted_and_added_again(cx: &mut TestAppContext) {
     screen.answer(settings, true);
     assert!(screen.shows(settings, "Cloudflare Token, Not on this computer"));
     screen.click(settings, "add-token");
-    assert!(screen.shows(settings, "Add Token"));
+    let title = screen.find(settings, "host-name");
+    assert_eq!(title.label(), Some("Add Token"));
     enter(&mut screen, CLOUDFLARE_TOKEN);
     assert!(screen.has(settings, "delete-token"));
 }
@@ -352,13 +354,16 @@ fn a_token_that_stops_working_is_told_with_the_relays(cx: &mut TestAppContext) {
                 the relay. Connections aren't affected.";
     assert!(screen.shows(settings, told));
     screen.click(settings, ("renew-expiring-token", 0_usize));
-    assert!(screen.shows(settings, "Replace Token"));
+    let title = screen.find(settings, "host-name");
+    assert_eq!(title.label(), Some("Replace Token"));
 }
 
 #[gpui_kit::test]
 fn token_reminders_can_be_turned_off(cx: &mut TestAppContext) {
     let (mut screen, settings) = open(cx);
     screen.click(settings, "category-notifications");
+    screen.click(settings, "notify");
+    assert!(screen.saved().state().notifies_about_tokens);
     screen.click(settings, "notify-about-tokens");
     assert!(!screen.saved().state().notifies_about_tokens);
 }

@@ -839,7 +839,9 @@ impl RelayView {
                 let copied = words.get(Text::SetupCodeCopied);
                 shown.child(
                     labelled("setup-code-copied", Role::Status, copied.into())
-                        .child(small_note(copied, cx)),
+                        .text_size(layout::SMALL_TEXT)
+                        .text_color(cx.theme().muted_foreground)
+                        .child(copied),
                 )
             })
             .child(small_note(words.get(Text::SetupCodeIsSecret), cx));

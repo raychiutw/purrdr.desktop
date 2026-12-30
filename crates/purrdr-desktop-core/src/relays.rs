@@ -187,6 +187,7 @@ struct OnHost {
     asks_until: Timestamp,
     is_due: bool,
     may_join: bool,
+    is_joining: bool,
 }
 
 #[derive(Default)]
@@ -825,6 +826,7 @@ impl Relays {
             number: self.last,
             is_due: host.is_some(),
             may_join: false,
+            is_joining: false,
             shown: RelayOnHost {
                 relay,
                 host,
@@ -877,7 +879,8 @@ impl Relays {
         hosts: &[Host],
     ) -> Option<Work> {
         let on_host = self.on_host.as_mut()?;
-        if on_host.number != number {
+        let is_over = on_host.shown.stage != RelayOnHostStage::Waiting;
+        if on_host.number != number || on_host.is_joining || is_over {
             return None;
         }
         let state = match answer {
@@ -911,6 +914,7 @@ impl Relays {
         let host = shown.host.as_ref();
         let host = host.filter(|host| !self.joining.contains(*host))?;
         on_host.may_join = false;
+        on_host.is_joining = true;
         Some((host.clone(), on_host.number, shown.relay.clone()))
     }
 
@@ -932,6 +936,7 @@ impl Relays {
         self.joining.remove(host);
         let on_host = self.on_host.as_mut();
         let on_host = on_host.filter(|on_host| on_host.number == number)?;
+        on_host.is_joining = false;
         match joined {
             Joined::OnRelay { is_new } => {
                 on_host.shown.stage = RelayOnHostStage::Done;

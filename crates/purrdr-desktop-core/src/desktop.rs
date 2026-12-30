@@ -3455,7 +3455,7 @@ impl Desktop {
                         connection,
                     })))
                 }
-                None => self.relays.host_is_away(number),
+                None => self.relays.joined(number, &host, Joined::NotYet),
             };
             self.runner.start(work);
         }

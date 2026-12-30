@@ -63,10 +63,7 @@ impl Reach {
         } = to_join;
         let credentials = match connection.relay_credentials().await {
             Ok(credentials) => credentials,
-            Err(Error::OutcomeUnknown) if !kept.is_empty() => {
-                return RelayJoined::Failed(NotOnRelay::OldMayHaveStopped);
-            }
-            Err(error) => return error.into(),
+            Err(error) => return RelayJoined::not_given(&error, !kept.is_empty()),
         };
         drop(connection);
         let answered = credentials.relay_address().unwrap_or_default();
@@ -136,13 +133,14 @@ impl Reach {
     }
 }
 
-impl From<Error> for RelayJoined {
-    fn from(error: Error) -> Self {
+impl RelayJoined {
+    fn not_given(error: &Error, had_relay: bool) -> Self {
         match error {
             Error::HostTooOld => Self::HostTooOld,
-            Error::RelayNotConfigured | Error::HostBusy => Self::NotYet,
+            Error::RelayNotConfigured => Self::NotYet,
             Error::NotThroughRelay => Self::Failed(NotOnRelay::ThroughRelay),
             Error::ReadOnly => Self::Failed(NotOnRelay::ReadOnly),
+            _ if had_relay => Self::Failed(NotOnRelay::OldMayHaveStopped),
             _ => Self::Failed(NotOnRelay::Unsettled),
         }
     }
