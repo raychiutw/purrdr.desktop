@@ -12,6 +12,7 @@ use tokio::time::Instant;
 
 use crate::absences::ToCount;
 use crate::adding::{Attempt, Progress};
+use crate::connection_test::TestNews;
 use crate::connections::SignInKey;
 use crate::editing::EditNews;
 use crate::github::{GitHub, PublicGitHub};
@@ -137,6 +138,7 @@ impl Updates {
 pub(crate) enum Event {
     Adding(Attempt, Progress),
     Editing(Attempt, EditNews),
+    Tested(u64, TestNews),
     ThisComputer(ThisComputer),
     Watched(HostId, u64, Instant, News),
     Removed(SignInKey, Result<StillOnHost, SecretStoreFailed>),

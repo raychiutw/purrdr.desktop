@@ -6,7 +6,7 @@ use crate::cause::Cause;
 use crate::connections::{SignInKey, address_of, shown_address, whole_address};
 use crate::secrets::Asking;
 use crate::services::{Event, Reach, Reporter};
-use crate::ssh::destination_in;
+use crate::ssh::{destination_in, parts_of};
 use crate::{
     AddingWay, ConnectionId, ConnectionKind, ConnectionMethod, HostId, HostServiceId,
     PairingFailure, PresentedHostKey, SshTrouble, Typed, VerificationCode,
@@ -134,8 +134,7 @@ impl ConnectionFields {
     }
 
     fn over_ssh(destination: &str) -> Self {
-        let (target, port) = destination.split_once(" -p ").unwrap_or((destination, ""));
-        let (user, host) = target.rsplit_once('@').unwrap_or(("", target));
+        let (user, host, port) = parts_of(destination);
         Self::Ssh {
             host: host.into(),
             port: port.into(),

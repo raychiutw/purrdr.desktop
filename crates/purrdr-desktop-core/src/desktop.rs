@@ -13,6 +13,7 @@ use crate::adding::{Adding, Attempt, Keeping, KnownMethod, Outcome, Reached, Way
 use crate::away::AWAY;
 use crate::cause::{Cause, Refusal};
 use crate::chats::{found, merged};
+use crate::connection_test::{Testing, Then};
 use crate::connections::{
     ConnectionId, ConnectionKind, ConnectionMethod, Connections, SignInKey, whole_address,
 };
@@ -35,9 +36,9 @@ use crate::terminal::{Seat, Target, TerminalPlace};
 use crate::unread::Unread;
 use crate::{
     AddingHost, AppearanceChoice, Blocked, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal,
-    CheckFailure, Columns, Composer, ConnectionDraft, ConversationPhase, EditingConnection,
-    FolderName, Host, HostIcon, HostId, HostStatus, Language, LanguageChoice, LeftOnHost,
-    LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewVersion, Notification,
+    CheckFailure, Columns, Composer, ConnectionDraft, ConnectionTest, ConversationPhase,
+    EditingConnection, FolderName, Host, HostIcon, HostId, HostStatus, Language, LanguageChoice,
+    LeftOnHost, LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewVersion, Notification,
     NotificationKind, NotificationPermission, NotificationTag, OutgoingId, PairingFailure,
     PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey, RequestNotice, RowId, Services,
     SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TerminalSize, TerminalStatus, Text,
@@ -104,6 +105,8 @@ pub enum Action {
     SaveConnectionAnyway,
     ConfirmWhileEditing,
     CancelEditing,
+    TestConnection(HostId),
+    CloseConnectionTest,
     UseConnection(HostId, ConnectionId),
     MoveConnection(HostId, ConnectionId, usize),
     TryOtherConnections(HostId, bool),
@@ -178,6 +181,7 @@ pub struct State {
     pub host_page: Option<HostId>,
     pub connections_not_saved: Option<HostId>,
     pub editing_connection: Option<EditingConnection>,
+    pub connection_test: Option<ConnectionTest>,
     pub adding_host: Option<AddingHost>,
     pub adding_connection_to: Option<HostId>,
     pub this_computer: ThisComputer,
@@ -521,6 +525,7 @@ pub struct Desktop {
     outboxes: HashMap<ChatKey, Outbox>,
     adding: Adding,
     editing: Editing,
+    testing: Testing,
     new_chats: NewChats,
     reading: Option<ChatKey>,
     checking: Option<Hold>,
@@ -569,6 +574,7 @@ impl Desktop {
             host_page: None,
             connections_not_saved: None,
             editing_connection: None,
+            connection_test: None,
             adding_host: None,
             adding_connection_to: None,
             this_computer: ThisComputer::default(),
@@ -637,6 +643,7 @@ impl Desktop {
             outboxes: HashMap::new(),
             adding: Adding::default(),
             editing: Editing::default(),
+            testing: Testing::default(),
             new_chats: NewChats::default(),
             reading: settings.open_chat,
             checking: None,
@@ -845,6 +852,11 @@ impl Desktop {
             }
             Action::ConfirmWhileEditing => self.editing.confirm(),
             Action::CancelEditing => self.editing.close(),
+            Action::TestConnection(host) => self.test_connection(&host),
+            Action::CloseConnectionTest => {
+                let then = self.testing.close();
+                self.after_test(then);
+            }
             Action::UseConnection(host, connection) => {
                 self.change_connections(&host, |connections| connections.choose(&connection));
             }
@@ -1029,6 +1041,12 @@ impl Desktop {
         self.state.hosts = self.hosts.shown();
         self.keep_editing();
         self.state.editing_connection = self.editing.shown();
+        if let Some(host) = self.testing.host()
+            && self.hosts.connections(host).is_none()
+        {
+            let _ = self.testing.close();
+        }
+        self.state.connection_test = self.testing.shown();
         self.state.adding_host = self.adding.shown();
         self.state.adding_connection_to = self.adding.to().cloned();
         self.state.this_computer = self.adding.this_computer();
@@ -1080,6 +1098,10 @@ impl Desktop {
                 Some(Edited::LeftBehind(host)) => self.left_behind(host.as_ref()),
                 None => {}
             },
+            Event::Tested(number, news) => {
+                let then = self.testing.heard(number, news);
+                self.after_test(then);
+            }
             Event::LeftBehind(host) => self.left_behind(Some(&host)),
             Event::Watched(host, generation, now, news) => {
                 let was = self.status_here();
@@ -1455,6 +1477,36 @@ impl Desktop {
         if method.is_none_or(|method| method.removal.is_some()) {
             self.editing.close();
         }
+    }
+
+    fn test_connection(&mut self, id: &HostId) {
+        let then = self.testing.close();
+        self.after_test(then);
+        let Some(connections) = self.hosts.connections(id) else {
+            return;
+        };
+        let Ok(now) = Timestamp::try_from(self.runner.now()) else {
+            return;
+        };
+        let hosts = self.state.hosts.iter();
+        let service = hosts
+            .filter(|host| host.id == *id)
+            .find_map(|host| host.service.clone());
+        let method = connections.current().clone();
+        let room = self.hosts.make_room(&SignInKey::of(id, &method));
+        let (to_test, held) = self.testing.start(id, &method, service, room, now);
+        self.runner.start(Work::Test(to_test, held));
+    }
+
+    fn after_test(&mut self, then: Option<Then>) {
+        let work = match then {
+            Some(Then::TakeUp(host)) => self.hosts.take_up(&host),
+            Some(Then::TryAgain(host)) if !self.hosts.is_connected(&host) => {
+                self.hosts.try_again(&host)
+            }
+            _ => None,
+        };
+        self.runner.start(work);
     }
 
     fn save_connection(&mut self, draft: ConnectionDraft) {

@@ -96,12 +96,7 @@ pub fn help(host: &Host) -> Text {
 }
 
 pub fn method(kind: ConnectionKind, words: &Words) -> &'static str {
-    match kind {
-        ConnectionKind::ThisComputer => words.get(Text::ThisComputer),
-        ConnectionKind::Https => "HTTPS",
-        ConnectionKind::Ssh => "SSH",
-        ConnectionKind::Relay => words.get(Text::RelayMethod),
-    }
+    kind.name(words.0)
 }
 
 fn explain(trouble: HostTrouble) -> (Text, Text) {

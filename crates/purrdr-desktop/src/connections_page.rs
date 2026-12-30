@@ -6,7 +6,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Anchor, AnyElement, App, Context, Div, ElementId, Render, Role, SharedString, Window,
+    Anchor, AnyElement, App, Context, Div, ElementId, Render, Role, SharedString, Window, div,
     transparent_black,
 };
 use purrdr_desktop_core::{
@@ -22,7 +22,7 @@ use crate::parts::{
     Words, ask_to_remove, bordered_card, card, heading, note, paragraph, set_apart, warning,
 };
 use crate::system::habits;
-use crate::{app, backup, edit_connection, layout, theme};
+use crate::{app, backup, connection_test, edit_connection, layout, theme};
 
 pub const ROW: &str = "ConnectionMethod";
 
@@ -52,6 +52,7 @@ pub fn section(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
     let is_settled = is_settled(host);
     let not_saved = state.connections_not_saved.as_ref() == Some(&host.id);
     let id = host.id.clone();
+    let tested = host.id.clone();
     v_flex()
         .w_full()
         .gap(layout::GAP)
@@ -60,7 +61,21 @@ pub fn section(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
                 .w_full()
                 .justify_between()
                 .gap(layout::GAP)
-                .child(heading(words.get(Text::Connections), layout::BODY_TEXT))
+                .child(
+                    div()
+                        .flex_1()
+                        .child(heading(words.get(Text::Connections), layout::BODY_TEXT)),
+                )
+                .child(
+                    Button::new("test-connection")
+                        .plain(cx)
+                        .small()
+                        .label(words.get(Text::TestConnection))
+                        .disabled(!is_settled)
+                        .on_click(move |_, window, cx| {
+                            connection_test::open(tested.clone(), window, cx);
+                        }),
+                )
                 .child(
                     Button::new("add-connection")
                         .plain(cx)

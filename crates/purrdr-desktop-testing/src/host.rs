@@ -1,3 +1,4 @@
+use std::future::pending;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use base64::Engine;
@@ -43,6 +44,7 @@ pub enum Reply {
     Refuse(FailureReason),
     OldVersion,
     Offline,
+    Silent,
     Unreachable(DialError),
 }
 
@@ -168,6 +170,7 @@ struct Shared {
     records: Mutex<Records>,
     decision: watch::Sender<Decision>,
     changed: watch::Sender<()>,
+    newest_relayed: watch::Sender<usize>,
     terminal: FakeTerminal,
     requests: FakeRequests,
     agent: FakeAgent,
@@ -246,6 +249,7 @@ impl FakeHost {
             }),
             decision: watch::channel(Decision::None).0,
             changed: watch::channel(()).0,
+            newest_relayed: watch::channel(0).0,
             terminal: FakeTerminal::default(),
             requests: FakeRequests::default(),
             agent: FakeAgent::default(),
@@ -386,6 +390,11 @@ impl FakeHost {
         self.0.changed.send_replace(());
     }
 
+    pub fn falls_silent(&self) {
+        self.replies(Reply::Silent);
+        self.0.changed.send_replace(());
+    }
+
     pub fn comes_back(&self) {
         self.replies(Reply::AskForApproval);
     }
@@ -450,6 +459,9 @@ impl FakeHost {
             return None;
         }
         line.notice(r#"{"type":"peer","state":"up"}"#).await?;
+        if reply == Reply::Silent {
+            pending::<()>().await;
+        }
         let mut app = line.accept(&self.0).await?;
         match app.receive().await? {
             Frame::PairingRequest(request) => {
@@ -568,6 +580,11 @@ impl FakeHost {
             return app.close().await;
         }
         app.starts().await?;
+        let mut newest = self.0.newest_relayed.subscribe();
+        let mine = matches!(app, Talking::Relayed(_)).then(|| {
+            self.0.newest_relayed.send_modify(|line| *line += 1);
+            *self.0.newest_relayed.borrow()
+        });
         let mut streams = Vec::new();
         let mut readings: Vec<Reading> = Vec::new();
         let mut held: Vec<Value> = Vec::new();
@@ -599,11 +616,12 @@ impl FakeHost {
                     }
                     None => vec![],
                 },
+                () = is_replaced(&mut newest, mine) => return None,
                 pushes = self.terminal().pushes() => pushes,
                 pushes = self.agent_requests().pushes() => pushes,
                 answers = self.agent().released() => answers,
                 _ = changed.changed() => {
-                    if self.records().reply == Reply::Offline {
+                    if matches!(self.records().reply, Reply::Offline | Reply::Silent) {
                         return None;
                     }
                     if !self.knows(token) {
@@ -704,6 +722,13 @@ impl FakeHost {
     }
 }
 
+async fn is_replaced(newest: &mut watch::Receiver<usize>, mine: Option<usize>) {
+    match mine {
+        Some(mine) => drop(newest.wait_for(|line| *line > mine).await),
+        None => pending().await,
+    }
+}
+
 fn conversation(tab: &str) -> String {
     format!("{tab}-conversation")
 }
@@ -770,7 +795,7 @@ impl Connector for Relay {
                 Place::Https(server) => {
                     let host = self.host_at(&server).ok_or(Error::HostUnreachable)?;
                     if host.says_nothing_at(&server) {
-                        return std::future::pending().await;
+                        return pending().await;
                     }
                     host.opens_over_https(&server, token)
                 }

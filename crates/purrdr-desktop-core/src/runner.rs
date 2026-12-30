@@ -9,6 +9,7 @@ use tokio::time::{sleep, timeout};
 use crate::absences::ToCount;
 use crate::adding::{KnownMethod, ToAdd};
 use crate::cause::Cause;
+use crate::connection_test::ToTest;
 use crate::connections::SignInKey;
 use crate::editing::ToEdit;
 use crate::folder_picker::{Listed, ToList};
@@ -34,6 +35,7 @@ pub(crate) enum Work {
     Remove(SignInKey),
     Add(ToAdd, Vec<KnownMethod>),
     Edit(ToEdit),
+    Test(ToTest, Held),
     LookForThisComputer,
     CheckVersion(Held),
     WaitADay(Held),
@@ -144,6 +146,10 @@ impl Runner {
                     reach.edit(to_edit, reporter).await;
                     drop(under_way);
                 });
+            }
+            Work::Test(to_test, held) => {
+                let finishing = Finishing(self.under_way.0.downgrade());
+                self.spawn(held.run(reach.test(to_test, finishing, reporter)));
             }
             Work::LookForThisComputer => self.spawn(reach.look_for_this_computer(reporter)),
             Work::CheckVersion(held) => {

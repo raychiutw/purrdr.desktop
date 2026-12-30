@@ -13,6 +13,7 @@ use crate::adding::is_another_host;
 use crate::backup::{self, Backup, Happened, Next};
 use crate::cause::Cause;
 use crate::chats::keep_last_messages;
+use crate::connection_test::Room;
 use crate::connections::{ConnectionId, Connections, Left, SignInKey};
 use crate::conversation::Change;
 use crate::requests::{Abilities, ChatPlace};
@@ -20,8 +21,8 @@ use crate::runner::{Errand, Hold, HostErrand, Work};
 use crate::secrets::Asking;
 use crate::watch::{News, SignedOut, Standing, ToRead, ToWatch};
 use crate::{
-    Blocked, ChatKey, ConnectionMethod, Host, HostIcon, HostId, HostNotifications, HostServiceId,
-    HostStatus, HostTrouble, NotificationKind, Reloading,
+    Blocked, ChatKey, ConnectionKind, ConnectionMethod, Host, HostIcon, HostId, HostNotifications,
+    HostServiceId, HostStatus, HostTrouble, NotificationKind, Reloading,
 };
 
 #[derive(Default)]
@@ -258,11 +259,49 @@ impl Hosts {
     pub fn try_again(&mut self, id: &HostId) -> Option<Work> {
         let host = self.host_mut(id)?;
         host.asked_about.clear();
-        let is_troubled = host.status().is_trouble();
+        let is_troubled = host.status().is_trouble() && !host.is_paused();
         if is_troubled {
             host.backup.try_all_again();
         }
         self.watch_again(id, Waiting::Again, |_| is_troubled)
+    }
+
+    pub fn make_room(&mut self, key: &SignInKey) -> Room {
+        let Some(host) = self.host_mut(&key.host) else {
+            return Room::Apart;
+        };
+        if host.connections.current().kind != ConnectionKind::Relay {
+            return Room::Apart;
+        }
+        let is_in_use = host.key() == *key;
+        let Stage::Watched(watching) = &mut host.stage else {
+            return Room::Apart;
+        };
+        match &watching.link {
+            Link::SignedOut(_) => return Room::Apart,
+            Link::Listing(connection, _)
+            | Link::Ready(connection)
+            | Link::Refused(connection, _) => {
+                if let Some(connection) = connection.upgrade() {
+                    return if is_in_use {
+                        Room::Shared(connection)
+                    } else {
+                        Room::Apart
+                    };
+                }
+            }
+            Link::Waiting(_) | Link::Lost(..) => {}
+        }
+        watching.link = Link::Waiting(watching.link.status().waiting());
+        watching.hang_up();
+        Room::Paused
+    }
+
+    pub fn take_up(&mut self, id: &HostId) -> Option<Work> {
+        let host = self.host(id)?;
+        let is_paused = host.is_paused();
+        let waiting = host.status().waiting();
+        self.watch_again(id, waiting, |_| is_paused)
     }
 
     pub fn reload(&mut self, id: &HostId) -> Vec<Work> {
@@ -492,10 +531,9 @@ impl Hosts {
         let Next::Try { after } = host.backup.happened(happened, now, &host.connections) else {
             return None;
         };
-        let waiting = match (happened, host.status()) {
-            (Happened::Dropped, _) => Waiting::Again,
-            (_, HostStatus::Troubled(trouble)) => Waiting::After(trouble),
-            _ => Waiting::Again,
+        let waiting = match happened {
+            Happened::Dropped => Waiting::Again,
+            _ => host.status().waiting(),
         };
         self.watch_after(id, waiting, after)
     }
@@ -713,6 +751,15 @@ impl Watching {
     }
 }
 
+impl HostStatus {
+    fn waiting(self) -> Waiting {
+        match self {
+            Self::Troubled(trouble) => Waiting::After(trouble),
+            _ => Waiting::Again,
+        }
+    }
+}
+
 impl Kept {
     fn key(&self) -> SignInKey {
         SignInKey::of(&self.id, self.method_in_use())
@@ -812,6 +859,11 @@ impl Kept {
         } else {
             Presence::Away
         }
+    }
+
+    fn is_paused(&self) -> bool {
+        let watching = self.watching();
+        watching.is_some_and(|watching| watching.generation == 0)
     }
 
     fn watching(&self) -> Option<&Watching> {

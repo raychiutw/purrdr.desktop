@@ -1,6 +1,6 @@
 # 主機管理、核准新裝置與用量的定案畫面
 
-擁有者於 2026-12-29 確認定案。規格是 #76,原型的票是 #121。單台主機的頁面與圖示已由 #122 實作,其他還沒實作。
+擁有者於 2026-12-29 確認定案。規格是 #76,原型的票是 #121。單台主機的頁面與圖示已由 #122 實作,連線測試已由 #128 實作,其他還沒實作。
 
 - 來自拋棄式原型 [Purrdr 桌面版畫面原型](https://claude.ai/artifact/FmEmAzCKd8DYuzRJUFUk1a)(只有擁有者能打開)。編號和原型裡的相同。
 - 圖和 [`DESIGN.md`](../../../../DESIGN.md) 衝突時,以 `DESIGN.md` 為準;行為以 #76 為準。
@@ -95,8 +95,8 @@
 | 223 | 連線測試：進行中 | [看](ConnectionTest.png) | [看](DarkConnectionTest.png) | [看](EnglishConnectionTest.png) | #128 |
 | 224 | 連線測試：有問題的那一步與怎麼處理 | [看](ConnectionTestResult.png) | [看](DarkConnectionTestResult.png) | [看](EnglishConnectionTestResult.png) | #128 |
 | 225 | 連線測試：各種連線方式與拷貝的結果 | [看](ConnectionTestStates.png) | [看](DarkConnectionTestStates.png) | [看](EnglishConnectionTestStates.png) | #128 |
-| 226 | Tailscale 需要重新登入 | [看](TailscaleSignIn.png) | [看](DarkTailscaleSignIn.png) | [看](EnglishTailscaleSignIn.png) | #128 |
-| 227 | Tailscale 登入：其他狀態 | [看](TailscaleStates.png) | [看](DarkTailscaleStates.png) | [看](EnglishTailscaleStates.png) | #128 |
+| 226 | Tailscale 需要重新登入 | [看](TailscaleSignIn.png) | [看](DarkTailscaleSignIn.png) | [看](EnglishTailscaleSignIn.png) | #184 |
+| 227 | Tailscale 登入：其他狀態 | [看](TailscaleStates.png) | [看](DarkTailscaleStates.png) | [看](EnglishTailscaleStates.png) | #184 |
 
 ### 點連結打開 Purrdr
 

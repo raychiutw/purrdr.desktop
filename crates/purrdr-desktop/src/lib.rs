@@ -12,6 +12,7 @@ mod chat_list;
 mod closing;
 mod commands;
 mod composer;
+mod connection_test;
 mod connections_page;
 mod controls;
 mod conversation_view;

@@ -103,6 +103,10 @@ impl FakeHost {
         records.doors.at(address).expect("主機的位址").is_silent = is_silent;
     }
 
+    pub fn certificate_changes(&self) {
+        self.records().doors.key = [0x5a; 32];
+    }
+
     pub fn times_opened_over_https(&self) -> usize {
         self.records().doors.knocks
     }

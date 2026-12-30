@@ -2047,6 +2047,254 @@ texts! {
         en: "Don't Use",
         zh_hant: "不要",
     }
+    TestConnection {
+        en: "Test Connection",
+        zh_hant: "測試連線",
+    }
+    TestingMethod {
+        en: "Testing {method}",
+        zh_hant: "正在測試 {method}",
+    }
+    TestAgainButton {
+        en: "Test Again",
+        zh_hant: "再測一次",
+    }
+    CopyResult {
+        en: "Copy Result",
+        zh_hant: "拷貝結果",
+    }
+    EverythingWorks {
+        en: "Everything Works",
+        zh_hant: "全部正常",
+    }
+    PartNetwork {
+        en: "Connection to the host",
+        zh_hant: "連到主機",
+    }
+    PartSignIn {
+        en: "Signing in to the host",
+        zh_hant: "登入主機",
+    }
+    PartHostLink {
+        en: "Purrdr's link to the host",
+        zh_hant: "Purrdr 與主機的連線",
+    }
+    PartRelay {
+        en: "Purrdr's relay service",
+        zh_hant: "Purrdr 的中繼服務",
+    }
+    PartHostOnRelay {
+        en: "The host on the relay",
+        zh_hant: "中繼上的主機",
+    }
+    PartHostPurrdr {
+        en: "Purrdr on the host",
+        zh_hant: "主機上的 Purrdr",
+    }
+    PartAgents {
+        en: "Your coding agents",
+        zh_hant: "你的 coding agent",
+    }
+    PartThisComputer {
+        en: "This computer",
+        zh_hant: "這台電腦",
+    }
+    PartWorks {
+        en: "OK",
+        zh_hant: "正常",
+    }
+    PartHasProblem {
+        en: "Problem",
+        zh_hant: "有問題",
+    }
+    PartIsTested {
+        en: "Testing",
+        zh_hant: "正在測試",
+    }
+    PartNotTested {
+        en: "Not tested",
+        zh_hant: "還沒測",
+    }
+    ConnectionTestReport {
+        en: "Purrdr connection test",
+        zh_hant: "Purrdr 連線測試",
+    }
+    TestedMethod {
+        en: "Method: {method}",
+        zh_hant: "方式：{method}",
+    }
+    HostDidNotAnswer {
+        en: "The Host Didn't Answer",
+        zh_hant: "主機沒有回應",
+    }
+    HostNotOnline {
+        en: "The Host Isn't Online",
+        zh_hant: "主機沒有上線",
+    }
+    HostRefusesSignIn {
+        en: "The Host Didn't Let You In",
+        zh_hant: "主機不讓你登入",
+    }
+    PurrdrNotRunning {
+        en: "Purrdr Isn't Running on the Host",
+        zh_hant: "主機上的 Purrdr 沒有執行",
+    }
+    PurrdrDoesNotAnswer {
+        en: "Purrdr on the Host Isn't Answering",
+        zh_hant: "主機上的 Purrdr 沒有回應",
+    }
+    PurrdrTooOld {
+        en: "Purrdr on the Host Is Out of Date",
+        zh_hant: "主機上的 Purrdr 太舊了",
+    }
+    CannotConnect {
+        en: "Can't Connect to the Host",
+        zh_hant: "連不上這台主機",
+    }
+    ConnectionDropped {
+        en: "The Connection Dropped",
+        zh_hant: "連線中斷了",
+    }
+    NotTheHostYouAdded {
+        en: "This Host Doesn't Look Like the One You Added",
+        zh_hant: "這台主機看起來不是你加入的那一台",
+    }
+    HostCannotProveItself {
+        en: "This Host Couldn't Prove Who It Is",
+        zh_hant: "這台主機沒辦法證明它的身分",
+    }
+    HostCertificateChanged {
+        en: "The Host's Certificate Has Changed",
+        zh_hant: "主機的憑證和之前不同",
+    }
+    ComputerWasRemoved {
+        en: "This Computer Was Removed from the Host",
+        zh_hant: "這台電腦已經從主機移除",
+    }
+    NotSignedInHere {
+        en: "This Computer Isn't Signed In to the Host",
+        zh_hant: "這台電腦還沒登入這台主機",
+    }
+    HostHasNoHerdr {
+        en: "herdr Isn't Installed on the Host",
+        zh_hant: "主機沒有安裝 herdr",
+    }
+    HerdrIsNotRunning {
+        en: "herdr Isn't Running on the Host",
+        zh_hant: "主機的 herdr 沒有執行",
+    }
+    HerdrDoesNotAnswer {
+        en: "herdr Isn't Responding on the Host",
+        zh_hant: "主機的 herdr 沒有回應",
+    }
+    SeeWherePurrdrIs {
+        en: "Run this on the host to see where Purrdr is, then enter it in this host's settings.",
+        zh_hant: "在主機上執行下面的指令，看 Purrdr 在哪個位址，再填進這台主機的設定。",
+    }
+    WakeThenRunToCheck {
+        en: "Make sure the host is awake and connected to the internet. Then run this on the host:",
+        zh_hant: "確認主機沒有睡眠，而且連得上網路。再到主機上執行：",
+    }
+    CheckAccountAndKey {
+        en: "Check the account name and key, then try again.",
+        zh_hant: "請檢查帳號名稱與金鑰，再試一次。",
+    }
+    CheckAddressAndNetwork {
+        en: "Check the address and this computer's network. If you use Tailscale, make sure it's on.",
+        zh_hant: "請確認位址，以及這台電腦所在的網路連得到它；有用 Tailscale 的話，確認它開著。",
+    }
+    OpenHerdrThenTest {
+        en: "Open herdr on the host, then test again.",
+        zh_hant: "在主機上開啟 herdr，再測一次。",
+    }
+    InstallHerdrThenTest {
+        en: "Install herdr on the host, then test again.",
+        zh_hant: "在主機上安裝 herdr，再測一次。",
+    }
+    RestartHerdrThenTest {
+        en: "Restart herdr on the host, then test again.",
+        zh_hant: "在主機上重新啟動 herdr，再測一次。",
+    }
+    RunOnTheHost {
+        en: "Run this on the host:",
+        zh_hant: "在主機上執行：",
+    }
+    RunAndFollow {
+        en: "Run this on the host and follow what it says:",
+        zh_hant: "在主機上執行，照它說的做：",
+    }
+    RunToCheck {
+        en: "Run this on the host to check Purrdr:",
+        zh_hant: "在主機上執行，檢查 Purrdr：",
+    }
+    RunToCheckTailscale {
+        en: "Run this on the host to check that Tailscale is on:",
+        zh_hant: "在主機上執行，確認 Tailscale 開著：",
+    }
+    KeepHostAwake {
+        en: "Make sure the host is awake.",
+        zh_hant: "確認主機沒有睡眠。",
+    }
+    SameNetworkAsHost {
+        en: "Make sure this computer is on the same network as the host.",
+        zh_hant: "確認這台電腦和主機在同一個網路。",
+    }
+    SetUpRouter {
+        en: "Set up your router first so connections from outside can reach this host.",
+        zh_hant: "請先設定路由器，讓外面連得進這台主機。",
+    }
+    TurnOnTailscale {
+        en: "Turn on Tailscale on this computer.",
+        zh_hant: "在這台電腦開啟 Tailscale。",
+    }
+    CheckInternet {
+        en: "Check this computer's internet connection.",
+        zh_hant: "請檢查這台電腦的網路連線。",
+    }
+    TestAgain {
+        en: "Test again.",
+        zh_hant: "請再測一次。",
+    }
+    TestAgainLater {
+        en: "Wait a moment, then test again.",
+        zh_hant: "請等一下再測一次。",
+    }
+    UseAnotherMethod {
+        en: "You can also use another connection for this host.",
+        zh_hant: "也可以改用這台主機的其他連線方式。",
+    }
+    CloseAnotherDevice {
+        en: "Close Purrdr on another device, then test again.",
+        zh_hant: "請先在另一台裝置關掉 Purrdr，再測一次。",
+    }
+    CheckRightHost {
+        en: "Check that you're connecting to the right host, then test again.",
+        zh_hant: "請確認連的是正確的主機，再測一次。",
+    }
+    CheckHostFirst {
+        en: "If you didn't change it, don't connect. Check the host first.",
+        zh_hant: "如果不是你改的，先不要連線，請先檢查主機。",
+    }
+    IfChangedOnPurpose {
+        en: "If you changed this host on purpose, remove it and add it again.",
+        zh_hant: "如果是你自己改的，請移除這台主機，再重新加入。",
+    }
+    EditWithNewCode {
+        en: "Edit this connection and enter a new pairing code.",
+        zh_hant: "請編輯這種連線方式，填新的配對碼。",
+    }
+    EditAndSaveToSignIn {
+        en: "Edit this connection and choose Save to sign in again.",
+        zh_hant: "請編輯這種連線方式，按「儲存」重新登入。",
+    }
+    AddToSignIn {
+        en: "Add this connection again to sign in.",
+        zh_hant: "請重新加入這種連線方式。",
+    }
+    UnlockStorage {
+        en: "Unlock or turn on your system's password storage, then test again.",
+        zh_hant: "請解鎖或開啟系統的密碼儲存區，再測一次。",
+    }
     RemoveEllipsis {
         en: "Remove…",
         zh_hant: "移除…",
