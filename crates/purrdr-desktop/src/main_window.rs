@@ -31,6 +31,7 @@ use crate::conversation_view::ConversationView;
 use crate::diagnostic_view::offer;
 use crate::diff_view::{self, DiffView};
 use crate::layout_view::LayoutView;
+use crate::menu::fits_window;
 use crate::new_chat_view::{NewChatView, ask_before_leaving};
 use crate::new_device_view::NewDeviceView;
 use crate::new_version::{tell_failure, tell_up_to_date};
@@ -915,6 +916,7 @@ fn filled(
     window: &mut Window,
     cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
+    let menu = fits_window(menu, window);
     items.iter().fold(menu, |menu, item| {
         let menu = menu.when(item.starts_group, |menu| menu.separator());
         let name = item.name.clone();

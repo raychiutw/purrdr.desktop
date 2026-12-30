@@ -1,6 +1,8 @@
 use std::fmt;
 
-use purrdr_relay_client::{self as relay, Connection, Error, PaneId, TabId, WorkspaceId};
+use purrdr_relay_client::{
+    self as relay, CloseError, Connection, Error, OpenWorktree, PaneId, TabId, WorkspaceId,
+};
 
 use crate::cause::Cause;
 use crate::host_book::Hosts;
@@ -70,7 +72,10 @@ pub struct WorkingAgent {
     pane: PaneId,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct OpenWorktrees(Vec<String>);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TabTrouble {
     Offline,
     ReadOnly,
@@ -79,9 +84,29 @@ pub enum TabTrouble {
     Herdr,
     Gone,
     InvalidName,
-    WorktreesOpen,
+    WorktreesOpen(OpenWorktrees),
     Unsure,
     Unknown,
+}
+
+impl OpenWorktrees {
+    fn of(open: Option<Vec<OpenWorktree>>) -> Self {
+        let names = open.unwrap_or_default().into_iter().map(|open| {
+            let name = open.name.trim();
+            (!name.is_empty()).then(|| name.to_owned())
+        });
+        Self(names.collect::<Option<_>>().unwrap_or_default())
+    }
+
+    pub fn names(&self) -> &[String] {
+        &self.0
+    }
+}
+
+impl fmt::Debug for OpenWorktrees {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "OpenWorktrees({})", self.0.len())
+    }
 }
 
 impl RenamingTab {
@@ -142,7 +167,7 @@ impl From<Error> for TabTrouble {
     fn from(error: Error) -> Self {
         match error {
             Error::TabGone | Error::WorkspaceGone => Self::Gone,
-            Error::WorktreesOpen => Self::WorktreesOpen,
+            Error::WorktreesOpen => Self::WorktreesOpen(OpenWorktrees::default()),
             Error::InvalidName => Self::InvalidName,
             Error::OutcomeUnknown => Self::Unsure,
             Error::ReadOnly => Self::ReadOnly,
@@ -153,6 +178,15 @@ impl From<Error> for TabTrouble {
                 Cause::Herdr(_) => Self::Herdr,
                 _ => Self::Unknown,
             },
+        }
+    }
+}
+
+impl From<CloseError> for TabTrouble {
+    fn from(error: CloseError) -> Self {
+        match error.reason {
+            Error::WorktreesOpen => Self::WorktreesOpen(OpenWorktrees::of(error.open_worktrees)),
+            reason => reason.into(),
         }
     }
 }
@@ -321,7 +355,7 @@ pub(crate) struct ToChangeTab {
 
 pub(crate) struct TabChanged {
     ticket: u64,
-    outcome: Result<Outcome, Error>,
+    outcome: Result<Outcome, CloseError>,
 }
 
 impl ToChangeTab {
@@ -336,7 +370,7 @@ impl ToChangeTab {
         }
     }
 
-    async fn change(self, connection: &Connection) -> Result<Outcome, Error> {
+    async fn change(self, connection: &Connection) -> Result<Outcome, CloseError> {
         match self.doing {
             Doing::Look => {
                 let found = Asked::look(connection, &self.target).await?;
@@ -347,11 +381,12 @@ impl ToChangeTab {
                 if !said.says_enough_for(&now) {
                     return Ok(Outcome::Asks(now.after_a_change()));
                 }
-                let closed = match &self.target {
-                    Target::Tab(tab) => connection.close_tab(tab).await,
-                    Target::Workspace(workspace, _) => connection.close_workspace(workspace).await,
-                };
-                closed.map_err(|error| error.reason)?;
+                match &self.target {
+                    Target::Tab(tab) => connection.close_tab(tab).await?,
+                    Target::Workspace(workspace, _) => {
+                        connection.close_workspace(workspace).await?;
+                    }
+                }
                 Ok(Outcome::Closed)
             }
             Doing::Rename(name) => {
@@ -551,11 +586,13 @@ impl TabChanges {
                 change.stage = Stage::Asking(found.asked_as(change.ticket));
             }
             Ok(Outcome::Closed) => return self.change.take().map(|change| change.closed()),
-            Err(Error::TabGone | Error::WorkspaceGone) if is_closing => {
-                return self.change.take().map(|change| change.closed());
-            }
-            Err(Error::OutcomeUnknown) if is_closing => self.is_unsure_if_closed(),
-            Err(error) => self.cannot_reach(error.into()),
+            Err(error) => match error.reason {
+                Error::TabGone | Error::WorkspaceGone if is_closing => {
+                    return self.change.take().map(|change| change.closed());
+                }
+                Error::OutcomeUnknown if is_closing => self.is_unsure_if_closed(),
+                _ => self.cannot_reach(error.into()),
+            },
         }
         None
     }
@@ -611,11 +648,11 @@ impl TabChanges {
             }
             (Stage::MayHaveClosed, Target::Tab(_)) => TabChange::MayHaveClosed,
             (Stage::MayHaveClosed, Target::Workspace(..)) => TabChange::WorkspaceMayHaveClosed,
-            (Stage::NotClosed(trouble), Target::Tab(_)) => TabChange::NotClosed(*trouble),
+            (Stage::NotClosed(trouble), Target::Tab(_)) => TabChange::NotClosed(trouble.clone()),
             (Stage::NotClosed(trouble), Target::Workspace(_, name)) => {
                 TabChange::WorkspaceNotClosed {
                     name: name.clone(),
-                    trouble: *trouble,
+                    trouble: trouble.clone(),
                 }
             }
             (Stage::Looking | Stage::Closing, _) => return None,

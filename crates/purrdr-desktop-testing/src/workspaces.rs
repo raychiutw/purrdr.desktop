@@ -672,6 +672,15 @@ pub fn herdr_error(code: &str) -> Value {
     json!({"type": "error", "code": "herdr_error", "herdr_code": code, "message": "?"})
 }
 
+pub fn worktrees_open(names: &[&str]) -> Value {
+    let mut refusal = herdr_error("workspace_group_close_required");
+    let open = names.iter().enumerate();
+    let open =
+        open.map(|(place, name)| json!({"workspace_id": format!("w{place}"), "label": name}));
+    refusal["open_worktrees"] = open.collect();
+    refusal
+}
+
 pub fn git_refused(why: &str) -> Value {
     json!({
         "type": "error", "code": "herdr_error", "herdr_code": "worktree_create_failed",

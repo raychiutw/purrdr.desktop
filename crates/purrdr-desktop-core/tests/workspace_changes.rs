@@ -1,10 +1,10 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, Blocked, ClosingWorkspace, Content, Renamed, RenamingTab, TabAct, TabChange,
-    TabTrouble, Typed,
+    Action, Blocked, ClosingWorkspace, Content, OpenWorktrees, Renamed, RenamingTab, TabAct,
+    TabChange, TabTrouble, Typed,
 };
-use purrdr_desktop_testing::{Computer, FakeChat, FakeHost, herdr_error};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeHost, herdr_error, worktrees_open};
 use support::Running;
 
 fn with_chats() -> Running {
@@ -245,12 +245,44 @@ fn open_worktrees_of_the_same_repo_keep_it_open() {
     answer(&mut running, true);
     let told = TabChange::WorkspaceNotClosed {
         name: "payments".into(),
-        trouble: TabTrouble::WorktreesOpen,
+        trouble: TabTrouble::WorktreesOpen(OpenWorktrees::default()),
     };
     assert_eq!(running.state().tab_change(), Some(&told));
     assert_eq!(names(&running), ["exports", "refunds", "weekly"]);
     act(&mut running, TabAct::Dismiss);
     assert!(running.state().tab_change().is_none());
+}
+
+fn told_open(running: &mut Running, names: &[&str]) -> Vec<String> {
+    close(running, "refunds");
+    let host = &running.computer.host;
+    host.refuses_to("workspace.close", Some(worktrees_open(names)));
+    answer(running, true);
+    let change = running.state().tab_change().expect("說明");
+    assert!(!format!("{change:?}").contains("refund-tools"));
+    let TabChange::WorkspaceNotClosed { trouble, .. } = change else {
+        panic!("應該說沒有關閉");
+    };
+    let TabTrouble::WorktreesOpen(open) = trouble else {
+        panic!("應該是 worktree 還開著");
+    };
+    let names = open.names().to_vec();
+    act(running, TabAct::Dismiss);
+    names
+}
+
+#[test]
+fn the_worktrees_to_close_first_are_named() {
+    let mut running = with_chats();
+    let open = told_open(&mut running, &["refund-tools", "web-app"]);
+    assert_eq!(open, ["refund-tools", "web-app"]);
+}
+
+#[test]
+fn a_worktree_without_a_name_leaves_only_the_reason() {
+    let mut running = with_chats();
+    let open = told_open(&mut running, &["refund-tools", " "]);
+    assert!(open.is_empty());
 }
 
 #[test]

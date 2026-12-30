@@ -3,7 +3,7 @@ mod support;
 use gpui_kit::TestAppContext;
 use purrdr_desktop::{MenuLine, System};
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
-use purrdr_desktop_testing::{Computer, FakeChat, FakeHost, herdr_error};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeHost, herdr_error, worktrees_open};
 use support::{Notices, Screen, add_host, type_text};
 
 const REFUNDS: &str = "Refund retries, Working, Studio Mac";
@@ -205,6 +205,19 @@ fn open_worktrees_are_told(cx: &mut TestAppContext) {
         },
         "Couldn't Close Workspace “payments”",
         "This repo's worktree workspaces are still open. Close them first.",
+        cx,
+    );
+}
+
+#[gpui_kit::test]
+fn the_worktrees_to_close_first_are_named(cx: &mut TestAppContext) {
+    told_after(
+        |host| {
+            let refusal = worktrees_open(&["refund-tools", "web-app"]);
+            host.refuses_to("workspace.close", Some(refusal));
+        },
+        "Couldn't Close Workspace “payments”",
+        "This repo's worktree workspaces are still open. Close them first: refund-tools, web-app.",
         cx,
     );
 }
