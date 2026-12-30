@@ -11,6 +11,7 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 
 use crate::connections::{ConnectionKind, SignInKey};
+use crate::hidden_relays::HiddenRelays;
 use crate::relay_setup::{ForRelay, ReadyRelay, SetupNews, ToSetUp, moment};
 use crate::relay_token::KeptToken;
 use crate::relay_upkeep::{RelayTended, Tending, ToTend};
@@ -187,9 +188,6 @@ pub(crate) struct KeptRelay {
     token: Option<KeptToken>,
 }
 
-#[derive(Clone, PartialEq, Eq)]
-pub(crate) struct HiddenRelays(pub Vec<String>);
-
 pub(crate) struct TokenNews {
     pub account: String,
     pub days_left: i64,
@@ -226,7 +224,7 @@ pub(crate) struct Relays {
     versions: HashMap<String, String>,
     is_unsettled: bool,
     not_deleted: HashSet<String>,
-    hidden: Vec<String>,
+    hidden: HiddenRelays,
     leaving: HashMap<String, (RelayRemoval, bool)>,
     tended: HashMap<String, (u64, RelayUpkeep)>,
     farewell: Option<RelayFarewell>,
@@ -271,7 +269,7 @@ fn used_by(address: &str, hosts: &[Host]) -> Vec<HostId> {
 }
 
 impl Relays {
-    pub fn new(kept: Vec<KeptRelay>, hidden: Vec<String>, is_unsettled: bool) -> Self {
+    pub fn new(kept: Vec<KeptRelay>, hidden: HiddenRelays, is_unsettled: bool) -> Self {
         Self {
             kept,
             hidden,
@@ -284,7 +282,7 @@ impl Relays {
         &self.kept
     }
 
-    pub fn hidden(&self) -> &[String] {
+    pub fn hidden(&self) -> &HiddenRelays {
         &self.hidden
     }
 
@@ -324,7 +322,7 @@ impl Relays {
         let mut services: Vec<_> = self.kept.iter().map(|kept| kept.shown(now)).collect();
         for address in hosts.iter().flat_map(Host::relays) {
             let is_shown = services.iter().any(|service| service.address == address);
-            if !is_shown && !self.hidden.iter().any(|hidden| hidden == address) {
+            if !is_shown && !self.hidden.has(address) {
                 let version = self.versions.get(address).cloned();
                 services.push(RelayService {
                     address: address.to_owned(),
@@ -466,9 +464,7 @@ impl Relays {
         };
         self.kept.retain(|kept| kept.address != address);
         self.tended.remove(address);
-        if self.hidden.iter().all(|hidden| hidden != address) {
-            self.hidden.push(address.to_owned());
-        }
+        self.hidden.hide(address);
         if self.service.as_deref() == Some(address) {
             self.leave();
         }
@@ -682,7 +678,7 @@ impl Relays {
         self.not_deleted.remove(&ready.address);
         self.leaving.remove(&ready.address);
         self.tended.remove(&ready.address);
-        self.hidden.retain(|hidden| *hidden != ready.address);
+        self.hidden.show(&ready.address);
         self.checks.remove(&ready.account.id);
         let relay = KeptRelay {
             address: ready.address.clone(),
@@ -754,8 +750,7 @@ impl Relays {
         }
         let mut methods = hosts.iter().flat_map(|host| host.connections.all());
         if methods.all(|method| method.kind != ConnectionKind::Relay || method.relay.is_some()) {
-            self.hidden
-                .retain(|address| !used_by(address, hosts).is_empty());
+            self.hidden.keep_only(hosts.iter().flat_map(Host::relays));
         }
         if let Some(address) = &self.service
             && self.kept.iter().all(|kept| kept.address != *address)

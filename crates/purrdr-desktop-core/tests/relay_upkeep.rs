@@ -1,5 +1,6 @@
 mod support;
 
+use std::fs;
 use std::sync::atomic::Ordering;
 
 use purrdr_desktop_core::{
@@ -7,10 +8,12 @@ use purrdr_desktop_core::{
     relay_service_version,
 };
 use purrdr_desktop_testing::{CLOUDFLARE_TOKEN, FakeCloudflare, PERSONAL};
+use serde_json::{Value, json};
 use support::Running;
 
 const OLD: &str = "1.4.0";
 const DEMO: &str = "https://purrdr-relay.demo.workers.dev";
+const DOMAIN: &str = "purrdr-relay.demo";
 
 fn act(running: &mut Running, act: RelayAct) {
     running.apply(Action::OnRelay(act));
@@ -180,11 +183,46 @@ fn a_removed_relay_stays_away_though_a_host_uses_it() {
     assert_eq!(running.state().relays, []);
     let host = &running.state().hosts[0];
     assert!(host.connects_through(DEMO));
+    let is_told = |running: &Running| {
+        let state = format!("{:?} {:#?}", running.state(), running.state());
+        let settings = running.settings();
+        assert!(settings.contains("relays_hidden"));
+        settings.contains(DOMAIN) || state.contains(DOMAIN)
+    };
+    assert!(!is_told(&running));
     let mut running = running.reopen();
     running.settle();
     assert_eq!(running.state().relays, []);
+    assert!(!is_told(&running));
     set_up(&mut running);
     assert_eq!(service(&running).hosts.len(), 1);
+}
+
+#[test]
+fn a_removed_relay_comes_back_with_a_host_added_later() {
+    let mut running = through_the_relay();
+    act(&mut running, RelayAct::Remove(DEMO.into()));
+    running.remove_first();
+    running.settle();
+    assert!(!running.settings().contains("relays_hidden"));
+    let host = running.computer.host.clone();
+    running.add(&host, "Studio Mac");
+    assert_eq!(service(&running).hosts.len(), 1);
+}
+
+#[test]
+fn an_address_left_by_an_early_build_is_thrown_away() {
+    let computer = through_the_relay().crashes();
+    let file = computer.settings_file();
+    let mut kept: Value = serde_json::from_slice(&fs::read(&file).expect("設定")).expect("設定");
+    kept["relays_hidden"] = json!([DEMO]);
+    fs::write(&file, kept.to_string()).expect("設定");
+    let mut running = Running::on(computer);
+    running.settle();
+    assert_eq!(running.state().settings_trouble, None);
+    assert_eq!(service(&running).address, DEMO);
+    running.apply(Action::ShowUsageLeft(true));
+    assert!(!running.settings().contains(DOMAIN));
 }
 
 #[test]
