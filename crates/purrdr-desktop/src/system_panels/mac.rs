@@ -12,7 +12,7 @@ use objc2::{
 use objc2_app_kit::{
     NSAccessibility as _, NSAlert, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSButton,
     NSColor, NSControlStateValueOn, NSFont, NSFontAttributeName, NSForegroundColorAttributeName,
-    NSLineBreakMode, NSMenu, NSMenuItem, NSMenuItemBadge, NSTextField, NSView,
+    NSImage, NSLineBreakMode, NSMenu, NSMenuItem, NSMenuItemBadge, NSTextField, NSView,
 };
 use objc2_foundation::{
     NSMutableAttributedString, NSPoint, NSRange, NSRect, NSRunLoop, NSSize, NSString, ns_string,
@@ -163,6 +163,24 @@ fn item(
         MenuLine::Heading(name) => {
             return NSMenuItem::sectionHeaderWithTitle(&NSString::from_str(name), main_thread);
         }
+        MenuLine::Pictured {
+            name,
+            symbol,
+            shows_new_keys,
+            is_disabled,
+        } => {
+            let item = NSMenuItem::new(main_thread);
+            item.setTitle(&NSString::from_str(name));
+            let symbol = NSString::from_str(symbol);
+            let picture =
+                NSImage::imageWithSystemSymbolName_accessibilityDescription(&symbol, None);
+            item.setImage(picture.as_deref());
+            if *shows_new_keys {
+                item.setKeyEquivalent(ns_string!("n"));
+            }
+            can_pick(&item, index, *is_disabled, target);
+            return item;
+        }
         MenuLine::Choice {
             name,
             detail,
@@ -189,10 +207,15 @@ fn item(
             item.setAttributedTitle(Some(&in_two_lines(name, &mark.to_string())));
         }
     }
-    item.setEnabled(!is_disabled);
     if is_checked {
         item.setState(NSControlStateValueOn);
     }
+    can_pick(&item, index, is_disabled, target);
+    item
+}
+
+fn can_pick(item: &NSMenuItem, index: usize, is_disabled: bool, target: &MenuTarget) {
+    item.setEnabled(!is_disabled);
     if !is_disabled {
         item.setTag(isize::try_from(index).unwrap_or(-1));
         let target: &AnyObject = target;
@@ -201,7 +224,6 @@ fn item(
             item.setAction(Some(sel!(pick:)));
         }
     }
-    item
 }
 
 fn in_two_lines(name: &str, detail: &str) -> Retained<NSMutableAttributedString> {

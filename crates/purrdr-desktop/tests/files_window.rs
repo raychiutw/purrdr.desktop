@@ -57,7 +57,9 @@ fn menu_on(screen: &mut Screen, files: AnyWindowHandle, name: &str) -> Vec<Strin
     screen.right_click(files, there(name));
     let lines = screen.panels.menu().expect("系統選單").into_iter();
     let lines = lines.map(|line| match line {
-        MenuLine::Choice { name, .. } | MenuLine::Heading(name) => name,
+        MenuLine::Choice { name, .. }
+        | MenuLine::Pictured { name, .. }
+        | MenuLine::Heading(name) => name,
         MenuLine::Separator => "-".into(),
     });
     lines.collect()

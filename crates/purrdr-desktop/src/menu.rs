@@ -22,10 +22,17 @@ use crate::{layout, theme};
 
 type Choose = Rc<dyn Fn(&mut Window, &mut App)>;
 
+pub struct Picture {
+    pub icon: Icon,
+    pub symbol: &'static str,
+    pub shows_new_keys: bool,
+}
+
 pub struct Choice {
     name: SharedString,
     detail: Option<SharedString>,
     mark: Option<SharedString>,
+    picture: Option<Box<Picture>>,
     is_checked: bool,
     is_disabled: bool,
     is_destructive: bool,
@@ -39,6 +46,7 @@ impl Choice {
             name: name.into(),
             detail: None,
             mark: None,
+            picture: None,
             is_checked: false,
             is_disabled: false,
             is_destructive: false,
@@ -54,6 +62,11 @@ impl Choice {
 
     pub fn mark(mut self, mark: impl Into<SharedString>) -> Self {
         self.mark = Some(mark.into());
+        self
+    }
+
+    pub fn picture(mut self, picture: Picture) -> Self {
+        self.picture = Some(Box::new(picture));
         self
     }
 
@@ -83,6 +96,14 @@ impl Choice {
     }
 
     fn line(&self) -> MenuLine {
+        if let Some(picture) = &self.picture {
+            return MenuLine::Pictured {
+                name: self.name.to_string(),
+                symbol: picture.symbol,
+                shows_new_keys: picture.shows_new_keys,
+                is_disabled: self.is_disabled,
+            };
+        }
         MenuLine::Choice {
             name: self.name.to_string(),
             detail: self.detail.as_ref().map(ToString::to_string),
@@ -127,7 +148,8 @@ impl Choice {
                 .accessibility_label(label)
             }
         };
-        item.checked(self.is_checked)
+        item.when_some(self.picture, |item, picture| item.icon(picture.icon))
+            .checked(self.is_checked)
             .disabled(self.is_disabled)
             .when(self.is_destructive, PopupMenuItem::danger)
             .when_some(self.action, PopupMenuItem::action)

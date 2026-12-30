@@ -63,6 +63,10 @@ impl FakePlan {
         self.period(json!({"group": group, "kind": period, "used_percentage": percentage}))
     }
 
+    pub(crate) fn into_answer(self) -> Value {
+        self.0
+    }
+
     fn period(mut self, period: Value) -> Self {
         let periods = self.0["periods"].as_array_mut();
         periods.expect("週期").push(period);
@@ -122,6 +126,9 @@ impl FakeUsage {
         let kind = asked["type"].as_str()?;
         if kind == "transcript.follow" {
             return Some(vec![self.context(asked)]);
+        }
+        if asked["pane_id"].is_string() {
+            return None;
         }
         let agent = kind.strip_prefix("usage.")?;
         let not_here = match agent {

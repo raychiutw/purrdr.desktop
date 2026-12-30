@@ -4,12 +4,12 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight, Role, SharedString,
+    AnyElement, App, ClickEvent, Context, Div, Entity, FocusHandle, FontWeight, Role, SharedString,
     Subscription, Window, div,
 };
 use purrdr_desktop_core::{
-    Action, AddingHost, AddingWay, ConnectionKind, Content, Desktop, Host, HostId, HostStatus,
-    LinkProblem, PairingFailure, PairingLink, SshTrouble, State, Text, Token, Typed,
+    Action, AddingHost, AddingWay, ConnectionKind, Content, Desktop, FirstStep, Host, HostId,
+    HostStatus, LinkProblem, PairingFailure, PairingLink, SshTrouble, State, Text, Token, Typed,
     VerificationCode,
 };
 
@@ -24,7 +24,8 @@ use crate::parts::{
 };
 use crate::system::habits;
 use crate::{
-    app, ask_about_notifications, install_host, join_by_link, layout, theme, this_computer,
+    app, ask_about_notifications, first_steps, install_host, join_by_link, layout, theme,
+    this_computer,
 };
 
 enum Field {
@@ -45,6 +46,8 @@ pub struct AddHost {
     ssh: Option<Entity<AddSsh>>,
     in_front: bool,
     joins_by_link: bool,
+    waits_for_a_tool: bool,
+    chooses_tool: bool,
     question: FocusHandle,
     focus: FocusHandle,
 }
@@ -53,6 +56,7 @@ impl AddHost {
     pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_in(&desktop, window, |this, _, window, cx| {
             this.prepare_field(window, cx);
+            this.goes_on_when_ready(cx);
             cx.notify();
         })
         .detach();
@@ -65,6 +69,8 @@ impl AddHost {
             ssh: None,
             in_front: false,
             joins_by_link: false,
+            waits_for_a_tool: false,
+            chooses_tool: false,
             question: cx.focus_handle(),
         };
         this.prepare_field(window, cx);
@@ -76,6 +82,22 @@ impl AddHost {
         if let Some(target) = target.filter(|target| self.focus.contains(target, window)) {
             window.focus(&target, cx);
             window.defer(cx, |window, _| window.refresh());
+        }
+    }
+
+    fn goes_on_when_ready(&mut self, cx: &mut Context<Self>) {
+        let state = self.desktop.read(cx).state();
+        let added = match &state.adding_host {
+            Some(AddingHost::Added(host)) => state.first_step(host),
+            _ => {
+                self.waits_for_a_tool = false;
+                return;
+            }
+        };
+        let Some(here) = added else { return };
+        let waits = here.step != FirstStep::Start;
+        if std::mem::replace(&mut self.waits_for_a_tool, waits) && !waits {
+            self.go_on(cx);
         }
     }
 
@@ -296,26 +318,50 @@ impl AddHost {
             .child(other_ways(words, cx))
     }
 
-    fn added(&self, state: &State, words: &Words, cx: &Context<Self>) -> Div {
-        page()
-            .child(outcome(cx))
-            .child(heading(words.get(Text::HostAdded), layout::WELCOME_TEXT))
-            .children(
-                adding_to(state).map(|name| note(&words.about(Text::AddedAsAnotherHost, name), cx)),
-            )
-            .child(
-                v_flex()
-                    .w_full()
-                    .gap(layout::GAP)
-                    .child(note(words.get(Text::HostName), cx))
-                    .child(self.field("host-name", words.get(Text::HostName))),
-            )
-            .child(
-                Button::new("show-chats")
-                    .main(cx)
-                    .label(words.get(Text::ShowChats))
-                    .on_click(cx.listener(|this, _, _, cx| this.go_on(cx))),
-            )
+    fn added(&self, state: &State, host: &HostId, words: &Words, cx: &Context<Self>) -> Div {
+        let here = state.first_step(host);
+        let here = here.as_ref();
+        let next = here.map(|here| first_steps::after_adding(here, words, cx));
+        let next = next.unwrap_or_default();
+        let is_ready = next.is_empty();
+        let another = adding_to(state);
+        let another = another.map(|name| note(&words.about(Text::AddedAsAnotherHost, name), cx));
+        let to_pair = here.and_then(|here| Some((here, first_steps::to_pair(here)?)));
+        let shown = match to_pair {
+            Some((here, known)) => {
+                let name = &known.tool.name;
+                let told = words.about(Text::PairBeforeChats, name);
+                let told = told.replace("{host}", &here.host.name);
+                page()
+                    .child(heading(
+                        &words.about(Text::PairTool, name),
+                        layout::WELCOME_TEXT,
+                    ))
+                    .children(another)
+                    .child(note(&told, cx))
+            }
+            None => page()
+                .child(outcome(cx))
+                .child(heading(words.get(Text::HostAdded), layout::WELCOME_TEXT))
+                .children(another)
+                .child(
+                    v_flex()
+                        .w_full()
+                        .gap(layout::GAP)
+                        .child(note(words.get(Text::HostName), cx))
+                        .child(self.field("host-name", words.get(Text::HostName))),
+                ),
+        };
+        shown.children(next).child(match is_ready {
+            true => Button::new("show-chats")
+                .main(cx)
+                .label(words.get(Text::ShowChats))
+                .on_click(cx.listener(|this, _, _, cx| this.go_on(cx))),
+            false => Button::new("set-up-later")
+                .plain(cx)
+                .label(words.get(Text::SetUpLater))
+                .on_click(cx.listener(|this, _, _, cx| this.go_on(cx))),
+        })
     }
 }
 
@@ -324,6 +370,24 @@ impl Render for AddHost {
         let state = self.desktop.read(cx).state();
         let words = Words(state.language);
         let page = match state.content() {
+            Content::Waiting(_) | Content::NothingSelected
+                if state.closed_workspace().is_none()
+                    && !state.is_chat_gone()
+                    && let Some(here) = state.start_here().or_else(|| state.what_needs_you()) =>
+            {
+                match &here.step {
+                    FirstStep::Choose(tools) if self.chooses_tool => {
+                        first_steps::choose_tool(here.host, tools, &words, cx)
+                    }
+                    _ => {
+                        let choose = cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.chooses_tool = true;
+                            cx.notify();
+                        });
+                        first_steps::empty_list(&here, choose, &words, cx)
+                    }
+                }
+            }
             Content::NoHost => welcome(&words, cx),
             Content::AskAboutNotifications => page().child(ask_about_notifications::question(
                 state,
@@ -343,6 +407,7 @@ impl Render for AddHost {
             Content::NothingSelected
             | Content::Chat(_)
             | Content::NewChat(_)
+            | Content::NewInSource(_)
             | Content::Layout(_)
             | Content::Terminal(_) => hint(Text::ChooseAChat, &words, cx),
             Content::Guide(step) => match step {
@@ -377,7 +442,7 @@ impl Render for AddHost {
                 AddingHost::SameHost { host, kind } => same_host(state, host, *kind, &words, cx),
                 AddingHost::SettingUp(setup) => install_host::shown(setup, &words, cx),
                 AddingHost::Saving(way) => waiting(Text::SavingHost, *way, &words, cx),
-                AddingHost::Added(_) => self.added(state, &words, cx),
+                AddingHost::Added(host) => self.added(state, host, &words, cx),
                 AddingHost::MethodAdded(host) => {
                     let name = host_name(state, host);
                     let note = words.about(Text::ConnectionAddedNote, name);

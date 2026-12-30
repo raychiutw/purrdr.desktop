@@ -16,7 +16,7 @@ use crate::launch_choices::{ChoicesRead, Choosing, Chosen, LaunchChoices, ToRead
 use crate::mode_check::ModeCheck;
 use crate::past_sessions::{Past, SessionPicker, SessionsRead, ToReadSessions};
 use crate::{
-    AgentKind, Blocked, ChatKey, HostId, HostStatus, Step, TabTerminal, Typed, WorkspaceId,
+    AgentKind, Blocked, ChatKey, HostId, HostStatus, NewItem, Step, TabTerminal, Typed, WorkspaceId,
 };
 
 const BEFORE_CLOSING_AGAIN: Duration = Duration::from_secs(10);
@@ -466,8 +466,9 @@ async fn pane_with(
 
 #[derive(Clone)]
 pub(crate) enum Leaving {
-    ToChat(ChatKey),
-    ToWhereItWas,
+    ForChat(ChatKey),
+    ForItem(HostId, NewItem),
+    Back,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

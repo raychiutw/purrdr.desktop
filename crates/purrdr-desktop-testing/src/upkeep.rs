@@ -79,10 +79,17 @@ pub struct FakeTool {
     name: &'static str,
     state: &'static str,
     version: Option<&'static str>,
+    creates: &'static [&'static str],
+    cannot_create: &'static [(&'static str, &'static str)],
+    setup: &'static str,
 }
 
 impl FakeTool {
-    pub const HERDR: Self = Self::new("herdr", "herdr");
+    pub const HERDR: Self = Self {
+        creates: &["chat"],
+        setup: "by_purrdr",
+        ..Self::new("herdr", "herdr")
+    };
 
     pub const fn new(id: &'static str, name: &'static str) -> Self {
         Self {
@@ -90,6 +97,23 @@ impl FakeTool {
             name,
             state: "available",
             version: None,
+            creates: &["project", "bot", "bot_group"],
+            cannot_create: &[],
+            setup: "manual",
+        }
+    }
+
+    pub const fn creates(self, creates: &'static [&'static str]) -> Self {
+        Self { creates, ..self }
+    }
+
+    pub const fn cannot_create(
+        self,
+        cannot_create: &'static [(&'static str, &'static str)],
+    ) -> Self {
+        Self {
+            cannot_create,
+            ..self
         }
     }
 
@@ -106,6 +130,7 @@ impl FakeTool {
 }
 
 struct Records {
+    tells_creations: bool,
     asked: Vec<String>,
     lacks: Vec<&'static str>,
     held_kinds: Vec<&'static str>,
@@ -132,6 +157,7 @@ struct Records {
 impl Default for Records {
     fn default() -> Self {
         Self {
+            tells_creations: false,
             asked: Vec::new(),
             lacks: Vec::new(),
             held_kinds: Vec::new(),
@@ -296,6 +322,10 @@ impl FakeUpkeep {
         self.records().tools = tools.into_iter().collect();
     }
 
+    pub fn tells_what_can_be_created(&self) {
+        self.records().tells_creations = true;
+    }
+
     pub fn holds(&self, kind: &'static str) {
         self.records().held_kinds.push(kind);
     }
@@ -317,7 +347,9 @@ impl FakeUpkeep {
 
     pub(crate) fn features(&self) -> Vec<&'static str> {
         let records = self.records();
-        let features = FEATURES.into_iter();
+        let creations = ["ade_creates", "agent_source_create"];
+        let creations = creations.into_iter().filter(|_| records.tells_creations);
+        let features = FEATURES.into_iter().chain(creations);
         features
             .filter(|feature| !records.lacks.contains(feature))
             .collect()
@@ -518,9 +550,24 @@ impl Records {
             if let Some(version) = version {
                 ade["version"] = version.into();
             }
+            if self.tells_creations {
+                Self::creations(tool, state, &mut ade);
+            }
             ade
         });
         json!({"ades": tools.collect::<Vec<_>>()})
+    }
+
+    fn creations(tool: &FakeTool, state: &str, ade: &mut Value) {
+        if state != "available" {
+            ade["setup"] = tool.setup.into();
+            return;
+        }
+        let refused = tool.cannot_create.iter();
+        let refused = refused.map(|(kind, reason)| json!({"kind": kind, "reason": reason}));
+        ade["creates"] = tool.creates.into();
+        ade["cannot_create"] = refused.collect();
+        ade["setup"] = "not_needed".into();
     }
 }
 

@@ -11,8 +11,8 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, Chat, ChatKey, ChatStatus, Desktop, Host, HostIcon, HostStatus, State, Step, Text,
-    Token, Typed, one_line, told_time,
+    Action, AddingHost, Chat, ChatKey, ChatStatus, Desktop, Host, HostIcon, HostStatus, State,
+    Step, Text, Token, Typed, one_line, told_time,
 };
 
 use crate::arrangement::{only_one_host, sort_and_filter};
@@ -24,7 +24,7 @@ use crate::keys::{ChatDown, ChatUp, OpenChat};
 use crate::menu::{Choice, Menu, has_context_menu};
 use crate::parts::{Words, labelled, note, sidebar, text_button, try_again};
 use crate::system::{habits, running};
-use crate::{app, host_icon, layout, platform_ime, theme};
+use crate::{app, first_steps, host_icon, layout, platform_ime, theme};
 
 pub struct ChatList {
     desktop: Entity<Desktop>,
@@ -471,12 +471,12 @@ impl ChatList {
                     .into_iter()
                     .map(|chat| self.row(chat, state, &now, window, cx)),
             )
-            .children(empty(state).map(|text| {
+            .children(empty_note(state).map(|text| {
                 div()
                     .py(layout::PAGE_INSET)
                     .px(layout::GAP)
                     .text_center()
-                    .child(note(Words(state.language).get(text), cx))
+                    .child(note(&text, cx))
             }))
     }
 }
@@ -624,6 +624,18 @@ fn hint(index: usize, host: &Host, words: &Words, cx: &App) -> Option<AnyElement
     Some(shown.into_any_element())
 }
 
+fn empty_note(state: &State) -> Option<String> {
+    let words = Words(state.language);
+    let adding = match &state.adding_host {
+        Some(AddingHost::Added(host)) => state.first_step(host),
+        _ => None,
+    };
+    let here = adding.filter(|_| !state.has_chats_shown());
+    let next = here.or_else(|| state.start_here());
+    let next = next.and_then(|here| first_steps::sidebar_note(&here, &words));
+    next.or_else(|| Some(words.get(empty(state)?).to_owned()))
+}
+
 fn empty(state: &State) -> Option<Text> {
     if state.has_chats_shown() {
         return None;
@@ -644,10 +656,7 @@ fn empty(state: &State) -> Option<Text> {
         .iter()
         .any(|host| host.status == HostStatus::Connected)
     {
-        match hosts.iter().any(|host| host.has_other_sources()) {
-            true => Text::NoChatsAnywhereYet,
-            false => Text::NoChatsYet,
-        }
+        Text::NoChatsYet
     } else if hosts[0].no_tool_works() {
         Text::NoWorkingToolHelp
     } else {

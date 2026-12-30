@@ -12,8 +12,9 @@ use gpui_kit::{
     Role, SharedString, Window, WindowVisibility, div, px,
 };
 use purrdr_desktop_core::{
-    Action, ChatKey, ChatStatus, Columns, Content, Desktop, HostId, PANEL_WIDTHS, PaneId,
-    PanelPlace, Panes, SIDEBAR_WIDTHS, State, Text, Token, VersionCheck, Viewer,
+    Action, ChatKey, ChatStatus, Columns, Content, Desktop, HostId, NewItem, NewItemStage,
+    PANEL_WIDTHS, PaneId, PanelPlace, Panes, SIDEBAR_WIDTHS, State, Text, Token, VersionCheck,
+    Viewer,
 };
 
 use crate::add_host::AddHost;
@@ -26,14 +27,16 @@ use crate::commands::{
     AgentsToStop, Chats, InFront, NewChat as NewChatAction, Now, OpenHosts, OpenWindow, Opens,
     ToggleSidebar, View, WindowMenuItem, Work, not_in_git, window_menu, workspace_seen_by,
 };
-use crate::controls::{tool_button, tool_group};
+use crate::controls::{in_tool_group, tool_button, tool_group, tool_group_of};
 use crate::conversation_view::ConversationView;
 use crate::diagnostic_view::offer;
 use crate::diff_view::{self, DiffView};
 use crate::layout_view::LayoutView;
-use crate::menu::fits_window;
+use crate::menu::{fits_window, opens_menu};
 use crate::new_chat_view::{NewChatView, ask_before_leaving};
 use crate::new_device_view::NewDeviceView;
+use crate::new_item_view::{NewItemView, ask_before_leaving_item};
+use crate::new_items_menu::plus_menu;
 use crate::new_version::{tell_failure, tell_up_to_date};
 use crate::page_view::{self, PageView};
 use crate::parts::{
@@ -83,6 +86,7 @@ pub struct MainWindow {
     content: Entity<AddHost>,
     conversation: Entity<ConversationView>,
     new_chat: Entity<NewChatView>,
+    new_item: Entity<NewItemView>,
     is_new_chat: bool,
     layout: Entity<LayoutView>,
     layout_of: Option<ChatKey>,
@@ -138,6 +142,7 @@ impl MainWindow {
         let conversation =
             cx.new(|cx| ConversationView::new(desktop.clone(), Viewer::Main, window, cx));
         let new_chat = cx.new(|cx| NewChatView::new(desktop.clone(), window, cx));
+        let new_item = cx.new(|cx| NewItemView::new(desktop.clone(), window, cx));
         let layout = cx.new(|cx| LayoutView::new(desktop.clone(), cx));
         let secret_check =
             cx.new(|cx| SecretCheckView::new(desktop.clone(), Viewer::Main, window, cx));
@@ -150,7 +155,7 @@ impl MainWindow {
             terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
         }
         let guides = matches!(desktop.read(cx).state().content(), Content::Guide(_));
-        let is_new_chat = desktop.read(cx).state().new_chat().is_some();
+        let is_new_chat = is_making_something(&desktop, cx);
         let layout_of = layout_of(&desktop, cx);
         if layout_of.is_some() {
             layout.update(cx, |layout, cx| layout.focus(window, cx));
@@ -210,6 +215,7 @@ impl MainWindow {
             content,
             conversation,
             new_chat,
+            new_item,
             is_new_chat,
             layout,
             layout_of,
@@ -296,7 +302,7 @@ impl MainWindow {
                 terminal.focus(window, cx);
             });
         }
-        let is_new_chat = desktop.read(cx).state().new_chat().is_some();
+        let is_new_chat = is_making_something(&desktop, cx);
         let was_new_chat = std::mem::replace(&mut self.is_new_chat, is_new_chat);
         let layout_of = layout_of(&desktop, cx);
         let was_of = std::mem::replace(&mut self.layout_of, layout_of.clone());
@@ -340,10 +346,18 @@ impl MainWindow {
         let state = self.desktop.read(cx).state();
         let words = Words(state.language);
         let asks = state.new_chat().is_some_and(|it| it.asks_before_leaving);
-        if asks && !std::mem::replace(&mut self.asks_before_leaving, asks) {
+        let asks_about_item = state
+            .new_in_source()
+            .is_some_and(|it| it.asks_before_leaving);
+        let is_making = state
+            .new_in_source()
+            .is_some_and(|it| it.stage == NewItemStage::Creating);
+        let was_asking = std::mem::replace(&mut self.asks_before_leaving, asks || asks_about_item);
+        if asks && !was_asking {
             ask_before_leaving(words, window, cx);
+        } else if asks_about_item && !was_asking {
+            ask_before_leaving_item(is_making, words, window, cx);
         }
-        self.asks_before_leaving = asks;
     }
 
     fn version_checked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -565,19 +579,33 @@ impl MainWindow {
         if !panes.sidebar {
             return start.child(toggle);
         }
-        let new_chat = title_bar_button(
-            "new-chat-from-sidebar",
-            IconName::Plus,
-            words.get(Text::NewChat),
-            cx,
-        )
-        .disabled(state.hosts.is_empty())
-        .tooltip_with_action(words.get(Text::NewChat), &NewChatAction, None)
-        .on_click(|_, window, cx| window.dispatch_action(Box::new(NewChatAction), cx));
+        let new_items = state.new_items().clone();
+        let label = words.get(match new_items.opens_at_once() {
+            true if new_items.first == NewItem::Chat => Text::NewChat,
+            _ => Text::NewMenu,
+        });
+        let new_chat = title_bar_button("new-chat-from-sidebar", IconName::Plus, label, cx)
+            .disabled(state.hosts.is_empty())
+            .tooltip_with_action(label, &NewChatAction, None);
+        let new_chat = in_tool_group(new_chat, cx);
+        let new_chat = if new_items.opens_at_once() {
+            let open = |window: &mut Window, cx: &mut App| {
+                window.dispatch_action(Box::new(NewChatAction), cx);
+            };
+            new_chat
+                .on_click(move |_, window, cx| open(window, cx))
+                .into_any_element()
+        } else {
+            let language = words.0;
+            let menu =
+                move |_: &mut Window, cx: &mut App| plus_menu(&new_items, running(cx), language);
+            opens_menu(new_chat, Anchor::TopLeft, menu, cx)
+        };
         let hosts = habits(cx).has_hosts_button.then(|| {
-            title_bar_button("hosts", MoreIcons::Monitor, words.get(Text::Hosts), cx)
+            let hosts = title_bar_button("hosts", MoreIcons::Monitor, words.get(Text::Hosts), cx)
                 .tooltip(words.get(Text::Hosts))
-                .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenHosts), cx))
+                .on_click(|_, window, cx| window.dispatch_action(Box::new(OpenHosts), cx));
+            in_tool_group(hosts, cx).into_any_element()
         });
         let tools = h_flex()
             .flex_none()
@@ -585,7 +613,7 @@ impl MainWindow {
             .when(state.is_reloading(), |tools| {
                 tools.gap(layout::GAP).child(reloading(words, cx))
             })
-            .child(tool_group(hosts.into_iter().chain([new_chat]), cx))
+            .child(tool_group_of(hosts.into_iter().chain([new_chat]), cx))
             .child(toggle);
         let bar = h_flex().justify_between().child(start).child(tools);
         if panes.content {
@@ -628,6 +656,7 @@ impl Render for MainWindow {
             Content::Chat(_) if in_terminal => self.terminal.clone().into_any_element(),
             Content::Chat(_) => self.conversation.clone().into_any_element(),
             Content::NewChat(_) => self.new_chat.clone().into_any_element(),
+            Content::NewInSource(_) => self.new_item.clone().into_any_element(),
             Content::Layout(_) => self.layout.clone().into_any_element(),
             _ => self.content.clone().into_any_element(),
         };
@@ -907,6 +936,7 @@ fn menu_button(
         can_copy: false,
         work: Work::of(state, Some(&Viewer::Main), None),
         agents: AgentsToStop::seen_by(&Viewer::Main, state),
+        new_items: state.new_items().clone(),
     };
     let items = window_menu(state.language, &now);
     title_bar_button("menu", IconName::Menu, words.get(Text::Menu), cx)
@@ -915,6 +945,11 @@ fn menu_button(
         .dropdown_menu_with_anchor(Anchor::TopLeft, move |menu, window, cx| {
             filled(menu, &items, window, cx)
         })
+}
+
+fn is_making_something(desktop: &Entity<Desktop>, cx: &App) -> bool {
+    let state = desktop.read(cx).state();
+    state.new_chat().is_some() || state.new_in_source().is_some()
 }
 
 fn filled(

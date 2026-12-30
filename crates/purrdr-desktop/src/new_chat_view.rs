@@ -21,7 +21,7 @@ use purrdr_desktop_core::{
 
 use crate::add_host::page;
 use crate::controls::ButtonLook as _;
-use crate::folder_view::{self, FolderView};
+use crate::folder_view::{self, FolderView, Picks};
 use crate::keys::{NextField, PreviousField};
 use crate::menu::{Choice, Menu, pop_up_button};
 use crate::parts::{Command, UPDATE, Words, card, heading, labelled, note, small_note};
@@ -59,7 +59,7 @@ impl NewChatView {
         cx.observe(&input, Self::typed).detach();
         cx.observe_in(&desktop, window, Self::changed).detach();
         let sessions = cx.new(|cx| SessionView::new(desktop.clone(), window, cx));
-        let folders = cx.new(|cx| FolderView::new(desktop.clone(), cx));
+        let folders = cx.new(|cx| FolderView::new(Picks::WhereToStart, desktop.clone(), cx));
         let mut this = Self {
             desktop: desktop.clone(),
             input,
@@ -128,11 +128,11 @@ impl NewChatView {
                         .close_button(false)
                         .overlay_closable(false)
                         .on_ok(|_, _, cx| {
-                            folder_view::tell(FolderAct::Use, cx);
+                            Picks::WhereToStart.tell(FolderAct::Use, cx);
                             false
                         })
                         .on_cancel(|_, _, cx| {
-                            folder_view::tell(FolderAct::Cancel, cx);
+                            Picks::WhereToStart.tell(FolderAct::Cancel, cx);
                             false
                         })
                         .child(folders.clone())
@@ -154,7 +154,7 @@ impl NewChatView {
                 .map(|blocked| words.get(why(blocked)).to_owned()),
             is_chosen: host.id == new_chat.host,
             is_away: matches!(host.blocked, Some(Blocked::Offline | Blocked::ChatClosed)),
-            act: NewChatAct::ChooseHost(host.id.clone()),
+            act: NewChatAct::ChooseHost(host.id.clone()).into(),
         });
         let agents = new_chat.agents.iter().map(|agent| {
             let act = NewChatAct::ChooseAgent(agent.kind.clone());
@@ -168,7 +168,7 @@ impl NewChatView {
             detail: workspace.folder.clone(),
             is_chosen: new_chat.is_in(&workspace.id),
             is_away: false,
-            act: NewChatAct::ChooseWorkspace(workspace.id.clone()),
+            act: NewChatAct::ChooseWorkspace(workspace.id.clone()).into(),
         });
         let another = words.get(Text::ChooseAnotherFolder);
         let another = Offer::new(another, false, NewChatAct::PickAFolder);
@@ -190,6 +190,7 @@ impl NewChatView {
                 shown: new_chat.host_name().to_owned(),
                 can_choose: !is_starting,
                 groups: vec![hosts.collect()],
+                last_group: None,
             },
             true,
             cx,
@@ -208,6 +209,7 @@ impl NewChatView {
                 },
                 can_choose,
                 groups: vec![agents.collect(), vec![only_a_terminal]],
+                last_group: None,
             },
             false,
             cx,
@@ -227,6 +229,7 @@ impl NewChatView {
                     .to_owned(),
                 can_choose,
                 groups: vec![workspaces.collect(), vec![another]],
+                last_group: None,
             },
             false,
             cx,
@@ -435,13 +438,13 @@ fn launch(new_chat: &NewChat, words: &Words, cx: &App) -> Option<Div> {
     Some(choice_card(cx).children(rows.map(|(place, picker)| choice_row(picker, place == 0, cx))))
 }
 
-fn setting<T: Clone + PartialEq + 'static>(
+pub(crate) fn setting<T: Clone + PartialEq + 'static, A: Into<Action>>(
     offered: &Setting<T>,
     (id, name): (&'static str, &'static str),
     can_choose: bool,
     words: &Words,
     told: impl Fn(&T) -> Option<(String, Option<String>)>,
-    act: impl Fn(Option<T>) -> NewChatAct,
+    act: impl Fn(Option<T>) -> A,
 ) -> Option<Picker> {
     let fixed = |told, shown| Picker {
         id,
@@ -450,6 +453,7 @@ fn setting<T: Clone + PartialEq + 'static>(
         shown: words.get(shown).to_owned(),
         can_choose: false,
         groups: Vec::new(),
+        last_group: None,
     };
     let name_of = |choice: &T| told(choice).map(|(name, _)| name);
     let (choices, default, chosen) = match offered {
@@ -499,6 +503,7 @@ fn setting<T: Clone + PartialEq + 'static>(
         shown: shown.unwrap_or(default),
         can_choose,
         groups: vec![vec![first], offers.collect()],
+        last_group: None,
     })
 }
 
@@ -525,22 +530,22 @@ pub(crate) fn mode_told(mode: PermissionMode) -> Option<(Text, Text)> {
     })
 }
 
-struct Offer {
-    name: String,
-    detail: Option<String>,
-    is_chosen: bool,
-    is_away: bool,
-    act: NewChatAct,
+pub(crate) struct Offer {
+    pub name: String,
+    pub detail: Option<String>,
+    pub is_chosen: bool,
+    pub is_away: bool,
+    pub act: Action,
 }
 
 impl Offer {
-    fn new(name: &str, is_chosen: bool, act: NewChatAct) -> Self {
+    pub(crate) fn new(name: &str, is_chosen: bool, act: impl Into<Action>) -> Self {
         Self {
             name: name.to_owned(),
             detail: None,
             is_chosen,
             is_away: false,
-            act,
+            act: act.into(),
         }
     }
 
@@ -549,7 +554,7 @@ impl Offer {
         let choice = Choice::new(self.name.clone())
             .checked(self.is_chosen)
             .disabled(self.is_away)
-            .on_choose(move |_, cx| tell(act.clone(), cx));
+            .on_choose(move |_, cx| app::apply_later(act.clone(), cx));
         match &self.detail {
             Some(detail) => choice.detail(detail.clone()),
             None => choice,
@@ -557,20 +562,21 @@ impl Offer {
     }
 }
 
-struct Picker {
-    id: &'static str,
-    name: &'static str,
-    told: Option<&'static str>,
-    shown: String,
-    can_choose: bool,
-    groups: Vec<Vec<Offer>>,
+pub(crate) struct Picker {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub told: Option<&'static str>,
+    pub shown: String,
+    pub can_choose: bool,
+    pub groups: Vec<Vec<Offer>>,
+    pub last_group: Option<&'static str>,
 }
 
-fn choice_card(cx: &App) -> Div {
+pub(crate) fn choice_card(cx: &App) -> Div {
     card(cx).flex().flex_col().py(layout::TIGHT_GAP)
 }
 
-fn choice_row(picker: Picker, is_first: bool, cx: &App) -> Div {
+pub(crate) fn choice_row(picker: Picker, is_first: bool, cx: &App) -> Div {
     let Picker {
         id,
         name,
@@ -578,16 +584,22 @@ fn choice_row(picker: Picker, is_first: bool, cx: &App) -> Div {
         shown,
         can_choose,
         groups,
+        last_group,
     } = picker;
     let control = if groups.is_empty() {
         note(&shown, cx).into_any_element()
     } else {
         let menu = move |_: &mut Window, _: &mut App| {
             let groups = groups.iter().filter(|group| !group.is_empty());
+            let last = groups.clone().count().saturating_sub(1);
             groups
                 .enumerate()
                 .fold(Menu::new(), |menu, (place, group)| {
                     let menu = if place > 0 { menu.separator() } else { menu };
+                    let menu = match last_group.filter(|_| place == last) {
+                        Some(name) => menu.heading(name),
+                        None => menu,
+                    };
                     let offers = group.iter();
                     offers.fold(menu, |menu, offer| menu.choice(offer.choice()))
                 })
@@ -614,7 +626,7 @@ fn choice_row(picker: Picker, is_first: bool, cx: &App) -> Div {
         .child(control)
 }
 
-fn why(blocked: Blocked) -> Text {
+pub(crate) fn why(blocked: Blocked) -> Text {
     match blocked {
         Blocked::ReadOnly => Text::OnlyWatching,
         Blocked::HostTooOld => Text::NeedsUpdate,

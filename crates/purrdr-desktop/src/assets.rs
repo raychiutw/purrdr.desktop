@@ -20,6 +20,7 @@ icon_assets!(
         Ban,
         BatteryMedium,
         BellOff,
+        CircleUserRound,
         Cloud,
         Contrast,
         Cpu,
@@ -51,6 +52,7 @@ icon_assets!(
         Terminal,
         TvMinimal,
         Upload,
+        UsersRound,
         Volume1,
         Wifi,
         WifiOff

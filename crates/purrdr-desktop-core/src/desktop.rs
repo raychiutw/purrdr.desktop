@@ -43,6 +43,7 @@ use crate::hosts::host_name;
 use crate::mode_check::BETWEEN_READS;
 use crate::new_chat::{Arrived, Leaving, NewChats};
 use crate::new_devices::NewDevices;
+use crate::new_in_source::{ArrivedInSource, NewInSources, ToMake};
 use crate::notes::{self, Notes};
 use crate::notifications::{Notifications, Subject};
 use crate::offline::{Offline, Shelved};
@@ -73,6 +74,7 @@ use crate::tailscale::TailscaleSignIns;
 use crate::terminal::{Seat, Target, TerminalLine, TerminalPlace};
 use crate::terminal_session::TerminalNews;
 use crate::text_editor::TextEditors;
+use crate::tools_here::{FirstStep, HostTools, ToolsHere};
 use crate::traffic::{TrafficLog, Traffics};
 use crate::unread::Unread;
 use crate::unsent::{UnsentFile, UnsentTo};
@@ -85,20 +87,22 @@ use crate::{
     Blocked, Caret, Changes, ChangesTrouble, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal,
     ChatUsage, ChatView, ChatWindow, CheckFailure, Columns, Composer, ConnectionDraft,
     ConnectionTest, ConversationPhase, Diagnostics, EditingConnection, EditorAct, EditorId,
-    FileAct, FileToOpen, FilesAct, FilesWindow, FolderName, Host, HostFile, HostIcon, HostId,
-    HostPart, HostPath, HostShells, HostStatus, HostUpkeep, Language, LanguageChoice, LeftOnHost,
-    LinkNotice, LogExport, LoginItemStatus, LookElsewhere, NetworkTraffic, NewChat, NewChatAct,
-    NewDevice, NewDeviceKey, NewVersion, NewWorktree, NotOnRelay, NotSent, NoteAct, NoteNumber,
-    Notification, NotificationKind, NotificationPermission, NotificationTag, OfflineContent,
-    OpenDiff, Outgoing, OutgoingId, OutgoingStatus, OutputShown, Page, PageAct, PairingFailure,
-    PairingLink, PanelPlace, PanelSection, Panes, QuotaToUse, ReadyFile, RelayAct, RelayFarewell,
-    RelayPage, RelayQuota, RelayService, Reloading, RequestAct, RequestCard, RequestKey,
-    RequestNotice, Review, ReviewAct, ReviewBlocked, Runs, SecretFinding, Services, SettingsPage,
-    SettingsTrouble, ShellAct, ShellKey, ShellQuestion, ShellWindow, SlashAct, SourceTrouble, Step,
-    TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey, TerminalColors,
-    TerminalStatus, TerminalTab, TerminalTextSize, Text, TextChange, TextEditor, TextSize,
-    ThisComputer, ToAttach, TrafficAct, Typed, Update, Updates, UpkeepAct, UsageAgent, UsageCard,
-    VersionCheck, ViewAct, Viewer, Wanted, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
+    FileAct, FileToOpen, FilesAct, FilesWindow, FolderAct, FolderName, Host, HostFile, HostIcon,
+    HostId, HostPart, HostPath, HostShells, HostStatus, HostTrouble, HostUpkeep, Language,
+    LanguageChoice, LeftOnHost, LinkNotice, LogExport, LoginItemStatus, LookElsewhere,
+    NetworkTraffic, NewChat, NewChatAct, NewDevice, NewDeviceKey, NewFolderAct, NewInSource,
+    NewItem, NewItemAct, NewItems, NewVersion, NewWorktree, NotOnRelay, NotSent, NoteAct,
+    NoteNumber, Notification, NotificationKind, NotificationPermission, NotificationTag,
+    OfflineContent, OpenDiff, Outgoing, OutgoingId, OutgoingStatus, OutputShown, Page, PageAct,
+    PairingFailure, PairingLink, PanelPlace, PanelSection, Panes, QuotaToUse, ReadyFile, RelayAct,
+    RelayFarewell, RelayPage, RelayQuota, RelayService, Reloading, RequestAct, RequestCard,
+    RequestKey, RequestNotice, Review, ReviewAct, ReviewBlocked, Runs, SecretFinding, Services,
+    SettingsPage, SettingsTrouble, ShellAct, ShellKey, ShellQuestion, ShellWindow, SlashAct,
+    SourceTrouble, Step, TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey,
+    TerminalColors, TerminalStatus, TerminalTab, TerminalTextSize, Text, TextChange, TextEditor,
+    TextSize, ThisComputer, ToAttach, ToolOnHost, ToolStanding, TrafficAct, Typed, Update, Updates,
+    UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct, Viewer, Wanted, WhyNotChanged,
+    WindowEnd, WindowPlacement, WorktreeAct,
 };
 
 const DIAGNOSTICS_FOLDER: &str = "diagnostics";
@@ -172,7 +176,10 @@ pub enum Action {
     ToggleSidebar(Columns),
     ShowSidebar(Columns),
     NewChat,
+    NewOn(HostId),
+    New(NewItem),
     OnNewChat(NewChatAct),
+    OnNewItem(NewItemAct),
     AddHost,
     PairHost(Typed),
     UseRelay,
@@ -311,6 +318,18 @@ impl UnsentMessages {
     }
 }
 
+impl From<NewChatAct> for Action {
+    fn from(act: NewChatAct) -> Self {
+        Self::OnNewChat(act)
+    }
+}
+
+impl From<NewItemAct> for Action {
+    fn from(act: NewItemAct) -> Self {
+        Self::OnNewItem(act)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct State {
     pub language_choice: LanguageChoice,
@@ -373,7 +392,10 @@ pub struct State {
     pub left_on_host: Option<LeftOnHost>,
     pub chat_sort: ChatSort,
     pub shown_host: Option<HostId>,
+    tools_here: Vec<(HostId, ToolsHere)>,
+    new_items: NewItems,
     new_chat: Option<NewChat>,
+    new_in_source: Option<NewInSource>,
     tab_terminal: Option<TabTerminal>,
     tab_change: Option<TabChange>,
     is_changing_tab: bool,
@@ -561,6 +583,57 @@ impl State {
         !self.listed_chats().is_empty() || chats.any(|chat| self.shows_host(chat.key.host()))
     }
 
+    pub fn tools_here(&self, host: &HostId) -> Option<&ToolsHere> {
+        let mut known = self.tools_here.iter();
+        known.find(|(id, _)| id == host).map(|(_, tools)| tools)
+    }
+
+    pub fn start_here(&self) -> Option<StartHere<'_>> {
+        if self.has_chats_shown() {
+            return None;
+        }
+        let shown = self.hosts.iter().filter(|host| self.shows_host(&host.id));
+        let reached = shown.filter(|host| host.is_reached);
+        let mut steps = reached.filter_map(|host| self.first_step_on(host));
+        let first = steps.next()?;
+        let is_ready = |here: &StartHere| here.step == FirstStep::Start;
+        if is_ready(&first) {
+            return Some(first);
+        }
+        Some(steps.find(is_ready).unwrap_or(first))
+    }
+
+    pub fn what_needs_you(&self) -> Option<StartHere<'_>> {
+        if !self.has_chats_shown() {
+            return None;
+        }
+        let shown = self.hosts.iter().filter(|host| self.shows_host(&host.id));
+        let steps = shown.map(|host| {
+            let here = self.first_step_on(host).filter(|_| host.is_reached)?;
+            let uses_others = here.tools.is_some_and(ToolsHere::has_others_installed);
+            let needs_you = here.step != FirstStep::Start || here.only_herdr_stopped();
+            (uses_others && needs_you).then_some(here)
+        });
+        let steps: Option<Vec<_>> = steps.collect();
+        steps?.into_iter().next()
+    }
+
+    pub fn first_step(&self, host: &HostId) -> Option<StartHere<'_>> {
+        let mut hosts = self.hosts.iter();
+        let host = hosts.find(|kept| kept.id == *host && kept.is_reached)?;
+        self.first_step_on(host)
+    }
+
+    fn first_step_on<'a>(&'a self, host: &'a Host) -> Option<StartHere<'a>> {
+        let tools = self.tools_here(&host.id);
+        let step = match tools {
+            Some(tools) => tools.first_step(),
+            None if host.status == HostStatus::Connected => FirstStep::Start,
+            None => return None,
+        };
+        Some(StartHere { host, step, tools })
+    }
+
     pub fn is_pinned(&self, chat: &ChatKey) -> bool {
         self.pinned.contains(&chat.whole_tab())
     }
@@ -584,7 +657,7 @@ impl State {
 
     pub fn is_selected(&self, chat: &ChatKey) -> bool {
         let selected = self.main.selected.as_ref();
-        self.new_chat.is_none() && selected.is_some_and(|shown| shown.is_same_tab(chat))
+        !self.is_making_something() && selected.is_some_and(|shown| shown.is_same_tab(chat))
     }
 
     pub fn terminal_tab(&self) -> Option<&ChatKey> {
@@ -600,7 +673,11 @@ impl State {
     }
 
     pub fn selected_chat(&self) -> Option<&Chat> {
-        self.chat_behind().filter(|_| self.new_chat.is_none())
+        self.chat_behind().filter(|_| !self.is_making_something())
+    }
+
+    fn is_making_something(&self) -> bool {
+        self.new_chat.is_some() || self.new_in_source.is_some()
     }
 
     pub fn chat_behind(&self) -> Option<&Chat> {
@@ -618,6 +695,7 @@ impl State {
             _ if self.hosts.is_empty() => Content::NoHost,
             _ if self.asks_about_notifications() => Content::AskAboutNotifications,
             (_, Some(new_chat), _) => Content::NewChat(new_chat),
+            _ if let Some(new) = &self.new_in_source => Content::NewInSource(new),
             (.., chat) => match (&self.layout, chat) {
                 (Some(layout), _) => Content::Layout(layout),
                 (None, Some(chat)) => Content::Chat(chat),
@@ -722,6 +800,14 @@ impl State {
 
     pub fn new_chat(&self) -> Option<&NewChat> {
         self.new_chat.as_ref()
+    }
+
+    pub fn new_in_source(&self) -> Option<&NewInSource> {
+        self.new_in_source.as_ref()
+    }
+
+    pub fn new_items(&self) -> &NewItems {
+        &self.new_items
     }
 
     pub fn conversation(&self) -> &Conversation {
@@ -988,7 +1074,7 @@ impl State {
             && self.main.selected.is_none()
             && self.tab_terminal.is_none()
             && self.layout.is_none()
-            && self.new_chat.is_none()
+            && !self.is_making_something()
             && !self.asks_about_notifications()
     }
 
@@ -1073,13 +1159,23 @@ impl State {
         self.chat_behind().filter(|_| is_shown)
     }
 
+    fn tells_usage_of(&self, chat: &Chat) -> bool {
+        let mut hosts = self.hosts.iter();
+        let host = hosts.find(|host| host.id == *chat.key.host());
+        chat.abilities.reads && host.is_some_and(|host| host.reads_usage_elsewhere)
+    }
+
     pub fn panel_sections(&self) -> &'static [PanelSection] {
         match self.content() {
             Content::Chat(chat) if !chat.abilities.has_tab => {
-                if self.terminal().is_some() || self.todos().is_empty() {
+                if self.terminal().is_some() {
+                    &[]
+                } else if self.tells_usage_of(chat) {
+                    PanelSection::ELSEWHERE
+                } else if self.todos().is_empty() {
                     &[]
                 } else {
-                    PanelSection::ELSEWHERE
+                    PanelSection::ONLY_TODOS
                 }
             }
             Content::Chat(_) if self.open_diff.is_some() => PanelSection::BESIDE_A_DIFF,
@@ -1108,11 +1204,31 @@ pub enum Content<'a> {
     AskAboutNotifications,
     Guide(&'a AddingHost),
     NewChat(&'a NewChat),
+    NewInSource(&'a NewInSource),
     NothingSelected,
     Waiting(&'a Host),
     Chat(&'a Chat),
     Terminal(&'a TabTerminal),
     Layout(&'a TabLayout),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StartHere<'a> {
+    pub host: &'a Host,
+    pub step: FirstStep<'a>,
+    tools: Option<&'a ToolsHere>,
+}
+
+impl StartHere<'_> {
+    pub fn working(&self) -> Option<&ToolOnHost> {
+        let mut tools = self.tools?.all().iter().map(|known| &known.tool);
+        tools.find(|tool| !tool.is_herdr() && tool.standing == ToolStanding::Ready)
+    }
+
+    pub fn only_herdr_stopped(&self) -> bool {
+        self.host.herdr_status() == HostStatus::Troubled(HostTrouble::HerdrStopped)
+            && self.working().is_some()
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -1172,7 +1288,9 @@ pub struct Desktop {
     adding: Adding,
     editing: Editing,
     testing: Testing,
+    host_tools: HostTools,
     new_chats: NewChats,
+    new_in_sources: NewInSources,
     new_devices: NewDevices,
     sign_ins: TailscaleSignIns,
     opened_links: OpenedLinks,
@@ -1277,7 +1395,10 @@ impl Desktop {
             left_on_host: None,
             chat_sort: settings.chat_sort,
             shown_host: settings.shown_host,
+            tools_here: Vec::new(),
+            new_items: NewItems::default(),
             new_chat: None,
+            new_in_source: None,
             tab_terminal: None,
             tab_change: None,
             is_changing_tab: false,
@@ -1423,8 +1544,10 @@ impl Desktop {
             adding: Adding::default(),
             editing: Editing::default(),
             testing: Testing::default(),
+            host_tools: HostTools::default(),
             new_chats: NewChats::default(),
             looks_at_settings: false,
+            new_in_sources: NewInSources::default(),
             upkeep: Upkeep::default(),
             plan_usages: PlanUsages::default(),
             contexts: ContextBook::default(),
@@ -1497,6 +1620,7 @@ impl Desktop {
         self.adding.close();
         self.editing.close();
         self.new_chats.close();
+        self.new_in_sources.close();
         self.new_chats.closes_without_waiting();
         self.files_windows.cancel_everything();
         self.show();
@@ -1742,8 +1866,14 @@ impl Desktop {
             }
             Action::ShowSidebar(Columns::One) => self.state.sidebar_in_front = true,
             Action::ShowSidebar(Columns::Two) => self.state.sidebar_hidden = false,
-            Action::NewChat => self.open_new_chat(),
+            Action::NewChat => self.open_new(self.state.new_items.first.clone()),
+            Action::NewOn(host) => {
+                let first = self.new_items_on(Some(&host)).first;
+                self.open_new_on(host, first);
+            }
+            Action::New(item) => self.open_new(item),
             Action::OnNewChat(act) => self.act_on_new_chat(act),
+            Action::OnNewItem(act) => self.act_on_new_item(act),
             Action::AddHost => self.open_guide(None),
             Action::AddConnectionTo(host) => {
                 if self.hosts.connections(&host).is_some() {
@@ -1967,7 +2097,8 @@ impl Desktop {
                 }
             },
             Action::NewWorktree(tab) => {
-                let waits = self.new_chats.is_starting() && self.stays_with_new_chat(&tab);
+                let is_making = self.new_chats.is_starting() || self.state.new_in_source.is_some();
+                let waits = is_making && self.stays_with_new_chat(&tab);
                 if !waits
                     && self.state.tabs_blocked(&tab).is_none()
                     && self.state.workspace_not_in_git(&tab).is_none()
@@ -2430,6 +2561,8 @@ impl Desktop {
         self.state.adding_connection_to = self.adding.to().cloned();
         self.state.this_computer = self.adding.this_computer();
         self.state.looking_for_this_computer = self.adding.is_looking();
+        self.keep_host_tools();
+        self.keep_new_in_source();
         self.keep_new_chat();
         self.keep_tab_changes();
         self.keep_layout();
@@ -2483,10 +2616,14 @@ impl Desktop {
             Event::DayPassed => self.restart_daily_check(),
             Event::VersionChecked(checked) => self.version_checked(checked),
             Event::LookAgain => self.looks_again_at = None,
-            Event::NewChatWaited(ticket) => self.new_chats.waited(ticket),
+            Event::NewChatWaited(ticket) => {
+                self.new_chats.waited(ticket);
+                self.new_in_sources.waited(ticket);
+            }
             Event::SettingsWaited(ticket) => self.agent_settings.waited(ticket),
             Event::CommandsWaited(ticket) => self.slash.waited(ticket),
             Event::SecondPassed => self.counts_a_second = false,
+            Event::ToolsWaited(ticket) => self.host_tools.waited(ticket),
             Event::Terminal(number, news) => {
                 let windows = self.windows.values_mut();
                 let mut sights = [&mut self.main].into_iter().chain(windows);
@@ -2676,7 +2813,17 @@ impl Desktop {
     fn finished(&mut self, done: Done) {
         match done {
             Done::LookedForNewChat(looked) => self.new_chats.looked(looked),
-            Done::FoldersListed(listed) => self.new_chats.listed(listed),
+            Done::FoldersListed(listed) => {
+                if let Some(listed) = self.new_in_sources.listed(listed) {
+                    self.new_chats.listed(listed);
+                }
+            }
+            Done::ToolsSeen(seen) => {
+                self.host_tools.seen(seen);
+                self.new_in_sources.tools_changed();
+            }
+            Done::SourceTold(told) => self.new_in_sources.told(*told),
+            Done::MadeInSource(made) => self.new_in_sources.made(made),
             Done::ChoicesRead(read) => self.new_chats.read_choices(read),
             Done::SessionsRead(read) => self.new_chats.read_sessions(read),
             Done::SettingsRead(read) => {
@@ -2747,6 +2894,7 @@ impl Desktop {
             }
             Done::NoteRead(read) => self.notes.read(read),
             Done::AgentsRead(read) => self.background.read(read),
+            Done::OtherUsageRead(chat, read) => self.plan_usages.heard_elsewhere(&chat, read),
             Done::ContextRead(read) => self.contexts.read(read, self.now()),
             Done::AgentsStopped(stopped) => {
                 let now = self.now();
@@ -2915,20 +3063,109 @@ impl Desktop {
         }
     }
 
-    fn open_new_chat(&mut self) {
-        let writable = |host: &&Host| self.hosts.may_change(&host.id).is_ok();
+    fn selected_here(&self) -> Option<&ChatKey> {
         let selected = self.state.main.selected.as_ref();
-        let selected = selected.filter(|chat| self.hosts.connections(chat.host()).is_some());
-        let selected = selected.cloned();
+        selected.filter(|chat| self.hosts.connections(chat.host()).is_some())
+    }
+
+    fn current_host(&self) -> Option<&HostId> {
+        let runs_herdr = |host: &&Host| self.hosts.may_change(&host.id).is_ok();
+        let writable = |host: &&Host| self.hosts.may_tend(&host.id).is_ok();
         let mut hosts = self.state.hosts.iter();
-        let host = self.state.shown_host.as_ref();
-        let host = host.or(selected.as_ref().map(ChatKey::host));
-        let host = host.or(hosts.clone().find(writable).map(|host| &host.id));
-        let Some(host) = host.or(hosts.next().map(|host| &host.id)).cloned() else {
+        let first = hosts.clone().find(runs_herdr);
+        let first = first.or(hosts.clone().find(writable)).or(hosts.next());
+        let shown = self.state.shown_host.as_ref();
+        let shown = shown.or(self.selected_here().map(ChatKey::host));
+        shown.or(first.map(|host| &host.id))
+    }
+
+    fn open_new(&mut self, item: NewItem) {
+        if let Some(host) = self.current_host().cloned() {
+            self.open_new_on(host, item);
+        }
+    }
+
+    fn open_new_on(&mut self, host: HostId, item: NewItem) {
+        let is_open = match item {
+            NewItem::Chat => self.new_chats.host().is_some(),
+            _ => self.new_in_sources.makes(&item),
+        };
+        if !is_open && self.stays_with(Leaving::ForItem(host.clone(), item.clone())) {
+            return;
+        }
+        match item {
+            NewItem::Chat => {
+                let selected = self.selected_here().cloned();
+                self.new_chats.open(host, selected);
+            }
+            item => {
+                self.host_tools.look_again(&host);
+                self.new_in_sources.open(host, item);
+            }
+        }
+        self.show_new_chat();
+    }
+
+    fn act_on_new_item(&mut self, act: NewItemAct) {
+        match act {
+            NewItemAct::Leave => {
+                if !self.new_in_sources.holds_back(Leaving::Back) {
+                    self.leave_new_item();
+                }
+            }
+            NewItemAct::Abandon => self.leave_new_item(),
+            NewItemAct::AddABot => {
+                let form = self.state.new_in_source.as_ref();
+                let source = form.and_then(|form| form.item.tool().cloned());
+                if let Some((host, source)) = self.new_in_sources.host().cloned().zip(source) {
+                    self.open_new_on(host, NewItem::Bot(source));
+                }
+            }
+            NewItemAct::LookAtList => {
+                if self.new_in_sources.leaves_for_the_list() {
+                    self.leave_new_item();
+                }
+                self.state.sidebar_in_front = true;
+                self.state.sidebar_hidden = false;
+            }
+            NewItemAct::Start => {
+                let can_start = self.state.new_in_source.as_ref();
+                if can_start.is_some_and(NewInSource::can_start)
+                    && let Ok(now) = Timestamp::try_from(self.runner.now())
+                {
+                    self.make_in_source(|new| new.start(now));
+                }
+            }
+            NewItemAct::OnFolders(FolderAct::Use) => {
+                self.make_in_source(NewInSources::adds_project);
+            }
+            NewItemAct::OnNewFolder(NewFolderAct::Create) => {
+                self.make_in_source(NewInSources::creates_folder);
+            }
+            NewItemAct::ChooseHost(host) if self.hosts.connections(&host).is_none() => {}
+            act => {
+                let looks_again = matches!(act, NewItemAct::LookAgain | NewItemAct::ChooseHost(_));
+                self.new_in_sources.act(act);
+                if let Some(host) = self.new_in_sources.host().filter(|_| looks_again).cloned() {
+                    self.host_tools.look_again(&host);
+                    if self.hosts.reached(&host).is_none() {
+                        self.runner.start(self.hosts.try_again(&host));
+                    }
+                }
+            }
+        }
+    }
+
+    fn make_in_source(&mut self, make: impl FnOnce(&mut NewInSources) -> Option<ToMake>) {
+        let Some(host) = self.new_in_sources.host().cloned() else {
             return;
         };
-        self.new_chats.open(host, selected);
-        self.show_new_chat();
+        if let Ok(connection) = self.hosts.may_tend(&host)
+            && let Some(make) = make(&mut self.new_in_sources)
+        {
+            let errand = Errand::MakeInSource(Box::new(make));
+            self.runner.start(self.hosts.run(&host, connection, errand));
+        }
     }
 
     fn show_new_chat(&mut self) {
@@ -2976,7 +3213,7 @@ impl Desktop {
             }
             NewChatAct::Stay => self.new_chats.stay(),
             NewChatAct::Leave => {
-                if !self.new_chats.holds_back(Leaving::ToWhereItWas) {
+                if !self.new_chats.holds_back(Leaving::Back) {
                     self.leave_new_chat();
                 }
             }
@@ -3002,23 +3239,105 @@ impl Desktop {
     fn leave_new_chat(&mut self) {
         let leaving = self.new_chats.close();
         self.state.new_chat = None;
+        self.go_to(leaving);
+    }
+
+    fn leave_new_item(&mut self) {
+        let leaving = self.new_in_sources.close();
+        self.state.new_in_source = None;
+        self.go_to(leaving);
+    }
+
+    fn go_to(&mut self, leaving: Option<Leaving>) {
         match leaving {
-            Some(Leaving::ToChat(chat)) => self.open_tab(chat),
-            Some(Leaving::ToWhereItWas) | None => {
+            Some(Leaving::ForChat(chat)) => self.open_tab(chat),
+            Some(Leaving::ForItem(host, item)) => self.open_new_on(host, item),
+            Some(Leaving::Back) | None => {
                 self.state.sidebar_in_front = self.state.starts_with_list();
             }
         }
     }
 
     fn stays_with_new_chat(&mut self, chat: &ChatKey) -> bool {
-        if self.new_chats.holds_back(Leaving::ToChat(chat.clone())) {
+        self.stays_with(Leaving::ForChat(chat.clone()))
+    }
+
+    fn stays_with(&mut self, leaving: Leaving) -> bool {
+        if self.new_chats.holds_back(leaving.clone()) || self.new_in_sources.holds_back(leaving) {
             self.state.guide_behind = true;
             self.state.sidebar_in_front = false;
             return true;
         }
         self.new_chats.close();
+        self.new_in_sources.close();
         self.state.new_chat = None;
+        self.state.new_in_source = None;
         false
+    }
+
+    fn keep_host_tools(&mut self) {
+        self.host_tools.follow(&self.hosts);
+        for (host, look) in self.host_tools.due() {
+            if let Some(connection) = self.hosts.reached(&host) {
+                let errand = Errand::LookAtTools(look);
+                self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+        }
+        for (ticket, time) in self.host_tools.take_waits() {
+            self.runner.start(Work::WaitForTools(ticket, time));
+        }
+        self.state.tools_here = self.host_tools.shown();
+        let known = &self.state.tools_here;
+        for host in &mut self.state.hosts {
+            let mut known = known.iter();
+            let tools = known.find(|(id, _)| *id == host.id);
+            host.knows_other_tools = tools.is_some_and(|(_, tools)| tools.has_others());
+        }
+        self.state.new_items = self.new_items_on(self.current_host());
+    }
+
+    fn new_items_on(&self, host: Option<&HostId>) -> NewItems {
+        let mut hosts = self.state.hosts.iter();
+        let Some(host) = hosts.find(|kept| Some(&kept.id) == host) else {
+            return NewItems::default();
+        };
+        let others = self.hosts.others(&host.id).map(|others| others.named());
+        NewItems::on(
+            host,
+            self.host_tools.tools(&host.id),
+            self.host_tools.cannot_tell(&host.id),
+            &others.unwrap_or_default(),
+        )
+    }
+
+    fn keep_new_in_source(&mut self) {
+        self.new_in_sources.forget(&self.hosts);
+        if let Some(host) = self.new_in_sources.host().cloned()
+            && let Ok(connection) = self.hosts.may_tend(&host)
+        {
+            let asked = self.new_in_sources.wants(&self.host_tools).into_iter();
+            let asked = asked.map(Errand::AskSource);
+            let folders = self.new_in_sources.wants_folders();
+            for errand in asked.chain(folders.map(Errand::ListFolders)) {
+                self.runner
+                    .start(self.hosts.run(&host, connection.clone(), errand));
+            }
+        }
+        if let Some(ArrivedInSource { chat, draft }) = self.new_in_sources.arrived(&self.hosts) {
+            let guide_behind = self.state.guide_behind;
+            self.state.new_in_source = None;
+            self.open_chat(chat.clone());
+            self.state.guide_behind = guide_behind;
+            if let Some(draft) = draft
+                && let Some(outbox) = self.outbox(&chat)
+            {
+                outbox.add_to_draft(&draft);
+            }
+        }
+        if let Some((ticket, time)) = self.new_in_sources.take_waits() {
+            self.runner.start(Work::WaitForNewChat(ticket, time));
+        }
+        self.state.new_in_source = self.new_in_sources.shown(&self.hosts, &self.host_tools);
     }
 
     fn keep_new_chat(&mut self) {
@@ -3092,7 +3411,7 @@ impl Desktop {
         }
         let chat = self.state.view(viewer);
         let chat = chat.and_then(|view| self.state.chat_of(view));
-        let settings = chat.filter(|chat| chat.abilities.has_tab).map(|chat| {
+        let settings = chat.map(|chat| {
             let blocked = self.hosts.may_act(&chat.key).err();
             let abilities = self.hosts.abilities(chat.key.host()).unwrap_or_default();
             self.agent_settings
@@ -3104,15 +3423,13 @@ impl Desktop {
     }
 
     fn read_agent_settings(&mut self, chat: &ChatKey) {
-        if !self.hosts.abilities_of(chat).has_tab {
-            return;
-        }
         let checks_the_mode = self.new_chats.checks_the_mode_of(chat);
         let Ok(access) = self.hosts.may_look(chat) else {
             return;
         };
         let (connection, known) = (access.connection, access.chat);
-        let read = self.agent_settings.wants_a_read(chat, known);
+        let other = access.other.map(|other| &other.known);
+        let read = self.agent_settings.wants_a_read(chat, known, other);
         let read = read.map(|read| Errand::ReadSettings(Box::new(read)));
         let host = chat.host();
         let models = self.agent_settings.wants_models(chat);
@@ -3130,9 +3447,6 @@ impl Desktop {
     }
 
     fn switch(&mut self, chat: &ChatKey, wanted: Wanted) {
-        if !self.hosts.abilities_of(chat).has_tab {
-            return;
-        }
         let status = self.state.chat(chat).map(|chat| chat.status);
         let Ok(access) = self.hosts.may_act(chat) else {
             return;
@@ -3141,10 +3455,11 @@ impl Desktop {
             return;
         }
         let (connection, known) = (access.connection, access.chat.clone());
+        let other = access.other.map(|other| other.known.clone());
         if matches!(wanted, Wanted::Mode(_)) {
             self.new_chats.mode_is_switched(chat);
         }
-        if let Some(switch) = self.agent_settings.switch(chat, known, wanted) {
+        if let Some(switch) = self.agent_settings.switch(chat, known, other, wanted) {
             let errand = Errand::Switch(Box::new(switch));
             self.runner
                 .start(self.hosts.run(chat.host(), connection, errand));
@@ -3325,27 +3640,56 @@ impl Desktop {
     fn follow_chat_usage(&mut self) {
         let shown = self.state.chat_with_usage();
         let chat = self.state.chat_behind();
-        let chat = chat.filter(|chat| chat.abilities.has_tab);
+        let access = chat.and_then(|chat| self.hosts.may_look(&chat.key).ok());
+        let other = access.as_ref().and_then(|access| access.other);
+        let connection = chat.and_then(|chat| match chat.key.source() {
+            Some(_) => access.as_ref().map(|access| access.connection.clone()),
+            None => self.hosts.may_ask(chat.key.host()).ok(),
+        });
         let following = chat.map(|chat| chat_usage::Following {
             chat: &chat.key,
             known: self.hosts.chat(&chat.key),
+            other: other.map(|other| &other.known),
             status: chat.status,
             is_shown: shown.is_some(),
-            is_connected: self.hosts.may_ask(chat.key.host()).is_ok(),
+            is_connected: connection.is_some(),
         });
         let wants = self.contexts.follow(following);
         let shown = shown.and_then(|chat| {
             let agent = UsageAgent::called(chat.agent.as_deref()?)?;
-            Some((chat.key.host().clone(), agent))
+            Some((chat.key.clone(), agent))
         });
+        let (shown_elsewhere, shown) = match shown {
+            Some((chat, _)) if chat.source().is_some() => (Some(chat), None),
+            shown => (
+                None,
+                shown.map(|(chat, agent)| (chat.host().clone(), agent)),
+            ),
+        };
         self.plan_usages.show_beside_chat(shown, wants.plan);
+        self.plan_usages
+            .show_beside_other(shown_elsewhere, wants.plan);
         let host = chat.map(|chat| chat.key.host().clone());
-        if let Some((read, host)) = wants.context.zip(host)
-            && let Ok(connection) = self.hosts.may_ask(&host)
-        {
-            let errand = Errand::ReadContext(read);
+        if let Some(((read, host), connection)) = wants.context.zip(host).zip(connection) {
+            let errand = Errand::ReadContext(Box::new(read));
             self.runner.start(self.hosts.run(&host, connection, errand));
         }
+    }
+
+    fn read_usage_elsewhere(&mut self) {
+        let Some((chat, anew)) = self.plan_usages.due_elsewhere() else {
+            return;
+        };
+        let access = self.hosts.may_look(&chat).ok();
+        let read = access.and_then(|access| Some((access.connection, access.other?)));
+        let Some((connection, other)) = read else {
+            let away = Err(relay::Error::SourceUnavailable);
+            self.plan_usages.heard_elsewhere(&chat, away);
+            return;
+        };
+        let host = chat.host().clone();
+        let errand = Errand::ReadOtherUsage(chat, Box::new(other.known.clone()), anew);
+        self.runner.start(self.hosts.run(&host, connection, errand));
     }
 
     fn chat_usage(&self, now: Timestamp) -> Option<ChatUsage> {
@@ -3353,17 +3697,32 @@ impl Desktop {
         let hosts = &self.state.hosts;
         let host = hosts.iter().find(|host| host.id == *chat.key.host())?;
         let agent = chat.agent.as_deref().and_then(UsageAgent::called);
-        let reads_plan = agent.is_some_and(|agent| self.plan_usages.is_reading(&host.id, agent));
-        Some(ChatUsage {
+        let is_elsewhere = chat.key.source().is_some();
+        let usages = &self.plan_usages;
+        let (reads_plan, plan) = match is_elsewhere {
+            true => (
+                usages.is_reading_elsewhere(&chat.key),
+                usages.of_other_chat(host, &chat.key, agent, now),
+            ),
+            false => (
+                agent.is_some_and(|agent| usages.is_reading(&host.id, agent)),
+                usages.of_chat(host, agent, hosts, now),
+            ),
+        };
+        let usage = ChatUsage {
             host: host.id.clone(),
             host_name: host.name.clone(),
             agent,
             context: self.contexts.shown(),
-            plan: self.plan_usages.of_chat(host, agent, hosts, now),
+            plan,
             read_only: host.read_only,
             is_offline: !host.is_reached,
             is_reading: host.is_reached && (reads_plan || self.contexts.is_reading()),
-        })
+        };
+        match is_elsewhere {
+            true => usage.only_what_is_given(),
+            false => Some(usage),
+        }
     }
 
     fn moment(&self) -> Option<ZonedDateTime> {
@@ -3491,6 +3850,7 @@ impl Desktop {
                 self.runner.start(self.hosts.run(&host, connection, errand));
             }
         }
+        self.read_usage_elsewhere();
         if let Ok(now) = Timestamp::try_from(self.runner.now()) {
             self.state.plan_usage = self.plan_usages.cards(&self.state.hosts, now);
             self.state.chat_usage = self.chat_usage(now);
@@ -3847,6 +4207,7 @@ impl Desktop {
         match heard {
             Heard::Status(work) => {
                 self.new_chats.host_changed(host);
+                self.new_in_sources.host_changed(host);
                 let is_connected = self.hosts.is_connected(host);
                 self.requests.follow_line(host, is_connected);
                 if is_connected {
@@ -5606,13 +5967,14 @@ impl Desktop {
             let outbox = self.outboxes.get(chat).unwrap_or(&none);
             let mut composer = outbox.composer(blocked, cannot_force, tab_is_open);
             let abilities = self.hosts.abilities(chat.host());
-            let has_tab = self.hosts.abilities_of(chat).has_tab;
+            let can = self.hosts.abilities_of(chat);
+            let has_tab = can.has_tab;
             composer.attaching.is_not_offered = !has_tab;
             composer.attaching.needs_newer_host = has_tab
                 && blocked.is_none()
                 && abilities.is_some_and(|abilities| !abilities.takes_files);
             let agent = self.state.chat(chat).and_then(|chat| chat.agent.as_deref());
-            if has_tab {
+            if can.sends {
                 self.slash
                     .show(chat, agent, self.state.language, &mut composer);
             }
@@ -5621,7 +5983,8 @@ impl Desktop {
                 composer.caret = None;
             }
             composer.runs_on_host &= composer.quote.is_none();
-            composer.suggestion = self.suggestion_beside(viewer, chat, &composer);
+            let suggestion = self.suggestion_beside(viewer, chat, &composer);
+            composer.suggestion = suggestion.filter(|_| can.sends);
             composer
         });
         if let Some(view) = self.state.view_mut(viewer) {
@@ -5777,14 +6140,15 @@ impl Desktop {
         let Some(chat) = view.and_then(|view| view.selected.clone()) else {
             return;
         };
-        if !self.hosts.abilities_of(&chat).has_tab || self.hosts.may_act(&chat).is_err() {
+        if !self.hosts.abilities_of(&chat).sends || self.hosts.may_act(&chat).is_err() {
             return;
         }
         let Ok(access) = self.hosts.may_look(&chat) else {
             return;
         };
         let connection = access.connection;
-        if let Some(read) = self.slash.wants_a_read(&chat, access.chat) {
+        let other = access.other.map(|other| &other.known);
+        if let Some(read) = self.slash.wants_a_read(&chat, access.chat, other) {
             let errand = Errand::ReadCommands(Box::new(read));
             self.runner
                 .start(self.hosts.run(chat.host(), connection, errand));

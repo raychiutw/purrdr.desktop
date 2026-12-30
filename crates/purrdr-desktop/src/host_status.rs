@@ -171,6 +171,7 @@ pub fn in_brief(host: &Host, words: &Words) -> Brief {
     let told = told(host);
     let is_connected = host.status == HostStatus::Connected;
     let text = match (is_connected && host.read_only, told.hint) {
+        _ if host.no_tool_works() => Text::NoWorkingTool,
         (true, _) => Text::ConnectedReadOnly,
         (false, Some(hint)) if told.troubled => brief_trouble(host.status, hint),
         _ => help(host),
