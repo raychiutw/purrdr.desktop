@@ -95,7 +95,9 @@ impl SettingsWindow {
         system_panels::leave_out_of_window_menu(window);
         cx.observe_window_activation(window, |_, window, cx| {
         cx.observe_window_activation(window, |this, window, cx| {
-            if window.is_window_active() {
+            let is_active = window.is_window_active();
+            app::apply_later(Action::LookAtSettings(is_active), cx);
+            if is_active {
                 if this.sees_usage {
                     app::apply_later(Action::SeeUsage(true), cx);
                 }
@@ -107,6 +109,7 @@ impl SettingsWindow {
         })
         .detach();
         cx.on_release(|this, cx| {
+            app::apply_later(Action::LookAtSettings(false), cx);
             if this.sees_usage {
                 app::apply_later(Action::SeeUsage(false), cx);
             }

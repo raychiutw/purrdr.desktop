@@ -61,9 +61,9 @@ use crate::{
     TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates, UpkeepAct,
     VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
     CheckFailure, Columns, Composer, ConnectionDraft, ConnectionTest, ConversationPhase,
-    EditingConnection, FolderName, Host, HostIcon, HostId, HostStatus, HostUpkeep, Language,
-    LanguageChoice, LeftOnHost, LinkNotice, LoginItemStatus, LookElsewhere, NewChat, NewChatAct,
-    NewDevice, NewDeviceKey, NewVersion, NewWorktree, Notification, NotificationKind,
+    EditingConnection, FolderName, Host, HostIcon, HostId, HostPart, HostStatus, HostUpkeep,
+    Language, LanguageChoice, LeftOnHost, LinkNotice, LoginItemStatus, LookElsewhere, NewChat,
+    NewChatAct, NewDevice, NewDeviceKey, NewVersion, NewWorktree, Notification, NotificationKind,
     NotificationPermission, NotificationTag, OutgoingId, PairingFailure, PairingLink, Panes, Place,
     RequestAct, RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage,
     SettingsTrouble, Step, TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey,
@@ -104,6 +104,7 @@ pub enum Action {
     PlaceChatWindow(ChatKey, WindowPlacement),
     LookAtChatWindow(Option<ChatKey>),
     InView(Viewer, ViewAct),
+    LookAtSettings(bool),
     OpenNotification(NotificationTag),
     SendTestNotification,
     OpenLink(Typed),
@@ -588,7 +589,7 @@ impl State {
     }
 
     pub fn host_of(&self, tag: &NotificationTag) -> Option<&HostId> {
-        let Subject::Host(about) = tag.subject() else {
+        let (Subject::Host(about) | Subject::Service(about)) = tag.subject() else {
             return None;
         };
         let host = self.hosts.iter().find(|host| host.id == about)?;
@@ -821,6 +822,7 @@ pub struct Desktop {
     new_devices: NewDevices,
     sign_ins: TailscaleSignIns,
     opened_links: OpenedLinks,
+    looks_at_settings: bool,
     upkeep: Upkeep,
     plan_usages: PlanUsages,
     reading: Option<ChatKey>,
@@ -968,6 +970,7 @@ impl Desktop {
             editing: Editing::default(),
             testing: Testing::default(),
             new_chats: NewChats::default(),
+            looks_at_settings: false,
             upkeep: Upkeep::default(),
             plan_usages: PlanUsages::default(),
             new_devices: NewDevices::default(),
@@ -1134,12 +1137,21 @@ impl Desktop {
                 } else if self.state.host_of(&tag).is_some() {
                     self.notifications.take_back(&tag);
                     self.act(Action::ShowSettingsPage(SettingsPage::Hosts));
+            Action::LookAtSettings(looks) => self.looks_at_settings = looks,
             Action::OpenNotification(tag) => match tag.subject() {
                 Subject::Chat(chat) => self.act(Action::OpenChat(chat)),
                 Subject::Host(_) => {
                     if self.state.host_of(&tag).is_some() {
                         self.notifications.take_back(&tag);
                         self.act(Action::ShowSettingsPage(SettingsPage::Hosts));
+                    }
+                }
+                Subject::Service(host) => {
+                    if self.hosts.has(&host) {
+                        self.notifications.take_back(&tag);
+                        self.act(Action::ShowHostPage(host.clone()));
+                        let show = UpkeepAct::Show(HostPart::HostService);
+                        self.act(Action::OnHost(host, show));
                     }
                 }
                 Subject::NewDevice => {
@@ -1580,6 +1592,7 @@ impl Desktop {
         self.keep_new_devices();
         self.keep_sign_ins();
         self.keep_opened_links();
+        self.keep_service_news();
         self.keep_notifications();
         self.keep_upkeep();
         self.keep_plan_usage();
@@ -3163,6 +3176,34 @@ impl Desktop {
             self.runner.start(Work::WaitForNewDevice(wait, time));
         }
         self.state.new_devices = self.new_devices.shown();
+    }
+
+    fn keep_service_news(&mut self) {
+        let kind = NotificationKind::HostServiceUpdate;
+        let ids = self.state.hosts.iter().map(|host| host.id.clone());
+        let ids: Vec<_> = ids.collect();
+        let wants = |host: &HostId| self.state.notifies && self.hosts.is_kept_and_wants(host, kind);
+        let (wanted, unwanted): (Vec<_>, Vec<_>) = ids.into_iter().partition(wants);
+        self.upkeep.watch_services(&wanted);
+        for host in unwanted {
+            self.notifications.keep_of_service(&host, &[]);
+        }
+        let is_on_hosts = self.state.settings_page == SettingsPage::Hosts;
+        for host in wanted {
+            let Some(news) = self.upkeep.service_news(&host) else {
+                continue;
+            };
+            let is_seen = self.looks_at_settings && is_on_hosts && self.upkeep.shows_service(&host);
+            let current = if is_seen { &[] } else { news.as_slice() };
+            self.notifications.keep_of_service(&host, current);
+            for news in news {
+                if self.hosts.is_first_told(&host, news.key()) && !is_seen {
+                    self.notifications
+                        .tell_of_service(&host, &news, &self.state);
+                }
+            }
+        }
+        self.state.hosts = self.hosts.shown();
     }
 
     fn keep_notifications(&mut self) {

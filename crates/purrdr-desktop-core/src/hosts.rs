@@ -156,6 +156,7 @@ pub struct Host {
     pub(crate) backup_declined: bool,
     pub notes: Option<HostNotes>,
     pub(crate) notes_allowed: bool,
+    pub(crate) told_service_news: Vec<String>,
     pub(crate) instead: Option<ConnectionId>,
     pub(crate) chats_known: bool,
 }
@@ -184,6 +185,7 @@ impl Host {
             backup_declined: false,
             notes: None,
             notes_allowed: false,
+            told_service_news: Vec::new(),
             instead: None,
             chats_known: false,
         }

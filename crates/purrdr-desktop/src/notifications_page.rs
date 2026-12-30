@@ -310,6 +310,11 @@ fn kind_choice(
             Text::StillWaitingForYou,
             Text::WhenAnAgentStillWaits,
         ),
+        NotificationKind::HostServiceUpdate => (
+            "notify-when-service-has-update",
+            Text::HostServiceHasUpdate,
+            Text::ClickOpensHostService,
+        ),
     };
     let host_id = host.id.clone();
     let is_too_old = host.service_is_too_old && kind.needs_newer_service();

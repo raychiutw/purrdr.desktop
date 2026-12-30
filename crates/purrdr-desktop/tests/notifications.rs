@@ -796,6 +796,7 @@ fn a_test_goes_to_the_system_with_the_keyboard(cx: &mut TestAppContext) {
 
 const UPDATE_FIRST: &str = "Update the host service to use these.";
 const REMIND: (&str, usize) = ("notify-when-still-waiting", 0);
+const NEW_SERVICE: (&str, usize) = ("notify-when-service-has-update", 0);
 
 fn with_version<'a>(version: &'static str, cx: &'a mut TestAppContext) -> Screen<'a> {
     let computer = Computer::new();
@@ -830,8 +831,28 @@ fn a_host_whose_service_is_too_old_says_what_to_do_first(cx: &mut TestAppContext
     screen.click(settings, "notify");
     assert_eq!(screen.times_read(settings, UPDATE_FIRST), 1);
     assert_eq!(screen.find(settings, REMIND).disabled(), Some(true));
+    assert_eq!(screen.find(settings, NEW_SERVICE).disabled(), Some(true));
     screen.click(settings, "category-hosts");
     screen.click(settings, ("show-host", 0_usize));
     assert_eq!(screen.times_read(settings, UPDATE_FIRST), 1);
     assert_eq!(screen.find(settings, REMIND).disabled(), Some(true));
+    assert_eq!(screen.find(settings, NEW_SERVICE).disabled(), Some(true));
+}
+
+#[gpui_kit::test]
+fn a_click_about_a_new_version_opens_host_service(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    screen.computer.host.upkeep().latest_is("0.31.0");
+    screen.computer.host.upkeep().updates_by_itself(false);
+    let settings = open_page(&mut screen);
+    assert!(screen.shows(settings, "Click it to open Host Service"));
+    screen.click(settings, NEW_SERVICE);
+    close(&mut screen, settings);
+    assert_eq!(titles(&screen), ["Update Available for Studio Mac"]);
+    let tag = screen.notices.shown()[0].tag.clone();
+    screen.notices.click(&tag);
+    screen.settle();
+    let settings = screen.other_window().expect("設定視窗已開啟");
+    assert!(screen.has(settings, "update-host-service"));
+    assert_eq!(screen.notices.withdrawn(), [tag]);
 }
