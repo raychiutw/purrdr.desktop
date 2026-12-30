@@ -1,7 +1,7 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, Asked, Blocked, ChatSort, ChatStatus, Columns, ConversationPhase, Hindrance,
+    Action, Asked, Blocked, ChatSort, ChatStatus, Columns, Content, ConversationPhase, Hindrance,
     HostStatus, HostTrouble, Language, LookElsewhere, NotSent, NotificationKind, NotificationTag,
     OutgoingStatus, PanelSection, RequestAct, RequestNotice, RowContent, SourceTrouble, StopTold,
     Stopping, TerminalEnd, TerminalFit, TerminalSize, TerminalStatus, Typed, Verdict, ViewAct,
@@ -436,6 +436,74 @@ fn what_waited_in_line_is_not_lost_when_the_source_is_away() {
     open(&mut running, "Ledger totals");
     assert_eq!(outgoing(&running), [("Check March too", why)]);
     assert!(host.agent().prompts().is_empty());
+}
+
+#[test]
+fn what_waited_for_the_agent_is_not_shown_to_its_group() {
+    let mut running = in_line(&["read", "send", "post_to_group"]);
+    let host = running.computer.host.clone();
+    let chat = FakeOtherChat::new("nestor", "a1", "Ledger totals");
+    let chat = chat.group("Release crew").can(&["read", "post_to_group"]);
+    host.shows_elsewhere([chat]);
+    host.comes_back();
+    running.finish_retries();
+    let why = OutgoingStatus::NotSent(NotSent::ConversationChanged);
+    assert_eq!(outgoing(&running), [("Check March too", why)]);
+    assert!(host.agent().prompts().is_empty());
+}
+
+#[test]
+fn what_waited_for_the_group_is_posted_to_it() {
+    let running = in_line(&["read", "post_to_group"]);
+    let host = running.computer.host.clone();
+    let mut running = running.reopen();
+    host.comes_back();
+    running.finish_retries();
+    assert_eq!(host.agent().prompts(), ["Check March too"]);
+}
+
+#[test]
+fn chats_stay_when_their_tool_is_away_and_the_host_no_longer_knows_them() {
+    let mut running = beside_herdr(SOURCES[0]);
+    let host = running.computer.host.clone();
+    host.source_is("nestor", "not_running");
+    host.shows_elsewhere([]);
+    running.settle();
+    assert_eq!(status(&running, "Ledger totals"), ChatStatus::Unknown);
+    let chats = running.chats();
+    let ledger = chats.iter().find(|chat| chat.name == "Ledger totals");
+    let trouble = ledger.expect("聊天在列表裡").source_trouble();
+    assert_eq!(trouble, Some(SourceTrouble::NotRunning));
+    host.source_is("nestor", "available");
+    running.settle();
+    assert_eq!(running.chat_names(), ["Refund retries"]);
+}
+
+#[test]
+fn a_chat_is_not_waited_for_when_the_host_has_no_tool_left() {
+    let mut running = beside_herdr(SOURCES[0]);
+    let host = running.computer.host.clone();
+    open(&mut running, "Ledger totals");
+    host.herdr(Herdr::NotInstalled);
+    host.has_sources([]);
+    let mut running = running.reopen();
+    running.settle();
+    assert!(!matches!(running.state().content(), Content::Waiting(_)));
+}
+
+#[test]
+fn a_host_that_knows_no_other_tools_works_as_before() {
+    let running = Running::with_a_host();
+    let host = running.computer.host.clone();
+    host.is_too_old_for_sources();
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    let mut running = running.reopen();
+    running.settle();
+    assert_eq!(running.chat_names(), ["Refund retries"]);
+    assert!(!running.state().names_sources());
+    open(&mut running, "Refund retries");
+    send(&mut running, "Check March too");
+    assert_eq!(host.agent().prompts(), ["Check March too"]);
 }
 
 #[test]
