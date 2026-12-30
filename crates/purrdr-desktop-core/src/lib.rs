@@ -38,6 +38,7 @@ mod new_version;
 mod notes;
 mod notifications;
 mod only_one;
+mod opened_links;
 mod outbox;
 mod pairing_link;
 mod palette;
@@ -124,7 +125,8 @@ pub use notes::{ChatNote, NoteAct, NoteNumber, NoteTrouble};
 pub use notifications::{
     HostNotifications, Notification, NotificationKind, NotificationPermission, NotificationTag,
 };
-pub use only_one::{AlreadyOpen, OnlyOne, OpenedAgain};
+pub use only_one::{AlreadyOpen, AskedTo, OnlyOne, OpenedAgain};
+pub use opened_links::{LinkNotice, LinkedHost};
 pub use outbox::{
     Blocked, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus, StopTold, Stopping,
 };

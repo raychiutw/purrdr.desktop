@@ -1,11 +1,13 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+use std::path::Path;
+
 use gpui_kit::application;
 use purrdr_desktop::{
-    Assets, Opening, System, listen_for_opening, reopen, start_as, system_login_item,
-    system_message, system_notifier, system_tray,
+    Assets, Links, Opening, System, link_of_this_run, listen_for_links, listen_for_opening, reopen,
+    start_as, system_login_item, system_message, system_notifier, system_tray,
 };
-use purrdr_desktop_core::{AlreadyOpen, Desktop, LanguageChoice, OnlyOne, Services, Text};
+use purrdr_desktop_core::{AlreadyOpen, Desktop, LanguageChoice, OnlyOne, Services, Text, Typed};
 
 fn main() {
     let system_languages: Vec<String> = sys_locale::get_locales().collect();
@@ -15,9 +17,10 @@ fn main() {
     };
     let folder = dirs::config_dir().map(|folder| folder.join("purrdr-desktop"));
     system_message::let_the_first_one_come_forward();
-    let claim = match Opening::of_this_run() {
-        Opening::ByHand => OnlyOne::claim,
-        Opening::AtLogin => OnlyOne::claim_quietly,
+    let link = link_of_this_run();
+    let claim = |folder: &Path| match Opening::of_this_run() {
+        Opening::ByHand => OnlyOne::claim_with(folder, link.as_ref()),
+        Opening::AtLogin => OnlyOne::claim_quietly(folder),
     };
     let mut only_one = match folder.as_deref().map(claim).transpose() {
         Ok(only_one) => only_one,
@@ -36,6 +39,15 @@ fn main() {
     let desktop = Desktop::open(settings_file, system_languages, services);
     let app = application().with_assets(Assets);
     app.on_reopen(reopen);
+    let (links, opened) = Links::new();
+    if let Some(link) = link {
+        links.open(link);
+    }
+    app.on_open_urls(move |urls| {
+        for url in urls {
+            links.open(Typed::new(url));
+        }
+    });
     app.run(move |cx| {
         let opening = Opening::of_this_run();
         start_as(
@@ -52,6 +64,7 @@ fn main() {
         if let Some(opened_again) = opened_again {
             listen_for_opening(opened_again, cx);
         }
+        listen_for_links(opened, cx);
         if opening == Opening::ByHand {
             cx.activate(true);
         }

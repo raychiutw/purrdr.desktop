@@ -43,6 +43,10 @@ Source: "{#Picture}"; DestDir: "{app}"; DestName: "purrdr.png"; Flags: ignorever
 Root: HKCU; Subkey: "Software\Classes\AppUserModelId\com.raychiu.purrdr.desktop"; Flags: dontcreatekey uninsdeletekey
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "Purrdr"; Flags: dontcreatekey uninsdeletevalue
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"; ValueType: none; ValueName: "Purrdr"; Flags: dontcreatekey uninsdeletevalue
+Root: HKCU; Subkey: "Software\Classes\purrdr"; ValueType: string; ValueData: "URL:Purrdr"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\purrdr"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\purrdr\DefaultIcon"; ValueType: string; ValueData: "{app}\{#Program},0"
+Root: HKCU; Subkey: "Software\Classes\purrdr\shell\open\command"; ValueType: string; ValueData: """{app}\{#Program}"" ""%1"""
 
 [Icons]
 Name: "{autoprograms}\Purrdr"; Filename: "{app}\{#Program}"

@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Blocked, ConnectionId, ConnectionKind, ConnectionMethod, Connections, HostIcon,
-    HostNotifications, HostSetup, LinkProblem, MethodTrouble, PresentedHostKey, SshTrouble,
+    HostNotifications, HostSetup, LinkProblem, LinkedHost, MethodTrouble, PresentedHostKey,
+    SshTrouble,
 };
 
 const LONGEST_NAME: usize = 60;
@@ -258,6 +259,7 @@ pub enum AddingHost {
     PasteLink {
         problem: Option<LinkProblem>,
     },
+    JoinByLink(LinkedHost),
     EnterAddress {
         not_an_address: bool,
     },
