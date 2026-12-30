@@ -68,6 +68,11 @@ impl FakeOtherChat {
         self
     }
 
+    pub fn said_sometime(mut self, text: &str) -> Self {
+        self.last = Some(json!({"text": text, "is_from_user": false}));
+        self
+    }
+
     pub fn i_said(self, text: &str, at: &str) -> Self {
         self.said(text, at).last_with("is_from_user", true)
     }

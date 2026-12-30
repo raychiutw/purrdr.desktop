@@ -45,6 +45,7 @@ pub enum NotSent {
     WaitedTooLong,
     AgentAsks,
     ConversationChanged,
+    MayHaveChanged,
     Refused,
     EarlierNotSent,
     Offline,

@@ -13,7 +13,7 @@ use purrdr_desktop_testing::{
 };
 use serde_json::{Value, json};
 use support::Running;
-use support::writing::{open, opened, outgoing, send};
+use support::writing::{id, open, opened, outgoing, send, send_again};
 
 const SOURCES: [(&str, &str); 2] = [("nestor", "Nestor"), ("quill", "Quill")];
 
@@ -311,6 +311,7 @@ fn can_do((id, name): (&str, &str), can: &[&'static str]) -> Running {
     let mut running = beside_herdr((id, name));
     let chat = FakeOtherChat::new(id, "a1", "Ledger totals");
     let chat = chat.status("working").group("Release crew").can(can);
+    let chat = chat.said("Adding them up", EARLIER);
     running.computer.host.shows_elsewhere([chat]);
     running.settle();
     open(&mut running, "Ledger totals");
@@ -419,6 +420,108 @@ fn what_i_send_offline_goes_out_even_after_reopening() {
     assert!(host.agent().prompts().is_empty());
     host.comes_back();
     running.finish_retries();
+    assert_eq!(host.agent().prompts(), ["Check March too"]);
+}
+
+#[test]
+fn what_waited_in_line_goes_out_in_order_when_nothing_was_said_since() {
+    for source in SOURCES {
+        let mut running = can_do(source, &["read", "send"]);
+        let host = running.computer.host.clone();
+        host.goes_offline();
+        running.finish_retries();
+        send(&mut running, "Check March too");
+        send(&mut running, "Then April");
+        host.comes_back();
+        running.finish_retries();
+        assert_eq!(host.agent().prompts(), ["Check March too", "Then April"]);
+    }
+}
+
+fn may_have_changed(running: &Running) -> bool {
+    let why = OutgoingStatus::NotSent(NotSent::MayHaveChanged);
+    outgoing(running) == [("Check March too", why)]
+}
+
+#[test]
+fn nothing_goes_by_itself_when_the_chat_may_have_changed() {
+    let talk = || {
+        let chat = FakeOtherChat::new("nestor", "a1", "Ledger totals");
+        chat.can(&["read", "send"])
+    };
+    for (case, now) in [
+        ("新的一句", talk().said("Starting over", LATER)),
+        ("同樣的話，時間不同", talk().said("Adding them up", LATER)),
+        ("沒有最後一句", talk()),
+        ("沒有時間", talk().said_sometime("Adding them up")),
+    ] {
+        for reopens in [false, true] {
+            let mut running = in_line(&["read", "send"]);
+            let host = running.computer.host.clone();
+            if reopens {
+                running = running.reopen();
+            }
+            host.shows_elsewhere([now.clone()]);
+            host.comes_back();
+            running.finish_retries();
+            if reopens {
+                open(&mut running, "Ledger totals");
+            }
+            assert!(may_have_changed(&running), "{case}");
+            assert!(host.agent().prompts().is_empty(), "{case}");
+            send_again(&mut running, "Check March too");
+            assert_eq!(host.agent().prompts(), ["Check March too"], "{case}");
+        }
+    }
+}
+
+#[test]
+fn a_time_that_was_never_told_is_not_taken_for_the_same() {
+    let mut running = at_work(&["read", "send"]);
+    let host = running.computer.host.clone();
+    let chat = FakeOtherChat::new("nestor", "a1", "Ledger totals");
+    let chat = chat.can(&["read", "send"]);
+    host.shows_elsewhere([chat.said_sometime("Adding them up")]);
+    running.wait(40);
+    host.goes_offline();
+    running.finish_retries();
+    send(&mut running, "Check March too");
+    host.comes_back();
+    running.finish_retries();
+    assert!(may_have_changed(&running));
+    assert!(host.agent().prompts().is_empty());
+}
+
+#[test]
+fn what_was_not_sent_by_itself_can_be_put_back_in_the_field() {
+    let mut running = in_line(&["read", "send"]);
+    let host = running.computer.host.clone();
+    let chat = FakeOtherChat::new("nestor", "a1", "Ledger totals");
+    let chat = chat.can(&["read", "send"]);
+    host.shows_elsewhere([chat.said("Starting over", LATER)]);
+    host.comes_back();
+    running.finish_retries();
+    assert!(may_have_changed(&running));
+    let edit = Action::EditOutgoing(opened(&running), id(&running, "Check March too"));
+    running.apply(edit);
+    let composer = running.state().composer();
+    assert_eq!(&*composer.draft, "Check March too");
+    assert!(composer.outgoing.is_empty());
+    assert!(host.agent().prompts().is_empty());
+}
+
+#[test]
+fn what_waited_goes_out_once_the_host_hears_from_the_source() {
+    let mut running = in_line(&["read", "send"]);
+    let host = running.computer.host.clone();
+    host.has_sources([]);
+    host.comes_back();
+    running.wait(35);
+    assert_eq!(running.state().hosts[0].status, HostStatus::Connected);
+    let queued = [("Check March too", OutgoingStatus::Queued)];
+    assert_eq!(outgoing(&running), queued);
+    host.has_sources([FakeSource::new("nestor", "Nestor")]);
+    running.wait(20);
     assert_eq!(host.agent().prompts(), ["Check March too"]);
 }
 
