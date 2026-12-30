@@ -1,0 +1,198 @@
+mod support;
+
+use gpui_kit::TestAppContext;
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+use purrdr_desktop::System;
+use purrdr_desktop_testing::{FakeChat, FakeFile, FakeMessage};
+use support::{Screen, add_host};
+
+const CHAT: &str = "Refund retries, Idle, Studio Mac";
+const EXPORT: &str = "changed-Sources/CSVExport.swift";
+const TESTS: &str = "changed-Tests/CSVExportTests.swift";
+const DIFF: &str = "\
+@@ -18,3 +18,4 @@
+ func row() {
+-    old()
++    let day = day()
++    new(day)
+ }
+@@ -41,3 +42,3 @@
+ func header() {
+-    a()
++    b()
+ }
+";
+
+fn edited() -> [FakeFile; 3] {
+    [
+        FakeFile::new("modified", "Sources/CSVExport.swift", DIFF),
+        FakeFile::omitted("modified", "Sources/logo.png", "binary"),
+        FakeFile::new(
+            "untracked",
+            "Tests/CSVExportTests.swift",
+            "@@ -0,0 +1 @@\n+one\n",
+        ),
+    ]
+}
+
+fn with_panel(system: System, cx: &mut TestAppContext) -> Screen<'_> {
+    let mut screen = Screen::open_as(system, cx);
+    screen.resize(1180.);
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    host.writes("t1", [FakeMessage::user("u1", "Why do refunds fail?")]);
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    host.changes().are("csv-dates", edited());
+    screen.settle();
+    let main = screen.main;
+    screen.step(main, |window, _| window.activate_window());
+    screen.click_label(main, CHAT);
+    screen.click(main, "toggle-chat-panel");
+    screen
+}
+
+fn has_keyboard(screen: &mut Screen, id: &'static str) -> bool {
+    let main = screen.main;
+    screen.has(main, id) && screen.find(main, id).focused() == Some(true)
+}
+
+#[gpui_kit::test]
+fn the_panel_lists_what_changed(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    let read = screen.read_by_screen_reader(main);
+    for expected in [
+        "Changed Files",
+        "CSVExport.swift, Modified · Sources, +3 −2",
+        "logo.png, Modified · Sources",
+        "CSVExportTests.swift, Untracked · Tests, +1 −0",
+    ] {
+        assert!(read.contains(&expected.to_owned()), "{expected}: {read:?}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_diff_fills_the_content_and_the_conversation_comes_back(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    screen.click(main, EXPORT);
+    assert!(!screen.has(main, "messages"));
+    let diff = screen.find(main, "diff").bounds();
+    let panel = screen.find(main, "chat-panel").bounds();
+    assert!(diff.right() <= panel.left());
+    let title = screen.look_up("CSVExport.swift");
+    assert!(title.bounds().right() <= panel.left());
+    let read = screen.read_by_screen_reader(main);
+    for expected in [
+        "Modified · Sources · 3 lines added, 2 deleted",
+        "Line 18, Unchanged, func row() {",
+        "Line 19, Deleted, old()",
+        "Line 19, Added, let day = day()",
+    ] {
+        assert!(read.contains(&expected.to_owned()), "{expected}: {read:?}");
+    }
+    screen.click(main, "leave-page");
+    assert!(screen.has(main, "messages"));
+    assert!(!screen.has(main, "diff"));
+}
+
+#[gpui_kit::test]
+fn shortcuts_move_between_files_and_changes(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    screen.click(main, EXPORT);
+    screen.press("alt-cmd-down");
+    assert!(screen.shows(main, "Binary File"));
+    screen.press("alt-cmd-down");
+    assert!(screen.shows(main, "Line 1, Added, one"));
+    assert!(!screen.can_choose("Next File"));
+    screen.press("alt-cmd-up");
+    screen.press("alt-cmd-up");
+    assert!(screen.shows(main, "Line 19, Deleted, old()"));
+    screen.choose("Next Change");
+    screen.press("ctrl-alt-up");
+    assert!(screen.can_choose("Previous Change"));
+}
+
+#[gpui_kit::test]
+fn windows_moves_with_its_own_keys(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Windows, cx);
+    let main = screen.main;
+    screen.click(main, EXPORT);
+    screen.press("ctrl-pagedown");
+    assert!(screen.shows(main, "Binary File"));
+    screen.press("ctrl-pageup");
+    screen.press("f7");
+    assert!(screen.shows(main, "Line 19, Deleted, old()"));
+}
+
+#[gpui_kit::test]
+fn the_keyboard_opens_a_file_and_comes_back(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    for _ in 0..40 {
+        if has_keyboard(&mut screen, "changed-files") {
+            break;
+        }
+        screen.press("tab");
+    }
+    assert!(has_keyboard(&mut screen, "changed-files"));
+    screen.press("down");
+    screen.press("enter");
+    assert!(screen.shows(main, "Binary File"));
+    screen.press("up");
+    assert!(screen.shows(main, "Line 19, Deleted, old()"));
+    screen.click(main, "leave-page");
+    assert!(screen.has(main, "messages"));
+}
+
+#[gpui_kit::test]
+fn escape_leaves_a_diff_opened_over_a_narrow_window(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    screen.resize(900.);
+    screen.click(main, TESTS);
+    assert!(!screen.has(main, "chat-panel"));
+    assert!(screen.has(main, "diff"));
+    assert!(has_keyboard(&mut screen, "diff"));
+    screen.press("escape");
+    assert!(!screen.has(main, "diff"));
+    assert!(screen.has(main, "messages"));
+}
+
+#[gpui_kit::test]
+fn a_host_without_git_changes_says_what_to_do(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    host.refuses("git.status", "not_git_repository");
+    screen.click(main, "reload-changes");
+    assert!(screen.shows(main, "Not a Git Folder"));
+    host.refuses("git.status", "internal_error");
+    screen.click(main, "reload-changes");
+    assert!(screen.shows(main, "Couldn’t Load Changes"));
+    host.accepts("git.status");
+    host.changes().are("csv-dates", []);
+    screen.click(main, "read-changes-again");
+    assert!(screen.shows(main, "No Changes"));
+}
+
+#[gpui_kit::test]
+fn a_file_changed_again_offers_the_newest(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    screen.click(main, EXPORT);
+    let host = screen.computer.host.clone();
+    let newer = "@@ -1 +1 @@\n-a\n+newest\n";
+    let newer = FakeFile::new("modified", "Sources/CSVExport.swift", newer);
+    host.changes().are("csv-dates", [newer]);
+    for status in ["working", "idle"] {
+        host.shows([FakeChat::new("t1", "Refund retries").status(status)]);
+        screen.settle();
+    }
+    assert!(screen.shows(main, "This File Has Changed Again"));
+    assert!(screen.shows(main, "Line 19, Deleted, old()"));
+    screen.click(main, "show-newest-diff");
+    assert!(screen.shows(main, "Line 1, Added, newest"));
+    assert!(!screen.shows(main, "This File Has Changed Again"));
+}

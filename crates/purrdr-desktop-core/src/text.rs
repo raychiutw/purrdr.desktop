@@ -99,13 +99,265 @@ texts! {
         en: "Hide Chat Panel",
         zh_hant: "隱藏聊天面板",
     }
-    NothingInPanel {
-        en: "Nothing to show for this chat yet",
-        zh_hant: "這個聊天還沒有可以顯示的內容",
-    }
     NoPanelWithoutAgent {
         en: "This tab only has a terminal, so there’s nothing to show here",
         zh_hant: "這個 Tab 只有終端機，這裡沒有可以顯示的內容",
+    }
+    Changes {
+        en: "Changes",
+        zh_hant: "變更",
+    }
+    ReloadChanges {
+        en: "Reload Changes",
+        zh_hant: "重新整理變更",
+    }
+    NextFile {
+        en: "Next File",
+        zh_hant: "下一個檔案",
+    }
+    PreviousFile {
+        en: "Previous File",
+        zh_hant: "上一個檔案",
+    }
+    NextChange {
+        en: "Next Change",
+        zh_hant: "下一處變更",
+    }
+    PreviousChange {
+        en: "Previous Change",
+        zh_hant: "上一處變更",
+    }
+    ChangedFiles {
+        en: "Changed Files",
+        zh_hant: "改過的檔案",
+    }
+    ShowDiff {
+        en: "Show Diff",
+        zh_hant: "查看差異",
+    }
+    CopyFileName {
+        en: "Copy File Name",
+        zh_hant: "拷貝檔名",
+    }
+    CopyFileNameOffMac {
+        en: "Copy File Name",
+        zh_hant: "複製檔名",
+    }
+    CopyPath {
+        en: "Copy Path",
+        zh_hant: "拷貝路徑",
+    }
+    CopyPathOffMac {
+        en: "Copy Path",
+        zh_hant: "複製路徑",
+    }
+    BackToChat {
+        en: "Back to Chat",
+        zh_hant: "返回對話",
+    }
+    Diff {
+        en: "Diff",
+        zh_hant: "差異",
+    }
+    FileAdded {
+        en: "Added",
+        zh_hant: "新增",
+    }
+    FileUntracked {
+        en: "Untracked",
+        zh_hant: "未追蹤",
+    }
+    FileModified {
+        en: "Modified",
+        zh_hant: "修改",
+    }
+    FileDeleted {
+        en: "Deleted",
+        zh_hant: "刪除",
+    }
+    FileRenamed {
+        en: "Renamed",
+        zh_hant: "改名",
+    }
+    FileRenamedFrom {
+        en: "Renamed · was {name}",
+        zh_hant: "改名 · 原本是 {name}",
+    }
+    FileChanged {
+        en: "Changed",
+        zh_hant: "已變更",
+    }
+    LinesAddedAndDeleted {
+        en: "{added} lines added, {deleted} deleted",
+        zh_hant: "新增 {added} 行、刪除 {deleted} 行",
+    }
+    OneLineAddedAndDeleted {
+        en: "1 line added, {deleted} deleted",
+        zh_hant: "新增 1 行、刪除 {deleted} 行",
+    }
+    LinesAdded {
+        en: "{count} lines added",
+        zh_hant: "新增 {count} 行",
+    }
+    OneLineAdded {
+        en: "1 line added",
+        zh_hant: "新增 1 行",
+    }
+    LinesDeleted {
+        en: "{count} lines deleted",
+        zh_hant: "刪除 {count} 行",
+    }
+    OneLineDeleted {
+        en: "1 line deleted",
+        zh_hant: "刪除 1 行",
+    }
+    LineNumbered {
+        en: "Line {count}",
+        zh_hant: "第 {count} 行",
+    }
+    LineAdded {
+        en: "Added",
+        zh_hant: "新增",
+    }
+    LineDeleted {
+        en: "Deleted",
+        zh_hant: "刪除",
+    }
+    LineUnchanged {
+        en: "Unchanged",
+        zh_hant: "沒有變",
+    }
+    ChangedFileCount {
+        en: "{count} files",
+        zh_hant: "{count} 個檔案",
+    }
+    OneChangedFile {
+        en: "1 file",
+        zh_hant: "1 個檔案",
+    }
+    ChangesIncomplete {
+        en: "Some new files may be missing from this list.",
+        zh_hant: "可能還有新檔沒有列出來。",
+    }
+    LoadingChanges {
+        en: "Loading changes…",
+        zh_hant: "正在讀取變更…",
+    }
+    NoChanges {
+        en: "No Changes",
+        zh_hant: "沒有變更",
+    }
+    NotGitFolder {
+        en: "Not a Git Folder",
+        zh_hant: "不是 Git 資料夾",
+    }
+    NotGitFolderTold {
+        en: "This folder isn’t tracked by git, so there are no changes to show.",
+        zh_hant: "這個資料夾沒有被 git 追蹤，所以沒有變更可看。",
+    }
+    ChangesUnreadable {
+        en: "Couldn’t Load Changes",
+        zh_hant: "讀不到變更",
+    }
+    ChangesLineLost {
+        en: "The connection dropped.",
+        zh_hant: "連線中斷了。",
+    }
+    ChangesFailed {
+        en: "The host couldn’t read them. If git isn’t installed there, install it and try again.",
+        zh_hant: "主機讀不到。如果主機沒有安裝 git，請先安裝，再試一次。",
+    }
+    ChangesFolderUnknown {
+        en: "The host doesn’t know which folder the agent works in yet. Try again once it starts.",
+        zh_hant: "主機還不知道 Agent 在哪個資料夾工作。等它開始後，再試一次。",
+    }
+    ChangesChatChanged {
+        en: "The agent is no longer in this tab.",
+        zh_hant: "Agent 已經不在這個 Tab 裡。",
+    }
+    AgentMovedFolder {
+        en: "The Agent Moved to Another Folder",
+        zh_hant: "Agent 已換到別的資料夾",
+    }
+    AgentMovedFolderTold {
+        en: "Reload to see the changes in the new folder.",
+        zh_hant: "重新整理後，會顯示新資料夾的變更。",
+    }
+    ReloadShort {
+        en: "Reload",
+        zh_hant: "重新整理",
+    }
+    UpdateToSeeChanges {
+        en: "Update the Host Service to See Changes",
+        zh_hant: "更新主機服務，才能查看變更",
+    }
+    DiffTooLarge {
+        en: "Diff Too Large",
+        zh_hant: "差異太大",
+    }
+    DiffTooLargeTold {
+        en: "There’s too much to show here. Look at it on the host.",
+        zh_hant: "內容太多，無法在這裡顯示。請在主機上看。",
+    }
+    BinaryFile {
+        en: "Binary File",
+        zh_hant: "二進位檔案",
+    }
+    BinaryFileTold {
+        en: "This file isn’t text, so there’s no diff to show.",
+        zh_hant: "這個檔案不是文字，沒有差異可以顯示。",
+    }
+    FileWithheld {
+        en: "This File Isn’t Shown",
+        zh_hant: "這個檔案不顯示內容",
+    }
+    FileWithheldTold {
+        en: "Files that may hold credentials aren’t read.",
+        zh_hant: "可能含有憑證的檔案不讀取。",
+    }
+    NoTextChanges {
+        en: "No Text Changes",
+        zh_hant: "沒有文字變更",
+    }
+    RenamedFromTo {
+        en: "Renamed from {from} to {to}.",
+        zh_hant: "從 {from} 改名為 {to}。",
+    }
+    NoTextChangesTold {
+        en: "The contents are the same.",
+        zh_hant: "內容沒有不同。",
+    }
+    DiffUnreadable {
+        en: "Can’t Show This Diff",
+        zh_hant: "無法顯示這個差異",
+    }
+    DiffUnreadableTold {
+        en: "This version of Purrdr can’t read what the host sent.",
+        zh_hant: "這個版本的 Purrdr 看不懂主機給的內容。",
+    }
+    FileNoLongerChanged {
+        en: "No Longer Changed",
+        zh_hant: "這個檔案已經沒有變更",
+    }
+    FileNoLongerChangedTold {
+        en: "It’s now the same as the last commit.",
+        zh_hant: "它現在和最後一次 commit 一樣。",
+    }
+    DiffNotLoaded {
+        en: "Couldn’t Load the Diff",
+        zh_hant: "讀不到差異",
+    }
+    LoadingDiff {
+        en: "Loading diff…",
+        zh_hant: "正在讀取差異…",
+    }
+    FileChangedAgain {
+        en: "This File Has Changed Again",
+        zh_hant: "這個檔案又改過了",
+    }
+    DiffFrom {
+        en: "You’re looking at the diff from {name}.",
+        zh_hant: "你看到的是 {name} 的差異。",
     }
     Back {
         en: "Back",

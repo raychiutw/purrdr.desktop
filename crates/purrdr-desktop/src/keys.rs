@@ -1,9 +1,11 @@
 use gpui_kit::component::input::MoveEnd;
 use gpui_kit::{App, KeyBinding, NoAction, actions};
 
+use crate::changes_view::CONTEXT as CHANGED_FILES;
 use crate::chat_panel_view::OVER as PANEL_OVER;
 use crate::commands::COMMANDS;
 use crate::connections_page::ROW;
+use crate::diff_view::CONTEXT as DIFF;
 use crate::folder_view::CONTEXT as FOLDERS;
 use crate::layout_view::{CONTEXT as LAYOUT, PAGE as LAYOUT_PAGE};
 use crate::new_device_view::CONTEXT as DEVICE_CODE;
@@ -18,6 +20,8 @@ actions!(
         ChatUp,
         CopyText,
         EnterFolder,
+        FileDown,
+        FileUp,
         FolderDown,
         FolderUp,
         HidePanel,
@@ -25,6 +29,9 @@ actions!(
         LatestMessage,
         LeaveFolder,
         LeaveLayout,
+        LeavePage,
+        LineDown,
+        LineUp,
         MoveDown,
         MoveUp,
         NewLine,
@@ -42,6 +49,7 @@ actions!(
         ResumeSession,
         SessionDown,
         SessionUp,
+        ShowFile,
     ]
 );
 
@@ -102,6 +110,13 @@ pub fn key_bindings(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("space", OpenPane, Some(LAYOUT)),
             KeyBinding::new("escape", LeaveLayout, Some(LAYOUT_PAGE)),
             KeyBinding::new("escape", HidePanel, Some(PANEL_OVER)),
+            KeyBinding::new("up", FileUp, Some(CHANGED_FILES)),
+            KeyBinding::new("down", FileDown, Some(CHANGED_FILES)),
+            KeyBinding::new("enter", ShowFile, Some(CHANGED_FILES)),
+            KeyBinding::new("space", ShowFile, Some(CHANGED_FILES)),
+            KeyBinding::new("up", LineUp, Some(DIFF)),
+            KeyBinding::new("down", LineDown, Some(DIFF)),
+            KeyBinding::new("escape", LeavePage, Some(DIFF)),
             KeyBinding::new("tab", NoAction, Some(TERMINAL)),
             KeyBinding::new("shift-tab", NoAction, Some(TERMINAL)),
             KeyBinding::new("shift-f10", NoAction, Some(TERMINAL)),
@@ -129,6 +144,8 @@ fn system_keys(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("cmd-c", CopyText, Some(TERMINAL)),
             KeyBinding::new("cmd-v", PasteText, Some(TERMINAL)),
             KeyBinding::new("cmd-v", PasteText, Some(DEVICE_CODE)),
+            KeyBinding::new("ctrl-alt-down", NoAction, Some(TERMINAL)),
+            KeyBinding::new("ctrl-alt-up", NoAction, Some(TERMINAL)),
             KeyBinding::new("cmd-down", EnterFolder, Some(FOLDERS)),
             KeyBinding::new("cmd-up", LeaveFolder, Some(FOLDERS)),
         ],
@@ -140,6 +157,10 @@ fn system_keys(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("f5", NoAction, Some(TERMINAL)),
             KeyBinding::new("ctrl-r", NoAction, Some(TERMINAL)),
             KeyBinding::new("ctrl-n", NoAction, Some(TERMINAL)),
+            KeyBinding::new("ctrl-pagedown", NoAction, Some(TERMINAL)),
+            KeyBinding::new("ctrl-pageup", NoAction, Some(TERMINAL)),
+            KeyBinding::new("f7", NoAction, Some(TERMINAL)),
+            KeyBinding::new("shift-f7", NoAction, Some(TERMINAL)),
             KeyBinding::new("ctrl-down", EnterFolder, Some(FOLDERS)),
             KeyBinding::new("ctrl-up", LeaveFolder, Some(FOLDERS)),
         ],

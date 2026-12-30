@@ -158,13 +158,3 @@ fn the_keyboard_goes_from_the_conversation_to_the_panel_and_back(cx: &mut TestAp
     }
     assert!(!in_panel(&mut screen));
 }
-
-#[gpui_kit::test]
-fn a_panel_with_nothing_to_show_says_so(cx: &mut TestAppContext) {
-    let mut screen = talking(System::Mac, cx);
-    let main = screen.main;
-    screen.click(main, TOGGLE);
-    assert!(screen.shows(main, "Nothing to show for this chat yet"));
-    let read = screen.read_by_screen_reader(main);
-    assert!(read.contains(&"Chat Panel".to_owned()));
-}

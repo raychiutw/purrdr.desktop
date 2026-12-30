@@ -26,6 +26,7 @@ use crate::commands::{
 };
 use crate::controls::{tool_button, tool_group};
 use crate::conversation_view::ConversationView;
+use crate::diff_view::{self, DiffView};
 use crate::layout_view::LayoutView;
 use crate::new_chat_view::{NewChatView, ask_before_leaving};
 use crate::new_device_view::NewDeviceView;
@@ -46,6 +47,8 @@ pub struct MainWindow {
     panel_columns: Entity<ResizableState>,
     panel: Entity<ChatPanelView>,
     panel_place: Option<PanelPlace>,
+    diff: Entity<DiffView>,
+    is_on_page: bool,
     chats: Entity<ChatList>,
     content: Entity<AddHost>,
     conversation: Entity<ConversationView>,
@@ -100,7 +103,8 @@ impl MainWindow {
     pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let columns = cx.new(|_| ResizableState::default());
         let panel_columns = cx.new(|_| ResizableState::default());
-        let panel = cx.new(|cx| ChatPanelView::new(desktop.clone(), cx));
+        let panel = cx.new(|cx| ChatPanelView::new(desktop.clone(), window, cx));
+        let diff = cx.new(|cx| DiffView::new(desktop.clone(), window, cx));
         let chats = cx.new(|cx| ChatList::new(desktop.clone(), window, cx));
         chats.update(cx, |chats, cx| chats.focus(window, cx));
         let content = cx.new(|cx| AddHost::new(desktop.clone(), window, cx));
@@ -169,6 +173,8 @@ impl MainWindow {
             panel_columns,
             panel,
             panel_place: None,
+            diff,
+            is_on_page: false,
             chats,
             content,
             conversation,
@@ -200,6 +206,7 @@ impl MainWindow {
         let columns = Columns::for_width(window.viewport_size().width.as_f32());
         let in_view = matches!(state.content(), Content::Chat(_))
             && state.terminal().is_none()
+            && state.open_diff().is_none()
             && state.panes(columns).content;
         in_view.then(|| self.conversation.clone())
     }
@@ -268,8 +275,24 @@ impl MainWindow {
         {
             self.focus_chat(window, cx);
         }
+        self.page_moved(window, cx);
         self.panel_moved(window, cx);
         cx.notify();
+    }
+
+    fn page_moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let state = self.desktop.read(cx).state();
+        let is_on_page = state.open_diff().is_some();
+        let is_with_chat = matches!(state.content(), Content::Chat(_));
+        if std::mem::replace(&mut self.is_on_page, is_on_page) == is_on_page {
+            return;
+        }
+        let in_panel = self.panel.read(cx).has_keyboard(window, cx);
+        if is_on_page && !in_panel {
+            self.diff.update(cx, |diff, cx| diff.focus(window, cx));
+        } else if !is_on_page && is_with_chat && self.diff.read(cx).has_keyboard(window, cx) {
+            self.focus_shown(window, cx);
+        }
     }
 
     fn leaving_new_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -324,7 +347,7 @@ impl MainWindow {
             return;
         }
         if let Some(place) = place {
-            self.panel.update(cx, |panel, _| panel.is_put(place));
+            self.panel.update(cx, |panel, cx| panel.is_put(place, cx));
         }
         let opens = was.is_none() && place.is_some();
         if opens && (place == Some(PanelPlace::Over) || in_terminal) {
@@ -335,7 +358,9 @@ impl MainWindow {
     }
 
     fn focus_shown(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.in_terminal {
+        if self.is_on_page {
+            self.diff.update(cx, |diff, cx| diff.focus(window, cx));
+        } else if self.in_terminal {
             self.terminal
                 .update(cx, |terminal, cx| terminal.focus(window, cx));
         } else {
@@ -491,13 +516,15 @@ impl Render for MainWindow {
         };
         app::main_looks_like(view, cx);
 
-        let in_terminal = state.terminal().is_some();
+        let is_on_page = state.open_diff().is_some();
+        let in_terminal = state.terminal().is_some() && !is_on_page;
         if !in_terminal || !state.panes(columns).content {
             self.terminal
                 .update(cx, |terminal, cx| terminal.lose_sight(cx));
         }
         let content = match state.content() {
             Content::Terminal(_) => self.terminal.clone().into_any_element(),
+            Content::Chat(_) if is_on_page => self.diff.clone().into_any_element(),
             Content::Chat(_) if in_terminal => self.terminal.clone().into_any_element(),
             Content::Chat(_) => self.conversation.clone().into_any_element(),
             Content::NewChat(_) => self.new_chat.clone().into_any_element(),
@@ -618,6 +645,7 @@ fn title(
     cx: &App,
 ) -> Option<Div> {
     let panes = state.panes(columns);
+    let page = state.open_diff().map(|opened| &opened.file);
     let in_terminal = state.terminal().is_some();
     let terminal = words.get(Text::Terminal);
     let counted = state.layout().and_then(|shown| match shown.panes().len() {
@@ -664,10 +692,15 @@ fn title(
         _ => return None,
     };
     let place: Vec<_> = place.into_iter().flatten().collect();
-    let (name, place) = (
-        SharedString::from(name),
-        SharedString::from(place.join(" · ")),
-    );
+    let (name, place) = match page {
+        Some(file) => diff_view::title(file, words),
+        None => (name, place.join(" · ")),
+    };
+    let (name, place) = (SharedString::from(name), SharedString::from(place));
+    let switch = match page {
+        Some(_) => diff_view::steps(state, words, cx).map(IntoElement::into_any_element),
+        None => switch.map(IntoElement::into_any_element),
+    };
     panes.content.then(|| {
         let name = v_flex()
             .flex_1()
@@ -694,6 +727,7 @@ fn title(
             } else {
                 layout::GAP
             })
+            .children(page.map(|_| diff_view::back(words, cx)))
             .child(name)
             .children(switch)
             .when(state.has_panel() && !is_panel_shown, |title| {

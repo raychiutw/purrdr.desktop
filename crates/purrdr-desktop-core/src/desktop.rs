@@ -658,7 +658,7 @@ impl State {
             return is_there.then(|| Viewer::Window(chat.clone()));
         }
         let in_view = |columns| self.panes(columns).content;
-        let is_there = matches!(self.content(), Content::Chat(_));
+        let is_there = matches!(self.content(), Content::Chat(_)) && self.open_diff.is_none();
         (is_there && self.looked_at.is_some_and(in_view)).then_some(Viewer::Main)
     }
 

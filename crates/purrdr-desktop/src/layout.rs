@@ -30,6 +30,17 @@ pub const SIDEBAR_INSET: Pixels = px(8.);
 pub const SIDEBAR_ROW_HEIGHT: Pixels = px(30.);
 pub const PANEL_INSET: Pixels = px(16.);
 pub const PANEL_LEAST_UNCOVERED: Pixels = px(48.);
+pub const PANEL_TEXT: Pixels = px(12.);
+pub const PANEL_SECTION_TOP: Pixels = px(9.);
+pub const PANEL_SECTION_BOTTOM: Pixels = px(11.);
+pub const PANEL_HEADING_HEIGHT: Pixels = px(24.);
+pub const FILE_ROW_TOP: Pixels = px(5.);
+pub const KIND_MARK: Pixels = px(18.);
+pub const KIND_MARK_ON_FILL: f32 = 0.2;
+pub const DIFF_LINE: Pixels = px(19.);
+pub const DIFF_NUMBER: Pixels = px(34.);
+pub const DIFF_SIGN: Pixels = px(9.);
+pub const DIFF_SECTION_INSET: Pixels = px(84.);
 pub const SETTINGS_SIDEBAR_WIDTH: Pixels = px(192.);
 
 pub const SMALL_TEXT: Pixels = px(11.);

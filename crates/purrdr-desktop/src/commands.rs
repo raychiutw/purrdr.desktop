@@ -30,16 +30,21 @@ actions!(
         Minimize,
         NewChat,
         NewWorktree,
+        NextChange,
         NextChat,
+        NextFile,
         NextNeedingYou,
         OpenAbout,
         OpenHelp,
         OpenHosts,
         OpenInNewWindow,
         OpenSettings,
+        PreviousChange,
         PreviousChat,
+        PreviousFile,
         Quit,
         Reload,
+        ReloadChanges,
         RenameTab,
         RenameWorkspace,
         ReportProblem,
@@ -180,6 +185,7 @@ struct Place {
     in_window: Option<(u8, u8)>,
     in_window_help: Option<(u8, u8)>,
     only_on_mac: bool,
+    inside: Option<(Text, u8)>,
 }
 
 impl Place {
@@ -190,6 +196,14 @@ impl Place {
             in_window: None,
             in_window_help: None,
             only_on_mac: false,
+            inside: None,
+        }
+    }
+
+    const fn inside(self, submenu: Text, group: u8) -> Self {
+        Self {
+            inside: Some((submenu, group)),
+            ..self
         }
     }
 
@@ -238,6 +252,9 @@ pub struct Chats {
     pub can_show_layout: bool,
     pub can_branch: bool,
     pub panel: Option<bool>,
+    pub can_reload_changes: bool,
+    pub can_step_file: (bool, bool),
+    pub can_step_change: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -281,6 +298,7 @@ impl Chats {
         let in_terminal = state
             .view(viewer)
             .is_some_and(|view| view.terminal.is_some());
+        let diff = state.open_diff().filter(|_| *viewer == Viewer::Main);
         Self {
             any: state.has_chats(),
             any_needs_you: state.next_needing_you().is_some(),
@@ -301,6 +319,9 @@ impl Chats {
                 state.tabs_blocked(tab).is_none() && state.workspace_not_in_git(tab).is_none()
             }),
             panel: (*viewer == Viewer::Main && state.has_panel()).then(|| state.panel_is_open()),
+            can_reload_changes: *viewer == Viewer::Main && state.can_reload_changes(),
+            can_step_file: diff.map_or((false, false), |it| (it.has_previous, it.has_next)),
+            can_step_change: diff.is_some_and(|diff| diff.at.is_some()),
         }
     }
 
@@ -479,6 +500,11 @@ pub struct Command {
 }
 
 impl Command {
+    fn is_beside_in_submenu(&self, other: &Self) -> bool {
+        let name = |command: &Self| command.place.inside.map(|(name, _)| name);
+        name(self).is_some() && name(self) == name(other)
+    }
+
     pub fn name(&self, now: &Now) -> Text {
         (self.name)(now)
     }
@@ -827,6 +853,43 @@ pub static COMMANDS: &[Command] = &[
         does: Does::Arrange(Arrangement::terminal_tabs),
     },
     Command {
+        name: |_| Text::ReloadChanges,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 2).inside(Text::Changes, 0),
+        can_use: |now| now.in_main() && now.chats.can_reload_changes,
+        does: run::<ReloadChanges>(|cx| app::apply_later(CoreAction::ReloadChanges, cx)),
+    },
+    Command {
+        name: |_| Text::NextFile,
+        keys: Keys::new(&["alt-cmd-down"], &["ctrl-pagedown"]),
+        place: Place::new(TopMenu::Chat, 2).inside(Text::Changes, 1),
+        can_use: |now| now.in_main() && now.chats.can_step_file.1,
+        does: run::<NextFile>(|cx| app::apply_later(CoreAction::StepFile(Step::Next), cx)),
+    },
+    Command {
+        name: |_| Text::PreviousFile,
+        keys: Keys::new(&["alt-cmd-up"], &["ctrl-pageup"]),
+        place: Place::new(TopMenu::Chat, 2).inside(Text::Changes, 1),
+        can_use: |now| now.in_main() && now.chats.can_step_file.0,
+        does: run::<PreviousFile>(|cx| app::apply_later(CoreAction::StepFile(Step::Previous), cx)),
+    },
+    Command {
+        name: |_| Text::NextChange,
+        keys: Keys::new(&["ctrl-alt-down"], &["f7"]),
+        place: Place::new(TopMenu::Chat, 2).inside(Text::Changes, 1),
+        can_use: |now| now.in_main() && now.chats.can_step_change,
+        does: run::<NextChange>(|cx| app::apply_later(CoreAction::StepChange(Step::Next), cx)),
+    },
+    Command {
+        name: |_| Text::PreviousChange,
+        keys: Keys::new(&["ctrl-alt-up"], &["shift-f7"]),
+        place: Place::new(TopMenu::Chat, 2).inside(Text::Changes, 1),
+        can_use: |now| now.in_main() && now.chats.can_step_change,
+        does: run::<PreviousChange>(|cx| {
+            app::apply_later(CoreAction::StepChange(Step::Previous), cx);
+        }),
+    },
+    Command {
         name: |now| now.chats.pin(),
         keys: Keys::NONE,
         place: Place::new(TopMenu::Chat, 3),
@@ -983,16 +1046,33 @@ pub fn menu_bar(language: Language, now: &Now) -> Vec<Menu> {
         let mut items = Vec::new();
         let mut group = None;
         let commands = COMMANDS.iter().filter(|command| command.place.menu == menu);
-        for command in commands.filter(|command| command.is_shown(now)) {
-            let last = group.replace(command.place.group);
-            if last.is_some_and(|last| last != command.place.group) {
+        let commands: Vec<_> = commands.filter(|command| command.is_shown(now)).collect();
+        for together in commands.chunk_by(|one, other| one.is_beside_in_submenu(other)) {
+            let last = group.replace(together[0].place.group);
+            if last.is_some_and(|last| last != together[0].place.group) {
                 items.push(MenuItem::separator());
             }
-            items.extend(command.menu_items(language, now));
+            match together[0].place.inside {
+                Some((name, _)) => items.push(submenu(name, together, language, now)),
+                None => items.extend(together.iter().flat_map(|it| it.menu_items(language, now))),
+            }
         }
         Menu::new(menu.name(language)).items(items)
     });
     menus.collect()
+}
+
+fn submenu(name: Text, commands: &[&Command], language: Language, now: &Now) -> MenuItem {
+    let mut items = Vec::new();
+    let mut group = None;
+    for command in commands {
+        let own = command.place.inside.map(|(_, group)| group);
+        if group.replace(own).is_some_and(|last| last != own) {
+            items.push(MenuItem::separator());
+        }
+        items.extend(command.menu_items(language, now));
+    }
+    MenuItem::submenu(Menu::new(name.in_language(language)).items(items))
 }
 
 const CHAT_IN_WINDOW: (u8, u8) = (1, 1);
@@ -1045,14 +1125,32 @@ pub fn window_menu(language: Language, now: &Now) -> Rc<[WindowMenuItem]> {
 type Placed = ((u8, u8), WindowMenuItem);
 
 fn placed(language: Language, now: &Now, find: fn(&Place) -> Option<(u8, u8)>) -> Vec<Placed> {
-    let items = COMMANDS.iter().filter(|command| command.is_shown(now));
-    let items = items.filter_map(|command| {
-        let place = find(&command.place)?;
-        let items = command.window_menu_items(language, now);
-        Some(items.into_iter().map(move |item| (place, item)))
-    });
-    let items = items.flatten();
-    items.collect()
+    let commands = COMMANDS.iter().filter(|command| command.is_shown(now));
+    let commands = commands.filter_map(|command| Some((find(&command.place)?, command)));
+    let commands: Vec<_> = commands.collect();
+    let mut items = Vec::new();
+    for together in commands.chunk_by(|(_, one), (_, other)| one.is_beside_in_submenu(other)) {
+        let (place, first) = together[0];
+        let made = |(place, command): &((u8, u8), &Command)| {
+            let items = command.window_menu_items(language, now).into_iter();
+            let place = command.place.inside.map_or(*place, |(_, group)| (group, 0));
+            items.map(|item| (place, item)).collect::<Vec<_>>()
+        };
+        let made: Vec<_> = together.iter().flat_map(made).collect();
+        match first.place.inside {
+            Some((name, _)) => {
+                let menu = WindowMenuItem {
+                    name: name.in_language(language).into(),
+                    opens: Opens::Menu(in_order(made)),
+                    usable: true,
+                    starts_group: false,
+                };
+                items.push((place, menu));
+            }
+            None => items.extend(made),
+        }
+    }
+    items
 }
 
 fn in_order(mut items: Vec<Placed>) -> Rc<[WindowMenuItem]> {

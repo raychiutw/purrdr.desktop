@@ -29,6 +29,9 @@ const NO_CHATS: Chats = Chats {
     can_show_layout: false,
     can_branch: false,
     panel: None,
+    can_reload_changes: false,
+    can_step_file: (false, false),
+    can_step_change: false,
 };
 
 const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
@@ -45,6 +48,9 @@ const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
     can_show_layout: true,
     can_branch: true,
     panel: Some(true),
+    can_reload_changes: false,
+    can_step_file: (false, false),
+    can_step_change: false,
 };
 
 const USUAL: View = View {
@@ -77,7 +83,13 @@ const MAC_KEYS: &[&str] = &[
     "ctrl-cmd-s: ToggleSidebar",
     "ctrl-cmd-t: ToggleTerminal",
     "alt-cmd-h: HideOthers",
+    "alt-cmd-down: NextFile",
     "alt-cmd-i: ToggleChatPanel",
+    "alt-cmd-up: PreviousFile",
+    "ctrl-alt-down: NextChange",
+    "ctrl-alt-down: NoAction in Terminal",
+    "ctrl-alt-up: PreviousChange",
+    "ctrl-alt-up: NoAction in Terminal",
     "cmd-,: OpenSettings",
     "cmd-c: CopyText in Terminal",
     "cmd-f: SearchChats",
@@ -100,6 +112,10 @@ const OTHER_KEYS: &[&str] = &[
     "ctrl-,: OpenSettings",
     "ctrl-n: NewChat",
     "ctrl-n: NoAction in Terminal",
+    "ctrl-pagedown: NextFile",
+    "ctrl-pagedown: NoAction in Terminal",
+    "ctrl-pageup: PreviousFile",
+    "ctrl-pageup: NoAction in Terminal",
     "ctrl-r: Reload",
     "ctrl-r: NoAction in Terminal",
     "ctrl-shift-b: ToggleSidebar",
@@ -115,6 +131,10 @@ const OTHER_KEYS: &[&str] = &[
     "ctrl-shift-w: CloseWindow",
     "f5: Reload",
     "f5: NoAction in Terminal",
+    "f7: NextChange",
+    "f7: NoAction in Terminal",
+    "shift-f7: PreviousChange",
+    "shift-f7: NoAction in Terminal",
     "f11: FullScreen",
     "f11: NoAction in Terminal",
     "ctrl-down: EnterFolder in Folders",
@@ -136,6 +156,8 @@ const SHARED_KEYS: &[&str] = &[
     "down: FolderDown in Folders",
     "down: SessionDown in Sessions",
     "down: PaneBelow in Layout",
+    "down: FileDown in ChangedFiles",
+    "down: LineDown in Diff",
     "down: KeepComposing in Composer && composing > Input",
     "end: LatestMessage",
     "end: NoAction in Terminal",
@@ -145,9 +167,11 @@ const SHARED_KEYS: &[&str] = &[
     "enter: OpenChat in ChatList",
     "enter: ResumeSession in Sessions",
     "enter: OpenPane in Layout",
+    "enter: ShowFile in ChangedFiles",
     "enter: KeepComposing in Composer && composing > Input",
-    "escape: HidePanel in ChatPanelOver",
     "escape: LeaveLayout in LayoutPage",
+    "escape: HidePanel in ChatPanelOver",
+    "escape: LeavePage in Diff",
     "escape: KeepComposing in Composer && composing > Input",
     "home: KeepComposing in Composer && composing > Input",
     "left: LeaveFolder in Folders",
@@ -169,6 +193,7 @@ const SHARED_KEYS: &[&str] = &[
     "shift-tab: PreviousField in NewChat > Input",
     "shift-tab: KeepComposing in Composer && composing > Input",
     "space: OpenPane in Layout",
+    "space: ShowFile in ChangedFiles",
     "tab: NoAction in Terminal",
     "tab: NextField in Composer > Input",
     "tab: NextField in NewChat > Input",
@@ -178,6 +203,8 @@ const SHARED_KEYS: &[&str] = &[
     "up: FolderUp in Folders",
     "up: SessionUp in Sessions",
     "up: PaneAbove in Layout",
+    "up: FileUp in ChangedFiles",
+    "up: LineUp in Diff",
     "up: KeepComposing in Composer && composing > Input",
 ];
 
@@ -511,6 +538,13 @@ fn the_window_menu_knows_what_can_be_done() {
             "  Open in New Window = purrdr::OpenInNewWindow off",
             "  Show Terminal = purrdr::ToggleTerminal off",
             "  Show Layout = purrdr::ShowLayout off",
+            "  Changes >",
+            "  Reload Changes = purrdr::ReloadChanges off",
+            "  -",
+            "  Next File = purrdr::NextFile off",
+            "  Previous File = purrdr::PreviousFile off",
+            "  Next Change = purrdr::NextChange off",
+            "  Previous Change = purrdr::PreviousChange off",
             "  -",
             "  Pin Chat = purrdr::TogglePin off",
             "  Mute Chat = purrdr::ToggleMute off",
@@ -543,7 +577,7 @@ fn the_window_menu_knows_what_can_be_done() {
         ]
     );
     assert_eq!(
-        shown(PINNED_AND_MUTED_IN_TERMINAL)[4..26],
+        shown(PINNED_AND_MUTED_IN_TERMINAL)[4..33],
         [
             "Chat >",
             "  Search Chats = purrdr::SearchChats",
@@ -555,6 +589,13 @@ fn the_window_menu_knows_what_can_be_done() {
             "  Open in New Window = purrdr::OpenInNewWindow",
             "  Show Conversation = purrdr::ToggleTerminal",
             "  Show Layout = purrdr::ShowLayout",
+            "  Changes >",
+            "  Reload Changes = purrdr::ReloadChanges off",
+            "  -",
+            "  Next File = purrdr::NextFile off",
+            "  Previous File = purrdr::PreviousFile off",
+            "  Next Change = purrdr::NextChange off",
+            "  Previous Change = purrdr::PreviousChange off",
             "  -",
             "  Unpin Chat = purrdr::TogglePin",
             "  Unmute Chat = purrdr::ToggleMute",
@@ -576,7 +617,7 @@ fn the_window_menu_knows_what_can_be_done() {
         ..PINNED_AND_MUTED_IN_TERMINAL
     };
     assert_eq!(
-        shown(only_watching)[18..28],
+        shown(only_watching)[25..35],
         [
             "  -",
             "  This Computer Can Only Watch off",

@@ -1,17 +1,18 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{ActiveTheme as _, Icon, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, FocusHandle, Role, ScrollHandle, Window, div,
 };
-use purrdr_desktop_core::{Action, Content, Desktop, PanelPlace, State, Text, Token};
+use purrdr_desktop_core::{Action, Content, Desktop, PanelPlace, PanelSection, State, Text, Token};
 
+use crate::changes_view::ChangesView;
 use crate::commands::ToggleChatPanel;
 use crate::controls::tool_group;
 use crate::keys::HidePanel;
-use crate::parts::{Words, note, title_bar_button};
+use crate::parts::{Words, heading, note, title_bar_button};
 use crate::system::habits;
 use crate::{app, layout, theme};
 
@@ -23,16 +24,18 @@ pub struct ChatPanelView {
     focus: FocusHandle,
     scroll: ScrollHandle,
     place: PanelPlace,
+    changes: Entity<ChangesView>,
 }
 
 impl ChatPanelView {
-    pub fn new(desktop: Entity<Desktop>, cx: &mut Context<Self>) -> Self {
+    pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&desktop, |_, _, cx| cx.notify()).detach();
         Self {
-            desktop,
             focus: cx.focus_handle().tab_stop(true),
             scroll: ScrollHandle::new(),
             place: PanelPlace::Beside,
+            changes: cx.new(|cx| ChangesView::new(desktop.clone(), window, cx)),
+            desktop,
         }
     }
 
@@ -44,19 +47,32 @@ impl ChatPanelView {
         self.focus.contains_focused(window, cx)
     }
 
-    pub fn is_put(&mut self, place: PanelPlace) {
+    pub fn is_put(&mut self, place: PanelPlace, cx: &mut App) {
         self.place = place;
+        self.changes.update(cx, |changes, _| changes.is_put(place));
     }
 
     fn sections(&self, state: &State, words: &Words, cx: &App) -> Vec<AnyElement> {
-        let empty = match state.content() {
-            Content::Terminal(_) => Text::NoPanelWithoutAgent,
-            _ => Text::NothingInPanel,
-        };
-        let empty = div()
-            .p(layout::PANEL_INSET)
-            .child(note(words.get(empty), cx));
-        vec![empty.into_any_element()]
+        if matches!(state.content(), Content::Terminal(_)) {
+            let empty = div()
+                .p(layout::PANEL_INSET)
+                .child(note(words.get(Text::NoPanelWithoutAgent), cx));
+            return vec![empty.into_any_element()];
+        }
+        let sections = state.panel_sections().iter();
+        let sections = sections.filter_map(|section| match section {
+            PanelSection::Changes => Some(self.changes.clone().into_any_element()),
+            PanelSection::Usage | PanelSection::Todos | PanelSection::Agents => None,
+        });
+        let sections = sections.enumerate().map(|(place, section)| {
+            div()
+                .when(place > 0, |shown| {
+                    shown.border_t_1().border_color(cx.theme().border)
+                })
+                .child(section)
+                .into_any_element()
+        });
+        sections.collect()
     }
 }
 
@@ -96,6 +112,25 @@ impl Render for ChatPanelView {
             )
             .vertical_scrollbar(&self.scroll)
     }
+}
+
+pub fn section(title: &str, beside: Option<AnyElement>, body: impl IntoElement, cx: &App) -> Div {
+    v_flex()
+        .w_full()
+        .px(layout::PANEL_INSET)
+        .pt(layout::PANEL_SECTION_TOP)
+        .pb(layout::PANEL_SECTION_BOTTOM)
+        .gap(layout::GAP)
+        .text_color(cx.theme().foreground)
+        .child(
+            h_flex()
+                .min_h(layout::PANEL_HEADING_HEIGHT)
+                .justify_between()
+                .gap(layout::GAP)
+                .child(heading(title, layout::PANEL_TEXT))
+                .children(beside),
+        )
+        .child(body)
 }
 
 pub fn toggle(is_open: bool, words: &Words, cx: &App) -> Div {
