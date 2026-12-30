@@ -347,18 +347,11 @@ impl ToChangeTab {
                 if !said.says_enough_for(&now) {
                     return Ok(Outcome::Asks(now.after_a_change()));
                 }
-                match &self.target {
-                    Target::Tab(tab) => {
-                        connection
-                            .close_tab(tab)
-                            .await
-                            .map_err(|error| error.reason)?;
-                    }
-                    Target::Workspace(workspace, _) => {
-                        let closed = connection.close_workspace(workspace).await;
-                        closed.map_err(|error| error.reason)?;
-                    }
-                }
+                let closed = match &self.target {
+                    Target::Tab(tab) => connection.close_tab(tab).await,
+                    Target::Workspace(workspace, _) => connection.close_workspace(workspace).await,
+                };
+                closed.map_err(|error| error.reason)?;
                 Ok(Outcome::Closed)
             }
             Doing::Rename(name) => {

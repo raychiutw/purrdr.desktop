@@ -496,13 +496,13 @@ impl Prepared {
 }
 
 impl UserSaid {
-    fn attach(&mut self, files: Vec<String>) {
-        for file in files {
-            let file = clean(&file);
-            if is_picture_on_host(&file) {
-                self.pictures.push(HostPicture::new(file, ""));
+    fn attach(&mut self, paths: Vec<String>) {
+        for path in paths {
+            let path = clean(&path);
+            if is_picture_on_host(&path) {
+                self.pictures.push(HostPicture::new(path, ""));
             } else {
-                self.files.push(file);
+                self.files.push(path);
             }
         }
     }
