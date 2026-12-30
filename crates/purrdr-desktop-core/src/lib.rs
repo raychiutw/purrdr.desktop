@@ -5,6 +5,7 @@ mod allowance;
 mod away;
 mod backup;
 mod cause;
+mod chat_panel;
 mod chat_view;
 mod chats;
 mod clean;
@@ -80,6 +81,7 @@ pub use purrdr_relay_client::{
 pub use agents_upkeep::{AgentNote, AgentOnHost, AgentsUpkeep};
 pub use away::Away;
 pub use backup::{MethodTrouble, Pause};
+pub use chat_panel::{PANEL_WIDTHS, PanelPlace, PanelSection};
 pub use chat_view::{ChatView, ChatWindow, ViewAct, Viewer, WindowEnd};
 pub use chats::{Chat, ChatKey, ChatSort, ChatStatus, Step, told_moment, told_time};
 pub use clean::{cut_to, one_line, opens_outside};

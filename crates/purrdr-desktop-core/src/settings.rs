@@ -92,6 +92,8 @@ pub(crate) struct Settings {
     pub window: Option<WindowPlacement>,
     pub sidebar_width: Option<f32>,
     pub sidebar_hidden: bool,
+    pub panel_width: Option<f32>,
+    pub panel_open: bool,
     pub settings_page: SettingsPage,
     #[serde(rename = "notifications")]
     pub notifies: bool,
@@ -166,6 +168,8 @@ impl Settings {
             window: values.take("window"),
             sidebar_width: values.take("sidebar_width"),
             sidebar_hidden: values.take("sidebar_hidden"),
+            panel_width: values.take("panel_width"),
+            panel_open: values.take("panel_open"),
             settings_page: values.take("settings_page"),
             notifies: values.take("notifications"),
             notifies_silently: values.take("notifies_silently"),

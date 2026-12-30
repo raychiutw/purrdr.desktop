@@ -12,6 +12,7 @@ use tokio::sync::mpsc;
 use crate::adding::{Adding, Attempt, Keeping, KnownMethod, Outcome, Paired, Reached, ToAdd, Way};
 use crate::away::AWAY;
 use crate::cause::{Cause, Refusal};
+use crate::chat_panel::{DEFAULT_PANEL_WIDTH, panel_width};
 use crate::chat_view::{Reloads, Sight};
 use crate::chats::{beside, found, merged};
 use crate::connection_test::{Testing, Then};
@@ -50,10 +51,11 @@ use crate::{
     HostUpkeep, Language, LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat,
     NewChatAct, NewDevice, NewDeviceKey, NewVersion, NewWorktree, NoteAct, NoteNumber,
     Notification, NotificationKind, NotificationPermission, NotificationTag, OutgoingId,
-    PairingFailure, PairingLink, Panes, Reloading, RequestAct, RequestCard, RequestKey,
-    RequestNotice, Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TabLayout,
-    TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates, UpkeepAct,
-    VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
+    PairingFailure, PairingLink, PanelPlace, PanelSection, Panes, Reloading, RequestAct,
+    RequestCard, RequestKey, RequestNotice, Services, SettingsPage, SettingsTrouble, Step, TabAct,
+    TabChange, TabLayout, TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates,
+    UpkeepAct, VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd, WindowPlacement,
+    WorktreeAct,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -66,6 +68,9 @@ pub enum Action {
     ChooseAppearance(AppearanceChoice),
     PlaceWindow(WindowPlacement),
     ResizeSidebar(f32),
+    ResizeChatPanel(f32),
+    ToggleChatPanel,
+    HideChatPanel,
     ShowSettingsPage(SettingsPage),
     TurnNotifications(bool),
     ShowMessageInNotifications(bool),
@@ -206,6 +211,7 @@ pub struct State {
     put_off_version: Option<String>,
     pub window: Option<WindowPlacement>,
     pub sidebar_width: f32,
+    pub panel_width: f32,
     pub settings_page: SettingsPage,
     pub settings_saved: bool,
     pub settings_trouble: Option<SettingsTrouble>,
@@ -245,6 +251,7 @@ pub struct State {
     window_in_front: Option<ChatKey>,
     guide_behind: bool,
     sidebar_hidden: bool,
+    panel_open: bool,
     sidebar_in_front: bool,
     closed_workspace: Option<String>,
     asked_about_notifications: bool,
@@ -660,6 +667,8 @@ impl State {
             window: self.window.clone(),
             sidebar_width: Some(self.sidebar_width),
             sidebar_hidden: self.sidebar_hidden,
+            panel_width: Some(self.panel_width),
+            panel_open: self.panel_open,
             settings_page: self.settings_page,
             notifies: self.notifies,
             notifies_silently: self.notifies_silently,
@@ -709,6 +718,25 @@ impl State {
     fn shown_keys(&self) -> Vec<ChatKey> {
         let shown = self.pinned_chats().into_iter().chain(self.listed_chats());
         shown.map(|chat| chat.key.clone()).collect()
+    }
+
+    pub fn panel_is_open(&self) -> bool {
+        self.panel_open
+    }
+
+    pub fn has_panel(&self) -> bool {
+        false
+    }
+
+    pub fn panel(&self, window_width: f32) -> Option<PanelPlace> {
+        let panes = self.panes(Columns::for_width(window_width));
+        let sidebar = panes.sidebar.then_some(self.sidebar_width);
+        let is_shown = self.panel_open && panes.content && self.has_panel();
+        is_shown.then(|| PanelPlace::of(window_width, sidebar, self.panel_width))
+    }
+
+    pub fn panel_sections(&self) -> &'static [PanelSection] {
+        &[]
     }
 
     pub fn panes(&self, columns: Columns) -> Panes {
@@ -815,6 +843,7 @@ impl Desktop {
             put_off_version: settings.put_off_version,
             window: settings.window,
             sidebar_width: sidebar_width(settings.sidebar_width.unwrap_or(DEFAULT_SIDEBAR_WIDTH)),
+            panel_width: panel_width(settings.panel_width.unwrap_or(DEFAULT_PANEL_WIDTH)),
             settings_page: settings.settings_page,
             settings_saved: true,
             settings_trouble: trouble,
@@ -858,6 +887,7 @@ impl Desktop {
             window_in_front: None,
             guide_behind: false,
             sidebar_hidden: settings.sidebar_hidden,
+            panel_open: settings.panel_open,
             sidebar_in_front: false,
             closed_workspace: None,
             asked_about_notifications: settings.asked_about_notifications,
@@ -1001,6 +1031,8 @@ impl Desktop {
             Action::ChooseAppearance(choice) => self.state.appearance = choice,
             Action::PlaceWindow(placement) => self.state.window = Some(placement),
             Action::ResizeSidebar(width) => self.state.sidebar_width = sidebar_width(width),
+            Action::ResizeChatPanel(width) => self.state.panel_width = panel_width(width),
+            Action::ToggleChatPanel | Action::HideChatPanel => {}
             Action::ShowSettingsPage(page) => {
                 self.state.settings_page = page;
                 self.show_host_page(None);
