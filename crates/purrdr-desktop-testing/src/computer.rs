@@ -1,14 +1,18 @@
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, mpsc};
+use std::thread;
 use std::time::{Duration, SystemTime};
 
 use purrdr_desktop_core::{Desktop, Services};
 use tempfile::TempDir;
 use tokio::runtime::{Builder, Runtime};
+use tokio::sync::oneshot;
 use tokio::time::Instant;
 
 use crate::{FakeGitHub, FakeHost, HostHere, HostsOverSsh, MemorySecrets, Relay};
+
+const LONGEST_WAIT: Duration = Duration::from_secs(60);
 
 pub struct Computer {
     pub host: FakeHost,
@@ -117,13 +121,36 @@ impl Computer {
     }
 
     pub fn wait(&self, time: Duration) {
-        self.runtime
-            .block_on(async { tokio::time::sleep(time).await });
+        self.within_reason(async { tokio::time::sleep(time).await });
     }
 
     pub fn finishes(&self, work: impl Future<Output = ()>, limit: Duration) -> bool {
-        self.runtime
-            .block_on(async { tokio::time::timeout(limit, work).await.is_ok() })
+        self.within_reason(async { tokio::time::timeout(limit, work).await.is_ok() })
+    }
+
+    fn within_reason<T>(&self, work: impl Future<Output = T>) -> T {
+        let before = self.relay.asked();
+        let (_done, finished) = mpsc::channel::<()>();
+        let (tell, too_long) = oneshot::channel();
+        thread::spawn(move || {
+            if finished.recv_timeout(LONGEST_WAIT) == Err(mpsc::RecvTimeoutError::Timeout) {
+                let _ = tell.send(());
+            }
+        });
+        let result = self.runtime.block_on(async {
+            tokio::select! {
+                result = work => Some(result),
+                Ok(()) = too_long => None,
+            }
+        });
+        result.unwrap_or_else(|| {
+            let mut asked = self.relay.asked();
+            asked.retain(|kind, times| {
+                *times -= before.get(kind).copied().unwrap_or_default();
+                *times > 0
+            });
+            panic!("等了 {LONGEST_WAIT:?} 還沒結束,主機這段時間一直收到:{asked:?}")
+        })
     }
 
     pub fn settle(&self) {

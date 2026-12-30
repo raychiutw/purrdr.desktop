@@ -283,6 +283,23 @@ fn reloading_the_host_reads_the_layout_again_too() {
 }
 
 #[test]
+fn a_host_that_came_back_is_not_asked_over_and_over() {
+    let mut running = showing();
+    let host = running.computer.host.clone();
+    host.goes_offline();
+    running.settle();
+    host.comes_back();
+    running.finish_retries();
+    assert_eq!(layout(&running).panes().len(), 3);
+    let listed = host.times_listed();
+    running.wait(20);
+    assert_eq!(host.times_listed(), listed);
+    host.arranges("t1", &[(CLAUDE, [0, 0, 100, 50])]);
+    running.settle();
+    assert_eq!(card(&running, CLAUDE).share.width, 1.);
+}
+
+#[test]
 fn a_tab_that_was_closed_leaves_its_layout() {
     let mut running = showing();
     running

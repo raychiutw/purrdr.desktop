@@ -396,9 +396,11 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                     }
                     lost = None;
                     tells_at = None;
+                    workspaces.get_or_insert_with(|| connection.watch_workspaces());
                 }
                 Some(ConnectionStatus::Reconnecting(error)) => {
                     lost = Some(Cause::from(error));
+                    workspaces = None;
                     tells_at = tells_at.or_else(|| Some(Instant::now() + PATIENCE));
                 }
                 Some(ConnectionStatus::Ended(error)) => return Cause::from(error).into(),

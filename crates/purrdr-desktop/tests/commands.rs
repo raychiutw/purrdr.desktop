@@ -299,7 +299,11 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
             assert!(
                 matches!(
                     name,
-                    Text::Services | Text::ShowHost | Text::SortBy | Text::CannotChangeTabs
+                    Text::Services
+                        | Text::ShowHost
+                        | Text::SortBy
+                        | Text::CannotChangeTabs
+                        | Text::TerminalTabs
                 ),
                 "{name:?}"
             );
@@ -480,7 +484,7 @@ fn the_window_menu_knows_what_can_be_done() {
         ]
     );
     assert_eq!(
-        shown(PINNED_AND_MUTED_IN_TERMINAL)[4..20],
+        shown(PINNED_AND_MUTED_IN_TERMINAL)[4..21],
         [
             "Chat >",
             "  Search Chats = purrdr::SearchChats",
@@ -719,6 +723,8 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
                     || name.contains("Terminal")
                     || name.contains("Conversation")
                     || name.contains("Unread")
+                    || name.contains("Layout")
+                    || name.contains("Worktree")
             })
             .collect::<HashSet<_>>()
     };
@@ -747,8 +753,8 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     ];
     assert_eq!(works(&mut screen), names(&[&always, &with_a_chat]));
     let (pin, mute) = (
-        "down down down down enter",
         "down down down down down enter",
+        "down down down down down down enter",
     );
     for keys in [pin, mute] {
         screen.click(main, "menu");
@@ -758,6 +764,7 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     screen.click(main, "show-terminal");
     let in_the_terminal = [
         "Show Conversation",
+        "Show Layout",
         "Unpin Chat",
         "Unmute Chat",
         "Mark as Unread",
@@ -781,7 +788,7 @@ fn a_chat_can_be_muted_with_the_keyboard(cx: &mut TestAppContext) {
     }
     strike(&mut screen, "enter");
     screen.press("down down down down right");
-    screen.press("down down down down down enter");
+    screen.press("down down down down down down enter");
     assert!(screen.shows(main, "Refund retries, Idle, Muted, Studio Mac"));
 }
 

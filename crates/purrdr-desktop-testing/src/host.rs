@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::future::pending;
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -135,6 +136,7 @@ pub(crate) struct Records {
     reading_now: usize,
     times_read: usize,
     times_listed: usize,
+    asked: BTreeMap<String, usize>,
     holds_lists: bool,
     lines: usize,
     pub requests: usize,
@@ -196,6 +198,16 @@ impl Relay {
         host
     }
 
+    pub fn asked(&self) -> BTreeMap<String, usize> {
+        let mut all = BTreeMap::new();
+        for host in self.hosts.lock().expect("主機").iter() {
+            for (kind, times) in &host.records().asked {
+                *all.entry(kind.clone()).or_default() += times;
+            }
+        }
+        all
+    }
+
     pub fn here(&self) -> &HostHere {
         &self.here
     }
@@ -239,6 +251,7 @@ impl FakeHost {
                 reading_now: 0,
                 times_read: 0,
                 times_listed: 0,
+                asked: BTreeMap::new(),
                 holds_lists: false,
                 lines: 0,
                 requests: 0,
@@ -600,6 +613,8 @@ impl FakeHost {
                 heard = app.hears() => match heard? {
                     Some(text) => {
                         let asked: Value = serde_json::from_str(&text).ok()?;
+                        let kind = asked["type"].as_str().unwrap_or_default().to_owned();
+                        *self.records().asked.entry(kind).or_default() += 1;
                         if asked["type"] == "events.subscribe" {
                             streams.push(asked["stream_id"].clone());
                         }
