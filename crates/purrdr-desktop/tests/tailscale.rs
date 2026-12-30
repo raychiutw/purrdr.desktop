@@ -144,7 +144,7 @@ fn a_test_asks_over_the_settings_and_goes_on(cx: &mut TestAppContext) {
     assert!(!screen.has(main, "host-asking"));
     let asking = screen.find(settings, "host-asking");
     let asking = asking.label().map(str::to_owned);
-    assert_eq!(asking, Some(format!("My Host, {STUDIO}")));
+    assert_eq!(asking, Some(format!("Host, {STUDIO}")));
     screen.click(settings, "open-sign-in-page");
     ends(&mut screen, Ok(()));
     assert!(!screen.has(settings, "host-asking"));
