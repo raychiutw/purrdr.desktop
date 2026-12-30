@@ -112,7 +112,6 @@ pub const STOP_SQUARE: Pixels = px(9.);
 pub const DRAWN_AHEAD: Pixels = px(600.);
 pub const PAGE_OVERLAP: Pixels = px(40.);
 
-pub const TERMINAL_TEXT: Pixels = px(13.);
 pub const TERMINAL_LINE: f32 = 1.2;
 pub const TERMINAL_INSET: Pixels = px(18.);
 pub const TERMINAL_BAR_HEIGHT: Pixels = px(44.);
@@ -224,3 +223,26 @@ pub const WIDE_GAP: Pixels = px(12.);
 
 pub const ABOUT_WINDOW: Size<Pixels> = size(px(300.), px(344.));
 pub const SETTINGS_WINDOW: Size<Pixels> = size(px(720.), px(460.));
+
+pub const FILES_WINDOW: Size<Pixels> = size(px(900.), px(600.));
+pub const EDITOR_WINDOW: Size<Pixels> = size(px(760.), px(560.));
+pub const SHELL_WINDOW: Size<Pixels> = size(px(820.), px(520.));
+pub const FILES_SIDEBAR_WIDTH: Pixels = px(180.);
+pub const FILE_ROW_HEIGHT: Pixels = px(29.);
+pub const FILE_HEADER_HEIGHT: Pixels = px(27.);
+pub const FILE_DATE_WIDTH: Pixels = px(150.);
+pub const FILE_SIZE_WIDTH: Pixels = px(72.);
+pub const FILES_BAR_HEIGHT: Pixels = px(27.);
+pub const FILES_SEARCH_WIDTH: Pixels = px(170.);
+pub const FILES_DIALOG_WIDTH: Pixels = px(440.);
+pub const DESTINATIONS_HEIGHT: Pixels = px(220.);
+pub const DESTINATION_INDENT: Pixels = px(18.);
+pub const NOT_DONE_HEIGHT: Pixels = px(180.);
+pub const TRANSFERS_WIDTH: Pixels = px(380.);
+pub const TRANSFERS_HEIGHT: Pixels = px(320.);
+pub const TRANSFER_BAR: Pixels = px(4.);
+pub const SMALL_PROGRESS: Pixels = px(3.);
+pub const SMALL_PROGRESS_WIDTH: Pixels = px(18.);
+pub const CONSENT_ICON: Pixels = px(32.);
+pub const TERMINAL_POINTS_WIDTH: Pixels = px(44.);
+pub const SWATCH_HEIGHT: Pixels = px(48.);

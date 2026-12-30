@@ -8,6 +8,7 @@ mod attachments;
 mod away;
 mod background;
 mod backup;
+mod browsing;
 mod built_in_commands;
 mod cause;
 mod changes;
@@ -23,12 +24,18 @@ mod connections;
 mod conversation;
 mod conversation_search;
 mod desktop;
+mod destination;
 mod devices_upkeep;
 mod diagnostic_log;
 mod editing;
 mod elsewhere;
+mod file_changes;
 mod file_kind;
+mod file_paths;
+mod file_trouble;
+mod files_windows;
 mod folder_picker;
+mod folder_reading;
 mod force_quit;
 mod github;
 mod herdr_update;
@@ -41,6 +48,7 @@ mod host_setup;
 mod hosts;
 mod language;
 mod launch_choices;
+mod line_endings;
 mod login_item;
 mod markdown;
 mod message;
@@ -55,6 +63,7 @@ mod offline;
 mod offline_files;
 mod only_one;
 mod opened_links;
+mod opening;
 mod outbox;
 mod pages;
 mod pairing_link;
@@ -76,6 +85,7 @@ mod request_card;
 mod requests;
 mod review;
 mod runner;
+mod same_names;
 mod secret_check;
 mod secrets;
 mod service_news;
@@ -83,6 +93,7 @@ mod service_upkeep;
 mod services;
 mod settings;
 mod settings_file;
+mod shells;
 mod slash_menu;
 mod ssh;
 mod system_version;
@@ -92,14 +103,17 @@ mod terminal;
 mod terminal_colors;
 mod terminal_glyphs;
 mod terminal_keys;
+mod terminal_look;
 mod terminal_preedit;
 mod terminal_screen;
 mod terminal_session;
 mod text;
+mod text_editor;
 mod text_size;
 mod this_computer;
 mod tools_upkeep;
 mod traffic;
+mod transfers;
 mod typed;
 mod unread;
 mod unsent;
@@ -114,9 +128,9 @@ pub use purrdr_relay_client::{
     CLOUDFLARE_TOKEN_PAGE, DeviceTransport, HerdrByCommand, HerdrSetupFailure, HerdrSetupPhase,
     HerdrUpdateFailure, HerdrUpdateProgress, HerdrVersions, HostChange, HostServiceStatus,
     LastConnected, LastUpdate, LaunchEffort, LaunchModel, ModelGroup, NewestHerdr, PairedDevice,
-    PaneId, PermissionMode, RELAY_SETUP_COMMAND, SourceId, TaskId, TerminalSize, Todo, TodoStatus,
-    UpdateChannel, UsagePeriod, Workflow, WorkflowAgent, WorkflowAgentState, WorkflowPhase,
-    WorkspaceId, relay_service_version,
+    PaneId, PermissionMode, RELAY_SETUP_COMMAND, SameName, ShellId, SourceId, TaskId, TerminalSize,
+    Todo, TodoStatus, UpdateChannel, UsagePeriod, Workflow, WorkflowAgent, WorkflowAgentState,
+    WorkflowPhase, WorkspaceId, relay_service_version,
 };
 
 pub use agent_messages::{AgentLetter, AgentLetters};
@@ -132,6 +146,7 @@ pub use attachments::{
 pub use away::Away;
 pub use background::{AgentRun, AgentStop, AgentStopTold, BackgroundAgent, BackgroundWork};
 pub use backup::{MethodTrouble, Pause};
+pub use browsing::{FileOrder, FileSelect, FileSort};
 pub use changes::{
     ChangeKind, ChangedFile, Changes, ChangesTrouble, Diff, DiffRow, LineCount, LineKind, OpenDiff,
     ShownLine,
@@ -139,7 +154,9 @@ pub use changes::{
 pub use chat_panel::{PANEL_WIDTHS, PanelPlace, PanelSection};
 pub use chat_usage::{ChatContext, ChatPlan, ChatUsage, ContextShare, told_tokens};
 pub use chat_view::{ChatView, ChatWindow, ViewAct, Viewer, WindowEnd};
-pub use chats::{Chat, ChatKey, ChatSort, ChatStatus, Step, told_moment, told_time};
+pub use chats::{
+    Chat, ChatKey, ChatSort, ChatStatus, Step, told_file_time, told_moment, told_time,
+};
 pub use clean::{cut_to, one_line, opens_outside};
 pub use cloudflare::{CloudflareDoor, RelayVersion};
 pub use connection_test::{ConnectionTest, Finding, LinkPart, NextStep, PartStatus};
@@ -147,14 +164,21 @@ pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connection
 pub use conversation::{Conversation, ConversationPhase, Place};
 pub use conversation_search::{ConversationSearch, FindingProgress, Hit, HitPlace, matches_in};
 pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State, TabTerminal, UnsentMessages};
+pub use destination::{DestinationFolder, DestinationPicker};
 pub use devices_upkeep::{ClearedDevices, DevicesUpkeep, is_connected};
 pub use diagnostic_log::{Diagnostics, LogExport, diagnostic_log_name};
 pub use editing::{
     ConnectionDraft, ConnectionFields, EditingConnection, EditingStep, WhyNotChanged,
 };
 pub use elsewhere::{ChatAbilities, SourceTrouble};
+pub use file_changes::{Deleting, FileChange, FilesOutcome, Naming, NotDone};
 pub use file_kind::{FileKind, HostPath, file_name, told_file_size};
+pub use file_trouble::FilesTrouble;
+pub use files_windows::{
+    AllowedFolder, AllowedFolders, FilesAct, FilesQuestion, FilesUnderWay, FilesWindow, TooLarge,
+};
 pub use folder_picker::{FolderChoice, FolderName, FolderPicker, FolderTrouble};
+pub use folder_reading::FileItem;
 pub use force_quit::{ForceQuit, NotForced};
 pub use github::{GitHub, GitHubAnswer, GitHubUnreachable};
 pub use herdr_update::{HerdrUpdate, HerdrUpdateNews};
@@ -172,6 +196,7 @@ pub use hosts::{
 };
 pub use language::{Language, LanguageChoice};
 pub use launch_choices::{LaunchChoices, Setting};
+pub use line_endings::LineEnding;
 pub use login_item::LoginItemStatus;
 pub use message::{
     Code, HostCommand, HostPicture, Notice, OutsidePicture, Row, RowContent, RowId, StepResult,
@@ -192,6 +217,7 @@ pub use notifications::{
 pub use offline::{NoOfflineCopy, OfflineContent, OfflineNews};
 pub use only_one::{AlreadyOpen, AskedTo, OnlyOne, OpenedAgain};
 pub use opened_links::{LinkNotice, LinkedHost};
+pub use opening::{FileToOpen, OpenHow, OpensAs};
 pub use outbox::{
     Blocked, CannotQueue, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus, StopTold,
     Stopping,
@@ -226,11 +252,15 @@ pub use request_card::{
 pub use review::{
     Comment, CommentId, EditingComment, LineIssue, Review, ReviewAct, ReviewBlocked, ReviewTold,
 };
+pub use same_names::{FileFacts, Placement, SameNameQuestion};
 pub use secret_check::{SecretFinding, SecretKind};
 pub use secrets::{SecretStore, SecretStoreFailed};
 pub use service_upkeep::{Interrupted, ServiceUpdate, ServiceUpkeep, UpdateStep};
 pub use services::{Services, Update, Updates};
 pub use settings::{AppearanceChoice, SettingsPage, SettingsTrouble};
+pub use shells::{
+    HostShells, ShellAct, ShellBarrier, ShellKey, ShellOnHost, ShellQuestion, ShellWindow,
+};
 pub use slash_menu::{Caret, CommandSource, SlashAct, SlashCommand, SlashList, SlashMenu};
 pub use ssh::{PresentedHostKey, SshTrouble};
 pub use tab_changes::{
@@ -238,20 +268,25 @@ pub use tab_changes::{
 };
 pub use tailscale::{AskedToSignIn, SignInsAsked, TailscaleSignIn, TailscaleSignInKey};
 pub use terminal::{ChatTerminal, Pasted, TerminalEnd, TerminalFit, TerminalStatus};
-pub use terminal_colors::{TERMINAL_BACKGROUND, TERMINAL_FOREGROUND};
 pub use terminal_glyphs::{Arms, Block, Glyph, LineWeight, glyph};
 pub use terminal_keys::{KeyModifiers, TerminalKey};
+pub use terminal_look::{
+    DEFAULT_TERMINAL_TEXT, TERMINAL_BACKGROUND, TERMINAL_FOREGROUND, TERMINAL_TEXT_SIZES,
+    TerminalColors, TerminalTextSize,
+};
 pub use terminal_preedit::{Preedit, PreeditCell, PreeditLayout};
 pub use terminal_screen::{
     Cursor, CursorShape, ScreenPoint, ScreenRun, SelectionUnit, TerminalScreen,
 };
 pub use text::{Text, listed, what_works_without_the_host};
+pub use text_editor::{EditorAct, EditorAnswer, EditorId, EditorQuestion, SavingAs, TextEditor};
 pub use text_size::{TextChange, TextSize};
 pub use this_computer::ThisComputer;
 pub use tools_upkeep::{LinkCommand, PairingCommands, ToolOnHost, ToolStanding, ToolsUpkeep};
 pub use traffic::{
     DayTraffic, HostTraffic, NetworkTraffic, TrafficAct, TrafficPeriod, told_bytes, told_date,
 };
+pub use transfers::{Transfer, TransferId, TransferStatus};
 pub use typed::Typed;
 pub use upkeep::{HostPart, HostUpkeep, Reading, SettingChange, UpkeepAct, UpkeepTrouble};
 pub use window::{Area, Columns, Display, Panes, WindowPlacement};

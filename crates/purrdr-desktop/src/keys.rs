@@ -1,12 +1,18 @@
-use gpui_kit::component::input::MoveEnd;
-use gpui_kit::{App, KeyBinding, NoAction, actions};
+use gpui_kit::component::input::{MoveEnd, SelectAll};
+use gpui_kit::{Action, App, KeyBinding, NoAction, actions};
+use purrdr_desktop_core::Step;
 
 use crate::changes_view::CONTEXT as CHANGED_FILES;
 use crate::chat_panel_view::OVER as PANEL_OVER;
-use crate::commands::COMMANDS;
+use crate::commands::{
+    BiggerTerminalText, COMMANDS, CopyFilePath, DefaultTerminalText, DeleteFiles, DownloadFiles,
+    GoBack, GoForward, GoUp, OpenFile, OpenFirstFiles, QuickLookFile, RenameFile, SaveText,
+    SaveTextAs, SearchFiles, SmallerTerminalText,
+};
 use crate::connections_page::ROW;
 use crate::diff_view::CONTEXT as DIFF;
 use crate::file_card::{BUTTONS as FILE_BUTTONS, CONTEXT as FILE};
+use crate::files_window::{CONTEXT as FILES, WINDOW as FILES_WINDOW};
 use crate::find_bar::CONTEXT as FIND;
 use crate::folder_view::CONTEXT as FOLDERS;
 use crate::layout_view::{CONTEXT as LAYOUT, PAGE as LAYOUT_PAGE};
@@ -16,6 +22,7 @@ use crate::picture_viewer::CONTEXT as PICTURE;
 use crate::session_view::CONTEXT as SESSIONS;
 use crate::system::{System, running};
 use crate::terminal_view::CONTEXT as TERMINAL;
+use crate::text_editor_view::CONTEXT as EDITOR;
 
 actions!(
     purrdr,
@@ -38,6 +45,7 @@ actions!(
         LatestMessage,
         LeaveFolder,
         LeaveLayout,
+        LookWithKey,
         LeavePage,
         LineDown,
         LineUp,
@@ -48,6 +56,7 @@ actions!(
         NextPicture,
         OpenChat,
         OpenPane,
+        OpenWithKey,
         PageDown,
         PageUp,
         PaneAbove,
@@ -58,6 +67,7 @@ actions!(
         PictureDown,
         PictureUp,
         PreviousField,
+        RenameWithKey,
         PreviousPicture,
         QuickLookFile,
         ResumeSession,
@@ -68,6 +78,14 @@ actions!(
         ShowFile,
     ]
 );
+
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = purrdr, no_json)]
+pub struct MoveInFiles {
+    pub step: Step,
+    pub extends: bool,
+    pub to_edge: bool,
+}
 
 const COMPOSER: &str = "Composer > Input";
 const COMMENT_FIELD: &str = "ReviewComment > Input";
@@ -101,6 +119,8 @@ pub fn key_bindings(system: System) -> Vec<KeyBinding> {
         .flat_map(|command| command.key_bindings(system));
     commands
         .chain(system_keys(system))
+        .chain(files_keys(system))
+        .chain(moves_in_files())
         .chain([
             KeyBinding::new("up", ChatUp, Some("Chats")),
             KeyBinding::new("down", ChatDown, Some("Chats")),
@@ -207,6 +227,82 @@ fn system_keys(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("shift-f7", NoAction, Some(TERMINAL)),
             KeyBinding::new("ctrl-down", EnterFolder, Some(FOLDERS)),
             KeyBinding::new("ctrl-up", LeaveFolder, Some(FOLDERS)),
+        ],
+    }
+}
+
+fn moves_in_files() -> impl Iterator<Item = KeyBinding> {
+    let keys = [
+        ("up", Step::Previous, false),
+        ("down", Step::Next, false),
+        ("home", Step::Previous, true),
+        ("end", Step::Next, true),
+    ];
+    keys.into_iter().flat_map(|(key, step, to_edge)| {
+        [false, true].map(|extends| {
+            let key = if extends {
+                format!("shift-{key}")
+            } else {
+                key.to_owned()
+            };
+            let moves = MoveInFiles {
+                step,
+                extends,
+                to_edge,
+            };
+            KeyBinding::new(&key, moves, Some(FILES))
+        })
+    })
+}
+
+fn files_keys(system: System) -> Vec<KeyBinding> {
+    match system {
+        System::Mac => vec![
+            KeyBinding::new("shift-cmd-o", OpenFirstFiles, None),
+            KeyBinding::new("enter", RenameWithKey, Some(FILES)),
+            KeyBinding::new("space", LookWithKey, Some(FILES)),
+            KeyBinding::new("cmd-down", OpenWithKey, Some(FILES)),
+            KeyBinding::new("cmd-up", GoUp, Some(FILES)),
+            KeyBinding::new("cmd-backspace", DeleteFiles, Some(FILES)),
+            KeyBinding::new("cmd-a", SelectAll, Some(FILES)),
+            KeyBinding::new("cmd-o", OpenFile, Some(FILES_WINDOW)),
+            KeyBinding::new("cmd-y", QuickLookFile, Some(FILES_WINDOW)),
+            KeyBinding::new("cmd-[", GoBack, Some(FILES_WINDOW)),
+            KeyBinding::new("cmd-]", GoForward, Some(FILES_WINDOW)),
+            KeyBinding::new("alt-cmd-s", DownloadFiles, Some(FILES_WINDOW)),
+            KeyBinding::new("alt-cmd-c", CopyFilePath, Some(FILES_WINDOW)),
+            KeyBinding::new("cmd-f", SearchFiles, Some(FILES_WINDOW)),
+            KeyBinding::new("cmd-s", SaveText, Some(EDITOR)),
+            KeyBinding::new("shift-cmd-s", SaveTextAs, Some(EDITOR)),
+            KeyBinding::new("cmd-=", BiggerTerminalText, Some(TERMINAL)),
+            KeyBinding::new("cmd-+", BiggerTerminalText, Some(TERMINAL)),
+            KeyBinding::new("cmd--", SmallerTerminalText, Some(TERMINAL)),
+            KeyBinding::new("cmd-0", DefaultTerminalText, Some(TERMINAL)),
+        ],
+        System::Windows | System::Linux => vec![
+            KeyBinding::new("ctrl-shift-o", OpenFirstFiles, None),
+            KeyBinding::new("enter", OpenWithKey, Some(FILES)),
+            KeyBinding::new("space", LookWithKey, Some(FILES)),
+            KeyBinding::new("delete", DeleteFiles, Some(FILES)),
+            KeyBinding::new("f2", RenameFile, Some(FILES)),
+            KeyBinding::new("ctrl-a", SelectAll, Some(FILES)),
+            KeyBinding::new("ctrl-shift-c", CopyFilePath, Some(FILES)),
+            KeyBinding::new("alt-left", GoBack, Some(FILES_WINDOW)),
+            KeyBinding::new("alt-right", GoForward, Some(FILES_WINDOW)),
+            KeyBinding::new("alt-up", GoUp, Some(FILES_WINDOW)),
+            KeyBinding::new("ctrl-s", DownloadFiles, Some(FILES_WINDOW)),
+            KeyBinding::new("ctrl-f", SearchFiles, Some(FILES_WINDOW)),
+            KeyBinding::new("ctrl-s", SaveText, Some(EDITOR)),
+            KeyBinding::new("ctrl-shift-s", SaveTextAs, Some(EDITOR)),
+            KeyBinding::new("ctrl-shift-=", BiggerTerminalText, Some(TERMINAL)),
+            KeyBinding::new("ctrl-shift-+", BiggerTerminalText, Some(TERMINAL)),
+            KeyBinding::new("ctrl-+", BiggerTerminalText, Some(TERMINAL)),
+            KeyBinding::new("ctrl-shift--", SmallerTerminalText, Some(TERMINAL)),
+            KeyBinding::new("ctrl-shift-_", SmallerTerminalText, Some(TERMINAL)),
+            KeyBinding::new("ctrl-_", SmallerTerminalText, Some(TERMINAL)),
+            KeyBinding::new("ctrl-shift-0", DefaultTerminalText, Some(TERMINAL)),
+            KeyBinding::new("ctrl-shift-)", DefaultTerminalText, Some(TERMINAL)),
+            KeyBinding::new("ctrl-)", DefaultTerminalText, Some(TERMINAL)),
         ],
     }
 }

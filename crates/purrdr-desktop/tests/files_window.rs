@@ -1,0 +1,651 @@
+mod support;
+
+use std::path::PathBuf;
+
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::{
+    AnyWindowHandle, ExternalPaths, FileDropEvent, PlatformInput, TestAppContext,
+    VisualTestContext, px, size,
+};
+use purrdr_desktop::{MenuLine, System};
+use purrdr_desktop_testing::Computer;
+use support::{LEDGER, Screen, add_host, open_files, open_host_page, there, with_files};
+
+const MIB: u64 = 1024 * 1024;
+
+fn status(screen: &mut Screen, files: AnyWindowHandle) -> String {
+    let shown = screen.find(files, "files-status");
+    shown.label().expect("狀態列").to_owned()
+}
+
+fn banner(screen: &mut Screen, files: AnyWindowHandle) -> String {
+    let shown = screen.find(files, "files-banner");
+    shown.label().expect("提示").to_owned()
+}
+
+fn is_selected(screen: &mut Screen, files: AnyWindowHandle, name: &str) -> bool {
+    screen.find(files, there(name)).selected() == Some(true)
+}
+
+fn has_row(screen: &mut Screen, files: AnyWindowHandle, name: &str) -> bool {
+    let id = there(name);
+    screen.step(files, |window, _| window.try_find(id).is_some())
+}
+
+fn select(screen: &mut Screen, files: AnyWindowHandle, name: &str) {
+    screen.click(files, there(name));
+}
+
+fn delete_key(system: System) -> &'static str {
+    match system {
+        System::Mac => "cmd-backspace",
+        System::Windows | System::Linux => "delete",
+    }
+}
+
+fn rename_key(system: System) -> &'static str {
+    match system {
+        System::Mac => "enter",
+        System::Windows | System::Linux => "f2",
+    }
+}
+
+fn menu_on(screen: &mut Screen, files: AnyWindowHandle, name: &str) -> Vec<String> {
+    screen.right_click(files, there(name));
+    let lines = screen.panels.menu().expect("系統選單").into_iter();
+    let lines = lines.map(|line| match line {
+        MenuLine::Choice { name, .. } | MenuLine::Heading(name) => name,
+        MenuLine::Separator => "-".into(),
+    });
+    lines.collect()
+}
+
+fn on_this_computer(screen: &Screen, name: &str, contents: &str) -> PathBuf {
+    let folder = screen.computer.folder().join("mine");
+    std::fs::create_dir_all(&folder).expect("資料夾");
+    let path = folder.join(name);
+    std::fs::write(&path, contents).expect("檔案");
+    path
+}
+
+fn drop_on(screen: &mut Screen, files: AnyWindowHandle, id: String, paths: Vec<PathBuf>) {
+    let position = screen.find(files, id).bounds().center();
+    let entered = FileDropEvent::Entered {
+        position,
+        paths: ExternalPaths::new(paths),
+    };
+    for event in [
+        entered,
+        FileDropEvent::Pending { position },
+        FileDropEvent::Submit { position },
+    ] {
+        screen.step(files, |window, cx| {
+            window.dispatch_event(PlatformInput::FileDrop(event), cx);
+        });
+    }
+}
+
+fn asks_before_showing_files(system: System, cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(system, cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    host.managed_files()
+        .has_file(&there("README.md"), "read me");
+    let files = open_files(&mut screen);
+    assert_eq!(
+        screen.title_of(files).as_deref(),
+        Some("Files — Studio Mac")
+    );
+    assert!(screen.shows(files, "File Management Isn't On Yet"));
+    assert!(screen.shows(files, "Download and upload files"));
+    assert_eq!(screen.computer.asked().get("files.list"), None);
+
+    screen.click(files, "files-later");
+    assert!(!screen.is_open(files));
+    let files = open_files(&mut screen);
+    screen.click(files, "allow-files");
+    screen.double_click(files, LEDGER.to_owned());
+    assert!(has_row(&mut screen, files, "README.md"));
+}
+
+#[gpui_kit::test]
+fn a_mac_asks_before_showing_files(cx: &mut TestAppContext) {
+    asks_before_showing_files(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn windows_asks_before_showing_files(cx: &mut TestAppContext) {
+    asks_before_showing_files(System::Windows, cx);
+}
+
+fn each_host_has_one_window(system: System, cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(system, &["README.md"], cx);
+    let main = screen.main;
+    let known = screen.cx.windows();
+    let keys = if system == System::Mac {
+        "shift-cmd-o"
+    } else {
+        "ctrl-shift-o"
+    };
+    screen.press_in(main, keys);
+    assert_eq!(screen.opened_since(&known), None);
+    assert_eq!(
+        screen.cx.read(gpui_kit::App::active_window),
+        Some(files),
+        "原本的視窗到前面"
+    );
+}
+
+#[gpui_kit::test]
+fn a_mac_has_one_files_window_per_host(cx: &mut TestAppContext) {
+    each_host_has_one_window(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn windows_has_one_files_window_per_host(cx: &mut TestAppContext) {
+    each_host_has_one_window(System::Windows, cx);
+}
+
+#[gpui_kit::test]
+fn the_window_comes_back_where_it_was(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["README.md"], cx);
+    let wanted = size(px(1100.), px(700.));
+    screen.cx.simulate_window_resize(files, wanted);
+    screen.settle();
+    screen.close(files);
+    assert!(!screen.is_open(files));
+    let files = open_files(&mut screen);
+    let shown = screen.step(files, |window, _| window.bounds().size);
+    assert_eq!(shown, wanted);
+    assert!(!screen.shows(files, "File Management Isn't On Yet"));
+}
+
+fn folders_are_walked(system: System, cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(system, &["src/main.rs", "README.md"], cx);
+    assert_eq!(status(&mut screen, files), "2 items");
+    screen.double_click(files, there("src"));
+    assert!(has_row(&mut screen, files, "src/main.rs"));
+    screen.click(files, "files-back");
+    assert!(has_row(&mut screen, files, "README.md"));
+    screen.click(files, "files-forward");
+    assert!(has_row(&mut screen, files, "src/main.rs"));
+    let up = if system == System::Mac {
+        "cmd-up"
+    } else {
+        "alt-up"
+    };
+    screen.press_in(files, up);
+    assert!(has_row(&mut screen, files, "README.md"));
+}
+
+#[gpui_kit::test]
+fn folders_are_walked_on_a_mac(cx: &mut TestAppContext) {
+    folders_are_walked(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn folders_are_walked_on_windows(cx: &mut TestAppContext) {
+    folders_are_walked(System::Windows, cx);
+}
+
+fn the_keyboard_moves_the_selection(system: System, cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(system, &["a.txt", "b.txt", "c.txt"], cx);
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, "down");
+    assert!(is_selected(&mut screen, files, "b.txt"));
+    assert!(!is_selected(&mut screen, files, "a.txt"));
+    screen.press_in(files, "shift-down");
+    assert!(is_selected(&mut screen, files, "b.txt"));
+    assert!(is_selected(&mut screen, files, "c.txt"));
+    screen.press_in(files, "a");
+    assert!(is_selected(&mut screen, files, "a.txt"));
+    assert!(!is_selected(&mut screen, files, "c.txt"));
+    let all = if system == System::Mac {
+        "cmd-a"
+    } else {
+        "ctrl-a"
+    };
+    screen.press_in(files, all);
+    assert_eq!(status(&mut screen, files), "3 of 3 selected");
+}
+
+#[gpui_kit::test]
+fn the_keyboard_moves_the_selection_on_a_mac(cx: &mut TestAppContext) {
+    the_keyboard_moves_the_selection(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn the_keyboard_moves_the_selection_on_windows(cx: &mut TestAppContext) {
+    the_keyboard_moves_the_selection(System::Windows, cx);
+}
+
+#[gpui_kit::test]
+fn searching_and_sorting_change_what_is_listed(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt", "bigger.md"], cx);
+    screen.click(files, "Name");
+    let row = |screen: &mut Screen, name: &str| screen.find(files, there(name)).bounds().top();
+    assert!(row(&mut screen, "bigger.md") < row(&mut screen, "a.txt"));
+
+    screen.press_in(files, "cmd-f");
+    screen.write_in(files, "BIG");
+    assert!(has_row(&mut screen, files, "bigger.md"));
+    assert!(!has_row(&mut screen, files, "a.txt"));
+    screen.write_in(files, "zzz");
+    assert!(screen.shows(files, "No Results for “BIGzzz”"));
+}
+
+#[gpui_kit::test]
+fn a_right_click_offers_what_a_mac_offers(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["README.md"], cx);
+    assert_eq!(
+        menu_on(&mut screen, files, "README.md"),
+        [
+            "Open",
+            "Quick Look",
+            "-",
+            "Download…",
+            "Move To…",
+            "Copy To…",
+            "Rename",
+            "Copy Path",
+            "-",
+            "Delete…",
+        ]
+    );
+    assert!(is_selected(&mut screen, files, "README.md"));
+    screen.pick(files, "Copy Path");
+    let copied = screen.cx.read_from_clipboard().and_then(|it| it.text());
+    assert_eq!(copied, Some(there("README.md")));
+}
+
+#[gpui_kit::test]
+fn a_read_only_pairing_can_only_browse_and_download(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.terminal().is_read_only();
+    let mut screen = Screen::open_with(computer, System::Mac, support::Notices::default(), cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    host.managed_files()
+        .has_file(&there("README.md"), "read me");
+    let files = open_files(&mut screen);
+    screen.click(files, "allow-files");
+    screen.double_click(files, LEDGER.to_owned());
+    assert_eq!(
+        banner(&mut screen, files),
+        "This computer is paired as read-only. You can only browse and download."
+    );
+    let menu = menu_on(&mut screen, files, "README.md");
+    assert!(menu.contains(&"Download…".to_owned()));
+    assert!(!menu.contains(&"Rename".to_owned()));
+    assert!(menu.contains(&"Read-Only: Can't Change Files".to_owned()));
+    let report = on_this_computer(&screen, "report.csv", "1");
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    assert_eq!(host.managed_files().names_in(LEDGER), ["README.md"]);
+}
+
+#[gpui_kit::test]
+fn space_looks_at_a_file_on_a_mac(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, "space");
+    let shown = VisualTestContext::from_window(files, screen.cx).previewed_file();
+    let (path, closes) = shown.expect("快速查看");
+    assert_eq!(
+        path.file_name().and_then(|name| name.to_str()),
+        Some("a.txt")
+    );
+    assert_eq!(std::fs::read_to_string(path).expect("檔案"), "a.txt");
+    assert!(!closes.is_empty());
+}
+
+fn files_open_as_they_do_in_a_chat(system: System, cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(system, &["photo.png", "page.html", "tool.sh"], cx);
+    screen.double_click(files, there("photo.png"));
+    let opened = screen.cx.opened_path().expect("用預設程式打開");
+    assert_eq!(
+        opened.file_name().and_then(|it| it.to_str()),
+        Some("photo.png")
+    );
+
+    screen.double_click(files, there("page.html"));
+    let asked = "Open “page.html” in Your Browser?";
+    assert!(screen.is_asked(files, asked));
+    screen.answer(files, false);
+    assert_eq!(screen.cx.opened_path(), Some(opened));
+}
+
+#[gpui_kit::test]
+fn files_open_as_they_do_in_a_chat_on_a_mac(cx: &mut TestAppContext) {
+    files_open_as_they_do_in_a_chat(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn files_open_as_they_do_in_a_chat_on_windows(cx: &mut TestAppContext) {
+    files_open_as_they_do_in_a_chat(System::Windows, cx);
+}
+
+#[gpui_kit::test]
+fn what_cannot_be_shown_is_explained(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["shut/a.txt", "README.md"], cx);
+    let host = screen.computer.host.clone();
+    host.managed_files()
+        .refuses(&there("shut"), "access_denied");
+    screen.double_click(files, there("shut"));
+    assert!(screen.shows(
+        files,
+        "The host doesn't have permission to read this folder."
+    ));
+    screen.click(files, "files-back");
+    host.goes_offline();
+    screen.settle();
+    assert_eq!(
+        banner(&mut screen, files),
+        "Studio Mac Is Offline This folder reloads when you reconnect."
+    );
+    assert!(has_row(&mut screen, files, "README.md"));
+}
+
+#[gpui_kit::test]
+fn an_old_host_is_told_to_update(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.managed_files().is_too_old();
+    let mut screen = Screen::open_with(computer, System::Mac, support::Notices::default(), cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let files = open_files(&mut screen);
+    screen.click(files, "allow-files");
+    assert!(screen.shows(files, "Update the Host Service to Manage Files"));
+}
+
+#[gpui_kit::test]
+fn the_host_page_turns_files_off_again(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["README.md"], cx);
+    screen.close(files);
+    let settings = open_host_page(&mut screen);
+    screen.click(settings, "open-files-page");
+    assert!(screen.shows(settings, "~"));
+    screen.click(settings, "manage-files");
+    let known = screen.cx.windows();
+    screen.click(settings, "open-files-window");
+    let files = screen.opened_since(&known).expect("檔案視窗");
+    assert!(screen.shows(files, "File Management Isn't On Yet"));
+}
+
+fn a_file_is_renamed_in_place(system: System, cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(system, &["draft.md", "taken.md"], cx);
+    let host = screen.computer.host.clone();
+    select(&mut screen, files, "draft.md");
+    screen.press_in(files, rename_key(system));
+    assert!(screen.shows(files, "New name for “draft.md”"));
+    screen.write_in(files, "a/b");
+    screen.press_in(files, "enter");
+    assert!(status(&mut screen, files).starts_with("You can't use this name."));
+    screen.press_in(
+        files,
+        if system == System::Mac {
+            "cmd-a"
+        } else {
+            "ctrl-a"
+        },
+    );
+    screen.write_in(files, "taken-2.md");
+    screen.press_in(files, "enter");
+    assert_eq!(
+        host.managed_files().names_in(LEDGER),
+        ["taken-2.md", "taken.md"]
+    );
+
+    select(&mut screen, files, "taken.md");
+    screen.press_in(files, rename_key(system));
+    screen.write_in(files, "other");
+    screen.press_in(files, "escape");
+    assert_eq!(
+        host.managed_files().names_in(LEDGER),
+        ["taken-2.md", "taken.md"]
+    );
+}
+
+#[gpui_kit::test]
+fn a_file_is_renamed_in_place_on_a_mac(cx: &mut TestAppContext) {
+    a_file_is_renamed_in_place(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn a_file_is_renamed_in_place_on_windows(cx: &mut TestAppContext) {
+    a_file_is_renamed_in_place(System::Windows, cx);
+}
+
+#[gpui_kit::test]
+fn a_new_folder_is_named_at_once(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["README.md"], cx);
+    screen.click(files, "new-folder");
+    screen.write_in(files, "Exports");
+    screen.press_in(files, "enter");
+    let host = screen.computer.host.clone();
+    assert_eq!(
+        host.managed_files().names_in(LEDGER),
+        ["Exports", "README.md"]
+    );
+}
+
+fn deleting_asks_first(system: System, cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(system, &["a.txt", "b.txt"], cx);
+    let host = screen.computer.host.clone();
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, delete_key(system));
+    let told = "It will be permanently deleted from Studio Mac. You can't get it back.";
+    assert!(screen.is_asked(files, "Delete “a.txt”?"));
+    assert!(screen.is_asked(files, told));
+    if system == System::Mac {
+        assert!(screen.panels.question().expect("問題").is_destructive);
+    }
+    screen.answer(files, false);
+    assert_eq!(host.managed_files().names_in(LEDGER), ["a.txt", "b.txt"]);
+    screen.press_in(files, delete_key(system));
+    screen.answer(files, true);
+    assert_eq!(host.managed_files().names_in(LEDGER), ["b.txt"]);
+}
+
+#[gpui_kit::test]
+fn deleting_asks_first_on_a_mac(cx: &mut TestAppContext) {
+    deleting_asks_first(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn deleting_asks_first_on_windows(cx: &mut TestAppContext) {
+    deleting_asks_first(System::Windows, cx);
+}
+
+#[gpui_kit::test]
+fn the_delete_key_edits_text_while_searching(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Windows, &["a.txt"], cx);
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, "ctrl-f");
+    screen.press_in(files, "delete");
+    assert!(!screen.is_asked(files, "Delete “a.txt”?"));
+}
+
+#[gpui_kit::test]
+fn what_was_not_deleted_is_listed(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt", "b.txt", "c.txt"], cx);
+    let host = screen.computer.host.clone();
+    host.managed_files()
+        .refuses(&there("b.txt"), "access_denied");
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, "cmd-a");
+    screen.press_in(files, "cmd-backspace");
+    screen.answer(files, true);
+    assert_eq!(host.managed_files().names_in(LEDGER), ["b.txt"]);
+    assert!(screen.shows(files, "“b.txt” Wasn't Deleted"));
+    host.managed_files().accepts(&there("b.txt"));
+    screen.click(files, "try-files-again");
+    assert!(host.managed_files().names_in(LEDGER).is_empty());
+}
+
+#[gpui_kit::test]
+fn a_file_moves_to_the_folder_that_was_picked(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt", "Exports/old.csv"], cx);
+    let host = screen.computer.host.clone();
+    select(&mut screen, files, "a.txt");
+    screen.choose("Move To…");
+    assert!(screen.shows(files, "Move “a.txt” To"));
+    screen.click_label(files, "Exports");
+    screen.click(files, "place-here");
+    assert_eq!(host.managed_files().names_in(LEDGER), ["Exports"]);
+    assert_eq!(
+        host.managed_files().names_in(&there("Exports")),
+        ["a.txt", "old.csv"]
+    );
+}
+
+fn a_dropped_file_with_a_known_name_asks(system: System, cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(system, &["report.csv"], cx);
+    let host = screen.computer.host.clone();
+    let report = on_this_computer(&screen, "report.csv", "new");
+    drop_on(&mut screen, files, "files".into(), vec![report.clone()]);
+    assert!(screen.shows(files, "“report.csv” Is Already in “ledger”"));
+    assert!(screen.shows(files, "The new item will be named “report (1).csv”."));
+    screen.press_in(files, "enter");
+    assert_eq!(
+        host.managed_files().names_in(LEDGER),
+        ["report (1).csv", "report.csv"]
+    );
+    let there_now = |name: &str| host.managed_files().contents(&there(name));
+    assert_eq!(there_now("report.csv").as_deref(), Some("report.csv"));
+
+    drop_on(&mut screen, files, "files".into(), vec![report.clone()]);
+    screen.click(files, "skip-file");
+    assert_eq!(host.managed_files().names_in(LEDGER).len(), 2);
+
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    screen.click(files, "replace-file");
+    assert_eq!(there_now("report.csv").as_deref(), Some("new"));
+}
+
+#[gpui_kit::test]
+fn a_dropped_file_with_a_known_name_asks_on_a_mac(cx: &mut TestAppContext) {
+    a_dropped_file_with_a_known_name_asks(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn a_dropped_file_with_a_known_name_asks_on_windows(cx: &mut TestAppContext) {
+    a_dropped_file_with_a_known_name_asks(System::Windows, cx);
+}
+
+#[gpui_kit::test]
+fn files_dropped_on_a_folder_go_inside_it(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["Exports/old.csv", "a.txt"], cx);
+    let host = screen.computer.host.clone();
+    let report = on_this_computer(&screen, "report.csv", "1");
+    drop_on(&mut screen, files, there("Exports"), vec![report]);
+    assert_eq!(
+        host.managed_files().names_in(&there("Exports")),
+        ["old.csv", "report.csv"]
+    );
+}
+
+#[gpui_kit::test]
+fn a_download_goes_where_it_was_told_and_can_be_cancelled(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
+    let host = screen.computer.host.clone();
+    let into = screen.computer.folder().join("chosen");
+    std::fs::create_dir_all(&into).expect("資料夾");
+    select(&mut screen, files, "a.txt");
+    host.holds("files.download");
+    screen.choose("Download…");
+    let chosen = into.clone();
+    screen.cx.simulate_path_prompt_response(|options| {
+        assert!(options.directories && !options.files);
+        Some(vec![chosen])
+    });
+    screen.settle();
+    screen.click(files, "transfers");
+    assert!(screen.shows(files, "Transferring 1 item"));
+    screen.click(files, ("cancel-transfer", 0_usize));
+    host.answers_again("files.download");
+    screen.settle();
+    assert_eq!(std::fs::read_dir(&into).expect("資料夾").count(), 0);
+
+    screen.choose("Download…");
+    let chosen = into.clone();
+    screen
+        .cx
+        .simulate_path_prompt_response(|_| Some(vec![chosen]));
+    screen.settle();
+    let saved = std::fs::read_to_string(into.join("a.txt"));
+    assert_eq!(saved.expect("檔案"), "a.txt");
+}
+
+fn closing_while_transferring_asks(system: System, cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(system, &["a.txt"], cx);
+    let host = screen.computer.host.clone();
+    host.holds("files.upload");
+    let report = on_this_computer(&screen, "report.csv", "1");
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    screen.close(files);
+    assert!(screen.is_open(files));
+    assert!(screen.is_asked(files, "Files Are Still Transferring (1)"));
+    screen.answer(files, true);
+    assert!(!screen.is_open(files));
+    host.answers_again("files.upload");
+    screen.settle();
+    assert_eq!(
+        host.managed_files().names_in(LEDGER),
+        ["a.txt", "report.csv"]
+    );
+}
+
+#[gpui_kit::test]
+fn closing_while_transferring_asks_on_a_mac(cx: &mut TestAppContext) {
+    closing_while_transferring_asks(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn closing_while_transferring_asks_on_windows(cx: &mut TestAppContext) {
+    closing_while_transferring_asks(System::Windows, cx);
+}
+
+#[gpui_kit::test]
+fn quitting_says_it_stops_the_transfers(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
+    let main = screen.main;
+    screen.computer.host.holds("files.upload");
+    let report = on_this_computer(&screen, "report.csv", "1");
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    screen.choose("Quit Purrdr");
+    let asked = screen.panels.question().expect("問題");
+    assert_eq!(asked.title, "Quitting Purrdr Stops the Transfers");
+    assert_eq!(asked.yes, "Quit and Stop");
+    screen.answer(main, false);
+    assert!(screen.is_open(files) && screen.is_open(main));
+}
+
+#[gpui_kit::test]
+fn too_large_a_file_is_told_before_it_is_sent(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
+    let large = on_this_computer(&screen, "video.mov", "");
+    let file = std::fs::File::options().write(true).open(&large);
+    file.expect("檔案").set_len(200 * MIB + 1).expect("大小");
+    drop_on(&mut screen, files, "files".into(), vec![large]);
+    let asked = screen.panels.question().expect("問題");
+    assert!(asked.title.contains("video.mov"), "{}", asked.title);
+    assert_eq!(asked.no, None);
+    screen.answer(files, true);
+    assert_eq!(
+        screen.computer.host.managed_files().names_in(LEDGER),
+        ["a.txt"]
+    );
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_hears_the_files(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
+    let read = screen.read_by_screen_reader(files);
+    assert!(read.iter().any(|label| label == "Files in ledger"));
+    assert!(read.iter().any(|label| label.starts_with("a.txt, ")));
+    for button in ["Back", "Forward", "New Folder", "Sort", "Search Folder"] {
+        assert!(read.iter().any(|label| label == button), "{button}");
+    }
+}

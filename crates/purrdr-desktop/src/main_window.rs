@@ -24,7 +24,7 @@ use crate::chat_list::ChatList;
 use crate::chat_panel_view::{self, ChatPanelView};
 use crate::commands::{
     AgentsToStop, Chats, InFront, NewChat as NewChatAction, Now, OpenHosts, OpenWindow, Opens,
-    ToggleSidebar, View, WindowMenuItem, not_in_git, window_menu, workspace_seen_by,
+    ToggleSidebar, View, WindowMenuItem, Work, not_in_git, window_menu, workspace_seen_by,
 };
 use crate::controls::{tool_button, tool_group};
 use crate::conversation_view::ConversationView;
@@ -882,6 +882,7 @@ fn menu_button(
         windows: OpenWindow::all(state, Some(&Viewer::Main)),
         can_reload: state.can_reload(&Viewer::Main),
         can_copy: false,
+        work: Work::of(state, Some(&Viewer::Main), None),
         agents: AgentsToStop::seen_by(&Viewer::Main, state),
     };
     let items = window_menu(state.language, &now);

@@ -71,7 +71,9 @@ fn the_menus_are_in_the_usual_order(cx: &mut TestAppContext) {
     let mut screen = Screen::open(cx);
     assert_eq!(
         names(&mut screen),
-        ["Purrdr", "File", "Edit", "View", "Chat", "Window", "Help"]
+        [
+            "Purrdr", "File", "Edit", "View", "Go", "Chat", "Window", "Help"
+        ]
     );
     assert_eq!(items(&mut screen, "Edit"), EDIT);
     assert_eq!(
@@ -91,6 +93,7 @@ fn the_menus_follow_the_language(cx: &mut TestAppContext) {
             "檔案",
             "編輯",
             "顯示方式",
+            "前往",
             "聊天",
             "視窗",
             "輔助說明"

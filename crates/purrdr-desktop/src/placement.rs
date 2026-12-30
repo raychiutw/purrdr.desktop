@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    App, Bounds, DisplayId, Pixels, PlatformDisplay, Window, WindowBounds, point, px, size,
+    App, Bounds, DisplayId, Pixels, PlatformDisplay, Size, Window, WindowBounds, point, px, size,
 };
 use purrdr_desktop_core::{Area, Display, WindowPlacement};
 
@@ -17,6 +17,20 @@ pub fn opening_chat(saved: Option<&WindowPlacement>, others: usize, cx: &App) ->
     let others = u8::try_from(others).unwrap_or(u8::MAX);
     among_displays(
         |displays| WindowPlacement::opening_chat(saved, others, displays),
+        cx,
+    )
+}
+
+pub fn opening_beside(
+    saved: Option<&WindowPlacement>,
+    size: Size<Pixels>,
+    others: usize,
+    cx: &App,
+) -> Opening {
+    let others = u8::try_from(others).unwrap_or(u8::MAX);
+    let size = (size.width.as_f32(), size.height.as_f32());
+    among_displays(
+        |displays| WindowPlacement::opening_beside(saved, size, others, displays),
         cx,
     )
 }

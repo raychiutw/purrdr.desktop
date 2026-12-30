@@ -14,10 +14,10 @@ use gpui_kit::{
     VisualTestContext, Window, point, px, size,
 };
 use purrdr_desktop::{
-    Browser, Clicks, DisplayNeeds, Dock, LoginItem, LoginItemNews, MenuLine, MenuPlace, Notifier,
-    Opening, Permissions, Question, Sounds, System, SystemFiles, SystemPanels, Tray, TrayChoice,
-    TrayEvents, TrayItem, TrayLook, TrayPresence, Withdrawn, start_as, tell_display_needs,
-    use_browser, use_dock, use_system_files, use_system_panels,
+    Answer, Browser, Clicks, DisplayNeeds, Dock, LoginItem, LoginItemNews, MenuLine, MenuPlace,
+    Notifier, Opening, Permissions, Question, Sounds, System, SystemFiles, SystemPanels, Tray,
+    TrayChoice, TrayEvents, TrayItem, TrayLook, TrayPresence, Withdrawn, start_as,
+    tell_display_needs, use_browser, use_dock, use_system_files, use_system_panels,
 };
 use purrdr_desktop_core::{
     Action, Desktop, LoginItemStatus, Notification, NotificationPermission, NotificationTag,
@@ -113,6 +113,44 @@ pub fn strike(screen: &mut Screen, key: &'static str) {
     let mut window = VisualTestContext::from_window(window, screen.cx);
     window.simulate_event(KeyUpEvent { keystroke });
     screen.settle();
+}
+
+pub const LEDGER: &str = "/home/ada/ledger";
+
+pub fn there(name: &str) -> String {
+    format!("{LEDGER}/{name}")
+}
+
+pub fn with_files<'a>(
+    system: System,
+    names: &[&str],
+    cx: &'a mut TestAppContext,
+) -> (Screen<'a>, AnyWindowHandle) {
+    let mut screen = Screen::open_as(system, cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    for name in names {
+        screen
+            .computer
+            .host
+            .managed_files()
+            .has_file(&there(name), name);
+    }
+    let files = open_files(&mut screen);
+    screen.click(files, "allow-files");
+    screen.double_click(files, LEDGER.to_owned());
+    (screen, files)
+}
+
+pub fn open_files(screen: &mut Screen) -> AnyWindowHandle {
+    let known = screen.cx.windows();
+    let main = screen.main;
+    let keys = match screen.system {
+        System::Mac => "shift-cmd-o",
+        System::Windows | System::Linux => "ctrl-shift-o",
+    };
+    screen.press_in(main, keys);
+    screen.opened_since(&known).expect("檔案視窗已開啟")
 }
 
 #[derive(Clone, Default)]
@@ -451,6 +489,7 @@ pub struct Panels(Rc<RefCell<OnScreen>>);
 struct OnScreen {
     menu: Option<(Vec<MenuLine>, MenuPlace, Sender<usize>)>,
     question: Option<(Question, Sender<bool>)>,
+    choice: Option<(Question, String, Sender<Answer>)>,
 }
 
 impl Panels {
@@ -466,6 +505,17 @@ impl Panels {
     pub fn question(&self) -> Option<Question> {
         let shown = self.0.borrow();
         shown.question.as_ref().map(|(asked, _)| asked.clone())
+    }
+
+    pub fn choice(&self) -> Option<(Question, String)> {
+        let shown = self.0.borrow();
+        let asked = shown.choice.as_ref();
+        asked.map(|(asked, other, _)| (asked.clone(), other.clone()))
+    }
+
+    fn choose(&self, wanted: Answer) {
+        let (_, _, answer) = self.0.borrow_mut().choice.take().expect("問題");
+        answer.try_send(wanted).expect("有人在等");
     }
 
     fn pick(&self, wanted: &str) {
@@ -524,6 +574,12 @@ impl SystemPanels for Panels {
     fn ask(&self, question: &Question, _: &Window) -> Receiver<bool> {
         let (told, answer) = bounded(1);
         self.0.borrow_mut().question = Some((question.clone(), told));
+        answer
+    }
+
+    fn ask_among_three(&self, question: &Question, other: &str, _: &Window) -> Receiver<Answer> {
+        let (told, answer) = bounded(1);
+        self.0.borrow_mut().choice = Some((question.clone(), other.to_owned(), told));
         answer
     }
 }
@@ -682,6 +738,46 @@ impl<'a> Screen<'a> {
             .find(|window| *window != self.main)
     }
 
+    pub fn opened_since(&self, known: &[AnyWindowHandle]) -> Option<AnyWindowHandle> {
+        let mut windows = self.cx.windows().into_iter();
+        windows.find(|window| !known.contains(window))
+    }
+
+    pub fn is_open(&self, window: AnyWindowHandle) -> bool {
+        self.cx.windows().contains(&window)
+    }
+
+    pub fn title_of(&mut self, window: AnyWindowHandle) -> Option<String> {
+        VisualTestContext::from_window(window, self.cx).window_title()
+    }
+
+    pub fn double_click(&mut self, window: AnyWindowHandle, id: impl Into<ElementId>) {
+        let id = id.into();
+        self.step(window, |window, cx| {
+            window.double_click(id, cx);
+        });
+    }
+
+    pub fn right_click(&mut self, window: AnyWindowHandle, id: impl Into<ElementId>) {
+        let id = id.into();
+        self.step(window, |window, cx| {
+            window.right_click(id, cx);
+        });
+    }
+
+    pub fn close(&mut self, window: AnyWindowHandle) {
+        let closes = VisualTestContext::from_window(window, self.cx).simulate_close();
+        if closes {
+            self.step(window, |window, _| window.remove_window());
+        }
+        self.settle();
+    }
+
+    pub fn write_in(&mut self, window: AnyWindowHandle, text: &str) {
+        self.cx.simulate_input(window, text);
+        self.settle();
+    }
+
     pub fn step<R>(
         &mut self,
         window: AnyWindowHandle,
@@ -763,6 +859,20 @@ impl<'a> Screen<'a> {
         }
     }
 
+    pub fn answer_among_three(&mut self, window: AnyWindowHandle, wanted: Answer) {
+        if self.system == System::Mac {
+            self.panels.choose(wanted);
+            self.settle();
+        } else {
+            let id = match wanted {
+                Answer::Yes => "ok",
+                Answer::Other => "other",
+                Answer::No => "cancel",
+            };
+            self.click(window, id);
+        }
+    }
+
     pub fn is_asked(&mut self, window: AnyWindowHandle, text: &str) -> bool {
         match self.panels.question() {
             Some(asked) => asked.title == text || asked.told == text,
@@ -824,6 +934,10 @@ impl<'a> Screen<'a> {
 
     pub fn press(&mut self, keys: &str) {
         let window = self.other_window().unwrap_or(self.main);
+        self.press_in(window, keys);
+    }
+
+    pub fn press_in(&mut self, window: AnyWindowHandle, keys: &str) {
         self.step(window, |window, _| window.activate_window());
         self.cx.simulate_keystrokes(window, keys);
         self.settle();
@@ -888,6 +1002,27 @@ impl<'a> Screen<'a> {
     pub fn can_choose(&mut self, wanted: &str) -> bool {
         let (action, enabled) = self.menu_item(wanted).expect("選單項目");
         enabled && self.cx.update(|cx| cx.is_action_available(&*action))
+    }
+
+    pub fn choose_in(&mut self, menu: &str, wanted: &str) {
+        let menus = self.cx.update(|cx| cx.get_menus()).expect("選單列");
+        let items = menus.into_iter().flat_map(|menu| menu.items);
+        let inside = items.filter_map(|item| match item {
+            OwnedMenuItem::Submenu(inside) if inside.name == menu => Some(inside.items),
+            _ => None,
+        });
+        let action = inside.flatten().find_map(|item| match item {
+            OwnedMenuItem::Action {
+                name,
+                action,
+                disabled: false,
+                ..
+            } if name == wanted => Some(action),
+            _ => None,
+        });
+        let action = action.expect("選單項目");
+        self.cx.update(|cx| cx.dispatch_action(&*action));
+        self.settle();
     }
 
     pub fn choose(&mut self, wanted: &str) {

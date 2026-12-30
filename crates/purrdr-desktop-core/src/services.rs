@@ -40,6 +40,7 @@ use crate::secrets::{Asking, SecretStore, SecretStoreFailed, SystemSecretStore};
 use crate::tailscale::{AskedToSignIn, SignInsAsked, SigningIn, TailscaleSignInKey};
 use crate::terminal_session::TerminalNews;
 use crate::this_computer::ThisComputer;
+use crate::transfers::{TransferId, TransferNews};
 use crate::watch::News;
 use crate::{Typed, Viewer};
 
@@ -55,6 +56,7 @@ pub struct Services {
     pub(crate) reach: Reach,
     pub(crate) clock: Clock,
     pub(crate) build: Build,
+    pub(crate) temporary: PathBuf,
     pub(crate) sign_ins: Option<SignInsAsked>,
     pub(crate) cloudflare: Arc<dyn CloudflareDoor>,
     github: Arc<dyn GitHub>,
@@ -126,6 +128,7 @@ impl Services {
             },
             clock: Arc::new(SystemTime::now),
             build: Build::current(),
+            temporary: std::env::temp_dir(),
             sign_ins: None,
             cloudflare: Arc::new(PublicCloudflare),
             github,
@@ -150,6 +153,11 @@ impl Services {
 
     pub fn with_build(mut self, version: &str, installer: &'static str) -> Self {
         self.build = Build::new(version, installer);
+        self
+    }
+
+    pub fn with_temporary_folder(mut self, folder: PathBuf) -> Self {
+        self.temporary = folder;
         self
     }
 
@@ -217,6 +225,8 @@ pub(crate) enum Event {
     FileWentOn(HostPath, u64, FileProgress),
     Page(u64, PageNews),
     LeftBehind(HostId),
+    Transfer(TransferId, TransferNews),
+    StatusBarIsDue(u64),
     RelaySetup(u64, SetupNews),
     RelayTokenKept(u64, Box<ReadyRelay>, Result<(), SecretStoreFailed>),
     RelayTokenDeleted(String, Result<(), SecretStoreFailed>),

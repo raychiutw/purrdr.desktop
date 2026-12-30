@@ -2,31 +2,42 @@ use std::rc::Rc;
 
 use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
 use gpui_kit::{
-    Action, App, KeyBinding, Menu, MenuItem, NoAction, OsAction, SharedString, SystemMenuType,
-    actions,
+    Action, App, Context, KeyBinding, Menu, MenuItem, NoAction, OsAction, SharedString,
+    SystemMenuType, Window, actions,
 };
 use purrdr_desktop_core::{
-    Action as CoreAction, AgentRun, Blocked, ChatKey, ChatWindow, Content, Language, ReviewAct,
-    State, Step, TaskId, Text, TextChange, TextSize, Viewer,
+    Action as CoreAction, AgentRun, Blocked, ChatKey, ChatWindow, Content, FilesWindow, HostId,
+    Language, ReviewAct, ShellAct, State, Step, TaskId, TerminalTextSize, Text, TextChange,
+    TextSize, Viewer,
 };
 
 use crate::agents_view::name;
 use crate::app;
 use crate::arrangement::{Arrangement, ArrangementChoice};
+use crate::files_window::FilesWindowView;
 use crate::parts::Words;
 use crate::system::{System, habits};
+use crate::text_editor_view::TextEditorView;
 use crate::web_pages::{self, SUPPORT};
+use crate::work_windows::{self, WorkWindow};
 
 actions!(
     purrdr,
     [
         AddHost,
+        BiggerTerminalText,
         AttachFiles,
         BringAllToFront,
         CheckForUpdates,
+        ChooseTerminalColors,
         CloseTab,
         CloseWindow,
         CloseWorkspace,
+        CopyFilePath,
+        CopyFiles,
+        DefaultTerminalText,
+        DeleteFiles,
+        DownloadFiles,
         DefaultTextSize,
         Find,
         FindNext,
@@ -35,41 +46,56 @@ actions!(
         ContactSupport,
         ExportLog,
         FullScreen,
+        GoBack,
+        GoForward,
+        GoUp,
         HideOthers,
         HidePurrdr,
         LargerText,
         ListComments,
         MarkUnread,
         Minimize,
+        MoveFiles,
         NewChat,
+        NewFolder,
         NewWorktree,
         NextChange,
         NextChat,
         NextFile,
         NextNeedingYou,
         OpenAbout,
+        OpenFile,
+        OpenFirstFiles,
         OpenHelp,
         OpenHosts,
         OpenInNewWindow,
         OpenSettings,
         PreviousChange,
         PreviousChat,
+        QuickLookFile,
         PreviousFile,
         Quit,
         Reload,
+        RenameFile,
         ReloadChanges,
         RenameTab,
         RenameWorkspace,
         ReportProblem,
+        SaveText,
+        SaveTextAs,
         SearchChats,
+        SearchFiles,
+        SeeAllowedFolders,
         ShowAll,
         ShowLayout,
+        SmallerTerminalText,
         SmallerText,
         ToggleChatPanel,
         ToggleMute,
         TogglePin,
         ToggleSidebar,
         ToggleTerminal,
+        UploadFiles,
         Zoom,
     ]
 );
@@ -120,6 +146,98 @@ impl AgentsToStop {
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = purrdr, no_json)]
 pub struct ShowWindow(pub Viewer);
+
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = purrdr, no_json)]
+pub struct ShowWork(pub WorkWindow);
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct WorkHost {
+    pub id: HostId,
+    pub name: SharedString,
+    pub is_reached: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpenWork {
+    pub which: WorkWindow,
+    pub name: SharedString,
+    pub is_in_front: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FilesNow {
+    pub is_allowed: bool,
+    pub can_go_back: bool,
+    pub can_go_forward: bool,
+    pub can_go_up: bool,
+    pub selected: usize,
+    pub can_download: bool,
+    pub can_change: bool,
+    pub can_upload: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Work {
+    pub hosts: Vec<WorkHost>,
+    pub windows: Vec<OpenWork>,
+    pub files: Option<FilesNow>,
+    pub can_save: Option<bool>,
+    pub terminal_text: Option<TerminalTextSize>,
+}
+
+impl FilesNow {
+    fn of(shown: &FilesWindow) -> Self {
+        Self {
+            is_allowed: shown.is_allowed,
+            can_go_back: shown.is_allowed && shown.can_go_back,
+            can_go_forward: shown.is_allowed && shown.can_go_forward,
+            can_go_up: shown.is_allowed && shown.can_go_up,
+            selected: shown.selected_items().len(),
+            can_download: shown.can_download(),
+            can_change: shown.can_change(),
+            can_upload: shown.can_upload(),
+        }
+    }
+}
+
+impl Work {
+    pub fn of(state: &State, viewer: Option<&Viewer>, in_front: Option<&WorkWindow>) -> Self {
+        let hosts = state.hosts.iter().map(|host| WorkHost {
+            id: host.id.clone(),
+            name: host.name.clone().into(),
+            is_reached: host.is_reached,
+        });
+        let windows = WorkWindow::all(state).into_iter().filter_map(|which| {
+            Some(OpenWork {
+                name: which.name(state)?.into(),
+                is_in_front: in_front == Some(&which),
+                which,
+            })
+        });
+        let files = match in_front {
+            Some(WorkWindow::Files(host)) => state.files_window(host).map(FilesNow::of),
+            _ => None,
+        };
+        let can_save = match in_front {
+            Some(WorkWindow::Editor(id)) => state.editor(*id).map(|editor| editor.can_save()),
+            _ => None,
+        };
+        let shell = match in_front {
+            Some(WorkWindow::Shell(key)) => Some(Viewer::Shell(key.clone())),
+            _ => None,
+        };
+        let view = viewer.or(shell.as_ref()).and_then(|seen| state.view(seen));
+        let sees_terminal = view.is_some_and(|view| view.terminal.is_some());
+        Self {
+            hosts: hosts.collect(),
+            windows: windows.collect(),
+            files,
+            can_save,
+            terminal_text: sees_terminal.then_some(state.terminal_text),
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct OpenWindow {
@@ -203,17 +321,19 @@ enum TopMenu {
     Edit,
     Find,
     View,
+    Go,
     Chat,
     Window,
     Help,
 }
 
 impl TopMenu {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::Purrdr,
         Self::File,
         Self::Edit,
         Self::View,
+        Self::Go,
         Self::Chat,
         Self::Window,
         Self::Help,
@@ -226,6 +346,7 @@ impl TopMenu {
             Self::Edit => Text::EditMenu,
             Self::Find => Text::Find,
             Self::View => Text::ViewMenu,
+            Self::Go => Text::GoMenu,
             Self::Chat => Text::ChatMenu,
             Self::Window => Text::WindowMenu,
             Self::Help => Text::HelpMenu,
@@ -259,6 +380,7 @@ struct Place {
     in_window_chat: Option<(u8, u8)>,
     in_window_help: Option<(u8, u8)>,
     only_on_mac: bool,
+    shown_if: Option<fn(&Now) -> bool>,
     inside: Option<(Text, u8)>,
 }
 
@@ -271,6 +393,7 @@ impl Place {
             in_window_chat: None,
             in_window_help: None,
             only_on_mac: false,
+            shown_if: None,
             inside: None,
         }
     }
@@ -285,6 +408,13 @@ impl Place {
     const fn only_on_mac(self) -> Self {
         Self {
             only_on_mac: true,
+            ..self
+        }
+    }
+
+    const fn shown_if(self, is_shown: fn(&Now) -> bool) -> Self {
+        Self {
+            shown_if: Some(is_shown),
             ..self
         }
     }
@@ -315,6 +445,9 @@ impl Place {
 pub enum InFront {
     Main,
     Chat,
+    Files,
+    Editor,
+    Shell,
     Settings,
     Nothing,
 }
@@ -380,7 +513,7 @@ impl Chats {
         let chat = match (viewer, state.content()) {
             (Viewer::Main, Content::Chat(chat)) => Some(chat),
             (Viewer::Main, _) => None,
-            (Viewer::Window(_), _) => selected,
+            (Viewer::Window(_) | Viewer::Shell(_), _) => selected,
         };
         let view = state.view(viewer);
         let in_terminal = view.is_some_and(|view| view.terminal.is_some());
@@ -506,7 +639,7 @@ pub fn why_workspaces_stay(blocked: Blocked) -> Text {
 pub fn tab_seen_by<'a>(viewer: &Viewer, state: &'a State) -> Option<&'a ChatKey> {
     match viewer {
         Viewer::Main => state.tab_in_front(),
-        Viewer::Window(_) => state.chat_in(viewer).map(|chat| &chat.key),
+        Viewer::Window(_) | Viewer::Shell(_) => state.chat_in(viewer).map(|chat| &chat.key),
     }
 }
 
@@ -534,6 +667,7 @@ pub struct Now {
     pub windows: Vec<OpenWindow>,
     pub can_reload: bool,
     pub can_copy: bool,
+    pub work: Work,
     pub agents: AgentsToStop,
 }
 
@@ -563,6 +697,38 @@ impl Now {
 
     fn sees_chats(&self) -> bool {
         matches!(self.in_front, InFront::Main | InFront::Chat)
+    }
+
+    fn can_fill_screen(&self) -> bool {
+        !matches!(self.in_front, InFront::Settings | InFront::Nothing)
+    }
+
+    fn files(&self) -> FilesNow {
+        self.work.files.unwrap_or_default()
+    }
+
+    fn in_files(&self) -> bool {
+        self.work.files.is_some_and(|files| files.is_allowed)
+    }
+
+    fn in_editor(&self) -> bool {
+        self.work.can_save.is_some()
+    }
+
+    fn sees_terminal(&self) -> bool {
+        self.work.terminal_text.is_some()
+    }
+
+    fn can_step_text(&self, step: Step) -> bool {
+        let size = self.work.terminal_text;
+        size.is_some_and(|size| size.can_step(step))
+    }
+
+    fn on_system(&self, on_mac: Text, off_mac: Text) -> Text {
+        match self.system {
+            System::Mac => on_mac,
+            System::Windows | System::Linux => off_mac,
+        }
     }
 
     fn in_conversation(&self) -> bool {
@@ -606,6 +772,7 @@ enum Does {
     },
     Edit(fn() -> Box<dyn Action>, OsAction),
     Arrange(fn(&Arrangement, Language) -> Vec<ArrangementChoice>),
+    OnHost(fn(&WorkHost, bool) -> Box<dyn Action>),
     Open(TopMenu),
     Services,
     Tell(fn(&Now) -> bool),
@@ -622,6 +789,49 @@ const fn run<A: Action + Default>(run: fn(&mut App)) -> Does {
         },
         run,
     }
+}
+
+fn files_of(host: &WorkHost, is_first: bool) -> Box<dyn Action> {
+    if is_first {
+        Box::new(OpenFirstFiles)
+    } else {
+        Box::new(Arrange(CoreAction::OpenFiles(host.id.clone())))
+    }
+}
+
+fn shell_on(host: &WorkHost, _: bool) -> Box<dyn Action> {
+    let open = CoreAction::OnShell(host.id.clone(), ShellAct::Open);
+    Box::new(Arrange(open))
+}
+
+type FilesDo = fn(&mut FilesWindowView, &mut Window, &mut Context<FilesWindowView>);
+type EditorDo = fn(&mut TextEditorView, &mut Window, &mut Context<TextEditorView>);
+
+fn in_files(cx: &mut App, action: FilesDo) {
+    work_windows::on_files(cx, action);
+}
+
+fn in_editor(cx: &mut App, action: EditorDo) {
+    work_windows::on_editor(cx, action);
+}
+
+fn on_hosts(
+    now: &Now,
+    language: Language,
+    action: fn(&WorkHost, bool) -> Box<dyn Action>,
+) -> impl Iterator<Item = (SharedString, Box<dyn Action>, bool)> {
+    let first = now.work.hosts.iter().position(|host| host.is_reached);
+    let hosts = now.work.hosts.iter().enumerate();
+    hosts.map(move |(place, host)| {
+        let name = if host.is_reached {
+            host.name.clone()
+        } else {
+            Words(language)
+                .about(Text::HostOfflineInMenu, &host.name)
+                .into()
+        };
+        (name, action(host, first == Some(place)), host.is_reached)
+    })
 }
 
 const fn edit<A: Action + Default>(action: OsAction) -> Does {
@@ -650,6 +860,7 @@ impl Command {
         match self.does {
             Does::Run { action, .. } | Does::Edit(action, _) => Some(action()),
             Does::Arrange(_)
+            | Does::OnHost(_)
             | Does::Open(_)
             | Does::Services
             | Does::Tell(_)
@@ -659,6 +870,9 @@ impl Command {
     }
 
     fn is_shown(&self, now: &Now) -> bool {
+        if self.place.shown_if.is_some_and(|is_shown| !is_shown(now)) {
+            return false;
+        }
         match self.does {
             Does::Tell(is_shown) => is_shown(now),
             Does::Arrange(choices) => !choices(&now.arrangement, Language::English).is_empty(),
@@ -672,6 +886,7 @@ impl Command {
             Does::Run { bind, .. } => self.keys.on(system).iter().map(|keys| bind(keys)).collect(),
             Does::Edit(..)
             | Does::Arrange(_)
+            | Does::OnHost(_)
             | Does::Open(_)
             | Does::Services
             | Does::Tell(_)
@@ -691,6 +906,16 @@ impl Command {
     fn opens(&self, language: Language, now: &Now) -> Option<Opens> {
         let choices = match self.does {
             Does::Arrange(choices) => choices,
+            Does::OnHost(action) => {
+                let hosts = on_hosts(now, language, action);
+                let hosts = hosts.map(|(name, action, usable)| WindowMenuItem {
+                    name,
+                    opens: Opens::Action(action),
+                    usable,
+                    starts_group: false,
+                });
+                return Some(Opens::Menu(hosts.collect()));
+            }
             Does::Tell(_) => return Some(Opens::Nothing),
             Does::StopAgents => {
                 let choices = now.agents.choices(language, now.system).into_iter();
@@ -728,7 +953,14 @@ impl Command {
             checked: window.is_in_front,
             disabled: false,
         });
-        windows.collect()
+        let work = now.work.windows.iter().map(|window| MenuItem::Action {
+            name: window.name.clone(),
+            action: Box::new(ShowWork(window.which.clone())),
+            os_action: None,
+            checked: window.is_in_front,
+            disabled: false,
+        });
+        windows.chain(work).collect()
     }
 
     fn window_menu_items(&self, language: Language, now: &Now) -> Vec<WindowMenuItem> {
@@ -750,7 +982,16 @@ impl Command {
             usable: true,
             starts_group: false,
         });
-        windows.collect()
+        let work = now.work.windows.iter().map(|window| WindowMenuItem {
+            name: window.name.clone(),
+            opens: Opens::Choice {
+                action: Box::new(ShowWork(window.which.clone())),
+                is_chosen: window.is_in_front,
+            },
+            usable: true,
+            starts_group: false,
+        });
+        windows.chain(work).collect()
     }
 
     fn menu_item(&self, language: Language, now: &Now) -> MenuItem {
@@ -768,6 +1009,18 @@ impl Command {
                     disabled: false,
                 });
                 let menu = Menu::new(name).items(choices);
+                return MenuItem::submenu(menu.disabled(!(self.can_use)(now)));
+            }
+            Does::OnHost(action) => {
+                let hosts = on_hosts(now, language, action);
+                let hosts = hosts.map(|(name, action, usable)| MenuItem::Action {
+                    name,
+                    action,
+                    os_action: None,
+                    checked: false,
+                    disabled: !usable,
+                });
+                let menu = Menu::new(name).items(hosts);
                 return MenuItem::submenu(menu.disabled(!(self.can_use)(now)));
             }
             Does::StopAgents => {
@@ -867,9 +1120,100 @@ pub static COMMANDS: &[Command] = &[
         does: run::<AddHost>(|cx| cx.defer(app::add_host)),
     },
     Command {
+        name: |now| now.on_system(Text::OpenFilesWindow, Text::OpenFilesWindowOffMac),
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::File, 2).in_window(0, 2),
+        can_use: Now::has_hosts,
+        does: Does::OnHost(files_of),
+    },
+    Command {
+        name: |now| now.on_system(Text::OpenLoginShell, Text::OpenLoginShellOffMac),
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::File, 2).in_window(0, 3),
+        can_use: Now::has_hosts,
+        does: Does::OnHost(shell_on),
+    },
+    Command {
+        name: |_| Text::NewFolder,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::File, 3).shown_if(Now::in_files),
+        can_use: |now| now.files().can_change,
+        does: run::<NewFolder>(|cx| in_files(cx, FilesWindowView::new_folder)),
+    },
+    Command {
+        name: |now| now.on_system(Text::OpenFile, Text::OpenFileOffMac),
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::File, 3).shown_if(Now::in_files),
+        can_use: |now| now.files().selected > 0,
+        does: run::<OpenFile>(|cx| in_files(cx, FilesWindowView::open)),
+    },
+    Command {
+        name: |_| Text::QuickLook,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::File, 3).shown_if(Now::in_files),
+        can_use: |now| now.files().selected == 1,
+        does: run::<QuickLookFile>(|cx| in_files(cx, FilesWindowView::look)),
+    },
+    Command {
+        name: |_| Text::DownloadEllipsis,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::File, 4).shown_if(Now::in_files),
+        can_use: |now| now.files().can_download,
+        does: run::<DownloadFiles>(|cx| in_files(cx, FilesWindowView::download)),
+    },
+    Command {
+        name: |_| Text::UploadEllipsis,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::File, 4).shown_if(Now::in_files),
+        can_use: |now| now.files().can_upload,
+        does: run::<UploadFiles>(|cx| in_files(cx, FilesWindowView::upload)),
+    },
+    Command {
+        name: |_| Text::Rename,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::File, 5).shown_if(Now::in_files),
+        can_use: |now| now.files().can_change && now.files().selected == 1,
+        does: run::<RenameFile>(|cx| in_files(cx, FilesWindowView::rename)),
+    },
+    Command {
+        name: |_| Text::MoveToEllipsis,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::File, 5).shown_if(Now::in_files),
+        can_use: |now| now.files().can_change && now.files().selected > 0,
+        does: run::<MoveFiles>(|cx| in_files(cx, FilesWindowView::move_to)),
+    },
+    Command {
+        name: |now| now.on_system(Text::CopyToEllipsis, Text::CopyToEllipsisOffMac),
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::File, 5).shown_if(Now::in_files),
+        can_use: |now| now.files().can_change && now.files().selected > 0,
+        does: run::<CopyFiles>(|cx| in_files(cx, FilesWindowView::copy_to)),
+    },
+    Command {
+        name: |_| Text::DeleteEllipsis,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::File, 5).shown_if(Now::in_files),
+        can_use: |now| now.files().can_change && now.files().selected > 0,
+        does: run::<DeleteFiles>(|cx| in_files(cx, FilesWindowView::delete)),
+    },
+    Command {
+        name: |_| Text::Save,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::File, 3).shown_if(Now::in_editor),
+        can_use: |now| now.work.can_save == Some(true),
+        does: run::<SaveText>(|cx| in_editor(cx, TextEditorView::save)),
+    },
+    Command {
+        name: |_| Text::SaveTextAsEllipsis,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::File, 3).shown_if(Now::in_editor),
+        can_use: Now::in_editor,
+        does: run::<SaveTextAs>(|cx| in_editor(cx, TextEditorView::save_as)),
+    },
+    Command {
         name: |_| Text::CloseWindow,
         keys: Keys::new(&["cmd-w"], &["ctrl-shift-w", "alt-f4"]),
-        place: Place::new(TopMenu::File, 2),
+        place: Place::new(TopMenu::File, 6),
         can_use: Now::in_a_window,
         does: run::<CloseWindow>(|cx| cx.defer(app::close_in_front)),
     },
@@ -900,6 +1244,13 @@ pub static COMMANDS: &[Command] = &[
         place: Place::new(TopMenu::Edit, 1),
         can_use: |now| now.can_copy,
         does: edit::<Copy>(OsAction::Copy),
+    },
+    Command {
+        name: |now| now.on_system(Text::CopyPath, Text::CopyPathOffMac),
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Edit, 1).shown_if(Now::in_files),
+        can_use: |now| now.files().selected > 0,
+        does: run::<CopyFilePath>(|cx| in_files(cx, FilesWindowView::copy_path)),
     },
     Command {
         name: |_| Text::Paste,
@@ -1007,11 +1358,85 @@ pub static COMMANDS: &[Command] = &[
         does: Does::Arrange(Arrangement::sorts),
     },
     Command {
+        name: |_| Text::BiggerTerminalText,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::View, 3)
+            .shown_if(Now::sees_terminal)
+            .in_window(2, 0),
+        can_use: |now| now.can_step_text(Step::Next),
+        does: run::<BiggerTerminalText>(|cx| {
+            app::apply_later(CoreAction::StepTerminalText(Step::Next), cx);
+        }),
+    },
+    Command {
+        name: |_| Text::SmallerTerminalText,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::View, 3)
+            .shown_if(Now::sees_terminal)
+            .in_window(2, 1),
+        can_use: |now| now.can_step_text(Step::Previous),
+        does: run::<SmallerTerminalText>(|cx| {
+            app::apply_later(CoreAction::StepTerminalText(Step::Previous), cx);
+        }),
+    },
+    Command {
+        name: |_| Text::DefaultTerminalSize,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::View, 3)
+            .shown_if(Now::sees_terminal)
+            .in_window(2, 2),
+        can_use: |now| {
+            now.work
+                .terminal_text
+                .is_some_and(|size| size != TerminalTextSize::default())
+        },
+        does: run::<DefaultTerminalText>(|cx| {
+            app::apply_later(CoreAction::ResetTerminalText, cx);
+        }),
+    },
+    Command {
+        name: |_| Text::TerminalColorsEllipsis,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::View, 4)
+            .shown_if(Now::sees_terminal)
+            .in_window(2, 3),
+        can_use: Now::sees_terminal,
+        does: run::<ChooseTerminalColors>(|cx| cx.defer(app::choose_terminal_colors)),
+    },
+    Command {
         name: |now| now.view.full_screen(),
         keys: Keys::new(&["ctrl-cmd-f"], &["f11"]),
-        place: Place::new(TopMenu::View, 4).in_window(3, 0),
-        can_use: Now::sees_chats,
-        does: run::<FullScreen>(|cx| app::on_front(cx, |_, window, _| window.toggle_fullscreen())),
+        place: Place::new(TopMenu::View, 5).in_window(3, 0),
+        can_use: Now::can_fill_screen,
+        does: run::<FullScreen>(|cx| app::on_front_window(cx, |window| window.toggle_fullscreen())),
+    },
+    Command {
+        name: |_| Text::Back,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Go, 0),
+        can_use: |now| now.files().can_go_back,
+        does: run::<GoBack>(|cx| in_files(cx, FilesWindowView::back)),
+    },
+    Command {
+        name: |_| Text::GoForward,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Go, 0),
+        can_use: |now| now.files().can_go_forward,
+        does: run::<GoForward>(|cx| in_files(cx, FilesWindowView::forward)),
+    },
+    Command {
+        name: |_| Text::UpFolder,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Go, 0),
+        can_use: |now| now.files().can_go_up,
+        does: run::<GoUp>(|cx| in_files(cx, FilesWindowView::up)),
+    },
+    Command {
+        name: |_| Text::AllowedFoldersEllipsis,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Go, 1),
+        can_use: Now::in_files,
+        does: run::<SeeAllowedFolders>(|cx| in_files(cx, FilesWindowView::see_allowed_folders)),
     },
     Command {
         name: |_| Text::NextChat,
@@ -1235,15 +1660,15 @@ pub static COMMANDS: &[Command] = &[
         name: |_| Text::Minimize,
         keys: Keys::new(&["cmd-m"], &[]),
         place: Place::new(TopMenu::Window, 0),
-        can_use: Now::sees_chats,
-        does: run::<Minimize>(|cx| app::on_front(cx, |_, window, _| window.minimize_window())),
+        can_use: Now::can_fill_screen,
+        does: run::<Minimize>(|cx| app::on_front_window(cx, |window| window.minimize_window())),
     },
     Command {
         name: |_| Text::Zoom,
         keys: Keys::NONE,
         place: Place::new(TopMenu::Window, 0).only_on_mac(),
-        can_use: Now::sees_chats,
-        does: run::<Zoom>(|cx| app::on_front(cx, |_, window, _| window.zoom_window())),
+        can_use: Now::can_fill_screen,
+        does: run::<Zoom>(|cx| app::on_front_window(cx, |window| window.zoom_window())),
     },
     Command {
         name: |_| Text::WindowMenu,

@@ -16,6 +16,7 @@ const OURS: [(&str, &[u8]); 3] = [
 icon_assets!(
     MoreIcons,
     [
+        ArrowUpDown,
         Ban,
         BatteryMedium,
         BellOff,
@@ -23,7 +24,12 @@ icon_assets!(
         Contrast,
         Cpu,
         Download,
+        File,
+        FileImage,
+        FilePlay,
+        FolderPlus,
         Gamepad2,
+        Globe,
         Gauge,
         GripVertical,
         HardDrive,
@@ -34,7 +40,9 @@ icon_assets!(
         Monitor,
         Music,
         PcCase,
+        Pencil,
         Power,
+        RotateCw,
         Reply,
         Server,
         Sparkle,
@@ -42,8 +50,10 @@ icon_assets!(
         SquareTerminal,
         Terminal,
         TvMinimal,
+        Upload,
         Volume1,
-        Wifi
+        Wifi,
+        WifiOff
     ]
 );
 
