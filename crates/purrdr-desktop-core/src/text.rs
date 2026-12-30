@@ -3139,6 +3139,122 @@ texts! {
         en: "SSH couldn't sign in without a password, and Purrdr doesn't use passwords. If your key has a passphrase, unlock it with ssh-add, then try again.",
         zh_hant: "SSH 沒有密碼就登入不了，而 Purrdr 不使用密碼。如果金鑰有密語，請用 ssh-add 解鎖，再試一次。",
     }
+    Usage {
+        en: "Usage",
+        zh_hant: "用量",
+    }
+    PlanUsage {
+        en: "Plan Usage",
+        zh_hant: "方案用量",
+    }
+    UsedOrLeft {
+        en: "Show used or left",
+        zh_hant: "顯示已用或剩餘",
+    }
+    UsageUsed {
+        en: "Used",
+        zh_hant: "已用",
+    }
+    UsageLeft {
+        en: "Left",
+        zh_hant: "剩餘",
+    }
+    OnePlanOnce {
+        en: "A plan found on several hosts is shown once.",
+        zh_hant: "同一個方案在多台主機讀到時只算一份。",
+    }
+    ShowFullEmail {
+        en: "Show full email addresses",
+        zh_hant: "顯示完整電子郵件",
+    }
+    EmailIsHidden {
+        en: "Email hidden",
+        zh_hant: "電子郵件已遮住",
+    }
+    ReadAt {
+        en: "Updated {name}",
+        zh_hant: "{name} 讀取",
+    }
+    ReadUsageAgain {
+        en: "Read {name} usage again",
+        zh_hant: "重新讀取 {name} 用量",
+    }
+    ReadingUsage {
+        en: "Reading usage…",
+        zh_hant: "正在讀取用量…",
+    }
+    FiveHours {
+        en: "5 hours",
+        zh_hant: "5 小時",
+    }
+    SevenDays {
+        en: "7 days",
+        zh_hant: "7 天",
+    }
+    OneMonth {
+        en: "1 month",
+        zh_hant: "1 個月",
+    }
+    GeminiModels {
+        en: "Gemini models",
+        zh_hant: "Gemini 模型",
+    }
+    OtherModels {
+        en: "Other models",
+        zh_hant: "其他模型",
+    }
+    ResetsAt {
+        en: "Resets {name}",
+        zh_hant: "{name} 重設",
+    }
+    AlreadyReset {
+        en: "Already reset",
+        zh_hant: "已經重設",
+    }
+    UsageNotUpdated {
+        en: "That didn't update. These are the last numbers.",
+        zh_hant: "剛剛沒有更新成功，顯示的是上一次的結果。",
+    }
+    UsageTurnedOff {
+        en: "The integration is off. These are the last numbers.",
+        zh_hant: "整合已關閉，顯示的是上一次的結果。",
+    }
+    UsageFromLastTime {
+        en: "Showing the usage read {name}.",
+        zh_hant: "顯示 {name} 讀到的用量。",
+    }
+    UsageNotSignedIn {
+        en: "{agent} on {name} isn't signed in with a plan, so there is no plan usage to show.",
+        zh_hant: "{name} 上的 {agent} 沒有用方案登入，所以沒有方案用量可以顯示。",
+    }
+    UsageNeedsIntegration {
+        en: "Turn on {agent} in Agent Integration on {name} to see its usage.",
+        zh_hant: "在 {name} 的 Agent 整合裡打開 {agent}，就能看到用量。",
+    }
+    GoToAgentIntegration {
+        en: "Go to Agent Integration…",
+        zh_hant: "前往 Agent 整合…",
+    }
+    NoUsageNumbers {
+        en: "{name} has no usage numbers for {agent} right now. Use {agent} there, then read again.",
+        zh_hant: "{name} 現在沒有 {agent} 的用量數字。在那裡用過 {agent} 之後再讀取。",
+    }
+    UsageNotRead {
+        en: "{name} couldn't read the usage of {agent}.",
+        zh_hant: "{name} 讀不到 {agent} 的用量。",
+    }
+    UsageNeedsHostUpdate {
+        en: "To see usage, update the host service first.",
+        zh_hant: "要看用量，請先更新主機服務。",
+    }
+    NoUsageYet {
+        en: "No Usage Yet",
+        zh_hant: "還沒有用量",
+    }
+    NoUsageYetNext {
+        en: "After Purrdr connects to a host, it reads the usage of Claude Code and Codex by itself.",
+        zh_hant: "連上主機後，會自動讀取 Claude Code 與 Codex 的用量。",
+    }
     TailscaleSignInNeeded {
         en: "Sign In to Tailscale First",
         zh_hant: "要先登入 Tailscale",

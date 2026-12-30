@@ -4,6 +4,7 @@ use std::time::{Duration, SystemTime};
 
 use purrdr_relay_client::{
     Chat, Connection, Delivery, ForceStopOutcome, NewTab, OutgoingMessage, StopReport,
+    Chat, Connection, Delivery, Error, NewTab, OutgoingMessage, PlanUsage, StopReport,
 };
 use tokio::sync::{mpsc, watch};
 use tokio::time::{sleep, timeout};
@@ -23,6 +24,7 @@ use crate::new_chat::{Looked, Started, ToLook, ToStart};
 use crate::new_devices::{DeviceAnswered, NewDeviceWait, ToAnswerDevice};
 use crate::notes::{NoteHandled, NoteRead, ToHandleNote, ToReadNote};
 use crate::past_sessions::{SessionsRead, ToReadSessions};
+use crate::plan_usage::ToReadUsage;
 use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Clock, Event, Reporter};
 use crate::tab_changes::{TabChanged, ToChangeTab};
@@ -31,7 +33,7 @@ use crate::terminal_session::Attachment;
 use crate::upkeep::{Duty, Tended, ToWait};
 use crate::watch::{Finishing, ToWatch};
 use crate::worktrees::{ProjectSeen, ToCreateWorktree, ToLookAtProject, WorktreeCreated};
-use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services};
+use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services, UsageAgent};
 
 const LONGEST_CHECK: Duration = Duration::from_secs(30);
 const DAY: Duration = Duration::from_hours(24);
@@ -95,6 +97,7 @@ pub(crate) enum Errand {
     AnswerNewDevice(ToAnswerDevice),
     CreateWorktree(ToCreateWorktree),
     LookAtProject(ToLookAtProject),
+    ReadUsage(ToReadUsage),
 }
 
 pub(crate) enum Done {
@@ -117,6 +120,7 @@ pub(crate) enum Done {
     NewDeviceAnswered(DeviceAnswered),
     WorktreeCreated(WorktreeCreated),
     ProjectSeen(ProjectSeen),
+    UsageRead(HostId, UsageAgent, Result<PlanUsage, Error>),
     Discarded,
 }
 
@@ -330,6 +334,13 @@ impl Errand {
                 Done::NewDeviceAnswered(answer.send(&connection).await)
             }
             Self::CreateWorktree(create) => Done::WorktreeCreated(create.run(&connection).await),
+            Self::ReadUsage(ToReadUsage { host, agent, anew }) => {
+                let read = match anew {
+                    true => connection.refresh_plan_usage(&agent.kind()).await,
+                    false => connection.plan_usage(&agent.kind()).await,
+                };
+                Done::UsageRead(host, agent, read)
+            }
             Self::LookAtProject(look) => Done::ProjectSeen(look.run(&connection).await),
             Self::ListFolders(list) => Done::FoldersListed(list.run(&connection).await),
             Self::ReadChoices(read) => Done::ChoicesRead(read.run(&connection).await),

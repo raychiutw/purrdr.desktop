@@ -43,6 +43,7 @@ mod pairing_link;
 mod palette;
 mod pane_layout;
 mod past_sessions;
+mod plan_usage;
 mod request_card;
 mod requests;
 mod runner;
@@ -74,8 +75,8 @@ pub use purrdr_relay_client::{
     ActivationItem, ActivationItemKind, ActivationItemState, ActivationProblem, AgentKind,
     DeviceTransport, HerdrByCommand, HerdrSetupFailure, HerdrSetupPhase, HerdrUpdateFailure,
     HerdrUpdateProgress, HerdrVersions, HostChange, HostServiceStatus, LastConnected, LastUpdate,
-    LaunchEffort, LaunchModel, NewestHerdr, PairedDevice, PaneId, PermissionMode, TerminalSize,
-    UpdateChannel, WorkspaceId,
+    LaunchEffort, LaunchModel, ModelGroup, NewestHerdr, PairedDevice, PaneId, PermissionMode,
+    TerminalSize, UpdateChannel, UsagePeriod, WorkspaceId,
 };
 
 pub use agents_upkeep::{AgentNote, AgentOnHost, AgentsUpkeep};
@@ -133,6 +134,9 @@ pub use pane_layout::{
     LayoutStage, PaneCard, PanePosition, PaneRuns, PaneShare, TabLayout, TerminalTab, Toward,
 };
 pub use past_sessions::{SessionChoice, SessionPicker, SessionsStage};
+pub use plan_usage::{
+    NoUsage, OldUsage, Plan, PlanLimit, UsageAgent, UsageCard, UsageLevel, told_reset,
+};
 pub use request_card::{
     ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,
     LookElsewhere, Note, Problem, QuestionAsked, QuestionsAsked, RequestAct, RequestCard,

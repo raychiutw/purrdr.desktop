@@ -368,7 +368,7 @@ pub fn told_time(at: Timestamp, now: &ZonedDateTime, language: Language) -> Stri
     }
 }
 
-fn weekday(day: Weekday) -> Text {
+pub(crate) fn weekday(day: Weekday) -> Text {
     match day {
         Weekday::Monday => Text::Monday,
         Weekday::Tuesday => Text::Tuesday,

@@ -96,6 +96,12 @@ pub const STATUS_DOT: Pixels = px(8.);
 pub const TROUBLE_MARK: Pixels = px(13.);
 pub const DEVICE_ICON: Pixels = px(18.);
 pub const KIND_COLUMNS: u16 = 2;
+pub const USAGE_COLUMNS: u16 = 2;
+pub const RING: Pixels = px(64.);
+pub const RING_LINE: Pixels = px(6.);
+pub const RING_TEXT: Pixels = px(15.);
+pub const RING_KIND_TEXT: Pixels = px(10.);
+pub const OLD_USAGE: f32 = 0.75;
 
 pub const PAGE_INSET: Pixels = px(24.);
 pub const CARD_INSET: Pixels = px(14.);

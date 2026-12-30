@@ -30,6 +30,7 @@ use crate::notes::{Notes, Wanted};
 use crate::notifications::Notifications;
 use crate::outbox::Outbox;
 use crate::pane_layout::terminal_tabs;
+use crate::plan_usage::PlanUsages;
 use crate::requests::{ChatPlace, Requests};
 use crate::runner::{Done, Errand, Hold, Runner, Work};
 use crate::secrets::SecretStoreFailed;
@@ -64,8 +65,8 @@ use crate::{
     NotificationTag, OutgoingId, PairingFailure, PairingLink, Panes, Place, RequestAct,
     RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step,
     TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey, TerminalSize,
-    TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates, UpkeepAct,
-    VersionCheck, WhyNotChanged, WindowPlacement, WorktreeAct,
+    TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates, UpkeepAct, UsageAgent,
+    UsageCard, VersionCheck, WhyNotChanged, WindowPlacement, WorktreeAct,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -159,6 +160,11 @@ pub enum Action {
     ReloadHost(HostId),
     ReloadHosts,
     Reload(Viewer),
+    SeeUsage(bool),
+    ReadUsageAgain(UsageAgent, HostId),
+    ReloadUsage,
+    ShowUsageLeft(bool),
+    ShowAccountEmail(bool),
     SearchChats(Typed),
     SortChats(ChatSort),
     ShowHost(Option<HostId>),
@@ -227,6 +233,9 @@ pub struct State {
     pub hosts: Vec<Host>,
     pub host_page: Option<HostId>,
     pub host_upkeep: Option<HostUpkeep>,
+    pub plan_usage: Vec<UsageCard>,
+    pub shows_usage_left: bool,
+    pub shows_account_email: bool,
     new_devices: Vec<NewDevice>,
     pub tailscale_sign_in: Option<TailscaleSignIn>,
     pub unfinished_sign_in: Option<HostId>,
@@ -678,6 +687,8 @@ impl State {
             sidebar_width: Some(self.sidebar_width),
             sidebar_hidden: self.sidebar_hidden,
             settings_page: self.settings_page,
+            shows_usage_left: self.shows_usage_left,
+            shows_account_email: self.shows_account_email,
             notifies: self.notifies,
             notifies_silently: self.notifies_silently,
             notifies_with_message: self.notifies_with_message,
@@ -794,6 +805,8 @@ pub struct Desktop {
     new_devices: NewDevices,
     sign_ins: TailscaleSignIns,
     upkeep: Upkeep,
+    plan_usages: PlanUsages,
+    reading: Option<ChatKey>,
     checking: Option<Hold>,
     until_next_check: Option<Hold>,
     looking_at: Option<ChatKey>,
@@ -839,6 +852,9 @@ impl Desktop {
             hosts: settings.hosts.into_iter().map(Host::from).collect(),
             host_page: None,
             host_upkeep: None,
+            plan_usage: Vec::new(),
+            shows_usage_left: settings.shows_usage_left,
+            shows_account_email: settings.shows_account_email,
             new_devices: Vec::new(),
             tailscale_sign_in: None,
             unfinished_sign_in: None,
@@ -935,6 +951,7 @@ impl Desktop {
             testing: Testing::default(),
             new_chats: NewChats::default(),
             upkeep: Upkeep::default(),
+            plan_usages: PlanUsages::default(),
             new_devices: NewDevices::default(),
             sign_ins: TailscaleSignIns::default(),
             reading: settings.open_chat,
@@ -1231,6 +1248,21 @@ impl Desktop {
             Action::ReloadHost(host) => self.reload_host(&host),
             Action::ReloadHosts => self.reload_hosts(),
             Action::Reload(viewer) => self.reload(&viewer),
+            Action::ReloadHost(host) => {
+                self.upkeep.read_again(&host);
+                for work in self.hosts.reload(&host) {
+                    self.runner.start(work);
+                }
+            }
+            Action::SeeUsage(is_seen) => self.plan_usages.see(is_seen),
+            Action::ReadUsageAgain(agent, host) => {
+                self.plan_usages.read_again(agent, &host, &self.state.hosts);
+            }
+            Action::ReloadUsage => self.plan_usages.read_all_again(&self.state.hosts),
+            Action::ShowUsageLeft(shows_left) => self.state.shows_usage_left = shows_left,
+            Action::ShowAccountEmail(shows_email) => {
+                self.state.shows_account_email = shows_email;
+            }
             Action::SearchChats(typed) => self.state.search = typed,
             Action::SortChats(sort) => {
                 self.state.chat_sort = sort;
@@ -1506,6 +1538,7 @@ impl Desktop {
         self.keep_sign_ins();
         self.keep_notifications();
         self.keep_upkeep();
+        self.keep_plan_usage();
     }
 
     fn take_in(&mut self, event: Event) {
@@ -1608,6 +1641,7 @@ impl Desktop {
             Done::Discarded => {}
             Done::NewDeviceAnswered(answered) => self.new_devices.answered(answered),
             Done::Tended(host, tended) => self.tended(&host, tended),
+            Done::UsageRead(host, agent, read) => self.plan_usages.heard(&host, agent, read),
             Done::ProjectSeen(seen) => self.worktrees.seen(seen),
             Done::WorktreeCreated(created) => {
                 if let Some((host, tab)) = self.worktrees.created(created) {
@@ -2049,6 +2083,19 @@ impl Desktop {
         self.upkeep.tended(host, tended);
         if self.upkeep.found_herdr(host) {
             self.hosts.list_if_refused(host);
+        }
+    }
+
+    fn keep_plan_usage(&mut self) {
+        for to_read in self.plan_usages.due(&self.state.hosts) {
+            let host = to_read.host.clone();
+            if let Some(connection) = self.hosts.reached(&host) {
+                let errand = Errand::ReadUsage(to_read);
+                self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+        }
+        if let Ok(now) = Timestamp::try_from(self.runner.now()) {
+            self.state.plan_usage = self.plan_usages.cards(&self.state.hosts, now);
         }
     }
 
