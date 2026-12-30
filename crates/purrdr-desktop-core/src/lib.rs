@@ -42,6 +42,7 @@ mod formulas;
 mod github;
 mod herdr_update;
 mod herdr_upkeep;
+mod hidden_relays;
 mod highlight;
 mod host_book;
 mod host_files;

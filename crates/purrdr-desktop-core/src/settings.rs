@@ -6,6 +6,7 @@ use serde_json::{Map, Value};
 use crate::chats::{ChatKey, ChatSort};
 use crate::connections::{ConnectionKind, ConnectionMethod, Connections};
 use crate::files_windows::SavedFiles;
+use crate::hidden_relays::HiddenRelays;
 use crate::hosts::{Host, HostId, HostServiceId};
 use crate::relays::KeptRelay;
 use crate::traffic::TrafficLog;
@@ -122,8 +123,8 @@ pub(crate) struct Settings {
     pub token_notifications_off: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub relays: Vec<KeptRelay>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub relays_hidden: Vec<String>,
+    #[serde(skip_serializing_if = "HiddenRelays::is_empty")]
+    pub relays_hidden: HiddenRelays,
     pub relay_unsettled: bool,
     pub traffic: TrafficLog,
     pub asked_about_notifications: bool,
@@ -222,7 +223,7 @@ impl Settings {
             told_usage: values.take_each("told_usage"),
             token_notifications_off: values.take("token_notifications_off"),
             relays: values.take_each("relays"),
-            relays_hidden: values.take("relays_hidden"),
+            relays_hidden: HiddenRelays::restored(values.take("relays_hidden")),
             relay_unsettled: values.take("relay_unsettled"),
             traffic: values.take("traffic"),
             asked_about_notifications: values.take("asked_about_notifications"),
