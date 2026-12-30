@@ -510,7 +510,7 @@ impl FilesWindows {
         }
     }
 
-    pub fn from_home(&self, host: &HostId, path: &str) -> String {
+    pub fn told_from_home(&self, host: &HostId, path: &str) -> String {
         let kept = self.kept.iter().find(|kept| kept.host == *host);
         from_home(path, kept.and_then(Kept::home))
     }
@@ -970,7 +970,7 @@ impl FilesWindows {
             if let Some(placing) = open.placing.take_if(is_upload) {
                 let host = kept.host.clone();
                 let items = placing.items.into_iter();
-                let items = items.filter_map(|item| item.to_upload(&placing.into));
+                let items = items.filter_map(|item| item.into_upload(&placing.into));
                 self.transfers.add(&host, items.collect());
             }
         }

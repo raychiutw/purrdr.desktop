@@ -49,7 +49,7 @@ pub struct Work {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Page {
-    Agent(AgentPage),
+    Agent(Box<AgentPage>),
     Workflow(WorkflowPage),
     Output(OutputPage),
 }
@@ -138,7 +138,7 @@ impl Pages {
     pub fn agent(&self) -> Option<&AgentPage> {
         let mut pages = self.0.iter().rev();
         pages.find_map(|page| match page {
-            Page::Agent(agent) => Some(agent),
+            Page::Agent(agent) => Some(agent.as_ref()),
             _ => None,
         })
     }
@@ -167,10 +167,10 @@ impl Pages {
                 conversation: id.clone(),
                 run: handed.work.workflow.clone(),
             }),
-            _ => Page::Agent(AgentPage {
+            _ => Page::Agent(Box::new(AgentPage {
                 work,
                 conversation: Conversation::of(Some(id.of_agent_called_by(call)), None),
-            }),
+            })),
         });
     }
 

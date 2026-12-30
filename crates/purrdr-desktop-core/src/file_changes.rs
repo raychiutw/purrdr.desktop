@@ -342,7 +342,7 @@ impl ToPlace {
         }
     }
 
-    pub fn to_upload(self, folder: &str) -> Option<ToStart> {
+    pub fn into_upload(self, folder: &str) -> Option<ToStart> {
         let Source::Here(from) = self.source else {
             return None;
         };

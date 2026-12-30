@@ -163,7 +163,7 @@ pub(crate) enum Errand {
     ReadFile(ToReadFile),
     ReadUsage(ToReadUsage),
     ReadContext(ToReadContext),
-    ReadHostRelay(HostId, u64),
+    ReadHostRelay(u64),
     ReadRelayQuota(HostId),
 }
 
@@ -203,7 +203,7 @@ pub(crate) enum Done {
     FileRead(FileRead),
     UsageRead(HostId, UsageAgent, Result<PlanUsage, Error>),
     ContextRead(ContextRead),
-    HostRelayRead(HostId, u64, Result<HostRelay, Error>),
+    HostRelayRead(u64, Result<HostRelay, Error>),
     RelayQuotaRead(HostId, Result<HostRelay, Error>),
     Discarded,
 }
@@ -574,9 +574,7 @@ impl Errand {
                 };
                 Done::UsageRead(host, agent, read)
             }
-            Self::ReadHostRelay(host, number) => {
-                Done::HostRelayRead(host, number, connection.relay().await)
-            }
+            Self::ReadHostRelay(number) => Done::HostRelayRead(number, connection.relay().await),
             Self::ReadRelayQuota(host) => Done::RelayQuotaRead(host, connection.relay().await),
             Self::LookAtProject(look) => Done::ProjectSeen(look.run(&connection).await),
             Self::ReadFile(read) => match read.run(&connection, reporter).await {

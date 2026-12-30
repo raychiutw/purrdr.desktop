@@ -2704,7 +2704,7 @@ impl Desktop {
                 self.plan_usages.heard(&host, agent, read);
                 self.tell_of_usage(&host, agent);
             }
-            Done::HostRelayRead(_, number, answer) => {
+            Done::HostRelayRead(number, answer) => {
                 let work = self.relays.host_answered(number, answer, &self.state.hosts);
                 self.runner.start(work);
             }
@@ -3397,7 +3397,7 @@ impl Desktop {
         if let Some((host, number)) = self.relays.host_to_ask() {
             let work = match self.hosts.reached(&host) {
                 Some(connection) => {
-                    let errand = Errand::ReadHostRelay(host.clone(), number);
+                    let errand = Errand::ReadHostRelay(number);
                     self.hosts.run(&host, connection, errand)
                 }
                 None => self.relays.host_is_away(number),
@@ -4640,7 +4640,9 @@ impl Desktop {
         self.state.files_windows = self.files_windows.shown(&self.hosts, language);
         self.state.editors = self.editors.shown(&self.hosts);
         for editor in &mut self.state.editors {
-            editor.folder = self.files_windows.from_home(&editor.host, &editor.folder);
+            editor.folder = self
+                .files_windows
+                .told_from_home(&editor.host, &editor.folder);
         }
     }
 
