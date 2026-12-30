@@ -126,7 +126,8 @@ fn i_choose_when_the_token_sees_several_accounts() {
 
 #[test]
 fn each_failure_says_whether_another_token_is_needed() {
-    let cases: [(fn(&FakeCloudflare), RelayTrouble); 6] = [
+    type Prepare = fn(&FakeCloudflare);
+    let cases: [(Prepare, RelayTrouble); 6] = [
         (
             |it| it.revokes(CLOUDFLARE_TOKEN),
             RelayTrouble::TokenRejected,

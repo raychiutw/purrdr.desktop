@@ -2,7 +2,7 @@ mod support;
 
 use std::path::PathBuf;
 
-use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     AnyWindowHandle, ExternalPaths, FileDropEvent, PlatformInput, TestAppContext,
     VisualTestContext, px, size,
@@ -72,7 +72,7 @@ fn drop_on(screen: &mut Screen, files: AnyWindowHandle, id: String, paths: Vec<P
     let position = screen.find(files, id).bounds().center();
     let entered = FileDropEvent::Entered {
         position,
-        paths: ExternalPaths::new(paths),
+        paths: ExternalPaths(paths.into()),
     };
     for event in [
         entered,
