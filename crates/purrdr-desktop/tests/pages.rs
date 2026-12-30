@@ -1,7 +1,6 @@
 mod support;
 
 use gpui_kit::TestAppContext;
-use gpui_kit::test::TestQueryExt as _;
 use jiff::{SignedDuration, Timestamp};
 use purrdr_desktop::System;
 use purrdr_desktop_testing::{FakeChat, FakeMessage};

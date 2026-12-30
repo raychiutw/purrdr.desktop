@@ -1,6 +1,5 @@
 mod support;
 
-use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{Modifiers, MouseButton, TestAppContext, point, px};
 use purrdr_desktop::System;
 use purrdr_desktop_testing::{FakeChat, FakeMessage};

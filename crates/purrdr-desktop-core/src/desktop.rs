@@ -35,7 +35,7 @@ use crate::notes::{Notes, Wanted};
 use crate::notifications::{Notifications, Subject};
 use crate::opened_links::{Destination, OpenedLinks, host_called};
 use crate::outbox::Outbox;
-use crate::pages::{PageNews, PageRead, ToReadPage};
+use crate::pages::{PageRead, ToReadPage};
 use crate::pane_layout::terminal_tabs;
 use crate::plan_usage::PlanUsages;
 use crate::requests::{ChatPlace, Requests};
