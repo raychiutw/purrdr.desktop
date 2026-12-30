@@ -713,6 +713,9 @@ fn what_i_send_elsewhere_while_changing_methods_waits_for_the_new_list() {
     open(&mut running, "Ledger totals");
     write(&mut running, "Check March");
     running.wait(3);
+    let other = FakeOtherChat::new("nestor", "a2", "Another one");
+    studio.shows_elsewhere([chat("Adding them up", "2099-01-01T01:00:00.000Z"), other]);
+    running.wait(3);
     let key = opened(&running);
     let changes = Action::UseConnection(host(&running), id(&running, OUTSIDE));
     running.desktop.apply(changes);
