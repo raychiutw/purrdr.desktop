@@ -46,6 +46,10 @@ fn the_list_names_the_source_only_when_there_is_more_than_one(cx: &mut TestAppCo
     let main = screen.main;
     assert!(screen.shows(main, LEDGER));
     assert!(screen.shows(main, REFUNDS));
+    screen.press("alt-cmd-f");
+    type_text(&mut screen, "ledger");
+    assert!(screen.has(main, "chat-source"));
+    screen.press("escape");
     screen.computer.host.shows([]);
     screen.settle();
     assert!(screen.shows(main, "Ledger totals, Working, Studio Mac"));

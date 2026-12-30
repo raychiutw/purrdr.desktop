@@ -542,7 +542,9 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                         return HostTrouble::IdentityChanged;
                     }
                     teller.tell(News::GreetedAgain(Greeting::of(connection)));
-                    lost = None;
+                    if lost.take().is_some() {
+                        others = Some(connection.watch_other_chats());
+                    }
                     tells_at = None;
                     if !asks {
                         requests = connection.requests();

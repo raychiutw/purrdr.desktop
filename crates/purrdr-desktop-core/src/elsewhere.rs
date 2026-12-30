@@ -128,6 +128,10 @@ pub(crate) struct OtherChats {
 }
 
 impl OtherChats {
+    pub fn were_listed(&self) -> bool {
+        self.was_listed
+    }
+
     pub fn are_listed(&self) -> bool {
         self.was_listed && !self.has_new_line
     }
@@ -182,15 +186,25 @@ impl OtherChats {
             OtherChat::new(known, abilities, trouble, has_ended)
         });
         now.chats = chats.collect();
-        let kept = before.chats.into_iter().filter(|was| now.is_missing(was));
+        let is_told = |was: &OtherChat| now.chats.iter().any(|chat| chat.known.id == was.known.id);
+        let is_away = |was: &OtherChat| now.trouble(was.known.source.as_str()).is_some();
+        let kept = before.chats.into_iter().filter(|was| {
+            now.is_missing(was) || now.is_listed(was) && is_away(was) && !is_told(was)
+        });
         let kept = kept.map(|was| {
-            let trouble = Some(SourceTrouble::Unknown);
+            let trouble = now.trouble(was.known.source.as_str());
             OtherChat::new(was.known, was.abilities, trouble, was.has_ended)
         });
         let kept: Vec<_> = kept.collect();
         now.chats.extend(kept);
         *self = now;
         self.forget_missing(at);
+    }
+
+    fn is_listed(&self, chat: &OtherChat) -> bool {
+        self.sources
+            .iter()
+            .any(|source| source.id == chat.known.source)
     }
 
     fn is_missing(&self, chat: &OtherChat) -> bool {

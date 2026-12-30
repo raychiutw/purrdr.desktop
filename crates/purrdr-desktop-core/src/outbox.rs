@@ -256,6 +256,7 @@ impl fmt::Debug for Composer {
 pub(crate) struct InLine {
     pub since: Timestamp,
     pub session: Option<Session>,
+    pub to_group: bool,
 }
 
 pub(crate) enum Turn {
@@ -265,9 +266,12 @@ pub(crate) enum Turn {
 }
 
 impl InLine {
-    pub fn turn(self, now: Timestamp, session: Option<Session>) -> Turn {
+    pub fn turn(self, now: Timestamp, session: Option<Session>, to_group: bool) -> Turn {
         if now.duration_since(self.since) >= LONGEST_IN_LINE {
             return Turn::Ends(NotSent::WaitedTooLong);
+        }
+        if to_group && !self.to_group {
+            return Turn::Ends(NotSent::ConversationChanged);
         }
         match (self.session, session) {
             (Some(before), now) if now != Some(before) => Turn::Ends(NotSent::ConversationChanged),
@@ -448,6 +452,7 @@ impl Outbox {
             entry.in_line = Some(InLine {
                 since: unsent.since,
                 session: unsent.session,
+                to_group: unsent.to_group,
             });
             let quote = unsent.quote.as_deref().and_then(Quote::of);
             entry.quoted = quote.zip(unsent.said);
@@ -913,6 +918,7 @@ impl Entry {
             said: quoted.map(|(_, said)| said.clone()),
             since: in_line.since,
             session: in_line.session,
+            to_group: in_line.to_group,
             left,
         })
     }

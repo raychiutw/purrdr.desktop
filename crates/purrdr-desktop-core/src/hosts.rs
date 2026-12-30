@@ -160,6 +160,7 @@ pub struct Host {
     pub(crate) notes_allowed: bool,
     pub(crate) instead: Option<ConnectionId>,
     pub(crate) chats_known: bool,
+    pub(crate) other_chats_known: bool,
     pub(crate) herdr_trouble: Option<HostTrouble>,
     pub(crate) has_other_sources: bool,
 }
@@ -192,6 +193,7 @@ impl Host {
             notes_allowed: false,
             instead: None,
             chats_known: false,
+            other_chats_known: false,
             herdr_trouble: None,
             has_other_sources: false,
         }
