@@ -98,7 +98,7 @@ pub use changes::{
     ShownLine,
 };
 pub use chat_panel::{PANEL_WIDTHS, PanelPlace, PanelSection};
-pub use chat_usage::{ChatContext, ChatPlan, ChatUsage, ContextShare};
+pub use chat_usage::{ChatContext, ChatPlan, ChatUsage, ContextShare, told_tokens};
 pub use chat_view::{ChatView, ChatWindow, ViewAct, Viewer, WindowEnd};
 pub use chats::{Chat, ChatKey, ChatSort, ChatStatus, Step, told_moment, told_time};
 pub use clean::{cut_to, one_line, opens_outside};

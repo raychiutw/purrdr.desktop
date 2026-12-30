@@ -247,3 +247,17 @@ impl ContextBook {
         }
     }
 }
+
+pub fn told_tokens(tokens: u64) -> String {
+    match tokens {
+        0..1_000 => tokens.to_string(),
+        1_000..999_500 => format!("{}K", (tokens + 500) / 1_000),
+        _ => {
+            let tenths = (tokens + 50_000) / 100_000;
+            match tenths % 10 {
+                0 => format!("{}M", tenths / 10),
+                left => format!("{}.{left}M", tenths / 10),
+            }
+        }
+    }
+}

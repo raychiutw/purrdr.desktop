@@ -2,7 +2,7 @@ mod support;
 
 use purrdr_desktop_core::{
     Action, ChatContext, ChatPlan, ChatUsage, NoUsage, OldUsage, UsageAgent, UsageLevel, ViewAct,
-    Viewer,
+    Viewer, told_tokens,
 };
 use purrdr_desktop_testing::{FakeChat, FakePlan};
 use support::Running;
@@ -279,4 +279,19 @@ fn a_terminal_has_no_usage() {
     let mut running = beside_the_panel();
     running.apply(Action::InView(Viewer::Main, ViewAct::ShowTerminal));
     assert!(running.state().chat_usage().is_none());
+}
+
+#[test]
+fn tokens_are_told_in_short() {
+    for (tokens, told) in [
+        (0, "0"),
+        (999, "999"),
+        (1_000, "1K"),
+        (124_499, "124K"),
+        (999_999, "1M"),
+        (1_000_000, "1M"),
+        (1_250_000, "1.3M"),
+    ] {
+        assert_eq!(told_tokens(tokens), told);
+    }
 }

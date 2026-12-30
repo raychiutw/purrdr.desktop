@@ -103,6 +103,66 @@ texts! {
         en: "This tab only has a terminal, so there’s nothing to show here",
         zh_hant: "這個 Tab 只有終端機，這裡沒有可以顯示的內容",
     }
+    UsageAndContext {
+        en: "Usage & Context",
+        zh_hant: "用量與 Context",
+    }
+    ReloadChatUsage {
+        en: "Reload usage",
+        zh_hant: "重新讀取用量",
+    }
+    CountOfTotal {
+        en: "{count} of {total}",
+        zh_hant: "{count}／{total}",
+    }
+    TokensUsed {
+        en: "{count} tokens used",
+        zh_hant: "已用 {count} 個 token",
+    }
+    ReadingContext {
+        en: "Reading context…",
+        zh_hant: "正在讀取 Context…",
+    }
+    NoContextYet {
+        en: "This chat hasn’t reported context yet.",
+        zh_hant: "這個聊天還沒有回報 Context。",
+    }
+    ContextNotRead {
+        en: "Couldn’t read the context of this chat.",
+        zh_hant: "讀不到這個聊天的 Context。",
+    }
+    NoPlanForAgent {
+        en: "Plan usage isn’t available for this agent.",
+        zh_hant: "這個 Agent 沒有方案用量。",
+    }
+    UsageNotAvailableYet {
+        en: "{name} Usage Isn’t Available Yet",
+        zh_hant: "還看不到 {name} 的用量",
+    }
+    UsageFollowsAgentSwitch {
+        en: "Usage follows the agent’s switch, so there’s nothing else to approve. Turn on {name} in Agent Integration and it shows here.",
+        zh_hant: "用量跟著 Agent 的開關，不用另外同意。在 Agent 整合裡打開 {name}，這裡就會顯示。",
+    }
+    TurnOnUsageElsewhere {
+        en: "This computer can only watch {host}. Turn on {name} from a device that can make changes.",
+        zh_hant: "這台電腦在 {host} 只能看。請在可以操作的裝置上打開 {name}。",
+    }
+    CannotReadHostUsage {
+        en: "Can’t Read This Host’s Usage",
+        zh_hant: "讀不到這台主機的用量",
+    }
+    ContextNotAffected {
+        en: "Context isn’t affected.",
+        zh_hant: "Context 不受影響。",
+    }
+    UpdateToSeePlanUsage {
+        en: "Update the Host Service to See Plan Usage",
+        zh_hant: "更新主機服務，才看得到方案用量",
+    }
+    UsageWaitsForHost {
+        en: "Usage is read once {name} is connected.",
+        zh_hant: "連上 {name} 之後就會讀取用量。",
+    }
     Todos {
         en: "Todos",
         zh_hant: "待辦",
