@@ -33,6 +33,7 @@ pub const PANEL_LEAST_UNCOVERED: Pixels = px(48.);
 pub const PANEL_TEXT: Pixels = px(12.);
 pub const PANEL_SECTION_TOP: Pixels = px(9.);
 pub const PANEL_SECTION_BOTTOM: Pixels = px(11.);
+pub const PANEL_RINGS: u16 = 3;
 pub const PANEL_LIST_GAP: Pixels = px(6.);
 pub const PANEL_HEADING_HEIGHT: Pixels = px(24.);
 pub const FILE_ROW_TOP: Pixels = px(5.);

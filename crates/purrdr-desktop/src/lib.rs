@@ -14,6 +14,7 @@ mod backup;
 mod changes_view;
 mod chat_list;
 mod chat_panel_view;
+mod chat_usage_view;
 mod chat_window;
 mod closing;
 mod commands;

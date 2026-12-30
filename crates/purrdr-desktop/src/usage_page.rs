@@ -23,18 +23,14 @@ use crate::parts::{Words, bordered_card, heading, labelled, note, small_note, sw
 use crate::system::habits;
 use crate::{app, layout, theme};
 
-struct Shown<'a> {
+pub struct Shown<'a> {
     state: &'a State,
     words: &'a Words,
     now: ZonedDateTime,
 }
 
 pub fn page(state: &State, words: &Words, cx: &App) -> Div {
-    let shown = Shown {
-        state,
-        words,
-        now: ZonedDateTime::now(),
-    };
+    let shown = Shown::new(state, words);
     let cards = state.plan_usage.iter().enumerate();
     let has_plans = cards
         .clone()
@@ -137,7 +133,15 @@ fn go(host: HostId, part: HostPart, cx: &mut App) {
     app::apply_later(Action::OnHost(host, UpkeepAct::Show(part)), cx);
 }
 
-impl Shown<'_> {
+impl<'a> Shown<'a> {
+    pub fn new(state: &'a State, words: &'a Words) -> Self {
+        Self {
+            state,
+            words,
+            now: ZonedDateTime::now(),
+        }
+    }
+
     fn card(&self, place: usize, card: &UsageCard, cx: &App) -> AnyElement {
         let words = self.words;
         let shown = match card {
@@ -228,7 +232,7 @@ impl Shown<'_> {
         Some(next)
     }
 
-    fn moment(&self, at: Timestamp) -> String {
+    pub fn moment(&self, at: Timestamp) -> String {
         let zoned = at.to_zoned_datetime(self.now.time_zone().clone());
         if zoned.date() == self.now.date() {
             return format!("{:02}:{:02}", zoned.hour(), zoned.minute());
@@ -238,7 +242,10 @@ impl Shown<'_> {
 
     fn plan(&self, place: usize, plan: &Plan, cx: &App) -> Div {
         let limits = plan.limits.iter().enumerate();
-        let limits = limits.map(|(number, limit)| self.limit(place, number, plan, limit, cx));
+        let limits = limits.map(|(number, limit)| {
+            let id = format!("plan-{place}-limit-{number}");
+            self.limit(id, plan.agent, limit, cx)
+        });
         bordered_card(cx)
             .min_w_0()
             .child(
@@ -339,7 +346,7 @@ impl Shown<'_> {
         Some(again.into_any_element())
     }
 
-    fn old(&self, place: usize, plan: &Plan, cx: &App) -> Option<impl IntoElement + use<>> {
+    pub fn old(&self, place: usize, plan: &Plan, cx: &App) -> Option<impl IntoElement + use<>> {
         let words = self.words;
         let read_at = plan.read_at.map(|at| self.moment(at));
         let (icon, color, title, told) = match plan.old.as_ref()? {
@@ -389,20 +396,14 @@ impl Shown<'_> {
         Some(old)
     }
 
-    fn limit(
+    pub fn limit(
         &self,
-        place: usize,
-        number: usize,
-        plan: &Plan,
+        id: String,
+        agent: UsageAgent,
         limit: &PlanLimit,
         cx: &App,
     ) -> impl IntoElement + use<> {
         let words = self.words;
-        let shows_left = self.state.shows_usage_left;
-        let kind = words.get(match shows_left {
-            true => Text::UsageLeft,
-            false => Text::UsageUsed,
-        });
         let period = words.get(match limit.period {
             UsagePeriod::FiveHours => Text::FiveHours,
             UsagePeriod::Week => Text::SevenDays,
@@ -422,24 +423,38 @@ impl Shown<'_> {
             }
             None => None,
         };
-        let share = limit.shown(shows_left);
-        let number_shown = format!("{share}%");
+        let gauge = Gauge {
+            of: Some(agent.name()),
+            models,
+            name: period,
+            share: limit.shown(self.state.shows_usage_left),
+            level: limit.level(),
+            told: reset,
+        };
+        self.gauge(id, gauge, cx)
+    }
+
+    pub fn gauge(&self, id: String, gauge: Gauge, cx: &App) -> impl IntoElement + use<> {
+        let kind = self.words.get(match self.state.shows_usage_left {
+            true => Text::UsageLeft,
+            false => Text::UsageUsed,
+        });
+        let share = format!("{}%", gauge.share);
         let label = [
-            Some(plan.agent.name().to_owned()),
-            models.map(str::to_owned),
-            Some(period.to_owned()),
-            Some(format!("{kind} {number_shown}")),
-            reset.clone(),
+            gauge.of.map(str::to_owned),
+            gauge.models.map(str::to_owned),
+            Some(gauge.name.to_owned()),
+            Some(format!("{kind} {share}")),
+            gauge.told.clone(),
         ];
         let label: Vec<_> = label.into_iter().flatten().collect();
         let quiet = cx.theme().muted_foreground;
-        let color = match limit.level() {
+        let color = match gauge.level {
             UsageLevel::Fine => theme::color(Token::AccentText, cx),
             UsageLevel::High => theme::color(Token::StatusNeedsYou, cx),
             UsageLevel::VeryHigh => cx.theme().danger,
         };
-        let warns = limit.level() > UsageLevel::Fine;
-        let id = format!("plan-{place}-limit-{number}");
+        let warns = gauge.level > UsageLevel::Fine;
         labelled(id, Role::Label, label.join(", ").into())
             .flex()
             .flex_col()
@@ -447,14 +462,14 @@ impl Shown<'_> {
             .min_w_0()
             .gap(layout::TIGHT_GAP)
             .child(
-                ring(share, color, cx).child(
+                ring(gauge.share, color, cx).child(
                     v_flex()
                         .items_center()
                         .child(
                             div()
                                 .text_size(layout::RING_TEXT)
                                 .font_weight(FontWeight::BOLD)
-                                .child(number_shown),
+                                .child(share),
                         )
                         .child(
                             div()
@@ -472,11 +487,20 @@ impl Shown<'_> {
                             .size(layout::TROUBLE_MARK)
                             .text_color(color)
                     }))
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(period)),
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(gauge.name)),
             )
-            .children(models.map(|models| small(models.to_owned(), quiet)))
-            .children(reset.map(|reset| small(reset, quiet)))
+            .children(gauge.models.map(|models| small(models.to_owned(), quiet)))
+            .children(gauge.told.map(|told| small(told, quiet)))
     }
+}
+
+pub struct Gauge {
+    pub of: Option<&'static str>,
+    pub models: Option<&'static str>,
+    pub name: &'static str,
+    pub share: u8,
+    pub level: UsageLevel,
+    pub told: Option<String>,
 }
 
 fn small(text: String, color: Hsla) -> Div {

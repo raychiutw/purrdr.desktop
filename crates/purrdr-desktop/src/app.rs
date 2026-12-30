@@ -920,9 +920,17 @@ pub fn show_host_page(host: HostId, cx: &mut App) {
 }
 
 pub fn show_host_service(host: HostId, cx: &mut App) {
-    cx.defer(|cx| {
+    show_host_part(host, HostPart::HostService, cx);
+}
+
+pub fn show_agent_integration(host: HostId, cx: &mut App) {
+    show_host_part(host, HostPart::Agents, cx);
+}
+
+fn show_host_part(host: HostId, part: HostPart, cx: &mut App) {
+    cx.defer(move |cx| {
         apply(Action::ShowHostPage(host.clone()), cx);
-        let show = UpkeepAct::Show(HostPart::HostService);
+        let show = UpkeepAct::Show(part);
         apply(Action::OnHost(host, show), cx);
         open_settings(cx);
     });

@@ -17,7 +17,7 @@ use crate::controls::tool_group;
 use crate::keys::HidePanel;
 use crate::parts::{Words, heading, note, small_note, title_bar_button};
 use crate::system::habits;
-use crate::{app, layout, theme};
+use crate::{app, chat_usage_view, layout, theme};
 
 pub const OVER: &str = "ChatPanelOver";
 const BESIDE: &str = "ChatPanel";
@@ -73,7 +73,7 @@ impl ChatPanelView {
                 (!state.background().is_empty()).then_some(agents)
             }
             PanelSection::Todos => todos(state.todos(), words, cx),
-            PanelSection::Usage => None,
+            PanelSection::Usage => chat_usage_view::shown(state, words, cx),
         });
         let sections = sections.enumerate().map(|(place, section)| {
             div()
