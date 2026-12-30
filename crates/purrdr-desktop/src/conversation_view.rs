@@ -475,7 +475,7 @@ fn mode_not_applied(state: &State, words: &Words, cx: &App) -> Option<Div> {
     let title = words.about(Text::ModeNotApplied, words.get(name));
     let color = theme::color(Token::StatusNeedsYou, cx);
     let (icon, told) = (IconName::TriangleAlert, words.get(Text::ModeNotAppliedTold));
-    Some(explained(icon, color, &title, told, None, words, cx))
+    Some(explained(icon, color, &title, told, None, cx))
 }
 
 fn count(rows: &[Arc<Row>], outgoing: &[Outgoing]) -> usize {

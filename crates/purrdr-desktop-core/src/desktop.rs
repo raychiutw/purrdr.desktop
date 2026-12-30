@@ -560,7 +560,7 @@ pub struct TabTerminal {
     pub host: HostId,
     pub host_name: String,
     pub workspace: FolderName,
-    pub(crate) pane: PaneId,
+    pub pane: PaneId,
 }
 
 impl fmt::Debug for TabTerminal {

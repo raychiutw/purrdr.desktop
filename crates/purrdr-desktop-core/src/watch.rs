@@ -434,6 +434,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
             Some(asked) = desk.asked.recv() => match asked {
                 ToRead::ListAgain => {
                     chats = connection.watch_chats();
+                    workspaces = Some(connection.watch_workspaces());
                     listing = true;
                     lists_again = true;
                 }

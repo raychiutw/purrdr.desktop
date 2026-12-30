@@ -208,10 +208,12 @@ impl Outbox {
     }
 
     pub fn add_to_draft(&mut self, text: &str) {
-        self.draft = match (&*self.draft, text) {
-            (_, "") => return,
-            ("", text) => text.into(),
-            (draft, text) => format!("{draft}\n\n{text}").into(),
+        if text.trim().is_empty() {
+            return;
+        }
+        self.draft = match &*self.draft {
+            "" => text.into(),
+            draft => format!("{draft}\n\n{text}").into(),
         };
     }
 

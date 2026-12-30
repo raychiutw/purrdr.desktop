@@ -76,6 +76,27 @@ fn a_host_that_says_it_is_another_one_is_let_go_and_never_recorded() {
 }
 
 #[test]
+fn a_host_that_said_it_is_another_one_can_be_tried_again() {
+    for try_again in [Action::TryHostAgain, Action::ReloadHost] {
+        let mut running = with_this_computer();
+        let host = running.computer.host.clone();
+        host.identifies_as("another");
+        host.goes_offline();
+        running.wait(5);
+        host.comes_back();
+        running.finish_retries();
+        let another = HostStatus::Troubled(HostTrouble::IdentityChanged);
+        assert_eq!(running.status(), another);
+        host.identifies_as("studio");
+        let id = running.state().hosts[0].id.clone();
+        running.apply(try_again(id));
+        running.settle();
+        assert_eq!(running.status(), HostStatus::Connected);
+        assert_eq!(running.state().hosts[0].reloading, None);
+    }
+}
+
+#[test]
 fn whether_this_computer_can_be_added_is_looked_up_when_the_guide_opens() {
     for (state, shown) in [
         (

@@ -497,7 +497,6 @@ pub fn explained(
     title: &str,
     told: &str,
     next: Option<Button>,
-    words: &Words,
     cx: &App,
 ) -> Div {
     let icon = icon.into().flex_none().mt(layout::TIGHT_GAP);

@@ -77,6 +77,7 @@ struct Watched {
 
 struct Watching {
     generation: u64,
+    is_paused: bool,
     _stops_when_dropped: Hold,
     asks: UnboundedSender<ToRead>,
     read_only: bool,
@@ -301,6 +302,7 @@ impl Hosts {
         }
         watching.link = Link::Waiting(watching.link.status().waiting());
         watching.hang_up();
+        watching.is_paused = true;
         Room::Paused
     }
 
@@ -795,6 +797,7 @@ impl Hosts {
         let work = Work::Watch(to_watch, hold.held());
         let watching = Watching {
             generation: self.generation,
+            is_paused: false,
             _stops_when_dropped: hold,
             asks,
             read_only: false,
@@ -939,7 +942,7 @@ impl Kept {
 
     fn is_paused(&self) -> bool {
         let watching = self.watching();
-        watching.is_some_and(|watching| watching.generation == 0)
+        watching.is_some_and(|watching| watching.is_paused)
     }
 
     fn watching(&self) -> Option<&Watching> {

@@ -1,7 +1,6 @@
 mod support;
 
 use gpui_kit::TestAppContext;
-use gpui_kit::test::TestQueryExt as _;
 use purrdr_desktop::System;
 use purrdr_desktop_testing::{FakeChat, FakeHost, FakeSession, claude_offers, herdr_error};
 use support::{Screen, add_host, type_text};

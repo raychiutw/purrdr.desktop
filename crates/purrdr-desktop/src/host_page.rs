@@ -387,7 +387,7 @@ fn hindrance(host: &Host, words: &Words, cx: &App) -> Option<Div> {
         return host.read_only.then(|| {
             let title = words.get(Text::ReadOnlyDevice);
             let why = words.get(Text::WhyReadOnly);
-            explained(MoreIcons::Lock, quiet, title, why, None, words, cx)
+            explained(MoreIcons::Lock, quiet, title, why, None, cx)
         });
     }
     let needing = SECTIONS.iter().filter_map(|section| section.needs_host);
@@ -396,7 +396,7 @@ fn hindrance(host: &Host, words: &Words, cx: &App) -> Option<Div> {
     let what_works = what_works_without_the_host(&needing, words.0);
     let failed_before = host.trouble_of(&host.method_in_use().id).is_some();
     (failed_before || told.troubled && told.hint.is_some())
-        .then(|| explained(IconName::Info, quiet, title, &what_works, None, words, cx))
+        .then(|| explained(IconName::Info, quiet, title, &what_works, None, cx))
 }
 
 impl Render for HostPage {

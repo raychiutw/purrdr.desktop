@@ -267,6 +267,22 @@ fn herdr_that_stopped_is_told() {
 }
 
 #[test]
+fn reloading_the_host_reads_the_layout_again_too() {
+    let mut running = showing();
+    let host = running.computer.host.clone();
+    host.herdr(Herdr::NotRunning);
+    running.settle();
+    running.finish_retries();
+    running.finish_retries();
+    assert!(matches!(layout(&running).stage, LayoutStage::Unreadable));
+    host.herdr(Herdr::Running);
+    let studio = running.state().hosts[0].id.clone();
+    running.apply(Action::ReloadHost(studio));
+    running.settle();
+    assert_eq!(layout(&running).panes().len(), 3);
+}
+
+#[test]
 fn a_tab_that_was_closed_leaves_its_layout() {
     let mut running = showing();
     running

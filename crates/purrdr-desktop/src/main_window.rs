@@ -12,8 +12,8 @@ use gpui_kit::{
     WindowVisibility, div, px,
 };
 use purrdr_desktop_core::{
-    Action, ChatKey, ChatStatus, Columns, Content, Desktop, PaneId, Panes, SIDEBAR_WIDTHS, State,
-    Text, Token, VersionCheck,
+    Action, ChatKey, ChatStatus, Columns, Content, Desktop, HostId, PaneId, Panes, SIDEBAR_WIDTHS,
+    State, Text, Token, VersionCheck,
 };
 
 use crate::add_host::AddHost;
@@ -54,7 +54,7 @@ pub struct MainWindow {
     _worktree: Entity<WorktreeView>,
     terminal: Entity<TerminalView>,
     in_terminal: bool,
-    terminal_of: Option<PaneId>,
+    terminal_of: Option<(HostId, PaneId)>,
     chat: Option<ChatKey>,
     version_check: VersionCheck,
 }
@@ -197,7 +197,7 @@ impl MainWindow {
             }
         }
         let terminal_of = match desktop.read(cx).state().content() {
-            Content::Terminal(shown) => Some(shown.pane.clone()),
+            Content::Terminal(shown) => Some((shown.host.clone(), shown.pane.clone())),
             _ => None,
         };
         let was_of = std::mem::replace(&mut self.terminal_of, terminal_of.clone());
