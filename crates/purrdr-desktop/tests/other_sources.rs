@@ -1,6 +1,7 @@
 mod support;
 
 use gpui_kit::TestAppContext;
+use purrdr_desktop::MenuLine;
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{
     FakeChat, FakeMessage, FakeOtherChat, FakeSource, Herdr, approval, asked_elsewhere,
@@ -29,6 +30,16 @@ fn shows_two_sources(mut screen: Screen<'_>) -> Screen<'_> {
     screen
 }
 
+fn menu_names(screen: &Screen) -> Vec<String> {
+    let lines = screen.panels.menu().expect("系統選單").into_iter();
+    lines
+        .filter_map(|line| match line {
+            MenuLine::Choice { name, .. } => Some(name),
+            _ => None,
+        })
+        .collect()
+}
+
 #[gpui_kit::test]
 fn the_list_names_the_source_only_when_there_is_more_than_one(cx: &mut TestAppContext) {
     let mut screen = with_two_sources(cx);
@@ -54,8 +65,11 @@ fn the_keyboard_opens_a_chat_that_only_shows_what_it_can_do(cx: &mut TestAppCont
     assert!(!screen.has(main, "show-terminal"));
     assert!(!screen.has(main, "send"));
     screen.right_click_label(main, LEDGER);
-    assert!(screen.shows(main, "Pin"));
-    assert!(!screen.shows(main, "Close Tab…"));
+    let elsewhere = menu_names(&screen);
+    assert!(elsewhere.contains(&"Pin".to_owned()));
+    assert!(!elsewhere.contains(&"Close Tab…".to_owned()));
+    screen.right_click_label(main, REFUNDS);
+    assert!(menu_names(&screen).contains(&"Close Tab…".to_owned()));
 }
 
 #[gpui_kit::test]
