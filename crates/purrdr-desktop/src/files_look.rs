@@ -988,7 +988,7 @@ fn banners(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
     let offline = (has_old && !shown.is_reached).then(|| {
         banner(
             Icon::new(MoreIcons::WifiOff).text_color(quiet),
-            words.about(Text::NameOffline, &shown.host_name),
+            words.about(Text::NamedHostIsOffline, &shown.host_name),
             Some(words.get(Text::ReloadsWhenBack).to_owned()),
             Vec::new(),
             cx,
@@ -1076,7 +1076,7 @@ fn why_empty(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Option<D
             });
         return Some(instead(
             Icon::new(MoreIcons::WifiOff),
-            words.about(Text::NameOffline, &shown.host_name),
+            words.about(Text::NamedHostIsOffline, &shown.host_name),
             Some(words.get(Text::ReloadsWhenBack).to_owned()),
             Some(again),
             cx,

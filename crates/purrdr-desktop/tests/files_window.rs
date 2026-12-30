@@ -360,7 +360,7 @@ fn what_cannot_be_shown_is_explained(cx: &mut TestAppContext) {
     screen.settle();
     assert_eq!(
         banner(&mut screen, files),
-        "Studio Mac is offline This folder reloads when you reconnect."
+        "Studio Mac Is Offline This folder reloads when you reconnect."
     );
     assert!(has_row(&mut screen, files, "README.md"));
 }
@@ -491,7 +491,7 @@ fn what_was_not_deleted_is_listed(cx: &mut TestAppContext) {
     assert_eq!(host.managed_files().names_in(LEDGER), ["b.txt"]);
     assert!(screen.shows(files, "“b.txt” Wasn't Deleted"));
     host.managed_files().accepts(&there("b.txt"));
-    screen.press_in(files, "enter");
+    screen.click(files, "close-outcome");
     assert!(!screen.shows(files, "“b.txt” Wasn't Deleted"));
     assert_eq!(host.managed_files().names_in(LEDGER), ["b.txt"]);
 
@@ -501,7 +501,7 @@ fn what_was_not_deleted_is_listed(cx: &mut TestAppContext) {
     screen.press_in(files, "cmd-backspace");
     screen.answer(files, true);
     host.managed_files().accepts(&there("b.txt"));
-    screen.click(files, "try-files-again");
+    screen.press_in(files, "enter");
     assert!(host.managed_files().names_in(LEDGER).is_empty());
 }
 
@@ -599,6 +599,8 @@ fn a_download_goes_where_it_was_told_and_can_be_cancelled(cx: &mut TestAppContex
         Some(vec![chosen])
     });
     screen.settle();
+    let transfers = screen.find(files, "transfers");
+    assert_eq!(transfers.label(), Some("Transferring 1 item"));
     screen.click(files, "transfers");
     assert!(screen.has(files, ("cancel-transfer", 0_usize)));
     screen.click(files, ("cancel-transfer", 0_usize));
