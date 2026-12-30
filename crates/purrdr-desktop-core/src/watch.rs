@@ -304,7 +304,7 @@ impl WayIn {
         let moved = self.take_place(&old, &new).await;
         let left_over = if moved.is_ok() { old } else { new.clone() };
         let _ = tell.send(moved.map(|()| new));
-        if self.reach.revoke(&left_over).await {
+        if self.reach.revoke(&left_over, Some(&self.key.host)).await {
             let host = self.key.host.clone();
             self.reporter.report(Event::LeftBehind(host));
         }

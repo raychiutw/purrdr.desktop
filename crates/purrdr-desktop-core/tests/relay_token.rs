@@ -1,26 +1,26 @@
 mod support;
 
 use std::sync::atomic::Ordering;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use jiff::Timestamp;
 use purrdr_desktop_core::{
     Action, RelayAct, RelayPage, RelaySetupStage, RelayTrouble, SettingsPage, TokenNotice, Typed,
 };
 use purrdr_desktop_testing::{CLOUDFLARE_TOKEN, FakeCloudflare, PERSONAL, Timers};
-use support::Running;
+use support::{Running, noon, opened_at_noon};
 
 const DAY: u64 = 24 * 60 * 60;
 const NEW_TOKEN: &str = "cf-new-token";
 const TITLE: &str = "Your Cloudflare Token Is Expiring";
 
 fn in_days(days: u64) -> String {
-    let at = SystemTime::now() + Duration::from_secs(days * DAY);
+    let at = noon() + Duration::from_secs(days * DAY);
     Timestamp::try_from(at).expect("時間").to_string()
 }
 
 fn with_token(expires_at: Option<&str>) -> Running {
-    let mut running = Running::new();
+    let mut running = Running::on(opened_at_noon());
     running.apply(Action::TurnNotifications(true));
     cloudflare(&running).gives(CLOUDFLARE_TOKEN, expires_at);
     running.apply(Action::OnRelay(RelayAct::SetUp));

@@ -9492,8 +9492,8 @@ texts! {
         zh_hant: "已拷貝，2 分鐘後會從剪貼簿清掉。",
     }
     RelayAfterSetup {
-        en: "When it's set, {name} connects to the relay by itself.",
-        zh_hant: "設定好後，{name} 會自己接上中繼。",
+        en: "When it's set, Purrdr adds the relay to this host by itself.",
+        zh_hant: "設定好後，Purrdr 會自己替這台主機加上中繼。",
     }
     WaitingForHostRelay {
         en: "Waiting for {name} to finish…",
@@ -9502,6 +9502,26 @@ texts! {
     HostRelayReady {
         en: "{name} can now connect through the relay.",
         zh_hant: "{name} 已經可以用中繼連線。",
+    }
+    RelayAddedLast {
+        en: "It's last in the list of connections. You can change the order on the host page.",
+        zh_hant: "加在連線方式的最後一個，可以在主機頁改順序。",
+    }
+    RelayNotAdded {
+        en: "Couldn't Add the Relay to {name}",
+        zh_hant: "沒有替 {name} 加上中繼",
+    }
+    RelayNotAddedNext {
+        en: "The host is on the relay, but Purrdr couldn't save how to connect through it.",
+        zh_hant: "主機已經接到中繼，但 Purrdr 還沒有存好用中繼連線的方式。",
+    }
+    RelayNeedsDirect {
+        en: "Purrdr is connected to this host through a relay. Switch to HTTPS or SSH on the host page, then check again.",
+        zh_hant: "現在是經中繼連到這台主機。請先在主機頁改用 HTTPS 或 SSH，再重新檢查。",
+    }
+    OldRelayMayHaveStopped {
+        en: "The host is on the relay, but Purrdr couldn't save the new way in. The relay connection it had may not work until you check again.",
+        zh_hant: "主機已經接到中繼，但 Purrdr 還沒有存好新的登入資料。原本的中繼連線可能不能用了，請重新檢查。",
     }
     AskToLeaveCode {
         en: "Leave This Screen?",

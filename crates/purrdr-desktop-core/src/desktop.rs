@@ -35,6 +35,7 @@ use crate::editing::{Edited, Editing};
 use crate::elsewhere::OtherChats;
 use crate::files_windows::FilesWindows;
 use crate::force_quit::Now;
+use crate::hidden_relays::HiddenRelays;
 use crate::host_book::{Heard, Hosts, Line, NotKept};
 use crate::host_files::HostFiles;
 use crate::host_setup::ToRemoveService;
@@ -51,16 +52,17 @@ use crate::outbox::{InLine, Outbox, Turn};
 use crate::pages::{PageRead, ToReadPage};
 use crate::pane_layout::terminal_tabs;
 use crate::plan_usage::PlanUsages;
+use crate::relay_access::{RelayJoined, ToJoinRelay};
 use crate::relay_quota::RelayQuotas;
 use crate::relay_upkeep::RelayTended;
-use crate::relays::{KeptRelay, Relays};
+use crate::relays::{Joined, KeptRelay, Relays};
 use crate::requests::{ChatPlace, Requests};
 use crate::review::Reviews;
 use crate::runner::{Done, Errand, Hold, Runner, Work};
 use crate::secret_check::{Held, ToCheck, secrets_in};
 use crate::secrets::SecretStoreFailed;
 use crate::service_upkeep::Interrupted;
-use crate::services::{Event, Reporter, StillOnHost};
+use crate::services::{Event, Removing, Reporter, StillOnHost};
 use crate::settings::{SavedHost, SavedWindow, Settings};
 use crate::settings_file::{self, Keeper, Opened};
 use crate::shells::Shells;
@@ -86,17 +88,17 @@ use crate::{
     FileAct, FileToOpen, FilesAct, FilesWindow, FolderName, Host, HostFile, HostIcon, HostId,
     HostPart, HostPath, HostShells, HostStatus, HostUpkeep, Language, LanguageChoice, LeftOnHost,
     LinkNotice, LogExport, LoginItemStatus, LookElsewhere, NetworkTraffic, NewChat, NewChatAct,
-    NewDevice, NewDeviceKey, NewVersion, NewWorktree, NotSent, NoteAct, NoteNumber, Notification,
-    NotificationKind, NotificationPermission, NotificationTag, OfflineContent, OpenDiff, Outgoing,
-    OutgoingId, OutgoingStatus, OutputShown, Page, PageAct, PairingFailure, PairingLink,
-    PanelPlace, PanelSection, Panes, QuotaToUse, ReadyFile, RelayAct, RelayFarewell, RelayPage,
-    RelayQuota, RelayService, Reloading, RequestAct, RequestCard, RequestKey, RequestNotice,
-    Review, ReviewAct, ReviewBlocked, Runs, SecretFinding, Services, SettingsPage, SettingsTrouble,
-    ShellAct, ShellKey, ShellQuestion, ShellWindow, SlashAct, SourceTrouble, Step, TabAct,
-    TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey, TerminalColors, TerminalStatus,
-    TerminalTab, TerminalTextSize, Text, TextChange, TextEditor, TextSize, ThisComputer, ToAttach,
-    TrafficAct, Typed, Update, Updates, UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct,
-    Viewer, Wanted, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
+    NewDevice, NewDeviceKey, NewVersion, NewWorktree, NotOnRelay, NotSent, NoteAct, NoteNumber,
+    Notification, NotificationKind, NotificationPermission, NotificationTag, OfflineContent,
+    OpenDiff, Outgoing, OutgoingId, OutgoingStatus, OutputShown, Page, PageAct, PairingFailure,
+    PairingLink, PanelPlace, PanelSection, Panes, QuotaToUse, ReadyFile, RelayAct, RelayFarewell,
+    RelayPage, RelayQuota, RelayService, Reloading, RequestAct, RequestCard, RequestKey,
+    RequestNotice, Review, ReviewAct, ReviewBlocked, Runs, SecretFinding, Services, SettingsPage,
+    SettingsTrouble, ShellAct, ShellKey, ShellQuestion, ShellWindow, SlashAct, SourceTrouble, Step,
+    TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey, TerminalColors,
+    TerminalStatus, TerminalTab, TerminalTextSize, Text, TextChange, TextEditor, TextSize,
+    ThisComputer, ToAttach, TrafficAct, Typed, Update, Updates, UpkeepAct, UsageAgent, UsageCard,
+    VersionCheck, ViewAct, Viewer, Wanted, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
 };
 
 const DIAGNOSTICS_FOLDER: &str = "diagnostics";
@@ -348,7 +350,7 @@ pub struct State {
     pub relay_page: Option<RelayPage>,
     pub relay_farewell: Option<RelayFarewell>,
     kept_relays: Vec<KeptRelay>,
-    hidden_relays: Vec<String>,
+    hidden_relays: HiddenRelays,
     relay_is_unsettled: bool,
     pub plan_usage: Vec<UsageCard>,
     chat_usage: Option<ChatUsage>,
@@ -2647,6 +2649,7 @@ impl Desktop {
             Event::RelayTokenGone(account) => self.relays.token_is_gone(&account),
             Event::RelayLookedAt(address, version) => self.relays.looked_at(&address, version),
             Event::RelayFound(key, relay) => self.hosts.note_relay(&key, relay),
+            Event::RelayNotRead(key) => self.relays.look_for_again(&key),
             Event::RelaysAreDue => self.relays.is_due(),
             Event::Metered(host, meter) => {
                 if let Some(today) = self.today() {
@@ -2659,6 +2662,7 @@ impl Desktop {
                 self.keeper
                     .catch_up(self.state.settings(&self.hosts, &self.files_windows));
             }
+            Event::RelayJoined(number, host, joined) => self.relay_joined(number, &host, joined),
             Event::WaitedForRelayOnHost(number) => {
                 if let Some(now) = self.now() {
                     self.relays.waited_for_host(number, now);
@@ -3377,6 +3381,38 @@ impl Desktop {
         }
     }
 
+    fn relay_joined(&mut self, number: u64, host: &HostId, joined: RelayJoined) {
+        let outcome = match joined {
+            RelayJoined::Added(key, method, kept) => {
+                if self.relays.is_on_host(number) && self.add_method(&key, method) {
+                    let _ = kept.send(());
+                }
+                return;
+            }
+            RelayJoined::Ready { key, relay, is_new } => match self.hosts.sign_in_again(&key) {
+                Ok(work) => {
+                    self.runner.start(work);
+                    let is_there = self.relays.lets_use(number, &relay);
+                    self.hosts.note_relay(&key, relay);
+                    match is_there {
+                        true => Joined::OnRelay { is_new },
+                        false => Joined::OnAnother,
+                    }
+                }
+                Err(NotKept) => {
+                    self.runner.start(Work::Forget(key));
+                    Joined::Failed(NotOnRelay::Unsettled)
+                }
+            },
+            RelayJoined::OnAnother => Joined::OnAnother,
+            RelayJoined::NotYet => Joined::NotYet,
+            RelayJoined::HostTooOld => Joined::HostTooOld,
+            RelayJoined::Failed(why) => Joined::Failed(why),
+        };
+        let work = self.relays.joined(number, host, outcome);
+        self.runner.start(work);
+    }
+
     fn go_around(&mut self, relay: &str) {
         for host in self.state.hosts.clone() {
             let around = host.connections.way_around(relay);
@@ -3407,6 +3443,32 @@ impl Desktop {
             };
             self.runner.start(work);
         }
+        if let Some((host, number, relay)) = self.relays.host_to_join() {
+            let work = match self.hosts.reached(&host) {
+                Some(connection) => {
+                    self.relays.is_joining(&host);
+                    let kept = self.hosts.connections(&host);
+                    let kept = kept.into_iter().flat_map(Connections::all);
+                    let kept = kept.filter(|kept| {
+                        kept.kind == ConnectionKind::Relay && kept.removal.is_none()
+                    });
+                    Some(Work::JoinRelay(Box::new(ToJoinRelay {
+                        kept: kept.cloned().collect(),
+                        number,
+                        host,
+                        relay,
+                        connection,
+                    })))
+                }
+                None => self.relays.joined(number, &host, Joined::NotYet),
+            };
+            self.runner.start(work);
+        }
+        let sharing = self.state.hosts.iter().flat_map(|host| {
+            let methods = host.connections.sharing_a_device().iter();
+            methods.map(|method| SignInKey::of(&host.id, method))
+        });
+        self.runner.may_share(sharing.collect());
         for news in self.relays.take_news(&now) {
             if self.state.notifies && self.state.notifies_about_tokens {
                 let language = self.state.language;
@@ -3418,7 +3480,7 @@ impl Desktop {
         self.state.relays = self.relays.services(&self.state.hosts, &now);
         self.state.relay_page = self.relays.page();
         self.state.relay_farewell = self.relays.farewell(&self.state.hosts);
-        self.state.hidden_relays = self.relays.hidden().to_vec();
+        self.state.hidden_relays = self.relays.hidden().clone();
         self.state.kept_relays = self.relays.kept().to_vec();
         self.state.relay_is_unsettled = self.relays.is_unsettled();
     }
@@ -3745,7 +3807,7 @@ impl Desktop {
             return self.remove_host(key.host);
         }
         if self.change_connections(&key.host, |connections| connections.remove(&key.connection)) {
-            self.runner.start(Work::Remove(key));
+            self.runner.start(Work::Remove(key, Removing::Connection));
         }
     }
 

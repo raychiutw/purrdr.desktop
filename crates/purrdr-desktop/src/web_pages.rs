@@ -47,10 +47,10 @@ pub fn open(page: &'static str, cx: &mut App) {
     .detach();
 }
 
-fn tell_the_address(page: &'static str, cx: &mut App) {
+pub fn tell_the_address(page: &'static str, cx: &mut App) {
     let words = Words(app::desktop(cx).read(cx).state().language);
     let Some(window) = app::window_in_front(cx) else {
-        return;
+        return app::tell_address_later(page, cx);
     };
     let question = Question::new(
         words.get(Text::CannotOpenWebPage),

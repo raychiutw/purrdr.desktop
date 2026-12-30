@@ -23,6 +23,7 @@ pub struct Computer {
     pub cloudflare: FakeCloudflare,
     pub version: &'static str,
     pub installer: &'static str,
+    pub opens_at: Option<SystemTime>,
     relay: Relay,
     runtime: Runtime,
     folder: TempDir,
@@ -51,6 +52,7 @@ impl Computer {
             cloudflare: FakeCloudflare::default(),
             version: "0.1.0",
             installer: "macos-arm64.dmg",
+            opens_at: None,
             relay,
             runtime: Builder::new_current_thread()
                 .enable_time()
@@ -102,7 +104,7 @@ impl Computer {
         let asleep = self.asleep.clone();
         let runtime = self.runtime.handle().clone();
         let opened = (
-            SystemTime::now(),
+            self.opens_at.unwrap_or_else(SystemTime::now),
             self.runtime.block_on(async { Instant::now() }),
         );
         move || {

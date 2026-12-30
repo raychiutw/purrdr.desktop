@@ -380,7 +380,7 @@ impl FakeHost {
     }
 
     pub fn credentials_kept_by_0_1_0(&self) -> String {
-        let token = format!("{TOKEN}-from-0.1.0");
+        let token = format!("{TOKEN}-from-0.1.0-{}", self.0.room);
         self.records().tokens.push(token.clone());
         json!({
             "app_key": APP_KEY,
@@ -882,7 +882,7 @@ impl FakeHost {
         let answers = answers.or_else(|| self.shells().answer(asked));
         let answers = answers.or_else(|| self.keeps_up(asked));
         let answers = answers.or_else(|| self.usage().answer(asked));
-        let answers = answers.or_else(|| self.relay().answer(asked));
+        let answers = answers.or_else(|| self.relay().answer(asked, &self.0.room, APP_KEY));
         let answers = answers.or_else(|| self.builds(asked));
         answers.unwrap_or_else(|| vec![self.answer(asked, token, readings)])
     }
@@ -891,6 +891,7 @@ impl FakeHost {
         let mut records = self.records();
         let mut features = self.agent_requests().features();
         features.push("terminal_replay");
+        features.push("relay_access");
         features.extend(records.built.features());
         let takes_others = asked["accepts_agent_sources"] == true;
         features.extend(records.elsewhere.features().iter().filter(|_| takes_others));
@@ -929,6 +930,10 @@ impl FakeHost {
                     "read_only": self.terminal().reads_only(), "features": features,
                     "herdr": {"version": "0.9.5", "protocol": 1, "capabilities": []},
                     "home_directory": HOME,
+                    "host_identity": {
+                        "noise_public_key": hex(&self.0.public_key),
+                        "signing_public_key": hex(&self.0.public_key),
+                    },
                 });
                 if let Some(os) = records.os {
                     welcome["host_os"] = os.into();

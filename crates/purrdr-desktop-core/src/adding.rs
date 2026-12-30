@@ -714,7 +714,7 @@ impl Reach {
             };
             let may_remain = match pairing.cancel().await {
                 Cancelled::Withdrawn => false,
-                Cancelled::Approved(credentials) => self.revoke(&credentials).await,
+                Cancelled::Approved(credentials) => self.revoke(&credentials, None).await,
                 Cancelled::MayRemain => true,
             };
             teller.tell(if may_remain {
@@ -921,12 +921,12 @@ impl Reach {
     }
 
     pub async fn not_saved(&self, new: Credentials, teller: &Teller) {
-        let left_on_host = self.revoke(&new).await;
+        let left_on_host = self.revoke(&new, None).await;
         teller.tell(Progress::Failed(PairingFailure::NotSaved { left_on_host }));
     }
 
     pub async fn let_go(&self, unused: Credentials, host: Option<HostId>, teller: &Teller) {
-        if self.revoke(&unused).await {
+        if self.revoke(&unused, host.as_ref()).await {
             teller.tell(Progress::LeftBehind(host));
         }
     }

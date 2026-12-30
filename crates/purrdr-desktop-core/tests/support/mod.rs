@@ -4,8 +4,10 @@ pub mod files;
 pub mod writing;
 
 use std::fs;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
+use jiff::ZonedDateTime;
+use jiff::civil::time;
 use purrdr_desktop_core::{
     Action, AddingHost, Chat, ChatKey, Content, Desktop, HostId, HostStatus, PairingFailure, State,
     Typed, Update, Updates,
@@ -16,6 +18,18 @@ pub struct Running {
     pub computer: Computer,
     pub desktop: Desktop,
     updates: Updates,
+}
+
+pub fn noon() -> SystemTime {
+    let noon = ZonedDateTime::now().with().time(time(12, 0, 0, 0)).build();
+    let noon = noon.expect("中午").timestamp();
+    noon.try_into().expect("時間")
+}
+
+pub fn opened_at_noon() -> Computer {
+    let mut computer = Computer::new();
+    computer.opens_at = Some(noon());
+    computer
 }
 
 impl Running {

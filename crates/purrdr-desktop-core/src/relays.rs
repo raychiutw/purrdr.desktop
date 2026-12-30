@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 use std::time::Duration;
 
 use jiff::{Timestamp, ZonedDateTime};
@@ -10,19 +11,46 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 
 use crate::connections::{ConnectionKind, SignInKey};
+use crate::hidden_relays::HiddenRelays;
 use crate::relay_setup::{ForRelay, ReadyRelay, SetupNews, ToSetUp, moment};
 use crate::relay_token::KeptToken;
 use crate::relay_upkeep::{RelayTended, Tending, ToTend};
 use crate::runner::{Hold, Work};
 use crate::secrets::SecretStoreFailed;
-use crate::{Host, HostId, RelayAccount, RelayStep, RelayToken, RelayTrouble, RelayUpkeep, Typed};
+use crate::{
+    Host, HostId, HostStatus, RelayAccount, RelayQuota, RelayStep, RelayToken, RelayTrouble,
+    RelayUpkeep, Typed,
+};
+
+macro_rules! keeps_its_address {
+    ($($shown:ident),*) => {
+        $(impl fmt::Debug for $shown {
+            fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str(concat!(stringify!($shown), "(..)"))
+            }
+        })*
+    };
+}
+
+keeps_its_address!(
+    HiddenRelays,
+    KeptRelay,
+    RelayAct,
+    RelayFarewell,
+    RelayOnHost,
+    RelayPage,
+    RelayQuota,
+    RelayService,
+    RelaySetup,
+    RelaySetupStage
+);
 
 const DAY: Duration = Duration::from_hours(24);
 const TRY_LATER: Duration = Duration::from_hours(1);
 const BETWEEN_ASKS: Duration = Duration::from_secs(3);
 const LONGEST_WAIT: Duration = Duration::from_mins(5);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum RelayAct {
     Show(String),
     SetUp,
@@ -51,7 +79,7 @@ pub enum RelayStanding {
     Unknown,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RelayService {
     pub address: String,
     pub version: Option<String>,
@@ -63,7 +91,7 @@ pub struct RelayService {
     pub hosts: Vec<HostId>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RelayFarewell {
     pub from: RelayRemoval,
     pub had_token: bool,
@@ -77,20 +105,20 @@ pub enum RelayRemoval {
     Cloudflare,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum RelayPage {
     Service(String),
     SetUp(RelaySetup),
     OnHost(RelayOnHost),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RelaySetup {
     pub renews: Option<String>,
     pub stage: RelaySetupStage,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum RelaySetupStage {
     EnterToken(Option<RelayTrouble>),
     Looking,
@@ -103,12 +131,13 @@ pub enum RelaySetupStage {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RelayOnHost {
     pub relay: String,
     pub host: Option<HostId>,
     pub stage: RelayOnHostStage,
     pub replaces_another: bool,
+    pub is_newly_added: bool,
     code: Typed,
 }
 
@@ -118,7 +147,10 @@ impl RelayOnHost {
     }
 
     pub fn is_unfinished(&self) -> bool {
-        self.stage != RelayOnHostStage::Done
+        !matches!(
+            self.stage,
+            RelayOnHostStage::Done | RelayOnHostStage::NotAdded(_)
+        )
     }
 }
 
@@ -127,10 +159,27 @@ pub enum RelayOnHostStage {
     Waiting,
     NotYet,
     HostTooOld,
+    NotAdded(NotOnRelay),
     Done,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotOnRelay {
+    ReadOnly,
+    ThroughRelay,
+    OldMayHaveStopped,
+    Unsettled,
+}
+
+pub(crate) enum Joined {
+    OnRelay { is_new: bool },
+    OnAnother,
+    NotYet,
+    HostTooOld,
+    Failed(NotOnRelay),
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct KeptRelay {
     address: String,
     version: Option<String>,
@@ -165,6 +214,8 @@ struct OnHost {
     has_changed: bool,
     asks_until: Timestamp,
     is_due: bool,
+    may_join: bool,
+    is_joining: bool,
 }
 
 #[derive(Default)]
@@ -173,7 +224,7 @@ pub(crate) struct Relays {
     versions: HashMap<String, String>,
     is_unsettled: bool,
     not_deleted: HashSet<String>,
-    hidden: Vec<String>,
+    hidden: HiddenRelays,
     leaving: HashMap<String, (RelayRemoval, bool)>,
     tended: HashMap<String, (u64, RelayUpkeep)>,
     farewell: Option<RelayFarewell>,
@@ -181,6 +232,7 @@ pub(crate) struct Relays {
     service: Option<String>,
     setup: Option<Setup>,
     on_host: Option<OnHost>,
+    joining: HashSet<HostId>,
     looked_for: HashSet<SignInKey>,
     checks: HashMap<String, Timestamp>,
     until_due: Option<(Timestamp, Hold)>,
@@ -217,7 +269,7 @@ fn used_by(address: &str, hosts: &[Host]) -> Vec<HostId> {
 }
 
 impl Relays {
-    pub fn new(kept: Vec<KeptRelay>, hidden: Vec<String>, is_unsettled: bool) -> Self {
+    pub fn new(kept: Vec<KeptRelay>, hidden: HiddenRelays, is_unsettled: bool) -> Self {
         Self {
             kept,
             hidden,
@@ -230,7 +282,7 @@ impl Relays {
         &self.kept
     }
 
-    pub fn hidden(&self) -> &[String] {
+    pub fn hidden(&self) -> &HiddenRelays {
         &self.hidden
     }
 
@@ -270,7 +322,7 @@ impl Relays {
         let mut services: Vec<_> = self.kept.iter().map(|kept| kept.shown(now)).collect();
         for address in hosts.iter().flat_map(Host::relays) {
             let is_shown = services.iter().any(|service| service.address == address);
-            if !is_shown && !self.hidden.iter().any(|hidden| hidden == address) {
+            if !is_shown && !self.hidden.has(address) {
                 let version = self.versions.get(address).cloned();
                 services.push(RelayService {
                     address: address.to_owned(),
@@ -334,6 +386,7 @@ impl Relays {
                     on_host.shown.stage = RelayOnHostStage::Waiting;
                     on_host.asks_until = later(now, LONGEST_WAIT);
                     on_host.is_due = true;
+                    on_host.has_changed = true;
                 }
             }
             RelayAct::MakeNewCode => {
@@ -411,9 +464,7 @@ impl Relays {
         };
         self.kept.retain(|kept| kept.address != address);
         self.tended.remove(address);
-        if self.hidden.iter().all(|hidden| hidden != address) {
-            self.hidden.push(address.to_owned());
-        }
+        self.hidden.hide(address);
         if self.service.as_deref() == Some(address) {
             self.leave();
         }
@@ -627,7 +678,7 @@ impl Relays {
         self.not_deleted.remove(&ready.address);
         self.leaving.remove(&ready.address);
         self.tended.remove(&ready.address);
-        self.hidden.retain(|hidden| *hidden != ready.address);
+        self.hidden.show(&ready.address);
         self.checks.remove(&ready.account.id);
         let relay = KeptRelay {
             address: ready.address.clone(),
@@ -672,13 +723,23 @@ impl Relays {
         }
     }
 
+    pub fn look_for_again(&mut self, key: &SignInKey) {
+        self.looked_for.remove(key);
+    }
+
     pub fn paired_again(&mut self) {
         self.looked_for.clear();
     }
 
     pub fn follow(&mut self, hosts: &[Host], now: &ZonedDateTime) -> Vec<Work> {
         let mut works = Vec::new();
-        for host in hosts {
+        let is_settled = |host: &&Host| {
+            !matches!(
+                host.status,
+                HostStatus::Connecting | HostStatus::CredentialsUnreadable
+            )
+        };
+        for host in hosts.iter().filter(is_settled) {
             for method in host.connections.all() {
                 let key = SignInKey::of(&host.id, method);
                 let is_unknown = method.kind == ConnectionKind::Relay && method.relay.is_none();
@@ -687,8 +748,10 @@ impl Relays {
                 }
             }
         }
-        self.hidden
-            .retain(|address| !used_by(address, hosts).is_empty());
+        let mut methods = hosts.iter().flat_map(|host| host.connections.all());
+        if methods.all(|method| method.kind != ConnectionKind::Relay || method.relay.is_some()) {
+            self.hidden.keep_only(hosts.iter().flat_map(Host::relays));
+        }
         if let Some(address) = &self.service
             && self.kept.iter().all(|kept| kept.address != *address)
             && used_by(address, hosts).is_empty()
@@ -800,11 +863,14 @@ impl Relays {
         self.on_host = Some(OnHost {
             number: self.last,
             is_due: host.is_some(),
+            may_join: false,
+            is_joining: false,
             shown: RelayOnHost {
                 relay,
                 host,
                 stage: RelayOnHostStage::Waiting,
                 replaces_another: false,
+                is_newly_added: false,
                 code: Typed::new(code.to_secret_string()),
             },
             first: None,
@@ -851,7 +917,8 @@ impl Relays {
         hosts: &[Host],
     ) -> Option<Work> {
         let on_host = self.on_host.as_mut()?;
-        if on_host.number != number {
+        let is_over = on_host.shown.stage != RelayOnHostStage::Waiting;
+        if on_host.number != number || on_host.is_joining || is_over {
             return None;
         }
         let state = match answer {
@@ -873,11 +940,58 @@ impl Relays {
             on_host.shown.replaces_another = is_set && !uses_this;
         }
         if is_connected && on_host.has_changed {
-            on_host.shown.stage = RelayOnHostStage::Done;
-            on_host.shown.code = Typed::default();
+            on_host.may_join = true;
             return None;
         }
         self.ask_host_later(number)
+    }
+
+    pub fn host_to_join(&mut self) -> Option<(HostId, u64, String)> {
+        let on_host = self.on_host.as_mut().filter(|on_host| on_host.may_join)?;
+        let shown = &on_host.shown;
+        let host = shown.host.as_ref();
+        let host = host.filter(|host| !self.joining.contains(*host))?;
+        on_host.may_join = false;
+        on_host.is_joining = true;
+        Some((host.clone(), on_host.number, shown.relay.clone()))
+    }
+
+    pub fn is_joining(&mut self, host: &HostId) {
+        self.joining.insert(host.clone());
+    }
+
+    pub fn is_on_host(&self, number: u64) -> bool {
+        let on_host = self.on_host.as_ref();
+        on_host.is_some_and(|on_host| on_host.number == number)
+    }
+
+    pub fn lets_use(&self, number: u64, relay: &str) -> bool {
+        let on_host = self.on_host.as_ref();
+        on_host.is_some_and(|on_host| on_host.number == number && on_host.shown.relay == relay)
+    }
+
+    pub fn joined(&mut self, number: u64, host: &HostId, joined: Joined) -> Option<Work> {
+        self.joining.remove(host);
+        let on_host = self.on_host.as_mut();
+        let on_host = on_host.filter(|on_host| on_host.number == number)?;
+        on_host.is_joining = false;
+        match joined {
+            Joined::OnRelay { is_new } => {
+                on_host.shown.stage = RelayOnHostStage::Done;
+                on_host.shown.is_newly_added = is_new;
+                on_host.shown.code = Typed::default();
+            }
+            Joined::OnAnother => {
+                on_host.first = Some(HostRelayState::Connected);
+                on_host.has_changed = false;
+                on_host.shown.replaces_another = true;
+                return self.ask_host_later(number);
+            }
+            Joined::NotYet => return self.ask_host_later(number),
+            Joined::HostTooOld => on_host.shown.stage = RelayOnHostStage::HostTooOld,
+            Joined::Failed(why) => on_host.shown.stage = RelayOnHostStage::NotAdded(why),
+        }
+        None
     }
 }
 

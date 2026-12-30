@@ -199,6 +199,7 @@ pub const TOP_BAR_ICON_HEIGHT: Pixels = px(26.);
 pub const TRAY_PAW: Pixels = px(18.);
 pub const WELCOME_PAW: Pixels = px(104.);
 pub const ABOUT_ICON: Pixels = px(88.);
+pub const ABOUT_COPY_SPACE: Pixels = px(32.);
 pub const CHOICE_ROW_HEIGHT: Pixels = px(38.);
 pub const FOLDER_ROW_HEIGHT: Pixels = px(26.);
 pub const FOLDERS_HEIGHT: Pixels = px(196.);

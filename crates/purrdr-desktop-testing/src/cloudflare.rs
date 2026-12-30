@@ -51,6 +51,7 @@ struct Site {
     cannot_change: bool,
     refusal: Option<(u16, i64)>,
     lost_answers: usize,
+    is_cut_off_next: bool,
     held: Option<&'static str>,
     asked: Vec<String>,
     changes: Vec<String>,
@@ -139,6 +140,10 @@ impl FakeCloudflare {
 
     pub fn loses_answers(&self, times: usize) {
         self.site().lost_answers = times;
+    }
+
+    pub fn is_cut_off_by_the_next_change(&self) {
+        self.site().is_cut_off_next = true;
     }
 
     pub fn holds(&self, part: &'static str) {
@@ -290,6 +295,11 @@ impl Web for FakeCloudflare {
                 return Err(WebFailure::NotSent);
             }
             let answer = site.answer(&request);
+            if request.method != "GET" && site.is_cut_off_next {
+                site.is_cut_off_next = false;
+                site.is_offline = true;
+                return Err(WebFailure::NoAnswer);
+            }
             if request.method != "GET" && site.lost_answers > 0 {
                 site.lost_answers -= 1;
                 return Err(WebFailure::NoAnswer);

@@ -23,6 +23,7 @@ use crate::notes::NoteRights;
 use crate::requests::{Abilities, ChatPlace};
 use crate::runner::{Errand, Hold, HostErrand, Work};
 use crate::secrets::Asking;
+use crate::services::Removing;
 use crate::watch::{News, Reader, SignedOut, Standing, ToFollow, ToRead, ToWatch};
 use crate::{
     Blocked, ChatKey, ConnectionKind, ConnectionMethod, Host, HostIcon, HostId, HostNotes,
@@ -498,10 +499,11 @@ impl Hosts {
         host.errands = Hold::new();
         let connections = host.connections.remove_all().into_iter();
         let work = connections.map(|connection| {
-            Work::Remove(SignInKey {
+            let key = SignInKey {
                 host: id.clone(),
                 connection,
-            })
+            };
+            Work::Remove(key, Removing::Host)
         });
         Some(work.collect())
     }
@@ -1418,7 +1420,7 @@ mod tests {
         let key = hosts.kept[0].key();
         let errands = hosts.kept[0].errands.held();
         assert!(
-            matches!(hosts.remove(&id).as_deref(), Some([Work::Remove(key)]) if key.host == id)
+            matches!(hosts.remove(&id).as_deref(), Some([Work::Remove(key, _)]) if key.host == id)
         );
         assert!(watching.is_let_go());
         assert!(errands.is_let_go());

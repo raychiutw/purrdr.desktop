@@ -10,9 +10,10 @@ use gpui_kit::{Anchor, AnyElement, App, Context, Div, Entity, Role, Subscription
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use purrdr_desktop_core::{
-    CLOUDFLARE_TOKEN_PAGE, Desktop, Host, HostId, Language, RELAY_SETUP_COMMAND, RelayAccount,
-    RelayAct, RelayOnHost, RelayOnHostStage, RelayPage, RelayService, RelaySetup, RelaySetupStage,
-    RelayStep, RelayTrouble, SettingsPage, State, Text, Token, Typed, relay_service_version,
+    CLOUDFLARE_TOKEN_PAGE, Desktop, Host, HostId, Language, NotOnRelay, RELAY_SETUP_COMMAND,
+    RelayAccount, RelayAct, RelayOnHost, RelayOnHostStage, RelayPage, RelayService, RelaySetup,
+    RelaySetupStage, RelayStep, RelayTrouble, SettingsPage, State, Text, Token, Typed,
+    relay_service_version,
 };
 
 use crate::add_host::step;
@@ -795,8 +796,25 @@ impl RelayView {
             RelayOnHostStage::Done => {
                 let title = about(Text::HostRelayReady);
                 let done = go_back("finish-host-relay", Text::Done, words).main(cx);
+                let told = on_host.is_newly_added;
+                let told = told.then(|| words.get(Text::RelayAddedLast));
                 return page()
-                    .child(outcome(Mark::Good, &title, None, None, cx))
+                    .child(outcome(Mark::Good, &title, told, None, cx))
+                    .child(buttons([done]));
+            }
+            RelayOnHostStage::NotAdded(why) => {
+                let title = about(Text::RelayNotAdded);
+                let told = match why {
+                    NotOnRelay::ReadOnly => Text::WhyReadOnly,
+                    NotOnRelay::ThroughRelay => Text::RelayNeedsDirect,
+                    NotOnRelay::OldMayHaveStopped => Text::OldRelayMayHaveStopped,
+                    NotOnRelay::Unsettled => Text::RelayNotAddedNext,
+                };
+                let again = (why != NotOnRelay::ReadOnly).then(|| check_host(words, cx));
+                let told = Some(words.get(told));
+                let done = go_back("finish-host-relay", Text::Done, words).main(cx);
+                return page()
+                    .child(outcome(Mark::Caution, &title, told, again, cx))
                     .child(buttons([done]));
             }
             RelayOnHostStage::HostTooOld => {
@@ -821,7 +839,9 @@ impl RelayView {
                 let copied = words.get(Text::SetupCodeCopied);
                 shown.child(
                     labelled("setup-code-copied", Role::Status, copied.into())
-                        .child(small_note(copied, cx)),
+                        .text_size(layout::SMALL_TEXT)
+                        .text_color(cx.theme().muted_foreground)
+                        .child(copied),
                 )
             })
             .child(small_note(words.get(Text::SetupCodeIsSecret), cx));

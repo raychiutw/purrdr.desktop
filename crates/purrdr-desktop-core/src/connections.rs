@@ -1,3 +1,5 @@
+use std::fmt;
+
 use purrdr_relay_client::{self as relay, SshDestination};
 use purrdr_relay_wire::https_pairing::canonical_address;
 use serde::{Deserialize, Serialize};
@@ -83,13 +85,13 @@ pub(crate) fn is_same_address(one: Option<&str>, another: Option<&str>) -> bool 
     one.map(whole) == another.map(whole)
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConnectionMethod {
     pub id: ConnectionId,
     pub kind: ConnectionKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip)]
     pub relay: Option<String>,
     #[serde(skip)]
     pub removal: Option<Removal>,
@@ -101,6 +103,18 @@ pub enum Removal {
     Failed,
 }
 
+impl fmt::Debug for ConnectionMethod {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ConnectionMethod")
+            .field("id", &self.id)
+            .field("kind", &self.kind)
+            .field("address", &self.address)
+            .field("removal", &self.removal)
+            .finish_non_exhaustive()
+    }
+}
+
 impl ConnectionMethod {
     pub(crate) fn first_of(host: &HostId, kind: ConnectionKind, address: Option<String>) -> Self {
         Self::called(ConnectionId::first_of(host), kind, address)
@@ -108,6 +122,13 @@ impl ConnectionMethod {
 
     pub(crate) fn another(kind: ConnectionKind, address: Option<String>) -> Self {
         Self::called(ConnectionId::new(), kind, address)
+    }
+
+    pub(crate) fn through(self, relay: String) -> Self {
+        Self {
+            relay: Some(relay),
+            ..self
+        }
     }
 
     fn called(id: ConnectionId, kind: ConnectionKind, address: Option<String>) -> Self {
@@ -282,9 +303,25 @@ impl Connections {
         kept.is_some()
     }
 
+    pub(crate) fn to_save(&self) -> Self {
+        let mut saved = self.clone();
+        for method in &mut saved.methods {
+            method.relay = None;
+        }
+        saved
+    }
+
     pub(crate) fn leads_through(&mut self, id: &ConnectionId, relay: String) {
         if let Some(method) = self.staying(id) {
             method.relay = Some(relay);
+        }
+    }
+
+    pub(crate) fn sharing_a_device(&self) -> &[ConnectionMethod] {
+        let has_direct = |method: &ConnectionMethod| method.kind != ConnectionKind::Relay;
+        match self.has_relay() && self.methods.iter().any(has_direct) {
+            true => &self.methods,
+            false => &[],
         }
     }
 

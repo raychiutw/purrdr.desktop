@@ -5,7 +5,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use purrdr_relay_client::{Error, HostRelay, HostRelayState, RELAY_DAILY_MESSAGES};
 
-use crate::{Host, HostId, RelayService};
+use crate::{Host, HostId, RelayAccount, RelayService};
 
 const NEARLY_USED: u64 = 80;
 const SECONDS_A_DAY: i64 = 24 * 60 * 60;
@@ -32,10 +32,10 @@ pub struct HostRelayUsage {
     pub why: Option<NoRelayUsage>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RelayQuota {
     pub address: String,
-    pub account: Option<String>,
+    pub account: Option<RelayAccount>,
     pub hosts: Vec<HostRelayUsage>,
     pub read_at: Option<Timestamp>,
     pub resets_at: Timestamp,
@@ -269,9 +269,7 @@ impl RelayQuotas {
             let is_reading = using.iter().any(|(_, kept)| kept.is_under_way);
             RelayQuota {
                 address: address.to_owned(),
-                account: account
-                    .map(|account| account.name.clone())
-                    .filter(|name| !name.is_empty()),
+                account: account.filter(|account| !account.name.is_empty()).cloned(),
                 hosts: shown,
                 read_at: known.clone().map(|known| known.read_at).min(),
                 resets_at: next_reset(now),

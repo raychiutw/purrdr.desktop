@@ -59,7 +59,20 @@ impl FakeHostRelay {
         self.records().address.clone()
     }
 
-    pub(crate) fn answer(&self, asked: &Value) -> Option<Vec<Value>> {
+    pub(crate) fn answer(&self, asked: &Value, room: &str, app_key: &str) -> Option<Vec<Value>> {
+        if asked["type"] == "relay.access" {
+            let records = self.records();
+            let mut answer = json!({
+                "type": "relay.access.result", "request_id": asked["request_id"],
+                "paired": records.state != "not_configured",
+            });
+            if records.state != "not_configured" {
+                answer["relay_url"] = records.address.as_str().into();
+                answer["room_id"] = room.into();
+                answer["app_key"] = app_key.into();
+            }
+            return Some(vec![answer]);
+        }
         if asked["type"] != "relay.status" {
             return None;
         }

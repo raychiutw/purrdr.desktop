@@ -38,6 +38,7 @@ use crate::notes::{NoteHandled, NoteRead, ToHandleNote, ToReadNote};
 use crate::pages::ToReadPage;
 use crate::past_sessions::{SessionsRead, ToReadSessions};
 use crate::plan_usage::ToReadUsage;
+use crate::relay_access::ToJoinRelay;
 use crate::relay_setup::{ReadyRelay, ToSetUp};
 use crate::relay_upkeep::ToTend;
 use crate::relays::ToLookAtRelay;
@@ -45,7 +46,7 @@ use crate::reminders::ToRemind;
 use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::review::{ReviewChecked, ToCheckReview};
 use crate::secrets::Asking;
-use crate::services::{Clock, Event, Reporter};
+use crate::services::{Clock, Event, Removing, Reporter};
 use crate::shells::{ShellDone, ShellDuty};
 use crate::slash_menu::{CommandsRead, ToReadCommands};
 use crate::tab_changes::{TabChanged, ToChangeTab};
@@ -76,7 +77,7 @@ const LONGEST_MESSAGE_WAIT: Duration = Duration::from_secs(3);
 pub(crate) enum Work {
     Watch(ToWatch, Held),
     Errand(Box<HostErrand>, Held),
-    Remove(SignInKey),
+    Remove(SignInKey, Removing),
     Add(ToAdd, Vec<KnownMethod>),
     Edit(ToEdit),
     Test(ToTest, Held),
@@ -117,6 +118,8 @@ pub(crate) enum Work {
     FindRelay(SignInKey),
     WaitForRelays(Timestamp, Held),
     WaitForRelayOnHost(u64, Duration),
+    JoinRelay(Box<ToJoinRelay>),
+    Forget(SignInKey),
     WaitForTraffic(Duration),
 }
 
@@ -260,7 +263,12 @@ impl Runner {
                     drop(under_way);
                 });
             }
-            Work::Remove(key) => self.spawn(reach.remove(key, reporter)),
+            Work::Remove(key, what) => self.spawn(reach.remove(key, what, reporter)),
+            Work::Forget(key) => self.spawn(reach.forget(key)),
+            Work::JoinRelay(to_join) => {
+                let under_way = self.under_way.0.clone();
+                self.spawn(reach.join_relay(*to_join, under_way, reporter));
+            }
             Work::Add(to_add, known) => {
                 let under_way = self.under_way.0.clone();
                 self.spawn(async move {
@@ -459,6 +467,10 @@ impl Runner {
                 self.spawn(held.run(to_remind.run(clock, reporter)));
             }
         }
+    }
+
+    pub fn may_share(&self, keys: Vec<SignInKey>) {
+        self.services.reach.may_share(keys);
     }
 
     fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {

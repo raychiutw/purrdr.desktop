@@ -391,6 +391,7 @@ fn unlocking_the_password_storage_connects_the_host_by_itself() {
     running.computer.secrets.cannot_load.store(false, SeqCst);
     running.wait(60);
     assert_eq!(running.status(), HostStatus::Connected);
+    assert_eq!(running.state().relays.len(), 1);
 }
 
 #[test]
