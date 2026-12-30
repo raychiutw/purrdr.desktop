@@ -195,7 +195,7 @@ UPDATE_SYNTAX_LICENSES=1 cargo test -p purrdr-desktop-core --test syntax_license
 - 畫面設計規則見 [DESIGN.md](DESIGN.md)。
 - 發出測試版前要在真的電腦上做的檢查見 [docs/manual-checks.md](docs/manual-checks.md)。
 
-設定檔的位置:macOS 是 `~/Library/Application Support/purrdr-desktop/settings.json`,Windows 是 `%APPDATA%\purrdr-desktop\settings.json`,Linux 是 `~/.config/purrdr-desktop/settings.json`。刪掉它就回到預設值,主機也要重新加入。在 Purrdr 裡確認過的 SSH 主機指紋記在同一個資料夾的 `ssh_known_hosts`,不會改你自己的 `known_hosts`。移除主機後,它的位址與公開金鑰仍留在這個檔案,不需要時請自己刪除那一行。讀不懂的設定檔會先在同一個資料夾原樣留一份,檔名是 `settings.damaged` 開頭。裡面可能有中繼服務的網址,之後移除中繼服務也不會刪掉它,不需要時請自己刪除。
+設定檔的位置:macOS 是 `~/Library/Application Support/purrdr-desktop/settings.json`,Windows 是 `%APPDATA%\purrdr-desktop\settings.json`,Linux 是 `~/.config/purrdr-desktop/settings.json`。刪掉它就回到預設值,主機也要重新加入。在 Purrdr 裡確認過的 SSH 主機指紋記在同一個資料夾的 `ssh_known_hosts`,不會改你自己的 `known_hosts`。移除主機,或刪除、改掉它的 SSH 連線方式時,用不到的紀錄會一起刪掉;刪不掉時 Purrdr 會說明。加入後改過自己的 SSH 設定,或改完連線位置就馬上結束 Purrdr 時,舊的紀錄可能留著,不需要時請自己刪除那一行。讀不懂的設定檔會先在同一個資料夾原樣留一份,檔名是 `settings.damaged` 開頭。裡面可能有中繼服務的網址,之後移除中繼服務也不會刪掉它,不需要時請自己刪除。
 
 離線內容、還沒送出的訊息與診斷記錄在 macOS 與 Linux 也放在這個資料夾;Windows 另外放在 `%LOCALAPPDATA%\purrdr-desktop`,不會跟著網域帳號同步到別台電腦。
 
