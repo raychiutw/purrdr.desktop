@@ -36,7 +36,7 @@ fn checks_from_help_with_the_keyboard(system: System, cx: &mut TestAppContext) {
     strike(&mut screen, "enter");
     screen.press("up up up up right");
     assert!(screen.shows(main, "Purrdr Help"));
-    screen.press("down down down enter");
+    screen.press("down down down down enter");
     assert_eq!(github.asked().len(), 2);
 }
 

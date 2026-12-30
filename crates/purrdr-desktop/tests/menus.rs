@@ -78,7 +78,12 @@ fn the_menus_are_in_the_usual_order(cx: &mut TestAppContext) {
     assert_eq!(items(&mut screen, "Edit"), EDIT);
     assert_eq!(
         items(&mut screen, "Help"),
-        ["Purrdr Help", "Contact Support…", "Report a Problem…"]
+        [
+            "Purrdr Help",
+            "Contact Support…",
+            "Report a Problem…",
+            "Export Diagnostic Log…"
+        ]
     );
 }
 
@@ -105,7 +110,7 @@ fn the_menus_follow_the_language(cx: &mut TestAppContext) {
     );
     assert_eq!(
         items(&mut screen, "輔助說明"),
-        ["使用說明", "聯絡支援⋯", "回報問題⋯"]
+        ["使用說明", "聯絡支援⋯", "回報問題⋯", "匯出診斷記錄⋯"]
     );
 }
 

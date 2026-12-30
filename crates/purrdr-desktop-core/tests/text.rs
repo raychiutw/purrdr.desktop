@@ -9,7 +9,11 @@ fn every_text_is_written_in_both_languages() {
         assert!(!has_chinese(english), "{text:?} 的英文有中文字");
         if matches!(
             text,
-            Text::WorkspaceNamed | Text::YouShouldKnow | Text::WorkflowRun | Text::CountOfTotal
+            Text::Tools
+                | Text::WorkspaceNamed
+                | Text::YouShouldKnow
+                | Text::WorkflowRun
+                | Text::CountOfTotal
         ) {
             continue;
         }
