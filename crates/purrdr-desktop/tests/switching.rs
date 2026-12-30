@@ -1,5 +1,7 @@
 mod support;
 
+use std::time::Duration;
+
 use gpui_kit::{
     ClipboardItem, Modifiers, MouseButton, Pixels, ScrollDelta, ScrollEvent, TestAppContext,
     VisualTestContext, point, px,

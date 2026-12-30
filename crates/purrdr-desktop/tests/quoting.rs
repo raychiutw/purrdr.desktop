@@ -1,5 +1,6 @@
 mod support;
 
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     Bounds, ElementId, Modifiers, MouseButton, Pixels, TestAppContext, VisualTestContext, point, px,
 };
