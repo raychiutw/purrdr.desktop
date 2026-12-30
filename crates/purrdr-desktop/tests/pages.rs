@@ -53,10 +53,19 @@ fn long_command() -> FakeMessage {
 }
 
 fn with(system: System, messages: Vec<FakeMessage>, cx: &mut TestAppContext) -> Screen<'_> {
+    running(TESTS, system, messages, cx)
+}
+
+fn running<'a>(
+    name: &str,
+    system: System,
+    messages: Vec<FakeMessage>,
+    cx: &'a mut TestAppContext,
+) -> Screen<'a> {
     let mut screen = Screen::open_as(system, cx);
     screen.resize(1180.);
     let host = screen.computer.host.clone();
-    host.agent().has_in_background(&[(Some("a1"), TESTS)]);
+    host.agent().has_in_background(&[(Some("a1"), name)]);
     host.writes_agent("t1", "c1", [FakeMessage::agent("s1", "Reading the code")]);
     host.pages().keeps_output(LONG, "one\ntwo\nthree\n");
     host.pages().workflow_is(
@@ -194,7 +203,7 @@ fn an_agent_without_a_name_is_called_what_it_is(cx: &mut TestAppContext) {
                 "delegation": outcome,
             }))
     };
-    let mut screen = with(System::Mac, vec![unnamed("c1", true)], cx);
+    let mut screen = running("", System::Mac, vec![unnamed("c1", true)], cx);
     let main = screen.main;
     screen.click(main, "toggle-chat-panel");
     screen.click_label(main, "Open Background Agent");

@@ -298,6 +298,7 @@ const SHARED_KEYS: &[&str] = &[
     "shift-tab: KeepComposing in Composer && composing > Input",
     "space: OpenPane in Layout",
     "space: QuickLookFile in FileCard",
+    "space: NoAction in FileCardButtons",
     "space: ShowFile in ChangedFiles",
     "tab: NoAction in Terminal",
     "tab: NextField in Composer > Input",
@@ -1120,6 +1121,7 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     assert_eq!(works(&mut screen), names(&[&always]));
     screen.click_label(main, CHAT);
     let with_a_chat = [
+        "Find in Conversation…",
         "Show Chat Panel",
         "Show Terminal",
         "Show Layout",

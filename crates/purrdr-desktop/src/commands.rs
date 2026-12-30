@@ -1708,7 +1708,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: |_| Text::ExportLogEllipsis,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::Help, 0).in_window_help(0, 2),
+        place: Place::new(TopMenu::Help, 1).in_window_help(1, 2),
         can_use: |_| true,
         does: run::<ExportLog>(app::export_diagnostic_log),
     },
