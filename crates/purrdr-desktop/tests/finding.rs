@@ -1,8 +1,9 @@
 mod support;
 
-use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{Pixels, TestAppContext};
-use purrdr_desktop::System;
+use gpui_kit::test::{TestInput, TestWindowExt as _};
+use gpui_kit::{App, ElementInputHandler, Pixels, TestAppContext};
+use purrdr_desktop::{System, find_input};
+use purrdr_desktop_core::Viewer;
 use purrdr_desktop_testing::{FakeChat, FakeMessage};
 use support::{Screen, add_host};
 
@@ -69,6 +70,35 @@ fn finding_goes_to_each_result(cx: &mut TestAppContext) {
     screen.press("escape");
     assert!(!screen.has(main, "find-in-chat"));
     assert_eq!(screen.look_up(COMPOSER).focused(), Some(true));
+}
+
+fn with_ime(screen: &mut Screen, action: impl FnOnce(&mut TestInput, &mut App)) {
+    let main = screen.main;
+    screen.step(main, |window, cx| {
+        let input = find_input(&Viewer::Main, cx).expect("有輸入框");
+        let handler = ElementInputHandler::new(window.bounds(), input);
+        action(&mut TestInput::new(handler, window), cx);
+    });
+}
+
+#[gpui_kit::test]
+fn keys_stay_with_the_input_method_while_composing(cx: &mut TestAppContext) {
+    let mut screen = reading(System::Mac, lines(60), cx);
+    let main = screen.main;
+    screen.press("cmd-f");
+    type_in(&mut screen, "invoice");
+    with_ime(&mut screen, |ime, cx| {
+        ime.compose_text(None, "ㄋㄧˇ", None, cx)
+    });
+    for keys in ["enter", "shift-enter", "escape", "pageup"] {
+        screen.press(keys);
+        assert!(screen.has(main, "find-in-chat"), "{keys}");
+        assert_eq!(count(&mut screen).as_deref(), Some("3 of 3"), "{keys}");
+        assert!(screen.shows(main, "Claude Code: The invoice 43"), "{keys}");
+    }
+    with_ime(&mut screen, |ime, cx| ime.commit_text("", cx));
+    screen.press("enter");
+    assert_eq!(count(&mut screen).as_deref(), Some("1 of 3"));
 }
 
 #[gpui_kit::test]

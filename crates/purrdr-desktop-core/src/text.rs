@@ -8491,6 +8491,10 @@ texts! {
         en: "Can be saved, not opened",
         zh_hant: "只能存檔，不能直接打開",
     }
+    NoPreviewHere {
+        en: "This format can't be previewed here",
+        zh_hant: "無法在這裡預覽這種格式",
+    }
     UsesQuota {
         en: "Uses Cloudflare quota",
         zh_hant: "會用到 Cloudflare 額度",

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName as MoreIcons;
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{
@@ -373,6 +374,7 @@ impl Render for PictureViewer {
             .track_focus(&self.focus)
             .role(Role::Dialog)
             .aria_label(SharedString::from(label))
+            .test_support()
             .occlude()
             .w(whole.width)
             .h(whole.height)

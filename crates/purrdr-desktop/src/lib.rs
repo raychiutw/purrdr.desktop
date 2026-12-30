@@ -119,8 +119,8 @@ mod work_windows;
 mod worktree_view;
 
 pub use app::{
-    Opening, composer_input, has_tray, listen_for_opening, reopen, request_input, start_as,
-    terminal_view,
+    Opening, composer_input, find_input, has_tray, listen_for_opening, reopen, request_input,
+    start_as, terminal_view,
 };
 pub use arrangement::Arrangement;
 #[cfg(target_os = "linux")]

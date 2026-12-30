@@ -84,6 +84,9 @@ impl ConversationSearch {
     }
 
     pub(crate) fn look_for(&mut self, text: Typed) {
+        if text == self.text {
+            return;
+        }
         self.text = text;
         self.hits = Arc::default();
         self.at = 0;
@@ -158,6 +161,7 @@ impl ConversationSearch {
                 RowContent::Time(_)
                 | RowContent::Away(_)
                 | RowContent::Pictures(_)
+                | RowContent::UndrawablePicture(_)
                 | RowContent::Files(_)
                 | RowContent::Quiet
                 | RowContent::Notice(_) => {}

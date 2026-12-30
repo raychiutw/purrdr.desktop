@@ -1324,6 +1324,10 @@ pub fn composer_input(viewer: &Viewer, cx: &App) -> Option<Entity<TextareaState>
     conversation_view(viewer, cx)?.read(cx).composer_input(cx)
 }
 
+pub fn find_input(viewer: &Viewer, cx: &App) -> Option<Entity<InputState>> {
+    conversation_view(viewer, cx)?.read(cx).find_input()
+}
+
 fn chat_view(chat: &ChatKey, cx: &App) -> Option<Entity<ChatWindowView>> {
     let shown = cx.global::<Shell>().chats.get(chat)?;
     shown.view.as_ref()?.upgrade()
