@@ -118,6 +118,7 @@ fn pressing_outside_closes_only_a_panel_that_covers(cx: &mut TestAppContext) {
     assert!(!screen.has(main, PANEL));
 
     screen.click(main, TOGGLE);
+    assert!(screen.has(main, PANEL));
     screen.click(main, TOGGLE);
     assert!(!screen.has(main, PANEL));
 
@@ -125,6 +126,22 @@ fn pressing_outside_closes_only_a_panel_that_covers(cx: &mut TestAppContext) {
     screen.click_label(main, OTHER);
     assert!(!screen.has(main, PANEL));
     assert!(screen.find(main, "chat-title").label() == Some("Release notes"));
+}
+
+#[gpui_kit::test]
+fn pressing_the_sidebar_closes_a_covering_panel_on_windows(cx: &mut TestAppContext) {
+    let mut screen = talking(System::Windows, cx);
+    let main = screen.main;
+    screen.resize(900.);
+    screen.click(main, TOGGLE);
+    press_at(&mut screen, 200., 10.);
+    assert!(screen.has(main, PANEL));
+    screen.click_label(main, OTHER);
+    assert!(!screen.has(main, PANEL));
+    assert_eq!(
+        screen.find(main, "chat-title").label(),
+        Some("Release notes")
+    );
 }
 
 #[gpui_kit::test]
