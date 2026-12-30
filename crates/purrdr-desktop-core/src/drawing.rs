@@ -273,6 +273,7 @@ fn look(palette: Palette, text_size: f32) -> serde_json::Value {
                 "secondaryColor",
                 "tertiaryColor",
                 "edgeLabelBackground",
+                "faceColor",
                 "clusterBkg",
                 "sectionBkgColor",
                 "sectionBkgColor2",
@@ -374,13 +375,15 @@ fn look(palette: Palette, text_size: f32) -> serde_json::Value {
         variables[format!("git{place}")] = json!(fill);
         variables[format!("cScaleInv{place}")] = json!(quiet);
     }
+    for (place, token) in SERIES.into_iter().enumerate() {
+        variables[format!("actor{place}")] = json!(color(token));
+    }
     let axis = MOST_SERIES - 1;
     variables[format!("cScale{axis}")] = json!(page);
     variables[format!("cScaleLabel{axis}")] = json!(quiet);
     json!({
         "theme": "base",
         "fontFamily": "sans-serif",
-        "journey": { "actorColours": SERIES.map(color) },
         "themeVariables": variables,
     })
 }

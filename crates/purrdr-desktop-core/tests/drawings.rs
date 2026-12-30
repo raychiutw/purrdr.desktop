@@ -256,13 +256,18 @@ fn in_both_appearances(source: &str) -> [String; 2] {
     })
 }
 
+fn color_in_effect<'a>(svg: &'a str, rule: &str) -> Option<&'a str> {
+    let (_, rest) = svg.rsplit_once(rule)?;
+    rest.split([';', '}']).next()
+}
+
 #[test]
 fn the_line_of_a_timeline_stands_out_from_the_page() {
-    let [light, dark] = in_both_appearances(TIMELINE);
-    for (svg, line) in [(light, "#636366"), (dark, "#8d8d93")] {
-        assert!(!svg.contains("stroke=\"#ffffff\""), "{svg}");
-        assert!(svg.contains(&format!("stroke=\"{line}\"")), "{svg}");
-    }
+    let timelines = in_both_appearances(TIMELINE);
+    let lines = timelines
+        .each_ref()
+        .map(|svg| color_in_effect(svg, ".linewrapper line{stroke:"));
+    assert_eq!(lines, [Some("#636366"), Some("#8d8d93")]);
 }
 
 #[test]
@@ -280,11 +285,13 @@ fn an_urgent_task_has_a_pale_background() {
 
 #[test]
 fn people_in_a_journey_have_colors_of_the_app() {
-    for svg in in_both_appearances(JOURNEY) {
-        assert!(
-            !svg.contains("#8fbc8f") && !svg.contains("#7cfc00"),
-            "{svg}"
-        );
+    let journeys = in_both_appearances(JOURNEY);
+    for (rule, wanted) in [
+        (".actor-0{fill:", ["#3a5687", "#46659a"]),
+        (".face{fill:", ["#f2f2f7", "#1c1c1e"]),
+    ] {
+        let colors = journeys.each_ref().map(|svg| color_in_effect(svg, rule));
+        assert_eq!(colors, wanted.map(Some), "{rule}");
     }
 }
 
