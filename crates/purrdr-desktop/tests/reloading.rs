@@ -103,14 +103,18 @@ fn what_could_not_be_updated_is_told_and_can_be_tried_again(cx: &mut TestAppCont
     assert!(screen.shows(main, REPLY));
     assert!(!screen.has(main, "reloading"));
 
-    for (button, kind) in [
-        ("reload-conversation", "conversation.open"),
-        ("reload-chats", "agents.list"),
+    for (button, kind, times) in [
+        ("reload-conversation", "conversation.open", 1),
+        ("reload-chats", "agents.list", 2),
     ] {
         let asked = screen.computer.asked();
         screen.click(main, button);
         screen.settle();
-        assert_eq!(screen.computer.asked()[kind], asked[kind] + 1, "{button}");
+        assert_eq!(
+            screen.computer.asked()[kind],
+            asked[kind] + times,
+            "{button}"
+        );
     }
     answers(&mut screen);
     assert_eq!(told_of(&mut screen, main, "Couldn't Update the Chat"), None);

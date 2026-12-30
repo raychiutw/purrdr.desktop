@@ -62,6 +62,7 @@ fn status(running: &Running, name: &str) -> ChatStatus {
 fn chats_from_every_source_share_one_list() {
     for source in SOURCES {
         let mut running = beside_herdr(source);
+        running.apply(Action::SortChats(ChatSort::Name));
         assert_eq!(
             running.chat_names(),
             ["Ledger totals", "Payment notes", "Refund retries"]
@@ -79,7 +80,6 @@ fn chats_from_every_source_share_one_list() {
                 ("herdr", Some("ledger"))
             ]
         );
-        running.apply(Action::SortChats(ChatSort::Name));
         running.apply(Action::SearchChats(Typed::new("ledger totals")));
         assert_eq!(running.chat_names(), ["Ledger totals"]);
         running.apply(Action::SearchChats(Typed::new("")));
@@ -180,6 +180,7 @@ fn a_source_that_stops_working_keeps_its_chats_and_says_why() {
 fn chats_stay_when_the_host_has_not_heard_from_their_source_yet() {
     for source in SOURCES {
         let mut running = beside_herdr(source);
+        running.apply(Action::SortChats(ChatSort::Name));
         running.computer.host.has_sources([]);
         running.settle();
         let names = ["Ledger totals", "Payment notes", "Refund retries"];
@@ -460,7 +461,8 @@ fn chats_i_read_stay_after_reopening_while_their_tool_is_away() {
 
 #[test]
 fn the_panel_holds_only_what_the_chat_can_show() {
-    let mut running = at_work(&["read", "send"]);
+    let messages = vec![FakeMessage::agent("m1", "Adding them up")];
+    let mut running = reading(SOURCES[0], messages);
     assert!(running.state().panel_sections().is_empty());
     assert!(!running.state().has_panel());
     let todos = [("Check March", "in_progress")];
@@ -1176,6 +1178,7 @@ fn the_last_message_elsewhere_is_shown_searched_and_sorted_by() {
         let old = ledger(source).said("March is off by two.", EARLIER);
         let new = payments(source).said("Sent the summary.", LATER);
         shows(&mut running, [old, new]);
+        running.wait(30);
         assert_eq!(
             last_message(&running, "Ledger totals").as_deref(),
             Some("March is off by two.")

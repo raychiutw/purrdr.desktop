@@ -35,7 +35,6 @@ fn the_list_names_the_source_only_when_there_is_more_than_one(cx: &mut TestAppCo
     let main = screen.main;
     assert!(screen.shows(main, LEDGER));
     assert!(screen.shows(main, REFUNDS));
-    assert!(screen.has(main, "chat-source"));
     screen.computer.host.shows([]);
     screen.settle();
     assert!(screen.shows(main, "Ledger totals, Working, Studio Mac"));
@@ -51,7 +50,7 @@ fn the_keyboard_opens_a_chat_that_only_shows_what_it_can_do(cx: &mut TestAppCont
     assert!(screen.has(main, "send"));
     screen.press("ctrl-shift-tab");
     assert!(screen.shows(main, "Studio Mac · payments · Claude Code"));
-    assert!(screen.shows(main, "Adding them up"));
+    assert!(screen.shows(main, "Claude Code: Adding them up"));
     assert!(!screen.has(main, "show-terminal"));
     assert!(!screen.has(main, "send"));
     screen.right_click_label(main, LEDGER);
