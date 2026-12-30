@@ -45,6 +45,7 @@ mod palette;
 mod pane_layout;
 mod past_sessions;
 mod plan_usage;
+mod reminders;
 mod request_card;
 mod requests;
 mod runner;

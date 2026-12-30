@@ -467,6 +467,34 @@ texts! {
         en: "An agent finished its work",
         zh_hant: "Agent 做完工作",
     }
+    StillWaitingForYou {
+        en: "Still Waiting for You",
+        zh_hant: "仍在等你",
+    }
+    WhenAnAgentStillWaits {
+        en: "A reminder when an agent has waited a while",
+        zh_hant: "Agent 等你一陣子了，再提醒一次",
+    }
+    UpdateServiceToUseThese {
+        en: "Update the host service to use these.",
+        zh_hant: "更新主機服務後才能使用。",
+    }
+    CheckNotifications {
+        en: "Check that this computer gets notifications",
+        zh_hant: "確認這台電腦收得到通知",
+    }
+    SendTestNotification {
+        en: "Send Test Notification",
+        zh_hant: "傳送測試通知",
+    }
+    TestNotification {
+        en: "Test Notification",
+        zh_hant: "測試通知",
+    }
+    NotificationsWork {
+        en: "If you can see this, notifications work.",
+        zh_hant: "看得到這則通知，就表示設定正確。",
+    }
     HostOfflineAndBack {
         en: "Host offline and back online",
         zh_hant: "主機離線與恢復",
@@ -1422,6 +1450,14 @@ texts! {
     NamedAgentNeedsYouSaying {
         en: "{name} needs you: {message}",
         zh_hant: "{name} 需要你：{message}",
+    }
+    NamedAgentStillWaits {
+        en: "{name} is still waiting for you.",
+        zh_hant: "{name} 仍在等你。",
+    }
+    SomeAgentStillWaits {
+        en: "An agent is still waiting for you.",
+        zh_hant: "Agent 仍在等你。",
     }
     SomeAgentNeedsYou {
         en: "An agent needs you.",

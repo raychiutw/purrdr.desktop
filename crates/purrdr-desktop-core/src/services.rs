@@ -22,6 +22,7 @@ use crate::host_setup::SetupStopped;
 use crate::hosts::HostId;
 use crate::new_devices::NewDeviceWait;
 use crate::new_version::{Build, CheckFailure, NewVersion, ToCheck};
+use crate::reminders::ToRemind;
 use crate::requests::RequestNews;
 use crate::runner::Done;
 use crate::secrets::{Asking, SecretStore, SecretStoreFailed, SystemSecretStore};
@@ -171,6 +172,7 @@ pub(crate) enum Event {
     Terminal(u64, TerminalNews),
     Request(RequestNews),
     AbsenceCounted(ToCount),
+    WaitCounted(ToRemind),
     MessageIsLate(u64),
     NewChatWaited(u64),
     LookAgain,

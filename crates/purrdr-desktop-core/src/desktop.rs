@@ -28,6 +28,7 @@ use crate::new_chat::{Arrived, Leaving, NewChats};
 use crate::new_devices::NewDevices;
 use crate::notes::{Notes, Wanted};
 use crate::notifications::Notifications;
+use crate::notifications::{Notifications, Subject};
 use crate::opened_links::{Destination, OpenedLinks, host_called};
 use crate::outbox::Outbox;
 use crate::pane_layout::terminal_tabs;
@@ -104,6 +105,7 @@ pub enum Action {
     LookAtChatWindow(Option<ChatKey>),
     InView(Viewer, ViewAct),
     OpenNotification(NotificationTag),
+    SendTestNotification,
     OpenLink(Typed),
     AnswerLinkNotice(LinkNotice, bool),
     JoinByLink,
@@ -586,7 +588,9 @@ impl State {
     }
 
     pub fn host_of(&self, tag: &NotificationTag) -> Option<&HostId> {
-        let about = tag.host()?;
+        let Subject::Host(about) = tag.subject() else {
+            return None;
+        };
         let host = self.hosts.iter().find(|host| host.id == about)?;
         Some(&host.id)
     }
@@ -1130,6 +1134,25 @@ impl Desktop {
                 } else if self.state.host_of(&tag).is_some() {
                     self.notifications.take_back(&tag);
                     self.act(Action::ShowSettingsPage(SettingsPage::Hosts));
+            Action::OpenNotification(tag) => match tag.subject() {
+                Subject::Chat(chat) => self.act(Action::OpenChat(chat)),
+                Subject::Host(_) => {
+                    if self.state.host_of(&tag).is_some() {
+                        self.notifications.take_back(&tag);
+                        self.act(Action::ShowSettingsPage(SettingsPage::Hosts));
+                    }
+                }
+                Subject::NewDevice => {
+                    if let Some(device) = self.new_devices.tagged(&tag) {
+                        self.notifications.take_back(&tag);
+                        self.new_devices.show(device);
+                    }
+                }
+                Subject::Test => self.notifications.take_back(&tag),
+            },
+            Action::SendTestNotification => {
+                if self.state.notifies {
+                    self.notifications.test(self.state.language);
                 }
             }
             Action::OpenLink(link) => self.open_link(&link),
@@ -1584,6 +1607,7 @@ impl Desktop {
                 self.notifications
                     .counted(&counted, &self.hosts, &self.state);
             }
+            Event::WaitCounted(counted) => self.notifications.wait_counted(&counted),
             Event::MessageIsLate(number) => self.notifications.message_is_late(number),
             Event::Finished(host, batch, done) => {
                 if self.hosts.awaits(&host, batch) {
@@ -2499,6 +2523,10 @@ impl Desktop {
                 self.requests.follow(host, &self.hosts.every_agent(host));
                 self.notifications.starts_with_chats(host, &self.requests);
                 self.show_chats_after(&was);
+                if self.hosts.abilities(host).is_some_and(|it| !it.requests) {
+                    self.notifications.is_up_to_date(host);
+                }
+                self.show_chats_after(was);
             }
             Heard::Workspaces => {
                 self.requests.follow(host, &self.hosts.every_agent(host));
@@ -2522,6 +2550,7 @@ impl Desktop {
                 if is_whole {
                     self.notifications
                         .starts_with_requests(host, &self.requests);
+                    self.notifications.is_up_to_date(host);
                 }
                 self.show_chats();
             }
