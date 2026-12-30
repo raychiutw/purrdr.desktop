@@ -39,6 +39,7 @@ mod material;
 mod menu;
 mod new_chat_view;
 mod new_version;
+mod note_view;
 mod notifications_page;
 mod notifier;
 mod outgoing_view;

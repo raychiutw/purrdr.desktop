@@ -31,6 +31,7 @@ icon_assets!(
         PcCase,
         Power,
         Server,
+        Sparkle,
         SquareTerminal,
         Terminal,
         TvMinimal,

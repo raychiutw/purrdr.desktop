@@ -19,6 +19,7 @@ use crate::folder_picker::{Listed, ToList};
 use crate::launch_choices::{ChoicesRead, ToReadChoices};
 use crate::mode_check::{ModeRead, ToReadMode};
 use crate::new_chat::{Looked, Started, ToLook, ToStart};
+use crate::notes::{NoteHandled, NoteRead, ToHandleNote, ToReadNote};
 use crate::past_sessions::{SessionsRead, ToReadSessions};
 use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Clock, Event, Reporter};
@@ -32,6 +33,7 @@ const LONGEST_CHECK: Duration = Duration::from_secs(30);
 const DAY: Duration = Duration::from_hours(24);
 const BETWEEN_LOOKS: Duration = Duration::from_mins(1);
 const UNNOTICED: Duration = Duration::from_secs(1);
+const READS_NOTES_EVERY: Duration = Duration::from_secs(10);
 const STOPS_WITHIN: Duration = Duration::from_secs(10);
 const LONGEST_MESSAGE_WAIT: Duration = Duration::from_secs(3);
 
@@ -54,6 +56,7 @@ pub(crate) enum Work {
     LookAgain(Duration),
     ReloadTakesLong(Reloads, u64),
     WaitToStop(ChatKey, u64),
+    WaitForNotes,
 }
 
 pub(crate) struct HostErrand {
@@ -67,6 +70,9 @@ pub(crate) enum Errand {
     Send(ChatKey, OutgoingId, OutgoingMessage),
     Stop(ChatKey, Chat),
     ForceQuit(ChatKey, Chat),
+    ReadNote(ToReadNote),
+    HandleNote(ToHandleNote),
+    UndoNotes(HostId),
     Answer(ToAnswer),
     LookForNewChat(ToLook),
     ListFolders(ToList),
@@ -84,6 +90,9 @@ pub(crate) enum Done {
     Sent(ChatKey, OutgoingId, Result<Delivery, Cause>),
     Stopped(ChatKey, Result<StopReport, Cause>),
     Forced(ChatKey, Result<ForceStopOutcome, Cause>),
+    NoteRead(NoteRead),
+    NoteHandled(NoteHandled),
+    NotesUndone(HostId, bool),
     Answered(Answered),
     LookedForNewChat(Looked),
     FoldersListed(Listed),
@@ -206,6 +215,10 @@ impl Runner {
                 sleep(STOPS_WITHIN).await;
                 reporter.report(Event::WaitedToStop(chat, wait));
             }),
+            Work::WaitForNotes => self.spawn(async move {
+                sleep(READS_NOTES_EVERY).await;
+                reporter.report(Event::NotesAreDue);
+            }),
             Work::ReloadTakesLong(what, number) => self.spawn(async move {
                 sleep(UNNOTICED).await;
                 reporter.report(Event::ReloadTakesLong(what, number));
@@ -261,6 +274,12 @@ impl Errand {
             Self::ForceQuit(chat, known) => {
                 let result = connection.force_stop(&known).await.map_err(Cause::from);
                 Done::Forced(chat, result)
+            }
+            Self::ReadNote(read) => Done::NoteRead(read.run(&connection).await),
+            Self::HandleNote(handle) => Done::NoteHandled(handle.run(&connection).await),
+            Self::UndoNotes(host) => {
+                let is_undone = connection.restore_notes().await.is_ok();
+                Done::NotesUndone(host, is_undone)
             }
             Self::Answer(answer) => Done::Answered(answer.send(&connection).await),
             Self::LookForNewChat(look) => Done::LookedForNewChat(look.run(&connection).await),

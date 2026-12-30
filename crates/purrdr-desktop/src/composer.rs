@@ -16,7 +16,7 @@ use crate::force_quit_view::force_quit;
 use crate::keys::{KeepComposing, NewLine, NextField, PreviousField};
 use crate::parts::{Words, labelled};
 use crate::system::habits;
-use crate::{app, layout, platform_ime, theme};
+use crate::{app, layout, note_view, platform_ime, theme};
 
 const MOST_LINES: usize = 8;
 const MOST_LINES_BESIDE_A_REQUEST: usize = 3;
@@ -29,6 +29,7 @@ pub struct Composer {
     draft: Arc<str>,
     name: SharedString,
     most_lines: usize,
+    whole_note: Option<String>,
 }
 
 impl Composer {
@@ -68,6 +69,7 @@ impl Composer {
             draft: Arc::default(),
             name: SharedString::default(),
             most_lines: MOST_LINES,
+            whole_note: None,
         };
         this.changed(desktop, window, cx);
         this
@@ -192,6 +194,26 @@ impl Composer {
         Some(line.into_any_element())
     }
 
+    pub fn show_whole_note(&mut self, cx: &mut Context<Self>) {
+        let view = self.desktop.read(cx).state().view(&self.viewer);
+        let note = view.and_then(|view| view.note.as_ref());
+        self.whole_note = note.map(|note| note.text.clone());
+        cx.notify();
+    }
+
+    fn note(&self, words: &Words, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+        let state = self.desktop.read(cx).state();
+        let view = state.view(&self.viewer)?;
+        let (note, chat) = (view.note.as_ref()?, state.chat_in(&self.viewer)?);
+        let has_room =
+            view.request.is_none() && window.viewport_size().height >= layout::SHORT_WINDOW;
+        let is_whole = has_room || self.whole_note.as_deref() == Some(&*note.text);
+        Some(match is_whole {
+            true => note_view::whole(note, &chat.key, words, cx),
+            false => note_view::short(note, words, cx),
+        })
+    }
+
     fn stop_button(&self, words: &Words, cx: &App) -> Option<Button> {
         let state = self.desktop.read(cx).state();
         let chat = state.chat_in(&self.viewer)?;
@@ -234,7 +256,7 @@ impl Composer {
 }
 
 impl Render for Composer {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.desktop.read(cx).state();
         let words = Words(state.language);
         let blocked = state
@@ -284,6 +306,7 @@ impl Render for Composer {
             .gap(layout::GAP)
             .children(self.at_the_moment(&words, cx))
             .children(force_quit(state, &self.viewer, &words, cx))
+            .children(self.note(&words, window, cx))
             .child(field)
             .children(blocked.map(|blocked| {
                 let text = words.get(why(blocked));

@@ -29,6 +29,7 @@ mod message_start;
 mod mode_check;
 mod new_chat;
 mod new_version;
+mod notes;
 mod notifications;
 mod only_one;
 mod outbox;
@@ -81,8 +82,8 @@ pub use force_quit::{ForceQuit, NotForced};
 pub use github::{GitHub, GitHubAnswer, GitHubUnreachable};
 pub use host_icon::HostIcon;
 pub use hosts::{
-    AddingHost, AddingWay, Host, HostId, HostServiceId, HostStatus, HostTrouble, LeftOnHost,
-    NotReloaded, PairingFailure, Reloading, VerificationCode, is_host_name,
+    AddingHost, AddingWay, Host, HostId, HostNotes, HostServiceId, HostStatus, HostTrouble,
+    LeftOnHost, NotReloaded, PairingFailure, Reloading, VerificationCode, is_host_name,
 };
 pub use language::{Language, LanguageChoice};
 pub use launch_choices::{LaunchChoices, Setting};
@@ -95,6 +96,7 @@ pub use new_chat::{
     Runs, SessionAct, TabPlace, WorkspaceChoice,
 };
 pub use new_version::{CheckFailure, NewVersion, VersionCheck};
+pub use notes::{ChatNote, NoteAct, NoteTrouble};
 pub use notifications::{
     HostNotifications, Notification, NotificationKind, NotificationPermission, NotificationTag,
 };

@@ -28,7 +28,7 @@ use crate::direct::{DirectLine, HostHere};
 use crate::https::Doors;
 use crate::ssh::HostsOverSsh;
 use crate::workspaces::{Built, HOME, agents};
-use crate::{FakeAgent, FakeRequests, FakeTerminal};
+use crate::{FakeAgent, FakeNotes, FakeRequests, FakeTerminal};
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const APP_KEY: &str = "b0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
@@ -181,6 +181,7 @@ struct Shared {
     terminal: FakeTerminal,
     requests: FakeRequests,
     agent: FakeAgent,
+    notes: FakeNotes,
 }
 
 #[derive(Clone, Default)]
@@ -271,6 +272,7 @@ impl FakeHost {
             terminal: FakeTerminal::default(),
             requests: FakeRequests::default(),
             agent: FakeAgent::default(),
+            notes: FakeNotes::default(),
         }))
     }
 
@@ -280,6 +282,10 @@ impl FakeHost {
 
     pub fn agent_requests(&self) -> &FakeRequests {
         &self.0.requests
+    }
+
+    pub fn notes(&self) -> &FakeNotes {
+        &self.0.notes
     }
 
     pub fn agent(&self) -> &FakeAgent {
@@ -641,6 +647,7 @@ impl FakeHost {
                         let answers = answers.or_else(|| self.terminal().answer(&asked));
                         let answers = answers.or_else(|| self.agent_requests().answer(&asked));
                         let answers = answers.or_else(|| self.agent().answer(&asked));
+                        let answers = answers.or_else(|| self.notes().answer(&asked));
                         let answers = answers.or_else(|| self.builds(&asked));
                         if self.is_cut_off_after(&asked) {
                             return None;
@@ -707,6 +714,7 @@ impl FakeHost {
         if records.reads_conversations {
             features.push("conversation_channel");
         }
+        features.extend(self.notes().feature());
         if self.agent().can_stop() {
             features.push("agent_stop");
         }

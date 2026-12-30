@@ -15,16 +15,18 @@ use crate::cause::Cause;
 use crate::chat_view::Reloads;
 use crate::chats::keep_last_messages;
 use crate::connection_test::Room;
-use crate::connections::{ConnectionId, Connections, Left, SignInKey};
+use crate::connections::{ConnectionId, ConnectionMethod, Connections, Left, SignInKey};
 use crate::conversation::Change;
 use crate::hosts::Reload;
+use crate::notes::NoteRights;
 use crate::requests::{Abilities, ChatPlace};
 use crate::runner::{Errand, Hold, HostErrand, Work};
 use crate::secrets::Asking;
 use crate::watch::{News, SignedOut, Standing, ToFollow, ToRead, ToWatch};
 use crate::{
-    Blocked, ChatKey, ConnectionKind, ConnectionMethod, Host, HostIcon, HostId, HostNotifications,
-    HostServiceId, HostStatus, HostTrouble, NotReloaded, NotificationKind, Viewer,
+    Blocked, ChatKey, ConnectionKind, ConnectionMethod, Host, HostIcon, HostId, HostNotes,
+    HostNotifications, HostServiceId, HostStatus, HostTrouble, NotReloaded, NotificationKind,
+    Viewer,
 };
 
 #[derive(Default)]
@@ -50,6 +52,8 @@ struct Kept {
     last_connected: Option<Timestamp>,
     asks_about_backup: bool,
     backup_declined: bool,
+    notes_allowed: bool,
+    undo: Undo,
     was_reached: bool,
     reading: Vec<ToFollow>,
     reload: Option<Reload>,
@@ -59,6 +63,14 @@ struct Kept {
     batch: u64,
     asked_about: Vec<ConnectionId>,
     stage: Stage,
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Undo {
+    #[default]
+    None,
+    UnderWay,
+    Failed,
 }
 
 enum Stage {
@@ -156,6 +168,7 @@ impl Hosts {
             notifications,
             last_connected,
             backup_declined,
+            notes_allowed,
             ..
         } = host;
         let method = connections.current().clone();
@@ -185,6 +198,8 @@ impl Hosts {
             last_connected,
             asks_about_backup: false,
             backup_declined,
+            notes_allowed,
+            undo: Undo::default(),
             was_reached: false,
             reading: Vec::new(),
             reload: None,
@@ -219,6 +234,55 @@ impl Hosts {
             host.asks_about_backup = false;
             host.backup_declined = true;
         }
+    }
+
+    pub fn allow_notes(&mut self, host: &HostId) {
+        if let Some(host) = self.host_mut(host).filter(|host| !host.read_only) {
+            host.notes_allowed = true;
+        }
+    }
+
+    pub fn undo_notes(&mut self, host: &HostId) -> bool {
+        let Some(host) = self.host_mut(host) else {
+            return false;
+        };
+        let can_undo = matches!(
+            host.notes(),
+            Some(HostNotes::Changed { can_undo: true } | HostNotes::NotUndone { can_undo: true })
+        );
+        if can_undo {
+            host.undo = Undo::UnderWay;
+        }
+        can_undo
+    }
+
+    pub fn notes_undone(&mut self, host: &HostId, is_undone: bool) {
+        if let Some(host) = self.host_mut(host) {
+            host.notes_allowed &= !is_undone;
+            host.undo = match is_undone {
+                true => Undo::None,
+                false => Undo::Failed,
+            };
+        }
+    }
+
+    pub fn stop_undoing(&mut self, host: &HostId) {
+        if let Some(host) = self.host_mut(host)
+            && host.undo == Undo::UnderWay
+        {
+            host.undo = Undo::Failed;
+        }
+    }
+
+    pub fn note_rights(&self, host: &HostId) -> Option<NoteRights> {
+        let host = self.host(host)?;
+        let abilities = host.abilities.filter(|abilities| abilities.notes)?;
+        Some(NoteRights {
+            can_handle_all: abilities.note_actions,
+            is_read_only: host.read_only,
+            can_act: host.blocked(|abilities| abilities.notes).is_none(),
+            needs_consent: !host.notes_allowed,
+        })
     }
 
     pub fn rename(&mut self, host: &HostId, name: String) {
@@ -895,6 +959,8 @@ impl Kept {
             last_connected: self.last_connected,
             asks_about_backup: self.asks_about_backup,
             backup_declined: self.backup_declined,
+            notes: self.notes(),
+            notes_allowed: self.notes_allowed,
             reloading: self.reload.map(Reload::shown),
             not_reloaded: self.not_reloaded,
             tabs_blocked: self.blocked(|abilities| abilities.changes_tabs),
@@ -919,6 +985,18 @@ impl Kept {
         watching.link.ready().err()
     }
 
+    fn notes(&self) -> Option<HostNotes> {
+        if !self.notes_allowed {
+            return None;
+        }
+        let can_undo = self.blocked(|abilities| abilities.notes).is_none();
+        Some(match self.undo {
+            Undo::None => HostNotes::Changed { can_undo },
+            Undo::UnderWay => HostNotes::Undoing,
+            Undo::Failed => HostNotes::NotUndone { can_undo },
+        })
+    }
+
     fn instead(&self) -> Option<&ConnectionId> {
         let connected = self.watching()?.link.connection().is_some();
         let is_instead = connected && self.backup.is_instead();
@@ -928,8 +1006,8 @@ impl Kept {
     fn may_end_reload(&mut self, tries_more: bool) {
         let status = self.status();
         let is_settled = status == HostStatus::Connected || status.is_trouble();
-        let mut candidates = self.connections.candidates();
-        let all_failed = candidates.all(|method| self.backup.has_failed(&method.id));
+        let has_failed = |method: &ConnectionMethod| self.backup.has_failed(&method.id);
+        let all_failed = self.connections.candidates().all(has_failed);
         if !all_failed && (!is_settled || tries_more) {
             return;
         }

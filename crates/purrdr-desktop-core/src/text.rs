@@ -3335,6 +3335,94 @@ texts! {
         en: "Close",
         zh_hant: "關閉",
     }
+    AboutThisNote {
+        en: "About this note: {note}",
+        zh_hant: "想討論這則註記：{note}",
+    }
+    YouShouldKnow {
+        en: "You should know",
+        zh_hant: "You should know",
+    }
+    LearnMore {
+        en: "Learn More",
+        zh_hant: "深入了解",
+    }
+    KnewThat {
+        en: "I Knew That",
+        zh_hant: "早就知道",
+    }
+    NoteGotIt {
+        en: "Got It",
+        zh_hant: "了解",
+    }
+    DiscussInChat {
+        en: "Discuss in Chat",
+        zh_hant: "在聊天中討論",
+    }
+    DismissNote {
+        en: "Dismiss note",
+        zh_hant: "關閉註記",
+    }
+    ShowWholeNote {
+        en: "Show the whole note: {note}",
+        zh_hant: "顯示整則註記：{note}",
+    }
+    NoteChanged {
+        en: "This note changed on the host. Showing the latest one.",
+        zh_hant: "主機上的這則註記已經變了，改為顯示最新的。",
+    }
+    NoteMayBeUpdated {
+        en: "Not sure the note was updated. The real status shows after it reconnects.",
+        zh_hant: "不確定註記有沒有更新。重新連上後會顯示實際的狀態。",
+    }
+    NoteUpdatedMeanwhile {
+        en: "Claude Code was updating the notes at the same time. Nothing was changed; try again.",
+        zh_hant: "Claude Code 剛好同時在更新註記，所以沒有做任何變更。請再試一次。",
+    }
+    NoteNotUpdated {
+        en: "Couldn't update the note. Nothing was changed; try again.",
+        zh_hant: "無法更新註記，沒有做任何變更。請再試一次。",
+    }
+    UpdateNotesHere {
+        en: "Update Notes on This Host?",
+        zh_hant: "要更新這台主機上的註記嗎？",
+    }
+    UpdateNotesHereTold {
+        en: "To mark notes, Purrdr updates Claude Code's notes on this host. You can undo Purrdr's changes in Settings.",
+        zh_hant: "為了標記註記，Purrdr 會更新這台主機上 Claude Code 的註記。可以在設定中復原 Purrdr 的變更。",
+    }
+    AllowNotes {
+        en: "Allow",
+        zh_hant: "允許",
+    }
+    ClaudeNotes {
+        en: "Claude Code Notes",
+        zh_hant: "Claude Code 的註記",
+    }
+    ClaudeNotesTold {
+        en: "Purrdr has updated the notes on this host.",
+        zh_hant: "Purrdr 更新過這台主機上的註記。",
+    }
+    UndoChanges {
+        en: "Undo Changes…",
+        zh_hant: "復原變更…",
+    }
+    UndoNoteChanges {
+        en: "Undo Purrdr's Changes to Notes?",
+        zh_hant: "要復原 Purrdr 對註記的變更嗎？",
+    }
+    UndoNoteChangesTold {
+        en: "Notes you marked may appear again. Purrdr will ask before it updates notes on this host again.",
+        zh_hant: "標記過的註記可能會再出現。下次要更新這台主機上的註記時，Purrdr 會再問一次。",
+    }
+    UndoingChanges {
+        en: "Undoing changes…",
+        zh_hant: "正在復原變更…",
+    }
+    NotesNotUndone {
+        en: "Purrdr couldn't confirm that its changes were undone. Try again.",
+        zh_hant: "無法確認有沒有復原。請再試一次。",
+    }
     NewWorktreeEllipsis {
         en: "New Worktree…",
         zh_hant: "新增 Worktree…",

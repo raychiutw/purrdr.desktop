@@ -1,6 +1,6 @@
 use crate::{
-    Chat, ChatKey, ChatTerminal, Composer, Conversation, HostId, LookElsewhere, Place, RequestCard,
-    RequestNotice, RowId, TerminalSize, TerminalStatus, WindowPlacement,
+    Chat, ChatKey, ChatNote, ChatTerminal, Composer, Conversation, HostId, LookElsewhere, Place,
+    RequestCard, RequestNotice, RowId, TerminalSize, TerminalStatus, WindowPlacement,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -41,6 +41,7 @@ pub struct ChatView {
     pub request: Option<RequestCard>,
     pub request_notices: Vec<RequestNotice>,
     pub look_elsewhere: Option<LookElsewhere>,
+    pub note: Option<ChatNote>,
     pub(crate) selected: Option<ChatKey>,
     pub(crate) listed_as: Option<ChatKey>,
     pub(crate) closed: Option<Chat>,

@@ -24,6 +24,7 @@ use crate::force_quit::Now;
 use crate::host_book::{Heard, Hosts, Line, NotKept};
 use crate::hosts::host_name;
 use crate::new_chat::{Arrived, Leaving, NewChats};
+use crate::notes::{Notes, Wanted};
 use crate::notifications::Notifications;
 use crate::outbox::Outbox;
 use crate::pane_layout::terminal_tabs;
@@ -43,7 +44,7 @@ use crate::{
     ChatView, ChatWindow, CheckFailure, Columns, Composer, ConnectionDraft, ConnectionTest,
     ConversationPhase, EditingConnection, FolderName, Host, HostIcon, HostId, HostStatus, Language,
     LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewVersion,
-    NewWorktree, Notification, NotificationKind, NotificationPermission, NotificationTag,
+    NewWorktree, NoteAct, Notification, NotificationKind, NotificationPermission, NotificationTag,
     OutgoingId, PairingFailure, PairingLink, Panes, Reloading, RequestAct, RequestCard, RequestKey,
     RequestNotice, Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TabLayout,
     TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates, VersionCheck, ViewAct,
@@ -163,6 +164,9 @@ pub enum Action {
     Stop(ChatKey),
     ForceQuit(ChatKey),
     DismissForceQuit(ChatKey),
+    OnNote(ChatKey, NoteAct),
+    AllowNotes(HostId),
+    UndoNotes(HostId),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -708,6 +712,7 @@ pub struct Desktop {
     requests: Requests,
     notifications: Notifications,
     outboxes: HashMap<ChatKey, Outbox>,
+    notes: Notes,
     adding: Adding,
     editing: Editing,
     testing: Testing,
@@ -840,6 +845,7 @@ impl Desktop {
             requests: Requests::default(),
             notifications: Notifications::default(),
             outboxes: HashMap::new(),
+            notes: Notes::default(),
             adding: Adding::default(),
             editing: Editing::default(),
             testing: Testing::default(),
@@ -1275,6 +1281,9 @@ impl Desktop {
             }
             Action::Stop(chat) => self.stop(&chat),
             Action::ForceQuit(chat) => self.force_quit(&chat),
+            Action::OnNote(chat, act) => self.on_note(&chat, act),
+            Action::AllowNotes(host) => self.hosts.allow_notes(&host),
+            Action::UndoNotes(host) => self.undo_notes(&host),
             Action::DismissForceQuit(chat) => {
                 if let Some(outbox) = self.outboxes.get_mut(&chat) {
                     outbox.dismiss_force_quit();
@@ -1386,6 +1395,7 @@ impl Desktop {
             self.keep_requests(&viewer);
             self.show_composer(&viewer);
         }
+        self.keep_notes();
         self.keep_read();
         self.keep_notifications();
     }
@@ -1446,6 +1456,7 @@ impl Desktop {
                     self.heard(&host, heard, was);
                 }
             }
+            Event::NotesAreDue => self.notes.waited(),
             Event::WaitedToStop(chat, wait) => {
                 let is_connected = self.hosts.is_connected(chat.host());
                 if let Some(outbox) = self.outboxes.get_mut(&chat) {
@@ -1494,6 +1505,12 @@ impl Desktop {
                 let outbox = self.outboxes.get_mut(&chat);
                 self.wait_to_stop(&chat, outbox.and_then(|outbox| outbox.stopped(result)));
                 self.follow_force_quit();
+            }
+            Done::NoteRead(read) => self.notes.read(read),
+            Done::NoteHandled(handled) => self.notes.handled(handled),
+            Done::NotesUndone(host, is_undone) => {
+                self.hosts.notes_undone(&host, is_undone);
+                self.notes.are_due(&host);
             }
             Done::Forced(chat, result) => {
                 let outbox = self.outboxes.get_mut(&chat);
@@ -2126,6 +2143,8 @@ impl Desktop {
             }
         }
         self.requests.give_up(&host);
+        self.notes.give_up(&host);
+        self.hosts.stop_undoing(&host);
         self.tab_changes.give_up(&host);
         self.worktrees.give_up(&host);
         self.show_chats();
@@ -2838,6 +2857,88 @@ impl Desktop {
             let errand = Errand::ForceQuit(chat.clone(), known);
             self.runner
                 .start(self.hosts.run(chat.host(), connection, errand));
+        }
+    }
+
+    fn on_note(&mut self, chat: &ChatKey, act: NoteAct) {
+        let Some(rights) = self.hosts.note_rights(chat.host()) else {
+            return;
+        };
+        if act == NoteAct::Discuss {
+            let text = self.notes.text(chat).filter(|_| rights.can_act);
+            let text = text.map(|text| {
+                let about = Text::AboutThisNote.in_language(self.state.language);
+                about.replace("{note}", text)
+            });
+            if let Some(text) = text
+                && let Some(outbox) = self.outbox(chat)
+            {
+                outbox.add_to_draft(&text);
+            }
+            return;
+        }
+        let Ok(connection) = self.hosts.may_change(chat.host()) else {
+            return;
+        };
+        if let Some(handle) = self.notes.handle(chat, act, rights) {
+            let errand = Errand::HandleNote(handle);
+            self.runner
+                .start(self.hosts.run(chat.host(), connection, errand));
+        }
+    }
+
+    fn undo_notes(&mut self, host: &HostId) {
+        let Ok(connection) = self.hosts.may_change(host) else {
+            return;
+        };
+        if self.hosts.undo_notes(host) {
+            let errand = Errand::UndoNotes(host.clone());
+            self.runner.start(self.hosts.run(host, connection, errand));
+        }
+    }
+
+    fn keep_notes(&mut self) {
+        let viewers = self.state.viewers();
+        let mut wanted: Vec<Wanted> = Vec::new();
+        for viewer in &viewers {
+            let Some(chat) = self.reading(viewer) else {
+                continue;
+            };
+            let rights = self.hosts.note_rights(chat.host());
+            let known = self.hosts.chat(chat).filter(|_| rights.is_some());
+            let Some(known) = known else {
+                continue;
+            };
+            let view = self.state.view(viewer);
+            let can_read = view.is_some_and(|view| !view.in_terminal)
+                && self.hosts.may_ask(chat.host()).is_ok();
+            match wanted.iter_mut().find(|kept| kept.chat == *chat) {
+                Some(kept) => kept.can_read |= can_read,
+                None => wanted.push(Wanted {
+                    chat: chat.clone(),
+                    known: known.clone(),
+                    can_read,
+                }),
+            }
+        }
+        for read in self.notes.follow(&wanted) {
+            let host = read.host().clone();
+            if let Ok(connection) = self.hosts.may_ask(&host) {
+                let errand = Errand::ReadNote(read);
+                self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+        }
+        if self.notes.starts_to_wait() {
+            self.runner.start(Work::WaitForNotes);
+        }
+        for viewer in &viewers {
+            let note = self.reading(viewer).and_then(|chat| {
+                self.hosts.chat(chat)?;
+                self.notes.shown(chat, self.hosts.note_rights(chat.host())?)
+            });
+            if let Some(view) = self.state.view_mut(viewer) {
+                view.note = note;
+            }
         }
     }
 

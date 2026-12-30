@@ -124,6 +124,13 @@ impl Reload {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostNotes {
+    Changed { can_undo: bool },
+    Undoing,
+    NotUndone { can_undo: bool },
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Host {
     pub id: HostId,
@@ -143,6 +150,8 @@ pub struct Host {
     pub workspaces_blocked: Option<Blocked>,
     pub asks_about_backup: bool,
     pub(crate) backup_declined: bool,
+    pub notes: Option<HostNotes>,
+    pub(crate) notes_allowed: bool,
     pub(crate) instead: Option<ConnectionId>,
     pub(crate) chats_known: bool,
 }
@@ -167,6 +176,8 @@ impl Host {
             workspaces_blocked: None,
             asks_about_backup: false,
             backup_declined: false,
+            notes: None,
+            notes_allowed: false,
             instead: None,
             chats_known: false,
         }

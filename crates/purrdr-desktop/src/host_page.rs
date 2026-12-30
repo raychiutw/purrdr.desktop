@@ -12,13 +12,16 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, Desktop, Host, HostIcon, HostId, HostStatus, State, Text, Token, is_host_name,
-    what_works_without_the_host,
+    Action, Desktop, Host, HostIcon, HostId, HostNotes, HostStatus, State, Text, Token,
+    is_host_name, what_works_without_the_host,
 };
 
 use crate::controls::{ButtonLook as _, row_button};
 use crate::host_status::{on_its_page, told};
-use crate::parts::{Words, ask_to_remove, card, explained, left_on_host, note};
+use crate::parts::{
+    Words, ask_to_remove, card, explained, left_on_host, note, small_note, small_trouble,
+};
+use crate::system_panels::Question;
 use crate::{app, backup, connections_page, host_icon, layout, notifications_page, theme};
 
 struct Section {
@@ -54,6 +57,13 @@ const SECTIONS: &[Section] = &[
     Section {
         needs_host: None,
         shown: |page, shown, cx| Some(page.name_and_icon(shown, cx).into_any_element()),
+    },
+    Section {
+        needs_host: None,
+        shown: |_, shown, cx| {
+            let notes = claude_notes(shown.host, shown.words, cx);
+            notes.map(IntoElement::into_any_element)
+        },
     },
     Section {
         needs_host: None,
@@ -321,6 +331,50 @@ fn row(name: Text, words: &Words) -> Div {
         .gap(layout::WIDE_GAP)
         .py(layout::GAP)
         .child(div().flex_1().flex_shrink_0().child(words.get(name)))
+}
+
+fn claude_notes(host: &Host, words: &Words, cx: &App) -> Option<Div> {
+    let notes = host.notes?;
+    let can_undo = matches!(
+        notes,
+        HostNotes::Changed { can_undo: true } | HostNotes::NotUndone { can_undo: true }
+    );
+    let told = match notes {
+        HostNotes::Undoing => Text::UndoingChanges,
+        HostNotes::Changed { .. } | HostNotes::NotUndone { .. } => Text::ClaudeNotesTold,
+    };
+    let (id, words) = (host.id.clone(), *words);
+    let undo = row_button("undo-notes", cx)
+        .flex_none()
+        .label(words.asking(Text::UndoChanges, cx))
+        .disabled(!can_undo)
+        .on_click(move |_, window, cx| {
+            let id = id.clone();
+            Question::new(
+                words.get(Text::UndoNoteChanges),
+                words.get(Text::UndoNoteChangesTold),
+                words.get(Text::Undo),
+            )
+            .or(words.get(Text::Cancel))
+            .ask(window, cx, move |_, cx| {
+                app::apply_later(Action::UndoNotes(id.clone()), cx);
+            });
+        });
+    let failed = matches!(notes, HostNotes::NotUndone { .. });
+    let row = h_flex()
+        .w_full()
+        .gap(layout::WIDE_GAP)
+        .py(layout::GAP)
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .child(words.get(Text::ClaudeNotes))
+                .child(small_note(words.get(told), cx))
+                .children(failed.then(|| small_trouble(words.get(Text::NotesNotUndone), cx))),
+        )
+        .child(undo);
+    Some(card(cx).py_0().child(row))
 }
 
 fn remove(host: &Host, words: &Words, cx: &App) -> Button {

@@ -154,6 +154,7 @@ pub(crate) enum Event {
     LookAgain,
     ReloadTakesLong(Reloads, u64),
     WaitedToStop(ChatKey, u64),
+    NotesAreDue,
     Finished(HostId, u64, Done),
     LeftBehind(HostId),
 }
