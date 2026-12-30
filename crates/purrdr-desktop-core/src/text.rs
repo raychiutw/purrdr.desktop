@@ -7299,6 +7299,10 @@ texts! {
         en: "It may have been moved or deleted. The list is up to date now.",
         zh_hant: "可能被移動或刪除了。清單已更新。",
     }
+    ShowInFilesWindow {
+        en: "Show in Files Window",
+        zh_hant: "在檔案視窗中顯示",
+    }
     CannotShowInFiles {
         en: "Can't Show It in the Files Window",
         zh_hant: "無法在檔案視窗中顯示",

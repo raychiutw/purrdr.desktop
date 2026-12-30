@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 use std::fmt;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -16,10 +17,10 @@ use crate::file_paths::{
 };
 use crate::folder_reading::{FolderPage, ToReadFolder};
 use crate::host_book::Hosts;
-use crate::opening::{TemporaryFiles, shown_as_source};
+use crate::opening::{TemporaryFiles, is_program, shown_as_source};
 use crate::runner::{Errand, Work};
 use crate::same_names::{Placing, ToPlace};
-use crate::transfers::{Task, ToStart, TransferNews, Transfers};
+use crate::transfers::{Fetched, Task, ToStart, TransferNews, Transfers};
 use crate::{
     Blocked, ConnectionKind, Deleting, DestinationPicker, FileChange, FileItem, FileSelect,
     FileSort, FileToOpen, FilesOutcome, FilesTrouble, FolderChoice, FolderName, HostId, Language,
@@ -1038,14 +1039,21 @@ impl FilesWindows {
         if let Some(folder) = &finished.folder {
             self.reload_folder(&finished.host, folder);
         }
-        if let Some((path, how)) = finished.opens {
-            let is_page = path
+        if let Some(Fetched { from, place, how }) = finished.opens {
+            if how == OpenHow::DefaultProgram && is_program(&place) {
+                fs::remove_file(&place).ok();
+                if let Some(open) = &mut self.kept(&finished.host).open {
+                    open.asking = Some(Asking::CannotOpen(from));
+                }
+                return;
+            }
+            let is_page = place
                 .file_name()
                 .is_some_and(|name| OpensAs::of(&name.to_string_lossy()) == OpensAs::Page);
             let path = if how == OpenHow::QuickLook && is_page {
-                shown_as_source(path)
+                shown_as_source(place)
             } else {
-                path
+                place
             };
             self.to_open.push(FileToOpen {
                 host: finished.host.clone(),

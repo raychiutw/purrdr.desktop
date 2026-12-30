@@ -23,6 +23,10 @@ impl HostPath {
         }
     }
 
+    pub fn host(&self) -> &HostId {
+        &self.host
+    }
+
     pub fn path(&self) -> &str {
         &self.path
     }
@@ -63,9 +67,8 @@ impl FileKind {
             "mp4" | "mov" | "m4v" | "webm" | "mkv" | "avi" => Self::Video,
             "mp3" | "m4a" | "wav" | "aac" | "flac" | "ogg" => Self::Audio,
             "pdf" => Self::Pdf,
-            "html" | "htm" | "xhtml" | "xht" | "shtml" | "shtm" | "mhtml" | "mht" | "svg" => {
-                Self::WebPage
-            }
+            "html" | "htm" | "xhtml" | "xht" | "shtml" | "shtm" | "mhtml" | "mht" | "svg"
+            | "webarchive" => Self::WebPage,
             "csv" | "tsv" => Self::Table,
             "txt" | "text" | "log" | "md" | "markdown" | "mdx" | "json" | "jsonl" | "yaml"
             | "yml" | "toml" | "xml" | "ini" | "conf" | "diff" | "patch" | "swift" | "kt"
@@ -81,7 +84,9 @@ impl FileKind {
             | "url" | "webloc" | "jar" | "py" | "pyw" | "pyz" | "rb" | "pl" | "php" | "tcl"
             | "scpt" | "scptd" | "applescript" | "workflow" | "action" | "pkg" | "mpkg" | "dmg"
             | "iso" | "terminal" | "deb" | "rpm" | "appimage" | "run" | "desktop" | "dll"
-            | "so" | "dylib" | "bin" | "out" | "o" => Self::Program,
+            | "so" | "dylib" | "bin" | "out" | "o" | "appref-ms" | "apk" | "csh" | "gadget"
+            | "inf" | "ins" | "ipa" | "ksh" | "mobileconfig" | "msc" | "msp" | "mst"
+            | "prefpane" | "scf" => Self::Program,
             _ => Self::Other,
         }
     }

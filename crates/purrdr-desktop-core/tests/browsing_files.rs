@@ -182,6 +182,20 @@ fn opening_files_follows_the_same_rules_everywhere() {
 }
 
 #[test]
+fn a_program_with_another_name_is_not_opened() {
+    let mut running = Running::with_files(&["photo.png"]);
+    running
+        .managed_files()
+        .has_file(&there("photo.png"), "#!/bin/sh\n");
+    running.on_files(FilesAct::Open(there("photo.png")));
+    assert!(running.desktop.take_files_to_open().is_empty());
+    assert!(matches!(
+        running.window().question,
+        Some(FilesQuestion::CannotOpen { .. })
+    ));
+}
+
+#[test]
 fn files_opened_here_are_gone_after_quitting() {
     let mut running = Running::with_files(&["photo.png"]);
     running.on_files(FilesAct::Open(there("photo.png")));

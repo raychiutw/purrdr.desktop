@@ -1,72 +1,15 @@
 use std::collections::VecDeque;
 use std::fs;
-use std::io;
+use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
-use crate::HostId;
+use crate::file_kind::runs;
+use crate::{FileKind, HostId};
 
 const MOST_BYTES: u64 = 500 << 20;
 
-const PROGRAMS: [&str; 46] = [
-    "action",
-    "app",
-    "appimage",
-    "appref-ms",
-    "apk",
-    "bat",
-    "bin",
-    "cmd",
-    "com",
-    "command",
-    "cpl",
-    "csh",
-    "deb",
-    "desktop",
-    "dmg",
-    "exe",
-    "gadget",
-    "hta",
-    "inf",
-    "ins",
-    "ipa",
-    "iso",
-    "jar",
-    "jse",
-    "ksh",
-    "lnk",
-    "mobileconfig",
-    "mpkg",
-    "msc",
-    "msi",
-    "msp",
-    "mst",
-    "pif",
-    "pkg",
-    "prefpane",
-    "reg",
-    "rpm",
-    "run",
-    "scf",
-    "scpt",
-    "scr",
-    "terminal",
-    "url",
-    "vbe",
-    "webloc",
-    "workflow",
-];
-const PAGES: [&str; 8] = [
-    "htm",
-    "html",
-    "mht",
-    "mhtml",
-    "shtml",
-    "svg",
-    "webarchive",
-    "xhtml",
-];
 const TEXTS: [&str; 82] = [
     "astro",
     "bash",
@@ -178,17 +121,16 @@ impl OpensAs {
     pub fn of(name: &str) -> Self {
         let extension = match name.rsplit_once('.') {
             Some((stem, extension)) if !stem.is_empty() => extension.to_lowercase(),
-            _ => String::new(),
+            _ => return Self::Text,
         };
-        let extension = extension.as_str();
-        if PROGRAMS.contains(&extension) {
-            Self::Program
-        } else if PAGES.contains(&extension) {
-            Self::Page
-        } else if extension.is_empty() || TEXTS.contains(&extension) || extension == "yml" {
-            Self::Text
-        } else {
-            Self::Other
+        if TEXTS.contains(&extension.as_str()) {
+            return Self::Text;
+        }
+        match FileKind::of(name) {
+            FileKind::Program => Self::Program,
+            FileKind::WebPage => Self::Page,
+            FileKind::Text | FileKind::Table => Self::Text,
+            _ => Self::Other,
         }
     }
 }
@@ -260,6 +202,13 @@ fn create_private(folder: &Path) -> io::Result<()> {
     fs::create_dir(folder)
 }
 
+pub(crate) fn is_program(place: &Path) -> bool {
+    let mut start = Vec::new();
+    let opened = fs::File::open(place);
+    let read = opened.and_then(|file| file.take(4).read_to_end(&mut start));
+    read.is_ok() && runs(&start)
+}
+
 pub(crate) fn shown_as_source(path: PathBuf) -> PathBuf {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let source = path.with_file_name(format!("{name}.txt"));
@@ -301,6 +250,8 @@ mod tests {
             ("Makefile", OpensAs::Text),
             ("deploy.sh", OpensAs::Text),
             ("export.csv", OpensAs::Text),
+            ("profile.mobileconfig", OpensAs::Program),
+            ("saved.webarchive", OpensAs::Page),
             ("photo.png", OpensAs::Other),
         ] {
             assert_eq!(OpensAs::of(name), kind, "{name}");
