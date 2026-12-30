@@ -7,7 +7,7 @@
 | 詞 | 定義在 |
 |---|---|
 | 主機、連線方式、目前使用、優先序、自動備援、備援中、加為連線方式、中繼模式、聊天排序、未讀 | [purrdr.ios 的 GLOSSARY.md](https://github.com/raychiutw/purrdr.ios/blob/master/GLOSSARY.md) |
-| 主機服務、主機 ID、主機橋接、中繼服務、HTTPS 位址、配對碼、驗證碼、裝置權杖、已配對裝置 | [purrdr.host 的 GLOSSARY.md](https://github.com/raychiutw/purrdr.host/blob/master/GLOSSARY.md) |
+| 主機服務、主機 ID、主機橋接、中繼服務、HTTPS 位址、配對碼、驗證碼、裝置權杖、已配對裝置、ADE、Agent 來源 | [purrdr.host 的 GLOSSARY.md](https://github.com/raychiutw/purrdr.host/blob/master/GLOSSARY.md) |
 
 程式裡的名稱:
 
@@ -21,6 +21,8 @@
 | 未讀 | `State::is_unread`;手動標成未讀的也算,只存在這台電腦 |
 | 只看一台主機 | `State::shown_host`;沒有值就是所有主機 |
 | 主機 ID | `HostServiceId`;`HostId` 是這台電腦給主機的編號,不是主機 ID |
+| Agent 來源 | `SourceId`;herdr 以外的聊天是 `OtherChat`,能做的事是 `ChatAbilities` |
+| ADE | 主機頁列出的一種是 `ToolOnHost`,全部是 `ToolsUpkeep` |
 
 ## 桌面版自己的詞
 
@@ -153,6 +155,18 @@ _避免_:同步
 **登入 Shell**:
 直接在主機上開的 Shell,不屬於任何聊天或 Tab,關閉視窗後繼續執行。程式是 `ShellWindow`。
 _避免_:只有終端機、SSH 連線
+
+**主機檔案**:
+在主機上、經主機服務讀取的檔案與圖片。程式是 `HostFile`,位置是 `HostPath`。
+_避免_:遠端檔案、附件
+
+**檔案卡**:
+對話裡代表一個主機檔案的卡片,可以打開、儲存或拷貝。
+_避免_:附件、連結預覽
+
+**配對工具**:
+讓主機服務能使用 Orca 這類工具,只在主機上做一次。和裝置連上主機的配對無關;連結只貼在主機的終端機,不經過桌面版。
+_避免_:連線、登入
 
 **離線內容**:
 讀過的對話留在這台電腦的那一份,主機連不上時顯示。程式是 `OfflineContent`。

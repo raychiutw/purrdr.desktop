@@ -335,6 +335,11 @@ impl Render for AddHost {
             Content::NothingSelected if let Some(name) = state.closed_workspace() => {
                 workspace_closed(name, &words, cx)
             }
+            Content::NothingSelected if state.is_chat_gone() => page()
+                .max_w(layout::EMPTY_PAGE_WIDTH)
+                .text_center()
+                .child(heading(words.get(Text::ChatIsGone), layout::TITLE_TEXT))
+                .child(note(words.get(Text::ChatIsGoneHelp), cx)),
             Content::NothingSelected
             | Content::Chat(_)
             | Content::NewChat(_)

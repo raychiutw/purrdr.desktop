@@ -24,7 +24,7 @@ use crate::relay_page::{self, RelayView};
 use crate::system::habits;
 use crate::{
     about, app, hosts_page, layout, notifications_page, offline_page, shell_window, system_panels,
-    terminal_choices, theme, usage_page,
+    terminal_choices, theme, tools_page, usage_page,
 };
 
 fn categories(cx: &App) -> Vec<(SettingsPage, &'static str, Icon)> {
@@ -208,9 +208,15 @@ impl SettingsWindow {
                 .child(page_name(relay_page::title(page, state, words)));
         }
         let part = host_page::part(state);
-        let shown = match part {
+        let shown = match &part {
             Some(HostPart::HostService) => words.get(Text::HostService).to_owned(),
             Some(HostPart::Herdr) => HERDR.to_owned(),
+            Some(HostPart::Tool(id)) => {
+                let upkeep = state.host_upkeep.as_ref();
+                upkeep
+                    .map(|upkeep| tools_page::name(upkeep, id))
+                    .unwrap_or_default()
+            }
             Some(HostPart::Agents) => words.get(Text::AgentIntegration).to_owned(),
             Some(HostPart::Devices) => words.get(Text::PairedDevices).to_owned(),
             Some(HostPart::Files) => words.get(Text::FileManagement).to_owned(),

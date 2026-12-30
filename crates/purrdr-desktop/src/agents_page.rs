@@ -29,7 +29,7 @@ pub fn entrance(state: &State, host: &Host, words: &Words, cx: &App) -> Option<B
     });
     let is_too_old = agents.now.trouble == Some(UpkeepTrouble::HostTooOld);
     let shown = Door {
-        id: "open-agents",
+        id: "open-agents".into(),
         part: HostPart::Agents,
         name: words.get(Text::AgentIntegration).to_owned(),
         value,

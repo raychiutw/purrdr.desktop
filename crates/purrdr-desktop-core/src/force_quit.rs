@@ -178,9 +178,13 @@ impl Forcing {
                 None => ForceQuit::Offered { can_ask: true },
                 Some(Blocked::ReadOnly) => ForceQuit::ReadOnly,
                 Some(Blocked::HostTooOld) => ForceQuit::HostTooOld,
-                Some(Blocked::ChatClosed | Blocked::Herdr | Blocked::Offline) => {
-                    ForceQuit::Offered { can_ask: false }
-                }
+                Some(
+                    Blocked::ChatClosed
+                    | Blocked::Herdr
+                    | Blocked::Offline
+                    | Blocked::NotOffered
+                    | Blocked::Source(_),
+                ) => ForceQuit::Offered { can_ask: false },
             },
             Phase::Asking | Phase::Pressed(_) => ForceQuit::UnderWay,
             Phase::Quit => ForceQuit::Quit { tab_is_open },

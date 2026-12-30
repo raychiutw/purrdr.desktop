@@ -1,5 +1,6 @@
 mod absences;
 mod adding;
+mod agent_messages;
 mod agent_settings;
 mod agents_upkeep;
 mod allowance;
@@ -21,12 +22,15 @@ mod connection_reach;
 mod connection_test;
 mod connections;
 mod conversation;
+mod conversation_search;
 mod desktop;
 mod destination;
 mod devices_upkeep;
 mod diagnostic_log;
 mod editing;
+mod elsewhere;
 mod file_changes;
+mod file_kind;
 mod file_paths;
 mod file_trouble;
 mod files_windows;
@@ -38,6 +42,7 @@ mod herdr_update;
 mod herdr_upkeep;
 mod highlight;
 mod host_book;
+mod host_files;
 mod host_icon;
 mod host_setup;
 mod hosts;
@@ -65,6 +70,7 @@ mod pairing_link;
 mod palette;
 mod pane_layout;
 mod past_sessions;
+mod path_mentions;
 mod plan_usage;
 mod private_files;
 mod quote;
@@ -103,7 +109,9 @@ mod terminal_screen;
 mod terminal_session;
 mod text;
 mod text_editor;
+mod text_size;
 mod this_computer;
+mod tools_upkeep;
 mod traffic;
 mod transfers;
 mod typed;
@@ -120,11 +128,12 @@ pub use purrdr_relay_client::{
     CLOUDFLARE_TOKEN_PAGE, DeviceTransport, HerdrByCommand, HerdrSetupFailure, HerdrSetupPhase,
     HerdrUpdateFailure, HerdrUpdateProgress, HerdrVersions, HostChange, HostServiceStatus,
     LastConnected, LastUpdate, LaunchEffort, LaunchModel, ModelGroup, NewestHerdr, PairedDevice,
-    PaneId, PermissionMode, RELAY_SETUP_COMMAND, SameName, ShellId, TaskId, TerminalSize, Todo,
-    TodoStatus, UpdateChannel, UsagePeriod, Workflow, WorkflowAgent, WorkflowAgentState,
+    PaneId, PermissionMode, RELAY_SETUP_COMMAND, SameName, ShellId, SourceId, TaskId, TerminalSize,
+    Todo, TodoStatus, UpdateChannel, UsagePeriod, Workflow, WorkflowAgent, WorkflowAgentState,
     WorkflowPhase, WorkspaceId, relay_service_version,
 };
 
+pub use agent_messages::{AgentLetter, AgentLetters};
 pub use agent_settings::{
     AgentSetting, AgentSettings, Model, NotSwitched, SettingsLock, Ultracode, UltracodeLock,
     Wanted, WhyNotSwitched,
@@ -153,6 +162,7 @@ pub use cloudflare::{CloudflareDoor, RelayVersion};
 pub use connection_test::{ConnectionTest, Finding, LinkPart, NextStep, PartStatus};
 pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, Removal};
 pub use conversation::{Conversation, ConversationPhase, Place};
+pub use conversation_search::{ConversationSearch, FindingProgress, Hit, HitPlace, matches_in};
 pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State, TabTerminal, UnsentMessages};
 pub use destination::{DestinationFolder, DestinationPicker};
 pub use devices_upkeep::{ClearedDevices, DevicesUpkeep, is_connected};
@@ -160,7 +170,9 @@ pub use diagnostic_log::{Diagnostics, LogExport, diagnostic_log_name};
 pub use editing::{
     ConnectionDraft, ConnectionFields, EditingConnection, EditingStep, WhyNotChanged,
 };
+pub use elsewhere::{ChatAbilities, SourceTrouble};
 pub use file_changes::{Deleting, FileChange, FilesOutcome, Naming, NotDone};
+pub use file_kind::{FileKind, HostPath, file_name, told_file_size};
 pub use file_trouble::FilesTrouble;
 pub use files_windows::{
     AllowedFolder, AllowedFolders, FilesAct, FilesQuestion, FilesUnderWay, FilesWindow, TooLarge,
@@ -171,6 +183,9 @@ pub use force_quit::{ForceQuit, NotForced};
 pub use github::{GitHub, GitHubAnswer, GitHubUnreachable};
 pub use herdr_update::{HerdrUpdate, HerdrUpdateNews};
 pub use herdr_upkeep::{HerdrNeed, HerdrOnHost, HerdrStanding, HerdrUpkeep};
+pub use host_files::{
+    FileAct, FileStage, FileTrouble, HostFile, HostFileContent, LARGEST_FILE, ReadyFile, safe_name,
+};
 pub use host_icon::HostIcon;
 pub use host_setup::{
     HostSetup, InstallStep, ServiceRemoval, SetupNext, SetupStopped, SetupTrouble,
@@ -184,8 +199,8 @@ pub use launch_choices::{LaunchChoices, Setting};
 pub use line_endings::LineEnding;
 pub use login_item::LoginItemStatus;
 pub use message::{
-    Code, HostCommand, Notice, Row, RowContent, RowId, StepResult, Steps, ToolStep, UserSaid,
-    images,
+    Code, HostCommand, HostPicture, Notice, OutsidePicture, Row, RowContent, RowId, StepResult,
+    Steps, ToolStep, UserSaid, images,
 };
 pub use new_chat::{
     AgentChoice, Barrier, FolderAct, HostChoice, NewChat, NewChatAct, NewChatStage, NotStarted,
@@ -216,6 +231,7 @@ pub use pane_layout::{
     LayoutStage, PaneCard, PanePosition, PaneRuns, PaneShare, TabLayout, TerminalTab, Toward,
 };
 pub use past_sessions::{SessionChoice, SessionPicker, SessionsStage};
+pub use path_mentions::{path_in_link, without_path_links};
 pub use plan_usage::{
     NoUsage, OldUsage, Plan, PlanLimit, UsageAgent, UsageCard, UsageLevel, told_reset,
 };
@@ -251,7 +267,7 @@ pub use tab_changes::{
     ClosingTab, ClosingWorkspace, Renamed, RenamingTab, TabAct, TabChange, TabTrouble, WorkingAgent,
 };
 pub use tailscale::{AskedToSignIn, SignInsAsked, TailscaleSignIn, TailscaleSignInKey};
-pub use terminal::{ChatTerminal, Pasted, TerminalEnd, TerminalStatus};
+pub use terminal::{ChatTerminal, Pasted, TerminalEnd, TerminalFit, TerminalStatus};
 pub use terminal_glyphs::{Arms, Block, Glyph, LineWeight, glyph};
 pub use terminal_keys::{KeyModifiers, TerminalKey};
 pub use terminal_look::{
@@ -264,7 +280,9 @@ pub use terminal_screen::{
 };
 pub use text::{Text, listed, what_works_without_the_host};
 pub use text_editor::{EditorAct, EditorAnswer, EditorId, EditorQuestion, SavingAs, TextEditor};
+pub use text_size::{TextChange, TextSize};
 pub use this_computer::ThisComputer;
+pub use tools_upkeep::{LinkCommand, PairingCommands, ToolOnHost, ToolStanding, ToolsUpkeep};
 pub use traffic::{
     DayTraffic, HostTraffic, NetworkTraffic, TrafficAct, TrafficPeriod, told_bytes, told_date,
 };

@@ -214,7 +214,7 @@ fn tell_unsure(host: &HostId, words: &Words, window: &mut Window, cx: &mut App) 
         words.get(Text::NotSureItFinishedTold),
         words.get(Text::ReloadFolder),
     )
-    .or(words.get(Text::Close))
+    .or(words.get(Text::CloseNotice))
     .ask_either(window, cx, move |reloads, _, cx| {
         act(&host, FilesAct::DismissOutcome, cx);
         if reloads {
@@ -913,7 +913,7 @@ impl Render for OutcomeForm {
             .child(
                 Button::new("close-outcome")
                     .main(cx)
-                    .label(words.get(Text::Close))
+                    .label(words.get(Text::CloseNotice))
                     .on_click(move |_, _, cx| act(&to_close, FilesAct::DismissOutcome, cx)),
             );
         v_flex()

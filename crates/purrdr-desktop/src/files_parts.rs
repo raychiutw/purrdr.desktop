@@ -29,7 +29,7 @@ pub fn why(trouble: FilesTrouble) -> Text {
         FilesTrouble::ReadOnly => Text::FileReadOnly,
         FilesTrouble::HostTooOld => Text::FileHostOld,
         FilesTrouble::HostBusy => Text::FileHostBusy,
-        FilesTrouble::NotAllowed => Text::FileNotAllowed,
+        FilesTrouble::NotAllowed => Text::OutsideAllowedFolders,
         FilesTrouble::TurnedOff => Text::FilesTurnedOff,
         FilesTrouble::AccessDenied => Text::FileNoAccess,
         FilesTrouble::Gone => Text::FileGone,

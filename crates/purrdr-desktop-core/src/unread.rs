@@ -9,6 +9,8 @@ use crate::{Chat, ChatKey, HostId};
 pub(crate) struct FirstSeen {
     host: HostId,
     at: Timestamp,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,10 +33,27 @@ pub(crate) struct Unread {
 
 impl Unread {
     pub fn see_host(&mut self, host: &HostId, at: Timestamp) {
-        if self.first_seen.iter().all(|seen| seen.host != *host) {
-            let host = host.clone();
-            self.first_seen.push(FirstSeen { host, at });
+        self.see(host, None, at);
+    }
+
+    pub fn see_source(&mut self, host: &HostId, source: &str, at: Timestamp) {
+        self.see(host, Some(source), at);
+    }
+
+    fn see(&mut self, host: &HostId, source: Option<&str>, at: Timestamp) {
+        if self.first_seen(host, source).is_none() {
+            self.first_seen.push(FirstSeen {
+                host: host.clone(),
+                at,
+                source: source.map(str::to_owned),
+            });
         }
+    }
+
+    fn first_seen(&self, host: &HostId, source: Option<&str>) -> Option<Timestamp> {
+        let mut seen = self.first_seen.iter();
+        let seen = seen.find(|seen| seen.host == *host && seen.source.as_deref() == source)?;
+        Some(seen.at)
     }
 
     pub fn read(&mut self, chat: &ChatKey, until: Timestamp) {
@@ -88,12 +107,7 @@ impl Unread {
 
     fn read_until(&self, chat: &ChatKey) -> Option<Timestamp> {
         let read = self.read_until.iter().find(|read| read.chat == *chat);
-        let first_seen = || {
-            self.first_seen
-                .iter()
-                .find(|seen| seen.host == *chat.host())
-        };
         read.map(|read| read.at)
-            .or_else(|| first_seen().map(|seen| seen.at))
+            .or_else(|| self.first_seen(chat.host(), chat.source()))
     }
 }

@@ -15,11 +15,12 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     ChatTerminal, Content, Desktop, HostStatus, KeyModifiers, Pasted, Preedit, PreeditLayout,
-    ScreenPoint, SelectionUnit, ShellAct, ShellKey, ShellWindow, State, TerminalEnd, TerminalKey,
-    TerminalScreen, TerminalSize, TerminalStatus, Text, Token, ViewAct, Viewer,
+    ScreenPoint, SelectionUnit, ShellAct, ShellKey, ShellWindow, State, TerminalEnd, TerminalFit,
+    TerminalKey, TerminalScreen, TerminalSize, TerminalStatus, Text, Token, ViewAct, Viewer,
 };
 
 use crate::controls::ButtonLook as _;
+use crate::conversation_view::source_is;
 use crate::host_status::{Told, told, told_about};
 use crate::keys::{CopyText, PasteText};
 use crate::menu::{Choice, Menu, has_context_menu};
@@ -449,6 +450,10 @@ impl TerminalView {
                         explained(told_about(HostStatus::Troubled(trouble)))
                     }
                 };
+                let chat = state.chat_in(&self.viewer);
+                if chat.is_some_and(|chat| !chat.abilities.opens_terminal) {
+                    return Some(said);
+                }
                 let (id, label, act) = if end.is_someone_else() {
                     ("take-over", Text::UseItHere, ViewAct::TakeOverTerminal)
                 } else {
@@ -467,7 +472,17 @@ impl TerminalView {
                     ..said
                 })
             }
-            TerminalStatus::Reconnecting => Some(says(Text::TerminalReconnecting)),
+            TerminalStatus::Reconnecting => {
+                let chat = state.chat_in(&self.viewer);
+                let away = chat.and_then(|chat| Some((chat, chat.source_trouble()?)));
+                Some(match away {
+                    Some((chat, trouble)) => Bar {
+                        lines: vec![words.about(source_is(trouble), chat.source_name())],
+                        button: None,
+                    },
+                    None => says(Text::TerminalReconnecting),
+                })
+            }
             TerminalStatus::ReadOnly => Some(says(Text::TerminalReadOnly)),
             TerminalStatus::Connecting => match host {
                 Some(host) if told(host).troubled => Some(Bar {
@@ -548,6 +563,50 @@ impl TerminalView {
             lines: vec![words.get(told).to_owned()],
             button: Some(button),
         })
+    }
+
+    fn about_size(
+        &self,
+        state: &State,
+        words: &Words,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let view = state.view(&self.viewer)?;
+        let chat = state.chat_in(&self.viewer)?;
+        if chat.abilities.has_tab || !chat.abilities.opens_terminal || view.terminal_is_read_only {
+            return None;
+        }
+        let (text, can_change) = match view.terminal_fit {
+            None | Some(TerminalFit::Window) => (Text::TerminalFitsWindow, false),
+            Some(TerminalFit::Host { can_change }) => (Text::TerminalHasHostSize, can_change),
+        };
+        let text = SharedString::from(words.about(text, chat.source_name()));
+        let button = can_change.then(|| {
+            Button::new("fit-terminal")
+                .plain(cx)
+                .label(words.get(Text::FitThisWindow))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.focus.focus(window, cx);
+                    app::act_later(&this.viewer, ViewAct::FitTerminalHere, cx);
+                }))
+        });
+        let shown = h_flex()
+            .w_full()
+            .flex_none()
+            .min_h(layout::TERMINAL_BAR_HEIGHT)
+            .justify_between()
+            .gap(layout::WIDE_GAP)
+            .px(layout::TITLE_INSET)
+            .border_t_1()
+            .border_color(cx.theme().border)
+            .child(
+                labelled("terminal-size", Role::Status, text.clone())
+                    .flex_1()
+                    .min_w_0()
+                    .child(note(&text, cx)),
+            )
+            .children(button.map(|button| button.flex_none()));
+        Some(shown)
     }
 
     fn overlays(&self, words: &Words, connecting: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -836,6 +895,7 @@ impl Render for TerminalView {
         } else {
             px(0.)
         };
+        let about_size = self.about_size(&state, &words, cx);
         let overlays = self.overlays(&words, connecting, cx);
         let (focus, view) = (self.focus.clone(), cx.entity());
         let (copy, paste) = (words.get(Text::Copy), words.get(Text::Paste));
@@ -899,5 +959,6 @@ impl Render for TerminalView {
                             .child(bar_view(bar, cx))
                     })),
             )
+            .children(about_size)
     }
 }

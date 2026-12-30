@@ -1,0 +1,590 @@
+use std::collections::HashMap;
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use purrdr_relay_client::{self as relay, Connection, Error};
+use tokio::fs;
+use uuid::Uuid;
+
+use crate::file_kind::{FileKind, HostPath, runs};
+use crate::runner::{Held, Hold};
+use crate::services::{Event, Reporter};
+use crate::{HostId, Typed};
+
+pub const LARGEST_FILE: u64 = relay::FILE_LIMIT;
+const LARGE_PICTURE: u64 = 8 * 1024 * 1024;
+const LARGE_FILE: u64 = 10 * 1024 * 1024;
+const LARGEST_COPY: u64 = 1024 * 1024;
+const KEPT_PICTURES: u64 = 64 * 1024 * 1024;
+const KEPT_ON_DISK: u64 = 256 * 1024 * 1024;
+const LONGEST_NAME: usize = 120;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileAct {
+    Look,
+    Show,
+    Open,
+    QuickLook,
+    Save(PathBuf),
+    CopyText,
+    TryAgain,
+    Cancel,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileTrouble {
+    Missing,
+    NotAFile,
+    NotAllowed,
+    TooLarge,
+    Changed,
+    HostTooOld,
+    LostConnection,
+    Unreadable,
+    IsProgram,
+    NotText,
+    TooLargeToCopy,
+    NotSaved,
+}
+
+impl FileTrouble {
+    pub fn stays(self) -> bool {
+        matches!(
+            self,
+            Self::Missing | Self::NotAFile | Self::NotAllowed | Self::TooLarge | Self::HostTooOld
+        )
+    }
+}
+
+#[derive(Clone)]
+pub struct HostFileContent(Arc<Vec<u8>>);
+
+impl HostFileContent {
+    pub fn bytes(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl PartialEq for HostFileContent {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl fmt::Debug for HostFileContent {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("HostFileContent(..)")
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum FileStage {
+    Looking,
+    Found,
+    Reading(u64),
+    Shown(HostFileContent),
+    Saved,
+    Copied,
+    Failed(FileTrouble),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct HostFile {
+    pub stage: FileStage,
+    pub size: Option<u64>,
+    pub over_relay: bool,
+    pub is_for_copying: bool,
+}
+
+impl HostFile {
+    fn is_only_found(&self) -> bool {
+        matches!(
+            self.stage,
+            FileStage::Found | FileStage::Saved | FileStage::Copied
+        )
+    }
+
+    pub fn is_busy(&self) -> bool {
+        matches!(self.stage, FileStage::Looking | FileStage::Reading(_))
+    }
+
+    pub fn percent(&self) -> Option<u64> {
+        match (&self.stage, self.size) {
+            (FileStage::Reading(read), Some(size)) if size > 0 => Some(read * 100 / size),
+            _ => None,
+        }
+    }
+
+    pub fn is_being_looked_up(&self) -> bool {
+        self.size.is_none() && self.stage == FileStage::Looking
+    }
+
+    pub fn picture_uses_quota(&self) -> bool {
+        self.over_relay && self.size.is_some_and(|size| size > LARGE_PICTURE)
+    }
+
+    pub fn asks_before_reading(&self) -> bool {
+        self.over_relay && self.size.is_some_and(|size| size > LARGE_FILE)
+    }
+
+    pub fn is_too_large_to_copy(&self) -> bool {
+        self.size.is_some_and(|size| size > LARGEST_COPY)
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum ReadyFile {
+    Open(PathBuf),
+    QuickLook(PathBuf),
+    Copy(Typed),
+}
+
+impl ReadyFile {
+    pub fn copied(&self) -> Option<&str> {
+        match self {
+            Self::Copy(text) => Some(text.text()),
+            _ => None,
+        }
+    }
+}
+
+pub(crate) struct ToReadFile {
+    file: HostPath,
+    number: u64,
+    act: FileAct,
+    folder: PathBuf,
+    held: Held,
+}
+
+pub(crate) struct FileRead {
+    file: HostPath,
+    number: u64,
+    result: Result<Got, FileTrouble>,
+}
+
+pub(crate) enum FileProgress {
+    Found(u64),
+    Read(u64),
+}
+
+enum Got {
+    Found,
+    Content(Vec<u8>),
+    Saved,
+    Ready(ReadyFile),
+}
+
+impl ToReadFile {
+    pub fn host(&self) -> &HostId {
+        &self.file.host
+    }
+
+    pub async fn run(self, connection: &Connection, reporter: &Reporter) -> Option<FileRead> {
+        let mut read = None;
+        let Self {
+            file,
+            number,
+            act,
+            folder,
+            held,
+        } = self;
+        held.run(async {
+            let went_on = |read| {
+                reporter.report(Event::FileWentOn(file.clone(), number, read));
+            };
+            read = Some(got(&file, number, &act, &folder, connection, went_on).await);
+        })
+        .await;
+        Some(FileRead {
+            result: read?,
+            file,
+            number,
+        })
+    }
+}
+
+async fn got(
+    file: &HostPath,
+    number: u64,
+    act: &FileAct,
+    folder: &Path,
+    connection: &Connection,
+    went_on: impl Fn(FileProgress),
+) -> Result<Got, FileTrouble> {
+    let found = connection.find_file(file.path()).await?;
+    went_on(FileProgress::Found(found.size));
+    if *act == FileAct::Look {
+        return Ok(Got::Found);
+    }
+    if *act == FileAct::CopyText && found.size > LARGEST_COPY {
+        return Err(FileTrouble::TooLargeToCopy);
+    }
+    let content = connection
+        .read_file(&found, |read| went_on(FileProgress::Read(read)))
+        .await?;
+    match act {
+        FileAct::Open | FileAct::QuickLook => {
+            if *act == FileAct::Open && runs(&content) {
+                return Err(FileTrouble::IsProgram);
+            }
+            let kept = keep(folder, number, file.name(), &content).await;
+            let kept = kept.map_err(|_| FileTrouble::NotSaved)?;
+            Ok(Got::Ready(match act {
+                FileAct::Open => ReadyFile::Open(kept),
+                _ => ReadyFile::QuickLook(kept),
+            }))
+        }
+        FileAct::Save(place) => {
+            let saved = write_whole(place, &content).await;
+            saved.map_err(|_| FileTrouble::NotSaved)?;
+            Ok(Got::Saved)
+        }
+        FileAct::CopyText => {
+            let text = String::from_utf8(content).ok();
+            let text = text.filter(|text| !text.contains('\0'));
+            let text = text.ok_or(FileTrouble::NotText)?;
+            Ok(Got::Ready(ReadyFile::Copy(Typed::new(text))))
+        }
+        _ => Ok(Got::Content(content)),
+    }
+}
+
+async fn write_whole(place: &Path, content: &[u8]) -> std::io::Result<()> {
+    let beside = place.with_file_name(format!(".purrdr-{}", Uuid::new_v4()));
+    let written = match fs::write(&beside, content).await {
+        Ok(()) => fs::rename(&beside, place).await,
+        Err(error) => Err(error),
+    };
+    if written.is_err() {
+        let _ = fs::remove_file(&beside).await;
+    }
+    written
+}
+
+async fn keep(folder: &Path, number: u64, name: &str, content: &[u8]) -> std::io::Result<PathBuf> {
+    let folder = folder.join(number.to_string());
+    private_folder(&folder).await?;
+    let place = folder.join(safe_name(name));
+    fs::write(&place, content).await?;
+    Ok(place)
+}
+
+async fn private_folder(folder: &Path) -> std::io::Result<()> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    builder.mode(0o700);
+    builder.create(folder).await
+}
+
+pub fn safe_name(name: &str) -> String {
+    let is_wrong = |letter: char| letter.is_control() || "<>:\"/\\|?*".contains(letter);
+    let name = name.replace(is_wrong, "_");
+    let name = name.trim_matches(|letter: char| letter == '.' || letter.is_whitespace());
+    let (stem, extension) = match name.rsplit_once('.') {
+        Some((stem, extension)) if extension.chars().count() <= 10 => {
+            (stem, format!(".{extension}"))
+        }
+        _ => (name, String::new()),
+    };
+    let stem: String = stem.chars().take(LONGEST_NAME).collect();
+    let stem = stem.trim_end_matches(|letter: char| letter == '.' || letter.is_whitespace());
+    let base = stem.split('.').next().unwrap_or_default().to_uppercase();
+    let numbered = ["COM", "LPT"].iter().any(|device| {
+        let number = base.strip_prefix(device);
+        number.is_some_and(|number| number.len() == 1 && number != "0")
+    });
+    let is_device = numbered || ["CON", "PRN", "AUX", "NUL"].contains(&base.as_str());
+    match (stem.is_empty(), is_device) {
+        (true, _) => format!("file{extension}"),
+        (_, true) => format!("_{stem}{extension}"),
+        _ => format!("{stem}{extension}"),
+    }
+}
+
+impl From<Error> for FileTrouble {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::FileNotFound => Self::Missing,
+            Error::NotAFile => Self::NotAFile,
+            Error::FileNotAllowed => Self::NotAllowed,
+            Error::FileTooLarge => Self::TooLarge,
+            Error::FileChanged => Self::Changed,
+            Error::HostTooOld | Error::VersionUnsupported | Error::HostUpdateRequired => {
+                Self::HostTooOld
+            }
+            Error::ConnectionFailed | Error::HostOffline | Error::RelayUnreachable => {
+                Self::LostConnection
+            }
+            _ => Self::Unreadable,
+        }
+    }
+}
+
+struct Kept {
+    wants: Option<FileAct>,
+    last: FileAct,
+    number: u64,
+    running: Option<Hold>,
+    used: u64,
+}
+
+struct OnDisk {
+    number: u64,
+    size: u64,
+}
+
+pub(crate) struct HostFiles {
+    kept: HashMap<HostPath, Kept>,
+    shown: Arc<HashMap<HostPath, HostFile>>,
+    ready: Vec<ReadyFile>,
+    folder: PathBuf,
+    on_disk: Vec<OnDisk>,
+    count: u64,
+}
+
+impl HostFiles {
+    pub fn new(folder: PathBuf) -> Self {
+        let _ = std::fs::remove_dir_all(&folder);
+        Self {
+            kept: HashMap::new(),
+            shown: Arc::default(),
+            ready: Vec::new(),
+            folder,
+            on_disk: Vec::new(),
+            count: 0,
+        }
+    }
+
+    pub fn shown(&self) -> Arc<HashMap<HostPath, HostFile>> {
+        self.shown.clone()
+    }
+
+    pub fn take_ready(&mut self) -> Vec<ReadyFile> {
+        std::mem::take(&mut self.ready)
+    }
+
+    pub fn act(&mut self, file: &HostPath, act: FileAct, is_connected: bool) {
+        self.count += 1;
+        let used = self.count;
+        let shown = self.shown.get(file);
+        let kept = self.kept.get_mut(file);
+        let act = match (act, kept) {
+            (FileAct::Cancel, Some(kept)) => {
+                kept.running = None;
+                kept.wants = None;
+                kept.number = used;
+                return self.show(file, FileStage::Found);
+            }
+            (FileAct::Cancel | FileAct::TryAgain, None) => return,
+            (FileAct::TryAgain, Some(kept)) => kept.last.clone(),
+            (FileAct::Look, Some(_)) => return,
+            (FileAct::Show, Some(kept)) => {
+                kept.used = used;
+                if !shown.is_some_and(HostFile::is_only_found) || kept.running.is_some() {
+                    return;
+                }
+                FileAct::Show
+            }
+            (act, Some(kept)) if kept.running.is_some() && kept.last == act => return,
+            (act, _) => act,
+        };
+        if matches!(act, FileAct::Open) && file.kind() == FileKind::Program {
+            return self.show(file, FileStage::Failed(FileTrouble::IsProgram));
+        }
+        let is_quiet = matches!(act, FileAct::Look | FileAct::Show);
+        let is_known = shown.is_some_and(|shown| shown.size.is_some());
+        let is_for_copying = act == FileAct::CopyText;
+        let kept = Kept {
+            wants: Some(act.clone()),
+            last: act,
+            number: used,
+            running: None,
+            used,
+        };
+        self.kept.insert(file.clone(), kept);
+        self.show(
+            file,
+            if is_known {
+                FileStage::Reading(0)
+            } else {
+                FileStage::Looking
+            },
+        );
+        if let Some(shown) = Arc::make_mut(&mut self.shown).get_mut(file) {
+            shown.is_for_copying = is_for_copying;
+        }
+        if !is_connected && !is_quiet {
+            self.give_up_one(file);
+        }
+    }
+
+    fn give_up_one(&mut self, file: &HostPath) {
+        if let Some(kept) = self.kept.get_mut(file) {
+            kept.wants = None;
+            kept.running = None;
+        }
+        self.show(file, FileStage::Failed(FileTrouble::LostConnection));
+    }
+
+    fn show(&mut self, file: &HostPath, stage: FileStage) {
+        let shown = Arc::make_mut(&mut self.shown);
+        let known = shown.entry(file.clone()).or_insert(HostFile {
+            stage: FileStage::Looking,
+            size: None,
+            over_relay: false,
+            is_for_copying: false,
+        });
+        known.stage = stage;
+    }
+
+    pub fn follow(
+        &mut self,
+        may_read: impl Fn(&HostId) -> bool,
+        over_relay: impl Fn(&HostId) -> bool,
+    ) -> Vec<ToReadFile> {
+        let mut to_read = Vec::new();
+        for (file, kept) in &mut self.kept {
+            if kept.running.is_some() || !may_read(&file.host) {
+                continue;
+            }
+            let Some(act) = kept.wants.clone() else {
+                continue;
+            };
+            let hold = Hold::new();
+            to_read.push(ToReadFile {
+                file: file.clone(),
+                number: kept.number,
+                act,
+                folder: self.folder.clone(),
+                held: hold.held(),
+            });
+            kept.running = Some(hold);
+        }
+        let is_known = |file: &HostPath, shown: &HostFile| {
+            !may_read(&file.host) || shown.over_relay == over_relay(&file.host)
+        };
+        if !self.shown.iter().all(|(file, shown)| is_known(file, shown)) {
+            for (file, shown) in Arc::make_mut(&mut self.shown) {
+                if may_read(&file.host) {
+                    shown.over_relay = over_relay(&file.host);
+                }
+            }
+        }
+        to_read
+    }
+
+    pub fn line_lost(&mut self, host: &HostId) {
+        let lost = self.kept.iter_mut().filter(|(file, kept)| {
+            file.host == *host && (kept.running.is_some() || kept.wants.is_some())
+        });
+        let mut given_up = Vec::new();
+        for (file, kept) in lost {
+            self.count += 1;
+            kept.number = self.count;
+            kept.running = None;
+            if !matches!(kept.last, FileAct::Look | FileAct::Show) {
+                given_up.push(file.clone());
+            }
+        }
+        for file in given_up {
+            self.give_up_one(&file);
+        }
+    }
+
+    pub fn forget(&mut self, host: &HostId) {
+        self.kept.retain(|file, _| file.host != *host);
+        Arc::make_mut(&mut self.shown).retain(|file, _| file.host != *host);
+    }
+
+    pub fn went_on(&mut self, file: &HostPath, number: u64, progress: &FileProgress) {
+        let kept = self.kept.get(file);
+        if kept.is_none_or(|kept| kept.number != number) {
+            return;
+        }
+        if let Some(shown) = Arc::make_mut(&mut self.shown).get_mut(file) {
+            match progress {
+                FileProgress::Found(size) => {
+                    shown.size = Some(*size);
+                    shown.stage = FileStage::Reading(0);
+                }
+                FileProgress::Read(read) => shown.stage = FileStage::Reading(*read),
+            }
+        }
+    }
+
+    pub fn read(&mut self, read: FileRead) {
+        let kept = self.kept.get_mut(&read.file);
+        let Some(kept) = kept.filter(|kept| kept.number == read.number) else {
+            return;
+        };
+        kept.running = None;
+        kept.wants = None;
+        let size = self.shown.get(&read.file).and_then(|shown| shown.size);
+        let stage = match read.result {
+            Ok(Got::Found) => FileStage::Found,
+            Ok(Got::Content(content)) => FileStage::Shown(HostFileContent(Arc::new(content))),
+            Ok(Got::Saved) => FileStage::Saved,
+            Ok(Got::Ready(ready)) => {
+                let is_copied = matches!(ready, ReadyFile::Copy(_));
+                self.ready.push(ready);
+                if is_copied {
+                    FileStage::Copied
+                } else {
+                    self.make_room_on_disk(read.number, size.unwrap_or_default());
+                    FileStage::Found
+                }
+            }
+            Err(trouble) => FileStage::Failed(trouble),
+        };
+        let is_shown = matches!(stage, FileStage::Shown(_));
+        self.show(&read.file, stage);
+        if is_shown {
+            self.make_room(&read.file);
+        }
+    }
+
+    fn make_room(&mut self, newest: &HostPath) {
+        let shown = Arc::make_mut(&mut self.shown);
+        let mut pictures: Vec<_> = shown
+            .iter()
+            .filter_map(|(file, shown)| match &shown.stage {
+                FileStage::Shown(content) => {
+                    let used = self.kept.get(file).map_or(0, |kept| kept.used);
+                    Some((used, content.bytes().len() as u64, file.clone()))
+                }
+                _ => None,
+            })
+            .collect();
+        pictures.sort_by_key(|(used, ..)| *used);
+        let mut total: u64 = pictures.iter().map(|(_, size, _)| size).sum();
+        for (_, size, file) in pictures {
+            if total <= KEPT_PICTURES {
+                return;
+            }
+            if file != *newest {
+                total -= size;
+                if let Some(shown) = shown.get_mut(&file) {
+                    shown.stage = FileStage::Found;
+                }
+            }
+        }
+    }
+
+    fn make_room_on_disk(&mut self, number: u64, size: u64) {
+        self.on_disk.push(OnDisk { number, size });
+        let mut total: u64 = self.on_disk.iter().map(|kept| kept.size).sum();
+        while total > KEPT_ON_DISK && self.on_disk.len() > 1 {
+            let oldest = self.on_disk.remove(0);
+            total -= oldest.size;
+            let _ = std::fs::remove_dir_all(self.folder.join(oldest.number.to_string()));
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.kept.clear();
+        self.on_disk.clear();
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}

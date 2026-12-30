@@ -11,11 +11,14 @@ use crate::commands::{
 };
 use crate::connections_page::ROW;
 use crate::diff_view::CONTEXT as DIFF;
+use crate::file_card::{BUTTONS as FILE_BUTTONS, CONTEXT as FILE};
 use crate::files_window::{CONTEXT as FILES, WINDOW as FILES_WINDOW};
+use crate::find_bar::CONTEXT as FIND;
 use crate::folder_view::CONTEXT as FOLDERS;
 use crate::layout_view::{CONTEXT as LAYOUT, PAGE as LAYOUT_PAGE};
 use crate::new_device_view::CONTEXT as DEVICE_CODE;
 use crate::page_view::CONTEXT as PAGE;
+use crate::picture_viewer::CONTEXT as PICTURE;
 use crate::session_view::CONTEXT as SESSIONS;
 use crate::system::{System, running};
 use crate::terminal_view::CONTEXT as TERMINAL;
@@ -27,8 +30,12 @@ actions!(
         CancelComment,
         ChatDown,
         ChatUp,
+        CloseFinding,
+        CloseViewer,
         CopyText,
         EnterFolder,
+        FindBefore,
+        FitPicture,
         FileDown,
         FileUp,
         FolderDown,
@@ -46,6 +53,7 @@ actions!(
         MoveUp,
         NewLine,
         NextField,
+        NextPicture,
         OpenChat,
         OpenPane,
         OpenWithKey,
@@ -56,11 +64,17 @@ actions!(
         PaneToLeft,
         PaneToRight,
         PasteText,
+        PictureDown,
+        PictureUp,
         PreviousField,
         RenameWithKey,
+        PreviousPicture,
+        QuickLookFile,
         ResumeSession,
         SessionDown,
         SessionUp,
+        ZoomPictureIn,
+        ZoomPictureOut,
         ShowFile,
     ]
 );
@@ -132,6 +146,19 @@ pub fn key_bindings(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("enter", OpenPane, Some(LAYOUT)),
             KeyBinding::new("space", OpenPane, Some(LAYOUT)),
             KeyBinding::new("escape", LeaveLayout, Some(LAYOUT_PAGE)),
+            KeyBinding::new("space", QuickLookFile, Some(FILE)),
+            KeyBinding::new("space", NoAction, Some(FILE_BUTTONS)),
+            KeyBinding::new("escape", CloseFinding, Some(FIND)),
+            KeyBinding::new("shift-enter", FindBefore, Some(FIND)),
+            KeyBinding::new("escape", CloseViewer, Some(PICTURE)),
+            KeyBinding::new("left", PreviousPicture, Some(PICTURE)),
+            KeyBinding::new("right", NextPicture, Some(PICTURE)),
+            KeyBinding::new("up", PictureUp, Some(PICTURE)),
+            KeyBinding::new("down", PictureDown, Some(PICTURE)),
+            KeyBinding::new("+", ZoomPictureIn, Some(PICTURE)),
+            KeyBinding::new("=", ZoomPictureIn, Some(PICTURE)),
+            KeyBinding::new("-", ZoomPictureOut, Some(PICTURE)),
+            KeyBinding::new("0", FitPicture, Some(PICTURE)),
             KeyBinding::new("escape", HidePanel, Some(PANEL_OVER)),
             KeyBinding::new("up", FileUp, Some(CHANGED_FILES)),
             KeyBinding::new("down", FileDown, Some(CHANGED_FILES)),
@@ -187,6 +214,13 @@ fn system_keys(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("f5", NoAction, Some(TERMINAL)),
             KeyBinding::new("ctrl-r", NoAction, Some(TERMINAL)),
             KeyBinding::new("ctrl-n", NoAction, Some(TERMINAL)),
+            KeyBinding::new("ctrl-f", NoAction, Some(TERMINAL)),
+            KeyBinding::new("f3", NoAction, Some(TERMINAL)),
+            KeyBinding::new("shift-f3", NoAction, Some(TERMINAL)),
+            KeyBinding::new("ctrl-+", NoAction, Some(TERMINAL)),
+            KeyBinding::new("ctrl-=", NoAction, Some(TERMINAL)),
+            KeyBinding::new("ctrl--", NoAction, Some(TERMINAL)),
+            KeyBinding::new("ctrl-0", NoAction, Some(TERMINAL)),
             KeyBinding::new("ctrl-pagedown", NoAction, Some(TERMINAL)),
             KeyBinding::new("ctrl-pageup", NoAction, Some(TERMINAL)),
             KeyBinding::new("f7", NoAction, Some(TERMINAL)),

@@ -72,7 +72,9 @@ impl From<Blocked> for FolderTrouble {
         match blocked {
             Blocked::HostTooOld => Self::HostTooOld,
             Blocked::Offline | Blocked::ChatClosed => Self::Offline,
-            Blocked::ReadOnly | Blocked::Herdr => Self::Unknown,
+            Blocked::ReadOnly | Blocked::Herdr | Blocked::NotOffered | Blocked::Source(_) => {
+                Self::Unknown
+            }
         }
     }
 }

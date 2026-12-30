@@ -5,55 +5,49 @@ use gpui_kit::{App, Div};
 use purrdr_desktop_core::{
     HerdrByCommand, HerdrNeed, HerdrOnHost, HerdrSetupFailure, HerdrStanding, HerdrUpdate,
     HerdrUpdateFailure, HerdrUpdateNews, HerdrUpkeep, Host, HostPart, HostUpkeep, NewestHerdr,
-    SettingChange, State, Text, UpkeepAct, UpkeepTrouble,
+    SettingChange, Text, UpkeepAct, UpkeepTrouble,
 };
 
 use crate::controls::ButtonLook as _;
 use crate::layout;
-use crate::parts::{Command, Words, heading, note};
+use crate::parts::{Command, Words, note};
 use crate::system_panels::Question;
 use crate::upkeep_parts::{
-    Door, Mark, act, check_again, door, doors, fact, group, not_read, offline, outcome, read_only,
+    Door, Mark, act, check_again, door, fact, group, not_read, offline, outcome, read_only,
     reading, why,
 };
 
 pub const HERDR: &str = "herdr";
-const ADES: &str = "ADE";
 const INSTALL: &str = "curl -fsSL https://herdr.dev/install.sh | sh";
 const INSTALL_ON_WINDOWS: &str =
     r#"powershell -ExecutionPolicy Bypass -c "irm https://herdr.dev/install.ps1 | iex""#;
 const START: &str = "herdr";
 const UPDATE: &str = "herdr update";
 
-pub fn entrance(state: &State, host: &Host, words: &Words, cx: &App) -> Option<Div> {
-    let herdr = &state.host_upkeep.as_ref()?.herdr;
+pub fn entrance(herdr: &HerdrUpkeep, host: &Host, words: &Words, cx: &App) -> Button {
     let known = herdr.now.known.as_ref();
     let value = known.map(|known| {
+        let is_ready = known.standing == HerdrStanding::Ready;
         let standing = match herdr.is_being_set_up() {
             true => Text::SettingUp,
             false => standing_name(known.standing),
         };
         let standing = words.get(standing);
         match &known.version {
+            Some(version) if is_ready => version.clone(),
             Some(version) => format!("{version} · {standing}"),
             None => standing.to_owned(),
         }
     });
     let shown = Door {
-        id: "open-herdr",
+        id: "open-herdr".into(),
         part: HostPart::Herdr,
         name: HERDR.to_owned(),
         value,
         told: None,
         opens_offline: false,
     };
-    Some(
-        v_flex()
-            .w_full()
-            .gap(layout::GAP)
-            .child(heading(ADES, layout::BODY_TEXT))
-            .child(doors([door(shown, host, words, cx)], cx)),
-    )
+    door(shown, host, words, cx)
 }
 
 fn standing_name(standing: HerdrStanding) -> Text {
@@ -97,7 +91,7 @@ pub fn page(host: &Host, upkeep: &HostUpkeep, words: &Words, cx: &App) -> Div {
 
 fn without_help(host: &Host, words: &Words, cx: &App) -> Vec<Div> {
     let told = words.get(Text::HerdrNeedsHostUpdate);
-    match host.status.herdr_need() {
+    match host.herdr_status().herdr_need() {
         Some(need) => vec![by_hand(host, need, told, words, cx)],
         None => vec![outcome(Mark::Info, told, None, None, cx)],
     }

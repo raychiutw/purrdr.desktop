@@ -1,45 +1,57 @@
 use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::SelectableText;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::TextareaState;
+use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::text::{MarkdownExtensions, TextView, TextViewState, TextViewStyle};
+use gpui_kit::component::text::{
+    MarkdownExtensions, RangeHighlight, RenderedText, TextView, TextViewState, TextViewStyle,
+};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, Entity, FocusHandle, FollowMode, FontWeight,
-    HighlightStyle, ListAlignment, ListOffset, ListState, Overflow, Pixels, Role, SharedString,
-    StyleRefinement, Window, div, list, px, transparent_black,
+    AnyElement, App, ClipboardItem, Context, DismissEvent, Div, ElementId, Entity, FocusHandle,
+    FollowMode, FontWeight, HighlightStyle, ListAlignment, ListOffset, ListState, Overflow, Pixels,
+    Role, SharedString, StyleRefinement, Subscription, Window, combine_highlights, div, list, px,
+    transparent_black,
 };
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
-    Away, ChatKey, ChatView, Code, Conversation, ConversationPhase, Desktop, Host, HostCommand,
-    HostStatus, HostTrouble, NoOfflineCopy, Outgoing, PageAct, Place, Row, RowContent, RowId,
-    State, StepResult, Steps, Stopping, Text, Token, ToolStep, UserSaid, ViewAct, Viewer,
-    WorkState, images, opens_outside, told_moment,
+    AgentLetter, AgentLetters, Away, ChatKey, ChatStatus, ChatView, Code, Conversation,
+    ConversationPhase, ConversationSearch, Desktop, FileKind, FileTrouble, Hit, HitPlace, Host,
+    HostCommand, HostPath, HostPicture, HostStatus, HostTrouble, Language, NoOfflineCopy, Outgoing,
+    PageAct, Place, Row, RowContent, RowId, SourceTrouble, State, StepResult, Steps, Stopping,
+    Text, TextSize, Token, ToolStep, Typed, UserSaid, ViewAct, Viewer, WorkState, images,
+    opens_outside, path_in_link, told_moment, told_time, without_path_links,
 };
 
 use crate::attachments_view::takes_drops;
 use crate::composer::Composer;
 use crate::controls::{ButtonLook as _, edged};
-use crate::host_status::{Told, moment_in_a_sentence, told};
-use crate::menu::has_context_menu;
+use crate::file_card::file_card;
+use crate::find_bar::{self, HitMark, find_bar, marks, nothing_found};
+use crate::host_status::{Told, about_herdr, moment_in_a_sentence, told};
+use crate::keys::{CloseFinding, FindBefore};
+use crate::menu::{Choice, Menu, has_context_menu};
 use crate::new_chat_view::mode_told;
 use crate::outgoing_view::outgoing;
 use crate::page_view::{back_to_chat, middle};
 use crate::parts::{
     Command, CopyButton, CopyLook, UPDATE, Words, explained, heading, labelled, note, notices,
-    small_note, try_again,
+    set_apart, small_note, try_again,
 };
+use crate::picture_card::{OnPicture, PictureAct, agent_picture, my_picture, outside_picture};
+use crate::picture_viewer::PictureViewer;
+use crate::pictures::{HasPictures, Look, Pictures};
 use crate::quote_view::{ReplyButton, Replying};
 use crate::request_view::RequestView;
 use crate::system::habits;
@@ -48,6 +60,22 @@ use crate::{app, layout, theme};
 const PARSED_AT_ONCE: usize = 4096;
 const NEAR_THE_START: usize = 8;
 const TAB: &str = "    ";
+const DRAWN_PICTURE: (u32, u32) = (660, 340);
+
+struct Kept {
+    row: Arc<Row>,
+    state: Entity<TextViewState>,
+    marked: Option<(RenderedText, String, Option<usize>)>,
+    #[expect(dead_code)]
+    observed: Subscription,
+}
+
+struct StepsLook<'a> {
+    source: &'a Source,
+    words: &'a Words,
+    size: TextSize,
+    finding: Option<&'a ConversationSearch>,
+}
 
 pub struct ConversationView {
     desktop: Entity<Desktop>,
@@ -61,11 +89,17 @@ pub struct ConversationView {
     lacks_earlier: bool,
     outgoing: Vec<Outgoing>,
     list: ListState,
-    long: HashMap<RowId, (Arc<Row>, Entity<TextViewState>)>,
+    long: HashMap<RowId, Kept>,
+    text_size: TextSize,
+    pictures: Pictures,
+    viewer_of_pictures: Option<(Entity<PictureViewer>, [Subscription; 1])>,
+    told_files: HashMap<RowId, HostPath>,
+    hit: (Option<Hit>, usize),
 }
 
 struct ChatParts {
     composer: Entity<Composer>,
+    looked_for: Entity<InputState>,
     request: Entity<RequestView>,
 }
 
@@ -107,10 +141,30 @@ impl ConversationView {
         cx: &mut Context<Self>,
     ) -> Self {
         let focus = cx.focus_handle();
+        let looked_for = cx.new(|cx| InputState::new(window, cx));
+        cx.subscribe_in(
+            &looked_for,
+            window,
+            |this, input, event, _, cx| match event {
+                InputEvent::Change => {
+                    let text = Typed::new(input.read(cx).value().to_string());
+                    app::act_later(&this.viewer, ViewAct::FindText(text), cx);
+                }
+                InputEvent::PressEnter { shift: false, .. } => {
+                    app::act_later(&this.viewer, ViewAct::FindNext, cx);
+                }
+                _ => {}
+            },
+        )
+        .detach();
         let composer = cx.new(|cx| Composer::new(desktop.clone(), viewer.clone(), window, cx));
         let request =
             cx.new(|cx| RequestView::new(desktop.clone(), viewer.clone(), focus.clone(), cx));
-        let chat_parts = ChatParts { composer, request };
+        let chat_parts = ChatParts {
+            composer,
+            looked_for,
+            request,
+        };
         Self::with(desktop, viewer, focus, Some(chat_parts), cx)
     }
 
@@ -126,6 +180,7 @@ impl ConversationView {
         chat_parts: Option<ChatParts>,
         cx: &mut Context<Self>,
     ) -> Self {
+        let text_size = desktop.read(cx).state().text_size;
         let mut this = Self {
             desktop,
             viewer,
@@ -139,6 +194,11 @@ impl ConversationView {
             outgoing: Vec::new(),
             list: Self::following_list(0, cx),
             long: HashMap::new(),
+            text_size,
+            pictures: Pictures::up_to(DRAWN_PICTURE.0, DRAWN_PICTURE.1),
+            viewer_of_pictures: None,
+            told_files: HashMap::new(),
+            hit: (None, 0),
         };
         this.follow(cx);
         cx.observe(&this.desktop.clone(), |this, _, cx| {
@@ -154,7 +214,14 @@ impl ConversationView {
     }
 
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        let state = self.desktop.read(cx).state();
+        let reads_only = state
+            .chat_in(&self.viewer)
+            .is_some_and(|chat| !chat.abilities.writes());
         if let Some(parts) = &self.chat_parts {
+            if reads_only {
+                return window.focus(&self.focus, cx);
+            }
             parts
                 .composer
                 .update(cx, |composer, cx| composer.focus(window, cx));
@@ -240,8 +307,18 @@ impl ConversationView {
             .is_some_and(|last| self.outgoing.iter().all(|known| known.id != last.id));
         let kept = self.agent.as_ref().and_then(|agent| self.places.get(agent));
         let place = kept.cloned().or_else(|| conversation.place.clone());
+        let hit = conversation.looked_at();
+        let hit_row = hit.0.as_ref().filter(|_| hit != self.hit);
+        let hit_row = hit_row.and_then(|hit| conversation.position(&hit.row));
+        let text_size = state.text_size;
+        let mut forgets = false;
         if chat != self.chat || is_another || self.rows.is_empty() || rows.is_empty() {
             self.start_over(count(&rows, &outgoing), cx);
+            if chat != self.chat {
+                self.told_files.clear();
+                self.viewer_of_pictures = None;
+                forgets = true;
+            }
             if let Some(place) = place
                 && let Some(row) = conversation.position(&place.row)
                 && !rows.is_empty()
@@ -266,6 +343,17 @@ impl ConversationView {
         self.chat = chat;
         self.rows = rows;
         self.outgoing = outgoing;
+        self.hit = hit;
+        if self.text_size != text_size {
+            self.text_size = text_size;
+            self.list.remeasure();
+        }
+        if let Some(row) = hit_row {
+            self.show_row(row);
+        }
+        if forgets {
+            self.pictures.clear(cx);
+        }
         if has_sent && is_same_chat {
             self.go_to_latest(cx);
         }
@@ -297,6 +385,30 @@ impl ConversationView {
         self.list.scroll_to(ListOffset {
             item_ix: row,
             offset_in_item: offset,
+        });
+    }
+
+    fn show_row(&self, row: usize) {
+        let shown = self.list.bounds_for_item(row);
+        let view = self.list.viewport_bounds();
+        let is_in_view =
+            shown.is_some_and(|shown| shown.top() >= view.top() && shown.bottom() <= view.bottom());
+        if !is_in_view {
+            self.go_to(row, px(0.));
+        }
+    }
+
+    pub fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(parts) = &self.chat_parts else {
+            return;
+        };
+        let text = Typed::new(parts.looked_for.read(cx).value().to_string());
+        app::act_later(&self.viewer, ViewAct::Find, cx);
+        app::act_later(&self.viewer, ViewAct::FindText(text), cx);
+        parts.looked_for.update(cx, |input, cx| {
+            input.focus(window, cx);
+            let end = input.value().len();
+            input.set_selected_range(0..end, cx);
         });
     }
 
@@ -354,6 +466,9 @@ impl ConversationView {
         };
         let source = Source::of(view, &self.viewer, self.is_page());
         let words = Words(state.language);
+        let finding = conversation.finding().cloned();
+        let finding = finding.as_ref();
+        let size = state.text_size;
         let starts = conversation.starts_message(index);
         let wants_older = index < NEAR_THE_START && conversation.can_load_older();
         let agent = state
@@ -370,23 +485,70 @@ impl ConversationView {
             }
             RowContent::Away(away) => away_line(*away, &id, &self.viewer, &words, cx),
             RowContent::Notice(notice) => aside(&notice.text(words.0), &id, cx),
-            RowContent::User(said) => mine(said, &id, &words, cx),
+            RowContent::User(said) => {
+                let marks = marks(&on_screen(&said.text), finding, &row.id, HitPlace::Text);
+                let has_words = said.images > 0 || !said.files.is_empty() || !said.text.is_empty();
+                let bubble = has_words.then(|| mine(said, &id, &words, size, &marks, cx));
+                let pictures = self.pictures(&said.pictures, &row.id, true, cx);
+                v_flex()
+                    .min_w_0()
+                    .max_w(layout::SAID_WIDTH)
+                    .items_end()
+                    .gap(layout::GAP)
+                    .children(pictures)
+                    .children(bubble)
+                    .into_any_element()
+            }
             RowContent::Prose(text) => {
-                let view = self.prose(&row, text, &id, cx);
-                let label = format!("{agent}: {}", text.trim());
-                bubble(&id, label, Token::BubbleAgent, Token::OnBubbleAgent, cx)
-                    .child(view.style(prose_style(cx)))
-                    .into_any_element()
+                let view = self.prose(&row, text, &id, finding, cx);
+                let label = format!("{agent}: {}", without_path_links(text.trim()));
+                let said = bubble(&id, label, Token::BubbleAgent, Token::OnBubbleAgent, cx)
+                    .text_size(sized(layout::BODY_TEXT, size))
+                    .child(view.style(prose_style(cx)));
+                self.with_told_file(&row.id, &id, said.into_any_element(), &words, cx)
             }
-            RowContent::Code(code) => code_card(code, &id, &words, cx),
+            RowContent::Code(code) => {
+                let marks = marks(&code.shown, finding, &row.id, HitPlace::Text);
+                code_card(code, &id, &words, size, &marks, cx)
+            }
             RowContent::Table(text) => {
-                let view = self.prose(&row, text, &id, cx);
-                labelled(id.clone(), Role::Table, words.get(Text::Table).into())
+                let view = self.prose(&row, text, &id, finding, cx);
+                let table = labelled(id.clone(), Role::Table, words.get(Text::Table).into())
                     .w(layout::SAID_WIDTH)
-                    .child(view.style(table_style(cx)))
+                    .text_size(sized(layout::BODY_TEXT, size))
+                    .child(view.style(table_style(cx)));
+                self.with_told_file(&row.id, &id, table.into_any_element(), &words, cx)
+            }
+            RowContent::Pictures(pictures) => self
+                .pictures(pictures, &row.id, false, cx)
+                .map_or_else(|| div().into_any_element(), IntoElement::into_any_element),
+            RowContent::OutsidePicture(picture) => outside_picture(&id, picture, &words, cx),
+            RowContent::Files(files) => {
+                let files = files.iter().enumerate();
+                let files = files.filter_map(|(place, path)| {
+                    let id = SharedString::from(format!("{id}-{place}"));
+                    self.file(path, &id, &words, cx)
+                });
+                let files = files.collect::<Vec<_>>();
+                v_flex()
+                    .w(layout::SAID_WIDTH)
+                    .gap(layout::GAP)
+                    .children(files)
                     .into_any_element()
             }
-            RowContent::Steps(steps) => steps_card(steps, &row.id, &id, &source, &words, cx),
+            RowContent::Quiet => nothing_to_report(&id, &words, cx),
+            RowContent::AgentLetters(letters) => {
+                letters_card(letters, &row.id, &id, &source, &words, cx)
+            }
+            RowContent::Steps(steps) => {
+                let look = StepsLook {
+                    source: &source,
+                    words: &words,
+                    size,
+                    finding,
+                };
+                steps_card(steps, &row.id, &id, &look, cx)
+            }
             RowContent::HostCommand(ran) => {
                 let is_last = index + 1 == self.rows.len();
                 let state = self.desktop.read(cx).state();
@@ -395,7 +557,13 @@ impl ConversationView {
                     .filter(|_| is_last && !source.is_page);
                 let runs_for = view.and_then(|view| view.host_command_runs_for);
                 let stop = runs_for.and_then(|_| self.stop_host_command(&id, &words, cx));
-                host_command(ran, runs_for, stop, &id, &words, cx)
+                let look = StepsLook {
+                    source: &source,
+                    words: &words,
+                    size,
+                    finding,
+                };
+                host_command(ran, &row.id, (runs_for, stop), &id, &look, cx)
             }
         };
         let is_mine = matches!(row.content, RowContent::User(_));
@@ -472,39 +640,194 @@ impl ConversationView {
         row: &Arc<Row>,
         text: &str,
         id: &SharedString,
+        finding: Option<&ConversationSearch>,
         cx: &mut Context<Self>,
     ) -> TextView {
-        let view = if text.len() <= PARSED_AT_ONCE {
+        let has_hits = finding.is_some_and(|finding| finding.is_in(&row.id));
+        let is_kept = has_hits || self.long.contains_key(&row.id);
+        let view = if text.len() <= PARSED_AT_ONCE && !is_kept {
             TextView::markdown(part(id, "text"), text.to_owned())
         } else {
-            let known = self.long.get_mut(&row.id);
-            let state = match known {
-                Some((shown, state)) => {
-                    if shown != row {
-                        *shown = row.clone();
-                        state.update(cx, |state, cx| state.set_text(text, cx));
-                    }
-                    state.clone()
+            let kept = self.long.entry(row.id.clone()).or_insert_with(|| {
+                let state = cx.new(|cx| TextViewState::markdown(text, cx));
+                Kept {
+                    row: row.clone(),
+                    observed: cx.observe(&state, |_, _, cx| cx.notify()),
+                    marked: None,
+                    state,
                 }
-                None => {
-                    let state = cx.new(|cx| TextViewState::markdown(text, cx));
-                    cx.observe(&state, |_, _, cx| cx.notify()).detach();
-                    let kept = (row.clone(), state.clone());
-                    self.long.insert(row.id.clone(), kept);
-                    state
-                }
-            };
-            TextView::new(&state)
+            });
+            if kept.row != *row {
+                kept.row = row.clone();
+                kept.state.update(cx, |state, cx| state.set_text(text, cx));
+            }
+            kept.mark(finding, cx);
+            TextView::new(&kept.state)
         };
+        let (host, told) = (self.chat.clone(), row.id.clone());
+        let this = cx.weak_entity();
         view.selectable(true)
             .markdown_extensions(MarkdownExtensions::default().raw_html(false))
-            .link(|link, _| opens_outside(&link.url).then(|| link.clone()))
-            .link_tooltip(|link, window, cx| Tooltip::new(link.clone()).build(window, cx))
-            .on_link_click(|link, _, _, cx| {
-                if opens_outside(link) {
+            .link(|link, _| {
+                let opens = opens_outside(&link.url) || path_in_link(&link.url).is_some();
+                opens.then(|| link.clone())
+            })
+            .link_tooltip(|link, window, cx| {
+                let told = path_in_link(link).map_or_else(|| link.clone(), SharedString::from);
+                Tooltip::new(told).build(window, cx)
+            })
+            .on_link_click(move |link, _, _, cx| {
+                if let (Some(path), Some(chat)) = (path_in_link(link), &host) {
+                    let file = HostPath::new(chat.host(), path);
+                    this.update(cx, |this, cx| this.tell_about(&told, file, cx))
+                        .ok();
+                } else if opens_outside(link) {
                     cx.open_url(link);
                 }
             })
+    }
+
+    fn tell_about(&mut self, row: &RowId, file: HostPath, cx: &mut Context<Self>) {
+        if self.told_files.get(row) == Some(&file) {
+            self.told_files.remove(row);
+        } else {
+            self.told_files.insert(row.clone(), file);
+        }
+        if let Some(place) = self.rows.iter().position(|known| known.id == *row) {
+            self.list.remeasure_items(place..place + 1);
+        }
+        cx.notify();
+    }
+
+    fn with_told_file(
+        &mut self,
+        row: &RowId,
+        id: &SharedString,
+        said: AnyElement,
+        words: &Words,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let Some(file) = self.told_files.get(row).cloned() else {
+            return said;
+        };
+        let id = SharedString::from(format!("{id}-told"));
+        let told = if file.kind() == FileKind::Picture {
+            let picture = HostPicture {
+                path: file.path().to_owned(),
+                told: String::new(),
+            };
+            let look = self.look_at(&file, cx);
+            let on = self.on_picture(vec![picture.clone()], cx);
+            agent_picture(&id, &picture, &file, &look, &on, words, cx)
+        } else {
+            let known = self.desktop.read(cx).state().file(&file).cloned();
+            file_card(&id, &file, known.as_ref(), words, cx)
+        };
+        v_flex()
+            .flex_1()
+            .min_w_0()
+            .items_start()
+            .gap(layout::GAP)
+            .child(said)
+            .child(div().w(layout::SAID_WIDTH).child(told))
+            .into_any_element()
+    }
+
+    fn file(
+        &self,
+        path: &str,
+        id: &SharedString,
+        words: &Words,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let file = HostPath::new(self.chat.as_ref()?.host(), path);
+        let known = self.desktop.read(cx).state().file(&file).cloned();
+        Some(file_card(id, &file, known.as_ref(), words, cx))
+    }
+
+    fn look_at(&mut self, file: &HostPath, cx: &mut Context<Self>) -> Look {
+        let state = self.desktop.read(cx).state();
+        let is_away = host_of(state, &self.viewer).is_some_and(|host| told(host).troubled);
+        let known = state.file(file).cloned();
+        match self.pictures.look(file, known.as_ref(), cx) {
+            Look::Loading(_) if is_away => Look::Failed(FileTrouble::LostConnection),
+            look => look,
+        }
+    }
+
+    fn on_picture(&self, beside: Vec<HostPicture>, cx: &Context<Self>) -> OnPicture {
+        let this = cx.weak_entity();
+        Rc::new(move |file, act, window, cx| {
+            this.update(cx, |this, cx| match act {
+                PictureAct::View => this.view_picture(file, beside.clone(), window, cx),
+                PictureAct::TryAgain => {
+                    this.pictures.try_again(file, cx);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+    }
+
+    fn view_picture(
+        &mut self,
+        file: &HostPath,
+        beside: Vec<HostPicture>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let at = beside.iter().position(|shown| shown.path == file.path());
+        let Some((at, chat)) = at.zip(self.chat.clone()) else {
+            return;
+        };
+        let (desktop, host) = (self.desktop.clone(), chat.host().clone());
+        let before = window.focused(cx);
+        let viewer = cx.new(|cx| PictureViewer::new(desktop, host, beside, at, window, cx));
+        let closed = cx.subscribe_in(
+            &viewer,
+            window,
+            move |this, _, _: &DismissEvent, window, cx| {
+                this.viewer_of_pictures = None;
+                if let Some(before) = &before {
+                    before.focus(window, cx);
+                }
+                cx.notify();
+            },
+        );
+        self.viewer_of_pictures = Some((viewer, [closed]));
+        cx.notify();
+    }
+
+    fn pictures(
+        &mut self,
+        pictures: &[HostPicture],
+        row: &RowId,
+        is_mine: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<Div> {
+        let host = self.chat.as_ref()?.host().clone();
+        let state = self.desktop.read(cx).state();
+        let words = Words(state.language);
+        let conversation = self.conversation(state.view(&self.viewer)?)?;
+        let beside = conversation.pictures_beside(row);
+        let on = self.on_picture(beside.into_iter().cloned().collect(), cx);
+        let mut shown = Vec::new();
+        for (place, picture) in pictures.iter().enumerate() {
+            let id = SharedString::from(format!("{}-{place}", row.as_str()));
+            let file = HostPath::new(&host, picture.path.clone());
+            let look = self.look_at(&file, cx);
+            let draw = if is_mine { my_picture } else { agent_picture };
+            shown.push(draw(&id, picture, &file, &look, &on, &words, cx));
+        }
+        (!shown.is_empty()).then(|| {
+            h_flex()
+                .min_w_0()
+                .flex_wrap()
+                .items_start()
+                .gap(layout::GAP)
+                .when(is_mine, |line| line.justify_end())
+                .children(shown)
+        })
     }
 
     fn copy_message(&self, row: &RowId, id: &SharedString, words: &Words) -> CopyButton {
@@ -520,6 +843,31 @@ impl ConversationView {
         };
         let id = part(id, "copy-message");
         CopyButton::new(id, Text::CopyMessage, CopyLook::OnHover, words, text)
+    }
+
+    fn find_bar(
+        &self,
+        finding: &ConversationSearch,
+        words: &Words,
+        cx: &Context<Self>,
+    ) -> Option<impl IntoElement> {
+        let looked_for = &self.chat_parts.as_ref()?.looked_for;
+        let (before, leaves) = (self.viewer.clone(), self.viewer.clone());
+        let state = self.desktop.read(cx).state();
+        let chat = state.chat_in(&self.viewer);
+        let is_connected = chat.is_some_and(|chat| {
+            let mut hosts = state.hosts.iter();
+            hosts.any(|host| host.id == *chat.key.host() && host.status == HostStatus::Connected)
+        });
+        let bar = find_bar(finding, looked_for, &self.viewer, is_connected, words, cx)
+            .key_context(find_bar::CONTEXT)
+            .on_action(move |_: &FindBefore, _, cx| {
+                app::act_later(&before, ViewAct::FindPrevious, cx);
+            })
+            .on_action(move |_: &CloseFinding, window, cx| {
+                app::leave_finding(&leaves, window, cx);
+            });
+        Some(bar)
     }
 
     fn center(&self, state: &State, words: &Words, cx: &App) -> Option<AnyElement> {
@@ -549,7 +897,9 @@ impl ConversationView {
             ConversationPhase::NothingYet => Text::NothingSaidYet,
             ConversationPhase::Unreadable => Text::ConversationUnreadable,
             ConversationPhase::HostTooOld => Text::UpdateToRead,
+            ConversationPhase::NotOffered => Text::ReadOnlyInSource,
         };
+        let source = state.chat_in(&self.viewer)?.source_name();
         let page = v_flex()
             .size_full()
             .items_center()
@@ -557,7 +907,7 @@ impl ConversationView {
             .text_center()
             .gap(layout::GUIDE_GAP)
             .px(layout::PAGE_INSET)
-            .child(note(words.get(text), cx))
+            .child(note(&words.about(text, source), cx))
             .when(
                 conversation.phase == ConversationPhase::HostTooOld,
                 |page| {
@@ -612,6 +962,41 @@ impl ConversationView {
     }
 }
 
+impl HasPictures for ConversationView {
+    fn pictures(&mut self) -> &mut Pictures {
+        &mut self.pictures
+    }
+}
+
+impl Kept {
+    fn mark(&mut self, finding: Option<&ConversationSearch>, cx: &mut App) {
+        let text = self.state.read(cx).rendered_text();
+        let looked_for = finding.map_or("", ConversationSearch::text);
+        let marks = marks(text.as_str(), finding, &self.row.id, HitPlace::Text);
+        let current = marks.iter().position(|mark| mark.is_current);
+        let marked = (text, looked_for.to_owned(), current);
+        if self.marked.as_ref() == Some(&marked) || self.marked.is_none() && looked_for.is_empty() {
+            return;
+        }
+        let moved = self
+            .marked
+            .as_ref()
+            .is_none_or(|(_, before, at)| *before != marked.1 || *at != current);
+        self.state.update(cx, |state, cx| {
+            let colored = marks.iter().map(|mark| {
+                let (fill, text) = mark.colors(false, cx);
+                RangeHighlight::new(mark.range.clone(), fill).with_foreground(text)
+            });
+            let colored: Vec<_> = colored.collect();
+            state.set_range_highlights(colored, cx).ok();
+            if let Some(current) = current.filter(|_| moved) {
+                state.reveal_range(marks[current].range.clone(), cx).ok();
+            }
+        });
+        self.marked = Some(marked);
+    }
+}
+
 impl Render for ConversationView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.remember_place(cx);
@@ -633,10 +1018,17 @@ impl Render for ConversationView {
             let source = Source::of(view, &self.viewer, is_page);
             banner(&state, conversation, &source, &words, cx)
         });
-        let loading_older = loading_older && !self.rows.is_empty();
+        let finding = conversation.and_then(Conversation::finding);
+        let nothing_found = finding.and_then(|finding| nothing_found(finding, &words, cx));
+        let loading_older = loading_older && !self.rows.is_empty() && finding.is_none();
         let mode_not_applied = (self.viewer == Viewer::Main && !is_page)
             .then(|| mode_not_applied(&state, &words, cx))
             .flatten();
+        let chat = state.chat_in(&self.viewer);
+        let has_composer = chat.is_none_or(|chat| {
+            let is_working = chat.status == ChatStatus::Working;
+            chat.abilities.writes() || (chat.abilities.stops && is_working)
+        });
         let near_start = self.list.logical_scroll_top().item_ix < NEAR_THE_START;
         v_flex()
             .relative()
@@ -652,6 +1044,7 @@ impl Render for ConversationView {
                     .border_t_1()
                     .border_color(cx.theme().border),
             )
+            .children(finding.and_then(|finding| self.find_bar(finding, &words, cx)))
             .children(banner)
             .children(notices.into_iter().map(|notice| {
                 div()
@@ -671,23 +1064,32 @@ impl Render for ConversationView {
                     .child(content)
                     .when(loading_older && near_start, |content| {
                         content.child(loading_earlier(&words, cx))
-                    }),
+                    })
+                    .children(nothing_found),
             )
             .when(is_page, |page| page.pb(layout::WIDE_GAP))
             .when_some(self.chat_parts.as_ref(), |page, parts| {
-                page.child(parts.request.clone()).child(
-                    v_flex()
-                        .flex_none()
-                        .w_full()
-                        .max_w(layout::CONVERSATION_WIDTH + layout::PAGE_INSET * 2.)
-                        .mx_auto()
-                        .px(layout::PAGE_INSET)
-                        .py(layout::WIDE_GAP)
-                        .gap(layout::WIDE_GAP)
-                        .children(mode_not_applied)
-                        .child(parts.composer.clone()),
-                )
+                page.child(parts.request.clone())
+                    .when(has_composer, |page| {
+                        page.child(
+                            v_flex()
+                                .flex_none()
+                                .w_full()
+                                .max_w(layout::CONVERSATION_WIDTH + layout::PAGE_INSET * 2.)
+                                .mx_auto()
+                                .px(layout::PAGE_INSET)
+                                .py(layout::WIDE_GAP)
+                                .gap(layout::WIDE_GAP)
+                                .children(mode_not_applied)
+                                .child(parts.composer.clone()),
+                        )
+                    })
             })
+            .children(
+                self.viewer_of_pictures
+                    .as_ref()
+                    .map(|(viewer, _)| viewer.clone()),
+            )
     }
 }
 
@@ -720,7 +1122,12 @@ fn banner(
     words: &Words,
     cx: &App,
 ) -> Option<AnyElement> {
+    let chat = state.chat_in(&source.viewer)?;
     let host = host_of(state, &source.viewer)?;
+    let (status, about) = match chat.abilities.has_tab {
+        true => (host.herdr_status(), about_herdr(host)),
+        false => (host.status, told(host)),
+    };
     let reload = || {
         let source = source.clone();
         Button::new("reload-conversation")
@@ -741,12 +1148,16 @@ fn banner(
             text,
         )
     };
-    let retry = |told: &Told| {
-        told.can_retry
+    let retry = || {
+        about
+            .can_retry
             .then(|| try_again("retry-chat-host", host, words, cx))
     };
-    let banner = match host.status {
+    let banner = match status {
         HostStatus::Removing => return None,
+        HostStatus::Connected if let Some(trouble) = chat.source_trouble() => {
+            Banner::stopped(source_is(trouble)).and(copy(Text::ShowingOfflineCopy))
+        }
         HostStatus::Connected if conversation.not_reloaded.is_some() => {
             let read_at = conversation.not_reloaded.and_then(|kept| kept.read_at);
             Banner::stopped(Text::ConversationNotReloaded)
@@ -771,18 +1182,26 @@ fn banner(
         HostStatus::Troubled(HostTrouble::Offline) if conversation.is_offline() => {
             Banner::stopped(Text::OfflineCopy)
                 .and(copy(Text::OfflineCopyReadAt))
-                .button(retry(&told(host)))
+                .button(retry())
         }
         HostStatus::Troubled(HostTrouble::Offline) if conversation.no_offline_copy.is_some() => {
             return None;
         }
         _ => {
-            let told = told(host);
-            let banner = Banner::stopped(told.help).button(retry(&told));
+            let banner = Banner::stopped(about.help).button(retry());
             banner.and(copy(Text::ShowingOfflineCopy))
         }
     };
-    Some(banner.element(words, cx))
+    Some(banner.element(chat.source_name(), words, cx))
+}
+
+pub fn source_is(trouble: SourceTrouble) -> Text {
+    match trouble {
+        SourceTrouble::NotRunning => Text::SourceNotRunning,
+        SourceTrouble::ReconnectRequired => Text::SourceNeedsPairing,
+        SourceTrouble::UnsupportedVersion => Text::SourceTooOld,
+        SourceTrouble::Unknown => Text::SourceUnclear,
+    }
 }
 
 fn host_of<'a>(state: &'a State, viewer: &Viewer) -> Option<&'a Host> {
@@ -840,12 +1259,12 @@ impl Banner {
         Self { button, ..self }
     }
 
-    fn element(self, words: &Words, cx: &App) -> AnyElement {
-        let title = words.get(self.title);
+    fn element(self, source_name: &str, words: &Words, cx: &App) -> AnyElement {
+        let title = words.about(self.title, source_name);
         let told = match &self.aside {
             Some(aside) if title.ends_with(['.', '。', '…']) => format!("{title} {aside}"),
             Some(aside) => format!("{title}. {aside}"),
-            None => title.to_owned(),
+            None => title.clone(),
         };
         let (color, fill) = if self.is_calm {
             (cx.theme().muted_foreground, cx.theme().secondary)
@@ -1068,7 +1487,14 @@ fn card(
         .bg(theme::color(Token::SurfaceRaised, cx))
 }
 
-pub fn mine(said: &UserSaid, id: &SharedString, words: &Words, cx: &App) -> AnyElement {
+pub fn mine(
+    said: &UserSaid,
+    id: &SharedString,
+    words: &Words,
+    size: TextSize,
+    marks: &[HitMark],
+    cx: &App,
+) -> AnyElement {
     let attached = (said.images > 0).then(|| images(said.images, words.0));
     let attached: Vec<_> = attached.into_iter().chain(said.files.clone()).collect();
     let parts = Some(&said.text).filter(|text| !text.is_empty());
@@ -1076,13 +1502,17 @@ pub fn mine(said: &UserSaid, id: &SharedString, words: &Words, cx: &App) -> AnyE
     let label = label.collect::<Vec<_>>().join(", ");
     let label = format!("{}: {label}", words.get(Text::You));
     let selection = theme::color(Token::OnBubbleUser, cx).opacity(0.25);
+    let text = marked(
+        SelectableText::new(part(id, "text"), on_screen(&said.text)),
+        Vec::new(),
+        marks,
+        true,
+        cx,
+    );
     bubble(id, label, Token::BubbleUser, Token::OnBubbleUser, cx)
+        .text_size(sized(layout::BODY_TEXT, size))
         .when(!said.text.is_empty(), |bubble| {
-            bubble.child(
-                SelectableText::new(part(id, "text"), on_screen(&said.text))
-                    .in_paint_order()
-                    .selection_color(selection),
-            )
+            bubble.child(text.in_paint_order().selection_color(selection))
         })
         .children(
             attached
@@ -1092,7 +1522,34 @@ pub fn mine(said: &UserSaid, id: &SharedString, words: &Words, cx: &App) -> AnyE
         .into_any_element()
 }
 
-fn code_card(code: &Code, id: &SharedString, words: &Words, cx: &App) -> AnyElement {
+fn sized(text: Pixels, size: TextSize) -> Pixels {
+    text * (f32::from(size.percent()) / 100.)
+}
+
+fn marked(
+    text: SelectableText,
+    colors: Vec<(Range<usize>, HighlightStyle)>,
+    marks: &[HitMark],
+    is_mine: bool,
+    cx: &App,
+) -> SelectableText {
+    let current = marks.iter().find(|mark| mark.is_current);
+    let marks = marks.iter().map(|mark| mark.style(is_mine, cx));
+    let text = text.highlights(combine_highlights(colors, marks));
+    match current {
+        Some(current) => text.reveal_range(current.range.clone()),
+        None => text,
+    }
+}
+
+fn code_card(
+    code: &Code,
+    id: &SharedString,
+    words: &Words,
+    size: TextSize,
+    marks: &[HitMark],
+    cx: &App,
+) -> AnyElement {
     let name = code.language.clone();
     let label = match &name {
         Some(name) => format!("{}: {name}", words.get(Text::Code)),
@@ -1104,9 +1561,8 @@ fn code_card(code: &Code, id: &SharedString, words: &Words, cx: &App) -> AnyElem
         let color = theme::color(*token, cx);
         (range.clone(), HighlightStyle::color(color))
     });
-    let source = SelectableText::new(part(id, "text"), code.shown.clone())
-        .in_paint_order()
-        .highlights(colors);
+    let source = SelectableText::new(part(id, "text"), code.shown.clone()).in_paint_order();
+    let source = marked(source, colors.collect(), marks, false, cx);
     card(id, label, cx)
         .px(layout::WIDE_GAP)
         .py(layout::GAP)
@@ -1131,11 +1587,11 @@ fn code_card(code: &Code, id: &SharedString, words: &Words, cx: &App) -> AnyElem
                     move |_| Some(text.clone()),
                 )),
         )
-        .child(source_text(id, source, cx))
+        .child(source_text(id, source, size, cx))
         .into_any_element()
 }
 
-fn source_text(id: &SharedString, text: SelectableText, cx: &App) -> AnyElement {
+fn source_text(id: &SharedString, text: SelectableText, size: TextSize, cx: &App) -> AnyElement {
     div()
         .id(part(id, "source"))
         .w_full()
@@ -1143,7 +1599,7 @@ fn source_text(id: &SharedString, text: SelectableText, cx: &App) -> AnyElement 
         .restrict_scroll_to_axis()
         .whitespace_nowrap()
         .font_family(cx.theme().mono_font_family.clone())
-        .text_size(layout::LAST_MESSAGE_TEXT)
+        .text_size(sized(layout::LAST_MESSAGE_TEXT, size))
         .child(text)
         .into_any_element()
 }
@@ -1152,10 +1608,10 @@ fn steps_card(
     steps: &Steps,
     row: &RowId,
     id: &SharedString,
-    source: &Source,
-    words: &Words,
+    look: &StepsLook,
     cx: &App,
 ) -> AnyElement {
+    let words = look.words;
     let (summary, count) = (steps.summary(words.0), steps.count(words.0));
     let failed = steps.has_failed().then(|| words.get(Text::StepFailed));
     let label = [Some(summary.as_str()), Some(count.as_str()), failed];
@@ -1166,11 +1622,11 @@ fn steps_card(
     } else {
         IconName::ChevronRight
     };
-    let (row, toggles) = (row.clone(), source.clone());
+    let (row, toggles) = (row.clone(), look.source.clone());
     let header = Button::new(part(id, "toggle"))
         .ghost()
         .w_full()
-        .h(layout::STEPS_HEIGHT)
+        .h(sized(layout::STEPS_HEIGHT, look.size))
         .accessibility_label(label)
         .aria_expanded(steps.unfolded)
         .child(
@@ -1178,7 +1634,14 @@ fn steps_card(
                 .w_full()
                 .gap(layout::GAP)
                 .child(Icon::new(icon).small().text_color(quiet))
-                .child(div().flex_1().min_w_0().truncate().child(summary))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(sized(layout::BODY_TEXT, look.size))
+                        .child(summary),
+                )
                 .when(failed.is_some(), |header| header.child(failure(cx)))
                 .child(div().flex_none().text_color(quiet).child(count)),
         )
@@ -1190,19 +1653,246 @@ fn steps_card(
         .child(header)
         .children(shown.map(|(place, step)| {
             let id = SharedString::from(format!("{id}-{place}"));
-            step_card(step, &id, source, words, cx)
+            step_card(step, &id, look, cx)
         }))
         .into_any_element()
 }
 
-fn host_command(
-    ran: &HostCommand,
-    runs_for: Option<Duration>,
-    stop: Option<Button>,
+fn nothing_to_report(id: &SharedString, words: &Words, cx: &App) -> AnyElement {
+    let text = words.get(Text::NothingToReport);
+    labelled(id.clone(), Role::Label, text.into())
+        .text_size(layout::SMALL_TEXT)
+        .text_color(cx.theme().muted_foreground)
+        .child(text)
+        .into_any_element()
+}
+
+fn letters_card(
+    letters: &AgentLetters,
+    row: &RowId,
     id: &SharedString,
+    source: &Source,
     words: &Words,
     cx: &App,
 ) -> AnyElement {
+    let (title, about) = (letters.title(words.0), letters.about(words.0));
+    let now = ZonedDateTime::now();
+    let time = letters.at().map(|at| told_shortly(at, &now, words.0));
+    let label = [Some(&title), about.as_ref(), time.as_ref()];
+    let label = label.into_iter().flatten().cloned().collect::<Vec<_>>();
+    let label = label.join(match words.0 {
+        Language::English => ", ",
+        Language::TraditionalChinese => "，",
+    });
+    let quiet = cx.theme().muted_foreground;
+    let icon = match letters.unfolded {
+        true => IconName::ChevronDown,
+        false => IconName::ChevronRight,
+    };
+    let (row, toggles) = (row.clone(), source.clone());
+    let header = Button::new(part(id, "toggle"))
+        .ghost()
+        .w_full()
+        .h_auto()
+        .min_h(layout::STEPS_HEIGHT)
+        .py(layout::TIGHT_GAP)
+        .accessibility_label(label)
+        .aria_expanded(letters.unfolded)
+        .child(
+            h_flex()
+                .w_full()
+                .gap(layout::GAP)
+                .child(
+                    Icon::new(MoreIcons::User)
+                        .small()
+                        .flex_none()
+                        .text_color(quiet),
+                )
+                .child(
+                    h_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .flex_wrap()
+                        .gap_x(layout::GAP)
+                        .whitespace_normal()
+                        .child(
+                            div()
+                                .max_w_full()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(title),
+                        )
+                        .children(
+                            about.map(|about| div().max_w_full().text_color(quiet).child(about)),
+                        ),
+                )
+                .children(time.map(|time| {
+                    div()
+                        .flex_none()
+                        .text_size(layout::SMALL_TEXT)
+                        .text_color(quiet)
+                        .child(time)
+                }))
+                .child(Icon::new(icon).small().flex_none().text_color(quiet)),
+        )
+        .on_click(move |_, _, cx| {
+            toggles.act(PageAct::ToggleSteps(row.clone()), cx);
+        });
+    let is_alone = letters.all.len() == 1;
+    let header = match &letters.all[..] {
+        [only] => can_be_copied(part(id, "head"), header, only, letters, words, cx),
+        _ => can_all_be_copied(part(id, "head"), header, letters, words, cx),
+    };
+    let shown = letters.all.iter().filter(|_| letters.unfolded).enumerate();
+    card(id, words.get(Text::AgentMessages).to_owned(), cx)
+        .child(header)
+        .children(shown.map(|(place, letter)| {
+            let id = SharedString::from(format!("{id}-{place}"));
+            let shown = letter_card(letter, is_alone, &id, &now, words, cx);
+            can_be_copied(part(&id, "letter"), shown, letter, letters, words, cx)
+        }))
+        .into_any_element()
+}
+
+fn letter_card(
+    letter: &AgentLetter,
+    is_alone: bool,
+    id: &SharedString,
+    now: &ZonedDateTime,
+    words: &Words,
+    cx: &App,
+) -> Div {
+    let quiet = cx.theme().muted_foreground;
+    let copied = letter.copied();
+    let copy = match habits(cx).uses_system_panels {
+        true => Text::Copy,
+        false => Text::CopyThere,
+    };
+    let subject = letter.subject.as_ref();
+    let heading = (!is_alone).then(|| {
+        let time = letter.at.map(|at| told_shortly(at, now, words.0));
+        h_flex()
+            .w_full()
+            .items_start()
+            .gap(layout::GAP)
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .flex_wrap()
+                    .gap_x(layout::GAP)
+                    .child(
+                        div()
+                            .max_w_full()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(letter.who(words.0).to_owned()),
+                    )
+                    .children(subject.map(|subject| {
+                        div().max_w_full().text_color(quiet).child(subject.clone())
+                    })),
+            )
+            .children(time.map(|time| {
+                div()
+                    .flex_none()
+                    .text_size(layout::SMALL_TEXT)
+                    .text_color(quiet)
+                    .child(time)
+            }))
+    });
+    let body = Some(&letter.body).filter(|body| !body.is_empty());
+    v_flex()
+        .w_full()
+        .gap(layout::TIGHT_GAP)
+        .px(layout::WIDE_GAP)
+        .py(layout::GAP)
+        .border_t_1()
+        .border_color(cx.theme().border)
+        .children(heading)
+        .children(body.map(|body| {
+            let text = SelectableText::new(part(id, "text"), on_screen(body)).in_paint_order();
+            set_apart(part(id, "body"), text)
+        }))
+        .child(h_flex().w_full().justify_end().child(CopyButton::new(
+            part(id, "copy-letter"),
+            Text::CopyMessage,
+            CopyLook::Beside(words.get(copy)),
+            words,
+            move |_| Some(copied.clone()),
+        )))
+}
+
+fn can_be_copied(
+    id: ElementId,
+    shown: impl IntoElement,
+    letter: &AgentLetter,
+    letters: &AgentLetters,
+    words: &Words,
+    cx: &App,
+) -> AnyElement {
+    let is_mac = habits(cx).uses_system_panels;
+    let one = match is_mac {
+        true => Text::CopyThisMessage,
+        false => Text::CopyThisMessageThere,
+    };
+    let mut choices = vec![(words.get(one).to_owned(), letter.copied())];
+    if letters.all.len() > 1 {
+        choices.push(copy_all(letters, words, cx));
+    }
+    offers_copies(id, shown, choices, cx)
+}
+
+fn can_all_be_copied(
+    id: ElementId,
+    shown: impl IntoElement,
+    letters: &AgentLetters,
+    words: &Words,
+    cx: &App,
+) -> AnyElement {
+    offers_copies(id, shown, vec![copy_all(letters, words, cx)], cx)
+}
+
+fn copy_all(letters: &AgentLetters, words: &Words, cx: &App) -> (String, String) {
+    let all = match habits(cx).uses_system_panels {
+        true => Text::CopyAllMessages,
+        false => Text::CopyAllMessagesThere,
+    };
+    let name = words.counted(all, letters.all.len());
+    (name, letters.copied(words.0))
+}
+
+fn offers_copies(
+    id: ElementId,
+    shown: impl IntoElement,
+    choices: Vec<(String, String)>,
+    cx: &App,
+) -> AnyElement {
+    let menu = move |_: &mut Window, _: &mut App| {
+        let choices = choices.iter().cloned();
+        choices.fold(Menu::new(), |menu, (name, copied)| {
+            menu.choice(Choice::new(name).on_choose(move |_, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
+            }))
+        })
+    };
+    has_context_menu(div().id(id).w_full().child(shown), menu, cx)
+}
+
+fn told_shortly(at: Timestamp, now: &ZonedDateTime, language: Language) -> String {
+    let day = at.to_zoned_datetime(now.time_zone().clone()).date();
+    match day >= now.date() {
+        true => told_time(at, now, language),
+        false => told_moment(at, now, language),
+    }
+}
+
+fn host_command(
+    ran: &HostCommand,
+    row: &RowId,
+    (runs_for, stop): (Option<Duration>, Option<Button>),
+    id: &SharedString,
+    look: &StepsLook,
+    cx: &App,
+) -> AnyElement {
+    let words = look.words;
     let quiet = cx.theme().muted_foreground;
     let time = runs_for.map(|time| {
         let time = told_duration(time, words);
@@ -1241,9 +1931,11 @@ fn host_command(
                             .child(words.get(Text::RanOnHost)),
                     )
                 })
-                .child(div().flex_1().min_w_0().child(wrapped_source(
+                .child(div().flex_1().min_w_0().child(step_source(
                     part(id, "command"),
                     &ran.command,
+                    (row, HitPlace::Input),
+                    look,
                     cx,
                 )))
                 .children(status.map(|status| {
@@ -1260,7 +1952,7 @@ fn host_command(
                 return Some(details_left_out(words, cx).into_any_element());
             }
             let has_any = !output.text.is_empty() || output.truncated;
-            has_any.then(|| result_card(output, id, words, cx))
+            has_any.then(|| result_card(output, row, id, look, cx))
         }))
         .into_any_element()
 }
@@ -1281,13 +1973,8 @@ fn told_duration(time: Duration, words: &Words) -> String {
         .replace("{seconds}", &seconds.to_string())
 }
 
-fn step_card(
-    step: &ToolStep,
-    id: &SharedString,
-    source: &Source,
-    words: &Words,
-    cx: &App,
-) -> AnyElement {
+fn step_card(step: &ToolStep, id: &SharedString, look: &StepsLook, cx: &App) -> AnyElement {
+    let words = look.words;
     let title = step.title(words.0);
     let label = format!("{title}: {}", step.input());
     labelled(id.clone(), Role::Group, label.into())
@@ -1302,6 +1989,7 @@ fn step_card(
         .child(
             h_flex()
                 .gap(layout::GAP)
+                .text_size(sized(layout::BODY_TEXT, look.size))
                 .child(
                     div()
                         .min_w_0()
@@ -1315,10 +2003,19 @@ fn step_card(
                             .child(words.get(Text::StepFailed)),
                     )
                 })
-                .children(open_work(step, id, source, words, cx)),
+                .children(open_work(step, id, look.source, words, cx)),
         )
         .when(!step.input().is_empty(), |card| {
-            card.child(wrapped_source(part(id, "input"), step.input(), cx))
+            card.child({
+                let place = HitPlace::Input;
+                step_source(
+                    part(id, "input"),
+                    step.input(),
+                    (step.id(), place),
+                    look,
+                    cx,
+                )
+            })
         })
         .when(step.is_left_out(), |card| {
             card.child(details_left_out(words, cx))
@@ -1326,9 +2023,9 @@ fn step_card(
         .children(
             step.result()
                 .filter(|_| !step.is_left_out())
-                .map(|result| result_card(result, id, words, cx)),
+                .map(|result| result_card(result, step.id(), id, look, cx)),
         )
-        .children(whole_output(step, id, source, words, cx))
+        .children(whole_output(step, id, look.source, words, cx))
         .into_any_element()
 }
 
@@ -1405,17 +2102,25 @@ fn nothing_from_agent(view: &ChatView, viewer: &Viewer, words: &Words, cx: &App)
     )
 }
 
-fn result_card(result: &StepResult, id: &SharedString, words: &Words, cx: &App) -> AnyElement {
-    let parts = Some(&result.text).filter(|text| !text.is_empty());
-    let parts: Vec<_> = parts.into_iter().chain(&result.files).cloned().collect();
-    let text = parts.join("\n");
+fn result_card(
+    result: &StepResult,
+    step: &RowId,
+    id: &SharedString,
+    look: &StepsLook,
+    cx: &App,
+) -> AnyElement {
+    let words = look.words;
+    let text = result.told();
     let label = format!("{}: {text}", words.get(Text::Result));
     let quiet = cx.theme().muted_foreground;
     labelled(part(id, "result"), Role::Group, label.into())
         .w_full()
         .text_color(quiet)
         .when(!text.is_empty(), |card| {
-            card.child(wrapped_source(part(id, "result-text"), &text, cx))
+            card.child({
+                let place = (step, HitPlace::Result);
+                step_source(part(id, "result-text"), &text, place, look, cx)
+            })
         })
         .when(result.truncated, |card| {
             card.child(
@@ -1433,6 +2138,23 @@ pub fn wrapped_source(id: ElementId, text: &str, cx: &App) -> Div {
         .font_family(cx.theme().mono_font_family.clone())
         .text_size(layout::LAST_MESSAGE_TEXT)
         .child(SelectableText::new(id, on_screen(text)).in_paint_order())
+}
+
+fn step_source(
+    id: ElementId,
+    text: &str,
+    (step, place): (&RowId, HitPlace),
+    look: &StepsLook,
+    cx: &App,
+) -> Div {
+    let text = on_screen(text);
+    let marks = marks(&text, look.finding, step, place);
+    let text = SelectableText::new(id, text).in_paint_order();
+    div()
+        .w_full()
+        .font_family(cx.theme().mono_font_family.clone())
+        .text_size(sized(layout::LAST_MESSAGE_TEXT, look.size))
+        .child(marked(text, Vec::new(), &marks, false, cx))
 }
 
 pub fn failure(cx: &App) -> Icon {

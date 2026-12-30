@@ -56,7 +56,8 @@ impl Card for ApprovalAsked {
             ..
         } = *on;
         let height = on.height();
-        let has_lasting = self.choices.iter().any(|choice| choice.is_remembered);
+        let has_lasting =
+            !self.has_only_choices && self.choices.iter().any(|choice| choice.is_remembered);
         let (room, lasting_room) = if is_short(on.window) {
             (height * layout::REQUEST_SHARE_WHEN_SHORT, None)
         } else if has_lasting {
@@ -151,7 +152,10 @@ impl Card for ApprovalAsked {
                 this.child(Command::new("request-check-command", UPDATE, words))
             })
             .when(self.hid_letters, |this| {
-                this.child(reason(words.get(Text::ActionHidLetters), cx))
+                let told = on
+                    .source
+                    .tells(Text::ActionHidLetters, Text::HidLettersInSource, words);
+                this.child(reason(&told, cx))
             })
             .when(self.shows_only_paths() && self.is_all_shown(), |this| {
                 this.child(reason(words.get(Text::OnlyThePath), cx))
@@ -163,7 +167,12 @@ impl Card for ApprovalAsked {
                     .children(lasting(self, on, lasting_room)),
             })
             .when(self.has_unexplained_choices, |this| {
-                this.child(note(words.get(Text::MoreChoicesInTerminal), cx))
+                let more = on.source.tells(
+                    Text::MoreChoicesInTerminal,
+                    Text::MoreChoicesInSource,
+                    words,
+                );
+                this.child(note(&more, cx))
             });
         Some(shown)
     }
@@ -172,12 +181,21 @@ impl Card for ApprovalAsked {
 fn told(withheld: Withheld, on: &Shown) -> String {
     let words = on.words;
     let text = match withheld {
-        Withheld::Collapsed { lines: Some(lines) } if lines > 1 => {
+        Withheld::Collapsed { lines: Some(lines) } if lines > 1 && !on.source.is_elsewhere => {
             return words
                 .get(Text::CollapsedLines)
                 .replace("{count}", &lines.to_string());
         }
         Withheld::HostTooOld => return words.about(Text::MayBeIncomplete, on.host),
+        _ if on.source.is_elsewhere => {
+            let text = match withheld {
+                Withheld::Collapsed { .. } | Withheld::Shortened | Withheld::PartlyOffscreen => {
+                    Text::ShortenedInSource
+                }
+                _ => Text::UnclearInSource,
+            };
+            return words.about(text, on.source.name);
+        }
         Withheld::Collapsed { .. } => Text::CollapsedAction,
         Withheld::Shortened => Text::ShortenedAction,
         Withheld::PartlyOffscreen => Text::OffscreenAction,
@@ -230,7 +248,7 @@ fn verdicts(asked: &ApprovalAsked, on: &Shown) -> Div {
     let once = asked
         .choices
         .iter()
-        .filter(|choice| !choice.is_remembered)
+        .filter(|choice| asked.has_only_choices || !choice.is_remembered)
         .enumerate()
         .map(|(place, choice)| {
             let told = choice.told(words.0).into_iter().enumerate();
@@ -241,6 +259,9 @@ fn verdicts(asked: &ApprovalAsked, on: &Shown) -> Div {
                 .gap(layout::TIGHT_GAP)
                 .child(h_flex().child(choice_button(card, choice, words, cx)))
                 .children(told)
+                .when(choice.is_remembered, |this| {
+                    this.child(note(words.get(Text::ThisIsRemembered), cx))
+                })
         });
     h_flex()
         .flex_none()
@@ -249,7 +270,7 @@ fn verdicts(asked: &ApprovalAsked, on: &Shown) -> Div {
         .items_start()
         .gap(layout::GAP)
         .pt(layout::TIGHT_GAP * 2.)
-        .when(!asked.is_all_shown(), |this| {
+        .when(!asked.is_all_shown() && on.source.has_terminal, |this| {
             this.child(terminal_button(on.viewer, words).main(cx))
         })
         .when(asked.can_allow_once, |this| {
@@ -291,7 +312,8 @@ fn lasting(asked: &ApprovalAsked, on: &Shown, room: Option<Pixels>) -> Option<St
         cx,
         ..
     } = *on;
-    let lasting = asked.choices.iter().filter(|choice| choice.is_remembered);
+    let lasting = asked.choices.iter();
+    let lasting = lasting.filter(|choice| !asked.has_only_choices && choice.is_remembered);
     let lasting: Vec<_> = lasting
         .enumerate()
         .map(|(place, choice)| {
@@ -308,8 +330,8 @@ fn lasting(asked: &ApprovalAsked, on: &Shown, room: Option<Pixels>) -> Option<St
                 .child(h_flex().child(choice_button(card, choice, words, cx)))
         })
         .collect();
+    let has_lasting = !lasting.is_empty();
     let shown = v_flex().w_full().gap(layout::WIDE_GAP).children(lasting);
-    let has_lasting = asked.choices.iter().any(|choice| choice.is_remembered);
     has_lasting.then(|| {
         giving_way()
             .id("lasting-choices")

@@ -4,14 +4,16 @@ use markdown::mdast::Node;
 use markdown::{ParseOptions, to_mdast};
 
 use crate::clean::opens_outside;
-use crate::{Code, RowContent};
+use crate::message::HostPicture;
+use crate::path_mentions::{link_to, paths_in, whole_path};
+use crate::{Code, OutsidePicture, RowContent};
 
 const LONGEST_PROSE: usize = 3500;
 const LONGEST_TEXT: usize = 256 * 1024;
 const DEEPEST_NODE: usize = 48;
 const DEEPEST_LINE: usize = 32;
 const MOST_MARKS: usize = 4000;
-const PICTURE_ROUNDS: usize = 4;
+const PICTURE_ROUNDS: usize = 5;
 
 pub(crate) fn pieces(text: &str) -> Vec<RowContent> {
     if text.trim().is_empty() {
@@ -37,6 +39,11 @@ pub(crate) fn pieces(text: &str) -> Vec<RowContent> {
             Node::Table(_) => {
                 let table = text[place(block)].to_owned();
                 prose.stands_alone(RowContent::Table(table));
+            }
+            Node::Paragraph(_) if let Some(pictures) = standing_alone(block) => {
+                for picture in pictures {
+                    prose.stands_alone(picture);
+                }
             }
             _ => prose.add(&text[whole_line(&text, place(block))]),
         }
@@ -90,6 +97,7 @@ fn code(language: Option<&str>, text: &str) -> RowContent {
 
 fn parsed(text: &str) -> Option<(String, Vec<Node>)> {
     let mut text = text.to_owned();
+    let mut is_linked = false;
     for _ in 0..PICTURE_ROUNDS {
         if is_too_much(&text) {
             return None;
@@ -97,11 +105,15 @@ fn parsed(text: &str) -> Option<(String, Vec<Node>)> {
         let Ok(Node::Root(root)) = to_mdast(&text, &ParseOptions::gfm()) else {
             return None;
         };
-        let pictures = pictures(&root.children)?;
-        if pictures.is_empty() {
+        let mut changes = pictures(&root.children)?;
+        if changes.is_empty() && !is_linked {
+            changes = path_links(&text, &root.children);
+            is_linked = true;
+        }
+        if changes.is_empty() {
             return Some((text, root.children));
         }
-        for (place, instead) in pictures.into_iter().rev() {
+        for (place, instead) in changes.into_iter().rev() {
             text.replace_range(place, &instead);
         }
     }
@@ -125,7 +137,10 @@ fn is_too_much(text: &str) -> bool {
 
 fn pictures(blocks: &[Node]) -> Option<Vec<(Range<usize>, String)>> {
     let mut pictures = Vec::new();
-    let mut waiting: Vec<_> = blocks.iter().map(|node| (node, 1, false)).collect();
+    let blocks = blocks
+        .iter()
+        .filter(|block| standing_alone(block).is_none());
+    let mut waiting: Vec<_> = blocks.map(|node| (node, 1, false)).collect();
     while let Some((node, depth, in_link)) = waiting.pop() {
         if depth > DEEPEST_NODE {
             return None;
@@ -154,6 +169,99 @@ fn pictures(blocks: &[Node]) -> Option<Vec<(Range<usize>, String)>> {
     }
     pictures.sort_by_key(|(place, _)| place.start);
     Some(pictures)
+}
+
+fn standing_alone(block: &Node) -> Option<Vec<RowContent>> {
+    let Node::Paragraph(paragraph) = block else {
+        return None;
+    };
+    let mut alone: Vec<RowContent> = Vec::new();
+    for node in &paragraph.children {
+        match node {
+            Node::Text(between) if between.value.trim().is_empty() => {}
+            Node::Break(_) => {}
+            Node::Image(picture) => match (whole_path(&picture.url), alone.last_mut()) {
+                (Some(path), Some(RowContent::Pictures(paths))) => {
+                    paths.push(HostPicture::new(path, &picture.alt));
+                }
+                (Some(path), _) => {
+                    let picture = HostPicture::new(path, &picture.alt);
+                    alone.push(RowContent::Pictures(vec![picture]));
+                }
+                (None, _) if opens_outside(&picture.url) => {
+                    alone.push(RowContent::OutsidePicture(OutsidePicture {
+                        told: picture.alt.trim().to_owned(),
+                        link: picture.url.clone(),
+                    }));
+                }
+                _ => return None,
+            },
+            _ => return None,
+        }
+    }
+    (!alone.is_empty()).then_some(alone)
+}
+
+fn path_links(text: &str, blocks: &[Node]) -> Vec<(Range<usize>, String)> {
+    let mut links = Vec::new();
+    let mut waiting: Vec<_> = blocks.iter().collect();
+    while let Some(node) = waiting.pop() {
+        let place = place(node);
+        match node {
+            Node::Text(words) if text.get(place.clone()) == Some(&words.value) => {
+                links.extend(paths_in(&words.value).into_iter().map(|(found, path)| {
+                    let found = place.start + found.start..place.start + found.end;
+                    let link = format!("[{}]({})", &text[found.clone()], link_to(&path));
+                    (found, link)
+                }));
+            }
+            Node::InlineCode(code) => {
+                if let Some(path) = whole_path(&code.value) {
+                    let link = format!("[{}]({})", &text[place.clone()], link_to(path));
+                    links.push((place, link));
+                }
+            }
+            Node::Link(_) | Node::LinkReference(_) | Node::Definition(_) => {}
+            _ => waiting.extend(node.children().into_iter().flatten()),
+        }
+    }
+    links.sort_by_key(|(place, _)| place.start);
+    links
+}
+
+pub(crate) fn words(text: &str) -> String {
+    let mut words = String::new();
+    match to_mdast(text, &ParseOptions::gfm()) {
+        Ok(root) => read_out(&root, &mut words),
+        Err(_) => words.push_str(text),
+    }
+    words
+}
+
+fn read_out(node: &Node, words: &mut String) {
+    match node {
+        Node::Text(text) => words.push_str(&text.value),
+        Node::InlineCode(code) => words.push_str(&code.value),
+        Node::Code(code) => words.push_str(&code.value),
+        Node::Html(html) => words.push_str(&html.value),
+        Node::Break(_) => words.push('\n'),
+        _ => {
+            for child in node.children().into_iter().flatten() {
+                read_out(child, words);
+            }
+            let is_inside = matches!(
+                node,
+                Node::Link(_)
+                    | Node::LinkReference(_)
+                    | Node::Emphasis(_)
+                    | Node::Strong(_)
+                    | Node::Delete(_)
+            );
+            if !is_inside {
+                words.push('\n');
+            }
+        }
+    }
 }
 
 fn plain(text: &str) -> String {

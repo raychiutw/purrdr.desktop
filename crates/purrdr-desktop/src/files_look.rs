@@ -975,7 +975,7 @@ fn banners(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
             .on_click(move |_, _, cx| act(&host, FilesAct::DismissTransfer(id), cx));
         banner(
             Icon::new(IconName::TriangleAlert).text_color(caution),
-            words.about(Text::FileIsGone, &kept.name),
+            words.about(Text::NamedFileIsGone, &kept.name),
             Some(words.get(Text::FileIsGoneTold).to_owned()),
             vec![leave],
             cx,

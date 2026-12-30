@@ -25,7 +25,7 @@ use crate::system_panels::Question;
 use crate::upkeep_parts::doors;
 use crate::{
     agents_page, app, backup, connections_page, devices_page, files_page, herdr_page, host_icon,
-    host_service_page, layout, notifications_page, shells_page, theme,
+    host_service_page, layout, notifications_page, shells_page, theme, tools_page,
 };
 
 struct Section {
@@ -43,10 +43,10 @@ const SECTIONS: &[Section] = &[
         },
     },
     Section {
-        needs_host: &[Text::HerdrOnTheHost],
+        needs_host: &[Text::Tools],
         shown: |_, shown, cx| {
             let Shown { state, host, words } = shown;
-            let section = herdr_page::entrance(state, host, words, cx);
+            let section = tools_page::section(state, host, words, cx);
             section.map(IntoElement::into_any_element)
         },
     },
@@ -141,7 +141,7 @@ pub fn shown(state: &State) -> Option<&Host> {
 }
 
 pub fn part(state: &State) -> Option<HostPart> {
-    state.host_upkeep.as_ref()?.part
+    state.host_upkeep.as_ref()?.part.clone()
 }
 
 impl HostPage {
@@ -518,11 +518,12 @@ impl Render for HostPage {
         };
         let left = state.left_on_host.as_ref();
         if let Some(upkeep) = &state.host_upkeep
-            && let Some(part) = upkeep.part
+            && let Some(part) = &upkeep.part
         {
             return page.child(match part {
                 HostPart::HostService => host_service_page::page(&state, host, upkeep, &words, cx),
                 HostPart::Herdr => herdr_page::page(host, upkeep, &words, cx),
+                HostPart::Tool(id) => tools_page::page(host, upkeep, id, &words, cx),
                 HostPart::Agents => agents_page::page(host, upkeep, &words, cx),
                 HostPart::Devices => devices_page::page(&state, host, upkeep, &words, cx),
                 HostPart::Files => files_page::page(&state, host, &words, cx),

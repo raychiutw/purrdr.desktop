@@ -83,7 +83,9 @@ impl Card for QuestionsAsked {
                 this.child(note(words.get(Text::ScrollToSeeAll), cx))
             })
             .when(self.hid_letters, |this| {
-                this.child(warning(words.get(Text::HidLetters), cx))
+                let source = on.source;
+                let told = source.tells(Text::HidLetters, Text::HidLettersInSource, words);
+                this.child(warning(&told, cx))
             })
             .when(!only_look, |this| {
                 on.with_field(this).child(steps(self, on))

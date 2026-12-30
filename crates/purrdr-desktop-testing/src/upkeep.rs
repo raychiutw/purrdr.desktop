@@ -73,6 +73,38 @@ impl Device {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct FakeTool {
+    id: &'static str,
+    name: &'static str,
+    state: &'static str,
+    version: Option<&'static str>,
+}
+
+impl FakeTool {
+    pub const HERDR: Self = Self::new("herdr", "herdr");
+
+    pub const fn new(id: &'static str, name: &'static str) -> Self {
+        Self {
+            id,
+            name,
+            state: "available",
+            version: None,
+        }
+    }
+
+    pub const fn state(self, state: &'static str) -> Self {
+        Self { state, ..self }
+    }
+
+    pub const fn version(self, version: &'static str) -> Self {
+        Self {
+            version: Some(version),
+            ..self
+        }
+    }
+}
+
 struct Records {
     asked: Vec<String>,
     lacks: Vec<&'static str>,
@@ -92,6 +124,7 @@ struct Records {
     newest_herdr: Option<&'static str>,
     herdr_way: Value,
     herdr_update: Value,
+    tools: Vec<FakeTool>,
     activations: Vec<Activation>,
     devices: Vec<Device>,
 }
@@ -117,6 +150,7 @@ impl Default for Records {
             newest_herdr: Some("0.9.5"),
             herdr_way: json!({"method": "by_purrdr"}),
             herdr_update: json!({"phase": "idle"}),
+            tools: vec![FakeTool::HERDR],
             activations: AGENTS
                 .map(|agent| Activation {
                     agent,
@@ -256,6 +290,10 @@ impl FakeUpkeep {
 
     pub fn lacks(&self, features: impl IntoIterator<Item = &'static str>) {
         self.records().lacks.extend(features);
+    }
+
+    pub fn has_tools(&self, tools: impl IntoIterator<Item = FakeTool>) {
+        self.records().tools = tools.into_iter().collect();
     }
 
     pub fn holds(&self, kind: &'static str) {
@@ -471,7 +509,18 @@ impl Records {
             Herdr::NotRunning => "not_running",
         };
         let version = self.herdr_version.filter(|_| herdr != Herdr::NotInstalled);
-        json!({"ades": [{"id": "herdr", "name": "herdr", "state": state, "version": version}]})
+        let tools = self.tools.iter().map(|tool| {
+            let (state, version) = match tool.id {
+                "herdr" => (state, version),
+                _ => (tool.state, tool.version),
+            };
+            let mut ade = json!({"id": tool.id, "name": tool.name, "state": state});
+            if let Some(version) = version {
+                ade["version"] = version.into();
+            }
+            ade
+        });
+        json!({"ades": tools.collect::<Vec<_>>()})
     }
 }
 

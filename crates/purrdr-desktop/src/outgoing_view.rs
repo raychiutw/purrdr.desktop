@@ -6,8 +6,8 @@ use gpui_kit::component::{
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, ClipboardItem, Role, SharedString, Window, div};
 use purrdr_desktop_core::{
-    Action, ChatKey, NotSent, Outgoing, OutgoingId, OutgoingStatus, State, Text, Token, UserSaid,
-    Viewer,
+    Action, ChatKey, NotSent, Outgoing, OutgoingId, OutgoingStatus, State, Text, TextSize, Token,
+    UserSaid, Viewer,
 };
 
 use crate::attachments_view::{is_picture, picture};
@@ -42,7 +42,7 @@ pub fn outgoing(
     };
     let shown: Vec<_> = waiting
         .iter()
-        .map(|message| one(chat, message, line, words, cx))
+        .map(|message| one(chat, message, line, words, state.text_size, cx))
         .collect();
     v_flex()
         .w_full()
@@ -51,11 +51,19 @@ pub fn outgoing(
         .children(shown)
 }
 
-fn one(chat: &ChatKey, message: &Outgoing, line: Line, words: &Words, cx: &App) -> AnyElement {
+fn one(
+    chat: &ChatKey,
+    message: &Outgoing,
+    line: Line,
+    words: &Words,
+    size: TextSize,
+    cx: &App,
+) -> AnyElement {
     let id = SharedString::from(format!("outgoing-{}", u64::from(message.id)));
     let said = UserSaid {
         text: message.text.to_string(),
         images: 0,
+        pictures: Vec::new(),
         files: message
             .files
             .iter()
@@ -131,7 +139,8 @@ fn one(chat: &ChatKey, message: &Outgoing, line: Line, words: &Words, cx: &App) 
         status.child(Icon::new(MoreIcons::Clock).xsmall().flex_none())
     })
     .child(div().min_w_0().child(text));
-    let bubble = has_bubble.then(|| framed(mine(&said, &id, words, cx), message.status, cx));
+    let bubble =
+        has_bubble.then(|| framed(mine(&said, &id, words, size, &[], cx), message.status, cx));
     let sent = v_flex()
         .id(SharedString::from(format!("{id}-line")))
         .group(GROUP)
@@ -239,12 +248,15 @@ fn describe(status: OutgoingStatus, line: Line) -> Text {
         OutgoingStatus::Sending => Text::Sending,
         OutgoingStatus::Delivered => Text::Delivered,
         OutgoingStatus::Unknown => Text::MayHaveArrived,
-        OutgoingStatus::NotSent(why) => why_not_sent(why),
+        OutgoingStatus::NotSent(why) => why_not_sent(why, false),
     }
 }
 
-pub fn why_not_sent(why: NotSent) -> Text {
+pub fn why_not_sent(why: NotSent, is_elsewhere: bool) -> Text {
     match why {
+        NotSent::NeedsAnswer | NotSent::AgentAsks if is_elsewhere => {
+            Text::NotSentNeedsAnswerInSource
+        }
         NotSent::WaitedTooLong => Text::WaitedTooLong,
         NotSent::AgentAsks => Text::AgentAsksYou,
         NotSent::ConversationChanged => Text::ConversationChanged,
@@ -257,6 +269,7 @@ pub fn why_not_sent(why: NotSent) -> Text {
         NotSent::HostBusy => Text::NotSentBusy,
         NotSent::HostTooOld => Text::NotSentTooOld,
         NotSent::HerdrTrouble => Text::NotSentHerdr,
+        NotSent::SourceTrouble => Text::NotSentSource,
         NotSent::Unknown => Text::NotSentUnknown,
     }
 }

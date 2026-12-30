@@ -51,7 +51,7 @@ pub fn entrance(state: &State, host: &Host, words: &Words, cx: &App) -> Option<D
         }
     });
     let shown = Door {
-        id: "open-host-service",
+        id: "open-host-service".into(),
         part: HostPart::HostService,
         name: words.get(Text::HostService).to_owned(),
         value: removal
