@@ -14,7 +14,7 @@ use purrdr_desktop_core::{
 
 use crate::chat_list::{badge, status_name};
 use crate::controls::ButtonLook as _;
-use crate::host_status::told;
+use crate::host_status::about_herdr;
 use crate::keys::{LeaveLayout, OpenPane, PaneAbove, PaneBelow, PaneToLeft, PaneToRight};
 use crate::parts::{Command, UPDATE, Words, heading, note};
 use crate::system::habits;

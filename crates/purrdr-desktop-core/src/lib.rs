@@ -1,5 +1,6 @@
 mod absences;
 mod adding;
+mod agent_messages;
 mod agents_upkeep;
 mod allowance;
 mod away;
@@ -78,6 +79,7 @@ pub use purrdr_relay_client::{
     UpdateChannel, WorkspaceId,
 };
 
+pub use agent_messages::{AgentLetter, AgentLetters};
 pub use agents_upkeep::{AgentNote, AgentOnHost, AgentsUpkeep};
 pub use away::Away;
 pub use backup::{MethodTrouble, Pause};

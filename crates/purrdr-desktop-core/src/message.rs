@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::clean::{clean, one_line};
 use crate::markdown::pieces;
-use crate::{Away, Language, Text, Token};
+use crate::{AgentLetter, AgentLetters, Away, Language, Text, Token};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -56,6 +56,8 @@ pub enum RowContent {
     Code(Code),
     Table(String),
     Steps(Steps),
+    AgentLetters(AgentLetters),
+    Quiet,
     Notice(Notice),
 }
 
@@ -228,11 +230,30 @@ pub struct StepResult {
 pub(crate) enum Item {
     Row(Arc<Row>),
     Step(ToolStep),
+    Letter(Arc<AgentLetter>),
+    Quiet(RowId),
     Result(String, Arc<StepResult>),
     CommandOutput(Arc<StepResult>),
 }
 
 impl Item {
+    pub fn starts_turn(&self) -> bool {
+        match self {
+            Self::Row(row) => matches!(row.content, RowContent::User(_)),
+            Self::Letter(letter) => !letter.is_sent,
+            _ => false,
+        }
+    }
+
+    pub fn is_work(&self) -> bool {
+        match self {
+            Self::Row(_) => self.is_said(),
+            Self::Step(step) => step.asked.doing != Doing::Thinking,
+            Self::Letter(letter) => letter.is_sent,
+            Self::Quiet(_) | Self::Result(..) | Self::CommandOutput(_) => false,
+        }
+    }
+
     pub fn is_said(&self) -> bool {
         use RowContent::{Code, Prose, Table};
         matches!(self, Self::Row(row) if matches!(row.content, Prose(_) | Code(_) | Table(_)))
@@ -269,14 +290,17 @@ impl Prepared {
                 Doing::Command | Doing::Delegated(_) | Doing::File(_)
             ),
             Item::Result(_, result) => !result.files.is_empty(),
-            Item::CommandOutput(_) => false,
+            Item::Letter(_) => true,
+            Item::CommandOutput(_) | Item::Quiet(_) => false,
         };
         self.at.filter(|_| self.items.iter().any(counts))
     }
 
     pub fn new(message: Message) -> Self {
+        let at = message.sent_at.and_then(|at| at.parse().ok());
         let mut items = Items {
             message: message.id,
+            at,
             count: 0,
             items: Vec::new(),
         };
@@ -316,7 +340,7 @@ impl Prepared {
         }
         Self {
             id: items.message,
-            at: message.sent_at.and_then(|at| at.parse().ok()),
+            at,
             said: said.join("\n\n"),
             is_from_user,
             items: items.items,
@@ -326,6 +350,7 @@ impl Prepared {
 
 struct Items {
     message: String,
+    at: Option<Timestamp>,
     count: usize,
     items: Vec<Item>,
 }
@@ -447,6 +472,19 @@ impl Items {
                 } else {
                     self.step(None, Doing::File(action), &path);
                 }
+            }
+            Part::AgentMessages {
+                direction,
+                messages,
+            } if !messages.is_empty() => {
+                for letter in messages {
+                    let letter = AgentLetter::new(self.id(), letter, direction, self.at);
+                    self.items.push(Item::Letter(Arc::new(letter)));
+                }
+            }
+            Part::Quiet => {
+                let id = self.id();
+                self.items.push(Item::Quiet(id));
             }
             Part::Text(_) | Part::Files(_) => {}
             _ => self.row(RowContent::Notice(Notice::NotUnderstood)),

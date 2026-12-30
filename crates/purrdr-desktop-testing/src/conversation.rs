@@ -37,6 +37,21 @@ impl FakeMessage {
         }))
     }
 
+    pub fn letters(id: &str, direction: &str, letters: &[(&str, &str, &str)]) -> Self {
+        let letters = letters.iter().map(|(name, subject, body)| {
+            let known = |text: &str| (!text.is_empty()).then(|| text.to_owned());
+            json!({"name": known(name), "subject": known(subject), "body": body})
+        });
+        let letters: Vec<_> = letters.collect();
+        Self::new(id, "system").part(json!({
+            "type": "agentMessages", "direction": direction, "items": letters,
+        }))
+    }
+
+    pub fn quiet(id: &str) -> Self {
+        Self::new(id, "assistant").part(json!({"type": "quiet"}))
+    }
+
     pub fn part(mut self, part: Value) -> Self {
         self.0["parts"].as_array_mut().expect("片段").push(part);
         self

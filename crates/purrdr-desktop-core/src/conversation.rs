@@ -10,7 +10,9 @@ use crate::away::{TimeAway, last_words};
 use crate::cause::{Cause, Refusal};
 use crate::hosts::Reload;
 use crate::message::{Asked, Doing, Item, Prepared, StepResult};
-use crate::{NotReloaded, Reloading, Row, RowContent, RowId, Steps, ToolStep};
+use crate::{
+    AgentLetter, AgentLetters, NotReloaded, Reloading, Row, RowContent, RowId, Steps, ToolStep,
+};
 
 pub(crate) const MOST_PAGES_LOOKED_IN: usize = 20;
 const PAUSE: SignedDuration = SignedDuration::from_mins(15);
@@ -121,6 +123,7 @@ impl Conversation {
     pub fn position(&self, id: &RowId) -> Option<usize> {
         self.rows.iter().position(|row| match &row.content {
             RowContent::Steps(steps) => steps.all.iter().any(|step| step.is(id)),
+            RowContent::AgentLetters(letters) => letters.all.iter().any(|letter| letter.id == *id),
             _ => row.id == *id,
         })
     }
@@ -148,14 +151,21 @@ impl Conversation {
         let Some(row) = self.position(id) else {
             return;
         };
-        if let RowContent::Steps(steps) = &self.rows[row].content {
-            let mut ids = steps.all.iter().map(|step| &step.asked.id);
-            if steps.unfolded {
-                let ids: Vec<_> = ids.cloned().collect();
-                self.unfolded.retain(|id| !ids.contains(id));
-            } else if let Some(first) = ids.next() {
-                self.unfolded.insert(first.clone());
+        let (ids, unfolded): (Vec<_>, _) = match &self.rows[row].content {
+            RowContent::Steps(steps) => {
+                let ids = steps.all.iter().map(|step| step.asked.id.clone());
+                (ids.collect(), steps.unfolded)
             }
+            RowContent::AgentLetters(letters) => {
+                let ids = letters.all.iter().map(|letter| letter.id.clone());
+                (ids.collect(), letters.unfolded)
+            }
+            _ => return,
+        };
+        if unfolded {
+            self.unfolded.retain(|id| !ids.contains(id));
+        } else {
+            self.unfolded.extend(ids.into_iter().next());
         }
         self.lay_out();
     }
@@ -338,7 +348,7 @@ impl Conversation {
     }
 
     fn lay_out(&mut self) {
-        let mut layout = Layout::new(&self.unfolded);
+        let mut layout = Layout::new(&self.unfolded, quiet_turns(&self.messages));
         let time_away = self.time_away.as_ref();
         let told = time_away.and_then(|time_away| time_away.told(&self.messages, self.has_older));
         let mut last_heard = (!self.has_older).then_some(Timestamp::MIN);
@@ -352,7 +362,7 @@ impl Conversation {
             }
             let is_reply = told.as_ref().is_some_and(|told| told.reply == nth);
             let words = is_reply.then(|| last_words(&message.items));
-            let adds = |item: &Item| matches!(item, Item::Row(_) | Item::Step(_));
+            let adds = |item: &Item| matches!(item, Item::Row(_) | Item::Step(_) | Item::Letter(_));
             if let Some(at) = message.at {
                 let paused = last_heard.is_some_and(|last| at.duration_since(last) >= PAUSE);
                 if paused && message.items.iter().any(adds) {
@@ -379,21 +389,42 @@ impl Conversation {
     }
 }
 
+fn quiet_turns(messages: &[Arc<Prepared>]) -> HashSet<&RowId> {
+    let mut shown = HashSet::new();
+    let (mut quiet, mut has_worked) = (Vec::new(), false);
+    for item in messages.iter().flat_map(|message| &message.items) {
+        if item.starts_turn() {
+            shown.extend(quiet.drain(..).filter(|_| !has_worked));
+            has_worked = false;
+        }
+        has_worked |= item.is_work();
+        if let Item::Quiet(id) = item {
+            quiet.push(id);
+        }
+    }
+    shown.extend(quiet.into_iter().filter(|_| !has_worked));
+    shown
+}
+
 struct Layout<'a> {
     unfolded: &'a HashSet<RowId>,
     rows: Vec<Arc<Row>>,
     group: Vec<ToolStep>,
+    letters: Vec<Arc<AgentLetter>>,
+    quiet: HashSet<&'a RowId>,
     calls: HashMap<&'a str, (usize, usize)>,
     folds_from: usize,
     folds_to: usize,
 }
 
 impl<'a> Layout<'a> {
-    fn new(unfolded: &'a HashSet<RowId>) -> Self {
+    fn new(unfolded: &'a HashSet<RowId>, quiet: HashSet<&'a RowId>) -> Self {
         Self {
             unfolded,
             rows: Vec::new(),
             group: Vec::new(),
+            letters: Vec::new(),
+            quiet,
             calls: HashMap::new(),
             folds_from: 0,
             folds_to: 0,
@@ -403,7 +434,20 @@ impl<'a> Layout<'a> {
     fn add(&mut self, item: &'a Item) {
         match item {
             Item::Row(row) => self.row(row.clone()),
+            Item::Letter(letter) => {
+                let last = self.letters.last();
+                if last.is_none_or(|last| last.is_sent != letter.is_sent) {
+                    self.end_group();
+                }
+                self.letters.push(letter.clone());
+            }
+            Item::Quiet(id) if self.quiet.contains(id) => self.row(Arc::new(Row {
+                id: id.clone(),
+                content: RowContent::Quiet,
+            })),
+            Item::Quiet(_) => {}
             Item::Step(step) => {
+                self.end_letters();
                 if let Some(call) = &step.asked.call {
                     let place = (self.rows.len(), self.group.len());
                     self.calls.insert(call, place);
@@ -447,14 +491,32 @@ impl<'a> Layout<'a> {
         });
         match step {
             Some(step) => step.result = Some(result.clone()),
-            None => self.group.push(ToolStep {
-                asked: Arc::new(Asked::unknown(result.id.clone())),
-                result: Some(result.clone()),
-            }),
+            None => {
+                self.end_letters();
+                self.group.push(ToolStep {
+                    asked: Arc::new(Asked::unknown(result.id.clone())),
+                    result: Some(result.clone()),
+                });
+            }
         }
     }
 
+    fn end_letters(&mut self) {
+        let all = std::mem::take(&mut self.letters);
+        let Some(first) = all.first() else {
+            return;
+        };
+        self.rows.push(Arc::new(Row {
+            id: first.id.clone(),
+            content: RowContent::AgentLetters(AgentLetters {
+                unfolded: all.iter().any(|letter| self.unfolded.contains(&letter.id)),
+                all,
+            }),
+        }));
+    }
+
     fn end_group(&mut self) {
+        self.end_letters();
         let all = std::mem::take(&mut self.group);
         let Some(first) = all.first() else {
             return;

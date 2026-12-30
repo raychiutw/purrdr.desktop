@@ -222,3 +222,31 @@ fn a_terminal_that_ended_is_named_in_the_title(cx: &mut TestAppContext) {
     assert!(screen.shows(main, "Studio Mac · payments · Ended"));
     assert!(!screen.has(main, "show-terminal"));
 }
+
+#[gpui_kit::test]
+fn an_agent_message_opens_with_the_keyboard_and_can_be_copied(cx: &mut TestAppContext) {
+    let mut screen = with_two_sources(cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    let checked = ("Review Bot", "Check finished", "All 214 tests pass.");
+    host.writes(
+        "nestor:a1",
+        [
+            FakeMessage::letters("m2", "received", &[checked]).at("2026-01-05T01:54:00Z"),
+            FakeMessage::quiet("m3"),
+        ],
+    );
+    screen.settle();
+    screen.click_label(main, LEDGER);
+    assert!(screen.shows(main, "Nothing to report"));
+    assert!(!screen.shows(main, "All 214 tests pass."));
+    screen.click(main, "m2#0-toggle");
+    assert!(screen.shows(main, "All 214 tests pass."));
+    screen.click(main, "m2#0-0-copy-letter");
+    let copied = screen.cx.read_from_clipboard().and_then(|item| item.text());
+    assert_eq!(
+        copied.as_deref(),
+        Some("Check finished\n\nAll 214 tests pass.")
+    );
+    screen.press("space");
+}

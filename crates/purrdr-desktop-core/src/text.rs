@@ -5299,6 +5299,54 @@ texts! {
         en: "It was closed on the host. Pick another chat from the list.",
         zh_hant: "它在主機上已經關閉。從列表選另一個聊天。",
     }
+    AnotherAgent {
+        en: "Another Agent",
+        zh_hant: "另一個 Agent",
+    }
+    ToAnotherAgent {
+        en: "To Another Agent",
+        zh_hant: "交給另一個 Agent",
+    }
+    HandedTo {
+        en: "To {name}",
+        zh_hant: "交給 {name}",
+    }
+    AndOthers {
+        en: "{names}, and {count} others",
+        zh_hant: "{names} 與另外 {count} 個",
+    }
+    MessageCount {
+        en: "{count} messages",
+        zh_hant: "{count} 則訊息",
+    }
+    NothingToReport {
+        en: "Nothing to report",
+        zh_hant: "沒有要回報的事",
+    }
+    CopyThisMessage {
+        en: "Copy This Message",
+        zh_hant: "拷貝這則訊息",
+    }
+    CopyThisMessageThere {
+        en: "Copy This Message",
+        zh_hant: "複製這則訊息",
+    }
+    CopyAllMessages {
+        en: "Copy All {count} Messages",
+        zh_hant: "拷貝 {count} 則訊息",
+    }
+    CopyAllMessagesThere {
+        en: "Copy All {count} Messages",
+        zh_hant: "複製 {count} 則訊息",
+    }
+    CopyThere {
+        en: "Copy",
+        zh_hant: "複製",
+    }
+    AgentMessages {
+        en: "Messages between agents",
+        zh_hant: "Agent 之間的訊息",
+    }
 }
 
 pub fn what_works_without_the_host(needing: &[Text], language: Language) -> String {

@@ -451,7 +451,7 @@ fn choices(running: &Running) -> Vec<String> {
     assert!(!asked.can_allow_once && !asked.can_deny && !asked.can_explain);
     let choices = asked.choices.iter();
     choices
-        .map(|choice| choice.label(Language::En).to_owned())
+        .map(|choice| choice.label(Language::English).to_owned())
         .collect()
 }
 
@@ -809,5 +809,148 @@ fn a_notification_opens_the_chat_of_another_tool_or_says_it_is_gone() {
         assert!(running.state().is_chat_gone());
         open(&mut running, "Refund retries");
         assert!(!running.state().is_chat_gone());
+    }
+}
+
+fn reading(source: (&str, &str), messages: Vec<FakeMessage>) -> Running {
+    let mut running = beside_herdr(source);
+    let host = &running.computer.host;
+    host.writes(&format!("{}:a1", source.0), messages);
+    open(&mut running, "Ledger totals");
+    running
+}
+
+fn told_apart(running: &Running) -> Vec<String> {
+    let rows = running.state().conversation().rows.iter();
+    let rows = rows.filter_map(|row| match &row.content {
+        RowContent::AgentLetters(letters) => {
+            let about = letters.about(Language::English).unwrap_or_default();
+            Some(format!("{} | {about}", letters.title(Language::English)))
+        }
+        RowContent::Quiet => Some("quiet".into()),
+        RowContent::User(said) => Some(format!("me: {}", said.text)),
+        RowContent::Prose(text) => Some(format!("agent: {text}")),
+        RowContent::Steps(steps) => Some(steps.summary(Language::English)),
+        _ => None,
+    });
+    rows.collect()
+}
+
+fn got(id: &str, letters: &[(&str, &str, &str)]) -> FakeMessage {
+    FakeMessage::letters(id, "received", letters)
+}
+
+fn sent(id: &str, letters: &[(&str, &str, &str)]) -> FakeMessage {
+    FakeMessage::letters(id, "sent", letters)
+}
+
+const CHECKED: (&str, &str, &str) = ("Review Bot", "Check finished", "All tests pass.");
+const TESTED: (&str, &str, &str) = ("Test Bot", "Tests passed", "All 216.");
+
+#[test]
+fn what_agents_tell_each_other_is_a_card_and_not_what_i_said() {
+    for source in SOURCES {
+        let running = reading(
+            source,
+            vec![
+                FakeMessage::user("u", "Subject: Check finished"),
+                sent("s", &[CHECKED]),
+                got("a", &[CHECKED]),
+                got("b", &[("", "", "\nPartial refunds are fine.\nMore")]),
+                sent("c", &[("", "Check it", "")]),
+            ],
+        );
+        assert_eq!(
+            told_apart(&running),
+            [
+                "me: Subject: Check finished",
+                "To Review Bot | Check finished",
+                "Review Bot, Another Agent | 2 messages",
+                "To Another Agent | Check it",
+            ]
+        );
+    }
+}
+
+#[test]
+fn a_letter_without_a_subject_shows_its_first_line() {
+    let letter = ("Review Bot", "", "\nPartial refunds are fine.\nMore");
+    let running = reading(SOURCES[0], vec![got("a", &[letter])]);
+    let shown = ["Review Bot | Partial refunds are fine."];
+    assert_eq!(told_apart(&running), shown);
+}
+
+#[test]
+fn letters_in_a_row_share_a_card_that_names_each_agent_once() {
+    let from = |name| (name, "Done", "Done.");
+    let running = reading(
+        SOURCES[0],
+        vec![
+            got("a", &[TESTED, TESTED]),
+            got("b", &[TESTED]),
+            FakeMessage::agent("x", "Thanks"),
+            got("c", &[from("A"), from("B"), from("C"), from("D")]),
+            got("d", &[from("E"), from("A")]),
+        ],
+    );
+    let shown = [
+        "Test Bot | 3 messages",
+        "agent: Thanks",
+        "A, B, and 3 others | 6 messages",
+    ];
+    assert_eq!(told_apart(&running), shown);
+}
+
+#[test]
+fn a_card_opens_in_place_and_stays_open_when_more_arrives() {
+    let mut running = reading(SOURCES[0], vec![got("a", &[CHECKED])]);
+    let unfolded = |running: &Running| {
+        let row = running.state().conversation().rows.last().cloned();
+        match &row.expect("一列").content {
+            RowContent::AgentLetters(letters) => (letters.unfolded, letters.all.len()),
+            _ => panic!("應該是 Agent 訊息"),
+        }
+    };
+    assert_eq!(unfolded(&running), (false, 1));
+    let row = running.state().conversation().rows.last().cloned();
+    let toggle = ViewAct::ToggleSteps(row.expect("一列").id.clone());
+    running.apply(Action::InView(Viewer::Main, toggle.clone()));
+    assert_eq!(unfolded(&running), (true, 1));
+    running
+        .computer
+        .host
+        .writes("nestor:a1", [got("b", &[TESTED])]);
+    running.settle();
+    assert_eq!(unfolded(&running), (true, 2));
+    running.apply(Action::InView(Viewer::Main, toggle));
+    assert_eq!(unfolded(&running), (false, 2));
+}
+
+#[test]
+fn nothing_to_report_shows_only_when_nothing_was_done_that_turn() {
+    let me = || FakeMessage::user("u", "Go");
+    let quiet = FakeMessage::quiet;
+    let work = || FakeMessage::new("t", "assistant").calls("c", "Bash", "ls");
+    let thinks = || {
+        let part = json!({"type": "thinking", "text": "Hmm"});
+        FakeMessage::new("h", "assistant").part(part)
+    };
+    for (messages, shown) in [
+        (vec![got("a", &[CHECKED]), quiet("q")], 1),
+        (vec![me(), thinks(), quiet("q")], 1),
+        (vec![quiet("q")], 1),
+        (vec![got("a", &[CHECKED]), work(), quiet("q")], 0),
+        (vec![me(), FakeMessage::agent("r", "OK"), quiet("q")], 0),
+        (vec![me(), sent("s", &[CHECKED]), quiet("q")], 0),
+        (vec![me(), quiet("q"), work()], 0),
+        (
+            vec![me(), work(), quiet("q"), got("a", &[CHECKED]), quiet("p")],
+            1,
+        ),
+    ] {
+        let running = reading(SOURCES[0], messages);
+        let rows = told_apart(&running);
+        let count = rows.iter().filter(|row| *row == "quiet").count();
+        assert_eq!(count, shown, "{rows:?}");
     }
 }

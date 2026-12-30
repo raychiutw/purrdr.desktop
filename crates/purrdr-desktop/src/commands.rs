@@ -6,7 +6,7 @@ use gpui_kit::{
     actions,
 };
 use purrdr_desktop_core::{
-    Action as CoreAction, Blocked, Chat, ChatKey, ChatWindow, Content, Language, State, Step, Text,
+    Action as CoreAction, Blocked, ChatKey, ChatWindow, Content, Language, State, Step, Text,
     Viewer,
 };
 

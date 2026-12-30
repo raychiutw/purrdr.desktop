@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
 
+use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::SelectableText;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::TextareaState;
@@ -11,24 +12,27 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, Entity, FocusHandle, FollowMode, FontWeight,
-    HighlightStyle, ListAlignment, ListOffset, ListState, Overflow, Pixels, Role, SharedString,
-    StyleRefinement, Window, div, list, px, transparent_black,
+    AnyElement, App, ClipboardItem, Context, Div, ElementId, Entity, FocusHandle, FollowMode,
+    FontWeight, HighlightStyle, ListAlignment, ListOffset, ListState, Overflow, Pixels, Role,
+    SharedString, StyleRefinement, Window, div, list, px, transparent_black,
 };
-use jiff::ZonedDateTime;
+use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
-    Action, Away, ChatKey, ChatStatus, Code, Conversation, ConversationPhase, Desktop, HostStatus,
-    NotReloaded, Outgoing, Place, Row, RowContent, RowId, SourceTrouble, State, StepResult, Steps,
-    Text, Token, ToolStep, UserSaid, ViewAct, Viewer, images, opens_outside, told_moment,
+    Action, AgentLetter, AgentLetters, Away, ChatKey, ChatStatus, Code, Conversation,
+    ConversationPhase, Desktop, HostStatus, Language, NotReloaded, Outgoing, Place, Row,
+    RowContent, RowId, SourceTrouble, State, StepResult, Steps, Text, Token, ToolStep, UserSaid,
+    ViewAct, Viewer, images, opens_outside, told_moment, told_time,
 };
 
 use crate::composer::Composer;
 use crate::controls::{ButtonLook as _, edged};
 use crate::host_status::{about_herdr, moment_in_a_sentence, told};
+use crate::menu::{Choice, Menu, has_context_menu};
 use crate::new_chat_view::mode_told;
 use crate::outgoing_view::outgoing;
 use crate::parts::{
-    Command, CopyButton, CopyLook, UPDATE, Words, explained, labelled, note, notices, try_again,
+    Command, CopyButton, CopyLook, UPDATE, Words, explained, labelled, note, notices, set_apart,
+    try_again,
 };
 use crate::request_view::RequestView;
 use crate::system::habits;
@@ -269,6 +273,10 @@ impl ConversationView {
                     .w(layout::SAID_WIDTH)
                     .child(view.style(table_style(cx)))
                     .into_any_element()
+            }
+            RowContent::Quiet => nothing_to_report(&id, &words, cx),
+            RowContent::AgentLetters(letters) => {
+                letters_card(letters, &row.id, &id, &self.viewer, &words, cx)
             }
             RowContent::Steps(steps) => steps_card(steps, &row.id, &id, &self.viewer, &words, cx),
         };
@@ -882,6 +890,232 @@ fn steps_card(
             step_card(step, &id, words, cx)
         }))
         .into_any_element()
+}
+
+fn nothing_to_report(id: &SharedString, words: &Words, cx: &App) -> AnyElement {
+    let text = words.get(Text::NothingToReport);
+    labelled(id.clone(), Role::Label, text.into())
+        .text_size(layout::SMALL_TEXT)
+        .text_color(cx.theme().muted_foreground)
+        .child(text)
+        .into_any_element()
+}
+
+fn letters_card(
+    letters: &AgentLetters,
+    row: &RowId,
+    id: &SharedString,
+    viewer: &Viewer,
+    words: &Words,
+    cx: &App,
+) -> AnyElement {
+    let (title, about) = (letters.title(words.0), letters.about(words.0));
+    let now = ZonedDateTime::now();
+    let time = letters.at().map(|at| told_shortly(at, &now, words.0));
+    let label = [Some(&title), about.as_ref(), time.as_ref()];
+    let label = label.into_iter().flatten().cloned().collect::<Vec<_>>();
+    let label = label.join(match words.0 {
+        Language::English => ", ",
+        Language::TraditionalChinese => "，",
+    });
+    let quiet = cx.theme().muted_foreground;
+    let icon = match letters.unfolded {
+        true => IconName::ChevronDown,
+        false => IconName::ChevronRight,
+    };
+    let (row, viewer) = (row.clone(), viewer.clone());
+    let header = Button::new(part(id, "toggle"))
+        .ghost()
+        .w_full()
+        .h_auto()
+        .min_h(layout::STEPS_HEIGHT)
+        .py(layout::TIGHT_GAP)
+        .accessibility_label(label)
+        .aria_expanded(letters.unfolded)
+        .child(
+            h_flex()
+                .w_full()
+                .gap(layout::GAP)
+                .child(
+                    Icon::new(MoreIcons::User)
+                        .small()
+                        .flex_none()
+                        .text_color(quiet),
+                )
+                .child(
+                    h_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .flex_wrap()
+                        .gap_x(layout::GAP)
+                        .whitespace_normal()
+                        .child(
+                            div()
+                                .max_w_full()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(title),
+                        )
+                        .children(
+                            about.map(|about| div().max_w_full().text_color(quiet).child(about)),
+                        ),
+                )
+                .children(time.map(|time| {
+                    div()
+                        .flex_none()
+                        .text_size(layout::SMALL_TEXT)
+                        .text_color(quiet)
+                        .child(time)
+                }))
+                .child(Icon::new(icon).small().flex_none().text_color(quiet)),
+        )
+        .on_click(move |_, _, cx| {
+            app::act_later(&viewer, ViewAct::ToggleSteps(row.clone()), cx);
+        });
+    let is_alone = letters.all.len() == 1;
+    let header = match &letters.all[..] {
+        [only] => can_be_copied(part(id, "head"), header, only, letters, words, cx),
+        _ => can_all_be_copied(part(id, "head"), header, letters, words, cx),
+    };
+    let shown = letters.all.iter().filter(|_| letters.unfolded).enumerate();
+    card(id, words.get(Text::AgentMessages).to_owned(), cx)
+        .child(header)
+        .children(shown.map(|(place, letter)| {
+            let id = SharedString::from(format!("{id}-{place}"));
+            let shown = letter_card(letter, is_alone, &id, &now, words, cx);
+            can_be_copied(part(&id, "letter"), shown, letter, letters, words, cx)
+        }))
+        .into_any_element()
+}
+
+fn letter_card(
+    letter: &AgentLetter,
+    is_alone: bool,
+    id: &SharedString,
+    now: &ZonedDateTime,
+    words: &Words,
+    cx: &App,
+) -> Div {
+    let quiet = cx.theme().muted_foreground;
+    let copied = letter.copied();
+    let copy = match habits(cx).uses_system_panels {
+        true => Text::Copy,
+        false => Text::CopyThere,
+    };
+    let subject = letter.subject.as_ref();
+    let heading = (!is_alone).then(|| {
+        let time = letter.at.map(|at| told_shortly(at, now, words.0));
+        h_flex()
+            .w_full()
+            .items_start()
+            .gap(layout::GAP)
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .flex_wrap()
+                    .gap_x(layout::GAP)
+                    .child(
+                        div()
+                            .max_w_full()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(letter.who(words.0).to_owned()),
+                    )
+                    .children(subject.map(|subject| {
+                        div().max_w_full().text_color(quiet).child(subject.clone())
+                    })),
+            )
+            .children(time.map(|time| {
+                div()
+                    .flex_none()
+                    .text_size(layout::SMALL_TEXT)
+                    .text_color(quiet)
+                    .child(time)
+            }))
+    });
+    let body = Some(&letter.body).filter(|body| !body.is_empty());
+    v_flex()
+        .w_full()
+        .gap(layout::TIGHT_GAP)
+        .px(layout::WIDE_GAP)
+        .py(layout::GAP)
+        .border_t_1()
+        .border_color(cx.theme().border)
+        .children(heading)
+        .children(body.map(|body| {
+            let text = SelectableText::new(part(id, "text"), on_screen(body)).in_paint_order();
+            set_apart(part(id, "body"), text)
+        }))
+        .child(h_flex().w_full().justify_end().child(CopyButton::new(
+            part(id, "copy-letter"),
+            Text::CopyMessage,
+            CopyLook::Beside(words.get(copy)),
+            words,
+            move |_| Some(copied.clone()),
+        )))
+}
+
+fn can_be_copied(
+    id: ElementId,
+    shown: impl IntoElement,
+    letter: &AgentLetter,
+    letters: &AgentLetters,
+    words: &Words,
+    cx: &App,
+) -> AnyElement {
+    let is_mac = habits(cx).uses_system_panels;
+    let one = match is_mac {
+        true => Text::CopyThisMessage,
+        false => Text::CopyThisMessageThere,
+    };
+    let mut choices = vec![(words.get(one).to_owned(), letter.copied())];
+    if letters.all.len() > 1 {
+        choices.push(copy_all(letters, words, cx));
+    }
+    offers_copies(id, shown, choices, cx)
+}
+
+fn can_all_be_copied(
+    id: ElementId,
+    shown: impl IntoElement,
+    letters: &AgentLetters,
+    words: &Words,
+    cx: &App,
+) -> AnyElement {
+    offers_copies(id, shown, vec![copy_all(letters, words, cx)], cx)
+}
+
+fn copy_all(letters: &AgentLetters, words: &Words, cx: &App) -> (String, String) {
+    let all = match habits(cx).uses_system_panels {
+        true => Text::CopyAllMessages,
+        false => Text::CopyAllMessagesThere,
+    };
+    let name = words.counted(all, letters.all.len());
+    (name, letters.copied(words.0))
+}
+
+fn offers_copies(
+    id: ElementId,
+    shown: impl IntoElement,
+    choices: Vec<(String, String)>,
+    cx: &App,
+) -> AnyElement {
+    let menu = move |_: &mut Window, _: &mut App| {
+        let choices = choices.iter().cloned();
+        choices.fold(Menu::new(), |menu, (name, copied)| {
+            menu.choice(Choice::new(name).on_choose(move |_, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
+            }))
+        })
+    };
+    has_context_menu(div().id(id).w_full().child(shown), menu, cx)
+}
+
+fn told_shortly(at: Timestamp, now: &ZonedDateTime, language: Language) -> String {
+    let day = at.to_zoned_datetime(now.time_zone().clone()).date();
+    match day >= now.date() {
+        true => told_time(at, now, language),
+        false => told_moment(at, now, language),
+    }
 }
 
 fn step_card(step: &ToolStep, id: &SharedString, words: &Words, cx: &App) -> AnyElement {
