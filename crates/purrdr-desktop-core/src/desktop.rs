@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use purrdr_relay_client::{self as relay, PaneId, PermissionMode, TaskId};
+use purrdr_relay_client::{self as relay, PaneId, PermissionMode, TaskId, Todo};
 use tokio::sync::mpsc;
 
 use crate::adding::{Adding, Attempt, Keeping, KnownMethod, Outcome, Paired, Reached, ToAdd, Way};
@@ -753,6 +753,10 @@ impl State {
 
     pub fn background(&self) -> &BackgroundWork {
         &self.main.background
+    }
+
+    pub fn todos(&self) -> &[Todo] {
+        &self.main.conversation.todos
     }
 
     pub fn working_since(&self) -> Option<Timestamp> {

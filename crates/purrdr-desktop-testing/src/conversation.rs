@@ -52,12 +52,14 @@ pub(crate) struct Conversations {
 struct Written {
     rewrites: usize,
     messages: Vec<FakeMessage>,
+    progress: Option<Value>,
 }
 
 pub(crate) struct Reading {
     stream: Value,
     conversation: String,
     cursor: String,
+    progress: Option<Value>,
     limit: usize,
 }
 
@@ -71,6 +73,11 @@ impl Conversations {
         let written = self.written.entry(conversation.into()).or_default();
         written.rewrites += 1;
         written.messages = messages.into_iter().collect();
+    }
+
+    pub fn progresses(&mut self, conversation: &str, progress: Value) {
+        let written = self.written.entry(conversation.into()).or_default();
+        written.progress = Some(progress);
     }
 
     pub fn has(&self, conversation: &str) -> bool {
@@ -88,6 +95,7 @@ impl Conversations {
             stream: asked["stream_id"].clone(),
             conversation: conversation.into(),
             cursor: written.end(),
+            progress: written.progress.clone(),
             limit: limit(asked),
         };
         let opened = json!({
@@ -113,7 +121,8 @@ impl Conversations {
     pub fn news(&self, reading: &mut Reading) -> Option<Value> {
         let written = &self.written[&reading.conversation];
         let cursor = std::mem::replace(&mut reading.cursor, written.end());
-        (cursor != reading.cursor).then(|| {
+        let progress = std::mem::replace(&mut reading.progress, written.progress.clone());
+        (cursor != reading.cursor || progress != reading.progress).then(|| {
             json!({
                 "type": "conversation.update", "stream_id": reading.stream,
                 "page": written.since(Some(&cursor), reading.limit),
@@ -159,6 +168,9 @@ impl Written {
             .map(|message| message.0.to_string())
             .collect();
         let mut page = json!({"reset": reset, "messages": messages, "cursor": self.end()});
+        if let Some(progress) = &self.progress {
+            page["progress"] = progress.clone();
+        }
         if older > 0 {
             page["older_cursor"] = json!(self.cursor(older));
         }

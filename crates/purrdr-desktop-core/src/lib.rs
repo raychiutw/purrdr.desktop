@@ -78,8 +78,8 @@ pub use purrdr_relay_client::{
     DeviceTransport, HerdrByCommand, HerdrSetupFailure, HerdrSetupPhase, HerdrUpdateFailure,
     HerdrUpdateProgress, HerdrVersions, HostChange, HostServiceStatus, LastConnected, LastUpdate,
     LaunchEffort, LaunchModel, NewestHerdr, PairedDevice, PaneId, PermissionMode, TaskId,
-    TerminalSize, UpdateChannel, Workflow, WorkflowAgent, WorkflowAgentState, WorkflowPhase,
-    WorkspaceId,
+    TerminalSize, Todo, TodoStatus, UpdateChannel, Workflow, WorkflowAgent, WorkflowAgentState,
+    WorkflowPhase, WorkspaceId,
 };
 
 pub use agents_upkeep::{AgentNote, AgentOnHost, AgentsUpkeep};

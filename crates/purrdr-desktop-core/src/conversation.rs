@@ -10,7 +10,7 @@ use crate::away::{TimeAway, last_words};
 use crate::cause::{Cause, Refusal};
 use crate::hosts::Reload;
 use crate::message::{Asked, Doing, Item, Prepared, StepResult};
-use crate::{NotReloaded, Reloading, Row, RowContent, RowId, Steps, ToolStep};
+use crate::{NotReloaded, Reloading, Row, RowContent, RowId, Steps, Todo, ToolStep};
 
 pub(crate) const MOST_PAGES_LOOKED_IN: usize = 20;
 const PAUSE: SignedDuration = SignedDuration::from_mins(15);
@@ -39,6 +39,7 @@ pub struct Conversation {
     pub is_behind: bool,
     pub not_reloaded: Option<NotReloaded>,
     pub place: Option<Place>,
+    pub todos: Vec<Todo>,
     has_older: bool,
     id: Option<ConversationId>,
     messages: Arc<Vec<Arc<Prepared>>>,

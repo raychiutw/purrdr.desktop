@@ -401,6 +401,25 @@ impl FakeHost {
         self.0.changed.send_replace(());
     }
 
+    pub fn lists_todos<'a>(&self, tab: &str, todos: impl IntoIterator<Item = (&'a str, &'a str)>) {
+        let todos = todos.into_iter();
+        let todos = todos.map(|(text, status)| json!({"text": text, "status": status}));
+        let todos: Vec<_> = todos.collect();
+        self.progresses(tab, json!({"todos": todos, "todos_known": true}));
+    }
+
+    pub fn sees_no_todos_yet(&self, tab: &str) {
+        self.progresses(tab, json!({"todos_known": true}));
+    }
+
+    fn progresses(&self, tab: &str, progress: Value) {
+        let conversation = conversation(tab);
+        self.records()
+            .conversations
+            .progresses(&conversation, progress);
+        self.0.changed.send_replace(());
+    }
+
     pub fn writes_agent(
         &self,
         tab: &str,

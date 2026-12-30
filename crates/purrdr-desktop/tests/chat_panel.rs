@@ -158,3 +158,32 @@ fn the_keyboard_goes_from_the_conversation_to_the_panel_and_back(cx: &mut TestAp
     }
     assert!(!in_panel(&mut screen));
 }
+
+#[gpui_kit::test]
+fn the_todos_show_what_is_done(cx: &mut TestAppContext) {
+    let mut screen = talking(System::Mac, cx);
+    let main = screen.main;
+    screen.click(main, TOGGLE);
+    assert!(!screen.has(main, "todos"));
+    let host = screen.computer.host.clone();
+    host.lists_todos(
+        "t1",
+        [
+            ("Find where dates are written", "completed"),
+            ("Run all tests", "in_progress"),
+            ("Update the docs", "pending"),
+        ],
+    );
+    screen.settle();
+    assert!(screen.has(main, "todos"));
+    assert!(screen.shows(main, "1 of 3 done"));
+    for told in [
+        "Find where dates are written, Completed",
+        "Run all tests, In progress",
+        "Update the docs, Not done",
+    ] {
+        assert!(screen.shows(main, told), "{told}");
+    }
+    screen.click_label(main, OTHER);
+    assert!(!screen.has(main, "todos"));
+}
