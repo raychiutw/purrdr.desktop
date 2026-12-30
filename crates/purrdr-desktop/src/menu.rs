@@ -25,6 +25,7 @@ type Choose = Rc<dyn Fn(&mut Window, &mut App)>;
 pub struct Choice {
     name: SharedString,
     detail: Option<SharedString>,
+    mark: Option<SharedString>,
     is_checked: bool,
     is_disabled: bool,
     is_destructive: bool,
@@ -37,6 +38,7 @@ impl Choice {
         Self {
             name: name.into(),
             detail: None,
+            mark: None,
             is_checked: false,
             is_disabled: false,
             is_destructive: false,
@@ -47,6 +49,11 @@ impl Choice {
 
     pub fn detail(mut self, detail: impl Into<SharedString>) -> Self {
         self.detail = Some(detail.into());
+        self
+    }
+
+    pub fn mark(mut self, mark: impl Into<SharedString>) -> Self {
+        self.mark = Some(mark.into());
         self
     }
 
@@ -79,15 +86,33 @@ impl Choice {
         MenuLine::Choice {
             name: self.name.to_string(),
             detail: self.detail.as_ref().map(ToString::to_string),
+            mark: self.mark.as_ref().map(ToString::to_string),
             is_checked: self.is_checked,
             is_disabled: self.is_disabled,
         }
     }
 
     fn popup_item(self) -> PopupMenuItem {
-        let item = match self.detail {
-            None => PopupMenuItem::new(self.name),
-            Some(detail) => {
+        let item = match (self.detail, self.mark) {
+            (None, None) => PopupMenuItem::new(self.name),
+            (None, Some(mark)) => {
+                let label = format!("{}, {mark}", self.name);
+                let name = self.name;
+                PopupMenuItem::element(move |_, cx| {
+                    h_flex()
+                        .w_full()
+                        .justify_between()
+                        .gap(layout::PAGE_INSET)
+                        .child(name.clone())
+                        .child(
+                            div()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(mark.clone()),
+                        )
+                })
+                .accessibility_label(label)
+            }
+            (Some(detail), _) => {
                 let label = format!("{}, {detail}", self.name);
                 let name = self.name;
                 PopupMenuItem::element(move |_, cx| {
@@ -224,6 +249,23 @@ pub fn opens_menu(
     opens_system_menu(button, menu, |bounds| MenuPlace {
         at: bounds.bottom_left(),
         puts_checked_there: false,
+        opens_above: false,
+        least_width: px(0.),
+    })
+}
+
+pub fn opens_menu_above(
+    button: Button,
+    menu: impl Fn(&mut Window, &mut App) -> Menu + 'static,
+    cx: &App,
+) -> AnyElement {
+    if !habits(cx).uses_system_panels {
+        return opens_menu(button, Anchor::BottomLeft, menu, cx);
+    }
+    opens_system_menu(button, menu, |bounds| MenuPlace {
+        at: bounds.origin,
+        puts_checked_there: false,
+        opens_above: true,
         least_width: px(0.),
     })
 }
@@ -284,6 +326,7 @@ pub fn pop_up_button(
     opens_system_menu(button, menu, |bounds| MenuPlace {
         at: bounds.origin,
         puts_checked_there: true,
+        opens_above: false,
         least_width: bounds.size.width,
     })
 }
@@ -303,6 +346,7 @@ pub fn has_context_menu(
             let place = MenuPlace {
                 at: event.position,
                 puts_checked_there: false,
+                opens_above: false,
                 least_width: px(0.),
             };
             menu(window, cx).show(place, window, cx);

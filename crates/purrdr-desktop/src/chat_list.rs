@@ -18,10 +18,10 @@ use purrdr_desktop_core::{
 use crate::arrangement::{only_one_host, sort_and_filter};
 use crate::commands::{open_in_new_window, why_tabs_stay, why_workspaces_stay};
 use crate::controls::capsule;
+use crate::diagnostic_view::offer;
 use crate::host_status::told;
 use crate::keys::{ChatDown, ChatUp, OpenChat};
 use crate::menu::{Choice, Menu, has_context_menu};
-use crate::new_version::new_version;
 use crate::parts::{Words, labelled, note, sidebar, text_button, try_again};
 use crate::system::{habits, running};
 use crate::{app, host_icon, layout, platform_ime, theme};
@@ -540,9 +540,7 @@ impl Render for ChatList {
                             .pt(layout::TIGHT_GAP)
                             .child(note(&results(count, &words), cx))
                     }))
-                    .children(
-                        new_version(&state, &words, cx).map(|offer| offer.mt(layout::TIGHT_GAP)),
-                    )
+                    .children(offer(&state, &words, cx).map(|offer| offer.mt(layout::TIGHT_GAP)))
                     .children(hints.filter_map(|(index, host)| hint(index, host, &words, cx)))
                     .children(not_reloaded(&state, &words, cx)),
             )

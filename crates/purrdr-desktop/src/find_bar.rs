@@ -223,7 +223,7 @@ pub fn nothing_found(finding: &ConversationSearch, words: &Words, cx: &App) -> O
     Some(shown.into_any_element())
 }
 
-pub struct Mark {
+pub struct HitMark {
     pub range: Range<usize>,
     pub is_current: bool,
 }
@@ -233,21 +233,21 @@ pub fn marks(
     finding: Option<&ConversationSearch>,
     row: &RowId,
     place: HitPlace,
-) -> Vec<Mark> {
+) -> Vec<HitMark> {
     let Some(finding) = finding else {
         return Vec::new();
     };
     let current = finding.current();
     let current = current.filter(|hit| hit.row == *row && hit.place == place);
     let found = matches_in(text, finding.text()).into_iter().enumerate();
-    let marks = found.map(|(nth, range)| Mark {
+    let marks = found.map(|(nth, range)| HitMark {
         range,
         is_current: current.is_some_and(|current| current.nth == nth),
     });
     marks.collect()
 }
 
-impl Mark {
+impl HitMark {
     pub fn colors(&self, is_mine: bool, cx: &App) -> (Hsla, Hsla) {
         let (fill, strength, text) = match (self.is_current, is_mine) {
             (true, true) => (Token::Page, 1., Token::AccentText),

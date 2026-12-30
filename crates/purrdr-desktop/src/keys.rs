@@ -1,13 +1,17 @@
 use gpui_kit::component::input::MoveEnd;
 use gpui_kit::{App, KeyBinding, NoAction, actions};
 
+use crate::changes_view::CONTEXT as CHANGED_FILES;
+use crate::chat_panel_view::OVER as PANEL_OVER;
 use crate::commands::COMMANDS;
 use crate::connections_page::ROW;
+use crate::diff_view::CONTEXT as DIFF;
 use crate::file_card::{BUTTONS as FILE_BUTTONS, CONTEXT as FILE};
 use crate::find_bar::CONTEXT as FIND;
 use crate::folder_view::CONTEXT as FOLDERS;
 use crate::layout_view::{CONTEXT as LAYOUT, PAGE as LAYOUT_PAGE};
 use crate::new_device_view::CONTEXT as DEVICE_CODE;
+use crate::page_view::CONTEXT as PAGE;
 use crate::picture_viewer::CONTEXT as PICTURE;
 use crate::session_view::CONTEXT as SESSIONS;
 use crate::system::{System, running};
@@ -16,6 +20,7 @@ use crate::terminal_view::CONTEXT as TERMINAL;
 actions!(
     purrdr,
     [
+        CancelComment,
         ChatDown,
         ChatUp,
         CloseFinding,
@@ -24,12 +29,18 @@ actions!(
         EnterFolder,
         FindBefore,
         FitPicture,
+        FileDown,
+        FileUp,
         FolderDown,
         FolderUp,
+        HidePanel,
         KeepComposing,
         LatestMessage,
         LeaveFolder,
         LeaveLayout,
+        LeavePage,
+        LineDown,
+        LineUp,
         MoveDown,
         MoveUp,
         NewLine,
@@ -54,10 +65,12 @@ actions!(
         SessionUp,
         ZoomPictureIn,
         ZoomPictureOut,
+        ShowFile,
     ]
 );
 
 const COMPOSER: &str = "Composer > Input";
+const COMMENT_FIELD: &str = "ReviewComment > Input";
 const FIRST_MESSAGE: &str = "NewChat > Input";
 const INPUT_METHOD_KEYS: [&str; 16] = [
     "enter",
@@ -126,6 +139,21 @@ pub fn key_bindings(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("=", ZoomPictureIn, Some(PICTURE)),
             KeyBinding::new("-", ZoomPictureOut, Some(PICTURE)),
             KeyBinding::new("0", FitPicture, Some(PICTURE)),
+            KeyBinding::new("escape", HidePanel, Some(PANEL_OVER)),
+            KeyBinding::new("up", FileUp, Some(CHANGED_FILES)),
+            KeyBinding::new("down", FileDown, Some(CHANGED_FILES)),
+            KeyBinding::new("enter", ShowFile, Some(CHANGED_FILES)),
+            KeyBinding::new("space", ShowFile, Some(CHANGED_FILES)),
+            KeyBinding::new("up", LineUp, Some(DIFF)),
+            KeyBinding::new("down", LineDown, Some(DIFF)),
+            KeyBinding::new("escape", LeavePage, Some(DIFF)),
+            KeyBinding::new("escape", LeavePage, Some(PAGE)),
+            KeyBinding::new("escape", CancelComment, Some(COMMENT_FIELD)),
+            KeyBinding::new(
+                "escape",
+                KeepComposing,
+                Some("(ReviewComment && composing) > Input"),
+            ),
             KeyBinding::new("tab", NoAction, Some(TERMINAL)),
             KeyBinding::new("shift-tab", NoAction, Some(TERMINAL)),
             KeyBinding::new("shift-f10", NoAction, Some(TERMINAL)),
@@ -153,6 +181,8 @@ fn system_keys(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("cmd-c", CopyText, Some(TERMINAL)),
             KeyBinding::new("cmd-v", PasteText, Some(TERMINAL)),
             KeyBinding::new("cmd-v", PasteText, Some(DEVICE_CODE)),
+            KeyBinding::new("ctrl-alt-down", NoAction, Some(TERMINAL)),
+            KeyBinding::new("ctrl-alt-up", NoAction, Some(TERMINAL)),
             KeyBinding::new("cmd-down", EnterFolder, Some(FOLDERS)),
             KeyBinding::new("cmd-up", LeaveFolder, Some(FOLDERS)),
         ],
@@ -171,6 +201,10 @@ fn system_keys(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("ctrl-=", NoAction, Some(TERMINAL)),
             KeyBinding::new("ctrl--", NoAction, Some(TERMINAL)),
             KeyBinding::new("ctrl-0", NoAction, Some(TERMINAL)),
+            KeyBinding::new("ctrl-pagedown", NoAction, Some(TERMINAL)),
+            KeyBinding::new("ctrl-pageup", NoAction, Some(TERMINAL)),
+            KeyBinding::new("f7", NoAction, Some(TERMINAL)),
+            KeyBinding::new("shift-f7", NoAction, Some(TERMINAL)),
             KeyBinding::new("ctrl-down", EnterFolder, Some(FOLDERS)),
             KeyBinding::new("ctrl-up", LeaveFolder, Some(FOLDERS)),
         ],

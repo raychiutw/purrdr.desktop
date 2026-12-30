@@ -5,7 +5,7 @@ use signal_hook::consts::SIGTERM;
 use signal_hook::iterator::Signals;
 use signal_hook::low_level::emulate_default_handler;
 
-use crate::app::quit;
+use crate::app::quit_now;
 
 pub fn quit_when_asked(cx: &mut App) {
     let mut signals = match Signals::new([SIGTERM]) {
@@ -26,7 +26,7 @@ pub fn quit_when_asked(cx: &mut App) {
     }
     cx.spawn(async move |cx| {
         if asked.recv().await.is_ok() {
-            cx.update(quit);
+            cx.update(quit_now);
         }
     })
     .detach();

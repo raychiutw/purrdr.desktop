@@ -93,6 +93,7 @@ codesign --verify --strict "$app" || fail "簽章不完整"
 [ "$(plist CFBundleShortVersionString)" = "$version" ] || fail "版號不是 $version"
 [ "$(lipo -archs "$program")" = "$architecture" ] || fail "處理器不是 $architecture"
 [ -s "$app/Contents/Resources/$(plist CFBundleIconFile).icns" ] || fail "沒有圖示"
+[ "$(plist CFBundleURLTypes.0.CFBundleURLSchemes.0)" = purrdr ] || fail "沒有登記 purrdr 連結"
 [ -s "$app/Contents/Resources/THIRD-PARTY-LICENSES.html" ] || fail "沒有第三方授權清單"
 
 echo "== 開啟"

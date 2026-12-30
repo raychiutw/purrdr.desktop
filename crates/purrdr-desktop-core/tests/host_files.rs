@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use purrdr_desktop_core::{
     Action, FileAct, FileKind, FileStage, FileTrouble, HostFile, HostPath, ReadyFile, safe_name,
-    told_size,
+    told_file_size,
 };
 use purrdr_desktop_testing::{Certificate, Computer, FakeHost};
 use support::Running;
@@ -287,6 +287,6 @@ fn names_and_sizes_are_safe_to_show_and_keep() {
         (1_200_000, "1.2 MB"),
         (18_400_000, "18 MB"),
     ] {
-        assert_eq!(told_size(bytes), told);
+        assert_eq!(told_file_size(bytes), told);
     }
 }

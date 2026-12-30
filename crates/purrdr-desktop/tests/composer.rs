@@ -1,7 +1,10 @@
 mod support;
 
+use std::time::Duration;
+
 use gpui_kit::test::{TestInput, TestWindowExt};
 use gpui_kit::{ElementId, ElementInputHandler, Pixels, TestAppContext, px};
+use purrdr_desktop::MenuLine;
 use purrdr_desktop_core::Viewer;
 use purrdr_desktop_testing::{FakeChat, FakeHost, FakeMessage};
 use support::{PASTE, Screen, add_host, type_text};
@@ -229,7 +232,7 @@ fn a_first_message_is_shown_in_a_chat_without_a_conversation(cx: &mut TestAppCon
 }
 
 #[gpui_kit::test]
-fn a_message_that_failed_can_be_sent_again_or_edited(cx: &mut TestAppContext) {
+fn a_message_that_failed_can_be_sent_again_or_put_back(cx: &mut TestAppContext) {
     let (mut screen, host) = talking(cx);
     host.agent().refuses("pane_changed", None);
     type_text(&mut screen, "Keep me");
@@ -237,7 +240,7 @@ fn a_message_that_failed_can_be_sent_again_or_edited(cx: &mut TestAppContext) {
     assert!(shows(&mut screen, "You: Keep me"));
     let why = "Not sent. Something else is running in this chat now.";
     assert!(shows(&mut screen, why));
-    click(&mut screen, "Edit");
+    click(&mut screen, "Put Back in Message Box");
     assert!(!shows(&mut screen, why));
     assert_eq!(draft(&mut screen), "Keep me");
     type_text(&mut screen, "!");
@@ -257,7 +260,7 @@ fn an_unknown_outcome_leaves_the_choice_to_me(cx: &mut TestAppContext) {
     screen.press("enter");
     let unsure = "This may or may not have arrived. Check the conversation, then decide.";
     assert!(shows(&mut screen, unsure));
-    assert!(!shows(&mut screen, "Edit"));
+    assert!(!shows(&mut screen, "Put Back in Message Box"));
     assert!(shows(&mut screen, "Send Again"));
     click(&mut screen, "Hide");
     assert!(!shows(&mut screen, unsure));
@@ -298,33 +301,105 @@ fn a_computer_that_can_only_watch_says_so(cx: &mut TestAppContext) {
     let host = listed(&mut screen);
     open(&mut screen, REFUNDS);
     write_here(&mut screen);
-    let why = "This computer can only watch, so it can't send messages.";
+    assert!(shows(&mut screen, "This computer can only watch"));
+    let why = "To change this, pair again on Studio Mac without choosing read-only.";
     assert!(shows(&mut screen, why));
     type_text(&mut screen, "a");
-    assert_eq!(draft(&mut screen), "");
+    let field = screen.look_up("This computer can only watch");
+    assert_eq!(field.value().unwrap_or_default(), "");
     host.shows(chats("working"));
     screen.settle();
     assert!(!shows(&mut screen, "Stop"));
 }
 
-#[gpui_kit::test]
-fn an_offline_host_keeps_my_draft_and_takes_it_up_again(cx: &mut TestAppContext) {
-    let (mut screen, host) = talking(cx);
-    type_text(&mut screen, "Later");
-    host.goes_offline();
-    screen.settle();
-    let why = "You can send again after it reconnects. Your draft stays here.";
-    assert!(shows(&mut screen, why));
-    type_text(&mut screen, "x");
-    screen.press("enter");
-    assert_eq!(draft(&mut screen), "Later");
-    assert_eq!(screen.look_up("Send").disabled(), Some(true));
-    host.comes_back();
+const OFFLINE: &str = "Messages you send offline wait in line and go out when you reconnect. You can't attach files or change the model offline.";
+
+fn reconnects(screen: &mut Screen) {
+    screen.computer.host.comes_back();
     screen.computer.finish_retries();
     screen.settle();
-    assert!(!shows(&mut screen, why));
-    type_text(&mut screen, "!");
-    assert_eq!(draft(&mut screen), "Later!");
+}
+
+#[gpui_kit::test]
+fn messages_wait_in_line_while_the_host_is_offline(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    type_text(&mut screen, "La");
+    host.goes_offline();
+    screen.settle();
+    assert!(shows(&mut screen, OFFLINE));
+    assert_eq!(screen.find(main, "attach").disabled(), Some(true));
+    type_text(&mut screen, "ter");
+    assert_ne!(screen.look_up("Send").disabled(), Some(true));
+    screen.press("enter");
+    type_text(&mut screen, "Never mind");
+    click(&mut screen, "Send");
+    assert_eq!(draft(&mut screen), "");
+    assert!(shows(&mut screen, "You: Later"));
+    assert!(shows(&mut screen, "Queued · Sends when reconnected"));
+    screen.click(main, "outgoing-2-cancel");
+    assert!(!shows(&mut screen, "You: Never mind"));
+
+    reconnects(&mut screen);
+    assert_eq!(host.agent().prompts(), ["Later"]);
+    assert!(!shows(&mut screen, OFFLINE));
+}
+
+#[gpui_kit::test]
+fn a_message_that_waited_too_long_has_a_menu(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    host.goes_offline();
+    screen.settle();
+    type_text(&mut screen, "Too old");
+    screen.press("enter");
+    screen.computer.wait(Duration::from_mins(11));
+    screen.settle();
+    reconnects(&mut screen);
+    let why = "This message waited more than 10 minutes, so it wasn't sent.";
+    assert!(shows(&mut screen, why));
+    assert!(host.agent().prompts().is_empty());
+    let main = screen.main;
+    screen.right_click_label(main, "You: Too old");
+    let choices = screen.panels.menu().map(|lines| {
+        let names = lines.iter().map(|line| match line {
+            MenuLine::Choice { name, .. } => name.clone(),
+            _ => "-".into(),
+        });
+        names.collect::<Vec<_>>()
+    });
+    if let Some(choices) = choices {
+        let expected = [
+            "Send Again",
+            "Put Back in Message Box",
+            "Copy",
+            "-",
+            "Delete",
+        ];
+        assert_eq!(choices, expected);
+    }
+    screen.pick(main, "Put Back in Message Box");
+    assert_eq!(draft(&mut screen), "Too old");
+    assert!(!shows(&mut screen, "You: Too old"));
+}
+
+#[gpui_kit::test]
+fn a_full_line_says_so_and_keeps_what_i_wrote(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    host.goes_offline();
+    screen.settle();
+    for _ in 0..30 {
+        type_text(&mut screen, "Same");
+        screen.press("enter");
+    }
+    type_text(&mut screen, "One more");
+    screen.press("enter");
+    let main = screen.main;
+    assert!(screen.has(main, "cannot-queue"));
+    assert!(shows(
+        &mut screen,
+        "30 Messages Are Already Waiting for This Host"
+    ));
+    assert_eq!(draft(&mut screen), "One more");
+    assert_eq!(screen.look_up("Send").disabled(), Some(true));
 }
 
 #[gpui_kit::test]

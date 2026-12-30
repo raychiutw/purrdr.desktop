@@ -4,12 +4,10 @@ use markdown::mdast::Node;
 use markdown::{ParseOptions, to_mdast};
 
 use crate::clean::opens_outside;
-use crate::highlight::colors;
 use crate::message::HostPicture;
 use crate::path_mentions::{link_to, paths_in, whole_path};
 use crate::{Code, OutsidePicture, RowContent};
 
-const TAB: &str = "    ";
 const LONGEST_PROSE: usize = 3500;
 const LONGEST_TEXT: usize = 256 * 1024;
 const DEEPEST_NODE: usize = 48;
@@ -94,13 +92,7 @@ fn code(language: Option<&str>, text: &str) -> RowContent {
     let language = language
         .and_then(|language| language.split(is_end).next())
         .filter(|language| !language.is_empty());
-    let shown = text.replace('\t', TAB);
-    RowContent::Code(Code {
-        language: language.map(str::to_owned),
-        text: text.to_owned(),
-        colors: language.map_or_else(Vec::new, |language| colors(language, &shown)),
-        shown,
-    })
+    RowContent::Code(Code::new(language.map(str::to_owned), text.to_owned()))
 }
 
 fn parsed(text: &str) -> Option<(String, Vec<Node>)> {

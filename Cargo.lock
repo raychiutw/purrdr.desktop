@@ -6226,6 +6226,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "objc2-user-notifications",
+ "open",
  "purrdr-desktop-core",
  "purrdr-desktop-testing",
  "raw-window-handle",
@@ -6256,7 +6257,9 @@ dependencies = [
  "purrdr-desktop-testing",
  "purrdr-relay-client",
  "purrdr-relay-wire",
+ "regex",
  "reqwest",
+ "rustix",
  "secret-service",
  "security-framework",
  "semver",
@@ -6271,6 +6274,7 @@ dependencies = [
  "unicode-width",
  "uuid",
  "windows-native-keyring-store",
+ "windows-registry 0.6.1",
  "zbus-secret-service-keyring-store",
 ]
 
@@ -6299,7 +6303,7 @@ dependencies = [
 [[package]]
 name = "purrdr-protocol"
 version = "0.0.0"
-source = "git+https://github.com/raychiutw/purrdr.host?rev=85a52fed50ad92c1511f0062a448f2199689a37e#85a52fed50ad92c1511f0062a448f2199689a37e"
+source = "git+https://github.com/raychiutw/purrdr.host?rev=c32d1785fa91158d1deaca42a504b92fbd32639f#c32d1785fa91158d1deaca42a504b92fbd32639f"
 dependencies = [
  "serde",
 ]
@@ -6307,7 +6311,7 @@ dependencies = [
 [[package]]
 name = "purrdr-relay-client"
 version = "0.0.0"
-source = "git+https://github.com/raychiutw/purrdr.host?rev=85a52fed50ad92c1511f0062a448f2199689a37e#85a52fed50ad92c1511f0062a448f2199689a37e"
+source = "git+https://github.com/raychiutw/purrdr.host?rev=c32d1785fa91158d1deaca42a504b92fbd32639f#c32d1785fa91158d1deaca42a504b92fbd32639f"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -6333,7 +6337,7 @@ dependencies = [
 [[package]]
 name = "purrdr-relay-wire"
 version = "0.0.0"
-source = "git+https://github.com/raychiutw/purrdr.host?rev=85a52fed50ad92c1511f0062a448f2199689a37e#85a52fed50ad92c1511f0062a448f2199689a37e"
+source = "git+https://github.com/raychiutw/purrdr.host?rev=c32d1785fa91158d1deaca42a504b92fbd32639f#c32d1785fa91158d1deaca42a504b92fbd32639f"
 dependencies = [
  "base64 0.22.1",
  "hmac",

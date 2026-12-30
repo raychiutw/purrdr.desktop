@@ -1,11 +1,11 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, ChatNote, HostNotes, NoteAct, NoteNumber, NoteTrouble, ViewAct, Viewer,
+    Action, ChatNote, HostNotes, NoteAct, NoteNumber, NoteTrouble, ToAttach, ViewAct, Viewer,
 };
 use purrdr_desktop_testing::{Computer, FakeHost, FakeMessage};
 use support::Running;
-use support::writing::{open, opened, talking, two_chats, write};
+use support::writing::{open, opened, send, talking, two_chats, write};
 
 const DATES: &str = "CSV dates use a fixed format.";
 const WHY: &str = "Spreadsheets guess.";
@@ -339,4 +339,19 @@ fn what_a_note_says_never_leaves_memory() {
     let (running, _host) = allowed();
     let written = format!("{:?} {}", running.state(), running.settings());
     assert!(!written.contains("CSV") && !written.contains(WHY));
+}
+
+#[test]
+fn a_note_is_not_added_to_a_message_being_uploaded() {
+    let (mut running, host) = noted();
+    let pasted = ToAttach::Pasted {
+        name: "Pasted image.png".into(),
+        content: vec![7; 1024 * 1024],
+    };
+    running.apply(Action::Attach(opened(&running), pasted));
+    host.takes_only_chunks(1);
+    send(&mut running, "Look");
+    assert!(running.state().composer().attaching.is_uploading);
+    act(&mut running, NoteAct::Discuss);
+    assert_eq!(&*running.state().composer().draft, "Look");
 }

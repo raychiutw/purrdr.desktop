@@ -161,7 +161,11 @@ fn goes_back_from_the_title_bar(system: System, cx: &mut TestAppContext) {
             screen.find(settings, id).focused() == Some(true)
         })
     };
-    assert!(reached(&mut screen, "category-about").is_some());
+    let last = match system {
+        System::Mac => "category-usage",
+        System::Windows | System::Linux => "category-about",
+    };
+    assert!(reached(&mut screen, last).is_some());
     let back = reached(&mut screen, "leave-host");
     let rest = reached(&mut screen, "add-connection");
     assert!(back.is_some() && back < Some(3), "{back:?}");

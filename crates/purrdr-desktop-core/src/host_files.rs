@@ -58,23 +58,23 @@ impl FileTrouble {
 }
 
 #[derive(Clone)]
-pub struct FileContent(Arc<Vec<u8>>);
+pub struct HostFileContent(Arc<Vec<u8>>);
 
-impl FileContent {
+impl HostFileContent {
     pub fn bytes(&self) -> &[u8] {
         &self.0
     }
 }
 
-impl PartialEq for FileContent {
+impl PartialEq for HostFileContent {
     fn eq(&self, other: &Self) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
     }
 }
 
-impl fmt::Debug for FileContent {
+impl fmt::Debug for HostFileContent {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("FileContent(..)")
+        formatter.write_str("HostFileContent(..)")
     }
 }
 
@@ -83,7 +83,7 @@ pub enum FileStage {
     Looking,
     Found,
     Reading(u64),
-    Shown(FileContent),
+    Shown(HostFileContent),
     Saved,
     Copied,
     Failed(FileTrouble),
@@ -524,7 +524,7 @@ impl HostFiles {
         let size = self.shown.get(&read.file).and_then(|shown| shown.size);
         let stage = match read.result {
             Ok(Got::Found) => FileStage::Found,
-            Ok(Got::Content(content)) => FileStage::Shown(FileContent(Arc::new(content))),
+            Ok(Got::Content(content)) => FileStage::Shown(HostFileContent(Arc::new(content))),
             Ok(Got::Saved) => FileStage::Saved,
             Ok(Got::Ready(ready)) => {
                 let is_copied = matches!(ready, ReadyFile::Copy(_));

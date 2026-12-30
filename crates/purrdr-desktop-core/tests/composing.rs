@@ -59,7 +59,7 @@ fn a_message_that_is_not_sent_keeps_its_text_and_says_why() {
         ("invalid_message", None, NotSent::HostTooOld),
         ("protocol_version_unsupported", None, NotSent::HostTooOld),
         ("herdr_capability_missing", None, NotSent::HerdrTrouble),
-        ("transcript_absent", None, NotSent::Unknown),
+        ("transcript_absent", None, NotSent::Refused),
         ("herdr_error", Some("something"), NotSent::HerdrTrouble),
     ] {
         let mut running = talking();
@@ -147,7 +147,7 @@ fn a_device_that_can_only_look_can_not_write() {
 }
 
 #[test]
-fn an_offline_host_blocks_sending_and_keeps_the_draft() {
+fn an_offline_host_keeps_the_draft() {
     let mut running = talking();
     let host = running.computer.host.clone();
     assert_eq!(blocked(&running), None);
@@ -155,9 +155,6 @@ fn an_offline_host_blocks_sending_and_keeps_the_draft() {
     host.goes_offline();
     running.settle();
     assert_eq!(blocked(&running), Some(Blocked::Offline));
-    let chat = opened(&running);
-    running.apply(Action::Send(chat));
-    assert!(outgoing(&running).is_empty());
     assert_eq!(draft(&running), "Later");
     host.comes_back();
     running.finish_retries();

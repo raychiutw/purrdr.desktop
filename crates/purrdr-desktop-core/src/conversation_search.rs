@@ -143,6 +143,11 @@ impl ConversationSearch {
                         look(step.id(), HitPlace::Result, &result.unwrap_or_default());
                     }
                 }
+                RowContent::HostCommand(ran) => {
+                    look(&row.id, HitPlace::Input, &ran.command);
+                    let output = ran.output.as_ref().map(|output| output.told());
+                    look(&row.id, HitPlace::Result, &output.unwrap_or_default());
+                }
                 RowContent::Time(_)
                 | RowContent::Away(_)
                 | RowContent::Pictures(_)

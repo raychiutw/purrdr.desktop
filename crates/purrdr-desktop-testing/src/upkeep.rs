@@ -156,6 +156,10 @@ impl FakeUpkeep {
         self.records().is_updating = is_updating;
     }
 
+    pub fn updates_by_itself(&self, does: bool) {
+        self.records().auto_update = does;
+    }
+
     pub fn updates_itself(&self) -> bool {
         self.records().auto_update
     }

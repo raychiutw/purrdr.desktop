@@ -87,6 +87,850 @@ texts! {
         en: "Hide Sidebar",
         zh_hant: "隱藏側邊欄",
     }
+    ChatPanel {
+        en: "Chat Panel",
+        zh_hant: "聊天面板",
+    }
+    ShowChatPanel {
+        en: "Show Chat Panel",
+        zh_hant: "顯示聊天面板",
+    }
+    HideChatPanel {
+        en: "Hide Chat Panel",
+        zh_hant: "隱藏聊天面板",
+    }
+    NoPanelWithoutAgent {
+        en: "This tab only has a terminal, so there’s nothing to show here",
+        zh_hant: "這個 Tab 只有終端機，這裡沒有可以顯示的內容",
+    }
+    UsageAndContext {
+        en: "Usage & Context",
+        zh_hant: "用量與 Context",
+    }
+    ReloadChatUsage {
+        en: "Reload usage",
+        zh_hant: "重新讀取用量",
+    }
+    CountOfTotal {
+        en: "{count} of {total}",
+        zh_hant: "{count}／{total}",
+    }
+    TokensUsed {
+        en: "{count} tokens used",
+        zh_hant: "已用 {count} 個 token",
+    }
+    ReadingContext {
+        en: "Reading context…",
+        zh_hant: "正在讀取 Context…",
+    }
+    NoContextYet {
+        en: "This chat hasn’t reported context yet.",
+        zh_hant: "這個聊天還沒有回報 Context。",
+    }
+    ContextNotRead {
+        en: "Couldn’t read the context of this chat.",
+        zh_hant: "讀不到這個聊天的 Context。",
+    }
+    NoPlanForAgent {
+        en: "Plan usage isn’t available for this agent.",
+        zh_hant: "這個 Agent 沒有方案用量。",
+    }
+    UsageNotAvailableYet {
+        en: "{name} Usage Isn’t Available Yet",
+        zh_hant: "還看不到 {name} 的用量",
+    }
+    UsageFollowsAgentSwitch {
+        en: "Usage follows the agent’s switch, so there’s nothing else to approve. Turn on {name} in Agent Integration and it shows here.",
+        zh_hant: "用量跟著 Agent 的開關，不用另外同意。在 Agent 整合裡打開 {name}，這裡就會顯示。",
+    }
+    TurnOnUsageElsewhere {
+        en: "This computer can only watch {host}. Turn on {name} from a device that can make changes.",
+        zh_hant: "這台電腦在 {host} 只能看。請在可以操作的裝置上打開 {name}。",
+    }
+    CannotReadHostUsage {
+        en: "Can’t Read This Host’s Usage",
+        zh_hant: "讀不到這台主機的用量",
+    }
+    ContextNotAffected {
+        en: "Context isn’t affected.",
+        zh_hant: "Context 不受影響。",
+    }
+    UpdateToSeeContext {
+        en: "Update the Host Service to See Context",
+        zh_hant: "更新主機服務，才看得到 Context",
+    }
+    ContextNotUpdated {
+        en: "Context Hasn’t Updated",
+        zh_hant: "Context 沒有更新",
+    }
+    ContextFrom {
+        en: "From {name}",
+        zh_hant: "這是 {name} 讀到的",
+    }
+    UpdateToSeePlanUsage {
+        en: "Update the Host Service to See Plan Usage",
+        zh_hant: "更新主機服務，才看得到方案用量",
+    }
+    UsageWaitsForHost {
+        en: "Usage is read once {name} is connected.",
+        zh_hant: "連上 {name} 之後就會讀取用量。",
+    }
+    Todos {
+        en: "Todos",
+        zh_hant: "待辦",
+    }
+    TodosDone {
+        en: "{count} of {total} done",
+        zh_hant: "完成 {count}／{total}",
+    }
+    TodoCompleted {
+        en: "Completed",
+        zh_hant: "已完成",
+    }
+    TodoInProgress {
+        en: "In progress",
+        zh_hant: "進行中",
+    }
+    TodoNotDone {
+        en: "Not done",
+        zh_hant: "未完成",
+    }
+    BackgroundAgents {
+        en: "Background Agents",
+        zh_hant: "背景子 Agent",
+    }
+    RunningCount {
+        en: "{count} running",
+        zh_hant: "{count} 個執行中",
+    }
+    RunningNow {
+        en: "Running",
+        zh_hant: "執行中",
+    }
+    LessThanAMinute {
+        en: "Less than a minute",
+        zh_hant: "不到 1 分鐘",
+    }
+    MinutesInShort {
+        en: "{count} min",
+        zh_hant: "{count} 分鐘",
+    }
+    SecondsPassed {
+        en: "{count}s",
+        zh_hant: "{count} 秒",
+    }
+    MinutesAndSecondsPassed {
+        en: "{count}m {seconds}s",
+        zh_hant: "{count} 分 {seconds} 秒",
+    }
+    HoursAndMinutesPassed {
+        en: "{count}h {minutes}m",
+        zh_hant: "{count} 小時 {minutes} 分",
+    }
+    OneBackgroundAgent {
+        en: "1 background agent",
+        zh_hant: "1 個背景子 Agent",
+    }
+    BackgroundAgentCount {
+        en: "{count} background agents",
+        zh_hant: "{count} 個背景子 Agent",
+    }
+    UnnamedAgent {
+        en: "Background Agent",
+        zh_hant: "背景子 Agent",
+    }
+    StopNamed {
+        en: "Stop {name}",
+        zh_hant: "停止「{name}」",
+    }
+    StopNamedEllipsis {
+        en: "Stop “{name}”…",
+        zh_hant: "停止「{name}」…",
+    }
+    StopBackgroundAgents {
+        en: "Stop Background Agent",
+        zh_hant: "停止背景子 Agent",
+    }
+    StopAllAgents {
+        en: "Stop All Subagents…",
+        zh_hant: "停止全部子 Agent…",
+    }
+    StopAgentAsked {
+        en: "Stop “{name}”?",
+        zh_hant: "要停止「{name}」嗎？",
+    }
+    StopAgentTold {
+        en: "Only this background agent stops. The chat and other work continue, and files it already changed stay as they are.",
+        zh_hant: "只會停止這個背景子 Agent。聊天和其他工作會繼續，它已經改過的檔案會留著。",
+    }
+    StopOnlyAgentAsked {
+        en: "Stop the Background Agent?",
+        zh_hant: "要停止背景子 Agent 嗎？",
+    }
+    StopAllAgentsAsked {
+        en: "Stop {count} Background Agents?",
+        zh_hant: "要停止 {count} 個背景子 Agent 嗎？",
+    }
+    StopAllAgentsTold {
+        en: "Every background agent of this chat stops. The chat continues, and files they already changed stay as they are.",
+        zh_hant: "這個聊天的背景子 Agent 都會停止。聊天會繼續，它們已經改過的檔案會留著。",
+    }
+    CannotStopReadOnly {
+        en: "This computer can only watch {name}, so it can’t stop work.",
+        zh_hant: "這台電腦在 {name} 只能看，不能停止工作。",
+    }
+    HerdrToStop {
+        en: "You can stop work once herdr is running on {name}.",
+        zh_hant: "{name} 上的 herdr 執行後，就能停止工作。",
+    }
+    ReconnectToStop {
+        en: "You can stop work after {name} reconnects.",
+        zh_hant: "{name} 重新連線後，就能停止工作。",
+    }
+    UpdateToSeeAgents {
+        en: "Update the Host Service to See Background Agents",
+        zh_hant: "更新主機服務，才看得到背景子 Agent",
+    }
+    OtherWorkGoesOn {
+        en: "The chat and other work continue.",
+        zh_hant: "聊天和其他工作會繼續。",
+    }
+    OneCommandStillRuns {
+        en: "1 Background Command Is Still Running",
+        zh_hant: "還有 1 個背景指令在執行",
+    }
+    CommandsStillRun {
+        en: "{count} Background Commands Are Still Running",
+        zh_hant: "還有 {count} 個背景指令在執行",
+    }
+    CommandsMayStillRun {
+        en: "Background Commands May Still Be Running",
+        zh_hant: "可能還有背景指令在執行",
+    }
+    StopItOnHost {
+        en: "Purrdr can’t stop it. Stop it on {name}.",
+        zh_hant: "Purrdr 停不了它。請在 {name} 上停止。",
+    }
+    StopThemOnHost {
+        en: "Purrdr can’t stop them. Stop them on {name}.",
+        zh_hant: "Purrdr 停不了它們。請在 {name} 上停止。",
+    }
+    AskedAgentToStop {
+        en: "Asked to Stop",
+        zh_hant: "已要求停止",
+    }
+    AskedAgentToStopTold {
+        en: "The host couldn’t confirm that it stopped.",
+        zh_hant: "主機無法確認是否已停止。",
+    }
+    TerminalLeftOnAgent {
+        en: "The Terminal Is Still on This Agent",
+        zh_hant: "終端機還停在這個子 Agent",
+    }
+    TerminalLeftOnAgentTold {
+        en: "It may or may not have stopped. Use /subagents in the terminal to go back to the main chat before you send a message.",
+        zh_hant: "它可能停了，也可能沒有。傳訊息前，請先在終端機用 /subagents 切回主對話。",
+    }
+    AgentHadFinished {
+        en: "It’s No Longer Running",
+        zh_hant: "它已經不在執行",
+    }
+    AgentHadFinishedTold {
+        en: "Nothing was stopped.",
+        zh_hant: "沒有停止任何工作。",
+    }
+    CannotStopAgentHere {
+        en: "Can’t Stop It from Here",
+        zh_hant: "無法從這裡停止",
+    }
+    CannotStopAgentHereTold {
+        en: "The host can’t do this for this agent. Stop it in the terminal.",
+        zh_hant: "主機無法停止這種 Agent 的背景工作。請在終端機停止。",
+    }
+    CannotTellAgentsApart {
+        en: "Can’t Tell Which One to Stop",
+        zh_hant: "分不出要停止哪一個",
+    }
+    CannotTellAgentsApartTold {
+        en: "Another one has the same name. Nothing was stopped.",
+        zh_hant: "有另一個同名的子 Agent。沒有停止任何工作。",
+    }
+    AgentNotStopped {
+        en: "The Background Agent Didn’t Stop",
+        zh_hant: "背景子 Agent 沒有停下來",
+    }
+    TerminalHasDraft {
+        en: "There’s unsent text in the terminal. Send or clear it, then try again.",
+        zh_hant: "終端機裡有還沒送出的文字。送出或清除後，再試一次。",
+    }
+    AnswerBeforeStopping {
+        en: "The agent is waiting for your answer. Answer it, then try again.",
+        zh_hant: "Agent 正在等你回答。回答後，再試一次。",
+    }
+    StopItInTerminal {
+        en: "The host couldn’t find it in the terminal. Stop it there.",
+        zh_hant: "主機在終端機裡找不到它。請在終端機停止。",
+    }
+    StopSentStillRunning {
+        en: "Stop was sent, but it’s still running.",
+        zh_hant: "已送出停止，但它還在執行。",
+    }
+    StopNotSent {
+        en: "Stop wasn’t sent because {name} isn’t connected.",
+        zh_hant: "{name} 沒有連線，所以沒有送出停止。",
+    }
+    AgentStopUnsure {
+        en: "Couldn’t Confirm It Stopped",
+        zh_hant: "無法確認是否已停止",
+    }
+    AgentStopUnsureTold {
+        en: "It may still be running. The real status shows after the next update.",
+        zh_hant: "可能還在執行。下次更新後會顯示實際的狀態。",
+    }
+    Changes {
+        en: "Changes",
+        zh_hant: "變更",
+    }
+    ReloadChanges {
+        en: "Reload Changes",
+        zh_hant: "重新整理變更",
+    }
+    Comment {
+        en: "Comment",
+        zh_hant: "評論",
+    }
+    Comments {
+        en: "Comments",
+        zh_hant: "評論",
+    }
+    CommentOnLineAsk {
+        en: "Comment on Line…",
+        zh_hant: "在這一行寫評論…",
+    }
+    CommentOnThisLine {
+        en: "Comment on This Line",
+        zh_hant: "在這一行寫評論",
+    }
+    YourCommentOn {
+        en: "Your Comment · Line {count}",
+        zh_hant: "你的評論 · 第 {count} 行",
+    }
+    EditComment {
+        en: "Edit Comment",
+        zh_hant: "編輯評論",
+    }
+    DeleteComment {
+        en: "Delete Comment",
+        zh_hant: "刪除評論",
+    }
+    OneComment {
+        en: "1 comment",
+        zh_hant: "1 則評論",
+    }
+    CommentCount {
+        en: "{count} comments",
+        zh_hant: "{count} 則評論",
+    }
+    CommentsInFiles {
+        en: "{comments} in {files}",
+        zh_hant: "{comments}，共 {files}",
+    }
+    SendCommentsAsk {
+        en: "Send Comments…",
+        zh_hant: "送出評論…",
+    }
+    SendOneComment {
+        en: "Send 1 Comment",
+        zh_hant: "送出 1 則評論",
+    }
+    SendSomeComments {
+        en: "Send {count} Comments",
+        zh_hant: "送出 {count} 則評論",
+    }
+    CommentsGoTo {
+        en: "They go to {agent} in “{name}” as one message.",
+        zh_hant: "會合成一則訊息，傳給「{name}」的 {agent}。",
+    }
+    SendAsIs {
+        en: "Send Anyway",
+        zh_hant: "照樣送出",
+    }
+    CheckingLines {
+        en: "Checking the diff…",
+        zh_hant: "正在確認差異…",
+    }
+    SendingComments {
+        en: "Sending the comments…",
+        zh_hant: "正在送出評論…",
+    }
+    OneCommentedLineChanged {
+        en: "The Code for 1 Comment Has Changed",
+        zh_hant: "有 1 則評論的程式碼變了",
+    }
+    SomeCommentedLinesChanged {
+        en: "The Code for {count} Comments Has Changed",
+        zh_hant: "有 {count} 則評論的程式碼變了",
+    }
+    CommentedLinesChangedTold {
+        en: "The agent changed the file again, so nothing was sent. Edit or delete that comment, or send it anyway.",
+        zh_hant: "Agent 又改過檔案，還沒有送出。你可以修改或刪除那一則，或照樣送出。",
+    }
+    OneCommentNotChecked {
+        en: "Couldn’t Check the Code for 1 Comment",
+        zh_hant: "有 1 則評論的程式碼確認不了",
+    }
+    SomeCommentsNotChecked {
+        en: "Couldn’t Check the Code for {count} Comments",
+        zh_hant: "有 {count} 則評論的程式碼確認不了",
+    }
+    CommentsNotCheckedTold {
+        en: "Nothing was sent. Try again, delete that comment, or send it anyway.",
+        zh_hant: "還沒有送出。你可以再試一次、刪除那一則，或照樣送出。",
+    }
+    LineHasChanged {
+        en: "This Line Has Changed",
+        zh_hant: "這一行已經變了",
+    }
+    LineIsNow {
+        en: "Now: {name}",
+        zh_hant: "現在是：{name}",
+    }
+    CommentFileGone {
+        en: "This File Is No Longer in the Changes",
+        zh_hant: "這個檔案已經不在變更裡",
+    }
+    CommentFileGoneTold {
+        en: "It may have been deleted, renamed or committed.",
+        zh_hant: "可能已經刪除、改名或提交。",
+    }
+    LineNotChecked {
+        en: "Couldn’t Check This Line",
+        zh_hant: "無法確認這一行",
+    }
+    LineNotCheckedTold {
+        en: "The current diff of this file couldn’t be read.",
+        zh_hant: "讀不到這個檔案現在的差異。",
+    }
+    CommentsMayNotHaveArrived {
+        en: "The Comments May Not Have Arrived",
+        zh_hant: "評論可能沒有送達",
+    }
+    CommentsMayNotHaveArrivedTold {
+        en: "Check the chat before you decide. Your comments are still here.",
+        zh_hant: "請先看對話，再決定要不要重送。評論還留著。",
+    }
+    WatchingCannotComment {
+        en: "This computer can only watch {name}. It can’t comment or stop work.",
+        zh_hant: "這台電腦在 {name} 只能看，不能寫評論或停止工作。",
+    }
+    ReconnectToSendComments {
+        en: "You can send your comments after it reconnects.",
+        zh_hant: "重新連線後就能送出評論。",
+    }
+    CommentsForAnotherConversation {
+        en: "This chat has moved on to another conversation, so these comments can’t be sent.",
+        zh_hant: "這個聊天已經換成別的對話，這些評論不能送出。",
+    }
+    NextFile {
+        en: "Next File",
+        zh_hant: "下一個檔案",
+    }
+    PreviousFile {
+        en: "Previous File",
+        zh_hant: "上一個檔案",
+    }
+    NextChange {
+        en: "Next Change",
+        zh_hant: "下一處變更",
+    }
+    PreviousChange {
+        en: "Previous Change",
+        zh_hant: "上一處變更",
+    }
+    ChangedFiles {
+        en: "Changed Files",
+        zh_hant: "改過的檔案",
+    }
+    ShowDiff {
+        en: "Show Diff",
+        zh_hant: "查看差異",
+    }
+    CopyFileName {
+        en: "Copy File Name",
+        zh_hant: "拷貝檔名",
+    }
+    CopyFileNameOffMac {
+        en: "Copy File Name",
+        zh_hant: "複製檔名",
+    }
+    CopyPath {
+        en: "Copy Path",
+        zh_hant: "拷貝路徑",
+    }
+    CopyPathOffMac {
+        en: "Copy Path",
+        zh_hant: "複製路徑",
+    }
+    ViewStep {
+        en: "Open",
+        zh_hant: "查看",
+    }
+    OpenNamed {
+        en: "Open {name}",
+        zh_hant: "查看「{name}」",
+    }
+    ReadWholeOutput {
+        en: "Read Full Output",
+        zh_hant: "讀取完整輸出",
+    }
+    LoadingWholeOutput {
+        en: "Loading the full output…",
+        zh_hant: "正在讀取完整輸出…",
+    }
+    WholeOutput {
+        en: "Full Output",
+        zh_hant: "完整輸出",
+    }
+    OneOutputLine {
+        en: "1 line",
+        zh_hant: "1 行",
+    }
+    OutputLineCount {
+        en: "{count} lines",
+        zh_hant: "{count} 行",
+    }
+    OutputCut {
+        en: "Output Truncated at 20,000 Characters",
+        zh_hant: "輸出超過 20,000 字，已截斷",
+    }
+    OutputCutTold {
+        en: "This is the end of it. See the rest on the host.",
+        zh_hant: "這裡是最後的部分。全部內容請到主機上看。",
+    }
+    OutputIsEmpty {
+        en: "This output is empty.",
+        zh_hant: "這份輸出是空的。",
+    }
+    OutputGone {
+        en: "This Output Is No Longer on the Host",
+        zh_hant: "這份輸出已經不在主機上",
+    }
+    OutputGoneTold {
+        en: "The start of it is still in the chat.",
+        zh_hant: "對話裡仍看得到開頭的部分。",
+    }
+    OutputNotRead {
+        en: "Couldn’t Load the Full Output",
+        zh_hant: "讀不到完整輸出",
+    }
+    OutputNotReadTold {
+        en: "Check the connection to the host, then try again.",
+        zh_hant: "請確認和主機的連線，再試一次。",
+    }
+    UpdateToReadOutput {
+        en: "Update the Host Service to Read the Full Output",
+        zh_hant: "更新主機服務，才能讀取完整輸出",
+    }
+    CopyOutput {
+        en: "Copy Output",
+        zh_hant: "拷貝輸出",
+    }
+    CopyOutputOffMac {
+        en: "Copy Output",
+        zh_hant: "複製輸出",
+    }
+    BackgroundAgent {
+        en: "Background Agent",
+        zh_hant: "背景子 Agent",
+    }
+    Subagent {
+        en: "Subagent",
+        zh_hant: "子 Agent",
+    }
+    WorkflowRun {
+        en: "Workflow",
+        zh_hant: "Workflow",
+    }
+    WorkCompleted {
+        en: "Completed",
+        zh_hant: "已完成",
+    }
+    WorkFailed {
+        en: "Didn’t Finish",
+        zh_hant: "沒有完成",
+    }
+    WorkWaits {
+        en: "Waiting",
+        zh_hant: "等待中",
+    }
+    WorkUnknown {
+        en: "Status unknown",
+        zh_hant: "狀態不明",
+    }
+    NoAgentMessagesYet {
+        en: "No Messages Yet",
+        zh_hant: "還沒有訊息",
+    }
+    NoAgentMessagesYetTold {
+        en: "The subagent’s messages appear here once it starts.",
+        zh_hant: "子 Agent 開始後，它的訊息會顯示在這裡。",
+    }
+    AgentMessagesNotHere {
+        en: "This Subagent’s Messages Aren’t on This Host",
+        zh_hant: "這個子 Agent 的訊息不在這台主機上",
+    }
+    LoadingWorkflow {
+        en: "Loading the workflow…",
+        zh_hant: "正在讀取 Workflow…",
+    }
+    WorkflowNotStarted {
+        en: "No Progress Yet",
+        zh_hant: "還沒有進度",
+    }
+    WorkflowNotStartedTold {
+        en: "Its phases appear here once the workflow starts.",
+        zh_hant: "Workflow 開始後，各個階段會顯示在這裡。",
+    }
+    WorkflowUnreadable {
+        en: "Couldn’t Load This Workflow",
+        zh_hant: "讀不到這個 Workflow",
+    }
+    UpdateToSeeWorkflow {
+        en: "Update the Host Service to See Workflows",
+        zh_hant: "更新主機服務，才看得到 Workflow 的進度",
+    }
+    WorkflowBehind {
+        en: "Couldn’t load the latest progress. Trying again…",
+        zh_hant: "讀不到最新的進度，正在重試…",
+    }
+    RawWorkflow {
+        en: "Raw Workflow Data",
+        zh_hant: "Workflow 原文",
+    }
+    WorkflowLog {
+        en: "Log",
+        zh_hant: "紀錄",
+    }
+    OneSubagent {
+        en: "1 subagent",
+        zh_hant: "1 個子 Agent",
+    }
+    SubagentCount {
+        en: "{count} subagents",
+        zh_hant: "{count} 個子 Agent",
+    }
+    StopEllipsis {
+        en: "Stop…",
+        zh_hant: "停止…",
+    }
+    BackToChat {
+        en: "Back to Chat",
+        zh_hant: "返回對話",
+    }
+    Diff {
+        en: "Diff",
+        zh_hant: "差異",
+    }
+    FileAdded {
+        en: "Added",
+        zh_hant: "新增",
+    }
+    FileUntracked {
+        en: "Untracked",
+        zh_hant: "未追蹤",
+    }
+    FileModified {
+        en: "Modified",
+        zh_hant: "修改",
+    }
+    FileDeleted {
+        en: "Deleted",
+        zh_hant: "刪除",
+    }
+    FileRenamed {
+        en: "Renamed",
+        zh_hant: "改名",
+    }
+    FileRenamedFrom {
+        en: "Renamed · was {name}",
+        zh_hant: "改名 · 原本是 {name}",
+    }
+    FileChanged {
+        en: "Changed",
+        zh_hant: "已變更",
+    }
+    LinesAddedAndDeleted {
+        en: "{added} lines added, {deleted} deleted",
+        zh_hant: "新增 {added} 行、刪除 {deleted} 行",
+    }
+    OneLineAddedAndDeleted {
+        en: "1 line added, {deleted} deleted",
+        zh_hant: "新增 1 行、刪除 {deleted} 行",
+    }
+    LinesAdded {
+        en: "{count} lines added",
+        zh_hant: "新增 {count} 行",
+    }
+    OneLineAdded {
+        en: "1 line added",
+        zh_hant: "新增 1 行",
+    }
+    LinesDeleted {
+        en: "{count} lines deleted",
+        zh_hant: "刪除 {count} 行",
+    }
+    OneLineDeleted {
+        en: "1 line deleted",
+        zh_hant: "刪除 1 行",
+    }
+    LineNumbered {
+        en: "Line {count}",
+        zh_hant: "第 {count} 行",
+    }
+    LineAdded {
+        en: "Added",
+        zh_hant: "新增",
+    }
+    LineDeleted {
+        en: "Deleted",
+        zh_hant: "刪除",
+    }
+    LineUnchanged {
+        en: "Unchanged",
+        zh_hant: "沒有變",
+    }
+    ChangedFileCount {
+        en: "{count} files",
+        zh_hant: "{count} 個檔案",
+    }
+    OneChangedFile {
+        en: "1 file",
+        zh_hant: "1 個檔案",
+    }
+    ChangesIncomplete {
+        en: "Some new files may be missing from this list.",
+        zh_hant: "可能還有新檔沒有列出來。",
+    }
+    LoadingChanges {
+        en: "Loading changes…",
+        zh_hant: "正在讀取變更…",
+    }
+    NoChanges {
+        en: "No Changes",
+        zh_hant: "沒有變更",
+    }
+    NotGitFolder {
+        en: "Not a Git Folder",
+        zh_hant: "不是 Git 資料夾",
+    }
+    NotGitFolderTold {
+        en: "This folder isn’t tracked by git, so there are no changes to show.",
+        zh_hant: "這個資料夾沒有被 git 追蹤，所以沒有變更可看。",
+    }
+    ChangesUnreadable {
+        en: "Couldn’t Load Changes",
+        zh_hant: "讀不到變更",
+    }
+    ChangesLineLost {
+        en: "The connection dropped.",
+        zh_hant: "連線中斷了。",
+    }
+    ChangesFailed {
+        en: "The host couldn’t read them. If git isn’t installed there, install it and try again.",
+        zh_hant: "主機讀不到。如果主機沒有安裝 git，請先安裝，再試一次。",
+    }
+    ChangesFolderUnknown {
+        en: "The host doesn’t know which folder the agent works in yet. Try again once it starts.",
+        zh_hant: "主機還不知道 Agent 在哪個資料夾工作。等它開始後，再試一次。",
+    }
+    ChangesChatChanged {
+        en: "The agent is no longer in this tab.",
+        zh_hant: "Agent 已經不在這個 Tab 裡。",
+    }
+    AgentMovedFolder {
+        en: "The Agent Moved to Another Folder",
+        zh_hant: "Agent 已換到別的資料夾",
+    }
+    AgentMovedFolderTold {
+        en: "Reload to see the changes in the new folder.",
+        zh_hant: "重新整理後，會顯示新資料夾的變更。",
+    }
+    ReloadShort {
+        en: "Reload",
+        zh_hant: "重新整理",
+    }
+    UpdateToSeeChanges {
+        en: "Update the Host Service to See Changes",
+        zh_hant: "更新主機服務，才能查看變更",
+    }
+    DiffTooLarge {
+        en: "Diff Too Large",
+        zh_hant: "差異太大",
+    }
+    DiffTooLargeTold {
+        en: "There’s too much to show here. Look at it on the host.",
+        zh_hant: "內容太多，無法在這裡顯示。請在主機上看。",
+    }
+    BinaryFile {
+        en: "Binary File",
+        zh_hant: "二進位檔案",
+    }
+    BinaryFileTold {
+        en: "This file isn’t text, so there’s no diff to show.",
+        zh_hant: "這個檔案不是文字，沒有差異可以顯示。",
+    }
+    FileWithheld {
+        en: "This File Isn’t Shown",
+        zh_hant: "這個檔案不顯示內容",
+    }
+    FileWithheldTold {
+        en: "Files that may hold credentials aren’t read.",
+        zh_hant: "可能含有憑證的檔案不讀取。",
+    }
+    NoTextChanges {
+        en: "No Text Changes",
+        zh_hant: "沒有文字變更",
+    }
+    RenamedFromTo {
+        en: "Renamed from {from} to {to}.",
+        zh_hant: "從 {from} 改名為 {to}。",
+    }
+    NoTextChangesTold {
+        en: "The contents are the same.",
+        zh_hant: "內容沒有不同。",
+    }
+    DiffUnreadable {
+        en: "Can’t Show This Diff",
+        zh_hant: "無法顯示這個差異",
+    }
+    DiffUnreadableTold {
+        en: "This version of Purrdr can’t read what the host sent.",
+        zh_hant: "這個版本的 Purrdr 看不懂主機給的內容。",
+    }
+    FileNoLongerChanged {
+        en: "No Longer Changed",
+        zh_hant: "這個檔案已經沒有變更",
+    }
+    FileNoLongerChangedTold {
+        en: "It’s now the same as the last commit.",
+        zh_hant: "它現在和最後一次 commit 一樣。",
+    }
+    DiffNotLoaded {
+        en: "Couldn’t Load the Diff",
+        zh_hant: "讀不到差異",
+    }
+    LoadingDiff {
+        en: "Loading diff…",
+        zh_hant: "正在讀取差異…",
+    }
+    FileChangedAgain {
+        en: "This File Has Changed Again",
+        zh_hant: "這個檔案又改過了",
+    }
+    DiffFrom {
+        en: "You’re looking at the diff from {name}.",
+        zh_hant: "你看到的是 {name} 的差異。",
+    }
     Back {
         en: "Back",
         zh_hant: "返回",
@@ -268,8 +1112,40 @@ texts! {
         zh_hant: "使用說明",
     }
     ReportProblem {
-        en: "Report a Problem",
-        zh_hant: "回報問題",
+        en: "Report a Problem…",
+        zh_hant: "回報問題…",
+    }
+    ContactSupport {
+        en: "Contact Support…",
+        zh_hant: "聯絡支援…",
+    }
+    PrivacyPolicy {
+        en: "Privacy Policy",
+        zh_hant: "隱私權政策",
+    }
+    PrivacyPolicyEllipsis {
+        en: "Privacy Policy…",
+        zh_hant: "隱私權政策…",
+    }
+    ThirdPartyLicensesEllipsis {
+        en: "Third-Party Licenses…",
+        zh_hant: "第三方授權…",
+    }
+    OpensInBrowser {
+        en: "Opens in Browser",
+        zh_hant: "用瀏覽器開啟",
+    }
+    CopyVersion {
+        en: "Copy Version",
+        zh_hant: "拷貝版本",
+    }
+    CannotOpenWebPage {
+        en: "Couldn't Open the Web Page",
+        zh_hant: "打不開網頁",
+    }
+    OpenItYourself {
+        en: "Open this address in a browser: {name}",
+        zh_hant: "請用瀏覽器打開這個網址：{name}",
     }
     FileMenu {
         en: "File",
@@ -434,6 +1310,94 @@ texts! {
     WhenAnAgentIsDone {
         en: "An agent finished its work",
         zh_hant: "Agent 做完工作",
+    }
+    StillWaitingForYou {
+        en: "Still Waiting for You",
+        zh_hant: "仍在等你",
+    }
+    WhenAnAgentStillWaits {
+        en: "A reminder when an agent has waited a while",
+        zh_hant: "Agent 等你一陣子了，再提醒一次",
+    }
+    HostServiceHasUpdate {
+        en: "Host service update",
+        zh_hant: "主機服務有新版",
+    }
+    ClickOpensHostService {
+        en: "Click it to open Host Service",
+        zh_hant: "點通知會打開主機服務",
+    }
+    UpdateAvailableForHost {
+        en: "Update Available for {name}",
+        zh_hant: "{name} 的主機服務有新版",
+    }
+    ServiceCanBeUpdated {
+        en: "Host service {from} can be updated to {to}.",
+        zh_hant: "可以從 {from} 更新到 {to}。",
+    }
+    ServiceOnHostNotUpdated {
+        en: "Host Service on {name} Wasn't Updated",
+        zh_hant: "{name} 的主機服務沒有更新",
+    }
+    ServiceKeepsWorking {
+        en: "It's still {version} and keeps working.",
+        zh_hant: "還是 {version}，可以繼續使用。",
+    }
+    PlanUsageRunningLow {
+        en: "Plan usage running low",
+        zh_hant: "方案用量快用完",
+    }
+    WhenPlanUsageRunsLow {
+        en: "At 80% and at 95%. Checked only while Purrdr is open.",
+        zh_hant: "用到 80% 和 95% 時各通知一次。只在 Purrdr 開著時檢查。",
+    }
+    WhenSomeHostsCannotReadUsage {
+        en: "At 80% and at 95%. The host service on {name} is too old to report usage.",
+        zh_hant: "用到 80% 和 95% 時各通知一次。{name} 的主機服務太舊，讀不到用量。",
+    }
+    PlanUsageIsAt {
+        en: "{name} Usage Is at {percent}%",
+        zh_hant: "{name} 用量已用 {percent}%",
+    }
+    FiveHourUsage {
+        en: "5-hour usage",
+        zh_hant: "5 小時用量",
+    }
+    SevenDayUsage {
+        en: "7-day usage",
+        zh_hant: "7 天用量",
+    }
+    OneMonthUsage {
+        en: "1-month usage",
+        zh_hant: "1 個月用量",
+    }
+    ResetsTodayAt {
+        en: "{usage}. Resets at {when}.",
+        zh_hant: "{usage}，{when} 重設。",
+    }
+    ResetsLater {
+        en: "{usage}. Resets {when}.",
+        zh_hant: "{usage}，{when} 重設。",
+    }
+    UpdateServiceToUseThese {
+        en: "Update the host service to use these.",
+        zh_hant: "更新主機服務後才能使用。",
+    }
+    CheckNotifications {
+        en: "Check that this computer gets notifications",
+        zh_hant: "確認這台電腦收得到通知",
+    }
+    SendTestNotification {
+        en: "Send Test Notification",
+        zh_hant: "傳送測試通知",
+    }
+    TestNotification {
+        en: "Test Notification",
+        zh_hant: "測試通知",
+    }
+    NotificationsWork {
+        en: "If you can see this, notifications work.",
+        zh_hant: "看得到這則通知，就表示設定正確。",
     }
     HostOfflineAndBack {
         en: "Host offline and back online",
@@ -614,6 +1578,90 @@ texts! {
     PasteLink {
         en: "Paste Link",
         zh_hant: "貼上連結",
+    }
+    AddHostWithLink {
+        en: "Add Host with Link",
+        zh_hant: "用連結新增主機",
+    }
+    LinkFilledThisIn {
+        en: "The pairing link you opened filled in the details below.",
+        zh_hant: "你打開的配對連結已經填好下面的內容。",
+    }
+    ConnectsWhenAdded {
+        en: "Purrdr hasn't connected yet. It connects only when you click Add.",
+        zh_hant: "Purrdr 還沒有連線，按「加入」才會連線。",
+    }
+    RelayIfUnreachable {
+        en: "Use Relay If It Can't Connect",
+        zh_hant: "連不到時改用中繼",
+    }
+    RelayAllowed {
+        en: "Allowed",
+        zh_hant: "可以",
+    }
+    RelayNotOffered {
+        en: "Not Available",
+        zh_hant: "沒有提供",
+    }
+    OnlyOverRelay {
+        en: "Relay Service Only",
+        zh_hant: "只用中繼服務",
+    }
+    AddOnlyYourHosts {
+        en: "Add Only Your Own Hosts",
+        zh_hant: "只加入你自己的主機",
+    }
+    AddOnlyYourHostsNext {
+        en: "If you didn't create this link yourself, click Cancel.",
+        zh_hant: "如果不是你自己產生的連結，請按「取消」。",
+    }
+    LinkNotUnderstood {
+        en: "Can't Open This Link",
+        zh_hant: "看不懂這個連結",
+    }
+    LinkNotUnderstoodNext {
+        en: "Purrdr can't open this link, so it was ignored. Nothing was changed. If it's a pairing link, create a new one on the host.",
+        zh_hant: "Purrdr 打不開這個連結，已經略過，沒有任何改變。如果是配對連結，請在主機上重新產生一個。",
+    }
+    LinkedChatNotFound {
+        en: "Can't Find This Chat",
+        zh_hant: "找不到這個聊天",
+    }
+    LinkedChatNotFoundNext {
+        en: "The chat was closed, or it's on a host you haven't added.",
+        zh_hant: "這個聊天已經關閉，或是在還沒加入的主機上。",
+    }
+    LinkedHostNotAdded {
+        en: "This Host Hasn't Been Added",
+        zh_hant: "還沒有加入這台主機",
+    }
+    LinkedHostNotAddedNext {
+        en: "To open this link, add that host first.",
+        zh_hant: "要打開這個連結，請先新增那台主機。",
+    }
+    PairingLinkExpired {
+        en: "This Pairing Link Has Expired",
+        zh_hant: "這個配對連結過期了",
+    }
+    PairingLinkExpiredNext {
+        en: "Run purrdr pair --computer on the host to get a new link.",
+        zh_hant: "請在主機上執行 purrdr pair --computer，取得新的連結。",
+    }
+    AskToUseNewLink {
+        en: "Use the New Link?",
+        zh_hant: "要改用新的連結嗎？",
+    }
+    AskToUseNewLinkNext {
+        en: "You're adding another host. Using the new link replaces what you've entered.",
+        zh_hant: "你正在新增另一台主機。改用新的連結會取代已經填的內容。",
+    }
+    UseNewLink {
+        en: "Use New Link",
+        zh_hant: "改用新的連結",
+    }
+    KeepCurrentLink {
+        en: "Keep Current",
+        zh_hant: "繼續目前的",
     }
     KeepHostScreenOpen {
         en: "Keep that screen open on the host.",
@@ -1155,6 +2203,10 @@ texts! {
         en: "Only part of the result is shown",
         zh_hant: "只顯示部分結果",
     }
+    DetailsLeftOut {
+        en: "Details aren’t available offline. They load when you reconnect.",
+        zh_hant: "詳細內容離線時看不到，連上後再載入。",
+    }
     LostConnection {
         en: "Connection lost. Reconnecting…",
         zh_hant: "連線中斷，正在重新連線",
@@ -1306,6 +2358,14 @@ texts! {
     NamedAgentNeedsYouSaying {
         en: "{name} needs you: {message}",
         zh_hant: "{name} 需要你：{message}",
+    }
+    NamedAgentStillWaits {
+        en: "{name} is still waiting for you.",
+        zh_hant: "{name} 仍在等你。",
+    }
+    SomeAgentStillWaits {
+        en: "An agent is still waiting for you.",
+        zh_hant: "Agent 仍在等你。",
     }
     SomeAgentNeedsYou {
         en: "An agent needs you.",
@@ -2963,6 +4023,250 @@ texts! {
         en: "Showing what was read {time}",
         zh_hant: "顯示{time} 的內容",
     }
+    OfflineCopy {
+        en: "Offline Copy",
+        zh_hant: "離線內容",
+    }
+    OfflineCopyReadAt {
+        en: "Read {time}",
+        zh_hant: "{time} 的對話",
+    }
+    ShowingOfflineCopy {
+        en: "Showing the offline copy from {time}",
+        zh_hant: "顯示{time} 的離線內容",
+    }
+    ShowingOfflineCopyFirst {
+        en: "Showing the offline copy from {time}",
+        zh_hant: "先顯示{time} 的離線內容",
+    }
+    ConversationUpToDate {
+        en: "Up to Date",
+        zh_hant: "已更新成最新內容",
+    }
+    EarlierNotKept {
+        en: "Earlier messages aren't on this computer",
+        zh_hant: "更早的內容沒有存在這台電腦",
+    }
+    OfflineWithoutCopy {
+        en: "The Host Is Offline and This Chat Has No Offline Copy",
+        zh_hant: "主機離線，這個聊天也沒有離線內容",
+    }
+    ChatWithoutCopy {
+        en: "This Chat Has No Offline Copy",
+        zh_hant: "這個聊天沒有離線內容",
+    }
+    OpenOnceToReadOffline {
+        en: "Open it once when connected to read it offline later.",
+        zh_hant: "連上後打開一次，之後離線時就能看。",
+    }
+    HostNowOffline {
+        en: "The Host Is Offline",
+        zh_hant: "主機離線",
+    }
+    OfflineContentIsOff {
+        en: "Offline content is off, so chats you've read don't show. You can turn it on in General settings.",
+        zh_hant: "離線內容已關閉，所以看不到讀過的對話。可以在設定的「一般」打開。",
+    }
+    GoToSettings {
+        en: "Open Settings",
+        zh_hant: "打開設定",
+    }
+    OfflineContent {
+        en: "Offline Content",
+        zh_hant: "離線內容",
+    }
+    KeepOfflineContent {
+        en: "Keep Offline Content",
+        zh_hant: "保留離線內容",
+    }
+    WhatOfflineContentDoes {
+        en: "Chats you've read stay on this computer, so you can read them when a host is offline or after you reopen Purrdr.",
+        zh_hant: "讀過的對話存在這台電腦，主機離線或重開 Purrdr 時也看得到。",
+    }
+    SpaceUsed {
+        en: "Used",
+        zh_hant: "已使用",
+    }
+    OfflineSpaceUsed {
+        en: "{used} of {most} · {chats}",
+        zh_hant: "{used}，共 {most} · {chats}",
+    }
+    OneChat {
+        en: "1 chat",
+        zh_hant: "1 個聊天",
+    }
+    SomeChats {
+        en: "{count} chats",
+        zh_hant: "{count} 個聊天",
+    }
+    NothingKeptYet {
+        en: "Nothing yet",
+        zh_hant: "還沒有內容",
+    }
+    ClearEllipsis {
+        en: "Clear…",
+        zh_hant: "清除…",
+    }
+    ClearOfflineContentButton {
+        en: "Clear Offline Content…",
+        zh_hant: "清除離線內容…",
+    }
+    WhatOfflineContentHolds {
+        en: "Only the text of chats is kept. Images, attachments, terminal screens, approval requests, and sign-in details aren't. It isn't separately encrypted; only your user account on this computer can read it. Up to 200 chats are kept, and the ones you haven't opened longest go first.",
+        zh_hant: "只存對話文字，不存圖片、附件、終端機畫面、等你核准的內容與登入資料。內容沒有另外加密，只有這台電腦上你的使用者帳號能讀取。最多 200 個聊天，最久沒看的先刪除。",
+    }
+    AskToClearOffline {
+        en: "Clear Offline Content?",
+        zh_hant: "要清除離線內容嗎？",
+    }
+    WhatClearingOfflineDoes {
+        en: "The offline copies of {chats} are deleted from this computer. Chats on your hosts aren't affected, and you can read them again once connected.",
+        zh_hant: "{chats}的離線內容會從這台電腦刪除。主機上的對話不受影響，連上後可以再讀。",
+    }
+    AskToTurnOffOffline {
+        en: "Turn Off Offline Content?",
+        zh_hant: "要關閉離線內容嗎？",
+    }
+    WhatTurningOffOfflineDoes {
+        en: "Offline copies on this computer are deleted right away. You won't be able to read chats offline, and messages waiting to send are kept in memory only, so they're lost when you quit Purrdr.",
+        zh_hant: "這台電腦上的離線內容會立刻刪除。之後離線時看不到讀過的對話；排隊的訊息只放在記憶體，結束 Purrdr 就會消失。",
+    }
+    TurnOffAndDelete {
+        en: "Turn Off and Delete",
+        zh_hant: "關閉並刪除",
+    }
+    ClearingOffline {
+        en: "Clearing offline content…",
+        zh_hant: "正在清除離線內容…",
+    }
+    OfflineCleared {
+        en: "Offline content cleared. {size} freed.",
+        zh_hant: "離線內容已清除，釋出 {size}。",
+    }
+    OfflineNotCleared {
+        en: "Offline Copies of {chats} Weren't Deleted",
+        zh_hant: "有 {chats}的離線內容沒有刪除",
+    }
+    OfflineFilesInUse {
+        en: "Another program may be using the files. Try again.",
+        zh_hant: "檔案可能正在被其他程式使用。請再試一次。",
+    }
+    NoSpaceForOffline {
+        en: "Not Enough Disk Space for New Offline Content",
+        zh_hant: "磁碟空間不足，沒有存新的離線內容",
+    }
+    ResumesWithSpace {
+        en: "This resumes by itself after you free up space.",
+        zh_hant: "釋出空間後會自動恢復。",
+    }
+    ClosedUnexpectedly {
+        en: "Purrdr Closed Unexpectedly",
+        zh_hant: "上次 Purrdr 意外關閉",
+    }
+    CanSaveLog {
+        en: "You can save the diagnostic log.",
+        zh_hant: "可以把診斷記錄存成檔案。",
+    }
+    SaveLogEllipsis {
+        en: "Save Log…",
+        zh_hant: "儲存記錄…",
+    }
+    ExportLogEllipsis {
+        en: "Export Diagnostic Log…",
+        zh_hant: "匯出診斷記錄…",
+    }
+    ExportLogTitle {
+        en: "Export Diagnostic Log",
+        zh_hant: "匯出診斷記錄",
+    }
+    LogStaysHere {
+        en: "The log is saved as a file on this computer. Purrdr never uploads it.",
+        zh_hant: "記錄會存成這台電腦上的一個檔案。Purrdr 不會上傳。",
+    }
+    Included {
+        en: "Included",
+        zh_hant: "包含",
+    }
+    NotIncluded {
+        en: "Not Included",
+        zh_hant: "不包含",
+    }
+    LogHasVersions {
+        en: "Purrdr and system versions",
+        zh_hant: "Purrdr 與系統版本",
+    }
+    LogHasUnexpectedCloses {
+        en: "When and where it closed",
+        zh_hant: "意外關閉的時間與位置",
+    }
+    LogHasConnections {
+        en: "Connection types and error codes",
+        zh_hant: "連線方式與錯誤代碼",
+    }
+    LogHasHostCount {
+        en: "Number of hosts",
+        zh_hant: "主機數量",
+    }
+    LogLacksChats {
+        en: "Chats and terminal content",
+        zh_hant: "對話與終端機內容",
+    }
+    LogLacksHosts {
+        en: "Host names and addresses",
+        zh_hant: "主機名稱與位址",
+    }
+    LogLacksLinks {
+        en: "Links",
+        zh_hant: "連結",
+    }
+    LogLacksKeys {
+        en: "Accounts, keys, and tokens",
+        zh_hant: "帳號、金鑰與權杖",
+    }
+    SaveEllipsis {
+        en: "Save…",
+        zh_hant: "儲存…",
+    }
+    SaveAsEllipsis {
+        en: "Save As…",
+        zh_hant: "另存新檔…",
+    }
+    LogSaved {
+        en: "The diagnostic log was saved.",
+        zh_hant: "診斷記錄已儲存。",
+    }
+    ShowInFinder {
+        en: "Show in Finder",
+        zh_hant: "在 Finder 中顯示",
+    }
+    ShowInExplorer {
+        en: "Show in File Explorer",
+        zh_hant: "在檔案總管中顯示",
+    }
+    ShowInFiles {
+        en: "Show in Files",
+        zh_hant: "在檔案管理員中顯示",
+    }
+    LogNotSaved {
+        en: "The Diagnostic Log Wasn't Saved",
+        zh_hant: "沒有儲存診斷記錄",
+    }
+    CannotWriteLogThere {
+        en: "You can't write to that folder. Choose another place and try again.",
+        zh_hant: "那個資料夾不能寫入。請選別的位置再試一次。",
+    }
+    ChooseLogPlace {
+        en: "Choose a Place…",
+        zh_hant: "選擇位置…",
+    }
+    NoLogYet {
+        en: "There's No Diagnostic Log Yet",
+        zh_hant: "目前沒有診斷記錄",
+    }
+    LogFillsInLater {
+        en: "It fills in as you use Purrdr.",
+        zh_hant: "使用一陣子之後才會有內容。",
+    }
     ChatsNotReloaded {
         en: "Couldn't update {name} chats",
         zh_hant: "無法更新 {name} 的聊天",
@@ -3139,13 +4443,181 @@ texts! {
         en: "SSH couldn't sign in without a password, and Purrdr doesn't use passwords. If your key has a passphrase, unlock it with ssh-add, then try again.",
         zh_hant: "SSH 沒有密碼就登入不了，而 Purrdr 不使用密碼。如果金鑰有密語，請用 ssh-add 解鎖，再試一次。",
     }
+    Usage {
+        en: "Usage",
+        zh_hant: "用量",
+    }
+    PlanUsage {
+        en: "Plan Usage",
+        zh_hant: "方案用量",
+    }
+    UsedOrLeft {
+        en: "Show used or left",
+        zh_hant: "顯示已用或剩餘",
+    }
+    UsageUsed {
+        en: "Used",
+        zh_hant: "已用",
+    }
+    UsageLeft {
+        en: "Left",
+        zh_hant: "剩餘",
+    }
+    OnePlanOnce {
+        en: "A plan found on several hosts is shown once.",
+        zh_hant: "同一個方案在多台主機讀到時只算一份。",
+    }
+    ShowFullEmail {
+        en: "Show full email addresses",
+        zh_hant: "顯示完整電子郵件",
+    }
+    EmailIsHidden {
+        en: "Email hidden",
+        zh_hant: "電子郵件已遮住",
+    }
+    ReadAt {
+        en: "Updated {name}",
+        zh_hant: "{name} 讀取",
+    }
+    ReadUsageAgain {
+        en: "Read {name} usage again",
+        zh_hant: "重新讀取 {name} 用量",
+    }
+    ReadingUsage {
+        en: "Reading usage…",
+        zh_hant: "正在讀取用量…",
+    }
+    FiveHours {
+        en: "5 hours",
+        zh_hant: "5 小時",
+    }
+    SevenDays {
+        en: "7 days",
+        zh_hant: "7 天",
+    }
+    OneMonth {
+        en: "1 month",
+        zh_hant: "1 個月",
+    }
+    GeminiModels {
+        en: "Gemini models",
+        zh_hant: "Gemini 模型",
+    }
+    OtherModels {
+        en: "Other models",
+        zh_hant: "其他模型",
+    }
+    ResetsAt {
+        en: "Resets {name}",
+        zh_hant: "{name} 重設",
+    }
+    AlreadyReset {
+        en: "Already reset",
+        zh_hant: "已經重設",
+    }
+    UsageNotUpdated {
+        en: "That didn't update. These are the last numbers.",
+        zh_hant: "剛剛沒有更新成功，顯示的是上一次的結果。",
+    }
+    UsageTurnedOff {
+        en: "The integration is off. These are the last numbers.",
+        zh_hant: "整合已關閉，顯示的是上一次的結果。",
+    }
+    UsageFromLastTime {
+        en: "Showing the usage read {name}.",
+        zh_hant: "顯示 {name} 讀到的用量。",
+    }
+    UsageNotSignedIn {
+        en: "{agent} on {name} isn't signed in with a plan, so there is no plan usage to show.",
+        zh_hant: "{name} 上的 {agent} 沒有用方案登入，所以沒有方案用量可以顯示。",
+    }
+    UsageNeedsIntegration {
+        en: "Turn on {agent} in Agent Integration on {name} to see its usage.",
+        zh_hant: "在 {name} 的 Agent 整合裡打開 {agent}，就能看到用量。",
+    }
+    GoToAgentIntegration {
+        en: "Go to Agent Integration…",
+        zh_hant: "前往 Agent 整合…",
+    }
+    NoUsageNumbers {
+        en: "{name} has no usage numbers for {agent} right now. Use {agent} there, then read again.",
+        zh_hant: "{name} 現在沒有 {agent} 的用量數字。在那裡用過 {agent} 之後再讀取。",
+    }
+    UsageNotRead {
+        en: "{name} couldn't read the usage of {agent}.",
+        zh_hant: "{name} 讀不到 {agent} 的用量。",
+    }
+    UsageNeedsHostUpdate {
+        en: "To see usage, update the host service first.",
+        zh_hant: "要看用量，請先更新主機服務。",
+    }
+    NoUsageYet {
+        en: "No Usage Yet",
+        zh_hant: "還沒有用量",
+    }
+    NoUsageYetNext {
+        en: "After Purrdr connects to a host, it reads the usage of Claude Code and Codex by itself.",
+        zh_hant: "連上主機後，會自動讀取 Claude Code 與 Codex 的用量。",
+    }
     TailscaleSignInNeeded {
         en: "Sign In to Tailscale First",
         zh_hant: "要先登入 Tailscale",
     }
     TailscaleSignInNeededNext {
-        en: "The host uses Tailscale SSH, which asks you to sign in to Tailscale in a browser. Sign in to the host with ssh in a terminal once and open the page it shows. When you've signed in there, try again.",
-        zh_hant: "這台主機使用 Tailscale SSH，要你在瀏覽器登入 Tailscale。請在終端機用 ssh 登入這台主機一次，打開它顯示的網頁。登入完成後，再試一次。",
+        en: "A host on the way asks you to sign in to Tailscale. Try again, then sign in in your browser. Purrdr goes on by itself after that.",
+        zh_hant: "連線途中的主機要你登入 Tailscale。請再試一次，並在瀏覽器登入，完成後 Purrdr 會自動繼續。",
+    }
+    SignInToTailscale {
+        en: "Sign In to Tailscale",
+        zh_hant: "登入 Tailscale",
+    }
+    TailscaleAsksToSignIn {
+        en: "This host asks you to sign in to Tailscale again. Purrdr goes on by itself after you sign in.",
+        zh_hant: "這台主機要求你重新登入 Tailscale。登入後 Purrdr 會自動繼續。",
+    }
+    MayBeAJumpHost {
+        en: "If your SSH settings go through a jump host, the jump host may be the one asking. Sign in only if you trust these hosts.",
+        zh_hant: "如果你的 SSH 設定會經過跳板機，要求登入的可能是跳板機。只有信任這些主機時才登入。",
+    }
+    SignInInBrowser {
+        en: "Sign In in Browser",
+        zh_hant: "在瀏覽器登入",
+    }
+    CopyLink {
+        en: "Copy Link",
+        zh_hant: "拷貝連結",
+    }
+    TailscaleSignInPage {
+        en: "Tailscale sign-in page",
+        zh_hant: "Tailscale 登入頁",
+    }
+    WaitingForTailscaleSignIn {
+        en: "Waiting for Tailscale Sign-In",
+        zh_hant: "等你登入 Tailscale",
+    }
+    ContinuesAfterBrowserSignIn {
+        en: "This continues by itself after you finish in the browser.",
+        zh_hant: "在瀏覽器完成登入後，這裡會自動繼續。",
+    }
+    OpenPageAgain {
+        en: "Open Again",
+        zh_hant: "再打開一次",
+    }
+    TailscaleSignInNotFinished {
+        en: "Tailscale Sign-In Didn't Finish",
+        zh_hant: "沒有完成 Tailscale 登入",
+    }
+    TailscaleSignInNotFinishedNext {
+        en: "The Tailscale sign-in wasn't finished in time. Try again.",
+        zh_hant: "沒有及時完成 Tailscale 登入，請再試一次。",
+    }
+    CannotReachOverTailscale {
+        en: "Can't Reach the Host over Tailscale",
+        zh_hant: "連不到 Tailscale 上的主機",
+    }
+    CheckTailscaleIsOn {
+        en: "Make sure Tailscale is on on this computer and the host is on. Then try again.",
+        zh_hant: "請確認這台電腦已開啟 Tailscale，主機也開著，再試一次。",
     }
     TailscaleNotAllowed {
         en: "Tailscale Doesn't Allow SSH to This Host",
@@ -3647,10 +5119,6 @@ texts! {
         en: "Thinking",
         zh_hant: "思考",
     }
-    Command {
-        en: "Command",
-        zh_hant: "指令",
-    }
     BackgroundWork {
         en: "Background work",
         zh_hant: "背景工作",
@@ -3983,10 +5451,6 @@ texts! {
         en: "Stop",
         zh_hant: "停止",
     }
-    Edit {
-        en: "Edit",
-        zh_hant: "編輯",
-    }
     Hide {
         en: "Hide",
         zh_hant: "收起",
@@ -4006,6 +5470,90 @@ texts! {
     MayHaveArrived {
         en: "This may or may not have arrived. Check the conversation, then decide.",
         zh_hant: "不確定有沒有送到。先看一下對話再決定。",
+    }
+    QueuedForReconnect {
+        en: "Queued · Sends when reconnected",
+        zh_hant: "排隊中 · 連上後送出",
+    }
+    QueuedNext {
+        en: "Queued · Next",
+        zh_hant: "排隊中 · 接著送出",
+    }
+    QueuedInMemory {
+        en: "Queued · Lost when you quit Purrdr",
+        zh_hant: "排隊中 · 結束 Purrdr 就會消失",
+    }
+    PutBackInMessageBox {
+        en: "Put Back in Message Box",
+        zh_hant: "放回輸入框",
+    }
+    DeleteMessage {
+        en: "Delete",
+        zh_hant: "刪除",
+    }
+    WaitedTooLong {
+        en: "This message waited more than 10 minutes, so it wasn't sent.",
+        zh_hant: "這則訊息等了超過 10 分鐘，所以沒有送出。",
+    }
+    ConversationChanged {
+        en: "The conversation changed, so this message wasn't sent.",
+        zh_hant: "對話已經變了，所以這則訊息沒有送出。",
+    }
+    AgentAsksYou {
+        en: "The agent is waiting for your answer, so this message wasn't sent.",
+        zh_hant: "Agent 正在等你回答，所以這則訊息沒有送出。",
+    }
+    AppDidNotAccept {
+        en: "The app for this chat didn't accept the message, so nothing was sent.",
+        zh_hant: "這段聊天的 App 沒有接受訊息，所以沒有送出。",
+    }
+    AttachmentsCannotQueue {
+        en: "Messages with Attachments Can't Wait in Line",
+        zh_hant: "有附件的訊息不能排隊",
+    }
+    SendWhenConnected {
+        en: "Send it when you're connected, or remove the attachment. Your message stays here.",
+        zh_hant: "連上後再送，或移除附件。內容會留著。",
+    }
+    LineIsFull {
+        en: "30 Messages Are Already Waiting for This Host",
+        zh_hant: "這台主機已經有 30 則訊息在排隊",
+    }
+    CancelOneToQueue {
+        en: "Cancel one, or wait until you're connected. Your text stays in the message box.",
+        zh_hant: "取消一則，或等連上後再送。內容會留在輸入框。",
+    }
+    OneUnsentMessage {
+        en: "1 Message Hasn't Been Sent",
+        zh_hant: "有 1 則訊息還沒送出",
+    }
+    SomeUnsentMessages {
+        en: "{count} Messages Haven't Been Sent",
+        zh_hant: "有 {count} 則訊息還沒送出",
+    }
+    UnsentAreLost {
+        en: "Offline content is off, so these messages are lost if you quit now.",
+        zh_hant: "離線內容已關閉，所以現在結束，這些訊息就會消失。",
+    }
+    UnsentCannotBeSaved {
+        en: "Purrdr couldn't save these messages to this computer, so they're lost if you quit now.",
+        zh_hant: "這些訊息無法存到這台電腦，所以現在結束就會消失。",
+    }
+    OneUnsentIsKept {
+        en: "Your unsent message is kept.",
+        zh_hant: "還沒送出的 1 則訊息會留著。",
+    }
+    SomeUnsentAreKept {
+        en: "Your {count} unsent messages are kept.",
+        zh_hant: "還沒送出的 {count} 則訊息會留著。",
+    }
+    QueuedOnlyInMemory {
+        en: "Messages waiting to send are kept in memory only and are lost when you quit Purrdr.",
+        zh_hant: "排隊的訊息只放在記憶體，結束 Purrdr 就會消失。",
+    }
+    OriginallyLine {
+        en: "{path} (originally line {line})",
+        zh_hant: "{path}（原本的第 {line} 行）",
     }
     EarlierNotSent {
         en: "Not sent, because the message before it didn't go through.",
@@ -4047,10 +5595,6 @@ texts! {
         en: "This chat was closed on the host.",
         zh_hant: "這個聊天已經在主機上關閉。",
     }
-    WatchingCannotSend {
-        en: "This computer can only watch, so it can't send messages.",
-        zh_hant: "這台電腦只能看，不能傳訊息。",
-    }
     UpdateToSend {
         en: "Update Purrdr on the host to send messages.",
         zh_hant: "更新主機上的 Purrdr 後，就能傳訊息。",
@@ -4059,9 +5603,9 @@ texts! {
         en: "You can send messages once herdr is running on the host.",
         zh_hant: "主機上的 herdr 執行後，就能傳訊息。",
     }
-    ReconnectToSend {
-        en: "You can send again after it reconnects. Your draft stays here.",
-        zh_hant: "重新連線後就能送出，草稿會保留。",
+    OfflineMessagesWait {
+        en: "Messages you send offline wait in line and go out when you reconnect. You can't attach files or change the model offline.",
+        zh_hant: "離線時送出的訊息會先排隊，連上後再送。離線時不能附加檔案或更改模型。",
     }
     Stopping {
         en: "Stopping…",
@@ -4943,6 +6487,386 @@ texts! {
         en: "Bypass Permissions",
         zh_hant: "略過權限",
     }
+    EffortIs {
+        en: "Effort:",
+        zh_hant: "推理強度：",
+    }
+    PermissionsAre {
+        en: "Permissions:",
+        zh_hant: "權限：",
+    }
+    Recommended {
+        en: "Recommended",
+        zh_hant: "推薦",
+    }
+    SwitchingTo {
+        en: "Switching to {name}…",
+        zh_hant: "正在換成 {name}…",
+    }
+    TurningOnUltracode {
+        en: "Turning on Ultracode…",
+        zh_hant: "正在開啟 Ultracode…",
+    }
+    TurningOffUltracode {
+        en: "Turning off Ultracode…",
+        zh_hant: "正在關閉 Ultracode…",
+    }
+    UltracodeTold {
+        en: "Changes only apply to this chat.",
+        zh_hant: "只會改這個聊天。",
+    }
+    UltracodeWhenDone {
+        en: "The agent is working. Change it once it's done.",
+        zh_hant: "Agent 正在工作。等它完成後再變更。",
+    }
+    UltracodeNeedsUpdate {
+        en: "Update the host service to change this.",
+        zh_hant: "請更新主機服務，才能變更。",
+    }
+    UltracodeUnreadable {
+        en: "Couldn't tell whether Ultracode is on. Try again in a moment.",
+        zh_hant: "無法確認 Ultracode 是否開啟，請稍後再試。",
+    }
+    AnswerToSwitch {
+        en: "The agent is waiting for your reply. Answer first, then change the model or permissions.",
+        zh_hant: "Agent 正在等你回覆。先回答，再切換模型或權限。",
+    }
+    LoadingCommands {
+        en: "Loading Commands…",
+        zh_hant: "正在載入指令…",
+    }
+    AttachFiles {
+        en: "Attach Files…",
+        zh_hant: "附加檔案…",
+    }
+    RemoveNamed {
+        en: "Remove {name}",
+        zh_hant: "移除 {name}",
+    }
+    PastedImage {
+        en: "Pasted image",
+        zh_hant: "貼上的圖片",
+    }
+    UploadingNamed {
+        en: "{name}, {percent}% uploaded",
+        zh_hant: "{name}，已上傳 {percent}%",
+    }
+    NotUploaded {
+        en: "Not uploaded",
+        zh_hant: "沒有上傳",
+    }
+    ReadingFiles {
+        en: "Reading files…",
+        zh_hant: "正在讀取檔案…",
+    }
+    SendsAfterUpload {
+        en: "Sends when the upload finishes. To leave something out, click ×.",
+        zh_hant: "上傳完成後自動送出。不想傳的，按 × 移除。",
+    }
+    UploadFailed {
+        en: "Couldn't Upload the File to the Host",
+        zh_hant: "無法把檔案上傳到主機",
+    }
+    UploadDisconnected {
+        en: "The connection dropped. Your message wasn't sent, and your other attachments are still here.",
+        zh_hant: "連線中斷了。訊息沒有送出，其他附件都還在。",
+    }
+    UploadNotDone {
+        en: "Your message wasn't sent, and your other attachments are still here.",
+        zh_hant: "訊息沒有送出，其他附件都還在。",
+    }
+    NotAdded {
+        en: "“{name}” Wasn't Added",
+        zh_hant: "「{name}」沒有加入",
+    }
+    TooLargeToAttach {
+        en: "It's {size}. Images can be up to 20 MB, and other files up to 25 MB.",
+        zh_hant: "它有 {size}。圖片最多 20 MB，其他檔案最多 25 MB。",
+    }
+    CannotReadFile {
+        en: "Purrdr couldn't read it. Folders can't be attached.",
+        zh_hant: "Purrdr 讀不到這個項目。資料夾不能附加。",
+    }
+    TooManyAttachments {
+        en: "You Can Attach up to 10 Items",
+        zh_hant: "一則訊息最多附加 10 個項目",
+    }
+    OthersNotAdded {
+        en: "The other {count} weren't added.",
+        zh_hant: "多選的 {count} 個沒有加入。",
+    }
+    OneNotAdded {
+        en: "The other one wasn't added.",
+        zh_hant: "多選的 1 個沒有加入。",
+    }
+    MoreAttachments {
+        en: "{count} more",
+        zh_hant: "另外 {count} 個",
+    }
+    UpdateToAttach {
+        en: "Update the Host Service to Attach Files",
+        zh_hant: "更新主機服務後，才能附加檔案",
+    }
+    UseQuota {
+        en: "Use Cloudflare Quota?",
+        zh_hant: "要使用 Cloudflare 額度嗎？",
+    }
+    OneUsesQuota {
+        en: "“{name}” is {size}. Sending it through the relay uses part of your Cloudflare free quota.",
+        zh_hant: "「{name}」大小為 {size}。經中繼傳送會用掉一部分你 Cloudflare 帳號的免費額度。",
+    }
+    SomeUseQuota {
+        en: "These {count} attachments are {size} in total. Sending them through the relay uses part of your Cloudflare free quota.",
+        zh_hant: "這 {count} 個附件共 {size}。經中繼傳送會用掉一部分你 Cloudflare 帳號的免費額度。",
+    }
+    SendThroughRelay {
+        en: "Send",
+        zh_hant: "傳送",
+    }
+    DropToAttach {
+        en: "Drop to Attach",
+        zh_hant: "放開以附加",
+    }
+    DropLimits {
+        en: "Up to 10 items. Images up to 20 MB, other files up to 25 MB.",
+        zh_hant: "最多 10 個。圖片 20 MB、其他檔案 25 MB 以內。",
+    }
+    OnlyWatches {
+        en: "This computer can only watch",
+        zh_hant: "這台電腦只能看，不能傳訊息",
+    }
+    PairAgainToSend {
+        en: "To change this, pair again on {name} without choosing read-only.",
+        zh_hant: "要改成可以操作，請在 {name} 重新配對，不要選唯讀。",
+    }
+    MayContainSecret {
+        en: "Message May Contain a Secret",
+        zh_hant: "訊息裡有像密鑰的內容",
+    }
+    CheckedOnlyHere {
+        en: "Checked only on this computer. Nothing was sent anywhere.",
+        zh_hant: "只在這台電腦檢查，內容沒有送到任何地方。",
+    }
+    SendAnyway {
+        en: "Send Anyway",
+        zh_hant: "仍要送出",
+    }
+    BackToEditing {
+        en: "Back to Editing",
+        zh_hant: "返回編輯",
+    }
+    OnLine {
+        en: "Line {line}",
+        zh_hant: "第 {line} 行",
+    }
+    OnQuotedLine {
+        en: "Quote, line {line}",
+        zh_hant: "引用第 {line} 行",
+    }
+    FillIn {
+        en: "Fill In",
+        zh_hant: "填入",
+    }
+    Suggestion {
+        en: "Suggestion: {name}, Fill In",
+        zh_hant: "建議：{name}，填入",
+    }
+    ReplyTo {
+        en: "Reply to {name}",
+        zh_hant: "回覆 {name}",
+    }
+    ReplyToSelectedText {
+        en: "Reply to Selected Text",
+        zh_hant: "回覆選取的文字",
+    }
+    ReplyToWholeMessage {
+        en: "Reply to Whole Message",
+        zh_hant: "回覆整則訊息",
+    }
+    CopyWholeMessage {
+        en: "Copy Whole Message",
+        zh_hant: "拷貝整則訊息",
+    }
+    RemoveQuote {
+        en: "Remove Quote",
+        zh_hant: "移除引用",
+    }
+    PrivateKeyFound {
+        en: "Private key",
+        zh_hant: "私鑰",
+    }
+    AwsKeyFound {
+        en: "AWS key",
+        zh_hant: "AWS 金鑰",
+    }
+    PasswordFound {
+        en: "Password (password=)",
+        zh_hant: "密碼（password=）",
+    }
+    NoMatchingCommands {
+        en: "No Matching Commands",
+        zh_hant: "沒有符合的指令",
+    }
+    SentAsItIs {
+        en: "Press {key} to send it as is.",
+        zh_hant: "按 {key} 會照原樣送出。",
+    }
+    CommandsMayBeIncomplete {
+        en: "This list may be incomplete. The host took too long to list every command.",
+        zh_hant: "這份清單可能不完整：主機列出所有指令花了太久。",
+    }
+    SlashMenuKeys {
+        en: "↑ ↓ to choose · {key} to insert · Esc to close",
+        zh_hant: "↑ ↓ 選取 · {key} 放進輸入框 · Esc 關閉",
+    }
+    OnlyMidSentence {
+        en: "Only items that work mid-sentence are listed",
+        zh_hant: "文中只列可以放在句子裡的項目",
+    }
+    UpdateToListCommands {
+        en: "Update the Host Service to List Commands",
+        zh_hant: "更新主機服務後，才會列出指令",
+    }
+    UpdateToSeeCommands {
+        en: "Update the Host Service to See Commands and Skills",
+        zh_hant: "更新主機服務，才看得到指令與 skill",
+    }
+    Commands {
+        en: "Commands",
+        zh_hant: "指令",
+    }
+    BuiltInCommand {
+        en: "Built-in",
+        zh_hant: "內建",
+    }
+    ProjectCommand {
+        en: "Project",
+        zh_hant: "專案",
+    }
+    PersonalCommand {
+        en: "Personal",
+        zh_hant: "個人",
+    }
+    OtherCommand {
+        en: "Other",
+        zh_hant: "其他",
+    }
+    RunsOnTheHost {
+        en: "This runs on the host and won't be sent to {agent}.",
+        zh_hant: "這會在主機上執行，不會送給 {agent}。",
+    }
+    RanOnHost {
+        en: "Ran on host",
+        zh_hant: "在主機執行",
+    }
+    RunningOnHost {
+        en: "On host · {time}",
+        zh_hant: "在主機執行 · {time}",
+    }
+    HostCommandEnded {
+        en: "Ended",
+        zh_hant: "已結束",
+    }
+    Seconds {
+        en: "{seconds} sec",
+        zh_hant: "{seconds} 秒",
+    }
+    MinutesAndSeconds {
+        en: "{minutes} min {seconds} sec",
+        zh_hant: "{minutes} 分 {seconds} 秒",
+    }
+    UpdateToSwitch {
+        en: "Update the Host Service to See and Change the Model",
+        zh_hant: "更新主機服務後，才能查看與切換模型",
+    }
+    RunOnNamedHost {
+        en: "Run this on {name}:",
+        zh_hant: "在 {name} 執行這個指令：",
+    }
+    StillUsing {
+        en: "Still Using {now}, Not {wanted}",
+        zh_hant: "沒有換成 {wanted}，仍使用 {now}",
+    }
+    StillSetTo {
+        en: "Still {now}, Not {wanted}",
+        zh_hant: "沒有換成「{wanted}」，仍是「{now}」",
+    }
+    NotSwitchedTo {
+        en: "Couldn't Switch to {wanted}",
+        zh_hant: "沒有換成「{wanted}」",
+    }
+    UltracodeStillOn {
+        en: "Ultracode Is Still On",
+        zh_hant: "Ultracode 仍然開啟",
+    }
+    UltracodeStillOff {
+        en: "Ultracode Is Still Off",
+        zh_hant: "Ultracode 仍然關閉",
+    }
+    UltracodeNotChanged {
+        en: "Couldn't Change Ultracode",
+        zh_hant: "沒有變更 Ultracode",
+    }
+    MayHaveSwitched {
+        en: "May Not Have Switched to {name}",
+        zh_hant: "不確定有沒有換成 {name}",
+    }
+    MayHaveChangedUltracode {
+        en: "Ultracode May Not Have Changed",
+        zh_hant: "不確定有沒有變更 Ultracode",
+    }
+    MayHaveSwitchedTold {
+        en: "The connection dropped before the host answered. Purrdr won't send it again. The host's real setting shows after it reconnects.",
+        zh_hant: "連線在主機回覆前中斷了。Purrdr 不會再送一次；連上後會顯示主機實際的設定。",
+    }
+    SwitchModelWhenDone {
+        en: "The agent is working. Change the model once it's done.",
+        zh_hant: "Agent 正在工作。完成後再更換模型。",
+    }
+    SwitchWhenDone {
+        en: "The agent is working. Change it once it's done.",
+        zh_hant: "Agent 正在工作。完成後再變更。",
+    }
+    AnswerThenSwitch {
+        en: "The agent is waiting for your reply. Answer first, then try again.",
+        zh_hant: "Agent 正在等你回覆。先回答，再試一次。",
+    }
+    ModeNotTurnedOn {
+        en: "{name} isn't turned on for this chat. Start a new chat with it turned on to use it.",
+        zh_hant: "這個聊天沒有開啟「{name}」。請新增聊天並開啟它再使用。",
+    }
+    SettingNotOffered {
+        en: "The host doesn't offer this right now.",
+        zh_hant: "主機現在沒有這個選項。",
+    }
+    AgentCannotSwitch {
+        en: "This agent can't change this from here. Change it in the terminal.",
+        zh_hant: "這個 Agent 不能在這裡變更。請在終端機裡變更。",
+    }
+    TerminalHasDraft {
+        en: "There is unsent text in the terminal. Send it or clear it, then try again.",
+        zh_hant: "終端機裡還有沒送出的文字。先送出或清掉，再試一次。",
+    }
+    SwitchNotConfirmed {
+        en: "The host couldn't confirm the change.",
+        zh_hant: "主機沒有確認到變更。",
+    }
+    NotSwitchedChatChanged {
+        en: "This chat is running another conversation now. Nothing was sent.",
+        zh_hant: "這個聊天已經換成別的對話，什麼都沒送出。",
+    }
+    HerdrToSwitch {
+        en: "You can change this once herdr is running on the host.",
+        zh_hant: "主機上的 herdr 執行後，就能變更。",
+    }
+    NotSwitchedOffline {
+        en: "The host couldn't be reached. Nothing was changed.",
+        zh_hant: "連不到主機，沒有變更。",
+    }
+    ModeDontAsk {
+        en: "Don't Ask",
+        zh_hant: "不詢問",
+    }
     ModeNotApplied {
         en: "The Chat Started, but the Permission Mode Is Still {name}",
         zh_hant: "聊天已開始，但權限模式仍是「{name}」",
@@ -5478,6 +7402,838 @@ texts! {
     DefaultTextSize {
         en: "Default Size",
         zh_hant: "預設大小",
+    }
+    RelayServices {
+        en: "Relay Services",
+        zh_hant: "中繼服務",
+    }
+    RelayServiceTitle {
+        en: "Relay Service",
+        zh_hant: "中繼服務",
+    }
+    RelayUsage {
+        en: "Relay Usage",
+        zh_hant: "中繼用量",
+    }
+    ReadRelayUsageAgain {
+        en: "Reload relay usage",
+        zh_hant: "重新讀取中繼用量",
+    }
+    ReadingRelayUsage {
+        en: "Loading relay usage…",
+        zh_hant: "正在讀取中繼用量…",
+    }
+    FreeQuotaToday {
+        en: "Free Quota Today",
+        zh_hant: "今天的免費額度",
+    }
+    QuotaUsed {
+        en: "About {used} of {total} messages · Resets at {name}",
+        zh_hant: "約 {used}／{total} 則 · {name} 重設",
+    }
+    RelayNearlyUsed {
+        en: "Your relay has used {name} of Cloudflare's free daily limit.",
+        zh_hant: "你的中繼已用掉 Cloudflare 免費每日額度的 {name}。",
+    }
+    RelayUsedUp {
+        en: "Today's free quota is used up. Connections may fail until it resets at {name}.",
+        zh_hant: "已用滿今天的免費額度，{name} 重設前連線可能失敗。",
+    }
+    UsageByHost {
+        en: "Today by Host",
+        zh_hant: "今天各主機用了多少",
+    }
+    ApproximateNumbers {
+        en: "Approximate",
+        zh_hant: "約略數字",
+    }
+    MessagesUsed {
+        en: "{count}",
+        zh_hant: "{count} 則",
+    }
+    HostsNotCounted {
+        en: "The total doesn't include {name}.",
+        zh_hant: "總數沒有算進 {name}。",
+    }
+    OnlyHostsHere {
+        en: "Counts only the hosts on this computer.",
+        zh_hant: "只計算這台電腦上的主機。",
+    }
+    RelayUsageNotUpdated {
+        en: "Couldn't Refresh Just Now. Showing the Last Result",
+        zh_hant: "剛剛沒有更新成功，顯示的是上一次的結果",
+    }
+    RelayUsageNotRead {
+        en: "Couldn't Load Relay Usage by Host",
+        zh_hant: "讀不到各主機的中繼用量",
+    }
+    HostServiceTooOld {
+        en: "Host service too old",
+        zh_hant: "主機服務太舊",
+    }
+    UsageMissing {
+        en: "Couldn't load",
+        zh_hant: "讀不到",
+    }
+    NoRelayInUse {
+        en: "No Relay",
+        zh_hant: "沒有使用中繼",
+    }
+    NoRelayInUseNext {
+        en: "Usage shows here after you set up a relay service.",
+        zh_hant: "設定中繼服務後，用量會顯示在這裡。",
+    }
+    SetUpRelayEllipsis {
+        en: "Set Up Relay…",
+        zh_hant: "設定中繼…",
+    }
+    RelayUnsettled {
+        en: "Purrdr Couldn't Tell Whether the Relay Is Ready",
+        zh_hant: "還不知道中繼有沒有設定好",
+    }
+    RelayUnsettledNext {
+        en: "A new relay can take a few minutes to start working. Try again later. Nothing is set up twice.",
+        zh_hant: "剛設定的中繼可能要幾分鐘才會生效。請晚一點再試一次，不會重複設定。",
+    }
+    NoHostOnRelay {
+        en: "No Host on This Computer Uses This Relay",
+        zh_hant: "這台電腦上沒有主機使用這個中繼",
+    }
+    NoHostOnRelayNext {
+        en: "Usage shows here after a host has a relay connection.",
+        zh_hant: "主機有中繼這種連線方式後，用量會顯示在這裡。",
+    }
+    NetworkTraffic {
+        en: "Network Traffic",
+        zh_hant: "網路流量",
+    }
+    TrafficHosts {
+        en: "Hosts shown",
+        zh_hant: "顯示的主機",
+    }
+    EveryHost {
+        en: "All Hosts",
+        zh_hant: "全部主機",
+    }
+    SevenDaysOfTraffic {
+        en: "7 Days",
+        zh_hant: "7 天",
+    }
+    ThirtyDaysOfTraffic {
+        en: "30 Days",
+        zh_hant: "30 天",
+    }
+    TrafficDays {
+        en: "Period",
+        zh_hant: "期間",
+    }
+    TrafficReceived {
+        en: "Received",
+        zh_hant: "收到",
+    }
+    TrafficSent {
+        en: "Sent",
+        zh_hant: "送出",
+    }
+    TrafficOfDay {
+        en: "{name}, received {received}, sent {sent}",
+        zh_hant: "{name}，收到 {received}，送出 {sent}",
+    }
+    NoTrafficYet {
+        en: "Daily traffic shows up here after you connect to a host.",
+        zh_hant: "連上主機後，這裡會出現每天的流量。",
+    }
+    TrafficSince {
+        en: "Counting since {name}, on this computer only. Counts only the data Purrdr sends to and receives from your hosts, not update downloads.",
+        zh_hant: "從 {name} 開始計算，只存在這台電腦。只計算 Purrdr 與你的主機之間傳送與接收的資料，不含下載更新。",
+    }
+    TrafficIsMessages {
+        en: "Counts the messages themselves, without the extra data the network adds. Through a relay, that's their encrypted size. Pairing and connection tests aren't counted. Daily numbers are kept for 30 days.",
+        zh_hant: "計算的是訊息本身的大小，不含網路傳輸額外的資料；經過中繼時是加密後的大小。配對與連線測試不計算。每日的數字保留 30 天。",
+    }
+    ResetTrafficEllipsis {
+        en: "Reset Statistics…",
+        zh_hant: "重設統計…",
+    }
+    AskToResetTraffic {
+        en: "Reset Statistics?",
+        zh_hant: "要重設統計嗎？",
+    }
+    WhatResettingTrafficDoes {
+        en: "This clears all traffic recorded on this computer. You can't undo this.",
+        zh_hant: "這會清除這台電腦上記錄的所有流量，不能復原。",
+    }
+    ResetTraffic {
+        en: "Reset",
+        zh_hant: "重設",
+    }
+    RelayNotSetUp {
+        en: "Not Set Up",
+        zh_hant: "還沒設定",
+    }
+    WhatRelayDoes {
+        en: "Uses your own Cloudflare account to reach hosts from any network.",
+        zh_hant: "用你自己的 Cloudflare 帳號，不在同一個網路也能連到主機。",
+    }
+    SetUpAnotherRelayEllipsis {
+        en: "Set Up Another Relay…",
+        zh_hant: "設定另一個中繼…",
+    }
+    SetUpRelay {
+        en: "Set Up Relay",
+        zh_hant: "設定中繼",
+    }
+    RelayVersionIs {
+        en: "Version {version}",
+        zh_hant: "版本 {version}",
+    }
+    RelayVersionUnknown {
+        en: "Version Unknown",
+        zh_hant: "版本不明",
+    }
+    RelayHasUpdate {
+        en: "Update available",
+        zh_hant: "有新版",
+    }
+    RelayUpToDate {
+        en: "Up to date",
+        zh_hant: "已是最新版",
+    }
+    RelayUsedByOne {
+        en: "Used by 1 host",
+        zh_hant: "1 台主機使用",
+    }
+    RelayUsedBy {
+        en: "Used by {count} hosts",
+        zh_hant: "{count} 台主機使用",
+    }
+    RelayUsedByNone {
+        en: "Not used by any host",
+        zh_hant: "沒有主機使用",
+    }
+    RelayExplained {
+        en: "A relay service lets you reach your hosts from any network without Tailscale. It runs in your own Cloudflare account, and the free quota is enough to start.",
+        zh_hant: "中繼服務讓你不在同一個網路也能連到主機，不需要 Tailscale。它放在你自己的 Cloudflare 帳號，用免費額度就能開始。",
+    }
+    CreateTokenWith {
+        en: "Create a token with these two permissions:",
+        zh_hant: "建立一個權杖，需要這兩個權限：",
+    }
+    WorkersScriptsEditDoes {
+        en: "Puts the relay in your account and updates it",
+        zh_hant: "把中繼放進你的帳號，並更新它",
+    }
+    AccountSettingsReadDoes {
+        en: "Finds your Cloudflare account",
+        zh_hant: "找到你的 Cloudflare 帳號",
+    }
+    CreateTokenInBrowser {
+        en: "Create Token in Browser",
+        zh_hant: "在瀏覽器建立權杖",
+    }
+    PermissionsFilledIn {
+        en: "The permissions are already filled in.",
+        zh_hant: "權限已經幫你選好。",
+    }
+    PasteTokenHere {
+        en: "Paste the token here:",
+        zh_hant: "把權杖貼到這裡：",
+    }
+    PasteToken {
+        en: "Paste Token",
+        zh_hant: "貼上權杖",
+    }
+    CloudflareToken {
+        en: "Cloudflare Token",
+        zh_hant: "Cloudflare 權杖",
+    }
+    TokenKeptOnMac {
+        en: "The token is kept in your macOS keychain",
+        zh_hant: "權杖存在 macOS 的「鑰匙圈」",
+    }
+    TokenKeptOnWindows {
+        en: "The token is kept in Windows Credential Manager",
+        zh_hant: "權杖存在 Windows 的「認證管理員」",
+    }
+    TokenKeptOnLinux {
+        en: "The token is kept in your system's password storage",
+        zh_hant: "權杖存在系統的密碼儲存區",
+    }
+    TokenGoesOnlyToCloudflare {
+        en: "{where}. It's sent only to Cloudflare, and you can delete it at any time. Connecting through the relay doesn't need it.",
+        zh_hant: "{where}，只會送給 Cloudflare，隨時可以刪除。平常經中繼連線不需要權杖。",
+    }
+    SettingUpRelay {
+        en: "Setting Up the Relay…",
+        zh_hant: "正在設定中繼…",
+    }
+    CheckTheToken {
+        en: "Check the token",
+        zh_hant: "檢查權杖",
+    }
+    FindCloudflareAccount {
+        en: "Find your Cloudflare account",
+        zh_hant: "找到你的 Cloudflare 帳號",
+    }
+    PrepareRelayAddress {
+        en: "Prepare the relay address",
+        zh_hant: "準備中繼的位址",
+    }
+    SetUpTheRelay {
+        en: "Set up the relay",
+        zh_hant: "設定中繼",
+    }
+    TurnRelayOn {
+        en: "Turn the relay on",
+        zh_hant: "開啟中繼",
+    }
+    RelaySafeToInterrupt {
+        en: "It's safe if this is interrupted. Next time, Purrdr first looks at what's already in Cloudflare and doesn't create it twice.",
+        zh_hant: "中斷也沒關係。再設定一次時，會先看 Cloudflare 上目前的狀態，不會重複建立。",
+    }
+    CheckingTokenEllipsis {
+        en: "Checking the token…",
+        zh_hant: "正在檢查權杖…",
+    }
+    ChooseCloudflareAccount {
+        en: "Choose a Cloudflare Account",
+        zh_hant: "選擇 Cloudflare 帳號",
+    }
+    LookingAtRelay {
+        en: "Looking at your relay in Cloudflare…",
+        zh_hant: "正在查看 Cloudflare 上的中繼…",
+    }
+    DoneStepsNotRepeated {
+        en: "Steps that are already done aren't repeated.",
+        zh_hant: "已經做完的步驟不會再做一次。",
+    }
+    CreateToken {
+        en: "Create Token",
+        zh_hant: "建立權杖",
+    }
+    TokenNotAccepted {
+        en: "Cloudflare Didn't Accept This Token",
+        zh_hant: "Cloudflare 不接受這個權杖",
+    }
+    TokenExpiredOrOff {
+        en: "This Token Has Expired or Been Turned Off",
+        zh_hant: "這個權杖已過期或被關閉",
+    }
+    CreateNewTokenNext {
+        en: "Create a new one, then paste it here.",
+        zh_hant: "請建立一個新的，再貼到這裡。",
+    }
+    TokenCannotSetUpRelay {
+        en: "This Token Can't Set Up the Relay",
+        zh_hant: "這個權杖沒有設定中繼的權限",
+    }
+    TokenSeesNoAccount {
+        en: "This Token Can't See a Cloudflare Account",
+        zh_hant: "這個權杖看不到任何 Cloudflare 帳號",
+    }
+    CreateRightTokenNext {
+        en: "Choose Create Token to get one with the right permissions, then paste it.",
+        zh_hant: "按「建立權杖」，權限會幫你選好，再貼上新的。",
+    }
+    TokenSeesOtherRelay {
+        en: "This Token Can't See This Relay",
+        zh_hant: "這個權杖看不到這個中繼",
+    }
+    UseTheSameAccountNext {
+        en: "Create one in the Cloudflare account this relay is in, then paste it here.",
+        zh_hant: "請在放這個中繼的 Cloudflare 帳號建立權杖，再貼到這裡。",
+    }
+    CannotReachCloudflare {
+        en: "Couldn't Reach Cloudflare",
+        zh_hant: "連不上 Cloudflare",
+    }
+    CheckInternetNext {
+        en: "Check your internet connection, then try again.",
+        zh_hant: "請檢查網路連線，再試一次。",
+    }
+    CloudflareRefused {
+        en: "Cloudflare Couldn't Set Up the Relay",
+        zh_hant: "Cloudflare 無法設定中繼",
+    }
+    CloudflareRefusedNext {
+        en: "Try again. If it keeps failing, update Purrdr.",
+        zh_hant: "請再試一次。一直失敗時，請更新 Purrdr。",
+    }
+    TokenNotSaved {
+        en: "Couldn't Save the Token on This Computer",
+        zh_hant: "無法把權杖存在這台電腦",
+    }
+    FoundExistingRelay {
+        en: "Found Your Existing Relay and Added It Here",
+        zh_hant: "找到你原本的中繼，已經加到這台電腦",
+    }
+    NothingNewCreated {
+        en: "Version {version}, already up to date. Nothing new was created.",
+        zh_hant: "版本 {version}，已是最新版。沒有建立新的。",
+    }
+    RelayIsReady {
+        en: "Your Relay Is Ready",
+        zh_hant: "你的中繼已經準備好了",
+    }
+    LetHostsUseRelay {
+        en: "Next, let your hosts use it. Each host needs a one-time setup on the host itself.",
+        zh_hant: "接著讓主機使用它。每台主機要在主機上設定一次。",
+    }
+    UseEllipsis {
+        en: "Use…",
+        zh_hant: "使用…",
+    }
+    LetHostUseRelay {
+        en: "Let {name} Use the Relay",
+        zh_hant: "讓 {name} 使用中繼",
+    }
+    OfflineConnectFirst {
+        en: "Offline. Connect to it first",
+        zh_hant: "離線，連上後才能設定",
+    }
+    AlreadyUsesRelay {
+        en: "Already uses this relay",
+        zh_hant: "已經在使用這個中繼",
+    }
+    RelayOnHost {
+        en: "Set Up the Relay on {name}",
+        zh_hant: "在 {name} 設定中繼",
+    }
+    RelayOnNewHost {
+        en: "Set Up the Relay on a Host",
+        zh_hant: "在主機設定中繼",
+    }
+    RelayStepsForHost {
+        en: "Follow these steps to let {name} use your relay.",
+        zh_hant: "照下面的步驟，讓 {name} 使用你的中繼。",
+    }
+    RelayStepsForNewHost {
+        en: "Follow these steps to let the host use your relay.",
+        zh_hant: "照下面的步驟，讓主機使用你的中繼。",
+    }
+    RunOnHostTerminal {
+        en: "On the host, open a terminal and run:",
+        zh_hant: "在主機打開終端機，執行：",
+    }
+    PasteSetupCode {
+        en: "When it asks, paste this setup code:",
+        zh_hant: "它詢問時，貼上這個設定碼：",
+    }
+    SetupCode {
+        en: "Setup code",
+        zh_hant: "設定碼",
+    }
+    SetupCodeHidden {
+        en: "Setup code, hidden",
+        zh_hant: "設定碼，已隱藏",
+    }
+    SetupCodeIsSecret {
+        en: "The code contains a key for this host only. Don't share it or add it to the command. It's thrown away when you leave this screen.",
+        zh_hant: "設定碼含有金鑰，只給這台主機用，不要給別人，也不要加在指令後面。離開這個畫面就會丟掉。",
+    }
+    ShowCode {
+        en: "Show",
+        zh_hant: "顯示",
+    }
+    HideCode {
+        en: "Hide",
+        zh_hant: "隱藏",
+    }
+    ShowSetupCode {
+        en: "Show Setup Code",
+        zh_hant: "顯示設定碼",
+    }
+    HideSetupCode {
+        en: "Hide Setup Code",
+        zh_hant: "隱藏設定碼",
+    }
+    CopySetupCode {
+        en: "Copy Setup Code",
+        zh_hant: "拷貝設定碼",
+    }
+    SetupCodeCopied {
+        en: "Copied. It's cleared from the clipboard in 2 minutes.",
+        zh_hant: "已拷貝，2 分鐘後會從剪貼簿清掉。",
+    }
+    RelayAfterSetup {
+        en: "When it's set, {name} connects to the relay by itself.",
+        zh_hant: "設定好後，{name} 會自己接上中繼。",
+    }
+    WaitingForHostRelay {
+        en: "Waiting for {name} to finish…",
+        zh_hant: "正在等 {name} 設定完成…",
+    }
+    HostRelayReady {
+        en: "{name} can now connect through the relay.",
+        zh_hant: "{name} 已經可以用中繼連線。",
+    }
+    AskToLeaveCode {
+        en: "Leave This Screen?",
+        zh_hant: "要離開嗎？",
+    }
+    LeavingDropsCode {
+        en: "The setup code is thrown away. You'll get a new one next time and need to paste it on the host again.",
+        zh_hant: "設定碼會丟掉。下次要重新產生一組，再到主機貼一次。",
+    }
+    StayHere {
+        en: "Stay",
+        zh_hant: "留在這裡",
+    }
+    Leave {
+        en: "Leave",
+        zh_hant: "離開",
+    }
+    HostNotOnRelay {
+        en: "{name} Isn't on the Relay Yet",
+        zh_hant: "{name} 還沒有接到中繼",
+    }
+    HostNotOnRelayNext {
+        en: "Make sure the terminal on the host says it's done. The code still works.",
+        zh_hant: "請確認主機的終端機顯示已設定完成。設定碼還可以用。",
+    }
+    CopyWholeCode {
+        en: "Copy the Whole Code and Paste It Again",
+        zh_hant: "請拷貝整行設定碼再貼一次",
+    }
+    CodeIsOneLine {
+        en: "It's a single line that starts with purrdr-relay-v1.",
+        zh_hant: "設定碼是一整行，開頭是 purrdr-relay-v1。",
+    }
+    MakeNewCode {
+        en: "Make a New One",
+        zh_hant: "產生新的",
+    }
+    HostSwitchesRelay {
+        en: "This Host Will Switch to This Relay",
+        zh_hant: "這台主機會改用這個中繼",
+    }
+    OldRelayDevices {
+        en: "Devices that connect through the old relay need to be set up again.",
+        zh_hant: "經原本的中繼連線的裝置，都要重新設定才能再連上。",
+    }
+    HostShowsLink {
+        en: "The Host Shows a Pairing Link When It's Done",
+        zh_hant: "主機設定好後會顯示配對連結",
+    }
+    PasteLinkInAddHost {
+        en: "Paste it in Add Host to pair through the relay.",
+        zh_hant: "把連結貼到「新增主機」，就能經中繼配對。",
+    }
+    UpdateServiceFirst {
+        en: "Update the host service on the host first:",
+        zh_hant: "請先在主機上更新主機服務：",
+    }
+    RelayAddress {
+        en: "Address",
+        zh_hant: "位址",
+    }
+    HostsThatUseRelay {
+        en: "Hosts That Use It",
+        zh_hant: "使用它的主機",
+    }
+    RelayInUseNow {
+        en: "Using the relay now",
+        zh_hant: "目前使用中繼",
+    }
+    RelayIsBackup {
+        en: "Backup, now using {method}",
+        zh_hant: "備用，目前使用 {method}",
+    }
+    LetAnotherHostUse {
+        en: "Let Another Host Use It…",
+        zh_hant: "讓另一台主機使用…",
+    }
+    TokenExpires {
+        en: "Expires",
+        zh_hant: "到期日",
+    }
+    TokenNeverExpires {
+        en: "Never",
+        zh_hant: "沒有到期日",
+    }
+    TokenKeptIn {
+        en: "Kept In",
+        zh_hant: "存在",
+    }
+    KeptInKeychain {
+        en: "This computer's keychain",
+        zh_hant: "這台電腦的鑰匙圈",
+    }
+    KeptInCredentialManager {
+        en: "Windows Credential Manager",
+        zh_hant: "Windows 的認證管理員",
+    }
+    KeptInPasswordStorage {
+        en: "This computer's password storage",
+        zh_hant: "這台電腦的密碼儲存區",
+    }
+    RenewTokenEllipsis {
+        en: "Replace Token…",
+        zh_hant: "換新權杖…",
+    }
+    RenewToken {
+        en: "Replace Token",
+        zh_hant: "換新權杖",
+    }
+    AddTokenEllipsis {
+        en: "Add Token…",
+        zh_hant: "加入權杖…",
+    }
+    AddToken {
+        en: "Add Token",
+        zh_hant: "加入權杖",
+    }
+    Delete {
+        en: "Delete",
+        zh_hant: "刪除",
+    }
+    DeleteTokenEllipsis {
+        en: "Delete Token…",
+        zh_hant: "刪除權杖…",
+    }
+    TokenNotHere {
+        en: "Not on this computer",
+        zh_hant: "不在這台電腦",
+    }
+    WhatTokenIsFor {
+        en: "Connecting works as usual. Add the token to update or delete the relay.",
+        zh_hant: "照常可以連線。要更新或刪除，請先加入權杖。",
+    }
+    AskToDeleteToken {
+        en: "Delete the Cloudflare Token?",
+        zh_hant: "要刪除 Cloudflare 權杖嗎？",
+    }
+    WhatDeletingTokenDoes {
+        en: "The relay keeps working. To update or delete it, you'll need to add a token again.",
+        zh_hant: "中繼照常可以連線。之後要更新或刪除中繼，要再加入權杖。",
+    }
+    TokenNotDeleted {
+        en: "Couldn't Delete the Token from This Computer",
+        zh_hant: "無法從這台電腦刪除權杖",
+    }
+    TokenExpiresIn {
+        en: "Your Cloudflare Token Expires in {count} Days",
+        zh_hant: "你的 Cloudflare 權杖 {count} 天後到期",
+    }
+    TokenExpiresTomorrow {
+        en: "Your Cloudflare Token Expires Tomorrow",
+        zh_hant: "你的 Cloudflare 權杖明天到期",
+    }
+    TokenExpiresToday {
+        en: "Your Cloudflare Token Expires Today",
+        zh_hant: "你的 Cloudflare 權杖今天到期",
+    }
+    TokenHasExpired {
+        en: "Your Cloudflare Token Has Expired",
+        zh_hant: "你的 Cloudflare 權杖已經過期",
+    }
+    TokenNoLongerWorks {
+        en: "Your Cloudflare Token No Longer Works",
+        zh_hant: "你的 Cloudflare 權杖已經失效",
+    }
+    RenewTokenNext {
+        en: "Create a new one to keep updating the relay. Connections aren't affected.",
+        zh_hant: "建立新的權杖，才能繼續更新中繼。連線不受影響。",
+    }
+    RenewDeadTokenNext {
+        en: "Create a new one to keep updating the relay.",
+        zh_hant: "建立新的權杖，才能繼續更新中繼。",
+    }
+    TokenIsExpiring {
+        en: "Your Cloudflare Token Is Expiring",
+        zh_hant: "你的 Cloudflare 權杖快到期了",
+    }
+    ItExpiresIn {
+        en: "It expires in {count} days.",
+        zh_hant: "{count} 天後到期。",
+    }
+    ItExpiresTomorrow {
+        en: "It expires tomorrow.",
+        zh_hant: "明天到期。",
+    }
+    ItExpiresToday {
+        en: "It expires today.",
+        zh_hant: "今天到期。",
+    }
+    RenewTokenInPurrdr {
+        en: "Create a new one in Purrdr to keep updating the relay.",
+        zh_hant: "到 Purrdr 建立新的權杖，才能繼續更新中繼。",
+    }
+    UpdateRelayEllipsis {
+        en: "Update Relay…",
+        zh_hant: "更新中繼…",
+    }
+    AskToUpdateRelay {
+        en: "Update the Relay to {version}?",
+        zh_hant: "要把中繼更新到 {version} 嗎？",
+    }
+    RelayUpdateDrops {
+        en: "{names} is connected through the relay. It drops for a few seconds, then reconnects by itself. Hosts connected over HTTPS or SSH aren't affected.",
+        zh_hant: "{names} 現在經中繼連線，更新時會中斷幾秒，之後自動重新連線。用 HTTPS 或 SSH 連線的主機不受影響。",
+    }
+    RelayUpdateDropsSeveral {
+        en: "{names} are connected through the relay. They drop for a few seconds, then reconnect by themselves. Hosts connected over HTTPS or SSH aren't affected.",
+        zh_hant: "{names} 現在經中繼連線，更新時會中斷幾秒，之後自動重新連線。用 HTTPS 或 SSH 連線的主機不受影響。",
+    }
+    RelayUpdateDropsNone {
+        en: "No host on this computer is using the relay right now. Other devices connected through it drop for a few seconds, then reconnect by themselves.",
+        zh_hant: "這台電腦上目前沒有主機經中繼連線。其他經中繼連線的裝置會中斷幾秒，之後自動重新連線。",
+    }
+    RelayConnectionsDrop {
+        en: "Relay connections drop for a few seconds.",
+        zh_hant: "經中繼的連線會中斷幾秒。",
+    }
+    RelayUpdatedTo {
+        en: "Relay updated to {version}.",
+        zh_hant: "中繼已更新到 {version}。",
+    }
+    ConnectedAgain {
+        en: "{names} is connected again.",
+        zh_hant: "{names} 已重新連線。",
+    }
+    ConnectedAgainSeveral {
+        en: "{names} are connected again.",
+        zh_hant: "{names} 已重新連線。",
+    }
+    RelayNotUpdated {
+        en: "The Relay Wasn't Updated",
+        zh_hant: "沒有更新中繼",
+    }
+    RelayNotUpdatedNext {
+        en: "It's still {version}, and you can keep using it. Check your internet connection and the token, then try again.",
+        zh_hant: "還是 {version}，可以繼續使用。請檢查網路連線與權杖，再試一次。",
+    }
+    NotSureRelayUpdated {
+        en: "Not Sure the Relay Was Updated",
+        zh_hant: "不確定中繼有沒有更新",
+    }
+    NotSureRelayUpdatedNext {
+        en: "Check Again reads the current version and doesn't update again.",
+        zh_hant: "重新檢查會讀取目前的版本，不會再更新一次。",
+    }
+    RelayIsNewer {
+        en: "Your Relay Is Newer Than This Version of Purrdr",
+        zh_hant: "你的中繼比這個版本的 Purrdr 還新",
+    }
+    RelayIsNewerNext {
+        en: "Update Purrdr. Current connections aren't affected.",
+        zh_hant: "請更新 Purrdr。目前的連線不受影響。",
+    }
+    RelayNotInCloudflare {
+        en: "This Relay Is No Longer in Cloudflare",
+        zh_hant: "這個中繼已經不在 Cloudflare 上",
+    }
+    RelayNotInCloudflareNext {
+        en: "Remove it from this computer, or set up a relay again.",
+        zh_hant: "請從這台電腦移除，或重新設定中繼。",
+    }
+    Maintenance {
+        en: "Maintenance",
+        zh_hant: "維護",
+    }
+    RemoveRelayHere {
+        en: "Remove from This Computer",
+        zh_hant: "從這台電腦移除",
+    }
+    RemoveRelayHereDoes {
+        en: "The relay in Cloudflare and your other devices aren't affected.",
+        zh_hant: "Cloudflare 上的中繼與其他裝置不受影響。",
+    }
+    DeleteRelayFromCloudflare {
+        en: "Delete Relay from Cloudflare",
+        zh_hant: "從 Cloudflare 刪除中繼",
+    }
+    DeleteRelayDoes {
+        en: "Hosts and devices that use it can no longer connect through it.",
+        zh_hant: "使用它的主機與裝置都不能再經中繼連線。",
+    }
+    DeleteEllipsis {
+        en: "Delete…",
+        zh_hant: "刪除…",
+    }
+    AskToRemoveRelay {
+        en: "Remove This Relay from This Computer?",
+        zh_hant: "要從這台電腦移除這個中繼服務嗎？",
+    }
+    WhatRemovingRelayDoes {
+        en: "The token kept here is deleted. The relay in Cloudflare and your other devices aren't affected.",
+        zh_hant: "存在這裡的權杖會刪除。Cloudflare 上的中繼與你其他的裝置不受影響。",
+    }
+    AskToDeleteRelay {
+        en: "Delete This Relay from Cloudflare?",
+        zh_hant: "要從 Cloudflare 刪除這個中繼嗎？",
+    }
+    WhatDeletingRelayDoes {
+        en: "Hosts that your phone and other computers reach through this relay will stop connecting too. You can't undo this.",
+        zh_hant: "手機與其他電腦上經這個中繼連線的主機也會連不上，而且不能復原。",
+    }
+    DeleteRelay {
+        en: "Delete Relay",
+        zh_hant: "刪除中繼",
+    }
+    HostsHereThatUseRelay {
+        en: "Hosts on this computer that use it",
+        zh_hant: "這台電腦上使用它的主機",
+    }
+    CannotConnectWithoutRelay {
+        en: "Can't connect. No other connection",
+        zh_hant: "會連不上，沒有其他連線方式",
+    }
+    UsesAnotherWay {
+        en: "Uses {method} instead",
+        zh_hant: "改用 {method}",
+    }
+    RelayRemovedHere {
+        en: "The Relay Was Removed from This Computer",
+        zh_hant: "已從這台電腦移除中繼服務",
+    }
+    RelayDeletedFromCloudflare {
+        en: "The Relay Was Deleted from Cloudflare",
+        zh_hant: "已從 Cloudflare 刪除中繼",
+    }
+    RevokeTheToken {
+        en: "Revoke the token you made for Purrdr in Cloudflare so it can't be used any more.",
+        zh_hant: "請到 Cloudflare 撤銷為 Purrdr 建立的權杖，避免它被繼續使用。",
+    }
+    OpenCloudflare {
+        en: "Open Cloudflare",
+        zh_hant: "打開 Cloudflare",
+    }
+    DeletingRelay {
+        en: "Deleting the relay from Cloudflare…",
+        zh_hant: "正在從 Cloudflare 刪除中繼…",
+    }
+    RelayNotDeleted {
+        en: "Couldn't Delete the Relay from Cloudflare",
+        zh_hant: "無法從 Cloudflare 刪除中繼",
+    }
+    RelayNotDeletedNext {
+        en: "Check your internet connection and that the token still works, then try again.",
+        zh_hant: "請檢查網路連線與權杖是否仍有效，再試一次。",
+    }
+    NotSureRelayDeleted {
+        en: "Not Sure the Relay Was Deleted",
+        zh_hant: "不確定中繼有沒有刪除",
+    }
+    NotSureRelayDeletedNext {
+        en: "Check Again looks for the relay in Cloudflare and doesn't delete again.",
+        zh_hant: "重新檢查會看 Cloudflare 上還有沒有這個中繼，不會再刪一次。",
+    }
+    HostHasNoConnection {
+        en: "{name} Has No Connection Left",
+        zh_hant: "{name} 沒有連線方式了",
+    }
+    HostHasNoConnectionNext {
+        en: "It stays in your list. Add a connection to use it again.",
+        zh_hant: "主機留在清單裡，新增一種連線方式就能再用。",
+    }
+    TokenExpiring {
+        en: "Cloudflare token expiring",
+        zh_hant: "Cloudflare 權杖快到期",
+    }
+    WhenTokenExpiringIsTold {
+        en: "30 days, 7 days, and 1 day before it expires.",
+        zh_hant: "到期前 30 天、7 天與 1 天各通知一次。",
     }
 }
 

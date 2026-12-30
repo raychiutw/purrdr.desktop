@@ -220,6 +220,7 @@ fn a_computer_that_only_watches_says_why_tabs_stay(cx: &mut TestAppContext) {
     let off = |name: &str| MenuLine::Choice {
         name: name.into(),
         detail: None,
+        mark: None,
         is_checked: false,
         is_disabled: true,
     };
@@ -232,6 +233,7 @@ fn a_computer_that_only_watches_says_why_tabs_stay(cx: &mut TestAppContext) {
             MenuLine::Choice {
                 name: "Show Layout".into(),
                 detail: None,
+                mark: None,
                 is_checked: false,
                 is_disabled: false,
             },

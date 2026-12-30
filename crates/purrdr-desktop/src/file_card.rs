@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Action, FileAct, FileKind, FileStage, FileTrouble, HostFile, HostPath, LARGEST_FILE, Text,
-    Token, safe_name, told_size,
+    Token, safe_name, told_file_size,
 };
 
 use crate::controls::ButtonLook as _;
@@ -163,7 +163,7 @@ fn kind_told(kind: FileKind) -> Text {
 }
 
 fn about(kind: FileKind, known: Option<&HostFile>, words: &Words) -> String {
-    let size = known.and_then(|known| known.size).map(told_size);
+    let size = known.and_then(|known| known.size).map(told_file_size);
     let done = known.and_then(|known| match known.stage {
         FileStage::Saved => Some(Text::FileSaved),
         FileStage::Copied => Some(Text::FileCopied),
@@ -185,7 +185,7 @@ fn progress(known: &HostFile, words: &Words) -> Option<(f32, String)> {
     let told = words
         .get(Text::FileProgress)
         .replace("{percent}", &percent.to_string())
-        .replace("{size}", &told_size(known.size?));
+        .replace("{size}", &told_file_size(known.size?));
     let whole = u16::try_from(percent).ok()?;
     Some((f32::from(whole) / 100., told))
 }
@@ -212,7 +212,7 @@ fn trouble(known: &HostFile, words: &Words) -> Option<String> {
         FileTrouble::TooLarge => LARGEST_FILE,
         _ => known.size.unwrap_or_default(),
     };
-    Some(words.get(text).replace("{size}", &told_size(size)))
+    Some(words.get(text).replace("{size}", &told_file_size(size)))
 }
 
 fn bar(share: f32, cx: &App) -> Div {
@@ -354,7 +354,7 @@ fn menu(file: &HostPath, words: &Words, cx: &App) -> Menu {
             Some(words.get(Text::NotATextFile).to_owned())
         }
         Some(known) if known.is_too_large_to_copy() => {
-            let size = told_size(known.size.unwrap_or_default());
+            let size = told_file_size(known.size.unwrap_or_default());
             Some(words.get(Text::TooLargeToCopy).replace("{size}", &size))
         }
         _ if !may_be_text(file.kind()) => Some(words.get(Text::NotATextFile).to_owned()),
@@ -394,7 +394,7 @@ fn ask_then(file: &HostPath, wanted: FileAct, window: &mut Window, cx: &mut App)
     if known.is_none_or(HostFile::is_being_looked_up) {
         return;
     }
-    let size = known.and_then(|known| known.size).map(told_size);
+    let size = known.and_then(|known| known.size).map(told_file_size);
     let uses_quota = known.is_some_and(HostFile::asks_before_reading)
         && !matches!(wanted, FileAct::Cancel | FileAct::CopyText);
     let quota = words.get(Text::UsesQuotaOverRelay);

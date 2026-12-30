@@ -17,6 +17,7 @@ use crate::editing::has_moved;
 use crate::runner::{Held, Hold};
 use crate::secrets::Asking;
 use crate::services::{Event, Reach, Reporter};
+use crate::tailscale::SigningIn;
 use crate::watch::{Finishing, WayIn};
 use crate::{
     ConnectionKind, ConnectionMethod, HostId, HostServiceId, HostTrouble, Language, SshTrouble,
@@ -373,6 +374,19 @@ impl ConnectionTest {
                 Text::TailscaleSignInNeeded,
                 vec![say(Text::TailscaleSignInNeededNext)],
             ),
+            SshTrouble::TailscaleSignInTimedOut => (
+                part,
+                Text::TailscaleSignInNotFinished,
+                vec![say(Text::TailscaleSignInNotFinishedNext)],
+            ),
+            SshTrouble::TailscaleOffline => (
+                LinkPart::Network,
+                Text::CannotReachOverTailscale,
+                vec![
+                    say(Text::CheckTailscaleIsOn),
+                    run(Text::RunToCheckTailscale, TAILSCALE_STATUS),
+                ],
+            ),
             SshTrouble::TailscaleNotAllowed => (
                 part,
                 Text::TailscaleNotAllowed,
@@ -572,8 +586,9 @@ impl Testing {
 impl Reach {
     pub async fn test(self, to_test: ToTest, finishing: Finishing, reporter: Reporter) {
         let number = to_test.number;
+        let signing_in = self.signing_in.clone();
         let testing = self.test_parts(to_test, finishing, &reporter);
-        let result = in_time(LONGEST_TEST, testing).await;
+        let result = in_time(LONGEST_TEST, testing, &signing_in).await;
         reporter.report(Event::Tested(number, TestNews::Over(result)));
     }
 
@@ -616,7 +631,7 @@ impl Reach {
             LONGEST_CONNECT
         };
         let connecting = async { way.connect(&mut credentials).await.map_err(Obstacle::from) };
-        let connection = in_time(longest, connecting).await?;
+        let connection = in_time(longest, connecting, &way.reach.signing_in).await?;
         let answered = connection.host_id().map(HostServiceId::new);
         let result = if is_another_host(way.service.as_ref(), answered.as_ref()) {
             Err(HostTrouble::IdentityChanged.into())
@@ -632,8 +647,9 @@ impl Reach {
 async fn in_time<T>(
     longest: Duration,
     work: impl Future<Output = Result<T, Obstacle>>,
+    signing_in: &SigningIn,
 ) -> Result<T, Obstacle> {
-    let done = timeout(longest, work).await;
+    let done = signing_in.within(longest, work).await;
     done.unwrap_or(Err(Obstacle::TookTooLong))
 }
 

@@ -9,9 +9,10 @@ use support::{Screen, open_hosts_page};
 const NO_CHATS: &str = "Your chats will appear here after you add a host";
 const WELCOME: &str = "Watch Your Agents Work from Your Computer";
 
-const NO_CHAT_ITEMS: [&str; 20] = [
+const NO_CHAT_ITEMS: [&str; 22] = [
     "New Chat",
     "Copy",
+    "Show Chat Panel",
     "Reload",
     "Make Text Bigger",
     "Make Text Smaller",
@@ -19,6 +20,7 @@ const NO_CHAT_ITEMS: [&str; 20] = [
     "Next Chat",
     "Previous Chat",
     "Next Chat That Needs You",
+    "Attach Files…",
     "Open in New Window",
     "Show Terminal",
     "Show Layout",
@@ -201,6 +203,7 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
         [
             "New Chat",
             "Copy",
+            "Show Chat Panel",
             "Reload",
             "Make Text Bigger",
             "Make Text Smaller",
@@ -235,6 +238,7 @@ fn the_menu_turns_off_what_the_window_in_front_cannot_do(cx: &mut TestAppContext
             "Close Window",
             "Copy",
             "Hide Sidebar",
+            "Show Chat Panel",
             "Reload",
             "Make Text Bigger",
             "Make Text Smaller",

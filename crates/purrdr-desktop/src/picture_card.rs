@@ -6,7 +6,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Div, ObjectFit, Role, SharedString, Window, div, img};
 use purrdr_desktop_core::{
     FileTrouble, HostFile, HostPath, HostPicture, LARGEST_FILE, OutsidePicture, Text, Token,
-    told_size,
+    told_file_size,
 };
 
 use crate::controls::{ButtonLook as _, edged};
@@ -154,7 +154,7 @@ fn loading(
     let size = known.as_ref().and_then(|known| known.size);
     let mut told = words.get(Text::LoadingPicture).to_owned();
     if let Some(size) = size.filter(|_| uses_quota) {
-        told = format!("{told} · {}", told_size(size));
+        told = format!("{told} · {}", told_file_size(size));
     }
     let quota = uses_quota.then(|| words.get(Text::UsesQuotaOverRelay));
     let label = [Some(told.as_str()), quota];
@@ -195,7 +195,9 @@ pub fn told_trouble(trouble: FileTrouble, words: &Words) -> String {
         | FileTrouble::TooLargeToCopy
         | FileTrouble::NotSaved => Text::PictureNotLoaded,
     };
-    words.get(text).replace("{size}", &told_size(LARGEST_FILE))
+    words
+        .get(text)
+        .replace("{size}", &told_file_size(LARGEST_FILE))
 }
 
 fn failed(

@@ -126,7 +126,7 @@ pub(crate) fn runs(content: &[u8]) -> bool {
         .any(|start| content.starts_with(start))
 }
 
-pub fn told_size(bytes: u64) -> String {
+pub fn told_file_size(bytes: u64) -> String {
     if bytes == 1 {
         return "1 byte".to_owned();
     }

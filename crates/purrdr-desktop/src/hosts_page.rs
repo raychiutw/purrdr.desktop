@@ -10,7 +10,7 @@ use crate::controls::ButtonLook as _;
 use crate::host_status::{in_brief, method, moment_in_a_sentence, trouble_mark};
 use crate::parts::{Words, card, left_on_host, note, paragraph, set_apart, warning};
 use crate::system::habits;
-use crate::{app, host_icon, layout};
+use crate::{app, host_icon, layout, relay_rows};
 
 fn line(cx: &App) -> Div {
     div()
@@ -148,5 +148,6 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
                     window.dispatch_action(Box::new(crate::commands::AddHost), cx)
                 }),
         )
+        .child(relay_rows::services(state, words, cx))
         .children(left.map(|left| left_on_host(left, words, cx)))
 }

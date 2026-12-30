@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use purrdr_relay_client::test_support::{Incoming, Wire};
+use purrdr_relay_client::test_support::{Incoming, TrafficCounter, Wire};
 use purrdr_relay_client::{Error, ThisComputer};
 use purrdr_relay_wire::close::UNAUTHORIZED_CLOSE_CODE;
 use serde_json::Value;
@@ -90,12 +90,16 @@ impl HostHere {
         }
     }
 
-    pub(crate) fn opens(&self, token: String) -> Result<Wire<String>, Error> {
+    pub(crate) fn opens(
+        &self,
+        token: String,
+        traffic: TrafficCounter,
+    ) -> Result<Wire<String>, Error> {
         let host = self.reached()?;
         if host.is_offline() {
             return Err(Error::HostNotRunning);
         }
-        Ok(line_to(host, token))
+        Ok(line_to(host, token, traffic))
     }
 
     fn reached(&self) -> Result<FakeHost, Error> {
@@ -108,7 +112,8 @@ impl HostHere {
     }
 }
 
-pub(crate) fn line_to(host: FakeHost, token: String) -> Wire<String> {
+pub(crate) fn line_to(host: FakeHost, token: String, traffic: TrafficCounter) -> Wire<String> {
+    host.records().meters.push(traffic);
     let (to_app, incoming) = mpsc::channel(QUEUE);
     let (outgoing, from_app) = mpsc::channel(QUEUE);
     let beat_at = Instant::now() + HEARTBEAT;

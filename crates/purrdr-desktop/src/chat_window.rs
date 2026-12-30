@@ -15,9 +15,11 @@ use crate::commands::window_name;
 use crate::controls::ButtonLook as _;
 use crate::conversation_view::ConversationView;
 use crate::main_window::switch;
+use crate::page_view::{self, PageView};
 use crate::parts::{
     Words, chat_place, heading, labelled, note, over_the_top, takes_long, title_bar,
 };
+use crate::secret_check_view::SecretCheckView;
 use crate::system::habits;
 use crate::tab_change_view::TabChangeView;
 use crate::terminal_view::TerminalView;
@@ -30,8 +32,11 @@ pub struct ChatWindowView {
     title: String,
     conversation: Entity<ConversationView>,
     terminal: Entity<TerminalView>,
+    page: Entity<PageView>,
+    is_on_page: bool,
     in_terminal: bool,
     _tab_change: Entity<TabChangeView>,
+    _secret_check: Entity<SecretCheckView>,
 }
 
 impl ChatWindowView {
@@ -45,8 +50,11 @@ impl ChatWindowView {
         let conversation =
             cx.new(|cx| ConversationView::new(desktop.clone(), viewer.clone(), window, cx));
         let terminal = cx.new(|cx| TerminalView::new(desktop.clone(), viewer.clone(), window, cx));
+        let page = cx.new(|cx| PageView::new(desktop.clone(), viewer.clone(), window, cx));
         let tab_change =
             cx.new(|cx| TabChangeView::new(desktop.clone(), viewer.clone(), window, cx));
+        let secret_check =
+            cx.new(|cx| SecretCheckView::new(desktop.clone(), viewer.clone(), window, cx));
         cx.observe_in(&desktop, window, |this, _, window, cx| {
             this.changed(window, cx);
         })
@@ -79,8 +87,11 @@ impl ChatWindowView {
             title: String::new(),
             conversation,
             terminal,
+            page,
+            is_on_page: false,
             in_terminal: false,
             _tab_change: tab_change,
+            _secret_check: secret_check,
         };
         this.changed(window, cx);
         cx.defer_in(window, |this, window, cx| {
@@ -110,6 +121,7 @@ impl ChatWindowView {
         };
         let title = window_name(state, known);
         let in_terminal = shown(state, &self.chat) == Shown::Terminal;
+        let is_on_page = shown(state, &self.chat) == Shown::Page;
         if title != self.title {
             window.set_window_title(&title);
             self.title = title;
@@ -126,6 +138,14 @@ impl ChatWindowView {
                     .update(cx, |shown, cx| shown.focus(window, cx));
             }
         }
+        if std::mem::replace(&mut self.is_on_page, is_on_page) != is_on_page {
+            if is_on_page {
+                self.page.update(cx, |page, cx| page.focus(window, cx));
+            } else if self.page.read(cx).has_keyboard(window, cx) && !in_terminal {
+                self.conversation
+                    .update(cx, |shown, cx| shown.focus(window, cx));
+            }
+        }
         cx.notify();
     }
 }
@@ -133,6 +153,7 @@ impl ChatWindowView {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Shown {
     Conversation,
+    Page,
     Terminal,
     Waiting,
     Ended(WindowEnd),
@@ -146,9 +167,10 @@ fn shown(state: &State, chat: &ChatKey) -> Shown {
     if state.chat_in(&viewer).is_none() {
         return Shown::Waiting;
     }
-    match state.view(&viewer).and_then(|view| view.terminal) {
-        Some(_) => Shown::Terminal,
-        None => Shown::Conversation,
+    match state.view(&viewer) {
+        Some(view) if view.terminal.is_some() => Shown::Terminal,
+        Some(view) if view.page().is_some() => Shown::Page,
+        _ => Shown::Conversation,
     }
 }
 
@@ -168,6 +190,7 @@ impl Render for ChatWindowView {
         }
         let content = match (shown, state.window(&self.chat)) {
             (Shown::Conversation, _) => self.conversation.clone().into_any_element(),
+            (Shown::Page, _) => self.page.clone().into_any_element(),
             (Shown::Terminal, _) => self.terminal.clone().into_any_element(),
             (Shown::Ended(end), Some(window)) => centered(ended(end, window, &words, cx)),
             (Shown::Waiting, _) => {
@@ -176,7 +199,7 @@ impl Render for ChatWindowView {
             }
             (Shown::Ended(_), None) => centered(page()),
         };
-        let has_chat = matches!(shown, Shown::Conversation | Shown::Terminal);
+        let has_chat = matches!(shown, Shown::Conversation | Shown::Page | Shown::Terminal);
         let title = has_chat.then(|| self.title(&state, &words, cx)).flatten();
         div()
             .relative()
@@ -194,10 +217,16 @@ impl Render for ChatWindowView {
 impl ChatWindowView {
     fn title(&self, state: &State, words: &Words, cx: &App) -> Option<Div> {
         let chat = state.chat_in(&self.viewer)?;
-        let name = SharedString::from(self.title.clone());
+        let view = state.view(&self.viewer)?;
+        let page = view.page().filter(|_| self.is_on_page);
         let place = [Some(chat.workspace.as_str()), chat.agent.as_deref()];
         let place = place.into_iter().flatten().filter(|part| !part.is_empty());
-        let place = SharedString::from(place.collect::<Vec<_>>().join(" · "));
+        let place = place.collect::<Vec<_>>().join(" · ");
+        let (name, place) = match page {
+            Some(page) => page_view::title(page, words),
+            None => (self.title.clone(), place),
+        };
+        let (name, place) = (SharedString::from(name), SharedString::from(place));
         let needs_you = chat.status == ChatStatus::NeedsYou;
         let title = h_flex()
             .flex_1()
@@ -205,6 +234,7 @@ impl ChatWindowView {
             .gap(layout::GAP)
             .pl(layout::GAP)
             .pr(layout::WIDE_GAP)
+            .children(page.map(|_| page_view::back(&self.viewer, words, cx)))
             .child(
                 v_flex()
                     .flex_1()
@@ -222,13 +252,14 @@ impl ChatWindowView {
                         cx,
                     )),
             )
-            .child(switch(
-                self.viewer.clone(),
-                self.in_terminal,
-                needs_you,
-                words,
-                cx,
-            ));
+            .children(match page {
+                Some(page) => page_view::action(view, page, chat, words, cx),
+                None => {
+                    let viewer = self.viewer.clone();
+                    let switch = switch(viewer, self.in_terminal, needs_you, words, cx);
+                    Some(switch.into_any_element())
+                }
+            });
         Some(title)
     }
 }

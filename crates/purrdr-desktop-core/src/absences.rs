@@ -7,8 +7,8 @@ use crate::HostId;
 use crate::runner::{Hold, Work};
 use crate::services::{Clock, Event, Reporter};
 
-const MINUTE: Duration = Duration::from_secs(60);
-const TOO_LONG: u32 = 15;
+pub(crate) const MINUTE: Duration = Duration::from_secs(60);
+pub(crate) const TOO_LONG: u32 = 15;
 const SETTLING: Duration = Duration::from_secs(5);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -140,7 +140,7 @@ impl ToCount {
     }
 }
 
-async fn awake_for(times: u32, step: Duration, clock: &Clock) {
+pub(crate) async fn awake_for(times: u32, step: Duration, clock: &Clock) {
     let mut counted = 0;
     while counted < times {
         let start = clock();

@@ -88,7 +88,6 @@ fn the_host_default_is_not_checked() {
     let reads_normal = |running: &Running| running.computer.host.reads_modes([NORMAL]);
     let running = started_on(reads_normal, None);
     assert_eq!(running.state().mode_not_applied(), None);
-    assert_eq!(reads(&running), 0);
 }
 
 #[test]

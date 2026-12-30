@@ -1,26 +1,37 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
-use gpui_kit::component::input::{Enter, InputEvent, Textarea, TextareaState};
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, IconName, h_flex, v_flex};
+use gpui_kit::component::input::{
+    Enter, Escape, InputEvent, MoveDown, MoveUp, TextDecoration, Textarea, TextareaState,
+};
+use gpui_kit::component::{ActiveTheme as _, Disableable as _, IconName, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Entity, EntityInputHandler as _, Focusable as _, KeyContext, Role,
-    SharedString, Window, div,
+    AnyElement, App, Context, Entity, EntityInputHandler as _, Focusable as _, HighlightStyle,
+    KeyContext, Role, ScrollHandle, SharedString, Window, div,
 };
 use purrdr_desktop_core::{
-    Action, Blocked, ChatKey, ChatStatus, Desktop, ForceQuit, StopTold, Stopping, Text, Token,
-    Typed, Viewer,
+    Action, Blocked, CannotQueue, Caret, ChatKey, ChatStatus, Columns, Composer as Writing,
+    Desktop, ForceQuit, SlashAct, SlashMenu, State, StopTold, Stopping, Text, Token, Typed, Viewer,
 };
 
+use crate::agent_settings_view::{agent_settings_bar, agent_settings_note};
+use crate::agents_view::{Ticks, at_work, told_without_the_panel};
+use crate::attachments_view::{
+    ask_about_quota, attach_button, attached, cannot_wait, keep_pictures, paste, upload_note,
+    what_went_wrong,
+};
 use crate::force_quit_view::force_quit;
 use crate::keys::{KeepComposing, NewLine, NextField, PreviousField};
 use crate::parts::{Words, labelled};
+use crate::quote_view::{quote, suggestion};
+use crate::slash_menu_view::{runs_on_host, slash_menu};
 use crate::system::habits;
 use crate::{app, layout, note_view, platform_ime, theme};
 
 const MOST_LINES: usize = 8;
-const MOST_LINES_BESIDE_A_REQUEST: usize = 3;
+const MOST_LINES_BESIDE_A_REQUEST: usize = 1;
 
 pub struct Composer {
     desktop: Entity<Desktop>,
@@ -28,9 +39,15 @@ pub struct Composer {
     input: Entity<TextareaState>,
     chat: Option<ChatKey>,
     draft: Arc<str>,
+    caret: Caret,
+    was_in_front: bool,
+    commands: ScrollHandle,
+    shows_all_attached: bool,
+    asked_about_quota: bool,
     name: SharedString,
     most_lines: usize,
     whole_note: Option<String>,
+    ticks: Ticks,
 }
 
 impl Composer {
@@ -46,19 +63,24 @@ impl Composer {
                 .submit_on_enter(true)
         });
         let focus = input.focus_handle(cx);
-        cx.on_blur(&focus, window, |_, window, cx| {
+        cx.on_blur(&focus, window, |this, window, cx| {
             if window.is_window_active() {
                 platform_ime::cancel_composition(window, cx);
             }
+            this.typed(this.input.clone(), window, cx);
+        })
+        .detach();
+        cx.on_focus(&focus, window, |this, window, cx| {
+            this.typed(this.input.clone(), window, cx);
         })
         .detach();
         cx.subscribe(&input, |this, _, event, cx| {
             if let InputEvent::PressEnter { shift: false, .. } = event {
-                this.send(cx);
+                this.enter(cx);
             }
         })
         .detach();
-        cx.observe(&input, Self::typed).detach();
+        cx.observe_in(&input, window, Self::typed).detach();
         cx.observe_in(&desktop, window, Self::changed).detach();
         cx.observe_window_bounds(window, |this, window, cx| this.leave_room(window, cx))
             .detach();
@@ -68,9 +90,15 @@ impl Composer {
             input,
             chat: None,
             draft: Arc::default(),
+            caret: Caret::At(0),
+            was_in_front: false,
+            commands: ScrollHandle::new(),
+            shows_all_attached: false,
+            asked_about_quota: false,
             name: SharedString::default(),
             most_lines: MOST_LINES,
             whole_note: None,
+            ticks: Ticks::new(Duration::from_secs(1)),
         };
         this.changed(desktop, window, cx);
         this
@@ -84,13 +112,32 @@ impl Composer {
         self.input.clone()
     }
 
-    fn typed(&mut self, input: Entity<TextareaState>, cx: &mut Context<Self>) {
-        let typed = input.read(cx).value();
-        if *typed != *self.draft
+    fn writing<'a>(&self, state: &'a State) -> Option<&'a Writing> {
+        state.view(&self.viewer).map(|view| &view.composer)
+    }
+
+    fn typed(&mut self, input: Entity<TextareaState>, window: &mut Window, cx: &mut Context<Self>) {
+        let is_focused = input.focus_handle(cx).is_focused(window);
+        let input = input.read(cx);
+        let typed = input.value();
+        let selected = input.selected_range();
+        let caret = if input.is_composing() {
+            Caret::Composing
+        } else if is_focused && selected.is_empty() {
+            Caret::At(selected.start)
+        } else {
+            Caret::Hidden
+        };
+        let is_in_front = self.desktop.read(cx).state().viewer_in_front() == self.viewer;
+        let comes_to_front = !std::mem::replace(&mut self.was_in_front, is_in_front) && is_in_front;
+        let is_moved = is_in_front && caret != self.caret || comes_to_front;
+        if (*typed != *self.draft || is_moved)
             && let Some(chat) = self.chat.clone()
         {
             self.draft = typed.as_ref().into();
-            app::apply(Action::Write(chat, Typed::new(typed.to_string())), cx);
+            self.caret = caret;
+            let typed = Typed::new(typed.to_string());
+            app::apply(Action::WriteAt(chat, typed, caret), cx);
         }
         cx.notify();
     }
@@ -102,9 +149,15 @@ impl Composer {
         };
         let shown = state.chat_in(&self.viewer);
         let agent = shown.and_then(|chat| chat.agent.as_deref());
-        let name = Words(state.language).about(Text::MessageTo, agent.unwrap_or("Agent"));
+        let words = Words(state.language);
+        let name = match view.composer.blocked {
+            Some(Blocked::ReadOnly) => words.get(Text::OnlyWatches).to_owned(),
+            _ => words.about(Text::MessageTo, agent.unwrap_or("Agent")),
+        };
         let chat = shown.map(|chat| chat.key.clone());
         let draft = view.composer.draft.clone();
+        let caret = view.composer.caret;
+        let is_timed = view.working_since.is_some();
         let is_other_chat = chat != self.chat;
         if *name != *self.name {
             self.name = name.into();
@@ -121,12 +174,47 @@ impl Composer {
                     input.unmark_text(window, cx);
                 }
                 input.set_value(SharedString::from(draft), window, cx);
-                let end = input.value().len();
+                let end = caret.unwrap_or(input.value().len());
                 input.set_selected_range(end..end, cx);
             });
         }
+        let has_attached = self
+            .writing(desktop.read(cx).state())
+            .is_some_and(|writing| !writing.attaching.items.is_empty());
+        if is_other_chat || !has_attached {
+            self.shows_all_attached = false;
+        }
+        keep_pictures(&desktop, cx);
+        self.ask_about_quota(&desktop, window, cx);
+        self.color(&desktop, cx);
+        let menu = self.writing(desktop.read(cx).state());
+        let menu = menu.and_then(|writing| writing.slash_menu.as_ref());
+        if let Some(place) = menu.and_then(SlashMenu::place) {
+            self.commands.scroll_to_item(place);
+        }
         self.leave_room(window, cx);
+        let front = self.desktop.read(cx).state().viewer_in_front();
+        if (front == self.viewer) != self.was_in_front {
+            self.typed(self.input.clone(), window, cx);
+        }
+        self.ticks.follow(is_timed, cx);
         cx.notify();
+    }
+
+    fn ask_about_quota(
+        &mut self,
+        desktop: &Entity<Desktop>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let state = desktop.read(cx).state();
+        let quota = state.view(&self.viewer);
+        let quota = quota.and_then(|view| view.quota_to_use.clone());
+        let words = Words(state.language);
+        let was_asked = std::mem::replace(&mut self.asked_about_quota, quota.is_some());
+        if let (Some(quota), Some(chat), false) = (quota, self.chat.clone(), was_asked) {
+            ask_about_quota(&quota, self.viewer.clone(), chat, &words, window, cx);
+        }
     }
 
     fn leave_room(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -141,6 +229,58 @@ impl Composer {
         if std::mem::replace(&mut self.most_lines, most) != most {
             self.input
                 .update(cx, |input, cx| input.set_auto_grow(1, most, cx));
+        }
+    }
+
+    fn color(&mut self, desktop: &Entity<Desktop>, cx: &mut Context<Self>) {
+        let composer = self.writing(desktop.read(cx).state());
+        let color = HighlightStyle::color(theme::color(Token::AccentText, cx));
+        let named = composer
+            .into_iter()
+            .flat_map(|composer| composer.commands.clone());
+        let named = named
+            .map(|range| TextDecoration::new(range, color))
+            .collect();
+        self.input
+            .update(cx, |input, cx| input.set_decorations(named, cx));
+    }
+
+    fn has_menu(&self, cx: &App) -> bool {
+        let writing = self.writing(self.desktop.read(cx).state());
+        writing.is_some_and(|writing| writing.slash_menu.is_some())
+    }
+
+    fn has_choices(&self, cx: &App) -> bool {
+        let menu = self.writing(self.desktop.read(cx).state());
+        let menu = menu.and_then(|writing| writing.slash_menu.as_ref());
+        menu.is_some_and(|menu| menu.highlighted().is_some())
+    }
+
+    fn act_on_menu(&self, act: SlashAct, cx: &mut Context<Self>) {
+        if self.has_menu(cx)
+            && let Some(chat) = self.chat.clone()
+        {
+            app::apply(Action::OnSlashMenu(chat, act), cx);
+        }
+    }
+
+    fn has_suggestion(&self, cx: &App) -> bool {
+        let writing = self.writing(self.desktop.read(cx).state());
+        writing.is_some_and(|writing| writing.suggestion.is_some())
+    }
+
+    fn take_suggestion(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(chat) = self.chat.clone() {
+            app::apply(Action::TakeSuggestion(chat), cx);
+        }
+        self.focus(window, cx);
+    }
+
+    fn enter(&mut self, cx: &mut Context<Self>) {
+        if self.has_choices(cx) && !self.input.read(cx).is_composing() {
+            self.act_on_menu(SlashAct::Choose, cx);
+        } else {
+            self.send(cx);
         }
     }
 
@@ -161,9 +301,26 @@ impl Composer {
         });
     }
 
+    fn argument_hint(&self, cx: &App) -> Option<AnyElement> {
+        let composer = self.writing(self.desktop.read(cx).state())?;
+        let hint = composer.argument_hint.clone()?;
+        let input = self.input.read(cx);
+        let (caret, line) = input.cursor_layout()?;
+        let field = input.input_bounds().origin;
+        let hint = labelled("argument-hint", Role::Label, hint.clone().into())
+            .absolute()
+            .left(caret.origin.x - field.x + layout::TIGHT_GAP + layout::BARELY)
+            .top(caret.origin.y - field.y)
+            .line_height(line)
+            .text_color(cx.theme().muted_foreground)
+            .child(hint);
+        Some(hint.into_any_element())
+    }
+
     fn at_the_moment(&self, words: &Words, cx: &App) -> Option<AnyElement> {
         let state = self.desktop.read(cx).state();
-        let composer = &state.view(&self.viewer)?.composer;
+        let view = state.view(&self.viewer)?;
+        let composer = &view.composer;
         let is_working = state
             .chat_in(&self.viewer)
             .is_some_and(|chat| chat.status == ChatStatus::Working);
@@ -185,7 +342,9 @@ impl Composer {
             .min_w_0()
             .flex_wrap()
             .gap(layout::GAP)
-            .when(is_working, |line| line.child(at_work(words, cx)))
+            .when(is_working, |line| {
+                line.child(at_work(&view.background, view.working_since, words, cx))
+            })
             .children(stopping.map(|text| {
                 labelled("stopping", Role::Status, text.clone().into())
                     .min_w_0()
@@ -209,8 +368,9 @@ impl Composer {
         let has_room =
             view.request.is_none() && window.viewport_size().height >= layout::SHORT_WINDOW;
         let is_whole = has_room || self.whole_note.as_deref() == Some(&*note.text);
+        let may_discuss = !view.composer.attaching.is_uploading;
         Some(match is_whole {
-            true => note_view::whole(note, &chat.key, words, cx),
+            true => note_view::whole(note, &chat.key, may_discuss, words, cx),
             false => note_view::short(note, words, cx),
         })
     }
@@ -261,12 +421,32 @@ impl Render for Composer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.desktop.read(cx).state();
         let words = Words(state.language);
-        let blocked = state
-            .view(&self.viewer)
-            .and_then(|view| view.composer.blocked);
+        let Some(writing) = self.writing(state) else {
+            return v_flex();
+        };
+        let blocked = writing.blocked;
+        let is_for_host = writing.runs_on_host;
         let input = self.input.read(cx);
         let (is_empty, is_composing) = (input.value().is_empty(), input.is_composing());
-        let is_ready = blocked.is_none() && !is_composing && !input.value().trim().is_empty();
+        let viewer = &self.viewer;
+        let attaching = &writing.attaching;
+        let has_something = !input.value().trim().is_empty() || !attaching.items.is_empty();
+        let is_uploading = attaching.is_uploading;
+        let has_failed = attaching.trouble.is_some();
+        let is_busy = is_uploading || attaching.is_reading;
+        let has_attached = !attaching.items.is_empty();
+        let cannot_queue = match writing.cannot_queue {
+            Some(CannotQueue::HasAttachments) => has_attached,
+            Some(CannotQueue::LineIsFull) => true,
+            None => false,
+        };
+        let is_held = is_composing || is_busy || has_failed || cannot_queue;
+        let is_ready = writing.can_write() && has_something && !is_held;
+        let can_write = writing.can_write();
+        let room = input.input_bounds().size.width;
+        let can_paste = writing.can_attach();
+        let chat = self.chat.clone();
+        let pasted_name = words.get(Text::PastedImage);
         let mut context = KeyContext::default();
         context.add("Composer");
         if is_empty {
@@ -275,44 +455,133 @@ impl Render for Composer {
         if is_composing {
             context.add("composing");
         }
-        let field = h_flex()
+        let width = window.viewport_size().width.as_f32();
+        let is_narrow = Columns::for_width(width) == Columns::One;
+        let controls = h_flex()
             .w_full()
-            .items_end()
-            .gap(layout::GAP)
-            .pl(layout::GAP)
-            .pr(layout::COMPOSER_INSET)
-            .py(layout::COMPOSER_INSET)
+            .min_w_0()
+            .gap(layout::TIGHT_GAP)
+            .child(attach_button(state, viewer, &words, cx))
+            .children(agent_settings_bar(state, viewer, is_narrow, &words, cx))
+            .child(div().flex_1())
+            .child(
+                h_flex()
+                    .flex_none()
+                    .gap(layout::GAP)
+                    .children(self.stop_button(&words, cx))
+                    .child(self.send_button(is_ready, &words, cx)),
+            );
+        let field = v_flex()
+            .w_full()
+            .gap(layout::TIGHT_GAP)
+            .p(layout::COMPOSER_INSET)
             .rounded(habits(cx).composer_radius)
             .border_1()
             .border_color(cx.theme().border)
             .bg(cx.theme().background)
+            .children(attached(
+                state,
+                viewer,
+                room,
+                self.shows_all_attached,
+                cx.listener(|this, _, _, cx| {
+                    this.shows_all_attached = true;
+                    cx.notify();
+                }),
+                &words,
+                cx,
+            ))
+            .children(quote(state, viewer, &words, cx))
             .child(
-                div().flex_1().min_w_0().child(
-                    Textarea::new(&self.input)
-                        .appearance(false)
-                        .bordered(false)
-                        .readonly(blocked.is_some())
-                        .aria_label(self.name.clone()),
-                ),
+                div()
+                    .relative()
+                    .w_full()
+                    .px(layout::TIGHT_GAP)
+                    .when(is_for_host, |field| {
+                        field.font_family(cx.theme().mono_font_family.clone())
+                    })
+                    .children(self.argument_hint(cx))
+                    .child(
+                        Textarea::new(&self.input)
+                            .appearance(false)
+                            .bordered(false)
+                            .readonly(!can_write || is_uploading)
+                            .on_paste(move |item, _, cx| {
+                                can_paste && paste(item, chat.as_ref(), pasted_name, cx)
+                            })
+                            .aria_label(self.name.clone()),
+                    ),
             )
-            .children(self.stop_button(&words, cx))
-            .child(self.send_button(is_ready, &words, cx));
+            .child(controls);
         v_flex()
             .key_context(context)
             .on_action(cx.listener(Self::new_line))
             .on_action(|_: &KeepComposing, _, _| {})
             .on_action(|_: &Enter, _, _| {})
-            .on_action(|_: &NextField, window, cx| window.focus_next(cx))
+            .on_action(cx.listener(|this, _: &NextField, window, cx| {
+                if this.has_choices(cx) {
+                    this.act_on_menu(SlashAct::Choose, cx);
+                } else if this.has_suggestion(cx) && !this.input.read(cx).is_composing() {
+                    this.take_suggestion(window, cx);
+                } else {
+                    window.focus_next(cx);
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &MoveUp, _, cx| {
+                if this.has_choices(cx) {
+                    cx.stop_propagation();
+                    this.act_on_menu(SlashAct::Up, cx);
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &MoveDown, _, cx| {
+                if this.has_choices(cx) {
+                    cx.stop_propagation();
+                    this.act_on_menu(SlashAct::Down, cx);
+                }
+            }))
+            .capture_action(cx.listener(|this, _: &Escape, _, cx| {
+                if this.has_menu(cx) {
+                    cx.stop_propagation();
+                    this.act_on_menu(SlashAct::Close, cx);
+                }
+            }))
             .on_action(|_: &PreviousField, window, cx| window.focus_prev(cx))
             .w_full()
             .gap(layout::GAP)
+            .children(told_without_the_panel(
+                state,
+                &self.viewer,
+                &words,
+                window,
+                cx,
+            ))
             .children(self.at_the_moment(&words, cx))
             .children(force_quit(state, &self.viewer, &words, cx))
             .children(self.note(&words, window, cx))
-            .child(field)
+            .children(runs_on_host(state, viewer, &words, cx))
+            .children(what_went_wrong(state, viewer, &words, cx))
+            .children(suggestion(
+                writing.suggestion.as_deref(),
+                cx.listener(|this, _, window, cx| this.take_suggestion(window, cx)),
+                &words,
+                cx,
+            ))
+            .child(div().relative().w_full().child(field).children(slash_menu(
+                state,
+                viewer,
+                &words,
+                &self.commands,
+                cx,
+            )))
+            .children(agent_settings_note(state, viewer, &words, cx))
+            .children(upload_note(state, viewer, &words, cx))
+            .children(cannot_wait(state, viewer, &words, cx))
             .children(blocked.map(|blocked| {
-                let text = words.get(why(blocked));
-                labelled("composer-note", Role::Status, text.into())
+                let host = state.chat_in(viewer).map(|chat| chat.key.host());
+                let host = host.and_then(|id| state.hosts.iter().find(|host| host.id == *id));
+                let text = words.about(why(blocked), host.map_or("", |host| &host.name));
+                let text = SharedString::from(text);
+                labelled("composer-note", Role::Status, text.clone())
                     .w_full()
                     .text_center()
                     .text_size(layout::SMALL_TEXT)
@@ -322,7 +591,7 @@ impl Render for Composer {
     }
 }
 
-fn round(id: &'static str, fill: Token, ink: Token, cx: &App) -> Button {
+pub fn round(id: &'static str, fill: Token, ink: Token, cx: &App) -> Button {
     let fill = theme::color(fill, cx);
     Button::new(id)
         .custom(
@@ -336,29 +605,16 @@ fn round(id: &'static str, fill: Token, ink: Token, cx: &App) -> Button {
         .size(layout::COMPOSER_BUTTON)
         .p_0()
         .rounded(layout::COMPOSER_BUTTON)
-        .mb(layout::COMPOSER_BUTTON_LIFT)
         .bg(fill)
-}
-
-fn at_work(words: &Words, cx: &App) -> impl IntoElement + use<> {
-    let text = words.get(Text::Working);
-    labelled("at-work", Role::Status, text.into())
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(layout::GAP)
-        .text_color(theme::color(Token::StatusWorking, cx))
-        .child(Icon::new(IconName::LoaderCircle).size(layout::BADGE_ICON))
-        .child(text)
 }
 
 fn why(blocked: Blocked) -> Text {
     match blocked {
         Blocked::ChatClosed => Text::ChatClosed,
-        Blocked::ReadOnly => Text::WatchingCannotSend,
+        Blocked::ReadOnly => Text::PairAgainToSend,
         Blocked::HostTooOld => Text::UpdateToSend,
         Blocked::Herdr => Text::HerdrToSend,
-        Blocked::Offline => Text::ReconnectToSend,
+        Blocked::Offline => Text::OfflineMessagesWait,
     }
 }
 
