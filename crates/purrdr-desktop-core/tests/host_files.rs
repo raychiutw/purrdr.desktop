@@ -7,7 +7,7 @@ use purrdr_desktop_core::{
     Action, FileAct, FileKind, FileStage, FileTrouble, HostFile, HostPath, ReadyFile, safe_name,
     told_file_size,
 };
-use purrdr_desktop_testing::{Certificate, Computer, FakeHost};
+use purrdr_desktop_testing::{Certificate, Computer, FakeHost, FakeSource, Herdr};
 use support::Running;
 use tempfile::TempDir;
 
@@ -80,6 +80,16 @@ fn a_picture_is_read_once_and_kept_only_in_memory() {
     let settings = running.computer.settings_file();
     let folder = settings.parent().expect("資料夾");
     assert!(!is_inside(folder, b"a picture"));
+}
+
+#[test]
+fn files_are_read_while_herdr_is_stopped() {
+    let (mut running, host) = with_files();
+    host.has_sources([FakeSource::new("nestor", "Nestor")]);
+    host.herdr(Herdr::NotRunning);
+    running.settle();
+    act(&mut running, PICTURE, FileAct::Show);
+    assert!(matches!(stage(&running, PICTURE), FileStage::Shown(_)));
 }
 
 #[test]

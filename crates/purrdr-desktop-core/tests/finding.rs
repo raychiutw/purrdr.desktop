@@ -117,6 +117,26 @@ fn a_word_in_a_folded_step_unfolds_it() {
 }
 
 #[test]
+fn what_agents_tell_each_other_is_found_and_unfolded() {
+    let tested = ("Test Bot", "Tests passed", "All 216.");
+    let checked = ("Review Bot", "Refund check", "Partial refunds are fine.");
+    let mut running = talking(vec![
+        FakeMessage::letters("a1", "received", &[tested, checked]),
+        FakeMessage::agent("a2", "Thanks."),
+    ]);
+    let unfolded = |running: &Running| {
+        let rows = &running.state().conversation().rows;
+        matches!(&rows[0].content, RowContent::AgentLetters(letters) if letters.unfolded)
+    };
+    assert!(!unfolded(&running));
+    find(&mut running, "refund");
+    assert_eq!(at(&running), (Some(2), 2));
+    assert!(unfolded(&running));
+    let row = &finding(&running).current().expect("目前這筆").row;
+    assert_eq!(running.state().conversation().position(row), Some(0));
+}
+
+#[test]
 fn a_file_named_in_a_result_is_found() {
     let made = json!({"type": "file", "action": "modified", "path": "/work/refund.rs"});
     let mut running = talking(vec![
