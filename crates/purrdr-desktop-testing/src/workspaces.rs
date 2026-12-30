@@ -27,6 +27,48 @@ pub(crate) struct Built {
     arranged: HashMap<String, Vec<(String, [u32; 4])>>,
     says_no_layouts: bool,
     modes: VecDeque<Option<&'static str>>,
+    sessions: Vec<FakeSession>,
+    cannot_tell_what_runs: bool,
+}
+
+#[derive(Clone)]
+pub struct FakeSession {
+    id: String,
+    agent: &'static str,
+    said: Option<String>,
+    folder: String,
+    modified: String,
+}
+
+impl FakeSession {
+    pub fn new(id: &str, said: &str) -> Self {
+        Self {
+            id: id.into(),
+            agent: "claude",
+            said: (!said.is_empty()).then(|| said.into()),
+            folder: format!("{HOME}/payments"),
+            modified: "2026-12-20T08:00:00Z".into(),
+        }
+    }
+
+    pub fn of_the_agent_beside(place: usize, said: &str) -> Self {
+        Self::new(&conversation(&format!("beside-{place}")), said)
+    }
+
+    pub fn agent(mut self, agent: &'static str) -> Self {
+        self.agent = agent;
+        self
+    }
+
+    pub fn folder(mut self, folder: &str) -> Self {
+        self.folder = folder.into();
+        self
+    }
+
+    pub fn modified(mut self, at: &str) -> Self {
+        self.modified = at.into();
+        self
+    }
 }
 
 struct Beside {
@@ -34,10 +76,11 @@ struct Beside {
     agent: Option<(&'static str, &'static str)>,
 }
 
-const FEATURES: [&str; 3] = [
+const FEATURES: [&str; 4] = [
     "agent_controls",
     "agent_launch_options",
     "launch_permission_modes",
+    "sessions_list_all",
 ];
 
 impl FakeHost {
@@ -141,6 +184,14 @@ impl FakeHost {
         self.records().built.installed = Some(agents.into_iter().collect());
     }
 
+    pub fn has_sessions(&self, sessions: impl IntoIterator<Item = FakeSession>) {
+        self.records().built.sessions = sessions.into_iter().collect();
+    }
+
+    pub fn cannot_tell_what_runs(&self, it_cannot: bool) {
+        self.records().built.cannot_tell_what_runs = it_cannot;
+    }
+
     pub fn refuses_to(&self, asked: &'static str, refusal: Option<Value>) {
         let refusals = &mut self.records().built.refusals;
         refusals.retain(|(kind, _)| *kind != asked);
@@ -239,6 +290,25 @@ impl Records {
                 })
             }
             "agent.launch_options" => self.built.offered(asked["kind"].as_str()?),
+            "sessions.list" => {
+                let sessions = self.built.sessions.iter().map(|session| {
+                    let mut listed = json!({
+                        "id": session.id, "modified": session.modified,
+                        "agent_kind": session.agent, "cwd": session.folder,
+                    });
+                    if let Some(said) = &session.said {
+                        listed["summary"] = said.as_str().into();
+                    }
+                    listed
+                });
+                let mut listed = json!({
+                    "type": "sessions.list.result", "sessions": sessions.collect::<Vec<_>>(),
+                });
+                if self.built.cannot_tell_what_runs {
+                    listed["running_unknown"] = true.into();
+                }
+                listed
+            }
             "workspace.create" => {
                 let folder = asked["cwd"].as_str()?;
                 let name = folder.rsplit('/').next()?.to_owned();
@@ -375,7 +445,9 @@ impl Built {
         if !models {
             offered["models"] = json!([]);
         }
-        offered["resume"] = json!({"model": true, "effort": true});
+        if offered["resume"].is_null() {
+            offered["resume"] = json!({"model": true, "effort": true});
+        }
         if offered["effort_may_be_ignored"].is_null() {
             offered["effort_may_be_ignored"] = false.into();
         }

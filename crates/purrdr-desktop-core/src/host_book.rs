@@ -424,6 +424,20 @@ impl Hosts {
         listed.iter().chain(beside).cloned().collect()
     }
 
+    pub fn listed_in(&self, host: &HostId, pane: &relay::PaneId) -> Option<ChatKey> {
+        let mut listed = self.chats_of(host).iter();
+        let chat = listed.find(|chat| chat.id.pane() == *pane)?;
+        Some(ChatKey::of(host, chat))
+    }
+
+    pub fn agent_in(&self, host: &HostId, pane: &relay::PaneId) -> Option<ChatKey> {
+        self.listed_in(host, pane).or_else(|| {
+            let agents = self.every_agent(host);
+            let agent = agents.iter().find(|chat| chat.id.pane() == *pane)?;
+            Some(ChatKey::beside(host, agent))
+        })
+    }
+
     pub fn workspaces(&self, host: &HostId) -> Option<&[relay::Workspace]> {
         self.host(host)?.workspaces.as_deref()
     }

@@ -1094,6 +1094,7 @@ impl Desktop {
             Done::LookedForNewChat(looked) => self.new_chats.looked(looked),
             Done::FoldersListed(listed) => self.new_chats.listed(listed),
             Done::ChoicesRead(read) => self.new_chats.read_choices(read),
+            Done::SessionsRead(read) => self.new_chats.read_sessions(read),
             Done::ModeRead(read) => self.new_chats.mode_read(read),
             Done::ChatStarted(host, started) => self.new_chats.started(&host, *started),
             Done::NotDiscarded(host, tab) => self.new_chats.close_later(host, tab),
@@ -1246,7 +1247,16 @@ impl Desktop {
             NewChatAct::OnFolders(act) => self.new_chats.act_on_folders(act),
             NewChatAct::ChooseWorkspace(workspace) => self.new_chats.choose_workspace(workspace),
             NewChatAct::Write(text) => self.new_chats.write(text.into_text()),
-            NewChatAct::LookAgain => self.new_chats.look_again(),
+            NewChatAct::ShowSessions(shows) => self.new_chats.show_sessions(shows),
+            NewChatAct::OnSessions(act) => self.new_chats.act_on_sessions(act),
+            NewChatAct::LookAgain => {
+                self.new_chats.look_again();
+                let host = self.new_chats.host().cloned();
+                let host = host.filter(|host| !self.hosts.is_connected(host));
+                if let Some(work) = host.and_then(|host| self.hosts.try_again(&host)) {
+                    self.runner.start(work);
+                }
+            }
             NewChatAct::Stay => self.new_chats.stay(),
             NewChatAct::Leave => {
                 if !self.new_chats.holds_back(Leaving::ToWhereItWas) {
@@ -1305,7 +1315,9 @@ impl Desktop {
             let folders = folders.map(|(host, list)| (host, Errand::ListFolders(list)));
             let choices = self.new_chats.wants_choices();
             let choices = choices.map(|(host, read)| (host, Errand::ReadChoices(read)));
-            for (host, errand) in [look, folders, choices].into_iter().flatten() {
+            let sessions = self.new_chats.wants_sessions();
+            let sessions = sessions.map(|(host, read)| (host, Errand::ReadSessions(read)));
+            for (host, errand) in [look, folders, sessions, choices].into_iter().flatten() {
                 self.runner
                     .start(self.hosts.run(&host, connection.clone(), errand));
             }
@@ -1332,7 +1344,7 @@ impl Desktop {
                 if let Some(outbox) = self.outbox(&chat) {
                     match first {
                         Some(message) => outbox.put_in(text, Some(message)),
-                        None => outbox.write(text.to_string()),
+                        None => outbox.add_to_draft(&text),
                     }
                     self.send_next(&chat);
                 }
@@ -1843,17 +1855,8 @@ impl Desktop {
             return;
         };
         let host = tab.host();
-        let listed = self.hosts.chats_of(host).iter();
-        let mut listed = listed.filter(|chat| tab.names(chat));
-        let listed = listed.find(|chat| chat.id.pane() == *pane);
-        let listed = listed.map(|chat| ChatKey::of(host, chat));
-        let agent = || {
-            let agents = self.hosts.every_agent(host).into_iter();
-            let mut agents = agents.filter(|chat| tab.names(chat));
-            let agent = agents.find(|chat| chat.id.pane() == *pane)?;
-            Some(ChatKey::beside(host, &agent))
-        };
-        match listed.or_else(agent) {
+        let agent = self.hosts.agent_in(host, pane);
+        match agent.filter(|chat| chat.is_same_tab(&tab)) {
             Some(chat) => {
                 self.open_chat(chat);
                 self.state.in_terminal = false;

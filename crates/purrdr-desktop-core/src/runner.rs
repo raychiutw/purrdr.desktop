@@ -14,6 +14,7 @@ use crate::folder_picker::{Listed, ToList};
 use crate::launch_choices::{ChoicesRead, ToReadChoices};
 use crate::mode_check::{ModeRead, ToReadMode};
 use crate::new_chat::{Looked, Started, ToLook, ToStart};
+use crate::past_sessions::{SessionsRead, ToReadSessions};
 use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Clock, Event, Reporter};
 use crate::tab_changes::{TabChanged, ToChangeTab};
@@ -57,6 +58,7 @@ pub(crate) enum Errand {
     LookForNewChat(ToLook),
     ListFolders(ToList),
     ReadChoices(ToReadChoices),
+    ReadSessions(ToReadSessions),
     ReadMode(ToReadMode),
     StartChat(HostId, Box<ToStart>),
     Discard(HostId, NewTab),
@@ -70,6 +72,7 @@ pub(crate) enum Done {
     LookedForNewChat(Looked),
     FoldersListed(Listed),
     ChoicesRead(ChoicesRead),
+    SessionsRead(SessionsRead),
     ModeRead(ModeRead),
     ChatStarted(HostId, Box<Started>),
     NotDiscarded(HostId, NewTab),
@@ -220,6 +223,7 @@ impl Errand {
             Self::ChangeTab(change) => Done::TabChanged(change.run(&connection).await),
             Self::ListFolders(list) => Done::FoldersListed(list.run(&connection).await),
             Self::ReadChoices(read) => Done::ChoicesRead(read.run(&connection).await),
+            Self::ReadSessions(read) => Done::SessionsRead(read.run(&connection).await),
             Self::ReadMode(read) => Done::ModeRead(read.run(&connection).await),
             Self::StartChat(host, start) => {
                 Done::ChatStarted(host, Box::new(start.run(&connection).await))

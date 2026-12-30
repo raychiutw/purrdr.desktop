@@ -109,6 +109,7 @@ const SHARED_KEYS: &[&str] = &[
     "down: ChatDown in Chats",
     "down: ChatDown in Chats > Input",
     "down: FolderDown in Folders",
+    "down: SessionDown in Sessions",
     "down: PaneBelow in Layout",
     "down: KeepComposing in Composer && composing > Input",
     "end: LatestMessage",
@@ -117,6 +118,7 @@ const SHARED_KEYS: &[&str] = &[
     "end: LatestMessage in Composer && empty > Input",
     "end: KeepComposing in Composer && composing > Input",
     "enter: OpenChat in ChatList",
+    "enter: ResumeSession in Sessions",
     "enter: OpenPane in Layout",
     "enter: KeepComposing in Composer && composing > Input",
     "escape: LeaveLayout in LayoutPage",
@@ -148,6 +150,7 @@ const SHARED_KEYS: &[&str] = &[
     "up: ChatUp in Chats",
     "up: ChatUp in Chats > Input",
     "up: FolderUp in Folders",
+    "up: SessionUp in Sessions",
     "up: PaneAbove in Layout",
     "up: KeepComposing in Composer && composing > Input",
 ];

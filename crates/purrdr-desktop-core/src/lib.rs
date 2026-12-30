@@ -29,6 +29,7 @@ mod outbox;
 mod pairing_link;
 mod palette;
 mod pane_layout;
+mod past_sessions;
 mod request_card;
 mod requests;
 mod runner;
@@ -77,7 +78,7 @@ pub use message::{
 };
 pub use new_chat::{
     AgentChoice, Barrier, FolderAct, HostChoice, NewChat, NewChatAct, NewChatStage, NotStarted,
-    Runs, TabPlace, WorkspaceChoice,
+    Runs, SessionAct, TabPlace, WorkspaceChoice,
 };
 pub use new_version::{CheckFailure, NewVersion, VersionCheck};
 pub use notifications::{
@@ -92,6 +93,7 @@ pub use palette::{Color, Palette, PaletteMode, Token};
 pub use pane_layout::{
     LayoutStage, PaneCard, PanePosition, PaneRuns, PaneShare, TabLayout, TerminalTab, Toward,
 };
+pub use past_sessions::{SessionChoice, SessionPicker, SessionsStage};
 pub use request_card::{
     ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,
     LookElsewhere, Note, Problem, QuestionAsked, QuestionsAsked, RequestAct, RequestCard,

@@ -44,6 +44,7 @@ mod question;
 mod question_card;
 mod request_frame;
 mod request_view;
+mod session_view;
 mod settings_window;
 mod system;
 pub mod system_message;

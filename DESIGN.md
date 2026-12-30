@@ -6,7 +6,7 @@
 
 這份文件寫的是程式現在的樣子,還沒實作的會註明由哪一張票完成:
 
-- [新版提示、新增聊天與列表管理](docs/design/prototype/updates-and-chats/README.md):#89、#91、#173、#175、#183
+- [新版提示、新增聊天與列表管理](docs/design/prototype/updates-and-chats/README.md):#91、#173、#175、#183
 - [輸入與對話內容](docs/design/prototype/input/README.md):#99–#111、#170、#174、#181
 - [聊天面板與 Git 變更](docs/design/prototype/chat-panel/README.md):#114–#119
 - [主機管理、核准新裝置與用量](docs/design/prototype/hosts/README.md):#122–#131
@@ -301,6 +301,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 | 在終端機往上、往下看一頁 | Shift+Page Up、Shift+Page Down | 相同 | |
 | 在列表或搜尋框移動選取 | 上、下 | 相同 | |
 | 打開選取的聊天 | Return | Enter | |
+| 移動選取的 session、接續 | 上、下,Return | 相同 | 在「舊的 session」的清單;搜尋框按 Return 移到清單 |
 | 進入選取的資料夾、回上一層 | 右、左,或 Cmd-下、Cmd-上 | 右、左,或 Ctrl+下、Ctrl+上 | 選資料夾時 |
 | 移到那個方向的 Pane、打開、離開 | 方向鍵,Return 或空白鍵,Esc | 方向鍵,Enter 或空白鍵,Esc | 在版面圖 |
 | 對話往上、往下一頁 | Page Up、Page Down | 相同 | 在終端機時送到主機 |
@@ -351,6 +352,8 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 選了權限模式的聊天打開後向主機讀實際的模式,連續兩次都是別的模式才在輸入框上方寫「聊天已開始，但權限模式仍是…」;讀不到時不寫。離開那個聊天或打開它的終端機後不再出現。
 - Agent 沒有的設定不顯示。主機服務太舊時,那一列寫「主機的預設值」並說明要更新。
 - 「只有終端機」開一個沒有 Agent 的 Tab,直接打開終端機。標題是「終端機」,副標題是主機與 Workspace,沒有切換到對話的按鈕。離開後它在主機上繼續執行。
+- 上方切到「舊的 session」可以接續主機上以前的對話([原型](docs/design/prototype/updates-and-chats/OldSession.png)、[無法確認是否開著](docs/design/prototype/updates-and-chats/OldSessionOpen.png)、[其他狀態](docs/design/prototype/updates-and-chats/OldSessionStates.png))。列出最近 50 筆 Claude Code 與 Codex 的 session,可以搜尋第一句話、Agent 與資料夾;在搜尋框按 Return 移到清單,再用上、下選取,Return 接續。只提供 Agent 接續時能換的模型與推理強度,沒有權限模式。
+- 接續時在 session 原本的資料夾開新的 Workspace。送出前先確認它有沒有開著,已經開著就直接打開那個聊天,寫的訊息接在輸入框原有的內容後面、不送出。主機查不到哪些已經打開時,在清單下方提醒。
 - 第一則訊息可以換行;Cmd+Return(Windows、Linux 是 Ctrl+Enter)開始。
 
 ## 檢查更新

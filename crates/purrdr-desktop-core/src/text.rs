@@ -2875,6 +2875,110 @@ texts! {
         en: "The chat isn't on {host}, but there's a new tab in {workspace} that may be empty. You can start the chat again.",
         zh_hant: "{host} 上沒有這個聊天，但 {workspace} 多了一個 Tab，可能是空的。可以再開始一次。",
     }
+    NotStartedSessionGone {
+        en: "This session's history is no longer on {host}. Choose another one.",
+        zh_hant: "這個 session 的對話紀錄已經不在 {host} 上。請改選別的。",
+    }
+    ChatOrSession {
+        en: "What to Open",
+        zh_hant: "要開什麼",
+    }
+    ANewChat {
+        en: "New Chat",
+        zh_hant: "新的聊天",
+    }
+    OldSession {
+        en: "Old Session",
+        zh_hant: "舊的 session",
+    }
+    OldSessions {
+        en: "Old sessions",
+        zh_hant: "舊的 session",
+    }
+    SearchSessions {
+        en: "Search the listed sessions",
+        zh_hant: "在列出的 session 中搜尋",
+    }
+    OnlyRecentSessions {
+        en: "Lists only recent Claude Code and Codex sessions, up to 50.",
+        zh_hant: "只列出 Claude Code 與 Codex 最近的 session，最多 50 筆。",
+    }
+    LoadingSessions {
+        en: "Loading old sessions…",
+        zh_hant: "正在讀取舊的 session…",
+    }
+    NoSessions {
+        en: "No Old Sessions on This Host",
+        zh_hant: "這台主機上沒有舊的 session",
+    }
+    NoSessionsTold {
+        en: "Claude Code and Codex chats you close show up here.",
+        zh_hant: "關閉的 Claude Code 與 Codex 聊天會出現在這裡。",
+    }
+    NoSessionsFound {
+        en: "No Results for “{name}”",
+        zh_hant: "找不到「{name}」",
+    }
+    NoSessionsFoundTold {
+        en: "Only recent sessions are searched, up to 50. Try another word, or choose another host.",
+        zh_hant: "只搜尋最近的 session，最多 50 筆。換一個字，或改選別台主機。",
+    }
+    SessionsUnreadable {
+        en: "Can't Load Old Sessions",
+        zh_hant: "無法讀取舊的 session",
+    }
+    SessionsUnreadableTold {
+        en: "The host didn't answer. Make sure it's on and online.",
+        zh_hant: "主機沒有回應。請確認主機已開機，而且連得上網路。",
+    }
+    SessionsOnlyWatching {
+        en: "This Computer Can Only Watch {name}",
+        zh_hant: "這台電腦在 {name} 只能看，不能接續 session",
+    }
+    PairAgainToResume {
+        en: "You can't resume sessions here. To change this, pair again on {name} without choosing read-only, or choose another host.",
+        zh_hant: "要改成可以操作，請在 {name} 重新配對，不要選唯讀；或改選別台主機。",
+    }
+    UpdateToResume {
+        en: "Update the Host Service to Resume Old Sessions",
+        zh_hant: "更新主機服務才能接續舊的 session",
+    }
+    SomeMayBeOpen {
+        en: "Can't Tell Which Sessions Are Open",
+        zh_hant: "無法確認哪些 session 已經打開",
+    }
+    SomeMayBeOpenTold {
+        en: "Before you resume one, check your chat list so you don't open the same chat twice.",
+        zh_hant: "接續前，請先看聊天列表裡有沒有同一個聊天，以免重複打開。",
+    }
+    ReadAgain {
+        en: "Reload",
+        zh_hant: "重新讀取",
+    }
+    UntitledSession {
+        en: "Untitled session",
+        zh_hant: "沒有標題的 session",
+    }
+    SessionFolderUnknown {
+        en: "Purrdr can't show this session's folder, so it can't resume it. Resume it in a terminal on the host.",
+        zh_hant: "Purrdr 無法顯示這個 session 的資料夾，所以不能從這裡接續。請在主機的終端機接續。",
+    }
+    NextMessage {
+        en: "Message (Optional)",
+        zh_hant: "訊息（選填）",
+    }
+    NextMessageHint {
+        en: "What's next?",
+        zh_hant: "接下來要做什麼？",
+    }
+    ResumeSession {
+        en: "Resume",
+        zh_hant: "接續",
+    }
+    ResumingSession {
+        en: "Resuming…",
+        zh_hant: "正在接續…",
+    }
     NotStartedUnknown {
         en: "Something went wrong on {host}. Try again.",
         zh_hant: "{host} 發生問題。請再試一次。",

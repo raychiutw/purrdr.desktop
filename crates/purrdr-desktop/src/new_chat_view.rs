@@ -5,13 +5,14 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::dialog::DialogId;
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
 use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::tab::{Tab, TabBar};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, WindowExt as _, h_flex,
     v_flex,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, Hsla, KeyContext, SharedString, Window, div,
+    AnyElement, App, Context, Div, Entity, Hsla, KeyContext, Role, SharedString, Window, div,
 };
 use purrdr_desktop_core::{
     Action, Barrier, Blocked, Desktop, FolderAct, LaunchEffort, NewChat, NewChatAct, NewChatStage,
@@ -23,7 +24,8 @@ use crate::controls::ButtonLook as _;
 use crate::folder_view::{self, FolderView};
 use crate::keys::{NextField, PreviousField};
 use crate::menu::{Choice, Menu, pop_up_button};
-use crate::parts::{Command, UPDATE, Words, card, heading, note, small_note};
+use crate::parts::{Command, UPDATE, Words, card, heading, labelled, note, small_note};
+use crate::session_view::SessionView;
 use crate::system::habits;
 use crate::system_panels::Question;
 use crate::{app, layout, theme};
@@ -37,6 +39,7 @@ pub struct NewChatView {
     message: Arc<str>,
     hint: &'static str,
     is_open: bool,
+    sessions: Entity<SessionView>,
     folders: Entity<FolderView>,
     folder_dialog: Option<DialogId>,
 }
@@ -55,6 +58,7 @@ impl NewChatView {
         .detach();
         cx.observe(&input, Self::typed).detach();
         cx.observe_in(&desktop, window, Self::changed).detach();
+        let sessions = cx.new(|cx| SessionView::new(desktop.clone(), window, cx));
         let folders = cx.new(|cx| FolderView::new(desktop.clone(), cx));
         let mut this = Self {
             desktop: desktop.clone(),
@@ -62,6 +66,7 @@ impl NewChatView {
             message: Arc::default(),
             hint: "",
             is_open: false,
+            sessions,
             folders,
             folder_dialog: None,
         };
@@ -80,7 +85,11 @@ impl NewChatView {
 
     fn changed(&mut self, desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) {
         let state = desktop.read(cx).state();
-        let hint = Words(state.language).get(Text::FirstMessageHint);
+        let shows_sessions = state.new_chat().is_some_and(|it| it.sessions.is_some());
+        let hint = Words(state.language).get(match shows_sessions {
+            true => Text::NextMessageHint,
+            false => Text::FirstMessageHint,
+        });
         let message = state.new_chat().map(|new_chat| new_chat.message.clone());
         let was_open = std::mem::replace(&mut self.is_open, message.is_some());
         let message = message.unwrap_or_default();
@@ -173,56 +182,61 @@ impl NewChatView {
         let nothing = words.get(nothing);
         let is_starting = new_chat.stage == NewChatStage::Starting;
         let can_choose = new_chat.can_edit() && !new_chat.is_loading;
-        choice_card(cx)
-            .child(choice_row(
-                Picker {
-                    id: "new-chat-host",
-                    name: words.get(Text::Host),
-                    told: None,
-                    shown: new_chat.host_name().to_owned(),
-                    can_choose: !is_starting,
-                    groups: vec![hosts.collect()],
+        let rows = choice_card(cx).child(choice_row(
+            Picker {
+                id: "new-chat-host",
+                name: words.get(Text::Host),
+                told: None,
+                shown: new_chat.host_name().to_owned(),
+                can_choose: !is_starting,
+                groups: vec![hosts.collect()],
+            },
+            true,
+            cx,
+        ));
+        if new_chat.sessions.is_some() {
+            return rows;
+        }
+        rows.child(choice_row(
+            Picker {
+                id: "new-chat-agent",
+                name: "Agent",
+                told: None,
+                shown: match is_terminal {
+                    true => terminal.to_owned(),
+                    false => new_chat.agent_name().unwrap_or(nothing).to_owned(),
                 },
-                true,
-                cx,
-            ))
-            .child(choice_row(
-                Picker {
-                    id: "new-chat-agent",
-                    name: "Agent",
-                    told: None,
-                    shown: match is_terminal {
-                        true => terminal.to_owned(),
-                        false => new_chat.agent_name().unwrap_or(nothing).to_owned(),
-                    },
-                    can_choose,
-                    groups: vec![agents.collect(), vec![only_a_terminal]],
-                },
-                false,
-                cx,
-            ))
-            .child(choice_row(
-                Picker {
-                    id: "new-chat-workspace",
-                    name: "Workspace",
-                    told: Some(words.get(match folder {
-                        Some(_) => Text::OpensAWorkspace,
-                        None => Text::OpensATab,
-                    })),
-                    shown: folder
-                        .or(new_chat.workspace_name())
-                        .unwrap_or(nothing)
-                        .to_owned(),
-                    can_choose,
-                    groups: vec![workspaces.collect(), vec![another]],
-                },
-                false,
-                cx,
-            ))
+                can_choose,
+                groups: vec![agents.collect(), vec![only_a_terminal]],
+            },
+            false,
+            cx,
+        ))
+        .child(choice_row(
+            Picker {
+                id: "new-chat-workspace",
+                name: "Workspace",
+                told: Some(words.get(match folder {
+                    Some(_) => Text::OpensAWorkspace,
+                    None => Text::OpensATab,
+                })),
+                shown: folder
+                    .or(new_chat.workspace_name())
+                    .unwrap_or(nothing)
+                    .to_owned(),
+                can_choose,
+                groups: vec![workspaces.collect(), vec![another]],
+            },
+            false,
+            cx,
+        ))
     }
 
     fn message(&self, new_chat: &NewChat, words: &Words, cx: &App) -> Div {
-        let label = words.get(Text::FirstMessage);
+        let label = words.get(match new_chat.sessions {
+            Some(_) => Text::NextMessage,
+            None => Text::FirstMessage,
+        });
         v_flex()
             .w_full()
             .gap(layout::GAP)
@@ -240,7 +254,10 @@ impl NewChatView {
         let is_starting = new_chat.stage == NewChatStage::Starting;
         let start = Button::new("start-chat").main(cx).map(|button| {
             if is_starting {
-                let name = words.get(Text::StartingChat);
+                let name = words.get(match new_chat.sessions {
+                    Some(_) => Text::ResumingSession,
+                    None => Text::StartingChat,
+                });
                 button
                     .accessibility_label(name)
                     .child(
@@ -252,9 +269,10 @@ impl NewChatView {
                     .disabled(true)
             } else {
                 button
-                    .label(words.get(match new_chat.is_only_a_terminal() {
-                        true => Text::StartTerminal,
-                        false => Text::StartChat,
+                    .label(words.get(match new_chat.sessions {
+                        Some(_) => Text::ResumeSession,
+                        None if new_chat.is_only_a_terminal() => Text::StartTerminal,
+                        None => Text::StartChat,
                     }))
                     .disabled(!new_chat.can_start())
             }
@@ -281,15 +299,19 @@ impl Render for NewChatView {
         let mut context = KeyContext::default();
         context.add("NewChat");
         let page = state.new_chat().map(|new_chat| {
+            let sessions = new_chat.sessions.as_ref();
+            let has_message = sessions.is_none_or(|shown| shown.chosen().is_some());
             page()
                 .my_auto()
                 .child(heading(words.get(Text::NewChat), layout::WELCOME_TEXT))
+                .child(kinds(new_chat, &words, cx))
                 .child(Self::choices(new_chat, &words, cx))
+                .children(sessions.map(|_| self.sessions.clone()))
                 .children(launch(new_chat, &words, cx))
-                .child(match new_chat.is_only_a_terminal() {
+                .children(has_message.then(|| match new_chat.is_only_a_terminal() {
                     true => div().child(note(words.get(Text::TerminalOnlyTold), cx)),
                     false => self.message(new_chat, &words, cx),
-                })
+                }))
                 .children(told(new_chat, &words, cx))
                 .child(Self::buttons(new_chat, &words, cx))
         });
@@ -325,6 +347,32 @@ pub fn ask_before_leaving(words: Words, window: &mut Window, cx: &mut App) {
 
 fn tell(act: NewChatAct, cx: &mut App) {
     app::apply_later(Action::OnNewChat(act), cx);
+}
+
+fn kinds(new_chat: &NewChat, words: &Words, cx: &App) -> impl IntoElement + use<> {
+    let can_choose = matches!(
+        new_chat.stage,
+        NewChatStage::Filling | NewChatStage::NotStarted(_)
+    );
+    let tab = |name| {
+        Tab::new()
+            .label(words.get(name))
+            .flex_1()
+            .disabled(!can_choose)
+    };
+    let name = SharedString::from(words.get(Text::ChatOrSession));
+    let tabs = TabBar::new("new-chat-kind")
+        .segmented()
+        .w_full()
+        .when(habits(cx).mac_look, |tabs| tabs.rounded_full())
+        .selected_index(usize::from(new_chat.sessions.is_some()))
+        .on_click(|place, _, cx| tell(NewChatAct::ShowSessions(*place == 1), cx))
+        .child(tab(Text::ANewChat))
+        .child(tab(Text::OldSession));
+    labelled("new-chat-kinds", Role::Group, name)
+        .mx_auto()
+        .w(layout::KINDS_WIDTH)
+        .child(tabs)
 }
 
 fn launch(new_chat: &NewChat, words: &Words, cx: &App) -> Option<Div> {
@@ -578,7 +626,15 @@ fn told(new_chat: &NewChat, words: &Words, cx: &App) -> Option<AnyElement> {
     let host = new_chat.host_name();
     let caution = theme::color(Token::StatusNeedsYou, cx);
     let failed = cx.theme().danger;
-    match (new_chat.barrier, new_chat.stage) {
+    let is_told_in_the_list = |barrier: &Barrier| {
+        let is_told = matches!(
+            barrier,
+            Barrier::ReadOnly | Barrier::HostTooOld | Barrier::Offline
+        );
+        is_told && new_chat.sessions.is_some()
+    };
+    let barrier = new_chat.barrier.filter(|it| !is_told_in_the_list(it));
+    match (barrier, new_chat.stage) {
         (barrier, NewChatStage::Unsure) => {
             let unsure = explain(
                 Icon::new(IconName::TriangleAlert),
@@ -716,6 +772,7 @@ fn not_started(why: NotStarted) -> Text {
         NotStarted::FolderGone => Text::FolderGone,
         NotStarted::FolderNotAllowed => Text::FolderNotAllowed,
         NotStarted::FolderUnreadable => Text::FolderUnreadable,
+        NotStarted::SessionGone => Text::NotStartedSessionGone,
         NotStarted::ChoiceNotOffered => Text::NotStartedChoice,
         NotStarted::AgentUnsupported => Text::NotStartedUnsupported,
         NotStarted::AgentRefused => Text::NotStartedRefused,

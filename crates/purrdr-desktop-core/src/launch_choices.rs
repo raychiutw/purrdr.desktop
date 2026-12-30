@@ -1,5 +1,5 @@
 use purrdr_relay_client::{
-    AgentKind, AgentLaunch, Connection, Error, LaunchEffort, LaunchModel, LaunchOptions, NewTab,
+    AgentKind, AgentLaunch, Connection, Error, LaunchEffort, LaunchModel, LaunchOptions,
     PermissionMode, PermissionModes,
 };
 
@@ -61,8 +61,8 @@ impl Chosen {
         self.mode
     }
 
-    pub fn launch(&self, tab: &NewTab, agent: &AgentKind) -> Result<AgentLaunch, Error> {
-        AgentLaunch::new(tab, agent)?
+    pub fn on(&self, launch: AgentLaunch) -> Result<AgentLaunch, Error> {
+        launch
             .with_options(self.model.as_ref(), self.effort.as_ref())?
             .with_permission_mode(self.mode)
     }
@@ -71,6 +71,7 @@ impl Chosen {
 pub(crate) struct ToReadChoices {
     ticket: u64,
     agent: AgentKind,
+    is_to_resume: bool,
 }
 
 pub(crate) struct ChoicesRead {
@@ -81,10 +82,13 @@ pub(crate) struct ChoicesRead {
 
 impl ToReadChoices {
     pub async fn run(self, connection: &Connection) -> ChoicesRead {
-        let (options, modes) = tokio::join!(
-            connection.launch_options(&self.agent),
-            connection.permission_modes(&self.agent),
-        );
+        let modes = async {
+            match self.is_to_resume {
+                true => Ok(None),
+                false => connection.permission_modes(&self.agent).await,
+            }
+        };
+        let (options, modes) = tokio::join!(connection.launch_options(&self.agent), modes);
         ChoicesRead {
             ticket: self.ticket,
             options,
@@ -112,9 +116,17 @@ pub(crate) struct Choosing {
     look: Look,
     known: Option<(Options, Modes)>,
     chosen: Chosen,
+    is_to_resume: bool,
 }
 
 impl Choosing {
+    pub fn to_resume() -> Self {
+        Self {
+            is_to_resume: true,
+            ..Self::default()
+        }
+    }
+
     pub fn read_again(&mut self) {
         self.look = Look::Wanted;
     }
@@ -148,11 +160,19 @@ impl Choosing {
         }
         self.look = Look::UnderWay(ticket);
         let agent = agent.clone();
-        Some(ToReadChoices { ticket, agent })
+        Some(ToReadChoices {
+            ticket,
+            agent,
+            is_to_resume: self.is_to_resume,
+        })
+    }
+
+    pub fn is_reading(&self, read: &ChoicesRead) -> bool {
+        matches!(self.look, Look::UnderWay(ticket) if ticket == read.ticket)
     }
 
     pub fn read(&mut self, read: ChoicesRead) {
-        if matches!(self.look, Look::UnderWay(ticket) if ticket == read.ticket) {
+        if self.is_reading(&read) {
             let is_passing =
                 |error: &Error| !matches!(error, Error::HostTooOld | Error::OptionsUnavailable);
             let will_change = read.options.as_ref().is_err_and(is_passing)
@@ -227,6 +247,17 @@ impl Choosing {
                     efforts,
                 )
             }
+        };
+        let refuses = |takes: fn(&LaunchOptions) -> bool| {
+            self.is_to_resume && options.as_ref().is_ok_and(|options| !takes(options))
+        };
+        let models = match refuses(|options| options.resume_with_model) {
+            true => Setting::NotOffered,
+            false => models,
+        };
+        let efforts = match refuses(|options| options.resume_with_effort) {
+            true => Setting::NotOffered,
+            false => efforts,
         };
         let modes = match modes {
             Ok(Some(modes)) => Setting::of(
