@@ -164,11 +164,15 @@ impl PlanLimit {
     }
 
     pub fn level(&self) -> UsageLevel {
-        match self.used {
-            VERY_HIGH.. => UsageLevel::VeryHigh,
-            HIGH.. => UsageLevel::High,
-            _ => UsageLevel::Fine,
-        }
+        level_of(self.used)
+    }
+}
+
+pub(crate) fn level_of(used: u8) -> UsageLevel {
+    match used {
+        VERY_HIGH.. => UsageLevel::VeryHigh,
+        HIGH.. => UsageLevel::High,
+        _ => UsageLevel::Fine,
     }
 }
 

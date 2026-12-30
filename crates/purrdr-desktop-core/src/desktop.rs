@@ -55,9 +55,9 @@ use crate::watch::{News, Reader};
 use crate::worktrees::Worktrees;
 use crate::{
     AddingHost, AppearanceChoice, BackgroundWork, Blocked, Changes, ChangesTrouble, Chat, ChatKey,
-    ChatSort, ChatStatus, ChatTerminal, ChatView, ChatWindow, CheckFailure, Columns, Composer,
-    ConnectionDraft, ConnectionTest, ConversationPhase, EditingConnection, FolderName, Host,
-    HostIcon, HostId, HostPart, HostStatus, HostUpkeep, Language, LanguageChoice, LeftOnHost,
+    ChatSort, ChatStatus, ChatTerminal, ChatUsage, ChatView, ChatWindow, CheckFailure, Columns,
+    Composer, ConnectionDraft, ConnectionTest, ConversationPhase, EditingConnection, FolderName,
+    Host, HostIcon, HostId, HostPart, HostStatus, HostUpkeep, Language, LanguageChoice, LeftOnHost,
     LinkNotice, LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewDevice, NewDeviceKey,
     NewVersion, NewWorktree, NoteAct, NoteNumber, Notification, NotificationKind,
     NotificationPermission, NotificationTag, OpenDiff, OutgoingId, OutputShown, Page, PageAct,
@@ -82,6 +82,7 @@ pub enum Action {
     ToggleChatPanel,
     HideChatPanel,
     ReloadChanges,
+    ReloadChatUsage,
     OpenDiff(String),
     StepFile(Step),
     StepChange(Step),
@@ -253,6 +254,7 @@ pub struct State {
     pub host_page: Option<HostId>,
     pub host_upkeep: Option<HostUpkeep>,
     pub plan_usage: Vec<UsageCard>,
+    chat_usage: Option<ChatUsage>,
     pub shows_usage_left: bool,
     pub shows_account_email: bool,
     new_devices: Vec<NewDevice>,
@@ -803,6 +805,10 @@ impl State {
         &self.main.background
     }
 
+    pub fn chat_usage(&self) -> Option<&ChatUsage> {
+        self.chat_usage.as_ref()
+    }
+
     pub fn todos(&self) -> &[Todo] {
         &self.main.conversation.todos
     }
@@ -959,6 +965,7 @@ impl Desktop {
             host_page: None,
             host_upkeep: None,
             plan_usage: Vec::new(),
+            chat_usage: None,
             shows_usage_left: settings.shows_usage_left,
             shows_account_email: settings.shows_account_email,
             new_devices: Vec::new(),
@@ -1418,6 +1425,7 @@ impl Desktop {
             Action::ReadUsageAgain(agent, host) => {
                 self.plan_usages.read_again(agent, &host, &self.state.hosts);
             }
+            Action::ReloadChatUsage => {}
             Action::ReloadUsage => self.plan_usages.read_all_again(&self.state.hosts),
             Action::ShowUsageLeft(shows_left) => self.state.shows_usage_left = shows_left,
             Action::ShowAccountEmail(shows_email) => {
