@@ -39,8 +39,8 @@ fn outdated(mut running: Running) -> Running {
 fn through_the_relay() -> Running {
     let mut running = Running::new();
     running.computer.host.relay().moves_to(DEMO);
-    running.pair();
-    running.settle();
+    let host = running.computer.host.clone();
+    running.add(&host, "Studio Mac");
     running
 }
 

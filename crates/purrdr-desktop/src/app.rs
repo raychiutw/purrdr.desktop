@@ -40,7 +40,7 @@ use crate::tray::{self, Tray, TrayChoice, TrayEvent, TrayEvents, TrayLook, TrayP
 use crate::work_windows::{self, WorkWindow};
 use crate::{
     agents_view, closing, diagnostic_view, dock, layout, placement, setup_code, system_files,
-    system_message, theme,
+    system_message, theme, web_pages,
 };
 
 const LETTING_GO: Duration = Duration::from_millis(150);
@@ -74,6 +74,7 @@ struct Shell {
     then_opens_settings: bool,
     then_exports_log: bool,
     then_asks_to_quit: bool,
+    then_tells_address: Option<&'static str>,
     looked_at: Option<Columns>,
     view: Option<WeakEntity<MainWindow>>,
     settings: Option<AnyWindowHandle>,
@@ -136,6 +137,7 @@ pub fn start_as(
         then_opens_settings: false,
         then_exports_log: false,
         then_asks_to_quit: false,
+        then_tells_address: None,
         looked_at: None,
         view: None,
         settings: None,
@@ -728,6 +730,10 @@ pub fn window_in_front(cx: &mut App) -> Option<AnyWindowHandle> {
         come_forward(cx);
     }
     active(cx).or_else(|| window_to_ask_in(cx))
+}
+
+pub fn tell_address_later(page: &'static str, cx: &mut App) {
+    cx.global_mut::<Shell>().then_tells_address = Some(page);
 }
 
 pub fn window_to_ask_in(cx: &App) -> Option<AnyWindowHandle> {
@@ -1547,6 +1553,7 @@ fn open_main_window(cx: &mut App) {
             let opens_settings = std::mem::take(&mut shell.then_opens_settings);
             let exports_log = std::mem::take(&mut shell.then_exports_log);
             let asks_to_quit = std::mem::take(&mut shell.then_asks_to_quit);
+            let page = shell.then_tells_address.take();
             show_menus(cx);
             ask_what_waits(cx);
             bring_chats_back(cx);
@@ -1556,6 +1563,9 @@ fn open_main_window(cx: &mut App) {
             }
             if exports_log {
                 export_diagnostic_log(cx);
+            }
+            if let Some(page) = page {
+                web_pages::tell_the_address(page, cx);
             }
             if asks_to_quit {
                 quit(cx);

@@ -1,5 +1,6 @@
 mod support;
 
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::Computer;
@@ -52,7 +53,9 @@ fn a_day_is_chosen_with_the_keyboard(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn thirty_days_and_one_host_can_be_shown(cx: &mut TestAppContext) {
     let (mut screen, settings) = open(cx);
-    screen.click_label(settings, "30 Days");
+    screen.step(settings, |window, cx| {
+        window.within("traffic-periods").click(1_usize, cx);
+    });
     assert!(screen.has(settings, ("traffic-day", 29_usize)));
     screen.click(settings, "traffic-host");
     screen.pick(settings, "Studio Mac");

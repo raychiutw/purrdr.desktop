@@ -94,8 +94,9 @@ fn who(words: &Words, cx: &App) -> Div {
             h_flex()
                 .relative()
                 .group("message")
+                .px(layout::ABOUT_COPY_SPACE)
                 .child(note(&version, cx))
-                .child(div().absolute().left_full().pl(layout::GAP).child(copy)),
+                .child(div().absolute().right_0().child(copy)),
         )
 }
 
