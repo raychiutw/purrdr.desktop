@@ -241,6 +241,8 @@ fn new_messages_do_not_move_the_one_being_looked_at() {
 fn matches_ignore_case_and_never_overlap() {
     assert_eq!(matches_in("aaaa", "AA"), [0..2, 2..4]);
     assert_eq!(matches_in("寄發票，發票", "發票"), [3..9, 12..18]);
-    assert_eq!(matches_in("one\ntwo", "one two"), [0..7]);
+    let found = matches_in("one\ntwo", "one two").into_iter();
+    let found: Vec<_> = found.map(|at| (at.start, at.end)).collect();
+    assert_eq!(found, [(0, 7)]);
     assert!(matches_in("anything", "  ").is_empty());
 }
