@@ -27,7 +27,14 @@ fn relay_sign_ins(running: &Running) -> Vec<String> {
 }
 
 fn with_a_relay(computer: Computer) -> Running {
-    let mut running = Running::with_the_host_of(computer);
+    let mut running = Running::on(computer);
+    running.pair();
+    running.computer.host.approve();
+    running.wait(3);
+    let name = "Studio Mac".into();
+    running.apply(Action::FinishAddingHost { name });
+    running.apply(Action::TurnNotifications(false));
+    assert_eq!(ways(&running), [ConnectionKind::Https]);
     act(&mut running, RelayAct::SetUp);
     act(&mut running, RelayAct::Submit(Typed::new(CLOUDFLARE_TOKEN)));
     running

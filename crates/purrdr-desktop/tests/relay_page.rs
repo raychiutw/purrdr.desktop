@@ -8,7 +8,7 @@ use purrdr_desktop_core::{
     Action, CLOUDFLARE_TOKEN_PAGE, Language, LanguageChoice, relay_service_version,
 };
 use purrdr_desktop_testing::{CLOUDFLARE_TOKEN, Certificate, Computer, FakeCloudflare, PERSONAL};
-use support::{Notices, Screen, add_host, open_tall_hosts, strike, type_text};
+use support::{Notices, Screen, names_host, open_tall_hosts, pair, strike, type_text};
 
 const WAIT: Duration = Duration::from_secs(5);
 const TWO_MINUTES: Duration = Duration::from_secs(121);
@@ -23,7 +23,10 @@ fn open_on(
     let home = "https://studio.example";
     computer.host.answers_at(home, Certificate::Trusted);
     let mut screen = Screen::open_with(computer, system, Notices::default(), cx);
-    add_host(&mut screen, "Studio Mac");
+    pair(&mut screen);
+    screen.computer.host.approve();
+    time_passes(&mut screen, Duration::from_secs(3));
+    names_host(&mut screen, "Studio Mac");
     let settings = open_tall_hosts(&mut screen);
     screen.come_back(settings);
     (screen, settings)
