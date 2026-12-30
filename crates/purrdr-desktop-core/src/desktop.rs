@@ -2,12 +2,13 @@ use std::collections::HashMap;
 use std::fmt;
 use std::mem::replace;
 use std::ops::{Range, RangeInclusive};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use jiff::Timestamp;
 use purrdr_relay_client::{self as relay, PaneId, PermissionMode};
 use tokio::sync::mpsc;
+use uuid::Uuid;
 
 use crate::adding::{Adding, Attempt, Keeping, KnownMethod, Outcome, Paired, Reached, ToAdd, Way};
 use crate::away::AWAY;
@@ -22,6 +23,7 @@ use crate::conversation::{Change, Conversation};
 use crate::editing::{Edited, Editing};
 use crate::force_quit::Now;
 use crate::host_book::{Heard, Hosts, Line, NotKept};
+use crate::host_files::HostFiles;
 use crate::host_setup::ToRemoveService;
 use crate::hosts::host_name;
 use crate::new_chat::{Arrived, Leaving, NewChats};
@@ -46,24 +48,27 @@ use crate::worktrees::Worktrees;
 use crate::{
     AddingHost, AppearanceChoice, Blocked, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal,
     ChatView, ChatWindow, CheckFailure, Columns, Composer, ConnectionDraft, ConnectionTest,
-    ConversationPhase, EditingConnection, FolderName, Host, HostIcon, HostId, HostStatus,
-    HostUpkeep, Language, LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat,
-    NewChatAct, NewDevice, NewDeviceKey, NewVersion, NewWorktree, NoteAct, NoteNumber,
-    Notification, NotificationKind, NotificationPermission, NotificationTag, OutgoingId,
-    PairingFailure, PairingLink, Panes, Reloading, RequestAct, RequestCard, RequestKey,
-    RequestNotice, Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TabLayout,
-    TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates, UpkeepAct,
-    VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
+    ConversationPhase, EditingConnection, FileAct, FolderName, Host, HostFile, HostIcon, HostId,
+    HostPath, HostStatus, HostUpkeep, Language, LanguageChoice, LeftOnHost, LoginItemStatus,
+    LookElsewhere, NewChat, NewChatAct, NewDevice, NewDeviceKey, NewVersion, NewWorktree, NoteAct,
+    NoteNumber, Notification, NotificationKind, NotificationPermission, NotificationTag,
+    OutgoingId, PairingFailure, PairingLink, Panes, ReadyFile, Reloading, RequestAct, RequestCard,
+    RequestKey, RequestNotice, Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange,
+    TabLayout, TerminalStatus, TerminalTab, Text, TextChange, TextSize, ThisComputer, Typed,
+    Update, Updates, UpkeepAct, VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd,
+    WindowPlacement, WorktreeAct,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
 
+const OPENED_FILES: &str = "opened-files";
 const DEFAULT_SIDEBAR_WIDTH: f32 = 290.;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
     ChooseLanguage(LanguageChoice),
     ChooseAppearance(AppearanceChoice),
+    ResizeText(TextChange),
     PlaceWindow(WindowPlacement),
     ResizeSidebar(f32),
     ShowSettingsPage(SettingsPage),
@@ -180,6 +185,7 @@ pub enum Action {
     ForceQuit(ChatKey),
     DismissForceQuit(ChatKey),
     OnNote(ChatKey, NoteNumber, NoteAct),
+    OnFile(HostPath, FileAct),
     AllowNotes(HostId),
     UndoNotes(HostId),
 }
@@ -244,15 +250,21 @@ pub struct State {
     windows: Vec<ChatWindow>,
     window_in_front: Option<ChatKey>,
     guide_behind: bool,
+    pub text_size: TextSize,
     sidebar_hidden: bool,
     sidebar_in_front: bool,
     closed_workspace: Option<String>,
     asked_about_notifications: bool,
     notifications: Vec<Notification>,
     looked_at: Option<Columns>,
+    files: Arc<HashMap<HostPath, HostFile>>,
 }
 
 impl State {
+    pub fn file(&self, file: &HostPath) -> Option<&HostFile> {
+        self.files.get(file)
+    }
+
     pub fn is_searching(&self) -> bool {
         !self.search().trim().is_empty()
     }
@@ -660,6 +672,7 @@ impl State {
             window: self.window.clone(),
             sidebar_width: Some(self.sidebar_width),
             sidebar_hidden: self.sidebar_hidden,
+            conversation_text_size: self.text_size,
             settings_page: self.settings_page,
             notifies: self.notifies,
             notifies_silently: self.notifies_silently,
@@ -780,6 +793,7 @@ pub struct Desktop {
     until_next_check: Option<Hold>,
     looking_at: Option<ChatKey>,
     looks_again_at: Option<Timestamp>,
+    files: HostFiles,
 }
 
 impl Desktop {
@@ -789,6 +803,9 @@ impl Desktop {
         services: Services,
     ) -> Self {
         let opened = settings_file.as_deref().map(settings_file::open);
+        let files_folder = settings_file.as_deref().and_then(Path::parent);
+        let files_folder =
+            files_folder.map_or_else(unshared_folder, |folder| folder.join(OPENED_FILES));
         let Opened {
             settings,
             trouble,
@@ -858,11 +875,13 @@ impl Desktop {
             window_in_front: None,
             guide_behind: false,
             sidebar_hidden: settings.sidebar_hidden,
+            text_size: settings.conversation_text_size,
             sidebar_in_front: false,
             closed_workspace: None,
             asked_about_notifications: settings.asked_about_notifications,
             notifications: Vec::new(),
             looked_at: None,
+            files: Arc::default(),
         };
         state.sidebar_in_front = state.starts_with_list();
         let (reporter, updates) = mpsc::unbounded_channel();
@@ -918,6 +937,7 @@ impl Desktop {
             until_next_check: None,
             looking_at: None,
             looks_again_at: None,
+            files: HostFiles::new(files_folder),
         };
         desktop.restart_daily_check();
         if let Some(chat) = desktop.main.reading.clone()
@@ -943,6 +963,7 @@ impl Desktop {
         }
         let settings = self.state.settings(&self.hosts);
         self.state.settings_saved = self.keeper.close(settings);
+        self.files.clear();
     }
 
     pub fn withdraw(&mut self) -> impl Future<Output = ()> + use<> {
@@ -999,6 +1020,7 @@ impl Desktop {
                 self.show_chats();
             }
             Action::ChooseAppearance(choice) => self.state.appearance = choice,
+            Action::ResizeText(change) => self.state.text_size.change(change),
             Action::PlaceWindow(placement) => self.state.window = Some(placement),
             Action::ResizeSidebar(width) => self.state.sidebar_width = sidebar_width(width),
             Action::ShowSettingsPage(page) => {
@@ -1367,6 +1389,10 @@ impl Desktop {
                     outbox.dismiss_force_quit();
                 }
             }
+            Action::OnFile(file, act) => {
+                let is_connected = self.hosts.may_ask(&file.host).is_ok();
+                self.files.act(&file, act, is_connected);
+            }
             Action::Send(chat) => self.send(&chat, Outbox::send),
             Action::SendAgain(chat, id) => {
                 self.send(&chat, |outbox| outbox.send_again(id));
@@ -1390,6 +1416,17 @@ impl Desktop {
                 }
             }
             ViewAct::ToggleSteps(steps) => view.conversation.toggle_steps(&steps),
+            ViewAct::Find
+            | ViewAct::FindText(_)
+            | ViewAct::FindNext
+            | ViewAct::FindPrevious
+            | ViewAct::StopFinding
+            | ViewAct::GoOnFinding
+            | ViewAct::LeaveFinding => {
+                if view.conversation.find(act) {
+                    self.read_older(viewer);
+                }
+            }
             ViewAct::ReloadConversation => self.reload_conversation(viewer),
             ViewAct::ToggleAway => view.conversation.toggle_away(),
             ViewAct::ShowTerminal => self.switch_to_terminal(viewer, true),
@@ -1474,6 +1511,7 @@ impl Desktop {
             self.show_composer(&viewer);
         }
         self.keep_notes();
+        self.keep_files();
         self.keep_read();
         self.keep_new_devices();
         self.keep_notifications();
@@ -1503,6 +1541,9 @@ impl Desktop {
                     .counted(&counted, &self.hosts, &self.state);
             }
             Event::MessageIsLate(number) => self.notifications.message_is_late(number),
+            Event::FileWentOn(file, number, progress) => {
+                self.files.went_on(&file, number, &progress);
+            }
             Event::Finished(host, batch, done) => {
                 if self.hosts.awaits(&host, batch) {
                     self.finished(done);
@@ -1595,6 +1636,7 @@ impl Desktop {
                 self.wait_to_stop(&chat, wait);
                 self.follow_force_quit();
             }
+            Done::FileRead(read) => self.files.read(read),
             Done::NoteRead(read) => self.notes.read(read),
             Done::NoteHandled(handled) => self.notes.handled(handled),
             Done::NotesUndone(host, result) => {
@@ -2321,6 +2363,7 @@ impl Desktop {
         }
         self.requests.give_up(&host);
         self.notes.give_up(&host);
+        self.files.forget(&host);
         self.hosts.stop_undoing(&host);
         self.tab_changes.give_up(&host);
         self.new_devices.give_up(&host);
@@ -2336,6 +2379,7 @@ impl Desktop {
                 self.requests.follow_line(host, is_connected);
                 if !is_connected {
                     self.notifications.line_broke(host);
+                    self.files.line_lost(host);
                 }
                 self.runner.start(work);
                 self.show_chats();
@@ -3146,6 +3190,26 @@ impl Desktop {
         }
     }
 
+    fn keep_files(&mut self) {
+        let hosts = &self.hosts;
+        let may_read = |host: &HostId| hosts.may_ask(host).is_ok();
+        for read in self
+            .files
+            .follow(may_read, |host| hosts.is_over_relay(host))
+        {
+            let host = read.host().clone();
+            if let Ok(connection) = self.hosts.may_ask(&host) {
+                let errand = Errand::ReadFile(read);
+                self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+        }
+        self.state.files = self.files.shown();
+    }
+
+    pub fn take_ready_files(&mut self) -> Vec<ReadyFile> {
+        self.files.take_ready()
+    }
+
     fn wait_to_stop(&self, chat: &ChatKey, wait: Option<u64>) {
         self.runner
             .start(wait.map(|wait| Work::WaitToStop(chat.clone(), wait)));
@@ -3281,7 +3345,12 @@ type StatusHere = (Viewer, ChatKey, relay::ChatStatus);
 impl Drop for Desktop {
     fn drop(&mut self) {
         self.keeper.finish();
+        self.files.clear();
     }
+}
+
+fn unshared_folder() -> PathBuf {
+    std::env::temp_dir().join(format!("purrdr-{}", Uuid::new_v4()))
 }
 
 fn sidebar_width(width: f32) -> f32 {

@@ -7,7 +7,9 @@ use crate::chats::{ChatKey, ChatSort};
 use crate::connections::{ConnectionKind, ConnectionMethod, Connections};
 use crate::hosts::{Host, HostId, HostServiceId};
 use crate::unread::Unread;
-use crate::{ChatWindow, HostIcon, HostNotifications, LanguageChoice, Place, WindowPlacement};
+use crate::{
+    ChatWindow, HostIcon, HostNotifications, LanguageChoice, Place, TextSize, WindowPlacement,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -92,6 +94,8 @@ pub(crate) struct Settings {
     pub window: Option<WindowPlacement>,
     pub sidebar_width: Option<f32>,
     pub sidebar_hidden: bool,
+    #[serde(skip_serializing_if = "TextSize::is_default")]
+    pub conversation_text_size: TextSize,
     pub settings_page: SettingsPage,
     #[serde(rename = "notifications")]
     pub notifies: bool,
@@ -166,6 +170,7 @@ impl Settings {
             window: values.take("window"),
             sidebar_width: values.take("sidebar_width"),
             sidebar_hidden: values.take("sidebar_hidden"),
+            conversation_text_size: values.take("conversation_text_size"),
             settings_page: values.take("settings_page"),
             notifies: values.take("notifications"),
             notifies_silently: values.take("notifies_silently"),

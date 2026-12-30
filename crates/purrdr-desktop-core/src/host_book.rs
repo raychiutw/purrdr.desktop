@@ -821,6 +821,11 @@ impl Hosts {
         }
     }
 
+    pub fn is_over_relay(&self, host: &HostId) -> bool {
+        let method = self.host(host).map(Kept::method_in_use);
+        method.is_some_and(|method| method.kind == ConnectionKind::Relay)
+    }
+
     pub fn is_read_only(&self, host: &HostId) -> bool {
         let watching = self.host(host).and_then(Kept::watching);
         watching.is_some_and(|watching| watching.read_only)

@@ -1,0 +1,109 @@
+use std::collections::HashMap;
+use std::sync::{Mutex, MutexGuard};
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use serde_json::{Value, json};
+
+#[derive(Default)]
+pub struct FakeFiles(Mutex<Records>);
+
+#[derive(Default)]
+struct Records {
+    kept: HashMap<String, Kept>,
+    pauses_after: Option<u64>,
+    looked: Vec<String>,
+    read: Vec<String>,
+}
+
+enum Kept {
+    File { content: Vec<u8>, version: u64 },
+    Refused(&'static str),
+}
+
+impl FakeFiles {
+    pub fn has(&self, path: &str, content: impl Into<Vec<u8>>) {
+        let mut records = self.records();
+        let version = match records.kept.get(path) {
+            Some(Kept::File { version, .. }) => version + 1,
+            _ => 1,
+        };
+        let content = content.into();
+        let file = Kept::File { content, version };
+        records.kept.insert(path.into(), file);
+    }
+
+    pub fn says(&self, path: &str, status: &'static str) {
+        let refused = Kept::Refused(status);
+        self.records().kept.insert(path.into(), refused);
+    }
+
+    pub fn pauses_after(&self, bytes: Option<u64>) {
+        self.records().pauses_after = bytes;
+    }
+
+    pub fn looked(&self) -> Vec<String> {
+        self.records().looked.clone()
+    }
+
+    pub fn read(&self) -> Vec<String> {
+        self.records().read.clone()
+    }
+
+    fn records(&self) -> MutexGuard<'_, Records> {
+        self.0.lock().expect("主機檔案")
+    }
+
+    pub(crate) fn answer(&self, asked: &Value) -> Option<Vec<Value>> {
+        let mut records = self.records();
+        let path = asked["path"].as_str().unwrap_or_default().to_owned();
+        let mut answer = match asked["type"].as_str()? {
+            "file.stat" => {
+                records.looked.push(path.clone());
+                records.found(&path)
+            }
+            "file.read" => {
+                let offset = asked["offset"].as_u64()?;
+                if records.pauses_after.is_some_and(|after| offset >= after) {
+                    return Some(Vec::new());
+                }
+                if offset == 0 {
+                    records.read.push(path.clone());
+                }
+                records.piece(&path, asked, offset)?
+            }
+            _ => return None,
+        };
+        answer["request_id"] = asked["request_id"].clone();
+        Some(vec![answer])
+    }
+}
+
+impl Records {
+    fn found(&self, path: &str) -> Value {
+        match self.kept.get(path) {
+            Some(Kept::File { content, version }) => json!({
+                "type": "file.stat.result", "status": "file",
+                "size": content.len(), "version": version.to_string(),
+            }),
+            Some(Kept::Refused(status)) => json!({"type": "file.stat.result", "status": status}),
+            None => json!({"type": "file.stat.result", "status": "missing"}),
+        }
+    }
+
+    fn piece(&self, path: &str, asked: &Value, offset: u64) -> Option<Value> {
+        let Some(Kept::File { content, version }) = self.kept.get(path) else {
+            return Some(json!({"type": "file.read.result", "status": "missing"}));
+        };
+        if asked["version"] != version.to_string() {
+            return Some(json!({"type": "error", "code": "file_changed", "message": "?"}));
+        }
+        let from = usize::try_from(offset).ok()?.min(content.len());
+        let length = usize::try_from(asked["length"].as_u64()?).ok()?;
+        let until = (from + length).min(content.len());
+        Some(json!({
+            "type": "file.read.result", "status": "file",
+            "bytes": STANDARD.encode(&content[from..until]),
+        }))
+    }
+}

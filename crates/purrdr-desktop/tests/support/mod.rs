@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -14,8 +15,9 @@ use gpui_kit::{
 };
 use purrdr_desktop::{
     Clicks, DisplayNeeds, Dock, LoginItem, LoginItemNews, MenuLine, MenuPlace, Notifier, Opening,
-    Permissions, Question, Sounds, System, SystemPanels, Tray, TrayChoice, TrayEvents, TrayItem,
-    TrayLook, TrayPresence, Withdrawn, start_as, tell_display_needs, use_dock, use_system_panels,
+    Permissions, Question, Sounds, System, SystemFiles, SystemPanels, Tray, TrayChoice, TrayEvents,
+    TrayItem, TrayLook, TrayPresence, Withdrawn, start_as, tell_display_needs, use_dock,
+    use_system_files, use_system_panels,
 };
 use purrdr_desktop_core::{
     Action, Desktop, LoginItemStatus, Notification, NotificationPermission, NotificationTag,
@@ -497,6 +499,33 @@ impl SystemPanels for Panels {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenedBy {
+    App,
+    QuickLook,
+}
+
+#[derive(Clone, Default)]
+pub struct Opened(Rc<RefCell<Vec<(OpenedBy, PathBuf)>>>);
+
+impl Opened {
+    pub fn take(&self) -> Vec<(OpenedBy, PathBuf)> {
+        self.0.take()
+    }
+}
+
+impl SystemFiles for Opened {
+    fn open(&self, file: &Path, _: &mut App) {
+        let opened = (OpenedBy::App, file.to_owned());
+        self.0.borrow_mut().push(opened);
+    }
+
+    fn quick_look(&self, file: &Path, _: &mut App) {
+        let opened = (OpenedBy::QuickLook, file.to_owned());
+        self.0.borrow_mut().push(opened);
+    }
+}
+
 const HAND_OVERS: usize = 3;
 
 pub struct Screen<'a> {
@@ -509,6 +538,7 @@ pub struct Screen<'a> {
     pub dock: DockIcon,
     pub startup: Startup,
     pub panels: Panels,
+    pub opened: Opened,
     pub needs: Rc<Cell<DisplayNeeds>>,
 }
 
@@ -557,10 +587,12 @@ impl<'a> Screen<'a> {
         let startup = Startup::default();
         let login_item = Rc::new(startup.clone());
         let panels = Panels::default();
+        let opened = Opened::default();
         let needs = Rc::new(Cell::new(DisplayNeeds::default()));
         let told = needs.clone();
         cx.update(|cx| {
             use_system_panels(Rc::new(panels.clone()), cx);
+            use_system_files(Rc::new(opened.clone()), cx);
             use_dock(Rc::new(dock.clone()), cx);
             tell_display_needs(move || told.get(), cx);
             start_as(
@@ -585,6 +617,7 @@ impl<'a> Screen<'a> {
             dock,
             startup,
             panels,
+            opened,
             needs,
         };
         screen.settle();

@@ -12,9 +12,11 @@ mod connection_reach;
 mod connection_test;
 mod connections;
 mod conversation;
+mod conversation_search;
 mod desktop;
 mod devices_upkeep;
 mod editing;
+mod file_kind;
 mod folder_picker;
 mod force_quit;
 mod github;
@@ -22,6 +24,7 @@ mod herdr_update;
 mod herdr_upkeep;
 mod highlight;
 mod host_book;
+mod host_files;
 mod host_icon;
 mod host_setup;
 mod hosts;
@@ -43,6 +46,7 @@ mod pairing_link;
 mod palette;
 mod pane_layout;
 mod past_sessions;
+mod path_mentions;
 mod request_card;
 mod requests;
 mod runner;
@@ -61,6 +65,7 @@ mod terminal_preedit;
 mod terminal_screen;
 mod terminal_session;
 mod text;
+mod text_size;
 mod this_computer;
 mod typed;
 mod unread;
@@ -86,16 +91,21 @@ pub use clean::{cut_to, one_line, opens_outside};
 pub use connection_test::{ConnectionTest, Finding, LinkPart, NextStep, PartStatus};
 pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, Removal};
 pub use conversation::{Conversation, ConversationPhase, Place};
+pub use conversation_search::{ConversationSearch, FindingProgress, Hit, HitPlace, matches_in};
 pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State, TabTerminal};
 pub use devices_upkeep::{ClearedDevices, DevicesUpkeep, is_connected};
 pub use editing::{
     ConnectionDraft, ConnectionFields, EditingConnection, EditingStep, WhyNotChanged,
 };
+pub use file_kind::{FileKind, HostPath, file_name, told_size};
 pub use folder_picker::{FolderChoice, FolderName, FolderPicker, FolderTrouble};
 pub use force_quit::{ForceQuit, NotForced};
 pub use github::{GitHub, GitHubAnswer, GitHubUnreachable};
 pub use herdr_update::{HerdrUpdate, HerdrUpdateNews};
 pub use herdr_upkeep::{HerdrNeed, HerdrOnHost, HerdrStanding, HerdrUpkeep};
+pub use host_files::{
+    FileAct, FileContent, FileStage, FileTrouble, HostFile, LARGEST_FILE, ReadyFile, safe_name,
+};
 pub use host_icon::HostIcon;
 pub use host_setup::{
     HostSetup, InstallStep, ServiceRemoval, SetupNext, SetupStopped, SetupTrouble,
@@ -108,7 +118,8 @@ pub use language::{Language, LanguageChoice};
 pub use launch_choices::{LaunchChoices, Setting};
 pub use login_item::LoginItemStatus;
 pub use message::{
-    Code, Notice, Row, RowContent, RowId, StepResult, Steps, ToolStep, UserSaid, images,
+    Code, HostPicture, Notice, OutsidePicture, Row, RowContent, RowId, StepResult, Steps, ToolStep,
+    UserSaid, images,
 };
 pub use new_chat::{
     AgentChoice, Barrier, FolderAct, HostChoice, NewChat, NewChatAct, NewChatStage, NotStarted,
@@ -132,6 +143,7 @@ pub use pane_layout::{
     LayoutStage, PaneCard, PanePosition, PaneRuns, PaneShare, TabLayout, TerminalTab, Toward,
 };
 pub use past_sessions::{SessionChoice, SessionPicker, SessionsStage};
+pub use path_mentions::{path_in_link, without_path_links};
 pub use request_card::{
     ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,
     LookElsewhere, Note, Problem, QuestionAsked, QuestionsAsked, RequestAct, RequestCard,
@@ -154,6 +166,7 @@ pub use terminal_screen::{
     Cursor, CursorShape, ScreenPoint, ScreenRun, SelectionUnit, TerminalScreen,
 };
 pub use text::{Text, listed, what_works_without_the_host};
+pub use text_size::{TextChange, TextSize};
 pub use this_computer::ThisComputer;
 pub use typed::Typed;
 pub use upkeep::{HostPart, HostUpkeep, Reading, SettingChange, UpkeepAct, UpkeepTrouble};

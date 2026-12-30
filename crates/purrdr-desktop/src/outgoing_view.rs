@@ -3,7 +3,7 @@ use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, h_flex, v_fl
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Role, SharedString, div};
 use purrdr_desktop_core::{
-    Action, ChatKey, NotSent, Outgoing, OutgoingStatus, Text, Token, UserSaid,
+    Action, ChatKey, NotSent, Outgoing, OutgoingStatus, Text, TextSize, Token, UserSaid,
 };
 
 use crate::conversation_view::{failure, mine};
@@ -14,11 +14,12 @@ pub fn outgoing(
     chat: &ChatKey,
     waiting: &[Outgoing],
     words: &Words,
+    size: TextSize,
     cx: &App,
 ) -> impl IntoElement + use<> {
     let shown: Vec<_> = waiting
         .iter()
-        .map(|message| one(chat, message, words, cx).into_any_element())
+        .map(|message| one(chat, message, words, size, cx).into_any_element())
         .collect();
     v_flex()
         .w_full()
@@ -27,11 +28,18 @@ pub fn outgoing(
         .children(shown)
 }
 
-fn one(chat: &ChatKey, message: &Outgoing, words: &Words, cx: &App) -> impl IntoElement + use<> {
+fn one(
+    chat: &ChatKey,
+    message: &Outgoing,
+    words: &Words,
+    size: TextSize,
+    cx: &App,
+) -> impl IntoElement + use<> {
     let id = SharedString::from(format!("outgoing-{}", u64::from(message.id)));
     let said = UserSaid {
         text: message.text.to_string(),
         images: 0,
+        pictures: Vec::new(),
         files: Vec::new(),
     };
     let text = words.get(describe(message.status));
@@ -111,7 +119,7 @@ fn one(chat: &ChatKey, message: &Outgoing, words: &Words, cx: &App) -> impl Into
         .w_full()
         .items_end()
         .gap(layout::TIGHT_GAP)
-        .child(mine(&said, &id, words, cx))
+        .child(mine(&said, &id, words, size, &[], cx))
         .child(
             h_flex()
                 .max_w_full()

@@ -16,6 +16,7 @@ use crate::connection_test::ToTest;
 use crate::connections::SignInKey;
 use crate::editing::ToEdit;
 use crate::folder_picker::{Listed, ToList};
+use crate::host_files::{FileRead, ToReadFile};
 use crate::host_setup::ToRemoveService;
 use crate::launch_choices::{ChoicesRead, ToReadChoices};
 use crate::mode_check::{ModeRead, ToReadMode};
@@ -92,6 +93,7 @@ pub(crate) enum Errand {
     AnswerNewDevice(ToAnswerDevice),
     CreateWorktree(ToCreateWorktree),
     LookAtProject(ToLookAtProject),
+    ReadFile(ToReadFile),
 }
 
 pub(crate) enum Done {
@@ -114,6 +116,7 @@ pub(crate) enum Done {
     NewDeviceAnswered(DeviceAnswered),
     WorktreeCreated(WorktreeCreated),
     ProjectSeen(ProjectSeen),
+    FileRead(FileRead),
     Discarded,
 }
 
@@ -274,7 +277,7 @@ async fn a_day_passes(clock: &Clock) {
 
 impl HostErrand {
     async fn run(self, reporter: Reporter) {
-        let done = self.errand.run(self.connection).await;
+        let done = self.errand.run(self.connection, &reporter).await;
         reporter.report(Event::Finished(self.host, self.batch, done));
     }
 }
@@ -292,7 +295,7 @@ impl Errand {
         }
     }
 
-    async fn run(self, connection: Arc<Connection>) -> Done {
+    async fn run(self, connection: Arc<Connection>, reporter: &Reporter) -> Done {
         match self {
             Self::Send(chat, id, message) => {
                 let result = connection.send(&message).await.map_err(Cause::from);
@@ -321,6 +324,10 @@ impl Errand {
             }
             Self::CreateWorktree(create) => Done::WorktreeCreated(create.run(&connection).await),
             Self::LookAtProject(look) => Done::ProjectSeen(look.run(&connection).await),
+            Self::ReadFile(read) => match read.run(&connection, reporter).await {
+                Some(read) => Done::FileRead(read),
+                None => Done::Discarded,
+            },
             Self::ListFolders(list) => Done::FoldersListed(list.run(&connection).await),
             Self::ReadChoices(read) => Done::ChoicesRead(read.run(&connection).await),
             Self::ReadSessions(read) => Done::SessionsRead(read.run(&connection).await),
@@ -347,7 +354,7 @@ impl Hold {
 }
 
 impl Held {
-    async fn run(mut self, work: impl Future<Output = ()>) {
+    pub async fn run(mut self, work: impl Future<Output = ()>) {
         tokio::select! {
             biased;
             _ = self.0.changed() => {}

@@ -7,7 +7,7 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Action as CoreAction, Blocked, Chat, ChatKey, ChatWindow, Content, Language, State, Step, Text,
-    Viewer,
+    TextChange, TextSize, Viewer,
 };
 
 use crate::app;
@@ -23,9 +23,14 @@ actions!(
         CloseTab,
         CloseWindow,
         CloseWorkspace,
+        DefaultTextSize,
+        Find,
+        FindNext,
+        FindPrevious,
         FullScreen,
         HideOthers,
         HidePurrdr,
+        LargerText,
         MarkUnread,
         Minimize,
         NewChat,
@@ -46,6 +51,7 @@ actions!(
         SearchChats,
         ShowAll,
         ShowLayout,
+        SmallerText,
         ToggleMute,
         TogglePin,
         ToggleSidebar,
@@ -142,6 +148,7 @@ enum TopMenu {
     Purrdr,
     File,
     Edit,
+    Find,
     View,
     Chat,
     Window,
@@ -164,6 +171,7 @@ impl TopMenu {
             Self::Purrdr => return "Purrdr",
             Self::File => Text::FileMenu,
             Self::Edit => Text::EditMenu,
+            Self::Find => Text::Find,
             Self::View => Text::ViewMenu,
             Self::Chat => Text::ChatMenu,
             Self::Window => Text::WindowMenu,
@@ -171,12 +179,27 @@ impl TopMenu {
         };
         name.in_language(language)
     }
+
+    fn filled(self, language: Language, now: &Now) -> Menu {
+        let mut items = Vec::new();
+        let mut group = None;
+        let commands = COMMANDS.iter().filter(|command| command.place.menu == self);
+        for command in commands.filter(|command| command.is_shown(now)) {
+            let last = group.replace(command.place.group);
+            if last.is_some_and(|last| last != command.place.group) {
+                items.push(MenuItem::separator());
+            }
+            items.extend(command.menu_items(language, now));
+        }
+        Menu::new(self.name(language)).items(items)
+    }
 }
 
 struct Place {
     menu: TopMenu,
     group: u8,
     in_window: Option<(u8, u8)>,
+    in_window_chat: Option<(u8, u8)>,
     in_window_help: Option<(u8, u8)>,
     only_on_mac: bool,
 }
@@ -187,6 +210,7 @@ impl Place {
             menu,
             group,
             in_window: None,
+            in_window_chat: None,
             in_window_help: None,
             only_on_mac: false,
         }
@@ -202,6 +226,13 @@ impl Place {
     const fn in_window(self, group: u8, order: u8) -> Self {
         Self {
             in_window: Some((group, order)),
+            ..self
+        }
+    }
+
+    const fn in_window_chat(self, group: u8, order: u8) -> Self {
+        Self {
+            in_window_chat: Some((group, order)),
             ..self
         }
     }
@@ -236,6 +267,8 @@ pub struct Chats {
     pub can_open_window: bool,
     pub can_show_layout: bool,
     pub can_branch: bool,
+    pub has_hits: bool,
+    pub text_size: TextSize,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -276,9 +309,8 @@ impl Chats {
             (Viewer::Main, _) => None,
             (Viewer::Window(_), _) => selected,
         };
-        let in_terminal = state
-            .view(viewer)
-            .is_some_and(|view| view.terminal.is_some());
+        let view = state.view(viewer);
+        let in_terminal = view.is_some_and(|view| view.terminal.is_some());
         Self {
             any: state.has_chats(),
             any_needs_you: state.next_needing_you().is_some(),
@@ -298,7 +330,15 @@ impl Chats {
             can_branch: tab.is_some_and(|tab| {
                 state.tabs_blocked(tab).is_none() && state.workspace_not_in_git(tab).is_none()
             }),
+            has_hits: view
+                .and_then(|view| view.conversation.finding())
+                .is_some_and(|finding| finding.count() > 0),
+            text_size: state.text_size,
         }
+    }
+
+    pub fn in_conversation(self) -> bool {
+        self.in_terminal == Some(false)
     }
 
     pub fn terminal(self) -> Text {
@@ -421,6 +461,25 @@ impl Now {
         matches!(self.in_front, InFront::Main | InFront::Chat)
     }
 
+    fn in_conversation(&self) -> bool {
+        self.sees_chats() && self.chats.in_conversation()
+    }
+
+    fn can_step_between_hits(&self) -> bool {
+        self.in_conversation() && self.chats.has_hits
+    }
+
+    fn can_resize(&self, change: TextChange) -> bool {
+        self.in_conversation() && self.chats.text_size.can(change)
+    }
+
+    fn find(&self) -> Text {
+        match self.system {
+            System::Mac => Text::FindEllipsis,
+            System::Windows | System::Linux => Text::FindInChatEllipsis,
+        }
+    }
+
     fn can_change_workspace(&self) -> bool {
         self.sees_chats() && self.workspace.is_some() && self.chats.workspace_blocked.is_none()
     }
@@ -439,6 +498,7 @@ enum Does {
     },
     Edit(fn() -> Box<dyn Action>, OsAction),
     Arrange(fn(&Arrangement, Language) -> Vec<ArrangementChoice>),
+    Open(TopMenu),
     Services,
     Tell(fn(&Now) -> bool),
     ListWindows,
@@ -475,7 +535,11 @@ impl Command {
     pub fn action(&self) -> Option<Box<dyn Action>> {
         match self.does {
             Does::Run { action, .. } | Does::Edit(action, _) => Some(action()),
-            Does::Arrange(_) | Does::Services | Does::Tell(_) | Does::ListWindows => None,
+            Does::Arrange(_)
+            | Does::Open(_)
+            | Does::Services
+            | Does::Tell(_)
+            | Does::ListWindows => None,
         }
     }
 
@@ -492,6 +556,7 @@ impl Command {
             Does::Run { bind, .. } => self.keys.on(system).iter().map(|keys| bind(keys)).collect(),
             Does::Edit(..)
             | Does::Arrange(_)
+            | Does::Open(_)
             | Does::Services
             | Does::Tell(_)
             | Does::ListWindows => Vec::new(),
@@ -579,6 +644,7 @@ impl Command {
                 return MenuItem::submenu(menu.disabled(!(self.can_use)(now)));
             }
             Does::Tell(_) | Does::ListWindows => (Box::new(NoAction) as Box<dyn Action>, None),
+            Does::Open(menu) => return MenuItem::submenu(menu.filled(language, now)),
             Does::Services => return MenuItem::os_submenu(name, SystemMenuType::Services),
         };
         MenuItem::Action {
@@ -712,6 +778,41 @@ pub static COMMANDS: &[Command] = &[
         does: edit::<SelectAll>(OsAction::SelectAll),
     },
     Command {
+        name: |_| Text::Find,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Edit, 2),
+        can_use: |_| true,
+        does: Does::Open(TopMenu::Find),
+    },
+    Command {
+        name: Now::find,
+        keys: Keys::new(&["cmd-f"], &["ctrl-f"]),
+        place: Place::new(TopMenu::Find, 0).in_window_chat(0, 0),
+        can_use: Now::in_conversation,
+        does: run::<Find>(app::find),
+    },
+    Command {
+        name: |_| Text::FindNext,
+        keys: Keys::new(&["cmd-g"], &["f3"]),
+        place: Place::new(TopMenu::Find, 0),
+        can_use: Now::can_step_between_hits,
+        does: run::<FindNext>(|cx| app::step_hit(Step::Next, cx)),
+    },
+    Command {
+        name: |_| Text::FindPrevious,
+        keys: Keys::new(&["shift-cmd-g"], &["shift-f3"]),
+        place: Place::new(TopMenu::Find, 0),
+        can_use: Now::can_step_between_hits,
+        does: run::<FindPrevious>(|cx| app::step_hit(Step::Previous, cx)),
+    },
+    Command {
+        name: |_| Text::SearchChats,
+        keys: Keys::new(&["alt-cmd-f"], &["ctrl-shift-f"]),
+        place: Place::new(TopMenu::Find, 1).in_window_chat(0, 1),
+        can_use: |now| now.in_front != InFront::Settings && now.chats.any,
+        does: run::<SearchChats>(|cx| cx.defer(app::search_chats)),
+    },
+    Command {
         name: |now| now.view.sidebar(),
         keys: Keys::new(&["ctrl-cmd-s"], &["ctrl-shift-b"]),
         place: Place::new(TopMenu::View, 0),
@@ -726,32 +827,46 @@ pub static COMMANDS: &[Command] = &[
         does: run::<Reload>(|cx| cx.defer(app::reload)),
     },
     Command {
+        name: |_| Text::LargerText,
+        keys: Keys::new(&["cmd-+", "cmd-="], &["ctrl-+", "ctrl-="]),
+        place: Place::new(TopMenu::View, 2).in_window(1, 3),
+        can_use: |now| now.can_resize(TextChange::Larger),
+        does: run::<LargerText>(|cx| app::resize_text(TextChange::Larger, cx)),
+    },
+    Command {
+        name: |_| Text::SmallerText,
+        keys: Keys::new(&["cmd--"], &["ctrl--"]),
+        place: Place::new(TopMenu::View, 2).in_window(1, 4),
+        can_use: |now| now.can_resize(TextChange::Smaller),
+        does: run::<SmallerText>(|cx| app::resize_text(TextChange::Smaller, cx)),
+    },
+    Command {
+        name: |_| Text::DefaultTextSize,
+        keys: Keys::new(&["cmd-0"], &["ctrl-0"]),
+        place: Place::new(TopMenu::View, 2).in_window(1, 5),
+        can_use: |now| now.can_resize(TextChange::Default),
+        does: run::<DefaultTextSize>(|cx| app::resize_text(TextChange::Default, cx)),
+    },
+    Command {
         name: |_| Text::ShowHost,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::View, 2).in_window(1, 4),
+        place: Place::new(TopMenu::View, 3).in_window(1, 7),
         can_use: Now::has_hosts,
         does: Does::Arrange(Arrangement::hosts),
     },
     Command {
         name: |_| Text::SortBy,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::View, 2).in_window(1, 3),
+        place: Place::new(TopMenu::View, 3).in_window(1, 6),
         can_use: Now::has_hosts,
         does: Does::Arrange(Arrangement::sorts),
     },
     Command {
         name: |now| now.view.full_screen(),
         keys: Keys::new(&["ctrl-cmd-f"], &["f11"]),
-        place: Place::new(TopMenu::View, 3).in_window(3, 0),
+        place: Place::new(TopMenu::View, 4).in_window(3, 0),
         can_use: Now::sees_chats,
         does: run::<FullScreen>(|cx| app::on_front(cx, |_, window, _| window.toggle_fullscreen())),
-    },
-    Command {
-        name: |_| Text::SearchChats,
-        keys: Keys::new(&["cmd-f"], &["ctrl-shift-f"]),
-        place: Place::new(TopMenu::Chat, 0).in_window(1, 0),
-        can_use: |now| now.in_front != InFront::Settings && now.chats.any,
-        does: run::<SearchChats>(|cx| cx.defer(app::search_chats)),
     },
     Command {
         name: |_| Text::NextChat,
@@ -961,19 +1076,8 @@ pub fn show_menu_bar(language: Language, now: &Now, cx: &mut App) {
 }
 
 pub fn menu_bar(language: Language, now: &Now) -> Vec<Menu> {
-    let menus = TopMenu::ALL.into_iter().map(|menu| {
-        let mut items = Vec::new();
-        let mut group = None;
-        let commands = COMMANDS.iter().filter(|command| command.place.menu == menu);
-        for command in commands.filter(|command| command.is_shown(now)) {
-            let last = group.replace(command.place.group);
-            if last.is_some_and(|last| last != command.place.group) {
-                items.push(MenuItem::separator());
-            }
-            items.extend(command.menu_items(language, now));
-        }
-        Menu::new(menu.name(language)).items(items)
-    });
+    let menus = TopMenu::ALL.into_iter();
+    let menus = menus.map(|menu| menu.filled(language, now));
     menus.collect()
 }
 
@@ -1001,7 +1105,8 @@ pub struct WindowMenuItem {
 pub fn window_menu(language: Language, now: &Now) -> Rc<[WindowMenuItem]> {
     let mut items = placed(language, now, |place| place.in_window);
     let chat = placed(language, now, |place| {
-        (place.menu == TopMenu::Chat).then_some((place.group, 0))
+        let usual = (place.menu == TopMenu::Chat).then_some((place.group, 0));
+        place.in_window_chat.or(usual)
     });
     let windows = placed(language, now, |place| {
         (place.menu == TopMenu::Window && !place.only_on_mac).then_some((place.group, 0))

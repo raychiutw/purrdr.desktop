@@ -5,7 +5,7 @@ use purrdr_desktop_testing::{FakeChat, Herdr, Timers};
 use support::{Screen, add_host, type_text};
 
 const SEARCH: &str = if cfg!(target_os = "macos") {
-    "cmd-f"
+    "alt-cmd-f"
 } else {
     "ctrl-shift-f"
 };

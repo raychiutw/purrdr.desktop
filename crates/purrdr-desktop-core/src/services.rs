@@ -17,7 +17,9 @@ use crate::chats::ChatKey;
 use crate::connection_test::TestNews;
 use crate::connections::SignInKey;
 use crate::editing::EditNews;
+use crate::file_kind::HostPath;
 use crate::github::{GitHub, PublicGitHub};
+use crate::host_files::FileProgress;
 use crate::host_setup::SetupStopped;
 use crate::hosts::HostId;
 use crate::new_devices::NewDeviceWait;
@@ -162,6 +164,7 @@ pub(crate) enum Event {
     UpkeepWaited(HostId, u64),
     HostServiceRemoved(HostId, Result<Vec<String>, SetupStopped>),
     Finished(HostId, u64, Done),
+    FileWentOn(HostPath, u64, FileProgress),
     LeftBehind(HostId),
 }
 

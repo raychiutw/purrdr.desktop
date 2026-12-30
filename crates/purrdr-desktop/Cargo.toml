@@ -7,6 +7,7 @@ publish.workspace = true
 [dependencies]
 async-channel = "2"
 dirs = "6"
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
 jiff = "1"
 gpui-kit = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "component", "assets", "x11"] }
 purrdr-desktop-core = { path = "../purrdr-desktop-core" }

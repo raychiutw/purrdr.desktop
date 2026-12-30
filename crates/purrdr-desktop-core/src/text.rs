@@ -5147,6 +5147,338 @@ texts! {
         en: "Keep Editing",
         zh_hant: "繼續編輯",
     }
+    LoadingPicture {
+        en: "Loading image",
+        zh_hant: "正在載入圖片",
+    }
+    UsesQuotaOverRelay {
+        en: "Uses Cloudflare quota through the relay.",
+        zh_hant: "經中繼時會用到 Cloudflare 額度。",
+    }
+    PictureNotLoaded {
+        en: "Couldn't load the image.",
+        zh_hant: "無法載入圖片。",
+    }
+    TooLargeToPreview {
+        en: "Too large to preview here (over {size}).",
+        zh_hant: "檔案太大，無法在這裡預覽（超過 {size}）。",
+    }
+    FileIsGone {
+        en: "This file is no longer on the host.",
+        zh_hant: "主機上已沒有這個檔案。",
+    }
+    FileNotAllowed {
+        en: "The host doesn't allow Purrdr to read this location.",
+        zh_hant: "主機不允許 Purrdr 讀取這個位置。",
+    }
+    UpdateToSeePictures {
+        en: "Update the host service to see images. Run this on the host:",
+        zh_hant: "更新主機服務後，才能看圖片。在主機執行：",
+    }
+    PictureWithoutWords {
+        en: "Image without a description",
+        zh_hant: "沒有說明文字的圖片",
+    }
+    OutsidePicture {
+        en: "External image, not loaded",
+        zh_hant: "外部圖片，沒有載入",
+    }
+    OutsidePictureWhy {
+        en: "External image, not loaded. Loading it would tell the site you opened it.",
+        zh_hant: "外部圖片，沒有載入。載入會讓對方知道你打開了。",
+    }
+    PictureNamed {
+        en: "Image: {name}",
+        zh_hant: "圖片：{name}",
+    }
+    OpenPicture {
+        en: "View {name}",
+        zh_hant: "放大檢視 {name}",
+    }
+    PreviousPicture {
+        en: "Previous Image",
+        zh_hant: "上一張圖片",
+    }
+    NextPicture {
+        en: "Next Image",
+        zh_hant: "下一張圖片",
+    }
+    ZoomIn {
+        en: "Zoom In",
+        zh_hant: "放大",
+    }
+    ZoomOut {
+        en: "Zoom Out",
+        zh_hant: "縮小",
+    }
+    FitInWindow {
+        en: "Fit in Window",
+        zh_hant: "符合視窗大小",
+    }
+    PlaceAmong {
+        en: "{number} of {count}",
+        zh_hant: "第 {number} 張，共 {count} 張",
+    }
+    CloseViewer {
+        en: "Close",
+        zh_hant: "關閉",
+    }
+    SaveEllipsis {
+        en: "Save…",
+        zh_hant: "儲存…",
+    }
+    SaveAsEllipsis {
+        en: "Save As…",
+        zh_hant: "儲存為…",
+    }
+    SaveNamed {
+        en: "Save {name}",
+        zh_hant: "儲存 {name}",
+    }
+    Open {
+        en: "Open",
+        zh_hant: "打開",
+    }
+    OpenEllipsis {
+        en: "Open…",
+        zh_hant: "打開…",
+    }
+    OpenNamed {
+        en: "Open {name}",
+        zh_hant: "打開 {name}",
+    }
+    OpenInBrowser {
+        en: "Open in Browser",
+        zh_hant: "用瀏覽器打開",
+    }
+    OpenInBrowserEllipsis {
+        en: "Open in Browser…",
+        zh_hant: "用瀏覽器打開…",
+    }
+    QuickLook {
+        en: "Quick Look",
+        zh_hant: "快速查看",
+    }
+    MoreForFile {
+        en: "More for {name}",
+        zh_hant: "{name} 的其他動作",
+    }
+    CopyPath {
+        en: "Copy Path",
+        zh_hant: "拷貝路徑",
+    }
+    CopyContent {
+        en: "Copy Content",
+        zh_hant: "拷貝內容",
+    }
+    TooLargeToCopy {
+        en: "Too large ({size}). Save it instead",
+        zh_hant: "檔案太大（{size}），請先儲存",
+    }
+    NotATextFile {
+        en: "Not a text file",
+        zh_hant: "不是文字檔",
+    }
+    NothingCopied {
+        en: "Nothing Was Copied",
+        zh_hant: "沒有拷貝",
+    }
+    KindPdf {
+        en: "PDF",
+        zh_hant: "PDF 文件",
+    }
+    KindPicture {
+        en: "Image",
+        zh_hant: "圖片",
+    }
+    KindVideo {
+        en: "Video",
+        zh_hant: "影片",
+    }
+    KindAudio {
+        en: "Audio",
+        zh_hant: "聲音",
+    }
+    KindWebPage {
+        en: "Web page",
+        zh_hant: "網頁",
+    }
+    KindText {
+        en: "Text",
+        zh_hant: "文字",
+    }
+    KindTable {
+        en: "Table",
+        zh_hant: "表格",
+    }
+    KindDocument {
+        en: "Document",
+        zh_hant: "文件",
+    }
+    KindProgram {
+        en: "Program",
+        zh_hant: "程式",
+    }
+    KindFile {
+        en: "File",
+        zh_hant: "檔案",
+    }
+    OnlySaved {
+        en: "Can be saved, not opened",
+        zh_hant: "只能存檔，不能直接打開",
+    }
+    UsesQuota {
+        en: "Uses Cloudflare quota",
+        zh_hant: "會用到 Cloudflare 額度",
+    }
+    FileProgress {
+        en: "{percent}% of {size}",
+        zh_hant: "{percent}%，共 {size}",
+    }
+    DownloadCutOff {
+        en: "The download didn't finish. The connection dropped.",
+        zh_hant: "沒有下載完成，連線中斷了。",
+    }
+    DownloadFailed {
+        en: "The download didn't finish.",
+        zh_hant: "沒有下載完成。",
+    }
+    TooLargeToDownload {
+        en: "Too large to download here (over {size}).",
+        zh_hant: "檔案太大，無法從這裡下載（超過 {size}）。",
+    }
+    FileChanged {
+        en: "The file just changed on the host. No partial file was kept.",
+        zh_hant: "主機上的檔案剛剛變更過，沒有留下半個檔案。",
+    }
+    DownloadAgain {
+        en: "Download Again",
+        zh_hant: "重新下載",
+    }
+    NotAFile {
+        en: "This isn't a file.",
+        zh_hant: "這不是檔案。",
+    }
+    NotSavedHere {
+        en: "Couldn't save it on this computer.",
+        zh_hant: "無法存到這台電腦。",
+    }
+    IsAProgram {
+        en: "This is a program, so it can only be saved.",
+        zh_hant: "這是程式，只能存檔，不能直接打開。",
+    }
+    UpdateToOpenFiles {
+        en: "Update the host service to open it. Run purrdr update on the host.",
+        zh_hant: "更新主機服務後才能打開。在主機執行 purrdr update。",
+    }
+    FileSaved {
+        en: "Saved",
+        zh_hant: "已儲存",
+    }
+    FileCopied {
+        en: "Copied",
+        zh_hant: "已拷貝",
+    }
+    AskToOpenWebPage {
+        en: "Open “{name}” in Your Browser?",
+        zh_hant: "要用瀏覽器打開「{name}」嗎？",
+    }
+    WhatWebPagesDo {
+        en: "The agent made this web page. It will run in your browser and may connect to other websites. Only open it if you trust it.",
+        zh_hant: "這是 Agent 產生的網頁。打開後會在瀏覽器執行，也可能連到外部網站。只打開你信任的內容。",
+    }
+    AskToLookAtWebPage {
+        en: "Show “{name}” in Quick Look?",
+        zh_hant: "要快速查看「{name}」嗎？",
+    }
+    WhatWebPagesShow {
+        en: "The agent made this web page. It may connect to other websites when it is shown. Only look at it if you trust it.",
+        zh_hant: "這是 Agent 產生的網頁。顯示時可能連到外部網站。只查看你信任的內容。",
+    }
+    AskToDownload {
+        en: "Download “{name}” ({size})?",
+        zh_hant: "要下載「{name}」（{size}）嗎？",
+    }
+    Find {
+        en: "Find",
+        zh_hant: "尋找",
+    }
+    FindEllipsis {
+        en: "Find…",
+        zh_hant: "尋找…",
+    }
+    FindInChatEllipsis {
+        en: "Find in Conversation…",
+        zh_hant: "在對話裡尋找…",
+    }
+    FindNext {
+        en: "Find Next",
+        zh_hant: "找下一個",
+    }
+    FindPrevious {
+        en: "Find Previous",
+        zh_hant: "找上一個",
+    }
+    FindDone {
+        en: "Done",
+        zh_hant: "完成",
+    }
+    FoundAt {
+        en: "{number} of {count}",
+        zh_hant: "{number} / {count} 筆",
+    }
+    FoundSoFar {
+        en: "{number} of {count} so far",
+        zh_hant: "{number} / {count}，還在找",
+    }
+    NothingFound {
+        en: "No results",
+        zh_hant: "沒有結果",
+    }
+    NothingFoundFor {
+        en: "No Results for “{text}”",
+        zh_hant: "找不到「{text}」",
+    }
+    WholeChatWasSearched {
+        en: "The whole conversation was searched. Try another word.",
+        zh_hant: "整段對話都找過了。換一個字再試。",
+    }
+    LookingFurtherBack {
+        en: "Searching earlier messages: back to {day}",
+        zh_hant: "正在找較早的訊息：已經找到 {day}",
+    }
+    LookingForEarlier {
+        en: "Searching earlier messages",
+        zh_hant: "正在找較早的訊息",
+    }
+    StopLooking {
+        en: "Stop",
+        zh_hant: "停止",
+    }
+    OnlyLookedBackTo {
+        en: "Searched back to {day}. Earlier messages weren't searched.",
+        zh_hant: "只找到 {day}。更早的訊息還沒找。",
+    }
+    OnlyPartWasSearched {
+        en: "Earlier messages weren't searched.",
+        zh_hant: "更早的訊息還沒找。",
+    }
+    KeepLooking {
+        en: "Keep Searching",
+        zh_hant: "繼續找",
+    }
+    LargerText {
+        en: "Make Text Bigger",
+        zh_hant: "放大對話文字",
+    }
+    SmallerText {
+        en: "Make Text Smaller",
+        zh_hant: "縮小對話文字",
+    }
+    DefaultTextSize {
+        en: "Default Size",
+        zh_hant: "預設大小",
+    }
 }
 
 pub fn what_works_without_the_host(needing: &[Text], language: Language) -> String {

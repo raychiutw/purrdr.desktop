@@ -8,9 +8,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::away::{TimeAway, last_words};
 use crate::cause::{Cause, Refusal};
+use crate::conversation_search::{ConversationSearch, Hit};
 use crate::hosts::Reload;
 use crate::message::{Asked, Doing, Item, Prepared, StepResult};
-use crate::{NotReloaded, Reloading, Row, RowContent, RowId, Steps, ToolStep};
+use crate::{
+    HostPicture, NotReloaded, Reloading, Row, RowContent, RowId, Steps, ToolStep, ViewAct,
+};
 
 pub(crate) const MOST_PAGES_LOOKED_IN: usize = 20;
 const PAUSE: SignedDuration = SignedDuration::from_mins(15);
@@ -47,6 +50,7 @@ pub struct Conversation {
     time_away: Option<TimeAway>,
     reload: Option<Reload>,
     read_at: Option<Timestamp>,
+    finding: Option<ConversationSearch>,
 }
 
 pub(crate) enum Change {
@@ -115,7 +119,10 @@ impl Conversation {
     pub fn starts_message(&self, row: usize) -> bool {
         let is_said = |row: &Row| {
             use RowContent::*;
-            matches!(row.content, User(_) | Prose(_) | Code(_) | Table(_))
+            matches!(
+                row.content,
+                User(_) | Prose(_) | Code(_) | Table(_) | OutsidePicture(_)
+            )
         };
         let message = self.rows[row].id.message();
         let earlier = self.rows[..row].iter().rev();
@@ -123,6 +130,78 @@ impl Conversation {
             && !earlier
                 .take_while(|row| row.id.message() == message)
                 .any(|row| is_said(row))
+    }
+
+    pub fn pictures_beside(&self, row: &RowId) -> Vec<&HostPicture> {
+        let message = row.message();
+        let rows = self.rows.iter();
+        let rows = rows.filter(|row| row.id.message() == message);
+        let pictures = rows.flat_map(|row| match &row.content {
+            RowContent::Pictures(pictures) => pictures.as_slice(),
+            RowContent::User(said) => &said.pictures,
+            _ => &[],
+        });
+        pictures.collect()
+    }
+
+    pub fn finding(&self) -> Option<&ConversationSearch> {
+        self.finding.as_ref()
+    }
+
+    pub(crate) fn find(&mut self, act: ViewAct) -> bool {
+        if act == ViewAct::Find {
+            self.finding.get_or_insert_default();
+        }
+        let Some(finding) = &mut self.finding else {
+            return false;
+        };
+        let before = (finding.current().cloned(), finding.steps());
+        match act {
+            ViewAct::FindText(text) => finding.look_for(text),
+            ViewAct::FindNext => finding.step(true),
+            ViewAct::FindPrevious => finding.step(false),
+            ViewAct::StopFinding => finding.stop(true),
+            ViewAct::GoOnFinding => finding.stop(false),
+            ViewAct::LeaveFinding => self.finding = None,
+            _ => {}
+        }
+        self.lay_out_once();
+        self.show_moved_hit(&before);
+        self.finds_further_back()
+    }
+
+    fn finds_further_back(&mut self) -> bool {
+        self.finding
+            .as_ref()
+            .is_some_and(ConversationSearch::wants_older)
+            && self.wants_older()
+    }
+
+    fn show_hit(&mut self) -> bool {
+        let Some(hit) = self
+            .finding
+            .as_ref()
+            .and_then(ConversationSearch::current)
+            .cloned()
+        else {
+            return false;
+        };
+        let mut is_changed = false;
+        if self.position(&hit.row).is_none()
+            && let Some(time_away) = &mut self.time_away
+        {
+            is_changed = std::mem::take(&mut time_away.is_folded);
+        }
+        let is_folded = self.rows.iter().any(|row| match &row.content {
+            RowContent::Steps(steps) => {
+                !steps.unfolded && steps.all.iter().any(|step| step.is(&hit.row))
+            }
+            _ => false,
+        });
+        if is_folded {
+            self.unfolded.insert(hit.row);
+        }
+        is_changed || is_folded
     }
 
     pub(crate) fn toggle_steps(&mut self, id: &RowId) {
@@ -297,7 +376,8 @@ impl Conversation {
         self.lay_out();
         self.show_when_found();
         let asks = asks && self.loading_older;
-        self.looks_further_back() || asks
+        let looks = self.looks_further_back();
+        self.finds_further_back() || looks || asks
     }
 
     fn show_when_found(&mut self) {
@@ -316,6 +396,27 @@ impl Conversation {
     }
 
     fn lay_out(&mut self) {
+        let before = self.looked_at();
+        self.lay_out_once();
+        self.show_moved_hit(&before);
+    }
+
+    pub fn looked_at(&self) -> (Option<Hit>, usize) {
+        let finding = self.finding.as_ref();
+        finding.map_or((None, 0), |finding| {
+            (finding.current().cloned(), finding.steps())
+        })
+    }
+
+    fn show_moved_hit(&mut self, before: &(Option<Hit>, usize)) {
+        if self.looked_at() != *before {
+            while self.show_hit() {
+                self.lay_out_once();
+            }
+        }
+    }
+
+    fn lay_out_once(&mut self) {
         let mut layout = Layout::new(&self.unfolded);
         let time_away = self.time_away.as_ref();
         let told = time_away.and_then(|time_away| time_away.told(&self.messages, self.has_older));
@@ -350,10 +451,17 @@ impl Conversation {
             }
         }
         layout.end_group();
-        if told.is_some_and(|told| told.away.is_folded()) {
-            layout.fold();
+        let folds = told.is_some_and(|told| told.away.is_folded());
+        let folded = layout.folds_from..layout.folds_to.max(layout.folds_from);
+        let mut rows = layout.rows;
+        if let Some(finding) = &mut self.finding {
+            let reached = self.messages.iter().find_map(|message| message.at);
+            finding.look_through(&rows, self.has_older, reached);
         }
-        self.rows = Arc::new(layout.rows);
+        if folds {
+            rows.drain(folded);
+        }
+        self.rows = Arc::new(rows);
     }
 }
 
@@ -406,11 +514,6 @@ impl<'a> Layout<'a> {
     fn row(&mut self, row: Arc<Row>) {
         self.end_group();
         self.rows.push(row);
-    }
-
-    fn fold(&mut self) {
-        let end = self.folds_to.max(self.folds_from);
-        self.rows.drain(self.folds_from..end);
     }
 
     fn finish(&mut self, place: Option<(usize, usize)>, result: &Arc<StepResult>) {

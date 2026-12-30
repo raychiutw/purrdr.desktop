@@ -28,7 +28,9 @@ use crate::direct::{DirectLine, HostHere};
 use crate::https::Doors;
 use crate::ssh::HostsOverSsh;
 use crate::workspaces::{Built, HOME, agents, said_beside};
-use crate::{FakeAgent, FakeNewDevices, FakeNotes, FakeRequests, FakeTerminal, FakeUpkeep};
+use crate::{
+    FakeAgent, FakeFiles, FakeNewDevices, FakeNotes, FakeRequests, FakeTerminal, FakeUpkeep,
+};
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const APP_KEY: &str = "b0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
@@ -183,6 +185,7 @@ struct Shared {
     requests: FakeRequests,
     agent: FakeAgent,
     notes: FakeNotes,
+    files: FakeFiles,
     upkeep: FakeUpkeep,
     new_devices: FakeNewDevices,
 }
@@ -276,6 +279,7 @@ impl FakeHost {
             requests: FakeRequests::default(),
             agent: FakeAgent::default(),
             notes: FakeNotes::default(),
+            files: FakeFiles::default(),
             upkeep: FakeUpkeep::default(),
             new_devices: FakeNewDevices::default(),
         }))
@@ -291,6 +295,10 @@ impl FakeHost {
 
     pub fn notes(&self) -> &FakeNotes {
         &self.0.notes
+    }
+
+    pub fn files(&self) -> &FakeFiles {
+        &self.0.files
     }
 
     pub fn agent(&self) -> &FakeAgent {
@@ -752,6 +760,7 @@ impl FakeHost {
         let answers = answers.or_else(|| self.agent_requests().answer(asked));
         let answers = answers.or_else(|| self.agent().answer(asked));
         let answers = answers.or_else(|| self.notes().answer(asked));
+        let answers = answers.or_else(|| self.files().answer(asked));
         let answers = answers.or_else(|| self.new_devices().answer(asked));
         let answers = answers.or_else(|| self.keeps_up(asked));
         let answers = answers.or_else(|| self.builds(asked));

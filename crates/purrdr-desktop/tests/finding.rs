@@ -1,0 +1,183 @@
+mod support;
+
+use gpui_kit::{Pixels, TestAppContext};
+use purrdr_desktop::System;
+use purrdr_desktop_testing::{FakeChat, FakeMessage};
+use support::{Screen, add_host};
+
+const CHAT: &str = "Refund retries, Idle, Studio Mac";
+const COMPOSER: &str = "Message Claude Code";
+
+fn reading(system: System, messages: Vec<FakeMessage>, cx: &mut TestAppContext) -> Screen<'_> {
+    let mut screen = Screen::open_as(system, cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    host.writes("t1", messages);
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    screen.settle();
+    let main = screen.main;
+    screen.step(main, |window, _| window.activate_window());
+    screen.click_label(main, CHAT);
+    screen
+}
+
+fn lines(count: usize) -> Vec<FakeMessage> {
+    let words = |number| match number % 20 {
+        3 => format!("The invoice {number}"),
+        _ => format!("Line {number}"),
+    };
+    let lines = (0..count).map(|number| FakeMessage::agent(&format!("m{number}"), &words(number)));
+    lines.collect()
+}
+
+fn count(screen: &mut Screen) -> Option<String> {
+    let main = screen.main;
+    screen.step(main, |window, _| {
+        let count = window.try_find("find-count")?;
+        count.label().map(str::to_owned)
+    })
+}
+
+fn type_in(screen: &mut Screen, text: &str) {
+    let main = screen.main;
+    screen.cx.simulate_input(main, text);
+    screen.settle();
+}
+
+#[gpui_kit::test]
+fn finding_goes_to_each_result(cx: &mut TestAppContext) {
+    let mut screen = reading(System::Mac, lines(60), cx);
+    let main = screen.main;
+    assert!(!screen.shows(main, "Claude Code: The invoice 3"));
+    screen.press("cmd-f");
+    assert_eq!(screen.look_up("Find").focused(), Some(true));
+    assert_eq!(count(&mut screen), None);
+    type_in(&mut screen, "invoice");
+    assert_eq!(count(&mut screen).as_deref(), Some("3 of 3"));
+    assert!(screen.shows(main, "Claude Code: The invoice 43"));
+    screen.press("enter");
+    assert_eq!(count(&mut screen).as_deref(), Some("1 of 3"));
+    assert!(screen.shows(main, "Claude Code: The invoice 3"));
+    screen.press("cmd-g");
+    assert_eq!(count(&mut screen).as_deref(), Some("2 of 3"));
+    screen.press("shift-enter");
+    assert_eq!(count(&mut screen).as_deref(), Some("1 of 3"));
+    screen.click_label(main, "Find Previous");
+    assert_eq!(count(&mut screen).as_deref(), Some("3 of 3"));
+    screen.press("escape");
+    assert!(!screen.has(main, "find-in-chat"));
+    assert_eq!(screen.look_up(COMPOSER).focused(), Some(true));
+}
+
+#[gpui_kit::test]
+fn nothing_found_is_told(cx: &mut TestAppContext) {
+    let mut screen = reading(System::Mac, lines(3), cx);
+    screen.choose("Find…");
+    type_in(&mut screen, "refund");
+    let main = screen.main;
+    assert_eq!(count(&mut screen).as_deref(), Some("No results"));
+    assert!(screen.shows(
+        main,
+        "No Results for “refund”, The whole conversation was searched. Try another word."
+    ));
+    assert!(!screen.can_choose("Find Next"));
+    screen.click(main, "find-done");
+    assert!(!screen.has(main, "find-in-chat"));
+}
+
+#[gpui_kit::test]
+fn a_result_in_a_folded_step_is_shown(cx: &mut TestAppContext) {
+    let messages = vec![
+        FakeMessage::new("a1", "assistant").calls("c1", "Read", "retry.rs"),
+        FakeMessage::new("r1", "user").returned("c1", "fn refund() {}"),
+    ];
+    let mut screen = reading(System::Mac, messages, cx);
+    let main = screen.main;
+    assert!(!screen.shows(main, "Result: fn refund() {}"));
+    screen.press("cmd-f");
+    type_in(&mut screen, "refund()");
+    assert!(screen.shows(main, "Result: fn refund() {}"));
+}
+
+#[gpui_kit::test]
+fn a_lost_host_says_only_part_was_searched(cx: &mut TestAppContext) {
+    let mut screen = reading(System::Mac, lines(650), cx);
+    let main = screen.main;
+    screen.computer.host.goes_offline();
+    screen.settle();
+    screen.computer.finish_retries();
+    screen.settle();
+    screen.press("cmd-f");
+    type_in(&mut screen, "nowhere");
+    assert!(screen.shows(main, "Earlier messages weren't searched."));
+    assert!(!screen.shows(main, "Searching earlier messages"));
+    assert!(!screen.shows(main, "Stop"));
+}
+
+#[gpui_kit::test]
+fn other_systems_find_with_their_keys(cx: &mut TestAppContext) {
+    let mut screen = reading(System::Windows, lines(60), cx);
+    let main = screen.main;
+    screen.press("ctrl-f");
+    type_in(&mut screen, "invoice");
+    screen.press("f3");
+    assert_eq!(count(&mut screen).as_deref(), Some("1 of 3"));
+    screen.press("shift-f3");
+    assert_eq!(count(&mut screen).as_deref(), Some("3 of 3"));
+    screen.press("ctrl-shift-f");
+    assert!(screen.has(main, "find-in-chat"));
+    assert_eq!(screen.look_up("Search Chats").focused(), Some(true));
+}
+
+#[gpui_kit::test]
+fn the_terminal_keeps_its_keys(cx: &mut TestAppContext) {
+    let mut screen = reading(System::Linux, lines(3), cx);
+    let main = screen.main;
+    screen.click(main, "show-terminal");
+    let host = screen.computer.host.clone();
+    host.terminal().take_typed();
+    screen.press("ctrl-f");
+    assert_eq!(host.terminal().take_typed(), "\u{6}");
+    screen.click(main, "show-conversation");
+    assert!(!screen.has(main, "find-in-chat"));
+}
+
+fn height(screen: &mut Screen, label: &str) -> Pixels {
+    screen.look_up(label).bounds().size.height
+}
+
+#[gpui_kit::test]
+fn the_conversation_can_be_read_larger(cx: &mut TestAppContext) {
+    let text = "Because.\n\n```rust\nfn main() {}\n```\n\n| A | B |\n|---|---|\n| 1 | 2 |";
+    let messages = vec![
+        FakeMessage::user("u1", "Why?"),
+        FakeMessage::agent("a1", text),
+    ];
+    let mut screen = reading(System::Mac, messages, cx);
+    let labels = ["You: Why?", "Claude Code: Because.", "Code: rust", "Table"];
+    let heights = |screen: &mut Screen| labels.map(|label| height(screen, label));
+    let usual = heights(&mut screen);
+    assert!(!screen.can_choose("Default Size"));
+    screen.press("cmd-+ cmd-=");
+    let larger = heights(&mut screen);
+    for (label, (usual, larger)) in labels.iter().zip(usual.iter().zip(&larger)) {
+        assert!(larger > usual, "{label}");
+    }
+    assert_eq!(screen.saved().state().text_size.percent(), 125);
+    screen.press("cmd-0");
+    assert_eq!(heights(&mut screen), usual);
+    screen.press("cmd-- cmd-- cmd--");
+    assert_eq!(screen.saved().state().text_size.percent(), 80);
+    assert!(!screen.can_choose("Make Text Smaller"));
+    assert!(screen.can_choose("Make Text Bigger"));
+}
+
+#[gpui_kit::test]
+fn the_text_size_stays_while_the_terminal_is_shown(cx: &mut TestAppContext) {
+    let mut screen = reading(System::Linux, lines(3), cx);
+    let main = screen.main;
+    screen.click(main, "show-terminal");
+    screen.press("ctrl-+");
+    assert!(screen.saved().state().text_size.is_default());
+}

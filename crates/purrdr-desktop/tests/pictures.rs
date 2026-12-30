@@ -1,0 +1,183 @@
+mod support;
+
+use std::io::Cursor;
+
+use gpui_kit::TestAppContext;
+use image::{DynamicImage, ImageFormat, RgbaImage};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
+use serde_json::json;
+use support::{Screen, add_host};
+
+const CHAT: &str = "Refund retries, Idle, Studio Mac";
+const MB: usize = 1024 * 1024;
+
+fn drawn(width: u32, height: u32) -> Vec<u8> {
+    let mut content = Cursor::new(Vec::new());
+    DynamicImage::from(RgbaImage::new(width, height))
+        .write_to(&mut content, ImageFormat::Png)
+        .expect("圖片");
+    content.into_inner()
+}
+
+fn talking<'a>(
+    computer: Computer,
+    messages: Vec<FakeMessage>,
+    cx: &'a mut TestAppContext,
+) -> Screen<'a> {
+    let mut screen = Screen::open_on(computer, cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    host.writes("t1", messages);
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    screen.settle();
+    let main = screen.main;
+    screen.click_label(main, CHAT);
+    screen.settle();
+    screen
+}
+
+fn two_pictures() -> (Computer, Vec<FakeMessage>) {
+    let computer = Computer::new();
+    computer.host.files().has("/work/one.png", drawn(400, 200));
+    computer.host.files().has("/work/two.png", drawn(400, 200));
+    let text = "Here:\n\n![Sales chart](/work/one.png)\n\n![](/work/two.png)";
+    (computer, vec![FakeMessage::agent("a1", text)])
+}
+
+fn shows(screen: &mut Screen, label: &str) -> bool {
+    let main = screen.main;
+    screen.shows(main, label)
+}
+
+#[gpui_kit::test]
+fn a_picture_the_agent_made_is_shown_in_the_conversation(cx: &mut TestAppContext) {
+    let (computer, messages) = two_pictures();
+    let mut screen = talking(computer, messages, cx);
+    assert!(shows(&mut screen, "Image: Sales chart"));
+    assert!(shows(&mut screen, "Image: two.png"));
+    assert!(shows(&mut screen, "View Sales chart"));
+    assert!(shows(&mut screen, "View two.png"));
+}
+
+#[gpui_kit::test]
+fn a_picture_opens_large_and_steps_to_the_ones_beside_it(cx: &mut TestAppContext) {
+    let (computer, messages) = two_pictures();
+    let mut screen = talking(computer, messages, cx);
+    let main = screen.main;
+    screen.click_label(main, "View Sales chart");
+    assert!(shows(&mut screen, "Sales chart, 1 of 2"));
+    assert_eq!(screen.find(main, "zoom").label(), Some("100%"));
+    screen.click(main, "zoom-in");
+    assert_eq!(screen.find(main, "zoom").label(), Some("125%"));
+    screen.press("- -");
+    assert_eq!(screen.find(main, "zoom").label(), Some("75%"));
+    screen.press("right");
+    assert!(shows(&mut screen, "two.png, 2 of 2"));
+    assert_eq!(screen.find(main, "zoom").label(), Some("100%"));
+    screen.press("left");
+    assert!(shows(&mut screen, "Sales chart, 1 of 2"));
+    screen.press("escape");
+    assert!(!screen.has(main, "zoom"));
+    assert!(shows(&mut screen, "Image: Sales chart"));
+}
+
+#[gpui_kit::test]
+fn a_large_picture_says_it_uses_the_quota_while_loading(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.files().has("/work/big.png", vec![0; 12 * MB]);
+    computer.host.files().pauses_after(Some(MB as u64));
+    let messages = vec![FakeMessage::agent("a1", "![](/work/big.png)")];
+    let mut screen = talking(computer, messages, cx);
+    assert!(shows(
+        &mut screen,
+        "Loading image · 13 MB. Uses Cloudflare quota through the relay."
+    ));
+}
+
+#[gpui_kit::test]
+fn a_picture_that_cannot_be_shown_says_why(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    let files = computer.host.files();
+    files.says("/work/denied.png", "denied");
+    files.says("/work/large.png", "too_large");
+    files.has("/work/broken.png", "not a picture");
+    let text = "![](/work/gone.png)\n\n![](/work/denied.png)\n\n![](/work/large.png)\n\n![](/work/broken.png)";
+    let mut screen = talking(computer, vec![FakeMessage::agent("a1", text)], cx);
+    for told in [
+        "This file is no longer on the host.",
+        "The host doesn't allow Purrdr to read this location.",
+        "Too large to preview here (over 26 MB).",
+        "Couldn't load the image.",
+    ] {
+        assert!(shows(&mut screen, told), "{told}");
+    }
+    let host = screen.computer.host.clone();
+    host.files().has("/work/broken.png", drawn(20, 20));
+    let main = screen.main;
+    screen.click_label(main, "Try Again");
+    assert!(shows(&mut screen, "View broken.png"));
+}
+
+#[gpui_kit::test]
+fn a_picture_from_the_web_is_only_told(cx: &mut TestAppContext) {
+    let text = "![Sales](https://example.com/a.png)\n\n![](https://example.com/b.png)";
+    let messages = vec![FakeMessage::agent("a1", text)];
+    let mut screen = talking(Computer::new(), messages, cx);
+    assert!(shows(&mut screen, "Sales, External image, not loaded"));
+    assert!(shows(
+        &mut screen,
+        "Image without a description, External image, not loaded. Loading it would tell the site you opened it."
+    ));
+    assert!(screen.computer.host.files().looked().is_empty());
+}
+
+#[gpui_kit::test]
+fn an_old_host_service_is_asked_to_be_updated(cx: &mut TestAppContext) {
+    let (computer, messages) = two_pictures();
+    computer.host.is_version("0.3.0");
+    let mut screen = talking(computer, messages, cx);
+    assert!(shows(
+        &mut screen,
+        "Update the host service to see images. Run this on the host:"
+    ));
+}
+
+#[gpui_kit::test]
+fn a_picture_i_sent_stands_above_what_i_said(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.files().has("/tmp/a.png", drawn(400, 200));
+    let messages = vec![
+        FakeMessage::user("u1", "What is this?")
+            .part(json!({"type": "files", "files": ["/tmp/a.png"]})),
+    ];
+    let mut screen = talking(computer, messages, cx);
+    let picture = screen.look_up("Image: a.png").bounds();
+    let said = screen.look_up("You: What is this?").bounds();
+    assert!(picture.bottom() <= said.top());
+    assert_eq!(picture.right(), said.right());
+}
+
+#[gpui_kit::test]
+fn a_picture_named_in_the_text_opens_below_it(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.files().has("/work/one.png", drawn(400, 200));
+    let messages = vec![FakeMessage::agent("a1", "/work/one.png is ready")];
+    let mut screen = talking(computer, messages, cx);
+    let main = screen.main;
+    let said = "Claude Code: /work/one.png is ready";
+    assert!(!shows(&mut screen, "Image: one.png"));
+    let bubble = screen.look_up(said).bounds();
+    let link = bubble.origin + gpui_kit::point(gpui_kit::px(40.), bubble.size.height / 2.);
+    let click = |screen: &mut Screen| {
+        let none = gpui_kit::Modifiers::default();
+        let mut pointer = gpui_kit::VisualTestContext::from_window(main, screen.cx);
+        pointer.simulate_mouse_move(link, None, none);
+        pointer.simulate_click(link, none);
+        screen.settle();
+    };
+    click(&mut screen);
+    assert!(shows(&mut screen, "Image: one.png"));
+    click(&mut screen);
+    assert!(!shows(&mut screen, "Image: one.png"));
+}

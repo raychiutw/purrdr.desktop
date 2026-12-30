@@ -1,6 +1,6 @@
 use crate::{
     Chat, ChatKey, ChatNote, ChatTerminal, Composer, Conversation, HostId, LookElsewhere, Place,
-    RequestCard, RequestNotice, RowId, TerminalSize, TerminalStatus, WindowPlacement,
+    RequestCard, RequestNotice, RowId, TerminalSize, TerminalStatus, Typed, WindowPlacement,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -30,6 +30,13 @@ pub enum ViewAct {
     OpenTerminalAgain,
     TakeOverTerminal,
     DismissRequestNotices,
+    Find,
+    FindText(Typed),
+    FindNext,
+    FindPrevious,
+    StopFinding,
+    GoOnFinding,
+    LeaveFinding,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
