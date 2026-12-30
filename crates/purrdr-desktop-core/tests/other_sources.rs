@@ -1,8 +1,8 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, Asked, Blocked, ChatSort, ChatStatus, ConversationPhase, Hindrance, HostStatus,
-    HostTrouble, Language, LookElsewhere, NotSent, NotificationKind, NotificationTag,
+    Action, Asked, Blocked, ChatSort, ChatStatus, Columns, ConversationPhase, Hindrance,
+    HostStatus, HostTrouble, Language, LookElsewhere, NotSent, NotificationKind, NotificationTag,
     OutgoingStatus, RequestAct, RequestNotice, RowContent, SourceTrouble, StopTold, Stopping,
     TerminalEnd, TerminalFit, TerminalSize, TerminalStatus, Typed, Verdict, ViewAct, Viewer,
 };
@@ -1072,5 +1072,125 @@ fn nothing_to_report_shows_only_when_nothing_was_done_that_turn() {
         let rows = told_apart(&running);
         let count = rows.iter().filter(|row| *row == "quiet").count();
         assert_eq!(count, shown, "{rows:?}");
+    }
+}
+
+const EARLIER: &str = "2099-01-01T01:00:00.000Z";
+const LATER: &str = "2099-01-01T02:00:00.000Z";
+
+fn ledger(source: (&str, &str)) -> FakeOtherChat {
+    FakeOtherChat::new(source.0, "a1", "Ledger totals")
+}
+
+fn payments(source: (&str, &str)) -> FakeOtherChat {
+    FakeOtherChat::new(source.0, "a2", "Payment notes")
+}
+
+fn shows<const COUNT: usize>(running: &mut Running, chats: [FakeOtherChat; COUNT]) {
+    running.computer.host.shows_elsewhere(chats);
+    running.settle();
+}
+
+fn last_message(running: &Running, name: &str) -> Option<String> {
+    let key = running.key(name);
+    let chats = running.chats();
+    let chat = chats.iter().find(|chat| chat.key == key);
+    chat?.last_message().map(str::to_owned)
+}
+
+#[test]
+fn the_last_message_elsewhere_is_shown_searched_and_sorted_by() {
+    for source in SOURCES {
+        let mut running = beside_herdr(source);
+        let old = ledger(source).said("March is off by two.", EARLIER);
+        let new = payments(source).said("Sent the summary.", LATER);
+        shows(&mut running, [old, new]);
+        assert_eq!(
+            last_message(&running, "Ledger totals").as_deref(),
+            Some("March is off by two.")
+        );
+        running.apply(Action::SortChats(ChatSort::RecentActivity));
+        let by_time = ["Payment notes", "Ledger totals", "Refund retries"];
+        assert_eq!(running.chat_names(), by_time);
+        running.apply(Action::SearchChats(Typed::new("off by two")));
+        assert_eq!(running.chat_names(), ["Ledger totals"]);
+    }
+}
+
+#[test]
+fn a_reply_elsewhere_is_unread_until_it_is_opened() {
+    for source in SOURCES {
+        let mut running = beside_herdr(source);
+        running.apply(Action::LookAtMainWindow(Some(Columns::Two)));
+        let is_unread = |running: &Running| {
+            let key = running.key("Ledger totals");
+            running.state().is_unread(&key)
+        };
+        let mine = ledger(source).i_said("Check March too", EARLIER);
+        shows(&mut running, [mine, payments(source)]);
+        assert!(!is_unread(&running));
+        let replied = ledger(source).status("done").said("March is fine.", LATER);
+        shows(&mut running, [replied, payments(source)]);
+        assert!(is_unread(&running));
+        open(&mut running, "Ledger totals");
+        assert!(!is_unread(&running));
+    }
+}
+
+#[test]
+fn the_last_message_stays_while_its_source_or_host_is_away() {
+    let source = SOURCES[0];
+    let mut running = beside_herdr(source);
+    let host = running.computer.host.clone();
+    shows(&mut running, [ledger(source).said("All good.", EARLIER)]);
+    let said = |running: &Running| last_message(running, "Ledger totals");
+    let good = Some("All good.".to_owned());
+    for state in ["not_running", "available"] {
+        host.source_is("nestor", state);
+        running.settle();
+        assert_eq!(said(&running), good, "{state}");
+    }
+    host.has_sources([]);
+    running.settle();
+    assert_eq!(said(&running), good);
+    host.has_sources([FakeSource::new(source.0, source.1)]);
+    running.settle();
+    assert_eq!(said(&running), good);
+    host.goes_offline();
+    running.finish_retries();
+    assert_eq!(said(&running), good);
+    host.comes_back();
+    running.finish_retries();
+    assert_eq!(said(&running), good);
+}
+
+fn told_when_done(last: FakeOtherChat) -> String {
+    let source = SOURCES[0];
+    let mut running = beside_herdr(source);
+    let working = ledger(source).status("working").said("Looking.", EARLIER);
+    shows(&mut running, [working]);
+    running.wait(40);
+    running.apply(Action::TurnNotifications(true));
+    let host = running.state().hosts[0].id.clone();
+    let done = Action::TurnNotificationKind(host, NotificationKind::Done, true);
+    running.apply(done);
+    running.apply(Action::ShowMessageInNotifications(true));
+    shows(&mut running, [last.status("done")]);
+    running.wait(10);
+    let told = running.state().notifications().iter();
+    told.map(|told| told.body.as_str()).collect()
+}
+
+#[test]
+fn a_notification_tells_the_last_message_unless_it_may_hold_a_secret() {
+    let said = |text: &str| ledger(SOURCES[0]).said(text, LATER);
+    let told = told_when_done(said("March is fine."));
+    assert!(told.ends_with("is done: March is fine."), "{told}");
+    for kept_back in [
+        said("March is fine.").may_contain_secret(true),
+        said("password: hunter2-hunter2"),
+    ] {
+        let told = told_when_done(kept_back);
+        assert!(told.ends_with("is done."), "{told}");
     }
 }

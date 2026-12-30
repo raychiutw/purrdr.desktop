@@ -160,7 +160,7 @@ pub use terminal_screen::{
 };
 pub use text::{Text, listed, what_works_without_the_host};
 pub use this_computer::ThisComputer;
-pub use tools_upkeep::{PairingCommands, ToolOnHost, ToolStanding, ToolsUpkeep};
+pub use tools_upkeep::{LinkCommand, PairingCommands, ToolOnHost, ToolStanding, ToolsUpkeep};
 pub use typed::Typed;
 pub use upkeep::{HostPart, HostUpkeep, Reading, SettingChange, UpkeepAct, UpkeepTrouble};
 pub use window::{Area, Columns, Display, Panes, WindowPlacement};

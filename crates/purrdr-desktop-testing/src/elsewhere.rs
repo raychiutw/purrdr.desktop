@@ -30,6 +30,7 @@ pub struct FakeOtherChat {
     pub can: Vec<&'static str>,
     pub group: Option<String>,
     pub folder: Option<String>,
+    last: Option<Value>,
 }
 
 impl FakeOtherChat {
@@ -43,6 +44,7 @@ impl FakeOtherChat {
             can: vec!["read"],
             group: None,
             folder: None,
+            last: None,
         }
     }
 
@@ -58,6 +60,24 @@ impl FakeOtherChat {
 
     pub fn folder(mut self, path: &str) -> Self {
         self.folder = Some(path.into());
+        self
+    }
+
+    pub fn said(mut self, text: &str, at: &str) -> Self {
+        self.last = Some(json!({"text": text, "date": at, "is_from_user": false}));
+        self
+    }
+
+    pub fn i_said(self, text: &str, at: &str) -> Self {
+        self.said(text, at).last_with("is_from_user", true)
+    }
+
+    pub fn may_contain_secret(self, may_contain_secret: bool) -> Self {
+        self.last_with("may_contain_secret", may_contain_secret)
+    }
+
+    fn last_with(mut self, name: &str, value: bool) -> Self {
+        self.last.as_mut().expect("先說一句")[name] = value.into();
         self
     }
 
@@ -95,6 +115,17 @@ impl Elsewhere {
     pub fn conversation(&self, asked: &Value) -> Option<String> {
         let (conversation, line) = asked["conversation"].as_str()?.rsplit_once('@')?;
         (line == self.lines.to_string()).then(|| conversation.to_owned())
+    }
+
+    pub fn preview(&self, asked: &Value) -> Option<Value> {
+        let named = self.conversation(asked)?;
+        let mut chats = self.chats.iter();
+        let chat = chats.find(|chat| conversation(&chat.id) == named)?;
+        let mut preview = chat.last.clone()?;
+        preview["version"] = preview.to_string().into();
+        preview["key"] = asked["key"].clone();
+        preview["change"] = "whole".into();
+        Some(preview)
     }
 
     pub fn sources(&self) -> Vec<Value> {

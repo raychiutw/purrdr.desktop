@@ -1,9 +1,10 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, HerdrStanding, HostPart, SourceId, ToolStanding, ToolsUpkeep, UpkeepAct, UpkeepTrouble,
+    Action, HerdrStanding, HostPart, LinkCommand, SourceId, ToolStanding, ToolsUpkeep, UpkeepAct,
+    UpkeepTrouble,
 };
-use purrdr_desktop_testing::{FakeTool, Herdr};
+use purrdr_desktop_testing::{Computer, FakeTool, Herdr};
 use support::Running;
 
 const STATUS: &str = "ade.status";
@@ -230,4 +231,38 @@ fn leaving_the_page_puts_the_steps_away() {
     let id = running.state().hosts[0].id.clone();
     running.apply(Action::ShowHostPage(id));
     assert!(!shows_pairing(&running, "nestor"));
+}
+
+fn link_command((id, name): (&'static str, &'static str), os: Option<&'static str>) -> LinkCommand {
+    let computer = Computer::new();
+    if let Some(os) = os {
+        computer.host.runs(os);
+    }
+    let tool = FakeTool::new(id, name).state("not_paired");
+    computer.host.upkeep().has_tools([tool]);
+    let mut running = Running::with_the_host_of(computer);
+    let host = running.state().hosts[0].id.clone();
+    running.apply(Action::ShowHostPage(host));
+    let shown = tools(&running).tool(&SourceId::from(id.to_owned()));
+    shown.expect("主機列出它").pairing_commands().make_a_link
+}
+
+#[test]
+fn only_the_command_for_the_system_of_the_host_is_given_when_it_is_known() {
+    let plain = "nestor pair --mobile --address 127.0.0.1";
+    let on_linux = "nestor-ide pair --mobile --address 127.0.0.1";
+    for (os, command) in [("macos", plain), ("windows", plain), ("linux", on_linux)] {
+        let expected = LinkCommand::ForThisHost(command.into());
+        assert_eq!(link_command(TOOLS[0], Some(os)), expected, "{os}");
+    }
+    for os in [None, Some("plan9")] {
+        let expected = LinkCommand::BySystem {
+            on_mac_and_windows: plain.into(),
+            on_linux: on_linux.into(),
+        };
+        assert_eq!(link_command(TOOLS[0], os), expected, "{os:?}");
+    }
+    let quill = "quill-ide pair --mobile --address 127.0.0.1";
+    let expected = LinkCommand::ForThisHost(quill.into());
+    assert_eq!(link_command(TOOLS[1], Some("linux")), expected);
 }

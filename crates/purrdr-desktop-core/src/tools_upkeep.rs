@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use purrdr_relay_client::{Ade, AdeState, Connection, Error, SourceId};
+use purrdr_relay_client::{Ade, AdeState, Connection, Error, HostOs, SourceId};
 
 use crate::elsewhere::HERDR_NAME;
 use crate::herdr_upkeep::{HerdrOnHost, HerdrStanding};
@@ -42,33 +42,53 @@ pub struct ToolOnHost {
     pub standing: ToolStanding,
     pub version: Option<String>,
     state: AdeState,
+    host_os: Option<HostOs>,
 }
 
-impl From<Ade> for ToolOnHost {
-    fn from(ade: Ade) -> Self {
+impl ToolOnHost {
+    fn new(ade: Ade, host_os: Option<HostOs>) -> Self {
         Self {
             id: ade.id,
             name: ade.name,
             standing: ade.state.into(),
             version: ade.version,
             state: ade.state,
+            host_os,
         }
     }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PairingCommands {
-    pub on_mac_and_windows: String,
-    pub on_linux: String,
+    pub make_a_link: LinkCommand,
     pub hand_over: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LinkCommand {
+    ForThisHost(String),
+    BySystem {
+        on_mac_and_windows: String,
+        on_linux: String,
+    },
 }
 
 impl ToolOnHost {
     pub fn pairing_commands(&self) -> PairingCommands {
         let id = self.id.as_str();
+        let on_mac_and_windows = format!("{id} {MAKE_A_LINK}");
+        let on_linux = format!("{id}-ide {MAKE_A_LINK}");
         PairingCommands {
-            on_mac_and_windows: format!("{id} {MAKE_A_LINK}"),
-            on_linux: format!("{id}-ide {MAKE_A_LINK}"),
+            make_a_link: match self.host_os {
+                Some(HostOs::MacOs | HostOs::Windows) => {
+                    LinkCommand::ForThisHost(on_mac_and_windows)
+                }
+                Some(HostOs::Linux) => LinkCommand::ForThisHost(on_linux),
+                _ => LinkCommand::BySystem {
+                    on_mac_and_windows,
+                    on_linux,
+                },
+            },
             hand_over: format!("purrdr {id} connect"),
         }
     }
@@ -87,7 +107,9 @@ pub struct ToolsUpkeep {
 
 pub(crate) async fn read(connection: &Connection) -> Result<Vec<ToolOnHost>, Error> {
     let ades = connection.ades().await?;
-    Ok(ades.into_iter().map(ToolOnHost::from).collect())
+    let host_os = connection.host_os();
+    let tools = ades.into_iter().map(|ade| ToolOnHost::new(ade, host_os));
+    Ok(tools.collect())
 }
 
 impl ToolsUpkeep {

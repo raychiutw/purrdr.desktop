@@ -303,3 +303,21 @@ fn the_steps_name_the_keys_of_windows(cx: &mut TestAppContext) {
         assert!(screen.shows(settings, told), "{told}");
     }
 }
+
+#[gpui_kit::test]
+fn a_host_that_tells_its_system_gets_one_command(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.runs("linux");
+    let nestor = FakeTool::new("nestor", "Nestor").state("not_paired");
+    computer.host.upkeep().has_tools([nestor]);
+    let mut screen = Screen::open_on(computer, cx);
+    add_host(&mut screen, "Studio Mac");
+    let settings = open_host_page(&mut screen);
+    screen.click(settings, row(0));
+    assert!(!screen.has(settings, "make-link-on-linux-command"));
+    tab_to(&mut screen, settings, "make-link-command".into());
+    strike(&mut screen, "enter");
+    let copied = screen.cx.read_from_clipboard().and_then(|item| item.text());
+    let command = "nestor-ide pair --mobile --address 127.0.0.1";
+    assert_eq!(copied.as_deref(), Some(command));
+}

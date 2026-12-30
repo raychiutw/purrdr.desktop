@@ -97,7 +97,7 @@ impl OtherChat {
                 None => known.status,
             },
             conversation: known.conversation.clone(),
-            last_message: None,
+            last_message: known.last_message.clone(),
         };
         Self {
             known,
@@ -120,9 +120,14 @@ pub(crate) struct OtherChats {
     sources: Vec<relay::ChatSource>,
     missing: Vec<(SourceId, Instant)>,
     chats: Vec<OtherChat>,
+    has_new_line: bool,
 }
 
 impl OtherChats {
+    pub fn is_on_a_new_line(&mut self) {
+        self.has_new_line = true;
+    }
+
     pub fn list(&mut self, listed: relay::OtherChats, at: Instant) {
         let before = std::mem::take(self);
         let gone = before.sources.iter().map(|source| (source.id.clone(), at));
@@ -133,10 +138,21 @@ impl OtherChats {
             chats: Vec::new(),
             sources: listed.sources,
             missing,
+            has_new_line: false,
         };
-        let chats = listed.chats.into_iter().map(|known| {
+        let chats = listed.chats.into_iter().map(|mut known| {
             let was = before.chats.iter().find(|was| was.known.id == known.id);
             let trouble = now.trouble(known.source.as_str());
+            if let Some(was) = was.filter(|was| {
+                trouble.is_some()
+                    || was.trouble.is_some()
+                    || before.has_new_line
+                    || was.known.conversation == known.conversation
+            }) {
+                known.last_message = known
+                    .last_message
+                    .or_else(|| was.known.last_message.clone());
+            }
             let could_open = was.is_some_and(|was| was.has_ended || was.abilities.opens_terminal);
             let was = was.filter(|_| trouble.is_some());
             let abilities = was.map_or_else(|| ChatAbilities::of(&known), |was| was.abilities);

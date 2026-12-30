@@ -564,6 +564,7 @@ impl Hosts {
                     host.read_only = greeting.read_only;
                     watching.read_only = greeting.read_only;
                     watching.link = Link::Listing(connection, watching.link.waiting());
+                    host.others.is_on_a_new_line();
                     Some(Happened::Connected)
                 }
             }
@@ -575,6 +576,9 @@ impl Hosts {
             }
             News::Standing(standing) => {
                 watching.link.stands(standing);
+                if matches!(standing, Standing::Lost(_)) {
+                    host.others.is_on_a_new_line();
+                }
                 match standing {
                     Standing::Lost(Some(trouble)) if trouble.is_a_limit() => {
                         Some(Happened::Failed(HostStatus::Troubled(trouble)))

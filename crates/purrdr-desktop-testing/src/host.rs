@@ -7,7 +7,8 @@ use base64::engine::general_purpose::STANDARD;
 use ml_kem::ml_kem_768::EncapsulationKey;
 use purrdr_relay_client::test_support::{
     BoxFuture, Caller, Connector, Deadline, Dial, DialError, HostTask, HttpsAnswer, HttpsFailure,
-    HttpsRequest, Incoming, LinkAddress, Place, SshPlace, SshReach, TaskOutput, Wire,
+    HttpsRequest, Incoming, LinkAddress, Place, SshPlace, SshReach, TaskOutput, TrafficCounter,
+    Wire,
 };
 use purrdr_relay_client::{Client, Error, SshDestination, SshHostKey, ThisComputer};
 use purrdr_relay_wire::close::UNAUTHORIZED_CLOSE_CODE;
@@ -131,6 +132,7 @@ pub(crate) struct Records {
     approved: usize,
     pub herdr: Herdr,
     pub version: &'static str,
+    os: Option<&'static str>,
     pub chats: Vec<FakeChat>,
     pub built: Built,
     pub elsewhere: Elsewhere,
@@ -254,6 +256,7 @@ impl FakeHost {
                 approved: 0,
                 herdr: Herdr::Running,
                 version: VERSION,
+                os: None,
                 chats: Vec::new(),
                 built: Built::default(),
                 elsewhere: Elsewhere::default(),
@@ -446,6 +449,10 @@ impl FakeHost {
 
     pub fn is_version(&self, version: &'static str) {
         self.records().version = version;
+    }
+
+    pub fn runs(&self, os: &'static str) {
+        self.records().os = Some(os);
     }
 
     pub(crate) fn tells_what_changed(&self) {
@@ -801,6 +808,9 @@ impl FakeHost {
                     "herdr": {"version": "0.9.5", "protocol": 1, "capabilities": []},
                     "home_directory": HOME,
                 });
+                if let Some(os) = records.os {
+                    welcome["host_os"] = os.into();
+                }
                 if let Some(service) = &records.service {
                     welcome["host_id"] = service.as_str().into();
                 }
@@ -846,6 +856,9 @@ pub(crate) fn conversation(tab: &str) -> String {
 }
 
 fn preview(records: &Records, entry: &Value) -> Option<Value> {
+    if entry["conversation"].is_string() {
+        return records.elsewhere.preview(entry);
+    }
     if let Some(text) = said_beside(records, &entry["path"]) {
         return Some(json!({
             "key": entry["key"], "change": "whole", "version": text, "text": text,
@@ -930,6 +943,7 @@ impl Connector for Relay {
         place: Place,
         token: String,
         _: Deadline,
+        _: TrafficCounter,
     ) -> BoxFuture<'_, Result<Wire<String>, Error>> {
         Box::pin(async move {
             match place {

@@ -4,8 +4,8 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, div};
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, Host, HostPart, HostUpkeep, PairingCommands, SourceId, State, Text, ToolOnHost,
-    ToolStanding, UpkeepAct, UpkeepTrouble,
+    Action, Host, HostPart, HostUpkeep, LinkCommand, PairingCommands, SourceId, State, Text,
+    ToolOnHost, ToolStanding, UpkeepAct, UpkeepTrouble,
 };
 
 use crate::add_host::step;
@@ -237,8 +237,7 @@ fn pairing_again(
 
 pub fn pairing_steps(tool: &ToolOnHost, words: &Words, cx: &App) -> Div {
     let PairingCommands {
-        on_mac_and_windows,
-        on_linux,
+        make_a_link,
         hand_over,
     } = tool.pairing_commands();
     let [make, copy, paste] = match running(cx) {
@@ -253,13 +252,20 @@ pub fn pairing_steps(tool: &ToolOnHost, words: &Words, cx: &App) -> Div {
             Text::HandOverLink,
         ],
     };
-    let commands = v_flex()
-        .w_full()
-        .gap(layout::GAP)
-        .child(note(words.get(Text::HostOnMacOrWindows), cx))
-        .child(Command::new("make-link-command", on_mac_and_windows, words))
-        .child(note(words.get(Text::HostOnLinux), cx))
-        .child(Command::new("make-link-on-linux-command", on_linux, words));
+    let commands = v_flex().w_full().gap(layout::GAP);
+    let commands = match make_a_link {
+        LinkCommand::ForThisHost(command) => {
+            commands.child(Command::new("make-link-command", command, words))
+        }
+        LinkCommand::BySystem {
+            on_mac_and_windows,
+            on_linux,
+        } => commands
+            .child(note(words.get(Text::HostOnMacOrWindows), cx))
+            .child(Command::new("make-link-command", on_mac_and_windows, words))
+            .child(note(words.get(Text::HostOnLinux), cx))
+            .child(Command::new("make-link-on-linux-command", on_linux, words)),
+    };
     let hand_over = Command::new("hand-over-link-command", hand_over, words);
     v_flex()
         .w_full()
