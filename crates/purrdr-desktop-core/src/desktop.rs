@@ -1880,7 +1880,8 @@ impl Desktop {
                     self.traffics.act(act, today);
                     if is_reset {
                         self.keep_traffic();
-                        self.keeper.now(self.state.settings(&self.hosts));
+                        self.keeper
+                            .now(self.state.settings(&self.hosts, &self.files_windows));
                     }
                 }
             }
@@ -2652,7 +2653,8 @@ impl Desktop {
             Event::TrafficIsDue => {
                 self.traffics.is_due();
                 self.keep_traffic();
-                self.keeper.catch_up(self.state.settings(&self.hosts));
+                self.keeper
+                    .catch_up(self.state.settings(&self.hosts, &self.files_windows));
             }
             Event::WaitedForRelayOnHost(number) => {
                 if let Some(now) = self.now() {
@@ -4702,18 +4704,18 @@ impl Desktop {
             self.requests.look_elsewhere(place, abilities)
         });
         let other = selected.filter(|chat| chat.source().is_some());
-        let other = other.and_then(|chat| self.hosts.other(chat));
+        let other = other.and_then(|chat| Some((chat.host(), self.hosts.other(chat)?)));
         let (request, look_elsewhere) = match other {
             None => (request, look_elsewhere),
-            Some(other) if other.abilities.answers => {
+            Some((_, other)) if other.abilities.answers => {
                 let look = look_elsewhere.map(|look| match look {
                     LookElsewhere::Terminal => LookElsewhere::Source,
                     look => look,
                 });
                 (request, look)
             }
-            Some(other) => {
-                let status = self.requests.status(selected_host, &other.chat);
+            Some((host, other)) => {
+                let status = self.requests.status(host, &other.chat);
                 let waits = status == relay::ChatStatus::NeedsYou && other.trouble.is_none();
                 (None, waits.then_some(LookElsewhere::Source))
             }

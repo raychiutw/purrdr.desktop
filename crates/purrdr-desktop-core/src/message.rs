@@ -2,7 +2,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use purrdr_relay_client::{self as relay, Message, OutputId, Part, Role};
+use purrdr_relay_client::{self as relay, FileAction, Message, OutputId, Part, Role};
 use serde::{Deserialize, Serialize};
 
 use crate::background::about_delegation;
@@ -436,7 +436,7 @@ impl Prepared {
     }
 
     pub fn new(message: Message) -> Self {
-        let at = message.sent_at.and_then(|at| at.parse().ok());
+        let at = message.sent_at.as_ref().and_then(|at| at.parse().ok());
         let delegation = about_delegation(&message);
         let mut items = Items {
             message: message.id,

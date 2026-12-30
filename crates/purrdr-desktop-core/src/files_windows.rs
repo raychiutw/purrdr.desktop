@@ -688,7 +688,7 @@ impl FilesWindows {
             FilesAct::PickDestination { copies } => {
                 let selected = browsing.selected_items();
                 if may_change && is_free && !selected.is_empty() {
-                    let items = selected.into_iter().map(ToPlace::of).collect();
+                    let items = selected.iter().map(ToPlace::of).collect();
                     open.picking = Some(Picking::new(copies, items, &trail));
                 }
             }
