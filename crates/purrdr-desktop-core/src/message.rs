@@ -446,7 +446,7 @@ impl Prepared {
         };
         let mut said = Vec::new();
         let is_said =
-            |part: &Part| matches!(part, Part::Text(_) | Part::Images(_) | Part::Command(_));
+            |part: &Part| matches!(part, Part::Text(_) | Part::Images { .. } | Part::Command(_));
         let is_from_user = message.role == Role::User && message.parts.iter().any(is_said);
         let mut user = UserSaid::default();
         for part in message.parts {
@@ -459,16 +459,11 @@ impl Prepared {
                     user.text.push_str(text.trim_matches('\n'));
                     said.push(text);
                 }
-                (Role::User, Part::Images(count)) => user.images += count,
-                (_, Part::Files(files)) => {
-                    let files = files.iter().map(|file| clean(file));
-                    let (pictures, files): (Vec<_>, Vec<_>) =
-                        files.partition(|file| is_picture_on_host(file));
-                    let pictures = pictures.into_iter();
-                    user.pictures
-                        .extend(pictures.map(|path| HostPicture::new(path, "")));
-                    user.files.extend(files);
+                (Role::User, Part::Images { count, paths }) => {
+                    user.images += count.saturating_sub(paths.len() as u64);
+                    user.attach(paths);
                 }
+                (_, Part::Files(files)) => user.attach(files),
                 (Role::System, Part::Text(text)) => {
                     items.row(RowContent::Notice(Notice::Host(clean(&text))));
                 }
@@ -496,6 +491,19 @@ impl Prepared {
             is_from_user,
             items: items.items,
             delegation,
+        }
+    }
+}
+
+impl UserSaid {
+    fn attach(&mut self, files: Vec<String>) {
+        for file in files {
+            let file = clean(&file);
+            if is_picture_on_host(&file) {
+                self.pictures.push(HostPicture::new(file, ""));
+            } else {
+                self.files.push(file);
+            }
         }
     }
 }
@@ -597,7 +605,7 @@ impl Items {
             }
             Part::Skill(name) => self.step(None, Doing::Skill(one_line(&name)), ""),
             Part::Note(text) => self.row(RowContent::Notice(Notice::Host(clean(&text)))),
-            Part::Images(count) => self.row(RowContent::Notice(Notice::Images(count))),
+            Part::Images { count, .. } => self.row(RowContent::Notice(Notice::Images(count))),
             Part::Stopped => self.row(RowContent::Notice(Notice::Stopped)),
             Part::ToolNotRun => self.row(RowContent::Notice(Notice::ToolNotRun)),
             Part::Delegation {

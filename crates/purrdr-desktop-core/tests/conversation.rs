@@ -486,6 +486,31 @@ fn pictures_someone_attached_are_told_apart_from_other_files() {
 }
 
 #[test]
+fn pictures_i_sent_are_shown_and_only_the_rest_are_counted() {
+    let uploads = [
+        ("image", "/tmp/a.png"),
+        ("image", "/tmp/b.jpg"),
+        ("image", "/tmp/c.heic"),
+        ("file", "/tmp/d.pdf"),
+    ];
+    let running = talking([FakeMessage::user("u1", "Look").uploads(4, &uploads)]);
+    let RowContent::User(said) = &running.state().conversation().rows[0].content else {
+        panic!("自己說的話")
+    };
+    let pictures: Vec<_> = said.pictures.iter().map(|it| it.path.as_str()).collect();
+    assert_eq!(pictures, ["/tmp/a.png", "/tmp/b.jpg"]);
+    assert_eq!(said.files, ["/tmp/c.heic", "/tmp/d.pdf"]);
+    assert_eq!(said.images, 1);
+    assert_eq!(said.text, "Look");
+
+    let older = talking([FakeMessage::user("u1", "Look").uploads(2, &[])]);
+    let RowContent::User(said) = &older.state().conversation().rows[0].content else {
+        panic!("自己說的話")
+    };
+    assert_eq!((said.images, said.pictures.len()), (2, 0));
+}
+
+#[test]
 fn paths_on_the_host_become_links_like_on_the_phone() {
     assert_eq!(
         said("Saved to /work/報告 v2.pdf and `/work/my notes.txt`, see [docs](/work/a.md)."),
