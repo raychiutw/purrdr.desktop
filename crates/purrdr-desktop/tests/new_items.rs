@@ -166,7 +166,7 @@ fn a_single_kind_opens_without_a_menu(cx: &mut TestAppContext) {
     assert!(shows(&mut screen, "New in Project"));
     click(&mut screen, "leave-new-item");
     assert!(!has(&mut screen, START));
-    screen.press(NEW);
+    screen.press("cmd-n");
     assert!(has(&mut screen, START));
 }
 
