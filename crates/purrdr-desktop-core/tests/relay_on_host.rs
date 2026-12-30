@@ -1,5 +1,7 @@
 mod support;
 
+use std::sync::atomic::Ordering;
+
 use purrdr_desktop_core::{
     Action, ConnectionId, ConnectionKind, HostStatus, NotOnRelay, RelayAct, RelayOnHost,
     RelayOnHostStage, RelayPage, RelayStanding, Typed,
@@ -393,6 +395,8 @@ fn an_old_sign_in_that_cannot_be_read_may_stay_on_the_host() {
 #[test]
 fn removing_an_offline_host_says_its_device_may_remain() {
     let mut running = added();
+    let secrets = &running.computer.secrets;
+    secrets.is_slow_to_delete.store(true, Ordering::SeqCst);
     studio(&running).goes_offline();
     running.finish_retries();
     running.remove_first();
