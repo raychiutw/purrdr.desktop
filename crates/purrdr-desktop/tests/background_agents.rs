@@ -3,7 +3,7 @@ mod support;
 use gpui_kit::TestAppContext;
 use jiff::{SignedDuration, Timestamp};
 use purrdr_desktop::System;
-use purrdr_desktop_testing::{FakeChat, FakeMessage};
+use purrdr_desktop_testing::{FakeChat, FakeFile, FakeMessage};
 use serde_json::json;
 use support::{Screen, add_host};
 
@@ -224,4 +224,28 @@ fn what_came_of_stopping_is_told_without_the_panel(cx: &mut TestAppContext) {
     assert_eq!(times(&mut screen), 1);
     screen.click(main, "dismiss-agent-stop");
     assert_eq!(times(&mut screen), 0);
+}
+
+#[gpui_kit::test]
+fn a_stop_that_failed_is_told_beside_a_diff_and_the_terminal(cx: &mut TestAppContext) {
+    const TOLD: &str = "The Background Agent Didn’t Stop. There’s unsent text in the terminal. Send or clear it, then try again.";
+    let mut screen = at_work(System::Mac, true, cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    let file = FakeFile::new("untracked", "a", "@@ -0,0 +1 @@\n+one\n");
+    host.changes().are("main", [file]);
+    screen.click(main, "reload-changes");
+    host.agent()
+        .stops_background_with("input_not_empty", json!({}));
+    screen.click_label(main, "Stop Write the refund tests");
+    screen.answer(main, true);
+    reads(&mut screen, &[TOLD]);
+    screen.click(main, "changed-a");
+    assert!(screen.has(main, "diff"));
+    reads(&mut screen, &[TOLD]);
+    screen.choose("Show Terminal");
+    assert!(!screen.has(main, "diff"));
+    reads(&mut screen, &[TOLD]);
+    screen.click(main, "dismiss-agent-stop");
+    assert!(!screen.shows(main, TOLD));
 }

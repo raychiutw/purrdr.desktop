@@ -542,7 +542,7 @@ impl ChangesBook {
         let comes_up =
             !std::mem::replace(&mut seen.is_shown, following.is_shown) && following.is_shown;
         let was_cut_off = is_back && seen.trouble == Some(ChangesTrouble::LineLost);
-        seen.is_due |= has_finished || comes_up || was_cut_off;
+        seen.is_due |= has_finished || comes_up || is_back;
         if was_cut_off && seen.read_at.is_none() {
             seen.trouble = None;
         }

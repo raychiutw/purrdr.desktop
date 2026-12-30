@@ -235,6 +235,10 @@ texts! {
         en: "{count} background agents",
         zh_hant: "{count} 個背景子 Agent",
     }
+    AgentStopped {
+        en: "Stopped",
+        zh_hant: "已停止",
+    }
     UnnamedAgent {
         en: "Background Agent",
         zh_hant: "背景子 Agent",
