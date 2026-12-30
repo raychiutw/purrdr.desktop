@@ -77,11 +77,14 @@ fn can_send_from_menu(screen: &mut Screen) -> bool {
 
 fn close_menus(screen: &mut Screen) {
     let main = screen.main;
-    while screen.step(main, |window, _| {
-        !window.find_all_by_role(Role::MenuItem).is_empty()
-    }) {
+    for _ in 0..4 {
+        let items = screen.step(main, |window, _| window.find_all_by_role(Role::MenuItem));
+        if items.is_empty() {
+            return;
+        }
         screen.press("escape");
     }
+    panic!("選單沒有關閉");
 }
 
 fn reads(screen: &mut Screen, wanted: &[&str]) {

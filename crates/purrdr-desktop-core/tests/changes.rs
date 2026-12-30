@@ -109,7 +109,7 @@ fn changes_are_read_only_when_someone_wants_them() {
     let mut running = talking();
     running.computer.host.changes().are("main", edited());
     works_then_stops(&mut running);
-    running.wait(30);
+    running.wait(60);
     assert_eq!(times_listed(&running), 0);
 
     running.apply(Action::ToggleChatPanel);

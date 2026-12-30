@@ -476,6 +476,23 @@ fn comments_stay_until_they_are_known_to_have_arrived() {
 }
 
 #[test]
+fn a_lost_connection_while_sending_delivers_the_comments_once() {
+    let mut running = commented();
+    let host = running.computer.host.clone();
+    host.agent().holds_answers();
+    try_to_send(&mut running);
+    host.goes_offline();
+    running.settle();
+    assert_eq!(review(&running).told, Some(ReviewTold::Sending));
+    assert_eq!(texts(&running), ["Use UTC."]);
+    host.agent().answers_at_once();
+    host.comes_back();
+    running.wait(30);
+    assert_eq!(host.agent().prompts().len(), 1);
+    assert_eq!(review(&running), &Review::default());
+}
+
+#[test]
 fn an_unknown_outcome_keeps_the_comments_and_sends_nothing_again() {
     let mut running = commented();
     let host = running.computer.host.clone();
