@@ -25,6 +25,7 @@ use crate::hosts::HostId;
 use crate::new_devices::NewDeviceWait;
 use crate::new_version::{Build, CheckFailure, NewVersion, ToCheck};
 use crate::offline::Shelved;
+use crate::pages::PageNews;
 use crate::reminders::ToRemind;
 use crate::requests::RequestNews;
 use crate::runner::Done;
@@ -197,6 +198,7 @@ pub(crate) enum Event {
     UpkeepWaited(HostId, u64),
     HostServiceRemoved(HostId, Result<Vec<String>, SetupStopped>),
     Finished(HostId, u64, Done),
+    Page(u64, PageNews),
     LeftBehind(HostId),
 }
 

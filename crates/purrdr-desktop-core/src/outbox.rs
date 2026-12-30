@@ -449,15 +449,21 @@ impl Outbox {
         }
     }
 
-    pub fn put_in(&mut self, text: Arc<str>, message: Option<OutgoingMessage>) {
-        self.add(text, Vec::new(), message);
+    pub fn put_in(&mut self, text: Arc<str>, message: Option<OutgoingMessage>) -> OutgoingId {
+        self.add(text, Vec::new(), message)
     }
 
-    fn add(&mut self, text: Arc<str>, files: Vec<Kept>, message: Option<OutgoingMessage>) {
+    fn add(
+        &mut self,
+        text: Arc<str>,
+        files: Vec<Kept>,
+        message: Option<OutgoingMessage>,
+    ) -> OutgoingId {
         self.last_id += 1;
+        let id = OutgoingId(self.last_id);
         self.entries.push(Entry {
             shown: Outgoing {
-                id: OutgoingId(self.last_id),
+                id,
                 text,
                 files: files.iter().map(Kept::shown).collect(),
                 status: OutgoingStatus::Sending,
@@ -469,6 +475,13 @@ impl Outbox {
             is_written: false,
             was_left: false,
         });
+        id
+    }
+
+    pub fn status(&self, id: OutgoingId) -> Option<OutgoingStatus> {
+        let mut entries = self.entries.iter();
+        let entry = entries.find(|entry| entry.shown.id == id)?;
+        Some(entry.shown.status)
     }
 
     pub fn send_again(&mut self, id: OutgoingId, in_line: Option<InLine>) {

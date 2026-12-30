@@ -21,7 +21,8 @@ use crate::about::AboutWindow;
 use crate::arrangement::Arrangement;
 use crate::chat_window::ChatWindowView;
 use crate::commands::{
-    self, Arrange, Chats, InFront, Now, OpenHosts, OpenWindow, ShowWindow, View,
+    self, AgentsToStop, Arrange, AskToStop, Chats, InFront, Now, OpenHosts, OpenWindow, ShowWindow,
+    View,
 };
 use crate::conversation_view::ConversationView;
 use crate::keys::{self, LatestMessage, PageDown, PageUp};
@@ -36,7 +37,9 @@ use crate::system_panels::Question;
 use crate::tailscale_view::TailscaleView;
 use crate::terminal_view::TerminalView;
 use crate::tray::{self, Tray, TrayChoice, TrayEvent, TrayEvents, TrayLook, TrayPresence};
-use crate::{closing, diagnostic_view, dock, layout, placement, system_message, theme};
+use crate::{
+    agents_view, closing, diagnostic_view, dock, layout, placement, system_message, theme,
+};
 
 const LETTING_GO: Duration = Duration::from_millis(150);
 const WITHDRAWING: Duration = Duration::from_secs(5);
@@ -617,6 +620,7 @@ pub fn show_menus(cx: &mut App) {
         let not_in_git = commands::not_in_git(&viewer, state);
         let workspace = commands::workspace_seen_by(&viewer, state);
         let arrangement = Arrangement::of(state);
+        let agents = AgentsToStop::seen_by(&viewer, state);
         let is_full_screen = match &viewer {
             Viewer::Main => shell.view_of_main.is_full_screen,
             Viewer::Window(chat) => shell.chats.get(chat).is_some_and(|it| it.is_full_screen),
@@ -652,6 +656,7 @@ pub fn show_menus(cx: &mut App) {
             windows,
             can_reload,
             can_copy: can_copy && window.is_some(),
+            agents,
         };
         commands::show_menu_bar(language, &now, cx);
     });
@@ -696,6 +701,12 @@ fn listen(cx: &mut App) {
     keys::bind_keys(cx);
     commands::listen(cx);
     cx.on_action(|Arrange(action): &Arrange, cx| apply_later(action.clone(), cx));
+    cx.on_action(|AskToStop(task): &AskToStop, cx| {
+        let task = task.clone();
+        on_front(cx, move |viewer, window, cx| {
+            agents_view::ask_from_menu(viewer, task.as_ref(), window, cx);
+        });
+    });
     cx.on_action(|ShowWindow(viewer): &ShowWindow, cx| {
         let viewer = viewer.clone();
         cx.defer(move |cx| show_window(&viewer, cx));
@@ -874,6 +885,16 @@ fn in_conversation(
     });
 }
 
+pub fn comment_on_line(cx: &mut App) {
+    in_main(cx, |_, cx| {
+        let main = cx.global::<Shell>().view.as_ref();
+        if let Some(main) = main.and_then(WeakEntity::upgrade) {
+            let diff = main.read(cx).diff();
+            diff.update(cx, |diff, cx| diff.comment_here(cx));
+        }
+    });
+}
+
 fn conversation_in_view(window: &Window, cx: &App) -> Option<Entity<ConversationView>> {
     let main = cx.global::<Shell>().view.as_ref()?.upgrade()?;
     main.read(cx).conversation_in_view(window, cx)
@@ -976,9 +997,17 @@ pub fn show_host_page(host: HostId, cx: &mut App) {
 }
 
 pub fn show_host_service(host: HostId, cx: &mut App) {
-    cx.defer(|cx| {
+    show_host_part(host, HostPart::HostService, cx);
+}
+
+pub fn show_agent_integration(host: HostId, cx: &mut App) {
+    show_host_part(host, HostPart::Agents, cx);
+}
+
+fn show_host_part(host: HostId, part: HostPart, cx: &mut App) {
+    cx.defer(move |cx| {
         apply(Action::ShowHostPage(host.clone()), cx);
-        let show = UpkeepAct::Show(HostPart::HostService);
+        let show = UpkeepAct::Show(part);
         apply(Action::OnHost(host, show), cx);
         open_settings(cx);
     });
@@ -1059,11 +1088,11 @@ fn conversation_view(viewer: &Viewer, cx: &App) -> Option<Entity<ConversationVie
 
 pub fn request_input(viewer: &Viewer, cx: &App) -> Option<Entity<InputState>> {
     let shown = conversation_view(viewer, cx)?;
-    shown.read(cx).request().read(cx).input()
+    shown.read(cx).request()?.read(cx).input()
 }
 
 pub fn composer_input(viewer: &Viewer, cx: &App) -> Option<Entity<TextareaState>> {
-    Some(conversation_view(viewer, cx)?.read(cx).composer_input(cx))
+    conversation_view(viewer, cx)?.read(cx).composer_input(cx)
 }
 
 fn chat_view(chat: &ChatKey, cx: &App) -> Option<Entity<ChatWindowView>> {
@@ -1473,6 +1502,13 @@ pub fn open_settings(cx: &mut App) {
         cx.new(|cx| Root::new(view, window, cx))
     })
     .detach_and_log_err(cx);
+}
+
+pub fn toggle_chat_panel(cx: &mut App) {
+    let state = cx.global::<Shell>().desktop.read(cx).state();
+    if state.has_panel() {
+        apply(Action::ToggleChatPanel, cx);
+    }
 }
 
 pub fn toggle_sidebar(cx: &mut App) {

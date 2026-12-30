@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use purrdr_relay_client as relay;
-use relay::{Connection, ConversationId, NewDeviceChange, RequestChange};
+use relay::{Connection, ConversationId, NewDeviceChange, RequestChange, Todos};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::time::Instant;
 
@@ -22,11 +22,10 @@ use crate::notes::NoteRights;
 use crate::requests::{Abilities, ChatPlace};
 use crate::runner::{Errand, Hold, HostErrand, Work};
 use crate::secrets::Asking;
-use crate::watch::{News, SignedOut, Standing, ToFollow, ToRead, ToWatch};
+use crate::watch::{News, Reader, SignedOut, Standing, ToFollow, ToRead, ToWatch};
 use crate::{
     Blocked, ChatKey, ConnectionKind, ConnectionMethod, Host, HostIcon, HostId, HostNotes,
     HostNotifications, HostServiceId, HostStatus, HostTrouble, NotReloaded, NotificationKind,
-    Viewer,
 };
 
 const NEWS_KEPT: usize = 20;
@@ -132,8 +131,9 @@ pub(crate) enum Heard {
     Status(Option<Work>),
     Chats,
     Workspaces,
-    Conversation(Viewer, ConversationId, Result<Change, Cause>),
+    Conversation(Reader, ConversationId, Result<Change, Cause>),
     Suggestion(Viewer, ConversationId, Option<String>),
+    Todos(Reader, Todos),
     Request(RequestChange),
     NewDevices(NewDeviceChange),
 }
@@ -635,12 +635,18 @@ impl Hosts {
             }
             News::Conversation(followed, change) => {
                 let is_wanted = host.reading.contains(&followed);
-                let (viewer, id) = followed;
-                return is_wanted.then_some(Heard::Conversation(viewer, id, change));
+                let (reader, id) = followed;
+                return is_wanted.then_some(Heard::Conversation(reader, id, change));
+            }
+            News::Todos(followed, todos) => {
+                let is_wanted = host.reading.contains(&followed);
+                return is_wanted.then_some(Heard::Todos(followed.0, todos));
             }
             News::Suggestion(followed, text) => {
                 let is_wanted = host.reading.contains(&followed);
-                let (viewer, id) = followed;
+                let (Reader::Chat(viewer), id) = followed else {
+                    return None;
+                };
                 return is_wanted.then_some(Heard::Suggestion(viewer, id, text));
             }
             News::Request(change) => return Some(Heard::Request(change)),
@@ -730,6 +736,10 @@ impl Hosts {
 
     pub fn chat(&self, key: &ChatKey) -> Option<&relay::Chat> {
         self.host(key.host())?.chat(key)
+    }
+
+    pub fn conversation(&self, key: &ChatKey) -> Option<&relay::ConversationId> {
+        self.chat(key)?.conversation.as_ref()
     }
 
     pub fn is_closed(&self, key: &ChatKey) -> bool {
@@ -862,18 +872,18 @@ impl Hosts {
         self.host(host)?.abilities
     }
 
-    pub fn read(&mut self, viewer: &Viewer, host: &HostId, wanted: Option<ConversationId>) {
+    pub fn read(&mut self, reader: &Reader, host: &HostId, wanted: Option<ConversationId>) {
         if let Some(host) = self.host_mut(host) {
-            let wanted = wanted.map(|id| (viewer.clone(), id));
-            host.reading.retain(|(reader, _)| reader != viewer);
+            let wanted = wanted.map(|id| (reader.clone(), id));
+            host.reading.retain(|(known, _)| known != reader);
             host.reading.extend(wanted);
             host.ask(ToRead::Read(host.reading.clone()));
         }
     }
 
-    pub fn read_again(&self, viewer: &Viewer, host: &HostId) {
+    pub fn read_again(&self, reader: &Reader, host: &HostId) {
         if let Some(host) = self.host(host) {
-            host.ask(ToRead::ReadAgain(viewer.clone()));
+            host.ask(ToRead::ReadAgain(reader.clone()));
         }
     }
 
@@ -883,9 +893,9 @@ impl Hosts {
         }
     }
 
-    pub fn read_older(&self, viewer: &Viewer, host: &HostId) {
+    pub fn read_older(&self, reader: &Reader, host: &HostId) {
         if let Some(host) = self.host(host) {
-            host.ask(ToRead::Older(viewer.clone()));
+            host.ask(ToRead::Older(reader.clone()));
         }
     }
 

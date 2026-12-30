@@ -7,7 +7,7 @@ use purrdr_relay_client::{
 
 use crate::chats::weekday;
 use crate::usage_news::{THRESHOLDS, UsageNews};
-use crate::{Host, HostId, Language};
+use crate::{ChatPlan, Host, HostId, Language};
 
 const HIGH: u8 = 70;
 const VERY_HIGH: u8 = 85;
@@ -83,6 +83,7 @@ pub enum UsageCard {
 #[derive(Default)]
 pub(crate) struct PlanUsages {
     is_seen: bool,
+    beside_chat: Option<(HostId, UsageAgent)>,
     kept: HashMap<(HostId, UsageAgent), Kept>,
     reached: Vec<HostId>,
 }
@@ -103,7 +104,7 @@ enum Why {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Asked {
+pub(crate) enum Asked {
     Latest,
     Anew,
 }
@@ -145,6 +146,10 @@ impl UsageAgent {
         }
     }
 
+    pub(crate) fn called(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|agent| agent.program() == name)
+    }
+
     pub(crate) fn kind(self) -> AgentKind {
         let kind = match self {
             Self::Claude => "claude",
@@ -164,11 +169,15 @@ impl PlanLimit {
     }
 
     pub fn level(&self) -> UsageLevel {
-        match self.used {
-            VERY_HIGH.. => UsageLevel::VeryHigh,
-            HIGH.. => UsageLevel::High,
-            _ => UsageLevel::Fine,
-        }
+        level_of(self.used)
+    }
+}
+
+pub(crate) fn level_of(used: u8) -> UsageLevel {
+    match used {
+        VERY_HIGH.. => UsageLevel::VeryHigh,
+        HIGH.. => UsageLevel::High,
+        _ => UsageLevel::Fine,
     }
 }
 
@@ -303,6 +312,41 @@ impl PlanUsages {
         }
     }
 
+    pub fn show_beside_chat(&mut self, shown: Option<(HostId, UsageAgent)>, asked: Option<Asked>) {
+        if let Some((shown, asked)) = shown.clone().zip(asked) {
+            self.kept.entry(shown).or_default().ask(asked);
+        }
+        self.beside_chat = shown;
+    }
+
+    pub fn is_reading(&self, host: &HostId, agent: UsageAgent) -> bool {
+        let kept = self.kept.get(&(host.clone(), agent));
+        kept.is_some_and(|kept| kept.is_under_way)
+    }
+
+    pub fn of_chat(
+        &self,
+        host: &Host,
+        agent: Option<UsageAgent>,
+        hosts: &[Host],
+        now: Timestamp,
+    ) -> ChatPlan {
+        let Some(agent) = agent else {
+            return ChatPlan::NoneForAgent;
+        };
+        let mut shared = self.shared(agent, hosts).into_iter();
+        let shared = shared.find(|shared| shared.hosts.iter().any(|it| it.id == host.id));
+        if let Some(plan) = shared.and_then(|shared| self.plan(agent, shared, now)) {
+            return ChatPlan::Known(plan);
+        }
+        match self.kept(host, agent).and_then(|kept| kept.why) {
+            Some(Why::HostTooOld) => ChatPlan::HostTooOld,
+            Some(Why::NotHere) => ChatPlan::NoneForAgent,
+            Some(Why::No(why)) => ChatPlan::Nothing(why),
+            None => ChatPlan::Reading,
+        }
+    }
+
     fn ask(&mut self, host: &HostId, asked: Asked) {
         for agent in UsageAgent::ALL {
             let kept = self.kept.entry((host.clone(), agent)).or_default();
@@ -354,7 +398,14 @@ impl PlanUsages {
             if !self.reached.contains(host) || arrived.contains(host) {
                 kept.is_under_way = false;
             }
-            if !self.is_seen || kept.is_under_way || !self.reached.contains(host) {
+            let is_beside_chat = self
+                .beside_chat
+                .as_ref()
+                .is_some_and(|(beside, kind)| beside == host && kind == agent);
+            if !(self.is_seen || is_beside_chat)
+                || kept.is_under_way
+                || !self.reached.contains(host)
+            {
                 continue;
             }
             if let Some(asked) = kept.asked.take() {

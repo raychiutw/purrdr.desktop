@@ -1,4 +1,5 @@
 mod agent;
+mod changes;
 mod computer;
 mod conversation;
 mod direct;
@@ -7,6 +8,7 @@ mod host;
 mod https;
 mod new_devices;
 mod notes;
+mod pages;
 mod requests;
 mod secrets;
 mod service_setup;
@@ -17,6 +19,7 @@ mod usage;
 mod workspaces;
 
 pub use agent::FakeAgent;
+pub use changes::{FakeChanges, FakeFile};
 pub use computer::{Computer, Timers};
 pub use conversation::FakeMessage;
 pub use direct::HostHere;
@@ -25,6 +28,7 @@ pub use host::{APP_KEY, FakeChat, FakeHost, Herdr, PAIRING_KEY, Relay, Reply, TO
 pub use https::Certificate;
 pub use new_devices::FakeNewDevices;
 pub use notes::FakeNotes;
+pub use pages::FakePages;
 pub use purrdr_relay_client::test_support::DialError;
 pub use purrdr_relay_client::{Error, ThisComputer};
 pub use purrdr_relay_wire::pairing_wire::FailureReason;

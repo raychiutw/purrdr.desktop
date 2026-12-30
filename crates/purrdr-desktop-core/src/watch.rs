@@ -2,13 +2,13 @@ use std::future::{pending, poll_fn};
 use std::mem::replace;
 use std::pin::{Pin, pin};
 use std::sync::{Arc, Weak};
-use std::task::Poll;
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use purrdr_relay_client::{
     Chat, Connection, ConnectionStatus, Conversation, ConversationChange, ConversationId,
     Credentials, Error, NewDeviceChange, RequestChange, SshDestination, SshJoin, SuggestionChange,
-    Suggestions, Workspace, WorkspaceUpdates,
+    Suggestions, TodoUpdates, Todos, Workspace, WorkspaceUpdates,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, WeakSender};
 use tokio::sync::oneshot;
@@ -47,6 +47,7 @@ pub(crate) enum News {
     ListedAgain(Result<(), Cause>),
     Conversation(ToFollow, Result<Change, Cause>),
     Suggestion(ToFollow, Option<String>),
+    Todos(ToFollow, Todos),
     Request(RequestChange),
     NewDevices(NewDeviceChange),
 }
@@ -79,13 +80,19 @@ pub(crate) enum Standing {
     Refused(HostTrouble),
 }
 
-pub(crate) type ToFollow = (Viewer, ConversationId);
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Reader {
+    Chat(Viewer),
+    Page(Viewer),
+}
+
+pub(crate) type ToFollow = (Reader, ConversationId);
 
 pub(crate) enum ToRead {
     ListAgain,
     Read(Vec<ToFollow>),
-    ReadAgain(Viewer),
-    Older(Viewer),
+    ReadAgain(Reader),
+    Older(Reader),
     WorkspacesAgain,
 }
 
@@ -369,29 +376,44 @@ fn listen(mut suggestions: Suggestions) -> Suggesting {
     })
 }
 
+type NextTodos = Pin<Box<dyn Future<Output = Option<(TodoUpdates, Todos)>> + Send>>;
+
 struct Reading {
     followed: ToFollow,
     conversation: Conversation,
     suggesting: Option<Suggesting>,
+    todos: Option<NextTodos>,
     is_again: bool,
     is_refused: bool,
 }
 
-enum Read {
-    Changed {
-        followed: ToFollow,
-        change: Option<Result<ConversationChange, Cause>>,
-        was_again: bool,
-    },
-    Suggested(ToFollow, Option<String>),
+struct Read {
+    followed: ToFollow,
+    news: ReadNews,
+}
+
+enum ReadNews {
+    Changed(Result<ConversationChange, Cause>, bool),
+    Suggested(Option<String>),
+    Todos(Todos),
+    Over,
+}
+
+fn next_todos(mut updates: TodoUpdates) -> NextTodos {
+    Box::pin(async move {
+        let todos = updates.next().await?;
+        Some((updates, todos))
+    })
 }
 
 impl Reading {
     fn start(connection: &Connection, followed: &ToFollow) -> Self {
         let conversation = connection.conversation(&followed.1);
+        let is_of_chat = matches!(followed.0, Reader::Chat(_));
         Self {
             followed: followed.clone(),
-            suggesting: Some(listen(conversation.suggestions())),
+            suggesting: is_of_chat.then(|| listen(conversation.suggestions())),
+            todos: is_of_chat.then(|| next_todos(conversation.todos())),
             conversation,
             is_again: false,
             is_refused: false,
@@ -404,28 +426,46 @@ impl Reading {
             ..self
         }
     }
+
+    fn poll(&mut self, cx: &mut Context<'_>) -> Poll<ReadNews> {
+        if let Poll::Ready(change) = pin!(self.conversation.next()).poll(cx) {
+            self.is_refused = matches!(change, Some(Err(Error::HostTooOld)));
+            let was_again = replace(&mut self.is_again, false);
+            return Poll::Ready(match change {
+                Some(change) => ReadNews::Changed(change.map_err(Cause::from), was_again),
+                None => ReadNews::Over,
+            });
+        }
+        if let Some(suggesting) = &mut self.suggesting
+            && let Poll::Ready((suggestions, change)) = suggesting.as_mut().poll(cx)
+        {
+            self.suggesting = change.is_some().then(|| listen(suggestions));
+            return Poll::Ready(ReadNews::Suggested(match change {
+                Some(SuggestionChange::Suggested(text)) => Some(text),
+                Some(SuggestionChange::Withdrawn) | None => None,
+            }));
+        }
+        let Some(next) = &mut self.todos else {
+            return Poll::Pending;
+        };
+        let Poll::Ready(listed) = next.as_mut().poll(cx) else {
+            return Poll::Pending;
+        };
+        self.todos = None;
+        let Some((updates, todos)) = listed else {
+            return Poll::Pending;
+        };
+        self.todos = Some(next_todos(updates));
+        Poll::Ready(ReadNews::Todos(todos))
+    }
 }
 
 async fn next(readings: &mut [Reading]) -> Read {
     poll_fn(|cx| {
         for reading in &mut *readings {
-            if let Poll::Ready(change) = pin!(reading.conversation.next()).poll(cx) {
-                reading.is_refused = matches!(change, Some(Err(Error::HostTooOld)));
-                return Poll::Ready(Read::Changed {
-                    followed: reading.followed.clone(),
-                    change: change.map(|change| change.map_err(Cause::from)),
-                    was_again: replace(&mut reading.is_again, false),
-                });
-            }
-            if let Some(suggesting) = &mut reading.suggesting
-                && let Poll::Ready((suggestions, change)) = suggesting.as_mut().poll(cx)
-            {
-                reading.suggesting = change.is_some().then(|| listen(suggestions));
-                let text = match change {
-                    Some(SuggestionChange::Suggested(text)) => Some(text),
-                    Some(SuggestionChange::Withdrawn) | None => None,
-                };
-                return Poll::Ready(Read::Suggested(reading.followed.clone(), text));
+            if let Poll::Ready(news) = reading.poll(cx) {
+                let followed = reading.followed.clone();
+                return Poll::Ready(Read { followed, news });
             }
         }
         Poll::Pending
@@ -556,29 +596,28 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                     desk.wanted = wanted;
                 }
                 ToRead::WorkspacesAgain => workspaces = Some(connection.watch_workspaces()),
-                ToRead::ReadAgain(viewer) => {
-                    let is_it = |followed: &&ToFollow| followed.0 == viewer;
-                    readings.retain(|reading| reading.followed.0 != viewer);
-                    desk.withdraw(teller, |suggested| suggested.0 == viewer);
+                ToRead::ReadAgain(reader) => {
+                    let is_it = |followed: &&ToFollow| followed.0 == reader;
+                    readings.retain(|reading| reading.followed.0 != reader);
+                    desk.withdraw(teller, |suggested| suggested.0 == reader);
                     let again = desk.wanted.iter().filter(is_it).map(start);
                     readings.extend(again.map(Reading::again));
                 }
-                ToRead::Older(viewer) => {
+                ToRead::Older(reader) => {
                     let mut readings = readings.iter();
-                    if let Some(reading) = readings.find(|it| it.followed.0 == viewer) {
+                    if let Some(reading) = readings.find(|it| it.followed.0 == reader) {
                         reading.conversation.load_older();
                     }
                 }
             },
-            read = next(&mut readings) => match read {
-                Read::Changed { change: Some(Err(Cause::Line(_))), was_again: false, .. } => {}
-                Read::Changed { followed, change: Some(change), .. } => {
+            Read { followed, news } = next(&mut readings) => match news {
+                ReadNews::Changed(Err(Cause::Line(_)), false) => {}
+                ReadNews::Changed(change, _) => {
                     teller.tell(News::Conversation(followed, change.map(Change::from)));
                 }
-                Read::Changed { followed, change: None, .. } => {
-                    readings.retain(|reading| reading.followed != followed);
-                }
-                Read::Suggested(followed, text) => desk.hears_suggestion(teller, followed, text),
+                ReadNews::Suggested(text) => desk.hears_suggestion(teller, followed, text),
+                ReadNews::Todos(todos) => teller.tell(News::Todos(followed, todos)),
+                ReadNews::Over => readings.retain(|reading| reading.followed != followed),
             },
         }
         let standing = match (lost, unlisted) {

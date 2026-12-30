@@ -5,9 +5,13 @@ mod agents_upkeep;
 mod allowance;
 mod attachments;
 mod away;
+mod background;
 mod backup;
 mod built_in_commands;
 mod cause;
+mod changes;
+mod chat_panel;
+mod chat_usage;
 mod chat_view;
 mod chats;
 mod clean;
@@ -46,6 +50,7 @@ mod offline_files;
 mod only_one;
 mod opened_links;
 mod outbox;
+mod pages;
 mod pairing_link;
 mod palette;
 mod pane_layout;
@@ -53,9 +58,11 @@ mod past_sessions;
 mod plan_usage;
 mod private_files;
 mod quote;
+mod recheck;
 mod reminders;
 mod request_card;
 mod requests;
+mod review;
 mod runner;
 mod secret_check;
 mod secrets;
@@ -92,7 +99,8 @@ pub use purrdr_relay_client::{
     DeviceTransport, HerdrByCommand, HerdrSetupFailure, HerdrSetupPhase, HerdrUpdateFailure,
     HerdrUpdateProgress, HerdrVersions, HostChange, HostServiceStatus, LastConnected, LastUpdate,
     LaunchEffort, LaunchModel, ModelGroup, NewestHerdr, PairedDevice, PaneId, PermissionMode,
-    TerminalSize, UpdateChannel, UsagePeriod, WorkspaceId,
+    TaskId, TerminalSize, Todo, TodoStatus, UpdateChannel, UsagePeriod, Workflow, WorkflowAgent,
+    WorkflowAgentState, WorkflowPhase, WorkspaceId,
 };
 
 pub use agent_settings::{
@@ -105,7 +113,14 @@ pub use attachments::{
     UploadStatus, UploadTrouble, told_size,
 };
 pub use away::Away;
+pub use background::{AgentRun, AgentStop, AgentStopTold, BackgroundAgent, BackgroundWork};
 pub use backup::{MethodTrouble, Pause};
+pub use changes::{
+    ChangeKind, ChangedFile, Changes, ChangesTrouble, Diff, DiffRow, LineCount, LineKind, OpenDiff,
+    ShownLine,
+};
+pub use chat_panel::{PANEL_WIDTHS, PanelPlace, PanelSection};
+pub use chat_usage::{ChatContext, ChatPlan, ChatUsage, ContextShare, told_tokens};
 pub use chat_view::{ChatView, ChatWindow, ViewAct, Viewer, WindowEnd};
 pub use chats::{Chat, ChatKey, ChatSort, ChatStatus, Step, told_moment, told_time};
 pub use clean::{cut_to, one_line, opens_outside};
@@ -157,6 +172,9 @@ pub use outbox::{
     Blocked, CannotQueue, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus, StopTold,
     Stopping,
 };
+pub use pages::{
+    AgentPage, OutputPage, OutputShown, Page, PageAct, Work, WorkState, WorkflowPage, WorkflowShown,
+};
 pub use pairing_link::{LinkProblem, PairingLink};
 pub use palette::{Color, Palette, PaletteMode, Token};
 pub use pane_layout::{
@@ -171,6 +189,9 @@ pub use request_card::{
     ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,
     LookElsewhere, Note, Problem, QuestionAsked, QuestionsAsked, RequestAct, RequestCard,
     RequestKey, RequestNotice, Verdict, Withheld, is_too_long,
+};
+pub use review::{
+    Comment, CommentId, EditingComment, LineIssue, Review, ReviewAct, ReviewBlocked, ReviewTold,
 };
 pub use secret_check::{SecretFinding, SecretKind};
 pub use secrets::{SecretStore, SecretStoreFailed};

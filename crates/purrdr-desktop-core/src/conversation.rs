@@ -3,16 +3,17 @@ use std::fmt;
 use std::sync::Arc;
 
 use jiff::{SignedDuration, Timestamp};
-use purrdr_relay_client::{ConversationChange, ConversationId};
+use purrdr_relay_client::{ConversationChange, ConversationId, Todos};
 use serde::{Deserialize, Serialize};
 
 use crate::away::{TimeAway, last_words};
 use crate::cause::{Cause, Refusal};
+use crate::clean::one_line;
 use crate::hosts::Reload;
 use crate::message::{Asked, Item, Prepared, StepResult};
 use crate::offline::NoOfflineCopy;
 use crate::offline_files::{About, Copy, Session};
-use crate::{HostCommand, NotReloaded, Reloading, Row, RowContent, RowId, Steps, ToolStep};
+use crate::{HostCommand, NotReloaded, Reloading, Row, RowContent, RowId, Steps, Todo, ToolStep};
 
 pub(crate) const MOST_PAGES_LOOKED_IN: usize = 20;
 const PAUSE: SignedDuration = SignedDuration::from_mins(15);
@@ -42,6 +43,7 @@ pub struct Conversation {
     pub not_reloaded: Option<NotReloaded>,
     pub place: Option<Place>,
     pub(crate) suggestion: Option<Arc<str>>,
+    pub todos: Vec<Todo>,
     has_older: bool,
     id: Option<ConversationId>,
     messages: Arc<Vec<Arc<Prepared>>>,
@@ -123,6 +125,13 @@ impl Conversation {
             RowContent::Steps(steps) => steps.all.iter().any(|step| step.is(id)),
             _ => row.id == *id,
         })
+    }
+
+    pub(crate) fn step(&self, id: &RowId) -> Option<&ToolStep> {
+        match &self.rows[self.position(id)?].content {
+            RowContent::Steps(steps) => steps.all.iter().find(|step| step.is(id)),
+            _ => None,
+        }
     }
 
     pub fn message(&self, row: &RowId) -> Option<&str> {
@@ -319,6 +328,18 @@ impl Conversation {
 
     pub(crate) fn stop_reload(&mut self) {
         self.reload = None;
+    }
+
+    pub(crate) fn lists(&mut self, todos: Todos) {
+        let listed = match todos {
+            Todos::Listed(todos) => todos,
+            Todos::NotProvided | Todos::NoneYet => Vec::new(),
+        };
+        let cleaned = listed.into_iter().map(|mut todo| {
+            todo.text = one_line(&todo.text);
+            todo
+        });
+        self.todos = cleaned.filter(|todo| !todo.text.is_empty()).collect();
     }
 
     pub(crate) fn was_read(&mut self, at: Option<Timestamp>) {

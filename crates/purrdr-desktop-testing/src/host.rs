@@ -7,7 +7,8 @@ use base64::engine::general_purpose::STANDARD;
 use ml_kem::ml_kem_768::EncapsulationKey;
 use purrdr_relay_client::test_support::{
     BoxFuture, Caller, Connector, Deadline, Dial, DialError, HostTask, HttpsAnswer, HttpsFailure,
-    HttpsRequest, Incoming, LinkAddress, Place, SshPlace, SshReach, TaskOutput, Wire,
+    HttpsRequest, Incoming, LinkAddress, Place, SshPlace, SshReach, TaskOutput, TrafficCounter,
+    Wire,
 };
 use purrdr_relay_client::{Client, Error, SshDestination, SshHostKey, ThisComputer};
 use purrdr_relay_wire::close::UNAUTHORIZED_CLOSE_CODE;
@@ -29,7 +30,8 @@ use crate::https::Doors;
 use crate::ssh::HostsOverSsh;
 use crate::workspaces::{Built, HOME, agents, said_beside};
 use crate::{
-    FakeAgent, FakeNewDevices, FakeNotes, FakeRequests, FakeTerminal, FakeUpkeep, FakeUsage,
+    FakeAgent, FakeChanges, FakeNewDevices, FakeNotes, FakePages, FakeRequests, FakeTerminal,
+    FakeUpkeep, FakeUsage,
 };
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
@@ -185,6 +187,8 @@ struct Shared {
     requests: FakeRequests,
     agent: FakeAgent,
     notes: FakeNotes,
+    changes: FakeChanges,
+    pages: FakePages,
     upkeep: FakeUpkeep,
     usage: FakeUsage,
     new_devices: FakeNewDevices,
@@ -279,6 +283,8 @@ impl FakeHost {
             requests: FakeRequests::default(),
             agent: FakeAgent::default(),
             notes: FakeNotes::default(),
+            changes: FakeChanges::default(),
+            pages: FakePages::default(),
             upkeep: FakeUpkeep::default(),
             usage: FakeUsage::default(),
             new_devices: FakeNewDevices::default(),
@@ -295,6 +301,14 @@ impl FakeHost {
 
     pub fn notes(&self) -> &FakeNotes {
         &self.0.notes
+    }
+
+    pub fn pages(&self) -> &FakePages {
+        &self.0.pages
+    }
+
+    pub fn changes(&self) -> &FakeChanges {
+        &self.0.changes
     }
 
     pub fn agent(&self) -> &FakeAgent {
@@ -389,6 +403,36 @@ impl FakeHost {
 
     pub fn writes(&self, tab: &str, messages: impl IntoIterator<Item = FakeMessage>) {
         let conversation = conversation(tab);
+        self.records().conversations.write(&conversation, messages);
+        self.0.changed.send_replace(());
+    }
+
+    pub fn lists_todos<'a>(&self, tab: &str, todos: impl IntoIterator<Item = (&'a str, &'a str)>) {
+        let todos = todos.into_iter();
+        let todos = todos.map(|(text, status)| json!({"text": text, "status": status}));
+        let todos: Vec<_> = todos.collect();
+        self.progresses(tab, json!({"todos": todos, "todos_known": true}));
+    }
+
+    pub fn sees_no_todos_yet(&self, tab: &str) {
+        self.progresses(tab, json!({"todos_known": true}));
+    }
+
+    fn progresses(&self, tab: &str, progress: Value) {
+        let conversation = conversation(tab);
+        self.records()
+            .conversations
+            .progresses(&conversation, progress);
+        self.0.changed.send_replace(());
+    }
+
+    pub fn writes_agent(
+        &self,
+        tab: &str,
+        call: &str,
+        messages: impl IntoIterator<Item = FakeMessage>,
+    ) {
+        let conversation = agent_conversation(&json!(conversation(tab)), &json!(call));
         self.records().conversations.write(&conversation, messages);
         self.0.changed.send_replace(());
     }
@@ -774,6 +818,8 @@ impl FakeHost {
         let answers = answers.or_else(|| self.agent_requests().answer(asked));
         let answers = answers.or_else(|| self.agent().answer(asked));
         let answers = answers.or_else(|| self.notes().answer(asked));
+        let answers = answers.or_else(|| self.changes().answer(asked));
+        let answers = answers.or_else(|| self.pages().answer(asked));
         let answers = answers.or_else(|| self.new_devices().answer(asked));
         let answers = answers.or_else(|| self.keeps_up(asked));
         let answers = answers.or_else(|| self.usage().answer(asked));
@@ -798,6 +844,8 @@ impl FakeHost {
         if self.agent().reads_screens() {
             features.push("pane_screen_state");
         }
+        features.extend(self.agent().feature());
+        features.extend(self.pages().features());
         let mut answer = match asked["type"].as_str().unwrap_or_default() {
             "conversation.open" => {
                 records.times_read += 1;
@@ -833,6 +881,14 @@ impl FakeHost {
             "transcript.locate" => json!({
                 "type": "transcript.locate.result", "path": asked["session"]["value"], "size": 1,
             }),
+            "conversation.subagent" => {
+                let path = agent_conversation(&asked["path"], &asked["call_id"]);
+                let is_known = records.conversations.has(&path);
+                json!({
+                    "type": "conversation.subagent.result", "checksum": path,
+                    "subagent_path": is_known.then_some(path),
+                })
+            }
             "conversation.previews" => {
                 let entries = asked["entries"].as_array().into_iter().flatten();
                 let previews: Vec<Value> = entries
@@ -856,6 +912,11 @@ async fn is_replaced(newest: &mut watch::Receiver<usize>, mine: Option<usize>) {
 
 pub(crate) fn conversation(tab: &str) -> String {
     format!("{tab}-conversation")
+}
+
+fn agent_conversation(path: &Value, call: &Value) -> String {
+    let [path, call] = [path, call].map(|part| part.as_str().unwrap_or_default());
+    format!("{path}/{call}")
 }
 
 fn preview(records: &Records, entry: &Value) -> Option<Value> {
@@ -943,6 +1004,7 @@ impl Connector for Relay {
         place: Place,
         token: String,
         _: Deadline,
+        _: TrafficCounter,
     ) -> BoxFuture<'_, Result<Wire<String>, Error>> {
         Box::pin(async move {
             match place {

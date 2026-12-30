@@ -8,14 +8,18 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
-use purrdr_relay_client::{self as relay, PaneId, PermissionMode};
+use purrdr_relay_client::{self as relay, PaneId, PermissionMode, TaskId, Todo};
 use tokio::sync::mpsc;
 
 use crate::adding::{Adding, Attempt, Keeping, KnownMethod, Outcome, Paired, Reached, ToAdd, Way};
 use crate::agent_settings::SettingsBook;
 use crate::attachments::{self, UploadTrouble};
 use crate::away::AWAY;
+use crate::background::{self, Background, Reach, WorkClock, handed_off};
 use crate::cause::{Cause, Refusal};
+use crate::changes::{ChangesBook, Following};
+use crate::chat_panel::{DEFAULT_PANEL_WIDTH, panel_width};
+use crate::chat_usage::{self, ContextBook};
 use crate::chat_view::{Reloads, Sight};
 use crate::chats::{beside, found, merged};
 use crate::clean::clean;
@@ -39,9 +43,11 @@ use crate::offline::{Offline, Shelved};
 use crate::offline_files::Session;
 use crate::opened_links::{Destination, OpenedLinks, host_called};
 use crate::outbox::{InLine, Outbox, Turn};
+use crate::pages::{PageRead, ToReadPage};
 use crate::pane_layout::terminal_tabs;
 use crate::plan_usage::PlanUsages;
 use crate::requests::{ChatPlace, Requests};
+use crate::review::Reviews;
 use crate::runner::{Done, Errand, Hold, Runner, Work};
 use crate::secret_check::{Held, ToCheck, secrets_in};
 use crate::secrets::SecretStoreFailed;
@@ -58,22 +64,24 @@ use crate::unread::Unread;
 use crate::unsent::{UnsentFile, UnsentTo};
 use crate::upkeep::{Tended, Upkeep};
 use crate::usage_news::ToldUsage;
-use crate::watch::News;
+use crate::watch::{News, Reader};
 use crate::worktrees::Worktrees;
 use crate::{
-    AddingHost, AgentSettings, AppearanceChoice, AttachmentId, Blocked, Caret, Chat, ChatKey,
-    ChatSort, ChatStatus, ChatTerminal, ChatView, ChatWindow, CheckFailure, Columns, Composer,
-    ConnectionDraft, ConnectionTest, ConversationPhase, Diagnostics, EditingConnection, FolderName,
-    Host, HostIcon, HostId, HostPart, HostStatus, HostUpkeep, Language, LanguageChoice, LeftOnHost,
-    LinkNotice, LogExport, LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewDevice,
-    NewDeviceKey, NewVersion, NewWorktree, NotSent, NoteAct, NoteNumber, Notification,
-    NotificationKind, NotificationPermission, NotificationTag, OfflineContent, Outgoing,
-    OutgoingId, OutgoingStatus, PairingFailure, PairingLink, Panes, QuotaToUse, Reloading,
-    RequestAct, RequestCard, RequestKey, RequestNotice, Runs, SecretFinding, Services,
-    SettingsPage, SettingsTrouble, SlashAct, Step, TabAct, TabChange, TabLayout, TailscaleSignIn,
-    TailscaleSignInKey, TerminalStatus, TerminalTab, Text, ThisComputer, ToAttach, Typed, Update,
-    Updates, UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct, Viewer, Wanted,
-    WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
+    AddingHost, AgentSettings, AppearanceChoice, AttachmentId, BackgroundWork, Blocked, Caret,
+    Changes, ChangesTrouble, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal, ChatUsage,
+    ChatView, ChatWindow, CheckFailure, Columns, Composer, ConnectionDraft, ConnectionTest,
+    ConversationPhase, Diagnostics, EditingConnection, FolderName, Host, HostIcon, HostId,
+    HostPart, HostStatus, HostUpkeep, Language, LanguageChoice, LeftOnHost, LinkNotice, LogExport,
+    LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewDevice, NewDeviceKey, NewVersion,
+    NewWorktree, NotSent, NoteAct, NoteNumber, Notification, NotificationKind,
+    NotificationPermission, NotificationTag, OfflineContent, OpenDiff, Outgoing, OutgoingId,
+    OutgoingStatus, OutputShown, Page, PageAct, PairingFailure, PairingLink, PanelPlace,
+    PanelSection, Panes, QuotaToUse, Reloading, RequestAct, RequestCard, RequestKey, RequestNotice,
+    Review, ReviewAct, ReviewBlocked, Runs, SecretFinding, Services, SettingsPage, SettingsTrouble,
+    SlashAct, Step, TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey,
+    TerminalStatus, TerminalTab, Text, ThisComputer, ToAttach, Typed, Update, Updates, UpkeepAct,
+    UsageAgent, UsageCard, VersionCheck, ViewAct, Viewer, Wanted, WhyNotChanged, WindowEnd,
+    WindowPlacement, WorktreeAct,
 };
 
 const DIAGNOSTICS_FOLDER: &str = "diagnostics";
@@ -90,6 +98,19 @@ pub enum Action {
     ChooseAppearance(AppearanceChoice),
     PlaceWindow(WindowPlacement),
     ResizeSidebar(f32),
+    ResizeChatPanel(f32),
+    ToggleChatPanel,
+    HideChatPanel,
+    ReloadChanges,
+    ReloadChatUsage,
+    OpenDiff(String),
+    StepFile(Step),
+    StepChange(Step),
+    OnReview(ReviewAct),
+    LeavePage,
+    StopAgent(ChatKey, TaskId),
+    StopAgents(ChatKey),
+    DismissAgentStop(ChatKey),
     ShowSettingsPage(SettingsPage),
     TurnNotifications(bool),
     ShowMessageInNotifications(bool),
@@ -278,6 +299,7 @@ pub struct State {
     put_off_version: Option<String>,
     pub window: Option<WindowPlacement>,
     pub sidebar_width: f32,
+    pub panel_width: f32,
     pub settings_page: SettingsPage,
     pub settings_saved: bool,
     pub settings_trouble: Option<SettingsTrouble>,
@@ -285,6 +307,7 @@ pub struct State {
     pub host_page: Option<HostId>,
     pub host_upkeep: Option<HostUpkeep>,
     pub plan_usage: Vec<UsageCard>,
+    chat_usage: Option<ChatUsage>,
     pub shows_usage_left: bool,
     pub shows_account_email: bool,
     new_devices: Vec<NewDevice>,
@@ -323,6 +346,10 @@ pub struct State {
     window_in_front: Option<ChatKey>,
     guide_behind: bool,
     sidebar_hidden: bool,
+    panel_open: bool,
+    changes: Changes,
+    open_diff: Option<OpenDiff>,
+    review: Review,
     sidebar_in_front: bool,
     closed_workspace: Option<String>,
     asked_about_notifications: bool,
@@ -483,7 +510,7 @@ impl State {
         self.chat_behind().filter(|_| self.new_chat.is_none())
     }
 
-    fn chat_behind(&self) -> Option<&Chat> {
+    pub fn chat_behind(&self) -> Option<&Chat> {
         self.chat_of(&self.main)
     }
 
@@ -748,11 +775,13 @@ impl State {
     fn viewer_looking(&self) -> Option<Viewer> {
         if let Some(chat) = &self.window_in_front {
             let window = self.window(chat)?;
-            let is_there = window.ended.is_none() && self.chat(chat).is_some();
+            let is_there =
+                window.ended.is_none() && window.view.pages.is_empty() && self.chat(chat).is_some();
             return is_there.then(|| Viewer::Window(chat.clone()));
         }
         let in_view = |columns| self.panes(columns).content;
-        let is_there = matches!(self.content(), Content::Chat(_));
+        let has_page = self.open_diff.is_some() || !self.main.pages.is_empty();
+        let is_there = matches!(self.content(), Content::Chat(_)) && !has_page;
         (is_there && self.looked_at.is_some_and(in_view)).then_some(Viewer::Main)
     }
 
@@ -780,6 +809,8 @@ impl State {
             window: self.window.clone(),
             sidebar_width: Some(self.sidebar_width),
             sidebar_hidden: self.sidebar_hidden,
+            panel_width: Some(self.panel_width),
+            panel_open: self.panel_open,
             settings_page: self.settings_page,
             shows_usage_left: self.shows_usage_left,
             shows_account_email: self.shows_account_email,
@@ -839,6 +870,72 @@ impl State {
     fn shown_keys(&self) -> Vec<ChatKey> {
         let shown = self.pinned_chats().into_iter().chain(self.listed_chats());
         shown.map(|chat| chat.key.clone()).collect()
+    }
+
+    pub fn panel_is_open(&self) -> bool {
+        self.panel_open
+    }
+
+    pub fn has_panel(&self) -> bool {
+        matches!(self.content(), Content::Chat(_) | Content::Terminal(_))
+    }
+
+    pub fn panel(&self, window_width: f32) -> Option<PanelPlace> {
+        let panes = self.panes(Columns::for_width(window_width));
+        let sidebar = panes.sidebar.then_some(self.sidebar_width);
+        let is_shown = self.panel_open && panes.content && self.has_panel();
+        is_shown.then(|| PanelPlace::of(window_width, sidebar, self.panel_width))
+    }
+
+    pub fn background(&self) -> &BackgroundWork {
+        &self.main.background
+    }
+
+    pub fn chat_usage(&self) -> Option<&ChatUsage> {
+        self.chat_usage.as_ref()
+    }
+
+    pub fn todos(&self) -> &[Todo] {
+        &self.main.conversation.todos
+    }
+
+    pub fn working_since(&self) -> Option<Timestamp> {
+        self.main.working_since
+    }
+
+    pub fn changes(&self) -> &Changes {
+        &self.changes
+    }
+
+    pub fn open_diff(&self) -> Option<&OpenDiff> {
+        let is_shown = matches!(self.content(), Content::Chat(_));
+        self.open_diff.as_ref().filter(|_| is_shown)
+    }
+
+    pub fn review(&self) -> &Review {
+        &self.review
+    }
+
+    pub fn can_reload_changes(&self) -> bool {
+        let is_shown = self.panel_open || self.open_diff.is_some();
+        matches!(self.content(), Content::Chat(_))
+            && is_shown
+            && !self.changes.is_reading
+            && self.changes.trouble != Some(ChangesTrouble::HostTooOld)
+    }
+
+    fn chat_with_usage(&self) -> Option<&Chat> {
+        let is_shown = self.panel_open && self.panel_sections().contains(&PanelSection::Usage);
+        self.chat_behind().filter(|_| is_shown)
+    }
+
+    pub fn panel_sections(&self) -> &'static [PanelSection] {
+        match self.content() {
+            Content::Chat(_) if self.open_diff.is_some() => PanelSection::BESIDE_A_DIFF,
+            Content::Chat(_) if self.terminal().is_some() => PanelSection::BESIDE_A_TERMINAL,
+            Content::Chat(_) => PanelSection::OF_A_CHAT,
+            _ => &[],
+        }
     }
 
     pub fn panes(&self, columns: Columns) -> Panes {
@@ -901,6 +998,7 @@ pub struct Desktop {
     main: Sight,
     windows: HashMap<ChatKey, Sight>,
     last_terminal: u64,
+    last_page: u64,
     tab_changes: TabChanges,
     worktrees: Worktrees,
     layout: Option<ChatKey>,
@@ -916,6 +1014,10 @@ pub struct Desktop {
     held: Vec<Held>,
     asks_about_quota: Vec<AskedAboutQuota>,
     notes: Notes,
+    changes: ChangesBook,
+    reviews: Reviews,
+    background: Background,
+    work_clock: WorkClock,
     adding: Adding,
     editing: Editing,
     testing: Testing,
@@ -926,6 +1028,7 @@ pub struct Desktop {
     looks_at_settings: bool,
     upkeep: Upkeep,
     plan_usages: PlanUsages,
+    contexts: ContextBook,
     checking: Option<Hold>,
     until_next_check: Option<Hold>,
     looking_at: Option<ChatKey>,
@@ -977,6 +1080,7 @@ impl Desktop {
             put_off_version: settings.put_off_version,
             window: settings.window,
             sidebar_width: sidebar_width(settings.sidebar_width.unwrap_or(DEFAULT_SIDEBAR_WIDTH)),
+            panel_width: panel_width(settings.panel_width.unwrap_or(DEFAULT_PANEL_WIDTH)),
             settings_page: settings.settings_page,
             settings_saved: true,
             settings_trouble: trouble,
@@ -984,6 +1088,7 @@ impl Desktop {
             host_page: None,
             host_upkeep: None,
             plan_usage: Vec::new(),
+            chat_usage: None,
             shows_usage_left: settings.shows_usage_left,
             shows_account_email: settings.shows_account_email,
             new_devices: Vec::new(),
@@ -1026,6 +1131,10 @@ impl Desktop {
             window_in_front: None,
             guide_behind: false,
             sidebar_hidden: settings.sidebar_hidden,
+            panel_open: settings.panel_open,
+            changes: Changes::default(),
+            open_diff: None,
+            review: Review::default(),
             sidebar_in_front: false,
             closed_workspace: None,
             asked_about_notifications: settings.asked_about_notifications,
@@ -1090,9 +1199,11 @@ impl Desktop {
             main: Sight {
                 terminal: ChatTerminal::default(),
                 reading: settings.open_chat,
+                ..Sight::default()
             },
             windows,
             last_terminal: 0,
+            last_page: 0,
             tab_changes: TabChanges::default(),
             worktrees: Worktrees::default(),
             layout: None,
@@ -1108,6 +1219,10 @@ impl Desktop {
             asks_about_quota: Vec::new(),
             counts_a_second: false,
             notes: Notes::default(),
+            changes: ChangesBook::default(),
+            reviews: Reviews::default(),
+            background: Background::default(),
+            work_clock: WorkClock::default(),
             adding: Adding::default(),
             editing: Editing::default(),
             testing: Testing::default(),
@@ -1115,6 +1230,7 @@ impl Desktop {
             looks_at_settings: false,
             upkeep: Upkeep::default(),
             plan_usages: PlanUsages::default(),
+            contexts: ContextBook::default(),
             new_devices: NewDevices::default(),
             sign_ins: TailscaleSignIns::default(),
             opened_links: OpenedLinks::default(),
@@ -1187,6 +1303,13 @@ impl Desktop {
         self.sight_mut(viewer).map(|sight| &mut sight.terminal)
     }
 
+    fn sight(&self, viewer: &Viewer) -> Option<&Sight> {
+        match viewer {
+            Viewer::Main => Some(&self.main),
+            Viewer::Window(chat) => self.windows.get(chat),
+        }
+    }
+
     fn sight_mut(&mut self, viewer: &Viewer) -> Option<&mut Sight> {
         match viewer {
             Viewer::Main => Some(&mut self.main),
@@ -1226,6 +1349,22 @@ impl Desktop {
             Action::ChooseAppearance(choice) => self.state.appearance = choice,
             Action::PlaceWindow(placement) => self.state.window = Some(placement),
             Action::ResizeSidebar(width) => self.state.sidebar_width = sidebar_width(width),
+            Action::ResizeChatPanel(width) => self.state.panel_width = panel_width(width),
+            Action::ToggleChatPanel => self.state.panel_open = !self.state.panel_open,
+            Action::HideChatPanel => self.state.panel_open = false,
+            Action::ReloadChanges => self.changes.reload(),
+            Action::OpenDiff(path) => {
+                self.state.main.pages.clear();
+                self.changes.open(&path);
+            }
+            Action::StepFile(step) => self.changes.step_file(step),
+            Action::StepChange(step) => self.changes.step_change(step),
+            Action::OnReview(act) => self.on_review(act),
+            Action::LeavePage if self.state.main.pages.is_empty() => self.changes.close(),
+            Action::LeavePage => self.state.main.pages.leave(),
+            Action::StopAgent(chat, task) => self.stop_agents(&chat, Some(task)),
+            Action::StopAgents(chat) => self.stop_agents(&chat, None),
+            Action::DismissAgentStop(chat) => self.background.dismiss(&chat),
             Action::ShowSettingsPage(page) => {
                 self.state.settings_page = page;
                 self.show_host_page(None);
@@ -1484,6 +1623,7 @@ impl Desktop {
             Action::ReadUsageAgain(agent, host) => {
                 self.plan_usages.read_again(agent, &host, &self.state.hosts);
             }
+            Action::ReloadChatUsage => self.contexts.reload(),
             Action::ReloadUsage => self.plan_usages.read_all_again(&self.state.hosts),
             Action::ShowUsageLeft(shows_left) => self.state.shows_usage_left = shows_left,
             Action::ShowAccountEmail(shows_email) => {
@@ -1650,6 +1790,7 @@ impl Desktop {
                 if let Some(outbox) = self.outbox(&chat) {
                     outbox.edit(id);
                 }
+                self.taken_back(&chat, id);
             }
             Action::DismissOutgoing(chat, id) => {
                 if let Some(outbox) = self.outbox(&chat) {
@@ -1657,6 +1798,7 @@ impl Desktop {
                     self.has_room_in_line(&chat.host);
                     self.send_next(&chat);
                 }
+                self.taken_back(&chat, id);
             }
             Action::Stop(chat) => self.stop(&chat),
             Action::Switch(chat, wanted) => self.switch(&chat, wanted),
@@ -1722,6 +1864,15 @@ impl Desktop {
             }
             ViewAct::ToggleSteps(steps) => view.conversation.toggle_steps(&steps),
             ViewAct::ReloadConversation => self.reload_conversation(viewer),
+            ViewAct::OpenWork(call) => {
+                view.pages.clear();
+                self.open_page(viewer, PageAct::OpenWork(call));
+            }
+            ViewAct::OpenOutput(step) => {
+                view.pages.clear();
+                self.open_page(viewer, PageAct::OpenOutput(step));
+            }
+            ViewAct::InPage(act) => self.act_in_page(viewer, act),
             ViewAct::ToggleAway => view.conversation.toggle_away(),
             ViewAct::ShowTerminal => self.switch_to_terminal(viewer, true),
             ViewAct::ShowConversation => self.switch_to_terminal(viewer, false),
@@ -1745,6 +1896,163 @@ impl Desktop {
         }
     }
 
+    fn act_in_page(&mut self, viewer: &Viewer, act: PageAct) {
+        let Some(view) = self.state.view_mut(viewer) else {
+            return;
+        };
+        let pages = &mut view.pages;
+        match act {
+            PageAct::Leave => pages.leave(),
+            PageAct::ReadAgain => self.read_page_again(viewer),
+            PageAct::ToggleSteps(steps) => {
+                if let Some(conversation) = pages.conversation_mut() {
+                    conversation.toggle_steps(&steps);
+                }
+            }
+            PageAct::LoadOlderMessages => {
+                let conversation = pages.conversation_mut();
+                if conversation.is_some_and(Conversation::wants_older) {
+                    self.read_older_in_page(viewer);
+                }
+            }
+            PageAct::OpenWork(_) | PageAct::OpenOutput(_) => self.open_page(viewer, act),
+        }
+    }
+
+    fn open_page(&mut self, viewer: &Viewer, act: PageAct) {
+        self.last_page += 1;
+        let (number, language) = (self.last_page, self.state.language);
+        let Some(view) = self.state.view_mut(viewer) else {
+            return;
+        };
+        let (pages, chat) = (&mut view.pages, &view.conversation);
+        match act {
+            PageAct::OpenWork(call) => pages.open_work(&call, chat, number),
+            PageAct::OpenOutput(step) => pages.open_output(&step, chat, number, language),
+            _ => {}
+        }
+        if *viewer == Viewer::Main && !pages.is_empty() {
+            self.changes.close();
+        }
+    }
+
+    fn read_page_again(&mut self, viewer: &Viewer) {
+        if let Some(sight) = self.sight_mut(viewer) {
+            sight.page = None;
+        }
+        let view = self.state.view_mut(viewer);
+        match view.and_then(|view| view.pages.front_mut()) {
+            Some(Page::Agent(_)) => {
+                if let Some((host, _)) = self.sight(viewer).and_then(|sight| sight.agent.as_ref()) {
+                    self.hosts.read_again(&Reader::Page(viewer.clone()), host);
+                }
+            }
+            Some(Page::Output(output)) => output.shown = OutputShown::Loading,
+            Some(Page::Workflow(_)) | None => {}
+        }
+    }
+
+    fn read_older_in_page(&self, viewer: &Viewer) {
+        if let Some((host, _)) = self.sight(viewer).and_then(|sight| sight.agent.as_ref()) {
+            self.hosts.read_older(&Reader::Page(viewer.clone()), host);
+        }
+    }
+
+    fn agent_went_on(
+        &mut self,
+        viewer: &Viewer,
+        id: &relay::ConversationId,
+        change: Result<Change, Cause>,
+    ) {
+        let now = self.now();
+        let view = self.state.view_mut(viewer);
+        let conversation = view.and_then(|view| view.pages.conversation_mut());
+        let Some(conversation) = conversation.filter(|conversation| conversation.id() == Some(id))
+        else {
+            return;
+        };
+        match change {
+            Ok(change) => {
+                let wants_older = conversation.change(change);
+                conversation.was_read(now);
+                if wants_older {
+                    self.read_older_in_page(viewer);
+                }
+            }
+            Err(error) => conversation.failed(error),
+        }
+    }
+
+    fn keep_page(&mut self, viewer: &Viewer) {
+        let host = self.reading(viewer).map(|chat| chat.host().clone());
+        let abilities = host.as_ref().and_then(|host| self.hosts.abilities(host));
+        let connection = host.as_ref().and_then(|host| self.hosts.may_ask(host).ok());
+        let Some(view) = self.state.view_mut(viewer) else {
+            return;
+        };
+        view.host_reads_outputs = abilities.is_none_or(|abilities| abilities.outputs);
+        view.pages.follow(&view.conversation);
+        if let Some((page, abilities)) = view.pages.front_mut().zip(abilities) {
+            page.learn_ability(abilities);
+        }
+        let agent = host.zip(view.pages.followed().cloned());
+        let page = view.pages.front();
+        let wanted = page.and_then(|page| Some((page.number()?, page.wanted()?)));
+        self.follow_agent(viewer, agent);
+        let Some(sight) = self.sight_mut(viewer) else {
+            return;
+        };
+        let Some((number, wanted)) = wanted else {
+            sight.page = None;
+            return;
+        };
+        let reads = sight.page.as_ref().filter(|read| read.number == number);
+        let reads = reads.map(|read| read.connection.clone());
+        let Some(connection) = connection else {
+            let view = self.state.view_mut(viewer);
+            if let Some(page) = view.and_then(|view| view.pages.front_mut()) {
+                page.lost_the_line();
+            }
+            return;
+        };
+        let line = Arc::downgrade(&connection);
+        if reads.is_some_and(|read| read.ptr_eq(&line)) {
+            return;
+        }
+        let hold = Hold::new();
+        let held = hold.held();
+        sight.page = Some(PageRead {
+            number,
+            connection: line,
+            _hold: hold,
+        });
+        let to_read = ToReadPage {
+            number,
+            connection,
+            wanted,
+        };
+        self.runner.start(Work::ReadPage(to_read, held));
+    }
+
+    fn follow_agent(&mut self, viewer: &Viewer, wanted: Option<(HostId, relay::ConversationId)>) {
+        let Some(sight) = self.sight_mut(viewer) else {
+            return;
+        };
+        if sight.agent == wanted {
+            return;
+        }
+        let left = replace(&mut sight.agent, wanted.clone());
+        let reader = Reader::Page(viewer.clone());
+        let is_elsewhere =
+            |(host, _): &(HostId, _)| wanted.as_ref().is_none_or(|(wanted, _)| wanted != host);
+        if let Some((host, _)) = left.filter(is_elsewhere) {
+            self.hosts.read(&reader, &host, None);
+        }
+        if let Some((host, id)) = wanted {
+            self.hosts.read(&reader, &host, Some(id));
+        }
+    }
+
     fn open_window(&mut self, chat: ChatKey) {
         let may_open = self.hosts.has(chat.host()) && !self.hosts.is_closed(&chat);
         if !may_open || self.state.window_showing(&chat).is_some() {
@@ -1759,6 +2067,7 @@ impl Desktop {
     }
 
     fn close_window(&mut self, chat: &ChatKey) {
+        self.follow_agent(&Viewer::Window(chat.clone()), None);
         self.stop_reading(&Viewer::Window(chat.clone()));
         self.requests.stop_looking(&Viewer::Window(chat.clone()));
         self.windows.remove(chat);
@@ -1800,6 +2109,7 @@ impl Desktop {
         }
         for viewer in self.state.viewers() {
             self.keep_reloading(&viewer);
+            self.keep_page(&viewer);
             self.keep_terminal(&viewer);
             self.keep_requests(&viewer);
         }
@@ -1813,6 +2123,9 @@ impl Desktop {
         }
         self.count_host_commands();
         self.keep_notes();
+        self.keep_changes();
+        self.keep_review();
+        self.keep_background();
         self.keep_read();
         self.keep_new_devices();
         self.keep_sign_ins();
@@ -1878,6 +2191,16 @@ impl Desktop {
                     outbox.tray_mut().went_on(ticket, sent);
                 }
             }
+            Event::Page(number, news) => {
+                let reads = |viewer: &Viewer| {
+                    let page = self.sight(viewer).and_then(|sight| sight.page.as_ref());
+                    page.is_some_and(|page| page.number == number)
+                };
+                let viewer = self.state.viewers().into_iter().find(reads);
+                if let Some(view) = viewer.and_then(|viewer| self.state.view_mut(&viewer)) {
+                    view.pages.heard(number, news);
+                }
+            }
             Event::Finished(host, batch, done) => {
                 if self.hosts.awaits(&host, batch) {
                     self.finished(done);
@@ -1913,7 +2236,10 @@ impl Desktop {
                     self.heard(&host, heard, was);
                 }
             }
-            Event::NotesAreDue => self.notes.waited(),
+            Event::NotesAreDue => {
+                self.notes.waited();
+                self.background.waited();
+            }
             Event::WaitedToStop(chat, wait) => {
                 let is_connected = self.hosts.is_connected(chat.host());
                 if let Some(outbox) = self.outboxes.get_mut(&chat) {
@@ -1988,6 +2314,18 @@ impl Desktop {
                 self.follow_force_quit();
             }
             Done::NoteRead(read) => self.notes.read(read),
+            Done::AgentsRead(read) => self.background.read(read),
+            Done::ContextRead(read) => self.contexts.read(read, self.now()),
+            Done::AgentsStopped(stopped) => {
+                let now = self.now();
+                self.background.stopped(stopped, now);
+            }
+            Done::ChangesRead(read) => self.changes.read(read, self.now()),
+            Done::ReviewChecked(checked) => {
+                if self.reviews.checked(&checked) {
+                    self.send_review(&checked.chat);
+                }
+            }
             Done::NoteHandled(handled) => self.notes.handled(handled),
             Done::NotesUndone(host, result) => {
                 self.hosts.notes_undone(&host, result);
@@ -2054,6 +2392,7 @@ impl Desktop {
         self.slash.forget(&host.id);
         self.outboxes.retain(|chat, _| chat.host != host.id);
         self.offline.forget(&host.id);
+        self.reviews.forget(&host.id);
         self.state.pinned.retain(|chat| chat.host != host.id);
         self.state.muted.retain(|chat| chat.host != host.id);
         self.state.unread.forget(&host.id);
@@ -2284,7 +2623,9 @@ impl Desktop {
                 self.state.guide_behind = guide_behind;
                 if let Some(outbox) = self.outbox(&chat) {
                     match first {
-                        Some(message) => outbox.put_in(text, Some(message)),
+                        Some(message) => {
+                            outbox.put_in(text, Some(message));
+                        }
                         None => outbox.add_to_draft(&text),
                     }
                     self.send_next(&chat);
@@ -2536,7 +2877,51 @@ impl Desktop {
         }
     }
 
+    fn follow_chat_usage(&mut self) {
+        let shown = self.state.chat_with_usage();
+        let chat = self.state.chat_behind();
+        let following = chat.map(|chat| chat_usage::Following {
+            chat: &chat.key,
+            known: self.hosts.chat(&chat.key),
+            status: chat.status,
+            is_shown: shown.is_some(),
+            is_connected: self.hosts.may_ask(chat.key.host()).is_ok(),
+        });
+        let wants = self.contexts.follow(following);
+        let shown = shown.and_then(|chat| {
+            let agent = UsageAgent::called(chat.agent.as_deref()?)?;
+            Some((chat.key.host().clone(), agent))
+        });
+        self.plan_usages.show_beside_chat(shown, wants.plan);
+        let host = chat.map(|chat| chat.key.host().clone());
+        if let Some((read, host)) = wants.context.zip(host)
+            && let Ok(connection) = self.hosts.may_ask(&host)
+        {
+            let errand = Errand::ReadContext(read);
+            self.runner.start(self.hosts.run(&host, connection, errand));
+        }
+    }
+
+    fn chat_usage(&self, now: Timestamp) -> Option<ChatUsage> {
+        let chat = self.state.chat_with_usage()?;
+        let hosts = &self.state.hosts;
+        let host = hosts.iter().find(|host| host.id == *chat.key.host())?;
+        let agent = chat.agent.as_deref().and_then(UsageAgent::called);
+        let reads_plan = agent.is_some_and(|agent| self.plan_usages.is_reading(&host.id, agent));
+        Some(ChatUsage {
+            host: host.id.clone(),
+            host_name: host.name.clone(),
+            agent,
+            context: self.contexts.shown(),
+            plan: self.plan_usages.of_chat(host, agent, hosts, now),
+            read_only: host.read_only,
+            is_offline: !host.is_reached,
+            is_reading: host.is_reached && (reads_plan || self.contexts.is_reading()),
+        })
+    }
+
     fn keep_plan_usage(&mut self) {
+        self.follow_chat_usage();
         for to_read in self.plan_usages.due(&self.state.hosts) {
             let host = to_read.host.clone();
             if let Some(connection) = self.hosts.reached(&host) {
@@ -2546,6 +2931,7 @@ impl Desktop {
         }
         if let Ok(now) = Timestamp::try_from(self.runner.now()) {
             self.state.plan_usage = self.plan_usages.cards(&self.state.hosts, now);
+            self.state.chat_usage = self.chat_usage(now);
         }
     }
 
@@ -2899,7 +3285,7 @@ impl Desktop {
                 self.requests.follow(host, &self.hosts.every_agent(host));
                 self.show_chats_after(&was);
             }
-            Heard::Conversation(viewer, id, change) => {
+            Heard::Conversation(Reader::Chat(viewer), id, change) => {
                 self.conversation_went_on(&viewer, &id, change);
             }
             Heard::Suggestion(viewer, id, text) => {
@@ -2910,6 +3296,15 @@ impl Desktop {
                     let text = text.filter(|text| !text.is_empty());
                     conversation.suggestion = text.map(Into::into);
                 }
+            }
+            Heard::Todos(Reader::Chat(viewer), todos) => {
+                if let Some(view) = self.state.view_mut(&viewer) {
+                    view.conversation.lists(todos);
+                }
+            }
+            Heard::Todos(Reader::Page(_), _) => {}
+            Heard::Conversation(Reader::Page(viewer), id, change) => {
+                self.agent_went_on(&viewer, &id, change);
             }
             Heard::NewDevices(change) => {
                 if let relay::NewDeviceChange::Ended { reason, .. } = &change
@@ -3033,8 +3428,10 @@ impl Desktop {
         let place = conversation.place.take().filter(|_| is_first);
         let time_away = conversation.take_time_away().filter(|_| same_chat);
         *conversation = Conversation::of(id.clone(), place).with_time_away(time_away);
+        view.pages.clear();
         if let Some(chat) = &selected {
-            self.hosts.read(viewer, chat.host(), id);
+            self.hosts
+                .read(&Reader::Chat(viewer.clone()), chat.host(), id);
         }
     }
 
@@ -3050,7 +3447,8 @@ impl Desktop {
         {
             self.offline.keep_if_changed(chat, &view.conversation, now);
         }
-        self.hosts.read(viewer, left.host(), None);
+        self.hosts
+            .read(&Reader::Chat(viewer.clone()), left.host(), None);
         let still = self.first_reading(&left);
         let still = still.and_then(|viewer| self.state.view(&viewer));
         let conversation = still.map(|view| view.conversation.clone());
@@ -3094,7 +3492,8 @@ impl Desktop {
             conversation.phase == ConversationPhase::NothingYet && conversation.id().is_some()
         });
         if let Some(chat) = self.reading(viewer).filter(|_| waits) {
-            self.hosts.read_again(viewer, chat.host());
+            self.hosts
+                .read_again(&Reader::Chat(viewer.clone()), chat.host());
         }
     }
 
@@ -3103,9 +3502,12 @@ impl Desktop {
     }
 
     fn reload(&mut self, viewer: &Viewer) {
+        self.read_page_again(viewer);
         match viewer {
             Viewer::Main => {
                 self.reload_hosts();
+                self.changes.reload();
+                self.contexts.reload();
                 if matches!(self.state.content(), Content::Chat(_)) && !self.state.main.in_terminal
                 {
                     self.reload_conversation(viewer);
@@ -3145,7 +3547,7 @@ impl Desktop {
         let number = self.hosts.next_reload();
         let view = self.state.view_mut(viewer);
         if view.is_some_and(|view| view.conversation.begin_reload(number)) {
-            self.hosts.read_again(viewer, &host);
+            self.hosts.read_again(&Reader::Chat(viewer.clone()), &host);
             let what = Reloads::Conversation(viewer.clone());
             self.runner.start(Work::ReloadTakesLong(what, number));
         }
@@ -3245,7 +3647,8 @@ impl Desktop {
 
     fn read_older(&self, viewer: &Viewer) {
         if let Some(chat) = self.reading(viewer) {
-            self.hosts.read_older(viewer, chat.host());
+            self.hosts
+                .read_older(&Reader::Chat(viewer.clone()), chat.host());
         }
     }
 
@@ -3267,6 +3670,8 @@ impl Desktop {
         }
         self.state.tab_terminal = None;
         self.layout = None;
+        self.changes.close();
+        self.state.main.pages.clear();
         self.state.main.selected = Some(chat);
         self.show_beside();
         self.state.guide_behind = true;
@@ -3405,6 +3810,8 @@ impl Desktop {
     fn switch_to_terminal(&mut self, viewer: &Viewer, in_terminal: bool) {
         match viewer {
             Viewer::Main if matches!(self.state.content(), Content::Chat(_)) => {
+                self.state.main.pages.clear();
+                self.changes.close();
                 self.state.main.in_terminal = in_terminal;
                 self.state.sidebar_in_front = false;
             }
@@ -3412,6 +3819,7 @@ impl Desktop {
             Viewer::Window(chat) => {
                 let is_there = self.state.chat(chat).is_some();
                 if let Some(view) = self.state.view_mut(viewer) {
+                    view.pages.clear();
                     view.in_terminal = in_terminal && is_there;
                 }
             }
@@ -4070,6 +4478,202 @@ impl Desktop {
                 view.note = note;
             }
         }
+    }
+
+    fn stop_agents(&mut self, chat: &ChatKey, task: Option<TaskId>) {
+        let access = match self.hosts.may_act(chat) {
+            Ok(access) => access,
+            Err(blocked) => return self.background.cannot_stop(chat, blocked),
+        };
+        let connection = access.connection;
+        if let Some(stop) = self.background.stop(chat, access.chat, task) {
+            let errand = Errand::StopAgents(stop);
+            self.runner
+                .start(self.hosts.run(chat.host(), connection, errand));
+        }
+    }
+
+    fn keep_background(&mut self) {
+        let viewers = self.state.viewers();
+        let now = self.now();
+        let mut wanted: Vec<background::Wanted> = Vec::new();
+        for viewer in &viewers {
+            let Some(chat) = self.reading(viewer).cloned() else {
+                continue;
+            };
+            let Some(known) = self.hosts.chat(&chat).cloned() else {
+                continue;
+            };
+            let status = self.state.chat_in(viewer).map(|chat| chat.status);
+            let status = status.unwrap_or(ChatStatus::Unknown);
+            let Some(view) = self.state.view_mut(viewer) else {
+                continue;
+            };
+            let messages = view.conversation.messages();
+            view.working_since = self.work_clock.follow(&chat, status, messages, now);
+            if wanted.iter().any(|kept| kept.chat == chat) {
+                continue;
+            }
+            let abilities = self.hosts.abilities(chat.host());
+            wanted.push(background::Wanted {
+                status,
+                handed_off: handed_off(messages),
+                reach: abilities.map(|abilities| match abilities {
+                    abilities if abilities.stops_one => Reach::One,
+                    abilities if abilities.stops => Reach::All,
+                    _ => Reach::Nothing,
+                }),
+                can_read: self.hosts.may_ask(chat.host()).is_ok(),
+                chat,
+                known,
+            });
+        }
+        let chats: Vec<_> = wanted.iter().map(|wanted| wanted.chat.clone()).collect();
+        self.work_clock.keep(&chats);
+        for read in self.background.follow(wanted) {
+            let host = read.host().clone();
+            if let Ok(connection) = self.hosts.may_ask(&host) {
+                let errand = Errand::ReadAgents(read);
+                self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+        }
+        if self.background.has_more_to_read() && self.notes.also_waits() {
+            self.runner.start(Work::WaitForNotes);
+        }
+        for viewer in &viewers {
+            let shown = self.reading(viewer).map(|chat| {
+                let blocked = self.hosts.may_act(chat).err();
+                self.background.shown(chat, blocked)
+            });
+            if let Some(view) = self.state.view_mut(viewer) {
+                view.background = shown.unwrap_or_default();
+            }
+        }
+    }
+
+    fn keep_changes(&mut self) {
+        let is_shown = self.state.panel_open || self.state.open_diff.is_some();
+        let following = self.state.chat_behind().map(|chat| {
+            let host = chat.key.host();
+            let abilities = self.hosts.abilities(host);
+            Following {
+                chat: &chat.key,
+                known: self.hosts.chat(&chat.key),
+                status: chat.status,
+                is_shown,
+                is_able: abilities.is_none_or(|abilities| abilities.changes),
+                is_connected: self.hosts.may_ask(host).is_ok(),
+            }
+        });
+        for read in self.changes.follow(following) {
+            let host = read.host().clone();
+            if let Ok(connection) = self.hosts.may_ask(&host) {
+                let errand = Errand::ReadChanges(read);
+                self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+        }
+        self.state.changes = self.changes.shown();
+        self.state.open_diff = self.changes.opened();
+    }
+
+    fn on_review(&mut self, act: ReviewAct) {
+        let Some(chat) = self.state.chat_behind().map(|chat| chat.key.clone()) else {
+            return;
+        };
+        let may_write = !self.hosts.is_read_only(chat.host());
+        let review = self.reviews.of(&chat);
+        match act {
+            ReviewAct::StartAt(row) if may_write => {
+                if let Some(open) = self.changes.opened() {
+                    review.start_at(&open, row);
+                }
+            }
+            ReviewAct::Edit(id) if may_write => review.edit(id),
+            ReviewAct::Write(text) if may_write => review.write(text.into_text()),
+            ReviewAct::StartAt(_) | ReviewAct::Edit(_) | ReviewAct::Write(_) => {}
+            ReviewAct::Save => review.save(),
+            ReviewAct::Cancel => review.cancel(),
+            ReviewAct::Delete(id) => review.delete(id),
+            ReviewAct::List => review.list(),
+            ReviewAct::Close => review.close(),
+            ReviewAct::Send => self.check_review(&chat, false),
+            ReviewAct::SendAsIs => self.check_review(&chat, true),
+        }
+    }
+
+    fn review_blocked(&self, chat: &ChatKey) -> Option<ReviewBlocked> {
+        let blocked = self.hosts.may_act(chat).err();
+        let conversation = self.hosts.conversation(chat);
+        match self.reviews.known(chat) {
+            Some(review) => review.blocked(blocked, conversation),
+            None => blocked.map(ReviewBlocked::Chat),
+        }
+    }
+
+    fn check_review(&mut self, chat: &ChatKey, as_is: bool) {
+        if self.review_blocked(chat).is_some() {
+            return;
+        }
+        let Ok(access) = self.hosts.may_act(chat) else {
+            return;
+        };
+        if let Some(check) = self.reviews.of(chat).check(chat, access.chat, as_is) {
+            let errand = Errand::CheckReview(check);
+            self.runner
+                .start(self.hosts.run(chat.host(), access.connection, errand));
+        }
+    }
+
+    fn send_review(&mut self, chat: &ChatKey) {
+        if self.review_blocked(chat).is_some() {
+            return;
+        }
+        let review = self.reviews.of(chat);
+        let Some(message) = review.message(self.state.language) else {
+            return;
+        };
+        let earlier = review.earlier();
+        let Some(outbox) = self.outbox(chat) else {
+            return;
+        };
+        if let Some(earlier) = earlier {
+            outbox.dismiss(earlier);
+        }
+        let outgoing = outbox.put_in(message, None);
+        self.reviews.of(chat).is_sent_as(outgoing);
+        self.send_next(chat);
+    }
+
+    fn taken_back(&mut self, chat: &ChatKey, id: OutgoingId) {
+        let outbox = self.outboxes.get(chat);
+        if outbox.is_some_and(|outbox| outbox.status(id).is_none()) {
+            self.reviews.taken_back(chat, id);
+        }
+    }
+
+    fn keep_review(&mut self) {
+        for (chat, review) in self.reviews.each() {
+            let conversation = self.hosts.conversation(chat);
+            let is_connected = self.hosts.may_ask(chat.host()).is_ok();
+            let outbox = self.outboxes.get(chat);
+            review.follow(conversation, is_connected, |id| outbox?.status(id));
+        }
+        let Some(chat) = self.state.chat_behind().map(|chat| chat.key.clone()) else {
+            self.state.review = Review::default();
+            return;
+        };
+        let files = self.state.changes.files.iter();
+        let paths = files.map(|file| file.path.clone());
+        self.reviews.files_are(&chat, paths);
+        let blocked = self.review_blocked(&chat);
+        let open = self.state.open_diff.as_ref();
+        self.state.review = match self.reviews.known(&chat) {
+            Some(review) => review.shown(blocked, open),
+            None => Review {
+                blocked,
+                ..Review::default()
+            },
+        };
     }
 
     fn wait_to_stop(&self, chat: &ChatKey, wait: Option<u64>) {

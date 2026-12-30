@@ -4,6 +4,8 @@ use std::sync::{Mutex, MutexGuard};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
+use crate::host::conversation;
+
 #[derive(Default)]
 pub struct FakeUsage {
     records: Mutex<Records>,
@@ -14,6 +16,8 @@ pub struct FakeUsage {
 struct Records {
     plans: BTreeMap<&'static str, Result<Value, &'static str>>,
     asked: Vec<(String, bool)>,
+    contexts: BTreeMap<String, Result<Value, &'static str>>,
+    contexts_asked: usize,
     is_holding: bool,
     held: Vec<Value>,
 }
@@ -75,6 +79,21 @@ impl FakeUsage {
         self.records().plans.insert(agent, Err(code));
     }
 
+    pub fn context_is(&self, tab: &str, tokens: u64, limit: Option<u64>) {
+        let context = json!({"tokens": tokens, "limit": limit});
+        self.records()
+            .contexts
+            .insert(conversation(tab), Ok(context));
+    }
+
+    pub fn context_fails(&self, tab: &str, code: &'static str) {
+        self.records().contexts.insert(conversation(tab), Err(code));
+    }
+
+    pub fn times_context_asked(&self) -> usize {
+        self.records().contexts_asked
+    }
+
     pub fn holds(&self) {
         self.records().is_holding = true;
     }
@@ -101,6 +120,9 @@ impl FakeUsage {
 
     pub(crate) fn answer(&self, asked: &Value) -> Option<Vec<Value>> {
         let kind = asked["type"].as_str()?;
+        if kind == "transcript.follow" {
+            return Some(vec![self.context(asked)]);
+        }
         let agent = kind.strip_prefix("usage.")?;
         let not_here = match agent {
             "claude" => Err("claude_cli_not_found"),
@@ -125,6 +147,22 @@ impl FakeUsage {
             return Some(Vec::new());
         }
         Some(vec![answer])
+    }
+
+    fn context(&self, asked: &Value) -> Value {
+        let mut records = self.records();
+        records.contexts_asked += 1;
+        let path = asked["path"].as_str().unwrap_or_default();
+        let mut answer = match records.contexts.get(path) {
+            Some(Err(code)) => json!({"type": "error", "code": code, "message": "?"}),
+            known => json!({
+                "type": "transcript.follow.result", "stream_id": asked["stream_id"],
+                "size": 1, "start": 1, "records": [],
+                "context": known.and_then(|known| known.as_ref().ok()),
+            }),
+        };
+        answer["request_id"] = asked["request_id"].clone();
+        answer
     }
 
     fn records(&self) -> MutexGuard<'_, Records> {

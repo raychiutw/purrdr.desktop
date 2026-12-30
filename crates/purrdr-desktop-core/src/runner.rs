@@ -17,7 +17,10 @@ use crate::agent_settings::{
     ModelsRead, SettingsRead, Switched, ToReadModels, ToReadSettings, ToSwitch,
 };
 use crate::attachments::{self, ToUpload, UploadTrouble};
+use crate::background::{AgentsRead, AgentsStopped, ToReadAgents, ToStopAgents};
 use crate::cause::Cause;
+use crate::changes::{ChangesRead, ToReadChanges};
+use crate::chat_usage::{ContextRead, ToReadContext};
 use crate::chat_view::Reloads;
 use crate::connection_test::ToTest;
 use crate::connections::SignInKey;
@@ -29,10 +32,12 @@ use crate::launch_choices::{ChoicesRead, ToReadChoices};
 use crate::new_chat::{Looked, Started, ToLook, ToStart};
 use crate::new_devices::{DeviceAnswered, NewDeviceWait, ToAnswerDevice};
 use crate::notes::{NoteHandled, NoteRead, ToHandleNote, ToReadNote};
+use crate::pages::ToReadPage;
 use crate::past_sessions::{SessionsRead, ToReadSessions};
 use crate::plan_usage::ToReadUsage;
 use crate::reminders::ToRemind;
 use crate::requests::{Answered, RequestNews, ToAnswer};
+use crate::review::{ReviewChecked, ToCheckReview};
 use crate::services::{Clock, Event, Reporter};
 use crate::slash_menu::{CommandsRead, ToReadCommands};
 use crate::tab_changes::{TabChanged, ToChangeTab};
@@ -85,6 +90,7 @@ pub(crate) enum Work {
     WaitForUpkeep(ToWait),
     WaitForNewDevice(NewDeviceWait, Duration),
     RemoveHostService(ToRemoveService),
+    ReadPage(ToReadPage, Held),
     ListenForSignIns(SignInsAsked),
     WaitForSignIn(TailscaleSignInKey, Over, Held),
 }
@@ -102,6 +108,10 @@ pub(crate) enum Errand {
     Stop(ChatKey, Chat),
     ForceQuit(ChatKey, Chat),
     ReadNote(ToReadNote),
+    ReadChanges(ToReadChanges),
+    CheckReview(ToCheckReview),
+    ReadAgents(ToReadAgents),
+    StopAgents(ToStopAgents),
     HandleNote(ToHandleNote),
     UndoNotes(HostId),
     Answer(ToAnswer),
@@ -121,6 +131,7 @@ pub(crate) enum Errand {
     CreateWorktree(ToCreateWorktree),
     LookAtProject(ToLookAtProject),
     ReadUsage(ToReadUsage),
+    ReadContext(ToReadContext),
 }
 
 pub(crate) enum Done {
@@ -129,6 +140,10 @@ pub(crate) enum Done {
     Stopped(ChatKey, Result<StopReport, Cause>),
     Forced(ChatKey, Result<ForceStopOutcome, Cause>),
     NoteRead(NoteRead),
+    ChangesRead(ChangesRead),
+    ReviewChecked(ReviewChecked),
+    AgentsRead(AgentsRead),
+    AgentsStopped(AgentsStopped),
     NoteHandled(NoteHandled),
     NotesUndone(HostId, Result<(), Cause>),
     Answered(Answered),
@@ -148,6 +163,7 @@ pub(crate) enum Done {
     WorktreeCreated(WorktreeCreated),
     ProjectSeen(ProjectSeen),
     UsageRead(HostId, UsageAgent, Result<PlanUsage, Error>),
+    ContextRead(ContextRead),
     Discarded,
 }
 
@@ -322,6 +338,7 @@ impl Runner {
                     drop(under_way);
                 });
             }
+            Work::ReadPage(to_read, held) => self.spawn(held.run(to_read.run(reporter))),
             Work::CountAbsence(to_count, held) => {
                 let clock = self.services.clock.clone();
                 self.spawn(held.run(to_count.run(clock, reporter)));
@@ -398,6 +415,10 @@ impl Errand {
                 Done::Forced(chat, result)
             }
             Self::ReadNote(read) => Done::NoteRead(read.run(&connection).await),
+            Self::ReadChanges(read) => Done::ChangesRead(read.run(&connection).await),
+            Self::CheckReview(check) => Done::ReviewChecked(check.run(&connection).await),
+            Self::ReadAgents(read) => Done::AgentsRead(read.run(&connection).await),
+            Self::StopAgents(stop) => Done::AgentsStopped(stop.run(&connection).await),
             Self::HandleNote(handle) => Done::NoteHandled(handle.run(&connection).await),
             Self::UndoNotes(host) => {
                 let result = connection.restore_notes().await;
@@ -411,6 +432,7 @@ impl Errand {
                 Done::NewDeviceAnswered(answer.send(&connection).await)
             }
             Self::CreateWorktree(create) => Done::WorktreeCreated(create.run(&connection).await),
+            Self::ReadContext(read) => Done::ContextRead(read.run(&connection).await),
             Self::ReadUsage(ToReadUsage { host, agent, anew }) => {
                 let read = match anew {
                     true => connection.refresh_plan_usage(&agent.kind()).await,

@@ -61,6 +61,21 @@ impl Words {
             Language::TraditionalChinese => format!("{first}{next}"),
         }
     }
+
+    pub fn one_or_more(&self, one: Text, more: Text, count: usize) -> String {
+        match count {
+            1 => self.get(one).to_owned(),
+            count => self.counted(more, count),
+        }
+    }
+
+    pub fn files(&self, count: usize) -> String {
+        self.one_or_more(Text::OneChangedFile, Text::ChangedFileCount, count)
+    }
+
+    pub fn comments(&self, count: usize) -> String {
+        self.one_or_more(Text::OneComment, Text::CommentCount, count)
+    }
 }
 
 pub fn device_name<'a>(name: &'a str, words: &Words) -> &'a str {
@@ -440,9 +455,9 @@ pub fn over_the_top(title_bar: TitleBar) -> Div {
 }
 
 pub fn title_bar_button(
-    id: &'static str,
+    id: impl Into<ElementId>,
     icon: impl Into<Icon>,
-    label: &'static str,
+    label: impl Into<SharedString>,
     cx: &App,
 ) -> Button {
     Button::new(id)

@@ -2,9 +2,10 @@ use std::fmt;
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use purrdr_relay_client::{self as relay, Message, Part, Role};
+use purrdr_relay_client::{self as relay, Message, OutputId, Part, Role};
 use serde::{Deserialize, Serialize};
 
+use crate::background::about_delegation;
 use crate::clean::{clean, one_line};
 use crate::highlight::colors as colors_of;
 use crate::markdown::pieces;
@@ -214,6 +215,10 @@ impl ToolStep {
         }
     }
 
+    pub fn id(&self) -> &RowId {
+        &self.asked.id
+    }
+
     pub fn input(&self) -> &str {
         &self.asked.input
     }
@@ -228,6 +233,17 @@ impl ToolStep {
 
     pub fn has_failed(&self) -> bool {
         self.result.as_ref().is_some_and(|result| result.failed)
+    }
+
+    pub fn work(&self) -> Option<&str> {
+        let is_work = matches!(self.asked.doing, Doing::Delegated(_));
+        self.asked.call.as_deref().filter(|_| is_work)
+    }
+
+    pub fn has_whole_output(&self) -> bool {
+        self.result
+            .as_ref()
+            .is_some_and(|result| result.full.is_some())
     }
 
     pub(crate) fn is(&self, id: &RowId) -> bool {
@@ -302,6 +318,8 @@ pub struct StepResult {
     pub truncated: bool,
     #[serde(skip, default = "left_out")]
     pub is_left_out: bool,
+
+    pub(crate) full: Option<OutputId>,
 }
 
 #[derive(PartialEq, Eq, Serialize, Deserialize)]
@@ -326,6 +344,7 @@ pub(crate) struct Prepared {
     pub said: String,
     pub is_from_user: bool,
     pub items: Vec<Item>,
+    pub delegation: Option<Message>,
 }
 
 impl Prepared {
@@ -352,6 +371,7 @@ impl Prepared {
     }
 
     pub fn new(message: Message) -> Self {
+        let delegation = about_delegation(&message);
         let mut items = Items {
             message: message.id,
             count: 0,
@@ -397,6 +417,7 @@ impl Prepared {
             said: said.join("\n\n"),
             is_from_user,
             items: items.items,
+            delegation,
         }
     }
 }
@@ -432,7 +453,13 @@ impl Items {
         }));
     }
 
-    fn result(&mut self, text: &str, failed: bool, truncated: bool) -> Arc<StepResult> {
+    fn result(
+        &mut self,
+        text: &str,
+        failed: bool,
+        truncated: bool,
+        full: Option<OutputId>,
+    ) -> Arc<StepResult> {
         Arc::new(StepResult {
             id: self.id(),
             text: clean(text),
@@ -440,12 +467,13 @@ impl Items {
             failed,
             truncated,
             is_left_out: false,
+            full,
         })
     }
 
     fn finished_step(&mut self, doing: Doing, input: &str, result: Option<&str>, failed: bool) {
         self.step(None, doing, input);
-        let result = result.map(|text| self.result(text, failed, false));
+        let result = result.map(|text| self.result(text, failed, false, None));
         if let Some(Item::Step(step)) = self.items.last_mut() {
             step.result = result;
         }
@@ -462,9 +490,10 @@ impl Items {
                 text,
                 failed,
                 truncated,
+                full,
                 ..
             } => {
-                let result = self.result(&text, failed, truncated);
+                let result = self.result(&text, failed, truncated, full);
                 self.items
                     .push(Item::Result(call.unwrap_or_default(), result));
             }
@@ -517,7 +546,7 @@ impl Items {
                 let text = [stdout, stderr].map(|text| text.trim_end().to_owned());
                 let text = text.into_iter().filter(|text| !text.is_empty());
                 let text = text.collect::<Vec<_>>().join("\n");
-                let result = self.result(&text, false, truncated);
+                let result = self.result(&text, false, truncated, None);
                 self.items.push(Item::CommandOutput(result));
             }
             Part::File { action, path } => {

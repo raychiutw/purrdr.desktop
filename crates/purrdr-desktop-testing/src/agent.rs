@@ -24,6 +24,9 @@ struct Records {
     too_old_to_stop: bool,
     suggestion: Option<Value>,
     screens_read: usize,
+    background: Option<Value>,
+    background_stop: Option<Value>,
+    background_stops: Vec<Option<String>>,
 }
 
 impl FakeAgent {
@@ -100,6 +103,42 @@ impl FakeAgent {
         self.records().suggestion.is_some()
     }
 
+    pub fn has_in_background(&self, agents: &[(Option<&str>, &str)]) {
+        let agents = agents.iter();
+        let agents: Vec<_> = agents
+            .map(|(id, name)| json!({"agent_id": id, "name": name, "kind": "general-purpose"}))
+            .collect();
+        self.records().background = Some(json!({
+            "type": "agent.background.result", "can_stop_one": true, "agents": agents,
+        }));
+    }
+
+    pub fn only_stops_every_background_agent(&self) {
+        self.records().background = Some(json!({
+            "type": "agent.background.result", "can_stop_one": false, "agents": [],
+        }));
+    }
+
+    pub fn stops_background_with(&self, outcome: &str, more: Value) {
+        let mut stopped = json!({"type": "agent.stop.result", "outcome": outcome});
+        let more = more.as_object().expect("結果").clone();
+        stopped.as_object_mut().expect("結果").extend(more);
+        self.records().background_stop = Some(stopped);
+    }
+
+    pub fn refuses_to_stop_background(&self, code: &str) {
+        self.records().background_stop = Some(refusal(code, None));
+    }
+
+    pub fn background_stops(&self) -> Vec<Option<String>> {
+        self.records().background_stops.clone()
+    }
+
+    pub(crate) fn feature(&self) -> Option<&'static str> {
+        let can_stop_one = self.records().background.is_some();
+        can_stop_one.then_some("agent_stop_one")
+    }
+
     pub(crate) fn can_stop(&self) -> bool {
         !self.records().too_old_to_stop
     }
@@ -137,6 +176,17 @@ impl FakeAgent {
                         answer
                     }
                 }
+            }
+            "agent.background" => records.background.clone()?,
+            "agent.stop" if asked["target"] != "turn" => {
+                let agent = asked["agent_id"].as_str().map(str::to_owned);
+                records.background_stops.push(agent);
+                let stopped = json!({"type": "agent.stop.result", "outcome": "stopped"});
+                let mut stopped = records.background_stop.clone().unwrap_or(stopped);
+                if stopped["type"] != "error" {
+                    stopped["target"] = asked["target"].clone();
+                }
+                stopped
             }
             "agent.stop" => {
                 records.stops += 1;

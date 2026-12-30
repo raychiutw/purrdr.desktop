@@ -1335,7 +1335,7 @@ impl From<Error> for NotStarted {
             Error::AgentUnsupported => Self::AgentUnsupported,
             Error::HerdrRefused | Error::AgentNotReady => Self::AgentRefused,
             Error::PaneGone | Error::PaneBusy | Error::AgentNameTaken => Self::TabInUse,
-            Error::HerdrTooOld => Self::HerdrTooOld,
+            Error::HerdrTooOld { .. } => Self::HerdrTooOld,
             Error::ReadOnly => Self::ReadOnly,
             error => match Cause::from(error) {
                 Cause::Line(_) => Self::Offline,
