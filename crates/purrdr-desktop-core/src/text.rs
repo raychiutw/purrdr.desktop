@@ -499,6 +499,42 @@ texts! {
         en: "It's still {version} and keeps working.",
         zh_hant: "還是 {version}，可以繼續使用。",
     }
+    PlanUsageRunningLow {
+        en: "Plan usage running low",
+        zh_hant: "方案用量快用完",
+    }
+    WhenPlanUsageRunsLow {
+        en: "At 80% and at 95%. Checked only while Purrdr is open.",
+        zh_hant: "用到 80% 和 95% 時各通知一次。只在 Purrdr 開著時檢查。",
+    }
+    WhenSomeHostsCannotReadUsage {
+        en: "At 80% and at 95%. The host service on {name} is too old to report usage.",
+        zh_hant: "用到 80% 和 95% 時各通知一次。{name} 的主機服務太舊，讀不到用量。",
+    }
+    PlanUsageIsAt {
+        en: "{name} Usage Is at {percent}%",
+        zh_hant: "{name} 用量已用 {percent}%",
+    }
+    FiveHourUsage {
+        en: "5-hour usage",
+        zh_hant: "5 小時用量",
+    }
+    SevenDayUsage {
+        en: "7-day usage",
+        zh_hant: "7 天用量",
+    }
+    OneMonthUsage {
+        en: "1-month usage",
+        zh_hant: "1 個月用量",
+    }
+    ResetsTodayAt {
+        en: "{usage}. Resets at {when}.",
+        zh_hant: "{usage}，{when} 重設。",
+    }
+    ResetsLater {
+        en: "{usage}. Resets {when}.",
+        zh_hant: "{usage}，{when} 重設。",
+    }
     UpdateServiceToUseThese {
         en: "Update the host service to use these.",
         zh_hant: "更新主機服務後才能使用。",

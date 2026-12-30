@@ -6,6 +6,7 @@ use purrdr_relay_client::{
 };
 
 use crate::chats::weekday;
+use crate::usage_news::{THRESHOLDS, UsageNews};
 use crate::{Host, HostId, Language, Text};
 
 const HIGH: u8 = 70;
@@ -112,6 +113,7 @@ struct Known {
     read_at: Option<Timestamp>,
     is_last_known: bool,
     limits: Vec<PlanLimit>,
+    crossed: Vec<Vec<u8>>,
 }
 
 pub(crate) struct ToReadUsage {
@@ -225,6 +227,12 @@ fn percent(used: f64) -> u8 {
 
 impl From<Read> for Known {
     fn from(read: Read) -> Self {
+        let crossed = read.limits.iter().map(|limit| {
+            let thresholds = THRESHOLDS.into_iter();
+            let crossed = thresholds.filter(|it| limit.used_percentage >= f64::from(*it));
+            crossed.collect()
+        });
+        let crossed = crossed.collect();
         let limits = read.limits.into_iter().map(|limit| PlanLimit {
             period: limit.period,
             models: limit.models,
@@ -237,6 +245,7 @@ impl From<Read> for Known {
             read_at: read.read_at.and_then(|at| at.parse().ok()),
             is_last_known: read.is_last_known,
             limits: limits.collect(),
+            crossed,
         }
     }
 }
@@ -428,6 +437,40 @@ impl PlanUsages {
                 .map(|host| (host.id.clone(), host.name.clone()))
                 .collect(),
         })
+    }
+
+    pub fn news(
+        &self,
+        host: &HostId,
+        agent: UsageAgent,
+        hosts: &[Host],
+        now: Timestamp,
+    ) -> Vec<UsageNews> {
+        let mut shared = self.shared(agent, hosts).into_iter();
+        let shared = shared.find(|shared| shared.hosts.iter().any(|it| it.id == *host));
+        let Some(shared) = shared else {
+            return Vec::new();
+        };
+        let known = self.known(shared.newest, agent);
+        let crossed = known.map(|known| known.crossed.clone()).unwrap_or_default();
+        let plan = self.plan(agent, shared, now);
+        let Some(plan) = plan.filter(|plan| plan.old.is_none()) else {
+            return Vec::new();
+        };
+        let mut news = Vec::new();
+        for (limit, crossed) in plan.limits.iter().zip(crossed) {
+            let Some(resets_at) = limit.resets_at.filter(|_| !limit.is_over) else {
+                continue;
+            };
+            news.extend(crossed.into_iter().map(|threshold| UsageNews {
+                agent,
+                period: limit.period,
+                models: limit.models,
+                threshold,
+                resets_at,
+            }));
+        }
+        news
     }
 
     pub fn cards(&self, hosts: &[Host], now: Timestamp) -> Vec<UsageCard> {
