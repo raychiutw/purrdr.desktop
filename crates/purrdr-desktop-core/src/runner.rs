@@ -24,6 +24,7 @@ use crate::mode_check::{ModeRead, ToReadMode};
 use crate::new_chat::{Looked, Started, ToLook, ToStart};
 use crate::new_devices::{DeviceAnswered, NewDeviceWait, ToAnswerDevice};
 use crate::notes::{NoteHandled, NoteRead, ToHandleNote, ToReadNote};
+use crate::pages::ToReadPage;
 use crate::past_sessions::{SessionsRead, ToReadSessions};
 use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Clock, Event, Reporter};
@@ -65,6 +66,7 @@ pub(crate) enum Work {
     WaitForUpkeep(ToWait),
     WaitForNewDevice(NewDeviceWait, Duration),
     RemoveHostService(ToRemoveService),
+    ReadPage(ToReadPage, Held),
 }
 
 pub(crate) struct HostErrand {
@@ -258,6 +260,7 @@ impl Runner {
                     drop(under_way);
                 });
             }
+            Work::ReadPage(to_read, held) => self.spawn(held.run(to_read.run(reporter))),
             Work::CountAbsence(to_count, held) => {
                 let clock = self.services.clock.clone();
                 self.spawn(held.run(to_count.run(clock, reporter)));

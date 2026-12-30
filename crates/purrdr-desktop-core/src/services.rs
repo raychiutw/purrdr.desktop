@@ -22,6 +22,7 @@ use crate::host_setup::SetupStopped;
 use crate::hosts::HostId;
 use crate::new_devices::NewDeviceWait;
 use crate::new_version::{Build, CheckFailure, NewVersion, ToCheck};
+use crate::pages::PageNews;
 use crate::requests::RequestNews;
 use crate::runner::Done;
 use crate::secrets::{Asking, SecretStore, SecretStoreFailed, SystemSecretStore};
@@ -162,6 +163,7 @@ pub(crate) enum Event {
     UpkeepWaited(HostId, u64),
     HostServiceRemoved(HostId, Result<Vec<String>, SetupStopped>),
     Finished(HostId, u64, Done),
+    Page(u64, PageNews),
     LeftBehind(HostId),
 }
 

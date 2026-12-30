@@ -91,8 +91,13 @@ impl BackgroundWork {
     pub fn running(&self) -> usize {
         let agents = self.agents.iter();
         agents
-            .filter(|agent| !matches!(agent.run, AgentRun::Stopped(_)))
+            .filter(|agent| !agent.is_workflow && !matches!(agent.run, AgentRun::Stopped(_)))
             .count()
+    }
+
+    pub fn has_running(&self) -> bool {
+        let mut agents = self.agents.iter();
+        agents.any(|agent| !matches!(agent.run, AgentRun::Stopped(_)))
     }
 
     pub fn is_empty(&self) -> bool {
@@ -390,6 +395,29 @@ impl Seen {
         agents.collect()
     }
 
+    fn workflows(&self) -> impl Iterator<Item = BackgroundAgent> {
+        let is_running = |handed: &&HandedOff| {
+            handed.work.kind == DelegationKind::Workflow
+                && handed.work.workflow.is_some()
+                && handed.work.state == DelegatedState::Running
+        };
+        let workflows = self.handed_off.iter().filter(is_running);
+        workflows.map(|handed| BackgroundAgent {
+            name: handed
+                .work
+                .title
+                .as_deref()
+                .map(one_line)
+                .unwrap_or_default(),
+            kind: None,
+            task: None,
+            call: Some(handed.work.call.clone()),
+            since: handed.since,
+            run: AgentRun::Running,
+            is_workflow: true,
+        })
+    }
+
     fn settle(&mut self) {
         let running = self.running();
         let Some(stop) = &self.stop else { return };
@@ -611,6 +639,7 @@ impl Background {
         let cannot_alone = !can_stop_one || could_not || has_unknown;
         let can_stop_all = !agents.is_empty() && cannot_alone && seen.reach != Reach::Nothing;
         agents.splice(0..0, seen.stopped.iter().cloned());
+        agents.extend(seen.workflows());
         BackgroundWork {
             agents,
             can_stop_one,

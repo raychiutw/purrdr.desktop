@@ -48,6 +48,8 @@ pub(crate) struct Abilities {
     pub changes: bool,
     pub stops: bool,
     pub stops_one: bool,
+    pub workflows: bool,
+    pub outputs: bool,
     pub note_actions: bool,
     pub lets_devices_in: bool,
 }
@@ -68,6 +70,8 @@ impl Abilities {
             changes: connection.supports(Capability::Changes),
             stops: connection.supports(Capability::Stop),
             stops_one: connection.supports(Capability::StopOne),
+            workflows: connection.supports(Capability::Workflows),
+            outputs: connection.supports(Capability::ToolOutput),
             note_actions: connection.supports(Capability::NoteActions),
             lets_devices_in: connection.supports(Capability::NewDevices),
         }

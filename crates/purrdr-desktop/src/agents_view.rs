@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::TestSupportExt as _;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
@@ -12,7 +12,7 @@ use gpui_kit::{AnyElement, App, Context, Div, Entity, FontWeight, Role, Task, Wi
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
     Action, AgentRun, AgentStop, AgentStopTold, BackgroundAgent, BackgroundWork, Blocked, Chat,
-    ChatKey, Desktop, TaskId, Text, Token, ViewAct, Viewer, told_time,
+    ChatKey, ChatView, Desktop, Page, PanelPlace, TaskId, Text, Token, ViewAct, Viewer, told_time,
 };
 
 use crate::chat_panel_view::section;
@@ -58,6 +58,7 @@ impl Ticks {
 pub struct AgentsView {
     desktop: Entity<Desktop>,
     ticks: Ticks,
+    place: PanelPlace,
 }
 
 impl AgentsView {
@@ -67,14 +68,19 @@ impl AgentsView {
         let mut this = Self {
             desktop,
             ticks: Ticks::new(MINUTE / 2),
+            place: PanelPlace::Beside,
         };
         this.changed(cx);
         this
     }
 
+    pub fn is_put(&mut self, place: PanelPlace) {
+        self.place = place;
+    }
+
     fn changed(&mut self, cx: &mut Context<Self>) {
         let state = self.desktop.read(cx).state();
-        let has_running = state.panel(f32::MAX).is_some() && state.background().running() > 0;
+        let has_running = state.panel(f32::MAX).is_some() && state.background().has_running();
         self.ticks.follow(has_running, cx);
         cx.notify();
     }
@@ -93,7 +99,19 @@ impl Render for AgentsView {
             small_note(&told, cx).into_any_element()
         });
         let agents = work.agents.iter().enumerate();
-        let rows = agents.map(|(place, agent)| row(place, agent, work, chat, &words, cx));
+        let page = state.view(&Viewer::Main).and_then(ChatView::page);
+        let opened = page.and_then(|page| match page {
+            Page::Agent(agent) => Some(&agent.work.call),
+            Page::Workflow(workflow) => Some(&workflow.work.call),
+            Page::Output(_) => None,
+        });
+        let rows = agents.map(|(nth, agent)| {
+            let look = RowLook {
+                is_open: agent.call.is_some() && agent.call.as_ref() == opened,
+                place: self.place,
+            };
+            row(nth, agent, look, work, chat, &words, cx)
+        });
         let list = (!work.agents.is_empty()).then(|| {
             v_flex()
                 .id("background-agents")
@@ -123,9 +141,16 @@ impl Render for AgentsView {
     }
 }
 
+#[derive(Clone, Copy)]
+struct RowLook {
+    is_open: bool,
+    place: PanelPlace,
+}
+
 fn row(
     place: usize,
     agent: &BackgroundAgent,
+    look: RowLook,
     work: &BackgroundWork,
     chat: &Chat,
     words: &Words,
@@ -166,6 +191,38 @@ fn row(
             ask_to_stop_one(chat.clone(), task.clone(), &name, words, window, cx);
         })
     });
+    let texts = v_flex()
+        .flex_1()
+        .min_w_0()
+        .items_start()
+        .child(
+            div()
+                .max_w_full()
+                .truncate()
+                .text_size(layout::PANEL_TEXT)
+                .child(name.clone()),
+        )
+        .child(
+            div()
+                .max_w_full()
+                .truncate()
+                .text_size(layout::SMALL_TEXT)
+                .text_color(quiet)
+                .child(told.clone()),
+        );
+    let texts = match agent.call.clone() {
+        Some(call) => Button::new(("open-agent", place))
+            .ghost()
+            .flex_1()
+            .min_w_0()
+            .h_auto()
+            .px(layout::TIGHT_GAP)
+            .accessibility_label(words.about(Text::OpenNamed, &name))
+            .child(texts)
+            .on_click(move |_, _, cx| open(call.clone(), look.place, cx))
+            .into_any_element(),
+        None => texts.into_any_element(),
+    };
     labelled(
         ("background-agent", place),
         Role::ListItem,
@@ -183,21 +240,23 @@ fn row(
             .justify_center()
             .child(mark),
     )
-    .child(
-        v_flex()
-            .flex_1()
-            .min_w_0()
-            .child(div().truncate().text_size(layout::PANEL_TEXT).child(name))
-            .child(
-                div()
-                    .truncate()
-                    .text_size(layout::SMALL_TEXT)
-                    .text_color(quiet)
-                    .child(told),
-            ),
-    )
+    .child(texts)
     .children(stop)
+    .when(look.is_open, |row| {
+        row.rounded(layout::CONTROL_RADIUS)
+            .bg(theme::color(Token::SurfaceRaised, cx))
+    })
     .into_any_element()
+}
+
+fn open(call: String, place: PanelPlace, cx: &mut App) {
+    cx.defer(move |cx| {
+        let act = ViewAct::OpenWork(call);
+        app::apply(Action::InView(Viewer::Main, act), cx);
+        if place == PanelPlace::Over {
+            app::apply(Action::HideChatPanel, cx);
+        }
+    });
 }
 
 pub fn name(agent: &BackgroundAgent, words: &Words) -> String {
@@ -216,9 +275,12 @@ pub fn told_of(agent: &BackgroundAgent, words: &Words) -> String {
             format!("{} · {at}", words.get(Text::Stopped))
         }
         AgentRun::Running => {
+            let kind = agent
+                .is_workflow
+                .then(|| words.get(Text::WorkflowRun).to_owned());
             let running = words.get(Text::RunningNow).to_owned();
             let since = agent.since.map(|since| minutes_since(since, words));
-            [Some(running), since]
+            [kind, Some(running), since]
                 .into_iter()
                 .flatten()
                 .collect::<Vec<_>>()
@@ -232,7 +294,7 @@ fn seconds_since(since: Timestamp) -> u64 {
     u64::try_from(passed).unwrap_or_default()
 }
 
-fn minutes_since(since: Timestamp, words: &Words) -> String {
+pub fn minutes_since(since: Timestamp, words: &Words) -> String {
     let minutes = seconds_since(since) / 60;
     match minutes {
         0 => words.get(Text::LessThanAMinute).to_owned(),

@@ -9,6 +9,7 @@ use crate::diff_view::CONTEXT as DIFF;
 use crate::folder_view::CONTEXT as FOLDERS;
 use crate::layout_view::{CONTEXT as LAYOUT, PAGE as LAYOUT_PAGE};
 use crate::new_device_view::CONTEXT as DEVICE_CODE;
+use crate::page_view::CONTEXT as PAGE;
 use crate::session_view::CONTEXT as SESSIONS;
 use crate::system::{System, running};
 use crate::terminal_view::CONTEXT as TERMINAL;
@@ -117,6 +118,7 @@ pub fn key_bindings(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("up", LineUp, Some(DIFF)),
             KeyBinding::new("down", LineDown, Some(DIFF)),
             KeyBinding::new("escape", LeavePage, Some(DIFF)),
+            KeyBinding::new("escape", LeavePage, Some(PAGE)),
             KeyBinding::new("tab", NoAction, Some(TERMINAL)),
             KeyBinding::new("shift-tab", NoAction, Some(TERMINAL)),
             KeyBinding::new("shift-f10", NoAction, Some(TERMINAL)),

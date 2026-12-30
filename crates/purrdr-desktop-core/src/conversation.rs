@@ -106,6 +106,13 @@ impl Conversation {
         })
     }
 
+    pub(crate) fn step(&self, id: &RowId) -> Option<&ToolStep> {
+        match &self.rows[self.position(id)?].content {
+            RowContent::Steps(steps) => steps.all.iter().find(|step| step.is(id)),
+            _ => None,
+        }
+    }
+
     pub fn message(&self, row: &RowId) -> Option<&str> {
         let id = row.message();
         let message = self.messages.iter().find(|message| message.id == id)?;

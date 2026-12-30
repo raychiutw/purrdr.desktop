@@ -2,7 +2,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use purrdr_relay_client::{FileAction, Message, Part, Role};
+use purrdr_relay_client::{FileAction, Message, OutputId, Part, Role};
 use serde::{Deserialize, Serialize};
 
 use crate::background::about_delegation;
@@ -183,6 +183,17 @@ impl ToolStep {
         self.result.as_ref().is_some_and(|result| result.failed)
     }
 
+    pub fn work(&self) -> Option<&str> {
+        let is_work = matches!(self.asked.doing, Doing::Delegated(_));
+        self.asked.call.as_deref().filter(|_| is_work)
+    }
+
+    pub fn has_whole_output(&self) -> bool {
+        self.result
+            .as_ref()
+            .is_some_and(|result| result.full.is_some())
+    }
+
     pub(crate) fn is(&self, id: &RowId) -> bool {
         self.asked.id == *id || self.result.as_ref().is_some_and(|result| result.id == *id)
     }
@@ -227,6 +238,7 @@ pub struct StepResult {
     pub files: Vec<String>,
     pub failed: bool,
     pub truncated: bool,
+    pub(crate) full: Option<OutputId>,
 }
 
 #[derive(PartialEq, Eq)]
@@ -362,19 +374,26 @@ impl Items {
         }));
     }
 
-    fn result(&mut self, text: &str, failed: bool, truncated: bool) -> Arc<StepResult> {
+    fn result(
+        &mut self,
+        text: &str,
+        failed: bool,
+        truncated: bool,
+        full: Option<OutputId>,
+    ) -> Arc<StepResult> {
         Arc::new(StepResult {
             id: self.id(),
             text: clean(text),
             files: Vec::new(),
             failed,
             truncated,
+            full,
         })
     }
 
     fn finished_step(&mut self, doing: Doing, input: &str, result: Option<&str>, failed: bool) {
         self.step(None, doing, input);
-        let result = result.map(|text| self.result(text, failed, false));
+        let result = result.map(|text| self.result(text, failed, false, None));
         if let Some(Item::Step(step)) = self.items.last_mut() {
             step.result = result;
         }
@@ -391,9 +410,10 @@ impl Items {
                 text,
                 failed,
                 truncated,
+                full,
                 ..
             } => {
-                let result = self.result(&text, failed, truncated);
+                let result = self.result(&text, failed, truncated, full);
                 self.items
                     .push(Item::Result(call.unwrap_or_default(), result));
             }
@@ -443,7 +463,7 @@ impl Items {
                 let text = [stdout, stderr].map(|text| text.trim_end().to_owned());
                 let text = text.into_iter().filter(|text| !text.is_empty());
                 let text = text.collect::<Vec<_>>().join("\n");
-                let result = self.result(&text, false, truncated);
+                let result = self.result(&text, false, truncated, None);
                 self.items.push(Item::CommandOutput(result));
             }
             Part::File { action, path } => {

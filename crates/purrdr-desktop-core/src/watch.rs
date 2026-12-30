@@ -78,13 +78,19 @@ pub(crate) enum Standing {
     Refused(HostTrouble),
 }
 
-pub(crate) type ToFollow = (Viewer, ConversationId);
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Reader {
+    Chat(Viewer),
+    Page(Viewer),
+}
+
+pub(crate) type ToFollow = (Reader, ConversationId);
 
 pub(crate) enum ToRead {
     ListAgain,
     Read(Vec<ToFollow>),
-    ReadAgain(Viewer),
-    Older(Viewer),
+    ReadAgain(Reader),
+    Older(Reader),
     WorkspacesAgain,
 }
 
@@ -504,15 +510,15 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                     desk.wanted = wanted;
                 }
                 ToRead::WorkspacesAgain => workspaces = Some(connection.watch_workspaces()),
-                ToRead::ReadAgain(viewer) => {
-                    let is_it = |followed: &&ToFollow| followed.0 == viewer;
-                    readings.retain(|reading| reading.followed.0 != viewer);
+                ToRead::ReadAgain(reader) => {
+                    let is_it = |followed: &&ToFollow| followed.0 == reader;
+                    readings.retain(|reading| reading.followed.0 != reader);
                     let again = desk.wanted.iter().filter(is_it).map(start);
                     readings.extend(again.map(Reading::again));
                 }
-                ToRead::Older(viewer) => {
+                ToRead::Older(reader) => {
                     let mut readings = readings.iter();
-                    if let Some(reading) = readings.find(|it| it.followed.0 == viewer) {
+                    if let Some(reading) = readings.find(|it| it.followed.0 == reader) {
                         reading.conversation.load_older();
                     }
                 }

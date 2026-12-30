@@ -52,6 +52,7 @@ impl ChatPanelView {
 
     pub fn is_put(&mut self, place: PanelPlace, cx: &mut App) {
         self.place = place;
+        self.agents.update(cx, |agents, _| agents.is_put(place));
         self.changes.update(cx, |changes, _| changes.is_put(place));
     }
 

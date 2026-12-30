@@ -22,7 +22,7 @@ use crate::notes::NoteRights;
 use crate::requests::{Abilities, ChatPlace};
 use crate::runner::{Errand, Hold, HostErrand, Work};
 use crate::secrets::Asking;
-use crate::watch::{News, SignedOut, Standing, ToFollow, ToRead, ToWatch};
+use crate::watch::{News, Reader, SignedOut, Standing, ToFollow, ToRead, ToWatch};
 use crate::{
     Blocked, ChatKey, ConnectionKind, ConnectionMethod, Host, HostIcon, HostId, HostNotes,
     HostNotifications, HostServiceId, HostStatus, HostTrouble, NotReloaded, NotificationKind,
@@ -129,7 +129,7 @@ pub(crate) enum Heard {
     Status(Option<Work>),
     Chats,
     Workspaces,
-    Conversation(Viewer, ConversationId, Result<Change, Cause>),
+    Conversation(Reader, ConversationId, Result<Change, Cause>),
     Request(RequestChange),
     NewDevices(NewDeviceChange),
 }
@@ -613,8 +613,8 @@ impl Hosts {
             }
             News::Conversation(followed, change) => {
                 let is_wanted = host.reading.contains(&followed);
-                let (viewer, id) = followed;
-                return is_wanted.then_some(Heard::Conversation(viewer, id, change));
+                let (reader, id) = followed;
+                return is_wanted.then_some(Heard::Conversation(reader, id, change));
             }
             News::Request(change) => return Some(Heard::Request(change)),
             News::NewDevices(change) => return Some(Heard::NewDevices(change)),
@@ -835,18 +835,18 @@ impl Hosts {
         self.host(host)?.abilities
     }
 
-    pub fn read(&mut self, viewer: &Viewer, host: &HostId, wanted: Option<ConversationId>) {
+    pub fn read(&mut self, reader: &Reader, host: &HostId, wanted: Option<ConversationId>) {
         if let Some(host) = self.host_mut(host) {
-            let wanted = wanted.map(|id| (viewer.clone(), id));
-            host.reading.retain(|(reader, _)| reader != viewer);
+            let wanted = wanted.map(|id| (reader.clone(), id));
+            host.reading.retain(|(known, _)| known != reader);
             host.reading.extend(wanted);
             host.ask(ToRead::Read(host.reading.clone()));
         }
     }
 
-    pub fn read_again(&self, viewer: &Viewer, host: &HostId) {
+    pub fn read_again(&self, reader: &Reader, host: &HostId) {
         if let Some(host) = self.host(host) {
-            host.ask(ToRead::ReadAgain(viewer.clone()));
+            host.ask(ToRead::ReadAgain(reader.clone()));
         }
     }
 
@@ -856,9 +856,9 @@ impl Hosts {
         }
     }
 
-    pub fn read_older(&self, viewer: &Viewer, host: &HostId) {
+    pub fn read_older(&self, reader: &Reader, host: &HostId) {
         if let Some(host) = self.host(host) {
-            host.ask(ToRead::Older(viewer.clone()));
+            host.ask(ToRead::Older(reader.clone()));
         }
     }
 

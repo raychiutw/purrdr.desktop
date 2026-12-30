@@ -31,6 +31,7 @@ use crate::layout_view::LayoutView;
 use crate::new_chat_view::{NewChatView, ask_before_leaving};
 use crate::new_device_view::NewDeviceView;
 use crate::new_version::{new_version, tell_failure, tell_up_to_date};
+use crate::page_view::{self, PageView};
 use crate::parts::{
     Words, chat_place, labelled, over_the_top, reloading, takes_long, title_bar, title_bar_button,
 };
@@ -41,6 +42,27 @@ use crate::theme;
 use crate::worktree_view::WorktreeView;
 use crate::{folder_view, layout, system_panels};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Front {
+    Chat,
+    Diff,
+    Page,
+}
+
+impl Front {
+    fn of(state: &State) -> Self {
+        let view = state.view(&Viewer::Main);
+        let has_page = view.is_some_and(|view| view.page().is_some());
+        if state.open_diff().is_some() {
+            Self::Diff
+        } else if has_page && matches!(state.content(), Content::Chat(_)) {
+            Self::Page
+        } else {
+            Self::Chat
+        }
+    }
+}
+
 pub struct MainWindow {
     desktop: Entity<Desktop>,
     columns: Entity<ResizableState>,
@@ -48,7 +70,8 @@ pub struct MainWindow {
     panel: Entity<ChatPanelView>,
     panel_place: Option<PanelPlace>,
     diff: Entity<DiffView>,
-    is_on_page: bool,
+    page: Entity<PageView>,
+    front: Front,
     chats: Entity<ChatList>,
     content: Entity<AddHost>,
     conversation: Entity<ConversationView>,
@@ -105,6 +128,7 @@ impl MainWindow {
         let panel_columns = cx.new(|_| ResizableState::default());
         let panel = cx.new(|cx| ChatPanelView::new(desktop.clone(), window, cx));
         let diff = cx.new(|cx| DiffView::new(desktop.clone(), window, cx));
+        let page = cx.new(|cx| PageView::new(desktop.clone(), Viewer::Main, window, cx));
         let chats = cx.new(|cx| ChatList::new(desktop.clone(), window, cx));
         chats.update(cx, |chats, cx| chats.focus(window, cx));
         let content = cx.new(|cx| AddHost::new(desktop.clone(), window, cx));
@@ -174,7 +198,8 @@ impl MainWindow {
             panel,
             panel_place: None,
             diff,
-            is_on_page: false,
+            page,
+            front: Front::Chat,
             chats,
             content,
             conversation,
@@ -206,7 +231,7 @@ impl MainWindow {
         let columns = Columns::for_width(window.viewport_size().width.as_f32());
         let in_view = matches!(state.content(), Content::Chat(_))
             && state.terminal().is_none()
-            && state.open_diff().is_none()
+            && Front::of(state) == Front::Chat
             && state.panes(columns).content;
         in_view.then(|| self.conversation.clone())
     }
@@ -282,15 +307,19 @@ impl MainWindow {
 
     fn page_moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let state = self.desktop.read(cx).state();
-        let is_on_page = state.open_diff().is_some();
+        let front = Front::of(state);
         let is_with_chat = matches!(state.content(), Content::Chat(_));
-        if std::mem::replace(&mut self.is_on_page, is_on_page) == is_on_page {
+        let was = std::mem::replace(&mut self.front, front);
+        if was == front {
             return;
         }
         let in_panel = self.panel.read(cx).has_keyboard(window, cx);
-        if is_on_page && !in_panel {
-            self.diff.update(cx, |diff, cx| diff.focus(window, cx));
-        } else if !is_on_page && is_with_chat && self.diff.read(cx).has_keyboard(window, cx) {
+        let on_page = match was {
+            Front::Chat => false,
+            Front::Diff => self.diff.read(cx).has_keyboard(window, cx),
+            Front::Page => self.page.read(cx).has_keyboard(window, cx),
+        };
+        if front != Front::Chat && !in_panel || is_with_chat && on_page {
             self.focus_shown(window, cx);
         }
     }
@@ -358,13 +387,13 @@ impl MainWindow {
     }
 
     fn focus_shown(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_on_page {
-            self.diff.update(cx, |diff, cx| diff.focus(window, cx));
-        } else if self.in_terminal {
-            self.terminal
-                .update(cx, |terminal, cx| terminal.focus(window, cx));
-        } else {
-            self.focus_chat(window, cx);
+        match self.front {
+            Front::Diff => self.diff.update(cx, |diff, cx| diff.focus(window, cx)),
+            Front::Page => self.page.update(cx, |page, cx| page.focus(window, cx)),
+            Front::Chat if self.in_terminal => self
+                .terminal
+                .update(cx, |terminal, cx| terminal.focus(window, cx)),
+            Front::Chat => self.focus_chat(window, cx),
         }
     }
 
@@ -516,15 +545,16 @@ impl Render for MainWindow {
         };
         app::main_looks_like(view, cx);
 
-        let is_on_page = state.open_diff().is_some();
-        let in_terminal = state.terminal().is_some() && !is_on_page;
+        let front = Front::of(&state);
+        let in_terminal = state.terminal().is_some() && front == Front::Chat;
         if !in_terminal || !state.panes(columns).content {
             self.terminal
                 .update(cx, |terminal, cx| terminal.lose_sight(cx));
         }
         let content = match state.content() {
             Content::Terminal(_) => self.terminal.clone().into_any_element(),
-            Content::Chat(_) if is_on_page => self.diff.clone().into_any_element(),
+            Content::Chat(_) if front == Front::Diff => self.diff.clone().into_any_element(),
+            Content::Chat(_) if front == Front::Page => self.page.clone().into_any_element(),
             Content::Chat(_) if in_terminal => self.terminal.clone().into_any_element(),
             Content::Chat(_) => self.conversation.clone().into_any_element(),
             Content::NewChat(_) => self.new_chat.clone().into_any_element(),
@@ -645,7 +675,11 @@ fn title(
     cx: &App,
 ) -> Option<Div> {
     let panes = state.panes(columns);
-    let page = state.open_diff().map(|opened| &opened.file);
+    let front = Front::of(state);
+    let diff = state.open_diff().map(|opened| &opened.file);
+    let view = state.view(&Viewer::Main);
+    let page = view.and_then(|view| Some((view, view.page()?)));
+    let page = page.filter(|_| front == Front::Page);
     let in_terminal = state.terminal().is_some();
     let terminal = words.get(Text::Terminal);
     let counted = state.layout().and_then(|shown| match shown.panes().len() {
@@ -692,14 +726,23 @@ fn title(
         _ => return None,
     };
     let place: Vec<_> = place.into_iter().flatten().collect();
-    let (name, place) = match page {
-        Some(file) => diff_view::title(file, words),
-        None => (name, place.join(" · ")),
+    let (name, place) = match (diff, page) {
+        (Some(file), _) => diff_view::title(file, words),
+        (None, Some((_, page))) => page_view::title(page, words),
+        (None, None) => (name, place.join(" · ")),
     };
     let (name, place) = (SharedString::from(name), SharedString::from(place));
-    let switch = match page {
-        Some(_) => diff_view::steps(state, words, cx).map(IntoElement::into_any_element),
-        None => switch.map(IntoElement::into_any_element),
+    let switch = match (diff, page) {
+        (Some(_), _) => diff_view::steps(state, words, cx).map(IntoElement::into_any_element),
+        (None, Some((view, page))) => state
+            .selected_chat()
+            .and_then(|chat| page_view::action(view, page, chat, words, cx)),
+        (None, None) => switch.map(IntoElement::into_any_element),
+    };
+    let back = match front {
+        Front::Chat => None,
+        Front::Diff => Some(diff_view::back(words, cx)),
+        Front::Page => Some(page_view::back(&Viewer::Main, words, cx)),
     };
     panes.content.then(|| {
         let name = v_flex()
@@ -727,7 +770,7 @@ fn title(
             } else {
                 layout::GAP
             })
-            .children(page.map(|_| diff_view::back(words, cx)))
+            .children(back)
             .child(name)
             .children(switch)
             .when(state.has_panel() && !is_panel_shown, |title| {

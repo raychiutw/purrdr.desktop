@@ -343,6 +343,158 @@ texts! {
         en: "Copy Path",
         zh_hant: "複製路徑",
     }
+    ViewStep {
+        en: "Open",
+        zh_hant: "查看",
+    }
+    OpenNamed {
+        en: "Open {name}",
+        zh_hant: "查看「{name}」",
+    }
+    ReadWholeOutput {
+        en: "Read Full Output",
+        zh_hant: "讀取完整輸出",
+    }
+    LoadingWholeOutput {
+        en: "Loading the full output…",
+        zh_hant: "正在讀取完整輸出…",
+    }
+    WholeOutput {
+        en: "Full Output",
+        zh_hant: "完整輸出",
+    }
+    OneOutputLine {
+        en: "1 line",
+        zh_hant: "1 行",
+    }
+    OutputLineCount {
+        en: "{count} lines",
+        zh_hant: "{count} 行",
+    }
+    OutputCut {
+        en: "Output Truncated at 20,000 Characters",
+        zh_hant: "輸出超過 20,000 字，已截斷",
+    }
+    OutputCutTold {
+        en: "This is the end of it. See the rest on the host.",
+        zh_hant: "這裡是最後的部分。全部內容請到主機上看。",
+    }
+    OutputIsEmpty {
+        en: "This output is empty.",
+        zh_hant: "這份輸出是空的。",
+    }
+    OutputGone {
+        en: "This Output Is No Longer on the Host",
+        zh_hant: "這份輸出已經不在主機上",
+    }
+    OutputGoneTold {
+        en: "The start of it is still in the chat.",
+        zh_hant: "對話裡仍看得到開頭的部分。",
+    }
+    OutputNotRead {
+        en: "Couldn’t Load the Full Output",
+        zh_hant: "讀不到完整輸出",
+    }
+    OutputNotReadTold {
+        en: "Check the connection to the host, then try again.",
+        zh_hant: "請確認和主機的連線，再試一次。",
+    }
+    UpdateToReadOutput {
+        en: "Update the Host Service to Read the Full Output",
+        zh_hant: "更新主機服務，才能讀取完整輸出",
+    }
+    CopyOutput {
+        en: "Copy Output",
+        zh_hant: "拷貝輸出",
+    }
+    CopyOutputOffMac {
+        en: "Copy Output",
+        zh_hant: "複製輸出",
+    }
+    BackgroundAgent {
+        en: "Background Agent",
+        zh_hant: "背景子 Agent",
+    }
+    Subagent {
+        en: "Subagent",
+        zh_hant: "子 Agent",
+    }
+    WorkflowRun {
+        en: "Workflow",
+        zh_hant: "Workflow",
+    }
+    WorkCompleted {
+        en: "Completed",
+        zh_hant: "已完成",
+    }
+    WorkFailed {
+        en: "Didn’t Finish",
+        zh_hant: "沒有完成",
+    }
+    WorkWaits {
+        en: "Waiting",
+        zh_hant: "等待中",
+    }
+    WorkUnknown {
+        en: "Status unknown",
+        zh_hant: "狀態不明",
+    }
+    NoAgentMessagesYet {
+        en: "No Messages Yet",
+        zh_hant: "還沒有訊息",
+    }
+    NoAgentMessagesYetTold {
+        en: "The subagent’s messages appear here once it starts.",
+        zh_hant: "子 Agent 開始後，它的訊息會顯示在這裡。",
+    }
+    AgentMessagesNotHere {
+        en: "This Subagent’s Messages Aren’t on This Host",
+        zh_hant: "這個子 Agent 的訊息不在這台主機上",
+    }
+    LoadingWorkflow {
+        en: "Loading the workflow…",
+        zh_hant: "正在讀取 Workflow…",
+    }
+    WorkflowNotStarted {
+        en: "No Progress Yet",
+        zh_hant: "還沒有進度",
+    }
+    WorkflowNotStartedTold {
+        en: "Its phases appear here once the workflow starts.",
+        zh_hant: "Workflow 開始後，各個階段會顯示在這裡。",
+    }
+    WorkflowUnreadable {
+        en: "Couldn’t Load This Workflow",
+        zh_hant: "讀不到這個 Workflow",
+    }
+    UpdateToSeeWorkflow {
+        en: "Update the Host Service to See Workflows",
+        zh_hant: "更新主機服務，才看得到 Workflow 的進度",
+    }
+    WorkflowBehind {
+        en: "Couldn’t load the latest progress. Trying again…",
+        zh_hant: "讀不到最新的進度，正在重試…",
+    }
+    RawWorkflow {
+        en: "Raw Workflow Data",
+        zh_hant: "Workflow 原文",
+    }
+    WorkflowLog {
+        en: "Log",
+        zh_hant: "紀錄",
+    }
+    OneSubagent {
+        en: "1 subagent",
+        zh_hant: "1 個子 Agent",
+    }
+    SubagentCount {
+        en: "{count} subagents",
+        zh_hant: "{count} 個子 Agent",
+    }
+    StopEllipsis {
+        en: "Stop…",
+        zh_hant: "停止…",
+    }
     BackToChat {
         en: "Back to Chat",
         zh_hant: "返回對話",

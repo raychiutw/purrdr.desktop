@@ -1,9 +1,10 @@
 use jiff::Timestamp;
+use purrdr_relay_client::ConversationId;
 
-use crate::pages::Pages;
+use crate::pages::{PageRead, Pages};
 use crate::{
-    BackgroundWork, Chat, ChatKey, ChatNote, ChatTerminal, Composer, Conversation, HostId,
-    LookElsewhere, Page, PageAct, Place, RequestCard, RequestNotice, RowId, TerminalSize,
+    AgentPage, BackgroundWork, Chat, ChatKey, ChatNote, ChatTerminal, Composer, Conversation,
+    HostId, LookElsewhere, Page, PageAct, Place, RequestCard, RequestNotice, RowId, TerminalSize,
     TerminalStatus, WindowPlacement,
 };
 
@@ -72,6 +73,10 @@ impl ChatView {
         self.pages.front()
     }
 
+    pub fn agent_page(&self) -> Option<&AgentPage> {
+        self.pages.agent()
+    }
+
     pub(crate) fn shows(&self, chat: &ChatKey) -> bool {
         self.selected.as_ref() == Some(chat) || self.listed_as.as_ref() == Some(chat)
     }
@@ -108,4 +113,6 @@ impl ChatWindow {
 pub(crate) struct Sight {
     pub terminal: ChatTerminal,
     pub reading: Option<ChatKey>,
+    pub agent: Option<(HostId, ConversationId)>,
+    pub page: Option<PageRead>,
 }

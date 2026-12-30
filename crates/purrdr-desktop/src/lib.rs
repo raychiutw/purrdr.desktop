@@ -53,6 +53,7 @@ mod note_view;
 mod notifications_page;
 mod notifier;
 mod outgoing_view;
+mod page_view;
 mod parts;
 mod permission_note;
 mod placement;

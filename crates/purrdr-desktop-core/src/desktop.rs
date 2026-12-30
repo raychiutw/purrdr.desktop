@@ -32,6 +32,7 @@ use crate::new_devices::NewDevices;
 use crate::notes::{Notes, Wanted};
 use crate::notifications::Notifications;
 use crate::outbox::Outbox;
+use crate::pages::{PageNews, PageRead, ToReadPage};
 use crate::pane_layout::terminal_tabs;
 use crate::requests::{ChatPlace, Requests};
 use crate::runner::{Done, Errand, Hold, Runner, Work};
@@ -45,6 +46,7 @@ use crate::tab_changes::{Closed, TabChanges, ToChangeTab};
 use crate::terminal::{Seat, Target, TerminalPlace};
 use crate::unread::Unread;
 use crate::upkeep::{Tended, Upkeep};
+use crate::watch::Reader;
 use crate::worktrees::Worktrees;
 use crate::{
     AddingHost, AppearanceChoice, BackgroundWork, Blocked, Changes, ChangesTrouble, Chat, ChatKey,
@@ -53,11 +55,11 @@ use crate::{
     HostIcon, HostId, HostStatus, HostUpkeep, Language, LanguageChoice, LeftOnHost,
     LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewDevice, NewDeviceKey, NewVersion,
     NewWorktree, NoteAct, NoteNumber, Notification, NotificationKind, NotificationPermission,
-    NotificationTag, OpenDiff, OutgoingId, PairingFailure, PairingLink, PanelPlace, PanelSection,
-    Panes, Reloading, RequestAct, RequestCard, RequestKey, RequestNotice, Services, SettingsPage,
-    SettingsTrouble, Step, TabAct, TabChange, TabLayout, TerminalStatus, TerminalTab, Text,
-    ThisComputer, Typed, Update, Updates, UpkeepAct, VersionCheck, ViewAct, Viewer, WhyNotChanged,
-    WindowEnd, WindowPlacement, WorktreeAct,
+    NotificationTag, OpenDiff, OutgoingId, OutputShown, Page, PageAct, PairingFailure, PairingLink,
+    PanelPlace, PanelSection, Panes, Reloading, RequestAct, RequestCard, RequestKey, RequestNotice,
+    Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TabLayout, TerminalStatus,
+    TerminalTab, Text, ThisComputer, Typed, Update, Updates, UpkeepAct, VersionCheck, ViewAct,
+    Viewer, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -658,11 +660,13 @@ impl State {
     fn viewer_looking(&self) -> Option<Viewer> {
         if let Some(chat) = &self.window_in_front {
             let window = self.window(chat)?;
-            let is_there = window.ended.is_none() && self.chat(chat).is_some();
+            let is_there =
+                window.ended.is_none() && window.view.pages.is_empty() && self.chat(chat).is_some();
             return is_there.then(|| Viewer::Window(chat.clone()));
         }
         let in_view = |columns| self.panes(columns).content;
-        let is_there = matches!(self.content(), Content::Chat(_)) && self.open_diff.is_none();
+        let has_page = self.open_diff.is_some() || !self.main.pages.is_empty();
+        let is_there = matches!(self.content(), Content::Chat(_)) && !has_page;
         (is_there && self.looked_at.is_some_and(in_view)).then_some(Viewer::Main)
     }
 
@@ -833,6 +837,7 @@ pub struct Desktop {
     main: Sight,
     windows: HashMap<ChatKey, Sight>,
     last_terminal: u64,
+    last_page: u64,
     tab_changes: TabChanges,
     worktrees: Worktrees,
     layout: Option<ChatKey>,
@@ -978,6 +983,7 @@ impl Desktop {
             },
             windows,
             last_terminal: 0,
+            last_page: 0,
             tab_changes: TabChanges::default(),
             worktrees: Worktrees::default(),
             layout: None,
@@ -1045,6 +1051,13 @@ impl Desktop {
         self.sight_mut(viewer).map(|sight| &mut sight.terminal)
     }
 
+    fn sight(&self, viewer: &Viewer) -> Option<&Sight> {
+        match viewer {
+            Viewer::Main => Some(&self.main),
+            Viewer::Window(chat) => self.windows.get(chat),
+        }
+    }
+
     fn sight_mut(&mut self, viewer: &Viewer) -> Option<&mut Sight> {
         match viewer {
             Viewer::Main => Some(&mut self.main),
@@ -1085,10 +1098,14 @@ impl Desktop {
             Action::ToggleChatPanel => self.state.panel_open = !self.state.panel_open,
             Action::HideChatPanel => self.state.panel_open = false,
             Action::ReloadChanges => self.changes.reload(),
-            Action::OpenDiff(path) => self.changes.open(&path),
+            Action::OpenDiff(path) => {
+                self.state.main.pages.clear();
+                self.changes.open(&path);
+            }
             Action::StepFile(step) => self.changes.step_file(step),
             Action::StepChange(step) => self.changes.step_change(step),
-            Action::LeavePage => self.changes.close(),
+            Action::LeavePage if self.state.main.pages.is_empty() => self.changes.close(),
+            Action::LeavePage => self.state.main.pages.leave(),
             Action::StopAgent(chat, task) => self.stop_agents(&chat, Some(task)),
             Action::StopAgents(chat) => self.stop_agents(&chat, None),
             Action::DismissAgentStop(chat) => self.background.dismiss(&chat),
@@ -1482,7 +1499,15 @@ impl Desktop {
             }
             ViewAct::ToggleSteps(steps) => view.conversation.toggle_steps(&steps),
             ViewAct::ReloadConversation => self.reload_conversation(viewer),
-            ViewAct::OpenWork(_) | ViewAct::OpenOutput(_) | ViewAct::InPage(_) => {}
+            ViewAct::OpenWork(call) => {
+                view.pages.clear();
+                self.open_page(viewer, PageAct::OpenWork(call));
+            }
+            ViewAct::OpenOutput(step) => {
+                view.pages.clear();
+                self.open_page(viewer, PageAct::OpenOutput(step));
+            }
+            ViewAct::InPage(act) => self.act_in_page(viewer, act),
             ViewAct::ToggleAway => view.conversation.toggle_away(),
             ViewAct::ShowTerminal => self.switch_to_terminal(viewer, true),
             ViewAct::ShowConversation => self.switch_to_terminal(viewer, false),
@@ -1506,6 +1531,165 @@ impl Desktop {
         }
     }
 
+    fn act_in_page(&mut self, viewer: &Viewer, act: PageAct) {
+        let Some(view) = self.state.view_mut(viewer) else {
+            return;
+        };
+        let pages = &mut view.pages;
+        match act {
+            PageAct::Leave => pages.leave(),
+            PageAct::ReadAgain => self.read_page_again(viewer),
+            PageAct::ToggleSteps(steps) => {
+                if let Some(conversation) = pages.conversation_mut() {
+                    conversation.toggle_steps(&steps);
+                }
+            }
+            PageAct::LoadOlderMessages => {
+                let conversation = pages.conversation_mut();
+                if conversation.is_some_and(Conversation::wants_older) {
+                    self.read_older_in_page(viewer);
+                }
+            }
+            PageAct::OpenWork(_) | PageAct::OpenOutput(_) => self.open_page(viewer, act),
+        }
+    }
+
+    fn open_page(&mut self, viewer: &Viewer, act: PageAct) {
+        self.last_page += 1;
+        let (number, language) = (self.last_page, self.state.language);
+        let Some(view) = self.state.view_mut(viewer) else {
+            return;
+        };
+        let (pages, chat) = (&mut view.pages, &view.conversation);
+        match act {
+            PageAct::OpenWork(call) => pages.open_work(&call, chat, number),
+            PageAct::OpenOutput(step) => pages.open_output(&step, chat, number, language),
+            _ => {}
+        }
+        if *viewer == Viewer::Main && !pages.is_empty() {
+            self.changes.close();
+        }
+    }
+
+    fn read_page_again(&mut self, viewer: &Viewer) {
+        if let Some(sight) = self.sight_mut(viewer) {
+            sight.page = None;
+        }
+        let view = self.state.view_mut(viewer);
+        match view.and_then(|view| view.pages.front_mut()) {
+            Some(Page::Agent(_)) => {
+                if let Some((host, _)) = self.sight(viewer).and_then(|sight| sight.agent.as_ref()) {
+                    self.hosts.read_again(&Reader::Page(viewer.clone()), host);
+                }
+            }
+            Some(Page::Output(output)) => output.shown = OutputShown::Loading,
+            Some(Page::Workflow(_)) | None => {}
+        }
+    }
+
+    fn read_older_in_page(&self, viewer: &Viewer) {
+        if let Some((host, _)) = self.sight(viewer).and_then(|sight| sight.agent.as_ref()) {
+            self.hosts.read_older(&Reader::Page(viewer.clone()), host);
+        }
+    }
+
+    fn agent_went_on(
+        &mut self,
+        viewer: &Viewer,
+        id: &relay::ConversationId,
+        change: Result<Change, Cause>,
+    ) {
+        let now = self.now();
+        let view = self.state.view_mut(viewer);
+        let conversation = view.and_then(|view| view.pages.conversation_mut());
+        let Some(conversation) = conversation.filter(|conversation| conversation.id() == Some(id))
+        else {
+            return;
+        };
+        match change {
+            Ok(change) => {
+                let wants_older = conversation.change(change);
+                conversation.was_read(now);
+                if wants_older {
+                    self.read_older_in_page(viewer);
+                }
+            }
+            Err(error) => conversation.failed(error),
+        }
+    }
+
+    fn keep_page(&mut self, viewer: &Viewer) {
+        let host = self.reading(viewer).map(|chat| chat.host().clone());
+        let abilities = host.as_ref().and_then(|host| self.hosts.abilities(host));
+        let connection = host.as_ref().and_then(|host| self.hosts.may_ask(host).ok());
+        let Some(view) = self.state.view_mut(viewer) else {
+            return;
+        };
+        view.host_reads_outputs = abilities.is_none_or(|abilities| abilities.outputs);
+        view.pages.follow(&view.conversation);
+        if let Some((page, abilities)) = view.pages.front_mut().zip(abilities) {
+            page.learn_ability(abilities);
+        }
+        let agent = host.zip(view.pages.followed().cloned());
+        let page = view.pages.front();
+        let wanted = page.and_then(|page| Some((page.number()?, page.wanted()?)));
+        self.follow_agent(viewer, agent);
+        let Some(sight) = self.sight_mut(viewer) else {
+            return;
+        };
+        let Some((number, wanted)) = wanted else {
+            sight.page = None;
+            return;
+        };
+        let reads = sight.page.as_ref().filter(|read| read.number == number);
+        let reads = reads.map(|read| read.connection.clone());
+        let Some(connection) = connection else {
+            if reads.is_none()
+                && let Some(view) = self.state.view_mut(viewer)
+            {
+                view.pages
+                    .heard(number, PageNews::Output(OutputShown::Failed));
+            }
+            return;
+        };
+        let line = Arc::downgrade(&connection);
+        if reads.is_some_and(|read| read.ptr_eq(&line)) {
+            return;
+        }
+        let hold = Hold::new();
+        let held = hold.held();
+        sight.page = Some(PageRead {
+            number,
+            connection: line,
+            _hold: hold,
+        });
+        let to_read = ToReadPage {
+            number,
+            connection,
+            wanted,
+        };
+        self.runner.start(Work::ReadPage(to_read, held));
+    }
+
+    fn follow_agent(&mut self, viewer: &Viewer, wanted: Option<(HostId, relay::ConversationId)>) {
+        let Some(sight) = self.sight_mut(viewer) else {
+            return;
+        };
+        if sight.agent == wanted {
+            return;
+        }
+        let left = replace(&mut sight.agent, wanted.clone());
+        let reader = Reader::Page(viewer.clone());
+        let is_elsewhere =
+            |(host, _): &(HostId, _)| wanted.as_ref().is_none_or(|(wanted, _)| wanted != host);
+        if let Some((host, _)) = left.filter(is_elsewhere) {
+            self.hosts.read(&reader, &host, None);
+        }
+        if let Some((host, id)) = wanted {
+            self.hosts.read(&reader, &host, Some(id));
+        }
+    }
+
     fn open_window(&mut self, chat: ChatKey) {
         let may_open = self.hosts.has(chat.host()) && !self.hosts.is_closed(&chat);
         if !may_open || self.state.window_showing(&chat).is_some() {
@@ -1520,6 +1704,7 @@ impl Desktop {
     }
 
     fn close_window(&mut self, chat: &ChatKey) {
+        self.follow_agent(&Viewer::Window(chat.clone()), None);
         self.stop_reading(&Viewer::Window(chat.clone()));
         self.requests.stop_looking(&Viewer::Window(chat.clone()));
         self.windows.remove(chat);
@@ -1561,6 +1746,7 @@ impl Desktop {
         }
         for viewer in self.state.viewers() {
             self.keep_reloading(&viewer);
+            self.keep_page(&viewer);
             self.keep_terminal(&viewer);
             self.keep_requests(&viewer);
             self.show_composer(&viewer);
@@ -1597,6 +1783,16 @@ impl Desktop {
                     .counted(&counted, &self.hosts, &self.state);
             }
             Event::MessageIsLate(number) => self.notifications.message_is_late(number),
+            Event::Page(number, news) => {
+                let reads = |viewer: &Viewer| {
+                    let page = self.sight(viewer).and_then(|sight| sight.page.as_ref());
+                    page.is_some_and(|page| page.number == number)
+                };
+                let viewer = self.state.viewers().into_iter().find(reads);
+                if let Some(view) = viewer.and_then(|viewer| self.state.view_mut(&viewer)) {
+                    view.pages.heard(number, news);
+                }
+            }
             Event::Finished(host, batch, done) => {
                 if self.hosts.awaits(&host, batch) {
                     self.finished(done);
@@ -2459,8 +2655,11 @@ impl Desktop {
                 self.requests.follow(host, &self.hosts.every_agent(host));
                 self.show_chats_after(&was);
             }
-            Heard::Conversation(viewer, id, change) => {
+            Heard::Conversation(Reader::Chat(viewer), id, change) => {
                 self.conversation_went_on(&viewer, &id, change);
+            }
+            Heard::Conversation(Reader::Page(viewer), id, change) => {
+                self.agent_went_on(&viewer, &id, change);
             }
             Heard::NewDevices(change) => {
                 if let relay::NewDeviceChange::Ended { reason, .. } = &change
@@ -2555,8 +2754,10 @@ impl Desktop {
         let place = conversation.place.take().filter(|_| is_first);
         let time_away = conversation.take_time_away().filter(|_| same_chat);
         *conversation = Conversation::of(id.clone(), place).with_time_away(time_away);
+        view.pages.clear();
         if let Some(chat) = &selected {
-            self.hosts.read(viewer, chat.host(), id);
+            self.hosts
+                .read(&Reader::Chat(viewer.clone()), chat.host(), id);
         }
     }
 
@@ -2565,7 +2766,8 @@ impl Desktop {
         let Some(left) = sight.and_then(|sight| sight.reading.take()) else {
             return;
         };
-        self.hosts.read(viewer, left.host(), None);
+        self.hosts
+            .read(&Reader::Chat(viewer.clone()), left.host(), None);
         let still = self.first_reading(&left);
         let still = still.and_then(|viewer| self.state.view(&viewer));
         let conversation = still.map(|view| view.conversation.clone());
@@ -2609,7 +2811,8 @@ impl Desktop {
             conversation.phase == ConversationPhase::NothingYet && conversation.id().is_some()
         });
         if let Some(chat) = self.reading(viewer).filter(|_| waits) {
-            self.hosts.read_again(viewer, chat.host());
+            self.hosts
+                .read_again(&Reader::Chat(viewer.clone()), chat.host());
         }
     }
 
@@ -2618,6 +2821,7 @@ impl Desktop {
     }
 
     fn reload(&mut self, viewer: &Viewer) {
+        self.read_page_again(viewer);
         match viewer {
             Viewer::Main => {
                 self.reload_hosts();
@@ -2661,7 +2865,7 @@ impl Desktop {
         let number = self.hosts.next_reload();
         let view = self.state.view_mut(viewer);
         if view.is_some_and(|view| view.conversation.begin_reload(number)) {
-            self.hosts.read_again(viewer, &host);
+            self.hosts.read_again(&Reader::Chat(viewer.clone()), &host);
             let what = Reloads::Conversation(viewer.clone());
             self.runner.start(Work::ReloadTakesLong(what, number));
         }
@@ -2677,7 +2881,8 @@ impl Desktop {
 
     fn read_older(&self, viewer: &Viewer) {
         if let Some(chat) = self.reading(viewer) {
-            self.hosts.read_older(viewer, chat.host());
+            self.hosts
+                .read_older(&Reader::Chat(viewer.clone()), chat.host());
         }
     }
 
@@ -2700,6 +2905,7 @@ impl Desktop {
         self.state.tab_terminal = None;
         self.layout = None;
         self.changes.close();
+        self.state.main.pages.clear();
         self.state.main.selected = Some(chat);
         self.show_beside();
         self.state.guide_behind = true;
@@ -2838,6 +3044,7 @@ impl Desktop {
     fn switch_to_terminal(&mut self, viewer: &Viewer, in_terminal: bool) {
         match viewer {
             Viewer::Main if matches!(self.state.content(), Content::Chat(_)) => {
+                self.state.main.pages.clear();
                 self.state.main.in_terminal = in_terminal;
                 self.state.sidebar_in_front = false;
             }
@@ -2845,6 +3052,7 @@ impl Desktop {
             Viewer::Window(chat) => {
                 let is_there = self.state.chat(chat).is_some();
                 if let Some(view) = self.state.view_mut(viewer) {
+                    view.pages.clear();
                     view.in_terminal = in_terminal && is_there;
                 }
             }

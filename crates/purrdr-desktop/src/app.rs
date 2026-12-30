@@ -952,11 +952,11 @@ fn conversation_view(viewer: &Viewer, cx: &App) -> Option<Entity<ConversationVie
 
 pub fn request_input(viewer: &Viewer, cx: &App) -> Option<Entity<InputState>> {
     let shown = conversation_view(viewer, cx)?;
-    shown.read(cx).request().read(cx).input()
+    shown.read(cx).request()?.read(cx).input()
 }
 
 pub fn composer_input(viewer: &Viewer, cx: &App) -> Option<Entity<TextareaState>> {
-    Some(conversation_view(viewer, cx)?.read(cx).composer_input(cx))
+    conversation_view(viewer, cx)?.read(cx).composer_input(cx)
 }
 
 fn chat_view(chat: &ChatKey, cx: &App) -> Option<Entity<ChatWindowView>> {
