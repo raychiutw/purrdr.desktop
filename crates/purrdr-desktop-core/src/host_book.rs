@@ -24,6 +24,7 @@ use crate::requests::{Abilities, ChatPlace};
 use crate::runner::{Errand, Hold, HostErrand, Work};
 use crate::secrets::Asking;
 use crate::services::Removing;
+use crate::tools_here::Signs;
 use crate::watch::{News, Reader, SignedOut, Standing, ToFollow, ToRead, ToWatch};
 use crate::{
     Blocked, ChatKey, ConnectionKind, ConnectionMethod, Host, HostIcon, HostId, HostNotes,
@@ -877,6 +878,15 @@ impl Hosts {
         })
     }
 
+    pub fn signs(&self, id: &HostId) -> Option<Signs> {
+        let host = self.host(id).filter(|host| host.is_reached())?;
+        Some(Signs {
+            batch: host.batch,
+            herdr: host.herdr_trouble(),
+            sources: host.others.states(),
+        })
+    }
+
     pub fn service(&self, id: &HostId) -> Option<HostServiceId> {
         self.host(id)?.service.clone()
     }
@@ -1155,11 +1165,13 @@ impl Kept {
             lets_devices_in: self.abilities.is_none_or(|it| it.lets_devices_in),
             service_is_too_old: self.service_is_too_old(),
             reads_usage: self.abilities.is_none_or(|it| it.reads_usage),
+            reads_usage_elsewhere: self.abilities.is_some_and(|it| it.reads_usage_elsewhere),
             instead: self.instead().cloned(),
             chats_known: self.chats.is_some(),
             other_chats_known: self.others.were_listed(),
             herdr_trouble: self.herdr_trouble(),
             has_other_sources: self.others.are_set_up(),
+            knows_other_tools: false,
         }
     }
 

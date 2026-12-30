@@ -9,7 +9,7 @@ use purrdr_desktop::{
     WindowMenuItem, Work, key_bindings, menu_bar as menu_bar_items,
     window_menu as window_menu_items,
 };
-use purrdr_desktop_core::{Blocked, Language, Text, TextSize, Viewer};
+use purrdr_desktop_core::{Blocked, Language, NewItems, Text, TextSize, Viewer};
 use purrdr_desktop_testing::FakeChat;
 use support::{Screen, add_host, strike};
 
@@ -90,6 +90,7 @@ fn now(system: System, chats: Chats) -> Now {
         can_copy: true,
         work: Work::default(),
         agents: AgentsToStop::default(),
+        new_items: NewItems::default(),
     }
 }
 
@@ -469,6 +470,7 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
                         | Text::OpenFilesWindow
                         | Text::OpenLoginShell
                         | Text::Find
+                        | Text::NewMenu
                 ),
                 "{name:?}"
             );

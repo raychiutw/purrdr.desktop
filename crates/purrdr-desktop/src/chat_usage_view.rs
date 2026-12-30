@@ -155,7 +155,7 @@ fn context(
         ChatContext::Reading => said(Text::ReadingContext),
         ChatContext::NoneYet => said(Text::NoContextYet),
         ChatContext::NotRead => said(Text::ContextNotRead),
-        ChatContext::HostTooOld => Err(None),
+        ChatContext::HostTooOld | ChatContext::NotGiven => Err(None),
         ChatContext::Known(context) => {
             let tokens = told_tokens(context.tokens);
             let Some((used, limit)) = context.used().zip(context.limit) else {
@@ -185,6 +185,7 @@ fn plan(usage: &ChatUsage, shown: &Shown, words: &Words, cx: &App) -> Option<Any
     let host = &usage.host_name;
     match &usage.plan {
         ChatPlan::Known(plan) => shown.old(0, plan, cx).map(IntoElement::into_any_element),
+        ChatPlan::NotGiven => None,
         ChatPlan::NoneForAgent => {
             let told = small_note(words.get(Text::NoPlanForAgent), cx);
             Some(told.into_any_element())

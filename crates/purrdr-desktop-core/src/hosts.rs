@@ -153,6 +153,7 @@ pub struct Host {
     pub lets_devices_in: bool,
     pub service_is_too_old: bool,
     pub reads_usage: bool,
+    pub(crate) reads_usage_elsewhere: bool,
     pub asks_about_backup: bool,
     pub(crate) backup_declined: bool,
     pub(crate) told_service_news: Vec<String>,
@@ -163,6 +164,7 @@ pub struct Host {
     pub(crate) other_chats_known: bool,
     pub(crate) herdr_trouble: Option<HostTrouble>,
     pub(crate) has_other_sources: bool,
+    pub(crate) knows_other_tools: bool,
 }
 
 impl Host {
@@ -186,6 +188,7 @@ impl Host {
             lets_devices_in: true,
             service_is_too_old: false,
             reads_usage: true,
+            reads_usage_elsewhere: false,
             asks_about_backup: false,
             backup_declined: false,
             told_service_news: Vec::new(),
@@ -196,6 +199,7 @@ impl Host {
             other_chats_known: false,
             herdr_trouble: None,
             has_other_sources: false,
+            knows_other_tools: false,
         }
     }
 
@@ -208,7 +212,8 @@ impl Host {
     }
 
     pub fn no_tool_works(&self) -> bool {
-        self.has_other_sources && self.herdr_trouble.is_some() && self.status.is_trouble()
+        let has_others = self.has_other_sources || self.knows_other_tools;
+        has_others && self.herdr_trouble.is_some() && self.status.is_trouble()
     }
 
     pub(crate) fn relays(&self) -> impl Iterator<Item = &str> {

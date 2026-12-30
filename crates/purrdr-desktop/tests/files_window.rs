@@ -1,6 +1,7 @@
 mod support;
 
 use std::path::PathBuf;
+use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
@@ -56,7 +57,9 @@ fn menu_on(screen: &mut Screen, files: AnyWindowHandle, name: &str) -> Vec<Strin
     screen.right_click(files, there(name));
     let lines = screen.panels.menu().expect("系統選單").into_iter();
     let lines = lines.map(|line| match line {
-        MenuLine::Choice { name, .. } | MenuLine::Heading(name) => name,
+        MenuLine::Choice { name, .. }
+        | MenuLine::Pictured { name, .. }
+        | MenuLine::Heading(name) => name,
         MenuLine::Separator => "-".into(),
     });
     lines.collect()
@@ -511,6 +514,38 @@ fn what_was_not_deleted_is_listed(cx: &mut TestAppContext) {
     screen.press_in(files, "cmd-backspace");
     screen.answer(files, true);
     host.managed_files().accepts(&there("b.txt"));
+    strike(&mut screen, "enter");
+    assert!(host.managed_files().names_in(LEDGER).is_empty());
+}
+
+#[gpui_kit::test]
+fn the_rest_cannot_be_tried_again_until_the_host_is_back(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["b.txt"], cx);
+    let host = screen.computer.host.clone();
+    host.managed_files()
+        .refuses(&there("b.txt"), "files_permission_denied");
+    select(&mut screen, files, "b.txt");
+    screen.press_in(files, "cmd-backspace");
+    screen.answer(files, true);
+    host.managed_files().accepts(&there("b.txt"));
+    let offline = "Studio Mac is offline. Try again when it's back online.";
+    let is_off = |screen: &mut Screen| screen.find(files, "try-files-again").disabled();
+    assert_ne!(is_off(&mut screen), Some(true));
+    assert!(!screen.shows(files, offline));
+
+    host.goes_offline();
+    screen.settle();
+    assert_eq!(is_off(&mut screen), Some(true));
+    assert!(screen.shows(files, offline));
+    strike(&mut screen, "enter");
+    assert!(screen.shows(files, "“b.txt” Wasn't Deleted"));
+
+    host.comes_back();
+    screen.computer.wait(Duration::from_secs(150));
+    screen.settle();
+    assert_ne!(is_off(&mut screen), Some(true));
+    assert!(!screen.shows(files, offline));
+    assert_eq!(host.managed_files().names_in(LEDGER), ["b.txt"]);
     strike(&mut screen, "enter");
     assert!(host.managed_files().names_in(LEDGER).is_empty());
 }

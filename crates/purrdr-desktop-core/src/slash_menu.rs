@@ -39,7 +39,14 @@ pub enum SlashAct {
 pub struct SlashMenu {
     pub query: String,
     pub is_inline: bool,
+    pub missing: Option<MissingCommands>,
     pub list: SlashList,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissingCommands {
+    NotKnown,
+    NotRead,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -51,6 +58,7 @@ pub enum SlashList {
         may_be_incomplete: bool,
     },
     NoMatches,
+    NotListed,
     HostTooOld,
 }
 
@@ -233,6 +241,7 @@ pub(crate) struct ToReadCommands {
     ticket: u64,
     key: ChatKey,
     chat: relay::Chat,
+    other: Option<relay::OtherChat>,
 }
 
 pub(crate) struct CommandsRead {
@@ -245,7 +254,10 @@ impl ToReadCommands {
     pub async fn run(self, connection: &Connection) -> CommandsRead {
         CommandsRead {
             ticket: self.ticket,
-            listed: connection.slash_commands(&self.chat).await,
+            listed: match &self.other {
+                Some(other) => connection.other_slash_commands(other).await,
+                None => connection.slash_commands(&self.chat).await,
+            },
             key: self.key,
         }
     }
@@ -340,7 +352,12 @@ impl SlashBook {
         }
     }
 
-    pub fn wants_a_read(&mut self, key: &ChatKey, chat: &relay::Chat) -> Option<ToReadCommands> {
+    pub fn wants_a_read(
+        &mut self,
+        key: &ChatKey,
+        chat: &relay::Chat,
+        other: Option<&relay::OtherChat>,
+    ) -> Option<ToReadCommands> {
         let ticket = self.ticket();
         let kept = self.chats.entry(key.clone()).or_default();
         let sees = (chat.agent.clone(), chat.conversation.clone());
@@ -362,6 +379,7 @@ impl SlashBook {
             ticket,
             key: key.clone(),
             chat: chat.clone(),
+            other: other.cloned(),
         })
     }
 
@@ -455,20 +473,22 @@ impl SlashBook {
         if composer.blocked.is_some() {
             return;
         }
+        let is_elsewhere = key.source().is_some();
         let is_for_host = is_for_host(&draft);
-        composer.runs_on_host = writing.composes_for_host.unwrap_or(is_for_host)
+        composer.runs_on_host = !is_elsewhere
+            && writing.composes_for_host.unwrap_or(is_for_host)
             && agent.is_some_and(|agent| AGENTS_WITH_A_SHELL.contains(&agent));
         composer.argument_hint = writing.hint(&draft);
         if !draft.contains(['/', '$']) {
             return;
         }
-        let commands = kept.commands(agent, language);
+        let commands = kept.commands(agent, language, is_elsewhere);
         let trigger = writing
             .trigger
             .filter(|_| is_as_written && !composer.attaching.is_uploading)
             .filter(|trigger| writing.closed_at != Some(trigger.start));
         composer.slash_menu =
-            trigger.and_then(|trigger| kept.menu(trigger, &draft, &commands, agent));
+            trigger.and_then(|trigger| kept.menu(trigger, &draft, &commands, agent, is_elsewhere));
         let open = trigger.filter(|_| {
             let menu = composer.slash_menu.as_ref();
             menu.is_some_and(|menu| !menu.is_inline || menu.highlighted().is_some())
@@ -522,10 +542,16 @@ impl Kept {
         matches!(&self.known, Known::Listed(listed) if !listed.truncated)
     }
 
-    fn commands(&self, agent: Option<&str>, language: Language) -> Vec<SlashCommand> {
+    fn commands(
+        &self,
+        agent: Option<&str>,
+        language: Language,
+        is_elsewhere: bool,
+    ) -> Vec<SlashCommand> {
         let listed = match &self.known {
             Known::Listed(listed) => listed.commands.as_slice(),
             Known::Failed => &[],
+            Known::NoList if is_elsewhere => &[],
             Known::NotYet | Known::NoList | Known::HostTooOld => return Vec::new(),
         };
         let built_in = agent.and_then(|agent| built_in_commands(agent, language));
@@ -545,18 +571,25 @@ impl Kept {
         draft: &str,
         commands: &[SlashCommand],
         agent: Option<&str>,
+        is_elsewhere: bool,
     ) -> Option<SlashMenu> {
         let query = trigger.query(draft);
+        let missing = match self.known {
+            Known::NoList if is_elsewhere => Some(MissingCommands::NotKnown),
+            Known::Failed if is_elsewhere => Some(MissingCommands::NotRead),
+            _ => None,
+        };
         let menu = |list| SlashMenu {
             query: query.to_owned(),
             is_inline: trigger.is_inline,
+            missing,
             list,
         };
         let is_slash = trigger.prefix == '/';
-        let has_commands =
-            agent.is_some_and(|agent| built_in_commands(agent, Language::English).is_some());
+        let has_commands = is_elsewhere
+            || agent.is_some_and(|agent| built_in_commands(agent, Language::English).is_some());
         match self.known {
-            Known::NoList => return None,
+            Known::NoList if !is_elsewhere => return None,
             Known::NotYet => {
                 return (is_slash && has_commands).then(|| menu(SlashList::Loading));
             }
@@ -565,7 +598,7 @@ impl Kept {
                 let shows = is_slash && has_commands && is_asking;
                 return shows.then(|| menu(SlashList::HostTooOld));
             }
-            Known::Failed | Known::Listed(_) => {}
+            Known::Failed | Known::NoList | Known::Listed(_) => {}
         }
         let offered = commands.iter().filter(|it| {
             it.prefix == trigger.prefix
@@ -573,7 +606,8 @@ impl Kept {
         });
         let offered: Vec<_> = offered.collect();
         if offered.is_empty() {
-            return None;
+            let is_said = missing.is_some() && is_slash && !trigger.is_inline;
+            return is_said.then(|| menu(SlashList::NotListed));
         }
         let wanted = query.to_lowercase();
         let mut found: Vec<_> = offered
@@ -584,7 +618,11 @@ impl Kept {
         let commands: Vec<_> = found.into_iter().map(|(_, it)| it.clone()).collect();
         if commands.is_empty() {
             let is_said = is_slash && !trigger.is_inline;
-            return is_said.then(|| menu(SlashList::NoMatches));
+            let list = match missing {
+                Some(_) => SlashList::NotListed,
+                None => SlashList::NoMatches,
+            };
+            return is_said.then(|| menu(list));
         }
         let known = self.writing.highlighted.as_ref();
         let highlighted = known.and_then(|(prefix, name)| {

@@ -224,6 +224,7 @@ pub(crate) enum Event {
     FileWasRead(ChatKey, AttachmentId, Result<Arc<[u8]>, NotAttached>),
     UploadWentOn(ChatKey, u64, u64),
     SecondPassed,
+    ToolsWaited(u64),
     LookAgain,
     ReloadTakesLong(Reloads, u64),
     WaitedToStop(ChatKey, u64),

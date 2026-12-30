@@ -7,14 +7,15 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Action as CoreAction, AgentRun, Blocked, ChatKey, ChatWindow, Content, FilesWindow, HostId,
-    Language, ReviewAct, ShellAct, State, Step, TaskId, TerminalTextSize, Text, TextChange,
-    TextSize, Viewer,
+    HostPart, Language, NewItem, NewItems, ReviewAct, ShellAct, State, Step, TaskId,
+    TerminalTextSize, Text, TextChange, TextSize, Viewer,
 };
 
 use crate::agents_view::name;
 use crate::app;
 use crate::arrangement::{Arrangement, ArrangementChoice};
 use crate::files_window::FilesWindowView;
+use crate::new_items_menu;
 use crate::parts::Words;
 use crate::system::{System, habits};
 use crate::text_editor_view::TextEditorView;
@@ -141,6 +142,17 @@ impl AgentsToStop {
             .then(|| (written(Text::StopAllAgents).into(), AskToStop(None)));
         one.chain(all).collect()
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = purrdr, no_json)]
+pub struct NewOf(pub NewItem);
+
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = purrdr, no_json)]
+pub struct OpenHostPage {
+    pub host: HostId,
+    pub part: Option<HostPart>,
 }
 
 #[derive(Clone, Debug, PartialEq, Action)]
@@ -669,9 +681,14 @@ pub struct Now {
     pub can_copy: bool,
     pub work: Work,
     pub agents: AgentsToStop,
+    pub new_items: NewItems,
 }
 
 impl Now {
+    fn new_chat(&self) -> Text {
+        new_items_menu::name(&self.new_items.first)
+    }
+
     fn settings(&self) -> Text {
         match self.system {
             System::Mac => Text::OpenSettings,
@@ -777,6 +794,7 @@ enum Does {
     Services,
     Tell(fn(&Now) -> bool),
     ListWindows,
+    ListNew,
     StopAgents,
 }
 
@@ -865,6 +883,7 @@ impl Command {
             | Does::Services
             | Does::Tell(_)
             | Does::ListWindows
+            | Does::ListNew
             | Does::StopAgents => None,
         }
     }
@@ -877,6 +896,7 @@ impl Command {
             Does::Tell(is_shown) => is_shown(now),
             Does::Arrange(choices) => !choices(&now.arrangement, Language::English).is_empty(),
             Does::StopAgents => now.agents != AgentsToStop::default(),
+            Does::ListNew => !now.new_items.opens_at_once(),
             _ => true,
         }
     }
@@ -891,6 +911,7 @@ impl Command {
             | Does::Services
             | Does::Tell(_)
             | Does::ListWindows
+            | Does::ListNew
             | Does::StopAgents => Vec::new(),
         }
     }
@@ -943,6 +964,9 @@ impl Command {
     }
 
     fn menu_items(&self, language: Language, now: &Now) -> Vec<MenuItem> {
+        if matches!(self.does, Does::ListNew) {
+            return new_items_menu::after_first(&now.new_items, now.system, language);
+        }
         if !matches!(self.does, Does::ListWindows) {
             return vec![self.menu_item(language, now)];
         }
@@ -964,6 +988,9 @@ impl Command {
     }
 
     fn window_menu_items(&self, language: Language, now: &Now) -> Vec<WindowMenuItem> {
+        if matches!(self.does, Does::ListNew) {
+            return new_items_menu::in_window(&now.new_items, now.system, language);
+        }
         if !matches!(self.does, Does::ListWindows) {
             let item = self.opens(language, now).map(|opens| WindowMenuItem {
                 name: self.written(language, now),
@@ -1034,7 +1061,9 @@ impl Command {
                 });
                 return MenuItem::submenu(Menu::new(name).items(choices));
             }
-            Does::Tell(_) | Does::ListWindows => (Box::new(NoAction) as Box<dyn Action>, None),
+            Does::Tell(_) | Does::ListWindows | Does::ListNew => {
+                (Box::new(NoAction) as Box<dyn Action>, None)
+            }
             Does::Open(menu) => return MenuItem::submenu(menu.filled(language, now)),
             Does::Services => return MenuItem::os_submenu(name, SystemMenuType::Services),
         };
@@ -1106,11 +1135,20 @@ pub static COMMANDS: &[Command] = &[
         does: run::<Quit>(app::quit),
     },
     Command {
-        name: |_| Text::NewChat,
+        name: Now::new_chat,
         keys: Keys::new(&["cmd-n"], &["ctrl-n"]),
         place: Place::new(TopMenu::File, 0).in_window(0, 0),
         can_use: Now::has_hosts,
         does: run::<NewChat>(|cx| cx.defer(app::new_chat)),
+    },
+    Command {
+        name: |_| Text::NewMenu,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::File, 0)
+            .in_window(0, 0)
+            .shown_if(Now::has_hosts),
+        can_use: Now::has_hosts,
+        does: Does::ListNew,
     },
     Command {
         name: |_| Text::AddHostEllipsis,
@@ -1830,7 +1868,7 @@ fn in_order(mut items: Vec<Placed>) -> Rc<[WindowMenuItem]> {
     items.sort_by_key(|(place, _)| *place);
     let mut last = None;
     let items = items.into_iter().map(|((group, _), item)| WindowMenuItem {
-        starts_group: last.replace(group).is_some_and(|last| last != group),
+        starts_group: last.replace(group).is_some_and(|last| last != group) || item.starts_group,
         ..item
     });
     items.collect()

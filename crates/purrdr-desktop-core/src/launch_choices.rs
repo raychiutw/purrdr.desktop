@@ -27,7 +27,7 @@ pub enum Setting<T> {
 }
 
 impl<T: Clone + PartialEq> Setting<T> {
-    fn of(choices: Vec<T>, default: Option<T>, chosen: Option<&T>) -> Self {
+    pub(crate) fn of(choices: Vec<T>, default: Option<T>, chosen: Option<&T>) -> Self {
         if choices.is_empty() {
             return Self::NotOffered;
         }
@@ -38,13 +38,20 @@ impl<T: Clone + PartialEq> Setting<T> {
         }
     }
 
-    fn missing(error: Error, chosen: Option<&T>) -> Self {
+    pub(crate) fn missing(error: Error, chosen: Option<&T>) -> Self {
         match error {
             Error::HostTooOld => Self::HostTooOld,
             Error::OptionsUnavailable => Self::NotOffered,
             _ => Self::Unreadable {
                 chosen: chosen.cloned(),
             },
+        }
+    }
+
+    pub(crate) fn into_chosen(self) -> Option<T> {
+        match self {
+            Self::Known { chosen, .. } | Self::Unreadable { chosen } => chosen,
+            Self::Loading | Self::NotOffered | Self::HostTooOld => None,
         }
     }
 }
@@ -282,16 +289,9 @@ impl Choosing {
     fn drop_what_is_not_offered(&mut self) {
         let shown = self.shown();
         self.chosen = Chosen {
-            model: still_chosen(shown.models),
-            effort: still_chosen(shown.efforts),
-            mode: still_chosen(shown.modes),
+            model: shown.models.into_chosen(),
+            effort: shown.efforts.into_chosen(),
+            mode: shown.modes.into_chosen(),
         };
-    }
-}
-
-fn still_chosen<T>(offer: Setting<T>) -> Option<T> {
-    match offer {
-        Setting::Known { chosen, .. } | Setting::Unreadable { chosen } => chosen,
-        Setting::Loading | Setting::NotOffered | Setting::HostTooOld => None,
     }
 }

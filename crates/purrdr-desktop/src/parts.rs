@@ -62,6 +62,12 @@ impl Words {
         }
     }
 
+    pub fn sentences(&self, all: impl IntoIterator<Item = String>) -> String {
+        let told = all.into_iter();
+        let told = told.reduce(|told, next| self.one_after_another(&told, &next));
+        told.unwrap_or_default()
+    }
+
     pub fn one_or_more(&self, one: Text, more: Text, count: usize) -> String {
         match count {
             1 => self.get(one).to_owned(),

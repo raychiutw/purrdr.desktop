@@ -182,13 +182,9 @@ impl FilesQuestions {
                         .close_button(false)
                         .overlay_closable(false)
                         .on_ok(move |_, _, cx| {
-                            let can_try_again = answered.read(cx).can_try_again(cx);
-                            let wanted = if can_try_again {
-                                FilesAct::TryRestAgain
-                            } else {
-                                FilesAct::DismissOutcome
-                            };
-                            act(&ok, wanted, cx);
+                            if let Some(wanted) = answered.read(cx).main_act(cx) {
+                                act(&ok, wanted, cx);
+                            }
                             false
                         })
                         .on_cancel(move |_, _, cx| {
@@ -893,10 +889,12 @@ struct OutcomeForm {
 }
 
 impl OutcomeForm {
-    fn can_try_again(&self, cx: &App) -> bool {
-        let shown = self.desktop.read(cx).state().files_window(&self.host);
-        let outcome = shown.and_then(|shown| shown.outcome.as_ref());
-        outcome.is_some_and(|outcome| outcome.can_try_again)
+    fn main_act(&self, cx: &App) -> Option<FilesAct> {
+        let shown = self.desktop.read(cx).state().files_window(&self.host)?;
+        if !shown.outcome.as_ref()?.can_try_again {
+            return Some(FilesAct::DismissOutcome);
+        }
+        shown.is_reached.then_some(FilesAct::TryRestAgain)
     }
 }
 
@@ -916,10 +914,17 @@ impl Render for OutcomeForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.desktop.read(cx).state();
         let words = Words(state.language);
-        let outcome = state.files_window(&self.host);
-        let Some(outcome) = outcome.and_then(|shown| shown.outcome.clone()) else {
+        let Some(shown) = state.files_window(&self.host) else {
             return v_flex();
         };
+        let Some(outcome) = shown.outcome.clone() else {
+            return v_flex();
+        };
+        let is_offline = outcome.can_try_again && !shown.is_reached;
+        let offline = is_offline.then(|| {
+            let told = words.get(Text::FolderOffline);
+            told.replace("{host}", &shown.host_name)
+        });
         let done = words.get(done(outcome.change, cx));
         let title = match &outcome.not_done[..] {
             [only] => words.about(Text::OneItemWasNot, &only.name),
@@ -967,6 +972,7 @@ impl Render for OutcomeForm {
                 .main(cx)
                 .track_focus(&self.main)
                 .label(words.counted(Text::TryTheseAgain, outcome.not_done.len()))
+                .disabled(is_offline)
                 .on_click(move |_, _, cx| act(&to_try, FilesAct::TryRestAgain, cx))
         });
         let close = Button::new("close-outcome");
@@ -992,6 +998,7 @@ impl Render for OutcomeForm {
             .child(heading(&title, layout::BODY_TEXT))
             .child(said(told, Role::Label))
             .child(list)
+            .children(offline.map(|told| note(&told, cx)))
             .child(buttons)
     }
 }

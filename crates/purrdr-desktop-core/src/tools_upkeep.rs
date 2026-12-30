@@ -46,7 +46,7 @@ pub struct ToolOnHost {
 }
 
 impl ToolOnHost {
-    fn new(ade: Ade, host_os: Option<HostOs>) -> Self {
+    pub(crate) fn new(ade: Ade, host_os: Option<HostOs>) -> Self {
         Self {
             id: ade.id,
             name: ade.name,

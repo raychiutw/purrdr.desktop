@@ -25,6 +25,7 @@ pub enum ChatContext {
     Known(ContextShare),
     NotRead,
     HostTooOld,
+    NotGiven,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +43,28 @@ pub enum ChatPlan {
     Known(Plan),
     Nothing(NoUsage),
     HostTooOld,
+    NotGiven,
+}
+
+impl ChatUsage {
+    pub(crate) fn only_what_is_given(self) -> Option<Self> {
+        let context = match self.context {
+            ChatContext::Known(_) | ChatContext::NotRead => self.context,
+            ChatContext::Reading if self.is_reading => ChatContext::Reading,
+            _ => ChatContext::NotGiven,
+        };
+        let plan = match self.plan {
+            ChatPlan::Known(_) | ChatPlan::Nothing(NoUsage::NotRead) => self.plan,
+            ChatPlan::Reading if self.is_reading => ChatPlan::Reading,
+            _ => ChatPlan::NotGiven,
+        };
+        let is_empty = (&context, &plan) == (&ChatContext::NotGiven, &ChatPlan::NotGiven);
+        (!is_empty).then_some(Self {
+            context,
+            plan,
+            ..self
+        })
+    }
 }
 
 impl ContextShare {
@@ -78,6 +101,7 @@ struct Seen {
 pub(crate) struct Following<'a> {
     pub chat: &'a ChatKey,
     pub known: Option<&'a relay::Chat>,
+    pub other: Option<&'a relay::OtherChat>,
     pub status: ChatStatus,
     pub is_shown: bool,
     pub is_connected: bool,
@@ -91,6 +115,7 @@ pub(crate) struct Wants {
 
 pub(crate) struct ToReadContext {
     known: relay::Chat,
+    other: Option<relay::OtherChat>,
     chat: ChatKey,
     turn: u64,
 }
@@ -104,7 +129,10 @@ pub(crate) struct ContextRead {
 impl ToReadContext {
     pub async fn run(self, connection: &Connection) -> ContextRead {
         ContextRead {
-            result: connection.context_usage(&self.known).await,
+            result: match &self.other {
+                Some(other) => connection.other_context_usage(other).await,
+                None => connection.context_usage(&self.known).await,
+            },
             chat: self.chat,
             turn: self.turn,
         }
@@ -142,7 +170,9 @@ impl Seen {
                 read_at: now,
                 is_old: false,
             }),
-            Ok(None) | Err(Error::ConversationUnavailable) => ChatContext::NoneYet,
+            Ok(None) | Err(Error::ConversationUnavailable | Error::ActionUnsupported) => {
+                ChatContext::NoneYet
+            }
             Err(Error::HostTooOld) => ChatContext::HostTooOld,
             Err(_) => match self.context.take() {
                 Some(ChatContext::Known(context)) => ChatContext::Known(ContextShare {
@@ -208,6 +238,7 @@ impl ContextBook {
         Wants {
             context: reads.then(|| ToReadContext {
                 known: known.clone(),
+                other: following.other.cloned(),
                 chat: seen.chat.clone(),
                 turn: seen.turn,
             }),

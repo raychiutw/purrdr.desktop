@@ -76,7 +76,14 @@ impl ChatPanelView {
             PanelSection::Todos => todos(state.todos(), words, cx),
             PanelSection::Usage => chat_usage_view::shown(state, words, cx),
         });
-        let sections = sections.enumerate().map(|(place, section)| {
+        let sections: Vec<_> = sections.collect();
+        if sections.is_empty() {
+            let empty = div()
+                .p(layout::PANEL_INSET)
+                .child(note(words.get(Text::NothingBesideThisChat), cx));
+            return vec![empty.into_any_element()];
+        }
+        let sections = sections.into_iter().enumerate().map(|(place, section)| {
             div()
                 .when(place > 0, |shown| {
                     shown.border_t_1().border_color(cx.theme().border)
