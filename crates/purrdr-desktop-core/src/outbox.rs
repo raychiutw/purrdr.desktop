@@ -19,7 +19,7 @@ use crate::slash_menu::SlashMenu;
 use crate::unsent::{Left, Unsent};
 use crate::{ChatKey, SourceTrouble};
 
-const LONGEST_IN_LINE: SignedDuration = SignedDuration::from_mins(10);
+pub(crate) const LONGEST_IN_LINE: SignedDuration = SignedDuration::from_mins(10);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OutgoingId(u64);
@@ -268,8 +268,12 @@ pub(crate) enum Turn {
 }
 
 impl InLine {
+    fn is_overdue(self, now: Timestamp) -> bool {
+        now.duration_since(self.since) >= LONGEST_IN_LINE
+    }
+
     pub fn turn(self, now: Timestamp, session: Option<Session>, to_group: bool) -> Turn {
-        if now.duration_since(self.since) >= LONGEST_IN_LINE {
+        if self.is_overdue(now) {
             return Turn::Ends(NotSent::WaitedTooLong);
         }
         if to_group && !self.to_group {
@@ -445,6 +449,15 @@ impl Outbox {
             self.cannot_queue = None;
         } else {
             self.goes_on_in = None;
+        }
+    }
+
+    pub fn end_overdue(&mut self, now: Timestamp) {
+        for entry in &mut self.entries {
+            let is_overdue = entry.in_line.is_some_and(|in_line| in_line.is_overdue(now));
+            if entry.is_queued() && is_overdue {
+                entry.shown.status = OutgoingStatus::NotSent(NotSent::WaitedTooLong);
+            }
         }
     }
 

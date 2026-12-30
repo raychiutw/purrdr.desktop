@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::mem::replace;
 use std::ops::{Range, RangeInclusive};
@@ -1156,6 +1156,7 @@ pub struct Desktop {
     requests: Requests,
     notifications: Notifications,
     outboxes: HashMap<ChatKey, Outbox>,
+    timed_lines: HashSet<HostId>,
     unsent: UnsentFile,
     offline: Offline,
     log: DiagnosticLog,
@@ -1414,6 +1415,7 @@ impl Desktop {
             slash: SlashBook::default(),
             held: Vec::new(),
             asks_about_quota: Vec::new(),
+            timed_lines: HashSet::new(),
             counts_a_second: false,
             notes: Notes::default(),
             changes: ChangesBook::default(),
@@ -2597,6 +2599,7 @@ impl Desktop {
                 self.notes.waited();
                 self.background.waited();
             }
+            Event::WaitedInLine(host) => self.waited_in_line(&host),
             Event::WaitedToStop(chat, wait) => {
                 let is_connected = self.hosts.is_connected(chat.host());
                 if let Some(outbox) = self.outboxes.get_mut(&chat) {
@@ -3863,6 +3866,7 @@ impl Desktop {
                 self.runner.start(work);
                 self.show_chats();
                 self.send_waiting(host);
+                self.time_line(host);
             }
             Heard::Chats => {
                 if let Ok(now) = Timestamp::try_from(self.runner.now()) {
@@ -5030,6 +5034,30 @@ impl Desktop {
                 outbox.line_moves(false);
             }
         }
+    }
+
+    fn time_line(&mut self, host: &HostId) {
+        let mut outboxes = self.outboxes.iter();
+        let waits = outboxes.any(|(chat, outbox)| {
+            chat.host == *host && chat.source().is_some() && outbox.queued() > 0
+        });
+        if waits && self.hosts.is_connected(host) && self.timed_lines.insert(host.clone()) {
+            self.runner.start(Work::WaitInLine(host.clone()));
+        }
+    }
+
+    fn waited_in_line(&mut self, host: &HostId) {
+        self.timed_lines.remove(host);
+        if self.hosts.is_connected(host)
+            && let Ok(now) = Timestamp::try_from(self.runner.now())
+        {
+            for (chat, outbox) in &mut self.outboxes {
+                if chat.host == *host && chat.source().is_some() {
+                    outbox.end_overdue(now);
+                }
+            }
+        }
+        self.time_line(host);
     }
 
     fn send_waiting(&mut self, host: &HostId) {

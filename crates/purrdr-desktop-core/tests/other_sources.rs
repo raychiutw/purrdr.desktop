@@ -547,8 +547,6 @@ fn a_source_that_never_comes_back_does_not_keep_a_message_waiting() {
     let queued = [("Check March too", OutgoingStatus::Queued)];
     assert_eq!(outgoing(&running), queued);
     running.wait(10 * 60);
-    host.shows([FakeChat::new("t1", "Refund retries")]);
-    running.settle();
     let why = OutgoingStatus::NotSent(NotSent::WaitedTooLong);
     assert_eq!(outgoing(&running), [("Check March too", why)]);
 }

@@ -208,6 +208,7 @@ pub(crate) enum Event {
     WaitCounted(ToRemind),
     Offline(Shelved),
     KeepsOfflineNow,
+    WaitedInLine(HostId),
     LogExported(PathBuf, bool),
     CaughtUpWasTold(Viewer, u64),
     MessageIsLate(u64),
