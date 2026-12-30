@@ -277,14 +277,14 @@ struct Banner {
     icon: Icon,
     color: Hsla,
     title: String,
-    told: Option<&'static str>,
+    told: Option<String>,
     is_trouble: bool,
     button: Option<Button>,
 }
 
 impl Banner {
     fn element(self, cx: &App) -> Div {
-        let label = match self.told {
+        let label = match &self.told {
             Some(told) => format!("{} {told}", self.title),
             None => self.title.clone(),
         };
@@ -361,7 +361,7 @@ fn banner(shown: &TextEditor, told: Option<Told>, words: &Words, cx: &App) -> Op
                 icon: IconName::TriangleAlert.into(),
                 color: caution,
                 title: words.get(Text::NotSureItWasSaved).to_owned(),
-                told: Some(words.get(Text::NotSureItWasSavedTold)),
+                told: Some(words.get(Text::NotSureItWasSavedTold).to_owned()),
                 is_trouble: false,
                 button: Some(button(
                     "check-host",
@@ -375,7 +375,7 @@ fn banner(shown: &TextEditor, told: Option<Told>, words: &Words, cx: &App) -> Op
                 icon: IconName::TriangleAlert.into(),
                 color: caution,
                 title: words.about(Text::FileGoneWhileEditing, &shown.name),
-                told: Some(words.get(Text::FileGoneWhileEditingTold)),
+                told: Some(words.asking(Text::FileGoneWhileEditingTold, cx)),
                 is_trouble: false,
                 button: Some(save_as()),
             },
@@ -383,7 +383,7 @@ fn banner(shown: &TextEditor, told: Option<Told>, words: &Words, cx: &App) -> Op
                 icon: MoreIcons::WifiOff.into(),
                 color: caution,
                 title: words.about(Text::OfflineCannotSave, &shown.host_name),
-                told: Some(words.get(Text::OfflineCannotSaveTold)),
+                told: Some(words.get(Text::OfflineCannotSaveTold).to_owned()),
                 is_trouble: false,
                 button: shown.is_reached.then(|| again(Text::TryAgain)),
             },
@@ -391,10 +391,16 @@ fn banner(shown: &TextEditor, told: Option<Told>, words: &Words, cx: &App) -> Op
                 icon: IconName::TriangleAlert.into(),
                 color: danger,
                 title: words.about(Text::FileNotSaved, &shown.name),
-                told: Some(words.get(match trouble {
-                    FileTrouble::Interrupted | FileTrouble::Failed => Text::FileNotSavedTold,
-                    trouble => why(trouble),
-                })),
+                told: Some(
+                    words
+                        .get(match trouble {
+                            FileTrouble::Interrupted | FileTrouble::Failed => {
+                                Text::FileNotSavedTold
+                            }
+                            trouble => why(trouble),
+                        })
+                        .to_owned(),
+                ),
                 is_trouble: true,
                 button: Some(again(Text::TryAgain)),
             },
@@ -415,7 +421,7 @@ fn banner(shown: &TextEditor, told: Option<Told>, words: &Words, cx: &App) -> Op
             icon: MoreIcons::WifiOff.into(),
             color: caution,
             title: words.about(Text::OfflineCannotSave, &shown.host_name),
-            told: Some(words.get(Text::OfflineCannotSaveTold)),
+            told: Some(words.get(Text::OfflineCannotSaveTold).to_owned()),
             is_trouble: false,
             button: None,
         });
@@ -426,7 +432,7 @@ fn banner(shown: &TextEditor, told: Option<Told>, words: &Words, cx: &App) -> Op
                 icon: IconName::TriangleAlert.into(),
                 color: caution,
                 title: words.about(Text::FileGoneWhileEditing, &shown.name),
-                told: Some(words.get(Text::FileGoneWhileEditingTold)),
+                told: Some(words.asking(Text::FileGoneWhileEditingTold, cx)),
                 is_trouble: false,
                 button: Some(save_as()),
             },
@@ -434,7 +440,7 @@ fn banner(shown: &TextEditor, told: Option<Told>, words: &Words, cx: &App) -> Op
                 icon: IconName::TriangleAlert.into(),
                 color: danger,
                 title: words.get(Text::CouldNotRead).to_owned(),
-                told: Some(words.get(why(trouble))),
+                told: Some(words.get(why(trouble)).to_owned()),
                 is_trouble: true,
                 button: None,
             },
@@ -445,7 +451,7 @@ fn banner(shown: &TextEditor, told: Option<Told>, words: &Words, cx: &App) -> Op
         Told::Saved => (words.get(Text::TextSaved).to_owned(), None),
         Told::SavedAs => (
             words.about(Text::SavedAsNew, &shown.name),
-            Some(words.get(Text::NowEditingTheNew)),
+            Some(words.get(Text::NowEditingTheNew).to_owned()),
         ),
     };
     Some(Banner {

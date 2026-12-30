@@ -10,6 +10,7 @@ pub enum FileTrouble {
     HostTooOld,
     HostBusy,
     NotAllowed,
+    TurnedOff,
     AccessDenied,
     Gone,
     NotAFolder,

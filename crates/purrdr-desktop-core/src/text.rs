@@ -5199,10 +5199,6 @@ texts! {
         en: "Keys, passwords and other private files are never shown.",
         zh_hant: "金鑰、密碼等私密檔案一律不會顯示。",
     }
-    TurnOffFilesLater {
-        en: "You can turn this off later in the host's settings.",
-        zh_hant: "之後可以在這台主機的設定關閉。",
-    }
     TurnOnFiles {
         en: "Turn On File Management",
         zh_hant: "開啟檔案管理",
@@ -5347,14 +5343,6 @@ texts! {
         en: "How to Add It",
         zh_hant: "看怎麼加入",
     }
-    NothingNamedIn {
-        en: "No “{name}” in “{folder}”",
-        zh_hant: "「{folder}」裡沒有「{name}」",
-    }
-    FolderMayNotBeAllowed {
-        en: "The folder may not be allowed yet.",
-        zh_hant: "要找的資料夾可能還沒允許。",
-    }
     OnlyFirstItems {
         en: "Showing the first {count} items. Search and sort cover only the items loaded so far.",
         zh_hant: "顯示前 {count} 個項目。搜尋與排序只包含已載入的項目。",
@@ -5367,17 +5355,9 @@ texts! {
         en: "This computer is paired as read-only. You can only browse and download.",
         zh_hant: "這台電腦配對成唯讀，只能瀏覽與下載。",
     }
-    CannotChangeFiles {
-        en: "This computer is paired as read-only and can't change files. To change files, pair again on {name}.",
-        zh_hant: "這台電腦配對成唯讀，不能更改檔案。要更改，請在 {name} 重新配對。",
-    }
     ReadOnlyInFilesMenu {
         en: "Read-Only: Can't Change Files",
         zh_hant: "唯讀配對，不能更改檔案",
-    }
-    CannotUploadReadOnly {
-        en: "This computer is paired as read-only and can't upload. You can still download files.",
-        zh_hant: "這台電腦配對成唯讀，不能上傳。仍可以下載檔案。",
     }
     UpdateToManageFiles {
         en: "Update the Host Service to Manage Files",
@@ -5406,10 +5386,6 @@ texts! {
     OutsideAllowed {
         en: "“{name}” isn't in an allowed folder.",
         zh_hant: "「{name}」不在允許的資料夾裡。",
-    }
-    ShowInFilesWindow {
-        en: "Show in Files Window",
-        zh_hant: "在檔案視窗中顯示",
     }
     OpenFile {
         en: "Open",
@@ -5727,6 +5703,10 @@ texts! {
         en: "The host is busy",
         zh_hant: "主機正在忙",
     }
+    FilesTurnedOff {
+        en: "File management is off for this host",
+        zh_hant: "這台主機的檔案管理已關閉",
+    }
     FileNotAllowed {
         en: "Not in an allowed folder",
         zh_hant: "不在允許的資料夾裡",
@@ -5822,14 +5802,6 @@ texts! {
     CancelTransferOf {
         en: "Cancel {name}",
         zh_hant: "取消傳輸「{name}」",
-    }
-    RetryTransferOf {
-        en: "Try {name} again",
-        zh_hant: "重新傳輸「{name}」",
-    }
-    ClearTransferOf {
-        en: "Clear {name} from the list",
-        zh_hant: "從清單清除「{name}」",
     }
     TransferProgress {
         en: "{done} of {total}",
@@ -5934,10 +5906,6 @@ texts! {
     DropOneToUpload {
         en: "Drop to upload 1 item to “{name}”",
         zh_hant: "放開後上傳 1 個項目到「{name}」",
-    }
-    UploadLimitTold {
-        en: "Up to {size} per file on this connection.",
-        zh_hant: "這個連線方式每個檔案最多 {size}。",
     }
     ChooseWhereToSave {
         en: "Choose",
@@ -6422,10 +6390,6 @@ texts! {
     OnlyThisFolderIsSearched {
         en: "Only this folder is searched, not the folders inside it.",
         zh_hant: "只搜尋目前的資料夾，不含裡面的資料夾。",
-    }
-    UploadedAndDownloaded {
-        en: "{done} of {total} items finished",
-        zh_hant: "{total} 個項目裡完成了 {done} 個",
     }
     NewFolderName {
         en: "New folder name",

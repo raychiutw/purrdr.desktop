@@ -110,12 +110,19 @@ struct StatusBarWatch {
     found: Option<HiddenRows>,
     is_due: bool,
     is_busy: bool,
+    asked_over: Vec<String>,
 }
 
 struct HiddenRows {
     rows: u16,
     size: TerminalSize,
-    edge: String,
+    shown: Vec<String>,
+}
+
+impl HiddenRows {
+    fn first(&self) -> usize {
+        usize::from(self.size.rows - self.rows) - 1
+    }
 }
 
 impl fmt::Debug for ChatTerminal {
@@ -256,31 +263,38 @@ impl ChatTerminal {
         };
         let is_there = screen.is_at_latest()
             && screen.size() == found.size
-            && screen.row_text(usize::from(found.size.rows - found.rows) - 1) == found.edge;
+            && screen.rows_from(found.first()) == found.shown;
         if is_there { found.rows } else { 0 }
     }
 
     pub(crate) fn wants_status_bar(&mut self) -> Option<u64> {
+        let shown = self.screen().map(|screen| screen.rows_from(0));
         let session = self.session.as_ref()?;
         let watch = &mut self.status_bar;
         let is_wanted = session.opened.is_some() && watch.is_due && !watch.is_busy;
         is_wanted.then(|| {
             watch.is_due = false;
             watch.is_busy = true;
+            watch.asked_over = shown.unwrap_or_default();
             session.number
         })
     }
 
     pub(crate) fn status_bar_read(&mut self, read: Option<StatusBar>) {
+        let asked_over = std::mem::take(&mut self.status_bar.asked_over);
         self.status_bar.found = self.screen().and_then(|screen| {
             let size = screen.size();
-            let rows = read?.rows_in(size)?;
-            let edge = usize::from(size.rows).checked_sub(usize::from(rows) + 1)?;
-            Some(HiddenRows {
-                rows,
+            let found = HiddenRows {
+                rows: read?.rows_in(size)?,
                 size,
-                edge: screen.row_text(edge),
-            })
+                shown: Vec::new(),
+            };
+            if found.rows >= size.rows {
+                return None;
+            }
+            let shown = screen.rows_from(found.first());
+            let is_same = asked_over.get(found.first()..) == Some(shown.as_slice());
+            is_same.then_some(HiddenRows { shown, ..found })
         });
     }
 

@@ -231,7 +231,7 @@ fn searching_and_sorting_change_what_is_listed(cx: &mut TestAppContext) {
     assert!(has_row(&mut screen, files, "bigger.md"));
     assert!(!has_row(&mut screen, files, "a.txt"));
     screen.write_in(files, "zzz");
-    assert!(screen.shows(files, "No “BIGzzz” in “ledger”"));
+    assert!(screen.shows(files, "No Results for “BIGzzz”"));
 }
 
 #[gpui_kit::test]
@@ -376,13 +376,18 @@ fn a_file_is_renamed_in_place(system: System, cx: &mut TestAppContext) {
     select(&mut screen, files, "draft.md");
     screen.press_in(files, rename_key(system));
     assert!(screen.shows(files, "New name for “draft.md”"));
-    screen.write_in(files, "taken");
+    screen.write_in(files, "a/b");
     screen.press_in(files, "enter");
-    assert_eq!(
-        status(&mut screen, files),
-        "An item with this name already exists in this folder."
+    assert!(status(&mut screen, files).starts_with("You can't use this name."));
+    screen.press_in(
+        files,
+        if system == System::Mac {
+            "cmd-a"
+        } else {
+            "ctrl-a"
+        },
     );
-    screen.write_in(files, "-2");
+    screen.write_in(files, "taken-2.md");
     screen.press_in(files, "enter");
     assert_eq!(host.files().names_in(LEDGER), ["taken-2.md", "taken.md"]);
 

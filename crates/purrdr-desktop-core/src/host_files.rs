@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
 use crate::browsing::Browsing;
 use crate::destination::Picking;
 use crate::file_changes::{Changed, Counted, ToChange, count, measure};
-use crate::file_paths::{folder_of, from_home, inside, is_within, name_of, trail_from, whole};
+use crate::file_paths::{
+    folder_of, from_home, inside, is_file_name, is_within, name_of, trail_from, whole,
+};
 use crate::folder_reading::{FolderPage, FolderReading, ToReadFolder};
 use crate::host_book::Hosts;
 use crate::opening::{TemporaryFiles, shown_as_source};
@@ -199,6 +201,7 @@ impl FilesWindow {
         self.is_allowed
             && self.is_reached
             && !self.is_read_only
+            && self.takes_uploads
             && self.folder.is_some()
             && self.is_read
     }
@@ -784,7 +787,10 @@ impl HostFiles {
                 }
             }
             FilesAct::CancelTransfer(id) => self.transfers.cancel(id),
-            FilesAct::TryTransferAgain(id) => self.transfers.try_again(id),
+            FilesAct::TryTransferAgain(id) => match self.transfers.take_failed_opening(id) {
+                Some((path, how)) => self.fetch(host, &path, how),
+                None => self.transfers.try_again(id),
+            },
             FilesAct::DismissTransfer(id) => self.transfers.dismiss(id),
             FilesAct::ClearTransfers => self.transfers.clear(host),
             FilesAct::CancelAllTransfers => self.transfers.cancel_all(host),
@@ -822,12 +828,6 @@ impl HostFiles {
         }
     }
 
-    pub fn stay(&mut self, host: &HostId) {
-        if let Some(open) = &mut self.kept(host).open {
-            open.asking = None;
-        }
-    }
-
     fn open_item(&mut self, host: &HostId, path: &str, only_looks: bool) {
         let Some(open) = self.kept(host).open.as_mut() else {
             return;
@@ -839,7 +839,7 @@ impl HostFiles {
             open.browsing.go(item.path);
             return;
         }
-        match FileKind::of(name_of(path), item.size) {
+        match FileKind::of(name_of(path)) {
             FileKind::Program => open.asking = Some(Asking::CannotOpen(path.to_owned())),
             _ if only_looks => self.fetch(host, path, OpenHow::QuickLook),
             FileKind::Page => open.asking = Some(Asking::OpenPage(path.to_owned())),
@@ -1042,7 +1042,7 @@ impl HostFiles {
         if let Some((path, how)) = finished.opens {
             let is_page = path
                 .file_name()
-                .is_some_and(|name| FileKind::of(&name.to_string_lossy(), None) == FileKind::Page);
+                .is_some_and(|name| FileKind::of(&name.to_string_lossy()) == FileKind::Page);
             let path = if how == OpenHow::QuickLook && is_page {
                 shown_as_source(path)
             } else {
@@ -1393,10 +1393,6 @@ impl Open {
         }
         self.browsing.reload();
     }
-}
-
-fn is_file_name(name: &str) -> bool {
-    !matches!(name, "" | "." | "..") && !name.contains(['/', '\\'])
 }
 
 impl From<AllowedRoots> for AllowedFolders {

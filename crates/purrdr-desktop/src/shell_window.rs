@@ -56,7 +56,7 @@ pub fn ask(
         ShellQuestion::GoesOn(_) => {
             Question::new(
                 words.get(Text::ShellGoesOn),
-                words.get(Text::ShellGoesOnTold),
+                words.asking(Text::ShellGoesOnTold, cx),
                 words.get(Text::Ok),
             )
             .ask_either(window, cx, move |_, _, cx| {

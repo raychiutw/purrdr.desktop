@@ -30,6 +30,7 @@ pub fn why(trouble: FileTrouble) -> Text {
         FileTrouble::HostTooOld => Text::FileHostOld,
         FileTrouble::HostBusy => Text::FileHostBusy,
         FileTrouble::NotAllowed => Text::FileNotAllowed,
+        FileTrouble::TurnedOff => Text::FilesTurnedOff,
         FileTrouble::AccessDenied => Text::FileNoAccess,
         FileTrouble::Gone => Text::FileGone,
         FileTrouble::NotAFolder => Text::FileNotAFolder,

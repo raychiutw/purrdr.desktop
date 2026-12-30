@@ -283,10 +283,18 @@ fn finished(host: &HostId, done: &[&Transfer], words: &Words, cx: &App) -> Div {
             }
             _ => None,
         };
+        let missing = match &kept.status {
+            TransferStatus::Done { left_out, .. } => left_out.as_slice(),
+            _ => &[],
+        };
+        let missing = missing.iter();
+        let missing =
+            missing.map(|item| format!("{} · {}", item.name, words.get(why(item.trouble))));
+        let left_out: Vec<_> = left_out.into_iter().chain(missing).collect();
         let told = size(kept.total);
-        let label: Vec<_> = [Some(name.clone()), Some(how.to_owned()), left_out.clone()]
+        let label: Vec<_> = [name.clone(), how.to_owned()]
             .into_iter()
-            .flatten()
+            .chain(left_out.clone())
             .collect();
         labelled(
             ("done-transfer", place),
@@ -307,7 +315,7 @@ fn finished(host: &HostId, done: &[&Transfer], words: &Words, cx: &App) -> Div {
                 .flex_1()
                 .min_w_0()
                 .child(div().truncate().child(name))
-                .children(left_out.map(|told| {
+                .children(left_out.into_iter().map(|told| {
                     div()
                         .text_size(layout::SMALL_TEXT)
                         .text_color(cx.theme().muted_foreground)

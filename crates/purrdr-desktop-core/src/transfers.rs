@@ -345,6 +345,18 @@ impl Transfers {
         }
     }
 
+    pub fn take_failed_opening(&mut self, id: TransferId) -> Option<(String, OpenHow)> {
+        let mut kept = self.kept.iter();
+        let place = kept.position(|kept| kept.shown.id == id && kept.shown.has_failed())?;
+        let kept = &self.kept[place];
+        let Task::Download { path, .. } = &kept.task else {
+            return None;
+        };
+        let opening = (path.clone(), kept.opens?);
+        self.kept.remove(place);
+        Some(opening)
+    }
+
     pub fn clear(&mut self, host: &HostId) {
         self.kept
             .retain(|kept| kept.host != *host || kept.shown.is_active());

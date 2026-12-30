@@ -128,12 +128,16 @@ impl Placing {
 
     fn compare(&mut self, there: &[FileItem]) {
         let mut clashes = VecDeque::new();
+        let can_ask = self.can_choose || self.placement == Placement::Upload;
         for (place, item) in self.items.iter_mut().enumerate() {
             let Some(same) = there.iter().find(|there| name_of(&there.path) == item.name) else {
                 continue;
             };
             if item.source == Source::Host(same.path.clone()) {
                 item.choice = self.can_choose.then_some(SameName::KeepBoth);
+                continue;
+            }
+            if !can_ask {
                 continue;
             }
             clashes.push_back(Clash {
@@ -222,9 +226,9 @@ impl Placing {
         let mut settled = 0;
         clashes.retain(|clash| {
             let item = &mut self.items[clash.place];
-            let fits = choice != SameName::Replace || item.is_folder == clash.is_folder;
-            let is_asked = settled == 0 || for_the_rest;
-            if fits && is_asked {
+            let is_shown = settled == 0;
+            let fits = choice != SameName::Replace || !(clash.is_folder || item.is_folder);
+            if is_shown || for_the_rest && fits {
                 item.choice = told;
                 settled += 1;
                 return false;

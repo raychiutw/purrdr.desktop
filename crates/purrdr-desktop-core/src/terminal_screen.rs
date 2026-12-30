@@ -313,6 +313,11 @@ impl TerminalScreen {
             .to_owned()
     }
 
+    pub(crate) fn rows_from(&self, first: usize) -> Vec<String> {
+        let rows = usize::from(self.size().rows);
+        (first..rows).map(|row| self.row_text(row)).collect()
+    }
+
     pub fn cursor(&self) -> Option<Cursor> {
         if !self.term.mode().contains(TermMode::SHOW_CURSOR) {
             return None;

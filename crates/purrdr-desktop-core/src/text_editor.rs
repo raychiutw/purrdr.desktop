@@ -3,8 +3,9 @@ use std::sync::Arc;
 
 use purrdr_relay_client::{Connection, TEXT_LIMIT, TextFile, TextSave, TextVersion};
 
-use crate::file_paths::{folder_of, inside, name_of};
+use crate::file_paths::{folder_of, inside, is_file_name, name_of};
 use crate::host_book::Hosts;
+use crate::host_files::HostFiles;
 use crate::line_endings::Written;
 use crate::runner::{Errand, Work};
 use crate::{FileTrouble, HostId, LineEnding, Typed};
@@ -135,6 +136,7 @@ struct Kept {
     version: Option<TextVersion>,
     shown: Arc<str>,
     draft: String,
+    read_over: Option<String>,
     revision: u64,
     times_asked: u64,
     reading: Reading,
@@ -181,6 +183,7 @@ impl TextEditors {
             version: None,
             shown: Arc::from(""),
             draft: String::new(),
+            read_over: None,
             revision: 0,
             times_asked: 0,
             reading: Reading::Due,
@@ -197,12 +200,17 @@ impl TextEditors {
         });
     }
 
-    pub fn act(&mut self, id: EditorId, act: EditorAct, hosts: &Hosts) {
+    pub fn act(&mut self, id: EditorId, act: EditorAct, hosts: &Hosts, files: &HostFiles) {
         let mut kept = self.kept.iter_mut();
         let Some(kept) = kept.find(|kept| kept.id == id) else {
             return;
         };
-        let may_change = hosts.may_tend(&kept.host).map_err(FileTrouble::from);
+        let is_allowed = files.is_allowed(&kept.host);
+        let may_change = if is_allowed {
+            hosts.may_tend(&kept.host).map_err(FileTrouble::from)
+        } else {
+            Err(FileTrouble::TurnedOff)
+        };
         match act {
             EditorAct::Write(text) => {
                 if kept.version.is_some() && !hosts.is_read_only(&kept.host) {
@@ -223,6 +231,9 @@ impl TextEditors {
             EditorAct::SaveAs(name) => kept.save_as(name.into_text(), may_change.map(drop)),
             EditorAct::CancelSavingAs => {
                 kept.saving_as.take_if(|saving| !saving.is_under_way);
+            }
+            EditorAct::Reload | EditorAct::Check if !is_allowed => {
+                kept.not_saved = Some(FileTrouble::TurnedOff);
             }
             EditorAct::Reload => {
                 if kept.is_changed() {
@@ -296,6 +307,9 @@ impl TextEditors {
             EditorDone::Read(read) => {
                 kept.reading = Reading::Settled;
                 match read {
+                    Ok(_) if kept.was_written_since() => {
+                        kept.question = Some(EditorQuestion::DiscardToReload);
+                    }
                     Ok(file) => kept.take(file),
                     Err(trouble) => kept.trouble = Some(trouble),
                 }
@@ -371,7 +385,16 @@ impl Kept {
         self.version.is_some() && *self.draft != *self.shown
     }
 
+    fn was_written_since(&self) -> bool {
+        self.version.is_some()
+            && self
+                .read_over
+                .as_ref()
+                .is_some_and(|read_over| *read_over != self.draft)
+    }
+
     fn read_again(&mut self) {
+        self.read_over = Some(self.draft.clone());
         self.reading = Reading::Due;
         self.trouble = None;
     }
@@ -415,9 +438,7 @@ impl Kept {
             return;
         }
         name.trim().clone_into(&mut saving.name);
-        let is_name =
-            !matches!(saving.name.as_str(), "" | "." | "..") && !saving.name.contains(['/', '\\']);
-        let bad_name = (!is_name).then_some(FileTrouble::InvalidName);
+        let bad_name = (!is_file_name(&saving.name)).then_some(FileTrouble::InvalidName);
         let too_large = (whole.len() as u64 > TEXT_LIMIT).then_some(FileTrouble::TextTooLarge);
         saving.trouble = bad_name.or(may_change.err()).or(too_large);
         if saving.trouble.is_none() {

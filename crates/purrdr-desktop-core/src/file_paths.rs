@@ -77,6 +77,10 @@ pub(crate) fn from_home(path: &str, home: Option<&str>) -> String {
     }
 }
 
+pub(crate) fn is_file_name(name: &str) -> bool {
+    !matches!(name, "" | "." | "..") && !name.contains(['/', '\\'])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

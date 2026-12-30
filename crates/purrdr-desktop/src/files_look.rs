@@ -921,6 +921,27 @@ fn banners(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
         let told = words.get(Text::OnlyBrowseAndDownload).to_owned();
         banner(icon, told, None, Vec::new(), cx)
     });
+    let too_old = shown.is_allowed
+        && shown.is_reached
+        && !shown.is_too_old
+        && !shown.is_read_only
+        && !shown.takes_uploads;
+    let no_uploads = too_old.then(|| {
+        let host = host.clone();
+        let update = Button::new("update-host-service")
+            .plain(cx)
+            .small()
+            .label(words.asking(Text::UpdateHostServiceEllipsis, cx))
+            .on_click(move |_, _, cx| app::show_host_service(host.clone(), cx));
+        let told = words.about(Text::UpdateToUploadFiles, &shown.host_name);
+        banner(
+            Icon::new(MoreIcons::Upload).text_color(quiet),
+            told,
+            None,
+            vec![update],
+            cx,
+        )
+    });
     let outside = shown.outside.as_ref().map(|path| {
         let (to_see, to_leave) = (host.clone(), host.clone());
         let see = Button::new("see-how-to-add")
@@ -931,7 +952,7 @@ fn banners(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
         let leave = Button::new("dismiss-outside")
             .plain(cx)
             .small()
-            .label(words.get(Text::Ok))
+            .label(words.get(Text::GotIt))
             .on_click(move |_, _, cx| act(&to_leave, FilesAct::DismissOutside, cx));
         banner(
             Icon::new(MoreIcons::Lock).text_color(caution),
@@ -950,7 +971,7 @@ fn banners(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
         let leave = Button::new("dismiss-gone")
             .plain(cx)
             .small()
-            .label(words.get(Text::Ok))
+            .label(words.get(Text::GotIt))
             .on_click(move |_, _, cx| act(&host, FilesAct::DismissTransfer(id), cx));
         banner(
             Icon::new(IconName::TriangleAlert).text_color(caution),
@@ -986,7 +1007,7 @@ fn banners(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
             cx,
         )
     });
-    [read_only, outside, gone, offline, trouble]
+    [read_only, no_uploads, outside, gone, offline, trouble]
         .into_iter()
         .flatten()
         .collect()

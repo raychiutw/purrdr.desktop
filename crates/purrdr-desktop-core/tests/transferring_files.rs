@@ -204,10 +204,6 @@ fn closing_the_window_asks_about_what_is_under_way() {
     download(&mut running, &["a.txt"]);
     running.apply(Action::CloseFiles(host.clone()));
     assert!(running.window().question == Some(FilesQuestion::LeaveTransfers(1)));
-    running.apply(Action::StayInFiles(host.clone()));
-    assert!(running.window().question.is_none());
-
-    running.apply(Action::CloseFiles(host.clone()));
     running.on_files(FilesAct::Answer(true));
     assert!(running.state().files_window(&host).is_none());
     assert_eq!(running.state().transfers_under_way, 1);
@@ -268,4 +264,14 @@ fn a_read_only_pairing_can_only_download() {
     assert_eq!(running.files().names_in(LEDGER), ["a.txt"]);
     download(&mut running, &["a.txt"]);
     assert_eq!(downloaded(&running, "a.txt").as_deref(), Some("a.txt"));
+}
+
+#[test]
+fn an_older_host_that_takes_no_uploads_says_so() {
+    let running = Running::with_files(&["a.txt"]);
+    running.files().lacks("file_uploads");
+    let mut running = running.reopen();
+    running.on_files(FilesAct::Go(LEDGER.into()));
+    assert!(!running.window().takes_uploads);
+    assert!(!running.window().can_upload());
 }

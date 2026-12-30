@@ -3,7 +3,6 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use purrdr_relay_client::TEXT_LIMIT;
 use uuid::Uuid;
 
 use crate::HostId;
@@ -176,45 +175,22 @@ pub struct FileToOpen {
 }
 
 impl FileKind {
-    pub fn of(name: &str, size: Option<u64>) -> Self {
+    pub fn of(name: &str) -> Self {
         let extension = match name.rsplit_once('.') {
             Some((stem, extension)) if !stem.is_empty() => extension.to_lowercase(),
             _ => String::new(),
         };
         let extension = extension.as_str();
-        let is_small = size.is_none_or(|size| size <= TEXT_LIMIT);
         if PROGRAMS.contains(&extension) {
             Self::Program
         } else if PAGES.contains(&extension) {
             Self::Page
         } else if extension.is_empty() || TEXTS.contains(&extension) || extension == "yml" {
-            if is_small || is_script(extension) {
-                Self::Text
-            } else {
-                Self::Other
-            }
+            Self::Text
         } else {
             Self::Other
         }
     }
-}
-
-fn is_script(extension: &str) -> bool {
-    matches!(
-        extension,
-        "" | "bash"
-            | "fish"
-            | "js"
-            | "mjs"
-            | "pl"
-            | "ps1"
-            | "psm1"
-            | "py"
-            | "rb"
-            | "sh"
-            | "vbs"
-            | "wsf"
-    )
 }
 
 pub(crate) struct TemporaryFiles {
@@ -315,19 +291,19 @@ mod tests {
 
     #[test]
     fn what_a_file_opens_with_follows_its_name() {
-        for (name, size, kind) in [
-            ("setup.EXE", 1, FileKind::Program),
-            ("Notes.app", 1, FileKind::Program),
-            ("index.html", 1, FileKind::Page),
-            ("logo.svg", 1, FileKind::Page),
-            ("README.md", 1, FileKind::Text),
-            (".env", 1, FileKind::Text),
-            ("Makefile", 1, FileKind::Text),
-            ("deploy.sh", 2 << 20, FileKind::Text),
-            ("export.csv", 2 << 20, FileKind::Other),
-            ("photo.png", 1, FileKind::Other),
+        for (name, kind) in [
+            ("setup.EXE", FileKind::Program),
+            ("Notes.app", FileKind::Program),
+            ("index.html", FileKind::Page),
+            ("logo.svg", FileKind::Page),
+            ("README.md", FileKind::Text),
+            (".env", FileKind::Text),
+            ("Makefile", FileKind::Text),
+            ("deploy.sh", FileKind::Text),
+            ("export.csv", FileKind::Text),
+            ("photo.png", FileKind::Other),
         ] {
-            assert_eq!(FileKind::of(name, Some(size)), kind, "{name}");
+            assert_eq!(FileKind::of(name), kind, "{name}");
         }
     }
 }

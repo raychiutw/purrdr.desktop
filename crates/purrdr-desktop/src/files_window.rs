@@ -9,7 +9,7 @@ use gpui_kit::{
     App, ClipboardItem, Context, Entity, ExternalPaths, FocusHandle, Focusable as _, KeyDownEvent,
     PathPromptOptions, ScrollStrategy, Subscription, Task, UniformListScrollHandle, Window,
 };
-use purrdr_desktop_core::{Desktop, FileSelect, FilesAct, FilesWindow, HostId, Step, Text, Typed};
+use purrdr_desktop_core::{Desktop, FileSelect, FilesAct, FilesWindow, HostId, Text, Typed};
 
 use crate::files_parts::act;
 use crate::files_questions::FilesQuestions;
@@ -406,10 +406,6 @@ impl FilesWindowView {
             cx.stop_propagation();
         }
     }
-
-    pub fn clear_search(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.act(FilesAct::Search(Typed::new("")), cx);
-    }
 }
 
 pub fn choose_where_to_save(host: HostId, paths: Vec<String>, cx: &mut App) {
@@ -428,10 +424,6 @@ pub fn choose_where_to_save(host: HostId, paths: Vec<String>, cx: &mut App) {
         }
     })
     .detach();
-}
-
-pub fn step(is_down: bool) -> Step {
-    if is_down { Step::Next } else { Step::Previous }
 }
 
 impl gpui_kit::Focusable for FilesWindowView {

@@ -191,7 +191,6 @@ pub enum Action {
     OpenFiles(HostId),
     ShowInFiles(HostId, String),
     CloseFiles(HostId),
-    StayInFiles(HostId),
     PlaceFiles(HostId, WindowPlacement),
     AllowFiles(HostId, bool),
     OnFiles(HostId, FilesAct),
@@ -1473,11 +1472,13 @@ impl Desktop {
             Action::OpenFiles(host) => self.open_files(&host, None),
             Action::ShowInFiles(host, path) => self.open_files(&host, Some(path)),
             Action::CloseFiles(host) => self.files.close(&host),
-            Action::StayInFiles(host) => self.files.stay(&host),
             Action::PlaceFiles(host, placement) => self.files.place_window(&host, placement),
             Action::AllowFiles(host, is_allowed) => {
                 if self.hosts.has(&host) {
                     self.files.allow(&host, is_allowed);
+                    if !is_allowed {
+                        self.editors.forget(&host);
+                    }
                 }
             }
             Action::OnFiles(host, act) => {
@@ -1486,7 +1487,9 @@ impl Desktop {
                     self.files.act(&host, act, &self.hosts, language);
                 }
             }
-            Action::OnEditor(editor, act) => self.editors.act(editor, act, &self.hosts),
+            Action::OnEditor(editor, act) => {
+                self.editors.act(editor, act, &self.hosts, &self.files)
+            }
             Action::OnShell(host, act) => {
                 if let ShellAct::OpenAnotherIn(shell) = &act
                     && let Some(terminal) = self.shell_terminals.get_mut(shell)

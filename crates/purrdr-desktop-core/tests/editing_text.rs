@@ -83,15 +83,52 @@ fn a_file_that_is_not_text_is_not_edited() {
 }
 
 #[test]
-fn a_large_text_is_handed_to_another_program() {
+fn a_large_text_can_only_be_downloaded() {
     let mut running = Running::with_files(&["large.log"]);
     running
         .files()
         .has_file(&there("large.log"), "a".repeat((1 << 20) + 1));
     running.on_files(FilesAct::Reload);
     running.on_files(FilesAct::Open(there("large.log")));
-    assert!(running.state().editors.is_empty());
-    assert_eq!(running.desktop.take_files_to_open().len(), 1);
+    let shown = editor(&running);
+    assert!(!shown.is_read);
+    assert!(matches!(
+        shown.trouble,
+        Some(FileTrouble::TextTooLarge | FileTrouble::TooLarge)
+    ));
+    assert!(running.desktop.take_files_to_open().is_empty());
+}
+
+#[test]
+fn reloading_never_loses_what_was_typed_meanwhile() {
+    let mut running = editing("mine\n");
+    running.computer.host.holds("files.text.read");
+    act(&mut running, EditorAct::Reload);
+    write(&mut running, "typed\n");
+    running.files().has_file(&there("notes.md"), "theirs\n");
+    running.computer.host.answers_again("files.text.read");
+    running.settle();
+    let shown = editor(&running);
+    assert!(shown.is_changed);
+    assert_eq!(shown.question, Some(EditorQuestion::DiscardToReload));
+    act(&mut running, EditorAct::Answer(EditorAnswer::Cancel));
+    act(&mut running, EditorAct::Close);
+    act(&mut running, EditorAct::Answer(EditorAnswer::Cancel));
+    assert!(editor(&running).is_changed);
+}
+
+#[test]
+fn nothing_is_saved_after_file_management_is_turned_off() {
+    let mut running = editing("mine\n");
+    let host = running.host_id();
+    write(&mut running, "more\n");
+    running.apply(Action::AllowFiles(host.clone(), false));
+    act(&mut running, EditorAct::Save);
+    assert_eq!(on_host(&running), "mine\n");
+    assert_eq!(editor(&running).not_saved, Some(FileTrouble::TurnedOff));
+    running.apply(Action::AllowFiles(host, true));
+    act(&mut running, EditorAct::Save);
+    assert_eq!(on_host(&running), "more\n");
 }
 
 #[test]

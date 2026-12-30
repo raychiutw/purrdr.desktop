@@ -274,23 +274,32 @@ fn partial_trouble_names_each_one_and_why() {
 }
 
 #[test]
-fn an_older_host_only_keeps_both() {
-    let running = Running::with_files(&["a.txt", "to/a.txt"]);
+fn an_older_host_tells_that_the_name_is_taken() {
+    let running = Running::with_files(&["a.txt", "b.txt", "to/a.txt"]);
     running.files().cannot_choose_same_names();
     let mut running = running.reopen();
     running.on_files(FilesAct::Go(LEDGER.into()));
-    running.select_file("a.txt");
+    running.select_files(&["a.txt", "b.txt"]);
     place(&mut running, false, &there("to"));
-    let question = running.same_name();
-    assert!(question.needs_update && !question.can_replace && !question.can_skip);
-    choose(&mut running, SameName::Replace, false);
-    assert_eq!(running.files().names_in(&there("to")), ["a.txt"]);
-    choose(&mut running, SameName::KeepBoth, false);
     assert!(running.window().question.is_none());
-    assert_eq!(
-        running.files().names_in(&there("to")),
-        ["a (1).txt", "a.txt"]
-    );
+    assert_eq!(not_done(running.window()), [("a.txt", FileTrouble::Exists)]);
+    assert_eq!(running.files().names_in(LEDGER), ["a.txt", "to"]);
+    assert_eq!(running.files().names_in(&there("to")), ["a.txt", "b.txt"]);
+}
+
+#[test]
+fn replacing_the_rest_still_asks_before_replacing_a_folder() {
+    let mut running = Running::with_files(&["a", "b/new", "c", "to/a", "to/b/old", "to/c"]);
+    running.select_files(&["a", "b", "c"]);
+    place(&mut running, false, &there("to"));
+    assert_eq!(running.same_name().name, "a");
+    choose(&mut running, SameName::Replace, true);
+    let question = running.same_name();
+    assert_eq!((question.name.as_str(), question.is_folder), ("b", true));
+    assert_eq!(question.others, 0);
+    assert_eq!(running.files().names_in(&there("to/b")), ["old"]);
+    choose(&mut running, SameName::Replace, false);
+    assert_eq!(running.files().names_in(&there("to/b")), ["new"]);
 }
 
 #[test]
