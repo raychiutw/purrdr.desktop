@@ -586,8 +586,40 @@ impl Background {
     }
 
     pub fn shown(&self, chat: &ChatKey, blocked: Option<Blocked>) -> BackgroundWork {
-        let _ = (chat, blocked);
-        BackgroundWork::default()
+        let Some(seen) = self.seen.get(chat) else {
+            return BackgroundWork::default();
+        };
+        let mut agents = seen.running();
+        let has_stopped = |agent: &BackgroundAgent| {
+            let mut stopped = seen.stopped.iter();
+            stopped.any(|ended| {
+                ended.call.is_some() && ended.call == agent.call
+                    || ended.task.is_some() && ended.task == agent.task
+            })
+        };
+        agents.retain(|agent| !has_stopped(agent));
+        let can_stop_one = seen.stops_one();
+        let told = seen.stop.as_ref().and_then(|stop| stop.told);
+        let could_not = matches!(
+            told,
+            Some(AgentStopTold::Unsupported | AgentStopTold::CannotTellApart)
+        );
+        let has_unknown = agents.iter().any(|agent| agent.task.is_none());
+        let cannot_alone = !can_stop_one || could_not || has_unknown;
+        let can_stop_all = !agents.is_empty() && cannot_alone && seen.reach != Reach::Nothing;
+        agents.splice(0..0, seen.stopped.iter().cloned());
+        BackgroundWork {
+            agents,
+            can_stop_one,
+            can_stop_all,
+            blocked,
+            stop: seen.stop.as_ref().map(|stop| AgentStop {
+                task: stop.task.clone(),
+                name: stop.name.clone(),
+                told: stop.told,
+            }),
+            host_is_too_old: seen.reach == Reach::Nothing,
+        }
     }
 }
 
@@ -623,7 +655,10 @@ impl WorkClock {
             }
         };
         self.0.insert(chat.clone(), began);
-        None
+        match began {
+            Began::At(at) => Some(at),
+            Began::Idle | Began::Before => None,
+        }
     }
 
     pub fn keep(&mut self, chats: &[ChatKey]) {
