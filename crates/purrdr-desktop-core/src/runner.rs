@@ -2,7 +2,9 @@ use std::mem;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use purrdr_relay_client::{Chat, Connection, Delivery, NewTab, OutgoingMessage, StopReport};
+use purrdr_relay_client::{
+    Chat, Connection, Delivery, ForceStopOutcome, NewTab, OutgoingMessage, StopReport,
+};
 use tokio::sync::{mpsc, watch};
 use tokio::time::{sleep, timeout};
 
@@ -30,6 +32,7 @@ const LONGEST_CHECK: Duration = Duration::from_secs(30);
 const DAY: Duration = Duration::from_hours(24);
 const BETWEEN_LOOKS: Duration = Duration::from_mins(1);
 const UNNOTICED: Duration = Duration::from_secs(1);
+const STOPS_WITHIN: Duration = Duration::from_secs(10);
 const LONGEST_MESSAGE_WAIT: Duration = Duration::from_secs(3);
 
 #[must_use]
@@ -50,6 +53,7 @@ pub(crate) enum Work {
     WaitForNewChat(u64, Duration),
     LookAgain(Duration),
     ReloadTakesLong(Reloads, u64),
+    WaitToStop(ChatKey, u64),
 }
 
 pub(crate) struct HostErrand {
@@ -62,6 +66,7 @@ pub(crate) struct HostErrand {
 pub(crate) enum Errand {
     Send(ChatKey, OutgoingId, OutgoingMessage),
     Stop(ChatKey, Chat),
+    ForceQuit(ChatKey, Chat),
     Answer(ToAnswer),
     LookForNewChat(ToLook),
     ListFolders(ToList),
@@ -78,6 +83,7 @@ pub(crate) enum Errand {
 pub(crate) enum Done {
     Sent(ChatKey, OutgoingId, Result<Delivery, Cause>),
     Stopped(ChatKey, Result<StopReport, Cause>),
+    Forced(ChatKey, Result<ForceStopOutcome, Cause>),
     Answered(Answered),
     LookedForNewChat(Looked),
     FoldersListed(Listed),
@@ -196,6 +202,10 @@ impl Runner {
                 sleep(after).await;
                 reporter.report(Event::LookAgain);
             }),
+            Work::WaitToStop(chat, wait) => self.spawn(async move {
+                sleep(STOPS_WITHIN).await;
+                reporter.report(Event::WaitedToStop(chat, wait));
+            }),
             Work::ReloadTakesLong(what, number) => self.spawn(async move {
                 sleep(UNNOTICED).await;
                 reporter.report(Event::ReloadTakesLong(what, number));
@@ -247,6 +257,10 @@ impl Errand {
             Self::Stop(chat, known) => {
                 let result = connection.stop(&known).await.map_err(Cause::from);
                 Done::Stopped(chat, result)
+            }
+            Self::ForceQuit(chat, known) => {
+                let result = connection.force_stop(&known).await.map_err(Cause::from);
+                Done::Forced(chat, result)
             }
             Self::Answer(answer) => Done::Answered(answer.send(&connection).await),
             Self::LookForNewChat(look) => Done::LookedForNewChat(look.run(&connection).await),

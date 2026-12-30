@@ -43,6 +43,7 @@ pub(crate) struct Abilities {
     reads_screens: bool,
     pub changes_tabs: bool,
     pub changes_workspaces: bool,
+    pub force_quits: bool,
 }
 
 impl Abilities {
@@ -56,6 +57,7 @@ impl Abilities {
                 && connection.supports(Capability::Workspaces),
             changes_workspaces: connection.supports(Capability::ChangeWorkspaces)
                 && connection.supports(Capability::Workspaces),
+            force_quits: connection.supports(Capability::ForceStop),
         }
     }
 }

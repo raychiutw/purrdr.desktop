@@ -223,7 +223,6 @@ fn stopping_says_how_it_went() {
         ("nothing_running", None, None, StopTold::NothingRunning),
         ("background_only", Some(2), None, StopTold::OnlyBackground),
         ("blocked", None, None, StopTold::NeedsAnswer),
-        ("not_stopped", None, None, StopTold::NotStopped),
     ] {
         let mut running = talking();
         works(&mut running, "working");

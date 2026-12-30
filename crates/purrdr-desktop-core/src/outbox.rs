@@ -2,9 +2,13 @@ use std::fmt;
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use purrdr_relay_client::{ConversationId, Delivery, OutgoingMessage, StopOutcome, StopReport};
+use purrdr_relay_client::{
+    self as relay, ConversationId, Delivery, ForceStopOutcome, OutgoingMessage, StopOutcome,
+    StopReport,
+};
 
 use crate::cause::{Cause, Refusal};
+use crate::force_quit::{ForceQuit, Forcing, Now};
 use crate::message::Prepared;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,6 +162,7 @@ pub struct Composer {
     pub outgoing: Vec<Outgoing>,
     pub blocked: Option<Blocked>,
     pub stopping: Stopping,
+    pub force_quit: Option<ForceQuit>,
 }
 
 impl fmt::Debug for Composer {
@@ -167,6 +172,7 @@ impl fmt::Debug for Composer {
             .field("outgoing", &self.outgoing)
             .field("blocked", &self.blocked)
             .field("stopping", &self.stopping)
+            .field("force_quit", &self.force_quit)
             .finish_non_exhaustive()
     }
 }
@@ -199,6 +205,9 @@ pub(crate) struct Outbox {
     is_open: bool,
     is_working: bool,
     stopping: Stopping,
+    aimed_at: Option<relay::Chat>,
+    forcing: Forcing,
+    last_wait: u64,
     last_id: u64,
 }
 
@@ -272,22 +281,77 @@ impl Outbox {
     }
 
     pub fn may_stop(&self) -> bool {
-        self.stopping != Stopping::Asking
+        self.stopping != Stopping::Asking && !self.forcing.is_under_way()
     }
 
-    pub fn stops(&mut self, is_working: bool) {
-        self.is_working = is_working;
+    pub fn stops(&mut self, chat: relay::Chat) {
+        self.is_working = chat.status == relay::ChatStatus::Working;
         self.stopping = Stopping::Asking;
+        self.forcing.forget();
+        self.aimed_at = Some(chat);
     }
 
-    pub fn stopped(&mut self, result: Result<StopReport, Cause>) {
+    pub fn stopped(&mut self, result: Result<StopReport, Cause>) -> Option<u64> {
+        if matches!(&result, Ok(report) if report.outcome == StopOutcome::NotStopped) {
+            self.did_not_stop();
+            return None;
+        }
         self.stopping = Stopping::Told(result.into());
+        (self.stopping == Stopping::Told(StopTold::Requested)).then(|| self.wait())
+    }
+
+    fn did_not_stop(&mut self) {
+        self.stopping = Stopping::Ready;
+        if let Some(chat) = self.aimed_at.take() {
+            self.forcing.offer(chat);
+        }
+    }
+
+    fn wait(&mut self) -> u64 {
+        self.last_wait += 1;
+        self.last_wait
+    }
+
+    pub fn waited(&mut self, wait: u64, is_connected: bool) {
+        if wait != self.last_wait {
+            return;
+        }
+        if is_connected && self.is_working && self.stopping == Stopping::Told(StopTold::Requested) {
+            self.did_not_stop();
+        }
+        self.forcing.waited(wait, is_connected);
     }
 
     pub fn works(&mut self, is_working: bool) {
         let was_working = std::mem::replace(&mut self.is_working, is_working);
-        if is_working && !was_working && self.stopping != Stopping::Asking {
-            self.stopping = Stopping::Ready;
+        if is_working && !was_working {
+            self.forcing.works_again();
+            if self.stopping != Stopping::Asking {
+                self.stopping = Stopping::Ready;
+            }
+        }
+    }
+
+    pub fn force_quit(&mut self, now: &relay::Chat) -> Option<relay::Chat> {
+        self.forcing.ask(now)
+    }
+
+    pub fn forced(&mut self, result: Result<ForceStopOutcome, Cause>) -> Option<u64> {
+        let wait = self.wait();
+        self.forcing.answered(result, wait).then_some(wait)
+    }
+
+    pub fn dismiss_force_quit(&mut self) {
+        self.forcing.dismiss();
+    }
+
+    pub fn has_quit(&self) -> bool {
+        self.forcing.has_quit()
+    }
+
+    pub fn follow(&mut self, now: &Now<'_>) {
+        if self.forcing.follow(now) {
+            self.stopping = Stopping::Told(StopTold::Stopped { still_running: 0 });
         }
     }
 
@@ -365,8 +429,9 @@ impl Outbox {
         }
         self.give_up_waiting(NotSent::Offline);
         if self.stopping == Stopping::Asking {
-            self.stopped(Err(Cause::OutcomeUnknown));
+            self.stopping = Stopping::Told(StopTold::Unknown);
         }
+        self.forcing.give_up();
     }
 
     pub fn open(&mut self) {
@@ -428,13 +493,19 @@ impl Outbox {
             .retain(|entry| !entry.is_written || entry.shown.status != OutgoingStatus::Delivered);
     }
 
-    pub fn composer(&self, blocked: Option<Blocked>) -> Composer {
+    pub fn composer(
+        &self,
+        blocked: Option<Blocked>,
+        cannot_force: Option<Blocked>,
+        tab_is_open: bool,
+    ) -> Composer {
         let shown = self.entries.iter().filter(|entry| !entry.was_left);
         Composer {
             draft: self.draft.clone(),
             outgoing: shown.map(|entry| entry.shown.clone()).collect(),
             blocked,
             stopping: self.stopping,
+            force_quit: self.forcing.shown(cannot_force, tab_is_open),
         }
     }
 }

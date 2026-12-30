@@ -407,3 +407,124 @@ fn pasting_takes_only_the_words(cx: &mut TestAppContext) {
     screen.press(PASTE);
     assert_eq!(draft(&mut screen), "one\ntwo");
 }
+
+fn keeps_working(cx: &mut TestAppContext) -> (Screen<'_>, FakeHost) {
+    let (mut screen, host) = talking(cx);
+    host.shows(chats("working"));
+    screen.settle();
+    host.agent().stops_with("not_stopped", None, None);
+    click(&mut screen, "Stop");
+    let offered = "Claude Code Didn't Stop. Stop was sent, but the agent didn't stop.";
+    assert!(shows(&mut screen, offered));
+    (screen, host)
+}
+
+#[gpui_kit::test]
+fn an_agent_that_did_not_stop_is_force_quit_after_asking(cx: &mut TestAppContext) {
+    let (mut screen, host) = keeps_working(cx);
+    let main = screen.main;
+    screen.find(main, "force-quit-agent");
+    click(&mut screen, "Force Quit…");
+    let asked = screen.panels.question();
+    if let Some(asked) = &asked {
+        assert!(asked.is_destructive);
+        assert_eq!(asked.yes, "Force Quit");
+    }
+    assert!(screen.is_asked(main, "Force Quit Claude Code?"));
+    let told = "The agent's process may end right away, and work in progress won't be saved. Chat history stays on the host.";
+    assert!(screen.is_asked(main, told));
+    screen.answer(main, false);
+    assert!(host.agent().keys().is_empty());
+    click(&mut screen, "Force Quit…");
+    screen.answer(main, true);
+    screen.settle();
+    assert_eq!(host.agent().keys(), ["ctrl+c"]);
+    assert!(shows(&mut screen, "Force quitting Claude Code…"));
+    assert_eq!(screen.look_up("Stop").disabled(), Some(true));
+
+    host.loses_the_agent_in("t1");
+    screen.settle();
+    let quit = "Claude Code Has Quit. The tab is still open. You can start again in the terminal.";
+    assert!(shows(&mut screen, quit));
+    click(&mut screen, "Open Terminal");
+    screen.settle();
+    assert!(!shows(&mut screen, quit));
+    assert!(screen.has(main, "terminal"));
+}
+
+#[gpui_kit::test]
+fn the_offer_to_force_quit_can_be_closed_with_the_keyboard(cx: &mut TestAppContext) {
+    let (mut screen, _host) = keeps_working(cx);
+    let main = screen.main;
+    let focus = |screen: &mut Screen, id: &'static str| {
+        for _ in 0..12 {
+            if screen.find(main, id).focused() == Some(true) {
+                return;
+            }
+            screen.press("shift-tab");
+        }
+        panic!("鍵盤到不了 {id}");
+    };
+    focus(&mut screen, "force-quit-agent");
+    focus(&mut screen, "dismiss-force-quit");
+    screen.press("space");
+    screen.settle();
+    assert!(!screen.has(main, "force-quit"));
+}
+
+fn told_after(
+    cx: &mut TestAppContext,
+    happens: impl FnOnce(&FakeHost),
+    confirms: bool,
+    told: &str,
+) {
+    let (mut screen, host) = keeps_working(cx);
+    let main = screen.main;
+    if confirms {
+        click(&mut screen, "Force Quit…");
+        happens(&host);
+        screen.answer(main, true);
+    } else {
+        host.goes_offline();
+        screen.settle();
+        happens(&host);
+        host.comes_back();
+        screen.computer.finish_retries();
+    }
+    screen.settle();
+    assert!(shows(&mut screen, told), "{told}");
+    assert!(!screen.has(main, "force-quit-agent"), "{told}");
+}
+
+#[gpui_kit::test]
+fn force_quitting_is_not_sent_to_an_agent_that_waits_for_me(cx: &mut TestAppContext) {
+    let told = "Force Quit Wasn't Sent. Claude Code has stopped and is waiting for your answer.";
+    told_after(cx, |host| host.shows(chats("blocked")), true, told);
+}
+
+#[gpui_kit::test]
+fn an_unknown_result_says_so(cx: &mut TestAppContext) {
+    let told = "Couldn't Confirm It Quit. The host didn't reply, so Purrdr can't tell whether this finished. Purrdr won't send it again. The real status shows after it reconnects.";
+    let unsure = |host: &FakeHost| host.refuses("pane.send_keys", "request_interrupted");
+    told_after(cx, unsure, true, told);
+}
+
+#[gpui_kit::test]
+fn an_agent_that_is_still_running_is_left_to_the_terminal(cx: &mut TestAppContext) {
+    let told = "Couldn't Force Quit. Claude Code is still running. Use the terminal instead.";
+    let refused = |host: &FakeHost| host.refuses("pane.send_keys", "herdr_error");
+    told_after(cx, refused, true, told);
+}
+
+#[gpui_kit::test]
+fn a_computer_that_can_only_watch_can_not_force_quit(cx: &mut TestAppContext) {
+    let told =
+        "Claude Code Didn't Stop. This computer can only watch Studio Mac, so it can't force quit.";
+    told_after(cx, |host| host.terminal().is_read_only(), false, told);
+}
+
+#[gpui_kit::test]
+fn a_host_that_is_too_old_leads_to_its_page(cx: &mut TestAppContext) {
+    let told = "Claude Code Didn't Stop. Update the host service to force quit from here.";
+    told_after(cx, |host| host.is_version("0.6.9"), false, told);
+}

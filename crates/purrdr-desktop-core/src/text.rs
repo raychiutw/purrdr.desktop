@@ -3247,6 +3247,94 @@ texts! {
         en: "Choose a chat on the left.",
         zh_hant: "從左側選一個聊天。",
     }
+    AgentDidNotStop {
+        en: "{name} Didn't Stop",
+        zh_hant: "{name} 沒有停下來",
+    }
+    StopWasSent {
+        en: "Stop was sent, but the agent didn't stop.",
+        zh_hant: "已送出停止，但 Agent 沒有停下來。",
+    }
+    ForceQuitEllipsis {
+        en: "Force Quit…",
+        zh_hant: "強制結束…",
+    }
+    ForceQuit {
+        en: "Force Quit",
+        zh_hant: "強制結束",
+    }
+    ForceQuitAgent {
+        en: "Force Quit {name}?",
+        zh_hant: "要強制結束 {name} 嗎？",
+    }
+    ForceQuitAgentTold {
+        en: "The agent's process may end right away, and work in progress won't be saved. Chat history stays on the host.",
+        zh_hant: "Agent 的程序可能會直接結束，正在做的工作不會存下來。對話紀錄會留在主機上。",
+    }
+    ForceQuitting {
+        en: "Force quitting {name}…",
+        zh_hant: "正在強制結束 {name}…",
+    }
+    AgentHasQuit {
+        en: "{name} Has Quit",
+        zh_hant: "{name} 已經結束",
+    }
+    StartAgainInTerminal {
+        en: "The tab is still open. You can start again in the terminal.",
+        zh_hant: "Tab 還在，可以在終端機重新開始。",
+    }
+    ItsTabClosedToo {
+        en: "Its tab closed too.",
+        zh_hant: "它的 Tab 也關閉了。",
+    }
+    CouldNotForceQuit {
+        en: "Couldn't Force Quit",
+        zh_hant: "沒有強制結束",
+    }
+    StillRunningUseTerminal {
+        en: "{name} is still running. Use the terminal instead.",
+        zh_hant: "{name} 還在執行。請在終端機處理。",
+    }
+    MayHaveQuit {
+        en: "Couldn't Confirm It Quit",
+        zh_hant: "無法確認是否已經結束",
+    }
+    MayHaveQuitTold {
+        en: "The host didn't reply, so Purrdr can't tell whether this finished. Purrdr won't send it again. The real status shows after it reconnects.",
+        zh_hant: "沒有收到主機的回覆，不確定有沒有完成。Purrdr 不會再送一次。重新連上後會顯示實際的狀態。",
+    }
+    ForceQuitNotSent {
+        en: "Force Quit Wasn't Sent",
+        zh_hant: "沒有強制結束",
+    }
+    StoppedForYourAnswer {
+        en: "{name} has stopped and is waiting for your answer.",
+        zh_hant: "{name} 已經停下來，正在等你回答。",
+    }
+    HadAlreadyStopped {
+        en: "{name} has already stopped.",
+        zh_hant: "{name} 已經停下來了。",
+    }
+    AnotherConversationNow {
+        en: "This chat now has a different conversation.",
+        zh_hant: "這個聊天已經換成別的對話。",
+    }
+    CannotForceQuitReadOnly {
+        en: "This computer can only watch {host}, so it can't force quit.",
+        zh_hant: "這台電腦在 {host} 只能看，不能強制結束。",
+    }
+    UpdateToForceQuit {
+        en: "Update the host service to force quit from here.",
+        zh_hant: "更新主機服務後，才能從這裡強制結束。",
+    }
+    UpdateHostService {
+        en: "Update Host Service…",
+        zh_hant: "更新主機服務…",
+    }
+    CloseNotice {
+        en: "Close",
+        zh_hant: "關閉",
+    }
     NewWorktreeEllipsis {
         en: "New Worktree…",
         zh_hant: "新增 Worktree…",

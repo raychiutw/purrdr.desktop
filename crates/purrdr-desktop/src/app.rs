@@ -840,6 +840,18 @@ fn ask_in(viewer: &Viewer, cx: &mut App) {
     }
 }
 
+pub fn open_terminal_tab(viewer: &Viewer, tab: ChatKey, cx: &mut App) {
+    apply_later(Action::OpenTerminalTab(tab), cx);
+    move_to_main_from(viewer, cx);
+}
+
+pub fn show_host_page(host: HostId, cx: &mut App) {
+    cx.defer(|cx| {
+        apply(Action::ShowHostPage(host), cx);
+        open_settings(cx);
+    });
+}
+
 fn move_to_main_from(viewer: &Viewer, cx: &mut App) {
     if *viewer != Viewer::Main {
         cx.defer(reopen);
@@ -1206,8 +1218,7 @@ pub fn leave_guide(action: Action, cx: &mut App) {
         };
         apply(action, cx);
         if let Some(host) = host {
-            apply(Action::ShowHostPage(host), cx);
-            open_settings(cx);
+            show_host_page(host, cx);
         }
     });
 }

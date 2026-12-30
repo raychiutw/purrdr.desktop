@@ -110,6 +110,31 @@ impl FakeHost {
         self.adds_beside(tab, Some((agent, status)));
     }
 
+    pub fn loses_the_agent_in(&self, tab: &str) {
+        let mut records = self.records();
+        let gone = records.chats.iter().position(|chat| chat.tab == tab);
+        let gone = records.chats.remove(gone.expect("Tab 裡的 Agent"));
+        records.built.tabs.push((gone.tab, gone.workspace));
+        drop(records);
+        self.tells_what_changed();
+    }
+
+    pub fn loses_the_tab(&self, tab: &str) {
+        let mut records = self.records();
+        records.built.tabs.retain(|(kept, _)| kept != tab);
+        drop(records);
+        self.tells_what_changed();
+    }
+
+    pub fn starts_another_conversation(&self, tab: &str) {
+        let mut records = self.records();
+        let mut chats = records.chats.iter_mut();
+        let chat = chats.find(|chat| chat.tab == tab).expect("聊天");
+        chat.conversation.push_str("-again");
+        drop(records);
+        self.tells_what_changed();
+    }
+
     pub fn arranges(&self, tab: &str, panes: &[(&str, [u32; 4])]) {
         let panes = panes.iter().map(|(pane, area)| ((*pane).to_owned(), *area));
         let arranged = &mut self.records().built.arranged;

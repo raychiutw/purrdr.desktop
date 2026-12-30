@@ -657,6 +657,10 @@ impl Hosts {
         self.access(key, false)
     }
 
+    pub fn cannot_force(&self, id: &HostId) -> Option<Blocked> {
+        self.host(id)?.blocked(|abilities| abilities.force_quits)
+    }
+
     pub fn may_change(&self, id: &HostId) -> Result<Arc<Connection>, Blocked> {
         let watching = self.host(id).and_then(Kept::watching);
         let watching = watching.ok_or(Blocked::Offline)?;

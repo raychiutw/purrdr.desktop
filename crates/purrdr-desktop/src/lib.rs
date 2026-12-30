@@ -23,6 +23,7 @@ mod edit_connection;
 mod enter_address;
 mod fingerprint;
 mod folder_view;
+mod force_quit_view;
 mod host_icon;
 mod host_page;
 mod host_status;

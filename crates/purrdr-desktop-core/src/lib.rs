@@ -14,6 +14,7 @@ mod conversation;
 mod desktop;
 mod editing;
 mod folder_picker;
+mod force_quit;
 mod github;
 mod highlight;
 mod host_book;
@@ -76,6 +77,7 @@ pub use editing::{
     ConnectionDraft, ConnectionFields, EditingConnection, EditingStep, WhyNotChanged,
 };
 pub use folder_picker::{FolderChoice, FolderName, FolderPicker, FolderTrouble};
+pub use force_quit::{ForceQuit, NotForced};
 pub use github::{GitHub, GitHubAnswer, GitHubUnreachable};
 pub use host_icon::HostIcon;
 pub use hosts::{

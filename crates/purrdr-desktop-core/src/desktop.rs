@@ -20,6 +20,7 @@ use crate::connections::{
 };
 use crate::conversation::{Change, Conversation};
 use crate::editing::{Edited, Editing};
+use crate::force_quit::Now;
 use crate::host_book::{Heard, Hosts, Line, NotKept};
 use crate::hosts::host_name;
 use crate::new_chat::{Arrived, Leaving, NewChats};
@@ -160,6 +161,8 @@ pub enum Action {
     EditOutgoing(ChatKey, OutgoingId),
     DismissOutgoing(ChatKey, OutgoingId),
     Stop(ChatKey),
+    ForceQuit(ChatKey),
+    DismissForceQuit(ChatKey),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1271,6 +1274,12 @@ impl Desktop {
                 }
             }
             Action::Stop(chat) => self.stop(&chat),
+            Action::ForceQuit(chat) => self.force_quit(&chat),
+            Action::DismissForceQuit(chat) => {
+                if let Some(outbox) = self.outboxes.get_mut(&chat) {
+                    outbox.dismiss_force_quit();
+                }
+            }
             Action::Send(chat) => self.send(&chat, Outbox::send),
             Action::SendAgain(chat, id) => {
                 self.send(&chat, |outbox| outbox.send_again(id));
@@ -1437,6 +1446,12 @@ impl Desktop {
                     self.heard(&host, heard, was);
                 }
             }
+            Event::WaitedToStop(chat, wait) => {
+                let is_connected = self.hosts.is_connected(chat.host());
+                if let Some(outbox) = self.outboxes.get_mut(&chat) {
+                    outbox.waited(wait, is_connected);
+                }
+            }
             Event::ReloadTakesLong(what, number) => match what {
                 Reloads::Host(host) => self.hosts.reload_takes_long(&host, number),
                 Reloads::Conversation(viewer) => {
@@ -1476,9 +1491,14 @@ impl Desktop {
                 self.show_chats();
             }
             Done::Stopped(chat, result) => {
-                if let Some(outbox) = self.outboxes.get_mut(&chat) {
-                    outbox.stopped(result);
-                }
+                let outbox = self.outboxes.get_mut(&chat);
+                self.wait_to_stop(&chat, outbox.and_then(|outbox| outbox.stopped(result)));
+                self.follow_force_quit();
+            }
+            Done::Forced(chat, result) => {
+                let outbox = self.outboxes.get_mut(&chat);
+                self.wait_to_stop(&chat, outbox.and_then(|outbox| outbox.forced(result)));
+                self.follow_force_quit();
             }
             Done::Sent(chat, id, result) => {
                 let delivered = result.is_ok();
@@ -2529,7 +2549,13 @@ impl Desktop {
             }
             window.ended = if host.is_none() {
                 Some(WindowEnd::HostRemoved)
-            } else if self.hosts.is_closed(&window.chat) {
+            } else if self.hosts.is_closed(&window.chat)
+                && !(self.hosts.tab(&window.chat).is_some()
+                    && self
+                        .outboxes
+                        .get(&window.chat)
+                        .is_some_and(Outbox::has_quit))
+            {
                 Some(WindowEnd::TabClosed)
             } else {
                 None
@@ -2793,10 +2819,44 @@ impl Desktop {
         if !is_working || !outbox.may_stop() {
             return;
         }
-        outbox.stops(known.status == relay::ChatStatus::Working);
+        outbox.stops(known.clone());
         let errand = Errand::Stop(chat.clone(), known);
         self.runner
             .start(self.hosts.run(chat.host(), connection, errand));
+    }
+
+    fn force_quit(&mut self, chat: &ChatKey) {
+        if self.hosts.cannot_force(chat.host()).is_some() {
+            return;
+        }
+        let Ok(access) = self.hosts.may_act(chat) else {
+            return;
+        };
+        let connection = access.connection;
+        let outbox = self.outboxes.get_mut(chat);
+        if let Some(known) = outbox.and_then(|outbox| outbox.force_quit(access.chat)) {
+            let errand = Errand::ForceQuit(chat.clone(), known);
+            self.runner
+                .start(self.hosts.run(chat.host(), connection, errand));
+        }
+    }
+
+    fn wait_to_stop(&self, chat: &ChatKey, wait: Option<u64>) {
+        self.runner
+            .start(wait.map(|wait| Work::WaitToStop(chat.clone(), wait)));
+    }
+
+    fn follow_force_quit(&mut self) {
+        for (chat, outbox) in &mut self.outboxes {
+            let now = if !self.hosts.is_connected(chat.host()) {
+                Now::Unknown
+            } else if self.hosts.is_closed(chat) {
+                Now::Gone
+            } else {
+                self.hosts.chat(chat).map_or(Now::Unknown, Now::Here)
+            };
+            outbox.follow(&now);
+        }
     }
 
     fn show_composer(&mut self, viewer: &Viewer) {
@@ -2806,10 +2866,11 @@ impl Desktop {
             .and_then(|view| view.selected.as_ref());
         let composer = selected.map(|chat| {
             let blocked = self.hosts.may_act(chat).err();
-            match self.outboxes.get(chat) {
-                Some(outbox) => outbox.composer(blocked),
-                None => Outbox::default().composer(blocked),
-            }
+            let cannot_force = self.hosts.cannot_force(chat.host());
+            let tab_is_open = self.hosts.tab(chat).is_some();
+            let none = Outbox::default();
+            let outbox = self.outboxes.get(chat).unwrap_or(&none);
+            outbox.composer(blocked, cannot_force, tab_is_open)
         });
         if let Some(view) = self.state.view_mut(viewer) {
             view.composer = composer.unwrap_or_default();
@@ -2855,6 +2916,7 @@ impl Desktop {
                 );
             }
         }
+        self.follow_force_quit();
         for (viewer, shown) in viewers.iter().zip(shown) {
             self.keep_closed(viewer, shown);
             self.read_selected(viewer);

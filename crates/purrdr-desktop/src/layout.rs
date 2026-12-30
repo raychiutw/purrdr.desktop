@@ -19,6 +19,7 @@ pub const SWITCH: Size<Pixels> = size(px(48.), px(22.));
 pub const SWITCH_THUMB: Size<Pixels> = size(px(29.), px(18.));
 pub const SMALL_SWITCH: Size<Pixels> = size(px(34.), px(16.));
 pub const SMALL_SWITCH_THUMB: Size<Pixels> = size(px(21.), px(12.));
+pub const FORCE_QUIT_WORDS: Pixels = px(180.);
 pub const CHECK_BOX: Pixels = px(15.);
 pub const CHECK_BOX_RADIUS: Pixels = px(4.5);
 pub const CHECK_MARK: Pixels = px(11.);

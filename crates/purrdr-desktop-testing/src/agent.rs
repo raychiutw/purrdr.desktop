@@ -131,9 +131,7 @@ impl FakeAgent {
                 let keys = asked["keys"].as_array()?.iter();
                 let keys: Vec<_> = keys.filter_map(|key| Some(key.as_str()?.into())).collect();
                 records.keys.extend(keys);
-                return Some(vec![json!({
-                    "type": "pane.send_keys.result", "request_id": asked["request_id"],
-                })]);
+                json!({"type": "pane.send_keys.result"})
             }
             _ => return None,
         };

@@ -12,6 +12,7 @@ use purrdr_desktop_core::{
     Action, Blocked, ChatKey, ChatStatus, Desktop, StopTold, Stopping, Text, Token, Typed, Viewer,
 };
 
+use crate::force_quit_view::force_quit;
 use crate::keys::{KeepComposing, NewLine, NextField, PreviousField};
 use crate::parts::{Words, labelled};
 use crate::system::habits;
@@ -282,6 +283,7 @@ impl Render for Composer {
             .w_full()
             .gap(layout::GAP)
             .children(self.at_the_moment(&words, cx))
+            .children(force_quit(state, &self.viewer, &words, cx))
             .child(field)
             .children(blocked.map(|blocked| {
                 let text = words.get(why(blocked));
