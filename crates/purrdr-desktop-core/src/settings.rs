@@ -26,6 +26,7 @@ pub enum SettingsPage {
     Appearance,
     Hosts,
     Notifications,
+    Usage,
     About,
 }
 
@@ -93,6 +94,8 @@ pub(crate) struct Settings {
     pub sidebar_width: Option<f32>,
     pub sidebar_hidden: bool,
     pub settings_page: SettingsPage,
+    pub shows_usage_left: bool,
+    pub shows_account_email: bool,
     #[serde(rename = "notifications")]
     pub notifies: bool,
     pub notifies_silently: bool,
@@ -167,6 +170,8 @@ impl Settings {
             sidebar_width: values.take("sidebar_width"),
             sidebar_hidden: values.take("sidebar_hidden"),
             settings_page: values.take("settings_page"),
+            shows_usage_left: values.take("shows_usage_left"),
+            shows_account_email: values.take("shows_account_email"),
             notifies: values.take("notifications"),
             notifies_silently: values.take("notifies_silently"),
             notifies_with_message: values.take("notifies_with_message"),

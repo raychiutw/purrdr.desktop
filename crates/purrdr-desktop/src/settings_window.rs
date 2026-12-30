@@ -22,10 +22,11 @@ use crate::parts::{
 };
 use crate::system::habits;
 use crate::{app, hosts_page, layout, licenses, notifications_page, system_panels, theme};
+use crate::{app, hosts_page, layout, licenses, notifications_page, theme, usage_page};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-fn categories() -> [(SettingsPage, &'static str, Icon); 5] {
+fn categories() -> [(SettingsPage, &'static str, Icon); 6] {
     [
         (
             SettingsPage::General,
@@ -38,14 +39,19 @@ fn categories() -> [(SettingsPage, &'static str, Icon); 5] {
             MoreIcons::Contrast.into(),
         ),
         (
+            SettingsPage::Notifications,
+            "category-notifications",
+            IconName::Bell.into(),
+        ),
+        (
             SettingsPage::Hosts,
             "category-hosts",
             MoreIcons::Monitor.into(),
         ),
         (
-            SettingsPage::Notifications,
-            "category-notifications",
-            IconName::Bell.into(),
+            SettingsPage::Usage,
+            "category-usage",
+            MoreIcons::Gauge.into(),
         ),
         (SettingsPage::About, "category-about", IconName::Info.into()),
     ]
@@ -57,6 +63,7 @@ fn name(page: SettingsPage) -> Text {
         SettingsPage::Appearance => Text::Appearance,
         SettingsPage::Hosts => Text::Hosts,
         SettingsPage::Notifications => Text::Notifications,
+        SettingsPage::Usage => Text::Usage,
         SettingsPage::About => Text::About,
     }
 }
@@ -64,11 +71,13 @@ fn name(page: SettingsPage) -> Text {
 pub struct SettingsWindow {
     desktop: Entity<Desktop>,
     host: Entity<HostPage>,
+    sees_usage: bool,
 }
 
 impl SettingsWindow {
     pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_in(&desktop, window, |this, _, window, cx| {
+            this.see_usage(cx);
             this.show_title(window, cx);
             cx.notify();
         })
@@ -76,7 +85,11 @@ impl SettingsWindow {
         app::look_up_system_choices(cx);
         system_panels::leave_out_of_window_menu(window);
         cx.observe_window_activation(window, |_, window, cx| {
+        cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
+                if this.sees_usage {
+                    app::apply_later(Action::SeeUsage(true), cx);
+                }
                 app::look_up_system_choices(cx);
             }
             app::system_appearance_changed(cx);
@@ -84,12 +97,28 @@ impl SettingsWindow {
             cx.notify();
         })
         .detach();
-        let this = Self {
+        cx.on_release(|this, cx| {
+            if this.sees_usage {
+                app::apply_later(Action::SeeUsage(false), cx);
+            }
+        })
+        .detach();
+        let mut this = Self {
             host: cx.new(|cx| HostPage::new(desktop.clone(), cx)),
             desktop,
+            sees_usage: false,
         };
+        this.see_usage(cx);
         this.show_title(window, cx);
         this
+    }
+
+    fn see_usage(&mut self, cx: &mut Context<Self>) {
+        let page = self.desktop.read(cx).state().settings_page;
+        let sees = page == SettingsPage::Usage;
+        if std::mem::replace(&mut self.sees_usage, sees) != sees {
+            app::apply_later(Action::SeeUsage(sees), cx);
+        }
     }
 
     fn show_title(&self, window: &mut Window, cx: &Context<Self>) {
@@ -341,6 +370,7 @@ impl Render for SettingsWindow {
             SettingsPage::Notifications => {
                 notifications_page::page(&state, &words, cx).into_any_element()
             }
+            SettingsPage::Usage => usage_page::page(&state, &words, cx).into_any_element(),
             SettingsPage::About => Self::about(&words, cx),
         };
         let draws_close = habits(cx).draws_close(window.window_decorations());

@@ -1240,6 +1240,10 @@ pub fn reload(cx: &mut App) {
     let state = cx.global::<Shell>().desktop.read(cx).state();
     if let Some(action) = what_reloads(in_front(cx).as_ref(), state) {
         apply(action, cx);
+    if state.settings_page == SettingsPage::Usage {
+        apply_later(Action::ReloadUsage, cx);
+    } else if let Some(host) = state.host_page.clone() {
+        apply_later(Action::ReloadHost(host), cx);
     }
 }
 

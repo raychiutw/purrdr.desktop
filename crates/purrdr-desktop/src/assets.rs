@@ -22,6 +22,7 @@ icon_assets!(
         Cpu,
         Download,
         Gamepad2,
+        Gauge,
         GripVertical,
         HardDrive,
         House,

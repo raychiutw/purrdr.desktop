@@ -71,6 +71,7 @@ mod this_computer;
 mod tray;
 mod tray_note;
 mod upkeep_parts;
+mod usage_page;
 mod worktree_view;
 
 pub use app::{
