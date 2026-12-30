@@ -481,9 +481,9 @@ fn files_the_agent_made_get_a_card_only_when_they_open_elsewhere() {
     assert_eq!(
         shown(&running),
         [
-            "steps: Created File",
+            "steps: Created a file",
             "files: /work/report.pdf",
-            "steps: Created File, Changed File"
+            "steps: Created a file, Changed a file"
         ]
     );
 }
