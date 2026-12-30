@@ -114,6 +114,7 @@ pub struct UserSaid {
     pub text: String,
     pub images: u64,
     pub pictures: Vec<HostPicture>,
+    pub other_pictures: Vec<String>,
     pub files: Vec<String>,
 }
 
@@ -508,10 +509,12 @@ impl UserSaid {
     fn attach(&mut self, paths: Vec<String>) {
         for path in paths {
             let path = clean(&path);
-            if is_picture_on_host(&path) {
-                self.pictures.push(HostPicture::new(path, ""));
-            } else {
-                self.files.push(path);
+            match FileKind::of(&path) {
+                FileKind::Picture if is_on_host(&path) => {
+                    self.pictures.push(HostPicture::new(path, ""));
+                }
+                FileKind::OtherPicture if is_on_host(&path) => self.other_pictures.push(path),
+                _ => self.files.push(path),
             }
         }
     }
@@ -544,13 +547,17 @@ impl Items {
     }
 
     fn pictures(&mut self, more: Vec<HostPicture>) {
-        if let Some(Item::Row(row)) = self.items.last_mut()
-            && let Some(row) = Arc::get_mut(row)
-            && let RowContent::Pictures(pictures) = &mut row.content
-        {
-            pictures.extend(more);
-        } else {
-            self.row(RowContent::Pictures(more));
+        for picture in more {
+            if FileKind::of(&picture.path) == FileKind::OtherPicture {
+                self.row(RowContent::Files(vec![picture.path]));
+            } else if let Some(Item::Row(row)) = self.items.last_mut()
+                && let Some(row) = Arc::get_mut(row)
+                && let RowContent::Pictures(pictures) = &mut row.content
+            {
+                pictures.push(picture);
+            } else {
+                self.row(RowContent::Pictures(vec![picture]));
+            }
         }
     }
 
