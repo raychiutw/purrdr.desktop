@@ -10,7 +10,7 @@ use async_channel::{Receiver, Sender, bounded};
 use gpui_kit::test::{ElementSnapshot, TestQueryExt, TestWindowExt};
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Background, ClipboardItem, ElementId, KeyUpEvent,
-    Keystroke, MouseMoveEvent, OwnedMenuItem, PlatformInput, ScrollDelta, TestAppContext,
+    Keystroke, MouseMoveEvent, OwnedMenuItem, PlatformInput, Role, ScrollDelta, TestAppContext,
     VisualTestContext, Window, point, px, size,
 };
 use purrdr_desktop::{
@@ -813,9 +813,25 @@ impl<'a> Screen<'a> {
         });
     }
 
-    fn point_at(&mut self, window: AnyWindowHandle, label: &str) {
+    pub fn point_at(&mut self, window: AnyWindowHandle, label: &str) {
+        self.point_at_one(window, |window| window.find_by_label(label));
+    }
+
+    pub fn point_at_menu_item(&mut self, window: AnyWindowHandle, name: &str) {
+        self.point_at_one(window, |window| {
+            let mut items = window.find_all_by_role(Role::MenuItem).into_iter();
+            let item = items.find(|item| item.label() == Some(name));
+            item.expect("選單項目")
+        });
+    }
+
+    fn point_at_one(
+        &mut self,
+        window: AnyWindowHandle,
+        find: impl FnOnce(&Window) -> ElementSnapshot,
+    ) {
         self.step(window, |window, cx| {
-            let position = window.find_by_label(label).bounds().center();
+            let position = find(window).bounds().center();
             let moved = MouseMoveEvent {
                 position,
                 ..Default::default()

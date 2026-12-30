@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::background::about_delegation;
 use crate::clean::{clean, one_line};
-use crate::file_kind::{FileKind, is_shown_as_a_card};
+use crate::file_kind::{FileKind, is_shown_as_a_card, is_undrawable_picture, may_be_drawn};
 use crate::highlight::colors as colors_of;
 use crate::markdown::pieces;
 use crate::path_mentions::is_on_a_drive;
@@ -65,6 +65,7 @@ pub enum RowContent {
     Table(String),
     Pictures(Vec<HostPicture>),
     OutsidePicture(OutsidePicture),
+    UndrawablePicture(HostPicture),
     Files(Vec<String>),
 
     #[serde(skip)]
@@ -97,10 +98,12 @@ pub struct OutsidePicture {
 }
 
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct UserSaid {
     pub text: String,
     pub images: u64,
     pub pictures: Vec<HostPicture>,
+    pub undrawable_pictures: Vec<String>,
     pub files: Vec<String>,
 }
 
@@ -505,6 +508,8 @@ impl UserSaid {
             let path = clean(&path);
             if is_picture_on_host(&path) {
                 self.pictures.push(HostPicture::new(path, ""));
+            } else if is_on_host(&path) && is_undrawable_picture(&path) {
+                self.undrawable_pictures.push(path);
             } else {
                 self.files.push(path);
             }
@@ -539,13 +544,17 @@ impl Items {
     }
 
     fn pictures(&mut self, more: Vec<HostPicture>) {
-        if let Some(Item::Row(row)) = self.items.last_mut()
-            && let Some(row) = Arc::get_mut(row)
-            && let RowContent::Pictures(pictures) = &mut row.content
-        {
-            pictures.extend(more);
-        } else {
-            self.row(RowContent::Pictures(more));
+        for picture in more {
+            if !may_be_drawn(&picture.path) {
+                self.row(RowContent::UndrawablePicture(picture));
+            } else if let Some(Item::Row(row)) = self.items.last_mut()
+                && let Some(row) = Arc::get_mut(row)
+                && let RowContent::Pictures(pictures) = &mut row.content
+            {
+                pictures.push(picture);
+            } else {
+                self.row(RowContent::Pictures(vec![picture]));
+            }
         }
     }
 

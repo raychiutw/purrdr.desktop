@@ -99,10 +99,17 @@ impl Pictures {
         }
     }
 
-    pub fn try_again(&mut self, file: &HostPath, cx: &mut App) {
-        self.order.retain(|kept| kept != file);
-        self.let_go(file, cx);
+    pub fn try_again<V: HasPictures + 'static>(file: &HostPath, cx: &mut Context<V>) {
         app::apply_later(Action::OnFile(file.clone(), FileAct::TryAgain), cx);
+        let (view, file) = (cx.entity(), file.clone());
+        cx.defer(move |cx| {
+            view.update(cx, |view, cx| {
+                let pictures = view.pictures();
+                pictures.order.retain(|kept| *kept != file);
+                pictures.let_go(&file, cx);
+                cx.notify();
+            });
+        });
     }
 
     pub fn clear(&mut self, cx: &mut App) {
