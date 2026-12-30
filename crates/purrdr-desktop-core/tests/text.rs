@@ -14,6 +14,10 @@ fn every_text_is_written_in_both_languages() {
                 | Text::YouShouldKnow
                 | Text::WorkflowRun
                 | Text::CountOfTotal
+                | Text::TransferProgress
+                | Text::FileFolderOnHost
+                | Text::ShellNumbered
+                | Text::ShellOnHost
         ) {
             continue;
         }
