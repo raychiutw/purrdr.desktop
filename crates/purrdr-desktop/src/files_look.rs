@@ -19,8 +19,8 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, FileChange, FileItem, FileOrder, FileSelect, FileSort, FileTrouble, FilesAct,
-    FilesQuestion, FilesWindow, HostPart, Text, Token, TransferStatus, UpkeepAct, told_file_time,
+    Action, FileChange, FileItem, FileOrder, FileSelect, FileSort, FilesAct, FilesQuestion,
+    FilesTrouble, FilesWindow, HostPart, Text, Token, TransferStatus, UpkeepAct, told_file_time,
 };
 
 use crate::commands::{
@@ -367,7 +367,7 @@ fn folders(shown: &FilesWindow, words: &Words, window: &mut Window, cx: &mut Con
 }
 
 pub fn see_allowed_folders(host: &purrdr_desktop_core::HostId, cx: &mut App) {
-    app::show_part_of_host(host.clone(), HostPart::Files, cx);
+    app::show_host_part(host.clone(), HostPart::Files, cx);
 }
 
 fn tool(
@@ -627,7 +627,7 @@ pub fn directions(by: FileOrder) -> [(bool, Text); 2] {
 
 pub const ORDERS: [(FileOrder, Text); 3] = [
     (FileOrder::Name, Text::FileName),
-    (FileOrder::Modified, Text::FileModified),
+    (FileOrder::Modified, Text::FileDateModified),
     (FileOrder::Size, Text::FileSize),
 ];
 
@@ -830,7 +830,7 @@ fn what_was_done(shown: &FilesWindow, words: &Words) -> Option<String> {
 
 fn status(view: &View, shown: &FilesWindow, words: &Words, cx: &App) -> Div {
     let naming = shown.naming.as_ref().map(|naming| match naming.trouble {
-        Some(FileTrouble::InvalidName) => (
+        Some(FilesTrouble::InvalidName) => (
             format!(
                 "{} {}",
                 words.get(Text::BadFileName),
@@ -965,7 +965,7 @@ fn banners(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
     let gone = shown
         .transfers
         .iter()
-        .find(|kept| kept.is_to_open && kept.status == TransferStatus::Failed(FileTrouble::Gone));
+        .find(|kept| kept.is_to_open && kept.status == TransferStatus::Failed(FilesTrouble::Gone));
     let gone = gone.map(|kept| {
         let (id, host) = (kept.id, host.clone());
         let leave = Button::new("dismiss-gone")
@@ -1081,7 +1081,7 @@ fn why_empty(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Option<D
     }
     let trouble = shown.trouble.or(shown.allowed.trouble);
     if let Some(trouble) = trouble {
-        if trouble == FileTrouble::NotAllowed {
+        if trouble == FilesTrouble::NotAllowed {
             let see = Button::new("see-how-to-add")
                 .plain(cx)
                 .label(words.get(Text::HowToAddFolder))
@@ -1095,8 +1095,8 @@ fn why_empty(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Option<D
             ));
         }
         let told = match trouble {
-            FileTrouble::AccessDenied => words.get(Text::FolderNotPermitted),
-            FileTrouble::Gone => words.get(Text::FolderNotThere),
+            FilesTrouble::AccessDenied => words.get(Text::FolderNotPermitted),
+            FilesTrouble::Gone => words.get(Text::FolderNotThere),
             trouble => words.get(why(trouble)),
         };
         return Some(instead(
@@ -1207,7 +1207,7 @@ fn columns(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Div {
         .text_size(layout::SMALL_TEXT)
         .text_color(cx.theme().muted_foreground)
         .child(column(FileOrder::Name, Text::FileName).flex_1())
-        .child(column(FileOrder::Modified, Text::FileModified).w(layout::FILE_DATE_WIDTH))
+        .child(column(FileOrder::Modified, Text::FileDateModified).w(layout::FILE_DATE_WIDTH))
         .child(
             column(FileOrder::Size, Text::FileSize)
                 .justify_end()

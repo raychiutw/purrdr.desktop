@@ -6,7 +6,7 @@ use purrdr_relay_client::{Capability, Connection, Shell, ShellId};
 
 use crate::host_book::Hosts;
 use crate::runner::{Errand, Work};
-use crate::{ChatView, ConnectionKind, FileTrouble, HostId, TerminalEnd, TerminalStatus};
+use crate::{ChatView, ConnectionKind, FilesTrouble, HostId, TerminalEnd, TerminalStatus};
 
 const MOST_SHELLS: usize = 3;
 
@@ -69,8 +69,8 @@ pub struct HostShells {
     pub shells: Option<Vec<ShellOnHost>>,
     pub barrier: Option<ShellBarrier>,
     pub is_loading: bool,
-    pub trouble: Option<FileTrouble>,
-    pub not_ended: Option<FileTrouble>,
+    pub trouble: Option<FilesTrouble>,
+    pub not_ended: Option<FilesTrouble>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -120,8 +120,8 @@ pub(crate) enum ShellDuty {
 }
 
 pub(crate) enum ShellDone {
-    Listed(Result<Vec<Shell>, FileTrouble>),
-    Ended(ShellId, Result<(), FileTrouble>),
+    Listed(Result<Vec<Shell>, FilesTrouble>),
+    Ended(ShellId, Result<(), FilesTrouble>),
 }
 
 impl ShellDuty {
@@ -131,10 +131,10 @@ impl ShellDuty {
 
     pub async fn run(self, connection: &Connection) -> ShellDone {
         match self {
-            Self::List => ShellDone::Listed(connection.shells().await.map_err(FileTrouble::from)),
+            Self::List => ShellDone::Listed(connection.shells().await.map_err(FilesTrouble::from)),
             Self::End(shell) => {
                 let ended = connection.close_shell(&shell).await;
-                ShellDone::Ended(shell, ended.map_err(FileTrouble::from))
+                ShellDone::Ended(shell, ended.map_err(FilesTrouble::from))
             }
         }
     }
@@ -147,8 +147,8 @@ struct Kept {
     is_due: bool,
     is_under_way: bool,
     was_reached: bool,
-    trouble: Option<FileTrouble>,
-    not_ended: Option<FileTrouble>,
+    trouble: Option<FilesTrouble>,
+    not_ended: Option<FilesTrouble>,
     to_end: Vec<ShellId>,
     ending: Vec<ShellId>,
 }
@@ -336,7 +336,7 @@ impl Shells {
             kept.was_reached = is_reached;
             let Some(connection) = connection else {
                 kept.to_end.drain(..).for_each(|_| {
-                    kept.not_ended = Some(FileTrouble::Offline);
+                    kept.not_ended = Some(FilesTrouble::Offline);
                 });
                 continue;
             };

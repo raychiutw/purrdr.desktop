@@ -2,34 +2,42 @@ use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
-use gpui_kit::component::{Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
+};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     Anchor, AnyElement, App, Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, Pixels,
     Role, SharedString, Window, WindowVisibility, div, px,
 };
 use purrdr_desktop_core::{
-    Action, ChatKey, ChatStatus, Columns, Content, Desktop, HostId, PaneId, Panes, SIDEBAR_WIDTHS,
-    State, Text, Token, VersionCheck, Viewer,
+    Action, ChatKey, ChatStatus, Columns, Content, Desktop, HostId, PANEL_WIDTHS, PaneId,
+    PanelPlace, Panes, SIDEBAR_WIDTHS, State, Text, Token, VersionCheck, Viewer,
 };
 
 use crate::add_host::AddHost;
 use crate::app;
 use crate::arrangement::Arrangement;
 use crate::chat_list::ChatList;
+use crate::chat_panel_view::{self, ChatPanelView};
 use crate::commands::{
-    Chats, InFront, NewChat as NewChatAction, Now, OpenHosts, OpenWindow, Opens, ToggleSidebar,
-    View, WindowMenuItem, Work, not_in_git, window_menu, workspace_seen_by,
+    AgentsToStop, Chats, InFront, NewChat as NewChatAction, Now, OpenHosts, OpenWindow, Opens,
+    ToggleSidebar, View, WindowMenuItem, Work, not_in_git, window_menu, workspace_seen_by,
 };
 use crate::controls::{tool_button, tool_group};
 use crate::conversation_view::ConversationView;
+use crate::diagnostic_view::offer;
+use crate::diff_view::{self, DiffView};
 use crate::layout_view::LayoutView;
 use crate::new_chat_view::{NewChatView, ask_before_leaving};
 use crate::new_device_view::NewDeviceView;
-use crate::new_version::{new_version, tell_failure, tell_up_to_date};
+use crate::new_version::{tell_failure, tell_up_to_date};
+use crate::page_view::{self, PageView};
 use crate::parts::{
     Words, chat_place, labelled, over_the_top, reloading, takes_long, title_bar, title_bar_button,
 };
+use crate::review_view::ReviewView;
+use crate::secret_check_view::SecretCheckView;
 use crate::system::{habits, running};
 use crate::tab_change_view::TabChangeView;
 use crate::terminal_view::TerminalView;
@@ -37,9 +45,36 @@ use crate::theme;
 use crate::worktree_view::WorktreeView;
 use crate::{folder_view, layout, system_panels};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Front {
+    Chat,
+    Diff,
+    Page,
+}
+
+impl Front {
+    fn of(state: &State) -> Self {
+        let view = state.view(&Viewer::Main);
+        let has_page = view.is_some_and(|view| view.page().is_some());
+        if state.open_diff().is_some() {
+            Self::Diff
+        } else if has_page && matches!(state.content(), Content::Chat(_)) {
+            Self::Page
+        } else {
+            Self::Chat
+        }
+    }
+}
+
 pub struct MainWindow {
     desktop: Entity<Desktop>,
     columns: Entity<ResizableState>,
+    panel_columns: Entity<ResizableState>,
+    panel: Entity<ChatPanelView>,
+    panel_place: Option<PanelPlace>,
+    diff: Entity<DiffView>,
+    page: Entity<PageView>,
+    front: Front,
     chats: Entity<ChatList>,
     content: Entity<AddHost>,
     conversation: Entity<ConversationView>,
@@ -50,7 +85,9 @@ pub struct MainWindow {
     asks_before_leaving: bool,
     guides: bool,
     asks: bool,
+    _secret_check: Entity<SecretCheckView>,
     _tab_change: Entity<TabChangeView>,
+    _review: Entity<ReviewView>,
     _new_device: Entity<NewDeviceView>,
     _worktree: Entity<WorktreeView>,
     terminal: Entity<TerminalView>,
@@ -64,6 +101,14 @@ pub struct MainWindow {
 impl MainWindow {
     fn pressed(&mut self, press: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let was_on_list = std::mem::take(&mut self.pressed_on_list);
+        let state = self.desktop.read(cx).state();
+        let width = window.viewport_size().width;
+        let is_beside_panel = state.panel(width.as_f32()) == Some(PanelPlace::Over)
+            && press.position.x < width - panel_width(state, width)
+            && press.position.y > habits(cx).title_bar_height;
+        if is_beside_panel {
+            return app::apply_later(Action::HideChatPanel, cx);
+        }
         if press.button != MouseButton::Left || press.click_count != 2 {
             return;
         }
@@ -85,6 +130,12 @@ impl MainWindow {
 
     pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let columns = cx.new(|_| ResizableState::default());
+        let panel_columns = cx.new(|_| ResizableState::default());
+        let panel = cx.new(|cx| ChatPanelView::new(desktop.clone(), window, cx));
+        let diff = cx.new(|cx| DiffView::new(desktop.clone(), window, cx));
+        let editor = diff.read(cx).editor();
+        let review = cx.new(|cx| ReviewView::new(desktop.clone(), editor, window, cx));
+        let page = cx.new(|cx| PageView::new(desktop.clone(), Viewer::Main, window, cx));
         let chats = cx.new(|cx| ChatList::new(desktop.clone(), window, cx));
         chats.update(cx, |chats, cx| chats.focus(window, cx));
         let content = cx.new(|cx| AddHost::new(desktop.clone(), window, cx));
@@ -92,6 +143,8 @@ impl MainWindow {
             cx.new(|cx| ConversationView::new(desktop.clone(), Viewer::Main, window, cx));
         let new_chat = cx.new(|cx| NewChatView::new(desktop.clone(), window, cx));
         let layout = cx.new(|cx| LayoutView::new(desktop.clone(), cx));
+        let secret_check =
+            cx.new(|cx| SecretCheckView::new(desktop.clone(), Viewer::Main, window, cx));
         let tab_change = cx.new(|cx| TabChangeView::new(desktop.clone(), Viewer::Main, window, cx));
         let new_device = cx.new(|cx| NewDeviceView::new(desktop.clone(), window, cx));
         let worktree = cx.new(|cx| WorktreeView::new(desktop.clone(), window, cx));
@@ -115,11 +168,13 @@ impl MainWindow {
         let chat = chat.map(|chat| chat.key.clone());
         cx.observe_in(&desktop, window, Self::changed).detach();
         cx.observe(&columns, |_, _, cx| cx.notify()).detach();
+        cx.observe(&panel_columns, |_, _, cx| cx.notify()).detach();
         cx.observe_window_bounds(window, |_, window, cx| {
             app::moved(window, cx);
             app::looked_at(window, cx);
         })
         .detach();
+        cx.observe_window_bounds(window, Self::panel_moved).detach();
         cx.observe_window_appearance(window, |_, _, cx| app::system_appearance_changed(cx))
             .detach();
         cx.observe_window_visibility(window, |this, visibility, _, cx| {
@@ -148,6 +203,12 @@ impl MainWindow {
         Self {
             desktop,
             columns,
+            panel_columns,
+            panel,
+            panel_place: None,
+            diff,
+            page,
+            front: Front::Chat,
             chats,
             content,
             conversation,
@@ -159,7 +220,9 @@ impl MainWindow {
             pressed_on_list: false,
             guides,
             asks,
+            _secret_check: secret_check,
             _tab_change: tab_change,
+            _review: review,
             _new_device: new_device,
             _worktree: worktree,
             terminal,
@@ -179,8 +242,13 @@ impl MainWindow {
         let columns = Columns::for_width(window.viewport_size().width.as_f32());
         let in_view = matches!(state.content(), Content::Chat(_))
             && state.terminal().is_none()
+            && Front::of(state) == Front::Chat
             && state.panes(columns).content;
         in_view.then(|| self.conversation.clone())
+    }
+
+    pub fn diff(&self) -> Entity<DiffView> {
+        self.diff.clone()
     }
 
     pub fn conversation(&self) -> Entity<ConversationView> {
@@ -247,7 +315,28 @@ impl MainWindow {
         {
             self.focus_chat(window, cx);
         }
+        self.page_moved(window, cx);
+        self.panel_moved(window, cx);
         cx.notify();
+    }
+
+    fn page_moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let state = self.desktop.read(cx).state();
+        let front = Front::of(state);
+        let is_with_chat = matches!(state.content(), Content::Chat(_));
+        let was = std::mem::replace(&mut self.front, front);
+        if was == front {
+            return;
+        }
+        let in_panel = self.panel.read(cx).has_keyboard(window, cx);
+        let on_page = match was {
+            Front::Chat => false,
+            Front::Diff => self.diff.read(cx).has_keyboard(window, cx),
+            Front::Page => self.page.read(cx).has_keyboard(window, cx),
+        };
+        if front != Front::Chat && !in_panel || is_with_chat && on_page {
+            self.focus_shown(window, cx);
+        }
     }
 
     fn leaving_new_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -291,6 +380,92 @@ impl MainWindow {
             (true, false) if question.contains_focused(window, cx) => self.focus_chat(window, cx),
             _ => {}
         }
+    }
+
+    fn panel_moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let width = window.viewport_size().width.as_f32();
+        let state = self.desktop.read(cx).state();
+        let (place, in_terminal) = (state.panel(width), state.terminal().is_some());
+        let was = std::mem::replace(&mut self.panel_place, place);
+        if was == place {
+            return;
+        }
+        if let Some(place) = place {
+            self.panel.update(cx, |panel, cx| panel.is_put(place, cx));
+        }
+        let opens = was.is_none() && place.is_some();
+        if place == Some(PanelPlace::Over) || opens && in_terminal {
+            self.panel.update(cx, |panel, cx| panel.focus(window, cx));
+        } else if place.is_none() && self.panel.read(cx).has_keyboard(window, cx) {
+            self.focus_shown(window, cx);
+        }
+    }
+
+    fn focus_shown(&self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.front {
+            Front::Diff => self.diff.update(cx, |diff, cx| diff.focus(window, cx)),
+            Front::Page => self.page.update(cx, |page, cx| page.focus(window, cx)),
+            Front::Chat if self.in_terminal => self
+                .terminal
+                .update(cx, |terminal, cx| terminal.focus(window, cx)),
+            Front::Chat => self.focus_chat(window, cx),
+        }
+    }
+
+    fn beside_the_panel(&self, state: &State, content: AnyElement) -> AnyElement {
+        h_resizable("panel-columns")
+            .with_state(&self.panel_columns)
+            .child(resizable_panel().child(content))
+            .child(
+                resizable_panel()
+                    .size(px(state.panel_width))
+                    .size_range(px(*PANEL_WIDTHS.start())..px(*PANEL_WIDTHS.end()))
+                    .fixed()
+                    .child(self.panel.clone()),
+            )
+            .on_resize(|sizes, _, cx| {
+                if let Some(width) = sizes.read(cx).sizes().get(1) {
+                    app::apply(Action::ResizeChatPanel(width.as_f32()), cx);
+                }
+            })
+            .into_any_element()
+    }
+
+    fn over_the_chat(&self, state: &State, window: &Window, cx: &App) -> Div {
+        let width = window.viewport_size().width;
+        let panes = state.panes(Columns::for_width(width.as_f32()));
+        let sidebar = px(state.sidebar_width);
+        let around = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .right_0()
+            .map(|around| match panes.sidebar {
+                true => around.left(sidebar),
+                false => around.left_0().bg(cx.theme().overlay),
+            })
+            .occlude();
+        let panel = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .right_0()
+            .w(panel_width(state, width))
+            .occlude()
+            .shadow_xl()
+            .child(self.panel.clone());
+        div().absolute().inset_0().child(around).child(panel)
+    }
+
+    fn shown_panel_width(&self, state: &State, window: &Window, cx: &App) -> Pixels {
+        let columns = self.panel_columns.read(cx);
+        let dragged = columns
+            .is_resizing()
+            .then(|| columns.sizes().get(1).copied());
+        let width = window.viewport_size().width;
+        dragged
+            .flatten()
+            .unwrap_or_else(|| panel_width(state, width))
     }
 
     fn focus_chat(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -385,18 +560,27 @@ impl Render for MainWindow {
         };
         app::main_looks_like(view, cx);
 
-        let in_terminal = state.terminal().is_some();
+        let front = Front::of(&state);
+        let in_terminal = state.terminal().is_some() && front == Front::Chat;
         if !in_terminal || !state.panes(columns).content {
             self.terminal
                 .update(cx, |terminal, cx| terminal.lose_sight(cx));
         }
         let content = match state.content() {
             Content::Terminal(_) => self.terminal.clone().into_any_element(),
+            Content::Chat(_) if front == Front::Diff => self.diff.clone().into_any_element(),
+            Content::Chat(_) if front == Front::Page => self.page.clone().into_any_element(),
             Content::Chat(_) if in_terminal => self.terminal.clone().into_any_element(),
             Content::Chat(_) => self.conversation.clone().into_any_element(),
             Content::NewChat(_) => self.new_chat.clone().into_any_element(),
             Content::Layout(_) => self.layout.clone().into_any_element(),
             _ => self.content.clone().into_any_element(),
+        };
+        let width = window.viewport_size().width;
+        let panel = state.panel(width.as_f32());
+        let with_panel = |content: AnyElement| match panel {
+            Some(PanelPlace::Beside) => self.beside_the_panel(&state, content),
+            _ => content,
         };
         let body = match state.panes(columns) {
             Panes {
@@ -411,14 +595,35 @@ impl Render for MainWindow {
                         .fixed()
                         .child(self.chats.clone()),
                 )
-                .child(resizable_panel().child(content))
+                .child(resizable_panel().child(with_panel(content)))
                 .on_resize(|sizes, _, cx| {
                     let width = sizes.read(cx).sizes()[0].as_f32();
                     app::apply(Action::ResizeSidebar(width), cx);
                 })
                 .into_any_element(),
             Panes { sidebar: true, .. } => self.chats.clone().into_any_element(),
-            Panes { .. } => below_the_offer(content, &state, &words, cx),
+            Panes { .. } => with_panel(below_the_offer(content, &state, &words, cx)),
+        };
+        let bar = h_flex()
+            .min_w_0()
+            .child(self.title_bar_buttons(&state, columns, view, &words, cx))
+            .children(title(&state, columns, panel.is_some(), &words, cx));
+        let bar = match panel {
+            None => h_flex().w_full().min_w_0().child(bar.w_full()),
+            Some(_) => {
+                let uncovered = width - self.shown_panel_width(&state, window, cx);
+                let toggle = chat_panel_view::toggle(true, &words, cx);
+                let toggle = h_flex().flex_1().justify_end().child(toggle);
+                h_flex()
+                    .w_full()
+                    .min_w_0()
+                    .child(
+                        bar.flex_none()
+                            .overflow_hidden()
+                            .w(uncovered - habits(cx).title_bar_start),
+                    )
+                    .child(toggle.pr(layout::WIDE_GAP))
+            }
         };
 
         div()
@@ -427,22 +632,17 @@ impl Render for MainWindow {
             .capture_any_mouse_down(cx.listener(Self::pressed))
             .text_size(layout::BODY_TEXT)
             .child(body)
+            .when(panel == Some(PanelPlace::Over), |main| {
+                main.child(self.over_the_chat(&state, window, cx))
+            })
             .child(over_the_top(
-                title_bar(
-                    h_flex()
-                        .w_full()
-                        .min_w_0()
-                        .child(self.title_bar_buttons(&state, columns, view, &words, cx))
-                        .children(title(&state, columns, &words, cx)),
-                    cx,
-                )
-                .on_close_window(|_, window, cx| app::close_main(window, cx)),
+                title_bar(bar, cx).on_close_window(|_, window, cx| app::close_main(window, cx)),
             ))
     }
 }
 
 fn below_the_offer(content: AnyElement, state: &State, words: &Words, cx: &App) -> AnyElement {
-    let Some(offer) = new_version(state, words, cx) else {
+    let Some(offer) = offer(state, words, cx) else {
         return content;
     };
     let content = div()
@@ -478,8 +678,23 @@ fn asks(desktop: &Entity<Desktop>, cx: &App) -> bool {
     matches!(state.content(), Content::AskAboutNotifications)
 }
 
-fn title(state: &State, columns: Columns, words: &Words, cx: &App) -> Option<Div> {
+fn panel_width(state: &State, window: Pixels) -> Pixels {
+    px(state.panel_width).min(window - layout::PANEL_LEAST_UNCOVERED)
+}
+
+fn title(
+    state: &State,
+    columns: Columns,
+    is_panel_shown: bool,
+    words: &Words,
+    cx: &App,
+) -> Option<Div> {
     let panes = state.panes(columns);
+    let front = Front::of(state);
+    let diff = state.open_diff().map(|opened| &opened.file);
+    let view = state.view(&Viewer::Main);
+    let page = view.and_then(|view| Some((view, view.page()?)));
+    let page = page.filter(|_| front == Front::Page);
     let in_terminal = state.terminal().is_some();
     let terminal = words.get(Text::Terminal);
     let counted = state.layout().and_then(|shown| match shown.panes().len() {
@@ -526,10 +741,24 @@ fn title(state: &State, columns: Columns, words: &Words, cx: &App) -> Option<Div
         _ => return None,
     };
     let place: Vec<_> = place.into_iter().flatten().collect();
-    let (name, place) = (
-        SharedString::from(name),
-        SharedString::from(place.join(" · ")),
-    );
+    let (name, place) = match (diff, page) {
+        (Some(file), _) => diff_view::title(file, words),
+        (None, Some((_, page))) => page_view::title(page, words),
+        (None, None) => (name, place.join(" · ")),
+    };
+    let (name, place) = (SharedString::from(name), SharedString::from(place));
+    let switch = match (diff, page) {
+        (Some(_), _) => diff_view::steps(state, words, cx).map(IntoElement::into_any_element),
+        (None, Some((view, page))) => state
+            .selected_chat()
+            .and_then(|chat| page_view::action(view, page, chat, words, cx)),
+        (None, None) => switch.map(IntoElement::into_any_element),
+    };
+    let back = match front {
+        Front::Chat => None,
+        Front::Diff => Some(diff_view::back(words, cx)),
+        Front::Page => Some(page_view::back(&Viewer::Main, words, cx)),
+    };
     panes.content.then(|| {
         let name = v_flex()
             .flex_1()
@@ -556,8 +785,12 @@ fn title(state: &State, columns: Columns, words: &Words, cx: &App) -> Option<Div
             } else {
                 layout::GAP
             })
+            .children(back)
             .child(name)
             .children(switch)
+            .when(state.has_panel() && !is_panel_shown, |title| {
+                title.child(chat_panel_view::toggle(false, words, cx))
+            })
     })
 }
 
@@ -610,6 +843,7 @@ fn menu_button(
         can_reload: state.can_reload(&Viewer::Main),
         can_copy: false,
         work: Work::of(state, Some(&Viewer::Main), None),
+        agents: AgentsToStop::seen_by(&Viewer::Main, state),
     };
     let items = window_menu(state.language, &now);
     title_bar_button("menu", IconName::Menu, words.get(Text::Menu), cx)

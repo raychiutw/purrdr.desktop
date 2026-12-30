@@ -21,10 +21,9 @@ use crate::runner::{Errand, Work};
 use crate::same_names::{Placing, Source, ToPlace};
 use crate::transfers::{Task, ToStart, TransferNews, Transfers};
 use crate::{
-    Blocked, ConnectionKind, Deleting, DestinationPicker, FileChange, FileItem, FileKind,
-    FileSelect, FileSort, FileToOpen, FileTrouble, FilesOutcome, FolderChoice, FolderName, HostId,
-    Language, Naming, OpenHow, SameNameQuestion, Text, Transfer, TransferId, Typed,
-    WindowPlacement,
+    Blocked, ConnectionKind, Deleting, DestinationPicker, FileChange, FileItem, FileSelect,
+    FileSort, FileToOpen, FilesOutcome, FilesTrouble, FolderChoice, FolderName, HostId, Language,
+    Naming, OpenHow, OpensAs, SameNameQuestion, Text, Transfer, TransferId, Typed, WindowPlacement,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -117,7 +116,7 @@ pub struct AllowedFolders {
     pub is_known: bool,
     pub folders: Vec<AllowedFolder>,
     pub add_command: String,
-    pub trouble: Option<FileTrouble>,
+    pub trouble: Option<FilesTrouble>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -152,7 +151,7 @@ pub struct FilesWindow {
     pub is_read: bool,
     pub is_loading: bool,
     pub is_loading_more: bool,
-    pub trouble: Option<FileTrouble>,
+    pub trouble: Option<FilesTrouble>,
     pub outside: Option<String>,
     pub selected: BTreeSet<String>,
     pub at: Option<String>,
@@ -239,11 +238,11 @@ pub(crate) enum FilesDuty {
 }
 
 pub(crate) enum FilesDone {
-    RootsRead(Result<AllowedRoots, FileTrouble>),
+    RootsRead(Result<AllowedRoots, FilesTrouble>),
     FolderRead(u64, FolderPage),
     CountedForReplacing(u64, Option<u64>),
-    CountedForDeleting(u64, Result<Counted, FileTrouble>),
-    Measured(u64, String, Vec<Result<ToPlace, (String, FileTrouble)>>),
+    CountedForDeleting(u64, Result<Counted, FilesTrouble>),
+    Measured(u64, String, Vec<Result<ToPlace, (String, FilesTrouble)>>),
     Changed(u64, Changed),
 }
 
@@ -256,7 +255,7 @@ impl FilesDuty {
         match self {
             Self::ReadRoots => {
                 let read = connection.allowed_roots().await;
-                FilesDone::RootsRead(read.map_err(FileTrouble::from))
+                FilesDone::RootsRead(read.map_err(FilesTrouble::from))
             }
             Self::ReadFolder(ticket, read) => {
                 FilesDone::FolderRead(ticket, read.run(connection).await)
@@ -439,7 +438,7 @@ impl Kept {
     }
 }
 
-pub(crate) struct HostFiles {
+pub(crate) struct FilesWindows {
     kept: Vec<Kept>,
     transfers: Transfers,
     temporary: TemporaryFiles,
@@ -449,7 +448,7 @@ pub(crate) struct HostFiles {
     tickets: u64,
 }
 
-impl HostFiles {
+impl FilesWindows {
     pub fn restored(saved: Vec<SavedFiles>, temporary: PathBuf) -> Self {
         let kept = saved.into_iter().map(|saved| Kept {
             is_allowed: saved.is_allowed,
@@ -708,7 +707,7 @@ impl HostFiles {
                         let folder = picking.chosen.clone();
                         open.to_change = Some(ToChange::CreateFolder { folder, name });
                     } else {
-                        picking.trouble = Some(FileTrouble::InvalidName);
+                        picking.trouble = Some(FilesTrouble::InvalidName);
                     }
                 }
             }
@@ -839,12 +838,12 @@ impl HostFiles {
             open.browsing.go(item.path);
             return;
         }
-        match FileKind::of(name_of(path)) {
-            FileKind::Program => open.asking = Some(Asking::CannotOpen(path.to_owned())),
+        match OpensAs::of(name_of(path)) {
+            OpensAs::Program => open.asking = Some(Asking::CannotOpen(path.to_owned())),
             _ if only_looks => self.fetch(host, path, OpenHow::QuickLook),
-            FileKind::Page => open.asking = Some(Asking::OpenPage(path.to_owned())),
-            FileKind::Text => self.to_edit.push((host.clone(), path.to_owned())),
-            FileKind::Other => self.fetch(host, path, OpenHow::DefaultProgram),
+            OpensAs::Page => open.asking = Some(Asking::OpenPage(path.to_owned())),
+            OpensAs::Text => self.to_edit.push((host.clone(), path.to_owned())),
+            OpensAs::Other => self.fetch(host, path, OpenHow::DefaultProgram),
         }
     }
 
@@ -859,7 +858,7 @@ impl HostFiles {
             return;
         }
         let room = self.temporary.room_for(size);
-        let trouble = room.is_err().then_some(FileTrouble::ThisComputer);
+        let trouble = room.is_err().then_some(FilesTrouble::ThisComputer);
         let to_start = ToStart {
             task: Task::download(path, &room.unwrap_or_default()),
             name: name_of(path).to_owned(),
@@ -1042,7 +1041,7 @@ impl HostFiles {
         if let Some((path, how)) = finished.opens {
             let is_page = path
                 .file_name()
-                .is_some_and(|name| FileKind::of(&name.to_string_lossy()) == FileKind::Page);
+                .is_some_and(|name| OpensAs::of(&name.to_string_lossy()) == OpensAs::Page);
             let path = if how == OpenHow::QuickLook && is_page {
                 shown_as_source(path)
             } else {
@@ -1200,7 +1199,7 @@ impl Open {
         }
         naming.name.clone_from(&name);
         if !is_file_name(&name) {
-            naming.trouble = Some(FileTrouble::InvalidName);
+            naming.trouble = Some(FilesTrouble::InvalidName);
             return;
         }
         let Some(item) = self.browsing.item(&naming.path) else {
@@ -1208,7 +1207,7 @@ impl Open {
             return;
         };
         if self.browsing.has_named(&name) && !can_choose {
-            naming.trouble = Some(FileTrouble::Exists);
+            naming.trouble = Some(FilesTrouble::Exists);
             return;
         }
         naming.trouble = None;
@@ -1320,7 +1319,7 @@ impl Open {
     fn measured(
         &mut self,
         into: &str,
-        measured: Vec<Result<ToPlace, (String, FileTrouble)>>,
+        measured: Vec<Result<ToPlace, (String, FilesTrouble)>>,
         can_choose: bool,
     ) {
         let mut outcome = FilesOutcome::of(FileChange::Upload);
@@ -1350,7 +1349,7 @@ impl Open {
             FileChange::Rename => {
                 let trouble = outcome.not_done.first().map(|item| item.trouble);
                 match (&mut self.naming, trouble) {
-                    (Some(naming), Some(trouble)) if trouble != FileTrouble::Unsure => {
+                    (Some(naming), Some(trouble)) if trouble != FilesTrouble::Unsure => {
                         naming.is_under_way = false;
                         naming.trouble = Some(trouble);
                     }

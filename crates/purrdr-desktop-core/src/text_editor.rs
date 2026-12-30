@@ -4,11 +4,11 @@ use std::sync::Arc;
 use purrdr_relay_client::{Connection, TEXT_LIMIT, TextFile, TextSave, TextVersion};
 
 use crate::file_paths::{folder_of, inside, is_file_name, name_of};
+use crate::files_windows::FilesWindows;
 use crate::host_book::Hosts;
-use crate::host_files::HostFiles;
 use crate::line_endings::Written;
 use crate::runner::{Errand, Work};
-use crate::{FileTrouble, HostId, LineEnding, Typed};
+use crate::{FilesTrouble, HostId, LineEnding, Typed};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct EditorId(u64);
@@ -44,7 +44,7 @@ pub enum EditorQuestion {
 pub struct SavingAs {
     pub name: String,
     pub is_under_way: bool,
-    pub trouble: Option<FileTrouble>,
+    pub trouble: Option<FilesTrouble>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -66,8 +66,8 @@ pub struct TextEditor {
     pub is_saving: bool,
     pub ending: LineEnding,
     pub size: u64,
-    pub trouble: Option<FileTrouble>,
-    pub not_saved: Option<FileTrouble>,
+    pub trouble: Option<FilesTrouble>,
+    pub not_saved: Option<FilesTrouble>,
     pub question: Option<EditorQuestion>,
     pub saving_as: Option<SavingAs>,
 }
@@ -99,9 +99,9 @@ pub(crate) enum EditorDuty {
 }
 
 pub(crate) enum EditorDone {
-    Read(Result<TextFile, FileTrouble>),
-    Saved(String, Result<TextSave, FileTrouble>),
-    Created(String, String, Result<TextVersion, FileTrouble>),
+    Read(Result<TextFile, FilesTrouble>),
+    Saved(String, Result<TextSave, FilesTrouble>),
+    Created(String, String, Result<TextVersion, FilesTrouble>),
 }
 
 impl EditorDuty {
@@ -111,16 +111,19 @@ impl EditorDuty {
 
     pub async fn run(self, connection: &Connection) -> EditorDone {
         match self {
-            Self::Read(path) => {
-                EditorDone::Read(connection.read_text(&path).await.map_err(FileTrouble::from))
-            }
+            Self::Read(path) => EditorDone::Read(
+                connection
+                    .read_text(&path)
+                    .await
+                    .map_err(FilesTrouble::from),
+            ),
             Self::Save(path, text, over) => {
                 let saved = connection.save_text(&path, &text, &over).await;
-                EditorDone::Saved(text, saved.map_err(FileTrouble::from))
+                EditorDone::Saved(text, saved.map_err(FilesTrouble::from))
             }
             Self::Create(path, text) => {
                 let created = connection.create_text(&path, &text).await;
-                EditorDone::Created(path, text, created.map_err(FileTrouble::from))
+                EditorDone::Created(path, text, created.map_err(FilesTrouble::from))
             }
         }
     }
@@ -140,8 +143,8 @@ struct Kept {
     revision: u64,
     times_asked: u64,
     reading: Reading,
-    trouble: Option<FileTrouble>,
-    not_saved: Option<FileTrouble>,
+    trouble: Option<FilesTrouble>,
+    not_saved: Option<FilesTrouble>,
     saving: Option<String>,
     unsure: Option<String>,
     is_checking: bool,
@@ -200,16 +203,16 @@ impl TextEditors {
         });
     }
 
-    pub fn act(&mut self, id: EditorId, act: EditorAct, hosts: &Hosts, files: &HostFiles) {
+    pub fn act(&mut self, id: EditorId, act: EditorAct, hosts: &Hosts, files: &FilesWindows) {
         let mut kept = self.kept.iter_mut();
         let Some(kept) = kept.find(|kept| kept.id == id) else {
             return;
         };
         let is_allowed = files.is_allowed(&kept.host);
         let may_change = if is_allowed {
-            hosts.may_tend(&kept.host).map_err(FileTrouble::from)
+            hosts.may_tend(&kept.host).map_err(FilesTrouble::from)
         } else {
-            Err(FileTrouble::TurnedOff)
+            Err(FilesTrouble::TurnedOff)
         };
         match act {
             EditorAct::Write(text) => {
@@ -233,7 +236,7 @@ impl TextEditors {
                 kept.saving_as.take_if(|saving| !saving.is_under_way);
             }
             EditorAct::Reload | EditorAct::Check if !is_allowed => {
-                kept.not_saved = Some(FileTrouble::TurnedOff);
+                kept.not_saved = Some(FilesTrouble::TurnedOff);
             }
             EditorAct::Reload => {
                 if kept.is_changed() {
@@ -321,7 +324,7 @@ impl TextEditors {
                     kept.closes_when_saved = false;
                     kept.question = Some(EditorQuestion::HostChanged);
                 }
-                Err(FileTrouble::Unsure) => {
+                Err(FilesTrouble::Unsure) => {
                     kept.is_checking = true;
                     kept.reading = Reading::Due;
                 }
@@ -410,7 +413,7 @@ impl Kept {
         self.not_saved = None;
     }
 
-    fn save(&mut self, may_change: Result<(), FileTrouble>) {
+    fn save(&mut self, may_change: Result<(), FilesTrouble>) {
         let Some(version) = self.version.clone() else {
             return;
         };
@@ -419,7 +422,7 @@ impl Kept {
         }
         let whole = self.written.edited(&self.draft);
         let trouble = may_change.err();
-        let too_large = (whole.len() as u64 > TEXT_LIMIT).then_some(FileTrouble::TextTooLarge);
+        let too_large = (whole.len() as u64 > TEXT_LIMIT).then_some(FilesTrouble::TextTooLarge);
         if let Some(trouble) = trouble.or(too_large) {
             return self.failed(trouble);
         }
@@ -429,7 +432,7 @@ impl Kept {
         self.to_do = Some(EditorDuty::Save(self.path.clone(), whole, version));
     }
 
-    fn save_as(&mut self, name: String, may_change: Result<(), FileTrouble>) {
+    fn save_as(&mut self, name: String, may_change: Result<(), FilesTrouble>) {
         let whole = self.written.edited(&self.draft);
         let Some(saving) = &mut self.saving_as else {
             return;
@@ -438,8 +441,8 @@ impl Kept {
             return;
         }
         name.trim().clone_into(&mut saving.name);
-        let bad_name = (!is_file_name(&saving.name)).then_some(FileTrouble::InvalidName);
-        let too_large = (whole.len() as u64 > TEXT_LIMIT).then_some(FileTrouble::TextTooLarge);
+        let bad_name = (!is_file_name(&saving.name)).then_some(FilesTrouble::InvalidName);
+        let too_large = (whole.len() as u64 > TEXT_LIMIT).then_some(FilesTrouble::TextTooLarge);
         saving.trouble = bad_name.or(may_change.err()).or(too_large);
         if saving.trouble.is_none() {
             saving.is_under_way = true;
@@ -461,13 +464,13 @@ impl Kept {
         self.closes_when_saved = false;
     }
 
-    fn failed(&mut self, trouble: FileTrouble) {
+    fn failed(&mut self, trouble: FilesTrouble) {
         self.saving = None;
         self.closes_when_saved = false;
         self.not_saved = Some(trouble);
     }
 
-    fn checked(&mut self, read: Result<TextFile, FileTrouble>) {
+    fn checked(&mut self, read: Result<TextFile, FilesTrouble>) {
         self.reading = Reading::Settled;
         self.is_checking = false;
         let sent = self
@@ -477,7 +480,7 @@ impl Kept {
         match read {
             Ok(file) if Some(&file.text) == sent.as_ref() => self.saved(file.text, file.version),
             Ok(file) if Some(&file.version) == self.version.as_ref() => {
-                self.failed(FileTrouble::Interrupted);
+                self.failed(FilesTrouble::Interrupted);
             }
             Ok(_) => {
                 self.saving = None;
@@ -486,7 +489,7 @@ impl Kept {
             }
             Err(_) => {
                 self.unsure = self.saving.take();
-                self.failed(FileTrouble::Unsure);
+                self.failed(FilesTrouble::Unsure);
             }
         }
     }

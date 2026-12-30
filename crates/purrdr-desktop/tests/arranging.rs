@@ -56,6 +56,7 @@ fn line(name: &str, is_checked: bool) -> MenuLine {
     MenuLine::Choice {
         name: name.to_owned(),
         detail: None,
+        mark: None,
         is_checked,
         is_disabled: false,
     }

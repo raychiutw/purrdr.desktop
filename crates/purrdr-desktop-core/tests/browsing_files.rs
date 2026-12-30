@@ -1,5 +1,5 @@
 use purrdr_desktop_core::{
-    Action, Area, FileOrder, FileSelect, FileSort, FileTrouble, FilesAct, FilesQuestion,
+    Action, Area, FileOrder, FileSelect, FileSort, FilesAct, FilesQuestion, FilesTrouble,
     FolderName, OpenHow, Typed, WindowPlacement,
 };
 use support::Running;
@@ -11,7 +11,9 @@ mod support;
 fn files_stay_closed_until_you_allow_them_for_that_host() {
     let mut running = Running::with_a_host();
     let host = running.host_id();
-    running.files().has_file("/home/ada/notes.md", "hello");
+    running
+        .managed_files()
+        .has_file("/home/ada/notes.md", "hello");
 
     running.apply(Action::OpenFiles(host.clone()));
     assert!(!running.window().is_allowed);
@@ -22,7 +24,7 @@ fn files_stay_closed_until_you_allow_them_for_that_host() {
     assert_eq!(allowed, ["~"]);
     assert_eq!(running.computer.asked().get("files.list"), None);
     running.on_files(FilesAct::NewFolder);
-    assert_eq!(running.files().names_in("/home/ada"), ["notes.md"]);
+    assert_eq!(running.managed_files().names_in("/home/ada"), ["notes.md"]);
 
     running.on_files(FilesAct::Allow);
     assert!(running.window().is_allowed);
@@ -93,13 +95,13 @@ fn folders_lead_down_and_back_up() {
 fn a_folder_can_be_sorted_and_searched() {
     let mut running = Running::with_files(&["b.txt", "a.txt", "large.csv"]);
     running
-        .files()
+        .managed_files()
         .was_changed_at(&there("a.txt"), 1_000_000_000_000);
     running
-        .files()
+        .managed_files()
         .was_changed_at(&there("b.txt"), 3_000_000_000_000);
     running
-        .files()
+        .managed_files()
         .was_changed_at(&there("large.csv"), 2_000_000_000_000);
     running.on_files(FilesAct::Reload);
     assert_eq!(running.listed(), ["a.txt", "b.txt", "large.csv"]);
@@ -222,7 +224,7 @@ fn a_file_from_a_chat_is_shown_where_it_is() {
 fn the_host_page_lists_the_allowed_folders() {
     let mut running = Running::with_a_host();
     let host = running.host_id();
-    running.files().allows("/srv/reports");
+    running.managed_files().allows("/srv/reports");
     running.apply(Action::AllowFiles(host.clone(), true));
     running.apply(Action::ShowHostPage(host));
     let allowed = &running.state().allowed_folders;
@@ -236,11 +238,11 @@ fn the_host_page_lists_the_allowed_folders() {
 fn trouble_reading_a_folder_is_told_and_can_be_tried_again() {
     let mut running = Running::with_files(&["secret/a.txt"]);
     running
-        .files()
+        .managed_files()
         .refuses(&there("secret"), "files_permission_denied");
     running.on_files(FilesAct::Open(there("secret")));
-    assert_eq!(running.window().trouble, Some(FileTrouble::AccessDenied));
-    running.files().accepts(&there("secret"));
+    assert_eq!(running.window().trouble, Some(FilesTrouble::AccessDenied));
+    running.managed_files().accepts(&there("secret"));
     running.on_files(FilesAct::Reload);
     assert_eq!(running.window().trouble, None);
     assert_eq!(running.listed(), ["a.txt"]);
@@ -250,9 +252,11 @@ fn trouble_reading_a_folder_is_told_and_can_be_tried_again() {
 fn a_long_folder_shows_its_start_and_loads_more() {
     let mut running = Running::with_a_host();
     for number in 0..5 {
-        running.files().has_file(&there(&format!("{number}")), "");
+        running
+            .managed_files()
+            .has_file(&there(&format!("{number}")), "");
     }
-    running.files().lists_at_once(2);
+    running.managed_files().lists_at_once(2);
     running.apply(Action::OpenFiles(running.host_id()));
     running.on_files(FilesAct::Allow);
     running.on_files(FilesAct::Go(LEDGER.into()));
@@ -269,7 +273,7 @@ fn a_long_folder_shows_its_start_and_loads_more() {
 fn reloading_keeps_what_was_there_until_the_new_list_arrives() {
     let mut running = Running::with_files(&["old.txt"]);
     running.computer.host.holds("files.list");
-    running.files().has_file(&there("new.txt"), "");
+    running.managed_files().has_file(&there("new.txt"), "");
     running.apply(Action::ReloadHosts);
     assert_eq!(running.listed(), ["old.txt"]);
     assert!(running.window().is_loading);
@@ -296,7 +300,7 @@ fn an_offline_host_keeps_the_list_and_reads_again_when_it_is_back() {
 #[test]
 fn an_old_host_says_so() {
     let running = Running::with_a_host();
-    running.computer.host.files().is_too_old();
+    running.computer.host.managed_files().is_too_old();
     let mut running = running.reopen();
     running.apply(Action::OpenFiles(running.host_id()));
     running.on_files(FilesAct::Allow);

@@ -1,5 +1,5 @@
 use purrdr_desktop_core::{
-    FileChange, FileSelect, FileTrouble, FilesAct, FilesQuestion, FilesWindow, SameName, Typed,
+    FileChange, FileSelect, FilesAct, FilesQuestion, FilesTrouble, FilesWindow, SameName, Typed,
 };
 use support::Running;
 use support::files::{LEDGER, there};
@@ -27,7 +27,7 @@ fn folders(running: &Running) -> Vec<(String, usize, bool)> {
         .collect()
 }
 
-fn not_done(window: &FilesWindow) -> Vec<(&str, FileTrouble)> {
+fn not_done(window: &FilesWindow) -> Vec<(&str, FilesTrouble)> {
     let outcome = window.outcome.as_ref().expect("結果");
     let items = outcome.not_done.iter();
     items
@@ -51,7 +51,7 @@ fn a_new_folder_is_made_and_named_in_place() {
     running.on_files(FilesAct::NewFolder);
     let naming = running.window().naming.clone().expect("命名");
     assert_ne!(naming.name, "untitled folder");
-    assert_eq!(running.files().names_in(LEDGER).len(), 4);
+    assert_eq!(running.managed_files().names_in(LEDGER).len(), 4);
 }
 
 #[test]
@@ -60,7 +60,7 @@ fn renaming_tells_a_bad_name_where_it_is_typed() {
     running.on_files(FilesAct::Rename(there("a.txt")));
     running.name_it("in/side");
     let naming = running.window().naming.clone().expect("命名");
-    assert_eq!(naming.trouble, Some(FileTrouble::InvalidName));
+    assert_eq!(naming.trouble, Some(FilesTrouble::InvalidName));
     assert_eq!(naming.name, "in/side");
     running.name_it("b.txt");
     assert_eq!(running.listed(), ["b.txt"]);
@@ -70,12 +70,12 @@ fn renaming_tells_a_bad_name_where_it_is_typed() {
     assert!(running.window().naming.is_none());
 
     running
-        .files()
+        .managed_files()
         .refuses(&there("b.txt"), "files_permission_denied");
     running.on_files(FilesAct::Rename(there("b.txt")));
     running.name_it("c.txt");
     let naming = running.window().naming.clone().expect("命名");
-    assert_eq!(naming.trouble, Some(FileTrouble::AccessDenied));
+    assert_eq!(naming.trouble, Some(FilesTrouble::AccessDenied));
 }
 
 #[test]
@@ -87,7 +87,7 @@ fn renaming_over_another_file_asks_first() {
     assert_eq!(question.name, "b.txt");
     assert_eq!(question.kept_as, "b (1).txt");
     assert!(question.can_replace && !question.can_skip);
-    assert_eq!(running.files().names_in(LEDGER), ["a.txt", "b.txt"]);
+    assert_eq!(running.managed_files().names_in(LEDGER), ["a.txt", "b.txt"]);
 
     running.on_files(FilesAct::CancelPlacing);
     assert!(running.window().question.is_none());
@@ -95,7 +95,7 @@ fn renaming_over_another_file_asks_first() {
     choose(&mut running, SameName::Replace, false);
     assert_eq!(running.listed(), ["b.txt"]);
     assert_eq!(
-        running.files().contents(&there("b.txt")).as_deref(),
+        running.managed_files().contents(&there("b.txt")).as_deref(),
         Some("a.txt")
     );
 }
@@ -109,12 +109,15 @@ fn moving_asks_about_every_same_name_and_keeps_both_only_when_told() {
     assert_eq!(running.same_name().others, 2);
     choose(&mut running, SameName::Replace, false);
     assert_eq!(running.same_name().name, "b");
-    assert_eq!(running.files().names_in(LEDGER), ["a", "b", "c", "d", "to"]);
+    assert_eq!(
+        running.managed_files().names_in(LEDGER),
+        ["a", "b", "c", "d", "to"]
+    );
     choose(&mut running, SameName::KeepBoth, false);
     choose(&mut running, SameName::Skip, false);
 
     assert_eq!(
-        running.files().names_in(&there("to")),
+        running.managed_files().names_in(&there("to")),
         ["a", "b", "b (1)", "c", "d"]
     );
     assert_eq!(running.listed(), ["c", "to"]);
@@ -140,9 +143,9 @@ fn one_answer_can_settle_the_rest() {
     place(&mut running, true, &there("to"));
     choose(&mut running, SameName::Skip, true);
     assert!(running.window().question.is_none());
-    assert_eq!(running.files().names_in(&there("to")), ["a", "b"]);
+    assert_eq!(running.managed_files().names_in(&there("to")), ["a", "b"]);
     assert_eq!(
-        running.files().contents(&there("to/a")).as_deref(),
+        running.managed_files().contents(&there("to/a")).as_deref(),
         Some("to/a")
     );
 }
@@ -157,7 +160,10 @@ fn replacing_a_folder_tells_how_much_is_lost() {
     assert!(question.is_folder);
     assert_eq!(question.inside, Some(2));
     choose(&mut running, SameName::Replace, false);
-    assert_eq!(running.files().names_in(&there("to/Exports")), ["new.csv"]);
+    assert_eq!(
+        running.managed_files().names_in(&there("to/Exports")),
+        ["new.csv"]
+    );
 }
 
 #[test]
@@ -170,7 +176,7 @@ fn a_file_cannot_replace_a_folder() {
     assert!(running.window().question.is_some());
     choose(&mut running, SameName::KeepBoth, false);
     assert_eq!(
-        running.files().names_in(&there("to")),
+        running.managed_files().names_in(&there("to")),
         ["Exports", "Exports (1)"]
     );
 }
@@ -182,7 +188,10 @@ fn copying_next_to_the_original_keeps_both_without_asking() {
     running.on_files(FilesAct::PickDestination { copies: true });
     running.on_files(FilesAct::Place);
     assert!(running.window().question.is_none());
-    assert_eq!(running.files().names_in(LEDGER), ["a (1).txt", "a.txt"]);
+    assert_eq!(
+        running.managed_files().names_in(LEDGER),
+        ["a (1).txt", "a.txt"]
+    );
 }
 
 #[test]
@@ -202,7 +211,7 @@ fn a_destination_must_make_sense() {
     let picker = running.window().destination.clone().expect("選目的地");
     assert!(picker.goes_into_itself && !picker.can_choose);
     running.on_files(FilesAct::Place);
-    assert!(running.files().has(&there("Sources/deep/a.txt")));
+    assert!(running.managed_files().has(&there("Sources/deep/a.txt")));
     running.on_files(FilesAct::CancelPlacing);
     assert!(running.window().destination.is_none());
 }
@@ -214,7 +223,7 @@ fn a_folder_can_be_made_while_choosing_where_to_move() {
     running.on_files(FilesAct::PickDestination { copies: false });
     running.on_files(FilesAct::NewFolderIn(Typed::new("in/side")));
     let picker = running.window().destination.clone().expect("選目的地");
-    assert_eq!(picker.trouble, Some(FileTrouble::InvalidName));
+    assert_eq!(picker.trouble, Some(FilesTrouble::InvalidName));
     running.on_files(FilesAct::PlaceIn(LEDGER.into()));
     running.on_files(FilesAct::NewFolderIn(Typed::new("out")));
     let picker = running.window().destination.clone().expect("選目的地");
@@ -222,7 +231,7 @@ fn a_folder_can_be_made_while_choosing_where_to_move() {
     assert!(picker.can_choose);
     assert!(folders(&running).contains(&(there("out"), 2, false)));
     running.on_files(FilesAct::Place);
-    assert_eq!(running.files().names_in(&there("out")), ["a.txt"]);
+    assert_eq!(running.managed_files().names_in(&there("out")), ["a.txt"]);
 }
 
 #[test]
@@ -254,20 +263,20 @@ fn deleting_asks_once_with_what_is_inside() {
 #[test]
 fn partial_trouble_names_each_one_and_why() {
     let mut running = Running::with_files(&["a", "b", "c"]);
-    running.files().refuses(&there("b"), "files_in_use");
+    running.managed_files().refuses(&there("b"), "files_in_use");
     running.on_files(FilesAct::Select(FileSelect::All));
     running.on_files(FilesAct::Delete);
     running.on_files(FilesAct::Answer(true));
     assert_eq!(running.listed(), ["b"]);
     assert_eq!(running.window().outcome.as_ref().expect("結果").done, 2);
-    assert_eq!(not_done(running.window()), [("b", FileTrouble::InUse)]);
+    assert_eq!(not_done(running.window()), [("b", FilesTrouble::InUse)]);
     let can_try_again = |running: &Running| {
         let outcome = running.window().outcome.as_ref();
         outcome.is_some_and(|outcome| outcome.can_try_again)
     };
     assert!(can_try_again(&running));
 
-    running.files().accepts(&there("b"));
+    running.managed_files().accepts(&there("b"));
     running.on_files(FilesAct::TryRestAgain);
     assert!(running.window().outcome.is_none());
     assert!(running.listed().is_empty());
@@ -276,15 +285,21 @@ fn partial_trouble_names_each_one_and_why() {
 #[test]
 fn an_older_host_tells_that_the_name_is_taken() {
     let running = Running::with_files(&["a.txt", "b.txt", "to/a.txt"]);
-    running.files().cannot_choose_same_names();
+    running.managed_files().cannot_choose_same_names();
     let mut running = running.reopen();
     running.on_files(FilesAct::Go(LEDGER.into()));
     running.select_files(&["a.txt", "b.txt"]);
     place(&mut running, false, &there("to"));
     assert!(running.window().question.is_none());
-    assert_eq!(not_done(running.window()), [("a.txt", FileTrouble::Exists)]);
-    assert_eq!(running.files().names_in(LEDGER), ["a.txt", "to"]);
-    assert_eq!(running.files().names_in(&there("to")), ["a.txt", "b.txt"]);
+    assert_eq!(
+        not_done(running.window()),
+        [("a.txt", FilesTrouble::Exists)]
+    );
+    assert_eq!(running.managed_files().names_in(LEDGER), ["a.txt", "to"]);
+    assert_eq!(
+        running.managed_files().names_in(&there("to")),
+        ["a.txt", "b.txt"]
+    );
 }
 
 #[test]
@@ -297,9 +312,9 @@ fn replacing_the_rest_still_asks_before_replacing_a_folder() {
     let question = running.same_name();
     assert_eq!((question.name.as_str(), question.is_folder), ("b", true));
     assert_eq!(question.others, 0);
-    assert_eq!(running.files().names_in(&there("to/b")), ["old"]);
+    assert_eq!(running.managed_files().names_in(&there("to/b")), ["old"]);
     choose(&mut running, SameName::Replace, false);
-    assert_eq!(running.files().names_in(&there("to/b")), ["new"]);
+    assert_eq!(running.managed_files().names_in(&there("to/b")), ["new"]);
 }
 
 #[test]
@@ -318,7 +333,7 @@ fn a_lost_answer_is_told_and_never_sent_again() {
     running.computer.host.answers_again("files.move");
     running.computer.host.comes_back();
     running.finish_retries();
-    assert_eq!(not_done(running.window()), [("a", FileTrouble::Unsure)]);
+    assert_eq!(not_done(running.window()), [("a", FilesTrouble::Unsure)]);
     let outcome = running.window().outcome.as_ref();
     assert!(outcome.is_some_and(|outcome| !outcome.can_try_again));
     running.on_files(FilesAct::TryRestAgain);
@@ -346,5 +361,5 @@ fn a_read_only_pairing_changes_nothing() {
         assert!(window.naming.is_none());
         assert!(window.destination.is_none() && window.question.is_none());
     }
-    assert_eq!(running.files().names_in(LEDGER), ["a.txt", "to"]);
+    assert_eq!(running.managed_files().names_in(LEDGER), ["a.txt", "to"]);
 }

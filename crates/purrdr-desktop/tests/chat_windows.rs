@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 use purrdr_desktop::{COMMANDS, System, composer_input};
 use purrdr_desktop_core::Viewer;
-use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage, approval};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage, approval, claude_controls, command};
 use support::{Notices, Screen, TrayArea, add_host, open_host_page};
 
 const REFUNDS: &str = "Refund retries, Working, Studio Mac";
@@ -195,6 +195,59 @@ fn both_windows_share_what_i_write_and_it_goes_once(cx: &mut TestAppContext) {
     assert!(screen.shows(main, "You: Also update the docs"));
     assert!(screen.shows(window, "You: Also update the docs"));
     assert!(screen.shows(window, FIELD));
+}
+
+#[gpui_kit::test]
+fn a_chat_window_has_the_whole_input(cx: &mut TestAppContext) {
+    let mut screen = with_chats(System::Mac, cx);
+    screen.computer.host.is_set_to(claude_controls());
+    pick(&mut screen, REFUNDS, OPEN);
+    let window = screen.other_window().expect("聊天視窗");
+    let main = screen.main;
+    let model = chat_label(&mut screen, window, "model");
+    assert!(model.starts_with("Model: "), "{model}");
+    let token = ["gh", "p_", "8fK2mQ9xL4vB7nR1tY6uW3zA5cD0eH2jG8sP"].concat();
+    screen.cx.simulate_input(window, &token);
+    screen.settle();
+    screen.press("enter");
+    assert!(screen.has(window, "back-to-editing"));
+    assert!(!screen.has(main, "back-to-editing"));
+    let host = screen.computer.host.clone();
+    assert!(host.agent().prompts().is_empty());
+    screen.click(window, "send-anyway");
+    screen.settle();
+    assert_eq!(host.agent().prompts(), [token]);
+    screen.choose("Attach Files…");
+    assert!(screen.cx.did_prompt_for_paths());
+}
+
+#[gpui_kit::test]
+fn the_command_menu_follows_the_cursor_of_the_window_in_front(cx: &mut TestAppContext) {
+    let mut screen = with_chats(System::Mac, cx);
+    let host = screen.computer.host.clone();
+    host.has_commands([command("refund-report", "project", "Summarize refunds")]);
+    pick(&mut screen, REFUNDS, OPEN);
+    let window = screen.other_window().expect("聊天視窗");
+    let main = screen.main;
+    screen.cx.simulate_input(window, "Hi /re");
+    screen.settle();
+    assert!(screen.has(window, "slash-menu"));
+    for _ in 0..3 {
+        screen.press("left");
+    }
+    assert!(!screen.has(window, "slash-menu"));
+
+    screen.come_back(main);
+    screen.click_label(main, REFUNDS);
+    let input = screen.cx.update(|cx| composer_input(&Viewer::Main, cx));
+    let id = ("input", input.expect("輸入框").entity_id());
+    screen.click(main, id);
+    screen.cx.simulate_keystrokes(main, "end");
+    screen.settle();
+    assert!(screen.has(main, "slash-menu"));
+
+    screen.come_back(window);
+    assert!(!screen.has(window, "slash-menu"));
 }
 
 #[gpui_kit::test]

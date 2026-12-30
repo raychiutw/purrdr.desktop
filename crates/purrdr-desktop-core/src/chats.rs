@@ -12,6 +12,7 @@ use purrdr_relay_client as relay;
 use serde::{Deserialize, Serialize};
 
 use crate::host_book::Hosts;
+use crate::offline::Offline;
 use crate::requests::Requests;
 use crate::{Host, HostId, HostStatus, Language, Text, Token};
 
@@ -51,6 +52,14 @@ impl ChatKey {
         Self {
             host: host.clone(),
             tab: chat.tab.as_str().to_owned(),
+            pane: None,
+        }
+    }
+
+    pub(crate) fn in_tab(host: &HostId, tab: String) -> Self {
+        Self {
+            host: host.clone(),
+            tab,
             pane: None,
         }
     }
@@ -149,7 +158,7 @@ pub struct Chat {
     pub status: ChatStatus,
     pub last_active: Option<Timestamp>,
     pub(crate) last_reply: Option<Timestamp>,
-    last_message: Option<String>,
+    pub(crate) last_message: Option<String>,
 }
 
 impl Chat {
@@ -191,6 +200,7 @@ impl Chat {
 pub(crate) fn merged(
     hosts: &Hosts,
     requests: &Requests,
+    offline: &Offline,
     sort: ChatSort,
     language: Language,
 ) -> Vec<Chat> {
@@ -201,12 +211,25 @@ pub(crate) fn merged(
             chats.map(move |chat| shown(&host, chat, requests.status(&host.id, chat)))
         })
         .collect();
+    for (host, _) in hosts.chats().filter(|(host, _)| !host.chats_known) {
+        let kept = offline.chats_of(&host.id, &host.name);
+        chats.extend(kept.filter(|chat| !chat.key.is_beside()));
+    }
     in_order(&mut chats, sort, language);
     chats
 }
 
-pub(crate) fn beside(hosts: &Hosts, requests: &Requests, key: &ChatKey) -> Option<Chat> {
+pub(crate) fn beside(
+    hosts: &Hosts,
+    requests: &Requests,
+    offline: &Offline,
+    key: &ChatKey,
+) -> Option<Chat> {
     let host = hosts.shown_as(key.host())?;
+    if !host.chats_known {
+        let mut kept = offline.chats_of(&host.id, &host.name);
+        return kept.find(|chat| chat.key == *key);
+    }
     let chat = hosts.chat(key)?;
     let status = requests.status(key.host(), chat);
     Some(Chat {
@@ -390,7 +413,7 @@ pub fn told_file_time(at: Timestamp, now: &ZonedDateTime, language: Language) ->
     format!("{shown} {:02}:{:02}", at.hour(), at.minute())
 }
 
-fn weekday(day: Weekday) -> Text {
+pub(crate) fn weekday(day: Weekday) -> Text {
     match day {
         Weekday::Monday => Text::Monday,
         Weekday::Tuesday => Text::Tuesday,

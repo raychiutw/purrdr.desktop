@@ -3,7 +3,7 @@ use std::collections::{BTreeSet, HashMap};
 use crate::file_paths::{folder_of, is_within, whole};
 use crate::folder_reading::{FolderPage, FolderRead, FolderReading, ToReadFolder};
 use crate::same_names::{Source, ToPlace};
-use crate::{FileItem, FileTrouble, FolderChoice, FolderName};
+use crate::{FileItem, FilesTrouble, FolderChoice, FolderName};
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct DestinationFolder {
@@ -22,7 +22,7 @@ pub struct DestinationPicker {
     pub name: String,
     pub folders: Vec<DestinationFolder>,
     pub chosen: String,
-    pub trouble: Option<FileTrouble>,
+    pub trouble: Option<FilesTrouble>,
     pub goes_into_itself: bool,
     pub can_choose: bool,
 }
@@ -39,7 +39,7 @@ pub(crate) struct Picking {
     from: String,
     unfolded: BTreeSet<String>,
     inside: HashMap<String, Inside>,
-    pub trouble: Option<FileTrouble>,
+    pub trouble: Option<FilesTrouble>,
 }
 
 impl Picking {

@@ -78,7 +78,7 @@ fn the_menus_are_in_the_usual_order(cx: &mut TestAppContext) {
     assert_eq!(items(&mut screen, "Edit"), EDIT);
     assert_eq!(
         items(&mut screen, "Help"),
-        ["Purrdr Help", "Report a Problem"]
+        ["Purrdr Help", "Contact Support…", "Report a Problem…"]
     );
 }
 
@@ -103,7 +103,10 @@ fn the_menus_follow_the_language(cx: &mut TestAppContext) {
         items(&mut screen, "編輯"),
         ["復原", "重做", "剪下", "拷貝", "貼上", "全選"]
     );
-    assert_eq!(items(&mut screen, "輔助說明"), ["使用說明", "回報問題"]);
+    assert_eq!(
+        items(&mut screen, "輔助說明"),
+        ["使用說明", "聯絡支援⋯", "回報問題⋯"]
+    );
 }
 
 #[gpui_kit::test]
@@ -114,7 +117,7 @@ fn help_opens_the_project_pages(cx: &mut TestAppContext) {
         screen.cx.opened_url().as_deref(),
         Some("https://github.com/raychiutw/purrdr.desktop#readme")
     );
-    screen.choose("Report a Problem");
+    screen.choose("Report a Problem…");
     assert_eq!(
         screen.cx.opened_url().as_deref(),
         Some("https://github.com/raychiutw/purrdr.desktop/issues")

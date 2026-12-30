@@ -14,8 +14,8 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Deleting, Desktop, DestinationFolder, DestinationPicker, FileChange, FileFacts, FileTrouble,
-    FilesAct, FilesOutcome, FilesQuestion, FilesWindow, HostId, Placement, SameName,
+    Deleting, Desktop, DestinationFolder, DestinationPicker, FileChange, FileFacts, FilesAct,
+    FilesOutcome, FilesQuestion, FilesTrouble, FilesWindow, HostId, Placement, SameName,
     SameNameQuestion, Text, Token, TooLarge, Typed, told_file_time,
 };
 
@@ -204,7 +204,7 @@ fn answer(host: &HostId, choice: SameName, for_the_rest: bool, cx: &mut App) {
 
 fn is_unsure(outcome: &FilesOutcome) -> bool {
     let mut not_done = outcome.not_done.iter();
-    not_done.all(|item| item.trouble == FileTrouble::Unsure)
+    not_done.all(|item| item.trouble == FilesTrouble::Unsure)
 }
 
 fn tell_unsure(host: &HostId, words: &Words, window: &mut Window, cx: &mut App) {
@@ -236,11 +236,11 @@ fn ask(
     };
     match question {
         FilesQuestion::OpenPage(name) => {
-            let title = on_this_system(Text::OpensInBrowser, Text::OpensInBrowserOffMac, cx);
+            let title = on_this_system(Text::OpenPageInBrowser, Text::OpenPageInBrowserOffMac, cx);
             let yes = on_this_system(Text::OpenInBrowser, Text::OpenInBrowserOffMac, cx);
             Question::new(
                 words.about(title, &name),
-                words.get(Text::OpensInBrowserTold),
+                words.get(Text::OpenPageInBrowserTold),
                 words.get(yes),
             )
             .or(words.get(Text::Cancel))
@@ -343,7 +343,7 @@ fn ask_to_delete(
     let host = shown.host.clone();
     if let Some(trouble) = deleting.trouble {
         let told = match trouble {
-            FileTrouble::HoldsProtected => words.get(Text::HoldsProtectedTold),
+            FilesTrouble::HoldsProtected => words.get(Text::HoldsProtectedTold),
             trouble => words.get(why(trouble)),
         };
         let title = words.about(Text::CannotDelete, &deleting.name);
@@ -756,7 +756,7 @@ impl Render for DestinationForm {
             Some(Text::CannotGoInside)
         } else {
             picker.trouble.map(|trouble| match trouble {
-                FileTrouble::InvalidName => Text::BadFileName,
+                FilesTrouble::InvalidName => Text::BadFileName,
                 trouble => why(trouble),
             })
         };

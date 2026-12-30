@@ -121,6 +121,7 @@ fn a_folder_outside_git_is_said_in_the_menus(cx: &mut TestAppContext) {
     let off = MenuLine::Choice {
         name: "New Worktree…".into(),
         detail: None,
+        mark: None,
         is_checked: false,
         is_disabled: true,
     };

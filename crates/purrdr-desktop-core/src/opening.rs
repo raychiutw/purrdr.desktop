@@ -153,7 +153,7 @@ const TEXTS: [&str; 82] = [
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum FileKind {
+pub enum OpensAs {
     Program,
     Page,
     Text,
@@ -174,7 +174,7 @@ pub struct FileToOpen {
     pub how: OpenHow,
 }
 
-impl FileKind {
+impl OpensAs {
     pub fn of(name: &str) -> Self {
         let extension = match name.rsplit_once('.') {
             Some((stem, extension)) if !stem.is_empty() => extension.to_lowercase(),
@@ -292,18 +292,18 @@ mod tests {
     #[test]
     fn what_a_file_opens_with_follows_its_name() {
         for (name, kind) in [
-            ("setup.EXE", FileKind::Program),
-            ("Notes.app", FileKind::Program),
-            ("index.html", FileKind::Page),
-            ("logo.svg", FileKind::Page),
-            ("README.md", FileKind::Text),
-            (".env", FileKind::Text),
-            ("Makefile", FileKind::Text),
-            ("deploy.sh", FileKind::Text),
-            ("export.csv", FileKind::Text),
-            ("photo.png", FileKind::Other),
+            ("setup.EXE", OpensAs::Program),
+            ("Notes.app", OpensAs::Program),
+            ("index.html", OpensAs::Page),
+            ("logo.svg", OpensAs::Page),
+            ("README.md", OpensAs::Text),
+            (".env", OpensAs::Text),
+            ("Makefile", OpensAs::Text),
+            ("deploy.sh", OpensAs::Text),
+            ("export.csv", OpensAs::Text),
+            ("photo.png", OpensAs::Other),
         ] {
-            assert_eq!(FileKind::of(name), kind, "{name}");
+            assert_eq!(OpensAs::of(name), kind, "{name}");
         }
     }
 }

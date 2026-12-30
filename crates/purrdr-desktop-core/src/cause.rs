@@ -68,18 +68,20 @@ impl From<Error> for Cause {
             Error::HostNotInstalled => Self::Line(LineTrouble::NotInstalled),
             Error::HostNotRunning => Self::Line(LineTrouble::NotRunning),
             Error::SshNotInstalled => Self::Line(LineTrouble::Ssh(SshTrouble::NotInstalled)),
-            Error::SshUnreachable | Error::TailscaleOffline => {
-                Self::Line(LineTrouble::Ssh(SshTrouble::Unreachable))
-            }
+            Error::SshUnreachable => Self::Line(LineTrouble::Ssh(SshTrouble::Unreachable)),
             Error::SshPasswordRequired => {
                 Self::Line(LineTrouble::Ssh(SshTrouble::PasswordRequired))
             }
             Error::SshKeyRefused => Self::Line(LineTrouble::Ssh(SshTrouble::KeyRefused)),
             Error::SshHostKeyUnknown => Self::Line(LineTrouble::Ssh(SshTrouble::HostKeyUnknown)),
             Error::SshHostKeyChanged => Self::Line(LineTrouble::Ssh(SshTrouble::HostKeyChanged)),
-            Error::TailscaleSignInRequired | Error::TailscaleSignInTimedOut => {
+            Error::TailscaleSignInRequired => {
                 Self::Line(LineTrouble::Ssh(SshTrouble::TailscaleSignInNeeded))
             }
+            Error::TailscaleSignInTimedOut => {
+                Self::Line(LineTrouble::Ssh(SshTrouble::TailscaleSignInTimedOut))
+            }
+            Error::TailscaleOffline => Self::Line(LineTrouble::Ssh(SshTrouble::TailscaleOffline)),
             Error::TailscaleNotAllowed => {
                 Self::Line(LineTrouble::Ssh(SshTrouble::TailscaleNotAllowed))
             }

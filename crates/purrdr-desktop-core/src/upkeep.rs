@@ -12,6 +12,8 @@ use crate::cause::Cause;
 use crate::devices_upkeep::{self, Cleared, DevicesUpkeep};
 use crate::herdr_upkeep::{HerdrOnHost, HerdrUpkeep};
 use crate::host_book::Hosts;
+use crate::runner::DAY;
+use crate::service_news::ServiceNews;
 use crate::service_upkeep::ServiceUpkeep;
 use crate::{Blocked, HostId, SetupStopped};
 
@@ -291,6 +293,7 @@ impl Duty {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Wait {
     LookAtService,
+    LookForNewService,
     LookAtHerdr,
     LookAtHerdrUpdate,
     GiveUpOnUpdate(u64),
@@ -306,6 +309,7 @@ struct Waiting {
 struct Kept {
     upkeep: HostUpkeep,
     is_reached: bool,
+    is_watched: bool,
     waits: Vec<Waiting>,
 }
 
@@ -449,11 +453,35 @@ impl Upkeep {
             return;
         };
         match kept.waits.remove(place).wait {
-            Wait::LookAtService => kept.upkeep.service.status.ask(),
+            Wait::LookAtService | Wait::LookForNewService => kept.upkeep.service.status.ask(),
             Wait::LookAtHerdr => kept.upkeep.herdr.now.ask(),
             Wait::LookAtHerdrUpdate => kept.upkeep.herdr.update.progress.ask(),
             Wait::GiveUpOnUpdate(attempt) => kept.upkeep.service.give_up(attempt),
         }
+    }
+
+    pub fn watch_services(&mut self, wanted: &[HostId]) {
+        for (host, kept) in &mut self.kept {
+            kept.is_watched &= wanted.contains(host);
+        }
+        for host in wanted {
+            let kept = self.kept.entry(host.clone()).or_default();
+            if !kept.is_watched {
+                kept.is_watched = true;
+                kept.upkeep.service.status.ask();
+            }
+        }
+    }
+
+    pub fn service_news(&self, host: &HostId) -> Option<Vec<ServiceNews>> {
+        let kept = self.kept.get(host).filter(|kept| kept.is_reached)?;
+        kept.upkeep.service.news().ok()
+    }
+
+    pub fn shows_service(&self, host: &HostId) -> bool {
+        let shown = self.shown.as_ref().filter(|shown| *shown == host);
+        let shown = shown.and_then(|shown| self.kept.get(shown));
+        shown.is_some_and(|kept| kept.upkeep.part == Some(HostPart::HostService))
     }
 
     pub fn due(&mut self, hosts: &Hosts) -> Vec<(HostId, Duty)> {
@@ -474,7 +502,8 @@ impl Upkeep {
             }
             let is_shown = self.shown.as_ref() == Some(host);
             let upkeep = &mut kept.upkeep;
-            if (is_shown || upkeep.service.is_updating()) && upkeep.service.status.start() {
+            let reads_service = is_shown || kept.is_watched || upkeep.service.is_updating();
+            if reads_service && upkeep.service.status.start() {
                 due.push((host.clone(), Duty::ReadService));
             }
             if is_shown && upkeep.herdr.now.start() {
@@ -502,13 +531,16 @@ impl Upkeep {
     pub fn take_waits(&mut self) -> Vec<ToWait> {
         for (host, kept) in &mut self.kept {
             let is_shown = self.shown.as_ref() == Some(host);
+            let looks_daily = kept.is_watched && kept.is_reached;
             let Kept { upkeep, waits, .. } = kept;
+            let looks_daily = looks_daily && upkeep.service.status.is_settled();
             let is_open = upkeep.part == Some(HostPart::Herdr);
             let herdr = upkeep.herdr.looks_again_after(is_open);
             let herdr_update = upkeep.herdr.update.looks_again_after();
             let attempt = upkeep.service.attempt();
             let wanted = [
                 (Wait::LookAtService, upkeep.service.looks_again_after()),
+                (Wait::LookForNewService, looks_daily.then_some(DAY)),
                 (Wait::LookAtHerdr, herdr.filter(|_| is_shown)),
                 (
                     Wait::LookAtHerdrUpdate,

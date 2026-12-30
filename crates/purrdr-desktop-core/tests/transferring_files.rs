@@ -1,5 +1,5 @@
 use purrdr_desktop_core::{
-    Action, FileTrouble, FilesAct, FilesQuestion, SameName, Transfer, TransferStatus,
+    Action, FilesAct, FilesQuestion, FilesTrouble, SameName, Transfer, TransferStatus,
 };
 use purrdr_desktop_testing::Computer;
 use support::Running;
@@ -38,9 +38,9 @@ fn over_a_relay(names: &[&str]) -> Running {
     let name = "Studio Mac".into();
     running.apply(Action::FinishAddingHost { name });
     for name in names {
-        running.files().has_file(&there(name), "");
+        running.managed_files().has_file(&there(name), "");
     }
-    running.files().has_file(&there("here.txt"), "");
+    running.managed_files().has_file(&there("here.txt"), "");
     running.apply(Action::OpenFiles(running.host_id()));
     running.on_files(FilesAct::Allow);
     running.on_files(FilesAct::Go(LEDGER.into()));
@@ -54,7 +54,10 @@ fn files_go_up_and_show_that_they_arrived() {
     running.upload(vec![report]);
     assert_eq!(running.listed(), ["README.md", "report.csv"]);
     assert_eq!(
-        running.files().contents(&there("report.csv")).as_deref(),
+        running
+            .managed_files()
+            .contents(&there("report.csv"))
+            .as_deref(),
         Some("1,2")
     );
     let transfer = only(&running);
@@ -74,7 +77,7 @@ fn files_can_be_dropped_on_a_folder_in_the_list() {
         into: Some(there("Exports")),
     });
     assert_eq!(
-        running.files().names_in(&there("Exports")),
+        running.managed_files().names_in(&there("Exports")),
         ["old.csv", "report.csv"]
     );
     assert_eq!(running.listed(), ["Exports"]);
@@ -89,7 +92,7 @@ fn a_folder_goes_up_and_comes_down_whole() {
     running.upload(vec![folder]);
     assert_eq!(
         running
-            .files()
+            .managed_files()
             .contents(&there("Photos/may/1.txt"))
             .as_deref(),
         Some("one")
@@ -126,7 +129,10 @@ fn uploading_over_a_file_asks_first() {
         for_the_rest: false,
     });
     assert_eq!(
-        running.files().contents(&there("report.csv")).as_deref(),
+        running
+            .managed_files()
+            .contents(&there("report.csv"))
+            .as_deref(),
         Some("new")
     );
 }
@@ -169,12 +175,12 @@ fn a_download_that_is_already_there_is_kept_next_to_it() {
 fn a_failed_transfer_stays_until_it_is_tried_again() {
     let mut running = Running::with_files(&["a.txt"]);
     running
-        .files()
+        .managed_files()
         .refuses(&there("a.txt"), "files_permission_denied");
     download(&mut running, &["a.txt"]);
     let id = only(&running).id;
-    assert!(only(&running).status == TransferStatus::Failed(FileTrouble::AccessDenied));
-    running.files().accepts(&there("a.txt"));
+    assert!(only(&running).status == TransferStatus::Failed(FilesTrouble::AccessDenied));
+    running.managed_files().accepts(&there("a.txt"));
     running.on_files(FilesAct::TryTransferAgain(id));
     assert!(matches!(only(&running).status, TransferStatus::Done { .. }));
     assert_eq!(downloaded(&running, "a.txt").as_deref(), Some("a.txt"));
@@ -225,10 +231,10 @@ fn closing_the_window_asks_about_what_is_under_way() {
 fn a_relay_is_asked_about_before_using_its_quota() {
     let mut running = over_a_relay(&["movie.mov", "backup.zip"]);
     running
-        .files()
+        .managed_files()
         .has_large_file(&there("movie.mov"), 12 * MIB);
     running
-        .files()
+        .managed_files()
         .has_large_file(&there("backup.zip"), 60 * MIB);
     running.on_files(FilesAct::Reload);
 
@@ -261,7 +267,7 @@ fn a_read_only_pairing_can_only_download() {
     let report = running.on_this_computer("report.csv", "1");
     running.upload(vec![report]);
     assert!(running.window().transfers.is_empty());
-    assert_eq!(running.files().names_in(LEDGER), ["a.txt"]);
+    assert_eq!(running.managed_files().names_in(LEDGER), ["a.txt"]);
     download(&mut running, &["a.txt"]);
     assert_eq!(downloaded(&running, "a.txt").as_deref(), Some("a.txt"));
 }
@@ -269,7 +275,7 @@ fn a_read_only_pairing_can_only_download() {
 #[test]
 fn an_older_host_that_takes_no_uploads_says_so() {
     let running = Running::with_files(&["a.txt"]);
-    running.files().lacks("folder_upload");
+    running.managed_files().lacks("folder_upload");
     let mut running = running.reopen();
     running.on_files(FilesAct::Go(LEDGER.into()));
     assert!(!running.window().takes_uploads);

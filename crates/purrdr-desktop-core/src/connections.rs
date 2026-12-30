@@ -89,6 +89,8 @@ pub struct ConnectionMethod {
     pub kind: ConnectionKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay: Option<String>,
     #[serde(skip)]
     pub removal: Option<Removal>,
 }
@@ -113,6 +115,7 @@ impl ConnectionMethod {
             id,
             kind,
             address,
+            relay: None,
             removal: None,
         }
     }
@@ -272,7 +275,27 @@ impl Connections {
 
     pub(crate) fn keep(&mut self, id: &ConnectionId) -> bool {
         let method = self.staying(id);
-        method.map(|method| method.removal = None).is_some()
+        let kept = method.map(|method| {
+            method.removal = None;
+            method.relay = None;
+        });
+        kept.is_some()
+    }
+
+    pub(crate) fn leads_through(&mut self, id: &ConnectionId, relay: String) {
+        if let Some(method) = self.staying(id) {
+            method.relay = Some(relay);
+        }
+    }
+
+    pub(crate) fn relays(&self) -> impl Iterator<Item = &str> {
+        let staying = self.methods.iter().filter(|method| !method.is_leaving());
+        staying.filter_map(|method| method.relay.as_deref())
+    }
+
+    pub(crate) fn way_around(&self, relay: &str) -> Option<&ConnectionMethod> {
+        let mut usable = self.methods.iter().filter(|kept| kept.removal.is_none());
+        usable.find(|method| method.relay.as_deref() != Some(relay))
     }
 
     pub(crate) fn change_address(&mut self, id: &ConnectionId, address: String) -> bool {

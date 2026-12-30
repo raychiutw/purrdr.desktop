@@ -7,7 +7,8 @@ use base64::engine::general_purpose::STANDARD;
 use ml_kem::ml_kem_768::EncapsulationKey;
 use purrdr_relay_client::test_support::{
     BoxFuture, Caller, Connector, Deadline, Dial, DialError, HostTask, HttpsAnswer, HttpsFailure,
-    HttpsRequest, Incoming, LinkAddress, Place, SshPlace, SshReach, TaskOutput, Wire,
+    HttpsRequest, Incoming, LinkAddress, Place, SshPlace, SshReach, TaskOutput, TrafficCounter,
+    Wire,
 };
 use purrdr_relay_client::{Client, Error, SshDestination, SshHostKey, ThisComputer};
 use purrdr_relay_wire::close::UNAUTHORIZED_CLOSE_CODE;
@@ -29,8 +30,8 @@ use crate::https::Doors;
 use crate::ssh::HostsOverSsh;
 use crate::workspaces::{Built, HOME, agents, said_beside};
 use crate::{
-    FakeAgent, FakeFiles, FakeNewDevices, FakeNotes, FakeRequests, FakeShells, FakeTerminal,
-    FakeUpkeep,
+    FakeAgent, FakeChanges, FakeFileManagement, FakeHostRelay, FakeNewDevices, FakeNotes,
+    FakePages, FakeRequests, FakeShells, FakeTerminal, FakeUpkeep, FakeUsage,
 };
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
@@ -146,6 +147,7 @@ pub(crate) struct Records {
     pub requests: usize,
     pub waiting: bool,
     dials: usize,
+    pub meters: Vec<TrafficCounter>,
     refusals: Vec<(&'static str, &'static str)>,
     service: Option<String>,
     pub doors: Doors,
@@ -186,9 +188,13 @@ struct Shared {
     requests: FakeRequests,
     agent: FakeAgent,
     notes: FakeNotes,
+    changes: FakeChanges,
+    pages: FakePages,
     upkeep: FakeUpkeep,
+    usage: FakeUsage,
+    relay: FakeHostRelay,
     new_devices: FakeNewDevices,
-    files: FakeFiles,
+    managed_files: FakeFileManagement,
     shells: FakeShells,
 }
 
@@ -270,6 +276,7 @@ impl FakeHost {
                 requests: 0,
                 waiting: false,
                 dials: 0,
+                meters: Vec::new(),
                 refusals: Vec::new(),
                 service: None,
                 doors: Doors::new(public_key),
@@ -281,9 +288,13 @@ impl FakeHost {
             requests: FakeRequests::default(),
             agent: FakeAgent::default(),
             notes: FakeNotes::default(),
+            changes: FakeChanges::default(),
+            pages: FakePages::default(),
             upkeep: FakeUpkeep::default(),
+            usage: FakeUsage::default(),
+            relay: FakeHostRelay::default(),
             new_devices: FakeNewDevices::default(),
-            files: FakeFiles::default(),
+            managed_files: FakeFileManagement::default(),
             shells: FakeShells::default(),
         }))
     }
@@ -300,6 +311,14 @@ impl FakeHost {
         &self.0.notes
     }
 
+    pub fn pages(&self) -> &FakePages {
+        &self.0.pages
+    }
+
+    pub fn changes(&self) -> &FakeChanges {
+        &self.0.changes
+    }
+
     pub fn agent(&self) -> &FakeAgent {
         &self.0.agent
     }
@@ -308,12 +327,20 @@ impl FakeHost {
         &self.0.upkeep
     }
 
+    pub fn usage(&self) -> &FakeUsage {
+        &self.0.usage
+    }
+
+    pub fn relay(&self) -> &FakeHostRelay {
+        &self.0.relay
+    }
+
     pub fn new_devices(&self) -> &FakeNewDevices {
         &self.0.new_devices
     }
 
-    pub fn files(&self) -> &FakeFiles {
-        &self.0.files
+    pub fn managed_files(&self) -> &FakeFileManagement {
+        &self.0.managed_files
     }
 
     pub fn shells(&self) -> &FakeShells {
@@ -323,7 +350,10 @@ impl FakeHost {
     pub fn link(&self) -> String {
         let addresses = self.records().doors.listed();
         let fingerprint = host_fingerprint(&self.0.public_key);
-        link(&addresses, Some((&self.0.room, &fingerprint)))
+        link(
+            &addresses,
+            Some((&self.0.room, &fingerprint, &self.relay().address())),
+        )
     }
 
     pub fn link_without_a_relay(&self) -> String {
@@ -331,7 +361,11 @@ impl FakeHost {
     }
 
     pub fn link_to_another_host(&self) -> String {
-        link(&[], Some((&self.0.room, &host_fingerprint(&[9; 32]))))
+        let fingerprint = host_fingerprint(&[9; 32]);
+        link(
+            &[],
+            Some((&self.0.room, &fingerprint, &self.relay().address())),
+        )
     }
 
     pub fn credentials_kept_by_0_1_0(&self) -> String {
@@ -341,7 +375,7 @@ impl FakeHost {
             "app_key": APP_KEY,
             "device_token": token,
             "host_fingerprint": host_fingerprint(&self.0.public_key),
-            "relay_url": "https://relay.example",
+            "relay_url": self.relay().address(),
             "room": self.0.room,
             "version": 1,
         })
@@ -400,6 +434,36 @@ impl FakeHost {
         self.0.changed.send_replace(());
     }
 
+    pub fn lists_todos<'a>(&self, tab: &str, todos: impl IntoIterator<Item = (&'a str, &'a str)>) {
+        let todos = todos.into_iter();
+        let todos = todos.map(|(text, status)| json!({"text": text, "status": status}));
+        let todos: Vec<_> = todos.collect();
+        self.progresses(tab, json!({"todos": todos, "todos_known": true}));
+    }
+
+    pub fn sees_no_todos_yet(&self, tab: &str) {
+        self.progresses(tab, json!({"todos_known": true}));
+    }
+
+    fn progresses(&self, tab: &str, progress: Value) {
+        let conversation = conversation(tab);
+        self.records()
+            .conversations
+            .progresses(&conversation, progress);
+        self.0.changed.send_replace(());
+    }
+
+    pub fn writes_agent(
+        &self,
+        tab: &str,
+        call: &str,
+        messages: impl IntoIterator<Item = FakeMessage>,
+    ) {
+        let conversation = agent_conversation(&json!(conversation(tab)), &json!(call));
+        self.records().conversations.write(&conversation, messages);
+        self.0.changed.send_replace(());
+    }
+
     pub fn rewrites(&self, tab: &str, messages: impl IntoIterator<Item = FakeMessage>) {
         let conversation = conversation(tab);
         self.records()
@@ -414,6 +478,13 @@ impl FakeHost {
 
     pub fn reads_conversations(&self) {
         self.records().reads_conversations = true;
+    }
+
+    pub fn moves(&self, received: usize, sent: usize) {
+        let records = self.records();
+        let meter = records.meters.last().expect("連線");
+        meter.received(received);
+        meter.sent(sent);
     }
 
     pub fn open_conversations(&self) -> usize {
@@ -656,8 +727,9 @@ impl FakeHost {
         self.agent_requests().is_cut_off();
         self.agent().is_cut_off();
         self.upkeep().is_cut_off();
+        self.usage().is_cut_off();
         self.new_devices().is_cut_off();
-        self.files().is_cut_off();
+        self.managed_files().is_cut_off();
         self.shells().is_cut_off();
         ended
     }
@@ -685,7 +757,13 @@ impl FakeHost {
                         let kind = asked["type"].as_str().unwrap_or_default().to_owned();
                         *self.records().asked.entry(kind).or_default() += 1;
                         if asked["type"] == "events.subscribe" {
-                            streams.push(asked["stream_id"].clone());
+                            streams.push((asked["stream_id"].clone(), None));
+                            let named = asked["subscriptions"].as_array().into_iter().flatten();
+                            let named = named.filter(|_| self.agent().reads_screens());
+                            let panes = named.filter_map(|named| named["pane_id"].as_str());
+                            streams.extend(
+                                panes.map(|pane| (asked["stream_id"].clone(), Some(pane.to_owned()))),
+                            );
                         }
                         readings.retain(|reading| {
                             asked["type"] != "conversation.close" || !reading.is_closed_by(&asked)
@@ -708,6 +786,7 @@ impl FakeHost {
                 pushes = self.agent_requests().pushes() => pushes,
                 answers = self.agent().released() => answers,
                 answers = self.upkeep().released() => answers,
+                answers = self.usage().released() => answers,
                 pushes = self.new_devices().pushes() => pushes,
                 _ = changed.changed() => {
                     if matches!(self.records().reply, Reply::Offline | Reply::Silent) {
@@ -727,10 +806,16 @@ impl FakeHost {
                         .flat_map(|asked| self.answers_to(asked, token, &mut readings))
                         .collect();
                     let conversations = &self.records().conversations;
-                    let events = streams.iter().map(|stream| json!({
-                        "type": "events.event", "stream_id": stream,
-                        "event": "pane_agent_status_changed", "data": "{}",
-                    }));
+                    let events = streams.iter().map(|(stream, pane)| {
+                        let mut event = json!({
+                            "type": "events.event", "stream_id": stream,
+                            "event": "pane_agent_status_changed", "data": "{}",
+                        });
+                        if let Some(pane) = pane {
+                            event["pane_id"] = pane.as_str().into();
+                        }
+                        event
+                    });
                     let read = readings.iter_mut();
                     let news = read.filter_map(|reading| conversations.news(reading));
                     late.into_iter().chain(events).chain(news).collect()
@@ -770,10 +855,14 @@ impl FakeHost {
         let answers = answers.or_else(|| self.agent_requests().answer(asked));
         let answers = answers.or_else(|| self.agent().answer(asked));
         let answers = answers.or_else(|| self.notes().answer(asked));
+        let answers = answers.or_else(|| self.changes().answer(asked));
+        let answers = answers.or_else(|| self.pages().answer(asked));
         let answers = answers.or_else(|| self.new_devices().answer(asked));
-        let answers = answers.or_else(|| self.files().answer(asked));
+        let answers = answers.or_else(|| self.managed_files().answer(asked));
         let answers = answers.or_else(|| self.shells().answer(asked));
         let answers = answers.or_else(|| self.keeps_up(asked));
+        let answers = answers.or_else(|| self.usage().answer(asked));
+        let answers = answers.or_else(|| self.relay().answer(asked));
         let answers = answers.or_else(|| self.builds(asked));
         answers.unwrap_or_else(|| vec![self.answer(asked, token, readings)])
     }
@@ -785,7 +874,7 @@ impl FakeHost {
         features.extend(records.built.features());
         features.extend(self.upkeep().features());
         features.extend(self.new_devices().feature());
-        features.extend(self.files().features());
+        features.extend(self.managed_files().features());
         features.extend(self.shells().feature());
         if records.reads_conversations {
             features.push("conversation_channel");
@@ -794,6 +883,11 @@ impl FakeHost {
         if self.agent().can_stop() {
             features.push("agent_stop");
         }
+        if self.agent().reads_screens() {
+            features.push("pane_screen_state");
+        }
+        features.extend(self.agent().feature());
+        features.extend(self.pages().features());
         let mut answer = match asked["type"].as_str().unwrap_or_default() {
             "conversation.open" => {
                 records.times_read += 1;
@@ -829,6 +923,14 @@ impl FakeHost {
             "transcript.locate" => json!({
                 "type": "transcript.locate.result", "path": asked["session"]["value"], "size": 1,
             }),
+            "conversation.subagent" => {
+                let path = agent_conversation(&asked["path"], &asked["call_id"]);
+                let is_known = records.conversations.has(&path);
+                json!({
+                    "type": "conversation.subagent.result", "checksum": path,
+                    "subagent_path": is_known.then_some(path),
+                })
+            }
             "conversation.previews" => {
                 let entries = asked["entries"].as_array().into_iter().flatten();
                 let previews: Vec<Value> = entries
@@ -854,6 +956,11 @@ pub(crate) fn conversation(tab: &str) -> String {
     format!("{tab}-conversation")
 }
 
+fn agent_conversation(path: &Value, call: &Value) -> String {
+    let [path, call] = [path, call].map(|part| part.as_str().unwrap_or_default());
+    format!("{path}/{call}")
+}
+
 fn preview(records: &Records, entry: &Value) -> Option<Value> {
     if let Some(text) = said_beside(records, &entry["path"]) {
         return Some(json!({
@@ -875,14 +982,15 @@ fn preview(records: &Records, entry: &Value) -> Option<Value> {
 
 impl Connector for Relay {
     fn connect(&self, dial: Dial) -> BoxFuture<'_, Result<Wire, DialError>> {
-        assert_eq!(dial.relay_url, "https://relay.example");
         let hosts = self.hosts.lock().expect("主機");
         let host = hosts.iter().find(|host| host.0.room == dial.room);
         let host = host.expect("房間裡有主機").clone();
+        assert_eq!(dial.relay_url, host.relay().address());
         assert!([PAIRING_KEY, APP_KEY].contains(&dial.app_key.as_str()));
         let reply = {
             let mut records = host.records();
             records.dials += 1;
+            records.meters.push(dial.traffic);
             records.reply
         };
         Box::pin(async move {
@@ -901,7 +1009,7 @@ impl Connector for Relay {
     }
 
     fn reach_ssh(&self, destination: SshDestination) -> BoxFuture<'_, Result<SshReach, Error>> {
-        Box::pin(async move { self.ssh.reach(destination) })
+        Box::pin(async move { self.ssh.reach(destination).await })
     }
 
     fn trust_ssh(&self, host_key: SshHostKey) -> BoxFuture<'_, Result<(), Error>> {
@@ -939,6 +1047,8 @@ impl Connector for Relay {
         place: Place,
         token: String,
         _: Deadline,
+        _: TrafficCounter,
+        traffic: TrafficCounter,
     ) -> BoxFuture<'_, Result<Wire<String>, Error>> {
         Box::pin(async move {
             match place {
@@ -947,10 +1057,10 @@ impl Connector for Relay {
                     if host.says_nothing_at(&server) {
                         return pending().await;
                     }
-                    host.opens_over_https(&server, token)
+                    host.opens_over_https(&server, token, traffic)
                 }
-                Place::Ssh(place) => self.ssh.opens(&place, token),
-                _ => self.here.opens(token),
+                Place::Ssh(place) => self.ssh.opens(&place, token, traffic).await,
+                _ => self.here.opens(token, traffic),
             }
         })
     }
@@ -1115,9 +1225,8 @@ fn noise() -> Builder<'static> {
     Builder::new(name.parse().expect("協定參數"))
 }
 
-fn link(addresses: &[LinkAddress], relay: Option<(&str, &str)>) -> String {
-    let relay =
-        relay.map(|(room, fingerprint)| (room, fingerprint, "https://relay.example", PAIRING_KEY));
+fn link(addresses: &[LinkAddress], relay: Option<(&str, &str, &str)>) -> String {
+    let relay = relay.map(|(room, fingerprint, address)| (room, fingerprint, address, PAIRING_KEY));
     device_link("purrdr", addresses, CODE, relay)
 }
 

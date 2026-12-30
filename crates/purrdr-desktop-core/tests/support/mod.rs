@@ -57,6 +57,11 @@ impl Running {
         Self::on(self.computer)
     }
 
+    pub fn crashes(self) -> Computer {
+        std::mem::forget(self.desktop);
+        self.computer
+    }
+
     pub fn apply(&mut self, action: Action) {
         self.desktop.apply(action);
         self.settle();

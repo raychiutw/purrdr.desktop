@@ -49,6 +49,7 @@ fn shown(running: &Running) -> Vec<String> {
                     .map(|step| step.title(running.state().language));
                 format!("steps: {}", steps.collect::<Vec<_>>().join(", "))
             }
+            RowContent::HostCommand(ran) => format!("host: {}", ran.command),
             RowContent::Notice(notice) => {
                 format!("notice: {}", notice.text(running.state().language))
             }

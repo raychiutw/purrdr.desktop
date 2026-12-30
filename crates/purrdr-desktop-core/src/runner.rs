@@ -1,49 +1,74 @@
 use std::mem;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use jiff::Timestamp;
 use purrdr_relay_client::{
-    Chat, Connection, Delivery, ForceStopOutcome, NewTab, OutgoingMessage, PaneId, StatusBar,
-    StopReport,
+    self as relay, Chat, Connection, Delivery, Error, ForceStopOutcome, HostRelay, NewTab,
+    OutgoingMessage, PaneId, PlanUsage, StatusBar, StopReport,
 };
 use tokio::sync::{mpsc, watch};
+use tokio::task::spawn_blocking;
 use tokio::time::{sleep, timeout};
 
 use crate::absences::ToCount;
 use crate::adding::{KnownMethod, ToAdd};
+use crate::agent_settings::{
+    ModelsRead, SettingsRead, Switched, ToReadModels, ToReadSettings, ToSwitch,
+};
+use crate::attachments::{self, ToUpload, UploadTrouble};
+use crate::background::{AgentsRead, AgentsStopped, ToReadAgents, ToStopAgents};
 use crate::cause::Cause;
+use crate::changes::{ChangesRead, ToReadChanges};
+use crate::chat_usage::{ContextRead, ToReadContext};
 use crate::chat_view::Reloads;
 use crate::connection_test::ToTest;
 use crate::connections::SignInKey;
+use crate::diagnostic_log::DiagnosticLog;
 use crate::editing::ToEdit;
+use crate::files_windows::{FilesDone, FilesDuty};
 use crate::folder_picker::{Listed, ToList};
-use crate::host_files::{FilesDone, FilesDuty};
 use crate::host_setup::ToRemoveService;
 use crate::launch_choices::{ChoicesRead, ToReadChoices};
-use crate::mode_check::{ModeRead, ToReadMode};
 use crate::new_chat::{Looked, Started, ToLook, ToStart};
 use crate::new_devices::{DeviceAnswered, NewDeviceWait, ToAnswerDevice};
 use crate::notes::{NoteHandled, NoteRead, ToHandleNote, ToReadNote};
+use crate::pages::ToReadPage;
 use crate::past_sessions::{SessionsRead, ToReadSessions};
+use crate::plan_usage::ToReadUsage;
+use crate::relay_setup::{ReadyRelay, ToSetUp};
+use crate::relay_upkeep::ToTend;
+use crate::relays::ToLookAtRelay;
+use crate::reminders::ToRemind;
 use crate::requests::{Answered, RequestNews, ToAnswer};
+use crate::review::{ReviewChecked, ToCheckReview};
+use crate::secrets::Asking;
 use crate::services::{Clock, Event, Reporter};
 use crate::shells::{ShellDone, ShellDuty};
+use crate::slash_menu::{CommandsRead, ToReadCommands};
 use crate::tab_changes::{TabChanged, ToChangeTab};
+use crate::tailscale::{Over, SignInsAsked, TailscaleSignInKey, listen};
 use crate::terminal_session::Attachment;
 use crate::text_editor::{EditorDone, EditorDuty};
 use crate::transfers::ToTransfer;
 use crate::upkeep::{Duty, Tended, ToWait};
 use crate::watch::{Finishing, ToWatch};
 use crate::worktrees::{ProjectSeen, ToCreateWorktree, ToLookAtProject, WorktreeCreated};
-use crate::{ChatKey, CheckFailure, EditorId, HostId, OutgoingId, Services};
+use crate::{
+    ChatKey, CheckFailure, EditorId, HostId, OutgoingId, Services, Typed, UsageAgent, Viewer,
+};
 
 const LONGEST_CHECK: Duration = Duration::from_secs(30);
-const DAY: Duration = Duration::from_hours(24);
+pub(crate) const DAY: Duration = Duration::from_hours(24);
 const BETWEEN_LOOKS: Duration = Duration::from_mins(1);
 const UNNOTICED: Duration = Duration::from_secs(1);
+const A_SECOND: Duration = Duration::from_secs(1);
 const READS_NOTES_EVERY: Duration = Duration::from_secs(10);
 const READS_STATUS_BAR_EVERY: Duration = Duration::from_secs(1);
 const STOPS_WITHIN: Duration = Duration::from_secs(10);
+const KEEPS_OFFLINE_EVERY: Duration = Duration::from_secs(5);
+const TELLS_CAUGHT_UP_FOR: Duration = Duration::from_secs(3);
 const LONGEST_MESSAGE_WAIT: Duration = Duration::from_secs(3);
 
 #[must_use]
@@ -60,17 +85,38 @@ pub(crate) enum Work {
     Terminal(Attachment),
     Later(Duration, RequestNews),
     CountAbsence(ToCount, Held),
+    CountWait(ToRemind, Held),
     WaitForMessage(u64),
     WaitForNewChat(u64, Duration),
+    WaitForSettings(u64, Duration),
+    WaitForCommands(u64, Duration),
+    WaitASecond,
+    ReadFiles(ChatKey, Vec<PathBuf>, usize),
     LookAgain(Duration),
     ReloadTakesLong(Reloads, u64),
     WaitToStop(ChatKey, u64),
     WaitForNotes,
+    WaitToKeepOffline,
+    TellCaughtUp(Viewer, u64),
+    ExportLog(DiagnosticLog, PathBuf),
     WaitForUpkeep(ToWait),
     WaitForNewDevice(NewDeviceWait, Duration),
     RemoveHostService(ToRemoveService),
     Transfer(ToTransfer, Held),
     WaitForStatusBar(u64),
+    ReadPage(ToReadPage, Held),
+    ListenForSignIns(SignInsAsked),
+    WaitForSignIn(TailscaleSignInKey, Over, Held),
+    SetUpRelay(ToSetUp, Held),
+    KeepRelayToken(u64, Box<ReadyRelay>, Typed),
+    DeleteRelayToken(String, String),
+    CheckRelayToken(String),
+    LookAtRelay(ToLookAtRelay),
+    TendRelay(ToTend),
+    FindRelay(SignInKey),
+    WaitForRelays(Timestamp, Held),
+    WaitForRelayOnHost(u64, Duration),
+    WaitForTraffic(Duration),
 }
 
 pub(crate) struct HostErrand {
@@ -82,9 +128,14 @@ pub(crate) struct HostErrand {
 
 pub(crate) enum Errand {
     Send(ChatKey, OutgoingId, OutgoingMessage),
+    Upload(ChatKey, ToUpload),
     Stop(ChatKey, Chat),
     ForceQuit(ChatKey, Chat),
     ReadNote(ToReadNote),
+    ReadChanges(ToReadChanges),
+    CheckReview(ToCheckReview),
+    ReadAgents(ToReadAgents),
+    StopAgents(ToStopAgents),
     HandleNote(ToHandleNote),
     UndoNotes(HostId),
     Answer(ToAnswer),
@@ -92,7 +143,10 @@ pub(crate) enum Errand {
     ListFolders(ToList),
     ReadChoices(ToReadChoices),
     ReadSessions(ToReadSessions),
-    ReadMode(ToReadMode),
+    ReadSettings(Box<ToReadSettings>),
+    ReadModels(HostId, ToReadModels),
+    ReadCommands(Box<ToReadCommands>),
+    Switch(Box<ToSwitch>),
     StartChat(HostId, Box<ToStart>),
     Discard(HostId, NewTab),
     ChangeTab(ToChangeTab),
@@ -104,13 +158,22 @@ pub(crate) enum Errand {
     EditText(EditorId, EditorDuty),
     Shell(HostId, ShellDuty),
     ReadStatusBar(u64, PaneId),
+    ReadUsage(ToReadUsage),
+    ReadContext(ToReadContext),
+    ReadHostRelay(HostId, u64),
+    ReadRelayQuota(HostId),
 }
 
 pub(crate) enum Done {
     Sent(ChatKey, OutgoingId, Result<Delivery, Cause>),
+    Uploaded(ChatKey, u64, Result<relay::Attachment, UploadTrouble>),
     Stopped(ChatKey, Result<StopReport, Cause>),
     Forced(ChatKey, Result<ForceStopOutcome, Cause>),
     NoteRead(NoteRead),
+    ChangesRead(ChangesRead),
+    ReviewChecked(ReviewChecked),
+    AgentsRead(AgentsRead),
+    AgentsStopped(AgentsStopped),
     NoteHandled(NoteHandled),
     NotesUndone(HostId, Result<(), Cause>),
     Answered(Answered),
@@ -118,7 +181,10 @@ pub(crate) enum Done {
     FoldersListed(Listed),
     ChoicesRead(ChoicesRead),
     SessionsRead(SessionsRead),
-    ModeRead(ModeRead),
+    SettingsRead(Box<SettingsRead>),
+    ModelsRead(HostId, ModelsRead),
+    CommandsRead(CommandsRead),
+    Switched(Box<Switched>),
     ChatStarted(HostId, Box<Started>),
     NotDiscarded(HostId, NewTab),
     TabChanged(TabChanged),
@@ -130,6 +196,10 @@ pub(crate) enum Done {
     TextEdited(EditorId, EditorDone),
     Shell(HostId, ShellDone),
     StatusBarRead(u64, Option<StatusBar>),
+    UsageRead(HostId, UsageAgent, Result<PlanUsage, Error>),
+    ContextRead(ContextRead),
+    HostRelayRead(HostId, u64, Result<HostRelay, Error>),
+    RelayQuotaRead(HostId, Result<HostRelay, Error>),
     Discarded,
 }
 
@@ -233,6 +303,24 @@ impl Runner {
                 sleep(time).await;
                 reporter.report(Event::NewChatWaited(ticket));
             }),
+            Work::WaitForSettings(ticket, time) => self.spawn(async move {
+                sleep(time).await;
+                reporter.report(Event::SettingsWaited(ticket));
+            }),
+            Work::WaitForCommands(ticket, time) => self.spawn(async move {
+                sleep(time).await;
+                reporter.report(Event::CommandsWaited(ticket));
+            }),
+            Work::ReadFiles(chat, paths, room) => {
+                self.spawn(async move {
+                    let read = spawn_blocking(move || attachments::read(&paths, room)).await;
+                    reporter.report(Event::FilesRead(chat, read.unwrap_or_default()));
+                });
+            }
+            Work::WaitASecond => self.spawn(async move {
+                sleep(A_SECOND).await;
+                reporter.report(Event::SecondPassed);
+            }),
             Work::LookAgain(after) => self.spawn(async move {
                 sleep(after).await;
                 reporter.report(Event::LookAgain);
@@ -245,6 +333,19 @@ impl Runner {
                 sleep(READS_NOTES_EVERY).await;
                 reporter.report(Event::NotesAreDue);
             }),
+            Work::WaitToKeepOffline => self.spawn(async move {
+                sleep(KEEPS_OFFLINE_EVERY).await;
+                reporter.report(Event::KeepsOfflineNow);
+            }),
+            Work::ExportLog(log, file) => self.spawn(async move {
+                let saving = file.clone();
+                let saved = spawn_blocking(move || log.save_to(&saving)).await;
+                reporter.report(Event::LogExported(file, matches!(saved, Ok(Ok(())))));
+            }),
+            Work::TellCaughtUp(viewer, ticket) => self.spawn(async move {
+                sleep(TELLS_CAUGHT_UP_FOR).await;
+                reporter.report(Event::CaughtUpWasTold(viewer, ticket));
+            }),
             Work::ReloadTakesLong(what, number) => self.spawn(async move {
                 sleep(UNNOTICED).await;
                 reporter.report(Event::ReloadTakesLong(what, number));
@@ -256,6 +357,13 @@ impl Runner {
             Work::WaitForNewDevice(wait, time) => self.spawn(async move {
                 sleep(time).await;
                 reporter.report(Event::NewDeviceWaited(wait));
+            }),
+            Work::ListenForSignIns(asked) => {
+                self.spawn(listen(asked, reach.signing_in, reporter));
+            }
+            Work::WaitForSignIn(key, over, held) => self.spawn(async move {
+                held.run(over).await;
+                reporter.report(Event::SignInOver(key));
             }),
             Work::RemoveHostService(to_remove) => {
                 let under_way = self.under_way.0.clone();
@@ -273,15 +381,92 @@ impl Runner {
                 sleep(READS_STATUS_BAR_EVERY).await;
                 reporter.report(Event::StatusBarIsDue(terminal));
             }),
+            Work::ReadPage(to_read, held) => self.spawn(held.run(to_read.run(reporter))),
+            Work::SetUpRelay(to_set_up, held) => {
+                let door = self.services.cloudflare.clone();
+                self.spawn(held.run(to_set_up.run(door, reporter)));
+            }
+            Work::KeepRelayToken(number, ready, token) => {
+                let under_way = self.under_way.0.clone();
+                self.spawn(async move {
+                    let kept = reach.keep_relay_token(&ready.account.id, &token).await;
+                    reporter.report(Event::RelayTokenKept(number, ready, kept));
+                    drop(under_way);
+                });
+            }
+            Work::DeleteRelayToken(address, account) => self.spawn(async move {
+                let deleted = reach.delete_relay_token(&account).await;
+                reporter.report(Event::RelayTokenDeleted(address, deleted));
+            }),
+            Work::CheckRelayToken(account) => {
+                let door = self.services.cloudflare.clone();
+                self.spawn(async move {
+                    let token = match reach.relay_token(&account, Asking::Never).await {
+                        Ok(Some(token)) => token,
+                        Ok(None) => return reporter.report(Event::RelayTokenGone(account)),
+                        Err(_) => return,
+                    };
+                    let checked = match door.with_token(token.text()) {
+                        Ok(cloudflare) => cloudflare.check_token().await,
+                        Err(error) => Err(error),
+                    };
+                    reporter.report(Event::RelayTokenChecked(account, checked));
+                });
+            }
+            Work::TendRelay(to_tend) => {
+                let door = self.services.cloudflare.clone();
+                let under_way = self.under_way.0.clone();
+                self.spawn(async move {
+                    to_tend.run(reach, door, reporter).await;
+                    drop(under_way);
+                });
+            }
+            Work::LookAtRelay(look) => {
+                let version = self.services.cloudflare.relay_version(&look.address);
+                self.spawn(async move {
+                    reporter.report(Event::RelayLookedAt(look.address, version.await));
+                });
+            }
+            Work::FindRelay(key) => self.spawn(reach.find_relay(key, reporter)),
+            Work::WaitForRelays(until, held) => {
+                let clock = self.services.clock.clone();
+                self.spawn(held.run(async move {
+                    comes(until, &clock).await;
+                    reporter.report(Event::RelaysAreDue);
+                }));
+            }
+            Work::WaitForTraffic(time) => self.spawn(async move {
+                sleep(time).await;
+                reporter.report(Event::TrafficIsDue);
+            }),
+            Work::WaitForRelayOnHost(number, time) => self.spawn(async move {
+                sleep(time).await;
+                reporter.report(Event::WaitedForRelayOnHost(number));
+            }),
             Work::CountAbsence(to_count, held) => {
                 let clock = self.services.clock.clone();
                 self.spawn(held.run(to_count.run(clock, reporter)));
+            }
+            Work::CountWait(to_remind, held) => {
+                let clock = self.services.clock.clone();
+                self.spawn(held.run(to_remind.run(clock, reporter)));
             }
         }
     }
 
     fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
         self.services.handle.spawn(work);
+    }
+}
+
+async fn comes(until: Timestamp, clock: &Clock) {
+    loop {
+        let now = Timestamp::try_from(clock()).unwrap_or(Timestamp::MAX);
+        let left = until.duration_since(now);
+        if !left.is_positive() {
+            return;
+        }
+        sleep(left.unsigned_abs().min(BETWEEN_LOOKS)).await;
     }
 }
 
@@ -297,7 +482,7 @@ async fn a_day_passes(clock: &Clock) {
 
 impl HostErrand {
     async fn run(self, reporter: Reporter) {
-        let done = self.errand.run(self.connection).await;
+        let done = self.errand.run(self.connection, &reporter).await;
         reporter.report(Event::Finished(self.host, self.batch, done));
     }
 }
@@ -318,11 +503,26 @@ impl Errand {
         }
     }
 
-    async fn run(self, connection: Arc<Connection>) -> Done {
+    async fn run(self, connection: Arc<Connection>, reporter: &Reporter) -> Done {
         match self {
             Self::Send(chat, id, message) => {
                 let result = connection.send(&message).await.map_err(Cause::from);
                 Done::Sent(chat, id, result)
+            }
+            Self::Upload(chat, upload) => {
+                let ticket = upload.ticket;
+                let content = upload.content.bytes();
+                let extension = upload.extension.as_deref();
+                let went_on = |sent| {
+                    reporter.report(Event::UploadWentOn(chat.clone(), ticket, sent));
+                };
+                let mut result = Err(UploadTrouble::Unknown);
+                let uploading = async {
+                    let uploaded = connection.upload(content, extension, went_on).await;
+                    result = uploaded.map_err(|error| Cause::from(error).into());
+                };
+                upload.held.run(uploading).await;
+                Done::Uploaded(chat, ticket, result)
             }
             Self::Stop(chat, known) => {
                 let result = connection.stop(&known).await.map_err(Cause::from);
@@ -333,6 +533,10 @@ impl Errand {
                 Done::Forced(chat, result)
             }
             Self::ReadNote(read) => Done::NoteRead(read.run(&connection).await),
+            Self::ReadChanges(read) => Done::ChangesRead(read.run(&connection).await),
+            Self::CheckReview(check) => Done::ReviewChecked(check.run(&connection).await),
+            Self::ReadAgents(read) => Done::AgentsRead(read.run(&connection).await),
+            Self::StopAgents(stop) => Done::AgentsStopped(stop.run(&connection).await),
             Self::HandleNote(handle) => Done::NoteHandled(handle.run(&connection).await),
             Self::UndoNotes(host) => {
                 let result = connection.restore_notes().await;
@@ -353,11 +557,26 @@ impl Errand {
                 let read = connection.status_bar(&pane).await;
                 Done::StatusBarRead(terminal, read.ok().flatten())
             }
+            Self::ReadContext(read) => Done::ContextRead(read.run(&connection).await),
+            Self::ReadUsage(ToReadUsage { host, agent, anew }) => {
+                let read = match anew {
+                    true => connection.refresh_plan_usage(&agent.kind()).await,
+                    false => connection.plan_usage(&agent.kind()).await,
+                };
+                Done::UsageRead(host, agent, read)
+            }
+            Self::ReadHostRelay(host, number) => {
+                Done::HostRelayRead(host, number, connection.relay().await)
+            }
+            Self::ReadRelayQuota(host) => Done::RelayQuotaRead(host, connection.relay().await),
             Self::LookAtProject(look) => Done::ProjectSeen(look.run(&connection).await),
             Self::ListFolders(list) => Done::FoldersListed(list.run(&connection).await),
             Self::ReadChoices(read) => Done::ChoicesRead(read.run(&connection).await),
             Self::ReadSessions(read) => Done::SessionsRead(read.run(&connection).await),
-            Self::ReadMode(read) => Done::ModeRead(read.run(&connection).await),
+            Self::ReadSettings(read) => Done::SettingsRead(Box::new(read.run(&connection).await)),
+            Self::ReadModels(host, read) => Done::ModelsRead(host, read.run(&connection).await),
+            Self::ReadCommands(read) => Done::CommandsRead(read.run(&connection).await),
+            Self::Switch(switch) => Done::Switched(Box::new(switch.run(&connection).await)),
             Self::StartChat(host, start) => {
                 Done::ChatStarted(host, Box::new(start.run(&connection).await))
             }

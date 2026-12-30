@@ -15,7 +15,7 @@ use gpui_kit::{
     Task, Window, div, relative,
 };
 use purrdr_desktop_core::{
-    Action, Desktop, EditorAct, EditorAnswer, EditorId, EditorQuestion, FileTrouble, LineEnding,
+    Action, Desktop, EditorAct, EditorAnswer, EditorId, EditorQuestion, FilesTrouble, LineEnding,
     Text, TextEditor, Token, Typed,
 };
 
@@ -218,7 +218,7 @@ fn ask(
         EditorQuestion::HostChanged => Question::new(
             words.about(Text::HostFileWasChanged, &shown.name),
             words.get(Text::HostFileWasChangedTold),
-            words.asking(Text::SaveAsEllipsis, cx),
+            words.asking(Text::SaveTextAsEllipsis, cx),
         )
         .or(words.get(Text::Cancel))
         .ask_among_three(
@@ -337,7 +337,7 @@ fn banner(shown: &TextEditor, told: Option<Told>, words: &Words, cx: &App) -> Op
     let (quiet, danger) = (cx.theme().muted_foreground, cx.theme().danger);
     let caution = theme::color(Token::StatusNeedsYou, cx);
     let save_as = || {
-        let label = words.asking(Text::SaveAsEllipsis, cx);
+        let label = words.asking(Text::SaveTextAsEllipsis, cx);
         button(
             "save-elsewhere",
             label,
@@ -357,7 +357,7 @@ fn banner(shown: &TextEditor, told: Option<Told>, words: &Words, cx: &App) -> Op
     };
     if let Some(trouble) = shown.not_saved {
         return Some(match trouble {
-            FileTrouble::Unsure => Banner {
+            FilesTrouble::Unsure => Banner {
                 icon: IconName::TriangleAlert.into(),
                 color: caution,
                 title: words.get(Text::NotSureItWasSaved).to_owned(),
@@ -371,7 +371,7 @@ fn banner(shown: &TextEditor, told: Option<Told>, words: &Words, cx: &App) -> Op
                     cx,
                 )),
             },
-            FileTrouble::Gone => Banner {
+            FilesTrouble::Gone => Banner {
                 icon: IconName::TriangleAlert.into(),
                 color: caution,
                 title: words.about(Text::FileGoneWhileEditing, &shown.name),
@@ -379,7 +379,7 @@ fn banner(shown: &TextEditor, told: Option<Told>, words: &Words, cx: &App) -> Op
                 is_trouble: false,
                 button: Some(save_as()),
             },
-            FileTrouble::Offline => Banner {
+            FilesTrouble::Offline => Banner {
                 icon: MoreIcons::WifiOff.into(),
                 color: caution,
                 title: words.about(Text::OfflineCannotSave, &shown.host_name),
@@ -394,7 +394,7 @@ fn banner(shown: &TextEditor, told: Option<Told>, words: &Words, cx: &App) -> Op
                 told: Some(
                     words
                         .get(match trouble {
-                            FileTrouble::Interrupted | FileTrouble::Failed => {
+                            FilesTrouble::Interrupted | FilesTrouble::Failed => {
                                 Text::FileNotSavedTold
                             }
                             trouble => why(trouble),
@@ -428,7 +428,7 @@ fn banner(shown: &TextEditor, told: Option<Told>, words: &Words, cx: &App) -> Op
     }
     if let Some(trouble) = shown.trouble.filter(|_| shown.is_read) {
         return Some(match trouble {
-            FileTrouble::Gone => Banner {
+            FilesTrouble::Gone => Banner {
                 icon: IconName::TriangleAlert.into(),
                 color: caution,
                 title: words.about(Text::FileGoneWhileEditing, &shown.name),
@@ -488,16 +488,16 @@ fn instead(shown: &TextEditor, words: &Words, cx: &App) -> Div {
     };
     let only_downloads = matches!(
         trouble,
-        FileTrouble::TextTooLarge | FileTrouble::TooLarge | FileTrouble::NotText
+        FilesTrouble::TextTooLarge | FilesTrouble::TooLarge | FilesTrouble::NotText
     );
     let title = match trouble {
-        FileTrouble::Gone => words.about(Text::FileGoneWhileEditing, &shown.name),
+        FilesTrouble::Gone => words.about(Text::FileGoneWhileEditing, &shown.name),
         _ => words.about(Text::CannotEdit, &shown.name),
     };
     let told = match trouble {
-        FileTrouble::TextTooLarge | FileTrouble::TooLarge => Some(Text::TooLargeToEdit),
-        FileTrouble::NotText => Some(Text::NotTextToEdit),
-        FileTrouble::Gone => None,
+        FilesTrouble::TextTooLarge | FilesTrouble::TooLarge => Some(Text::TooLargeToEdit),
+        FilesTrouble::NotText => Some(Text::NotTextToEdit),
+        FilesTrouble::Gone => None,
         trouble => Some(why(trouble)),
     };
     let next = if only_downloads {
@@ -517,7 +517,7 @@ fn instead(shown: &TextEditor, words: &Words, cx: &App) -> Div {
     } else {
         let again = words.get(Text::TryAgain);
         let again = button("read-again", again, shown.id, EditorAct::Reload, cx);
-        (trouble != FileTrouble::Gone).then_some(again)
+        (trouble != FilesTrouble::Gone).then_some(again)
     };
     page.child(
         v_flex()

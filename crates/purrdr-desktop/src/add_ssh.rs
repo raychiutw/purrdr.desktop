@@ -227,7 +227,12 @@ pub fn explain(trouble: SshTrouble) -> (Text, Text) {
         HostKeyUnknown => (Text::SshRecordMissing, Text::SshRecordMissingNext),
         HostKeyChanged => (Text::SshHostKeyChanged, Text::SshHostKeyChangedNext),
         TailscaleSignInNeeded => (Text::TailscaleSignInNeeded, Text::TailscaleSignInNeededNext),
+        TailscaleSignInTimedOut => (
+            Text::TailscaleSignInNotFinished,
+            Text::TailscaleSignInNotFinishedNext,
+        ),
         TailscaleNotAllowed => (Text::TailscaleNotAllowed, Text::TailscaleNotAllowedNext),
+        TailscaleOffline => (Text::CannotReachOverTailscale, Text::CheckTailscaleIsOn),
     }
 }
 
@@ -241,6 +246,8 @@ pub fn help(trouble: SshTrouble) -> (Text, Text) {
         HostKeyUnknown => (Text::NameNotSignedIn, Text::SshHostKeyUnknownHelp),
         HostKeyChanged => (Text::NameNotSignedIn, Text::SshHostKeyChangedHelp),
         TailscaleSignInNeeded => (Text::NameNotSignedIn, Text::TailscaleSignInNeededNext),
+        TailscaleSignInTimedOut => (Text::NameNotSignedIn, Text::TailscaleSignInNotFinishedNext),
         TailscaleNotAllowed => (Text::NameNotSignedIn, Text::TailscaleNotAllowedNext),
+        TailscaleOffline => (Text::NameUnreachable, Text::CheckTailscaleIsOn),
     }
 }

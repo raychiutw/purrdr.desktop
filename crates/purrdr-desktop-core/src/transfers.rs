@@ -11,7 +11,7 @@ use crate::host_book::Hosts;
 use crate::opening::OpenHow;
 use crate::runner::{Hold, Work};
 use crate::services::{Event, Reporter};
-use crate::{FileChange, FileTrouble, FilesOutcome, HostId, NotDone};
+use crate::{FileChange, FilesOutcome, FilesTrouble, HostId, NotDone};
 
 const AT_ONCE: usize = 2;
 const BETWEEN_NEWS: Duration = Duration::from_millis(100);
@@ -42,7 +42,7 @@ pub enum TransferStatus {
         place: Option<PathBuf>,
         left_out: Vec<NotDone>,
     },
-    Failed(FileTrouble),
+    Failed(FilesTrouble),
 }
 
 impl Transfer {
@@ -80,7 +80,7 @@ pub(crate) struct ToTransfer {
 
 pub(crate) enum TransferNews {
     Progress(TransferProgress, Instant),
-    Ended(Result<Landed, FileTrouble>, bool),
+    Ended(Result<Landed, FilesTrouble>, bool),
 }
 
 pub(crate) struct Landed {
@@ -128,7 +128,7 @@ impl ToTransfer {
         };
         let asks_about_relay =
             result.as_ref().err() == Some(&purrdr_relay_client::Error::RelayQuotaUnconfirmed);
-        let result = result.map_err(FileTrouble::from);
+        let result = result.map_err(FilesTrouble::from);
         reporter.report(Event::Transfer(
             id,
             TransferNews::Ended(result, asks_about_relay),
@@ -140,7 +140,7 @@ fn left_out(skipped: Vec<Skipped>) -> Vec<NotDone> {
     let skipped = skipped.into_iter().map(|item| NotDone {
         name: item.path,
         trouble: match item.reason {
-            SkipReason::Link => FileTrouble::IsALink,
+            SkipReason::Link => FilesTrouble::IsALink,
             SkipReason::Failed(error) => error.into(),
         },
     });
@@ -178,7 +178,7 @@ pub(crate) struct ToStart {
     pub is_folder: bool,
     pub size: u64,
     pub opens: Option<OpenHow>,
-    pub trouble: Option<FileTrouble>,
+    pub trouble: Option<FilesTrouble>,
 }
 
 impl Transfers {
@@ -269,7 +269,7 @@ impl Transfers {
                         let opens = landed.place.clone().zip(kept.opens);
                         let first = landed.left_out.first().map(|item| item.trouble);
                         kept.shown.status = if is_not_replaced {
-                            TransferStatus::Failed(first.unwrap_or(FileTrouble::Interrupted))
+                            TransferStatus::Failed(first.unwrap_or(FilesTrouble::Interrupted))
                         } else {
                             TransferStatus::Done {
                                 place: landed.place,

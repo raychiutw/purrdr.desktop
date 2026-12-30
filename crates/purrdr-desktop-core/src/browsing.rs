@@ -7,7 +7,7 @@ use purrdr_relay_client::MoreFolderContents;
 use crate::chats::in_words;
 use crate::file_paths::{folder_of, inside, is_within};
 use crate::folder_reading::{FolderPage, FolderRead, FolderReading, ToReadFolder};
-use crate::{FileItem, FileTrouble, Language, Step, Typed};
+use crate::{FileItem, FilesTrouble, Language, Step, Typed};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum FileOrder {
@@ -64,7 +64,7 @@ pub(crate) struct Browsing {
     more: Option<MoreFolderContents>,
     reading: Option<FolderReading>,
     is_read: bool,
-    pub trouble: Option<FileTrouble>,
+    pub trouble: Option<FilesTrouble>,
     pub items: Arc<Vec<FileItem>>,
     is_stale: bool,
     language: Option<Language>,
@@ -199,10 +199,10 @@ impl Browsing {
                 self.trouble = Some(trouble);
                 let is_lost = matches!(
                     trouble,
-                    FileTrouble::Gone
-                        | FileTrouble::NotAllowed
-                        | FileTrouble::AccessDenied
-                        | FileTrouble::NotAFolder
+                    FilesTrouble::Gone
+                        | FilesTrouble::NotAllowed
+                        | FilesTrouble::AccessDenied
+                        | FilesTrouble::NotAFolder
                 );
                 if is_lost {
                     self.entries.clear();

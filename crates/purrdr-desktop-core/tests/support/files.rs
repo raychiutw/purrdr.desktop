@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use purrdr_desktop_core::{
     Action, FileSelect, FilesAct, FilesQuestion, FilesWindow, HostId, SameNameQuestion, Typed,
 };
-use purrdr_desktop_testing::FakeFiles;
+use purrdr_desktop_testing::FakeFileManagement;
 
 use super::Running;
 
@@ -14,14 +14,16 @@ impl Running {
         self.state().hosts[0].id.clone()
     }
 
-    pub fn files(&self) -> &FakeFiles {
-        self.computer.host.files()
+    pub fn files(&self) -> &FakeFileManagement {
+        self.computer.host.managed_files()
     }
 
     pub fn with_files(paths: &[&str]) -> Self {
         let mut running = Self::with_a_host();
         for path in paths {
-            running.files().has_file(&format!("{LEDGER}/{path}"), *path);
+            running
+                .managed_files()
+                .has_file(&format!("{LEDGER}/{path}"), *path);
         }
         running.apply(Action::OpenFiles(running.host_id()));
         running.on_files(FilesAct::Allow);

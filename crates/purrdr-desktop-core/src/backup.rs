@@ -88,7 +88,7 @@ impl Meaning {
         match trouble {
             Offline | Unreachable | NotTrusted | RelayUnreachable | NotInstalled | NotRunning
             | Unknown => Self::Passing,
-            Ssh(SshTrouble::Unreachable) => Self::Passing,
+            Ssh(SshTrouble::Unreachable | SshTrouble::TailscaleOffline) => Self::Passing,
             RelayBusy | TooManyDevices => Self::Limited,
             Removed | DifferentHost | IdentityChanged | Ssh(_) => Self::NeedsFixing,
             Busy | TooOld | HerdrMissing | HerdrStopped | HerdrFailed => Self::NotTheConnection,

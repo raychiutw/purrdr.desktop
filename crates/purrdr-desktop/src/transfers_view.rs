@@ -8,7 +8,7 @@ use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, FontWeight, Role, div};
 use purrdr_desktop_core::{
-    FileTrouble, FilesAct, FilesWindow, HostId, Text, Token, Transfer, TransferStatus,
+    FilesAct, FilesTrouble, FilesWindow, HostId, Text, Token, Transfer, TransferStatus,
 };
 
 use crate::controls::ButtonLook as _;
@@ -204,7 +204,7 @@ fn not_finished(host: &HostId, failed: &[&Transfer], words: &Words, cx: &App) ->
     let rows = failed.iter().enumerate().map(|(place, kept)| {
         let trouble = match kept.status {
             TransferStatus::Failed(trouble) => trouble,
-            _ => FileTrouble::Failed,
+            _ => FilesTrouble::Failed,
         };
         let (name, why) = (shown_name(kept, words), words.get(why(trouble)));
         labelled(
@@ -226,7 +226,7 @@ fn not_finished(host: &HostId, failed: &[&Transfer], words: &Words, cx: &App) ->
         )
     });
     let was_cut_off = failed.iter().any(|kept| {
-        let stopped = [FileTrouble::Offline, FileTrouble::Interrupted];
+        let stopped = [FilesTrouble::Offline, FilesTrouble::Interrupted];
         kept.is_upload
             && matches!(kept.status, TransferStatus::Failed(why) if stopped.contains(&why))
     });

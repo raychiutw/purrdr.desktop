@@ -23,7 +23,9 @@ use crate::parts::{
     notices, paragraph, paw, try_again, warning,
 };
 use crate::system::habits;
-use crate::{app, ask_about_notifications, install_host, layout, theme, this_computer};
+use crate::{
+    app, ask_about_notifications, install_host, join_by_link, layout, theme, this_computer,
+};
 
 enum Field {
     Link,
@@ -42,6 +44,7 @@ pub struct AddHost {
     address: Option<Entity<EnterAddress>>,
     ssh: Option<Entity<AddSsh>>,
     in_front: bool,
+    joins_by_link: bool,
     question: FocusHandle,
     focus: FocusHandle,
 }
@@ -61,6 +64,7 @@ impl AddHost {
             address: None,
             ssh: None,
             in_front: false,
+            joins_by_link: false,
             question: cx.focus_handle(),
         };
         this.prepare_field(window, cx);
@@ -86,6 +90,11 @@ impl AddHost {
         let was_in_front = std::mem::replace(&mut self.in_front, in_front);
         let came_back = in_front && !was_in_front;
         let step = state.adding_host.clone();
+        let joins_by_link = in_front && matches!(step, Some(AddingHost::JoinByLink(_)));
+        if joins_by_link && !std::mem::replace(&mut self.joins_by_link, joins_by_link) {
+            window.focus(&self.focus, cx);
+        }
+        self.joins_by_link = joins_by_link;
         self.prepare_address(step.as_ref(), came_back, window, cx);
         self.prepare_ssh(step.as_ref(), came_back, window, cx);
         let state = self.desktop.read(cx).state();
@@ -342,6 +351,7 @@ impl Render for AddHost {
                     };
                     waiting(text, *way, &words, cx)
                 }
+                AddingHost::JoinByLink(host) => join_by_link::page(host, &words, cx),
                 AddingHost::EnterAddress { .. } => page().children(self.address.clone()),
                 AddingHost::ConfirmFingerprint {
                     address,

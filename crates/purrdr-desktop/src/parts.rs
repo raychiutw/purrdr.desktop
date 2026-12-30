@@ -54,6 +54,28 @@ impl Words {
     pub fn counted(&self, text: Text, count: impl ToString) -> String {
         self.get(text).replace("{count}", &count.to_string())
     }
+
+    pub fn one_after_another(&self, first: &str, next: &str) -> String {
+        match self.0 {
+            Language::English => format!("{first} {next}"),
+            Language::TraditionalChinese => format!("{first}{next}"),
+        }
+    }
+
+    pub fn one_or_more(&self, one: Text, more: Text, count: usize) -> String {
+        match count {
+            1 => self.get(one).to_owned(),
+            count => self.counted(more, count),
+        }
+    }
+
+    pub fn files(&self, count: usize) -> String {
+        self.one_or_more(Text::OneChangedFile, Text::ChangedFileCount, count)
+    }
+
+    pub fn comments(&self, count: usize) -> String {
+        self.one_or_more(Text::OneComment, Text::CommentCount, count)
+    }
 }
 
 pub fn device_name<'a>(name: &'a str, words: &Words) -> &'a str {
@@ -85,6 +107,10 @@ pub fn switch(
 }
 
 pub fn choice(name: Text, told: Text, switch: Switch, words: &Words, cx: &App) -> Div {
+    told_choice(name, words.get(told), switch, words, cx)
+}
+
+pub fn told_choice(name: Text, told: &str, switch: Switch, words: &Words, cx: &App) -> Div {
     h_flex()
         .w_full()
         .gap(layout::WIDE_GAP)
@@ -95,7 +121,7 @@ pub fn choice(name: Text, told: Text, switch: Switch, words: &Words, cx: &App) -
                 .flex_1()
                 .min_w_0()
                 .child(words.get(name))
-                .child(small_note(words.get(told), cx)),
+                .child(small_note(told, cx)),
         )
         .child(div().flex_none().child(switch))
 }
@@ -429,9 +455,9 @@ pub fn over_the_top(title_bar: TitleBar) -> Div {
 }
 
 pub fn title_bar_button(
-    id: &'static str,
+    id: impl Into<ElementId>,
     icon: impl Into<Icon>,
-    label: &'static str,
+    label: impl Into<SharedString>,
     cx: &App,
 ) -> Button {
     Button::new(id)

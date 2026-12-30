@@ -1,7 +1,7 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::{Icon, IconName};
 use gpui_kit::{App, IntoElement, ParentElement as _, Role, Styled as _};
-use purrdr_desktop_core::{Action, FileItem, FileTrouble, FilesAct, HostId, Text};
+use purrdr_desktop_core::{Action, FileItem, FilesAct, FilesTrouble, HostId, Text};
 
 use crate::app;
 use crate::parts::{Words, labelled};
@@ -23,34 +23,34 @@ pub fn show_in_folder(cx: &App) -> Text {
     }
 }
 
-pub fn why(trouble: FileTrouble) -> Text {
+pub fn why(trouble: FilesTrouble) -> Text {
     match trouble {
-        FileTrouble::Offline => Text::FileOffline,
-        FileTrouble::ReadOnly => Text::FileReadOnly,
-        FileTrouble::HostTooOld => Text::FileHostOld,
-        FileTrouble::HostBusy => Text::FileHostBusy,
-        FileTrouble::NotAllowed => Text::FileNotAllowed,
-        FileTrouble::TurnedOff => Text::FilesTurnedOff,
-        FileTrouble::AccessDenied => Text::FileNoAccess,
-        FileTrouble::Gone => Text::FileGone,
-        FileTrouble::NotAFolder => Text::FileNotAFolder,
-        FileTrouble::NotAFile => Text::FileNotAFile,
-        FileTrouble::Exists => Text::NameTaken,
-        FileTrouble::InvalidName => Text::BadFileName,
-        FileTrouble::DifferentKind => Text::FileDifferentKind,
-        FileTrouble::HoldsProtected => Text::FileHoldsProtected,
-        FileTrouble::DiskFull => Text::FileDiskFull,
-        FileTrouble::InUse => Text::FileInUse,
-        FileTrouble::NotText => Text::FileNotText,
-        FileTrouble::TextTooLarge | FileTrouble::HostTakesLess => Text::FileHostTakesLess,
-        FileTrouble::TooLarge => Text::FileTooLarge,
-        FileTrouble::Changed => Text::FileChanged,
-        FileTrouble::NotCounted => Text::FileNotCounted,
-        FileTrouble::Interrupted => Text::FileInterrupted,
-        FileTrouble::ThisComputer => Text::FileOnThisComputer,
-        FileTrouble::IsALink => Text::FileIsALink,
-        FileTrouble::Unsure => Text::FileUnsure,
-        FileTrouble::Failed => Text::FileFailed,
+        FilesTrouble::Offline => Text::FileOffline,
+        FilesTrouble::ReadOnly => Text::FileReadOnly,
+        FilesTrouble::HostTooOld => Text::FileHostOld,
+        FilesTrouble::HostBusy => Text::FileHostBusy,
+        FilesTrouble::NotAllowed => Text::FileNotAllowed,
+        FilesTrouble::TurnedOff => Text::FilesTurnedOff,
+        FilesTrouble::AccessDenied => Text::FileNoAccess,
+        FilesTrouble::Gone => Text::FileGone,
+        FilesTrouble::NotAFolder => Text::FileNotAFolder,
+        FilesTrouble::NotAFile => Text::FileNotAFile,
+        FilesTrouble::Exists => Text::NameTaken,
+        FilesTrouble::InvalidName => Text::BadFileName,
+        FilesTrouble::DifferentKind => Text::FileDifferentKind,
+        FilesTrouble::HoldsProtected => Text::FileHoldsProtected,
+        FilesTrouble::DiskFull => Text::FileDiskFull,
+        FilesTrouble::InUse => Text::FileInUse,
+        FilesTrouble::NotText => Text::FileNotText,
+        FilesTrouble::TextTooLarge | FilesTrouble::HostTakesLess => Text::FileHostTakesLess,
+        FilesTrouble::TooLarge => Text::FileTooLarge,
+        FilesTrouble::Changed => Text::FileChangedMeanwhile,
+        FilesTrouble::NotCounted => Text::FileNotCounted,
+        FilesTrouble::Interrupted => Text::FileInterrupted,
+        FilesTrouble::ThisComputer => Text::FileOnThisComputer,
+        FilesTrouble::IsALink => Text::FileIsALink,
+        FilesTrouble::Unsure => Text::FileUnsure,
+        FilesTrouble::Failed => Text::FileFailed,
     }
 }
 

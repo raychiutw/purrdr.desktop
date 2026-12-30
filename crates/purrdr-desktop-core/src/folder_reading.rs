@@ -1,7 +1,7 @@
 use jiff::Timestamp;
 use purrdr_relay_client::{Connection, FileEntry, FolderContents, MoreFolderContents};
 
-use crate::FileTrouble;
+use crate::FilesTrouble;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct FileItem {
@@ -32,7 +32,7 @@ pub(crate) enum ToReadFolder {
     More(MoreFolderContents),
 }
 
-pub(crate) type FolderPage = Result<FolderContents, FileTrouble>;
+pub(crate) type FolderPage = Result<FolderContents, FilesTrouble>;
 
 impl ToReadFolder {
     pub async fn run(self, connection: &Connection) -> FolderPage {
@@ -40,7 +40,7 @@ impl ToReadFolder {
             Self::First(path) => connection.folder_contents(&path).await,
             Self::More(more) => connection.more_folder_contents(&more).await,
         };
-        read.map_err(FileTrouble::from)
+        read.map_err(FilesTrouble::from)
     }
 }
 
@@ -55,7 +55,7 @@ pub(crate) struct FolderReading {
 pub(crate) enum FolderRead {
     GoesOn,
     Done(Vec<FileItem>, Option<MoreFolderContents>),
-    Failed(FileTrouble),
+    Failed(FilesTrouble),
 }
 
 impl FolderReading {

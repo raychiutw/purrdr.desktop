@@ -154,7 +154,7 @@ impl ShellWindowView {
             let host = key.host().clone();
             act(&host, ShellAct::Close(key.clone()), cx);
             if sees {
-                app::show_part_of_host(host, HostPart::Shells, cx);
+                app::show_host_part(host, HostPart::Shells, cx);
             }
         });
     }

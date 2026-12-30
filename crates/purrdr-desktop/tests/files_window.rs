@@ -90,7 +90,8 @@ fn asks_before_showing_files(system: System, cx: &mut TestAppContext) {
     screen.resize(1080.);
     add_host(&mut screen, "Studio Mac");
     let host = screen.computer.host.clone();
-    host.files().has_file(&there("README.md"), "read me");
+    host.managed_files()
+        .has_file(&there("README.md"), "read me");
     let files = open_files(&mut screen);
     assert_eq!(
         screen.title_of(files).as_deref(),
@@ -266,7 +267,8 @@ fn a_read_only_pairing_can_only_browse_and_download(cx: &mut TestAppContext) {
     screen.resize(1080.);
     add_host(&mut screen, "Studio Mac");
     let host = screen.computer.host.clone();
-    host.files().has_file(&there("README.md"), "read me");
+    host.managed_files()
+        .has_file(&there("README.md"), "read me");
     let files = open_files(&mut screen);
     screen.click(files, "allow-files");
     screen.double_click(files, LEDGER.to_owned());
@@ -280,7 +282,7 @@ fn a_read_only_pairing_can_only_browse_and_download(cx: &mut TestAppContext) {
     assert!(menu.contains(&"Read-Only: Can't Change Files".to_owned()));
     let report = on_this_computer(&screen, "report.csv", "1");
     drop_on(&mut screen, files, "files".into(), vec![report]);
-    assert_eq!(host.files().names_in(LEDGER), ["README.md"]);
+    assert_eq!(host.managed_files().names_in(LEDGER), ["README.md"]);
 }
 
 #[gpui_kit::test]
@@ -328,7 +330,8 @@ fn files_open_as_they_do_in_a_chat_on_windows(cx: &mut TestAppContext) {
 fn what_cannot_be_shown_is_explained(cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(System::Mac, &["shut/a.txt", "README.md"], cx);
     let host = screen.computer.host.clone();
-    host.files().refuses(&there("shut"), "access_denied");
+    host.managed_files()
+        .refuses(&there("shut"), "access_denied");
     screen.double_click(files, there("shut"));
     assert!(screen.shows(
         files,
@@ -347,7 +350,7 @@ fn what_cannot_be_shown_is_explained(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn an_old_host_is_told_to_update(cx: &mut TestAppContext) {
     let computer = Computer::new();
-    computer.host.files().is_too_old();
+    computer.host.managed_files().is_too_old();
     let mut screen = Screen::open_with(computer, System::Mac, support::Notices::default(), cx);
     screen.resize(1080.);
     add_host(&mut screen, "Studio Mac");
@@ -389,13 +392,19 @@ fn a_file_is_renamed_in_place(system: System, cx: &mut TestAppContext) {
     );
     screen.write_in(files, "taken-2.md");
     screen.press_in(files, "enter");
-    assert_eq!(host.files().names_in(LEDGER), ["taken-2.md", "taken.md"]);
+    assert_eq!(
+        host.managed_files().names_in(LEDGER),
+        ["taken-2.md", "taken.md"]
+    );
 
     select(&mut screen, files, "taken.md");
     screen.press_in(files, rename_key(system));
     screen.write_in(files, "other");
     screen.press_in(files, "escape");
-    assert_eq!(host.files().names_in(LEDGER), ["taken-2.md", "taken.md"]);
+    assert_eq!(
+        host.managed_files().names_in(LEDGER),
+        ["taken-2.md", "taken.md"]
+    );
 }
 
 #[gpui_kit::test]
@@ -415,7 +424,10 @@ fn a_new_folder_is_named_at_once(cx: &mut TestAppContext) {
     screen.write_in(files, "Exports");
     screen.press_in(files, "enter");
     let host = screen.computer.host.clone();
-    assert_eq!(host.files().names_in(LEDGER), ["Exports", "README.md"]);
+    assert_eq!(
+        host.managed_files().names_in(LEDGER),
+        ["Exports", "README.md"]
+    );
 }
 
 fn deleting_asks_first(system: System, cx: &mut TestAppContext) {
@@ -430,10 +442,10 @@ fn deleting_asks_first(system: System, cx: &mut TestAppContext) {
         assert!(screen.panels.question().expect("問題").is_destructive);
     }
     screen.answer(files, false);
-    assert_eq!(host.files().names_in(LEDGER), ["a.txt", "b.txt"]);
+    assert_eq!(host.managed_files().names_in(LEDGER), ["a.txt", "b.txt"]);
     screen.press_in(files, delete_key(system));
     screen.answer(files, true);
-    assert_eq!(host.files().names_in(LEDGER), ["b.txt"]);
+    assert_eq!(host.managed_files().names_in(LEDGER), ["b.txt"]);
 }
 
 #[gpui_kit::test]
@@ -459,16 +471,17 @@ fn the_delete_key_edits_text_while_searching(cx: &mut TestAppContext) {
 fn what_was_not_deleted_is_listed(cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(System::Mac, &["a.txt", "b.txt", "c.txt"], cx);
     let host = screen.computer.host.clone();
-    host.files().refuses(&there("b.txt"), "access_denied");
+    host.managed_files()
+        .refuses(&there("b.txt"), "access_denied");
     select(&mut screen, files, "a.txt");
     screen.press_in(files, "cmd-a");
     screen.press_in(files, "cmd-backspace");
     screen.answer(files, true);
-    assert_eq!(host.files().names_in(LEDGER), ["b.txt"]);
+    assert_eq!(host.managed_files().names_in(LEDGER), ["b.txt"]);
     assert!(screen.shows(files, "“b.txt” Wasn't Deleted"));
-    host.files().accepts(&there("b.txt"));
+    host.managed_files().accepts(&there("b.txt"));
     screen.click(files, "try-files-again");
-    assert!(host.files().names_in(LEDGER).is_empty());
+    assert!(host.managed_files().names_in(LEDGER).is_empty());
 }
 
 #[gpui_kit::test]
@@ -480,9 +493,9 @@ fn a_file_moves_to_the_folder_that_was_picked(cx: &mut TestAppContext) {
     assert!(screen.shows(files, "Move “a.txt” To"));
     screen.click_label(files, "Exports");
     screen.click(files, "place-here");
-    assert_eq!(host.files().names_in(LEDGER), ["Exports"]);
+    assert_eq!(host.managed_files().names_in(LEDGER), ["Exports"]);
     assert_eq!(
-        host.files().names_in(&there("Exports")),
+        host.managed_files().names_in(&there("Exports")),
         ["a.txt", "old.csv"]
     );
 }
@@ -496,15 +509,15 @@ fn a_dropped_file_with_a_known_name_asks(system: System, cx: &mut TestAppContext
     assert!(screen.shows(files, "The new item will be named “report (1).csv”."));
     screen.press_in(files, "enter");
     assert_eq!(
-        host.files().names_in(LEDGER),
+        host.managed_files().names_in(LEDGER),
         ["report (1).csv", "report.csv"]
     );
-    let there_now = |name: &str| host.files().contents(&there(name));
+    let there_now = |name: &str| host.managed_files().contents(&there(name));
     assert_eq!(there_now("report.csv").as_deref(), Some("report.csv"));
 
     drop_on(&mut screen, files, "files".into(), vec![report.clone()]);
     screen.click(files, "skip-file");
-    assert_eq!(host.files().names_in(LEDGER).len(), 2);
+    assert_eq!(host.managed_files().names_in(LEDGER).len(), 2);
 
     drop_on(&mut screen, files, "files".into(), vec![report]);
     screen.click(files, "replace-file");
@@ -528,7 +541,7 @@ fn files_dropped_on_a_folder_go_inside_it(cx: &mut TestAppContext) {
     let report = on_this_computer(&screen, "report.csv", "1");
     drop_on(&mut screen, files, there("Exports"), vec![report]);
     assert_eq!(
-        host.files().names_in(&there("Exports")),
+        host.managed_files().names_in(&there("Exports")),
         ["old.csv", "report.csv"]
     );
 }
@@ -578,7 +591,10 @@ fn closing_while_transferring_asks(system: System, cx: &mut TestAppContext) {
     assert!(!screen.is_open(files));
     host.answers_again("files.upload");
     screen.settle();
-    assert_eq!(host.files().names_in(LEDGER), ["a.txt", "report.csv"]);
+    assert_eq!(
+        host.managed_files().names_in(LEDGER),
+        ["a.txt", "report.csv"]
+    );
 }
 
 #[gpui_kit::test]
@@ -617,7 +633,10 @@ fn too_large_a_file_is_told_before_it_is_sent(cx: &mut TestAppContext) {
     assert!(asked.title.contains("video.mov"), "{}", asked.title);
     assert_eq!(asked.no, None);
     screen.answer(files, true);
-    assert_eq!(screen.computer.host.files().names_in(LEDGER), ["a.txt"]);
+    assert_eq!(
+        screen.computer.host.managed_files().names_in(LEDGER),
+        ["a.txt"]
+    );
 }
 
 #[gpui_kit::test]

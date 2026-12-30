@@ -11,7 +11,7 @@ fn editing<'a>(
 ) -> (Screen<'a>, AnyWindowHandle) {
     let (mut screen, files) = with_files(system, &["notes.md"], cx);
     let host = screen.computer.host.clone();
-    host.files().has_file(&there("notes.md"), contents);
+    host.managed_files().has_file(&there("notes.md"), contents);
     let known = screen.cx.windows();
     screen.double_click(files, there("notes.md"));
     let editor = screen.opened_since(&known).expect("編輯視窗");
@@ -19,7 +19,7 @@ fn editing<'a>(
 }
 
 fn on_host(screen: &Screen, name: &str) -> Option<String> {
-    screen.computer.host.files().contents(&there(name))
+    screen.computer.host.managed_files().contents(&there(name))
 }
 
 fn banner(screen: &mut Screen, editor: AnyWindowHandle) -> String {
@@ -109,7 +109,8 @@ fn a_file_changed_on_the_host_is_not_overwritten(cx: &mut TestAppContext) {
     let (mut screen, editor) = editing(System::Mac, "mine\n", cx);
     let host = screen.computer.host.clone();
     screen.write_in(editor, "x");
-    host.files().has_file(&there("notes.md"), "theirs\n");
+    host.managed_files()
+        .has_file(&there("notes.md"), "theirs\n");
     screen.press_in(editor, "cmd-s");
     let (asked, other) = screen.panels.choice().expect("問題");
     assert_eq!(asked.title, "“notes.md” Was Changed on the Host");
@@ -131,7 +132,8 @@ fn a_changed_file_is_read_again_when_asked(cx: &mut TestAppContext) {
     let (mut screen, editor) = editing(System::Mac, "mine\n", cx);
     let host = screen.computer.host.clone();
     screen.write_in(editor, "x");
-    host.files().has_file(&there("notes.md"), "theirs\n");
+    host.managed_files()
+        .has_file(&there("notes.md"), "theirs\n");
     screen.press_in(editor, "cmd-s");
     screen.answer_among_three(editor, Answer::Other);
     if screen.panels.question().is_some() {
@@ -148,7 +150,8 @@ fn a_changed_file_is_read_again_when_asked(cx: &mut TestAppContext) {
 fn a_file_that_is_not_text_can_only_be_downloaded(cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(System::Mac, &["notes.md"], cx);
     let host = screen.computer.host.clone();
-    host.files().has_file(&there("notes.md"), [0xff, 0xfe, 0]);
+    host.managed_files()
+        .has_file(&there("notes.md"), [0xff, 0xfe, 0]);
     let known = screen.cx.windows();
     screen.double_click(files, there("notes.md"));
     let editor = screen.opened_since(&known).expect("編輯視窗");

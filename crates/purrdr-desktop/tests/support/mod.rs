@@ -13,10 +13,10 @@ use gpui_kit::{
     VisualTestContext, Window, point, px, size,
 };
 use purrdr_desktop::{
-    Answer, Clicks, DisplayNeeds, Dock, LoginItem, LoginItemNews, MenuLine, MenuPlace, Notifier,
-    Opening, Permissions, Question, Sounds, System, SystemPanels, Tray, TrayChoice, TrayEvents,
-    TrayItem, TrayLook, TrayPresence, Withdrawn, start_as, tell_display_needs, use_dock,
-    use_system_panels,
+    Answer, Browser, Clicks, DisplayNeeds, Dock, LoginItem, LoginItemNews, MenuLine, MenuPlace,
+    Notifier, Opening, Permissions, Question, Sounds, System, SystemPanels, Tray, TrayChoice,
+    TrayEvents, TrayItem, TrayLook, TrayPresence, Withdrawn, start_as, tell_display_needs,
+    use_browser, use_dock, use_system_panels,
 };
 use purrdr_desktop_core::{
     Action, Desktop, LoginItemStatus, Notification, NotificationPermission, NotificationTag,
@@ -129,7 +129,11 @@ pub fn with_files<'a>(
     screen.resize(1080.);
     add_host(&mut screen, "Studio Mac");
     for name in names {
-        screen.computer.host.files().has_file(&there(name), name);
+        screen
+            .computer
+            .host
+            .managed_files()
+            .has_file(&there(name), name);
     }
     let files = open_files(&mut screen);
     screen.click(files, "allow-files");
@@ -530,6 +534,35 @@ impl Panels {
     }
 }
 
+#[derive(Clone, Default)]
+pub struct WebBrowser(Rc<RefCell<Opened>>);
+
+#[derive(Default)]
+struct Opened {
+    pages: Vec<&'static str>,
+    is_missing: bool,
+}
+
+impl WebBrowser {
+    pub fn is_missing(&self) {
+        self.0.borrow_mut().is_missing = true;
+    }
+
+    pub fn opened(&self) -> Vec<&'static str> {
+        self.0.borrow().pages.clone()
+    }
+}
+
+impl Browser for WebBrowser {
+    fn open(&self, page: &'static str) -> Receiver<bool> {
+        let (opened, answer) = bounded(1);
+        let mut browser = self.0.borrow_mut();
+        browser.pages.push(page);
+        opened.try_send(!browser.is_missing).expect("有人在等");
+        answer
+    }
+}
+
 impl SystemPanels for Panels {
     fn menu(&self, lines: &[MenuLine], place: MenuPlace, _: &Window) -> Receiver<usize> {
         let (picked, answer) = bounded(1);
@@ -562,6 +595,7 @@ pub struct Screen<'a> {
     pub dock: DockIcon,
     pub startup: Startup,
     pub panels: Panels,
+    pub browser: WebBrowser,
     pub needs: Rc<Cell<DisplayNeeds>>,
 }
 
@@ -610,11 +644,13 @@ impl<'a> Screen<'a> {
         let startup = Startup::default();
         let login_item = Rc::new(startup.clone());
         let panels = Panels::default();
+        let browser = WebBrowser::default();
         let needs = Rc::new(Cell::new(DisplayNeeds::default()));
         let told = needs.clone();
         cx.update(|cx| {
             use_system_panels(Rc::new(panels.clone()), cx);
             use_dock(Rc::new(dock.clone()), cx);
+            use_browser(Rc::new(browser.clone()), cx);
             tell_display_needs(move || told.get(), cx);
             start_as(
                 system,
@@ -638,6 +674,7 @@ impl<'a> Screen<'a> {
             dock,
             startup,
             panels,
+            browser,
             needs,
         };
         screen.settle();
@@ -826,7 +863,7 @@ impl<'a> Screen<'a> {
         self.step(window, |window, _| window.activate_window());
     }
 
-    pub fn has(&mut self, window: AnyWindowHandle, id: &'static str) -> bool {
+    pub fn has(&mut self, window: AnyWindowHandle, id: impl Into<ElementId>) -> bool {
         self.step(window, |window, _| window.try_find(id).is_some())
     }
 

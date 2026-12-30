@@ -94,7 +94,7 @@ sudo apt install ./Purrdr-*-linux-x64.deb
    - macOS:把「應用程式」裡的 `Purrdr` 丟到垃圾桶。
    - Windows:「設定 > 應用程式 > 已安裝的應用程式」,找到 `Purrdr`,按「解除安裝」。
    - Linux:`sudo apt remove purrdr-desktop`
-4. 想連設定也刪掉,就刪除這個資料夾:
+4. 想連設定、離線內容、還沒送出的訊息與診斷記錄也刪掉,就刪除這個資料夾。離線內容是沒有另外加密的對話文字:
 
 | 系統 | 設定的資料夾 |
 |---|---|

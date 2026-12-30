@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use purrdr_relay_client as relay;
-use relay::{Connection, ConversationId, NewDeviceChange, RequestChange};
+use relay::{Connection, ConversationId, NewDeviceChange, RequestChange, Todos};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::time::Instant;
 
@@ -22,12 +22,13 @@ use crate::notes::NoteRights;
 use crate::requests::{Abilities, ChatPlace};
 use crate::runner::{Errand, Hold, HostErrand, Work};
 use crate::secrets::Asking;
-use crate::watch::{News, SignedOut, Standing, ToFollow, ToRead, ToWatch};
+use crate::watch::{News, Reader, SignedOut, Standing, ToFollow, ToRead, ToWatch};
 use crate::{
     Blocked, ChatKey, ConnectionKind, ConnectionMethod, Host, HostIcon, HostId, HostNotes,
     HostNotifications, HostServiceId, HostStatus, HostTrouble, NotReloaded, NotificationKind,
-    Viewer,
 };
+
+const NEWS_KEPT: usize = 20;
 
 #[derive(Default)]
 pub(crate) struct Hosts {
@@ -52,6 +53,7 @@ struct Kept {
     last_connected: Option<Timestamp>,
     asks_about_backup: bool,
     backup_declined: bool,
+    told_service_news: Vec<String>,
     notes_allowed: bool,
     undo: Undo,
     was_reached: bool,
@@ -129,7 +131,9 @@ pub(crate) enum Heard {
     Status(Option<Work>),
     Chats,
     Workspaces,
-    Conversation(Viewer, ConversationId, Result<Change, Cause>),
+    Conversation(Reader, ConversationId, Result<Change, Cause>),
+    Suggestion(Viewer, ConversationId, Option<String>),
+    Todos(Reader, Todos),
     Request(RequestChange),
     NewDevices(NewDeviceChange),
 }
@@ -170,6 +174,7 @@ impl Hosts {
             notifications,
             last_connected,
             backup_declined,
+            told_service_news,
             notes_allowed,
             ..
         } = host;
@@ -200,6 +205,7 @@ impl Hosts {
             last_connected,
             asks_about_backup: false,
             backup_declined,
+            told_service_news,
             notes_allowed,
             undo: Undo::default(),
             was_reached: false,
@@ -229,6 +235,12 @@ impl Hosts {
         host.connections.add(method);
         host.asks_about_backup |= is_second && !host.backup_declined;
         Ok(())
+    }
+
+    pub fn note_relay(&mut self, key: &SignInKey, relay: String) {
+        if let Some(host) = self.host_mut(&key.host) {
+            host.connections.leads_through(&key.connection, relay);
+        }
     }
 
     pub fn decline_backup(&mut self, host: &HostId) {
@@ -306,7 +318,23 @@ impl Hosts {
 
     pub fn is_kept_and_wants(&self, host: &HostId, kind: NotificationKind) -> bool {
         let host = self.host(host).filter(|host| host.watching().is_some());
-        host.is_some_and(|host| host.notifications.wants(kind))
+        host.is_some_and(|host| {
+            let is_too_old = kind.needs_newer_service() && host.service_is_too_old();
+            host.notifications.wants(kind) && !is_too_old
+        })
+    }
+
+    pub fn is_first_told(&mut self, host: &HostId, news: String) -> bool {
+        let Some(host) = self.host_mut(host) else {
+            return false;
+        };
+        let is_new = !host.told_service_news.contains(&news);
+        if is_new {
+            host.told_service_news.push(news);
+            let too_many = host.told_service_news.len().saturating_sub(NEWS_KEPT);
+            host.told_service_news.drain(..too_many);
+        }
+        is_new
     }
 
     pub fn change_notifications(
@@ -613,8 +641,19 @@ impl Hosts {
             }
             News::Conversation(followed, change) => {
                 let is_wanted = host.reading.contains(&followed);
-                let (viewer, id) = followed;
-                return is_wanted.then_some(Heard::Conversation(viewer, id, change));
+                let (reader, id) = followed;
+                return is_wanted.then_some(Heard::Conversation(reader, id, change));
+            }
+            News::Todos(followed, todos) => {
+                let is_wanted = host.reading.contains(&followed);
+                return is_wanted.then_some(Heard::Todos(followed.0, todos));
+            }
+            News::Suggestion(followed, text) => {
+                let is_wanted = host.reading.contains(&followed);
+                let (Reader::Chat(viewer), id) = followed else {
+                    return None;
+                };
+                return is_wanted.then_some(Heard::Suggestion(viewer, id, text));
             }
             News::Request(change) => return Some(Heard::Request(change)),
             News::NewDevices(change) => return Some(Heard::NewDevices(change)),
@@ -703,6 +742,10 @@ impl Hosts {
 
     pub fn chat(&self, key: &ChatKey) -> Option<&relay::Chat> {
         self.host(key.host())?.chat(key)
+    }
+
+    pub fn conversation(&self, key: &ChatKey) -> Option<&relay::ConversationId> {
+        self.chat(key)?.conversation.as_ref()
     }
 
     pub fn is_closed(&self, key: &ChatKey) -> bool {
@@ -835,18 +878,18 @@ impl Hosts {
         self.host(host)?.abilities
     }
 
-    pub fn read(&mut self, viewer: &Viewer, host: &HostId, wanted: Option<ConversationId>) {
+    pub fn read(&mut self, reader: &Reader, host: &HostId, wanted: Option<ConversationId>) {
         if let Some(host) = self.host_mut(host) {
-            let wanted = wanted.map(|id| (viewer.clone(), id));
-            host.reading.retain(|(reader, _)| reader != viewer);
+            let wanted = wanted.map(|id| (reader.clone(), id));
+            host.reading.retain(|(known, _)| known != reader);
             host.reading.extend(wanted);
             host.ask(ToRead::Read(host.reading.clone()));
         }
     }
 
-    pub fn read_again(&self, viewer: &Viewer, host: &HostId) {
+    pub fn read_again(&self, reader: &Reader, host: &HostId) {
         if let Some(host) = self.host(host) {
-            host.ask(ToRead::ReadAgain(viewer.clone()));
+            host.ask(ToRead::ReadAgain(reader.clone()));
         }
     }
 
@@ -856,9 +899,9 @@ impl Hosts {
         }
     }
 
-    pub fn read_older(&self, viewer: &Viewer, host: &HostId) {
+    pub fn read_older(&self, reader: &Reader, host: &HostId) {
         if let Some(host) = self.host(host) {
-            host.ask(ToRead::Older(viewer.clone()));
+            host.ask(ToRead::Older(reader.clone()));
         }
     }
 
@@ -991,6 +1034,10 @@ impl Kept {
         Asking::IfNeeded
     }
 
+    fn service_is_too_old(&self) -> bool {
+        self.abilities.is_some_and(|it| !it.tells_updates)
+    }
+
     fn shown(&self) -> Host {
         Host {
             id: self.id.clone(),
@@ -1006,6 +1053,7 @@ impl Kept {
             last_connected: self.last_connected,
             asks_about_backup: self.asks_about_backup,
             backup_declined: self.backup_declined,
+            told_service_news: self.told_service_news.clone(),
             notes: self.notes(),
             notes_allowed: self.notes_allowed,
             reloading: self.reload.map(Reload::shown),
@@ -1015,6 +1063,8 @@ impl Kept {
                 .blocked(|abilities| abilities.changes_workspaces)
                 .or(self.workspaces.is_none().then_some(Blocked::ChatClosed)),
             lets_devices_in: self.abilities.is_none_or(|it| it.lets_devices_in),
+            service_is_too_old: self.service_is_too_old(),
+            reads_usage: self.abilities.is_none_or(|it| it.reads_usage),
             instead: self.instead().cloned(),
             chats_known: self.chats.is_some(),
         }

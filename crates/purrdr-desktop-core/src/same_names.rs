@@ -112,7 +112,7 @@ impl Placing {
         matches!(&self.stage, Stage::Looking(reading) if reading.is_waiting_for(ticket))
     }
 
-    pub fn hear(&mut self, page: FolderPage) -> Result<(), crate::FileTrouble> {
+    pub fn hear(&mut self, page: FolderPage) -> Result<(), crate::FilesTrouble> {
         let Stage::Looking(reading) = &mut self.stage else {
             return Ok(());
         };

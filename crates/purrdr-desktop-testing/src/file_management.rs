@@ -14,7 +14,7 @@ const CONFLICTS: &str = "file_conflicts";
 const FEATURES: [&str; 4] = [MANAGEMENT, UPLOADS, LARGE_UPLOADS, CONFLICTS];
 const PAGE: usize = 1000;
 
-pub struct FakeFiles {
+pub struct FakeFileManagement {
     records: Mutex<Records>,
 }
 
@@ -43,7 +43,7 @@ struct Records {
     replacing: BTreeMap<String, String>,
 }
 
-impl Default for FakeFiles {
+impl Default for FakeFileManagement {
     fn default() -> Self {
         let folder = Node::default();
         Self {
@@ -62,7 +62,7 @@ impl Default for FakeFiles {
 
 type Refusal = &'static str;
 
-impl FakeFiles {
+impl FakeFileManagement {
     pub fn lacks(&self, feature: &'static str) {
         self.records().lacks.push(feature);
     }

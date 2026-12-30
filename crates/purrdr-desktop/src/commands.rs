@@ -6,16 +6,18 @@ use gpui_kit::{
     SystemMenuType, Window, actions,
 };
 use purrdr_desktop_core::{
-    Action as CoreAction, Blocked, Chat, ChatKey, ChatWindow, Content, FilesWindow, HostId,
-    Language, ShellAct, State, Step, TerminalTextSize, Text, Viewer,
+    Action as CoreAction, AgentRun, Blocked, Chat, ChatKey, ChatWindow, Content, FilesWindow,
+    HostId, Language, ReviewAct, ShellAct, State, Step, TaskId, TerminalTextSize, Text, Viewer,
 };
 
+use crate::agents_view::name;
 use crate::app;
 use crate::arrangement::{Arrangement, ArrangementChoice};
 use crate::files_window::FilesWindowView;
 use crate::parts::Words;
 use crate::system::{System, habits};
 use crate::text_editor_view::TextEditorView;
+use crate::web_pages::{self, SUPPORT};
 use crate::work_windows::{self, WorkWindow};
 
 actions!(
@@ -23,6 +25,7 @@ actions!(
     [
         AddHost,
         BiggerTerminalText,
+        AttachFiles,
         BringAllToFront,
         CheckForUpdates,
         ChooseTerminalColors,
@@ -34,19 +37,25 @@ actions!(
         DefaultTerminalText,
         DeleteFiles,
         DownloadFiles,
+        CommentOnLine,
+        ContactSupport,
+        ExportLog,
         FullScreen,
         GoBack,
         GoForward,
         GoUp,
         HideOthers,
         HidePurrdr,
+        ListComments,
         MarkUnread,
         Minimize,
         MoveFiles,
         NewChat,
         NewFolder,
         NewWorktree,
+        NextChange,
         NextChat,
+        NextFile,
         NextNeedingYou,
         OpenAbout,
         OpenFile,
@@ -55,11 +64,14 @@ actions!(
         OpenHosts,
         OpenInNewWindow,
         OpenSettings,
+        PreviousChange,
         PreviousChat,
         QuickLookFile,
+        PreviousFile,
         Quit,
         Reload,
         RenameFile,
+        ReloadChanges,
         RenameTab,
         RenameWorkspace,
         ReportProblem,
@@ -71,6 +83,7 @@ actions!(
         ShowAll,
         ShowLayout,
         SmallerTerminalText,
+        ToggleChatPanel,
         ToggleMute,
         TogglePin,
         ToggleSidebar,
@@ -83,6 +96,45 @@ actions!(
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = purrdr, no_json)]
 pub struct Arrange(pub CoreAction);
+
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = purrdr, no_json)]
+pub struct AskToStop(pub Option<TaskId>);
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AgentsToStop {
+    pub agents: Vec<(TaskId, String)>,
+    pub can_stop_all: bool,
+}
+
+impl AgentsToStop {
+    pub fn seen_by(viewer: &Viewer, state: &State) -> Self {
+        let work = state.view(viewer).map(|view| &view.background);
+        let Some(work) = work.filter(|work| work.may_stop()) else {
+            return Self::default();
+        };
+        let words = Words(state.language);
+        let agents = work.agents.iter().filter(|_| work.can_stop_one);
+        let agents = agents.filter(|agent| agent.run == AgentRun::Running);
+        let agents = agents.filter_map(|agent| Some((agent.task.clone()?, name(agent, &words))));
+        Self {
+            agents: agents.collect(),
+            can_stop_all: work.can_stop_all,
+        }
+    }
+
+    fn choices(&self, language: Language, system: System) -> Vec<(SharedString, AskToStop)> {
+        let written = |text| system.writes(text, language);
+        let one = self.agents.iter().map(|(task, name)| {
+            let text = written(Text::StopNamedEllipsis).replace("{name}", name);
+            (text.into(), AskToStop(Some(task.clone())))
+        });
+        let all = self
+            .can_stop_all
+            .then(|| (written(Text::StopAllAgents).into(), AskToStop(None)));
+        one.chain(all).collect()
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = purrdr, no_json)]
@@ -301,6 +353,7 @@ struct Place {
     in_window_help: Option<(u8, u8)>,
     only_on_mac: bool,
     shown_if: Option<fn(&Now) -> bool>,
+    inside: Option<(Text, u8)>,
 }
 
 impl Place {
@@ -312,6 +365,14 @@ impl Place {
             in_window_help: None,
             only_on_mac: false,
             shown_if: None,
+            inside: None,
+        }
+    }
+
+    const fn inside(self, submenu: Text, group: u8) -> Self {
+        Self {
+            inside: Some((submenu, group)),
+            ..self
         }
     }
 
@@ -369,6 +430,13 @@ pub struct Chats {
     pub can_open_window: bool,
     pub can_show_layout: bool,
     pub can_branch: bool,
+    pub can_attach: bool,
+    pub panel: Option<bool>,
+    pub can_reload_changes: bool,
+    pub can_step_file: (bool, bool),
+    pub can_step_change: bool,
+    pub can_comment: bool,
+    pub has_comments: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -412,6 +480,7 @@ impl Chats {
         let in_terminal = state
             .view(viewer)
             .is_some_and(|view| view.terminal.is_some());
+        let diff = state.open_diff().filter(|_| *viewer == Viewer::Main);
         Self {
             any: state.has_chats(),
             any_needs_you: state.next_needing_you().is_some(),
@@ -428,9 +497,21 @@ impl Chats {
                 (Viewer::Main, Content::Terminal(_)) => state.terminal_tab().is_some(),
                 _ => chat.is_some_and(|chat| !is_closed(chat)),
             },
+            can_attach: selected.is_some()
+                && state
+                    .view(viewer)
+                    .is_some_and(|view| view.terminal.is_none() && view.composer.can_attach()),
             can_branch: tab.is_some_and(|tab| {
                 state.tabs_blocked(tab).is_none() && state.workspace_not_in_git(tab).is_none()
             }),
+            panel: (*viewer == Viewer::Main && state.has_panel()).then(|| state.panel_is_open()),
+            can_reload_changes: *viewer == Viewer::Main && state.can_reload_changes(),
+            can_step_file: diff.map_or((false, false), |it| (it.has_previous, it.has_next)),
+            can_step_change: diff.is_some_and(|diff| diff.at.is_some()),
+            can_comment: diff.is_some_and(|diff| !diff.diff.rows().is_empty())
+                && state.review().may_write(),
+            has_comments: *viewer == Viewer::Main
+                && (!state.review().comments.is_empty() || state.review().editing.is_some()),
         }
     }
 
@@ -439,6 +520,14 @@ impl Chats {
             Text::ShowConversation
         } else {
             Text::ShowTerminal
+        }
+    }
+
+    pub fn panel(self) -> Text {
+        if self.panel == Some(true) {
+            Text::HideChatPanel
+        } else {
+            Text::ShowChatPanel
         }
     }
 
@@ -525,6 +614,7 @@ pub struct Now {
     pub can_reload: bool,
     pub can_copy: bool,
     pub work: Work,
+    pub agents: AgentsToStop,
 }
 
 impl Now {
@@ -609,6 +699,7 @@ enum Does {
     Services,
     Tell(fn(&Now) -> bool),
     ListWindows,
+    StopAgents,
 }
 
 const fn run<A: Action + Default>(run: fn(&mut App)) -> Does {
@@ -678,6 +769,11 @@ pub struct Command {
 }
 
 impl Command {
+    fn is_beside_in_submenu(&self, other: &Self) -> bool {
+        let name = |command: &Self| command.place.inside.map(|(name, _)| name);
+        name(self).is_some() && name(self) == name(other)
+    }
+
     pub fn name(&self, now: &Now) -> Text {
         (self.name)(now)
     }
@@ -689,7 +785,8 @@ impl Command {
             | Does::OnHost(_)
             | Does::Services
             | Does::Tell(_)
-            | Does::ListWindows => None,
+            | Does::ListWindows
+            | Does::StopAgents => None,
         }
     }
 
@@ -700,6 +797,7 @@ impl Command {
         match self.does {
             Does::Tell(is_shown) => is_shown(now),
             Does::Arrange(choices) => !choices(&now.arrangement, Language::English).is_empty(),
+            Does::StopAgents => now.agents != AgentsToStop::default(),
             _ => true,
         }
     }
@@ -712,7 +810,8 @@ impl Command {
             | Does::OnHost(_)
             | Does::Services
             | Does::Tell(_)
-            | Does::ListWindows => Vec::new(),
+            | Does::ListWindows
+            | Does::StopAgents => Vec::new(),
         }
     }
 
@@ -738,6 +837,16 @@ impl Command {
                 return Some(Opens::Menu(hosts.collect()));
             }
             Does::Tell(_) => return Some(Opens::Nothing),
+            Does::StopAgents => {
+                let choices = now.agents.choices(language, now.system).into_iter();
+                let choices = choices.map(|(name, action)| WindowMenuItem {
+                    name,
+                    opens: Opens::Action(Box::new(action)),
+                    usable: true,
+                    starts_group: false,
+                });
+                return Some(Opens::Menu(choices.collect()));
+            }
             _ => return Some(Opens::Action(self.action()?)),
         };
         let choices = choices(&now.arrangement, language).into_iter();
@@ -834,6 +943,17 @@ impl Command {
                 let menu = Menu::new(name).items(hosts);
                 return MenuItem::submenu(menu.disabled(!(self.can_use)(now)));
             }
+            Does::StopAgents => {
+                let choices = now.agents.choices(language, now.system).into_iter();
+                let choices = choices.map(|(name, action)| MenuItem::Action {
+                    name,
+                    action: Box::new(action),
+                    os_action: None,
+                    checked: false,
+                    disabled: false,
+                });
+                return MenuItem::submenu(Menu::new(name).items(choices));
+            }
             Does::Tell(_) | Does::ListWindows => (Box::new(NoAction) as Box<dyn Action>, None),
             Does::Services => return MenuItem::os_submenu(name, SystemMenuType::Services),
         };
@@ -858,7 +978,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: Now::check_for_updates,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::Purrdr, 0).in_window_help(1, 0),
+        place: Place::new(TopMenu::Purrdr, 0).in_window_help(2, 0),
         can_use: |now| !now.is_checking_version,
         does: run::<CheckForUpdates>(|cx| cx.defer(app::check_for_updates)),
     },
@@ -902,7 +1022,7 @@ pub static COMMANDS: &[Command] = &[
         keys: Keys::new(&["cmd-q"], &["ctrl-shift-q"]),
         place: Place::new(TopMenu::Purrdr, 4).in_window(4, 3),
         can_use: |_| true,
-        does: run::<Quit>(app::ask_to_quit),
+        does: run::<Quit>(app::quit),
     },
     Command {
         name: |_| Text::NewChat,
@@ -1003,7 +1123,7 @@ pub static COMMANDS: &[Command] = &[
         does: run::<SaveText>(|cx| in_editor(cx, TextEditorView::save)),
     },
     Command {
-        name: |_| Text::SaveAsEllipsis,
+        name: |_| Text::SaveTextAsEllipsis,
         keys: Keys::NONE,
         place: Place::new(TopMenu::File, 3).shown_if(Now::in_editor),
         can_use: Now::in_editor,
@@ -1071,6 +1191,13 @@ pub static COMMANDS: &[Command] = &[
         place: Place::new(TopMenu::View, 0),
         can_use: Now::in_a_window,
         does: run::<ToggleSidebar>(|cx| cx.defer(app::toggle_sidebar)),
+    },
+    Command {
+        name: |now| now.chats.panel(),
+        keys: Keys::new(&["alt-cmd-i"], &["ctrl-shift-i"]),
+        place: Place::new(TopMenu::View, 0).in_window(1, 5),
+        can_use: |now| now.in_main() && now.chats.panel.is_some(),
+        does: run::<ToggleChatPanel>(|cx| cx.defer(app::toggle_chat_panel)),
     },
     Command {
         name: |_| Text::Reload,
@@ -1203,6 +1330,15 @@ pub static COMMANDS: &[Command] = &[
         does: run::<NextNeedingYou>(app::open_next_needing_you),
     },
     Command {
+        name: |_| Text::AttachFiles,
+        keys: Keys::new(&["shift-cmd-a"], &["ctrl-shift-a"]),
+        place: Place::new(TopMenu::Chat, 2),
+        can_use: |now| now.sees_chats() && now.chats.can_attach,
+        does: run::<AttachFiles>(|cx| {
+            app::on_front(cx, |viewer, _, cx| app::attach_files(viewer, cx));
+        }),
+    },
+    Command {
         name: |now| open_in_new_window(now.system),
         keys: Keys::NONE,
         place: Place::new(TopMenu::Chat, 2),
@@ -1235,6 +1371,66 @@ pub static COMMANDS: &[Command] = &[
         place: Place::new(TopMenu::Chat, 2),
         can_use: Now::in_main,
         does: Does::Arrange(Arrangement::terminal_tabs),
+    },
+    Command {
+        name: |_| Text::ReloadChanges,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 2).inside(Text::Changes, 0),
+        can_use: |now| now.in_main() && now.chats.can_reload_changes,
+        does: run::<ReloadChanges>(|cx| app::apply_later(CoreAction::ReloadChanges, cx)),
+    },
+    Command {
+        name: |_| Text::NextFile,
+        keys: Keys::new(&["alt-cmd-down"], &["ctrl-pagedown"]),
+        place: Place::new(TopMenu::Chat, 2).inside(Text::Changes, 1),
+        can_use: |now| now.in_main() && now.chats.can_step_file.1,
+        does: run::<NextFile>(|cx| app::apply_later(CoreAction::StepFile(Step::Next), cx)),
+    },
+    Command {
+        name: |_| Text::PreviousFile,
+        keys: Keys::new(&["alt-cmd-up"], &["ctrl-pageup"]),
+        place: Place::new(TopMenu::Chat, 2).inside(Text::Changes, 1),
+        can_use: |now| now.in_main() && now.chats.can_step_file.0,
+        does: run::<PreviousFile>(|cx| app::apply_later(CoreAction::StepFile(Step::Previous), cx)),
+    },
+    Command {
+        name: |_| Text::NextChange,
+        keys: Keys::new(&["ctrl-alt-down"], &["f7"]),
+        place: Place::new(TopMenu::Chat, 2).inside(Text::Changes, 1),
+        can_use: |now| now.in_main() && now.chats.can_step_change,
+        does: run::<NextChange>(|cx| app::apply_later(CoreAction::StepChange(Step::Next), cx)),
+    },
+    Command {
+        name: |_| Text::PreviousChange,
+        keys: Keys::new(&["ctrl-alt-up"], &["shift-f7"]),
+        place: Place::new(TopMenu::Chat, 2).inside(Text::Changes, 1),
+        can_use: |now| now.in_main() && now.chats.can_step_change,
+        does: run::<PreviousChange>(|cx| {
+            app::apply_later(CoreAction::StepChange(Step::Previous), cx);
+        }),
+    },
+    Command {
+        name: |_| Text::CommentOnLineAsk,
+        keys: Keys::new(&["shift-cmd-k"], &["ctrl-shift-k"]),
+        place: Place::new(TopMenu::Chat, 2).inside(Text::Changes, 2),
+        can_use: |now| now.in_main() && now.chats.can_comment,
+        does: run::<CommentOnLine>(app::comment_on_line),
+    },
+    Command {
+        name: |_| Text::SendCommentsAsk,
+        keys: Keys::new(&["shift-cmd-enter"], &[]),
+        place: Place::new(TopMenu::Chat, 2).inside(Text::Changes, 2),
+        can_use: |now| now.in_main() && now.chats.has_comments,
+        does: run::<ListComments>(|cx| {
+            app::apply_later(CoreAction::OnReview(ReviewAct::List), cx);
+        }),
+    },
+    Command {
+        name: |_| Text::StopBackgroundAgents,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 2),
+        can_use: Now::sees_chats,
+        does: Does::StopAgents,
     },
     Command {
         name: |now| now.chats.pin(),
@@ -1366,11 +1562,25 @@ pub static COMMANDS: &[Command] = &[
         does: run::<OpenHelp>(|cx| cx.open_url(HELP)),
     },
     Command {
+        name: |_| Text::ContactSupport,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Help, 1).in_window_help(1, 0),
+        can_use: |_| true,
+        does: run::<ContactSupport>(|cx| web_pages::open(SUPPORT, cx)),
+    },
+    Command {
         name: |_| Text::ReportProblem,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::Help, 0).in_window_help(0, 1),
+        place: Place::new(TopMenu::Help, 1).in_window_help(1, 1),
         can_use: |_| true,
         does: run::<ReportProblem>(|cx| cx.open_url(PROBLEMS)),
+    },
+    Command {
+        name: |_| Text::ExportLogEllipsis,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Help, 0).in_window_help(0, 2),
+        can_use: |_| true,
+        does: run::<ExportLog>(app::export_diagnostic_log),
     },
 ];
 
@@ -1393,16 +1603,33 @@ pub fn menu_bar(language: Language, now: &Now) -> Vec<Menu> {
         let mut items = Vec::new();
         let mut group = None;
         let commands = COMMANDS.iter().filter(|command| command.place.menu == menu);
-        for command in commands.filter(|command| command.is_shown(now)) {
-            let last = group.replace(command.place.group);
-            if last.is_some_and(|last| last != command.place.group) {
+        let commands: Vec<_> = commands.filter(|command| command.is_shown(now)).collect();
+        for together in commands.chunk_by(|one, other| one.is_beside_in_submenu(other)) {
+            let last = group.replace(together[0].place.group);
+            if last.is_some_and(|last| last != together[0].place.group) {
                 items.push(MenuItem::separator());
             }
-            items.extend(command.menu_items(language, now));
+            match together[0].place.inside {
+                Some((name, _)) => items.push(submenu(name, together, language, now)),
+                None => items.extend(together.iter().flat_map(|it| it.menu_items(language, now))),
+            }
         }
         Menu::new(menu.name(language)).items(items)
     });
     menus.collect()
+}
+
+fn submenu(name: Text, commands: &[&Command], language: Language, now: &Now) -> MenuItem {
+    let mut items = Vec::new();
+    let mut group = None;
+    for command in commands {
+        let own = command.place.inside.map(|(_, group)| group);
+        if group.replace(own).is_some_and(|last| last != own) {
+            items.push(MenuItem::separator());
+        }
+        items.extend(command.menu_items(language, now));
+    }
+    MenuItem::submenu(Menu::new(name.in_language(language)).items(items))
 }
 
 const CHAT_IN_WINDOW: (u8, u8) = (1, 1);
@@ -1455,14 +1682,32 @@ pub fn window_menu(language: Language, now: &Now) -> Rc<[WindowMenuItem]> {
 type Placed = ((u8, u8), WindowMenuItem);
 
 fn placed(language: Language, now: &Now, find: fn(&Place) -> Option<(u8, u8)>) -> Vec<Placed> {
-    let items = COMMANDS.iter().filter(|command| command.is_shown(now));
-    let items = items.filter_map(|command| {
-        let place = find(&command.place)?;
-        let items = command.window_menu_items(language, now);
-        Some(items.into_iter().map(move |item| (place, item)))
-    });
-    let items = items.flatten();
-    items.collect()
+    let commands = COMMANDS.iter().filter(|command| command.is_shown(now));
+    let commands = commands.filter_map(|command| Some((find(&command.place)?, command)));
+    let commands: Vec<_> = commands.collect();
+    let mut items = Vec::new();
+    for together in commands.chunk_by(|(_, one), (_, other)| one.is_beside_in_submenu(other)) {
+        let (place, first) = together[0];
+        let made = |(place, command): &((u8, u8), &Command)| {
+            let items = command.window_menu_items(language, now).into_iter();
+            let place = command.place.inside.map_or(*place, |(_, group)| (group, 0));
+            items.map(|item| (place, item)).collect::<Vec<_>>()
+        };
+        let made: Vec<_> = together.iter().flat_map(made).collect();
+        match first.place.inside {
+            Some((name, _)) => {
+                let menu = WindowMenuItem {
+                    name: name.in_language(language).into(),
+                    opens: Opens::Menu(in_order(made)),
+                    usable: true,
+                    starts_group: false,
+                };
+                items.push((place, menu));
+            }
+            None => items.extend(made),
+        }
+    }
+    items
 }
 
 fn in_order(mut items: Vec<Placed>) -> Rc<[WindowMenuItem]> {

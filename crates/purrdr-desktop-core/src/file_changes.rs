@@ -7,7 +7,7 @@ use tokio::task::spawn_blocking;
 use crate::file_paths::{name_of, numbered};
 use crate::same_names::{Source, ToPlace};
 use crate::transfers::{Task, ToStart};
-use crate::{FileItem, FileTrouble};
+use crate::{FileItem, FilesTrouble};
 
 const NAMES: u32 = 1000;
 
@@ -27,7 +27,7 @@ pub struct Naming {
     pub path: String,
     pub name: String,
     pub is_under_way: bool,
-    pub trouble: Option<FileTrouble>,
+    pub trouble: Option<FilesTrouble>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -38,13 +38,13 @@ pub struct Deleting {
     pub files: u64,
     pub folders: u64,
     pub is_counting: bool,
-    pub trouble: Option<FileTrouble>,
+    pub trouble: Option<FilesTrouble>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct NotDone {
     pub name: String,
-    pub trouble: FileTrouble,
+    pub trouble: FilesTrouble,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -71,7 +71,7 @@ impl FilesOutcome {
         }
     }
 
-    pub(crate) fn not_done(&mut self, name: &str, trouble: FileTrouble) {
+    pub(crate) fn not_done(&mut self, name: &str, trouble: FilesTrouble) {
         self.not_done.push(NotDone {
             name: name.to_owned(),
             trouble,
@@ -125,7 +125,7 @@ pub(crate) struct Counted {
 pub(crate) async fn count(
     connection: &Connection,
     paths: &[String],
-) -> Result<Counted, FileTrouble> {
+) -> Result<Counted, FilesTrouble> {
     let mut counted = Counted {
         files: 0,
         folders: 0,
@@ -138,17 +138,17 @@ pub(crate) async fn count(
     Ok(counted)
 }
 
-pub(crate) async fn measure(paths: Vec<PathBuf>) -> Vec<Result<ToPlace, (String, FileTrouble)>> {
+pub(crate) async fn measure(paths: Vec<PathBuf>) -> Vec<Result<ToPlace, (String, FilesTrouble)>> {
     let measured = spawn_blocking(move || paths.into_iter().map(measured).collect());
     measured.await.unwrap_or_default()
 }
 
-fn measured(path: PathBuf) -> Result<ToPlace, (String, FileTrouble)> {
+fn measured(path: PathBuf) -> Result<ToPlace, (String, FilesTrouble)> {
     let shown = path.file_name().unwrap_or(path.as_os_str());
     let shown = shown.to_string_lossy().into_owned();
     let name = path.file_name().and_then(|name| name.to_str());
     let Some(name) = name.map(str::to_owned) else {
-        return Err((shown, FileTrouble::InvalidName));
+        return Err((shown, FilesTrouble::InvalidName));
     };
     match path.metadata() {
         Ok(about) => Ok(ToPlace {
@@ -162,7 +162,7 @@ fn measured(path: PathBuf) -> Result<ToPlace, (String, FileTrouble)> {
                 .and_then(|at| Timestamp::try_from(at).ok()),
             choice: None,
         }),
-        Err(_) => Err((shown, FileTrouble::ThisComputer)),
+        Err(_) => Err((shown, FilesTrouble::ThisComputer)),
     }
 }
 
@@ -174,8 +174,8 @@ impl ToChange {
                 for number in 0..NAMES {
                     let name = numbered(&name, number);
                     let created = connection.create_folder(&folder, &name).await;
-                    match created.map_err(FileTrouble::from) {
-                        Err(FileTrouble::Exists) => {}
+                    match created.map_err(FilesTrouble::from) {
+                        Err(FilesTrouble::Exists) => {}
                         Ok(path) => {
                             outcome.done = 1;
                             let placed = vec![path];
@@ -291,7 +291,7 @@ impl ToChange {
     pub fn what_is_left(self, outcome: &FilesOutcome) -> Option<Self> {
         let is_left = |name: &str| {
             let mut left = outcome.not_done.iter();
-            left.any(|item| item.name == name && item.trouble != FileTrouble::Unsure)
+            left.any(|item| item.name == name && item.trouble != FilesTrouble::Unsure)
         };
         match self {
             Self::Place {
@@ -314,7 +314,7 @@ impl ToChange {
         }
     }
 
-    pub fn blocked(self, trouble: FileTrouble) -> Changed {
+    pub fn blocked(self, trouble: FilesTrouble) -> Changed {
         let (change, _) = self.change();
         let mut changed = Changed::nothing_yet(change);
         let names: Vec<String> = match self {

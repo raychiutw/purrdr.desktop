@@ -39,7 +39,13 @@ pub fn short(note: &ChatNote, words: &Words, cx: &Context<Composer>) -> AnyEleme
         .into_any_element()
 }
 
-pub fn whole(note: &ChatNote, chat: &ChatKey, words: &Words, cx: &Context<Composer>) -> AnyElement {
+pub fn whole(
+    note: &ChatNote,
+    chat: &ChatKey,
+    may_discuss: bool,
+    words: &Words,
+    cx: &Context<Composer>,
+) -> AnyElement {
     let quiet = cx.theme().muted_foreground;
     let title = SharedString::from(words.get(Text::YouShouldKnow));
     let head = h_flex()
@@ -102,11 +108,17 @@ pub fn whole(note: &ChatNote, chat: &ChatKey, words: &Words, cx: &Context<Compos
         .child(labelled("note-text", Role::Label, text.clone()).child(text))
         .children(explanation)
         .children(trouble)
-        .children((!note.is_read_only).then(|| acts(note, chat, words, cx)));
+        .children((!note.is_read_only).then(|| acts(note, chat, may_discuss, words, cx)));
     edged(shown, cx).into_any_element()
 }
 
-fn acts(note: &ChatNote, chat: &ChatKey, words: &Words, cx: &Context<Composer>) -> Div {
+fn acts(
+    note: &ChatNote,
+    chat: &ChatKey,
+    may_discuss: bool,
+    words: &Words,
+    cx: &Context<Composer>,
+) -> Div {
     let color = theme::color(Token::AccentText, cx);
     let button = |id: &'static str, name: Text| text_button(id, color, cx).label(words.get(name));
     let learn_more = note.can_learn_more.then(|| {
@@ -120,7 +132,7 @@ fn acts(note: &ChatNote, chat: &ChatKey, words: &Words, cx: &Context<Composer>) 
     let knew_it = handles(button("knew-it", name), NoteAct::KnewIt, note, chat, *words);
     let (of_chat, number) = (chat.clone(), note.number);
     let discuss = button("discuss-note", Text::DiscussInChat)
-        .disabled(!note.can_act)
+        .disabled(!note.can_act || !may_discuss)
         .on_click(cx.listener(move |this, _, window, cx| {
             app::apply_later(
                 Action::OnNote(of_chat.clone(), number, NoteAct::Discuss),

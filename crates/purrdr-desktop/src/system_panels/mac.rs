@@ -12,16 +12,14 @@ use objc2::{
 use objc2_app_kit::{
     NSAccessibility as _, NSAlert, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSButton,
     NSColor, NSControlStateValueOn, NSFont, NSFontAttributeName, NSForegroundColorAttributeName,
-    NSLineBreakMode, NSMenu, NSMenuItem, NSTextField, NSView,
+    NSLineBreakMode, NSMenu, NSMenuItem, NSMenuItemBadge, NSTextField, NSView,
 };
 use objc2_foundation::{
     NSMutableAttributedString, NSPoint, NSRange, NSRect, NSRunLoop, NSSize, NSString, ns_string,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-use crate::layout::{
-    QUESTION_LINE as LINE_HEIGHT, QUESTION_LINE_GAP as BETWEEN, QUESTION_LIST_WIDTH as LIST_WIDTH,
-};
+use crate::layout::question_list::{BETWEEN, LINE_HEIGHT, LIST_WIDTH};
 
 use super::{Answer, MenuLine, MenuPlace, Question, QuestionList, SystemPanels};
 
@@ -145,7 +143,10 @@ fn track(
     }
     let there = checked.filter(|_| place.puts_checked_there);
     let (x, y) = (place.at.x.as_f32(), place.at.y.as_f32());
-    let y = view.bounds().size.height - f64::from(y);
+    let mut y = view.bounds().size.height - f64::from(y);
+    if place.opens_above {
+        y += menu.size().height;
+    }
     let at = NSPoint::new(f64::from(x), y);
     menu.popUpMenuPositioningItem_atLocation_inView(there.as_deref(), at, Some(view));
     target.ivars().line.get()
@@ -157,7 +158,7 @@ fn item(
     target: &MenuTarget,
     main_thread: MainThreadMarker,
 ) -> Retained<NSMenuItem> {
-    let (name, detail, is_checked, is_disabled) = match line {
+    let (name, detail, mark, is_checked, is_disabled) = match line {
         MenuLine::Separator => return NSMenuItem::separatorItem(main_thread),
         MenuLine::Heading(name) => {
             return NSMenuItem::sectionHeaderWithTitle(&NSString::from_str(name), main_thread);
@@ -165,9 +166,10 @@ fn item(
         MenuLine::Choice {
             name,
             detail,
+            mark,
             is_checked,
             is_disabled,
-        } => (name, detail, *is_checked, *is_disabled),
+        } => (name, detail, mark, *is_checked, *is_disabled),
     };
     let item = NSMenuItem::new(main_thread);
     item.setTitle(&NSString::from_str(name));
@@ -176,6 +178,15 @@ fn item(
             item.setSubtitle(Some(&NSString::from_str(detail)));
         } else {
             item.setAttributedTitle(Some(&in_two_lines(name, detail)));
+        }
+    }
+    if let Some(mark) = mark {
+        let mark = NSString::from_str(mark);
+        if item.respondsToSelector(sel!(setBadge:)) {
+            let mark = NSMenuItemBadge::initWithString(NSMenuItemBadge::alloc(), &mark);
+            item.setBadge(Some(&mark));
+        } else {
+            item.setAttributedTitle(Some(&in_two_lines(name, &mark.to_string())));
         }
     }
     item.setEnabled(!is_disabled);

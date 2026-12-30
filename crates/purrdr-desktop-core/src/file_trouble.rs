@@ -4,7 +4,7 @@ use crate::Blocked;
 use crate::cause::{Cause, Refusal};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum FileTrouble {
+pub enum FilesTrouble {
     Offline,
     ReadOnly,
     HostTooOld,
@@ -34,7 +34,7 @@ pub enum FileTrouble {
     Failed,
 }
 
-impl From<Error> for FileTrouble {
+impl From<Error> for FilesTrouble {
     fn from(error: Error) -> Self {
         match error {
             Error::OutsideAllowedRoots | Error::FolderNotAllowed => Self::NotAllowed,
@@ -61,7 +61,7 @@ impl From<Error> for FileTrouble {
     }
 }
 
-impl From<Cause> for FileTrouble {
+impl From<Cause> for FilesTrouble {
     fn from(cause: Cause) -> Self {
         match cause {
             Cause::Line(_) | Cause::DifferentHost | Cause::NotPaired(_) => Self::Offline,
@@ -74,7 +74,7 @@ impl From<Cause> for FileTrouble {
     }
 }
 
-impl From<Blocked> for FileTrouble {
+impl From<Blocked> for FilesTrouble {
     fn from(blocked: Blocked) -> Self {
         match blocked {
             Blocked::ReadOnly => Self::ReadOnly,

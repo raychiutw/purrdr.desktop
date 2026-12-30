@@ -4,7 +4,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
-use purrdr_relay_client::{Client, Credentials, HostInstallation, SshSettings};
+use purrdr_relay_client::{
+    Client, CloudflareError, CloudflareToken, Credentials, HostInstallation, SshSettings,
+    TrafficMeter,
+};
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::sync::{Mutex as Turn, OwnedMutexGuard, mpsc};
 use tokio::task::spawn_blocking;
@@ -12,8 +15,10 @@ use tokio::time::Instant;
 
 use crate::absences::ToCount;
 use crate::adding::{Attempt, Progress};
+use crate::attachments::Read;
 use crate::chat_view::Reloads;
 use crate::chats::ChatKey;
+use crate::cloudflare::{CloudflareDoor, PublicCloudflare};
 use crate::connection_test::TestNews;
 use crate::connections::SignInKey;
 use crate::editing::EditNews;
@@ -22,16 +27,24 @@ use crate::host_setup::SetupStopped;
 use crate::hosts::HostId;
 use crate::new_devices::NewDeviceWait;
 use crate::new_version::{Build, CheckFailure, NewVersion, ToCheck};
+use crate::offline::Shelved;
+use crate::pages::PageNews;
+use crate::relay_setup::{ReadyRelay, SetupNews};
+use crate::relay_upkeep::RelayTended;
+use crate::reminders::ToRemind;
 use crate::requests::RequestNews;
 use crate::runner::Done;
 use crate::secrets::{Asking, SecretStore, SecretStoreFailed, SystemSecretStore};
+use crate::tailscale::{AskedToSignIn, SignInsAsked, SigningIn, TailscaleSignInKey};
 use crate::terminal_session::TerminalNews;
 use crate::this_computer::ThisComputer;
 use crate::transfers::{TransferId, TransferNews};
 use crate::watch::News;
+use crate::{Typed, Viewer};
 
 const UNNAMED_COMPUTER: &str = "Computer";
 const WORKERS: usize = 2;
+const RELAY_TOKEN: &str = "cloudflare-token:";
 const SSH_HOST_KEYS: &str = "ssh_known_hosts";
 
 pub(crate) type Clock = Arc<dyn Fn() -> SystemTime + Send + Sync>;
@@ -42,6 +55,8 @@ pub struct Services {
     pub(crate) clock: Clock,
     pub(crate) build: Build,
     pub(crate) temporary: PathBuf,
+    pub(crate) sign_ins: Option<SignInsAsked>,
+    pub(crate) cloudflare: Arc<dyn CloudflareDoor>,
     github: Arc<dyn GitHub>,
     runtime: Option<Runtime>,
 }
@@ -56,25 +71,35 @@ impl Services {
             .to_string_lossy()
             .trim_end_matches(".local")
             .to_owned();
+        let (client, sign_ins) = Self::client(folder, runtime.handle());
         let mut services = Self::new(
             runtime.handle().clone(),
-            Self::client(folder),
+            client,
             Arc::new(SystemSecretStore),
             Arc::new(PublicGitHub),
             &device_name,
         );
+        services.sign_ins = sign_ins;
         services.runtime = Some(runtime);
         Ok(services)
     }
 
-    pub fn client(folder: Option<&Path>) -> Client {
-        match folder {
-            Some(folder) => Client::with_ssh(
-                HostInstallation::in_home(),
-                SshSettings::new(folder.join(SSH_HOST_KEYS)),
-            ),
-            None => Client::new(),
-        }
+    pub fn client(folder: Option<&Path>, handle: &Handle) -> (Client, Option<SignInsAsked>) {
+        let Some(folder) = folder else {
+            return (Client::new(), None);
+        };
+        let settings = SshSettings::new(folder.join(SSH_HOST_KEYS));
+        let (settings, mut sign_ins) = settings.with_tailscale_sign_ins();
+        let (ask, asked) = mpsc::unbounded_channel();
+        handle.spawn(async move {
+            while let Some(sign_in) = sign_ins.next().await {
+                if ask.send(sign_in.into()).is_err() {
+                    return;
+                }
+            }
+        });
+        let client = Client::with_ssh(HostInstallation::in_home(), settings);
+        (client, Some(asked))
     }
 
     pub fn new(
@@ -97,10 +122,13 @@ impl Services {
                 device_name: device_name.into(),
                 turns: Arc::default(),
                 last_read: Arc::default(),
+                signing_in: SigningIn::default(),
             },
             clock: Arc::new(SystemTime::now),
             build: Build::current(),
             temporary: std::env::temp_dir(),
+            sign_ins: None,
+            cloudflare: Arc::new(PublicCloudflare),
             github,
             runtime: None,
         }
@@ -108,6 +136,16 @@ impl Services {
 
     pub fn with_clock(mut self, clock: impl Fn() -> SystemTime + Send + Sync + 'static) -> Self {
         self.clock = Arc::new(clock);
+        self
+    }
+
+    pub fn with_sign_ins(mut self, sign_ins: SignInsAsked) -> Self {
+        self.sign_ins = Some(sign_ins);
+        self
+    }
+
+    pub fn with_cloudflare(mut self, cloudflare: Arc<dyn CloudflareDoor>) -> Self {
+        self.cloudflare = cloudflare;
         self
     }
 
@@ -160,19 +198,44 @@ pub(crate) enum Event {
     Terminal(u64, TerminalNews),
     Request(RequestNews),
     AbsenceCounted(ToCount),
+    WaitCounted(ToRemind),
+    Offline(Shelved),
+    KeepsOfflineNow,
+    LogExported(PathBuf, bool),
+    CaughtUpWasTold(Viewer, u64),
     MessageIsLate(u64),
     NewChatWaited(u64),
+    SettingsWaited(u64),
+    CommandsWaited(u64),
+    FilesRead(ChatKey, Vec<Read>),
+    UploadWentOn(ChatKey, u64, u64),
+    SecondPassed,
     LookAgain,
     ReloadTakesLong(Reloads, u64),
     WaitedToStop(ChatKey, u64),
     NotesAreDue,
     NewDeviceWaited(NewDeviceWait),
+    AskedToSignIn(AskedToSignIn),
+    SignInOver(TailscaleSignInKey),
     UpkeepWaited(HostId, u64),
     HostServiceRemoved(HostId, Result<Vec<String>, SetupStopped>),
     Finished(HostId, u64, Done),
+    Page(u64, PageNews),
     LeftBehind(HostId),
     Transfer(TransferId, TransferNews),
     StatusBarIsDue(u64),
+    RelaySetup(u64, SetupNews),
+    RelayTokenKept(u64, Box<ReadyRelay>, Result<(), SecretStoreFailed>),
+    RelayTokenDeleted(String, Result<(), SecretStoreFailed>),
+    RelayTokenChecked(String, Result<CloudflareToken, CloudflareError>),
+    RelayTokenGone(String),
+    RelayLookedAt(String, Option<String>),
+    RelayFound(SignInKey, String),
+    RelayTended(u64, String, RelayTended),
+    RelaysAreDue,
+    Metered(HostId, TrafficMeter),
+    TrafficIsDue,
+    WaitedForRelayOnHost(u64),
 }
 
 pub(crate) type StillOnHost = bool;
@@ -186,6 +249,10 @@ impl Reporter {
     }
 }
 
+fn relay_token_name(account: &str) -> String {
+    format!("{RELAY_TOKEN}{account}")
+}
+
 #[derive(Clone)]
 pub(crate) struct Reach {
     pub client: Arc<Client>,
@@ -193,6 +260,7 @@ pub(crate) struct Reach {
     pub device_name: Arc<str>,
     turns: Arc<Mutex<HashMap<SignInKey, Arc<Turn<()>>>>>,
     last_read: Arc<Mutex<HashMap<SignInKey, Vec<u8>>>>,
+    pub signing_in: SigningIn,
 }
 
 impl Reach {
@@ -228,17 +296,58 @@ impl Reach {
         credentials: &Credentials,
     ) -> Result<(), SecretStoreFailed> {
         let secret = credentials.to_secret_string().into_bytes();
-        let saved = secret.clone();
-        self.secrets(key, move |secrets, name| {
+        self.write(key.secret_name(), secret.clone()).await?;
+        self.last_read().insert(key.clone(), secret);
+        Ok(())
+    }
+
+    async fn write(&self, name: String, secret: Vec<u8>) -> Result<(), SecretStoreFailed> {
+        self.secrets(name, move |secrets, name| {
             secrets.save(name, &secret)?;
             match secrets.load(name)? {
                 Some(saved) if saved == secret => Ok(()),
                 _ => Err(SecretStoreFailed),
             }
         })
-        .await?;
-        self.last_read().insert(key.clone(), saved);
-        Ok(())
+        .await
+    }
+
+    pub async fn keep_relay_token(
+        &self,
+        account: &str,
+        token: &Typed,
+    ) -> Result<(), SecretStoreFailed> {
+        let secret = token.text().trim().as_bytes().to_vec();
+        self.write(relay_token_name(account), secret).await
+    }
+
+    pub async fn relay_token(
+        &self,
+        account: &str,
+        asking: Asking,
+    ) -> Result<Option<Typed>, SecretStoreFailed> {
+        let load = move |secrets: &dyn SecretStore, name: &str| match asking {
+            Asking::IfNeeded => secrets.load(name),
+            Asking::Never => secrets.load_quietly(name),
+        };
+        let secret = self.secrets(relay_token_name(account), load).await?;
+        Ok(secret
+            .and_then(|secret| String::from_utf8(secret).ok())
+            .map(Typed::new))
+    }
+
+    pub async fn delete_relay_token(&self, account: &str) -> Result<(), SecretStoreFailed> {
+        let delete = |secrets: &dyn SecretStore, name: &str| secrets.delete(name);
+        self.secrets(relay_token_name(account), delete).await
+    }
+
+    pub async fn find_relay(self, key: SignInKey, reporter: Reporter) {
+        if let Ok(Some(credentials)) = self.load(&key, Asking::Never).await
+            && let Some(relay) = credentials.relay_address()
+        {
+            let relay = relay.trim_end_matches('/').to_owned();
+            reporter.report(Event::RelayFound(key, relay));
+        }
     }
 
     pub async fn load(
@@ -250,7 +359,7 @@ impl Reach {
             Asking::IfNeeded => secrets.load(name),
             Asking::Never => secrets.load_quietly(name),
         };
-        let secret = match self.secrets(key, load).await {
+        let secret = match self.secrets(key.secret_name(), load).await {
             Ok(Some(secret)) => {
                 self.last_read().insert(key.clone(), secret.clone());
                 Some(secret)
@@ -271,7 +380,7 @@ impl Reach {
 
     pub async fn delete(&self, key: &SignInKey) -> Result<(), SecretStoreFailed> {
         self.last_read().remove(key);
-        self.secrets(key, |secrets, name| secrets.delete(name))
+        self.secrets(key.secret_name(), |secrets, name| secrets.delete(name))
             .await
     }
 
@@ -283,11 +392,10 @@ impl Reach {
 
     async fn secrets<T: Send + 'static>(
         &self,
-        key: &SignInKey,
+        name: String,
         work: impl FnOnce(&dyn SecretStore, &str) -> Result<T, SecretStoreFailed> + Send + 'static,
     ) -> Result<T, SecretStoreFailed> {
         let secrets = self.secrets.clone();
-        let name = key.secret_name();
         spawn_blocking(move || work(&*secrets, &name))
             .await
             .unwrap_or(Err(SecretStoreFailed))
