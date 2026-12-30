@@ -39,7 +39,7 @@ use crate::settings::{SavedHost, SavedWindow, Settings};
 use crate::settings_file::{self, Keeper, Opened};
 use crate::ssh::destination_in;
 use crate::tab_changes::{Closed, TabChanges, ToChangeTab};
-use crate::terminal::{Seat, Target, TerminalPlace};
+use crate::terminal::{Line, Seat, Target, TerminalPlace};
 use crate::unread::Unread;
 use crate::upkeep::{Tended, Upkeep};
 use crate::worktrees::Worktrees;
@@ -1419,11 +1419,13 @@ impl Desktop {
             ViewAct::SeeTerminal(_)
             | ViewAct::FitTerminal(_)
             | ViewAct::OpenTerminalAgain
-            | ViewAct::TakeOverTerminal => {
+            | ViewAct::TakeOverTerminal
+            | ViewAct::FitTerminalHere => {
                 if let Some(terminal) = self.terminal_mut(viewer) {
                     match act {
                         ViewAct::SeeTerminal(in_sight) => terminal.see(in_sight),
                         ViewAct::FitTerminal(size) => terminal.fit(size),
+                        ViewAct::FitTerminalHere => terminal.fit_here(),
                         act => terminal.open_again(act == ViewAct::TakeOverTerminal),
                     }
                 }
@@ -2855,26 +2857,40 @@ impl Desktop {
             .as_ref()
             .is_some_and(|seat| self.hosts.is_read_only(seat.host()));
         let place = seat.as_ref().and_then(|seat| self.terminal_place(seat));
-        let is_lost = seat
-            .as_ref()
-            .is_some_and(|seat| self.hosts.has_lost_line(seat.host()));
+        let line = seat.as_ref().map_or(Line::Fine, |seat| self.line_to(seat));
         self.last_terminal += 1;
         let number = self.last_terminal;
         let Some(terminal) = self.terminal_mut(viewer) else {
             return;
         };
         let work = match seat {
-            Some(seat) => terminal.keep(number, seat, place, is_lost),
+            Some(seat) => terminal.keep(number, seat, place, line),
             None => {
                 terminal.leave();
                 None
             }
         };
         let status = terminal.status();
+        let fit = terminal.fit_shown();
         self.runner.start(work);
         if let Some(view) = self.state.view_mut(viewer) {
             view.terminal = status;
             view.terminal_is_read_only = is_read_only;
+            view.terminal_fit = fit;
+        }
+    }
+
+    fn line_to(&self, seat: &Seat) -> Line {
+        let other = match seat {
+            Seat::Chat(chat) if !self.hosts.is_reached(chat.host()) => None,
+            Seat::Chat(chat) => self.hosts.other(chat),
+            Seat::Pane(..) => None,
+        };
+        match other {
+            _ if self.hosts.has_lost_line(seat.host()) => Line::Lost,
+            Some(other) if other.trouble.is_some() => Line::SourceAway,
+            Some(other) if !other.abilities.opens_terminal => Line::Gone,
+            _ => Line::Fine,
         }
     }
 
@@ -2882,7 +2898,11 @@ impl Desktop {
         let (target, connection) = match seat {
             Seat::Chat(chat) => {
                 let access = self.hosts.may_look(chat).ok()?;
-                (Target::Chat(access.chat.id.clone()), access.connection)
+                let target = match access.other {
+                    Some(other) => Target::Other(Box::new(other.known.clone())),
+                    None => Target::Chat(access.chat.id.clone()),
+                };
+                (target, access.connection)
             }
             Seat::Pane(host, pane) => {
                 let connection = self.hosts.may_ask(host).ok()?;

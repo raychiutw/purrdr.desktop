@@ -3,7 +3,8 @@ mod support;
 use purrdr_desktop_core::{
     Action, Asked, Blocked, ChatSort, ChatStatus, ConversationPhase, Hindrance, HostStatus,
     HostTrouble, Language, LookElsewhere, NotSent, OutgoingStatus, RequestAct, RequestNotice,
-    RowContent, SourceTrouble, StopTold, Stopping, Typed, Verdict, ViewAct, Viewer,
+    RowContent, SourceTrouble, StopTold, Stopping, TerminalEnd, TerminalFit, TerminalSize,
+    TerminalStatus, Typed, Verdict, ViewAct, Viewer,
 };
 use purrdr_desktop_testing::{
     FakeChat, FakeMessage, FakeOtherChat, FakeReply, FakeSource, Herdr, approval, asked_elsewhere,
@@ -567,4 +568,132 @@ fn a_request_stays_but_cannot_be_answered_while_the_source_is_away() {
     assert_eq!(card.hindrance, Some(away));
     answer(&mut running, RequestAct::Answer(Verdict::Choose(4)));
     assert!(answers(&running).is_empty());
+}
+
+const SIZE: TerminalSize = TerminalSize {
+    columns: 80,
+    rows: 24,
+};
+
+fn see_terminal(running: &mut Running) {
+    let acts = [
+        ViewAct::ShowTerminal,
+        ViewAct::SeeTerminal(true),
+        ViewAct::FitTerminal(SIZE),
+    ];
+    for act in acts {
+        running.apply(Action::InView(Viewer::Main, act));
+    }
+}
+
+fn in_terminal(source: (&str, &str)) -> Running {
+    let mut running = can_do(source, &["read", "terminal"]);
+    see_terminal(&mut running);
+    running
+}
+
+fn type_in_terminal(running: &mut Running, text: &str) {
+    let terminal = running.desktop.terminal_mut(&Viewer::Main);
+    terminal.expect("終端機").type_text(text);
+    running.settle();
+}
+
+fn can_still(running: &mut Running, can: &[&'static str]) {
+    let chat = FakeOtherChat::new("nestor", "a1", "Ledger totals").can(can);
+    running.computer.host.shows_elsewhere([chat]);
+    running.settle();
+}
+
+#[test]
+fn the_terminal_of_another_tool_is_used_and_let_go() {
+    for source in SOURCES {
+        let mut running = in_terminal(source);
+        let host = running.computer.host.clone();
+        let remote = host.terminal();
+        assert_eq!(running.state().terminal(), Some(TerminalStatus::Open));
+        assert_eq!(remote.targets(), [format!("{}:a1", source.0)]);
+        assert_eq!(remote.asked_by_user(), [true]);
+        type_in_terminal(&mut running, "ls");
+        assert_eq!(remote.typed(), "ls");
+        running.apply(Action::InView(Viewer::Main, ViewAct::ShowConversation));
+        assert!(!remote.is_open());
+        see_terminal(&mut running);
+        assert!(remote.is_open());
+        open(&mut running, "Refund retries");
+        assert!(!remote.is_open());
+    }
+}
+
+#[test]
+fn a_terminal_that_ended_says_so_and_offers_no_way_in() {
+    let mut running = in_terminal(SOURCES[0]);
+    let chat = |running: &Running| running.state().selected_chat().expect("聊天").clone();
+    assert!(!chat(&running).has_ended);
+    can_still(&mut running, &["read"]);
+    assert!(chat(&running).has_ended);
+    let exited = Some(TerminalStatus::Ended(TerminalEnd::Exited));
+    assert_eq!(running.state().terminal(), exited);
+    assert!(!running.computer.host.terminal().is_open());
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowConversation));
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowTerminal));
+    assert_eq!(running.state().terminal(), None);
+    can_still(&mut running, &["read", "terminal"]);
+    assert!(!chat(&running).has_ended);
+}
+
+#[test]
+fn a_chat_that_never_had_a_terminal_has_not_ended() {
+    let running = can_do(SOURCES[0], &["read"]);
+    assert!(!running.state().selected_chat().expect("聊天").has_ended);
+}
+
+#[test]
+fn nothing_is_typed_while_the_source_is_away_and_the_size_is_not_taken_back() {
+    let mut running = in_terminal(SOURCES[0]);
+    let host = running.computer.host.clone();
+    host.source_is("nestor", "not_running");
+    running.settle();
+    let reconnecting = Some(TerminalStatus::Reconnecting);
+    assert_eq!(running.state().terminal(), reconnecting);
+    type_in_terminal(&mut running, "rm");
+    host.source_is("nestor", "available");
+    running.settle();
+    assert_eq!(running.state().terminal(), Some(TerminalStatus::Open));
+    assert_eq!(host.terminal().asked_by_user(), [true, false]);
+    assert_eq!(host.terminal().typed(), "");
+}
+
+#[test]
+fn a_size_changed_on_the_computer_is_told_and_only_taken_when_asked() {
+    let mut running = in_terminal(SOURCES[0]);
+    let host = running.computer.host.clone();
+    let fit = |running: &Running| {
+        let view = running.state().view(&Viewer::Main);
+        view.expect("畫面").terminal_fit
+    };
+    host.terminal().shows("one");
+    running.settle();
+    running.wait(1);
+    assert_eq!(fit(&running), Some(TerminalFit::Window));
+    host.terminal().shows_at((120, 40), "two");
+    running.settle();
+    running.wait(1);
+    let taken = Some(TerminalFit::Host { can_change: true });
+    assert_eq!(fit(&running), taken);
+    assert_eq!(host.terminal().sizes(), [(80, 24)]);
+    running.apply(Action::InView(Viewer::Main, ViewAct::FitTerminalHere));
+    assert_eq!(host.terminal().sizes(), [(80, 24), (80, 24)]);
+    assert_eq!(host.terminal().asked_by_user(), [true, true]);
+}
+
+#[test]
+fn a_read_only_device_only_watches_the_terminal() {
+    let mut running = can_do(SOURCES[0], &["read", "terminal"]);
+    running.computer.host.terminal().is_read_only();
+    let mut running = running.reopen();
+    open(&mut running, "Ledger totals");
+    see_terminal(&mut running);
+    assert_eq!(running.state().terminal(), Some(TerminalStatus::ReadOnly));
+    type_in_terminal(&mut running, "ls");
+    assert_eq!(running.computer.host.terminal().typed(), "");
 }

@@ -1,6 +1,6 @@
 use crate::{
     Chat, ChatKey, ChatNote, ChatTerminal, Composer, Conversation, HostId, LookElsewhere, Place,
-    RequestCard, RequestNotice, RowId, TerminalSize, TerminalStatus, WindowPlacement,
+    RequestCard, RequestNotice, RowId, TerminalFit, TerminalSize, TerminalStatus, WindowPlacement,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -29,6 +29,7 @@ pub enum ViewAct {
     FitTerminal(TerminalSize),
     OpenTerminalAgain,
     TakeOverTerminal,
+    FitTerminalHere,
     DismissRequestNotices,
 }
 
@@ -38,6 +39,7 @@ pub struct ChatView {
     pub composer: Composer,
     pub terminal: Option<TerminalStatus>,
     pub terminal_is_read_only: bool,
+    pub terminal_fit: Option<TerminalFit>,
     pub request: Option<RequestCard>,
     pub request_notices: Vec<RequestNotice>,
     pub look_elsewhere: Option<LookElsewhere>,

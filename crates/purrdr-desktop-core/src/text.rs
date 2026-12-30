@@ -5275,6 +5275,22 @@ texts! {
         en: "Not sent. The agent is waiting for an answer, or something is already typed there. Check in {name}.",
         zh_hant: "沒有送出。Agent 在等你回答，或那裡還有沒送出的字。到 {name} 看看。",
     }
+    Ended {
+        en: "Ended",
+        zh_hant: "已結束",
+    }
+    TerminalFitsWindow {
+        en: "The terminal is sized to fit this window. When you leave, {name} on the host goes back to its own size.",
+        zh_hant: "打開時會依這個視窗調整大小；離開後，主機上的 {name} 會恢復原本的大小。",
+    }
+    TerminalHasHostSize {
+        en: "This is the size {name} uses on the host.",
+        zh_hant: "目前用的是主機上 {name} 的大小。",
+    }
+    FitThisWindow {
+        en: "Fit This Window",
+        zh_hant: "依這個視窗調整",
+    }
 }
 
 pub fn what_works_without_the_host(needing: &[Text], language: Language) -> String {

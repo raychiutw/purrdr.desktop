@@ -195,7 +195,11 @@ impl ChatWindowView {
     fn title(&self, state: &State, words: &Words, cx: &App) -> Option<Div> {
         let chat = state.chat_in(&self.viewer)?;
         let name = SharedString::from(self.title.clone());
-        let place = [chat.place(), chat.agent.as_deref()];
+        let agent = match chat.has_ended {
+            true => Some(words.get(Text::Ended)),
+            false => chat.agent.as_deref(),
+        };
+        let place = [chat.place(), agent];
         let place = place.into_iter().flatten().filter(|part| !part.is_empty());
         let place = SharedString::from(place.collect::<Vec<_>>().join(" · "));
         let needs_you = chat.status == ChatStatus::NeedsYou;
@@ -223,8 +227,7 @@ impl ChatWindowView {
                     )),
             )
             .children(
-                chat.abilities
-                    .opens_terminal
+                (self.in_terminal || chat.abilities.opens_terminal)
                     .then(|| switch(self.viewer.clone(), self.in_terminal, needs_you, words, cx)),
             );
         Some(title)

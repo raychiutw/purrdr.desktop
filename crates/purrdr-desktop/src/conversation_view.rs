@@ -571,7 +571,7 @@ fn banner(state: &State, viewer: &Viewer, words: &Words, cx: &App) -> Option<Any
     Some(banner.into_any_element())
 }
 
-fn source_is(trouble: SourceTrouble) -> Text {
+pub fn source_is(trouble: SourceTrouble) -> Text {
     match trouble {
         SourceTrouble::NotRunning => Text::SourceNotRunning,
         SourceTrouble::ReconnectRequired => Text::SourceNeedsPairing,

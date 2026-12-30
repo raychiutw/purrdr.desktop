@@ -187,6 +187,7 @@ pub struct Chat {
     last_message: Option<String>,
     source_name: Option<String>,
     source_trouble: Option<SourceTrouble>,
+    pub has_ended: bool,
 }
 
 impl Chat {
@@ -298,6 +299,7 @@ fn shown(host: &Host, chat: &relay::Chat, status: relay::ChatStatus) -> Chat {
         last_message: last.map(|last| last.text.clone()),
         source_name: None,
         source_trouble: None,
+        has_ended: false,
     }
 }
 
@@ -312,6 +314,7 @@ fn shown_elsewhere(host: &Host, other: &OtherChat, status: relay::ChatStatus) ->
         },
         source_name: Some(other.known.source_name.clone()),
         source_trouble: other.trouble,
+        has_ended: other.has_ended,
         ..shown(host, &other.chat, status)
     }
 }

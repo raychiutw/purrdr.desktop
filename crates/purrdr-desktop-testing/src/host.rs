@@ -771,7 +771,7 @@ impl FakeHost {
         features.push("terminal_replay");
         features.extend(records.built.features());
         let takes_others = asked["accepts_agent_sources"] == true;
-        features.extend(records.elsewhere.feature().filter(|_| takes_others));
+        features.extend(records.elsewhere.features().iter().filter(|_| takes_others));
         features.extend(self.upkeep().features());
         features.extend(self.new_devices().feature());
         if records.reads_conversations {

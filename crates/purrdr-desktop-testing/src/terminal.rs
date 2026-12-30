@@ -23,6 +23,7 @@ struct Records {
     targets: Vec<String>,
     sizes: Vec<Size>,
     taken_over: usize,
+    asked_by_user: Vec<bool>,
     typed: Vec<u8>,
     scrolled: Vec<String>,
     pushes: Vec<Value>,
@@ -100,6 +101,10 @@ impl FakeTerminal {
         self.records().taken_over
     }
 
+    pub fn asked_by_user(&self) -> Vec<bool> {
+        self.records().asked_by_user.clone()
+    }
+
     pub fn typed(&self) -> String {
         String::from_utf8(self.records().typed.clone()).expect("輸入是 UTF-8")
     }
@@ -142,6 +147,7 @@ impl FakeTerminal {
                 records.sizes.push(size);
                 records.targets.push(asked["target"].as_str()?.into());
                 records.taken_over += usize::from(takeover);
+                records.asked_by_user.push(asked["user_opened"] == true);
                 let mut answers = vec![json!({
                     "type": "pane.terminal.open.result", "request_id": stream,
                     "stream_id": stream, "read_only": records.read_only,

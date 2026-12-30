@@ -496,14 +496,15 @@ fn title(state: &State, columns: Columns, words: &Words, cx: &App) -> Option<Div
             let needs_you = chat.status == ChatStatus::NeedsYou;
             let shown = if in_terminal {
                 Some(terminal)
+            } else if chat.has_ended {
+                Some(words.get(Text::Ended))
             } else {
                 chat.agent.as_deref()
             };
             (
                 chat.name.clone(),
                 [Some(chat.host.as_str()), chat.place(), shown],
-                chat.abilities
-                    .opens_terminal
+                (in_terminal || chat.abilities.opens_terminal)
                     .then(|| switch(Viewer::Main, in_terminal, needs_you, words, cx)),
             )
         }

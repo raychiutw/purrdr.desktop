@@ -53,8 +53,9 @@ impl ChatAbilities {
             sends: chat.can(Ability::Send),
             answers: chat.can(Ability::Answer),
             stops: chat.can(Ability::Stop),
+            opens_terminal: chat.can(Ability::Terminal),
             posts_to_group: chat.can(Ability::PostToGroup),
-            ..Self::default()
+            has_tab: false,
         }
     }
 
@@ -68,6 +69,7 @@ pub(crate) struct OtherChat {
     pub chat: relay::Chat,
     pub abilities: ChatAbilities,
     pub trouble: Option<SourceTrouble>,
+    pub has_ended: bool,
 }
 
 impl OtherChat {
@@ -75,6 +77,7 @@ impl OtherChat {
         known: relay::OtherChat,
         abilities: ChatAbilities,
         trouble: Option<SourceTrouble>,
+        has_ended: bool,
     ) -> Self {
         let id = known.id.pane().as_str().to_owned();
         let name = known.name.as_ref().or(known.group.as_ref());
@@ -97,6 +100,7 @@ impl OtherChat {
             chat,
             abilities,
             trouble,
+            has_ended,
         }
     }
 }
@@ -122,9 +126,11 @@ impl OtherChats {
         let chats = listed.chats.into_iter().map(|known| {
             let was = before.chats.iter().find(|was| was.known.id == known.id);
             let trouble = now.trouble(known.source.as_str());
+            let could_open = was.is_some_and(|was| was.has_ended || was.abilities.opens_terminal);
             let was = was.filter(|_| trouble.is_some());
             let abilities = was.map_or_else(|| ChatAbilities::of(&known), |was| was.abilities);
-            OtherChat::new(known, abilities, trouble)
+            let has_ended = could_open && !abilities.opens_terminal;
+            OtherChat::new(known, abilities, trouble, has_ended)
         });
         now.chats = chats.collect();
         now

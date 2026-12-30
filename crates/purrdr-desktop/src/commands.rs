@@ -286,7 +286,7 @@ impl Chats {
             selected_is_muted: selected.is_some_and(|chat| state.is_muted(&chat.key)),
             can_mark_unread: selected.is_some_and(|chat| state.can_mark_unread(&chat.key)),
             in_terminal: chat
-                .filter(|chat| chat.abilities.opens_terminal)
+                .filter(|chat| in_terminal || chat.abilities.opens_terminal)
                 .map(|_| in_terminal),
             tabs_blocked: tab.and_then(|tab| state.tabs_blocked(tab)),
             workspace_blocked: tab.and_then(|tab| state.workspace_blocked(tab)),

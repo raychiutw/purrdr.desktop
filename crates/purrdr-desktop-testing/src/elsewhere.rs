@@ -72,11 +72,16 @@ pub(crate) struct Elsewhere {
     sources: Option<Vec<FakeSource>>,
     chats: Vec<FakeOtherChat>,
     lines: usize,
+    keeps_sizes: bool,
 }
 
 impl Elsewhere {
-    pub fn feature(&self) -> Option<&'static str> {
-        self.sources.is_some().then_some("agent_sources")
+    pub fn features(&self) -> &'static [&'static str] {
+        match (&self.sources, self.keeps_sizes) {
+            (None, _) => &[],
+            (Some(_), true) => &["agent_sources"],
+            (Some(_), false) => &["agent_sources", "agent_terminal_fit"],
+        }
     }
 
     pub fn is_set_up(&self) -> bool {
@@ -135,6 +140,10 @@ impl FakeHost {
     pub fn has_sources(&self, sources: impl IntoIterator<Item = FakeSource>) {
         self.records().elsewhere.sources = Some(sources.into_iter().collect());
         self.tells_what_changed();
+    }
+
+    pub fn keeps_terminal_sizes(&self) {
+        self.records().elsewhere.keeps_sizes = true;
     }
 
     pub fn shows_elsewhere(&self, chats: impl IntoIterator<Item = FakeOtherChat>) {

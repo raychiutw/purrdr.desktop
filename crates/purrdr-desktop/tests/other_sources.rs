@@ -188,3 +188,37 @@ fn a_request_that_cannot_be_answered_here_names_the_tool(cx: &mut TestAppContext
     assert!(screen.shows(main, told));
     assert!(!screen.has(main, "request-open-terminal"));
 }
+
+#[gpui_kit::test]
+fn the_terminal_says_whose_size_it_uses(cx: &mut TestAppContext) {
+    let mut screen = can_do(&["read", "terminal"], cx);
+    let main = screen.main;
+    screen.click(main, "show-terminal");
+    let fits = "The terminal is sized to fit this window. When you leave, Nestor on the host goes back to its own size.";
+    assert!(screen.shows(main, fits));
+    let host = screen.computer.host.clone();
+    let size = host.terminal().sizes()[0];
+    host.terminal()
+        .shows_at((size.0 + 20, size.1 + 5), "taken back");
+    screen.settle();
+    screen.computer.wait(std::time::Duration::from_secs(1));
+    screen.settle();
+    assert!(screen.shows(main, "This is the size Nestor uses on the host."));
+    screen.click_label(main, "Fit This Window");
+    assert_eq!(host.terminal().asked_by_user(), [true, true]);
+}
+
+#[gpui_kit::test]
+fn a_terminal_that_ended_is_named_in_the_title(cx: &mut TestAppContext) {
+    let mut screen = can_do(&["read", "terminal"], cx);
+    let main = screen.main;
+    screen.click(main, "show-terminal");
+    let chat = FakeOtherChat::new("nestor", "a1", "Ledger totals").folder("/Users/me/payments");
+    screen.computer.host.shows_elsewhere([chat]);
+    screen.settle();
+    assert!(screen.shows(main, "The program in this terminal has ended."));
+    assert!(!screen.has(main, "open-again"));
+    screen.click(main, "show-conversation");
+    assert!(screen.shows(main, "Studio Mac · payments · Ended"));
+    assert!(!screen.has(main, "show-terminal"));
+}
