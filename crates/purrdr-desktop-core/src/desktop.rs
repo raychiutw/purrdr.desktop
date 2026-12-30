@@ -2910,6 +2910,9 @@ impl Desktop {
         let Some(Ok(access)) = chat.map(|chat| self.hosts.may_act(chat)) else {
             return;
         };
+        if access.other.is_some_and(|other| !other.abilities.answers) {
+            return;
+        }
         let connection = access.connection;
         let Some(answer) = self.requests.act(key, act) else {
             return;
@@ -2951,6 +2954,23 @@ impl Desktop {
             let abilities = self.hosts.abilities(&place.host)?;
             self.requests.look_elsewhere(place, abilities)
         });
+        let other = selected.filter(|chat| chat.source().is_some());
+        let other = other.and_then(|chat| self.hosts.other(chat));
+        let (request, look_elsewhere) = match other {
+            None => (request, look_elsewhere),
+            Some(other) if other.abilities.answers => {
+                let look = look_elsewhere.map(|look| match look {
+                    LookElsewhere::Terminal => LookElsewhere::Source,
+                    look => look,
+                });
+                (request, look)
+            }
+            Some(other) => {
+                let status = self.requests.status(selected_host, &other.chat);
+                let waits = status == relay::ChatStatus::NeedsYou && other.trouble.is_none();
+                (None, waits.then_some(LookElsewhere::Source))
+            }
+        };
         if let Some(view) = self.state.view_mut(viewer) {
             view.request = request;
             view.request_notices = notices.unwrap_or_default();

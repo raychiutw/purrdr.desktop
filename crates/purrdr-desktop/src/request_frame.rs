@@ -9,8 +9,8 @@ use gpui_kit::{
     SharedString, Window, canvas, div,
 };
 use purrdr_desktop_core::{
-    Action, Hindrance, Problem, RequestAct, RequestCard, RequestKey, Text, Token, Typed, ViewAct,
-    Viewer, is_too_long,
+    Action, Chat, Hindrance, Problem, RequestAct, RequestCard, RequestKey, Text, Token, Typed,
+    ViewAct, Viewer, is_too_long,
 };
 
 use crate::controls::ButtonLook as _;
@@ -60,11 +60,35 @@ pub struct Shown<'a> {
     pub viewer: &'a Viewer,
     pub words: &'a Words,
     pub host: &'a str,
-    pub source: &'a str,
+    pub source: Source<'a>,
     pub scrolls: &'a Scrolls,
     pub field: Option<(&'a Field<'a>, &'a Entity<InputState>)>,
     pub window: &'a Window,
     pub cx: &'a App,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Source<'a> {
+    pub name: &'a str,
+    pub is_elsewhere: bool,
+    pub has_terminal: bool,
+}
+
+impl<'a> Source<'a> {
+    pub fn of(chat: Option<&'a Chat>) -> Self {
+        chat.map_or_else(Self::default, |chat| Self {
+            name: chat.source_name(),
+            is_elsewhere: !chat.abilities.has_tab,
+            has_terminal: chat.abilities.opens_terminal,
+        })
+    }
+
+    pub fn tells(self, in_terminal: Text, elsewhere: Text, words: &Words) -> String {
+        match self.is_elsewhere {
+            true => words.about(elsewhere, self.name),
+            false => words.get(in_terminal).to_owned(),
+        }
+    }
 }
 
 pub struct Scrolls {
@@ -168,7 +192,7 @@ pub fn framed(kind: &dyn Card, on: &Shown) -> Div {
         card.hindrance,
         Some(Hindrance::OnlyInTerminal | Hindrance::Changed | Hindrance::HostTooOld)
     ) || kind.needs_a_look();
-    let offers_terminal = offers_terminal && !kind.has_terminal_button(card);
+    let offers_terminal = offers_terminal && source.has_terminal && !kind.has_terminal_button(card);
     let too_old = card.hindrance == Some(Hindrance::HostTooOld);
     washed(cx)
         .when(kind.scrolls_as_one(on.window), Styled::flex_none)
@@ -180,7 +204,7 @@ pub fn framed(kind: &dyn Card, on: &Shown) -> Div {
         .children(kind.content(on))
         .children(
             card.hindrance
-                .map(|hindrance| note(&words.about(hindered(hindrance), source), cx)),
+                .map(|hindrance| note(&hindered(hindrance, source, words), cx)),
         )
         .children(
             card.problem
@@ -273,8 +297,9 @@ pub fn is_short(window: &Window) -> bool {
     window.viewport_size().height < layout::SHORT_WINDOW
 }
 
-fn hindered(hindrance: Hindrance) -> Text {
-    match hindrance {
+fn hindered(hindrance: Hindrance, source: Source, words: &Words) -> String {
+    let text = match hindrance {
+        Hindrance::OnlyInTerminal if source.is_elsewhere => Text::OnlyInSource,
         Hindrance::ReadOnly => Text::CanOnlyLook,
         Hindrance::OnlyInTerminal => Text::OnlyInTerminal,
         Hindrance::Offline => Text::CannotAnswerOffline,
@@ -282,7 +307,8 @@ fn hindered(hindrance: Hindrance) -> Text {
         Hindrance::Herdr => Text::HerdrToAnswer,
         Hindrance::Source(_) => Text::SourceToAnswer,
         Hindrance::Changed => Text::WaitingForNewScreen,
-    }
+    };
+    words.about(text, source.name)
 }
 
 fn went_wrong(problem: Problem) -> Option<Text> {

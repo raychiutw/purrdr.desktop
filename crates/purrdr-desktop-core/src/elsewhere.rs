@@ -51,6 +51,7 @@ impl ChatAbilities {
         Self {
             reads: chat.can(Ability::Read),
             sends: chat.can(Ability::Send),
+            answers: chat.can(Ability::Answer),
             stops: chat.can(Ability::Stop),
             posts_to_group: chat.can(Ability::PostToGroup),
             ..Self::default()

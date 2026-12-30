@@ -1,10 +1,15 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, Blocked, ChatSort, ChatStatus, ConversationPhase, HostStatus, HostTrouble, NotSent,
-    OutgoingStatus, RowContent, SourceTrouble, StopTold, Stopping, Typed, ViewAct, Viewer,
+    Action, Asked, Blocked, ChatSort, ChatStatus, ConversationPhase, Hindrance, HostStatus,
+    HostTrouble, Language, LookElsewhere, NotSent, OutgoingStatus, RequestAct, RequestNotice,
+    RowContent, SourceTrouble, StopTold, Stopping, Typed, Verdict, ViewAct, Viewer,
 };
-use purrdr_desktop_testing::{FakeChat, FakeMessage, FakeOtherChat, FakeSource, Herdr};
+use purrdr_desktop_testing::{
+    FakeChat, FakeMessage, FakeOtherChat, FakeReply, FakeSource, Herdr, approval, asked_elsewhere,
+    questions,
+};
+use serde_json::{Value, json};
 use support::Running;
 use support::writing::{open, opened, outgoing, send};
 
@@ -414,4 +419,152 @@ fn a_chat_that_cannot_be_stopped_is_left_alone() {
     let mut running = at_work(&["read", "send"]);
     stop(&mut running);
     assert_eq!(running.computer.host.agent().stops(), 0);
+}
+
+fn to_run(command: &str) -> Value {
+    let mut request = approval("r", "t1", "command", command);
+    request["permission"]["options"] = json!([
+        {"index": 4, "suggestion_json": "{}", "label": "Never", "semantic": "deny"},
+        {"index": 1, "suggestion_json": "{}", "label": "Just this time", "semantic": "allow",
+         "description": "Asks again next time"},
+        {"index": 7, "suggestion_json": "{}", "label": "Always", "semantic": "allow",
+         "persistent": true},
+    ]);
+    request
+}
+
+fn waiting((id, name): (&str, &str), can: &[&'static str], request: Value) -> Running {
+    let mut running = can_do((id, name), can);
+    let request = asked_elsewhere(request, &format!("{id}:a1"));
+    running.computer.host.agent_requests().opens(request);
+    running.settle();
+    running.wait(1);
+    running
+}
+
+fn choices(running: &Running) -> Vec<String> {
+    let card = running.state().request().expect("有請求");
+    let Asked::Approval(asked) = &card.asked else {
+        panic!("應該是核准");
+    };
+    assert!(!asked.can_allow_once && !asked.can_deny && !asked.can_explain);
+    let choices = asked.choices.iter();
+    choices
+        .map(|choice| choice.label(Language::En).to_owned())
+        .collect()
+}
+
+fn answer(running: &mut Running, act: RequestAct) {
+    let key = running.state().request().expect("有請求").key;
+    running.apply(Action::OnRequest(key, act));
+}
+
+fn answers(running: &Running) -> Vec<Value> {
+    running.computer.host.agent_requests().answers()
+}
+
+#[test]
+fn an_approval_offers_what_the_host_offers_in_its_order() {
+    for source in SOURCES {
+        let mut running = waiting(source, &["read", "answer"], to_run("ls"));
+        assert_eq!(status(&running, "Ledger totals"), ChatStatus::NeedsYou);
+        assert_eq!(choices(&running), ["Never", "Just this time", "Always"]);
+        answer(&mut running, RequestAct::Answer(Verdict::AllowOnce));
+        answer(&mut running, RequestAct::Answer(Verdict::Deny));
+        assert!(answers(&running).is_empty());
+        answer(&mut running, RequestAct::Answer(Verdict::Choose(1)));
+        let sent = answers(&running);
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0]["option_index"], 1);
+        assert!(running.state().request().is_none());
+        assert!(running.state().request_notices().is_empty());
+    }
+}
+
+#[test]
+fn what_is_not_shown_in_full_can_only_be_denied() {
+    for completeness in ["truncated", "missing"] {
+        let mut request = to_run("rm -rf");
+        request["permission"]["completeness"] = completeness.into();
+        let mut running = waiting(SOURCES[0], &["read", "answer"], request);
+        assert_eq!(choices(&running), ["Never"], "{completeness}");
+        answer(&mut running, RequestAct::Answer(Verdict::Choose(1)));
+        assert!(answers(&running).is_empty(), "{completeness}");
+    }
+}
+
+#[test]
+fn questions_are_answered_with_the_words_of_the_host() {
+    for source in SOURCES {
+        let asked = json!([{"question": "Which drink?", "multi_select": false, "options": [
+            {"label": "Tea"}, {"label": "Coffee"},
+        ]}]);
+        let request = questions("q", "t1", asked);
+        let mut running = waiting(source, &["read", "answer"], request);
+        let pick = RequestAct::Pick {
+            question: 0,
+            option: 1,
+        };
+        answer(&mut running, pick);
+        answer(&mut running, RequestAct::SendAnswers);
+        let sent = answers(&running);
+        assert_eq!(sent[0]["answers"][0]["selected"], json!(["Coffee"]));
+    }
+}
+
+#[test]
+fn a_chat_that_waits_but_cannot_be_answered_here_says_where_to_go() {
+    for source in SOURCES {
+        let running = waiting(source, &["read"], to_run("ls"));
+        assert_eq!(status(&running, "Ledger totals"), ChatStatus::NeedsYou);
+        assert!(running.state().request().is_none());
+        let look = running.state().look_elsewhere();
+        assert_eq!(look, Some(LookElsewhere::Source));
+    }
+    let mut running = can_do(SOURCES[0], &["read", "answer"]);
+    let chat = FakeOtherChat::new("nestor", "a1", "Ledger totals").status("blocked");
+    let host = running.computer.host.clone();
+    host.shows_elsewhere([chat.can(&["read", "answer"])]);
+    running.settle();
+    running.wait(10);
+    let look = running.state().look_elsewhere();
+    assert_eq!(look, Some(LookElsewhere::Source));
+}
+
+#[test]
+fn how_an_answer_ended_is_told_apart() {
+    for (reply, notice) in [
+        (FakeReply::Outcome("accepted"), RequestNotice::HandedOver),
+        (
+            FakeReply::Outcome("answered_elsewhere"),
+            RequestNotice::AnsweredElsewhere,
+        ),
+        (
+            FakeReply::Refused("agent_request_unknown"),
+            RequestNotice::Gone,
+        ),
+        (
+            FakeReply::Outcome("unconfirmed"),
+            RequestNotice::Unconfirmed,
+        ),
+    ] {
+        let mut running = waiting(SOURCES[0], &["read", "answer"], to_run("ls"));
+        running.computer.host.agent_requests().replies(reply);
+        answer(&mut running, RequestAct::Answer(Verdict::Choose(1)));
+        assert_eq!(running.state().request_notices(), [notice], "{reply:?}");
+        assert_eq!(answers(&running).len(), 1, "{reply:?}");
+    }
+}
+
+#[test]
+fn a_request_stays_but_cannot_be_answered_while_the_source_is_away() {
+    let mut running = waiting(SOURCES[0], &["read", "answer"], to_run("ls"));
+    running.computer.host.source_is("nestor", "not_running");
+    running.settle();
+    assert_eq!(status(&running, "Ledger totals"), ChatStatus::Unknown);
+    let card = running.state().request().expect("有請求");
+    let away = Hindrance::Source(SourceTrouble::NotRunning);
+    assert_eq!(card.hindrance, Some(away));
+    answer(&mut running, RequestAct::Answer(Verdict::Choose(4)));
+    assert!(answers(&running).is_empty());
 }

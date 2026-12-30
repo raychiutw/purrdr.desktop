@@ -176,7 +176,12 @@ impl Composer {
                 Some(words.get(Text::StoppingWithBackground).to_owned())
             }
             Stopping::Asking => Some(words.get(Text::Stopping).to_owned()),
-            Stopping::Told(told) => Some(told_about_stopping(told, words)),
+            Stopping::Told(told) => Some(match chat.filter(|chat| !chat.abilities.has_tab) {
+                Some(chat) if told == StopTold::NotStopped => {
+                    words.about(Text::DidNotStopInSource, chat.source_name())
+                }
+                _ => told_about_stopping(told, words),
+            }),
         };
         let is_working = is_working
             && !matches!(
@@ -306,6 +311,7 @@ impl Render for Composer {
         if is_composing {
             context.add("composing");
         }
+        let source = chat.map_or("", |chat| chat.source_name());
         let field = h_flex()
             .w_full()
             .items_end()
@@ -343,7 +349,7 @@ impl Render for Composer {
             .children(refused.map(|why| {
                 let text = format!(
                     "{} {}",
-                    words.get(why_not_sent(why)),
+                    words.about(why_not_sent(why, true), source),
                     words.get(Text::NotTakenStaysHere)
                 );
                 labelled("not-sent", Role::Alert, text.clone().into())
@@ -364,7 +370,6 @@ impl Render for Composer {
             }))
             .children(blocked.map(|blocked| {
                 let text = why(blocked);
-                let source = chat.map_or("", |chat| chat.source_name());
                 let text = SharedString::from(words.about(text, source));
                 labelled("composer-note", Role::Status, text.clone())
                     .w_full()

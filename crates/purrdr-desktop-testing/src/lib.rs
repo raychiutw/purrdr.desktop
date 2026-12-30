@@ -30,7 +30,8 @@ pub use purrdr_relay_client::test_support::DialError;
 pub use purrdr_relay_client::{Error, ThisComputer};
 pub use purrdr_relay_wire::pairing_wire::FailureReason;
 pub use requests::{
-    FakeReply, FakeRequests, REQUEST_FEATURES, approval, questions, screen_approval,
+    FakeReply, FakeRequests, REQUEST_FEATURES, approval, asked_elsewhere, questions,
+    screen_approval,
 };
 pub use secrets::MemorySecrets;
 pub use service_setup::{Installing, Removing, ServiceSetup};

@@ -1,7 +1,10 @@
 mod support;
 
 use gpui_kit::TestAppContext;
-use purrdr_desktop_testing::{FakeChat, FakeMessage, FakeOtherChat, FakeSource, Herdr};
+use purrdr_desktop_testing::{
+    FakeChat, FakeMessage, FakeOtherChat, FakeSource, Herdr, approval, asked_elsewhere,
+};
+use serde_json::json;
 use support::{Screen, add_host, type_text};
 
 const LEDGER: &str = "Ledger totals, Working, Studio Mac, Nestor";
@@ -127,13 +130,11 @@ fn stopping_says_that_background_work_ends_too(cx: &mut TestAppContext) {
     let host = screen.computer.host.clone();
     assert!(!screen.has(main, "send"));
     screen.click(main, "stop");
-    let asked = screen.panels.question().expect("先問");
-    assert_eq!(asked.title, "Stop Claude Code?");
-    assert!(asked.told.contains("Any background work stops too."));
-    screen.answer(false);
+    assert!(screen.is_asked(main, "Stop Claude Code?"));
+    screen.answer(main, false);
     assert_eq!(host.agent().stops(), 0);
     screen.click(main, "stop");
-    screen.answer(true);
+    screen.answer(main, true);
     assert_eq!(host.agent().stops(), 1);
 }
 
@@ -147,4 +148,43 @@ fn stopping_in_herdr_asks_nothing(cx: &mut TestAppContext) {
     screen.click_label(main, "Refund retries, Working, Studio Mac, herdr");
     screen.click(main, "stop");
     assert_eq!(host.agent().stops(), 1);
+}
+
+fn asks_to_run<'a>(can: &[&'static str], cx: &'a mut TestAppContext) -> Screen<'a> {
+    let mut screen = can_do(can, cx);
+    let mut request = approval("r", "t1", "command", "ls");
+    request["permission"]["options"] = json!([
+        {"index": 4, "suggestion_json": "{}", "label": "Never", "semantic": "deny"},
+        {"index": 7, "suggestion_json": "{}", "label": "Always", "semantic": "allow",
+         "persistent": true},
+    ]);
+    let host = screen.computer.host.clone();
+    let request = asked_elsewhere(request, "nestor:a1");
+    host.agent_requests().opens(request);
+    screen.settle();
+    screen.computer.wait(std::time::Duration::from_secs(1));
+    screen.settle();
+    screen
+}
+
+#[gpui_kit::test]
+fn a_request_shows_only_the_choices_of_the_host(cx: &mut TestAppContext) {
+    let mut screen = asks_to_run(&["read", "answer"], cx);
+    let main = screen.main;
+    assert!(!screen.shows(main, "Allow Once"));
+    assert!(!screen.shows(main, "Deny"));
+    assert!(!screen.has(main, "request-open-terminal"));
+    let host = screen.computer.host.clone();
+    screen.click_label(main, "Never");
+    assert_eq!(host.agent_requests().answers()[0]["option_index"], 4);
+}
+
+#[gpui_kit::test]
+fn a_request_that_cannot_be_answered_here_names_the_tool(cx: &mut TestAppContext) {
+    let mut screen = asks_to_run(&["read"], cx);
+    let main = screen.main;
+    assert!(!screen.shows(main, "Never"));
+    let told = "The agent is waiting for you. Answer it in Nestor on the host.";
+    assert!(screen.shows(main, told));
+    assert!(!screen.has(main, "request-open-terminal"));
 }

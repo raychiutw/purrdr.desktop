@@ -128,12 +128,13 @@ fn describe(status: OutgoingStatus) -> Text {
         OutgoingStatus::Sending => Text::Sending,
         OutgoingStatus::Delivered => Text::Delivered,
         OutgoingStatus::Unknown => Text::MayHaveArrived,
-        OutgoingStatus::NotSent(why) => why_not_sent(why),
+        OutgoingStatus::NotSent(why) => why_not_sent(why, false),
     }
 }
 
-pub fn why_not_sent(why: NotSent) -> Text {
+pub fn why_not_sent(why: NotSent, is_elsewhere: bool) -> Text {
     match why {
+        NotSent::NeedsAnswer if is_elsewhere => Text::NotSentNeedsAnswerInSource,
         NotSent::EarlierNotSent => Text::EarlierNotSent,
         NotSent::Offline => Text::NotSentOffline,
         NotSent::ReadOnly => Text::NotSentReadOnly,

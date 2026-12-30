@@ -5227,6 +5227,54 @@ texts! {
         en: "Stopping… Background work stops too.",
         zh_hant: "正在停止⋯ 背景工作也會一起停下。",
     }
+    OnlyInSource {
+        en: "This can only be answered in {name}.",
+        zh_hant: "這個只能在 {name} 回答。",
+    }
+    WaitingInSource {
+        en: "The agent is waiting for you. Answer it in {name} on the host.",
+        zh_hant: "Agent 在等你。請在主機上打開 {name} 回答。",
+    }
+    AnswerHandedOver {
+        en: "{name} took your answer. The agent hasn’t reacted yet.",
+        zh_hant: "{name} 已經收下你的回答，還沒看到 Agent 繼續。",
+    }
+    UnconfirmedInSource {
+        en: "Purrdr can’t tell whether your answer arrived. Check in {name}. It won’t be sent again.",
+        zh_hant: "無法確認你的回答有沒有送到。請到 {name} 看，Purrdr 不會再送一次。",
+    }
+    TooLateInSource {
+        en: "The agent stopped waiting for an answer. Check in {name}.",
+        zh_hant: "等太久了，Agent 不再等這個回答。請到 {name} 看。",
+    }
+    MoreChoicesInSource {
+        en: "There are more choices in {name}.",
+        zh_hant: "{name} 裡還有其他選擇。",
+    }
+    ShortenedInSource {
+        en: "The host only sent part of this, so you can’t allow it here. See all of it in {name} before you decide.",
+        zh_hant: "主機只傳來一部分內容，所以不能在這裡允許。請到 {name} 看完整內容，再決定要不要允許。",
+    }
+    ThisIsRemembered {
+        en: "This choice is remembered, so you won’t be asked again.",
+        zh_hant: "這個選擇會被記住，之後不再問你。",
+    }
+    UnclearInSource {
+        en: "Purrdr can’t tell exactly what this request is for, so you can’t allow it here. Check in {name}.",
+        zh_hant: "無法確認這個要求的完整內容，所以不能在這裡允許。請到 {name} 看。",
+    }
+    HidLettersInSource {
+        en: "This has hidden characters, so you can’t see all of it here. Check in {name} before you answer.",
+        zh_hant: "內容裡有看不見的字元，這裡看不到全部。請先到 {name} 看清楚再回答。",
+    }
+    DidNotStopInSource {
+        en: "It didn’t stop. Try again, or check in {name}.",
+        zh_hant: "沒有停下來。再試一次，或到 {name} 看看。",
+    }
+    NotSentNeedsAnswerInSource {
+        en: "Not sent. The agent is waiting for an answer, or something is already typed there. Check in {name}.",
+        zh_hant: "沒有送出。Agent 在等你回答，或那裡還有沒送出的字。到 {name} 看看。",
+    }
 }
 
 pub fn what_works_without_the_host(needing: &[Text], language: Language) -> String {

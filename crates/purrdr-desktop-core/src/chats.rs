@@ -306,7 +306,10 @@ fn shown_elsewhere(host: &Host, other: &OtherChat, status: relay::ChatStatus) ->
         key: ChatKey::of_other(&host.id, &other.known),
         group: other.known.group.clone(),
         abilities: other.abilities,
-        status: shown_status(host.status, status),
+        status: match other.trouble {
+            Some(_) => ChatStatus::Unknown,
+            None => shown_status(host.status, status),
+        },
         source_name: Some(other.known.source_name.clone()),
         source_trouble: other.trouble,
         ..shown(host, &other.chat, status)

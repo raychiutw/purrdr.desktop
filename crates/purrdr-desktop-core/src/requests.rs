@@ -457,7 +457,8 @@ impl Requests {
             Ok(AnswerOutcome::TextNotDelivered) => Some(RequestNotice::TextNotDelivered),
             Ok(AnswerOutcome::AnsweredElsewhere) => Some(RequestNotice::AnsweredElsewhere),
             Ok(AnswerOutcome::Gone) => Some(RequestNotice::Gone),
-            Ok(AnswerOutcome::Accepted | AnswerOutcome::TimedOut | AnswerOutcome::Unconfirmed) => {
+            Ok(AnswerOutcome::Accepted) => Some(RequestNotice::HandedOver),
+            Ok(AnswerOutcome::TimedOut | AnswerOutcome::Unconfirmed) => {
                 Some(RequestNotice::Unconfirmed)
             }
             Ok(AnswerOutcome::ScreenChanged) if closed => Some(RequestNotice::ScreenChanged),
