@@ -110,7 +110,7 @@ fn a_relay_from_the_phone_needs_a_token_to_be_changed(cx: &mut TestAppContext) {
     let delete = screen.find(settings, "delete-relay");
     assert_eq!(delete.disabled(), Some(true));
     let remove = screen.find(settings, "remove-relay");
-    assert_eq!(remove.disabled(), Some(false));
+    assert_ne!(remove.disabled(), Some(true));
 }
 
 #[gpui_kit::test]

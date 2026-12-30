@@ -105,7 +105,10 @@ impl Shown<'_> {
 
     fn name(&self) -> &str {
         let address = shown_address(&self.quota.address);
-        self.quota.account.as_deref().unwrap_or(address)
+        self.quota
+            .account
+            .as_ref()
+            .map_or(address, |account| &account.name)
     }
 
     fn whole(&self, cx: &App) -> Vec<AnyElement> {

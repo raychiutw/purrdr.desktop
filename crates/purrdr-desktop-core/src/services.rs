@@ -1,8 +1,8 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use purrdr_relay_client::{
     Client, CloudflareError, CloudflareToken, Credentials, HostInstallation, SshSettings,
@@ -11,7 +11,7 @@ use purrdr_relay_client::{
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::sync::{Mutex as Turn, OwnedMutexGuard, mpsc};
 use tokio::task::spawn_blocking;
-use tokio::time::Instant;
+use tokio::time::{Instant, sleep};
 
 use crate::absences::ToCount;
 use crate::adding::{Attempt, Progress};
@@ -31,6 +31,7 @@ use crate::new_devices::NewDeviceWait;
 use crate::new_version::{Build, CheckFailure, NewVersion, ToCheck};
 use crate::offline::Shelved;
 use crate::pages::PageNews;
+use crate::relay_access::{RelayJoined, device_of};
 use crate::relay_setup::{ReadyRelay, SetupNews};
 use crate::relay_upkeep::RelayTended;
 use crate::reminders::ToRemind;
@@ -47,6 +48,7 @@ use crate::{Typed, Viewer};
 const UNNAMED_COMPUTER: &str = "Computer";
 const WORKERS: usize = 2;
 const RELAY_TOKEN: &str = "cloudflare-token:";
+const READ_RELAY_AGAIN: Duration = Duration::from_secs(30);
 const SSH_HOST_KEYS: &str = "ssh_known_hosts";
 
 pub(crate) type Clock = Arc<dyn Fn() -> SystemTime + Send + Sync>;
@@ -124,6 +126,9 @@ impl Services {
                 device_name: device_name.into(),
                 turns: Arc::default(),
                 last_read: Arc::default(),
+                may_share: Arc::default(),
+                revoked: Arc::default(),
+                leaving: Arc::default(),
                 signing_in: SigningIn::default(),
             },
             clock: Arc::new(SystemTime::now),
@@ -234,14 +239,29 @@ pub(crate) enum Event {
     RelayTokenGone(String),
     RelayLookedAt(String, Option<String>),
     RelayFound(SignInKey, String),
+    RelayNotRead(SignInKey),
     RelayTended(u64, String, RelayTended),
     RelaysAreDue,
     Metered(HostId, TrafficMeter),
     TrafficIsDue,
     WaitedForRelayOnHost(u64),
+    RelayJoined(u64, HostId, RelayJoined),
 }
 
 pub(crate) type StillOnHost = bool;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Removing {
+    Connection,
+    Host,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Sharing {
+    Nobody,
+    Somebody,
+    Unknown,
+}
 
 #[derive(Clone)]
 pub(crate) struct Reporter(pub(crate) mpsc::UnboundedSender<Update>);
@@ -263,15 +283,76 @@ pub(crate) struct Reach {
     pub device_name: Arc<str>,
     turns: Arc<Mutex<HashMap<SignInKey, Arc<Turn<()>>>>>,
     last_read: Arc<Mutex<HashMap<SignInKey, Vec<u8>>>>,
+    may_share: Arc<Mutex<Vec<SignInKey>>>,
+    revoked: Arc<Mutex<HashSet<String>>>,
+    leaving: Arc<Turn<()>>,
     pub signing_in: SigningIn,
 }
 
 impl Reach {
-    pub async fn remove(self, key: SignInKey, reporter: Reporter) {
+    pub async fn remove(self, key: SignInKey, what: Removing, reporter: Reporter) {
         let _turn = self.turn(&key).await;
-        let still_on_host = self.revoke_saved(&key).await;
+        let may_share = self.may_share_mut().iter().any(|it| it.host == key.host);
+        let _one_at_a_time = match may_share {
+            true => Some(self.leaving.lock().await),
+            false => None,
+        };
+        let still_on_host = match self.load(&key, Asking::IfNeeded).await {
+            Ok(Some(kept)) => self.leave(&key, &kept, what).await,
+            Ok(None) | Err(SecretStoreFailed) => true,
+        };
         let removed = self.delete(&key).await.map(|()| still_on_host);
         reporter.report(Event::Removed(key, removed));
+    }
+
+    async fn leave(&self, key: &SignInKey, kept: &Credentials, what: Removing) -> StillOnHost {
+        let device = device_of(kept);
+        if device.is_some_and(|device| self.revoked().contains(&device)) {
+            return false;
+        }
+        let sharing = self.sharing(kept, &key.host, Some(key)).await;
+        if what == Removing::Connection && sharing != Sharing::Nobody {
+            return sharing == Sharing::Unknown;
+        }
+        if self.client.revoke(kept).await.is_ok() {
+            self.revoked().extend(device_of(kept));
+            return false;
+        }
+        sharing != Sharing::Somebody
+    }
+
+    pub async fn forget(self, key: SignInKey) {
+        let _turn = self.turn(&key).await;
+        let _ = self.delete(&key).await;
+    }
+
+    fn revoked(&self) -> MutexGuard<'_, HashSet<String>> {
+        self.revoked.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn may_share(&self, keys: Vec<SignInKey>) {
+        *self.may_share_mut() = keys;
+    }
+
+    fn may_share_mut(&self) -> MutexGuard<'_, Vec<SignInKey>> {
+        self.may_share
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    async fn sharing(&self, kept: &Credentials, host: &HostId, but: Option<&SignInKey>) -> Sharing {
+        let keys = self.may_share_mut().clone();
+        let others = |key: &SignInKey| key.host == *host && Some(key) != but;
+        let device = device_of(kept);
+        let mut sharing = Sharing::Nobody;
+        for key in keys.into_iter().filter(others) {
+            match self.load(&key, Asking::Never).await {
+                Ok(Some(other)) if device_of(&other) == device => return Sharing::Somebody,
+                Ok(_) => {}
+                Err(SecretStoreFailed) => sharing = Sharing::Unknown,
+            }
+        }
+        sharing
     }
 
     pub async fn turn(&self, key: &SignInKey) -> OwnedMutexGuard<()> {
@@ -282,15 +363,16 @@ impl Reach {
         turn.lock_owned().await
     }
 
-    pub async fn revoke_saved(&self, key: &SignInKey) -> StillOnHost {
-        match self.load(key, Asking::IfNeeded).await {
-            Ok(Some(credentials)) => self.revoke(&credentials).await,
-            Ok(None) | Err(SecretStoreFailed) => true,
+    pub async fn revoke(&self, credentials: &Credentials, host: Option<&HostId>) -> StillOnHost {
+        let sharing = match host {
+            Some(host) => self.sharing(credentials, host, None).await,
+            None => Sharing::Nobody,
+        };
+        match sharing {
+            Sharing::Nobody => self.client.revoke(credentials).await.is_err(),
+            Sharing::Somebody => false,
+            Sharing::Unknown => true,
         }
-    }
-
-    pub async fn revoke(&self, credentials: &Credentials) -> StillOnHost {
-        self.client.revoke(credentials).await.is_err()
     }
 
     pub async fn save(
@@ -345,11 +427,18 @@ impl Reach {
     }
 
     pub async fn find_relay(self, key: SignInKey, reporter: Reporter) {
-        if let Ok(Some(credentials)) = self.load(&key, Asking::Never).await
-            && let Some(relay) = credentials.relay_address()
-        {
-            let relay = relay.trim_end_matches('/').to_owned();
-            reporter.report(Event::RelayFound(key, relay));
+        match self.load(&key, Asking::Never).await {
+            Ok(Some(credentials)) => {
+                if let Some(relay) = credentials.relay_address() {
+                    let relay = relay.trim_end_matches('/').to_owned();
+                    reporter.report(Event::RelayFound(key, relay));
+                }
+            }
+            Ok(None) => {}
+            Err(SecretStoreFailed) => {
+                sleep(READ_RELAY_AGAIN).await;
+                reporter.report(Event::RelayNotRead(key));
+            }
         }
     }
 

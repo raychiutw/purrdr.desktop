@@ -7,8 +7,8 @@ use purrdr_desktop::System;
 use purrdr_desktop_core::{
     Action, CLOUDFLARE_TOKEN_PAGE, Language, LanguageChoice, relay_service_version,
 };
-use purrdr_desktop_testing::{CLOUDFLARE_TOKEN, Computer, FakeCloudflare, PERSONAL};
-use support::{Notices, Screen, add_host, open_tall_hosts, strike, type_text};
+use purrdr_desktop_testing::{CLOUDFLARE_TOKEN, Certificate, Computer, FakeCloudflare, PERSONAL};
+use support::{Notices, Screen, names_host, open_tall_hosts, pair, strike, type_text};
 
 const WAIT: Duration = Duration::from_secs(5);
 const TWO_MINUTES: Duration = Duration::from_secs(121);
@@ -20,8 +20,13 @@ fn open_on(
     system: System,
     cx: &mut TestAppContext,
 ) -> (Screen<'_>, AnyWindowHandle) {
+    let home = "https://studio.example";
+    computer.host.answers_at(home, Certificate::Trusted);
     let mut screen = Screen::open_with(computer, system, Notices::default(), cx);
-    add_host(&mut screen, "Studio Mac");
+    pair(&mut screen);
+    screen.computer.host.approve();
+    time_passes(&mut screen, Duration::from_secs(3));
+    names_host(&mut screen, "Studio Mac");
     let settings = open_tall_hosts(&mut screen);
     screen.come_back(settings);
     (screen, settings)
@@ -59,6 +64,14 @@ fn has_code(cx: &mut TestAppContext) -> (Screen<'_>, AnyWindowHandle) {
     (screen, settings)
 }
 
+fn host_joins(screen: &mut Screen) {
+    let relay = screen.saved().state().relays[0].address.clone();
+    screen.computer.host.relay().moves_to(&relay);
+    screen.computer.host.relay().is("connected");
+    time_passes(screen, WAIT);
+    time_passes(screen, WAIT);
+}
+
 fn on_service_page(cx: &mut TestAppContext) -> (Screen<'_>, AnyWindowHandle) {
     let (mut screen, settings) = ready(cx);
     screen.click(settings, "finish-relay-setup");
@@ -88,7 +101,8 @@ fn a_relay_is_set_up_with_the_keyboard(cx: &mut TestAppContext) {
     let entry = "Not Set Up, Uses your own Cloudflare account to reach hosts from any network.";
     assert_eq!(screen.find(settings, "set-up-relay").label(), Some(entry));
     screen.click(settings, "set-up-relay");
-    assert!(screen.shows(settings, "Set Up Relay"));
+    let title = screen.find(settings, "host-name");
+    assert_eq!(title.label(), Some("Set Up Relay"));
     let submit = screen.find(settings, "submit-token");
     assert_eq!(submit.disabled(), Some(true));
     enter(&mut screen, CLOUDFLARE_TOKEN);
@@ -201,8 +215,7 @@ fn the_copied_code_leaves_the_clipboard_after_two_minutes(cx: &mut TestAppContex
     screen.click(settings, "copy-setup-code");
     assert!(clipboard(&mut screen).starts_with("purrdr-relay-v1:"));
     assert!(screen.shows(settings, copied));
-    screen.computer.host.relay().is("connected");
-    time_passes(&mut screen, WAIT);
+    host_joins(&mut screen);
     screen.click(settings, "finish-host-relay");
     time_passes(&mut screen, TWO_MINUTES);
     assert_eq!(clipboard(&mut screen), "");
@@ -246,13 +259,33 @@ fn leaving_an_unfinished_code_is_asked_first(cx: &mut TestAppContext) {
 fn i_see_when_the_host_is_on_the_relay(cx: &mut TestAppContext) {
     let (mut screen, settings) = has_code(cx);
     assert!(screen.shows(settings, "Waiting for Studio Mac to finish…"));
-    screen.computer.host.relay().is("connected");
-    time_passes(&mut screen, WAIT);
-    assert!(screen.shows(settings, "Studio Mac can now connect through the relay."));
+    host_joins(&mut screen);
+    let told = "Studio Mac can now connect through the relay. \
+                It's last in the list of connections. You can change the order on the host page.";
+    assert!(screen.shows(settings, told));
     assert!(!screen.has(settings, "setup-code"));
     screen.click(settings, "leave-relay");
     assert!(!screen.is_asked(settings, LEAVE));
     assert!(screen.shows(settings, "Your Relay Is Ready"));
+}
+
+#[gpui_kit::test]
+fn a_relay_that_could_not_be_added_can_be_tried_again(cx: &mut TestAppContext) {
+    let (mut screen, settings) = has_code(cx);
+    screen
+        .computer
+        .host
+        .refuses("relay.access", "internal_error");
+    host_joins(&mut screen);
+    let told = "Couldn't Add the Relay to Studio Mac \
+                The host is on the relay, but Purrdr couldn't save how to connect through it.";
+    assert!(screen.shows(settings, told));
+    screen.computer.host.accepts("relay.access");
+    screen.click(settings, "check-host-relay");
+    time_passes(&mut screen, WAIT);
+    time_passes(&mut screen, WAIT);
+    assert!(!screen.shows(settings, told));
+    assert!(!screen.has(settings, "setup-code"));
 }
 
 #[gpui_kit::test]
@@ -303,7 +336,8 @@ fn the_token_can_be_deleted_and_added_again(cx: &mut TestAppContext) {
     screen.answer(settings, true);
     assert!(screen.shows(settings, "Cloudflare Token, Not on this computer"));
     screen.click(settings, "add-token");
-    assert!(screen.shows(settings, "Add Token"));
+    let title = screen.find(settings, "host-name");
+    assert_eq!(title.label(), Some("Add Token"));
     enter(&mut screen, CLOUDFLARE_TOKEN);
     assert!(screen.has(settings, "delete-token"));
 }
@@ -311,7 +345,7 @@ fn the_token_can_be_deleted_and_added_again(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_token_that_stops_working_is_told_with_the_relays(cx: &mut TestAppContext) {
     let (mut screen, settings) = asks_for_token(cx);
-    let soon = jiff::Timestamp::now() + jiff::Span::new().hours(6 * 24 + 1);
+    let soon = jiff::Timestamp::now() + jiff::Span::new().hours(6 * 24);
     let soon = soon.to_string();
     cloudflare(&screen).gives("cf-soon", Some(&soon));
     enter(&mut screen, "cf-soon");
@@ -320,13 +354,16 @@ fn a_token_that_stops_working_is_told_with_the_relays(cx: &mut TestAppContext) {
                 the relay. Connections aren't affected.";
     assert!(screen.shows(settings, told));
     screen.click(settings, ("renew-expiring-token", 0_usize));
-    assert!(screen.shows(settings, "Replace Token"));
+    let title = screen.find(settings, "host-name");
+    assert_eq!(title.label(), Some("Replace Token"));
 }
 
 #[gpui_kit::test]
 fn token_reminders_can_be_turned_off(cx: &mut TestAppContext) {
     let (mut screen, settings) = open(cx);
     screen.click(settings, "category-notifications");
+    screen.click(settings, "notify");
+    assert!(screen.saved().state().notifies_about_tokens);
     screen.click(settings, "notify-about-tokens");
     assert!(!screen.saved().state().notifies_about_tokens);
 }
