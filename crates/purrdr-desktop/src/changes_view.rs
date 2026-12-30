@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use gpui_kit::assets::IconName as MoreIcons;
@@ -37,7 +37,7 @@ pub struct ChangesView {
     opened: Option<String>,
     place: PanelPlace,
     scroll: ScrollHandle,
-    to_reveal: Rc<Cell<Option<usize>>>,
+    to_reveal: Rc<RefCell<Option<String>>>,
 }
 
 impl ChangesView {
@@ -67,16 +67,15 @@ impl ChangesView {
         let state = self.desktop.read(cx).state();
         let opened = state.open_diff().map(|opened| opened.file.path.clone());
         if opened != self.opened {
-            let mut files = state.changes().files.iter();
-            let place = files.position(|file| Some(&file.path) == opened.as_ref());
+            self.to_reveal.replace(opened.clone());
             self.opened = opened;
-            self.to_reveal.set(place);
         }
         cx.notify();
     }
 
     pub fn is_put(&mut self, place: PanelPlace) {
         self.place = place;
+        self.to_reveal.replace(self.opened.clone());
     }
 
     fn pointed<'a>(&self, state: &'a State) -> Option<&'a ChangedFile> {
@@ -102,7 +101,7 @@ impl ChangesView {
         });
         if let Some(next) = next {
             self.pointed = Some(files[next].path.clone());
-            self.to_reveal.set(Some(next));
+            self.to_reveal.replace(self.pointed.clone());
             cx.notify();
         }
     }
@@ -130,10 +129,14 @@ impl ChangesView {
             row(file, look, self.place, words, cx)
         });
         let rows: Vec<_> = rows.collect();
+        let paths = changes.files.iter().map(|file| file.path.clone());
+        let paths: Vec<_> = paths.collect();
         let (to_reveal, scroll) = (self.to_reveal.clone(), self.scroll.clone());
         let list = v_flex()
             .on_children_prepainted(move |rows, window, cx| {
-                let row = to_reveal.take().and_then(|place| rows.get(place));
+                let wanted = to_reveal.take();
+                let place = paths.iter().position(|path| Some(path) == wanted.as_ref());
+                let row = place.and_then(|place| rows.get(place));
                 if row.is_some_and(|row| reveal(row, &scroll)) {
                     window.defer(cx, |window, _| window.refresh());
                 }

@@ -74,6 +74,7 @@ pub struct MainWindow {
     panel_columns: Entity<ResizableState>,
     panel: Entity<ChatPanelView>,
     panel_place: Option<PanelPlace>,
+    panel_waits: bool,
     diff: Entity<DiffView>,
     page: Entity<PageView>,
     front: Front,
@@ -207,6 +208,7 @@ impl MainWindow {
             panel_columns,
             panel,
             panel_place: None,
+            panel_waits: false,
             diff,
             page,
             front: Front::Chat,
@@ -399,13 +401,25 @@ impl MainWindow {
             self.panel.update(cx, |panel, cx| panel.is_put(place, cx));
         }
         let opens = was.is_none() && place.is_some() && !is_back;
-        let covers = place == Some(PanelPlace::Over)
-            && !self.panel.read(cx).has_keyboard(window, cx)
-            && !window.has_active_dialog(cx);
+        let covers =
+            place == Some(PanelPlace::Over) && !self.panel.read(cx).has_keyboard(window, cx);
+        self.panel_waits = covers && window.has_active_dialog(cx);
+        if self.panel_waits {
+            return;
+        }
         if covers || opens && in_terminal {
             self.panel.update(cx, |panel, cx| panel.focus(window, cx));
         } else if place.is_none() && self.panel.read(cx).has_keyboard(window, cx) {
             self.focus_shown(window, cx);
+        }
+    }
+
+    fn focus_the_waiting_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.panel_waits && !window.has_active_dialog(cx) {
+            self.panel_waits = false;
+            cx.defer_in(window, |this, window, cx| {
+                this.panel.update(cx, |panel, cx| panel.focus(window, cx));
+            });
         }
     }
 
@@ -578,6 +592,7 @@ impl MainWindow {
 
 impl Render for MainWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.focus_the_waiting_panel(window, cx);
         let terminal = self.terminal.read(cx);
         let in_terminal = terminal.has_keyboard(window);
         let selected = in_terminal.then(|| terminal.has_selection(cx));
