@@ -4574,7 +4574,8 @@ impl Desktop {
             let Ok(access) = self.hosts.may_look(&chat) else {
                 continue;
             };
-            let is_drawn_by_claude = access.chat.agent.as_deref() == Some("claude");
+            let agent = access.chat.agent.as_deref().and_then(UsageAgent::called);
+            let is_drawn_by_claude = agent == Some(UsageAgent::Claude);
             let connection = access.connection;
             let can_tell = connection.supports(relay::Capability::StatusBar);
             let pane = access.chat.id.pane();

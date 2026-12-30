@@ -1,5 +1,7 @@
 mod support;
 
+use std::time::Duration;
+
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AnyWindowHandle, Background, TestAppContext, rgb};
 use purrdr_desktop::System;
@@ -23,6 +25,7 @@ fn in_terminal(system: System, cx: &mut TestAppContext) -> Screen<'_> {
 }
 
 fn columns(screen: &Screen) -> u16 {
+    screen.computer.wait(Duration::from_secs(1));
     let sizes = screen.computer.host.terminal().sizes();
     sizes.last().expect("終端機大小").0
 }

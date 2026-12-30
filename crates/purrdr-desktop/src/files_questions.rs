@@ -115,9 +115,10 @@ impl FilesQuestions {
         let (desktop, host) = (self.desktop.clone(), self.host.clone());
         let dialog = match form {
             Form::SameName => {
-                let view = cx.new(|cx| SameNameForm::new(desktop, host.clone(), cx));
+                let view = cx.new(|cx| SameNameForm::new(desktop, host.clone(), window, cx));
+                let focus = view.read(cx).keep.clone();
                 let (answered, ok) = (view.clone(), host.clone());
-                window.open_dialog(cx, move |dialog, _, _| {
+                let dialog = window.open_dialog(cx, move |dialog, _, _| {
                     let (answered, ok, no) = (answered.clone(), ok.clone(), ok.clone());
                     dialog
                         .w(layout::FILES_DIALOG_WIDTH)
@@ -134,7 +135,9 @@ impl FilesQuestions {
                             false
                         })
                         .child(view.clone())
-                })
+                });
+                focus.focus(window, cx);
+                dialog
             }
             Form::Destination => {
                 let view = cx.new(|cx| DestinationForm::new(desktop, host.clone(), cx));
@@ -166,9 +169,11 @@ impl FilesQuestions {
                     OutcomeForm {
                         desktop,
                         host: host.clone(),
+                        close: cx.focus_handle(),
                     }
                 });
-                window.open_dialog(cx, move |dialog, _, _| {
+                let focus = view.read(cx).close.clone();
+                let dialog = window.open_dialog(cx, move |dialog, _, _| {
                     let (ok, no) = (host.clone(), host.clone());
                     dialog
                         .w(layout::FILES_DIALOG_WIDTH)
@@ -184,7 +189,9 @@ impl FilesQuestions {
                             false
                         })
                         .child(view.clone())
-                })
+                });
+                focus.focus(window, cx);
+                dialog
             }
         };
         self.form = Some((form, dialog));
@@ -398,16 +405,40 @@ struct SameNameForm {
     desktop: Entity<Desktop>,
     host: HostId,
     for_the_rest: bool,
+    keep: FocusHandle,
+    asked: Option<FilesQuestion>,
 }
 
 impl SameNameForm {
-    fn new(desktop: Entity<Desktop>, host: HostId, cx: &mut Context<Self>) -> Self {
-        cx.observe(&desktop, |_, _, cx| cx.notify()).detach();
-        Self {
+    fn new(
+        desktop: Entity<Desktop>,
+        host: HostId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        cx.observe_in(&desktop, window, |form, _, window, cx| {
+            let asked = form.question(cx);
+            if asked.is_some() && form.asked != asked {
+                form.asked = asked;
+                form.keep.focus(window, cx);
+            }
+            cx.notify();
+        })
+        .detach();
+        let mut form = Self {
             desktop,
             host,
             for_the_rest: false,
-        }
+            keep: cx.focus_handle(),
+            asked: None,
+        };
+        form.asked = form.question(cx);
+        form
+    }
+
+    fn question(&self, cx: &App) -> Option<FilesQuestion> {
+        let shown = self.desktop.read(cx).state().files_window(&self.host)?;
+        shown.question.clone()
     }
 }
 
@@ -454,9 +485,7 @@ impl Render for SameNameForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.desktop.read(cx).state();
         let words = Words(state.language);
-        let question = state.files_window(&self.host);
-        let question = question.and_then(|shown| shown.question.clone());
-        let Some(FilesQuestion::SameName(question)) = question else {
+        let Some(FilesQuestion::SameName(question)) = self.question(cx) else {
             return v_flex();
         };
         let told = match (question.is_folder, question.inside, question.placement) {
@@ -537,6 +566,7 @@ impl Render for SameNameForm {
         };
         let keep = Button::new("keep-both")
             .main(cx)
+            .track_focus(&self.keep)
             .label(words.get(Text::KeepBoth));
         v_flex()
             .w_full()
@@ -844,6 +874,7 @@ impl Render for DestinationForm {
 struct OutcomeForm {
     desktop: Entity<Desktop>,
     host: HostId,
+    close: FocusHandle,
 }
 
 fn done(change: FileChange, cx: &App) -> Text {
@@ -922,6 +953,7 @@ impl Render for OutcomeForm {
             .child(
                 Button::new("close-outcome")
                     .main(cx)
+                    .track_focus(&self.close)
                     .label(words.get(Text::CloseNotice))
                     .on_click(move |_, _, cx| act(&to_close, FilesAct::DismissOutcome, cx)),
             );

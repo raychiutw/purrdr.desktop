@@ -1,5 +1,5 @@
 use purrdr_desktop_core::{
-    Action, KeyModifiers, ScreenPoint, ShellAct, ShellBarrier, ShellId, ShellKey, ShellQuestion,
+    Action, KeyModifiers, ScreenPoint, ShellAct, ShellBarrier, ShellKey, ShellQuestion,
     ShellWindow, TerminalEnd, TerminalKey, TerminalSize, TerminalStatus, ViewAct, Viewer,
 };
 use purrdr_desktop_testing::Computer;
@@ -151,22 +151,35 @@ fn ending_a_shell_asks_first_and_closes_its_window() {
     assert!(running.state().shell_windows.is_empty());
 }
 
-#[test]
-fn ending_that_fails_is_told_on_the_host_page() {
-    let mut running = Running::with_a_direct_host();
+fn ask_to_end_the_only_shell(running: &mut Running) {
     let host = running.host_id();
     let shells = running.computer.host.shells();
     shells.has_running("first", "2026-12-28T06:00:00Z", "");
     running.apply(Action::ShowHostPage(host));
-    running.computer.host.shells().ends("first", "exited");
-    let first = running.state().host_shells.shells.clone().expect("清單");
-    let first: ShellId = first[0].id.clone();
-    act(&mut running, ShellAct::End(first));
+    let shells = running.state().host_shells.shells.clone().expect("清單");
+    act(running, ShellAct::End(shells[0].id.clone()));
+}
+
+#[test]
+fn ending_that_fails_is_told_on_the_host_page() {
+    let mut running = Running::with_a_direct_host();
+    ask_to_end_the_only_shell(&mut running);
+    running.computer.host.goes_offline();
+    running.settle();
     act(&mut running, ShellAct::Answer(true));
     assert!(running.state().host_shells.not_ended.is_some());
-    assert_eq!(running.state().host_shells.shells, Some(Vec::new()));
     act(&mut running, ShellAct::DismissTrouble);
     assert_eq!(running.state().host_shells.not_ended, None);
+}
+
+#[test]
+fn a_shell_that_was_already_over_counts_as_ended() {
+    let mut running = Running::with_a_direct_host();
+    ask_to_end_the_only_shell(&mut running);
+    running.computer.host.shells().ends("first", "exited");
+    act(&mut running, ShellAct::Answer(true));
+    assert_eq!(running.state().host_shells.not_ended, None);
+    assert_eq!(running.state().host_shells.shells, Some(Vec::new()));
 }
 
 #[test]
@@ -174,7 +187,7 @@ fn a_shell_says_why_it_is_over_and_another_can_be_opened_there() {
     for (reason, end) in [
         ("exited", TerminalEnd::Exited),
         ("idle", TerminalEnd::Idle),
-        ("host_stopped", TerminalEnd::HostStopped),
+        ("shutdown", TerminalEnd::HostStopped),
         ("device_revoked", TerminalEnd::DeviceRevoked),
     ] {
         let mut running = Running::with_a_direct_host();

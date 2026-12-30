@@ -360,7 +360,7 @@ fn what_cannot_be_shown_is_explained(cx: &mut TestAppContext) {
     screen.settle();
     assert_eq!(
         banner(&mut screen, files),
-        "Studio Mac Is Offline This folder reloads when you reconnect."
+        "Studio Mac is offline This folder reloads when you reconnect."
     );
     assert!(has_row(&mut screen, files, "README.md"));
 }
@@ -491,6 +491,16 @@ fn what_was_not_deleted_is_listed(cx: &mut TestAppContext) {
     assert_eq!(host.managed_files().names_in(LEDGER), ["b.txt"]);
     assert!(screen.shows(files, "“b.txt” Wasn't Deleted"));
     host.managed_files().accepts(&there("b.txt"));
+    screen.press_in(files, "enter");
+    assert!(!screen.shows(files, "“b.txt” Wasn't Deleted"));
+    assert_eq!(host.managed_files().names_in(LEDGER), ["b.txt"]);
+
+    host.managed_files()
+        .refuses(&there("b.txt"), "files_permission_denied");
+    select(&mut screen, files, "b.txt");
+    screen.press_in(files, "cmd-backspace");
+    screen.answer(files, true);
+    host.managed_files().accepts(&there("b.txt"));
     screen.click(files, "try-files-again");
     assert!(host.managed_files().names_in(LEDGER).is_empty());
 }
@@ -543,6 +553,23 @@ fn a_dropped_file_with_a_known_name_asks_on_a_mac(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_dropped_file_with_a_known_name_asks_on_windows(cx: &mut TestAppContext) {
     a_dropped_file_with_a_known_name_asks(System::Windows, cx);
+}
+
+#[gpui_kit::test]
+fn enter_never_replaces_the_next_file_either(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.csv", "b.csv"], cx);
+    let host = screen.computer.host.clone();
+    let dropped = ["a.csv", "b.csv"].map(|name| on_this_computer(&screen, name, "new"));
+    drop_on(&mut screen, files, "files".into(), dropped.into());
+    screen.click(files, "replace-file");
+    screen.press_in(files, "enter");
+    assert_eq!(
+        host.managed_files().names_in(LEDGER),
+        ["a.csv", "b (1).csv", "b.csv"]
+    );
+    let there_now = |name: &str| host.managed_files().contents(&there(name));
+    assert_eq!(there_now("a.csv").as_deref(), Some("new"));
+    assert_eq!(there_now("b.csv").as_deref(), Some("b.csv"));
 }
 
 #[gpui_kit::test]
