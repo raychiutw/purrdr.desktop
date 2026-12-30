@@ -7,6 +7,7 @@ mod host;
 mod https;
 mod requests;
 mod secrets;
+mod service_setup;
 mod ssh;
 mod terminal;
 mod upkeep;
@@ -26,6 +27,7 @@ pub use requests::{
     FakeReply, FakeRequests, REQUEST_FEATURES, approval, questions, screen_approval,
 };
 pub use secrets::MemorySecrets;
+pub use service_setup::{Installing, Removing, ServiceSetup};
 pub use ssh::{HostKey, HostsOverSsh};
 pub use terminal::FakeTerminal;
 pub use upkeep::FakeUpkeep;

@@ -21,6 +21,7 @@ mod herdr_upkeep;
 mod highlight;
 mod host_book;
 mod host_icon;
+mod host_setup;
 mod hosts;
 mod language;
 mod launch_choices;
@@ -86,6 +87,9 @@ pub use github::{GitHub, GitHubAnswer, GitHubUnreachable};
 pub use herdr_update::{HerdrUpdate, HerdrUpdateNews};
 pub use herdr_upkeep::{HerdrNeed, HerdrOnHost, HerdrStanding, HerdrUpkeep};
 pub use host_icon::HostIcon;
+pub use host_setup::{
+    HostSetup, InstallStep, ServiceRemoval, SetupNext, SetupStopped, SetupTrouble,
+};
 pub use hosts::{
     AddingHost, AddingWay, Host, HostId, HostServiceId, HostStatus, HostTrouble, LeftOnHost,
     PairingFailure, Reloading, VerificationCode, is_host_name,

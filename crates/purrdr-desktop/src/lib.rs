@@ -30,6 +30,7 @@ mod host_page;
 mod host_service_page;
 mod host_status;
 mod hosts_page;
+mod install_host;
 mod keys;
 mod layout;
 mod licenses;

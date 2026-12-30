@@ -2,28 +2,42 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, Role, Window};
+use gpui_kit::{App, Div, Role, Window, div};
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
-    Host, HostPart, HostServiceStatus, HostUpkeep, Interrupted, LastUpdate, ServiceUpdate,
-    ServiceUpkeep, SettingChange, State, Text, UpdateChannel, UpdateStep, UpkeepAct, UpkeepTrouble,
-    told_moment,
+    Host, HostPart, HostServiceStatus, HostUpkeep, Interrupted, LastUpdate, ServiceRemoval,
+    ServiceUpdate, ServiceUpkeep, SettingChange, SetupStopped, SetupTrouble, State, Text,
+    UpdateChannel, UpdateStep, UpkeepAct, UpkeepTrouble, told_moment,
 };
 
+use crate::add_ssh::explain;
 use crate::controls::{ButtonLook as _, Switch};
-use crate::layout;
+use crate::host_page::remove;
+use crate::install_host::host_says;
 use crate::menu::{Choice, Menu, pop_up_button};
-use crate::parts::{Command, UPDATE, Words, labelled, small_note, small_trouble};
+use crate::parts::{
+    Command, STATUS, UNINSTALL, UPDATE, Words, labelled, small_note, small_trouble,
+};
 use crate::system_panels::Question;
 use crate::upkeep_parts::{
     Door, Mark, act, check_again, door, doors, fact, group, not_read, offline, outcome, read_only,
     reading, steps, why,
 };
+use crate::{app, layout};
 
 const BETA: &str = "Beta";
 
 pub fn entrance(state: &State, host: &Host, words: &Words, cx: &App) -> Option<Div> {
     let service = &state.host_upkeep.as_ref()?.service;
+    let removal = match &service.removal {
+        Some(ServiceRemoval::Removed { .. }) => Some(Text::ServiceIsGone),
+        Some(ServiceRemoval::UnderWay) => Some(Text::ServiceBeingRemoved),
+        _ if host.lost_its_service() => Some(Text::ServiceIsMissing),
+        Some(ServiceRemoval::NotRemoved(stopped)) if stopped.trouble == SetupTrouble::Unsure => {
+            Some(Text::ServiceMaybeRemoved)
+        }
+        Some(ServiceRemoval::NotRemoved(_)) | None => None,
+    };
     let known = service.status.known.as_ref();
     let value = known.map(|known| {
         let news = match (service.is_updating(), known.has_update) {
@@ -40,9 +54,11 @@ pub fn entrance(state: &State, host: &Host, words: &Words, cx: &App) -> Option<D
         id: "open-host-service",
         part: HostPart::HostService,
         name: words.get(Text::HostService).to_owned(),
-        value,
+        value: removal
+            .map(|removal| words.get(removal).to_owned())
+            .or(value),
         told: host.read_only.then_some(Text::LookNotUpdate),
-        opens_offline: false,
+        opens_offline: removal.is_some(),
     };
     Some(doors([door(shown, host, words, cx)], cx))
 }
@@ -50,11 +66,19 @@ pub fn entrance(state: &State, host: &Host, words: &Words, cx: &App) -> Option<D
 pub fn page(state: &State, host: &Host, upkeep: &HostUpkeep, words: &Words, cx: &App) -> Div {
     let service = &upkeep.service;
     let page = v_flex().w_full().gap(layout::GUIDE_GAP);
+    if let Some(ServiceRemoval::Removed { warnings }) = &service.removal {
+        return page.child(removed(host, warnings, words, cx));
+    }
+    if host.lost_its_service() && service.removal != Some(ServiceRemoval::UnderWay) {
+        let title = words.get(Text::HostHasNoServiceNow);
+        let told = words.get(Text::ReinstallToUseIt);
+        return page.child(without_service(host, Mark::Caution, title, told, words, cx));
+    }
     let trouble = service.status.trouble;
     let Some(known) = &service.status.known else {
         let page = page.children(offline(host, words, cx));
         if !host.is_reached {
-            return page;
+            return page.children(removal(host, service, false, words, cx));
         }
         let trouble = trouble.filter(|trouble| *trouble != UpkeepTrouble::Offline);
         let shown = match trouble {
@@ -63,16 +87,147 @@ pub fn page(state: &State, host: &Host, upkeep: &HostUpkeep, words: &Words, cx: 
             Some(UpkeepTrouble::NotManaged) => return page.child(not_managed(words, cx)),
             Some(trouble) => not_read(host, trouble, words, cx),
         };
-        return page.child(shown).children(read_only(host, words, cx));
+        let may_change = !host.read_only && !service.is_busy();
+        return page
+            .child(shown)
+            .children(read_only(host, words, cx))
+            .children(removal(host, service, may_change, words, cx));
     };
+    let is_removing = service.removal == Some(ServiceRemoval::UnderWay);
     let may_change = host.is_reached && !host.read_only && !service.is_busy();
     let trouble = trouble.filter(|trouble| *trouble != UpkeepTrouble::Offline);
-    page.children(offline(host, words, cx))
+    let offline = offline(host, words, cx).filter(|_| !is_removing);
+    page.children(offline)
         .child(versions(state, host, service, known, may_change, words, cx))
         .children(update(state, host, service, known, may_change, words, cx))
         .children(trouble.map(|trouble| not_read(host, trouble, words, cx)))
         .children(read_only(host, words, cx))
         .child(settings(host, service, known, may_change, words, cx))
+        .children(removal(host, service, may_change, words, cx))
+}
+
+fn removal(
+    host: &Host,
+    service: &ServiceUpkeep,
+    may_change: bool,
+    words: &Words,
+    cx: &App,
+) -> Option<Div> {
+    let shown = v_flex().w_full().gap(layout::GAP);
+    match &service.removal {
+        Some(ServiceRemoval::UnderWay) => {
+            let title = words.get(Text::RemovingHostService);
+            let told = words.get(Text::ConnectionEndsThen);
+            return Some(shown.child(outcome(Mark::Busy, title, Some(told), None, cx)));
+        }
+        Some(ServiceRemoval::NotRemoved(stopped)) if stopped.trouble == SetupTrouble::Unsure => {
+            let title = words.get(Text::NotSureItWasRemoved);
+            let told = words.get(Text::SeeOnTheHost);
+            return Some(
+                shown
+                    .child(outcome(Mark::Caution, title, Some(told), None, cx))
+                    .child(Command::new("status-command", STATUS, words)),
+            );
+        }
+        Some(ServiceRemoval::NotRemoved(_) | ServiceRemoval::Removed { .. }) | None => {}
+    }
+    if host.read_only || host.connections.over_ssh().is_none() {
+        return None;
+    }
+    let failed = match &service.removal {
+        Some(ServiceRemoval::NotRemoved(stopped)) => Some(not_removed(stopped, words, cx)),
+        _ => None,
+    };
+    let id = host.id.clone();
+    let question = Question::new(
+        words.get(Text::AskToRemoveHostService),
+        words.get(Text::WhatRemovingTheServiceDoes),
+        words.get(Text::Remove),
+    )
+    .or(words.get(Text::Cancel))
+    .destructive();
+    let button = Button::new("remove-host-service")
+        .plain(cx)
+        .flex_none()
+        .text_color(cx.theme().danger)
+        .label(words.asking(Text::RemoveEllipsis, cx))
+        .accessibility_label(words.asking(Text::RemoveHostServiceEllipsis, cx))
+        .disabled(!may_change)
+        .on_click(move |_, window, cx| {
+            let id = id.clone();
+            question.clone().ask(window, cx, move |_, cx| {
+                act(&id, UpkeepAct::RemoveService, cx);
+            });
+        });
+    let row = h_flex()
+        .w_full()
+        .gap(layout::WIDE_GAP)
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(words.get(Text::RemoveHostService)),
+        )
+        .child(button)
+        .into_any_element();
+    Some(shown.child(group([row], cx)).children(failed))
+}
+
+fn not_removed(stopped: &SetupStopped, words: &Words, cx: &App) -> Div {
+    let (told, has_command) = match stopped.trouble {
+        SetupTrouble::Ssh(trouble) => (explain(trouble).1, false),
+        SetupTrouble::NothingInstalled => (Text::NothingToRemoveThere, false),
+        SetupTrouble::CutOff => (Text::RemovalCutOff, false),
+        SetupTrouble::NotAllowedHere => (Text::HostDoesNotAllowIt, true),
+        SetupTrouble::AnotherHost => (Text::LeadsToAnotherHost, true),
+        SetupTrouble::HostNotConfirmed => (Text::HostNotConfirmed, true),
+        _ => (Text::RemoveItOnTheHost, true),
+    };
+    let says = host_says(stopped.detail.as_deref(), words);
+    let told: Vec<_> = says.into_iter().chain([words.get(told).into()]).collect();
+    let title = words.get(Text::ServiceWasNotRemoved);
+    let shown = outcome(Mark::Trouble, title, Some(&told.join("\n")), None, cx);
+    let command = has_command.then(|| Command::new("uninstall-command", UNINSTALL, words));
+    v_flex()
+        .w_full()
+        .gap(layout::GAP)
+        .child(shown)
+        .children(command)
+}
+
+fn removed(host: &Host, warnings: &[String], words: &Words, cx: &App) -> Div {
+    let title = words.get(Text::ServiceWasRemoved);
+    let next = words.get(Text::HostStaysInTheList).to_owned();
+    let warnings = warnings.iter();
+    let says = warnings.map(|warning| words.about(Text::TheHostSays, warning));
+    let told: Vec<_> = [next].into_iter().chain(says).collect();
+    without_service(host, Mark::Good, title, &told.join("\n"), words, cx)
+}
+
+fn without_service(
+    host: &Host,
+    mark: Mark,
+    title: &str,
+    told: &str,
+    words: &Words,
+    cx: &App,
+) -> Div {
+    let id = host.id.clone();
+    let again = Button::new("reinstall-host-service")
+        .plain(cx)
+        .label(words.asking(Text::ReinstallEllipsis, cx))
+        .on_click(move |_, _, cx| app::reinstall_host_service(id.clone(), cx));
+    v_flex()
+        .w_full()
+        .gap(layout::WIDE_GAP)
+        .child(outcome(mark, title, Some(told), None, cx))
+        .child(
+            h_flex()
+                .justify_end()
+                .gap(layout::GAP)
+                .child(remove(host, words, cx))
+                .child(again),
+        )
 }
 
 fn too_old(words: &Words, cx: &App) -> Div {

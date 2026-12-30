@@ -13,6 +13,7 @@ use crate::connection_test::ToTest;
 use crate::connections::SignInKey;
 use crate::editing::ToEdit;
 use crate::folder_picker::{Listed, ToList};
+use crate::host_setup::ToRemoveService;
 use crate::launch_choices::{ChoicesRead, ToReadChoices};
 use crate::new_chat::{Looked, Started, ToLook, ToStart};
 use crate::requests::{Answered, RequestNews, ToAnswer};
@@ -48,6 +49,7 @@ pub(crate) enum Work {
     LookAgain(Duration),
     ReloadTakesLong(HostId, u64),
     WaitForUpkeep(ToWait),
+    RemoveHostService(ToRemoveService),
 }
 
 pub(crate) struct HostErrand {
@@ -196,6 +198,15 @@ impl Runner {
                 sleep(to_wait.time).await;
                 reporter.report(Event::UpkeepWaited(to_wait.host, to_wait.ticket));
             }),
+            Work::RemoveHostService(to_remove) => {
+                let under_way = self.under_way.0.clone();
+                let host = to_remove.key.host.clone();
+                self.spawn(async move {
+                    let removed = reach.remove_host_service(to_remove).await;
+                    reporter.report(Event::HostServiceRemoved(host, removed));
+                    drop(under_way);
+                });
+            }
             Work::CountAbsence(to_count, held) => {
                 let clock = self.services.clock.clone();
                 self.spawn(held.run(to_count.run(clock, reporter)));

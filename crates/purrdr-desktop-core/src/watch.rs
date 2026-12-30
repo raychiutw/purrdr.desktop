@@ -20,7 +20,6 @@ use crate::editing::{Sameness, has_moved};
 use crate::requests::Abilities;
 use crate::secrets::Asking;
 use crate::services::{Event, Reach, Reporter};
-use crate::ssh::destination_in;
 use crate::{ConnectionKind, ConnectionMethod, HostId, HostServiceId, HostTrouble, SshTrouble};
 
 const FIRST_RETRY: Duration = Duration::from_secs(5);
@@ -305,14 +304,6 @@ impl WayIn {
 impl From<SshTrouble> for HostTrouble {
     fn from(trouble: SshTrouble) -> Self {
         Self::Ssh(trouble)
-    }
-}
-
-impl ConnectionMethod {
-    fn ssh_destination(&self) -> Option<SshDestination> {
-        let address = self.address.as_deref();
-        let address = address.filter(|_| self.kind == ConnectionKind::Ssh);
-        address.and_then(destination_in)
     }
 }
 

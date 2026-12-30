@@ -28,6 +28,7 @@ pub const PAIR: &str = "purrdr pair --computer";
 pub const UPDATE: &str = "purrdr update";
 pub const START: &str = "purrdr install --yes";
 pub const STATUS: &str = "purrdr status";
+pub const UNINSTALL: &str = "purrdr uninstall";
 pub const HTTPS_STATUS: &str = "purrdr https status";
 const DEVICES: &str = "purrdr devices";
 const SHOWS_COPIED: Duration = Duration::from_secs(2);

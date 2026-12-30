@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Blocked, ConnectionId, ConnectionKind, ConnectionMethod, Connections, HostIcon,
-    HostNotifications, LinkProblem, MethodTrouble, PresentedHostKey, SshTrouble,
+    HostNotifications, HostSetup, LinkProblem, MethodTrouble, PresentedHostKey, SshTrouble,
 };
 
 const LONGEST_NAME: usize = 60;
@@ -136,6 +136,11 @@ impl Host {
         }
     }
 
+    pub fn lost_its_service(&self) -> bool {
+        self.status == HostStatus::Troubled(HostTrouble::NotInstalled)
+            && self.connections.current().kind == ConnectionKind::Ssh
+    }
+
     pub fn using_instead(&self) -> Option<&ConnectionMethod> {
         self.connections.get(self.instead.as_ref()?)
     }
@@ -223,6 +228,7 @@ pub enum AddingHost {
         host: HostId,
         kind: ConnectionKind,
     },
+    SettingUp(HostSetup),
     Saving(AddingWay),
     Added(HostId),
     MethodAdded(HostId),

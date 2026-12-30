@@ -276,6 +276,20 @@ fn another_host_is_never_saved() {
 }
 
 #[test]
+fn nothing_is_installed_on_a_host_while_editing() {
+    let mut running = over_ssh();
+    let host = running.computer.host.clone();
+    let old = host.tokens();
+    running.computer.ssh().leads_to(MOVED, &host);
+    running.computer.ssh().setup().is_missing();
+    save(&mut running, moved());
+    let missing = WhyNotChanged::Failed(PairingFailure::HostNotInstalled);
+    assert_eq!(why(&running), Some(missing));
+    assert_eq!(running.computer.ssh().setup().times_installed(), 0);
+    assert_unchanged(&running, STUDIO, &old);
+}
+
+#[test]
 fn cancelling_or_failing_keeps_the_old_one() {
     let mut running = over_https();
     let old = running.computer.host.tokens();

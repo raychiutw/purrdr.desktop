@@ -4,6 +4,7 @@ use purrdr_relay_client::{HostServiceStatus, HostServiceUpdate, LastUpdate, Upda
 
 use crate::chats::Chat;
 use crate::upkeep::{Reading, SettingChange, UpkeepTrouble};
+use crate::{ServiceRemoval, SetupStopped, SetupTrouble};
 
 const BETWEEN_LOOKS: Duration = Duration::from_secs(3);
 const LONGEST_UPDATE: Duration = Duration::from_mins(3);
@@ -67,6 +68,7 @@ pub struct ServiceUpkeep {
     pub update: Option<ServiceUpdate>,
     pub auto_update: Option<SettingChange>,
     pub channel: Option<SettingChange>,
+    pub removal: Option<ServiceRemoval>,
     attempt: Option<Attempt>,
     last_attempt: u64,
 }
@@ -78,7 +80,32 @@ impl ServiceUpkeep {
 
     pub fn is_busy(&self) -> bool {
         let changes = [self.auto_update, self.channel];
-        self.is_updating() || changes.contains(&Some(SettingChange::UnderWay))
+        self.is_updating()
+            || changes.contains(&Some(SettingChange::UnderWay))
+            || self.removal == Some(ServiceRemoval::UnderWay)
+    }
+
+    pub(crate) fn remove(&mut self) -> bool {
+        let may = !self.is_busy();
+        if may {
+            self.removal = Some(ServiceRemoval::UnderWay);
+        }
+        may
+    }
+
+    pub(crate) fn removed(&mut self, removed: Result<Vec<String>, SetupStopped>) {
+        self.removal = Some(match removed {
+            Ok(warnings) => ServiceRemoval::Removed { warnings },
+            Err(stopped) => ServiceRemoval::NotRemoved(stopped),
+        });
+        if self.is_unsure_it_was_removed() {
+            self.status.ask();
+        }
+    }
+
+    fn is_unsure_it_was_removed(&self) -> bool {
+        let unsure = ServiceRemoval::NotRemoved(SetupTrouble::Unsure.into());
+        self.removal.as_ref() == Some(&unsure)
     }
 
     pub(crate) fn update(&mut self) -> bool {
@@ -150,6 +177,10 @@ impl ServiceUpkeep {
     }
 
     pub(crate) fn line_changed(&mut self, is_reached: bool) {
+        if is_reached {
+            self.removal
+                .take_if(|removal| *removal != ServiceRemoval::UnderWay);
+        }
         if let Some(ServiceUpdate::UnderWay { step, .. }) = &mut self.update {
             *step = match is_reached {
                 false => UpdateStep::Reconnecting,
@@ -165,6 +196,9 @@ impl ServiceUpkeep {
         }
         for change in [&mut self.auto_update, &mut self.channel] {
             change.take_if(|change| *change == SettingChange::NotChanged(UpkeepTrouble::Unsure));
+        }
+        if self.is_unsure_it_was_removed() {
+            self.removal = Some(ServiceRemoval::NotRemoved(SetupTrouble::CutOff.into()));
         }
         self.judge();
     }
@@ -257,6 +291,10 @@ impl ServiceUpkeep {
     }
 
     pub(crate) fn leave(&mut self) {
+        self.removal.take_if(|removal| match removal {
+            ServiceRemoval::UnderWay | ServiceRemoval::Removed { .. } => false,
+            ServiceRemoval::NotRemoved(stopped) => stopped.trouble != SetupTrouble::Unsure,
+        });
         self.update.take_if(|update| {
             !matches!(
                 update,

@@ -1,7 +1,8 @@
-use purrdr_relay_client as relay;
+use purrdr_relay_client::{self as relay, SshDestination};
 use purrdr_relay_wire::https_pairing::canonical_address;
 use serde::{Deserialize, Serialize};
 
+use crate::ssh::destination_in;
 use crate::{HostId, Language, Text};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -116,6 +117,12 @@ impl ConnectionMethod {
         }
     }
 
+    pub(crate) fn ssh_destination(&self) -> Option<SshDestination> {
+        let address = self.address.as_deref()?;
+        let destination = (self.kind == ConnectionKind::Ssh).then(|| destination_in(address));
+        destination.flatten()
+    }
+
     pub fn may_be_edited(&self) -> bool {
         matches!(self.kind, ConnectionKind::Https | ConnectionKind::Ssh)
     }
@@ -188,6 +195,11 @@ impl Connections {
             tries_relay: false,
         };
         Some((restored, is_whole))
+    }
+
+    pub fn over_ssh(&self) -> Option<&ConnectionMethod> {
+        let mut methods = self.methods.iter();
+        methods.find(|method| method.kind == ConnectionKind::Ssh && !method.is_leaving())
     }
 
     pub fn has_others(&self) -> bool {

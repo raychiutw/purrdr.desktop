@@ -16,6 +16,7 @@ use crate::connection_test::TestNews;
 use crate::connections::SignInKey;
 use crate::editing::EditNews;
 use crate::github::{GitHub, PublicGitHub};
+use crate::host_setup::SetupStopped;
 use crate::hosts::HostId;
 use crate::new_version::{Build, CheckFailure, NewVersion, ToCheck};
 use crate::requests::RequestNews;
@@ -153,6 +154,7 @@ pub(crate) enum Event {
     LookAgain,
     ReloadTakesLong(HostId, u64),
     UpkeepWaited(HostId, u64),
+    HostServiceRemoved(HostId, Result<Vec<String>, SetupStopped>),
     Finished(HostId, u64, Done),
     LeftBehind(HostId),
 }

@@ -384,6 +384,10 @@ impl Editing {
                     let failure = failure.told_for(AddingWay::Address);
                     self.is_not_changed(WhyNotChanged::Failed(failure));
                 }
+                Progress::SettingUp(..) => {
+                    let missing = PairingFailure::HostNotInstalled;
+                    self.is_not_changed(WhyNotChanged::Failed(missing));
+                }
                 Progress::FailedInDoubt(failure) => {
                     let failure = failure.told_for(AddingWay::Address);
                     self.is_not_changed(WhyNotChanged::Failed(failure));
@@ -393,6 +397,7 @@ impl Editing {
                 }
                 Progress::LeftBehind(host) => return Some(Edited::LeftBehind(host)),
                 Progress::NotHere(_)
+                | Progress::InstallReached(_)
                 | Progress::Reached(_)
                 | Progress::Saved(..)
                 | Progress::Replaced(_) => {}

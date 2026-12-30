@@ -8,7 +8,8 @@ use async_channel::{Receiver, Sender, bounded};
 use gpui_kit::test::{ElementSnapshot, TestQueryExt, TestWindowExt};
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Background, ClipboardItem, ElementId, KeyUpEvent,
-    Keystroke, MouseMoveEvent, PlatformInput, TestAppContext, VisualTestContext, Window, px, size,
+    Keystroke, MouseMoveEvent, PlatformInput, ScrollDelta, TestAppContext, VisualTestContext,
+    Window, point, px, size,
 };
 use purrdr_desktop::{
     Clicks, DisplayNeeds, Dock, LoginItem, LoginItemNews, MenuLine, MenuPlace, Notifier, Opening,
@@ -20,6 +21,8 @@ use purrdr_desktop_core::{
 };
 use purrdr_desktop_testing::Computer;
 use serde_json::Value;
+
+const ON_GUIDE: &str = "pair-command";
 
 pub const ADD_HOST: &str = add_host_keys(System::CURRENT);
 pub const fn add_host_keys(system: System) -> &'static str {
@@ -631,7 +634,16 @@ impl<'a> Screen<'a> {
     }
 
     pub fn click(&mut self, window: AnyWindowHandle, id: impl Into<ElementId>) {
-        self.step(window, |window, cx| window.click(id, cx));
+        let id = id.into();
+        self.step(window, |window, cx| {
+            let wanted = window.try_find(id.clone());
+            let wanted = wanted.filter(|wanted| !wanted.visible());
+            if let Some((wanted, shown)) = wanted.zip(window.try_find(ON_GUIDE)) {
+                let away = shown.bounds().center().y - wanted.bounds().center().y;
+                window.scroll(ON_GUIDE, ScrollDelta::Pixels(point(px(0.), away)), cx);
+            }
+            window.click(id, cx);
+        });
     }
 
     fn point_at(&mut self, window: AnyWindowHandle, label: &str) {

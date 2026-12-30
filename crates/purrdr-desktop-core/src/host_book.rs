@@ -239,6 +239,12 @@ impl Hosts {
         }
     }
 
+    pub fn starts_over(&mut self, id: &HostId) {
+        if let Some(host) = self.host_mut(id) {
+            host.service = None;
+        }
+    }
+
     pub fn sign_in_again(&mut self, key: &SignInKey) -> Result<Option<Work>, NotKept> {
         let host = self.host_mut(&key.host).ok_or(NotKept)?;
         if matches!(host.stage, Stage::Leaving) || !host.connections.keep(&key.connection) {
@@ -594,6 +600,10 @@ impl Hosts {
     pub fn reached(&self, id: &HostId) -> Option<Arc<Connection>> {
         let host = self.host(id).filter(|host| host.is_reached())?;
         host.watching()?.link.connection()?.upgrade()
+    }
+
+    pub fn service(&self, id: &HostId) -> Option<HostServiceId> {
+        self.host(id)?.service.clone()
     }
 
     pub fn may_tend(&self, id: &HostId) -> Result<Arc<Connection>, Blocked> {

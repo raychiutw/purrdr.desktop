@@ -9,7 +9,7 @@ use jiff::Timestamp;
 use purrdr_relay_client::{self as relay, PaneId};
 use tokio::sync::mpsc;
 
-use crate::adding::{Adding, Attempt, Keeping, KnownMethod, Outcome, Reached, Way};
+use crate::adding::{Adding, Attempt, Keeping, KnownMethod, Outcome, Paired, Reached, ToAdd, Way};
 use crate::away::AWAY;
 use crate::cause::{Cause, Refusal};
 use crate::chats::{found, merged};
@@ -20,6 +20,7 @@ use crate::connections::{
 use crate::conversation::{Change, Conversation};
 use crate::editing::{Edited, Editing};
 use crate::host_book::{Heard, Hosts, Line, NotKept};
+use crate::host_setup::ToRemoveService;
 use crate::hosts::host_name;
 use crate::new_chat::{Arrived, Leaving, NewChats};
 use crate::notifications::Notifications;
@@ -104,6 +105,9 @@ pub enum Action {
     LeaveHostPage,
     OnHost(HostId, UpkeepAct),
     AddConnectionTo(HostId),
+    ReinstallHostService(HostId),
+    GoOnSettingUp,
+    StopWaitingForInstall,
     EditConnection(HostId, ConnectionId),
     SaveConnection(ConnectionDraft),
     SaveConnectionAnyway,
@@ -812,6 +816,9 @@ impl Desktop {
                     self.open_guide(Some(host));
                 }
             }
+            Action::ReinstallHostService(host) => self.reinstall(&host),
+            Action::GoOnSettingUp => self.adding.go_on_setting_up(),
+            Action::StopWaitingForInstall => self.adding.stop_waiting_for_install(),
             Action::PairHost(pasted) => match PairingLink::found_in(pasted.text()) {
                 Ok(link) => self.start_adding(Way::Link(link)),
                 Err(problem) => self.adding.cannot_use(problem),
@@ -1144,6 +1151,9 @@ impl Desktop {
             }
             Event::Removed(key, result) => self.removed(&key, result),
             Event::UpkeepWaited(host, ticket) => self.upkeep.waited(&host, ticket),
+            Event::HostServiceRemoved(host, removed) => {
+                self.upkeep.service_removed(&host, removed);
+            }
         }
     }
 
@@ -1476,7 +1486,28 @@ impl Desktop {
         self.state.connections_not_saved = None;
     }
 
+    fn remove_host_service(&mut self, host: &HostId) {
+        let connections = self.hosts.connections(host);
+        let method = connections.and_then(Connections::over_ssh).cloned();
+        if let Some(method) = method
+            && let Some(destination) = method.ssh_destination()
+            && self.hosts.may_tend(host).is_ok()
+            && self.upkeep.remove_service(host)
+        {
+            let to_remove = ToRemoveService {
+                key: SignInKey::of(host, &method),
+                service: self.hosts.service(host),
+                method,
+                destination,
+            };
+            self.runner.start(Work::RemoveHostService(to_remove));
+        }
+    }
+
     fn tend(&mut self, host: &HostId, act: UpkeepAct) {
+        if act == UpkeepAct::RemoveService {
+            return self.remove_host_service(host);
+        }
         let Some(duty) = self.upkeep.act(host, act) else {
             return;
         };
@@ -1619,7 +1650,26 @@ impl Desktop {
     }
 
     fn start_adding(&mut self, way: Way) {
-        let Some(to_add) = self.adding.start(way) else {
+        let to_add = self.adding.start(way);
+        self.add(to_add);
+    }
+
+    fn reinstall(&mut self, host: &HostId) {
+        let connections = self.hosts.connections(host);
+        let Some(method) = connections.and_then(Connections::over_ssh) else {
+            return;
+        };
+        let Some(destination) = method.ssh_destination() else {
+            return;
+        };
+        let key = SignInKey::of(host, method);
+        self.open_guide(Some(host.clone()));
+        let to_add = self.adding.start_again(Way::Ssh(destination), key);
+        self.add(to_add);
+    }
+
+    fn add(&mut self, to_add: Option<ToAdd>) {
+        let Some(to_add) = to_add else {
             return;
         };
         let hosts = self.state.hosts.iter();
@@ -1631,6 +1681,11 @@ impl Desktop {
     }
 
     fn reached(&mut self, attempt: Attempt, reached: Reached) {
+        if let Some(key) = self.adding.key_to_replace(attempt)
+            && self.hosts.has(&key.host)
+        {
+            return reached.keep(Keeping::InPlaceOf(key.clone()));
+        }
         let known = reached.service.as_ref();
         let known = known.and_then(|service| self.hosts.known_as(service));
         let same_key_as = reached.same_key_as.as_ref();
@@ -1676,7 +1731,7 @@ impl Desktop {
                     self.adding.added(paired);
                 }
             }
-            Outcome::Refresh(paired) => match self.hosts.sign_in_again(paired.key()) {
+            Outcome::Refresh(paired) => match self.sign_in_again(&paired) {
                 Ok(work) => {
                     self.runner.start(work);
                     self.adding.refreshed(paired);
@@ -1685,6 +1740,13 @@ impl Desktop {
             },
             Outcome::LeftBehind(host) => self.left_behind(host.as_ref()),
         }
+    }
+
+    fn sign_in_again(&mut self, paired: &Paired) -> Result<Option<Work>, NotKept> {
+        if self.adding.key_to_replace(paired.attempt()) == Some(paired.key()) {
+            self.hosts.starts_over(&paired.key().host);
+        }
+        self.hosts.sign_in_again(paired.key())
     }
 
     fn join(&mut self, host: &HostId, method: ConnectionMethod) -> bool {

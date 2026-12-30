@@ -70,10 +70,19 @@ impl Reach {
         destination: &SshDestination,
         teller: &Teller,
     ) -> Result<Option<Credentials>, Error> {
+        let mut was_set_up = false;
         loop {
-            let key = match self.client.join_ssh(destination, &self.device_name).await? {
-                SshJoin::Joined(credentials) => return Ok(Some(credentials)),
-                SshJoin::ConfirmHostKey(key) => key,
+            let key = match self.client.join_ssh(destination, &self.device_name).await {
+                Ok(SshJoin::Joined(credentials)) => return Ok(Some(credentials)),
+                Ok(SshJoin::ConfirmHostKey(key)) => key,
+                Err(Error::HostNotInstalled) if !was_set_up => {
+                    was_set_up = self.set_up_over_ssh(destination, teller).await?;
+                    if !was_set_up {
+                        return Ok(None);
+                    }
+                    continue;
+                }
+                Err(error) => return Err(error),
             };
             let (answer, agreed) = oneshot::channel();
             teller.tell(Progress::ConfirmHostKey((&key).into(), answer));

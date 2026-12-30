@@ -2,7 +2,9 @@ use std::mem;
 use std::pin::pin;
 use std::time::Duration;
 
-use purrdr_relay_client::{Cancelled, Credentials, Error, Pairing, SshDestination, Stage};
+use purrdr_relay_client::{
+    Cancelled, Credentials, Error, InstallStage, Pairing, SshDestination, Stage,
+};
 use tokio::sync::oneshot;
 use tokio::time::timeout;
 
@@ -12,8 +14,9 @@ use crate::editing::has_moved;
 use crate::secrets::{Asking, SecretStoreFailed};
 use crate::services::{Event, Reach, Reporter};
 use crate::{
-    AddingHost, AddingWay, ConnectionKind, ConnectionMethod, HostId, HostServiceId, LinkProblem,
-    PairingFailure, PairingLink, PresentedHostKey, ThisComputer, Typed, VerificationCode,
+    AddingHost, AddingWay, ConnectionKind, ConnectionMethod, HostId, HostServiceId, HostSetup,
+    LinkProblem, PairingFailure, PairingLink, PresentedHostKey, ThisComputer, Typed,
+    VerificationCode,
 };
 
 const JOINING_ENDS_WITHIN: Duration = Duration::from_secs(2);
@@ -23,6 +26,7 @@ pub(crate) struct Adding {
     flow: Flow,
     to: Option<HostId>,
     last: u64,
+    again: Option<(Attempt, SignInKey)>,
     this_computer: ThisComputer,
     is_looking: bool,
 }
@@ -62,6 +66,7 @@ enum Step {
     ConfirmingFingerprint(Presented, oneshot::Sender<()>),
     RelayOffered(PairingFailure, oneshot::Sender<()>),
     SameHost(HostId, ConnectionKind, oneshot::Sender<Keeping>),
+    SettingUp(HostSetup, oneshot::Sender<()>),
     Saving,
 }
 
@@ -124,6 +129,8 @@ pub(crate) enum Progress {
     ConfirmFingerprint(Presented, oneshot::Sender<()>),
     RelayOffered(PairingFailure, oneshot::Sender<()>),
     WaitingForApproval(VerificationCode),
+    SettingUp(HostSetup, oneshot::Sender<()>),
+    InstallReached(InstallStage),
     Saving,
     Reached(Reached),
     Saved(SignInKey, ConnectionMethod, oneshot::Sender<()>),
@@ -217,6 +224,7 @@ impl Adding {
                     host: host.clone(),
                     kind: *kind,
                 },
+                Step::SettingUp(setup, _) => AddingHost::SettingUp(setup.clone()),
                 Step::Saving => AddingHost::Saving(*way),
             },
             Flow::Added(host) => AddingHost::Added(host.clone()),
@@ -310,6 +318,14 @@ impl Adding {
         self.agree_to(|step| matches!(step, Step::ConfirmingHostKey(..)));
     }
 
+    pub fn go_on_setting_up(&mut self) {
+        self.agree_to(|step| matches!(step, Step::SettingUp(setup, _) if setup.may_go_on()));
+    }
+
+    pub fn stop_waiting_for_install(&mut self) {
+        self.agree_to(|step| matches!(step, Step::SettingUp(HostSetup::UnderWay { .. }, _)));
+    }
+
     pub fn cannot_use(&mut self, problem: LinkProblem) {
         if self.may_start() {
             let problem = Some(problem);
@@ -348,6 +364,18 @@ impl Adding {
         })
     }
 
+    pub fn start_again(&mut self, way: Way, key: SignInKey) -> Option<ToAdd> {
+        self.open(Some(key.host.clone()));
+        let to_add = self.start(way)?;
+        self.again = Some((to_add.attempt, key));
+        Some(to_add)
+    }
+
+    pub fn key_to_replace(&self, attempt: Attempt) -> Option<&SignInKey> {
+        let (again, key) = self.again.as_ref()?;
+        (*again == attempt).then_some(key)
+    }
+
     pub fn ask(&mut self, attempt: Attempt, host: HostId, reached: Reached) {
         if let Some(under_way) = self.under_way(attempt) {
             under_way.step = Step::SameHost(host, reached.kind, reached.answer);
@@ -370,7 +398,8 @@ impl Adding {
             && asked(step)
             && let Step::ConfirmingFingerprint(_, answer)
             | Step::ConfirmingHostKey(_, answer)
-            | Step::RelayOffered(_, answer) = mem::replace(step, Step::Connecting)
+            | Step::RelayOffered(_, answer)
+            | Step::SettingUp(_, answer) = mem::replace(step, Step::Connecting)
         {
             let _ = answer.send(());
         }
@@ -417,6 +446,8 @@ impl Adding {
                 | Progress::ConfirmFingerprint(..)
                 | Progress::RelayOffered(..)
                 | Progress::WaitingForApproval(_)
+                | Progress::SettingUp(..)
+                | Progress::InstallReached(_)
                 | Progress::Saving
                 | Progress::Reached(_)
                 | Progress::Saved(..)
@@ -434,6 +465,14 @@ impl Adding {
             }
             Progress::RelayOffered(reason, answer) => {
                 under_way.step = Step::RelayOffered(reason, answer);
+            }
+            Progress::SettingUp(setup, answer) => {
+                under_way.step = Step::SettingUp(setup, answer);
+            }
+            Progress::InstallReached(stage) => {
+                if let Step::SettingUp(setup, _) = &mut under_way.step {
+                    setup.reaches(stage);
+                }
             }
             Progress::NotHere(this_computer) => {
                 self.flow = Flow::Pasting { problem: None };
@@ -497,6 +536,10 @@ impl Adding {
 impl Paired {
     pub fn key(&self) -> &SignInKey {
         &self.key
+    }
+
+    pub fn attempt(&self) -> Attempt {
+        self.attempt
     }
 }
 

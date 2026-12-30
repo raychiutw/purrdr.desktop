@@ -818,6 +818,13 @@ pub fn add_connection(host: HostId, cx: &mut App) {
     });
 }
 
+pub fn reinstall_host_service(host: HostId, cx: &mut App) {
+    cx.defer(|cx| {
+        apply(Action::ReinstallHostService(host), cx);
+        reopen(cx);
+    });
+}
+
 pub fn reload_shown_host(cx: &mut App) {
     let state = cx.global::<Shell>().desktop.read(cx).state();
     if let Some(host) = state.host_page.clone() {

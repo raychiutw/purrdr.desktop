@@ -5,8 +5,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use ml_kem::ml_kem_768::EncapsulationKey;
 use purrdr_relay_client::test_support::{
-    BoxFuture, Caller, Connector, Deadline, Dial, DialError, HttpsAnswer, HttpsFailure,
-    HttpsRequest, Incoming, LinkAddress, Place, SshReach, Wire,
+    BoxFuture, Caller, Connector, Deadline, Dial, DialError, HostTask, HttpsAnswer, HttpsFailure,
+    HttpsRequest, Incoming, LinkAddress, Place, SshPlace, SshReach, TaskOutput, Wire,
 };
 use purrdr_relay_client::{Client, Error, SshDestination, SshHostKey, ThisComputer};
 use purrdr_relay_wire::close::UNAUTHORIZED_CLOSE_CODE;
@@ -370,6 +370,17 @@ impl FakeHost {
 
     pub fn identifies_as(&self, service: &str) {
         self.records().service = Some(service.into());
+    }
+
+    pub(crate) fn starts_over(&self) {
+        let mut records = self.records();
+        records.tokens.clear();
+        records.service = records
+            .service
+            .take()
+            .map(|service| format!("{service} again"));
+        drop(records);
+        self.comes_back();
     }
 
     pub fn does_not_say_which_it_is(&self) {
@@ -808,6 +819,18 @@ impl Connector for Relay {
 
     fn trust_ssh(&self, host_key: SshHostKey) -> BoxFuture<'_, Result<(), Error>> {
         Box::pin(async move { self.ssh.trust(&host_key) })
+    }
+
+    fn run_on_host(
+        &self,
+        place: SshPlace,
+        task: HostTask,
+    ) -> BoxFuture<'_, Result<TaskOutput, Error>> {
+        Box::pin(async move { self.ssh.runs(&place, task).await })
+    }
+
+    fn runs_on_host(&self, place: SshPlace) -> BoxFuture<'_, Result<bool, Error>> {
+        Box::pin(async move { self.ssh.is_running(&place) })
     }
 
     fn join(

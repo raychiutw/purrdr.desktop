@@ -2415,6 +2415,222 @@ texts! {
         en: "The list reloads once connected. It won't clear them again.",
         zh_hant: "連上後會重新讀取清單，不會再清除一次。",
     }
+    InstallGuide {
+        en: "Install Guide",
+        zh_hant: "安裝說明",
+    }
+    InstallHostService {
+        en: "Install the Host Service",
+        zh_hant: "安裝主機服務",
+    }
+    HostHasNoService {
+        en: "You're signed in to {name} over SSH, but it doesn't have the host service. Purrdr can install it for you. This is what changes:",
+        zh_hant: "已經用 SSH 登入 {name}，但那台主機還沒有主機服務。Purrdr 可以幫你安裝，會做這些事：",
+    }
+    InstallsInFolder {
+        en: "Install the host service in {name}",
+        zh_hant: "把主機服務安裝到 {name}",
+    }
+    ForThisAccountOnly {
+        en: "For this account only. No administrator access needed",
+        zh_hant: "只用這個帳號，不需要系統管理員權限",
+    }
+    AddsTheCommand {
+        en: "Add the purrdr command",
+        zh_hant: "加入 purrdr 指令",
+    }
+    ChangesTheShellPath {
+        en: "Adds its location to your shell settings",
+        zh_hant: "在 shell 的設定檔加上它的位置",
+    }
+    StartsAtLogin {
+        en: "Start it when you sign in",
+        zh_hant: "登入時自動啟動",
+    }
+    ComesBackAfterRestart {
+        en: "Adds a login item so it comes back after a restart",
+        zh_hant: "加入一個登入項目，關機後會自己恢復",
+    }
+    UpdatesByItself {
+        en: "Turn on automatic updates",
+        zh_hant: "自動更新",
+    }
+    CanBeTurnedOffLater {
+        en: "You can turn this off later on the host page",
+        zh_hant: "之後可以在主機頁關閉",
+    }
+    AddsAHerdrShortcut {
+        en: "Add a herdr shortcut",
+        zh_hant: "加入 herdr 的快捷鍵",
+    }
+    ShortcutOpensPairing {
+        en: "Opens the pairing screen from herdr",
+        zh_hant: "在 herdr 裡打開配對畫面",
+    }
+    WhatStaysTheSame {
+        en: "Your agents and projects aren't changed. You can remove it later on the host page.",
+        zh_hant: "不會改變 Agent 或你的專案。之後可以在主機頁移除。",
+    }
+    InstallingHostService {
+        en: "Installing the Host Service…",
+        zh_hant: "正在安裝主機服務…",
+    }
+    InstallSteps {
+        en: "Install Steps",
+        zh_hant: "安裝步驟",
+    }
+    LooksAtTheHost {
+        en: "Look at the host",
+        zh_hant: "查看主機",
+    }
+    DownloadsAndInstalls {
+        en: "Download, verify, and install",
+        zh_hant: "下載、核對並安裝",
+    }
+    ChecksItStarted {
+        en: "Make sure it started",
+        zh_hant: "確認已經啟動",
+    }
+    KeepThisComputerConnected {
+        en: "Keep this computer connected. If you cancel, Purrdr stops waiting, but the host may still finish installing.",
+        zh_hant: "請保持這台電腦的連線。按「取消」後 Purrdr 不再等，但主機可能會繼續裝完。",
+    }
+    LookingAfterCutOff {
+        en: "SSH dropped. Purrdr is looking at the host for the result and won't install again.",
+        zh_hant: "SSH 中斷了。Purrdr 正在看主機上的結果，不會再安裝一次。",
+    }
+    HostServiceInstalled {
+        en: "The Host Service Is Installed",
+        zh_hant: "主機服務安裝好了",
+    }
+    NextAddTheHost {
+        en: "Next, add this host to Purrdr.",
+        zh_hant: "接著把這台主機加到 Purrdr。",
+    }
+    WasNotInstalled {
+        en: "Not Installed",
+        zh_hant: "沒有安裝",
+    }
+    InstallerNotDownloaded {
+        en: "The host couldn't download the installer, and nothing on it was changed. Make sure it's online, then try again.",
+        zh_hant: "主機下載不到安裝檔，主機上沒有任何改變。請確認主機有連上網路，再試一次。",
+    }
+    InstallerNotVerified {
+        en: "The download didn't match what was published, so the host didn't install it. Try again later.",
+        zh_hant: "下載的檔案和發行的不一樣，所以主機沒有安裝。請稍後再試一次。",
+    }
+    CouldNotStartAtLogin {
+        en: "The host couldn't set the host service to start when you sign in, so it wasn't installed. On a Mac, sign in to the desktop first. On Linux, make sure systemctl --user works.",
+        zh_hant: "主機沒辦法設定登入時啟動，所以沒有安裝。Mac 請先登入桌面；Linux 請確認 systemctl --user 可以使用。",
+    }
+    InstallerStopped {
+        en: "The installer stopped before it finished. Fix what the host says, then try again.",
+        zh_hant: "安裝程式沒有做完就停了。請照主機回報的原因處理，再試一次。",
+    }
+    HostStillHasNoService {
+        en: "The host doesn't have the host service yet. If you try again, Purrdr installs it.",
+        zh_hant: "主機上還沒有主機服務。再試一次會重新安裝。",
+    }
+    HostServiceDidNotStart {
+        en: "The Host Service Didn't Start",
+        zh_hant: "主機服務沒有啟動",
+    }
+    InstalledButNotStarted {
+        en: "It's installed but didn't start. Run this on the host, then check again:",
+        zh_hant: "已經安裝，但沒有啟動。請在主機上執行下面的指令，再重新檢查：",
+    }
+    StoppedWaiting {
+        en: "Purrdr Stopped Waiting",
+        zh_hant: "已經不再等待安裝",
+    }
+    InstallMayGoOn {
+        en: "The host may still finish installing. Check Again only looks at the host and doesn't install again.",
+        zh_hant: "主機可能會繼續裝完。重新檢查只會看主機上的狀態，不會再安裝一次。",
+    }
+    NotSureItWasInstalled {
+        en: "Not Sure It Was Installed",
+        zh_hant: "不確定有沒有裝好",
+    }
+    CheckingDoesNotInstall {
+        en: "SSH dropped partway through. Check Again only looks at the host and doesn't install again.",
+        zh_hant: "安裝到一半時 SSH 中斷。重新檢查只會看主機上的狀態，不會再安裝一次。",
+    }
+    CannotInstallHere {
+        en: "Can't Install on This Host",
+        zh_hant: "沒辦法在這台主機上安裝",
+    }
+    FollowTheGuideThere {
+        en: "Purrdr can't install it on this kind of host. Follow the install guide on the host.",
+        zh_hant: "Purrdr 沒辦法在這種主機上安裝。請在主機上照安裝說明操作。",
+    }
+    InstallHereOnMac {
+        en: "The host service isn't installed on this computer yet. Paste this command in Terminal. Purrdr doesn't run it for you. When it's done, choose Check Again.",
+        zh_hant: "這台電腦還沒有安裝主機服務。在「終端機」貼上這行指令。Purrdr 不會自己執行，裝好後按「重新檢查」。",
+    }
+    InstallHereOnWindows {
+        en: "The host service isn't installed on this computer yet. Paste this command in PowerShell. Purrdr doesn't run it for you. When it's done, choose Check Again.",
+        zh_hant: "這台電腦還沒有安裝主機服務。在 PowerShell 貼上這行指令。Purrdr 不會自己執行，裝好後按「重新檢查」。",
+    }
+    InstallHereOnLinux {
+        en: "The host service isn't installed on this computer yet. Paste this command in a terminal. Purrdr doesn't run it for you. When it's done, choose Check Again.",
+        zh_hant: "這台電腦還沒有安裝主機服務。在終端機貼上這行指令。Purrdr 不會自己執行，裝好後按「重新檢查」。",
+    }
+    RemoveHostService {
+        en: "Remove the Host Service",
+        zh_hant: "移除主機服務",
+    }
+    RemoveHostServiceEllipsis {
+        en: "Remove the Host Service…",
+        zh_hant: "移除主機服務…",
+    }
+    AskToRemoveHostService {
+        en: "Remove the Host Service?",
+        zh_hant: "要移除主機服務嗎？",
+    }
+    WhatRemovingTheServiceDoes {
+        en: "After removing it, this host can't be used in Purrdr until you reinstall the host service. All paired devices will disconnect and must be paired again. herdr and its agents aren't affected.",
+        zh_hant: "移除後，在重新安裝主機服務之前，Purrdr 無法使用這台主機。所有已配對的裝置都會斷線，要重新配對。herdr 與上面的 Agent 不受影響。",
+    }
+    RemovingHostService {
+        en: "Removing the host service…",
+        zh_hant: "正在移除主機服務…",
+    }
+    ConnectionEndsThen {
+        en: "The connection ends when it's done.",
+        zh_hant: "完成後連線會中斷。",
+    }
+    ServiceWasRemoved {
+        en: "Host service removed.",
+        zh_hant: "已移除主機服務。",
+    }
+    ServiceIsGone {
+        en: "Removed",
+        zh_hant: "已移除",
+    }
+    HostStaysInTheList {
+        en: "The host stays in your list. Reinstall to use it again, or remove the host.",
+        zh_hant: "主機還留在清單裡。要再使用，請重新安裝；不用了可以移除主機。",
+    }
+    ReinstallEllipsis {
+        en: "Reinstall…",
+        zh_hant: "重新安裝…",
+    }
+    NotSureItWasRemoved {
+        en: "Not Sure It Was Removed",
+        zh_hant: "不確定有沒有移除",
+    }
+    SeeOnTheHost {
+        en: "The connection dropped before the host replied. Run this on the host to check.",
+        zh_hant: "送出後連線中斷，主機沒有回覆。請在主機上執行下面的指令確認。",
+    }
+    ServiceWasNotRemoved {
+        en: "The host service wasn't removed.",
+        zh_hant: "沒有移除主機服務。",
+    }
+    RemoveItOnTheHost {
+        en: "Run this on the host:",
+        zh_hant: "請在主機上執行：",
+    }
     UpdateHerdrEllipsis {
         en: "Update herdr…",
         zh_hant: "更新 herdr…",
@@ -2483,6 +2699,62 @@ texts! {
         en: "Not Sure Whether 1 Device Was Cleared",
         zh_hant: "不確定有沒有清除 1 台裝置",
     }
+    OtherChangesToo {
+        en: "Other changes on the host",
+        zh_hant: "主機上的其他變更",
+    }
+    SeeTheGuideForThem {
+        en: "The install guide lists them",
+        zh_hant: "安裝說明列出了內容",
+    }
+    InstallCutOff {
+        en: "SSH dropped before installing finished, and the host service isn't there. Trying again installs it from the start.",
+        zh_hant: "安裝完成前 SSH 就中斷了，主機上沒有主機服務。再試一次會從頭安裝。",
+    }
+    MayStillBeInstalling {
+        en: "The host service isn't there yet, but the host may still be installing it. Wait a moment, then check again. To start over, cancel and connect to the host again.",
+        zh_hant: "主機上還沒有主機服務，但可能還在安裝。請稍等再重新檢查。要重新開始，請取消後再連線一次。",
+    }
+    RemovalCutOff {
+        en: "The connection dropped before it finished, and the host service is still there.",
+        zh_hant: "完成前連線就中斷了，主機服務還在主機上。",
+    }
+    LeadsToAnotherHost {
+        en: "This SSH connection now leads to a different host, so Purrdr changed nothing. Fix the connection, or run this on the right host:",
+        zh_hant: "這個 SSH 連線現在連到另一台主機，所以 Purrdr 沒有做任何變更。請修正連線，或在正確的主機上執行：",
+    }
+    HostNotConfirmed {
+        en: "Purrdr couldn't make sure this SSH connection leads to the same host, so it changed nothing. Test the connection, or run this on the host:",
+        zh_hant: "無法確認這個 SSH 連線連到的是同一台主機，所以 Purrdr 沒有做任何變更。請測試連線，或在主機上執行：",
+    }
+    NothingToRemoveThere {
+        en: "There's no installed host service for the user this SSH connection signs in as. Check which user installed it on the host.",
+        zh_hant: "這個 SSH 連線登入的使用者沒有安裝主機服務。請在主機上確認是哪個使用者安裝的。",
+    }
+    HostDoesNotAllowIt {
+        en: "The host doesn't allow this change. Run this on the host:",
+        zh_hant: "主機不允許這項變更。請在主機上執行：",
+    }
+    ServiceBeingRemoved {
+        en: "Removing…",
+        zh_hant: "正在移除…",
+    }
+    ServiceMaybeRemoved {
+        en: "Not sure it was removed",
+        zh_hant: "不確定有沒有移除",
+    }
+    ServiceIsMissing {
+        en: "Not installed",
+        zh_hant: "沒有安裝",
+    }
+    ReinstallToUseIt {
+        en: "The host service isn't on this host any more. Reinstall to use the host again, or remove the host.",
+        zh_hant: "這台主機上已經沒有主機服務。要再使用，請重新安裝；不用了可以移除主機。",
+    }
+    HostHasNoServiceNow {
+        en: "This Host Has No Host Service",
+        zh_hant: "這台主機沒有主機服務",
+    }
     HerdrUpdateWayUnknown {
         en: "This host can't tell how herdr was installed, so Purrdr doesn't update it.",
         zh_hant: "這台主機看不出 herdr 是怎麼安裝的，Purrdr 不代為更新。",
@@ -2490,6 +2762,10 @@ texts! {
     HerdrMayBeUpdatedAgain {
         en: "The host isn't updating it now, and there's no result from last time. You can update it again.",
         zh_hant: "主機現在沒有在更新，也沒有上次的結果。可以再更新一次。",
+    }
+    NoServiceThereYet {
+        en: "The Host Service Isn't There Yet",
+        zh_hant: "還沒看到主機服務",
     }
     NeedsTheHost {
         en: "Connect to the host to see or change {names}.",

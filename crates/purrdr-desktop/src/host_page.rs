@@ -356,7 +356,7 @@ fn row(name: Text, words: &Words) -> Div {
         .child(div().flex_1().flex_shrink_0().child(words.get(name)))
 }
 
-fn remove(host: &Host, words: &Words, cx: &App) -> Button {
+pub fn remove(host: &Host, words: &Words, cx: &App) -> Button {
     let (host, words) = (host.clone(), *words);
     let label = words.asking(Text::RemoveHostEllipsis, cx);
     Button::new("remove-host")

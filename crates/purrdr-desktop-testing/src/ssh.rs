@@ -1,12 +1,13 @@
 use std::future::pending;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use purrdr_relay_client::test_support::{SshPlace, SshReach, Wire};
+use purrdr_relay_client::test_support::{HostTask, SshPlace, SshReach, TaskOutput, Wire};
 use purrdr_relay_client::{Error, SshDestination, SshHostKey};
 use tokio::sync::{mpsc, watch};
 
 use crate::FakeHost;
 use crate::direct::line_to;
+use crate::service_setup::ServiceSetup;
 
 const ALGORITHM: &str = "ssh-ed25519";
 
@@ -23,6 +24,7 @@ pub struct HostsOverSsh(Arc<Ssh>);
 struct Ssh {
     records: Mutex<Records>,
     answering: watch::Sender<bool>,
+    setup: ServiceSetup,
 }
 
 struct Records {
@@ -48,6 +50,7 @@ impl Default for HostsOverSsh {
                 silent: Vec::new(),
             }),
             answering: watch::Sender::new(true),
+            setup: ServiceSetup::default(),
         }))
     }
 }
@@ -122,6 +125,10 @@ impl HostsOverSsh {
         self.0.answering.send_replace(answering);
     }
 
+    pub fn setup(&self) -> &ServiceSetup {
+        &self.0.setup
+    }
+
     pub fn times_signed_in(&self) -> usize {
         self.records().signed_in
     }
@@ -162,6 +169,9 @@ impl HostsOverSsh {
         device_name: String,
     ) -> Result<String, Error> {
         let host = self.signs_in(place)?;
+        if !self.setup().is_installed() {
+            return Err(Error::HostNotInstalled);
+        }
         let token = host.joins(device_name);
         let mut answering = self.0.answering.subscribe();
         let _ = answering.wait_for(|answering| *answering).await;
@@ -170,6 +180,9 @@ impl HostsOverSsh {
 
     pub(crate) fn opens(&self, place: &SshPlace, token: String) -> Result<Wire<String>, Error> {
         let host = self.signs_in(place)?;
+        if !self.setup().is_installed() {
+            return Err(Error::HostNotInstalled);
+        }
         if host.is_offline() {
             return Err(Error::SshUnreachable);
         }
@@ -177,6 +190,16 @@ impl HostsOverSsh {
             return Ok(silent_line());
         }
         Ok(line_to(host, token))
+    }
+
+    pub(crate) async fn runs(&self, place: &SshPlace, task: HostTask) -> Result<TaskOutput, Error> {
+        let host = self.signs_in(place)?;
+        self.setup().runs(&task, &host).await
+    }
+
+    pub(crate) fn is_running(&self, place: &SshPlace) -> Result<bool, Error> {
+        self.signs_in(place)?;
+        Ok(self.setup().is_running())
     }
 
     fn signs_in(&self, place: &SshPlace) -> Result<FakeHost, Error> {

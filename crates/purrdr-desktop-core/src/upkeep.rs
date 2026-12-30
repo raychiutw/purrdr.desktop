@@ -13,7 +13,7 @@ use crate::devices_upkeep::{self, Cleared, DevicesUpkeep};
 use crate::herdr_upkeep::{HerdrOnHost, HerdrUpkeep};
 use crate::host_book::Hosts;
 use crate::service_upkeep::ServiceUpkeep;
-use crate::{Blocked, HostId};
+use crate::{Blocked, HostId, SetupStopped};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HostPart {
@@ -30,6 +30,7 @@ pub enum UpkeepAct {
     Update,
     TurnAutoUpdate(bool),
     ChooseChannel(UpdateChannel),
+    RemoveService,
     SetUpHerdr,
     UpdateHerdr,
     TurnAgent(AgentKind, bool),
@@ -360,6 +361,7 @@ impl Upkeep {
                 }
                 None
             }
+            UpkeepAct::RemoveService => None,
             UpkeepAct::CheckAgain => {
                 upkeep.ask();
                 None
@@ -416,6 +418,17 @@ impl Upkeep {
             Tended::HerdrUpdated(answer) => upkeep.herdr.update_answered(answer),
             Tended::AgentTurned(kind, turned) => upkeep.agents.turned(&kind, turned),
             Tended::DevicesCleared(cleared) => upkeep.devices.cleared(cleared),
+        }
+    }
+
+    pub fn remove_service(&mut self, host: &HostId) -> bool {
+        let kept = self.kept.get_mut(host);
+        kept.is_some_and(|kept| kept.upkeep.service.remove())
+    }
+
+    pub fn service_removed(&mut self, host: &HostId, removed: Result<Vec<String>, SetupStopped>) {
+        if let Some(kept) = self.kept.get_mut(host) {
+            kept.upkeep.service.removed(removed);
         }
     }
 
