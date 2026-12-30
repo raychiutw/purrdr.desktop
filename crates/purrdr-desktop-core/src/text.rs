@@ -155,6 +155,18 @@ texts! {
         en: "Context isn’t affected.",
         zh_hant: "Context 不受影響。",
     }
+    UpdateToSeeContext {
+        en: "Update the Host Service to See Context",
+        zh_hant: "更新主機服務，才看得到 Context",
+    }
+    ContextNotUpdated {
+        en: "Context Hasn’t Updated",
+        zh_hant: "Context 沒有更新",
+    }
+    ContextFrom {
+        en: "From {name}",
+        zh_hant: "這是 {name} 讀到的",
+    }
     UpdateToSeePlanUsage {
         en: "Update the Host Service to See Plan Usage",
         zh_hant: "更新主機服務，才看得到方案用量",

@@ -35,14 +35,18 @@ pub fn shown(state: &State, words: &Words, cx: &App) -> Option<AnyElement> {
         Ok(ring) => (Some(ring), None),
         Err(note) => (None, note),
     };
-    let limits = match &usage.plan {
-        ChatPlan::Known(plan) => plan.limits.as_slice(),
-        _ => &[],
+    let limits = match (&usage.plan, usage.agent) {
+        (ChatPlan::Known(plan), Some(agent)) => Some((plan, agent)),
+        _ => None,
     };
-    let agent = usage.agent.unwrap_or(UsageAgent::Claude);
-    let limits = limits.iter().enumerate().map(|(number, limit)| {
-        let ring = shown.limit(format!("chat-limit-{number}"), agent, limit, cx);
-        faded(ring, is_old(&usage.plan))
+    let limits = limits.into_iter().flat_map(|(plan, agent)| {
+        plan.limits.iter().enumerate().map({
+            let shown = &shown;
+            move |(number, limit)| {
+                let ring = shown.limit(format!("chat-limit-{number}"), agent, limit, cx);
+                faded(ring, plan.old.is_some())
+            }
+        })
     });
     let rings: Vec<_> = rings.into_iter().chain(limits).collect();
     let rings = (!rings.is_empty()).then(|| {
@@ -56,7 +60,9 @@ pub fn shown(state: &State, words: &Words, cx: &App) -> Option<AnyElement> {
     let body = v_flex()
         .gap(layout::WIDE_GAP)
         .children(rings)
-        .children(notes.map(|note| small_note(&note, cx)))
+        .children(notes.map(|note| faded(small_note(&note, cx), is_old(&usage.context))))
+        .children(old_context(&usage.context, &shown, words, cx))
+        .children(context_too_old(usage, words, cx))
         .children(plan(usage, &shown, words, cx))
         .children(read_at(usage, &shown, words).map(|told| {
             labelled("chat-usage-read", Role::Label, told.clone().into())
@@ -69,8 +75,45 @@ pub fn shown(state: &State, words: &Words, cx: &App) -> Option<AnyElement> {
     Some(section(title, Some(reload), body, cx).into_any_element())
 }
 
-fn is_old(plan: &ChatPlan) -> bool {
-    matches!(plan, ChatPlan::Known(plan) if plan.old.is_some())
+fn is_old(context: &ChatContext) -> bool {
+    matches!(context, ChatContext::Known(context) if context.is_old)
+}
+
+fn old_context(
+    context: &ChatContext,
+    shown: &Shown,
+    words: &Words,
+    cx: &App,
+) -> Option<AnyElement> {
+    let ChatContext::Known(context) = context else {
+        return None;
+    };
+    let read_at = context.read_at.filter(|_| context.is_old)?;
+    let title = words.get(Text::ContextNotUpdated);
+    let told = words.about(Text::ContextFrom, &shown.moment(read_at));
+    let label = format!("{title}. {told}");
+    let shown = labelled("chat-context-old", Role::Status, label.into())
+        .text_size(layout::SMALL_TEXT)
+        .text_color(cx.theme().muted_foreground)
+        .child(format!("{title} · {told}"));
+    Some(shown.into_any_element())
+}
+
+fn context_too_old(usage: &ChatUsage, words: &Words, cx: &App) -> Option<AnyElement> {
+    let is_told_by_the_plan = usage.plan == ChatPlan::HostTooOld;
+    let is_too_old = usage.context == ChatContext::HostTooOld && !is_told_by_the_plan;
+    is_too_old.then(|| update(Text::UpdateToSeeContext, words, cx))
+}
+
+fn update(title: Text, words: &Words, cx: &App) -> AnyElement {
+    let told = Told {
+        icon: IconName::Info,
+        color: cx.theme().muted_foreground,
+        title: words.get(title).to_owned(),
+        told: words.get(Text::RunThisOnHost).to_owned(),
+    };
+    let command = Command::new("update-for-chat-usage", UPDATE, words);
+    told.shown(None, cx).child(command).into_any_element()
 }
 
 fn faded(ring: impl IntoElement, is_old: bool) -> AnyElement {
@@ -159,16 +202,7 @@ fn plan(usage: &ChatUsage, shown: &Shown, words: &Words, cx: &App) -> Option<Any
             let told = small_note(words.get(Text::ReadingUsage), cx);
             Some(told.into_any_element())
         }
-        ChatPlan::HostTooOld => {
-            let told = Told {
-                icon: IconName::Info,
-                color: quiet,
-                title: words.get(Text::UpdateToSeePlanUsage).to_owned(),
-                told: words.get(Text::RunThisOnHost).to_owned(),
-            };
-            let command = Command::new("update-for-chat-usage", UPDATE, words);
-            Some(told.shown(None, cx).child(command).into_any_element())
-        }
+        ChatPlan::HostTooOld => Some(update(Text::UpdateToSeePlanUsage, words, cx)),
         ChatPlan::Nothing(why) => Some(nothing(*why, agent, usage, words, cx)),
     }
 }

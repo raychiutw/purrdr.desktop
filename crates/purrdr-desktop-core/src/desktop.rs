@@ -835,6 +835,11 @@ impl State {
             && self.changes.trouble != Some(ChangesTrouble::HostTooOld)
     }
 
+    fn chat_with_usage(&self) -> Option<&Chat> {
+        let is_shown = self.panel_open && self.panel_sections().contains(&PanelSection::Usage);
+        self.chat_behind().filter(|_| is_shown)
+    }
+
     pub fn panel_sections(&self) -> &'static [PanelSection] {
         match self.content() {
             Content::Chat(_) if self.open_diff.is_some() => PanelSection::BESIDE_A_DIFF,
@@ -2516,18 +2521,17 @@ impl Desktop {
     }
 
     fn follow_chat_usage(&mut self) {
-        let sections = self.state.panel_sections();
-        let is_shown = self.state.panel_open && sections.contains(&PanelSection::Usage);
+        let shown = self.state.chat_with_usage();
         let chat = self.state.chat_behind();
         let following = chat.map(|chat| chat_usage::Following {
             chat: &chat.key,
             known: self.hosts.chat(&chat.key),
             status: chat.status,
-            is_shown,
+            is_shown: shown.is_some(),
             is_connected: self.hosts.may_ask(chat.key.host()).is_ok(),
         });
         let wants = self.contexts.follow(following);
-        let shown = chat.filter(|_| is_shown).and_then(|chat| {
+        let shown = shown.and_then(|chat| {
             let agent = UsageAgent::called(chat.agent.as_deref()?)?;
             Some((chat.key.host().clone(), agent))
         });
@@ -2542,9 +2546,7 @@ impl Desktop {
     }
 
     fn chat_usage(&self, now: Timestamp) -> Option<ChatUsage> {
-        let sections = self.state.panel_sections();
-        let is_shown = self.state.panel_open && sections.contains(&PanelSection::Usage);
-        let chat = self.state.chat_behind().filter(|_| is_shown)?;
+        let chat = self.state.chat_with_usage()?;
         let hosts = &self.state.hosts;
         let host = hosts.iter().find(|host| host.id == *chat.key.host())?;
         let agent = chat.agent.as_deref().and_then(UsageAgent::called);
