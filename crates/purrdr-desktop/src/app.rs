@@ -478,6 +478,7 @@ pub fn show_menus(cx: &mut App) {
         let main = shell.main;
         let state = shell.desktop.read(cx).state();
         let (language, chats) = (state.language, Chats::of(state));
+        let not_in_git = commands::not_in_git(state);
         let arrangement = Arrangement::of(state);
         let (view, can_copy) = (shell.view_of_main, shell.can_copy);
         let is_checking_version = state.version_check == VersionCheck::Checking;
@@ -492,6 +493,7 @@ pub fn show_menus(cx: &mut App) {
         let now = Now {
             system: system::running(cx),
             chats,
+            not_in_git,
             arrangement,
             view,
             is_checking_version,
@@ -694,6 +696,14 @@ pub fn rename_tab(cx: &mut App) {
 
 pub fn close_tab(cx: &mut App) {
     on_selected_chat(Action::CloseTab, cx);
+}
+
+pub fn new_worktree(cx: &mut App) {
+    let desktop = cx.global::<Shell>().desktop.clone();
+    let tab = desktop.read(cx).state().tab_in_front().cloned();
+    if let Some(tab) = tab {
+        apply(Action::NewWorktree(tab), cx);
+    }
 }
 
 pub fn show_layout(cx: &mut App) {

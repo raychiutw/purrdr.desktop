@@ -22,7 +22,7 @@ use crate::arrangement::Arrangement;
 use crate::chat_list::ChatList;
 use crate::commands::{
     Chats, InFront, NewChat as NewChatAction, Now, OpenHosts, Opens, ToggleSidebar, View,
-    WindowMenuItem, window_menu,
+    WindowMenuItem, not_in_git, window_menu,
 };
 use crate::controls::{tool_button, tool_group};
 use crate::conversation_view::ConversationView;
@@ -34,6 +34,7 @@ use crate::system::{habits, running};
 use crate::tab_change_view::TabChangeView;
 use crate::terminal_view::TerminalView;
 use crate::theme;
+use crate::worktree_view::WorktreeView;
 use crate::{folder_view, layout};
 
 pub struct MainWindow {
@@ -50,6 +51,7 @@ pub struct MainWindow {
     guides: bool,
     asks: bool,
     _tab_change: Entity<TabChangeView>,
+    _worktree: Entity<WorktreeView>,
     terminal: Entity<TerminalView>,
     in_terminal: bool,
     terminal_of: Option<PaneId>,
@@ -67,6 +69,7 @@ impl MainWindow {
         let new_chat = cx.new(|cx| NewChatView::new(desktop.clone(), window, cx));
         let layout = cx.new(|cx| LayoutView::new(desktop.clone(), cx));
         let tab_change = cx.new(|cx| TabChangeView::new(desktop.clone(), window, cx));
+        let worktree = cx.new(|cx| WorktreeView::new(desktop.clone(), window, cx));
         let terminal = cx.new(|cx| TerminalView::new(desktop.clone(), window, cx));
         let in_terminal = desktop.read(cx).state().terminal().is_some();
         if in_terminal {
@@ -130,6 +133,7 @@ impl MainWindow {
             guides,
             asks,
             _tab_change: tab_change,
+            _worktree: worktree,
             terminal,
             in_terminal,
             terminal_of: None,
@@ -560,6 +564,7 @@ fn menu_button(
     let now = Now {
         system: running(cx),
         chats: Chats::of(state),
+        not_in_git: not_in_git(state),
         arrangement: Arrangement::of(state),
         view,
         is_checking_version: state.version_check == VersionCheck::Checking,

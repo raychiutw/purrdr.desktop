@@ -72,6 +72,7 @@ pub struct NewChat {
     pub place: Option<TabPlace>,
     pub folders: Option<FolderPicker>,
     pub sessions: Option<SessionPicker>,
+    pub is_new_worktree: bool,
     pub message: Arc<str>,
     pub is_loading: bool,
     pub barrier: Option<Barrier>,
@@ -336,6 +337,7 @@ pub(crate) struct ToStart {
     tab: Option<NewTab>,
     launch: Option<AgentLaunch>,
     is_left: Arc<AtomicBool>,
+    keeps_tab: bool,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -360,8 +362,11 @@ pub(crate) struct Started {
 
 impl ToStart {
     pub async fn run(self, connection: &Connection) -> Started {
-        let is_left = self.is_left.clone();
-        let started = self.start(connection).await;
+        let (is_left, keeps_tab) = (self.is_left.clone(), self.keeps_tab);
+        let mut started = self.start(connection).await;
+        if keeps_tab && is_left.load(Ordering::SeqCst) {
+            started.tab = None;
+        }
         if let Some(tab) = &started.tab
             && is_left.load(Ordering::SeqCst)
         {
@@ -513,6 +518,7 @@ struct Form {
     offered: Offered,
     look: Look,
     built: Option<Built>,
+    worktree: Option<NewTab>,
     stage: Stage,
     ticket: u64,
     leaving: Option<Leaving>,
@@ -549,11 +555,29 @@ impl NewChats {
         }
     }
 
+    pub fn open_in(&mut self, host: HostId, worktree: NewTab) {
+        if self.is_starting() {
+            return;
+        }
+        let message = self.form.as_ref().map(|form| form.message.clone());
+        self.close();
+        self.form = Some(Form {
+            place: Some(TabPlace::Workspace(worktree.workspace().clone())),
+            worktree: Some(worktree),
+            message: message.unwrap_or_default(),
+            ..Form::new(host, None)
+        });
+    }
+
     pub fn close(&mut self) -> Option<Leaving> {
         let form = self.form.take()?;
         let (leaving, unused) = form.close();
         self.unused.extend(unused);
         leaving
+    }
+
+    pub fn is_starting(&self) -> bool {
+        self.form.as_ref().is_some_and(Form::is_starting)
     }
 
     pub fn holds_back(&mut self, leaving: Leaving) -> bool {
@@ -589,9 +613,8 @@ impl NewChats {
         if form.host == host {
             return form.look_again();
         }
-        let built = form.built.take();
-        self.unused
-            .extend(built.map(|built| (form.host.clone(), built.tab)));
+        let built = form.built.take().map(|built| built.tab);
+        self.unused.extend(form.unused(built));
         *form = Form {
             message: form.message.clone(),
             past: form.past.on_another_host(),
@@ -814,8 +837,9 @@ impl NewChats {
         let (place, runs) = form.what_to_start()?;
         let unused = form.built.take_if(|built| built.place != place);
         self.unused
-            .extend(unused.map(|built| (form.host.clone(), built.tab)));
+            .extend(form.unused(unused.map(|built| built.tab)));
         let built = form.built.as_ref();
+        let in_worktree = form.worktree_at(&place).cloned();
         let launch = built.filter(|built| built.runs == runs);
         let launch = launch.and_then(|built| built.launch.clone());
         self.last_ticket += 1;
@@ -830,9 +854,10 @@ impl NewChats {
             ticket: form.ticket,
             place,
             runs,
-            tab: built.map(|built| built.tab.clone()),
+            tab: built.map(|built| built.tab.clone()).or(in_worktree.clone()),
             launch,
             is_left,
+            keeps_tab: in_worktree.is_some(),
         };
         Some((form.host.clone(), to_start))
     }
@@ -847,8 +872,12 @@ impl NewChats {
             self.unused.extend(unused);
             return;
         };
-        if let Some(in_use) = form.started(started) {
-            self.close_later(host.clone(), in_use);
+        let Some(in_use) = form.started(started) else {
+            return;
+        };
+        match form.unused(Some(in_use)) {
+            Some((host, in_use)) => self.close_later(host, in_use),
+            None => form.worktree = None,
         }
     }
 
@@ -1028,6 +1057,10 @@ impl NewChats {
                 .as_ref()
                 .map(|picking| picking.shown_when(unread)),
             sessions,
+            is_new_worktree: form
+                .place
+                .as_ref()
+                .is_some_and(|place| form.worktree_at(place).is_some()),
             message: form.message.clone(),
             is_loading: is_connecting || barrier.is_none() && is_reading,
             barrier,
@@ -1052,6 +1085,7 @@ impl Form {
             offered: Offered::default(),
             look: Look::Wanted,
             built: None,
+            worktree: None,
             stage: Stage::Filling,
             ticket: 0,
             leaving: None,
@@ -1097,6 +1131,18 @@ impl Form {
         Some((self.place.clone()?, runs))
     }
 
+    fn worktree_at(&self, place: &TabPlace) -> Option<&NewTab> {
+        let worktree = self.worktree.as_ref()?;
+        let is_there = matches!(place, TabPlace::Workspace(id) if id == worktree.workspace());
+        is_there.then_some(worktree)
+    }
+
+    fn unused(&self, tab: Option<NewTab>) -> Option<(HostId, NewTab)> {
+        let kept = self.worktree.as_ref().map(NewTab::pane);
+        let unused = tab.filter(|tab| Some(tab.pane()) != kept);
+        unused.map(|tab| (self.host.clone(), tab))
+    }
+
     fn built_workspace(&self) -> Option<&WorkspaceId> {
         let built = self.built.as_ref()?;
         matches!(built.place, TabPlace::Folder(_)).then(|| built.tab.workspace())
@@ -1133,15 +1179,16 @@ impl Form {
         }
     }
 
-    fn close(self) -> (Option<Leaving>, Option<(HostId, NewTab)>) {
+    fn close(mut self) -> (Option<Leaving>, Option<(HostId, NewTab)>) {
         if let Stage::Starting { is_left, .. } = &self.stage {
             is_left.store(true, Ordering::SeqCst);
         }
-        let unused = match self.stage {
+        let unused = match &self.stage {
             Stage::Starting { .. } | Stage::Arriving { .. } => None,
-            Stage::TerminalOpened(tab) => Some((self.host, tab)),
-            _ => self.built.map(|built| (self.host, built.tab)),
+            Stage::TerminalOpened(tab) => Some(tab.clone()),
+            _ => self.built.take().map(|built| built.tab),
         };
+        let unused = self.unused(unused);
         (self.leaving, unused)
     }
 

@@ -6,7 +6,7 @@
 
 這份文件寫的是程式現在的樣子,還沒實作的會註明由哪一張票完成:
 
-- [新版提示、新增聊天與列表管理](docs/design/prototype/updates-and-chats/README.md):#91、#173、#175、#183
+- [新版提示、新增聊天與列表管理](docs/design/prototype/updates-and-chats/README.md):#173、#175、#183
 - [輸入與對話內容](docs/design/prototype/input/README.md):#99–#111、#170、#174、#181
 - [聊天面板與 Git 變更](docs/design/prototype/chat-panel/README.md):#114–#119
 - [主機管理、核准新裝置與用量](docs/design/prototype/hosts/README.md):#122–#131
@@ -313,7 +313,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 「編輯」選單:復原、重做、剪下、拷貝、貼上、全選,作用在有鍵盤焦點的輸入框、對話或終端機;終端機只有拷貝與貼上。不能用的停用。
 - 「輔助說明」選單:使用說明(README)、回報問題(GitHub 的 issues);Windows、Linux 多一項「檢查更新」,macOS 的在 Purrdr 選單。只有 macOS 有「編輯」選單。
 - macOS 的「顯示方式」選單:側邊欄、顯示主機、排序方式、全螢幕。Windows、Linux 的「排序方式」「顯示主機」在選單鈕裡。還沒有主機時停用。
-- 「聊天」選單:搜尋、下一個、上一個、[下一個需要你的](docs/design/prototype/updates-and-chats/NextNeedsYou.png)、顯示終端機或對話、[顯示版面](#多-pane-的版面圖)、只有終端機的 Tab、釘選或取消釘選、靜音或取消靜音、標成未讀,最下面一區是[重新命名 Tab、關閉 Tab](#重新命名與關閉-tab)。Windows、Linux 在選單鈕的「聊天」裡,內容相同;「搜尋聊天」在選單鈕的第一層也有。
+- 「聊天」選單:搜尋、下一個、上一個、[下一個需要你的](docs/design/prototype/updates-and-chats/NextNeedsYou.png)、顯示終端機或對話、[顯示版面](#多-pane-的版面圖)、只有終端機的 Tab、釘選或取消釘選、靜音或取消靜音、標成未讀,最下面一區是[重新命名 Tab、關閉 Tab](#重新命名與關閉-tab)與[新增 Worktree](#新增-worktree)。Windows、Linux 在選單鈕的「聊天」裡,內容相同;「搜尋聊天」在選單鈕的第一層也有。
 - 「下一個需要你的聊天」照列表的順序(釘選的在前)往下找,到最後回到第一個;篩選主機與搜尋不影響。打開後焦點在輸入框。沒有需要你的聊天時停用。
 - 在終端機時,其餘的 Ctrl、Alt 組合鍵、Tab 與功能鍵(包括 F11)都送到主機;上表的快速鍵仍由 Purrdr 處理。
 
@@ -325,6 +325,15 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 重新命名時欄位先填目前的名稱並全選,按 Return 送出、按 Esc 取消。主機不接受時對話框留著,下面寫原因;不確定有沒有改成功時也照實寫,不自動再送。等主機回覆時不能取消。
 - 關閉前向主機讀一次最新的內容,再詢問:寫出哪個 Agent 正在工作或在等回覆、有幾個 Pane;Workspace 的最後一個 Tab 寫明 Workspace 會一併關閉,按鈕寫「關閉 Tab 與 Workspace」。確認後如果會停止的東西比說過的多,再問一次。詢問或改名的視窗開著時,不能再對別的 Tab 改名或關閉。
 - 關閉正開著的聊天後回到沒有選取聊天的畫面。沒有收到主機的回覆時說明不確定有沒有關閉,不寫原因,Purrdr 不再送一次。
+
+## 新增 Worktree
+
+原型:[新增](docs/design/prototype/updates-and-chats/NewWorktree.png)、[失敗](docs/design/prototype/updates-and-chats/NewWorktreeFailed.png)、[不是 Git 專案](docs/design/prototype/updates-and-chats/NewWorktreeNotGit.png)、[結果不明](docs/design/prototype/updates-and-chats/NewWorktreeUnknown.png)、[新增之後](docs/design/prototype/updates-and-chats/NewWorktreeChat.png)
+
+- 「新增 Worktree…」在聊天的右鍵選單與「聊天」選單,只填新分支的名稱。分支已經存在時會直接使用它,欄位下面事先寫明。
+- 打開聊天時先問主機它是不是 Git 專案。確定不是時停用,上面一行寫「「notes」不是 Git 專案」;判斷不了時照常可用,送出後才說明,只剩「好」。正在開始新聊天時選它,先詢問要不要離開。
+- 成功後進入新增聊天,Workspace 已選好新的 worktree。沒開始聊天就離開時,worktree 與它的 Workspace 留著。
+- 失敗時用等寬字寫出主機上 Git 說的原因,名稱留著可以改。沒有收到主機的回覆時說明不確定,Purrdr 不再送一次。
 
 ## 多 Pane 的版面圖
 

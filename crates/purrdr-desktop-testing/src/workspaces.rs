@@ -29,6 +29,7 @@ pub(crate) struct Built {
     modes: VecDeque<Option<&'static str>>,
     sessions: Vec<FakeSession>,
     cannot_tell_what_runs: bool,
+    not_in_git: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -192,6 +193,10 @@ impl FakeHost {
         self.records().built.cannot_tell_what_runs = it_cannot;
     }
 
+    pub fn is_not_in_git(&self, workspace: &str) {
+        self.records().built.not_in_git.push(workspace.into());
+    }
+
     pub fn refuses_to(&self, asked: &'static str, refusal: Option<Value>) {
         let refusals = &mut self.records().built.refusals;
         refusals.retain(|(kind, _)| *kind != asked);
@@ -255,6 +260,7 @@ impl FakeHost {
             kind,
             "tab.create"
                 | "workspace.create"
+                | "worktree.create"
                 | "agent.start"
                 | "tab.rename"
                 | "tab.close"
@@ -309,18 +315,30 @@ impl Records {
                 }
                 listed
             }
-            "workspace.create" => {
+            "workspace.create" => self.opens_workspace(kind, asked["cwd"].as_str()?),
+            "worktree.create" => {
+                let from = asked["workspace_id"].as_str()?;
+                if self.built.not_in_git.iter().any(|kept| kept == from) {
+                    return Some(herdr_error("not_git_worktree"));
+                }
+                let places = self.workspaces();
+                let Some((_, folder)) = places.iter().find(|(name, _)| name == from) else {
+                    return Some(herdr_error("workspace_not_found"));
+                };
+                let branch = asked["branch"].as_str()?.replace('/', "-");
+                self.opens_workspace(kind, &format!("{folder}-{branch}"))
+            }
+            "git.status" => {
                 let folder = asked["cwd"].as_str()?;
-                let name = folder.rsplit('/').next()?.to_owned();
-                self.built.count += 1;
-                let tab = format!("made-{}", self.built.count);
-                let pane = pane_of(&tab);
-                self.built.workspaces.push((name.clone(), folder.into()));
-                self.built.alone.push(name.clone());
-                self.built.tabs.push((tab, name.clone()));
-                json!({
-                    "type": "workspace.create.result", "workspace_id": name, "root_pane_id": pane,
-                })
+                let mut places = self.workspaces().into_iter();
+                let place = places.find(|(_, kept)| kept == folder);
+                let not_in_git = &self.built.not_in_git;
+                if place.is_some_and(|(name, _)| not_in_git.contains(&name)) {
+                    return Some(json!({
+                        "type": "error", "code": "not_git_repository", "message": "?",
+                    }));
+                }
+                json!({"type": "git.status.result", "branch": "main", "files": []})
             }
             "workspace.close" => {
                 let workspace = asked["workspace_id"].as_str()?;
@@ -406,6 +424,17 @@ impl Records {
         })
     }
 
+    fn opens_workspace(&mut self, asked: &str, folder: &str) -> Value {
+        let name = folder.rsplit('/').next().unwrap_or(folder).to_owned();
+        self.built.count += 1;
+        let tab = format!("made-{}", self.built.count);
+        let pane = pane_of(&tab);
+        self.built.workspaces.push((name.clone(), folder.into()));
+        self.built.alone.push(name.clone());
+        self.built.tabs.push((tab, name.clone()));
+        json!({"type": format!("{asked}.result"), "workspace_id": name, "root_pane_id": pane})
+    }
+
     fn workspaces(&self) -> Vec<(String, String)> {
         let mut workspaces = self.built.workspaces.clone();
         for chat in &self.chats {
@@ -463,6 +492,13 @@ fn pane_of(tab: &str) -> String {
 
 pub fn herdr_error(code: &str) -> Value {
     json!({"type": "error", "code": "herdr_error", "herdr_code": code, "message": "?"})
+}
+
+pub fn git_refused(why: &str) -> Value {
+    json!({
+        "type": "error", "code": "herdr_error", "herdr_code": "worktree_create_failed",
+        "message": why,
+    })
 }
 
 pub fn may_have_reached_herdr() -> Value {

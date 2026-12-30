@@ -217,6 +217,7 @@ impl NewChatView {
                 id: "new-chat-workspace",
                 name: "Workspace",
                 told: Some(words.get(match folder {
+                    _ if new_chat.is_new_worktree => Text::JustCreatedWorktree,
                     Some(_) => Text::OpensAWorkspace,
                     None => Text::OpensATab,
                 })),

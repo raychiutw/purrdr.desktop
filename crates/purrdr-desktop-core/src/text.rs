@@ -2563,6 +2563,74 @@ texts! {
         en: "herdr isn't running on the host.",
         zh_hant: "主機上的 herdr 沒有執行。",
     }
+    NewWorktreeEllipsis {
+        en: "New Worktree…",
+        zh_hant: "新增 Worktree…",
+    }
+    NewWorktree {
+        en: "New Worktree",
+        zh_hant: "新增 Worktree",
+    }
+    NotInGit {
+        en: "“{name}” Isn't a Git Project",
+        zh_hant: "「{name}」不是 Git 專案",
+    }
+    NewWorktreeTold {
+        en: "Makes a new branch from “{name}” and opens it as its own workspace, so its files aren't shared with other chats in the project.",
+        zh_hant: "從「{name}」建立新分支，並開成獨立的 Workspace。檔案不會和同一個專案的其他聊天共用。",
+    }
+    NewBranchName {
+        en: "New Branch Name",
+        zh_hant: "新分支的名稱",
+    }
+    BranchMayExist {
+        en: "If the branch already exists, it's used as is.",
+        zh_hant: "分支已經存在時，會直接使用它。",
+    }
+    CreateWorktree {
+        en: "Create",
+        zh_hant: "新增",
+    }
+    CreatingWorktree {
+        en: "Creating…",
+        zh_hant: "正在新增…",
+    }
+    WorktreeNotCreated {
+        en: "The Worktree Wasn't Created",
+        zh_hant: "沒有新增 worktree",
+    }
+    HostGaveReason {
+        en: "The host gave this reason:",
+        zh_hant: "主機回報的原因：",
+    }
+    GitRefusedWorktree {
+        en: "Git on the host refused and didn't say why. Try another branch name.",
+        zh_hant: "主機上的 Git 沒有完成，也沒有說原因。請換一個分支名稱再試。",
+    }
+    WorktreeNeedsGit {
+        en: "“{name}” isn't a Git project, so it can't have worktrees.",
+        zh_hant: "「{name}」不是 Git 專案，不能新增 worktree。",
+    }
+    BranchNotAllowed {
+        en: "This name can't be used for a branch. Use a shorter one without spaces or special characters.",
+        zh_hant: "這個名稱不能當分支名稱。請改短一點，不要有空白或特殊符號。",
+    }
+    WorktreeWorkspaceGone {
+        en: "That workspace was closed.",
+        zh_hant: "那個 Workspace 已經關閉。",
+    }
+    WorktreeMayExist {
+        en: "The Worktree May or May Not Have Been Created",
+        zh_hant: "不確定有沒有新增 worktree",
+    }
+    WorktreeMayExistTold {
+        en: "The host didn't reply, so Purrdr can't tell whether this finished. Purrdr won't send it again. First look for it in the Workspace list in New Chat.",
+        zh_hant: "沒有收到主機的回覆，不確定有沒有完成。Purrdr 不會再送一次。請先在新增聊天的 Workspace 清單看它在不在。",
+    }
+    JustCreatedWorktree {
+        en: "The worktree you just created.",
+        zh_hant: "剛新增的 worktree。",
+    }
     TabUnknown {
         en: "The host couldn't do this. Try again.",
         zh_hant: "主機沒有完成。請再試一次。",

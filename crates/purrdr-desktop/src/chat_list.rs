@@ -189,6 +189,10 @@ impl ChatList {
         let why = blocked.map(|blocked| words.get(why_tabs_stay(blocked)));
         let rename = words.asking(Text::RenameTabEllipsis, cx);
         let show_layout = words.get(Text::ShowLayout);
+        let worktree = words.asking(Text::NewWorktreeEllipsis, cx);
+        let not_in_git = state.workspace_not_in_git(&chat.key);
+        let not_in_git = not_in_git.filter(|_| blocked.is_none());
+        let not_in_git = not_in_git.map(|name| words.about(Text::NotInGit, name));
         let close = words.asking(Text::CloseTabEllipsis, cx);
         let hover = theme::color(Token::PressedWash, cx);
         let shown = shown
@@ -207,6 +211,7 @@ impl ChatList {
         let menu = move |_: &mut Window, _: &mut App| {
             let (pinned, muted, unread) = (turned.clone(), turned.clone(), turned.clone());
             let (renamed, closed, laid_out) = (turned.clone(), turned.clone(), turned.clone());
+            let branched = turned.clone();
             let menu = Menu::new()
                 .choice(Choice::new(pin).on_choose(move |_, cx| {
                     app::apply_later(Action::TogglePin(pinned.clone()), cx);
@@ -226,16 +231,28 @@ impl ChatList {
                 Some(why) => menu.heading(why),
                 None => menu,
             };
+            let menu = menu
+                .choice(
+                    Choice::new(rename.clone())
+                        .disabled(blocked.is_some())
+                        .on_choose(move |_, cx| {
+                            app::apply_later(Action::RenameTab(renamed.clone()), cx);
+                        }),
+                )
+                .choice(Choice::new(show_layout).on_choose(move |_, cx| {
+                    app::apply_later(Action::ShowLayout(laid_out.clone()), cx);
+                }));
+            let menu = match &not_in_git {
+                Some(why) => menu.heading(why.clone()),
+                None => menu,
+            };
             menu.choice(
-                Choice::new(rename.clone())
-                    .disabled(blocked.is_some())
+                Choice::new(worktree.clone())
+                    .disabled(blocked.is_some() || not_in_git.is_some())
                     .on_choose(move |_, cx| {
-                        app::apply_later(Action::RenameTab(renamed.clone()), cx);
+                        app::apply_later(Action::NewWorktree(branched.clone()), cx);
                     }),
             )
-            .choice(Choice::new(show_layout).on_choose(move |_, cx| {
-                app::apply_later(Action::ShowLayout(laid_out.clone()), cx);
-            }))
             .separator()
             .choice(
                 Choice::new(close.clone())

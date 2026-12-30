@@ -25,6 +25,7 @@ const NO_CHATS: Chats = Chats {
     in_terminal: None,
     tabs_blocked: None,
     can_show_layout: false,
+    can_branch: false,
 };
 
 const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
@@ -37,6 +38,7 @@ const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
     in_terminal: Some(true),
     tabs_blocked: None,
     can_show_layout: true,
+    can_branch: true,
 };
 
 const USUAL: View = View {
@@ -48,6 +50,7 @@ fn now(system: System, chats: Chats) -> Now {
     Now {
         system,
         chats,
+        not_in_git: None,
         arrangement: Arrangement::default(),
         view: USUAL,
         is_checking_version: false,
@@ -344,6 +347,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
         "Mute Chat",
         "Mark as Unread",
         "Rename Tab…",
+        "New Worktree…",
         "Close Tab…",
     ];
     assert_eq!(
@@ -373,6 +377,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Unmute Chat",
             "Mark as Unread",
             "Rename Tab…",
+            "New Worktree…",
             "Close Tab…",
             "Minimize",
             "Zoom",
@@ -395,6 +400,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Unmute Chat",
             "Mark as Unread",
             "Rename Tab…",
+            "New Worktree…",
             "Close Tab…",
             "Minimize",
             "Zoom",
@@ -456,6 +462,7 @@ fn the_window_menu_knows_what_can_be_done() {
             "  Mark as Unread = purrdr::MarkUnread off",
             "  -",
             "  Rename Tab… = purrdr::RenameTab off",
+            "  New Worktree… = purrdr::NewWorktree off",
             "  Close Tab… = purrdr::CloseTab off",
             "Sort By > off",
             "Show Host > off",
@@ -473,7 +480,7 @@ fn the_window_menu_knows_what_can_be_done() {
         ]
     );
     assert_eq!(
-        shown(PINNED_AND_MUTED_IN_TERMINAL)[4..19],
+        shown(PINNED_AND_MUTED_IN_TERMINAL)[4..20],
         [
             "Chat >",
             "  Search Chats = purrdr::SearchChats",
@@ -490,19 +497,22 @@ fn the_window_menu_knows_what_can_be_done() {
             "  Mark as Unread = purrdr::MarkUnread",
             "  -",
             "  Rename Tab… = purrdr::RenameTab",
+            "  New Worktree… = purrdr::NewWorktree",
             "  Close Tab… = purrdr::CloseTab",
         ]
     );
     let only_watching = Chats {
         tabs_blocked: Some(Blocked::ReadOnly),
+        can_branch: false,
         ..PINNED_AND_MUTED_IN_TERMINAL
     };
     assert_eq!(
-        shown(only_watching)[17..21],
+        shown(only_watching)[17..22],
         [
             "  -",
             "  This Computer Can Only Watch off",
             "  Rename Tab… = purrdr::RenameTab off",
+            "  New Worktree… = purrdr::NewWorktree off",
             "  Close Tab… = purrdr::CloseTab off",
         ]
     );
@@ -651,6 +661,7 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "Mark as Unread = purrdr::MarkUnread",
             "-",
             "Rename Tab… = purrdr::RenameTab",
+            "New Worktree… = purrdr::NewWorktree",
             "Close Tab… = purrdr::CloseTab",
             "# Window",
             "Minimize = purrdr::Minimize",
@@ -731,6 +742,7 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
         "Mute Chat",
         "Mark as Unread",
         "Rename Tab…",
+        "New Worktree…",
         "Close Tab…",
     ];
     assert_eq!(works(&mut screen), names(&[&always, &with_a_chat]));
@@ -750,6 +762,7 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
         "Unmute Chat",
         "Mark as Unread",
         "Rename Tab…",
+        "New Worktree…",
         "Close Tab…",
     ];
     assert_eq!(works(&mut screen), names(&[&always, &in_the_terminal]));

@@ -52,6 +52,7 @@ mod typed;
 mod unread;
 mod watch;
 mod window;
+mod worktrees;
 
 pub use purrdr_relay_client::{
     AgentKind, LaunchEffort, LaunchModel, PaneId, PermissionMode, TerminalSize, WorkspaceId,
@@ -116,3 +117,4 @@ pub use text::Text;
 pub use this_computer::ThisComputer;
 pub use typed::Typed;
 pub use window::{Area, Columns, Display, Panes, WindowPlacement};
+pub use worktrees::{NewWorktree, WorktreeAct, WorktreeStage, WorktreeTrouble};

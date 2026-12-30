@@ -56,6 +56,7 @@ mod theme;
 mod this_computer;
 mod tray;
 mod tray_note;
+mod worktree_view;
 
 pub use app::{
     Opening, composer_input, has_tray, listen_for_opening, reopen, request_input, start_as,

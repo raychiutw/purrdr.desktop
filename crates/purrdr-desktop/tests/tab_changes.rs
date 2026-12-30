@@ -235,6 +235,7 @@ fn a_computer_that_only_watches_says_why_tabs_stay(cx: &mut TestAppContext) {
                 is_checked: false,
                 is_disabled: false,
             },
+            off("New Worktree…"),
             MenuLine::Separator,
             off("Close Tab…"),
         ]

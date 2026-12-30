@@ -20,6 +20,7 @@ use crate::services::{Clock, Event, Reporter};
 use crate::tab_changes::{TabChanged, ToChangeTab};
 use crate::terminal_session::Attachment;
 use crate::watch::ToWatch;
+use crate::worktrees::{ProjectSeen, ToCreateWorktree, ToLookAtProject, WorktreeCreated};
 use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services};
 
 const LONGEST_CHECK: Duration = Duration::from_secs(30);
@@ -63,6 +64,8 @@ pub(crate) enum Errand {
     StartChat(HostId, Box<ToStart>),
     Discard(HostId, NewTab),
     ChangeTab(ToChangeTab),
+    CreateWorktree(ToCreateWorktree),
+    LookAtProject(ToLookAtProject),
 }
 
 pub(crate) enum Done {
@@ -77,6 +80,8 @@ pub(crate) enum Done {
     ChatStarted(HostId, Box<Started>),
     NotDiscarded(HostId, NewTab),
     TabChanged(TabChanged),
+    WorktreeCreated(WorktreeCreated),
+    ProjectSeen(ProjectSeen),
     Discarded,
 }
 
@@ -202,7 +207,7 @@ impl HostErrand {
 impl Errand {
     fn leaves_something(&self) -> bool {
         match self {
-            Self::StartChat(..) | Self::Discard(..) => true,
+            Self::StartChat(..) | Self::Discard(..) | Self::CreateWorktree(_) => true,
             Self::ChangeTab(change) => change.leaves_something(),
             _ => false,
         }
@@ -221,6 +226,8 @@ impl Errand {
             Self::Answer(answer) => Done::Answered(answer.send(&connection).await),
             Self::LookForNewChat(look) => Done::LookedForNewChat(look.run(&connection).await),
             Self::ChangeTab(change) => Done::TabChanged(change.run(&connection).await),
+            Self::CreateWorktree(create) => Done::WorktreeCreated(create.run(&connection).await),
+            Self::LookAtProject(look) => Done::ProjectSeen(look.run(&connection).await),
             Self::ListFolders(list) => Done::FoldersListed(list.run(&connection).await),
             Self::ReadChoices(read) => Done::ChoicesRead(read.run(&connection).await),
             Self::ReadSessions(read) => Done::SessionsRead(read.run(&connection).await),

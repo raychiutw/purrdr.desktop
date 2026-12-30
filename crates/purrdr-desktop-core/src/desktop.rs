@@ -33,15 +33,16 @@ use crate::ssh::destination_in;
 use crate::tab_changes::{TabChanges, ToChangeTab};
 use crate::terminal::{Seat, Target, TerminalPlace};
 use crate::unread::Unread;
+use crate::worktrees::Worktrees;
 use crate::{
     AddingHost, AppearanceChoice, Blocked, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal,
     CheckFailure, Columns, Composer, ConversationPhase, FolderName, Host, HostId, HostStatus,
     Language, LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat, NewChatAct,
-    NewVersion, Notification, NotificationKind, NotificationPermission, NotificationTag,
-    OutgoingId, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey, RequestNotice,
-    RowId, Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TabLayout,
-    TerminalSize, TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates,
-    VersionCheck, WindowPlacement,
+    NewVersion, NewWorktree, Notification, NotificationKind, NotificationPermission,
+    NotificationTag, OutgoingId, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey,
+    RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange,
+    TabLayout, TerminalSize, TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update,
+    Updates, VersionCheck, WindowPlacement, WorktreeAct,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -114,6 +115,8 @@ pub enum Action {
     RenameTab(ChatKey),
     CloseTab(ChatKey),
     OnTab(TabAct),
+    NewWorktree(ChatKey),
+    OnWorktree(WorktreeAct),
     OpenChat(ChatKey),
     OpenSelectedChat,
     MoveSelection(Step),
@@ -185,13 +188,15 @@ pub struct State {
     new_chat: Option<NewChat>,
     tab_terminal: Option<TabTerminal>,
     tab_change: Option<TabChange>,
+    new_worktree: Option<NewWorktree>,
+    tabs_not_in_git: Vec<(ChatKey, String)>,
+    terminal_tab: Option<ChatKey>,
     mode_not_applied: Option<PermissionMode>,
     layout: Option<TabLayout>,
     terminal_tabs: Vec<TerminalTab>,
     chats: Vec<Chat>,
     beside: Vec<Chat>,
     listed_as: Option<ChatKey>,
-    terminal_tab: Option<ChatKey>,
     search: Typed,
     pinned: Vec<ChatKey>,
     muted: Vec<ChatKey>,
@@ -379,11 +384,28 @@ impl State {
     }
 
     pub fn tabs_blocked(&self, chat: &ChatKey) -> Option<Blocked> {
-        if self.chat(chat).is_none() {
+        if self.chat(chat).is_none() && self.terminal_tab.as_ref() != Some(chat) {
             return Some(Blocked::ChatClosed);
         }
         let mut hosts = self.hosts.iter();
         hosts.find(|host| host.id == *chat.host())?.tabs_blocked
+    }
+
+    pub fn new_worktree(&self) -> Option<&NewWorktree> {
+        self.new_worktree.as_ref()
+    }
+
+    pub fn tab_in_front(&self) -> Option<&ChatKey> {
+        match self.content() {
+            Content::Terminal(_) => self.terminal_tab.as_ref(),
+            _ => self.selected_chat().map(|chat| &chat.key),
+        }
+    }
+
+    pub fn workspace_not_in_git(&self, tab: &ChatKey) -> Option<&str> {
+        let mut known = self.tabs_not_in_git.iter();
+        let (_, workspace) = known.find(|(kept, _)| kept.is_same_tab(tab))?;
+        Some(workspace)
     }
 
     pub fn new_chat(&self) -> Option<&NewChat> {
@@ -543,6 +565,7 @@ pub struct Desktop {
     hosts: Hosts,
     terminal: ChatTerminal,
     tab_changes: TabChanges,
+    worktrees: Worktrees,
     layout: Option<ChatKey>,
     requests: Requests,
     notifications: Notifications,
@@ -605,13 +628,15 @@ impl Desktop {
             new_chat: None,
             tab_terminal: None,
             tab_change: None,
+            new_worktree: None,
+            tabs_not_in_git: Vec::new(),
+            terminal_tab: None,
             mode_not_applied: None,
             layout: None,
             terminal_tabs: Vec::new(),
             chats: Vec::new(),
             beside: Vec::new(),
             listed_as: None,
-            terminal_tab: None,
             search: Typed::default(),
             pinned: settings.pinned_chats,
             muted: settings.muted_chats,
@@ -664,6 +689,7 @@ impl Desktop {
             hosts,
             terminal: ChatTerminal::default(),
             tab_changes: TabChanges::default(),
+            worktrees: Worktrees::default(),
             layout: None,
             requests: Requests::default(),
             notifications: Notifications::default(),
@@ -930,6 +956,21 @@ impl Desktop {
                     self.change_tab(close);
                 }
             },
+            Action::NewWorktree(tab) => {
+                let waits = self.new_chats.is_starting() && self.stays_with_new_chat(&tab);
+                if !waits
+                    && self.state.tabs_blocked(&tab).is_none()
+                    && self.state.workspace_not_in_git(&tab).is_none()
+                    && let Some((workspace, _)) = self.hosts.tab(&tab)
+                {
+                    self.worktrees.open(tab.host().clone(), workspace);
+                }
+            }
+            Action::OnWorktree(act) => match act {
+                WorktreeAct::Write(branch) => self.worktrees.write(branch),
+                WorktreeAct::Dismiss => self.worktrees.dismiss(),
+                WorktreeAct::Create => self.create_worktree(),
+            },
             Action::OpenChat(chat) => {
                 if !self.hosts.is_closed(&chat) {
                     self.open_chat(chat);
@@ -1044,6 +1085,7 @@ impl Desktop {
         self.keep_new_chat();
         self.keep_tab_changes();
         self.keep_layout();
+        self.keep_worktrees();
         self.keep_terminal();
         self.keep_requests();
         self.show_composer();
@@ -1099,6 +1141,13 @@ impl Desktop {
             Done::ChatStarted(host, started) => self.new_chats.started(&host, *started),
             Done::NotDiscarded(host, tab) => self.new_chats.close_later(host, tab),
             Done::Discarded => {}
+            Done::ProjectSeen(seen) => self.worktrees.seen(seen),
+            Done::WorktreeCreated(created) => {
+                if let Some((host, tab)) = self.worktrees.created(created) {
+                    self.new_chats.open_in(host, tab);
+                    self.show_new_chat();
+                }
+            }
             Done::TabChanged(changed) => {
                 if let Some(closed) = self.tab_changes.changed(changed) {
                     self.leave_closed(&closed);
@@ -1180,6 +1229,33 @@ impl Desktop {
         }
     }
 
+    fn create_worktree(&mut self) {
+        let Some((host, create)) = self.worktrees.create() else {
+            return;
+        };
+        match self.hosts.may_change(&host) {
+            Ok(connection) => {
+                let errand = Errand::CreateWorktree(create);
+                self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+            Err(blocked) => self.worktrees.cannot_reach(blocked),
+        }
+    }
+
+    fn keep_worktrees(&mut self) {
+        self.worktrees.forget(&self.hosts);
+        let tab = self.state.tab_in_front();
+        if let Some(look) = self.worktrees.wants_a_look(tab, &self.hosts)
+            && let Some(host) = tab.map(|tab| tab.host().clone())
+            && let Ok(connection) = self.hosts.may_ask(&host)
+        {
+            let errand = Errand::LookAtProject(look);
+            self.runner.start(self.hosts.run(&host, connection, errand));
+        }
+        self.state.new_worktree = self.worktrees.shown().cloned();
+        self.state.tabs_not_in_git = self.worktrees.tabs_not_in_git(&self.hosts);
+    }
+
     fn keep_tab_changes(&mut self) {
         self.tab_changes.forget(&self.hosts);
         if let Some(closed) = self.tab_changes.has_closed(&self.hosts) {
@@ -1214,10 +1290,14 @@ impl Desktop {
         let Some(host) = host.or(hosts.next().map(|host| &host.id)).cloned() else {
             return;
         };
+        self.new_chats.open(host, selected);
+        self.show_new_chat();
+    }
+
+    fn show_new_chat(&mut self) {
         if self.state.asks_about_notifications() {
             self.answered_about_notifications();
         }
-        self.new_chats.open(host, selected);
         self.state.guide_behind = true;
         self.state.sidebar_in_front = false;
     }
@@ -1620,6 +1700,7 @@ impl Desktop {
         }
         self.requests.give_up(&host);
         self.tab_changes.give_up(&host);
+        self.worktrees.give_up(&host);
         self.show_chats();
     }
 
