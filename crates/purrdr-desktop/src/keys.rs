@@ -17,6 +17,7 @@ use crate::terminal_view::CONTEXT as TERMINAL;
 actions!(
     purrdr,
     [
+        CancelComment,
         ChatDown,
         ChatUp,
         CopyText,
@@ -55,6 +56,7 @@ actions!(
 );
 
 const COMPOSER: &str = "Composer > Input";
+const COMMENT_FIELD: &str = "ReviewComment > Input";
 const FIRST_MESSAGE: &str = "NewChat > Input";
 const INPUT_METHOD_KEYS: [&str; 16] = [
     "enter",
@@ -119,6 +121,12 @@ pub fn key_bindings(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("down", LineDown, Some(DIFF)),
             KeyBinding::new("escape", LeavePage, Some(DIFF)),
             KeyBinding::new("escape", LeavePage, Some(PAGE)),
+            KeyBinding::new("escape", CancelComment, Some(COMMENT_FIELD)),
+            KeyBinding::new(
+                "escape",
+                KeepComposing,
+                Some("(ReviewComment && composing) > Input"),
+            ),
             KeyBinding::new("tab", NoAction, Some(TERMINAL)),
             KeyBinding::new("shift-tab", NoAction, Some(TERMINAL)),
             KeyBinding::new("shift-f10", NoAction, Some(TERMINAL)),

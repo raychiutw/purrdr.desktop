@@ -13,11 +13,12 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, ChangeKind, ChangedFile, Desktop, Diff, DiffRow, LineKind, OpenDiff, ShownLine, State,
-    Step, Text, Token, one_line, told_moment,
+    Action, ChangeKind, ChangedFile, Desktop, Diff, DiffRow, EditingComment, LineKind, OpenDiff,
+    Review, ReviewAct, ShownLine, State, Step, Text, Token, one_line, told_moment,
 };
 
 use crate::changes_view::{read_again, told, told_of};
+use crate::comment_view::{CommentEditor, act, being_written, kept};
 use crate::controls::tool_group;
 use crate::keys::{LeavePage, LineDown, LineUp, PageDown, PageUp};
 use crate::parts::{Words, explained, heading, note, title_bar_button};
@@ -32,25 +33,35 @@ pub struct DiffView {
     list: ListState,
     shown: Option<OpenDiff>,
     line: Option<usize>,
+    editor: Entity<CommentEditor>,
+    review: Review,
 }
 
 impl DiffView {
     pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe(&desktop, |this, _, cx| {
             this.follow(cx);
+            this.follow_review(cx);
             cx.notify();
         })
         .detach();
         let focus = cx.focus_handle().tab_stop(true);
         cx.on_focus(&focus, window, |_, _, cx| cx.notify()).detach();
         cx.on_blur(&focus, window, |_, _, cx| cx.notify()).detach();
+        let editor = cx.new(|cx| CommentEditor::new(desktop.clone(), focus.clone(), window, cx));
         Self {
             desktop,
             focus,
             list: ListState::new(0, ListAlignment::Top, layout::DRAWN_AHEAD),
             shown: None,
             line: None,
+            editor,
+            review: Review::default(),
         }
+    }
+
+    pub fn editor(&self) -> Entity<CommentEditor> {
+        self.editor.clone()
     }
 
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
@@ -88,6 +99,76 @@ impl DiffView {
         }
     }
 
+    fn follow_review(&mut self, cx: &mut Context<Self>) {
+        let now = self.desktop.read(cx).state().review().clone();
+        let was = std::mem::replace(&mut self.review, now);
+        if was == self.review {
+            return;
+        }
+        let places = |review: &Review| {
+            let kept = review.here.iter().filter_map(|(_, row)| *row);
+            let written = review.editing.as_ref().and_then(|editing| editing.at);
+            kept.chain(written).collect::<Vec<_>>()
+        };
+        for row in places(&was).into_iter().chain(places(&self.review)) {
+            if row < self.list.item_count() {
+                self.list.remeasure_items(row..row + 1);
+            }
+        }
+        let place = |review: &Review| {
+            let editing = review.editing.as_ref()?;
+            editing.at.map(|at| (at, editing.id))
+        };
+        if let Some((at, _)) = place(&self.review).filter(|now| place(&was) != Some(*now)) {
+            self.line = Some(at);
+            self.list.scroll_to_reveal_item(at);
+        }
+    }
+
+    pub fn comment_here(&mut self, cx: &mut Context<Self>) {
+        let is_line = |row: &DiffRow| matches!(row, DiffRow::Line(_));
+        let first = || self.rows().iter().position(is_line);
+        if let Some(line) = self.line.or_else(first) {
+            act(ReviewAct::StartAt(line), cx);
+        }
+    }
+
+    fn written_at(&self, row: Option<usize>) -> Option<&EditingComment> {
+        let editing = self.review.editing.as_ref()?;
+        let path = &self.shown.as_ref()?.file.path;
+        let is_here = editing.path == *path && editing.at == row && !self.review.is_listed;
+        is_here.then_some(editing)
+    }
+
+    fn comments_at(&self, row: Option<usize>, words: &Words, cx: &App) -> Vec<Div> {
+        let editing = self.review.editing.as_ref();
+        let edited = editing.filter(|_| !self.review.is_listed);
+        let edited = edited.and_then(|editing| editing.id);
+        let here = self.review.here.iter();
+        let here = here.filter(|(id, at)| *at == row && Some(*id) != edited);
+        let comments = here.filter_map(|(id, _)| {
+            let mut comments = self.review.comments.iter();
+            comments.find(|comment| comment.id == *id)
+        });
+        let shown = comments.map(|comment| kept(comment, self.review.may_write(), words, cx));
+        let written = self.written_at(row);
+        let written = written.map(|editing| being_written(editing, &self.editor, words, cx));
+        shown.chain(written).collect()
+    }
+
+    fn astray(&self, words: &Words, cx: &App) -> Option<impl IntoElement + use<>> {
+        let comments = self.comments_at(None, words, cx);
+        (!comments.is_empty()).then(|| {
+            v_flex()
+                .id("comments-astray")
+                .flex_none()
+                .w_full()
+                .max_h(layout::COMMENTS_ASTRAY_HEIGHT)
+                .overflow_y_scroll()
+                .children(comments.into_iter().map(Styled::flex_none))
+        })
+    }
+
     fn step(&mut self, step: Step, cx: &mut Context<Self>) {
         let rows = self.rows();
         let is_line = |index: &usize| matches!(rows[*index], DiffRow::Line(_));
@@ -116,7 +197,17 @@ impl DiffView {
             && window.last_input_was_keyboard();
         match self.rows().get(index) {
             Some(DiffRow::Section { before, after }) => section(*before, *after, cx),
-            Some(DiffRow::Line(line)) => self::line(line, index, is_pointed, &words, cx),
+            Some(DiffRow::Line(line)) => {
+                let add = self
+                    .review
+                    .may_write()
+                    .then(|| add_comment(index, is_pointed, &words, cx));
+                v_flex()
+                    .w_full()
+                    .child(self::line(line, index, is_pointed, add, &words, cx))
+                    .children(self.comments_at(Some(index), &words, cx))
+                    .into_any_element()
+            }
             None => div().into_any_element(),
         }
     }
@@ -253,6 +344,7 @@ impl Render for DiffView {
                     .border_color(cx.theme().border),
             )
             .children(self.changed_since(&words, cx))
+            .children(self.astray(&words, cx))
             .children(self.content(&words, cx))
     }
 }
@@ -289,7 +381,41 @@ fn marked(row: Div, kind: LineKind) -> Div {
     })
 }
 
-fn line(shown: &ShownLine, index: usize, is_pointed: bool, words: &Words, cx: &App) -> AnyElement {
+fn add_comment(index: usize, is_pointed: bool, words: &Words, cx: &App) -> AnyElement {
+    div()
+        .id(("comment-on", index))
+        .role(Role::Button)
+        .aria_label(words.get(Text::CommentOnThisLine))
+        .test_support()
+        .absolute()
+        .left(layout::TAG_GAP)
+        .top_0()
+        .size(layout::DIFF_LINE)
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(layout::TAG_RADIUS)
+        .bg(cx.theme().primary)
+        .text_color(cx.theme().primary_foreground)
+        .cursor_pointer()
+        .when(!is_pointed, |button| {
+            button
+                .opacity(0.)
+                .group_hover("diff-line", |button| button.opacity(1.))
+        })
+        .child(Icon::new(IconName::Plus).xsmall())
+        .on_click(move |_, _, cx| act(ReviewAct::StartAt(index), cx))
+        .into_any_element()
+}
+
+fn line(
+    shown: &ShownLine,
+    index: usize,
+    is_pointed: bool,
+    add: Option<AnyElement>,
+    words: &Words,
+    cx: &App,
+) -> AnyElement {
     let (sign, kind) = match shown.kind {
         LineKind::Same => ("", Text::LineUnchanged),
         LineKind::Added => ("+", Text::LineAdded),
@@ -335,9 +461,11 @@ fn line(shown: &ShownLine, index: usize, is_pointed: bool, words: &Words, cx: &A
         .aria_label(label)
         .aria_selected(is_pointed)
         .test_support()
+        .group("diff-line")
         .relative()
         .w_full()
         .child(marked(body, shown.kind))
+        .children(add)
         .when(is_pointed, |row| {
             let ring = div().absolute().inset_0().border_2();
             row.child(ring.border_color(theme::color(Token::AccentText, cx)))

@@ -841,6 +841,16 @@ fn in_conversation(
     });
 }
 
+pub fn comment_on_line(cx: &mut App) {
+    in_main(cx, |_, cx| {
+        let main = cx.global::<Shell>().view.as_ref();
+        if let Some(main) = main.and_then(WeakEntity::upgrade) {
+            let diff = main.read(cx).diff();
+            diff.update(cx, |diff, cx| diff.comment_here(cx));
+        }
+    });
+}
+
 fn conversation_in_view(window: &Window, cx: &App) -> Option<Entity<ConversationView>> {
     let main = cx.global::<Shell>().view.as_ref()?.upgrade()?;
     main.read(cx).conversation_in_view(window, cx)

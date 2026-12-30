@@ -461,7 +461,7 @@ impl State {
         self.chat_behind().filter(|_| self.new_chat.is_none())
     }
 
-    fn chat_behind(&self) -> Option<&Chat> {
+    pub fn chat_behind(&self) -> Option<&Chat> {
         self.chat_of(&self.main)
     }
 

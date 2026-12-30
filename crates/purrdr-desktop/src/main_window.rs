@@ -35,6 +35,7 @@ use crate::page_view::{self, PageView};
 use crate::parts::{
     Words, chat_place, labelled, over_the_top, reloading, takes_long, title_bar, title_bar_button,
 };
+use crate::review_view::ReviewView;
 use crate::system::{habits, running};
 use crate::tab_change_view::TabChangeView;
 use crate::terminal_view::TerminalView;
@@ -83,6 +84,7 @@ pub struct MainWindow {
     guides: bool,
     asks: bool,
     _tab_change: Entity<TabChangeView>,
+    _review: Entity<ReviewView>,
     _new_device: Entity<NewDeviceView>,
     _worktree: Entity<WorktreeView>,
     terminal: Entity<TerminalView>,
@@ -128,6 +130,8 @@ impl MainWindow {
         let panel_columns = cx.new(|_| ResizableState::default());
         let panel = cx.new(|cx| ChatPanelView::new(desktop.clone(), window, cx));
         let diff = cx.new(|cx| DiffView::new(desktop.clone(), window, cx));
+        let editor = diff.read(cx).editor();
+        let review = cx.new(|cx| ReviewView::new(desktop.clone(), editor, window, cx));
         let page = cx.new(|cx| PageView::new(desktop.clone(), Viewer::Main, window, cx));
         let chats = cx.new(|cx| ChatList::new(desktop.clone(), window, cx));
         chats.update(cx, |chats, cx| chats.focus(window, cx));
@@ -212,6 +216,7 @@ impl MainWindow {
             guides,
             asks,
             _tab_change: tab_change,
+            _review: review,
             _new_device: new_device,
             _worktree: worktree,
             terminal,
@@ -234,6 +239,10 @@ impl MainWindow {
             && Front::of(state) == Front::Chat
             && state.panes(columns).content;
         in_view.then(|| self.conversation.clone())
+    }
+
+    pub fn diff(&self) -> Entity<DiffView> {
+        self.diff.clone()
     }
 
     pub fn conversation(&self) -> Entity<ConversationView> {

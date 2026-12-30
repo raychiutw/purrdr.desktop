@@ -95,6 +95,7 @@ impl ChangesView {
             let look = RowLook {
                 is_open: opened == Some(&file.path),
                 is_pointed: pointed == Some(file) && window.last_input_was_keyboard(),
+                comments: state.review().count_in(&file.path),
             };
             row(file, look, self.place, words, cx)
         });
@@ -266,6 +267,7 @@ fn empty() -> Div {
 struct RowLook {
     is_open: bool,
     is_pointed: bool,
+    comments: usize,
 }
 
 fn row(
@@ -284,7 +286,17 @@ fn row(
     let name = SharedString::from(one_line(file.name()));
     let told = kind_and_folder(file, words);
     let lines = file.lines.map(short_count);
-    let label = [Some(name.to_string()), Some(told.clone()), lines.clone()];
+    let comments = match look.comments {
+        0 => None,
+        1 => Some(words.get(Text::OneComment).to_owned()),
+        count => Some(words.counted(Text::CommentCount, count)),
+    };
+    let label = [
+        Some(name.to_string()),
+        Some(told.clone()),
+        lines.clone(),
+        comments.clone(),
+    ];
     let label = label.into_iter().flatten().collect::<Vec<_>>().join(", ");
     let path = file.path.clone();
     let letter = div()
@@ -337,6 +349,15 @@ fn row(
                         .child(told),
                 ),
         )
+        .children(comments.map(|_| {
+            h_flex()
+                .flex_none()
+                .gap(layout::TIGHT_GAP)
+                .text_size(layout::SMALL_TEXT)
+                .text_color(quiet)
+                .child(Icon::new(MoreIcons::MessageSquare).size(layout::TROUBLE_MARK))
+                .child(look.comments.to_string())
+        }))
         .children(lines.map(|lines| {
             div()
                 .flex_none()

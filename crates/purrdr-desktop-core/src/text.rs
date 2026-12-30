@@ -383,6 +383,142 @@ texts! {
         en: "Reload Changes",
         zh_hant: "重新整理變更",
     }
+    Comment {
+        en: "Comment",
+        zh_hant: "評論",
+    }
+    Comments {
+        en: "Comments",
+        zh_hant: "評論",
+    }
+    CommentOnLineAsk {
+        en: "Comment on Line…",
+        zh_hant: "在這一行寫評論…",
+    }
+    CommentOnThisLine {
+        en: "Comment on This Line",
+        zh_hant: "在這一行寫評論",
+    }
+    YourCommentOn {
+        en: "Your Comment · Line {count}",
+        zh_hant: "你的評論 · 第 {count} 行",
+    }
+    EditComment {
+        en: "Edit Comment",
+        zh_hant: "編輯評論",
+    }
+    DeleteComment {
+        en: "Delete Comment",
+        zh_hant: "刪除評論",
+    }
+    OneComment {
+        en: "1 comment",
+        zh_hant: "1 則評論",
+    }
+    CommentCount {
+        en: "{count} comments",
+        zh_hant: "{count} 則評論",
+    }
+    CommentsInFiles {
+        en: "{comments} in {files}",
+        zh_hant: "{comments}，共 {files}",
+    }
+    SendCommentsAsk {
+        en: "Send Comments…",
+        zh_hant: "送出評論…",
+    }
+    SendOneComment {
+        en: "Send 1 Comment",
+        zh_hant: "送出 1 則評論",
+    }
+    SendSomeComments {
+        en: "Send {count} Comments",
+        zh_hant: "送出 {count} 則評論",
+    }
+    CommentsGoTo {
+        en: "They go to {agent} in “{name}” as one message.",
+        zh_hant: "會合成一則訊息，傳給「{name}」的 {agent}。",
+    }
+    SendAsIs {
+        en: "Send Anyway",
+        zh_hant: "照樣送出",
+    }
+    CheckingLines {
+        en: "Checking the diff…",
+        zh_hant: "正在確認差異…",
+    }
+    SendingComments {
+        en: "Sending the comments…",
+        zh_hant: "正在送出評論…",
+    }
+    OneCommentedLineChanged {
+        en: "The Code for 1 Comment Has Changed",
+        zh_hant: "有 1 則評論的程式碼變了",
+    }
+    SomeCommentedLinesChanged {
+        en: "The Code for {count} Comments Has Changed",
+        zh_hant: "有 {count} 則評論的程式碼變了",
+    }
+    CommentedLinesChangedTold {
+        en: "The agent changed the file again, so nothing was sent. Edit or delete that comment, or send it anyway.",
+        zh_hant: "Agent 又改過檔案，還沒有送出。你可以修改或刪除那一則，或照樣送出。",
+    }
+    OneCommentNotChecked {
+        en: "Couldn’t Check the Code for 1 Comment",
+        zh_hant: "有 1 則評論的程式碼確認不了",
+    }
+    SomeCommentsNotChecked {
+        en: "Couldn’t Check the Code for {count} Comments",
+        zh_hant: "有 {count} 則評論的程式碼確認不了",
+    }
+    CommentsNotCheckedTold {
+        en: "Nothing was sent. Try again, delete that comment, or send it anyway.",
+        zh_hant: "還沒有送出。你可以再試一次、刪除那一則，或照樣送出。",
+    }
+    LineHasChanged {
+        en: "This Line Has Changed",
+        zh_hant: "這一行已經變了",
+    }
+    LineIsNow {
+        en: "Now: {name}",
+        zh_hant: "現在是：{name}",
+    }
+    CommentFileGone {
+        en: "This File Is No Longer in the Changes",
+        zh_hant: "這個檔案已經不在變更裡",
+    }
+    CommentFileGoneTold {
+        en: "It may have been deleted, renamed or committed.",
+        zh_hant: "可能已經刪除、改名或提交。",
+    }
+    LineNotChecked {
+        en: "Couldn’t Check This Line",
+        zh_hant: "無法確認這一行",
+    }
+    LineNotCheckedTold {
+        en: "The current diff of this file couldn’t be read.",
+        zh_hant: "讀不到這個檔案現在的差異。",
+    }
+    CommentsMayNotHaveArrived {
+        en: "The Comments May Not Have Arrived",
+        zh_hant: "評論可能沒有送達",
+    }
+    CommentsMayNotHaveArrivedTold {
+        en: "Check the chat before you decide. Your comments are still here.",
+        zh_hant: "請先看對話，再決定要不要重送。評論還留著。",
+    }
+    WatchingCannotComment {
+        en: "This computer can only watch {name}. It can’t comment or stop work.",
+        zh_hant: "這台電腦在 {name} 只能看，不能寫評論或停止工作。",
+    }
+    ReconnectToSendComments {
+        en: "You can send your comments after it reconnects.",
+        zh_hant: "重新連線後就能送出評論。",
+    }
+    CommentsForAnotherConversation {
+        en: "This chat has moved on to another conversation, so these comments can’t be sent.",
+        zh_hant: "這個聊天已經換成別的對話，這些評論不能送出。",
+    }
     NextFile {
         en: "Next File",
         zh_hant: "下一個檔案",

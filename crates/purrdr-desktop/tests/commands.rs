@@ -32,6 +32,8 @@ const NO_CHATS: Chats = Chats {
     can_reload_changes: false,
     can_step_file: (false, false),
     can_step_change: false,
+    can_comment: false,
+    has_comments: false,
 };
 
 const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
@@ -51,6 +53,8 @@ const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
     can_reload_changes: false,
     can_step_file: (false, false),
     can_step_change: false,
+    can_comment: false,
+    has_comments: false,
 };
 
 const USUAL: View = View {
@@ -176,6 +180,8 @@ const SHARED_KEYS: &[&str] = &[
     "escape: LeaveLayout in LayoutPage",
     "escape: HidePanel in ChatPanelOver",
     "escape: LeavePage in Diff",
+    "escape: CancelComment in ReviewComment > Input",
+    "escape: KeepComposing in ReviewComment && composing > Input",
     "escape: KeepComposing in Composer && composing > Input",
     "home: KeepComposing in Composer && composing > Input",
     "left: LeaveFolder in Folders",
@@ -550,6 +556,9 @@ fn the_window_menu_knows_what_can_be_done() {
             "  Next Change = purrdr::NextChange off",
             "  Previous Change = purrdr::PreviousChange off",
             "  -",
+            "  Comment on Line… = purrdr::CommentOnLine off",
+            "  Send Comments… = purrdr::ListComments off",
+            "  -",
             "  Pin Chat = purrdr::TogglePin off",
             "  Mute Chat = purrdr::ToggleMute off",
             "  Mark as Unread = purrdr::MarkUnread off",
@@ -602,6 +611,9 @@ fn the_window_menu_knows_what_can_be_done() {
             "  Previous File = purrdr::PreviousFile off",
             "  Next Change = purrdr::NextChange off",
             "  Previous Change = purrdr::PreviousChange off",
+            "  -",
+            "  Comment on Line… = purrdr::CommentOnLine off",
+            "  Send Comments… = purrdr::ListComments off",
             "  -",
             "  Unpin Chat = purrdr::TogglePin",
             "  Unmute Chat = purrdr::ToggleMute",

@@ -17,7 +17,7 @@ use crate::controls::tool_group;
 use crate::keys::HidePanel;
 use crate::parts::{Words, heading, note, small_note, title_bar_button};
 use crate::system::habits;
-use crate::{app, chat_usage_view, layout, theme};
+use crate::{app, chat_usage_view, layout, review_view, theme};
 
 pub const OVER: &str = "ChatPanelOver";
 const BESIDE: &str = "ChatPanel";
@@ -92,6 +92,9 @@ impl Render for ChatPanelView {
         let state = self.desktop.read(cx).state();
         let words = Words(state.language);
         let sections = self.sections(state, &words, cx);
+        let foot = matches!(state.content(), Content::Chat(_))
+            .then(|| review_view::below_the_panel(state, &words, cx))
+            .flatten();
         let is_focused = self.focus.is_focused(window) && window.last_input_was_keyboard();
         let is_over = self.place == PanelPlace::Over;
         let edge = if is_focused {
@@ -108,20 +111,29 @@ impl Render for ChatPanelView {
             .track_focus(&self.focus)
             .on_action(|_: &HidePanel, _, cx| app::apply_later(Action::HideChatPanel, cx))
             .size_full()
-            .relative()
+            .flex()
+            .flex_col()
             .bg(theme::color(Token::SurfaceChat, cx))
             .border_l_1()
             .border_color(edge)
             .pt(habits(cx).title_bar_height)
             .child(
-                v_flex()
-                    .id("chat-panel-sections")
-                    .size_full()
-                    .track_scroll(&self.scroll)
-                    .overflow_y_scroll()
-                    .children(sections),
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .child(
+                        v_flex()
+                            .id("chat-panel-sections")
+                            .size_full()
+                            .track_scroll(&self.scroll)
+                            .overflow_y_scroll()
+                            .children(sections),
+                    )
+                    .vertical_scrollbar(&self.scroll),
             )
-            .vertical_scrollbar(&self.scroll)
+            .children(foot)
     }
 }
 

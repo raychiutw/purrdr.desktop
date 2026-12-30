@@ -123,7 +123,7 @@ fn one(chat: &ChatKey, message: &Outgoing, words: &Words, cx: &App) -> impl Into
         )
 }
 
-fn describe(status: OutgoingStatus) -> Text {
+pub fn describe(status: OutgoingStatus) -> Text {
     match status {
         OutgoingStatus::Sending => Text::Sending,
         OutgoingStatus::Delivered => Text::Delivered,

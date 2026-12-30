@@ -6,8 +6,8 @@ use gpui_kit::{
     actions,
 };
 use purrdr_desktop_core::{
-    Action as CoreAction, AgentRun, Blocked, Chat, ChatKey, ChatWindow, Content, Language, State,
-    Step, TaskId, Text, Viewer,
+    Action as CoreAction, AgentRun, Blocked, Chat, ChatKey, ChatWindow, Content, Language,
+    ReviewAct, State, Step, TaskId, Text, Viewer,
 };
 
 use crate::agents_view::name;
@@ -26,10 +26,12 @@ actions!(
         CloseTab,
         CloseWindow,
         CloseWorkspace,
+        CommentOnLine,
         ContactSupport,
         FullScreen,
         HideOthers,
         HidePurrdr,
+        ListComments,
         MarkUnread,
         Minimize,
         NewChat,
@@ -298,6 +300,8 @@ pub struct Chats {
     pub can_reload_changes: bool,
     pub can_step_file: (bool, bool),
     pub can_step_change: bool,
+    pub can_comment: bool,
+    pub has_comments: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -365,6 +369,10 @@ impl Chats {
             can_reload_changes: *viewer == Viewer::Main && state.can_reload_changes(),
             can_step_file: diff.map_or((false, false), |it| (it.has_previous, it.has_next)),
             can_step_change: diff.is_some_and(|diff| diff.at.is_some()),
+            can_comment: diff.is_some_and(|diff| !diff.diff.rows().is_empty())
+                && state.review().may_write(),
+            has_comments: *viewer == Viewer::Main
+                && (!state.review().comments.is_empty() || state.review().editing.is_some()),
         }
     }
 
@@ -959,6 +967,22 @@ pub static COMMANDS: &[Command] = &[
         can_use: |now| now.in_main() && now.chats.can_step_change,
         does: run::<PreviousChange>(|cx| {
             app::apply_later(CoreAction::StepChange(Step::Previous), cx);
+        }),
+    },
+    Command {
+        name: |_| Text::CommentOnLineAsk,
+        keys: Keys::new(&["shift-cmd-k"], &["ctrl-shift-k"]),
+        place: Place::new(TopMenu::Chat, 2).inside(Text::Changes, 2),
+        can_use: |now| now.in_main() && now.chats.can_comment,
+        does: run::<CommentOnLine>(app::comment_on_line),
+    },
+    Command {
+        name: |_| Text::SendCommentsAsk,
+        keys: Keys::new(&["shift-cmd-enter"], &[]),
+        place: Place::new(TopMenu::Chat, 2).inside(Text::Changes, 2),
+        can_use: |now| now.in_main() && now.chats.has_comments,
+        does: run::<ListComments>(|cx| {
+            app::apply_later(CoreAction::OnReview(ReviewAct::List), cx);
         }),
     },
     Command {

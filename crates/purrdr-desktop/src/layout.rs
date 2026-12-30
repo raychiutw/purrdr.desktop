@@ -42,6 +42,7 @@ pub const KIND_MARK_ON_FILL: f32 = 0.2;
 pub const DIFF_LINE: Pixels = px(19.);
 pub const DIFF_NUMBER: Pixels = px(34.);
 pub const DIFF_SIGN: Pixels = px(9.);
+pub const COMMENTS_ASTRAY_HEIGHT: Pixels = px(220.);
 pub const DIFF_SECTION_INSET: Pixels = px(84.);
 pub const SETTINGS_SIDEBAR_WIDTH: Pixels = px(192.);
 
@@ -147,6 +148,8 @@ pub const DIGIT_TEXT: Pixels = px(28.);
 pub const DIGIT_GROUP_GAP: Pixels = px(20.);
 pub const DIALOG_WIDTH: Pixels = px(360.);
 pub const EDIT_WIDTH: Pixels = px(420.);
+pub const REVIEW_WIDTH: Pixels = px(540.);
+pub const REVIEW_ROOM: f32 = 0.5;
 pub const TEST_WIDTH: Pixels = px(430.);
 pub const PART_MARK: Pixels = px(18.);
 pub const NOT_TESTED: Size<Pixels> = size(px(8.), px(2.));

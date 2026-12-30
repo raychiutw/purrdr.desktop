@@ -77,6 +77,12 @@ pub enum ReviewAct {
     SendAsIs,
 }
 
+impl From<CommentId> for u64 {
+    fn from(id: CommentId) -> Self {
+        id.0
+    }
+}
+
 impl fmt::Debug for Comment {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "Comment({:?}, {:?})", self.id, self.issue)
