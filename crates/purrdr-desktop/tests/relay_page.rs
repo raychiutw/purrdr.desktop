@@ -345,7 +345,7 @@ fn the_token_can_be_deleted_and_added_again(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_token_that_stops_working_is_told_with_the_relays(cx: &mut TestAppContext) {
     let (mut screen, settings) = asks_for_token(cx);
-    let soon = jiff::Timestamp::now() + jiff::Span::new().hours(6 * 24 + 1);
+    let soon = jiff::Timestamp::now() + jiff::Span::new().hours(6 * 24);
     let soon = soon.to_string();
     cloudflare(&screen).gives("cf-soon", Some(&soon));
     enter(&mut screen, "cf-soon");
