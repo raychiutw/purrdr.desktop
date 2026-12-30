@@ -106,14 +106,14 @@ fn a_chosen_file_goes_with_the_message(cx: &mut TestAppContext) {
     let (mut screen, files) = (talking(cx), Files::new());
     let main = screen.main;
     choose(&mut screen, [files.notes()]);
-    wait_for(&mut screen, "notes.txt, 1 KB");
-    assert_eq!(screen.times_read(main, "notes.txt, 1 KB"), 1);
+    wait_for(&mut screen, "notes.txt, 5 bytes");
+    assert_eq!(screen.times_read(main, "notes.txt, 5 bytes"), 1);
     assert_eq!(screen.times_read(main, "Remove notes.txt"), 1);
     assert_eq!(screen.times_read(main, "Attach Files…"), 1);
     type_text(&mut screen, "Read this");
     screen.press("enter");
     assert_eq!(prompts(&screen), ["Read this\n/tmp/purrdr-uploads/0.txt"]);
-    assert!(!screen.shows(main, "notes.txt, 1 KB"));
+    assert!(!screen.shows(main, "notes.txt, 5 bytes"));
 }
 
 #[gpui_kit::test]
@@ -121,9 +121,9 @@ fn a_file_can_be_removed_or_go_alone(cx: &mut TestAppContext) {
     let (mut screen, files) = (talking(cx), Files::new());
     let main = screen.main;
     choose(&mut screen, [files.notes(), files.of_size("spec.pdf", 9)]);
-    wait_for(&mut screen, "spec.pdf, 1 KB");
+    wait_for(&mut screen, "spec.pdf, 9 bytes");
     screen.click_label(main, "Remove notes.txt");
-    assert!(!screen.shows(main, "notes.txt, 1 KB"));
+    assert!(!screen.shows(main, "notes.txt, 5 bytes"));
     screen.click(main, "send");
     assert_eq!(prompts(&screen), ["/tmp/purrdr-uploads/0.pdf"]);
 }
@@ -135,7 +135,7 @@ fn images_and_copied_files_are_pasted_but_text_stays_text(cx: &mut TestAppContex
     let image = Image::from_bytes(ImageFormat::Png, b"picture".to_vec());
     copy(&mut screen, vec![ClipboardEntry::Image(image.clone())]);
     screen.press(PASTE);
-    assert!(screen.shows(main, "Pasted image.png, 1 KB"));
+    assert!(screen.shows(main, "Pasted image.png, 7 bytes"));
 
     let text = |text: &str| ClipboardEntry::String(ClipboardString::new(text.into()));
     copy(
@@ -144,13 +144,13 @@ fn images_and_copied_files_are_pasted_but_text_stays_text(cx: &mut TestAppContex
     );
     screen.press(PASTE);
     assert_eq!(draft(&mut screen), "Only words");
-    assert_eq!(screen.times_read(main, "Pasted image.png, 1 KB"), 1);
+    assert_eq!(screen.times_read(main, "Pasted image.png, 7 bytes"), 1);
 
     let paths = ExternalPaths([files.notes()].into_iter().collect());
     let copied = vec![ClipboardEntry::ExternalPaths(paths), text("notes.txt")];
     copy(&mut screen, copied);
     screen.press(PASTE);
-    wait_for(&mut screen, "notes.txt, 1 KB");
+    wait_for(&mut screen, "notes.txt, 5 bytes");
     assert_eq!(draft(&mut screen), "Only words");
 }
 
@@ -170,7 +170,7 @@ fn files_can_be_dropped_on_the_conversation(cx: &mut TestAppContext) {
             window.dispatch_event(PlatformInput::FileDrop(event), cx);
         });
     }
-    wait_for(&mut screen, "notes.txt, 1 KB");
+    wait_for(&mut screen, "notes.txt, 5 bytes");
 }
 
 #[gpui_kit::test]
@@ -184,9 +184,9 @@ fn what_cannot_be_added_is_told(cx: &mut TestAppContext) {
     wait_for(&mut screen, "“recording.mov” Wasn't Added");
     assert!(screen.shows(
         main,
-        "It's 64 MB. Images can be up to 20 MB, and other files up to 25 MB."
+        "It's 67 MB. Images can be up to 20 MB, and other files up to 25 MB."
     ));
-    assert!(screen.shows(main, "notes.txt, 1 KB"));
+    assert!(screen.shows(main, "notes.txt, 5 bytes"));
     screen.click(main, "dismiss-not-attached");
     assert!(!screen.has(main, "attaching-told"));
 
@@ -205,14 +205,14 @@ fn quota_is_asked_about_before_a_large_upload(cx: &mut TestAppContext) {
         &mut screen,
         [files.of_size("export spec.pdf", 18 * MEGABYTE)],
     );
-    wait_for(&mut screen, "export spec.pdf, 18 MB");
+    wait_for(&mut screen, "export spec.pdf, 19 MB");
     screen.click(main, "send");
-    let told = "“export spec.pdf” is 18 MB. Sending it through the relay uses part of your Cloudflare free quota.";
+    let told = "“export spec.pdf” is 19 MB. Sending it through the relay uses part of your Cloudflare free quota.";
     assert!(screen.is_asked(main, "Use Cloudflare Quota?"));
     assert!(screen.is_asked(main, told));
     screen.answer(main, false);
     assert!(screen.computer.host.uploads().is_empty());
-    assert!(screen.shows(main, "export spec.pdf, 18 MB"));
+    assert!(screen.shows(main, "export spec.pdf, 19 MB"));
 
     screen.click(main, "send");
     screen.answer(main, true);
@@ -226,7 +226,7 @@ fn a_failed_upload_can_be_tried_again(cx: &mut TestAppContext) {
     let host = screen.computer.host.clone();
     host.takes_only_chunks(0);
     choose(&mut screen, [files.notes()]);
-    wait_for(&mut screen, "notes.txt, 1 KB");
+    wait_for(&mut screen, "notes.txt, 5 bytes");
     screen.click(main, "send");
     assert!(screen.shows(main, "notes.txt, 0% uploaded"));
     let note = "Sends when the upload finishes. To leave something out, click ×.";
@@ -248,7 +248,7 @@ fn an_offline_host_makes_attachments_wait(cx: &mut TestAppContext) {
     let (mut screen, files) = (talking(cx), Files::new());
     let main = screen.main;
     choose(&mut screen, [files.notes()]);
-    wait_for(&mut screen, "notes.txt, 1 KB");
+    wait_for(&mut screen, "notes.txt, 5 bytes");
     screen.computer.host.goes_offline();
     screen.settle();
     let note = "The host is offline. Messages with attachments can't be sent until it's back. Remove them to queue the text.";
@@ -302,7 +302,7 @@ fn an_upload_cut_off_by_the_connection_still_says_to_wait(cx: &mut TestAppContex
     let host = screen.computer.host.clone();
     host.takes_only_chunks(0);
     choose(&mut screen, [files.notes()]);
-    wait_for(&mut screen, "notes.txt, 1 KB");
+    wait_for(&mut screen, "notes.txt, 5 bytes");
     screen.click(main, "send");
     screen.computer.wait(Duration::from_secs(70));
     screen.settle();
@@ -344,7 +344,7 @@ fn attachments_are_told_in_chinese(cx: &mut TestAppContext) {
         "附加檔案…"
     };
     for told in [
-        "它有 64 MB。圖片最多 20 MB，其他檔案最多 25 MB。",
+        "它有 67 MB。圖片最多 20 MB，其他檔案最多 25 MB。",
         "知道了",
         attach,
     ] {

@@ -15,7 +15,7 @@ use gpui_kit::{
 use purrdr_desktop_core::{
     Action, Attached, AttachmentId, CannotQueue, ChatKey, Desktop, FileContent, ImageKind,
     NotAttached, QuotaToUse, State, Text, ToAttach, Token, UploadStatus, UploadTrouble, Viewer,
-    told_size,
+    told_file_size,
 };
 
 use crate::composer::round;
@@ -255,7 +255,7 @@ fn one(chat: &ChatKey, item: &Attached, words: &Words, cx: &App) -> AnyElement {
         UploadStatus::Reading => format!("{name}, {}", words.get(Text::ReadingFile)),
         UploadStatus::NotUploaded => format!("{name}, {}", words.get(Text::NotUploaded)),
         UploadStatus::Waiting | UploadStatus::Uploaded => {
-            format!("{name}, {}", told_size(item.size()))
+            format!("{name}, {}", told_file_size(item.size()))
         }
     };
     let place = u64::from(item.id);
@@ -331,7 +331,7 @@ fn file_card(item: &Attached, name: SharedString, words: &Words, cx: &App) -> Di
         UploadStatus::Reading => div().text_color(muted).child(words.get(Text::ReadingFile)),
         UploadStatus::NotUploaded => div().text_color(danger).child(words.get(Text::NotUploaded)),
         UploadStatus::Waiting | UploadStatus::Uploaded => {
-            div().text_color(muted).child(told_size(item.size()))
+            div().text_color(muted).child(told_file_size(item.size()))
         }
     };
     h_flex()
@@ -430,7 +430,7 @@ pub fn what_went_wrong(
     let (is_trouble, title, told) = match attaching.not_attached.as_ref()? {
         NotAttached::TooLarge { name, size } => {
             let told = words.get(Text::TooLargeToAttach);
-            let told = told.replace("{size}", &told_size(*size));
+            let told = told.replace("{size}", &told_file_size(*size));
             (true, words.about(Text::NotAdded, name), told)
         }
         NotAttached::Unreadable { name } => {
@@ -569,7 +569,7 @@ pub fn ask_about_quota(
             .get(Text::SomeUseQuota)
             .replace("{count}", &quota.count.to_string()),
     };
-    let told = told.replace("{size}", &told_size(quota.size));
+    let told = told.replace("{size}", &told_file_size(quota.size));
     Question::new(
         words.get(Text::UseQuota),
         told,

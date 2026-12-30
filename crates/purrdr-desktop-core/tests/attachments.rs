@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use purrdr_desktop_core::{
     Action, Attaching, Blocked, ImageKind, NotAttached, NotSent, OutgoingStatus, ToAttach, Typed,
-    UploadStatus, UploadTrouble, Viewer, told_size,
+    UploadStatus, UploadTrouble, Viewer, told_file_size,
 };
 use purrdr_desktop_testing::{Certificate, Computer, FakeMessage};
 use support::Running;
@@ -212,7 +212,7 @@ fn what_is_too_large_or_cannot_be_read_is_told_at_once() {
     let mut told = Vec::new();
     while let Some(why) = attaching(&running).not_attached.clone() {
         told.push(match why {
-            NotAttached::TooLarge { name, size } => format!("{name} {}", told_size(size)),
+            NotAttached::TooLarge { name, size } => format!("{name} {}", told_file_size(size)),
             NotAttached::Unreadable { .. } => "unreadable".into(),
             NotAttached::TooMany { .. } => "too many".into(),
         });
@@ -222,16 +222,7 @@ fn what_is_too_large_or_cannot_be_read_is_told_at_once() {
     told.sort();
     assert_eq!(
         told,
-        ["large.jpg 20.1 MB", "recording.mov 64 MB", "unreadable"]
-    );
-}
-
-#[test]
-fn sizes_are_short() {
-    let sizes = [1, 300 * 1024, MEGABYTE, 1_258_291, 18 * MEGABYTE];
-    assert_eq!(
-        sizes.map(told_size),
-        ["1 KB", "300 KB", "1 MB", "1.2 MB", "18 MB"]
+        ["large.jpg 21 MB", "recording.mov 67 MB", "unreadable"]
     );
 }
 

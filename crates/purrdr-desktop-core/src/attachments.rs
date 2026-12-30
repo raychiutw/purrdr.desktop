@@ -163,18 +163,6 @@ pub struct Attaching {
     pub is_not_offered: bool,
 }
 
-pub fn told_size(size: u64) -> String {
-    let (size, unit) = if size < MEGABYTE {
-        (size.div_ceil(1024) * 10, "KB")
-    } else {
-        ((size * 10).div_ceil(MEGABYTE), "MB")
-    };
-    match size % 10 {
-        0 => format!("{} {unit}", size / 10),
-        tenth => format!("{}.{tenth} {unit}", size / 10),
-    }
-}
-
 #[derive(Clone)]
 pub(crate) struct Kept {
     id: AttachmentId,

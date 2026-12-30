@@ -150,7 +150,7 @@ pub use agent_settings::{
 pub use agents_upkeep::{AgentNote, AgentOnHost, AgentsUpkeep};
 pub use attachments::{
     Attached, Attaching, AttachmentId, FileContent, ImageKind, NotAttached, QuotaToUse, ToAttach,
-    UploadStatus, UploadTrouble, told_size,
+    UploadStatus, UploadTrouble,
 };
 pub use away::Away;
 pub use background::{AgentRun, AgentStop, AgentStopTold, BackgroundAgent, BackgroundWork};
@@ -234,6 +234,7 @@ pub use notifications::{
     HostNotifications, Notification, NotificationKind, NotificationPermission, NotificationTag,
 };
 pub use offline::{NoOfflineCopy, OfflineContent, OfflineNews};
+pub use offline_files::told_size;
 pub use only_one::{AlreadyOpen, AskedTo, OnlyOne, OpenedAgain};
 pub use opened_links::{LinkNotice, LinkedHost};
 pub use opening::{FileToOpen, OpenHow, OpensAs};

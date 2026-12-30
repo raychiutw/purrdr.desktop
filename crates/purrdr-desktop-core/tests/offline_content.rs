@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use purrdr_desktop_core::{
     Action, ConversationPhase, Language, NoOfflineCopy, OfflineNews, Place, RowContent, Typed,
-    ViewAct, Viewer,
+    ViewAct, Viewer, told_size,
 };
 use purrdr_desktop_testing::{FakeChat, FakeMessage, approval};
 use serde_json::json;
@@ -518,4 +518,13 @@ fn no_more_than_two_hundred_chats_are_kept() {
     let names = running.chat_names();
     assert!(!names.contains(&"Chat t0") && !names.contains(&"Chat t1"));
     assert!(names.contains(&"Chat t2") && names.contains(&"Chat t201"));
+}
+
+#[test]
+fn the_space_used_is_short() {
+    let sizes = [1, 300 * 1024, MIB, 1_258_291, 32 * MIB];
+    assert_eq!(
+        sizes.map(told_size),
+        ["1 KB", "300 KB", "1 MB", "1.2 MB", "32 MB"]
+    );
 }
