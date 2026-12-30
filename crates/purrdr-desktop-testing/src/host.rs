@@ -380,7 +380,7 @@ impl FakeHost {
     }
 
     pub fn credentials_kept_by_0_1_0(&self) -> String {
-        let token = format!("{TOKEN}-from-0.1.0");
+        let token = format!("{TOKEN}-from-0.1.0-{}", self.0.room);
         self.records().tokens.push(token.clone());
         json!({
             "app_key": APP_KEY,

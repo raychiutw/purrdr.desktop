@@ -17,7 +17,8 @@ use crate::relay_upkeep::{RelayTended, Tending, ToTend};
 use crate::runner::{Hold, Work};
 use crate::secrets::SecretStoreFailed;
 use crate::{
-    Host, HostId, RelayAccount, RelayQuota, RelayStep, RelayToken, RelayTrouble, RelayUpkeep, Typed,
+    Host, HostId, HostStatus, RelayAccount, RelayQuota, RelayStep, RelayToken, RelayTrouble,
+    RelayUpkeep, Typed,
 };
 
 macro_rules! keeps_its_address {
@@ -732,7 +733,13 @@ impl Relays {
 
     pub fn follow(&mut self, hosts: &[Host], now: &ZonedDateTime) -> Vec<Work> {
         let mut works = Vec::new();
-        for host in hosts {
+        let is_settled = |host: &&Host| {
+            !matches!(
+                host.status,
+                HostStatus::Connecting | HostStatus::CredentialsUnreadable
+            )
+        };
+        for host in hosts.iter().filter(is_settled) {
             for method in host.connections.all() {
                 let key = SignInKey::of(&host.id, method);
                 let is_unknown = method.kind == ConnectionKind::Relay && method.relay.is_none();
