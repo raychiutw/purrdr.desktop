@@ -478,15 +478,16 @@ fn comments_stay_until_they_are_known_to_have_arrived() {
 #[test]
 fn an_unknown_outcome_keeps_the_comments_and_sends_nothing_again() {
     let mut running = commented();
-    running.computer.host.agent().holds_answers();
+    let host = running.computer.host.clone();
+    host.agent().refuses("request_interrupted", None);
     try_to_send(&mut running);
-    running.computer.host.goes_offline();
-    running.settle();
     assert_eq!(review(&running).told, Some(ReviewTold::Unsure));
     assert_eq!(texts(&running), ["Use UTC."]);
-    let asked = running.computer.host.agent().times_asked();
-    running.computer.host.agent().answers_at_once();
-    running.computer.host.comes_back();
+    let asked = host.agent().times_asked();
+    host.agent().accepts();
+    host.goes_offline();
+    running.settle();
+    host.comes_back();
     running.finish_retries();
     running.settle();
     assert_eq!(running.computer.host.agent().times_asked(), asked);

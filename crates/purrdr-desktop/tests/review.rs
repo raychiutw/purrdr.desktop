@@ -1,6 +1,7 @@
 mod support;
 
-use gpui_kit::TestAppContext;
+use gpui_kit::test::TestQueryExt as _;
+use gpui_kit::{Role, TestAppContext};
 use purrdr_desktop::System;
 use purrdr_desktop_testing::{FakeChat, FakeFile, FakeMessage};
 use support::{Screen, add_host, type_text};
@@ -23,6 +24,7 @@ const REWRITTEN: &str = "\
 +    newer(day)
  }
 ";
+const LINE: &str = "Line 20, Added, new(day)";
 const COMMENT: &str = "Comment";
 const SENT: &str = "Sources/CSVExport.swift:20\n> +    new(day)\nUse UTC.";
 
@@ -50,13 +52,36 @@ fn looking(system: System, cx: &mut TestAppContext) -> Screen<'_> {
     screen
 }
 
+fn start_comment(screen: &mut Screen) {
+    let main = screen.main;
+    screen.point_at(main, LINE);
+    screen.click(main, ("comment-on", 4_usize));
+}
+
 fn commented(cx: &mut TestAppContext) -> Screen<'_> {
     let mut screen = looking(System::Mac, cx);
     let main = screen.main;
-    screen.click(main, ("comment-on", 4_usize));
+    start_comment(&mut screen);
     type_text(&mut screen, "Use UTC.");
     screen.click(main, "save-comment");
     screen
+}
+
+fn can_send_from_menu(screen: &mut Screen) -> bool {
+    let main = screen.main;
+    screen.click(main, "menu");
+    screen.press("down down down down down right");
+    screen.point_at_menu_item(main, "Changes");
+    screen.look_up("Send Comments…").disabled() != Some(true)
+}
+
+fn close_menus(screen: &mut Screen) {
+    let main = screen.main;
+    while screen.step(main, |window, _| {
+        !window.find_all_by_role(Role::MenuItem).is_empty()
+    }) {
+        screen.press("escape");
+    }
 }
 
 fn reads(screen: &mut Screen, wanted: &[&str]) {
@@ -76,7 +101,7 @@ fn a_line_is_commented_on_and_the_comment_stays_below_it(cx: &mut TestAppContext
     let mut screen = looking(System::Mac, cx);
     let main = screen.main;
     assert!(!screen.has(main, "send-comments"));
-    screen.click(main, ("comment-on", 4_usize));
+    start_comment(&mut screen);
     assert_eq!(screen.look_up(COMMENT).focused(), Some(true));
     type_text(&mut screen, "Use UTC.");
     screen.click(main, "save-comment");
@@ -104,13 +129,13 @@ fn a_line_is_commented_on_and_the_comment_stays_below_it(cx: &mut TestAppContext
 fn a_comment_is_written_saved_and_sent_with_the_keyboard(cx: &mut TestAppContext) {
     let mut screen = looking(System::Mac, cx);
     let main = screen.main;
-    screen.press("down down shift-cmd-k");
+    screen.press("shift-cmd-k");
     type_text(&mut screen, "Never kept.");
     screen.press("escape");
     assert!(!screen.shows(main, "Never kept."));
-    assert!(screen.has(main, "diff"));
+    assert_eq!(screen.find(main, "diff").focused(), Some(true));
 
-    screen.press("shift-cmd-k");
+    screen.press("down down shift-cmd-k");
     type_text(&mut screen, "Use UTC.");
     screen.press("cmd-enter");
     assert!(screen.shows(main, "Your Comment · Line 20"));
@@ -132,12 +157,14 @@ fn a_comment_is_written_saved_and_sent_with_the_keyboard(cx: &mut TestAppContext
 fn windows_comments_with_its_own_keys_and_sends_from_the_menu(cx: &mut TestAppContext) {
     let mut screen = looking(System::Windows, cx);
     let main = screen.main;
-    assert!(!screen.can_choose("Send Comments…"));
+    assert!(!can_send_from_menu(&mut screen));
+    close_menus(&mut screen);
     screen.press("ctrl-shift-k");
     type_text(&mut screen, "Why?");
     screen.press("ctrl-enter");
     assert!(screen.shows(main, "Your Comment · Line 19"));
-    screen.choose("Send Comments…");
+    assert!(can_send_from_menu(&mut screen));
+    screen.click_label(main, "Send Comments…");
     assert!(screen.shows(main, "Send 1 Comment"));
 }
 
@@ -192,11 +219,9 @@ fn an_unknown_outcome_is_told_and_leads_to_the_chat(cx: &mut TestAppContext) {
     let mut screen = commented(cx);
     let main = screen.main;
     let host = screen.computer.host.clone();
-    host.agent().holds_answers();
+    host.agent().refuses("request_interrupted", None);
     screen.click(main, "send-comments");
     screen.click(main, "send-review");
-    host.goes_offline();
-    screen.settle();
     reads(&mut screen, &["The Comments May Not Have Arrived"]);
     assert!(screen.shows(main, "Use UTC."));
     screen.click(main, "check-the-chat");
@@ -255,11 +280,11 @@ fn another_chat_does_not_get_what_is_being_written(cx: &mut TestAppContext) {
         FakeChat::new("t2", "Release notes"),
     ]);
     screen.settle();
-    screen.click(main, ("comment-on", 4_usize));
+    start_comment(&mut screen);
     type_text(&mut screen, "Use UTC.");
     screen.click_label(main, "Release notes, Idle, Studio Mac");
     screen.click(main, EXPORT);
-    screen.click(main, ("comment-on", 4_usize));
+    start_comment(&mut screen);
     assert_eq!(screen.look_up(COMMENT).value(), Some(""));
     screen.click_label(main, CHAT);
     screen.click(main, EXPORT);
@@ -286,7 +311,7 @@ fn a_comment_with_a_token_is_asked_about_first(cx: &mut TestAppContext) {
     let mut screen = looking(System::Mac, cx);
     let main = screen.main;
     let token = ["gh", "p_", "8fK2mQ9xL4vB7nR1tY6uW3zA5cD0eH2jG8sP"].concat();
-    screen.click(main, ("comment-on", 4_usize));
+    start_comment(&mut screen);
     type_text(&mut screen, &token);
     screen.click(main, "save-comment");
     screen.click(main, "send-comments");
