@@ -64,6 +64,7 @@ mod terminal_screen;
 mod terminal_session;
 mod text;
 mod this_computer;
+mod tools_upkeep;
 mod typed;
 mod unread;
 mod upkeep;
@@ -75,8 +76,8 @@ pub use purrdr_relay_client::{
     ActivationItem, ActivationItemKind, ActivationItemState, ActivationProblem, AgentKind,
     DeviceTransport, HerdrByCommand, HerdrSetupFailure, HerdrSetupPhase, HerdrUpdateFailure,
     HerdrUpdateProgress, HerdrVersions, HostChange, HostServiceStatus, LastConnected, LastUpdate,
-    LaunchEffort, LaunchModel, NewestHerdr, PairedDevice, PaneId, PermissionMode, TerminalSize,
-    UpdateChannel, WorkspaceId,
+    LaunchEffort, LaunchModel, NewestHerdr, PairedDevice, PaneId, PermissionMode, SourceId,
+    TerminalSize, UpdateChannel, WorkspaceId,
 };
 
 pub use agent_messages::{AgentLetter, AgentLetters};
@@ -159,6 +160,7 @@ pub use terminal_screen::{
 };
 pub use text::{Text, listed, what_works_without_the_host};
 pub use this_computer::ThisComputer;
+pub use tools_upkeep::{ToolOnHost, ToolStanding, ToolsUpkeep};
 pub use typed::Typed;
 pub use upkeep::{HostPart, HostUpkeep, Reading, SettingChange, UpkeepAct, UpkeepTrouble};
 pub use window::{Area, Columns, Display, Panes, WindowPlacement};

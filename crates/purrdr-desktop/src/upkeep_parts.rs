@@ -7,7 +7,7 @@ use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Div, Role, div};
+use gpui_kit::{AnyElement, App, Div, ElementId, Role, div};
 use purrdr_desktop_core::{Action, Host, HostId, HostPart, Text, Token, UpkeepAct, UpkeepTrouble};
 
 use crate::controls::ButtonLook as _;
@@ -25,7 +25,7 @@ pub enum Mark {
 }
 
 pub struct Door {
-    pub id: &'static str,
+    pub id: ElementId,
     pub part: HostPart,
     pub name: String,
     pub value: Option<String>,
@@ -88,7 +88,7 @@ pub fn door(door: Door, host: &Host, words: &Words, cx: &App) -> Button {
                         }),
                 ),
         )
-        .on_click(move |_, _, cx| act(&host, UpkeepAct::Show(part), cx))
+        .on_click(move |_, _, cx| act(&host, UpkeepAct::Show(part.clone()), cx))
 }
 
 pub fn doors(doors: impl IntoIterator<Item = Button>, cx: &App) -> Div {

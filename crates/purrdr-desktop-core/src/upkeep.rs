@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use purrdr_relay_client::{
     AgentActivation, AgentKind, Connection, Error, HerdrSetup, HerdrUpdateProgress, HerdrVersions,
-    HostServiceStatus, HostServiceUpdate, PairedDevice, UpdateChannel,
+    HostServiceStatus, HostServiceUpdate, PairedDevice, SourceId, UpdateChannel,
 };
 
 use crate::agents_upkeep::{AgentsOnHost, AgentsUpkeep};
@@ -13,12 +13,14 @@ use crate::devices_upkeep::{self, Cleared, DevicesUpkeep};
 use crate::herdr_upkeep::{HerdrOnHost, HerdrUpkeep};
 use crate::host_book::Hosts;
 use crate::service_upkeep::ServiceUpkeep;
+use crate::tools_upkeep::{self, ToolOnHost, ToolsUpkeep};
 use crate::{Blocked, HostId, SetupStopped};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HostPart {
     HostService,
     Herdr,
+    Tool(SourceId),
     Agents,
     Devices,
 }
@@ -70,6 +72,7 @@ pub struct HostUpkeep {
     pub part: Option<HostPart>,
     pub service: ServiceUpkeep,
     pub herdr: HerdrUpkeep,
+    pub tools: ToolsUpkeep,
     pub agents: AgentsUpkeep,
     pub devices: DevicesUpkeep,
 }
@@ -169,6 +172,7 @@ pub(crate) enum Duty {
     ReadHerdr,
     ReadHerdrVersions,
     ReadHerdrUpdate,
+    ReadTools,
     ReadAgents,
     ReadDevices,
     Update,
@@ -185,6 +189,7 @@ pub(crate) enum Tended {
     HerdrRead(Result<HerdrOnHost, UpkeepTrouble>),
     HerdrVersionsRead(Result<HerdrVersions, UpkeepTrouble>),
     HerdrUpdateRead(Result<HerdrUpdateProgress, UpkeepTrouble>),
+    ToolsRead(Result<Vec<ToolOnHost>, UpkeepTrouble>),
     AgentsRead(Result<AgentsOnHost, UpkeepTrouble>),
     DevicesRead(Result<Vec<PairedDevice>, UpkeepTrouble>),
     Updated(Result<HostServiceUpdate, UpkeepTrouble>),
@@ -204,6 +209,7 @@ impl Duty {
                 | Self::ReadHerdr
                 | Self::ReadHerdrVersions
                 | Self::ReadHerdrUpdate
+                | Self::ReadTools
                 | Self::ReadAgents
                 | Self::ReadDevices
         )
@@ -226,6 +232,10 @@ impl Duty {
             Self::ReadHerdrUpdate => {
                 let read = connection.herdr_update().await;
                 Tended::HerdrUpdateRead(read.map_err(UpkeepTrouble::from))
+            }
+            Self::ReadTools => {
+                let read = tools_upkeep::read(connection).await;
+                Tended::ToolsRead(read.map_err(UpkeepTrouble::from))
             }
             Self::ReadAgents => {
                 let read = AgentsOnHost::read(connection).await;
@@ -274,6 +284,7 @@ impl Duty {
             Self::ReadHerdr => Tended::HerdrRead(Err(trouble)),
             Self::ReadHerdrVersions => Tended::HerdrVersionsRead(Err(trouble)),
             Self::ReadHerdrUpdate => Tended::HerdrUpdateRead(Err(trouble)),
+            Self::ReadTools => Tended::ToolsRead(Err(trouble)),
             Self::ReadAgents => Tended::AgentsRead(Err(trouble)),
             Self::ReadDevices => Tended::DevicesRead(Err(trouble)),
             Self::Update => Tended::Updated(Err(trouble)),
@@ -295,6 +306,7 @@ enum Wait {
     LookAtService,
     LookAtHerdr,
     LookAtHerdrUpdate,
+    LookAtTools,
     GiveUpOnUpdate(u64),
 }
 
@@ -365,10 +377,10 @@ impl Upkeep {
         let upkeep = &mut self.kept.get_mut(host)?.upkeep;
         match act {
             UpkeepAct::Show(part) => {
-                upkeep.part = Some(part);
                 if part == HostPart::Herdr {
                     upkeep.herdr.update.progress.ask();
                 }
+                upkeep.part = Some(part);
                 None
             }
             UpkeepAct::RemoveService => None,
@@ -415,6 +427,15 @@ impl Upkeep {
             Tended::HerdrRead(read) => upkeep.herdr.read(read),
             Tended::HerdrVersionsRead(read) => upkeep.herdr.update.versions_read(read),
             Tended::HerdrUpdateRead(read) => upkeep.herdr.update_read(read),
+            Tended::ToolsRead(read) => {
+                upkeep.tools.read(read);
+                let herdr = &mut upkeep.herdr;
+                let known = herdr.now.known.as_ref();
+                let is_old = known.is_some_and(|known| upkeep.tools.tells_otherwise(known));
+                if is_old && !herdr.is_being_set_up() {
+                    herdr.now.ask();
+                }
+            }
             Tended::AgentsRead(read) => upkeep.agents.read(read),
             Tended::DevicesRead(read) => upkeep.devices.read(read),
             Tended::Updated(answer) => upkeep.service.update_answered(answer),
@@ -454,6 +475,7 @@ impl Upkeep {
             Wait::LookAtService => kept.upkeep.service.status.ask(),
             Wait::LookAtHerdr => kept.upkeep.herdr.now.ask(),
             Wait::LookAtHerdrUpdate => kept.upkeep.herdr.update.progress.ask(),
+            Wait::LookAtTools => kept.upkeep.tools.now.ask(),
             Wait::GiveUpOnUpdate(attempt) => kept.upkeep.service.give_up(attempt),
         }
     }
@@ -491,6 +513,9 @@ impl Upkeep {
                     due.push((host.clone(), Duty::ReadHerdrUpdate));
                 }
             }
+            if is_shown && upkeep.tools.now.start() {
+                due.push((host.clone(), Duty::ReadTools));
+            }
             if is_shown && upkeep.agents.now.start() {
                 due.push((host.clone(), Duty::ReadAgents));
             }
@@ -508,6 +533,7 @@ impl Upkeep {
             let is_open = upkeep.part == Some(HostPart::Herdr);
             let herdr = upkeep.herdr.looks_again_after(is_open);
             let herdr_update = upkeep.herdr.update.looks_again_after();
+            let tools = upkeep.tools.looks_again_after(upkeep.part.as_ref());
             let attempt = upkeep.service.attempt();
             let wanted = [
                 (Wait::LookAtService, upkeep.service.looks_again_after()),
@@ -516,6 +542,7 @@ impl Upkeep {
                     Wait::LookAtHerdrUpdate,
                     herdr_update.filter(|_| is_shown && is_open),
                 ),
+                (Wait::LookAtTools, tools.filter(|_| is_shown)),
             ];
             let wanted = wanted
                 .into_iter()
@@ -556,6 +583,7 @@ impl HostUpkeep {
         self.service.status.ask();
         self.herdr.now.ask();
         self.herdr.update.ask();
+        self.tools.ask();
         self.agents.now.ask();
         self.devices.now.ask();
     }

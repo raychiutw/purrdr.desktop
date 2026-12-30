@@ -21,7 +21,9 @@ use crate::parts::{
     settings_trouble, sidebar, sidebar_row, switch, title_bar, title_bar_button, warning,
 };
 use crate::system::habits;
-use crate::{app, hosts_page, layout, licenses, notifications_page, system_panels, theme};
+use crate::{
+    app, hosts_page, layout, licenses, notifications_page, system_panels, theme, tools_page,
+};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -132,9 +134,15 @@ impl SettingsWindow {
             .right(layout::CONTROL_SIZE + layout::TITLE_BAR_END)
             .h(habits(cx).title_bar_height);
         let part = host_page::part(state);
-        let shown = match part {
+        let shown = match &part {
             Some(HostPart::HostService) => words.get(Text::HostService).to_owned(),
             Some(HostPart::Herdr) => HERDR.to_owned(),
+            Some(HostPart::Tool(id)) => {
+                let upkeep = state.host_upkeep.as_ref();
+                upkeep
+                    .map(|upkeep| tools_page::name(upkeep, id))
+                    .unwrap_or_default()
+            }
             Some(HostPart::Agents) => words.get(Text::AgentIntegration).to_owned(),
             Some(HostPart::Devices) => words.get(Text::PairedDevices).to_owned(),
             None => host.map(|host| host.name.clone()).unwrap_or_default(),

@@ -1727,9 +1727,9 @@ texts! {
         en: "Host Service",
         zh_hant: "主機服務",
     }
-    HerdrOnTheHost {
-        en: "herdr",
-        zh_hant: "herdr 的狀態",
+    Tools {
+        en: "ADE",
+        zh_hant: "ADE",
     }
     LastTimeItWas {
         en: "Was {name}",
@@ -2013,7 +2013,7 @@ texts! {
     }
     HerdrNotInstalled {
         en: "Not installed",
-        zh_hant: "沒有安裝",
+        zh_hant: "未安裝",
     }
     HerdrDoesNotRun {
         en: "Not running",
@@ -5346,6 +5346,90 @@ texts! {
     AgentMessages {
         en: "Messages between agents",
         zh_hant: "Agent 之間的訊息",
+    }
+    SetUpOneTool {
+        en: "Install and pair one to start agents.",
+        zh_hant: "裝好並配對一個，才能開 Agent。",
+    }
+    ToolsNeedHostUpdate {
+        en: "Update the host service to see the other tools.",
+        zh_hant: "更新主機服務，才看得到其他工具。",
+    }
+    ToolPaired {
+        en: "Paired",
+        zh_hant: "已配對",
+    }
+    ToolNotPaired {
+        en: "Not paired",
+        zh_hant: "未配對",
+    }
+    ToolDoesNotRun {
+        en: "Not running",
+        zh_hant: "沒在執行",
+    }
+    ToolNeedsPairingAgain {
+        en: "Needs pairing again",
+        zh_hant: "要重新配對",
+    }
+    WhatAToolAdds {
+        en: "Chats, bots, and bot groups you start in {name} show up in the list with your other chats. This page updates by itself.",
+        zh_hant: "在 {name} 裡開的聊天、Bot 與 Bot 群組，會和其他聊天一起出現在列表。這一頁會自己更新。",
+    }
+    ToolWasThen {
+        en: "It was “{status}” {time}. That may have changed.",
+        zh_hant: "{time}是「{status}」，現在可能不同。",
+    }
+    CannotTellAboutTool {
+        en: "Couldn't Check {name}",
+        zh_hant: "無法確認 {name} 的狀態",
+    }
+    ToolMayStillRun {
+        en: "The host didn't report {name}'s status. It may still be running fine.",
+        zh_hant: "主機沒有回報 {name} 的狀態。它可能仍在正常執行。",
+    }
+    NoToolOnHost {
+        en: "{name} Isn't Installed on This Host",
+        zh_hant: "這台主機沒有安裝 {name}",
+    }
+    InstallToolThere {
+        en: "Install {name} on the host, then come back here to pair it.",
+        zh_hant: "在主機上安裝 {name}，再回到這裡配對。",
+    }
+    ToolIsNotPaired {
+        en: "{name} Isn't Paired Yet",
+        zh_hant: "{name} 還沒有配對",
+    }
+    PairToolThere {
+        en: "Pair {name} on the host to see its chats.",
+        zh_hant: "在主機上配對 {name} 後，才看得到它的聊天。",
+    }
+    ToolIsStopped {
+        en: "{name} Isn't Running",
+        zh_hant: "{name} 沒在執行",
+    }
+    OpenToolThere {
+        en: "Open {name} on the host. This page updates by itself.",
+        zh_hant: "在主機上打開 {name}，這裡會自己更新。",
+    }
+    ToolLostPairing {
+        en: "{name} Needs to Be Paired Again",
+        zh_hant: "{name} 要重新配對",
+    }
+    PairToolAgain {
+        en: "{name} no longer accepts the old pairing. Go through the steps again.",
+        zh_hant: "{name} 不再接受原本的配對。請重新做一次配對的步驟。",
+    }
+    ToolIsTooOld {
+        en: "{name} {version} Is Too Old",
+        zh_hant: "{name} {version} 太舊",
+    }
+    UpdateToolThere {
+        en: "Update {name} on the host. Its chats don't show until you do.",
+        zh_hant: "在主機上更新 {name}。更新前看不到 {name} 的聊天。",
+    }
+    CheckingTool {
+        en: "Checking {name}…",
+        zh_hant: "正在檢查 {name}…",
     }
 }
 
