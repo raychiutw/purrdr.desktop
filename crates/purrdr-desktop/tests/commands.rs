@@ -180,6 +180,7 @@ const SHARED_KEYS: &[&str] = &[
     "escape: LeaveLayout in LayoutPage",
     "escape: HidePanel in ChatPanelOver",
     "escape: LeavePage in Diff",
+    "escape: LeavePage in Page",
     "escape: CancelComment in ReviewComment > Input",
     "escape: KeepComposing in ReviewComment && composing > Input",
     "escape: KeepComposing in Composer && composing > Input",

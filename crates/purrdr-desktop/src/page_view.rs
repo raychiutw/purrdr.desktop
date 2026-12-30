@@ -8,8 +8,8 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight, Role, ScrollHandle,
-    SharedString, Window, div, point, px,
+    AnyElement, App, Context, Div, Entity, FocusHandle, Role, ScrollHandle, SharedString, Window,
+    div, point, px,
 };
 use purrdr_desktop_core::{
     AgentRun, BackgroundWork, Chat, ChatView, Desktop, OutputPage, OutputShown, Page, PageAct,

@@ -130,7 +130,7 @@ fn the_host_is_not_asked_again_and_again_when_nothing_runs() {
     let mut running = talking();
     running.computer.host.agent().has_in_background(&[]);
     reconnect(&mut running);
-    let times = |running: &Running| running.computer.host.asked()["agent.background"];
+    let times = |running: &Running| running.computer.asked()["agent.background"];
     let before = times(&running);
     running.wait(60);
     assert_eq!(times(&running), before);
@@ -251,7 +251,7 @@ fn an_older_host_still_shows_what_the_conversation_says() {
     running.settle();
     assert_eq!(names(&running), [TESTS]);
     assert!(work(&running).can_stop_all);
-    assert_eq!(host.asked().get("agent.background"), None);
+    assert_eq!(running.computer.asked().get("agent.background"), None);
     host.writes("t1", [ended("c1")]);
     running.settle();
     assert!(names(&running).is_empty());
