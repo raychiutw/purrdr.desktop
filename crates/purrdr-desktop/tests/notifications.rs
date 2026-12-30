@@ -319,6 +319,7 @@ fn a_blocked_permission_is_explained_until_it_is_allowed(cx: &mut TestAppContext
         .permission_is(NotificationPermission::Blocked);
     screen.click(settings, "notify");
     assert!(screen.shows(settings, BLOCKED));
+    assert_eq!(screen.find(settings, TEST).disabled(), Some(true));
     screen.click(settings, "open-system-settings");
     assert_eq!(screen.notices.times_settings_opened(), 1);
     screen
@@ -327,6 +328,7 @@ fn a_blocked_permission_is_explained_until_it_is_allowed(cx: &mut TestAppContext
     VisualTestContext::from_window(settings, screen.cx).deactivate_window();
     bring_forward(&mut screen, settings);
     assert!(!screen.shows(settings, BLOCKED));
+    assert_ne!(screen.find(settings, TEST).disabled(), Some(true));
 }
 
 #[gpui_kit::test]

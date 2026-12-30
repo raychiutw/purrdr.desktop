@@ -9,8 +9,8 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Action, AddingHost, AddingWay, ConnectionKind, Content, Desktop, FirstStep, Host, HostId,
-    HostStatus, LinkProblem, PairingFailure, PairingLink, SshTrouble, State, Text, Token, Typed,
-    VerificationCode,
+    HostStatus, LinkProblem, PairingFailure, PairingLink, SshTrouble, StartHere, State, Text,
+    Token, Typed, VerificationCode,
 };
 
 use crate::add_ssh::{self, AddSsh};
@@ -47,7 +47,7 @@ pub struct AddHost {
     in_front: bool,
     joins_by_link: bool,
     waits_for_a_tool: bool,
-    chooses_tool: bool,
+    chooses_tool_on: Option<HostId>,
     question: FocusHandle,
     focus: FocusHandle,
 }
@@ -57,6 +57,7 @@ impl AddHost {
         cx.observe_in(&desktop, window, |this, _, window, cx| {
             this.prepare_field(window, cx);
             this.goes_on_when_ready(cx);
+            this.keep_choosing(cx);
             cx.notify();
         })
         .detach();
@@ -70,7 +71,7 @@ impl AddHost {
             in_front: false,
             joins_by_link: false,
             waits_for_a_tool: false,
-            chooses_tool: false,
+            chooses_tool_on: None,
             question: cx.focus_handle(),
         };
         this.prepare_field(window, cx);
@@ -99,6 +100,13 @@ impl AddHost {
         if std::mem::replace(&mut self.waits_for_a_tool, waits) && !waits {
             self.go_on(cx);
         }
+    }
+
+    fn keep_choosing(&mut self, cx: &App) {
+        let here = while_list_is_empty(self.desktop.read(cx).state());
+        let chooses = here.filter(|here| matches!(here.step, FirstStep::Choose(_)));
+        let host = chooses.map(|here| &here.host.id);
+        self.chooses_tool_on.take_if(|on| Some(&*on) != host);
     }
 
     pub fn question(&self) -> &FocusHandle {
@@ -365,23 +373,39 @@ impl AddHost {
     }
 }
 
+fn while_list_is_empty(state: &State) -> Option<StartHere<'_>> {
+    let is_empty = matches!(
+        state.content(),
+        Content::Waiting(_) | Content::NothingSelected
+    );
+    if !is_empty || state.closed_workspace().is_some() || state.is_chat_gone() {
+        return None;
+    }
+    state.start_here().or_else(|| state.what_needs_you())
+}
+
 impl Render for AddHost {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.desktop.read(cx).state();
         let words = Words(state.language);
         let page = match state.content() {
             Content::Waiting(_) | Content::NothingSelected
-                if state.closed_workspace().is_none()
-                    && !state.is_chat_gone()
-                    && let Some(here) = state.start_here().or_else(|| state.what_needs_you()) =>
+                if let Some(here) = while_list_is_empty(state) =>
             {
                 match &here.step {
-                    FirstStep::Choose(tools) if self.chooses_tool => {
-                        first_steps::choose_tool(here.host, tools, &words, cx)
+                    FirstStep::Choose(tools)
+                        if self.chooses_tool_on.as_ref() == Some(&here.host.id) =>
+                    {
+                        let back = cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.chooses_tool_on = None;
+                            cx.notify();
+                        });
+                        first_steps::choose_tool(here.host, tools, back, &words, cx)
                     }
                     _ => {
-                        let choose = cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.chooses_tool = true;
+                        let host = here.host.id.clone();
+                        let choose = cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.chooses_tool_on = Some(host.clone());
                             cx.notify();
                         });
                         first_steps::empty_list(&here, choose, &words, cx)

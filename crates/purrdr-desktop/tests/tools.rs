@@ -104,7 +104,7 @@ fn explains_every_state((id, name): (&'static str, &'static str), cx: &mut TestA
         (
             "available",
             "Paired",
-            "Chats, bots, and bot groups you start in {name} show up in the list with your other chats. This page updates by itself.",
+            "Chats you start in {name} show up in the list with your other chats. This page updates by itself.",
         ),
         (
             "not_installed",

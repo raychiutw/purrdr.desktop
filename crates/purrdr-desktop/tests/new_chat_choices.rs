@@ -302,7 +302,7 @@ fn a_mode_that_was_not_applied_is_told_above_the_composer(cx: &mut TestAppContex
     screen.settle();
     let told = "The Chat Started, but the Permission Mode Is Still Normal";
     assert!(shows(&mut screen, told));
-    let next = "You can change it again in the terminal.";
+    let next = "You can change it again in the message box.";
     assert!(shows(&mut screen, next));
     click(&mut screen, "show-terminal");
     click(&mut screen, "show-conversation");

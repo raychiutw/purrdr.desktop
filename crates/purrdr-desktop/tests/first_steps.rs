@@ -75,6 +75,11 @@ fn choosing_a_tool((id, name): (&'static str, &'static str), cx: &mut TestAppCon
     }
     assert!(screen.shows(main, "No Tool to Run Agents Yet"));
     assert!(screen.shows(main, "Install a tool on Host mini to get started."));
+    assert!(screen.shows(main, "No chats yet"));
+    assert!(!screen.shows(main, "Set up a tool, and your chats will appear here"));
+    screen.click(main, "choose-tool");
+    screen.click(main, "leave-tools");
+    assert!(screen.shows(main, "No Tool to Run Agents Yet"));
     screen.click(main, "choose-tool");
     assert!(screen.shows(main, "Choose a Tool"));
     assert!(screen.shows(main, "Host: Host mini"));
@@ -162,4 +167,22 @@ fn the_next_step_is_told_in_chinese_too(cx: &mut TestAppContext) {
         System::Windows | System::Linux => "配對 Nestor…",
     };
     assert!(screen.shows(main, label));
+}
+
+#[gpui_kit::test]
+fn choosing_a_tool_starts_over_once_a_tool_was_there(cx: &mut TestAppContext) {
+    let missing = FakeTool::new("nestor", "Nestor").state("not_installed");
+    let mut screen = left_for_later(with(Herdr::NotInstalled, missing), cx);
+    let main = screen.main;
+    screen.click(main, "choose-tool");
+    assert!(screen.shows(main, "Choose a Tool"));
+    let host = screen.computer.host.clone();
+    let paired = FakeTool::new("nestor", "Nestor").state("not_paired");
+    host.upkeep().has_tools([FakeTool::HERDR, paired]);
+    waits(&mut screen, 60);
+    assert!(screen.shows(main, "Nestor Isn't Paired Yet"));
+    host.upkeep().has_tools([FakeTool::HERDR, missing]);
+    waits(&mut screen, 60);
+    assert!(screen.shows(main, "No Tool to Run Agents Yet"));
+    assert!(!screen.shows(main, "Choose a Tool"));
 }

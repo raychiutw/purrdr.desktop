@@ -103,6 +103,7 @@ fn opening<'a>(source: Source, item: &str, cx: &'a mut TestAppContext) -> Screen
     let main = screen.main;
     click(&mut screen, PLUS);
     screen.pick(main, item);
+    screen.settle();
     screen
 }
 
@@ -514,4 +515,71 @@ fn everything_is_told_in_chinese_too(cx: &mut TestAppContext) {
     ] {
         assert_eq!(label(&mut screen, id), expected);
     }
+}
+
+#[gpui_kit::test]
+fn a_secret_in_the_first_message_is_asked_about(cx: &mut TestAppContext) {
+    let mut screen = opening(SOURCES[0], "New in Project…", cx);
+    type_text(&mut screen, &["AK", "IAZ7Q2M4K9X3W5B8NT"].concat());
+    click(&mut screen, START);
+    screen.settle();
+    assert!(screen.computer.host.asked_to(CREATE).is_empty());
+    assert!(shows(&mut screen, "Message May Contain a Secret"));
+    click(&mut screen, "back-to-editing");
+    assert!(has(&mut screen, START));
+    click(&mut screen, START);
+    click(&mut screen, "send-anyway");
+    screen.settle();
+    assert_eq!(screen.computer.host.asked_to(CREATE).len(), 1);
+}
+
+#[gpui_kit::test]
+fn a_project_that_is_gone_has_to_be_chosen_again(cx: &mut TestAppContext) {
+    let mut screen = opening(SOURCES[0], "New in Project…", cx);
+    let main = screen.main;
+    click(&mut screen, "new-item-project");
+    screen.pick(main, "catalog");
+    let host = screen.computer.host.clone();
+    host.answers_new_with(refused("project_not_found"));
+    host.has_projects([
+        FakeProject::new("p1", "payments", "/home/ada/payments").workspace("w1", "main")
+    ]);
+    click(&mut screen, START);
+    screen.settle();
+    let project = label(&mut screen, "new-item-project");
+    assert_eq!(project, "Project: Choose a Project");
+    assert!(is_off(&mut screen, START));
+    click(&mut screen, "new-item-project");
+    screen.pick(main, "payments");
+    screen.settle();
+    click(&mut screen, "new-item-worktree");
+    screen.pick(main, "main");
+    host.answers_new_with(refused("workspace_not_found"));
+    host.has_projects([FakeProject::new("p1", "payments", "/home/ada/payments")]);
+    click(&mut screen, START);
+    screen.settle();
+    let worktree = label(&mut screen, "new-item-worktree");
+    assert_eq!(worktree, "Worktree: Choose a Worktree");
+    assert!(is_off(&mut screen, START));
+    click(&mut screen, "new-item-worktree");
+    screen.pick(main, "New Worktree");
+    screen.settle();
+    assert!(!is_off(&mut screen, START));
+}
+
+#[gpui_kit::test]
+fn a_bot_whose_choices_cannot_be_read_says_who_decides(cx: &mut TestAppContext) {
+    let mut screen = opening(SOURCES[0], "New Bot…", cx);
+    let main = screen.main;
+    let told = "Couldn't load the choices. The tool decides what this bot may do.";
+    type_text(&mut screen, "Reviewer");
+    assert!(!shows(&mut screen, told));
+    let refusal = json!({"type": "error", "code": "agent_source_unavailable"});
+    let host = screen.computer.host.clone();
+    host.refuses_to("agent_source.create_options", Some(refusal));
+    click(&mut screen, "new-item-agent");
+    screen.pick(main, "Codex");
+    screen.settle();
+    assert!(shows(&mut screen, told));
+    assert!(!is_off(&mut screen, START));
 }

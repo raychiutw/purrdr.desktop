@@ -369,7 +369,8 @@ fn projects(new: &NewInSource, words: &Words, cx: &App) -> Picker {
     let none = words.get(Text::NoProjectChosen);
     let no_project = is_bot.then(|| {
         let act = NewItemAct::ChooseProject(None);
-        Offer::new(none, new.project.is_none(), act)
+        let is_chosen = new.project.is_none() && !new.must_choose_again;
+        Offer::new(none, is_chosen, act)
     });
     let projects = new.projects.iter().map(|project| {
         let is_chosen = new.project.as_ref() == Some(&project.id);
@@ -395,6 +396,9 @@ fn projects(new: &NewInSource, words: &Words, cx: &App) -> Picker {
         }),
         told,
         shown: shown.unwrap_or_else(|| match is_bot {
+            _ if new.must_choose_again || new.project.is_some() => {
+                words.get(Text::ChooseAProject).to_owned()
+            }
             true => none.to_owned(),
             false => nothing(new, words),
         }),
@@ -424,9 +428,12 @@ fn places(new: &NewInSource, words: &Words) -> Picker {
         }
     });
     let existing: Vec<_> = existing.collect();
+    let has_any = can_choose_place(new);
+    let chooses_again = new.must_choose_again && has_any;
     let shown = match (is_new, new.chosen_workspace()) {
         (true, _) => name.to_owned(),
         (false, Some(workspace)) => workspace.name.clone(),
+        (false, None) if chooses_again => words.get(Text::ChooseAWorktree).to_owned(),
         (false, None) => nothing(new, words),
     };
     Picker {
@@ -434,7 +441,7 @@ fn places(new: &NewInSource, words: &Words) -> Picker {
         name: words.get(Text::WorktreeOfProject),
         told: is_new.then(|| words.get(Text::NewWorktreeIsACopy)),
         shown,
-        can_choose: new.can_edit() && new.place.is_some(),
+        can_choose: new.can_edit() && has_any,
         last_group: (!existing.is_empty()).then(|| words.get(Text::ExistingWorktrees)),
         groups: vec![add.into_iter().collect(), existing],
     }
@@ -532,6 +539,17 @@ fn launch(new: &NewInSource, words: &Words, cx: &App) -> Option<Div> {
             let (name, told) = mode_told(*mode)?;
             Some((words.get(name).to_owned(), Some(words.get(told).to_owned())))
         };
+        if matches!(launch.modes, Setting::Unreadable { .. }) {
+            return Some(Picker {
+                id: name.0,
+                name: name.1,
+                told: Some(words.get(Text::ToolDecidesPermissions)),
+                shown: words.get(Text::HostChooses).to_owned(),
+                can_choose: false,
+                groups: Vec::new(),
+                last_group: None,
+            });
+        }
         let picker = setting(
             &launch.modes,
             name,
@@ -985,13 +1003,18 @@ fn status(new: &NewInSource, words: &Words, cx: &App) -> Option<Notice> {
     }
 }
 
+fn can_choose_place(new: &NewInSource) -> bool {
+    let project = new.chosen_project();
+    project.is_some_and(|project| project.can_add_workspace || !project.workspaces.is_empty())
+}
+
 fn hint(new: &NewInSource, words: &Words, cx: &App) -> Option<AnyElement> {
     if new.is_loading || new.barrier.is_some() || !matches!(new.item, NewItem::InProject(_)) {
         return None;
     }
     let told = match (&new.project, &new.place) {
-        (None, _) => filled(Text::NoProjectsYet, new, words),
-        (Some(_), None) => words.get(Text::NoWorktreesToUse).to_owned(),
+        (None, _) if new.projects.is_empty() => filled(Text::NoProjectsYet, new, words),
+        (Some(_), None) if !can_choose_place(new) => words.get(Text::NoWorktreesToUse).to_owned(),
         _ => return None,
     };
     Some(note(&told, cx).into_any_element())

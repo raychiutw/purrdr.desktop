@@ -78,6 +78,7 @@ pub struct NewInSource {
     pub projects_unread: bool,
     pub project: Option<ProjectId>,
     pub place: Option<WorkPlace>,
+    pub must_choose_again: bool,
     pub agents: Vec<AgentChoice>,
     pub agent: Option<AgentKind>,
     pub tried_agent: Option<String>,
@@ -232,7 +233,13 @@ impl NewInSource {
             }
         };
         let has_agent = matches!(self.item, NewItem::BotGroup(_)) || self.agent.is_some();
-        self.can_edit() && self.barrier.is_none() && !self.is_loading && is_filled && has_agent
+        self.can_edit()
+            && self.barrier.is_none()
+            && !self.is_loading
+            && !self.must_choose_again
+            && (self.project.is_none() || self.chosen_project().is_some())
+            && is_filled
+            && has_agent
     }
 
     pub fn members(&self) -> usize {
@@ -544,10 +551,12 @@ struct Form {
     item: NewItem,
     source: SourceId,
     host: HostId,
+    opened_on: HostId,
     name: Arc<str>,
     message: Arc<str>,
     project: Option<ProjectId>,
     place: Option<WorkPlace>,
+    must_choose_again: bool,
     new_name: String,
     made: Option<(ProjectId, ProjectWorkspaceId, String)>,
     agent: Option<AgentKind>,
@@ -593,7 +602,7 @@ impl NewInSources {
         let Some(source) = item.tool().cloned() else {
             return;
         };
-        if !self.makes(&item) {
+        if !self.makes(&host, &item) {
             self.form = Some(Form::new(host, item, source));
         }
     }
@@ -602,8 +611,10 @@ impl NewInSources {
         self.form.as_ref().map(|form| &form.host)
     }
 
-    pub fn makes(&self, item: &NewItem) -> bool {
-        self.form.as_ref().is_some_and(|form| form.item == *item)
+    pub fn makes(&self, host: &HostId, item: &NewItem) -> bool {
+        self.form.as_ref().is_some_and(|form| {
+            form.item == *item && (form.host == *host || form.opened_on == *host)
+        })
     }
 
     pub fn close(&mut self) -> Option<Leaving> {
@@ -635,9 +646,8 @@ impl NewInSources {
         match act {
             NewItemAct::ChooseHost(host) if form.host != host => {
                 *form = Form {
-                    name: form.name.clone(),
-                    message: form.message.clone(),
-                    ..Form::new(host, form.item.clone(), form.source.clone())
+                    opened_on: form.opened_on.clone(),
+                    ..form.on_another(host)
                 };
             }
             NewItemAct::ChooseHost(_) => form.look_again(),
@@ -931,9 +941,21 @@ impl NewInSources {
         }
     }
 
-    pub fn forget(&mut self, hosts: &Hosts) {
+    pub fn forget(&mut self, hosts: &Hosts, tools: &HostTools) {
         let is_gone = |form: &mut Form| hosts.connections(&form.host).is_none();
-        self.form.take_if(is_gone);
+        let form = self.form.take_if(is_gone);
+        let Some(form) = form.filter(|form| !form.is_made()) else {
+            return;
+        };
+        let left = hosts.shown().into_iter().map(|host| host.id);
+        let left: Vec<_> = left.filter(|id| hosts.connections(id).is_some()).collect();
+        let mut offers = left.iter();
+        let offers = offers.find(|host| is_offered(&form.source, host, hosts, tools));
+        let next = offers.or(left.first()).cloned();
+        self.form = next.map(|host| Form {
+            leaving: form.leaving.clone(),
+            ..form.on_another(host)
+        });
     }
 
     pub fn shown(&self, hosts: &Hosts, tools: &HostTools) -> Option<NewInSource> {
@@ -972,14 +994,10 @@ impl NewInSources {
         let named = named.into_iter().flatten();
         let mut named = named.filter(|(id, _)| *id == form.source).map(|it| it.1);
         let tool = tool.map(|known| known.tool.name.clone());
-        let is_offered = |host: &HostId| {
-            let known = tools.tools(host);
-            let is_known = known.is_some_and(|known| known.tool(&form.source).is_some());
-            let others = hosts.others(host);
-            is_known || others.is_some_and(|it| it.sources().any(|id| id == form.source.as_str()))
-        };
         let choices = hosts.shown().into_iter();
-        let choices = choices.filter(|host| host.id == form.host || is_offered(&host.id));
+        let choices = choices.filter(|host| {
+            host.id == form.host || is_offered(&form.source, &host.id, hosts, tools)
+        });
         let choices = choices.map(|host| HostChoice {
             blocked: hosts.may_tend(&host.id).err(),
             id: host.id,
@@ -998,6 +1016,7 @@ impl NewInSources {
             projects_unread: form.projects.error().is_some(),
             project: form.project.clone(),
             place: form.place.clone(),
+            must_choose_again: form.must_choose_again,
             agents: form.agent_choices(),
             agent: form.agent.clone(),
             tried_agent: form.tried_agent.clone(),
@@ -1028,11 +1047,13 @@ impl Form {
         Self {
             item,
             source,
+            opened_on: host.clone(),
             host,
             name: Arc::default(),
             message: Arc::default(),
             project: None,
             place: None,
+            must_choose_again: false,
             new_name: String::new(),
             made: None,
             agent: None,
@@ -1053,6 +1074,24 @@ impl Form {
             stage: Stage::Filling,
             leaving: None,
         }
+    }
+
+    fn on_another(&self, host: HostId) -> Self {
+        Self {
+            name: self.name.clone(),
+            message: self.message.clone(),
+            ..Self::new(host, self.item.clone(), self.source.clone())
+        }
+    }
+
+    fn is_made(&self) -> bool {
+        matches!(
+            self.stage,
+            Stage::BotNotOpened
+                | Stage::NotListed
+                | Stage::Opening(_, None)
+                | Stage::Arriving { left: None, .. }
+        )
     }
 
     fn is_creating(&self) -> bool {
@@ -1122,52 +1161,55 @@ impl Form {
 
     fn choose_project(&mut self, project: Option<ProjectId>) {
         let is_in_project = matches!(self.item, NewItem::InProject(_));
-        if project.is_none() && is_in_project {
+        if is_in_project && (project.is_none() || self.project == project) {
             return;
         }
-        if self.project != project {
-            self.project = project;
-            if is_in_project {
-                self.settle_place();
+        self.project = project;
+        self.must_choose_again = false;
+        if is_in_project {
+            let kept = self.place.clone().filter(|place| self.has_place(place));
+            self.work_in(kept.or_else(|| self.first_place()));
+        }
+    }
+
+    fn has_place(&self, place: &WorkPlace) -> bool {
+        let Some(project) = self.known_project() else {
+            return false;
+        };
+        match place {
+            WorkPlace::New => project.can_add_workspace,
+            WorkPlace::Existing(id) => {
+                let mut kept = project.workspaces.iter();
+                let made = self.made_in(&project.id);
+                kept.any(|it| it.id == *id) || made.is_some_and(|(_, made, _)| made == id)
             }
         }
     }
 
-    fn settle_place(&mut self) {
-        let was = self.workspace();
-        let had_place = self.place.is_some();
-        let project = self.known_project();
-        let made = project.and_then(|project| self.made_in(&project.id));
-        let exists = |place: &WorkPlace| {
-            project.is_some_and(|project| match place {
-                WorkPlace::New => project.can_add_workspace,
-                WorkPlace::Existing(id) => {
-                    let mut kept = project.workspaces.iter();
-                    kept.any(|it| it.id == *id) || made.is_some_and(|(_, made, _)| made == id)
-                }
-            })
-        };
-        let first = project.and_then(|project| match project.can_add_workspace {
-            true => Some(WorkPlace::New),
-            false => {
-                let first = project.workspaces.first();
-                first.map(|first| WorkPlace::Existing(first.id.clone()))
-            }
-        });
-        let kept = self.place.clone().filter(exists);
-        self.place = kept.or(first);
-        if self.workspace() != was || !had_place {
+    fn first_place(&self) -> Option<WorkPlace> {
+        let project = self.known_project()?;
+        if project.can_add_workspace {
+            return Some(WorkPlace::New);
+        }
+        let first = project.workspaces.first()?;
+        Some(WorkPlace::Existing(first.id.clone()))
+    }
+
+    fn work_in(&mut self, place: Option<WorkPlace>) {
+        if self.place != place {
+            self.place = place;
             self.agents.again();
+            if self.choices.error().is_some() {
+                self.choices = Look::new();
+            }
             self.choices.again();
         }
     }
 
     fn choose_place(&mut self, place: WorkPlace) {
-        let was = self.place.replace(place);
-        self.settle_place();
-        if self.place != was {
-            self.agents.again();
-            self.choices.again();
+        if self.has_place(&place) {
+            self.must_choose_again = false;
+            self.work_in(Some(place));
         }
     }
 
@@ -1260,7 +1302,11 @@ impl Form {
             Ok(project) => {
                 self.adding = None;
                 self.picking = None;
-                self.project = Some(project);
+                self.must_choose_again = false;
+                if self.project.as_ref() != Some(&project) {
+                    self.project = Some(project);
+                    self.work_in(None);
+                }
                 self.projects.again();
             }
             Err(Error::OutcomeUnknown) => {
@@ -1300,14 +1346,27 @@ impl Form {
         let Some(projects) = self.projects.get() else {
             return;
         };
-        let is_listed = |id: &ProjectId| projects.iter().any(|project| project.id == *id);
-        let kept = self.project.clone().filter(is_listed);
-        if matches!(self.item, NewItem::InProject(_)) {
-            let first = projects.first().map(|project| project.id.clone());
-            self.project = kept.or(first);
-            self.settle_place();
-        } else {
-            self.project = kept;
+        let is_gone = |id: &ProjectId| projects.iter().all(|project| project.id != *id);
+        if self.project.as_ref().is_some_and(is_gone) {
+            self.project = None;
+            self.must_choose_again = true;
+            return self.work_in(None);
+        }
+        if !matches!(self.item, NewItem::InProject(_)) {
+            return;
+        }
+        if self.place.as_ref().is_some_and(|it| !self.has_place(it)) {
+            self.must_choose_again = true;
+            return self.work_in(None);
+        }
+        if self.must_choose_again {
+            return;
+        }
+        if self.project.is_none() {
+            self.project = projects.first().map(|project| project.id.clone());
+        }
+        if self.place.is_none() {
+            self.work_in(self.first_place());
         }
     }
 
@@ -1471,12 +1530,15 @@ impl Form {
     }
 
     fn is_loading(&self) -> bool {
+        let loads_choices =
+            self.agent.is_some() && !self.choices.is_done() && self.choices.error().is_none();
+        let loads_agent = !self.agents.is_done() || loads_choices;
         match self.item {
             NewItem::Chat => false,
             NewItem::InProject(_) => {
-                !self.projects.is_done() || self.place.is_some() && !self.agents.is_done()
+                !self.projects.is_done() || self.place.is_some() && loads_agent
             }
-            NewItem::Bot(_) => !self.agents.is_done(),
+            NewItem::Bot(_) => loads_agent,
             NewItem::BotGroup(_) => !self.bots.is_done(),
         }
     }
@@ -1497,7 +1559,10 @@ impl Form {
                 return Some(SourceLaunch {
                     models: Setting::missing(*error, None),
                     efforts: Setting::NotOffered,
-                    modes: Setting::NotOffered,
+                    modes: match self.item {
+                        NewItem::Bot(_) => Setting::Unreadable { chosen: None },
+                        _ => Setting::NotOffered,
+                    },
                 });
             }
             Some(Ok(known)) => known,
@@ -1637,6 +1702,13 @@ impl Form {
             Stage::Unsure => NewItemStage::Unsure,
         }
     }
+}
+
+fn is_offered(source: &SourceId, host: &HostId, hosts: &Hosts, tools: &HostTools) -> bool {
+    let known = tools.tools(host);
+    let is_known = known.is_some_and(|known| known.tool(source).is_some());
+    let others = hosts.others(host);
+    is_known || others.is_some_and(|it| it.sources().any(|id| id == source.as_str()))
 }
 
 impl Stage {

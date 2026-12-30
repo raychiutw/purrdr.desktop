@@ -11,8 +11,8 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, AddingHost, Chat, ChatKey, ChatStatus, Desktop, Host, HostIcon, HostStatus, State,
-    Step, Text, Token, Typed, one_line, told_time,
+    Action, AddingHost, Chat, ChatKey, ChatStatus, Desktop, FirstStep, Host, HostIcon, HostStatus,
+    State, Step, Text, Token, Typed, one_line, told_time,
 };
 
 use crate::arrangement::{only_one_host, sort_and_filter};
@@ -631,9 +631,15 @@ fn empty_note(state: &State) -> Option<String> {
         _ => None,
     };
     let here = adding.filter(|_| !state.has_chats_shown());
-    let next = here.or_else(|| state.start_here());
-    let next = next.and_then(|here| first_steps::sidebar_note(&here, &words));
-    next.or_else(|| Some(words.get(empty(state)?).to_owned()))
+    if let Some(here) = here {
+        return first_steps::sidebar_note(&here, &words)
+            .or_else(|| Some(words.get(empty(state)?).to_owned()));
+    }
+    let text = match state.start_here() {
+        Some(here) if here.step != FirstStep::Start => Some(Text::NoChatsYet),
+        _ => empty(state),
+    };
+    text.map(|text| words.get(text).to_owned())
 }
 
 fn empty(state: &State) -> Option<Text> {

@@ -71,13 +71,16 @@ impl Reminders {
     pub fn follow(
         &mut self,
         waiting: Waiting,
+        settling: &HashSet<ChatPlace>,
         is_connected: impl Fn(&HostId) -> bool,
     ) -> (Vec<Work>, Vec<ChatPlace>) {
         let unsure = &self.unsure;
         let is_sure = |host: &HostId| is_connected(host) && !unsure.contains(host);
         self.waits.retain(|place, wait| {
             let requests = waiting.get(place);
-            !is_sure(&place.host) || requests.is_some_and(|requests| wait.is_still(requests))
+            !is_sure(&place.host)
+                || settling.contains(place)
+                || requests.is_some_and(|requests| wait.is_still(requests))
         });
         let mut works = Vec::new();
         for (place, requests) in waiting {
@@ -95,7 +98,8 @@ impl Reminders {
         }
         let mut long = Vec::new();
         for (place, wait) in &mut self.waits {
-            if matches!(wait.stage, Stage::Long) && is_sure(&place.host) {
+            let is_settled = is_sure(&place.host) && !settling.contains(place);
+            if matches!(wait.stage, Stage::Long) && is_settled {
                 wait.stage = Stage::Told;
                 long.push(place.clone());
             }

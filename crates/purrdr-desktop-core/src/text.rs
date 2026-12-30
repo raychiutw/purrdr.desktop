@@ -6892,8 +6892,8 @@ texts! {
         zh_hant: "聊天已開始，但權限模式仍是「{name}」",
     }
     ModeNotAppliedTold {
-        en: "You can change it again in the terminal.",
-        zh_hant: "可以在終端機裡再換一次。",
+        en: "You can change it again in the message box.",
+        zh_hant: "可以在輸入框裡再換一次。",
     }
     ModeBypassTold {
         en: "Never asks. Edits files and runs any command.",
@@ -8932,8 +8932,8 @@ texts! {
         zh_hant: "要重新配對",
     }
     WhatAToolAdds {
-        en: "Chats, bots, and bot groups you start in {name} show up in the list with your other chats. This page updates by itself.",
-        zh_hant: "在 {name} 裡開的聊天、Bot 與 Bot 群組，會和其他聊天一起出現在列表。這一頁會自己更新。",
+        en: "Chats you start in {name} show up in the list with your other chats. This page updates by itself.",
+        zh_hant: "在 {name} 裡開的聊天，會和其他聊天一起出現在列表。這一頁會自己更新。",
     }
     ToolWasThen {
         en: "It was “{status}” {time}. That may have changed.",
@@ -9976,8 +9976,8 @@ texts! {
         zh_hant: "在主機上安裝，再和 Purrdr 配對。",
     }
     NoToolOnThisHost {
-        en: "This host doesn't have a tool that runs agents yet. Install one to get started. You can add the other later.",
-        zh_hant: "這台主機還沒有能開 Agent 的工具。裝一個就能開始，之後也能加另一個。",
+        en: "This host doesn't have a tool that runs agents yet. Install one to get started. You can add more later.",
+        zh_hant: "這台主機還沒有能開 Agent 的工具。裝一個就能開始，之後也能再加其他工具。",
     }
     PairBeforeChats {
         en: "{name} is on {host}, but it isn't paired yet. Pair it to see its chats.",
@@ -10122,6 +10122,18 @@ texts! {
     ChooseAnAgent {
         en: "Choose an Agent",
         zh_hant: "選一個 Agent",
+    }
+    ChooseAProject {
+        en: "Choose a Project",
+        zh_hant: "選一個專案",
+    }
+    ChooseAWorktree {
+        en: "Choose a Worktree",
+        zh_hant: "選一個工作區",
+    }
+    ToolDecidesPermissions {
+        en: "Couldn't load the choices. The tool decides what this bot may do.",
+        zh_hant: "沒有讀到選項，權限由工具決定。",
     }
     MessageLeftUnlistedTold {
         en: "The chat was created but isn't in the list yet. Your message is still here, so copy it before you leave.",

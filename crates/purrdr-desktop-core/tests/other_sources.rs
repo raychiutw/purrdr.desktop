@@ -1556,3 +1556,80 @@ fn a_notification_tells_the_last_message_unless_it_may_hold_a_secret() {
         assert!(told.ends_with("is done."), "{told}");
     }
 }
+
+#[test]
+fn a_long_wait_known_before_reopening_is_not_reminded_again() {
+    for source in SOURCES {
+        let mut running = told_about(source);
+        let host = running.state().hosts[0].id.clone();
+        let kind = NotificationKind::StillWaiting;
+        running.apply(Action::TurnNotificationKind(host, kind, true));
+        a_chat_is(&mut running, source.0, "blocked");
+        assert_eq!(told(&running), [NEEDS_YOU]);
+        (0..120).for_each(|_| running.wait(10));
+        let still = "Studio Mac · payments\nClaude Code is still waiting for you.";
+        assert_eq!(told(&running), [("Ledger totals", still)]);
+        let mut running = running.reopen();
+        running.wait(10);
+        assert_eq!(status(&running, "Ledger totals"), ChatStatus::NeedsYou);
+        (0..120).for_each(|_| running.wait(10));
+        assert_eq!(told(&running), []);
+        a_chat_is(&mut running, source.0, "working");
+        a_chat_is(&mut running, source.0, "blocked");
+        assert_eq!(told(&running), [NEEDS_YOU]);
+        (0..120).for_each(|_| running.wait(10));
+        assert_eq!(told(&running), [("Ledger totals", still)]);
+    }
+}
+
+#[test]
+fn a_long_wait_in_a_source_that_works_later_is_not_reminded_again() {
+    let mut running = told_about(SOURCES[0]);
+    let host = running.state().hosts[0].id.clone();
+    let kind = NotificationKind::StillWaiting;
+    running.apply(Action::TurnNotificationKind(host, kind, true));
+    a_chat_is(&mut running, "nestor", "blocked");
+    assert_eq!(told(&running), [NEEDS_YOU]);
+    let host = running.computer.host.clone();
+    host.source_is("nestor", "not_running");
+    let mut running = running.reopen();
+    running.wait(10);
+    host.source_is("nestor", "available");
+    running.settle();
+    running.wait(10);
+    assert_eq!(status(&running, "Ledger totals"), ChatStatus::NeedsYou);
+    (0..120).for_each(|_| running.wait(10));
+    assert_eq!(told(&running), []);
+}
+
+#[test]
+fn a_source_that_was_away_for_a_moment_does_not_start_a_wait_over() {
+    let mut running = told_about(SOURCES[0]);
+    let host = running.state().hosts[0].id.clone();
+    let kind = NotificationKind::StillWaiting;
+    running.apply(Action::TurnNotificationKind(host, kind, true));
+    a_chat_is(&mut running, "nestor", "blocked");
+    assert_eq!(told(&running), [NEEDS_YOU]);
+    let host = running.computer.host.clone();
+    let goes_away = |running: &mut Running| {
+        host.source_is("nestor", "not_running");
+        running.settle();
+        running.wait(10);
+        host.source_is("nestor", "available");
+        running.settle();
+        running.wait(10);
+    };
+    (0..60).for_each(|_| running.wait(10));
+    goes_away(&mut running);
+    (0..60).for_each(|_| running.wait(10));
+    let still = "Studio Mac · payments\nClaude Code is still waiting for you.";
+    assert_eq!(told(&running), [("Ledger totals", still)]);
+    goes_away(&mut running);
+    assert_eq!(told(&running), []);
+    (0..120).for_each(|_| running.wait(10));
+    assert_eq!(told(&running), []);
+    a_chat_is(&mut running, "nestor", "working");
+    a_chat_is(&mut running, "nestor", "blocked");
+    (0..120).for_each(|_| running.wait(10));
+    assert_eq!(told(&running), [("Ledger totals", still)]);
+}

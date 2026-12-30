@@ -191,14 +191,14 @@ fn test(state: &State, words: &Words, cx: &App) -> Div {
         .label(words.get(Text::SendTestNotification))
         .plain(cx)
         .small()
-        .disabled(!state.notifies)
+        .disabled(!state.can_test_notifications())
         .on_click(|_, _, cx| app::apply_later(Action::SendTestNotification, cx));
     h_flex()
         .w_full()
         .gap(layout::WIDE_GAP)
         .px(layout::WIDE_GAP)
         .py(layout::GAP)
-        .when(!state.notifies, |row| {
+        .when(!state.can_test_notifications(), |row| {
             row.text_color(cx.theme().muted_foreground)
         })
         .child(

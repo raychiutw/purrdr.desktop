@@ -1,9 +1,9 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, AddingProject, BotId, ChatOpening, FolderAct, FolderName, ItemBarrier, NewFolderAct,
-    NewFolderTrouble, NewItem, NewItemAct, NewItemStage, NotCreated, PermissionMode, ProjectId,
-    ProjectWorkspaceId, Setting, ToolStanding, Typed, WorkPlace,
+    Action, AddingProject, BotId, ChatOpening, FolderAct, FolderName, HostId, ItemBarrier,
+    NewFolderAct, NewFolderTrouble, NewItem, NewItemAct, NewItemStage, NotCreated, PermissionMode,
+    ProjectId, ProjectWorkspaceId, Setting, ToolStanding, Typed, Viewer, WorkPlace,
 };
 use purrdr_desktop_testing::{
     FakeOtherChat, FakeProject, FakeSource, FakeTool, Herdr, refused, source_choices,
@@ -753,4 +753,321 @@ fn a_bot_for_a_group_is_made_on_the_host_of_the_group() {
     act(&mut running, NewItemAct::AddABot);
     assert_eq!(form(&running).item, NewItem::Bot(id(source)));
     assert_eq!(form(&running).host_name(), "Office PC");
+}
+
+const OPTIONS: &str = "agent_source.create_options";
+
+fn secret() -> String {
+    ["用這把金鑰 AK", "IAZ7Q2M4K9X3W5B8NT"].concat()
+}
+
+fn with_an_office(source: Source) -> (Running, HostId) {
+    let mut running = beside_herdr(source);
+    let office = running.computer.another_host();
+    office.upkeep().tells_what_can_be_created();
+    let tool = FakeTool::new(source.0, source.1);
+    office.upkeep().has_tools([tool]);
+    office.herdr(Herdr::NotInstalled);
+    office.has_sources([FakeSource::new(source.0, source.1)]);
+    office.has_projects([FakeProject::new("p9", "billing", "/srv/billing")]);
+    let office = running.add(&office, "Office PC");
+    running.finish_retries();
+    (running, office)
+}
+
+#[test]
+fn a_secret_in_the_first_message_waits_until_it_is_sent_anyway() {
+    for source in SOURCES {
+        let mut running = in_project(source);
+        write(&mut running, &secret());
+        start(&mut running);
+        assert!(running.state().found_secrets().is_some());
+        assert!(asked(&running).is_empty());
+        running.apply(Action::BackToEditing(Viewer::Main));
+        assert_eq!(&*form(&running).message, secret());
+        start(&mut running);
+        running.apply(Action::SendAnyway(Viewer::Main));
+        running.settle();
+        assert!(running.state().found_secrets().is_none());
+        assert_eq!(asked(&running)[0]["project"]["first_message"], *secret());
+        assert_eq!(asked(&running).len(), 1);
+    }
+}
+
+#[test]
+fn a_secret_is_not_sent_once_the_form_was_left() {
+    let mut running = in_project(SOURCES[0]);
+    write(&mut running, &secret());
+    start(&mut running);
+    assert!(running.state().found_secrets().is_some());
+    act(&mut running, NewItemAct::Abandon);
+    assert!(running.state().found_secrets().is_none());
+    running.apply(Action::SendAnyway(Viewer::Main));
+    running.settle();
+    assert!(asked(&running).is_empty());
+}
+
+#[test]
+fn a_project_that_is_gone_is_never_replaced_by_another() {
+    for source in SOURCES {
+        for item in [NewItem::InProject as fn(_) -> _, NewItem::Bot] {
+            let mut running = opening(source, item);
+            name(&mut running, "Reviewer");
+            choose_project(&mut running, "p2");
+            let host = running.computer.host.clone();
+            host.answers_new_with(refused("project_not_found"));
+            host.has_projects([FakeProject::new("p1", "payments", "/home/ada/payments")]);
+            start(&mut running);
+            assert_eq!(
+                *stage(&running),
+                NewItemStage::NotCreated(NotCreated::ProjectGone)
+            );
+            assert_eq!(form(&running).project, None);
+            assert!(!form(&running).can_start());
+            act(&mut running, NewItemAct::LookAgain);
+            running.settle();
+            assert_eq!(form(&running).project, None);
+            start(&mut running);
+            assert_eq!(asked(&running).len(), 1);
+            choose_project(&mut running, "p1");
+            assert!(form(&running).can_start());
+        }
+    }
+}
+
+#[test]
+fn a_bot_can_go_without_the_project_that_is_gone() {
+    let mut running = opening(SOURCES[0], NewItem::Bot);
+    name(&mut running, "Reviewer");
+    choose_project(&mut running, "p2");
+    running.computer.host.has_projects([]);
+    act(&mut running, NewItemAct::LookAgain);
+    running.settle();
+    assert!(!form(&running).can_start());
+    act(&mut running, NewItemAct::ChooseProject(None));
+    assert!(form(&running).can_start());
+}
+
+#[test]
+fn a_worktree_that_is_gone_is_never_replaced_by_another() {
+    for source in SOURCES {
+        let mut running = in_project(source);
+        let kept = ProjectWorkspaceId::from("w1".to_owned());
+        let place = NewItemAct::ChoosePlace(WorkPlace::Existing(kept));
+        act(&mut running, place);
+        let host = running.computer.host.clone();
+        host.answers_new_with(refused("workspace_not_found"));
+        host.has_projects([FakeProject::new("p1", "payments", "/home/ada/payments")]);
+        start(&mut running);
+        let new = form(&running);
+        assert_eq!(new.chosen_project().map(|it| &*it.name), Some("payments"));
+        assert_eq!(new.place, None);
+        assert!(!new.can_start());
+        choose_project(&mut running, "p1");
+        assert_eq!(form(&running).place, None);
+        start(&mut running);
+        assert_eq!(asked(&running).len(), 1);
+        act(&mut running, NewItemAct::ChoosePlace(WorkPlace::New));
+        running.settle();
+        assert!(form(&running).can_start());
+    }
+}
+
+#[test]
+fn a_folder_that_was_added_but_is_not_listed_is_not_replaced() {
+    let mut running = adding(SOURCES[0]);
+    let host = running.computer.host.clone();
+    let added = json!({
+        "type": "agent_source.add_project.result", "outcome": "created", "project_id": "p-late",
+    });
+    host.refuses_to("agent_source.add_project", Some(added));
+    on_folders(&mut running, FolderAct::Select("/home/ada/billing".into()));
+    on_folders(&mut running, FolderAct::Use);
+    running.settle();
+    assert!(form(&running).folders.is_none());
+    assert_eq!(form(&running).project, None);
+    assert!(!form(&running).can_start());
+}
+
+#[test]
+fn a_folder_that_was_added_starts_in_a_worktree_of_its_own() {
+    let mut running = beside_herdr(SOURCES[0]);
+    let host = running.computer.host.clone();
+    host.has_folders("/home/ada", ["billing"]);
+    running.apply(Action::New(NewItem::InProject(id(SOURCES[0]))));
+    let kept = ProjectWorkspaceId::from("w1".to_owned());
+    let place = NewItemAct::ChoosePlace(WorkPlace::Existing(kept));
+    act(&mut running, place);
+    act(&mut running, NewItemAct::AddProject);
+    on_folders(&mut running, FolderAct::Select("/home/ada/billing".into()));
+    on_folders(&mut running, FolderAct::Use);
+    running.settle();
+    assert_eq!(form(&running).place, Some(WorkPlace::New));
+    assert!(form(&running).can_start());
+}
+
+#[test]
+fn nothing_starts_before_the_choices_of_the_agent_are_known() {
+    for source in SOURCES {
+        let mut running = opening(source, NewItem::Bot);
+        name(&mut running, "Reviewer");
+        let host = running.computer.host.clone();
+        host.holds(OPTIONS);
+        let codex = form(&running).agents[1].kind.clone();
+        act(&mut running, NewItemAct::ChooseAgent(codex));
+        assert!(form(&running).is_loading);
+        start(&mut running);
+        assert!(asked(&running).is_empty());
+        host.answers_again(OPTIONS);
+        running.settle();
+        assert_eq!(modes(&running).1, Some(PermissionMode::Manual));
+        start(&mut running);
+        assert_eq!(asked(&running)[0]["bot"]["permission_mode"], "normal");
+    }
+}
+
+#[test]
+fn a_bot_whose_choices_cannot_be_read_can_still_be_made() {
+    let failed = json!({"type": "error", "code": "agent_source_unavailable"});
+    let left_out = json!({
+        "type": "agent_source.create_options.result",
+        "agents": [{"agent": "codex", "opens": ["chat"]}],
+    });
+    for (source, refusal) in SOURCES.into_iter().zip([failed, left_out]) {
+        let mut running = opening(source, NewItem::Bot);
+        name(&mut running, "Reviewer");
+        running.computer.host.refuses_to(OPTIONS, Some(refusal));
+        let codex = form(&running).agents[1].kind.clone();
+        act(&mut running, NewItemAct::ChooseAgent(codex));
+        running.settle();
+        let launch = form(&running).launch.clone().expect("有選項");
+        assert!(matches!(launch.modes, Setting::Unreadable { .. }));
+        assert!(form(&running).can_start());
+        start(&mut running);
+        assert!(asked(&running)[0]["bot"]["permission_mode"].is_null());
+    }
+}
+
+#[test]
+fn asking_for_the_same_on_another_host_opens_it_there() {
+    let source = SOURCES[0];
+    let (mut running, office) = with_an_office(source);
+    let item = NewItem::InProject(id(source));
+    running.apply(Action::New(item.clone()));
+    assert_eq!(form(&running).host_name(), "Studio Mac");
+    running.apply(Action::ShowHost(Some(office)));
+    running.apply(Action::New(item));
+    assert_eq!(form(&running).host_name(), "Office PC");
+}
+
+#[test]
+fn asking_again_keeps_the_host_i_chose_in_the_form() {
+    let source = SOURCES[0];
+    let (mut running, office) = with_an_office(source);
+    let item = NewItem::InProject(id(source));
+    running.apply(Action::New(item.clone()));
+    act(&mut running, NewItemAct::ChooseHost(office));
+    write(&mut running, FIRST);
+    running.apply(Action::New(item));
+    assert!(!form(&running).asks_before_leaving);
+    assert_eq!(form(&running).host_name(), "Office PC");
+    assert_eq!(&*form(&running).message, FIRST);
+}
+
+#[test]
+fn what_i_wrote_moves_to_another_host_when_its_host_is_removed() {
+    let source = SOURCES[0];
+    let (mut running, _) = with_an_office(source);
+    running.apply(Action::New(NewItem::InProject(id(source))));
+    write(&mut running, FIRST);
+    running.remove_first();
+    running.settle();
+    assert_eq!(form(&running).host_name(), "Office PC");
+    assert_eq!(&*form(&running).message, FIRST);
+    assert_eq!(
+        form(&running).chosen_project().map(|it| &*it.name),
+        Some("billing")
+    );
+    assert!(form(&running).can_start());
+    running.remove_first();
+    assert!(!is_filling(&running));
+}
+
+#[test]
+fn what_was_already_made_does_not_move_to_another_host() {
+    let source = SOURCES[0];
+    let (mut running, _) = with_an_office(source);
+    running.computer.host.does_not_list_what_is_new();
+    running.apply(Action::New(NewItem::InProject(id(source))));
+    write(&mut running, FIRST);
+    start(&mut running);
+    running.wait(31);
+    assert_eq!(*stage(&running), NewItemStage::NotListed);
+    running.remove_first();
+    assert!(!is_filling(&running));
+}
+
+#[test]
+fn a_bot_is_not_made_in_a_project_that_can_no_longer_be_named() {
+    let mut running = opening(SOURCES[0], NewItem::Bot);
+    name(&mut running, "Reviewer");
+    choose_project(&mut running, "p2");
+    let refusal = json!({"type": "error", "code": "agent_source_unavailable"});
+    let host = running.computer.host.clone();
+    host.refuses_to("agent_source.projects", Some(refusal));
+    act(&mut running, NewItemAct::LookAgain);
+    running.settle();
+    assert!(form(&running).chosen_project().is_none());
+    start(&mut running);
+    assert!(asked(&running).is_empty());
+    act(&mut running, NewItemAct::ChooseProject(None));
+    start(&mut running);
+    assert!(asked(&running)[0]["bot"]["project_id"].is_null());
+}
+
+#[test]
+fn reading_failed_choices_again_does_not_hold_anything_up() {
+    let mut running = opening(SOURCES[0], NewItem::Bot);
+    name(&mut running, "Reviewer");
+    let refusal = json!({"type": "error", "code": "agent_source_unavailable"});
+    let host = running.computer.host.clone();
+    host.refuses_to(OPTIONS, Some(refusal));
+    let codex = form(&running).agents[1].kind.clone();
+    act(&mut running, NewItemAct::ChooseAgent(codex));
+    running.settle();
+    assert!(form(&running).can_start());
+    host.holds(OPTIONS);
+    let before = host.asked_to(OPTIONS).len();
+    host.source_is("nestor", "not_running");
+    running.settle();
+    host.source_is("nestor", "available");
+    running.settle();
+    assert!(form(&running).can_start());
+    host.answers_again(OPTIONS);
+    running.settle();
+    assert!(host.asked_to(OPTIONS).len() > before);
+}
+
+#[test]
+fn choices_that_failed_elsewhere_are_waited_for_in_another_worktree() {
+    let mut running = in_project(SOURCES[0]);
+    let refusal = json!({"type": "error", "code": "agent_source_unavailable"});
+    let host = running.computer.host.clone();
+    host.refuses_to(OPTIONS, Some(refusal));
+    let codex = form(&running).agents[1].kind.clone();
+    act(&mut running, NewItemAct::ChooseAgent(codex));
+    running.settle();
+    assert!(form(&running).can_start());
+    host.refuses_to(OPTIONS, None);
+    host.holds(OPTIONS);
+    let project = form(&running).chosen_project().expect("有專案");
+    let place = WorkPlace::Existing(project.workspaces[0].id.clone());
+    act(&mut running, NewItemAct::ChoosePlace(place));
+    running.settle();
+    assert!(!form(&running).can_start());
+    let launch = form(&running).launch.clone().expect("有選項");
+    assert!(matches!(launch.models, Setting::Loading));
+    host.answers_again(OPTIONS);
+    running.settle();
+    assert!(form(&running).can_start());
 }

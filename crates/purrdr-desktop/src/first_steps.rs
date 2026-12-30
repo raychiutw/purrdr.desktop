@@ -75,7 +75,13 @@ fn why_not(known: &ToolHere, words: &Words) -> String {
     words.about(told, &known.tool.name)
 }
 
-pub fn choose_tool(host: &Host, tools: &[&ToolHere], words: &Words, cx: &App) -> Div {
+pub fn choose_tool(
+    host: &Host,
+    tools: &[&ToolHere],
+    back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    words: &Words,
+    cx: &App,
+) -> Div {
     page()
         .child(heading(words.get(Text::ChooseTool), layout::TITLE_TEXT))
         .child(note(words.get(Text::NoToolOnThisHost), cx))
@@ -84,6 +90,12 @@ pub fn choose_tool(host: &Host, tools: &[&ToolHere], words: &Words, cx: &App) ->
             &words.about(Text::NewDeviceHost, &host.name),
             cx,
         ))
+        .child(
+            Button::new("leave-tools")
+                .plain(cx)
+                .label(words.get(Text::Back))
+                .on_click(back),
+        )
 }
 
 pub fn empty_list(

@@ -2,7 +2,9 @@ mod support;
 
 use std::time::Duration;
 
-use purrdr_desktop_core::{Action, Columns, Language, LanguageChoice, NotificationKind};
+use purrdr_desktop_core::{
+    Action, Columns, Language, LanguageChoice, NotificationKind, NotificationPermission,
+};
 use purrdr_desktop_testing::{FakeChat, Timers, approval};
 use support::Running;
 
@@ -270,4 +272,16 @@ fn a_test_needs_notifications_to_be_on_but_no_host() {
     assert_eq!(told(&running), [TEST]);
     running.apply(Action::TurnNotifications(false));
     assert_eq!(told(&running), []);
+}
+
+#[test]
+fn a_test_is_not_told_while_the_system_blocks_notifications() {
+    let mut running = at_work();
+    let learns = Action::LearnNotificationPermission;
+    running.apply(learns(NotificationPermission::Blocked));
+    running.apply(Action::SendTestNotification);
+    assert_eq!(told(&running), []);
+    running.apply(learns(NotificationPermission::Unknown));
+    running.apply(Action::SendTestNotification);
+    assert_eq!(told(&running), [TEST]);
 }

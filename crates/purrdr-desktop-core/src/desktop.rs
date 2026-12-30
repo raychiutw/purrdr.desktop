@@ -1065,6 +1065,10 @@ impl State {
         hosts.find(|kept| kept.id == chat.host && !is_known(kept))
     }
 
+    pub fn can_test_notifications(&self) -> bool {
+        self.notifies && self.notification_permission != NotificationPermission::Blocked
+    }
+
     fn asks_about_notifications(&self) -> bool {
         !self.hosts.is_empty() && !self.notifies && !self.asked_about_notifications
     }
@@ -1851,7 +1855,7 @@ impl Desktop {
                 Subject::Test => self.notifications.take_back(&tag),
             },
             Action::SendTestNotification => {
-                if self.state.notifies {
+                if self.state.can_test_notifications() {
                     self.notifications.test(self.state.language);
                 }
             }
@@ -3094,7 +3098,7 @@ impl Desktop {
     fn open_new_on(&mut self, host: HostId, item: NewItem) {
         let is_open = match item {
             NewItem::Chat => self.new_chats.host().is_some(),
-            _ => self.new_in_sources.makes(&item),
+            _ => self.new_in_sources.makes(&host, &item),
         };
         if !is_open && self.stays_with(Leaving::ForItem(host.clone(), item.clone())) {
             return;
@@ -3317,7 +3321,7 @@ impl Desktop {
     }
 
     fn keep_new_in_source(&mut self) {
-        self.new_in_sources.forget(&self.hosts);
+        self.new_in_sources.forget(&self.hosts, &self.host_tools);
         if let Some(host) = self.new_in_sources.host().cloned()
             && let Ok(connection) = self.hosts.may_tend(&host)
         {
@@ -6159,6 +6163,11 @@ impl Desktop {
                     .filter(|it| it.can_start() && matches!(it.runs, Some(Runs::Agent(_))))
                     .filter(|it| it.sessions.is_none());
                 sends.map(|it| it.message.to_string().into()).collect()
+            }
+            Action::OnNewItem(NewItemAct::Start) => {
+                let new = self.state.new_in_source.iter();
+                let sends = new.filter(|new| new.can_start());
+                sends.map(|new| new.message.to_string().into()).collect()
             }
             _ => Vec::new(),
         }

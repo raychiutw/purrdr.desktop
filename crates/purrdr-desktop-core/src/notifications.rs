@@ -249,7 +249,7 @@ impl Notifications {
 
     pub fn starts_with_requests(&mut self, host: &HostId, requests: &Requests) {
         if self.with_requests.insert(host.clone()) {
-            self.knew(host, requests);
+            self.knew(requests, |waits| waits.place.host == *host);
             self.knows(requests, |waits| {
                 waits.place.host == *host && waits.need != Need::Unexplained
             });
@@ -284,7 +284,7 @@ impl Notifications {
 
     pub fn starts_with_chats(&mut self, host: &HostId, requests: &Requests) {
         if self.with_chats.insert(host.clone()) {
-            self.knew(host, requests);
+            self.knew(requests, |waits| waits.place.host == *host);
             self.knows(requests, |waits| {
                 waits.place.host == *host && waits.need == Need::Unexplained
             });
@@ -321,13 +321,17 @@ impl Notifications {
     ) {
         let source = (host.clone(), source.to_owned());
         let known = self.known_before_source_left.remove(&source);
-        let known = match self.with_sources.insert(source) {
+        let is_first = self.with_sources.insert(source);
+        let known = match is_first {
             true => chats.clone(),
             false => known.unwrap_or_default(),
         };
-        self.knows(requests, |waits| {
-            waits.need == Need::Unexplained && known.contains(&waits.place)
-        });
+        let was_known =
+            |waits: &Waits| waits.need == Need::Unexplained && known.contains(&waits.place);
+        if is_first {
+            self.knew(requests, was_known);
+        }
+        self.knows(requests, was_known);
     }
 
     pub fn unmuted(&mut self, chat: &ChatKey, hosts: &Hosts, requests: &Requests) {
@@ -336,12 +340,10 @@ impl Notifications {
         });
     }
 
-    fn knew(&mut self, host: &HostId, requests: &Requests) {
+    fn knew(&mut self, requests: &Requests, which: impl Fn(&Waits) -> bool) {
         let mut waiting = Waiting::new();
-        for waits in requests.waits() {
-            if waits.place.host == *host {
-                add(&mut waiting, &waits);
-            }
+        for waits in requests.waits().filter(which) {
+            add(&mut waiting, &waits);
         }
         self.reminders.knew(waiting);
     }
@@ -449,7 +451,13 @@ impl Notifications {
         let behind = waiting.iter().filter(|waits| !waits.is_up_to_date);
         let behind: HashSet<_> = behind.map(|waits| waits.place.host.clone()).collect();
         let is_sure = |host: &HostId| hosts.is_connected(host) && !behind.contains(host);
-        let (mut works, long) = self.reminders.follow(still_waiting, is_sure);
+        let settling = waiting.iter().filter(|waits| {
+            waits.need == Need::Unexplained && !waits.is_current && !waits.follows_answer
+        });
+        let settling = settling.map(|waits| waits.place.clone());
+        let away = self.known_before_source_left.values().flatten().cloned();
+        let settling = settling.chain(away).collect();
+        let (mut works, long) = self.reminders.follow(still_waiting, &settling, is_sure);
         self.coming
             .retain(|coming| is_current(&coming.chat, coming.kind));
         let known = mem::take(&mut self.known);
