@@ -306,7 +306,10 @@ impl Hosts {
 
     pub fn is_kept_and_wants(&self, host: &HostId, kind: NotificationKind) -> bool {
         let host = self.host(host).filter(|host| host.watching().is_some());
-        host.is_some_and(|host| host.notifications.wants(kind))
+        host.is_some_and(|host| {
+            let is_too_old = kind.needs_newer_service() && host.service_is_too_old();
+            host.notifications.wants(kind) && !is_too_old
+        })
     }
 
     pub fn change_notifications(
@@ -991,6 +994,10 @@ impl Kept {
         Asking::IfNeeded
     }
 
+    fn service_is_too_old(&self) -> bool {
+        self.abilities.is_some_and(|it| !it.tells_updates)
+    }
+
     fn shown(&self) -> Host {
         Host {
             id: self.id.clone(),
@@ -1015,6 +1022,7 @@ impl Kept {
                 .blocked(|abilities| abilities.changes_workspaces)
                 .or(self.workspaces.is_none().then_some(Blocked::ChatClosed)),
             lets_devices_in: self.abilities.is_none_or(|it| it.lets_devices_in),
+            service_is_too_old: self.service_is_too_old(),
             instead: self.instead().cloned(),
             chats_known: self.chats.is_some(),
         }

@@ -25,6 +25,7 @@ use crate::new_devices::{DeviceAnswered, NewDeviceWait, ToAnswerDevice};
 use crate::notes::{NoteHandled, NoteRead, ToHandleNote, ToReadNote};
 use crate::past_sessions::{SessionsRead, ToReadSessions};
 use crate::plan_usage::ToReadUsage;
+use crate::reminders::ToRemind;
 use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Clock, Event, Reporter};
 use crate::tab_changes::{TabChanged, ToChangeTab};
@@ -57,6 +58,7 @@ pub(crate) enum Work {
     Terminal(Attachment),
     Later(Duration, RequestNews),
     CountAbsence(ToCount, Held),
+    CountWait(ToRemind, Held),
     WaitForMessage(u64),
     WaitForNewChat(u64, Duration),
     LookAgain(Duration),
@@ -267,6 +269,10 @@ impl Runner {
             Work::CountAbsence(to_count, held) => {
                 let clock = self.services.clock.clone();
                 self.spawn(held.run(to_count.run(clock, reporter)));
+            }
+            Work::CountWait(to_remind, held) => {
+                let clock = self.services.clock.clone();
+                self.spawn(held.run(to_remind.run(clock, reporter)));
             }
         }
     }

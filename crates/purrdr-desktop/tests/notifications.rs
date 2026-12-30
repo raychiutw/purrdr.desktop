@@ -770,3 +770,68 @@ fn the_message_cannot_be_chosen_while_notifications_are_off(cx: &mut TestAppCont
     screen.click(settings, "notify");
     assert_ne!(screen.find(settings, WITH_MESSAGE).disabled(), Some(true));
 }
+
+const TEST: &str = "send-test-notification";
+
+#[gpui_kit::test]
+fn a_test_goes_to_the_system_with_the_keyboard(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let settings = open_page(&mut screen);
+    assert_eq!(screen.find(settings, TEST).disabled(), Some(true));
+    screen.click(settings, "notify");
+    assert_ne!(screen.find(settings, TEST).disabled(), Some(true));
+    for _ in 0..20 {
+        if screen.find(settings, TEST).focused() == Some(true) {
+            break;
+        }
+        screen.press("tab");
+    }
+    strike(&mut screen, "enter");
+    assert_eq!(titles(&screen), ["Test Notification"]);
+    let tag = screen.notices.shown()[0].tag.clone();
+    screen.notices.click(&tag);
+    screen.settle();
+    assert_eq!(screen.notices.withdrawn(), [tag]);
+}
+
+const UPDATE_FIRST: &str = "Update the host service to use these.";
+const REMIND: (&str, usize) = ("notify-when-still-waiting", 0);
+
+fn with_version<'a>(version: &'static str, cx: &'a mut TestAppContext) -> Screen<'a> {
+    let computer = Computer::new();
+    computer.host.is_version(version);
+    let mut screen = Screen::open_on(computer, cx);
+    add_host(&mut screen, "Studio Mac");
+    screen
+}
+
+#[gpui_kit::test]
+fn a_host_can_remind_me(cx: &mut TestAppContext) {
+    let mut screen = with_version("0.30.0", cx);
+    let settings = open_page(&mut screen);
+    screen.click(settings, "notify");
+    assert!(screen.shows(settings, "Still Waiting for You"));
+    assert!(screen.shows(settings, "A reminder when an agent has waited a while"));
+    assert!(!screen.shows(settings, UPDATE_FIRST));
+    assert_eq!(screen.find(settings, REMIND).checked(), Some(false));
+    screen.click(settings, "category-hosts");
+    screen.click(settings, ("show-host", 0_usize));
+    assert!(!screen.shows(settings, UPDATE_FIRST));
+    screen.click(settings, REMIND);
+    let saved = screen.saved();
+    let chosen = &saved.state().hosts[0].notifications;
+    assert!(chosen.chooses(NotificationKind::StillWaiting));
+}
+
+#[gpui_kit::test]
+fn a_host_whose_service_is_too_old_says_what_to_do_first(cx: &mut TestAppContext) {
+    let mut screen = with_version("0.6.0", cx);
+    let settings = open_page(&mut screen);
+    screen.click(settings, "notify");
+    assert_eq!(screen.times_read(settings, UPDATE_FIRST), 1);
+    assert_eq!(screen.find(settings, REMIND).disabled(), Some(true));
+    screen.click(settings, "category-hosts");
+    screen.click(settings, ("show-host", 0_usize));
+    assert_eq!(screen.times_read(settings, UPDATE_FIRST), 1);
+    assert_eq!(screen.find(settings, REMIND).disabled(), Some(true));
+}

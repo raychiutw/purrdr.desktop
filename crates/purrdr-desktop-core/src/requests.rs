@@ -47,6 +47,7 @@ pub(crate) struct Abilities {
     pub notes: bool,
     pub note_actions: bool,
     pub lets_devices_in: bool,
+    pub tells_updates: bool,
 }
 
 impl Abilities {
@@ -64,6 +65,7 @@ impl Abilities {
             notes: connection.supports(Capability::Notes),
             note_actions: connection.supports(Capability::NoteActions),
             lets_devices_in: connection.supports(Capability::NewDevices),
+            tells_updates: connection.supports(Capability::HostServiceUpdates),
         }
     }
 }

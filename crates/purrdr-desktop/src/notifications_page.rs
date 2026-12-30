@@ -1,10 +1,11 @@
 use gpui_kit::assets::IconName as MoreIcons;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme as _, Icon, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, Role, SharedString, Stateful, Window, div};
 use purrdr_desktop_core::{Action, Host, NotificationKind, State, Text, Token};
 
-use crate::controls::{CheckBox, Switch};
+use crate::controls::{ButtonLook as _, CheckBox, Switch};
 use crate::login_item_note::{WhereItStarts, login_item_note};
 use crate::parts::{Words, card, choice, heading, note, set_apart, small_note, switch};
 use crate::permission_note::{dock_number_note, permission_note};
@@ -38,7 +39,9 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
                 .child(divider(cx))
                 .child(sound(state, words, cx))
                 .child(divider(cx))
-                .child(with_message(state, words, cx)),
+                .child(with_message(state, words, cx))
+                .child(divider(cx))
+                .child(test(state, words, cx)),
         )
         .when(!state.hosts.is_empty(), |page| {
             let hosts = state.hosts.iter().enumerate();
@@ -139,6 +142,30 @@ fn with_message(state: &State, words: &Words, cx: &App) -> Div {
     })
 }
 
+fn test(state: &State, words: &Words, cx: &App) -> Div {
+    let send = Button::new("send-test-notification")
+        .label(words.get(Text::SendTestNotification))
+        .plain(cx)
+        .small()
+        .disabled(!state.notifies)
+        .on_click(|_, _, cx| app::apply_later(Action::SendTestNotification, cx));
+    h_flex()
+        .w_full()
+        .gap(layout::WIDE_GAP)
+        .px(layout::WIDE_GAP)
+        .py(layout::GAP)
+        .when(!state.notifies, |row| {
+            row.text_color(cx.theme().muted_foreground)
+        })
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(words.get(Text::CheckNotifications)),
+        )
+        .child(div().flex_none().child(send))
+}
+
 fn divider(cx: &App) -> Div {
     div()
         .mx(layout::WIDE_GAP)
@@ -185,12 +212,12 @@ fn about_host(index: usize, host: &Host, notifies: bool, words: &Words, cx: &App
                 v_flex()
                     .w_full()
                     .gap(layout::GAP)
-                    .pt(layout::WIDE_GAP)
-                    .pb(layout::WIDE_GAP)
+                    .py(layout::WIDE_GAP)
                     .pl(layout::KIND_INSET)
                     .border_t_1()
                     .border_color(cx.theme().border)
-                    .children(kinds),
+                    .child(in_columns(kinds))
+                    .children(too_old(index, host, words, cx)),
             )
         })
 }
@@ -229,20 +256,35 @@ pub fn for_one_host(index: usize, host: &Host, notifies: bool, words: &Words, cx
                 .child(row)
                 .when(notifies && host.notifications.is_on(), |shown| {
                     shown.child(
-                        div()
-                            .grid()
-                            .grid_cols(layout::KIND_COLUMNS)
+                        v_flex()
+                            .w_full()
                             .gap(layout::GAP)
                             .py(layout::WIDE_GAP)
                             .border_t_1()
                             .border_color(cx.theme().border)
-                            .children(kinds),
+                            .child(in_columns(kinds))
+                            .children(too_old(index, host, words, cx)),
                     )
                 }),
         )
         .when(!notifies, |shown| {
             shown.child(note(words.get(Text::NotificationsAreOff), cx))
         })
+}
+
+fn in_columns(kinds: impl IntoIterator<Item = CheckBox>) -> Div {
+    div()
+        .w_full()
+        .grid()
+        .grid_cols(layout::KIND_COLUMNS)
+        .gap(layout::GAP)
+        .children(kinds)
+}
+
+fn too_old(index: usize, host: &Host, words: &Words, cx: &App) -> Option<impl IntoElement> {
+    let told = words.get(Text::UpdateServiceToUseThese);
+    host.service_is_too_old
+        .then(|| set_apart(("service-is-too-old", index), small_note(told, cx)))
 }
 
 fn kind_choice(
@@ -263,13 +305,19 @@ fn kind_choice(
             Text::HostOfflineAndBack,
             Text::WhenAHostIsOffline,
         ),
+        NotificationKind::StillWaiting => (
+            "notify-when-still-waiting",
+            Text::StillWaitingForYou,
+            Text::WhenAnAgentStillWaits,
+        ),
     };
     let host_id = host.id.clone();
-    let is_chosen = host.notifications.chooses(kind);
+    let is_too_old = host.service_is_too_old && kind.needs_newer_service();
+    let is_chosen = host.notifications.chooses(kind) && !is_too_old;
     let turn = move |is_chosen, _: &mut Window, cx: &mut App| {
         let action = Action::TurnNotificationKind(host_id.clone(), kind, is_chosen);
         app::apply_later(action, cx);
     };
-    let choice = CheckBox::new((id, index), words.get(name), is_chosen, turn);
+    let choice = CheckBox::new((id, index), words.get(name), is_chosen, turn).disabled(is_too_old);
     (choice, told)
 }
