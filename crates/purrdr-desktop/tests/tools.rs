@@ -6,7 +6,7 @@ use gpui_kit::{AnyWindowHandle, ElementId, TestAppContext};
 use purrdr_desktop::System;
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{Computer, FakeTool, Herdr};
-use support::{Screen, add_host, open_host_page, strike};
+use support::{Notices, Screen, add_host, open_host_page, strike};
 
 const TOOLS: [(&str, &str); 2] = [("nestor", "Nestor"), ("quill", "Quill")];
 
@@ -24,6 +24,33 @@ fn with_tools(
     screen.computer.host.upkeep().has_tools(tools);
     let settings = open_host_page(&mut screen);
     (screen, settings)
+}
+
+fn in_chinese(
+    tools: impl IntoIterator<Item = FakeTool>,
+    system: System,
+    cx: &mut TestAppContext,
+) -> (Screen<'_>, AnyWindowHandle) {
+    let chinese = LanguageChoice::Fixed(Language::TraditionalChinese);
+    let computer = Computer::new();
+    computer
+        .open("en-US")
+        .apply(Action::ChooseLanguage(chinese));
+    computer.host.upkeep().has_tools(tools);
+    let mut screen = Screen::open_with(computer, system, Notices::default(), cx);
+    add_host(&mut screen, "Studio Mac");
+    let settings = open_host_page(&mut screen);
+    (screen, settings)
+}
+
+fn tab_to(screen: &mut Screen, window: AnyWindowHandle, id: ElementId) {
+    for _ in 0..40 {
+        if screen.find(window, id.clone()).focused() == Some(true) {
+            return;
+        }
+        screen.press("tab");
+    }
+    panic!("Tab 到不了 {id:?}");
 }
 
 fn wait(screen: &mut Screen, seconds: u64) {
@@ -167,15 +194,8 @@ fn a_host_service_that_cannot_tell_has_to_be_updated_first(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn a_tool_is_opened_with_the_keyboard_and_told_in_chinese(cx: &mut TestAppContext) {
     let nestor = FakeTool::new("nestor", "Nestor").state("not_installed");
-    let (mut screen, settings) = with_tools([FakeTool::HERDR, nestor], System::Mac, cx);
-    let chinese = LanguageChoice::Fixed(Language::TraditionalChinese);
-    screen.apply(Action::ChooseLanguage(chinese));
-    for _ in 0..40 {
-        if screen.find(settings, row(1)).focused() == Some(true) {
-            break;
-        }
-        screen.press("tab");
-    }
+    let (mut screen, settings) = in_chinese([FakeTool::HERDR, nestor], System::CURRENT, cx);
+    tab_to(&mut screen, settings, row(1));
     let nestor = screen.find(settings, row(1));
     assert_eq!(nestor.label(), Some("Nestor, 未安裝"));
     strike(&mut screen, "enter");
@@ -183,4 +203,103 @@ fn a_tool_is_opened_with_the_keyboard_and_told_in_chinese(cx: &mut TestAppContex
         settings,
         "這台主機沒有安裝 Nestor 在主機上安裝 Nestor，再回到這裡配對。"
     ));
+}
+
+fn is_paired_by_following_the_steps(
+    (id, name): (&'static str, &'static str),
+    cx: &mut TestAppContext,
+) {
+    let tool = FakeTool::new(id, name);
+    let (mut screen, settings) = with_tools([tool.state("not_paired")], System::CURRENT, cx);
+    screen.click(settings, row(0));
+    assert!(screen.shows(settings, &format!("Pair {name}")));
+    assert!(screen.shows(settings, "This link works like a password, so don't share it. Nothing shows on screen when you paste it, which is normal. Purrdr never receives the link."));
+    for (button, command) in [
+        (
+            "make-link-command",
+            format!("{id} pair --mobile --address 127.0.0.1"),
+        ),
+        (
+            "make-link-on-linux-command",
+            format!("{id}-ide pair --mobile --address 127.0.0.1"),
+        ),
+        ("hand-over-link-command", format!("purrdr {id} connect")),
+    ] {
+        tab_to(&mut screen, settings, button.into());
+        strike(&mut screen, "enter");
+        let copied = screen.cx.read_from_clipboard().and_then(|item| item.text());
+        assert_eq!(copied, Some(command));
+    }
+    screen.computer.host.upkeep().has_tools([tool]);
+    wait(&mut screen, 5);
+    assert!(screen.shows(settings, "Status, Paired"));
+    assert!(!screen.has(settings, "make-link-command"));
+}
+
+#[gpui_kit::test]
+fn a_tool_is_paired_by_following_the_steps(cx: &mut TestAppContext) {
+    is_paired_by_following_the_steps(TOOLS[0], cx);
+}
+
+#[gpui_kit::test]
+fn another_tool_is_paired_the_same_way(cx: &mut TestAppContext) {
+    is_paired_by_following_the_steps(TOOLS[1], cx);
+}
+
+#[gpui_kit::test]
+fn a_pairing_that_stopped_working_is_made_again(cx: &mut TestAppContext) {
+    let nestor = FakeTool::new("nestor", "Nestor");
+    let broken = nestor.state("reconnect_required");
+    let (mut screen, settings) = with_tools([broken], System::CURRENT, cx);
+    screen.click(settings, row(0));
+    assert!(!screen.has(settings, "make-link-command"));
+    let button = screen.find(settings, "pair-again");
+    assert!(
+        button
+            .label()
+            .is_some_and(|label| label.starts_with("Pair Again"))
+    );
+    tab_to(&mut screen, settings, "pair-again".into());
+    strike(&mut screen, "enter");
+    assert!(screen.has(settings, "make-link-command"));
+    wait(&mut screen, 5);
+    assert!(screen.has(settings, "make-link-command"));
+    screen.computer.host.upkeep().has_tools([nestor]);
+    wait(&mut screen, 5);
+    assert!(screen.shows(settings, "Status, Paired"));
+    assert!(!screen.has(settings, "make-link-command"));
+
+    tab_to(&mut screen, settings, "pair-again".into());
+    strike(&mut screen, "enter");
+    assert!(screen.has(settings, "make-link-command"));
+    strike(&mut screen, "enter");
+    assert!(!screen.has(settings, "make-link-command"));
+}
+
+#[gpui_kit::test]
+fn the_steps_name_the_keys_of_a_mac(cx: &mut TestAppContext) {
+    let nestor = FakeTool::new("nestor", "Nestor").state("not_paired");
+    let (mut screen, settings) = in_chinese([nestor], System::Mac, cx);
+    screen.click(settings, row(0));
+    for told in [
+        "在這台主機上打開 Nestor，開一個新的終端機，貼上這行再按 Return：",
+        "拷貝出現的連結。",
+        "在同一個終端機貼上這行，按 Return，再貼上剛才的連結：",
+    ] {
+        assert!(screen.shows(settings, told), "{told}");
+    }
+}
+
+#[gpui_kit::test]
+fn the_steps_name_the_keys_of_windows(cx: &mut TestAppContext) {
+    let nestor = FakeTool::new("nestor", "Nestor").state("not_paired");
+    let (mut screen, settings) = in_chinese([nestor], System::Windows, cx);
+    screen.click(settings, row(0));
+    for told in [
+        "在這台主機上開啟 Nestor，開一個新的終端機，貼上這行再按 Enter：",
+        "複製出現的連結。",
+        "在同一個終端機貼上這行，按 Enter，再貼上剛才的連結：",
+    ] {
+        assert!(screen.shows(settings, told), "{told}");
+    }
 }

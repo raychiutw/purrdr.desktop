@@ -1,18 +1,20 @@
-use gpui_kit::component::button::Button;
-use gpui_kit::component::v_flex;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::{Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div};
+use gpui_kit::{App, Div, div};
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, Host, HostPart, HostUpkeep, SourceId, State, Text, ToolOnHost, ToolStanding,
-    UpkeepTrouble,
+    Action, Host, HostPart, HostUpkeep, PairingCommands, SourceId, State, Text, ToolOnHost,
+    ToolStanding, UpkeepAct, UpkeepTrouble,
 };
 
+use crate::add_host::step;
 use crate::controls::ButtonLook as _;
 use crate::host_status::moment_in_a_sentence;
-use crate::parts::{Words, heading, note};
+use crate::parts::{Command, Words, card, heading, note, small_note};
+use crate::system::{System, running};
 use crate::upkeep_parts::{
-    Door, Mark, check_again, door, doors, fact, group, not_read, offline, outcome, too_old,
+    Door, Mark, act, check_again, door, doors, fact, group, not_read, offline, outcome, too_old,
 };
 use crate::{app, backup, herdr_page, layout};
 
@@ -113,6 +115,20 @@ pub fn page(host: &Host, upkeep: &HostUpkeep, id: &SourceId, words: &Words, cx: 
                 told(host, tool, words, cx)
             },
         )
+        .children(pairing_again(host, upkeep, tool, words, cx))
+        .when(tools.shows_pairing(tool), |page| {
+            page.child(
+                v_flex()
+                    .w_full()
+                    .gap(layout::GAP)
+                    .child(heading(
+                        &words.about(Text::PairTool, &name),
+                        layout::BODY_TEXT,
+                    ))
+                    .child(card(cx).child(pairing_steps(tool, words, cx)))
+                    .child(note(&words.about(Text::PairingUpdatesPage, &name), cx)),
+            )
+        })
         .when(tool.standing == ToolStanding::Ready, |page| {
             page.child(note(&words.about(Text::WhatAToolAdds, &name), cx))
         })
@@ -146,18 +162,110 @@ fn cannot_tell(host: &Host, name: &str, words: &Words, cx: &App) -> Div {
 
 fn told(host: &Host, tool: &ToolOnHost, words: &Words, cx: &App) -> Option<Div> {
     let (mark, title, told) = match tool.standing {
-        ToolStanding::Ready => return None,
+        ToolStanding::Ready | ToolStanding::NotPaired | ToolStanding::NeedsPairingAgain => {
+            return None;
+        }
         ToolStanding::Unknown => return Some(cannot_tell(host, &tool.name, words, cx)),
         ToolStanding::NotInstalled => (Mark::Info, Text::NoToolOnHost, Text::InstallToolThere),
-        ToolStanding::NotPaired => (Mark::Info, Text::ToolIsNotPaired, Text::PairToolThere),
         ToolStanding::NotRunning => (Mark::Caution, Text::ToolIsStopped, Text::OpenToolThere),
-        ToolStanding::NeedsPairingAgain => {
-            (Mark::Caution, Text::ToolLostPairing, Text::PairToolAgain)
-        }
         ToolStanding::TooOld => (Mark::Caution, Text::ToolIsTooOld, Text::UpdateToolThere),
     };
     let version = tool.version.as_deref().unwrap_or_default();
     let title = words.about(title, &tool.name).replace("{version}", version);
     let told = words.about(told, &tool.name);
     Some(outcome(mark, &title, Some(&told), None, cx))
+}
+
+fn pairing_again(
+    host: &Host,
+    upkeep: &HostUpkeep,
+    tool: &ToolOnHost,
+    words: &Words,
+    cx: &App,
+) -> Option<Div> {
+    let shows = upkeep.tools.shows_pairing(tool);
+    let (host, id) = (host.id.clone(), tool.id.clone());
+    let button = |shown: bool| {
+        Button::new("pair-again").on_click(move |_, _, cx| {
+            act(&host, UpkeepAct::ShowPairing(id.clone(), shown), cx);
+        })
+    };
+    match tool.standing {
+        ToolStanding::NeedsPairingAgain => {
+            let title = words.about(Text::ToolLostPairing, &tool.name);
+            let told = words.about(Text::PairToolAgain, &tool.name);
+            let next = (!shows).then(|| {
+                let label = words.asking(Text::PairToolAgainEllipsis, cx);
+                button(true).main(cx).label(label)
+            });
+            Some(outcome(Mark::Caution, &title, Some(&told), next, cx))
+        }
+        ToolStanding::Ready => {
+            let title = words.get(Text::PairToolAgainTitle);
+            let told = words.about(Text::WhenToPairAgain, &tool.name);
+            let icon = match shows {
+                true => IconName::ChevronDown,
+                false => IconName::ChevronRight,
+            };
+            let button = button(!shows)
+                .ghost()
+                .w_full()
+                .h_auto()
+                .px(layout::CARD_INSET)
+                .py(layout::GAP)
+                .accessibility_label(format!("{title}, {told}"))
+                .aria_expanded(shows)
+                .child(
+                    h_flex()
+                        .w_full()
+                        .gap(layout::GAP)
+                        .child(Icon::new(icon).small())
+                        .child(
+                            v_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .items_start()
+                                .child(title)
+                                .child(small_note(&told, cx)),
+                        ),
+                );
+            Some(doors([button], cx))
+        }
+        _ => None,
+    }
+}
+
+pub fn pairing_steps(tool: &ToolOnHost, words: &Words, cx: &App) -> Div {
+    let PairingCommands {
+        on_mac_and_windows,
+        on_linux,
+        hand_over,
+    } = tool.pairing_commands();
+    let [make, copy, paste] = match running(cx) {
+        System::Mac => [
+            Text::MakePairingLinkOnMac,
+            Text::CopyPairingLinkOnMac,
+            Text::HandOverLinkOnMac,
+        ],
+        System::Windows | System::Linux => [
+            Text::MakePairingLink,
+            Text::CopyPairingLink,
+            Text::HandOverLink,
+        ],
+    };
+    let commands = v_flex()
+        .w_full()
+        .gap(layout::GAP)
+        .child(note(words.get(Text::HostOnMacOrWindows), cx))
+        .child(Command::new("make-link-command", on_mac_and_windows, words))
+        .child(note(words.get(Text::HostOnLinux), cx))
+        .child(Command::new("make-link-on-linux-command", on_linux, words));
+    let hand_over = Command::new("hand-over-link-command", hand_over, words);
+    v_flex()
+        .w_full()
+        .gap(layout::WIDE_GAP)
+        .child(step("1", &words.about(make, &tool.name), commands, cx))
+        .child(step("2", words.get(copy), div(), cx))
+        .child(step("3", words.get(paste), hand_over, cx))
+        .child(note(words.get(Text::PairingLinkIsAPassword), cx))
 }

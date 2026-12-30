@@ -180,3 +180,54 @@ fn a_host_that_is_too_old_to_tell_is_asked_once() {
     running.wait(60);
     assert_eq!(times_asked(&running), asked);
 }
+
+fn shows_pairing(running: &Running, id: &str) -> bool {
+    let tools = tools(running);
+    let tool = tools.tool(&SourceId::from(id.to_owned()));
+    tools.shows_pairing(tool.expect("主機列出它"))
+}
+
+#[test]
+fn the_steps_to_pair_come_by_themselves_only_when_they_are_needed() {
+    for (id, name) in TOOLS {
+        for (state, expected) in STATES {
+            let running = on_its_page(&[FakeTool::new(id, name).state(state)]);
+            let is_needed = expected == ToolStanding::NotPaired;
+            assert_eq!(shows_pairing(&running, id), is_needed, "{state}");
+        }
+    }
+}
+
+#[test]
+fn the_steps_to_pair_again_go_away_once_it_is_paired() {
+    for (id, name) in TOOLS {
+        let tool = FakeTool::new(id, name);
+        let mut running = on_its_page(&[tool.state("reconnect_required")]);
+        let source = SourceId::from(id.to_owned());
+        act(
+            &mut running,
+            UpkeepAct::Show(HostPart::Tool(source.clone())),
+        );
+        act(&mut running, UpkeepAct::ShowPairing(source, true));
+        running.wait(5);
+        assert!(shows_pairing(&running, id));
+        running.computer.host.upkeep().has_tools([tool]);
+        running.wait(5);
+        assert!(!shows_pairing(&running, id));
+    }
+}
+
+#[test]
+fn leaving_the_page_puts_the_steps_away() {
+    let mut running = on_its_page(&[FakeTool::new("nestor", "Nestor")]);
+    let nestor = SourceId::from("nestor".to_owned());
+    act(
+        &mut running,
+        UpkeepAct::Show(HostPart::Tool(nestor.clone())),
+    );
+    act(&mut running, UpkeepAct::ShowPairing(nestor, true));
+    assert!(shows_pairing(&running, "nestor"));
+    let id = running.state().hosts[0].id.clone();
+    running.apply(Action::ShowHostPage(id));
+    assert!(!shows_pairing(&running, "nestor"));
+}

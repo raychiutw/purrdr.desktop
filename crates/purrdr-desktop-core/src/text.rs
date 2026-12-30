@@ -5395,14 +5395,6 @@ texts! {
         en: "Install {name} on the host, then come back here to pair it.",
         zh_hant: "在主機上安裝 {name}，再回到這裡配對。",
     }
-    ToolIsNotPaired {
-        en: "{name} Isn't Paired Yet",
-        zh_hant: "{name} 還沒有配對",
-    }
-    PairToolThere {
-        en: "Pair {name} on the host to see its chats.",
-        zh_hant: "在主機上配對 {name} 後，才看得到它的聊天。",
-    }
     ToolIsStopped {
         en: "{name} Isn't Running",
         zh_hant: "{name} 沒在執行",
@@ -5430,6 +5422,62 @@ texts! {
     CheckingTool {
         en: "Checking {name}…",
         zh_hant: "正在檢查 {name}…",
+    }
+    PairTool {
+        en: "Pair {name}",
+        zh_hant: "配對 {name}",
+    }
+    PairToolAgainEllipsis {
+        en: "Pair Again…",
+        zh_hant: "重新配對…",
+    }
+    PairToolAgainTitle {
+        en: "Pair Again",
+        zh_hant: "重新配對",
+    }
+    WhenToPairAgain {
+        en: "If {name} chats don't show up, go through the pairing steps again.",
+        zh_hant: "看不到 {name} 的聊天時，重新做一次配對的步驟。",
+    }
+    MakePairingLinkOnMac {
+        en: "Open {name} on this host, open a new terminal, paste this line, then press Return:",
+        zh_hant: "在這台主機上打開 {name}，開一個新的終端機，貼上這行再按 Return：",
+    }
+    MakePairingLink {
+        en: "Open {name} on this host, open a new terminal, paste this line, then press Enter:",
+        zh_hant: "在這台主機上開啟 {name}，開一個新的終端機，貼上這行再按 Enter：",
+    }
+    CopyPairingLinkOnMac {
+        en: "Copy the link that appears.",
+        zh_hant: "拷貝出現的連結。",
+    }
+    CopyPairingLink {
+        en: "Copy the link that appears.",
+        zh_hant: "複製出現的連結。",
+    }
+    HandOverLinkOnMac {
+        en: "In the same terminal, paste this line, press Return, then paste the link:",
+        zh_hant: "在同一個終端機貼上這行，按 Return，再貼上剛才的連結：",
+    }
+    HandOverLink {
+        en: "In the same terminal, paste this line, press Enter, then paste the link:",
+        zh_hant: "在同一個終端機貼上這行，按 Enter，再貼上剛才的連結：",
+    }
+    HostOnMacOrWindows {
+        en: "macOS or Windows",
+        zh_hant: "macOS 或 Windows 主機",
+    }
+    HostOnLinux {
+        en: "Linux",
+        zh_hant: "Linux 主機",
+    }
+    PairingLinkIsAPassword {
+        en: "This link works like a password, so don't share it. Nothing shows on screen when you paste it, which is normal. Purrdr never receives the link.",
+        zh_hant: "這條連結等於密碼，不要傳給別人。貼上時畫面不會顯示內容，這是正常的。Purrdr 不會收到這條連結。",
+    }
+    PairingUpdatesPage {
+        en: "This page updates by itself once {name} is paired.",
+        zh_hant: "配對好之後，這一頁會自己更新。",
     }
 }
 

@@ -35,6 +35,7 @@ pub enum UpkeepAct {
     RemoveService,
     SetUpHerdr,
     UpdateHerdr,
+    ShowPairing(SourceId, bool),
     TurnAgent(AgentKind, bool),
     PickDevices(bool),
     PickDevice(PairedDevice, bool),
@@ -345,6 +346,7 @@ impl Upkeep {
         {
             left.upkeep.service.leave();
             left.upkeep.herdr.leave();
+            left.upkeep.tools.leave();
             left.upkeep.agents.leave();
             left.upkeep.devices.leave();
             left.upkeep.part = None;
@@ -356,6 +358,7 @@ impl Upkeep {
         let kept = self.kept.entry(host.clone()).or_default();
         kept.upkeep.part = None;
         kept.upkeep.devices.leave();
+        kept.upkeep.tools.leave();
         if is_new {
             kept.upkeep.ask();
         }
@@ -399,6 +402,10 @@ impl Upkeep {
             }
             UpkeepAct::SetUpHerdr => upkeep.herdr.set_up().then_some(Duty::SetUpHerdr),
             UpkeepAct::UpdateHerdr => upkeep.herdr.start_update().then_some(Duty::UpdateHerdr),
+            UpkeepAct::ShowPairing(tool, shows) => {
+                upkeep.tools.show_pairing(tool, shows);
+                None
+            }
             UpkeepAct::TurnAgent(kind, on) => {
                 let may = upkeep.agents.turn(&kind, on);
                 may.then_some(Duty::TurnAgent(kind, on))
