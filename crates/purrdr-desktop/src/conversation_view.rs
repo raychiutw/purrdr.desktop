@@ -25,9 +25,10 @@ use purrdr_desktop_core::{
 use crate::composer::Composer;
 use crate::controls::{ButtonLook as _, edged};
 use crate::host_status::told;
+use crate::new_chat_view::mode_told;
 use crate::outgoing_view::outgoing;
 use crate::parts::{
-    Command, CopyButton, CopyLook, UPDATE, Words, labelled, note, notices, try_again,
+    Command, CopyButton, CopyLook, UPDATE, Words, explained, labelled, note, notices, try_again,
 };
 use crate::request_view::RequestView;
 use crate::system::habits;
@@ -462,9 +463,19 @@ impl Render for ConversationView {
                     .mx_auto()
                     .px(layout::PAGE_INSET)
                     .py(layout::WIDE_GAP)
+                    .gap(layout::WIDE_GAP)
+                    .children(mode_not_applied(&state, &words, cx))
                     .child(self.composer.clone()),
             )
     }
+}
+
+fn mode_not_applied(state: &State, words: &Words, cx: &App) -> Option<Div> {
+    let (name, _) = mode_told(state.mode_not_applied()?)?;
+    let title = words.about(Text::ModeNotApplied, words.get(name));
+    let color = theme::color(Token::StatusNeedsYou, cx);
+    let (icon, told) = (IconName::TriangleAlert, Text::ModeNotAppliedTold);
+    Some(explained(icon, color, &title, told, None, words, cx))
 }
 
 fn count(rows: &[Arc<Row>], outgoing: &[Outgoing]) -> usize {

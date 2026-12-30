@@ -2719,6 +2719,14 @@ texts! {
         en: "Bypass Permissions",
         zh_hant: "略過權限",
     }
+    ModeNotApplied {
+        en: "The Chat Started, but the Permission Mode Is Still {name}",
+        zh_hant: "聊天已開始，但權限模式仍是「{name}」",
+    }
+    ModeNotAppliedTold {
+        en: "You can change it again in the terminal.",
+        zh_hant: "可以在終端機裡再換一次。",
+    }
     ModeBypassTold {
         en: "Never asks. Edits files and runs any command.",
         zh_hant: "完全不問，直接修改檔案和執行任何指令。",

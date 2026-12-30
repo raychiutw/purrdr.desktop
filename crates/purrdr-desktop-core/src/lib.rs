@@ -20,6 +20,7 @@ mod login_item;
 mod markdown;
 mod message;
 mod message_start;
+mod mode_check;
 mod new_chat;
 mod new_version;
 mod notifications;

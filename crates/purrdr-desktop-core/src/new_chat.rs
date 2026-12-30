@@ -13,6 +13,7 @@ use crate::cause::Cause;
 use crate::folder_picker::{FolderChoice, FolderName, FolderPicker, Listed, Picking, ToList};
 use crate::host_book::Hosts;
 use crate::launch_choices::{ChoicesRead, Choosing, Chosen, LaunchChoices, ToReadChoices};
+use crate::mode_check::{BETWEEN_READS, ModeCheck, ModeRead, ToReadMode};
 use crate::{
     AgentKind, Blocked, ChatKey, HostId, HostStatus, Step, TabTerminal, Typed, WorkspaceId,
 };
@@ -475,6 +476,7 @@ pub(crate) struct NewChats {
     last_ticket: u64,
     unused: Vec<(HostId, NewTab)>,
     to_close_later: Vec<ToCloseLater>,
+    mode_check: Option<ModeCheck>,
 }
 
 struct ToCloseLater {
@@ -776,11 +778,40 @@ impl NewChats {
         let Stage::Arriving { first, .. } = form.stage else {
             return None;
         };
+        let mode = form.built.and_then(|built| match built.runs {
+            ToRun::Agent(_, chosen) => chosen.mode(),
+            ToRun::OnlyATerminal => None,
+        });
+        self.mode_check = mode.map(|mode| ModeCheck::new(chat.clone(), mode));
         Some(Arrived::Chat {
             chat,
             text: form.message,
             first,
         })
+    }
+
+    pub fn looking_at(&mut self, chat: Option<&ChatKey>) -> Option<PermissionMode> {
+        self.mode_check.take_if(|check| Some(check.chat()) != chat);
+        self.mode_check.as_ref()?.not_applied()
+    }
+
+    pub fn wants_the_mode(&self) -> Option<&ChatKey> {
+        let check = self.mode_check.as_ref();
+        check
+            .filter(|check| check.wants_a_read())
+            .map(ModeCheck::chat)
+    }
+
+    pub fn read_mode(&mut self, chat: relay::Chat) -> Option<ToReadMode> {
+        self.last_ticket += 1;
+        let check = self.mode_check.as_mut()?;
+        Some(check.start(self.last_ticket, chat))
+    }
+
+    pub fn mode_read(&mut self, read: ModeRead) {
+        if let Some(check) = &mut self.mode_check {
+            check.read(read);
+        }
     }
 
     pub fn take_unused(&mut self, may: impl Fn(&HostId) -> bool) -> Vec<(HostId, NewTab)> {
@@ -810,7 +841,12 @@ impl NewChats {
             [arriving, choices]
         });
         let filling = filling.into_iter().flatten().flatten();
-        let new = to_close.chain(filling).filter(|(wait, _)| wait.is_none());
+        let mode = self.mode_check.as_mut().and_then(ModeCheck::wait);
+        let mode = mode.map(|wait| (wait, BETWEEN_READS));
+        let new = to_close
+            .chain(filling)
+            .chain(mode)
+            .filter(|(wait, _)| wait.is_none());
         let last_ticket = &mut self.last_ticket;
         new.map(|(wait, time)| {
             *last_ticket += 1;
@@ -826,6 +862,9 @@ impl NewChats {
             .to_close_later
             .extract_if(.., |kept| is_over(kept.wait));
         self.unused.extend(over.map(|kept| (kept.host, kept.tab)));
+        if let Some(check) = &mut self.mode_check {
+            check.waited(ticket);
+        }
         let Some(form) = &mut self.form else { return };
         form.choosing.waited(ticket);
         if let Stage::Arriving { wait, .. } = form.stage

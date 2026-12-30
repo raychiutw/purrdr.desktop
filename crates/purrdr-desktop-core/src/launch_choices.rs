@@ -57,6 +57,10 @@ pub(crate) struct Chosen {
 }
 
 impl Chosen {
+    pub fn mode(&self) -> Option<PermissionMode> {
+        self.mode
+    }
+
     pub fn launch(&self, tab: &NewTab, agent: &AgentKind) -> Result<AgentLaunch, Error> {
         AgentLaunch::new(tab, agent)?
             .with_options(self.model.as_ref(), self.effort.as_ref())?

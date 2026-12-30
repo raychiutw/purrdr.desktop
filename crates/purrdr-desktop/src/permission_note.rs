@@ -30,6 +30,7 @@ pub fn permission_note(state: &State, words: &Words, cx: &App) -> Option<Div> {
         ),
     };
     let open = open_settings("open-system-settings", open, words, cx);
+    let title = words.get(title);
     Some(explained(icon, color, title, told, open, words, cx))
 }
 
@@ -37,7 +38,7 @@ pub fn dock_number_note(state: &State, words: &Words, cx: &App) -> Option<Div> {
     let is_wanted = habits(cx).has_dock_number && !state.dock_number_hidden;
     (is_wanted && state.dock_number_is_blocked).then(|| {
         let color = cx.theme().danger;
-        let (title, told) = (Text::DockNumberBlocked, Text::HowToAllowBadges);
+        let (title, told) = (words.get(Text::DockNumberBlocked), Text::HowToAllowBadges);
         let open = open_settings("open-badge-settings", Text::OpenMacSettings, words, cx);
         explained(IconName::TriangleAlert, color, title, told, open, words, cx)
     })

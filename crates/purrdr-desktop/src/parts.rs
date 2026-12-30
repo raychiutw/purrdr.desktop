@@ -478,7 +478,7 @@ pub fn card(cx: &App) -> Div {
 pub fn explained(
     icon: IconName,
     color: Hsla,
-    title: Text,
+    title: &str,
     told: Text,
     next: Option<Button>,
     words: &Words,
@@ -496,7 +496,7 @@ pub fn explained(
                     .min_w_0()
                     .items_start()
                     .gap(layout::GAP)
-                    .child(heading(words.get(title), layout::BODY_TEXT))
+                    .child(heading(title, layout::BODY_TEXT))
                     .child(note(words.get(told), cx))
                     .children(next),
             ),

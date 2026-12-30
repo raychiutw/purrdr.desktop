@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use purrdr_relay_client::{self as relay, PaneId};
+use purrdr_relay_client::{self as relay, PaneId, PermissionMode};
 use tokio::sync::mpsc;
 
 use crate::adding::{Adding, Attempt, Keeping, KnownMethod, Outcome, Reached, Way};
@@ -177,6 +177,7 @@ pub struct State {
     new_chat: Option<NewChat>,
     tab_terminal: Option<TabTerminal>,
     tab_change: Option<TabChange>,
+    mode_not_applied: Option<PermissionMode>,
     chats: Vec<Chat>,
     search: Typed,
     pinned: Vec<ChatKey>,
@@ -338,6 +339,10 @@ impl State {
             (None, Some(host)) => Content::Waiting(host),
             (None, None) => Content::NothingSelected,
         }
+    }
+
+    pub fn mode_not_applied(&self) -> Option<PermissionMode> {
+        self.mode_not_applied
     }
 
     pub fn tab_change(&self) -> Option<&TabChange> {
@@ -566,6 +571,7 @@ impl Desktop {
             new_chat: None,
             tab_terminal: None,
             tab_change: None,
+            mode_not_applied: None,
             chats: Vec::new(),
             search: Typed::default(),
             pinned: settings.pinned_chats,
@@ -1033,6 +1039,7 @@ impl Desktop {
             Done::LookedForNewChat(looked) => self.new_chats.looked(looked),
             Done::FoldersListed(listed) => self.new_chats.listed(listed),
             Done::ChoicesRead(read) => self.new_chats.read_choices(read),
+            Done::ModeRead(read) => self.new_chats.mode_read(read),
             Done::ChatStarted(host, started) => self.new_chats.started(&host, *started),
             Done::NotDiscarded(host, tab) => self.new_chats.close_later(host, tab),
             Done::Discarded => {}
@@ -1286,6 +1293,24 @@ impl Desktop {
             None => {}
         }
         self.state.new_chat = self.new_chats.shown(&self.hosts);
+        self.check_mode();
+    }
+
+    fn check_mode(&mut self) {
+        let shown = self.state.selected.as_ref();
+        let shown = shown.filter(|_| !self.state.in_terminal);
+        self.state.mode_not_applied = self.new_chats.looking_at(shown);
+        let Some(chat) = self.new_chats.wants_the_mode().cloned() else {
+            return;
+        };
+        if let Some(known) = self.hosts.chat(&chat).cloned()
+            && let Ok(connection) = self.hosts.may_ask(chat.host())
+            && let Some(read) = self.new_chats.read_mode(known)
+        {
+            let errand = Errand::ReadMode(read);
+            self.runner
+                .start(self.hosts.run(chat.host(), connection, errand));
+        }
     }
 
     fn open_guide(&mut self, to: Option<HostId>) {

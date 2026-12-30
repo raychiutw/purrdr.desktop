@@ -465,7 +465,7 @@ fn effort_name(effort: &LaunchEffort, words: &Words) -> String {
     words.get(name).to_owned()
 }
 
-fn mode_told(mode: PermissionMode) -> Option<(Text, Text)> {
+pub(crate) fn mode_told(mode: PermissionMode) -> Option<(Text, Text)> {
     Some(match mode {
         PermissionMode::Manual => (Text::ModeNormal, Text::ModeNormalTold),
         PermissionMode::AcceptEdits => (Text::ModeAcceptEdits, Text::ModeAcceptEditsTold),

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use serde_json::{Value, json};
 
@@ -24,6 +24,7 @@ pub(crate) struct Built {
     offers: HashMap<String, Value>,
     lacks: Vec<&'static str>,
     beside: Vec<Beside>,
+    modes: VecDeque<Option<&'static str>>,
 }
 
 struct Beside {
@@ -31,7 +32,11 @@ struct Beside {
     agent: Option<(&'static str, &'static str)>,
 }
 
-const LAUNCH_FEATURES: [&str; 2] = ["agent_launch_options", "launch_permission_modes"];
+const FEATURES: [&str; 3] = [
+    "agent_controls",
+    "agent_launch_options",
+    "launch_permission_modes",
+];
 
 impl FakeHost {
     pub fn has_workspace(&self, name: &str, folder: &str) {
@@ -86,8 +91,12 @@ impl FakeHost {
     }
 
     pub fn lacks(&self, feature: &'static str) {
-        assert!(LAUNCH_FEATURES.contains(&feature), "不認得的功能");
+        assert!(FEATURES.contains(&feature), "不認得的功能");
         self.records().built.lacks.push(feature);
+    }
+
+    pub fn reads_modes(&self, modes: impl IntoIterator<Item = Option<&'static str>>) {
+        self.records().built.modes = modes.into_iter().collect();
     }
 
     pub fn has_agents(&self, agents: impl IntoIterator<Item = &'static str>) {
@@ -248,6 +257,23 @@ impl Records {
                 self.built.starts.insert(key, answer.clone());
                 answer
             }
+            "agent.controls" => {
+                let modes = &mut self.built.modes;
+                let mode = if modes.len() > 1 {
+                    modes.pop_front()
+                } else {
+                    modes.front().copied()
+                };
+                let mode = match mode.flatten() {
+                    Some(mode) => json!({"state": "known", "value": mode}),
+                    None => json!({"state": "unknown"}),
+                };
+                json!({
+                    "type": "agent.controls.result", "agent": "claude",
+                    "model": {"state": "unknown"}, "effort": {"state": "unknown"},
+                    "permission_mode": mode, "permission_mode_options": [], "effort_options": [],
+                })
+            }
             "tab.rename" => {
                 let mut chats = self.chats.iter_mut();
                 let Some(chat) = chats.find(|chat| asked["tab_id"] == *chat.tab) else {
@@ -286,7 +312,7 @@ impl Records {
 
 impl Built {
     pub(crate) fn features(&self) -> impl Iterator<Item = &'static str> {
-        let features = LAUNCH_FEATURES.into_iter();
+        let features = FEATURES.into_iter();
         features.filter(|feature| !self.lacks.contains(feature))
     }
 
