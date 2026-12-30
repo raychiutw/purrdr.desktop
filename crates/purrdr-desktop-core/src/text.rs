@@ -103,6 +103,26 @@ texts! {
         en: "This tab only has a terminal, so there’s nothing to show here",
         zh_hant: "這個 Tab 只有終端機，這裡沒有可以顯示的內容",
     }
+    Todos {
+        en: "Todos",
+        zh_hant: "待辦",
+    }
+    TodosDone {
+        en: "{count} of {total} done",
+        zh_hant: "完成 {count}／{total}",
+    }
+    TodoCompleted {
+        en: "Completed",
+        zh_hant: "已完成",
+    }
+    TodoInProgress {
+        en: "In progress",
+        zh_hant: "進行中",
+    }
+    TodoNotDone {
+        en: "Not done",
+        zh_hant: "未完成",
+    }
     BackgroundAgents {
         en: "Background Agents",
         zh_hant: "背景子 Agent",

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use purrdr_relay_client as relay;
-use relay::{Connection, ConversationId, NewDeviceChange, RequestChange};
+use relay::{Connection, ConversationId, NewDeviceChange, RequestChange, Todos};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::time::Instant;
 
@@ -130,6 +130,7 @@ pub(crate) enum Heard {
     Chats,
     Workspaces,
     Conversation(Reader, ConversationId, Result<Change, Cause>),
+    Todos(Reader, Todos),
     Request(RequestChange),
     NewDevices(NewDeviceChange),
 }
@@ -615,6 +616,10 @@ impl Hosts {
                 let is_wanted = host.reading.contains(&followed);
                 let (reader, id) = followed;
                 return is_wanted.then_some(Heard::Conversation(reader, id, change));
+            }
+            News::Todos(followed, todos) => {
+                let is_wanted = host.reading.contains(&followed);
+                return is_wanted.then_some(Heard::Todos(followed.0, todos));
             }
             News::Request(change) => return Some(Heard::Request(change)),
             News::NewDevices(change) => return Some(Heard::NewDevices(change)),

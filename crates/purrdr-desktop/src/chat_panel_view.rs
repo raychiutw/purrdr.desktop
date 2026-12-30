@@ -1,19 +1,21 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{ActiveTheme as _, Icon, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, FocusHandle, Role, ScrollHandle, Window, div,
+    AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight, Role, ScrollHandle, Window, div,
 };
-use purrdr_desktop_core::{Action, Content, Desktop, PanelPlace, PanelSection, State, Text, Token};
+use purrdr_desktop_core::{
+    Action, Content, Desktop, PanelPlace, PanelSection, State, Text, Todo, TodoStatus, Token,
+};
 
 use crate::agents_view::AgentsView;
 use crate::changes_view::ChangesView;
 use crate::commands::ToggleChatPanel;
 use crate::controls::tool_group;
 use crate::keys::HidePanel;
-use crate::parts::{Words, heading, note, title_bar_button};
+use crate::parts::{Words, heading, note, small_note, title_bar_button};
 use crate::system::habits;
 use crate::{app, layout, theme};
 
@@ -70,7 +72,8 @@ impl ChatPanelView {
                 let agents = self.agents.clone().into_any_element();
                 (!state.background().is_empty()).then_some(agents)
             }
-            PanelSection::Usage | PanelSection::Todos => None,
+            PanelSection::Todos => todos(state.todos(), words, cx),
+            PanelSection::Usage => None,
         });
         let sections = sections.enumerate().map(|(place, section)| {
             div()
@@ -120,6 +123,65 @@ impl Render for ChatPanelView {
             )
             .vertical_scrollbar(&self.scroll)
     }
+}
+
+fn todos(todos: &[Todo], words: &Words, cx: &App) -> Option<AnyElement> {
+    if todos.is_empty() {
+        return None;
+    }
+    let is_done = |todo: &&Todo| todo.status == TodoStatus::Completed;
+    let done = todos.iter().filter(is_done).count();
+    let done = words.counted(Text::TodosDone, done);
+    let done = done.replace("{total}", &todos.len().to_string());
+    let title = words.get(Text::Todos);
+    let list = v_flex()
+        .id("todos")
+        .role(Role::List)
+        .aria_label(title)
+        .test_support()
+        .gap(layout::PANEL_LIST_GAP)
+        .children(todos.iter().enumerate().map(|row| todo(row, words, cx)));
+    let beside = small_note(&done, cx).into_any_element();
+    Some(section(title, Some(beside), list, cx).into_any_element())
+}
+
+fn todo((place, todo): (usize, &Todo), words: &Words, cx: &App) -> impl IntoElement + use<> {
+    let quiet = cx.theme().muted_foreground;
+    let mark = |icon: Icon, color| icon.size(layout::TROUBLE_MARK).text_color(color);
+    let (told, mark) = match todo.status {
+        TodoStatus::Completed => {
+            let color = theme::color(Token::AccentText, cx);
+            (Text::TodoCompleted, mark(IconName::Check.into(), color))
+        }
+        TodoStatus::InProgress => {
+            let color = theme::color(Token::StatusWorking, cx);
+            (
+                Text::TodoInProgress,
+                mark(IconName::LoaderCircle.into(), color),
+            )
+        }
+        _ => (Text::TodoNotDone, mark(MoreIcons::Circle.into(), quiet)),
+    };
+    h_flex()
+        .id(("todo", place))
+        .role(Role::ListItem)
+        .aria_label(format!("{}, {}", todo.text, words.get(told)))
+        .test_support()
+        .items_start()
+        .gap(layout::GAP)
+        .text_size(layout::PANEL_TEXT)
+        .child(div().flex_none().pt(layout::BARELY).child(mark))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .map(|shown| match todo.status {
+                    TodoStatus::Completed => shown.text_color(quiet).line_through(),
+                    TodoStatus::InProgress => shown.font_weight(FontWeight::SEMIBOLD),
+                    _ => shown,
+                })
+                .child(todo.text.clone()),
+        )
 }
 
 pub fn section(title: &str, beside: Option<AnyElement>, body: impl IntoElement, cx: &App) -> Div {

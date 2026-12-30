@@ -3,11 +3,12 @@ use std::fmt;
 use std::sync::Arc;
 
 use jiff::{SignedDuration, Timestamp};
-use purrdr_relay_client::{ConversationChange, ConversationId};
+use purrdr_relay_client::{ConversationChange, ConversationId, Todos};
 use serde::{Deserialize, Serialize};
 
 use crate::away::{TimeAway, last_words};
 use crate::cause::{Cause, Refusal};
+use crate::clean::one_line;
 use crate::hosts::Reload;
 use crate::message::{Asked, Doing, Item, Prepared, StepResult};
 use crate::{NotReloaded, Reloading, Row, RowContent, RowId, Steps, Todo, ToolStep};
@@ -222,6 +223,18 @@ impl Conversation {
 
     pub(crate) fn stop_reload(&mut self) {
         self.reload = None;
+    }
+
+    pub(crate) fn lists(&mut self, todos: Todos) {
+        let listed = match todos {
+            Todos::Listed(todos) => todos,
+            Todos::NotProvided | Todos::NoneYet => Vec::new(),
+        };
+        let cleaned = listed.into_iter().map(|mut todo| {
+            todo.text = one_line(&todo.text);
+            todo
+        });
+        self.todos = cleaned.filter(|todo| !todo.text.is_empty()).collect();
     }
 
     pub(crate) fn was_read(&mut self, at: Option<Timestamp>) {

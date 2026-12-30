@@ -2662,6 +2662,12 @@ impl Desktop {
             Heard::Conversation(Reader::Chat(viewer), id, change) => {
                 self.conversation_went_on(&viewer, &id, change);
             }
+            Heard::Todos(Reader::Chat(viewer), todos) => {
+                if let Some(view) = self.state.view_mut(&viewer) {
+                    view.conversation.lists(todos);
+                }
+            }
+            Heard::Todos(Reader::Page(_), _) => {}
             Heard::Conversation(Reader::Page(viewer), id, change) => {
                 self.agent_went_on(&viewer, &id, change);
             }
