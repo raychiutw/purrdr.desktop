@@ -219,3 +219,9 @@ pub fn questions(id: &str, tab: &str, questions: Value) -> Value {
         "question": {"questions": questions},
     })
 }
+
+pub fn asked_elsewhere(mut request: Value, chat: &str) -> Value {
+    request["pane_id"] = chat.into();
+    request["source"] = "agent_source".into();
+    request
+}

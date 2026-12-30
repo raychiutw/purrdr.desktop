@@ -17,6 +17,7 @@ use crate::chats::keep_last_messages;
 use crate::connection_test::Room;
 use crate::connections::{ConnectionId, Connections, Left, SignInKey};
 use crate::conversation::Change;
+use crate::elsewhere::{ChatAbilities, OtherChat, OtherChats};
 use crate::hosts::Reload;
 use crate::notes::NoteRights;
 use crate::requests::{Abilities, ChatPlace};
@@ -48,6 +49,7 @@ struct Kept {
     workspaces: Option<Vec<relay::Workspace>>,
     workspaces_trouble: Option<Cause>,
     agents: Vec<relay::Chat>,
+    others: OtherChats,
     abilities: Option<Abilities>,
     read_only: bool,
     last_connected: Option<Timestamp>,
@@ -123,6 +125,7 @@ pub(crate) enum Line {
 pub(crate) struct Access<'a> {
     pub connection: Arc<Connection>,
     pub chat: &'a relay::Chat,
+    pub other: Option<&'a OtherChat>,
 }
 
 pub(crate) struct NotKept;
@@ -130,6 +133,7 @@ pub(crate) struct NotKept;
 pub(crate) enum Heard {
     Status(Option<Work>),
     Chats,
+    OtherChats,
     Workspaces,
     Conversation(Reader, ConversationId, Result<Change, Cause>),
     Suggestion(Viewer, ConversationId, Option<String>),
@@ -200,6 +204,7 @@ impl Hosts {
             workspaces: None,
             workspaces_trouble: None,
             agents: Vec::new(),
+            others: OtherChats::default(),
             abilities: None,
             read_only: false,
             last_connected,
@@ -587,6 +592,7 @@ impl Hosts {
                     host.read_only = greeting.read_only;
                     watching.read_only = greeting.read_only;
                     watching.link = Link::Listing(connection, watching.link.waiting());
+                    host.others.is_on_a_new_line();
                     Some(Happened::Connected)
                 }
             }
@@ -598,6 +604,9 @@ impl Hosts {
             }
             News::Standing(standing) => {
                 watching.link.stands(standing);
+                if matches!(standing, Standing::Lost(_)) {
+                    host.others.is_on_a_new_line();
+                }
                 match standing {
                     Standing::Lost(Some(trouble)) if trouble.is_a_limit() => {
                         Some(Happened::Failed(HostStatus::Troubled(trouble)))
@@ -625,8 +634,13 @@ impl Hosts {
             News::Chats(mut chats) => {
                 keep_last_messages(&mut chats, host.chats.as_deref().unwrap_or_default());
                 host.chats = Some(chats);
+                host.others.forget_missing(now);
                 host.was_read(at);
                 return Some(Heard::Chats);
+            }
+            News::OtherChats(listed) => {
+                host.others.list(listed, now);
+                return Some(Heard::OtherChats);
             }
             News::Workspaces(update) => {
                 match update {
@@ -658,8 +672,10 @@ impl Hosts {
             News::Request(change) => return Some(Heard::Request(change)),
             News::NewDevices(change) => return Some(Heard::NewDevices(change)),
             News::ListedAgain(result) => {
+                let reads_others = host.others.any_works();
                 match (host.reload.take(), result) {
                     (_, Ok(())) => host.was_read(at),
+                    (_, Err(Cause::Herdr(_))) if reads_others => host.was_read(at),
                     (Some(_), Err(_)) => host.was_not_reloaded(),
                     (None, Err(_)) => {}
                 }
@@ -688,9 +704,37 @@ impl Hosts {
         self.watch_after(id, waiting, after)
     }
 
-    pub fn chats(&self) -> impl Iterator<Item = (Host, &[relay::Chat])> {
+    pub fn chats(&self) -> impl Iterator<Item = (Host, &[relay::Chat], &[OtherChat])> {
         let kept = self.kept.iter();
-        kept.map(|host| (host.shown(), host.chats.as_deref().unwrap_or_default()))
+        kept.map(|host| {
+            let chats = host.chats.as_deref().unwrap_or_default();
+            (host.shown(), chats, host.others.all())
+        })
+    }
+
+    pub fn others(&self, host: &HostId) -> Option<&OtherChats> {
+        self.host(host).map(|host| &host.others)
+    }
+
+    pub fn other(&self, key: &ChatKey) -> Option<&OtherChat> {
+        self.others(key.host())?.chat(key)
+    }
+
+    pub fn abilities_of(&self, key: &ChatKey) -> ChatAbilities {
+        match key.source() {
+            Some(_) => self
+                .other(key)
+                .map(|other| other.abilities)
+                .unwrap_or_default(),
+            None => ChatAbilities::IN_HERDR,
+        }
+    }
+
+    pub fn every_chat(&self, host: &HostId) -> Vec<relay::Chat> {
+        let others = self.others(host).into_iter().flat_map(OtherChats::all);
+        let mut chats = self.every_agent(host);
+        chats.extend(others.map(|other| other.chat.clone()));
+        chats
     }
 
     pub fn shown_as(&self, id: &HostId) -> Option<Host> {
@@ -751,12 +795,18 @@ impl Hosts {
     pub fn is_closed(&self, key: &ChatKey) -> bool {
         let host = self.host(key.host());
         host.is_some_and(|host| {
+            if let Some(source) = key.source() {
+                return host.others.trouble(source).is_none() && host.others.chat(key).is_none();
+            }
             let is_known = !key.is_beside() || host.workspaces.is_some();
             host.chats.is_some() && is_known && host.chat(key).is_none()
         })
     }
 
     pub fn is_tab_closed(&self, key: &ChatKey) -> bool {
+        if key.source().is_some() {
+            return self.is_closed(key);
+        }
         let is_known = self.host(key.host()).is_some_and(|host| {
             host.workspaces.is_some() || host.workspaces_trouble == Some(Cause::HostTooOld)
         });
@@ -841,6 +891,22 @@ impl Hosts {
     fn access(&self, key: &ChatKey, only_looks: bool) -> Result<Access<'_>, Blocked> {
         let host = self.host(key.host()).ok_or(Blocked::Offline)?;
         let watching = host.watching().ok_or(Blocked::Offline)?;
+        if let Some(source) = key.source() {
+            let connection = self.reached(key.host()).ok_or(watching.link.blocked());
+            if watching.read_only && !only_looks {
+                return Err(Blocked::ReadOnly);
+            }
+            let connection = connection?;
+            if let Some(trouble) = host.others.trouble(source) {
+                return Err(trouble.into());
+            }
+            let other = host.others.chat(key).ok_or(Blocked::ChatClosed)?;
+            return Ok(Access {
+                connection,
+                chat: &other.chat,
+                other: Some(other),
+            });
+        }
         let chat = host.chat(key).ok_or(Blocked::ChatClosed);
         if matches!(watching.link, Link::Ready(_)) {
             chat?;
@@ -851,6 +917,7 @@ impl Hosts {
         Ok(Access {
             connection: self.may_ask(key.host())?,
             chat: chat?,
+            other: None,
         })
     }
 
@@ -1071,7 +1138,9 @@ impl Kept {
             service_is_too_old: self.service_is_too_old(),
             reads_usage: self.abilities.is_none_or(|it| it.reads_usage),
             instead: self.instead().cloned(),
-            chats_known: self.chats.is_some(),
+            chats_known: self.chats.is_some() || !self.others.all().is_empty(),
+            herdr_trouble: self.herdr_trouble(),
+            has_other_sources: self.others.are_set_up(),
         }
     }
 
@@ -1141,9 +1210,19 @@ impl Kept {
 
     fn status(&self) -> HostStatus {
         match &self.stage {
+            Stage::Watched(_) if self.herdr_trouble().is_some() && self.others.any_works() => {
+                HostStatus::Connected
+            }
             Stage::Watched(watching) => watching.link.status(),
             Stage::Leaving => HostStatus::Removing,
             Stage::NotRemoved => HostStatus::NotRemoved,
+        }
+    }
+
+    fn herdr_trouble(&self) -> Option<HostTrouble> {
+        match self.watching()?.link {
+            Link::Refused(_, trouble) if Blocked::from(trouble) == Blocked::Herdr => Some(trouble),
+            _ => None,
         }
     }
 
@@ -1151,8 +1230,8 @@ impl Kept {
         let Some(watching) = self.watching() else {
             return Presence::GivenUp;
         };
-        let status = watching.link.status();
-        if matches!(watching.link, Link::Ready(_)) {
+        let status = self.status();
+        if status == HostStatus::Connected {
             Presence::Here
         } else if matches!(watching.link, Link::Refused(..)) || backup::still_answers(status) {
             Presence::Answers
@@ -1176,6 +1255,9 @@ impl Kept {
     }
 
     fn chat(&self, key: &ChatKey) -> Option<&relay::Chat> {
+        if key.source().is_some() {
+            return self.others.chat(key).map(|other| &other.chat);
+        }
         let beside = self.agents.iter().filter(|_| key.is_beside());
         let mut chats = self.chats.iter().flatten().chain(beside);
         chats.find(|chat| key.names(chat))

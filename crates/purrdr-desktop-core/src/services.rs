@@ -117,7 +117,7 @@ impl Services {
         Self {
             handle,
             reach: Reach {
-                client: Arc::new(client),
+                client: Arc::new(client.including_other_sources().reading_agent_messages()),
                 secrets,
                 device_name: device_name.into(),
                 turns: Arc::default(),

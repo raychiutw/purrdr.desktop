@@ -11,7 +11,7 @@ use purrdr_desktop_core::{
 use crate::controls::ButtonLook as _;
 use crate::parts::{Command, UPDATE, Words, labelled, paragraph};
 use crate::request_frame::{
-    Card, Field, Scrolls, Shown, framed, open_terminal, tell, title_row, washed,
+    Card, Field, Scrolls, Shown, Source, framed, open_terminal, tell, title_row, washed,
 };
 use crate::system::habits;
 use crate::{app, layout};
@@ -172,22 +172,24 @@ impl Render for RequestView {
             return div().into_any_element();
         };
         let card = view.request.as_ref();
+        let source = Source::of(state.chat_in(&self.viewer));
         let kind = card.map(|card| card_for(&card.asked));
         let field = card.zip(kind).and_then(|(card, kind)| kind.field(card));
         let key = card.map(|card| card.key);
         self.follow(key, field.as_ref(), &words, window, cx);
         let notices = view.request_notices.iter().enumerate();
-        let notices = notices
-            .map(|(index, notice)| told(*notice, &self.viewer, &words, cx).id(("notice", index)));
+        let notices = notices.map(|(index, notice)| {
+            told(*notice, source, &self.viewer, &words, cx).id(("notice", index))
+        });
         let card = card.zip(kind).map(|(card, kind)| {
             let input = self.typing.as_ref().map(|typing| &typing.input);
+            let chat = state.chat_in(&self.viewer);
             let shown = Shown {
                 card,
                 words: &words,
                 viewer: &self.viewer,
-                host: state
-                    .chat_in(&self.viewer)
-                    .map_or("", |chat| chat.host.as_str()),
+                host: chat.map_or("", |chat| chat.host.as_str()),
+                source,
                 scrolls: &self.scrolls,
                 field: field.as_ref().zip(input),
                 window,
@@ -196,7 +198,7 @@ impl Render for RequestView {
             framed(kind, &shown)
         });
         let elsewhere = view.look_elsewhere.filter(|_| card.is_none());
-        let elsewhere = elsewhere.map(|look| look_there(look, &self.viewer, &words, cx));
+        let elsewhere = elsewhere.map(|look| look_there(look, source, &self.viewer, &words, cx));
         let is_empty = card.is_none() && elsewhere.is_none() && notices.len() == 0;
         let shown = v_flex()
             .id("request")
@@ -238,15 +240,19 @@ fn place(key: RequestKey, field: &Field) -> Place {
     (key, field.name, field.place)
 }
 
-fn told(notice: RequestNotice, viewer: &Viewer, words: &Words, cx: &App) -> Div {
-    let text = words.get(match notice {
+fn told(notice: RequestNotice, source: Source, viewer: &Viewer, words: &Words, cx: &App) -> Div {
+    let text = match notice {
+        RequestNotice::TooLate if source.is_elsewhere => Text::TooLateInSource,
+        RequestNotice::Unconfirmed if source.is_elsewhere => Text::UnconfirmedInSource,
+        RequestNotice::HandedOver => Text::AnswerHandedOver,
         RequestNotice::AnsweredElsewhere => Text::AnsweredElsewhere,
         RequestNotice::TextNotDelivered => Text::NoteNotDelivered,
         RequestNotice::TooLate => Text::AnswerTooLate,
         RequestNotice::Gone => Text::RequestGone,
         RequestNotice::Unconfirmed => Text::AnswerUnconfirmed,
         RequestNotice::ScreenChanged => Text::ScreenChanged,
-    });
+    };
+    let text = SharedString::from(words.about(text, source.name));
     let dismissed = viewer.clone();
     v_flex()
         .w_full()
@@ -258,7 +264,7 @@ fn told(notice: RequestNotice, viewer: &Viewer, words: &Words, cx: &App) -> Div 
         .border_color(cx.theme().border)
         .bg(cx.theme().group_box)
         .child(
-            labelled("request-notice", Role::Status, text.into())
+            labelled("request-notice", Role::Status, text.clone())
                 .w_full()
                 .child(text),
         )
@@ -266,7 +272,7 @@ fn told(notice: RequestNotice, viewer: &Viewer, words: &Words, cx: &App) -> Div 
             h_flex()
                 .justify_end()
                 .gap(layout::GAP)
-                .when(notice.needs_a_look(), |this| {
+                .when(notice.needs_a_look() && source.has_terminal, |this| {
                     this.child(open_terminal(viewer, words, cx))
                 })
                 .child(
@@ -280,16 +286,25 @@ fn told(notice: RequestNotice, viewer: &Viewer, words: &Words, cx: &App) -> Div 
         )
 }
 
-fn look_there(look: LookElsewhere, viewer: &Viewer, words: &Words, cx: &App) -> Div {
+fn look_there(
+    look: LookElsewhere,
+    source: Source,
+    viewer: &Viewer,
+    words: &Words,
+    cx: &App,
+) -> Div {
     let text = match look {
         LookElsewhere::Terminal => Text::WaitingInTerminal,
         LookElsewhere::UpdateHost => Text::UpdateToAnswer,
+        LookElsewhere::Source => Text::WaitingInSource,
     };
     washed(cx)
         .child(title_row(words.get(Text::NeedsYouHere), None, cx))
-        .child(paragraph(words.get(text)))
+        .child(paragraph(&words.about(text, source.name)))
         .when(look == LookElsewhere::UpdateHost, |this| {
             this.child(Command::new("request-update-command", UPDATE, words))
         })
-        .child(open_terminal(viewer, words, cx))
+        .when(source.has_terminal, |this| {
+            this.child(open_terminal(viewer, words, cx))
+        })
 }

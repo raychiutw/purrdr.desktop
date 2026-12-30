@@ -37,6 +37,21 @@ impl FakeMessage {
         }))
     }
 
+    pub fn letters(id: &str, direction: &str, letters: &[(&str, &str, &str)]) -> Self {
+        let letters = letters.iter().map(|(name, subject, body)| {
+            let known = |text: &str| (!text.is_empty()).then(|| text.to_owned());
+            json!({"name": known(name), "subject": known(subject), "body": body})
+        });
+        let letters: Vec<_> = letters.collect();
+        Self::new(id, "system").part(json!({
+            "type": "agentMessages", "direction": direction, "items": letters,
+        }))
+    }
+
+    pub fn quiet(id: &str) -> Self {
+        Self::new(id, "assistant").part(json!({"type": "quiet"}))
+    }
+
     pub fn part(mut self, part: Value) -> Self {
         self.0["parts"].as_array_mut().expect("片段").push(part);
         self
@@ -84,16 +99,16 @@ impl Conversations {
         self.written.contains_key(conversation)
     }
 
-    pub fn open(&self, asked: &Value) -> (Value, Option<Reading>) {
-        let conversation = asked["path"].as_str().unwrap_or_default();
-        let Some(written) = self.written.get(conversation) else {
+    pub fn open(&self, asked: &Value, named: Option<String>) -> (Value, Option<Reading>) {
+        let conversation = named.unwrap_or_else(|| path(asked));
+        let Some(written) = self.written.get(&conversation) else {
             let error = json!({"type": "error", "code": "transcript_absent", "message": "?"});
             return (error, None);
         };
         let page = written.since(asked["cursor"].as_str(), limit(asked));
         let reading = Reading {
             stream: asked["stream_id"].clone(),
-            conversation: conversation.into(),
+            conversation,
             cursor: written.end(),
             progress: written.progress.clone(),
             limit: limit(asked),
@@ -104,9 +119,8 @@ impl Conversations {
         (opened, Some(reading))
     }
 
-    pub fn older(&self, asked: &Value) -> Value {
-        let conversation = asked["path"].as_str().unwrap_or_default();
-        let written = &self.written[conversation];
+    pub fn older(&self, asked: &Value, named: Option<String>) -> Value {
+        let written = &self.written[&named.unwrap_or_else(|| path(asked))];
         let until = asked["cursor"].as_str().and_then(|at| written.place(at));
         let page = match until {
             Some(until) => {
@@ -181,4 +195,8 @@ impl Written {
 fn limit(asked: &Value) -> usize {
     let limit = asked["limit"].as_u64().expect("一頁幾則");
     usize::try_from(limit).expect("一頁幾則")
+}
+
+fn path(asked: &Value) -> String {
+    asked["path"].as_str().unwrap_or_default().to_owned()
 }

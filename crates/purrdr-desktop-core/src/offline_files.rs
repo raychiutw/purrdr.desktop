@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::message::Prepared;
 use crate::private_files::{self, UNFINISHED};
-use crate::{Chat, ChatKey, ChatStatus};
+use crate::{Chat, ChatAbilities, ChatKey, ChatStatus};
 
 const FORMAT: u32 = 1;
 const MOST_CHATS: usize = 200;
@@ -61,6 +61,15 @@ pub(crate) struct About {
     pub session: Option<Session>,
     pub read_at: Option<Timestamp>,
     pub has_older: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    elsewhere: Option<Elsewhere>,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+struct Elsewhere {
+    source_name: Option<String>,
+    group: Option<String>,
+    abilities: ChatAbilities,
 }
 
 impl About {
@@ -74,13 +83,21 @@ impl About {
             last_message: chat.last_message().map(str::to_owned),
             last_active: chat.last_active,
             last_reply: chat.last_reply,
-            session: conversation.map(Session::of),
+            session: conversation
+                .filter(|_| chat.key.source().is_none())
+                .map(Session::of),
             read_at: None,
             has_older: false,
+            elsewhere: chat.key.source().map(|_| Elsewhere {
+                source_name: chat.source_name.clone(),
+                group: chat.group.clone(),
+                abilities: chat.abilities,
+            }),
         }
     }
 
     pub fn shown(&self, host: &str) -> Chat {
+        let elsewhere = self.elsewhere.as_ref();
         Chat {
             key: self.chat.clone(),
             name: self.name.clone(),
@@ -91,6 +108,11 @@ impl About {
             last_active: self.last_active,
             last_reply: self.last_reply,
             last_message: self.last_message.clone(),
+            group: elsewhere.and_then(|elsewhere| elsewhere.group.clone()),
+            abilities: elsewhere.map_or(ChatAbilities::IN_HERDR, |elsewhere| elsewhere.abilities),
+            source_name: elsewhere.and_then(|elsewhere| elsewhere.source_name.clone()),
+            source_trouble: None,
+            has_ended: false,
         }
     }
 }
