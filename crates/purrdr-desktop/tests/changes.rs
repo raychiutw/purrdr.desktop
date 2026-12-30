@@ -225,3 +225,70 @@ fn the_list_follows_the_file_the_keyboard_is_on(cx: &mut TestAppContext) {
     let first = screen.look_up("File10.swift, Added · Sources, +1 −0");
     assert!(first.bounds().top() >= sections.top());
 }
+
+#[gpui_kit::test]
+fn a_panel_put_away_by_opening_a_file_comes_back_in_a_wide_window(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    screen.resize(900.);
+    screen.click(main, TESTS);
+    assert!(!screen.has(main, "chat-panel"));
+    assert!(screen.shows(main, "Show Chat Panel"));
+    screen.resize(1180.);
+    assert!(screen.has(main, "chat-panel"));
+    assert!(screen.shows(main, "Hide Chat Panel"));
+    assert!(has_keyboard(&mut screen, "diff"));
+
+    screen.resize(900.);
+    screen.press("escape");
+    assert!(!screen.has(main, "chat-panel"));
+    screen.resize(1180.);
+    assert!(!screen.has(main, "chat-panel"));
+}
+
+#[gpui_kit::test]
+fn a_panel_opened_again_shows_the_file_reached_without_it(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    let files = (10..90).map(|number| {
+        let path = format!("Sources/File{number}.swift");
+        FakeFile::new("added", &path, "@@ -0,0 +1 @@\n+one\n")
+    });
+    let host = screen.computer.host.clone();
+    host.changes().are("csv-dates", files);
+    screen.click(main, "reload-changes");
+    screen.click(main, "changed-Sources/File10.swift");
+    screen.click(main, "toggle-chat-panel");
+    for _ in 0..40 {
+        screen.press("alt-cmd-down");
+    }
+    screen.click(main, "toggle-chat-panel");
+    let sections = screen.find(main, "chat-panel-sections").bounds();
+    let opened = screen.look_up("File50.swift, Added · Sources, +1 −0");
+    assert!(opened.bounds().top() >= sections.top());
+    assert!(opened.bounds().bottom() <= sections.bottom());
+}
+
+#[gpui_kit::test]
+fn a_panel_opened_again_shows_the_open_file_wherever_it_is_now(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    let files = |from: usize| {
+        (from..90).map(|number| {
+            let path = format!("Sources/File{number}.swift");
+            FakeFile::new("added", &path, "@@ -0,0 +1 @@\n+one\n")
+        })
+    };
+    let host = screen.computer.host.clone();
+    host.changes().are("csv-dates", files(40));
+    screen.click(main, "reload-changes");
+    screen.click(main, "changed-Sources/File40.swift");
+    screen.click(main, "toggle-chat-panel");
+    host.changes().are("csv-dates", files(10));
+    screen.choose("Reload Changes");
+    screen.click(main, "toggle-chat-panel");
+    let sections = screen.find(main, "chat-panel-sections").bounds();
+    let opened = screen.look_up("File40.swift, Added · Sources, +1 −0");
+    assert!(opened.bounds().top() >= sections.top());
+    assert!(opened.bounds().bottom() <= sections.bottom());
+}

@@ -10,6 +10,7 @@ struct Records {
     branch: Option<String>,
     files: Vec<FakeFile>,
     is_incomplete: bool,
+    times_read: usize,
 }
 
 #[derive(Clone)]
@@ -81,10 +82,17 @@ impl FakeChanges {
         self.records().is_incomplete = true;
     }
 
+    pub fn times_read(&self) -> usize {
+        self.records().times_read
+    }
+
     pub(crate) fn answer(&self, asked: &Value) -> Option<Vec<Value>> {
-        let records = self.records();
+        let mut records = self.records();
+        if asked["type"] == "git.diff" && asked["path"].is_null() {
+            records.times_read += 1;
+        }
         let mut answer = match asked["type"].as_str()? {
-            "git.status" => json!({
+            "git.status" if records.branch.is_some() => json!({
                 "type": "git.status.result", "branch": records.branch,
                 "files": records.files.iter().map(FakeFile::listed).collect::<Vec<_>>(),
             }),

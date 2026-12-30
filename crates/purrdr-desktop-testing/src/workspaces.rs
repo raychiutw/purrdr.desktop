@@ -810,6 +810,7 @@ pub(crate) fn agents(records: &Records) -> Value {
             let mut agent = json!({
                 "pane_id": chat.pane, "workspace_id": chat.workspace, "tab_id": chat.tab,
                 "status": chat.status, "agent": chat.agent,
+                "cwd": folder(&chat.workspace),
             });
             if !chat.conversation.is_empty() {
                 agent["session"] = json!({

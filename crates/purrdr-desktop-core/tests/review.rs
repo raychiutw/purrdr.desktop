@@ -2,7 +2,7 @@ mod support;
 
 use purrdr_desktop_core::{
     Action, Blocked, Comment, LineIssue, NotSent, Review, ReviewAct, ReviewBlocked, ReviewTold,
-    Step, Typed,
+    Step, Typed, Viewer,
 };
 use purrdr_desktop_testing::{FakeChat, FakeFile, FakeMessage};
 use support::Running;
@@ -597,4 +597,89 @@ fn what_is_written_never_reaches_a_log() {
     for secret in ["Use UTC", "private words", "new(day)", "CSVExport"] {
         assert!(!written.contains(secret), "{written}");
     }
+}
+
+#[test]
+fn stopping_while_the_lines_are_checked_decides_nothing() {
+    let mut running = commented();
+    becomes(&running, files(REWRITTEN));
+    try_to_send(&mut running);
+    running.computer.host.holds("git.diff");
+    on(&mut running, ReviewAct::SendAsIs);
+    assert!(review(&running).is_checking);
+    assert_eq!(review(&running).undecided, 1);
+    on(&mut running, ReviewAct::Close);
+    running.computer.host.answers_again("git.diff");
+    running.settle();
+    try_to_send(&mut running);
+    assert!(prompts(&running).is_empty());
+    assert_eq!(review(&running).undecided, 1);
+}
+
+fn token() -> String {
+    ["gh", "p_", "8fK2mQ9xL4vB7nR1tY6uW3zA5cD0eH2jG8sP"].concat()
+}
+
+#[test]
+fn a_comment_with_a_token_waits_until_it_is_sent_anyway() {
+    let mut running = looking();
+    comment(&mut running, NEW_LINE, &token());
+    try_to_send(&mut running);
+    assert!(running.state().found_secrets().is_some());
+    assert!(!review(&running).is_checking);
+    assert!(prompts(&running).is_empty());
+
+    running.apply(Action::BackToEditing(Viewer::Main));
+    assert!(running.state().found_secrets().is_none());
+    assert_eq!(texts(&running), [token()]);
+    on(&mut running, ReviewAct::Send);
+    running.apply(Action::SendAnyway(Viewer::Main));
+    assert!(running.state().found_secrets().is_none());
+    assert_eq!(prompts(&running).len(), 1);
+    assert!(prompts(&running)[0].ends_with(&token()));
+}
+
+#[test]
+fn a_token_in_the_line_or_in_what_is_being_written_is_found_too() {
+    let mut running = looking();
+    let line = format!("@@ -0,0 +1 @@\n+{}\n", token());
+    becomes(&running, [FakeFile::new("untracked", EXPORT, &line)]);
+    running.apply(Action::ReloadChanges);
+    comment(&mut running, 1, "Take this out.");
+    try_to_send(&mut running);
+    assert!(running.state().found_secrets().is_some());
+
+    let mut running = commented();
+    let id = only(&running).id;
+    on(&mut running, ReviewAct::List);
+    on(&mut running, ReviewAct::Edit(id));
+    on(&mut running, ReviewAct::Write(Typed::new(&token())));
+    on(&mut running, ReviewAct::Send);
+    assert!(running.state().found_secrets().is_some());
+    assert!(prompts(&running).is_empty());
+}
+
+#[test]
+fn a_changed_line_sent_as_is_is_checked_for_secrets_too() {
+    let mut running = looking();
+    comment(&mut running, NEW_LINE, &token());
+    becomes(&running, files(REWRITTEN));
+    try_to_send(&mut running);
+    running.apply(Action::SendAnyway(Viewer::Main));
+    assert_eq!(review(&running).undecided, 1);
+    on(&mut running, ReviewAct::SendAsIs);
+    assert!(running.state().found_secrets().is_some());
+    assert!(prompts(&running).is_empty());
+    running.apply(Action::SendAnyway(Viewer::Main));
+    assert_eq!(prompts(&running).len(), 1);
+}
+
+#[test]
+fn comments_that_cannot_be_sent_are_not_asked_about() {
+    let mut running = looking();
+    comment(&mut running, NEW_LINE, &token());
+    running.computer.host.goes_offline();
+    running.settle();
+    try_to_send(&mut running);
+    assert!(running.state().found_secrets().is_none());
 }
