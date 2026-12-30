@@ -604,7 +604,9 @@ impl TerminalView {
                 labelled("terminal-size", Role::Status, text.clone())
                     .flex_1()
                     .min_w_0()
-                    .child(note(&text, cx)),
+                    .text_size(layout::BODY_TEXT)
+                    .text_color(cx.theme().muted_foreground)
+                    .child(text),
             )
             .children(button.map(|button| button.flex_none()));
         Some(shown)
