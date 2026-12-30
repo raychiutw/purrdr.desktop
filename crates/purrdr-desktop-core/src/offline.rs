@@ -120,6 +120,12 @@ fn is_out_of_space(error: &std::io::Error) -> bool {
     matches!(error.kind(), StorageFull | QuotaExceeded)
 }
 
+impl Shelved {
+    pub fn is_copy(&self) -> bool {
+        matches!(self.done, JobDone::Read(..))
+    }
+}
+
 struct Shelf {
     files: Mutex<OfflineFiles>,
     jobs: Mutex<VecDeque<Job>>,
