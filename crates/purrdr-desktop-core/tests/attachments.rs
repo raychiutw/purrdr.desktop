@@ -96,10 +96,15 @@ fn names(running: &Running) -> Vec<String> {
 }
 
 fn remove(running: &mut Running, name: &str) {
+    remove_at_once(running, name);
+    running.settle();
+}
+
+fn remove_at_once(running: &mut Running, name: &str) {
     let mut items = attaching(running).items.iter();
     let id = items.find(|item| *item.name == *name).expect("附件").id;
     let chat = opened(running);
-    running.apply(Action::RemoveAttachment(chat, id));
+    running.desktop.apply(Action::RemoveAttachment(chat, id));
 }
 
 fn send_it(running: &mut Running) {
@@ -214,6 +219,7 @@ fn what_is_too_large_or_cannot_be_read_is_told_at_once() {
         let chat = opened(&running);
         running.apply(Action::DismissNotAttached(chat));
     }
+    told.sort();
     assert_eq!(
         told,
         ["large.jpg 20.1 MB", "recording.mov 64 MB", "unreadable"]
@@ -259,6 +265,27 @@ fn progress_is_told_and_removing_the_file_sends_the_rest() {
     remove(&mut running, "spec.pdf");
     assert_eq!(prompts(&running), ["Read these\n/tmp/purrdr-uploads/1.txt"]);
     assert!(!attaching(&running).is_uploading);
+}
+
+#[test]
+fn removing_the_last_file_during_an_upload_stops_and_keeps_the_words() {
+    let (mut running, files) = (talking(), Files::new());
+    let host = running.computer.host.clone();
+    host.takes_only_chunks(1);
+    let spec = files.with("spec.pdf", &vec![7; CHUNK * 4]);
+    attach(&mut running, [spec]);
+    send(&mut running, "Read this");
+    assert!(attaching(&running).is_uploading);
+    remove(&mut running, "spec.pdf");
+    assert!(!attaching(&running).is_uploading);
+    assert!(prompts(&running).is_empty() && outgoing(&running).is_empty());
+    assert_eq!(&*running.state().composer().draft, "Read this");
+
+    host.takes_only_chunks(None);
+    running.wait(70);
+    assert!(prompts(&running).is_empty());
+    send_it(&mut running);
+    assert_eq!(prompts(&running), ["Read this"]);
 }
 
 #[test]
@@ -363,6 +390,47 @@ fn nothing_is_sent_until_every_file_has_been_read() {
     assert!(prompts(&running).is_empty());
     send_it(&mut running);
     assert_eq!(prompts(&running), ["Read this\n/tmp/purrdr-uploads/0.txt"]);
+}
+
+#[test]
+fn a_file_still_being_read_can_be_removed_and_does_not_come_back() {
+    let (mut running, files) = (talking(), Files::new());
+    write(&mut running, "Read this");
+    let (slow, notes) = (
+        files.with("slow.txt", b"slow"),
+        files.with("notes.txt", b"n"),
+    );
+    begin_attaching(&mut running, [slow.clone(), notes]);
+    assert_eq!(names(&running), ["slow.txt", "notes.txt"]);
+    remove_at_once(&mut running, "slow.txt");
+    assert!(attaching(&running).is_reading);
+    finish_reading(&mut running);
+    assert_eq!(attached(&running), [("notes.txt".into(), Waiting)]);
+
+    remove(&mut running, "notes.txt");
+    begin_attaching(&mut running, [slow]);
+    remove_at_once(&mut running, "slow.txt");
+    assert!(!attaching(&running).is_reading);
+    send_it(&mut running);
+    assert_eq!(prompts(&running), ["Read this"]);
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    running.settle();
+    assert!(names(&running).is_empty());
+}
+
+#[test]
+fn what_cannot_be_added_leaves_its_place_to_the_next_file() {
+    let (mut running, files) = (talking(), Files::new());
+    let large = files.of_size("large.zip", 25 * MEGABYTE + 1);
+    let more = (0..12).map(|place| files.with(&format!("{place}.txt"), b"x"));
+    let paths: Vec<_> = std::iter::once(large).chain(more).collect();
+    attach(&mut running, paths);
+    let added: Vec<_> = (0..10).map(|place| format!("{place}.txt")).collect();
+    assert_eq!(names(&running), added);
+    let chat = opened(&running);
+    running.apply(Action::DismissNotAttached(chat));
+    let too_many = Some(NotAttached::TooMany { left_out: 2 });
+    assert!(attaching(&running).not_attached == too_many);
 }
 
 #[test]

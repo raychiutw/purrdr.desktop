@@ -1,8 +1,8 @@
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::ffi::OsStr;
 use std::fmt;
 use std::fs::File;
-use std::io::{self, Read as _};
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -81,6 +81,7 @@ impl Eq for FileContent {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UploadStatus {
+    Reading,
     Waiting,
     Uploading { percent: u8 },
     Uploaded,
@@ -212,15 +213,6 @@ impl Kept {
     }
 }
 
-pub(crate) enum Read {
-    File {
-        name: Arc<str>,
-        extension: Option<String>,
-        content: Arc<[u8]>,
-    },
-    Not(NotAttached),
-}
-
 struct Upload {
     ticket: u64,
     item: AttachmentId,
@@ -233,7 +225,8 @@ pub(crate) struct Tray {
     items: Vec<Kept>,
     not_attached: VecDeque<NotAttached>,
     trouble: Option<UploadTrouble>,
-    reads: usize,
+    to_read: VecDeque<PathBuf>,
+    reading: HashMap<AttachmentId, Hold>,
     is_sending: bool,
     may_use_quota: bool,
     under_way: Option<Upload>,
@@ -245,6 +238,12 @@ pub(crate) struct ToUpload {
     pub ticket: u64,
     pub extension: Option<String>,
     pub content: FileContent,
+    pub held: Held,
+}
+
+pub(crate) struct ToRead {
+    pub id: AttachmentId,
+    pub path: PathBuf,
     pub held: Held,
 }
 
@@ -262,48 +261,83 @@ impl Tray {
     }
 
     pub fn can_send(&self) -> bool {
-        !self.is_sending && self.reads == 0
+        !self.is_sending && self.reading.is_empty()
     }
 
-    pub fn begin_reading(&mut self) {
-        self.reads += 1;
+    pub fn choose(&mut self, paths: Vec<PathBuf>) {
+        self.to_read.extend(paths);
     }
 
-    pub fn finish_reading(&mut self, read: Vec<Read>) {
-        self.reads = self.reads.saturating_sub(1);
-        self.add(read);
+    pub fn next_to_read(&mut self) -> Option<ToRead> {
+        if self.room() == 0 {
+            if self.reading.is_empty() {
+                let left_out = self.to_read.len();
+                self.to_read.clear();
+                self.leave_out(left_out);
+            }
+            return None;
+        }
+        let path = self.to_read.pop_front()?;
+        let id = self.put_in(name_of(&path), extension_of(&path), Arc::default());
+        let hold = Hold::new();
+        let held = hold.held();
+        self.reading.insert(id, hold);
+        Some(ToRead { id, path, held })
     }
 
-    pub fn room(&self) -> usize {
+    pub fn was_read(&mut self, id: AttachmentId, read: Result<Arc<[u8]>, NotAttached>) {
+        if self.reading.remove(&id).is_none() {
+            return;
+        }
+        match read {
+            Ok(content) => {
+                if let Some(item) = self.items.iter_mut().find(|item| item.id == id) {
+                    item.content = FileContent(content);
+                }
+            }
+            Err(why) => {
+                self.items.retain(|item| item.id != id);
+                self.not_attached.push_back(why);
+            }
+        }
+    }
+
+    fn room(&self) -> usize {
         MOST.saturating_sub(self.items.len())
     }
 
-    pub fn add(&mut self, read: Vec<Read>) {
-        let mut left_out = 0;
-        for read in read {
-            match read {
-                Read::Not(NotAttached::TooMany { left_out: more }) => left_out += more,
-                Read::Not(why) => self.not_attached.push_back(why),
-                Read::File { .. } if self.room() == 0 => left_out += 1,
-                Read::File {
-                    name,
-                    extension,
-                    content,
-                } => {
-                    self.last_id += 1;
-                    self.may_use_quota = false;
-                    self.items.push(Kept {
-                        id: AttachmentId(self.last_id),
-                        name,
-                        extension,
-                        content: FileContent(content),
-                        uploaded: None,
-                        has_failed: false,
-                    });
-                }
-            }
+    pub fn paste(&mut self, name: String, content: Vec<u8>) {
+        let size = content.len() as u64;
+        let name: Arc<str> = name.into();
+        if size > LARGEST_IMAGE {
+            self.not_attached
+                .push_back(NotAttached::TooLarge { name, size });
+        } else if self.room() == 0 {
+            self.leave_out(1);
+        } else {
+            let extension = extension_of(Path::new(&*name));
+            self.put_in(name, extension, content.into());
         }
-        self.leave_out(left_out);
+    }
+
+    fn put_in(
+        &mut self,
+        name: Arc<str>,
+        extension: Option<String>,
+        content: Arc<[u8]>,
+    ) -> AttachmentId {
+        self.last_id += 1;
+        self.may_use_quota = false;
+        let id = AttachmentId(self.last_id);
+        self.items.push(Kept {
+            id,
+            name,
+            extension,
+            content: FileContent(content),
+            uploaded: None,
+            has_failed: false,
+        });
+        id
     }
 
     fn leave_out(&mut self, left_out: usize) {
@@ -328,6 +362,11 @@ impl Tray {
     pub fn remove(&mut self, id: AttachmentId) {
         self.items.retain(|item| item.id != id);
         self.under_way.take_if(|upload| upload.item == id);
+        self.reading.remove(&id);
+        if self.items.is_empty() {
+            self.is_sending = false;
+            self.may_use_quota = false;
+        }
         if !self.items.iter().any(|item| item.has_failed) {
             self.trouble = None;
         }
@@ -435,7 +474,9 @@ impl Tray {
         let items = self.items.iter().map(|item| {
             let mut shown = item.shown();
             let upload = self.under_way.as_ref().filter(|it| it.item == item.id);
-            if let Some(upload) = upload {
+            if self.reading.contains_key(&item.id) {
+                shown.status = UploadStatus::Reading;
+            } else if let Some(upload) = upload {
                 let percent = upload.sent * 100 / item.size().max(1);
                 shown.status = UploadStatus::Uploading {
                     percent: percent.min(100) as u8,
@@ -449,7 +490,7 @@ impl Tray {
             items: items.collect(),
             not_attached: self.not_attached.front().cloned(),
             trouble: self.trouble,
-            is_reading: self.reads > 0,
+            is_reading: !self.reading.is_empty(),
             is_uploading: self.is_sending,
             needs_newer_host: false,
             is_not_offered: false,
@@ -457,44 +498,23 @@ impl Tray {
     }
 }
 
-pub(crate) fn pasted(name: String, content: Vec<u8>) -> Read {
-    let size = content.len() as u64;
-    let name: Arc<str> = name.into();
-    if size > LARGEST_IMAGE {
-        return Read::Not(NotAttached::TooLarge { name, size });
-    }
-    Read::File {
-        extension: extension_of(Path::new(&*name)),
-        name,
-        content: content.into(),
-    }
-}
-
-pub(crate) fn read(paths: &[PathBuf], room: usize) -> Vec<Read> {
-    let mut taken = 0;
-    let mut done = Vec::new();
-    for (place, path) in paths.iter().enumerate() {
-        if taken == room {
-            let left_out = paths.len() - place;
-            done.push(Read::Not(NotAttached::TooMany { left_out }));
-            break;
-        }
-        let name: Arc<str> = path
-            .file_name()
-            .map_or_else(|| path.to_string_lossy(), OsStr::to_string_lossy)
-            .into();
-        let read = read_one(path, &name).unwrap_or(Read::Not(NotAttached::Unreadable { name }));
-        taken += usize::from(matches!(read, Read::File { .. }));
-        done.push(read);
-    }
-    done
+fn name_of(path: &Path) -> Arc<str> {
+    path.file_name()
+        .map_or_else(|| path.to_string_lossy(), OsStr::to_string_lossy)
+        .into()
 }
 
 fn extension_of(path: &Path) -> Option<String> {
     path.extension().and_then(OsStr::to_str).map(str::to_owned)
 }
 
-fn read_one(path: &Path, name: &Arc<str>) -> io::Result<Read> {
+pub(crate) fn unreadable(path: &Path) -> NotAttached {
+    NotAttached::Unreadable {
+        name: name_of(path),
+    }
+}
+
+pub(crate) fn read(path: &Path) -> Result<Arc<[u8]>, NotAttached> {
     let extension = extension_of(path);
     let is_image = extension.as_deref().and_then(ImageKind::of).is_some();
     let limit = if is_image {
@@ -502,29 +522,24 @@ fn read_one(path: &Path, name: &Arc<str>) -> io::Result<Read> {
     } else {
         LARGEST_FILE
     };
-    let too_large = |size| {
-        Ok(Read::Not(NotAttached::TooLarge {
-            name: name.clone(),
-            size,
-        }))
+    let too_large = |size: u64| NotAttached::TooLarge {
+        name: name_of(path),
+        size,
     };
-    let about = std::fs::metadata(path)?;
+    let cannot_read = |_| unreadable(path);
+    let about = std::fs::metadata(path).map_err(cannot_read)?;
     if !about.is_file() {
-        return Err(io::ErrorKind::InvalidInput.into());
+        return Err(unreadable(path));
     }
     if about.len() > limit {
-        return too_large(about.len());
+        return Err(too_large(about.len()));
     }
     let mut content = Vec::new();
-    File::open(path)?
-        .take(limit + 1)
-        .read_to_end(&mut content)?;
+    File::open(path)
+        .and_then(|file| file.take(limit + 1).read_to_end(&mut content))
+        .map_err(cannot_read)?;
     if content.len() as u64 > limit {
-        return too_large(content.len() as u64);
+        return Err(too_large(content.len() as u64));
     }
-    Ok(Read::File {
-        name: name.clone(),
-        extension,
-        content: content.into(),
-    })
+    Ok(content.into())
 }

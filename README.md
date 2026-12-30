@@ -94,12 +94,12 @@ sudo apt install ./Purrdr-*-linux-x64.deb
    - macOS:把「應用程式」裡的 `Purrdr` 丟到垃圾桶。
    - Windows:「設定 > 應用程式 > 已安裝的應用程式」,找到 `Purrdr`,按「解除安裝」。
    - Linux:`sudo apt remove purrdr-desktop`
-4. 想連設定、離線內容、還沒送出的訊息與診斷記錄也刪掉,就刪除這個資料夾。離線內容是沒有另外加密的對話文字:
+4. 想連設定、離線內容、還沒送出的訊息與診斷記錄也刪掉,就刪除下面的資料夾。離線內容是沒有另外加密的對話文字:
 
 | 系統 | 設定的資料夾 |
 |---|---|
 | macOS | `~/Library/Application Support/purrdr-desktop` |
-| Windows | `%APPDATA%\purrdr-desktop` |
+| Windows | `%APPDATA%\purrdr-desktop` 與 `%LOCALAPPDATA%\purrdr-desktop` |
 | Linux | `~/.config/purrdr-desktop` |
 
 Linux 先移除了程式才想到登入時自動啟動的話,刪除 `~/.config/autostart/Purrdr.desktop`。Windows 解除安裝時會一併移除;macOS 可以在「系統設定 > 一般 > 登入項目」移除。
@@ -172,6 +172,8 @@ UPDATE_SYNTAX_LICENSES=1 cargo test -p purrdr-desktop-core --test syntax_license
 - 發出測試版前要在真的電腦上做的檢查見 [docs/manual-checks.md](docs/manual-checks.md)。
 
 設定檔的位置:macOS 是 `~/Library/Application Support/purrdr-desktop/settings.json`,Windows 是 `%APPDATA%\purrdr-desktop\settings.json`,Linux 是 `~/.config/purrdr-desktop/settings.json`。刪掉它就回到預設值,主機也要重新加入。在 Purrdr 裡確認過的 SSH 主機指紋記在同一個資料夾的 `ssh_known_hosts`,不會改你自己的 `known_hosts`。讀不懂的設定檔會先在同一個資料夾留一份 `settings.damaged.json`。
+
+離線內容、還沒送出的訊息與診斷記錄在 macOS 與 Linux 也放在這個資料夾;Windows 另外放在 `%LOCALAPPDATA%\purrdr-desktop`,不會跟著網域帳號同步到別台電腦。
 
 同一個設定資料夾同時只能開一個 Purrdr;再開一次會把已經開著的視窗帶到前面。同一個資料夾裡的 `purrdr.lock` 與 `purrdr.port` 就是用來做這件事,可以不用理會。
 
