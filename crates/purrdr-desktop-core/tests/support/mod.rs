@@ -6,7 +6,7 @@ pub mod writing;
 use std::fs;
 use std::time::{Duration, SystemTime};
 
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use jiff::civil::time;
 use purrdr_desktop_core::{
     Action, AddingHost, Chat, ChatKey, Content, Desktop, HostId, HostStatus, PairingFailure, State,
@@ -21,8 +21,9 @@ pub struct Running {
 }
 
 pub fn noon() -> SystemTime {
-    let noon = Zoned::now().with().time(time(12, 0, 0, 0)).build();
-    noon.expect("中午").timestamp().into()
+    let noon = ZonedDateTime::now().with().time(time(12, 0, 0, 0)).build();
+    let noon = noon.expect("中午").timestamp();
+    noon.try_into().expect("時間")
 }
 
 pub fn opened_at_noon() -> Computer {
