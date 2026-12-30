@@ -4,6 +4,7 @@ pub mod creating;
 pub mod files;
 pub mod writing;
 
+use std::collections::VecDeque;
 use std::fs;
 use std::time::{Duration, SystemTime};
 
@@ -19,6 +20,7 @@ pub struct Running {
     pub computer: Computer,
     pub desktop: Desktop,
     updates: Updates,
+    earlier: VecDeque<Update>,
 }
 
 pub fn noon() -> SystemTime {
@@ -45,6 +47,7 @@ impl Running {
             computer,
             desktop,
             updates,
+            earlier: VecDeque::new(),
         };
         running.settle();
         running
@@ -70,6 +73,43 @@ impl Running {
     pub fn reopen(self) -> Self {
         drop(self.desktop);
         Self::on(self.computer)
+    }
+
+    pub fn reopen_holding_the_copy(self) -> (Self, Update) {
+        drop(self.desktop);
+        let mut desktop = self.computer.open("en-US");
+        let mut updates = desktop.take_updates().expect("更新");
+        let mut earlier = VecDeque::new();
+        let copy = (0..1000).find_map(|_| {
+            self.computer.settle();
+            while let Some(update) = ready(&mut updates) {
+                if update.brings_offline_copy() {
+                    return Some(update);
+                }
+                earlier.push_back(update);
+            }
+            std::thread::sleep(Duration::from_millis(1));
+            None
+        });
+        let running = Self {
+            computer: self.computer,
+            desktop,
+            updates,
+            earlier,
+        };
+        (running, copy.expect("離線內容"))
+    }
+
+    pub fn take_in_until(&mut self, is_there: impl Fn(&State) -> bool) {
+        for _ in 0..1000 {
+            if is_there(self.state()) {
+                return;
+            }
+            if self.take_in_one() == 0 {
+                self.computer.settle();
+            }
+        }
+        panic!("一直沒有等到");
     }
 
     pub fn crashes(self) -> Computer {
@@ -98,14 +138,19 @@ impl Running {
     }
 
     pub fn take_in(&mut self) {
-        while let Some(update) = ready(&mut self.updates) {
+        while let Some(update) = self.next_update() {
             self.desktop.receive(update);
             self.computer.settle();
         }
     }
 
+    fn next_update(&mut self) -> Option<Update> {
+        let earlier = self.earlier.pop_front();
+        earlier.or_else(|| ready(&mut self.updates))
+    }
+
     pub fn take_in_one(&mut self) -> usize {
-        let Some(update) = ready(&mut self.updates) else {
+        let Some(update) = self.next_update() else {
             return 0;
         };
         self.desktop.receive(update);

@@ -4342,6 +4342,7 @@ impl Desktop {
         };
         let conversation = &mut view.conversation;
         match change {
+            Ok(change) if !conversation.takes(&change) => {}
             Ok(change) => {
                 let was_offline = conversation.is_offline();
                 let wants_older = conversation.change(change);
@@ -4625,9 +4626,10 @@ impl Desktop {
             for viewer in self.state.viewers() {
                 let is_reading = self.reading(&viewer) == Some(&chat);
                 let is_listed = self.hosts.chat(&chat).is_some();
+                let is_answering = self.is_answering(chat.host());
                 if let Some(copy) = &copy
                     && let Some(view) = self.state.view_mut(&viewer).filter(|_| is_reading)
-                    && view.conversation.has_nothing_from(is_listed)
+                    && view.conversation.has_nothing_from(is_listed, is_answering)
                 {
                     view.conversation.show_copy(copy);
                 }
@@ -4636,6 +4638,11 @@ impl Desktop {
         if self.offline.shown().chats != before {
             self.show_chats();
         }
+    }
+
+    fn is_answering(&self, host: &HostId) -> bool {
+        let status = self.hosts.status_of(host);
+        self.hosts.is_reached(host) && !status.is_some_and(HostStatus::is_trouble)
     }
 
     fn keep_offline(&mut self) {
@@ -4651,6 +4658,7 @@ impl Desktop {
             let is_listed = listed.is_some();
             let session = self.session_of(&chat).filter(|_| is_listed);
             let is_closed = self.hosts.is_closed(&chat);
+            let is_answering = self.is_answering(chat.host());
             let Some(view) = self.state.view_mut(&viewer) else {
                 continue;
             };
@@ -4668,7 +4676,7 @@ impl Desktop {
             if status.is_trouble() {
                 conversation.goes_offline();
             }
-            if conversation.has_nothing_from(is_listed) {
+            if conversation.has_nothing_from(is_listed, is_answering) {
                 let opened = self.offline.open(&chat, session, now);
                 conversation.no_offline_copy = opened.err().filter(|_| status.is_trouble());
             }
