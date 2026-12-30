@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::Formula;
 use crate::background::about_delegation;
 use crate::clean::{clean, one_line};
-use crate::file_kind::{FileKind, is_shown_as_a_card, may_be_drawn};
+use crate::file_kind::{FileKind, is_shown_as_a_card, is_undrawable_picture, may_be_drawn};
 use crate::highlight::colors as colors_of;
 use crate::markdown::pieces;
 use crate::path_mentions::is_on_a_drive;
@@ -511,14 +511,12 @@ impl UserSaid {
     fn attach(&mut self, paths: Vec<String>) {
         for path in paths {
             let path = clean(&path);
-            match FileKind::of(&path) {
-                FileKind::Picture if is_on_host(&path) => {
-                    self.pictures.push(HostPicture::new(path, ""));
-                }
-                FileKind::UndrawablePicture if is_on_host(&path) => {
-                    self.undrawable_pictures.push(path)
-                }
-                _ => self.files.push(path),
+            if is_picture_on_host(&path) {
+                self.pictures.push(HostPicture::new(path, ""));
+            } else if is_on_host(&path) && is_undrawable_picture(&path) {
+                self.undrawable_pictures.push(path);
+            } else {
+                self.files.push(path);
             }
         }
     }

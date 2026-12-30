@@ -177,11 +177,17 @@ fn a_picture_that_cannot_be_drawn_opens_in_its_app(cx: &mut TestAppContext) {
 fn a_picture_that_cannot_be_drawn_keeps_its_words(cx: &mut TestAppContext) {
     let computer = Computer::new();
     computer.host.files().has("/work/a.heic", "a picture");
-    let messages = vec![FakeMessage::agent("a1", "![Cat](/work/a.heic)")];
+    computer.host.files().has("/work/b.svg", "a picture");
+    let text = "![Cat](/work/a.heic)\n\n![](/work/b.svg)";
+    let messages = vec![FakeMessage::agent("a1", text)];
     let mut screen = talking(computer, messages, cx);
     assert!(shows(
         &mut screen,
         "a.heic, Cat · Image · 9 bytes · This format can't be previewed here"
+    ));
+    assert!(shows(
+        &mut screen,
+        "b.svg, Web page · 9 bytes · This format can't be previewed here"
     ));
 }
 
