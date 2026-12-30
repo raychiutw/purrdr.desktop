@@ -61,7 +61,7 @@ pub struct Conversation {
     pub no_offline_copy: Option<NoOfflineCopy>,
     is_offline: bool,
     copied_from: Option<Option<Session>>,
-    has_copied: bool,
+    copied: usize,
     asked_for_latest: bool,
     caught_up: Option<u64>,
 }
@@ -375,7 +375,7 @@ impl Conversation {
         self.loading_older = false;
         self.read_at = copy.about.read_at;
         self.copied_from = Some(copy.about.session);
-        self.has_copied = true;
+        self.copied = copy.messages.len();
         self.no_offline_copy = None;
         self.is_offline = true;
         self.lay_out();
@@ -502,10 +502,8 @@ impl Conversation {
         }
         self.pages += 1;
         let asks = !matches!(change, Change::Newer(_));
+        let was_copied = self.copied > 0;
         let messages = Arc::make_mut(&mut self.messages);
-        if matches!(change, Change::Replaced(..)) && std::mem::take(&mut self.has_copied) {
-            messages.clear();
-        }
         let known: HashMap<_, _> = messages
             .iter()
             .map(|message| &message.id)
@@ -514,11 +512,20 @@ impl Conversation {
         match change {
             Change::Replaced(new, has_older) => {
                 let kept = new.first().and_then(|first| known.get(&first.id).copied());
-                if kept.is_none_or(|kept| kept == 0) {
+                if was_copied || kept.is_none_or(|kept| kept == 0) {
                     self.has_older = has_older;
                 }
-                self.loading_older = false;
                 messages.truncate(kept.unwrap_or(0));
+                if was_copied {
+                    if !has_older {
+                        messages.clear();
+                    }
+                    self.copied = messages.len();
+                    if kept.is_none() && self.place.is_some() {
+                        self.phase = ConversationPhase::Loading;
+                    }
+                }
+                self.loading_older = self.copied > 0;
                 messages.extend(new);
             }
             Change::Newer(new) => {
@@ -531,17 +538,28 @@ impl Conversation {
                 }
             }
             Change::Older(mut older, has_older) => {
-                older.retain(|older| !known.contains_key(&older.id));
+                let copied = self.copied;
+                let place = |older: &Arc<Prepared>| known.get(&older.id).copied();
+                older.retain(|older| place(older).is_none_or(|place| place < copied));
+                self.copied = match older.first() {
+                    _ if !has_older => 0,
+                    Some(first) => place(first).unwrap_or(0),
+                    None => copied,
+                };
                 self.has_older = has_older;
-                self.loading_older = has_older && older.is_empty();
+                self.loading_older = has_older && (older.is_empty() || self.copied > 0);
                 if let Some(time_away) = &mut self.time_away {
                     time_away.pages += 1;
                 }
-                messages.splice(0..0, older);
+                messages.splice(self.copied..copied, older);
             }
         }
         self.lay_out();
         self.show_when_found();
+        if was_copied && self.copied == 0 && self.phase == ConversationPhase::Open {
+            let place = self.place.take();
+            self.place = place.filter(|place| self.position(&place.row).is_some());
+        }
         let asks = asks && self.loading_older;
         let looks = self.looks_further_back();
         self.finds_further_back() || looks || asks
