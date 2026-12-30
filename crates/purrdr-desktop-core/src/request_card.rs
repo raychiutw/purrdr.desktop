@@ -6,7 +6,7 @@ use relay::OptionEffect;
 
 use crate::allowance::Allowance;
 use crate::clean::{clean, hides_letters, one_line};
-use crate::{Language, Typed};
+use crate::{Language, SourceTrouble, Typed};
 
 const LONGEST_ANSWER: usize = 2000;
 const HOST_CUTS_AT: usize = 2000;
@@ -165,6 +165,7 @@ pub enum Hindrance {
     Offline,
     HostTooOld,
     Herdr,
+    Source(SourceTrouble),
     Changed,
 }
 

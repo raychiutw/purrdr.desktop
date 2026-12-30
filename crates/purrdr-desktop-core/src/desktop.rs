@@ -442,7 +442,21 @@ impl State {
         self.tab_change.as_ref()
     }
 
+    pub fn is_open(&self, chat: &ChatKey) -> bool {
+        self.chat(chat).is_some()
+    }
+
+    pub fn names_sources(&self) -> bool {
+        let shown = self.chats.iter();
+        let mut shown = shown.filter(|chat| self.shows_host(chat.key.host()));
+        let first = shown.next().map(|chat| chat.key.source());
+        first.is_some_and(|first| shown.any(|chat| chat.key.source() != first))
+    }
+
     pub fn tabs_blocked(&self, chat: &ChatKey) -> Option<Blocked> {
+        if chat.source().is_some() {
+            return Some(Blocked::NotOffered);
+        }
         if self.chat(chat).is_none() && self.terminal_tab.as_ref() != Some(chat) {
             return Some(Blocked::ChatClosed);
         }
@@ -452,7 +466,7 @@ impl State {
 
     pub fn workspace_name(&self, tab: &ChatKey) -> Option<&str> {
         if let Some(chat) = self.chat(tab) {
-            return Some(&chat.workspace);
+            return chat.abilities.has_tab.then_some(&*chat.workspace);
         }
         let shown = self.tab_terminal.as_ref();
         match &shown
@@ -466,7 +480,10 @@ impl State {
 
     pub fn workspace_blocked(&self, tab: &ChatKey) -> Option<Blocked> {
         if self.workspace_name(tab).is_none() {
-            return Some(Blocked::ChatClosed);
+            return Some(match tab.source() {
+                Some(_) => Blocked::NotOffered,
+                None => Blocked::ChatClosed,
+            });
         }
         let mut hosts = self.hosts.iter();
         hosts
@@ -2348,12 +2365,25 @@ impl Desktop {
                 if let Ok(now) = Timestamp::try_from(self.runner.now()) {
                     self.state.unread.see_host(host, now);
                 }
-                self.requests.follow(host, &self.hosts.every_agent(host));
+                self.requests.follow(host, &self.hosts.every_chat(host));
                 self.notifications.starts_with_chats(host, &self.requests);
                 self.show_chats_after(&was);
             }
+            Heard::OtherChats => {
+                if let Ok(now) = Timestamp::try_from(self.runner.now())
+                    && let Some(others) = self.hosts.others(host)
+                {
+                    for source in others.working() {
+                        self.state.unread.see_source(host, source, now);
+                    }
+                }
+                self.requests.follow(host, &self.hosts.every_chat(host));
+                let is_connected = self.hosts.is_connected(host);
+                self.requests.follow_line(host, is_connected);
+                self.show_chats_after(&was);
+            }
             Heard::Workspaces => {
-                self.requests.follow(host, &self.hosts.every_agent(host));
+                self.requests.follow(host, &self.hosts.every_chat(host));
                 self.show_chats_after(&was);
             }
             Heard::Conversation(viewer, id, change) => {
@@ -2425,8 +2455,20 @@ impl Desktop {
         let selected = view.selected.clone();
         let chat = selected.as_ref().and_then(|chat| self.hosts.chat(chat));
         let id = chat.and_then(|chat| chat.conversation.clone());
+        let cannot_read = selected.as_ref().and_then(|chat| self.cannot_read(chat));
         let same_chat = self.reading(viewer) == selected.as_ref();
-        if same_chat && (id.is_none() || view.conversation.id() == id.as_ref()) {
+        let phase = view.conversation.phase;
+        let is_elsewhere = selected
+            .as_ref()
+            .is_some_and(|chat| chat.source().is_some());
+        let changes = is_elsewhere
+            && phase != ConversationPhase::Open
+            && phase != cannot_read.unwrap_or(ConversationPhase::NothingYet);
+        let is_same = match id.is_none() {
+            true => !changes,
+            false => view.conversation.id() == id.as_ref(),
+        };
+        if same_chat && is_same {
             return;
         }
         if !same_chat {
@@ -2451,10 +2493,25 @@ impl Desktop {
         let is_first = same_chat && conversation.id().is_none();
         let place = conversation.place.take().filter(|_| is_first);
         let time_away = conversation.take_time_away().filter(|_| same_chat);
-        *conversation = Conversation::of(id.clone(), place).with_time_away(time_away);
+        let goes_on = is_elsewhere && same_chat && conversation.phase == ConversationPhase::Open;
+        *conversation = match (&id, cannot_read) {
+            (Some(id), _) if goes_on => std::mem::take(conversation).moved_to(id.clone()),
+            (None, Some(why)) => Conversation::not_open(why, place),
+            _ => Conversation::of(id.clone(), place),
+        }
+        .with_time_away(time_away);
         if let Some(chat) = &selected {
             self.hosts.read(viewer, chat.host(), id);
         }
+    }
+
+    fn cannot_read(&self, chat: &ChatKey) -> Option<ConversationPhase> {
+        let others = self.hosts.others(chat.host())?;
+        if others.trouble(chat.source()?).is_some() {
+            return Some(ConversationPhase::Unreadable);
+        }
+        let is_offered = others.chat(chat)?.abilities.reads;
+        (!is_offered).then_some(ConversationPhase::NotOffered)
     }
 
     fn stop_reading(&mut self, viewer: &Viewer) {
@@ -2637,7 +2694,8 @@ impl Desktop {
     fn show_layout(&mut self, chat: &ChatKey) {
         let is_shown = self.state.main.selected.as_ref();
         let is_shown = is_shown.is_some_and(|shown| shown.is_same_tab(chat));
-        if self.hosts.chat(chat).is_none() || self.stays_with_new_chat(chat) {
+        let has_tab = self.hosts.abilities_of(chat).has_tab;
+        if !has_tab || self.hosts.chat(chat).is_none() || self.stays_with_new_chat(chat) {
             return;
         }
         if !is_shown {
@@ -2732,13 +2790,16 @@ impl Desktop {
 
     fn switch_to_terminal(&mut self, viewer: &Viewer, in_terminal: bool) {
         match viewer {
-            Viewer::Main if matches!(self.state.content(), Content::Chat(_)) => {
-                self.state.main.in_terminal = in_terminal;
-                self.state.sidebar_in_front = false;
+            Viewer::Main => {
+                if let Content::Chat(chat) = self.state.content() {
+                    let opens = chat.abilities.opens_terminal;
+                    self.state.main.in_terminal = in_terminal && opens;
+                    self.state.sidebar_in_front = false;
+                }
             }
-            Viewer::Main => {}
             Viewer::Window(chat) => {
-                let is_there = self.state.chat(chat).is_some();
+                let is_there = self.state.chat(chat);
+                let is_there = is_there.is_some_and(|chat| chat.abilities.opens_terminal);
                 if let Some(view) = self.state.view_mut(viewer) {
                     view.in_terminal = in_terminal && is_there;
                 }
@@ -2997,7 +3058,8 @@ impl Desktop {
     }
 
     fn send(&mut self, chat: &ChatKey, put_in: impl FnOnce(&mut Outbox)) {
-        if self.hosts.may_act(chat).is_ok()
+        if self.hosts.abilities_of(chat).writes()
+            && self.hosts.may_act(chat).is_ok()
             && let Some(outbox) = self.outbox(chat)
         {
             put_in(outbox);
@@ -3034,12 +3096,13 @@ impl Desktop {
     fn stop(&mut self, chat: &ChatKey) {
         let shown = self.state.chat(chat);
         let is_working = shown.is_some_and(|chat| chat.status == ChatStatus::Working);
+        let abilities = self.hosts.abilities_of(chat);
         let Ok(access) = self.hosts.may_act(chat) else {
             return;
         };
         let (connection, known) = (access.connection, access.chat.clone());
         let outbox = self.outboxes.entry(chat.clone()).or_default();
-        if !is_working || !outbox.may_stop() {
+        if !is_working || !abilities.stops || !outbox.may_stop() {
             return;
         }
         outbox.stops(known.clone());
@@ -3049,7 +3112,7 @@ impl Desktop {
     }
 
     fn force_quit(&mut self, chat: &ChatKey) {
-        if self.hosts.cannot_force(chat.host()).is_some() {
+        if chat.source().is_some() || self.hosts.cannot_force(chat.host()).is_some() {
             return;
         }
         let Ok(access) = self.hosts.may_act(chat) else {
@@ -3109,7 +3172,9 @@ impl Desktop {
                 continue;
             };
             let rights = self.hosts.note_rights(chat.host());
-            let known = self.hosts.chat(chat).filter(|_| rights.is_some());
+            let is_elsewhere = chat.source().is_some();
+            let known = self.hosts.chat(chat);
+            let known = known.filter(|_| rights.is_some() && !is_elsewhere);
             let Some(known) = known else {
                 continue;
             };

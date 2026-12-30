@@ -1024,9 +1024,9 @@ impl NewChats {
             Some(Blocked::ReadOnly) => Some(Barrier::ReadOnly),
             Some(Blocked::HostTooOld) => Some(Barrier::HostTooOld),
             Some(Blocked::Herdr) => Some(Barrier::Herdr),
-            Some(Blocked::Offline | Blocked::ChatClosed) => {
-                (!is_connecting).then_some(Barrier::Offline)
-            }
+            Some(
+                Blocked::Offline | Blocked::ChatClosed | Blocked::NotOffered | Blocked::Source(_),
+            ) => (!is_connecting).then_some(Barrier::Offline),
             None if form.shows_past && !matches!(form.stage, Stage::Unsure { .. }) => None,
             None => form.barrier(),
         };

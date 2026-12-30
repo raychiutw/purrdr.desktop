@@ -97,7 +97,7 @@ pub fn page(host: &Host, upkeep: &HostUpkeep, words: &Words, cx: &App) -> Div {
 
 fn without_help(host: &Host, words: &Words, cx: &App) -> Vec<Div> {
     let told = words.get(Text::HerdrNeedsHostUpdate);
-    match host.status.herdr_need() {
+    match host.herdr_status().herdr_need() {
         Some(need) => vec![by_hand(host, need, told, words, cx)],
         None => vec![outcome(Mark::Info, told, None, None, cx)],
     }

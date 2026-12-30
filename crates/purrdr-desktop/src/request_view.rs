@@ -181,13 +181,13 @@ impl Render for RequestView {
             .map(|(index, notice)| told(*notice, &self.viewer, &words, cx).id(("notice", index)));
         let card = card.zip(kind).map(|(card, kind)| {
             let input = self.typing.as_ref().map(|typing| &typing.input);
+            let chat = state.chat_in(&self.viewer);
             let shown = Shown {
                 card,
                 words: &words,
                 viewer: &self.viewer,
-                host: state
-                    .chat_in(&self.viewer)
-                    .map_or("", |chat| chat.host.as_str()),
+                host: chat.map_or("", |chat| chat.host.as_str()),
+                source: chat.map_or("", |chat| chat.source_name()),
                 scrolls: &self.scrolls,
                 field: field.as_ref().zip(input),
                 window,

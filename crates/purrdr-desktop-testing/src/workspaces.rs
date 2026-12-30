@@ -602,6 +602,13 @@ pub(crate) fn agents(records: &Records) -> Value {
         Herdr::NotRunning => Some("not_running"),
     };
     if let Some(state) = state {
+        if records.elsewhere.is_set_up() {
+            return json!({
+                "type": "agents.list.result", "workspaces": [], "tabs": [], "panes": [],
+                "agents": records.elsewhere.agents(),
+                "agent_sources": records.elsewhere.sources(), "herdr_state": state,
+            });
+        }
         return json!({
             "type": "error", "code": "herdr_unavailable", "message": "?", "herdr_state": state,
         });
@@ -687,11 +694,15 @@ pub(crate) fn agents(records: &Records) -> Value {
                 },
             })
         })
+        .chain(records.elsewhere.agents())
         .collect();
     let mut listed = json!({
         "type": "agents.list.result", "workspaces": workspaces, "tabs": tabs, "agents": agents,
         "panes": panes,
     });
+    if records.elsewhere.feature().is_some() {
+        listed["agent_sources"] = records.elsewhere.sources().into();
+    }
     if !records.built.says_no_layouts {
         listed["layouts"] = layouts.into();
     }

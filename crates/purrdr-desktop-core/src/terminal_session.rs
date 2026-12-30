@@ -231,7 +231,10 @@ impl From<Cause> for TerminalEnd {
                 Refusal::ReadOnly
                 | Refusal::NeedsAnswer
                 | Refusal::InvalidAnswer
-                | Refusal::NoConversation,
+                | Refusal::NoConversation
+                | Refusal::NotOffered
+                | Refusal::NotNow
+                | Refusal::SourceUnavailable,
             )
             | Cause::NotPaired(_)
             | Cause::Unknown => Self::NotOpened(cause.into()),

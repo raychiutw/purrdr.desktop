@@ -15,6 +15,7 @@ mod conversation;
 mod desktop;
 mod devices_upkeep;
 mod editing;
+mod elsewhere;
 mod folder_picker;
 mod force_quit;
 mod github;
@@ -91,6 +92,7 @@ pub use devices_upkeep::{ClearedDevices, DevicesUpkeep, is_connected};
 pub use editing::{
     ConnectionDraft, ConnectionFields, EditingConnection, EditingStep, WhyNotChanged,
 };
+pub use elsewhere::{ChatAbilities, SourceTrouble};
 pub use folder_picker::{FolderChoice, FolderName, FolderPicker, FolderTrouble};
 pub use force_quit::{ForceQuit, NotForced};
 pub use github::{GitHub, GitHubAnswer, GitHubUnreachable};

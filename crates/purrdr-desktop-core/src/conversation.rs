@@ -22,6 +22,7 @@ pub enum ConversationPhase {
     NothingYet,
     Unreadable,
     HostTooOld,
+    NotOffered,
     Open,
 }
 
@@ -88,6 +89,24 @@ impl Conversation {
             id,
             place,
             ..Self::default()
+        }
+    }
+
+    pub(crate) fn not_open(why: ConversationPhase, place: Option<Place>) -> Self {
+        Self {
+            phase: why,
+            place,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn moved_to(self, id: ConversationId) -> Self {
+        Self {
+            id: Some(id),
+            is_behind: true,
+            loading_older: false,
+            reload: None,
+            ..self
         }
     }
 
@@ -243,7 +262,10 @@ impl Conversation {
                 Refusal::ReadOnly
                 | Refusal::ChatChanged
                 | Refusal::NeedsAnswer
-                | Refusal::InvalidAnswer,
+                | Refusal::InvalidAnswer
+                | Refusal::NotOffered
+                | Refusal::NotNow
+                | Refusal::SourceUnavailable,
             )
             | Cause::NotPaired(_)
             | Cause::OutcomeUnknown

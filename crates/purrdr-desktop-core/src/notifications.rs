@@ -459,7 +459,8 @@ impl Notifications {
             .in_language(language)
             .replace("{name}", chat.agent.as_deref().unwrap_or_default())
             .replace("{message}", message.unwrap_or_default());
-        let body = format!("{} · {}\n{what_happened}", chat.host, chat.workspace);
+        let place = chat.place().unwrap_or(chat.source_name());
+        let body = format!("{} · {place}\n{what_happened}", chat.host);
         self.tell(
             NotificationTag::of(&chat.key),
             kind,

@@ -133,6 +133,7 @@ impl From<Blocked> for TabTrouble {
             Blocked::HostTooOld => Self::HostTooOld,
             Blocked::Herdr => Self::Herdr,
             Blocked::Offline => Self::Offline,
+            Blocked::NotOffered | Blocked::Source(_) => Self::Unknown,
         }
     }
 }

@@ -491,7 +491,12 @@ impl Requests {
                 | Cause::DifferentHost
                 | Cause::Herdr(HerdrTrouble::Missing | HerdrTrouble::Stopped)
                 | Cause::Refused(
-                    Refusal::ChatChanged | Refusal::NeedsAnswer | Refusal::NoConversation,
+                    Refusal::ChatChanged
+                    | Refusal::NeedsAnswer
+                    | Refusal::NoConversation
+                    | Refusal::NotOffered
+                    | Refusal::NotNow
+                    | Refusal::SourceUnavailable,
                 )
                 | Cause::NotPaired(_)
                 | Cause::Unknown,
@@ -677,7 +682,8 @@ impl From<Blocked> for Hindrance {
             Blocked::ReadOnly => Self::ReadOnly,
             Blocked::HostTooOld => Self::HostTooOld,
             Blocked::Herdr => Self::Herdr,
-            Blocked::Offline | Blocked::ChatClosed => Self::Offline,
+            Blocked::Offline | Blocked::ChatClosed | Blocked::NotOffered => Self::Offline,
+            Blocked::Source(trouble) => Self::Source(trouble),
         }
     }
 }

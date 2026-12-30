@@ -96,7 +96,11 @@ impl From<Blocked> for UpkeepTrouble {
         match blocked {
             Blocked::ReadOnly => Self::ReadOnly,
             Blocked::HostTooOld => Self::HostTooOld,
-            Blocked::ChatClosed | Blocked::Herdr | Blocked::Offline => Self::Offline,
+            Blocked::ChatClosed
+            | Blocked::Herdr
+            | Blocked::Offline
+            | Blocked::NotOffered
+            | Blocked::Source(_) => Self::Offline,
         }
     }
 }

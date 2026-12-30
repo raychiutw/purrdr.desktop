@@ -7,6 +7,7 @@ use purrdr_relay_client::{
     StopReport,
 };
 
+use crate::SourceTrouble;
 use crate::cause::{Cause, Refusal};
 use crate::force_quit::{ForceQuit, Forcing, Now};
 use crate::message::Prepared;
@@ -38,6 +39,7 @@ pub enum NotSent {
     HostBusy,
     HostTooOld,
     HerdrTrouble,
+    SourceTrouble,
     Unknown,
 }
 
@@ -51,8 +53,14 @@ impl From<Cause> for NotSent {
             Cause::HostBusy => Self::HostBusy,
             Cause::HostTooOld => Self::HostTooOld,
             Cause::Herdr(_) => Self::HerdrTrouble,
+            Cause::Refused(Refusal::SourceUnavailable) => Self::SourceTrouble,
             Cause::DifferentHost
-            | Cause::Refused(Refusal::InvalidAnswer | Refusal::NoConversation)
+            | Cause::Refused(
+                Refusal::InvalidAnswer
+                | Refusal::NoConversation
+                | Refusal::NotOffered
+                | Refusal::NotNow,
+            )
             | Cause::NotPaired(_)
             | Cause::OutcomeUnknown
             | Cause::Unknown => Self::Unknown,
@@ -68,6 +76,8 @@ impl From<Blocked> for NotSent {
             Blocked::HostTooOld => Self::HostTooOld,
             Blocked::Herdr => Self::HerdrTrouble,
             Blocked::Offline => Self::Offline,
+            Blocked::NotOffered => Self::Unknown,
+            Blocked::Source(_) => Self::SourceTrouble,
         }
     }
 }
@@ -92,6 +102,8 @@ pub enum Blocked {
     HostTooOld,
     Herdr,
     Offline,
+    NotOffered,
+    Source(SourceTrouble),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -148,7 +160,12 @@ impl From<Cause> for StopTold {
             | Cause::HostBusy
             | Cause::Herdr(_)
             | Cause::Refused(
-                Refusal::NeedsAnswer | Refusal::InvalidAnswer | Refusal::NoConversation,
+                Refusal::NeedsAnswer
+                | Refusal::InvalidAnswer
+                | Refusal::NoConversation
+                | Refusal::NotOffered
+                | Refusal::NotNow
+                | Refusal::SourceUnavailable,
             )
             | Cause::NotPaired(_)
             | Cause::Unknown => Self::NotStopped,

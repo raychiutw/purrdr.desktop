@@ -270,7 +270,6 @@ impl Chats {
     pub fn seen_by(viewer: &Viewer, state: &State) -> Self {
         let selected = state.chat_in(viewer);
         let tab = tab_seen_by(viewer, state);
-        let is_closed = |chat: &Chat| state.tabs_blocked(&chat.key) == Some(Blocked::ChatClosed);
         let chat = match (viewer, state.content()) {
             (Viewer::Main, Content::Chat(chat)) => Some(chat),
             (Viewer::Main, _) => None,
@@ -286,14 +285,16 @@ impl Chats {
             selected_is_pinned: selected.is_some_and(|chat| state.is_pinned(&chat.key)),
             selected_is_muted: selected.is_some_and(|chat| state.is_muted(&chat.key)),
             can_mark_unread: selected.is_some_and(|chat| state.can_mark_unread(&chat.key)),
-            in_terminal: chat.map(|_| in_terminal),
+            in_terminal: chat
+                .filter(|chat| chat.abilities.opens_terminal)
+                .map(|_| in_terminal),
             tabs_blocked: tab.and_then(|tab| state.tabs_blocked(tab)),
             workspace_blocked: tab.and_then(|tab| state.workspace_blocked(tab)),
             can_open_window: *viewer == Viewer::Main
-                && selected.is_some_and(|chat| !is_closed(chat)),
+                && selected.is_some_and(|chat| state.is_open(&chat.key)),
             can_show_layout: match (viewer, state.content()) {
                 (Viewer::Main, Content::Terminal(_)) => state.terminal_tab().is_some(),
-                _ => chat.is_some_and(|chat| !is_closed(chat)),
+                _ => chat.is_some_and(|chat| chat.abilities.has_tab && state.is_open(&chat.key)),
             },
             can_branch: tab.is_some_and(|tab| {
                 state.tabs_blocked(tab).is_none() && state.workspace_not_in_git(tab).is_none()
@@ -346,7 +347,7 @@ pub fn why_tabs_stay(blocked: Blocked) -> Text {
         Blocked::HostTooOld => Text::UpdateToChangeTabs,
         Blocked::Herdr => Text::HerdrToChangeTabs,
         Blocked::Offline => Text::ReconnectToChangeTabs,
-        Blocked::ChatClosed => Text::CannotChangeTabs,
+        Blocked::ChatClosed | Blocked::NotOffered | Blocked::Source(_) => Text::CannotChangeTabs,
     }
 }
 
@@ -356,7 +357,9 @@ pub fn why_workspaces_stay(blocked: Blocked) -> Text {
         Blocked::HostTooOld => Text::UpdateToManageWorkspaces,
         Blocked::Herdr => Text::HerdrToManageWorkspaces,
         Blocked::Offline => Text::ReconnectToManageWorkspaces,
-        Blocked::ChatClosed => Text::CannotChangeWorkspace,
+        Blocked::ChatClosed | Blocked::NotOffered | Blocked::Source(_) => {
+            Text::CannotChangeWorkspace
+        }
     }
 }
 

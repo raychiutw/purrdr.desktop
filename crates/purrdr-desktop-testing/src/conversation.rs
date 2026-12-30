@@ -73,16 +73,16 @@ impl Conversations {
         written.messages = messages.into_iter().collect();
     }
 
-    pub fn open(&self, asked: &Value) -> (Value, Option<Reading>) {
-        let conversation = asked["path"].as_str().unwrap_or_default();
-        let Some(written) = self.written.get(conversation) else {
+    pub fn open(&self, asked: &Value, named: Option<String>) -> (Value, Option<Reading>) {
+        let conversation = named.unwrap_or_else(|| path(asked));
+        let Some(written) = self.written.get(&conversation) else {
             let error = json!({"type": "error", "code": "transcript_absent", "message": "?"});
             return (error, None);
         };
         let page = written.since(asked["cursor"].as_str(), limit(asked));
         let reading = Reading {
             stream: asked["stream_id"].clone(),
-            conversation: conversation.into(),
+            conversation,
             cursor: written.end(),
             limit: limit(asked),
         };
@@ -92,9 +92,8 @@ impl Conversations {
         (opened, Some(reading))
     }
 
-    pub fn older(&self, asked: &Value) -> Value {
-        let conversation = asked["path"].as_str().unwrap_or_default();
-        let written = &self.written[conversation];
+    pub fn older(&self, asked: &Value, named: Option<String>) -> Value {
+        let written = &self.written[&named.unwrap_or_else(|| path(asked))];
         let until = asked["cursor"].as_str().and_then(|at| written.place(at));
         let page = match until {
             Some(until) => {
@@ -165,4 +164,8 @@ impl Written {
 fn limit(asked: &Value) -> usize {
     let limit = asked["limit"].as_u64().expect("一頁幾則");
     usize::try_from(limit).expect("一頁幾則")
+}
+
+fn path(asked: &Value) -> String {
+    asked["path"].as_str().unwrap_or_default().to_owned()
 }

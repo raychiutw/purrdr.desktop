@@ -60,6 +60,7 @@ pub struct Shown<'a> {
     pub viewer: &'a Viewer,
     pub words: &'a Words,
     pub host: &'a str,
+    pub source: &'a str,
     pub scrolls: &'a Scrolls,
     pub field: Option<(&'a Field<'a>, &'a Entity<InputState>)>,
     pub window: &'a Window,
@@ -156,7 +157,11 @@ impl Shown<'_> {
 
 pub fn framed(kind: &dyn Card, on: &Shown) -> Div {
     let Shown {
-        card, words, cx, ..
+        card,
+        words,
+        source,
+        cx,
+        ..
     } = *on;
     let more = (card.more > 0).then(|| words.about(Text::MoreWaiting, &card.more.to_string()));
     let offers_terminal = matches!(
@@ -175,7 +180,7 @@ pub fn framed(kind: &dyn Card, on: &Shown) -> Div {
         .children(kind.content(on))
         .children(
             card.hindrance
-                .map(|hindrance| note(words.get(hindered(hindrance)), cx)),
+                .map(|hindrance| note(&words.about(hindered(hindrance), source), cx)),
         )
         .children(
             card.problem
@@ -275,6 +280,7 @@ fn hindered(hindrance: Hindrance) -> Text {
         Hindrance::Offline => Text::CannotAnswerOffline,
         Hindrance::HostTooOld => Text::UpdateToAnswer,
         Hindrance::Herdr => Text::HerdrToAnswer,
+        Hindrance::Source(_) => Text::SourceToAnswer,
         Hindrance::Changed => Text::WaitingForNewScreen,
     }
 }

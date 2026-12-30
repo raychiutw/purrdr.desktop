@@ -137,6 +137,7 @@ fn describe(status: OutgoingStatus) -> Text {
             NotSent::HostBusy => Text::NotSentBusy,
             NotSent::HostTooOld => Text::NotSentTooOld,
             NotSent::HerdrTrouble => Text::NotSentHerdr,
+            NotSent::SourceTrouble => Text::NotSentSource,
             NotSent::Unknown => Text::NotSentUnknown,
         },
     }

@@ -619,7 +619,9 @@ fn why(blocked: Blocked) -> Text {
         Blocked::ReadOnly => Text::OnlyWatching,
         Blocked::HostTooOld => Text::NeedsUpdate,
         Blocked::Herdr => Text::HerdrNotReady,
-        Blocked::Offline | Blocked::ChatClosed => Text::Offline,
+        Blocked::Offline | Blocked::ChatClosed | Blocked::NotOffered | Blocked::Source(_) => {
+            Text::Offline
+        }
     }
 }
 

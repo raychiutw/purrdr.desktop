@@ -9,8 +9,8 @@ use gpui_kit::{
     SharedString, Window, div,
 };
 use purrdr_desktop_core::{
-    Action, Blocked, ChatKey, ChatStatus, Desktop, ForceQuit, StopTold, Stopping, Text, Token,
-    Typed, Viewer,
+    Action, Blocked, ChatKey, ChatStatus, Desktop, ForceQuit, SourceTrouble, StopTold, Stopping,
+    Text, Token, Typed, Viewer,
 };
 
 use crate::force_quit_view::force_quit;
@@ -261,6 +261,7 @@ impl Render for Composer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.desktop.read(cx).state();
         let words = Words(state.language);
+        let chat = state.chat_in(&self.viewer);
         let blocked = state
             .view(&self.viewer)
             .and_then(|view| view.composer.blocked);
@@ -311,8 +312,10 @@ impl Render for Composer {
             .children(self.note(&words, window, cx))
             .child(field)
             .children(blocked.map(|blocked| {
-                let text = words.get(why(blocked));
-                labelled("composer-note", Role::Status, text.into())
+                let text = why(blocked);
+                let source = chat.map_or("", |chat| chat.source_name());
+                let text = SharedString::from(words.about(text, source));
+                labelled("composer-note", Role::Status, text.clone())
                     .w_full()
                     .text_center()
                     .text_size(layout::SMALL_TEXT)
@@ -359,6 +362,11 @@ fn why(blocked: Blocked) -> Text {
         Blocked::HostTooOld => Text::UpdateToSend,
         Blocked::Herdr => Text::HerdrToSend,
         Blocked::Offline => Text::ReconnectToSend,
+        Blocked::NotOffered => Text::NotOfferedToSend,
+        Blocked::Source(SourceTrouble::NotRunning) => Text::SourceToSend,
+        Blocked::Source(SourceTrouble::ReconnectRequired) => Text::PairSourceToSend,
+        Blocked::Source(SourceTrouble::UnsupportedVersion) => Text::UpdateSourceToSend,
+        Blocked::Source(SourceTrouble::Unknown) => Text::SourceUnclearToSend,
     }
 }
 

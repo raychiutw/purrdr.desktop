@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use purrdr_relay_client::{
     Chat, Connection, ConnectionStatus, Conversation, ConversationChange, ConversationId,
-    Credentials, Error, NewDeviceChange, RequestChange, SshDestination, SshJoin, Workspace,
-    WorkspaceUpdates,
+    Credentials, Error, NewDeviceChange, OtherChatUpdates, OtherChats, RequestChange,
+    SshDestination, SshJoin, Workspace, WorkspaceUpdates,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, WeakSender};
 use tokio::sync::oneshot;
@@ -43,6 +43,7 @@ pub(crate) enum News {
     Ended(HostTrouble),
     TakesLong,
     Chats(Vec<Chat>),
+    OtherChats(OtherChats),
     Workspaces(Result<Vec<Workspace>, Cause>),
     ListedAgain(Result<(), Cause>),
     Conversation(ToFollow, Result<Change, Cause>),
@@ -392,6 +393,13 @@ async fn next_workspaces(
     }
 }
 
+async fn next_others(others: &mut Option<OtherChatUpdates>) -> Option<Result<OtherChats, Error>> {
+    match others {
+        Some(updates) => updates.next().await,
+        None => pending().await,
+    }
+}
+
 type Refresh = Pin<Box<dyn Future<Output = Result<(), Error>> + Send>>;
 
 async fn refreshed(refresh: &mut Option<Refresh>) -> Result<(), Cause> {
@@ -416,6 +424,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
     let mut chats = connection.watch_chats();
     let mut requests = connection.requests();
     let mut workspaces = Some(connection.watch_workspaces());
+    let mut others = Some(connection.watch_other_chats());
     let mut asks = true;
     let mut new_devices = connection.new_devices();
     let mut hears_new_devices = true;
@@ -450,6 +459,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                         hears_new_devices = true;
                     }
                     workspaces.get_or_insert_with(|| connection.watch_workspaces());
+                    others.get_or_insert_with(|| connection.watch_other_chats());
                     let refused = readings.iter_mut().filter(|reading| reading.is_refused);
                     for reading in refused {
                         *reading = Reading::start(connection, &reading.followed);
@@ -481,6 +491,11 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                     teller.tell(News::Workspaces(update));
                 }
             }
+            update = next_others(&mut others) => match update {
+                Some(Ok(update)) => teller.tell(News::OtherChats(update)),
+                None | Some(Err(Error::HostTooOld)) => others = None,
+                Some(Err(_)) => {}
+            },
             change = requests.next(), if asks => match change {
                 Some(Ok(change)) => teller.tell(News::Request(change)),
                 Some(Err(error)) => asks = may_ask_again(error.into()),
@@ -496,6 +511,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                     let refresher = chats.refresher();
                     refresh = Some(Box::pin(async move { refresher.refresh().await }));
                     workspaces = Some(connection.watch_workspaces());
+                    others = Some(connection.watch_other_chats());
                 }
                 ToRead::Read(wanted) => {
                     readings.retain(|reading| wanted.contains(&reading.followed));

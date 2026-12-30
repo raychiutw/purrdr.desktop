@@ -18,13 +18,13 @@ use gpui_kit::{
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
     Action, Away, ChatKey, Code, Conversation, ConversationPhase, Desktop, HostStatus, NotReloaded,
-    Outgoing, Place, Row, RowContent, RowId, State, StepResult, Steps, Text, Token, ToolStep,
-    UserSaid, ViewAct, Viewer, images, opens_outside, told_moment,
+    Outgoing, Place, Row, RowContent, RowId, SourceTrouble, State, StepResult, Steps, Text, Token,
+    ToolStep, UserSaid, ViewAct, Viewer, images, opens_outside, told_moment,
 };
 
 use crate::composer::Composer;
 use crate::controls::{ButtonLook as _, edged};
-use crate::host_status::{moment_in_a_sentence, told};
+use crate::host_status::{about_herdr, moment_in_a_sentence, told};
 use crate::new_chat_view::mode_told;
 use crate::outgoing_view::outgoing;
 use crate::parts::{
@@ -88,6 +88,11 @@ impl ConversationView {
     }
 
     pub fn focus(&self, window: &mut Window, cx: &mut App) {
+        let state = self.desktop.read(cx).state();
+        let chat = state.chat_in(&self.viewer);
+        if chat.is_some_and(|chat| !chat.abilities.writes()) {
+            return window.focus(&self.focus, cx);
+        }
         self.composer
             .update(cx, |composer, cx| composer.focus(window, cx));
     }
@@ -365,7 +370,9 @@ impl ConversationView {
             ConversationPhase::NothingYet => Text::NothingSaidYet,
             ConversationPhase::Unreadable => Text::ConversationUnreadable,
             ConversationPhase::HostTooOld => Text::UpdateToRead,
+            ConversationPhase::NotOffered => Text::ReadOnlyInSource,
         };
+        let source = state.chat_in(&self.viewer)?.source_name();
         let page = v_flex()
             .size_full()
             .items_center()
@@ -373,7 +380,7 @@ impl ConversationView {
             .text_center()
             .gap(layout::GUIDE_GAP)
             .px(layout::PAGE_INSET)
-            .child(note(words.get(text), cx))
+            .child(note(&words.about(text, source), cx))
             .when(
                 conversation.phase == ConversationPhase::HostTooOld,
                 |page| {
@@ -444,6 +451,8 @@ impl Render for ConversationView {
         let mode_not_applied = (self.viewer == Viewer::Main)
             .then(|| mode_not_applied(&state, &words, cx))
             .flatten();
+        let chat = state.chat_in(&self.viewer);
+        let has_composer = chat.is_none_or(|chat| chat.abilities.writes());
         let near_start = self.list.logical_scroll_top().item_ix < NEAR_THE_START;
         v_flex()
             .size_full()
@@ -479,18 +488,20 @@ impl Render for ConversationView {
                     }),
             )
             .child(self.request.clone())
-            .child(
-                v_flex()
-                    .flex_none()
-                    .w_full()
-                    .max_w(layout::CONVERSATION_WIDTH + layout::PAGE_INSET * 2.)
-                    .mx_auto()
-                    .px(layout::PAGE_INSET)
-                    .py(layout::WIDE_GAP)
-                    .gap(layout::WIDE_GAP)
-                    .children(mode_not_applied)
-                    .child(self.composer.clone()),
-            )
+            .when(has_composer, |page| {
+                page.child(
+                    v_flex()
+                        .flex_none()
+                        .w_full()
+                        .max_w(layout::CONVERSATION_WIDTH + layout::PAGE_INSET * 2.)
+                        .mx_auto()
+                        .px(layout::PAGE_INSET)
+                        .py(layout::WIDE_GAP)
+                        .gap(layout::WIDE_GAP)
+                        .children(mode_not_applied)
+                        .child(self.composer.clone()),
+                )
+            })
     }
 }
 
@@ -517,14 +528,22 @@ fn changed(old: &[Arc<Row>], new: &[Arc<Row>]) -> Option<(Range<usize>, Range<us
 }
 
 fn banner(state: &State, viewer: &Viewer, words: &Words, cx: &App) -> Option<AnyElement> {
-    let host = state.chat_in(viewer)?.key.host();
+    let chat = state.chat_in(viewer)?;
+    let host = chat.key.host();
     let host = state.hosts.iter().find(|known| known.id == *host)?;
-    let told = told(host);
+    let (status, told) = match chat.abilities.has_tab {
+        true => (host.herdr_status(), about_herdr(host)),
+        false => (host.status, told(host)),
+    };
+    let trouble = chat.source_trouble().map(source_is);
+    let trouble = trouble.filter(|_| status == HostStatus::Connected);
     let conversation = &state.view(viewer)?.conversation;
-    if let (HostStatus::Connected, Some(kept)) = (host.status, conversation.not_reloaded) {
+    if let (HostStatus::Connected, Some(kept), None) = (status, conversation.not_reloaded, trouble)
+    {
         return Some(not_reloaded(kept, viewer, words, cx));
     }
-    let (text, waits) = match host.status {
+    let (text, waits) = match status {
+        HostStatus::Connected if let Some(trouble) = trouble => (trouble, false),
         HostStatus::Connected if conversation.is_behind => (Text::ConversationBehind, true),
         HostStatus::Connected | HostStatus::Removing => return None,
         HostStatus::Reconnecting => (Text::LostConnection, true),
@@ -537,15 +556,25 @@ fn banner(state: &State, viewer: &Viewer, words: &Words, cx: &App) -> Option<Any
     } else {
         IconName::TriangleAlert
     };
-    let banner = stripe(words.get(text).into(), cx)
+    let text = SharedString::from(words.about(text, chat.source_name()));
+    let banner = stripe(text.clone(), cx)
         .text_color(color)
         .child(Icon::new(icon).small().flex_none())
-        .child(div().min_w_0().child(words.get(text)))
+        .child(div().min_w_0().child(text))
         .children(
             told.can_retry
                 .then(|| try_again("retry-chat-host", host, words, cx)),
         );
     Some(banner.into_any_element())
+}
+
+fn source_is(trouble: SourceTrouble) -> Text {
+    match trouble {
+        SourceTrouble::NotRunning => Text::SourceNotRunning,
+        SourceTrouble::ReconnectRequired => Text::SourceNeedsPairing,
+        SourceTrouble::UnsupportedVersion => Text::SourceTooOld,
+        SourceTrouble::Unknown => Text::SourceUnclear,
+    }
 }
 
 fn stripe(told: SharedString, cx: &App) -> impl ParentElement + Styled + IntoElement + use<> {

@@ -44,6 +44,9 @@ pub(crate) enum Refusal {
     NeedsAnswer,
     InvalidAnswer,
     NoConversation,
+    NotOffered,
+    NotNow,
+    SourceUnavailable,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,6 +101,9 @@ impl From<Error> for Cause {
             Error::NeedsAnswer => Self::Refused(Refusal::NeedsAnswer),
             Error::InvalidAnswer => Self::Refused(Refusal::InvalidAnswer),
             Error::ConversationUnavailable => Self::Refused(Refusal::NoConversation),
+            Error::ActionUnsupported => Self::Refused(Refusal::NotOffered),
+            Error::ActionRefused => Self::Refused(Refusal::NotNow),
+            Error::SourceUnavailable => Self::Refused(Refusal::SourceUnavailable),
             Error::InvalidLink => Self::NotPaired(NotPaired::NotALink),
             Error::LinkExpired | Error::LinkRefused => Self::NotPaired(NotPaired::LinkNotAccepted),
             Error::PairingCodeRefused => Self::NotPaired(NotPaired::CodeNotAccepted),

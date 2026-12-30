@@ -11,6 +11,7 @@ use jiff::{Timestamp, ZonedDateTime};
 use purrdr_relay_client as relay;
 use serde::{Deserialize, Serialize};
 
+use crate::elsewhere::{ChatAbilities, HERDR_NAME, OtherChat, SourceTrouble};
 use crate::host_book::Hosts;
 use crate::requests::Requests;
 use crate::{Host, HostId, HostStatus, Language, Text, Token};
@@ -24,6 +25,7 @@ const AVATARS: [Token; 5] = [
 ];
 const HASH_START: u32 = 0x811c_9dc5;
 const HASH_STEP: u32 = 0x0100_0193;
+const ELSEWHERE: char = '@';
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ChatKey {
@@ -31,6 +33,8 @@ pub struct ChatKey {
     tab: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pane: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source: Option<String>,
 }
 
 impl ChatKey {
@@ -40,10 +44,16 @@ impl ChatKey {
 
     pub fn parse(shown: &str) -> Option<Self> {
         let (host, tab) = shown.split_once('/')?;
+        let elsewhere = tab.strip_prefix(ELSEWHERE);
+        let (source, tab) = match elsewhere.and_then(|chat| chat.split_once('/')) {
+            Some((source, chat)) => (Some(source.to_owned()), chat),
+            None => (None, tab),
+        };
         Some(Self {
             host: HostId::known(host),
             tab: tab.to_owned(),
             pane: None,
+            source,
         })
     }
 
@@ -52,7 +62,25 @@ impl ChatKey {
             host: host.clone(),
             tab: chat.tab.as_str().to_owned(),
             pane: None,
+            source: None,
         }
+    }
+
+    pub(crate) fn of_other(host: &HostId, chat: &relay::OtherChat) -> Self {
+        Self {
+            host: host.clone(),
+            tab: chat.id.pane().as_str().to_owned(),
+            pane: None,
+            source: Some(chat.source.as_str().to_owned()),
+        }
+    }
+
+    pub(crate) fn source(&self) -> Option<&str> {
+        self.source.as_deref()
+    }
+
+    pub(crate) fn names_other(&self, chat: &relay::OtherChat) -> bool {
+        self.source() == Some(chat.source.as_str()) && chat.id.pane().as_str() == self.tab
     }
 
     pub(crate) fn beside(host: &HostId, chat: &relay::Chat) -> Self {
@@ -67,6 +95,7 @@ impl ChatKey {
             host: host.clone(),
             tab: tab.as_str().to_owned(),
             pane: None,
+            source: None,
         }
     }
 
@@ -82,7 +111,7 @@ impl ChatKey {
     }
 
     pub(crate) fn is_same_tab(&self, other: &Self) -> bool {
-        self.host == other.host && self.tab == other.tab
+        self.host == other.host && self.tab == other.tab && self.source == other.source
     }
 
     pub(crate) fn names(&self, chat: &relay::Chat) -> bool {
@@ -91,13 +120,17 @@ impl ChatKey {
     }
 
     pub(crate) fn is_tab(&self, tab: &relay::TabId) -> bool {
-        tab.as_str() == self.tab
+        self.source.is_none() && tab.as_str() == self.tab
     }
 }
 
 impl fmt::Display for ChatKey {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}/{}", self.host.as_str(), self.tab)?;
+        write!(formatter, "{}/", self.host.as_str())?;
+        if let Some(source) = &self.source {
+            write!(formatter, "{ELSEWHERE}{source}/")?;
+        }
+        formatter.write_str(&self.tab)?;
         match &self.pane {
             Some(pane) => write!(formatter, "/{pane}"),
             None => Ok(()),
@@ -146,13 +179,29 @@ pub struct Chat {
     pub host: String,
     pub workspace: String,
     pub agent: Option<String>,
+    pub group: Option<String>,
+    pub abilities: ChatAbilities,
     pub status: ChatStatus,
     pub last_active: Option<Timestamp>,
     pub(crate) last_reply: Option<Timestamp>,
     last_message: Option<String>,
+    source_name: Option<String>,
+    source_trouble: Option<SourceTrouble>,
 }
 
 impl Chat {
+    pub fn source_name(&self) -> &str {
+        self.source_name.as_deref().unwrap_or(HERDR_NAME)
+    }
+
+    pub fn source_trouble(&self) -> Option<SourceTrouble> {
+        self.source_trouble
+    }
+
+    pub fn place(&self) -> Option<&str> {
+        Some(&*self.workspace).filter(|place| !place.is_empty())
+    }
+
     pub fn last_message(&self) -> Option<&str> {
         self.last_message.as_deref()
     }
@@ -196,9 +245,15 @@ pub(crate) fn merged(
 ) -> Vec<Chat> {
     let mut chats: Vec<_> = hosts
         .chats()
-        .flat_map(|(host, chats)| {
-            let chats = chats.iter();
-            chats.map(move |chat| shown(&host, chat, requests.status(&host.id, chat)))
+        .flat_map(|(host, chats, others)| {
+            let listed = chats.iter();
+            let listed = listed.map(|chat| shown(&host, chat, requests.status(&host.id, chat)));
+            let others = others.iter();
+            let others = others.map(|other| {
+                let status = requests.status(&host.id, &other.chat);
+                shown_elsewhere(&host, other, status)
+            });
+            listed.chain(others).collect::<Vec<_>>()
         })
         .collect();
     in_order(&mut chats, sort, language);
@@ -226,16 +281,32 @@ fn shown(host: &Host, chat: &relay::Chat, status: relay::ChatStatus) -> Chat {
         host: host.name.clone(),
         workspace: chat.workspace.clone(),
         agent: chat.agent.clone(),
-        status: shown_status(host, status),
+        group: None,
+        abilities: ChatAbilities::IN_HERDR,
+        status: shown_status(host.herdr_status(), status),
         last_active,
         last_reply: last_active.filter(|_| last.is_some_and(|last| !last.from_user)),
         last_message: last.map(|last| last.text.clone()),
+        source_name: None,
+        source_trouble: None,
     }
 }
 
-pub(crate) fn shown_status(host: &Host, status: relay::ChatStatus) -> ChatStatus {
+fn shown_elsewhere(host: &Host, other: &OtherChat, status: relay::ChatStatus) -> Chat {
+    Chat {
+        key: ChatKey::of_other(&host.id, &other.known),
+        group: other.known.group.clone(),
+        abilities: other.abilities,
+        status: shown_status(host.status, status),
+        source_name: Some(other.known.source_name.clone()),
+        source_trouble: other.trouble,
+        ..shown(host, &other.chat, status)
+    }
+}
+
+pub(crate) fn shown_status(host: HostStatus, status: relay::ChatStatus) -> ChatStatus {
     match status {
-        _ if !is_followed(host.status) => ChatStatus::Unknown,
+        _ if !is_followed(host) => ChatStatus::Unknown,
         relay::ChatStatus::NeedsYou => ChatStatus::NeedsYou,
         relay::ChatStatus::Working => ChatStatus::Working,
         relay::ChatStatus::Done => ChatStatus::Done,

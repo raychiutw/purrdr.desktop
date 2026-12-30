@@ -25,6 +25,7 @@ use tokio::sync::{mpsc, watch};
 
 use crate::conversation::{Conversations, FakeMessage, Reading};
 use crate::direct::{DirectLine, HostHere};
+use crate::elsewhere::Elsewhere;
 use crate::https::Doors;
 use crate::ssh::HostsOverSsh;
 use crate::workspaces::{Built, HOME, agents, said_beside};
@@ -132,6 +133,7 @@ pub(crate) struct Records {
     pub version: &'static str,
     pub chats: Vec<FakeChat>,
     pub built: Built,
+    pub elsewhere: Elsewhere,
     conversations: Conversations,
     reads_conversations: bool,
     reading_now: usize,
@@ -254,6 +256,7 @@ impl FakeHost {
                 version: VERSION,
                 chats: Vec::new(),
                 built: Built::default(),
+                elsewhere: Elsewhere::default(),
                 conversations: Conversations::default(),
                 reads_conversations: true,
                 reading_now: 0,
@@ -634,7 +637,11 @@ impl FakeHost {
     }
 
     pub(crate) async fn answers(&self, app: Talking, token: &str) -> Option<()> {
-        self.records().lines += 1;
+        {
+            let mut records = self.records();
+            records.lines += 1;
+            records.elsewhere.starts_a_line();
+        }
         let ended = self.talk(app, token).await;
         self.records().lines -= 1;
         self.terminal().is_cut_off();
@@ -763,6 +770,8 @@ impl FakeHost {
         let mut features = self.agent_requests().features();
         features.push("terminal_replay");
         features.extend(records.built.features());
+        let takes_others = asked["accepts_agent_sources"] == true;
+        features.extend(records.elsewhere.feature().filter(|_| takes_others));
         features.extend(self.upkeep().features());
         features.extend(self.new_devices().feature());
         if records.reads_conversations {
@@ -775,11 +784,15 @@ impl FakeHost {
         let mut answer = match asked["type"].as_str().unwrap_or_default() {
             "conversation.open" => {
                 records.times_read += 1;
-                let (answer, reading) = records.conversations.open(asked);
+                let named = records.elsewhere.conversation(asked);
+                let (answer, reading) = records.conversations.open(asked, named);
                 readings.extend(reading);
                 answer
             }
-            "conversation.older" => records.conversations.older(asked),
+            "conversation.older" => {
+                let named = records.elsewhere.conversation(asked);
+                records.conversations.older(asked, named)
+            }
             "conversation.close" => json!({"type": "conversation.close.result"}),
             "hello" => {
                 let mut welcome = json!({

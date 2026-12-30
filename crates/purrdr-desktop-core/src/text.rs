@@ -5147,6 +5147,66 @@ texts! {
         en: "Keep Editing",
         zh_hant: "繼續編輯",
     }
+    NoChatsAnywhereYet {
+        en: "No chats yet. Start an agent on the host, and it will appear here.",
+        zh_hant: "還沒有聊天。在主機上開始一個 Agent，就會出現在這裡。",
+    }
+    NameHasNoWorkingTool {
+        en: "No working tool on {name}",
+        zh_hant: "{name} 沒有能用的工具",
+    }
+    NoWorkingToolHelp {
+        en: "Open one of your tools on the host, and your chats will appear here.",
+        zh_hant: "在主機上打開其中一個工具，聊天就會出現在這裡。",
+    }
+    SourceNotRunning {
+        en: "{name} isn’t running. Open it on the host to get new messages.",
+        zh_hant: "{name} 沒在執行。在主機上打開 {name}，就會繼續收到新訊息。",
+    }
+    SourceNeedsPairing {
+        en: "{name} needs to be paired again on the host before new messages can arrive.",
+        zh_hant: "{name} 需要重新配對。在主機上重新配對後，就會繼續收到新訊息。",
+    }
+    SourceTooOld {
+        en: "{name} is too old. Update it on the host to get new messages.",
+        zh_hant: "{name} 的版本太舊。在主機上更新 {name}，就會繼續收到新訊息。",
+    }
+    SourceUnclear {
+        en: "Can’t tell whether {name} is working. This chat may be out of date.",
+        zh_hant: "無法確認 {name} 的狀態，這個聊天可能不是最新的。",
+    }
+    ReadOnlyInSource {
+        en: "What’s said in this chat can only be read in {name}.",
+        zh_hant: "這個聊天的內容只能在 {name} 裡看。",
+    }
+    SourceToSend {
+        en: "{name} isn’t running. Open it on the host to keep chatting.",
+        zh_hant: "{name} 沒在執行。在主機上打開 {name}，就能繼續傳送。",
+    }
+    PairSourceToSend {
+        en: "Pair {name} again on the host to keep chatting.",
+        zh_hant: "在主機上重新配對 {name}，就能繼續傳送。",
+    }
+    UpdateSourceToSend {
+        en: "Update {name} on the host to keep chatting.",
+        zh_hant: "在主機上更新 {name}，就能繼續傳送。",
+    }
+    SourceUnclearToSend {
+        en: "Can’t send right now because {name}’s status is unknown.",
+        zh_hant: "無法確認 {name} 的狀態，暫時不能傳送。",
+    }
+    NotOfferedToSend {
+        en: "This chat doesn’t take messages from here.",
+        zh_hant: "這個聊天不能從這裡傳訊息。",
+    }
+    NotSentSource {
+        en: "Not sent. The tool this chat runs in isn’t available on the host.",
+        zh_hant: "沒有送出。主機上執行這個聊天的工具目前不能用。",
+    }
+    SourceToAnswer {
+        en: "You can answer once {name} is working on the host again.",
+        zh_hant: "主機上的 {name} 恢復後，就能在這裡回答。",
+    }
 }
 
 pub fn what_works_without_the_host(needing: &[Text], language: Language) -> String {

@@ -501,8 +501,10 @@ fn title(state: &State, columns: Columns, words: &Words, cx: &App) -> Option<Div
             };
             (
                 chat.name.clone(),
-                [Some(chat.host.as_str()), Some(&chat.workspace), shown],
-                Some(switch(Viewer::Main, in_terminal, needs_you, words, cx)),
+                [Some(chat.host.as_str()), chat.place(), shown],
+                chat.abilities
+                    .opens_terminal
+                    .then(|| switch(Viewer::Main, in_terminal, needs_you, words, cx)),
             )
         }
         Content::Terminal(shown) => (
