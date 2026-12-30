@@ -287,12 +287,9 @@ fn a_host_without_old_sessions_or_too_old_to_list_them_says_so() {
 
 #[test]
 fn a_computer_that_can_only_watch_does_not_resume() {
-    let mut running = with_sessions();
+    let running = with_sessions();
     running.computer.host.terminal().is_read_only();
-    running.computer.host.goes_offline();
-    running.settle();
-    running.computer.host.comes_back();
-    running.finish_retries();
+    let mut running = running.reopen();
     show(&mut running);
     assert_eq!(form(&running).barrier, Some(Barrier::ReadOnly));
     act(&mut running, NewChatAct::Start);

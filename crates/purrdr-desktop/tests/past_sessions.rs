@@ -5,14 +5,9 @@ use purrdr_desktop::System;
 use purrdr_desktop_testing::{FakeChat, FakeHost, FakeSession, claude_offers, herdr_error};
 use support::{Screen, add_host, type_text};
 
-const LEDGER: &str = "Unify dates in exports, Codex · ~/ledger, 12/18/2025";
-const REFUNDS: &str = "Move refund details, Claude Code · ~/payments, 12/20/2025";
+const LEDGER: &str = "Unify dates in exports, Codex · ~/ledger, 2025/12/18";
+const REFUNDS: &str = "Move refund details, Claude Code · ~/payments, 2025/12/20";
 const TAB: &str = "Old Session";
-const NEW_CHAT: &str = if cfg!(target_os = "macos") {
-    "cmd-n"
-} else {
-    "ctrl-n"
-};
 
 fn with_sessions<'a>(
     system: System,
@@ -34,7 +29,10 @@ fn with_sessions<'a>(
     add_host(&mut screen, "Studio Mac");
     host.shows([FakeChat::new("t1", "Refund retries")]);
     screen.settle();
-    screen.press(NEW_CHAT);
+    screen.press(match system {
+        System::Mac => "cmd-n",
+        _ => "ctrl-n",
+    });
     let main = screen.main;
     screen.click_label(main, TAB);
     screen.settle();

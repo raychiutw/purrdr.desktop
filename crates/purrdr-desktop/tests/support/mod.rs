@@ -652,7 +652,11 @@ impl<'a> Screen<'a> {
         self.step(window, |window, cx| {
             let found = window.find_by_label(label);
             let id = found.path().last().expect("元件有識別碼").clone();
-            window.click(id, cx);
+            let mut around = found.path().iter().rev();
+            match around.find(|part| matches!(part, ElementId::View(_))) {
+                Some(view) => window.within(view.clone()).click(id, cx),
+                None => window.click(id, cx),
+            }
         });
     }
 

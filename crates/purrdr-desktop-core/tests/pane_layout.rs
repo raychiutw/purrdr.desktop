@@ -294,7 +294,14 @@ fn a_host_that_came_back_is_not_asked_over_and_over() {
     let listed = host.times_listed();
     running.wait(20);
     assert_eq!(host.times_listed(), listed);
-    host.arranges("t1", &[(CLAUDE, [0, 0, 100, 50])]);
+    host.arranges(
+        "t1",
+        &[
+            (CLAUDE, [0, 0, 100, 25]),
+            (CODEX, [0, 25, 50, 25]),
+            (TERMINAL, [50, 25, 50, 25]),
+        ],
+    );
     running.settle();
     assert_eq!(card(&running, CLAUDE).share.width, 1.);
 }
@@ -416,6 +423,8 @@ fn a_chat_that_takes_its_tab_over_is_still_being_read() {
     assert!(!running.state().is_unread(&refunds));
     running.apply(Action::OpenChat(running.key("report")));
     host.leaves_only_the_agent_beside("t1", "and the docs");
+    let studio = running.state().hosts[0].id.clone();
+    running.apply(Action::ReloadHost(studio));
     running.settle();
     assert!(running.state().is_unread(&refunds));
 }

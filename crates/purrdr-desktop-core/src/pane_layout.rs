@@ -121,7 +121,7 @@ impl fmt::Debug for TerminalTab {
 
 impl PaneShare {
     fn of(area: relay::PaneArea, whole: &relay::TabLayout) -> Option<Self> {
-        let share = |part: u32, of: u32| (of > 0).then(|| part as f32 / of as f32);
+        let share = |part: u32, of: u32| (of > 0).then_some(part as f32 / of as f32);
         Some(Self {
             left: share(area.left, whole.columns)?,
             top: share(area.top, whole.rows)?,

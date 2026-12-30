@@ -220,9 +220,9 @@ fn adding_a_worktree_is_told_in_chinese(cx: &mut TestAppContext) {
     for told in [
         "新增 Worktree",
         "從「payments」建立新分支，並開成獨立的 Workspace。檔案不會和同一個專案的其他聊天共用。",
-        "新分支的名稱",
         "分支已經存在時，會直接使用它。",
     ] {
         assert!(shows(&mut screen, told), "{told}");
     }
+    assert_eq!(screen.find(main, NAME).label(), Some("新分支的名稱"));
 }

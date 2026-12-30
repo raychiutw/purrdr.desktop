@@ -1,7 +1,7 @@
 mod support;
 
-use gpui_kit::test::{ElementSnapshot, TestQueryExt as _};
-use gpui_kit::{Role, TestAppContext};
+use gpui_kit::test::{ElementSnapshot, TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::{Role, ScrollDelta, TestAppContext, point, px};
 use purrdr_desktop::{MenuLine, System};
 use purrdr_desktop_testing::{FakeChat, FakeHost, herdr_error, may_have_reached_herdr};
 use serde_json::Value;
@@ -220,6 +220,11 @@ fn a_list_that_cannot_be_read_after_an_unsure_start_can_be_read_again(cx: &mut T
     assert!(shows(&mut screen, "The Chat May or May Not Have Started"));
     assert!(is_off(&mut screen, START_BUTTON));
     host.refuses_to("agents.installed", None);
+    let main = screen.main;
+    let down = ScrollDelta::Pixels(point(px(0.), px(-400.)));
+    screen.step(main, |window, cx| {
+        window.scroll("new-chat-kinds", down, cx);
+    });
     click(&mut screen, "look-again");
     screen.settle();
     assert!(!is_off(&mut screen, START_BUTTON));

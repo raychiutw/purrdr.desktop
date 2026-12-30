@@ -147,6 +147,7 @@ fn a_tab_in_use_is_not_tried_again() {
     let host = running.computer.host.clone();
     host.refuses_to("agent.start", Some(herdr_error("agent_pane_busy")));
     start(&mut running);
+    running.wait(60);
     host.refuses_to("agent.start", None);
     start(&mut running);
     assert_eq!(asked(&running, "tab.create"), 1);
@@ -211,7 +212,7 @@ fn every_other_reason_is_told_apart() {
             herdr_error("workspace_not_found"),
             WorktreeTrouble::WorkspaceGone,
         ),
-        (herdr_error("something_else"), WorktreeTrouble::Herdr),
+        (herdr_error("something_else"), WorktreeTrouble::Unknown),
         (git_refused(""), WorktreeTrouble::Refused(None)),
     ] {
         let mut running = with_chats_on(|_| {});

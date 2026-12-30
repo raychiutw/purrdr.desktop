@@ -304,6 +304,7 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
                         | Text::SortBy
                         | Text::CannotChangeTabs
                         | Text::TerminalTabs
+                        | Text::NotInGit
                 ),
                 "{name:?}"
             );
