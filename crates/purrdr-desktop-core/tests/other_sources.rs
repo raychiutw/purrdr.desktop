@@ -581,6 +581,21 @@ fn a_message_does_not_wait_forever_on_a_host_without_any_working_tool() {
 }
 
 #[test]
+fn nothing_goes_while_the_agent_asks_on_a_host_without_herdr() {
+    let mut running = in_line(&["read", "send"]);
+    let host = running.computer.host.clone();
+    host.herdr(Herdr::NotInstalled);
+    let chat = FakeOtherChat::new("nestor", "a1", "Ledger totals");
+    let chat = chat.status("blocked").can(&["read", "send"]);
+    host.shows_elsewhere([chat.said("Adding them up", EARLIER)]);
+    host.comes_back();
+    running.finish_retries();
+    let why = OutgoingStatus::NotSent(NotSent::AgentAsks);
+    assert_eq!(outgoing(&running), [("Check March too", why)]);
+    assert!(host.agent().prompts().is_empty());
+}
+
+#[test]
 fn a_source_that_is_away_after_reopening_is_named_as_the_reason() {
     let running = in_line(&["read", "send"]);
     let host = running.computer.host.clone();

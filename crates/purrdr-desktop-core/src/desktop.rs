@@ -5031,8 +5031,9 @@ impl Desktop {
     }
 
     fn line_stops(&mut self, host: &HostId) {
+        let is_reached = self.hosts.is_reached(host);
         for (chat, outbox) in &mut self.outboxes {
-            if chat.host == *host {
+            if chat.host == *host && !(is_reached && chat.source().is_some()) {
                 outbox.line_moves(false);
             }
         }
@@ -5224,7 +5225,8 @@ impl Desktop {
         let session = session.filter(|_| other.is_none()).map(Session::of);
         let may_act = self.hosts.may_act(chat).map(drop);
         let shown = self.state.chat(chat);
-        let asks = shown.is_some_and(|chat| chat.status == ChatStatus::NeedsYou);
+        let asks = shown.is_some_and(|chat| chat.status == ChatStatus::NeedsYou)
+            || other.is_some_and(|other| other.known.status == relay::ChatStatus::NeedsYou);
         let now = Timestamp::try_from(self.runner.now()).unwrap_or_default();
         let to_group = other.is_some_and(|other| {
             let abilities = other.abilities;
