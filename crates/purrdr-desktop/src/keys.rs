@@ -34,6 +34,7 @@ actions!(
         CloseViewer,
         CopyText,
         EnterFolder,
+        FindAfter,
         FindBefore,
         FitPicture,
         FileDown,
@@ -88,6 +89,8 @@ pub struct MoveInFiles {
 }
 
 const COMPOSER: &str = "Composer > Input";
+const COMPOSING: &str = "((Composer || FindBar) && composing) > Input";
+const FIND_FIELD: &str = "FindBar > Input";
 const COMMENT_FIELD: &str = "ReviewComment > Input";
 const FIRST_MESSAGE: &str = "NewChat > Input";
 const INPUT_METHOD_KEYS: [&str; 16] = [
@@ -149,6 +152,7 @@ pub fn key_bindings(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("space", QuickLookFile, Some(FILE)),
             KeyBinding::new("space", NoAction, Some(FILE_BUTTONS)),
             KeyBinding::new("escape", CloseFinding, Some(FIND)),
+            KeyBinding::new("enter", FindAfter, Some(FIND_FIELD)),
             KeyBinding::new("shift-enter", FindBefore, Some(FIND)),
             KeyBinding::new("escape", CloseViewer, Some(PICTURE)),
             KeyBinding::new("left", PreviousPicture, Some(PICTURE)),
@@ -189,9 +193,7 @@ pub fn key_bindings(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("tab", NextField, Some(FIRST_MESSAGE)),
             KeyBinding::new("shift-tab", PreviousField, Some(FIRST_MESSAGE)),
         ])
-        .chain(INPUT_METHOD_KEYS.map(|key| {
-            KeyBinding::new(key, KeepComposing, Some("(Composer && composing) > Input"))
-        }))
+        .chain(INPUT_METHOD_KEYS.map(|key| KeyBinding::new(key, KeepComposing, Some(COMPOSING))))
         .collect()
 }
 

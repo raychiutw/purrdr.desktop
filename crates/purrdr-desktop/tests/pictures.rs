@@ -133,8 +133,9 @@ fn a_picture_from_the_web_is_only_told(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn an_old_host_service_is_asked_to_be_updated(cx: &mut TestAppContext) {
-    let (computer, messages) = two_pictures();
+    let computer = Computer::new();
     computer.host.is_version("0.3.0");
+    let messages = vec![FakeMessage::agent("a1", "![](/work/one.png)")];
     let mut screen = talking(computer, messages, cx);
     assert!(shows(
         &mut screen,
@@ -181,9 +182,9 @@ fn a_picture_named_in_the_text_opens_below_it(cx: &mut TestAppContext) {
     let main = screen.main;
     let said = "Claude Code: /work/one.png is ready";
     assert!(!shows(&mut screen, "Image: one.png"));
-    let bubble = screen.look_up(said).bounds();
-    let link = bubble.origin + gpui_kit::point(gpui_kit::px(40.), bubble.size.height / 2.);
     let click = |screen: &mut Screen| {
+        let bubble = screen.look_up(said).bounds();
+        let link = bubble.origin + gpui_kit::point(gpui_kit::px(40.), bubble.size.height / 2.);
         let none = gpui_kit::Modifiers::default();
         let mut pointer = gpui_kit::VisualTestContext::from_window(main, screen.cx);
         pointer.simulate_mouse_move(link, None, none);

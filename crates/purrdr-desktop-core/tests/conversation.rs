@@ -418,8 +418,8 @@ fn a_picture_on_its_own_becomes_a_card_and_an_outside_one_is_only_told() {
     );
 }
 
-fn file(action: &str, path: &str) -> Value {
-    json!({"type": "file", "action": action, "path": path})
+fn file(origin: &str, path: &str) -> Value {
+    json!({"type": "agentFile", "origin": origin, "path": path})
 }
 
 #[test]
