@@ -348,7 +348,7 @@ pub struct StepResult {
     pub truncated: bool,
     #[serde(skip, default = "left_out")]
     pub is_left_out: bool,
-
+    #[serde(skip)]
     pub(crate) full: Option<OutputId>,
 }
 
@@ -407,6 +407,7 @@ pub(crate) struct Prepared {
     pub said: String,
     pub is_from_user: bool,
     pub items: Vec<Item>,
+    #[serde(skip)]
     pub delegation: Option<Message>,
 }
 
