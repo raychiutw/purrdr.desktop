@@ -4,7 +4,7 @@ use markdown::mdast::Node;
 use markdown::{ParseOptions, to_mdast};
 
 use crate::clean::opens_outside;
-use crate::formulas::{formula_in_code, mark_formulas, without_formula_marks};
+use crate::formulas::{formula_in_mark, mark_formulas, may_have_formulas};
 use crate::message::HostPicture;
 use crate::path_mentions::{link_to, paths_in, whole_path};
 use crate::{Code, OutsidePicture, RowContent};
@@ -20,7 +20,7 @@ pub(crate) fn pieces(text: &str) -> Vec<RowContent> {
     if text.trim().is_empty() {
         return Vec::new();
     }
-    let Some((text, blocks)) = parsed(&mark_formulas(text)) else {
+    let Some((text, blocks)) = parsed(text) else {
         return vec![code(None, text)];
     };
     let definitions: Vec<_> = blocks
@@ -40,8 +40,7 @@ pub(crate) fn pieces(text: &str) -> Vec<RowContent> {
                 prose.stands_alone(RowContent::Diagram(block.value.clone()));
             }
             Node::Code(block) => {
-                let source = without_formula_marks(&block.value);
-                prose.stands_alone(code(block.lang.as_deref(), &source));
+                prose.stands_alone(code(block.lang.as_deref(), &block.value));
             }
             Node::Table(_) => {
                 let table = text[place(block)].to_owned();
@@ -55,10 +54,7 @@ pub(crate) fn pieces(text: &str) -> Vec<RowContent> {
             Node::Paragraph(paragraph) => {
                 let mut from = whole_line(&text, place(block)).start;
                 for node in &paragraph.children {
-                    let Node::InlineCode(code) = node else {
-                        continue;
-                    };
-                    let formula = formula_in_code(&code.value);
+                    let formula = formula_in_mark(node);
                     if let Some(formula) = formula.filter(|formula| formula.stands_alone) {
                         prose.add_words(&text[from..place(node).start]);
                         prose.stands_alone(RowContent::Formula(formula));
@@ -129,6 +125,12 @@ fn code(language: Option<&str>, text: &str) -> RowContent {
 
 fn parsed(text: &str) -> Option<(String, Vec<Node>)> {
     let mut text = text.to_owned();
+    if may_have_formulas(&text) && !is_too_much(&text) {
+        let Ok(Node::Root(root)) = to_mdast(&text, &ParseOptions::gfm()) else {
+            return None;
+        };
+        text = mark_formulas(&text, &root.children);
+    }
     let mut is_linked = false;
     for _ in 0..PICTURE_ROUNDS {
         if is_too_much(&text) {
@@ -179,6 +181,7 @@ fn pictures(blocks: &[Node]) -> Option<Vec<(Range<usize>, String)>> {
         }
         let mark = place(node).start..place(node).start + 1;
         match node {
+            _ if formula_in_mark(node).is_some() => {}
             Node::Image(picture) if in_link => pictures.push((place(node), plain(&picture.alt))),
             Node::ImageReference(picture) if in_link => {
                 pictures.push((place(node), plain(&picture.alt)));
@@ -273,10 +276,8 @@ pub(crate) fn words(text: &str) -> String {
 fn read_out(node: &Node, words: &mut String) {
     match node {
         Node::Text(text) => words.push_str(&text.value),
-        Node::InlineCode(code) => match formula_in_code(&code.value) {
-            Some(formula) => words.push_str(&formula.written()),
-            None => words.push_str(&code.value),
-        },
+        Node::InlineCode(code) => words.push_str(&code.value),
+        _ if let Some(formula) = formula_in_mark(node) => words.push_str(&formula.written()),
         Node::Code(code) => words.push_str(&code.value),
         Node::Html(html) => words.push_str(&html.value),
         Node::Break(_) => words.push('\n'),
@@ -310,7 +311,7 @@ fn plain(text: &str) -> String {
     escaped
 }
 
-fn place(node: &Node) -> Range<usize> {
+pub(crate) fn place(node: &Node) -> Range<usize> {
     node.position()
         .map_or(0..0, |place| place.start.offset..place.end.offset)
 }

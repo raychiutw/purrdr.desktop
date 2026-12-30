@@ -1,14 +1,15 @@
 mod support;
 
 use gpui_kit::TestAppContext;
+use purrdr_desktop::System;
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
-use support::{Screen, add_host};
+use support::{Notices, Screen, add_host};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const FLOW: &str = "flowchart LR\n  A[Read rows] --> B[CSV]";
 
 fn talking<'a>(text: &str, cx: &'a mut TestAppContext) -> Screen<'a> {
-    let mut screen = Screen::open_on(Computer::new(), cx);
+    let mut screen = Screen::open_with(Computer::new(), System::Mac, Notices::default(), cx);
     screen.resize(1080.);
     add_host(&mut screen, "Studio Mac");
     let host = screen.computer.host.clone();

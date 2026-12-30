@@ -1,9 +1,14 @@
+use std::collections::HashMap;
 use std::ops::Range;
 
+use markdown::mdast::Node;
 use serde::{Deserialize, Serialize};
 
-const FENCES: [u8; 2] = [b'`', b'~'];
+use crate::markdown::place;
+
 const MARK: char = '\u{f8f0}';
+const MARK_START: &str = "![";
+const MARK_END: &str = "](formula)";
 const LONGEST: usize = 4000;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -21,22 +26,29 @@ impl Formula {
     }
 
     pub fn is_too_long(&self) -> bool {
-        self.source.len() > LONGEST
+        self.source.chars().count() > LONGEST
     }
 
     fn marked(&self) -> String {
         let kind = if self.stands_alone { 'b' } else { 'i' };
-        let mut marked = format!("`{MARK}{kind}");
+        let mut marked = format!("{MARK_START}{MARK}{kind}");
         for byte in self.source.bytes() {
             marked.push_str(&format!("{byte:02x}"));
         }
-        marked.push('`');
+        marked.push_str(MARK_END);
         marked
     }
 }
 
-pub fn formula_in_code(code: &str) -> Option<Formula> {
-    let mut marked = code.strip_prefix(MARK)?.chars();
+pub fn formula_in_mark(node: &Node) -> Option<Formula> {
+    let Node::Image(mark) = node else {
+        return None;
+    };
+    formula_in(&mark.alt)
+}
+
+fn formula_in(mark: &str) -> Option<Formula> {
+    let mut marked = mark.strip_prefix(MARK)?.chars();
     let stands_alone = marked.next()? == 'b';
     let digits = marked.as_str().as_bytes();
     let bytes = digits.chunks(2).map(|pair| {
@@ -50,192 +62,206 @@ pub fn formula_in_code(code: &str) -> Option<Formula> {
     })
 }
 
+fn marks_in(text: &str) -> impl Iterator<Item = (Range<usize>, Formula)> {
+    text.match_indices(MARK_START).filter_map(|(start, _)| {
+        let marked = &text[start + MARK_START.len()..];
+        let marked = &marked[..marked.find(MARK_END)?];
+        let end = start + MARK_START.len() + marked.len() + MARK_END.len();
+        Some((start..end, formula_in(marked)?))
+    })
+}
+
 pub fn formulas_in(text: &str) -> Vec<Formula> {
-    let parts = text.split('`');
-    parts.filter_map(formula_in_code).collect()
+    marks_in(text).map(|(_, formula)| formula).collect()
 }
 
 pub fn without_formula_marks(text: &str) -> String {
-    if !text.contains(MARK) {
-        return text.to_owned();
-    }
-    let mut plain = String::new();
-    let mut rest = text;
-    while let Some(start) = rest.find(&format!("`{MARK}")) {
-        plain.push_str(&rest[..start]);
-        let marked = &rest[start + 1..];
-        let end = marked.find('`').unwrap_or(marked.len());
-        match formula_in_code(&marked[..end]) {
-            Some(formula) => plain.push_str(&formula.written()),
-            None => plain.push_str(&rest[start..=start + end]),
-        }
-        rest = marked.get(end + 1..).unwrap_or_default();
-    }
-    plain.push_str(rest);
-    plain
+    let changes = marks_in(text).map(|(place, formula)| (place, formula.written()));
+    changed(text, changes)
 }
 
-pub(crate) fn mark_formulas(text: &str) -> String {
-    let mut marked = String::with_capacity(text.len());
+fn changed(text: &str, changes: impl IntoIterator<Item = (Range<usize>, String)>) -> String {
+    let mut whole = String::with_capacity(text.len());
     let mut done = 0;
-    for (place, formula) in found(text) {
-        marked.push_str(&text[done..place.start]);
-        marked.push_str(&formula.marked());
+    for (place, instead) in changes {
+        whole.push_str(&text[done..place.start]);
+        whole.push_str(&instead);
         done = place.end;
     }
-    marked.push_str(&text[done..]);
-    marked
+    whole.push_str(&text[done..]);
+    whole
 }
 
-fn found(text: &str) -> Vec<(Range<usize>, Formula)> {
-    let bytes = text.as_bytes();
-    let mut found = Vec::new();
-    let mut at = 0;
-    while at < bytes.len() {
-        let starts_line = at == 0 || bytes[at - 1] == b'\n';
-        if starts_line && let Some(end) = fenced(bytes, at) {
-            at = end;
-            continue;
+pub(crate) fn may_have_formulas(text: &str) -> bool {
+    ["$", "\\(", "\\["].iter().any(|start| text.contains(start))
+}
+
+pub(crate) fn mark_formulas(text: &str, blocks: &[Node]) -> String {
+    let mut changes = Vec::new();
+    let mut waiting: Vec<_> = blocks.iter().map(|block| (block, 0)).collect();
+    while let Some((node, quotes)) = waiting.pop() {
+        let children = node.children().map(Vec::as_slice).unwrap_or_default();
+        match node {
+            Node::Paragraph(_) | Node::Heading(_) | Node::TableCell(_) => {
+                let (Some(first), Some(last)) = (children.first(), children.last()) else {
+                    continue;
+                };
+                let words = Words {
+                    text: &text[..place(last).end],
+                    passed_over: passed_over(text, children),
+                    quotes,
+                    is_cell: matches!(node, Node::TableCell(_)),
+                };
+                changes.extend(words.changes(place(first).start));
+            }
+            Node::Blockquote(_) => {
+                waiting.extend(children.iter().map(|child| (child, quotes + 1)));
+            }
+            _ => waiting.extend(children.iter().map(|child| (child, quotes))),
         }
-        let formula = match bytes[at] {
-            b'`' => {
-                at = after_code(bytes, at);
+    }
+    changes.sort_by_key(|(place, _)| place.start);
+    changed(text, changes)
+}
+
+fn passed_over(text: &str, children: &[Node]) -> HashMap<usize, usize> {
+    let mut passed_over = HashMap::new();
+    let mut waiting: Vec<_> = children.iter().collect();
+    while let Some(node) = waiting.pop() {
+        let whole = place(node);
+        let children = node.children().map(Vec::as_slice).unwrap_or_default();
+        match node {
+            Node::InlineCode(_) | Node::Html(_) | Node::Image(_) | Node::ImageReference(_) => {
+                passed_over.insert(whole.start, whole.end);
+            }
+            Node::Link(_) | Node::LinkReference(_) => match children.last() {
+                Some(last) if text[whole.start..].starts_with('[') => {
+                    passed_over.insert(place(last).end, whole.end);
+                    waiting.extend(children);
+                }
+                _ => {
+                    passed_over.insert(whole.start, whole.end);
+                }
+            },
+            _ => waiting.extend(children),
+        }
+    }
+    passed_over
+}
+
+struct Words<'a> {
+    text: &'a str,
+    passed_over: HashMap<usize, usize>,
+    quotes: usize,
+    is_cell: bool,
+}
+
+impl Words<'_> {
+    fn changes(&self, from: usize) -> Vec<(Range<usize>, String)> {
+        let bytes = self.text.as_bytes();
+        let mut changes = Vec::new();
+        let mut unclosed = Vec::new();
+        let mut at = from;
+        while at < bytes.len() {
+            if let Some(end) = self.passed_over.get(&at) {
+                at = *end;
                 continue;
             }
-            b'\\' => bracketed(text, at),
-            b'$' => in_dollars(text, at),
-            _ => {
+            if !matches!(bytes[at], b'\\' | b'$') {
                 at += 1;
                 continue;
             }
-        };
-        match formula {
-            Some((end, formula)) => {
-                found.push((at..end, formula));
+            if let Some((end, formula)) = self.formula(at, &mut unclosed) {
+                changes.push((at..end, formula.marked()));
                 at = end;
+                continue;
             }
-            None if bytes[at] == b'\\' || bytes.get(at + 1) == Some(&b'$') => at += 2,
-            None => at += 1,
-        }
-    }
-    found
-}
-
-fn line_end(bytes: &[u8], from: usize) -> usize {
-    let rest = bytes.get(from..).unwrap_or_default();
-    let end = rest.iter().position(|byte| *byte == b'\n');
-    end.map_or(bytes.len(), |end| from + end)
-}
-
-fn fence(bytes: &[u8], line: usize) -> Option<(u8, usize)> {
-    let rest = &bytes[line..];
-    let indent = rest.iter().take(3).take_while(|byte| **byte == b' ');
-    let rest = &rest[indent.count()..];
-    let mark = *rest.first().filter(|mark| FENCES.contains(mark))?;
-    let count = rest.iter().take_while(|byte| **byte == mark).count();
-    (count >= 3).then_some((mark, count))
-}
-
-fn fenced(bytes: &[u8], line: usize) -> Option<usize> {
-    let (mark, count) = fence(bytes, line)?;
-    let mut end = line_end(bytes, line);
-    while end + 1 < bytes.len() {
-        let next = end + 1;
-        end = line_end(bytes, next);
-        if fence(bytes, next).is_some_and(|(closing, length)| closing == mark && length >= count) {
-            return Some((end + 1).min(bytes.len()));
-        }
-    }
-    Some(bytes.len())
-}
-
-fn after_code(bytes: &[u8], at: usize) -> usize {
-    let run = |from: usize| {
-        bytes[from..]
-            .iter()
-            .take_while(|byte| **byte == b'`')
-            .count()
-    };
-    let opening = run(at);
-    let mut next = at + opening;
-    while next < bytes.len() {
-        if bytes[next] != b'`' {
-            next += 1;
-            continue;
-        }
-        let closing = run(next);
-        next += closing;
-        if closing == opening {
-            return next;
-        }
-    }
-    at + opening
-}
-
-fn bracketed(text: &str, at: usize) -> Option<(usize, Formula)> {
-    let bytes = text.as_bytes();
-    let (closing, stands_alone) = match bytes.get(at + 1)? {
-        b'(' => (b')', false),
-        b'[' => (b']', true),
-        _ => return None,
-    };
-    let mut next = at + 2;
-    while next + 1 < bytes.len() {
-        match (bytes[next], bytes[next + 1]) {
-            (b'\\', letter) if letter == closing => {
-                return formula(&text[at + 2..next], stands_alone).map(|it| (next + 2, it));
+            let is_pair = bytes.get(at + 1) == Some(&b'$');
+            if bytes[at] == b'$' && is_pair && self.starts_line(at, from) {
+                changes.push((at..at, "\\".to_owned()));
             }
-            (b'\\', _) => next += 2,
-            _ => next += 1,
+            at += if bytes[at] == b'\\' || is_pair { 2 } else { 1 };
         }
+        changes
+    }
+
+    fn starts_line(&self, at: usize, from: usize) -> bool {
+        let before = self.text[from..at].rsplit('\n').next();
+        before.is_none_or(|before| before.trim_matches([' ', '\t', '>']).is_empty())
+    }
+
+    fn formula(&self, at: usize, unclosed: &mut Vec<[u8; 2]>) -> Option<(usize, Formula)> {
+        let bytes = self.text.as_bytes();
+        let (closing, stands_alone) = match bytes.get(at..at + 2)? {
+            b"\\(" => (*b"\\)", false),
+            b"\\[" => (*b"\\]", true),
+            b"$$" => (*b"$$", true),
+            [b'$', _] => {
+                let end = after_dollar(bytes, at)?;
+                return Some((end + 1, self.made(at + 1..end, false)?));
+            }
+            _ => return None,
+        };
+        if unclosed.contains(&closing) {
+            return None;
+        }
+        let Some(end) = closed(bytes, at + 2, closing) else {
+            unclosed.push(closing);
+            return None;
+        };
+        Some((end + 2, self.made(at + 2..end, stands_alone)?))
+    }
+
+    fn made(&self, place: Range<usize>, stands_alone: bool) -> Option<Formula> {
+        let mut lines = self.text[place].split('\n');
+        let mut source = lines.next().unwrap_or_default().to_owned();
+        for mut line in lines {
+            for _ in 0..self.quotes {
+                line = line.trim_start().strip_prefix('>').unwrap_or(line);
+            }
+            source.push('\n');
+            source.push_str(line);
+        }
+        if self.is_cell {
+            source = source.replace("\\|", "|");
+        }
+        let source = source.trim();
+        (!source.is_empty()).then(|| Formula {
+            source: source.to_owned(),
+            stands_alone,
+        })
+    }
+}
+
+fn closed(bytes: &[u8], from: usize, closing: [u8; 2]) -> Option<usize> {
+    let mut next = from;
+    while let Some(pair) = bytes.get(next..next + 2) {
+        if pair == closing {
+            return Some(next);
+        }
+        next += if pair[0] == b'\\' { 2 } else { 1 };
     }
     None
 }
 
-fn in_dollars(text: &str, at: usize) -> Option<(usize, Formula)> {
-    let bytes = text.as_bytes();
-    if bytes.get(at + 1) == Some(&b'$') {
-        let mut next = at + 2;
-        while next + 1 < bytes.len() {
-            match (bytes[next], bytes[next + 1]) {
-                (b'\\', _) => next += 2,
-                (b'$', b'$') => {
-                    return formula(&text[at + 2..next], true).map(|it| (next + 2, it));
-                }
-                _ => next += 1,
-            }
-        }
-        return None;
-    }
+fn after_dollar(bytes: &[u8], at: usize) -> Option<usize> {
     if is_space(*bytes.get(at + 1)?) {
         return None;
     }
     let mut next = at + 1;
-    while next < bytes.len() {
-        match bytes[next] {
+    loop {
+        match *bytes.get(next)? {
             b'\n' => return None,
             b'\\' => next += 2,
             b'$' => {
                 let is_amount = bytes.get(next + 1).is_some_and(u8::is_ascii_digit);
-                if is_space(bytes[next - 1]) || is_amount {
-                    return None;
-                }
-                return formula(&text[at + 1..next], false).map(|it| (next + 1, it));
+                return (!is_space(bytes[next - 1]) && !is_amount).then_some(next);
             }
             _ => next += 1,
         }
     }
-    None
 }
 
 fn is_space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b'\r')
-}
-
-fn formula(source: &str, stands_alone: bool) -> Option<Formula> {
-    let source = source.trim();
-    (!source.is_empty()).then(|| Formula {
-        source: source.to_owned(),
-        stands_alone,
-    })
 }

@@ -1,8 +1,8 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, DrawTrouble, Drawable, Drawing, Formula, Palette, PaletteMode, RowContent, Typed,
-    ViewAct, Viewer, formulas_in, without_formula_marks,
+    Action, DrawOrder, DrawTrouble, Drawable, Drawing, Formula, Palette, PaletteMode, RowContent,
+    Typed, ViewAct, Viewer, formulas_in, without_formula_marks,
 };
 use purrdr_desktop_testing::{FakeChat, FakeMessage};
 use support::Running;
@@ -115,13 +115,69 @@ fn formulas_in_code_are_code() {
         shown("Words\n\n    price = $x$\n\nMore"),
         ["agent: Words", "code: price = $x$", "agent: More"]
     );
+    assert_eq!(shown("    see \\(a\\)"), ["code: see \\(a\\)"]);
 }
 
 #[test]
-fn a_formula_with_a_bar_does_not_break_a_table() {
-    let table = "| A | B |\n|---|---|\n| $|x|$ | 2 |";
-    assert_eq!(shown(table), [format!("table: {table}")]);
-    assert_eq!(formulas(table), ["|x|"]);
+fn a_bar_in_a_table_parts_the_cells_like_on_the_phone() {
+    let table = |cell: &str| format!("| A | B |\n|---|---|\n| {cell} | 2 |");
+    assert_eq!(formulas(&table("$\\|x\\|$")), ["|x|"]);
+    assert!(formulas(&table("$|x|$")).is_empty());
+}
+
+#[test]
+fn a_formula_never_reaches_past_its_paragraph() {
+    let text = "Costs $$ a lot\n\n```sh\necho $$\n```\n\nand \\(x\n\nthen \\) and $y$";
+    assert_eq!(formulas(text), ["y"]);
+    assert_eq!(
+        shown("$$ open\n\n```sh\nkill $$\n```"),
+        ["agent: \\$$ open", "code: kill $$"]
+    );
+}
+
+#[test]
+fn a_link_keeps_its_address() {
+    for text in [
+        "See https://h.example/?$filter=a&$top=5 now",
+        "See <https://h.example/?$filter=a&$top=5> now",
+        "See [the list](https://h.example/?$filter=a&$top=5) now",
+        "See ![cost $x$](/tmp/a.png) now",
+    ] {
+        assert!(formulas(text).is_empty(), "{text}");
+    }
+    let named = "See [cost $x$](https://h.example/?$a=1&$b=2)";
+    assert_eq!(formulas(named), ["x"]);
+    assert_eq!(shown(named), [format!("agent: {named}")]);
+}
+
+#[test]
+fn a_picture_is_told_as_it_was_written() {
+    let running = talking("![cost $x$](/tmp/a.png)");
+    let rows = &running.state().conversation().rows;
+    let told = rows.iter().find_map(|row| match &row.content {
+        RowContent::Pictures(pictures) => Some(pictures[0].told.clone()),
+        _ => None,
+    });
+    assert_eq!(told.as_deref(), Some("cost $x$"));
+}
+
+#[test]
+fn a_formula_in_a_quote_leaves_the_quote_marks_out() {
+    assert_eq!(formulas("> $$\n> x\n> $$"), ["[x]"]);
+    assert_eq!(formulas("> > $$\n> > a > b\n> > $$"), ["[a > b]"]);
+}
+
+#[test]
+fn formulas_side_by_side_and_beside_a_backtick_stay_apart() {
+    for (text, wanted) in [
+        ("\\(x\\)\\(x\\)", ["x", "x"].as_slice()),
+        ("a ` b $x$ c", &["x"]),
+        ("a `$x$ c", &["x"]),
+    ] {
+        assert_eq!(formulas(text), wanted, "{text}");
+        let written = text.replace("\\(", "$").replace("\\)", "$");
+        assert_eq!(shown(text), [format!("agent: {written}")]);
+    }
 }
 
 #[test]
@@ -137,16 +193,18 @@ fn formulas_and_diagrams_can_be_found() {
     let mut running = talking("So $x^2$ is x.\n\n$$x$$\n\n```mermaid\ngraph TD; x-->y\n```");
     let act = |act| Action::InView(Viewer::Main, act);
     running.apply(act(ViewAct::Find));
-    running.apply(act(ViewAct::FindText(Typed::new("x"))));
-    let finding = running.state().conversation().finding().expect("搜尋");
-    assert_eq!(finding.count(), 4);
+    for (looked_for, count) in [("x", 4), ("$", 6)] {
+        running.apply(act(ViewAct::FindText(Typed::new(looked_for))));
+        let finding = running.state().conversation().finding().expect("搜尋");
+        assert_eq!(finding.count(), count, "{looked_for}");
+    }
 }
 
 const FLOW: &str =
     "flowchart LR\n  A[讀取資料] --> B{有逗號?}\n  B -->|有| C[加引號]\n  B -->|沒有| D[直接寫入]";
 
 fn drawn(what: Drawable, mode: PaletteMode, text_size: f32) -> Result<Drawing, DrawTrouble> {
-    what.draw(Palette::new(mode), text_size, Some)
+    what.draw(Palette::new(mode), text_size, &DrawOrder::default(), Some)
 }
 
 fn diagram(source: &str) -> Result<Drawing, DrawTrouble> {
@@ -209,6 +267,27 @@ fn drawing_stops_when_it_takes_too_long() {
     }
     diagram(&heavy).ok();
     assert!(started.elapsed() < std::time::Duration::from_secs(8));
+}
+
+#[test]
+fn a_drawing_nobody_waits_for_is_given_up() {
+    let what = Drawable::Diagram(FLOW.to_owned());
+    let palette = Palette::new(PaletteMode::Light);
+    let slow = what.draw(palette, 13., &DrawOrder::default(), |_| {
+        std::thread::sleep(std::time::Duration::from_secs(6));
+        Some(())
+    });
+    assert_eq!(slow, Err(DrawTrouble::TookTooLong));
+    let order = DrawOrder::default();
+    order.call_off();
+    let dropped = what.draw(palette, 13., &order, Some);
+    assert_eq!(dropped, Err(DrawTrouble::TookTooLong));
+}
+
+#[test]
+fn a_long_diagram_is_counted_in_letters() {
+    let long = format!("flowchart LR\n  A[{}]", "很長".repeat(5_000));
+    assert_ne!(diagram(&long), Err(DrawTrouble::TooLarge));
 }
 
 #[test]

@@ -78,6 +78,16 @@ pub enum RowContent {
     HostCommand(HostCommand),
 }
 
+impl RowContent {
+    pub fn is_said(&self) -> bool {
+        use RowContent::{Code, Diagram, Formula, Prose, Table};
+        matches!(
+            self,
+            Prose(_) | Code(_) | Diagram(_) | Formula(_) | Table(_)
+        )
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HostPicture {
     pub path: String,
@@ -392,12 +402,8 @@ impl Item {
     }
 
     pub fn is_said(&self) -> bool {
-        use RowContent::{Code, OutsidePicture, Prose, Table};
         let is_said = |row: &Row| {
-            matches!(
-                row.content,
-                Prose(_) | Code(_) | Table(_) | OutsidePicture(_)
-            )
+            row.content.is_said() || matches!(row.content, RowContent::OutsidePicture(_))
         };
         matches!(self, Self::Row(row) if is_said(row))
     }

@@ -1,4 +1,5 @@
-use std::sync::mpsc;
+use std::num::NonZero;
+use std::sync::{Condvar, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -24,6 +25,8 @@ const MOST_MARKS: usize = 4000;
 const FORMULA_EDGE: f64 = 1.;
 const TIME_TO_DRAW: Duration = Duration::from_secs(3);
 const TIME_FOR_ALL: Duration = Duration::from_secs(5);
+const TIME_TO_WAIT: Duration = Duration::from_secs(60);
+const MOST_AT_ONCE: usize = 4;
 const STACK: usize = 16 * 1024 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -47,6 +50,58 @@ pub enum DrawTrouble {
     Unsupported,
 }
 
+#[derive(Clone, Default)]
+pub struct DrawOrder(OperationControl);
+
+impl DrawOrder {
+    pub fn call_off(&self) {
+        self.0.cancel();
+    }
+
+    fn go_on(&self) -> Result<(), DrawTrouble> {
+        match self.0.is_cancelled() {
+            true => Err(DrawTrouble::TookTooLong),
+            false => Ok(()),
+        }
+    }
+}
+
+struct Desk {
+    taken: Mutex<usize>,
+    left: Condvar,
+}
+
+struct Seat;
+
+static DESK: Desk = Desk {
+    taken: Mutex::new(0),
+    left: Condvar::new(),
+};
+
+impl Seat {
+    fn taken() -> Option<Self> {
+        let most = thread::available_parallelism().map_or(1, NonZero::get);
+        let most = most.min(MOST_AT_ONCE);
+        let taken = DESK.taken.lock().unwrap_or_else(PoisonError::into_inner);
+        let waited = DESK
+            .left
+            .wait_timeout_while(taken, TIME_TO_WAIT, |taken| *taken >= most);
+        let (mut taken, waited) = waited.unwrap_or_else(PoisonError::into_inner);
+        if waited.timed_out() {
+            return None;
+        }
+        *taken += 1;
+        Some(Self)
+    }
+}
+
+impl Drop for Seat {
+    fn drop(&mut self) {
+        *DESK.taken.lock().unwrap_or_else(PoisonError::into_inner) -= 1;
+        DESK.left.notify_one();
+    }
+}
+
 impl Drawable {
     pub fn source(&self) -> &str {
         match self {
@@ -59,26 +114,29 @@ impl Drawable {
         &self,
         palette: Palette,
         text_size: f32,
+        order: &DrawOrder,
         show: impl FnOnce(Drawing) -> Option<T> + Send + 'static,
     ) -> Result<T, DrawTrouble> {
         let drawable = self.clone();
         let is_too_long = match self {
             Self::Diagram(source) => {
-                source.len() > LONGEST_DIAGRAM || source.lines().count() > MOST_LINES
+                source.chars().count() > LONGEST_DIAGRAM || source.lines().count() > MOST_LINES
             }
             Self::Formula(formula) => formula.is_too_long(),
         };
         if is_too_long {
             return Err(DrawTrouble::TooLarge);
         }
-        in_time(TIME_FOR_ALL, move || {
+        let going = order.clone();
+        in_time(TIME_FOR_ALL, order, move || {
             let drawing = match drawable {
-                Self::Diagram(source) => diagram(&source, palette, text_size),
+                Self::Diagram(source) => diagram(&source, palette, text_size, &going),
                 Self::Formula(formula) => typeset(&formula, palette, text_size),
             }?;
             if drawing.svg.len() > LARGEST_SVG {
                 return Err(DrawTrouble::TooLarge);
             }
+            going.go_on()?;
             show(drawing).ok_or(DrawTrouble::Unsupported)
         })
     }
@@ -86,19 +144,28 @@ impl Drawable {
 
 fn in_time<T: Send + 'static>(
     limit: Duration,
+    order: &DrawOrder,
     work: impl FnOnce() -> Result<T, DrawTrouble> + Send + 'static,
 ) -> Result<T, DrawTrouble> {
+    let seat = Seat::taken().ok_or(DrawTrouble::TookTooLong)?;
+    order.go_on()?;
     let (done, drawn) = mpsc::sync_channel(1);
     let started = thread::Builder::new()
         .name("purrdr-drawing".to_owned())
         .stack_size(STACK)
-        .spawn(move || done.send(work()).ok());
+        .spawn(move || {
+            let _seat = seat;
+            done.send(work()).ok()
+        });
     if started.is_err() {
         return Err(DrawTrouble::TookTooLong);
     }
     match drawn.recv_timeout(limit) {
         Ok(shown) => shown,
-        Err(mpsc::RecvTimeoutError::Timeout) => Err(DrawTrouble::TookTooLong),
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            order.call_off();
+            Err(DrawTrouble::TookTooLong)
+        }
         Err(mpsc::RecvTimeoutError::Disconnected) => Err(DrawTrouble::Mistake),
     }
 }
@@ -140,7 +207,12 @@ fn typeset(formula: &Formula, palette: Palette, text_size: f32) -> Result<Drawin
     })
 }
 
-fn diagram(source: &str, palette: Palette, text_size: f32) -> Result<Drawing, DrawTrouble> {
+fn diagram(
+    source: &str,
+    palette: Palette,
+    text_size: f32,
+    order: &DrawOrder,
+) -> Result<Drawing, DrawTrouble> {
     let request = SvgRequest {
         environment: SvgEnvironment::deterministic()
             .with_resource_policy(RenderResourcePolicy::interactive()),
@@ -148,7 +220,7 @@ fn diagram(source: &str, palette: Palette, text_size: f32) -> Result<Drawing, Dr
     }
     .with_output_profile(SvgOutputProfile::NativeCompact);
     let look = SourcePresentationConfig::from_value(look(palette, text_size));
-    let control = OperationControl::new().with_deadline(TIME_TO_DRAW);
+    let control = order.0.child().with_deadline(TIME_TO_DRAW);
     let drawn = Renderer::new()
         .with_presentation_engine(MermaidEngine::new().with_site_config(look))
         .with_parse_options(ParseOptions::strict())

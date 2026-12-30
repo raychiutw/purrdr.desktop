@@ -8,8 +8,7 @@ use gpui_kit::{AnyElement, App, ObjectFit, Role, SharedString, Window, div, img}
 use purrdr_desktop_core::{DrawTrouble, Drawable, Text, Token};
 
 use crate::drawings::DrawLook;
-use crate::parts::{CopyButton, CopyLook, Words, labelled};
-use crate::system::habits;
+use crate::parts::{CopyButton, CopyLook, Words, labelled, said_card};
 use crate::{layout, theme};
 
 pub type OnEnlarge = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -73,7 +72,7 @@ pub fn diagram_card(
             )
             .into_any_element(),
         DrawLook::Failed(trouble) => {
-            warned(id, words.get(told(diagram, *trouble)), cx).into_any_element()
+            warned(id, words.get(why_not_drawn(diagram, *trouble)), cx).into_any_element()
         }
     };
     card(id, MERMAID, label, diagram, larger, words, cx)
@@ -93,12 +92,12 @@ pub fn failed_formula(
     let name = words.get(Text::Formula);
     let label = format!("{name}: {}", formula.source());
     card(id, name, label, formula, None, words, cx)
-        .child(warned(id, words.get(told(formula, trouble)), cx))
+        .child(warned(id, words.get(why_not_drawn(formula, trouble)), cx))
         .child(source)
         .into_any_element()
 }
 
-fn told(what: &Drawable, trouble: DrawTrouble) -> Text {
+pub fn why_not_drawn(what: &Drawable, trouble: DrawTrouble) -> Text {
     match (what, trouble) {
         (Drawable::Formula(_), _) => Text::FormulaNotTypeset,
         (_, DrawTrouble::Mistake) => Text::DiagramHasMistake,
@@ -118,14 +117,7 @@ fn card(
     cx: &App,
 ) -> impl ParentElement + Styled + IntoElement + use<> {
     let source = what.source().to_owned();
-    labelled(id.clone(), Role::Group, label.into())
-        .flex()
-        .flex_col()
-        .flex_none()
-        .w(layout::SAID_WIDTH)
-        .overflow_hidden()
-        .rounded(habits(cx).card_radius)
-        .bg(theme::color(Token::SurfaceRaised, cx))
+    said_card(id, label, cx)
         .px(layout::WIDE_GAP)
         .py(layout::GAP)
         .gap(layout::TIGHT_GAP)

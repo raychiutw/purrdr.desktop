@@ -51,7 +51,7 @@ use crate::outgoing_view::outgoing;
 use crate::page_view::{back_to_chat, middle};
 use crate::parts::{
     Command, CopyButton, CopyLook, UPDATE, Words, explained, heading, labelled, note, notices,
-    set_apart, small_note, try_again,
+    said_card, set_apart, small_note, try_again,
 };
 use crate::picture_card::{OnPicture, PictureAct, agent_picture, my_picture, outside_picture};
 use crate::picture_viewer::{PictureViewer, Shown};
@@ -66,7 +66,6 @@ const NEAR_THE_START: usize = 8;
 const TAB: &str = "    ";
 const DRAWN_PICTURE: (u32, u32) = (660, 340);
 const LARGEST_DRAWING: f32 = 2048.;
-const WIDEST_IN_LINE: f32 = 36.;
 
 struct Kept {
     row: Arc<Row>,
@@ -359,6 +358,7 @@ impl ConversationView {
         self.hit = hit;
         if self.text_size != text_size {
             self.text_size = text_size;
+            self.drawings.call_off();
             self.list.remeasure();
         }
         if let Some(row) = hit_row {
@@ -591,10 +591,7 @@ impl ConversationView {
         };
         let is_mine = matches!(row.content, RowContent::User(_));
         let copy = starts.then(|| self.copy_message(&row.id, &id, &words));
-        let is_said = {
-            use RowContent::{Code, Prose, Table};
-            matches!(row.content, Prose(_) | Code(_) | Table(_))
-        };
+        let is_said = row.content.is_said();
         let replying = Replying::to(&row.id, &self.viewer, &self.desktop, cx.entity(), cx);
         let replying = replying.filter(|_| is_said && !source.is_page);
         let reply = replying.clone().filter(|it| starts && it.can_reply);
@@ -691,7 +688,7 @@ impl ConversationView {
         for formula in formulas_in(text) {
             let what = Drawable::Formula(formula.clone());
             if let DrawLook::Drawn(drawn) = self.draw(&what, &row.id, cx)
-                && drawn.size.width <= self.text_size_now() * WIDEST_IN_LINE
+                && drawn.size.width <= self.text_size_now() * layout::WIDEST_IN_LINE
             {
                 shown.push((formula, drawn));
             }
@@ -1630,21 +1627,6 @@ fn bubble(
         })
 }
 
-fn card(
-    id: &SharedString,
-    label: String,
-    cx: &App,
-) -> impl ParentElement + Styled + IntoElement + use<> {
-    labelled(id.clone(), Role::Group, label.into())
-        .flex()
-        .flex_col()
-        .flex_none()
-        .w(layout::SAID_WIDTH)
-        .overflow_hidden()
-        .rounded(habits(cx).card_radius)
-        .bg(theme::color(Token::SurfaceRaised, cx))
-}
-
 pub fn mine(
     said: &UserSaid,
     id: &SharedString,
@@ -1721,7 +1703,7 @@ fn code_card(
     });
     let source = SelectableText::new(part(id, "text"), code.shown.clone()).in_paint_order();
     let source = marked(source, colors.collect(), marks, false, cx);
-    card(id, label, cx)
+    said_card(id, label, cx)
         .px(layout::WIDE_GAP)
         .py(layout::GAP)
         .gap(layout::TIGHT_GAP)
@@ -1807,7 +1789,7 @@ fn steps_card(
             toggles.act(PageAct::ToggleSteps(row.clone()), cx);
         });
     let shown = steps.all.iter().filter(|_| steps.unfolded).enumerate();
-    card(id, words.get(Text::StepResult).to_owned(), cx)
+    said_card(id, words.get(Text::StepResult).to_owned(), cx)
         .child(header)
         .children(shown.map(|(place, step)| {
             let id = SharedString::from(format!("{id}-{place}"));
@@ -1901,7 +1883,7 @@ fn letters_card(
         _ => can_all_be_copied(part(id, "head"), header, letters, words, cx),
     };
     let shown = letters.all.iter().filter(|_| letters.unfolded).enumerate();
-    card(id, words.get(Text::AgentMessages).to_owned(), cx)
+    said_card(id, words.get(Text::AgentMessages).to_owned(), cx)
         .child(header)
         .children(shown.map(|(place, letter)| {
             let id = SharedString::from(format!("{id}-{place}"));
@@ -2070,7 +2052,7 @@ fn host_command(
             .text_color(quiet)
             .into_any_element(),
     };
-    card(id, label, cx)
+    said_card(id, label, cx)
         .px(layout::WIDE_GAP)
         .py(layout::GAP)
         .gap(layout::TIGHT_GAP)

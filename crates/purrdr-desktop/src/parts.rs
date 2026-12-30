@@ -558,6 +558,21 @@ pub fn sidebar_row(
         .when_some(fill, |row, fill| row.bg(fill))
 }
 
+pub fn said_card(
+    id: &SharedString,
+    label: String,
+    cx: &App,
+) -> impl ParentElement + Styled + IntoElement + use<> {
+    labelled(id.clone(), Role::Group, label.into())
+        .flex()
+        .flex_col()
+        .flex_none()
+        .w(layout::SAID_WIDTH)
+        .overflow_hidden()
+        .rounded(habits(cx).card_radius)
+        .bg(theme::color(Token::SurfaceRaised, cx))
+}
+
 pub fn card(cx: &App) -> Div {
     let card = div()
         .w_full()

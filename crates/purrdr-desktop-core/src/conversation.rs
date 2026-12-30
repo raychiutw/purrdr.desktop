@@ -168,17 +168,8 @@ impl Conversation {
 
     pub fn starts_message(&self, row: usize) -> bool {
         let is_said = |row: &Row| {
-            use RowContent::*;
-            matches!(
-                row.content,
-                User(_)
-                    | Prose(_)
-                    | Code(_)
-                    | Diagram(_)
-                    | Formula(_)
-                    | Table(_)
-                    | OutsidePicture(_)
-            )
+            use RowContent::{OutsidePicture, User};
+            row.content.is_said() || matches!(row.content, User(_) | OutsidePicture(_))
         };
         let message = self.rows[row].id.message();
         let earlier = self.rows[..row].iter().rev();

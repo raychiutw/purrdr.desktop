@@ -6,7 +6,7 @@ use gpui_kit::component::text::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Window, img};
-use purrdr_desktop_core::{Formula, formula_in_code};
+use purrdr_desktop_core::{Formula, formula_in_mark};
 
 use crate::drawings::Drawn;
 
@@ -24,10 +24,7 @@ impl MarkdownPlugin for Formulas {
         node: &markdown_ast::Node,
         _: &MarkdownParseContext<'_>,
     ) -> Option<MarkdownNode> {
-        let markdown_ast::Node::InlineCode(code) = node else {
-            return None;
-        };
-        let formula = formula_in_code(&code.value)?;
+        let formula = formula_in_mark(node)?;
         let written = formula.written();
         Some(
             MarkdownNode::new(NAME, formula)

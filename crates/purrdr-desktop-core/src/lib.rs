@@ -151,7 +151,7 @@ pub use conversation_search::{ConversationSearch, FindingProgress, Hit, HitPlace
 pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State, TabTerminal, UnsentMessages};
 pub use devices_upkeep::{ClearedDevices, DevicesUpkeep, is_connected};
 pub use diagnostic_log::{Diagnostics, LogExport, diagnostic_log_name};
-pub use drawing::{DrawTrouble, Drawable, Drawing};
+pub use drawing::{DrawOrder, DrawTrouble, Drawable, Drawing};
 pub use editing::{
     ConnectionDraft, ConnectionFields, EditingConnection, EditingStep, WhyNotChanged,
 };
@@ -159,7 +159,7 @@ pub use elsewhere::{ChatAbilities, SourceTrouble};
 pub use file_kind::{FileKind, HostPath, file_name, told_file_size};
 pub use folder_picker::{FolderChoice, FolderName, FolderPicker, FolderTrouble};
 pub use force_quit::{ForceQuit, NotForced};
-pub use formulas::{Formula, formula_in_code, formulas_in, without_formula_marks};
+pub use formulas::{Formula, formula_in_mark, formulas_in, without_formula_marks};
 pub use github::{GitHub, GitHubAnswer, GitHubUnreachable};
 pub use herdr_update::{HerdrUpdate, HerdrUpdateNews};
 pub use herdr_upkeep::{HerdrNeed, HerdrOnHost, HerdrStanding, HerdrUpkeep};

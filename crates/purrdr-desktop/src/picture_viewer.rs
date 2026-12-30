@@ -11,13 +11,14 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, DismissEvent, Entity, EventEmitter, FocusHandle, FontWeight, Hsla,
     MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, RenderImage, Rgba, Role,
-    ScrollHandle, ScrollWheelEvent, SharedString, Size, Window, anchored, black, deferred, div,
-    img, point, px, size, white,
+    ScrollEvent, ScrollHandle, SharedString, Size, Window, anchored, black, deferred, div, img,
+    point, px, size, white,
 };
 use purrdr_desktop_core::{
     Desktop, Drawable, FileStage, FileTrouble, HostId, HostPath, HostPicture, RowId, Text, Token,
 };
 
+use crate::diagram_card::why_not_drawn;
 use crate::drawings::{DrawLook, Drawings, Drawn, HasDrawings, Sharpness};
 use crate::file_card::save_as;
 use crate::keys::{
@@ -193,7 +194,7 @@ impl PictureViewer {
         cx.notify();
     }
 
-    fn wheel(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
+    fn wheel(&mut self, event: &ScrollEvent, cx: &mut Context<Self>) {
         cx.stop_propagation();
         let moved = event.delta.pixel_delta(layout::BODY_TEXT * 2.).y.as_f32();
         let next = self.zoom * (moved / WHEEL_STEP).exp();
@@ -283,7 +284,7 @@ impl PictureViewer {
                     waits: matches!(look, DrawLook::Drawing),
                     told: match &look {
                         DrawLook::Drawing => Some(Text::DrawingDiagram),
-                        DrawLook::Failed(_) => Some(Text::DiagramNotSupported),
+                        DrawLook::Failed(trouble) => Some(why_not_drawn(diagram, *trouble)),
                         DrawLook::Drawn(_) => self.not_saved.then_some(Text::NotSavedHere),
                     }
                     .map(|told| words.get(told).to_owned()),
@@ -470,7 +471,7 @@ impl Render for PictureViewer {
                             .p(layout::DIAGRAM_INSET)
                             .rounded(layout::CONTROL_RADIUS)
                             .bg(theme::color(Token::SurfaceRaised, cx))
-                            .on_scroll_wheel(cx.listener(|this, event, _, cx| {
+                            .on_scroll(cx.listener(|this, event, _, cx| {
                                 this.wheel(event, cx);
                             })),
                         false => place.size_full().p(layout::VIEWER_INSET),

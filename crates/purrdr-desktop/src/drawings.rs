@@ -4,7 +4,7 @@ use std::sync::{Arc, OnceLock};
 
 use gpui_kit::{App, Context, Pixels, RenderImage, Rgba, Size, Task, px, size};
 use image::{Frame, ImageFormat, RgbImage, RgbaImage};
-use purrdr_desktop_core::{DrawTrouble, Drawable, Drawing, Palette, RowId, TextSize};
+use purrdr_desktop_core::{DrawOrder, DrawTrouble, Drawable, Drawing, Palette, RowId, TextSize};
 use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg::fontdb::Database;
 use resvg::usvg::{ImageHrefResolver, Options, Tree};
@@ -51,8 +51,9 @@ struct Key {
 struct Kept {
     look: DrawLook,
     rows: Vec<RowId>,
+    order: DrawOrder,
     #[expect(dead_code)]
-    task: Option<Task<()>>,
+    task: Task<()>,
 }
 
 #[derive(Default)]
@@ -74,7 +75,7 @@ impl Drawn {
         let mixed = |part: u8, paper: f32, share: f32| {
             (f32::from(part) * share + paper * 255. * (1. - share)).round() as u8
         };
-        let pixels = shown.chunks_exact(4).flat_map(|pixel| {
+        let pixels = shown.as_chunks::<4>().0.iter().flat_map(|pixel| {
             let share = f32::from(pixel[3]) / 255.;
             [
                 mixed(pixel[2], paper.r, share),
@@ -116,8 +117,10 @@ impl Drawings {
         }
         let letters = layout::BODY_TEXT.as_f32() * f32::from(key.percent) / 100.;
         let (what, palette) = (key.what.clone(), key.palette);
+        let order = DrawOrder::default();
+        let ordered = order.clone();
         let drawn = cx.background_executor().spawn(async move {
-            what.draw(palette, letters, move |drawing| {
+            what.draw(palette, letters, &ordered, move |drawing| {
                 painted(&drawing, sharpness)
             })
         });
@@ -134,7 +137,8 @@ impl Drawings {
         let kept = Kept {
             look: DrawLook::Drawing,
             rows: row.into_iter().cloned().collect(),
-            task: Some(task),
+            order,
+            task,
         };
         self.kept.insert(key, kept);
         DrawLook::Drawing
@@ -173,12 +177,22 @@ impl Drawings {
         }
     }
 
+    pub fn call_off(&mut self) {
+        self.kept.retain(|_, kept| {
+            let is_done = !matches!(kept.look, DrawLook::Drawing);
+            if !is_done {
+                kept.order.call_off();
+            }
+            is_done
+        });
+    }
+
     fn let_go(&mut self, key: &Key, cx: &mut App) {
-        if let Some(Kept {
-            look: DrawLook::Drawn(drawn),
-            ..
-        }) = self.kept.remove(key)
-        {
+        let Some(kept) = self.kept.remove(key) else {
+            return;
+        };
+        kept.order.call_off();
+        if let DrawLook::Drawn(drawn) = kept.look {
             cx.defer(move |cx| cx.drop_image(drawn.picture.clone(), None));
         }
     }

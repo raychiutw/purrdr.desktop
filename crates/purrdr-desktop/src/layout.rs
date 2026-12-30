@@ -80,6 +80,7 @@ pub const PICTURE: Size<Pixels> = size(px(330.), px(126.));
 pub const MY_PICTURE: Size<Pixels> = size(px(220.), px(150.));
 pub const DIAGRAM_ROOM: Pixels = px(120.);
 pub const TALLEST_DIAGRAM: Pixels = px(480.);
+pub const WIDEST_IN_LINE: f32 = 36.;
 pub const DIAGRAM_INSET: Pixels = px(24.);
 pub const VIEWER_BUTTON: Pixels = px(32.);
 pub const VIEWER_INSET: Pixels = px(20.);
