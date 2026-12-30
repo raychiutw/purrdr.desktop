@@ -15,8 +15,7 @@ fn after_a_crash() -> Computer {
 }
 
 fn choose_place(screen: &mut Screen, file: &str) -> std::path::PathBuf {
-    let settings = screen.computer.settings_file();
-    let file = settings.parent().expect("設定的資料夾").join(file);
+    let file = screen.computer.folder().join(file);
     let chosen = file.clone();
     let main = screen.main;
     screen.click(main, "choose-log-place");

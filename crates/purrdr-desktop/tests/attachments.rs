@@ -4,9 +4,10 @@ use std::fs::{self, File};
 use std::path::PathBuf;
 use std::time::Duration;
 
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
-    ClipboardEntry, ClipboardItem, ClipboardString, ExternalPaths, FileDropEvent, Image,
-    ImageFormat, PlatformInput, TestAppContext,
+    AppContext as _, ClipboardEntry, ClipboardItem, ClipboardString, ExternalPaths, FileDropEvent,
+    Image, ImageFormat, PlatformInput, TestAppContext,
 };
 use purrdr_desktop::System;
 use purrdr_desktop_core::{Action, Language, LanguageChoice, Viewer};

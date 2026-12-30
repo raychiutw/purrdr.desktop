@@ -18,7 +18,7 @@ fn folder(computer: &Computer) -> PathBuf {
 }
 
 fn exported(running: &mut Running) -> String {
-    let file = folder(&running.computer).join("exported.jsonl");
+    let file = running.computer.folder().join("exported.jsonl");
     running.apply(Action::ExportDiagnosticLog(file.clone()));
     let export = running.state().diagnostics.export.clone();
     assert_eq!(export, Some(LogExport::Saved(file.clone())));
@@ -151,7 +151,10 @@ fn the_log_has_nothing_i_said_and_nowhere_i_connect_to() {
 #[test]
 fn the_log_does_not_grow_without_end() {
     let running = Running::new();
-    let file = folder(&running.computer).join("diagnostics/log.jsonl");
+    let file = running
+        .computer
+        .local_folder()
+        .join("diagnostics/log.jsonl");
     let line = fs::read_to_string(&file).expect("記錄");
     let line = line.lines().next().expect("第一行").to_owned() + "\n";
     let computer = running.crashes();
