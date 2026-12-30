@@ -340,6 +340,10 @@ fn what_the_steps_read_and_printed_is_not_kept() {
             FakeMessage::agent("a1", "Done.")
                 .calls("c1", "Read", "asked-secret")
                 .returned("c1", "returned-secret"),
+            FakeMessage::agent("a2", "Handed off.").part(json!({
+                "type": "delegation", "kind": "subagent", "callId": "d1", "title": "Review",
+                "detail": "delegated-secret",
+            })),
             ran("s1", command),
             ran("s2", output),
         ],
