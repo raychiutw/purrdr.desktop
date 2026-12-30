@@ -45,6 +45,7 @@ pub(crate) struct Abilities {
     pub changes_workspaces: bool,
     pub force_quits: bool,
     pub notes: bool,
+    pub changes: bool,
     pub note_actions: bool,
     pub lets_devices_in: bool,
 }
@@ -62,6 +63,7 @@ impl Abilities {
                 && connection.supports(Capability::Workspaces),
             force_quits: connection.supports(Capability::ForceStop),
             notes: connection.supports(Capability::Notes),
+            changes: connection.supports(Capability::Changes),
             note_actions: connection.supports(Capability::NoteActions),
             lets_devices_in: connection.supports(Capability::NewDevices),
         }

@@ -12,6 +12,7 @@ use tokio::sync::mpsc;
 use crate::adding::{Adding, Attempt, Keeping, KnownMethod, Outcome, Paired, Reached, ToAdd, Way};
 use crate::away::AWAY;
 use crate::cause::{Cause, Refusal};
+use crate::changes::{ChangesBook, Following};
 use crate::chat_panel::{DEFAULT_PANEL_WIDTH, panel_width};
 use crate::chat_view::{Reloads, Sight};
 use crate::chats::{beside, found, merged};
@@ -45,17 +46,17 @@ use crate::unread::Unread;
 use crate::upkeep::{Tended, Upkeep};
 use crate::worktrees::Worktrees;
 use crate::{
-    AddingHost, AppearanceChoice, Blocked, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal,
-    ChatView, ChatWindow, CheckFailure, Columns, Composer, ConnectionDraft, ConnectionTest,
-    ConversationPhase, EditingConnection, FolderName, Host, HostIcon, HostId, HostStatus,
-    HostUpkeep, Language, LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat,
-    NewChatAct, NewDevice, NewDeviceKey, NewVersion, NewWorktree, NoteAct, NoteNumber,
-    Notification, NotificationKind, NotificationPermission, NotificationTag, OutgoingId,
-    PairingFailure, PairingLink, PanelPlace, PanelSection, Panes, Reloading, RequestAct,
-    RequestCard, RequestKey, RequestNotice, Services, SettingsPage, SettingsTrouble, Step, TabAct,
-    TabChange, TabLayout, TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates,
-    UpkeepAct, VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd, WindowPlacement,
-    WorktreeAct,
+    AddingHost, AppearanceChoice, Blocked, Changes, ChangesTrouble, Chat, ChatKey, ChatSort,
+    ChatStatus, ChatTerminal, ChatView, ChatWindow, CheckFailure, Columns, Composer,
+    ConnectionDraft, ConnectionTest, ConversationPhase, EditingConnection, FolderName, Host,
+    HostIcon, HostId, HostStatus, HostUpkeep, Language, LanguageChoice, LeftOnHost,
+    LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewDevice, NewDeviceKey, NewVersion,
+    NewWorktree, NoteAct, NoteNumber, Notification, NotificationKind, NotificationPermission,
+    NotificationTag, OpenDiff, OutgoingId, PairingFailure, PairingLink, PanelPlace, PanelSection,
+    Panes, Reloading, RequestAct, RequestCard, RequestKey, RequestNotice, Services, SettingsPage,
+    SettingsTrouble, Step, TabAct, TabChange, TabLayout, TerminalStatus, TerminalTab, Text,
+    ThisComputer, Typed, Update, Updates, UpkeepAct, VersionCheck, ViewAct, Viewer, WhyNotChanged,
+    WindowEnd, WindowPlacement, WorktreeAct,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -71,6 +72,11 @@ pub enum Action {
     ResizeChatPanel(f32),
     ToggleChatPanel,
     HideChatPanel,
+    ReloadChanges,
+    OpenDiff(String),
+    StepFile(Step),
+    StepChange(Step),
+    LeavePage,
     ShowSettingsPage(SettingsPage),
     TurnNotifications(bool),
     ShowMessageInNotifications(bool),
@@ -252,6 +258,8 @@ pub struct State {
     guide_behind: bool,
     sidebar_hidden: bool,
     panel_open: bool,
+    changes: Changes,
+    open_diff: Option<OpenDiff>,
     sidebar_in_front: bool,
     closed_workspace: Option<String>,
     asked_about_notifications: bool,
@@ -735,8 +743,26 @@ impl State {
         is_shown.then(|| PanelPlace::of(window_width, sidebar, self.panel_width))
     }
 
+    pub fn changes(&self) -> &Changes {
+        &self.changes
+    }
+
+    pub fn open_diff(&self) -> Option<&OpenDiff> {
+        let is_shown = matches!(self.content(), Content::Chat(_));
+        self.open_diff.as_ref().filter(|_| is_shown)
+    }
+
+    pub fn can_reload_changes(&self) -> bool {
+        let is_shown = self.panel_open || self.open_diff.is_some();
+        matches!(self.content(), Content::Chat(_))
+            && is_shown
+            && !self.changes.is_reading
+            && self.changes.trouble != Some(ChangesTrouble::HostTooOld)
+    }
+
     pub fn panel_sections(&self) -> &'static [PanelSection] {
         match self.content() {
+            Content::Chat(_) if self.open_diff.is_some() => PanelSection::BESIDE_A_PAGE,
             Content::Chat(_) if self.terminal().is_some() => PanelSection::BESIDE_A_TERMINAL,
             Content::Chat(_) => PanelSection::OF_A_CHAT,
             _ => &[],
@@ -802,6 +828,7 @@ pub struct Desktop {
     notifications: Notifications,
     outboxes: HashMap<ChatKey, Outbox>,
     notes: Notes,
+    changes: ChangesBook,
     adding: Adding,
     editing: Editing,
     testing: Testing,
@@ -892,6 +919,8 @@ impl Desktop {
             guide_behind: false,
             sidebar_hidden: settings.sidebar_hidden,
             panel_open: settings.panel_open,
+            changes: Changes::default(),
+            open_diff: None,
             sidebar_in_front: false,
             closed_workspace: None,
             asked_about_notifications: settings.asked_about_notifications,
@@ -942,6 +971,7 @@ impl Desktop {
             notifications: Notifications::default(),
             outboxes: HashMap::new(),
             notes: Notes::default(),
+            changes: ChangesBook::default(),
             adding: Adding::default(),
             editing: Editing::default(),
             testing: Testing::default(),
@@ -1038,6 +1068,11 @@ impl Desktop {
             Action::ResizeChatPanel(width) => self.state.panel_width = panel_width(width),
             Action::ToggleChatPanel => self.state.panel_open = !self.state.panel_open,
             Action::HideChatPanel => self.state.panel_open = false,
+            Action::ReloadChanges => self.changes.reload(),
+            Action::OpenDiff(path) => self.changes.open(&path),
+            Action::StepFile(step) => self.changes.step_file(step),
+            Action::StepChange(step) => self.changes.step_change(step),
+            Action::LeavePage => self.changes.close(),
             Action::ShowSettingsPage(page) => {
                 self.state.settings_page = page;
                 self.show_host_page(None);
@@ -1511,6 +1546,7 @@ impl Desktop {
             self.show_composer(&viewer);
         }
         self.keep_notes();
+        self.keep_changes();
         self.keep_read();
         self.keep_new_devices();
         self.keep_notifications();
@@ -1633,6 +1669,7 @@ impl Desktop {
                 self.follow_force_quit();
             }
             Done::NoteRead(read) => self.notes.read(read),
+            Done::ChangesRead(read) => self.changes.read(read, self.now()),
             Done::NoteHandled(handled) => self.notes.handled(handled),
             Done::NotesUndone(host, result) => {
                 self.hosts.notes_undone(&host, result);
@@ -2555,6 +2592,7 @@ impl Desktop {
         match viewer {
             Viewer::Main => {
                 self.reload_hosts();
+                self.changes.reload();
                 if matches!(self.state.content(), Content::Chat(_)) && !self.state.main.in_terminal
                 {
                     self.reload_conversation(viewer);
@@ -2632,6 +2670,7 @@ impl Desktop {
         }
         self.state.tab_terminal = None;
         self.layout = None;
+        self.changes.close();
         self.state.main.selected = Some(chat);
         self.show_beside();
         self.state.guide_behind = true;
@@ -3181,6 +3220,31 @@ impl Desktop {
                 view.note = note;
             }
         }
+    }
+
+    fn keep_changes(&mut self) {
+        let is_shown = self.state.panel_open || self.state.open_diff.is_some();
+        let following = self.state.chat_behind().map(|chat| {
+            let host = chat.key.host();
+            let abilities = self.hosts.abilities(host);
+            Following {
+                chat: &chat.key,
+                known: self.hosts.chat(&chat.key),
+                status: chat.status,
+                is_shown,
+                is_able: abilities.is_none_or(|abilities| abilities.changes),
+                is_connected: self.hosts.may_ask(host).is_ok(),
+            }
+        });
+        for read in self.changes.follow(following) {
+            let host = read.host().clone();
+            if let Ok(connection) = self.hosts.may_ask(&host) {
+                let errand = Errand::ReadChanges(read);
+                self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+        }
+        self.state.changes = self.changes.shown();
+        self.state.open_diff = self.changes.opened();
     }
 
     fn wait_to_stop(&self, chat: &ChatKey, wait: Option<u64>) {

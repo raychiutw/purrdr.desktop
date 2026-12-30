@@ -30,6 +30,7 @@ impl PanelPlace {
 
 impl PanelSection {
     pub(crate) const OF_A_CHAT: &[Self] = &[Self::Usage, Self::Todos, Self::Agents, Self::Changes];
+    pub(crate) const BESIDE_A_PAGE: &[Self] = &[Self::Changes];
     pub(crate) const BESIDE_A_TERMINAL: &[Self] = &[Self::Changes];
 }
 

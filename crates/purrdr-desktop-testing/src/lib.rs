@@ -1,4 +1,5 @@
 mod agent;
+mod changes;
 mod computer;
 mod conversation;
 mod direct;
@@ -16,6 +17,7 @@ mod upkeep;
 mod workspaces;
 
 pub use agent::FakeAgent;
+pub use changes::{FakeChanges, FakeFile};
 pub use computer::{Computer, Timers};
 pub use conversation::FakeMessage;
 pub use direct::HostHere;
