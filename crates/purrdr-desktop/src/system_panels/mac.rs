@@ -19,9 +19,7 @@ use objc2_foundation::{
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-use crate::layout::{
-    QUESTION_LINE as LINE_HEIGHT, QUESTION_LINE_GAP as BETWEEN, QUESTION_LIST_WIDTH as LIST_WIDTH,
-};
+use crate::layout::question_list::{BETWEEN, LINE_HEIGHT, LIST_WIDTH};
 
 use super::{MenuLine, MenuPlace, Question, QuestionList, SystemPanels};
 
