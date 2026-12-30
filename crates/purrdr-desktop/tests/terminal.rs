@@ -182,6 +182,8 @@ fn the_terminal_gets_its_keys_and_the_app_keeps_its_own(cx: &mut TestAppContext)
         ("alt-b", "\x1bb"),
         ("alt-enter", "\x1b\r"),
         ("f1", "\x1bOP"),
+        ("f5", "\x1b[15~"),
+        ("ctrl-r", "\x12"),
         ("f11", "\x1b[23~"),
         ("shift-f10", "\x1b[21;2~"),
     ] {

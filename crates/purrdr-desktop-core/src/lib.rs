@@ -80,7 +80,7 @@ pub use github::{GitHub, GitHubAnswer, GitHubUnreachable};
 pub use host_icon::HostIcon;
 pub use hosts::{
     AddingHost, AddingWay, Host, HostId, HostServiceId, HostStatus, HostTrouble, LeftOnHost,
-    PairingFailure, Reloading, VerificationCode, is_host_name,
+    NotReloaded, PairingFailure, Reloading, VerificationCode, is_host_name,
 };
 pub use language::{Language, LanguageChoice};
 pub use launch_choices::{LaunchChoices, Setting};

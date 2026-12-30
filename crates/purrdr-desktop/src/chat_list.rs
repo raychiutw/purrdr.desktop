@@ -1,8 +1,9 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Div, ElementId, Entity, FocusHandle, Focusable as _, FontWeight,
@@ -21,7 +22,7 @@ use crate::host_status::told;
 use crate::keys::{ChatDown, ChatUp, OpenChat};
 use crate::menu::{Choice, Menu, has_context_menu};
 use crate::new_version::new_version;
-use crate::parts::{Words, note, sidebar, try_again};
+use crate::parts::{Words, labelled, note, sidebar, text_button, try_again};
 use crate::system::{habits, running};
 use crate::{app, host_icon, layout, platform_ime, theme};
 
@@ -542,10 +543,39 @@ impl Render for ChatList {
                     .children(
                         new_version(&state, &words, cx).map(|offer| offer.mt(layout::TIGHT_GAP)),
                     )
-                    .children(hints.filter_map(|(index, host)| hint(index, host, &words, cx))),
+                    .children(hints.filter_map(|(index, host)| hint(index, host, &words, cx)))
+                    .children(not_reloaded(&state, &words, cx)),
             )
             .child(self.list(&state, window, cx))
     }
+}
+
+fn not_reloaded(state: &State, words: &Words, cx: &App) -> Option<AnyElement> {
+    let line = match &state.chats_not_reloaded()[..] {
+        [] => return None,
+        [host] => words.about(Text::ChatsNotReloaded, &host.name),
+        hosts => words
+            .get(Text::ChatsOfHostsNotReloaded)
+            .replace("{count}", &hosts.len().to_string()),
+    };
+    let color = cx.theme().danger;
+    let again = text_button("reload-chats", theme::color(Token::AccentText, cx), cx)
+        .flex_none()
+        .label(words.get(Text::TryAgain))
+        .accessibility_label(words.get(Text::TryChatsAgain))
+        .on_click(|_, _, cx| app::apply_later(Action::ReloadHosts, cx));
+    let shown = labelled("chats-not-reloaded", Role::Status, line.clone().into())
+        .flex()
+        .items_center()
+        .w_full()
+        .gap(layout::GAP)
+        .min_h(layout::CONTROL_SIZE)
+        .pl(layout::GAP)
+        .text_color(color)
+        .child(Icon::new(IconName::TriangleAlert).flex_none())
+        .child(div().flex_1().min_w_0().child(line))
+        .child(again);
+    Some(shown.into_any_element())
 }
 
 fn hint(index: usize, host: &Host, words: &Words, cx: &App) -> Option<AnyElement> {
@@ -566,7 +596,15 @@ fn hint(index: usize, host: &Host, words: &Words, cx: &App) -> Option<AnyElement
         .gap(layout::GAP)
         .min_h(layout::CONTROL_SIZE)
         .pl(layout::GAP)
-        .text_color(cx.theme().danger)
+        .text_color(if told.troubled {
+            cx.theme().danger
+        } else {
+            cx.theme().muted_foreground
+        })
+        .when(!told.troubled, |row| {
+            let color = cx.theme().muted_foreground;
+            row.child(Spinner::new().small().color(color))
+        })
         .when(told.troubled, |row| {
             row.child(Icon::new(IconName::TriangleAlert).flex_none())
                 .tooltip(move |window, cx| Tooltip::new(help).build(window, cx))

@@ -64,8 +64,8 @@ mod tray_note;
 mod worktree_view;
 
 pub use app::{
-    Opening, composer_input, has_tray, listen_for_opening, reload_shown_host, reopen,
-    request_input, start_as, terminal_view,
+    Opening, composer_input, has_tray, listen_for_opening, reopen, request_input, start_as,
+    terminal_view,
 };
 pub use arrangement::Arrangement;
 #[cfg(target_os = "linux")]

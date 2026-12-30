@@ -2,12 +2,13 @@ use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, div};
-use purrdr_desktop_core::{Action, Host, State, Text};
+use gpui_kit::{App, Div, FontWeight, div};
+use jiff::ZonedDateTime;
+use purrdr_desktop_core::{Action, Host, Language, State, Text};
 
 use crate::controls::ButtonLook as _;
-use crate::host_status::{in_brief, method};
-use crate::parts::{Words, card, left_on_host, note, paragraph, set_apart};
+use crate::host_status::{in_brief, method, moment_in_a_sentence, trouble_mark};
+use crate::parts::{Words, card, left_on_host, note, paragraph, set_apart, warning};
 use crate::system::habits;
 use crate::{app, host_icon, layout};
 
@@ -55,6 +56,65 @@ fn row(index: usize, host: &Host, words: &Words, cx: &App) -> Button {
         .on_click(move |_, _, cx| app::apply_later(Action::ShowHostPage(id.clone()), cx))
 }
 
+fn not_read(state: &State, words: &Words, cx: &App) -> Option<Div> {
+    let hosts = state.hosts_not_reloaded();
+    let title = match &hosts[..] {
+        [] => return None,
+        [host] => words.about(Text::HostNotRead, &host.name),
+        hosts => words
+            .get(Text::HostsNotRead)
+            .replace("{count}", &hosts.len().to_string()),
+    };
+    let now = ZonedDateTime::now();
+    let why = hosts.iter().map(|host| {
+        let read_at = host.not_reloaded.and_then(|kept| kept.read_at);
+        match read_at.filter(|_| host.is_reached) {
+            Some(at) => words
+                .about(Text::HostShowsWhatWasRead, &host.name)
+                .replace("{time}", &moment_in_a_sentence(at, &now, words)),
+            None if host.is_reached => words.about(Text::HostDidNotReport, &host.name),
+            None => words.about(Text::HostOutOfReach, &host.name),
+        }
+    });
+    let between = match words.0 {
+        Language::English => " ",
+        Language::TraditionalChinese => "",
+    };
+    let why = why.collect::<Vec<_>>().join(between);
+    let again = Button::new("reload-hosts")
+        .plain(cx)
+        .flex_none()
+        .label(words.get(Text::TryAgain))
+        .accessibility_label(words.get(Text::TryHostsAgain))
+        .on_click(|_, _, cx| app::apply_later(Action::ReloadHosts, cx));
+    let shown = card(cx).child(
+        h_flex()
+            .gap(layout::WIDE_GAP)
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .items_start()
+                    .gap(layout::GAP)
+                    .child(trouble_mark(cx).mt(layout::TIGHT_GAP))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .items_start()
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(warning(&title, cx)),
+                            )
+                            .child(note(&why, cx)),
+                    ),
+            )
+            .child(again),
+    );
+    Some(shown)
+}
+
 pub fn page(state: &State, words: &Words, cx: &App) -> Div {
     let hosts = state.hosts.iter().enumerate();
     let left = state.left_on_host.as_ref();
@@ -78,6 +138,7 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
                         .child(row(index, host, words, cx))
                 })),
         )
+        .children(not_read(state, words, cx))
         .child(
             Button::new("add-host-from-settings")
                 .plain(cx)

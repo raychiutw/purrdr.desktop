@@ -1,5 +1,5 @@
 use crate::{
-    Chat, ChatKey, ChatTerminal, Composer, Conversation, LookElsewhere, Place, RequestCard,
+    Chat, ChatKey, ChatTerminal, Composer, Conversation, HostId, LookElsewhere, Place, RequestCard,
     RequestNotice, RowId, TerminalSize, TerminalStatus, WindowPlacement,
 };
 
@@ -10,8 +10,15 @@ pub enum Viewer {
     Window(ChatKey),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Reloads {
+    Host(HostId),
+    Conversation(Viewer),
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum ViewAct {
+    ReloadConversation,
     LoadOlderMessages,
     ToggleSteps(RowId),
     ToggleAway,

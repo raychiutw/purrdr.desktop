@@ -1735,6 +1735,62 @@ texts! {
         en: "Reloading",
         zh_hant: "正在重新載入",
     }
+    Reload {
+        en: "Reload",
+        zh_hant: "重新載入",
+    }
+    ReloadingEllipsis {
+        en: "Reloading…",
+        zh_hant: "正在重新載入…",
+    }
+    ConversationNotReloaded {
+        en: "Couldn't Update the Chat",
+        zh_hant: "無法更新對話",
+    }
+    TryConversationAgain {
+        en: "Try updating the chat again",
+        zh_hant: "再試一次更新對話",
+    }
+    TryChatsAgain {
+        en: "Try updating the chats again",
+        zh_hant: "再試一次更新聊天",
+    }
+    TryHostsAgain {
+        en: "Try reading the status again",
+        zh_hant: "再試一次讀取狀態",
+    }
+    ShowingWhatWasRead {
+        en: "Showing what was read {time}",
+        zh_hant: "顯示{time} 的內容",
+    }
+    ChatsNotReloaded {
+        en: "Couldn't update {name} chats",
+        zh_hant: "無法更新 {name} 的聊天",
+    }
+    ChatsOfHostsNotReloaded {
+        en: "Couldn't update chats on {count} hosts",
+        zh_hant: "無法更新 {count} 台主機的聊天",
+    }
+    HostNotRead {
+        en: "Couldn't Read the Status of {name}",
+        zh_hant: "讀不到 {name} 的狀態",
+    }
+    HostsNotRead {
+        en: "Couldn't Read the Status of {count} Hosts",
+        zh_hant: "讀不到 {count} 台主機的狀態",
+    }
+    HostOutOfReach {
+        en: "Couldn't connect to {name}.",
+        zh_hant: "{name} 連不上。",
+    }
+    HostDidNotReport {
+        en: "{name} is connected but didn't report its status.",
+        zh_hant: "{name} 有連上，但沒有回報狀態。",
+    }
+    HostShowsWhatWasRead {
+        en: "{name} is connected but didn't report its status, so this shows its status from {time}.",
+        zh_hant: "{name} 有連上，但沒有回報狀態，先顯示{time} 的狀態。",
+    }
     NotificationsFromHost {
         en: "Notifications from this host",
         zh_hant: "這台主機的通知",
@@ -1804,8 +1860,8 @@ texts! {
         zh_hant: "正在重新連線…",
     }
     NameReconnecting {
-        en: "Reconnecting to {name}",
-        zh_hant: "{name} 重新連線中",
+        en: "Reconnecting to {name}…",
+        zh_hant: "正在重新連線 {name}…",
     }
     NameOffline {
         en: "{name} is offline",

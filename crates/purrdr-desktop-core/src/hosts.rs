@@ -92,6 +92,38 @@ pub enum Reloading {
     TakesLong,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotReloaded {
+    pub read_at: Option<Timestamp>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Reload {
+    number: u64,
+    is_slow: bool,
+}
+
+impl Reload {
+    pub fn new(number: u64) -> Self {
+        Self {
+            number,
+            is_slow: false,
+        }
+    }
+
+    pub fn takes_long(&mut self, number: u64) {
+        self.is_slow |= self.number == number;
+    }
+
+    pub fn shown(self) -> Reloading {
+        if self.is_slow {
+            Reloading::TakesLong
+        } else {
+            Reloading::JustBegan
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Host {
     pub id: HostId,
@@ -106,6 +138,7 @@ pub struct Host {
     pub read_only: bool,
     pub last_connected: Option<Timestamp>,
     pub reloading: Option<Reloading>,
+    pub not_reloaded: Option<NotReloaded>,
     pub tabs_blocked: Option<Blocked>,
     pub workspaces_blocked: Option<Blocked>,
     pub asks_about_backup: bool,
@@ -129,6 +162,7 @@ impl Host {
             read_only: false,
             last_connected: None,
             reloading: None,
+            not_reloaded: None,
             tabs_blocked: None,
             workspaces_blocked: None,
             asks_about_backup: false,

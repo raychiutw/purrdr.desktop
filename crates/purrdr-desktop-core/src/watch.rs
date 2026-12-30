@@ -1,6 +1,6 @@
 use std::future::{pending, poll_fn};
 use std::mem::replace;
-use std::pin::pin;
+use std::pin::{Pin, pin};
 use std::sync::{Arc, Weak};
 use std::task::Poll;
 use std::time::Duration;
@@ -44,7 +44,7 @@ pub(crate) enum News {
     TakesLong,
     Chats(Vec<Chat>),
     Workspaces(Result<Vec<Workspace>, Cause>),
-    ListedAgain,
+    ListedAgain(Result<(), Cause>),
     Conversation(ToFollow, Result<Change, Cause>),
     Request(RequestChange),
 }
@@ -331,6 +331,13 @@ struct Desk {
 struct Reading {
     followed: ToFollow,
     conversation: Conversation,
+    is_again: bool,
+}
+
+struct Read {
+    followed: ToFollow,
+    change: Option<Result<ConversationChange, Cause>>,
+    was_again: bool,
 }
 
 impl Reading {
@@ -338,16 +345,27 @@ impl Reading {
         Self {
             followed: followed.clone(),
             conversation: connection.conversation(&followed.1),
+            is_again: false,
+        }
+    }
+
+    fn again(self) -> Self {
+        Self {
+            is_again: true,
+            ..self
         }
     }
 }
 
-async fn next(readings: &mut [Reading]) -> (ToFollow, Option<Result<ConversationChange, Cause>>) {
+async fn next(readings: &mut [Reading]) -> Read {
     poll_fn(|cx| {
         for reading in &mut *readings {
             if let Poll::Ready(change) = pin!(reading.conversation.next()).poll(cx) {
-                let change = change.map(|change| change.map_err(Cause::from));
-                return Poll::Ready((reading.followed.clone(), change));
+                return Poll::Ready(Read {
+                    followed: reading.followed.clone(),
+                    change: change.map(|change| change.map_err(Cause::from)),
+                    was_again: replace(&mut reading.is_again, false),
+                });
             }
         }
         Poll::Pending
@@ -362,6 +380,17 @@ async fn next_workspaces(
         Some(updates) => Some(updates.next().await?.map_err(Cause::from)),
         None => pending().await,
     }
+}
+
+type Refresh = Pin<Box<dyn Future<Output = Result<(), Error>> + Send>>;
+
+async fn refreshed(refresh: &mut Option<Refresh>) -> Result<(), Cause> {
+    let Some(under_way) = refresh else {
+        return pending().await;
+    };
+    let result = under_way.await;
+    *refresh = None;
+    result.map_err(Cause::from)
 }
 
 async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> HostTrouble {
@@ -382,11 +411,10 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
     let mut unlisted = None;
     let mut listed = false;
     let mut listing = true;
-    let mut lists_again = false;
+    let mut refresh: Option<Refresh> = None;
     let mut told = None;
     let mut tells_at = None;
     loop {
-        let mut listed_again = false;
         tokio::select! {
             () = passed(tells_at) => {
                 teller.tell(News::TakesLong);
@@ -413,17 +441,14 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
             update = chats.next(), if listing => match update.map(|update| update.map_err(Cause::from)) {
                 Some(Ok(update)) => {
                     listed = true;
-                    listed_again = true;
                     unlisted = None;
                     teller.tell(News::Chats(update));
                 }
                 Some(Err(Cause::Line(_))) => {}
-                Some(Err(cause)) => {
-                    listed_again = true;
-                    unlisted = Some(cause);
-                }
+                Some(Err(cause)) => unlisted = Some(cause),
                 None => listing = false,
             },
+            result = refreshed(&mut refresh) => teller.tell(News::ListedAgain(result)),
             update = next_workspaces(&mut workspaces) => {
                 if matches!(update, None | Some(Err(Cause::HostTooOld))) {
                     workspaces = None;
@@ -439,10 +464,9 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
             },
             Some(asked) = desk.asked.recv() => match asked {
                 ToRead::ListAgain => {
-                    chats = connection.watch_chats();
+                    let refresher = chats.refresher();
+                    refresh = Some(Box::pin(async move { refresher.refresh().await }));
                     workspaces = Some(connection.watch_workspaces());
-                    listing = true;
-                    lists_again = true;
                 }
                 ToRead::Read(wanted) => {
                     readings.retain(|reading| wanted.contains(&reading.followed));
@@ -454,7 +478,8 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                 ToRead::ReadAgain(viewer) => {
                     let is_it = |followed: &&ToFollow| followed.0 == viewer;
                     readings.retain(|reading| reading.followed.0 != viewer);
-                    readings.extend(desk.wanted.iter().filter(is_it).map(start));
+                    let again = desk.wanted.iter().filter(is_it).map(start);
+                    readings.extend(again.map(Reading::again));
                 }
                 ToRead::Older(viewer) => {
                     let mut readings = readings.iter();
@@ -463,8 +488,8 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                     }
                 }
             },
-            (followed, change) = next(&mut readings) => match change {
-                Some(Err(Cause::Line(_))) => {}
+            Read { followed, change, was_again } = next(&mut readings) => match change {
+                Some(Err(Cause::Line(_))) if !was_again => {}
                 Some(change) => teller.tell(News::Conversation(followed, change.map(Change::from))),
                 None => readings.retain(|reading| reading.followed != followed),
             },
@@ -478,9 +503,6 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
         };
         if told.replace(standing) != Some(standing) {
             teller.tell(News::Standing(standing));
-        }
-        if listed_again && replace(&mut lists_again, false) {
-            teller.tell(News::ListedAgain);
         }
     }
 }

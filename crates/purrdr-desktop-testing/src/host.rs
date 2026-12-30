@@ -137,7 +137,7 @@ pub(crate) struct Records {
     times_read: usize,
     times_listed: usize,
     asked: BTreeMap<String, usize>,
-    holds_lists: bool,
+    held: Vec<&'static str>,
     lines: usize,
     pub requests: usize,
     pub waiting: bool,
@@ -148,6 +148,10 @@ pub(crate) struct Records {
 }
 
 impl Records {
+    fn holds_back(&self, asked: &Value) -> bool {
+        self.held.iter().any(|held| asked["type"] == *held)
+    }
+
     pub fn new_token(&mut self) -> String {
         self.approved += 1;
         match self.approved {
@@ -252,7 +256,7 @@ impl FakeHost {
                 times_read: 0,
                 times_listed: 0,
                 asked: BTreeMap::new(),
-                holds_lists: false,
+                held: Vec::new(),
                 lines: 0,
                 requests: 0,
                 waiting: false,
@@ -339,13 +343,21 @@ impl FakeHost {
         self.records().times_listed
     }
 
+    pub fn holds(&self, asked: &'static str) {
+        self.records().held.push(asked);
+    }
+
+    pub fn answers_again(&self, asked: &str) {
+        self.records().held.retain(|held| *held != asked);
+        self.0.changed.send_replace(());
+    }
+
     pub fn holds_lists(&self) {
-        self.records().holds_lists = true;
+        self.holds("agents.list");
     }
 
     pub fn answers_lists(&self) {
-        self.records().holds_lists = false;
-        self.0.changed.send_replace(());
+        self.answers_again("agents.list");
     }
 
     pub fn writes(&self, tab: &str, messages: impl IntoIterator<Item = FakeMessage>) {
@@ -621,7 +633,7 @@ impl FakeHost {
                         readings.retain(|reading| {
                             asked["type"] != "conversation.close" || !reading.is_closed_by(&asked)
                         });
-                        if asked["type"] == "agents.list" && self.records().holds_lists {
+                        if self.records().holds_back(&asked) {
                             held.push(asked);
                             continue;
                         }
@@ -648,8 +660,12 @@ impl FakeHost {
                     if !self.knows(token) {
                         return app.close().await;
                     }
-                    let is_held = self.records().holds_lists;
-                    let late = if is_held { Vec::new() } else { std::mem::take(&mut held) };
+                    let (still, late): (Vec<_>, Vec<_>) = {
+                        let records = self.records();
+                        let waiting = std::mem::take(&mut held).into_iter();
+                        waiting.partition(|asked| records.holds_back(asked))
+                    };
+                    held = still;
                     let late: Vec<_> = late
                         .iter()
                         .map(|asked| self.answer(asked, token, &mut readings))

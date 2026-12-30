@@ -192,6 +192,7 @@ fn menus_need(front: Option<&Viewer>, state: &State) -> impl PartialEq + use<> {
         Arrangement::of(state),
         commands::workspace_seen_by(viewer, state),
         OpenWindow::all(state, front),
+        what_reloads(front, state).is_some(),
         state.version_check,
     )
 }
@@ -531,7 +532,10 @@ pub fn show_menus(cx: &mut App) {
             is_full_screen,
             ..shell.view_of_main
         };
-        let can_copy = shell.can_copy;
+        let (can_copy, can_reload) = (
+            shell.can_copy,
+            what_reloads(front.as_ref(), state).is_some(),
+        );
         let windows = OpenWindow::all(state, front.as_ref());
         let is_checking_version = state.version_check == VersionCheck::Checking;
         let window = cx
@@ -553,6 +557,7 @@ pub fn show_menus(cx: &mut App) {
             is_checking_version,
             in_front,
             windows,
+            can_reload,
             can_copy: can_copy && window.is_some(),
         };
         commands::show_menu_bar(language, &now, cx);
@@ -1166,11 +1171,26 @@ pub fn add_connection(host: HostId, cx: &mut App) {
     });
 }
 
-pub fn reload_shown_host(cx: &mut App) {
-    let state = cx.global::<Shell>().desktop.read(cx).state();
-    if let Some(host) = state.host_page.clone() {
-        apply_later(Action::ReloadHost(host), cx);
+pub fn reload(cx: &mut App) {
+    if cx.active_window().is_none() {
+        return;
     }
+    let state = cx.global::<Shell>().desktop.read(cx).state();
+    if let Some(action) = what_reloads(in_front(cx).as_ref(), state) {
+        apply(action, cx);
+    }
+}
+
+fn what_reloads(front: Option<&Viewer>, state: &State) -> Option<Action> {
+    if let Some(viewer) = front {
+        let can_reload = state.can_reload(viewer);
+        return can_reload.then(|| Action::Reload(viewer.clone()));
+    }
+    let shows_hosts = state.settings_page == SettingsPage::Hosts && !state.hosts.is_empty();
+    shows_hosts.then(|| match &state.host_page {
+        Some(host) => Action::ReloadHost(host.clone()),
+        None => Action::ReloadHosts,
+    })
 }
 
 pub fn leave_guide(action: Action, cx: &mut App) {

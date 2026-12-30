@@ -131,6 +131,8 @@ fn system_keys(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("ctrl-shift-c", CopyText, Some(TERMINAL)),
             KeyBinding::new("ctrl-shift-v", PasteText, Some(TERMINAL)),
             KeyBinding::new("f11", NoAction, Some(TERMINAL)),
+            KeyBinding::new("f5", NoAction, Some(TERMINAL)),
+            KeyBinding::new("ctrl-r", NoAction, Some(TERMINAL)),
             KeyBinding::new("ctrl-n", NoAction, Some(TERMINAL)),
             KeyBinding::new("ctrl-down", EnterFolder, Some(FOLDERS)),
             KeyBinding::new("ctrl-up", LeaveFolder, Some(FOLDERS)),

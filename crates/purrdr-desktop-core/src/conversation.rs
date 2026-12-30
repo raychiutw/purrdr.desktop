@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::away::{TimeAway, last_words};
 use crate::cause::{Cause, Refusal};
+use crate::hosts::Reload;
 use crate::message::{Asked, Doing, Item, Prepared, StepResult};
-use crate::{Row, RowContent, RowId, Steps, ToolStep};
+use crate::{NotReloaded, Reloading, Row, RowContent, RowId, Steps, ToolStep};
 
 pub(crate) const MOST_PAGES_LOOKED_IN: usize = 20;
 const PAUSE: SignedDuration = SignedDuration::from_mins(15);
@@ -36,6 +37,7 @@ pub struct Conversation {
     pub rows: Arc<Vec<Arc<Row>>>,
     pub loading_older: bool,
     pub is_behind: bool,
+    pub not_reloaded: Option<NotReloaded>,
     pub place: Option<Place>,
     has_older: bool,
     id: Option<ConversationId>,
@@ -43,6 +45,8 @@ pub struct Conversation {
     unfolded: HashSet<RowId>,
     pages: usize,
     time_away: Option<TimeAway>,
+    reload: Option<Reload>,
+    read_at: Option<Timestamp>,
 }
 
 pub(crate) enum Change {
@@ -190,7 +194,40 @@ impl Conversation {
         wants
     }
 
+    pub fn reloading(&self) -> Option<Reloading> {
+        self.reload.map(Reload::shown)
+    }
+
+    pub(crate) fn begin_reload(&mut self, number: u64) -> bool {
+        let begins = self.id.is_some() && self.reload.is_none();
+        if begins {
+            self.reload = Some(Reload::new(number));
+        }
+        begins
+    }
+
+    pub(crate) fn reload_takes_long(&mut self, number: u64) {
+        if let Some(reload) = &mut self.reload {
+            reload.takes_long(number);
+        }
+    }
+
+    pub(crate) fn stop_reload(&mut self) {
+        self.reload = None;
+    }
+
+    pub(crate) fn was_read(&mut self, at: Option<Timestamp>) {
+        self.read_at = at.or(self.read_at);
+    }
+
     pub(crate) fn failed(&mut self, cause: Cause) {
+        let was_reloading = self.reload.take().is_some();
+        if was_reloading && self.phase == ConversationPhase::Open {
+            self.not_reloaded = Some(NotReloaded {
+                read_at: self.read_at,
+            });
+            return;
+        }
         if !self.messages.is_empty() {
             self.is_behind = true;
             return;
@@ -216,6 +253,10 @@ impl Conversation {
 
     pub(crate) fn change(&mut self, change: Change) -> bool {
         self.is_behind = false;
+        self.not_reloaded = None;
+        if matches!(change, Change::Replaced(..)) {
+            self.reload = None;
+        }
         self.pages += 1;
         let asks = !matches!(change, Change::Newer(_));
         let messages = Arc::make_mut(&mut self.messages);
@@ -415,6 +456,7 @@ impl fmt::Debug for Conversation {
             .field("rows", &self.rows.len())
             .field("loading_older", &self.loading_older)
             .field("is_behind", &self.is_behind)
+            .field("not_reloaded", &self.not_reloaded)
             .finish_non_exhaustive()
     }
 }

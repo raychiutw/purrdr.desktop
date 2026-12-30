@@ -28,7 +28,9 @@ use crate::conversation_view::ConversationView;
 use crate::layout_view::LayoutView;
 use crate::new_chat_view::{NewChatView, ask_before_leaving};
 use crate::new_version::{new_version, tell_failure, tell_up_to_date};
-use crate::parts::{Words, labelled, over_the_top, title_bar, title_bar_button};
+use crate::parts::{
+    Words, chat_place, labelled, over_the_top, reloading, takes_long, title_bar, title_bar_button,
+};
 use crate::system::{habits, running};
 use crate::tab_change_view::TabChangeView;
 use crate::terminal_view::TerminalView;
@@ -326,6 +328,9 @@ impl MainWindow {
         let tools = h_flex()
             .flex_none()
             .when(habits(cx).mac_look, |tools| tools.gap(layout::GAP))
+            .when(state.is_reloading(), |tools| {
+                tools.gap(layout::GAP).child(reloading(words, cx))
+            })
             .child(tool_group(hosts.into_iter().chain([new_chat]), cx))
             .child(toggle);
         let bar = h_flex().justify_between().child(start).child(tools);
@@ -509,13 +514,12 @@ fn title(state: &State, columns: Columns, words: &Words, cx: &App) -> Option<Div
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(name),
             )
-            .child(
-                labelled("chat-place", Role::Label, place.clone())
-                    .truncate()
-                    .text_size(layout::SMALL_TEXT)
-                    .text_color(cx.theme().muted_foreground)
-                    .child(place),
-            );
+            .child(chat_place(
+                place,
+                takes_long(state, &Viewer::Main),
+                words,
+                cx,
+            ));
         h_flex()
             .flex_1()
             .min_w_0()
@@ -577,6 +581,7 @@ fn menu_button(
         is_checking_version: state.version_check == VersionCheck::Checking,
         in_front: InFront::Main,
         windows: OpenWindow::all(state, Some(&Viewer::Main)),
+        can_reload: state.can_reload(&Viewer::Main),
         can_copy: false,
     };
     let items = window_menu(state.language, &now);

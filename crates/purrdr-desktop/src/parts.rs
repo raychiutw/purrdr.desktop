@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
+use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, TitleBar,
     h_flex, v_flex,
@@ -14,7 +15,8 @@ use gpui_kit::{
     div, svg, transparent_black,
 };
 use purrdr_desktop_core::{
-    Action, Host, Language, LeftOnHost, PaletteMode, SettingsTrouble, State, Text, Token,
+    Action, Host, Language, LeftOnHost, PaletteMode, Reloading, SettingsTrouble, State, Text,
+    Token, Viewer,
 };
 
 use crate::controls::{ButtonLook as _, Switch, edged};
@@ -150,6 +152,40 @@ pub fn labelled(
     label: SharedString,
 ) -> impl ParentElement + Styled + IntoElement {
     div().id(id).role(role).aria_label(label).test_support()
+}
+
+pub fn reloading(words: &Words, cx: &App) -> impl IntoElement + use<> {
+    labelled("reloading", Role::Status, words.get(Text::Reloading).into())
+        .flex_none()
+        .child(Spinner::new().small().color(cx.theme().muted_foreground))
+}
+
+pub fn chat_place(place: SharedString, is_reloading: bool, words: &Words, cx: &App) -> AnyElement {
+    if !is_reloading {
+        return labelled("chat-place", Role::Label, place.clone())
+            .truncate()
+            .text_size(layout::SMALL_TEXT)
+            .text_color(cx.theme().muted_foreground)
+            .child(place)
+            .into_any_element();
+    }
+    let text = SharedString::from(words.get(Text::ReloadingEllipsis));
+    let color = cx.theme().muted_foreground;
+    labelled("chat-reloading", Role::Status, text.clone())
+        .flex()
+        .items_center()
+        .gap(layout::TAG_GAP)
+        .text_size(layout::SMALL_TEXT)
+        .text_color(color)
+        .child(Spinner::new().xsmall().color(color))
+        .child(text)
+        .into_any_element()
+}
+
+pub fn takes_long(state: &State, viewer: &Viewer) -> bool {
+    let view = state.view(viewer);
+    let reloading = view.and_then(|view| view.conversation.reloading());
+    reloading == Some(Reloading::TakesLong)
 }
 
 pub fn set_apart(id: impl Into<ElementId>, child: impl IntoElement) -> Stateful<Div> {

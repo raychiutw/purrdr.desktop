@@ -9,6 +9,7 @@ use tokio::time::{sleep, timeout};
 use crate::absences::ToCount;
 use crate::adding::{KnownMethod, ToAdd};
 use crate::cause::Cause;
+use crate::chat_view::Reloads;
 use crate::connection_test::ToTest;
 use crate::connections::SignInKey;
 use crate::editing::ToEdit;
@@ -48,7 +49,7 @@ pub(crate) enum Work {
     WaitForMessage(u64),
     WaitForNewChat(u64, Duration),
     LookAgain(Duration),
-    ReloadTakesLong(HostId, u64),
+    ReloadTakesLong(Reloads, u64),
 }
 
 pub(crate) struct HostErrand {
@@ -195,9 +196,9 @@ impl Runner {
                 sleep(after).await;
                 reporter.report(Event::LookAgain);
             }),
-            Work::ReloadTakesLong(host, number) => self.spawn(async move {
+            Work::ReloadTakesLong(what, number) => self.spawn(async move {
                 sleep(UNNOTICED).await;
-                reporter.report(Event::ReloadTakesLong(host, number));
+                reporter.report(Event::ReloadTakesLong(what, number));
             }),
             Work::CountAbsence(to_count, held) => {
                 let clock = self.services.clock.clone();

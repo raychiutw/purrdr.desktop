@@ -12,6 +12,7 @@ use tokio::time::Instant;
 
 use crate::absences::ToCount;
 use crate::adding::{Attempt, Progress};
+use crate::chat_view::Reloads;
 use crate::connection_test::TestNews;
 use crate::connections::SignInKey;
 use crate::editing::EditNews;
@@ -151,7 +152,7 @@ pub(crate) enum Event {
     MessageIsLate(u64),
     NewChatWaited(u64),
     LookAgain,
-    ReloadTakesLong(HostId, u64),
+    ReloadTakesLong(Reloads, u64),
     Finished(HostId, u64, Done),
     LeftBehind(HostId),
 }

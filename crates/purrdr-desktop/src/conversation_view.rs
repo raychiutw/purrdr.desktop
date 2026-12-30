@@ -17,14 +17,14 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Away, ChatKey, Code, Conversation, ConversationPhase, Desktop, HostStatus, Outgoing, Place,
-    Row, RowContent, RowId, State, StepResult, Steps, Text, Token, ToolStep, UserSaid, ViewAct,
-    Viewer, images, opens_outside, told_moment,
+    Action, Away, ChatKey, Code, Conversation, ConversationPhase, Desktop, HostStatus, NotReloaded,
+    Outgoing, Place, Row, RowContent, RowId, State, StepResult, Steps, Text, Token, ToolStep,
+    UserSaid, ViewAct, Viewer, images, opens_outside, told_moment,
 };
 
 use crate::composer::Composer;
 use crate::controls::{ButtonLook as _, edged};
-use crate::host_status::told;
+use crate::host_status::{moment_in_a_sentence, told};
 use crate::new_chat_view::mode_told;
 use crate::outgoing_view::outgoing;
 use crate::parts::{
@@ -520,10 +520,12 @@ fn banner(state: &State, viewer: &Viewer, words: &Words, cx: &App) -> Option<Any
     let host = state.chat_in(viewer)?.key.host();
     let host = state.hosts.iter().find(|known| known.id == *host)?;
     let told = told(host);
+    let conversation = &state.view(viewer)?.conversation;
+    if let (HostStatus::Connected, Some(kept)) = (host.status, conversation.not_reloaded) {
+        return Some(not_reloaded(kept, viewer, words, cx));
+    }
     let (text, waits) = match host.status {
-        HostStatus::Connected if state.view(viewer)?.conversation.is_behind => {
-            (Text::ConversationBehind, true)
-        }
+        HostStatus::Connected if conversation.is_behind => (Text::ConversationBehind, true),
         HostStatus::Connected | HostStatus::Removing => return None,
         HostStatus::Reconnecting => (Text::LostConnection, true),
         HostStatus::Connecting => (Text::Connecting, true),
@@ -535,7 +537,19 @@ fn banner(state: &State, viewer: &Viewer, words: &Words, cx: &App) -> Option<Any
     } else {
         IconName::TriangleAlert
     };
-    let banner = labelled("conversation-banner", Role::Status, words.get(text).into())
+    let banner = stripe(words.get(text).into(), cx)
+        .text_color(color)
+        .child(Icon::new(icon).small().flex_none())
+        .child(div().min_w_0().child(words.get(text)))
+        .children(
+            told.can_retry
+                .then(|| try_again("retry-chat-host", host, words, cx)),
+        );
+    Some(banner.into_any_element())
+}
+
+fn stripe(told: SharedString, cx: &App) -> impl ParentElement + Styled + IntoElement + use<> {
+    labelled("conversation-banner", Role::Status, told)
         .flex()
         .flex_none()
         .items_center()
@@ -545,14 +559,44 @@ fn banner(state: &State, viewer: &Viewer, words: &Words, cx: &App) -> Option<Any
         .px(layout::PAGE_INSET)
         .py(layout::GAP)
         .bg(theme::color(Token::NeedsYouWash, cx))
-        .text_color(color)
-        .child(Icon::new(icon).small().flex_none())
-        .child(div().min_w_0().child(words.get(text)))
-        .children(
-            told.can_retry
-                .then(|| try_again("retry-chat-host", host, words, cx)),
-        );
-    Some(banner.into_any_element())
+}
+
+fn not_reloaded(kept: NotReloaded, viewer: &Viewer, words: &Words, cx: &App) -> AnyElement {
+    let title = words.get(Text::ConversationNotReloaded);
+    let since = kept.read_at.map(|at| {
+        let time = moment_in_a_sentence(at, &ZonedDateTime::now(), words);
+        words.get(Text::ShowingWhatWasRead).replace("{time}", &time)
+    });
+    let told = match &since {
+        Some(since) => format!("{title}. {since}"),
+        None => title.to_owned(),
+    };
+    let color = theme::color(Token::StatusNeedsYou, cx);
+    let again = Action::InView(viewer.clone(), ViewAct::ReloadConversation);
+    stripe(told.into(), cx)
+        .child(
+            Icon::new(IconName::TriangleAlert)
+                .small()
+                .flex_none()
+                .text_color(color),
+        )
+        .child(
+            div()
+                .text_color(color)
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(title),
+        )
+        .children(since.map(|since| div().min_w_0().child(format!("· {since}"))))
+        .child(
+            Button::new("reload-conversation")
+                .plain(cx)
+                .small()
+                .flex_none()
+                .label(words.get(Text::TryAgain))
+                .accessibility_label(words.get(Text::TryConversationAgain))
+                .on_click(move |_, _, cx| app::apply_later(again.clone(), cx)),
+        )
+        .into_any_element()
 }
 
 fn loading_earlier(words: &Words, cx: &App) -> impl IntoElement + use<> {

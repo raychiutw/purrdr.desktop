@@ -8,6 +8,12 @@ use purrdr_desktop_core::{HostIcon, NotificationKind};
 use purrdr_desktop_testing::{Computer, FakeChat, Herdr};
 use support::{Notices, SELECT_ALL, Screen, add_host, open_host_page, open_tall_hosts, type_text};
 
+const RELOAD: &str = if cfg!(target_os = "macos") {
+    "cmd-r"
+} else {
+    "f5"
+};
+
 fn with_its_page(system: System, cx: &mut TestAppContext) -> (Screen<'_>, AnyWindowHandle) {
     let mut screen = Screen::open_as(system, cx);
     add_host(&mut screen, "Studio Mac");
@@ -232,7 +238,7 @@ fn a_host_that_is_offline_says_since_when_why_and_what_still_works(cx: &mut Test
     let why = "Offline. Make sure the host is on, awake, and online.";
     assert_eq!(screen.times_read(settings, why), 1);
 
-    screen.cx.update(purrdr_desktop::reload_shown_host);
+    screen.press(RELOAD);
     assert!(screen.shows(settings, "Can't Connect to This Host"));
     assert_eq!(screen.times_read(settings, why), 1);
     screen.settle();
@@ -279,7 +285,7 @@ fn a_read_only_device_is_told_why_it_cannot_change_the_host(cx: &mut TestAppCont
 fn the_page_turns_a_spinner_only_when_reloading_takes_long(cx: &mut TestAppContext) {
     let (mut screen, settings) = with_its_page(System::CURRENT, cx);
     screen.computer.host.holds_lists();
-    screen.cx.update(purrdr_desktop::reload_shown_host);
+    screen.press(RELOAD);
     screen.settle();
     assert!(!screen.shows(settings, "Reloading"));
     wait(&mut screen, 1);

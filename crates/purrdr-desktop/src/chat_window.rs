@@ -15,7 +15,9 @@ use crate::commands::window_name;
 use crate::controls::ButtonLook as _;
 use crate::conversation_view::ConversationView;
 use crate::main_window::switch;
-use crate::parts::{Words, heading, labelled, note, over_the_top, title_bar};
+use crate::parts::{
+    Words, chat_place, heading, labelled, note, over_the_top, takes_long, title_bar,
+};
 use crate::system::habits;
 use crate::tab_change_view::TabChangeView;
 use crate::terminal_view::TerminalView;
@@ -213,13 +215,12 @@ impl ChatWindowView {
                             .font_weight(FontWeight::SEMIBOLD)
                             .child(name),
                     )
-                    .child(
-                        labelled("chat-place", Role::Label, place.clone())
-                            .truncate()
-                            .text_size(layout::SMALL_TEXT)
-                            .text_color(cx.theme().muted_foreground)
-                            .child(place),
-                    ),
+                    .child(chat_place(
+                        place,
+                        takes_long(state, &self.viewer),
+                        words,
+                        cx,
+                    )),
             )
             .child(switch(
                 self.viewer.clone(),

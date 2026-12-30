@@ -65,6 +65,7 @@ fn now(system: System, chats: Chats) -> Now {
             name: "Purrdr".into(),
             is_in_front: true,
         }],
+        can_reload: chats.any,
         can_copy: true,
     }
 }
@@ -81,6 +82,7 @@ const MAC_KEYS: &[&str] = &[
     "cmd-m: Minimize",
     "cmd-n: NewChat",
     "cmd-q: Quit",
+    "cmd-r: Reload",
     "cmd-shift-j: NextNeedingYou",
     "cmd-shift-n: AddHost",
     "cmd-v: PasteText in Terminal",
@@ -94,6 +96,8 @@ const OTHER_KEYS: &[&str] = &[
     "ctrl-,: OpenSettings",
     "ctrl-n: NewChat",
     "ctrl-n: NoAction in Terminal",
+    "ctrl-r: Reload",
+    "ctrl-r: NoAction in Terminal",
     "ctrl-shift-b: ToggleSidebar",
     "ctrl-shift-c: CopyText in Terminal",
     "ctrl-shift-f: SearchChats",
@@ -103,6 +107,8 @@ const OTHER_KEYS: &[&str] = &[
     "ctrl-shift-t: ToggleTerminal",
     "ctrl-shift-v: PasteText in Terminal",
     "ctrl-shift-w: CloseWindow",
+    "f5: Reload",
+    "f5: NoAction in Terminal",
     "f11: FullScreen",
     "f11: NoAction in Terminal",
     "ctrl-down: EnterFolder in Folders",
@@ -373,7 +379,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
     ];
     assert_eq!(
         off(NO_CHATS, InFront::Main, true),
-        [&["New Chat", "Search Chats"][..], &in_chats].concat()
+        [&["New Chat", "Reload", "Search Chats"][..], &in_chats].concat()
     );
     assert_eq!(
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Main, true),
@@ -424,6 +430,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Close Window",
             "Copy",
             "Hide Sidebar",
+            "Reload",
             "Enter Full Screen",
             "Next Chat",
             "Previous Chat",
@@ -505,6 +512,7 @@ fn the_window_menu_knows_what_can_be_done() {
             "  -",
             "  Rename Workspace… = purrdr::RenameWorkspace off",
             "  Close Workspace… = purrdr::CloseWorkspace off",
+            "Reload = purrdr::Reload off",
             "Sort By > off",
             "Show Host > off",
             "-",
@@ -698,6 +706,8 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "# View",
             "Hide Sidebar = purrdr::ToggleSidebar",
             "-",
+            "Reload = purrdr::Reload",
+            "-",
             "Show Host >",
             "Sort By >",
             "-",
@@ -753,6 +763,7 @@ fn the_window_menu_offers_what_can_be_done_now(cx: &mut TestAppContext) {
         ("Add Host…", true),
         ("Search Chats", false),
         ("Chat", true),
+        ("Reload", false),
         ("Sort By", false),
         ("Show Host", false),
         ("Enter Full Screen", true),

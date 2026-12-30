@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 use crate::adding::{Adding, Attempt, Keeping, KnownMethod, Outcome, Reached, Way};
 use crate::away::AWAY;
 use crate::cause::{Cause, Refusal};
-use crate::chat_view::Sight;
+use crate::chat_view::{Reloads, Sight};
 use crate::chats::{beside, found, merged};
 use crate::connection_test::{Testing, Then};
 use crate::connections::{
@@ -43,7 +43,7 @@ use crate::{
     ConversationPhase, EditingConnection, FolderName, Host, HostIcon, HostId, HostStatus, Language,
     LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewVersion,
     NewWorktree, Notification, NotificationKind, NotificationPermission, NotificationTag,
-    OutgoingId, PairingFailure, PairingLink, Panes, RequestAct, RequestCard, RequestKey,
+    OutgoingId, PairingFailure, PairingLink, Panes, Reloading, RequestAct, RequestCard, RequestKey,
     RequestNotice, Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TabLayout,
     TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates, VersionCheck, ViewAct,
     Viewer, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
@@ -125,6 +125,8 @@ pub enum Action {
     ResumeConnection(HostId, ConnectionId),
     TryHostAgain(HostId),
     ReloadHost(HostId),
+    ReloadHosts,
+    Reload(Viewer),
     SearchChats(Typed),
     SortChats(ChatSort),
     ShowHost(Option<HostId>),
@@ -509,6 +511,36 @@ impl State {
             Viewer::Main => self.selected_chat(),
             Viewer::Window(_) => self.chat_of(self.view(viewer)?),
         }
+    }
+
+    pub fn can_reload(&self, viewer: &Viewer) -> bool {
+        match viewer {
+            Viewer::Main => !self.hosts.is_empty(),
+            Viewer::Window(chat) => {
+                let window = self.window(chat);
+                window.is_some_and(|window| window.ended.is_none() && !window.view.in_terminal)
+                    && self.chat_in(viewer).is_some()
+            }
+        }
+    }
+
+    pub fn is_reloading(&self) -> bool {
+        let mut hosts = self.hosts.iter();
+        hosts.any(|host| host.reloading == Some(Reloading::TakesLong))
+    }
+
+    pub fn chats_not_reloaded(&self) -> Vec<&Host> {
+        let is_shown = |host: &&Host| {
+            host.not_reloaded.is_some()
+                && host.status == HostStatus::Connected
+                && self.shows_host(&host.id)
+        };
+        self.hosts.iter().filter(is_shown).collect()
+    }
+
+    pub fn hosts_not_reloaded(&self) -> Vec<&Host> {
+        let hosts = self.hosts.iter();
+        hosts.filter(|host| host.not_reloaded.is_some()).collect()
     }
 
     pub fn windows(&self) -> &[ChatWindow] {
@@ -1083,11 +1115,9 @@ impl Desktop {
                 let work = self.hosts.try_again(&host);
                 self.runner.start(work);
             }
-            Action::ReloadHost(host) => {
-                for work in self.hosts.reload(&host) {
-                    self.runner.start(work);
-                }
-            }
+            Action::ReloadHost(host) => self.reload_host(&host),
+            Action::ReloadHosts => self.reload_hosts(),
+            Action::Reload(viewer) => self.reload(&viewer),
             Action::SearchChats(typed) => self.state.search = typed,
             Action::SortChats(sort) => {
                 self.state.chat_sort = sort;
@@ -1264,6 +1294,7 @@ impl Desktop {
                 }
             }
             ViewAct::ToggleSteps(steps) => view.conversation.toggle_steps(&steps),
+            ViewAct::ReloadConversation => self.reload_conversation(viewer),
             ViewAct::ToggleAway => view.conversation.toggle_away(),
             ViewAct::ShowTerminal => self.switch_to_terminal(viewer, true),
             ViewAct::ShowConversation => self.switch_to_terminal(viewer, false),
@@ -1341,6 +1372,7 @@ impl Desktop {
             self.state.closed_workspace = None;
         }
         for viewer in self.state.viewers() {
+            self.keep_reloading(&viewer);
             self.keep_terminal(&viewer);
             self.keep_requests(&viewer);
             self.show_composer(&viewer);
@@ -1400,13 +1432,19 @@ impl Desktop {
             Event::LeftBehind(host) => self.left_behind(Some(&host)),
             Event::Watched(host, generation, now, news) => {
                 let was = self.statuses_here();
+                let now = (now, self.now());
                 if let Some(heard) = self.hosts.heard(&host, generation, now, news) {
                     self.heard(&host, heard, was);
                 }
             }
-            Event::ReloadTakesLong(host, number) => {
-                self.hosts.reload_takes_long(&host, number);
-            }
+            Event::ReloadTakesLong(what, number) => match what {
+                Reloads::Host(host) => self.hosts.reload_takes_long(&host, number),
+                Reloads::Conversation(viewer) => {
+                    if let Some(view) = self.state.view_mut(&viewer) {
+                        view.conversation.reload_takes_long(number);
+                    }
+                }
+            },
             Event::Removed(key, result) => self.removed(&key, result),
         }
     }
@@ -2127,6 +2165,7 @@ impl Desktop {
             return;
         };
         let tells_outbox = self.first_reading(&chat).as_ref() == Some(viewer);
+        let now = self.now();
         let Some(view) = self.state.view_mut(viewer) else {
             return;
         };
@@ -2134,6 +2173,7 @@ impl Desktop {
         match change {
             Ok(change) => {
                 let wants_older = conversation.change(change);
+                conversation.was_read(now);
                 if tells_outbox && let Some(outbox) = self.outboxes.get_mut(&chat) {
                     outbox.read(id, conversation.messages());
                 }
@@ -2242,6 +2282,66 @@ impl Desktop {
         });
         if let Some(chat) = self.reading(viewer).filter(|_| waits) {
             self.hosts.read_again(viewer, chat.host());
+        }
+    }
+
+    fn now(&self) -> Option<Timestamp> {
+        Timestamp::try_from(self.runner.now()).ok()
+    }
+
+    fn reload(&mut self, viewer: &Viewer) {
+        match viewer {
+            Viewer::Main => {
+                self.reload_hosts();
+                if matches!(self.state.content(), Content::Chat(_)) && !self.state.main.in_terminal
+                {
+                    self.reload_conversation(viewer);
+                }
+            }
+            Viewer::Window(_) if self.state.can_reload(viewer) => self.reload_conversation(viewer),
+            Viewer::Window(_) => {}
+        }
+    }
+
+    fn reload_hosts(&mut self) {
+        let hosts: Vec<_> = self
+            .state
+            .hosts
+            .iter()
+            .map(|host| host.id.clone())
+            .collect();
+        for host in hosts {
+            self.reload_host(&host);
+        }
+    }
+
+    fn reload_host(&mut self, host: &HostId) {
+        for work in self.hosts.reload(host) {
+            self.runner.start(work);
+        }
+    }
+
+    fn reload_conversation(&mut self, viewer: &Viewer) {
+        let Some(host) = self.reading(viewer).map(|chat| chat.host().clone()) else {
+            return;
+        };
+        if !self.hosts.is_reached(&host) {
+            return self.reload_host(&host);
+        }
+        let number = self.hosts.next_reload();
+        let view = self.state.view_mut(viewer);
+        if view.is_some_and(|view| view.conversation.begin_reload(number)) {
+            self.hosts.read_again(viewer, &host);
+            let what = Reloads::Conversation(viewer.clone());
+            self.runner.start(Work::ReloadTakesLong(what, number));
+        }
+    }
+
+    fn keep_reloading(&mut self, viewer: &Viewer) {
+        let host = self.reading(viewer).map(|chat| chat.host().clone());
+        let is_reached = host.is_some_and(|host| self.hosts.is_reached(&host));
+        if let Some(view) = self.state.view_mut(viewer).filter(|_| !is_reached) {
+            view.conversation.stop_reload();
         }
     }
 

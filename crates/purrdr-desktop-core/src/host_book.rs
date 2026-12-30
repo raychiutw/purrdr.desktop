@@ -12,17 +12,19 @@ use crate::absences::Presence;
 use crate::adding::is_another_host;
 use crate::backup::{self, Backup, Happened, Next};
 use crate::cause::Cause;
+use crate::chat_view::Reloads;
 use crate::chats::keep_last_messages;
 use crate::connection_test::Room;
 use crate::connections::{ConnectionId, Connections, Left, SignInKey};
 use crate::conversation::Change;
+use crate::hosts::Reload;
 use crate::requests::{Abilities, ChatPlace};
 use crate::runner::{Errand, Hold, HostErrand, Work};
 use crate::secrets::Asking;
 use crate::watch::{News, SignedOut, Standing, ToFollow, ToRead, ToWatch};
 use crate::{
     Blocked, ChatKey, ConnectionKind, ConnectionMethod, Host, HostIcon, HostId, HostNotifications,
-    HostServiceId, HostStatus, HostTrouble, NotificationKind, Reloading, Viewer,
+    HostServiceId, HostStatus, HostTrouble, NotReloaded, NotificationKind, Viewer,
 };
 
 #[derive(Default)]
@@ -51,15 +53,12 @@ struct Kept {
     was_reached: bool,
     reading: Vec<ToFollow>,
     reload: Option<Reload>,
+    not_reloaded: Option<NotReloaded>,
+    read_at: Option<Timestamp>,
     errands: Hold,
     batch: u64,
     asked_about: Vec<ConnectionId>,
     stage: Stage,
-}
-
-struct Reload {
-    number: u64,
-    is_slow: bool,
 }
 
 enum Stage {
@@ -189,6 +188,8 @@ impl Hosts {
             was_reached: false,
             reading: Vec::new(),
             reload: None,
+            not_reloaded: None,
+            read_at: None,
             errands: Hold::new(),
             batch: 0,
             asked_about,
@@ -313,33 +314,34 @@ impl Hosts {
         self.watch_again(id, waiting, |_| is_paused)
     }
 
-    pub fn reload(&mut self, id: &HostId) -> Vec<Work> {
+    pub fn next_reload(&mut self) -> u64 {
         self.generation += 1;
-        let number = self.generation;
+        self.generation
+    }
+
+    pub fn reload(&mut self, id: &HostId) -> Vec<Work> {
+        let number = self.next_reload();
         let Some(host) = self.host_mut(id) else {
             return Vec::new();
         };
         if host.watching().is_none() || host.reload.is_some() {
             return Vec::new();
         }
-        host.reload = Some(Reload {
-            number,
-            is_slow: false,
-        });
+        host.reload = Some(Reload::new(number));
         let work = if host.is_reached() {
             host.ask(ToRead::ListAgain);
             None
         } else {
             self.try_again(id)
         };
-        let is_slow = Work::ReloadTakesLong(id.clone(), number);
+        let is_slow = Work::ReloadTakesLong(Reloads::Host(id.clone()), number);
         work.into_iter().chain([is_slow]).collect()
     }
 
     pub fn reload_takes_long(&mut self, id: &HostId, number: u64) {
         let reload = self.host_mut(id).and_then(|host| host.reload.as_mut());
-        if let Some(reload) = reload.filter(|reload| reload.number == number) {
-            reload.is_slow = true;
+        if let Some(reload) = reload {
+            reload.takes_long(number);
         }
     }
 
@@ -441,7 +443,7 @@ impl Hosts {
         &mut self,
         id: &HostId,
         generation: u64,
-        now: Instant,
+        (now, at): (Instant, Option<Timestamp>),
         news: News,
     ) -> Option<Heard> {
         let host = self.host_mut(id)?;
@@ -513,6 +515,7 @@ impl Hosts {
             News::Chats(mut chats) => {
                 keep_last_messages(&mut chats, host.chats.as_deref().unwrap_or_default());
                 host.chats = Some(chats);
+                host.was_read(at);
                 return Some(Heard::Chats);
             }
             News::Workspaces(update) => {
@@ -532,8 +535,12 @@ impl Hosts {
                 return is_wanted.then_some(Heard::Conversation(viewer, id, change));
             }
             News::Request(change) => return Some(Heard::Request(change)),
-            News::ListedAgain => {
-                host.reload = None;
+            News::ListedAgain(result) => {
+                match (host.reload.take(), result) {
+                    (_, Ok(())) => host.was_read(at),
+                    (Some(_), Err(_)) => host.was_not_reloaded(),
+                    (None, Err(_)) => {}
+                }
                 return None;
             }
         };
@@ -621,6 +628,10 @@ impl Hosts {
             let is_known = !key.is_beside() || host.workspaces.is_some();
             host.chats.is_some() && is_known && host.chat(key).is_none()
         })
+    }
+
+    pub fn is_reached(&self, id: &HostId) -> bool {
+        self.host(id).is_some_and(Kept::is_reached)
     }
 
     pub fn is_connected(&self, id: &HostId) -> bool {
@@ -875,10 +886,8 @@ impl Kept {
             last_connected: self.last_connected,
             asks_about_backup: self.asks_about_backup,
             backup_declined: self.backup_declined,
-            reloading: self.reload.as_ref().map(|reload| match reload.is_slow {
-                true => Reloading::TakesLong,
-                false => Reloading::JustBegan,
-            }),
+            reloading: self.reload.map(Reload::shown),
+            not_reloaded: self.not_reloaded,
             tabs_blocked: self.blocked(|abilities| abilities.changes_tabs),
             workspaces_blocked: self
                 .blocked(|abilities| abilities.changes_workspaces)
@@ -912,9 +921,26 @@ impl Kept {
         let is_settled = status == HostStatus::Connected || status.is_trouble();
         let mut candidates = self.connections.candidates();
         let all_failed = candidates.all(|method| self.backup.has_failed(&method.id));
-        if all_failed || is_settled && !tries_more {
-            self.reload = None;
+        if !all_failed && (!is_settled || tries_more) {
+            return;
         }
+        let was_reloading = self.reload.take().is_some();
+        if status == HostStatus::Connected {
+            self.not_reloaded = None;
+        } else if was_reloading {
+            self.was_not_reloaded();
+        }
+    }
+
+    fn was_read(&mut self, at: Option<Timestamp>) {
+        self.read_at = at.or(self.read_at);
+        self.not_reloaded = None;
+    }
+
+    fn was_not_reloaded(&mut self) {
+        self.not_reloaded = Some(NotReloaded {
+            read_at: self.read_at,
+        });
     }
 
     fn is_reached(&self) -> bool {
@@ -1120,7 +1146,7 @@ mod tests {
                 abilities: Abilities::default(),
                 service: service.map(|service| HostServiceId::new(service.into())),
             };
-            assert!(hosts.heard(&id, 1, Instant::now(), news).is_some());
+            assert!(hosts.heard(&id, 1, (Instant::now(), None), news).is_some());
             hosts.shown()[0].service.clone()
         };
         assert_eq!(reaches(None), None);
