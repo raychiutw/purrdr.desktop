@@ -58,7 +58,7 @@ impl FakeMessage {
             .iter()
             .map(|(kind, path)| json!({"kind": kind, "path": path}));
         self.0["uploads"] = json!({
-            "state": "found", "text": text, "imageCount": pictures,
+            "state": "found", "text": text, "image_count": pictures,
             "items": items.collect::<Vec<_>>(),
         });
         self
