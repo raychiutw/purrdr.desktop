@@ -136,6 +136,7 @@ impl SettingsWindow {
             Some(HostPart::HostService) => words.get(Text::HostService).to_owned(),
             Some(HostPart::Herdr) => HERDR.to_owned(),
             Some(HostPart::Agents) => words.get(Text::AgentIntegration).to_owned(),
+            Some(HostPart::Devices) => words.get(Text::PairedDevices).to_owned(),
             None => host.map(|host| host.name.clone()).unwrap_or_default(),
         };
         match host {

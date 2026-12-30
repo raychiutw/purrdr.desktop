@@ -53,6 +53,13 @@ impl Words {
     }
 }
 
+pub fn device_name<'a>(name: &'a str, words: &Words) -> &'a str {
+    match name {
+        "" => words.get(Text::UnnamedDevice),
+        name => name,
+    }
+}
+
 pub fn heading(text: &str, size: Pixels) -> impl IntoElement + use<> {
     words(text, Role::Heading, size, None)
 }

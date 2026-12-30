@@ -17,6 +17,7 @@ mod connection_test;
 mod connections_page;
 mod controls;
 mod conversation_view;
+mod devices_page;
 mod display_needs;
 mod dock;
 mod edit_connection;

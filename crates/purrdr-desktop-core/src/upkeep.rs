@@ -4,11 +4,12 @@ use std::time::Duration;
 
 use purrdr_relay_client::{
     AgentActivation, AgentKind, Connection, Error, HerdrSetup, HerdrUpdateProgress, HerdrVersions,
-    HostServiceStatus, HostServiceUpdate, UpdateChannel,
+    HostServiceStatus, HostServiceUpdate, PairedDevice, UpdateChannel,
 };
 
 use crate::agents_upkeep::{AgentsOnHost, AgentsUpkeep};
 use crate::cause::Cause;
+use crate::devices_upkeep::{self, Cleared, DevicesUpkeep};
 use crate::herdr_upkeep::{HerdrOnHost, HerdrUpkeep};
 use crate::host_book::Hosts;
 use crate::service_upkeep::ServiceUpkeep;
@@ -19,6 +20,7 @@ pub enum HostPart {
     HostService,
     Herdr,
     Agents,
+    Devices,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -31,6 +33,9 @@ pub enum UpkeepAct {
     SetUpHerdr,
     UpdateHerdr,
     TurnAgent(AgentKind, bool),
+    PickDevices(bool),
+    PickDevice(PairedDevice, bool),
+    ClearDevices(Vec<PairedDevice>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +70,7 @@ pub struct HostUpkeep {
     pub service: ServiceUpkeep,
     pub herdr: HerdrUpkeep,
     pub agents: AgentsUpkeep,
+    pub devices: DevicesUpkeep,
 }
 
 impl From<Error> for UpkeepTrouble {
@@ -159,12 +165,14 @@ pub(crate) enum Duty {
     ReadHerdrVersions,
     ReadHerdrUpdate,
     ReadAgents,
+    ReadDevices,
     Update,
     TurnAutoUpdate(bool),
     ChooseChannel(UpdateChannel),
     SetUpHerdr,
     UpdateHerdr,
     TurnAgent(AgentKind, bool),
+    ClearDevices(Vec<PairedDevice>),
 }
 
 pub(crate) enum Tended {
@@ -173,12 +181,14 @@ pub(crate) enum Tended {
     HerdrVersionsRead(Result<HerdrVersions, UpkeepTrouble>),
     HerdrUpdateRead(Result<HerdrUpdateProgress, UpkeepTrouble>),
     AgentsRead(Result<AgentsOnHost, UpkeepTrouble>),
+    DevicesRead(Result<Vec<PairedDevice>, UpkeepTrouble>),
     Updated(Result<HostServiceUpdate, UpkeepTrouble>),
     AutoUpdateTurned(bool, Result<(), UpkeepTrouble>),
     ChannelChosen(UpdateChannel, Result<(), UpkeepTrouble>),
     HerdrSetUp(Result<HerdrSetup, UpkeepTrouble>),
     HerdrUpdated(Result<HerdrUpdateProgress, UpkeepTrouble>),
     AgentTurned(AgentKind, Result<Vec<AgentActivation>, UpkeepTrouble>),
+    DevicesCleared(Cleared),
 }
 
 impl Duty {
@@ -190,6 +200,7 @@ impl Duty {
                 | Self::ReadHerdrVersions
                 | Self::ReadHerdrUpdate
                 | Self::ReadAgents
+                | Self::ReadDevices
         )
     }
 
@@ -214,6 +225,10 @@ impl Duty {
             Self::ReadAgents => {
                 let read = AgentsOnHost::read(connection).await;
                 Tended::AgentsRead(read.map_err(UpkeepTrouble::from))
+            }
+            Self::ReadDevices => {
+                let read = devices_upkeep::read(connection).await;
+                Tended::DevicesRead(read.map_err(UpkeepTrouble::from))
             }
             Self::Update => {
                 let updated = connection.update_host_service().await;
@@ -242,6 +257,9 @@ impl Duty {
                 };
                 Tended::AgentTurned(kind, turned.map_err(UpkeepTrouble::from))
             }
+            Self::ClearDevices(devices) => {
+                Tended::DevicesCleared(devices_upkeep::clear(connection, devices).await)
+            }
         }
     }
 
@@ -252,12 +270,17 @@ impl Duty {
             Self::ReadHerdrVersions => Tended::HerdrVersionsRead(Err(trouble)),
             Self::ReadHerdrUpdate => Tended::HerdrUpdateRead(Err(trouble)),
             Self::ReadAgents => Tended::AgentsRead(Err(trouble)),
+            Self::ReadDevices => Tended::DevicesRead(Err(trouble)),
             Self::Update => Tended::Updated(Err(trouble)),
             Self::TurnAutoUpdate(is_on) => Tended::AutoUpdateTurned(is_on, Err(trouble)),
             Self::ChooseChannel(channel) => Tended::ChannelChosen(channel, Err(trouble)),
             Self::SetUpHerdr => Tended::HerdrSetUp(Err(trouble)),
             Self::UpdateHerdr => Tended::HerdrUpdated(Err(trouble)),
             Self::TurnAgent(kind, _) => Tended::AgentTurned(kind, Err(trouble)),
+            Self::ClearDevices(devices) => {
+                let devices = devices.into_iter().map(|device| (device, Err(trouble)));
+                Tended::DevicesCleared(devices.collect())
+            }
         }
     }
 }
@@ -306,6 +329,7 @@ impl Upkeep {
             left.upkeep.service.leave();
             left.upkeep.herdr.leave();
             left.upkeep.agents.leave();
+            left.upkeep.devices.leave();
             left.upkeep.part = None;
         }
         let Some(host) = host else {
@@ -314,6 +338,7 @@ impl Upkeep {
         let is_new = self.shown.replace(host.clone()).is_none();
         let kept = self.kept.entry(host.clone()).or_default();
         kept.upkeep.part = None;
+        kept.upkeep.devices.leave();
         if is_new {
             kept.upkeep.ask();
         }
@@ -354,6 +379,18 @@ impl Upkeep {
                 let may = upkeep.agents.turn(&kind, on);
                 may.then_some(Duty::TurnAgent(kind, on))
             }
+            UpkeepAct::PickDevices(picks) => {
+                upkeep.devices.pick(picks);
+                None
+            }
+            UpkeepAct::PickDevice(device, is_picked) => {
+                upkeep.devices.pick_one(&device, is_picked);
+                None
+            }
+            UpkeepAct::ClearDevices(devices) => {
+                let devices = upkeep.devices.clear(&devices);
+                (!devices.is_empty()).then_some(Duty::ClearDevices(devices))
+            }
         }
     }
 
@@ -367,6 +404,7 @@ impl Upkeep {
             Tended::HerdrVersionsRead(read) => upkeep.herdr.update.versions_read(read),
             Tended::HerdrUpdateRead(read) => upkeep.herdr.update_read(read),
             Tended::AgentsRead(read) => upkeep.agents.read(read),
+            Tended::DevicesRead(read) => upkeep.devices.read(read),
             Tended::Updated(answer) => upkeep.service.update_answered(answer),
             Tended::AutoUpdateTurned(is_on, turned) => {
                 upkeep.service.auto_update_turned(is_on, turned);
@@ -377,6 +415,7 @@ impl Upkeep {
             Tended::HerdrSetUp(answer) => upkeep.herdr.set_up_answered(answer),
             Tended::HerdrUpdated(answer) => upkeep.herdr.update_answered(answer),
             Tended::AgentTurned(kind, turned) => upkeep.agents.turned(&kind, turned),
+            Tended::DevicesCleared(cleared) => upkeep.devices.cleared(cleared),
         }
     }
 
@@ -431,6 +470,9 @@ impl Upkeep {
             }
             if is_shown && upkeep.agents.now.start() {
                 due.push((host.clone(), Duty::ReadAgents));
+            }
+            if is_shown && upkeep.devices.now.start() {
+                due.push((host.clone(), Duty::ReadDevices));
             }
         }
         due
@@ -492,5 +534,6 @@ impl HostUpkeep {
         self.herdr.now.ask();
         self.herdr.update.ask();
         self.agents.now.ask();
+        self.devices.now.ask();
     }
 }

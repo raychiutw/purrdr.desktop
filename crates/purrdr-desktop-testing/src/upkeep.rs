@@ -10,13 +10,16 @@ const HERDR_SETUP: &str = "herdr_setup";
 const HERDR_UPDATE: &str = "herdr_update";
 const ADE_STATUS: &str = "ade_status";
 const AGENT_ACTIVATION: &str = "agent_activation";
-const FEATURES: [&str; 5] = [
+const PAIRED_DEVICE_DETAILS: &str = "paired_device_details";
+const FEATURES: [&str; 6] = [
     UPDATE_CHANNEL,
     HERDR_SETUP,
     HERDR_UPDATE,
     ADE_STATUS,
     AGENT_ACTIVATION,
+    PAIRED_DEVICE_DETAILS,
 ];
+const THIS_DEVICE: &str = "d-this";
 const AGENTS: [&str; 3] = ["claude", "codex", "agy"];
 
 #[derive(Default)]
@@ -31,6 +34,43 @@ struct Activation {
     others: u64,
     items: Value,
     needs_restart: bool,
+}
+
+struct Device {
+    id: &'static str,
+    name: &'static str,
+    is_read_only: bool,
+    paired_at: &'static str,
+    connected_by: Vec<&'static str>,
+    last_connected: Option<&'static str>,
+    stays: bool,
+}
+
+impl Device {
+    fn new(id: &'static str, name: &'static str, paired_at: &'static str) -> Self {
+        Self {
+            id,
+            name,
+            is_read_only: false,
+            paired_at,
+            connected_by: Vec::new(),
+            last_connected: None,
+            stays: false,
+        }
+    }
+
+    fn known() -> Vec<Self> {
+        let mut iphone = Self::new("d-iphone", "iPhone · Purrdr", "2025-11-20T12:00:00Z");
+        iphone.connected_by = vec!["relay"];
+        iphone.last_connected = Some("2025-12-01T12:00:00Z");
+        let mut ipad = Self::new("d-ipad", "iPad · Purrdr", "2025-09-08T12:00:00Z");
+        ipad.is_read_only = true;
+        ipad.last_connected = Some("2025-10-03T13:40:00Z");
+        let mut this = Self::new(THIS_DEVICE, "MacBook Air · Purrdr", "2025-12-02T12:00:00Z");
+        this.connected_by = vec!["https"];
+        this.last_connected = Some("2025-12-03T12:00:00Z");
+        vec![iphone, ipad, this]
+    }
 }
 
 struct Records {
@@ -53,6 +93,7 @@ struct Records {
     herdr_way: Value,
     herdr_update: Value,
     activations: Vec<Activation>,
+    devices: Vec<Device>,
 }
 
 impl Default for Records {
@@ -85,6 +126,7 @@ impl Default for Records {
                     needs_restart: false,
                 })
                 .into(),
+            devices: Device::known(),
         }
     }
 }
@@ -179,6 +221,35 @@ impl FakeUpkeep {
         change(self.records().activation(agent).expect("認得的 Agent"))
     }
 
+    pub fn pairs(&self, id: &'static str, name: &'static str, paired_at: &'static str) {
+        let device = Device::new(id, name, paired_at);
+        self.records().devices.push(device);
+    }
+
+    pub fn paired(&self) -> Vec<&'static str> {
+        self.records()
+            .devices
+            .iter()
+            .map(|known| known.id)
+            .collect()
+    }
+
+    pub fn does_not_clear(&self, device: &str, stays: bool) {
+        let mut records = self.records();
+        let mut known = records.devices.iter_mut();
+        known
+            .find(|known| known.id == device)
+            .expect("配對過")
+            .stays = stays;
+    }
+
+    pub fn device_connects(&self, device: &str) {
+        let mut records = self.records();
+        let mut known = records.devices.iter_mut();
+        let known = known.find(|known| known.id == device).expect("配對過");
+        known.connected_by = vec!["ssh"];
+    }
+
     pub fn lacks(&self, features: impl IntoIterator<Item = &'static str>) {
         self.records().lacks.extend(features);
     }
@@ -253,6 +324,8 @@ impl FakeUpkeep {
             }
             "ade.status" => records.ades(herdr),
             "agent_activation.status" => records.activations(None),
+            "devices.list" => records.paired(),
+            "devices.revoke" => records.clears(asked["device_id"].as_str()?),
             "agent_activation.enable" | "agent_activation.disable" => {
                 let agent = records.activation(asked["agent"].as_str()?)?;
                 let turns_on = kind == "agent_activation.enable";
@@ -333,6 +406,37 @@ impl Records {
             answer["update_available"] = (installed != Some(newest)).into();
         }
         answer
+    }
+
+    fn paired(&self) -> Value {
+        let tells_more = !self.lacks.contains(&PAIRED_DEVICE_DETAILS);
+        let devices = self.devices.iter().map(|known| {
+            let mut device = json!({
+                "device_id": known.id,
+                "name": known.name,
+                "read_only": known.is_read_only,
+                "paired_at": known.paired_at,
+                "current": known.id == THIS_DEVICE,
+                "connected_transports": known.connected_by,
+            });
+            if let Some(at) = known.last_connected.filter(|_| tells_more) {
+                device["last_connected_at"] = at.into();
+            }
+            device
+        });
+        json!({"devices": devices.collect::<Vec<_>>()})
+    }
+
+    fn clears(&mut self, device: &str) -> Value {
+        if self
+            .devices
+            .iter()
+            .any(|known| known.id == device && known.stays)
+        {
+            return json!({"type": "error", "code": "host_write_failed", "message": "?"});
+        }
+        self.devices.retain(|known| known.id != device);
+        json!({"device_id": device})
     }
 
     fn activation(&mut self, agent: &str) -> Option<&mut Activation> {

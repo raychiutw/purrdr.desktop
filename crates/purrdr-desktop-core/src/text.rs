@@ -2263,6 +2263,158 @@ texts! {
         en: "Check {name} Again",
         zh_hant: "重新檢查 {name}",
     }
+    PairedDevices {
+        en: "Paired Devices",
+        zh_hant: "已配對裝置",
+    }
+    UnnamedDevice {
+        en: "Unnamed Device",
+        zh_hant: "未命名的裝置",
+    }
+    ThisDevice {
+        en: "This computer",
+        zh_hant: "這台電腦",
+    }
+    ReadOnlyInBrief {
+        en: "Read-only",
+        zh_hant: "唯讀",
+    }
+    PairedOn {
+        en: "Paired {name}",
+        zh_hant: "配對於 {name}",
+    }
+    ConnectedNowBy {
+        en: "Connected now: {name}",
+        zh_hant: "現在連線中：{name}",
+    }
+    AnotherWay {
+        en: "Another way",
+        zh_hant: "其他方式",
+    }
+    LastConnectedAt {
+        en: "Last connected {name}",
+        zh_hant: "最後連線：{name}",
+    }
+    NeverConnected {
+        en: "Never connected",
+        zh_hant: "從未連線",
+    }
+    HowToRemoveThisComputer {
+        en: "To remove this computer, use Remove Host… at the bottom of the host page.",
+        zh_hant: "要移除這台電腦，請用主機頁最下面的「移除主機…」。",
+    }
+    LastConnectedNeedsUpdate {
+        en: "Update the host service to see when each device last connected.",
+        zh_hant: "更新主機服務後，就能看到每台裝置最後連線的時間。",
+    }
+    DevicesNeedHostUpdate {
+        en: "Update the host service to see paired devices.",
+        zh_hant: "更新主機服務後，才能查看已配對裝置。",
+    }
+    CouldNotLoadDevices {
+        en: "Couldn't Load the Devices",
+        zh_hant: "無法載入裝置清單",
+    }
+    ClearAuthorization {
+        en: "Clear Authorization…",
+        zh_hant: "清除授權…",
+    }
+    ClearAuthorizationOf {
+        en: "Clear Authorization of {name}",
+        zh_hant: "清除「{name}」的授權",
+    }
+    ClearingDevice {
+        en: "Clearing…",
+        zh_hant: "正在清除…",
+    }
+    Clear {
+        en: "Clear",
+        zh_hant: "清除",
+    }
+    AskToClearDevice {
+        en: "Clear the Authorization for “{name}”?",
+        zh_hant: "要清除「{name}」的授權嗎？",
+    }
+    WhatClearingDoes {
+        en: "This device can't connect to this host until it's paired again.",
+        zh_hant: "清除後，這台裝置要重新配對才能再連上這台主機。",
+    }
+    WhatClearingAConnectedOneDoes {
+        en: "This device is connected right now and will be disconnected. It can't connect to this host until it's paired again.",
+        zh_hant: "這台裝置現在正在連線，清除後會斷線，要重新配對才能再連上這台主機。",
+    }
+    AskToClearDevices {
+        en: "Clear the Authorizations for {count} Devices?",
+        zh_hant: "要清除 {count} 台裝置的授權嗎？",
+    }
+    WhatClearingManyDoes {
+        en: "These devices can't connect to this host until they're paired again.",
+        zh_hant: "清除後，這些裝置要重新配對才能再連上這台主機。",
+    }
+    SomeAreConnected {
+        en: "Some of them are connected right now and will be disconnected.",
+        zh_hant: "其中有裝置現在正在連線，清除後會斷線。",
+    }
+    SelectDevicesEllipsis {
+        en: "Select Devices…",
+        zh_hant: "選取多台…",
+    }
+    SelectDevicesToClear {
+        en: "Select the devices to clear",
+        zh_hant: "選擇要清除的裝置",
+    }
+    DevicesSelected {
+        en: "{count} selected",
+        zh_hant: "已選 {count} 台",
+    }
+    ClearSelectedEllipsis {
+        en: "Clear Selected…",
+        zh_hant: "清除已選的裝置…",
+    }
+    ThisCannotBeSelected {
+        en: "This computer can't be selected. Use Remove Host… instead.",
+        zh_hant: "不能選這台電腦，請用「移除主機…」。",
+    }
+    ClearedOneDevice {
+        en: "Cleared 1 Device",
+        zh_hant: "已清除 1 台裝置的授權",
+    }
+    ClearedDevices {
+        en: "Cleared {count} Devices",
+        zh_hant: "已清除 {count} 台裝置的授權",
+    }
+    SomeNotCleared {
+        en: "{done} Cleared, {count} Not Cleared",
+        zh_hant: "已清除 {done} 台，{count} 台沒有清除",
+    }
+    NoneCleared {
+        en: "{count} Devices Weren't Cleared",
+        zh_hant: "{count} 台裝置都沒有清除",
+    }
+    WereCleared {
+        en: "Cleared: {name}.",
+        zh_hant: "已清除：{name}。",
+    }
+    WereNotCleared {
+        en: "Not cleared: {name}.",
+        zh_hant: "沒有清除：{name}。",
+    }
+    DeviceNotCleared {
+        en: "Not cleared.",
+        zh_hant: "沒有清除。",
+    }
+    DeviceMaybeCleared {
+        en: "Not sure whether it was cleared. The list reloads once connected.",
+        zh_hant: "不確定有沒有清除。連上後會重新讀取清單。",
+    }
+    NotSureDevicesCleared {
+        en: "Not Sure Whether {count} Devices Were Cleared",
+        zh_hant: "不確定有沒有清除 {count} 台裝置",
+    }
+    NotClearedTwice {
+        en: "The list reloads once connected. It won't clear them again.",
+        zh_hant: "連上後會重新讀取清單，不會再清除一次。",
+    }
     UpdateHerdrEllipsis {
         en: "Update herdr…",
         zh_hant: "更新 herdr…",
@@ -2322,6 +2474,14 @@ texts! {
     AgentMayNotWrite {
         en: "The host service doesn't have permission to change the settings. Give the account it runs as permission to write there, then try again.",
         zh_hant: "主機服務沒有權限更改設定。請讓執行主機服務的帳號可以寫入，再試一次。",
+    }
+    CutOffWhileClearing {
+        en: "The connection dropped before it was cleared. Try again.",
+        zh_hant: "還沒清除就斷線了，請再試一次。",
+    }
+    NotSureOneCleared {
+        en: "Not Sure Whether 1 Device Was Cleared",
+        zh_hant: "不確定有沒有清除 1 台裝置",
     }
     HerdrUpdateWayUnknown {
         en: "This host can't tell how herdr was installed, so Purrdr doesn't update it.",
@@ -3963,15 +4123,23 @@ pub fn what_works_without_the_host(needing: &[Text], language: Language) -> Stri
         .iter()
         .map(|name| name.in_language(language))
         .collect();
-    let (all, space) = match language {
-        Language::English => (in_english(&names), " "),
-        Language::TraditionalChinese => (names.join("、"), ""),
+    let space = match language {
+        Language::English => " ",
+        Language::TraditionalChinese => "",
     };
     if names.is_empty() {
         return works.to_owned();
     }
     let needs = Text::NeedsTheHost.in_language(language);
-    format!("{}{space}{works}", needs.replace("{names}", &all))
+    let needs = needs.replace("{names}", &listed(&names, language));
+    format!("{needs}{space}{works}")
+}
+
+pub fn listed(names: &[&str], language: Language) -> String {
+    match language {
+        Language::English => in_english(names),
+        Language::TraditionalChinese => names.join("、"),
+    }
 }
 
 fn in_english(names: &[&str]) -> String {

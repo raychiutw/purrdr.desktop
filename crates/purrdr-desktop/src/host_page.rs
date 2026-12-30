@@ -21,8 +21,8 @@ use crate::host_status::{on_its_page, told};
 use crate::parts::{Words, ask_to_remove, card, explained, left_on_host, note};
 use crate::upkeep_parts::doors;
 use crate::{
-    agents_page, app, backup, connections_page, herdr_page, host_icon, host_service_page, layout,
-    notifications_page, theme,
+    agents_page, app, backup, connections_page, devices_page, herdr_page, host_icon,
+    host_service_page, layout, notifications_page, theme,
 };
 
 struct Section {
@@ -72,11 +72,12 @@ const SECTIONS: &[Section] = &[
         },
     },
     Section {
-        needs_host: &[Text::AgentIntegration],
+        needs_host: &[Text::AgentIntegration, Text::PairedDevices],
         shown: |_, shown, cx| {
             let Shown { state, host, words } = shown;
             let agents = agents_page::entrance(state, host, words, cx)?;
-            Some(doors([agents], cx).into_any_element())
+            let devices = devices_page::entrance(state, host, words, cx)?;
+            Some(doors([agents, devices], cx).into_any_element())
         },
     },
     Section {
@@ -451,6 +452,7 @@ impl Render for HostPage {
                 HostPart::HostService => host_service_page::page(&state, host, upkeep, &words, cx),
                 HostPart::Herdr => herdr_page::page(host, upkeep, &words, cx),
                 HostPart::Agents => agents_page::page(host, upkeep, &words, cx),
+                HostPart::Devices => devices_page::page(host, upkeep, &words, cx),
             });
         }
         page.child(head(host, &words, cx))

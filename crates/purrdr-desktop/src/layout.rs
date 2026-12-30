@@ -87,6 +87,7 @@ pub const HOST_ICON_COLUMNS: u16 = 4;
 pub const HOST_ICON_SHARE: f32 = 0.5;
 pub const STATUS_DOT: Pixels = px(8.);
 pub const TROUBLE_MARK: Pixels = px(13.);
+pub const DEVICE_ICON: Pixels = px(18.);
 pub const KIND_COLUMNS: u16 = 2;
 
 pub const PAGE_INSET: Pixels = px(24.);

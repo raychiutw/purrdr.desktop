@@ -12,6 +12,7 @@ mod connection_test;
 mod connections;
 mod conversation;
 mod desktop;
+mod devices_upkeep;
 mod editing;
 mod folder_picker;
 mod github;
@@ -76,6 +77,7 @@ pub use connection_test::{ConnectionTest, Finding, LinkPart, NextStep, PartStatu
 pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, Removal};
 pub use conversation::{Conversation, ConversationPhase, Place};
 pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State, TabTerminal};
+pub use devices_upkeep::{ClearedDevices, DevicesUpkeep, is_connected};
 pub use editing::{
     ConnectionDraft, ConnectionFields, EditingConnection, EditingStep, WhyNotChanged,
 };
@@ -127,7 +129,7 @@ pub use terminal_preedit::{Preedit, PreeditCell, PreeditLayout};
 pub use terminal_screen::{
     Cursor, CursorShape, ScreenPoint, ScreenRun, SelectionUnit, TerminalScreen,
 };
-pub use text::{Text, what_works_without_the_host};
+pub use text::{Text, listed, what_works_without_the_host};
 pub use this_computer::ThisComputer;
 pub use typed::Typed;
 pub use upkeep::{HostPart, HostUpkeep, Reading, SettingChange, UpkeepAct, UpkeepTrouble};
