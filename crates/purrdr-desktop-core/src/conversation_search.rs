@@ -152,6 +152,8 @@ impl ConversationSearch {
                 | RowContent::Away(_)
                 | RowContent::Pictures(_)
                 | RowContent::Files(_)
+                | RowContent::Quiet
+                | RowContent::AgentLetters(_)
                 | RowContent::Notice(_) => {}
             }
         }
