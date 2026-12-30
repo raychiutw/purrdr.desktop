@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use purrdr_relay_client::{
     Chat, Connection, ConnectionStatus, Conversation, ConversationChange, ConversationId,
-    Credentials, Error, RequestChange, SshDestination, SshJoin,
+    Credentials, Error, NewDeviceChange, RequestChange, SshDestination, SshJoin,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, WeakSender};
 use tokio::sync::oneshot;
@@ -42,6 +42,7 @@ pub(crate) enum News {
     ListedAgain,
     Conversation(ConversationId, Result<Change, Cause>),
     Request(RequestChange),
+    NewDevices(NewDeviceChange),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -353,6 +354,8 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
     let mut chats = connection.watch_chats();
     let mut requests = connection.requests();
     let mut asks = true;
+    let mut new_devices = connection.new_devices();
+    let mut hears_new_devices = true;
     let mut lost = None;
     let mut unlisted = None;
     let mut listed = false;
@@ -401,6 +404,11 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                 Some(Ok(change)) => teller.tell(News::Request(change)),
                 Some(Err(error)) => asks = may_ask_again(error.into()),
                 None => asks = false,
+            },
+            change = new_devices.next(), if hears_new_devices => match change {
+                Some(Ok(change)) => teller.tell(News::NewDevices(change)),
+                Some(Err(error)) => hears_new_devices = may_ask_again(error.into()),
+                None => hears_new_devices = false,
             },
             Some(asked) = desk.asked.recv() => match asked {
                 ToRead::ListAgain => {

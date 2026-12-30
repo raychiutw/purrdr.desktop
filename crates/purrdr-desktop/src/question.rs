@@ -1,6 +1,7 @@
+use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::button::{ButtonCustomVariant, ButtonVariant};
-use gpui_kit::component::{ActiveTheme as _, dialog::DialogButtonProps};
+use gpui_kit::component::dialog::{DialogButtonProps, DialogId};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Window};
 
@@ -48,9 +49,9 @@ impl Question {
         window: &mut Window,
         cx: &mut App,
         on_answer: impl Fn(bool, &mut Window, &mut App) + Clone + 'static,
-    ) {
+    ) -> Option<DialogId> {
         if !habits(cx).uses_system_panels {
-            return self.ask_ourselves(window, cx, on_answer);
+            return Some(self.ask_ourselves(window, cx, on_answer));
         }
         let answer = panels(cx).ask(&self, window);
         window
@@ -63,6 +64,7 @@ impl Question {
                 .ok();
             })
             .detach();
+        None
     }
 
     fn ask_ourselves(
@@ -70,7 +72,7 @@ impl Question {
         window: &mut Window,
         cx: &mut App,
         on_answer: impl Fn(bool, &mut Window, &mut App) + Clone + 'static,
-    ) {
+    ) -> DialogId {
         window.open_alert_dialog(cx, move |dialog, _, cx| {
             let (on_yes, on_no) = (on_answer.clone(), on_answer.clone());
             let mut buttons = DialogButtonProps::default()
@@ -103,6 +105,6 @@ impl Question {
                     on_no(false, window, cx);
                     true
                 })
-        });
+        })
     }
 }

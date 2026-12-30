@@ -351,6 +351,12 @@ impl Upkeep {
         }
     }
 
+    pub fn read_devices_again(&mut self, host: &HostId) {
+        if let Some(kept) = self.kept.get_mut(host) {
+            kept.upkeep.devices.now.ask();
+        }
+    }
+
     pub fn act(&mut self, host: &HostId, act: UpkeepAct) -> Option<Duty> {
         let upkeep = &mut self.kept.get_mut(host)?.upkeep;
         match act {

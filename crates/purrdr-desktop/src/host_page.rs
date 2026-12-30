@@ -452,7 +452,7 @@ impl Render for HostPage {
                 HostPart::HostService => host_service_page::page(&state, host, upkeep, &words, cx),
                 HostPart::Herdr => herdr_page::page(host, upkeep, &words, cx),
                 HostPart::Agents => agents_page::page(host, upkeep, &words, cx),
-                HostPart::Devices => devices_page::page(host, upkeep, &words, cx),
+                HostPart::Devices => devices_page::page(&state, host, upkeep, &words, cx),
             });
         }
         page.child(head(host, &words, cx))

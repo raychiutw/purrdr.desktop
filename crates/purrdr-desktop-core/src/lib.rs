@@ -30,6 +30,7 @@ mod markdown;
 mod message;
 mod message_start;
 mod new_chat;
+mod new_devices;
 mod new_version;
 mod notifications;
 mod only_one;
@@ -103,6 +104,9 @@ pub use message::{
 pub use new_chat::{
     AgentChoice, Barrier, FolderAct, HostChoice, NewChat, NewChatAct, NewChatStage, NotStarted,
     Runs, TabPlace, WorkspaceChoice,
+};
+pub use new_devices::{
+    AnswerTrouble, CODE_LENGTH, NewDevice, NewDeviceKey, NewDeviceOver, NewDeviceStep,
 };
 pub use new_version::{CheckFailure, NewVersion, VersionCheck};
 pub use notifications::{

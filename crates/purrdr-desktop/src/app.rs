@@ -10,9 +10,9 @@ use gpui_kit::{
     WindowOptions, px, size,
 };
 use purrdr_desktop_core::{
-    Action, AddingHost, ChatKey, Columns, Desktop, HostId, Language, LoginItemStatus, Notification,
-    NotificationTag, OpenedAgain, Place, SettingsPage, State, Step, Text, VersionCheck,
-    WindowPlacement,
+    Action, AddingHost, ChatKey, Columns, Desktop, HostId, Language, LoginItemStatus, NewDeviceKey,
+    Notification, NotificationTag, OpenedAgain, Place, SettingsPage, State, Step, Text,
+    VersionCheck, WindowPlacement,
 };
 
 use crate::arrangement::Arrangement;
@@ -822,6 +822,13 @@ pub fn reinstall_host_service(host: HostId, cx: &mut App) {
     cx.defer(|cx| {
         apply(Action::ReinstallHostService(host), cx);
         reopen(cx);
+    });
+}
+
+pub fn show_new_device(device: NewDeviceKey, cx: &mut App) {
+    cx.defer(move |cx| {
+        apply(Action::ShowNewDevice(device), cx);
+        come_forward(cx);
     });
 }
 

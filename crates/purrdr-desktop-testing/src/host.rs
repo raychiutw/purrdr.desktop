@@ -27,7 +27,7 @@ use crate::direct::{DirectLine, HostHere};
 use crate::https::Doors;
 use crate::ssh::HostsOverSsh;
 use crate::workspaces::{Built, HOME, agents};
-use crate::{FakeAgent, FakeRequests, FakeTerminal, FakeUpkeep};
+use crate::{FakeAgent, FakeNewDevices, FakeRequests, FakeTerminal, FakeUpkeep};
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const APP_KEY: &str = "b0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
@@ -177,6 +177,7 @@ struct Shared {
     requests: FakeRequests,
     agent: FakeAgent,
     upkeep: FakeUpkeep,
+    new_devices: FakeNewDevices,
 }
 
 #[derive(Clone, Default)]
@@ -257,6 +258,7 @@ impl FakeHost {
             requests: FakeRequests::default(),
             agent: FakeAgent::default(),
             upkeep: FakeUpkeep::default(),
+            new_devices: FakeNewDevices::default(),
         }))
     }
 
@@ -274,6 +276,10 @@ impl FakeHost {
 
     pub fn upkeep(&self) -> &FakeUpkeep {
         &self.0.upkeep
+    }
+
+    pub fn new_devices(&self) -> &FakeNewDevices {
+        &self.0.new_devices
     }
 
     pub fn link(&self) -> String {
@@ -600,6 +606,7 @@ impl FakeHost {
         self.agent_requests().is_cut_off();
         self.agent().is_cut_off();
         self.upkeep().is_cut_off();
+        self.new_devices().is_cut_off();
         ended
     }
 
@@ -638,6 +645,7 @@ impl FakeHost {
                         let answers = answers.or_else(|| self.terminal().answer(&asked));
                         let answers = answers.or_else(|| self.agent_requests().answer(&asked));
                         let answers = answers.or_else(|| self.agent().answer(&asked));
+                        let answers = answers.or_else(|| self.new_devices().answer(&asked));
                         let answers = answers.or_else(|| self.keeps_up(&asked));
                         let answers = answers.or_else(|| self.builds(&asked));
                         if self.is_cut_off_after(&asked) {
@@ -652,6 +660,7 @@ impl FakeHost {
                 pushes = self.agent_requests().pushes() => pushes,
                 answers = self.agent().released() => answers,
                 answers = self.upkeep().released() => answers,
+                pushes = self.new_devices().pushes() => pushes,
                 _ = changed.changed() => {
                     if matches!(self.records().reply, Reply::Offline | Reply::Silent) {
                         return None;
@@ -708,6 +717,7 @@ impl FakeHost {
         features.push("terminal_replay");
         features.extend(records.built.features());
         features.extend(self.upkeep().features());
+        features.extend(self.new_devices().feature());
         if records.reads_conversations {
             features.push("conversation_channel");
         }

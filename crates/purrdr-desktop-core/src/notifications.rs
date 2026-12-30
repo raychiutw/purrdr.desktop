@@ -9,10 +9,12 @@ use purrdr_relay_client as relay;
 use crate::absences::{Absences, Lasting, Presence, ToCount};
 use crate::host_book::Hosts;
 use crate::message_start::safe_start;
+use crate::new_devices::NewDevices;
 use crate::requests::{ChatPlace, Need, Requests, Waits};
 use crate::runner::Work;
 use crate::{Chat, ChatKey, ChatStatus, HostId, Language, State, Text};
 
+const NEW_DEVICE: &str = "new-device:";
 const BETWEEN_SOUNDS: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,7 +100,16 @@ impl NotificationTag {
     }
 
     pub(crate) fn host(&self) -> Option<HostId> {
-        self.chat().is_none().then(|| HostId::known(&self.0))
+        let is_host = self.chat().is_none() && !self.is_about_new_device();
+        is_host.then(|| HostId::known(&self.0))
+    }
+
+    pub(crate) fn about_new_device(host: &HostId, asked_at: &str, number: u64) -> Self {
+        Self(format!("{NEW_DEVICE}{}:{asked_at}:{number}", host.as_str()))
+    }
+
+    fn is_about_new_device(&self) -> bool {
+        self.0.starts_with(NEW_DEVICE)
     }
 
     pub(crate) fn of(chat: &ChatKey) -> Self {
@@ -155,6 +166,7 @@ pub(crate) struct Notifications {
     known: HashSet<(ChatPlace, Need)>,
     known_before_break: HashSet<ChatPlace>,
     at_work: HashSet<ChatPlace>,
+    known_devices: HashSet<NotificationTag>,
     absences: Absences,
     coming: Vec<Coming>,
     told: Vec<Notification>,
@@ -259,6 +271,7 @@ impl Notifications {
         &mut self,
         hosts: &Hosts,
         requests: &Requests,
+        new_devices: &NewDevices,
         state: &State,
         now: SystemTime,
     ) -> Vec<Work> {
@@ -281,8 +294,10 @@ impl Notifications {
             };
             is_current && may_tell(chat, kind)
         };
+        let waits = |tag: &NotificationTag| new_devices.waiting().any(|(waits, _)| waits == tag);
         self.told.retain(|told| match told.tag.host() {
             Some(host) => may_tell_about(&host, hosts, state),
+            None if told.tag.is_about_new_device() => state.notifies && waits(&told.tag),
             None => {
                 let chat = told.tag.chat();
                 chat.is_some_and(|chat| is_current(&chat, told.kind))
@@ -337,6 +352,7 @@ impl Notifications {
             }
         }
         self.tell_what_is_ready(hosts, state);
+        self.tell_of_new_devices(new_devices, state);
         if !state.notifies_silently {
             self.add_sound(before, now);
         }
@@ -463,6 +479,20 @@ impl Notifications {
             title.replace("{name}", &host.name),
             body.in_language(state.language).to_owned(),
         );
+    }
+
+    fn tell_of_new_devices(&mut self, new_devices: &NewDevices, state: &State) {
+        let known = mem::take(&mut self.known_devices);
+        for (tag, device) in new_devices.waiting() {
+            let host = state.hosts.iter().find(|host| host.id == device.host);
+            if let Some(host) = host.filter(|_| state.notifies && !known.contains(tag)) {
+                let title = Text::NewDevice.in_language(state.language).to_owned();
+                let told = Text::NewDeviceAsks.in_language(state.language);
+                let body = format!("{}\n{told}", host.name);
+                self.tell(tag.clone(), NotificationKind::NeedsYou, title, body);
+            }
+            self.known_devices.insert(tag.clone());
+        }
     }
 
     fn tell(&mut self, tag: NotificationTag, kind: NotificationKind, title: String, body: String) {

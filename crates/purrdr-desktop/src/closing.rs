@@ -27,7 +27,7 @@ pub fn explain(words: Words, window: &mut Window, cx: &mut App) {
         dialog
             .title(title)
             .description(told)
-            .width(layout::CLOSING_WIDTH)
+            .width(layout::NARROW_DIALOG_WIDTH)
             .p(layout::CLOSING_INSET)
             .centered()
             .button_props(DialogButtonProps::default().ok_text(words.get(Text::GotIt)))

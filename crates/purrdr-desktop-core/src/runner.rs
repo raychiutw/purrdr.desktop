@@ -16,6 +16,7 @@ use crate::folder_picker::{Listed, ToList};
 use crate::host_setup::ToRemoveService;
 use crate::launch_choices::{ChoicesRead, ToReadChoices};
 use crate::new_chat::{Looked, Started, ToLook, ToStart};
+use crate::new_devices::{DeviceAnswered, NewDeviceWait, ToAnswerDevice};
 use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Clock, Event, Reporter};
 use crate::tab_changes::{TabChanged, ToChangeTab};
@@ -49,6 +50,7 @@ pub(crate) enum Work {
     LookAgain(Duration),
     ReloadTakesLong(HostId, u64),
     WaitForUpkeep(ToWait),
+    WaitForNewDevice(NewDeviceWait, Duration),
     RemoveHostService(ToRemoveService),
 }
 
@@ -70,6 +72,7 @@ pub(crate) enum Errand {
     Discard(HostId, NewTab),
     ChangeTab(ToChangeTab),
     Tend(HostId, Duty),
+    AnswerNewDevice(ToAnswerDevice),
 }
 
 pub(crate) enum Done {
@@ -83,6 +86,7 @@ pub(crate) enum Done {
     NotDiscarded(HostId, NewTab),
     TabChanged(TabChanged),
     Tended(HostId, Tended),
+    NewDeviceAnswered(DeviceAnswered),
     Discarded,
 }
 
@@ -198,6 +202,10 @@ impl Runner {
                 sleep(to_wait.time).await;
                 reporter.report(Event::UpkeepWaited(to_wait.host, to_wait.ticket));
             }),
+            Work::WaitForNewDevice(wait, time) => self.spawn(async move {
+                sleep(time).await;
+                reporter.report(Event::NewDeviceWaited(wait));
+            }),
             Work::RemoveHostService(to_remove) => {
                 let under_way = self.under_way.0.clone();
                 let host = to_remove.key.host.clone();
@@ -239,7 +247,7 @@ impl HostErrand {
 impl Errand {
     fn leaves_something(&self) -> bool {
         match self {
-            Self::StartChat(..) | Self::Discard(..) => true,
+            Self::StartChat(..) | Self::Discard(..) | Self::AnswerNewDevice(_) => true,
             Self::ChangeTab(change) => change.leaves_something(),
             Self::Tend(_, duty) => duty.leaves_something(),
             _ => false,
@@ -260,6 +268,9 @@ impl Errand {
             Self::LookForNewChat(look) => Done::LookedForNewChat(look.run(&connection).await),
             Self::ChangeTab(change) => Done::TabChanged(change.run(&connection).await),
             Self::Tend(host, duty) => Done::Tended(host, duty.run(&connection).await),
+            Self::AnswerNewDevice(answer) => {
+                Done::NewDeviceAnswered(answer.send(&connection).await)
+            }
             Self::ListFolders(list) => Done::FoldersListed(list.run(&connection).await),
             Self::ReadChoices(read) => Done::ChoicesRead(read.run(&connection).await),
             Self::StartChat(host, start) => {

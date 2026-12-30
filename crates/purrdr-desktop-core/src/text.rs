@@ -2631,6 +2631,130 @@ texts! {
         en: "Run this on the host:",
         zh_hant: "請在主機上執行：",
     }
+    NewDevice {
+        en: "New Device",
+        zh_hant: "新裝置",
+    }
+    NewDeviceAsks {
+        en: "A new device wants to join your host.",
+        zh_hant: "有新裝置想加入你的主機。",
+    }
+    NewDeviceWantsToJoin {
+        en: "A New Device Wants to Join Your Host",
+        zh_hant: "有新裝置想加入你的主機",
+    }
+    OnlyYourOwnDevice {
+        en: "Allow it only if this is your own device.",
+        zh_hant: "只有這是你自己的裝置時才允許。",
+    }
+    NewDeviceHost {
+        en: "Host: {name}",
+        zh_hant: "主機：{name}",
+    }
+    OneOfSeveralDevices {
+        en: "1 of {count}",
+        zh_hant: "第 1 台，共 {count} 台",
+    }
+    TypeTheCodeItShows {
+        en: "Look at the new device. Type the 6-digit code it shows.",
+        zh_hant: "看一下新裝置，輸入它顯示的 6 位數驗證碼。",
+    }
+    CodeOnTheNewDevice {
+        en: "6-digit code on the new device",
+        zh_hant: "新裝置上的 6 位數驗證碼",
+    }
+    NewDeviceCodeIsWrong {
+        en: "That number doesn't match. Check the new device and try again.",
+        zh_hant: "數字不一樣。看一下新裝置再試一次。",
+    }
+    NewDeviceAnswerNotSent {
+        en: "Your answer didn't go through.",
+        zh_hant: "你的回答沒有送出去。",
+    }
+    NewDeviceEndsSoon {
+        en: "This request ends after 10 minutes.",
+        zh_hant: "10 分鐘內沒有處理就會失效。",
+    }
+    DontAllow {
+        en: "Don't Allow",
+        zh_hant: "不允許",
+    }
+    AllowDevice {
+        en: "Allow",
+        zh_hant: "允許",
+    }
+    AllowingDevice {
+        en: "Allowing…",
+        zh_hant: "正在允許…",
+    }
+    NewDeviceTimedOut {
+        en: "This Request Timed Out",
+        zh_hant: "這個請求已經逾時",
+    }
+    NobodyAnsweredNewDevice {
+        en: "No one answered within 10 minutes, so “{name}” wasn't added. It can try again with a new pairing code.",
+        zh_hant: "10 分鐘內沒有人處理，「{name}」沒有加入。它可以用新的配對碼再試一次。",
+    }
+    NewDeviceHandledElsewhere {
+        en: "Already Handled on Another Device",
+        zh_hant: "已經在其他裝置上處理",
+    }
+    SeeItInPairedDevices {
+        en: "See the result in Paired Devices on the host page.",
+        zh_hant: "可以在主機頁的「已配對裝置」查看結果。",
+    }
+    NewDeviceNotAdded {
+        en: "Not Added",
+        zh_hant: "沒有加入",
+    }
+    NewDeviceCanceledOrRefused {
+        en: "“{name}” wasn't added. The new device canceled, or it wasn't allowed somewhere else.",
+        zh_hant: "「{name}」沒有加入。新裝置取消了，或已經在別的地方按了「不允許」。",
+    }
+    TooManyWrongDeviceCodes {
+        en: "Too many wrong numbers, so “{name}” wasn't added. It can try again with a new pairing code.",
+        zh_hant: "驗證碼輸入錯太多次，「{name}」沒有加入。它可以用新的配對碼再試一次。",
+    }
+    NotSureItWasAllowed {
+        en: "Not Sure It Was Allowed",
+        zh_hant: "不確定有沒有允許",
+    }
+    SeeWhetherItConnected {
+        en: "Couldn't tell whether your answer got through. Check whether the new device connected.",
+        zh_hant: "不確定有沒有送到，請看新裝置有沒有連上。",
+    }
+    NotSureItWasRefused {
+        en: "Not Sure It Was Refused",
+        zh_hant: "不確定有沒有拒絕",
+    }
+    NewDeviceNoLongerWaits {
+        en: "This Request Is No Longer Waiting",
+        zh_hant: "這個請求已經結束",
+    }
+    NewDeviceEndedWhileAway {
+        en: "“{name}” is no longer waiting, but Purrdr doesn't know why. See the result in Paired Devices on the host page.",
+        zh_hant: "「{name}」已經不再等候，但不知道結果。可以在主機頁的「已配對裝置」查看。",
+    }
+    NamedDeviceWantsToJoin {
+        en: "“{name}” wants to join this host",
+        zh_hant: "「{name}」想加入這台主機",
+    }
+    AnswerNewDeviceEllipsis {
+        en: "Answer…",
+        zh_hant: "處理…",
+    }
+    SomeDeviceWaits {
+        en: "A new device is waiting",
+        zh_hant: "有新裝置在等你處理",
+    }
+    ReadOnlyCannotApprove {
+        en: "This computer is paired read-only, so it can't approve new devices. Use another paired device, or do it on the host.",
+        zh_hant: "這台電腦以唯讀方式配對，不能核准新裝置。請用另一台已配對的裝置，或在主機上處理。",
+    }
+    ApprovingNeedsHostUpdate {
+        en: "Update the host service to approve new devices here.",
+        zh_hant: "更新主機服務後，才能在這裡核准新裝置。",
+    }
     UpdateHerdrEllipsis {
         en: "Update herdr…",
         zh_hant: "更新 herdr…",
@@ -2754,6 +2878,10 @@ texts! {
     HostHasNoServiceNow {
         en: "This Host Has No Host Service",
         zh_hant: "這台主機沒有主機服務",
+    }
+    NotSureAnswerArrived {
+        en: "Purrdr isn't sure your answer got through. Check whether the new device connected, or answer again.",
+        zh_hant: "不確定你的回答有沒有送到。請看新裝置有沒有連上，或再回答一次。",
     }
     HerdrUpdateWayUnknown {
         en: "This host can't tell how herdr was installed, so Purrdr doesn't update it.",

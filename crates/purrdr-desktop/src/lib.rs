@@ -40,6 +40,7 @@ mod main_window;
 mod material;
 mod menu;
 mod new_chat_view;
+mod new_device_view;
 mod new_version;
 mod notifications_page;
 mod notifier;

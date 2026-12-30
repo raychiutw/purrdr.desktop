@@ -27,6 +27,7 @@ use crate::commands::{
 use crate::controls::{tool_button, tool_group};
 use crate::conversation_view::ConversationView;
 use crate::new_chat_view::{NewChatView, ask_before_leaving};
+use crate::new_device_view::NewDeviceView;
 use crate::new_version::{new_version, tell_failure, tell_up_to_date};
 use crate::parts::{Words, labelled, over_the_top, title_bar, title_bar_button};
 use crate::system::{habits, running};
@@ -47,6 +48,7 @@ pub struct MainWindow {
     guides: bool,
     asks: bool,
     _tab_change: Entity<TabChangeView>,
+    _new_device: Entity<NewDeviceView>,
     terminal: Entity<TerminalView>,
     in_terminal: bool,
     chat: Option<ChatKey>,
@@ -62,6 +64,7 @@ impl MainWindow {
         let conversation = cx.new(|cx| ConversationView::new(desktop.clone(), window, cx));
         let new_chat = cx.new(|cx| NewChatView::new(desktop.clone(), window, cx));
         let tab_change = cx.new(|cx| TabChangeView::new(desktop.clone(), window, cx));
+        let new_device = cx.new(|cx| NewDeviceView::new(desktop.clone(), window, cx));
         let terminal = cx.new(|cx| TerminalView::new(desktop.clone(), window, cx));
         let in_terminal = desktop.read(cx).state().terminal().is_some();
         if in_terminal {
@@ -119,6 +122,7 @@ impl MainWindow {
             guides,
             asks,
             _tab_change: tab_change,
+            _new_device: new_device,
             terminal,
             in_terminal,
             chat,

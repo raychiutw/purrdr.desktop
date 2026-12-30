@@ -23,6 +23,7 @@ use crate::host_book::{Heard, Hosts, Line, NotKept};
 use crate::host_setup::ToRemoveService;
 use crate::hosts::host_name;
 use crate::new_chat::{Arrived, Leaving, NewChats};
+use crate::new_devices::NewDevices;
 use crate::notifications::Notifications;
 use crate::outbox::Outbox;
 use crate::requests::{ChatPlace, Requests};
@@ -41,12 +42,12 @@ use crate::{
     AddingHost, AppearanceChoice, Blocked, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal,
     CheckFailure, Columns, Composer, ConnectionDraft, ConnectionTest, ConversationPhase,
     EditingConnection, FolderName, Host, HostIcon, HostId, HostStatus, HostUpkeep, Language,
-    LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewVersion,
-    Notification, NotificationKind, NotificationPermission, NotificationTag, OutgoingId,
-    PairingFailure, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey, RequestNotice,
-    RowId, Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TerminalSize,
-    TerminalStatus, Text, ThisComputer, Typed, Update, Updates, UpkeepAct, VersionCheck,
-    WhyNotChanged, WindowPlacement,
+    LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewDevice,
+    NewDeviceKey, NewVersion, Notification, NotificationKind, NotificationPermission,
+    NotificationTag, OutgoingId, PairingFailure, PairingLink, Panes, Place, RequestAct,
+    RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step,
+    TabAct, TabChange, TerminalSize, TerminalStatus, Text, ThisComputer, Typed, Update, Updates,
+    UpkeepAct, VersionCheck, WhyNotChanged, WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -104,6 +105,12 @@ pub enum Action {
     ShowHostPage(HostId),
     LeaveHostPage,
     OnHost(HostId, UpkeepAct),
+    AllowNewDevice(NewDeviceKey, Typed),
+    RefuseNewDevice(NewDeviceKey),
+    NewDeviceAppears(NewDeviceKey),
+    PutNewDeviceAway(NewDeviceKey),
+    ShowNewDevice(NewDeviceKey),
+    DismissNewDevice(NewDeviceKey),
     AddConnectionTo(HostId),
     ReinstallHostService(HostId),
     GoOnSettingUp,
@@ -188,6 +195,7 @@ pub struct State {
     pub hosts: Vec<Host>,
     pub host_page: Option<HostId>,
     pub host_upkeep: Option<HostUpkeep>,
+    new_devices: Vec<NewDevice>,
     pub connections_not_saved: Option<HostId>,
     pub editing_connection: Option<EditingConnection>,
     pub connection_test: Option<ConnectionTest>,
@@ -431,6 +439,22 @@ impl State {
         &self.notifications
     }
 
+    pub fn new_device(&self) -> Option<&NewDevice> {
+        self.new_devices.iter().find(|device| !device.is_put_away)
+    }
+
+    pub fn new_devices_in_line(&self) -> usize {
+        let in_line = self.new_devices.iter();
+        in_line
+            .filter(|device| !device.is_put_away && !device.is_over())
+            .count()
+    }
+
+    pub fn new_devices_for(&self, host: &HostId) -> impl Iterator<Item = &NewDevice> {
+        let waiting = self.new_devices.iter();
+        waiting.filter(move |device| device.host == *host && !device.is_over())
+    }
+
     pub fn host_of(&self, tag: &NotificationTag) -> Option<&HostId> {
         let about = tag.host()?;
         let host = self.hosts.iter().find(|host| host.id == about)?;
@@ -555,6 +579,7 @@ pub struct Desktop {
     editing: Editing,
     testing: Testing,
     new_chats: NewChats,
+    new_devices: NewDevices,
     upkeep: Upkeep,
     reading: Option<ChatKey>,
     checking: Option<Hold>,
@@ -602,6 +627,7 @@ impl Desktop {
             hosts: settings.hosts.into_iter().map(Host::from).collect(),
             host_page: None,
             host_upkeep: None,
+            new_devices: Vec::new(),
             connections_not_saved: None,
             editing_connection: None,
             connection_test: None,
@@ -676,6 +702,7 @@ impl Desktop {
             testing: Testing::default(),
             new_chats: NewChats::default(),
             upkeep: Upkeep::default(),
+            new_devices: NewDevices::default(),
             reading: settings.open_chat,
             checking: None,
             until_next_check: None,
@@ -793,7 +820,10 @@ impl Desktop {
             Action::DismissVersionCheck => self.dismiss_version_check(),
             Action::LookAtMainWindow(columns) => self.state.looked_at = columns,
             Action::OpenNotification(tag) => {
-                if let Some(chat) = tag.chat() {
+                if let Some(device) = self.new_devices.tagged(&tag) {
+                    self.notifications.take_back(&tag);
+                    self.new_devices.show(device);
+                } else if let Some(chat) = tag.chat() {
                     self.act(Action::OpenChat(chat));
                 } else if self.state.host_of(&tag).is_some() {
                     self.notifications.take_back(&tag);
@@ -866,6 +896,12 @@ impl Desktop {
                 }
             }
             Action::LeaveHostPage => self.show_host_page(None),
+            Action::AllowNewDevice(device, code) => self.answer_new_device(device, Some(code)),
+            Action::RefuseNewDevice(device) => self.answer_new_device(device, None),
+            Action::NewDeviceAppears(device) => self.new_devices.appears(device),
+            Action::PutNewDeviceAway(device) => self.new_devices.put_away(device),
+            Action::ShowNewDevice(device) => self.new_devices.show(device),
+            Action::DismissNewDevice(device) => self.new_devices.dismiss(device),
             Action::OnHost(host, act) => self.tend(&host, act),
             Action::EditConnection(host, connection) => {
                 let connections = self.hosts.connections(&host);
@@ -1093,6 +1129,7 @@ impl Desktop {
         self.keep_requests();
         self.show_composer();
         self.keep_read();
+        self.keep_new_devices();
         self.keep_notifications();
         self.keep_upkeep();
     }
@@ -1150,6 +1187,7 @@ impl Desktop {
                 self.hosts.reload_takes_long(&host, number);
             }
             Event::Removed(key, result) => self.removed(&key, result),
+            Event::NewDeviceWaited(wait) => self.new_devices.waited(wait, &self.hosts),
             Event::UpkeepWaited(host, ticket) => self.upkeep.waited(&host, ticket),
             Event::HostServiceRemoved(host, removed) => {
                 self.upkeep.service_removed(&host, removed);
@@ -1165,6 +1203,7 @@ impl Desktop {
             Done::ChatStarted(host, started) => self.new_chats.started(&host, *started),
             Done::NotDiscarded(host, tab) => self.new_chats.close_later(host, tab),
             Done::Discarded => {}
+            Done::NewDeviceAnswered(answered) => self.new_devices.answered(answered),
             Done::Tended(host, tended) => self.tended(&host, tended),
             Done::TabChanged(changed) => {
                 if let Some(closed) = self.tab_changes.changed(changed) {
@@ -1826,6 +1865,7 @@ impl Desktop {
         }
         self.requests.give_up(&host);
         self.tab_changes.give_up(&host);
+        self.new_devices.give_up(&host);
         self.show_chats();
     }
 
@@ -1858,6 +1898,14 @@ impl Desktop {
                 }
             }
             Heard::Conversation(id, change) => self.conversation_went_on(&id, change),
+            Heard::NewDevices(change) => {
+                if let relay::NewDeviceChange::Ended { reason, .. } = &change
+                    && *reason == relay::NewDeviceEnd::Approved
+                {
+                    self.upkeep.read_devices_again(host);
+                }
+                self.new_devices.change(host, change);
+            }
             Heard::Request(change) => {
                 let abilities = self.hosts.abilities(host).unwrap_or_default();
                 let is_whole = matches!(change, relay::RequestChange::All(_));
@@ -2122,15 +2170,35 @@ impl Desktop {
         }
     }
 
+    fn answer_new_device(&mut self, device: NewDeviceKey, code: Option<Typed>) {
+        let Some((host, answer)) = self.new_devices.answer(device, code) else {
+            return;
+        };
+        match self.hosts.may_tend(&host) {
+            Ok(connection) => {
+                let errand = Errand::AnswerNewDevice(answer);
+                self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+            Err(blocked) => self.new_devices.answered(answer.blocked(blocked.into())),
+        }
+    }
+
+    fn keep_new_devices(&mut self) {
+        for (wait, time) in self.new_devices.take_waits() {
+            self.runner.start(Work::WaitForNewDevice(wait, time));
+        }
+        self.state.new_devices = self.new_devices.shown();
+    }
+
     fn keep_notifications(&mut self) {
         for work in self.notifications.follow(&self.hosts, &self.state) {
             self.runner.start(work);
         }
         let state = &mut self.state;
         let now = self.runner.now();
-        let works = self
-            .notifications
-            .keep(&self.hosts, &self.requests, state, now);
+        let works =
+            self.notifications
+                .keep(&self.hosts, &self.requests, &self.new_devices, state, now);
         for work in works {
             self.runner.start(work);
         }

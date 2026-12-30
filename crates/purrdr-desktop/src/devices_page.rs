@@ -17,7 +17,7 @@ use crate::system_panels::Question;
 use crate::upkeep_parts::{
     Door, Mark, act, check_again, door, group, offline, outcome, read_only, reading, too_old, why,
 };
-use crate::{layout, theme};
+use crate::{app, layout, theme};
 
 pub fn entrance(state: &State, host: &Host, words: &Words, cx: &App) -> Option<Button> {
     let now = &state.host_upkeep.as_ref()?.devices.now;
@@ -29,6 +29,8 @@ pub fn entrance(state: &State, host: &Host, words: &Words, cx: &App) -> Option<B
     });
     let is_too_old = now.trouble == Some(UpkeepTrouble::HostTooOld);
     let told = is_too_old.then_some(Text::UpdateHostServiceFirst);
+    let waits = state.new_devices_for(&host.id).next().is_some();
+    let told = told.or_else(|| waits.then_some(Text::SomeDeviceWaits));
     let shown = Door {
         id: "open-devices",
         part: HostPart::Devices,
@@ -40,13 +42,55 @@ pub fn entrance(state: &State, host: &Host, words: &Words, cx: &App) -> Option<B
     Some(door(shown, host, words, cx))
 }
 
-pub fn page(host: &Host, upkeep: &HostUpkeep, words: &Words, cx: &App) -> Div {
+fn asking(state: &State, host: &Host, words: &Words, cx: &App) -> Option<Div> {
+    let waiting = state.new_devices_for(&host.id).enumerate();
+    let waiting = waiting.map(|(place, device)| {
+        let key = device.key;
+        let title = words.about(
+            Text::NamedDeviceWantsToJoin,
+            device_name(&device.name, words),
+        );
+        let answer = words.asking(Text::AnswerNewDeviceEllipsis, cx);
+        h_flex()
+            .w_full()
+            .gap(layout::WIDE_GAP)
+            .child(
+                labelled(("new-device", place), Role::Status, title.clone().into())
+                    .flex_1()
+                    .min_w_0()
+                    .child(title.clone()),
+            )
+            .child(
+                Button::new(("answer-new-device", place))
+                    .plain(cx)
+                    .flex_none()
+                    .accessibility_label(format!("{title}, {answer}"))
+                    .label(answer)
+                    .on_click(move |_, _, cx| app::show_new_device(key, cx)),
+            )
+            .into_any_element()
+    });
+    let waiting: Vec<_> = waiting.collect();
+    (!waiting.is_empty()).then(|| group(waiting, cx))
+}
+
+fn cannot_let_in(host: &Host, words: &Words, cx: &App) -> Option<Div> {
+    if host.read_only {
+        let why = words.get(Text::ReadOnlyCannotApprove);
+        return Some(v_flex().w_full().child(note(why, cx)));
+    }
+    let needs_update = Text::ApprovingNeedsHostUpdate;
+    (!host.lets_devices_in).then(|| too_old(host, needs_update, words, cx))
+}
+
+pub fn page(state: &State, host: &Host, upkeep: &HostUpkeep, words: &Words, cx: &App) -> Div {
     let devices = &upkeep.devices;
     let page = v_flex()
         .w_full()
         .gap(layout::GUIDE_GAP)
         .children(offline(host, words, cx))
-        .children(read_only(host, words, cx));
+        .children(read_only(host, words, cx))
+        .children(asking(state, host, words, cx));
     let trouble = devices.now.trouble;
     let trouble = trouble.filter(|trouble| *trouble != UpkeepTrouble::Offline);
     let trouble = trouble.map(|trouble| match trouble {
@@ -62,7 +106,8 @@ pub fn page(host: &Host, upkeep: &HostUpkeep, words: &Words, cx: &App) -> Div {
         let reads = trouble.is_none() && host.is_reached;
         return page
             .children(trouble)
-            .when(reads, |page| page.child(reading(words, cx)));
+            .when(reads, |page| page.child(reading(words, cx)))
+            .children(cannot_let_in(host, words, cx));
     };
     let may_change = host.is_reached && !host.read_only && !devices.is_clearing();
     let picks = devices.picked.is_some();
@@ -78,6 +123,7 @@ pub fn page(host: &Host, upkeep: &HostUpkeep, words: &Words, cx: &App) -> Div {
         .children(footer(host, devices, may_change, words, cx))
         .children(result(host, devices, may_change, words, cx))
         .children(trouble)
+        .children(cannot_let_in(host, words, cx))
         .when(!picks, |page| {
             page.child(note(&words.asking(Text::HowToRemoveThisComputer, cx), cx))
         })

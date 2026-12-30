@@ -42,6 +42,7 @@ pub(crate) struct Abilities {
     explains: bool,
     reads_screens: bool,
     pub changes_tabs: bool,
+    pub lets_devices_in: bool,
 }
 
 impl Abilities {
@@ -53,6 +54,7 @@ impl Abilities {
             changes_tabs: connection.supports(Capability::RenameTab)
                 && connection.supports(Capability::CloseTab)
                 && connection.supports(Capability::Workspaces),
+            lets_devices_in: connection.supports(Capability::NewDevices),
         }
     }
 }

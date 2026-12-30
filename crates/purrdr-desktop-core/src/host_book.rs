@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use jiff::Timestamp;
 use purrdr_relay_client as relay;
-use relay::{Connection, ConversationId, RequestChange};
+use relay::{Connection, ConversationId, NewDeviceChange, RequestChange};
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio::time::Instant;
 
@@ -114,6 +114,7 @@ pub(crate) enum Heard {
     Chats,
     Conversation(ConversationId, Result<Change, Cause>),
     Request(RequestChange),
+    NewDevices(NewDeviceChange),
 }
 
 impl Hosts {
@@ -517,6 +518,7 @@ impl Hosts {
                 return is_wanted.then_some(Heard::Conversation(id, change));
             }
             News::Request(change) => return Some(Heard::Request(change)),
+            News::NewDevices(change) => return Some(Heard::NewDevices(change)),
             News::ListedAgain => {
                 host.reload = None;
                 return None;
@@ -830,6 +832,7 @@ impl Kept {
                 false => Reloading::JustBegan,
             }),
             tabs_blocked: self.tabs_blocked(),
+            lets_devices_in: self.abilities.is_none_or(|it| it.lets_devices_in),
             instead: self.instead().cloned(),
             chats_known: self.chats.is_some(),
         }
