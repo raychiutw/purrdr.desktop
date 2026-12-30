@@ -220,6 +220,25 @@ fn a_changed_line_is_pointed_out_and_sending_anyway_is_not_the_main_button(
 }
 
 #[gpui_kit::test]
+fn the_list_cannot_be_opened_while_its_comments_are_being_sent(cx: &mut TestAppContext) {
+    let mut screen = commented(cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    assert!(screen.can_choose("Send Comments…"));
+    host.agent().holds_answers();
+    screen.click(main, "send-comments");
+    screen.click(main, "send-review");
+    assert!(screen.shows(main, "Use UTC."));
+    assert!(!screen.can_choose("Send Comments…"));
+    screen.press("shift-cmd-enter");
+    assert!(!screen.has(main, "cancel-review"));
+    host.agent().answers();
+    screen.settle();
+    assert!(!screen.shows(main, "Use UTC."));
+    assert!(!screen.has(main, "cancel-review"));
+}
+
+#[gpui_kit::test]
 fn an_unknown_outcome_is_told_and_leads_to_the_chat(cx: &mut TestAppContext) {
     let mut screen = commented(cx);
     let main = screen.main;

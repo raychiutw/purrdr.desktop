@@ -490,7 +490,7 @@ pub struct Chats {
     pub can_step_file: (bool, bool),
     pub can_step_change: bool,
     pub can_comment: bool,
-    pub has_comments: bool,
+    pub can_list_comments: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -571,8 +571,7 @@ impl Chats {
             can_step_change: diff.is_some_and(|diff| diff.at.is_some()),
             can_comment: diff.is_some_and(|diff| !diff.diff.rows().is_empty())
                 && state.review().may_write(),
-            has_comments: *viewer == Viewer::Main
-                && (!state.review().comments.is_empty() || state.review().editing.is_some()),
+            can_list_comments: *viewer == Viewer::Main && state.review().may_list(),
         }
     }
 
@@ -1597,7 +1596,7 @@ pub static COMMANDS: &[Command] = &[
         name: |_| Text::SendCommentsAsk,
         keys: Keys::new(&["shift-cmd-enter"], &[]),
         place: Place::new(TopMenu::Chat, 2).inside(Text::Changes, 2),
-        can_use: |now| now.in_main() && now.chats.has_comments,
+        can_use: |now| now.in_main() && now.chats.can_list_comments,
         does: run::<ListComments>(|cx| {
             app::apply_later(CoreAction::OnReview(ReviewAct::List), cx);
         }),

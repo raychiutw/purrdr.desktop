@@ -1,12 +1,12 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, Blocked, Comment, LineIssue, NotSent, Review, ReviewAct, ReviewBlocked, ReviewTold,
-    Step, Typed, Viewer,
+    Action, Blocked, Comment, LineIssue, NotSent, OutgoingStatus, Review, ReviewAct, ReviewBlocked,
+    ReviewTold, Step, Typed, Viewer,
 };
 use purrdr_desktop_testing::{FakeChat, FakeFile, FakeMessage};
 use support::Running;
-use support::writing::{id, open, opened, outgoing, send_again, talking};
+use support::writing::{id, open, opened, outgoing, send, send_again, talking};
 
 const EXPORT: &str = "Sources/CSVExport.swift";
 const TESTS: &str = "Tests/CSVExportTests.swift";
@@ -476,6 +476,36 @@ fn comments_stay_until_they_are_known_to_have_arrived() {
 }
 
 #[test]
+fn the_list_closes_as_soon_as_every_comment_has_arrived() {
+    let mut running = commented();
+    let host = running.computer.host.clone();
+    host.agent()
+        .refuses("herdr_error", Some("agent_prompt_blocked"));
+    try_to_send(&mut running);
+    on(&mut running, ReviewAct::List);
+    assert!(review(&running).is_listed);
+    host.agent().accepts();
+    let text = running.state().composer().outgoing[0].text.to_string();
+    send_again(&mut running, &text);
+    assert!(texts(&running).is_empty());
+    assert!(!review(&running).is_listed);
+}
+
+#[test]
+fn the_list_does_not_open_while_its_comments_are_being_sent() {
+    let mut running = commented();
+    let host = running.computer.host.clone();
+    host.agent().holds_answers();
+    try_to_send(&mut running);
+    on(&mut running, ReviewAct::List);
+    assert_eq!(review(&running).told, Some(ReviewTold::Sending));
+    assert!(!review(&running).is_listed);
+    host.agent().answers();
+    running.settle();
+    assert_eq!(review(&running), &Review::default());
+}
+
+#[test]
 fn a_lost_connection_while_sending_delivers_the_comments_once() {
     let mut running = commented();
     let host = running.computer.host.clone();
@@ -532,6 +562,98 @@ fn a_refused_message_keeps_the_comments_with_the_reason() {
     agent.agent().accepts();
     let text = running.state().composer().outgoing[0].text.to_string();
     send_again(&mut running, &text);
+    assert_eq!(review(&running), &Review::default());
+}
+
+fn refused_then_delivered_while_editing(meanwhile: &str) -> Running {
+    let mut running = commented();
+    let host = running.computer.host.clone();
+    host.agent()
+        .refuses("herdr_error", Some("agent_prompt_blocked"));
+    try_to_send(&mut running);
+    let comment = only(&running).id;
+    on(&mut running, ReviewAct::Edit(comment));
+    on(&mut running, ReviewAct::Write(Typed::new(meanwhile)));
+    host.agent().accepts();
+    let text = running.state().composer().outgoing[0].text.to_string();
+    send_again(&mut running, &text);
+    assert_eq!(prompts(&running), [text]);
+    assert!(texts(&running).is_empty());
+    running
+}
+
+#[test]
+fn saving_a_delivered_comment_unchanged_does_not_bring_it_back() {
+    for act in [ReviewAct::Save, ReviewAct::List, ReviewAct::Send] {
+        let mut running = refused_then_delivered_while_editing("Use UTC.");
+        on(&mut running, act);
+        assert_eq!(review(&running), &Review::default());
+        assert_eq!(prompts(&running).len(), 1);
+    }
+}
+
+#[test]
+fn a_delivered_comment_changed_back_does_not_return() {
+    let mut running = refused_then_delivered_while_editing("Use UTC. Please.");
+    on(&mut running, ReviewAct::Write(Typed::new("Use UTC.")));
+    on(&mut running, ReviewAct::Save);
+    assert_eq!(review(&running), &Review::default());
+}
+
+#[test]
+fn what_is_changed_in_a_delivered_comment_is_not_lost() {
+    let mut running = refused_then_delivered_while_editing("Use UTC. Please.");
+    on(&mut running, ReviewAct::Save);
+    assert_eq!(texts(&running), ["Use UTC. Please."]);
+    try_to_send(&mut running);
+    let sent = prompts(&running);
+    assert_eq!(sent.len(), 2);
+    assert!(sent[1].ends_with("Use UTC. Please."));
+
+    let mut running = refused_then_delivered_while_editing("Use UTC.");
+    on(
+        &mut running,
+        ReviewAct::Write(Typed::new("Use local time.")),
+    );
+    on(&mut running, ReviewAct::Save);
+    assert_eq!(texts(&running), ["Use local time."]);
+}
+
+#[test]
+fn comments_waiting_in_line_are_being_sent_and_are_not_sent_once_more() {
+    let mut running = commented();
+    let host = running.computer.host.clone();
+    host.agent()
+        .refuses("herdr_error", Some("agent_prompt_blocked"));
+    try_to_send(&mut running);
+    let text = running.state().composer().outgoing[0].text.to_string();
+    host.agent().accepts();
+    host.goes_offline();
+    running.finish_retries();
+    send(&mut running, "Look at this first");
+    send_again(&mut running, &text);
+    let waits = (&*text, OutgoingStatus::Queued);
+    let first = "Look at this first";
+    assert_eq!(outgoing(&running), [(first, OutgoingStatus::Queued), waits]);
+    assert_eq!(review(&running).told, Some(ReviewTold::Sending));
+    assert!(!review(&running).may_write());
+    on(&mut running, ReviewAct::List);
+    assert!(!review(&running).is_listed);
+
+    host.agent().holds_answers();
+    host.comes_back();
+    running.finish_retries();
+    let in_order = [(first, OutgoingStatus::Sending), waits];
+    assert_eq!(outgoing(&running), in_order);
+    assert_eq!(review(&running).blocked, None);
+    let waiting = id(&running, &text);
+    on(&mut running, ReviewAct::Send);
+    assert_eq!(outgoing(&running), in_order);
+    assert_eq!(id(&running, &text), waiting);
+
+    host.agent().answers_at_once();
+    running.settle();
+    assert_eq!(prompts(&running), [first, &text]);
     assert_eq!(review(&running), &Review::default());
 }
 

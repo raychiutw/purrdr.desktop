@@ -134,7 +134,16 @@ impl Review {
 
     pub fn may_write(&self) -> bool {
         !matches!(self.blocked, Some(ReviewBlocked::Chat(Blocked::ReadOnly)))
-            && self.told != Some(ReviewTold::Sending)
+            && !self.is_being_sent()
+    }
+
+    pub fn may_list(&self) -> bool {
+        let has_any = !self.comments.is_empty() || self.editing.is_some();
+        has_any && !self.is_being_sent()
+    }
+
+    fn is_being_sent(&self) -> bool {
+        self.told == Some(ReviewTold::Sending)
     }
 
     pub fn may_send(&self) -> bool {
@@ -188,6 +197,7 @@ struct Editing {
     id: Option<CommentId>,
     path: String,
     line: ShownLine,
+    before: Arc<str>,
     text: Arc<str>,
     file: FileThen,
 }
@@ -283,6 +293,7 @@ impl DraftReview {
             id: None,
             path: open.file.path.clone(),
             line: line.clone(),
+            before: Arc::default(),
             text: Arc::default(),
             file: FileThen {
                 was_deleted: open.file.kind == ChangeKind::Deleted,
@@ -302,6 +313,7 @@ impl DraftReview {
                 id: Some(id),
                 path: kept.path.clone(),
                 line: kept.line.clone(),
+                before: kept.text.clone(),
                 text: kept.text.clone(),
                 file: kept.file.clone(),
             });
@@ -332,7 +344,7 @@ impl DraftReview {
                 kept.text = text;
                 kept.is_decided = kept.issue.is_some() && kept.issue != Some(LineIssue::Unreadable);
             }
-            None if text.is_empty() => {}
+            None if text.is_empty() || text == editing.before => {}
             None => {
                 self.last_id += 1;
                 self.comments.push(Kept {
@@ -363,7 +375,7 @@ impl DraftReview {
 
     pub fn list(&mut self) {
         self.save();
-        self.is_listed = true;
+        self.is_listed = !self.is_being_sent();
     }
 
     pub fn close(&mut self) {
@@ -467,6 +479,17 @@ impl DraftReview {
         is_connected: bool,
         status: impl FnOnce(OutgoingId) -> Option<OutgoingStatus>,
     ) {
+        if let Some(sent) = &mut self.sent {
+            match status(sent.outgoing) {
+                Some(status) if status != OutgoingStatus::Delivered => sent.status = status,
+                _ => {
+                    let arrived = std::mem::take(&mut sent.comments);
+                    self.sent = None;
+                    self.comments
+                        .retain(|kept| !arrived.contains(&(kept.id, kept.text.clone())));
+                }
+            }
+        }
         if self.comments.is_empty() {
             self.is_listed = false;
             self.is_checking = false;
@@ -477,18 +500,6 @@ impl DraftReview {
             self.conversation = conversation.cloned();
         }
         self.is_checking &= is_connected;
-        let Some(sent) = &mut self.sent else {
-            return;
-        };
-        match status(sent.outgoing) {
-            Some(status) if status != OutgoingStatus::Delivered => sent.status = status,
-            _ => {
-                let arrived = std::mem::take(&mut sent.comments);
-                self.sent = None;
-                self.comments
-                    .retain(|kept| !arrived.contains(&(kept.id, kept.text.clone())));
-            }
-        }
     }
 
     fn is_for_another(&self, conversation: Option<&ConversationId>) -> bool {

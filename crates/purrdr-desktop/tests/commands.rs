@@ -39,7 +39,7 @@ const NO_CHATS: Chats = Chats {
     can_step_file: (false, false),
     can_step_change: false,
     can_comment: false,
-    has_comments: false,
+    can_list_comments: false,
 };
 
 const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
@@ -65,7 +65,7 @@ const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
     can_step_file: (false, false),
     can_step_change: false,
     can_comment: false,
-    has_comments: false,
+    can_list_comments: false,
 };
 
 const USUAL: View = View {
