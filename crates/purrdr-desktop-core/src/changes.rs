@@ -518,8 +518,66 @@ impl Seen {
 
 impl ChangesBook {
     pub fn follow(&mut self, following: Option<Following<'_>>) -> Vec<ToReadChanges> {
-        let _ = following;
-        Vec::new()
+        let Some(following) = following else {
+            self.seen = None;
+            return Vec::new();
+        };
+        if self.seen.as_ref().map(|seen| &seen.chat) != Some(following.chat) {
+            self.turn += 1;
+            self.seen = Some(Seen::new(following.chat.clone(), self.turn));
+        }
+        let Some(seen) = &mut self.seen else {
+            return Vec::new();
+        };
+        let has_finished = match following.status {
+            ChatStatus::Working | ChatStatus::NeedsYou => {
+                seen.was_busy = true;
+                false
+            }
+            ChatStatus::Done | ChatStatus::Idle => std::mem::take(&mut seen.was_busy),
+            ChatStatus::Unknown => false,
+        };
+        let is_back = !std::mem::replace(&mut seen.was_connected, following.is_connected)
+            && following.is_connected;
+        let comes_up =
+            following.is_shown && !std::mem::replace(&mut seen.is_shown, following.is_shown);
+        let was_cut_off = is_back && seen.trouble == Some(ChangesTrouble::LineLost);
+        seen.is_due |= has_finished || comes_up || was_cut_off;
+        if !following.is_connected && seen.is_reading {
+            self.turn += 1;
+            seen.turn = self.turn;
+            seen.is_reading = false;
+            seen.is_due = true;
+        }
+        if !following.is_able {
+            seen.trouble = Some(ChangesTrouble::HostTooOld);
+            seen.is_due = true;
+            return Vec::new();
+        }
+        if seen.trouble == Some(ChangesTrouble::HostTooOld) {
+            seen.trouble = None;
+        }
+        let known = following.known.filter(|_| following.is_connected);
+        let Some(known) = known.filter(|_| following.is_shown) else {
+            return Vec::new();
+        };
+        let ticket = Ticket {
+            chat: seen.chat.clone(),
+            turn: seen.turn,
+        };
+        let mut reads = Vec::new();
+        if seen.is_due && !seen.is_reading {
+            seen.is_due = false;
+            seen.is_reading = true;
+            reads.push(What::Everything);
+        }
+        reads.extend(seen.alone.take().map(What::One));
+        let to_read = reads.into_iter().map(|what| ToReadChanges {
+            known: known.clone(),
+            ticket: ticket.clone(),
+            what,
+        });
+        to_read.collect()
     }
 
     pub fn read(&mut self, read: ChangesRead, now: Option<Timestamp>) {
