@@ -234,6 +234,23 @@ fn a_diagram_is_drawn_in_the_colors_of_the_appearance() {
 }
 
 #[test]
+fn the_usual_kinds_of_diagrams_are_drawn() {
+    for source in [
+        "flowchart LR\n  A --> A\n  A --o B\n  B -.-> C{{Relay}}",
+        "sequenceDiagram\n  actor U\n  U->>+D: Send\n  Note over U,D: Safe\n  D-->>-U: OK",
+        "classDiagram\n  class Dog { +bark() }\n  Animal <|-- Dog\n  <<interface>> Animal",
+        "stateDiagram-v2\n  [*] --> Idle\n  Idle --> Working: message\n  Working --> [*]",
+        "erDiagram\n  CUSTOMER ||--o{ ORDER : places",
+        "gantt\n  dateFormat YYYY-MM-DD\n  Pictures :a1, 2026-12-01, 5d",
+        "pie title Usage\n  \"Relay\" : 42\n  \"Direct\" : 58",
+        "gitGraph\n  commit\n  branch feature\n  commit",
+        "mindmap\n  root((Purrdr))\n    Chats",
+    ] {
+        assert_eq!(diagram(source).err(), None, "{source}");
+    }
+}
+
+#[test]
 fn a_diagram_that_cannot_be_drawn_says_why() {
     let broken = diagram("flowchart LR\n  A[rows] --> B{comma?}\n  B --> C[quote");
     assert_eq!(broken, Err(DrawTrouble::Mistake));

@@ -3,7 +3,7 @@ use std::sync::{Condvar, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
 
-use merman::svg::{RenderResourcePolicy, SvgOutputProfile};
+use merman::svg::{RenderResourcePolicy, SvgPipeline};
 use merman::{
     MermaidEngine, OperationControl, ParseOptions, RenderError, RenderOutput, RenderRequest,
     Renderer, SourcePresentationConfig, SvgEnvironment, SvgRequest,
@@ -216,9 +216,10 @@ fn diagram(
     let request = SvgRequest {
         environment: SvgEnvironment::deterministic()
             .with_resource_policy(RenderResourcePolicy::interactive()),
+        pipeline: Some(SvgPipeline::resvg_safe()),
         ..SvgRequest::default()
     }
-    .with_output_profile(SvgOutputProfile::NativeCompact);
+    .with_auto_output_profile();
     let look = SourcePresentationConfig::from_value(look(palette, text_size));
     let control = order.0.child().with_deadline(TIME_TO_DRAW);
     let drawn = Renderer::new()
@@ -273,6 +274,8 @@ fn look(palette: Palette, text_size: f32) -> serde_json::Value {
             "tertiaryTextColor": ink,
             "textColor": ink,
             "titleColor": ink,
+            "useGradient": false,
+            "dropShadow": "none",
             "lineColor": quiet,
             "edgeLabelBackground": page,
             "clusterBkg": page,
