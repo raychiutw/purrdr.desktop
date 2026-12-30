@@ -65,15 +65,24 @@ impl WindowPlacement {
     pub const MINIMUM_SIZE: (f32, f32) = (480., 420.);
 
     pub fn opening_chat(saved: Option<&Self>, others: u8, displays: &[Display]) -> Self {
+        Self::opening_beside(saved, CHAT_SIZE, others, displays)
+    }
+
+    pub fn opening_beside(
+        saved: Option<&Self>,
+        size: (f32, f32),
+        others: u8,
+        displays: &[Display],
+    ) -> Self {
         let beside = displays.first().map(|display| {
             let (usable, moved) = (display.usable, BESIDE * f32::from(others));
             Self {
                 display: display.id.clone(),
                 area: Area::new(
-                    usable.x + (usable.width - CHAT_SIZE.0) / 2. + moved,
-                    usable.y + (usable.height - CHAT_SIZE.1).max(0.) / 2. + moved,
-                    CHAT_SIZE.0,
-                    CHAT_SIZE.1,
+                    usable.x + (usable.width - size.0) / 2. + moved,
+                    usable.y + (usable.height - size.1).max(0.) / 2. + moved,
+                    size.0,
+                    size.1,
                 ),
                 maximized: false,
             }

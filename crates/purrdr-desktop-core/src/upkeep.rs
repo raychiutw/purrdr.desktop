@@ -21,6 +21,8 @@ pub enum HostPart {
     Herdr,
     Agents,
     Devices,
+    Files,
+    Shells,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

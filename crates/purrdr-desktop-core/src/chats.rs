@@ -332,7 +332,7 @@ fn latest(chat: &Chat) -> Option<Timestamp> {
     }
 }
 
-fn in_words(language: Language) -> CollatorBorrowed<'static> {
+pub(crate) fn in_words(language: Language) -> CollatorBorrowed<'static> {
     let locale = match language {
         Language::TraditionalChinese => locale!("zh-Hant-TW"),
         Language::English => locale!("en-US"),
@@ -366,6 +366,28 @@ pub fn told_time(at: Timestamp, now: &ZonedDateTime, language: Language) -> Stri
         _ if day.year() == today.year() => format!("{}/{}", day.month(), day.day()),
         _ => format!("{}/{}/{}", day.year(), day.month(), day.day()),
     }
+}
+
+pub fn told_file_time(at: Timestamp, now: &ZonedDateTime, language: Language) -> String {
+    let at = at.to_zoned_datetime(now.time_zone().clone());
+    let (day, today) = (at.date(), now.date());
+    let days_ago = today
+        .since(day)
+        .map_or(i32::MAX, |passed| passed.get_days());
+    let is_this_year = day.year() == today.year();
+    let shown = match (days_ago, language) {
+        (0, _) => Text::Today.in_language(language).to_owned(),
+        (1, _) => Text::Yesterday.in_language(language).to_owned(),
+        (_, Language::English) if is_this_year => at.strftime("%b %-d").to_string(),
+        (_, Language::English) => at.strftime("%b %-d, %Y").to_string(),
+        (_, Language::TraditionalChinese) if is_this_year => {
+            format!("{}月{}日", day.month(), day.day())
+        }
+        (_, Language::TraditionalChinese) => {
+            format!("{}年{}月{}日", day.year(), day.month(), day.day())
+        }
+    };
+    format!("{shown} {:02}:{:02}", at.hour(), at.minute())
 }
 
 fn weekday(day: Weekday) -> Text {

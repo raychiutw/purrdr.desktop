@@ -22,6 +22,7 @@ use crate::conversation::{Change, Conversation};
 use crate::editing::{Edited, Editing};
 use crate::force_quit::Now;
 use crate::host_book::{Heard, Hosts, Line, NotKept};
+use crate::host_files::HostFiles;
 use crate::host_setup::ToRemoveService;
 use crate::hosts::host_name;
 use crate::new_chat::{Arrived, Leaving, NewChats};
@@ -37,23 +38,28 @@ use crate::service_upkeep::Interrupted;
 use crate::services::{Event, Reporter, StillOnHost};
 use crate::settings::{SavedHost, SavedWindow, Settings};
 use crate::settings_file::{self, Keeper, Opened};
+use crate::shells::Shells;
 use crate::ssh::destination_in;
 use crate::tab_changes::{Closed, TabChanges, ToChangeTab};
 use crate::terminal::{Seat, Target, TerminalPlace};
+use crate::terminal_session::TerminalNews;
+use crate::text_editor::TextEditors;
 use crate::unread::Unread;
 use crate::upkeep::{Tended, Upkeep};
 use crate::worktrees::Worktrees;
 use crate::{
-    AddingHost, AppearanceChoice, Blocked, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal,
-    ChatView, ChatWindow, CheckFailure, Columns, Composer, ConnectionDraft, ConnectionTest,
-    ConversationPhase, EditingConnection, FolderName, Host, HostIcon, HostId, HostStatus,
-    HostUpkeep, Language, LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat,
-    NewChatAct, NewDevice, NewDeviceKey, NewVersion, NewWorktree, NoteAct, NoteNumber,
-    Notification, NotificationKind, NotificationPermission, NotificationTag, OutgoingId,
-    PairingFailure, PairingLink, Panes, Reloading, RequestAct, RequestCard, RequestKey,
-    RequestNotice, Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TabLayout,
-    TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates, UpkeepAct,
-    VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
+    AddingHost, AllowedFolders, AppearanceChoice, Blocked, Chat, ChatKey, ChatSort, ChatStatus,
+    ChatTerminal, ChatView, ChatWindow, CheckFailure, Columns, Composer, ConnectionDraft,
+    ConnectionTest, ConversationPhase, EditingConnection, EditorAct, EditorId, FileToOpen,
+    FilesAct, FilesWindow, FolderName, Host, HostIcon, HostId, HostShells, HostStatus, HostUpkeep,
+    Language, LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat, NewChatAct,
+    NewDevice, NewDeviceKey, NewVersion, NewWorktree, NoteAct, NoteNumber, Notification,
+    NotificationKind, NotificationPermission, NotificationTag, OutgoingId, PairingFailure,
+    PairingLink, Panes, Reloading, RequestAct, RequestCard, RequestKey, RequestNotice, Services,
+    SettingsPage, SettingsTrouble, ShellAct, ShellKey, ShellQuestion, ShellWindow, Step, TabAct,
+    TabChange, TabLayout, TerminalColors, TerminalStatus, TerminalTab, TerminalTextSize, Text,
+    TextEditor, ThisComputer, Typed, Update, Updates, UpkeepAct, VersionCheck, ViewAct, Viewer,
+    WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -182,6 +188,19 @@ pub enum Action {
     OnNote(ChatKey, NoteNumber, NoteAct),
     AllowNotes(HostId),
     UndoNotes(HostId),
+    OpenFiles(HostId),
+    ShowInFiles(HostId, String),
+    CloseFiles(HostId),
+    StayInFiles(HostId),
+    PlaceFiles(HostId, WindowPlacement),
+    AllowFiles(HostId, bool),
+    OnFiles(HostId, FilesAct),
+    OnEditor(EditorId, EditorAct),
+    OnShell(HostId, ShellAct),
+    StepTerminalText(Step),
+    ResetTerminalText,
+    ChooseTerminalColors(TerminalColors),
+    ShowStatusBar(bool),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -250,9 +269,45 @@ pub struct State {
     asked_about_notifications: bool,
     notifications: Vec<Notification>,
     looked_at: Option<Columns>,
+    pub terminal_text: TerminalTextSize,
+    pub terminal_colors: TerminalColors,
+    pub status_bar_hidden: bool,
+    pub hosts_showing_status_bar: Vec<String>,
+    knows_shells_go_on: bool,
+    pub files_windows: Vec<FilesWindow>,
+    files_allowed: Vec<HostId>,
+    pub allowed_folders: AllowedFolders,
+    pub transfers_under_way: usize,
+    pub editors: Vec<TextEditor>,
+    pub shell_windows: Vec<ShellWindow>,
+    pub shell_question: Option<ShellQuestion>,
+    pub host_shells: HostShells,
 }
 
 impl State {
+    pub fn files_window(&self, host: &HostId) -> Option<&FilesWindow> {
+        self.files_windows
+            .iter()
+            .find(|window| window.host == *host)
+    }
+
+    pub fn may_manage_files(&self, host: &HostId) -> bool {
+        self.files_allowed.contains(host)
+    }
+
+    pub fn editor(&self, id: EditorId) -> Option<&TextEditor> {
+        self.editors.iter().find(|editor| editor.id == id)
+    }
+
+    pub fn unsaved_editors(&self) -> usize {
+        let editors = self.editors.iter();
+        editors.filter(|editor| editor.is_changed).count()
+    }
+
+    pub fn shell_window(&self, key: &ShellKey) -> Option<&ShellWindow> {
+        self.shell_windows.iter().find(|window| window.key == *key)
+    }
+
     pub fn is_searching(&self) -> bool {
         !self.search().trim().is_empty()
     }
@@ -557,6 +612,7 @@ impl State {
         match viewer {
             Viewer::Main => Some(&self.main),
             Viewer::Window(chat) => self.window(chat).map(|window| &window.view),
+            Viewer::Shell(shell) => self.shell_window(shell).map(|window| &window.view),
         }
     }
 
@@ -567,6 +623,11 @@ impl State {
                 let window = self.windows.iter_mut().find(|window| window.chat == *chat);
                 window.map(|window| &mut window.view)
             }
+            Viewer::Shell(shell) => {
+                let mut windows = self.shell_windows.iter_mut();
+                let window = windows.find(|window| window.key == *shell);
+                window.map(|window| &mut window.view)
+            }
         }
     }
 
@@ -574,12 +635,14 @@ impl State {
         match viewer {
             Viewer::Main => self.selected_chat(),
             Viewer::Window(_) => self.chat_of(self.view(viewer)?),
+            Viewer::Shell(_) => None,
         }
     }
 
     pub fn can_reload(&self, viewer: &Viewer) -> bool {
         match viewer {
             Viewer::Main => !self.hosts.is_empty(),
+            Viewer::Shell(_) => false,
             Viewer::Window(chat) => {
                 let window = self.window(chat);
                 window.is_some_and(|window| window.ended.is_none() && !window.view.in_terminal)
@@ -653,7 +716,7 @@ impl State {
         view.is_some_and(|view| view.shows(chat))
     }
 
-    fn settings(&self, hosts: &Hosts) -> Settings {
+    fn settings(&self, hosts: &Hosts, files: &HostFiles) -> Settings {
         Settings {
             language: self.language_choice,
             appearance: self.appearance,
@@ -679,6 +742,11 @@ impl State {
             open_chat: self.main.selected.clone(),
             place: self.main.conversation.place.clone(),
             chat_windows: self.saved_windows(hosts),
+            files: files.saved(),
+            terminal_text: self.terminal_text,
+            terminal_colors: self.terminal_colors,
+            status_bar_hidden: self.status_bar_hidden,
+            knows_shells_go_on: self.knows_shells_go_on,
         }
     }
 
@@ -780,6 +848,10 @@ pub struct Desktop {
     until_next_check: Option<Hold>,
     looking_at: Option<ChatKey>,
     looks_again_at: Option<Timestamp>,
+    files: HostFiles,
+    editors: TextEditors,
+    shells: Shells,
+    shell_terminals: HashMap<ShellKey, ChatTerminal>,
 }
 
 impl Desktop {
@@ -863,7 +935,21 @@ impl Desktop {
             asked_about_notifications: settings.asked_about_notifications,
             notifications: Vec::new(),
             looked_at: None,
+            terminal_text: settings.terminal_text,
+            terminal_colors: settings.terminal_colors,
+            status_bar_hidden: settings.status_bar_hidden,
+            hosts_showing_status_bar: Vec::new(),
+            knows_shells_go_on: settings.knows_shells_go_on,
+            files_windows: Vec::new(),
+            files_allowed: Vec::new(),
+            allowed_folders: AllowedFolders::default(),
+            transfers_under_way: 0,
+            editors: Vec::new(),
+            shell_windows: Vec::new(),
+            shell_question: None,
+            host_shells: HostShells::default(),
         };
+        let files = HostFiles::restored(settings.files, services.temporary.clone());
         state.sidebar_in_front = state.starts_with_list();
         let (reporter, updates) = mpsc::unbounded_channel();
         let reporter = Reporter(reporter);
@@ -873,7 +959,7 @@ impl Desktop {
         state.shown_host = state.shown_host.take().filter(|host| hosts.has(host));
         let keeper = Keeper::new(
             settings_file.filter(|_| may_write),
-            state.settings(&hosts),
+            state.settings(&hosts, &files),
             matches!(
                 state.settings_trouble,
                 Some(SettingsTrouble::Damaged { .. })
@@ -918,7 +1004,12 @@ impl Desktop {
             until_next_check: None,
             looking_at: None,
             looks_again_at: None,
+            files,
+            editors: TextEditors::default(),
+            shells: Shells::default(),
+            shell_terminals: HashMap::new(),
         };
+        desktop.keep_files();
         desktop.restart_daily_check();
         if let Some(chat) = desktop.main.reading.clone()
             && let Some(outbox) = desktop.outbox(&chat)
@@ -941,7 +1032,7 @@ impl Desktop {
             self.hosts.note_closing(now);
             self.state.hosts = self.hosts.shown();
         }
-        let settings = self.state.settings(&self.hosts);
+        let settings = self.state.settings(&self.hosts, &self.files);
         self.state.settings_saved = self.keeper.close(settings);
     }
 
@@ -950,6 +1041,7 @@ impl Desktop {
         self.editing.close();
         self.new_chats.close();
         self.new_chats.closes_without_waiting();
+        self.files.cancel_everything();
         self.show();
         self.runner.changes_end()
     }
@@ -958,17 +1050,22 @@ impl Desktop {
         match viewer {
             Viewer::Main => Some(&self.main.terminal),
             Viewer::Window(chat) => self.windows.get(chat).map(|sight| &sight.terminal),
+            Viewer::Shell(shell) => self.shell_terminals.get(shell),
         }
     }
 
     pub fn terminal_mut(&mut self, viewer: &Viewer) -> Option<&mut ChatTerminal> {
-        self.sight_mut(viewer).map(|sight| &mut sight.terminal)
+        match viewer {
+            Viewer::Shell(shell) => self.shell_terminals.get_mut(shell),
+            _ => self.sight_mut(viewer).map(|sight| &mut sight.terminal),
+        }
     }
 
     fn sight_mut(&mut self, viewer: &Viewer) -> Option<&mut Sight> {
         match viewer {
             Viewer::Main => Some(&mut self.main),
             Viewer::Window(chat) => self.windows.get_mut(chat),
+            Viewer::Shell(_) => None,
         }
     }
 
@@ -976,6 +1073,7 @@ impl Desktop {
         match viewer {
             Viewer::Main => self.main.reading.as_ref(),
             Viewer::Window(chat) => self.windows.get(chat)?.reading.as_ref(),
+            Viewer::Shell(_) => None,
         }
     }
 
@@ -987,7 +1085,8 @@ impl Desktop {
     pub fn apply(&mut self, action: Action) {
         self.act(action);
         self.show();
-        self.keeper.after_action(self.state.settings(&self.hosts));
+        self.keeper
+            .after_action(self.state.settings(&self.hosts, &self.files));
         self.state.settings_saved = self.keeper.is_saved();
     }
 
@@ -1371,6 +1470,44 @@ impl Desktop {
             Action::SendAgain(chat, id) => {
                 self.send(&chat, |outbox| outbox.send_again(id));
             }
+            Action::OpenFiles(host) => self.open_files(&host, None),
+            Action::ShowInFiles(host, path) => self.open_files(&host, Some(path)),
+            Action::CloseFiles(host) => self.files.close(&host),
+            Action::StayInFiles(host) => self.files.stay(&host),
+            Action::PlaceFiles(host, placement) => self.files.place_window(&host, placement),
+            Action::AllowFiles(host, is_allowed) => {
+                if self.hosts.has(&host) {
+                    self.files.allow(&host, is_allowed);
+                }
+            }
+            Action::OnFiles(host, act) => {
+                if self.hosts.has(&host) {
+                    let language = self.state.language;
+                    self.files.act(&host, act, &self.hosts, language);
+                }
+            }
+            Action::OnEditor(editor, act) => self.editors.act(editor, act, &self.hosts),
+            Action::OnShell(host, act) => {
+                if let ShellAct::OpenAnotherIn(shell) = &act
+                    && let Some(terminal) = self.shell_terminals.get_mut(shell)
+                {
+                    terminal.leave();
+                }
+                let knows = &mut self.state.knows_shells_go_on;
+                self.shells.act(&host, act, &self.hosts, knows);
+            }
+            Action::StepTerminalText(step) => {
+                self.state.terminal_text = self.state.terminal_text.stepped(step);
+            }
+            Action::ResetTerminalText => self.state.terminal_text = TerminalTextSize::default(),
+            Action::ChooseTerminalColors(colors) => self.state.terminal_colors = colors,
+            Action::ShowStatusBar(is_shown) => {
+                self.state.status_bar_hidden = !is_shown;
+                let windows = self.windows.values_mut();
+                for sight in [&mut self.main].into_iter().chain(windows) {
+                    sight.terminal.shows_status_bar();
+                }
+            }
         }
     }
 
@@ -1438,7 +1575,8 @@ impl Desktop {
     pub fn receive(&mut self, update: Update) {
         self.take_in(update.0);
         self.show();
-        self.keeper.after_update(self.state.settings(&self.hosts));
+        self.keeper
+            .after_update(self.state.settings(&self.hosts, &self.files));
         self.state.settings_saved = self.keeper.is_saved();
     }
 
@@ -1473,6 +1611,9 @@ impl Desktop {
             self.keep_requests(&viewer);
             self.show_composer(&viewer);
         }
+        self.keep_shells();
+        self.keep_status_bars();
+        self.keep_files();
         self.keep_notes();
         self.keep_read();
         self.keep_new_devices();
@@ -1492,6 +1633,22 @@ impl Desktop {
                 let mut sights = [&mut self.main].into_iter().chain(windows);
                 if let Some(sight) = sights.find(|sight| sight.terminal.has_session(number)) {
                     sight.terminal.heard(news);
+                    return;
+                }
+                let mut shells = self.shell_terminals.iter_mut();
+                if let Some((key, terminal)) =
+                    shells.find(|(_, terminal)| terminal.has_session(number))
+                {
+                    if let TerminalNews::ShellOpened(shell) = &news {
+                        self.shells.was_opened(key, shell.clone());
+                    }
+                    terminal.heard(news);
+                }
+            }
+            Event::Transfer(id, news) => self.files.heard(id, news),
+            Event::StatusBarIsDue(number) => {
+                if let Some(terminal) = self.terminal_numbered(number) {
+                    terminal.may_read_status_bar_again();
                 }
             }
             Event::Request(news) => {
@@ -1571,6 +1728,19 @@ impl Desktop {
             Done::ChatStarted(host, started) => self.new_chats.started(&host, *started),
             Done::NotDiscarded(host, tab) => self.new_chats.close_later(host, tab),
             Done::Discarded => {}
+            Done::Files(host, done) => self.files.finished(&host, done, &self.hosts),
+            Done::TextEdited(editor, done) => {
+                if let Some((host, folder)) = self.editors.finished(editor, done) {
+                    self.files.reload_folder(&host, &folder);
+                }
+            }
+            Done::Shell(host, done) => self.shells.finished(&host, done),
+            Done::StatusBarRead(number, read) => {
+                if let Some(terminal) = self.terminal_numbered(number) {
+                    terminal.status_bar_read(read);
+                    self.runner.start(Work::WaitForStatusBar(number));
+                }
+            }
             Done::NewDeviceAnswered(answered) => self.new_devices.answered(answered),
             Done::Tended(host, tended) => self.tended(&host, tended),
             Done::ProjectSeen(seen) => self.worktrees.seen(seen),
@@ -1631,7 +1801,8 @@ impl Desktop {
             None => self.show_chats(),
         }
         if result.is_ok() {
-            self.keeper.now(self.state.settings(&self.hosts));
+            self.keeper
+                .now(self.state.settings(&self.hosts, &self.files));
         }
     }
 
@@ -1655,6 +1826,8 @@ impl Desktop {
         self.state
             .tab_terminal
             .take_if(|shown| shown.host == host.id);
+        self.files.forget(&host.id);
+        self.editors.forget(&host.id);
         self.show_chats();
         self.adding.forget(&host.id);
         if self.state.host_page.as_ref() == Some(&host.id) {
@@ -2042,7 +2215,7 @@ impl Desktop {
         if !change(&mut changed) {
             return false;
         }
-        let settings = self.state.settings(&self.hosts);
+        let settings = self.state.settings(&self.hosts, &self.files);
         let settings = settings.with_connections(host, &changed);
         let is_saved = self.keeper.only_if_saved(settings);
         if is_saved {
@@ -2244,7 +2417,7 @@ impl Desktop {
             ConnectionKind::ThisComputer => Text::ThisComputer,
             ConnectionKind::Https | ConnectionKind::Ssh | ConnectionKind::Relay => Text::Host,
         });
-        let mut settings = self.state.settings(&self.hosts);
+        let mut settings = self.state.settings(&self.hosts, &self.files);
         let added = Host::new(host.clone(), name, Connections::only(method));
         settings.hosts.push(SavedHost::from(&added));
         let is_saved = self.keeper.now(settings);
@@ -2258,7 +2431,9 @@ impl Desktop {
         if self.hosts.add_method(&key.host, method).is_err() {
             return false;
         }
-        let is_saved = self.keeper.now(self.state.settings(&self.hosts));
+        let is_saved = self
+            .keeper
+            .now(self.state.settings(&self.hosts, &self.files));
         if !is_saved {
             self.hosts.removed(key, true);
         } else {
@@ -2524,7 +2699,7 @@ impl Desktop {
                 }
             }
             Viewer::Window(_) if self.state.can_reload(viewer) => self.reload_conversation(viewer),
-            Viewer::Window(_) => {}
+            Viewer::Window(_) | Viewer::Shell(_) => {}
         }
     }
 
@@ -2542,6 +2717,8 @@ impl Desktop {
 
     fn reload_host(&mut self, host: &HostId) {
         self.upkeep.read_again(host);
+        self.files.reload(host);
+        self.shells.read_again(host);
         for work in self.hosts.reload(host) {
             self.runner.start(work);
         }
@@ -2736,7 +2913,7 @@ impl Desktop {
                 self.state.main.in_terminal = in_terminal;
                 self.state.sidebar_in_front = false;
             }
-            Viewer::Main => {}
+            Viewer::Main | Viewer::Shell(_) => {}
             Viewer::Window(chat) => {
                 let is_there = self.state.chat(chat).is_some();
                 if let Some(view) = self.state.view_mut(viewer) {
@@ -2766,6 +2943,7 @@ impl Desktop {
     fn seat(&self, viewer: &Viewer) -> Option<Seat> {
         let in_terminal = self.state.view(viewer)?.in_terminal;
         match (viewer, self.state.content()) {
+            (Viewer::Shell(shell), _) => Some(Seat::Shell(shell.clone())),
             (Viewer::Window(chat), _) => {
                 let is_there = in_terminal && self.state.chat(chat).is_some();
                 is_there.then(|| Seat::Chat(chat.clone()))
@@ -2786,9 +2964,11 @@ impl Desktop {
             .as_ref()
             .is_some_and(|seat| self.hosts.is_read_only(seat.host()));
         let place = seat.as_ref().and_then(|seat| self.terminal_place(seat));
-        let is_lost = seat
-            .as_ref()
-            .is_some_and(|seat| self.hosts.has_lost_line(seat.host()));
+        let is_lost = seat.as_ref().is_some_and(|seat| {
+            let is_shell = matches!(seat, Seat::Shell(_));
+            let is_reached = self.hosts.is_reached(seat.host());
+            self.hosts.has_lost_line(seat.host()) || is_shell && !is_reached
+        });
         self.last_terminal += 1;
         let number = self.last_terminal;
         let Some(terminal) = self.terminal_mut(viewer) else {
@@ -2819,11 +2999,112 @@ impl Desktop {
                 let connection = self.hosts.may_ask(host).ok()?;
                 (Target::Pane(pane.clone()), connection)
             }
+            Seat::Shell(key) => {
+                let window = self.state.shell_window(key)?;
+                if window.barrier.is_some() {
+                    return None;
+                }
+                let connection = self.hosts.reached(key.host())?;
+                (Target::Shell(window.shell.clone()), connection)
+            }
         };
         Some(TerminalPlace {
             target,
             connection: Arc::downgrade(&connection),
         })
+    }
+
+    fn terminal_numbered(&mut self, number: u64) -> Option<&mut ChatTerminal> {
+        let windows = self.windows.values_mut();
+        let sights = [&mut self.main].into_iter().chain(windows);
+        let mut terminals = sights.map(|sight| &mut sight.terminal);
+        terminals.find(|terminal| terminal.has_session(number))
+    }
+
+    fn keep_status_bars(&mut self) {
+        let hosts = self.state.hosts.iter();
+        let hosts = hosts.filter(|host| {
+            let connection = self.hosts.reached(&host.id);
+            connection.is_some_and(|known| !known.supports(relay::Capability::StatusBar))
+        });
+        self.state.hosts_showing_status_bar = hosts.map(|host| host.name.clone()).collect();
+        if !self.state.status_bar_hidden {
+            return;
+        }
+        for viewer in self.state.viewers() {
+            let Some(Seat::Chat(chat)) = self.seat(&viewer) else {
+                continue;
+            };
+            let Ok(access) = self.hosts.may_look(&chat) else {
+                continue;
+            };
+            let is_drawn_by_claude = access.chat.agent.as_deref() == Some("claude");
+            let connection = access.connection;
+            let can_tell = connection.supports(relay::Capability::StatusBar);
+            let pane = access.chat.id.pane();
+            if !is_drawn_by_claude || !can_tell {
+                continue;
+            }
+            let terminal = self.terminal_mut(&viewer);
+            if let Some(number) = terminal.and_then(ChatTerminal::wants_status_bar) {
+                let errand = Errand::ReadStatusBar(number, pane);
+                self.runner
+                    .start(self.hosts.run(chat.host(), connection, errand));
+            }
+        }
+    }
+
+    fn keep_shells(&mut self) {
+        for work in self.shells.due(&self.hosts) {
+            self.runner.start(work);
+        }
+        self.state.shell_windows = self.shells.windows(&self.hosts);
+        let windows = self.state.shell_windows.iter();
+        let keys: Vec<_> = windows.map(|window| window.key.clone()).collect();
+        self.shell_terminals.retain(|key, _| keys.contains(key));
+        for key in keys {
+            self.shell_terminals.entry(key.clone()).or_default();
+            let viewer = Viewer::Shell(key.clone());
+            self.keep_terminal(&viewer);
+            if let Some(view) = self.state.view(&viewer) {
+                self.shells.keep_view(&key, view);
+            }
+        }
+        self.shells.show_on_page(self.state.host_page.clone());
+        self.state.shell_question = self.shells.question();
+        self.state.host_shells = self.shells.shown_on_page(&self.hosts);
+    }
+
+    fn open_files(&mut self, host: &HostId, path: Option<String>) {
+        if self.hosts.has(host) {
+            self.files.open(host, path);
+        }
+    }
+
+    pub fn take_files_to_open(&mut self) -> Vec<FileToOpen> {
+        self.files.take_to_open()
+    }
+
+    fn keep_files(&mut self) {
+        self.files.show_on_page(self.state.host_page.clone());
+        for (host, path) in self.files.take_to_edit() {
+            self.editors.open(&host, &path);
+        }
+        let works = self.files.due(&self.hosts);
+        for work in works.into_iter().chain(self.editors.due(&self.hosts)) {
+            self.runner.start(work);
+        }
+        let hosts = self.state.hosts.iter();
+        let allowed = hosts.filter(|host| self.files.is_allowed(&host.id));
+        self.state.files_allowed = allowed.map(|host| host.id.clone()).collect();
+        self.state.allowed_folders = self.files.allowed_on_page();
+        self.state.transfers_under_way = self.files.transfers_under_way();
+        let language = self.state.language;
+        self.state.files_windows = self.files.shown(&self.hosts, language);
+        self.state.editors = self.editors.shown(&self.hosts);
+        for editor in &mut self.state.editors {
+            editor.folder = self.files.from_home(&editor.host, &editor.folder);
+        }
     }
 
     fn act_on_request(&mut self, key: RequestKey, act: RequestAct) {
@@ -2868,7 +3149,7 @@ impl Desktop {
                 matches!(self.state.content(), Content::Chat(_)),
                 !self.state.sidebar_in_front,
             ),
-            Viewer::Window(_) => (true, true),
+            Viewer::Window(_) | Viewer::Shell(_) => (true, true),
         };
         let in_view = shows_chat && !view.in_terminal;
         let looked_at = place.as_ref().filter(|_| in_view);

@@ -1,0 +1,84 @@
+use purrdr_relay_client::Error;
+
+use crate::Blocked;
+use crate::cause::{Cause, Refusal};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FileTrouble {
+    Offline,
+    ReadOnly,
+    HostTooOld,
+    HostBusy,
+    NotAllowed,
+    AccessDenied,
+    Gone,
+    NotAFolder,
+    NotAFile,
+    Exists,
+    InvalidName,
+    DifferentKind,
+    HoldsProtected,
+    DiskFull,
+    InUse,
+    NotText,
+    TextTooLarge,
+    HostTakesLess,
+    TooLarge,
+    Changed,
+    NotCounted,
+    Interrupted,
+    ThisComputer,
+    IsALink,
+    Unsure,
+    Failed,
+}
+
+impl From<Error> for FileTrouble {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::OutsideAllowedRoots | Error::FolderNotAllowed => Self::NotAllowed,
+            Error::FileAccessDenied | Error::FolderUnreadable => Self::AccessDenied,
+            Error::FileNotFound | Error::FolderNotFound | Error::InvalidFolder => Self::Gone,
+            Error::NotAFolder => Self::NotAFolder,
+            Error::NotAFile => Self::NotAFile,
+            Error::FileExists => Self::Exists,
+            Error::InvalidName => Self::InvalidName,
+            Error::DifferentKind => Self::DifferentKind,
+            Error::HoldsProtected => Self::HoldsProtected,
+            Error::HostDiskFull => Self::DiskFull,
+            Error::FileInUse => Self::InUse,
+            Error::NotText => Self::NotText,
+            Error::TextTooLarge => Self::TextTooLarge,
+            Error::FileTooLarge => Self::HostTakesLess,
+            Error::TransferTooLarge => Self::TooLarge,
+            Error::FileChanged => Self::Changed,
+            Error::NotCounted => Self::NotCounted,
+            Error::UploadFailed => Self::Interrupted,
+            Error::LocalFile => Self::ThisComputer,
+            error => Cause::from(error).into(),
+        }
+    }
+}
+
+impl From<Cause> for FileTrouble {
+    fn from(cause: Cause) -> Self {
+        match cause {
+            Cause::Line(_) | Cause::DifferentHost | Cause::NotPaired(_) => Self::Offline,
+            Cause::HostTooOld => Self::HostTooOld,
+            Cause::HostBusy => Self::HostBusy,
+            Cause::Refused(Refusal::ReadOnly) => Self::ReadOnly,
+            Cause::OutcomeUnknown => Self::Unsure,
+            Cause::Herdr(_) | Cause::Refused(_) | Cause::Unknown => Self::Failed,
+        }
+    }
+}
+
+impl From<Blocked> for FileTrouble {
+    fn from(blocked: Blocked) -> Self {
+        match blocked {
+            Blocked::ReadOnly => Self::ReadOnly,
+            Blocked::HostTooOld => Self::HostTooOld,
+            Blocked::ChatClosed | Blocked::Herdr | Blocked::Offline => Self::Offline,
+        }
+    }
+}

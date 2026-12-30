@@ -1,6 +1,6 @@
 use crate::{
     Chat, ChatKey, ChatNote, ChatTerminal, Composer, Conversation, HostId, LookElsewhere, Place,
-    RequestCard, RequestNotice, RowId, TerminalSize, TerminalStatus, WindowPlacement,
+    RequestCard, RequestNotice, RowId, ShellKey, TerminalSize, TerminalStatus, WindowPlacement,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -8,6 +8,7 @@ pub enum Viewer {
     #[default]
     Main,
     Window(ChatKey),
+    Shell(ShellKey),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

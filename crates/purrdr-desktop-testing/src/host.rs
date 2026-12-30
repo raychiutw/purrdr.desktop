@@ -28,7 +28,10 @@ use crate::direct::{DirectLine, HostHere};
 use crate::https::Doors;
 use crate::ssh::HostsOverSsh;
 use crate::workspaces::{Built, HOME, agents, said_beside};
-use crate::{FakeAgent, FakeNewDevices, FakeNotes, FakeRequests, FakeTerminal, FakeUpkeep};
+use crate::{
+    FakeAgent, FakeFiles, FakeNewDevices, FakeNotes, FakeRequests, FakeShells, FakeTerminal,
+    FakeUpkeep,
+};
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const APP_KEY: &str = "b0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
@@ -185,6 +188,8 @@ struct Shared {
     notes: FakeNotes,
     upkeep: FakeUpkeep,
     new_devices: FakeNewDevices,
+    files: FakeFiles,
+    shells: FakeShells,
 }
 
 #[derive(Clone, Default)]
@@ -278,6 +283,8 @@ impl FakeHost {
             notes: FakeNotes::default(),
             upkeep: FakeUpkeep::default(),
             new_devices: FakeNewDevices::default(),
+            files: FakeFiles::default(),
+            shells: FakeShells::default(),
         }))
     }
 
@@ -303,6 +310,14 @@ impl FakeHost {
 
     pub fn new_devices(&self) -> &FakeNewDevices {
         &self.0.new_devices
+    }
+
+    pub fn files(&self) -> &FakeFiles {
+        &self.0.files
+    }
+
+    pub fn shells(&self) -> &FakeShells {
+        &self.0.shells
     }
 
     pub fn link(&self) -> String {
@@ -642,6 +657,8 @@ impl FakeHost {
         self.agent().is_cut_off();
         self.upkeep().is_cut_off();
         self.new_devices().is_cut_off();
+        self.files().is_cut_off();
+        self.shells().is_cut_off();
         ended
     }
 
@@ -687,6 +704,7 @@ impl FakeHost {
                 },
                 () = is_replaced(&mut newest, mine) => return None,
                 pushes = self.terminal().pushes() => pushes,
+                pushes = self.shells().pushes() => pushes,
                 pushes = self.agent_requests().pushes() => pushes,
                 answers = self.agent().released() => answers,
                 answers = self.upkeep().released() => answers,
@@ -753,6 +771,8 @@ impl FakeHost {
         let answers = answers.or_else(|| self.agent().answer(asked));
         let answers = answers.or_else(|| self.notes().answer(asked));
         let answers = answers.or_else(|| self.new_devices().answer(asked));
+        let answers = answers.or_else(|| self.files().answer(asked));
+        let answers = answers.or_else(|| self.shells().answer(asked));
         let answers = answers.or_else(|| self.keeps_up(asked));
         let answers = answers.or_else(|| self.builds(asked));
         answers.unwrap_or_else(|| vec![self.answer(asked, token, readings)])
@@ -765,6 +785,8 @@ impl FakeHost {
         features.extend(records.built.features());
         features.extend(self.upkeep().features());
         features.extend(self.new_devices().feature());
+        features.extend(self.files().features());
+        features.extend(self.shells().feature());
         if records.reads_conversations {
             features.push("conversation_channel");
         }

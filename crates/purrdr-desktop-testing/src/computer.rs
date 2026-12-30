@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
 use std::thread;
@@ -115,6 +115,11 @@ impl Computer {
         )
         .with_build(self.version, self.installer)
         .with_clock(self.clock())
+        .with_temporary_folder(self.folder.path().to_owned())
+    }
+
+    pub fn folder(&self) -> &Path {
+        self.folder.path()
     }
 
     pub fn open(&self, system_language: &str) -> Desktop {

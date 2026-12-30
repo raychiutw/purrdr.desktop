@@ -5,9 +5,13 @@ use serde_json::{Map, Value};
 
 use crate::chats::{ChatKey, ChatSort};
 use crate::connections::{ConnectionKind, ConnectionMethod, Connections};
+use crate::host_files::SavedFiles;
 use crate::hosts::{Host, HostId, HostServiceId};
 use crate::unread::Unread;
-use crate::{ChatWindow, HostIcon, HostNotifications, LanguageChoice, Place, WindowPlacement};
+use crate::{
+    ChatWindow, HostIcon, HostNotifications, LanguageChoice, Place, TerminalColors,
+    TerminalTextSize, WindowPlacement,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -114,6 +118,12 @@ pub(crate) struct Settings {
     pub place: Option<Place>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub chat_windows: Vec<SavedWindow>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<SavedFiles>,
+    pub terminal_text: TerminalTextSize,
+    pub terminal_colors: TerminalColors,
+    pub status_bar_hidden: bool,
+    pub knows_shells_go_on: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -190,6 +200,11 @@ impl Settings {
             open_chat: values.take("open_chat"),
             place: values.take("place"),
             chat_windows: values.take_each("chat_windows"),
+            files: values.take_each("files"),
+            terminal_text: values.take("terminal_text"),
+            terminal_colors: values.take("terminal_colors"),
+            status_bar_hidden: values.take("status_bar_hidden"),
+            knows_shells_go_on: values.take("knows_shells_go_on"),
         };
         (settings, values.is_whole)
     }

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
@@ -27,6 +27,7 @@ use crate::runner::Done;
 use crate::secrets::{Asking, SecretStore, SecretStoreFailed, SystemSecretStore};
 use crate::terminal_session::TerminalNews;
 use crate::this_computer::ThisComputer;
+use crate::transfers::{TransferId, TransferNews};
 use crate::watch::News;
 
 const UNNAMED_COMPUTER: &str = "Computer";
@@ -40,6 +41,7 @@ pub struct Services {
     pub(crate) reach: Reach,
     pub(crate) clock: Clock,
     pub(crate) build: Build,
+    pub(crate) temporary: PathBuf,
     github: Arc<dyn GitHub>,
     runtime: Option<Runtime>,
 }
@@ -98,6 +100,7 @@ impl Services {
             },
             clock: Arc::new(SystemTime::now),
             build: Build::current(),
+            temporary: std::env::temp_dir(),
             github,
             runtime: None,
         }
@@ -110,6 +113,11 @@ impl Services {
 
     pub fn with_build(mut self, version: &str, installer: &'static str) -> Self {
         self.build = Build::new(version, installer);
+        self
+    }
+
+    pub fn with_temporary_folder(mut self, folder: PathBuf) -> Self {
+        self.temporary = folder;
         self
     }
 
@@ -163,6 +171,8 @@ pub(crate) enum Event {
     HostServiceRemoved(HostId, Result<Vec<String>, SetupStopped>),
     Finished(HostId, u64, Done),
     LeftBehind(HostId),
+    Transfer(TransferId, TransferNews),
+    StatusBarIsDue(u64),
 }
 
 pub(crate) type StillOnHost = bool;

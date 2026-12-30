@@ -1,0 +1,390 @@
+use std::path::PathBuf;
+
+use jiff::Timestamp;
+use purrdr_relay_client::{Connection, Placed, SameName, SameNameOutcome};
+use tokio::task::spawn_blocking;
+
+use crate::file_paths::{name_of, numbered};
+use crate::same_names::{Source, ToPlace};
+use crate::transfers::{Task, ToStart};
+use crate::{FileItem, FileTrouble};
+
+const NAMES: u32 = 1000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FileChange {
+    CreateFolder,
+    Rename,
+    Move,
+    Copy,
+    Delete,
+    Upload,
+    Download,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Naming {
+    pub path: String,
+    pub name: String,
+    pub is_under_way: bool,
+    pub trouble: Option<FileTrouble>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Deleting {
+    pub name: String,
+    pub items: usize,
+    pub is_folder: bool,
+    pub files: u64,
+    pub folders: u64,
+    pub is_counting: bool,
+    pub trouble: Option<FileTrouble>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct NotDone {
+    pub name: String,
+    pub trouble: FileTrouble,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct FilesOutcome {
+    pub change: FileChange,
+    pub done: usize,
+    pub replaced: usize,
+    pub kept_both: usize,
+    pub skipped: usize,
+    pub not_done: Vec<NotDone>,
+    pub can_try_again: bool,
+}
+
+impl FilesOutcome {
+    pub(crate) fn of(change: FileChange) -> Self {
+        Self {
+            change,
+            done: 0,
+            replaced: 0,
+            kept_both: 0,
+            skipped: 0,
+            not_done: Vec::new(),
+            can_try_again: false,
+        }
+    }
+
+    pub(crate) fn not_done(&mut self, name: &str, trouble: FileTrouble) {
+        self.not_done.push(NotDone {
+            name: name.to_owned(),
+            trouble,
+        });
+    }
+
+    pub(crate) fn placed(&mut self, same_name: Option<SameNameOutcome>) {
+        match same_name {
+            Some(SameNameOutcome::Skipped) => return self.skipped += 1,
+            Some(SameNameOutcome::Replaced) => self.replaced += 1,
+            Some(SameNameOutcome::KeptBoth) => self.kept_both += 1,
+            _ => {}
+        }
+        self.done += 1;
+    }
+
+    pub(crate) fn is_worth_telling(&self) -> bool {
+        !self.not_done.is_empty() || self.replaced + self.kept_both + self.skipped > 0
+    }
+}
+
+#[derive(Clone)]
+pub(crate) enum ToChange {
+    CreateFolder {
+        folder: String,
+        name: String,
+    },
+    Rename {
+        path: String,
+        name: String,
+        choice: Option<SameName>,
+    },
+    Place {
+        copies: bool,
+        into: String,
+        items: Vec<ToPlace>,
+    },
+    Delete(Vec<String>),
+}
+
+pub(crate) struct Changed {
+    pub outcome: FilesOutcome,
+    pub placed: Vec<String>,
+}
+
+pub(crate) struct Counted {
+    pub files: u64,
+    pub folders: u64,
+}
+
+pub(crate) async fn count(
+    connection: &Connection,
+    paths: &[String],
+) -> Result<Counted, FileTrouble> {
+    let mut counted = Counted {
+        files: 0,
+        folders: 0,
+    };
+    for item in connection.count_files(paths).await? {
+        let count = item.result?;
+        counted.files += count.files;
+        counted.folders += count.folders;
+    }
+    Ok(counted)
+}
+
+pub(crate) async fn measure(paths: Vec<PathBuf>) -> Vec<Result<ToPlace, (String, FileTrouble)>> {
+    let measured = spawn_blocking(move || paths.into_iter().map(measured).collect());
+    measured.await.unwrap_or_default()
+}
+
+fn measured(path: PathBuf) -> Result<ToPlace, (String, FileTrouble)> {
+    let shown = path.file_name().unwrap_or(path.as_os_str());
+    let shown = shown.to_string_lossy().into_owned();
+    let name = path.file_name().and_then(|name| name.to_str());
+    let Some(name) = name.map(str::to_owned) else {
+        return Err((shown, FileTrouble::InvalidName));
+    };
+    match path.metadata() {
+        Ok(about) => Ok(ToPlace {
+            source: Source::Here(path),
+            name,
+            is_folder: about.is_dir(),
+            size: if about.is_dir() { 0 } else { about.len() },
+            modified_at: about
+                .modified()
+                .ok()
+                .and_then(|at| Timestamp::try_from(at).ok()),
+            choice: None,
+        }),
+        Err(_) => Err((shown, FileTrouble::ThisComputer)),
+    }
+}
+
+impl ToChange {
+    pub async fn run(self, connection: &Connection) -> Changed {
+        match self {
+            Self::CreateFolder { folder, name } => {
+                let mut outcome = FilesOutcome::of(FileChange::CreateFolder);
+                for number in 0..NAMES {
+                    let name = numbered(&name, number);
+                    let created = connection.create_folder(&folder, &name).await;
+                    match created.map_err(FileTrouble::from) {
+                        Err(FileTrouble::Exists) => {}
+                        Ok(path) => {
+                            outcome.done = 1;
+                            let placed = vec![path];
+                            return Changed { outcome, placed };
+                        }
+                        Err(trouble) => {
+                            outcome.not_done(&name, trouble);
+                            break;
+                        }
+                    }
+                }
+                Changed {
+                    outcome,
+                    placed: Vec::new(),
+                }
+            }
+            Self::Rename { path, name, choice } => {
+                let result = connection.rename_file(&path, &name, choice).await;
+                let mut changed = Changed::nothing_yet(FileChange::Rename);
+                changed.take((path, result));
+                changed
+            }
+            Self::Place {
+                copies,
+                into,
+                items,
+            } => {
+                let change = if copies {
+                    FileChange::Copy
+                } else {
+                    FileChange::Move
+                };
+                let mut changed = Changed::nothing_yet(change);
+                for choice in [
+                    None,
+                    Some(SameName::Replace),
+                    Some(SameName::KeepBoth),
+                    Some(SameName::Skip),
+                ] {
+                    let chosen = items.iter().filter(|item| item.choice == choice);
+                    let paths: Vec<String> = chosen.filter_map(ToPlace::on_host).collect();
+                    if paths.is_empty() {
+                        continue;
+                    }
+                    if choice == Some(SameName::Skip) {
+                        changed.outcome.skipped += paths.len();
+                        continue;
+                    }
+                    let placed = if copies {
+                        connection.copy_files(&paths, &into, choice).await
+                    } else {
+                        connection.move_files(&paths, &into, choice).await
+                    };
+                    match placed {
+                        Ok(placed) => placed.into_iter().for_each(|item| {
+                            changed.take((item.path, item.result));
+                        }),
+                        Err(error) => paths.into_iter().for_each(|path| {
+                            changed.take((path, Err(error)));
+                        }),
+                    }
+                }
+                changed
+            }
+            Self::Delete(paths) => {
+                let mut changed = Changed::nothing_yet(FileChange::Delete);
+                match connection.delete_files(&paths).await {
+                    Ok(deleted) => {
+                        for item in deleted {
+                            match item.result {
+                                Ok(()) => changed.outcome.done += 1,
+                                Err(error) => {
+                                    let name = name_of(&item.path);
+                                    changed.outcome.not_done(name, error.into());
+                                }
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        for path in &paths {
+                            changed.outcome.not_done(name_of(path), error.into());
+                        }
+                    }
+                }
+                changed
+            }
+        }
+    }
+
+    pub fn change(&self) -> (FileChange, usize) {
+        match self {
+            Self::CreateFolder { .. } => (FileChange::CreateFolder, 1),
+            Self::Rename { .. } => (FileChange::Rename, 1),
+            Self::Place { copies, items, .. } => {
+                let change = if *copies {
+                    FileChange::Copy
+                } else {
+                    FileChange::Move
+                };
+                (change, items.len())
+            }
+            Self::Delete(paths) => (FileChange::Delete, paths.len()),
+        }
+    }
+
+    pub fn into(&self) -> Option<&str> {
+        match self {
+            Self::Place { into, .. } => Some(into),
+            _ => None,
+        }
+    }
+
+    pub fn what_is_left(self, outcome: &FilesOutcome) -> Option<Self> {
+        let is_left = |name: &str| {
+            let mut left = outcome.not_done.iter();
+            left.any(|item| item.name == name && item.trouble != FileTrouble::Unsure)
+        };
+        match self {
+            Self::Place {
+                copies,
+                into,
+                mut items,
+            } => {
+                items.retain(|item| is_left(&item.name));
+                (!items.is_empty()).then_some(Self::Place {
+                    copies,
+                    into,
+                    items,
+                })
+            }
+            Self::Delete(mut paths) => {
+                paths.retain(|path| is_left(name_of(path)));
+                (!paths.is_empty()).then_some(Self::Delete(paths))
+            }
+            Self::CreateFolder { .. } | Self::Rename { .. } => None,
+        }
+    }
+
+    pub fn blocked(self, trouble: FileTrouble) -> Changed {
+        let (change, _) = self.change();
+        let mut changed = Changed::nothing_yet(change);
+        let names: Vec<String> = match self {
+            Self::CreateFolder { name, .. } => vec![name],
+            Self::Rename { path, .. } => vec![name_of(&path).to_owned()],
+            Self::Place { items, .. } => items.into_iter().map(|item| item.name).collect(),
+            Self::Delete(paths) => paths.iter().map(|path| name_of(path).to_owned()).collect(),
+        };
+        for name in names {
+            changed.outcome.not_done(&name, trouble);
+        }
+        changed
+    }
+}
+
+impl ToPlace {
+    pub fn of(item: &FileItem) -> Self {
+        Self {
+            source: Source::Host(item.path.clone()),
+            name: name_of(&item.path).to_owned(),
+            is_folder: item.is_folder,
+            size: item.size.unwrap_or_default(),
+            modified_at: item.modified_at,
+            choice: None,
+        }
+    }
+
+    pub fn to_upload(self, folder: &str) -> Option<ToStart> {
+        let Source::Here(from) = self.source else {
+            return None;
+        };
+        Some(ToStart {
+            task: Task::Upload {
+                from,
+                folder: folder.to_owned(),
+                choice: self.choice,
+            },
+            name: self.name,
+            is_folder: self.is_folder,
+            size: self.size,
+            opens: None,
+            trouble: None,
+        })
+    }
+
+    fn on_host(&self) -> Option<String> {
+        match &self.source {
+            Source::Host(path) => Some(path.clone()),
+            Source::Here(_) => None,
+        }
+    }
+}
+
+impl Changed {
+    fn nothing_yet(change: FileChange) -> Self {
+        Self {
+            outcome: FilesOutcome::of(change),
+            placed: Vec::new(),
+        }
+    }
+
+    fn take(&mut self, (path, result): (String, Result<Placed, purrdr_relay_client::Error>)) {
+        match result {
+            Ok(placed) => {
+                self.outcome.placed(placed.same_name);
+                if placed.same_name != Some(SameNameOutcome::Skipped) {
+                    self.placed.push(placed.path);
+                }
+            }
+            Err(error) => self.outcome.not_done(name_of(&path), error.into()),
+        }
+    }
+}

@@ -118,12 +118,17 @@ fn control(letter: char) -> Option<char> {
     Some(code.into())
 }
 
-pub(crate) fn pasted(text: &str) -> Option<String> {
+pub(crate) fn pasted(text: &str, brackets: bool) -> Option<String> {
     let text: String = text
         .replace("\r\n", "\r")
         .replace('\n', "\r")
         .chars()
         .filter(|letter| !letter.is_control() || matches!(letter, '\r' | '\t'))
         .collect();
-    (!text.is_empty()).then(|| format!("{PASTE_START}{text}{PASTE_END}"))
+    let (start, end) = if brackets {
+        (PASTE_START, PASTE_END)
+    } else {
+        ("", "")
+    };
+    (!text.is_empty()).then(|| format!("{start}{text}{end}"))
 }

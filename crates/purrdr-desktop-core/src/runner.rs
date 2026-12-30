@@ -3,7 +3,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use purrdr_relay_client::{
-    Chat, Connection, Delivery, ForceStopOutcome, NewTab, OutgoingMessage, StopReport,
+    Chat, Connection, Delivery, ForceStopOutcome, NewTab, OutgoingMessage, PaneId, StatusBar,
+    StopReport,
 };
 use tokio::sync::{mpsc, watch};
 use tokio::time::{sleep, timeout};
@@ -16,6 +17,7 @@ use crate::connection_test::ToTest;
 use crate::connections::SignInKey;
 use crate::editing::ToEdit;
 use crate::folder_picker::{Listed, ToList};
+use crate::host_files::{FilesDone, FilesDuty};
 use crate::host_setup::ToRemoveService;
 use crate::launch_choices::{ChoicesRead, ToReadChoices};
 use crate::mode_check::{ModeRead, ToReadMode};
@@ -25,18 +27,22 @@ use crate::notes::{NoteHandled, NoteRead, ToHandleNote, ToReadNote};
 use crate::past_sessions::{SessionsRead, ToReadSessions};
 use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Clock, Event, Reporter};
+use crate::shells::{ShellDone, ShellDuty};
 use crate::tab_changes::{TabChanged, ToChangeTab};
 use crate::terminal_session::Attachment;
+use crate::text_editor::{EditorDone, EditorDuty};
+use crate::transfers::ToTransfer;
 use crate::upkeep::{Duty, Tended, ToWait};
 use crate::watch::{Finishing, ToWatch};
 use crate::worktrees::{ProjectSeen, ToCreateWorktree, ToLookAtProject, WorktreeCreated};
-use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services};
+use crate::{ChatKey, CheckFailure, EditorId, HostId, OutgoingId, Services};
 
 const LONGEST_CHECK: Duration = Duration::from_secs(30);
 const DAY: Duration = Duration::from_hours(24);
 const BETWEEN_LOOKS: Duration = Duration::from_mins(1);
 const UNNOTICED: Duration = Duration::from_secs(1);
 const READS_NOTES_EVERY: Duration = Duration::from_secs(10);
+const READS_STATUS_BAR_EVERY: Duration = Duration::from_secs(1);
 const STOPS_WITHIN: Duration = Duration::from_secs(10);
 const LONGEST_MESSAGE_WAIT: Duration = Duration::from_secs(3);
 
@@ -63,6 +69,8 @@ pub(crate) enum Work {
     WaitForUpkeep(ToWait),
     WaitForNewDevice(NewDeviceWait, Duration),
     RemoveHostService(ToRemoveService),
+    Transfer(ToTransfer, Held),
+    WaitForStatusBar(u64),
 }
 
 pub(crate) struct HostErrand {
@@ -92,6 +100,10 @@ pub(crate) enum Errand {
     AnswerNewDevice(ToAnswerDevice),
     CreateWorktree(ToCreateWorktree),
     LookAtProject(ToLookAtProject),
+    Files(HostId, FilesDuty),
+    EditText(EditorId, EditorDuty),
+    Shell(HostId, ShellDuty),
+    ReadStatusBar(u64, PaneId),
 }
 
 pub(crate) enum Done {
@@ -114,6 +126,10 @@ pub(crate) enum Done {
     NewDeviceAnswered(DeviceAnswered),
     WorktreeCreated(WorktreeCreated),
     ProjectSeen(ProjectSeen),
+    Files(HostId, FilesDone),
+    TextEdited(EditorId, EditorDone),
+    Shell(HostId, ShellDone),
+    StatusBarRead(u64, Option<StatusBar>),
     Discarded,
 }
 
@@ -250,6 +266,13 @@ impl Runner {
                     drop(under_way);
                 });
             }
+            Work::Transfer(to_transfer, held) => {
+                self.spawn(held.run(to_transfer.run(reporter)));
+            }
+            Work::WaitForStatusBar(terminal) => self.spawn(async move {
+                sleep(READS_STATUS_BAR_EVERY).await;
+                reporter.report(Event::StatusBarIsDue(terminal));
+            }),
             Work::CountAbsence(to_count, held) => {
                 let clock = self.services.clock.clone();
                 self.spawn(held.run(to_count.run(clock, reporter)));
@@ -288,6 +311,9 @@ impl Errand {
             | Self::CreateWorktree(_) => true,
             Self::ChangeTab(change) => change.leaves_something(),
             Self::Tend(_, duty) => duty.leaves_something(),
+            Self::Files(_, duty) => duty.leaves_something(),
+            Self::EditText(_, duty) => duty.leaves_something(),
+            Self::Shell(_, duty) => duty.leaves_something(),
             _ => false,
         }
     }
@@ -320,6 +346,13 @@ impl Errand {
                 Done::NewDeviceAnswered(answer.send(&connection).await)
             }
             Self::CreateWorktree(create) => Done::WorktreeCreated(create.run(&connection).await),
+            Self::Files(host, duty) => Done::Files(host, duty.run(&connection).await),
+            Self::EditText(editor, duty) => Done::TextEdited(editor, duty.run(&connection).await),
+            Self::Shell(host, duty) => Done::Shell(host, duty.run(&connection).await),
+            Self::ReadStatusBar(terminal, pane) => {
+                let read = connection.status_bar(&pane).await;
+                Done::StatusBarRead(terminal, read.ok().flatten())
+            }
             Self::LookAtProject(look) => Done::ProjectSeen(look.run(&connection).await),
             Self::ListFolders(list) => Done::FoldersListed(list.run(&connection).await),
             Self::ReadChoices(read) => Done::ChoicesRead(read.run(&connection).await),

@@ -2,7 +2,8 @@ use std::fmt;
 use std::sync::{MutexGuard, Weak};
 
 use purrdr_relay_client::{
-    ChatId, Connection, PaneId, Scroll, ScrollDirection, ScrollSource, TerminalSize,
+    ChatId, Connection, PaneId, Scroll, ScrollDirection, ScrollSource, ShellId, StatusBar,
+    TerminalSize,
 };
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
@@ -11,7 +12,7 @@ use crate::terminal_keys::pasted;
 use crate::terminal_screen::{MOST_COLUMNS, MOST_ROWS};
 use crate::terminal_session::{Attachment, Command, SharedScreen, TerminalNews};
 use crate::{
-    ChatKey, HostId, HostTrouble, KeyModifiers, ScreenPoint, SelectionUnit, TerminalKey,
+    ChatKey, HostId, HostTrouble, KeyModifiers, ScreenPoint, SelectionUnit, ShellKey, TerminalKey,
     TerminalScreen,
 };
 
@@ -35,6 +36,11 @@ pub enum TerminalEnd {
     Exited,
     Interrupted,
     NotOpened(HostTrouble),
+    Ended,
+    Idle,
+    HostStopped,
+    DeviceRevoked,
+    TooManyShells,
     Unknown,
 }
 
@@ -55,12 +61,14 @@ pub enum Pasted {
 pub(crate) enum Target {
     Chat(ChatId),
     Pane(PaneId),
+    Shell(Option<ShellId>),
 }
 
 #[derive(Clone, PartialEq)]
 pub(crate) enum Seat {
     Chat(ChatKey),
     Pane(HostId, PaneId),
+    Shell(ShellKey),
 }
 
 impl Seat {
@@ -68,6 +76,7 @@ impl Seat {
         match self {
             Self::Chat(chat) => chat.host(),
             Self::Pane(host, _) => host,
+            Self::Shell(shell) => shell.host(),
         }
     }
 }
@@ -90,8 +99,23 @@ pub struct ChatTerminal {
     size: Option<TerminalSize>,
     status: Option<TerminalStatus>,
     take_over: bool,
+    comes_back: bool,
     screen: Option<SharedScreen>,
     session: Option<Session>,
+    status_bar: StatusBarWatch,
+}
+
+#[derive(Default)]
+struct StatusBarWatch {
+    found: Option<HiddenRows>,
+    is_due: bool,
+    is_busy: bool,
+}
+
+struct HiddenRows {
+    rows: u16,
+    size: TerminalSize,
+    edge: String,
 }
 
 impl fmt::Debug for ChatTerminal {
@@ -128,6 +152,11 @@ impl ChatTerminal {
             return;
         };
         let rows = screen.size().rows;
+        if self.is_shell() && screen.is_full_screen() {
+            let sent = key.sent(modifiers, screen.uses_application_cursor_keys());
+            drop(screen);
+            return self.input(&sent);
+        }
         let here = modifiers.shift || self.status != Some(TerminalStatus::Open);
         if here && screen.has_history() {
             return screen.scroll(if up { rows.into() } else { -i32::from(rows) });
@@ -137,7 +166,11 @@ impl ChatTerminal {
     }
 
     pub fn paste(&mut self, text: &str) -> Pasted {
-        let Some(text) = pasted(text) else {
+        let brackets = !self.is_shell()
+            || self
+                .screen()
+                .is_some_and(|screen| screen.takes_bracketed_paste());
+        let Some(text) = pasted(text, brackets) else {
             return Pasted::Nothing;
         };
         if self.status != Some(TerminalStatus::Open) {
@@ -154,6 +187,13 @@ impl ChatTerminal {
         let Some(mut screen) = self.screen() else {
             return;
         };
+        if self.is_shell()
+            && let Some(sent) = screen.wheel_sent(lines > 0, point)
+        {
+            drop(screen);
+            let count = lines.unsigned_abs().min(MOST_ROWS.into());
+            return self.type_quietly(&sent.repeat(count as usize));
+        }
         if screen.has_history() {
             return screen.scroll(lines);
         }
@@ -196,7 +236,61 @@ impl ChatTerminal {
         }
         self.clear_selection();
         self.scroll_to_latest();
-        self.tell(Command::Input(text.as_bytes().to_vec()));
+        self.type_quietly(text);
+    }
+
+    fn type_quietly(&self, text: &str) {
+        if self.status == Some(TerminalStatus::Open) && !text.is_empty() {
+            self.tell(Command::Input(text.as_bytes().to_vec()));
+        }
+    }
+
+    fn is_shell(&self) -> bool {
+        let seat = self.session.as_ref().map(|session| &session.seat);
+        matches!(seat, Some(Seat::Shell(_)))
+    }
+
+    pub fn hidden_rows(&self) -> u16 {
+        let Some((found, screen)) = self.status_bar.found.as_ref().zip(self.screen()) else {
+            return 0;
+        };
+        let is_there = screen.is_at_latest()
+            && screen.size() == found.size
+            && screen.row_text(usize::from(found.size.rows - found.rows) - 1) == found.edge;
+        if is_there { found.rows } else { 0 }
+    }
+
+    pub(crate) fn wants_status_bar(&mut self) -> Option<u64> {
+        let session = self.session.as_ref()?;
+        let watch = &mut self.status_bar;
+        let is_wanted = session.opened.is_some() && watch.is_due && !watch.is_busy;
+        is_wanted.then(|| {
+            watch.is_due = false;
+            watch.is_busy = true;
+            session.number
+        })
+    }
+
+    pub(crate) fn status_bar_read(&mut self, read: Option<StatusBar>) {
+        self.status_bar.found = self.screen().and_then(|screen| {
+            let size = screen.size();
+            let rows = read?.rows_in(size)?;
+            let edge = usize::from(size.rows).checked_sub(usize::from(rows) + 1)?;
+            Some(HiddenRows {
+                rows,
+                size,
+                edge: screen.row_text(edge),
+            })
+        });
+    }
+
+    pub(crate) fn may_read_status_bar_again(&mut self) {
+        self.status_bar.is_busy = false;
+    }
+
+    pub(crate) fn shows_status_bar(&mut self) {
+        self.status_bar.found = None;
+        self.status_bar.is_due = true;
     }
 
     fn scroll_host(&self, up: bool, lines: u16, source: ScrollSource, place: (u16, u16)) {
@@ -254,6 +348,8 @@ impl ChatTerminal {
         self.status = None;
         self.screen = None;
         self.take_over = false;
+        self.comes_back = false;
+        self.status_bar = StatusBarWatch::default();
     }
 
     pub(crate) fn keep(
@@ -263,8 +359,14 @@ impl ChatTerminal {
         place: Option<TerminalPlace>,
         lost: bool,
     ) -> Option<Work> {
-        if matches!(self.status, Some(TerminalStatus::Ended(_))) {
-            return None;
+        if let Some(TerminalStatus::Ended(end)) = self.status {
+            if !self.comes_back || end != TerminalEnd::Interrupted {
+                return None;
+            }
+            if place.is_none() {
+                self.status = Some(TerminalStatus::Reconnecting);
+                return None;
+            }
         }
         if !self.in_sight || self.session.as_ref().is_some_and(|old| old.seat != seat) {
             self.session = None;
@@ -278,6 +380,7 @@ impl ChatTerminal {
         }
         let opened = self.session.as_ref().and_then(|session| session.opened);
         self.status = Some(match opened {
+            None if self.comes_back => TerminalStatus::Reconnecting,
             Some(_) if lost => TerminalStatus::Reconnecting,
             Some(opened) => opened,
             None => TerminalStatus::Connecting,
@@ -303,6 +406,7 @@ impl ChatTerminal {
             commands,
             opened: None,
         });
+        self.status_bar = StatusBarWatch::default();
         Work::Terminal(attachment)
     }
 
@@ -315,15 +419,19 @@ impl ChatTerminal {
         let Some(session) = &mut self.session else {
             return;
         };
+        let is_shell = matches!(session.seat, Seat::Shell(_));
         match news {
             TerminalNews::Opened { read_only: true } => {
                 session.opened = Some(TerminalStatus::ReadOnly);
             }
             TerminalNews::Opened { read_only: false } => {
                 session.opened = Some(TerminalStatus::Open);
+                self.comes_back = is_shell;
             }
-            TerminalNews::Changed(_permit) => {}
+            TerminalNews::ShellOpened(_) => {}
+            TerminalNews::Changed(_permit) => self.status_bar.is_due = true,
             TerminalNews::Ended(end) => {
+                self.comes_back &= session.opened.is_some();
                 self.session = None;
                 self.status = Some(TerminalStatus::Ended(end));
             }
