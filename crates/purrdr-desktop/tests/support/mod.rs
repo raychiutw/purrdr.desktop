@@ -753,7 +753,7 @@ impl<'a> Screen<'a> {
         self.step(window, |window, _| window.activate_window());
     }
 
-    pub fn has(&mut self, window: AnyWindowHandle, id: &'static str) -> bool {
+    pub fn has(&mut self, window: AnyWindowHandle, id: impl Into<ElementId>) -> bool {
         self.step(window, |window, _| window.try_find(id).is_some())
     }
 

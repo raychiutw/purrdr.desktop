@@ -7071,6 +7071,838 @@ texts! {
         en: "Keep Editing",
         zh_hant: "繼續編輯",
     }
+    RelayServices {
+        en: "Relay Services",
+        zh_hant: "中繼服務",
+    }
+    RelayServiceTitle {
+        en: "Relay Service",
+        zh_hant: "中繼服務",
+    }
+    RelayUsage {
+        en: "Relay Usage",
+        zh_hant: "中繼用量",
+    }
+    ReadRelayUsageAgain {
+        en: "Reload relay usage",
+        zh_hant: "重新讀取中繼用量",
+    }
+    ReadingRelayUsage {
+        en: "Loading relay usage…",
+        zh_hant: "正在讀取中繼用量…",
+    }
+    FreeQuotaToday {
+        en: "Free Quota Today",
+        zh_hant: "今天的免費額度",
+    }
+    QuotaUsed {
+        en: "About {used} of {total} messages · Resets at {name}",
+        zh_hant: "約 {used}／{total} 則 · {name} 重設",
+    }
+    RelayNearlyUsed {
+        en: "Your relay has used {name} of Cloudflare's free daily limit.",
+        zh_hant: "你的中繼已用掉 Cloudflare 免費每日額度的 {name}。",
+    }
+    RelayUsedUp {
+        en: "Today's free quota is used up. Connections may fail until it resets at {name}.",
+        zh_hant: "已用滿今天的免費額度，{name} 重設前連線可能失敗。",
+    }
+    UsageByHost {
+        en: "Today by Host",
+        zh_hant: "今天各主機用了多少",
+    }
+    ApproximateNumbers {
+        en: "Approximate",
+        zh_hant: "約略數字",
+    }
+    MessagesUsed {
+        en: "{count}",
+        zh_hant: "{count} 則",
+    }
+    HostsNotCounted {
+        en: "The total doesn't include {name}.",
+        zh_hant: "總數沒有算進 {name}。",
+    }
+    OnlyHostsHere {
+        en: "Counts only the hosts on this computer.",
+        zh_hant: "只計算這台電腦上的主機。",
+    }
+    RelayUsageNotUpdated {
+        en: "Couldn't Refresh Just Now. Showing the Last Result",
+        zh_hant: "剛剛沒有更新成功，顯示的是上一次的結果",
+    }
+    RelayUsageNotRead {
+        en: "Couldn't Load Relay Usage by Host",
+        zh_hant: "讀不到各主機的中繼用量",
+    }
+    HostServiceTooOld {
+        en: "Host service too old",
+        zh_hant: "主機服務太舊",
+    }
+    UsageMissing {
+        en: "Couldn't load",
+        zh_hant: "讀不到",
+    }
+    NoRelayInUse {
+        en: "No Relay",
+        zh_hant: "沒有使用中繼",
+    }
+    NoRelayInUseNext {
+        en: "Usage shows here after you set up a relay service.",
+        zh_hant: "設定中繼服務後，用量會顯示在這裡。",
+    }
+    SetUpRelayEllipsis {
+        en: "Set Up Relay…",
+        zh_hant: "設定中繼…",
+    }
+    RelayUnsettled {
+        en: "Purrdr Couldn't Tell Whether the Relay Is Ready",
+        zh_hant: "還不知道中繼有沒有設定好",
+    }
+    RelayUnsettledNext {
+        en: "A new relay can take a few minutes to start working. Try again later. Nothing is set up twice.",
+        zh_hant: "剛設定的中繼可能要幾分鐘才會生效。請晚一點再試一次，不會重複設定。",
+    }
+    NoHostOnRelay {
+        en: "No Host on This Computer Uses This Relay",
+        zh_hant: "這台電腦上沒有主機使用這個中繼",
+    }
+    NoHostOnRelayNext {
+        en: "Usage shows here after a host has a relay connection.",
+        zh_hant: "主機有中繼這種連線方式後，用量會顯示在這裡。",
+    }
+    NetworkTraffic {
+        en: "Network Traffic",
+        zh_hant: "網路流量",
+    }
+    TrafficHosts {
+        en: "Hosts shown",
+        zh_hant: "顯示的主機",
+    }
+    EveryHost {
+        en: "All Hosts",
+        zh_hant: "全部主機",
+    }
+    SevenDaysOfTraffic {
+        en: "7 Days",
+        zh_hant: "7 天",
+    }
+    ThirtyDaysOfTraffic {
+        en: "30 Days",
+        zh_hant: "30 天",
+    }
+    TrafficDays {
+        en: "Period",
+        zh_hant: "期間",
+    }
+    TrafficReceived {
+        en: "Received",
+        zh_hant: "收到",
+    }
+    TrafficSent {
+        en: "Sent",
+        zh_hant: "送出",
+    }
+    TrafficOfDay {
+        en: "{name}, received {received}, sent {sent}",
+        zh_hant: "{name}，收到 {received}，送出 {sent}",
+    }
+    NoTrafficYet {
+        en: "Daily traffic shows up here after you connect to a host.",
+        zh_hant: "連上主機後，這裡會出現每天的流量。",
+    }
+    TrafficSince {
+        en: "Counting since {name}, on this computer only. Counts only the data Purrdr sends to and receives from your hosts, not update downloads.",
+        zh_hant: "從 {name} 開始計算，只存在這台電腦。只計算 Purrdr 與你的主機之間傳送與接收的資料，不含下載更新。",
+    }
+    TrafficIsMessages {
+        en: "Counts the messages themselves, without the extra data the network adds. Through a relay, that's their encrypted size. Pairing and connection tests aren't counted. Daily numbers are kept for 30 days.",
+        zh_hant: "計算的是訊息本身的大小，不含網路傳輸額外的資料；經過中繼時是加密後的大小。配對與連線測試不計算。每日的數字保留 30 天。",
+    }
+    ResetTrafficEllipsis {
+        en: "Reset Statistics…",
+        zh_hant: "重設統計…",
+    }
+    AskToResetTraffic {
+        en: "Reset Statistics?",
+        zh_hant: "要重設統計嗎？",
+    }
+    WhatResettingTrafficDoes {
+        en: "This clears all traffic recorded on this computer. You can't undo this.",
+        zh_hant: "這會清除這台電腦上記錄的所有流量，不能復原。",
+    }
+    ResetTraffic {
+        en: "Reset",
+        zh_hant: "重設",
+    }
+    RelayNotSetUp {
+        en: "Not Set Up",
+        zh_hant: "還沒設定",
+    }
+    WhatRelayDoes {
+        en: "Uses your own Cloudflare account to reach hosts from any network.",
+        zh_hant: "用你自己的 Cloudflare 帳號，不在同一個網路也能連到主機。",
+    }
+    SetUpAnotherRelayEllipsis {
+        en: "Set Up Another Relay…",
+        zh_hant: "設定另一個中繼…",
+    }
+    SetUpRelay {
+        en: "Set Up Relay",
+        zh_hant: "設定中繼",
+    }
+    RelayVersionIs {
+        en: "Version {version}",
+        zh_hant: "版本 {version}",
+    }
+    RelayVersionUnknown {
+        en: "Version Unknown",
+        zh_hant: "版本不明",
+    }
+    RelayHasUpdate {
+        en: "Update available",
+        zh_hant: "有新版",
+    }
+    RelayUpToDate {
+        en: "Up to date",
+        zh_hant: "已是最新版",
+    }
+    RelayUsedByOne {
+        en: "Used by 1 host",
+        zh_hant: "1 台主機使用",
+    }
+    RelayUsedBy {
+        en: "Used by {count} hosts",
+        zh_hant: "{count} 台主機使用",
+    }
+    RelayUsedByNone {
+        en: "Not used by any host",
+        zh_hant: "沒有主機使用",
+    }
+    RelayExplained {
+        en: "A relay service lets you reach your hosts from any network without Tailscale. It runs in your own Cloudflare account, and the free quota is enough to start.",
+        zh_hant: "中繼服務讓你不在同一個網路也能連到主機，不需要 Tailscale。它放在你自己的 Cloudflare 帳號，用免費額度就能開始。",
+    }
+    CreateTokenWith {
+        en: "Create a token with these two permissions:",
+        zh_hant: "建立一個權杖，需要這兩個權限：",
+    }
+    WorkersScriptsEditDoes {
+        en: "Puts the relay in your account and updates it",
+        zh_hant: "把中繼放進你的帳號，並更新它",
+    }
+    AccountSettingsReadDoes {
+        en: "Finds your Cloudflare account",
+        zh_hant: "找到你的 Cloudflare 帳號",
+    }
+    CreateTokenInBrowser {
+        en: "Create Token in Browser",
+        zh_hant: "在瀏覽器建立權杖",
+    }
+    PermissionsFilledIn {
+        en: "The permissions are already filled in.",
+        zh_hant: "權限已經幫你選好。",
+    }
+    PasteTokenHere {
+        en: "Paste the token here:",
+        zh_hant: "把權杖貼到這裡：",
+    }
+    PasteToken {
+        en: "Paste Token",
+        zh_hant: "貼上權杖",
+    }
+    CloudflareToken {
+        en: "Cloudflare Token",
+        zh_hant: "Cloudflare 權杖",
+    }
+    TokenKeptOnMac {
+        en: "The token is kept in your macOS keychain",
+        zh_hant: "權杖存在 macOS 的「鑰匙圈」",
+    }
+    TokenKeptOnWindows {
+        en: "The token is kept in Windows Credential Manager",
+        zh_hant: "權杖存在 Windows 的「認證管理員」",
+    }
+    TokenKeptOnLinux {
+        en: "The token is kept in your system's password storage",
+        zh_hant: "權杖存在系統的密碼儲存區",
+    }
+    TokenGoesOnlyToCloudflare {
+        en: "{where}. It's sent only to Cloudflare, and you can delete it at any time. Connecting through the relay doesn't need it.",
+        zh_hant: "{where}，只會送給 Cloudflare，隨時可以刪除。平常經中繼連線不需要權杖。",
+    }
+    SettingUpRelay {
+        en: "Setting Up the Relay…",
+        zh_hant: "正在設定中繼…",
+    }
+    CheckTheToken {
+        en: "Check the token",
+        zh_hant: "檢查權杖",
+    }
+    FindCloudflareAccount {
+        en: "Find your Cloudflare account",
+        zh_hant: "找到你的 Cloudflare 帳號",
+    }
+    PrepareRelayAddress {
+        en: "Prepare the relay address",
+        zh_hant: "準備中繼的位址",
+    }
+    SetUpTheRelay {
+        en: "Set up the relay",
+        zh_hant: "設定中繼",
+    }
+    TurnRelayOn {
+        en: "Turn the relay on",
+        zh_hant: "開啟中繼",
+    }
+    RelaySafeToInterrupt {
+        en: "It's safe if this is interrupted. Next time, Purrdr first looks at what's already in Cloudflare and doesn't create it twice.",
+        zh_hant: "中斷也沒關係。再設定一次時，會先看 Cloudflare 上目前的狀態，不會重複建立。",
+    }
+    CheckingTokenEllipsis {
+        en: "Checking the token…",
+        zh_hant: "正在檢查權杖…",
+    }
+    ChooseCloudflareAccount {
+        en: "Choose a Cloudflare Account",
+        zh_hant: "選擇 Cloudflare 帳號",
+    }
+    LookingAtRelay {
+        en: "Looking at your relay in Cloudflare…",
+        zh_hant: "正在查看 Cloudflare 上的中繼…",
+    }
+    DoneStepsNotRepeated {
+        en: "Steps that are already done aren't repeated.",
+        zh_hant: "已經做完的步驟不會再做一次。",
+    }
+    CreateToken {
+        en: "Create Token",
+        zh_hant: "建立權杖",
+    }
+    TokenNotAccepted {
+        en: "Cloudflare Didn't Accept This Token",
+        zh_hant: "Cloudflare 不接受這個權杖",
+    }
+    TokenExpiredOrOff {
+        en: "This Token Has Expired or Been Turned Off",
+        zh_hant: "這個權杖已過期或被關閉",
+    }
+    CreateNewTokenNext {
+        en: "Create a new one, then paste it here.",
+        zh_hant: "請建立一個新的，再貼到這裡。",
+    }
+    TokenCannotSetUpRelay {
+        en: "This Token Can't Set Up the Relay",
+        zh_hant: "這個權杖沒有設定中繼的權限",
+    }
+    TokenSeesNoAccount {
+        en: "This Token Can't See a Cloudflare Account",
+        zh_hant: "這個權杖看不到任何 Cloudflare 帳號",
+    }
+    CreateRightTokenNext {
+        en: "Choose Create Token to get one with the right permissions, then paste it.",
+        zh_hant: "按「建立權杖」，權限會幫你選好，再貼上新的。",
+    }
+    TokenSeesOtherRelay {
+        en: "This Token Can't See This Relay",
+        zh_hant: "這個權杖看不到這個中繼",
+    }
+    UseTheSameAccountNext {
+        en: "Create one in the Cloudflare account this relay is in, then paste it here.",
+        zh_hant: "請在放這個中繼的 Cloudflare 帳號建立權杖，再貼到這裡。",
+    }
+    CannotReachCloudflare {
+        en: "Couldn't Reach Cloudflare",
+        zh_hant: "連不上 Cloudflare",
+    }
+    CheckInternetNext {
+        en: "Check your internet connection, then try again.",
+        zh_hant: "請檢查網路連線，再試一次。",
+    }
+    CloudflareRefused {
+        en: "Cloudflare Couldn't Set Up the Relay",
+        zh_hant: "Cloudflare 無法設定中繼",
+    }
+    CloudflareRefusedNext {
+        en: "Try again. If it keeps failing, update Purrdr.",
+        zh_hant: "請再試一次。一直失敗時，請更新 Purrdr。",
+    }
+    TokenNotSaved {
+        en: "Couldn't Save the Token on This Computer",
+        zh_hant: "無法把權杖存在這台電腦",
+    }
+    FoundExistingRelay {
+        en: "Found Your Existing Relay and Added It Here",
+        zh_hant: "找到你原本的中繼，已經加到這台電腦",
+    }
+    NothingNewCreated {
+        en: "Version {version}, already up to date. Nothing new was created.",
+        zh_hant: "版本 {version}，已是最新版。沒有建立新的。",
+    }
+    RelayIsReady {
+        en: "Your Relay Is Ready",
+        zh_hant: "你的中繼已經準備好了",
+    }
+    LetHostsUseRelay {
+        en: "Next, let your hosts use it. Each host needs a one-time setup on the host itself.",
+        zh_hant: "接著讓主機使用它。每台主機要在主機上設定一次。",
+    }
+    UseEllipsis {
+        en: "Use…",
+        zh_hant: "使用…",
+    }
+    LetHostUseRelay {
+        en: "Let {name} Use the Relay",
+        zh_hant: "讓 {name} 使用中繼",
+    }
+    OfflineConnectFirst {
+        en: "Offline. Connect to it first",
+        zh_hant: "離線，連上後才能設定",
+    }
+    AlreadyUsesRelay {
+        en: "Already uses this relay",
+        zh_hant: "已經在使用這個中繼",
+    }
+    RelayOnHost {
+        en: "Set Up the Relay on {name}",
+        zh_hant: "在 {name} 設定中繼",
+    }
+    RelayOnNewHost {
+        en: "Set Up the Relay on a Host",
+        zh_hant: "在主機設定中繼",
+    }
+    RelayStepsForHost {
+        en: "Follow these steps to let {name} use your relay.",
+        zh_hant: "照下面的步驟，讓 {name} 使用你的中繼。",
+    }
+    RelayStepsForNewHost {
+        en: "Follow these steps to let the host use your relay.",
+        zh_hant: "照下面的步驟，讓主機使用你的中繼。",
+    }
+    RunOnHostTerminal {
+        en: "On the host, open a terminal and run:",
+        zh_hant: "在主機打開終端機，執行：",
+    }
+    PasteSetupCode {
+        en: "When it asks, paste this setup code:",
+        zh_hant: "它詢問時，貼上這個設定碼：",
+    }
+    SetupCode {
+        en: "Setup code",
+        zh_hant: "設定碼",
+    }
+    SetupCodeHidden {
+        en: "Setup code, hidden",
+        zh_hant: "設定碼，已隱藏",
+    }
+    SetupCodeIsSecret {
+        en: "The code contains a key for this host only. Don't share it or add it to the command. It's thrown away when you leave this screen.",
+        zh_hant: "設定碼含有金鑰，只給這台主機用，不要給別人，也不要加在指令後面。離開這個畫面就會丟掉。",
+    }
+    ShowCode {
+        en: "Show",
+        zh_hant: "顯示",
+    }
+    HideCode {
+        en: "Hide",
+        zh_hant: "隱藏",
+    }
+    ShowSetupCode {
+        en: "Show Setup Code",
+        zh_hant: "顯示設定碼",
+    }
+    HideSetupCode {
+        en: "Hide Setup Code",
+        zh_hant: "隱藏設定碼",
+    }
+    CopySetupCode {
+        en: "Copy Setup Code",
+        zh_hant: "拷貝設定碼",
+    }
+    SetupCodeCopied {
+        en: "Copied. It's cleared from the clipboard in 2 minutes.",
+        zh_hant: "已拷貝，2 分鐘後會從剪貼簿清掉。",
+    }
+    RelayAfterSetup {
+        en: "When it's set, {name} connects to the relay by itself.",
+        zh_hant: "設定好後，{name} 會自己接上中繼。",
+    }
+    WaitingForHostRelay {
+        en: "Waiting for {name} to finish…",
+        zh_hant: "正在等 {name} 設定完成…",
+    }
+    HostRelayReady {
+        en: "{name} can now connect through the relay.",
+        zh_hant: "{name} 已經可以用中繼連線。",
+    }
+    AskToLeaveCode {
+        en: "Leave This Screen?",
+        zh_hant: "要離開嗎？",
+    }
+    LeavingDropsCode {
+        en: "The setup code is thrown away. You'll get a new one next time and need to paste it on the host again.",
+        zh_hant: "設定碼會丟掉。下次要重新產生一組，再到主機貼一次。",
+    }
+    StayHere {
+        en: "Stay",
+        zh_hant: "留在這裡",
+    }
+    Leave {
+        en: "Leave",
+        zh_hant: "離開",
+    }
+    HostNotOnRelay {
+        en: "{name} Isn't on the Relay Yet",
+        zh_hant: "{name} 還沒有接到中繼",
+    }
+    HostNotOnRelayNext {
+        en: "Make sure the terminal on the host says it's done. The code still works.",
+        zh_hant: "請確認主機的終端機顯示已設定完成。設定碼還可以用。",
+    }
+    CopyWholeCode {
+        en: "Copy the Whole Code and Paste It Again",
+        zh_hant: "請拷貝整行設定碼再貼一次",
+    }
+    CodeIsOneLine {
+        en: "It's a single line that starts with purrdr-relay-v1.",
+        zh_hant: "設定碼是一整行，開頭是 purrdr-relay-v1。",
+    }
+    MakeNewCode {
+        en: "Make a New One",
+        zh_hant: "產生新的",
+    }
+    HostSwitchesRelay {
+        en: "This Host Will Switch to This Relay",
+        zh_hant: "這台主機會改用這個中繼",
+    }
+    OldRelayDevices {
+        en: "Devices that connect through the old relay need to be set up again.",
+        zh_hant: "經原本的中繼連線的裝置，都要重新設定才能再連上。",
+    }
+    HostShowsLink {
+        en: "The Host Shows a Pairing Link When It's Done",
+        zh_hant: "主機設定好後會顯示配對連結",
+    }
+    PasteLinkInAddHost {
+        en: "Paste it in Add Host to pair through the relay.",
+        zh_hant: "把連結貼到「新增主機」，就能經中繼配對。",
+    }
+    UpdateServiceFirst {
+        en: "Update the host service on the host first:",
+        zh_hant: "請先在主機上更新主機服務：",
+    }
+    RelayAddress {
+        en: "Address",
+        zh_hant: "位址",
+    }
+    HostsThatUseRelay {
+        en: "Hosts That Use It",
+        zh_hant: "使用它的主機",
+    }
+    RelayInUseNow {
+        en: "Using the relay now",
+        zh_hant: "目前使用中繼",
+    }
+    RelayIsBackup {
+        en: "Backup, now using {method}",
+        zh_hant: "備用，目前使用 {method}",
+    }
+    LetAnotherHostUse {
+        en: "Let Another Host Use It…",
+        zh_hant: "讓另一台主機使用…",
+    }
+    TokenExpires {
+        en: "Expires",
+        zh_hant: "到期日",
+    }
+    TokenNeverExpires {
+        en: "Never",
+        zh_hant: "沒有到期日",
+    }
+    TokenKeptIn {
+        en: "Kept In",
+        zh_hant: "存在",
+    }
+    KeptInKeychain {
+        en: "This computer's keychain",
+        zh_hant: "這台電腦的鑰匙圈",
+    }
+    KeptInCredentialManager {
+        en: "Windows Credential Manager",
+        zh_hant: "Windows 的認證管理員",
+    }
+    KeptInPasswordStorage {
+        en: "This computer's password storage",
+        zh_hant: "這台電腦的密碼儲存區",
+    }
+    RenewTokenEllipsis {
+        en: "Replace Token…",
+        zh_hant: "換新權杖…",
+    }
+    RenewToken {
+        en: "Replace Token",
+        zh_hant: "換新權杖",
+    }
+    AddTokenEllipsis {
+        en: "Add Token…",
+        zh_hant: "加入權杖…",
+    }
+    AddToken {
+        en: "Add Token",
+        zh_hant: "加入權杖",
+    }
+    Delete {
+        en: "Delete",
+        zh_hant: "刪除",
+    }
+    DeleteTokenEllipsis {
+        en: "Delete Token…",
+        zh_hant: "刪除權杖…",
+    }
+    TokenNotHere {
+        en: "Not on this computer",
+        zh_hant: "不在這台電腦",
+    }
+    WhatTokenIsFor {
+        en: "Connecting works as usual. Add the token to update or delete the relay.",
+        zh_hant: "照常可以連線。要更新或刪除，請先加入權杖。",
+    }
+    AskToDeleteToken {
+        en: "Delete the Cloudflare Token?",
+        zh_hant: "要刪除 Cloudflare 權杖嗎？",
+    }
+    WhatDeletingTokenDoes {
+        en: "The relay keeps working. To update or delete it, you'll need to add a token again.",
+        zh_hant: "中繼照常可以連線。之後要更新或刪除中繼，要再加入權杖。",
+    }
+    TokenNotDeleted {
+        en: "Couldn't Delete the Token from This Computer",
+        zh_hant: "無法從這台電腦刪除權杖",
+    }
+    TokenExpiresIn {
+        en: "Your Cloudflare Token Expires in {count} Days",
+        zh_hant: "你的 Cloudflare 權杖 {count} 天後到期",
+    }
+    TokenExpiresTomorrow {
+        en: "Your Cloudflare Token Expires Tomorrow",
+        zh_hant: "你的 Cloudflare 權杖明天到期",
+    }
+    TokenExpiresToday {
+        en: "Your Cloudflare Token Expires Today",
+        zh_hant: "你的 Cloudflare 權杖今天到期",
+    }
+    TokenHasExpired {
+        en: "Your Cloudflare Token Has Expired",
+        zh_hant: "你的 Cloudflare 權杖已經過期",
+    }
+    TokenNoLongerWorks {
+        en: "Your Cloudflare Token No Longer Works",
+        zh_hant: "你的 Cloudflare 權杖已經失效",
+    }
+    RenewTokenNext {
+        en: "Create a new one to keep updating the relay. Connections aren't affected.",
+        zh_hant: "建立新的權杖，才能繼續更新中繼。連線不受影響。",
+    }
+    RenewDeadTokenNext {
+        en: "Create a new one to keep updating the relay.",
+        zh_hant: "建立新的權杖，才能繼續更新中繼。",
+    }
+    TokenIsExpiring {
+        en: "Your Cloudflare Token Is Expiring",
+        zh_hant: "你的 Cloudflare 權杖快到期了",
+    }
+    ItExpiresIn {
+        en: "It expires in {count} days.",
+        zh_hant: "{count} 天後到期。",
+    }
+    ItExpiresTomorrow {
+        en: "It expires tomorrow.",
+        zh_hant: "明天到期。",
+    }
+    ItExpiresToday {
+        en: "It expires today.",
+        zh_hant: "今天到期。",
+    }
+    RenewTokenInPurrdr {
+        en: "Create a new one in Purrdr to keep updating the relay.",
+        zh_hant: "到 Purrdr 建立新的權杖，才能繼續更新中繼。",
+    }
+    UpdateRelayEllipsis {
+        en: "Update Relay…",
+        zh_hant: "更新中繼…",
+    }
+    AskToUpdateRelay {
+        en: "Update the Relay to {version}?",
+        zh_hant: "要把中繼更新到 {version} 嗎？",
+    }
+    RelayUpdateDrops {
+        en: "{names} is connected through the relay. It drops for a few seconds, then reconnects by itself. Hosts connected over HTTPS or SSH aren't affected.",
+        zh_hant: "{names} 現在經中繼連線，更新時會中斷幾秒，之後自動重新連線。用 HTTPS 或 SSH 連線的主機不受影響。",
+    }
+    RelayUpdateDropsSeveral {
+        en: "{names} are connected through the relay. They drop for a few seconds, then reconnect by themselves. Hosts connected over HTTPS or SSH aren't affected.",
+        zh_hant: "{names} 現在經中繼連線，更新時會中斷幾秒，之後自動重新連線。用 HTTPS 或 SSH 連線的主機不受影響。",
+    }
+    RelayUpdateDropsNone {
+        en: "No host on this computer is using the relay right now. Other devices connected through it drop for a few seconds, then reconnect by themselves.",
+        zh_hant: "這台電腦上目前沒有主機經中繼連線。其他經中繼連線的裝置會中斷幾秒，之後自動重新連線。",
+    }
+    RelayConnectionsDrop {
+        en: "Relay connections drop for a few seconds.",
+        zh_hant: "經中繼的連線會中斷幾秒。",
+    }
+    RelayUpdatedTo {
+        en: "Relay updated to {version}.",
+        zh_hant: "中繼已更新到 {version}。",
+    }
+    ConnectedAgain {
+        en: "{names} is connected again.",
+        zh_hant: "{names} 已重新連線。",
+    }
+    ConnectedAgainSeveral {
+        en: "{names} are connected again.",
+        zh_hant: "{names} 已重新連線。",
+    }
+    RelayNotUpdated {
+        en: "The Relay Wasn't Updated",
+        zh_hant: "沒有更新中繼",
+    }
+    RelayNotUpdatedNext {
+        en: "It's still {version}, and you can keep using it. Check your internet connection and the token, then try again.",
+        zh_hant: "還是 {version}，可以繼續使用。請檢查網路連線與權杖，再試一次。",
+    }
+    NotSureRelayUpdated {
+        en: "Not Sure the Relay Was Updated",
+        zh_hant: "不確定中繼有沒有更新",
+    }
+    NotSureRelayUpdatedNext {
+        en: "Check Again reads the current version and doesn't update again.",
+        zh_hant: "重新檢查會讀取目前的版本，不會再更新一次。",
+    }
+    RelayIsNewer {
+        en: "Your Relay Is Newer Than This Version of Purrdr",
+        zh_hant: "你的中繼比這個版本的 Purrdr 還新",
+    }
+    RelayIsNewerNext {
+        en: "Update Purrdr. Current connections aren't affected.",
+        zh_hant: "請更新 Purrdr。目前的連線不受影響。",
+    }
+    RelayNotInCloudflare {
+        en: "This Relay Is No Longer in Cloudflare",
+        zh_hant: "這個中繼已經不在 Cloudflare 上",
+    }
+    RelayNotInCloudflareNext {
+        en: "Remove it from this computer, or set up a relay again.",
+        zh_hant: "請從這台電腦移除，或重新設定中繼。",
+    }
+    Maintenance {
+        en: "Maintenance",
+        zh_hant: "維護",
+    }
+    RemoveRelayHere {
+        en: "Remove from This Computer",
+        zh_hant: "從這台電腦移除",
+    }
+    RemoveRelayHereDoes {
+        en: "The relay in Cloudflare and your other devices aren't affected.",
+        zh_hant: "Cloudflare 上的中繼與其他裝置不受影響。",
+    }
+    DeleteRelayFromCloudflare {
+        en: "Delete Relay from Cloudflare",
+        zh_hant: "從 Cloudflare 刪除中繼",
+    }
+    DeleteRelayDoes {
+        en: "Hosts and devices that use it can no longer connect through it.",
+        zh_hant: "使用它的主機與裝置都不能再經中繼連線。",
+    }
+    DeleteEllipsis {
+        en: "Delete…",
+        zh_hant: "刪除…",
+    }
+    AskToRemoveRelay {
+        en: "Remove This Relay from This Computer?",
+        zh_hant: "要從這台電腦移除這個中繼服務嗎？",
+    }
+    WhatRemovingRelayDoes {
+        en: "The token kept here is deleted. The relay in Cloudflare and your other devices aren't affected.",
+        zh_hant: "存在這裡的權杖會刪除。Cloudflare 上的中繼與你其他的裝置不受影響。",
+    }
+    AskToDeleteRelay {
+        en: "Delete This Relay from Cloudflare?",
+        zh_hant: "要從 Cloudflare 刪除這個中繼嗎？",
+    }
+    WhatDeletingRelayDoes {
+        en: "Hosts that your phone and other computers reach through this relay will stop connecting too. You can't undo this.",
+        zh_hant: "手機與其他電腦上經這個中繼連線的主機也會連不上，而且不能復原。",
+    }
+    DeleteRelay {
+        en: "Delete Relay",
+        zh_hant: "刪除中繼",
+    }
+    HostsHereThatUseRelay {
+        en: "Hosts on this computer that use it",
+        zh_hant: "這台電腦上使用它的主機",
+    }
+    CannotConnectWithoutRelay {
+        en: "Can't connect. No other connection",
+        zh_hant: "會連不上，沒有其他連線方式",
+    }
+    UsesAnotherWay {
+        en: "Uses {method} instead",
+        zh_hant: "改用 {method}",
+    }
+    RelayRemovedHere {
+        en: "The Relay Was Removed from This Computer",
+        zh_hant: "已從這台電腦移除中繼服務",
+    }
+    RelayDeletedFromCloudflare {
+        en: "The Relay Was Deleted from Cloudflare",
+        zh_hant: "已從 Cloudflare 刪除中繼",
+    }
+    RevokeTheToken {
+        en: "Revoke the token you made for Purrdr in Cloudflare so it can't be used any more.",
+        zh_hant: "請到 Cloudflare 撤銷為 Purrdr 建立的權杖，避免它被繼續使用。",
+    }
+    OpenCloudflare {
+        en: "Open Cloudflare",
+        zh_hant: "打開 Cloudflare",
+    }
+    DeletingRelay {
+        en: "Deleting the relay from Cloudflare…",
+        zh_hant: "正在從 Cloudflare 刪除中繼…",
+    }
+    RelayNotDeleted {
+        en: "Couldn't Delete the Relay from Cloudflare",
+        zh_hant: "無法從 Cloudflare 刪除中繼",
+    }
+    RelayNotDeletedNext {
+        en: "Check your internet connection and that the token still works, then try again.",
+        zh_hant: "請檢查網路連線與權杖是否仍有效，再試一次。",
+    }
+    NotSureRelayDeleted {
+        en: "Not Sure the Relay Was Deleted",
+        zh_hant: "不確定中繼有沒有刪除",
+    }
+    NotSureRelayDeletedNext {
+        en: "Check Again looks for the relay in Cloudflare and doesn't delete again.",
+        zh_hant: "重新檢查會看 Cloudflare 上還有沒有這個中繼，不會再刪一次。",
+    }
+    HostHasNoConnection {
+        en: "{name} Has No Connection Left",
+        zh_hant: "{name} 沒有連線方式了",
+    }
+    HostHasNoConnectionNext {
+        en: "It stays in your list. Add a connection to use it again.",
+        zh_hant: "主機留在清單裡，新增一種連線方式就能再用。",
+    }
+    TokenExpiring {
+        en: "Cloudflare token expiring",
+        zh_hant: "Cloudflare 權杖快到期",
+    }
+    WhenTokenExpiringIsTold {
+        en: "30 days, 7 days, and 1 day before it expires.",
+        zh_hant: "到期前 30 天、7 天與 1 天各通知一次。",
+    }
 }
 
 pub fn what_works_without_the_host(needing: &[Text], language: Language) -> String {

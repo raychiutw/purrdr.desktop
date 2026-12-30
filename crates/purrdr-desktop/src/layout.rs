@@ -132,6 +132,17 @@ pub const RING_LINE: Pixels = px(6.);
 pub const RING_TEXT: Pixels = px(15.);
 pub const RING_KIND_TEXT: Pixels = px(10.);
 pub const OLD_USAGE: f32 = 0.75;
+pub const QUOTA_BAR: Pixels = px(8.);
+pub const TRAFFIC_CHART: Pixels = px(112.);
+pub const TRAFFIC_BAR: Pixels = px(24.);
+pub const LEAST_BAR: Pixels = px(3.);
+pub const TRAFFIC_SCALE: Pixels = px(44.);
+pub const TRAFFIC_KEY: Pixels = px(10.);
+pub const TRAFFIC_COLUMN: Pixels = px(78.);
+pub const STRIPE: f32 = 2.;
+pub const STRIPE_GAP: f32 = 2.;
+pub const USAGE_HOST_NAME: Pixels = px(104.);
+pub const USAGE_HOST_BAR: Pixels = px(12.);
 
 pub const PAGE_INSET: Pixels = px(24.);
 pub const CARD_INSET: Pixels = px(14.);

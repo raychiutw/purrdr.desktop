@@ -38,7 +38,8 @@ use crate::tailscale_view::TailscaleView;
 use crate::terminal_view::TerminalView;
 use crate::tray::{self, Tray, TrayChoice, TrayEvent, TrayEvents, TrayLook, TrayPresence};
 use crate::{
-    agents_view, closing, diagnostic_view, dock, layout, placement, system_message, theme,
+    agents_view, closing, diagnostic_view, dock, layout, placement, setup_code, system_message,
+    theme,
 };
 
 const LETTING_GO: Duration = Duration::from_millis(150);
@@ -734,6 +735,7 @@ fn listen(cx: &mut App) {
     .detach();
     cx.on_app_quit(|cx| {
         leave_tray(cx);
+        setup_code::clear(cx);
         let (withdrawn, notifications_gone) = Withdrawn::new();
         cx.global::<Shell>().notifier.withdraw_all(withdrawn);
         keep_places(cx);

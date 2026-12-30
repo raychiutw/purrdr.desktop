@@ -6,8 +6,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use jiff::Timestamp;
+use jiff::civil::Date;
 use jiff::tz::TimeZone;
+use jiff::{Timestamp, ZonedDateTime};
 use purrdr_relay_client::{self as relay, PaneId, PermissionMode, TaskId, Todo};
 use tokio::sync::mpsc;
 
@@ -46,6 +47,9 @@ use crate::outbox::{InLine, Outbox, Turn};
 use crate::pages::{PageRead, ToReadPage};
 use crate::pane_layout::terminal_tabs;
 use crate::plan_usage::PlanUsages;
+use crate::relay_quota::RelayQuotas;
+use crate::relay_upkeep::RelayTended;
+use crate::relays::{KeptRelay, Relays};
 use crate::requests::{ChatPlace, Requests};
 use crate::review::Reviews;
 use crate::runner::{Done, Errand, Hold, Runner, Work};
@@ -60,6 +64,7 @@ use crate::ssh::destination_in;
 use crate::tab_changes::{Closed, TabChanges, ToChangeTab};
 use crate::tailscale::TailscaleSignIns;
 use crate::terminal::{Seat, Target, TerminalPlace};
+use crate::traffic::{TrafficLog, Traffics};
 use crate::unread::Unread;
 use crate::unsent::{UnsentFile, UnsentTo};
 use crate::upkeep::{Tended, Upkeep};
@@ -72,16 +77,17 @@ use crate::{
     ChatView, ChatWindow, CheckFailure, Columns, Composer, ConnectionDraft, ConnectionTest,
     ConversationPhase, Diagnostics, EditingConnection, FolderName, Host, HostIcon, HostId,
     HostPart, HostStatus, HostUpkeep, Language, LanguageChoice, LeftOnHost, LinkNotice, LogExport,
-    LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewDevice, NewDeviceKey, NewVersion,
-    NewWorktree, NotSent, NoteAct, NoteNumber, Notification, NotificationKind,
+    LoginItemStatus, LookElsewhere, NetworkTraffic, NewChat, NewChatAct, NewDevice, NewDeviceKey,
+    NewVersion, NewWorktree, NotSent, NoteAct, NoteNumber, Notification, NotificationKind,
     NotificationPermission, NotificationTag, OfflineContent, OpenDiff, Outgoing, OutgoingId,
     OutgoingStatus, OutputShown, Page, PageAct, PairingFailure, PairingLink, PanelPlace,
-    PanelSection, Panes, QuotaToUse, Reloading, RequestAct, RequestCard, RequestKey, RequestNotice,
-    Review, ReviewAct, ReviewBlocked, Runs, SecretFinding, Services, SettingsPage, SettingsTrouble,
-    SlashAct, Step, TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey,
-    TerminalStatus, TerminalTab, Text, ThisComputer, ToAttach, Typed, Update, Updates, UpkeepAct,
-    UsageAgent, UsageCard, VersionCheck, ViewAct, Viewer, Wanted, WhyNotChanged, WindowEnd,
-    WindowPlacement, WorktreeAct,
+    PanelSection, Panes, QuotaToUse, RelayAct, RelayFarewell, RelayPage, RelayQuota, RelayService,
+    Reloading, RequestAct, RequestCard, RequestKey, RequestNotice, Review, ReviewAct,
+    ReviewBlocked, Runs, SecretFinding, Services, SettingsPage, SettingsTrouble, SlashAct, Step,
+    TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey, TerminalStatus, TerminalTab,
+    Text, ThisComputer, ToAttach, TrafficAct, Typed, Update, Updates, UpkeepAct, UsageAgent,
+    UsageCard, VersionCheck, ViewAct, Viewer, Wanted, WhyNotChanged, WindowEnd, WindowPlacement,
+    WorktreeAct,
 };
 
 const DIAGNOSTICS_FOLDER: &str = "diagnostics";
@@ -91,6 +97,7 @@ const MOST_IN_LINE: usize = 30;
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
 
 const DEFAULT_SIDEBAR_WIDTH: f32 = 290.;
+const TRAFFIC_WAITS: Duration = Duration::from_mins(5);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
@@ -115,6 +122,7 @@ pub enum Action {
     TurnNotifications(bool),
     ShowMessageInNotifications(bool),
     TurnUsageNotifications(bool),
+    TurnTokenNotifications(bool),
     LearnNotificationPermission(NotificationPermission),
     LearnDockNumberIsBlocked(bool),
     LearnLoginItem(LoginItemStatus),
@@ -172,6 +180,7 @@ pub enum Action {
     ShowHostPage(HostId),
     LeaveHostPage,
     OnHost(HostId, UpkeepAct),
+    OnRelay(RelayAct),
     AllowNewDevice(NewDeviceKey, Typed),
     RefuseNewDevice(NewDeviceKey),
     NewDeviceAppears(NewDeviceKey),
@@ -203,6 +212,8 @@ pub enum Action {
     ReloadHost(HostId),
     SeeUsage(bool),
     ReadUsageAgain(UsageAgent, HostId),
+    ReadRelayQuotaAgain(String),
+    OnTraffic(TrafficAct),
     ReloadUsage,
     ShowUsageLeft(bool),
     ShowAccountEmail(bool),
@@ -280,6 +291,7 @@ pub struct State {
     pub notifies: bool,
     pub notifies_with_message: bool,
     pub notifies_about_usage: bool,
+    pub notifies_about_tokens: bool,
     told_usage: Vec<ToldUsage>,
     pub notification_permission: NotificationPermission,
     pub login_item: LoginItemStatus,
@@ -306,8 +318,17 @@ pub struct State {
     pub hosts: Vec<Host>,
     pub host_page: Option<HostId>,
     pub host_upkeep: Option<HostUpkeep>,
+    pub relays: Vec<RelayService>,
+    pub relay_page: Option<RelayPage>,
+    pub relay_farewell: Option<RelayFarewell>,
+    kept_relays: Vec<KeptRelay>,
+    hidden_relays: Vec<String>,
+    relay_is_unsettled: bool,
     pub plan_usage: Vec<UsageCard>,
     chat_usage: Option<ChatUsage>,
+    pub relay_quotas: Vec<RelayQuota>,
+    pub traffic: NetworkTraffic,
+    kept_traffic: TrafficLog,
     pub shows_usage_left: bool,
     pub shows_account_email: bool,
     new_devices: Vec<NewDevice>,
@@ -675,7 +696,7 @@ impl State {
     }
 
     pub fn opens_settings(&self, tag: &NotificationTag) -> bool {
-        matches!(tag.subject(), Subject::Usage) || self.host_of(tag).is_some()
+        matches!(tag.subject(), Subject::Usage | Subject::Token(_)) || self.host_of(tag).is_some()
     }
 
     pub fn host_of(&self, tag: &NotificationTag) -> Option<&HostId> {
@@ -818,6 +839,11 @@ impl State {
             notifies_silently: self.notifies_silently,
             notifies_with_message: self.notifies_with_message,
             notifies_about_usage: self.notifies_about_usage,
+            token_notifications_off: !self.notifies_about_tokens,
+            relays: self.kept_relays.clone(),
+            relays_hidden: self.hidden_relays.clone(),
+            relay_unsettled: self.relay_is_unsettled,
+            traffic: self.kept_traffic.clone(),
             told_usage: self.told_usage.clone(),
             asked_about_notifications: self.asked_about_notifications,
             menu_bar_icon_hidden: self.menu_bar_icon_hidden,
@@ -1029,6 +1055,9 @@ pub struct Desktop {
     upkeep: Upkeep,
     plan_usages: PlanUsages,
     contexts: ContextBook,
+    relay_quotas: RelayQuotas,
+    traffics: Traffics,
+    relays: Relays,
     checking: Option<Hold>,
     until_next_check: Option<Hold>,
     looking_at: Option<ChatKey>,
@@ -1058,6 +1087,7 @@ impl Desktop {
             notifies: settings.notifies,
             notifies_with_message: settings.notifies_with_message,
             notifies_about_usage: settings.notifies_about_usage,
+            notifies_about_tokens: !settings.token_notifications_off,
             told_usage: settings.told_usage,
             notification_permission: NotificationPermission::default(),
             login_item: LoginItemStatus::default(),
@@ -1087,8 +1117,17 @@ impl Desktop {
             hosts: settings.hosts.into_iter().map(Host::from).collect(),
             host_page: None,
             host_upkeep: None,
+            relays: Vec::new(),
+            relay_page: None,
+            relay_farewell: None,
+            kept_relays: settings.relays,
+            hidden_relays: settings.relays_hidden,
+            relay_is_unsettled: settings.relay_unsettled,
             plan_usage: Vec::new(),
             chat_usage: None,
+            relay_quotas: Vec::new(),
+            traffic: NetworkTraffic::default(),
+            kept_traffic: settings.traffic,
             shows_usage_left: settings.shows_usage_left,
             shows_account_email: settings.shows_account_email,
             new_devices: Vec::new(),
@@ -1189,6 +1228,12 @@ impl Desktop {
         let windows = state.windows.iter();
         let windows = windows.map(|window| (window.chat.clone(), Sight::default()));
         let windows = windows.collect();
+        let relays = Relays::new(
+            state.kept_relays.clone(),
+            state.hidden_relays.clone(),
+            state.relay_is_unsettled,
+        );
+        let traffics = Traffics::new(state.kept_traffic.clone());
         let mut desktop = Self {
             keeper,
             system_languages,
@@ -1231,6 +1276,9 @@ impl Desktop {
             upkeep: Upkeep::default(),
             plan_usages: PlanUsages::default(),
             contexts: ContextBook::default(),
+            relay_quotas: RelayQuotas::default(),
+            traffics,
+            relays,
             new_devices: NewDevices::default(),
             sign_ins: TailscaleSignIns::default(),
             opened_links: OpenedLinks::default(),
@@ -1240,6 +1288,7 @@ impl Desktop {
             looks_again_at: None,
         };
         desktop.restart_daily_check();
+        desktop.keep_relays();
         if let Some(chat) = desktop.main.reading.clone()
             && let Some(outbox) = desktop.outbox(&chat)
         {
@@ -1270,6 +1319,7 @@ impl Desktop {
             self.hosts.note_closing(now);
             self.state.hosts = self.hosts.shown();
         }
+        self.keep_traffic();
         let settings = self.state.settings(&self.hosts);
         self.state.settings_saved = self.keeper.close(settings);
         self.finish_keeping_offline();
@@ -1374,6 +1424,7 @@ impl Desktop {
                 self.state.notifies = on;
             }
             Action::ShowMessageInNotifications(on) => self.state.notifies_with_message = on,
+            Action::TurnTokenNotifications(on) => self.state.notifies_about_tokens = on,
             Action::TurnUsageNotifications(on) => self.state.notifies_about_usage = on,
             Action::LearnNotificationPermission(permission) => {
                 self.state.notification_permission = permission;
@@ -1472,6 +1523,13 @@ impl Desktop {
                         self.new_devices.show(device);
                     }
                 }
+                Subject::Token(account) => {
+                    self.notifications.take_back(&tag);
+                    self.act(Action::ShowSettingsPage(SettingsPage::Hosts));
+                    if let Some(address) = self.relays.address_of(&account) {
+                        self.act(Action::OnRelay(RelayAct::Show(address.to_owned())));
+                    }
+                }
                 Subject::Usage => {
                     self.notifications.take_back(&tag);
                     self.act(Action::ShowSettingsPage(SettingsPage::Usage));
@@ -1565,6 +1623,7 @@ impl Desktop {
             Action::CancelTailscaleSignIn(sign_in) => self.sign_ins.over(sign_in),
             Action::DismissUnfinishedSignIn => self.sign_ins.dismiss(),
             Action::OnHost(host, act) => self.tend(&host, act),
+            Action::OnRelay(act) => self.act_on_relay(act),
             Action::EditConnection(host, connection) => {
                 let connections = self.hosts.connections(&host);
                 if let Some(method) = connections.and_then(|known| known.get(&connection)) {
@@ -1619,12 +1678,31 @@ impl Desktop {
             Action::ReloadHost(host) => self.reload_host(&host),
             Action::ReloadHosts => self.reload_hosts(),
             Action::Reload(viewer) => self.reload(&viewer),
-            Action::SeeUsage(is_seen) => self.plan_usages.see(is_seen),
+            Action::SeeUsage(is_seen) => {
+                self.plan_usages.see(is_seen);
+                self.relay_quotas.see(is_seen);
+            }
             Action::ReadUsageAgain(agent, host) => {
                 self.plan_usages.read_again(agent, &host, &self.state.hosts);
             }
             Action::ReloadChatUsage => self.contexts.reload(),
-            Action::ReloadUsage => self.plan_usages.read_all_again(&self.state.hosts),
+            Action::ReadRelayQuotaAgain(address) => {
+                self.relay_quotas.read_again(&address, &self.state.hosts);
+            }
+            Action::OnTraffic(act) => {
+                if let Some(today) = self.today() {
+                    let is_reset = act == TrafficAct::Reset;
+                    self.traffics.act(act, today);
+                    if is_reset {
+                        self.keep_traffic();
+                        self.keeper.now(self.state.settings(&self.hosts));
+                    }
+                }
+            }
+            Action::ReloadUsage => {
+                self.plan_usages.read_all_again(&self.state.hosts);
+                self.relay_quotas.read_all_again();
+            }
             Action::ShowUsageLeft(shows_left) => self.state.shows_usage_left = shows_left,
             Action::ShowAccountEmail(shows_email) => {
                 self.state.shows_account_email = shows_email;
@@ -2130,6 +2208,7 @@ impl Desktop {
         self.keep_new_devices();
         self.keep_sign_ins();
         self.keep_opened_links();
+        self.keep_relays();
         self.keep_service_news();
         self.keep_notifications();
         self.keep_upkeep();
@@ -2137,6 +2216,8 @@ impl Desktop {
         self.keep_offline();
         self.keep_unsent();
         self.log.note_hosts(&self.state.hosts);
+        self.keep_relay_quotas();
+        self.keep_traffic();
     }
 
     fn take_in(&mut self, event: Event) {
@@ -2261,6 +2342,50 @@ impl Desktop {
                 self.runner.start(wait);
             }
             Event::SignInOver(sign_in) => self.sign_ins.over(sign_in),
+            Event::RelaySetup(number, news) => {
+                let work = self.relays.heard(number, news);
+                self.runner.start(work);
+            }
+            Event::RelayTokenKept(number, ready, kept) => {
+                if let Some(now) = self.moment() {
+                    self.relays.token_kept(number, &ready, kept, &now);
+                }
+            }
+            Event::RelayTokenDeleted(address, deleted) => {
+                self.relays.token_deleted(&address, deleted);
+            }
+            Event::RelayTokenChecked(account, checked) => {
+                if let Some(now) = self.moment() {
+                    self.relays.token_checked(&account, checked, &now);
+                }
+            }
+            Event::RelayTended(number, address, tended) => {
+                if matches!(tended, RelayTended::Deleted) {
+                    self.go_around(&address);
+                }
+                for work in self.relays.was_tended(number, address, tended) {
+                    self.runner.start(work);
+                }
+            }
+            Event::RelayTokenGone(account) => self.relays.token_is_gone(&account),
+            Event::RelayLookedAt(address, version) => self.relays.looked_at(&address, version),
+            Event::RelayFound(key, relay) => self.hosts.note_relay(&key, relay),
+            Event::RelaysAreDue => self.relays.is_due(),
+            Event::Metered(host, meter) => {
+                if let Some(today) = self.today() {
+                    self.traffics.follow(host, meter, today);
+                }
+            }
+            Event::TrafficIsDue => {
+                self.traffics.is_due();
+                self.keep_traffic();
+                self.keeper.catch_up(self.state.settings(&self.hosts));
+            }
+            Event::WaitedForRelayOnHost(number) => {
+                if let Some(now) = self.now() {
+                    self.relays.waited_for_host(number, now);
+                }
+            }
             Event::NewDeviceWaited(wait) => self.new_devices.waited(wait, &self.hosts),
             Event::UpkeepWaited(host, ticket) => self.upkeep.waited(&host, ticket),
             Event::HostServiceRemoved(host, removed) => {
@@ -2290,6 +2415,15 @@ impl Desktop {
             Done::UsageRead(host, agent, read) => {
                 self.plan_usages.heard(&host, agent, read);
                 self.tell_of_usage(&host, agent);
+            }
+            Done::HostRelayRead(_, number, answer) => {
+                let work = self.relays.host_answered(number, answer, &self.state.hosts);
+                self.runner.start(work);
+            }
+            Done::RelayQuotaRead(host, read) => {
+                if let Some(now) = self.now() {
+                    self.relay_quotas.heard(&host, read, now);
+                }
             }
             Done::ProjectSeen(seen) => self.worktrees.seen(seen),
             Done::WorktreeCreated(created) => {
@@ -2375,6 +2509,8 @@ impl Desktop {
             None => self.show_chats(),
         }
         if result.is_ok() {
+            self.state.hosts = self.hosts.shown();
+            self.keep_traffic();
             self.keeper.now(self.state.settings(&self.hosts));
         }
     }
@@ -2815,6 +2951,7 @@ impl Desktop {
 
     fn show_host_page(&mut self, host: Option<HostId>) {
         self.upkeep.show(host.as_ref());
+        self.relays.leave();
         self.state.host_page = host;
         self.state.connections_not_saved = None;
     }
@@ -2920,6 +3057,64 @@ impl Desktop {
         })
     }
 
+    fn moment(&self) -> Option<ZonedDateTime> {
+        Some(self.now()?.to_zoned_datetime(TimeZone::system()))
+    }
+
+    fn act_on_relay(&mut self, act: RelayAct) {
+        if let Some(now) = self.now() {
+            for work in self.relays.act(act, &self.state.hosts, now) {
+                self.runner.start(work);
+            }
+        }
+    }
+
+    fn go_around(&mut self, relay: &str) {
+        for host in self.state.hosts.clone() {
+            let around = host.connections.way_around(relay);
+            let around = around.map(|method| method.id.clone());
+            if host.connections.current().relay.as_deref() == Some(relay)
+                && let Some(around) = around
+            {
+                self.change_connections(&host.id, |connections| connections.choose(&around));
+            }
+        }
+    }
+
+    fn keep_relays(&mut self) {
+        let Some(now) = self.moment() else {
+            return;
+        };
+        self.state.hosts = self.hosts.shown();
+        for work in self.relays.follow(&self.state.hosts, &now) {
+            self.runner.start(work);
+        }
+        if let Some((host, number)) = self.relays.host_to_ask() {
+            let work = match self.hosts.reached(&host) {
+                Some(connection) => {
+                    let errand = Errand::ReadHostRelay(host.clone(), number);
+                    self.hosts.run(&host, connection, errand)
+                }
+                None => self.relays.host_is_away(number),
+            };
+            self.runner.start(work);
+        }
+        for news in self.relays.take_news(&now) {
+            if self.state.notifies && self.state.notifies_about_tokens {
+                let language = self.state.language;
+                self.notifications.tell_of_token(&news, language);
+            }
+        }
+        let noticed = self.relays.with_notices(&now);
+        self.notifications.keep_of_tokens(&noticed);
+        self.state.relays = self.relays.services(&self.state.hosts, &now);
+        self.state.relay_page = self.relays.page();
+        self.state.relay_farewell = self.relays.farewell(&self.state.hosts);
+        self.state.hidden_relays = self.relays.hidden().to_vec();
+        self.state.kept_relays = self.relays.kept().to_vec();
+        self.state.relay_is_unsettled = self.relays.is_unsettled();
+    }
+
     fn keep_plan_usage(&mut self) {
         self.follow_chat_usage();
         for to_read in self.plan_usages.due(&self.state.hosts) {
@@ -2933,6 +3128,35 @@ impl Desktop {
             self.state.plan_usage = self.plan_usages.cards(&self.state.hosts, now);
             self.state.chat_usage = self.chat_usage(now);
         }
+    }
+
+    fn today(&self) -> Option<Date> {
+        Some(self.moment()?.date())
+    }
+
+    fn keep_traffic(&mut self) {
+        let Some(today) = self.today() else {
+            return;
+        };
+        if self.traffics.keep(&self.state.hosts, today) {
+            self.runner.start(Work::WaitForTraffic(TRAFFIC_WAITS));
+        }
+        self.state.traffic = self.traffics.shown(&self.state.hosts, today);
+        self.state.kept_traffic = self.traffics.log().clone();
+    }
+
+    fn keep_relay_quotas(&mut self) {
+        let Some(now) = self.now() else {
+            return;
+        };
+        for host in self.relay_quotas.due(&self.state.hosts, now) {
+            if let Some(connection) = self.hosts.reached(&host) {
+                let errand = Errand::ReadRelayQuota(host.clone());
+                self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+        }
+        let state = &mut self.state;
+        state.relay_quotas = self.relay_quotas.shown(&state.relays, &state.hosts, now);
     }
 
     fn keep_upkeep(&mut self) {
@@ -3125,6 +3349,7 @@ impl Desktop {
     }
 
     fn paired(&mut self, outcome: Outcome) {
+        self.relays.paired_again();
         match outcome {
             Outcome::Reached(attempt, reached) => self.reached(attempt, reached),
             Outcome::Add(paired, method, kept) => {

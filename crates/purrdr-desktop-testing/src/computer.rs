@@ -12,7 +12,7 @@ use tokio::sync::mpsc::unbounded_channel;
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 
-use crate::{FakeGitHub, FakeHost, HostHere, HostsOverSsh, MemorySecrets, Relay};
+use crate::{FakeCloudflare, FakeGitHub, FakeHost, HostHere, HostsOverSsh, MemorySecrets, Relay};
 
 const LONGEST_WAIT: Duration = Duration::from_secs(60);
 
@@ -20,6 +20,7 @@ pub struct Computer {
     pub host: FakeHost,
     pub secrets: Arc<MemorySecrets>,
     pub github: FakeGitHub,
+    pub cloudflare: FakeCloudflare,
     pub version: &'static str,
     pub installer: &'static str,
     relay: Relay,
@@ -47,6 +48,7 @@ impl Computer {
             host: relay.add_host(),
             secrets: Arc::default(),
             github: FakeGitHub::default(),
+            cloudflare: FakeCloudflare::default(),
             version: "0.1.0",
             installer: "macos-arm64.dmg",
             relay,
@@ -116,6 +118,7 @@ impl Computer {
             Arc::new(self.github.clone()),
             "Test Laptop",
         )
+        .with_cloudflare(Arc::new(self.cloudflare.clone()))
         .with_build(self.version, self.installer)
         .with_clock(self.clock())
         .with_sign_ins(asked)

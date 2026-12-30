@@ -15,6 +15,7 @@ mod chat_usage;
 mod chat_view;
 mod chats;
 mod clean;
+mod cloudflare;
 mod connection_reach;
 mod connection_test;
 mod connections;
@@ -59,6 +60,11 @@ mod plan_usage;
 mod private_files;
 mod quote;
 mod recheck;
+mod relay_quota;
+mod relay_setup;
+mod relay_token;
+mod relay_upkeep;
+mod relays;
 mod reminders;
 mod request_card;
 mod requests;
@@ -85,6 +91,7 @@ mod terminal_screen;
 mod terminal_session;
 mod text;
 mod this_computer;
+mod traffic;
 mod typed;
 mod unread;
 mod unsent;
@@ -96,11 +103,12 @@ mod worktrees;
 
 pub use purrdr_relay_client::{
     ActivationItem, ActivationItemKind, ActivationItemState, ActivationProblem, AgentKind,
-    DeviceTransport, HerdrByCommand, HerdrSetupFailure, HerdrSetupPhase, HerdrUpdateFailure,
-    HerdrUpdateProgress, HerdrVersions, HostChange, HostServiceStatus, LastConnected, LastUpdate,
-    LaunchEffort, LaunchModel, ModelGroup, NewestHerdr, PairedDevice, PaneId, PermissionMode,
-    TaskId, TerminalSize, Todo, TodoStatus, UpdateChannel, UsagePeriod, Workflow, WorkflowAgent,
-    WorkflowAgentState, WorkflowPhase, WorkspaceId,
+    CLOUDFLARE_TOKEN_PAGE, DeviceTransport, HerdrByCommand, HerdrSetupFailure, HerdrSetupPhase,
+    HerdrUpdateFailure, HerdrUpdateProgress, HerdrVersions, HostChange, HostServiceStatus,
+    LastConnected, LastUpdate, LaunchEffort, LaunchModel, ModelGroup, NewestHerdr, PairedDevice,
+    PaneId, PermissionMode, RELAY_SETUP_COMMAND, TaskId, TerminalSize, Todo, TodoStatus,
+    UpdateChannel, UsagePeriod, Workflow, WorkflowAgent, WorkflowAgentState, WorkflowPhase,
+    WorkspaceId, relay_service_version,
 };
 
 pub use agent_settings::{
@@ -124,6 +132,7 @@ pub use chat_usage::{ChatContext, ChatPlan, ChatUsage, ContextShare, told_tokens
 pub use chat_view::{ChatView, ChatWindow, ViewAct, Viewer, WindowEnd};
 pub use chats::{Chat, ChatKey, ChatSort, ChatStatus, Step, told_moment, told_time};
 pub use clean::{cut_to, one_line, opens_outside};
+pub use cloudflare::{CloudflareDoor, RelayVersion};
 pub use connection_test::{ConnectionTest, Finding, LinkPart, NextStep, PartStatus};
 pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, Removal};
 pub use conversation::{Conversation, ConversationPhase, Place};
@@ -185,6 +194,14 @@ pub use plan_usage::{
     NoUsage, OldUsage, Plan, PlanLimit, UsageAgent, UsageCard, UsageLevel, told_reset,
 };
 pub use quote::Quote;
+pub use relay_quota::{HostRelayUsage, NoRelayUsage, QuotaLevel, RelayQuota};
+pub use relay_setup::{RelayAccount, RelayStep, RelayTrouble};
+pub use relay_token::{RelayToken, TokenNotice};
+pub use relay_upkeep::RelayUpkeep;
+pub use relays::{
+    RelayAct, RelayFarewell, RelayOnHost, RelayOnHostStage, RelayPage, RelayRemoval, RelayService,
+    RelaySetup, RelaySetupStage, RelayStanding,
+};
 pub use request_card::{
     ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,
     LookElsewhere, Note, Problem, QuestionAsked, QuestionsAsked, RequestAct, RequestCard,
@@ -214,6 +231,9 @@ pub use terminal_screen::{
 };
 pub use text::{Text, listed, what_works_without_the_host};
 pub use this_computer::ThisComputer;
+pub use traffic::{
+    DayTraffic, HostTraffic, NetworkTraffic, TrafficAct, TrafficPeriod, told_bytes, told_date,
+};
 pub use typed::Typed;
 pub use upkeep::{HostPart, HostUpkeep, Reading, SettingChange, UpkeepAct, UpkeepTrouble};
 pub use window::{Area, Columns, Display, Panes, WindowPlacement};

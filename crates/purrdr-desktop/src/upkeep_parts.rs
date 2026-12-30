@@ -239,7 +239,7 @@ pub fn outcome(
                     .child(mark(shown, cx)),
             )
             .child(
-                labelled("upkeep-outcome", Role::Status, label.into())
+                labelled(format!("outcome {title}"), Role::Status, label.into())
                     .flex()
                     .flex_col()
                     .flex_1()

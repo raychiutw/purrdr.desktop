@@ -237,6 +237,12 @@ impl Hosts {
         Ok(())
     }
 
+    pub fn note_relay(&mut self, key: &SignInKey, relay: String) {
+        if let Some(host) = self.host_mut(&key.host) {
+            host.connections.leads_through(&key.connection, relay);
+        }
+    }
+
     pub fn decline_backup(&mut self, host: &HostId) {
         if let Some(host) = self.host_mut(host) {
             host.asks_about_backup = false;

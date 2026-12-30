@@ -30,8 +30,8 @@ use crate::https::Doors;
 use crate::ssh::HostsOverSsh;
 use crate::workspaces::{Built, HOME, agents, said_beside};
 use crate::{
-    FakeAgent, FakeChanges, FakeNewDevices, FakeNotes, FakePages, FakeRequests, FakeTerminal,
-    FakeUpkeep, FakeUsage,
+    FakeAgent, FakeChanges, FakeHostRelay, FakeNewDevices, FakeNotes, FakePages, FakeRequests,
+    FakeTerminal, FakeUpkeep, FakeUsage,
 };
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
@@ -147,6 +147,7 @@ pub(crate) struct Records {
     pub requests: usize,
     pub waiting: bool,
     dials: usize,
+    pub meters: Vec<TrafficCounter>,
     refusals: Vec<(&'static str, &'static str)>,
     service: Option<String>,
     pub doors: Doors,
@@ -191,6 +192,7 @@ struct Shared {
     pages: FakePages,
     upkeep: FakeUpkeep,
     usage: FakeUsage,
+    relay: FakeHostRelay,
     new_devices: FakeNewDevices,
 }
 
@@ -272,6 +274,7 @@ impl FakeHost {
                 requests: 0,
                 waiting: false,
                 dials: 0,
+                meters: Vec::new(),
                 refusals: Vec::new(),
                 service: None,
                 doors: Doors::new(public_key),
@@ -287,6 +290,7 @@ impl FakeHost {
             pages: FakePages::default(),
             upkeep: FakeUpkeep::default(),
             usage: FakeUsage::default(),
+            relay: FakeHostRelay::default(),
             new_devices: FakeNewDevices::default(),
         }))
     }
@@ -323,6 +327,10 @@ impl FakeHost {
         &self.0.usage
     }
 
+    pub fn relay(&self) -> &FakeHostRelay {
+        &self.0.relay
+    }
+
     pub fn new_devices(&self) -> &FakeNewDevices {
         &self.0.new_devices
     }
@@ -330,7 +338,10 @@ impl FakeHost {
     pub fn link(&self) -> String {
         let addresses = self.records().doors.listed();
         let fingerprint = host_fingerprint(&self.0.public_key);
-        link(&addresses, Some((&self.0.room, &fingerprint)))
+        link(
+            &addresses,
+            Some((&self.0.room, &fingerprint, &self.relay().address())),
+        )
     }
 
     pub fn link_without_a_relay(&self) -> String {
@@ -338,7 +349,11 @@ impl FakeHost {
     }
 
     pub fn link_to_another_host(&self) -> String {
-        link(&[], Some((&self.0.room, &host_fingerprint(&[9; 32]))))
+        let fingerprint = host_fingerprint(&[9; 32]);
+        link(
+            &[],
+            Some((&self.0.room, &fingerprint, &self.relay().address())),
+        )
     }
 
     pub fn credentials_kept_by_0_1_0(&self) -> String {
@@ -348,7 +363,7 @@ impl FakeHost {
             "app_key": APP_KEY,
             "device_token": token,
             "host_fingerprint": host_fingerprint(&self.0.public_key),
-            "relay_url": "https://relay.example",
+            "relay_url": self.relay().address(),
             "room": self.0.room,
             "version": 1,
         })
@@ -451,6 +466,13 @@ impl FakeHost {
 
     pub fn reads_conversations(&self) {
         self.records().reads_conversations = true;
+    }
+
+    pub fn moves(&self, received: usize, sent: usize) {
+        let records = self.records();
+        let meter = records.meters.last().expect("連線");
+        meter.received(received);
+        meter.sent(sent);
     }
 
     pub fn open_conversations(&self) -> usize {
@@ -823,6 +845,7 @@ impl FakeHost {
         let answers = answers.or_else(|| self.new_devices().answer(asked));
         let answers = answers.or_else(|| self.keeps_up(asked));
         let answers = answers.or_else(|| self.usage().answer(asked));
+        let answers = answers.or_else(|| self.relay().answer(asked));
         let answers = answers.or_else(|| self.builds(asked));
         answers.unwrap_or_else(|| vec![self.answer(asked, token, readings)])
     }
@@ -940,14 +963,15 @@ fn preview(records: &Records, entry: &Value) -> Option<Value> {
 
 impl Connector for Relay {
     fn connect(&self, dial: Dial) -> BoxFuture<'_, Result<Wire, DialError>> {
-        assert_eq!(dial.relay_url, "https://relay.example");
         let hosts = self.hosts.lock().expect("主機");
         let host = hosts.iter().find(|host| host.0.room == dial.room);
         let host = host.expect("房間裡有主機").clone();
+        assert_eq!(dial.relay_url, host.relay().address());
         assert!([PAIRING_KEY, APP_KEY].contains(&dial.app_key.as_str()));
         let reply = {
             let mut records = host.records();
             records.dials += 1;
+            records.meters.push(dial.traffic);
             records.reply
         };
         Box::pin(async move {
@@ -1005,6 +1029,7 @@ impl Connector for Relay {
         token: String,
         _: Deadline,
         _: TrafficCounter,
+        traffic: TrafficCounter,
     ) -> BoxFuture<'_, Result<Wire<String>, Error>> {
         Box::pin(async move {
             match place {
@@ -1013,10 +1038,10 @@ impl Connector for Relay {
                     if host.says_nothing_at(&server) {
                         return pending().await;
                     }
-                    host.opens_over_https(&server, token)
+                    host.opens_over_https(&server, token, traffic)
                 }
-                Place::Ssh(place) => self.ssh.opens(&place, token).await,
-                _ => self.here.opens(token),
+                Place::Ssh(place) => self.ssh.opens(&place, token, traffic).await,
+                _ => self.here.opens(token, traffic),
             }
         })
     }
@@ -1181,9 +1206,8 @@ fn noise() -> Builder<'static> {
     Builder::new(name.parse().expect("協定參數"))
 }
 
-fn link(addresses: &[LinkAddress], relay: Option<(&str, &str)>) -> String {
-    let relay =
-        relay.map(|(room, fingerprint)| (room, fingerprint, "https://relay.example", PAIRING_KEY));
+fn link(addresses: &[LinkAddress], relay: Option<(&str, &str, &str)>) -> String {
+    let relay = relay.map(|(room, fingerprint, address)| (room, fingerprint, address, PAIRING_KEY));
     device_link("purrdr", addresses, CODE, relay)
 }
 

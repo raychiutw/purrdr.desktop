@@ -1,10 +1,12 @@
 mod agent;
 mod changes;
+mod cloudflare;
 mod computer;
 mod conversation;
 mod direct;
 mod github;
 mod host;
+mod host_relay;
 mod https;
 mod new_devices;
 mod notes;
@@ -20,11 +22,13 @@ mod workspaces;
 
 pub use agent::FakeAgent;
 pub use changes::{FakeChanges, FakeFile};
+pub use cloudflare::{CLOUDFLARE_TOKEN, FakeCloudflare, PERSONAL};
 pub use computer::{Computer, Timers};
 pub use conversation::FakeMessage;
 pub use direct::HostHere;
 pub use github::{FakeGitHub, FakeRelease};
 pub use host::{APP_KEY, FakeChat, FakeHost, Herdr, PAIRING_KEY, Relay, Reply, TOKEN};
+pub use host_relay::FakeHostRelay;
 pub use https::Certificate;
 pub use new_devices::FakeNewDevices;
 pub use notes::FakeNotes;
