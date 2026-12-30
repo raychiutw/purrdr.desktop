@@ -984,6 +984,7 @@ impl Desktop {
             main: Sight {
                 terminal: ChatTerminal::default(),
                 reading: settings.open_chat,
+                ..Sight::default()
             },
             windows,
             last_terminal: 0,
