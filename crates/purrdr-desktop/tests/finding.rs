@@ -86,15 +86,17 @@ fn keys_stay_with_the_input_method_while_composing(cx: &mut TestAppContext) {
     let mut screen = reading(System::Mac, lines(60), cx);
     let main = screen.main;
     screen.press("cmd-f");
+    type_in(&mut screen, "invoice");
     with_ime(&mut screen, |ime, cx| {
-        ime.compose_text(None, "invoice", None, cx)
+        ime.compose_text(None, "ㄋㄧˇ", None, cx)
     });
-    for keys in ["enter", "shift-enter", "escape"] {
+    for keys in ["enter", "shift-enter", "escape", "pageup"] {
         screen.press(keys);
         assert!(screen.has(main, "find-in-chat"), "{keys}");
         assert_eq!(count(&mut screen).as_deref(), Some("3 of 3"), "{keys}");
+        assert!(screen.shows(main, "Claude Code: The invoice 43"), "{keys}");
     }
-    with_ime(&mut screen, |ime, cx| ime.commit_text("invoice", cx));
+    with_ime(&mut screen, |ime, cx| ime.commit_text("", cx));
     screen.press("enter");
     assert_eq!(count(&mut screen).as_deref(), Some("1 of 3"));
 }

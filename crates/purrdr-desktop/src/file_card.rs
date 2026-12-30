@@ -31,6 +31,7 @@ pub const BUTTONS: &str = "FileCardButtons";
 pub fn file_card(
     id: &SharedString,
     file: &HostPath,
+    described: &str,
     known: Option<&HostFile>,
     words: &Words,
     cx: &mut App,
@@ -61,6 +62,10 @@ pub fn file_card(
     let title = match was_not_copied {
         true => format!("{name}: {}", words.get(Text::NothingCopied)),
         false => name.to_string(),
+    };
+    let told = match described {
+        "" => told,
+        described => format!("{described} · {told}"),
     };
     let label = SharedString::from(format!("{title}, {told}"));
     let buttons = buttons(id, file, known, words, cx);
@@ -137,7 +142,7 @@ pub fn file_card(
 
 fn icon(kind: FileKind) -> Icon {
     match kind {
-        FileKind::Picture | FileKind::OtherPicture => Icon::new(MoreIcons::Image),
+        FileKind::Picture | FileKind::UndrawablePicture => Icon::new(MoreIcons::Image),
         FileKind::Video => Icon::new(MoreIcons::SquarePlay),
         FileKind::Audio => Icon::new(MoreIcons::Music),
         FileKind::WebPage => Icon::new(IconName::Globe),
@@ -150,7 +155,7 @@ fn icon(kind: FileKind) -> Icon {
 
 fn kind_told(kind: FileKind) -> Text {
     match kind {
-        FileKind::Picture | FileKind::OtherPicture => Text::KindPicture,
+        FileKind::Picture | FileKind::UndrawablePicture => Text::KindPicture,
         FileKind::Video => Text::KindVideo,
         FileKind::Audio => Text::KindAudio,
         FileKind::Pdf => Text::KindPdf,
@@ -173,7 +178,7 @@ fn about(kind: FileKind, known: Option<&HostFile>, words: &Words) -> String {
     });
     let limit = match kind {
         FileKind::Program => Some(Text::OnlySaved),
-        FileKind::OtherPicture => Some(Text::NoPreviewHere),
+        FileKind::UndrawablePicture => Some(Text::NoPreviewHere),
         _ => None,
     };
     let parts = [
@@ -390,7 +395,7 @@ fn may_be_text(kind: FileKind) -> bool {
         | FileKind::Program
         | FileKind::Other => true,
         FileKind::Picture
-        | FileKind::OtherPicture
+        | FileKind::UndrawablePicture
         | FileKind::Video
         | FileKind::Audio
         | FileKind::Pdf

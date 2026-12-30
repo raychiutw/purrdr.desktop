@@ -165,6 +165,7 @@ impl ConversationSearch {
                 RowContent::Time(_)
                 | RowContent::Away(_)
                 | RowContent::Pictures(_)
+                | RowContent::UndrawablePicture(_)
                 | RowContent::Files(_)
                 | RowContent::Quiet
                 | RowContent::Notice(_) => {}
