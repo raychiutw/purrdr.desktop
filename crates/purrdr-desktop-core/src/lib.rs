@@ -17,6 +17,7 @@ mod connections;
 mod conversation;
 mod desktop;
 mod devices_upkeep;
+mod diagnostic_log;
 mod editing;
 mod folder_picker;
 mod force_quit;
@@ -40,12 +41,16 @@ mod new_devices;
 mod new_version;
 mod notes;
 mod notifications;
+mod offline;
+mod offline_files;
 mod only_one;
 mod outbox;
 mod pairing_link;
 mod palette;
 mod pane_layout;
 mod past_sessions;
+mod private_files;
+mod quote;
 mod request_card;
 mod requests;
 mod runner;
@@ -57,6 +62,7 @@ mod settings;
 mod settings_file;
 mod slash_menu;
 mod ssh;
+mod system_version;
 mod tab_changes;
 mod terminal;
 mod terminal_colors;
@@ -69,6 +75,7 @@ mod text;
 mod this_computer;
 mod typed;
 mod unread;
+mod unsent;
 mod upkeep;
 mod watch;
 mod window;
@@ -99,8 +106,9 @@ pub use clean::{cut_to, one_line, opens_outside};
 pub use connection_test::{ConnectionTest, Finding, LinkPart, NextStep, PartStatus};
 pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, Removal};
 pub use conversation::{Conversation, ConversationPhase, Place};
-pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State, TabTerminal};
+pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State, TabTerminal, UnsentMessages};
 pub use devices_upkeep::{ClearedDevices, DevicesUpkeep, is_connected};
+pub use diagnostic_log::{Diagnostics, LogExport, diagnostic_log_name};
 pub use editing::{
     ConnectionDraft, ConnectionFields, EditingConnection, EditingStep, WhyNotChanged,
 };
@@ -136,9 +144,11 @@ pub use notes::{ChatNote, NoteAct, NoteNumber, NoteTrouble};
 pub use notifications::{
     HostNotifications, Notification, NotificationKind, NotificationPermission, NotificationTag,
 };
+pub use offline::{NoOfflineCopy, OfflineContent, OfflineNews};
 pub use only_one::{AlreadyOpen, OnlyOne, OpenedAgain};
 pub use outbox::{
-    Blocked, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus, StopTold, Stopping,
+    Blocked, CannotQueue, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus, StopTold,
+    Stopping,
 };
 pub use pairing_link::{LinkProblem, PairingLink};
 pub use palette::{Color, Palette, PaletteMode, Token};
@@ -146,6 +156,7 @@ pub use pane_layout::{
     LayoutStage, PaneCard, PanePosition, PaneRuns, PaneShare, TabLayout, TerminalTab, Toward,
 };
 pub use past_sessions::{SessionChoice, SessionPicker, SessionsStage};
+pub use quote::Quote;
 pub use request_card::{
     ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,
     LookElsewhere, Note, Problem, QuestionAsked, QuestionsAsked, RequestAct, RequestCard,

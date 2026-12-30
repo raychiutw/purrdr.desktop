@@ -9,12 +9,13 @@ use gpui_kit::component::{
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, ClickEvent, ClipboardEntry, ClipboardItem, Div, Entity, ExternalPaths, Global,
-    Image, ImageFormat, ImageSource, ObjectFit, Pixels, Role, SharedString, Window, div, img, px,
-    relative,
+    Image, ImageFormat, ImageSource, ObjectFit, Pixels, Role, SharedString, Stateful, Window, div,
+    img, px, relative,
 };
 use purrdr_desktop_core::{
-    Action, Attached, AttachmentId, ChatKey, Desktop, FileContent, ImageKind, NotAttached,
-    QuotaToUse, State, Text, ToAttach, Token, UploadStatus, UploadTrouble, Viewer, told_size,
+    Action, Attached, AttachmentId, CannotQueue, ChatKey, Desktop, FileContent, ImageKind,
+    NotAttached, QuotaToUse, State, Text, ToAttach, Token, UploadStatus, UploadTrouble, Viewer,
+    told_size,
 };
 
 use crate::composer::round;
@@ -451,7 +452,32 @@ pub fn what_went_wrong(
     Some(told_above(is_trouble, &title, &told, got_it, cx))
 }
 
+pub fn cannot_wait(state: &State, viewer: &Viewer, words: &Words, cx: &App) -> Option<AnyElement> {
+    let composer = &state.view(viewer)?.composer;
+    if composer.attaching.trouble.is_some() {
+        return None;
+    }
+    let (title, told) = match composer.cannot_queue? {
+        CannotQueue::HasAttachments => (Text::AttachmentsCannotQueue, Text::SendWhenConnected),
+        CannotQueue::LineIsFull => (Text::LineIsFull, Text::CancelOneToQueue),
+    };
+    let told = told_beside("cannot-queue", true, words.get(title), words.get(told), cx);
+    Some(told.into_any_element())
+}
+
 fn told_above(is_trouble: bool, title: &str, told: &str, next: Button, cx: &App) -> AnyElement {
+    told_beside("attaching-told", is_trouble, title, told, cx)
+        .child(next.flex_none())
+        .into_any_element()
+}
+
+fn told_beside(
+    id: &'static str,
+    is_trouble: bool,
+    title: &str,
+    told: &str,
+    cx: &App,
+) -> Stateful<Div> {
     let danger = cx.theme().danger;
     let icon = match is_trouble {
         true => Icon::new(IconName::TriangleAlert).text_color(danger),
@@ -461,7 +487,7 @@ fn told_above(is_trouble: bool, title: &str, told: &str, next: Button, cx: &App)
         .when(is_trouble, |title| title.text_color(danger))
         .child(heading(title, layout::BODY_TEXT));
     h_flex()
-        .id("attaching-told")
+        .id(id)
         .role(Role::Alert)
         .w_full()
         .min_w_0()
@@ -475,8 +501,6 @@ fn told_above(is_trouble: bool, title: &str, told: &str, next: Button, cx: &App)
                 .child(title)
                 .child(note(told, cx)),
         )
-        .child(next.flex_none())
-        .into_any_element()
 }
 
 pub fn upload_note(state: &State, viewer: &Viewer, words: &Words, cx: &App) -> Option<AnyElement> {

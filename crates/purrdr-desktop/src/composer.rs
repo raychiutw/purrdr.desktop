@@ -11,17 +11,19 @@ use gpui_kit::{
     KeyContext, Role, ScrollHandle, SharedString, Window, div,
 };
 use purrdr_desktop_core::{
-    Action, Blocked, Caret, ChatKey, ChatStatus, Columns, Composer as Writing, Desktop, ForceQuit,
-    SlashAct, SlashMenu, State, StopTold, Stopping, Text, Token, Typed, Viewer,
+    Action, Blocked, CannotQueue, Caret, ChatKey, ChatStatus, Columns, Composer as Writing,
+    Desktop, ForceQuit, SlashAct, SlashMenu, State, StopTold, Stopping, Text, Token, Typed, Viewer,
 };
 
 use crate::agent_settings_view::{agent_settings_bar, agent_settings_note};
 use crate::attachments_view::{
-    ask_about_quota, attach_button, attached, keep_pictures, paste, upload_note, what_went_wrong,
+    ask_about_quota, attach_button, attached, cannot_wait, keep_pictures, paste, upload_note,
+    what_went_wrong,
 };
 use crate::force_quit_view::force_quit;
 use crate::keys::{KeepComposing, NewLine, NextField, PreviousField};
 use crate::parts::{Words, labelled};
+use crate::quote_view::{quote, suggestion};
 use crate::slash_menu_view::{runs_on_host, slash_menu};
 use crate::system::habits;
 use crate::{app, layout, note_view, platform_ime, theme};
@@ -256,6 +258,18 @@ impl Composer {
         }
     }
 
+    fn has_suggestion(&self, cx: &App) -> bool {
+        let writing = self.writing(self.desktop.read(cx).state());
+        writing.is_some_and(|writing| writing.suggestion.is_some())
+    }
+
+    fn take_suggestion(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(chat) = self.chat.clone() {
+            app::apply(Action::TakeSuggestion(chat), cx);
+        }
+        self.focus(window, cx);
+    }
+
     fn enter(&mut self, cx: &mut Context<Self>) {
         if self.has_choices(cx) && !self.input.read(cx).is_composing() {
             self.act_on_menu(SlashAct::Choose, cx);
@@ -411,9 +425,15 @@ impl Render for Composer {
         let is_uploading = attaching.is_uploading;
         let has_failed = attaching.trouble.is_some();
         let is_busy = is_uploading || attaching.is_reading;
-        let is_ready =
-            blocked.is_none() && !is_composing && has_something && !is_busy && !has_failed;
         let has_attached = !attaching.items.is_empty();
+        let cannot_queue = match writing.cannot_queue {
+            Some(CannotQueue::HasAttachments) => has_attached,
+            Some(CannotQueue::LineIsFull) => true,
+            None => false,
+        };
+        let is_held = is_composing || is_busy || has_failed || cannot_queue;
+        let is_ready = writing.can_write() && has_something && !is_held;
+        let can_write = writing.can_write();
         let room = input.input_bounds().size.width;
         let can_paste = writing.can_attach();
         let chat = self.chat.clone();
@@ -462,6 +482,7 @@ impl Render for Composer {
                 &words,
                 cx,
             ))
+            .children(quote(state, viewer, &words, cx))
             .child(
                 div()
                     .relative()
@@ -475,7 +496,7 @@ impl Render for Composer {
                         Textarea::new(&self.input)
                             .appearance(false)
                             .bordered(false)
-                            .readonly(blocked.is_some() || is_uploading)
+                            .readonly(!can_write || is_uploading)
                             .on_paste(move |item, _, cx| {
                                 can_paste && paste(item, chat.as_ref(), pasted_name, cx)
                             })
@@ -491,6 +512,8 @@ impl Render for Composer {
             .on_action(cx.listener(|this, _: &NextField, window, cx| {
                 if this.has_choices(cx) {
                     this.act_on_menu(SlashAct::Choose, cx);
+                } else if this.has_suggestion(cx) && !this.input.read(cx).is_composing() {
+                    this.take_suggestion(window, cx);
                 } else {
                     window.focus_next(cx);
                 }
@@ -521,6 +544,12 @@ impl Render for Composer {
             .children(self.note(&words, window, cx))
             .children(runs_on_host(state, viewer, &words, cx))
             .children(what_went_wrong(state, viewer, &words, cx))
+            .children(suggestion(
+                writing.suggestion.as_deref(),
+                cx.listener(|this, _, window, cx| this.take_suggestion(window, cx)),
+                &words,
+                cx,
+            ))
             .child(div().relative().w_full().child(field).children(slash_menu(
                 state,
                 viewer,
@@ -530,14 +559,11 @@ impl Render for Composer {
             )))
             .children(agent_settings_note(state, viewer, &words, cx))
             .children(upload_note(state, viewer, &words, cx))
+            .children(cannot_wait(state, viewer, &words, cx))
             .children(blocked.map(|blocked| {
                 let host = state.chat_in(viewer).map(|chat| chat.key.host());
                 let host = host.and_then(|id| state.hosts.iter().find(|host| host.id == *id));
-                let text = match blocked {
-                    Blocked::Offline if has_attached => Text::AttachmentsWait,
-                    blocked => why(blocked),
-                };
-                let text = words.about(text, host.map_or("", |host| &host.name));
+                let text = words.about(why(blocked), host.map_or("", |host| &host.name));
                 let text = SharedString::from(text);
                 labelled("composer-note", Role::Status, text.clone())
                     .w_full()
@@ -584,7 +610,7 @@ fn why(blocked: Blocked) -> Text {
         Blocked::ReadOnly => Text::PairAgainToSend,
         Blocked::HostTooOld => Text::UpdateToSend,
         Blocked::Herdr => Text::HerdrToSend,
-        Blocked::Offline => Text::ReconnectToSend,
+        Blocked::Offline => Text::OfflineMessagesWait,
     }
 }
 

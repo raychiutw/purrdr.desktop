@@ -22,6 +22,8 @@ struct Records {
     holding: bool,
     held: Vec<Value>,
     too_old_to_stop: bool,
+    suggestion: Option<Value>,
+    screens_read: usize,
 }
 
 impl FakeAgent {
@@ -83,6 +85,21 @@ impl FakeAgent {
         self.records().keys.clone()
     }
 
+    pub fn suggests(&self, text: Option<&str>) {
+        self.records().suggestion = Some(match text {
+            Some(text) => json!({"state": "text", "text": text}),
+            None => json!({"state": "none"}),
+        });
+    }
+
+    pub fn screens_read(&self) -> usize {
+        self.records().screens_read
+    }
+
+    pub(crate) fn reads_screens(&self) -> bool {
+        self.records().suggestion.is_some()
+    }
+
     pub(crate) fn can_stop(&self) -> bool {
         !self.records().too_old_to_stop
     }
@@ -126,6 +143,15 @@ impl FakeAgent {
                 records.stop_outcome.clone().unwrap_or_else(
                     || json!({"type": "agent.stop.result", "target": "turn", "outcome": "stopped"}),
                 )
+            }
+            "pane.screen_state" => {
+                let suggestion = records.suggestion.clone()?;
+                records.screens_read += 1;
+                let request_id = &asked["request_id"];
+                return Some(vec![json!({
+                    "type": "pane.screen_state.result", "request_id": request_id,
+                    "agent": "claude", "suggestion": suggestion,
+                })]);
             }
             "pane.send_keys" => {
                 let keys = asked["keys"].as_array()?.iter();

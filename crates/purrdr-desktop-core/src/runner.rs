@@ -21,6 +21,7 @@ use crate::cause::Cause;
 use crate::chat_view::Reloads;
 use crate::connection_test::ToTest;
 use crate::connections::SignInKey;
+use crate::diagnostic_log::DiagnosticLog;
 use crate::editing::ToEdit;
 use crate::folder_picker::{Listed, ToList};
 use crate::host_setup::ToRemoveService;
@@ -37,7 +38,7 @@ use crate::terminal_session::Attachment;
 use crate::upkeep::{Duty, Tended, ToWait};
 use crate::watch::{Finishing, ToWatch};
 use crate::worktrees::{ProjectSeen, ToCreateWorktree, ToLookAtProject, WorktreeCreated};
-use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services};
+use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services, Viewer};
 
 const LONGEST_CHECK: Duration = Duration::from_secs(30);
 const DAY: Duration = Duration::from_hours(24);
@@ -46,6 +47,8 @@ const UNNOTICED: Duration = Duration::from_secs(1);
 const A_SECOND: Duration = Duration::from_secs(1);
 const READS_NOTES_EVERY: Duration = Duration::from_secs(10);
 const STOPS_WITHIN: Duration = Duration::from_secs(10);
+const KEEPS_OFFLINE_EVERY: Duration = Duration::from_secs(5);
+const TELLS_CAUGHT_UP_FOR: Duration = Duration::from_secs(3);
 const LONGEST_MESSAGE_WAIT: Duration = Duration::from_secs(3);
 
 #[must_use]
@@ -72,6 +75,9 @@ pub(crate) enum Work {
     ReloadTakesLong(Reloads, u64),
     WaitToStop(ChatKey, u64),
     WaitForNotes,
+    WaitToKeepOffline,
+    TellCaughtUp(Viewer, u64),
+    ExportLog(DiagnosticLog, PathBuf),
     WaitForUpkeep(ToWait),
     WaitForNewDevice(NewDeviceWait, Duration),
     RemoveHostService(ToRemoveService),
@@ -266,6 +272,19 @@ impl Runner {
             Work::WaitForNotes => self.spawn(async move {
                 sleep(READS_NOTES_EVERY).await;
                 reporter.report(Event::NotesAreDue);
+            }),
+            Work::WaitToKeepOffline => self.spawn(async move {
+                sleep(KEEPS_OFFLINE_EVERY).await;
+                reporter.report(Event::KeepsOfflineNow);
+            }),
+            Work::ExportLog(log, file) => self.spawn(async move {
+                let saving = file.clone();
+                let saved = spawn_blocking(move || log.save_to(&saving)).await;
+                reporter.report(Event::LogExported(file, matches!(saved, Ok(Ok(())))));
+            }),
+            Work::TellCaughtUp(viewer, ticket) => self.spawn(async move {
+                sleep(TELLS_CAUGHT_UP_FOR).await;
+                reporter.report(Event::CaughtUpWasTold(viewer, ticket));
             }),
             Work::ReloadTakesLong(what, number) => self.spawn(async move {
                 sleep(UNNOTICED).await;

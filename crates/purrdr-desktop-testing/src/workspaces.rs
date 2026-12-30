@@ -800,14 +800,17 @@ pub(crate) fn agents(records: &Records) -> Value {
     let agents: Vec<Value> = chats
         .iter()
         .map(|chat| {
-            json!({
+            let mut agent = json!({
                 "pane_id": chat.pane, "workspace_id": chat.workspace, "tab_id": chat.tab,
                 "status": chat.status, "agent": chat.agent,
-                "session": {
+            });
+            if !chat.conversation.is_empty() {
+                agent["session"] = json!({
                     "source": format!("herdr:{}", chat.agent), "agent": chat.agent,
                     "kind": "id", "value": chat.conversation,
-                },
-            })
+                });
+            }
+            agent
         })
         .collect();
     let mut listed = json!({

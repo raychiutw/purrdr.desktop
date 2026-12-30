@@ -17,7 +17,7 @@ fn found(running: &Running) -> Vec<(SecretKind, usize)> {
     let found = found.map_or(&[][..], |found| found);
     found
         .iter()
-        .map(|SecretFinding { kind, line }| (*kind, *line))
+        .map(|SecretFinding { kind, line, .. }| (*kind, *line))
         .collect()
 }
 

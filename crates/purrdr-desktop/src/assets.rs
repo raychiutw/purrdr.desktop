@@ -30,6 +30,7 @@ icon_assets!(
         Monitor,
         PcCase,
         Power,
+        Reply,
         Server,
         Sparkle,
         SquareTerminal,

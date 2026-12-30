@@ -20,22 +20,26 @@ use gpui_kit::{
     HighlightStyle, ListAlignment, ListOffset, ListState, Overflow, Pixels, Role, SharedString,
     StyleRefinement, Window, div, list, px, transparent_black,
 };
-use jiff::ZonedDateTime;
+use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
-    Action, Away, ChatKey, Code, Conversation, ConversationPhase, Desktop, HostCommand, HostStatus,
-    NotReloaded, Outgoing, Place, Row, RowContent, RowId, State, StepResult, Steps, Stopping, Text,
-    Token, ToolStep, UserSaid, ViewAct, Viewer, images, opens_outside, told_moment,
+    Action, Away, ChatKey, Code, Conversation, ConversationPhase, Desktop, Host, HostCommand,
+    HostStatus, HostTrouble, NoOfflineCopy, Outgoing, Place, Row, RowContent, RowId, State,
+    StepResult, Steps, Stopping, Text, Token, ToolStep, UserSaid, ViewAct, Viewer, images,
+    opens_outside, told_moment,
 };
 
 use crate::attachments_view::takes_drops;
 use crate::composer::Composer;
 use crate::controls::{ButtonLook as _, edged};
-use crate::host_status::{moment_in_a_sentence, told};
+use crate::host_status::{Told, moment_in_a_sentence, told};
+use crate::menu::has_context_menu;
 use crate::new_chat_view::mode_told;
 use crate::outgoing_view::outgoing;
 use crate::parts::{
-    Command, CopyButton, CopyLook, UPDATE, Words, explained, labelled, note, notices, try_again,
+    Command, CopyButton, CopyLook, UPDATE, Words, explained, heading, labelled, note, notices,
+    small_note, try_again,
 };
+use crate::quote_view::{ReplyButton, Replying};
 use crate::request_view::RequestView;
 use crate::system::habits;
 use crate::{app, layout, theme};
@@ -51,6 +55,7 @@ pub struct ConversationView {
     composer: Entity<Composer>,
     chat: Option<ChatKey>,
     rows: Arc<Vec<Arc<Row>>>,
+    lacks_earlier: bool,
     outgoing: Vec<Outgoing>,
     list: ListState,
     long: HashMap<RowId, (Arc<Row>, Entity<TextViewState>)>,
@@ -75,6 +80,7 @@ impl ConversationView {
             composer,
             chat: None,
             rows: Arc::default(),
+            lacks_earlier: false,
             outgoing: Vec::new(),
             list: Self::following_list(0, cx),
             long: HashMap::new(),
@@ -153,6 +159,10 @@ impl ConversationView {
                 self.list.remeasure_items(rows.len()..rows.len() + new);
             }
         }
+        if conversation.lacks_earlier() != self.lacks_earlier && !rows.is_empty() {
+            self.list.remeasure_items(0..1);
+        }
+        self.lacks_earlier = conversation.lacks_earlier();
         let is_same_chat = chat == self.chat;
         self.chat = chat;
         self.rows = rows;
@@ -283,7 +293,16 @@ impl ConversationView {
         };
         let is_mine = matches!(row.content, RowContent::User(_));
         let copy = starts.then(|| self.copy_message(&row.id, &id, &words));
+        let is_said = {
+            use RowContent::{Code, Prose, Table};
+            matches!(row.content, Prose(_) | Code(_) | Table(_))
+        };
+        let replying = Replying::to(&row.id, &self.viewer, &self.desktop, cx.entity(), cx);
+        let replying = replying.filter(|_| is_said);
+        let reply = replying.clone().filter(|it| starts && it.can_reply);
+        let reply = reply.map(|it| ReplyButton::new(part(&id, "reply"), it, &words));
         let line = h_flex()
+            .id(part(&id, "line"))
             .group("message")
             .w_full()
             .max_w(layout::CONVERSATION_WIDTH)
@@ -291,12 +310,23 @@ impl ConversationView {
             .gap(layout::GAP)
             .when(is_mine, |line| line.justify_end().children(copy.clone()))
             .child(shown)
-            .when(!is_mine, |line| line.children(copy));
-        h_flex()
+            .when(!is_mine, |line| line.children(copy).children(reply));
+        let line = match replying {
+            Some(replying) => has_context_menu(line, move |w, cx| replying.menu(&words, w, cx), cx),
+            None => line.into_any_element(),
+        };
+        let line = h_flex()
             .w_full()
             .justify_center()
             .px(layout::PAGE_INSET)
             .pt(layout::MESSAGE_GAP)
+            .child(line);
+        if index > 0 || !self.lacks_earlier {
+            return line.into_any_element();
+        }
+        v_flex()
+            .w_full()
+            .child(earlier_not_kept(&words, cx))
             .child(line)
             .into_any_element()
     }
@@ -319,9 +349,7 @@ impl ConversationView {
     fn waiting(&self, state: &State, cx: &App) -> AnyElement {
         let shown = self.chat.as_ref().map(|chat| {
             let words = Words(state.language);
-            let view = state.view(&self.viewer);
-            let can_edit = view.is_some_and(|view| !view.composer.attaching.is_uploading);
-            outgoing(chat, &self.outgoing, can_edit, &words, cx)
+            outgoing(chat, &self.outgoing, state, &self.viewer, &words, cx)
         });
         h_flex()
             .w_full()
@@ -384,6 +412,13 @@ impl ConversationView {
 
     fn center(&self, state: &State, words: &Words, cx: &App) -> Option<AnyElement> {
         let conversation = &state.view(&self.viewer)?.conversation;
+        if let Some(why) = conversation.no_offline_copy
+            && self.outgoing.is_empty()
+            && let Some(host) = host_of(state, &self.viewer)
+            && told(host).troubled
+        {
+            return Some(without_copy(why, host, words, cx));
+        }
         let text = match conversation.phase {
             ConversationPhase::Open | ConversationPhase::NothingYet
                 if !self.outgoing.is_empty() =>
@@ -550,86 +585,227 @@ fn changed(old: &[Arc<Row>], new: &[Arc<Row>]) -> Option<(Range<usize>, Range<us
 }
 
 fn banner(state: &State, viewer: &Viewer, words: &Words, cx: &App) -> Option<AnyElement> {
-    let host = state.chat_in(viewer)?.key.host();
-    let host = state.hosts.iter().find(|known| known.id == *host)?;
-    let told = told(host);
+    let host = host_of(state, viewer)?;
     let conversation = &state.view(viewer)?.conversation;
-    if let (HostStatus::Connected, Some(kept)) = (host.status, conversation.not_reloaded) {
-        return Some(not_reloaded(kept, viewer, words, cx));
-    }
-    let (text, waits) = match host.status {
-        HostStatus::Connected if conversation.is_behind => (Text::ConversationBehind, true),
-        HostStatus::Connected | HostStatus::Removing => return None,
-        HostStatus::Reconnecting => (Text::LostConnection, true),
-        HostStatus::Connecting => (Text::Connecting, true),
-        _ => (told.help, false),
+    let reload = || {
+        let again = Action::InView(viewer.clone(), ViewAct::ReloadConversation);
+        Button::new("reload-conversation")
+            .plain(cx)
+            .small()
+            .flex_none()
+            .label(words.get(Text::TryAgain))
+            .accessibility_label(words.get(Text::TryConversationAgain))
+            .on_click(move |_, _, cx| app::apply_later(again.clone(), cx))
     };
-    let color = theme::color(Token::StatusNeedsYou, cx);
-    let icon = if waits {
-        IconName::LoaderCircle
-    } else {
-        IconName::TriangleAlert
+    let since = |at: Option<Timestamp>, text: Text| {
+        let time = moment_in_a_sentence(at?, &ZonedDateTime::now(), words);
+        Some(words.get(text).replace("{time}", &time))
     };
-    let banner = stripe(words.get(text).into(), cx)
-        .text_color(color)
-        .child(Icon::new(icon).small().flex_none())
-        .child(div().min_w_0().child(words.get(text)))
-        .children(
-            told.can_retry
-                .then(|| try_again("retry-chat-host", host, words, cx)),
-        );
-    Some(banner.into_any_element())
+    let copy = |text| {
+        since(
+            conversation.read_at().filter(|_| conversation.is_offline()),
+            text,
+        )
+    };
+    let retry = |told: &Told| {
+        told.can_retry
+            .then(|| try_again("retry-chat-host", host, words, cx))
+    };
+    let banner = match host.status {
+        HostStatus::Removing => return None,
+        HostStatus::Connected if conversation.not_reloaded.is_some() => {
+            let read_at = conversation.not_reloaded.and_then(|kept| kept.read_at);
+            Banner::stopped(Text::ConversationNotReloaded)
+                .and(since(read_at, Text::ShowingWhatWasRead))
+                .button(Some(reload()))
+        }
+        HostStatus::Connected if conversation.is_offline() && conversation.is_behind => {
+            Banner::stopped(Text::ConversationNotReloaded)
+                .and(copy(Text::ShowingOfflineCopy))
+                .button(Some(reload()))
+        }
+        HostStatus::Connecting | HostStatus::Connected if conversation.is_offline() => {
+            Banner::calm(Text::Connecting, true).and(copy(Text::ShowingOfflineCopyFirst))
+        }
+        HostStatus::Connected if conversation.is_behind => Banner::waits(Text::ConversationBehind),
+        HostStatus::Connected if conversation.has_caught_up() => {
+            Banner::calm(Text::ConversationUpToDate, false)
+        }
+        HostStatus::Connected => return None,
+        HostStatus::Reconnecting => Banner::waits(Text::LostConnection),
+        HostStatus::Connecting => Banner::waits(Text::Connecting),
+        HostStatus::Troubled(HostTrouble::Offline) if conversation.is_offline() => {
+            Banner::stopped(Text::OfflineCopy)
+                .and(copy(Text::OfflineCopyReadAt))
+                .button(retry(&told(host)))
+        }
+        HostStatus::Troubled(HostTrouble::Offline) if conversation.no_offline_copy.is_some() => {
+            return None;
+        }
+        _ => {
+            let told = told(host);
+            let banner = Banner::stopped(told.help).button(retry(&told));
+            banner.and(copy(Text::ShowingOfflineCopy))
+        }
+    };
+    Some(banner.element(words, cx))
 }
 
-fn stripe(told: SharedString, cx: &App) -> impl ParentElement + Styled + IntoElement + use<> {
-    labelled("conversation-banner", Role::Status, told)
-        .flex()
-        .flex_none()
+fn host_of<'a>(state: &'a State, viewer: &Viewer) -> Option<&'a Host> {
+    let host = state.chat_in(viewer)?.key.host();
+    state.hosts.iter().find(|known| known.id == *host)
+}
+
+enum Mark {
+    Trouble,
+    Waiting,
+    Done,
+}
+
+struct Banner {
+    title: Text,
+    aside: Option<String>,
+    mark: Mark,
+    is_calm: bool,
+    button: Option<Button>,
+}
+
+impl Banner {
+    fn new(title: Text, mark: Mark, is_calm: bool) -> Self {
+        Self {
+            title,
+            aside: None,
+            mark,
+            is_calm,
+            button: None,
+        }
+    }
+
+    fn stopped(title: Text) -> Self {
+        Self::new(title, Mark::Trouble, false)
+    }
+
+    fn waits(title: Text) -> Self {
+        Self::new(title, Mark::Waiting, false)
+    }
+
+    fn calm(title: Text, is_waiting: bool) -> Self {
+        let mark = if is_waiting {
+            Mark::Waiting
+        } else {
+            Mark::Done
+        };
+        Self::new(title, mark, true)
+    }
+
+    fn and(self, aside: Option<String>) -> Self {
+        Self { aside, ..self }
+    }
+
+    fn button(self, button: Option<Button>) -> Self {
+        Self { button, ..self }
+    }
+
+    fn element(self, words: &Words, cx: &App) -> AnyElement {
+        let title = words.get(self.title);
+        let told = match &self.aside {
+            Some(aside) if title.ends_with(['.', '。', '…']) => format!("{title} {aside}"),
+            Some(aside) => format!("{title}. {aside}"),
+            None => title.to_owned(),
+        };
+        let (color, fill) = if self.is_calm {
+            (cx.theme().muted_foreground, cx.theme().secondary)
+        } else {
+            (
+                theme::color(Token::StatusNeedsYou, cx),
+                theme::color(Token::NeedsYouWash, cx),
+            )
+        };
+        let icon = match self.mark {
+            Mark::Trouble => IconName::TriangleAlert,
+            Mark::Waiting => IconName::LoaderCircle,
+            Mark::Done => IconName::Check,
+        };
+        let has_aside = self.aside.is_some();
+        labelled("conversation-banner", Role::Status, told.into())
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .w_full()
+            .gap(layout::GAP)
+            .px(layout::PAGE_INSET)
+            .py(layout::GAP)
+            .bg(fill)
+            .child(Icon::new(icon).small().flex_none().text_color(color))
+            .child(
+                div()
+                    .min_w_0()
+                    .text_color(color)
+                    .when(has_aside && !self.is_calm, |title| {
+                        title.font_weight(FontWeight::SEMIBOLD)
+                    })
+                    .child(title),
+            )
+            .children(
+                self.aside
+                    .map(|aside| div().min_w_0().child(format!("· {aside}"))),
+            )
+            .children(self.button)
+            .into_any_element()
+    }
+}
+
+fn without_copy(why: NoOfflineCopy, host: &Host, words: &Words, cx: &App) -> AnyElement {
+    let is_offline = host.status == HostStatus::Troubled(HostTrouble::Offline);
+    let (title, help) = match why {
+        NoOfflineCopy::NotRead if is_offline => {
+            (Text::OfflineWithoutCopy, Text::OpenOnceToReadOffline)
+        }
+        NoOfflineCopy::NotRead => (Text::ChatWithoutCopy, Text::OpenOnceToReadOffline),
+        NoOfflineCopy::TurnedOff if is_offline => (Text::HostNowOffline, Text::OfflineContentIsOff),
+        NoOfflineCopy::TurnedOff => (Text::ChatWithoutCopy, Text::OfflineContentIsOff),
+    };
+    let settings = (why == NoOfflineCopy::TurnedOff).then(|| {
+        Button::new("open-settings")
+            .plain(cx)
+            .label(words.get(Text::GoToSettings))
+            .on_click(|_, _, cx| app::open_general_settings(cx))
+    });
+    let retry = is_offline.then(|| try_again("retry-chat-host", host, words, cx));
+    v_flex()
+        .size_full()
         .items_center()
         .justify_center()
-        .w_full()
-        .gap(layout::GAP)
+        .text_center()
+        .gap(layout::GUIDE_GAP)
         .px(layout::PAGE_INSET)
-        .py(layout::GAP)
-        .bg(theme::color(Token::NeedsYouWash, cx))
-}
-
-fn not_reloaded(kept: NotReloaded, viewer: &Viewer, words: &Words, cx: &App) -> AnyElement {
-    let title = words.get(Text::ConversationNotReloaded);
-    let since = kept.read_at.map(|at| {
-        let time = moment_in_a_sentence(at, &ZonedDateTime::now(), words);
-        words.get(Text::ShowingWhatWasRead).replace("{time}", &time)
-    });
-    let told = match &since {
-        Some(since) => format!("{title}. {since}"),
-        None => title.to_owned(),
-    };
-    let color = theme::color(Token::StatusNeedsYou, cx);
-    let again = Action::InView(viewer.clone(), ViewAct::ReloadConversation);
-    stripe(told.into(), cx)
-        .child(
-            Icon::new(IconName::TriangleAlert)
-                .small()
-                .flex_none()
-                .text_color(color),
-        )
+        .child(heading(words.get(title), layout::TITLE_TEXT))
         .child(
             div()
-                .text_color(color)
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(title),
+                .max_w(layout::GUIDE_WIDTH)
+                .child(note(words.get(help), cx)),
         )
-        .children(since.map(|since| div().min_w_0().child(format!("· {since}"))))
-        .child(
-            Button::new("reload-conversation")
-                .plain(cx)
-                .small()
-                .flex_none()
-                .label(words.get(Text::TryAgain))
-                .accessibility_label(words.get(Text::TryConversationAgain))
-                .on_click(move |_, _, cx| app::apply_later(again.clone(), cx)),
-        )
+        .child(h_flex().gap(layout::GAP).children(settings).children(retry))
         .into_any_element()
+}
+
+fn earlier_not_kept(words: &Words, cx: &App) -> Div {
+    let line = || div().flex_1().h(px(1.)).bg(cx.theme().border);
+    h_flex()
+        .w_full()
+        .justify_center()
+        .px(layout::PAGE_INSET)
+        .child(
+            h_flex()
+                .w_full()
+                .max_w(layout::CONVERSATION_WIDTH)
+                .pt(layout::MESSAGE_GAP)
+                .gap(layout::WIDE_GAP)
+                .child(line())
+                .child(small_note(words.get(Text::EarlierNotKept), cx))
+                .child(line()),
+        )
 }
 
 fn loading_earlier(words: &Words, cx: &App) -> impl IntoElement + use<> {
@@ -945,12 +1121,13 @@ fn host_command(
                 }))
                 .children(stop),
         )
-        .children(
-            ran.output
-                .as_ref()
-                .filter(|output| !output.text.is_empty() || output.truncated)
-                .map(|output| result_card(output, id, words, cx)),
-        )
+        .children(ran.output.as_ref().and_then(|output| {
+            if output.is_left_out {
+                return Some(details_left_out(words, cx).into_any_element());
+            }
+            let has_any = !output.text.is_empty() || output.truncated;
+            has_any.then(|| result_card(output, id, words, cx))
+        }))
         .into_any_element()
 }
 
@@ -1002,11 +1179,22 @@ fn step_card(step: &ToolStep, id: &SharedString, words: &Words, cx: &App) -> Any
         .when(!step.input().is_empty(), |card| {
             card.child(wrapped_source(part(id, "input"), step.input(), cx))
         })
+        .when(step.is_left_out(), |card| {
+            card.child(details_left_out(words, cx))
+        })
         .children(
             step.result()
+                .filter(|_| !step.is_left_out())
                 .map(|result| result_card(result, id, words, cx)),
         )
         .into_any_element()
+}
+
+fn details_left_out(words: &Words, cx: &App) -> Div {
+    div()
+        .text_size(layout::SMALL_TEXT)
+        .text_color(cx.theme().muted_foreground)
+        .child(words.get(Text::DetailsLeftOut))
 }
 
 fn result_card(result: &StepResult, id: &SharedString, words: &Words, cx: &App) -> AnyElement {

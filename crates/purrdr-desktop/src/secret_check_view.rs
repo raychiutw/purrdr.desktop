@@ -153,7 +153,10 @@ fn told(
 
 fn row(place: usize, finding: &SecretFinding, words: &Words, cx: &App) -> impl IntoElement + use<> {
     let kind = name(finding.kind, words);
-    let line = words.get(Text::OnLine);
+    let line = words.get(match finding.is_quoted {
+        true => Text::OnQuotedLine,
+        false => Text::OnLine,
+    });
     let line = line.replace("{line}", &finding.line.to_string());
     let muted = cx.theme().muted_foreground;
     let label = format!("{kind}, {line}");

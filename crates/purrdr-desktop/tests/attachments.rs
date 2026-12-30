@@ -250,8 +250,8 @@ fn an_offline_host_makes_attachments_wait(cx: &mut TestAppContext) {
     wait_for(&mut screen, "notes.txt, 1 KB");
     screen.computer.host.goes_offline();
     screen.settle();
-    let told = "The host is offline. Messages with attachments can't be sent until it's back.";
-    assert!(screen.shows(main, told));
+    assert!(screen.has(main, "cannot-queue"));
+    assert!(screen.shows(main, "Messages with Attachments Can't Wait in Line"));
     assert_eq!(screen.find(main, "send").disabled(), Some(true));
 }
 

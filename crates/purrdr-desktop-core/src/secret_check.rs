@@ -24,12 +24,19 @@ pub enum SecretKind {
 pub struct SecretFinding {
     pub kind: SecretKind,
     pub line: usize,
+    pub is_quoted: bool,
+}
+
+#[derive(PartialEq, Eq)]
+pub(crate) struct ToCheck {
+    pub text: String,
+    pub is_quoted: bool,
 }
 
 pub(crate) struct Held {
     pub viewer: Viewer,
     pub action: Action,
-    pub texts: Vec<String>,
+    pub texts: Vec<ToCheck>,
     pub files: Vec<AttachmentId>,
     pub findings: Vec<SecretFinding>,
 }
@@ -40,13 +47,23 @@ impl fmt::Debug for Held {
     }
 }
 
-pub(crate) fn secrets_in(text: &str) -> Vec<SecretFinding> {
-    let lines = text.split('\n').zip(1..);
+impl From<String> for ToCheck {
+    fn from(text: String) -> Self {
+        Self {
+            text,
+            is_quoted: false,
+        }
+    }
+}
+
+pub(crate) fn secrets_in(to_check: &ToCheck) -> Vec<SecretFinding> {
+    let lines = to_check.text.split('\n').zip(1..);
     let found = lines.flat_map(|(text, line)| {
         let rules = RULES.iter().filter(move |rule| rule.is_in(text));
         rules.map(move |rule| SecretFinding {
             kind: rule.kind,
             line,
+            is_quoted: to_check.is_quoted,
         })
     });
     found.collect()

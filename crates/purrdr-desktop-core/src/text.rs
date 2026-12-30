@@ -1155,6 +1155,10 @@ texts! {
         en: "Only part of the result is shown",
         zh_hant: "只顯示部分結果",
     }
+    DetailsLeftOut {
+        en: "Details aren’t available offline. They load when you reconnect.",
+        zh_hant: "詳細內容離線時看不到，連上後再載入。",
+    }
     LostConnection {
         en: "Connection lost. Reconnecting…",
         zh_hant: "連線中斷，正在重新連線",
@@ -2963,6 +2967,250 @@ texts! {
         en: "Showing what was read {time}",
         zh_hant: "顯示{time} 的內容",
     }
+    OfflineCopy {
+        en: "Offline Copy",
+        zh_hant: "離線內容",
+    }
+    OfflineCopyReadAt {
+        en: "Read {time}",
+        zh_hant: "{time} 的對話",
+    }
+    ShowingOfflineCopy {
+        en: "Showing the offline copy from {time}",
+        zh_hant: "顯示{time} 的離線內容",
+    }
+    ShowingOfflineCopyFirst {
+        en: "Showing the offline copy from {time}",
+        zh_hant: "先顯示{time} 的離線內容",
+    }
+    ConversationUpToDate {
+        en: "Up to Date",
+        zh_hant: "已更新成最新內容",
+    }
+    EarlierNotKept {
+        en: "Earlier messages aren't on this computer",
+        zh_hant: "更早的內容沒有存在這台電腦",
+    }
+    OfflineWithoutCopy {
+        en: "The Host Is Offline and This Chat Has No Offline Copy",
+        zh_hant: "主機離線，這個聊天也沒有離線內容",
+    }
+    ChatWithoutCopy {
+        en: "This Chat Has No Offline Copy",
+        zh_hant: "這個聊天沒有離線內容",
+    }
+    OpenOnceToReadOffline {
+        en: "Open it once when connected to read it offline later.",
+        zh_hant: "連上後打開一次，之後離線時就能看。",
+    }
+    HostNowOffline {
+        en: "The Host Is Offline",
+        zh_hant: "主機離線",
+    }
+    OfflineContentIsOff {
+        en: "Offline content is off, so chats you've read don't show. You can turn it on in General settings.",
+        zh_hant: "離線內容已關閉，所以看不到讀過的對話。可以在設定的「一般」打開。",
+    }
+    GoToSettings {
+        en: "Open Settings",
+        zh_hant: "打開設定",
+    }
+    OfflineContent {
+        en: "Offline Content",
+        zh_hant: "離線內容",
+    }
+    KeepOfflineContent {
+        en: "Keep Offline Content",
+        zh_hant: "保留離線內容",
+    }
+    WhatOfflineContentDoes {
+        en: "Chats you've read stay on this computer, so you can read them when a host is offline or after you reopen Purrdr.",
+        zh_hant: "讀過的對話存在這台電腦，主機離線或重開 Purrdr 時也看得到。",
+    }
+    SpaceUsed {
+        en: "Used",
+        zh_hant: "已使用",
+    }
+    OfflineSpaceUsed {
+        en: "{used} of {most} · {chats}",
+        zh_hant: "{used}，共 {most} · {chats}",
+    }
+    OneChat {
+        en: "1 chat",
+        zh_hant: "1 個聊天",
+    }
+    SomeChats {
+        en: "{count} chats",
+        zh_hant: "{count} 個聊天",
+    }
+    NothingKeptYet {
+        en: "Nothing yet",
+        zh_hant: "還沒有內容",
+    }
+    ClearEllipsis {
+        en: "Clear…",
+        zh_hant: "清除…",
+    }
+    ClearOfflineContentButton {
+        en: "Clear Offline Content…",
+        zh_hant: "清除離線內容…",
+    }
+    WhatOfflineContentHolds {
+        en: "Only the text of chats is kept. Images, attachments, terminal screens, approval requests, and sign-in details aren't. It isn't separately encrypted; only your user account on this computer can read it. Up to 200 chats are kept, and the ones you haven't opened longest go first.",
+        zh_hant: "只存對話文字，不存圖片、附件、終端機畫面、等你核准的內容與登入資料。內容沒有另外加密，只有這台電腦上你的使用者帳號能讀取。最多 200 個聊天，最久沒看的先刪除。",
+    }
+    AskToClearOffline {
+        en: "Clear Offline Content?",
+        zh_hant: "要清除離線內容嗎？",
+    }
+    WhatClearingOfflineDoes {
+        en: "The offline copies of {chats} are deleted from this computer. Chats on your hosts aren't affected, and you can read them again once connected.",
+        zh_hant: "{chats}的離線內容會從這台電腦刪除。主機上的對話不受影響，連上後可以再讀。",
+    }
+    AskToTurnOffOffline {
+        en: "Turn Off Offline Content?",
+        zh_hant: "要關閉離線內容嗎？",
+    }
+    WhatTurningOffOfflineDoes {
+        en: "Offline copies on this computer are deleted right away. You won't be able to read chats offline, and messages waiting to send are kept in memory only, so they're lost when you quit Purrdr.",
+        zh_hant: "這台電腦上的離線內容會立刻刪除。之後離線時看不到讀過的對話；排隊的訊息只放在記憶體，結束 Purrdr 就會消失。",
+    }
+    TurnOffAndDelete {
+        en: "Turn Off and Delete",
+        zh_hant: "關閉並刪除",
+    }
+    ClearingOffline {
+        en: "Clearing offline content…",
+        zh_hant: "正在清除離線內容…",
+    }
+    OfflineCleared {
+        en: "Offline content cleared. {size} freed.",
+        zh_hant: "離線內容已清除，釋出 {size}。",
+    }
+    OfflineNotCleared {
+        en: "Offline Copies of {chats} Weren't Deleted",
+        zh_hant: "有 {chats}的離線內容沒有刪除",
+    }
+    OfflineFilesInUse {
+        en: "Another program may be using the files. Try again.",
+        zh_hant: "檔案可能正在被其他程式使用。請再試一次。",
+    }
+    NoSpaceForOffline {
+        en: "Not Enough Disk Space for New Offline Content",
+        zh_hant: "磁碟空間不足，沒有存新的離線內容",
+    }
+    ResumesWithSpace {
+        en: "This resumes by itself after you free up space.",
+        zh_hant: "釋出空間後會自動恢復。",
+    }
+    ClosedUnexpectedly {
+        en: "Purrdr Closed Unexpectedly",
+        zh_hant: "上次 Purrdr 意外關閉",
+    }
+    CanSaveLog {
+        en: "You can save the diagnostic log.",
+        zh_hant: "可以把診斷記錄存成檔案。",
+    }
+    SaveLogEllipsis {
+        en: "Save Log…",
+        zh_hant: "儲存記錄…",
+    }
+    ExportLogEllipsis {
+        en: "Export Diagnostic Log…",
+        zh_hant: "匯出診斷記錄…",
+    }
+    ExportLogTitle {
+        en: "Export Diagnostic Log",
+        zh_hant: "匯出診斷記錄",
+    }
+    LogStaysHere {
+        en: "The log is saved as a file on this computer. Purrdr never uploads it.",
+        zh_hant: "記錄會存成這台電腦上的一個檔案。Purrdr 不會上傳。",
+    }
+    Included {
+        en: "Included",
+        zh_hant: "包含",
+    }
+    NotIncluded {
+        en: "Not Included",
+        zh_hant: "不包含",
+    }
+    LogHasVersions {
+        en: "Purrdr and system versions",
+        zh_hant: "Purrdr 與系統版本",
+    }
+    LogHasUnexpectedCloses {
+        en: "When and where it closed",
+        zh_hant: "意外關閉的時間與位置",
+    }
+    LogHasConnections {
+        en: "Connection types and error codes",
+        zh_hant: "連線方式與錯誤代碼",
+    }
+    LogHasHostCount {
+        en: "Number of hosts",
+        zh_hant: "主機數量",
+    }
+    LogLacksChats {
+        en: "Chats and terminal content",
+        zh_hant: "對話與終端機內容",
+    }
+    LogLacksHosts {
+        en: "Host names and addresses",
+        zh_hant: "主機名稱與位址",
+    }
+    LogLacksLinks {
+        en: "Links",
+        zh_hant: "連結",
+    }
+    LogLacksKeys {
+        en: "Accounts, keys, and tokens",
+        zh_hant: "帳號、金鑰與權杖",
+    }
+    SaveEllipsis {
+        en: "Save…",
+        zh_hant: "儲存…",
+    }
+    SaveAsEllipsis {
+        en: "Save As…",
+        zh_hant: "另存新檔…",
+    }
+    LogSaved {
+        en: "The diagnostic log was saved.",
+        zh_hant: "診斷記錄已儲存。",
+    }
+    ShowInFinder {
+        en: "Show in Finder",
+        zh_hant: "在 Finder 中顯示",
+    }
+    ShowInExplorer {
+        en: "Show in File Explorer",
+        zh_hant: "在檔案總管中顯示",
+    }
+    ShowInFiles {
+        en: "Show in Files",
+        zh_hant: "在檔案管理員中顯示",
+    }
+    LogNotSaved {
+        en: "The Diagnostic Log Wasn't Saved",
+        zh_hant: "沒有儲存診斷記錄",
+    }
+    CannotWriteLogThere {
+        en: "You can't write to that folder. Choose another place and try again.",
+        zh_hant: "那個資料夾不能寫入。請選別的位置再試一次。",
+    }
+    ChooseLogPlace {
+        en: "Choose a Place…",
+        zh_hant: "選擇位置…",
+    }
+    NoLogYet {
+        en: "There's No Diagnostic Log Yet",
+        zh_hant: "目前沒有診斷記錄",
+    }
+    LogFillsInLater {
+        en: "It fills in as you use Purrdr.",
+        zh_hant: "使用一陣子之後才會有內容。",
+    }
     ChatsNotReloaded {
         en: "Couldn't update {name} chats",
         zh_hant: "無法更新 {name} 的聊天",
@@ -3979,10 +4227,6 @@ texts! {
         en: "Stop",
         zh_hant: "停止",
     }
-    Edit {
-        en: "Edit",
-        zh_hant: "編輯",
-    }
     Hide {
         en: "Hide",
         zh_hant: "收起",
@@ -4002,6 +4246,86 @@ texts! {
     MayHaveArrived {
         en: "This may or may not have arrived. Check the conversation, then decide.",
         zh_hant: "不確定有沒有送到。先看一下對話再決定。",
+    }
+    QueuedForReconnect {
+        en: "Queued · Sends when reconnected",
+        zh_hant: "排隊中 · 連上後送出",
+    }
+    QueuedNext {
+        en: "Queued · Next",
+        zh_hant: "排隊中 · 接著送出",
+    }
+    QueuedInMemory {
+        en: "Queued · Lost when you quit Purrdr",
+        zh_hant: "排隊中 · 結束 Purrdr 就會消失",
+    }
+    PutBackInMessageBox {
+        en: "Put Back in Message Box",
+        zh_hant: "放回輸入框",
+    }
+    DeleteMessage {
+        en: "Delete",
+        zh_hant: "刪除",
+    }
+    WaitedTooLong {
+        en: "This message waited more than 10 minutes, so it wasn't sent.",
+        zh_hant: "這則訊息等了超過 10 分鐘，所以沒有送出。",
+    }
+    ConversationChanged {
+        en: "The conversation changed, so this message wasn't sent.",
+        zh_hant: "對話已經變了，所以這則訊息沒有送出。",
+    }
+    AgentAsksYou {
+        en: "The agent is waiting for your answer, so this message wasn't sent.",
+        zh_hant: "Agent 正在等你回答，所以這則訊息沒有送出。",
+    }
+    AppDidNotAccept {
+        en: "The app for this chat didn't accept the message, so nothing was sent.",
+        zh_hant: "這段聊天的 App 沒有接受訊息，所以沒有送出。",
+    }
+    AttachmentsCannotQueue {
+        en: "Messages with Attachments Can't Wait in Line",
+        zh_hant: "有附件的訊息不能排隊",
+    }
+    SendWhenConnected {
+        en: "Send it when you're connected, or remove the attachment. Your message stays here.",
+        zh_hant: "連上後再送，或移除附件。內容會留著。",
+    }
+    LineIsFull {
+        en: "30 Messages Are Already Waiting for This Host",
+        zh_hant: "這台主機已經有 30 則訊息在排隊",
+    }
+    CancelOneToQueue {
+        en: "Cancel one, or wait until you're connected. Your text stays in the message box.",
+        zh_hant: "取消一則，或等連上後再送。內容會留在輸入框。",
+    }
+    OneUnsentMessage {
+        en: "1 Message Hasn't Been Sent",
+        zh_hant: "有 1 則訊息還沒送出",
+    }
+    SomeUnsentMessages {
+        en: "{count} Messages Haven't Been Sent",
+        zh_hant: "有 {count} 則訊息還沒送出",
+    }
+    UnsentAreLost {
+        en: "Offline content is off, so these messages are lost if you quit now.",
+        zh_hant: "離線內容已關閉，所以現在結束，這些訊息就會消失。",
+    }
+    UnsentCannotBeSaved {
+        en: "Purrdr couldn't save these messages to this computer, so they're lost if you quit now.",
+        zh_hant: "這些訊息無法存到這台電腦，所以現在結束就會消失。",
+    }
+    OneUnsentIsKept {
+        en: "Your unsent message is kept.",
+        zh_hant: "還沒送出的 1 則訊息會留著。",
+    }
+    SomeUnsentAreKept {
+        en: "Your {count} unsent messages are kept.",
+        zh_hant: "還沒送出的 {count} 則訊息會留著。",
+    }
+    QueuedOnlyInMemory {
+        en: "Messages waiting to send are kept in memory only and are lost when you quit Purrdr.",
+        zh_hant: "排隊的訊息只放在記憶體，結束 Purrdr 就會消失。",
     }
     EarlierNotSent {
         en: "Not sent, because the message before it didn't go through.",
@@ -4051,9 +4375,9 @@ texts! {
         en: "You can send messages once herdr is running on the host.",
         zh_hant: "主機上的 herdr 執行後，就能傳訊息。",
     }
-    ReconnectToSend {
-        en: "You can send again after it reconnects. Your draft stays here.",
-        zh_hant: "重新連線後就能送出，草稿會保留。",
+    OfflineMessagesWait {
+        en: "Messages you send offline wait in line and go out when you reconnect. You can't attach files or change the model offline.",
+        zh_hant: "離線時送出的訊息會先排隊，連上後再送。離線時不能附加檔案或更改模型。",
     }
     Stopping {
         en: "Stopping…",
@@ -5051,10 +5375,6 @@ texts! {
         en: "{count} more",
         zh_hant: "另外 {count} 個",
     }
-    AttachmentsWait {
-        en: "The host is offline. Messages with attachments can't be sent until it's back.",
-        zh_hant: "主機離線。有附件的訊息要等連上後才能送出。",
-    }
     UpdateToAttach {
         en: "Update the Host Service to Attach Files",
         zh_hant: "更新主機服務後，才能附加檔案",
@@ -5110,6 +5430,38 @@ texts! {
     OnLine {
         en: "Line {line}",
         zh_hant: "第 {line} 行",
+    }
+    OnQuotedLine {
+        en: "Quote, line {line}",
+        zh_hant: "引用第 {line} 行",
+    }
+    FillIn {
+        en: "Fill In",
+        zh_hant: "填入",
+    }
+    Suggestion {
+        en: "Suggestion: {name}, Fill In",
+        zh_hant: "建議：{name}，填入",
+    }
+    ReplyTo {
+        en: "Reply to {name}",
+        zh_hant: "回覆 {name}",
+    }
+    ReplyToSelectedText {
+        en: "Reply to Selected Text",
+        zh_hant: "回覆選取的文字",
+    }
+    ReplyToWholeMessage {
+        en: "Reply to Whole Message",
+        zh_hant: "回覆整則訊息",
+    }
+    CopyWholeMessage {
+        en: "Copy Whole Message",
+        zh_hant: "拷貝整則訊息",
+    }
+    RemoveQuote {
+        en: "Remove Quote",
+        zh_hant: "移除引用",
     }
     PrivateKeyFound {
         en: "Private key",

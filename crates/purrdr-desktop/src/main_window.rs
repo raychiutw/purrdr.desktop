@@ -23,10 +23,11 @@ use crate::commands::{
 };
 use crate::controls::{tool_button, tool_group};
 use crate::conversation_view::ConversationView;
+use crate::diagnostic_view::offer;
 use crate::layout_view::LayoutView;
 use crate::new_chat_view::{NewChatView, ask_before_leaving};
 use crate::new_device_view::NewDeviceView;
-use crate::new_version::{new_version, tell_failure, tell_up_to_date};
+use crate::new_version::{tell_failure, tell_up_to_date};
 use crate::parts::{
     Words, chat_place, labelled, over_the_top, reloading, takes_long, title_bar, title_bar_button,
 };
@@ -447,7 +448,7 @@ impl Render for MainWindow {
 }
 
 fn below_the_offer(content: AnyElement, state: &State, words: &Words, cx: &App) -> AnyElement {
-    let Some(offer) = new_version(state, words, cx) else {
+    let Some(offer) = offer(state, words, cx) else {
         return content;
     };
     let content = div()

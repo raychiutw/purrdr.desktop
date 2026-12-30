@@ -29,9 +29,10 @@ use crate::notifier::{Clicks, Notifier, Permission, Permissions, Sounds, Withdra
 use crate::parts::{Words, window_options};
 use crate::settings_window::SettingsWindow;
 use crate::system::{self, System, habits};
+use crate::system_panels::Question;
 use crate::terminal_view::TerminalView;
 use crate::tray::{self, Tray, TrayChoice, TrayEvent, TrayEvents, TrayLook, TrayPresence};
-use crate::{closing, dock, layout, placement, system_message, theme};
+use crate::{closing, diagnostic_view, dock, layout, placement, system_message, theme};
 
 const LETTING_GO: Duration = Duration::from_millis(150);
 const WITHDRAWING: Duration = Duration::from_secs(5);
@@ -62,6 +63,8 @@ struct Shell {
     main: Option<AnyWindowHandle>,
     opens_main: bool,
     then_opens_settings: bool,
+    then_exports_log: bool,
+    then_asks_to_quit: bool,
     looked_at: Option<Columns>,
     view: Option<WeakEntity<MainWindow>>,
     settings: Option<AnyWindowHandle>,
@@ -116,6 +119,8 @@ pub fn start_as(
         main: None,
         opens_main: false,
         then_opens_settings: false,
+        then_exports_log: false,
+        then_asks_to_quit: false,
         looked_at: None,
         view: None,
         settings: None,
@@ -309,6 +314,41 @@ fn choose_in_tray(choice: TrayChoice, cx: &mut App) {
 }
 
 pub fn quit(cx: &mut App) {
+    let state = cx.global::<Shell>().desktop.read(cx).state();
+    if state.unsent.are_lost_by_quitting() {
+        cx.defer(ask_to_quit);
+    } else {
+        quit_now(cx);
+    }
+}
+
+fn ask_to_quit(cx: &mut App) {
+    reopen(cx);
+    let Some(main) = cx.global::<Shell>().main else {
+        cx.global_mut::<Shell>().then_asks_to_quit = true;
+        return;
+    };
+    let state = cx.global::<Shell>().desktop.read(cx).state();
+    let words = Words(state.language);
+    let title = match state.unsent.count {
+        1 => words.get(Text::OneUnsentMessage).to_owned(),
+        count => words.counted(Text::SomeUnsentMessages, count),
+    };
+    let told = match state.offline_content.is_on {
+        true => words.get(Text::UnsentCannotBeSaved),
+        false => words.get(Text::UnsentAreLost),
+    };
+    let yes = words.get(Text::Quit);
+    let question = Question::new(title, told, yes)
+        .or(words.get(Text::Cancel))
+        .destructive();
+    main.update(cx, |_, window, cx| {
+        question.ask(window, cx, |_, cx| quit_now(cx));
+    })
+    .ok();
+}
+
+pub fn quit_now(cx: &mut App) {
     leave_tray(cx);
     cx.quit();
 }
@@ -638,6 +678,7 @@ fn listen(cx: &mut App) {
         cx.global::<Shell>().notifier.withdraw_all(withdrawn);
         keep_places(cx);
         let desktop = cx.global::<Shell>().desktop.clone();
+        desktop.read(cx).ends();
         let state = desktop.read(cx).state();
         let in_terminal = |viewer: &Viewer| {
             let view = state.view(viewer);
@@ -1190,10 +1231,18 @@ fn open_main_window(cx: &mut App) {
             shell.main = Some(window.into());
             shell.opens_main = false;
             let opens_settings = std::mem::take(&mut shell.then_opens_settings);
+            let exports_log = std::mem::take(&mut shell.then_exports_log);
+            let asks_to_quit = std::mem::take(&mut shell.then_asks_to_quit);
             show_menus(cx);
             bring_chats_back(cx);
             if opens_settings {
                 open_settings(cx);
+            }
+            if exports_log {
+                export_diagnostic_log(cx);
+            }
+            if asks_to_quit {
+                ask_to_quit(cx);
             }
         }),
         Err(error) => {
@@ -1203,7 +1252,7 @@ fn open_main_window(cx: &mut App) {
                 desktop.read(cx).state().language
             });
             system_message::show(Text::CannotOpenWindow, language);
-            cx.update(quit);
+            cx.update(quit_now);
         }
     })
     .detach();
@@ -1293,6 +1342,25 @@ pub fn add_host(cx: &mut App) {
 pub fn check_for_updates(cx: &mut App) {
     apply(Action::CheckForNewVersion, cx);
     reopen(cx);
+}
+
+pub fn export_diagnostic_log(cx: &mut App) {
+    cx.defer(|cx| {
+        reopen(cx);
+        let Some(main) = cx.global::<Shell>().main else {
+            cx.global_mut::<Shell>().then_exports_log = true;
+            return;
+        };
+        main.update(cx, |_, window, cx| diagnostic_view::open(window, cx))
+            .ok();
+    });
+}
+
+pub fn open_general_settings(cx: &mut App) {
+    cx.defer(|cx| {
+        apply(Action::ShowSettingsPage(SettingsPage::General), cx);
+        open_settings(cx);
+    });
 }
 
 pub fn open_settings(cx: &mut App) {

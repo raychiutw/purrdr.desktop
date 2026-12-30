@@ -24,6 +24,7 @@ actions!(
         CloseTab,
         CloseWindow,
         CloseWorkspace,
+        ExportLog,
         FullScreen,
         HideOthers,
         HidePurrdr,
@@ -958,6 +959,13 @@ pub static COMMANDS: &[Command] = &[
         place: Place::new(TopMenu::Help, 0).in_window_help(0, 1),
         can_use: |_| true,
         does: run::<ReportProblem>(|cx| cx.open_url(PROBLEMS)),
+    },
+    Command {
+        name: |_| Text::ExportLogEllipsis,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Help, 0).in_window_help(0, 2),
+        can_use: |_| true,
+        does: run::<ExportLog>(app::export_diagnostic_log),
     },
 ];
 

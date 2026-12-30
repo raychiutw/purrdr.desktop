@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::SystemTime;
 
@@ -10,6 +10,7 @@ use tokio::sync::{Mutex as Turn, OwnedMutexGuard, mpsc};
 use tokio::task::spawn_blocking;
 use tokio::time::Instant;
 
+use crate::Viewer;
 use crate::absences::ToCount;
 use crate::adding::{Attempt, Progress};
 use crate::attachments::Read;
@@ -23,6 +24,7 @@ use crate::host_setup::SetupStopped;
 use crate::hosts::HostId;
 use crate::new_devices::NewDeviceWait;
 use crate::new_version::{Build, CheckFailure, NewVersion, ToCheck};
+use crate::offline::Shelved;
 use crate::requests::RequestNews;
 use crate::runner::Done;
 use crate::secrets::{Asking, SecretStore, SecretStoreFailed, SystemSecretStore};
@@ -153,6 +155,10 @@ pub(crate) enum Event {
     Terminal(u64, TerminalNews),
     Request(RequestNews),
     AbsenceCounted(ToCount),
+    Offline(Shelved),
+    KeepsOfflineNow,
+    LogExported(PathBuf, bool),
+    CaughtUpWasTold(Viewer, u64),
     MessageIsLate(u64),
     NewChatWaited(u64),
     SettingsWaited(u64),

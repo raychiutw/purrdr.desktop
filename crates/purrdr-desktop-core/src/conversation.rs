@@ -10,6 +10,8 @@ use crate::away::{TimeAway, last_words};
 use crate::cause::{Cause, Refusal};
 use crate::hosts::Reload;
 use crate::message::{Asked, Item, Prepared, StepResult};
+use crate::offline::NoOfflineCopy;
+use crate::offline_files::{About, Copy, Session};
 use crate::{HostCommand, NotReloaded, Reloading, Row, RowContent, RowId, Steps, ToolStep};
 
 pub(crate) const MOST_PAGES_LOOKED_IN: usize = 20;
@@ -39,6 +41,7 @@ pub struct Conversation {
     pub is_behind: bool,
     pub not_reloaded: Option<NotReloaded>,
     pub place: Option<Place>,
+    pub(crate) suggestion: Option<Arc<str>>,
     has_older: bool,
     id: Option<ConversationId>,
     messages: Arc<Vec<Arc<Prepared>>>,
@@ -47,6 +50,12 @@ pub struct Conversation {
     time_away: Option<TimeAway>,
     reload: Option<Reload>,
     read_at: Option<Timestamp>,
+    pub no_offline_copy: Option<NoOfflineCopy>,
+    is_offline: bool,
+    copied_from: Option<Option<Session>>,
+    has_copied: bool,
+    asked_for_latest: bool,
+    caught_up: Option<u64>,
 }
 
 pub(crate) enum Change {
@@ -195,7 +204,93 @@ impl Conversation {
     }
 
     pub fn can_load_older(&self) -> bool {
-        self.has_older && !self.loading_older
+        self.has_older && !self.loading_older && !self.is_offline
+    }
+
+    pub fn is_offline(&self) -> bool {
+        self.is_offline
+    }
+
+    pub fn lacks_earlier(&self) -> bool {
+        self.is_offline && self.has_older && !self.rows.is_empty()
+    }
+
+    pub fn read_at(&self) -> Option<Timestamp> {
+        self.read_at
+    }
+
+    pub fn has_caught_up(&self) -> bool {
+        self.caught_up.is_some()
+    }
+
+    pub(crate) fn has_nothing_from(&self, is_listed: bool) -> bool {
+        match self.phase {
+            ConversationPhase::Open => false,
+            ConversationPhase::NothingYet => !is_listed,
+            _ => true,
+        }
+    }
+
+    pub(crate) fn goes_offline(&mut self) {
+        self.is_offline |= self.phase == ConversationPhase::Open && !self.rows.is_empty();
+        self.asked_for_latest = false;
+        self.loading_older &= !self.is_offline;
+        self.caught_up = None;
+    }
+
+    pub(crate) fn was_closed(&mut self) {
+        self.is_offline = false;
+    }
+
+    pub(crate) fn asks_for_latest(&mut self) -> bool {
+        let asks = self.is_offline && self.id.is_some() && !self.asked_for_latest;
+        self.asked_for_latest |= asks;
+        asks
+    }
+
+    pub(crate) fn show_copy(&mut self, copy: &Copy) {
+        self.phase = ConversationPhase::Open;
+        self.messages = Arc::new(copy.messages.clone());
+        self.has_older = copy.about.has_older;
+        self.loading_older = false;
+        self.read_at = copy.about.read_at;
+        self.copied_from = Some(copy.about.session);
+        self.has_copied = true;
+        self.no_offline_copy = None;
+        self.is_offline = true;
+        self.lay_out();
+        let place = self.place.take();
+        self.place = place.filter(|place| self.position(&place.row).is_some());
+    }
+
+    pub(crate) fn is_copy(&self) -> bool {
+        self.copied_from.is_some()
+    }
+
+    pub(crate) fn continues_as(&mut self, id: &ConversationId) -> bool {
+        let is_same = self.copied_from == Some(Some(Session::of(id)));
+        if is_same {
+            self.id = Some(id.clone());
+            self.copied_from = None;
+        }
+        is_same
+    }
+
+    pub(crate) fn told_caught_up(&mut self, ticket: u64) {
+        self.caught_up.take_if(|told| *told == ticket);
+    }
+
+    pub(crate) fn catches_up(&mut self, ticket: u64) {
+        self.caught_up = Some(ticket);
+    }
+
+    pub(crate) fn to_keep(&self, mut about: About) -> Option<(About, Arc<Vec<Arc<Prepared>>>)> {
+        let is_from_host = self.phase == ConversationPhase::Open && self.copied_from.is_none();
+        (is_from_host && !self.messages.is_empty()).then(|| {
+            about.read_at = self.read_at;
+            about.has_older = self.has_older;
+            (about, self.messages.clone())
+        })
     }
 
     pub(crate) fn wants_older(&mut self) -> bool {
@@ -263,6 +358,9 @@ impl Conversation {
 
     pub(crate) fn change(&mut self, change: Change) -> bool {
         self.is_behind = false;
+        self.is_offline = false;
+        self.copied_from = None;
+        self.no_offline_copy = None;
         self.not_reloaded = None;
         if matches!(change, Change::Replaced(..)) {
             self.reload = None;
@@ -270,6 +368,9 @@ impl Conversation {
         self.pages += 1;
         let asks = !matches!(change, Change::Newer(_));
         let messages = Arc::make_mut(&mut self.messages);
+        if matches!(change, Change::Replaced(..)) && std::mem::take(&mut self.has_copied) {
+            messages.clear();
+        }
         let known: HashMap<_, _> = messages
             .iter()
             .map(|message| &message.id)
@@ -457,7 +558,7 @@ impl<'a> Layout<'a> {
         match step {
             Some(step) => step.result = Some(result.clone()),
             None => self.group.push(ToolStep {
-                asked: Arc::new(Asked::unknown(result.id.clone())),
+                asked: Arc::new(Asked::of(result)),
                 result: Some(result.clone()),
             }),
         }

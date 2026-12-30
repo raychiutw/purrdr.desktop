@@ -34,6 +34,7 @@ fn main() {
     let opened_again = only_one.as_mut().and_then(OnlyOne::take_opened_again);
     let settings_file = folder.map(|folder| folder.join("settings.json"));
     let desktop = Desktop::open(settings_file, system_languages, services);
+    desktop.note_panics();
     let app = application().with_assets(Assets);
     app.on_reopen(reopen);
     app.run(move |cx| {

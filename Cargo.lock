@@ -6257,6 +6257,7 @@ dependencies = [
  "purrdr-relay-wire",
  "regex",
  "reqwest",
+ "rustix",
  "secret-service",
  "security-framework",
  "semver",
@@ -6271,6 +6272,7 @@ dependencies = [
  "unicode-width",
  "uuid",
  "windows-native-keyring-store",
+ "windows-registry 0.6.1",
  "zbus-secret-service-keyring-store",
 ]
 
