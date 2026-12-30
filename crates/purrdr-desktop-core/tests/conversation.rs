@@ -53,6 +53,9 @@ fn shown(running: &Running) -> Vec<String> {
             RowContent::OutsidePicture(picture) => {
                 format!("outside: {} {}", picture.told, picture.link)
             }
+            RowContent::UndrawablePicture(picture) => {
+                format!("undrawable: {} ({})", picture.path, picture.told)
+            }
             RowContent::Files(paths) => format!("files: {}", paths.join(", ")),
             RowContent::Steps(steps) => {
                 let steps = steps
@@ -463,15 +466,20 @@ fn a_picture_that_cannot_be_drawn_is_a_file() {
             .part(file("readImage", "/tmp/one.png"))
             .part(file("readImage", "/tmp/two.HEIC"))
             .part(file("readImage", "/tmp/three.png")),
-        FakeMessage::agent("a2", "![Cat](/tmp/four.heif)"),
+        FakeMessage::agent(
+            "a2",
+            "![Cat](/tmp/four.heif)\n\n![](/tmp/five.svg)\n\n![](/tmp/six)",
+        ),
     ]);
     assert_eq!(
         shown(&running),
         [
             "pictures: /tmp/one.png",
-            "files: /tmp/two.HEIC",
+            "undrawable: /tmp/two.HEIC ()",
             "pictures: /tmp/three.png",
-            "files: /tmp/four.heif"
+            "undrawable: /tmp/four.heif (Cat)",
+            "undrawable: /tmp/five.svg ()",
+            "pictures: /tmp/six"
         ]
     );
 }
@@ -506,7 +514,7 @@ fn pictures_i_sent_are_shown_and_only_the_rest_are_counted() {
     };
     let pictures: Vec<_> = said.pictures.iter().map(|it| it.path.as_str()).collect();
     assert_eq!(pictures, ["/tmp/a.png", "/tmp/b.jpg"]);
-    assert_eq!(said.other_pictures, ["/tmp/c.heic"]);
+    assert_eq!(said.undrawable_pictures, ["/tmp/c.heic"]);
     assert_eq!(said.files, ["/tmp/d.pdf"]);
     assert_eq!(said.images, 1);
     assert_eq!(said.text, "Look");

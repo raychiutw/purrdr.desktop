@@ -174,6 +174,18 @@ fn a_picture_that_cannot_be_drawn_opens_in_its_app(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_picture_that_cannot_be_drawn_keeps_its_words(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.files().has("/work/a.heic", "a picture");
+    let messages = vec![FakeMessage::agent("a1", "![Cat](/work/a.heic)")];
+    let mut screen = talking(computer, messages, cx);
+    assert!(shows(
+        &mut screen,
+        "a.heic, Cat · Image · 9 bytes · This format can't be previewed here"
+    ));
+}
+
+#[gpui_kit::test]
 fn pictures_i_sent_without_words_open_large_and_have_nothing_to_copy(cx: &mut TestAppContext) {
     let computer = Computer::new();
     computer.host.files().has("/tmp/a.png", drawn(400, 200));

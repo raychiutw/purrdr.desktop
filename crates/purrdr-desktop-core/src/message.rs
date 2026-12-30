@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::background::about_delegation;
 use crate::clean::{clean, one_line};
-use crate::file_kind::{FileKind, is_shown_as_a_card};
+use crate::file_kind::{FileKind, is_shown_as_a_card, may_be_drawn};
 use crate::highlight::colors as colors_of;
 use crate::markdown::pieces;
 use crate::path_mentions::is_on_a_drive;
@@ -65,6 +65,7 @@ pub enum RowContent {
     Table(String),
     Pictures(Vec<HostPicture>),
     OutsidePicture(OutsidePicture),
+    UndrawablePicture(HostPicture),
     Files(Vec<String>),
 
     #[serde(skip)]
@@ -97,11 +98,12 @@ pub struct OutsidePicture {
 }
 
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct UserSaid {
     pub text: String,
     pub images: u64,
     pub pictures: Vec<HostPicture>,
-    pub other_pictures: Vec<String>,
+    pub undrawable_pictures: Vec<String>,
     pub files: Vec<String>,
 }
 
@@ -504,7 +506,9 @@ impl UserSaid {
                 FileKind::Picture if is_on_host(&path) => {
                     self.pictures.push(HostPicture::new(path, ""));
                 }
-                FileKind::OtherPicture if is_on_host(&path) => self.other_pictures.push(path),
+                FileKind::UndrawablePicture if is_on_host(&path) => {
+                    self.undrawable_pictures.push(path)
+                }
                 _ => self.files.push(path),
             }
         }
@@ -539,8 +543,8 @@ impl Items {
 
     fn pictures(&mut self, more: Vec<HostPicture>) {
         for picture in more {
-            if FileKind::of(&picture.path) == FileKind::OtherPicture {
-                self.row(RowContent::Files(vec![picture.path]));
+            if !may_be_drawn(&picture.path) {
+                self.row(RowContent::UndrawablePicture(picture));
             } else if let Some(Item::Row(row)) = self.items.last_mut()
                 && let Some(row) = Arc::get_mut(row)
                 && let RowContent::Pictures(pictures) = &mut row.content

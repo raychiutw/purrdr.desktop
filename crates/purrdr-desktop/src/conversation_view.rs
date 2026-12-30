@@ -486,7 +486,7 @@ impl ConversationView {
                 let has_words = said.images > 0 || !said.files.is_empty() || !said.text.is_empty();
                 let bubble = has_words.then(|| mine(said, &id, &words, size, &marks, cx));
                 let pictures = self.pictures(&said.pictures, &row.id, true, cx);
-                let others = self.files(&said.other_pictures, &id, &words, cx);
+                let others = self.files(&said.undrawable_pictures, &id, &words, cx);
                 v_flex()
                     .min_w_0()
                     .max_w(layout::SAID_WIDTH)
@@ -521,6 +521,17 @@ impl ConversationView {
                 .pictures(pictures, &row.id, false, cx)
                 .map_or_else(|| div().into_any_element(), IntoElement::into_any_element),
             RowContent::OutsidePicture(picture) => outside_picture(&id, picture, &words, cx),
+            RowContent::UndrawablePicture(picture) => {
+                let card = self.chat.as_ref().map(|chat| {
+                    let file = HostPath::new(chat.host(), picture.path.clone());
+                    let known = self.desktop.read(cx).state().file(&file).cloned();
+                    file_card(&id, &file, &picture.told, known.as_ref(), &words, cx)
+                });
+                div()
+                    .w(layout::SAID_WIDTH)
+                    .children(card)
+                    .into_any_element()
+            }
             RowContent::Files(files) => self
                 .files(files, &id, &words, cx)
                 .map_or_else(|| div().into_any_element(), IntoElement::into_any_element),
@@ -716,7 +727,7 @@ impl ConversationView {
             agent_picture(&id, &picture, &file, &look, &on, words, cx)
         } else {
             let known = self.desktop.read(cx).state().file(&file).cloned();
-            file_card(&id, &file, known.as_ref(), words, cx)
+            file_card(&id, &file, "", known.as_ref(), words, cx)
         };
         v_flex()
             .flex_1()
@@ -741,7 +752,7 @@ impl ConversationView {
             let id = SharedString::from(format!("{id}-file-{place}"));
             let file = HostPath::new(host, path.clone());
             let known = self.desktop.read(cx).state().file(&file).cloned();
-            cards.push(file_card(&id, &file, known.as_ref(), words, cx));
+            cards.push(file_card(&id, &file, "", known.as_ref(), words, cx));
         }
         (!cards.is_empty()).then(|| {
             v_flex()
