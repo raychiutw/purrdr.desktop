@@ -21,23 +21,27 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, DismissEvent, Div, ElementId, Entity, FocusHandle, FollowMode,
     FontWeight, HighlightStyle, ListAlignment, ListOffset, ListState, Overflow, Pixels, Role,
-    SharedString, StyleRefinement, Subscription, Window, combine_highlights, div, list, px,
+    SharedString, StyleRefinement, Subscription, Window, combine_highlights, div, img, list, px,
     transparent_black,
 };
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
-    Away, ChatKey, ChatView, Code, Conversation, ConversationPhase, ConversationSearch, Desktop,
-    FileKind, FileTrouble, Hit, HitPlace, Host, HostCommand, HostPath, HostPicture, HostStatus,
-    HostTrouble, NoOfflineCopy, Outgoing, PageAct, Place, Row, RowContent, RowId, State,
-    StepResult, Steps, Stopping, Text, TextSize, Token, ToolStep, Typed, UserSaid, ViewAct, Viewer,
-    WorkState, images, opens_outside, path_in_link, told_moment, without_path_links,
+    Action, Away, ChatKey, ChatView, Code, Conversation, ConversationPhase, ConversationSearch,
+    Desktop, Drawable, FileKind, FileTrouble, Formula, Hit, HitPlace, Host, HostCommand, HostPath,
+    HostPicture, HostStatus, HostTrouble, NoOfflineCopy, Outgoing, PageAct, Place, Row, RowContent,
+    RowId, State, StepResult, Steps, Stopping, Text, TextSize, Token, ToolStep, Typed, UserSaid,
+    ViewAct, Viewer, WorkState, formulas_in, images, opens_outside, path_in_link, told_moment,
+    without_formula_marks, without_path_links,
 };
 
 use crate::attachments_view::takes_drops;
 use crate::composer::Composer;
 use crate::controls::{ButtonLook as _, edged};
+use crate::diagram_card::{diagram_card, failed_formula};
+use crate::drawings::{DrawLook, Drawings, HasDrawings, Sharpness};
 use crate::file_card::file_card;
 use crate::find_bar::{self, HitMark, find_bar, marks, nothing_found};
+use crate::formulas::Formulas;
 use crate::host_status::{Told, moment_in_a_sentence, told};
 use crate::keys::{CloseFinding, FindBefore};
 use crate::menu::has_context_menu;
@@ -49,7 +53,7 @@ use crate::parts::{
     small_note, try_again,
 };
 use crate::picture_card::{OnPicture, PictureAct, agent_picture, my_picture, outside_picture};
-use crate::picture_viewer::PictureViewer;
+use crate::picture_viewer::{PictureViewer, Shown};
 use crate::pictures::{HasPictures, Look, Pictures};
 use crate::quote_view::{ReplyButton, Replying};
 use crate::request_view::RequestView;
@@ -60,6 +64,8 @@ const PARSED_AT_ONCE: usize = 4096;
 const NEAR_THE_START: usize = 8;
 const TAB: &str = "    ";
 const DRAWN_PICTURE: (u32, u32) = (660, 340);
+const LARGEST_DRAWING: f32 = 2048.;
+const WIDEST_IN_LINE: f32 = 36.;
 
 struct Kept {
     row: Arc<Row>,
@@ -91,6 +97,8 @@ pub struct ConversationView {
     long: HashMap<RowId, Kept>,
     text_size: TextSize,
     pictures: Pictures,
+    drawings: Drawings,
+    sharpness: Sharpness,
     viewer_of_pictures: Option<(Entity<PictureViewer>, [Subscription; 1])>,
     told_files: HashMap<RowId, HostPath>,
     hit: (Option<Hit>, usize),
@@ -195,6 +203,11 @@ impl ConversationView {
             long: HashMap::new(),
             text_size,
             pictures: Pictures::up_to(DRAWN_PICTURE.0, DRAWN_PICTURE.1),
+            drawings: Drawings::default(),
+            sharpness: Sharpness {
+                scale: 1.,
+                largest: LARGEST_DRAWING,
+            },
             viewer_of_pictures: None,
             told_files: HashMap::new(),
             hit: (None, 0),
@@ -345,6 +358,7 @@ impl ConversationView {
         }
         if forgets {
             self.pictures.clear(cx);
+            self.drawings.clear(cx);
         }
         if has_sent && is_same_chat {
             self.go_to_latest(cx);
@@ -493,7 +507,8 @@ impl ConversationView {
             }
             RowContent::Prose(text) => {
                 let view = self.prose(&row, text, &id, finding, cx);
-                let label = format!("{agent}: {}", without_path_links(text.trim()));
+                let label = without_path_links(text.trim());
+                let label = format!("{agent}: {}", without_formula_marks(&label));
                 let said = bubble(&id, label, Token::BubbleAgent, Token::OnBubbleAgent, cx)
                     .text_size(sized(layout::BODY_TEXT, size))
                     .child(view.style(prose_style(cx)));
@@ -510,6 +525,14 @@ impl ConversationView {
                     .text_size(sized(layout::BODY_TEXT, size))
                     .child(view.style(table_style(cx)));
                 self.with_told_file(&row.id, &id, table.into_any_element(), &words, cx)
+            }
+            RowContent::Diagram(source) => {
+                let marks = marks(&on_screen(source), finding, &row.id, HitPlace::Text);
+                self.diagram(source, &row.id, &id, &words, &marks, cx)
+            }
+            RowContent::Formula(formula) => {
+                let marks = marks(&formula.written(), finding, &row.id, HitPlace::Text);
+                self.formula(formula, &row.id, &id, &words, &marks, cx)
             }
             RowContent::Pictures(pictures) => self
                 .pictures(pictures, &row.id, false, cx)
@@ -652,10 +675,20 @@ impl ConversationView {
             kept.mark(finding, cx);
             TextView::new(&kept.state)
         };
+        let mut shown = Vec::new();
+        for formula in formulas_in(text) {
+            let what = Drawable::Formula(formula.clone());
+            if let DrawLook::Drawn(drawn) = self.draw(&what, &row.id, cx)
+                && drawn.size.width <= self.text_size_now() * WIDEST_IN_LINE
+            {
+                shown.push((formula, drawn));
+            }
+        }
+        let extensions = MarkdownExtensions::default().raw_html(false);
         let (host, told) = (self.chat.clone(), row.id.clone());
         let this = cx.weak_entity();
         view.selectable(true)
-            .markdown_extensions(MarkdownExtensions::default().raw_html(false))
+            .markdown_extensions(extensions.plugin(Formulas(shown)))
             .link(|link, _| {
                 let opens = opens_outside(&link.url) || path_in_link(&link.url).is_some();
                 opens.then(|| link.clone())
@@ -673,6 +706,107 @@ impl ConversationView {
                     cx.open_url(link);
                 }
             })
+    }
+
+    fn text_size_now(&self) -> Pixels {
+        sized(layout::BODY_TEXT, self.text_size)
+    }
+
+    fn draw(&mut self, what: &Drawable, row: &RowId, cx: &mut Context<Self>) -> DrawLook {
+        let (size, sharpness) = (self.text_size, self.sharpness);
+        self.drawings.look(what, Some(row), size, sharpness, cx)
+    }
+
+    fn diagram(
+        &mut self,
+        source: &str,
+        row: &RowId,
+        id: &SharedString,
+        words: &Words,
+        marks: &[HitMark],
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let diagram = Drawable::Diagram(source.to_owned());
+        let look = self.draw(&diagram, row, cx);
+        let shows_source = matches!(look, DrawLook::Failed(_)) || !marks.is_empty();
+        let source = shows_source.then(|| self.source_of(on_screen(source), id, marks, cx));
+        let this = cx.weak_entity();
+        let enlarged = diagram.clone();
+        let enlarge = Rc::new(move |window: &mut Window, cx: &mut App| {
+            let shown = Shown::Diagram(enlarged.clone());
+            this.update(cx, |this, cx| this.view_large(shown, window, cx))
+                .ok();
+        });
+        diagram_card(id, &diagram, &look, source, enlarge, words, cx)
+    }
+
+    fn formula(
+        &mut self,
+        formula: &Formula,
+        row: &RowId,
+        id: &SharedString,
+        words: &Words,
+        marks: &[HitMark],
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let what = Drawable::Formula(formula.clone());
+        let look = self.draw(&what, row, cx);
+        let source =
+            |marks: &[HitMark], cx: &App| self.source_of(formula.written().into(), id, marks, cx);
+        let shown = match look {
+            DrawLook::Failed(trouble) => {
+                return failed_formula(id, &what, trouble, source(marks, cx), words, cx);
+            }
+            DrawLook::Drawing => source(marks, cx),
+            DrawLook::Drawn(_) if !marks.is_empty() => source(marks, cx),
+            DrawLook::Drawn(drawn) => img(drawn.picture.clone())
+                .flex_none()
+                .w(drawn.size.width)
+                .h(drawn.size.height)
+                .into_any_element(),
+        };
+        let label = format!("{}: {}", words.get(Text::Formula), formula.source);
+        let copied = formula.source.clone();
+        labelled(id.clone(), Role::Group, label.into())
+            .flex()
+            .items_center()
+            .w(layout::SAID_WIDTH)
+            .gap(layout::GAP)
+            .child(
+                div()
+                    .id(part(id, "formula"))
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_x_scroll()
+                    .restrict_scroll_to_axis()
+                    .child(
+                        h_flex()
+                            .min_w_full()
+                            .flex_none()
+                            .justify_center()
+                            .child(shown),
+                    ),
+            )
+            .child(CopyButton::new(
+                part(id, "copy-source"),
+                Text::CopySource,
+                CopyLook::OnHover,
+                words,
+                move |_| Some(copied.clone()),
+            ))
+            .into_any_element()
+    }
+
+    fn source_of(
+        &self,
+        source: SharedString,
+        id: &SharedString,
+        marks: &[HitMark],
+        cx: &App,
+    ) -> AnyElement {
+        let text = SelectableText::new(part(id, "text"), source).in_paint_order();
+        let text = marked(text, Vec::new(), marks, false, cx);
+        source_text(id, text, self.text_size, cx)
     }
 
     fn tell_about(&mut self, row: &RowId, file: HostPath, cx: &mut Context<Self>) {
@@ -768,9 +902,18 @@ impl ConversationView {
         let Some((at, chat)) = at.zip(self.chat.clone()) else {
             return;
         };
-        let (desktop, host) = (self.desktop.clone(), chat.host().clone());
+        let shown = Shown::Pictures {
+            host: chat.host().clone(),
+            all: beside,
+            at,
+        };
+        self.view_large(shown, window, cx);
+    }
+
+    fn view_large(&mut self, shown: Shown, window: &mut Window, cx: &mut Context<Self>) {
+        let desktop = self.desktop.clone();
         let before = window.focused(cx);
-        let viewer = cx.new(|cx| PictureViewer::new(desktop, host, beside, at, window, cx));
+        let viewer = cx.new(|cx| PictureViewer::new(desktop, shown, window, cx));
         let closed = cx.subscribe_in(
             &viewer,
             window,
@@ -954,6 +1097,20 @@ impl HasPictures for ConversationView {
     }
 }
 
+impl HasDrawings for ConversationView {
+    fn drawings(&mut self) -> &mut Drawings {
+        &mut self.drawings
+    }
+
+    fn has_drawn(&mut self, rows: &[RowId]) {
+        for (place, row) in self.rows.iter().enumerate() {
+            if rows.contains(&row.id) {
+                self.list.remeasure_items(place..place + 1);
+            }
+        }
+    }
+}
+
 impl Kept {
     fn mark(&mut self, finding: Option<&ConversationSearch>, cx: &mut App) {
         let text = self.state.read(cx).rendered_text();
@@ -984,7 +1141,8 @@ impl Kept {
 }
 
 impl Render for ConversationView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sharpness.scale = window.scale_factor();
         self.remember_place(cx);
         let state = self.desktop.read(cx).state().clone();
         let words = Words(state.language);

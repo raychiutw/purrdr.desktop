@@ -126,6 +126,10 @@ impl ConversationSearch {
             match &row.content {
                 RowContent::User(said) => look(&row.id, HitPlace::Text, &said.text),
                 RowContent::Code(code) => look(&row.id, HitPlace::Text, &code.shown),
+                RowContent::Diagram(source) => look(&row.id, HitPlace::Text, source),
+                RowContent::Formula(formula) => {
+                    look(&row.id, HitPlace::Text, &formula.source);
+                }
                 RowContent::OutsidePicture(picture) => {
                     look(&row.id, HitPlace::Text, &picture.told);
                 }

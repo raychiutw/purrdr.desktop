@@ -5,6 +5,7 @@ use jiff::Timestamp;
 use purrdr_relay_client::{self as relay, Message, OutputId, Part, Role};
 use serde::{Deserialize, Serialize};
 
+use crate::Formula;
 use crate::background::about_delegation;
 use crate::clean::{clean, one_line};
 use crate::file_kind::{FileKind, is_shown_as_a_card};
@@ -62,6 +63,8 @@ pub enum RowContent {
     User(UserSaid),
     Prose(String),
     Code(Code),
+    Diagram(String),
+    Formula(Formula),
     Table(String),
     Pictures(Vec<HostPicture>),
     OutsidePicture(OutsidePicture),

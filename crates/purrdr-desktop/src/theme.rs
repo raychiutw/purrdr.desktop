@@ -18,6 +18,10 @@ pub fn needs(cx: &App) -> DisplayNeeds {
     cx.global::<CurrentPalette>().1
 }
 
+pub fn palette(cx: &App) -> Palette {
+    cx.global::<CurrentPalette>().0
+}
+
 pub fn color_in(mode: PaletteMode, token: Token) -> Hsla {
     hsla(Palette::new(mode), token)
 }

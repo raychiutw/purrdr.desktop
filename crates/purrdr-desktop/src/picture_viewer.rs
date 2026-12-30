@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName as MoreIcons;
@@ -8,37 +9,56 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, Context, DismissEvent, Entity, EventEmitter, FocusHandle, FontWeight, Hsla, MouseButton,
-    MouseDownEvent, MouseMoveEvent, Pixels, Point, RenderImage, Role, ScrollHandle, SharedString,
-    Size, Window, anchored, black, deferred, div, img, point, px, size, white,
+    AnyElement, App, Context, DismissEvent, Entity, EventEmitter, FocusHandle, FontWeight, Hsla,
+    MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, RenderImage, Rgba, Role,
+    ScrollHandle, ScrollWheelEvent, SharedString, Size, Window, anchored, black, deferred, div,
+    img, point, px, size, white,
 };
-use purrdr_desktop_core::{Desktop, FileStage, FileTrouble, HostId, HostPath, HostPicture, Text};
+use purrdr_desktop_core::{
+    Desktop, Drawable, FileStage, FileTrouble, HostId, HostPath, HostPicture, RowId, Text, Token,
+};
 
+use crate::drawings::{DrawLook, Drawings, Drawn, HasDrawings, Sharpness};
 use crate::file_card::save_as;
 use crate::keys::{
     CloseViewer, FitPicture, NextPicture, PictureDown, PictureUp, PreviousPicture, ZoomPictureIn,
     ZoomPictureOut,
 };
-use crate::layout;
 use crate::parts::{Words, labelled};
 use crate::picture_card::{told, told_trouble};
 use crate::pictures::{HasPictures, Look, Pictures};
 use crate::system::habits;
+use crate::{layout, theme};
 
 pub const CONTEXT: &str = "PictureViewer";
 const LARGEST: u32 = 4096;
+const LARGEST_FIT: f32 = 2.;
+const WHEEL_STEP: f32 = 240.;
+const DIAGRAM: Sharpness = Sharpness {
+    scale: 8.,
+    largest: LARGEST as f32,
+};
 const ZOOMS: [f32; 9] = [0.5, 0.75, 1., 1.25, 1.75, 2.5, 4., 6., 8.];
 
 pub struct PictureViewer {
     desktop: Entity<Desktop>,
-    host: HostId,
-    shown: Vec<HostPicture>,
-    at: usize,
+    shown: Shown,
     zoom: f32,
     pictures: Pictures,
+    drawings: Drawings,
+    not_saved: bool,
     scroll: ScrollHandle,
     held: Option<Point<Pixels>>,
     focus: FocusHandle,
+}
+
+pub enum Shown {
+    Pictures {
+        host: HostId,
+        all: Vec<HostPicture>,
+        at: usize,
+    },
+    Diagram(Drawable),
 }
 
 impl EventEmitter<DismissEvent> for PictureViewer {}
@@ -49,45 +69,100 @@ impl HasPictures for PictureViewer {
     }
 }
 
+impl HasDrawings for PictureViewer {
+    fn drawings(&mut self) -> &mut Drawings {
+        &mut self.drawings
+    }
+
+    fn has_drawn(&mut self, _: &[RowId]) {}
+}
+
 impl PictureViewer {
     pub fn new(
         desktop: Entity<Desktop>,
-        host: HostId,
-        shown: Vec<HostPicture>,
-        at: usize,
+        shown: Shown,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         cx.observe(&desktop, |_, _, cx| cx.notify()).detach();
-        cx.on_release(|this, cx| this.pictures.clear(cx)).detach();
+        cx.on_release(|this, cx| {
+            this.pictures.clear(cx);
+            this.drawings.clear(cx);
+        })
+        .detach();
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         Self {
             desktop,
-            host,
             shown,
-            at,
             zoom: 1.,
             pictures: Pictures::up_to(LARGEST, LARGEST),
+            drawings: Drawings::default(),
+            not_saved: false,
             scroll: ScrollHandle::new(),
             held: None,
             focus,
         }
     }
 
-    fn file(&self) -> HostPath {
-        HostPath::new(&self.host, self.shown[self.at].path.clone())
-    }
-
     fn turn(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let Shown::Pictures { all, at, .. } = &mut self.shown else {
+            return;
+        };
         let next = match forward {
-            true => (self.at + 1 < self.shown.len()).then_some(self.at + 1),
-            false => self.at.checked_sub(1),
+            true => (*at + 1 < all.len()).then_some(*at + 1),
+            false => at.checked_sub(1),
         };
         if let Some(next) = next {
-            self.at = next;
+            *at = next;
             self.fit(cx);
         }
+    }
+
+    fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let state = self.desktop.read(cx).state();
+        let (words, size) = (Words(state.language), state.text_size);
+        match &self.shown {
+            Shown::Pictures { host, all, at } => {
+                save_as(&HostPath::new(host, all[*at].path.clone()), window, cx);
+            }
+            Shown::Diagram(diagram) => {
+                let diagram = diagram.clone();
+                if let DrawLook::Drawn(drawn) =
+                    self.drawings.look(&diagram, None, size, DIAGRAM, cx)
+                {
+                    self.save_drawn(drawn, words.get(Text::Diagram), window, cx);
+                }
+            }
+        }
+    }
+
+    fn save_drawn(
+        &mut self,
+        drawn: Arc<Drawn>,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let folder = dirs::download_dir().or_else(dirs::home_dir);
+        let folder = folder.unwrap_or_else(|| PathBuf::from("/"));
+        let picked = cx.prompt_for_new_path(&folder, Some(&format!("{name}.png")));
+        let paper = Rgba::from(theme::color(Token::SurfaceRaised, cx));
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(place))) = picked.await else {
+                return;
+            };
+            let saved = cx
+                .background_executor()
+                .spawn(async move { drawn.save(paper, &place) })
+                .await;
+            this.update(cx, |this, cx| {
+                this.not_saved = !saved;
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn fit(&mut self, cx: &mut Context<Self>) {
@@ -101,11 +176,13 @@ impl PictureViewer {
             true => ZOOMS.into_iter().find(|zoom| *zoom > self.zoom),
             false => ZOOMS.into_iter().rfind(|zoom| *zoom < self.zoom),
         };
-        let Some(next) = next else {
-            return;
-        };
         let view = self.scroll.bounds().size;
-        let middle = point(view.width / 2., view.height / 2.);
+        if let Some(next) = next {
+            self.zoom_to(next, point(view.width / 2., view.height / 2.), cx);
+        }
+    }
+
+    fn zoom_to(&mut self, next: f32, middle: Point<Pixels>, cx: &mut Context<Self>) {
         let share = next / self.zoom;
         let offset = self.scroll.offset();
         self.scroll.set_offset(point(
@@ -114,6 +191,15 @@ impl PictureViewer {
         ));
         self.zoom = next;
         cx.notify();
+    }
+
+    fn wheel(&mut self, event: &ScrollWheelEvent, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        let moved = event.delta.pixel_delta(layout::BODY_TEXT * 2.).y.as_f32();
+        let next = self.zoom * (moved / WHEEL_STEP).exp();
+        let next = next.clamp(ZOOMS[0], ZOOMS[ZOOMS.len() - 1]);
+        let middle = event.position - self.scroll.bounds().origin;
+        self.zoom_to(next, middle, cx);
     }
 
     fn move_by(&self, by: Point<Pixels>, cx: &mut Context<Self>) {
@@ -126,15 +212,7 @@ impl PictureViewer {
         cx.notify();
     }
 
-    fn picture(&self, picture: &Arc<RenderImage>, room: Size<Pixels>) -> impl IntoElement + use<> {
-        let real = picture.size(0);
-        let real = size(
-            px(i32::from(real.width) as f32),
-            px(i32::from(real.height) as f32),
-        );
-        let fits = (room.width / real.width)
-            .min(room.height / real.height)
-            .min(1.);
+    fn picture(&self, picture: Arc<RenderImage>, real: Size<Pixels>, fits: f32) -> AnyElement {
         let share = fits * self.zoom;
         div()
             .min_w_full()
@@ -144,11 +222,83 @@ impl PictureViewer {
             .items_center()
             .justify_center()
             .child(
-                img(picture.clone())
+                img(picture)
                     .flex_none()
                     .w(real.width * share)
                     .h(real.height * share),
             )
+            .into_any_element()
+    }
+
+    fn view(&mut self, room: Size<Pixels>, words: &Words, cx: &mut Context<Self>) -> View {
+        let state = self.desktop.read(cx).state();
+        match &self.shown {
+            Shown::Pictures { host, all, at } => {
+                let file = HostPath::new(host, all[*at].path.clone());
+                let known = state.file(&file).cloned();
+                let look = self.pictures.look(&file, known.as_ref(), cx);
+                let stage = known.as_ref().map(|known| &known.stage);
+                let name = told(&all[*at], &file);
+                let place = (all.len() > 1).then(|| {
+                    let place = words.get(Text::PlaceAmong);
+                    let place = place.replace("{number}", &(at + 1).to_string());
+                    place.replace("{count}", &all.len().to_string())
+                });
+                View {
+                    label: match &place {
+                        Some(place) => format!("{name}, {place}"),
+                        None => name.clone(),
+                    },
+                    name,
+                    below: place,
+                    told: self.told(&look, stage, words),
+                    waits: matches!(look, Look::Loading(_)),
+                    percent: self.zoom,
+                    drawn: match look {
+                        Look::Drawn(picture) => {
+                            let real = picture.size(0);
+                            let real = size(
+                                px(i32::from(real.width) as f32),
+                                px(i32::from(real.height) as f32),
+                            );
+                            let fits = fitting(real, room).min(1.);
+                            Some(self.picture(picture, real, fits))
+                        }
+                        _ => None,
+                    },
+                }
+            }
+            Shown::Diagram(diagram) => {
+                let look = self
+                    .drawings
+                    .look(diagram, None, state.text_size, DIAGRAM, cx);
+                let inset = layout::DIAGRAM_INSET * 2.;
+                let room = size(room.width - inset, room.height - inset);
+                let name = words.get(Text::Diagram).to_owned();
+                let mut percent = self.zoom;
+                View {
+                    label: format!("{name}: {}", diagram.source()),
+                    name,
+                    below: Some(words.get(Text::DragAndScroll).to_owned()),
+                    waits: matches!(look, DrawLook::Drawing),
+                    told: match &look {
+                        DrawLook::Drawing => Some(Text::DrawingDiagram),
+                        DrawLook::Failed(_) => Some(Text::DiagramNotSupported),
+                        DrawLook::Drawn(_) => self.not_saved.then_some(Text::NotSavedHere),
+                    }
+                    .map(|told| words.get(told).to_owned()),
+                    drawn: match look {
+                        DrawLook::Drawn(drawn) => {
+                            let fits = fitting(drawn.size, room).min(LARGEST_FIT);
+                            percent *= fits;
+                            Some(self.picture(drawn.picture.clone(), drawn.size, fits))
+                        }
+                        _ => None,
+                    },
+                    percent,
+                }
+            }
+        }
     }
 
     fn told(&self, look: &Look, stage: Option<&FileStage>, words: &Words) -> Option<String> {
@@ -169,6 +319,20 @@ impl PictureViewer {
             _ => told_trouble(trouble, words),
         })
     }
+}
+
+struct View {
+    name: String,
+    below: Option<String>,
+    label: String,
+    told: Option<String>,
+    waits: bool,
+    percent: f32,
+    drawn: Option<AnyElement>,
+}
+
+fn fitting(real: Size<Pixels>, room: Size<Pixels>) -> f32 {
+    (room.width / real.width).min(room.height / real.height)
 }
 
 fn quiet() -> Hsla {
@@ -195,29 +359,23 @@ fn round(id: &'static str, icon: impl Into<Icon>, label: &'static str, cx: &App)
 
 impl Render for PictureViewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let file = self.file();
-        let state = self.desktop.read(cx).state();
-        let words = Words(state.language);
-        let known = state.file(&file).cloned();
-        let look = self.pictures.look(&file, known.as_ref(), cx);
-        let told_now = self.told(&look, known.as_ref().map(|known| &known.stage), &words);
+        let words = Words(self.desktop.read(cx).state().language);
         let whole = window.viewport_size();
         let bar = habits(cx).title_bar_height;
         let room = size(
             whole.width - layout::VIEWER_INSET * 2.,
             whole.height - bar - layout::VIEWER_INSET * 2.,
         );
-        let name = SharedString::from(told(&self.shown[self.at], &file));
-        let many = self.shown.len() > 1;
-        let place = words
-            .get(Text::PlaceAmong)
-            .replace("{number}", &(self.at + 1).to_string())
-            .replace("{count}", &self.shown.len().to_string());
-        let label = match many {
-            true => format!("{name}, {place}"),
-            false => name.to_string(),
+        let view = self.view(room, &words, cx);
+        let turning = match &self.shown {
+            Shown::Pictures { all, at, .. } => {
+                (all.len() > 1).then_some((*at == 0, at + 1 == all.len()))
+            }
+            Shown::Diagram(_) => None,
         };
-        let percent = SharedString::from(format!("{:.0}%", self.zoom * 100.));
+        let is_diagram = matches!(self.shown, Shown::Diagram(_));
+        let waits = view.waits;
+        let percent = SharedString::from(format!("{:.0}%", view.percent * 100.));
         let top = h_flex()
             .flex_none()
             .w_full()
@@ -233,16 +391,14 @@ impl Render for PictureViewer {
                         div()
                             .truncate()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(name.clone()),
+                            .child(SharedString::from(view.name)),
                     )
-                    .when(many, |title| {
-                        title.child(
-                            div()
-                                .text_size(layout::SMALL_TEXT)
-                                .text_color(quiet())
-                                .child(SharedString::from(place)),
-                        )
-                    }),
+                    .children(view.below.map(|below| {
+                        div()
+                            .text_size(layout::SMALL_TEXT)
+                            .text_color(quiet())
+                            .child(SharedString::from(below))
+                    })),
             )
             .child(
                 round("zoom-out", IconName::Minus, words.get(Text::ZoomOut), cx)
@@ -265,7 +421,7 @@ impl Render for PictureViewer {
                     words.get(Text::SaveAsEllipsis),
                     cx,
                 )
-                .on_click(cx.listener(|this, _, window, cx| save_as(&this.file(), window, cx))),
+                .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
             )
             .child(
                 round(
@@ -276,24 +432,13 @@ impl Render for PictureViewer {
                 )
                 .on_click(cx.listener(|_, _, _, cx| cx.emit(DismissEvent))),
             );
-        let drawn = match &look {
-            Look::Drawn(picture) => Some(self.picture(picture, room)),
-            _ => None,
-        };
-        let waits = matches!(look, Look::Loading(_));
-        let turns = |forward: bool, cx: &mut Context<Self>| {
-            let (id, icon, label, is_last) = match forward {
-                true => (
-                    "next-picture",
-                    IconName::ChevronRight,
-                    Text::NextPicture,
-                    self.at + 1 == self.shown.len(),
-                ),
+        let turns = |forward: bool, is_last: bool, cx: &mut Context<Self>| {
+            let (id, icon, label) = match forward {
+                true => ("next-picture", IconName::ChevronRight, Text::NextPicture),
                 false => (
                     "previous-picture",
                     IconName::ChevronLeft,
                     Text::PreviousPicture,
-                    self.at == 0,
                 ),
             };
             let button = round(id, icon, words.get(label), cx)
@@ -309,7 +454,7 @@ impl Render for PictureViewer {
                 })
                 .child(button)
         };
-        let sides = many.then(|| [turns(false, cx), turns(true, cx)]);
+        let sides = turning.map(|(first, last)| [turns(false, first, cx), turns(true, last, cx)]);
         let middle = div()
             .relative()
             .flex_1()
@@ -318,8 +463,18 @@ impl Render for PictureViewer {
             .child(
                 div()
                     .id("picture")
-                    .size_full()
-                    .p(layout::VIEWER_INSET)
+                    .map(|place| match is_diagram {
+                        true => place
+                            .absolute()
+                            .inset(layout::VIEWER_INSET)
+                            .p(layout::DIAGRAM_INSET)
+                            .rounded(layout::CONTROL_RADIUS)
+                            .bg(theme::color(Token::SurfaceRaised, cx))
+                            .on_scroll_wheel(cx.listener(|this, event, _, cx| {
+                                this.wheel(event, cx);
+                            })),
+                        false => place.size_full().p(layout::VIEWER_INSET),
+                    })
                     .overflow_scroll()
                     .track_scroll(&self.scroll)
                     .on_mouse_down(
@@ -339,9 +494,9 @@ impl Render for PictureViewer {
                             this.move_by(event.position - last, cx);
                         }
                     }))
-                    .children(drawn),
+                    .children(view.drawn),
             )
-            .children(told_now.map(|told| {
+            .children(view.told.map(|told| {
                 let told = SharedString::from(told);
                 h_flex()
                     .absolute()
@@ -371,7 +526,7 @@ impl Render for PictureViewer {
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .role(Role::Dialog)
-            .aria_label(SharedString::from(label))
+            .aria_label(SharedString::from(view.label))
             .occlude()
             .w(whole.width)
             .h(whole.height)

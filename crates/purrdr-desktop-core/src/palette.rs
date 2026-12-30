@@ -84,7 +84,7 @@ tokens! {
     SyntaxBuiltIn = "syntax-built-in",
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PaletteMode {
     Light,
     Dark,
@@ -131,7 +131,7 @@ pub struct Color {
     pub opacity: f32,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Palette {
     mode: PaletteMode,
 }

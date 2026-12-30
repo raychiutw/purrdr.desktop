@@ -7071,6 +7071,54 @@ texts! {
         en: "Keep Editing",
         zh_hant: "繼續編輯",
     }
+    Diagram {
+        en: "Diagram",
+        zh_hant: "圖表",
+    }
+    Formula {
+        en: "Formula",
+        zh_hant: "數學式",
+    }
+    Enlarge {
+        en: "Enlarge",
+        zh_hant: "放大",
+    }
+    EnlargeDiagram {
+        en: "Enlarge Diagram",
+        zh_hant: "放大圖表",
+    }
+    CopySource {
+        en: "Copy Source",
+        zh_hant: "拷貝原始內容",
+    }
+    DragAndScroll {
+        en: "Drag to move, scroll to zoom",
+        zh_hant: "拖曳移動，捲動縮放",
+    }
+    DrawingDiagram {
+        en: "Drawing the diagram…",
+        zh_hant: "正在畫圖表…",
+    }
+    DiagramHasMistake {
+        en: "The diagram has a mistake, so here is the source.",
+        zh_hant: "圖表內容有誤，所以顯示原文。",
+    }
+    DiagramTooLarge {
+        en: "The diagram is too large to draw.",
+        zh_hant: "圖表太大，無法畫出。",
+    }
+    DiagramTookTooLong {
+        en: "Drawing the diagram took too long.",
+        zh_hant: "畫圖表花太久，已停止。",
+    }
+    DiagramNotSupported {
+        en: "This kind of diagram isn't supported.",
+        zh_hant: "不支援這種圖表。",
+    }
+    FormulaNotTypeset {
+        en: "Couldn't typeset this formula.",
+        zh_hant: "無法排版這個數學式。",
+    }
     LoadingPicture {
         en: "Loading image",
         zh_hant: "正在載入圖片",

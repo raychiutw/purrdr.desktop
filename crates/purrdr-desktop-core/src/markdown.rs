@@ -4,6 +4,7 @@ use markdown::mdast::Node;
 use markdown::{ParseOptions, to_mdast};
 
 use crate::clean::opens_outside;
+use crate::formulas::{formula_in_code, mark_formulas, without_formula_marks};
 use crate::message::HostPicture;
 use crate::path_mentions::{link_to, paths_in, whole_path};
 use crate::{Code, OutsidePicture, RowContent};
@@ -19,7 +20,7 @@ pub(crate) fn pieces(text: &str) -> Vec<RowContent> {
     if text.trim().is_empty() {
         return Vec::new();
     }
-    let Some((text, blocks)) = parsed(text) else {
+    let Some((text, blocks)) = parsed(&mark_formulas(text)) else {
         return vec![code(None, text)];
     };
     let definitions: Vec<_> = blocks
@@ -35,7 +36,13 @@ pub(crate) fn pieces(text: &str) -> Vec<RowContent> {
     for block in &blocks {
         match block {
             Node::Definition(_) => {}
-            Node::Code(block) => prose.stands_alone(code(block.lang.as_deref(), &block.value)),
+            Node::Code(block) if is_diagram(block.lang.as_deref()) => {
+                prose.stands_alone(RowContent::Diagram(block.value.clone()));
+            }
+            Node::Code(block) => {
+                let source = without_formula_marks(&block.value);
+                prose.stands_alone(code(block.lang.as_deref(), &source));
+            }
             Node::Table(_) => {
                 let table = text[place(block)].to_owned();
                 prose.stands_alone(RowContent::Table(table));
@@ -44,6 +51,21 @@ pub(crate) fn pieces(text: &str) -> Vec<RowContent> {
                 for picture in pictures {
                     prose.stands_alone(picture);
                 }
+            }
+            Node::Paragraph(paragraph) => {
+                let mut from = whole_line(&text, place(block)).start;
+                for node in &paragraph.children {
+                    let Node::InlineCode(code) = node else {
+                        continue;
+                    };
+                    let formula = formula_in_code(&code.value);
+                    if let Some(formula) = formula.filter(|formula| formula.stands_alone) {
+                        prose.add_words(&text[from..place(node).start]);
+                        prose.stands_alone(RowContent::Formula(formula));
+                        from = place(node).end;
+                    }
+                }
+                prose.add_words(&text[from..place(block).end]);
             }
             _ => prose.add(&text[whole_line(&text, place(block))]),
         }
@@ -69,6 +91,12 @@ impl Prose {
         self.text.push_str(block);
     }
 
+    fn add_words(&mut self, words: &str) {
+        if !words.trim().is_empty() {
+            self.add(words.trim());
+        }
+    }
+
     fn stands_alone(&mut self, piece: RowContent) {
         self.finish();
         self.pieces.push(piece);
@@ -85,6 +113,10 @@ impl Prose {
         }
         self.pieces.push(RowContent::Prose(text));
     }
+}
+
+fn is_diagram(language: Option<&str>) -> bool {
+    language.is_some_and(|language| language.trim().eq_ignore_ascii_case("mermaid"))
 }
 
 fn code(language: Option<&str>, text: &str) -> RowContent {
@@ -241,7 +273,10 @@ pub(crate) fn words(text: &str) -> String {
 fn read_out(node: &Node, words: &mut String) {
     match node {
         Node::Text(text) => words.push_str(&text.value),
-        Node::InlineCode(code) => words.push_str(&code.value),
+        Node::InlineCode(code) => match formula_in_code(&code.value) {
+            Some(formula) => words.push_str(&formula.written()),
+            None => words.push_str(&code.value),
+        },
         Node::Code(code) => words.push_str(&code.value),
         Node::Html(html) => words.push_str(&html.value),
         Node::Break(_) => words.push('\n'),

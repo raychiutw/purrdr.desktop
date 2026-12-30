@@ -42,6 +42,8 @@ fn shown(running: &Running) -> Vec<String> {
             RowContent::User(said) => format!("me: {}", said.text),
             RowContent::Prose(text) => format!("agent: {text}"),
             RowContent::Code(code) => format!("code: {}", code.text),
+            RowContent::Diagram(source) => format!("diagram: {source}"),
+            RowContent::Formula(formula) => format!("formula: {}", formula.source),
             RowContent::Table(source) => format!("table: {source}"),
             RowContent::Pictures(pictures) => {
                 let pictures = pictures.iter().map(|picture| match picture.told.as_str() {
@@ -354,23 +356,9 @@ fn code_and_tables_stand_on_their_own_between_the_words() {
 }
 
 #[test]
-fn drawings_it_cannot_draw_are_shown_as_they_were_written() {
-    let running = talking([FakeMessage::agent(
-        "a1",
-        "```mermaid\ngraph TD;\n  A-->B;\n```\n\n$$\nx^2\n$$\n\n<b>bold</b> <script>alert(1)</script>",
-    )]);
-    assert_eq!(
-        shown(&running),
-        [
-            "code: graph TD;\n  A-->B;",
-            "agent: $$\nx^2\n$$\n\n<b>bold</b> <script>alert(1)</script>"
-        ]
-    );
-    let RowContent::Code(code) = &running.state().conversation().rows[0].content else {
-        panic!("程式碼")
-    };
-    assert_eq!(code.language.as_deref(), Some("mermaid"));
-    assert!(code.colors.is_empty());
+fn html_is_shown_as_it_was_written() {
+    let text = "<b>bold</b> <script>alert(1)</script>";
+    assert_eq!(said(text), [format!("agent: {text}")]);
 }
 
 #[test]

@@ -1,0 +1,235 @@
+mod support;
+
+use purrdr_desktop_core::{
+    Action, DrawTrouble, Drawable, Drawing, Formula, Palette, PaletteMode, RowContent, Typed,
+    ViewAct, Viewer, formulas_in, without_formula_marks,
+};
+use purrdr_desktop_testing::{FakeChat, FakeMessage};
+use support::Running;
+
+fn talking(text: &str) -> Running {
+    let mut running = Running::with_a_host();
+    let host = &running.computer.host;
+    host.writes("t1", [FakeMessage::agent("a1", text)]);
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    running.settle();
+    running.apply(Action::OpenChat(running.key("Refund retries")));
+    running
+}
+
+fn shown(text: &str) -> Vec<String> {
+    let running = talking(text);
+    let rows = &running.state().conversation().rows;
+    let shown = rows.iter().map(|row| match &row.content {
+        RowContent::Prose(text) => format!("agent: {}", without_formula_marks(text)),
+        RowContent::Table(text) => format!("table: {}", without_formula_marks(text)),
+        RowContent::Code(code) => format!("code: {}", code.text),
+        RowContent::Diagram(source) => format!("diagram: {source}"),
+        RowContent::Formula(formula) => format!("formula: {}", formula.source),
+        _ => "other".to_owned(),
+    });
+    shown.collect()
+}
+
+fn formulas(text: &str) -> Vec<String> {
+    let running = talking(text);
+    let rows = &running.state().conversation().rows;
+    let formulas = rows.iter().flat_map(|row| match &row.content {
+        RowContent::Prose(text) | RowContent::Table(text) => formulas_in(text),
+        RowContent::Formula(formula) => vec![formula.clone()],
+        _ => Vec::new(),
+    });
+    let told = formulas.map(|formula| match formula.stands_alone {
+        true => format!("[{}]", formula.source),
+        false => formula.source,
+    });
+    told.collect()
+}
+
+#[test]
+fn formulas_are_found_like_on_the_phone() {
+    let found: [(&str, &[&str]); 12] = [
+        ("能量 $E=mc^2$ 守恆", &["E=mc^2"]),
+        (
+            "前文\n$$\n\\int_0^1 x\\,dx\n$$\n後文",
+            &["[\\int_0^1 x\\,dx]"],
+        ),
+        ("設 \\(x+1\\) 為正", &["x+1"]),
+        ("\\[\\frac{a}{b}\\]", &["[\\frac{a}{b}]"]),
+        ("花了 $5,其中 $x^2$ 是變數,另外 $10。", &["x^2"]),
+        ("\\$x$ 與 $y$", &["y"]),
+        ("``a ` $x$ b`` 與 $y$", &["y"]),
+        ("```sh\necho $A and $B$\n```\n$z$", &["z"]),
+        ("$a$ 與 \\(b\\) 與 $$c$$", &["a", "b", "[c]"]),
+        ("數學😀 $x$ 完", &["x"]),
+        ("$$a \\text{ costs \\$5}$$", &["[a \\text{ costs \\$5}]"]),
+        ("設 $a_b * c_d$ 為 **看 $x^2$**", &["a_b * c_d", "x^2"]),
+    ];
+    for (text, wanted) in found {
+        assert_eq!(formulas(text), wanted, "{text}");
+    }
+}
+
+#[test]
+fn money_and_unfinished_formulas_stay_words() {
+    for text in [
+        "這個要 $5,另一個要 $10。",
+        "$5 and $10",
+        "price $5-$10 total",
+        "只有一個 $ 符號",
+        "a $ x $ b",
+        "a $x $ b",
+        "a $ x$ b",
+        "$a$1",
+        "$a\nb$",
+        "$$ 沒有結尾",
+        "\\(x+1 沒有結尾",
+        "\\[x 沒有結尾",
+        "$$$$",
+        "\\(  \\)",
+        "用 `$HOME` 與 `$PATH` 當變數",
+        "```\n$x$\n$y$",
+        "~~~\n$x$\n~~~",
+    ] {
+        assert!(formulas(text).is_empty(), "{text}");
+    }
+}
+
+#[test]
+fn a_formula_on_its_own_stands_between_the_words() {
+    assert_eq!(
+        shown("First\n$$a$$\nthen \\[b\\] and $c$.\n\n1. In a list: $$d$$"),
+        [
+            "agent: First",
+            "formula: a",
+            "agent: then",
+            "formula: b",
+            "agent: and $c$.\n\n1. In a list: $$d$$",
+        ]
+    );
+}
+
+#[test]
+fn formulas_in_code_are_code() {
+    assert_eq!(
+        shown("Words\n\n    price = $x$\n\nMore"),
+        ["agent: Words", "code: price = $x$", "agent: More"]
+    );
+}
+
+#[test]
+fn a_formula_with_a_bar_does_not_break_a_table() {
+    let table = "| A | B |\n|---|---|\n| $|x|$ | 2 |";
+    assert_eq!(shown(table), [format!("table: {table}")]);
+    assert_eq!(formulas(table), ["|x|"]);
+}
+
+#[test]
+fn a_mermaid_block_is_a_diagram() {
+    assert_eq!(
+        shown("Look:\n\n``` Mermaid\ngraph TD;\n  A-->B;\n```\n\n```mermaid-js\nx\n```"),
+        ["agent: Look:", "diagram: graph TD;\n  A-->B;", "code: x",]
+    );
+}
+
+#[test]
+fn formulas_and_diagrams_can_be_found() {
+    let mut running = talking("So $x^2$ is x.\n\n$$x$$\n\n```mermaid\ngraph TD; x-->y\n```");
+    let act = |act| Action::InView(Viewer::Main, act);
+    running.apply(act(ViewAct::Find));
+    running.apply(act(ViewAct::FindText(Typed::new("x"))));
+    let finding = running.state().conversation().finding().expect("搜尋");
+    assert_eq!(finding.count(), 4);
+}
+
+const FLOW: &str =
+    "flowchart LR\n  A[讀取資料] --> B{有逗號?}\n  B -->|有| C[加引號]\n  B -->|沒有| D[直接寫入]";
+
+fn drawn(what: Drawable, mode: PaletteMode, text_size: f32) -> Result<Drawing, DrawTrouble> {
+    what.draw(Palette::new(mode), text_size, Some)
+}
+
+fn diagram(source: &str) -> Result<Drawing, DrawTrouble> {
+    drawn(
+        Drawable::Diagram(source.to_owned()),
+        PaletteMode::Light,
+        13.,
+    )
+}
+
+fn formula(source: &str) -> Result<Drawing, DrawTrouble> {
+    let formula = Formula {
+        source: source.to_owned(),
+        stands_alone: true,
+    };
+    drawn(Drawable::Formula(formula), PaletteMode::Light, 13.)
+}
+
+#[test]
+fn a_diagram_is_drawn_in_the_colors_of_the_appearance() {
+    let light = diagram(FLOW).expect("圖表");
+    assert!(light.svg.contains("加引號"));
+    assert!(light.svg.to_lowercase().contains("#e9e9eb"));
+    let dark = Drawable::Diagram(FLOW.to_owned());
+    let dark = drawn(dark, PaletteMode::Dark, 13.).expect("圖表");
+    assert!(dark.svg.to_lowercase().contains("#2c2c2e"));
+}
+
+#[test]
+fn a_diagram_that_cannot_be_drawn_says_why() {
+    let broken = diagram("flowchart LR\n  A[rows] --> B{comma?}\n  B --> C[quote");
+    assert_eq!(broken, Err(DrawTrouble::Mistake));
+    let unknown = diagram("someFutureDiagram\n  A --> B");
+    assert_eq!(unknown, Err(DrawTrouble::Unsupported));
+    let long = format!("flowchart LR\n  A[{}]", "很長".repeat(10_000));
+    assert_eq!(diagram(&long), Err(DrawTrouble::TooLarge));
+}
+
+#[test]
+fn a_diagram_never_runs_or_loads_anything() {
+    let drawing = diagram(
+        "flowchart LR\n  A[\"<img src='https://example.com/x.png'><script>alert(1)</script>\"] --> B\n  click B \"javascript:alert(1)\"",
+    );
+    for risky in ["<script", "<image", "<foreignObject", "javascript:"] {
+        assert!(
+            !drawing.as_ref().is_ok_and(|it| it.svg.contains(risky)),
+            "{risky}"
+        );
+    }
+}
+
+#[test]
+fn drawing_stops_when_it_takes_too_long() {
+    let started = std::time::Instant::now();
+    let mut heavy = "flowchart TB\n".to_owned();
+    for from in 0..60 {
+        for to in 0..12 {
+            heavy.push_str(&format!("  n{from} --> n{}\n", (from * 7 + to * 5) % 60));
+        }
+    }
+    diagram(&heavy).ok();
+    assert!(started.elapsed() < std::time::Duration::from_secs(8));
+}
+
+#[test]
+fn a_formula_is_typeset_at_the_size_of_the_text() {
+    let small = formula("\\frac{a}{b}").expect("數學式");
+    let what = Formula {
+        source: "\\frac{a}{b}".to_owned(),
+        stands_alone: true,
+    };
+    let large = drawn(Drawable::Formula(what), PaletteMode::Light, 26.).expect("數學式");
+    let height = |drawing: &Drawing| drawing.size.expect("大小").1;
+    assert!(height(&large) > height(&small) * 1.7);
+    assert!(small.baseline > 0. && small.baseline < height(&small));
+}
+
+#[test]
+fn a_formula_that_cannot_be_typeset_says_so() {
+    assert_eq!(
+        formula("T = \\sum_{i=1}^{n (a_i"),
+        Err(DrawTrouble::Mistake)
+    );
+    assert_eq!(formula(&"x+".repeat(3000)), Err(DrawTrouble::TooLarge));
+    assert_eq!(formula("\\rule{100000em}{1em}"), Err(DrawTrouble::TooLarge));
+}

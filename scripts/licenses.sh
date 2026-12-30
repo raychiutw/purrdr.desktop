@@ -16,4 +16,5 @@ cargo about generate --locked --fail \
   "$root/packaging/licenses.hbs" -o "$page"
 sed '/^<\/body>$/,$d' "$page" > "$1"
 cat "$root/packaging/syntax-licenses.html" >> "$1"
+cat "$root/packaging/drawing-licenses.html" >> "$1"
 printf '</body>\n</html>\n' >> "$1"
