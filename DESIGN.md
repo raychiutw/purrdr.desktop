@@ -458,7 +458,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 原型:[版面圖](docs/design/prototype/updates-and-chats/PaneLayout.png)、[讀取失敗與主機服務太舊](docs/design/prototype/updates-and-chats/PaneLayoutStates.png)
 
 - 從聊天的右鍵選單或「聊天」選單的「顯示版面」打開,在內容區照主機上的比例畫出每個 Pane;主機上改變時跟著更新。副標題是主機、Workspace 與 Pane 數。
-- 每一格寫 Agent、狀態與最後一句話;沒有 Agent 的寫「終端機」與資料夾。主機沒有提供同一個 Tab 第二個以後的 Agent 說了什麼,那一格沒有最後一句。需要你的 Pane 和列表用同一個顏色,另有文字。
+- 每一格寫 Agent、狀態與最後一句話;沒有 Agent 的寫「終端機」與終端機的標題,沒有標題時寫資料夾。需要你的 Pane 和列表用同一個顏色,另有文字。
 - 選有 Agent 的 Pane 打開它的聊天,其他的打開終端機。同一個 Tab 裡第二個以後的 Agent 不在列表上,從版面圖打開。
 - 方向鍵移到那個方向最近的 Pane,Return 或空白鍵打開,Esc 回到原本的聊天。螢幕報讀唸出 Agent、狀態、位置與第幾個。
 - 讀不到時說明原因,可以按「再試一次」;主機服務太舊時說明要更新。

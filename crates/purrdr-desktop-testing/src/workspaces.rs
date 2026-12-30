@@ -24,6 +24,8 @@ pub(crate) struct Built {
     offers: HashMap<String, Value>,
     lacks: Vec<&'static str>,
     beside: Vec<Beside>,
+    titles: HashMap<String, String>,
+    said: HashMap<String, String>,
     arranged: HashMap<String, Vec<(String, [u32; 4])>>,
     says_no_layouts: bool,
     modes: VecDeque<Option<&'static str>>,
@@ -108,6 +110,26 @@ impl FakeHost {
 
     pub fn has_an_agent_beside(&self, tab: &str, agent: &'static str, status: &'static str) {
         self.adds_beside(tab, Some((agent, status)));
+    }
+
+    pub fn titles_the_terminal(&self, pane: &str, title: &str) {
+        let mut records = self.records();
+        records
+            .built
+            .titles
+            .insert(pane.to_owned(), title.to_owned());
+        drop(records);
+        self.tells_what_changed();
+    }
+
+    pub fn says_beside(&self, pane: &str, text: &str) {
+        let mut records = self.records();
+        records
+            .built
+            .said
+            .insert(conversation(pane), text.to_owned());
+        drop(records);
+        self.tells_what_changed();
     }
 
     pub fn loses_the_agent_in(&self, tab: &str) {
@@ -568,6 +590,11 @@ fn layout(records: &Records, tab: &Value, panes: &[Value]) -> Value {
     })
 }
 
+pub(crate) fn said_beside(records: &Records, conversation: &Value) -> Option<String> {
+    let said = &records.built.said;
+    said.get(conversation.as_str()?).cloned()
+}
+
 pub(crate) fn agents(records: &Records) -> Value {
     let state = match records.herdr {
         Herdr::Running => None,
@@ -636,6 +663,10 @@ pub(crate) fn agents(records: &Records) -> Value {
                 "source": format!("herdr:{agent}"), "agent": agent, "kind": "id",
                 "value": conversation(&format!("beside-{place}")),
             });
+        }
+        let title = records.built.titles.get(&format!("beside-{place}"));
+        if let Some(title) = title {
+            pane["terminal_title_stripped"] = title.as_str().into();
         }
         Some(pane)
     });

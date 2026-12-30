@@ -210,7 +210,7 @@ fn card(
             status_name(*status).map(|name| (words.get(name), status_color(*status, cx))),
             last_message.clone(),
         ),
-        PaneRuns::Terminal { folder } => (
+        PaneRuns::Terminal { title, folder } => (
             Some(
                 Icon::new(MoreIcons::SquareTerminal)
                     .size(layout::BASE_TEXT)
@@ -219,7 +219,7 @@ fn card(
             ),
             words.get(Text::Terminal).to_owned(),
             None,
-            folder.clone(),
+            title.as_ref().or(folder.as_ref()).cloned(),
         ),
     };
     let is_agent = matches!(shown.runs, PaneRuns::Agent { .. });

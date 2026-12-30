@@ -129,6 +129,27 @@ fn every_pane_says_what_runs_in_it() {
     assert!(!card(&running, CODEX).is_current);
 }
 
+fn terminal(running: &Running) -> (Option<String>, Option<String>) {
+    match &card(running, TERMINAL).runs {
+        PaneRuns::Terminal { title, folder } => (title.clone(), folder.clone()),
+        PaneRuns::Agent { .. } => panic!("這個 Pane 應該是終端機"),
+    }
+}
+
+#[test]
+fn terminals_say_their_title_and_every_agent_its_last_words() {
+    let mut running = showing();
+    assert_eq!(terminal(&running).0, None);
+    let host = running.computer.host.clone();
+    host.titles_the_terminal(TERMINAL, "vim notes.md");
+    host.says_beside(CODEX, "the tests pass");
+    running.settle();
+    assert_eq!(terminal(&running).0.as_deref(), Some("vim notes.md"));
+    let said = "the tests pass".to_owned();
+    let codex = agent(&running, CODEX);
+    assert_eq!(codex, ("Codex".into(), ChatStatus::Working, said));
+}
+
 #[test]
 fn choosing_the_first_agent_opens_its_chat() {
     let mut running = showing();

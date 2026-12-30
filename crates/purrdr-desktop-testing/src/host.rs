@@ -27,9 +27,8 @@ use crate::conversation::{Conversations, FakeMessage, Reading};
 use crate::direct::{DirectLine, HostHere};
 use crate::https::Doors;
 use crate::ssh::HostsOverSsh;
-use crate::workspaces::{Built, HOME, agents};
-use crate::{FakeAgent, FakeNewDevices, FakeRequests, FakeTerminal, FakeUpkeep};
-use crate::{FakeAgent, FakeNotes, FakeRequests, FakeTerminal};
+use crate::workspaces::{Built, HOME, agents, said_beside};
+use crate::{FakeAgent, FakeNewDevices, FakeNotes, FakeRequests, FakeTerminal, FakeUpkeep};
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const APP_KEY: &str = "b0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
@@ -806,7 +805,7 @@ impl FakeHost {
             "conversation.previews" => {
                 let entries = asked["entries"].as_array().into_iter().flatten();
                 let previews: Vec<Value> = entries
-                    .filter_map(|entry| preview(&records.chats, entry))
+                    .filter_map(|entry| preview(&records, entry))
                     .collect();
                 json!({"type": "conversation.previews.result", "previews": previews})
             }
@@ -828,8 +827,15 @@ pub(crate) fn conversation(tab: &str) -> String {
     format!("{tab}-conversation")
 }
 
-fn preview(chats: &[FakeChat], entry: &Value) -> Option<Value> {
-    let chat = chats
+fn preview(records: &Records, entry: &Value) -> Option<Value> {
+    if let Some(text) = said_beside(records, &entry["path"]) {
+        return Some(json!({
+            "key": entry["key"], "change": "whole", "version": text, "text": text,
+            "date": null, "is_from_user": false,
+        }));
+    }
+    let chat = records
+        .chats
         .iter()
         .find(|chat| chat.conversation == entry["path"])?;
     let (text, at) = chat.last.as_ref()?;

@@ -55,6 +55,7 @@ pub enum PaneRuns {
         last_message: Option<String>,
     },
     Terminal {
+        title: Option<String>,
         folder: Option<String>,
     },
 }
@@ -233,15 +234,20 @@ impl TabLayout {
                         listed.is_some_and(|listed| listed.id.pane() == pane.id)
                     });
                     let chat = workspace.chat(&pane.id);
+                    let said = agent.last_message.as_ref().map(|last| last.text.clone());
                     let status = chat.map_or(agent.status, |chat| requests.status(&host.id, &chat));
                     PaneRuns::Agent {
                         name: agent.name.clone(),
                         status: listed
                             .map_or_else(|| shown_status(&host, status), |chat| chat.status),
-                        last_message: listed.and_then(Chat::last_message).map(str::to_owned),
+                        last_message: listed
+                            .and_then(Chat::last_message)
+                            .map(str::to_owned)
+                            .or(said),
                     }
                 }
                 None => PaneRuns::Terminal {
+                    title: pane.title.clone(),
                     folder: pane.folder.clone(),
                 },
             };

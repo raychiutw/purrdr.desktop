@@ -71,6 +71,15 @@ fn the_layout_says_what_runs_in_every_pane(cx: &mut TestAppContext) {
     for pane in [CLAUDE, CODEX, TERMINAL] {
         assert!(shows(&mut screen, pane), "{pane}");
     }
+    screen
+        .computer
+        .host
+        .titles_the_terminal("beside-1", "vim notes.md");
+    screen.settle();
+    assert!(shows(
+        &mut screen,
+        "Terminal, vim notes.md, bottom right, 3 of 3"
+    ));
     let main = screen.main;
     let bounds = |screen: &mut Screen, pane: &'static str| screen.find(main, pane).bounds();
     let claude = bounds(&mut screen, "t1-pane");
