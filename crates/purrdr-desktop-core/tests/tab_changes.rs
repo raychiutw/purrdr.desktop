@@ -6,7 +6,7 @@ use purrdr_desktop_core::{
     Action, Blocked, ClosingTab, Content, Renamed, RenamingTab, TabAct, TabChange, TabTrouble,
     Typed, ViewAct, Viewer,
 };
-use purrdr_desktop_testing::{Computer, FakeChat, FakeHost, herdr_error};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeHost, herdr_error, worktrees_open};
 use support::Running;
 
 fn with_chats() -> Running {
@@ -179,6 +179,22 @@ fn a_tab_closes_only_after_it_is_confirmed() {
     assert!(running.state().tab_change().is_none());
     assert_eq!(running.computer.host.closed_tabs(), ["t1"]);
     assert_eq!(names(&running), ["exports", "weekly"]);
+}
+
+#[test]
+fn the_last_tab_stays_while_worktrees_of_the_same_repo_are_open() {
+    let mut running = with_chats();
+    close(&mut running, "weekly");
+    let refusal = worktrees_open(&["refund-tools"]);
+    let host = &running.computer.host;
+    host.refuses_to("tab.close", Some(refusal));
+    answer(&mut running, true);
+    let Some(TabChange::NotClosed(TabTrouble::WorktreesOpen(open))) = running.state().tab_change()
+    else {
+        panic!("應該是 worktree 還開著");
+    };
+    assert_eq!(open.names(), ["refund-tools"]);
+    assert_eq!(names(&running), ["exports", "refunds", "weekly"]);
 }
 
 #[test]
