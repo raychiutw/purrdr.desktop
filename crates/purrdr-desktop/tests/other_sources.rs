@@ -315,7 +315,10 @@ fn a_message_that_waited_asks_to_be_checked_when_the_chat_went_on(cx: &mut TestA
     };
     host.shows_elsewhere([chat().i_said("Add them up", "2099-01-01T01:00:00.000Z")]);
     screen.settle();
-    screen.click_label(main, LEDGER);
+    screen.click_label(
+        main,
+        "Ledger totals, Working, Add them up, Studio Mac, Nestor",
+    );
     host.goes_offline();
     screen.settle();
     type_text(&mut screen, "Check March too");
@@ -329,7 +332,7 @@ fn a_message_that_waited_asks_to_be_checked_when_the_chat_went_on(cx: &mut TestA
     assert!(screen.shows(main, why));
     assert!(host.agent().prompts().is_empty());
     screen.right_click_label(main, "You: Check March too");
-    let names = menu_names(&screen);
+    let names = menu_names(&mut screen);
     assert!(names.contains(&"Send Again".to_owned()));
     assert!(names.contains(&"Put Back in Message Box".to_owned()));
 }
