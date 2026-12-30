@@ -8,7 +8,7 @@ use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext, px, size};
 use purrdr_desktop::System;
 use purrdr_desktop_core::{NotificationKind, NotificationPermission, NotificationTag};
 use purrdr_desktop_testing::{Computer, FakeChat, FakePlan, approval};
-use support::{Notices, Screen, add_host, pair, strike};
+use support::{Notices, Screen, add_host, is_tall, pair, strike};
 
 const REFUNDS: &str = "Refund retries, Working, Studio Mac";
 
@@ -19,6 +19,7 @@ fn open_page(screen: &mut Screen) -> AnyWindowHandle {
     });
     let settings = screen.other_window().expect("設定視窗已開啟");
     screen.click(settings, "category-notifications");
+    is_tall(screen, settings);
     settings
 }
 

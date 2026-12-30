@@ -1,18 +1,28 @@
 mod support;
 
+use std::time::Duration;
+
 use purrdr_desktop_core::{
     Action, HostPart, Language, LanguageChoice, NotificationKind, SettingsPage, UpkeepAct,
 };
+use purrdr_desktop_testing::Timers;
 use support::Running;
 
 const HAS_UPDATE: NotificationKind = NotificationKind::HostServiceUpdate;
 const STATUS: &str = "host_service.status";
-const DAY: u64 = 24 * 60 * 60;
+const DAY: Duration = Duration::from_hours(24);
 
 fn choose(running: &mut Running, is_chosen: bool) {
     let host = running.state().hosts[0].id.clone();
     running.apply(Action::TurnNotificationKind(host, HAS_UPDATE, is_chosen));
     running.settle();
+}
+
+fn days_pass(running: &mut Running, days: u32) {
+    for _ in 0..days {
+        running.computer.sleeps(DAY, Timers::Stop);
+        running.wait(2 * 60);
+    }
 }
 
 fn with_an_older_version() -> Running {
@@ -55,7 +65,7 @@ const NOT_UPDATED: (&str, &str) = (
 fn a_new_version_is_told_only_for_a_host_i_choose() {
     let mut running = with_an_older_version();
     assert!(!running.state().hosts[0].notifications.chooses(HAS_UPDATE));
-    running.wait(2 * DAY);
+    days_pass(&mut running, 2);
     assert_eq!(told(&running), []);
     assert_eq!(running.computer.host.upkeep().times_asked(STATUS), 0);
     choose(&mut running, true);
@@ -72,14 +82,14 @@ fn each_new_version_is_told_once_even_after_reopening() {
     let mut running = with_an_older_version();
     choose(&mut running, true);
     let first = running.state().notifications()[0].clone();
-    running.wait(3 * DAY);
+    days_pass(&mut running, 3);
     reconnects(&mut running);
     assert_eq!(running.state().notifications(), [first]);
     let mut running = running.reopen();
-    running.wait(2 * DAY);
+    days_pass(&mut running, 2);
     assert_eq!(told(&running), []);
     running.computer.host.upkeep().latest_is("0.32.0");
-    running.wait(DAY + 10);
+    days_pass(&mut running, 1);
     assert_eq!(told(&running), [NEWER_VERSION]);
 }
 
@@ -94,7 +104,7 @@ fn a_host_that_updates_itself_is_told_only_when_that_fails() {
     reconnects(&mut running);
     assert_eq!(told(&running), [NOT_UPDATED]);
     let mut running = running.reopen();
-    running.wait(DAY + 10);
+    days_pass(&mut running, 1);
     assert_eq!(told(&running), []);
 }
 
@@ -105,7 +115,7 @@ fn a_version_that_failed_is_not_offered_again() {
     choose(&mut running, true);
     assert_eq!(told(&running), [NOT_UPDATED]);
     running.computer.host.upkeep().latest_is("0.32.0");
-    running.wait(DAY + 10);
+    days_pass(&mut running, 1);
     assert_eq!(told(&running), [NOT_UPDATED, NEWER_VERSION]);
 }
 
@@ -128,7 +138,7 @@ fn nothing_is_told_without_a_line_or_a_version() {
     studio.goes_offline();
     running.settle();
     studio.upkeep().latest_is("0.31.0");
-    running.wait(DAY + 10);
+    days_pass(&mut running, 1);
     assert_eq!(told(&running), []);
     studio.comes_back();
     running.finish_retries();
@@ -175,10 +185,10 @@ fn what_i_already_see_on_the_page_is_not_told() {
     choose(&mut running, true);
     assert_eq!(told(&running), []);
     running.apply(Action::LookAtSettings(false));
-    running.wait(DAY + 10);
+    days_pass(&mut running, 1);
     assert_eq!(told(&running), []);
     running.computer.host.upkeep().latest_is("0.32.0");
-    running.wait(DAY + 10);
+    days_pass(&mut running, 1);
     assert_eq!(told(&running), [NEWER_VERSION]);
 }
 
