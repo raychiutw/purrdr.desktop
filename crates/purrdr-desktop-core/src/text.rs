@@ -2452,16 +2452,16 @@ texts! {
         zh_hant: "不確定 Tab 有沒有關閉",
     }
     TabMayHaveClosedTold {
-        en: "The connection dropped before the host answered. Purrdr won't send it again. The list updates after it reconnects. Check whether the tab is still there, then decide.",
-        zh_hant: "連線在主機回覆前中斷了。Purrdr 不會再送一次。重新連線後會更新列表，請先看 Tab 還在不在，再決定。",
+        en: "The host didn't reply, so Purrdr can't tell whether this finished. Purrdr won't send it again. After the list updates, check whether the tab is still there, then decide.",
+        zh_hant: "沒有收到主機的回覆，不確定有沒有完成。Purrdr 不會再送一次。列表更新後，請先看 Tab 還在不在，再決定。",
     }
     TabNotClosed {
         en: "The Tab Wasn't Closed",
         zh_hant: "Tab 沒有關閉",
     }
     TabMayBeRenamed {
-        en: "The connection dropped before the host answered, so the tab may already have the new name. Check the list before you try again.",
-        zh_hant: "連線在主機回覆前中斷了，Tab 可能已經改名。請先看列表，再決定要不要重試。",
+        en: "The host didn't reply, so the tab may already have the new name. Check the list before you try again.",
+        zh_hant: "沒有收到主機的回覆，Tab 可能已經改名。請先看列表，再決定要不要重試。",
     }
     TabGone {
         en: "This tab was closed on the host.",
