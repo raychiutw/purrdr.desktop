@@ -32,7 +32,7 @@ pub use requests::{
 };
 pub use secrets::MemorySecrets;
 pub use service_setup::{Installing, Removing, ServiceSetup};
-pub use ssh::{HostKey, HostsOverSsh};
+pub use ssh::{HostKey, HostsOverSsh, SIGN_IN_PAGE};
 pub use terminal::FakeTerminal;
 pub use upkeep::FakeUpkeep;
 pub use workspaces::{

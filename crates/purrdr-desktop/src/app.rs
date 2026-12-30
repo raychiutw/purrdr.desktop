@@ -29,6 +29,7 @@ use crate::notifier::{Clicks, Notifier, Permission, Permissions, Sounds, Withdra
 use crate::parts::{Words, window_options};
 use crate::settings_window::SettingsWindow;
 use crate::system::{self, System, habits};
+use crate::tailscale_view::TailscaleView;
 use crate::terminal_view::TerminalView;
 use crate::tray::{self, Tray, TrayChoice, TrayEvent, TrayEvents, TrayLook, TrayPresence};
 use crate::{closing, dock, layout, placement, system_message, theme};
@@ -81,6 +82,7 @@ struct Shell {
     waits_for_tray: bool,
     is_quitting: bool,
     explains_closing: bool,
+    tailscale: Entity<TailscaleView>,
 }
 
 impl Global for Shell {}
@@ -108,6 +110,7 @@ pub fn start_as(
     let mut shown = desktop.state().clone();
     let updates = desktop.take_updates();
     let desktop = cx.new(|_| desktop);
+    let tailscale = cx.new(|cx| TailscaleView::new(desktop.clone(), cx));
     cx.set_global(Shell {
         desktop: desktop.clone(),
         notifier: notifier.clone(),
@@ -138,6 +141,7 @@ pub fn start_as(
         waits_for_tray: false,
         is_quitting: false,
         explains_closing: false,
+        tailscale,
     });
     show_choices(&shown, cx);
     follow(&*notifier, cx);
@@ -508,6 +512,16 @@ pub fn open_from_list(chat: ChatKey, cx: &mut App) {
         main.update(cx, |main, _| main.is_pressed_on_list());
     }
     open_to_write(Action::OpenChat(chat), cx);
+fn ask_about_tailscale(cx: &mut App) {
+    let view = cx.global::<Shell>().tailscale.clone();
+    view.update(cx, |_, cx| TailscaleView::follow_later(cx));
+}
+
+pub fn window_to_ask_in(cx: &App) -> Option<AnyWindowHandle> {
+    let shell = cx.global::<Shell>();
+    let windows = cx.windows();
+    let mut choices = [cx.active_window(), shell.main, shell.settings].into_iter();
+    choices.find_map(|window| window.filter(|window| windows.contains(window)))
 }
 
 fn show_choices(state: &State, cx: &mut App) {
@@ -618,6 +632,7 @@ fn listen(cx: &mut App) {
     cx.on_action(|_: &LatestMessage, cx| in_conversation(cx, ConversationView::go_to_latest));
     cx.on_window_closed(|cx, closed| {
         show_menus(cx);
+        ask_about_tailscale(cx);
         let main = cx.global::<Shell>().main;
         if main.is_some_and(|main| main.window_id() == closed) {
             let shell = cx.global_mut::<Shell>();
@@ -1169,6 +1184,7 @@ fn open_main_window(cx: &mut App) {
             let opens_settings = std::mem::take(&mut shell.then_opens_settings);
             show_menus(cx);
             bring_chats_back(cx);
+            ask_about_tailscale(cx);
             if opens_settings {
                 open_settings(cx);
             }

@@ -82,9 +82,10 @@ fn with_only_a_made_up_ssh() {
     let folder = std::env::var_os(FOLDER).expect("由上面的測試執行");
     let folder = Path::new(&folder).join("purrdr-desktop");
     let runtime = Runtime::new().expect("測試用 runtime");
+    let (client, _sign_ins) = Services::client(Some(&folder), runtime.handle());
     let services = Services::new(
         runtime.handle().clone(),
-        Services::client(Some(&folder)),
+        client,
         Arc::<MemorySecrets>::default(),
         Arc::new(FakeGitHub::default()),
         "Test Laptop",

@@ -8,6 +8,7 @@ use std::time::{Duration, SystemTime};
 use purrdr_desktop_core::{Desktop, Services};
 use tempfile::TempDir;
 use tokio::runtime::{Builder, Runtime};
+use tokio::sync::mpsc::unbounded_channel;
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 
@@ -106,6 +107,8 @@ impl Computer {
     }
 
     pub fn services(&self) -> Services {
+        let (ask, asked) = unbounded_channel();
+        self.ssh().tells_of_sign_ins(ask);
         Services::new(
             self.runtime.handle().clone(),
             self.relay.client(),
@@ -115,6 +118,7 @@ impl Computer {
         )
         .with_build(self.version, self.installer)
         .with_clock(self.clock())
+        .with_sign_ins(asked)
     }
 
     pub fn open(&self, system_language: &str) -> Desktop {
