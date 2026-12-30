@@ -121,6 +121,7 @@ impl Conversation {
             id: Some(id),
             is_behind: !self.is_offline,
             loading_older: false,
+            asked_for_latest: true,
             copied_from: None,
             reload: None,
             ..self
@@ -340,9 +341,10 @@ impl Conversation {
         self.caught_up.is_some()
     }
 
-    pub(crate) fn has_nothing_from(&self, is_listed: bool) -> bool {
+    pub(crate) fn has_nothing_from(&self, is_listed: bool, is_answering: bool) -> bool {
         match self.phase {
             ConversationPhase::Open => false,
+            ConversationPhase::Loading => self.messages.is_empty() || !is_answering,
             ConversationPhase::NothingYet => !is_listed,
             _ => true,
         }
@@ -366,6 +368,8 @@ impl Conversation {
     }
 
     pub(crate) fn show_copy(&mut self, copy: &Copy) {
+        let is_being_read = self.phase == ConversationPhase::Loading && self.id.is_some();
+        self.asked_for_latest = is_being_read && self.messages.is_empty();
         self.phase = ConversationPhase::Open;
         self.messages = Arc::new(copy.messages.clone());
         self.has_older = copy.about.has_older;
