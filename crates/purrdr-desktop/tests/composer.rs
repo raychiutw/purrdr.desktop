@@ -323,6 +323,7 @@ fn reconnects(screen: &mut Screen) {
 #[gpui_kit::test]
 fn messages_wait_in_line_while_the_host_is_offline(cx: &mut TestAppContext) {
     let (mut screen, host) = talking(cx);
+    let main = screen.main;
     type_text(&mut screen, "La");
     host.goes_offline();
     screen.settle();

@@ -26,12 +26,12 @@ fn through_the_relay(
     (screen, settings)
 }
 
-fn page(
+fn page<'a>(
     computer: Computer,
     system: System,
     version: &str,
-    cx: &mut TestAppContext,
-) -> (Screen<'_>, AnyWindowHandle) {
+    cx: &'a mut TestAppContext,
+) -> (Screen<'a>, AnyWindowHandle) {
     let (mut screen, settings) = through_the_relay(computer, system, cx);
     screen.click(settings, "set-up-relay");
     type_text(&mut screen, CLOUDFLARE_TOKEN);

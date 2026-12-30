@@ -2,6 +2,7 @@ mod support;
 
 use std::fs;
 
+use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::{Role, TestAppContext};
 use purrdr_desktop::System;
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};

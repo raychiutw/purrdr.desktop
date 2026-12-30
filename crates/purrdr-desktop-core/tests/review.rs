@@ -653,7 +653,7 @@ fn a_token_in_the_line_or_in_what_is_being_written_is_found_too() {
     let id = only(&running).id;
     on(&mut running, ReviewAct::List);
     on(&mut running, ReviewAct::Edit(id));
-    on(&mut running, ReviewAct::Write(Typed::new(&token())));
+    on(&mut running, ReviewAct::Write(Typed::new(token())));
     on(&mut running, ReviewAct::Send);
     assert!(running.state().found_secrets().is_some());
     assert!(prompts(&running).is_empty());

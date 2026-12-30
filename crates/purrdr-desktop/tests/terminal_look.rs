@@ -1,6 +1,6 @@
 mod support;
 
-use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AnyWindowHandle, Background, TestAppContext, rgb};
 use purrdr_desktop::System;
 use purrdr_desktop_core::TerminalColors;

@@ -1,5 +1,6 @@
 mod support;
 
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{Pixels, TestAppContext};
 use purrdr_desktop::System;
 use purrdr_desktop_testing::{FakeChat, FakeMessage};
