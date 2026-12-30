@@ -232,9 +232,9 @@ impl Kept {
                 self.found = None;
                 self.is_decided = false;
             }
+            Err(LineIssue::Unreadable) if self.is_out_of_place() => {}
             Err(issue) => {
-                let is_as_decided = self.found.as_ref() == Some(now);
-                self.is_decided &= is_as_decided && issue != LineIssue::Unreadable;
+                self.is_decided &= self.found.as_ref() == Some(now);
                 self.issue = Some(issue);
                 self.found = Some(now.clone());
             }
@@ -323,6 +323,7 @@ impl DraftReview {
             Some(place) if text.is_empty() => {
                 self.comments.remove(place);
             }
+            Some(place) if self.comments[place].text == text => {}
             Some(place) => {
                 let kept = &mut self.comments[place];
                 kept.text = text;
@@ -368,10 +369,22 @@ impl DraftReview {
         self.is_checking = false;
     }
 
-    pub fn check(&mut self, chat: &ChatKey, known: &relay::Chat) -> Option<ToCheckReview> {
+    pub fn check(
+        &mut self,
+        chat: &ChatKey,
+        known: &relay::Chat,
+        as_is: bool,
+    ) -> Option<ToCheckReview> {
         self.save();
         if self.is_checking || self.comments.is_empty() || self.is_being_sent() {
             return None;
+        }
+        for kept in &mut self.comments {
+            kept.is_decided = match &kept.issue {
+                Some(LineIssue::Unreadable) => as_is,
+                Some(_) => as_is || kept.is_decided,
+                None => false,
+            };
         }
         self.is_checking = true;
         self.turn += 1;

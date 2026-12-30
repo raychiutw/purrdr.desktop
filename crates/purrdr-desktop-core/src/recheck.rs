@@ -14,13 +14,16 @@ pub(crate) struct FileThen {
 
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) enum FileNow {
-    Rows {
-        is_deleted: bool,
-        rows: Arc<[DiffRow]>,
-    },
-    Binary,
+    Here { is_deleted: bool, content: Content },
     Gone,
-    Unreadable,
+    NotRead,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum Content {
+    Rows(Arc<[DiffRow]>),
+    Binary,
+    LeftOut,
 }
 
 impl From<Result<Option<FileDiff>, Error>> for FileNow {
@@ -28,18 +31,18 @@ impl From<Result<Option<FileDiff>, Error>> for FileNow {
         let file = match read {
             Ok(Some(file)) => file,
             Ok(None) => return Self::Gone,
-            Err(_) => return Self::Unreadable,
+            Err(_) => return Self::NotRead,
         };
         let is_deleted = ChangeKind::from(file.change) == ChangeKind::Deleted;
-        match Diff::of(file.content) {
-            Diff::Rows(rows) => Self::Rows { is_deleted, rows },
-            Diff::Unchanged => Self::Rows {
-                is_deleted,
-                rows: Arc::default(),
-            },
-            _ if is_deleted => Self::Gone,
-            Diff::Binary => Self::Binary,
-            _ => Self::Unreadable,
+        let content = match Diff::of(file.content) {
+            Diff::Rows(rows) => Content::Rows(rows),
+            Diff::Unchanged => Content::Rows(Arc::default()),
+            Diff::Binary => Content::Binary,
+            _ => Content::LeftOut,
+        };
+        Self::Here {
+            is_deleted,
+            content,
         }
     }
 }
@@ -55,14 +58,18 @@ pub(crate) fn recheck(
     then: &FileThen,
     now: &FileNow,
 ) -> Result<(ShownLine, Arc<[DiffRow]>), LineIssue> {
-    let rows = match now {
-        FileNow::Rows { is_deleted, .. } if *is_deleted && !then.was_deleted => {
+    let content = match now {
+        FileNow::Gone => return Err(LineIssue::FileGone),
+        FileNow::NotRead => return Err(LineIssue::Unreadable),
+        FileNow::Here { is_deleted, .. } if *is_deleted && !then.was_deleted => {
             return Err(LineIssue::FileGone);
         }
-        FileNow::Rows { rows, .. } => rows,
-        FileNow::Binary => return Err(LineIssue::Changed { now: None }),
-        FileNow::Gone => return Err(LineIssue::FileGone),
-        FileNow::Unreadable => return Err(LineIssue::Unreadable),
+        FileNow::Here { content, .. } => content,
+    };
+    let rows = match content {
+        Content::Rows(rows) => rows,
+        Content::Binary => return Err(LineIssue::Changed { now: None }),
+        Content::LeftOut => return Err(LineIssue::Unreadable),
     };
     if *rows == then.rows {
         return Ok((line.clone(), rows.clone()));

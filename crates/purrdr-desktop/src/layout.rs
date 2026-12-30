@@ -40,6 +40,7 @@ pub const FILE_ROW_TOP: Pixels = px(5.);
 pub const KIND_MARK: Pixels = px(18.);
 pub const KIND_MARK_ON_FILL: f32 = 0.2;
 pub const DIFF_LINE: Pixels = px(19.);
+pub const ADD_COMMENT: Pixels = px(20.);
 pub const DIFF_NUMBER: Pixels = px(34.);
 pub const DIFF_SIGN: Pixels = px(9.);
 pub const COMMENTS_ASTRAY_HEIGHT: Pixels = px(220.);

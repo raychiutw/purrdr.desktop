@@ -730,6 +730,10 @@ impl Hosts {
         self.host(key.host())?.chat(key)
     }
 
+    pub fn conversation(&self, key: &ChatKey) -> Option<&relay::ConversationId> {
+        self.chat(key)?.conversation.as_ref()
+    }
+
     pub fn is_closed(&self, key: &ChatKey) -> bool {
         let host = self.host(key.host());
         host.is_some_and(|host| {

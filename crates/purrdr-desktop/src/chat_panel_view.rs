@@ -94,7 +94,7 @@ impl Render for ChatPanelView {
         let words = Words(state.language);
         let sections = self.sections(state, &words, cx);
         let foot = matches!(state.content(), Content::Chat(_))
-            .then(|| review_view::below_the_panel(state, &words, cx))
+            .then(|| review_view::review_foot(state, &words, cx))
             .flatten();
         let is_focused = self.focus.is_focused(window) && window.last_input_was_keyboard();
         let is_over = self.place == PanelPlace::Over;

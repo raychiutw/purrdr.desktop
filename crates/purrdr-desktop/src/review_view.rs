@@ -239,12 +239,8 @@ impl Render for ReviewList {
 
 fn titled(state: &State, words: &Words) -> (String, String) {
     let review = state.review();
-    let counted = |one, many, count| match count {
-        1 => words.get(one).to_owned(),
-        count => words.counted(many, count),
-    };
     if review.undecided == 0 {
-        let title = counted(
+        let title = words.one_or_more(
             Text::SendOneComment,
             Text::SendSomeComments,
             review.comments.len(),
@@ -257,7 +253,8 @@ fn titled(state: &State, words: &Words) -> (String, String) {
             .replace("{agent}", agent.unwrap_or("Agent"));
         return (title, about.replace("{name}", &one_line(name)));
     }
-    let mut issues = review.comments.iter().filter_map(|it| it.issue.as_ref());
+    let undecided = review.comments.iter().filter(|it| it.needs_decision);
+    let mut issues = undecided.filter_map(|it| it.issue.as_ref());
     let (one, many, about) = if issues.any(|issue| *issue != LineIssue::Unreadable) {
         (
             Text::OneCommentedLineChanged,
@@ -271,7 +268,7 @@ fn titled(state: &State, words: &Words) -> (String, String) {
             Text::CommentsNotCheckedTold,
         )
     };
-    let title = counted(one, many, review.undecided);
+    let title = words.one_or_more(one, many, review.undecided);
     (title, words.get(about).to_owned())
 }
 
@@ -288,7 +285,7 @@ fn why_blocked(why: ReviewBlocked, state: &State, words: &Words) -> String {
     words.about(text, host)
 }
 
-pub fn below_the_panel(state: &State, words: &Words, cx: &App) -> Option<Div> {
+pub fn review_foot(state: &State, words: &Words, cx: &App) -> Option<Div> {
     let review = state.review();
     let why = review.blocked.map(|why| why_blocked(why, state, words));
     if review.comments.is_empty() {

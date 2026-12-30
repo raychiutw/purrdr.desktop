@@ -3,6 +3,7 @@ use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
 };
@@ -22,6 +23,7 @@ use crate::comment_view::{CommentEditor, act, being_written, kept};
 use crate::controls::tool_group;
 use crate::keys::{LeavePage, LineDown, LineUp, PageDown, PageUp};
 use crate::parts::{Words, explained, heading, note, title_bar_button};
+use crate::review_view::review_foot;
 use crate::system::habits;
 use crate::{app, layout, theme};
 
@@ -321,8 +323,12 @@ impl DiffView {
 }
 
 impl Render for DiffView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let words = Words(self.desktop.read(cx).state().language);
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let state = self.desktop.read(cx).state();
+        let words = Words(state.language);
+        let width = window.viewport_size().width.as_f32();
+        let has_panel = state.panel(width).is_some();
+        let foot = (!has_panel).then(|| review_foot(state, &words, cx));
         v_flex()
             .id("diff")
             .test_support()
@@ -346,6 +352,7 @@ impl Render for DiffView {
             .children(self.changed_since(&words, cx))
             .children(self.astray(&words, cx))
             .children(self.content(&words, cx))
+            .children(foot.flatten())
     }
 }
 
@@ -382,15 +389,17 @@ fn marked(row: Div, kind: LineKind) -> Div {
 }
 
 fn add_comment(index: usize, is_pointed: bool, words: &Words, cx: &App) -> AnyElement {
+    let label = words.get(Text::CommentOnThisLine);
     div()
         .id(("comment-on", index))
         .role(Role::Button)
-        .aria_label(words.get(Text::CommentOnThisLine))
+        .aria_label(label)
+        .tooltip(move |window, cx| Tooltip::new(label).build(window, cx))
         .test_support()
         .absolute()
         .left(layout::TAG_GAP)
         .top_0()
-        .size(layout::DIFF_LINE)
+        .size(layout::ADD_COMMENT)
         .flex()
         .items_center()
         .justify_center()

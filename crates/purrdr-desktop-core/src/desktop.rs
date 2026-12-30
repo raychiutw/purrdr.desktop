@@ -3911,30 +3911,28 @@ impl Desktop {
             ReviewAct::Delete(id) => review.delete(id),
             ReviewAct::List => review.list(),
             ReviewAct::Close => review.close(),
-            ReviewAct::Send => self.check_review(&chat),
-            ReviewAct::SendAsIs if review.undecided() > 0 => self.send_review(&chat),
-            ReviewAct::SendAsIs => {}
+            ReviewAct::Send => self.check_review(&chat, false),
+            ReviewAct::SendAsIs => self.check_review(&chat, true),
         }
     }
 
     fn review_blocked(&self, chat: &ChatKey) -> Option<ReviewBlocked> {
         let blocked = self.hosts.may_act(chat).err();
-        let known = self.hosts.chat(chat);
-        let conversation = known.and_then(|known| known.conversation.as_ref());
+        let conversation = self.hosts.conversation(chat);
         match self.reviews.known(chat) {
             Some(review) => review.blocked(blocked, conversation),
             None => blocked.map(ReviewBlocked::Chat),
         }
     }
 
-    fn check_review(&mut self, chat: &ChatKey) {
+    fn check_review(&mut self, chat: &ChatKey, as_is: bool) {
         if self.review_blocked(chat).is_some() {
             return;
         }
         let Ok(access) = self.hosts.may_act(chat) else {
             return;
         };
-        if let Some(check) = self.reviews.of(chat).check(chat, access.chat) {
+        if let Some(check) = self.reviews.of(chat).check(chat, access.chat, as_is) {
             let errand = Errand::CheckReview(check);
             self.runner
                 .start(self.hosts.run(chat.host(), access.connection, errand));
@@ -3970,8 +3968,7 @@ impl Desktop {
 
     fn keep_review(&mut self) {
         for (chat, review) in self.reviews.each() {
-            let known = self.hosts.chat(chat);
-            let conversation = known.and_then(|known| known.conversation.as_ref());
+            let conversation = self.hosts.conversation(chat);
             let is_connected = self.hosts.may_ask(chat.host()).is_ok();
             let outbox = self.outboxes.get(chat);
             review.follow(conversation, is_connected, |id| outbox?.status(id));

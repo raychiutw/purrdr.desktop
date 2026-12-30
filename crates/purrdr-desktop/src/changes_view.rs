@@ -160,10 +160,7 @@ impl ChangesView {
             .gap(layout::BARELY)
             .children(rows);
         let quiet = cx.theme().muted_foreground;
-        let count = match changes.files.len() {
-            1 => words.get(Text::OneChangedFile).to_owned(),
-            count => words.counted(Text::ChangedFileCount, count),
-        };
+        let count = words.files(changes.files.len());
         let place = changes.branch.iter().cloned().chain([count]);
         let place = place.collect::<Vec<_>>().join(" · ");
         let branch = h_flex()
@@ -335,11 +332,7 @@ fn row(
     let name = SharedString::from(one_line(file.name()));
     let told = kind_and_folder(file, words);
     let lines = file.lines.map(short_count);
-    let comments = match look.comments {
-        0 => None,
-        1 => Some(words.get(Text::OneComment).to_owned()),
-        count => Some(words.counted(Text::CommentCount, count)),
-    };
+    let comments = (look.comments > 0).then(|| words.comments(look.comments));
     let label = [
         Some(name.to_string()),
         Some(told.clone()),

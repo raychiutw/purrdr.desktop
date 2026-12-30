@@ -10,8 +10,8 @@ use gpui_kit::{
     Window, div,
 };
 use purrdr_desktop_core::{
-    Action, Comment, CommentId, Desktop, EditingComment, LineIssue, ReviewAct, ShownLine, State,
-    Text, Token, Typed,
+    Action, ChatKey, Comment, CommentId, Desktop, EditingComment, LineIssue, ReviewAct, ShownLine,
+    State, Text, Token, Typed,
 };
 
 use crate::controls::ButtonLook as _;
@@ -27,6 +27,7 @@ const MOST_LINES: usize = 8;
 
 #[derive(PartialEq)]
 struct Which {
+    chat: Option<ChatKey>,
     id: Option<CommentId>,
     path: String,
     line: ShownLine,
@@ -96,7 +97,9 @@ impl CommentEditor {
         let is_listed = state.review().is_listed;
         let has_diff = state.open_diff().is_some();
         let editing = state.review().editing.clone();
+        let chat = state.chat_behind().map(|chat| chat.key.clone());
         let which = editing.as_ref().map(|editing| Which {
+            chat,
             id: editing.id,
             path: editing.path.clone(),
             line: editing.line.clone(),
@@ -273,16 +276,8 @@ pub fn told(issue: &LineIssue, words: &Words, cx: &App) -> Div {
 
 pub fn counted(state: &State, words: &Words) -> String {
     let review = state.review();
-    let comments = match review.comments.len() {
-        1 => words.get(Text::OneComment).to_owned(),
-        count => words.counted(Text::CommentCount, count),
-    };
-    let files = match review.files() {
-        1 => words.get(Text::OneChangedFile).to_owned(),
-        count => words.counted(Text::ChangedFileCount, count),
-    };
     words
         .get(Text::CommentsInFiles)
-        .replace("{comments}", &comments)
-        .replace("{files}", &files)
+        .replace("{comments}", &words.comments(review.comments.len()))
+        .replace("{files}", &words.files(review.files()))
 }
