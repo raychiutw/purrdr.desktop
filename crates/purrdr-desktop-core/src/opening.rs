@@ -178,6 +178,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_file_that_cannot_be_read_may_be_a_program() {
+        let folder = tempfile::tempdir().expect("暫存資料夾");
+        assert!(may_be_program(&folder.path().join("missing.png")));
+    }
+
+    #[test]
     fn the_oldest_files_make_room_for_new_ones_and_all_go_in_the_end() {
         let parent = tempfile::tempdir().expect("暫存資料夾");
         let mut files = TemporaryFiles::within(parent.path().into());

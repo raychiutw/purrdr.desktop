@@ -1,6 +1,7 @@
 use std::fmt;
 
 use crate::HostId;
+use crate::host_files::safe_name;
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct HostPath {
@@ -61,6 +62,13 @@ pub enum FileKind {
 
 impl FileKind {
     pub fn of(path: &str) -> Self {
+        match Self::named(&safe_name(file_name(path))) {
+            Self::Program => Self::Program,
+            _ => Self::named(path),
+        }
+    }
+
+    fn named(path: &str) -> Self {
         match extension(path).as_str() {
             "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "tif" | "tiff" => Self::Picture,
             "mp4" | "mov" | "m4v" | "webm" | "mkv" | "avi" => Self::Video,
@@ -149,4 +157,20 @@ pub fn told_file_size(bytes: u64) -> String {
     }
     let rounds_up = unit > 0 && rest >= 500;
     format!("{} {}", whole + u64::from(rounds_up), units[unit])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_name_never_hides_a_program() {
+        for name in [
+            format!("{}.bat.xxxxxxxxxxx", "a".repeat(116)),
+            format!("{}.mobileconfig", "a".repeat(200)),
+        ] {
+            assert_eq!(FileKind::of(&name), FileKind::Program, "{name}");
+        }
+        assert_eq!(FileKind::of("photo.png"), FileKind::Picture);
+    }
 }
