@@ -2540,7 +2540,7 @@ impl Desktop {
             }
             Event::FileWasRead(chat, id, read) => {
                 if let Some(outbox) = self.outbox(&chat) {
-                    outbox.tray_mut().was_read(id, read);
+                    outbox.file_was_read(id, read);
                     self.read_attached(&chat);
                 }
             }

@@ -9,7 +9,9 @@ use purrdr_relay_client::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::attachments::{Attached, Attaching, AttachmentId, Kept, Tray, UploadTrouble};
+use crate::attachments::{
+    Attached, Attaching, AttachmentId, Kept, NotAttached, Tray, UploadTrouble,
+};
 use crate::cause::{Cause, Refusal};
 use crate::force_quit::{ForceQuit, Forcing, Now};
 use crate::message::Prepared;
@@ -382,6 +384,15 @@ impl Outbox {
 
     pub fn remove_attachment(&mut self, id: AttachmentId) {
         self.tray.remove(id);
+        self.has_fewer_files();
+    }
+
+    pub fn file_was_read(&mut self, id: AttachmentId, read: Result<Arc<[u8]>, NotAttached>) {
+        self.tray.was_read(id, read);
+        self.has_fewer_files();
+    }
+
+    fn has_fewer_files(&mut self) {
         if self.tray.is_empty() {
             self.cannot_queue = None;
         }
