@@ -10,7 +10,7 @@ use gpui_kit::{
 use purrdr_desktop::{MenuLine, System};
 use purrdr_desktop_testing::Computer;
 use support::{
-    LEDGER, SELECT_ALL, Screen, add_host, open_files, open_host_page, there, with_files,
+    LEDGER, SELECT_ALL, Screen, add_host, open_files, open_host_page, strike, there, with_files,
 };
 
 const MIB: u64 = 1024 * 1024;
@@ -501,7 +501,7 @@ fn what_was_not_deleted_is_listed(cx: &mut TestAppContext) {
     screen.press_in(files, "cmd-backspace");
     screen.answer(files, true);
     host.managed_files().accepts(&there("b.txt"));
-    screen.press_in(files, "enter");
+    strike(&mut screen, "enter");
     assert!(host.managed_files().names_in(LEDGER).is_empty());
 }
 
@@ -528,7 +528,7 @@ fn a_dropped_file_with_a_known_name_asks(system: System, cx: &mut TestAppContext
     drop_on(&mut screen, files, "files".into(), vec![report.clone()]);
     assert!(screen.shows(files, "“report.csv” Is Already in “ledger”"));
     assert!(screen.shows(files, "The new item will be named “report (1).csv”."));
-    screen.press_in(files, "enter");
+    strike(&mut screen, "enter");
     assert_eq!(
         host.managed_files().names_in(LEDGER),
         ["report (1).csv", "report.csv"]
@@ -562,7 +562,7 @@ fn enter_never_replaces_the_next_file_either(cx: &mut TestAppContext) {
     let dropped = ["a.csv", "b.csv"].map(|name| on_this_computer(&screen, name, "new"));
     drop_on(&mut screen, files, "files".into(), dropped.into());
     screen.click(files, "replace-file");
-    screen.press_in(files, "enter");
+    strike(&mut screen, "enter");
     assert_eq!(
         host.managed_files().names_in(LEDGER),
         ["a.csv", "b (1).csv", "b.csv"]
