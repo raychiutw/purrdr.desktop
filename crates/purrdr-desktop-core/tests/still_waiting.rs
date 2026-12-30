@@ -190,6 +190,7 @@ fn a_muted_chat_and_the_one_in_front_of_me_are_left_alone() {
     assert_eq!(told(&running), []);
 
     let mut running = at_work();
+    let chat = running.key("Refund retries");
     running.apply(Action::OpenChat(chat));
     running.apply(Action::LookAtMainWindow(Some(Columns::Two)));
     asks(&mut running, "a");

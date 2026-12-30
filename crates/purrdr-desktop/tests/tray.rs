@@ -5,7 +5,7 @@ use gpui_kit::{AnyWindowHandle, TestAppContext};
 use purrdr_desktop::{System, has_tray};
 use purrdr_desktop_core::Action;
 use purrdr_desktop_testing::{Computer, FakeChat, approval};
-use support::{Notices, Screen, TrayArea, add_host, strike};
+use support::{Notices, Screen, TrayArea, add_host, is_tall, strike};
 
 fn with_a_host(system: System, cx: &mut TestAppContext) -> Screen<'_> {
     let mut screen = Screen::open_as(system, cx);
@@ -302,6 +302,7 @@ fn the_icon_goes_away_when_purrdr_quits(cx: &mut TestAppContext) {
 fn open_notifications(screen: &mut Screen) -> AnyWindowHandle {
     let settings = open_settings(screen);
     screen.click(settings, "category-notifications");
+    is_tall(screen, settings);
     settings
 }
 

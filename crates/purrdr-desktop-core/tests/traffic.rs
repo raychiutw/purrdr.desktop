@@ -1,13 +1,14 @@
 mod support;
 
 use std::fs;
+use std::time::Duration;
 
 use purrdr_desktop_core::{Action, HostTraffic, NetworkTraffic, TrafficAct, TrafficPeriod};
-use purrdr_desktop_testing::FakeHost;
+use purrdr_desktop_testing::{FakeHost, Timers};
 use support::Running;
 
 const FIVE_MINUTES: u64 = 5 * 60 + 1;
-const DAY: u64 = 24 * 60 * 60;
+const DAY: Duration = Duration::from_hours(24);
 
 fn act(running: &mut Running, act: TrafficAct) {
     running.apply(Action::OnTraffic(act));
@@ -100,7 +101,8 @@ fn each_day_has_its_own_numbers() {
     let mut running = Running::with_a_host();
     running.computer.host.moves(100, 10);
     look(&mut running);
-    running.wait(DAY);
+    running.computer.sleeps(DAY, Timers::Stop);
+    running.settle();
     running.computer.host.moves(1, 2);
     look(&mut running);
     let days = &traffic(&running).days;

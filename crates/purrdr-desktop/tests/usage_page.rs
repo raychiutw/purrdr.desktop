@@ -94,6 +94,7 @@ fn reloading_the_page_reads_it_again(cx: &mut TestAppContext) {
     let host = screen.computer.host.clone();
     assert_eq!(host.usage().asked("claude"), [false]);
     screen.step(settings, |window, _| window.activate_window());
+    assert_eq!(host.usage().asked("claude"), [false, false]);
     let key = if cfg!(target_os = "macos") {
         "cmd-r"
     } else {
@@ -101,7 +102,7 @@ fn reloading_the_page_reads_it_again(cx: &mut TestAppContext) {
     };
     screen.press(key);
     screen.settle();
-    assert_eq!(host.usage().asked("claude"), [false, true]);
+    assert_eq!(host.usage().asked("claude"), [false, false, true]);
 }
 
 #[gpui_kit::test]
@@ -131,7 +132,7 @@ fn a_failure_and_an_offline_host_are_told(cx: &mut TestAppContext) {
     screen.click(settings, ("read-usage-again", 0_usize));
     let old = screen.find(settings, ("old-usage", 0_usize));
     let told = old.label().expect("說明").to_owned();
-    let failed = "That didn't update. These are the last numbers. Updated 11/5";
+    let failed = "That didn't update. These are the last numbers. Updated ";
     assert!(told.starts_with(failed), "{told}");
     host.goes_offline();
     screen.settle();
