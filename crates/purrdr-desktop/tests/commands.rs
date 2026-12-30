@@ -529,7 +529,9 @@ fn the_window_menu_knows_what_can_be_done() {
             "-",
             "Help >",
             "  Purrdr Help = purrdr::OpenHelp",
-            "  Report a Problem = purrdr::ReportProblem",
+            "  -",
+            "  Contact Support… = purrdr::ContactSupport",
+            "  Report a Problem… = purrdr::ReportProblem",
             "  -",
             "  Check for Updates = purrdr::CheckForUpdates",
             "Settings = purrdr::OpenSettings",
@@ -748,7 +750,9 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "Bring All to Front = purrdr::BringAllToFront",
             "# Help",
             "Purrdr Help = purrdr::OpenHelp",
-            "Report a Problem = purrdr::ReportProblem",
+            "-",
+            "Contact Support… = purrdr::ContactSupport",
+            "Report a Problem… = purrdr::ReportProblem",
         ]
     );
     screen.choose("Pin Chat");

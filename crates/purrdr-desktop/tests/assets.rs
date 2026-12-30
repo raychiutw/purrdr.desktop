@@ -5,6 +5,7 @@ use purrdr_desktop::Assets;
 fn the_paw_and_every_icon_on_screen_can_be_loaded() {
     for path in [
         "purrdr/paw.svg",
+        "purrdr/icon.png",
         "purrdr/filter.svg",
         "icons/bell-off.svg",
         "icons/contrast.svg",
@@ -28,6 +29,7 @@ fn the_paw_and_every_icon_on_screen_can_be_loaded() {
         "icons/chevron-right.svg",
         "icons/chevron-left.svg",
         "icons/ellipsis.svg",
+        "icons/external-link.svg",
         "icons/grip-vertical.svg",
         "icons/chevron-down.svg",
         "icons/window-close.svg",

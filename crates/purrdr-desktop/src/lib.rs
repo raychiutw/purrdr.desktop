@@ -1,3 +1,4 @@
+mod about;
 mod add_host;
 mod add_ssh;
 mod agents_page;
@@ -74,6 +75,7 @@ mod tray;
 mod tray_note;
 mod upkeep_parts;
 mod usage_page;
+mod web_pages;
 mod worktree_view;
 
 pub use app::{
@@ -98,3 +100,4 @@ pub use system::System;
 pub use system_panels::{MenuLine, MenuPlace, Question, SystemPanels, use_system_panels};
 pub use terminal_view::TerminalView;
 pub use tray::{Tray, TrayChoice, TrayEvents, TrayItem, TrayLook, TrayPresence, system_tray};
+pub use web_pages::{Browser, use_browser};

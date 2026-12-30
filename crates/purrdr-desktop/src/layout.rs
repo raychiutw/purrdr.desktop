@@ -145,7 +145,7 @@ pub const TOP_BAR_HEIGHT: Pixels = px(32.);
 pub const TOP_BAR_ICON_HEIGHT: Pixels = px(26.);
 pub const TRAY_PAW: Pixels = px(18.);
 pub const WELCOME_PAW: Pixels = px(104.);
-pub const ABOUT_PAW: Pixels = px(88.);
+pub const ABOUT_ICON: Pixels = px(88.);
 pub const CHOICE_ROW_HEIGHT: Pixels = px(38.);
 pub const FOLDER_ROW_HEIGHT: Pixels = px(26.);
 pub const FOLDERS_HEIGHT: Pixels = px(196.);
@@ -170,4 +170,5 @@ pub const TIGHT_GAP: Pixels = px(2.);
 pub const GAP: Pixels = px(8.);
 pub const WIDE_GAP: Pixels = px(12.);
 
+pub const ABOUT_WINDOW: Size<Pixels> = size(px(300.), px(344.));
 pub const SETTINGS_WINDOW: Size<Pixels> = size(px(720.), px(460.));

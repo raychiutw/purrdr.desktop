@@ -19,6 +19,7 @@ use purrdr_desktop_core::{
     State, Step, Text, Typed, VersionCheck, WindowPlacement,
 };
 
+use crate::about::AboutWindow;
 use crate::arrangement::Arrangement;
 use crate::chat_window::ChatWindowView;
 use crate::commands::{
@@ -74,6 +75,7 @@ struct Shell {
     brings_chats_back: bool,
     chat_in_front: Option<ChatKey>,
     asks_in: Viewer,
+    about: Option<AnyWindowHandle>,
     searches: bool,
     can_copy: bool,
     view_of_main: View,
@@ -132,6 +134,7 @@ pub fn start_as(
         brings_chats_back: true,
         chat_in_front: None,
         asks_in: Viewer::Main,
+        about: None,
         searches: false,
         can_copy: false,
         view_of_main: View {
@@ -543,10 +546,20 @@ fn ask_what_waits(cx: &mut App) {
     link_notices.update(cx, |_, cx| LinkNotices::follow_later(cx));
 }
 
+pub fn window_in_front(cx: &mut App) -> Option<AnyWindowHandle> {
+    if cx.active_window().is_none() {
+        come_forward(cx);
+    }
+    cx.active_window().or_else(|| window_to_ask_in(cx))
+}
+
 pub fn window_to_ask_in(cx: &App) -> Option<AnyWindowHandle> {
     let shell = cx.global::<Shell>();
     let windows = cx.windows();
-    let mut choices = [cx.active_window(), shell.main, shell.settings].into_iter();
+    let active = cx
+        .active_window()
+        .filter(|active| Some(*active) != shell.about);
+    let mut choices = [active, shell.main, shell.settings, shell.about].into_iter();
     choices.find_map(|window| window.filter(|window| windows.contains(window)))
 }
 
@@ -1233,8 +1246,38 @@ fn open_main_window(cx: &mut App) {
 }
 
 pub fn open_about(cx: &mut App) {
+    if habits(cx).about_window {
+        return open_about_window(cx);
+    }
     apply(Action::ShowSettingsPage(SettingsPage::About), cx);
     open_settings(cx);
+}
+
+fn open_about_window(cx: &mut App) {
+    if comes_to_front(cx.global::<Shell>().about, cx) {
+        return;
+    }
+    let desktop = desktop(cx);
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::centered(None, layout::ABOUT_WINDOW, cx)),
+        window_min_size: Some(layout::ABOUT_WINDOW),
+        is_minimizable: false,
+        is_resizable: false,
+        ..window_options()
+    };
+    cx.open_window(options, move |window, cx| {
+        cx.global_mut::<Shell>().about = Some(window.window_handle());
+        let view = cx.new(|cx| AboutWindow::new(desktop, window, cx));
+        cx.new(|cx| Root::new(view, window, cx))
+    })
+    .detach_and_log_err(cx);
+}
+
+fn comes_to_front(window: Option<AnyWindowHandle>, cx: &mut App) -> bool {
+    window.is_some_and(|window| {
+        let shown = window.update(cx, |_, window, _| window.activate_window());
+        shown.is_ok()
+    })
 }
 
 fn open_hosts(cx: &mut App) {
@@ -1323,13 +1366,10 @@ pub fn check_for_updates(cx: &mut App) {
 }
 
 pub fn open_settings(cx: &mut App) {
-    if let Some(settings) = cx.global::<Shell>().settings {
-        let shown = settings.update(cx, |_, window, _| window.activate_window());
-        if shown.is_ok() {
-            return;
-        }
+    if comes_to_front(cx.global::<Shell>().settings, cx) {
+        return;
     }
-    let desktop = cx.global::<Shell>().desktop.clone();
+    let desktop = desktop(cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::centered(None, layout::SETTINGS_WINDOW, cx)),
         window_min_size: Some(layout::SETTINGS_WINDOW),

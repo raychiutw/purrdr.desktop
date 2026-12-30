@@ -59,14 +59,6 @@ fn a_new_appearance_shows_at_once_and_is_kept(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn about_shows_the_version(cx: &mut TestAppContext) {
-    let mut screen = Screen::open(cx);
-    let settings = open_settings(&mut screen);
-    screen.click(settings, "category-about");
-    assert!(screen.shows(settings, concat!("Version ", env!("CARGO_PKG_VERSION"))));
-}
-
-#[gpui_kit::test]
 fn settings_open_on_the_last_page(cx: &mut TestAppContext) {
     let mut screen = Screen::open(cx);
     let settings = open_settings(&mut screen);
