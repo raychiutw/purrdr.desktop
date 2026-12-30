@@ -6027,6 +6027,174 @@ texts! {
         en: "Create a new one in Purrdr to keep updating the relay.",
         zh_hant: "到 Purrdr 建立新的權杖，才能繼續更新中繼。",
     }
+    UpdateRelayEllipsis {
+        en: "Update Relay…",
+        zh_hant: "更新中繼…",
+    }
+    AskToUpdateRelay {
+        en: "Update the Relay to {version}?",
+        zh_hant: "要把中繼更新到 {version} 嗎？",
+    }
+    RelayUpdateDrops {
+        en: "{names} is connected through the relay. It drops for a few seconds, then reconnects by itself. Hosts connected over HTTPS or SSH aren't affected.",
+        zh_hant: "{names} 現在經中繼連線，更新時會中斷幾秒，之後自動重新連線。用 HTTPS 或 SSH 連線的主機不受影響。",
+    }
+    RelayUpdateDropsSeveral {
+        en: "{names} are connected through the relay. They drop for a few seconds, then reconnect by themselves. Hosts connected over HTTPS or SSH aren't affected.",
+        zh_hant: "{names} 現在經中繼連線，更新時會中斷幾秒，之後自動重新連線。用 HTTPS 或 SSH 連線的主機不受影響。",
+    }
+    RelayUpdateDropsNone {
+        en: "No host on this computer is using the relay right now. Other devices connected through it drop for a few seconds, then reconnect by themselves.",
+        zh_hant: "這台電腦上目前沒有主機經中繼連線。其他經中繼連線的裝置會中斷幾秒，之後自動重新連線。",
+    }
+    RelayConnectionsDrop {
+        en: "Relay connections drop for a few seconds.",
+        zh_hant: "經中繼的連線會中斷幾秒。",
+    }
+    RelayUpdatedTo {
+        en: "Relay updated to {version}.",
+        zh_hant: "中繼已更新到 {version}。",
+    }
+    ConnectedAgain {
+        en: "{names} is connected again.",
+        zh_hant: "{names} 已重新連線。",
+    }
+    ConnectedAgainSeveral {
+        en: "{names} are connected again.",
+        zh_hant: "{names} 已重新連線。",
+    }
+    RelayNotUpdated {
+        en: "The Relay Wasn't Updated",
+        zh_hant: "沒有更新中繼",
+    }
+    RelayNotUpdatedNext {
+        en: "It's still {version}, and you can keep using it. Check your internet connection and the token, then try again.",
+        zh_hant: "還是 {version}，可以繼續使用。請檢查網路連線與權杖，再試一次。",
+    }
+    NotSureRelayUpdated {
+        en: "Not Sure the Relay Was Updated",
+        zh_hant: "不確定中繼有沒有更新",
+    }
+    NotSureRelayUpdatedNext {
+        en: "Check Again reads the current version and doesn't update again.",
+        zh_hant: "重新檢查會讀取目前的版本，不會再更新一次。",
+    }
+    RelayIsNewer {
+        en: "Your Relay Is Newer Than This Version of Purrdr",
+        zh_hant: "你的中繼比這個版本的 Purrdr 還新",
+    }
+    RelayIsNewerNext {
+        en: "Update Purrdr. Current connections aren't affected.",
+        zh_hant: "請更新 Purrdr。目前的連線不受影響。",
+    }
+    RelayNotInCloudflare {
+        en: "This Relay Is No Longer in Cloudflare",
+        zh_hant: "這個中繼已經不在 Cloudflare 上",
+    }
+    RelayNotInCloudflareNext {
+        en: "Remove it from this computer, or set up a relay again.",
+        zh_hant: "請從這台電腦移除，或重新設定中繼。",
+    }
+    Maintenance {
+        en: "Maintenance",
+        zh_hant: "維護",
+    }
+    RemoveRelayHere {
+        en: "Remove from This Computer",
+        zh_hant: "從這台電腦移除",
+    }
+    RemoveRelayHereDoes {
+        en: "The relay in Cloudflare and your other devices aren't affected.",
+        zh_hant: "Cloudflare 上的中繼與其他裝置不受影響。",
+    }
+    DeleteRelayFromCloudflare {
+        en: "Delete Relay from Cloudflare",
+        zh_hant: "從 Cloudflare 刪除中繼",
+    }
+    DeleteRelayDoes {
+        en: "Hosts and devices that use it can no longer connect through it.",
+        zh_hant: "使用它的主機與裝置都不能再經中繼連線。",
+    }
+    DeleteEllipsis {
+        en: "Delete…",
+        zh_hant: "刪除…",
+    }
+    AskToRemoveRelay {
+        en: "Remove This Relay from This Computer?",
+        zh_hant: "要從這台電腦移除這個中繼服務嗎？",
+    }
+    WhatRemovingRelayDoes {
+        en: "The token kept here is deleted. The relay in Cloudflare and your other devices aren't affected.",
+        zh_hant: "存在這裡的權杖會刪除。Cloudflare 上的中繼與你其他的裝置不受影響。",
+    }
+    AskToDeleteRelay {
+        en: "Delete This Relay from Cloudflare?",
+        zh_hant: "要從 Cloudflare 刪除這個中繼嗎？",
+    }
+    WhatDeletingRelayDoes {
+        en: "Hosts that your phone and other computers reach through this relay will stop connecting too. You can't undo this.",
+        zh_hant: "手機與其他電腦上經這個中繼連線的主機也會連不上，而且不能復原。",
+    }
+    DeleteRelay {
+        en: "Delete Relay",
+        zh_hant: "刪除中繼",
+    }
+    HostsHereThatUseRelay {
+        en: "Hosts on this computer that use it",
+        zh_hant: "這台電腦上使用它的主機",
+    }
+    CannotConnectWithoutRelay {
+        en: "Can't connect. No other connection",
+        zh_hant: "會連不上，沒有其他連線方式",
+    }
+    UsesAnotherWay {
+        en: "Uses {method} instead",
+        zh_hant: "改用 {method}",
+    }
+    RelayRemovedHere {
+        en: "The Relay Was Removed from This Computer",
+        zh_hant: "已從這台電腦移除中繼服務",
+    }
+    RelayDeletedFromCloudflare {
+        en: "The Relay Was Deleted from Cloudflare",
+        zh_hant: "已從 Cloudflare 刪除中繼",
+    }
+    RevokeTheToken {
+        en: "Revoke the token you made for Purrdr in Cloudflare so it can't be used any more.",
+        zh_hant: "請到 Cloudflare 撤銷為 Purrdr 建立的權杖，避免它被繼續使用。",
+    }
+    OpenCloudflare {
+        en: "Open Cloudflare",
+        zh_hant: "打開 Cloudflare",
+    }
+    DeletingRelay {
+        en: "Deleting the relay from Cloudflare…",
+        zh_hant: "正在從 Cloudflare 刪除中繼…",
+    }
+    RelayNotDeleted {
+        en: "Couldn't Delete the Relay from Cloudflare",
+        zh_hant: "無法從 Cloudflare 刪除中繼",
+    }
+    RelayNotDeletedNext {
+        en: "Check your internet connection and that the token still works, then try again.",
+        zh_hant: "請檢查網路連線與權杖是否仍有效，再試一次。",
+    }
+    NotSureRelayDeleted {
+        en: "Not Sure the Relay Was Deleted",
+        zh_hant: "不確定中繼有沒有刪除",
+    }
+    NotSureRelayDeletedNext {
+        en: "Check Again looks for the relay in Cloudflare and doesn't delete again.",
+        zh_hant: "重新檢查會看 Cloudflare 上還有沒有這個中繼，不會再刪一次。",
+    }
+    HostHasNoConnection {
+        en: "{name} Has No Connection Left",
+        zh_hant: "{name} 沒有連線方式了",
+    }
+    HostHasNoConnectionNext {
+        en: "It stays in your list. Add a connection to use it again.",
+        zh_hant: "主機留在清單裡，新增一種連線方式就能再用。",
+    }
     TokenExpiring {
         en: "Cloudflare token expiring",
         zh_hant: "Cloudflare 權杖快到期",

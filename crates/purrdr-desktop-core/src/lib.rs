@@ -48,6 +48,7 @@ mod past_sessions;
 mod plan_usage;
 mod relay_setup;
 mod relay_token;
+mod relay_upkeep;
 mod relays;
 mod reminders;
 mod request_card;
@@ -150,9 +151,10 @@ pub use plan_usage::{
 };
 pub use relay_setup::{RelayAccount, RelayStep, RelayTrouble};
 pub use relay_token::{RelayToken, TokenNotice};
+pub use relay_upkeep::RelayUpkeep;
 pub use relays::{
-    RelayAct, RelayOnHost, RelayOnHostStage, RelayPage, RelayService, RelaySetup, RelaySetupStage,
-    RelayStanding,
+    RelayAct, RelayFarewell, RelayOnHost, RelayOnHostStage, RelayPage, RelayRemoval, RelayService,
+    RelaySetup, RelaySetupStage, RelayStanding,
 };
 pub use request_card::{
     ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,

@@ -8,6 +8,7 @@ use purrdr_desktop_core::{
 
 use crate::controls::ButtonLook as _;
 use crate::parts::{Words, card, heading, small_note, text_button};
+use crate::relay_upkeep::farewell;
 use crate::system::habits;
 use crate::upkeep_parts::{Mark, divider, outcome};
 use crate::{app, layout, theme};
@@ -154,6 +155,7 @@ pub fn services(state: &State, words: &Words, cx: &App) -> Div {
         .w_full()
         .gap(layout::GAP)
         .child(heading(words.get(Text::RelayServices), layout::BODY_TEXT))
+        .children(farewell(state, words, cx))
         .children(notices)
         .child(
             card(cx)

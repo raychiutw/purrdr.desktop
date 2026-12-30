@@ -33,6 +33,7 @@ use crate::opened_links::{Destination, OpenedLinks, host_called};
 use crate::outbox::Outbox;
 use crate::pane_layout::terminal_tabs;
 use crate::plan_usage::PlanUsages;
+use crate::relay_upkeep::Tended;
 use crate::relays::{KeptRelay, Relays};
 use crate::requests::{ChatPlace, Requests};
 use crate::runner::{Done, Errand, Hold, Runner, Work};
@@ -57,11 +58,12 @@ use crate::{
     HostUpkeep, Language, LanguageChoice, LeftOnHost, LinkNotice, LoginItemStatus, LookElsewhere,
     NewChat, NewChatAct, NewDevice, NewDeviceKey, NewVersion, NewWorktree, NoteAct, NoteNumber,
     Notification, NotificationKind, NotificationPermission, NotificationTag, OutgoingId,
-    PairingFailure, PairingLink, Panes, RelayAct, RelayPage, RelayService, Reloading, RequestAct,
-    RequestCard, RequestKey, RequestNotice, Services, SettingsPage, SettingsTrouble, Step, TabAct,
-    TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey, TerminalStatus, TerminalTab, Text,
-    ThisComputer, Typed, Update, Updates, UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct,
-    Viewer, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
+    PairingFailure, PairingLink, Panes, RelayAct, RelayFarewell, RelayPage, RelayService,
+    Reloading, RequestAct, RequestCard, RequestKey, RequestNotice, Services, SettingsPage,
+    SettingsTrouble, Step, TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey,
+    TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates, UpkeepAct, UsageAgent,
+    UsageCard, VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd, WindowPlacement,
+    WorktreeAct,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -241,7 +243,9 @@ pub struct State {
     pub host_upkeep: Option<HostUpkeep>,
     pub relays: Vec<RelayService>,
     pub relay_page: Option<RelayPage>,
+    pub relay_farewell: Option<RelayFarewell>,
     kept_relays: Vec<KeptRelay>,
+    hidden_relays: Vec<String>,
     relay_is_unsettled: bool,
     pub plan_usage: Vec<UsageCard>,
     pub shows_usage_left: bool,
@@ -722,6 +726,7 @@ impl State {
             notifies_about_usage: self.notifies_about_usage,
             token_notifications_off: !self.notifies_about_tokens,
             relays: self.kept_relays.clone(),
+            relays_hidden: self.hidden_relays.clone(),
             relay_unsettled: self.relay_is_unsettled,
             told_usage: self.told_usage.clone(),
             asked_about_notifications: self.asked_about_notifications,
@@ -891,7 +896,9 @@ impl Desktop {
             host_upkeep: None,
             relays: Vec::new(),
             relay_page: None,
+            relay_farewell: None,
             kept_relays: settings.relays,
+            hidden_relays: settings.relays_hidden,
             relay_is_unsettled: settings.relay_unsettled,
             plan_usage: Vec::new(),
             shows_usage_left: settings.shows_usage_left,
@@ -968,7 +975,11 @@ impl Desktop {
         let windows = state.windows.iter();
         let windows = windows.map(|window| (window.chat.clone(), Sight::default()));
         let windows = windows.collect();
-        let relays = Relays::new(state.kept_relays.clone(), state.relay_is_unsettled);
+        let relays = Relays::new(
+            state.kept_relays.clone(),
+            state.hidden_relays.clone(),
+            state.relay_is_unsettled,
+        );
         let mut desktop = Self {
             keeper,
             system_languages,
@@ -1720,6 +1731,14 @@ impl Desktop {
                     self.relays.token_checked(&account, checked, &now);
                 }
             }
+            Event::RelayTended(number, address, tended) => {
+                if matches!(tended, Tended::Deleted) {
+                    self.go_around(&address);
+                }
+                for work in self.relays.was_tended(number, address, tended) {
+                    self.runner.start(work);
+                }
+            }
             Event::RelayTokenGone(account) => self.relays.token_is_gone(&account),
             Event::RelayLookedAt(address, version) => self.relays.looked_at(&address, version),
             Event::RelayFound(key, relay) => self.hosts.note_relay(&key, relay),
@@ -2269,8 +2288,20 @@ impl Desktop {
 
     fn act_on_relay(&mut self, act: RelayAct) {
         if let Some(now) = self.now() {
-            for work in self.relays.act(act, now) {
+            for work in self.relays.act(act, &self.state.hosts, now) {
                 self.runner.start(work);
+            }
+        }
+    }
+
+    fn go_around(&mut self, relay: &str) {
+        for host in self.state.hosts.clone() {
+            let around = host.connections.way_around(relay);
+            let around = around.map(|method| method.id.clone());
+            if host.connections.current().relay.as_deref() == Some(relay)
+                && let Some(around) = around
+            {
+                self.change_connections(&host.id, |connections| connections.choose(&around));
             }
         }
     }
@@ -2303,6 +2334,8 @@ impl Desktop {
         self.notifications.keep_of_tokens(&noticed);
         self.state.relays = self.relays.services(&self.state.hosts, &now);
         self.state.relay_page = self.relays.page();
+        self.state.relay_farewell = self.relays.farewell(&self.state.hosts);
+        self.state.hidden_relays = self.relays.hidden().to_vec();
         self.state.kept_relays = self.relays.kept().to_vec();
         self.state.relay_is_unsettled = self.relays.is_unsettled();
     }

@@ -197,6 +197,18 @@ impl Host {
         self.connections.relays()
     }
 
+    pub fn connects_through(&self, relay: &str) -> bool {
+        self.is_reached && self.method_in_use().relay.as_deref() == Some(relay)
+    }
+
+    pub fn needs_relay(&self, relay: &str) -> bool {
+        self.relays().any(|used| used == relay) && self.way_without(relay).is_none()
+    }
+
+    pub fn way_without(&self, relay: &str) -> Option<&ConnectionMethod> {
+        self.connections.way_around(relay)
+    }
+
     pub fn lost_its_service(&self) -> bool {
         self.status == HostStatus::Troubled(HostTrouble::NotInstalled)
             && self.connections.current().kind == ConnectionKind::Ssh

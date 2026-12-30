@@ -112,6 +112,8 @@ pub(crate) struct Settings {
     pub token_notifications_off: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub relays: Vec<KeptRelay>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub relays_hidden: Vec<String>,
     pub relay_unsettled: bool,
     pub asked_about_notifications: bool,
     pub menu_bar_icon_hidden: bool,
@@ -192,6 +194,7 @@ impl Settings {
             told_usage: values.take_each("told_usage"),
             token_notifications_off: values.take("token_notifications_off"),
             relays: values.take_each("relays"),
+            relays_hidden: values.take("relays_hidden"),
             relay_unsettled: values.take("relay_unsettled"),
             asked_about_notifications: values.take("asked_about_notifications"),
             menu_bar_icon_hidden: values.take("menu_bar_icon_hidden"),

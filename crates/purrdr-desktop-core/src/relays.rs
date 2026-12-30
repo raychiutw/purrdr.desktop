@@ -12,9 +12,10 @@ use serde::{Deserialize, Serialize};
 use crate::connections::{ConnectionKind, SignInKey};
 use crate::relay_setup::{ForRelay, ReadyRelay, SetupNews, ToSetUp, moment};
 use crate::relay_token::KeptToken;
+use crate::relay_upkeep::{Tended, Tending, ToTend};
 use crate::runner::{Hold, Work};
 use crate::secrets::SecretStoreFailed;
-use crate::{Host, HostId, RelayAccount, RelayStep, RelayToken, RelayTrouble, Typed};
+use crate::{Host, HostId, RelayAccount, RelayStep, RelayToken, RelayTrouble, RelayUpkeep, Typed};
 
 const DAY: Duration = Duration::from_hours(24);
 const TRY_LATER: Duration = Duration::from_hours(1);
@@ -33,6 +34,11 @@ pub enum RelayAct {
     CheckHost,
     MakeNewCode,
     DeleteToken(String),
+    DeleteTokenAgain(String),
+    Update(String),
+    Remove(String),
+    DeleteFromCloudflare(String),
+    LookAgain(String),
     GoBack,
     Leave,
 }
@@ -53,7 +59,22 @@ pub struct RelayService {
     pub account: Option<RelayAccount>,
     pub token: Option<RelayToken>,
     pub token_not_deleted: bool,
+    pub upkeep: Option<RelayUpkeep>,
     pub hosts: Vec<HostId>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RelayFarewell {
+    pub from: RelayRemoval,
+    pub had_token: bool,
+    pub stranded: Vec<HostId>,
+    address: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RelayRemoval {
+    ThisComputer,
+    Cloudflare,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -152,6 +173,11 @@ pub(crate) struct Relays {
     versions: HashMap<String, String>,
     is_unsettled: bool,
     not_deleted: HashSet<String>,
+    hidden: Vec<String>,
+    leaving: HashMap<String, (RelayRemoval, bool)>,
+    tended: HashMap<String, (u64, RelayUpkeep)>,
+    farewell: Option<RelayFarewell>,
+    dropped: Vec<HostId>,
     service: Option<String>,
     setup: Option<Setup>,
     on_host: Option<OnHost>,
@@ -184,9 +210,10 @@ fn used_by(address: &str, hosts: &[Host]) -> Vec<HostId> {
 }
 
 impl Relays {
-    pub fn new(kept: Vec<KeptRelay>, is_unsettled: bool) -> Self {
+    pub fn new(kept: Vec<KeptRelay>, hidden: Vec<String>, is_unsettled: bool) -> Self {
         Self {
             kept,
+            hidden,
             is_unsettled,
             ..Self::default()
         }
@@ -194,6 +221,20 @@ impl Relays {
 
     pub fn kept(&self) -> &[KeptRelay] {
         &self.kept
+    }
+
+    pub fn hidden(&self) -> &[String] {
+        &self.hidden
+    }
+
+    pub fn farewell(&self, hosts: &[Host]) -> Option<RelayFarewell> {
+        let mut farewell = self.farewell.clone()?;
+        if farewell.from == RelayRemoval::Cloudflare {
+            let stranded = hosts.iter();
+            let stranded = stranded.filter(|host| host.needs_relay(&farewell.address));
+            farewell.stranded = stranded.map(|host| host.id.clone()).collect();
+        }
+        Some(farewell)
     }
 
     pub fn is_unsettled(&self) -> bool {
@@ -221,7 +262,8 @@ impl Relays {
     pub fn services(&self, hosts: &[Host], now: &ZonedDateTime) -> Vec<RelayService> {
         let mut services: Vec<_> = self.kept.iter().map(|kept| kept.shown(now)).collect();
         for address in hosts.iter().flat_map(Host::relays) {
-            if services.iter().all(|service| service.address != address) {
+            let is_shown = services.iter().any(|service| service.address == address);
+            if !is_shown && !self.hidden.iter().any(|hidden| hidden == address) {
                 let version = self.versions.get(address).cloned();
                 services.push(RelayService {
                     address: address.to_owned(),
@@ -230,6 +272,7 @@ impl Relays {
                     account: None,
                     token: None,
                     token_not_deleted: false,
+                    upkeep: None,
                     hosts: Vec::new(),
                 });
             }
@@ -237,6 +280,8 @@ impl Relays {
         for service in &mut services {
             service.hosts = used_by(&service.address, hosts);
             service.token_not_deleted = self.not_deleted.contains(&service.address);
+            let tended = self.tended.get(&service.address);
+            service.upkeep = tended.map(|(_, upkeep)| upkeep.clone());
         }
         services
     }
@@ -254,7 +299,7 @@ impl Relays {
         self.service.clone().map(RelayPage::Service)
     }
 
-    pub fn act(&mut self, act: RelayAct, now: Timestamp) -> Vec<Work> {
+    pub fn act(&mut self, act: RelayAct, hosts: &[Host], now: Timestamp) -> Vec<Work> {
         match act {
             RelayAct::Show(address) => return self.show(address),
             RelayAct::SetUp => self.open_setup(None),
@@ -290,13 +335,35 @@ impl Relays {
                 }
             }
             RelayAct::DeleteToken(address) => {
-                self.not_deleted.remove(&address);
-                let account = self.at(&address).and_then(|kept| kept.account.clone());
-                let work = account.map(|account| Work::DeleteRelayToken(address, account.id));
-                return work.into_iter().collect();
+                self.leaving.remove(&address);
+                return self.delete_token(address).into_iter().collect();
+            }
+            RelayAct::DeleteTokenAgain(address) => {
+                return self.delete_token(address).into_iter().collect();
+            }
+            RelayAct::Remove(address) => return self.remove(address, RelayRemoval::ThisComputer),
+            RelayAct::Update(address) => {
+                let dropped = hosts.iter().filter(|host| host.connects_through(&address));
+                let dropped = dropped.map(|host| host.id.clone()).collect();
+                return self.tend(address, Tending::Update, dropped);
+            }
+            RelayAct::DeleteFromCloudflare(address) => {
+                return self.tend(address, Tending::Delete, Vec::new());
+            }
+            RelayAct::LookAgain(address) => {
+                let tended = self.tended.get(&address).map(|(_, upkeep)| upkeep);
+                let tending = match tended {
+                    Some(RelayUpkeep::NotSureUpdated) => Tending::LookIfUpdated,
+                    Some(RelayUpkeep::NotSureDeleted) => Tending::LookIfDeleted,
+                    _ => return Vec::new(),
+                };
+                return self.tend(address, tending, Vec::new());
             }
             RelayAct::GoBack => self.go_back(),
-            RelayAct::Leave => self.leave(),
+            RelayAct::Leave => {
+                self.leave();
+                self.put_results_away();
+            }
         }
         Vec::new()
     }
@@ -307,14 +374,116 @@ impl Relays {
         self.service = None;
     }
 
+    fn put_results_away(&mut self) {
+        self.farewell = None;
+        self.tended
+            .retain(|_, (_, upkeep)| upkeep.is_under_way() || upkeep.is_unsure());
+    }
+
+    fn delete_token(&mut self, address: String) -> Option<Work> {
+        self.not_deleted.remove(&address);
+        let account = self.at(&address)?.account.clone()?;
+        Some(Work::DeleteRelayToken(address, account.id))
+    }
+
+    fn remove(&mut self, address: String, from: RelayRemoval) -> Vec<Work> {
+        let had_token = self.at(&address).is_some_and(|kept| kept.token.is_some());
+        self.leaving.insert(address.clone(), (from, had_token));
+        if had_token {
+            return self.delete_token(address).into_iter().collect();
+        }
+        self.say_farewell(&address);
+        Vec::new()
+    }
+
+    fn say_farewell(&mut self, address: &str) {
+        let Some((from, had_token)) = self.leaving.remove(address) else {
+            return;
+        };
+        self.kept.retain(|kept| kept.address != address);
+        self.tended.remove(address);
+        if self.hidden.iter().all(|hidden| hidden != address) {
+            self.hidden.push(address.to_owned());
+        }
+        if self.service.as_deref() == Some(address) {
+            self.leave();
+        }
+        self.farewell = Some(RelayFarewell {
+            from,
+            had_token,
+            stranded: Vec::new(),
+            address: address.to_owned(),
+        });
+    }
+
+    fn tend(&mut self, address: String, tending: Tending, dropped: Vec<HostId>) -> Vec<Work> {
+        let is_busy = self.tended.get(&address);
+        if is_busy.is_some_and(|(_, upkeep)| upkeep.is_under_way()) {
+            return Vec::new();
+        }
+        let kept = self.at(&address).filter(|kept| kept.token.is_some());
+        let Some((account, known_version)) =
+            kept.and_then(|kept| Some((kept.account.clone()?.id, kept.version.clone())))
+        else {
+            return Vec::new();
+        };
+        self.last += 1;
+        let upkeep = match tending {
+            Tending::Update => RelayUpkeep::Updating,
+            Tending::Delete => RelayUpkeep::Deleting,
+            Tending::LookIfUpdated | Tending::LookIfDeleted => RelayUpkeep::Looking,
+        };
+        if tending == Tending::Update {
+            self.dropped = dropped;
+        }
+        self.tended.insert(address.clone(), (self.last, upkeep));
+        vec![Work::TendRelay(ToTend {
+            number: self.last,
+            address,
+            account,
+            known_version,
+            tending,
+        })]
+    }
+
+    pub fn was_tended(&mut self, number: u64, address: String, tended: Tended) -> Vec<Work> {
+        let last = self.tended.get(&address).map(|(number, _)| *number);
+        if last != Some(number) {
+            return Vec::new();
+        }
+        let upkeep = match tended {
+            Tended::Deleted => {
+                self.tended
+                    .insert(address.clone(), (number, RelayUpkeep::NotInCloudflare));
+                return self.remove(address, RelayRemoval::Cloudflare);
+            }
+            Tended::Updated(version) => {
+                if let Some(kept) = self.at(&address) {
+                    kept.version = Some(version.clone());
+                }
+                let dropped = std::mem::take(&mut self.dropped);
+                RelayUpkeep::Updated { version, dropped }
+            }
+            Tended::NotUpdated => RelayUpkeep::NotUpdated,
+            Tended::NotSureUpdated => RelayUpkeep::NotSureUpdated,
+            Tended::NotDeleted => RelayUpkeep::NotDeleted,
+            Tended::NotSureDeleted => RelayUpkeep::NotSureDeleted,
+            Tended::NotThere => RelayUpkeep::NotInCloudflare,
+        };
+        self.tended.insert(address, (number, upkeep));
+        Vec::new()
+    }
+
     fn go_back(&mut self) {
         if self.on_host.take().is_none() && self.setup.take().is_none() {
             self.service = None;
+            self.put_results_away();
         }
     }
 
     pub fn show(&mut self, address: String) -> Vec<Work> {
         self.leave();
+        self.farewell = None;
         self.service = Some(address.clone());
         vec![Work::LookAtRelay(ToLookAtRelay { address })]
     }
@@ -322,6 +491,7 @@ impl Relays {
     fn open_setup(&mut self, renews: Option<String>) {
         self.last += 1;
         self.on_host = None;
+        self.farewell = None;
         self.setup = Some(Setup {
             number: self.last,
             renews,
@@ -442,6 +612,9 @@ impl Relays {
     fn record(&mut self, ready: &ReadyRelay, now: &ZonedDateTime) {
         self.is_unsettled = false;
         self.not_deleted.remove(&ready.address);
+        self.leaving.remove(&ready.address);
+        self.tended.remove(&ready.address);
+        self.hidden.retain(|hidden| *hidden != ready.address);
         self.checks.remove(&ready.account.id);
         let relay = KeptRelay {
             address: ready.address.clone(),
@@ -466,6 +639,7 @@ impl Relays {
                 if let Some(kept) = self.at(address) {
                     kept.token = None;
                 }
+                self.say_farewell(address);
             }
             Err(SecretStoreFailed) => {
                 self.not_deleted.insert(address.to_owned());
@@ -500,6 +674,8 @@ impl Relays {
                 }
             }
         }
+        self.hidden
+            .retain(|address| !used_by(address, hosts).is_empty());
         if let Some(address) = &self.service
             && self.kept.iter().all(|kept| kept.address != *address)
             && used_by(address, hosts).is_empty()
@@ -712,6 +888,7 @@ impl KeptRelay {
             account: self.account.clone(),
             token: self.token.as_ref().map(|token| token.shown(now)),
             token_not_deleted: false,
+            upkeep: None,
             hosts: Vec::new(),
         }
     }

@@ -24,6 +24,7 @@ use crate::parts::{
     Command, UPDATE, Words, card, heading, labelled, note, paragraph, small_note, text_button,
 };
 use crate::relay_rows::{act, renew, shown_address, token_notice, told_standing};
+use crate::relay_upkeep::{latest, maintenance, news};
 use crate::setup_code::{self, OnClipboard};
 use crate::system::{System, habits, running};
 use crate::system_panels::Question;
@@ -327,7 +328,7 @@ fn token_section(service: &RelayService, words: &Words, cx: &App) -> Div {
             let again = Button::new("delete-token-again")
                 .plain(cx)
                 .label(words.get(Text::TryAgain))
-                .on_click(move |_, _, cx| act(RelayAct::DeleteToken(address.clone()), cx));
+                .on_click(move |_, _, cx| act(RelayAct::DeleteTokenAgain(address.clone()), cx));
             let title = words.get(Text::TokenNotDeleted);
             section.child(outcome(Mark::Trouble, title, None, Some(again), cx))
         })
@@ -337,14 +338,17 @@ fn service_page(service: &RelayService, state: &State, words: &Words, cx: &App) 
     let address = shown_address(&service.address);
     let version = version_told(service, words);
     let rows = [
-        fact(Text::RelayAddress, address, None, words, cx).into_any_element(),
-        fact(Text::Version, &version, None, words, cx).into_any_element(),
+        fact(Text::RelayAddress, address, None, words, cx),
+        fact(Text::Version, &version, None, words, cx),
     ];
+    let rows = rows.into_iter().chain(latest(service, state, words, cx));
     page()
+        .children(news(service, state, words, cx))
         .children(token_notice(0, service, words, cx))
-        .child(group(rows, cx))
+        .child(group(rows.map(Div::into_any_element), cx))
         .child(hosts_that_use(service, state, words, cx))
         .child(token_section(service, words, cx))
+        .child(maintenance(service, state, words, cx))
 }
 
 fn page() -> Div {

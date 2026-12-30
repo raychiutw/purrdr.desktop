@@ -27,6 +27,7 @@ use crate::hosts::HostId;
 use crate::new_devices::NewDeviceWait;
 use crate::new_version::{Build, CheckFailure, NewVersion, ToCheck};
 use crate::relay_setup::{ReadyRelay, SetupNews};
+use crate::relay_upkeep::Tended;
 use crate::reminders::ToRemind;
 use crate::requests::RequestNews;
 use crate::runner::Done;
@@ -206,6 +207,7 @@ pub(crate) enum Event {
     RelayTokenGone(String),
     RelayLookedAt(String, Option<String>),
     RelayFound(SignInKey, String),
+    RelayTended(u64, String, Tended),
     RelaysAreDue,
     WaitedForRelayOnHost(u64),
 }

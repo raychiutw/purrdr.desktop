@@ -293,6 +293,11 @@ impl Connections {
         staying.filter_map(|method| method.relay.as_deref())
     }
 
+    pub(crate) fn way_around(&self, relay: &str) -> Option<&ConnectionMethod> {
+        let mut usable = self.methods.iter().filter(|kept| kept.removal.is_none());
+        usable.find(|method| method.relay.as_deref() != Some(relay))
+    }
+
     pub(crate) fn change_address(&mut self, id: &ConnectionId, address: String) -> bool {
         let method = self.staying(id);
         let method = method.map(|method| method.address = Some(address));

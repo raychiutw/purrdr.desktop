@@ -27,6 +27,7 @@ use crate::notes::{NoteHandled, NoteRead, ToHandleNote, ToReadNote};
 use crate::past_sessions::{SessionsRead, ToReadSessions};
 use crate::plan_usage::ToReadUsage;
 use crate::relay_setup::{ReadyRelay, ToSetUp};
+use crate::relay_upkeep::ToTend;
 use crate::relays::ToLookAtRelay;
 use crate::reminders::ToRemind;
 use crate::requests::{Answered, RequestNews, ToAnswer};
@@ -79,6 +80,7 @@ pub(crate) enum Work {
     DeleteRelayToken(String, String),
     CheckRelayToken(String),
     LookAtRelay(ToLookAtRelay),
+    TendRelay(ToTend),
     FindRelay(SignInKey),
     WaitForRelays(Timestamp, Held),
     WaitForRelayOnHost(u64, Duration),
@@ -309,6 +311,14 @@ impl Runner {
                         Err(error) => Err(error),
                     };
                     reporter.report(Event::RelayTokenChecked(account, checked));
+                });
+            }
+            Work::TendRelay(to_tend) => {
+                let door = self.services.cloudflare.clone();
+                let under_way = self.under_way.0.clone();
+                self.spawn(async move {
+                    to_tend.run(reach, door, reporter).await;
+                    drop(under_way);
                 });
             }
             Work::LookAtRelay(look) => {
