@@ -108,7 +108,7 @@ Claude Code 在主機上留給使用者的「You Should Know」說明。同意�
 _避免_:提示、公告
 
 **聊天面板**:
-主視窗右側的一欄,顯示目前聊天的待辦、背景子 Agent 與變更。程式是 `PanelSection`、`PanelPlace`。
+主視窗右側的一欄,顯示目前聊天的用量與 Context、待辦、背景子 Agent 與變更。程式是 `PanelSection`、`PanelPlace`。
 _避免_:側欄(那是左邊的聊天列表)、檢閱器
 
 **變更**:
