@@ -134,6 +134,7 @@ pub(crate) struct NotKept;
 pub(crate) enum Heard {
     Status(Option<Work>),
     Chats,
+    ListedAgain,
     OtherChats,
     Workspaces,
     Conversation(Reader, ConversationId, Result<Change, Cause>),
@@ -674,13 +675,14 @@ impl Hosts {
             News::NewDevices(change) => return Some(Heard::NewDevices(change)),
             News::ListedAgain(result) => {
                 let reads_others = host.others.any_works();
+                let is_listed = result.is_ok();
                 match (host.reload.take(), result) {
                     (_, Ok(())) => host.was_read(at),
                     (_, Err(Cause::Herdr(_))) if reads_others => host.was_read(at),
                     (Some(_), Err(_)) => host.was_not_reloaded(),
                     (None, Err(_)) => {}
                 }
-                return None;
+                return is_listed.then_some(Heard::ListedAgain);
             }
         };
         let work = happened.and_then(|happened| self.goes_on(id, happened, now));
