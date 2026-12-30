@@ -198,6 +198,15 @@ impl Chat {
         self.source_trouble
     }
 
+    pub fn posts_to(&self) -> Option<&str> {
+        let only_posts = self.abilities.posts_to_group && !self.abilities.sends;
+        only_posts.then(|| self.group.as_deref().unwrap_or(&self.name))
+    }
+
+    pub fn stopping_may_end_more(&self) -> bool {
+        self.key.source.is_some()
+    }
+
     pub fn place(&self) -> Option<&str> {
         Some(&*self.workspace).filter(|place| !place.is_empty())
     }

@@ -3,7 +3,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use purrdr_relay_client::{
-    Chat, Connection, Delivery, ForceStopOutcome, NewTab, OutgoingMessage, StopReport,
+    Chat, Connection, Delivery, ForceStopOutcome, NewTab, OtherChat, OtherStopOutcome,
+    OutgoingMessage, StopReport,
 };
 use tokio::sync::{mpsc, watch};
 use tokio::time::{sleep, timeout};
@@ -75,6 +76,7 @@ pub(crate) struct HostErrand {
 pub(crate) enum Errand {
     Send(ChatKey, OutgoingId, OutgoingMessage),
     Stop(ChatKey, Chat),
+    StopElsewhere(ChatKey, Box<OtherChat>),
     ForceQuit(ChatKey, Chat),
     ReadNote(ToReadNote),
     HandleNote(ToHandleNote),
@@ -97,6 +99,7 @@ pub(crate) enum Errand {
 pub(crate) enum Done {
     Sent(ChatKey, OutgoingId, Result<Delivery, Cause>),
     Stopped(ChatKey, Result<StopReport, Cause>),
+    StoppedElsewhere(ChatKey, Result<OtherStopOutcome, Cause>),
     Forced(ChatKey, Result<ForceStopOutcome, Cause>),
     NoteRead(NoteRead),
     NoteHandled(NoteHandled),
@@ -301,6 +304,10 @@ impl Errand {
             Self::Stop(chat, known) => {
                 let result = connection.stop(&known).await.map_err(Cause::from);
                 Done::Stopped(chat, result)
+            }
+            Self::StopElsewhere(chat, known) => {
+                let result = connection.stop_other(&known).await.map_err(Cause::from);
+                Done::StoppedElsewhere(chat, result)
             }
             Self::ForceQuit(chat, known) => {
                 let result = connection.force_stop(&known).await.map_err(Cause::from);

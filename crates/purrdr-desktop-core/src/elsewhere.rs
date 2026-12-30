@@ -50,6 +50,9 @@ impl ChatAbilities {
     fn of(chat: &relay::OtherChat) -> Self {
         Self {
             reads: chat.can(Ability::Read),
+            sends: chat.can(Ability::Send),
+            stops: chat.can(Ability::Stop),
+            posts_to_group: chat.can(Ability::PostToGroup),
             ..Self::default()
         }
     }

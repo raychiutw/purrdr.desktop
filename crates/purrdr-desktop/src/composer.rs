@@ -9,14 +9,16 @@ use gpui_kit::{
     SharedString, Window, div,
 };
 use purrdr_desktop_core::{
-    Action, Blocked, ChatKey, ChatStatus, Desktop, ForceQuit, SourceTrouble, StopTold, Stopping,
-    Text, Token, Typed, Viewer,
+    Action, Blocked, Chat, ChatKey, ChatStatus, Desktop, ForceQuit, SourceTrouble, StopTold,
+    Stopping, Text, Token, Typed, Viewer,
 };
 
 use crate::force_quit_view::force_quit;
 use crate::keys::{KeepComposing, NewLine, NextField, PreviousField};
+use crate::outgoing_view::why_not_sent;
 use crate::parts::{Words, labelled};
 use crate::system::habits;
+use crate::system_panels::Question;
 use crate::{app, layout, note_view, platform_ime, theme};
 
 const MOST_LINES: usize = 8;
@@ -101,7 +103,7 @@ impl Composer {
             return;
         };
         let shown = state.chat_in(&self.viewer);
-        let agent = shown.and_then(|chat| chat.agent.as_deref());
+        let agent = shown.and_then(|chat| chat.posts_to().or(chat.agent.as_deref()));
         let name = Words(state.language).about(Text::MessageTo, agent.unwrap_or("Agent"));
         let chat = shown.map(|chat| chat.key.clone());
         let draft = view.composer.draft.clone();
@@ -164,11 +166,15 @@ impl Composer {
     fn at_the_moment(&self, words: &Words, cx: &App) -> Option<AnyElement> {
         let state = self.desktop.read(cx).state();
         let composer = &state.view(&self.viewer)?.composer;
-        let is_working = state
-            .chat_in(&self.viewer)
-            .is_some_and(|chat| chat.status == ChatStatus::Working);
+        let chat = state.chat_in(&self.viewer);
+        let is_working = chat.is_some_and(|chat| chat.status == ChatStatus::Working);
+        let ends_more = chat.is_some_and(Chat::stopping_may_end_more);
+        let has_field = chat.is_none_or(|chat| chat.abilities.writes());
         let stopping = match composer.stopping {
             Stopping::Ready => None,
+            Stopping::Asking if ends_more => {
+                Some(words.get(Text::StoppingWithBackground).to_owned())
+            }
             Stopping::Asking => Some(words.get(Text::Stopping).to_owned()),
             Stopping::Told(told) => Some(told_about_stopping(told, words)),
         };
@@ -191,7 +197,8 @@ impl Composer {
                     .min_w_0()
                     .text_color(cx.theme().muted_foreground)
                     .child(text)
-            }));
+            }))
+            .children((!has_field).then(|| self.stop_button(words, cx)).flatten());
         Some(line.into_any_element())
     }
 
@@ -219,9 +226,18 @@ impl Composer {
         let state = self.desktop.read(cx).state();
         let chat = state.chat_in(&self.viewer)?;
         let composer = &state.view(&self.viewer)?.composer;
-        if chat.status != ChatStatus::Working || composer.blocked.is_some() {
+        let may_stop = chat.abilities.stops && composer.blocked.is_none();
+        if chat.status != ChatStatus::Working || !may_stop {
             return None;
         }
+        let question = chat.stopping_may_end_more().then(|| {
+            let agent = chat.agent.as_deref().unwrap_or("Agent");
+            let title = words.about(Text::AskToStopAgent, agent);
+            let told = words.about(Text::StoppingEndsMore, chat.source_name());
+            Question::new(title, told, words.get(Text::Stop))
+                .or(words.get(Text::Cancel))
+                .destructive()
+        });
         let key = chat.key.clone();
         let is_asking = composer.stopping == Stopping::Asking
             || composer.force_quit == Some(ForceQuit::UnderWay);
@@ -235,7 +251,15 @@ impl Composer {
             .tooltip(words.get(Text::Stop))
             .disabled(is_asking)
             .child(square)
-            .on_click(move |_, _, cx| app::apply_later(Action::Stop(key.clone()), cx));
+            .on_click(move |_, window, cx| {
+                let key = key.clone();
+                match question.clone() {
+                    Some(question) => question.ask(window, cx, move |_, cx| {
+                        app::apply_later(Action::Stop(key.clone()), cx);
+                    }),
+                    None => app::apply_later(Action::Stop(key), cx),
+                }
+            });
         Some(button)
     }
 
@@ -265,6 +289,12 @@ impl Render for Composer {
         let blocked = state
             .view(&self.viewer)
             .and_then(|view| view.composer.blocked);
+        let refused = state
+            .view(&self.viewer)
+            .and_then(|view| view.composer.refused);
+        let has_field = chat.is_none_or(|chat| chat.abilities.writes());
+        let group = chat.and_then(Chat::posts_to).map(str::to_owned);
+        let group = group.filter(|_| blocked.is_none());
         let input = self.input.read(cx);
         let (is_empty, is_composing) = (input.value().is_empty(), input.is_composing());
         let is_ready = blocked.is_none() && !is_composing && !input.value().trim().is_empty();
@@ -310,7 +340,28 @@ impl Render for Composer {
             .children(self.at_the_moment(&words, cx))
             .children(force_quit(state, &self.viewer, &words, cx))
             .children(self.note(&words, window, cx))
-            .child(field)
+            .children(refused.map(|why| {
+                let text = format!(
+                    "{} {}",
+                    words.get(why_not_sent(why)),
+                    words.get(Text::NotTakenStaysHere)
+                );
+                labelled("not-sent", Role::Alert, text.clone().into())
+                    .w_full()
+                    .text_size(layout::SMALL_TEXT)
+                    .text_color(cx.theme().danger)
+                    .child(text)
+            }))
+            .children(has_field.then_some(field))
+            .children(group.map(|name| {
+                let text = SharedString::from(words.about(Text::GroupSeesThis, &name));
+                labelled("group-note", Role::Status, text.clone())
+                    .w_full()
+                    .text_center()
+                    .text_size(layout::SMALL_TEXT)
+                    .text_color(cx.theme().muted_foreground)
+                    .child(text)
+            }))
             .children(blocked.map(|blocked| {
                 let text = why(blocked);
                 let source = chat.map_or("", |chat| chat.source_name());

@@ -17,9 +17,9 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, Away, ChatKey, Code, Conversation, ConversationPhase, Desktop, HostStatus, NotReloaded,
-    Outgoing, Place, Row, RowContent, RowId, SourceTrouble, State, StepResult, Steps, Text, Token,
-    ToolStep, UserSaid, ViewAct, Viewer, images, opens_outside, told_moment,
+    Action, Away, ChatKey, ChatStatus, Code, Conversation, ConversationPhase, Desktop, HostStatus,
+    NotReloaded, Outgoing, Place, Row, RowContent, RowId, SourceTrouble, State, StepResult, Steps,
+    Text, Token, ToolStep, UserSaid, ViewAct, Viewer, images, opens_outside, told_moment,
 };
 
 use crate::composer::Composer;
@@ -452,7 +452,10 @@ impl Render for ConversationView {
             .then(|| mode_not_applied(&state, &words, cx))
             .flatten();
         let chat = state.chat_in(&self.viewer);
-        let has_composer = chat.is_none_or(|chat| chat.abilities.writes());
+        let has_composer = chat.is_none_or(|chat| {
+            let is_working = chat.status == ChatStatus::Working;
+            chat.abilities.writes() || (chat.abilities.stops && is_working)
+        });
         let near_start = self.list.logical_scroll_top().item_ix < NEAR_THE_START;
         v_flex()
             .size_full()

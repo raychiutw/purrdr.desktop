@@ -128,17 +128,21 @@ fn describe(status: OutgoingStatus) -> Text {
         OutgoingStatus::Sending => Text::Sending,
         OutgoingStatus::Delivered => Text::Delivered,
         OutgoingStatus::Unknown => Text::MayHaveArrived,
-        OutgoingStatus::NotSent(why) => match why {
-            NotSent::EarlierNotSent => Text::EarlierNotSent,
-            NotSent::Offline => Text::NotSentOffline,
-            NotSent::ReadOnly => Text::NotSentReadOnly,
-            NotSent::ChatChanged => Text::NotSentChatChanged,
-            NotSent::NeedsAnswer => Text::NotSentNeedsAnswer,
-            NotSent::HostBusy => Text::NotSentBusy,
-            NotSent::HostTooOld => Text::NotSentTooOld,
-            NotSent::HerdrTrouble => Text::NotSentHerdr,
-            NotSent::SourceTrouble => Text::NotSentSource,
-            NotSent::Unknown => Text::NotSentUnknown,
-        },
+        OutgoingStatus::NotSent(why) => why_not_sent(why),
+    }
+}
+
+pub fn why_not_sent(why: NotSent) -> Text {
+    match why {
+        NotSent::EarlierNotSent => Text::EarlierNotSent,
+        NotSent::Offline => Text::NotSentOffline,
+        NotSent::ReadOnly => Text::NotSentReadOnly,
+        NotSent::ChatChanged => Text::NotSentChatChanged,
+        NotSent::NeedsAnswer => Text::NotSentNeedsAnswer,
+        NotSent::HostBusy => Text::NotSentBusy,
+        NotSent::HostTooOld => Text::NotSentTooOld,
+        NotSent::HerdrTrouble => Text::NotSentHerdr,
+        NotSent::SourceTrouble => Text::NotSentSource,
+        NotSent::Unknown => Text::NotSentUnknown,
     }
 }

@@ -1612,6 +1612,11 @@ impl Desktop {
                 self.wait_to_stop(&chat, wait);
                 self.follow_force_quit();
             }
+            Done::StoppedElsewhere(chat, result) => {
+                let outbox = self.outboxes.get_mut(&chat);
+                let wait = outbox.and_then(|outbox| outbox.stopped_elsewhere(result));
+                self.wait_to_stop(&chat, wait);
+            }
             Done::NoteRead(read) => self.notes.read(read),
             Done::NoteHandled(handled) => self.notes.handled(handled),
             Done::NotesUndone(host, result) => {
@@ -2482,6 +2487,9 @@ impl Desktop {
             && let Some(outbox) = self.outbox(chat)
         {
             outbox.open();
+            if let Some(id) = id.as_ref().filter(|_| is_elsewhere && same_chat) {
+                outbox.moved_to(id);
+            }
             if id.is_none() {
                 outbox.nothing_said_yet();
             }
@@ -3054,7 +3062,13 @@ impl Desktop {
 
     fn outbox(&mut self, chat: &ChatKey) -> Option<&mut Outbox> {
         let is_known = self.hosts.has(chat.host());
-        is_known.then(|| self.outboxes.entry(chat.clone()).or_default())
+        is_known.then(|| {
+            let outbox = self.outboxes.entry(chat.clone());
+            outbox.or_insert_with(|| match chat.source() {
+                Some(_) => Outbox::elsewhere(),
+                None => Outbox::default(),
+            })
+        })
     }
 
     fn send(&mut self, chat: &ChatKey, put_in: impl FnOnce(&mut Outbox)) {
@@ -3077,7 +3091,15 @@ impl Desktop {
             Line::Unsettled => return,
         };
         let known = self.hosts.chat(chat);
+        let other = self.hosts.other(chat);
         let compose = |text: &str| {
+            if let Some(other) = other {
+                let message = match other.abilities.sends {
+                    true => relay::OutgoingMessage::to_other(&other.known, text),
+                    false => relay::OutgoingMessage::to_group_of(&other.known, text),
+                };
+                return message.map_err(Cause::from);
+            }
             let known = known.ok_or(Cause::Refused(Refusal::ChatChanged))?;
             relay::OutgoingMessage::to(known, text).map_err(Cause::from)
         };
@@ -3101,12 +3123,18 @@ impl Desktop {
             return;
         };
         let (connection, known) = (access.connection, access.chat.clone());
-        let outbox = self.outboxes.entry(chat.clone()).or_default();
+        let other = access.other.map(|other| Box::new(other.known.clone()));
+        let Some(outbox) = self.outbox(chat) else {
+            return;
+        };
         if !is_working || !abilities.stops || !outbox.may_stop() {
             return;
         }
         outbox.stops(known.clone());
-        let errand = Errand::Stop(chat.clone(), known);
+        let errand = match other {
+            Some(other) => Errand::StopElsewhere(chat.clone(), other),
+            None => Errand::Stop(chat.clone(), known),
+        };
         self.runner
             .start(self.hosts.run(chat.host(), connection, errand));
     }

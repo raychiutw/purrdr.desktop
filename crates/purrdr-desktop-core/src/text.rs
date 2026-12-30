@@ -5207,6 +5207,26 @@ texts! {
         en: "You can answer once {name} is working on the host again.",
         zh_hant: "主機上的 {name} 恢復後，就能在這裡回答。",
     }
+    NotTakenStaysHere {
+        en: "What you wrote is still in the message field.",
+        zh_hant: "寫好的內容還在輸入框。",
+    }
+    GroupSeesThis {
+        en: "Everyone in {name} will see this",
+        zh_hant: "「{name}」整個群組都看得到",
+    }
+    AskToStopAgent {
+        en: "Stop {name}?",
+        zh_hant: "要停止 {name} 嗎？",
+    }
+    StoppingEndsMore {
+        en: "This chat was started in {name}. Any background work stops too. Files that were already changed are kept.",
+        zh_hant: "這個聊天是從 {name} 開的。如果有背景工作，也會一起停止。已經改過的檔案會留著。",
+    }
+    StoppingWithBackground {
+        en: "Stopping… Background work stops too.",
+        zh_hant: "正在停止⋯ 背景工作也會一起停下。",
+    }
 }
 
 pub fn what_works_without_the_host(needing: &[Text], language: Language) -> String {
