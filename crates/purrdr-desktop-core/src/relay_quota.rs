@@ -32,7 +32,7 @@ pub struct HostRelayUsage {
     pub why: Option<NoRelayUsage>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RelayQuota {
     pub address: String,
     pub account: Option<RelayAccount>,

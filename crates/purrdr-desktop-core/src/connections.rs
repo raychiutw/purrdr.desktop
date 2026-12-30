@@ -1,3 +1,5 @@
+use std::fmt;
+
 use purrdr_relay_client::{self as relay, SshDestination};
 use purrdr_relay_wire::https_pairing::canonical_address;
 use serde::{Deserialize, Serialize};
@@ -83,13 +85,13 @@ pub(crate) fn is_same_address(one: Option<&str>, another: Option<&str>) -> bool 
     one.map(whole) == another.map(whole)
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConnectionMethod {
     pub id: ConnectionId,
     pub kind: ConnectionKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip)]
     pub relay: Option<String>,
     #[serde(skip)]
     pub removal: Option<Removal>,
@@ -99,6 +101,18 @@ pub struct ConnectionMethod {
 pub enum Removal {
     UnderWay,
     Failed,
+}
+
+impl fmt::Debug for ConnectionMethod {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ConnectionMethod")
+            .field("id", &self.id)
+            .field("kind", &self.kind)
+            .field("address", &self.address)
+            .field("removal", &self.removal)
+            .finish_non_exhaustive()
+    }
 }
 
 impl ConnectionMethod {
@@ -287,6 +301,14 @@ impl Connections {
             method.relay = None;
         });
         kept.is_some()
+    }
+
+    pub(crate) fn to_save(&self) -> Self {
+        let mut saved = self.clone();
+        for method in &mut saved.methods {
+            method.relay = None;
+        }
+        saved
     }
 
     pub(crate) fn leads_through(&mut self, id: &ConnectionId, relay: String) {

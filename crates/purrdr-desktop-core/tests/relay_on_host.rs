@@ -401,7 +401,7 @@ fn a_relay_set_up_on_my_phone_is_known_from_the_host() {
         assert_eq!(relays[0].standing, RelayStanding::Unknown);
     };
     known(&running);
-    assert!(running.settings().contains(RELAY));
+    assert!(!running.settings().contains(RELAY));
     known(&running.reopen());
 }
 

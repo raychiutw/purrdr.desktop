@@ -77,7 +77,7 @@ impl From<&Host> for SavedHost {
             backup_declined: host.backup_declined,
             told_service_news: host.told_service_news.clone(),
             notes_allowed: host.notes_allowed,
-            connections: host.connections.clone(),
+            connections: host.connections.to_save(),
         }
     }
 }

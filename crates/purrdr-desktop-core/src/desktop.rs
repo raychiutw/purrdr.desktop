@@ -54,7 +54,7 @@ use crate::plan_usage::PlanUsages;
 use crate::relay_access::{RelayJoined, ToJoinRelay};
 use crate::relay_quota::RelayQuotas;
 use crate::relay_upkeep::RelayTended;
-use crate::relays::{Joined, KeptRelay, Relays};
+use crate::relays::{HiddenRelays, Joined, KeptRelay, Relays};
 use crate::requests::{ChatPlace, Requests};
 use crate::review::Reviews;
 use crate::runner::{Done, Errand, Hold, Runner, Work};
@@ -349,7 +349,7 @@ pub struct State {
     pub relay_page: Option<RelayPage>,
     pub relay_farewell: Option<RelayFarewell>,
     kept_relays: Vec<KeptRelay>,
-    hidden_relays: Vec<String>,
+    hidden_relays: HiddenRelays,
     relay_is_unsettled: bool,
     pub plan_usage: Vec<UsageCard>,
     chat_usage: Option<ChatUsage>,
@@ -942,7 +942,7 @@ impl State {
             notifies_about_usage: self.notifies_about_usage,
             token_notifications_off: !self.notifies_about_tokens,
             relays: self.kept_relays.clone(),
-            relays_hidden: self.hidden_relays.clone(),
+            relays_hidden: self.hidden_relays.0.clone(),
             relay_unsettled: self.relay_is_unsettled,
             traffic: self.kept_traffic.clone(),
             told_usage: self.told_usage.clone(),
@@ -1253,7 +1253,7 @@ impl Desktop {
             relay_page: None,
             relay_farewell: None,
             kept_relays: settings.relays,
-            hidden_relays: settings.relays_hidden,
+            hidden_relays: HiddenRelays(settings.relays_hidden),
             relay_is_unsettled: settings.relay_unsettled,
             plan_usage: Vec::new(),
             chat_usage: None,
@@ -1381,7 +1381,7 @@ impl Desktop {
         let windows = windows.collect();
         let relays = Relays::new(
             state.kept_relays.clone(),
-            state.hidden_relays.clone(),
+            state.hidden_relays.0.clone(),
             state.relay_is_unsettled,
         );
         let traffics = Traffics::new(state.kept_traffic.clone());
@@ -3475,7 +3475,7 @@ impl Desktop {
         self.state.relays = self.relays.services(&self.state.hosts, &now);
         self.state.relay_page = self.relays.page();
         self.state.relay_farewell = self.relays.farewell(&self.state.hosts);
-        self.state.hidden_relays = self.relays.hidden().to_vec();
+        self.state.hidden_relays = HiddenRelays(self.relays.hidden().to_vec());
         self.state.kept_relays = self.relays.kept().to_vec();
         self.state.relay_is_unsettled = self.relays.is_unsettled();
     }

@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 use std::time::Duration;
 
 use jiff::{Timestamp, ZonedDateTime};
@@ -15,14 +16,39 @@ use crate::relay_token::KeptToken;
 use crate::relay_upkeep::{RelayTended, Tending, ToTend};
 use crate::runner::{Hold, Work};
 use crate::secrets::SecretStoreFailed;
-use crate::{Host, HostId, RelayAccount, RelayStep, RelayToken, RelayTrouble, RelayUpkeep, Typed};
+use crate::{
+    Host, HostId, RelayAccount, RelayQuota, RelayStep, RelayToken, RelayTrouble, RelayUpkeep, Typed,
+};
+
+macro_rules! keeps_its_address {
+    ($($shown:ident),*) => {
+        $(impl fmt::Debug for $shown {
+            fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str(concat!(stringify!($shown), "(..)"))
+            }
+        })*
+    };
+}
+
+keeps_its_address!(
+    HiddenRelays,
+    KeptRelay,
+    RelayAct,
+    RelayFarewell,
+    RelayOnHost,
+    RelayPage,
+    RelayQuota,
+    RelayService,
+    RelaySetup,
+    RelaySetupStage
+);
 
 const DAY: Duration = Duration::from_hours(24);
 const TRY_LATER: Duration = Duration::from_hours(1);
 const BETWEEN_ASKS: Duration = Duration::from_secs(3);
 const LONGEST_WAIT: Duration = Duration::from_mins(5);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum RelayAct {
     Show(String),
     SetUp,
@@ -51,7 +77,7 @@ pub enum RelayStanding {
     Unknown,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RelayService {
     pub address: String,
     pub version: Option<String>,
@@ -63,7 +89,7 @@ pub struct RelayService {
     pub hosts: Vec<HostId>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RelayFarewell {
     pub from: RelayRemoval,
     pub had_token: bool,
@@ -77,20 +103,20 @@ pub enum RelayRemoval {
     Cloudflare,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum RelayPage {
     Service(String),
     SetUp(RelaySetup),
     OnHost(RelayOnHost),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RelaySetup {
     pub renews: Option<String>,
     pub stage: RelaySetupStage,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub enum RelaySetupStage {
     EnterToken(Option<RelayTrouble>),
     Looking,
@@ -103,7 +129,7 @@ pub enum RelaySetupStage {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct RelayOnHost {
     pub relay: String,
     pub host: Option<HostId>,
@@ -151,7 +177,7 @@ pub(crate) enum Joined {
     Failed(NotOnRelay),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct KeptRelay {
     address: String,
     version: Option<String>,
@@ -159,6 +185,9 @@ pub(crate) struct KeptRelay {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     token: Option<KeptToken>,
 }
+
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct HiddenRelays(pub Vec<String>);
 
 pub(crate) struct TokenNews {
     pub account: String,
@@ -712,8 +741,11 @@ impl Relays {
                 }
             }
         }
-        self.hidden
-            .retain(|address| !used_by(address, hosts).is_empty());
+        let mut methods = hosts.iter().flat_map(|host| host.connections.all());
+        if methods.all(|method| method.kind != ConnectionKind::Relay || method.relay.is_some()) {
+            self.hidden
+                .retain(|address| !used_by(address, hosts).is_empty());
+        }
         if let Some(address) = &self.service
             && self.kept.iter().all(|kept| kept.address != *address)
             && used_by(address, hosts).is_empty()
