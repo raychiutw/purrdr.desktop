@@ -7,7 +7,8 @@ use base64::engine::general_purpose::STANDARD;
 use ml_kem::ml_kem_768::EncapsulationKey;
 use purrdr_relay_client::test_support::{
     BoxFuture, Caller, Connector, Deadline, Dial, DialError, HostTask, HttpsAnswer, HttpsFailure,
-    HttpsRequest, Incoming, LinkAddress, Place, SshPlace, SshReach, TaskOutput, Wire,
+    HttpsRequest, Incoming, LinkAddress, Place, SshPlace, SshReach, TaskOutput, TrafficCounter,
+    Wire,
 };
 use purrdr_relay_client::{Client, Error, SshDestination, SshHostKey, ThisComputer};
 use purrdr_relay_wire::close::UNAUTHORIZED_CLOSE_CODE;
@@ -146,6 +147,7 @@ pub(crate) struct Records {
     pub requests: usize,
     pub waiting: bool,
     dials: usize,
+    pub meters: Vec<TrafficCounter>,
     refusals: Vec<(&'static str, &'static str)>,
     service: Option<String>,
     pub doors: Doors,
@@ -270,6 +272,7 @@ impl FakeHost {
                 requests: 0,
                 waiting: false,
                 dials: 0,
+                meters: Vec::new(),
                 refusals: Vec::new(),
                 service: None,
                 doors: Doors::new(public_key),
@@ -421,6 +424,13 @@ impl FakeHost {
 
     pub fn reads_conversations(&self) {
         self.records().reads_conversations = true;
+    }
+
+    pub fn moves(&self, received: usize, sent: usize) {
+        let records = self.records();
+        let meter = records.meters.last().expect("連線");
+        meter.received(received);
+        meter.sent(sent);
     }
 
     pub fn open_conversations(&self) -> usize {
@@ -887,6 +897,7 @@ impl Connector for Relay {
         let reply = {
             let mut records = host.records();
             records.dials += 1;
+            records.meters.push(dial.traffic);
             records.reply
         };
         Box::pin(async move {
@@ -943,6 +954,7 @@ impl Connector for Relay {
         place: Place,
         token: String,
         _: Deadline,
+        traffic: TrafficCounter,
     ) -> BoxFuture<'_, Result<Wire<String>, Error>> {
         Box::pin(async move {
             match place {
@@ -951,10 +963,10 @@ impl Connector for Relay {
                     if host.says_nothing_at(&server) {
                         return pending().await;
                     }
-                    host.opens_over_https(&server, token)
+                    host.opens_over_https(&server, token, traffic)
                 }
-                Place::Ssh(place) => self.ssh.opens(&place, token).await,
-                _ => self.here.opens(token),
+                Place::Ssh(place) => self.ssh.opens(&place, token, traffic).await,
+                _ => self.here.opens(token, traffic),
             }
         })
     }

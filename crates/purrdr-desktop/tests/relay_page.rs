@@ -317,7 +317,7 @@ fn a_token_that_stops_working_is_told_with_the_relays(cx: &mut TestAppContext) {
     enter(&mut screen, "cf-soon");
     screen.click(settings, "finish-relay-setup");
     let told = "Your Cloudflare Token Expires in 6 Days Create a new one to keep updating \
-                the relay and seeing usage. Connections aren't affected.";
+                the relay. Connections aren't affected.";
     assert!(screen.shows(settings, told));
     screen.click(settings, ("renew-expiring-token", 0_usize));
     assert!(screen.shows(settings, "Replace Token"));

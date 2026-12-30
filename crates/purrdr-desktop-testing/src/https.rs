@@ -2,7 +2,7 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use purrdr_relay_client::Error;
 use purrdr_relay_client::test_support::{
-    HttpsAnswer, HttpsFailure, HttpsRequest, LinkAddress, Wire,
+    HttpsAnswer, HttpsFailure, HttpsRequest, LinkAddress, TrafficCounter, Wire,
 };
 use purrdr_relay_wire::https_pairing::{AddressBinding, canonical_address};
 use purrdr_relay_wire::pairing_code::{Commitment, Nonce};
@@ -239,12 +239,13 @@ impl FakeHost {
         &self,
         server: &LinkAddress,
         token: String,
+        traffic: TrafficCounter,
     ) -> Result<Wire<String>, Error> {
         if self.is_offline() {
             return Err(Error::HostUnreachable);
         }
         self.records().doors.greets(server)?;
-        Ok(direct::line_to(self.clone(), token))
+        Ok(direct::line_to(self.clone(), token, traffic))
     }
 }
 

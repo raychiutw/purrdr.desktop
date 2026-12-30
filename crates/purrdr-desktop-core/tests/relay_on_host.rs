@@ -173,3 +173,26 @@ fn the_version_of_a_phone_relay_is_read_without_a_token() {
     assert_eq!(running.state().relays[0].standing, RelayStanding::HasUpdate);
     assert_eq!(cloudflare.asked(), [""; 0]);
 }
+
+#[test]
+fn losing_touch_with_the_host_is_not_a_change_of_relay() {
+    let mut running = ready();
+    let_use(&mut running);
+    assert!(on_host(&running).replaces_another);
+    studio(&running).relay().fails(true);
+    running.wait(10);
+    studio(&running).relay().fails(false);
+    running.wait(10);
+    assert_eq!(on_host(&running).stage, RelayOnHostStage::Waiting);
+    assert!(!on_host(&running).code().is_empty());
+}
+
+#[test]
+fn a_change_between_two_looks_is_noticed() {
+    let mut running = ready();
+    studio(&running).relay().is("not_configured");
+    let_use(&mut running);
+    studio(&running).relay().is("connected");
+    running.wait(5);
+    assert_eq!(on_host(&running).stage, RelayOnHostStage::Done);
+}

@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::connections::{ConnectionKind, SignInKey};
 use crate::relay_setup::{ForRelay, ReadyRelay, SetupNews, ToSetUp, moment};
 use crate::relay_token::KeptToken;
-use crate::relay_upkeep::{Tended, Tending, ToTend};
+use crate::relay_upkeep::{RelayTended, Tending, ToTend};
 use crate::runner::{Hold, Work};
 use crate::secrets::SecretStoreFailed;
 use crate::{Host, HostId, RelayAccount, RelayStep, RelayToken, RelayTrouble, RelayUpkeep, Typed};
@@ -177,7 +177,7 @@ pub(crate) struct Relays {
     leaving: HashMap<String, (RelayRemoval, bool)>,
     tended: HashMap<String, (u64, RelayUpkeep)>,
     farewell: Option<RelayFarewell>,
-    dropped: Vec<HostId>,
+    dropped: HashMap<String, Vec<HostId>>,
     service: Option<String>,
     setup: Option<Setup>,
     on_host: Option<OnHost>,
@@ -201,6 +201,13 @@ fn standing(version: Option<&str>) -> RelayStanding {
         (Ok(version), Ok(latest)) if version > latest => RelayStanding::NewerThanPurrdr,
         _ => RelayStanding::HasUpdate,
     }
+}
+
+fn is_set(state: HostRelayState) -> bool {
+    !matches!(
+        state,
+        HostRelayState::NotConfigured | HostRelayState::Disabled
+    )
 }
 
 fn used_by(address: &str, hosts: &[Host]) -> Vec<HostId> {
@@ -334,6 +341,8 @@ impl Relays {
                     self.open_on_host(on_host.shown.host, now);
                 }
             }
+            RelayAct::DeleteToken(address) | RelayAct::Remove(address)
+                if self.is_busy(&address) => {}
             RelayAct::DeleteToken(address) => {
                 self.leaving.remove(&address);
                 return self.delete_token(address).into_iter().collect();
@@ -416,9 +425,13 @@ impl Relays {
         });
     }
 
+    fn is_busy(&self, address: &str) -> bool {
+        let tended = self.tended.get(address);
+        tended.is_some_and(|(_, upkeep)| upkeep.is_under_way())
+    }
+
     fn tend(&mut self, address: String, tending: Tending, dropped: Vec<HostId>) -> Vec<Work> {
-        let is_busy = self.tended.get(&address);
-        if is_busy.is_some_and(|(_, upkeep)| upkeep.is_under_way()) {
+        if self.is_busy(&address) {
             return Vec::new();
         }
         let kept = self.at(&address).filter(|kept| kept.token.is_some());
@@ -434,7 +447,7 @@ impl Relays {
             Tending::LookIfUpdated | Tending::LookIfDeleted => RelayUpkeep::Looking,
         };
         if tending == Tending::Update {
-            self.dropped = dropped;
+            self.dropped.insert(address.clone(), dropped);
         }
         self.tended.insert(address.clone(), (self.last, upkeep));
         vec![Work::TendRelay(ToTend {
@@ -446,29 +459,29 @@ impl Relays {
         })]
     }
 
-    pub fn was_tended(&mut self, number: u64, address: String, tended: Tended) -> Vec<Work> {
+    pub fn was_tended(&mut self, number: u64, address: String, tended: RelayTended) -> Vec<Work> {
         let last = self.tended.get(&address).map(|(number, _)| *number);
         if last != Some(number) {
             return Vec::new();
         }
         let upkeep = match tended {
-            Tended::Deleted => {
+            RelayTended::Deleted => {
                 self.tended
                     .insert(address.clone(), (number, RelayUpkeep::NotInCloudflare));
                 return self.remove(address, RelayRemoval::Cloudflare);
             }
-            Tended::Updated(version) => {
+            RelayTended::Updated(version) => {
                 if let Some(kept) = self.at(&address) {
                     kept.version = Some(version.clone());
                 }
-                let dropped = std::mem::take(&mut self.dropped);
+                let dropped = self.dropped.remove(&address).unwrap_or_default();
                 RelayUpkeep::Updated { version, dropped }
             }
-            Tended::NotUpdated => RelayUpkeep::NotUpdated,
-            Tended::NotSureUpdated => RelayUpkeep::NotSureUpdated,
-            Tended::NotDeleted => RelayUpkeep::NotDeleted,
-            Tended::NotSureDeleted => RelayUpkeep::NotSureDeleted,
-            Tended::NotThere => RelayUpkeep::NotInCloudflare,
+            RelayTended::NotUpdated => RelayUpkeep::NotUpdated,
+            RelayTended::NotSureUpdated => RelayUpkeep::NotSureUpdated,
+            RelayTended::NotDeleted => RelayUpkeep::NotDeleted,
+            RelayTended::NotSureDeleted => RelayUpkeep::NotSureDeleted,
+            RelayTended::NotThere => RelayUpkeep::NotInCloudflare,
         };
         self.tended.insert(address, (number, upkeep));
         Vec::new()
@@ -813,9 +826,6 @@ impl Relays {
     }
 
     pub fn host_is_away(&mut self, number: u64) -> Option<Work> {
-        if let Some(on_host) = &mut self.on_host {
-            on_host.has_changed = true;
-        }
         self.ask_host_later(number)
     }
 
@@ -853,13 +863,10 @@ impl Relays {
             Err(_) => return self.host_is_away(number),
         };
         let is_connected = state == HostRelayState::Connected;
-        on_host.has_changed |= !is_connected;
+        on_host.has_changed |= !is_connected || on_host.first.is_some_and(|first| !is_set(first));
         if on_host.first.is_none() {
             on_host.first = Some(state);
-            let is_set = !matches!(
-                state,
-                HostRelayState::NotConfigured | HostRelayState::Disabled
-            );
+            let is_set = is_set(state);
             let shown = &on_host.shown;
             let using = used_by(&shown.relay, hosts);
             let uses_this = shown.host.as_ref().is_some_and(|host| using.contains(host));

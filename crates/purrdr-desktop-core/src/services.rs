@@ -6,6 +6,7 @@ use std::time::SystemTime;
 
 use purrdr_relay_client::{
     Client, CloudflareError, CloudflareToken, Credentials, HostInstallation, SshSettings,
+    TrafficMeter,
 };
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::sync::{Mutex as Turn, OwnedMutexGuard, mpsc};
@@ -27,7 +28,7 @@ use crate::hosts::HostId;
 use crate::new_devices::NewDeviceWait;
 use crate::new_version::{Build, CheckFailure, NewVersion, ToCheck};
 use crate::relay_setup::{ReadyRelay, SetupNews};
-use crate::relay_upkeep::Tended;
+use crate::relay_upkeep::RelayTended;
 use crate::reminders::ToRemind;
 use crate::requests::RequestNews;
 use crate::runner::Done;
@@ -207,8 +208,10 @@ pub(crate) enum Event {
     RelayTokenGone(String),
     RelayLookedAt(String, Option<String>),
     RelayFound(SignInKey, String),
-    RelayTended(u64, String, Tended),
+    RelayTended(u64, String, RelayTended),
     RelaysAreDue,
+    Metered(HostId, TrafficMeter),
+    TrafficIsDue,
     WaitedForRelayOnHost(u64),
 }
 
@@ -270,12 +273,12 @@ impl Reach {
         credentials: &Credentials,
     ) -> Result<(), SecretStoreFailed> {
         let secret = credentials.to_secret_string().into_bytes();
-        self.keep(key.secret_name(), secret.clone()).await?;
+        self.write(key.secret_name(), secret.clone()).await?;
         self.last_read().insert(key.clone(), secret);
         Ok(())
     }
 
-    async fn keep(&self, name: String, secret: Vec<u8>) -> Result<(), SecretStoreFailed> {
+    async fn write(&self, name: String, secret: Vec<u8>) -> Result<(), SecretStoreFailed> {
         self.secrets(name, move |secrets, name| {
             secrets.save(name, &secret)?;
             match secrets.load(name)? {
@@ -292,7 +295,7 @@ impl Reach {
         token: &Typed,
     ) -> Result<(), SecretStoreFailed> {
         let secret = token.text().trim().as_bytes().to_vec();
-        self.keep(relay_token_name(account), secret).await
+        self.write(relay_token_name(account), secret).await
     }
 
     pub async fn relay_token(

@@ -1,5 +1,5 @@
-use std::cell::Cell;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use purrdr_relay_client::{
     Cloudflare, CloudflareAccountId, CloudflareError, RelayDeploy, RelayDeployStep, RelayDeployed,
@@ -52,7 +52,7 @@ pub(crate) struct ToTend {
     pub tending: Tending,
 }
 
-pub(crate) enum Tended {
+pub(crate) enum RelayTended {
     Updated(String),
     NotUpdated,
     NotSureUpdated,
@@ -76,10 +76,10 @@ impl ToTend {
                     reporter.report(Event::RelayTokenChecked(account, Err(error)));
                 }
                 match self.tending {
-                    Tending::Update => Tended::NotUpdated,
-                    Tending::LookIfUpdated => Tended::NotSureUpdated,
-                    Tending::Delete => Tended::NotDeleted,
-                    Tending::LookIfDeleted => Tended::NotSureDeleted,
+                    Tending::Update => RelayTended::NotUpdated,
+                    Tending::LookIfUpdated => RelayTended::NotSureUpdated,
+                    Tending::Delete => RelayTended::NotDeleted,
+                    Tending::LookIfDeleted => RelayTended::NotSureDeleted,
                 }
             }
         };
@@ -91,7 +91,7 @@ impl ToTend {
         reach: &Reach,
         door: &Arc<dyn CloudflareDoor>,
         reporter: &Reporter,
-    ) -> Result<Tended, Option<CloudflareError>> {
+    ) -> Result<RelayTended, Option<CloudflareError>> {
         let token = reach.relay_token(&self.account, Asking::IfNeeded).await;
         let Some(token) = token.map_err(|SecretStoreFailed| None)? else {
             reporter.report(Event::RelayTokenGone(self.account.clone()));
@@ -112,27 +112,27 @@ impl ToTend {
         &self,
         cloudflare: &Cloudflare,
         account: CloudflareAccountId,
-    ) -> Result<Tended, CloudflareError> {
+    ) -> Result<RelayTended, CloudflareError> {
         let how = RelayDeploy {
             account: Some(account.clone()),
             known_version: self.known_version.clone(),
             is_automatic: true,
         };
-        let has_begun = Cell::new(false);
+        let has_begun = AtomicBool::new(false);
         let step = |step| {
             let changes = matches!(
                 step,
                 RelayDeployStep::Uploading | RelayDeployStep::Publishing
             );
-            has_begun.set(has_begun.get() || changes);
+            has_begun.fetch_or(changes, Ordering::Relaxed);
         };
         match cloudflare.deploy_relay(&how, step).await {
-            Ok(RelayDeployed::Done(done)) => Ok(Tended::Updated(done.version)),
-            Ok(_) => Ok(Tended::NotUpdated),
-            Err(CloudflareError::NotDeployed) => Ok(Tended::NotThere),
-            Err(_) if has_begun.get() => {
+            Ok(RelayDeployed::Done(done)) => Ok(RelayTended::Updated(done.version)),
+            Ok(_) => Ok(RelayTended::NotUpdated),
+            Err(CloudflareError::NotDeployed) => Ok(RelayTended::NotThere),
+            Err(_) if has_begun.load(Ordering::Relaxed) => {
                 let looked = look_if_updated(cloudflare, &account).await;
-                Ok(looked.unwrap_or(Tended::NotSureUpdated))
+                Ok(looked.unwrap_or(RelayTended::NotSureUpdated))
             }
             Err(error) => Err(error),
         }
@@ -142,26 +142,26 @@ impl ToTend {
 async fn look_if_updated(
     cloudflare: &Cloudflare,
     account: &CloudflareAccountId,
-) -> Result<Tended, CloudflareError> {
+) -> Result<RelayTended, CloudflareError> {
     let Some(found) = cloudflare.relay_service(account).await? else {
-        return Ok(Tended::NotThere);
+        return Ok(RelayTended::NotThere);
     };
     Ok(match (found.version, found.has_update) {
-        (Some(version), Some(false)) => Tended::Updated(version),
-        (Some(_), Some(true)) => Tended::NotUpdated,
-        _ => Tended::NotSureUpdated,
+        (Some(version), Some(false)) => RelayTended::Updated(version),
+        (Some(_), Some(true)) => RelayTended::NotUpdated,
+        _ => RelayTended::NotSureUpdated,
     })
 }
 
 async fn delete(
     cloudflare: &Cloudflare,
     account: &CloudflareAccountId,
-) -> Result<Tended, CloudflareError> {
+) -> Result<RelayTended, CloudflareError> {
     match cloudflare.delete_relay(account).await {
-        Ok(()) => Ok(Tended::Deleted),
+        Ok(()) => Ok(RelayTended::Deleted),
         Err(CloudflareError::OutcomeUnknown) => {
             let looked = look_if_deleted(cloudflare, account).await;
-            Ok(looked.unwrap_or(Tended::NotSureDeleted))
+            Ok(looked.unwrap_or(RelayTended::NotSureDeleted))
         }
         Err(error) => Err(error),
     }
@@ -170,10 +170,10 @@ async fn delete(
 async fn look_if_deleted(
     cloudflare: &Cloudflare,
     account: &CloudflareAccountId,
-) -> Result<Tended, CloudflareError> {
+) -> Result<RelayTended, CloudflareError> {
     let found = cloudflare.relay_service(account).await?;
     Ok(match found {
-        Some(_) => Tended::NotDeleted,
-        None => Tended::Deleted,
+        Some(_) => RelayTended::NotDeleted,
+        None => RelayTended::Deleted,
     })
 }

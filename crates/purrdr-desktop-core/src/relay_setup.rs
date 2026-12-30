@@ -62,6 +62,7 @@ pub enum RelayTrouble {
     NoAccount,
     OtherRelay,
     Unreachable,
+    Unsettled,
     Refused,
     TokenNotSaved,
 }
@@ -86,7 +87,8 @@ impl From<CloudflareError> for RelayTrouble {
             CloudflareError::TokenInactive => Self::TokenInactive,
             CloudflareError::PermissionMissing(_) => Self::NoPermission,
             CloudflareError::NoAccount => Self::NoAccount,
-            CloudflareError::Unreachable | CloudflareError::OutcomeUnknown => Self::Unreachable,
+            CloudflareError::Unreachable => Self::Unreachable,
+            CloudflareError::OutcomeUnknown | CloudflareError::VersionUnknown => Self::Unsettled,
             _ => Self::Refused,
         }
     }

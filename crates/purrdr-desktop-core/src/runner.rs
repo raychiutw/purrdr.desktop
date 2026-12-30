@@ -84,6 +84,7 @@ pub(crate) enum Work {
     FindRelay(SignInKey),
     WaitForRelays(Timestamp, Held),
     WaitForRelayOnHost(u64, Duration),
+    WaitForTraffic(Duration),
 }
 
 pub(crate) struct HostErrand {
@@ -337,6 +338,10 @@ impl Runner {
                     reporter.report(Event::RelaysAreDue);
                 }));
             }
+            Work::WaitForTraffic(time) => self.spawn(async move {
+                sleep(time).await;
+                reporter.report(Event::TrafficIsDue);
+            }),
             Work::WaitForRelayOnHost(number, time) => self.spawn(async move {
                 sleep(time).await;
                 reporter.report(Event::WaitedForRelayOnHost(number));

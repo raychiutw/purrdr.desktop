@@ -1736,8 +1736,8 @@ texts! {
         zh_hant: "下移",
     }
     HowToOrder {
-        en: "Drag to change the order, or select a connection's … button and press {key}-Up or {key}-Down. If you remove the one in use, Purrdr goes to the first one left.",
-        zh_hant: "拖拉可以調整順序；也可以移到「…」按鈕，按 {key} 加上、下鍵。移除目前使用的那一種時，會改用剩下的第一種。",
+        en: "Drag to change the order, or select a connection's ⋯ button and press {key}-Up or {key}-Down. If you remove the one in use, Purrdr goes to the first one left.",
+        zh_hant: "拖拉可以調整順序；也可以移到「⋯」按鈕，按 {key} 加上、下鍵。移除目前使用的那一種時，會改用剩下的第一種。",
     }
     MethodUsedForNow {
         en: "Using for Now",
@@ -1756,8 +1756,8 @@ texts! {
         zh_hant: "先暫停幾分鐘。{reason}",
     }
     MethodPaused {
-        en: "Paused. {reason} When it's fixed, choose Resume from this connection's … menu.",
-        zh_hant: "已暫停使用。{reason}處理好之後，在這一種的「…」選「恢復使用」。",
+        en: "Paused. {reason} When it's fixed, choose Resume from this connection's ⋯ menu.",
+        zh_hant: "已暫停使用。{reason}處理好之後，在這一種的「⋯」選「恢復使用」。",
     }
     MethodLeadsElsewhere {
         en: "A different host answered. If you reinstalled the host, remove this connection, then add it again. Or use another connection.",
@@ -5611,6 +5611,86 @@ texts! {
         en: "Set Up Relay…",
         zh_hant: "設定中繼…",
     }
+    RelayUnsettled {
+        en: "Purrdr Couldn't Tell Whether the Relay Is Ready",
+        zh_hant: "還不知道中繼有沒有設定好",
+    }
+    RelayUnsettledNext {
+        en: "A new relay can take a few minutes to start working. Try again later. Nothing is set up twice.",
+        zh_hant: "剛設定的中繼可能要幾分鐘才會生效。請晚一點再試一次，不會重複設定。",
+    }
+    NoHostOnRelay {
+        en: "No Host on This Computer Uses This Relay",
+        zh_hant: "這台電腦上沒有主機使用這個中繼",
+    }
+    NoHostOnRelayNext {
+        en: "Usage shows here after a host has a relay connection.",
+        zh_hant: "主機有中繼這種連線方式後，用量會顯示在這裡。",
+    }
+    NetworkTraffic {
+        en: "Network Traffic",
+        zh_hant: "網路流量",
+    }
+    TrafficHosts {
+        en: "Hosts shown",
+        zh_hant: "顯示的主機",
+    }
+    EveryHost {
+        en: "All Hosts",
+        zh_hant: "全部主機",
+    }
+    SevenDaysOfTraffic {
+        en: "7 Days",
+        zh_hant: "7 天",
+    }
+    ThirtyDaysOfTraffic {
+        en: "30 Days",
+        zh_hant: "30 天",
+    }
+    TrafficDays {
+        en: "Period",
+        zh_hant: "期間",
+    }
+    TrafficReceived {
+        en: "Received",
+        zh_hant: "收到",
+    }
+    TrafficSent {
+        en: "Sent",
+        zh_hant: "送出",
+    }
+    TrafficOfDay {
+        en: "{name}, received {received}, sent {sent}",
+        zh_hant: "{name}，收到 {received}，送出 {sent}",
+    }
+    NoTrafficYet {
+        en: "Daily traffic shows up here after you connect to a host.",
+        zh_hant: "連上主機後，這裡會出現每天的流量。",
+    }
+    TrafficSince {
+        en: "Counting since {name}, on this computer only. Counts only the data Purrdr sends to and receives from your hosts, not update downloads.",
+        zh_hant: "從 {name} 開始計算，只存在這台電腦。只計算 Purrdr 與你的主機之間傳送與接收的資料，不含下載更新。",
+    }
+    TrafficIsMessages {
+        en: "Counts the messages themselves, without the extra data the network adds. Through a relay, that's their encrypted size. Pairing and connection tests aren't counted. Daily numbers are kept for 30 days.",
+        zh_hant: "計算的是訊息本身的大小，不含網路傳輸額外的資料；經過中繼時是加密後的大小。配對與連線測試不計算。每日的數字保留 30 天。",
+    }
+    ResetTrafficEllipsis {
+        en: "Reset Statistics…",
+        zh_hant: "重設統計…",
+    }
+    AskToResetTraffic {
+        en: "Reset Statistics?",
+        zh_hant: "要重設統計嗎？",
+    }
+    WhatResettingTrafficDoes {
+        en: "This clears all traffic recorded on this computer. You can't undo this.",
+        zh_hant: "這會清除這台電腦上記錄的所有流量，不能復原。",
+    }
+    ResetTraffic {
+        en: "Reset",
+        zh_hant: "重設",
+    }
     RelayNotSetUp {
         en: "Not Set Up",
         zh_hant: "還沒設定",
@@ -6040,16 +6120,16 @@ texts! {
         zh_hant: "不在這台電腦",
     }
     WhatTokenIsFor {
-        en: "Connecting works as usual. Add the token to update or delete the relay, or to see usage.",
-        zh_hant: "照常可以連線。要更新、刪除或看用量，請先加入權杖。",
+        en: "Connecting works as usual. Add the token to update or delete the relay.",
+        zh_hant: "照常可以連線。要更新或刪除，請先加入權杖。",
     }
     AskToDeleteToken {
         en: "Delete the Cloudflare Token?",
         zh_hant: "要刪除 Cloudflare 權杖嗎？",
     }
     WhatDeletingTokenDoes {
-        en: "The relay keeps working. To update or delete it, or to see usage, you'll need to add a token again.",
-        zh_hant: "中繼照常可以連線。之後要更新、刪除中繼或看用量，要再加入權杖。",
+        en: "The relay keeps working. To update or delete it, you'll need to add a token again.",
+        zh_hant: "中繼照常可以連線。之後要更新或刪除中繼，要再加入權杖。",
     }
     TokenNotDeleted {
         en: "Couldn't Delete the Token from This Computer",
@@ -6076,12 +6156,12 @@ texts! {
         zh_hant: "你的 Cloudflare 權杖已經失效",
     }
     RenewTokenNext {
-        en: "Create a new one to keep updating the relay and seeing usage. Connections aren't affected.",
-        zh_hant: "建立新的權杖，才能繼續更新中繼與看用量。連線不受影響。",
+        en: "Create a new one to keep updating the relay. Connections aren't affected.",
+        zh_hant: "建立新的權杖，才能繼續更新中繼。連線不受影響。",
     }
     RenewDeadTokenNext {
-        en: "Create a new one to keep updating the relay and seeing usage.",
-        zh_hant: "建立新的權杖，才能繼續更新中繼與看用量。",
+        en: "Create a new one to keep updating the relay.",
+        zh_hant: "建立新的權杖，才能繼續更新中繼。",
     }
     TokenIsExpiring {
         en: "Your Cloudflare Token Is Expiring",

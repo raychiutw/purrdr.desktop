@@ -111,11 +111,13 @@ impl Shown<'_> {
     fn whole(&self, cx: &App) -> Vec<AnyElement> {
         let (quota, words) = (self.quota, self.words);
         if quota.has_numbers() {
-            let by_host = (!quota.hosts.is_empty()).then(|| self.by_host(cx));
-            let cards = [Some(self.today(cx).into_any_element()), by_host];
-            return cards.into_iter().flatten().collect();
+            return vec![self.today(cx).into_any_element(), self.by_host(cx)];
         }
-        let told = if quota.is_reading {
+        let told = if quota.hosts.is_empty() {
+            let title = words.get(Text::NoHostOnRelay);
+            let next = words.get(Text::NoHostOnRelayNext);
+            Some(outcome(Mark::Info, title, Some(next), None, cx))
+        } else if quota.is_reading {
             let reading = words.get(Text::ReadingRelayUsage);
             Some(outcome(Mark::Busy, reading, None, None, cx))
         } else {

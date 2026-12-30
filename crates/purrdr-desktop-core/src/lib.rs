@@ -73,6 +73,7 @@ mod terminal_screen;
 mod terminal_session;
 mod text;
 mod this_computer;
+mod traffic;
 mod typed;
 mod unread;
 mod upkeep;
@@ -182,6 +183,9 @@ pub use terminal_screen::{
 };
 pub use text::{Text, listed, what_works_without_the_host};
 pub use this_computer::ThisComputer;
+pub use traffic::{
+    DayTraffic, HostTraffic, NetworkTraffic, TrafficAct, TrafficPeriod, told_bytes, told_date,
+};
 pub use typed::Typed;
 pub use upkeep::{HostPart, HostUpkeep, Reading, SettingChange, UpkeepAct, UpkeepTrouble};
 pub use window::{Area, Columns, Display, Panes, WindowPlacement};

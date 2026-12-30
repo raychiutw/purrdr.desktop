@@ -135,7 +135,7 @@ pub(crate) struct Keeper {
     shared: Arc<Shared>,
     last: Option<Settings>,
     is_damaged: bool,
-    has_only_seen_hosts: bool,
+    has_only_seen: bool,
     handle: Handle,
     reporter: Reporter,
 }
@@ -161,7 +161,7 @@ impl Keeper {
             }),
             last: Some(opened),
             is_damaged,
-            has_only_seen_hosts: false,
+            has_only_seen: false,
             handle,
             reporter,
         }
@@ -172,7 +172,11 @@ impl Keeper {
     }
 
     pub fn after_action(&mut self, settings: Settings) {
-        if self.last.as_ref() != Some(&settings) {
+        let last = self.last.as_ref();
+        if last.is_some_and(|last| last.differs_only_in_traffic(&settings)) {
+            self.has_only_seen = true;
+            self.last = Some(settings);
+        } else if last != Some(&settings) {
             return self.later(settings);
         }
         let waiting = self.shared.waiting();
@@ -183,9 +187,9 @@ impl Keeper {
 
     pub fn after_update(&mut self, settings: Settings) {
         let last = self.last.as_ref();
-        let only_saw_hosts = last.is_some_and(|last| last.differs_only_in_hosts_seen(&settings));
-        if self.is_damaged || only_saw_hosts {
-            self.has_only_seen_hosts |= only_saw_hosts;
+        let only_saw = last.is_some_and(|last| last.differs_only_in_what_was_seen(&settings));
+        if self.is_damaged || only_saw {
+            self.has_only_seen |= only_saw;
             self.last = Some(settings);
         } else if self.last.as_ref() != Some(&settings) {
             self.later(settings);
@@ -199,7 +203,7 @@ impl Keeper {
     fn later(&mut self, settings: Settings) {
         self.last = Some(settings.clone());
         self.is_damaged = false;
-        self.has_only_seen_hosts = false;
+        self.has_only_seen = false;
         let mut waiting = self.shared.waiting();
         if self.shared.file.is_none() {
             waiting.is_saved = false;
@@ -246,11 +250,15 @@ impl Keeper {
         false
     }
 
-    pub fn close(&mut self, settings: Settings) -> bool {
+    pub fn catch_up(&mut self, settings: Settings) {
         self.after_update(settings.clone());
-        if self.has_only_seen_hosts && !self.is_damaged {
+        if self.has_only_seen && !self.is_damaged && self.shared.file.is_some() {
             self.later(settings);
         }
+    }
+
+    pub fn close(&mut self, settings: Settings) -> bool {
+        self.catch_up(settings);
         self.finish()
     }
 

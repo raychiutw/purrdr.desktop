@@ -21,7 +21,8 @@ use crate::controls::{ButtonLook as _, row_button};
 use crate::host_status::{in_brief, method};
 use crate::menu::{Choice, Menu, opens_menu};
 use crate::parts::{
-    Command, UPDATE, Words, card, heading, labelled, note, paragraph, small_note, text_button,
+    Command, UPDATE, Words, card, heading, labelled, note, paragraph, set_apart, small_note,
+    text_button,
 };
 use crate::relay_rows::{act, renew, shown_address, token_notice, told_standing};
 use crate::relay_upkeep::{latest, maintenance, news};
@@ -151,6 +152,7 @@ fn explain(trouble: RelayTrouble) -> (Text, Text) {
         NoAccount => (Text::TokenSeesNoAccount, Text::CreateRightTokenNext),
         OtherRelay => (Text::TokenSeesOtherRelay, Text::UseTheSameAccountNext),
         Unreachable => (Text::CannotReachCloudflare, Text::CheckInternetNext),
+        Unsettled => (Text::RelayUnsettled, Text::RelayUnsettledNext),
         Refused => (Text::CloudflareRefused, Text::CloudflareRefusedNext),
         TokenNotSaved => (Text::TokenNotSaved, Text::NotSavedHereNext),
     }
@@ -250,9 +252,9 @@ fn hosts_that_use(service: &RelayService, state: &State, words: &Words, cx: &App
     let using = using.filter(|host| service.hosts.contains(&host.id));
     let rows = using.map(|host| {
         let kind = host.method_in_use().kind;
-        let told = match kind {
-            ConnectionKind::Relay => words.get(Text::RelayInUseNow).to_owned(),
-            _ => words
+        let told = match host.method_in_use().relay.as_deref() == Some(&service.address) {
+            true => words.get(Text::RelayInUseNow).to_owned(),
+            false => words
                 .get(Text::RelayIsBackup)
                 .replace("{method}", method(kind, words)),
         };
@@ -300,8 +302,9 @@ fn token_section(service: &RelayService, words: &Words, cx: &App) -> Div {
             .on_click(move |_, _, cx| act(RelayAct::RenewToken(address.clone()), cx));
         let not_here = words.get(Text::TokenNotHere);
         let row = fact(Text::CloudflareToken, not_here, Some(add), words, cx);
+        let row = group([row.into_any_element()], cx);
         return section
-            .child(group([row.into_any_element()], cx))
+            .child(set_apart("token-not-here", row))
             .child(note(words.get(Text::WhatTokenIsFor), cx));
     };
     let expires = match token.expires_at {

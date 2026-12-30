@@ -7,6 +7,7 @@ use crate::chats::{ChatKey, ChatSort};
 use crate::connections::{ConnectionKind, ConnectionMethod, Connections};
 use crate::hosts::{Host, HostId, HostServiceId};
 use crate::relays::KeptRelay;
+use crate::traffic::TrafficLog;
 use crate::unread::Unread;
 use crate::usage_news::ToldUsage;
 use crate::{ChatWindow, HostIcon, HostNotifications, LanguageChoice, Place, WindowPlacement};
@@ -115,6 +116,7 @@ pub(crate) struct Settings {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub relays_hidden: Vec<String>,
     pub relay_unsettled: bool,
+    pub traffic: TrafficLog,
     pub asked_about_notifications: bool,
     pub menu_bar_icon_hidden: bool,
     pub dock_number_hidden: bool,
@@ -163,9 +165,16 @@ impl Settings {
         self
     }
 
-    pub fn differs_only_in_hosts_seen(&self, other: &Self) -> bool {
+    pub fn differs_only_in_traffic(&self, other: &Self) -> bool {
+        let mut same = self.clone();
+        same.traffic = other.traffic.clone();
+        self != other && same == *other
+    }
+
+    pub fn differs_only_in_what_was_seen(&self, other: &Self) -> bool {
         let mut same = self.clone();
         same.unread.first_seen = other.unread.first_seen.clone();
+        same.traffic = other.traffic.clone();
         for (host, other) in same.hosts.iter_mut().zip(&other.hosts) {
             host.last_connected = other.last_connected;
         }
@@ -196,6 +205,7 @@ impl Settings {
             relays: values.take_each("relays"),
             relays_hidden: values.take("relays_hidden"),
             relay_unsettled: values.take("relay_unsettled"),
+            traffic: values.take("traffic"),
             asked_about_notifications: values.take("asked_about_notifications"),
             menu_bar_icon_hidden: values.take("menu_bar_icon_hidden"),
             dock_number_hidden: values.take("dock_number_hidden"),

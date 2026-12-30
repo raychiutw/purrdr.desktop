@@ -4,7 +4,9 @@ use std::mem::replace;
 use std::ops::{Range, RangeInclusive};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
+use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_relay_client::{self as relay, PaneId, PermissionMode};
@@ -34,7 +36,7 @@ use crate::outbox::Outbox;
 use crate::pane_layout::terminal_tabs;
 use crate::plan_usage::PlanUsages;
 use crate::relay_quota::RelayQuotas;
-use crate::relay_upkeep::Tended;
+use crate::relay_upkeep::RelayTended;
 use crate::relays::{KeptRelay, Relays};
 use crate::requests::{ChatPlace, Requests};
 use crate::runner::{Done, Errand, Hold, Runner, Work};
@@ -47,6 +49,7 @@ use crate::ssh::destination_in;
 use crate::tab_changes::{Closed, TabChanges, ToChangeTab};
 use crate::tailscale::TailscaleSignIns;
 use crate::terminal::{Seat, Target, TerminalPlace};
+use crate::traffic::{TrafficLog, Traffics};
 use crate::unread::Unread;
 use crate::upkeep::{Tended, Upkeep};
 use crate::usage_news::ToldUsage;
@@ -57,19 +60,20 @@ use crate::{
     ChatView, ChatWindow, CheckFailure, Columns, Composer, ConnectionDraft, ConnectionTest,
     ConversationPhase, EditingConnection, FolderName, Host, HostIcon, HostId, HostPart, HostStatus,
     HostUpkeep, Language, LanguageChoice, LeftOnHost, LinkNotice, LoginItemStatus, LookElsewhere,
-    NewChat, NewChatAct, NewDevice, NewDeviceKey, NewVersion, NewWorktree, NoteAct, NoteNumber,
-    Notification, NotificationKind, NotificationPermission, NotificationTag, OutgoingId,
-    PairingFailure, PairingLink, Panes, RelayAct, RelayFarewell, RelayPage, RelayQuota,
+    NetworkTraffic, NewChat, NewChatAct, NewDevice, NewDeviceKey, NewVersion, NewWorktree, NoteAct,
+    NoteNumber, Notification, NotificationKind, NotificationPermission, NotificationTag,
+    OutgoingId, PairingFailure, PairingLink, Panes, RelayAct, RelayFarewell, RelayPage, RelayQuota,
     RelayService, Reloading, RequestAct, RequestCard, RequestKey, RequestNotice, Services,
     SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TabLayout, TailscaleSignIn,
-    TailscaleSignInKey, TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates,
-    UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd,
-    WindowPlacement, WorktreeAct,
+    TailscaleSignInKey, TerminalStatus, TerminalTab, Text, ThisComputer, TrafficAct, Typed, Update,
+    Updates, UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct, Viewer, WhyNotChanged,
+    WindowEnd, WindowPlacement, WorktreeAct,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
 
 const DEFAULT_SIDEBAR_WIDTH: f32 = 290.;
+const TRAFFIC_WAITS: Duration = Duration::from_mins(5);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
@@ -167,6 +171,7 @@ pub enum Action {
     SeeUsage(bool),
     ReadUsageAgain(UsageAgent, HostId),
     ReadRelayQuotaAgain(String),
+    OnTraffic(TrafficAct),
     ReloadUsage,
     ShowUsageLeft(bool),
     ShowAccountEmail(bool),
@@ -251,6 +256,8 @@ pub struct State {
     relay_is_unsettled: bool,
     pub plan_usage: Vec<UsageCard>,
     pub relay_quotas: Vec<RelayQuota>,
+    pub traffic: NetworkTraffic,
+    kept_traffic: TrafficLog,
     pub shows_usage_left: bool,
     pub shows_account_email: bool,
     new_devices: Vec<NewDevice>,
@@ -731,6 +738,7 @@ impl State {
             relays: self.kept_relays.clone(),
             relays_hidden: self.hidden_relays.clone(),
             relay_unsettled: self.relay_is_unsettled,
+            traffic: self.kept_traffic.clone(),
             told_usage: self.told_usage.clone(),
             asked_about_notifications: self.asked_about_notifications,
             menu_bar_icon_hidden: self.menu_bar_icon_hidden,
@@ -849,6 +857,7 @@ pub struct Desktop {
     upkeep: Upkeep,
     plan_usages: PlanUsages,
     relay_quotas: RelayQuotas,
+    traffics: Traffics,
     relays: Relays,
     checking: Option<Hold>,
     until_next_check: Option<Hold>,
@@ -906,6 +915,8 @@ impl Desktop {
             relay_is_unsettled: settings.relay_unsettled,
             plan_usage: Vec::new(),
             relay_quotas: Vec::new(),
+            traffic: NetworkTraffic::default(),
+            kept_traffic: settings.traffic,
             shows_usage_left: settings.shows_usage_left,
             shows_account_email: settings.shows_account_email,
             new_devices: Vec::new(),
@@ -985,6 +996,7 @@ impl Desktop {
             state.hidden_relays.clone(),
             state.relay_is_unsettled,
         );
+        let traffics = Traffics::new(state.kept_traffic.clone());
         let mut desktop = Self {
             keeper,
             system_languages,
@@ -1013,6 +1025,7 @@ impl Desktop {
             upkeep: Upkeep::default(),
             plan_usages: PlanUsages::default(),
             relay_quotas: RelayQuotas::default(),
+            traffics,
             relays,
             new_devices: NewDevices::default(),
             sign_ins: TailscaleSignIns::default(),
@@ -1045,6 +1058,7 @@ impl Desktop {
             self.hosts.note_closing(now);
             self.state.hosts = self.hosts.shown();
         }
+        self.keep_traffic();
         let settings = self.state.settings(&self.hosts);
         self.state.settings_saved = self.keeper.close(settings);
     }
@@ -1359,6 +1373,16 @@ impl Desktop {
             Action::ReadRelayQuotaAgain(address) => {
                 self.relay_quotas.read_again(&address, &self.state.hosts);
             }
+            Action::OnTraffic(act) => {
+                if let Some(today) = self.today() {
+                    let is_reset = act == TrafficAct::Reset;
+                    self.traffics.act(act, today);
+                    if is_reset {
+                        self.keep_traffic();
+                        self.keeper.now(self.state.settings(&self.hosts));
+                    }
+                }
+            }
             Action::ReloadUsage => {
                 self.plan_usages.read_all_again(&self.state.hosts);
                 self.relay_quotas.read_all_again();
@@ -1647,6 +1671,7 @@ impl Desktop {
         self.keep_upkeep();
         self.keep_plan_usage();
         self.keep_relay_quotas();
+        self.keep_traffic();
     }
 
     fn take_in(&mut self, event: Event) {
@@ -1748,7 +1773,7 @@ impl Desktop {
                 }
             }
             Event::RelayTended(number, address, tended) => {
-                if matches!(tended, Tended::Deleted) {
+                if matches!(tended, RelayTended::Deleted) {
                     self.go_around(&address);
                 }
                 for work in self.relays.was_tended(number, address, tended) {
@@ -1759,6 +1784,16 @@ impl Desktop {
             Event::RelayLookedAt(address, version) => self.relays.looked_at(&address, version),
             Event::RelayFound(key, relay) => self.hosts.note_relay(&key, relay),
             Event::RelaysAreDue => self.relays.is_due(),
+            Event::Metered(host, meter) => {
+                if let Some(today) = self.today() {
+                    self.traffics.follow(host, meter, today);
+                }
+            }
+            Event::TrafficIsDue => {
+                self.traffics.is_due();
+                self.keep_traffic();
+                self.keeper.catch_up(self.state.settings(&self.hosts));
+            }
             Event::WaitedForRelayOnHost(number) => {
                 if let Some(now) = self.now() {
                     self.relays.waited_for_host(number, now);
@@ -1855,6 +1890,8 @@ impl Desktop {
             None => self.show_chats(),
         }
         if result.is_ok() {
+            self.state.hosts = self.hosts.shown();
+            self.keep_traffic();
             self.keeper.now(self.state.settings(&self.hosts));
         }
     }
@@ -2372,6 +2409,21 @@ impl Desktop {
         if let Ok(now) = Timestamp::try_from(self.runner.now()) {
             self.state.plan_usage = self.plan_usages.cards(&self.state.hosts, now);
         }
+    }
+
+    fn today(&self) -> Option<Date> {
+        Some(self.moment()?.date())
+    }
+
+    fn keep_traffic(&mut self) {
+        let Some(today) = self.today() else {
+            return;
+        };
+        if self.traffics.keep(&self.state.hosts, today) {
+            self.runner.start(Work::WaitForTraffic(TRAFFIC_WAITS));
+        }
+        self.state.traffic = self.traffics.shown(&self.state.hosts, today);
+        self.state.kept_traffic = self.traffics.log().clone();
     }
 
     fn keep_relay_quotas(&mut self) {

@@ -181,6 +181,9 @@ impl Reach {
                 Ok(connection) => {
                     wait = FIRST_RETRY;
                     let connection = Arc::new(connection);
+                    let meter = connection.traffic_meter();
+                    let metered = Event::Metered(teller.host.clone(), meter);
+                    teller.reporter.report(metered);
                     teller.tell(News::Reached {
                         connection: Arc::downgrade(&connection),
                         greeting: Greeting::of(&connection),

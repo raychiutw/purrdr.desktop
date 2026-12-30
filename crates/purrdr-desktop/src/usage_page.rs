@@ -21,7 +21,7 @@ use purrdr_desktop_core::{
 use crate::controls::ButtonLook as _;
 use crate::parts::{Words, bordered_card, heading, labelled, note, small_note, switch};
 use crate::system::habits;
-use crate::{app, layout, relay_quota, theme};
+use crate::{app, layout, relay_quota, theme, traffic_view};
 
 struct Shown<'a> {
     state: &'a State,
@@ -36,6 +36,7 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
         .child(title(state, words, cx))
         .child(plans(state, words, cx))
         .child(relay_quota::section(state, words, cx))
+        .child(traffic_view::section(state, words, cx))
 }
 
 fn plans(state: &State, words: &Words, cx: &App) -> Div {

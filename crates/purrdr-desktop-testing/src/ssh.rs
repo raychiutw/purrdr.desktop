@@ -2,7 +2,9 @@ use std::future::pending;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use purrdr_desktop_core::{AskedToSignIn, Typed};
-use purrdr_relay_client::test_support::{HostTask, SshPlace, SshReach, TaskOutput, Wire};
+use purrdr_relay_client::test_support::{
+    HostTask, SshPlace, SshReach, TaskOutput, TrafficCounter, Wire,
+};
 use purrdr_relay_client::{Error, SshDestination, SshHostKey};
 use tokio::sync::{mpsc, watch};
 
@@ -229,6 +231,7 @@ impl HostsOverSsh {
         &self,
         place: &SshPlace,
         token: String,
+        traffic: TrafficCounter,
     ) -> Result<Wire<String>, Error> {
         self.passes_tailscale(place.destination()).await?;
         let host = self.signs_in(place)?;
@@ -241,7 +244,7 @@ impl HostsOverSsh {
         if self.records().is_silent_at(place.destination()) {
             return Ok(silent_line());
         }
-        Ok(line_to(host, token))
+        Ok(line_to(host, token, traffic))
     }
 
     pub(crate) async fn runs(&self, place: &SshPlace, task: HostTask) -> Result<TaskOutput, Error> {

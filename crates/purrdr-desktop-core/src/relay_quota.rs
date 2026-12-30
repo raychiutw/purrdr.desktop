@@ -80,7 +80,7 @@ impl RelayQuota {
     }
 
     pub fn has_numbers(&self) -> bool {
-        self.hosts.is_empty() || self.hosts.iter().any(|host| host.messages.is_some())
+        self.hosts.iter().any(|host| host.messages.is_some())
     }
 
     pub fn is_old(&self) -> bool {
@@ -236,9 +236,18 @@ impl RelayQuotas {
         hosts: &[Host],
         now: Timestamp,
     ) -> Vec<RelayQuota> {
-        let quotas = services.iter().map(|service| {
+        let mut relays: Vec<_> = services
+            .iter()
+            .map(|service| (service.address.as_str(), service.account.as_ref()))
+            .collect();
+        for address in hosts.iter().filter_map(relay_of) {
+            if relays.iter().all(|(relay, _)| *relay != address) {
+                relays.push((address, None));
+            }
+        }
+        let quotas = relays.into_iter().map(|(address, account)| {
             let using = hosts.iter();
-            let using = using.filter(|host| relay_of(host) == Some(service.address.as_str()));
+            let using = using.filter(|host| relay_of(host) == Some(address));
             let using: Vec<_> = using
                 .filter_map(|host| Some((host, self.kept.get(&host.id)?)))
                 .collect();
@@ -259,8 +268,10 @@ impl RelayQuotas {
             let mut reached = using.iter().filter(|(host, _)| host.is_reached);
             let is_reading = using.iter().any(|(_, kept)| kept.is_under_way);
             RelayQuota {
-                address: service.address.clone(),
-                account: service.account.as_ref().map(|account| account.name.clone()),
+                address: address.to_owned(),
+                account: account
+                    .map(|account| account.name.clone())
+                    .filter(|name| !name.is_empty()),
                 hosts: shown,
                 read_at: known.clone().map(|known| known.read_at).min(),
                 resets_at: next_reset(now),

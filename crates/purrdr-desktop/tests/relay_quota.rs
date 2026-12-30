@@ -4,8 +4,8 @@ use gpui_kit::{AnyWindowHandle, TestAppContext};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
-use purrdr_desktop_testing::Computer;
-use support::{Screen, add_host, open_hosts_page, open_tall_hosts, strike};
+use purrdr_desktop_testing::{CLOUDFLARE_TOKEN, Computer};
+use support::{Screen, add_host, open_hosts_page, open_tall_hosts, strike, type_text};
 
 const AGAIN: (&str, usize) = ("read-relay-usage-again", 0);
 
@@ -155,4 +155,21 @@ fn the_relay_usage_is_written_in_chinese_too(cx: &mut TestAppContext) {
         )
     );
     assert_eq!(host(&mut screen, settings), "Studio Mac, 412,600 則");
+}
+
+#[gpui_kit::test]
+fn a_relay_no_host_uses_has_no_numbers(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let settings = open_hosts_page(&mut screen);
+    screen.come_back(settings);
+    screen.click(settings, "set-up-relay");
+    type_text(&mut screen, CLOUDFLARE_TOKEN);
+    screen.press("enter");
+    screen.click(settings, "finish-relay-setup");
+    screen.click(settings, "category-usage");
+    assert!(!screen.has(settings, ("relay-quota", 0_usize)));
+    assert!(screen.shows(
+        settings,
+        "No Host on This Computer Uses This Relay Usage shows here after a host has a relay connection."
+    ));
 }
