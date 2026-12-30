@@ -1931,6 +1931,122 @@ texts! {
         en: "Save",
         zh_hant: "儲存",
     }
+    EditEllipsis {
+        en: "Edit…",
+        zh_hant: "編輯…",
+    }
+    EditHttps {
+        en: "Edit HTTPS Connection",
+        zh_hant: "編輯 HTTPS 連線",
+    }
+    EditSsh {
+        en: "Edit SSH Connection",
+        zh_hant: "編輯 SSH 連線",
+    }
+    Port {
+        en: "Port",
+        zh_hant: "連接埠",
+    }
+    UserName {
+        en: "User Name",
+        zh_hant: "使用者名稱",
+    }
+    SignInWith {
+        en: "Sign In With",
+        zh_hant: "登入方式",
+    }
+    SshKey {
+        en: "SSH Key",
+        zh_hant: "SSH 金鑰",
+    }
+    WhenCodeIsNeeded {
+        en: "You need a pairing code only for a new address or when the sign-in stopped working. Run {command} on the host to get one.",
+        zh_hant: "只有換了位址或登入失效時才要填配對碼。在主機上執行 {command} 就能取得。",
+    }
+    SaveTestsFirst {
+        en: "Save tests the connection first and only changes it if it works.",
+        zh_hant: "按「儲存」會先測試，連得上才會更改。",
+    }
+    TestingNewAddress {
+        en: "Testing the new address…",
+        zh_hant: "正在測試新的位址…",
+    }
+    SaveAnyway {
+        en: "Save Anyway",
+        zh_hant: "仍然儲存",
+    }
+    SavedAnywaySsh {
+        en: "If you save it anyway, Purrdr signs in there once it can be reached.",
+        zh_hant: "仍然儲存的話，連得上之後 Purrdr 會自動登入。",
+    }
+    SavedAnywayHttps {
+        en: "If you save it anyway, this connection stops working until you edit it again with a new pairing code.",
+        zh_hant: "仍然儲存的話，要再編輯一次並填新的配對碼，才能用這種連線方式。",
+    }
+    NothingChanged {
+        en: "Nothing was changed. {next}",
+        zh_hant: "沒有更改。{next}",
+    }
+    CannotReachAddress {
+        en: "Can't Reach This Address",
+        zh_hant: "連不上這個位址",
+    }
+    CheckAddress {
+        en: "Check the address, then try again.",
+        zh_hant: "請檢查位址，再試一次。",
+    }
+    GetNewCode {
+        en: "Run {command} on the host to get a new pairing code, then try again.",
+        zh_hant: "請在主機執行 {command}，取得新的配對碼，再試一次。",
+    }
+    CheckNetwork {
+        en: "Another computer may be answering at that address, or this network asks you to sign in. Check both, then try again.",
+        zh_hant: "在那個位址回應的可能是別台電腦，也可能是這個網路需要先登入。請檢查之後再試一次。",
+    }
+    RunThenTryAgain {
+        en: "Run {command} on the host, then try again.",
+        zh_hant: "請在主機執行 {command}，再試一次。",
+    }
+    MethodNotChanged {
+        en: "The Connection Wasn't Changed",
+        zh_hant: "連線方式沒有更改",
+    }
+    TryOnceMore {
+        en: "The reason isn't known. Try again.",
+        zh_hant: "原因不明，請再試一次。",
+    }
+    AnotherHostNext {
+        en: "To use a different host, add it as a new host.",
+        zh_hant: "要用別台主機，請另外加入主機。",
+    }
+    CannotTellSameHost {
+        en: "Can't Confirm It's the Same Host",
+        zh_hant: "沒辦法確認是同一台主機",
+    }
+    CannotTellSameHostNext {
+        en: "Update Purrdr on the host, then try again. You can also remove this connection and add it again.",
+        zh_hant: "請更新主機上的 Purrdr，再試一次。也可以移除這種連線方式，再重新加入。",
+    }
+    CheckSshFields {
+        en: "Purrdr can't use this. Check the address, port, and user name.",
+        zh_hant: "這些內容不能用。請檢查位址、連接埠和使用者名稱。",
+    }
+    NeedsCode {
+        en: "Enter a pairing code to use a new address or to sign in again.",
+        zh_hant: "換了位址或要重新登入時，請填配對碼。",
+    }
+    AlreadyUsed {
+        en: "This host already has a connection like this.",
+        zh_hant: "這台主機已經有一樣的連線方式。",
+    }
+    OfferToTryOthers {
+        en: "You now have more than one way to connect. If Purrdr can't reach this host, should it try the others for you?",
+        zh_hant: "你現在有不只一種連線方式。連不上這台主機時，要自動改用其他連線方式嗎？",
+    }
+    DoNotTryOthers {
+        en: "Don't Use",
+        zh_hant: "不要",
+    }
     RemoveEllipsis {
         en: "Remove…",
         zh_hant: "移除…",

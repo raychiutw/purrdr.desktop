@@ -8,14 +8,14 @@ use purrdr_desktop_core::{Action, AddingHost, AddingWay, Desktop, Text, Typed};
 use crate::add_host::page;
 use crate::add_ssh;
 use crate::controls::ButtonLook as _;
-use crate::fingerprint::Comparison;
+use crate::fingerprint::{Answers, Comparison};
 use crate::parts::{
     Command, HTTPS_STATUS, Words, continue_button, heading, note, paragraph, warning,
 };
 use crate::{app, layout};
 
 const ADDRESS_EXAMPLE: &str = "https://192.0.2.10:47821";
-const CODE_EXAMPLE: &str = "XXXX-XXXX";
+pub const CODE_EXAMPLE: &str = "XXXX-XXXX";
 
 pub struct EnterAddress {
     desktop: Entity<Desktop>,
@@ -170,7 +170,13 @@ pub fn other_ways(words: &Words, cx: &App) -> Div {
         )
 }
 
-pub fn confirm_fingerprint(address: &str, fingerprint: &str, words: &Words, cx: &App) -> Div {
+pub fn confirm_fingerprint(
+    address: &str,
+    fingerprint: &str,
+    answers: Answers,
+    words: &Words,
+    cx: &App,
+) -> Div {
     Comparison {
         why: words.about(Text::CannotTellByItself, address),
         where_to_look: Text::RunInAnotherTerminal,
@@ -179,7 +185,7 @@ pub fn confirm_fingerprint(address: &str, fingerprint: &str, words: &Words, cx: 
         label: words.get(Text::TlsFingerprint).to_owned(),
         fingerprint,
         if_it_differs: Text::IfItDiffers,
-        confirm: Action::ConfirmFingerprint,
+        answers,
     }
     .page(words, cx)
 }

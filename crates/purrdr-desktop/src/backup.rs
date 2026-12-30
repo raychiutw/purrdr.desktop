@@ -51,6 +51,34 @@ pub fn notice(host: &Host, words: &Words, cx: &App) -> Option<Div> {
     Some(shown)
 }
 
+pub fn offer(host: &Host, words: &Words, cx: &App) -> Option<Div> {
+    if !host.asks_about_backup {
+        return None;
+    }
+    let answer = |button: Button, action: Action| {
+        button.on_click(move |_, _, cx| app::apply_later(action.clone(), cx))
+    };
+    let decline = Button::new("decline-backup")
+        .plain(cx)
+        .label(words.get(Text::DoNotTryOthers));
+    let accept = Button::new("accept-backup")
+        .main(cx)
+        .label(words.get(Text::TurnOn));
+    let shown = bordered_card(cx)
+        .child(paragraph(words.get(Text::OfferToTryOthers)))
+        .child(
+            h_flex()
+                .justify_end()
+                .gap(layout::GAP)
+                .child(answer(decline, Action::DeclineBackup(host.id.clone())))
+                .child(answer(
+                    accept,
+                    Action::TryOtherConnections(host.id.clone(), true),
+                )),
+        );
+    Some(shown)
+}
+
 pub fn choices(host: &Host, words: &Words, cx: &App) -> Option<Div> {
     let connections = &host.connections;
     if !connections.has_others() {

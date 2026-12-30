@@ -17,6 +17,7 @@ mod controls;
 mod conversation_view;
 mod display_needs;
 mod dock;
+mod edit_connection;
 mod enter_address;
 mod fingerprint;
 mod folder_view;

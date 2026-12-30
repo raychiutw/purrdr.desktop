@@ -9,6 +9,7 @@ mod clean;
 mod connections;
 mod conversation;
 mod desktop;
+mod editing;
 mod folder_picker;
 mod github;
 mod highlight;
@@ -62,6 +63,9 @@ pub use clean::{cut_to, one_line, opens_outside};
 pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, Removal};
 pub use conversation::{Conversation, ConversationPhase, Place};
 pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State, TabTerminal};
+pub use editing::{
+    ConnectionDraft, ConnectionFields, EditingConnection, EditingStep, WhyNotChanged,
+};
 pub use folder_picker::{FolderChoice, FolderName, FolderPicker, FolderTrouble};
 pub use github::{GitHub, GitHubAnswer, GitHubUnreachable};
 pub use host_icon::HostIcon;

@@ -107,6 +107,8 @@ pub struct Host {
     pub last_connected: Option<Timestamp>,
     pub reloading: Option<Reloading>,
     pub tabs_blocked: Option<Blocked>,
+    pub asks_about_backup: bool,
+    pub(crate) backup_declined: bool,
     pub(crate) instead: Option<ConnectionId>,
     pub(crate) chats_known: bool,
 }
@@ -127,6 +129,8 @@ impl Host {
             last_connected: None,
             reloading: None,
             tabs_blocked: None,
+            asks_about_backup: false,
+            backup_declined: false,
             instead: None,
             chats_known: false,
         }

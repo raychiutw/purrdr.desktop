@@ -22,7 +22,7 @@ use crate::parts::{
     Words, ask_to_remove, bordered_card, card, heading, note, paragraph, set_apart, warning,
 };
 use crate::system::habits;
-use crate::{app, backup, layout, theme};
+use crate::{app, backup, edit_connection, layout, theme};
 
 pub const ROW: &str = "ConnectionMethod";
 
@@ -92,6 +92,7 @@ pub fn section(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
                     })),
             ),
         )
+        .children(backup::offer(host, words, cx))
         .when(methods.len() > 1, |list| {
             let key = if habits(cx).option_types_symbols {
                 "Option"
@@ -276,6 +277,8 @@ impl Row<'_> {
         let host = self.host.clone();
         let method = self.method().id.clone();
         let is_paused = backup::is_paused(self.host, &method);
+        let may_edit = self.method().may_be_edited();
+        let is_usable = self.is_settled && self.method().removal.is_none();
         let may_remove = self.host.status != HostStatus::Removing && !is_leaving;
         let button = Button::new(self.id("connection-menu"))
             .ghost()
@@ -286,7 +289,17 @@ impl Row<'_> {
             .accessibility_label(words.about(Text::MoreForMethod, name));
         let menu = move |_: &mut Window, cx: &mut App| {
             let moves = [(Text::MoveUp, up.clone()), (Text::MoveDown, down.clone())];
-            let menu = moves.into_iter().fold(Menu::new(), |menu, (text, action)| {
+            let menu = if may_edit {
+                let (host, method) = (host.id.clone(), method.clone());
+                let choice = Choice::new(words.asking(Text::EditEllipsis, cx));
+                let edit = choice.disabled(!is_usable).on_choose(move |window, cx| {
+                    edit_connection::open(host.clone(), method.clone(), window, cx);
+                });
+                Menu::new().choice(edit).separator()
+            } else {
+                Menu::new()
+            };
+            let menu = moves.into_iter().fold(menu, |menu, (text, action)| {
                 let choice = Choice::new(words.get(text)).disabled(action.is_none());
                 menu.choice(choice.on_choose(move |_, cx| {
                     action

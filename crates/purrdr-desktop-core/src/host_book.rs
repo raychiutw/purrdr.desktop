@@ -42,6 +42,8 @@ struct Kept {
     abilities: Option<Abilities>,
     read_only: bool,
     last_connected: Option<Timestamp>,
+    asks_about_backup: bool,
+    backup_declined: bool,
     was_reached: bool,
     reading: Option<ConversationId>,
     reload: Option<Reload>,
@@ -60,6 +62,13 @@ enum Stage {
     Watched(Watching),
     Leaving,
     NotRemoved,
+}
+
+struct Watched {
+    id: HostId,
+    method: ConnectionMethod,
+    service: Option<HostServiceId>,
+    reading: Option<ConversationId>,
 }
 
 struct Watching {
@@ -141,12 +150,19 @@ impl Hosts {
             service,
             notifications,
             last_connected,
+            backup_declined,
             ..
         } = host;
-        let key = SignInKey::of(&id, connections.current());
-        let asked_about = vec![key.connection.clone()];
+        let method = connections.current().clone();
+        let asked_about = vec![method.id.clone()];
+        let to_watch = Watched {
+            id: id.clone(),
+            method,
+            service: service.clone(),
+            reading: None,
+        };
         let (watching, work) =
-            self.watch(key, None, Waiting::First, Duration::ZERO, Asking::IfNeeded);
+            self.watch(to_watch, Waiting::First, Duration::ZERO, Asking::IfNeeded);
         self.kept.push(Kept {
             id,
             name,
@@ -159,6 +175,8 @@ impl Hosts {
             abilities: None,
             read_only: false,
             last_connected,
+            asks_about_backup: false,
+            backup_declined,
             was_reached: false,
             reading: None,
             reload: None,
@@ -180,8 +198,17 @@ impl Hosts {
     pub fn add_method(&mut self, host: &HostId, method: ConnectionMethod) -> Result<(), NotKept> {
         let host = self.host_mut(host).ok_or(NotKept)?;
         host.watching().ok_or(NotKept)?;
+        let is_second = !host.connections.has_others();
         host.connections.add(method);
+        host.asks_about_backup |= is_second && !host.backup_declined;
         Ok(())
+    }
+
+    pub fn decline_backup(&mut self, host: &HostId) {
+        if let Some(host) = self.host_mut(host) {
+            host.asks_about_backup = false;
+            host.backup_declined = true;
+        }
     }
 
     pub fn rename(&mut self, host: &HostId, name: String) {
@@ -333,6 +360,7 @@ impl Hosts {
         host.asked_about.clear();
         let was = host.key();
         let before = replace(&mut host.connections, changed);
+        host.asks_about_backup &= !host.connections.tries_others();
         host.backup.fit(&before, &host.connections);
         let may_try_more =
             |connections: &Connections| (connections.tries_others(), connections.tries_relay());
@@ -354,6 +382,7 @@ impl Hosts {
         } else if host.connections.erased(&key.connection) == Left::Nothing {
             return Some(self.kept.remove(index).shown());
         }
+        host.asks_about_backup &= host.connections.has_others();
         if matches!(host.stage, Stage::Leaving) && !host.connections.is_removing() {
             host.stage = Stage::NotRemoved;
         }
@@ -622,17 +651,24 @@ impl Hosts {
     fn watch_after(&mut self, id: &HostId, waiting: Waiting, after: Duration) -> Option<Work> {
         let index = self.kept.iter().position(|kept| kept.id == *id)?;
         let host = &mut self.kept[index];
-        let (key, reading) = (host.key(), host.reading.clone());
-        let asking = host.asking_about(&key.connection);
-        let (watching, work) = self.watch(key, reading, waiting, after, asking);
+        let (id, reading) = (host.id.clone(), host.reading.clone());
+        let method = host.method_in_use().clone();
+        let service = host.service.clone();
+        let asking = host.asking_about(&method.id);
+        let to_watch = Watched {
+            id,
+            method,
+            service,
+            reading,
+        };
+        let (watching, work) = self.watch(to_watch, waiting, after, asking);
         self.kept[index].stage = Stage::Watched(watching);
         Some(work)
     }
 
     fn watch(
         &mut self,
-        key: SignInKey,
-        reading: Option<ConversationId>,
+        watched: Watched,
         waiting: Waiting,
         after: Duration,
         asking: Asking,
@@ -640,11 +676,13 @@ impl Hosts {
         self.generation += 1;
         let (asks, asked) = unbounded_channel();
         let to_watch = ToWatch {
-            key,
+            key: SignInKey::of(&watched.id, &watched.method),
+            method: watched.method,
+            service: watched.service,
             generation: self.generation,
             after,
             asking,
-            reading,
+            reading: watched.reading,
             asked,
         };
         let hold = Hold::new();
@@ -677,10 +715,12 @@ impl Watching {
 
 impl Kept {
     fn key(&self) -> SignInKey {
-        SignInKey {
-            host: self.id.clone(),
-            connection: self.backup.in_use(&self.connections).clone(),
-        }
+        SignInKey::of(&self.id, self.method_in_use())
+    }
+
+    fn method_in_use(&self) -> &ConnectionMethod {
+        let in_use = self.connections.get(self.backup.in_use(&self.connections));
+        in_use.unwrap_or_else(|| self.connections.current())
     }
 
     fn asking_about(&mut self, connection: &ConnectionId) -> Asking {
@@ -704,6 +744,8 @@ impl Kept {
             is_reached: self.is_reached(),
             read_only: self.read_only,
             last_connected: self.last_connected,
+            asks_about_backup: self.asks_about_backup,
+            backup_declined: self.backup_declined,
             reloading: self.reload.as_ref().map(|reload| match reload.is_slow {
                 true => Reloading::TakesLong,
                 false => Reloading::JustBegan,

@@ -10,6 +10,7 @@ use crate::absences::ToCount;
 use crate::adding::{KnownMethod, ToAdd};
 use crate::cause::Cause;
 use crate::connections::SignInKey;
+use crate::editing::ToEdit;
 use crate::folder_picker::{Listed, ToList};
 use crate::launch_choices::{ChoicesRead, ToReadChoices};
 use crate::new_chat::{Looked, Started, ToLook, ToStart};
@@ -17,7 +18,7 @@ use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Clock, Event, Reporter};
 use crate::tab_changes::{TabChanged, ToChangeTab};
 use crate::terminal_session::Attachment;
-use crate::watch::ToWatch;
+use crate::watch::{Finishing, ToWatch};
 use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services};
 
 const LONGEST_CHECK: Duration = Duration::from_secs(30);
@@ -32,6 +33,7 @@ pub(crate) enum Work {
     Errand(Box<HostErrand>, Held),
     Remove(SignInKey),
     Add(ToAdd, Vec<KnownMethod>),
+    Edit(ToEdit),
     LookForThisComputer,
     CheckVersion(Held),
     WaitADay(Held),
@@ -114,7 +116,10 @@ impl Runner {
         let reach = self.services.reach.clone();
         let reporter = self.reporter.clone();
         match work {
-            Work::Watch(to_watch, held) => self.spawn(held.run(reach.watch(to_watch, reporter))),
+            Work::Watch(to_watch, held) => {
+                let finishing = Finishing(self.under_way.0.downgrade());
+                self.spawn(held.run(reach.watch(to_watch, finishing, reporter)));
+            }
             Work::Errand(errand, held) => {
                 let under_way = errand
                     .errand
@@ -130,6 +135,13 @@ impl Runner {
                 let under_way = self.under_way.0.clone();
                 self.spawn(async move {
                     reach.add(to_add, known, reporter).await;
+                    drop(under_way);
+                });
+            }
+            Work::Edit(to_edit) => {
+                let under_way = self.under_way.0.clone();
+                self.spawn(async move {
+                    reach.edit(to_edit, reporter).await;
                     drop(under_way);
                 });
             }

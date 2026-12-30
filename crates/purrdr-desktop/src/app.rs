@@ -440,6 +440,10 @@ pub fn open_notification_settings(cx: &App) {
     cx.global::<Shell>().notifier.open_settings();
 }
 
+pub fn desktop(cx: &App) -> Entity<Desktop> {
+    cx.global::<Shell>().desktop.clone()
+}
+
 pub fn apply(action: Action, cx: &mut App) {
     let desktop = cx.global::<Shell>().desktop.clone();
     desktop.update(cx, |desktop, cx| {

@@ -13,6 +13,7 @@ use tokio::time::Instant;
 use crate::absences::ToCount;
 use crate::adding::{Attempt, Progress};
 use crate::connections::SignInKey;
+use crate::editing::EditNews;
 use crate::github::{GitHub, PublicGitHub};
 use crate::hosts::HostId;
 use crate::new_version::{Build, CheckFailure, NewVersion, ToCheck};
@@ -135,6 +136,7 @@ impl Updates {
 
 pub(crate) enum Event {
     Adding(Attempt, Progress),
+    Editing(Attempt, EditNews),
     ThisComputer(ThisComputer),
     Watched(HostId, u64, Instant, News),
     Removed(SignInKey, Result<StillOnHost, SecretStoreFailed>),
@@ -149,6 +151,7 @@ pub(crate) enum Event {
     LookAgain,
     ReloadTakesLong(HostId, u64),
     Finished(HostId, u64, Done),
+    LeftBehind(HostId),
 }
 
 pub(crate) type StillOnHost = bool;

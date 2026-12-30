@@ -47,6 +47,8 @@ pub(crate) struct SavedHost {
     notifications: HostNotifications,
     #[serde(skip_serializing_if = "Option::is_none")]
     last_connected: Option<Timestamp>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    backup_declined: bool,
     #[serde(flatten)]
     connections: Connections,
 }
@@ -60,6 +62,7 @@ impl From<&Host> for SavedHost {
             host_service_id: host.service.clone(),
             notifications: host.notifications.clone(),
             last_connected: host.last_connected,
+            backup_declined: host.backup_declined,
             connections: host.connections.clone(),
         }
     }
@@ -72,6 +75,7 @@ impl From<SavedHost> for Host {
             service: saved.host_service_id,
             notifications: saved.notifications,
             last_connected: saved.last_connected,
+            backup_declined: saved.backup_declined,
             ..Self::new(saved.id, saved.name, saved.connections)
         }
     }
@@ -200,6 +204,7 @@ impl Values {
             host_service_id: values.take("host_service_id"),
             notifications: values.take("notifications"),
             last_connected: values.take("last_connected"),
+            backup_declined: values.take("backup_declined"),
             connections: values.connections(&id),
             id,
             name,

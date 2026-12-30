@@ -105,6 +105,10 @@ impl ConnectionMethod {
         }
     }
 
+    pub fn may_be_edited(&self) -> bool {
+        matches!(self.kind, ConnectionKind::Https | ConnectionKind::Ssh)
+    }
+
     pub(crate) fn leads_to(&self, kind: ConnectionKind, address: Option<&str>) -> bool {
         let kept = self.address.as_deref();
         self.kind == kind
@@ -246,6 +250,12 @@ impl Connections {
     pub(crate) fn keep(&mut self, id: &ConnectionId) -> bool {
         let method = self.staying(id);
         method.map(|method| method.removal = None).is_some()
+    }
+
+    pub(crate) fn change_address(&mut self, id: &ConnectionId, address: String) -> bool {
+        let method = self.staying(id);
+        let method = method.map(|method| method.address = Some(address));
+        method.is_some()
     }
 
     pub(crate) fn choose(&mut self, id: &ConnectionId) -> bool {

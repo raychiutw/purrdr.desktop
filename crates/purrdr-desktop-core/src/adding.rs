@@ -8,6 +8,7 @@ use tokio::time::timeout;
 
 use crate::cause::{Cause, LineTrouble, NotPaired};
 use crate::connections::{SignInKey, address_of, is_same_address, shown_address};
+use crate::editing::has_moved;
 use crate::secrets::{Asking, SecretStoreFailed};
 use crate::services::{Event, Reach, Reporter};
 use crate::{
@@ -98,6 +99,7 @@ pub(crate) enum Keeping {
 
 pub(crate) struct KnownMethod {
     pub key: SignInKey,
+    pub method: ConnectionMethod,
     pub service: Option<HostServiceId>,
 }
 
@@ -140,11 +142,36 @@ pub(crate) enum Outcome {
 pub(crate) struct Teller {
     attempt: Attempt,
     reporter: Reporter,
+    event: fn(Attempt, Progress) -> Event,
+}
+
+impl Attempt {
+    pub fn new(number: u64) -> Self {
+        Self(number)
+    }
+}
+
+impl Presented {
+    pub fn into_parts(self) -> (String, String) {
+        (self.address, self.fingerprint)
+    }
 }
 
 impl Teller {
+    pub fn new(
+        attempt: Attempt,
+        reporter: Reporter,
+        event: fn(Attempt, Progress) -> Event,
+    ) -> Self {
+        Self {
+            attempt,
+            reporter,
+            event,
+        }
+    }
+
     pub fn tell(&self, progress: Progress) {
-        self.reporter.report(Event::Adding(self.attempt, progress));
+        self.reporter.report((self.event)(self.attempt, progress));
     }
 }
 
@@ -303,7 +330,7 @@ impl Adding {
             return None;
         }
         self.last += 1;
-        let attempt = Attempt(self.last);
+        let attempt = Attempt::new(self.last);
         let (cancels, cancelled) = oneshot::channel();
         self.flow = Flow::UnderWay(UnderWay {
             attempt,
@@ -474,7 +501,7 @@ impl Reach {
             way,
             mut cancelled,
         } = to_add;
-        let teller = Teller { attempt, reporter };
+        let teller = Teller::new(attempt, reporter, Event::Adding);
         let unused = HostId::new();
         let any = ConnectionMethod::first_of(&unused, ConnectionKind::Relay, None);
         let unused = SignInKey::of(&unused, &any);
@@ -508,7 +535,7 @@ impl Reach {
         self.follow_pairing(pairing, None, cancelled, teller).await
     }
 
-    async fn pair_at(
+    pub async fn pair_at(
         &self,
         address: &str,
         code: &Typed,
@@ -734,7 +761,14 @@ impl Reach {
                 continue;
             };
             if saved.is_same_host(credentials) {
-                let is_same_address = is_same_address(saved.address(), credentials.address());
+                let is_same_address = match has_moved(&method.method, &saved) {
+                    true => {
+                        let address = address_of(credentials);
+                        let kind = credentials.method().into();
+                        method.method.leads_to(kind, address.as_deref())
+                    }
+                    false => is_same_address(saved.address(), credentials.address()),
+                };
                 let alike = Alike {
                     method,
                     is_same_address,
@@ -757,11 +791,9 @@ impl Reach {
             return self.let_go(new, None, teller).await;
         }
         if self.save(&key, &new).await.is_err() {
-            let _ = match &old {
-                Ok(Some(old)) => self.save(&key, old).await,
-                Ok(None) => self.delete(&key).await,
-                Err(SecretStoreFailed) => Ok(()),
-            };
+            if let Ok(old) = &old {
+                self.put_back(&key, old.as_ref()).await;
+            }
             drop(turn);
             return self.not_saved(new, teller).await;
         }
@@ -775,12 +807,19 @@ impl Reach {
         }
     }
 
-    async fn not_saved(&self, new: Credentials, teller: &Teller) {
+    pub async fn put_back(&self, key: &SignInKey, old: Option<&Credentials>) {
+        let _ = match old {
+            Some(old) => self.save(key, old).await,
+            None => self.delete(key).await,
+        };
+    }
+
+    pub async fn not_saved(&self, new: Credentials, teller: &Teller) {
         let left_on_host = self.revoke(&new).await;
         teller.tell(Progress::Failed(PairingFailure::NotSaved { left_on_host }));
     }
 
-    async fn let_go(&self, unused: Credentials, host: Option<HostId>, teller: &Teller) {
+    pub async fn let_go(&self, unused: Credentials, host: Option<HostId>, teller: &Teller) {
         if self.revoke(&unused).await {
             teller.tell(Progress::LeftBehind(host));
         }
@@ -806,14 +845,14 @@ fn not_added(kind: ConnectionKind, cause: Cause) -> Progress {
 }
 
 impl PairingFailure {
-    fn after_sending(self) -> Self {
+    pub(crate) fn after_sending(self) -> Self {
         match self {
             Self::DifferentHost | Self::HostNotTrusted => Self::StoppedHalfway,
             _ => self,
         }
     }
 
-    fn told_for(self, way: AddingWay) -> Self {
+    pub(crate) fn told_for(self, way: AddingWay) -> Self {
         match (way, self) {
             (AddingWay::Address, Self::LinkNotAccepted) => Self::CodeNotAccepted,
             (AddingWay::Link, Self::CodeNotAccepted) => Self::LinkNotAccepted,

@@ -16,6 +16,7 @@ use purrdr_desktop_core::{
 use crate::add_ssh::{self, AddSsh};
 use crate::controls::ButtonLook as _;
 use crate::enter_address::{EnterAddress, confirm_fingerprint, other_ways};
+use crate::fingerprint::Answers;
 use crate::host_status::{method, told};
 use crate::parts::{
     Command, HTTPS_STATUS, PAIR, START, UPDATE, Words, continue_button, heading, labelled, note,
@@ -330,11 +331,19 @@ impl Render for AddHost {
                 AddingHost::ConfirmFingerprint {
                     address,
                     fingerprint,
-                } => confirm_fingerprint(address, fingerprint, &words, cx),
+                } => {
+                    let answers = Answers::while_adding(Action::ConfirmFingerprint, &words, cx);
+                    confirm_fingerprint(address, fingerprint, answers, &words, cx)
+                }
                 AddingHost::EnterSshDestination { .. } => page().children(self.ssh.clone()),
-                AddingHost::ConfirmHostKey(key) => add_ssh::confirm(key, &words, cx),
+                AddingHost::ConfirmHostKey(key) => {
+                    let answers = Answers::while_adding(Action::ConfirmHostKey, &words, cx);
+                    add_ssh::confirm(key, answers, &words, cx)
+                }
                 AddingHost::RelayOffered { reason } => relay_offered(*reason, &words, cx),
-                AddingHost::WaitingForApproval(code) => verification(code, &words, cx),
+                AddingHost::WaitingForApproval(code) => {
+                    verification(code, cancel(&words, cx), &words, cx)
+                }
                 AddingHost::SameHost { host, kind } => same_host(state, host, *kind, &words, cx),
                 AddingHost::Saving(way) => waiting(Text::SavingHost, *way, &words, cx),
                 AddingHost::Added(_) => self.added(state, &words, cx),
@@ -523,7 +532,7 @@ fn relay_offered(reason: PairingFailure, words: &Words, cx: &App) -> Div {
         )
 }
 
-fn verification(code: &VerificationCode, words: &Words, cx: &App) -> Div {
+pub fn verification(code: &VerificationCode, cancel: Button, words: &Words, cx: &App) -> Div {
     let digits: Vec<char> = code.digits().chars().collect();
     let half = digits.len() / 2;
     let boxes = |digits: &[char]| {
@@ -559,7 +568,7 @@ fn verification(code: &VerificationCode, words: &Words, cx: &App) -> Div {
             .child(boxes(&digits[half..])),
         )
         .child(note(words.get(Text::WhereToEnterCode), cx))
-        .child(cancel(words, cx))
+        .child(cancel)
 }
 
 fn failed(way: AddingWay, failure: PairingFailure, words: &Words, cx: &App) -> Div {
