@@ -507,6 +507,7 @@ fn pictures_i_sent_are_shown_and_only_the_rest_are_counted() {
         ("image", "/tmp/b.jpg"),
         ("image", "/tmp/c.heic"),
         ("file", "/tmp/d.pdf"),
+        ("file", "/tmp/e.svg"),
     ];
     let running = talking([FakeMessage::user("u1", "Look").uploads(4, &uploads)]);
     let RowContent::User(said) = &running.state().conversation().rows[0].content else {
@@ -514,7 +515,7 @@ fn pictures_i_sent_are_shown_and_only_the_rest_are_counted() {
     };
     let pictures: Vec<_> = said.pictures.iter().map(|it| it.path.as_str()).collect();
     assert_eq!(pictures, ["/tmp/a.png", "/tmp/b.jpg"]);
-    assert_eq!(said.undrawable_pictures, ["/tmp/c.heic"]);
+    assert_eq!(said.undrawable_pictures, ["/tmp/c.heic", "/tmp/e.svg"]);
     assert_eq!(said.files, ["/tmp/d.pdf"]);
     assert_eq!(said.images, 1);
     assert_eq!(said.text, "Look");

@@ -31,7 +31,7 @@ pub const BUTTONS: &str = "FileCardButtons";
 pub fn file_card(
     id: &SharedString,
     file: &HostPath,
-    described: &str,
+    undrawable: Option<&str>,
     known: Option<&HostFile>,
     words: &Words,
     cx: &mut App,
@@ -41,7 +41,7 @@ pub fn file_card(
     }
     let kind = file.kind();
     let name = SharedString::from(file.name().to_owned());
-    let about = about(kind, known, words);
+    let about = about(kind, undrawable.is_some(), known, words);
     let progress = known.and_then(|known| progress(known, words));
     let trouble = known.and_then(|known| trouble(known, words));
     let told = match (&progress, &trouble) {
@@ -63,9 +63,9 @@ pub fn file_card(
         true => format!("{name}: {}", words.get(Text::NothingCopied)),
         false => name.to_string(),
     };
-    let told = match described {
-        "" => told,
-        described => format!("{described} · {told}"),
+    let told = match undrawable.filter(|described| !described.is_empty()) {
+        Some(described) => format!("{described} · {told}"),
+        None => told,
     };
     let label = SharedString::from(format!("{title}, {told}"));
     let buttons = buttons(id, file, known, words, cx);
@@ -168,7 +168,7 @@ fn kind_told(kind: FileKind) -> Text {
     }
 }
 
-fn about(kind: FileKind, known: Option<&HostFile>, words: &Words) -> String {
+fn about(kind: FileKind, is_undrawable: bool, known: Option<&HostFile>, words: &Words) -> String {
     let size = known.and_then(|known| known.size).map(told_file_size);
     let done = known.and_then(|known| match known.stage {
         FileStage::Saved => Some(Text::FileSaved),
@@ -179,6 +179,7 @@ fn about(kind: FileKind, known: Option<&HostFile>, words: &Words) -> String {
     let limit = match kind {
         FileKind::Program => Some(Text::OnlySaved),
         FileKind::UndrawablePicture => Some(Text::NoPreviewHere),
+        _ if is_undrawable => Some(Text::NoPreviewHere),
         _ => None,
     };
     let parts = [

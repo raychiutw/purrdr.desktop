@@ -71,7 +71,9 @@ impl FileKind {
 
     fn named(path: &str) -> Self {
         match extension(path).as_str() {
-            "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "tif" | "tiff" => Self::Picture,
+            "png" | "jpg" | "jpeg" | "jfif" | "gif" | "webp" | "bmp" | "tif" | "tiff" => {
+                Self::Picture
+            }
             "heic" | "heif" | "avif" | "ico" => Self::UndrawablePicture,
             "mp4" | "mov" | "m4v" | "webm" | "mkv" | "avi" => Self::Video,
             "mp3" | "m4a" | "wav" | "aac" | "flac" | "ogg" => Self::Audio,
@@ -107,7 +109,11 @@ const SAVED_FOR_SOMEONE: [&str; 16] = [
 ];
 
 pub(crate) fn may_be_drawn(path: &str) -> bool {
-    FileKind::of(path) == FileKind::Picture || extension(path).is_empty()
+    matches!(FileKind::of(path), FileKind::Picture | FileKind::Other)
+}
+
+pub(crate) fn is_undrawable_picture(path: &str) -> bool {
+    FileKind::of(path) == FileKind::UndrawablePicture || extension(path) == "svg"
 }
 
 pub(crate) fn is_shown_as_a_card(path: &str) -> bool {
