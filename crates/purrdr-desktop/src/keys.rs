@@ -217,7 +217,6 @@ fn system_keys(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("ctrl-f", NoAction, Some(TERMINAL)),
             KeyBinding::new("f3", NoAction, Some(TERMINAL)),
             KeyBinding::new("shift-f3", NoAction, Some(TERMINAL)),
-            KeyBinding::new("ctrl-+", NoAction, Some(TERMINAL)),
             KeyBinding::new("ctrl-=", NoAction, Some(TERMINAL)),
             KeyBinding::new("ctrl--", NoAction, Some(TERMINAL)),
             KeyBinding::new("ctrl-0", NoAction, Some(TERMINAL)),
