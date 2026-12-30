@@ -35,10 +35,10 @@ pub(crate) enum News {
     CredentialsRead,
     Reached {
         connection: Weak<Connection>,
-        read_only: bool,
-        abilities: Abilities,
+        greeting: Greeting,
         service: Option<HostServiceId>,
     },
+    GreetedAgain(Greeting),
     Standing(Standing),
     Ended(HostTrouble),
     TakesLong,
@@ -47,6 +47,21 @@ pub(crate) enum News {
     ListedAgain(Result<(), Cause>),
     Conversation(ToFollow, Result<Change, Cause>),
     Request(RequestChange),
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct Greeting {
+    pub read_only: bool,
+    pub abilities: Abilities,
+}
+
+impl Greeting {
+    fn of(connection: &Connection) -> Self {
+        Self {
+            read_only: connection.is_read_only(),
+            abilities: Abilities::of(connection),
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -167,8 +182,7 @@ impl Reach {
                     let connection = Arc::new(connection);
                     teller.tell(News::Reached {
                         connection: Arc::downgrade(&connection),
-                        read_only: connection.is_read_only(),
-                        abilities: Abilities::of(&connection),
+                        greeting: Greeting::of(&connection),
                         service: connection.host_id().map(HostServiceId::new),
                     });
                     let ended = follow(&connection, &mut desk, &teller).await;
@@ -426,8 +440,13 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                     if is_another_host(service.as_ref(), answered.as_ref()) {
                         return HostTrouble::IdentityChanged;
                     }
+                    teller.tell(News::GreetedAgain(Greeting::of(connection)));
                     lost = None;
                     tells_at = None;
+                    if !asks {
+                        requests = connection.requests();
+                        asks = true;
+                    }
                     workspaces.get_or_insert_with(|| connection.watch_workspaces());
                 }
                 Some(ConnectionStatus::Reconnecting(error)) => {

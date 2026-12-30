@@ -464,8 +464,7 @@ impl Hosts {
             }
             News::Reached {
                 connection,
-                read_only,
-                abilities,
+                greeting,
                 service,
             } => {
                 let is_unconfirmed =
@@ -479,12 +478,18 @@ impl Hosts {
                     if !host.backup.is_instead() {
                         host.service = service.or(host.service.take());
                     }
-                    host.abilities = Some(abilities);
-                    host.read_only = read_only;
-                    watching.read_only = read_only;
+                    host.abilities = Some(greeting.abilities);
+                    host.read_only = greeting.read_only;
+                    watching.read_only = greeting.read_only;
                     watching.link = Link::Listing(connection, watching.link.waiting());
                     Some(Happened::Connected)
                 }
+            }
+            News::GreetedAgain(greeting) => {
+                host.abilities = Some(greeting.abilities);
+                host.read_only = greeting.read_only;
+                watching.read_only = greeting.read_only;
+                None
             }
             News::Standing(standing) => {
                 watching.link.stands(standing);
@@ -1088,6 +1093,7 @@ mod tests {
     use super::*;
     use crate::ConnectionKind;
     use crate::runner::Held;
+    use crate::watch::Greeting;
 
     fn with_a_host() -> (Hosts, HostId, Held) {
         let mut hosts = Hosts::default();
@@ -1142,8 +1148,10 @@ mod tests {
         let mut reaches = |service: Option<&str>| {
             let news = News::Reached {
                 connection: Weak::new(),
-                read_only: false,
-                abilities: Abilities::default(),
+                greeting: Greeting {
+                    read_only: false,
+                    abilities: Abilities::default(),
+                },
                 service: service.map(|service| HostServiceId::new(service.into())),
             };
             assert!(hosts.heard(&id, 1, (Instant::now(), None), news).is_some());
