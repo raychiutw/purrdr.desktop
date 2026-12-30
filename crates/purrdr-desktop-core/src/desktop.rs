@@ -108,6 +108,8 @@ pub enum Action {
     ResizeChatPanel(f32),
     ToggleChatPanel,
     HideChatPanel,
+    PutChatPanelAway,
+    BringChatPanelBack,
     ReloadChanges,
     ReloadChatUsage,
     OpenDiff(String),
@@ -1402,6 +1404,7 @@ impl Desktop {
             Action::ResizeChatPanel(width) => self.state.panel_width = panel_width(width),
             Action::ToggleChatPanel => self.state.panel_open = !self.state.panel_open,
             Action::HideChatPanel => self.state.panel_open = false,
+            Action::PutChatPanelAway | Action::BringChatPanelBack => {}
             Action::ReloadChanges => self.changes.reload(),
             Action::OpenDiff(path) => {
                 self.state.main.pages.clear();

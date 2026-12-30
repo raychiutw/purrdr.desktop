@@ -129,7 +129,14 @@ fn usage_is_read_only_while_the_panel_is_open() {
     assert_eq!(host.usage().asked("claude"), [false]);
     assert!(host.usage().asked("codex").is_empty());
     assert_eq!(host.usage().times_context_asked(), 1);
-    running.wait(600);
+    for _ in 0..15 {
+        running.wait(40);
+        host.shows([
+            FakeChat::new("t1", CHAT),
+            FakeChat::new("t2", "Release notes"),
+        ]);
+        running.settle();
+    }
     assert_eq!(host.usage().asked("claude"), [false]);
     assert_eq!(host.usage().times_context_asked(), 1);
 }

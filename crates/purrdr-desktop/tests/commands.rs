@@ -373,6 +373,7 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
                         | Text::WorkspaceNamed
                         | Text::CannotChangeWorkspace
                         | Text::WindowMenu
+                        | Text::StopBackgroundAgents
                 ),
                 "{name:?}"
             );
@@ -429,7 +430,11 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
     ];
     assert_eq!(
         off(NO_CHATS, InFront::Main, true),
-        [&["New Chat", "Reload", "Search Chats"][..], &in_chats].concat()
+        [
+            &["New Chat", "Show Chat Panel", "Reload", "Search Chats"][..],
+            &in_chats
+        ]
+        .concat()
     );
     assert_eq!(
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Main, true),
@@ -582,6 +587,7 @@ fn the_window_menu_knows_what_can_be_done() {
             "Reload = purrdr::Reload off",
             "Sort By > off",
             "Show Host > off",
+            "Show Chat Panel = purrdr::ToggleChatPanel off",
             "-",
             "Enter Full Screen = purrdr::FullScreen",
             "Window >",
@@ -805,6 +811,7 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "Open in New Window = purrdr::OpenInNewWindow",
             "Show Terminal = purrdr::ToggleTerminal",
             "Show Layout = purrdr::ShowLayout",
+            "Changes >",
             "-",
             "Pin Chat = purrdr::TogglePin",
             "Mute Chat = purrdr::ToggleMute",
@@ -903,6 +910,7 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     assert_eq!(works(&mut screen), names(&[&always]));
     screen.click_label(main, CHAT);
     let with_a_chat = [
+        "Show Chat Panel",
         "Show Terminal",
         "Show Layout",
         "Pin Chat",
@@ -916,8 +924,8 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     ];
     assert_eq!(works(&mut screen), names(&[&always, &with_a_chat]));
     let (pin, mute) = (
-        "down down down down down down down enter",
         "down down down down down down down down enter",
+        "down down down down down down down down down enter",
     );
     for keys in [pin, mute] {
         screen.click(main, "menu");
@@ -926,6 +934,7 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     }
     screen.click(main, "show-terminal");
     let in_the_terminal = [
+        "Show Chat Panel",
         "Show Conversation",
         "Show Layout",
         "Unpin Chat",
@@ -953,7 +962,7 @@ fn a_chat_can_be_muted_with_the_keyboard(cx: &mut TestAppContext) {
     }
     strike(&mut screen, "enter");
     screen.press("down down down down right");
-    screen.press("down down down down down down down down enter");
+    screen.press("down down down down down down down down down enter");
     assert!(screen.shows(main, "Refund retries, Idle, Muted, Studio Mac"));
 }
 

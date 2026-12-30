@@ -265,3 +265,42 @@ fn another_chat_does_not_get_what_is_being_written(cx: &mut TestAppContext) {
     screen.click(main, EXPORT);
     assert_eq!(screen.look_up(COMMENT).value(), Some("Use UTC."));
 }
+
+#[gpui_kit::test]
+fn a_narrower_window_leaves_the_keyboard_in_the_question(cx: &mut TestAppContext) {
+    let mut screen = commented(cx);
+    let main = screen.main;
+    screen.click(main, "send-comments");
+    screen.click(main, ("edit-listed", 1_u64));
+    screen.resize(900.);
+    type_text(&mut screen, " Please.");
+    assert_eq!(screen.look_up(COMMENT).value(), Some("Use UTC. Please."));
+    screen.press("escape");
+    screen.press("escape");
+    assert!(!screen.has(main, "send-review"));
+    assert!(screen.has(main, "chat-panel"));
+}
+
+#[gpui_kit::test]
+fn a_comment_with_a_token_is_asked_about_first(cx: &mut TestAppContext) {
+    let mut screen = looking(System::Mac, cx);
+    let main = screen.main;
+    let token = ["gh", "p_", "8fK2mQ9xL4vB7nR1tY6uW3zA5cD0eH2jG8sP"].concat();
+    screen.click(main, ("comment-on", 4_usize));
+    type_text(&mut screen, &token);
+    screen.click(main, "save-comment");
+    screen.click(main, "send-comments");
+    screen.press("enter");
+    screen.settle();
+    assert!(screen.shows(main, "Message May Contain a Secret"));
+    assert_eq!(screen.find(main, "back-to-editing").focused(), Some(true));
+    screen.press("escape");
+    screen.settle();
+    assert!(!screen.has(main, "back-to-editing"));
+    assert!(screen.has(main, "send-review"));
+    assert!(prompts(&screen).is_empty());
+    screen.click(main, "send-review");
+    screen.click(main, "send-anyway");
+    assert_eq!(prompts(&screen).len(), 1);
+    assert!(!screen.has(main, "send-review"));
+}
