@@ -57,7 +57,7 @@ pub struct Services {
     pub(crate) clock: Clock,
     pub(crate) build: Build,
     pub(crate) temporary: PathBuf,
-    pub(crate) local: Option<PathBuf>,
+    pub(crate) local_folder: Option<PathBuf>,
     pub(crate) sign_ins: Option<SignInsAsked>,
     pub(crate) cloudflare: Arc<dyn CloudflareDoor>,
     github: Arc<dyn GitHub>,
@@ -130,7 +130,7 @@ impl Services {
             clock: Arc::new(SystemTime::now),
             build: Build::current(),
             temporary: std::env::temp_dir(),
-            local: None,
+            local_folder: None,
             sign_ins: None,
             cloudflare: Arc::new(PublicCloudflare),
             github,
@@ -164,7 +164,7 @@ impl Services {
     }
 
     pub fn with_local_folder(mut self, folder: Option<PathBuf>) -> Self {
-        self.local = folder;
+        self.local_folder = folder;
         self
     }
 

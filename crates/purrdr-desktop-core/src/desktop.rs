@@ -1208,7 +1208,7 @@ impl Desktop {
             may_write,
         } = opened.unwrap_or_default();
         let version = services.build.version.to_string();
-        let local = services.local.take();
+        let local = services.local_folder.take();
         let log = local
             .as_deref()
             .map(|folder| folder.join(DIAGNOSTICS_FOLDER));
@@ -5027,7 +5027,7 @@ impl Desktop {
         }
         match what {
             ToAttach::Files(paths) => {
-                tray.read(paths);
+                tray.choose(paths);
                 self.read_attached(chat);
             }
             ToAttach::Pasted { name, content } => {
@@ -5072,12 +5072,12 @@ impl Desktop {
     }
 
     fn send_from(&mut self, viewer: &Viewer, chat: ChatKey) {
+        if self.is_offline(&chat) {
+            return self.queue(&chat, Outbox::queue);
+        }
         let outbox = self.outboxes.get(&chat);
         if outbox.is_some_and(|outbox| !outbox.tray().can_send()) {
             return;
-        }
-        if self.is_offline(&chat) {
-            return self.queue(&chat, Outbox::queue);
         }
         if let Some(quota) = self.quota_for(&chat) {
             self.asks_about_quota

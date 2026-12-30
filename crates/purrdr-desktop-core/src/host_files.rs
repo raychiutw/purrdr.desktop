@@ -475,7 +475,22 @@ impl HostFiles {
         to_read
     }
 
+    fn want_again(&mut self, host: &HostId) {
+        for (file, kept) in &mut self.kept {
+            let shown = Arc::make_mut(&mut self.shown).get_mut(file);
+            let lost = FileStage::Failed(FileTrouble::LostConnection);
+            if file.host == *host
+                && matches!(kept.last, FileAct::Look | FileAct::Show)
+                && let Some(shown) = shown.filter(|shown| shown.stage == lost)
+            {
+                kept.wants = Some(kept.last.clone());
+                shown.stage = FileStage::Looking;
+            }
+        }
+    }
+
     pub fn line_lost(&mut self, host: &HostId) {
+        self.want_again(host);
         let lost = self.kept.iter_mut().filter(|(file, kept)| {
             file.host == *host && (kept.running.is_some() || kept.wants.is_some())
         });

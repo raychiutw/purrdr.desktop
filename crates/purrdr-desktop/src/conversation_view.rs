@@ -27,11 +27,11 @@ use gpui_kit::{
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
     Action, AgentLetter, AgentLetters, Away, ChatKey, ChatStatus, ChatView, Code, Conversation,
-    ConversationPhase, ConversationSearch, Desktop, Drawable, FileKind, FileTrouble, Formula, Hit,
-    HitPlace, Host, HostCommand, HostPath, HostPicture, HostStatus, HostTrouble, Language,
-    NoOfflineCopy, Outgoing, PageAct, Place, Row, RowContent, RowId, SourceTrouble, State,
-    StepResult, Steps, Stopping, Text, TextSize, Token, ToolStep, Typed, UserSaid, ViewAct, Viewer,
-    WorkState, formulas_in, images, opens_outside, path_in_link, told_moment, told_time,
+    ConversationPhase, ConversationSearch, Desktop, Drawable, FileKind, FileStage, FileTrouble,
+    Formula, Hit, HitPlace, Host, HostCommand, HostPath, HostPicture, HostStatus, HostTrouble,
+    Language, NoOfflineCopy, Outgoing, PageAct, Place, Row, RowContent, RowId, SourceTrouble,
+    State, StepResult, Steps, Stopping, Text, TextSize, Token, ToolStep, Typed, UserSaid, ViewAct,
+    Viewer, WorkState, formulas_in, images, opens_outside, path_in_link, told_moment, told_time,
     without_formula_marks, without_path_links,
 };
 
@@ -549,7 +549,7 @@ impl ConversationView {
             RowContent::UndrawablePicture(picture) => {
                 let card = self.chat.as_ref().map(|chat| {
                     let file = HostPath::new(chat.host(), picture.path.clone());
-                    self.file(&id, &file, Some(&picture.told), &words, cx)
+                    self.draw_file(&id, &file, Some(&picture.told), &words, cx)
                 });
                 div()
                     .w(layout::SAID_WIDTH)
@@ -855,9 +855,9 @@ impl ConversationView {
                 told: String::new(),
             };
             let on = self.on_picture(vec![picture.clone()], cx);
-            self.picture(&id, &picture, &file, false, &on, cx)
+            self.draw_picture(&id, &picture, &file, false, &on, cx)
         } else {
-            self.file(&id, &file, None, words, cx)
+            self.draw_file(&id, &file, None, words, cx)
         };
         v_flex()
             .flex_1()
@@ -882,7 +882,7 @@ impl ConversationView {
         for (place, path) in paths.iter().enumerate() {
             let id = SharedString::from(format!("{id}-file-{place}"));
             let file = HostPath::new(host, path.clone());
-            cards.push(self.file(&id, &file, undrawable, words, cx));
+            cards.push(self.draw_file(&id, &file, undrawable, words, cx));
         }
         (!cards.is_empty()).then(|| {
             v_flex()
@@ -893,7 +893,7 @@ impl ConversationView {
         })
     }
 
-    fn file(
+    fn draw_file(
         &self,
         id: &SharedString,
         file: &HostPath,
@@ -903,15 +903,18 @@ impl ConversationView {
     ) -> AnyElement {
         let state = self.desktop.read(cx).state();
         let known = state.file(file).cloned();
-        let is_known = known.as_ref().is_some_and(|known| known.size.is_some());
-        if !is_known && self.shows_copy(state) {
+        let is_told = known.as_ref().is_some_and(|known| {
+            let lost = FileStage::Failed(FileTrouble::LostConnection);
+            known.size.is_some() || known.stage != lost && known.stage != FileStage::Looking
+        });
+        if !is_told && self.shows_copy(state) {
             let name = undrawable.unwrap_or(file.name());
             return not_kept(id, name, file_card::icon(file.kind()), words, cx);
         }
         file_card(id, file, undrawable, known.as_ref(), words, cx)
     }
 
-    fn picture(
+    fn draw_picture(
         &mut self,
         id: &SharedString,
         picture: &HostPicture,
@@ -1016,7 +1019,7 @@ impl ConversationView {
         for (place, picture) in pictures.iter().enumerate() {
             let id = SharedString::from(format!("{}-{place}", row.as_str()));
             let file = HostPath::new(&host, picture.path.clone());
-            shown.push(self.picture(&id, picture, &file, is_mine, &on, cx));
+            shown.push(self.draw_picture(&id, picture, &file, is_mine, &on, cx));
         }
         (!shown.is_empty()).then(|| {
             h_flex()

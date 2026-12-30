@@ -9,6 +9,7 @@ $folder = Join-Path $env:LOCALAPPDATA 'Programs/Purrdr'
 $program = Join-Path $folder 'purrdr-desktop.exe'
 $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Purrdr.lnk'
 $settings = Join-Path $env:APPDATA 'purrdr-desktop'
+$kept = Join-Path $env:LOCALAPPDATA 'purrdr-desktop'
 $links = 'HKCU:\Software\Classes\purrdr'
 $startup = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $log = Join-Path ([IO.Path]::GetTempPath()) 'purrdr-setup.log'
@@ -75,7 +76,7 @@ function Install-Purrdr {
     Confirm-That (Test-Path $program) '程式沒有裝到使用者的資料夾'
 }
 
-if ((Test-Path $folder) -or (Test-Path $settings)) {
+if ((Test-Path $folder) -or (Test-Path $settings) -or (Test-Path $kept)) {
     throw '這台電腦已經有 Purrdr 或它的設定,不在這裡檢查'
 }
 
@@ -174,5 +175,5 @@ try {
 } finally {
     Get-Running | Stop-Process -Force
     Remove-ItemProperty $startup -Name 'Purrdr' -ErrorAction Ignore
-    Remove-Item -Recurse -Force -ErrorAction Ignore $settings
+    Remove-Item -Recurse -Force -ErrorAction Ignore $settings, $kept
 }

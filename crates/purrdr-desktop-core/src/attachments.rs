@@ -2,7 +2,7 @@ use std::collections::{HashMap, VecDeque};
 use std::ffi::OsStr;
 use std::fmt;
 use std::fs::File;
-use std::io::{self, Read as _};
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -264,7 +264,7 @@ impl Tray {
         !self.is_sending && self.reading.is_empty()
     }
 
-    pub fn read(&mut self, paths: Vec<PathBuf>) {
+    pub fn choose(&mut self, paths: Vec<PathBuf>) {
         self.to_read.extend(paths);
     }
 
@@ -515,38 +515,31 @@ pub(crate) fn unreadable(path: &Path) -> NotAttached {
 }
 
 pub(crate) fn read(path: &Path) -> Result<Arc<[u8]>, NotAttached> {
-    let is_image = extension_of(path)
-        .as_deref()
-        .and_then(ImageKind::of)
-        .is_some();
+    let extension = extension_of(path);
+    let is_image = extension.as_deref().and_then(ImageKind::of).is_some();
     let limit = if is_image {
         LARGEST_IMAGE
     } else {
         LARGEST_FILE
     };
-    let content = read_up_to(limit, path).map_err(|_| unreadable(path))?;
-    content.map_err(|size| NotAttached::TooLarge {
+    let too_large = |size: u64| NotAttached::TooLarge {
         name: name_of(path),
         size,
-    })
-}
-
-fn read_up_to(limit: u64, path: &Path) -> io::Result<Result<Arc<[u8]>, u64>> {
-    let about = std::fs::metadata(path)?;
+    };
+    let cannot_read = |_| unreadable(path);
+    let about = std::fs::metadata(path).map_err(cannot_read)?;
     if !about.is_file() {
-        return Err(io::ErrorKind::InvalidInput.into());
+        return Err(unreadable(path));
     }
     if about.len() > limit {
-        return Ok(Err(about.len()));
+        return Err(too_large(about.len()));
     }
     let mut content = Vec::new();
-    File::open(path)?
-        .take(limit + 1)
-        .read_to_end(&mut content)?;
-    let size = content.len() as u64;
-    Ok(if size > limit {
-        Err(size)
-    } else {
-        Ok(content.into())
-    })
+    File::open(path)
+        .and_then(|file| file.take(limit + 1).read_to_end(&mut content))
+        .map_err(cannot_read)?;
+    if content.len() as u64 > limit {
+        return Err(too_large(content.len() as u64));
+    }
+    Ok(content.into())
 }

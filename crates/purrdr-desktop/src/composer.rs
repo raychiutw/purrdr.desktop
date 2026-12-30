@@ -474,7 +474,7 @@ impl Render for Composer {
         let has_to_wait = writing.queues() && has_attached;
         let cannot_queue = has_to_wait || writing.cannot_queue == Some(CannotQueue::LineIsFull);
         let tells_attachments_wait =
-            has_to_wait && writing.cannot_queue == Some(CannotQueue::HasAttachments);
+            has_to_wait && !has_failed && writing.cannot_queue == Some(CannotQueue::HasAttachments);
         let is_held = is_composing || is_busy || has_failed || cannot_queue;
         let is_ready = writing.can_write() && has_something && !is_held;
         let can_write = writing.can_write();
