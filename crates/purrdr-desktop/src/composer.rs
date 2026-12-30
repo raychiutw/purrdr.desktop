@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as _};
 use gpui_kit::component::input::{Enter, InputEvent, Textarea, TextareaState};
@@ -13,6 +14,7 @@ use purrdr_desktop_core::{
     Typed, Viewer,
 };
 
+use crate::agents_view::{Ticks, at_work};
 use crate::force_quit_view::force_quit;
 use crate::keys::{KeepComposing, NewLine, NextField, PreviousField};
 use crate::parts::{Words, labelled};
@@ -71,6 +73,7 @@ impl Composer {
             name: SharedString::default(),
             most_lines: MOST_LINES,
             whole_note: None,
+            ticks: Ticks::new(Duration::from_secs(1)),
         };
         this.changed(desktop, window, cx);
         this
@@ -105,6 +108,7 @@ impl Composer {
         let name = Words(state.language).about(Text::MessageTo, agent.unwrap_or("Agent"));
         let chat = shown.map(|chat| chat.key.clone());
         let draft = view.composer.draft.clone();
+        let is_timed = view.working_since.is_some();
         let is_other_chat = chat != self.chat;
         if *name != *self.name {
             self.name = name.into();
@@ -126,6 +130,7 @@ impl Composer {
             });
         }
         self.leave_room(window, cx);
+        self.ticks.follow(is_timed, cx);
         cx.notify();
     }
 
@@ -163,7 +168,8 @@ impl Composer {
 
     fn at_the_moment(&self, words: &Words, cx: &App) -> Option<AnyElement> {
         let state = self.desktop.read(cx).state();
-        let composer = &state.view(&self.viewer)?.composer;
+        let view = state.view(&self.viewer)?;
+        let composer = &view.composer;
         let is_working = state
             .chat_in(&self.viewer)
             .is_some_and(|chat| chat.status == ChatStatus::Working);
@@ -185,7 +191,9 @@ impl Composer {
             .min_w_0()
             .flex_wrap()
             .gap(layout::GAP)
-            .when(is_working, |line| line.child(at_work(words, cx)))
+            .when(is_working, |line| {
+                line.child(at_work(&view.background, view.working_since, words, cx))
+            })
             .children(stopping.map(|text| {
                 labelled("stopping", Role::Status, text.clone().into())
                     .min_w_0()
@@ -338,18 +346,6 @@ fn round(id: &'static str, fill: Token, ink: Token, cx: &App) -> Button {
         .rounded(layout::COMPOSER_BUTTON)
         .mb(layout::COMPOSER_BUTTON_LIFT)
         .bg(fill)
-}
-
-fn at_work(words: &Words, cx: &App) -> impl IntoElement + use<> {
-    let text = words.get(Text::Working);
-    labelled("at-work", Role::Status, text.into())
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(layout::GAP)
-        .text_color(theme::color(Token::StatusWorking, cx))
-        .child(Icon::new(IconName::LoaderCircle).size(layout::BADGE_ICON))
-        .child(text)
 }
 
 fn why(blocked: Blocked) -> Text {

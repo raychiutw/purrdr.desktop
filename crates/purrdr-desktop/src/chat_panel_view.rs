@@ -8,6 +8,7 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{Action, Content, Desktop, PanelPlace, PanelSection, State, Text, Token};
 
+use crate::agents_view::AgentsView;
 use crate::changes_view::ChangesView;
 use crate::commands::ToggleChatPanel;
 use crate::controls::tool_group;
@@ -24,6 +25,7 @@ pub struct ChatPanelView {
     focus: FocusHandle,
     scroll: ScrollHandle,
     place: PanelPlace,
+    agents: Entity<AgentsView>,
     changes: Entity<ChangesView>,
 }
 
@@ -34,6 +36,7 @@ impl ChatPanelView {
             focus: cx.focus_handle().tab_stop(true),
             scroll: ScrollHandle::new(),
             place: PanelPlace::Beside,
+            agents: cx.new(|cx| AgentsView::new(desktop.clone(), cx)),
             changes: cx.new(|cx| ChangesView::new(desktop.clone(), window, cx)),
             desktop,
         }
@@ -62,7 +65,11 @@ impl ChatPanelView {
         let sections = state.panel_sections().iter();
         let sections = sections.filter_map(|section| match section {
             PanelSection::Changes => Some(self.changes.clone().into_any_element()),
-            PanelSection::Usage | PanelSection::Todos | PanelSection::Agents => None,
+            PanelSection::Agents => {
+                let agents = self.agents.clone().into_any_element();
+                (!state.background().is_empty()).then_some(agents)
+            }
+            PanelSection::Usage | PanelSection::Todos => None,
         });
         let sections = sections.enumerate().map(|(place, section)| {
             div()

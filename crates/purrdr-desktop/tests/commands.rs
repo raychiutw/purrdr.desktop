@@ -5,8 +5,8 @@ use std::collections::HashSet;
 use gpui_kit::{App, KeyBinding, OperatingSystem, OwnedMenuItem, TestAppContext};
 use gpui_kit::{Role, test::TestQueryExt as _};
 use purrdr_desktop::{
-    Arrangement, COMMANDS, Chats, InFront, Now, OpenWindow, Opens, System, View, WindowMenuItem,
-    key_bindings, menu_bar as menu_bar_items, window_menu as window_menu_items,
+    AgentsToStop, Arrangement, COMMANDS, Chats, InFront, Now, OpenWindow, Opens, System, View,
+    WindowMenuItem, key_bindings, menu_bar as menu_bar_items, window_menu as window_menu_items,
 };
 use purrdr_desktop_core::{Blocked, Language, Text, Viewer};
 use purrdr_desktop_testing::FakeChat;
@@ -75,6 +75,7 @@ fn now(system: System, chats: Chats) -> Now {
         }],
         can_reload: chats.any,
         can_copy: true,
+        agents: AgentsToStop::default(),
     }
 }
 

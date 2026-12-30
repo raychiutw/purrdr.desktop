@@ -19,7 +19,8 @@ use purrdr_desktop_core::{
 use crate::arrangement::Arrangement;
 use crate::chat_window::ChatWindowView;
 use crate::commands::{
-    self, Arrange, Chats, InFront, Now, OpenHosts, OpenWindow, ShowWindow, View,
+    self, AgentsToStop, Arrange, AskToStop, Chats, InFront, Now, OpenHosts, OpenWindow, ShowWindow,
+    View,
 };
 use crate::conversation_view::ConversationView;
 use crate::keys::{self, LatestMessage, PageDown, PageUp};
@@ -31,7 +32,7 @@ use crate::settings_window::SettingsWindow;
 use crate::system::{self, System, habits};
 use crate::terminal_view::TerminalView;
 use crate::tray::{self, Tray, TrayChoice, TrayEvent, TrayEvents, TrayLook, TrayPresence};
-use crate::{closing, dock, layout, placement, system_message, theme};
+use crate::{agents_view, closing, dock, layout, placement, system_message, theme};
 
 const LETTING_GO: Duration = Duration::from_millis(150);
 const WITHDRAWING: Duration = Duration::from_secs(5);
@@ -529,6 +530,7 @@ pub fn show_menus(cx: &mut App) {
         let not_in_git = commands::not_in_git(&viewer, state);
         let workspace = commands::workspace_seen_by(&viewer, state);
         let arrangement = Arrangement::of(state);
+        let agents = AgentsToStop::seen_by(&viewer, state);
         let is_full_screen = match &viewer {
             Viewer::Main => shell.view_of_main.is_full_screen,
             Viewer::Window(chat) => shell.chats.get(chat).is_some_and(|it| it.is_full_screen),
@@ -564,6 +566,7 @@ pub fn show_menus(cx: &mut App) {
             windows,
             can_reload,
             can_copy: can_copy && window.is_some(),
+            agents,
         };
         commands::show_menu_bar(language, &now, cx);
     });
@@ -608,6 +611,12 @@ fn listen(cx: &mut App) {
     keys::bind_keys(cx);
     commands::listen(cx);
     cx.on_action(|Arrange(action): &Arrange, cx| apply_later(action.clone(), cx));
+    cx.on_action(|AskToStop(task): &AskToStop, cx| {
+        let task = task.clone();
+        on_front(cx, move |viewer, window, cx| {
+            agents_view::ask_from_menu(viewer, task.as_ref(), window, cx);
+        });
+    });
     cx.on_action(|ShowWindow(viewer): &ShowWindow, cx| {
         let viewer = viewer.clone();
         cx.defer(move |cx| show_window(&viewer, cx));

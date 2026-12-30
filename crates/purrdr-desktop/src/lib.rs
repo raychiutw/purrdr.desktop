@@ -1,6 +1,7 @@
 mod add_host;
 mod add_ssh;
 mod agents_page;
+mod agents_view;
 mod app;
 mod approval_card;
 mod arrangement;
@@ -84,7 +85,8 @@ pub use arrangement::Arrangement;
 pub use asked_to_quit::quit_when_asked;
 pub use assets::Assets;
 pub use commands::{
-    COMMANDS, Chats, InFront, Now, OpenWindow, Opens, View, WindowMenuItem, menu_bar, window_menu,
+    AgentsToStop, COMMANDS, Chats, InFront, Now, OpenWindow, Opens, View, WindowMenuItem, menu_bar,
+    window_menu,
 };
 pub use display_needs::{DisplayNeeds, tell_display_needs};
 pub use dock::{Dock, use_dock};

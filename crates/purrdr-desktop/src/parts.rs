@@ -429,9 +429,9 @@ pub fn over_the_top(title_bar: TitleBar) -> Div {
 }
 
 pub fn title_bar_button(
-    id: &'static str,
+    id: impl Into<ElementId>,
     icon: impl Into<Icon>,
-    label: &'static str,
+    label: impl Into<SharedString>,
     cx: &App,
 ) -> Button {
     Button::new(id)

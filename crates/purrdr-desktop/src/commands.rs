@@ -6,12 +6,14 @@ use gpui_kit::{
     actions,
 };
 use purrdr_desktop_core::{
-    Action as CoreAction, Blocked, Chat, ChatKey, ChatWindow, Content, Language, State, Step, Text,
-    Viewer,
+    Action as CoreAction, AgentRun, Blocked, Chat, ChatKey, ChatWindow, Content, Language, State,
+    Step, TaskId, Text, Viewer,
 };
 
+use crate::agents_view::name;
 use crate::app;
 use crate::arrangement::{Arrangement, ArrangementChoice};
+use crate::parts::Words;
 use crate::system::{System, habits};
 
 actions!(
@@ -63,6 +65,45 @@ actions!(
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = purrdr, no_json)]
 pub struct Arrange(pub CoreAction);
+
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = purrdr, no_json)]
+pub struct AskToStop(pub Option<TaskId>);
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AgentsToStop {
+    pub agents: Vec<(TaskId, String)>,
+    pub can_stop_all: bool,
+}
+
+impl AgentsToStop {
+    pub fn seen_by(viewer: &Viewer, state: &State) -> Self {
+        let work = state.view(viewer).map(|view| &view.background);
+        let Some(work) = work.filter(|work| work.may_stop()) else {
+            return Self::default();
+        };
+        let words = Words(state.language);
+        let agents = work.agents.iter().filter(|_| work.can_stop_one);
+        let agents = agents.filter(|agent| agent.run == AgentRun::Running);
+        let agents = agents.filter_map(|agent| Some((agent.task.clone()?, name(agent, &words))));
+        Self {
+            agents: agents.collect(),
+            can_stop_all: work.can_stop_all,
+        }
+    }
+
+    fn choices(&self, language: Language, system: System) -> Vec<(SharedString, AskToStop)> {
+        let written = |text| system.writes(text, language);
+        let one = self.agents.iter().map(|(task, name)| {
+            let text = written(Text::StopNamedEllipsis).replace("{name}", name);
+            (text.into(), AskToStop(Some(task.clone())))
+        });
+        let all = self
+            .can_stop_all
+            .then(|| (written(Text::StopAllAgents).into(), AskToStop(None)));
+        one.chain(all).collect()
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = purrdr, no_json)]
@@ -423,6 +464,7 @@ pub struct Now {
     pub windows: Vec<OpenWindow>,
     pub can_reload: bool,
     pub can_copy: bool,
+    pub agents: AgentsToStop,
 }
 
 impl Now {
@@ -474,6 +516,7 @@ enum Does {
     Services,
     Tell(fn(&Now) -> bool),
     ListWindows,
+    StopAgents,
 }
 
 const fn run<A: Action + Default>(run: fn(&mut App)) -> Does {
@@ -512,7 +555,11 @@ impl Command {
     pub fn action(&self) -> Option<Box<dyn Action>> {
         match self.does {
             Does::Run { action, .. } | Does::Edit(action, _) => Some(action()),
-            Does::Arrange(_) | Does::Services | Does::Tell(_) | Does::ListWindows => None,
+            Does::Arrange(_)
+            | Does::Services
+            | Does::Tell(_)
+            | Does::ListWindows
+            | Does::StopAgents => None,
         }
     }
 
@@ -520,6 +567,7 @@ impl Command {
         match self.does {
             Does::Tell(is_shown) => is_shown(now),
             Does::Arrange(choices) => !choices(&now.arrangement, Language::English).is_empty(),
+            Does::StopAgents => now.agents != AgentsToStop::default(),
             _ => true,
         }
     }
@@ -531,7 +579,8 @@ impl Command {
             | Does::Arrange(_)
             | Does::Services
             | Does::Tell(_)
-            | Does::ListWindows => Vec::new(),
+            | Does::ListWindows
+            | Does::StopAgents => Vec::new(),
         }
     }
 
@@ -547,6 +596,16 @@ impl Command {
         let choices = match self.does {
             Does::Arrange(choices) => choices,
             Does::Tell(_) => return Some(Opens::Nothing),
+            Does::StopAgents => {
+                let choices = now.agents.choices(language, now.system).into_iter();
+                let choices = choices.map(|(name, action)| WindowMenuItem {
+                    name,
+                    opens: Opens::Action(Box::new(action)),
+                    usable: true,
+                    starts_group: false,
+                });
+                return Some(Opens::Menu(choices.collect()));
+            }
             _ => return Some(Opens::Action(self.action()?)),
         };
         let choices = choices(&now.arrangement, language).into_iter();
@@ -614,6 +673,17 @@ impl Command {
                 });
                 let menu = Menu::new(name).items(choices);
                 return MenuItem::submenu(menu.disabled(!(self.can_use)(now)));
+            }
+            Does::StopAgents => {
+                let choices = now.agents.choices(language, now.system).into_iter();
+                let choices = choices.map(|(name, action)| MenuItem::Action {
+                    name,
+                    action: Box::new(action),
+                    os_action: None,
+                    checked: false,
+                    disabled: false,
+                });
+                return MenuItem::submenu(Menu::new(name).items(choices));
             }
             Does::Tell(_) | Does::ListWindows => (Box::new(NoAction) as Box<dyn Action>, None),
             Does::Services => return MenuItem::os_submenu(name, SystemMenuType::Services),
@@ -888,6 +958,13 @@ pub static COMMANDS: &[Command] = &[
         does: run::<PreviousChange>(|cx| {
             app::apply_later(CoreAction::StepChange(Step::Previous), cx);
         }),
+    },
+    Command {
+        name: |_| Text::StopBackgroundAgents,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 2),
+        can_use: Now::sees_chats,
+        does: Does::StopAgents,
     },
     Command {
         name: |now| now.chats.pin(),
