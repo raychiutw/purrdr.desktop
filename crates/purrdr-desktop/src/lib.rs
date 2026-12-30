@@ -59,6 +59,7 @@ mod platform_ime;
 mod question;
 mod question_card;
 mod relay_page;
+mod relay_quota;
 mod relay_rows;
 mod relay_upkeep;
 mod request_frame;

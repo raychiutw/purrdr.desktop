@@ -33,6 +33,7 @@ use crate::opened_links::{Destination, OpenedLinks, host_called};
 use crate::outbox::Outbox;
 use crate::pane_layout::terminal_tabs;
 use crate::plan_usage::PlanUsages;
+use crate::relay_quota::RelayQuotas;
 use crate::relay_upkeep::Tended;
 use crate::relays::{KeptRelay, Relays};
 use crate::requests::{ChatPlace, Requests};
@@ -58,12 +59,12 @@ use crate::{
     HostUpkeep, Language, LanguageChoice, LeftOnHost, LinkNotice, LoginItemStatus, LookElsewhere,
     NewChat, NewChatAct, NewDevice, NewDeviceKey, NewVersion, NewWorktree, NoteAct, NoteNumber,
     Notification, NotificationKind, NotificationPermission, NotificationTag, OutgoingId,
-    PairingFailure, PairingLink, Panes, RelayAct, RelayFarewell, RelayPage, RelayService,
-    Reloading, RequestAct, RequestCard, RequestKey, RequestNotice, Services, SettingsPage,
-    SettingsTrouble, Step, TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey,
-    TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates, UpkeepAct, UsageAgent,
-    UsageCard, VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd, WindowPlacement,
-    WorktreeAct,
+    PairingFailure, PairingLink, Panes, RelayAct, RelayFarewell, RelayPage, RelayQuota,
+    RelayService, Reloading, RequestAct, RequestCard, RequestKey, RequestNotice, Services,
+    SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TabLayout, TailscaleSignIn,
+    TailscaleSignInKey, TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates,
+    UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd,
+    WindowPlacement, WorktreeAct,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -165,6 +166,7 @@ pub enum Action {
     ReloadHost(HostId),
     SeeUsage(bool),
     ReadUsageAgain(UsageAgent, HostId),
+    ReadRelayQuotaAgain(String),
     ReloadUsage,
     ShowUsageLeft(bool),
     ShowAccountEmail(bool),
@@ -248,6 +250,7 @@ pub struct State {
     hidden_relays: Vec<String>,
     relay_is_unsettled: bool,
     pub plan_usage: Vec<UsageCard>,
+    pub relay_quotas: Vec<RelayQuota>,
     pub shows_usage_left: bool,
     pub shows_account_email: bool,
     new_devices: Vec<NewDevice>,
@@ -845,6 +848,7 @@ pub struct Desktop {
     looks_at_settings: bool,
     upkeep: Upkeep,
     plan_usages: PlanUsages,
+    relay_quotas: RelayQuotas,
     relays: Relays,
     checking: Option<Hold>,
     until_next_check: Option<Hold>,
@@ -901,6 +905,7 @@ impl Desktop {
             hidden_relays: settings.relays_hidden,
             relay_is_unsettled: settings.relay_unsettled,
             plan_usage: Vec::new(),
+            relay_quotas: Vec::new(),
             shows_usage_left: settings.shows_usage_left,
             shows_account_email: settings.shows_account_email,
             new_devices: Vec::new(),
@@ -1007,6 +1012,7 @@ impl Desktop {
             looks_at_settings: false,
             upkeep: Upkeep::default(),
             plan_usages: PlanUsages::default(),
+            relay_quotas: RelayQuotas::default(),
             relays,
             new_devices: NewDevices::default(),
             sign_ins: TailscaleSignIns::default(),
@@ -1343,11 +1349,20 @@ impl Desktop {
             Action::ReloadHost(host) => self.reload_host(&host),
             Action::ReloadHosts => self.reload_hosts(),
             Action::Reload(viewer) => self.reload(&viewer),
-            Action::SeeUsage(is_seen) => self.plan_usages.see(is_seen),
+            Action::SeeUsage(is_seen) => {
+                self.plan_usages.see(is_seen);
+                self.relay_quotas.see(is_seen);
+            }
             Action::ReadUsageAgain(agent, host) => {
                 self.plan_usages.read_again(agent, &host, &self.state.hosts);
             }
-            Action::ReloadUsage => self.plan_usages.read_all_again(&self.state.hosts),
+            Action::ReadRelayQuotaAgain(address) => {
+                self.relay_quotas.read_again(&address, &self.state.hosts);
+            }
+            Action::ReloadUsage => {
+                self.plan_usages.read_all_again(&self.state.hosts);
+                self.relay_quotas.read_all_again();
+            }
             Action::ShowUsageLeft(shows_left) => self.state.shows_usage_left = shows_left,
             Action::ShowAccountEmail(shows_email) => {
                 self.state.shows_account_email = shows_email;
@@ -1631,6 +1646,7 @@ impl Desktop {
         self.keep_notifications();
         self.keep_upkeep();
         self.keep_plan_usage();
+        self.keep_relay_quotas();
     }
 
     fn take_in(&mut self, event: Event) {
@@ -1775,6 +1791,11 @@ impl Desktop {
             Done::HostRelayRead(_, number, answer) => {
                 let work = self.relays.host_answered(number, answer, &self.state.hosts);
                 self.runner.start(work);
+            }
+            Done::RelayQuotaRead(host, read) => {
+                if let Some(now) = self.now() {
+                    self.relay_quotas.heard(&host, read, now);
+                }
             }
             Done::ProjectSeen(seen) => self.worktrees.seen(seen),
             Done::WorktreeCreated(created) => {
@@ -2351,6 +2372,20 @@ impl Desktop {
         if let Ok(now) = Timestamp::try_from(self.runner.now()) {
             self.state.plan_usage = self.plan_usages.cards(&self.state.hosts, now);
         }
+    }
+
+    fn keep_relay_quotas(&mut self) {
+        let Some(now) = self.now() else {
+            return;
+        };
+        for host in self.relay_quotas.due(&self.state.hosts, now) {
+            if let Some(connection) = self.hosts.reached(&host) {
+                let errand = Errand::ReadRelayQuota(host.clone());
+                self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+        }
+        let state = &mut self.state;
+        state.relay_quotas = self.relay_quotas.shown(&state.relays, &state.hosts, now);
     }
 
     fn keep_upkeep(&mut self) {

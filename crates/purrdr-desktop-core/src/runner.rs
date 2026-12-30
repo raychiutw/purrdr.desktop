@@ -115,6 +115,7 @@ pub(crate) enum Errand {
     LookAtProject(ToLookAtProject),
     ReadUsage(ToReadUsage),
     ReadHostRelay(HostId, u64),
+    ReadRelayQuota(HostId),
 }
 
 pub(crate) enum Done {
@@ -139,6 +140,7 @@ pub(crate) enum Done {
     ProjectSeen(ProjectSeen),
     UsageRead(HostId, UsageAgent, Result<PlanUsage, Error>),
     HostRelayRead(HostId, u64, Result<HostRelay, Error>),
+    RelayQuotaRead(HostId, Result<HostRelay, Error>),
     Discarded,
 }
 
@@ -434,6 +436,7 @@ impl Errand {
             Self::ReadHostRelay(host, number) => {
                 Done::HostRelayRead(host, number, connection.relay().await)
             }
+            Self::ReadRelayQuota(host) => Done::RelayQuotaRead(host, connection.relay().await),
             Self::LookAtProject(look) => Done::ProjectSeen(look.run(&connection).await),
             Self::ListFolders(list) => Done::FoldersListed(list.run(&connection).await),
             Self::ReadChoices(read) => Done::ChoicesRead(read.run(&connection).await),

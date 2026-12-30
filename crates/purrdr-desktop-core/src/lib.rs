@@ -46,6 +46,7 @@ mod palette;
 mod pane_layout;
 mod past_sessions;
 mod plan_usage;
+mod relay_quota;
 mod relay_setup;
 mod relay_token;
 mod relay_upkeep;
@@ -149,6 +150,7 @@ pub use past_sessions::{SessionChoice, SessionPicker, SessionsStage};
 pub use plan_usage::{
     NoUsage, OldUsage, Plan, PlanLimit, UsageAgent, UsageCard, UsageLevel, told_reset,
 };
+pub use relay_quota::{HostRelayUsage, NoRelayUsage, QuotaLevel, RelayQuota};
 pub use relay_setup::{RelayAccount, RelayStep, RelayTrouble};
 pub use relay_token::{RelayToken, TokenNotice};
 pub use relay_upkeep::RelayUpkeep;

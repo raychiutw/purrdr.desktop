@@ -11,6 +11,8 @@ struct Records {
     state: &'static str,
     trouble: Option<&'static str>,
     used: Option<(String, u64, u64)>,
+    is_silent: bool,
+    fails: bool,
 }
 
 impl Default for FakeHostRelay {
@@ -20,6 +22,8 @@ impl Default for FakeHostRelay {
             state: "connected",
             trouble: None,
             used: None,
+            is_silent: false,
+            fails: false,
         }))
     }
 }
@@ -37,6 +41,14 @@ impl FakeHostRelay {
         self.records().used = Some((date.to_owned(), received, sent));
     }
 
+    pub fn is_silent(&self) {
+        self.records().is_silent = true;
+    }
+
+    pub fn fails(&self, fails: bool) {
+        self.records().fails = fails;
+    }
+
     pub fn is_out_of_quota(&self) {
         let mut records = self.records();
         records.state = "waiting";
@@ -52,6 +64,15 @@ impl FakeHostRelay {
             return None;
         }
         let records = self.records();
+        if records.is_silent {
+            return Some(Vec::new());
+        }
+        if records.fails {
+            return Some(vec![json!({
+                "type": "error", "request_id": asked["request_id"],
+                "code": "internal_error", "message": "?",
+            })]);
+        }
         let mut answer = json!({
             "type": "relay.status.result", "request_id": asked["request_id"],
             "paired": records.state != "not_configured", "state": records.state, "apps": 0,

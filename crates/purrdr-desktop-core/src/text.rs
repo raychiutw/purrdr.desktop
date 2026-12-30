@@ -5535,6 +5535,82 @@ texts! {
         en: "Relay Service",
         zh_hant: "中繼服務",
     }
+    RelayUsage {
+        en: "Relay Usage",
+        zh_hant: "中繼用量",
+    }
+    ReadRelayUsageAgain {
+        en: "Reload relay usage",
+        zh_hant: "重新讀取中繼用量",
+    }
+    ReadingRelayUsage {
+        en: "Loading relay usage…",
+        zh_hant: "正在讀取中繼用量…",
+    }
+    FreeQuotaToday {
+        en: "Free Quota Today",
+        zh_hant: "今天的免費額度",
+    }
+    QuotaUsed {
+        en: "About {used} of {total} messages · Resets at {name}",
+        zh_hant: "約 {used}／{total} 則 · {name} 重設",
+    }
+    RelayNearlyUsed {
+        en: "Your relay has used {name} of Cloudflare's free daily limit.",
+        zh_hant: "你的中繼已用掉 Cloudflare 免費每日額度的 {name}。",
+    }
+    RelayUsedUp {
+        en: "Today's free quota is used up. Connections may fail until it resets at {name}.",
+        zh_hant: "已用滿今天的免費額度，{name} 重設前連線可能失敗。",
+    }
+    UsageByHost {
+        en: "Today by Host",
+        zh_hant: "今天各主機用了多少",
+    }
+    ApproximateNumbers {
+        en: "Approximate",
+        zh_hant: "約略數字",
+    }
+    MessagesUsed {
+        en: "{count}",
+        zh_hant: "{count} 則",
+    }
+    HostsNotCounted {
+        en: "The total doesn't include {name}.",
+        zh_hant: "總數沒有算進 {name}。",
+    }
+    OnlyHostsHere {
+        en: "Counts only the hosts on this computer.",
+        zh_hant: "只計算這台電腦上的主機。",
+    }
+    RelayUsageNotUpdated {
+        en: "Couldn't Refresh Just Now. Showing the Last Result",
+        zh_hant: "剛剛沒有更新成功，顯示的是上一次的結果",
+    }
+    RelayUsageNotRead {
+        en: "Couldn't Load Relay Usage by Host",
+        zh_hant: "讀不到各主機的中繼用量",
+    }
+    HostServiceTooOld {
+        en: "Host service too old",
+        zh_hant: "主機服務太舊",
+    }
+    UsageMissing {
+        en: "Couldn't load",
+        zh_hant: "讀不到",
+    }
+    NoRelayInUse {
+        en: "No Relay",
+        zh_hant: "沒有使用中繼",
+    }
+    NoRelayInUseNext {
+        en: "Usage shows here after you set up a relay service.",
+        zh_hant: "設定中繼服務後，用量會顯示在這裡。",
+    }
+    SetUpRelayEllipsis {
+        en: "Set Up Relay…",
+        zh_hant: "設定中繼…",
+    }
     RelayNotSetUp {
         en: "Not Set Up",
         zh_hant: "還沒設定",

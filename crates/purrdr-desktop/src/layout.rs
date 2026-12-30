@@ -102,6 +102,9 @@ pub const RING_LINE: Pixels = px(6.);
 pub const RING_TEXT: Pixels = px(15.);
 pub const RING_KIND_TEXT: Pixels = px(10.);
 pub const OLD_USAGE: f32 = 0.75;
+pub const QUOTA_BAR: Pixels = px(8.);
+pub const USAGE_HOST_NAME: Pixels = px(104.);
+pub const USAGE_HOST_BAR: Pixels = px(12.);
 
 pub const PAGE_INSET: Pixels = px(24.);
 pub const CARD_INSET: Pixels = px(14.);

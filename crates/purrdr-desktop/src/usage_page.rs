@@ -21,7 +21,7 @@ use purrdr_desktop_core::{
 use crate::controls::ButtonLook as _;
 use crate::parts::{Words, bordered_card, heading, labelled, note, small_note, switch};
 use crate::system::habits;
-use crate::{app, layout, theme};
+use crate::{app, layout, relay_quota, theme};
 
 struct Shown<'a> {
     state: &'a State,
@@ -30,6 +30,18 @@ struct Shown<'a> {
 }
 
 pub fn page(state: &State, words: &Words, cx: &App) -> Div {
+    v_flex()
+        .w_full()
+        .gap(layout::WIDE_GAP)
+        .child(title(state, words, cx))
+        .child(plans(state, words, cx))
+        .child(relay_quota::section(state, words, cx))
+}
+
+fn plans(state: &State, words: &Words, cx: &App) -> Div {
+    if state.plan_usage.is_empty() {
+        return nothing_yet(words, cx);
+    }
     let shown = Shown {
         state,
         words,
@@ -39,22 +51,14 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
     let has_plans = cards
         .clone()
         .any(|(_, card)| matches!(card, UsageCard::Plan(_)));
-    let page = v_flex()
-        .w_full()
-        .gap(layout::WIDE_GAP)
-        .child(title(state, words, cx));
-    if state.plan_usage.is_empty() {
-        return page.child(nothing_yet(words, cx));
-    }
-    page.child(
-        div()
-            .grid()
-            .grid_cols(layout::USAGE_COLUMNS)
-            .items_start()
-            .gap(layout::GAP)
-            .children(cards.map(|(place, card)| shown.card(place, card, cx))),
-    )
-    .when(has_plans, |page| {
+    let cards = div()
+        .grid()
+        .grid_cols(layout::USAGE_COLUMNS)
+        .items_start()
+        .gap(layout::GAP)
+        .children(cards.map(|(place, card)| shown.card(place, card, cx)));
+    let plans = v_flex().w_full().gap(layout::WIDE_GAP).child(cards);
+    plans.when(has_plans, |plans| {
         let show = switch(
             "show-account-email",
             Text::ShowFullEmail,
@@ -62,7 +66,7 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
             Action::ShowAccountEmail,
             words,
         );
-        page.child(
+        plans.child(
             h_flex()
                 .w_full()
                 .gap(layout::WIDE_GAP)
