@@ -237,6 +237,10 @@ impl ConversationView {
         Some(parts.composer.read(cx).input())
     }
 
+    pub fn find_input(&self) -> Option<Entity<InputState>> {
+        Some(self.chat_parts.as_ref()?.looked_for.clone())
+    }
+
     fn is_page(&self) -> bool {
         self.chat_parts.is_none()
     }
@@ -989,7 +993,8 @@ impl ConversationView {
         cx: &Context<Self>,
     ) -> Option<impl IntoElement> {
         let looked_for = &self.chat_parts.as_ref()?.looked_for;
-        let [before, after, leaves] = [(); 3].map(|()| self.viewer.clone());
+        let (before, after) = (self.viewer.clone(), self.viewer.clone());
+        let leaves = self.viewer.clone();
         let state = self.desktop.read(cx).state();
         let chat = state.chat_in(&self.viewer);
         let is_connected = chat.is_some_and(|chat| {

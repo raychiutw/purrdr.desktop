@@ -84,6 +84,9 @@ impl ConversationSearch {
     }
 
     pub(crate) fn look_for(&mut self, text: Typed) {
+        if text == self.text {
+            return;
+        }
         self.text = text;
         self.hits = Arc::default();
         self.at = 0;
