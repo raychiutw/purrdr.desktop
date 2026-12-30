@@ -268,8 +268,40 @@ texts! {
         zh_hant: "使用說明",
     }
     ReportProblem {
-        en: "Report a Problem",
-        zh_hant: "回報問題",
+        en: "Report a Problem…",
+        zh_hant: "回報問題…",
+    }
+    ContactSupport {
+        en: "Contact Support…",
+        zh_hant: "聯絡支援…",
+    }
+    PrivacyPolicy {
+        en: "Privacy Policy",
+        zh_hant: "隱私權政策",
+    }
+    PrivacyPolicyEllipsis {
+        en: "Privacy Policy…",
+        zh_hant: "隱私權政策…",
+    }
+    ThirdPartyLicensesEllipsis {
+        en: "Third-Party Licenses…",
+        zh_hant: "第三方授權…",
+    }
+    OpensInBrowser {
+        en: "Opens in Browser",
+        zh_hant: "用瀏覽器開啟",
+    }
+    CopyVersion {
+        en: "Copy Version",
+        zh_hant: "拷貝版本",
+    }
+    CannotOpenWebPage {
+        en: "Couldn't Open the Web Page",
+        zh_hant: "打不開網頁",
+    }
+    OpenItYourself {
+        en: "Open this address in a browser: {name}",
+        zh_hant: "請用瀏覽器打開這個網址：{name}",
     }
     FileMenu {
         en: "File",
