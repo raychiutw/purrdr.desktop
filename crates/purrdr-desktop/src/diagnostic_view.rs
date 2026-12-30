@@ -243,7 +243,12 @@ fn listed(title: Text, items: [Text; 4], is_in: bool, words: &Words, cx: &App) -
         h_flex()
             .items_start()
             .gap(layout::GAP)
-            .child(Icon::new(icon).small().flex_none().text_color(color))
+            .child(
+                Icon::new(icon.clone())
+                    .small()
+                    .flex_none()
+                    .text_color(color),
+            )
             .child(div().min_w_0().child(paragraph(words.get(item))))
     });
     v_flex()

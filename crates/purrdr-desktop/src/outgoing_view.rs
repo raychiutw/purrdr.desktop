@@ -1,8 +1,6 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
-};
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, ClipboardItem, Role, SharedString, Window, div};
 use purrdr_desktop_core::{

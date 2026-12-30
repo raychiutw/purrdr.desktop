@@ -3,10 +3,11 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use gpui_kit::component::WindowExt as _;
 use gpui_kit::component::input::{InputEvent, InputState, SelectAll};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    App, ClipboardItem, Context, Entity, ExternalPaths, FocusHandle, Focusable as _, KeyDownEvent,
+    App, ClipboardItem, Context, Entity, ExternalPaths, FocusHandle, KeyDownEvent,
     PathPromptOptions, ScrollStrategy, Subscription, Task, UniformListScrollHandle, Window,
 };
 use purrdr_desktop_core::{Desktop, FileSelect, FilesAct, FilesWindow, HostId, Text, Typed};

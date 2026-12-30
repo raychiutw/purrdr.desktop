@@ -28,7 +28,7 @@ pub fn entrance(state: &State, host: &Host, words: &Words, cx: &App) -> Button {
         _ => None,
     };
     let shown = Door {
-        id: "open-shells",
+        id: "open-shells".into(),
         part: HostPart::Shells,
         name: words.get(Text::LoginShell).to_owned(),
         value,

@@ -1089,7 +1089,7 @@ fn in_front_when(
     cx: &mut App,
     act: impl FnOnce(&Viewer, &mut Window, &mut App) + 'static,
 ) {
-    on_front(cx, |viewer, window, cx| {
+    on_front(cx, move |viewer, window, cx| {
         if can(Chats::seen_by(viewer, desktop(cx).read(cx).state())) {
             act(viewer, window, cx);
         }

@@ -108,7 +108,7 @@ fn a_secret_in_a_quote_is_noticed_before_sending() {
         }]
     );
 
-    running.apply(Action::SendAnyway);
+    running.apply(Action::SendAnyway(Viewer::Main));
     let sent = format!("> The token\n> {token}\n\nIs this one still used?");
     assert_eq!(prompts(&running), [sent]);
 }

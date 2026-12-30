@@ -368,6 +368,7 @@ impl Render for PictureViewer {
             .children(sides.into_iter().flatten());
         let step = layout::VIEWER_STEP;
         let page = v_flex()
+            .id("picture-viewer")
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .role(Role::Dialog)

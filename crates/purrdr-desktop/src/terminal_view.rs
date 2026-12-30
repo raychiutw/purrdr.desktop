@@ -10,8 +10,8 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Bounds, ClipboardItem, Context, Div, ElementInputHandler, Entity,
     EntityInputHandler, FocusHandle, KeyDownEvent, Keystroke, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, ScrollEvent, Subscription, UTF16Selection,
-    Window, canvas, div, point, px, rgb,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, Role, ScrollEvent, SharedString, Subscription,
+    UTF16Selection, Window, canvas, div, point, px, rgb,
 };
 use purrdr_desktop_core::{
     ChatTerminal, Content, Desktop, HostStatus, KeyModifiers, Pasted, Preedit, PreeditLayout,
@@ -477,6 +477,7 @@ impl TerminalView {
                 let away = chat.and_then(|chat| Some((chat, chat.source_trouble()?)));
                 Some(match away {
                     Some((chat, trouble)) => Bar {
+                        look: BarLook::Plain,
                         lines: vec![words.about(source_is(trouble), chat.source_name())],
                         button: None,
                     },

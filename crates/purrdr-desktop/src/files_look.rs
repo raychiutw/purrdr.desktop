@@ -333,12 +333,12 @@ fn folders(shown: &FilesWindow, words: &Words, window: &mut Window, cx: &mut Con
                 )
                 .child(said(words.get(connection(shown)), Role::Status)),
         );
+    let rows: Vec<_> = rows.collect();
     let shown = if mac_look {
         sidebar(window, cx)
     } else {
         v_flex().h_full().bg(cx.theme().sidebar)
     };
-    let rows: Vec<_> = rows.collect();
     shown
         .flex_none()
         .w(layout::FILES_SIDEBAR_WIDTH)
@@ -459,7 +459,7 @@ fn mac_tools(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>
         )
         .child(changes)
         .children(transfers(view, shown, words, cx))
-        .child(sort_button(shown, words, cx))
+        .child(sort_button(words, cx))
         .child(
             div()
                 .flex_none()
@@ -469,9 +469,10 @@ fn mac_tools(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>
 }
 
 fn places(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Div {
-    let button = |id, icon, name, action: fn(&mut View, &mut Window, &mut Context<View>), can| {
-        tool(id, icon, words.get(name), action, cx).disabled(!can)
-    };
+    let button =
+        |id, icon, name, action: fn(&mut View, &mut Window, &mut Context<View>), can: bool| {
+            tool(id, icon, words.get(name), action, cx).disabled(!can)
+        };
     h_flex()
         .w_full()
         .gap(layout::GAP)
@@ -517,15 +518,16 @@ fn places(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>) -
 }
 
 fn wide_tools(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Div {
-    let button = |id, icon, name, action: fn(&mut View, &mut Window, &mut Context<View>), can| {
-        Button::new(id)
-            .ghost()
-            .small()
-            .icon(Icon::new(icon))
-            .label(words.asking(name, cx))
-            .disabled(!can)
-            .on_click(cx.listener(move |view, _, window, cx| action(view, window, cx)))
-    };
+    let button =
+        |id, icon, name, action: fn(&mut View, &mut Window, &mut Context<View>), can: bool| {
+            Button::new(id)
+                .ghost()
+                .small()
+                .icon(Icon::new(icon))
+                .label(words.asking(name, cx))
+                .disabled(!can)
+                .on_click(cx.listener(move |view, _, window, cx| action(view, window, cx)))
+        };
     h_flex()
         .w_full()
         .gap(layout::GAP)
@@ -552,7 +554,7 @@ fn wide_tools(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View
         ))
         .child(div().flex_1())
         .children(transfers(view, shown, words, cx))
-        .child(sort_button(shown, words, cx))
+        .child(sort_button(words, cx))
 }
 
 fn transfers(
@@ -649,7 +651,7 @@ fn sort_menu(shown: &FilesWindow, words: &Words) -> Menu {
     })
 }
 
-fn sort_button(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> AnyElement {
+fn sort_button(words: &Words, cx: &Context<View>) -> AnyElement {
     let name = words.get(Text::SortFiles);
     let icon = Icon::empty().path(assets::FILTER);
     let button = Button::new("sort-files")
@@ -1549,7 +1551,7 @@ fn row(
         let held = event.modifiers();
         let select = if held.shift {
             FileSelect::Extend(path.clone())
-        } else if held.secondary() {
+        } else if held.secondary(cx) {
             FileSelect::Toggle(path.clone())
         } else {
             FileSelect::Only(path.clone())

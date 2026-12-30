@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
 use purrdr_desktop_core::{
-    Action, FileSelect, FilesAct, FilesQuestion, FilesWindow, HostId, SameNameQuestion, Typed,
+    Action, FileSelect, FilesAct, FilesQuestion, FilesWindow, HostId, SameNameQuestion, TooLarge,
+    Typed,
 };
 use purrdr_desktop_testing::FakeFileManagement;
 
@@ -14,7 +15,7 @@ impl Running {
         self.state().hosts[0].id.clone()
     }
 
-    pub fn files(&self) -> &FakeFileManagement {
+    pub fn managed_files(&self) -> &FakeFileManagement {
         self.computer.host.managed_files()
     }
 
@@ -60,6 +61,13 @@ impl Running {
         match &self.window().question {
             Some(FilesQuestion::SameName(question)) => question,
             _ => panic!("應該問同名要怎麼處理"),
+        }
+    }
+
+    pub fn too_large(&self) -> &TooLarge {
+        match &self.window().question {
+            Some(FilesQuestion::TooLarge(told)) => told,
+            _ => panic!("應該說檔案太大"),
         }
     }
 
