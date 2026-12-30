@@ -486,12 +486,14 @@ impl ConversationView {
                 let has_words = said.images > 0 || !said.files.is_empty() || !said.text.is_empty();
                 let bubble = has_words.then(|| mine(said, &id, &words, size, &marks, cx));
                 let pictures = self.pictures(&said.pictures, &row.id, true, cx);
+                let others = self.files(&said.other_pictures, &id, &words, cx);
                 v_flex()
                     .min_w_0()
                     .max_w(layout::SAID_WIDTH)
                     .items_end()
                     .gap(layout::GAP)
                     .children(pictures)
+                    .children(others)
                     .children(bubble)
                     .into_any_element()
             }
@@ -519,19 +521,9 @@ impl ConversationView {
                 .pictures(pictures, &row.id, false, cx)
                 .map_or_else(|| div().into_any_element(), IntoElement::into_any_element),
             RowContent::OutsidePicture(picture) => outside_picture(&id, picture, &words, cx),
-            RowContent::Files(files) => {
-                let files = files.iter().enumerate();
-                let files = files.filter_map(|(place, path)| {
-                    let id = SharedString::from(format!("{id}-{place}"));
-                    self.file(path, &id, &words, cx)
-                });
-                let files = files.collect::<Vec<_>>();
-                v_flex()
-                    .w(layout::SAID_WIDTH)
-                    .gap(layout::GAP)
-                    .children(files)
-                    .into_any_element()
-            }
+            RowContent::Files(files) => self
+                .files(files, &id, &words, cx)
+                .map_or_else(|| div().into_any_element(), IntoElement::into_any_element),
             RowContent::Quiet => nothing_to_report(&id, &words, cx),
             RowContent::AgentLetters(letters) => {
                 let look = StepsLook {
@@ -736,16 +728,28 @@ impl ConversationView {
             .into_any_element()
     }
 
-    fn file(
+    fn files(
         &self,
-        path: &str,
+        paths: &[String],
         id: &SharedString,
         words: &Words,
         cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        let file = HostPath::new(self.chat.as_ref()?.host(), path);
-        let known = self.desktop.read(cx).state().file(&file).cloned();
-        Some(file_card(id, &file, known.as_ref(), words, cx))
+    ) -> Option<Div> {
+        let host = self.chat.as_ref()?.host();
+        let mut cards = Vec::new();
+        for (place, path) in paths.iter().enumerate() {
+            let id = SharedString::from(format!("{id}-file-{place}"));
+            let file = HostPath::new(host, path.clone());
+            let known = self.desktop.read(cx).state().file(&file).cloned();
+            cards.push(file_card(&id, &file, known.as_ref(), words, cx));
+        }
+        (!cards.is_empty()).then(|| {
+            v_flex()
+                .w(layout::SAID_WIDTH)
+                .max_w_full()
+                .gap(layout::GAP)
+                .children(cards)
+        })
     }
 
     fn look_at(&mut self, file: &HostPath, cx: &mut Context<Self>) -> Look {

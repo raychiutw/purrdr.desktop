@@ -5,7 +5,7 @@ use std::io::Cursor;
 use gpui_kit::TestAppContext;
 use image::{DynamicImage, ImageFormat, RgbaImage};
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
-use support::{Screen, add_host};
+use support::{OpenedBy, Screen, add_host};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const MB: usize = 1024 * 1024;
@@ -154,6 +154,23 @@ fn a_picture_i_sent_stands_above_what_i_said(cx: &mut TestAppContext) {
     let said = screen.look_up("You: What is this?").bounds();
     assert!(picture.bottom() <= said.top());
     assert_eq!(picture.right(), said.right());
+}
+
+#[gpui_kit::test]
+fn a_picture_that_cannot_be_drawn_opens_in_its_app(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.files().has("/tmp/a.heic", "a picture");
+    let messages =
+        vec![FakeMessage::user("u1", "What is this?").uploads(1, &[("image", "/tmp/a.heic")])];
+    let mut screen = talking(computer, messages, cx);
+    let main = screen.main;
+    assert!(shows(
+        &mut screen,
+        "a.heic, Image · 9 bytes · This format can't be previewed here"
+    ));
+    assert!(shows(&mut screen, "You: What is this?"));
+    screen.click_label(main, "Open a.heic");
+    assert_eq!(screen.opened.take()[0].0, OpenedBy::App);
 }
 
 #[gpui_kit::test]

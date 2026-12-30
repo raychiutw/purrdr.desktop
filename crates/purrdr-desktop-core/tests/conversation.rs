@@ -457,6 +457,26 @@ fn pictures_the_agent_made_or_read_stand_beside_each_other() {
 }
 
 #[test]
+fn a_picture_that_cannot_be_drawn_is_a_file() {
+    let running = talking([
+        FakeMessage::new("a1", "assistant")
+            .part(file("readImage", "/tmp/one.png"))
+            .part(file("readImage", "/tmp/two.HEIC"))
+            .part(file("readImage", "/tmp/three.png")),
+        FakeMessage::agent("a2", "![Cat](/tmp/four.heif)"),
+    ]);
+    assert_eq!(
+        shown(&running),
+        [
+            "pictures: /tmp/one.png",
+            "files: /tmp/two.HEIC",
+            "pictures: /tmp/three.png",
+            "files: /tmp/four.heif"
+        ]
+    );
+}
+
+#[test]
 fn files_the_agent_made_get_a_card_only_when_they_open_elsewhere() {
     let running = talking([FakeMessage::new("a1", "assistant")
         .part(file("created", "/work/report.pdf"))
@@ -486,7 +506,8 @@ fn pictures_i_sent_are_shown_and_only_the_rest_are_counted() {
     };
     let pictures: Vec<_> = said.pictures.iter().map(|it| it.path.as_str()).collect();
     assert_eq!(pictures, ["/tmp/a.png", "/tmp/b.jpg"]);
-    assert_eq!(said.files, ["/tmp/c.heic", "/tmp/d.pdf"]);
+    assert_eq!(said.other_pictures, ["/tmp/c.heic"]);
+    assert_eq!(said.files, ["/tmp/d.pdf"]);
     assert_eq!(said.images, 1);
     assert_eq!(said.text, "Look");
 

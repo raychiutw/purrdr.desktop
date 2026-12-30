@@ -137,7 +137,7 @@ pub fn file_card(
 
 fn icon(kind: FileKind) -> Icon {
     match kind {
-        FileKind::Picture => Icon::new(MoreIcons::Image),
+        FileKind::Picture | FileKind::OtherPicture => Icon::new(MoreIcons::Image),
         FileKind::Video => Icon::new(MoreIcons::SquarePlay),
         FileKind::Audio => Icon::new(MoreIcons::Music),
         FileKind::WebPage => Icon::new(IconName::Globe),
@@ -150,7 +150,7 @@ fn icon(kind: FileKind) -> Icon {
 
 fn kind_told(kind: FileKind) -> Text {
     match kind {
-        FileKind::Picture => Text::KindPicture,
+        FileKind::Picture | FileKind::OtherPicture => Text::KindPicture,
         FileKind::Video => Text::KindVideo,
         FileKind::Audio => Text::KindAudio,
         FileKind::Pdf => Text::KindPdf,
@@ -171,11 +171,15 @@ fn about(kind: FileKind, known: Option<&HostFile>, words: &Words) -> String {
         _ if known.asks_before_reading() => Some(Text::UsesQuota),
         _ => None,
     });
-    let only_saved = (kind == FileKind::Program).then(|| words.get(Text::OnlySaved).to_owned());
+    let limit = match kind {
+        FileKind::Program => Some(Text::OnlySaved),
+        FileKind::OtherPicture => Some(Text::NoPreviewHere),
+        _ => None,
+    };
     let parts = [
         Some(words.get(kind_told(kind)).to_owned()),
         size,
-        only_saved,
+        limit.map(|limit| words.get(limit).to_owned()),
         done.map(|done| words.get(done).to_owned()),
     ];
     parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
@@ -386,6 +390,7 @@ fn may_be_text(kind: FileKind) -> bool {
         | FileKind::Program
         | FileKind::Other => true,
         FileKind::Picture
+        | FileKind::OtherPicture
         | FileKind::Video
         | FileKind::Audio
         | FileKind::Pdf

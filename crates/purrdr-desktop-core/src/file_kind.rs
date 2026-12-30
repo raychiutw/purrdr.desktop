@@ -49,6 +49,7 @@ pub fn file_name(path: &str) -> &str {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileKind {
     Picture,
+    OtherPicture,
     Video,
     Audio,
     Pdf,
@@ -71,6 +72,7 @@ impl FileKind {
     fn named(path: &str) -> Self {
         match extension(path).as_str() {
             "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "tif" | "tiff" => Self::Picture,
+            "heic" | "heif" | "avif" => Self::OtherPicture,
             "mp4" | "mov" | "m4v" | "webm" | "mkv" | "avi" => Self::Video,
             "mp3" | "m4a" | "wav" | "aac" | "flac" | "ogg" => Self::Audio,
             "pdf" => Self::Pdf,
@@ -84,7 +86,7 @@ impl FileKind {
                 Self::Text
             }
             "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp" | "rtf"
-            | "pages" | "numbers" | "key" | "heic" | "heif" | "epub" => Self::Document,
+            | "pages" | "numbers" | "key" | "epub" => Self::Document,
             "sh" | "bash" | "zsh" | "fish" | "command" | "tool" | "app" | "exe" | "com" | "bat"
             | "cmd" | "msi" | "msix" | "appx" | "ps1" | "psm1" | "vbs" | "vbe" | "js" | "jse"
             | "mjs" | "cjs" | "wsf" | "wsh" | "hta" | "scr" | "pif" | "cpl" | "reg" | "lnk"
