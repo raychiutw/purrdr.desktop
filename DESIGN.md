@@ -7,7 +7,6 @@
 這份文件寫的是程式現在的樣子,還沒實作的會註明由哪一張票完成:
 
 - [輸入與對話內容](docs/design/prototype/input/README.md):#99–#111、#181
-- [聊天面板與 Git 變更](docs/design/prototype/chat-panel/README.md):#119
 - [主機管理、核准新裝置與用量](docs/design/prototype/hosts/README.md):#122–#131
 - [主機檔案、登入 Shell 與終端機外觀](docs/design/prototype/files-and-terminal/README.md):#133–#140
 - [離線閱讀、診斷與部署中繼](docs/design/prototype/offline-and-relay/README.md):#143–#148
@@ -181,6 +180,17 @@
 - 差異用整個內容區,新舊上下對照,每行保留 + − 符號。底色等 purrdr.ios 的色票(purrdr.ios#1730),現在用符號與文字分辨。
 - 看差異時面板只留「變更」,按「返回」或 Esc 回到對話後其他區塊回來。快速鍵可以換檔案、換變更處。
 - 太大、不是文字、不是 Git 資料夾或主機服務太舊時,寫出原因。
+
+### 評論
+
+原型:[寫評論](docs/design/prototype/chat-panel/DiffComment.png)、[留在那一行下面](docs/design/prototype/chat-panel/DiffCommented.png)、[送出前](docs/design/prototype/chat-panel/CommentReview.png)、[那一行變了](docs/design/prototype/chat-panel/CommentStale.png)
+
+- 滑過一行或用方向鍵指著時,左邊出現「+」。一行一則,再按一次是修改;存成空白就是刪除。開始寫另一則時,寫到一半的自動存起來。
+- 評論依聊天留在記憶體,換檔案、換聊天、重新載入都還在,關閉 Purrdr 後不留。面板底部寫幾則、共幾個檔案,檔案清單也寫每個檔案有幾則。
+- 「送出評論⋯」用視窗內的對話框列出全部,可以修改與刪除。按「送出」時先重新讀取差異:只是移動的換成新的行號;變了、檔案不見或讀不到的標出來,不送出。改過那一則就算決定好了;「照樣送出」不是主要按鈕。
+- 合成一則訊息,每則是「檔案:行號」、那一行的內容與評論,依檔案清單的順序。找不到原本那一行的寫「原本的第幾行」。
+- 確定送達後評論才消失。結果不明時照實說明,不自動重送,按鈕帶回對話。
+- 只能看、離線、主機服務太舊,或聊天已經換成別的對話時不能送出,寫出原因。
 
 ### 子 Agent、Workflow 與完整輸出
 
@@ -450,6 +460,9 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 | 顯示或隱藏聊天面板 | Option+Cmd+I | Ctrl+Shift+I | |
 | 下一個、上一個檔案 | Option+Cmd+↓、↑ | Ctrl+Page Down、Ctrl+Page Up | 在差異;Windows、Linux 的待擁有者確認 |
 | 下一處、上一處變更 | Ctrl+Option+↓、↑ | F7、Shift+F7 | 在差異;Windows、Linux 的待擁有者確認 |
+| 在這一行寫評論 | Shift+Cmd+K | Ctrl+Shift+K | 在差異 |
+| 送出評論 | Shift+Cmd+Return | — | Windows、Linux 從選單;快速鍵待擁有者確認 |
+| 儲存評論、取消 | Cmd+Return、Esc | Ctrl+Enter、Esc | 寫評論時 |
 | 離開差異、子 Agent、Workflow 或完整輸出 | Esc | 相同 | |
 | 在終端機拷貝、貼上 | Cmd+C、Cmd+V | Ctrl+Shift+C、Ctrl+Shift+V | |
 | 在終端機往上、往下看一頁 | Shift+Page Up、Shift+Page Down | 相同 | |
@@ -696,11 +709,6 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 聊天列表的預覽寫 Agent 最後說的話,不寫 Agent 之間的訊息。通知、搜尋、引用與拷貝也不把它當成使用者說的話。
 - 主機服務太舊時照原樣顯示對話,不猜測,也不提示。
 
-### 聊天面板與差異(#119)
-
-- 送出評論前用視窗內的對話框列出全部;程式碼已變時「照樣送出」不是主要按鈕。
-- 重新載入時,寫到一半的評論留著(#119)。
-
 ### 設定與主機(#122–#131)
 
 - 檔案管理自己一頁。
@@ -760,8 +768,6 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 | 搜尋聊天 | Option+Cmd+F | Ctrl+Shift+F | #110 |
 | 對話文字:放大、縮小、預設大小 | Cmd 加「+」「-」「0」 | Ctrl 加「+」「-」「0」 | #111 |
 | 終端機文字:放大、縮小、預設大小 | Cmd 加「+」「-」「0」 | Ctrl+Shift 加「+」「-」「0」 | #140 |
-| 寫評論 | Shift+Cmd+K | Ctrl+Shift+K | #119 |
-| 送出評論 | Shift+Cmd+Return | 未定 | #119 |
 | 檔案視窗:打開、快速查看 | Cmd+O、空白鍵 | Enter、空白鍵 | #135 |
 | 檔案視窗:下載、拷貝路徑 | Option+Cmd+S、Option+Cmd+C | Ctrl+S、Ctrl+Shift+C | #135、#137 |
 | 檔案視窗:重新命名、刪除 | Return、Cmd+Delete | F2、Delete | #136 |
