@@ -114,6 +114,11 @@ pub fn type_text(screen: &mut Screen, text: &str) {
     screen.settle();
 }
 
+pub fn menu_item(window: &Window, name: &str) -> Option<ElementSnapshot> {
+    let mut items = window.find_all_by_role(Role::MenuItem).into_iter();
+    items.find(|item| item.label() == Some(name))
+}
+
 pub fn strike(screen: &mut Screen, key: &'static str) {
     let keystroke = Keystroke::parse(key).expect("按鍵");
     let window = screen.other_window().unwrap_or(screen.main);
@@ -822,11 +827,7 @@ impl<'a> Screen<'a> {
     }
 
     pub fn point_at_menu_item(&mut self, window: AnyWindowHandle, name: &str) {
-        self.point_at_one(window, |window| {
-            let mut items = window.find_all_by_role(Role::MenuItem).into_iter();
-            let item = items.find(|item| item.label() == Some(name));
-            item.expect("選單項目")
-        });
+        self.point_at_one(window, |window| menu_item(window, name).expect("選單項目"));
     }
 
     fn point_at_one(
@@ -846,8 +847,21 @@ impl<'a> Screen<'a> {
 
     pub fn click_label(&mut self, window: AnyWindowHandle, label: &str) {
         self.point_at(window, label);
+        self.click_found(window, |window| window.find_by_label(label));
+    }
+
+    pub fn click_menu_item(&mut self, window: AnyWindowHandle, name: &str) {
+        self.point_at_menu_item(window, name);
+        self.click_found(window, |window| menu_item(window, name).expect("選單項目"));
+    }
+
+    fn click_found(
+        &mut self,
+        window: AnyWindowHandle,
+        find: impl FnOnce(&Window) -> ElementSnapshot,
+    ) {
         self.step(window, |window, cx| {
-            let found = window.find_by_label(label);
+            let found = find(window);
             let id = found.path().last().expect("元件有識別碼").clone();
             let mut around = found.path().iter().rev();
             match around.find(|part| matches!(part, ElementId::View(_))) {
@@ -869,6 +883,8 @@ impl<'a> Screen<'a> {
         if self.system == System::Mac {
             self.panels.pick(wanted);
             self.settle();
+        } else if self.step(window, |window, _| menu_item(window, wanted).is_some()) {
+            self.click_menu_item(window, wanted);
         } else {
             self.click_label(window, wanted);
         }

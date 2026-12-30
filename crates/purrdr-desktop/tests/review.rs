@@ -4,7 +4,7 @@ use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::{Role, TestAppContext};
 use purrdr_desktop::System;
 use purrdr_desktop_testing::{FakeChat, FakeFile, FakeMessage};
-use support::{Screen, add_host, strike, type_text};
+use support::{Screen, add_host, menu_item, strike, type_text};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const EXPORT: &str = "changed-Sources/CSVExport.swift";
@@ -72,7 +72,8 @@ fn can_send_from_menu(screen: &mut Screen) -> bool {
     screen.click(main, "menu");
     screen.press("down down down down down right");
     screen.point_at_menu_item(main, "Changes");
-    screen.look_up("Send Comments…").disabled() != Some(true)
+    let item = screen.step(main, |window, _| menu_item(window, "Send Comments…"));
+    item.expect("選單項目").disabled() != Some(true)
 }
 
 fn close_menus(screen: &mut Screen) {
@@ -167,7 +168,7 @@ fn windows_comments_with_its_own_keys_and_sends_from_the_menu(cx: &mut TestAppCo
     screen.press("ctrl-enter");
     assert!(screen.shows(main, "Your Comment · Line 19"));
     assert!(can_send_from_menu(&mut screen));
-    screen.click_label(main, "Send Comments…");
+    screen.click_menu_item(main, "Send Comments…");
     assert!(screen.shows(main, "Send 1 Comment"));
 }
 

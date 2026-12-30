@@ -2,7 +2,7 @@ mod support;
 
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 use purrdr_desktop::{Answer, System};
-use support::{Screen, there, with_files};
+use support::{SELECT_ALL, Screen, there, with_files};
 
 fn editing<'a>(
     system: System,
@@ -119,7 +119,7 @@ fn a_file_changed_on_the_host_is_not_overwritten(cx: &mut TestAppContext) {
         ("Save As…", "Reload…")
     );
     screen.answer_among_three(editor, Answer::Yes);
-    screen.press_in(editor, "cmd-a");
+    screen.press_in(editor, SELECT_ALL);
     screen.write_in(editor, "mine.md");
     screen.press_in(editor, "enter");
     assert_eq!(on_host(&screen, "notes.md").as_deref(), Some("theirs\n"));

@@ -279,10 +279,15 @@ fn attachments_are_told_in_chinese(cx: &mut TestAppContext) {
     let (main, files) = (screen.main, Files::new());
     choose(&mut screen, [files.of_size("recording.mov", 64 * MEGABYTE)]);
     wait_for(&mut screen, "「recording.mov」沒有加入");
+    let attach = if cfg!(target_os = "macos") {
+        "附加檔案⋯"
+    } else {
+        "附加檔案…"
+    };
     for told in [
         "它有 64 MB。圖片最多 20 MB，其他檔案最多 25 MB。",
         "知道了",
-        "附加檔案⋯",
+        attach,
     ] {
         assert!(screen.shows(main, told), "{told}");
     }
