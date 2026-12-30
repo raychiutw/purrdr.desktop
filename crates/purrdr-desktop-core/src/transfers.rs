@@ -7,6 +7,8 @@ use purrdr_relay_client::{
 };
 use tokio::time::Instant;
 
+use crate::elsewhere_mark::mark_as_from_elsewhere;
+use crate::file_paths::name_of;
 use crate::host_book::Hosts;
 use crate::opening::OpenHow;
 use crate::runner::{Hold, Work};
@@ -30,6 +32,8 @@ pub struct Transfer {
     pub done: u64,
     pub total: u64,
     pub time_left: Option<Duration>,
+    pub has_started: bool,
+    pub is_given_up: bool,
     pub status: TransferStatus,
 }
 
@@ -40,6 +44,7 @@ pub enum TransferStatus {
     UnderWay,
     Done {
         place: Option<PathBuf>,
+        kept_as: Option<String>,
         left_out: Vec<NotDone>,
     },
     Failed(FilesTrouble),
@@ -55,6 +60,26 @@ impl Transfer {
 
     pub fn has_failed(&self) -> bool {
         matches!(self.status, TransferStatus::Failed(_))
+    }
+
+    pub fn can_try_again(&self) -> bool {
+        self.has_failed() && !self.is_unsure() && !self.is_given_up
+    }
+
+    pub fn is_unsure(&self) -> bool {
+        self.status == TransferStatus::Failed(FilesTrouble::Unsure)
+    }
+
+    pub fn may_leave_a_part(&self) -> bool {
+        let was_cut_off = match self.status {
+            TransferStatus::UnderWay => true,
+            TransferStatus::Failed(
+                FilesTrouble::Interrupted | FilesTrouble::Offline | FilesTrouble::Unsure,
+            ) => self.has_started,
+            TransferStatus::Failed(_) => self.done > 0,
+            _ => false,
+        };
+        self.is_upload && self.is_folder && was_cut_off
     }
 }
 
@@ -85,8 +110,16 @@ pub(crate) enum TransferNews {
 
 pub(crate) struct Landed {
     place: Option<PathBuf>,
+    name: Option<String>,
     same_name: Option<SameNameOutcome>,
     left_out: Vec<NotDone>,
+}
+
+impl Landed {
+    fn kept_as(&self) -> Option<String> {
+        let is_renamed = self.same_name == Some(SameNameOutcome::KeptBoth);
+        self.name.clone().filter(|_| is_renamed)
+    }
 }
 
 impl ToTransfer {
@@ -112,6 +145,7 @@ impl ToTransfer {
                 let sent = sent.upload_to(folder, from, self.quota, *choice, progress);
                 sent.await.map(|sent| Landed {
                     place: None,
+                    name: Some(name_of(&sent.path).to_owned()),
                     same_name: sent.same_name,
                     left_out: left_out(sent.skipped),
                 })
@@ -119,9 +153,17 @@ impl ToTransfer {
             Task::Download { path, into } => {
                 let got = self.connection;
                 let got = got.download_to(into, path, self.quota, progress);
-                got.await.map(|got| Landed {
+                let got = got.await;
+                if let Ok(got) = &got {
+                    mark_as_from_elsewhere(&got.path).await;
+                }
+                got.map(|got| Landed {
+                    name: got
+                        .path
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into()),
                     place: Some(got.path),
-                    same_name: None,
+                    same_name: got.same_name,
                     left_out: left_out(got.skipped),
                 })
             }
@@ -209,6 +251,8 @@ impl Transfers {
                     done: 0,
                     total: to_start.size,
                     time_left: None,
+                    has_started: false,
+                    is_given_up: false,
                     status: match to_start.trouble {
                         Some(trouble) => TransferStatus::Failed(trouble),
                         None => TransferStatus::Waiting,
@@ -246,6 +290,7 @@ impl Transfers {
             works.push(Work::Transfer(to_transfer, hold.held()));
             kept.hold = Some(hold);
             kept.started = None;
+            kept.shown.has_started = true;
             kept.shown.status = TransferStatus::UnderWay;
         }
         works
@@ -287,6 +332,7 @@ impl Transfers {
                             TransferStatus::Failed(first.unwrap_or(FilesTrouble::Interrupted))
                         } else {
                             TransferStatus::Done {
+                                kept_as: landed.kept_as(),
                                 place: landed.place,
                                 left_out: landed.left_out,
                             }
@@ -298,6 +344,7 @@ impl Transfers {
                         })
                     }
                     Err(_) if asks_about_relay => {
+                        kept.shown.has_started = false;
                         kept.shown.status = TransferStatus::AsksAboutRelay;
                         None
                     }
@@ -343,18 +390,59 @@ impl Transfers {
     }
 
     pub fn cancel(&mut self, id: TransferId) {
-        self.kept
-            .retain(|kept| kept.shown.id != id || !kept.shown.is_active());
+        self.stop(|kept| kept.shown.id == id);
     }
 
     pub fn cancel_all(&mut self, host: &HostId) {
-        self.kept
-            .retain(|kept| kept.host != *host || !kept.shown.is_active());
+        self.stop(|kept| kept.host == *host);
+    }
+
+    fn stop(&mut self, is_it: impl Fn(&Kept) -> bool) {
+        self.kept.retain_mut(|kept| {
+            if !is_it(kept) || !kept.shown.is_active() {
+                return true;
+            }
+            let leaves_a_part = kept.shown.may_leave_a_part();
+            if leaves_a_part {
+                kept.fails(FilesTrouble::Interrupted);
+            }
+            leaves_a_part
+        });
+    }
+
+    pub fn give_up_answered(&mut self, host: &HostId) {
+        let kept = self.kept.iter_mut().filter(|kept| kept.host == *host);
+        let is_not_sent = |kept: &&mut Kept| {
+            matches!(
+                kept.shown.status,
+                TransferStatus::Waiting | TransferStatus::AsksAboutRelay
+            )
+        };
+        for kept in kept.filter(is_not_sent) {
+            let is_answered = matches!(
+                kept.task,
+                Task::Upload {
+                    choice: Some(_),
+                    ..
+                }
+            );
+            if is_answered {
+                kept.shown.is_given_up = true;
+                kept.fails(FilesTrouble::Offline);
+            }
+        }
+    }
+
+    pub fn asks_about_relay(&self, id: TransferId) -> Option<HostId> {
+        let mut kept = self.kept.iter();
+        let kept = kept.find(|kept| kept.shown.id == id)?;
+        let asks = kept.shown.status == TransferStatus::AsksAboutRelay;
+        asks.then(|| kept.host.clone())
     }
 
     pub fn try_again(&mut self, id: TransferId) {
         let mut kept = self.kept.iter_mut();
-        if let Some(kept) = kept.find(|kept| kept.shown.id == id && kept.shown.has_failed()) {
+        if let Some(kept) = kept.find(|kept| kept.shown.id == id && kept.shown.can_try_again()) {
             kept.shown.done = 0;
             kept.shown.status = TransferStatus::Waiting;
         }
@@ -400,6 +488,12 @@ impl Transfers {
         kept.filter(|kept| kept.shown.is_active()).count()
     }
 
+    pub fn folder_uploads_under_way(&self) -> usize {
+        let kept = self.kept.iter();
+        kept.filter(|kept| kept.shown.is_active() && kept.shown.may_leave_a_part())
+            .count()
+    }
+
     pub fn is_getting(&self, host: &HostId, wanted: &str, how: OpenHow) -> bool {
         self.kept.iter().any(|kept| {
             let is_it = matches!(&kept.task, Task::Download { path, .. } if path == wanted);
@@ -409,6 +503,12 @@ impl Transfers {
 }
 
 impl Kept {
+    fn fails(&mut self, trouble: FilesTrouble) {
+        self.hold = None;
+        self.shown.time_left = None;
+        self.shown.status = TransferStatus::Failed(trouble);
+    }
+
     fn folder(&self) -> Option<String> {
         match &self.task {
             Task::Upload { folder, .. } => Some(folder.clone()),

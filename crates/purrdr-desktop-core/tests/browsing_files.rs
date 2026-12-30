@@ -365,3 +365,59 @@ fn removing_a_host_closes_its_files() {
     assert!(running.state().files_window(&host).is_none());
     assert!(!running.settings().contains("\"files\""));
 }
+
+#[test]
+fn a_kind_nobody_knows_can_only_be_downloaded() {
+    let mut running = Running::with_files(&["help.chm", "setup.pkg"]);
+    for (name, is_known) in [("help.chm", false), ("setup.pkg", true)] {
+        running.select_file(name);
+        for act in [
+            FilesAct::Open(there(name)),
+            FilesAct::QuickLook { can_preview: true },
+        ] {
+            running.on_files(act);
+            let Some(FilesQuestion::CannotOpen { is_program, .. }) = running.window().question
+            else {
+                panic!("應該說只能存檔");
+            };
+            assert_eq!(is_program, is_known, "{name}");
+            running.on_files(FilesAct::Answer(false));
+            assert!(running.window().transfers.is_empty());
+        }
+    }
+}
+
+#[test]
+fn a_page_that_looks_like_a_picture_is_asked_about_first() {
+    let mut running = Running::with_files(&["photo.png"]);
+    running
+        .managed_files()
+        .has_file(&there("photo.png"), "<svg onload='x()'/>");
+    running.on_files(FilesAct::Open(there("photo.png")));
+    assert!(running.desktop.take_files_to_open().is_empty());
+    assert!(running.window().question == Some(FilesQuestion::OpenPage("photo.png".into())));
+    running.on_files(FilesAct::Answer(true));
+    assert_eq!(
+        running.desktop.take_files_to_open()[0].how,
+        OpenHow::Browser
+    );
+
+    running.select_file("photo.png");
+    running.on_files(FilesAct::QuickLook { can_preview: true });
+    assert!(running.desktop.take_files_to_open().is_empty());
+    assert!(running.window().question == Some(FilesQuestion::LookAtPage("photo.png".into())));
+    running.on_files(FilesAct::Answer(true));
+    assert_eq!(
+        running.desktop.take_files_to_open()[0].how,
+        OpenHow::QuickLook
+    );
+}
+
+#[test]
+fn a_script_is_read_in_the_editor_instead_of_quick_look() {
+    let mut running = Running::with_files(&["deploy.sh"]);
+    running.select_file("deploy.sh");
+    running.on_files(FilesAct::QuickLook { can_preview: true });
+    assert!(running.desktop.take_files_to_open().is_empty());
+    assert_eq!(running.state().editors[0].name, "deploy.sh");
+}

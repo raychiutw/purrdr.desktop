@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use purrdr_desktop_core::{
     Action, FileSelect, FilesAct, FilesQuestion, FilesWindow, HostId, SameNameQuestion, TooLarge,
@@ -109,4 +109,23 @@ impl Running {
 
 pub fn there(name: &str) -> String {
     format!("{LEDGER}/{name}")
+}
+
+#[cfg(target_os = "macos")]
+pub fn comes_from_elsewhere(file: &Path) -> bool {
+    let mut value = [0; 256];
+    let read = rustix::fs::getxattr(file, "com.apple.quarantine", &mut value);
+    read.is_ok_and(|length| value[..length].ends_with(b";Purrdr;"))
+}
+
+#[cfg(target_os = "windows")]
+pub fn comes_from_elsewhere(file: &Path) -> bool {
+    let mut mark = file.as_os_str().to_owned();
+    mark.push(":Zone.Identifier");
+    std::fs::read_to_string(mark).is_ok_and(|mark| mark.contains("ZoneId=3"))
+}
+
+#[cfg(target_os = "linux")]
+pub fn comes_from_elsewhere(_: &Path) -> bool {
+    false
 }

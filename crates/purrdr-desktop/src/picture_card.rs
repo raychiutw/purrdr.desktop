@@ -191,6 +191,7 @@ pub fn told_trouble(trouble: FileTrouble, words: &Words) -> String {
         | FileTrouble::LostConnection
         | FileTrouble::Unreadable
         | FileTrouble::IsProgram
+        | FileTrouble::NotRecognized
         | FileTrouble::NotText
         | FileTrouble::TooLargeToCopy
         | FileTrouble::NotSaved => Text::PictureNotLoaded,

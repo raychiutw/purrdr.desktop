@@ -16,11 +16,11 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Action, Desktop, EditorAct, EditorAnswer, EditorId, EditorQuestion, FilesTrouble, LineEnding,
-    Text, TextEditor, Token, Typed,
+    Text, TextEditor, Token, Typed, told_file_size,
 };
 
 use crate::controls::{ButtonLook as _, tool_button};
-use crate::files_parts::{size, why};
+use crate::files_parts::why;
 use crate::files_window::choose_where_to_save;
 use crate::parts::{Words, heading, labelled, note, over_the_top, small_trouble, title_bar};
 use crate::system::habits;
@@ -638,7 +638,7 @@ fn about(shown: &TextEditor, words: &Words, cx: &App) -> AnyElement {
     let told = words.get(Text::FileFormat);
     let told = told
         .replace("{ending}", ending(shown, words))
-        .replace("{size}", &size(shown.size));
+        .replace("{size}", &told_file_size(shown.size));
     h_flex()
         .flex_none()
         .w_full()

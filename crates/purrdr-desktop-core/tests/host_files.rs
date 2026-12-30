@@ -50,7 +50,7 @@ fn ready(running: &mut Running) -> ReadyFile {
 fn opened(running: &mut Running) -> PathBuf {
     match ready(running) {
         ReadyFile::Open(path) | ReadyFile::QuickLook(path) => path,
-        ReadyFile::Copy(_) => panic!("應該是檔案"),
+        ReadyFile::Copy(_) | ReadyFile::HoldsPage(..) => panic!("應該是檔案"),
     }
 }
 
@@ -296,6 +296,8 @@ fn names_and_sizes_are_safe_to_show_and_keep() {
         (3_000, "3 KB"),
         (1_200_000, "1.2 MB"),
         (18_400_000, "18 MB"),
+        (999_600, "1 MB"),
+        (1_960_000, "2 MB"),
     ] {
         assert_eq!(told_file_size(bytes), told);
     }
@@ -317,4 +319,109 @@ fn what_failed_just_before_the_line_was_lost_is_read_after_reconnecting() {
     host.comes_back();
     running.finish_retries();
     assert!(matches!(stage(&running, PICTURE), FileStage::Shown(_)));
+}
+
+#[test]
+fn only_kinds_that_are_known_to_be_safe_are_opened() {
+    let (mut running, host) = with_files();
+    for name in [
+        "help.chm",
+        "setup.application",
+        "app.appinstaller",
+        "app.msixbundle",
+        "add.xll",
+        "a.settingcontent-ms",
+        "a.library-ms",
+        "a.search-ms",
+        "a.diagcab",
+        "a.sct",
+        "a.rdp",
+        "a.img",
+        "a.vhdx",
+        "a.jnlp",
+        "a.inetloc",
+        "a.fileloc",
+        "a.flatpakref",
+        "a.xsl",
+        "a.docm",
+        "a.something",
+        "no-extension",
+    ] {
+        let path = format!("/work/{name}");
+        host.files().has(&path, "hello");
+        for wanted in [FileAct::Open, FileAct::QuickLook] {
+            act(&mut running, &path, wanted);
+            let refused = FileStage::Failed(FileTrouble::NotRecognized);
+            assert_eq!(*stage(&running, &path), refused, "{name}");
+        }
+        assert!(file(&running, &path).kind().is_only_saved(), "{name}");
+        assert!(running.desktop.take_ready_files().is_empty());
+    }
+    for name in [
+        "a.pdf", "a.docx", "a.xlsx", "a.png", "a.heic", "a.mp4", "a.mp3", "a.txt", "a.csv", "a.rs",
+        "a.vue", "a.zip", "a.tar.gz", "a.7z",
+    ] {
+        let path = format!("/work/{name}");
+        host.files().has(&path, "hello");
+        act(&mut running, &path, FileAct::Open);
+        assert!(matches!(ready(&mut running), ReadyFile::Open(_)), "{name}");
+    }
+}
+
+#[test]
+fn a_program_is_not_looked_at_either() {
+    let (mut running, host) = with_files();
+    host.files().has("/work/setup.pkg", "x");
+    host.files().has("/work/notes.txt", "#!/bin/sh\necho hi");
+    for path in ["/work/setup.pkg", "/work/notes.txt"] {
+        act(&mut running, path, FileAct::QuickLook);
+        let refused = FileStage::Failed(FileTrouble::IsProgram);
+        assert_eq!(*stage(&running, path), refused);
+        assert!(running.desktop.take_ready_files().is_empty());
+    }
+}
+
+#[test]
+fn a_page_with_another_name_is_asked_about_before_it_opens() {
+    let (mut running, host) = with_files();
+    let xhtml = "\u{feff}<?xml version=\"1.0\"?>\n<!-- note -->\n\
+        <html xmlns=\"http://www.w3.org/1999/xhtml\"><script/></html>";
+    let wide: Vec<u8> = [0xff, 0xfe]
+        .into_iter()
+        .chain("<svg/>".encode_utf16().flat_map(u16::to_le_bytes))
+        .collect();
+    let prefixed = "<x:svg xmlns:x=\"http://www.w3.org/2000/svg\"><x:script/></x:svg>";
+    let pages: [(&str, Vec<u8>); 5] = [
+        ("/work/a.xml", xhtml.into()),
+        ("/work/b.xml", "<SVG onload='x()'>".into()),
+        ("/work/c.txt", "<!DOCTYPE html><p>hi".into()),
+        ("/work/d.xml", wide),
+        ("/work/e.xml", prefixed.into()),
+    ];
+    let acts = [FileAct::Open, FileAct::QuickLook].into_iter().cycle();
+    for ((path, content), wanted) in pages.into_iter().zip(acts) {
+        host.files().has(path, content);
+        act(&mut running, path, wanted.clone());
+        let page = file(&running, path);
+        assert!(ready(&mut running) == ReadyFile::HoldsPage(page.clone(), wanted.clone()));
+        assert_eq!(shown(&running, path).kind(&page), FileKind::WebPage);
+        act(&mut running, path, wanted);
+        assert!(opened(&mut running).exists());
+    }
+    host.files()
+        .has("/work/data.xml", "<?xml version=\"1.0\"?><rows/>");
+    act(&mut running, "/work/data.xml", FileAct::Open);
+    assert!(matches!(ready(&mut running), ReadyFile::Open(_)));
+}
+
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn files_from_the_host_are_marked_as_coming_from_elsewhere() {
+    let (mut running, _host) = with_files();
+    act(&mut running, REPORT, FileAct::Open);
+    assert!(support::files::comes_from_elsewhere(&opened(&mut running)));
+    let folder = TempDir::new().expect("暫存資料夾");
+    let place = folder.path().join("report.pdf");
+    act(&mut running, REPORT, FileAct::Save(place.clone()));
+    assert!(support::files::comes_from_elsewhere(&place));
 }

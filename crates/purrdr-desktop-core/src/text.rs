@@ -7855,6 +7855,10 @@ texts! {
         en: "They can continue in the background after the window closes, or you can cancel the unfinished ones.",
         zh_hant: "關閉視窗後可以在背景繼續傳，或取消還沒完成的檔案。",
     }
+    CancellingLeavesAPart {
+        en: "If you cancel, part of a folder may stay on the host.",
+        zh_hant: "取消的話，資料夾可能有一部分留在主機上。",
+    }
     ContinueInBackground {
         en: "Continue in Background",
         zh_hant: "在背景繼續",
@@ -7870,6 +7874,10 @@ texts! {
     QuittingStopsTransfersTold {
         en: "Files not finished: {count}. Unfinished files aren't kept on the host or this computer.",
         zh_hant: "還有 {count} 個檔案沒傳完。沒傳完的檔案不會留在主機或這台電腦上。",
+    }
+    QuittingLeavesAPart {
+        en: "Items not finished: {count}. Unfinished files aren't kept, but part of a folder may stay on the host.",
+        zh_hant: "還有 {count} 個項目沒傳完。沒傳完的檔案不會保留，但資料夾可能有一部分留在主機上。",
     }
     QuitAndStop {
         en: "Quit and Stop",
@@ -7907,6 +7915,10 @@ texts! {
         en: "Pages can run code and connect to the internet. Open it only if you trust it.",
         zh_hant: "網頁可以執行程式並連到網路。信任它的來源才打開。",
     }
+    OpenPageInBrowserToldOffMac {
+        en: "Pages can run code and connect to the internet. Open it only if you trust it.",
+        zh_hant: "網頁可以執行程式並連到網路。信任它的來源才開啟。",
+    }
     OpenInBrowser {
         en: "Open in Browser",
         zh_hant: "用瀏覽器打開",
@@ -7922,6 +7934,14 @@ texts! {
     CannotOpenProgramTold {
         en: "Programs from the host aren't opened directly. Download it, check it, then open it yourself.",
         zh_hant: "從主機拿到的程式不會直接打開。下載後確認沒問題，再自己打開。",
+    }
+    CannotOpenProgramToldOffMac {
+        en: "Programs from the host aren't opened directly. Download it, check it, then open it yourself.",
+        zh_hant: "從主機拿到的程式不會直接開啟。下載後確認沒問題，再自己開啟。",
+    }
+    CannotOpenUnknownTold {
+        en: "Purrdr doesn't recognize this kind of file, so it can only be saved. Download it and check it before you use it.",
+        zh_hant: "Purrdr 不認得這種檔案，只能存檔。下載後先確認沒問題再使用。",
     }
     EditedName {
         en: "{name} — Edited",
@@ -8331,6 +8351,22 @@ texts! {
         en: "The upload was interrupted. No files were left on the host.",
         zh_hant: "上傳中斷了，主機上沒有留下任何檔案。",
     }
+    UploadMayLeaveAPart {
+        en: "The upload was interrupted. Part of the folder may be left on the host.",
+        zh_hant: "上傳中斷了，資料夾可能有一部分留在主機上。",
+    }
+    NotSentTwice {
+        en: "Purrdr won't resend anything that may have finished. Check the folder on the host first.",
+        zh_hant: "可能已經傳完的，Purrdr 不會再傳一次。請先看看主機上的資料夾。",
+    }
+    FileSavedAs {
+        en: "A file with this name exists, so it was saved as “{name}”.",
+        zh_hant: "已有同名的檔案，所以存成「{name}」。",
+    }
+    FolderSavedAs {
+        en: "A folder with this name exists, so it was saved as “{name}”.",
+        zh_hant: "已有同名的資料夾，所以存成「{name}」。",
+    }
     TooLargeForRelay {
         en: "“{name}” Is Too Large for the Relay",
         zh_hant: "「{name}」太大，無法經中繼傳送",
@@ -8475,6 +8511,10 @@ texts! {
         en: "Save {name}",
         zh_hant: "儲存 {name}",
     }
+    SaveNamedOffMac {
+        en: "Save {name}",
+        zh_hant: "另存 {name}",
+    }
     Open {
         en: "Open",
         zh_hant: "打開",
@@ -8483,13 +8523,25 @@ texts! {
         en: "Open…",
         zh_hant: "打開…",
     }
+    OpenEllipsisOffMac {
+        en: "Open…",
+        zh_hant: "開啟…",
+    }
     OpenFileNamed {
         en: "Open {name}",
         zh_hant: "打開 {name}",
     }
+    OpenFileNamedOffMac {
+        en: "Open {name}",
+        zh_hant: "開啟 {name}",
+    }
     OpenInBrowserEllipsis {
         en: "Open in Browser…",
         zh_hant: "用瀏覽器打開…",
+    }
+    OpenInBrowserEllipsisOffMac {
+        en: "Open in Browser…",
+        zh_hant: "用瀏覽器開啟…",
     }
     MoreForFile {
         en: "More for {name}",
@@ -8547,6 +8599,10 @@ texts! {
         en: "Program",
         zh_hant: "程式",
     }
+    KindArchive {
+        en: "Archive",
+        zh_hant: "壓縮檔",
+    }
     KindFile {
         en: "File",
         zh_hant: "檔案",
@@ -8554,6 +8610,10 @@ texts! {
     OnlySaved {
         en: "Can be saved, not opened",
         zh_hant: "只能存檔，不能直接打開",
+    }
+    OnlySavedOffMac {
+        en: "Can be saved, not opened",
+        zh_hant: "只能存檔，不能直接開啟",
     }
     NoPreviewHere {
         en: "This format can't be previewed here",
@@ -8599,9 +8659,21 @@ texts! {
         en: "This is a program, so it can only be saved.",
         zh_hant: "這是程式，只能存檔，不能直接打開。",
     }
+    IsAProgramOffMac {
+        en: "This is a program, so it can only be saved.",
+        zh_hant: "這是程式，只能存檔，不能直接開啟。",
+    }
+    IsNotRecognized {
+        en: "Purrdr doesn't recognize this kind of file, so it can only be saved.",
+        zh_hant: "Purrdr 不認得這種檔案，只能存檔。",
+    }
     UpdateToOpenFiles {
         en: "Update the host service to open it. Run purrdr update on the host.",
         zh_hant: "更新主機服務後才能打開。在主機執行 purrdr update。",
+    }
+    UpdateToOpenFilesOffMac {
+        en: "Update the host service to open it. Run purrdr update on the host.",
+        zh_hant: "更新主機服務後才能開啟。在主機執行 purrdr update。",
     }
     FileSaved {
         en: "Saved",
@@ -8618,6 +8690,10 @@ texts! {
     WhatWebPagesDo {
         en: "The agent made this web page. It will run in your browser and may connect to other websites. Only open it if you trust it.",
         zh_hant: "這是 Agent 產生的網頁。打開後會在瀏覽器執行，也可能連到外部網站。只打開你信任的內容。",
+    }
+    WhatWebPagesDoOffMac {
+        en: "The agent made this web page. It will run in your browser and may connect to other websites. Only open it if you trust it.",
+        zh_hant: "這是 Agent 產生的網頁。開啟後會在瀏覽器執行，也可能連到外部網站。只開啟你信任的內容。",
     }
     AskToLookAtWebPage {
         en: "Show “{name}” in Quick Look?",

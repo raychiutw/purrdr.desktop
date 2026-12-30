@@ -30,6 +30,7 @@ mod diagnostic_log;
 mod drawing;
 mod editing;
 mod elsewhere;
+mod elsewhere_mark;
 mod file_changes;
 mod file_kind;
 mod file_paths;

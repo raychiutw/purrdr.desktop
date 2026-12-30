@@ -93,25 +93,26 @@ impl TextEditor {
 }
 
 pub(crate) enum EditorDuty {
-    Read(String),
+    Read(String, u64),
     Save(String, String, TextVersion),
     Create(String, String),
 }
 
 pub(crate) enum EditorDone {
-    Read(Result<TextFile, FilesTrouble>),
+    Read(u64, Result<TextFile, FilesTrouble>),
     Saved(String, Result<TextSave, FilesTrouble>),
     Created(String, String, Result<TextVersion, FilesTrouble>),
 }
 
 impl EditorDuty {
     pub fn leaves_something(&self) -> bool {
-        !matches!(self, Self::Read(_))
+        !matches!(self, Self::Read(..))
     }
 
     pub async fn run(self, connection: &Connection) -> EditorDone {
         match self {
-            Self::Read(path) => EditorDone::Read(
+            Self::Read(path, number) => EditorDone::Read(
+                number,
                 connection
                     .read_text(&path)
                     .await
@@ -143,6 +144,7 @@ struct Kept {
     revision: u64,
     times_asked: u64,
     reading: Reading,
+    readings: u64,
     trouble: Option<FilesTrouble>,
     not_saved: Option<FilesTrouble>,
     saving: Option<String>,
@@ -190,6 +192,7 @@ impl TextEditors {
             revision: 0,
             times_asked: 0,
             reading: Reading::Due,
+            readings: 0,
             trouble: None,
             not_saved: None,
             saving: None,
@@ -290,7 +293,8 @@ impl TextEditors {
             };
             let read = (kept.reading == Reading::Due).then(|| {
                 kept.reading = Reading::UnderWay;
-                EditorDuty::Read(kept.path.clone())
+                kept.readings += 1;
+                EditorDuty::Read(kept.path.clone(), kept.readings)
             });
             for duty in [read, kept.to_do.take()].into_iter().flatten() {
                 let errand = Errand::EditText(kept.id, duty);
@@ -303,11 +307,13 @@ impl TextEditors {
     pub fn finished(&mut self, id: EditorId, done: EditorDone) -> Option<(HostId, String)> {
         let mut kept = self.kept.iter_mut();
         let kept = kept.find(|kept| kept.id == id)?;
-        let leaves_something = !matches!(done, EditorDone::Read(_));
+        let leaves_something = !matches!(done, EditorDone::Read(..));
         let place = (kept.host.clone(), folder_of(&kept.path).to_owned());
         match done {
-            EditorDone::Read(read) if kept.is_checking => kept.checked(read),
-            EditorDone::Read(read) => {
+            EditorDone::Read(number, _)
+                if number != kept.readings || kept.reading != Reading::UnderWay => {}
+            EditorDone::Read(_, read) if kept.is_checking => kept.checked(read),
+            EditorDone::Read(_, read) => {
                 kept.reading = Reading::Settled;
                 match read {
                     Ok(_) if kept.was_written_since() => {
@@ -324,7 +330,7 @@ impl TextEditors {
                     kept.closes_when_saved = false;
                     kept.question = Some(EditorQuestion::HostChanged);
                 }
-                Err(FilesTrouble::Unsure) => {
+                Err(FilesTrouble::Unsure) if kept.saving.is_some() => {
                     kept.is_checking = true;
                     kept.reading = Reading::Due;
                 }
@@ -352,6 +358,13 @@ impl TextEditors {
     pub fn forget(&mut self, host: &HostId) {
         self.kept
             .retain(|kept| kept.host != *host || kept.is_changed());
+    }
+
+    pub fn host_is_gone(&mut self, host: &HostId) {
+        let kept = self.kept.iter_mut().filter(|kept| kept.host == *host);
+        for kept in kept {
+            kept.ends_without_a_host();
+        }
     }
 
     pub fn shown(&self, hosts: &Hosts) -> Vec<TextEditor> {
@@ -457,7 +470,7 @@ impl Kept {
         self.whole = whole;
         self.version = Some(version);
         self.not_saved = None;
-        if let Some(saved) = self.saving.take() {
+        if let Some(saved) = self.saving.take().or(self.unsure.take()) {
             self.shown = Arc::from(saved);
         }
         self.is_over = self.closes_when_saved && !self.is_changed();
@@ -468,6 +481,18 @@ impl Kept {
         self.saving = None;
         self.closes_when_saved = false;
         self.not_saved = Some(trouble);
+    }
+
+    fn ends_without_a_host(&mut self) {
+        self.reading = Reading::Settled;
+        self.to_do = None;
+        self.is_checking = false;
+        self.saving_as = None;
+        self.closes_when_saved = false;
+        if let Some(sent) = self.saving.take() {
+            self.unsure = Some(sent);
+            self.not_saved = Some(FilesTrouble::Unsure);
+        }
     }
 
     fn checked(&mut self, read: Result<TextFile, FilesTrouble>) {

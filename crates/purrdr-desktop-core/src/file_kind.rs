@@ -61,11 +61,16 @@ pub enum FileKind {
     Text,
     Table,
     Document,
+    Archive,
     Program,
     Other,
 }
 
 impl FileKind {
+    pub fn is_only_saved(self) -> bool {
+        matches!(self, Self::Program | Self::Other)
+    }
+
     pub fn of(path: &str) -> Self {
         match Self::named(&safe_name(file_name(path))) {
             Self::Program => Self::Program,
@@ -79,20 +84,27 @@ impl FileKind {
                 Self::Picture
             }
             "heic" | "heif" | "avif" | "ico" => Self::UndrawablePicture,
-            "mp4" | "mov" | "m4v" | "webm" | "mkv" | "avi" => Self::Video,
-            "mp3" | "m4a" | "wav" | "aac" | "flac" | "ogg" => Self::Audio,
+            "mp4" | "mov" | "m4v" | "webm" | "mkv" | "avi" | "mpg" | "mpeg" | "3gp" | "ogv"
+            | "wmv" | "flv" => Self::Video,
+            "mp3" | "m4a" | "wav" | "aac" | "flac" | "ogg" | "oga" | "opus" | "aif" | "aiff"
+            | "wma" => Self::Audio,
             "pdf" => Self::Pdf,
             "html" | "htm" | "xhtml" | "xht" | "shtml" | "shtm" | "mhtml" | "mht" | "svg"
-            | "webarchive" => Self::WebPage,
+            | "svgz" | "webarchive" => Self::WebPage,
             "csv" | "tsv" => Self::Table,
             "txt" | "text" | "log" | "md" | "markdown" | "mdx" | "json" | "jsonl" | "yaml"
             | "yml" | "toml" | "xml" | "ini" | "conf" | "diff" | "patch" | "swift" | "kt"
             | "java" | "rs" | "go" | "c" | "h" | "cc" | "cpp" | "hpp" | "m" | "mm" | "cs"
-            | "ts" | "tsx" | "jsx" | "sql" | "css" | "scss" | "lua" | "dart" | "scala" => {
-                Self::Text
-            }
+            | "ts" | "tsx" | "jsx" | "sql" | "css" | "scss" | "lua" | "dart" | "scala"
+            | "astro" | "cfg" | "clj" | "cmake" | "cts" | "env" | "ex" | "exs" | "fs"
+            | "geojson" | "gql" | "gradle" | "graphql" | "ipynb" | "json5" | "jsonc" | "kts"
+            | "less" | "lock" | "mts" | "nix" | "plist" | "prisma" | "properties" | "proto"
+            | "rst" | "sass" | "srt" | "svelte" | "tex" | "tf" | "vtt" | "vue" => Self::Text,
             "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods" | "odp" | "rtf"
             | "pages" | "numbers" | "key" | "epub" => Self::Document,
+            "zip" | "gz" | "tgz" | "tar" | "bz2" | "tbz" | "xz" | "txz" | "zst" | "7z" | "rar" => {
+                Self::Archive
+            }
             "sh" | "bash" | "zsh" | "fish" | "command" | "tool" | "app" | "exe" | "com" | "bat"
             | "cmd" | "msi" | "msix" | "appx" | "ps1" | "psm1" | "vbs" | "vbe" | "js" | "jse"
             | "mjs" | "cjs" | "wsf" | "wsh" | "hta" | "scr" | "pif" | "cpl" | "reg" | "lnk"
@@ -123,7 +135,7 @@ pub(crate) fn is_undrawable_picture(path: &str) -> bool {
 pub(crate) fn is_shown_as_a_card(path: &str) -> bool {
     match FileKind::of(path) {
         FileKind::Text | FileKind::Program => SAVED_FOR_SOMEONE.contains(&&*extension(path)),
-        FileKind::Other => false,
+        FileKind::Archive | FileKind::Other => false,
         _ => true,
     }
 }
@@ -148,31 +160,62 @@ const STARTS_PROGRAMS: [&[u8]; 9] = [
     b"\xca\xfe\xba\xbf",
 ];
 
-pub(crate) fn runs(content: &[u8]) -> bool {
-    STARTS_PROGRAMS
-        .iter()
-        .any(|start| content.starts_with(start))
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Holds {
+    Program,
+    Page,
+    Other,
+}
+
+pub(crate) const START: usize = 64 * 1024;
+const STARTS_PAGES: [&str; 7] = [
+    "<html",
+    "<!doctype html",
+    "<svg",
+    "<script",
+    "<?xml-stylesheet",
+    "http://www.w3.org/1999/xhtml",
+    "http://www.w3.org/2000/svg",
+];
+
+impl Holds {
+    pub fn of(content: &[u8]) -> Self {
+        let runs = |start: &&[u8]| content.starts_with(start);
+        if STARTS_PROGRAMS.iter().any(runs) {
+            return Self::Program;
+        }
+        let start = &content[..content.len().min(START)];
+        let letters: Vec<u8> = start.iter().copied().filter(|byte| *byte != 0).collect();
+        let text = String::from_utf8_lossy(&letters).to_ascii_lowercase();
+        let is_mark = |letter: char| "\u{feff}\u{fffd}".contains(letter) || letter.is_whitespace();
+        let text = text.trim_start_matches(is_mark);
+        if text.starts_with('<') && STARTS_PAGES.iter().any(|start| text.contains(start)) {
+            return Self::Page;
+        }
+        Self::Other
+    }
 }
 
 pub fn told_file_size(bytes: u64) -> String {
     if bytes == 1 {
         return "1 byte".to_owned();
     }
-    let units = ["bytes", "KB", "MB", "GB"];
-    let mut unit = 0;
-    let mut whole = bytes;
-    let mut rest = 0;
-    while whole >= 1000 && unit + 1 < units.len() {
-        rest = whole % 1000;
-        whole /= 1000;
-        unit += 1;
+    if bytes < 1000 {
+        return format!("{bytes} bytes");
     }
-    let tenth = rest / 100;
-    if unit >= 2 && whole < 10 && tenth > 0 {
-        return format!("{whole}.{tenth} {}", units[unit]);
+    let mut size = 1000;
+    for name in ["KB", "MB", "GB"] {
+        let tenths = bytes.saturating_add(size / 20) / (size / 10);
+        if size > 1000 && tenths < 100 && !tenths.is_multiple_of(10) {
+            return format!("{}.{} {name}", tenths / 10, tenths % 10);
+        }
+        let whole = bytes.saturating_add(size / 2) / size;
+        if whole < 1000 || name == "GB" {
+            return format!("{whole} {name}");
+        }
+        size *= 1000;
     }
-    let rounds_up = unit > 0 && rest >= 500;
-    format!("{} {}", whole + u64::from(rounds_up), units[unit])
+    String::new()
 }
 
 #[cfg(test)]
@@ -188,5 +231,23 @@ mod tests {
             assert_eq!(FileKind::of(&name), FileKind::Program, "{name}");
         }
         assert_eq!(FileKind::of("photo.png"), FileKind::Picture);
+    }
+
+    #[test]
+    fn a_page_is_known_by_how_it_starts() {
+        for (content, holds) in [
+            ("#!/bin/sh\n<html>", Holds::Program),
+            ("  <!DOCTYPE HTML>", Holds::Page),
+            ("<?xml version='1.0'?><!-- a --><svg/>", Holds::Page),
+            (
+                "<?xml version='1.0'?><?xml-stylesheet href='a'?><a/>",
+                Holds::Page,
+            ),
+            ("<?xml version='1.0'?><rows/>", Holds::Other),
+            ("The tag <html> starts a page", Holds::Other),
+            ("", Holds::Other),
+        ] {
+            assert_eq!(Holds::of(content.as_bytes()), holds, "{content}");
+        }
     }
 }

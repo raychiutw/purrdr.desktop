@@ -4,12 +4,14 @@ use std::fs;
 
 use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::{Role, TestAppContext};
-use purrdr_desktop::System;
+use purrdr_desktop::{MenuLine, System};
+use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
 use serde_json::json;
-use support::{OpenedBy, Screen, add_host, there};
+use support::{Notices, OpenedBy, Screen, add_host, menu_item, there};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
+const CHAT_IN_CHINESE: &str = "Refund retries, 閒置, Studio Mac";
 const MB: usize = 1024 * 1024;
 
 fn with_file<'a>(
@@ -18,7 +20,17 @@ fn with_file<'a>(
     content: impl Into<Vec<u8>>,
     cx: &'a mut TestAppContext,
 ) -> Screen<'a> {
-    let mut screen = Screen::open_as(system, cx);
+    on_a_computer(Computer::new(), (system, CHAT), path, content, cx)
+}
+
+fn on_a_computer<'a>(
+    computer: Computer,
+    (system, chat): (System, &str),
+    path: &str,
+    content: impl Into<Vec<u8>>,
+    cx: &'a mut TestAppContext,
+) -> Screen<'a> {
+    let mut screen = Screen::open_with(computer, system, Notices::default(), cx);
     screen.resize(1080.);
     add_host(&mut screen, "Studio Mac");
     let host = screen.computer.host.clone();
@@ -28,7 +40,7 @@ fn with_file<'a>(
     host.shows([FakeChat::new("t1", "Refund retries")]);
     screen.settle();
     let main = screen.main;
-    screen.click_label(main, CHAT);
+    screen.click_label(main, chat);
     screen.settle();
     screen
 }
@@ -218,5 +230,84 @@ fn an_old_host_service_is_asked_to_be_updated(cx: &mut TestAppContext) {
     assert!(shows(
         &mut screen,
         "report.pdf, Update the host service to open it. Run purrdr update on the host."
+    ));
+}
+
+#[gpui_kit::test]
+fn a_program_cannot_be_looked_at_quickly(cx: &mut TestAppContext) {
+    let mut screen = with_file(System::Mac, "/work/setup.pkg", "x", cx);
+    let main = screen.main;
+    let card = "setup.pkg, Program · 1 byte · Can be saved, not opened";
+    screen.right_click_label(main, card);
+    let names = |line: MenuLine| match line {
+        MenuLine::Choice { name, .. } => Some(name),
+        _ => None,
+    };
+    let lines = screen.panels.menu().expect("系統選單");
+    let lines: Vec<_> = lines.into_iter().filter_map(names).collect();
+    assert!(!lines.contains(&"Quick Look".to_owned()), "{lines:?}");
+    assert!(!lines.contains(&"Open".to_owned()), "{lines:?}");
+    screen.click_label(main, card);
+    screen.press("space");
+    assert!(screen.opened.take().is_empty());
+    assert!(shows(
+        &mut screen,
+        "setup.pkg, This is a program, so it can only be saved."
+    ));
+}
+
+#[gpui_kit::test]
+fn a_page_with_another_name_asks_before_it_opens(cx: &mut TestAppContext) {
+    let page = "<html xmlns='http://www.w3.org/1999/xhtml'/>";
+    let mut screen = with_file(System::Mac, "/work/report.pdf", page, cx);
+    let main = screen.main;
+    let asked = "Open “report.pdf” in Your Browser?";
+    screen.click_label(main, "Open report.pdf");
+    assert!(screen.opened.take().is_empty());
+    assert!(screen.is_asked(main, asked));
+    screen.answer(main, false);
+    assert!(screen.opened.take().is_empty());
+    assert!(shows(&mut screen, "report.pdf, Web page · 44 bytes"));
+    screen.click_label(main, "Open report.pdf");
+    assert!(screen.is_asked(main, asked));
+    screen.answer(main, true);
+    assert_eq!(screen.opened.take()[0].0, OpenedBy::App);
+}
+
+fn in_chinese<'a>(system: System, path: &str, cx: &'a mut TestAppContext) -> Screen<'a> {
+    let computer = Computer::new();
+    let chinese = Action::ChooseLanguage(LanguageChoice::Fixed(Language::TraditionalChinese));
+    computer.open("en-US").apply(chinese);
+    on_a_computer(computer, (system, CHAT_IN_CHINESE), path, "a report", cx)
+}
+
+#[gpui_kit::test]
+fn a_card_is_written_the_way_windows_writes_it(cx: &mut TestAppContext) {
+    let mut screen = in_chinese(System::Windows, "/work/report.pdf", cx);
+    let main = screen.main;
+    assert!(shows(&mut screen, "開啟 report.pdf"));
+    assert!(shows(&mut screen, "另存 report.pdf"));
+    screen.right_click_label(main, "report.pdf, PDF 文件 · 8 bytes");
+    let has = |screen: &mut Screen, name: &str| {
+        screen.step(main, |window, _| menu_item(window, name).is_some())
+    };
+    assert!(has(&mut screen, "開啟"));
+    assert!(has(&mut screen, "另存新檔…"));
+    assert!(!has(&mut screen, "打開"));
+}
+
+#[gpui_kit::test]
+fn a_card_is_written_the_way_a_mac_writes_it(cx: &mut TestAppContext) {
+    let mut screen = in_chinese(System::Mac, "/work/report.pdf", cx);
+    assert!(shows(&mut screen, "打開 report.pdf"));
+    assert!(shows(&mut screen, "儲存 report.pdf"));
+}
+
+#[gpui_kit::test]
+fn a_program_is_told_the_way_windows_writes_it(cx: &mut TestAppContext) {
+    let mut screen = in_chinese(System::Windows, "/work/setup.exe", cx);
+    assert!(shows(
+        &mut screen,
+        "setup.exe, 程式 · 8 bytes · 只能存檔，不能直接開啟"
     ));
 }

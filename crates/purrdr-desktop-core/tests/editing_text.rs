@@ -307,3 +307,59 @@ fn a_read_only_pairing_can_read_but_not_write() {
     assert!(!editor(&running).is_changed);
     assert_eq!(on_host(&running), "mine\n");
 }
+
+#[test]
+fn removing_the_host_ends_a_save_and_says_so() {
+    let mut running = editing("mine\n");
+    write(&mut running, "more\n");
+    running.computer.host.holds("files.text.write");
+    act(&mut running, EditorAct::Save);
+    assert!(editor(&running).is_saving);
+    let host = running.host_id();
+    running.apply(Action::RemoveHost(host));
+    running.settle();
+    let shown = editor(&running);
+    assert!(!shown.is_saving && shown.is_changed);
+    assert_eq!(shown.not_saved, Some(FilesTrouble::Unsure));
+    act(&mut running, EditorAct::Check);
+    assert!(!editor(&running).is_saving);
+    act(&mut running, EditorAct::Close);
+    act(&mut running, EditorAct::Answer(EditorAnswer::Save));
+    let shown = editor(&running);
+    assert!(!shown.is_saving && shown.not_saved.is_some());
+}
+
+fn save_while_reading(reads_first: bool) -> Running {
+    let mut running = editing("mine\n");
+    running.computer.host.holds("files.text.write");
+    running.computer.host.holds("files.text.read");
+    if reads_first {
+        act(&mut running, EditorAct::Reload);
+    }
+    write(&mut running, "more\n");
+    act(&mut running, EditorAct::Save);
+    if !reads_first {
+        act(&mut running, EditorAct::Reload);
+        act(&mut running, EditorAct::Answer(EditorAnswer::Discard));
+    }
+    running
+}
+
+#[test]
+fn an_earlier_reading_never_decides_what_was_saved() {
+    for reads_first in [false, true] {
+        let mut running = save_while_reading(reads_first);
+        running.computer.host.goes_offline();
+        running.settle();
+        running
+            .managed_files()
+            .has_file(&there("notes.md"), "more\n");
+        running.computer.host.answers_again("files.text.write");
+        running.computer.host.answers_again("files.text.read");
+        running.computer.host.comes_back();
+        running.finish_retries();
+        let shown = editor(&running);
+        assert!(!shown.is_saving && !shown.is_changed, "{reads_first}");
+        assert_eq!(shown.not_saved, None, "{reads_first}");
+    }
+}

@@ -22,6 +22,7 @@ use purrdr_desktop_core::{
 use crate::diagram_card::why_not_drawn;
 use crate::drawings::{DrawLook, Drawings, Drawn, HasDrawings, Sharpness};
 use crate::file_card::save_as;
+use crate::files_parts::on_this_system;
 use crate::keys::{
     CloseViewer, FitPicture, NextPicture, PictureDown, PictureUp, PreviousPicture, ZoomPictureIn,
     ZoomPictureOut,
@@ -420,7 +421,11 @@ impl Render for PictureViewer {
                 round(
                     "save-picture",
                     MoreIcons::Download,
-                    words.get(Text::SaveFileAsEllipsis),
+                    words.get(on_this_system(
+                        Text::SaveFileAsEllipsis,
+                        Text::SaveAsEllipsis,
+                        cx,
+                    )),
                     cx,
                 )
                 .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),

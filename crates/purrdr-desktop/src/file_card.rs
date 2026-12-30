@@ -18,6 +18,7 @@ use purrdr_desktop_core::{
 
 use crate::controls::ButtonLook as _;
 use crate::conversation_view::failure;
+use crate::files_parts::on_this_system;
 use crate::keys::QuickLookFile;
 use crate::menu::{Choice, Menu, has_context_menu, opens_menu};
 use crate::parts::Words;
@@ -39,12 +40,12 @@ pub fn file_card(
     if known.is_none() {
         act(file, FileAct::Look, cx);
     }
-    let kind = file.kind();
+    let kind = kind_of(file, known);
     let is_undrawable = undrawable.is_some() || file.is_undrawable_picture();
     let name = SharedString::from(file.name().to_owned());
-    let about = about(kind, is_undrawable, known, words);
+    let about = about(kind, is_undrawable, known, words, cx);
     let progress = known.and_then(|known| progress(known, words));
-    let trouble = known.and_then(|known| trouble(known, words));
+    let trouble = known.and_then(|known| trouble(known, words, cx));
     let told = match (&progress, &trouble) {
         (Some((_, told)), _) | (_, Some(told)) => told.clone(),
         _ => about,
@@ -141,6 +142,10 @@ pub fn file_card(
     has_context_menu(shown, move |_, cx| menu(&menu_file, &menu_words, cx), cx)
 }
 
+fn kind_of(file: &HostPath, known: Option<&HostFile>) -> FileKind {
+    known.map_or(file.kind(), |known| known.kind(file))
+}
+
 pub fn icon(kind: FileKind) -> Icon {
     match kind {
         FileKind::Picture | FileKind::UndrawablePicture => Icon::new(MoreIcons::Image),
@@ -148,9 +153,12 @@ pub fn icon(kind: FileKind) -> Icon {
         FileKind::Audio => Icon::new(MoreIcons::Music),
         FileKind::WebPage => Icon::new(IconName::Globe),
         FileKind::Program => Icon::new(MoreIcons::SquareTerminal),
-        FileKind::Pdf | FileKind::Text | FileKind::Table | FileKind::Document | FileKind::Other => {
-            Icon::new(IconName::File)
-        }
+        FileKind::Pdf
+        | FileKind::Text
+        | FileKind::Table
+        | FileKind::Document
+        | FileKind::Archive
+        | FileKind::Other => Icon::new(IconName::File),
     }
 }
 
@@ -164,12 +172,19 @@ fn kind_told(kind: FileKind) -> Text {
         FileKind::Text => Text::KindText,
         FileKind::Table => Text::KindTable,
         FileKind::Document => Text::KindDocument,
+        FileKind::Archive => Text::KindArchive,
         FileKind::Program => Text::KindProgram,
         FileKind::Other => Text::KindFile,
     }
 }
 
-fn about(kind: FileKind, is_undrawable: bool, known: Option<&HostFile>, words: &Words) -> String {
+fn about(
+    kind: FileKind,
+    is_undrawable: bool,
+    known: Option<&HostFile>,
+    words: &Words,
+    cx: &App,
+) -> String {
     let size = known.and_then(|known| known.size).map(told_file_size);
     let done = known.and_then(|known| match known.stage {
         FileStage::Saved => Some(Text::FileSaved),
@@ -178,7 +193,9 @@ fn about(kind: FileKind, is_undrawable: bool, known: Option<&HostFile>, words: &
         _ => None,
     });
     let limit = match kind {
-        FileKind::Program => Some(Text::OnlySaved),
+        kind if kind.is_only_saved() => {
+            Some(on_this_system(Text::OnlySaved, Text::OnlySavedOffMac, cx))
+        }
         _ if is_undrawable => Some(Text::NoPreviewHere),
         _ => None,
     };
@@ -201,7 +218,7 @@ fn progress(known: &HostFile, words: &Words) -> Option<(f32, String)> {
     Some((f32::from(whole) / 100., told))
 }
 
-fn trouble(known: &HostFile, words: &Words) -> Option<String> {
+fn trouble(known: &HostFile, words: &Words, cx: &App) -> Option<String> {
     let FileStage::Failed(trouble) = &known.stage else {
         return None;
     };
@@ -211,10 +228,13 @@ fn trouble(known: &HostFile, words: &Words) -> Option<String> {
         FileTrouble::NotAllowed => Text::FileNotAllowed,
         FileTrouble::TooLarge => Text::TooLargeToDownload,
         FileTrouble::Changed => Text::FileJustChanged,
-        FileTrouble::HostTooOld => Text::UpdateToOpenFiles,
+        FileTrouble::HostTooOld => {
+            on_this_system(Text::UpdateToOpenFiles, Text::UpdateToOpenFilesOffMac, cx)
+        }
         FileTrouble::LostConnection => Text::DownloadCutOff,
         FileTrouble::Unreadable => Text::DownloadFailed,
-        FileTrouble::IsProgram => Text::IsAProgram,
+        FileTrouble::IsProgram => on_this_system(Text::IsAProgram, Text::IsAProgramOffMac, cx),
+        FileTrouble::NotRecognized => Text::IsNotRecognized,
         FileTrouble::NotText => Text::NotATextFile,
         FileTrouble::TooLargeToCopy => Text::TooLargeToCopy,
         FileTrouble::NotSaved => Text::NotSavedHere,
@@ -287,31 +307,51 @@ fn buttons(
         }
         _ => {}
     }
-    let is_program = file.kind() == FileKind::Program
-        || matches!(stage, Some(FileStage::Failed(FileTrouble::IsProgram)));
+    let kind = kind_of(file, known);
     let waits = known.is_none_or(HostFile::is_being_looked_up);
-    let open = (!is_program).then(|| {
+    let open = can_be_opened(file, known).then(|| {
         let asks = known.is_some_and(HostFile::asks_before_reading);
-        let name = match (file.kind(), asks) {
-            (FileKind::WebPage, _) => Text::OpenInBrowserEllipsis,
-            (_, true) => Text::OpenEllipsis,
-            _ => Text::Open,
+        let name = match (kind, asks) {
+            (FileKind::WebPage, _) => open_in_browser(cx),
+            (_, true) => on_this_system(Text::OpenEllipsis, Text::OpenEllipsisOffMac, cx),
+            _ => on_this_system(Text::Open, Text::OpenFileOffMac, cx),
         };
-        let open =
-            button("open", name, words.about(Text::OpenFileNamed, file.name())).disabled(waits);
+        let told = on_this_system(Text::OpenFileNamed, Text::OpenFileNamedOffMac, cx);
+        let open = button("open", name, words.about(told, file.name())).disabled(waits);
         does(open, FileAct::Open)
     });
     let to_save = file.clone();
     let save = button(
         "save",
-        Text::SaveEllipsis,
-        words.about(Text::SaveNamed, file.name()),
+        on_this_system(Text::SaveEllipsis, Text::SaveAsEllipsis, cx),
+        words.about(
+            on_this_system(Text::SaveNamed, Text::SaveNamedOffMac, cx),
+            file.name(),
+        ),
     )
     .disabled(waits)
     .on_click(move |_, window, cx| save_as(&to_save, window, cx))
     .into_any_element();
     let shown = open.into_iter().chain([save, more(id, file, words, cx)]);
     shown.collect()
+}
+
+fn can_be_opened(file: &HostPath, known: Option<&HostFile>) -> bool {
+    let is_refused = matches!(
+        known.map(|known| &known.stage),
+        Some(FileStage::Failed(
+            FileTrouble::IsProgram | FileTrouble::NotRecognized
+        ))
+    );
+    !is_refused && !kind_of(file, known).is_only_saved()
+}
+
+fn open_in_browser(cx: &App) -> Text {
+    on_this_system(
+        Text::OpenInBrowserEllipsis,
+        Text::OpenInBrowserEllipsisOffMac,
+        cx,
+    )
 }
 
 fn more(id: &SharedString, file: &HostPath, words: &Words, cx: &App) -> AnyElement {
@@ -342,20 +382,21 @@ fn menu(file: &HostPath, words: &Words, cx: &App) -> Menu {
         Choice::new(words.asking(name, cx))
             .on_choose(move |window, cx| ask_then(&file, act.clone(), window, cx))
     };
-    let is_program = file.kind() == FileKind::Program;
-    let open = match file.kind() {
-        FileKind::WebPage => Text::OpenInBrowserEllipsis,
-        _ => Text::Open,
+    let can_be_opened = can_be_opened(file, known);
+    let open = match kind_of(file, known) {
+        FileKind::WebPage => open_in_browser(cx),
+        _ => on_this_system(Text::Open, Text::OpenFileOffMac, cx),
     };
     let mut menu = Menu::new();
-    if !is_program {
+    if can_be_opened {
         menu = menu.choice(does(open, FileAct::Open).disabled(is_refused));
     }
-    if running(cx) == System::Mac {
+    if can_be_opened && running(cx) == System::Mac {
         menu = menu.choice(does(Text::QuickLook, FileAct::QuickLook).disabled(is_refused));
     }
     let to_save = file.clone();
-    let save = Choice::new(words.asking(Text::SaveFileAsEllipsis, cx))
+    let save = on_this_system(Text::SaveFileAsEllipsis, Text::SaveAsEllipsis, cx);
+    let save = Choice::new(words.asking(save, cx))
         .disabled(is_refused)
         .on_choose(move |window, cx| save_as(&to_save, window, cx));
     let path = file.path().to_owned();
@@ -369,7 +410,7 @@ fn menu(file: &HostPath, words: &Words, cx: &App) -> Menu {
             let size = told_file_size(known.size.unwrap_or_default());
             Some(words.get(Text::TooLargeToCopy).replace("{size}", &size))
         }
-        _ if !may_be_text(file.kind()) => Some(words.get(Text::NotATextFile).to_owned()),
+        _ if !may_be_text(kind_of(file, known)) => Some(words.get(Text::NotATextFile).to_owned()),
         _ => None,
     };
     let copy = does(Text::CopyContent, FileAct::CopyText);
@@ -400,7 +441,8 @@ fn may_be_text(kind: FileKind) -> bool {
         | FileKind::Video
         | FileKind::Audio
         | FileKind::Pdf
-        | FileKind::Document => false,
+        | FileKind::Document
+        | FileKind::Archive => false,
     }
 }
 
@@ -408,7 +450,7 @@ fn act(file: &HostPath, act: FileAct, cx: &mut App) {
     app::apply_later(Action::OnFile(file.clone(), act), cx);
 }
 
-fn ask_then(file: &HostPath, wanted: FileAct, window: &mut Window, cx: &mut App) {
+pub fn ask_then(file: &HostPath, wanted: FileAct, window: &mut Window, cx: &mut App) {
     let state = app::desktop(cx).read(cx).state();
     let words = Words(state.language);
     let known = state.file(file);
@@ -420,17 +462,28 @@ fn ask_then(file: &HostPath, wanted: FileAct, window: &mut Window, cx: &mut App)
         && !matches!(wanted, FileAct::Cancel | FileAct::CopyText);
     let quota = words.get(Text::UsesQuotaOverRelay);
     let name = file.name();
-    let question = match (file.kind(), &wanted) {
+    let question = match (kind_of(file, known), &wanted) {
         (FileKind::WebPage, FileAct::Open) => {
-            let told = words.get(Text::WhatWebPagesDo);
+            let told = words.get(on_this_system(
+                Text::WhatWebPagesDo,
+                Text::WhatWebPagesDoOffMac,
+                cx,
+            ));
             let told = match uses_quota {
                 true => format!("{told}\n\n{quota}"),
                 false => told.to_owned(),
             };
             Question::new(
-                words.about(Text::AskToOpenWebPage, name),
+                words.about(
+                    on_this_system(Text::AskToOpenWebPage, Text::OpenPageInBrowserOffMac, cx),
+                    name,
+                ),
                 told,
-                words.get(Text::OpenInBrowser),
+                words.get(on_this_system(
+                    Text::OpenInBrowser,
+                    Text::OpenInBrowserOffMac,
+                    cx,
+                )),
             )
         }
         (FileKind::WebPage, FileAct::QuickLook) => {

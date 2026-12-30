@@ -20,7 +20,8 @@ use gpui_kit::{
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
     Action, FileChange, FileItem, FileOrder, FileSelect, FileSort, FilesAct, FilesQuestion,
-    FilesTrouble, FilesWindow, HostPart, Text, Token, TransferStatus, told_file_time,
+    FilesTrouble, FilesWindow, HostPart, Text, Token, TransferStatus, told_file_size,
+    told_file_time,
 };
 
 use crate::commands::{
@@ -28,7 +29,7 @@ use crate::commands::{
     QuickLookSelected, RenameFile, SearchFiles, UploadFiles,
 };
 use crate::controls::{ButtonLook as _, capsule, round_button, tool_group};
-use crate::files_parts::{act, icon_of, items, on_this_system, said, size, why};
+use crate::files_parts::{act, icon_of, items, on_this_system, said, why};
 use crate::files_window::{CONTEXT, Dropping, FilesWindowView, NAMING, WINDOW};
 use crate::folder_view;
 use crate::menu::{Choice, Menu, has_context_menu, opens_menu};
@@ -789,7 +790,7 @@ fn counted(shown: &FilesWindow, words: &Words, cx: &App) -> String {
     let told = told.replace("{count}", &count.to_string());
     let sizes: Option<u64> = selected.iter().map(|item| item.size).sum();
     match sizes.filter(|_| running(cx) != System::Mac) {
-        Some(sizes) => format!("{told} · {}", size(sizes)),
+        Some(sizes) => format!("{told} · {}", told_file_size(sizes)),
         None => told,
     }
 }
@@ -1458,7 +1459,7 @@ fn row(
     let date = item.modified_at.map(|at| told_file_time(at, now, words.0));
     let date = date.unwrap_or_else(|| "—".to_owned());
     let held = item.size.filter(|_| !item.is_folder);
-    let held = held.map_or_else(|| "—".to_owned(), size);
+    let held = held.map_or_else(|| "—".to_owned(), told_file_size);
     let label = [item.name.as_str(), &date, &held]
         .into_iter()
         .filter(|part| *part != "—")
@@ -1634,7 +1635,7 @@ fn context_menu(view: &View, shown: &FilesWindow, on_row: bool, words: &Words, c
     let menu = add(
         menu,
         Choice::new(written(Text::QuickLook)).action(QuickLookSelected),
-        is_reached && has_file,
+        is_reached && shown.can_quick_look(),
     );
     let menu = add(
         menu.separator(),

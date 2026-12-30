@@ -16,11 +16,11 @@ use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
     Deleting, Desktop, DestinationFolder, DestinationPicker, FileChange, FileFacts, FilesAct,
     FilesOutcome, FilesQuestion, FilesTrouble, FilesWindow, HostId, Placement, SameName,
-    SameNameQuestion, Text, Token, TooLarge, Typed, told_file_time,
+    SameNameQuestion, Text, Token, TooLarge, Transfer, Typed, told_file_size, told_file_time,
 };
 
 use crate::controls::{ButtonLook as _, CheckBox};
-use crate::files_parts::{act, icon, on_this_system, said, size, why};
+use crate::files_parts::{act, icon, on_this_system, said, why};
 use crate::files_window::choose_where_to_save;
 use crate::folder_view::{self, CONTEXT as FOLDERS};
 use crate::keys::{EnterFolder, FolderDown, FolderUp, LeaveFolder};
@@ -81,7 +81,7 @@ impl FilesQuestions {
         );
         let outcome = shown.outcome.as_ref();
         let outcome = outcome.filter(|outcome| !outcome.not_done.is_empty());
-        let is_unsure = outcome.is_some_and(is_unsure);
+        let is_unsure = outcome.is_some_and(FilesOutcome::is_all_unsure);
         let form = if has_choices {
             Some(Form::SameName)
         } else if question.is_some() {
@@ -126,8 +126,10 @@ impl FilesQuestions {
                         .close_button(false)
                         .overlay_closable(false)
                         .on_ok(move |_, _, cx| {
-                            let for_the_rest = answered.read(cx).for_the_rest;
-                            answer(&ok, SameName::KeepBoth, for_the_rest, cx);
+                            let form = answered.read(cx);
+                            if form.is_reached(cx) {
+                                answer(&ok, SameName::KeepBoth, form.for_the_rest, cx);
+                            }
                             false
                         })
                         .on_cancel(move |_, _, cx| {
@@ -212,11 +214,6 @@ fn answer(host: &HostId, choice: SameName, for_the_rest: bool, cx: &mut App) {
     );
 }
 
-fn is_unsure(outcome: &FilesOutcome) -> bool {
-    let mut not_done = outcome.not_done.iter();
-    not_done.all(|item| item.trouble == FilesTrouble::Unsure)
-}
-
 fn tell_unsure(host: &HostId, words: &Words, window: &mut Window, cx: &mut App) {
     let host = host.clone();
     Question::new(
@@ -250,7 +247,11 @@ fn ask(
             let yes = on_this_system(Text::OpenInBrowser, Text::OpenInBrowserOffMac, cx);
             Question::new(
                 words.about(title, &name),
-                words.get(Text::OpenPageInBrowserTold),
+                words.get(on_this_system(
+                    Text::OpenPageInBrowserTold,
+                    Text::OpenPageInBrowserToldOffMac,
+                    cx,
+                )),
                 words.get(yes),
             )
             .or(words.get(Text::Cancel))
@@ -265,11 +266,23 @@ fn ask(
             .or(words.get(Text::Cancel))
             .ask_either(window, cx, answered);
         }
-        FilesQuestion::CannotOpen { path, name } => {
+        FilesQuestion::CannotOpen {
+            path,
+            name,
+            is_program,
+        } => {
             let host = shown.host.clone();
+            let told = match is_program {
+                true => on_this_system(
+                    Text::CannotOpenProgramTold,
+                    Text::CannotOpenProgramToldOffMac,
+                    cx,
+                ),
+                false => Text::CannotOpenUnknownTold,
+            };
             Question::new(
                 words.about(Text::CannotOpenProgram, &name),
-                words.get(Text::CannotOpenProgramTold),
+                words.get(told),
                 words.asking(Text::DownloadEllipsis, cx),
             )
             .or(words.get(Text::Cancel))
@@ -292,7 +305,7 @@ fn ask(
             let told = words.get(Text::SendOverRelayTold);
             Question::new(
                 title,
-                told.replace("{size}", &size(bytes)),
+                told.replace("{size}", &told_file_size(bytes)),
                 words.get(Text::SendThroughRelay),
             )
             .or(words.get(Text::Cancel))
@@ -304,9 +317,15 @@ fn ask(
         }
         FilesQuestion::Delete(deleting) => ask_to_delete(&deleting, shown, words, window, cx),
         FilesQuestion::LeaveTransfers(count) => {
+            let mut transfers = shown.transfers.iter();
+            let leaves_a_part = |kept: &Transfer| kept.is_active() && kept.may_leave_a_part();
+            let part = transfers.any(leaves_a_part);
+            let part = part.then_some(Text::CancellingLeavesAPart);
+            let told = [Some(Text::FilesStillTransferringTold), part];
+            let told = told.into_iter().flatten();
             Question::new(
                 words.counted(Text::FilesStillTransferring, count),
-                words.get(Text::FilesStillTransferringTold),
+                words.sentences(told.map(|told| words.get(told).to_owned())),
                 words.get(Text::ContinueInBackground),
             )
             .or(words.get(Text::CancelTransfers))
@@ -343,8 +362,8 @@ fn too_large(large: &TooLarge, words: &Words) -> (String, String) {
         (count, _) => words.counted(Text::ManyTooLarge, count),
     };
     let told = told
-        .replace("{size}", &size(large.size))
-        .replace("{limit}", &size(large.limit));
+        .replace("{size}", &told_file_size(large.size))
+        .replace("{limit}", &told_file_size(large.limit));
     let told = match large.count {
         1 => told,
         _ => format!("{}\n{told}", large.name),
@@ -409,7 +428,7 @@ struct SameNameForm {
     host: HostId,
     for_the_rest: bool,
     keep: FocusHandle,
-    asked: Option<(String, usize)>,
+    asked: Option<(String, usize, bool)>,
 }
 
 impl SameNameForm {
@@ -447,9 +466,14 @@ impl SameNameForm {
         }
     }
 
-    fn item(&self, cx: &App) -> Option<(String, usize)> {
+    fn item(&self, cx: &App) -> Option<(String, usize, bool)> {
         let question = self.question(cx)?;
-        Some((question.name, question.others))
+        Some((question.name, question.others, self.is_reached(cx)))
+    }
+
+    fn is_reached(&self, cx: &App) -> bool {
+        let shown = self.desktop.read(cx).state().files_window(&self.host);
+        shown.is_some_and(|shown| shown.is_reached)
     }
 }
 
@@ -462,7 +486,7 @@ fn facts(
     cx: &App,
 ) -> impl IntoElement + use<> {
     let now = ZonedDateTime::now();
-    let held = facts.size.map(size);
+    let held = facts.size.map(told_file_size);
     let at = facts.modified_at;
     let at = at.map(|at| told_file_time(at, &now, words.0));
     let told: Vec<_> = [held, at].into_iter().flatten().collect();
@@ -549,8 +573,15 @@ impl Render for SameNameForm {
                 });
             })
         });
+        let is_offline = !self.is_reached(cx);
+        let offline = state.files_window(&self.host).filter(|_| is_offline);
+        let offline = offline.map(|shown| {
+            let told = words.get(Text::FolderOffline);
+            told.replace("{host}", &shown.host_name)
+        });
         let answers = |button: Button, choice| {
             let host = self.host.clone();
+            let button = button.disabled(is_offline);
             button.on_click(cx.listener(move |form, _, _, cx| {
                 answer(&host, choice, for_the_rest, cx);
                 form.for_the_rest = false;
@@ -563,7 +594,7 @@ impl Render for SameNameForm {
                 .text_color(cx.theme().danger);
             answers(button, SameName::Replace)
         });
-        let other = if question.can_skip {
+        let other = if question.can_skip && !is_offline {
             let button = Button::new("skip-file")
                 .plain(cx)
                 .label(words.get(Text::Skip));
@@ -591,6 +622,7 @@ impl Render for SameNameForm {
             .children(cards)
             .child(note(&words.about(Text::KeepsBothAs, &question.kept_as), cx))
             .children(rest)
+            .children(offline.map(|told| note(&told, cx)))
             .child(
                 h_flex()
                     .w_full()
@@ -925,6 +957,7 @@ impl Render for OutcomeForm {
             let told = words.get(Text::FolderOffline);
             told.replace("{host}", &shown.host_name)
         });
+        let unsure = outcome.has_unsure().then_some(Text::NotSureItFinishedTold);
         let done = words.get(done(outcome.change, cx));
         let title = match &outcome.not_done[..] {
             [only] => words.about(Text::OneItemWasNot, &only.name),
@@ -971,7 +1004,7 @@ impl Render for OutcomeForm {
             Button::new("try-files-again")
                 .main(cx)
                 .track_focus(&self.main)
-                .label(words.counted(Text::TryTheseAgain, outcome.not_done.len()))
+                .label(words.counted(Text::TryTheseAgain, outcome.to_try_again()))
                 .disabled(is_offline)
                 .on_click(move |_, _, cx| act(&to_try, FilesAct::TryRestAgain, cx))
         });
@@ -998,6 +1031,7 @@ impl Render for OutcomeForm {
             .child(heading(&title, layout::BODY_TEXT))
             .child(said(told, Role::Label))
             .child(list)
+            .children(unsure.map(|told| note(words.get(told), cx)))
             .children(offline.map(|told| note(&told, cx)))
             .child(buttons)
     }

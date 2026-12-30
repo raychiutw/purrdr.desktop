@@ -438,6 +438,7 @@ pub struct State {
     files_allowed: Vec<HostId>,
     pub allowed_folders: AllowedFolders,
     pub transfers_under_way: usize,
+    pub folder_uploads_under_way: usize,
     pub editors: Vec<TextEditor>,
     pub shell_windows: Vec<ShellWindow>,
     pub shell_question: Option<ShellQuestion>,
@@ -1452,6 +1453,7 @@ impl Desktop {
             files_allowed: Vec::new(),
             allowed_folders: AllowedFolders::default(),
             transfers_under_way: 0,
+            folder_uploads_under_way: 0,
             editors: Vec::new(),
             shell_windows: Vec::new(),
             shell_question: None,
@@ -2998,6 +3000,7 @@ impl Desktop {
             .take_if(|shown| shown.host == host.id);
         self.files_windows.forget(&host.id);
         self.editors.forget(&host.id);
+        self.editors.host_is_gone(&host.id);
         self.show_chats();
         self.adding.forget(&host.id);
         if self.state.host_page.as_ref() == Some(&host.id) {
@@ -5080,6 +5083,7 @@ impl Desktop {
         self.state.files_allowed = allowed.map(|host| host.id.clone()).collect();
         self.state.allowed_folders = self.files_windows.allowed_on_page();
         self.state.transfers_under_way = self.files_windows.transfers_under_way();
+        self.state.folder_uploads_under_way = self.files_windows.folder_uploads_under_way();
         let language = self.state.language;
         self.state.files_windows = self.files_windows.shown(&self.hosts, language);
         self.state.editors = self.editors.shown(&self.hosts);

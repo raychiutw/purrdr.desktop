@@ -17,7 +17,7 @@ use crate::parts::{Words, window_options};
 use crate::shell_window::ShellWindowView;
 use crate::terminal_view::TerminalView;
 use crate::text_editor_view::TextEditorView;
-use crate::{app, layout, placement, system_panels};
+use crate::{app, layout, placement, system_message, system_panels};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum WorkWindow {
@@ -221,9 +221,13 @@ fn open(which: WorkWindow, times_asked: u64, comes_forward: bool, cx: &mut App) 
     });
     cx.spawn(async move |cx| {
         let opened = opened.await;
+        if let Err(error) = &opened {
+            eprintln!("Purrdr 開不了視窗:{error}");
+            let language = cx.update(|cx| app::desktop(cx).read(cx).state().language);
+            system_message::show(Text::CannotOpenWindow, language);
+        }
         cx.update(|cx| {
-            if let Err(error) = opened {
-                eprintln!("Purrdr 開不了視窗:{error}");
+            if opened.is_err() {
                 cx.global_mut::<WorkWindows>().opened.remove(&which);
                 app::apply(which.close(), cx);
             } else {

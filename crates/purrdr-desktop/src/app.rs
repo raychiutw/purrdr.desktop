@@ -39,8 +39,8 @@ use crate::terminal_view::TerminalView;
 use crate::tray::{self, Tray, TrayChoice, TrayEvent, TrayEvents, TrayLook, TrayPresence};
 use crate::work_windows::{self, WorkWindow};
 use crate::{
-    agents_view, closing, diagnostic_view, dock, layout, placement, setup_code, system_files,
-    system_message, theme, web_pages,
+    agents_view, closing, diagnostic_view, dock, file_card, layout, placement, setup_code,
+    system_files, system_message, theme, web_pages,
 };
 
 const LETTING_GO: Duration = Duration::from_millis(150);
@@ -219,6 +219,14 @@ fn take_files(desktop: &Entity<Desktop>, cx: &mut App) {
         match file {
             ReadyFile::Open(file) => system_files::open(&file, cx),
             ReadyFile::QuickLook(file) => system_files::quick_look(&file, cx),
+            ReadyFile::HoldsPage(file, wanted) => cx.defer(move |cx| {
+                if let Some(window) = window_to_ask_in(cx) {
+                    let ask = |_, window: &mut Window, cx: &mut App| {
+                        file_card::ask_then(&file, wanted, window, cx);
+                    };
+                    window.update(cx, ask).ok();
+                }
+            }),
             ReadyFile::Copy(_) => {}
         }
     }
@@ -403,6 +411,7 @@ pub fn quit(cx: &mut App) {
 struct LostByQuitting {
     unsaved: usize,
     transfers: usize,
+    may_leave_a_part: bool,
     unsent: usize,
 }
 
@@ -411,6 +420,7 @@ impl LostByQuitting {
         Self {
             unsaved: state.unsaved_editors(),
             transfers: state.transfers_under_way,
+            may_leave_a_part: state.folder_uploads_under_way > 0,
             unsent: match state.unsent.are_lost_by_quitting() {
                 true => state.unsent.count,
                 false => 0,
@@ -462,9 +472,13 @@ impl LostByQuitting {
 
     fn ask_about_transfers(self, window: &mut Window, cx: &mut App) {
         let words = words(cx);
+        let told = match self.may_leave_a_part {
+            true => Text::QuittingLeavesAPart,
+            false => Text::QuittingStopsTransfersTold,
+        };
         let question = Question::new(
             words.get(Text::QuittingStopsTransfers),
-            words.counted(Text::QuittingStopsTransfersTold, self.transfers),
+            words.counted(told, self.transfers),
             words.get(Text::QuitAndStop),
         );
         let rest = Self {

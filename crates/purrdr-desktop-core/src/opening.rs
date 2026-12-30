@@ -5,66 +5,20 @@ use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
-use crate::file_kind::{extension, runs};
+use crate::file_kind::{Holds, START, extension};
 use crate::{FileKind, HostId};
 
 const MOST_BYTES: u64 = 500 << 20;
 
-const ALSO_TEXTS: [&str; 49] = [
-    "astro",
-    "bash",
-    "cfg",
-    "cjs",
-    "clj",
-    "cmake",
-    "csh",
-    "cts",
-    "env",
-    "ex",
-    "exs",
-    "fish",
-    "fs",
-    "gql",
-    "gradle",
-    "graphql",
-    "hs",
-    "jl",
-    "js",
-    "json5",
-    "jsonc",
-    "ksh",
-    "kts",
-    "less",
-    "lock",
-    "mjs",
-    "mts",
-    "nix",
-    "php",
-    "pl",
-    "plist",
-    "prisma",
-    "properties",
-    "proto",
-    "ps1",
-    "psm1",
-    "py",
-    "r",
-    "rb",
-    "rst",
-    "sass",
-    "sh",
-    "svelte",
-    "tex",
-    "tf",
-    "vbs",
-    "vue",
-    "wsf",
-    "zsh",
+const ALSO_EDITED: [&str; 22] = [
+    "bash", "cjs", "csh", "fish", "hs", "jl", "js", "ksh", "mjs", "php", "pl", "ps1", "psm1", "py",
+    "r", "rb", "sh", "vbs", "wsf", "xsl", "xslt", "zsh",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum OpensAs {
     Program,
+    Unknown,
     Page,
     Text,
     Other,
@@ -84,17 +38,31 @@ pub struct FileToOpen {
     pub how: OpenHow,
 }
 
-impl OpensAs {
-    pub fn of(name: &str) -> Self {
-        let extension = extension(name);
-        if extension.is_empty() || ALSO_TEXTS.contains(&extension.as_str()) {
-            return Self::Text;
-        }
-        match FileKind::of(name) {
+impl From<FileKind> for OpensAs {
+    fn from(kind: FileKind) -> Self {
+        match kind {
             FileKind::Program => Self::Program,
+            FileKind::Other => Self::Unknown,
             FileKind::WebPage => Self::Page,
-            FileKind::Text | FileKind::Table => Self::Text,
             _ => Self::Other,
+        }
+    }
+}
+
+impl OpensAs {
+    pub fn in_files(name: &str) -> Self {
+        let extension = extension(name);
+        let kind = FileKind::of(name);
+        let is_text = extension.is_empty()
+            || ALSO_EDITED.contains(&extension.as_str())
+            || matches!(kind, FileKind::Text | FileKind::Table);
+        if is_text { Self::Text } else { kind.into() }
+    }
+
+    pub fn looked_at_in_files(name: &str) -> Self {
+        match (Self::in_files(name), FileKind::of(name).is_only_saved()) {
+            (Self::Text, false) => Self::Other,
+            (opens, _) => opens,
         }
     }
 }
@@ -166,11 +134,14 @@ fn create_private(folder: &Path) -> io::Result<()> {
     fs::create_dir(folder)
 }
 
-pub(crate) fn may_be_program(place: &Path) -> bool {
+pub(crate) fn holds(place: &Path) -> Holds {
     let mut start = Vec::new();
     let opened = fs::File::open(place);
-    let read = opened.and_then(|file| file.take(4).read_to_end(&mut start));
-    read.is_err() || runs(&start)
+    let read = opened.and_then(|file| file.take(START as u64).read_to_end(&mut start));
+    match read {
+        Ok(_) => Holds::of(&start),
+        Err(_) => Holds::Program,
+    }
 }
 
 #[cfg(test)]
@@ -180,7 +151,8 @@ mod tests {
     #[test]
     fn a_file_that_cannot_be_read_may_be_a_program() {
         let folder = tempfile::tempdir().expect("暫存資料夾");
-        assert!(may_be_program(&folder.path().join("missing.png")));
+        let missing = folder.path().join("missing.png");
+        assert_eq!(holds(&missing), Holds::Program);
     }
 
     #[test]
@@ -217,10 +189,12 @@ mod tests {
             ("profile.mobileconfig", OpensAs::Program),
             ("saved.webarchive", OpensAs::Page),
             ("photo.png", OpensAs::Other),
+            ("logs.zip", OpensAs::Other),
+            ("help.chm", OpensAs::Unknown),
         ] {
-            assert_eq!(OpensAs::of(name), kind, "{name}");
+            assert_eq!(OpensAs::in_files(name), kind, "{name}");
         }
         let long = format!("{}.mobileconfig", "a".repeat(200));
-        assert_eq!(OpensAs::of(&long), OpensAs::Program);
+        assert_eq!(OpensAs::in_files(&long), OpensAs::Program);
     }
 }

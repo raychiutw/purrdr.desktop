@@ -281,3 +281,216 @@ fn an_older_host_that_takes_no_uploads_says_so() {
     assert!(!running.window().takes_uploads);
     assert!(!running.window().can_upload());
 }
+
+fn replace(running: &mut Running, for_the_rest: bool) {
+    running.on_files(FilesAct::AnswerSameName {
+        choice: SameName::Replace,
+        for_the_rest,
+    });
+}
+
+fn contents(running: &Running, name: &str) -> Option<String> {
+    running.managed_files().contents(&there(name))
+}
+
+#[test]
+fn an_upload_that_was_to_replace_a_file_is_not_sent_after_reconnecting() {
+    let names = ["a", "b", "c"];
+    let mut running = Running::with_files(&names);
+    let from = names.map(|name| running.on_this_computer(name, "new"));
+    running.upload(from.to_vec());
+    running.computer.host.goes_offline();
+    running.settle();
+    replace(&mut running, true);
+    assert_eq!(running.same_name().others, 2);
+    running.computer.host.comes_back();
+    running.finish_retries();
+
+    running.computer.host.holds("folder.upload.start");
+    replace(&mut running, true);
+    running.computer.host.goes_offline();
+    running.settle();
+    let waited = &running.window().transfers[2];
+    assert_eq!(waited.name, "c");
+    assert!(waited.has_failed());
+    running.computer.host.answers_again("folder.upload.start");
+    running.computer.host.comes_back();
+    running.finish_retries();
+    assert_eq!(
+        names.map(|name| contents(&running, name)),
+        names.map(|name| Some(name.into()))
+    );
+}
+
+#[test]
+fn a_second_file_with_the_same_name_never_replaces_the_first() {
+    let mut running = Running::with_files(&["a.txt"]);
+    let first = running.on_this_computer("a.txt", "first");
+    let elsewhere = first.with_file_name("elsewhere");
+    std::fs::create_dir_all(&elsewhere).expect("資料夾");
+    let second = elsewhere.join("a.txt");
+    std::fs::write(&second, "second").expect("檔案");
+    running.upload(vec![first, second]);
+    replace(&mut running, false);
+    assert!(running.window().question.is_none());
+    let mut kept = ["a.txt", "a (1).txt"].map(|name| contents(&running, name));
+    kept.sort();
+    assert_eq!(kept, [Some("first".into()), Some("second".into())]);
+}
+
+#[test]
+fn an_upload_nobody_knows_the_end_of_is_not_sent_again() {
+    let mut running = Running::with_files(&["README.md"]);
+    let report = running.on_this_computer("report.csv", "1,2");
+    running.computer.host.holds("folder.upload.chunk");
+    running.upload(vec![report]);
+    running.computer.host.goes_offline();
+    running.settle();
+    running.computer.host.answers_again("folder.upload.chunk");
+    running.computer.host.comes_back();
+    running.finish_retries();
+    assert!(only(&running).status == TransferStatus::Failed(FilesTrouble::Unsure));
+    assert!(!only(&running).can_try_again());
+    let asked = running.computer.asked()["folder.upload.start"];
+    let id = only(&running).id;
+    running.on_files(FilesAct::TryTransferAgain(id));
+    assert!(only(&running).has_failed());
+    assert_eq!(running.computer.asked()["folder.upload.start"], asked);
+}
+
+#[test]
+fn a_folder_cut_off_halfway_may_leave_a_part_behind() {
+    let mut running = Running::with_files(&["README.md"]);
+    let folder = running.computer.folder().join("Photos");
+    std::fs::create_dir_all(&folder).expect("資料夾");
+    std::fs::write(folder.join("1.txt"), "one").expect("檔案");
+    running.computer.host.holds("folder.upload.start");
+    running.upload(vec![folder]);
+    assert!(only(&running).may_leave_a_part());
+    assert_eq!(running.state().folder_uploads_under_way, 1);
+    let id = only(&running).id;
+    running.on_files(FilesAct::CancelTransfer(id));
+    assert!(only(&running).status == TransferStatus::Failed(FilesTrouble::Interrupted));
+    assert!(only(&running).may_leave_a_part());
+    assert_eq!(running.state().folder_uploads_under_way, 0);
+    running.on_files(FilesAct::DismissTransfer(id));
+
+    let report = running.on_this_computer("report.csv", "1");
+    running.upload(vec![report]);
+    assert!(!only(&running).may_leave_a_part());
+}
+
+#[test]
+fn a_question_about_the_relay_brings_the_window_back() {
+    let mut running = over_a_relay(&["movie.mov"]);
+    let host = running.host_id();
+    running
+        .managed_files()
+        .has_large_file(&there("movie.mov"), 12 * MIB);
+    running.on_files(FilesAct::Reload);
+    running.computer.host.holds("files.download");
+    download(&mut running, &["movie.mov"]);
+    running.apply(Action::CloseFiles(host.clone()));
+    running.on_files(FilesAct::Answer(true));
+    assert!(running.state().files_window(&host).is_none());
+
+    running.computer.host.answers_again("files.download");
+    running.settle();
+    assert!(matches!(
+        running.window().question,
+        Some(FilesQuestion::UseRelay { count: 1, .. })
+    ));
+    assert!(running.window().times_asked > 0);
+}
+
+#[test]
+fn what_was_kept_next_to_another_tells_its_new_name() {
+    let mut running = Running::with_files(&["report.csv"]);
+    let report = running.on_this_computer("report.csv", "new");
+    running.upload(vec![report]);
+    running.on_files(FilesAct::AnswerSameName {
+        choice: SameName::KeepBoth,
+        for_the_rest: false,
+    });
+    let kept_as = |running: &Running| match &only(running).status {
+        TransferStatus::Done { kept_as, .. } => kept_as.clone(),
+        _ => panic!("應該傳完"),
+    };
+    assert_eq!(kept_as(&running).as_deref(), Some("report (1).csv"));
+    running.on_files(FilesAct::ClearTransfers);
+    download(&mut running, &["report.csv"]);
+    assert_eq!(kept_as(&running), None);
+    running.on_files(FilesAct::ClearTransfers);
+    download(&mut running, &["report.csv"]);
+    let name = kept_as(&running).expect("新的名稱");
+    assert_eq!(downloaded(&running, &name).as_deref(), Some("report.csv"));
+    assert_ne!(name, "report.csv");
+}
+
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn what_is_downloaded_is_marked_as_coming_from_elsewhere() {
+    let mut running = Running::with_files(&["a.txt", "Exports/b.txt"]);
+    download(&mut running, &["a.txt", "Exports"]);
+    let folder = running.computer.folder().join("Downloads");
+    for name in ["a.txt", "Exports/b.txt"] {
+        assert!(
+            support::files::comes_from_elsewhere(&folder.join(name)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn an_answered_upload_waiting_for_the_relay_is_given_up_when_the_line_is_lost() {
+    let mut running = over_a_relay(&["movie.mov"]);
+    let movie = running.on_this_computer("movie.mov", "x".repeat(12 << 20));
+    running.upload(vec![movie]);
+    replace(&mut running, false);
+    assert!(only(&running).status == TransferStatus::AsksAboutRelay);
+    running.computer.host.goes_offline();
+    running.settle();
+    assert!(only(&running).status == TransferStatus::Failed(FilesTrouble::Offline));
+    assert!(!only(&running).can_try_again());
+    running.computer.host.comes_back();
+    running.finish_retries();
+    assert!(running.window().question.is_none());
+    assert_eq!(contents(&running, "movie.mov").as_deref(), Some(""));
+}
+
+#[test]
+fn a_question_about_the_relay_keeps_the_window_open() {
+    let mut running = over_a_relay(&["movie.mov"]);
+    let host = running.host_id();
+    running
+        .managed_files()
+        .has_large_file(&there("movie.mov"), 12 * MIB);
+    running.on_files(FilesAct::Reload);
+    running.computer.host.holds("files.download");
+    download(&mut running, &["movie.mov"]);
+    running.apply(Action::CloseFiles(host));
+    running.computer.host.answers_again("files.download");
+    running.settle();
+    running.on_files(FilesAct::Answer(true));
+    assert!(matches!(
+        running.window().question,
+        Some(FilesQuestion::UseRelay { count: 1, .. })
+    ));
+}
+
+#[test]
+fn a_folder_cut_off_before_any_progress_may_leave_a_part_behind() {
+    let mut running = Running::with_files(&["README.md"]);
+    let folder = running.computer.folder().join("Photos");
+    std::fs::create_dir_all(&folder).expect("資料夾");
+    for name in ["1.txt", "2.txt"] {
+        std::fs::write(folder.join(name), "").expect("檔案");
+    }
+    running.computer.host.holds("folder.upload.start");
+    running.upload(vec![folder]);
+    running.computer.host.goes_offline();
+    running.wait(200);
+    assert!(only(&running).has_failed());
+    assert_eq!(only(&running).done, 0);
+    assert!(only(&running).may_leave_a_part());
+}

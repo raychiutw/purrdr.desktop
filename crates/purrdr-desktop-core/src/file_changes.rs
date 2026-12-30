@@ -47,6 +47,12 @@ pub struct NotDone {
     pub trouble: FilesTrouble,
 }
 
+impl NotDone {
+    fn is_unsure(&self) -> bool {
+        self.trouble == FilesTrouble::Unsure
+    }
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct FilesOutcome {
     pub change: FileChange,
@@ -86,6 +92,19 @@ impl FilesOutcome {
             _ => {}
         }
         self.done += 1;
+    }
+
+    pub fn to_try_again(&self) -> usize {
+        let not_done = self.not_done.iter();
+        not_done.filter(|item| !item.is_unsure()).count()
+    }
+
+    pub fn has_unsure(&self) -> bool {
+        self.not_done.iter().any(NotDone::is_unsure)
+    }
+
+    pub fn is_all_unsure(&self) -> bool {
+        self.not_done.iter().all(NotDone::is_unsure)
     }
 
     pub(crate) fn is_worth_telling(&self) -> bool {
@@ -291,7 +310,7 @@ impl ToChange {
     pub fn what_is_left(self, outcome: &FilesOutcome) -> Option<Self> {
         let is_left = |name: &str| {
             let mut left = outcome.not_done.iter();
-            left.any(|item| item.name == name && item.trouble != FilesTrouble::Unsure)
+            left.any(|item| item.name == name && !item.is_unsure())
         };
         match self {
             Self::Place {

@@ -9,10 +9,11 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, FontWeight, Role, div};
 use purrdr_desktop_core::{
     FilesAct, FilesTrouble, FilesWindow, HostId, Text, Token, Transfer, TransferStatus,
+    told_file_size,
 };
 
 use crate::controls::ButtonLook as _;
-use crate::files_parts::{act, said, show_in_folder, size, why};
+use crate::files_parts::{act, said, show_in_folder, why};
 use crate::parts::{Words, labelled};
 use crate::{layout, theme};
 
@@ -94,7 +95,7 @@ fn progress(kept: &Transfer, words: &Words) -> String {
     if kept.status != TransferStatus::UnderWay {
         return words.get(Text::TransferWaiting).to_owned();
     }
-    let (done, total) = (size(kept.done), size(kept.total));
+    let (done, total) = (told_file_size(kept.done), told_file_size(kept.total));
     let unit = total.rsplit(' ').next().unwrap_or_default();
     let done = done.strip_suffix(unit).map_or(done.as_str(), str::trim_end);
     let shown = words.get(Text::TransferProgress);
@@ -175,26 +176,29 @@ fn under_way(host: &HostId, active: &[&Transfer], words: &Words, cx: &App) -> Di
 fn not_finished(host: &HostId, failed: &[&Transfer], words: &Words, cx: &App) -> Div {
     let title = words.counted(Text::TransfersNotFinished, failed.len());
     let ids: Vec<_> = failed.iter().map(|kept| kept.id).collect();
-    let (clear, again) = (ids.clone(), ids);
+    let again = failed.iter().filter(|kept| kept.can_try_again());
+    let again: Vec<_> = again.map(|kept| kept.id).collect();
     let (of_host, to_try) = (host.clone(), host.clone());
     let clear = Button::new("clear-failed-transfers")
         .plain(cx)
         .small()
         .label(words.get(Text::ClearTransfers))
         .on_click(move |_, _, cx| {
-            for id in &clear {
+            for id in &ids {
                 act(&of_host, FilesAct::DismissTransfer(*id), cx);
             }
         });
-    let again = Button::new("try-transfers-again")
-        .plain(cx)
-        .small()
-        .label(words.counted(Text::TryTheseAgain, again.len()))
-        .on_click(move |_, _, cx| {
-            for id in &again {
-                act(&to_try, FilesAct::TryTransferAgain(*id), cx);
-            }
-        });
+    let again = (!again.is_empty()).then(|| {
+        Button::new("try-transfers-again")
+            .plain(cx)
+            .small()
+            .label(words.counted(Text::TryTheseAgain, again.len()))
+            .on_click(move |_, _, cx| {
+                for id in &again {
+                    act(&to_try, FilesAct::TryTransferAgain(*id), cx);
+                }
+            })
+    });
     let mark = || {
         Icon::new(IconName::TriangleAlert)
             .small()
@@ -228,20 +232,30 @@ fn not_finished(host: &HostId, failed: &[&Transfer], words: &Words, cx: &App) ->
     let was_cut_off = failed.iter().any(|kept| {
         let stopped = [FilesTrouble::Offline, FilesTrouble::Interrupted];
         kept.is_upload
+            && !kept.is_folder
             && matches!(kept.status, TransferStatus::Failed(why) if stopped.contains(&why))
+    });
+    let left = if failed.iter().any(|kept| kept.may_leave_a_part()) {
+        Some(Text::UploadMayLeaveAPart)
+    } else {
+        was_cut_off.then_some(Text::UploadLeftNothing)
+    };
+    let is_unsure = failed.iter().any(|kept| kept.is_unsure());
+    let notes = [left, is_unsure.then_some(Text::NotSentTwice)];
+    let notes = notes.into_iter().flatten().map(|told| {
+        div()
+            .text_color(cx.theme().muted_foreground)
+            .child(said(words.get(told), Role::Label))
     });
     v_flex()
         .w_full()
         .gap(layout::WIDE_GAP)
-        .child(head(title, vec![clear, again]))
+        .child(head(
+            title,
+            [Some(clear), again].into_iter().flatten().collect(),
+        ))
         .children(rows)
-        .when(was_cut_off, |section| {
-            section.child(
-                div()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(said(words.get(Text::UploadLeftNothing), Role::Label)),
-            )
-        })
+        .children(notes)
 }
 
 fn last_place(done: &[&Transfer]) -> Option<PathBuf> {
@@ -271,7 +285,16 @@ fn finished(host: &HostId, done: &[&Transfer], words: &Words, cx: &App) -> Div {
             .on_click(move |_, _, cx| cx.reveal_path(&place))
     });
     let rows = done.iter().enumerate().map(|(place, kept)| {
-        let name = shown_name(kept, words);
+        let kept_as = match &kept.status {
+            TransferStatus::Done { kept_as, .. } => kept_as.as_deref(),
+            _ => None,
+        };
+        let is_renamed = kept_as.is_some();
+        let name = match kept_as {
+            Some(name) if kept.is_folder => words.about(Text::FolderSavedAs, name),
+            Some(name) => words.about(Text::FileSavedAs, name),
+            None => shown_name(kept, words),
+        };
         let how = words.get(if kept.is_upload {
             Text::WasUploaded
         } else {
@@ -291,7 +314,7 @@ fn finished(host: &HostId, done: &[&Transfer], words: &Words, cx: &App) -> Div {
         let missing =
             missing.map(|item| format!("{} · {}", item.name, words.get(why(item.trouble))));
         let left_out: Vec<_> = left_out.into_iter().chain(missing).collect();
-        let told = size(kept.total);
+        let told = told_file_size(kept.total);
         let label: Vec<_> = [name.clone(), how.to_owned()]
             .into_iter()
             .chain(left_out.clone())
@@ -314,7 +337,7 @@ fn finished(host: &HostId, done: &[&Transfer], words: &Words, cx: &App) -> Div {
             v_flex()
                 .flex_1()
                 .min_w_0()
-                .child(div().truncate().child(name))
+                .child(div().when(!is_renamed, |line| line.truncate()).child(name))
                 .children(left_out.into_iter().map(|told| {
                     div()
                         .text_size(layout::SMALL_TEXT)

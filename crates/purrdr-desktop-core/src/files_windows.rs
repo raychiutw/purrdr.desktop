@@ -12,12 +12,13 @@ use serde::{Deserialize, Serialize};
 use crate::browsing::Browsing;
 use crate::destination::Picking;
 use crate::file_changes::{Changed, Counted, ToChange, count, measure};
+use crate::file_kind::Holds;
 use crate::file_paths::{
     folder_of, from_home, inside, is_file_name, is_within, name_of, trail_from, whole,
 };
 use crate::folder_reading::{FolderPage, ToReadFolder};
 use crate::host_book::Hosts;
-use crate::opening::{TemporaryFiles, may_be_program};
+use crate::opening::{TemporaryFiles, holds};
 use crate::runner::{Errand, Work};
 use crate::same_names::{Placing, ToPlace};
 use crate::transfers::{Fetched, Task, ToStart, TransferNews, Transfers};
@@ -87,6 +88,7 @@ pub enum FilesQuestion {
     CannotOpen {
         path: String,
         name: String,
+        is_program: bool,
     },
     UseRelay {
         count: usize,
@@ -213,6 +215,15 @@ impl FilesWindow {
         self.is_reached && !self.selected.is_empty()
     }
 
+    pub fn can_quick_look(&self) -> bool {
+        let mut selected = self.selected_items().into_iter();
+        let file = selected.find(|item| !item.is_folder);
+        file.is_some_and(|item| {
+            let opens = OpensAs::looked_at_in_files(&item.name);
+            !matches!(opens, OpensAs::Program | OpensAs::Unknown)
+        })
+    }
+
     pub fn active_transfers(&self) -> usize {
         self.transfers
             .iter()
@@ -292,7 +303,7 @@ struct ToDelete {
 enum Asking {
     OpenPage(String),
     LookAtPage(String),
-    CannotOpen(String),
+    CannotOpen { path: String, is_program: bool },
     LeaveTransfers,
     TooLarge(TooLarge),
 }
@@ -304,6 +315,7 @@ struct Open {
     to_show: Option<String>,
     outside: Option<String>,
     asking: Option<Asking>,
+    agreed_pages: BTreeSet<String>,
     naming: Option<Naming>,
     picking: Option<Picking>,
     placing: Option<Placing>,
@@ -312,6 +324,7 @@ struct Open {
     deleting: Option<ToDelete>,
     changing: Option<(u64, ToChange)>,
     to_change: Option<ToChange>,
+    makes_folder_for_picking: bool,
     left: Option<ToChange>,
     outcome: Option<FilesOutcome>,
 }
@@ -661,6 +674,7 @@ impl FilesWindows {
                     && let Some(folder) = browsing.folder.clone()
                 {
                     let name = Text::UntitledFolder.in_language(language).to_owned();
+                    open.makes_folder_for_picking = false;
                     open.to_change = Some(ToChange::CreateFolder { folder, name });
                 }
             }
@@ -710,6 +724,7 @@ impl FilesWindows {
                 {
                     if is_file_name(&name) {
                         let folder = picking.chosen.clone();
+                        open.makes_folder_for_picking = true;
                         open.to_change = Some(ToChange::CreateFolder { folder, name });
                     } else {
                         picking.trouble = Some(FilesTrouble::InvalidName);
@@ -741,7 +756,15 @@ impl FilesWindows {
                 choice,
                 for_the_rest,
             } => {
-                if let Some(placing) = &mut open.placing {
+                let needs_update = |placing: &Placing| {
+                    let question = placing.question();
+                    question.is_some_and(|question| question.needs_update)
+                };
+                if connection.is_none() {
+                    if open.placing.as_ref().is_some_and(needs_update) {
+                        open.give_up_placing(FilesTrouble::Offline);
+                    }
+                } else if let Some(placing) = &mut open.placing {
                     placing.choose(choice, for_the_rest);
                 }
             }
@@ -821,10 +844,12 @@ impl FilesWindows {
             }
             Some(Asking::LookAtPage(path)) => {
                 if agrees {
+                    open.agreed_pages.insert(path.clone());
                     self.fetch(host, &path, OpenHow::QuickLook);
                 }
             }
-            Some(Asking::CannotOpen(_) | Asking::TooLarge(_)) => {}
+            Some(Asking::CannotOpen { .. } | Asking::TooLarge(_)) => {}
+            Some(Asking::LeaveTransfers) if agrees && relay.is_some() => {}
             Some(Asking::LeaveTransfers) => {
                 if !agrees {
                     self.transfers.cancel_all(host);
@@ -848,14 +873,23 @@ impl FilesWindows {
             open.browsing.go(item.path);
             return;
         }
-        match OpensAs::of(name_of(path)) {
-            OpensAs::Page if only_looks => {
-                open.asking = Some(Asking::LookAtPage(path.to_owned()));
+        let opens = if only_looks {
+            OpensAs::looked_at_in_files(name_of(path))
+        } else {
+            OpensAs::in_files(name_of(path))
+        };
+        let path_to_ask = path.to_owned();
+        match opens {
+            OpensAs::Program | OpensAs::Unknown => {
+                open.asking = Some(Asking::CannotOpen {
+                    path: path_to_ask,
+                    is_program: opens == OpensAs::Program,
+                });
             }
-            _ if only_looks => self.fetch(host, path, OpenHow::QuickLook),
-            OpensAs::Program => open.asking = Some(Asking::CannotOpen(path.to_owned())),
-            OpensAs::Page => open.asking = Some(Asking::OpenPage(path.to_owned())),
-            OpensAs::Text => self.to_edit.push((host.clone(), path.to_owned())),
+            OpensAs::Page if only_looks => open.asking = Some(Asking::LookAtPage(path_to_ask)),
+            OpensAs::Page => open.asking = Some(Asking::OpenPage(path_to_ask)),
+            OpensAs::Text => self.to_edit.push((host.clone(), path_to_ask)),
+            OpensAs::Other if only_looks => self.fetch(host, path, OpenHow::QuickLook),
             OpensAs::Other => self.fetch(host, path, OpenHow::DefaultProgram),
         }
     }
@@ -922,6 +956,17 @@ impl FilesWindows {
         for kept in &mut self.kept {
             let connection = hosts.reached(&kept.host);
             let is_reached = connection.is_some();
+            if let Some(open) = &mut kept.open {
+                open.end_naming_elsewhere();
+            }
+            if !is_reached {
+                self.transfers.give_up_answered(&kept.host);
+                if let Some(open) = &mut kept.open
+                    && open.placing.as_ref().is_some_and(Placing::waits_to_be_sent)
+                {
+                    open.give_up_placing(FilesTrouble::Offline);
+                }
+            }
             if is_reached && !kept.was_reached {
                 kept.roots_due = true;
                 if let Some(open) = &mut kept.open
@@ -1046,16 +1091,37 @@ impl FilesWindows {
 
     pub fn heard(&mut self, id: TransferId, news: TransferNews) {
         let Some(finished) = self.transfers.heard(id, news) else {
+            if let Some(host) = self.transfers.asks_about_relay(id)
+                && self.kept(&host).open.is_none()
+            {
+                self.open(&host, None);
+            }
             return;
         };
         if let Some(folder) = &finished.folder {
             self.reload_folder(&finished.host, folder);
         }
         if let Some(Fetched { from, place, how }) = finished.opens {
-            if how != OpenHow::QuickLook && may_be_program(&place) {
+            let open = &mut self.kept(&finished.host).open;
+            let is_agreed = open
+                .as_mut()
+                .is_some_and(|open| open.agreed_pages.remove(&from));
+            let asking = match (holds(&place), how) {
+                (Holds::Program, _) => Some(Asking::CannotOpen {
+                    path: from,
+                    is_program: true,
+                }),
+                (Holds::Page, OpenHow::DefaultProgram) => Some(Asking::OpenPage(from)),
+                (Holds::Page, OpenHow::QuickLook) if !is_agreed => Some(Asking::LookAtPage(from)),
+                _ => None,
+            };
+            if let Some(asking) = asking {
                 fs::remove_file(&place).ok();
+                if self.kept(&finished.host).open.is_none() {
+                    self.open(&finished.host, None);
+                }
                 if let Some(open) = &mut self.kept(&finished.host).open {
-                    open.asking = Some(Asking::CannotOpen(from));
+                    open.asking = Some(asking);
                 }
                 return;
             }
@@ -1082,6 +1148,10 @@ impl FilesWindows {
 
     pub fn transfers_under_way(&self) -> usize {
         self.transfers.under_way()
+    }
+
+    pub fn folder_uploads_under_way(&self) -> usize {
+        self.transfers.folder_uploads_under_way()
     }
 
     pub fn cancel_everything(&mut self) {
@@ -1189,9 +1259,10 @@ impl Open {
         match self.asking.as_ref()? {
             Asking::OpenPage(path) => Some(FilesQuestion::OpenPage(name_of(path).to_owned())),
             Asking::LookAtPage(path) => Some(FilesQuestion::LookAtPage(name_of(path).to_owned())),
-            Asking::CannotOpen(path) => Some(FilesQuestion::CannotOpen {
+            Asking::CannotOpen { path, is_program } => Some(FilesQuestion::CannotOpen {
                 path: path.clone(),
                 name: name_of(path).to_owned(),
+                is_program: *is_program,
             }),
             Asking::LeaveTransfers => Some(FilesQuestion::LeaveTransfers(active)),
             Asking::TooLarge(told) => Some(FilesQuestion::TooLarge(told.clone())),
@@ -1314,19 +1385,35 @@ impl Open {
             && placing.is_waiting_for(ticket)
             && let Err(trouble) = placing.hear(page)
         {
-            let change = match placing.placement {
-                crate::Placement::Upload => FileChange::Upload,
-                crate::Placement::Copy => FileChange::Copy,
-                crate::Placement::Move => FileChange::Move,
-                crate::Placement::Rename => FileChange::Rename,
-            };
-            let mut outcome = FilesOutcome::of(change);
-            for item in &placing.items {
-                outcome.not_done(&item.name, trouble);
-            }
-            self.outcome = Some(outcome);
-            self.placing = None;
+            self.give_up_placing(trouble);
         }
+    }
+
+    fn give_up_placing(&mut self, trouble: FilesTrouble) {
+        let Some(placing) = self.placing.take() else {
+            return;
+        };
+        let change = match placing.placement {
+            crate::Placement::Upload => FileChange::Upload,
+            crate::Placement::Copy => FileChange::Copy,
+            crate::Placement::Move => FileChange::Move,
+            crate::Placement::Rename => FileChange::Rename,
+        };
+        if change == FileChange::Rename {
+            self.naming = None;
+        }
+        let mut outcome = FilesOutcome::of(change);
+        for item in &placing.items {
+            outcome.not_done(&item.name, trouble);
+        }
+        self.outcome = Some(outcome);
+        self.left = None;
+    }
+
+    fn end_naming_elsewhere(&mut self) {
+        let folder = self.browsing.folder.as_deref().map(whole);
+        self.naming
+            .take_if(|naming| Some(whole(folder_of(&naming.path))) != folder);
     }
 
     fn measured(
@@ -1383,7 +1470,9 @@ impl Open {
                 }
             }
             FileChange::CreateFolder => {
-                if outcome.not_done.is_empty() {
+                if outcome.not_done.is_empty() && self.makes_folder_for_picking {
+                    self.naming = None;
+                } else if outcome.not_done.is_empty() {
                     self.naming = placed.first().map(|path| Naming {
                         name: name_of(path).to_owned(),
                         path: path.clone(),

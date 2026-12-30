@@ -13,6 +13,7 @@ const LARGE_UPLOADS: &str = "large_folder_upload";
 const CONFLICTS: &str = "file_conflicts";
 const FEATURES: [&str; 4] = [MANAGEMENT, UPLOADS, LARGE_UPLOADS, CONFLICTS];
 const PAGE: usize = 1000;
+const UNTOLD: &str = "untold";
 
 pub struct FakeFileManagement {
     records: Mutex<Records>,
@@ -118,6 +119,10 @@ impl FakeFileManagement {
 
     pub fn refuses(&self, path: &str, code: &'static str) {
         self.records().refusals.insert(path.into(), code);
+    }
+
+    pub fn says_nothing_about(&self, path: &str) {
+        self.refuses(path, UNTOLD);
     }
 
     pub fn accepts(&self, path: &str) {
@@ -347,16 +352,17 @@ impl Records {
     ) -> Value {
         let results: Vec<Value> = paths(asked)
             .iter()
-            .map(|path| {
+            .filter_map(|path| {
                 let mut result = match act(self, path) {
                     Ok(mut result) => {
                         result["ok"] = true.into();
                         result
                     }
+                    Err(UNTOLD) => return None,
                     Err(code) => json!({"ok": false, "error_code": code}),
                 };
                 result["path"] = path.as_str().into();
-                result
+                Some(result)
             })
             .collect();
         json!({"results": results})

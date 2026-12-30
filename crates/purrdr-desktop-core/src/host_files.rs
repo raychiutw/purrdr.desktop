@@ -7,7 +7,8 @@ use purrdr_relay_client::{self as relay, Connection, Error};
 use tokio::fs;
 use uuid::Uuid;
 
-use crate::file_kind::{FileKind, HostPath, runs};
+use crate::elsewhere_mark::mark_as_from_elsewhere;
+use crate::file_kind::{FileKind, Holds, HostPath};
 use crate::runner::{Held, Hold};
 use crate::services::{Event, Reporter};
 use crate::{HostId, Typed};
@@ -43,6 +44,7 @@ pub enum FileTrouble {
     LostConnection,
     Unreadable,
     IsProgram,
+    NotRecognized,
     NotText,
     TooLargeToCopy,
     NotSaved,
@@ -95,9 +97,17 @@ pub struct HostFile {
     pub size: Option<u64>,
     pub over_relay: bool,
     pub is_for_copying: bool,
+    pub holds_page: bool,
 }
 
 impl HostFile {
+    pub fn kind(&self, file: &HostPath) -> FileKind {
+        match self.holds_page {
+            true => FileKind::WebPage,
+            false => file.kind(),
+        }
+    }
+
     fn is_only_found(&self) -> bool {
         matches!(
             self.stage,
@@ -137,6 +147,7 @@ impl HostFile {
 pub enum ReadyFile {
     Open(PathBuf),
     QuickLook(PathBuf),
+    HoldsPage(HostPath, FileAct),
     Copy(Typed),
 }
 
@@ -153,6 +164,7 @@ pub(crate) struct ToReadFile {
     file: HostPath,
     number: u64,
     act: FileAct,
+    is_page_known: bool,
     folder: PathBuf,
     held: Held,
 }
@@ -172,6 +184,7 @@ enum Got {
     Found,
     Content(Vec<u8>),
     Saved,
+    Page,
     Ready(ReadyFile),
 }
 
@@ -186,6 +199,7 @@ impl ToReadFile {
             file,
             number,
             act,
+            is_page_known,
             folder,
             held,
         } = self;
@@ -193,7 +207,8 @@ impl ToReadFile {
             let went_on = |read| {
                 reporter.report(Event::FileWentOn(file.clone(), number, read));
             };
-            read = Some(got(&file, number, &act, &folder, connection, went_on).await);
+            let act = (&act, is_page_known);
+            read = Some(got(&file, number, act, &folder, connection, went_on).await);
         })
         .await;
         Some(FileRead {
@@ -207,7 +222,7 @@ impl ToReadFile {
 async fn got(
     file: &HostPath,
     number: u64,
-    act: &FileAct,
+    (act, is_page_known): (&FileAct, bool),
     folder: &Path,
     connection: &Connection,
     went_on: impl Fn(FileProgress),
@@ -225,8 +240,10 @@ async fn got(
         .await?;
     match act {
         FileAct::Open | FileAct::QuickLook => {
-            if *act == FileAct::Open && runs(&content) {
-                return Err(FileTrouble::IsProgram);
+            match Holds::of(&content) {
+                Holds::Program => return Err(FileTrouble::IsProgram),
+                Holds::Page if !is_page_known => return Ok(Got::Page),
+                Holds::Page | Holds::Other => {}
             }
             let kept = keep(folder, number, file.name(), &content).await;
             let kept = kept.map_err(|_| FileTrouble::NotSaved)?;
@@ -253,7 +270,10 @@ async fn got(
 async fn write_whole(place: &Path, content: &[u8]) -> std::io::Result<()> {
     let beside = place.with_file_name(format!(".purrdr-{}", Uuid::new_v4()));
     let written = match fs::write(&beside, content).await {
-        Ok(()) => fs::rename(&beside, place).await,
+        Ok(()) => {
+            mark_as_from_elsewhere(&beside).await;
+            fs::rename(&beside, place).await
+        }
         Err(error) => Err(error),
     };
     if written.is_err() {
@@ -267,6 +287,7 @@ async fn keep(folder: &Path, number: u64, name: &str, content: &[u8]) -> std::io
     private_folder(&folder).await?;
     let place = folder.join(safe_name(name));
     fs::write(&place, content).await?;
+    mark_as_from_elsewhere(&place).await;
     Ok(place)
 }
 
@@ -390,8 +411,12 @@ impl HostFiles {
             (act, Some(kept)) if kept.running.is_some() && kept.last == act => return,
             (act, _) => act,
         };
-        if matches!(act, FileAct::Open) && file.kind() == FileKind::Program {
-            return self.show(file, FileStage::Failed(FileTrouble::IsProgram));
+        if matches!(act, FileAct::Open | FileAct::QuickLook) && file.kind().is_only_saved() {
+            let trouble = match file.kind() {
+                FileKind::Program => FileTrouble::IsProgram,
+                _ => FileTrouble::NotRecognized,
+            };
+            return self.show(file, FileStage::Failed(trouble));
         }
         let is_quiet = matches!(act, FileAct::Look | FileAct::Show);
         let is_known = shown.is_some_and(|shown| shown.size.is_some());
@@ -435,6 +460,7 @@ impl HostFiles {
             size: None,
             over_relay: false,
             is_for_copying: false,
+            holds_page: false,
         });
         known.stage = stage;
     }
@@ -453,7 +479,10 @@ impl HostFiles {
                 continue;
             };
             let hold = Hold::new();
+            let shown = self.shown.get(file);
+            let kind = shown.map_or(file.kind(), |shown| shown.kind(file));
             to_read.push(ToReadFile {
+                is_page_known: kind == FileKind::WebPage,
                 file: file.clone(),
                 number: kept.number,
                 act,
@@ -541,6 +570,15 @@ impl HostFiles {
             Ok(Got::Found) => FileStage::Found,
             Ok(Got::Content(content)) => FileStage::Shown(HostFileContent(Arc::new(content))),
             Ok(Got::Saved) => FileStage::Saved,
+            Ok(Got::Page) => {
+                let act = kept.last.clone();
+                self.ready
+                    .push(ReadyFile::HoldsPage(read.file.clone(), act));
+                if let Some(shown) = Arc::make_mut(&mut self.shown).get_mut(&read.file) {
+                    shown.holds_page = true;
+                }
+                FileStage::Found
+            }
             Ok(Got::Ready(ready)) => {
                 let is_copied = matches!(ready, ReadyFile::Copy(_));
                 self.ready.push(ready);

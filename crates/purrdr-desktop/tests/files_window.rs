@@ -224,7 +224,7 @@ fn the_keyboard_moves_the_selection(system: System, cx: &mut TestAppContext) {
     screen.press_in(files, all);
     let told = match system {
         System::Mac => "3 of 3 selected",
-        System::Windows | System::Linux => "3 of 3 selected · 1 KB",
+        System::Windows | System::Linux => "3 of 3 selected · 15 bytes",
     };
     assert_eq!(status(&mut screen, files), told);
 }
@@ -734,4 +734,159 @@ fn a_screen_reader_hears_the_files(cx: &mut TestAppContext) {
     for button in ["Back", "Forward", "New Folder", "Sort", "Search Folder"] {
         assert!(read.iter().any(|label| label == button), "{button}");
     }
+}
+
+fn is_off(screen: &mut Screen, files: AnyWindowHandle, id: &'static str) -> bool {
+    screen.find(files, id).disabled() == Some(true)
+}
+
+#[gpui_kit::test]
+fn the_same_name_question_waits_for_the_host_to_come_back(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["report.csv"], cx);
+    let host = screen.computer.host.clone();
+    let report = on_this_computer(&screen, "report.csv", "new");
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    let offline = "Studio Mac is offline. Try again when it's back online.";
+    assert!(!screen.shows(files, offline));
+
+    host.goes_offline();
+    screen.settle();
+    assert!(screen.shows(files, offline));
+    assert!(is_off(&mut screen, files, "replace-file"));
+    assert!(is_off(&mut screen, files, "keep-both"));
+    assert!(!is_off(&mut screen, files, "cancel-placing"));
+    strike(&mut screen, "enter");
+    assert!(screen.shows(files, "“report.csv” Is Already in “ledger”"));
+
+    host.comes_back();
+    screen.computer.wait(Duration::from_secs(150));
+    screen.settle();
+    assert_eq!(host.managed_files().names_in(LEDGER), ["report.csv"]);
+    assert!(!screen.shows(files, offline));
+    assert!(!is_off(&mut screen, files, "replace-file"));
+    strike(&mut screen, "enter");
+    assert_eq!(
+        host.managed_files().names_in(LEDGER),
+        ["report (1).csv", "report.csv"]
+    );
+}
+
+#[gpui_kit::test]
+fn what_may_have_been_done_is_not_counted_as_tried_again(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt", "b.txt", "c.txt"], cx);
+    let host = screen.computer.host.clone();
+    host.managed_files()
+        .refuses(&there("b.txt"), "files_permission_denied");
+    host.managed_files().says_nothing_about(&there("c.txt"));
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, "cmd-a");
+    screen.press_in(files, "cmd-backspace");
+    screen.answer(files, true);
+    let again = screen.find(files, "try-files-again");
+    assert_eq!(again.label(), Some("Try 1 Again"));
+    let told = "The connection dropped before the host replied. Purrdr won't repeat it by itself. Check the files first.";
+    assert!(screen.shows(files, told));
+}
+
+#[gpui_kit::test]
+fn an_upload_that_may_have_arrived_is_not_sent_again(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
+    let host = screen.computer.host.clone();
+    host.holds("folder.upload.chunk");
+    let report = on_this_computer(&screen, "report.csv", "1");
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    host.goes_offline();
+    screen.settle();
+    host.answers_again("folder.upload.chunk");
+    host.comes_back();
+    screen.computer.wait(Duration::from_secs(150));
+    screen.settle();
+    screen.click(files, "transfers");
+    assert!(screen.shows(files, "report.csv, Not sure it finished"));
+    assert!(!screen.has(files, "try-transfers-again"));
+    let told =
+        "Purrdr won't resend anything that may have finished. Check the folder on the host first.";
+    assert!(screen.shows(files, told));
+}
+
+fn a_folder(screen: &Screen, name: &str) -> PathBuf {
+    let folder = screen.computer.folder().join("mine").join(name);
+    std::fs::create_dir_all(&folder).expect("資料夾");
+    std::fs::write(folder.join("1.txt"), "one").expect("檔案");
+    folder
+}
+
+#[gpui_kit::test]
+fn a_folder_that_was_cut_off_says_a_part_may_be_left(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
+    screen.computer.host.holds("folder.upload.start");
+    let photos = a_folder(&screen, "Photos");
+    drop_on(&mut screen, files, "files".into(), vec![photos]);
+    screen.close(files);
+    let asked = screen.panels.question().expect("問題");
+    let part = "If you cancel, part of a folder may stay on the host.";
+    assert!(asked.told.ends_with(part), "{}", asked.told);
+}
+
+#[gpui_kit::test]
+fn quitting_while_a_folder_goes_up_says_a_part_may_be_left(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
+    screen.computer.host.holds("folder.upload.start");
+    let photos = a_folder(&screen, "Photos");
+    drop_on(&mut screen, files, "files".into(), vec![photos]);
+    screen.choose("Quit Purrdr");
+    let asked = screen.panels.question().expect("問題");
+    assert_eq!(
+        asked.told,
+        "Items not finished: 1. Unfinished files aren't kept, but part of a folder may stay on the host."
+    );
+}
+
+#[gpui_kit::test]
+fn a_cancelled_folder_says_a_part_may_be_left(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
+    screen.computer.host.holds("folder.upload.start");
+    let photos = a_folder(&screen, "Photos");
+    drop_on(&mut screen, files, "files".into(), vec![photos]);
+    screen.click(files, "transfers");
+    screen.click(files, ("cancel-transfer", 0_usize));
+    assert!(screen.shows(
+        files,
+        "The upload was interrupted. Part of the folder may be left on the host."
+    ));
+    assert!(!screen.shows(
+        files,
+        "The upload was interrupted. No files were left on the host."
+    ));
+}
+
+#[gpui_kit::test]
+fn a_file_kept_next_to_another_tells_its_new_name(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["report.csv"], cx);
+    let report = on_this_computer(&screen, "report.csv", "1");
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    screen.click(files, "keep-both");
+    screen.click(files, "transfers");
+    let told = "A file with this name exists, so it was saved as “report (1).csv”., Uploaded";
+    assert!(screen.shows(files, told));
+}
+
+#[gpui_kit::test]
+fn a_program_has_no_quick_look_in_the_menu(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["setup.pkg", "help.chm", "a.pdf"], cx);
+    let quick_look = "Quick Look".to_owned();
+    assert!(!menu_on(&mut screen, files, "setup.pkg").contains(&quick_look));
+    assert!(!screen.can_choose("Quick Look"));
+    assert!(!menu_on(&mut screen, files, "help.chm").contains(&quick_look));
+    assert!(menu_on(&mut screen, files, "a.pdf").contains(&quick_look));
+    assert!(screen.can_choose("Quick Look"));
+
+    screen.double_click(files, there("help.chm"));
+    let asked = screen.panels.question().expect("問題");
+    assert_eq!(asked.title, "“help.chm” Can Only Be Saved");
+    assert!(
+        asked
+            .told
+            .starts_with("Purrdr doesn't recognize this kind of file")
+    );
 }

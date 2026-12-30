@@ -363,3 +363,115 @@ fn a_read_only_pairing_changes_nothing() {
     }
     assert_eq!(running.managed_files().names_in(LEDGER), ["a.txt", "to"]);
 }
+
+#[test]
+fn a_same_name_cannot_be_answered_while_the_host_is_away() {
+    let mut running = Running::with_files(&["a", "to/a"]);
+    running.select_file("a");
+    place(&mut running, false, &there("to"));
+    running.computer.host.goes_offline();
+    running.settle();
+    choose(&mut running, SameName::Replace, false);
+    assert_eq!(running.same_name().name, "a");
+
+    running.managed_files().has_file(&there("to/a"), "newer");
+    running.computer.host.comes_back();
+    running.finish_retries();
+    assert_eq!(running.computer.asked().get("files.move"), None);
+    let there_now = running.managed_files().contents(&there("to/a"));
+    assert_eq!(there_now.as_deref(), Some("newer"));
+    choose(&mut running, SameName::KeepBoth, false);
+    assert_eq!(
+        running.managed_files().names_in(&there("to")),
+        ["a", "a (1)"]
+    );
+}
+
+#[test]
+fn what_was_answered_but_not_sent_is_given_up_when_the_line_is_lost() {
+    let mut running = Running::with_files(&["a", "b", "to/a", "to/b"]);
+    running.select_files(&["a", "b"]);
+    place(&mut running, false, &there("to"));
+    choose(&mut running, SameName::Replace, false);
+    assert_eq!(running.same_name().name, "b");
+    running.computer.host.goes_offline();
+    running.settle();
+    assert!(running.window().question.is_none());
+    assert_eq!(
+        not_done(running.window()),
+        [("a", FilesTrouble::Offline), ("b", FilesTrouble::Offline)]
+    );
+    let outcome = running.window().outcome.as_ref().expect("結果");
+    assert!(!outcome.can_try_again);
+
+    running.computer.host.comes_back();
+    running.finish_retries();
+    assert_eq!(running.computer.asked().get("files.move"), None);
+    assert_eq!(running.managed_files().names_in(LEDGER), ["a", "b", "to"]);
+}
+
+#[test]
+fn an_older_host_question_answered_while_away_says_nothing_was_done() {
+    let running = Running::with_files(&["report.csv"]);
+    running.managed_files().cannot_choose_same_names();
+    let mut running = running.reopen();
+    running.on_files(FilesAct::Go(LEDGER.into()));
+    let report = running.on_this_computer("report.csv", "new");
+    running.upload(vec![report]);
+    assert!(running.same_name().needs_update);
+    running.computer.host.goes_offline();
+    running.settle();
+    choose(&mut running, SameName::KeepBoth, false);
+    assert!(running.window().question.is_none());
+    assert_eq!(
+        not_done(running.window()),
+        [("report.csv", FilesTrouble::Offline)]
+    );
+    running.computer.host.comes_back();
+    running.finish_retries();
+    assert_eq!(running.managed_files().names_in(LEDGER), ["report.csv"]);
+}
+
+#[test]
+fn only_what_is_known_not_to_be_done_counts_as_tried_again() {
+    let mut running = Running::with_files(&["a", "b", "c"]);
+    running.managed_files().refuses(&there("b"), "files_in_use");
+    running.managed_files().says_nothing_about(&there("c"));
+    running.on_files(FilesAct::Select(FileSelect::All));
+    running.on_files(FilesAct::Delete);
+    running.on_files(FilesAct::Answer(true));
+    let outcome = running.window().outcome.clone().expect("結果");
+    assert_eq!(outcome.not_done.len(), 2);
+    assert_eq!(outcome.to_try_again(), 1);
+    assert!(outcome.has_unsure());
+}
+
+#[test]
+fn a_new_folder_is_not_renamed_after_leaving_where_it_was_made() {
+    let mut running = Running::with_files(&["src/main.rs"]);
+    running.computer.host.holds("files.mkdir");
+    running.on_files(FilesAct::NewFolder);
+    running.on_files(FilesAct::Go(there("src")));
+    running.computer.host.answers_again("files.mkdir");
+    running.settle();
+    assert!(running.window().naming.is_none());
+
+    running.on_files(FilesAct::Rename(there("src/main.rs")));
+    assert!(running.window().naming.is_some());
+    running.on_files(FilesAct::GoUp);
+    assert!(running.window().naming.is_none());
+}
+
+#[test]
+fn a_folder_made_for_a_move_is_not_renamed_after_the_move_is_given_up() {
+    let mut running = Running::with_files(&["a.txt"]);
+    running.select_file("a.txt");
+    running.on_files(FilesAct::PickDestination { copies: false });
+    running.computer.host.holds("files.mkdir");
+    running.on_files(FilesAct::NewFolderIn(Typed::new("out")));
+    running.on_files(FilesAct::CancelPlacing);
+    running.computer.host.answers_again("files.mkdir");
+    running.settle();
+    assert!(running.window().naming.is_none());
+    assert_eq!(running.listed(), ["out", "a.txt"]);
+}

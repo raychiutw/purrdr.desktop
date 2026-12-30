@@ -1,7 +1,7 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::{Icon, IconName};
 use gpui_kit::{App, IntoElement, ParentElement as _, Role, Styled as _};
-use purrdr_desktop_core::{Action, FileItem, FilesAct, FilesTrouble, HostId, Text};
+use purrdr_desktop_core::{Action, FileItem, FileKind, FilesAct, FilesTrouble, HostId, Text};
 
 use crate::app;
 use crate::parts::{Words, labelled};
@@ -54,35 +54,14 @@ pub fn why(trouble: FilesTrouble) -> Text {
     }
 }
 
-pub fn size(bytes: u64) -> String {
-    const KB: u64 = 1 << 10;
-    const MB: u64 = 1 << 20;
-    const GB: u64 = 1 << 30;
-    let scaled = |unit: u64, name: &str| {
-        let tenths = (u128::from(bytes) * 10 + u128::from(unit) / 2) / u128::from(unit);
-        if tenths < 100 && !tenths.is_multiple_of(10) {
-            format!("{}.{} {name}", tenths / 10, tenths % 10)
-        } else {
-            format!("{} {name}", (tenths + 5) / 10)
-        }
-    };
-    match bytes {
-        0..MB => format!("{} KB", bytes.div_ceil(KB)),
-        MB..GB => scaled(MB, "MB"),
-        _ => scaled(GB, "GB"),
-    }
-}
-
 pub fn icon(name: &str, is_folder: bool) -> Icon {
     if is_folder {
         return Icon::new(IconName::Folder);
     }
-    let extension = name.rsplit_once('.').map(|(_, extension)| extension);
-    let extension = extension.unwrap_or_default().to_ascii_lowercase();
-    match extension.as_str() {
-        "html" | "htm" => Icon::new(MoreIcons::Globe),
-        "mov" | "mp4" | "webm" | "mkv" | "avi" => Icon::new(MoreIcons::FilePlay),
-        "png" | "jpg" | "jpeg" | "gif" | "webp" | "heic" | "svg" => Icon::new(MoreIcons::FileImage),
+    match FileKind::of(name) {
+        FileKind::WebPage => Icon::new(MoreIcons::Globe),
+        FileKind::Video => Icon::new(MoreIcons::FilePlay),
+        FileKind::Picture | FileKind::UndrawablePicture => Icon::new(MoreIcons::FileImage),
         _ => Icon::new(MoreIcons::File),
     }
 }

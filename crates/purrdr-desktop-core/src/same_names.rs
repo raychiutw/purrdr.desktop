@@ -74,6 +74,7 @@ pub(crate) struct Placing {
     stage: Stage,
     counts: HashMap<String, Option<u64>>,
     counting: Option<(u64, String)>,
+    is_answered: bool,
 }
 
 impl Placing {
@@ -86,6 +87,7 @@ impl Placing {
             stage: Stage::Looking(FolderReading::whole(into)),
             counts: HashMap::new(),
             counting: None,
+            is_answered: false,
         }
     }
 
@@ -160,6 +162,10 @@ impl Placing {
         matches!(&self.stage, Stage::Choosing(clashes, _) if clashes.is_empty())
     }
 
+    pub fn waits_to_be_sent(&self) -> bool {
+        self.is_answered
+    }
+
     fn now(&self) -> Option<(&Clash, &ToPlace, usize, &[String])> {
         let Stage::Choosing(clashes, taken) = &self.stage else {
             return None;
@@ -222,15 +228,24 @@ impl Placing {
         if !is_offered {
             return;
         }
+        self.is_answered = true;
         let told = self.can_choose.then_some(choice);
         let mut settled = 0;
+        let mut replaced: Vec<String> = Vec::new();
         clashes.retain(|clash| {
             let item = &mut self.items[clash.place];
+            if replaced.contains(&item.name) {
+                item.choice = Some(SameName::KeepBoth);
+                return false;
+            }
             let is_shown = settled == 0;
             let fits = choice != SameName::Replace || !(clash.is_folder || item.is_folder);
             if is_shown || for_the_rest && fits {
                 item.choice = told;
                 settled += 1;
+                if choice == SameName::Replace {
+                    replaced.push(item.name.clone());
+                }
                 return false;
             }
             true
