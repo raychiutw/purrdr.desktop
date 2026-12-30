@@ -26,11 +26,11 @@ use gpui_kit::{
 };
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
-    Away, ChatKey, ChatView, Code, Conversation, ConversationPhase, ConversationSearch, Desktop,
-    FileKind, FileTrouble, Hit, HitPlace, Host, HostCommand, HostPath, HostPicture, HostStatus,
-    HostTrouble, NoOfflineCopy, Outgoing, PageAct, Place, Row, RowContent, RowId, State,
-    StepResult, Steps, Stopping, Text, TextSize, Token, ToolStep, Typed, UserSaid, ViewAct, Viewer,
-    WorkState, images, opens_outside, path_in_link, told_moment, without_path_links,
+    Action, Away, ChatKey, ChatView, Code, Conversation, ConversationPhase, ConversationSearch,
+    Desktop, FileKind, FileTrouble, Hit, HitPlace, Host, HostCommand, HostPath, HostPicture,
+    HostStatus, HostTrouble, NoOfflineCopy, Outgoing, PageAct, Place, Row, RowContent, RowId,
+    State, StepResult, Steps, Stopping, Text, TextSize, Token, ToolStep, Typed, UserSaid, ViewAct,
+    Viewer, WorkState, images, opens_outside, path_in_link, told_moment, without_path_links,
 };
 
 use crate::attachments_view::takes_drops;
