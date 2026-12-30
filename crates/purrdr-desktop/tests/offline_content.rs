@@ -195,6 +195,39 @@ fn quitting_asks_first_when_messages_would_be_lost(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn quitting_asks_in_the_main_window_when_about_is_in_front(cx: &mut TestAppContext) {
+    let mut screen = with_two_chats(System::Mac, cx);
+    let main = screen.main;
+    turns_off(&mut screen);
+    goes_offline(&mut screen);
+    says_later(&mut screen);
+    screen.choose("About Purrdr");
+    let about = screen.other_window().expect("「關於」已開啟");
+    screen.come_back(about);
+    screen.choose("Quit Purrdr");
+    let front = screen.cx.update(|cx| cx.active_window());
+    assert_eq!(front, Some(main));
+    assert!(screen.is_asked(main, "1 Message Hasn't Been Sent"));
+    screen.answer(main, false);
+}
+
+#[gpui_kit::test]
+fn quitting_does_not_ask_in_a_window_that_is_closed(cx: &mut TestAppContext) {
+    let mut screen = with_two_chats(System::Windows, cx);
+    let main = screen.main;
+    turns_off(&mut screen);
+    goes_offline(&mut screen);
+    says_later(&mut screen);
+    let settings = open_general(&mut screen);
+    screen.come_back(settings);
+    screen.step(settings, |window, _| window.remove_window());
+    assert!(!screen.is_open(settings));
+    quits_from_the_tray(&mut screen);
+    assert!(screen.is_asked(main, "1 Message Hasn't Been Sent"));
+    screen.answer(main, false);
+}
+
+#[gpui_kit::test]
 fn clearing_says_that_unsent_messages_are_kept(cx: &mut TestAppContext) {
     let mut screen = with_two_chats(System::Windows, cx);
     goes_offline(&mut screen);
