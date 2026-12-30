@@ -1,14 +1,24 @@
 mod support;
 
+use std::time::Duration;
+
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 use purrdr_desktop::System;
-use purrdr_desktop_testing::Computer;
-use support::{Notices, Screen, add_host, open_host_page};
+use purrdr_desktop_testing::{Certificate, Computer};
+use support::{Notices, Screen, names_host, open_host_page, pair};
 
 fn with_a_host(system: System, computer: Computer, cx: &mut TestAppContext) -> Screen<'_> {
+    computer.host.identifies_as("studio");
+    computer
+        .host
+        .answers_at("https://192.0.2.20:47821", Certificate::SelfSigned);
     let mut screen = Screen::open_with(computer, system, Notices::default(), cx);
     screen.resize(1080.);
-    add_host(&mut screen, "Studio Mac");
+    pair(&mut screen);
+    screen.computer.host.approve();
+    screen.computer.wait(Duration::from_secs(3));
+    screen.settle();
+    names_host(&mut screen, "Studio Mac");
     screen
 }
 

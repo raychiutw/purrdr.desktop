@@ -1,5 +1,5 @@
 use purrdr_desktop_core::{
-    Action, KeyModifiers, ScreenPoint, ShellAct, ShellBarrier, ShellId, ShellKey, ShellQuestion,
+    Action, KeyModifiers, ScreenPoint, ShellAct, ShellBarrier, ShellKey, ShellQuestion,
     ShellWindow, TerminalEnd, TerminalKey, TerminalSize, TerminalStatus, ViewAct, Viewer,
 };
 use purrdr_desktop_testing::Computer;
@@ -62,7 +62,7 @@ fn knows_shells_go_on(running: &mut Running) {
 
 #[test]
 fn a_shell_opens_in_its_own_window_and_takes_what_you_type() {
-    let mut running = Running::with_a_host();
+    let mut running = Running::with_a_direct_host();
     let key = open(&mut running);
     assert_eq!(status(&running, &key), Some(TerminalStatus::Open));
     assert_eq!(window(&running).number, 1);
@@ -84,7 +84,7 @@ fn a_shell_opens_in_its_own_window_and_takes_what_you_type() {
 
 #[test]
 fn leaving_a_shell_explains_once_that_it_goes_on() {
-    let mut running = Running::with_a_host();
+    let mut running = Running::with_a_direct_host();
     let key = open(&mut running);
     act(&mut running, ShellAct::Close(key.clone()));
     assert_eq!(
@@ -110,7 +110,7 @@ fn leaving_a_shell_explains_once_that_it_goes_on() {
 
 #[test]
 fn the_host_page_lists_open_shells_and_brings_them_back() {
-    let mut running = Running::with_a_host();
+    let mut running = Running::with_a_direct_host();
     let host = running.host_id();
     let shells = running.computer.host.shells();
     shells.has_running("later", "2026-12-28T07:00:00Z", "later\r\n");
@@ -136,7 +136,7 @@ fn the_host_page_lists_open_shells_and_brings_them_back() {
 
 #[test]
 fn ending_a_shell_asks_first_and_closes_its_window() {
-    let mut running = Running::with_a_host();
+    let mut running = Running::with_a_direct_host();
     let key = open(&mut running);
     act(&mut running, ShellAct::EndIn(key.clone()));
     assert!(matches!(
@@ -151,22 +151,35 @@ fn ending_a_shell_asks_first_and_closes_its_window() {
     assert!(running.state().shell_windows.is_empty());
 }
 
-#[test]
-fn ending_that_fails_is_told_on_the_host_page() {
-    let mut running = Running::with_a_host();
+fn ask_to_end_the_only_shell(running: &mut Running) {
     let host = running.host_id();
     let shells = running.computer.host.shells();
     shells.has_running("first", "2026-12-28T06:00:00Z", "");
     running.apply(Action::ShowHostPage(host));
-    running.computer.host.shells().ends("first", "exited");
-    let first = running.state().host_shells.shells.clone().expect("清單");
-    let first: ShellId = first[0].id.clone();
-    act(&mut running, ShellAct::End(first));
+    let shells = running.state().host_shells.shells.clone().expect("清單");
+    act(running, ShellAct::End(shells[0].id.clone()));
+}
+
+#[test]
+fn ending_that_fails_is_told_on_the_host_page() {
+    let mut running = Running::with_a_direct_host();
+    ask_to_end_the_only_shell(&mut running);
+    running.computer.host.goes_offline();
+    running.settle();
     act(&mut running, ShellAct::Answer(true));
     assert!(running.state().host_shells.not_ended.is_some());
-    assert_eq!(running.state().host_shells.shells, Some(Vec::new()));
     act(&mut running, ShellAct::DismissTrouble);
     assert_eq!(running.state().host_shells.not_ended, None);
+}
+
+#[test]
+fn a_shell_that_was_already_over_counts_as_ended() {
+    let mut running = Running::with_a_direct_host();
+    ask_to_end_the_only_shell(&mut running);
+    running.computer.host.shells().ends("first", "exited");
+    act(&mut running, ShellAct::Answer(true));
+    assert_eq!(running.state().host_shells.not_ended, None);
+    assert_eq!(running.state().host_shells.shells, Some(Vec::new()));
 }
 
 #[test]
@@ -174,10 +187,10 @@ fn a_shell_says_why_it_is_over_and_another_can_be_opened_there() {
     for (reason, end) in [
         ("exited", TerminalEnd::Exited),
         ("idle", TerminalEnd::Idle),
-        ("host_stopped", TerminalEnd::HostStopped),
+        ("shutdown", TerminalEnd::HostStopped),
         ("device_revoked", TerminalEnd::DeviceRevoked),
     ] {
-        let mut running = Running::with_a_host();
+        let mut running = Running::with_a_direct_host();
         let key = open(&mut running);
         running.computer.host.shells().shows("opened-1", "bye\r\n");
         running.settle();
@@ -201,7 +214,7 @@ fn a_shell_says_why_it_is_over_and_another_can_be_opened_there() {
 
 #[test]
 fn a_lost_line_comes_back_to_the_same_shell() {
-    let mut running = Running::with_a_host();
+    let mut running = Running::with_a_direct_host();
     let key = open(&mut running);
     running
         .computer
@@ -222,7 +235,7 @@ fn a_lost_line_comes_back_to_the_same_shell() {
 
 #[test]
 fn only_three_shells_fit_on_a_host() {
-    let mut running = Running::with_a_host();
+    let mut running = Running::with_a_direct_host();
     knows_shells_go_on(&mut running);
     open(&mut running);
     open(&mut running);
@@ -233,13 +246,13 @@ fn only_three_shells_fit_on_a_host() {
 
 #[test]
 fn a_shell_tells_why_it_cannot_open() {
-    let mut running = Running::with_a_host();
+    let mut running = Running::with_a_direct_host();
     running.computer.host.goes_offline();
     running.settle();
     act(&mut running, ShellAct::Open);
     assert_eq!(window(&running).barrier, Some(ShellBarrier::Offline));
 
-    let running = Running::with_a_host();
+    let running = Running::with_a_direct_host();
     running.computer.host.terminal().is_read_only();
     let mut running = running.reopen();
     act(&mut running, ShellAct::Open);
@@ -247,7 +260,7 @@ fn a_shell_tells_why_it_cannot_open() {
     assert_eq!(window(&running).barrier, Some(ShellBarrier::ReadOnly));
     assert!(running.computer.host.shells().running().is_empty());
 
-    let running = Running::with_a_host();
+    let running = Running::with_a_direct_host();
     running.computer.host.shells().is_too_old();
     let mut running = running.reopen();
     act(&mut running, ShellAct::Open);
@@ -280,7 +293,7 @@ fn a_shell_never_goes_through_a_relay() {
 
 #[test]
 fn pasting_and_scrolling_follow_what_the_program_asks_for() {
-    let mut running = Running::with_a_host();
+    let mut running = Running::with_a_direct_host();
     let key = open(&mut running);
     let viewer = Viewer::Shell(key);
     let terminal = running.desktop.terminal_mut(&viewer).expect("終端機");
@@ -303,7 +316,7 @@ fn pasting_and_scrolling_follow_what_the_program_asks_for() {
 
 #[test]
 fn removing_a_host_closes_its_shell_windows() {
-    let mut running = Running::with_a_host();
+    let mut running = Running::with_a_direct_host();
     open(&mut running);
     let host = running.host_id();
     running.apply(Action::RemoveHost(host));

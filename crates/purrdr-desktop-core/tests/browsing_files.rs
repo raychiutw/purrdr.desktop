@@ -83,7 +83,7 @@ fn folders_lead_down_and_back_up() {
     running.on_files(FilesAct::GoBack);
     assert_eq!(running.listed(), ["main.swift"]);
     running.on_files(FilesAct::GoForward);
-    assert_eq!(running.listed(), ["README.md", "Sources"]);
+    assert_eq!(running.listed(), ["Sources", "README.md"]);
 
     running.on_files(FilesAct::Go("/home/ada".into()));
     assert!(!running.window().can_go_up);

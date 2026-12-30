@@ -4,12 +4,14 @@ use std::path::PathBuf;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AnyWindowHandle, ExternalPaths, FileDropEvent, PlatformInput, TestAppContext,
+    AnyWindowHandle, ExternalPaths, FileDropEvent, MouseMoveEvent, PlatformInput, TestAppContext,
     VisualTestContext, px, size,
 };
 use purrdr_desktop::{MenuLine, System};
 use purrdr_desktop_testing::Computer;
-use support::{LEDGER, Screen, add_host, open_files, open_host_page, there, with_files};
+use support::{
+    LEDGER, SELECT_ALL, Screen, add_host, open_files, open_host_page, strike, there, with_files,
+};
 
 const MIB: u64 = 1024 * 1024;
 
@@ -66,6 +68,16 @@ fn on_this_computer(screen: &Screen, name: &str, contents: &str) -> PathBuf {
     let path = folder.join(name);
     std::fs::write(&path, contents).expect("檔案");
     path
+}
+
+fn move_pointer(screen: &mut Screen, files: AnyWindowHandle) {
+    let moved = MouseMoveEvent {
+        position: screen.find(files, "files").bounds().center(),
+        ..Default::default()
+    };
+    screen.step(files, |window, cx| {
+        window.dispatch_event(PlatformInput::MouseMove(moved), cx);
+    });
 }
 
 fn drop_on(screen: &mut Screen, files: AnyWindowHandle, id: String, paths: Vec<PathBuf>) {
@@ -207,7 +219,11 @@ fn the_keyboard_moves_the_selection(system: System, cx: &mut TestAppContext) {
         "ctrl-a"
     };
     screen.press_in(files, all);
-    assert_eq!(status(&mut screen, files), "3 of 3 selected");
+    let told = match system {
+        System::Mac => "3 of 3 selected",
+        System::Windows | System::Linux => "3 of 3 selected · 1 KB",
+    };
+    assert_eq!(status(&mut screen, files), told);
 }
 
 #[gpui_kit::test]
@@ -343,7 +359,7 @@ fn what_cannot_be_shown_is_explained(cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(System::Mac, &["shut/a.txt", "README.md"], cx);
     let host = screen.computer.host.clone();
     host.managed_files()
-        .refuses(&there("shut"), "access_denied");
+        .refuses(&there("shut"), "files_permission_denied");
     screen.double_click(files, there("shut"));
     assert!(screen.shows(
         files,
@@ -394,14 +410,7 @@ fn a_file_is_renamed_in_place(system: System, cx: &mut TestAppContext) {
     screen.write_in(files, "a/b");
     screen.press_in(files, "enter");
     assert!(status(&mut screen, files).starts_with("You can't use this name."));
-    screen.press_in(
-        files,
-        if system == System::Mac {
-            "cmd-a"
-        } else {
-            "ctrl-a"
-        },
-    );
+    screen.press_in(files, SELECT_ALL);
     screen.write_in(files, "taken-2.md");
     screen.press_in(files, "enter");
     assert_eq!(
@@ -484,7 +493,7 @@ fn what_was_not_deleted_is_listed(cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(System::Mac, &["a.txt", "b.txt", "c.txt"], cx);
     let host = screen.computer.host.clone();
     host.managed_files()
-        .refuses(&there("b.txt"), "access_denied");
+        .refuses(&there("b.txt"), "files_permission_denied");
     select(&mut screen, files, "a.txt");
     screen.press_in(files, "cmd-a");
     screen.press_in(files, "cmd-backspace");
@@ -492,7 +501,17 @@ fn what_was_not_deleted_is_listed(cx: &mut TestAppContext) {
     assert_eq!(host.managed_files().names_in(LEDGER), ["b.txt"]);
     assert!(screen.shows(files, "“b.txt” Wasn't Deleted"));
     host.managed_files().accepts(&there("b.txt"));
-    screen.click(files, "try-files-again");
+    screen.click(files, "close-outcome");
+    assert!(!screen.shows(files, "“b.txt” Wasn't Deleted"));
+    assert_eq!(host.managed_files().names_in(LEDGER), ["b.txt"]);
+
+    host.managed_files()
+        .refuses(&there("b.txt"), "files_permission_denied");
+    select(&mut screen, files, "b.txt");
+    screen.press_in(files, "cmd-backspace");
+    screen.answer(files, true);
+    host.managed_files().accepts(&there("b.txt"));
+    strike(&mut screen, "enter");
     assert!(host.managed_files().names_in(LEDGER).is_empty());
 }
 
@@ -519,7 +538,7 @@ fn a_dropped_file_with_a_known_name_asks(system: System, cx: &mut TestAppContext
     drop_on(&mut screen, files, "files".into(), vec![report.clone()]);
     assert!(screen.shows(files, "“report.csv” Is Already in “ledger”"));
     assert!(screen.shows(files, "The new item will be named “report (1).csv”."));
-    screen.press_in(files, "enter");
+    strike(&mut screen, "enter");
     assert_eq!(
         host.managed_files().names_in(LEDGER),
         ["report (1).csv", "report.csv"]
@@ -527,6 +546,7 @@ fn a_dropped_file_with_a_known_name_asks(system: System, cx: &mut TestAppContext
     let there_now = |name: &str| host.managed_files().contents(&there(name));
     assert_eq!(there_now("report.csv").as_deref(), Some("report.csv"));
 
+    move_pointer(&mut screen, files);
     drop_on(&mut screen, files, "files".into(), vec![report.clone()]);
     screen.click(files, "skip-file");
     assert_eq!(host.managed_files().names_in(LEDGER).len(), 2);
@@ -544,6 +564,23 @@ fn a_dropped_file_with_a_known_name_asks_on_a_mac(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_dropped_file_with_a_known_name_asks_on_windows(cx: &mut TestAppContext) {
     a_dropped_file_with_a_known_name_asks(System::Windows, cx);
+}
+
+#[gpui_kit::test]
+fn enter_never_replaces_the_next_file_either(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.csv", "b.csv"], cx);
+    let host = screen.computer.host.clone();
+    let dropped = ["a.csv", "b.csv"].map(|name| on_this_computer(&screen, name, "new"));
+    drop_on(&mut screen, files, "files".into(), dropped.into());
+    screen.click(files, "replace-file");
+    strike(&mut screen, "enter");
+    assert_eq!(
+        host.managed_files().names_in(LEDGER),
+        ["a.csv", "b (1).csv", "b.csv"]
+    );
+    let there_now = |name: &str| host.managed_files().contents(&there(name));
+    assert_eq!(there_now("a.csv").as_deref(), Some("new"));
+    assert_eq!(there_now("b.csv").as_deref(), Some("b.csv"));
 }
 
 #[gpui_kit::test]
@@ -573,8 +610,10 @@ fn a_download_goes_where_it_was_told_and_can_be_cancelled(cx: &mut TestAppContex
         Some(vec![chosen])
     });
     screen.settle();
+    let transfers = screen.find(files, "transfers");
+    assert_eq!(transfers.label(), Some("Transferring 1 item"));
     screen.click(files, "transfers");
-    assert!(screen.shows(files, "Transferring 1 item"));
+    assert!(screen.has(files, ("cancel-transfer", 0_usize)));
     screen.click(files, ("cancel-transfer", 0_usize));
     host.answers_again("files.download");
     screen.settle();
@@ -593,7 +632,7 @@ fn a_download_goes_where_it_was_told_and_can_be_cancelled(cx: &mut TestAppContex
 fn closing_while_transferring_asks(system: System, cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(system, &["a.txt"], cx);
     let host = screen.computer.host.clone();
-    host.holds("files.upload");
+    host.holds("folder.upload.start");
     let report = on_this_computer(&screen, "report.csv", "1");
     drop_on(&mut screen, files, "files".into(), vec![report]);
     screen.close(files);
@@ -601,7 +640,7 @@ fn closing_while_transferring_asks(system: System, cx: &mut TestAppContext) {
     assert!(screen.is_asked(files, "Files Are Still Transferring (1)"));
     screen.answer(files, true);
     assert!(!screen.is_open(files));
-    host.answers_again("files.upload");
+    host.answers_again("folder.upload.start");
     screen.settle();
     assert_eq!(
         host.managed_files().names_in(LEDGER),
@@ -623,7 +662,7 @@ fn closing_while_transferring_asks_on_windows(cx: &mut TestAppContext) {
 fn quitting_says_it_stops_the_transfers(cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
     let main = screen.main;
-    screen.computer.host.holds("files.upload");
+    screen.computer.host.holds("folder.upload.start");
     let report = on_this_computer(&screen, "report.csv", "1");
     drop_on(&mut screen, files, "files".into(), vec![report]);
     screen.choose("Quit Purrdr");
