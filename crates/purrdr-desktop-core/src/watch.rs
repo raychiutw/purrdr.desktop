@@ -285,7 +285,12 @@ impl WayIn {
         let way = self.clone();
         let (tell, moved) = oneshot::channel();
         tokio::spawn(async move {
+            let left = old.ssh_destination().cloned();
+            let places = left.into_iter().chain([destination.clone()]);
+            let signing_in = way.reach.host_keys.signs_in_at(places);
             way.sign_in_there(&destination, old, tell).await;
+            drop(signing_in);
+            way.reach.forget_host_keys(&way.reporter).await;
             drop(under_way);
         });
         moved.await.unwrap_or(Err(HostTrouble::Unknown))
@@ -305,7 +310,14 @@ impl WayIn {
             }
         };
         let moved = self.take_place(&old, &new).await;
-        let left_over = if moved.is_ok() { old } else { new.clone() };
+        let left_over = match moved {
+            Ok(()) => {
+                let left = old.ssh_destination().cloned();
+                self.reach.host_keys.leaves(&self.key, left);
+                old
+            }
+            Err(_) => new.clone(),
+        };
         let _ = tell.send(moved.map(|()| new));
         if self.reach.revoke(&left_over, Some(&self.key.host)).await {
             let host = self.key.host.clone();

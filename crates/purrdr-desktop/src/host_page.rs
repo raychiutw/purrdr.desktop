@@ -19,7 +19,7 @@ use purrdr_desktop_core::{
 use crate::controls::{ButtonLook as _, row_button};
 use crate::host_status::{on_its_page, told};
 use crate::parts::{
-    Words, ask_to_remove, card, explained, left_on_host, note, small_note, small_trouble,
+    Words, ask_to_remove, card, explained, left_behind, note, small_note, small_trouble,
 };
 use crate::system_panels::Question;
 use crate::upkeep_parts::doors;
@@ -516,7 +516,6 @@ impl Render for HostPage {
             host,
             words: &words,
         };
-        let left = state.left_on_host.as_ref();
         if let Some(upkeep) = &state.host_upkeep
             && let Some(part) = &upkeep.part
         {
@@ -539,6 +538,6 @@ impl Render for HostPage {
                     .iter()
                     .filter_map(|section| (section.shown)(self, &shown, cx)),
             )
-            .children(left.map(|left| left_on_host(left, &words, cx)))
+            .children(left_behind(&state, &words, cx))
     }
 }

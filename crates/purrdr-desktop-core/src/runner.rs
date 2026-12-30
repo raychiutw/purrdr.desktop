@@ -6,7 +6,8 @@ use std::time::{Duration, SystemTime};
 use jiff::Timestamp;
 use purrdr_relay_client::{
     self as relay, Chat, Connection, Delivery, Error, ForceStopOutcome, HostRelay, NewTab,
-    OtherChat, OtherStopOutcome, OutgoingMessage, PaneId, PlanUsage, StatusBar, StopReport,
+    OtherChat, OtherStopOutcome, OutgoingMessage, PaneId, PlanUsage, SshDestination, StatusBar,
+    StopReport,
 };
 use tokio::sync::{mpsc, watch};
 use tokio::task::spawn_blocking;
@@ -30,6 +31,7 @@ use crate::editing::ToEdit;
 use crate::files_windows::{FilesDone, FilesDuty};
 use crate::folder_picker::{Listed, ToList};
 use crate::host_files::{FileRead, ToReadFile};
+use crate::host_keys::SshInUse;
 use crate::host_setup::ToRemoveService;
 use crate::launch_choices::{ChoicesRead, ToReadChoices};
 use crate::new_chat::{Looked, Started, ToLook, ToStart};
@@ -125,6 +127,7 @@ pub(crate) enum Work {
     WaitForRelayOnHost(u64, Duration),
     JoinRelay(Box<ToJoinRelay>),
     Forget(SignInKey),
+    ForgetHostKey(SignInKey, SshDestination),
     WaitForTraffic(Duration),
 }
 
@@ -283,6 +286,14 @@ impl Runner {
                     drop(under_way);
                 });
             }
+            Work::ForgetHostKey(key, left) => {
+                let under_way = self.under_way.0.clone();
+                self.spawn(async move {
+                    reach.host_keys.leaves(&key, [left]);
+                    reach.forget_host_keys(&reporter).await;
+                    drop(under_way);
+                });
+            }
             Work::Forget(key) => {
                 let under_way = self.under_way.0.clone();
                 self.spawn(async move {
@@ -296,15 +307,21 @@ impl Runner {
             }
             Work::Add(to_add, known) => {
                 let under_way = self.under_way.0.clone();
+                let signing_in = reach.host_keys.signs_in_at(to_add.over_ssh());
                 self.spawn(async move {
-                    reach.add(to_add, known, reporter).await;
+                    reach.clone().add(to_add, known, reporter.clone()).await;
+                    drop(signing_in);
+                    reach.forget_host_keys(&reporter).await;
                     drop(under_way);
                 });
             }
             Work::Edit(to_edit) => {
                 let under_way = self.under_way.0.clone();
+                let signing_in = reach.host_keys.signs_in_at(to_edit.over_ssh());
                 self.spawn(async move {
-                    reach.edit(to_edit, reporter).await;
+                    reach.clone().edit(to_edit, reporter.clone()).await;
+                    drop(signing_in);
+                    reach.forget_host_keys(&reporter).await;
                     drop(under_way);
                 });
             }
@@ -507,6 +524,10 @@ impl Runner {
                 self.spawn(held.run(to_remind.run(clock, reporter)));
             }
         }
+    }
+
+    pub fn saves_ssh(&self, saved: SshInUse) {
+        self.services.reach.host_keys.saves(saved);
     }
 
     pub fn may_share(&self, keys: Vec<SignInKey>) {

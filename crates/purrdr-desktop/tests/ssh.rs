@@ -3,7 +3,7 @@ mod support;
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{ScrollDelta, TestAppContext, point};
 use purrdr_desktop_testing::{Computer, Error, HostKey};
-use support::{ADD_HOST, Screen, add_host, open_hosts_page, type_text};
+use support::{ADD_HOST, Screen, add_host, open_host_page, open_hosts_page, type_text};
 
 const STUDIO: &str = "me@studio.example -p 2222";
 
@@ -183,4 +183,21 @@ fn the_same_host_over_ssh_is_asked_about(cx: &mut TestAppContext) {
     ));
     screen.click(main, "add-connection-method");
     assert!(screen.shows(main, "Connection Added"));
+}
+
+#[gpui_kit::test]
+fn a_host_key_that_stays_is_told_until_it_is_put_away(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_on(reachable(), cx);
+    let main = screen.main;
+    join(&mut screen, STUDIO);
+    screen.click(main, "show-chats");
+    screen.computer.ssh().cannot_forget(Error::LocalFile);
+    let settings = open_host_page(&mut screen);
+    screen.click(settings, "remove-host");
+    screen.answer(settings, true);
+    assert!(screen.shows(settings, "No hosts yet."));
+    let told = "This computer may still have the SSH host key record for me@studio.example -p 2222. To delete it, open ssh_known_hosts in Purrdr's settings folder and remove the matching line.";
+    assert!(screen.shows(settings, told));
+    screen.click(settings, "dismiss-host-keys-left");
+    assert!(!screen.shows(settings, told));
 }

@@ -1,7 +1,8 @@
 use std::future::pending;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
-use purrdr_desktop_core::{AskedToSignIn, Typed};
+use purrdr_desktop_core::{AskedToSignIn, HostKeyForgotten, HostKeys, Typed};
 use purrdr_relay_client::test_support::{
     HostTask, SshPlace, SshReach, TaskOutput, TrafficCounter, Wire,
 };
@@ -37,7 +38,9 @@ struct Records {
     routes: Vec<(String, FakeHost)>,
     key: HostKey,
     presented: u8,
-    trusted: Vec<String>,
+    trusted: Vec<(String, String)>,
+    cannot_forget: Option<Error>,
+    is_slow_to_forget: bool,
     refusal: Option<Error>,
     signed_in: usize,
     silent: Vec<String>,
@@ -53,6 +56,8 @@ impl Default for HostsOverSsh {
                 key: HostKey::Recorded,
                 presented: b'A',
                 trusted: Vec::new(),
+                cannot_forget: None,
+                is_slow_to_forget: false,
                 refusal: None,
                 signed_in: 0,
                 silent: Vec::new(),
@@ -74,14 +79,21 @@ impl Records {
         )
     }
 
-    fn may_sign_in(&self) -> Result<(), Error> {
+    fn may_sign_in(&self, destination: &SshDestination) -> Result<(), Error> {
         if let Some(refusal) = self.refusal {
             return Err(refusal);
         }
         match self.key {
             HostKey::Recorded => Ok(()),
-            HostKey::New if self.trusted.contains(&self.fingerprint()) => Ok(()),
-            HostKey::New => Err(Error::SshHostKeyUnknown),
+            HostKey::New => {
+                let name = recorded_as(destination);
+                let mut trusted = self.trusted.iter();
+                match trusted.find(|(trusted, _)| *trusted == name) {
+                    Some((_, fingerprint)) if *fingerprint == self.fingerprint() => Ok(()),
+                    Some(_) => Err(Error::SshHostKeyChanged),
+                    None => Err(Error::SshHostKeyUnknown),
+                }
+            }
             HostKey::Changed => Err(Error::SshHostKeyChanged),
         }
     }
@@ -121,7 +133,28 @@ impl HostsOverSsh {
     }
 
     pub fn trusted(&self) -> Vec<String> {
-        self.records().trusted.clone()
+        let records = self.records();
+        let trusted = records.trusted.iter();
+        trusted
+            .map(|(_, fingerprint)| fingerprint.clone())
+            .collect()
+    }
+
+    pub fn remembers(&self) -> Vec<String> {
+        let records = self.records();
+        records
+            .trusted
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect()
+    }
+
+    pub fn cannot_forget(&self, trouble: impl Into<Option<Error>>) {
+        self.records().cannot_forget = trouble.into();
+    }
+
+    pub fn is_slow_to_forget(&self) {
+        self.records().is_slow_to_forget = true;
     }
 
     pub fn refuses(&self, refusal: impl Into<Option<Error>>) {
@@ -189,7 +222,7 @@ impl HostsOverSsh {
         self.records().host_at(&destination)?;
         self.passes_tailscale(&destination).await?;
         let mut records = self.records();
-        match records.may_sign_in() {
+        match records.may_sign_in(&destination) {
             Ok(()) => {
                 records.signed_in += 1;
                 Ok(SshReach::Ready(SshPlace::new(destination)))
@@ -208,7 +241,8 @@ impl HostsOverSsh {
         if key.fingerprint() != records.fingerprint() {
             return Err(Error::SshHostKeyChanged);
         }
-        records.trusted.push(key.fingerprint().to_owned());
+        let trusted = (recorded_as(key.destination()), key.fingerprint().to_owned());
+        records.trusted.push(trusted);
         Ok(())
     }
 
@@ -259,9 +293,39 @@ impl HostsOverSsh {
 
     fn signs_in(&self, place: &SshPlace) -> Result<FakeHost, Error> {
         let records = self.records();
-        records.may_sign_in()?;
+        records.may_sign_in(place.destination())?;
         records.host_at(place.destination())
     }
+}
+
+impl HostKeys for HostsOverSsh {
+    fn forget(
+        &self,
+        destination: SshDestination,
+        still_used: Vec<SshDestination>,
+    ) -> HostKeyForgotten {
+        let ssh = self.clone();
+        Box::pin(async move {
+            if ssh.records().is_slow_to_forget {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+            let mut records = ssh.records();
+            if let Some(trouble) = records.cannot_forget {
+                return Err(trouble);
+            }
+            let name = recorded_as(&destination);
+            if still_used.iter().all(|used| recorded_as(used) != name) {
+                records.trusted.retain(|(trusted, _)| *trusted != name);
+            }
+            Ok(())
+        })
+    }
+}
+
+fn recorded_as(destination: &SshDestination) -> String {
+    let destination = destination.to_string();
+    let host = destination.split_once('@').map(|(_, host)| host);
+    host.unwrap_or(&destination).to_ascii_lowercase()
 }
 
 fn silent_line() -> Wire<String> {

@@ -8,7 +8,7 @@ use purrdr_desktop_core::{Action, Host, Language, State, Text};
 
 use crate::controls::ButtonLook as _;
 use crate::host_status::{in_brief, method, moment_in_a_sentence, trouble_mark};
-use crate::parts::{Words, card, left_on_host, note, paragraph, set_apart, warning};
+use crate::parts::{Words, card, left_behind, note, paragraph, set_apart, warning};
 use crate::system::habits;
 use crate::{app, host_icon, layout, relay_rows};
 
@@ -117,7 +117,6 @@ fn not_read(state: &State, words: &Words, cx: &App) -> Option<Div> {
 
 pub fn page(state: &State, words: &Words, cx: &App) -> Div {
     let hosts = state.hosts.iter().enumerate();
-    let left = state.left_on_host.as_ref();
     v_flex()
         .w_full()
         .items_start()
@@ -149,5 +148,5 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
                 }),
         )
         .child(relay_rows::services(state, words, cx))
-        .children(left.map(|left| left_on_host(left, words, cx)))
+        .children(left_behind(state, words, cx))
 }

@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use purrdr_relay_client::{
-    Client, CloudflareError, CloudflareToken, Credentials, HostInstallation, SshSettings,
-    TrafficMeter,
+    Client, CloudflareError, CloudflareToken, Credentials, HostInstallation, SshDestination,
+    SshSettings, TrafficMeter,
 };
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::sync::{Mutex as Turn, OwnedMutexGuard, mpsc};
@@ -25,6 +25,7 @@ use crate::editing::EditNews;
 use crate::file_kind::HostPath;
 use crate::github::{GitHub, PublicGitHub};
 use crate::host_files::FileProgress;
+use crate::host_keys::{HostKeyBook, HostKeys};
 use crate::host_setup::SetupStopped;
 use crate::hosts::HostId;
 use crate::new_devices::NewDeviceWait;
@@ -86,14 +87,14 @@ impl Services {
         );
         services.sign_ins = sign_ins;
         services.runtime = Some(runtime);
-        Ok(services)
+        Ok(services.with_host_keys_in(folder))
     }
 
     pub fn client(folder: Option<&Path>, handle: &Handle) -> (Client, Option<SignInsAsked>) {
         let Some(folder) = folder else {
             return (Client::new(), None);
         };
-        let settings = SshSettings::new(folder.join(SSH_HOST_KEYS));
+        let settings = ssh_settings(folder);
         let (settings, mut sign_ins) = settings.with_tailscale_sign_ins();
         let (ask, asked) = mpsc::unbounded_channel();
         handle.spawn(async move {
@@ -131,6 +132,7 @@ impl Services {
                 revoked: Arc::default(),
                 leaving: Arc::default(),
                 signing_in: SigningIn::default(),
+                host_keys: HostKeyBook::default(),
             },
             clock: Arc::new(SystemTime::now),
             build: Build::current(),
@@ -156,6 +158,21 @@ impl Services {
     pub fn with_cloudflare(mut self, cloudflare: Arc<dyn CloudflareDoor>) -> Self {
         self.cloudflare = cloudflare;
         self
+    }
+
+    pub fn with_host_keys(mut self, keys: Arc<dyn HostKeys>) -> Self {
+        self.reach.host_keys = HostKeyBook::new(keys);
+        self
+    }
+
+    pub fn with_host_keys_in(self, folder: Option<&Path>) -> Self {
+        match folder {
+            Some(folder) => {
+                let settings = ssh_settings(folder);
+                self.with_host_keys(Arc::new(settings))
+            }
+            None => self,
+        }
     }
 
     pub fn with_build(mut self, version: &str, installer: &'static str) -> Self {
@@ -245,6 +262,7 @@ pub(crate) enum Event {
     FileWentOn(HostPath, u64, FileProgress),
     Page(u64, PageNews),
     LeftBehind(HostId),
+    HostKeyStays(String),
     Transfer(TransferId, TransferNews),
     StatusBarIsDue(u64),
     RelaySetup(u64, SetupNews),
@@ -287,6 +305,10 @@ impl Reporter {
     }
 }
 
+fn ssh_settings(folder: &Path) -> SshSettings {
+    SshSettings::new(folder.join(SSH_HOST_KEYS))
+}
+
 fn relay_token_name(account: &str) -> String {
     format!("{RELAY_TOKEN}{account}")
 }
@@ -302,22 +324,49 @@ pub(crate) struct Reach {
     revoked: Arc<Mutex<HashSet<String>>>,
     leaving: Arc<Turn<()>>,
     pub signing_in: SigningIn,
+    pub host_keys: HostKeyBook,
 }
 
 impl Reach {
     pub async fn remove(self, key: SignInKey, what: Removing, reporter: Reporter) {
-        let _turn = self.turn(&key).await;
+        let saved_for = self.host_keys.saved_for(&key);
+        let (signed_in_at, removed) = self.leave_and_delete(&key, what).await;
+        let is_gone = removed.is_ok();
+        if is_gone {
+            self.host_keys.is_gone(&key);
+            self.host_keys
+                .leaves(&key, saved_for.into_iter().chain(signed_in_at));
+        }
+        reporter.report(Event::Removed(key.clone(), removed));
+        if is_gone {
+            self.forget_host_keys(&reporter).await;
+        }
+    }
+
+    async fn leave_and_delete(
+        &self,
+        key: &SignInKey,
+        what: Removing,
+    ) -> (
+        Option<SshDestination>,
+        Result<StillOnHost, SecretStoreFailed>,
+    ) {
+        let _turn = self.turn(key).await;
         let may_share = self.may_share_mut().iter().any(|it| it.host == key.host);
         let _one_at_a_time = match may_share {
             true => Some(self.leaving.lock().await),
             false => None,
         };
-        let still_on_host = match self.load(&key, Asking::IfNeeded).await {
-            Ok(Some(kept)) => self.leave(&key, &kept, what).await,
+        let mut signed_in_at = None;
+        let still_on_host = match self.load(key, Asking::IfNeeded).await {
+            Ok(Some(kept)) => {
+                signed_in_at = kept.ssh_destination().cloned();
+                self.leave(key, &kept, what).await
+            }
             Ok(None) | Err(SecretStoreFailed) => true,
         };
-        let removed = self.delete(&key).await.map(|()| still_on_host);
-        reporter.report(Event::Removed(key, removed));
+        let removed = self.delete(key).await.map(|()| still_on_host);
+        (signed_in_at, removed)
     }
 
     async fn leave(&self, key: &SignInKey, kept: &Credentials, what: Removing) -> StillOnHost {

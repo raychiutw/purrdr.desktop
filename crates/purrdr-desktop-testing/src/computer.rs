@@ -124,6 +124,7 @@ impl Computer {
             Arc::new(self.github.clone()),
             "Test Laptop",
         )
+        .with_host_keys(Arc::new(self.ssh().clone()))
         .with_cloudflare(Arc::new(self.cloudflare.clone()))
         .with_build(self.version, self.installer)
         .with_clock(self.clock())

@@ -9,7 +9,7 @@ use std::time::Duration;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ZonedDateTime};
-use purrdr_relay_client::{self as relay, PaneId, PermissionMode, TaskId, Todo};
+use purrdr_relay_client::{self as relay, PaneId, PermissionMode, SshDestination, TaskId, Todo};
 use tokio::sync::mpsc;
 use uuid::Uuid;
 
@@ -260,6 +260,7 @@ pub enum Action {
     StepChat(Step),
     OpenNextNeedingYou,
     DismissLeftOnHost,
+    DismissHostKeysLeft,
     DismissSettingsTrouble,
     ShowLayout(ChatKey),
     ShowLayoutOfTerminal,
@@ -390,6 +391,7 @@ pub struct State {
     pub this_computer: ThisComputer,
     pub looking_for_this_computer: bool,
     pub left_on_host: Option<LeftOnHost>,
+    pub host_keys_left: Vec<String>,
     pub chat_sort: ChatSort,
     pub shown_host: Option<HostId>,
     tools_here: Vec<(HostId, ToolsHere)>,
@@ -1401,6 +1403,7 @@ impl Desktop {
             this_computer: ThisComputer::default(),
             looking_for_this_computer: false,
             left_on_host: None,
+            host_keys_left: Vec::new(),
             chat_sort: settings.chat_sort,
             shown_host: settings.shown_host,
             tools_here: Vec::new(),
@@ -1579,6 +1582,7 @@ impl Desktop {
         desktop.keep_files_windows();
         desktop.restart_daily_check();
         desktop.keep_relays();
+        desktop.keep_host_keys();
         if let Some(chat) = desktop.main.reading.clone()
             && let Some(outbox) = desktop.outbox(&chat)
         {
@@ -1959,8 +1963,12 @@ impl Desktop {
             Action::SaveConnection(draft) => self.save_connection(draft),
             Action::SaveConnectionAnyway => {
                 if let Some((key, address)) = self.editing.to_save_anyway() {
+                    let left = self.ssh_destination(&key);
                     if self.change_address(&key, address) {
                         self.editing.close();
+                        if let Some(left) = left {
+                            self.runner.start(Work::ForgetHostKey(key, left));
+                        }
                     } else {
                         let left_on_host = false;
                         let why = PairingFailure::NotSaved { left_on_host };
@@ -2155,6 +2163,7 @@ impl Desktop {
                 }
             }
             Action::DismissLeftOnHost => self.state.left_on_host = None,
+            Action::DismissHostKeysLeft => self.state.host_keys_left.clear(),
             Action::DismissSettingsTrouble => {
                 let trouble = self.state.settings_trouble.take();
                 if matches!(trouble, Some(SettingsTrouble::Damaged { .. })) {
@@ -2612,6 +2621,7 @@ impl Desktop {
         self.keep_sign_ins();
         self.keep_opened_links();
         self.keep_relays();
+        self.keep_host_keys();
         self.keep_service_news();
         self.keep_notifications();
         self.keep_upkeep();
@@ -2735,6 +2745,12 @@ impl Desktop {
                 self.after_test(then);
             }
             Event::LeftBehind(host) => self.left_behind(Some(&host)),
+            Event::HostKeyStays(destination) => {
+                let left = &mut self.state.host_keys_left;
+                if !left.contains(&destination) {
+                    left.push(destination);
+                }
+            }
             Event::Watched(host, _, _, News::TakesLong)
                 if self.sign_ins.is_signing_in_to(&host) => {}
             Event::Watched(host, generation, now, news) => {
@@ -4007,10 +4023,26 @@ impl Desktop {
         self.runner.start(to_edit.map(Work::Edit));
     }
 
+    fn ssh_destination(&self, key: &SignInKey) -> Option<SshDestination> {
+        let connections = self.hosts.connections(&key.host)?;
+        connections.get(&key.connection)?.ssh_destination()
+    }
+
+    fn keep_host_keys(&mut self) {
+        self.state.hosts = self.hosts.shown();
+        let methods = self.state.hosts.iter().flat_map(|host| {
+            let methods = host.connections.all().iter();
+            methods.map(|method| (SignInKey::of(&host.id, method), method.ssh_destination()))
+        });
+        let saved = methods.filter_map(|(key, destination)| Some((key, destination?)));
+        self.runner.saves_ssh(saved.collect());
+    }
+
     fn change_address(&mut self, key: &SignInKey, address: String) -> bool {
         let moved = self.change_connections(&key.host, |connections| {
             connections.change_address(&key.connection, address)
         });
+        self.keep_host_keys();
         self.state.connections_not_saved = None;
         if moved && let Ok(work) = self.hosts.sign_in_again(key) {
             self.runner.start(work);
@@ -4137,6 +4169,7 @@ impl Desktop {
         let is_saved = self.keeper.now(settings);
         if is_saved {
             self.runner.start(self.hosts.add(added));
+            self.keep_host_keys();
         }
         is_saved
     }
@@ -4152,6 +4185,7 @@ impl Desktop {
             self.hosts.removed(key, true);
         } else {
             self.runner.start(self.hosts.look_again(&key.host));
+            self.keep_host_keys();
         }
         is_saved
     }

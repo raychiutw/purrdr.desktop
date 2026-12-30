@@ -48,6 +48,7 @@ mod highlight;
 mod host_book;
 mod host_files;
 mod host_icon;
+mod host_keys;
 mod host_setup;
 mod hosts;
 mod language;
@@ -200,6 +201,7 @@ pub use host_files::{
     FileAct, FileStage, FileTrouble, HostFile, HostFileContent, LARGEST_FILE, ReadyFile, safe_name,
 };
 pub use host_icon::HostIcon;
+pub use host_keys::{HostKeyForgotten, HostKeys};
 pub use host_setup::{
     HostSetup, InstallStep, ServiceRemoval, SetupNext, SetupStopped, SetupTrouble,
 };

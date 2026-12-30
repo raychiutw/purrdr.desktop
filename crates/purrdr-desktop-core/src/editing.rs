@@ -125,6 +125,15 @@ pub(crate) enum Edited {
     LeftBehind(Option<HostId>),
 }
 
+impl ToEdit {
+    pub fn over_ssh(&self) -> Option<SshDestination> {
+        match &self.place {
+            NewPlace::Ssh(destination) => Some(destination.clone()),
+            NewPlace::Https { .. } => None,
+        }
+    }
+}
+
 impl ConnectionFields {
     fn of(method: &ConnectionMethod) -> Option<Self> {
         let address = method.address.clone().unwrap_or_default();
@@ -534,6 +543,10 @@ impl Reach {
             return self.not_saved(new, &teller).await;
         }
         drop(turn);
+        let left = old.as_ref().and_then(|old| old.ssh_destination()).cloned();
+        let _signing_out = self.host_keys.signs_in_at(left.clone());
+        self.host_keys
+            .leaves(&key, left.into_iter().chain(was.ssh_destination()));
         if let Some(old) = old {
             self.let_go(old, Some(key.host), &teller).await;
         }

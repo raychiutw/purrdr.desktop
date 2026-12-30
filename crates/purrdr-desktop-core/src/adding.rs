@@ -186,6 +186,15 @@ impl Teller {
     }
 }
 
+impl ToAdd {
+    pub fn over_ssh(&self) -> Option<SshDestination> {
+        match &self.way {
+            Way::Ssh(destination) => Some(destination.clone()),
+            Way::Link(_) | Way::Address(..) | Way::ThisComputer => None,
+        }
+    }
+}
+
 impl Way {
     fn shown(&self) -> AddingWay {
         match self {
@@ -906,7 +915,12 @@ impl Reach {
         teller.tell(Progress::Replaced(key.clone()));
         drop(turn);
         match old {
-            Ok(Some(old)) => self.let_go(old, Some(key.host), teller).await,
+            Ok(Some(old)) => {
+                let left = old.ssh_destination().cloned();
+                let _signing_out = self.host_keys.signs_in_at(left.clone());
+                self.host_keys.leaves(&key, left);
+                self.let_go(old, Some(key.host), teller).await;
+            }
             Ok(None) | Err(SecretStoreFailed) => {
                 teller.tell(Progress::LeftBehind(Some(key.host)));
             }

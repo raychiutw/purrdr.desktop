@@ -16,7 +16,7 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Action, Host, Language, LeftOnHost, PaletteMode, Reloading, SettingsTrouble, State, Text,
-    Token, Viewer,
+    Token, Viewer, listed,
 };
 
 use crate::controls::{ButtonLook as _, Switch, edged};
@@ -388,10 +388,21 @@ impl RenderOnce for Command {
 
 pub fn notices(state: &State, words: &Words, cx: &App) -> Vec<Div> {
     let trouble = state.settings_trouble.as_ref();
-    let left = state.left_on_host.as_ref();
     let trouble = trouble.map(|trouble| settings_trouble(trouble, words, cx));
-    let left = left.map(|left| left_on_host(left, words, cx));
+    let left = left_behind(state, words, cx);
     trouble.into_iter().chain(left).collect()
+}
+
+pub fn left_behind(state: &State, words: &Words, cx: &App) -> Vec<Div> {
+    let on_host = state.left_on_host.as_ref();
+    let on_host = on_host.map(|left| left_on_host(left, words, cx));
+    let host_keys = (!state.host_keys_left.is_empty()).then(|| {
+        let names: Vec<_> = state.host_keys_left.iter().map(String::as_str).collect();
+        let text = words.about(Text::HostKeysStay, &listed(&names, state.language));
+        let (id, dismiss) = ("dismiss-host-keys-left", Action::DismissHostKeysLeft);
+        notice(&text, None, id, dismiss, words, cx)
+    });
+    on_host.into_iter().chain(host_keys).collect()
 }
 
 pub fn settings_trouble(trouble: &SettingsTrouble, words: &Words, cx: &App) -> Div {
@@ -403,7 +414,7 @@ pub fn settings_trouble(trouble: &SettingsTrouble, words: &Words, cx: &App) -> D
     notice(&text, None, id, dismiss, words, cx)
 }
 
-pub fn left_on_host(left: &LeftOnHost, words: &Words, cx: &App) -> Div {
+fn left_on_host(left: &LeftOnHost, words: &Words, cx: &App) -> Div {
     let text = match &left.name {
         Some(name) => words.about(Text::HostMayRemember, name),
         None => words.get(Text::SomeHostMayRemember).to_owned(),

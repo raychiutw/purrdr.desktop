@@ -2099,6 +2099,10 @@ texts! {
         en: "The host you stopped adding may still list this computer. To check, run this on the host. If you see this computer, run purrdr revoke followed by its ID.",
         zh_hant: "剛才取消加入的主機，裝置清單可能還留著這台電腦。要確認的話，請在主機執行這個指令；看到這台電腦時，再執行 purrdr revoke 加上它的 ID。",
     }
+    HostKeysStay {
+        en: "This computer may still have the SSH host key record for {name}. To delete it, open ssh_known_hosts in Purrdr's settings folder and remove the matching line.",
+        zh_hant: "這台電腦可能還留著 {name} 的 SSH 主機金鑰紀錄。要刪除的話，請打開 Purrdr 設定資料夾裡的 ssh_known_hosts，刪掉對應的那一行。",
+    }
     SettingsDamaged {
         en: "Some of your settings couldn't be read, so Purrdr is using its defaults for them. The original file was kept in the settings folder as {name}. If a host is missing, add it again.",
         zh_hant: "有些設定讀不出來，先改用預設值。原本的檔案已經留在設定資料夾，檔名是 {name}。如果少了主機，請重新加入。",
