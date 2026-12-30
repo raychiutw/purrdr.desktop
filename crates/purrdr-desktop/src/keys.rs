@@ -6,7 +6,7 @@ use crate::changes_view::CONTEXT as CHANGED_FILES;
 use crate::chat_panel_view::OVER as PANEL_OVER;
 use crate::commands::{
     BiggerTerminalText, COMMANDS, CopyFilePath, DefaultTerminalText, DeleteFiles, DownloadFiles,
-    GoBack, GoForward, GoUp, OpenFile, OpenFirstFiles, QuickLookFile, RenameFile, SaveText,
+    GoBack, GoForward, GoUp, OpenFile, OpenFirstFiles, QuickLookSelected, RenameFile, SaveText,
     SaveTextAs, SearchFiles, SmallerTerminalText,
 };
 use crate::connections_page::ROW;
@@ -266,7 +266,7 @@ fn files_keys(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("cmd-backspace", DeleteFiles, Some(FILES)),
             KeyBinding::new("cmd-a", SelectAll, Some(FILES)),
             KeyBinding::new("cmd-o", OpenFile, Some(FILES_WINDOW)),
-            KeyBinding::new("cmd-y", QuickLookFile, Some(FILES_WINDOW)),
+            KeyBinding::new("cmd-y", QuickLookSelected, Some(FILES_WINDOW)),
             KeyBinding::new("cmd-[", GoBack, Some(FILES_WINDOW)),
             KeyBinding::new("cmd-]", GoForward, Some(FILES_WINDOW)),
             KeyBinding::new("alt-cmd-s", DownloadFiles, Some(FILES_WINDOW)),

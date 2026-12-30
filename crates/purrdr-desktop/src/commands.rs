@@ -72,7 +72,7 @@ actions!(
         OpenSettings,
         PreviousChange,
         PreviousChat,
-        QuickLookFile,
+        QuickLookSelected,
         PreviousFile,
         Quit,
         Reload,
@@ -1152,7 +1152,7 @@ pub static COMMANDS: &[Command] = &[
         keys: Keys::NONE,
         place: Place::new(TopMenu::File, 3).shown_if(Now::in_files),
         can_use: |now| now.files().selected == 1,
-        does: run::<QuickLookFile>(|cx| in_files(cx, FilesWindowView::look)),
+        does: run::<QuickLookSelected>(|cx| in_files(cx, FilesWindowView::look)),
     },
     Command {
         name: |_| Text::DownloadEllipsis,

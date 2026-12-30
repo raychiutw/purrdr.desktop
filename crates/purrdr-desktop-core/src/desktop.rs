@@ -1418,7 +1418,7 @@ impl Desktop {
             shell_terminals: HashMap::new(),
             files: HostFiles::new(files_folder),
         };
-        desktop.keep_files();
+        desktop.keep_files_windows();
         desktop.restart_daily_check();
         desktop.keep_relays();
         if let Some(chat) = desktop.main.reading.clone()
@@ -2410,7 +2410,7 @@ impl Desktop {
         }
         self.keep_shells();
         self.keep_status_bars();
-        self.keep_files();
+        self.keep_files_windows();
         self.keep_held();
         self.keep_asking_about_quota();
         self.keep_mode_check();
@@ -4586,7 +4586,7 @@ impl Desktop {
         self.files_windows.take_to_open()
     }
 
-    fn keep_files(&mut self) {
+    fn keep_files_windows(&mut self) {
         self.files_windows
             .show_on_page(self.state.host_page.clone());
         for (host, path) in self.files_windows.take_to_edit() {

@@ -14,11 +14,11 @@ use crate::file_changes::{Changed, Counted, ToChange, count, measure};
 use crate::file_paths::{
     folder_of, from_home, inside, is_file_name, is_within, name_of, trail_from, whole,
 };
-use crate::folder_reading::{FolderPage, FolderReading, ToReadFolder};
+use crate::folder_reading::{FolderPage, ToReadFolder};
 use crate::host_book::Hosts;
 use crate::opening::{TemporaryFiles, shown_as_source};
 use crate::runner::{Errand, Work};
-use crate::same_names::{Placing, Source, ToPlace};
+use crate::same_names::{Placing, ToPlace};
 use crate::transfers::{Task, ToStart, TransferNews, Transfers};
 use crate::{
     Blocked, ConnectionKind, Deleting, DestinationPicker, FileChange, FileItem, FileSelect,

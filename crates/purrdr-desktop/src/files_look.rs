@@ -20,12 +20,12 @@ use gpui_kit::{
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
     Action, FileChange, FileItem, FileOrder, FileSelect, FileSort, FilesAct, FilesQuestion,
-    FilesTrouble, FilesWindow, HostPart, Text, Token, TransferStatus, UpkeepAct, told_file_time,
+    FilesTrouble, FilesWindow, HostPart, Text, Token, TransferStatus, told_file_time,
 };
 
 use crate::commands::{
     CopyFilePath, CopyFiles, DeleteFiles, DownloadFiles, MoveFiles, NewFolder, OpenFile,
-    QuickLookFile, RenameFile, SearchFiles, UploadFiles,
+    QuickLookSelected, RenameFile, SearchFiles, UploadFiles,
 };
 use crate::controls::{ButtonLook as _, capsule, round_button, tool_group};
 use crate::files_parts::{act, icon_of, items, on_this_system, said, size, why};
@@ -1630,7 +1630,7 @@ fn context_menu(view: &View, shown: &FilesWindow, on_row: bool, words: &Words, c
     );
     let menu = add(
         menu,
-        Choice::new(written(Text::QuickLook)).action(QuickLookFile),
+        Choice::new(written(Text::QuickLook)).action(QuickLookSelected),
         is_reached && has_file,
     );
     let menu = add(
