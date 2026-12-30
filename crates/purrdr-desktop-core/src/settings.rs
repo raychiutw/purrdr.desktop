@@ -8,6 +8,8 @@ use crate::connections::{ConnectionKind, ConnectionMethod, Connections};
 use crate::hosts::{Host, HostId, HostServiceId};
 use crate::unread::Unread;
 use crate::{ChatWindow, HostIcon, HostNotifications, LanguageChoice, Place, WindowPlacement};
+use crate::usage_news::ToldUsage;
+use crate::{HostIcon, HostNotifications, LanguageChoice, Place, WindowPlacement};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -104,6 +106,9 @@ pub(crate) struct Settings {
     pub notifies: bool,
     pub notifies_silently: bool,
     pub notifies_with_message: bool,
+    pub notifies_about_usage: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub told_usage: Vec<ToldUsage>,
     pub asked_about_notifications: bool,
     pub menu_bar_icon_hidden: bool,
     pub dock_number_hidden: bool,
@@ -179,6 +184,8 @@ impl Settings {
             notifies: values.take("notifications"),
             notifies_silently: values.take("notifies_silently"),
             notifies_with_message: values.take("notifies_with_message"),
+            notifies_about_usage: values.take("notifies_about_usage"),
+            told_usage: values.take_each("told_usage"),
             asked_about_notifications: values.take("asked_about_notifications"),
             menu_bar_icon_hidden: values.take("menu_bar_icon_hidden"),
             dock_number_hidden: values.take("dock_number_hidden"),

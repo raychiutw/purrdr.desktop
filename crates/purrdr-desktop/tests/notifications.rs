@@ -7,7 +7,7 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext, px, size};
 use purrdr_desktop::System;
 use purrdr_desktop_core::{NotificationKind, NotificationPermission, NotificationTag};
-use purrdr_desktop_testing::{Computer, FakeChat, approval};
+use purrdr_desktop_testing::{Computer, FakeChat, FakePlan, approval};
 use support::{Notices, Screen, add_host, pair, strike};
 
 const REFUNDS: &str = "Refund retries, Working, Studio Mac";
@@ -855,4 +855,42 @@ fn a_click_about_a_new_version_opens_host_service(cx: &mut TestAppContext) {
     let settings = screen.other_window().expect("設定視窗已開啟");
     assert!(screen.has(settings, "update-host-service"));
     assert_eq!(screen.notices.withdrawn(), [tag]);
+}
+
+const ABOUT_USAGE: &str = "notify-about-usage";
+
+#[gpui_kit::test]
+fn running_low_can_be_told_and_a_click_opens_usage(cx: &mut TestAppContext) {
+    let mut screen = with_version("0.30.0", cx);
+    let plan = FakePlan::of("demo@example.com", "2025-12-05T01:00:00Z");
+    let plan = plan.used("five_hour", 85., "2999-01-01T00:00:00Z");
+    screen.computer.host.usage().is("claude", plan);
+    let settings = open_page(&mut screen);
+    let choice = screen.find(settings, ABOUT_USAGE);
+    assert_eq!(choice.disabled(), Some(true));
+    screen.click(settings, "notify");
+    assert_eq!(screen.find(settings, ABOUT_USAGE).checked(), Some(false));
+    assert!(screen.shows(
+        settings,
+        "At 80% and at 95%. Checked only while Purrdr is open."
+    ));
+    screen.click(settings, ABOUT_USAGE);
+    assert!(screen.saved().state().notifies_about_usage);
+    screen.click(settings, "category-usage");
+    screen.settle();
+    assert_eq!(titles(&screen), ["Claude Usage Is at 80%"]);
+    screen.click(settings, "category-general");
+    let tag = screen.notices.shown()[0].tag.clone();
+    screen.notices.click(&tag);
+    screen.settle();
+    assert!(screen.shows(settings, "Plan Usage"));
+    assert_eq!(screen.notices.withdrawn(), [tag]);
+}
+
+#[gpui_kit::test]
+fn a_host_too_old_to_report_usage_is_named(cx: &mut TestAppContext) {
+    let mut screen = with_version("0.18.2", cx);
+    let settings = open_page(&mut screen);
+    let told = "At 80% and at 95%. The host service on Studio Mac is too old to report usage.";
+    assert!(screen.shows(settings, told));
 }

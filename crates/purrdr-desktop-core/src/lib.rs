@@ -70,6 +70,7 @@ mod this_computer;
 mod typed;
 mod unread;
 mod upkeep;
+mod usage_news;
 mod watch;
 mod window;
 mod worktrees;

@@ -286,8 +286,9 @@ fn open_notification(tag: NotificationTag, cx: &mut App) {
         cx.activate(true);
     } else if is_about_host && has_main {
     let is_about_host = shell.desktop.read(cx).state().host_of(&tag).is_some();
+    let opens_settings = shell.desktop.read(cx).state().opens_settings(&tag);
     apply(Action::OpenNotification(tag), cx);
-    come_forward_to(is_about_host, cx);
+    come_forward_to(opens_settings, cx);
 }
 
 pub fn open_link(link: Typed, cx: &mut App) {

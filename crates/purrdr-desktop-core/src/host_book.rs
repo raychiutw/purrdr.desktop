@@ -1047,6 +1047,7 @@ impl Kept {
             tabs_blocked: self.tabs_blocked(),
             lets_devices_in: self.abilities.is_none_or(|it| it.lets_devices_in),
             service_is_too_old: self.service_is_too_old(),
+            reads_usage: self.abilities.is_none_or(|it| it.reads_usage),
             instead: self.instead().cloned(),
             chats_known: self.chats.is_some(),
         }

@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use purrdr_relay_client::{self as relay, PaneId, PermissionMode};
 use tokio::sync::mpsc;
 
@@ -47,6 +48,7 @@ use crate::tailscale::TailscaleSignIns;
 use crate::terminal::{Seat, Target, TerminalPlace};
 use crate::unread::Unread;
 use crate::upkeep::{Tended, Upkeep};
+use crate::usage_news::ToldUsage;
 use crate::watch::News;
 use crate::worktrees::Worktrees;
 use crate::{
@@ -84,6 +86,7 @@ pub enum Action {
     ShowSettingsPage(SettingsPage),
     TurnNotifications(bool),
     ShowMessageInNotifications(bool),
+    TurnUsageNotifications(bool),
     LearnNotificationPermission(NotificationPermission),
     LearnDockNumberIsBlocked(bool),
     LearnLoginItem(LoginItemStatus),
@@ -219,6 +222,8 @@ pub struct State {
     pub appearance: AppearanceChoice,
     pub notifies: bool,
     pub notifies_with_message: bool,
+    pub notifies_about_usage: bool,
+    told_usage: Vec<ToldUsage>,
     pub notification_permission: NotificationPermission,
     pub login_item: LoginItemStatus,
     pub notifies_silently: bool,
@@ -588,6 +593,10 @@ impl State {
         waiting.filter(move |device| device.host == *host && !device.is_over())
     }
 
+    pub fn opens_settings(&self, tag: &NotificationTag) -> bool {
+        matches!(tag.subject(), Subject::Usage) || self.host_of(tag).is_some()
+    }
+
     pub fn host_of(&self, tag: &NotificationTag) -> Option<&HostId> {
         let (Subject::Host(about) | Subject::Service(about)) = tag.subject() else {
             return None;
@@ -709,6 +718,8 @@ impl State {
             notifies: self.notifies,
             notifies_silently: self.notifies_silently,
             notifies_with_message: self.notifies_with_message,
+            notifies_about_usage: self.notifies_about_usage,
+            told_usage: self.told_usage.clone(),
             asked_about_notifications: self.asked_about_notifications,
             menu_bar_icon_hidden: self.menu_bar_icon_hidden,
             dock_number_hidden: self.dock_number_hidden,
@@ -850,6 +861,8 @@ impl Desktop {
             appearance: settings.appearance,
             notifies: settings.notifies,
             notifies_with_message: settings.notifies_with_message,
+            notifies_about_usage: settings.notifies_about_usage,
+            told_usage: settings.told_usage,
             notification_permission: NotificationPermission::default(),
             login_item: LoginItemStatus::default(),
             notifies_silently: settings.notifies_silently,
@@ -1072,6 +1085,7 @@ impl Desktop {
                 self.state.notifies = on;
             }
             Action::ShowMessageInNotifications(on) => self.state.notifies_with_message = on,
+            Action::TurnUsageNotifications(on) => self.state.notifies_about_usage = on,
             Action::LearnNotificationPermission(permission) => {
                 self.state.notification_permission = permission;
             }
@@ -1159,6 +1173,10 @@ impl Desktop {
                         self.notifications.take_back(&tag);
                         self.new_devices.show(device);
                     }
+                }
+                Subject::Usage => {
+                    self.notifications.take_back(&tag);
+                    self.act(Action::ShowSettingsPage(SettingsPage::Usage));
                 }
                 Subject::Test => self.notifications.take_back(&tag),
             },
@@ -1699,7 +1717,10 @@ impl Desktop {
             Done::Discarded => {}
             Done::NewDeviceAnswered(answered) => self.new_devices.answered(answered),
             Done::Tended(host, tended) => self.tended(&host, tended),
-            Done::UsageRead(host, agent, read) => self.plan_usages.heard(&host, agent, read),
+            Done::UsageRead(host, agent, read) => {
+                self.plan_usages.heard(&host, agent, read);
+                self.tell_of_usage(&host, agent);
+            }
             Done::ProjectSeen(seen) => self.worktrees.seen(seen),
             Done::WorktreeCreated(created) => {
                 if let Some((host, tab)) = self.worktrees.created(created) {
@@ -2185,6 +2206,23 @@ impl Desktop {
         self.upkeep.tended(host, tended);
         if self.upkeep.found_herdr(host) {
             self.hosts.list_if_refused(host);
+        }
+    }
+
+    fn tell_of_usage(&mut self, host: &HostId, agent: UsageAgent) {
+        let state = &mut self.state;
+        let Ok(now) = Timestamp::try_from(self.runner.now()) else {
+            return;
+        };
+        if !state.notifies || !state.notifies_about_usage {
+            return;
+        }
+        for news in self.plan_usages.news(host, agent, &state.hosts, now) {
+            if news.is_first_told(&mut state.told_usage, now) {
+                let now = now.to_zoned_datetime(TimeZone::system());
+                self.notifications
+                    .tell_of_usage(&news, &now, state.language);
+            }
         }
     }
 

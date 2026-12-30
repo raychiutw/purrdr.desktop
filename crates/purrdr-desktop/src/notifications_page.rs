@@ -3,11 +3,13 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme as _, Icon, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, Role, SharedString, Stateful, Window, div};
-use purrdr_desktop_core::{Action, Host, NotificationKind, State, Text, Token};
+use purrdr_desktop_core::{Action, Host, NotificationKind, State, Text, Token, listed};
 
 use crate::controls::{ButtonLook as _, CheckBox, Switch};
 use crate::login_item_note::{WhereItStarts, login_item_note};
-use crate::parts::{Words, card, choice, heading, note, set_apart, small_note, switch};
+use crate::parts::{
+    Words, card, choice, heading, note, set_apart, small_note, switch, told_choice,
+};
 use crate::permission_note::{dock_number_note, permission_note};
 use crate::system::{System, habits, running};
 use crate::tray_note::tray_note;
@@ -40,6 +42,8 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
                 .child(sound(state, words, cx))
                 .child(divider(cx))
                 .child(with_message(state, words, cx))
+                .child(divider(cx))
+                .child(about_usage(state, words, cx))
                 .child(divider(cx))
                 .child(test(state, words, cx)),
         )
@@ -138,6 +142,29 @@ fn with_message(state: &State, words: &Words, cx: &App) -> Div {
         Text::HowMessagesInNotificationsWork,
     );
     choice(name, told, with_message, words, cx).when(!state.notifies, |row| {
+        row.text_color(cx.theme().muted_foreground)
+    })
+}
+
+fn about_usage(state: &State, words: &Words, cx: &App) -> Div {
+    let notify = switch(
+        "notify-about-usage",
+        Text::PlanUsageRunningLow,
+        state.notifies_about_usage,
+        Action::TurnUsageNotifications,
+        words,
+    );
+    let too_old = state.hosts.iter().filter(|host| !host.reads_usage);
+    let too_old: Vec<_> = too_old.map(|host| host.name.as_str()).collect();
+    let told = match too_old[..] {
+        [] => words.get(Text::WhenPlanUsageRunsLow).to_owned(),
+        _ => words.about(
+            Text::WhenSomeHostsCannotReadUsage,
+            &listed(&too_old, words.0),
+        ),
+    };
+    let notify = notify.small().disabled(!state.notifies);
+    told_choice(Text::PlanUsageRunningLow, &told, notify, words, cx).when(!state.notifies, |row| {
         row.text_color(cx.theme().muted_foreground)
     })
 }

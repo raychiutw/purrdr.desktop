@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::time::{Duration, SystemTime};
 use std::{fmt, mem};
 
+use jiff::ZonedDateTime;
 use serde::{Deserialize, Serialize};
 
 use purrdr_relay_client as relay;
@@ -14,11 +15,13 @@ use crate::reminders::{Reminders, ToRemind, Waiting};
 use crate::requests::{ChatPlace, Need, Requests, Waits};
 use crate::runner::Work;
 use crate::service_news::ServiceNews;
+use crate::usage_news::UsageNews;
 use crate::{Chat, ChatKey, ChatStatus, HostId, Language, State, Text};
 
 const NEW_DEVICE: &str = "new-device:";
 const NEW_SERVICE: &str = "new-service-version:";
 const SERVICE_NOT_UPDATED: &str = "service-not-updated:";
+const PLAN_USAGE: &str = "plan-usage:";
 const TEST: &str = "test-notification";
 const BETWEEN_SOUNDS: Duration = Duration::from_secs(3);
 
@@ -112,6 +115,7 @@ pub(crate) enum Subject {
     Chat(ChatKey),
     Host(HostId),
     Service(HostId),
+    Usage,
     NewDevice,
     Test,
 }
@@ -133,6 +137,8 @@ impl NotificationTag {
             Subject::Test
         } else if self.0.starts_with(NEW_DEVICE) {
             Subject::NewDevice
+        } else if self.0.starts_with(PLAN_USAGE) {
+            Subject::Usage
         } else if let Some(host) = self.after(NEW_SERVICE).or(self.after(SERVICE_NOT_UPDATED)) {
             Subject::Service(HostId::known(host))
         } else if let Some(chat) = ChatKey::parse(&self.0) {
@@ -144,6 +150,10 @@ impl NotificationTag {
 
     fn after(&self, start: &str) -> Option<&str> {
         self.0.strip_prefix(start)
+    }
+
+    fn about_usage(news: &UsageNews) -> Self {
+        Self(format!("{PLAN_USAGE}{}:{}", news.limit(), news.threshold))
     }
 
     fn about_service(host: &HostId, news: &ServiceNews) -> Self {
@@ -376,6 +386,7 @@ impl Notifications {
             Subject::Chat(chat) => is_current(&chat, told.kind),
             Subject::Host(host) => may_tell_about(&host, hosts, state),
             Subject::NewDevice => state.notifies && waits(&told.tag),
+            Subject::Usage => state.notifies && state.notifies_about_usage,
             Subject::Service(_) | Subject::Test => state.notifies,
         });
         let before = self.last;
@@ -569,6 +580,15 @@ impl Notifications {
             NotificationKind::HostOffline,
             title.replace("{name}", &host.name),
             body.in_language(state.language).to_owned(),
+        );
+    }
+
+    pub fn tell_of_usage(&mut self, news: &UsageNews, now: &ZonedDateTime, language: Language) {
+        self.tell(
+            NotificationTag::about_usage(news),
+            NotificationKind::Done,
+            news.title(language),
+            news.body(now, language),
         );
     }
 
