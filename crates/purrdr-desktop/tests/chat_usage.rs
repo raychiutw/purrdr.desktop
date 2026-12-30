@@ -163,3 +163,55 @@ fn an_agent_without_a_plan_has_only_the_context(cx: &mut TestAppContext) {
     assert!(screen.shows(main, "Plan usage isn’t available for this agent."));
     assert!(!screen.has(main, "chat-context"));
 }
+
+#[gpui_kit::test]
+fn context_from_before_says_so_beside_a_newer_plan(cx: &mut TestAppContext) {
+    let mut screen = talking(
+        "claude",
+        |host| {
+            host.usage().is("claude", plan());
+            host.usage().context_is("t1", 124_000, Some(200_000));
+        },
+        cx,
+    );
+    let main = screen.main;
+    assert!(!screen.has(main, "chat-context-old"));
+    screen
+        .computer
+        .host
+        .usage()
+        .context_fails("t1", "internal_error");
+    screen.click(main, RELOAD);
+    let told = label(&mut screen, "chat-context-old");
+    assert!(told.starts_with("Context Hasn’t Updated. From "), "{told}");
+    assert!(label(&mut screen, "chat-usage-read").starts_with("Claude Code · Updated "));
+}
+
+#[gpui_kit::test]
+fn an_agent_without_a_plan_says_its_context_is_from_before(cx: &mut TestAppContext) {
+    let mut screen = talking("pi", |host| host.usage().context_is("t1", 90_000, None), cx);
+    let main = screen.main;
+    screen.computer.host.goes_offline();
+    screen.settle();
+    assert!(screen.shows(main, "90K tokens used"));
+    assert!(screen.has(main, "chat-context-old"));
+}
+
+#[gpui_kit::test]
+fn an_older_host_is_said_to_need_an_update_without_a_plan(cx: &mut TestAppContext) {
+    let mut screen = talking("pi", |_| {}, cx);
+    let host = screen.computer.host.clone();
+    host.is_version("0.18.0");
+    host.goes_offline();
+    screen.settle();
+    host.comes_back();
+    screen.computer.finish_retries();
+    screen.settle();
+    let told = label(&mut screen, "chat-usage-told");
+    assert!(
+        told.starts_with("Update the Host Service to See Context."),
+        "{told}"
+    );
+    let main = screen.main;
+    assert!(screen.has(main, "update-for-chat-usage"));
+}

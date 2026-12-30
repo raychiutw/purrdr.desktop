@@ -159,7 +159,7 @@
 原型:[各種狀態](docs/design/prototype/chat-panel/UsageStates.png)
 
 - Context 與方案的兩個週期用三個圓環並排,呈現、分級和「已用/剩餘」的設定都和[設定的用量](#方案用量)相同,數字一律有文字。
-- 只在面板開著、按重新整理或 Agent 做完一輪時讀取,並寫出讀取時間。舊資料變淡,並註明是舊的。
+- 只在面板開著、按重新整理或 Agent 做完一輪時讀取,並寫出讀取時間。舊資料變淡,並註明是什麼時候讀到的;方案與 Context 各自註明。
 - 主機頁的 Agent 整合沒有開啟時,說明原因,按鈕帶到那台主機的「Agent 整合」。不在面板裡開啟([177](docs/design/prototype/chat-panel/UsageTurnOn.png) 的做法待擁有者確認)。
 - 讀不到、只能看或主機服務太舊時,寫出原因。其他 Agent 只有 Context。
 
@@ -416,7 +416,7 @@ GPUI 0.3.0 做不到、所以不做:對話內容從側欄或按鈕後面透出�
 
 - 設定的「用量」分頁用圓環顯示每個方案的各個週期,可以切換「已用」與「剩餘」。用到 70% 與 85% 時換顏色,數字一律有文字。
 - 同一個方案在多台主機讀到時合成一張卡,用最新的那一份,寫出是哪幾台主機。
-- 只在打開這個分頁時讀取;主機連不上時留著上一次的數字並註明。數字只留在執行期間,不存檔。
+- 只在打開這個分頁,或[聊天面板的用量](#用量與-context)要用時讀取;主機連不上時留著上一次的數字並註明。數字只留在執行期間,不存檔。
 - 帳號的電子郵件預設遮住,用分頁上的開關顯示。Workspace 名稱裡有電子郵件時一併遮住。
 
 ### 從連結打開
@@ -489,7 +489,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 內容平常會自己更新;想確認是不是最新的時候用。[macOS 選單](docs/design/prototype/updates-and-chats/ReloadMenuMac.png)、[Windows](docs/design/prototype/updates-and-chats/ReloadMenuWin.png)、[Linux](docs/design/prototype/updates-and-chats/ReloadMenuLinux.png)、[進行中](docs/design/prototype/updates-and-chats/Reloading.png)、[失敗](docs/design/prototype/updates-and-chats/ReloadFailed.png)、[設定的主機](docs/design/prototype/updates-and-chats/ReloadHosts.png)、[主機讀不到](docs/design/prototype/updates-and-chats/ReloadHostsFailed.png)、[各種狀態](docs/design/prototype/updates-and-chats/ReloadStates.png)。
 
 - 只有一個指令,重新載入最前面的視窗正在看的內容。沒有東西可以重新載入時停用,例如設定「一般」或還沒有主機。唯讀裝置也能用;不會重送訊息或回答。
-- 主視窗重讀每一台主機的聊天列表與最後一句,以及開著的對話;看終端機時只重讀列表,終端機不清空也不重連。聊天自己的視窗只重讀那個聊天,看終端機時停用。設定「主機」重讀每一台的狀態,主機的頁面只重讀那一台。設定「用量」重讀每一台的方案用量。
+- 主視窗重讀每一台主機的聊天列表與最後一句,以及開著的對話;看終端機時只重讀列表,終端機不清空也不重連。聊天面板顯示用量與 Context 時也一併重讀。聊天自己的視窗只重讀那個聊天,看終端機時停用。設定「主機」重讀每一台的狀態,主機的頁面只重讀那一台。設定「用量」重讀每一台的方案用量。
 - 讀不到的主機重新連線,正在連線的不打斷;一台慢不擋其他台。進行中再按一次不重複讀取,選單不停用。
 - macOS 在「顯示方式」選單自成一組。Windows、Linux 在選單鈕選單的「聊天」下面,只寫 F5,Ctrl+R 也能用。設定視窗沒有選單,用按鍵或「再試一次」。
 - 超過 1 秒才顯示進度,用原本的空位,內容不往下跳:列表是側邊欄標題列「新增聊天」左邊的小轉圈(Windows、Linux 在「主機」左邊),對話是標題下那一行暫時改成「正在重新載入…」,設定是標題旁的小轉圈。
