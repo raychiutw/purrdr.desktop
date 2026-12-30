@@ -3817,10 +3817,6 @@ impl Desktop {
                 self.line_moves_elsewhere(host);
                 self.send_waiting(host);
             }
-            Heard::ListedAgain => {
-                self.line_moves(host, |chat| chat.source().is_none());
-                self.send_waiting(host);
-            }
             Heard::OtherChats => {
                 if let Ok(now) = Timestamp::try_from(self.runner.now())
                     && let Some(others) = self.hosts.others(host)

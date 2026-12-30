@@ -6,10 +6,10 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use purrdr_relay_client::{
-    Chat, ChatUpdates, Connection, ConnectionStatus, Conversation, ConversationChange,
-    ConversationId, Credentials, Error, NewDeviceChange, OtherChatUpdates, OtherChats,
-    RequestChange, SshDestination, SshJoin, SuggestionChange, Suggestions, TodoUpdates, Todos,
-    Workspace, WorkspaceUpdates,
+    Chat, Connection, ConnectionStatus, Conversation, ConversationChange, ConversationId,
+    Credentials, Error, NewDeviceChange, OtherChatUpdates, OtherChats, RequestChange,
+    SshDestination, SshJoin, SuggestionChange, Suggestions, TodoUpdates, Todos, Workspace,
+    WorkspaceUpdates,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, WeakSender};
 use tokio::sync::oneshot;
@@ -542,9 +542,14 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                         return HostTrouble::IdentityChanged;
                     }
                     teller.tell(News::GreetedAgain(Greeting::of(connection)));
-                    if lost.take().is_some() && listed {
-                        let refresher = chats.refresher();
-                        refresh = Some(Box::pin(async move { refresher.refresh().await }));
+                    if lost.take().is_some() {
+                        chats = connection.watch_chats();
+                        listing = true;
+                        others = Some(connection.watch_other_chats());
+                        if refresh.is_some() {
+                            let refresher = chats.refresher();
+                            refresh = Some(Box::pin(async move { refresher.refresh().await }));
+                        }
                     }
                     tells_at = None;
                     if !asks {
@@ -580,15 +585,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                 Some(Err(cause)) => unlisted = Some(cause),
                 None => listing = false,
             },
-            result = refreshed(&mut refresh) => {
-                if result.is_ok()
-                    && let Some(update) = told_already(&mut chats).await
-                {
-                    unlisted = None;
-                    teller.tell(News::Chats(update));
-                }
-                teller.tell(News::ListedAgain(result));
-            }
+            result = refreshed(&mut refresh) => teller.tell(News::ListedAgain(result)),
             update = next_workspaces(&mut workspaces) => {
                 if matches!(update, None | Some(Err(Cause::HostTooOld))) {
                     workspaces = None;
@@ -662,18 +659,6 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
             teller.tell(News::Standing(standing));
         }
     }
-}
-
-async fn told_already(chats: &mut ChatUpdates) -> Option<Vec<Chat>> {
-    let mut latest = None;
-    poll_fn(|cx| {
-        while let Poll::Ready(Some(update)) = pin!(chats.next()).poll(cx) {
-            latest = update.ok().or(latest.take());
-        }
-        Poll::Ready(())
-    })
-    .await;
-    latest
 }
 
 async fn passed(moment: Option<Instant>) {
