@@ -1,11 +1,13 @@
 use std::collections::HashSet;
+use std::mem::replace;
 use std::time::Duration;
 
-use purrdr_relay_client::{self as relay, Ability, SourceId, SourceState};
+use purrdr_relay_client::{self as relay, Ability, ConversationId, SourceId, SourceState};
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
 use crate::ChatKey;
+use crate::offline_files::LastSaid;
 use crate::outbox::Blocked;
 
 pub(crate) const HERDR_NAME: &str = "herdr";
@@ -70,12 +72,20 @@ impl ChatAbilities {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Said {
+    NotReadYet,
+    Unknown,
+    Last(LastSaid),
+}
+
 pub(crate) struct OtherChat {
     pub known: relay::OtherChat,
     pub chat: relay::Chat,
     pub abilities: ChatAbilities,
     pub trouble: Option<SourceTrouble>,
     pub has_ended: bool,
+    said_now: Option<relay::LastMessage>,
 }
 
 impl OtherChat {
@@ -107,6 +117,7 @@ impl OtherChat {
             abilities,
             trouble,
             has_ended,
+            said_now: None,
         }
     }
 }
@@ -125,6 +136,9 @@ pub(crate) struct OtherChats {
     worked: HashSet<SourceId>,
     was_listed: bool,
     has_new_line: bool,
+    host_is_too_old: bool,
+    is_reading_last: bool,
+    last_read: HashSet<ConversationId>,
 }
 
 impl OtherChats {
@@ -147,6 +161,40 @@ impl OtherChats {
 
     pub fn is_on_a_new_line(&mut self) {
         self.has_new_line = true;
+        self.host_is_too_old = false;
+        self.is_reading_last = false;
+        self.last_read.clear();
+    }
+
+    pub fn host_is_too_old(&self) -> bool {
+        self.host_is_too_old
+    }
+
+    pub fn cannot_be_listed(&mut self) {
+        self.host_is_too_old = true;
+    }
+
+    pub fn said(&self, chat: &OtherChat) -> Said {
+        if self.has_new_line {
+            return Said::NotReadYet;
+        }
+        match (&chat.said_now, &chat.known.conversation) {
+            (Some(message), _) => LastSaid::of(message).map_or(Said::Unknown, Said::Last),
+            (None, Some(id)) if !self.last_read.contains(id) => Said::NotReadYet,
+            (None, _) => Said::Unknown,
+        }
+    }
+
+    pub fn starts_reading_last(&mut self) -> bool {
+        !replace(&mut self.is_reading_last, true)
+    }
+
+    pub fn has_read_last(&mut self) {
+        self.is_reading_last = false;
+        let read = self.chats.iter();
+        self.last_read = read
+            .filter_map(|chat| chat.known.conversation.clone())
+            .collect();
     }
 
     pub fn list(&mut self, listed: relay::OtherChats, at: Instant) {
@@ -165,9 +213,13 @@ impl OtherChats {
             sources: listed.sources,
             missing,
             has_new_line: false,
+            host_is_too_old: false,
+            is_reading_last: before.is_reading_last,
+            last_read: before.last_read,
         };
         let chats = listed.chats.into_iter().map(|mut known| {
             let was = before.chats.iter().find(|was| was.known.id == known.id);
+            let said_now = known.last_message.clone();
             let trouble = now.trouble(known.source.as_str());
             if let Some(was) = was.filter(|was| {
                 trouble.is_some()
@@ -183,7 +235,10 @@ impl OtherChats {
             let was = was.filter(|_| trouble.is_some());
             let abilities = was.map_or_else(|| ChatAbilities::of(&known), |was| was.abilities);
             let has_ended = could_open && !abilities.opens_terminal;
-            OtherChat::new(known, abilities, trouble, has_ended)
+            OtherChat {
+                said_now,
+                ..OtherChat::new(known, abilities, trouble, has_ended)
+            }
         });
         now.chats = chats.collect();
         let is_told = |was: &OtherChat| now.chats.iter().any(|chat| chat.known.id == was.known.id);

@@ -17,7 +17,7 @@ use crate::chats::keep_last_messages;
 use crate::connection_test::Room;
 use crate::connections::{ConnectionId, Connections, Left, SignInKey};
 use crate::conversation::Change;
-use crate::elsewhere::{ChatAbilities, OtherChat, OtherChats};
+use crate::elsewhere::{ChatAbilities, OtherChat, OtherChats, Said};
 use crate::hosts::Reload;
 use crate::notes::NoteRights;
 use crate::requests::{Abilities, ChatPlace};
@@ -600,7 +600,10 @@ impl Hosts {
                     Some(Happened::Connected)
                 }
             }
-            News::GreetedAgain(greeting) => {
+            News::GreetedAgain(greeting, was_lost) => {
+                if was_lost {
+                    host.others.is_on_a_new_line();
+                }
                 host.abilities = Some(greeting.abilities);
                 host.read_only = greeting.read_only;
                 watching.read_only = greeting.read_only;
@@ -644,6 +647,14 @@ impl Hosts {
             }
             News::OtherChats(listed) => {
                 host.others.list(listed, now);
+                return Some(Heard::OtherChats);
+            }
+            News::HostTooOldForSources => {
+                host.others.cannot_be_listed();
+                return Some(Heard::Status(None));
+            }
+            News::LastMessagesRead => {
+                host.others.has_read_last();
                 return Some(Heard::OtherChats);
             }
             News::Workspaces(update) => {
@@ -722,6 +733,10 @@ impl Hosts {
 
     pub fn other(&self, key: &ChatKey) -> Option<&OtherChat> {
         self.others(key.host())?.chat(key)
+    }
+
+    pub fn said_elsewhere(&self, key: &ChatKey) -> Option<Said> {
+        Some(self.others(key.host())?.said(self.other(key)?))
     }
 
     pub fn abilities_of(&self, key: &ChatKey) -> ChatAbilities {
@@ -996,6 +1011,14 @@ impl Hosts {
     pub fn read_workspaces_again(&self, host: &HostId) {
         if let Some(host) = self.host(host) {
             host.ask(ToRead::WorkspacesAgain);
+        }
+    }
+
+    pub fn read_last_messages(&mut self, host: &HostId) {
+        if let Some(host) = self.host_mut(host)
+            && host.others.starts_reading_last()
+        {
+            host.ask(ToRead::LastMessages);
         }
     }
 

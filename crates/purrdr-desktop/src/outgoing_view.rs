@@ -259,6 +259,7 @@ pub fn why_not_sent(why: NotSent, is_elsewhere: bool) -> Text {
         NotSent::WaitedTooLong => Text::WaitedTooLong,
         NotSent::AgentAsks => Text::AgentAsksYou,
         NotSent::ConversationChanged => Text::ConversationChanged,
+        NotSent::MayHaveChanged => Text::ChatMayHaveChanged,
         NotSent::Refused => Text::AppDidNotAccept,
         NotSent::EarlierNotSent => Text::EarlierNotSent,
         NotSent::Offline => Text::NotSentOffline,

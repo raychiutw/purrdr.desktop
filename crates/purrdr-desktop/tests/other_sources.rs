@@ -303,3 +303,36 @@ fn an_agent_message_opens_with_the_keyboard_and_can_be_copied(cx: &mut TestAppCo
     screen.click(main, "m2#0-toggle");
     assert!(!screen.shows(main, "All 214 tests pass."));
 }
+
+#[gpui_kit::test]
+fn a_message_that_waited_asks_to_be_checked_when_the_chat_went_on(cx: &mut TestAppContext) {
+    let mut screen = with_two_sources(cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    let chat = || {
+        let chat = FakeOtherChat::new("nestor", "a1", "Ledger totals");
+        chat.status("working").can(&["read", "send"])
+    };
+    host.shows_elsewhere([chat().i_said("Add them up", "2099-01-01T01:00:00.000Z")]);
+    screen.settle();
+    screen.click_label(
+        main,
+        "Ledger totals, Working, Add them up, Studio Mac, Nestor",
+    );
+    host.goes_offline();
+    screen.settle();
+    type_text(&mut screen, "Check March too");
+    screen.press("enter");
+    assert!(screen.shows(main, "You: Check March too"));
+    host.shows_elsewhere([chat().said("Starting over", "2099-01-01T02:00:00.000Z")]);
+    host.comes_back();
+    screen.computer.finish_retries();
+    screen.settle();
+    let why = "This chat may have new messages, so this one wasn't sent. Check the chat, then send it again.";
+    assert!(screen.shows(main, why));
+    assert!(host.agent().prompts().is_empty());
+    screen.right_click_label(main, "You: Check March too");
+    let names = menu_names(&mut screen);
+    assert!(names.contains(&"Send Again".to_owned()));
+    assert!(names.contains(&"Put Back in Message Box".to_owned()));
+}

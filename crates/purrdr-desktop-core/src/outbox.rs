@@ -15,13 +15,13 @@ use crate::attachments::{
 use crate::cause::{Cause, Refusal};
 use crate::force_quit::{ForceQuit, Forcing, Now};
 use crate::message::Prepared;
-use crate::offline_files::Session;
+use crate::offline_files::{LastSaid, Session};
 use crate::quote::Quote;
 use crate::slash_menu::SlashMenu;
 use crate::unsent::{Left, Unsent};
 use crate::{ChatKey, SourceTrouble};
 
-const LONGEST_IN_LINE: SignedDuration = SignedDuration::from_mins(10);
+pub(crate) const LONGEST_IN_LINE: SignedDuration = SignedDuration::from_mins(10);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OutgoingId(u64);
@@ -47,6 +47,7 @@ pub enum NotSent {
     WaitedTooLong,
     AgentAsks,
     ConversationChanged,
+    MayHaveChanged,
     Refused,
     EarlierNotSent,
     Offline,
@@ -258,6 +259,7 @@ impl fmt::Debug for Composer {
 pub(crate) struct InLine {
     pub since: Timestamp,
     pub session: Option<Session>,
+    pub last_said: Option<LastSaid>,
     pub to_group: bool,
 }
 
@@ -268,8 +270,12 @@ pub(crate) enum Turn {
 }
 
 impl InLine {
+    fn is_overdue(self, now: Timestamp) -> bool {
+        now.duration_since(self.since) >= LONGEST_IN_LINE
+    }
+
     pub fn turn(self, now: Timestamp, session: Option<Session>, to_group: bool) -> Turn {
-        if now.duration_since(self.since) >= LONGEST_IN_LINE {
+        if self.is_overdue(now) {
             return Turn::Ends(NotSent::WaitedTooLong);
         }
         if to_group && !self.to_group {
@@ -313,6 +319,7 @@ pub(crate) struct Outbox {
     seen: Seen,
     under_way: Option<OutgoingId>,
     line_moves: bool,
+    goes_on_in: Option<ConversationId>,
     was_cut_off: bool,
     cannot_queue: Option<CannotQueue>,
     is_open: bool,
@@ -451,7 +458,26 @@ impl Outbox {
         self.line_moves = moves;
         if moves {
             self.cannot_queue = None;
+        } else {
+            self.goes_on_in = None;
         }
+    }
+
+    pub fn end_overdue(&mut self, now: Timestamp) {
+        for entry in &mut self.entries {
+            let is_overdue = entry.in_line.is_some_and(|in_line| in_line.is_overdue(now));
+            if entry.is_queued() && is_overdue {
+                entry.shown.status = OutgoingStatus::NotSent(NotSent::WaitedTooLong);
+            }
+        }
+    }
+
+    pub fn goes_on_in(&self, conversation: Option<&ConversationId>) -> bool {
+        conversation.is_some() && self.goes_on_in.as_ref() == conversation
+    }
+
+    pub fn went_in(&mut self, conversation: Option<&ConversationId>) {
+        self.goes_on_in = conversation.cloned();
     }
 
     pub fn unsent(&self) -> impl Iterator<Item = Unsent> {
@@ -470,6 +496,7 @@ impl Outbox {
             entry.in_line = Some(InLine {
                 since: unsent.since,
                 session: unsent.session,
+                last_said: unsent.last_said,
                 to_group: unsent.to_group,
             });
             let quote = unsent.quote.as_deref().and_then(Quote::of);
@@ -755,7 +782,7 @@ impl Outbox {
             Err(Cause::Line(_)) if entry.in_line.is_some() => {
                 entry.shown.status = OutgoingStatus::Queued;
                 entry.message = None;
-                self.line_moves = false;
+                self.line_moves(false);
                 return;
             }
             Err(cause) => return self.not_sent(id, cause.into()),
@@ -808,7 +835,7 @@ impl Outbox {
         if let Some(id) = self.under_way {
             self.finished(id, Err(Cause::OutcomeUnknown));
         }
-        self.line_moves = false;
+        self.line_moves(false);
         self.give_up_waiting(NotSent::Offline, |entry| !entry.is_queued());
         self.tray.give_up(UploadTrouble::Disconnected);
         if self.stopping == Stopping::Asking {
@@ -933,6 +960,7 @@ impl Entry {
             said: quoted.map(|(_, said)| said.clone()),
             since: in_line.since,
             session: in_line.session,
+            last_said: in_line.last_said,
             to_group: in_line.to_group,
             left,
         })

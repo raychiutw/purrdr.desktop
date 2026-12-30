@@ -36,6 +36,7 @@ use crate::new_chat::{Looked, Started, ToLook, ToStart};
 use crate::new_devices::{DeviceAnswered, NewDeviceWait, ToAnswerDevice};
 use crate::new_in_source::{MadeInSource, SourceTold, ToAskSource, ToMake};
 use crate::notes::{NoteHandled, NoteRead, ToHandleNote, ToReadNote};
+use crate::outbox::LONGEST_IN_LINE;
 use crate::pages::ToReadPage;
 use crate::past_sessions::{SessionsRead, ToReadSessions};
 use crate::plan_usage::ToReadUsage;
@@ -102,6 +103,7 @@ pub(crate) enum Work {
     WaitToStop(ChatKey, u64),
     WaitForNotes,
     WaitToKeepOffline,
+    WaitInLine(HostId),
     TellCaughtUp(Viewer, u64),
     ExportLog(DiagnosticLog, PathBuf),
     WaitForUpkeep(ToWait),
@@ -362,6 +364,10 @@ impl Runner {
             Work::WaitForNotes => self.spawn(async move {
                 sleep(READS_NOTES_EVERY).await;
                 reporter.report(Event::NotesAreDue);
+            }),
+            Work::WaitInLine(host) => self.spawn(async move {
+                sleep(LONGEST_IN_LINE.unsigned_abs()).await;
+                reporter.report(Event::WaitedInLine(host));
             }),
             Work::WaitToKeepOffline => self.spawn(async move {
                 sleep(KEEPS_OFFLINE_EVERY).await;

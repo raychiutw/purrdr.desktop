@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use jiff::Timestamp;
-use purrdr_relay_client::ConversationId;
+use purrdr_relay_client::{ConversationId, LastMessage};
 use serde::{Deserialize, Serialize};
 
 use crate::message::Prepared;
@@ -31,6 +31,19 @@ impl Session {
         let mut hash = StableHash(HASH_START);
         conversation.hash(&mut hash);
         Self(hash.finish())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct LastSaid(u64);
+
+impl LastSaid {
+    pub fn of(message: &LastMessage) -> Option<Self> {
+        let at = message.sent_at.as_ref()?;
+        let mut hash = StableHash(HASH_START);
+        (&message.text, at, message.from_user).hash(&mut hash);
+        Some(Self(hash.finish()))
     }
 }
 
@@ -70,6 +83,8 @@ struct Elsewhere {
     source_name: Option<String>,
     group: Option<String>,
     abilities: ChatAbilities,
+    #[serde(default)]
+    last_said: Option<LastSaid>,
 }
 
 impl About {
@@ -92,6 +107,7 @@ impl About {
                 source_name: chat.source_name.clone(),
                 group: chat.group.clone(),
                 abilities: chat.abilities,
+                last_said: chat.last_said,
             }),
         }
     }
@@ -108,6 +124,7 @@ impl About {
             last_active: self.last_active,
             last_reply: self.last_reply,
             last_message: self.last_message.clone(),
+            last_said: elsewhere.and_then(|elsewhere| elsewhere.last_said),
             group: elsewhere.and_then(|elsewhere| elsewhere.group.clone()),
             abilities: elsewhere.map_or(ChatAbilities::IN_HERDR, |elsewhere| elsewhere.abilities),
             source_name: elsewhere.and_then(|elsewhere| elsewhere.source_name.clone()),
