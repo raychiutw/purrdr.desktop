@@ -193,6 +193,12 @@ pub struct Update(pub(crate) Event);
 
 pub struct Updates(pub(crate) mpsc::UnboundedReceiver<Update>);
 
+impl Update {
+    pub fn brings_offline_copy(&self) -> bool {
+        matches!(&self.0, Event::Offline(shelved) if shelved.is_copy())
+    }
+}
+
 impl Updates {
     pub async fn next(&mut self) -> Option<Update> {
         self.0.recv().await

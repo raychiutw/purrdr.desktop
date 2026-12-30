@@ -3,7 +3,7 @@ mod support;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use purrdr_desktop_core::{
-    Action, ConversationPhase, HostStatus, HostTrouble, Language, Place, RowContent, Token,
+    Action, ConversationPhase, HostStatus, HostTrouble, Language, Place, RowContent, Token, Update,
     ViewAct, Viewer, opens_outside, path_in_link, told_moment,
 };
 use purrdr_desktop_testing::{FakeChat, FakeMessage};
@@ -774,6 +774,67 @@ fn a_place_in_earlier_messages_is_looked_for_before_showing_anything() {
     assert_eq!(conversation.phase, ConversationPhase::Open);
     assert_eq!(conversation.position(&place.row), Some(0));
     assert_eq!(conversation.place, Some(place));
+}
+
+fn left_in_earlier_messages() -> (Running, Update, Place) {
+    let mut running = talking(numbered(0..900));
+    running.apply(Action::InView(Viewer::Main, ViewAct::LoadOlderMessages));
+    let place = leave_at(&mut running, 0);
+    let (running, copy) = running.reopen_holding_the_copy();
+    (running, copy, place)
+}
+
+fn is_back_at(running: &Running, place: Place) {
+    let conversation = running.state().conversation();
+    assert_eq!(conversation.phase, ConversationPhase::Open);
+    assert!(!conversation.is_offline() && !conversation.loading_older);
+    assert_eq!(conversation.position(&place.row), Some(0));
+    assert_eq!(conversation.rows.len(), 400);
+    assert_eq!(conversation.place, Some(place));
+}
+
+#[test]
+fn a_place_is_found_once_when_the_copy_comes_before_the_host_answers() {
+    let (mut running, copy, place) = left_in_earlier_messages();
+    running.desktop.receive(copy);
+    assert!(running.state().conversation().is_offline());
+    running.settle();
+    is_back_at(&running, place);
+}
+
+#[test]
+fn a_place_is_found_once_when_the_copy_comes_while_the_host_is_read() {
+    let (mut running, copy, place) = left_in_earlier_messages();
+    running.take_in_until(|state| state.hosts[0].status == HostStatus::Connected);
+    assert_eq!(phase(&running), ConversationPhase::Loading);
+    running.computer.settle();
+    running.desktop.receive(copy);
+    running.settle();
+    is_back_at(&running, place);
+}
+
+#[test]
+fn a_place_is_found_once_when_the_copy_comes_after_the_latest_messages() {
+    let (mut running, copy, place) = left_in_earlier_messages();
+    running.take_in_until(|state| state.conversation().loading_older);
+    assert_eq!(phase(&running), ConversationPhase::Loading);
+    running.computer.settle();
+    running.desktop.receive(copy);
+    running.settle();
+    is_back_at(&running, place);
+}
+
+#[test]
+fn a_place_is_found_with_the_latest_messages_after_a_short_break() {
+    let (mut running, copy, place) = left_in_earlier_messages();
+    running.take_in_until(|state| state.conversation().loading_older);
+    running.computer.host.falls_silent();
+    running.take_in_until(|state| !state.hosts[0].is_reached);
+    running.desktop.receive(copy);
+    assert_eq!(running.state().hosts[0].status, HostStatus::Reconnecting);
+    running.computer.host.comes_back();
+    running.finish_retries();
+    is_back_at(&running, place);
 }
 
 #[test]
