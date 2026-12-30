@@ -366,6 +366,7 @@ fn look(palette: Palette, text_size: f32) -> serde_json::Value {
         variables[format!("pie{}", place + 1)] = json!(fill);
         variables[format!("cScale{place}")] = json!(fill);
         variables[format!("git{place}")] = json!(fill);
+        variables[format!("cScaleInv{place}")] = json!(quiet);
     }
     json!({
         "theme": "base",
