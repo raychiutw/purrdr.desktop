@@ -28,9 +28,9 @@ use crate::direct::{DirectLine, HostHere};
 use crate::https::Doors;
 use crate::ssh::HostsOverSsh;
 use crate::workspaces::{Built, HOME, agents, said_beside};
-use crate::{FakeAgent, FakeNewDevices, FakeNotes, FakeRequests, FakeTerminal, FakeUpkeep};
-use crate::workspaces::{Built, HOME, agents};
-use crate::{FakeAgent, FakeNewDevices, FakeRequests, FakeTerminal, FakeUpkeep, FakeUsage};
+use crate::{
+    FakeAgent, FakeNewDevices, FakeNotes, FakeRequests, FakeTerminal, FakeUpkeep, FakeUsage,
+};
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const APP_KEY: &str = "b0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
@@ -687,15 +687,6 @@ impl FakeHost {
                             continue;
                         }
                         let answers = self.answers_to(&asked, token, &mut readings);
-                        self.upkeep().is_asked(&asked);
-                        let answers = self.refusal(&asked);
-                        let answers = answers.or_else(|| self.terminal().answer(&asked));
-                        let answers = answers.or_else(|| self.agent_requests().answer(&asked));
-                        let answers = answers.or_else(|| self.agent().answer(&asked));
-                        let answers = answers.or_else(|| self.new_devices().answer(&asked));
-                        let answers = answers.or_else(|| self.keeps_up(&asked));
-                        let answers = answers.or_else(|| self.usage().answer(&asked));
-                        let answers = answers.or_else(|| self.builds(&asked));
                         if self.is_cut_off_after(&asked) {
                             return None;
                         }
@@ -773,6 +764,7 @@ impl FakeHost {
         let answers = answers.or_else(|| self.notes().answer(asked));
         let answers = answers.or_else(|| self.new_devices().answer(asked));
         let answers = answers.or_else(|| self.keeps_up(asked));
+        let answers = answers.or_else(|| self.usage().answer(asked));
         let answers = answers.or_else(|| self.builds(asked));
         answers.unwrap_or_else(|| vec![self.answer(asked, token, readings)])
     }

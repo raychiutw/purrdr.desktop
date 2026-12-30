@@ -54,9 +54,9 @@ struct Kept {
     last_connected: Option<Timestamp>,
     asks_about_backup: bool,
     backup_declined: bool,
+    told_service_news: Vec<String>,
     notes_allowed: bool,
     undo: Undo,
-    told_service_news: Vec<String>,
     was_reached: bool,
     reading: Vec<ToFollow>,
     reload: Option<Reload>,
@@ -173,8 +173,8 @@ impl Hosts {
             notifications,
             last_connected,
             backup_declined,
-            notes_allowed,
             told_service_news,
+            notes_allowed,
             ..
         } = host;
         let method = connections.current().clone();
@@ -204,9 +204,9 @@ impl Hosts {
             last_connected,
             asks_about_backup: false,
             backup_declined,
+            told_service_news,
             notes_allowed,
             undo: Undo::default(),
-            told_service_news,
             was_reached: false,
             reading: Vec::new(),
             reload: None,
@@ -1031,6 +1031,7 @@ impl Kept {
             last_connected: self.last_connected,
             asks_about_backup: self.asks_about_backup,
             backup_declined: self.backup_declined,
+            told_service_news: self.told_service_news.clone(),
             notes: self.notes(),
             notes_allowed: self.notes_allowed,
             reloading: self.reload.map(Reload::shown),
@@ -1039,12 +1040,6 @@ impl Kept {
             workspaces_blocked: self
                 .blocked(|abilities| abilities.changes_workspaces)
                 .or(self.workspaces.is_none().then_some(Blocked::ChatClosed)),
-            told_service_news: self.told_service_news.clone(),
-            reloading: self.reload.as_ref().map(|reload| match reload.is_slow {
-                true => Reloading::TakesLong,
-                false => Reloading::JustBegan,
-            }),
-            tabs_blocked: self.tabs_blocked(),
             lets_devices_in: self.abilities.is_none_or(|it| it.lets_devices_in),
             service_is_too_old: self.service_is_too_old(),
             reads_usage: self.abilities.is_none_or(|it| it.reads_usage),

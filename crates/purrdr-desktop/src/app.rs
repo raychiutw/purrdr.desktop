@@ -11,12 +11,9 @@ use gpui_kit::{
     WindowId, WindowOptions, px, size,
 };
 use purrdr_desktop_core::{
-    Action, AddingHost, ChatKey, Columns, Content, Desktop, HostId, HostPart, Language,
+    Action, AddingHost, AskedTo, ChatKey, Columns, Content, Desktop, HostId, HostPart, Language,
     LoginItemStatus, NewDeviceKey, Notification, NotificationTag, OpenedAgain, Place, SettingsPage,
-    State, Step, TabAct, Text, UpkeepAct, VersionCheck, ViewAct, Viewer, WindowPlacement,
-    Action, AddingHost, AskedTo, ChatKey, Columns, Content, Desktop, HostId, Language,
-    LoginItemStatus, NewDeviceKey, Notification, NotificationTag, OpenedAgain, Place, SettingsPage,
-    State, Step, Text, Typed, VersionCheck, WindowPlacement,
+    State, Step, TabAct, Text, Typed, UpkeepAct, VersionCheck, ViewAct, Viewer, WindowPlacement,
 };
 
 use crate::about::AboutWindow;
@@ -71,11 +68,11 @@ struct Shell {
     looked_at: Option<Columns>,
     view: Option<WeakEntity<MainWindow>>,
     settings: Option<AnyWindowHandle>,
+    about: Option<AnyWindowHandle>,
     chats: HashMap<ChatKey, ShownChat>,
     brings_chats_back: bool,
     chat_in_front: Option<ChatKey>,
     asks_in: Viewer,
-    about: Option<AnyWindowHandle>,
     searches: bool,
     can_copy: bool,
     view_of_main: View,
@@ -130,11 +127,11 @@ pub fn start_as(
         looked_at: None,
         view: None,
         settings: None,
+        about: None,
         chats: HashMap::new(),
         brings_chats_back: true,
         chat_in_front: None,
         asks_in: Viewer::Main,
-        about: None,
         searches: false,
         can_copy: false,
         view_of_main: View {
@@ -277,18 +274,15 @@ pub fn open_at_login(on: bool, cx: &mut App) {
 fn open_notification(tag: NotificationTag, cx: &mut App) {
     let shell = cx.global::<Shell>();
     let state = shell.desktop.read(cx).state();
-    let is_about_host = state.host_of(&tag).is_some();
+    let opens_settings = state.opens_settings(&tag);
     let beside = state.window_told_of(&tag).map(|window| window.chat.clone());
-    let has_main = shell.main.is_some();
     apply(Action::OpenNotification(tag), cx);
     if let Some(chat) = beside {
         show_chat_window(&chat, cx);
         cx.activate(true);
-    } else if is_about_host && has_main {
-    let is_about_host = shell.desktop.read(cx).state().host_of(&tag).is_some();
-    let opens_settings = shell.desktop.read(cx).state().opens_settings(&tag);
-    apply(Action::OpenNotification(tag), cx);
-    come_forward_to(opens_settings, cx);
+    } else {
+        come_forward_to(opens_settings, cx);
+    }
 }
 
 pub fn open_link(link: Typed, cx: &mut App) {
@@ -537,9 +531,8 @@ pub fn open_from_list(chat: ChatKey, cx: &mut App) {
         main.update(cx, |main, _| main.is_pressed_on_list());
     }
     open_to_write(Action::OpenChat(chat), cx);
-fn ask_about_tailscale(cx: &mut App) {
-    let view = cx.global::<Shell>().tailscale.clone();
-    view.update(cx, |_, cx| TailscaleView::follow_later(cx));
+}
+
 fn ask_what_waits(cx: &mut App) {
     let shell = cx.global::<Shell>();
     let (tailscale, link_notices) = (shell.tailscale.clone(), shell.link_notices.clone());
@@ -593,7 +586,7 @@ pub fn show_menus(cx: &mut App) {
         };
         let (can_copy, can_reload) = (
             shell.can_copy,
-            what_reloads(front.as_ref(), state).is_some(),
+            !is_about_in_front(cx) && what_reloads(front.as_ref(), state).is_some(),
         );
         let windows = OpenWindow::all(state, front.as_ref());
         let is_checking_version = state.version_check == VersionCheck::Checking;
@@ -1226,9 +1219,8 @@ fn open_main_window(cx: &mut App) {
             shell.opens_main = false;
             let opens_settings = std::mem::take(&mut shell.then_opens_settings);
             show_menus(cx);
-            bring_chats_back(cx);
-            ask_about_tailscale(cx);
             ask_what_waits(cx);
+            bring_chats_back(cx);
             if opens_settings {
                 open_settings(cx);
             }
@@ -1308,16 +1300,12 @@ pub fn show_new_device(device: NewDeviceKey, cx: &mut App) {
 }
 
 pub fn reload(cx: &mut App) {
-    if cx.active_window().is_none() {
+    if cx.active_window().is_none() || is_about_in_front(cx) {
         return;
     }
     let state = cx.global::<Shell>().desktop.read(cx).state();
     if let Some(action) = what_reloads(in_front(cx).as_ref(), state) {
         apply(action, cx);
-    if state.settings_page == SettingsPage::Usage {
-        apply_later(Action::ReloadUsage, cx);
-    } else if let Some(host) = state.host_page.clone() {
-        apply_later(Action::ReloadHost(host), cx);
     }
 }
 
@@ -1326,11 +1314,20 @@ fn what_reloads(front: Option<&Viewer>, state: &State) -> Option<Action> {
         let can_reload = state.can_reload(viewer);
         return can_reload.then(|| Action::Reload(viewer.clone()));
     }
-    let shows_hosts = state.settings_page == SettingsPage::Hosts && !state.hosts.is_empty();
-    shows_hosts.then(|| match &state.host_page {
-        Some(host) => Action::ReloadHost(host.clone()),
-        None => Action::ReloadHosts,
-    })
+    if state.hosts.is_empty() {
+        return None;
+    }
+    match (state.settings_page, &state.host_page) {
+        (SettingsPage::Hosts, Some(host)) => Some(Action::ReloadHost(host.clone())),
+        (SettingsPage::Hosts, None) => Some(Action::ReloadHosts),
+        (SettingsPage::Usage, _) => Some(Action::ReloadUsage),
+        _ => None,
+    }
+}
+
+fn is_about_in_front(cx: &App) -> bool {
+    let about = cx.global::<Shell>().about;
+    about.is_some() && about == cx.active_window()
 }
 
 pub fn leave_guide(action: Action, cx: &mut App) {

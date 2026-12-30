@@ -1,6 +1,5 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::{RadioGroup, TestSupportExt as _};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::radio::Radio;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -17,13 +16,11 @@ use crate::herdr_page::HERDR;
 use crate::host_page::{self, HostPage};
 use crate::menu::{Choice, Menu, pop_up_button};
 use crate::parts::{
-    Words, card, choice, heading, labelled, note, over_the_top, paw, reloading, row,
-    settings_trouble, sidebar, sidebar_row, switch, title_bar, title_bar_button, warning,
+    Words, card, choice, heading, labelled, over_the_top, reloading, row, settings_trouble,
+    sidebar, sidebar_row, switch, title_bar, title_bar_button, warning,
 };
 use crate::system::habits;
-use crate::{app, hosts_page, layout, licenses, notifications_page, system_panels, theme};
-use crate::{app, hosts_page, layout, licenses, notifications_page, theme, usage_page};
-use crate::{about, app, hosts_page, layout, notifications_page, theme, usage_page};
+use crate::{about, app, hosts_page, layout, notifications_page, system_panels, theme, usage_page};
 
 fn categories(cx: &App) -> Vec<(SettingsPage, &'static str, Icon)> {
     let mut categories = vec![
@@ -93,7 +90,6 @@ impl SettingsWindow {
         .detach();
         app::look_up_system_choices(cx);
         system_panels::leave_out_of_window_menu(window);
-        cx.observe_window_activation(window, |_, window, cx| {
         cx.observe_window_activation(window, |this, window, cx| {
             let is_active = window.is_window_active();
             app::apply_later(Action::LookAtSettings(is_active), cx);
@@ -202,17 +198,13 @@ impl SettingsWindow {
                     .pl(layout::PAGE_INSET)
                     .gap(layout::WIDE_GAP)
                     .child(heading(
-                        words.get(name(state.settings_page)),
+                        words.get(name(shown_page(state, cx))),
                         layout::BASE_TEXT,
                     ))
                     .when(is_reloading && state.is_reloading(), |title| {
                         title.child(reloading(words, cx))
                     })
             }
-            None => title.pl(layout::PAGE_INSET).child(heading(
-                words.get(name(shown_page(state, cx))),
-                layout::BASE_TEXT,
-            )),
         }
     }
 

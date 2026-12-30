@@ -511,7 +511,7 @@ fn ring(share: u8, color: Hsla, cx: &App) -> Div {
         )
 }
 
-fn arc(bounds: Bounds<Pixels>, share: f32) -> Option<Path<Pixels>> {
+fn arc(bounds: Bounds<Pixels>, share: f32) -> Option<Path> {
     let center = bounds.center();
     let radius = (bounds.size.width - layout::RING_LINE) / 2.;
     let at = |share: f32| {

@@ -3,8 +3,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use purrdr_relay_client::{
-    Chat, Connection, Delivery, ForceStopOutcome, NewTab, OutgoingMessage, StopReport,
-    Chat, Connection, Delivery, Error, NewTab, OutgoingMessage, PlanUsage, StopReport,
+    Chat, Connection, Delivery, Error, ForceStopOutcome, NewTab, OutgoingMessage, PlanUsage,
+    StopReport,
 };
 use tokio::sync::{mpsc, watch};
 use tokio::time::{sleep, timeout};

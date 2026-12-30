@@ -4,8 +4,7 @@ use gpui_kit::component::button::{ButtonCustomVariant, ButtonVariant};
 use gpui_kit::component::dialog::{DialogButtonProps, DialogId};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, IntoElement, Role, Window, div};
-use gpui_kit::{AnyWindowHandle, App, Window};
+use gpui_kit::{AnyWindowHandle, App, IntoElement, Role, Window, div};
 
 use crate::layout;
 use crate::parts::{heading, labelled, paragraph};

@@ -155,7 +155,6 @@ pub use ssh::{PresentedHostKey, SshTrouble};
 pub use tab_changes::{
     ClosingTab, ClosingWorkspace, Renamed, RenamingTab, TabAct, TabChange, TabTrouble, WorkingAgent,
 };
-pub use tab_changes::{ClosingTab, RenamingTab, TabAct, TabChange, TabTrouble};
 pub use tailscale::{AskedToSignIn, SignInsAsked, TailscaleSignIn, TailscaleSignInKey};
 pub use terminal::{ChatTerminal, Pasted, TerminalEnd, TerminalStatus};
 pub use terminal_colors::{TERMINAL_BACKGROUND, TERMINAL_FOREGROUND};
