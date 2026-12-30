@@ -300,3 +300,20 @@ fn names_and_sizes_are_safe_to_show_and_keep() {
         assert_eq!(told_file_size(bytes), told);
     }
 }
+
+#[test]
+fn what_failed_just_before_the_line_was_lost_is_read_after_reconnecting() {
+    let (mut running, host) = with_files();
+    host.falls_silent();
+    act(&mut running, PICTURE, FileAct::Show);
+    running.wait(30);
+    let lost = FileStage::Failed(FileTrouble::LostConnection);
+    assert!(*stage(&running, PICTURE) == lost);
+    assert!(running.state().hosts[0].is_reached);
+    host.goes_offline();
+    running.wait(60);
+    assert!(!running.state().hosts[0].is_reached);
+    host.comes_back();
+    running.finish_retries();
+    assert!(matches!(stage(&running, PICTURE), FileStage::Shown(_)));
+}

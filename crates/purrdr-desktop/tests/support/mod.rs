@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
@@ -13,6 +14,7 @@ use gpui_kit::{
     Keystroke, MouseMoveEvent, OwnedMenuItem, PlatformInput, Role, ScrollDelta, TestAppContext,
     VisualTestContext, Window, point, px, size,
 };
+use image::{DynamicImage, ImageFormat, RgbaImage};
 use purrdr_desktop::{
     Answer, Browser, Clicks, DisplayNeeds, Dock, LoginItem, LoginItemNews, MenuLine, MenuPlace,
     Notifier, Opening, Permissions, Question, Sounds, System, SystemFiles, SystemPanels, Tray,
@@ -44,6 +46,14 @@ pub const SELECT_ALL: &str = if cfg!(target_os = "macos") {
 } else {
     "ctrl-a"
 };
+
+pub fn drawn(width: u32, height: u32) -> Vec<u8> {
+    let mut content = Cursor::new(Vec::new());
+    DynamicImage::from(RgbaImage::new(width, height))
+        .write_to(&mut content, ImageFormat::Png)
+        .expect("圖片");
+    content.into_inner()
+}
 
 pub fn paste_link(screen: &mut Screen) {
     let link = screen.computer.host.link();

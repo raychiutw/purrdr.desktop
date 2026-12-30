@@ -1,22 +1,11 @@
 mod support;
 
-use std::io::Cursor;
-
 use gpui_kit::TestAppContext;
-use image::{DynamicImage, ImageFormat, RgbaImage};
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
-use support::{OpenedBy, Screen, add_host};
+use support::{OpenedBy, Screen, add_host, drawn};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const MB: usize = 1024 * 1024;
-
-fn drawn(width: u32, height: u32) -> Vec<u8> {
-    let mut content = Cursor::new(Vec::new());
-    DynamicImage::from(RgbaImage::new(width, height))
-        .write_to(&mut content, ImageFormat::Png)
-        .expect("圖片");
-    content.into_inner()
-}
 
 fn talking<'a>(
     computer: Computer,

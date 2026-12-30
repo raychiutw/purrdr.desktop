@@ -295,6 +295,23 @@ fn a_file_still_being_read_shows_and_can_be_removed(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn an_upload_cut_off_by_the_connection_still_says_to_wait(cx: &mut TestAppContext) {
+    let (mut screen, files) = (talking(cx), Files::new());
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    host.takes_only_chunks(0);
+    choose(&mut screen, [files.notes()]);
+    wait_for(&mut screen, "notes.txt, 1 KB");
+    screen.click(main, "send");
+    host.goes_offline();
+    screen.settle();
+    assert!(screen.shows(main, "Couldn't Upload the File to the Host"));
+    screen.press("enter");
+    let note = "The host is offline. Messages with attachments can't be sent until it's back. Remove them to queue the text.";
+    assert!(screen.shows(main, note));
+}
+
+#[gpui_kit::test]
 fn an_older_host_has_to_be_updated_first(cx: &mut TestAppContext) {
     let computer = Computer::new();
     computer.host.is_version("0.6.0");

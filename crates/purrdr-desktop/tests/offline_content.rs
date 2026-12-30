@@ -1,14 +1,12 @@
 mod support;
 
-use std::io::Cursor;
 use std::time::Duration;
 
 use gpui_kit::{AnyWindowHandle, TestAppContext};
-use image::{DynamicImage, ImageFormat, RgbaImage};
 use purrdr_desktop::System;
 use purrdr_desktop_core::Viewer;
 use purrdr_desktop_testing::{FakeChat, FakeMessage};
-use support::{Screen, add_host, type_text};
+use support::{Screen, add_host, drawn, type_text};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const REPLY: &str = "Claude Code: Retries work now.";
@@ -31,14 +29,6 @@ fn with_two_chats(system: System, cx: &mut TestAppContext) -> Screen<'_> {
     screen.click_label(main, CHAT);
     wait(&mut screen, LONG_ENOUGH_TO_KEEP);
     screen
-}
-
-fn picture() -> Vec<u8> {
-    let mut content = Cursor::new(Vec::new());
-    DynamicImage::from(RgbaImage::new(400, 200))
-        .write_to(&mut content, ImageFormat::Png)
-        .expect("圖片");
-    content.into_inner()
 }
 
 fn wait(screen: &mut Screen, seconds: u64) {
@@ -215,9 +205,9 @@ fn clearing_says_that_unsent_messages_are_kept(cx: &mut TestAppContext) {
 fn images_and_attachments_are_not_kept_and_load_after_reconnecting(cx: &mut TestAppContext) {
     let mut screen = with_two_chats(System::CURRENT, cx);
     let host = screen.computer.host.clone();
-    host.files().has("/tmp/sheet.png", picture());
+    host.files().has("/tmp/sheet.png", drawn(400, 200));
     host.files().has("/tmp/photo.heic", "a picture");
-    host.files().has("/work/chart.png", picture());
+    host.files().has("/work/chart.png", drawn(400, 200));
     let uploads = [("image", "/tmp/sheet.png"), ("image", "/tmp/photo.heic")];
     host.writes(
         "t2",
