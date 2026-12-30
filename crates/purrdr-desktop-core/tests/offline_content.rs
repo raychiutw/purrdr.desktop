@@ -23,8 +23,7 @@ fn files(running: &Running) -> Vec<PathBuf> {
 }
 
 fn folder(running: &Running) -> PathBuf {
-    let settings = running.computer.settings_file();
-    settings.parent().expect("設定的資料夾").join("offline")
+    running.computer.local_folder().join("offline")
 }
 
 fn said(running: &Running) -> Vec<&str> {

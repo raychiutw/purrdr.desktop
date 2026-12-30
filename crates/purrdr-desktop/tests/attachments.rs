@@ -250,9 +250,48 @@ fn an_offline_host_makes_attachments_wait(cx: &mut TestAppContext) {
     wait_for(&mut screen, "notes.txt, 1 KB");
     screen.computer.host.goes_offline();
     screen.settle();
-    assert!(screen.has(main, "cannot-queue"));
-    assert!(screen.shows(main, "Messages with Attachments Can't Wait in Line"));
+    let note = "The host is offline. Messages with attachments can't be sent until it's back. Remove them to queue the text.";
+    assert!(screen.shows(main, note));
+    assert!(!screen.has(main, "cannot-queue"));
     assert_eq!(screen.find(main, "send").disabled(), Some(true));
+
+    type_text(&mut screen, "Read this");
+    screen.press("enter");
+    assert!(screen.shows(main, "Messages with Attachments Can't Wait in Line. Send it when you're connected, or remove the attachment. Your message stays here."));
+    assert!(!screen.shows(main, note));
+    assert_eq!(draft(&mut screen), "Read this");
+
+    screen.click_label(main, "Remove notes.txt");
+    assert!(!screen.has(main, "cannot-queue"));
+    let waits = "Messages you send offline wait in line and go out when you reconnect. You can't attach files or change the model offline.";
+    assert!(screen.shows(main, waits));
+}
+
+#[gpui_kit::test]
+fn a_file_still_being_read_shows_and_can_be_removed(cx: &mut TestAppContext) {
+    let (mut screen, files) = (talking(cx), Files::new());
+    let main = screen.main;
+    type_text(&mut screen, "Read this");
+    screen.press(ATTACH);
+    let notes = files.notes();
+    screen
+        .cx
+        .simulate_path_prompt_response(|_| Some(vec![notes]));
+    screen.cx.run_until_parked();
+    screen
+        .cx
+        .update_window(main, |_, window, cx| {
+            window.render_frame(cx);
+            assert!(window.try_find_by_label("notes.txt, Reading…").is_some());
+            assert_eq!(window.find("send").disabled(), Some(true));
+            window.click(("remove-attachment", 1_u64), cx);
+        })
+        .expect("主視窗");
+    screen.settle();
+    std::thread::sleep(Duration::from_millis(50));
+    screen.settle();
+    assert!(!screen.has(main, "attachments"));
+    assert_eq!(screen.find(main, "send").disabled(), Some(false));
 }
 
 #[gpui_kit::test]

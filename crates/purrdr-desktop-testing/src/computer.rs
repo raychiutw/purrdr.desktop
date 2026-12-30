@@ -82,6 +82,10 @@ impl Computer {
         self.folder.path().join("purrdr").join("settings.json")
     }
 
+    pub fn local_folder(&self) -> PathBuf {
+        self.folder.path().join("purrdr-local")
+    }
+
     pub fn sleeps(&self, time: Duration, timers: Timers) {
         match timers {
             Timers::Stop => {
