@@ -199,7 +199,7 @@ fn trouble(known: &HostFile, words: &Words) -> Option<String> {
         FileTrouble::NotAFile => Text::NotAFile,
         FileTrouble::NotAllowed => Text::FileNotAllowed,
         FileTrouble::TooLarge => Text::TooLargeToDownload,
-        FileTrouble::Changed => Text::FileChanged,
+        FileTrouble::Changed => Text::FileJustChanged,
         FileTrouble::HostTooOld => Text::UpdateToOpenFiles,
         FileTrouble::LostConnection => Text::DownloadCutOff,
         FileTrouble::Unreadable => Text::DownloadFailed,
@@ -286,7 +286,8 @@ fn buttons(
             (_, true) => Text::OpenEllipsis,
             _ => Text::Open,
         };
-        let open = button("open", name, words.about(Text::OpenNamed, file.name())).disabled(waits);
+        let open =
+            button("open", name, words.about(Text::OpenFileNamed, file.name())).disabled(waits);
         does(open, FileAct::Open)
     });
     let to_save = file.clone();
@@ -343,7 +344,7 @@ fn menu(file: &HostPath, words: &Words, cx: &App) -> Menu {
         menu = menu.choice(does(Text::QuickLook, FileAct::QuickLook).disabled(is_refused));
     }
     let to_save = file.clone();
-    let save = Choice::new(words.asking(Text::SaveAsEllipsis, cx))
+    let save = Choice::new(words.asking(Text::SaveFileAsEllipsis, cx))
         .disabled(is_refused)
         .on_choose(move |window, cx| save_as(&to_save, window, cx));
     let path = file.path().to_owned();

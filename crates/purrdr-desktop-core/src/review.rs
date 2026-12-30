@@ -146,12 +146,14 @@ pub(crate) struct ToCheckReview {
     pub chat: ChatKey,
     pub known: relay::Chat,
     turn: u64,
+    as_is: bool,
     paths: Vec<String>,
 }
 
 pub(crate) struct ReviewChecked {
     pub chat: ChatKey,
     turn: u64,
+    as_is: bool,
     files: HashMap<String, FileNow>,
 }
 
@@ -165,6 +167,7 @@ impl ToCheckReview {
         ReviewChecked {
             chat: self.chat,
             turn: self.turn,
+            as_is: self.as_is,
             files,
         }
     }
@@ -379,13 +382,6 @@ impl DraftReview {
         if self.is_checking || self.comments.is_empty() || self.is_being_sent() {
             return None;
         }
-        for kept in &mut self.comments {
-            kept.is_decided = match &kept.issue {
-                Some(LineIssue::Unreadable) => as_is,
-                Some(_) => as_is || kept.is_decided,
-                None => false,
-            };
-        }
         self.is_checking = true;
         self.turn += 1;
         let mut paths: Vec<_> = self.comments.iter().map(|kept| kept.path.clone()).collect();
@@ -395,6 +391,7 @@ impl DraftReview {
             chat: chat.clone(),
             known: known.clone(),
             turn: self.turn,
+            as_is,
             paths,
         })
     }
@@ -405,6 +402,11 @@ impl DraftReview {
         }
         self.is_checking = false;
         for kept in &mut self.comments {
+            kept.is_decided = match &kept.issue {
+                Some(LineIssue::Unreadable) => checked.as_is,
+                Some(_) => checked.as_is || kept.is_decided,
+                None => false,
+            };
             if let Some(now) = checked.files.get(&kept.path) {
                 kept.met(now);
             }
@@ -422,14 +424,13 @@ impl DraftReview {
         status == Some(OutgoingStatus::Sending)
     }
 
-    pub fn message(&mut self, language: Language) -> Option<Arc<str>> {
-        self.save();
+    pub fn message(&self, language: Language) -> Option<String> {
         if self.is_checking || self.comments.is_empty() || self.is_being_sent() {
             return None;
         }
         let comments = self.in_order().into_iter();
         let told: Vec<_> = comments.map(|kept| kept.told(language)).collect();
-        Some(told.join("\n\n").into())
+        Some(told.join("\n\n"))
     }
 
     pub fn earlier(&self) -> Option<OutgoingId> {

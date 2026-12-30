@@ -127,6 +127,7 @@ impl Render for ChatPanelView {
                     .child(
                         v_flex()
                             .id("chat-panel-sections")
+                            .test_support()
                             .size_full()
                             .track_scroll(&self.scroll)
                             .overflow_y_scroll()

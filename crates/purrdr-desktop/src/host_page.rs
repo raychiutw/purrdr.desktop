@@ -24,8 +24,8 @@ use crate::parts::{
 use crate::system_panels::Question;
 use crate::upkeep_parts::doors;
 use crate::{
-    agents_page, app, backup, connections_page, devices_page, herdr_page, host_icon,
-    host_service_page, layout, notifications_page, theme, tools_page,
+    agents_page, app, backup, connections_page, devices_page, files_page, herdr_page, host_icon,
+    host_service_page, layout, notifications_page, shells_page, theme, tools_page,
 };
 
 struct Section {
@@ -81,6 +81,15 @@ const SECTIONS: &[Section] = &[
             let agents = agents_page::entrance(state, host, words, cx)?;
             let devices = devices_page::entrance(state, host, words, cx)?;
             Some(doors([agents, devices], cx).into_any_element())
+        },
+    },
+    Section {
+        needs_host: &[Text::FileManagement, Text::LoginShell],
+        shown: |_, shown, cx| {
+            let Shown { state, host, words } = shown;
+            let files = files_page::entrance(state, host, words, cx);
+            let shells = shells_page::entrance(state, host, words, cx);
+            Some(doors([files, shells], cx).into_any_element())
         },
     },
     Section {
@@ -517,6 +526,8 @@ impl Render for HostPage {
                 HostPart::Tool(id) => tools_page::page(host, upkeep, id, &words, cx),
                 HostPart::Agents => agents_page::page(host, upkeep, &words, cx),
                 HostPart::Devices => devices_page::page(&state, host, upkeep, &words, cx),
+                HostPart::Files => files_page::page(&state, host, &words, cx),
+                HostPart::Shells => shells_page::page(&state, host, &words, cx),
             });
         }
         page.child(head(host, &words, cx))

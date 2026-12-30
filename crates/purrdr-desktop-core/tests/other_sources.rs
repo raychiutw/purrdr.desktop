@@ -3,8 +3,9 @@ mod support;
 use purrdr_desktop_core::{
     Action, Asked, Blocked, ChatSort, ChatStatus, Columns, ConversationPhase, Hindrance,
     HostStatus, HostTrouble, Language, LookElsewhere, NotSent, NotificationKind, NotificationTag,
-    OutgoingStatus, RequestAct, RequestNotice, RowContent, SourceTrouble, StopTold, Stopping,
-    TerminalEnd, TerminalFit, TerminalSize, TerminalStatus, Typed, Verdict, ViewAct, Viewer,
+    OutgoingStatus, PanelSection, RequestAct, RequestNotice, RowContent, SourceTrouble, StopTold,
+    Stopping, TerminalEnd, TerminalFit, TerminalSize, TerminalStatus, Typed, Verdict, ViewAct,
+    Viewer,
 };
 use purrdr_desktop_testing::{
     FakeChat, FakeMessage, FakeOtherChat, FakeReply, FakeSource, Herdr, approval, asked_elsewhere,
@@ -397,6 +398,76 @@ fn nothing_is_sent_or_stopped_while_the_source_is_away() {
     assert_eq!(&*composer.draft, "Check March too");
     let away = Blocked::Source(SourceTrouble::NotRunning);
     assert_eq!(composer.blocked, Some(away));
+}
+
+fn in_line(can: &[&'static str]) -> Running {
+    let mut running = at_work(can);
+    running.computer.host.goes_offline();
+    running.finish_retries();
+    send(&mut running, "Check March too");
+    let queued = [("Check March too", OutgoingStatus::Queued)];
+    assert_eq!(outgoing(&running), queued);
+    running
+}
+
+#[test]
+fn what_i_send_offline_goes_out_even_after_reopening() {
+    let running = in_line(&["read", "send"]);
+    let host = running.computer.host.clone();
+    let mut running = running.reopen();
+    assert!(host.agent().prompts().is_empty());
+    host.comes_back();
+    running.finish_retries();
+    assert_eq!(host.agent().prompts(), ["Check March too"]);
+}
+
+#[test]
+fn what_waited_in_line_is_not_lost_when_the_source_is_away() {
+    let mut running = in_line(&["read", "send"]);
+    let host = running.computer.host.clone();
+    host.source_is("nestor", "not_running");
+    host.comes_back();
+    running.finish_retries();
+    let why = OutgoingStatus::NotSent(NotSent::SourceTrouble);
+    assert_eq!(outgoing(&running), [("Check March too", why)]);
+    let mut running = running.reopen();
+    running.settle();
+    open(&mut running, "Ledger totals");
+    assert_eq!(outgoing(&running), [("Check March too", why)]);
+    assert!(host.agent().prompts().is_empty());
+}
+
+#[test]
+fn chats_i_read_stay_after_reopening_while_their_tool_is_away() {
+    let mut running = beside_herdr(SOURCES[0]);
+    let host = running.computer.host.clone();
+    host.writes("t1", numbered(0..2));
+    host.writes("nestor:a1", numbered(0..2));
+    open(&mut running, "Refund retries");
+    open(&mut running, "Ledger totals");
+    host.herdr(Herdr::NotRunning);
+    let mut running = running.reopen();
+    running.settle();
+    assert!(running.chat_names().contains(&"Refund retries"));
+    host.herdr(Herdr::Running);
+    host.source_is("nestor", "not_running");
+    host.shows_elsewhere([]);
+    let mut running = running.reopen();
+    running.settle();
+    assert!(running.chat_names().contains(&"Refund retries"));
+    assert!(running.chat_names().contains(&"Ledger totals"));
+}
+
+#[test]
+fn the_panel_holds_only_what_the_chat_can_show() {
+    let mut running = at_work(&["read", "send"]);
+    assert!(running.state().panel_sections().is_empty());
+    assert!(!running.state().has_panel());
+    let todos = [("Check March", "in_progress")];
+    running.computer.host.lists_todos("nestor:a1", todos);
+    running.settle();
+    assert_eq!(running.state().panel_sections(), [PanelSection::Todos]);
+    assert!(running.state().has_panel());
 }
 
 #[test]

@@ -25,6 +25,8 @@ pub enum HostPart {
     Tool(SourceId),
     Agents,
     Devices,
+    Files,
+    Shells,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

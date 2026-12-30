@@ -445,7 +445,10 @@ fn a_host_that_does_not_know_who_is_working_may_interrupt_someone() {
 #[test]
 fn a_part_of_the_page_is_left_before_the_page_is() {
     let (mut running, _) = with_its_page();
-    let part = |running: &Running| running.state().host_upkeep.as_ref().map(|it| it.part);
+    let part = |running: &Running| {
+        let upkeep = running.state().host_upkeep.as_ref();
+        upkeep.map(|it| it.part.clone())
+    };
     assert_eq!(part(&running), Some(None));
     act(&mut running, UpkeepAct::Show(HostPart::HostService));
     assert_eq!(part(&running), Some(Some(HostPart::HostService)));

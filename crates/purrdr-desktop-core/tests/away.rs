@@ -118,6 +118,18 @@ fn coming_back_after_a_while_tells_what_was_done_and_for_how_long() {
 }
 
 #[test]
+fn a_reply_that_is_only_a_diagram_or_a_formula_is_told() {
+    for said in ["```mermaid\ngraph TD; A-->B\n```", "$$x^2$$"] {
+        let mut running = left_a_chat();
+        pass(&running, 40);
+        let host = running.computer.host.clone();
+        host.writes("t1", [user("u2", "Draw it", 5), agent("a1", said, 9)]);
+        open(&mut running, REFUNDS);
+        assert!(shown(&running).contains(&"1 in 4".to_owned()), "{said}");
+    }
+}
+
+#[test]
 fn a_short_absence_is_not_told() {
     let mut running = left_a_chat();
     pass(&running, 14);

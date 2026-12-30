@@ -9,7 +9,6 @@ use purrdr_relay_client::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::SourceTrouble;
 use crate::attachments::{Attached, Attaching, Kept, Tray, UploadTrouble};
 use crate::cause::{Cause, Refusal};
 use crate::force_quit::{ForceQuit, Forcing, Now};
@@ -18,6 +17,7 @@ use crate::offline_files::Session;
 use crate::quote::Quote;
 use crate::slash_menu::SlashMenu;
 use crate::unsent::{Left, Unsent};
+use crate::{ChatKey, SourceTrouble};
 
 const LONGEST_IN_LINE: SignedDuration = SignedDuration::from_mins(10);
 
@@ -321,9 +321,9 @@ pub(crate) struct Outbox {
 }
 
 impl Outbox {
-    pub fn elsewhere() -> Self {
+    pub fn of(chat: &ChatKey) -> Self {
         Self {
-            is_elsewhere: true,
+            is_elsewhere: chat.source().is_some(),
             ..Self::default()
         }
     }
@@ -684,7 +684,7 @@ impl Outbox {
     }
 
     fn next_in_line(&mut self, turn: impl Fn(InLine) -> Turn) -> Option<&mut Entry> {
-        let (mut next, mut has_ended) = (None, false);
+        let mut next = None;
         for entry in &mut self.entries {
             let in_line = match (entry.shown.status, entry.in_line) {
                 (OutgoingStatus::Sending, _) => {
@@ -706,12 +706,8 @@ impl Outbox {
                 }
                 Turn::Ends(why) => {
                     entry.shown.status = OutgoingStatus::NotSent(why);
-                    has_ended = true;
                 }
             }
-        }
-        if has_ended && self.is_elsewhere {
-            self.take_back();
         }
         let next = next?;
         self.entries.iter_mut().find(|entry| entry.shown.id == next)
@@ -771,9 +767,9 @@ impl Outbox {
 
     fn take_back(&mut self) {
         let entries = std::mem::take(&mut self.entries);
-        let (back, kept): (Vec<_>, _) = entries
-            .into_iter()
-            .partition(|entry| matches!(entry.shown.status, OutgoingStatus::NotSent(_)));
+        let (back, kept): (Vec<_>, _) = entries.into_iter().partition(|entry| {
+            entry.in_line.is_none() && matches!(entry.shown.status, OutgoingStatus::NotSent(_))
+        });
         self.entries = kept;
         let Some(OutgoingStatus::NotSent(why)) = back.first().map(|entry| entry.shown.status)
         else {

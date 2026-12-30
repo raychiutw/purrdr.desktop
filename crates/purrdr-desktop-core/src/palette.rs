@@ -71,6 +71,8 @@ tokens! {
     CapsuleWash = "capsule-wash",
     QuoteBar = "quote-bar",
     NeedsYouWash = "needs-you-wash",
+    DiffAddedWash = "diff-added-wash",
+    DiffRemovedWash = "diff-removed-wash",
     SyntaxKeyword = "syntax-keyword",
     SyntaxString = "syntax-string",
     SyntaxComment = "syntax-comment",

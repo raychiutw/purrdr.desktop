@@ -419,7 +419,7 @@ impl Render for PictureViewer {
                 round(
                     "save-picture",
                     MoreIcons::Download,
-                    words.get(Text::SaveAsEllipsis),
+                    words.get(Text::SaveFileAsEllipsis),
                     cx,
                 )
                 .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),

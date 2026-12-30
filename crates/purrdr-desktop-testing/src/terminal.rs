@@ -28,6 +28,8 @@ struct Records {
     scrolled: Vec<String>,
     pushes: Vec<Value>,
     frames: u64,
+    status_bar: Option<(u16, u16)>,
+    status_bar_reads: usize,
 }
 
 #[derive(Clone)]
@@ -83,6 +85,18 @@ impl FakeTerminal {
         let closed = closed(records.stream.take().unwrap_or_default(), ending, code);
         records.pushes.push(closed);
         self.pushed.notify_one();
+    }
+
+    pub fn has_status_bar(&self, rows: u16, screen_rows: u16) {
+        self.records().status_bar = Some((rows, screen_rows));
+    }
+
+    pub fn has_no_status_bar(&self) {
+        self.records().status_bar = None;
+    }
+
+    pub fn status_bar_reads(&self) -> usize {
+        self.records().status_bar_reads
     }
 
     pub fn is_open(&self) -> bool {
@@ -158,6 +172,20 @@ impl FakeTerminal {
                     records.stream = Some(stream);
                 }
                 Some(answers)
+            }
+            "pane.screen_state" => {
+                records.status_bar_reads += 1;
+                let status_bar = match records.status_bar {
+                    Some((rows, screen_rows)) => json!({
+                        "state": "found", "bottom_rows": rows, "screen_rows": screen_rows,
+                        "whole_screen": true,
+                    }),
+                    None => json!({"state": "unknown"}),
+                };
+                Some(vec![json!({
+                    "type": "pane.screen_state.result", "request_id": asked["request_id"],
+                    "status_bar": status_bar,
+                })])
             }
             "pane.terminal.replay" => Some(replay(&asked["request_id"], &records)),
             "pane.terminal.input" => {

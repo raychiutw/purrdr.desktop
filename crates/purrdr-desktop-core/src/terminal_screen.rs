@@ -10,6 +10,8 @@ use alacritty_terminal::vte::ansi::{self, Color, Processor};
 use purrdr_relay_client::TerminalSize;
 
 use crate::terminal_colors::cell_colors;
+use crate::terminal_look::TerminalColors;
+use crate::{KeyModifiers, TerminalKey};
 
 const HISTORY: usize = 10_000;
 const FEWEST_COLUMNS: u16 = 2;
@@ -189,6 +191,15 @@ impl TerminalScreen {
         }
     }
 
+    pub(crate) fn show_as_it_comes(&mut self, size: TerminalSize, output: &[u8]) {
+        let size = Size::new(size);
+        if size.0 != self.size {
+            self.size = size.0;
+            self.term.resize(size);
+        }
+        self.parser.advance(&mut self.term, output);
+    }
+
     fn feed(&mut self, output: &[u8]) {
         self.parser.advance(&mut self.term, output);
         self.parser.stop_sync(&mut self.term);
@@ -241,6 +252,10 @@ impl TerminalScreen {
     }
 
     pub fn runs(&self) -> Vec<ScreenRun> {
+        self.runs_in(TerminalColors::Default)
+    }
+
+    pub fn runs_in(&self, colors: TerminalColors) -> Vec<ScreenRun> {
         let content = self.term.renderable_content();
         let mut runs = Vec::new();
         let mut current: Option<ScreenRun> = None;
@@ -260,7 +275,7 @@ impl TerminalScreen {
                 let Point { line, column } = indexed.point;
                 (0..width).any(|offset| range.contains(Point::new(line, column + offset)))
             });
-            let (foreground, background) = cell_colors(cell);
+            let (foreground, background) = cell_colors(cell, colors);
             let next = ScreenRun {
                 row: place.line,
                 column: place.column.0,
@@ -296,6 +311,11 @@ impl TerminalScreen {
         self.text_between(Point::new(line, Column(0)), end)
             .trim_end()
             .to_owned()
+    }
+
+    pub(crate) fn rows_from(&self, first: usize) -> Vec<String> {
+        let rows = usize::from(self.size().rows);
+        (first..rows).map(|row| self.row_text(row)).collect()
     }
 
     pub fn cursor(&self) -> Option<Cursor> {
@@ -380,7 +400,38 @@ impl TerminalScreen {
         self.term.mode().contains(TermMode::APP_CURSOR)
     }
 
-    fn is_full_screen(&self) -> bool {
+    pub(crate) fn takes_bracketed_paste(&self) -> bool {
+        self.term.mode().contains(TermMode::BRACKETED_PASTE)
+    }
+
+    pub(crate) fn wheel_sent(&self, up: bool, point: ScreenPoint) -> Option<String> {
+        let mode = self.term.mode();
+        if mode.intersects(TermMode::MOUSE_MODE) {
+            let button = if up { 64 } else { 65 };
+            let (column, row) = (point.column + 1, point.row + 1);
+            if mode.contains(TermMode::SGR_MOUSE) {
+                return Some(format!("\x1b[<{button};{column};{row}M"));
+            }
+            let place = |cell: usize| u8::try_from(cell + 32).ok().filter(u8::is_ascii);
+            let (column, row) = place(column).zip(place(row))?;
+            let button = char::from(button + 32);
+            return Some(format!(
+                "\x1b[M{button}{}{}",
+                char::from(column),
+                char::from(row)
+            ));
+        }
+        let scrolls = mode.contains(TermMode::ALTERNATE_SCROLL) && self.is_full_screen();
+        let key = if up {
+            TerminalKey::Up
+        } else {
+            TerminalKey::Down
+        };
+        let keys = KeyModifiers::default();
+        scrolls.then(|| key.sent(keys, self.uses_application_cursor_keys()))
+    }
+
+    pub(crate) fn is_full_screen(&self) -> bool {
         self.term.mode().contains(TermMode::ALT_SCREEN)
     }
 

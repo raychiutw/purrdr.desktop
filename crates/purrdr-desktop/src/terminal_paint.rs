@@ -4,7 +4,7 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Arms, Block, Cursor, CursorShape, Glyph, LineWeight, PaletteMode, PreeditCell, ScreenRun,
-    TERMINAL_FOREGROUND, Token, glyph,
+    TerminalColors, TerminalTextSize, Token, glyph,
 };
 
 use crate::{layout, theme};
@@ -20,25 +20,28 @@ pub struct Frame {
     pub caret: Option<(usize, usize)>,
     pub cursor: Option<Cursor>,
     pub focused: bool,
+    pub colors: TerminalColors,
 }
 
 pub struct GridFont {
     font: Font,
+    letter: Pixels,
     pub cell: Size<Pixels>,
 }
 
 impl GridFont {
-    pub fn new(family: SharedString, window: &Window) -> Self {
+    pub fn new(family: SharedString, text_size: TerminalTextSize, window: &Window) -> Self {
         let font = font(family);
         let text = window.text_system();
         let id = text.resolve_font(&font);
         let scale = window.scale_factor();
         let snap = |length: Pixels| px((length.as_f32() * scale).ceil().max(1.) / scale);
-        let letter = layout::TERMINAL_TEXT;
+        let letter = px(f32::from(text_size.points()));
         let width = text.ch_advance(id, letter).unwrap_or(letter * 0.6);
         let height = text.ascent(id, letter) + text.descent(id, letter).abs();
         Self {
             font,
+            letter,
             cell: size(snap(width), snap(height * layout::TERMINAL_LINE)),
         }
     }
@@ -63,9 +66,19 @@ impl Grid {
     }
 }
 
+pub fn palette_mode(colors: TerminalColors) -> PaletteMode {
+    if colors.is_dark() {
+        PaletteMode::Dark
+    } else {
+        PaletteMode::Light
+    }
+}
+
 pub fn paint(frame: &Frame, font: &GridFont, grid: Grid, window: &mut Window, cx: &mut App) {
-    let selection = theme::color_in(PaletteMode::Dark, Token::SelectedFill);
-    let composing = theme::color_in(PaletteMode::Dark, Token::StatusNeedsYou);
+    let mode = palette_mode(frame.colors);
+    let selection = theme::color_in(mode, Token::SelectedFill);
+    let on_selection = theme::color_in(mode, Token::OnFill);
+    let composing = theme::color_in(mode, Token::StatusNeedsYou);
     for run in &frame.runs {
         let background = run.background.map(|color| Hsla::from(rgb(color)));
         if let Some(color) = run.selected.then_some(selection).or(background) {
@@ -73,17 +86,23 @@ pub fn paint(frame: &Frame, font: &GridFont, grid: Grid, window: &mut Window, cx
         }
     }
     if let Some(cursor) = &frame.cursor {
-        paint_cursor(cursor, frame.focused, grid, window);
+        let color = Hsla::from(rgb(frame.colors.foreground()));
+        paint_cursor(cursor, frame.focused, color, grid, window);
     }
     for run in &frame.runs {
-        paint_run(run, font, grid, window, cx);
+        let color = if run.selected && mode == PaletteMode::Light {
+            on_selection
+        } else {
+            Hsla::from(rgb(run.foreground))
+        };
+        paint_run(run, color, font, grid, window, cx);
     }
     for cell in &frame.preedit {
         let bounds = grid.bounds(cell.row, cell.column, cell.width);
         window.paint_quad(fill(bounds, composing.opacity(PREEDIT_OPACITY)));
         paint_text(
             &cell.text,
-            font.font.clone(),
+            (font.font.clone(), font.letter),
             composing,
             bounds,
             None,
@@ -99,8 +118,7 @@ pub fn paint(frame: &Frame, font: &GridFont, grid: Grid, window: &mut Window, cx
     }
 }
 
-fn paint_cursor(cursor: &Cursor, focused: bool, grid: Grid, window: &mut Window) {
-    let color = Hsla::from(rgb(TERMINAL_FOREGROUND));
+fn paint_cursor(cursor: &Cursor, focused: bool, color: Hsla, grid: Grid, window: &mut Window) {
     let mut bounds = grid.bounds(cursor.row, cursor.column, cursor.width);
     if !focused {
         return window.paint_quad(outline(bounds, color, Default::default()));
@@ -121,9 +139,15 @@ fn paint_cursor(cursor: &Cursor, focused: bool, grid: Grid, window: &mut Window)
     }
 }
 
-fn paint_run(run: &ScreenRun, font: &GridFont, grid: Grid, window: &mut Window, cx: &mut App) {
+fn paint_run(
+    run: &ScreenRun,
+    color: Hsla,
+    font: &GridFont,
+    grid: Grid,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let bounds = grid.bounds(run.row, run.column, run.width);
-    let color = Hsla::from(rgb(run.foreground));
     let mut letters = run.text.chars();
     let drawn = match (letters.next(), letters.next()) {
         (Some(letter), None) => glyph(letter),
@@ -146,7 +170,15 @@ fn paint_run(run: &ScreenRun, font: &GridFont, grid: Grid, window: &mut Window, 
                 face.style = FontStyle::Italic;
             }
             let step = run.text.is_ascii().then_some(font.cell.width);
-            paint_text(&run.text, face, color, bounds, step, window, cx);
+            paint_text(
+                &run.text,
+                (face, font.letter),
+                color,
+                bounds,
+                step,
+                window,
+                cx,
+            );
         }
     }
     if run.underline {
@@ -159,7 +191,7 @@ fn paint_run(run: &ScreenRun, font: &GridFont, grid: Grid, window: &mut Window, 
 
 fn paint_text(
     text: &str,
-    font: Font,
+    (font, letter): (Font, Pixels),
     color: Hsla,
     bounds: Bounds<Pixels>,
     step: Option<Pixels>,
@@ -178,9 +210,7 @@ fn paint_text(
         strikethrough: None,
     };
     let text = SharedString::from(text.to_owned());
-    let line = window
-        .text_system()
-        .shape_line(text, layout::TERMINAL_TEXT, &[run], step);
+    let line = window.text_system().shape_line(text, letter, &[run], step);
     let margin = match step {
         Some(_) => px(0.),
         None => ((bounds.size.width - line.width()) * 0.5).max(px(0.)),

@@ -243,6 +243,9 @@ impl Conversation {
             RowContent::Steps(steps) => {
                 !steps.unfolded && steps.all.iter().any(|step| step.is(&hit.row))
             }
+            RowContent::AgentLetters(letters) => {
+                !letters.unfolded && letters.all.iter().any(|letter| letter.id == hit.row)
+            }
             _ => false,
         });
         if is_folded {

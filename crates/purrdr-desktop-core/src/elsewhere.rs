@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::time::Duration;
 
 use purrdr_relay_client::{self as relay, Ability, SourceId, SourceState};
@@ -121,10 +122,25 @@ pub(crate) struct OtherChats {
     sources: Vec<relay::ChatSource>,
     missing: Vec<(SourceId, Instant)>,
     chats: Vec<OtherChat>,
+    worked: HashSet<SourceId>,
+    was_listed: bool,
     has_new_line: bool,
 }
 
 impl OtherChats {
+    pub fn are_listed(&self) -> bool {
+        self.was_listed && !self.has_new_line
+    }
+
+    pub fn knows_chats_of(&self, source: &str) -> bool {
+        let mut sources = self.sources.iter();
+        let has_worked = |known: &relay::ChatSource| self.worked.contains(&known.id);
+        self.was_listed
+            && sources
+                .find(|known| known.id.as_str() == source)
+                .is_none_or(has_worked)
+    }
+
     pub fn is_on_a_new_line(&mut self) {
         self.has_new_line = true;
     }
@@ -135,8 +151,13 @@ impl OtherChats {
         let missing = before.missing.iter().cloned().chain(gone);
         let is_listed = |id: &SourceId| listed.sources.iter().any(|source| source.id == *id);
         let missing = missing.filter(|(id, _)| !is_listed(id)).collect();
+        let working = listed.sources.iter();
+        let working = working.filter(|source| source.state == SourceState::Available);
+        let working = working.map(|source| source.id.clone());
         let mut now = Self {
             chats: Vec::new(),
+            worked: before.worked.into_iter().chain(working).collect(),
+            was_listed: true,
             sources: listed.sources,
             missing,
             has_new_line: false,
