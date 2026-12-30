@@ -199,7 +199,7 @@ pub fn confirm(key: &PresentedHostKey, answers: Answers, words: &Words, cx: &App
     .page(words, cx)
 }
 
-pub fn failed(failure: PairingFailure, words: &Words, cx: &App) -> Div {
+pub fn failed(failure: PairingFailure, left_on_host: bool, words: &Words, cx: &App) -> Div {
     use PairingFailure::*;
     let (told, command) = match failure {
         Ssh(trouble) => (explain(trouble), None),
@@ -214,7 +214,7 @@ pub fn failed(failure: PairingFailure, words: &Words, cx: &App) -> Div {
     let again = Button::new("try-ssh-again")
         .label(words.get(Text::EnterAgain))
         .on_click(|_, _, cx| app::apply_later(Action::EnterSshDestination, cx));
-    failure_page(failure, told, command, again, words, cx)
+    failure_page(failure, left_on_host, told, command, again, words, cx)
 }
 
 pub fn explain(trouble: SshTrouble) -> (Text, Text) {

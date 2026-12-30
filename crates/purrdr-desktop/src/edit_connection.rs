@@ -331,10 +331,6 @@ impl EditConnection {
             Told::Hint(hint) => return shown.child(warning(words.get(hint), cx)),
             Told::Failed(title, next) => (title, next),
         };
-        let left_on_host = matches!(
-            why,
-            WhyNotChanged::Failed(PairingFailure::NotSaved { left_on_host: true })
-        );
         let after_all = match &self.fields {
             Fields::Https { .. } => Text::SavedAnywayHttps,
             Fields::Ssh { .. } => Text::SavedAnywaySsh,
@@ -343,7 +339,7 @@ impl EditConnection {
         shown
             .child(warning(words.get(title), cx))
             .child(note(&told, cx))
-            .when(left_on_host, |shown| {
+            .when(editing.left_on_host, |shown| {
                 shown.child(note(words.get(Text::ThisComputerMayRemain), cx))
             })
             .when(self.may_save_anyway(editing), |shown| {

@@ -44,7 +44,7 @@ enum Flow {
     Added(HostId),
     MethodAdded(HostId),
     AlreadyHere(HostId),
-    Failed(AddingWay, PairingFailure),
+    Failed(AddingWay, PairingFailure, bool),
 }
 
 struct UnderWay {
@@ -129,6 +129,7 @@ pub(crate) enum Progress {
     Saved(SignInKey, ConnectionMethod, oneshot::Sender<()>),
     Replaced(SignInKey),
     Failed(PairingFailure),
+    FailedInDoubt(PairingFailure),
     LeftBehind(Option<HostId>),
 }
 
@@ -221,9 +222,10 @@ impl Adding {
             Flow::Added(host) => AddingHost::Added(host.clone()),
             Flow::MethodAdded(host) => AddingHost::MethodAdded(host.clone()),
             Flow::AlreadyHere(host) => AddingHost::AlreadyHere(host.clone()),
-            Flow::Failed(way, failure) => AddingHost::Failed {
+            Flow::Failed(way, failure, left_on_host) => AddingHost::Failed {
                 way: *way,
                 failure: *failure,
+                left_on_host: *left_on_host,
             },
         })
     }
@@ -407,9 +409,8 @@ impl Adding {
         let Some(under_way) = self.under_way(attempt) else {
             return match progress {
                 Progress::Replaced(key) => Some(Outcome::Refresh(paired(key))),
-                Progress::Failed(PairingFailure::NotSaved { left_on_host: true }) => {
-                    Some(Outcome::LeftBehind(None))
-                }
+                Progress::Failed(PairingFailure::NotSaved { left_on_host: true })
+                | Progress::FailedInDoubt(_) => Some(Outcome::LeftBehind(None)),
                 Progress::LeftBehind(host) => Some(Outcome::LeftBehind(host)),
                 Progress::NotHere(_)
                 | Progress::ConfirmHostKey(..)
@@ -440,7 +441,12 @@ impl Adding {
             }
             Progress::Failed(failure) => {
                 let failure = failure.told_for(under_way.way);
-                self.flow = Flow::Failed(under_way.way, failure);
+                let left_on_host = failure.left_on_host();
+                self.flow = Flow::Failed(under_way.way, failure, left_on_host);
+            }
+            Progress::FailedInDoubt(failure) => {
+                let failure = failure.told_for(under_way.way);
+                self.flow = Flow::Failed(under_way.way, failure, true);
             }
             Progress::Reached(reached) => return Some(Outcome::Reached(attempt, reached)),
             Progress::Saved(key, method, kept) => {
@@ -470,7 +476,7 @@ impl Adding {
 
     pub fn host_gone(&mut self, paired: &Paired) {
         if let Some(under_way) = self.under_way(paired.attempt) {
-            self.flow = Flow::Failed(under_way.way, PairingFailure::Unknown);
+            self.flow = Flow::Failed(under_way.way, PairingFailure::Unknown, false);
         }
     }
 
@@ -611,11 +617,21 @@ impl Reach {
                 Some(Err(error)) => Cause::from(error).into(),
                 None => PairingFailure::Unknown,
             };
-            teller.tell(Progress::Failed(if may_have_sent {
+            let failure = if may_have_sent {
                 failure.after_sending()
             } else {
                 failure
-            }));
+            };
+            let may_remain = match pairing.cancel().await {
+                Cancelled::Withdrawn => false,
+                Cancelled::Approved(credentials) => self.revoke(&credentials).await,
+                Cancelled::MayRemain => true,
+            };
+            teller.tell(if may_remain {
+                Progress::FailedInDoubt(failure)
+            } else {
+                Progress::Failed(failure)
+            });
             return None;
         }
     }
@@ -850,6 +866,10 @@ impl PairingFailure {
             Self::DifferentHost | Self::HostNotTrusted => Self::StoppedHalfway,
             _ => self,
         }
+    }
+
+    pub(crate) fn left_on_host(self) -> bool {
+        matches!(self, Self::NotSaved { left_on_host: true })
     }
 
     pub(crate) fn told_for(self, way: AddingWay) -> Self {

@@ -230,6 +230,7 @@ pub enum AddingHost {
     Failed {
         way: AddingWay,
         failure: PairingFailure,
+        left_on_host: bool,
     },
 }
 

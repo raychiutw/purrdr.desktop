@@ -163,7 +163,11 @@ fn a_link_without_a_relay_says_why_the_host_cannot_be_reached() {
         happens(&running);
         running.pair_with(&link);
         let way = AddingWay::Link;
-        let failed = AddingHost::Failed { way, failure };
+        let failed = AddingHost::Failed {
+            way,
+            failure,
+            left_on_host: false,
+        };
         assert_eq!(running.adding(), Some(&failed));
         assert!(places_that_got_the_code(&running).is_empty());
         assert_eq!(running.computer.host.devices(), 0);

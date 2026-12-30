@@ -304,6 +304,7 @@ fn joining_that_fails_can_be_tried_again_from_there() {
     let failed = AddingHost::Failed {
         way: AddingWay::ThisComputer,
         failure,
+        left_on_host: false,
     };
     assert_eq!(running.adding(), Some(&failed));
     running.computer.here().refuses_to_join(None);

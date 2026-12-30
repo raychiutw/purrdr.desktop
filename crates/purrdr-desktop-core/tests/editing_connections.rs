@@ -396,6 +396,24 @@ fn an_address_saved_out_of_reach_waits_for_a_new_code() {
 }
 
 #[test]
+fn losing_the_host_while_it_decides_says_what_may_stay_on_it() {
+    let mut running = over_https();
+    save(&mut running, https(AWAY, CODE));
+    let waiting = matches!(step(&running), Some(EditingStep::WaitingForApproval(_)));
+    assert!(waiting, "{:?}", step(&running));
+    running.computer.host.is_reachable_at(AWAY, false);
+    running.wait(900);
+    let editing = running.state().editing_connection.as_ref();
+    let editing = editing.expect("編輯中");
+    assert!(matches!(editing.step, EditingStep::NotChanged(_)));
+    assert!(editing.left_on_host);
+    running.computer.host.is_reachable_at(AWAY, true);
+    running.apply(Action::SaveConnection(https(AWAY, CODE)));
+    let editing = running.state().editing_connection.as_ref();
+    assert!(!editing.expect("編輯中").left_on_host);
+}
+
+#[test]
 fn a_code_that_is_not_accepted_cannot_be_saved_anyway() {
     let mut running = over_https();
     let refusal = (401, "pairing_code_invalid");

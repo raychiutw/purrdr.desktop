@@ -19,6 +19,7 @@ pub struct EditingConnection {
     pub fields: ConnectionFields,
     pub step: EditingStep,
     pub may_save_anyway: bool,
+    pub left_on_host: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,6 +82,7 @@ struct Open {
     fields: ConnectionFields,
     tried: Option<String>,
     step: Step,
+    left_on_host: bool,
 }
 
 enum Step {
@@ -259,6 +261,7 @@ impl Editing {
                 Step::NotChanged(why) => EditingStep::NotChanged(*why),
             },
             may_save_anyway: open.to_save_anyway().is_some(),
+            left_on_host: open.left_on_host,
         })
     }
 
@@ -268,6 +271,7 @@ impl Editing {
             fields,
             tried: None,
             step: Step::Filling,
+            left_on_host: false,
         });
     }
 
@@ -287,6 +291,8 @@ impl Editing {
     pub fn is_not_changed(&mut self, why: WhyNotChanged) {
         if let Some(open) = &mut self.open {
             open.step = Step::NotChanged(why);
+            open.left_on_host =
+                matches!(why, WhyNotChanged::Failed(failure) if failure.left_on_host());
         }
     }
 
@@ -303,6 +309,7 @@ impl Editing {
         let (cancels, cancelled) = oneshot::channel();
         let shown = place.shown();
         open.tried = (!was.leads_to(place.kind(), Some(&shown))).then_some(shown);
+        open.left_on_host = false;
         open.step = Step::UnderWay(UnderWay {
             attempt,
             step: EditingStep::Testing,
@@ -343,7 +350,8 @@ impl Editing {
                 EditNews::Progress(Progress::LeftBehind(host)) => Some(Edited::LeftBehind(host)),
                 EditNews::Progress(Progress::Failed(PairingFailure::NotSaved {
                     left_on_host: true,
-                })) => Some(Edited::LeftBehind(None)),
+                }))
+                | EditNews::Progress(Progress::FailedInDoubt(_)) => Some(Edited::LeftBehind(None)),
                 _ => None,
             };
         };
@@ -373,6 +381,13 @@ impl Editing {
                 Progress::Failed(failure) | Progress::RelayOffered(failure, _) => {
                     let failure = failure.told_for(AddingWay::Address);
                     self.is_not_changed(WhyNotChanged::Failed(failure));
+                }
+                Progress::FailedInDoubt(failure) => {
+                    let failure = failure.told_for(AddingWay::Address);
+                    self.is_not_changed(WhyNotChanged::Failed(failure));
+                    if let Some(open) = &mut self.open {
+                        open.left_on_host = true;
+                    }
                 }
                 Progress::LeftBehind(host) => return Some(Edited::LeftBehind(host)),
                 Progress::NotHere(_)

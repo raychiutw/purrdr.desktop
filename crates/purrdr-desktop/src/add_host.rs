@@ -359,12 +359,18 @@ impl Render for AddHost {
                 AddingHost::Failed {
                     way: AddingWay::ThisComputer,
                     failure,
-                } => this_computer::failed(*failure, &words, cx),
+                    left_on_host,
+                } => this_computer::failed(*failure, *left_on_host, &words, cx),
                 AddingHost::Failed {
                     way: AddingWay::Ssh,
                     failure,
-                } => add_ssh::failed(*failure, &words, cx),
-                AddingHost::Failed { way, failure } => failed(*way, *failure, &words, cx),
+                    left_on_host,
+                } => add_ssh::failed(*failure, *left_on_host, &words, cx),
+                AddingHost::Failed {
+                    way,
+                    failure,
+                    left_on_host,
+                } => failed(*way, *failure, *left_on_host, &words, cx),
             },
         };
         let notices = notices(state, &words, cx);
@@ -571,7 +577,13 @@ pub fn verification(code: &VerificationCode, cancel: Button, words: &Words, cx: 
         .child(cancel)
 }
 
-fn failed(way: AddingWay, failure: PairingFailure, words: &Words, cx: &App) -> Div {
+fn failed(
+    way: AddingWay,
+    failure: PairingFailure,
+    left_on_host: bool,
+    words: &Words,
+    cx: &App,
+) -> Div {
     let command_line = match failure {
         PairingFailure::NoSecureStorage => None,
         PairingFailure::HostTooOld => Some(UPDATE),
@@ -597,18 +609,18 @@ fn failed(way: AddingWay, failure: PairingFailure, words: &Words, cx: &App) -> D
         }
         _ => explain(failure),
     };
-    failure_page(failure, told, command_line, next, words, cx)
+    failure_page(failure, left_on_host, told, command_line, next, words, cx)
 }
 
 pub fn failure_page(
     failure: PairingFailure,
+    left_on_host: bool,
     (title, next): (Text, Text),
     command_line: Option<&'static str>,
     go_on: Button,
     words: &Words,
     cx: &App,
 ) -> Div {
-    let left_on_host = matches!(failure, PairingFailure::NotSaved { left_on_host: true });
     let is_a_warning = matches!(failure, PairingFailure::Ssh(SshTrouble::HostKeyChanged));
     let go_on = if is_a_warning {
         go_on.plain(cx)

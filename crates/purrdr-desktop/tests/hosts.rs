@@ -252,6 +252,23 @@ fn the_guide_is_still_there_when_the_window_is_opened_again(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
+fn losing_the_host_while_it_decides_says_it_may_still_list_this_computer(cx: &mut TestAppContext) {
+    const MAY_REMAIN: &str = "The host may still list this computer.";
+    let mut screen = Screen::open(cx);
+    let main = screen.main;
+    pair(&mut screen);
+    screen.computer.host.deny();
+    screen.settle();
+    assert!(!screen.shows(main, MAY_REMAIN));
+    screen.click(main, "paste-new-link");
+    paste_link(&mut screen);
+    screen.press("enter");
+    screen.computer.host.hangs_up_while_waiting();
+    screen.settle();
+    assert!(screen.shows(main, MAY_REMAIN));
+}
+
+#[gpui_kit::test]
 fn adding_the_same_host_again_says_it_is_already_here(cx: &mut TestAppContext) {
     let mut screen = Screen::open(cx);
     let main = screen.main;

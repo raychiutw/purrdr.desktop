@@ -117,6 +117,7 @@ enum Decision {
     Approve,
     Deny,
     Expire,
+    HangUp,
 }
 
 pub(crate) struct Records {
@@ -437,6 +438,10 @@ impl FakeHost {
         self.0.decision.send_replace(Decision::Expire);
     }
 
+    pub fn hangs_up_while_waiting(&self) {
+        self.0.decision.send_replace(Decision::HangUp);
+    }
+
     pub(crate) fn nobody_decided_yet(&self) {
         self.0.decision.send_replace(Decision::None);
     }
@@ -445,7 +450,7 @@ impl FakeHost {
         match *self.0.decision.borrow() {
             Decision::Deny => "denied",
             Decision::Expire => "expired",
-            Decision::None | Decision::Approve => "pending",
+            Decision::None | Decision::Approve | Decision::HangUp => "pending",
         }
     }
 
@@ -540,6 +545,7 @@ impl FakeHost {
                 while app.receive().await.is_some() {}
                 None
             }
+            Decision::HangUp => None,
             Decision::Deny => app.status(PairingStatus::Denied).await,
             Decision::Expire => app.status(PairingStatus::Expired).await,
             Decision::Approve => {
