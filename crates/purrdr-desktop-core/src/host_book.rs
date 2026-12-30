@@ -26,7 +26,6 @@ use crate::watch::{News, Reader, SignedOut, Standing, ToFollow, ToRead, ToWatch}
 use crate::{
     Blocked, ChatKey, ConnectionKind, ConnectionMethod, Host, HostIcon, HostId, HostNotes,
     HostNotifications, HostServiceId, HostStatus, HostTrouble, NotReloaded, NotificationKind,
-    Viewer,
 };
 
 const NEWS_KEPT: usize = 20;
