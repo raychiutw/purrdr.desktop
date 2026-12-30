@@ -118,6 +118,7 @@ fn pressing_outside_closes_only_a_panel_that_covers(cx: &mut TestAppContext) {
     assert!(!screen.has(main, PANEL));
 
     screen.click(main, TOGGLE);
+    assert!(screen.has(main, PANEL));
     screen.click(main, TOGGLE);
     assert!(!screen.has(main, PANEL));
 

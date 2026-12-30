@@ -1311,7 +1311,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: |now| now.chats.panel(),
         keys: Keys::new(&["alt-cmd-i"], &["ctrl-shift-i"]),
-        place: Place::new(TopMenu::View, 0).in_window(1, 5),
+        place: Place::new(TopMenu::View, 0).in_window(1, 8),
         can_use: |now| now.in_main() && now.chats.panel.is_some(),
         does: run::<ToggleChatPanel>(|cx| cx.defer(app::toggle_chat_panel)),
     },

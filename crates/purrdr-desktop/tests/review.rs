@@ -4,7 +4,7 @@ use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::{Role, TestAppContext};
 use purrdr_desktop::System;
 use purrdr_desktop_testing::{FakeChat, FakeFile, FakeMessage};
-use support::{Screen, add_host, type_text};
+use support::{Screen, add_host, strike, type_text};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const EXPORT: &str = "changed-Sources/CSVExport.swift";
@@ -147,7 +147,7 @@ fn a_comment_is_written_saved_and_sent_with_the_keyboard(cx: &mut TestAppContext
     assert!(!screen.shows(main, "Send 1 Comment"));
     assert!(prompts(&screen).is_empty());
     screen.press("shift-cmd-enter");
-    screen.press("enter");
+    strike(&mut screen, "enter");
     assert_eq!(prompts(&screen), [SENT]);
     assert!(!screen.shows(main, "Send 1 Comment"));
     assert!(!screen.has(main, "send-comments"));
@@ -183,7 +183,8 @@ fn every_comment_can_be_changed_before_it_is_sent(cx: &mut TestAppContext) {
     screen.click(main, ("edit-listed", 1_u64));
     type_text(&mut screen, " Please.");
     screen.click(main, "save-comment");
-    assert!(screen.shows(main, "Use UTC. Please."));
+    assert!(!screen.has(main, "save-comment"));
+    reads(&mut screen, &["Use UTC. Please."]);
     screen.click(main, "send-review");
     assert_eq!(prompts(&screen), [format!("{SENT} Please.")]);
 }
@@ -315,8 +316,7 @@ fn a_comment_with_a_token_is_asked_about_first(cx: &mut TestAppContext) {
     type_text(&mut screen, &token);
     screen.click(main, "save-comment");
     screen.click(main, "send-comments");
-    screen.press("enter");
-    screen.settle();
+    strike(&mut screen, "enter");
     assert!(screen.shows(main, "Message May Contain a Secret"));
     assert_eq!(screen.find(main, "back-to-editing").focused(), Some(true));
     screen.press("escape");

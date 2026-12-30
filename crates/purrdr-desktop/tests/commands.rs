@@ -558,6 +558,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Chat, true),
         [
             "New Chat",
+            "Hide Chat Panel",
             "Make Text Bigger",
             "Make Text Smaller",
             "Default Size",
@@ -577,6 +578,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Settings, true),
         [
             "New Chat",
+            "Hide Chat Panel",
             "Make Text Bigger",
             "Make Text Smaller",
             "Default Size",
@@ -612,6 +614,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Close Window",
             "Copy",
             "Hide Sidebar",
+            "Hide Chat Panel",
             "Reload",
             "Make Text Bigger",
             "Make Text Smaller",
