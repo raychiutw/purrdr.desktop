@@ -300,7 +300,7 @@ impl AddHost {
             ))
             .child(step(
                 "2",
-                words.get(Text::PasteTheLink),
+                &words.copying(Text::PasteTheLink, cx),
                 self.link_field(words),
                 cx,
             ))
@@ -309,7 +309,7 @@ impl AddHost {
                     LinkProblem::NotALink => Text::NotALink,
                     LinkProblem::SeveralLinks => Text::SeveralLinks,
                 };
-                warning(words.get(text), cx)
+                warning(&words.copying(text, cx), cx)
             }))
             .child(note(words.get(Text::KeepHostScreenOpen), cx))
             .child(

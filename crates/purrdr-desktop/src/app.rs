@@ -31,7 +31,7 @@ use crate::main_window::MainWindow;
 use crate::notifier::{Clicks, Notifier, Permission, Permissions, Sounds, Withdrawn};
 use crate::opened_link::LinkNotices;
 use crate::parts::{Words, window_options};
-use crate::settings_window::SettingsWindow;
+use crate::settings_window::{self, SettingsWindow};
 use crate::system::{self, System, habits};
 use crate::system_panels::Question;
 use crate::tailscale_view::TailscaleView;
@@ -95,7 +95,7 @@ struct Shell {
     waits_for_tray: bool,
     is_quitting: bool,
     explains_closing: bool,
-    is_asking_to_quit: bool,
+    asks_to_quit_in: Option<AnyWindowHandle>,
     tailscale: Entity<TailscaleView>,
     link_notices: Entity<LinkNotices>,
 }
@@ -161,7 +161,7 @@ pub fn start_as(
         waits_for_tray: false,
         is_quitting: false,
         explains_closing: false,
-        is_asking_to_quit: false,
+        asks_to_quit_in: None,
         tailscale,
         link_notices,
     });
@@ -382,7 +382,7 @@ pub fn is_quitting(cx: &App) -> bool {
 pub fn quit(cx: &mut App) {
     cx.defer(|cx| {
         let shell = cx.global::<Shell>();
-        if shell.is_asking_to_quit {
+        if shell.asks_to_quit_in.is_some() {
             return;
         }
         let state = shell.desktop.read(cx).state();
@@ -395,14 +395,14 @@ pub fn quit(cx: &mut App) {
             cx.global_mut::<Shell>().then_asks_to_quit = true;
             return open_main_window(cx);
         };
-        cx.global_mut::<Shell>().is_asking_to_quit = true;
+        cx.global_mut::<Shell>().asks_to_quit_in = Some(window);
         cx.activate(true);
         let asked = window.update(cx, |_, window, cx| {
             window.activate_window();
             losses.ask(window, cx);
         });
         if asked.is_err() {
-            cx.global_mut::<Shell>().is_asking_to_quit = false;
+            cx.global_mut::<Shell>().asks_to_quit_in = None;
         }
     });
 }
@@ -440,7 +440,7 @@ impl LostByQuitting {
         } else if self.unsent > 0 {
             self.ask_about_unsent(window, cx);
         } else {
-            cx.global_mut::<Shell>().is_asking_to_quit = false;
+            cx.global_mut::<Shell>().asks_to_quit_in = None;
             cx.defer(quit_now);
         }
     }
@@ -458,7 +458,7 @@ impl LostByQuitting {
             if quits {
                 return Self { unsaved: 0, ..self }.ask(window, cx);
             }
-            cx.global_mut::<Shell>().is_asking_to_quit = false;
+            cx.global_mut::<Shell>().asks_to_quit_in = None;
             cx.defer(|cx| {
                 let state = cx.global::<Shell>().desktop.read(cx).state();
                 let mut editors = state.editors.iter();
@@ -511,7 +511,7 @@ impl LostByQuitting {
                 if quits {
                     return self.ask(window, cx);
                 }
-                cx.global_mut::<Shell>().is_asking_to_quit = false;
+                cx.global_mut::<Shell>().asks_to_quit_in = None;
             });
     }
 }
@@ -629,12 +629,14 @@ pub fn close_in_front(cx: &mut App) {
     let Some(front) = cx.active_window() else {
         return;
     };
-    let is_main = cx.global::<Shell>().main == Some(front);
+    let shell = cx.global::<Shell>();
+    let is_main = shell.main == Some(front);
+    let is_settings = shell.settings == Some(front);
     front
         .update(cx, |_, window, cx| {
             if is_main {
                 close_main(window, cx);
-            } else {
+            } else if !is_settings || settings_window::may_close(window, cx) {
                 work_windows::close(window, cx);
             }
         })
@@ -914,22 +916,19 @@ fn listen(cx: &mut App) {
     cx.on_window_closed(|cx, closed| {
         show_menus(cx);
         ask_what_waits(cx);
-        let main = cx.global::<Shell>().main;
-        if main.is_some_and(|main| main.window_id() == closed) {
-            let shell = cx.global_mut::<Shell>();
-            shell.main = None;
+        let shell = cx.global_mut::<Shell>();
+        let is_closed = |window: &mut AnyWindowHandle| window.window_id() == closed;
+        shell.asks_to_quit_in.take_if(is_closed);
+        if shell.main.take_if(is_closed).is_some() {
             shell.explains_closing = false;
             keep_places(cx);
             act(&Viewer::Main, ViewAct::SeeTerminal(false), cx);
             look_at_main(None, cx);
-            cx.global_mut::<Shell>().quits_without_tray = true;
-            decide_without_window(cx);
         }
         chat_window_closed(closed, cx);
-        if work_windows::closed(closed, cx) {
-            cx.global_mut::<Shell>().quits_without_tray = true;
-            decide_without_window(cx);
-        }
+        work_windows::closed(closed, cx);
+        cx.global_mut::<Shell>().quits_without_tray = true;
+        decide_without_window(cx);
     })
     .detach();
     cx.on_app_quit(|cx| {
@@ -937,7 +936,6 @@ fn listen(cx: &mut App) {
         setup_code::clear(cx);
         let (withdrawn, notifications_gone) = Withdrawn::new();
         cx.global::<Shell>().notifier.withdraw_all(withdrawn);
-        keep_places(cx);
         let desktop = cx.global::<Shell>().desktop.clone();
         desktop.read(cx).ends();
         let state = desktop.read(cx).state();
@@ -951,6 +949,7 @@ fn listen(cx: &mut App) {
         }
         apply(Action::LookAtMainWindow(None), cx);
         apply(Action::LookAtChatWindow(None), cx);
+        keep_places(cx);
         let withdrawing = desktop.update(cx, |desktop, _| desktop.withdraw());
         let _ = cx
             .foreground_executor()
@@ -1468,7 +1467,7 @@ fn open_window_of(chat: ChatKey, comes_forward: bool, cx: &mut App) {
         let opened = opened.await;
         cx.update(|cx| {
             if let Err(error) = opened {
-                eprintln!("Purrdr 開不了聊天視窗:{error}");
+                eprintln!("Purrdr could not open the chat window / Purrdr 開不了聊天視窗:{error}");
                 forget_chat_window(&chat, cx);
             }
             show_menus(cx);
@@ -1488,8 +1487,6 @@ fn chat_window_closed(closed: WindowId, cx: &mut App) {
         return;
     }
     forget_chat_window(&chat, cx);
-    cx.global_mut::<Shell>().quits_without_tray = true;
-    decide_without_window(cx);
 }
 
 fn forget_chat_window(chat: &ChatKey, cx: &mut App) {
@@ -1600,7 +1597,7 @@ fn open_main_window(cx: &mut App) {
             }
         }),
         Err(error) => {
-            eprintln!("Purrdr 開不了視窗:{error}");
+            eprintln!("Purrdr could not open a window / Purrdr 開不了視窗:{error}");
             let language = cx.update(|cx| {
                 let desktop = cx.global::<Shell>().desktop.clone();
                 desktop.read(cx).state().language

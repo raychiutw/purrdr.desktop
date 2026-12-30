@@ -276,8 +276,20 @@ impl Runner {
                     drop(under_way);
                 });
             }
-            Work::Remove(key, what) => self.spawn(reach.remove(key, what, reporter)),
-            Work::Forget(key) => self.spawn(reach.forget(key)),
+            Work::Remove(key, what) => {
+                let under_way = self.under_way.0.clone();
+                self.spawn(async move {
+                    reach.remove(key, what, reporter).await;
+                    drop(under_way);
+                });
+            }
+            Work::Forget(key) => {
+                let under_way = self.under_way.0.clone();
+                self.spawn(async move {
+                    reach.forget(key).await;
+                    drop(under_way);
+                });
+            }
             Work::JoinRelay(to_join) => {
                 let under_way = self.under_way.0.clone();
                 self.spawn(reach.join_relay(*to_join, under_way, reporter));
@@ -430,10 +442,14 @@ impl Runner {
                     drop(under_way);
                 });
             }
-            Work::DeleteRelayToken(address, account) => self.spawn(async move {
-                let deleted = reach.delete_relay_token(&account).await;
-                reporter.report(Event::RelayTokenDeleted(address, deleted));
-            }),
+            Work::DeleteRelayToken(address, account) => {
+                let under_way = self.under_way.0.clone();
+                self.spawn(async move {
+                    let deleted = reach.delete_relay_token(&account).await;
+                    reporter.report(Event::RelayTokenDeleted(address, deleted));
+                    drop(under_way);
+                });
+            }
             Work::CheckRelayToken(account) => {
                 let door = self.services.cloudflare.clone();
                 self.spawn(async move {
@@ -446,7 +462,10 @@ impl Runner {
                         Ok(cloudflare) => cloudflare.check_token().await,
                         Err(error) => Err(error),
                     };
-                    reporter.report(Event::RelayTokenChecked(account, checked));
+                    let kept = reach.relay_token(&account, Asking::Never).await;
+                    if matches!(kept, Ok(Some(kept)) if kept.text() == token.text()) {
+                        reporter.report(Event::RelayTokenChecked(account, checked));
+                    }
                 });
             }
             Work::TendRelay(to_tend) => {

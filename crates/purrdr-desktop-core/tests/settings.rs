@@ -351,3 +351,28 @@ fn a_shown_host_that_is_no_longer_known_hides_nothing() {
     assert_eq!(desktop.state().chat_sort, ChatSort::Host);
     assert_eq!(desktop.state().shown_host, None);
 }
+
+#[cfg(unix)]
+#[test]
+fn nobody_else_on_this_computer_can_read_the_settings() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let computer = Computer::with_settings(r#"{"appearance": "dark", "hosts": [7]}"#);
+    let file = computer.settings_file();
+    let folder = file.parent().expect("上層資料夾").to_owned();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).expect("權限");
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).expect("權限");
+    let mut desktop = computer.open();
+    desktop.apply(Action::ChooseAppearance(AppearanceChoice::Light));
+    desktop.finish_saving();
+    let mode = |path: &Path| {
+        let about = fs::metadata(path).expect("檔案");
+        about.permissions().mode() & 0o777
+    };
+    assert_eq!(mode(&folder), 0o700);
+    let files = fs::read_dir(&folder).expect("設定資料夾");
+    let files: Vec<_> = files.map(|file| file.expect("檔案").path()).collect();
+    assert!(files.len() >= 2, "{files:?}");
+    for file in files.iter().filter(|file| file.is_file()) {
+        assert_eq!(mode(file), 0o600, "{file:?}");
+    }
+}

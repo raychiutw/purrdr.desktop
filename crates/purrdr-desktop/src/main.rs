@@ -32,14 +32,14 @@ fn main() {
     let services = match Services::system(folder.as_deref()) {
         Ok(services) => services.with_local_folder(local),
         Err(error) => {
-            eprintln!("Purrdr 開不起來:{error}");
+            eprintln!("Purrdr could not start / Purrdr 開不起來:{error}");
             return explain(Text::CannotStart);
         }
     };
     let opened_again = only_one.as_mut().and_then(OnlyOne::take_opened_again);
     let settings_file = folder.map(|folder| folder.join("settings.json"));
     let desktop = Desktop::open(settings_file, system_languages, services);
-    desktop.note_panics();
+    desktop.note_panics(cfg!(debug_assertions));
     let app = application().with_assets(Assets);
     app.on_reopen(reopen);
     let (links, opened) = Links::new();

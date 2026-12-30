@@ -171,6 +171,7 @@ fn one(
         return sent.into_any_element();
     };
     let (text, words) = (message.text.clone(), *words);
+    let copy = SharedString::from(words.copying(Text::Copy, cx));
     let menu = move |_: &mut Window, _: &mut App| {
         let (again, back, delete) = (put_back.clone(), put_back.clone(), put_back.clone());
         let text = text.clone();
@@ -184,7 +185,7 @@ fn one(
                     .disabled(!line.can_put_back)
                     .on_choose(move |_, cx| back.act(Action::EditOutgoing, cx)),
             )
-            .choice(Choice::new(words.get(Text::Copy)).on_choose(move |_, cx| {
+            .choice(Choice::new(copy.clone()).on_choose(move |_, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
             }))
             .separator()

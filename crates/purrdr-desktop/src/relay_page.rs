@@ -6,7 +6,9 @@ use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{Anchor, AnyElement, App, Context, Div, Entity, Role, Subscription, Window, div};
+use gpui_kit::{
+    Anchor, AnyElement, App, Context, Div, Entity, Role, SharedString, Subscription, Window, div,
+};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use purrdr_desktop_core::{
@@ -95,6 +97,10 @@ pub fn back(page: &RelayPage) -> Text {
     }
 }
 
+pub fn drops_code(page: Option<&RelayPage>) -> bool {
+    matches!(page, Some(RelayPage::OnHost(on_host)) if on_host.is_unfinished())
+}
+
 pub fn leaving(
     page: Option<&RelayPage>,
     words: &Words,
@@ -102,8 +108,7 @@ pub fn leaving(
     cx: &mut App,
     leave: impl Fn(&mut App) + Clone + 'static,
 ) {
-    let drops_code = matches!(page, Some(RelayPage::OnHost(on_host)) if on_host.is_unfinished());
-    if !drops_code {
+    if !drops_code(page) {
         return leave(cx);
     }
     Question::new(
@@ -753,8 +758,8 @@ impl RelayView {
                 .plain(cx)
                 .flex_none()
                 .icon(IconName::Copy)
-                .label(words.get(Text::Copy))
-                .accessibility_label(words.get(Text::CopySetupCode))
+                .label(words.copying(Text::Copy, cx))
+                .accessibility_label(words.copying(Text::CopySetupCode, cx))
                 .on_click(move |_, _, cx| setup_code::copy(&code, cx))
         };
         h_flex()
@@ -836,9 +841,9 @@ impl RelayView {
             .gap(layout::GAP)
             .child(self.code_box(on_host.code(), words, cx))
             .when(setup_code::is_copied(on_host.code(), cx), |shown| {
-                let copied = words.get(Text::SetupCodeCopied);
+                let copied = SharedString::from(words.copying(Text::SetupCodeCopied, cx));
                 shown.child(
-                    labelled("setup-code-copied", Role::Status, copied.into())
+                    labelled("setup-code-copied", Role::Status, copied.clone())
                         .text_size(layout::SMALL_TEXT)
                         .text_color(cx.theme().muted_foreground)
                         .child(copied),
@@ -902,7 +907,7 @@ fn not_yet(title: &str, words: &Words, cx: &App) -> Vec<Div> {
         outcome(Mark::Caution, title, Some(told), Some(again), cx),
         outcome(
             Mark::Info,
-            words.get(whole),
+            &words.copying(whole, cx),
             Some(words.get(one_line)),
             Some(new),
             cx,

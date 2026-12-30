@@ -40,6 +40,8 @@ fn added(cx: &mut TestAppContext) -> Screen<'_> {
     screen
 }
 
+const JUMP_HOST: &str = "If your SSH settings go through a jump host, the jump host may be the one asking. Sign in only if you trust these hosts.";
+
 fn testing(cx: &mut TestAppContext) -> (Screen<'_>, AnyWindowHandle) {
     let mut screen = added(cx);
     let settings = open_host_page(&mut screen);
@@ -79,10 +81,7 @@ fn who_asks_is_shown_and_the_page_opens_only_when_pressed(cx: &mut TestAppContex
     assert!(screen.shows(main, TITLE));
     let asking = screen.find(main, "host-asking").label().map(str::to_owned);
     assert_eq!(asking.as_deref(), Some(STUDIO));
-    assert!(screen.shows(
-        main,
-        "If your SSH settings go through a jump host, the jump host may be the one asking. Sign in only if you trust these hosts."
-    ));
+    assert!(screen.shows(main, JUMP_HOST));
     let page = screen.find(main, "sign-in-page").label().map(str::to_owned);
     let told = format!("Tailscale sign-in page, {SIGN_IN_PAGE}");
     assert_eq!(page, Some(told));
@@ -97,6 +96,7 @@ fn who_asks_is_shown_and_the_page_opens_only_when_pressed(cx: &mut TestAppContex
     screen.click(main, "open-sign-in-page");
     assert_eq!(opened(&screen).as_deref(), Some(SIGN_IN_PAGE));
     assert!(screen.shows(main, WAITING));
+    assert!(screen.shows(main, JUMP_HOST));
     assert!(!screen.has(main, "sign-in-page"));
     ends(&mut screen, Ok(()));
     assert!(!screen.has(main, "host-asking"));

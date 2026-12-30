@@ -174,5 +174,5 @@ impl Notifier for SystemNotifier {
 }
 
 fn went_wrong(error: &dyn std::fmt::Display) {
-    eprintln!("Purrdr 處理系統通知時出錯:{error}");
+    eprintln!("Purrdr had trouble with system notifications / Purrdr 處理系統通知時出錯:{error}");
 }

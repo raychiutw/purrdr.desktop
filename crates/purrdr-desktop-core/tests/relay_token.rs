@@ -236,3 +236,36 @@ fn the_token_can_be_deleted_and_added_again() {
     submit(&mut running, CLOUDFLARE_TOKEN);
     assert_ne!(running.state().relays[0].token, None);
 }
+
+#[test]
+fn quitting_right_after_deleting_the_token_waits_until_it_is_gone() {
+    let mut running = with_token(None);
+    let relay = address(&running);
+    let secrets = running.computer.secrets.clone();
+    assert_eq!(secrets.count(), 1);
+    secrets.is_slow_to_delete.store(true, Ordering::SeqCst);
+    let delete = Action::OnRelay(RelayAct::DeleteToken(relay));
+    running.desktop.apply(delete);
+    let withdrawing = running.desktop.withdraw();
+    let limit = Duration::from_secs(5);
+    assert!(running.computer.finishes(withdrawing, limit));
+    assert_eq!(secrets.count(), 0);
+}
+
+#[test]
+fn a_check_of_the_old_token_says_nothing_about_the_new_one() {
+    let mut running = with_token(None);
+    let cloudflare = cloudflare(&running);
+    cloudflare.gives(NEW_TOKEN, None);
+    cloudflare.revokes(CLOUDFLARE_TOKEN);
+    cloudflare.holds("/verify");
+    sleeps(&mut running, 2);
+    let secrets = running.computer.secrets.clone();
+    let [name] = &secrets.names()[..] else {
+        panic!("應該只有一個權杖");
+    };
+    secrets.put(name, NEW_TOKEN);
+    cloudflare.goes_on();
+    running.settle();
+    assert_eq!(notice(&running), None);
+}

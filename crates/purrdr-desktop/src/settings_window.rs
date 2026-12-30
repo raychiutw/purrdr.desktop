@@ -2,7 +2,9 @@ use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::{RadioGroup, TestSupportExt as _};
 use gpui_kit::component::button::Button;
 use gpui_kit::component::radio::Radio;
-use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _, h_flex, v_flex,
+};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Axis, Context, Div, Entity, FontWeight, Role, Window, div, relative,
@@ -79,6 +81,26 @@ fn name(page: SettingsPage) -> Text {
     }
 }
 
+pub fn may_close(window: &mut Window, cx: &mut App) -> bool {
+    let state = app::desktop(cx).read(cx).state();
+    let (page, words) = (state.relay_page.clone(), Words(state.language));
+    if app::is_quitting(cx) || !relay_page::drops_code(page.as_ref()) {
+        return true;
+    }
+    window.activate_window();
+    if !window.has_active_dialog(cx) {
+        let settings = window.window_handle();
+        relay_page::leaving(page.as_ref(), &words, window, cx, move |cx| {
+            cx.defer(move |cx| {
+                settings
+                    .update(cx, |_, window, _| window.remove_window())
+                    .ok();
+            });
+        });
+    }
+    false
+}
+
 pub struct SettingsWindow {
     desktop: Entity<Desktop>,
     host: Entity<HostPage>,
@@ -98,6 +120,7 @@ impl SettingsWindow {
         .detach();
         app::look_up_system_choices(cx);
         system_panels::leave_out_of_window_menu(window);
+        window.on_window_should_close(cx, may_close);
         cx.observe_window_activation(window, |this, window, cx| {
             let is_active = window.is_window_active();
             app::apply_later(Action::LookAtSettings(is_active), cx);
@@ -405,7 +428,11 @@ impl Render for SettingsWindow {
                         words.get(Text::CloseWindow),
                         cx,
                     )
-                    .on_click(|_, window, _| window.remove_window()),
+                    .on_click(|_, window, cx| {
+                        if may_close(window, cx) {
+                            window.remove_window();
+                        }
+                    }),
                 )
             });
         h_flex()

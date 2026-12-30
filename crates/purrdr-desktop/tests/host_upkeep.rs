@@ -162,6 +162,8 @@ fn what_went_wrong_is_told_with_what_to_do_next(cx: &mut TestAppContext) {
         "The host couldn't start the update. Make sure the host is online, then try again."
     ));
     studio.accepts(UPDATE);
+    let again = screen.find(settings, "try-updating-again");
+    assert_eq!(again.label(), Some("Try Again…"));
     screen.click(settings, "update-host-service");
     screen.answer(settings, true);
     let why = "update failed: no space left";

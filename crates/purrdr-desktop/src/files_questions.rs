@@ -822,17 +822,15 @@ impl Render for DestinationForm {
             return v_flex();
         };
         let (one, many, here) = if picker.copies {
-            (
-                on_this_system(Text::CopyOneTo, Text::CopyOneToOffMac, cx),
-                on_this_system(Text::CopyManyTo, Text::CopyManyToOffMac, cx),
-                on_this_system(Text::CopyHere, Text::CopyHereOffMac, cx),
-            )
+            (Text::CopyOneTo, Text::CopyManyTo, Text::CopyHere)
         } else {
             (Text::MoveOneTo, Text::MoveManyTo, Text::MoveHere)
         };
         let title = match picker.count {
-            1 => words.about(one, &picker.name),
-            count => words.counted(many, count),
+            1 => words.copying(one, cx).replace("{name}", &picker.name),
+            count => words
+                .copying(many, cx)
+                .replace("{count}", &count.to_string()),
         };
         let trouble = if picker.goes_into_itself {
             Some(Text::CannotGoInside)
@@ -906,7 +904,9 @@ impl Render for DestinationForm {
                     .child(
                         Button::new("place-here")
                             .main(cx)
-                            .label(words.get(if is_making { Text::NewFolder } else { here }))
+                            .label(
+                                words.copying(if is_making { Text::NewFolder } else { here }, cx),
+                            )
                             .disabled(!is_making && !picker.can_choose)
                             .on_click(cx.listener(|form, _, _, cx| form.confirm(cx))),
                     ),
@@ -930,12 +930,12 @@ impl OutcomeForm {
     }
 }
 
-fn done(change: FileChange, cx: &App) -> Text {
+fn done(change: FileChange) -> Text {
     match change {
         FileChange::CreateFolder => Text::DoneCreating,
         FileChange::Rename => Text::DoneRenaming,
         FileChange::Move => Text::DoneMoving,
-        FileChange::Copy => on_this_system(Text::DoneCopying, Text::DoneCopyingOffMac, cx),
+        FileChange::Copy => Text::DoneCopying,
         FileChange::Delete => Text::DoneDeleting,
         FileChange::Upload => Text::DoneUploading,
         FileChange::Download => Text::DoneDownloading,
@@ -958,12 +958,12 @@ impl Render for OutcomeForm {
             told.replace("{host}", &shown.host_name)
         });
         let unsure = outcome.has_unsure().then_some(Text::NotSureItFinishedTold);
-        let done = words.get(done(outcome.change, cx));
+        let done = words.copying(done(outcome.change), cx);
         let title = match &outcome.not_done[..] {
             [only] => words.about(Text::OneItemWasNot, &only.name),
             items => words.counted(Text::ItemsWereNot, items.len()),
         };
-        let title = title.replace("{done}", done);
+        let title = title.replace("{done}", &done);
         let told = match outcome.done {
             0 => words.get(Text::NothingElseChanged).to_owned(),
             count => words.counted(Text::OthersWereDone, count),

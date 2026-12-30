@@ -165,10 +165,9 @@ fn consent(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> AnyElement
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(said(words.get(text), Role::ListItem)),
+                    .child(said(words.copying(text, cx), Role::ListItem)),
             )
     };
-    let changes = on_this_system(Text::FilesMayChange, Text::FilesMayChangeOffMac, cx);
     let folders = shown
         .allowed
         .folders
@@ -230,7 +229,7 @@ fn consent(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> AnyElement
                             Icon::new(MoreIcons::Download),
                             Text::FilesMayTransfer,
                         ))
-                        .child(point(Icon::new(MoreIcons::Pencil), changes)),
+                        .child(point(Icon::new(MoreIcons::Pencil), Text::FilesMayChange)),
                 )
                 .children(listed)
                 .child(note(words.get(Text::PrivateAndLater), cx))
@@ -799,20 +798,13 @@ fn under_way(shown: &FilesWindow, words: &Words, cx: &App) -> Option<String> {
     let under_way = shown.under_way.as_ref()?;
     let (one, into) = match under_way.change {
         FileChange::Move => (Text::MovingItems, Some(Text::MovingItemsTo)),
-        FileChange::Copy => (
-            on_this_system(Text::CopyingItems, Text::CopyingItemsOffMac, cx),
-            Some(on_this_system(
-                Text::CopyingItemsTo,
-                Text::CopyingItemsToOffMac,
-                cx,
-            )),
-        ),
+        FileChange::Copy => (Text::CopyingItems, Some(Text::CopyingItemsTo)),
         FileChange::Delete => (Text::DeletingItems, None),
         _ => (Text::ChangingItems, None),
     };
     let told = match (into, &under_way.into) {
-        (Some(told), Some(folder)) => words.about(told, folder),
-        _ => words.get(one).to_owned(),
+        (Some(told), Some(folder)) => words.copying(told, cx).replace("{name}", folder),
+        _ => words.copying(one, cx),
     };
     Some(told.replace("{count}", &under_way.count.to_string()))
 }
@@ -1625,8 +1617,6 @@ fn context_menu(view: &View, shown: &FilesWindow, on_row: bool, words: &Words, c
     let has_file = selected.iter().any(|item| !item.is_folder);
     let is_reached = shown.is_reached;
     let open = on_this_system(Text::OpenFile, Text::OpenFileOffMac, cx);
-    let copy_to = on_this_system(Text::CopyToEllipsis, Text::CopyToEllipsisOffMac, cx);
-    let copy_path = on_this_system(Text::CopyPath, Text::CopyPathOffMac, cx);
     let menu = add(
         menu,
         Choice::new(written(open)).action(OpenFile),
@@ -1649,7 +1639,7 @@ fn context_menu(view: &View, shown: &FilesWindow, on_row: bool, words: &Words, c
     );
     let menu = add(
         menu,
-        Choice::new(written(copy_to)).action(CopyFiles),
+        Choice::new(written(Text::CopyToEllipsis)).action(CopyFiles),
         can_change,
     );
     let menu = add(
@@ -1659,7 +1649,7 @@ fn context_menu(view: &View, shown: &FilesWindow, on_row: bool, words: &Words, c
     );
     let menu = add(
         menu,
-        Choice::new(written(copy_path)).action(CopyFilePath),
+        Choice::new(written(Text::CopyPath)).action(CopyFilePath),
         true,
     );
     if !can_change && !keeps_unusable {

@@ -23,7 +23,7 @@ pub fn section(state: &State, words: &Words, cx: &App) -> Div {
         .child(
             card(cx)
                 .p_0()
-                .child(keep(kept, words, cx))
+                .child(keep(state, words, cx))
                 .when(kept.is_on || kept.chats > 0, |card| {
                     card.child(space(state, words, cx))
                 }),
@@ -40,8 +40,9 @@ pub fn section(state: &State, words: &Words, cx: &App) -> Div {
         )
 }
 
-fn keep(kept: &OfflineContent, words: &Words, cx: &App) -> Div {
-    let has_copies = kept.chats > 0;
+fn keep(state: &State, words: &Words, cx: &App) -> Div {
+    let kept = &state.offline_content;
+    let loses_nothing = kept.chats == 0 && state.unsent.count == 0;
     let asked_in = *words;
     let name = words.get(Text::KeepOfflineContent);
     let switch = Switch::new(
@@ -49,7 +50,7 @@ fn keep(kept: &OfflineContent, words: &Words, cx: &App) -> Div {
         name,
         kept.is_on,
         move |is_on, window, cx| {
-            if is_on || !has_copies {
+            if is_on || loses_nothing {
                 app::apply_later(Action::KeepOfflineContent(is_on), cx);
                 return;
             }

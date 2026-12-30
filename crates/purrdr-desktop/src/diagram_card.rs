@@ -137,7 +137,7 @@ fn card(
                 .child(CopyButton::new(
                     named(id, "copy-source"),
                     Text::CopySource,
-                    CopyLook::Beside(words.get(Text::CopySource)),
+                    CopyLook::Beside(Text::CopySource),
                     words,
                     move |_| Some(source.clone()),
                 )),

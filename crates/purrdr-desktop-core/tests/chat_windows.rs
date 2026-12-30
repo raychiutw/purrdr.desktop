@@ -349,3 +349,13 @@ fn a_chat_window_has_its_own_settings_menu_and_question() {
     assert!(running.state().found_secrets().is_none());
     assert!(running.computer.host.agent().prompts().is_empty());
 }
+
+#[test]
+fn opening_a_window_again_reads_what_was_marked_unread() {
+    let (mut running, _) = with_a_window();
+    running.apply(Action::MarkUnread(running.key(NOTES)));
+    assert!(is_unread(&running, NOTES));
+    open_window(&mut running, NOTES);
+    assert!(!is_unread(&running, NOTES));
+    assert_eq!(running.state().windows().len(), 1);
+}

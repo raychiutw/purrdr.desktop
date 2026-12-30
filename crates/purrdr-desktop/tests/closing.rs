@@ -7,7 +7,7 @@ use gpui_kit::{
     VisualTestContext, Window,
 };
 use purrdr_desktop::{System, TrayPresence, reopen};
-use purrdr_desktop_testing::{Computer, FakeChat, approval};
+use purrdr_desktop_testing::{Computer, FakeChat, Timers, approval};
 use support::{Notices, Screen, TrayArea, add_host};
 
 fn has_quit(screen: &Screen) -> bool {
@@ -357,4 +357,29 @@ fn the_words_count_as_read_only_once_the_window_closes(cx: &mut TestAppContext) 
     close_main(&mut screen);
     assert!(!is_open(&screen));
     assert!(screen.saved().state().knows_about_tray);
+}
+
+#[gpui_kit::test]
+fn quitting_keeps_when_the_chat_was_last_looked_at(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Mac, cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    screen.settle();
+    let main = screen.main;
+    screen.come_back(main);
+    screen.click_label(main, "Refund retries, Idle, Studio Mac");
+    let last_open = |screen: &Screen| {
+        let kept = std::fs::read(screen.computer.settings_file()).expect("設定檔");
+        let kept: serde_json::Value = serde_json::from_slice(&kept).expect("設定");
+        let at = kept["chats_last_open"][0]["at"].as_str().expect("時間");
+        at.parse::<jiff::Timestamp>().expect("時間")
+    };
+    screen.computer.wait(Duration::from_secs(1));
+    let opened = last_open(&screen);
+    let two_hours = Duration::from_hours(2);
+    screen.computer.sleeps(two_hours, Timers::Stop);
+    screen.cx.update(|cx| cx.shutdown());
+    assert!(last_open(&screen) >= opened + two_hours);
 }

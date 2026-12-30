@@ -1617,8 +1617,8 @@ impl Desktop {
         self.finish_keeping_offline();
     }
 
-    pub fn note_panics(&self) {
-        self.log.note_panics();
+    pub fn note_panics(&self, says_what: bool) {
+        self.log.note_panics(says_what);
     }
 
     pub fn ends(&self) {
@@ -2525,11 +2525,14 @@ impl Desktop {
 
     fn open_window(&mut self, chat: ChatKey) {
         let may_open = self.hosts.has(chat.host()) && !self.hosts.is_closed(&chat);
-        if !may_open || self.state.window_showing(&chat).is_some() {
+        if !may_open {
             return;
         }
         self.notifications.take_back(&NotificationTag::of(&chat));
         self.state.unread.unmark(&chat);
+        if self.state.window_showing(&chat).is_some() {
+            return;
+        }
         self.windows.insert(chat.clone(), Sight::default());
         self.state.windows.push(ChatWindow::new(chat.clone(), None));
         self.show_beside();
@@ -4244,6 +4247,7 @@ impl Desktop {
                     self.state.unread.see_host(host, now);
                 }
                 self.offline.listed(host, self.hosts.chats_of(host));
+                self.forget_closed_tabs(host);
                 self.requests.follow(host, &self.hosts.every_chat(host));
                 self.notifications.starts_with_chats(host, &self.requests);
                 if self.hosts.abilities(host).is_some_and(|it| !it.requests) {
@@ -4263,6 +4267,7 @@ impl Desktop {
                     }
                 }
                 self.offline.listed_elsewhere(host, &self.hosts);
+                self.forget_closed_tabs(host);
                 self.follow_sources(host, false);
                 self.requests.follow(host, &self.hosts.every_chat(host));
                 self.follow_sources(host, true);
@@ -4274,6 +4279,7 @@ impl Desktop {
                 self.time_line(host);
             }
             Heard::Workspaces => {
+                self.forget_closed_tabs(host);
                 self.requests.follow(host, &self.hosts.every_chat(host));
                 self.show_chats_after(&was);
             }
@@ -4628,6 +4634,13 @@ impl Desktop {
                 self.offline.keep(chat, &view.conversation, now);
             }
         }
+    }
+
+    fn forget_closed_tabs(&mut self, host: &HostId) {
+        let hosts = &self.hosts;
+        let is_kept = |tab: &ChatKey| tab.host() != host || !hosts.has_lost(tab);
+        self.state.pinned.retain(is_kept);
+        self.state.muted.retain(is_kept);
     }
 
     fn finish_keeping_offline(&mut self) {

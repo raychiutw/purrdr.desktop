@@ -942,7 +942,7 @@ fn status(new: &NewInSource, words: &Words, cx: &App) -> Option<Notice> {
             let message = new.message.to_string();
             let copy = Button::new("copy-first-message")
                 .plain(cx)
-                .label(words.get(Text::CopyMessage))
+                .label(words.copying(Text::CopyMessage, cx))
                 .on_click(move |_, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(message.clone()));
                 });
@@ -950,7 +950,12 @@ fn status(new: &NewInSource, words: &Words, cx: &App) -> Option<Notice> {
                 true => (Mark::Caution, Text::FirstMessageMayHaveArrived),
                 false => (Mark::Failed, Text::FirstMessageNotDelivered),
             };
-            notice(mark, title, Text::MessageLeftUnlistedTold, Some(copy))
+            Some(Notice {
+                mark,
+                title: filled(title, new, words),
+                told: words.copying(Text::MessageLeftUnlistedTold, cx),
+                next: Some(copy),
+            })
         }
         NewItemStage::BotNotOpened => notice(
             Mark::Info,

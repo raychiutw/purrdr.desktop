@@ -62,7 +62,7 @@ pub fn file_card(
     let was_not_copied = known
         .is_some_and(|known| known.is_for_copying && matches!(known.stage, FileStage::Failed(_)));
     let title = match was_not_copied {
-        true => format!("{name}: {}", words.get(Text::NothingCopied)),
+        true => format!("{name}: {}", words.copying(Text::NothingCopied, cx)),
         false => name.to_string(),
     };
     let told = match undrawable.filter(|described| !described.is_empty()) {
@@ -203,7 +203,7 @@ fn about(
         Some(words.get(kind_told(kind)).to_owned()),
         size,
         limit.map(|limit| words.get(limit).to_owned()),
-        done.map(|done| words.get(done).to_owned()),
+        done.map(|done| words.copying(done, cx)),
     ];
     parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
@@ -400,7 +400,7 @@ fn menu(file: &HostPath, words: &Words, cx: &App) -> Menu {
         .disabled(is_refused)
         .on_choose(move |window, cx| save_as(&to_save, window, cx));
     let path = file.path().to_owned();
-    let copy_path = Choice::new(words.get(Text::CopyPath))
+    let copy_path = Choice::new(words.copying(Text::CopyPath, cx))
         .on_choose(move |_, cx| cx.write_to_clipboard(ClipboardItem::new_string(path.clone())));
     let why_not = match known {
         Some(known) if matches!(known.stage, FileStage::Failed(FileTrouble::NotText)) => {

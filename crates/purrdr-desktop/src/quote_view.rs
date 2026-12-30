@@ -201,15 +201,15 @@ impl Replying {
             )
             .separator();
         let menu = match copied {
-            Some(text) => {
-                menu.choice(Choice::new(words.get(Text::Copy)).on_choose(move |_, cx| {
+            Some(text) => menu.choice(Choice::new(words.copying(Text::Copy, cx)).on_choose(
+                move |_, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-                }))
-            }
+                },
+            )),
             None => menu,
         };
         menu.choice(
-            Choice::new(words.get(Text::CopyWholeMessage)).on_choose(move |_, cx| {
+            Choice::new(words.copying(Text::CopyWholeMessage, cx)).on_choose(move |_, cx| {
                 if let Some(text) = copy_whole.message(cx) {
                     cx.write_to_clipboard(ClipboardItem::new_string(text));
                 }

@@ -102,7 +102,10 @@ impl System {
         let written = text.in_language(language);
         match (self, language) {
             (Self::Mac, Language::TraditionalChinese) => written.replace('…', "⋯"),
-            _ => written.to_owned(),
+            (Self::Windows | Self::Linux, Language::TraditionalChinese) => {
+                written.replace("拷貝", "複製")
+            }
+            (_, Language::English) => written.to_owned(),
         }
     }
 }

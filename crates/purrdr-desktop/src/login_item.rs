@@ -116,5 +116,5 @@ fn turn(item: &startup::Item, on: bool) -> LoginItemStatus {
 }
 
 fn went_wrong(error: &dyn Display) {
-    eprintln!("Purrdr 處理登入項目時出錯:{error}");
+    eprintln!("Purrdr had trouble with the login item / Purrdr 處理登入項目時出錯:{error}");
 }

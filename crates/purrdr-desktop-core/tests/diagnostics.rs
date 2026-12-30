@@ -1,8 +1,10 @@
 mod support;
 
 use std::fs;
-use std::panic::catch_unwind;
+use std::panic::{catch_unwind, set_hook, take_hook};
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use purrdr_desktop_core::{Action, LogExport, diagnostic_log_name};
 use purrdr_desktop_testing::{Computer, FakeMessage};
@@ -86,9 +88,14 @@ fn being_replaced_by_a_new_version_is_not_unexpected() {
 #[test]
 fn where_it_failed_is_kept_without_what_it_said() {
     let running = Running::new();
-    running.desktop.note_panics();
+    let was_told = Arc::new(AtomicBool::new(false));
+    let telling = was_told.clone();
+    set_hook(Box::new(move |_| telling.store(true, Ordering::SeqCst)));
+    running.desktop.note_panics(false);
     let failed = catch_unwind(|| panic!("secret words"));
+    drop(take_hook());
     assert!(failed.is_err());
+    assert!(!was_told.load(Ordering::SeqCst));
     let mut computer = running.crashes();
     computer.version = "0.2.0";
     let mut running = Running::on(computer);

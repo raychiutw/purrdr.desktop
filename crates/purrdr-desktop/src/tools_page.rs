@@ -243,7 +243,7 @@ pub fn pairing_steps(tool: &ToolOnHost, words: &Words, cx: &App) -> Div {
     let [make, copy, paste] = match running(cx) {
         System::Mac => [
             Text::MakePairingLinkOnMac,
-            Text::CopyPairingLinkOnMac,
+            Text::CopyPairingLink,
             Text::HandOverLinkOnMac,
         ],
         System::Windows | System::Linux => [
@@ -271,7 +271,7 @@ pub fn pairing_steps(tool: &ToolOnHost, words: &Words, cx: &App) -> Div {
         .w_full()
         .gap(layout::WIDE_GAP)
         .child(step("1", &words.about(make, &tool.name), commands, cx))
-        .child(step("2", words.get(copy), div(), cx))
+        .child(step("2", &words.copying(copy, cx), div(), cx))
         .child(step("3", words.get(paste), hand_over, cx))
         .child(note(words.get(Text::PairingLinkIsAPassword), cx))
 }

@@ -43,6 +43,10 @@ pub(crate) fn remove(file: &Path) -> io::Result<()> {
 
 fn create(file: &Path) -> io::Result<File> {
     remove(file)?;
+    create_new(file)
+}
+
+pub(crate) fn create_new(file: &Path) -> io::Result<File> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]

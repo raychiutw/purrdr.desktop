@@ -134,3 +134,41 @@ fn about_is_in_chinese_too(cx: &mut TestAppContext) {
     let privacy = screen.find(about, "privacy-policy");
     assert_eq!(privacy.label(), Some("隱私權政策⋯"));
 }
+
+fn copies_in_chinese(
+    system: System,
+    opens: &str,
+    copy: &str,
+    copied: &str,
+    cx: &mut TestAppContext,
+) {
+    let computer = Computer::new();
+    let mut desktop = computer.open("en-US");
+    let chinese = LanguageChoice::Fixed(Language::TraditionalChinese);
+    desktop.apply(Action::ChooseLanguage(chinese));
+    desktop.apply(Action::ShowSettingsPage(SettingsPage::About));
+    drop(desktop);
+    let mut screen = Screen::open_with(computer, system, Notices::default(), cx);
+    match system {
+        System::Mac => screen.choose(opens),
+        System::Windows | System::Linux => screen.press(opens),
+    }
+    let about = screen.other_window().expect("「關於」已開啟");
+    screen.click_label(about, copy);
+    assert_eq!(screen.find(about, "copy-version").label(), Some(copied));
+}
+
+#[gpui_kit::test]
+fn a_mac_has_its_own_word_for_copying(cx: &mut TestAppContext) {
+    copies_in_chinese(System::Mac, "關於 Purrdr", "拷貝版本", "已拷貝", cx);
+}
+
+#[gpui_kit::test]
+fn windows_has_its_own_word_for_copying(cx: &mut TestAppContext) {
+    copies_in_chinese(System::Windows, "ctrl-,", "複製版本", "已複製", cx);
+}
+
+#[gpui_kit::test]
+fn linux_has_its_own_word_for_copying(cx: &mut TestAppContext) {
+    copies_in_chinese(System::Linux, "ctrl-,", "複製版本", "已複製", cx);
+}

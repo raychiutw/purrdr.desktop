@@ -901,13 +901,17 @@ impl Render for TerminalView {
         let about_size = self.about_size(&state, &words, cx);
         let overlays = self.overlays(&words, connecting, cx);
         let (focus, view) = (self.focus.clone(), cx.entity());
-        let (copy, paste) = (words.get(Text::Copy), words.get(Text::Paste));
+        let (copy, paste) = (words.copying(Text::Copy, cx), words.get(Text::Paste));
         let menu = move |_: &mut Window, cx: &mut App| {
             let view = view.read(cx);
             let (selected, open) = (view.selected_text(cx).is_some(), view.is_open(cx));
             Menu::new()
                 .acts_on(focus.clone())
-                .choice(Choice::new(copy).action(CopyText).disabled(!selected))
+                .choice(
+                    Choice::new(copy.clone())
+                        .action(CopyText)
+                        .disabled(!selected),
+                )
                 .choice(Choice::new(paste).action(PasteText).disabled(!open))
         };
         let screen = div()

@@ -567,3 +567,17 @@ fn the_old_sign_in_stays_when_the_new_one_cannot_be_saved() {
     let running = running.reopen();
     assert_eq!(running.status(), HostStatus::Connected);
 }
+
+#[test]
+fn quitting_right_after_removing_a_host_waits_until_its_sign_in_is_gone() {
+    let mut running = Running::with_a_host();
+    let secrets = running.computer.secrets.clone();
+    assert_eq!(secrets.count(), 1);
+    secrets.is_slow_to_delete.store(true, SeqCst);
+    let host = running.state().hosts[0].id.clone();
+    running.desktop.apply(Action::RemoveHost(host));
+    let withdrawing = running.desktop.withdraw();
+    let limit = Duration::from_secs(5);
+    assert!(running.computer.finishes(withdrawing, limit));
+    assert_eq!(secrets.count(), 0);
+}

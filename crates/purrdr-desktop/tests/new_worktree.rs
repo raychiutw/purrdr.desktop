@@ -114,18 +114,16 @@ fn a_folder_outside_git_is_said_in_the_menus(cx: &mut TestAppContext) {
     screen.right_click_label(main, REPORT);
     let lines = screen.panels.menu().expect("右鍵選單");
     let why = "“notes” Isn't a Git Project";
-    let place = lines
-        .iter()
-        .position(|line| *line == MenuLine::Heading(why.into()));
-    let place = place.expect("選單說明原因");
-    let off = MenuLine::Choice {
-        name: "New Worktree…".into(),
+    let off = |name: &str| MenuLine::Choice {
+        name: name.into(),
         detail: None,
         mark: None,
         is_checked: false,
         is_disabled: true,
     };
-    assert_eq!(lines[place + 1], off);
+    let place = lines.iter().position(|line| *line == off(why));
+    let place = place.expect("選單說明原因");
+    assert_eq!(lines[place + 1], off("New Worktree…"));
     assert!(!screen.can_choose("New Worktree…"));
     assert!(!screen.can_choose(why));
     assert!(screen.can_choose("Rename Tab…"));

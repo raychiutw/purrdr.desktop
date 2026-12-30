@@ -384,7 +384,7 @@ fn update(
             let again = again.then(|| {
                 let button = Button::new("try-updating-again").plain(cx);
                 let button = button
-                    .label(words.get(Text::TryAgain))
+                    .label(words.asking(Text::TryAgainEllipsis, cx))
                     .disabled(!may_change);
                 asks_to_update(button, state, host, words)
             });

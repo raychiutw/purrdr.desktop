@@ -222,7 +222,7 @@ fn open(which: WorkWindow, times_asked: u64, comes_forward: bool, cx: &mut App) 
     cx.spawn(async move |cx| {
         let opened = opened.await;
         if let Err(error) = &opened {
-            eprintln!("Purrdr 開不了視窗:{error}");
+            eprintln!("Purrdr could not open a window / Purrdr 開不了視窗:{error}");
             let language = cx.update(|cx| app::desktop(cx).read(cx).state().language);
             system_message::show(Text::CannotOpenWindow, language);
         }
@@ -326,19 +326,18 @@ pub fn places_to_keep(cx: &mut App) -> Vec<Action> {
     places.collect()
 }
 
-pub fn closed(closed: WindowId, cx: &mut App) -> bool {
+pub fn closed(closed: WindowId, cx: &mut App) {
     let mut opened = cx.global::<WorkWindows>().opened.iter();
     let is_closed = |window: AnyWindowHandle| window.window_id() == closed;
     let which = opened.find(|(_, kept)| kept.window.is_some_and(is_closed));
     let Some(which) = which.map(|(which, _)| which.clone()) else {
-        return false;
+        return;
     };
     if app::is_quitting(cx) {
-        return false;
+        return;
     }
     cx.global_mut::<WorkWindows>().opened.remove(&which);
     keep_up(cx);
-    true
 }
 
 pub fn has_any(cx: &App) -> bool {

@@ -243,14 +243,21 @@ impl DiagnosticLog {
         self.seen = seen;
     }
 
-    pub fn note_panics(&self) {
+    pub fn note_panics(&self, says_what: bool) {
         let log = self.clone();
         let before = panic::take_hook();
         panic::set_hook(Box::new(move |panicked| {
             if let Some(place) = panicked.location() {
                 log.note_panic(place);
+                if !says_what {
+                    let place = place_in_code(place.file(), place.line());
+                    let told = "Purrdr stopped unexpectedly / Purrdr 意外停止";
+                    writeln!(io::stderr(), "{told}:{place}").ok();
+                }
             }
-            before(panicked);
+            if says_what {
+                before(panicked);
+            }
         }));
     }
 

@@ -6,11 +6,17 @@ use purrdr_desktop_core::{
     Action, Columns, Content, HostStatus, HostTrouble, Language, Step, Token, Typed, told_moment,
     told_time,
 };
-use purrdr_desktop_testing::{FakeChat, Reply};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeHost, Reply};
 use support::Running;
 
 fn three_chats() -> Running {
-    let mut running = Running::with_a_host();
+    three_chats_on(|_| ())
+}
+
+fn three_chats_on(set_up: impl FnOnce(&FakeHost)) -> Running {
+    let computer = Computer::new();
+    set_up(&computer.host);
+    let mut running = Running::with_the_host_of(computer);
     let at = |time: &str| format!("2026-12-24T{time}.000Z");
     running.computer.host.shows([
         FakeChat::new("t1", "Old one").said("Nothing left to do", &at("01:00:00")),
@@ -315,4 +321,63 @@ fn a_chat_keeps_its_avatar() {
     let after: Vec<_> = running.chats().iter().map(|chat| chat.avatar()).collect();
     assert_eq!(before, after);
     assert!(!before.contains(&Token::SelectedFill));
+}
+
+fn pins_and_mutes_two() -> Running {
+    let mut running = three_chats();
+    for name in ["Silent", "Old one"] {
+        let key = running.key(name);
+        running.apply(Action::TogglePin(key.clone()));
+        running.apply(Action::ToggleMute(key));
+    }
+    running
+}
+
+fn times_kept(running: &Running, tab: &str) -> usize {
+    let kept: serde_json::Value = serde_json::from_str(&running.settings()).expect("設定");
+    let lists = ["pinned_chats", "muted_chats"];
+    let chats = lists
+        .iter()
+        .flat_map(|list| kept[list].as_array().expect("聊天"));
+    chats.filter(|chat| chat["tab"] == tab).count()
+}
+
+#[test]
+fn a_closed_tab_leaves_no_pin_or_mute_behind() {
+    let mut running = pins_and_mutes_two();
+    assert_eq!(times_kept(&running, "t4"), 2);
+    let host = running.computer.host.clone();
+    host.shows([
+        FakeChat::new("t1", "Old one"),
+        FakeChat::new("t2", "New one").workspace("website"),
+    ]);
+    running.settle();
+    assert_eq!(times_kept(&running, "t4"), 0);
+    assert_eq!(times_kept(&running, "t1"), 2);
+}
+
+#[test]
+fn a_host_that_is_offline_or_cannot_list_its_tabs_loses_no_pin() {
+    let mut running = pins_and_mutes_two();
+    let host = running.computer.host.clone();
+    host.goes_offline();
+    running.finish_retries();
+    assert_eq!(times_kept(&running, "t4"), 2);
+    let mut running = running.reopen();
+    assert_eq!(times_kept(&running, "t4"), 2);
+    host.shows([FakeChat::new("t1", "Old one")]);
+    host.refuses("agents.list", "internal_error");
+    host.comes_back();
+    running.finish_retries();
+    assert_eq!(times_kept(&running, "t4"), 2);
+}
+
+#[test]
+fn a_host_too_old_to_list_its_tabs_loses_no_pin() {
+    let mut running = three_chats_on(|host| host.is_version("0.14.0"));
+    running.apply(Action::TogglePin(running.key("Silent")));
+    let host = running.computer.host.clone();
+    host.shows([FakeChat::new("t1", "Old one")]);
+    running.settle();
+    assert_eq!(times_kept(&running, "t4"), 1);
 }

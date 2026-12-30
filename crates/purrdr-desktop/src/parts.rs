@@ -47,6 +47,10 @@ impl Words {
         running(cx).writes(text, self.0)
     }
 
+    pub fn copying(&self, text: Text, cx: &App) -> String {
+        running(cx).writes(text, self.0)
+    }
+
     pub fn about(&self, text: Text, name: &str) -> String {
         self.get(text).replace("{name}", name)
     }
@@ -241,16 +245,16 @@ type TextToCopy = Rc<dyn Fn(&App) -> Option<String>>;
 #[derive(Clone, Copy, PartialEq)]
 pub enum CopyLook {
     OnHover,
-    Beside(&'static str),
+    Beside(Text),
     InCommand,
 }
 
 #[derive(IntoElement, Clone)]
 pub struct CopyButton {
     id: ElementId,
-    name: &'static str,
-    copied: &'static str,
+    name: Text,
     look: CopyLook,
+    words: Words,
     text: TextToCopy,
 }
 
@@ -269,9 +273,9 @@ impl CopyButton {
     ) -> Self {
         Self {
             id: id.into(),
-            name: words.get(name),
-            copied: words.get(Text::Copied),
+            name,
             look,
+            words: *words,
             text: Rc::new(text),
         }
     }
@@ -286,8 +290,11 @@ impl RenderOnce for CopyButton {
         let focus = state.read(cx).focus.clone();
         let reached = focus.is_focused(window) && window.last_input_was_keyboard();
         let copied = state.read(cx).copied.is_some();
-        let said = |name| if copied { self.copied } else { name };
-        let name = said(self.name);
+        let said = |name, cx: &App| {
+            let said = if copied { Text::Copied } else { name };
+            SharedString::from(self.words.copying(said, cx))
+        };
+        let name = said(self.name, cx);
         let text = self.text;
         let button = Button::new(self.id)
             .track_focus(&focus)
@@ -297,7 +304,7 @@ impl RenderOnce for CopyButton {
             } else {
                 IconName::Copy
             })
-            .accessibility_label(name)
+            .accessibility_label(name.clone())
             .on_click(move |_, _, cx| {
                 let Some(text) = text(cx) else {
                     return;
@@ -332,7 +339,7 @@ impl RenderOnce for CopyButton {
                 .ghost()
                 .small()
                 .text_color(theme::color(Token::AccentText, cx))
-                .label(said(label)),
+                .label(said(label, cx)),
             CopyLook::InCommand => button.plain(cx).label(name),
         };
         div().flex_none().child(button)

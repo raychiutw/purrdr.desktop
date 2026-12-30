@@ -25,7 +25,6 @@ use crate::menu::{Choice, Menu, has_context_menu};
 use crate::parts::{
     Command, UPDATE, Words, heading, note, small_note, small_trouble, title_bar_button,
 };
-use crate::system::{System, running};
 use crate::{app, layout, theme};
 
 pub const CONTEXT: &str = "ChangedFiles";
@@ -428,19 +427,18 @@ fn row(
         }))
         .on_click(move |_, _, cx| show(path.clone(), place, cx));
     let (path, name) = (file.path.clone(), file.name().to_owned());
-    let system = running(cx);
-    let (copy_name, copy_path) = match system {
-        System::Mac => (Text::CopyFileName, Text::CopyPath),
-        System::Windows | System::Linux => (Text::CopyFileNameOffMac, Text::CopyPathOffMac),
-    };
-    let names = [Text::ShowDiff, copy_name, copy_path].map(|name| words.get(name));
+    let names = [Text::ShowDiff, Text::CopyFileName, Text::CopyPath];
+    let names = names.map(|name| SharedString::from(words.copying(name, cx)));
     let menu = move |_: &mut Window, _: &mut App| {
         let (opened, path, name) = (path.clone(), path.clone(), name.clone());
         Menu::new()
-            .choice(Choice::new(names[0]).on_choose(move |_, cx| show(opened.clone(), place, cx)))
+            .choice(
+                Choice::new(names[0].clone())
+                    .on_choose(move |_, cx| show(opened.clone(), place, cx)),
+            )
             .separator()
-            .choice(Choice::new(names[1]).on_choose(move |_, cx| copy(&name, cx)))
-            .choice(Choice::new(names[2]).on_choose(move |_, cx| copy(&path, cx)))
+            .choice(Choice::new(names[1].clone()).on_choose(move |_, cx| copy(&name, cx)))
+            .choice(Choice::new(names[2].clone()).on_choose(move |_, cx| copy(&path, cx)))
     };
     has_context_menu(shown, menu, cx)
 }

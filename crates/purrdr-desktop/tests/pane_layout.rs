@@ -172,3 +172,19 @@ fn a_tab_with_only_a_terminal_is_opened_from_the_menu(cx: &mut TestAppContext) {
     assert_eq!(label(&mut screen, "chat-title"), "Terminal");
     assert_eq!(label(&mut screen, "chat-place"), "Studio Mac · tools");
 }
+
+#[gpui_kit::test]
+fn a_tab_with_only_a_terminal_says_where_it_is_renamed_and_closed(cx: &mut TestAppContext) {
+    const WHY: &str = "Rename or Close Terminal-Only Tabs on the Host";
+    let mut screen = with_panes(System::Mac, cx);
+    let host = screen.computer.host.clone();
+    host.has_workspace("tools", "/home/ada/tools");
+    screen.settle();
+    assert!(!screen.is_in_menus(WHY));
+    screen.choose("tools · tools-shell");
+    screen.settle();
+    assert!(screen.is_in_menus(WHY));
+    assert!(!screen.can_choose(WHY));
+    assert!(!screen.can_choose("Rename Tab…"));
+    assert!(!screen.can_choose("Close Tab…"));
+}

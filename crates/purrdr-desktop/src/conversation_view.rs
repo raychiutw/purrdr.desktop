@@ -1795,7 +1795,7 @@ fn code_card(
                 .child(CopyButton::new(
                     part(id, "copy-code"),
                     Text::CopyCode,
-                    CopyLook::Beside(words.get(Text::Copy)),
+                    CopyLook::Beside(Text::Copy),
                     words,
                     move |_| Some(text.clone()),
                 )),
@@ -1981,10 +1981,6 @@ fn letter_card(
     let words = look.words;
     let quiet = cx.theme().muted_foreground;
     let copied = letter.copied();
-    let copy = match habits(cx).uses_system_panels {
-        true => Text::Copy,
-        false => Text::CopyThere,
-    };
     let subject = letter.subject.as_ref();
     let heading = (!is_alone).then(|| {
         let time = letter.at.map(|at| told_shortly(at, now, words.0));
@@ -2037,7 +2033,7 @@ fn letter_card(
         .child(h_flex().w_full().justify_end().child(CopyButton::new(
             part(id, "copy-letter"),
             Text::CopyMessage,
-            CopyLook::Beside(words.get(copy)),
+            CopyLook::Beside(Text::Copy),
             words,
             move |_| Some(copied.clone()),
         )))
@@ -2058,12 +2054,8 @@ fn can_be_copied(
     words: &Words,
     cx: &App,
 ) -> AnyElement {
-    let is_mac = habits(cx).uses_system_panels;
-    let one = match is_mac {
-        true => Text::CopyThisMessage,
-        false => Text::CopyThisMessageThere,
-    };
-    let mut choices = vec![(words.get(one).to_owned(), letter.copied())];
+    let one = words.copying(Text::CopyThisMessage, cx);
+    let mut choices = vec![(one, letter.copied())];
     if letters.all.len() > 1 {
         choices.push(copy_all(letters, words, cx));
     }
@@ -2081,11 +2073,8 @@ fn can_all_be_copied(
 }
 
 fn copy_all(letters: &AgentLetters, words: &Words, cx: &App) -> (String, String) {
-    let all = match habits(cx).uses_system_panels {
-        true => Text::CopyAllMessages,
-        false => Text::CopyAllMessagesThere,
-    };
-    let name = words.counted(all, letters.all.len());
+    let name = words.copying(Text::CopyAllMessages, cx);
+    let name = name.replace("{count}", &letters.all.len().to_string());
     (name, letters.copied(words.0))
 }
 

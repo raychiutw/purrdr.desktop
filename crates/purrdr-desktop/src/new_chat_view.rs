@@ -170,8 +170,8 @@ impl NewChatView {
             is_away: false,
             act: NewChatAct::ChooseWorkspace(workspace.id.clone()).into(),
         });
-        let another = words.get(Text::ChooseAnotherFolder);
-        let another = Offer::new(another, false, NewChatAct::PickAFolder);
+        let another = words.asking(Text::ChooseAnotherFolder, cx);
+        let another = Offer::new(&another, false, NewChatAct::PickAFolder);
         let folder = new_chat
             .folder()
             .map(|folder| folder_view::name(&folder.name, words));

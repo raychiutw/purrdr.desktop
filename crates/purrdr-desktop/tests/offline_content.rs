@@ -5,15 +5,19 @@ use std::time::Duration;
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 use purrdr_desktop::System;
 use purrdr_desktop_core::Viewer;
-use purrdr_desktop_testing::{FakeChat, FakeMessage};
-use support::{Screen, add_host, drawn, type_text};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
+use support::{Notices, Screen, TrayArea, add_host, drawn, type_text};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const REPLY: &str = "Claude Code: Retries work now.";
 const LONG_ENOUGH_TO_KEEP: u64 = 6;
 
 fn with_two_chats(system: System, cx: &mut TestAppContext) -> Screen<'_> {
-    let mut screen = Screen::open_as(system, cx);
+    with_two_chats_beside(TrayArea::default(), system, cx)
+}
+
+fn with_two_chats_beside(tray: TrayArea, system: System, cx: &mut TestAppContext) -> Screen<'_> {
+    let mut screen = Screen::open_beside(tray, Computer::new(), system, Notices::default(), cx);
     screen.resize(1080.);
     add_host(&mut screen, "Studio Mac");
     let host = screen.computer.host.clone();
@@ -251,4 +255,95 @@ fn images_and_attachments_are_not_kept_and_load_after_reconnecting(cx: &mut Test
         assert!(screen.shows(main, label), "{label}");
     }
     assert!(!not_kept.iter().any(|label| screen.shows(main, label)));
+}
+
+#[gpui_kit::test]
+fn turning_it_off_with_only_a_queued_message_asks_first(cx: &mut TestAppContext) {
+    let mut screen = with_two_chats(System::Windows, cx);
+    goes_offline(&mut screen);
+    says_later(&mut screen);
+    let settings = open_general(&mut screen);
+    screen.click(settings, "clear-offline");
+    screen.answer(settings, true);
+    screen.settle();
+    assert!(screen.shows(settings, "Nothing yet"));
+    screen.click(settings, "keep-offline");
+    assert!(screen.is_asked(settings, "Turn Off Offline Content?"));
+    screen.answer(settings, false);
+    assert!(screen.saved().state().offline_content.is_on);
+}
+
+const UNSENT: &str = "1 Message Hasn't Been Sent";
+
+fn with_a_message_to_lose(tray: TrayArea, cx: &mut TestAppContext) -> Screen<'_> {
+    let mut screen = with_two_chats_beside(tray, System::Windows, cx);
+    turns_off(&mut screen);
+    goes_offline(&mut screen);
+    says_later(&mut screen);
+    screen
+}
+
+#[gpui_kit::test]
+fn closing_the_window_that_asks_counts_as_not_quitting(cx: &mut TestAppContext) {
+    let mut screen = with_a_message_to_lose(TrayArea::default(), cx);
+    let main = screen.main;
+    quits_from_the_tray(&mut screen);
+    assert!(screen.is_asked(main, UNSENT));
+    screen.step(main, |window, _| window.remove_window());
+    screen.settle();
+    assert!(screen.cx.windows().is_empty());
+    assert!(screen.tray.look().is_some());
+    quits_from_the_tray(&mut screen);
+    let main = screen.cx.windows()[0];
+    assert!(screen.is_asked(main, UNSENT));
+    screen.answer(main, true);
+    assert!(screen.tray.look().is_none());
+}
+
+#[gpui_kit::test]
+fn without_a_tray_closing_the_window_that_asks_asks_again(cx: &mut TestAppContext) {
+    let mut screen = with_a_message_to_lose(TrayArea::missing(), cx);
+    let mut asking = screen.main;
+    screen.step(asking, |window, _| window.remove_window());
+    for _ in 0..2 {
+        screen.settle();
+        let windows = screen.cx.windows();
+        assert_eq!(windows.len(), 1);
+        assert_ne!(windows[0], asking);
+        asking = windows[0];
+        assert!(screen.is_asked(asking, UNSENT));
+        screen.step(asking, |window, _| window.remove_window());
+    }
+    screen.settle();
+    asking = screen.cx.windows()[0];
+    screen.answer(asking, true);
+    assert!(screen.tray.look().is_none());
+}
+
+#[gpui_kit::test]
+fn without_a_tray_closing_settings_that_ask_brings_the_main_window_back(cx: &mut TestAppContext) {
+    let mut screen = with_a_message_to_lose(TrayArea::missing(), cx);
+    let settings = open_general(&mut screen);
+    let main = screen.main;
+    screen.step(main, |window, _| window.remove_window());
+    screen.settle();
+    assert!(screen.is_asked(settings, UNSENT));
+    screen.step(settings, |window, _| window.remove_window());
+    screen.settle();
+    let main = screen.cx.windows()[0];
+    assert!(screen.is_asked(main, UNSENT));
+}
+
+#[gpui_kit::test]
+fn without_a_tray_purrdr_does_not_stay_behind_the_last_window(cx: &mut TestAppContext) {
+    let mut screen = with_a_message_to_lose(TrayArea::missing(), cx);
+    let settings = open_general(&mut screen);
+    let main = screen.main;
+    screen.step(main, |window, _| window.remove_window());
+    screen.settle();
+    screen.answer(settings, false);
+    screen.step(settings, |window, _| window.remove_window());
+    screen.settle();
+    let main = screen.cx.windows()[0];
+    assert!(screen.is_asked(main, UNSENT));
 }

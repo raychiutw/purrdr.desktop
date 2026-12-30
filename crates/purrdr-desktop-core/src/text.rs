@@ -397,7 +397,7 @@ texts! {
     }
     ReloadChanges {
         en: "Reload Changes",
-        zh_hant: "重新整理變更",
+        zh_hant: "重新載入變更",
     }
     Comment {
         en: "Comment",
@@ -563,17 +563,9 @@ texts! {
         en: "Copy File Name",
         zh_hant: "拷貝檔名",
     }
-    CopyFileNameOffMac {
-        en: "Copy File Name",
-        zh_hant: "複製檔名",
-    }
     CopyPath {
         en: "Copy Path",
         zh_hant: "拷貝路徑",
-    }
-    CopyPathOffMac {
-        en: "Copy Path",
-        zh_hant: "複製路徑",
     }
     ViewStep {
         en: "Open",
@@ -638,10 +630,6 @@ texts! {
     CopyOutput {
         en: "Copy Output",
         zh_hant: "拷貝輸出",
-    }
-    CopyOutputOffMac {
-        en: "Copy Output",
-        zh_hant: "複製輸出",
     }
     BackgroundAgent {
         en: "Background Agent",
@@ -857,11 +845,11 @@ texts! {
     }
     AgentMovedFolderTold {
         en: "Reload to see the changes in the new folder.",
-        zh_hant: "重新整理後，會顯示新資料夾的變更。",
+        zh_hant: "重新載入後，會顯示新資料夾的變更。",
     }
     ReloadShort {
         en: "Reload",
-        zh_hant: "重新整理",
+        zh_hant: "重新載入",
     }
     UpdateToSeeChanges {
         en: "Update the Host Service to See Changes",
@@ -2522,6 +2510,10 @@ texts! {
     Muted {
         en: "Muted",
         zh_hant: "已靜音",
+    }
+    TryAgainEllipsis {
+        en: "Try Again…",
+        zh_hant: "再試一次…",
     }
     TryAgain {
         en: "Try Again",
@@ -5803,6 +5795,10 @@ texts! {
         en: "Reconnect to the Host to Change Tabs",
         zh_hant: "重新連線後才能更改 Tab",
     }
+    TerminalTabsStay {
+        en: "Rename or Close Terminal-Only Tabs on the Host",
+        zh_hant: "只有終端機的 Tab 要在主機上改名或關閉",
+    }
     CannotChangeTabs {
         en: "This Tab Can't Be Changed Now",
         zh_hant: "目前不能更改這個 Tab",
@@ -7183,10 +7179,6 @@ texts! {
         en: "Rename, move, copy, and delete files",
         zh_hant: "重新命名、移動、拷貝與刪除檔案",
     }
-    FilesMayChangeOffMac {
-        en: "Rename, move, copy, and delete files",
-        zh_hant: "重新命名、移動、複製與刪除檔案",
-    }
     PrivateFilesNeverShown {
         en: "Keys, passwords and other private files are never shown.",
         zh_hant: "金鑰、密碼等私密檔案一律不會顯示。",
@@ -7415,10 +7407,6 @@ texts! {
         en: "Copy To…",
         zh_hant: "拷貝到…",
     }
-    CopyToEllipsisOffMac {
-        en: "Copy To…",
-        zh_hant: "複製到…",
-    }
     DeleteEllipsis {
         en: "Delete…",
         zh_hant: "刪除…",
@@ -7483,14 +7471,6 @@ texts! {
         en: "Copy {count} Items To",
         zh_hant: "把 {count} 個項目拷貝到",
     }
-    CopyOneToOffMac {
-        en: "Copy “{name}” To",
-        zh_hant: "把「{name}」複製到",
-    }
-    CopyManyToOffMac {
-        en: "Copy {count} Items To",
-        zh_hant: "把 {count} 個項目複製到",
-    }
     MoveHere {
         en: "Move Here",
         zh_hant: "移到這裡",
@@ -7498,10 +7478,6 @@ texts! {
     CopyHere {
         en: "Copy Here",
         zh_hant: "拷貝到這裡",
-    }
-    CopyHereOffMac {
-        en: "Copy Here",
-        zh_hant: "複製到這裡",
     }
     CannotGoInside {
         en: "A folder can't go inside itself, or where it already is.",
@@ -8415,18 +8391,6 @@ texts! {
         en: "Keys, passwords and other private files are never shown. You can turn this off later in the host's settings.",
         zh_hant: "金鑰、密碼等私密檔案一律不會顯示。之後可以在這台主機的設定關閉。",
     }
-    DoneCopyingOffMac {
-        en: "Copied",
-        zh_hant: "複製",
-    }
-    CopyingItemsOffMac {
-        en: "Copying ({count})…",
-        zh_hant: "正在複製 {count} 個項目…",
-    }
-    CopyingItemsToOffMac {
-        en: "Copying {count} items to “{name}”…",
-        zh_hant: "正在複製 {count} 個項目到「{name}」…",
-    }
     LoadingPicture {
         en: "Loading image",
         zh_hant: "正在載入圖片",
@@ -8963,21 +8927,9 @@ texts! {
         en: "Copy This Message",
         zh_hant: "拷貝這則訊息",
     }
-    CopyThisMessageThere {
-        en: "Copy This Message",
-        zh_hant: "複製這則訊息",
-    }
     CopyAllMessages {
         en: "Copy All {count} Messages",
         zh_hant: "拷貝 {count} 則訊息",
-    }
-    CopyAllMessagesThere {
-        en: "Copy All {count} Messages",
-        zh_hant: "複製 {count} 則訊息",
-    }
-    CopyThere {
-        en: "Copy",
-        zh_hant: "複製",
     }
     AgentMessages {
         en: "Messages between agents",
@@ -9083,13 +9035,9 @@ texts! {
         en: "Open {name} on this host, open a new terminal, paste this line, then press Enter:",
         zh_hant: "在這台主機上開啟 {name}，開一個新的終端機，貼上這行再按 Enter：",
     }
-    CopyPairingLinkOnMac {
-        en: "Copy the link that appears.",
-        zh_hant: "拷貝出現的連結。",
-    }
     CopyPairingLink {
         en: "Copy the link that appears.",
-        zh_hant: "複製出現的連結。",
+        zh_hant: "拷貝出現的連結。",
     }
     HandOverLinkOnMac {
         en: "In the same terminal, paste this line, press Return, then paste the link:",

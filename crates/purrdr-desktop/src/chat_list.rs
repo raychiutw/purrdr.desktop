@@ -253,7 +253,7 @@ impl ChatList {
             }
             let menu = menu.separator();
             let menu = match why {
-                Some(why) => menu.heading(why),
+                Some(why) => menu.choice(Choice::new(why).disabled(true)),
                 None => menu,
             };
             let menu = menu
@@ -268,7 +268,7 @@ impl ChatList {
                     app::apply_later(Action::ShowLayout(laid_out.clone()), cx);
                 }));
             let menu = match &not_in_git {
-                Some(why) => menu.heading(why.clone()),
+                Some(why) => menu.choice(Choice::new(why.clone()).disabled(true)),
                 None => menu,
             };
             let menu = menu

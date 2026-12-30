@@ -406,3 +406,51 @@ fn the_relay_is_set_up_in_chinese_too(cx: &mut TestAppContext) {
     assert!(screen.shows(settings, "在 Studio Mac 設定中繼"));
     assert_eq!(code(&mut screen, settings), "設定碼，已隱藏");
 }
+
+fn closes_with_a_code(
+    system: System,
+    close: impl Fn(&mut Screen, AnyWindowHandle),
+    cx: &mut TestAppContext,
+) {
+    let (mut screen, settings) = open_on(Computer::new(), system, cx);
+    screen.click(settings, "set-up-relay");
+    enter(&mut screen, CLOUDFLARE_TOKEN);
+    screen.computer.host.relay().is("not_configured");
+    screen.click(settings, ("let-host-use", 0_usize));
+    close(&mut screen, settings);
+    assert!(screen.is_open(settings));
+    assert!(screen.is_asked(settings, LEAVE));
+    screen.answer(settings, false);
+    assert_eq!(code(&mut screen, settings), HIDDEN);
+    close(&mut screen, settings);
+    screen.answer(settings, true);
+    screen.settle();
+    assert!(!screen.is_open(settings));
+}
+
+#[gpui_kit::test]
+fn closing_the_window_with_an_unfinished_code_is_asked_first(cx: &mut TestAppContext) {
+    closes_with_a_code(System::Mac, |screen, settings| screen.close(settings), cx);
+}
+
+#[gpui_kit::test]
+fn the_close_button_of_windows_asks_first(cx: &mut TestAppContext) {
+    let close = |screen: &mut Screen, settings| screen.click(settings, "close-settings");
+    closes_with_a_code(System::Windows, close, cx);
+}
+
+#[gpui_kit::test]
+fn closing_it_with_the_keyboard_is_asked_first_too(cx: &mut TestAppContext) {
+    let close = |screen: &mut Screen, settings| {
+        screen.come_back(settings);
+        screen.press("ctrl-shift-w");
+    };
+    closes_with_a_code(System::Windows, close, cx);
+}
+
+#[gpui_kit::test]
+fn a_window_without_a_code_closes_at_once(cx: &mut TestAppContext) {
+    let (mut screen, settings) = ready(cx);
+    screen.close(settings);
+    assert!(!screen.is_open(settings));
+}

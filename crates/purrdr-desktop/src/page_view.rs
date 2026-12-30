@@ -25,7 +25,7 @@ use crate::parts::{
     Command, CopyButton, CopyLook, UPDATE, Words, explained, heading, labelled, note, small_note,
     title_bar_button,
 };
-use crate::system::{System, habits, running};
+use crate::system::habits;
 use crate::{app, layout, theme};
 
 pub const CONTEXT: &str = "Page";
@@ -570,20 +570,13 @@ pub fn action(
             let OutputShown::Read { text, .. } = &output.shown else {
                 return None;
             };
-            let (name, text) = (copy_name(cx), text.to_string());
-            let look = CopyLook::Beside(words.get(name));
+            let (name, text) = (Text::CopyOutput, text.to_string());
+            let look = CopyLook::Beside(name);
             let copy = CopyButton::new("copy-output", name, look, words, move |_| {
                 Some(text.clone())
             });
             Some(copy.into_any_element())
         }
-    }
-}
-
-fn copy_name(cx: &App) -> Text {
-    match running(cx) {
-        System::Mac => Text::CopyOutput,
-        System::Windows | System::Linux => Text::CopyOutputOffMac,
     }
 }
 

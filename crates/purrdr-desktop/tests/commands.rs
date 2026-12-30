@@ -25,6 +25,7 @@ const NO_CHATS: Chats = Chats {
     can_mark_unread: false,
     in_terminal: None,
     tabs_blocked: None,
+    is_only_a_terminal: false,
     workspace_blocked: None,
     can_open_window: false,
     can_show_layout: false,
@@ -50,6 +51,7 @@ const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
     can_mark_unread: true,
     in_terminal: Some(true),
     tabs_blocked: None,
+    is_only_a_terminal: false,
     workspace_blocked: None,
     can_open_window: true,
     can_show_layout: true,
@@ -460,7 +462,7 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
                     Text::Services
                         | Text::ShowHost
                         | Text::SortBy
-                        | Text::CannotChangeTabs
+                        | Text::TerminalTabsStay
                         | Text::TerminalTabs
                         | Text::NotInGit
                         | Text::WorkspaceNamed

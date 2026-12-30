@@ -1053,6 +1053,10 @@ impl<'a> Screen<'a> {
         None
     }
 
+    pub fn is_in_menus(&mut self, wanted: &str) -> bool {
+        self.menu_item(wanted).is_some()
+    }
+
     pub fn can_choose(&mut self, wanted: &str) -> bool {
         let (action, enabled) = self.menu_item(wanted).expect("選單項目");
         enabled && self.cx.update(|cx| cx.is_action_available(&*action))

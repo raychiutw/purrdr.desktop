@@ -1,4 +1,4 @@
-use std::fs::{self, File};
+use std::fs;
 use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -8,6 +8,7 @@ use tokio::runtime::Handle;
 use tokio::task::spawn_blocking;
 use tokio::time::sleep;
 
+use crate::private_files;
 use crate::services::{Event, Reporter};
 use crate::settings::{Settings, SettingsTrouble};
 
@@ -61,7 +62,7 @@ fn keep_aside(file: &Path, contents: &[u8]) -> io::Result<String> {
             _ => format!("settings.damaged-{number}.json"),
         };
         let copy = file.with_file_name(&name);
-        match File::create_new(&copy) {
+        match private_files::create_new(&copy) {
             Ok(mut kept) => {
                 let written = kept.write_all(contents).and_then(|()| kept.sync_all());
                 if let Err(error) = written {
@@ -84,14 +85,10 @@ fn keep_aside(file: &Path, contents: &[u8]) -> io::Result<String> {
 
 fn write(settings: &Settings, file: &Path) -> io::Result<()> {
     if let Some(folder) = file.parent() {
-        fs::create_dir_all(folder)?;
+        let made = private_files::make_folder(folder);
+        made.or_else(|error| if folder.is_dir() { Ok(()) } else { Err(error) })?;
     }
-    let unfinished = file.with_extension("tmp");
-    let mut writing = File::create(&unfinished)?;
-    writing.write_all(&serde_json::to_vec_pretty(settings)?)?;
-    writing.sync_all()?;
-    drop(writing);
-    fs::rename(unfinished, file)
+    private_files::write(file, &serde_json::to_vec_pretty(settings)?)
 }
 
 struct Waiting {

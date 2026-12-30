@@ -240,6 +240,7 @@ impl Render for SigningIn {
                 shown
                     .child(note(told, cx))
                     .child(who_asks(asked, cx))
+                    .child(small_note(words.get(Text::MayBeAJumpHost), cx))
                     .child(
                         labelled("waits-for-sign-in", Role::Status, told.into()).child(
                             Spinner::new()

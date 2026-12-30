@@ -55,7 +55,7 @@ pub fn tell_the_address(page: &'static str, cx: &mut App) {
     let question = Question::new(
         words.get(Text::CannotOpenWebPage),
         words.about(Text::OpenItYourself, page),
-        words.get(Text::CopyLink),
+        words.copying(Text::CopyLink, cx),
     );
     let question = question.or(words.get(Text::Ok));
     window

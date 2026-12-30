@@ -89,7 +89,7 @@ pub fn listen(events: TrayEvents) {
 }
 
 pub fn not_shown(error: &dyn std::fmt::Display) {
-    eprintln!("Purrdr 放不了系統匣圖示:{error}");
+    eprintln!("Purrdr could not show its tray icon / Purrdr 放不了系統匣圖示:{error}");
 }
 
 fn plain(name: &str) -> String {

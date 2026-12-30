@@ -832,6 +832,20 @@ impl Hosts {
         is_known && self.is_closed(key) && self.tab(key).is_none()
     }
 
+    pub fn has_lost(&self, tab: &ChatKey) -> bool {
+        let Some(host) = self.host(tab.host()).filter(|host| host.is_reached()) else {
+            return false;
+        };
+        if let Some(source) = tab.source() {
+            let mut others = host.others.all().iter();
+            return others.any(|chat| chat.known.source.as_str() == source) && self.is_closed(tab);
+        }
+        let mut workspaces = host.workspaces.iter().flatten();
+        let lists_tabs = workspaces.any(|workspace| !workspace.tabs.is_empty());
+        let is_listed = host.workspaces_trouble.is_none() && lists_tabs;
+        is_listed && self.is_closed(tab) && self.tab(tab).is_none()
+    }
+
     pub fn is_reached(&self, id: &HostId) -> bool {
         self.host(id).is_some_and(Kept::is_reached)
     }

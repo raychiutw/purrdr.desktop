@@ -476,6 +476,7 @@ pub struct Chats {
     pub can_mark_unread: bool,
     pub in_terminal: Option<bool>,
     pub tabs_blocked: Option<Blocked>,
+    pub is_only_a_terminal: bool,
     pub workspace_blocked: Option<Blocked>,
     pub can_open_window: bool,
     pub can_show_layout: bool,
@@ -543,6 +544,8 @@ impl Chats {
                 .filter(|chat| in_terminal || chat.abilities.opens_terminal)
                 .map(|_| in_terminal),
             tabs_blocked: tab.and_then(|tab| state.tabs_blocked(tab)),
+            is_only_a_terminal: *viewer == Viewer::Main
+                && matches!(state.content(), Content::Terminal(_)),
             workspace_blocked: tab.and_then(|tab| state.workspace_blocked(tab)),
             can_open_window: *viewer == Viewer::Main
                 && selected.is_some_and(|chat| state.is_open(&chat.key)),
@@ -601,9 +604,13 @@ impl Chats {
         self.selected && self.tabs_blocked.is_none()
     }
 
+    fn tells_about_tabs(self) -> bool {
+        self.tabs_blocked.is_some() || self.is_only_a_terminal
+    }
+
     fn tabs_told(self) -> Text {
         self.tabs_blocked
-            .map_or(Text::CannotChangeTabs, why_tabs_stay)
+            .map_or(Text::TerminalTabsStay, why_tabs_stay)
     }
 
     fn workspaces_told(self) -> Text {
@@ -1223,7 +1230,7 @@ pub static COMMANDS: &[Command] = &[
         does: run::<MoveFiles>(|cx| in_files(cx, FilesWindowView::move_to)),
     },
     Command {
-        name: |now| now.on_system(Text::CopyToEllipsis, Text::CopyToEllipsisOffMac),
+        name: |_| Text::CopyToEllipsis,
         keys: Keys::NONE,
         place: Place::new(TopMenu::File, 5).shown_if(Now::in_files),
         can_use: |now| now.files().can_change && now.files().selected > 0,
@@ -1286,7 +1293,7 @@ pub static COMMANDS: &[Command] = &[
         does: edit::<Copy>(OsAction::Copy),
     },
     Command {
-        name: |now| now.on_system(Text::CopyPath, Text::CopyPathOffMac),
+        name: |_| Text::CopyPath,
         keys: Keys::NONE,
         place: Place::new(TopMenu::Edit, 1).shown_if(Now::in_files),
         can_use: |now| now.files().selected > 0,
@@ -1632,7 +1639,7 @@ pub static COMMANDS: &[Command] = &[
         keys: Keys::NONE,
         place: Place::new(TopMenu::Chat, 4),
         can_use: |_| false,
-        does: Does::Tell(|now| now.chats.tabs_blocked.is_some()),
+        does: Does::Tell(|now| now.chats.tells_about_tabs()),
     },
     Command {
         name: |_| Text::RenameTabEllipsis,

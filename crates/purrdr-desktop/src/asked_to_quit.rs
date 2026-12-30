@@ -33,5 +33,7 @@ pub fn quit_when_asked(cx: &mut App) {
 }
 
 fn went_wrong(error: &std::io::Error) {
-    eprintln!("Purrdr 聽不到系統要求結束:{error}");
+    eprintln!(
+        "Purrdr could not listen for the system asking it to quit / Purrdr 聽不到系統要求結束:{error}"
+    );
 }
