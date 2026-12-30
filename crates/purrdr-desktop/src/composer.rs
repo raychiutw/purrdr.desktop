@@ -14,7 +14,7 @@ use purrdr_desktop_core::{
     Typed, Viewer,
 };
 
-use crate::agents_view::{Ticks, at_work};
+use crate::agents_view::{Ticks, at_work, told_without_the_panel};
 use crate::force_quit_view::force_quit;
 use crate::keys::{KeepComposing, NewLine, NextField, PreviousField};
 use crate::parts::{Words, labelled};
@@ -315,6 +315,13 @@ impl Render for Composer {
             .on_action(|_: &PreviousField, window, cx| window.focus_prev(cx))
             .w_full()
             .gap(layout::GAP)
+            .children(told_without_the_panel(
+                state,
+                &self.viewer,
+                &words,
+                window,
+                cx,
+            ))
             .children(self.at_the_moment(&words, cx))
             .children(force_quit(state, &self.viewer, &words, cx))
             .children(self.note(&words, window, cx))

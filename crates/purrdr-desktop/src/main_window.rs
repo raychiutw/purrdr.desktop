@@ -379,7 +379,7 @@ impl MainWindow {
             self.panel.update(cx, |panel, cx| panel.is_put(place, cx));
         }
         let opens = was.is_none() && place.is_some();
-        if opens && (place == Some(PanelPlace::Over) || in_terminal) {
+        if place == Some(PanelPlace::Over) || opens && in_terminal {
             self.panel.update(cx, |panel, cx| panel.focus(window, cx));
         } else if place.is_none() && self.panel.read(cx).has_keyboard(window, cx) {
             self.focus_shown(window, cx);
