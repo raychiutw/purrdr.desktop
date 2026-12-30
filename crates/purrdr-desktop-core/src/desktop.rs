@@ -6,11 +6,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use purrdr_relay_client::{self as relay, PaneId, PermissionMode};
+use purrdr_relay_client::{self as relay, PaneId, PermissionMode, TaskId};
 use tokio::sync::mpsc;
 
 use crate::adding::{Adding, Attempt, Keeping, KnownMethod, Outcome, Paired, Reached, ToAdd, Way};
 use crate::away::AWAY;
+use crate::background::{self, Background, Reach, WorkClock, handed_off};
 use crate::cause::{Cause, Refusal};
 use crate::changes::{ChangesBook, Following};
 use crate::chat_panel::{DEFAULT_PANEL_WIDTH, panel_width};
@@ -46,8 +47,8 @@ use crate::unread::Unread;
 use crate::upkeep::{Tended, Upkeep};
 use crate::worktrees::Worktrees;
 use crate::{
-    AddingHost, AppearanceChoice, Blocked, Changes, ChangesTrouble, Chat, ChatKey, ChatSort,
-    ChatStatus, ChatTerminal, ChatView, ChatWindow, CheckFailure, Columns, Composer,
+    AddingHost, AppearanceChoice, BackgroundWork, Blocked, Changes, ChangesTrouble, Chat, ChatKey,
+    ChatSort, ChatStatus, ChatTerminal, ChatView, ChatWindow, CheckFailure, Columns, Composer,
     ConnectionDraft, ConnectionTest, ConversationPhase, EditingConnection, FolderName, Host,
     HostIcon, HostId, HostStatus, HostUpkeep, Language, LanguageChoice, LeftOnHost,
     LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewDevice, NewDeviceKey, NewVersion,
@@ -77,6 +78,9 @@ pub enum Action {
     StepFile(Step),
     StepChange(Step),
     LeavePage,
+    StopAgent(ChatKey, TaskId),
+    StopAgents(ChatKey),
+    DismissAgentStop(ChatKey),
     ShowSettingsPage(SettingsPage),
     TurnNotifications(bool),
     ShowMessageInNotifications(bool),
@@ -743,6 +747,14 @@ impl State {
         is_shown.then(|| PanelPlace::of(window_width, sidebar, self.panel_width))
     }
 
+    pub fn background(&self) -> &BackgroundWork {
+        &self.main.background
+    }
+
+    pub fn working_since(&self) -> Option<Timestamp> {
+        self.main.working_since
+    }
+
     pub fn changes(&self) -> &Changes {
         &self.changes
     }
@@ -829,6 +841,8 @@ pub struct Desktop {
     outboxes: HashMap<ChatKey, Outbox>,
     notes: Notes,
     changes: ChangesBook,
+    background: Background,
+    work_clock: WorkClock,
     adding: Adding,
     editing: Editing,
     testing: Testing,
@@ -972,6 +986,8 @@ impl Desktop {
             outboxes: HashMap::new(),
             notes: Notes::default(),
             changes: ChangesBook::default(),
+            background: Background::default(),
+            work_clock: WorkClock::default(),
             adding: Adding::default(),
             editing: Editing::default(),
             testing: Testing::default(),
@@ -1073,6 +1089,9 @@ impl Desktop {
             Action::StepFile(step) => self.changes.step_file(step),
             Action::StepChange(step) => self.changes.step_change(step),
             Action::LeavePage => self.changes.close(),
+            Action::StopAgent(chat, task) => self.stop_agents(&chat, Some(task)),
+            Action::StopAgents(chat) => self.stop_agents(&chat, None),
+            Action::DismissAgentStop(chat) => self.background.dismiss(&chat),
             Action::ShowSettingsPage(page) => {
                 self.state.settings_page = page;
                 self.show_host_page(None);
@@ -1547,6 +1566,7 @@ impl Desktop {
         }
         self.keep_notes();
         self.keep_changes();
+        self.keep_background();
         self.keep_read();
         self.keep_new_devices();
         self.keep_notifications();
@@ -1609,7 +1629,10 @@ impl Desktop {
                     self.heard(&host, heard, was);
                 }
             }
-            Event::NotesAreDue => self.notes.waited(),
+            Event::NotesAreDue => {
+                self.notes.waited();
+                self.background.waited();
+            }
             Event::WaitedToStop(chat, wait) => {
                 let is_connected = self.hosts.is_connected(chat.host());
                 if let Some(outbox) = self.outboxes.get_mut(&chat) {
@@ -1669,6 +1692,11 @@ impl Desktop {
                 self.follow_force_quit();
             }
             Done::NoteRead(read) => self.notes.read(read),
+            Done::AgentsRead(read) => self.background.read(read),
+            Done::AgentsStopped(stopped) => {
+                let now = self.now();
+                self.background.stopped(stopped, now);
+            }
             Done::ChangesRead(read) => self.changes.read(read, self.now()),
             Done::NoteHandled(handled) => self.notes.handled(handled),
             Done::NotesUndone(host, result) => {
@@ -3218,6 +3246,77 @@ impl Desktop {
             });
             if let Some(view) = self.state.view_mut(viewer) {
                 view.note = note;
+            }
+        }
+    }
+
+    fn stop_agents(&mut self, chat: &ChatKey, task: Option<TaskId>) {
+        let access = match self.hosts.may_act(chat) {
+            Ok(access) => access,
+            Err(blocked) => return self.background.cannot_stop(chat, blocked),
+        };
+        let connection = access.connection;
+        if let Some(stop) = self.background.stop(chat, access.chat, task) {
+            let errand = Errand::StopAgents(stop);
+            self.runner
+                .start(self.hosts.run(chat.host(), connection, errand));
+        }
+    }
+
+    fn keep_background(&mut self) {
+        let viewers = self.state.viewers();
+        let now = self.now();
+        let mut wanted: Vec<background::Wanted> = Vec::new();
+        for viewer in &viewers {
+            let Some(chat) = self.reading(viewer).cloned() else {
+                continue;
+            };
+            let Some(known) = self.hosts.chat(&chat).cloned() else {
+                continue;
+            };
+            let status = self.state.chat_in(viewer).map(|chat| chat.status);
+            let status = status.unwrap_or(ChatStatus::Unknown);
+            let Some(view) = self.state.view_mut(viewer) else {
+                continue;
+            };
+            let messages = view.conversation.messages();
+            view.working_since = self.work_clock.follow(&chat, status, messages, now);
+            if wanted.iter().any(|kept| kept.chat == chat) {
+                continue;
+            }
+            let abilities = self.hosts.abilities(chat.host());
+            wanted.push(background::Wanted {
+                status,
+                handed_off: handed_off(messages),
+                reach: abilities.map(|abilities| match abilities {
+                    abilities if abilities.stops_one => Reach::One,
+                    abilities if abilities.stops => Reach::All,
+                    _ => Reach::Nothing,
+                }),
+                can_read: self.hosts.may_ask(chat.host()).is_ok(),
+                chat,
+                known,
+            });
+        }
+        let chats: Vec<_> = wanted.iter().map(|wanted| wanted.chat.clone()).collect();
+        self.work_clock.keep(&chats);
+        for read in self.background.follow(wanted) {
+            let host = read.host().clone();
+            if let Ok(connection) = self.hosts.may_ask(&host) {
+                let errand = Errand::ReadAgents(read);
+                self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+        }
+        if self.background.has_more_to_read() && self.notes.also_waits() {
+            self.runner.start(Work::WaitForNotes);
+        }
+        for viewer in &viewers {
+            let shown = self.reading(viewer).map(|chat| {
+                let blocked = self.hosts.may_act(chat).err();
+                self.background.shown(chat, blocked)
+            });
+            if let Some(view) = self.state.view_mut(viewer) {
+                view.background = shown.unwrap_or_default();
             }
         }
     }

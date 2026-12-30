@@ -10,6 +10,7 @@ use tokio::time::{sleep, timeout};
 
 use crate::absences::ToCount;
 use crate::adding::{KnownMethod, ToAdd};
+use crate::background::{AgentsRead, AgentsStopped, ToReadAgents, ToStopAgents};
 use crate::cause::Cause;
 use crate::changes::{ChangesRead, ToReadChanges};
 use crate::chat_view::Reloads;
@@ -79,6 +80,8 @@ pub(crate) enum Errand {
     ForceQuit(ChatKey, Chat),
     ReadNote(ToReadNote),
     ReadChanges(ToReadChanges),
+    ReadAgents(ToReadAgents),
+    StopAgents(ToStopAgents),
     HandleNote(ToHandleNote),
     UndoNotes(HostId),
     Answer(ToAnswer),
@@ -102,6 +105,8 @@ pub(crate) enum Done {
     Forced(ChatKey, Result<ForceStopOutcome, Cause>),
     NoteRead(NoteRead),
     ChangesRead(ChangesRead),
+    AgentsRead(AgentsRead),
+    AgentsStopped(AgentsStopped),
     NoteHandled(NoteHandled),
     NotesUndone(HostId, Result<(), Cause>),
     Answered(Answered),
@@ -311,6 +316,8 @@ impl Errand {
             }
             Self::ReadNote(read) => Done::NoteRead(read.run(&connection).await),
             Self::ReadChanges(read) => Done::ChangesRead(read.run(&connection).await),
+            Self::ReadAgents(read) => Done::AgentsRead(read.run(&connection).await),
+            Self::StopAgents(stop) => Done::AgentsStopped(stop.run(&connection).await),
             Self::HandleNote(handle) => Done::NoteHandled(handle.run(&connection).await),
             Self::UndoNotes(host) => {
                 let result = connection.restore_notes().await;

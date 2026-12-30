@@ -1,0 +1,632 @@
+use std::collections::HashMap;
+use std::fmt;
+use std::sync::Arc;
+
+use jiff::Timestamp;
+use purrdr_relay_client::{
+    self as relay, Connection, ConversationId, Delegated, DelegatedState, DelegationKind,
+    DelegationResult, Error, Message, Part, StopOneOutcome, StopOutcome, StopReport, TaskId,
+    delegated,
+};
+
+use crate::cause::{Cause, Refusal};
+use crate::clean::one_line;
+use crate::message::Prepared;
+use crate::{Blocked, ChatKey, ChatStatus, HostId};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AgentRun {
+    Running,
+    Stopping,
+    Stopped(Option<Timestamp>),
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct BackgroundAgent {
+    pub name: String,
+    pub kind: Option<String>,
+    pub task: Option<TaskId>,
+    pub call: Option<String>,
+    pub since: Option<Timestamp>,
+    pub run: AgentRun,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AgentStopTold {
+    Stopped,
+    StoppedLeavingCommands(Option<u64>),
+    Requested,
+    TerminalLeftOnIt,
+    Gone,
+    Unsupported,
+    CannotTellApart,
+    HasDraft,
+    NeedsAnswer,
+    NotStopped,
+    StillRunning,
+    ChatChanged,
+    ReadOnly,
+    HostTooOld,
+    NotSent,
+    Unsure,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct AgentStop {
+    pub task: Option<TaskId>,
+    pub name: Option<String>,
+    pub told: Option<AgentStopTold>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BackgroundWork {
+    pub agents: Vec<BackgroundAgent>,
+    pub can_stop_one: bool,
+    pub can_stop_all: bool,
+    pub blocked: Option<Blocked>,
+    pub stop: Option<AgentStop>,
+    pub host_is_too_old: bool,
+}
+
+impl fmt::Debug for BackgroundAgent {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("BackgroundAgent")
+            .field("run", &self.run)
+            .finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for AgentStop {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("AgentStop")
+            .field("told", &self.told)
+            .finish_non_exhaustive()
+    }
+}
+
+impl BackgroundWork {
+    pub fn running(&self) -> usize {
+        let agents = self.agents.iter();
+        agents
+            .filter(|agent| !matches!(agent.run, AgentRun::Stopped(_)))
+            .count()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.agents.is_empty() && self.stop.is_none() && !self.host_is_too_old
+    }
+
+    pub fn may_stop(&self) -> bool {
+        let is_stopping = self.stop.as_ref().is_some_and(|stop| stop.told.is_none());
+        self.blocked.is_none() && !is_stopping
+    }
+}
+
+pub(crate) fn about_delegation(message: &Message) -> Option<Message> {
+    let is_about = |part: &Part| {
+        matches!(
+            part,
+            Part::Delegation { .. } | Part::ToolResult { .. } | Part::TaskEnded { .. }
+        )
+    };
+    if !message.parts.iter().any(is_about) {
+        return None;
+    }
+    let parts = message.parts.iter().filter(|part| is_about(part)).cloned();
+    let parts = parts.map(|part| match part {
+        Part::ToolResult {
+            call,
+            failed,
+            truncated,
+            full,
+            delegation,
+            ..
+        } => Part::ToolResult {
+            call,
+            text: String::new(),
+            failed,
+            truncated,
+            full,
+            delegation,
+        },
+        part => part,
+    });
+    Some(Message {
+        id: message.id.clone(),
+        role: message.role,
+        sent_at: None,
+        parts: parts.collect(),
+    })
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct HandedOff {
+    pub work: Delegated,
+    pub since: Option<Timestamp>,
+}
+
+pub(crate) fn handed_off(messages: &[Arc<Prepared>]) -> Vec<HandedOff> {
+    let about = messages
+        .iter()
+        .filter_map(|message| message.delegation.as_ref());
+    let mut began: HashMap<&str, Option<Timestamp>> = HashMap::new();
+    let mut resumed: HashMap<&TaskId, Option<Timestamp>> = HashMap::new();
+    for message in messages {
+        for part in message.delegation.iter().flat_map(|about| &about.parts) {
+            match part {
+                Part::Delegation {
+                    call: Some(call), ..
+                } => {
+                    began.entry(call).or_insert(message.at);
+                }
+                Part::ToolResult {
+                    failed: false,
+                    delegation: Some(DelegationResult::Resumed { task: Some(task) }),
+                    ..
+                } => {
+                    resumed.insert(task, message.at);
+                }
+                _ => {}
+            }
+        }
+    }
+    let work = delegated(about).into_iter().map(|work| {
+        let again = work.task.as_ref().and_then(|task| resumed.get(task));
+        let since = again.or(began.get(&*work.call)).copied().flatten();
+        HandedOff { work, since }
+    });
+    work.collect()
+}
+
+fn is_background_agent(handed: &&HandedOff) -> bool {
+    handed.work.kind == DelegationKind::Agent
+        && handed.work.in_background
+        && handed.work.state == DelegatedState::Running
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reach {
+    One,
+    All,
+    Nothing,
+}
+
+pub(crate) struct Wanted {
+    pub chat: ChatKey,
+    pub known: relay::Chat,
+    pub status: ChatStatus,
+    pub handed_off: Vec<HandedOff>,
+    pub reach: Option<Reach>,
+    pub can_read: bool,
+}
+
+pub(crate) struct ToReadAgents {
+    chat: ChatKey,
+    known: relay::Chat,
+    turn: u64,
+}
+
+pub(crate) struct AgentsRead {
+    chat: ChatKey,
+    turn: u64,
+    result: Result<Option<Vec<relay::BackgroundAgent>>, Error>,
+}
+
+pub(crate) struct ToStopAgents {
+    chat: ChatKey,
+    known: relay::Chat,
+    task: Option<TaskId>,
+    turn: u64,
+}
+
+pub(crate) struct AgentsStopped {
+    chat: ChatKey,
+    turn: u64,
+    told: AgentStopTold,
+}
+
+impl ToReadAgents {
+    pub fn host(&self) -> &HostId {
+        self.chat.host()
+    }
+
+    pub async fn run(self, connection: &Connection) -> AgentsRead {
+        AgentsRead {
+            result: connection.background_agents(&self.known).await,
+            chat: self.chat,
+            turn: self.turn,
+        }
+    }
+}
+
+impl ToStopAgents {
+    pub async fn run(self, connection: &Connection) -> AgentsStopped {
+        let told = match &self.task {
+            Some(task) => connection.stop_one(&self.known, task).await.map(one_told),
+            None => connection.stop_background(&self.known).await.map(all_told),
+        };
+        AgentsStopped {
+            chat: self.chat,
+            turn: self.turn,
+            told: told.unwrap_or_else(|error| why_not(Cause::from(error))),
+        }
+    }
+}
+
+fn one_told(outcome: StopOneOutcome) -> AgentStopTold {
+    match outcome {
+        StopOneOutcome::Stopped => AgentStopTold::Stopped,
+        StopOneOutcome::StoppedLeavingCommands(left) => AgentStopTold::StoppedLeavingCommands(left),
+        StopOneOutcome::TerminalLeftOnIt => AgentStopTold::TerminalLeftOnIt,
+        StopOneOutcome::Gone => AgentStopTold::Gone,
+        StopOneOutcome::Unsupported => AgentStopTold::Unsupported,
+        StopOneOutcome::CannotTellApart => AgentStopTold::CannotTellApart,
+        StopOneOutcome::HasDraft => AgentStopTold::HasDraft,
+        StopOneOutcome::NeedsAnswer => AgentStopTold::NeedsAnswer,
+        StopOneOutcome::NotStopped => AgentStopTold::NotStopped,
+        _ => AgentStopTold::Unsure,
+    }
+}
+
+fn all_told(report: StopReport) -> AgentStopTold {
+    let commands = report.background_commands.filter(|left| *left > 0);
+    let agents = report.background_agents.filter(|left| *left > 0);
+    match report.outcome {
+        StopOutcome::Stopped if agents.is_some() => AgentStopTold::StillRunning,
+        StopOutcome::Stopped if commands.is_some() => {
+            AgentStopTold::StoppedLeavingCommands(commands)
+        }
+        StopOutcome::Stopped => AgentStopTold::Stopped,
+        StopOutcome::Requested => AgentStopTold::Requested,
+        StopOutcome::NothingRunning => AgentStopTold::Gone,
+        StopOutcome::NeedsAnswer => AgentStopTold::NeedsAnswer,
+        StopOutcome::OnlyBackground | StopOutcome::NotStopped => AgentStopTold::StillRunning,
+        StopOutcome::Unsupported => AgentStopTold::Unsupported,
+    }
+}
+
+fn why_not(cause: Cause) -> AgentStopTold {
+    match cause {
+        Cause::OutcomeUnknown => AgentStopTold::Unsure,
+        Cause::HostTooOld => AgentStopTold::HostTooOld,
+        Cause::Refused(Refusal::ReadOnly) => AgentStopTold::ReadOnly,
+        Cause::Refused(Refusal::ChatChanged) => AgentStopTold::ChatChanged,
+        Cause::Refused(Refusal::NeedsAnswer) => AgentStopTold::NeedsAnswer,
+        Cause::Line(_) => AgentStopTold::NotSent,
+        _ => AgentStopTold::NotStopped,
+    }
+}
+
+struct Target {
+    task: Option<TaskId>,
+    name: Option<String>,
+    told: Option<AgentStopTold>,
+}
+
+struct Seen {
+    conversation: Option<ConversationId>,
+    is_wanted: bool,
+    is_busy: bool,
+    handed_off: Vec<HandedOff>,
+    reach: Reach,
+    listed: Option<Option<Vec<relay::BackgroundAgent>>>,
+    turn: u64,
+    is_reading: bool,
+    is_due: bool,
+    stop: Option<Target>,
+    stopped: Vec<BackgroundAgent>,
+}
+
+impl Seen {
+    fn new(conversation: Option<ConversationId>, reach: Reach, turn: u64) -> Self {
+        Self {
+            conversation,
+            is_wanted: true,
+            is_busy: false,
+            handed_off: Vec::new(),
+            reach,
+            listed: None,
+            turn,
+            is_reading: false,
+            is_due: true,
+            stop: None,
+            stopped: Vec::new(),
+        }
+    }
+
+    fn may_change(&self) -> bool {
+        let has_work = matches!(&self.listed, Some(Some(listed)) if !listed.is_empty());
+        self.reach == Reach::One && (self.is_busy || has_work)
+    }
+
+    fn stops_one(&self) -> bool {
+        self.reach == Reach::One && !matches!(self.listed, Some(None))
+    }
+
+    fn running(&self) -> Vec<BackgroundAgent> {
+        let run = |task: Option<&TaskId>| {
+            let stop = self.stop.as_ref().filter(|stop| stop.told.is_none());
+            match stop {
+                Some(stop) if stop.task.is_none() || stop.task.as_ref() == task => {
+                    AgentRun::Stopping
+                }
+                _ => AgentRun::Running,
+            }
+        };
+        if let Some(Some(listed)) = &self.listed {
+            let agents = listed.iter().map(|agent| {
+                let mut handed_off = self.handed_off.iter().rev();
+                let handed = handed_off
+                    .find(|handed| agent.task.is_some() && handed.work.task == agent.task);
+                BackgroundAgent {
+                    name: one_line(&agent.name),
+                    kind: agent.kind.as_deref().map(one_line),
+                    task: agent.task.clone(),
+                    call: handed.map(|handed| handed.work.call.clone()),
+                    since: handed.and_then(|handed| handed.since),
+                    run: run(agent.task.as_ref()),
+                }
+            });
+            return agents.collect();
+        }
+        let agents = self.handed_off.iter().filter(is_background_agent);
+        let agents = agents.map(|handed| {
+            let work = &handed.work;
+            let name = work.title.as_deref().or(work.agent.as_deref());
+            BackgroundAgent {
+                name: name.map(one_line).unwrap_or_default(),
+                kind: work.agent.as_deref().map(one_line),
+                task: None,
+                call: Some(work.call.clone()),
+                since: handed.since,
+                run: run(None),
+            }
+        });
+        agents.collect()
+    }
+
+    fn settle(&mut self) {
+        let running = self.running();
+        let Some(stop) = &self.stop else { return };
+        let is_over = match &stop.task {
+            Some(task) => running
+                .iter()
+                .all(|agent| agent.task.as_ref() != Some(task)),
+            None => running.is_empty(),
+        };
+        let clears = matches!(
+            stop.told,
+            Some(
+                AgentStopTold::Unsure
+                    | AgentStopTold::NotStopped
+                    | AgentStopTold::StillRunning
+                    | AgentStopTold::Requested
+                    | AgentStopTold::NotSent
+            )
+        );
+        if is_over && clears {
+            self.stop = None;
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Background {
+    seen: HashMap<ChatKey, Seen>,
+}
+
+impl Background {
+    pub fn follow(&mut self, wanted: Vec<Wanted>) -> Vec<ToReadAgents> {
+        self.seen.retain(|chat, seen| {
+            seen.is_wanted = wanted.iter().any(|kept| kept.chat == *chat);
+            let is_stopping = seen.stop.as_ref().is_some_and(|stop| stop.told.is_none());
+            seen.is_wanted || is_stopping
+        });
+        let to_read = wanted.into_iter().filter_map(|wanted| {
+            let conversation = &wanted.known.conversation;
+            let seen = self.seen.entry(wanted.chat.clone());
+            let seen = seen.or_insert_with(|| Seen::new(conversation.clone(), Reach::All, 0));
+            if seen.conversation != *conversation {
+                *seen = Seen::new(conversation.clone(), seen.reach, seen.turn + 1);
+            }
+            if let Some(reach) = wanted.reach.filter(|reach| *reach != seen.reach) {
+                seen.reach = reach;
+                seen.listed = None;
+                seen.is_due = true;
+            }
+            let is_busy = matches!(wanted.status, ChatStatus::Working | ChatStatus::NeedsYou);
+            let has_changed = seen.is_busy != is_busy || seen.handed_off != wanted.handed_off;
+            seen.is_due |= has_changed;
+            if is_busy && !seen.is_busy {
+                seen.stopped.clear();
+            }
+            seen.is_busy = is_busy;
+            seen.handed_off = wanted.handed_off;
+            seen.settle();
+            let may_read = wanted.can_read && seen.reach == Reach::One;
+            if !may_read || !seen.is_due || seen.is_reading {
+                return None;
+            }
+            seen.is_due = false;
+            seen.is_reading = true;
+            Some(ToReadAgents {
+                chat: wanted.chat,
+                known: wanted.known,
+                turn: seen.turn,
+            })
+        });
+        to_read.collect()
+    }
+
+    pub fn waited(&mut self) {
+        for seen in self.seen.values_mut() {
+            seen.is_due |= seen.may_change();
+        }
+    }
+
+    pub fn has_more_to_read(&self) -> bool {
+        let mut seen = self.seen.values();
+        seen.any(|seen| seen.is_wanted && seen.may_change())
+    }
+
+    pub fn read(&mut self, read: AgentsRead) {
+        let Some(seen) = self.seen.get_mut(&read.chat) else {
+            return;
+        };
+        if seen.turn != read.turn {
+            return;
+        }
+        seen.is_reading = false;
+        if let Ok(listed) = read.result {
+            seen.listed = Some(listed);
+            seen.settle();
+        }
+    }
+
+    pub fn stop(
+        &mut self,
+        chat: &ChatKey,
+        known: &relay::Chat,
+        task: Option<TaskId>,
+    ) -> Option<ToStopAgents> {
+        let seen = self.seen.get_mut(chat)?;
+        if seen.stop.as_ref().is_some_and(|stop| stop.told.is_none()) {
+            return None;
+        }
+        let running = seen.running();
+        let target = match &task {
+            Some(task) => running
+                .iter()
+                .find(|agent| agent.task.as_ref() == Some(task)),
+            None => running.first(),
+        };
+        let name = task.as_ref().and(target).map(|agent| agent.name.clone());
+        if target.is_none() || task.is_some() && !seen.stops_one() {
+            seen.stop = Some(Target {
+                task,
+                name,
+                told: Some(AgentStopTold::Gone),
+            });
+            return None;
+        }
+        seen.turn += 1;
+        seen.is_reading = false;
+        seen.stop = Some(Target {
+            task: task.clone(),
+            name,
+            told: None,
+        });
+        Some(ToStopAgents {
+            chat: chat.clone(),
+            known: known.clone(),
+            task,
+            turn: seen.turn,
+        })
+    }
+
+    pub fn cannot_stop(&mut self, chat: &ChatKey, blocked: Blocked) {
+        if let Some(seen) = self.seen.get_mut(chat) {
+            let told = match blocked {
+                Blocked::ReadOnly => AgentStopTold::ReadOnly,
+                Blocked::HostTooOld => AgentStopTold::HostTooOld,
+                Blocked::ChatClosed => AgentStopTold::ChatChanged,
+                Blocked::Herdr | Blocked::Offline => AgentStopTold::NotSent,
+            };
+            seen.stop = Some(Target {
+                task: None,
+                name: None,
+                told: Some(told),
+            });
+        }
+    }
+
+    pub fn stopped(&mut self, stopped: AgentsStopped, now: Option<Timestamp>) {
+        let Some(seen) = self.seen.get_mut(&stopped.chat) else {
+            return;
+        };
+        let running = seen.running();
+        let Some(stop) = seen.stop.as_mut().filter(|stop| stop.told.is_none()) else {
+            return;
+        };
+        if seen.turn != stopped.turn {
+            return;
+        }
+        stop.told = Some(stopped.told);
+        let has_stopped = matches!(
+            stopped.told,
+            AgentStopTold::Stopped | AgentStopTold::StoppedLeavingCommands(_)
+        );
+        if has_stopped {
+            let task = stop.task.clone();
+            let ended = running
+                .into_iter()
+                .filter(|agent| task.is_none() || agent.task == task);
+            seen.stopped.extend(ended.map(|agent| BackgroundAgent {
+                run: AgentRun::Stopped(now),
+                ..agent
+            }));
+            if let Some(Some(listed)) = &mut seen.listed {
+                listed.retain(|agent| task.is_some() && agent.task != task);
+            }
+            if stopped.told == AgentStopTold::Stopped {
+                seen.stop = None;
+            }
+        }
+        seen.turn += 1;
+        seen.is_reading = false;
+        seen.is_due = true;
+    }
+
+    pub fn dismiss(&mut self, chat: &ChatKey) {
+        if let Some(seen) = self.seen.get_mut(chat) {
+            seen.stop.take_if(|stop| stop.told.is_some());
+        }
+    }
+
+    pub fn shown(&self, chat: &ChatKey, blocked: Option<Blocked>) -> BackgroundWork {
+        let _ = (chat, blocked);
+        BackgroundWork::default()
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Began {
+    Idle,
+    At(Timestamp),
+    Before,
+}
+
+#[derive(Default)]
+pub(crate) struct WorkClock(HashMap<ChatKey, Began>);
+
+impl WorkClock {
+    pub fn follow(
+        &mut self,
+        chat: &ChatKey,
+        status: ChatStatus,
+        messages: &[Arc<Prepared>],
+        now: Option<Timestamp>,
+    ) -> Option<Timestamp> {
+        let is_working = status == ChatStatus::Working;
+        let was = self.0.get(chat).copied();
+        let began = match (was, is_working) {
+            (_, false) => Began::Idle,
+            (Some(Began::Idle), true) => now.map_or(Began::Before, Began::At),
+            (Some(Began::At(at)), true) => Began::At(at),
+            (None | Some(Began::Before), true) => {
+                let mut messages = messages.iter().rev();
+                let asked = messages.find(|message| message.starts_turn());
+                let at = asked.and_then(|message| message.at);
+                at.map_or(Began::Before, Began::At)
+            }
+        };
+        self.0.insert(chat.clone(), began);
+        None
+    }
+
+    pub fn keep(&mut self, chats: &[ChatKey]) {
+        self.0.retain(|chat, _| chats.contains(chat));
+    }
+}

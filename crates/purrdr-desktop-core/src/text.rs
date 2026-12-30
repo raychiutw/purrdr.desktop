@@ -103,6 +103,198 @@ texts! {
         en: "This tab only has a terminal, so there’s nothing to show here",
         zh_hant: "這個 Tab 只有終端機，這裡沒有可以顯示的內容",
     }
+    BackgroundAgents {
+        en: "Background Agents",
+        zh_hant: "背景子 Agent",
+    }
+    RunningCount {
+        en: "{count} running",
+        zh_hant: "{count} 個執行中",
+    }
+    RunningNow {
+        en: "Running",
+        zh_hant: "執行中",
+    }
+    LessThanAMinute {
+        en: "Less than a minute",
+        zh_hant: "不到 1 分鐘",
+    }
+    MinutesInShort {
+        en: "{count} min",
+        zh_hant: "{count} 分鐘",
+    }
+    SecondsPassed {
+        en: "{count}s",
+        zh_hant: "{count} 秒",
+    }
+    MinutesAndSecondsPassed {
+        en: "{count}m {seconds}s",
+        zh_hant: "{count} 分 {seconds} 秒",
+    }
+    HoursAndMinutesPassed {
+        en: "{count}h {minutes}m",
+        zh_hant: "{count} 小時 {minutes} 分",
+    }
+    OneBackgroundAgent {
+        en: "1 background agent",
+        zh_hant: "1 個背景子 Agent",
+    }
+    BackgroundAgentCount {
+        en: "{count} background agents",
+        zh_hant: "{count} 個背景子 Agent",
+    }
+    UnnamedAgent {
+        en: "Background Agent",
+        zh_hant: "背景子 Agent",
+    }
+    StopNamed {
+        en: "Stop {name}",
+        zh_hant: "停止「{name}」",
+    }
+    StopNamedEllipsis {
+        en: "Stop “{name}”…",
+        zh_hant: "停止「{name}」…",
+    }
+    StopBackgroundAgents {
+        en: "Stop Background Agent",
+        zh_hant: "停止背景子 Agent",
+    }
+    StopAllAgents {
+        en: "Stop All Subagents…",
+        zh_hant: "停止全部子 Agent…",
+    }
+    StopAgentAsked {
+        en: "Stop “{name}”?",
+        zh_hant: "要停止「{name}」嗎？",
+    }
+    StopAgentTold {
+        en: "Only this background agent stops. The chat and other work continue, and files it already changed stay as they are.",
+        zh_hant: "只會停止這個背景子 Agent。聊天和其他工作會繼續，它已經改過的檔案會留著。",
+    }
+    StopOnlyAgentAsked {
+        en: "Stop the Background Agent?",
+        zh_hant: "要停止背景子 Agent 嗎？",
+    }
+    StopAllAgentsAsked {
+        en: "Stop {count} Background Agents?",
+        zh_hant: "要停止 {count} 個背景子 Agent 嗎？",
+    }
+    StopAllAgentsTold {
+        en: "Every background agent of this chat stops. The chat continues, and files they already changed stay as they are.",
+        zh_hant: "這個聊天的背景子 Agent 都會停止。聊天會繼續，它們已經改過的檔案會留著。",
+    }
+    CannotStopReadOnly {
+        en: "This computer can only watch {name}, so it can’t stop work.",
+        zh_hant: "這台電腦在 {name} 只能看，不能停止工作。",
+    }
+    HerdrToStop {
+        en: "You can stop work once herdr is running on {name}.",
+        zh_hant: "{name} 上的 herdr 執行後，就能停止工作。",
+    }
+    ReconnectToStop {
+        en: "You can stop work after {name} reconnects.",
+        zh_hant: "{name} 重新連線後，就能停止工作。",
+    }
+    UpdateToSeeAgents {
+        en: "Update the Host Service to See Background Agents",
+        zh_hant: "更新主機服務，才看得到背景子 Agent",
+    }
+    OtherWorkGoesOn {
+        en: "The chat and other work continue.",
+        zh_hant: "聊天和其他工作會繼續。",
+    }
+    OneCommandStillRuns {
+        en: "1 Background Command Is Still Running",
+        zh_hant: "還有 1 個背景指令在執行",
+    }
+    CommandsStillRun {
+        en: "{count} Background Commands Are Still Running",
+        zh_hant: "還有 {count} 個背景指令在執行",
+    }
+    CommandsMayStillRun {
+        en: "Background Commands May Still Be Running",
+        zh_hant: "可能還有背景指令在執行",
+    }
+    StopItOnHost {
+        en: "Purrdr can’t stop it. Stop it on {name}.",
+        zh_hant: "Purrdr 停不了它。請在 {name} 上停止。",
+    }
+    StopThemOnHost {
+        en: "Purrdr can’t stop them. Stop them on {name}.",
+        zh_hant: "Purrdr 停不了它們。請在 {name} 上停止。",
+    }
+    AskedAgentToStop {
+        en: "Asked to Stop",
+        zh_hant: "已要求停止",
+    }
+    AskedAgentToStopTold {
+        en: "The host couldn’t confirm that it stopped.",
+        zh_hant: "主機無法確認是否已停止。",
+    }
+    TerminalLeftOnAgent {
+        en: "The Terminal Is Still on This Agent",
+        zh_hant: "終端機還停在這個子 Agent",
+    }
+    TerminalLeftOnAgentTold {
+        en: "It may or may not have stopped. Use /subagents in the terminal to go back to the main chat before you send a message.",
+        zh_hant: "它可能停了，也可能沒有。傳訊息前，請先在終端機用 /subagents 切回主對話。",
+    }
+    AgentHadFinished {
+        en: "It’s No Longer Running",
+        zh_hant: "它已經不在執行",
+    }
+    AgentHadFinishedTold {
+        en: "Nothing was stopped.",
+        zh_hant: "沒有停止任何工作。",
+    }
+    CannotStopAgentHere {
+        en: "Can’t Stop It from Here",
+        zh_hant: "無法從這裡停止",
+    }
+    CannotStopAgentHereTold {
+        en: "The host can’t do this for this agent. Stop it in the terminal.",
+        zh_hant: "主機無法停止這種 Agent 的背景工作。請在終端機停止。",
+    }
+    CannotTellAgentsApart {
+        en: "Can’t Tell Which One to Stop",
+        zh_hant: "分不出要停止哪一個",
+    }
+    CannotTellAgentsApartTold {
+        en: "Another one has the same name. Nothing was stopped.",
+        zh_hant: "有另一個同名的子 Agent。沒有停止任何工作。",
+    }
+    AgentNotStopped {
+        en: "The Background Agent Didn’t Stop",
+        zh_hant: "背景子 Agent 沒有停下來",
+    }
+    TerminalHasDraft {
+        en: "There’s unsent text in the terminal. Send or clear it, then try again.",
+        zh_hant: "終端機裡有還沒送出的文字。送出或清除後，再試一次。",
+    }
+    AnswerBeforeStopping {
+        en: "The agent is waiting for your answer. Answer it, then try again.",
+        zh_hant: "Agent 正在等你回答。回答後，再試一次。",
+    }
+    StopItInTerminal {
+        en: "The host couldn’t find it in the terminal. Stop it there.",
+        zh_hant: "主機在終端機裡找不到它。請在終端機停止。",
+    }
+    StopSentStillRunning {
+        en: "Stop was sent, but it’s still running.",
+        zh_hant: "已送出停止，但它還在執行。",
+    }
+    StopNotSent {
+        en: "Stop wasn’t sent because {name} isn’t connected.",
+        zh_hant: "{name} 沒有連線，所以沒有送出停止。",
+    }
+    AgentStopUnsure {
+        en: "Couldn’t Confirm It Stopped",
+        zh_hant: "無法確認是否已停止",
+    }
+    AgentStopUnsureTold {
+        en: "The connection dropped before the host answered. The real status shows after it reconnects.",
+        zh_hant: "連線在主機回覆前中斷了。重新連上後會顯示實際的狀態。",
+    }
     Changes {
         en: "Changes",
         zh_hant: "變更",

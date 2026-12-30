@@ -1,0 +1,362 @@
+mod support;
+
+use jiff::Timestamp;
+use purrdr_desktop_core::{
+    Action, AgentRun, AgentStopTold, BackgroundAgent, BackgroundWork, Blocked,
+};
+use purrdr_desktop_testing::{FakeChat, FakeMessage};
+use serde_json::{Value, json};
+use support::Running;
+use support::writing::{open, opened, send, talking};
+
+const TESTS: &str = "Write the refund tests";
+const DOCS: &str = "Update the docs";
+
+fn handed_off(call: &str, task: &str, title: &str, at: &str) -> FakeMessage {
+    FakeMessage::new(&format!("m-{call}"), "assistant")
+        .at(at)
+        .part(json!({
+            "type": "delegation", "kind": "subagent", "callId": call, "title": title,
+            "agentType": "general-purpose", "isBackground": true,
+        }))
+        .part(json!({
+            "type": "toolResult", "callId": call, "text": "", "isError": false,
+            "delegation": {"outcome": "async_launched", "agentId": task},
+        }))
+}
+
+fn ended(call: &str) -> FakeMessage {
+    FakeMessage::new(&format!("e-{call}"), "user")
+        .part(json!({"type": "taskNotification", "callId": call, "status": "completed"}))
+}
+
+fn shows(running: &mut Running, status: &'static str) {
+    running.computer.host.shows([
+        FakeChat::new("t1", "Refund retries").status(status),
+        FakeChat::new("t2", "Release notes"),
+    ]);
+    running.settle();
+}
+
+fn with_two_agents() -> Running {
+    let mut running = talking();
+    let host = running.computer.host.clone();
+    host.agent()
+        .has_in_background(&[(Some("a1"), TESTS), (Some("a2"), DOCS)]);
+    host.writes(
+        "t1",
+        [
+            handed_off("c1", "a1", TESTS, "2026-07-27T06:30:00Z"),
+            handed_off("c2", "a2", DOCS, "2026-07-27T06:31:00Z"),
+        ],
+    );
+    reconnect(&mut running);
+    shows(&mut running, "working");
+    running
+}
+
+fn reconnect(running: &mut Running) {
+    running.computer.host.goes_offline();
+    running.settle();
+    running.computer.host.comes_back();
+    running.finish_retries();
+    running.settle();
+}
+
+fn work(running: &Running) -> &BackgroundWork {
+    running.state().background()
+}
+
+fn names(running: &Running) -> Vec<&str> {
+    let agents = work(running).agents.iter();
+    agents.map(|agent| &*agent.name).collect()
+}
+
+fn agent<'a>(running: &'a Running, name: &str) -> &'a BackgroundAgent {
+    let mut agents = work(running).agents.iter();
+    agents
+        .find(|agent| agent.name == name)
+        .expect("背景子 Agent")
+}
+
+fn told(running: &Running) -> Option<AgentStopTold> {
+    work(running).stop.as_ref().and_then(|stop| stop.told)
+}
+
+fn stop(running: &mut Running, name: &str) {
+    let task = agent(running, name).task.clone().expect("能單獨停");
+    let chat = opened(running);
+    running.apply(Action::StopAgent(chat, task));
+}
+
+fn stop_all(running: &mut Running) {
+    let chat = opened(running);
+    running.apply(Action::StopAgents(chat));
+}
+
+fn time(at: &str) -> Timestamp {
+    at.parse().expect("時間")
+}
+
+#[test]
+fn every_background_agent_is_listed_with_when_it_began() {
+    let running = with_two_agents();
+    assert_eq!(names(&running), [TESTS, DOCS]);
+    assert_eq!(work(&running).running(), 2);
+    assert!(work(&running).can_stop_one);
+    assert!(!work(&running).can_stop_all);
+    let tests = agent(&running, TESTS);
+    assert_eq!(tests.since, Some(time("2026-07-27T06:30:00Z")));
+    assert_eq!(tests.run, AgentRun::Running);
+    assert_eq!(tests.call.as_deref(), Some("c1"));
+}
+
+#[test]
+fn the_list_follows_the_host_while_agents_run() {
+    let mut running = with_two_agents();
+    let host = running.computer.host.clone();
+    host.agent().has_in_background(&[(Some("a2"), DOCS)]);
+    running.wait(11);
+    assert_eq!(names(&running), [DOCS]);
+
+    host.agent().has_in_background(&[]);
+    host.writes("t1", [ended("c2")]);
+    running.settle();
+    assert!(names(&running).is_empty());
+}
+
+#[test]
+fn the_host_is_not_asked_again_and_again_when_nothing_runs() {
+    let mut running = talking();
+    running.computer.host.agent().has_in_background(&[]);
+    reconnect(&mut running);
+    let times = |running: &Running| running.computer.host.asked()["agent.background"];
+    let before = times(&running);
+    running.wait(60);
+    assert_eq!(times(&running), before);
+}
+
+#[test]
+fn only_the_chosen_agent_is_stopped() {
+    let mut running = with_two_agents();
+    let host = running.computer.host.clone();
+    host.holds("agent.stop");
+    stop(&mut running, TESTS);
+    assert_eq!(agent(&running, TESTS).run, AgentRun::Stopping);
+    assert_eq!(agent(&running, DOCS).run, AgentRun::Running);
+    assert!(!work(&running).may_stop());
+
+    host.agent().has_in_background(&[(Some("a2"), DOCS)]);
+    host.answers_again("agent.stop");
+    running.settle();
+    assert_eq!(host.agent().background_stops(), [Some("a1".into())]);
+    assert!(matches!(
+        agent(&running, TESTS).run,
+        AgentRun::Stopped(Some(_))
+    ));
+    assert_eq!(agent(&running, DOCS).run, AgentRun::Running);
+    assert_eq!(work(&running).running(), 1);
+    assert_eq!(told(&running), None);
+}
+
+#[test]
+fn stopped_agents_leave_when_the_next_turn_begins() {
+    let mut running = with_two_agents();
+    stop(&mut running, TESTS);
+    let host = running.computer.host.clone();
+    host.agent().has_in_background(&[(Some("a2"), DOCS)]);
+    shows(&mut running, "idle");
+    assert_eq!(names(&running), [TESTS, DOCS]);
+    shows(&mut running, "working");
+    assert_eq!(names(&running), [DOCS]);
+}
+
+#[test]
+fn what_the_host_says_about_stopping_one_is_told_as_it_is() {
+    let cases = [
+        ("gone", json!({}), AgentStopTold::Gone),
+        ("unsupported", json!({}), AgentStopTold::Unsupported),
+        ("ambiguous", json!({}), AgentStopTold::CannotTellApart),
+        ("input_not_empty", json!({}), AgentStopTold::HasDraft),
+        ("blocked", json!({}), AgentStopTold::NeedsAnswer),
+        ("unreadable", json!({}), AgentStopTold::NotStopped),
+        ("not_stopped", json!({}), AgentStopTold::Unsure),
+        (
+            "stopped",
+            json!({"is_left_on_agent": true}),
+            AgentStopTold::TerminalLeftOnIt,
+        ),
+        (
+            "stopped",
+            json!({"leaves_shells": true, "background_shells": 2}),
+            AgentStopTold::StoppedLeavingCommands(Some(2)),
+        ),
+    ];
+    for (outcome, more, expected) in cases {
+        let mut running = with_two_agents();
+        let agents = running.computer.host.clone();
+        agents.agent().stops_background_with(outcome, more);
+        stop(&mut running, TESTS);
+        assert_eq!(told(&running), Some(expected), "{outcome}");
+        let chat = opened(&running);
+        running.apply(Action::DismissAgentStop(chat));
+        assert_eq!(told(&running), None, "{outcome}");
+    }
+}
+
+#[test]
+fn an_unknown_outcome_is_never_sent_again() {
+    let mut running = with_two_agents();
+    let host = running.computer.host.clone();
+    host.holds("agent.stop");
+    stop(&mut running, TESTS);
+    reconnect(&mut running);
+    host.answers_again("agent.stop");
+    running.settle();
+    assert_eq!(told(&running), Some(AgentStopTold::Unsure));
+    running.wait(30);
+    assert!(host.agent().background_stops().len() <= 1);
+    assert_eq!(told(&running), Some(AgentStopTold::Unsure));
+
+    host.agent().has_in_background(&[(Some("a2"), DOCS)]);
+    running.wait(11);
+    assert_eq!(told(&running), None);
+    assert_eq!(names(&running), [DOCS]);
+}
+
+#[test]
+fn every_agent_is_stopped_when_the_host_cannot_stop_one() {
+    let mut running = with_two_agents();
+    let host = running.computer.host.clone();
+    host.agent().only_stops_every_background_agent();
+    running.wait(11);
+    assert_eq!(names(&running), [TESTS, DOCS]);
+    assert!(!work(&running).can_stop_one);
+    assert!(work(&running).can_stop_all);
+
+    stop_all(&mut running);
+    assert_eq!(host.agent().background_stops(), [None]);
+    assert_eq!(work(&running).running(), 0);
+    assert_eq!(names(&running), [TESTS, DOCS]);
+}
+
+#[test]
+fn an_older_host_still_shows_what_the_conversation_says() {
+    let mut running = talking();
+    let host = running.computer.host.clone();
+    host.writes(
+        "t1",
+        [handed_off("c1", "a1", TESTS, "2026-07-27T06:30:00Z")],
+    );
+    running.settle();
+    assert_eq!(names(&running), [TESTS]);
+    assert!(work(&running).can_stop_all);
+    assert_eq!(host.asked().get("agent.background"), None);
+    host.writes("t1", [ended("c1")]);
+    running.settle();
+    assert!(names(&running).is_empty());
+}
+
+#[test]
+fn what_stopping_every_agent_leaves_behind_is_told() {
+    let cases: [(&str, Value, AgentStopTold); 5] = [
+        (
+            "stopped",
+            json!({"background_shells": 1}),
+            AgentStopTold::StoppedLeavingCommands(Some(1)),
+        ),
+        (
+            "stopped",
+            json!({"background_agents": 1}),
+            AgentStopTold::StillRunning,
+        ),
+        ("accepted", json!({}), AgentStopTold::Requested),
+        ("not_stopped", json!({}), AgentStopTold::StillRunning),
+        ("unsupported", json!({}), AgentStopTold::Unsupported),
+    ];
+    for (outcome, more, expected) in cases {
+        let mut running = with_two_agents();
+        let host = running.computer.host.clone();
+        host.agent().only_stops_every_background_agent();
+        running.wait(11);
+        host.agent().stops_background_with(outcome, more);
+        stop_all(&mut running);
+        assert_eq!(told(&running), Some(expected), "{outcome}");
+    }
+}
+
+#[test]
+fn a_read_only_computer_sees_the_agents_but_cannot_stop_them() {
+    let mut running = with_two_agents();
+    let host = running.computer.host.clone();
+    host.terminal().is_read_only();
+    reconnect(&mut running);
+    assert_eq!(names(&running), [TESTS, DOCS]);
+    assert_eq!(work(&running).blocked, Some(Blocked::ReadOnly));
+    stop(&mut running, TESTS);
+    assert_eq!(told(&running), Some(AgentStopTold::ReadOnly));
+    assert!(host.agent().background_stops().is_empty());
+}
+
+#[test]
+fn a_host_that_cannot_stop_says_it_is_too_old() {
+    let mut running = talking();
+    running.computer.host.agent().is_too_old_to_stop();
+    reconnect(&mut running);
+    assert!(work(&running).host_is_too_old);
+}
+
+#[test]
+fn each_chat_has_its_own_agents() {
+    let mut running = with_two_agents();
+    let host = running.computer.host.clone();
+    host.agent().has_in_background(&[]);
+    open(&mut running, "Release notes");
+    assert!(names(&running).is_empty());
+}
+
+#[test]
+fn work_counts_from_when_it_was_seen_to_begin() {
+    let mut running = talking();
+    assert_eq!(running.state().working_since(), None);
+    send(&mut running, "Try again");
+    shows(&mut running, "working");
+    let began = running.state().working_since().expect("開始時間");
+    running.wait(5);
+    shows(&mut running, "working");
+    assert_eq!(running.state().working_since(), Some(began));
+    shows(&mut running, "idle");
+    assert_eq!(running.state().working_since(), None);
+}
+
+#[test]
+fn work_that_was_already_going_counts_from_the_last_thing_asked() {
+    let mut running = talking();
+    let host = running.computer.host.clone();
+    host.writes(
+        "t2",
+        [FakeMessage::user("u9", "Shorten them").at("2026-07-27T06:20:00Z")],
+    );
+    host.shows([
+        FakeChat::new("t1", "Refund retries"),
+        FakeChat::new("t2", "Release notes").status("working"),
+    ]);
+    running.settle();
+    open(&mut running, "Release notes");
+    assert_eq!(
+        running.state().working_since(),
+        Some(time("2026-07-27T06:20:00Z"))
+    );
+}
+
+#[test]
+fn work_without_a_known_beginning_has_no_time() {
+    let mut running = talking();
+    running.computer.host.shows([
+        FakeChat::new("t1", "Refund retries"),
+        FakeChat::new("t2", "Release notes").status("working"),
+    ]);
+    running.settle();
+    open(&mut running, "Release notes");
+    assert_eq!(running.state().working_since(), None);
+}

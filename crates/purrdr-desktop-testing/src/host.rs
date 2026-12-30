@@ -781,6 +781,7 @@ impl FakeHost {
         if self.agent().can_stop() {
             features.push("agent_stop");
         }
+        features.extend(self.agent().feature());
         let mut answer = match asked["type"].as_str().unwrap_or_default() {
             "conversation.open" => {
                 records.times_read += 1;

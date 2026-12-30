@@ -1,6 +1,9 @@
+use jiff::Timestamp;
+
 use crate::{
-    Chat, ChatKey, ChatNote, ChatTerminal, Composer, Conversation, HostId, LookElsewhere, Place,
-    RequestCard, RequestNotice, RowId, TerminalSize, TerminalStatus, WindowPlacement,
+    BackgroundWork, Chat, ChatKey, ChatNote, ChatTerminal, Composer, Conversation, HostId,
+    LookElsewhere, Place, RequestCard, RequestNotice, RowId, TerminalSize, TerminalStatus,
+    WindowPlacement,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -42,6 +45,8 @@ pub struct ChatView {
     pub request_notices: Vec<RequestNotice>,
     pub look_elsewhere: Option<LookElsewhere>,
     pub note: Option<ChatNote>,
+    pub background: BackgroundWork,
+    pub working_since: Option<Timestamp>,
     pub(crate) selected: Option<ChatKey>,
     pub(crate) listed_as: Option<ChatKey>,
     pub(crate) closed: Option<Chat>,

@@ -5,6 +5,7 @@ use jiff::Timestamp;
 use purrdr_relay_client::{FileAction, Message, Part, Role};
 use serde::{Deserialize, Serialize};
 
+use crate::background::about_delegation;
 use crate::clean::{clean, one_line};
 use crate::markdown::pieces;
 use crate::{Away, Language, Text, Token};
@@ -246,6 +247,7 @@ pub(crate) struct Prepared {
     pub said: String,
     pub is_from_user: bool,
     pub items: Vec<Item>,
+    pub delegation: Option<Message>,
 }
 
 impl Prepared {
@@ -275,6 +277,7 @@ impl Prepared {
     }
 
     pub fn new(message: Message) -> Self {
+        let delegation = about_delegation(&message);
         let mut items = Items {
             message: message.id,
             count: 0,
@@ -320,6 +323,7 @@ impl Prepared {
             said: said.join("\n\n"),
             is_from_user,
             items: items.items,
+            delegation,
         }
     }
 }

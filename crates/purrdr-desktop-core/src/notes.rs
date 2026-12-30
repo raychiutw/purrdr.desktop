@@ -185,6 +185,10 @@ impl Notes {
         is_wanted && !std::mem::replace(&mut self.is_waiting, true)
     }
 
+    pub fn also_waits(&mut self) -> bool {
+        !std::mem::replace(&mut self.is_waiting, true)
+    }
+
     pub fn waited(&mut self) {
         self.is_waiting = false;
         for seen in self.seen.values_mut() {

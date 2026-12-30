@@ -3,6 +3,7 @@ mod adding;
 mod agents_upkeep;
 mod allowance;
 mod away;
+mod background;
 mod backup;
 mod cause;
 mod changes;
@@ -75,12 +76,13 @@ pub use purrdr_relay_client::{
     ActivationItem, ActivationItemKind, ActivationItemState, ActivationProblem, AgentKind,
     DeviceTransport, HerdrByCommand, HerdrSetupFailure, HerdrSetupPhase, HerdrUpdateFailure,
     HerdrUpdateProgress, HerdrVersions, HostChange, HostServiceStatus, LastConnected, LastUpdate,
-    LaunchEffort, LaunchModel, NewestHerdr, PairedDevice, PaneId, PermissionMode, TerminalSize,
-    UpdateChannel, WorkspaceId,
+    LaunchEffort, LaunchModel, NewestHerdr, PairedDevice, PaneId, PermissionMode, TaskId,
+    TerminalSize, UpdateChannel, WorkspaceId,
 };
 
 pub use agents_upkeep::{AgentNote, AgentOnHost, AgentsUpkeep};
 pub use away::Away;
+pub use background::{AgentRun, AgentStop, AgentStopTold, BackgroundAgent, BackgroundWork};
 pub use backup::{MethodTrouble, Pause};
 pub use changes::{
     ChangeKind, ChangedFile, Changes, ChangesTrouble, Diff, DiffRow, LineCount, LineKind, OpenDiff,
