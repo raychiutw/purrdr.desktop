@@ -90,10 +90,16 @@ fn one_plan_can_be_read_again_with_the_keyboard(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn reloading_the_page_reads_it_again(cx: &mut TestAppContext) {
-    let (mut screen, _) = with(claude(), cx);
+    let (mut screen, settings) = with(claude(), cx);
     let host = screen.computer.host.clone();
     assert_eq!(host.usage().asked("claude"), [false]);
-    screen.cx.update(purrdr_desktop::reload_shown_host);
+    screen.step(settings, |window, _| window.activate_window());
+    let key = if cfg!(target_os = "macos") {
+        "cmd-r"
+    } else {
+        "f5"
+    };
+    screen.press(key);
     screen.settle();
     assert_eq!(host.usage().asked("claude"), [false, true]);
 }

@@ -235,6 +235,7 @@ fn another_way_in_waits_while_i_am_asked_to_sign_in() {
     let id = host(&running);
     let relay = running.state().hosts[0].connections.all()[1].id.clone();
     running.apply(Action::TryOtherConnections(id.clone(), true));
+    running.apply(Action::TryRelayToo(id, true));
     running.computer.ssh().asks_to_sign_in_to_tailscale();
     let mut running = running.reopen();
     running.wait(40);

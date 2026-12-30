@@ -43,6 +43,7 @@ fn added(cx: &mut TestAppContext) -> Screen<'_> {
 fn testing(cx: &mut TestAppContext) -> (Screen<'_>, AnyWindowHandle) {
     let mut screen = added(cx);
     let settings = open_host_page(&mut screen);
+    screen.come_back(settings);
     screen.computer.ssh().asks_to_sign_in_to_tailscale();
     screen.click(settings, "test-connection");
     (screen, settings)
@@ -154,6 +155,7 @@ fn a_test_asks_over_the_settings_and_goes_on(cx: &mut TestAppContext) {
 fn closing_the_settings_moves_the_question_to_the_main_window(cx: &mut TestAppContext) {
     let mut screen = added(cx);
     let settings = open_host_page(&mut screen);
+    screen.come_back(settings);
     connects_again(&mut screen);
     assert!(screen.has(settings, "host-asking"));
     screen.step(settings, |window, _| window.remove_window());

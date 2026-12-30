@@ -38,7 +38,7 @@ pub(crate) struct ChatPlace {
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Abilities {
-    requests: bool,
+    pub requests: bool,
     explains: bool,
     reads_screens: bool,
     pub changes_tabs: bool,

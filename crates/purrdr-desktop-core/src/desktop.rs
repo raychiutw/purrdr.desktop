@@ -28,7 +28,6 @@ use crate::hosts::host_name;
 use crate::new_chat::{Arrived, Leaving, NewChats};
 use crate::new_devices::NewDevices;
 use crate::notes::{Notes, Wanted};
-use crate::notifications::Notifications;
 use crate::notifications::{Notifications, Subject};
 use crate::opened_links::{Destination, OpenedLinks, host_called};
 use crate::outbox::Outbox;
@@ -43,7 +42,6 @@ use crate::settings::{SavedHost, SavedWindow, Settings};
 use crate::settings_file::{self, Keeper, Opened};
 use crate::ssh::destination_in;
 use crate::tab_changes::{Closed, TabChanges, ToChangeTab};
-use crate::tab_changes::{TabChanges, ToChangeTab};
 use crate::tailscale::TailscaleSignIns;
 use crate::terminal::{Seat, Target, TerminalPlace};
 use crate::unread::Unread;
@@ -54,23 +52,15 @@ use crate::worktrees::Worktrees;
 use crate::{
     AddingHost, AppearanceChoice, Blocked, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal,
     ChatView, ChatWindow, CheckFailure, Columns, Composer, ConnectionDraft, ConnectionTest,
-    ConversationPhase, EditingConnection, FolderName, Host, HostIcon, HostId, HostStatus,
-    HostUpkeep, Language, LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat,
-    NewChatAct, NewDevice, NewDeviceKey, NewVersion, NewWorktree, NoteAct, NoteNumber,
+    ConversationPhase, EditingConnection, FolderName, Host, HostIcon, HostId, HostPart, HostStatus,
+    HostUpkeep, Language, LanguageChoice, LeftOnHost, LinkNotice, LoginItemStatus, LookElsewhere,
+    NewChat, NewChatAct, NewDevice, NewDeviceKey, NewVersion, NewWorktree, NoteAct, NoteNumber,
     Notification, NotificationKind, NotificationPermission, NotificationTag, OutgoingId,
     PairingFailure, PairingLink, Panes, Reloading, RequestAct, RequestCard, RequestKey,
     RequestNotice, Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TabLayout,
-    TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates, UpkeepAct,
-    VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
-    CheckFailure, Columns, Composer, ConnectionDraft, ConnectionTest, ConversationPhase,
-    EditingConnection, FolderName, Host, HostIcon, HostId, HostPart, HostStatus, HostUpkeep,
-    Language, LanguageChoice, LeftOnHost, LinkNotice, LoginItemStatus, LookElsewhere, NewChat,
-    NewChatAct, NewDevice, NewDeviceKey, NewVersion, NewWorktree, Notification, NotificationKind,
-    NotificationPermission, NotificationTag, OutgoingId, PairingFailure, PairingLink, Panes, Place,
-    RequestAct, RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage,
-    SettingsTrouble, Step, TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey,
-    TerminalSize, TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates,
-    UpkeepAct, UsageAgent, UsageCard, VersionCheck, WhyNotChanged, WindowPlacement, WorktreeAct,
+    TailscaleSignIn, TailscaleSignInKey, TerminalStatus, TerminalTab, Text, ThisComputer, Typed,
+    Update, Updates, UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct, Viewer,
+    WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -102,12 +92,12 @@ pub enum Action {
     PutOffNewVersion,
     DismissVersionCheck,
     LookAtMainWindow(Option<Columns>),
+    LookAtSettings(bool),
     OpenChatWindow(ChatKey),
     CloseChatWindow(ChatKey),
     PlaceChatWindow(ChatKey, WindowPlacement),
     LookAtChatWindow(Option<ChatKey>),
     InView(Viewer, ViewAct),
-    LookAtSettings(bool),
     OpenNotification(NotificationTag),
     SendTestNotification,
     OpenLink(Typed),
@@ -168,13 +158,13 @@ pub enum Action {
     ResumeConnection(HostId, ConnectionId),
     TryHostAgain(HostId),
     ReloadHost(HostId),
-    ReloadHosts,
-    Reload(Viewer),
     SeeUsage(bool),
     ReadUsageAgain(UsageAgent, HostId),
     ReloadUsage,
     ShowUsageLeft(bool),
     ShowAccountEmail(bool),
+    ReloadHosts,
+    Reload(Viewer),
     SearchChats(Typed),
     SortChats(ChatSort),
     ShowHost(Option<HostId>),
@@ -672,7 +662,10 @@ impl State {
     }
 
     pub fn window_told_of(&self, tag: &NotificationTag) -> Option<&ChatWindow> {
-        self.window_showing(&tag.chat()?)
+        let Subject::Chat(chat) = tag.subject() else {
+            return None;
+        };
+        self.window_showing(&chat)
     }
 
     pub fn viewers(&self) -> Vec<Viewer> {
@@ -836,7 +829,6 @@ pub struct Desktop {
     looks_at_settings: bool,
     upkeep: Upkeep,
     plan_usages: PlanUsages,
-    reading: Option<ChatKey>,
     checking: Option<Hold>,
     until_next_check: Option<Hold>,
     looking_at: Option<ChatKey>,
@@ -988,7 +980,7 @@ impl Desktop {
             plan_usages: PlanUsages::default(),
             new_devices: NewDevices::default(),
             sign_ins: TailscaleSignIns::default(),
-            reading: settings.open_chat,
+            opened_links: OpenedLinks::default(),
             checking: None,
             until_next_check: None,
             looking_at: None,
@@ -1137,22 +1129,12 @@ impl Desktop {
             }
             Action::LookAtChatWindow(chat) => self.state.window_in_front = chat,
             Action::InView(viewer, act) => self.act_in_view(&viewer, act),
-            Action::OpenNotification(tag) => {
-                if let Some(device) = self.new_devices.tagged(&tag) {
-                    self.notifications.take_back(&tag);
-                    self.new_devices.show(device);
-                } else if let Some(chat) = tag.chat() {
-                    if self.state.window_showing(&chat).is_some() {
-                        self.notifications.take_back(&tag);
-                        self.state.unread.unmark(&chat);
-                    } else {
-                        self.act(Action::OpenChat(chat));
-                    }
-                } else if self.state.host_of(&tag).is_some() {
-                    self.notifications.take_back(&tag);
-                    self.act(Action::ShowSettingsPage(SettingsPage::Hosts));
             Action::LookAtSettings(looks) => self.looks_at_settings = looks,
             Action::OpenNotification(tag) => match tag.subject() {
+                Subject::Chat(chat) if self.state.window_showing(&chat).is_some() => {
+                    self.notifications.take_back(&tag);
+                    self.state.unread.unmark(&chat);
+                }
                 Subject::Chat(chat) => self.act(Action::OpenChat(chat)),
                 Subject::Host(_) => {
                     if self.state.host_of(&tag).is_some() {
@@ -1321,12 +1303,6 @@ impl Desktop {
             Action::ReloadHost(host) => self.reload_host(&host),
             Action::ReloadHosts => self.reload_hosts(),
             Action::Reload(viewer) => self.reload(&viewer),
-            Action::ReloadHost(host) => {
-                self.upkeep.read_again(&host);
-                for work in self.hosts.reload(&host) {
-                    self.runner.start(work);
-                }
-            }
             Action::SeeUsage(is_seen) => self.plan_usages.see(is_seen),
             Action::ReadUsageAgain(agent, host) => {
                 self.plan_usages.read_again(agent, &host, &self.state.hosts);
@@ -2573,11 +2549,10 @@ impl Desktop {
                 }
                 self.requests.follow(host, &self.hosts.every_agent(host));
                 self.notifications.starts_with_chats(host, &self.requests);
-                self.show_chats_after(&was);
                 if self.hosts.abilities(host).is_some_and(|it| !it.requests) {
                     self.notifications.is_up_to_date(host);
                 }
-                self.show_chats_after(was);
+                self.show_chats_after(&was);
             }
             Heard::Workspaces => {
                 self.requests.follow(host, &self.hosts.every_agent(host));
@@ -3204,7 +3179,7 @@ impl Desktop {
     }
 
     fn keep_opened_links(&mut self) {
-        let selected = self.state.selected.as_ref();
+        let selected = self.state.main.selected.as_ref();
         self.opened_links.follow(selected, &self.hosts);
         self.state.link_notice = self.opened_links.notice();
     }

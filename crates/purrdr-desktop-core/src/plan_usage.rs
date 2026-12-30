@@ -7,7 +7,7 @@ use purrdr_relay_client::{
 
 use crate::chats::weekday;
 use crate::usage_news::{THRESHOLDS, UsageNews};
-use crate::{Host, HostId, Language, Text};
+use crate::{Host, HostId, Language};
 
 const HIGH: u8 = 70;
 const VERY_HIGH: u8 = 85;

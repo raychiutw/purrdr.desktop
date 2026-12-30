@@ -2,7 +2,6 @@ use std::env;
 
 use async_channel::{Receiver, Sender, unbounded};
 use gpui_kit::component::dialog::DialogId;
-use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Entity, Window};
 use purrdr_desktop_core::{Action, Desktop, LinkNotice, Text, Typed};
 
