@@ -218,9 +218,9 @@ impl Notifications {
         self.known_before_source_left
             .entry(source)
             .or_insert_with(|| {
-                let waiting = requests.waits().filter(|waits| {
-                    waits.need == Need::Unexplained && chats.contains(&waits.place)
-                });
+                let waiting = requests
+                    .waits()
+                    .filter(|waits| chats.contains(&waits.place));
                 waiting.map(|waits| waits.place).collect()
             });
     }
@@ -362,7 +362,10 @@ impl Notifications {
                 known.contains(&same_wait) && !self.known_before_break.contains(place);
             let waits_for_message = state.notifies_with_message && waits.need != Need::Unexplained;
             let waits = (waits.place, waits.need);
-            let was_known = known.contains(&waits) || is_same_wait;
+            let mut away = self.known_before_source_left.values();
+            let was_known = known.contains(&waits)
+                || is_same_wait
+                || away.any(|known| known.contains(&waits.0));
             if was_known || chat.is_some() {
                 self.known.insert(waits);
             }

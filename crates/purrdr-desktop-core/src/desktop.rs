@@ -39,7 +39,7 @@ use crate::settings::{SavedHost, SavedWindow, Settings};
 use crate::settings_file::{self, Keeper, Opened};
 use crate::ssh::destination_in;
 use crate::tab_changes::{Closed, TabChanges, ToChangeTab};
-use crate::terminal::{Line, Seat, Target, TerminalPlace};
+use crate::terminal::{Seat, Target, TerminalLine, TerminalPlace};
 use crate::unread::Unread;
 use crate::upkeep::{Tended, Upkeep};
 use crate::worktrees::Worktrees;
@@ -2895,7 +2895,9 @@ impl Desktop {
             .as_ref()
             .is_some_and(|seat| self.hosts.is_read_only(seat.host()));
         let place = seat.as_ref().and_then(|seat| self.terminal_place(seat));
-        let line = seat.as_ref().map_or(Line::Fine, |seat| self.line_to(seat));
+        let line = seat
+            .as_ref()
+            .map_or(TerminalLine::Fine, |seat| self.line_to(seat));
         self.last_terminal += 1;
         let number = self.last_terminal;
         let Some(terminal) = self.terminal_mut(viewer) else {
@@ -2918,17 +2920,17 @@ impl Desktop {
         }
     }
 
-    fn line_to(&self, seat: &Seat) -> Line {
+    fn line_to(&self, seat: &Seat) -> TerminalLine {
         let other = match seat {
             Seat::Chat(chat) if !self.hosts.is_reached(chat.host()) => None,
             Seat::Chat(chat) => self.hosts.other(chat),
             Seat::Pane(..) => None,
         };
         match other {
-            _ if self.hosts.has_lost_line(seat.host()) => Line::Lost,
-            Some(other) if other.trouble.is_some() => Line::SourceAway,
-            Some(other) if !other.abilities.opens_terminal => Line::Gone,
-            _ => Line::Fine,
+            _ if self.hosts.has_lost_line(seat.host()) => TerminalLine::Lost,
+            Some(other) if other.trouble.is_some() => TerminalLine::SourceAway,
+            Some(other) if !other.abilities.opens_terminal => TerminalLine::Gone,
+            _ => TerminalLine::Fine,
         }
     }
 

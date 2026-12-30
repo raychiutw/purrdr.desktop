@@ -1,17 +1,21 @@
 mod support;
 
 use gpui_kit::TestAppContext;
+use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{
     FakeChat, FakeMessage, FakeOtherChat, FakeSource, Herdr, approval, asked_elsewhere,
 };
 use serde_json::json;
-use support::{Screen, add_host, type_text};
+use support::{Screen, add_host, strike, type_text};
 
 const LEDGER: &str = "Ledger totals, Working, Studio Mac, Nestor";
 const REFUNDS: &str = "Refund retries, Idle, Studio Mac, herdr";
 
 fn with_two_sources(cx: &mut TestAppContext) -> Screen<'_> {
-    let mut screen = Screen::open(cx);
+    shows_two_sources(Screen::open(cx))
+}
+
+fn shows_two_sources(mut screen: Screen<'_>) -> Screen<'_> {
     screen.resize(1080.);
     add_host(&mut screen, "Studio Mac");
     let host = screen.computer.host.clone();
@@ -63,11 +67,23 @@ fn a_source_that_is_away_says_so_in_the_chat(cx: &mut TestAppContext) {
     assert!(!screen.has(main, "conversation-banner"));
     screen.computer.host.source_is("nestor", "not_running");
     screen.settle();
-    let away = "Nestor isn’t running. Open it on the host to get new messages.";
+    let away = "Nestor isn't running. Open it on the host to get new messages.";
     assert!(screen.shows(main, away));
     screen.computer.host.source_is("nestor", "available");
     screen.settle();
     assert!(!screen.has(main, "conversation-banner"));
+}
+
+#[gpui_kit::test]
+fn a_chat_of_another_tool_is_told_in_chinese_too(cx: &mut TestAppContext) {
+    let chinese = Action::ChooseLanguage(LanguageChoice::Fixed(Language::TraditionalChinese));
+    let mut screen = shows_two_sources(Screen::open_after(Some(chinese), cx));
+    let main = screen.main;
+    screen.click_label(main, "Ledger totals, 工作中, Studio Mac, Nestor");
+    screen.computer.host.source_is("nestor", "not_running");
+    screen.settle();
+    let away = "Nestor 沒在執行。在主機上打開 Nestor，就會繼續收到新訊息。";
+    assert!(screen.shows(main, away));
 }
 
 #[gpui_kit::test]
@@ -240,7 +256,13 @@ fn an_agent_message_opens_with_the_keyboard_and_can_be_copied(cx: &mut TestAppCo
     screen.click_label(main, LEDGER);
     assert!(screen.shows(main, "Nothing to report"));
     assert!(!screen.shows(main, "All 214 tests pass."));
-    screen.click(main, "m2#0-toggle");
+    for _ in 0..40 {
+        if screen.find(main, "m2#0-toggle").focused() == Some(true) {
+            break;
+        }
+        screen.press("tab");
+    }
+    strike(&mut screen, "space");
     assert!(screen.shows(main, "All 214 tests pass."));
     screen.click(main, "m2#0-0-copy-letter");
     let copied = screen.cx.read_from_clipboard().and_then(|item| item.text());
@@ -248,5 +270,6 @@ fn an_agent_message_opens_with_the_keyboard_and_can_be_copied(cx: &mut TestAppCo
         copied.as_deref(),
         Some("Check finished\n\nAll 214 tests pass.")
     );
-    screen.press("space");
+    screen.click(main, "m2#0-toggle");
+    assert!(!screen.shows(main, "All 214 tests pass."));
 }

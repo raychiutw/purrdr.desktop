@@ -107,6 +107,8 @@ fn sources_are_named_only_when_the_list_holds_more_than_one() {
     running.settle();
     assert!(running.state().names_sources());
     running.computer.host.has_sources([]);
+    running.settle();
+    running.wait(60);
     running
         .computer
         .host
@@ -174,6 +176,38 @@ fn a_source_that_stops_working_keeps_its_chats_and_says_why() {
 }
 
 #[test]
+fn chats_stay_when_the_host_has_not_heard_from_their_source_yet() {
+    for source in SOURCES {
+        let mut running = beside_herdr(source);
+        running.computer.host.has_sources([]);
+        running.settle();
+        let names = ["Ledger totals", "Payment notes", "Refund retries"];
+        assert_eq!(running.chat_names(), names);
+        assert_eq!(status(&running, "Ledger totals"), ChatStatus::Unknown);
+        assert_eq!(status(&running, "Refund retries"), ChatStatus::Idle);
+        let host = &running.computer.host;
+        host.has_sources([FakeSource::new(source.0, source.1)]);
+        running.settle();
+        assert_eq!(running.chat_names(), names);
+        assert_eq!(status(&running, "Ledger totals"), ChatStatus::Working);
+    }
+}
+
+#[test]
+fn chats_of_every_source_are_sorted_together() {
+    let mut running = beside_herdr(SOURCES[0]);
+    let waits = FakeChat::new("t1", "Refund retries").status("blocked");
+    running.computer.host.shows([waits]);
+    running.settle();
+    running.wait(5);
+    let by_need = ["Refund retries", "Ledger totals", "Payment notes"];
+    assert_eq!(running.chat_names(), by_need);
+    running.apply(Action::SortChats(ChatSort::Name));
+    let by_name = ["Ledger totals", "Payment notes", "Refund retries"];
+    assert_eq!(running.chat_names(), by_name);
+}
+
+#[test]
 fn a_chat_first_opened_while_its_source_is_away_appears_once_it_is_back() {
     let mut running = beside_herdr(SOURCES[0]);
     let host = running.computer.host.clone();
@@ -217,6 +251,21 @@ fn herdr_being_away_leaves_the_other_chats_working() {
     running.settle();
     assert_eq!(running.status(), stopped);
     assert!(running.state().hosts[0].no_tool_works());
+}
+
+#[test]
+fn a_chat_elsewhere_is_used_as_before_while_herdr_is_stopped() {
+    let can = ["read", "send", "answer", "terminal"];
+    let mut running = waiting(SOURCES[0], &can, to_run("ls"));
+    let host = running.computer.host.clone();
+    host.herdr(Herdr::NotRunning);
+    running.settle();
+    answer(&mut running, RequestAct::Answer(Verdict::Choose(4)));
+    assert_eq!(answers(&running).len(), 1);
+    send(&mut running, "Check March too");
+    assert_eq!(host.agent().times_asked(), 1);
+    see_terminal(&mut running);
+    assert_eq!(running.state().terminal(), Some(TerminalStatus::Open));
 }
 
 #[test]
@@ -348,6 +397,28 @@ fn nothing_is_sent_or_stopped_while_the_source_is_away() {
     assert_eq!(&*composer.draft, "Check March too");
     let away = Blocked::Source(SourceTrouble::NotRunning);
     assert_eq!(composer.blocked, Some(away));
+}
+
+#[test]
+fn a_read_only_device_neither_sends_nor_stops_nor_answers() {
+    let running = at_work(&["read", "send", "stop", "answer"]);
+    let host = running.computer.host.clone();
+    host.terminal().is_read_only();
+    host.agent_requests()
+        .opens(asked_elsewhere(to_run("ls"), "nestor:a1"));
+    let mut running = running.reopen();
+    open(&mut running, "Ledger totals");
+    running.wait(1);
+    let blocked = running.state().composer().blocked;
+    assert_eq!(blocked, Some(Blocked::ReadOnly));
+    let card = running.state().request().expect("有請求");
+    assert_eq!(card.hindrance, Some(Hindrance::ReadOnly));
+    send(&mut running, "Check March too");
+    stop(&mut running);
+    answer(&mut running, RequestAct::Answer(Verdict::Choose(4)));
+    let agent = host.agent();
+    assert_eq!((agent.times_asked(), agent.stops()), (0, 0));
+    assert!(answers(&running).is_empty());
 }
 
 #[test]
@@ -619,6 +690,10 @@ fn the_terminal_of_another_tool_is_used_and_let_go() {
         assert!(!remote.is_open());
         see_terminal(&mut running);
         assert!(remote.is_open());
+        running.apply(Action::InView(Viewer::Main, ViewAct::SeeTerminal(false)));
+        assert!(!remote.is_open());
+        see_terminal(&mut running);
+        assert!(remote.is_open());
         open(&mut running, "Refund retries");
         assert!(!remote.is_open());
     }
@@ -687,8 +762,27 @@ fn a_size_changed_on_the_computer_is_told_and_only_taken_when_asked() {
 }
 
 #[test]
+fn a_host_that_keeps_its_own_size_offers_no_change() {
+    let running = can_do(SOURCES[0], &["read", "terminal"]);
+    running.computer.host.keeps_terminal_sizes();
+    let mut running = running.reopen();
+    open(&mut running, "Ledger totals");
+    see_terminal(&mut running);
+    let host = running.computer.host.clone();
+    host.terminal().shows_at((120, 40), "one");
+    running.settle();
+    running.wait(1);
+    let view = running.state().view(&Viewer::Main).expect("畫面");
+    let kept = Some(TerminalFit::Host { can_change: false });
+    assert_eq!(view.terminal_fit, kept);
+    let asked = host.terminal().sizes();
+    running.apply(Action::InView(Viewer::Main, ViewAct::FitTerminalHere));
+    assert_eq!(host.terminal().sizes(), asked);
+}
+
+#[test]
 fn a_read_only_device_only_watches_the_terminal() {
-    let mut running = can_do(SOURCES[0], &["read", "terminal"]);
+    let running = can_do(SOURCES[0], &["read", "terminal"]);
     running.computer.host.terminal().is_read_only();
     let mut running = running.reopen();
     open(&mut running, "Ledger totals");
@@ -788,6 +882,32 @@ fn a_source_that_comes_back_only_tells_what_is_new() {
     a_chat_is(&mut running, "nestor", "working");
     away_and_back(&mut running, "blocked");
     assert_eq!(told(&running), [NEEDS_YOU]);
+}
+
+#[test]
+fn a_request_asked_again_after_the_source_came_back_is_not_told_twice() {
+    let mut running = told_about(SOURCES[0]);
+    let host = running.computer.host.clone();
+    let ask = |id: &str| {
+        let mut request = asked_elsewhere(to_run("ls"), "nestor:a1");
+        request["agent_request_id"] = id.into();
+        host.agent_requests().opens(request);
+    };
+    ask("r1");
+    a_chat_is(&mut running, "nestor", "blocked");
+    assert_eq!(told(&running), [NEEDS_YOU]);
+    host.source_is("nestor", "not_running");
+    running.settle();
+    host.agent_requests().closes("r1", "gone");
+    running.settle();
+    assert_eq!(told(&running), []);
+    ask("r2");
+    host.source_is("nestor", "available");
+    running.settle();
+    running.wait(10);
+    assert_eq!(status(&running, "Ledger totals"), ChatStatus::NeedsYou);
+    assert!(running.state().request().is_none());
+    assert_eq!(told(&running), []);
 }
 
 #[test]

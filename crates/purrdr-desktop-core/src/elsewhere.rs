@@ -1,9 +1,13 @@
-use purrdr_relay_client::{self as relay, Ability, SourceState};
+use std::time::Duration;
+
+use purrdr_relay_client::{self as relay, Ability, SourceId, SourceState};
+use tokio::time::Instant;
 
 use crate::ChatKey;
 use crate::outbox::Blocked;
 
 pub(crate) const HERDR_NAME: &str = "herdr";
+const KEPT_WHEN_MISSING: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceTrouble {
@@ -114,14 +118,21 @@ fn folder_name(path: &str) -> String {
 #[derive(Default)]
 pub(crate) struct OtherChats {
     sources: Vec<relay::ChatSource>,
+    missing: Vec<(SourceId, Instant)>,
     chats: Vec<OtherChat>,
 }
 
 impl OtherChats {
-    pub fn new(listed: relay::OtherChats, before: &Self) -> Self {
+    pub fn list(&mut self, listed: relay::OtherChats, at: Instant) {
+        let before = std::mem::take(self);
+        let gone = before.sources.iter().map(|source| (source.id.clone(), at));
+        let missing = before.missing.iter().cloned().chain(gone);
+        let is_listed = |id: &SourceId| listed.sources.iter().any(|source| source.id == *id);
+        let missing = missing.filter(|(id, _)| !is_listed(id)).collect();
         let mut now = Self {
             chats: Vec::new(),
             sources: listed.sources,
+            missing,
         };
         let chats = listed.chats.into_iter().map(|known| {
             let was = before.chats.iter().find(|was| was.known.id == known.id);
@@ -133,7 +144,31 @@ impl OtherChats {
             OtherChat::new(known, abilities, trouble, has_ended)
         });
         now.chats = chats.collect();
-        now
+        let kept = before.chats.into_iter().filter(|was| now.is_missing(was));
+        let kept = kept.map(|was| {
+            let trouble = Some(SourceTrouble::Unknown);
+            OtherChat::new(was.known, was.abilities, trouble, was.has_ended)
+        });
+        let kept: Vec<_> = kept.collect();
+        now.chats.extend(kept);
+        *self = now;
+        self.forget_missing(at);
+    }
+
+    fn is_missing(&self, chat: &OtherChat) -> bool {
+        let mut missing = self.missing.iter();
+        missing.any(|(id, _)| *id == chat.known.source)
+    }
+
+    pub fn forget_missing(&mut self, now: Instant) {
+        let Self { missing, chats, .. } = self;
+        missing.retain(|(id, since)| {
+            let is_kept = now.duration_since(*since) < KEPT_WHEN_MISSING;
+            if !is_kept {
+                chats.retain(|chat| chat.known.source != *id);
+            }
+            is_kept
+        });
     }
 
     pub fn all(&self) -> &[OtherChat] {
@@ -145,7 +180,7 @@ impl OtherChats {
     }
 
     pub fn are_set_up(&self) -> bool {
-        !self.sources.is_empty()
+        !self.sources.is_empty() || !self.missing.is_empty()
     }
 
     pub fn any_works(&self) -> bool {
@@ -163,7 +198,9 @@ impl OtherChats {
     }
 
     pub fn sources(&self) -> impl Iterator<Item = &str> {
-        self.sources.iter().map(|source| source.id.as_str())
+        let listed = self.sources.iter().map(|source| &source.id);
+        let missing = self.missing.iter().map(|(id, _)| id);
+        listed.chain(missing).map(SourceId::as_str)
     }
 
     pub fn working(&self) -> impl Iterator<Item = &str> {

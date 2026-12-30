@@ -5160,7 +5160,7 @@ texts! {
         zh_hant: "在主機上打開其中一個工具，聊天就會出現在這裡。",
     }
     SourceNotRunning {
-        en: "{name} isn’t running. Open it on the host to get new messages.",
+        en: "{name} isn't running. Open it on the host to get new messages.",
         zh_hant: "{name} 沒在執行。在主機上打開 {name}，就會繼續收到新訊息。",
     }
     SourceNeedsPairing {
@@ -5172,15 +5172,15 @@ texts! {
         zh_hant: "{name} 的版本太舊。在主機上更新 {name}，就會繼續收到新訊息。",
     }
     SourceUnclear {
-        en: "Can’t tell whether {name} is working. This chat may be out of date.",
+        en: "Can't tell whether {name} is working. This chat may be out of date.",
         zh_hant: "無法確認 {name} 的狀態，這個聊天可能不是最新的。",
     }
     ReadOnlyInSource {
-        en: "What’s said in this chat can only be read in {name}.",
+        en: "What's said in this chat can only be read in {name}.",
         zh_hant: "這個聊天的內容只能在 {name} 裡看。",
     }
     SourceToSend {
-        en: "{name} isn’t running. Open it on the host to keep chatting.",
+        en: "{name} isn't running. Open it on the host to keep chatting.",
         zh_hant: "{name} 沒在執行。在主機上打開 {name}，就能繼續傳送。",
     }
     PairSourceToSend {
@@ -5192,15 +5192,15 @@ texts! {
         zh_hant: "在主機上更新 {name}，就能繼續傳送。",
     }
     SourceUnclearToSend {
-        en: "Can’t send right now because {name}’s status is unknown.",
+        en: "Can't send right now because {name}'s status is unknown.",
         zh_hant: "無法確認 {name} 的狀態，暫時不能傳送。",
     }
     NotOfferedToSend {
-        en: "This chat doesn’t take messages from here.",
+        en: "This chat doesn't take messages from here.",
         zh_hant: "這個聊天不能從這裡傳訊息。",
     }
     NotSentSource {
-        en: "Not sent. The tool this chat runs in isn’t available on the host.",
+        en: "Not sent. The tool this chat runs in isn't available on the host.",
         zh_hant: "沒有送出。主機上執行這個聊天的工具目前不能用。",
     }
     SourceToAnswer {
@@ -5225,7 +5225,7 @@ texts! {
     }
     StoppingWithBackground {
         en: "Stopping… Background work stops too.",
-        zh_hant: "正在停止⋯ 背景工作也會一起停下。",
+        zh_hant: "正在停止… 背景工作也會一起停下。",
     }
     OnlyInSource {
         en: "This can only be answered in {name}.",
@@ -5236,11 +5236,11 @@ texts! {
         zh_hant: "Agent 在等你。請在主機上打開 {name} 回答。",
     }
     AnswerHandedOver {
-        en: "{name} took your answer. The agent hasn’t reacted yet.",
+        en: "{name} took your answer. The agent hasn't reacted yet.",
         zh_hant: "{name} 已經收下你的回答，還沒看到 Agent 繼續。",
     }
     UnconfirmedInSource {
-        en: "Purrdr can’t tell whether your answer arrived. Check in {name}. It won’t be sent again.",
+        en: "Purrdr can't tell whether your answer arrived. Check in {name}. It won't be sent again.",
         zh_hant: "無法確認你的回答有沒有送到。請到 {name} 看，Purrdr 不會再送一次。",
     }
     TooLateInSource {
@@ -5252,23 +5252,23 @@ texts! {
         zh_hant: "{name} 裡還有其他選擇。",
     }
     ShortenedInSource {
-        en: "The host only sent part of this, so you can’t allow it here. See all of it in {name} before you decide.",
+        en: "The host only sent part of this, so you can't allow it here. See all of it in {name} before you decide.",
         zh_hant: "主機只傳來一部分內容，所以不能在這裡允許。請到 {name} 看完整內容，再決定要不要允許。",
     }
     ThisIsRemembered {
-        en: "This choice is remembered, so you won’t be asked again.",
+        en: "This choice is remembered, so you won't be asked again.",
         zh_hant: "這個選擇會被記住，之後不再問你。",
     }
     UnclearInSource {
-        en: "Purrdr can’t tell exactly what this request is for, so you can’t allow it here. Check in {name}.",
+        en: "Purrdr can't tell exactly what this request is for, so you can't allow it here. Check in {name}.",
         zh_hant: "無法確認這個要求的完整內容，所以不能在這裡允許。請到 {name} 看。",
     }
     HidLettersInSource {
-        en: "This has hidden characters, so you can’t see all of it here. Check in {name} before you answer.",
+        en: "This has hidden characters, so you can't see all of it here. Check in {name} before you answer.",
         zh_hant: "內容裡有看不見的字元，這裡看不到全部。請先到 {name} 看清楚再回答。",
     }
     DidNotStopInSource {
-        en: "It didn’t stop. Try again, or check in {name}.",
+        en: "It didn't stop. Try again, or check in {name}.",
         zh_hant: "沒有停下來。再試一次，或到 {name} 看看。",
     }
     NotSentNeedsAnswerInSource {

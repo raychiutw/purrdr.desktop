@@ -602,11 +602,12 @@ impl Hosts {
             News::Chats(mut chats) => {
                 keep_last_messages(&mut chats, host.chats.as_deref().unwrap_or_default());
                 host.chats = Some(chats);
+                host.others.forget_missing(now);
                 host.was_read(at);
                 return Some(Heard::Chats);
             }
             News::OtherChats(listed) => {
-                host.others = OtherChats::new(listed, &host.others);
+                host.others.list(listed, now);
                 return Some(Heard::OtherChats);
             }
             News::Workspaces(update) => {

@@ -153,6 +153,7 @@ impl From<Result<OtherStopOutcome, Cause>> for StopTold {
         match result {
             Ok(OtherStopOutcome::Stopped) => Self::Stopped { still_running: 0 },
             Ok(OtherStopOutcome::Requested) => Self::Requested,
+            Ok(_) => Self::Unknown,
             Err(cause) => cause.into(),
         }
     }

@@ -7,7 +7,7 @@
 | 詞 | 定義在 |
 |---|---|
 | 主機、連線方式、目前使用、優先序、自動備援、備援中、加為連線方式、中繼模式、聊天排序、未讀 | [purrdr.ios 的 GLOSSARY.md](https://github.com/raychiutw/purrdr.ios/blob/master/GLOSSARY.md) |
-| 主機服務、主機 ID、主機橋接、中繼服務、HTTPS 位址、配對碼、驗證碼、裝置權杖、已配對裝置 | [purrdr.host 的 GLOSSARY.md](https://github.com/raychiutw/purrdr.host/blob/master/GLOSSARY.md) |
+| 主機服務、主機 ID、主機橋接、中繼服務、HTTPS 位址、配對碼、驗證碼、裝置權杖、已配對裝置、ADE、Agent 來源 | [purrdr.host 的 GLOSSARY.md](https://github.com/raychiutw/purrdr.host/blob/master/GLOSSARY.md) |
 
 程式裡的名稱:
 
@@ -21,6 +21,8 @@
 | 未讀 | `State::is_unread`;手動標成未讀的也算,只存在這台電腦 |
 | 只看一台主機 | `State::shown_host`;沒有值就是所有主機 |
 | 主機 ID | `HostServiceId`;`HostId` 是這台電腦給主機的編號,不是主機 ID |
+| Agent 來源 | `SourceId`;herdr 以外的聊天是 `OtherChat`,能做的事是 `ChatAbilities` |
+| ADE | 主機頁列出的一種是 `ToolOnHost`,全部是 `ToolsUpkeep` |
 
 ## 桌面版自己的詞
 
@@ -106,10 +108,6 @@ _避免_:殺掉、中止
 **註記**:
 Claude Code 在主機上留給使用者的「You Should Know」說明。同意之後桌面版才能替使用者處理;內容只放在記憶體。程式是 `ChatNote`。
 _避免_:提示、公告
-
-**來源**:
-主機上執行 Agent 的工具,例如 herdr 與 Orca;每個聊天屬於一個來源。主機頁的那一區寫「ADE」。能做什麼看主機回報的能力,不看名稱。程式是 `SourceId`;herdr 以外的聊天是 `OtherChat`,能做的事是 `ChatAbilities`,主機頁的一種工具是 `ToolOnHost`。
-_避免_:平台、供應商
 
 **配對工具**:
 讓主機服務能使用 Orca 這類工具,只在主機上做一次。和裝置連上主機的配對無關;連結只貼在主機的終端機,不經過桌面版。

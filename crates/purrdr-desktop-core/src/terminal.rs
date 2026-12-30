@@ -45,7 +45,7 @@ pub enum TerminalFit {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Line {
+pub(crate) enum TerminalLine {
     Fine,
     Lost,
     SourceAway,
@@ -297,17 +297,18 @@ impl ChatTerminal {
         number: u64,
         seat: Seat,
         place: Option<TerminalPlace>,
-        line: Line,
+        line: TerminalLine,
     ) -> Option<Work> {
         match (line, self.status) {
-            (Line::SourceAway, Some(TerminalStatus::Ended(end))) if !end.may_come_back() => {}
-            (Line::SourceAway, _) => {
+            (TerminalLine::SourceAway, Some(TerminalStatus::Ended(end)))
+                if !end.may_come_back() => {}
+            (TerminalLine::SourceAway, _) => {
                 self.session = None;
                 self.is_opened_again = true;
                 self.status = Some(TerminalStatus::Reconnecting);
                 return None;
             }
-            (Line::Gone, status) => {
+            (TerminalLine::Gone, status) => {
                 self.session = None;
                 if !matches!(status, Some(TerminalStatus::Ended(_))) {
                     self.status = Some(TerminalStatus::Ended(TerminalEnd::Exited));
@@ -331,7 +332,7 @@ impl ChatTerminal {
         }
         let opened = self.session.as_ref().and_then(|session| session.opened);
         self.status = Some(match opened {
-            Some(_) if line == Line::Lost => TerminalStatus::Reconnecting,
+            Some(_) if line == TerminalLine::Lost => TerminalStatus::Reconnecting,
             Some(opened) => opened,
             None => TerminalStatus::Connecting,
         });
