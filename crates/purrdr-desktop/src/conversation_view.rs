@@ -26,7 +26,7 @@ use gpui_kit::{
 };
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
-    AgentLetter, AgentLetters, Away, ChatKey, ChatStatus, ChatView, Code, Conversation,
+    Action, AgentLetter, AgentLetters, Away, ChatKey, ChatStatus, ChatView, Code, Conversation,
     ConversationPhase, ConversationSearch, Desktop, FileKind, FileTrouble, Hit, HitPlace, Host,
     HostCommand, HostPath, HostPicture, HostStatus, HostTrouble, Language, NoOfflineCopy, Outgoing,
     PageAct, Place, Row, RowContent, RowId, SourceTrouble, State, StepResult, Steps, Stopping,
