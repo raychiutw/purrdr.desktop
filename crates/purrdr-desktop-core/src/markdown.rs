@@ -4,7 +4,7 @@ use markdown::mdast::Node;
 use markdown::{Constructs, ParseOptions, to_mdast};
 
 use crate::clean::opens_outside;
-use crate::formulas::{formula_in_mark, mark_formulas, may_have_formulas};
+use crate::formulas::{formula_in_mark, mark_formulas, may_have_formulas, without_formula_marks};
 use crate::message::HostPicture;
 use crate::path_mentions::{link_to, paths_in, whole_path};
 use crate::{Code, OutsidePicture, RowContent};
@@ -40,7 +40,8 @@ pub(crate) fn pieces(text: &str) -> Vec<RowContent> {
                 prose.stands_alone(RowContent::Diagram(block.value.clone()));
             }
             Node::Code(block) => {
-                prose.stands_alone(code(block.lang.as_deref(), &block.value));
+                let text = without_formula_marks(&block.value);
+                prose.stands_alone(code(block.lang.as_deref(), &text));
             }
             Node::Table(_) => {
                 let table = text[place(block)].to_owned();
