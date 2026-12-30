@@ -493,6 +493,81 @@ fn a_time_that_was_never_told_is_not_taken_for_the_same() {
 }
 
 #[test]
+fn what_i_write_after_reopening_offline_goes_out_when_nothing_was_said_since() {
+    let talk = |text: &str, at: &str| {
+        let chat = FakeOtherChat::new("nestor", "a1", "Ledger totals");
+        chat.can(&["read", "send"]).said(text, at)
+    };
+    for (now, goes) in [
+        (talk("Adding them up", EARLIER), true),
+        (talk("Starting over", LATER), false),
+    ] {
+        let mut running = beside_herdr(SOURCES[0]);
+        let host = running.computer.host.clone();
+        host.writes("nestor:a1", numbered(0..2));
+        host.shows_elsewhere([talk("Adding them up", EARLIER)]);
+        running.settle();
+        open(&mut running, "Ledger totals");
+        running.wait(5);
+        host.goes_offline();
+        running.finish_retries();
+        let mut running = running.reopen();
+        running.settle();
+        open(&mut running, "Ledger totals");
+        send(&mut running, "Check March too");
+        let queued = [("Check March too", OutgoingStatus::Queued)];
+        assert_eq!(outgoing(&running), queued);
+        host.shows_elsewhere([now]);
+        host.comes_back();
+        running.finish_retries();
+        assert_eq!(host.agent().prompts().is_empty(), !goes);
+        assert_eq!(may_have_changed(&running), !goes);
+    }
+}
+
+#[test]
+fn what_waited_says_when_the_host_became_too_old() {
+    let mut running = in_line(&["read", "send"]);
+    let host = running.computer.host.clone();
+    host.is_too_old_for_sources();
+    host.comes_back();
+    running.finish_retries();
+    let why = OutgoingStatus::NotSent(NotSent::HostTooOld);
+    assert_eq!(outgoing(&running), [("Check March too", why)]);
+    assert!(host.agent().prompts().is_empty());
+}
+
+#[test]
+fn a_source_that_never_comes_back_does_not_keep_a_message_waiting() {
+    let mut running = in_line(&["read", "send"]);
+    let host = running.computer.host.clone();
+    host.has_sources([]);
+    host.comes_back();
+    running.wait(35);
+    let queued = [("Check March too", OutgoingStatus::Queued)];
+    assert_eq!(outgoing(&running), queued);
+    running.wait(10 * 60);
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    running.settle();
+    let why = OutgoingStatus::NotSent(NotSent::WaitedTooLong);
+    assert_eq!(outgoing(&running), [("Check March too", why)]);
+}
+
+#[test]
+fn a_source_that_is_away_after_reopening_is_named_as_the_reason() {
+    let running = in_line(&["read", "send"]);
+    let host = running.computer.host.clone();
+    let mut running = running.reopen();
+    host.source_is("nestor", "not_running");
+    host.comes_back();
+    running.finish_retries();
+    open(&mut running, "Ledger totals");
+    let why = OutgoingStatus::NotSent(NotSent::SourceTrouble);
+    assert_eq!(outgoing(&running), [("Check March too", why)]);
+    assert!(host.agent().prompts().is_empty());
+}
+
+#[test]
 fn what_was_not_sent_by_itself_can_be_put_back_in_the_field() {
     let mut running = in_line(&["read", "send"]);
     let host = running.computer.host.clone();
