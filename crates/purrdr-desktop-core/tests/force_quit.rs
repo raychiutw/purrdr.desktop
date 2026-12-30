@@ -238,7 +238,7 @@ fn an_unknown_result_is_told_and_never_sent_again() {
     confirm(&mut running);
     assert_eq!(force_quit(&running), Some(ForceQuit::Unsure));
     confirm(&mut running);
-    assert_eq!(host.asked_to("pane.send_keys").len(), 1);
+    assert_eq!(running.computer.asked()["pane.send_keys"], 1);
     host.loses_the_agent_in("t1");
     running.settle();
     assert_eq!(force_quit(&running), OPEN);

@@ -353,6 +353,12 @@ impl Requests {
         self.notices.retain(|told| told.place != *place);
     }
 
+    pub fn is_from(&self, place: &ChatPlace, key: RequestKey) -> bool {
+        let mut waiting = self.pending.iter();
+        let pending = waiting.find(|pending| pending.key == key || pending.has_replaced(key));
+        pending.is_some_and(|pending| pending.place == *place)
+    }
+
     pub fn act(&mut self, key: RequestKey, act: RequestAct) -> Option<ToAnswer> {
         let mut looking = self.looking.values();
         let looked = looking.any(|looking| looking.key == key && looking.settled);

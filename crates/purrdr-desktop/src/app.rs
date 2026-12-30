@@ -502,6 +502,14 @@ pub fn open_to_write(action: Action, cx: &mut App) {
     });
 }
 
+pub fn open_from_list(chat: ChatKey, cx: &mut App) {
+    let main = cx.global::<Shell>().view.as_ref();
+    if let Some(main) = main.and_then(WeakEntity::upgrade) {
+        main.update(cx, |main, _| main.is_pressed_on_list());
+    }
+    open_to_write(Action::OpenChat(chat), cx);
+}
+
 fn show_choices(state: &State, cx: &mut App) {
     set_locale(match state.language {
         Language::English => "en",
@@ -957,7 +965,8 @@ fn show_window(viewer: &Viewer, cx: &mut App) {
 pub fn bring_all_to_front(cx: &mut App) {
     cx.activate(true);
     let windows = cx.window_stack().unwrap_or_else(|| cx.windows());
-    for window in windows.into_iter().rev() {
+    let in_front = cx.active_window();
+    for window in windows.into_iter().rev().chain(in_front) {
         window
             .update(cx, |_, window, _| window.activate_window())
             .ok();
@@ -1037,6 +1046,9 @@ fn open_window_of(chat: ChatKey, comes_forward: bool, cx: &mut App) {
         if let Some(shown) = cx.global_mut::<Shell>().chats.get_mut(&shown) {
             shown.window = Some(window.window_handle());
             shown.view = Some(view.downgrade());
+        }
+        if comes_forward {
+            window.activate_window();
         }
         cx.new(|cx| Root::new(view, window, cx))
     });

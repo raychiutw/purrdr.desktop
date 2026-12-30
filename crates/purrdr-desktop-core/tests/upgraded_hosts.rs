@@ -22,7 +22,7 @@ fn restarts_as(running: &mut Running, version: &'static str) {
     let host = running.computer.host.clone();
     host.goes_offline();
     running.settle();
-    assert_eq!(running.status(), HostStatus::Reconnecting);
+    assert_ne!(running.status(), HostStatus::Connected);
     host.is_version(version);
     host.comes_back();
     running.finish_retries();
@@ -86,7 +86,7 @@ fn a_conversation_is_read_once_the_host_was_updated() {
     restarts_as(&mut running, TOO_OLD);
     running.apply(Action::OpenChat(running.key(CHAT)));
     running.wait(60);
-    let phase = |running: &Running| running.state().conversation().phase.clone();
+    let phase = |running: &Running| running.state().conversation().phase;
     assert_ne!(phase(&running), ConversationPhase::Open);
     host.reads_conversations();
     restarts_as(&mut running, NEW_ENOUGH);

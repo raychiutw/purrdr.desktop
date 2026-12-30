@@ -135,11 +135,15 @@ fn a_conversation_that_could_not_be_read_keeps_the_old_and_tells_since_when() {
     assert_eq!(running.status(), HostStatus::Connected);
     assert!(running.state().chats_not_reloaded().is_empty());
 
-    studio.answers_again("conversation.open");
-    let listed = studio.times_listed();
+    let asked = running.computer.asked();
     running.apply(Action::InView(Viewer::Main, ViewAct::ReloadConversation));
+    running.settle();
+    let now = running.computer.asked();
+    assert_eq!(now["conversation.open"], asked["conversation.open"] + 1);
+    assert_eq!(now["agents.list"], asked["agents.list"]);
+    studio.answers_again("conversation.open");
+    running.settle();
     assert!(told_nothing(&running));
-    assert_eq!(studio.times_listed(), listed);
 }
 
 #[test]

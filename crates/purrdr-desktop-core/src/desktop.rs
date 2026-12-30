@@ -2832,8 +2832,11 @@ impl Desktop {
             return;
         }
         let viewers = self.state.viewers().into_iter();
-        let mut views = viewers.filter_map(|viewer| self.state.view(&viewer));
-        let view = views.find(|view| view.request.as_ref().is_some_and(|card| card.key == key));
+        let mut viewers = viewers.filter(|viewer| {
+            let place = self.chat_place(viewer);
+            place.is_some_and(|place| self.requests.is_from(&place, key))
+        });
+        let view = viewers.next().and_then(|viewer| self.state.view(&viewer));
         let chat = view.and_then(|view| view.selected.as_ref());
         let Some(Ok(access)) = chat.map(|chat| self.hosts.may_act(chat)) else {
             return;
@@ -3210,7 +3213,9 @@ impl Desktop {
         );
         self.show_beside();
         for chat in self.state.chats.iter().chain(&self.state.beside) {
-            if let Some(outbox) = self.outboxes.get_mut(&chat.key) {
+            if let Some(outbox) = self.outboxes.get_mut(&chat.key)
+                && self.hosts.is_connected(chat.key.host())
+            {
                 let host_says = self.hosts.chat(&chat.key).map(|chat| chat.status);
                 outbox.works(
                     chat.status == ChatStatus::Working

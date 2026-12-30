@@ -63,22 +63,24 @@ pub struct MainWindow {
 
 impl MainWindow {
     fn pressed(&mut self, press: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let state = self.desktop.read(cx).state();
-        let columns = Columns::for_width(window.viewport_size().width.as_f32());
-        let panes = state.panes(columns);
+        let was_on_list = std::mem::take(&mut self.pressed_on_list);
         if press.button != MouseButton::Left || press.click_count != 2 {
-            self.pressed_on_list = !panes.content;
             return;
         }
-        let was_on_list = std::mem::take(&mut self.pressed_on_list);
+        let state = self.desktop.read(cx).state();
+        let columns = Columns::for_width(window.viewport_size().width.as_f32());
         if let Content::Chat(chat) = state.content()
             && was_on_list
-            && panes.content
+            && state.panes(columns).content
         {
             let chat = chat.key.clone();
             cx.stop_propagation();
             app::open_chat_window(chat, cx);
         }
+    }
+
+    pub fn is_pressed_on_list(&mut self) {
+        self.pressed_on_list = true;
     }
 
     pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {

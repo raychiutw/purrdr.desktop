@@ -1,11 +1,13 @@
 mod support;
 
+use std::time::Duration;
+
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
     AnyWindowHandle, MouseDownEvent, MouseUpEvent, OwnedMenuItem, PlatformInput, TestAppContext,
     px, size,
 };
-use purrdr_desktop::{System, composer_input};
+use purrdr_desktop::{COMMANDS, System, composer_input};
 use purrdr_desktop_core::Viewer;
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage, approval};
 use support::{Notices, Screen, TrayArea, add_host, open_host_page};
@@ -126,6 +128,7 @@ fn a_double_click_in_a_narrow_window_opens_the_chat_too(cx: &mut TestAppContext)
     let mut screen = with_chats(System::Mac, cx);
     let main = screen.main;
     screen.resize(500.);
+    screen.click(main, "toggle-sidebar");
     let place = screen.step(main, |window, _| {
         window.find_by_label(REFUNDS).bounds().center()
     });
@@ -279,7 +282,10 @@ fn closing_is_asked_in_the_window_it_came_from(cx: &mut TestAppContext) {
     let (mut screen, window) = with_a_window(System::Linux, cx);
     let main = screen.main;
     screen.come_back(window);
-    screen.choose("Close Tab…");
+    let mut actions = COMMANDS.iter().filter_map(|command| command.action());
+    let close = actions.find(|action| action.name() == "purrdr::CloseTab");
+    let close = close.expect("關閉 Tab");
+    screen.cx.update(|cx| cx.dispatch_action(&*close));
     screen.settle();
     assert!(screen.has(window, "cancel"));
     assert!(!screen.has(main, "cancel"));
@@ -300,6 +306,7 @@ fn a_name_that_failed_after_its_window_closed_is_told_in_the_main_window(cx: &mu
     remove(&mut screen, window);
     assert!(screen.has(main, "tab-name"));
     screen.computer.host.goes_offline();
+    screen.computer.wait(Duration::from_secs(25));
     screen.settle();
     screen.click(main, "cancel-tab-name");
     assert!(!screen.has(main, "tab-name"));

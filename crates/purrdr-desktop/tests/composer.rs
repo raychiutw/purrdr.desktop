@@ -465,10 +465,10 @@ fn the_offer_to_force_quit_can_be_closed_with_the_keyboard(cx: &mut TestAppConte
         }
         panic!("鍵盤到不了 {id}");
     };
-    focus(&mut screen, "force-quit-agent");
     focus(&mut screen, "dismiss-force-quit");
-    screen.press("space");
-    screen.settle();
+    focus(&mut screen, "force-quit-agent");
+    screen.press("tab");
+    support::strike(&mut screen, "space");
     assert!(!screen.has(main, "force-quit"));
 }
 
@@ -513,7 +513,7 @@ fn an_unknown_result_says_so(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn an_agent_that_is_still_running_is_left_to_the_terminal(cx: &mut TestAppContext) {
     let told = "Couldn't Force Quit. Claude Code is still running. Use the terminal instead.";
-    let refused = |host: &FakeHost| host.refuses("pane.send_keys", "herdr_error");
+    let refused = |host: &FakeHost| host.refuses("pane.send_keys", "internal_error");
     told_after(cx, refused, true, told);
 }
 

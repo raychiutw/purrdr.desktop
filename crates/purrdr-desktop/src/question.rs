@@ -126,9 +126,9 @@ impl Question {
 }
 
 fn listed(list: &QuestionList, cx: &App) -> impl IntoElement + use<> {
-    let rows = list.rows.iter().map(|(name, aside)| {
+    let rows = list.rows.iter().enumerate().map(|(place, (name, aside))| {
         labelled(
-            "question-row",
+            ("question-row", place),
             Role::Label,
             format!("{name}, {aside}").into(),
         )

@@ -385,11 +385,11 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
     );
     assert_eq!(
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Main, true),
-        ["New Chat"]
+        ["New Chat", "Workspace “payments”"]
     );
     assert_eq!(
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Main, false),
-        ["New Chat", "Copy"]
+        ["New Chat", "Copy", "Workspace “payments”"]
     );
     assert_eq!(
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Chat, true),
@@ -399,6 +399,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Previous Chat",
             "Next Chat That Needs You",
             "Open in New Window",
+            "Workspace “payments”",
         ]
     );
     assert_eq!(
@@ -419,6 +420,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Rename Tab…",
             "New Worktree…",
             "Close Tab…",
+            "Workspace “payments”",
             "Rename Workspace…",
             "Close Workspace…",
             "Minimize",
@@ -446,6 +448,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Rename Tab…",
             "New Worktree…",
             "Close Tab…",
+            "Workspace “payments”",
             "Rename Workspace…",
             "Close Workspace…",
             "Minimize",
@@ -733,7 +736,7 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "New Worktree… = purrdr::NewWorktree",
             "Close Tab… = purrdr::CloseTab",
             "-",
-            "Workspace “payments” off",
+            "Workspace “payments” = zed::NoAction off",
             "Rename Workspace… = purrdr::RenameWorkspace",
             "Close Workspace… = purrdr::CloseWorkspace",
             "# Window",
@@ -831,8 +834,8 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     ];
     assert_eq!(works(&mut screen), names(&[&always, &with_a_chat]));
     let (pin, mute) = (
-        "down down down down down enter",
         "down down down down down down enter",
+        "down down down down down down down enter",
     );
     for keys in [pin, mute] {
         screen.click(main, "menu");
@@ -868,7 +871,7 @@ fn a_chat_can_be_muted_with_the_keyboard(cx: &mut TestAppContext) {
     }
     strike(&mut screen, "enter");
     screen.press("down down down down right");
-    screen.press("down down down down down down enter");
+    screen.press("down down down down down down down enter");
     assert!(screen.shows(main, "Refund retries, Idle, Muted, Studio Mac"));
 }
 

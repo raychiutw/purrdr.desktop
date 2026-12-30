@@ -9,7 +9,8 @@ use gpui_kit::{
     SharedString, Window, div,
 };
 use purrdr_desktop_core::{
-    Action, Blocked, ChatKey, ChatStatus, Desktop, StopTold, Stopping, Text, Token, Typed, Viewer,
+    Action, Blocked, ChatKey, ChatStatus, Desktop, ForceQuit, StopTold, Stopping, Text, Token,
+    Typed, Viewer,
 };
 
 use crate::force_quit_view::force_quit;
@@ -222,7 +223,8 @@ impl Composer {
             return None;
         }
         let key = chat.key.clone();
-        let is_asking = composer.stopping == Stopping::Asking;
+        let is_asking = composer.stopping == Stopping::Asking
+            || composer.force_quit == Some(ForceQuit::UnderWay);
         let square = div()
             .size(layout::STOP_SQUARE)
             .rounded(layout::TIGHT_GAP)

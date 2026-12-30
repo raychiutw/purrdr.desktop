@@ -143,7 +143,7 @@ fn terminals_say_their_title_and_every_agent_its_last_words() {
     let host = running.computer.host.clone();
     host.titles_the_terminal(TERMINAL, "vim notes.md");
     host.says_beside(CODEX, "the tests pass");
-    running.settle();
+    running.wait(31);
     assert_eq!(terminal(&running).0.as_deref(), Some("vim notes.md"));
     let said = "the tests pass".to_owned();
     let codex = agent(&running, CODEX);

@@ -250,7 +250,11 @@ impl Hosts {
         };
         let can_undo = matches!(
             host.notes(),
-            Some(HostNotes::Changed { can_undo: true } | HostNotes::NotUndone { can_undo: true })
+            Some(
+                HostNotes::Changed { can_undo: true }
+                    | HostNotes::NotUndone { can_undo: true }
+                    | HostNotes::MayBeUndone { can_undo: true }
+            )
         );
         if can_undo {
             host.undo = Undo::UnderWay;

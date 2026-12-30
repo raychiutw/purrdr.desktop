@@ -221,7 +221,7 @@ impl ChatList {
                 if event.click_count() == 2 {
                     app::open_chat_window(opened.clone(), cx);
                 } else {
-                    app::open_to_write(Action::OpenChat(opened.clone()), cx);
+                    app::open_from_list(opened.clone(), cx);
                 }
             });
         let menu = move |_: &mut Window, _: &mut App| {

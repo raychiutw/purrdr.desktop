@@ -585,7 +585,7 @@ fn a_busy_window_neither_loses_output_nor_the_terminal() {
     let mut running = in_terminal();
     for line in 0..2_000 {
         remote(&running).shows(format!("\x1b[1;1H{line:05}"));
-        running.computer.wait(Duration::from_millis(5));
+        running.computer.wait(Duration::from_millis(4));
     }
     assert_eq!(running.take_in_one(), 1);
     assert_eq!(running.take_in_one(), 0);

@@ -234,7 +234,7 @@ fn a_note_waits_for_the_latest_one_before_it_can_be_marked_again() {
     host.holds("you_should_know.read");
     act(&mut running, NoteAct::KnewIt);
     act_on(&mut running, number, NoteAct::KnewIt);
-    assert_eq!(host.asked_to("you_should_know.knew_it").len(), 1);
+    assert_eq!(running.computer.asked()["you_should_know.knew_it"], 1);
     assert!(!shown(&running).can_act);
     host.answers_again("you_should_know.read");
     running.settle();
@@ -263,11 +263,11 @@ fn an_unknown_result_is_told_and_never_sent_again() {
     act(&mut running, NoteAct::KnewIt);
     assert_eq!(shown(&running).trouble, Some(NoteTrouble::Unsure));
     running.wait(9);
-    assert_eq!(host.asked_to("you_should_know.knew_it").len(), 1);
+    assert_eq!(running.computer.asked()["you_should_know.knew_it"], 1);
     host.notes().says_nothing("t1");
     running.wait(2);
     assert_eq!(note(&running), None);
-    assert_eq!(host.asked_to("you_should_know.knew_it").len(), 1);
+    assert_eq!(running.computer.asked()["you_should_know.knew_it"], 1);
 }
 
 #[test]

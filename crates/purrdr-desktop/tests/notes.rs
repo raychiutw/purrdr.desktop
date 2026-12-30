@@ -128,7 +128,7 @@ fn what_went_wrong_is_told_on_the_note(cx: &mut TestAppContext) {
     host.notes().refuses(Some("request_interrupted"));
     screen.click_label(main, "I Knew That");
     screen.settle();
-    let unsure = "Not sure the note was updated. The real status shows after it reconnects.";
+    let unsure = "The host didn't reply, so Purrdr can't tell whether the note was updated. Purrdr won't send it again. The real status shows after it reconnects.";
     assert!(screen.shows(main, unsure));
     host.notes().says_nothing("t1");
     screen.computer.wait(Duration::from_secs(10));

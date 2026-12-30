@@ -677,19 +677,11 @@ impl FakeHost {
                             held.push(asked);
                             continue;
                         }
-                        self.upkeep().is_asked(&asked);
-                        let answers = self.refusal(&asked);
-                        let answers = answers.or_else(|| self.terminal().answer(&asked));
-                        let answers = answers.or_else(|| self.agent_requests().answer(&asked));
-                        let answers = answers.or_else(|| self.agent().answer(&asked));
-                        let answers = answers.or_else(|| self.notes().answer(&asked));
-                        let answers = answers.or_else(|| self.new_devices().answer(&asked));
-                        let answers = answers.or_else(|| self.keeps_up(&asked));
-                        let answers = answers.or_else(|| self.builds(&asked));
+                        let answers = self.answers_to(&asked, token, &mut readings);
                         if self.is_cut_off_after(&asked) {
                             return None;
                         }
-                        answers.unwrap_or_else(|| vec![self.answer(&asked, token, &mut readings)])
+                        answers
                     }
                     None => vec![],
                 },
@@ -714,7 +706,7 @@ impl FakeHost {
                     held = still;
                     let late: Vec<_> = late
                         .iter()
-                        .map(|asked| self.answer(asked, token, &mut readings))
+                        .flat_map(|asked| self.answers_to(asked, token, &mut readings))
                         .collect();
                     let conversations = &self.records().conversations;
                     let events = streams.iter().map(|stream| json!({
@@ -751,6 +743,19 @@ impl FakeHost {
         Some(vec![json!({
             "type": "error", "request_id": asked["request_id"], "code": code, "message": "?",
         })])
+    }
+
+    fn answers_to(&self, asked: &Value, token: &str, readings: &mut Vec<Reading>) -> Vec<Value> {
+        self.upkeep().is_asked(asked);
+        let answers = self.refusal(asked);
+        let answers = answers.or_else(|| self.terminal().answer(asked));
+        let answers = answers.or_else(|| self.agent_requests().answer(asked));
+        let answers = answers.or_else(|| self.agent().answer(asked));
+        let answers = answers.or_else(|| self.notes().answer(asked));
+        let answers = answers.or_else(|| self.new_devices().answer(asked));
+        let answers = answers.or_else(|| self.keeps_up(asked));
+        let answers = answers.or_else(|| self.builds(asked));
+        answers.unwrap_or_else(|| vec![self.answer(asked, token, readings)])
     }
 
     fn answer(&self, asked: &Value, token: &str, readings: &mut Vec<Reading>) -> Value {
