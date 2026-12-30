@@ -26,7 +26,7 @@ fn exported(running: &mut Running) -> String {
 }
 
 fn events(log: &str, wanted: &str) -> Vec<Value> {
-    let lines = log.lines().map(|line| serde_json::from_str(line));
+    let lines = log.lines().map(serde_json::from_str);
     let lines = lines.map(|line| line.expect("一行一則"));
     lines
         .filter(|line: &Value| line["event"] == wanted)

@@ -421,7 +421,10 @@ impl DraftReview {
 
     fn is_being_sent(&self) -> bool {
         let status = self.sent.as_ref().map(|sent| sent.status);
-        status == Some(OutgoingStatus::Sending)
+        matches!(
+            status,
+            Some(OutgoingStatus::Queued | OutgoingStatus::Sending)
+        )
     }
 
     pub fn message(&self, language: Language) -> Option<String> {
@@ -543,7 +546,7 @@ impl DraftReview {
             is_checking: self.is_checking,
             undecided: self.undecided(),
             told: self.sent.as_ref().and_then(|sent| match sent.status {
-                OutgoingStatus::Sending => Some(ReviewTold::Sending),
+                OutgoingStatus::Queued | OutgoingStatus::Sending => Some(ReviewTold::Sending),
                 OutgoingStatus::NotSent(why) => Some(ReviewTold::NotSent(why)),
                 OutgoingStatus::Unknown => Some(ReviewTold::Unsure),
                 OutgoingStatus::Delivered => None,

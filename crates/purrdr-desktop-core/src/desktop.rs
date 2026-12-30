@@ -1880,7 +1880,8 @@ impl Desktop {
                     self.traffics.act(act, today);
                     if is_reset {
                         self.keep_traffic();
-                        self.keeper.now(self.state.settings(&self.hosts));
+                        self.keeper
+                            .now(self.state.settings(&self.hosts, &self.files_windows));
                     }
                 }
             }
@@ -2652,7 +2653,8 @@ impl Desktop {
             Event::TrafficIsDue => {
                 self.traffics.is_due();
                 self.keep_traffic();
-                self.keeper.catch_up(self.state.settings(&self.hosts));
+                self.keeper
+                    .catch_up(self.state.settings(&self.hosts, &self.files_windows));
             }
             Event::WaitedForRelayOnHost(number) => {
                 if let Some(now) = self.now() {
@@ -2702,7 +2704,7 @@ impl Desktop {
                 self.plan_usages.heard(&host, agent, read);
                 self.tell_of_usage(&host, agent);
             }
-            Done::HostRelayRead(_, number, answer) => {
+            Done::HostRelayRead(number, answer) => {
                 let work = self.relays.host_answered(number, answer, &self.state.hosts);
                 self.runner.start(work);
             }
@@ -3395,7 +3397,7 @@ impl Desktop {
         if let Some((host, number)) = self.relays.host_to_ask() {
             let work = match self.hosts.reached(&host) {
                 Some(connection) => {
-                    let errand = Errand::ReadHostRelay(host.clone(), number);
+                    let errand = Errand::ReadHostRelay(number);
                     self.hosts.run(&host, connection, errand)
                 }
                 None => self.relays.host_is_away(number),
@@ -4638,7 +4640,9 @@ impl Desktop {
         self.state.files_windows = self.files_windows.shown(&self.hosts, language);
         self.state.editors = self.editors.shown(&self.hosts);
         for editor in &mut self.state.editors {
-            editor.folder = self.files_windows.from_home(&editor.host, &editor.folder);
+            editor.folder = self
+                .files_windows
+                .told_from_home(&editor.host, &editor.folder);
         }
     }
 
@@ -4702,18 +4706,18 @@ impl Desktop {
             self.requests.look_elsewhere(place, abilities)
         });
         let other = selected.filter(|chat| chat.source().is_some());
-        let other = other.and_then(|chat| self.hosts.other(chat));
+        let other = other.and_then(|chat| Some((chat.host(), self.hosts.other(chat)?)));
         let (request, look_elsewhere) = match other {
             None => (request, look_elsewhere),
-            Some(other) if other.abilities.answers => {
+            Some((_, other)) if other.abilities.answers => {
                 let look = look_elsewhere.map(|look| match look {
                     LookElsewhere::Terminal => LookElsewhere::Source,
                     look => look,
                 });
                 (request, look)
             }
-            Some(other) => {
-                let status = self.requests.status(selected_host, &other.chat);
+            Some((host, other)) => {
+                let status = self.requests.status(host, &other.chat);
                 let waits = status == relay::ChatStatus::NeedsYou && other.trouble.is_none();
                 (None, waits.then_some(LookElsewhere::Source))
             }

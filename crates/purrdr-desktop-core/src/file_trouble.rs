@@ -80,6 +80,7 @@ impl From<Blocked> for FilesTrouble {
             Blocked::ReadOnly => Self::ReadOnly,
             Blocked::HostTooOld => Self::HostTooOld,
             Blocked::ChatClosed | Blocked::Herdr | Blocked::Offline => Self::Offline,
+            Blocked::NotOffered | Blocked::Source(_) => Self::Failed,
         }
     }
 }

@@ -95,7 +95,7 @@ impl Records {
         let Some(Kept::File { content, version }) = self.kept.get(path) else {
             return Some(json!({"type": "file.read.result", "status": "missing"}));
         };
-        if asked["version"] != version.to_string() {
+        if asked["version"].as_str() != Some(version.to_string().as_str()) {
             return Some(json!({"type": "error", "code": "file_changed", "message": "?"}));
         }
         let from = usize::try_from(offset).ok()?.min(content.len());

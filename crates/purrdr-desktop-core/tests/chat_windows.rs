@@ -75,7 +75,7 @@ fn outgoing(running: &Running, viewer: &Viewer) -> usize {
 fn chat_of(viewer: &Viewer) -> ChatKey {
     match viewer {
         Viewer::Window(chat) => chat.clone(),
-        Viewer::Main => panic!("應該是聊天視窗"),
+        Viewer::Main | Viewer::Shell(_) => panic!("應該是聊天視窗"),
     }
 }
 
