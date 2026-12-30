@@ -445,8 +445,12 @@ impl Prepared {
             items: Vec::new(),
         };
         let mut said = Vec::new();
-        let is_said =
-            |part: &Part| matches!(part, Part::Text(_) | Part::Images { .. } | Part::Command(_));
+        let is_said = |part: &Part| {
+            matches!(
+                part,
+                Part::Text(_) | Part::Images { .. } | Part::Files(_) | Part::Command(_)
+            )
+        };
         let is_from_user = message.role == Role::User && message.parts.iter().any(is_said);
         let mut user = UserSaid::default();
         for part in message.parts {

@@ -7,7 +7,7 @@ use purrdr_desktop_core::{
     Action, Attaching, Blocked, ImageKind, NotAttached, NotSent, OutgoingStatus, ToAttach, Typed,
     UploadStatus, UploadTrouble, Viewer, told_size,
 };
-use purrdr_desktop_testing::{Certificate, Computer};
+use purrdr_desktop_testing::{Certificate, Computer, FakeMessage};
 use support::Running;
 use support::writing::{id, open, opened, outgoing, send, send_again, talking, two_chats, write};
 use tempfile::TempDir;
@@ -154,6 +154,25 @@ fn a_file_can_go_without_words() {
     attach(&mut running, [files.with("notes.txt", b"notes")]);
     send_it(&mut running);
     assert_eq!(prompts(&running), ["/tmp/purrdr-uploads/0.txt"]);
+}
+
+#[test]
+fn a_file_without_words_is_not_shown_twice_once_it_is_in_the_conversation() {
+    let (mut running, files) = (talking(), Files::new());
+    let host = running.computer.host.clone();
+    attach(&mut running, [files.with("notes.txt", b"notes")]);
+    send_it(&mut running);
+    assert_eq!(outgoing(&running).len(), 1);
+    let sent = [("file", "/tmp/purrdr-uploads/0.txt")];
+    host.writes("t1", [FakeMessage::user("u2", "").uploads(0, &sent)]);
+    running.settle();
+    assert!(outgoing(&running).is_empty());
+
+    send(&mut running, "Read it");
+    assert_eq!(outgoing(&running), [("Read it", Delivered)]);
+    host.writes("t1", [FakeMessage::user("u3", "Read it")]);
+    running.settle();
+    assert!(outgoing(&running).is_empty());
 }
 
 #[test]
