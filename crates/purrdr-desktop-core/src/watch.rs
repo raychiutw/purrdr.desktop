@@ -1,7 +1,8 @@
-use std::future::pending;
+use std::future::{pending, poll_fn};
 use std::mem::replace;
 use std::pin::pin;
 use std::sync::{Arc, Weak};
+use std::task::Poll;
 use std::time::Duration;
 
 use purrdr_relay_client::{
@@ -21,7 +22,9 @@ use crate::requests::Abilities;
 use crate::secrets::Asking;
 use crate::services::{Event, Reach, Reporter};
 use crate::ssh::destination_in;
-use crate::{ConnectionKind, ConnectionMethod, HostId, HostServiceId, HostTrouble, SshTrouble};
+use crate::{
+    ConnectionKind, ConnectionMethod, HostId, HostServiceId, HostTrouble, SshTrouble, Viewer,
+};
 
 const FIRST_RETRY: Duration = Duration::from_secs(5);
 const LONGEST_RETRY: Duration = Duration::from_secs(60);
@@ -42,7 +45,7 @@ pub(crate) enum News {
     Chats(Vec<Chat>),
     Workspaces(Result<Vec<Workspace>, Cause>),
     ListedAgain,
-    Conversation(ConversationId, Result<Change, Cause>),
+    Conversation(ToFollow, Result<Change, Cause>),
     Request(RequestChange),
 }
 
@@ -59,11 +62,13 @@ pub(crate) enum Standing {
     Refused(HostTrouble),
 }
 
+pub(crate) type ToFollow = (Viewer, ConversationId);
+
 pub(crate) enum ToRead {
     ListAgain,
-    Read(Option<ConversationId>),
-    ReadAgain,
-    Older,
+    Read(Vec<ToFollow>),
+    ReadAgain(Viewer),
+    Older(Viewer),
     WorkspacesAgain,
 }
 
@@ -74,7 +79,7 @@ pub(crate) struct ToWatch {
     pub generation: u64,
     pub after: Duration,
     pub asking: Asking,
-    pub reading: Option<ConversationId>,
+    pub reading: Vec<ToFollow>,
     pub asked: UnboundedReceiver<ToRead>,
 }
 
@@ -320,36 +325,34 @@ impl ConnectionMethod {
 
 struct Desk {
     asked: UnboundedReceiver<ToRead>,
-    wanted: Option<ConversationId>,
+    wanted: Vec<ToFollow>,
 }
 
 struct Reading {
-    id: ConversationId,
+    followed: ToFollow,
     conversation: Conversation,
 }
 
 impl Reading {
-    fn start(connection: &Connection, wanted: Option<&ConversationId>) -> Option<Self> {
-        wanted.map(|id| Self {
-            id: id.clone(),
-            conversation: connection.conversation(id),
-        })
+    fn start(connection: &Connection, followed: &ToFollow) -> Self {
+        Self {
+            followed: followed.clone(),
+            conversation: connection.conversation(&followed.1),
+        }
     }
 }
 
-async fn next(
-    reading: &mut Option<Reading>,
-) -> (ConversationId, Option<Result<ConversationChange, Cause>>) {
-    match reading {
-        Some(reading) => {
-            let change = reading.conversation.next().await;
-            (
-                reading.id.clone(),
-                change.map(|change| change.map_err(Cause::from)),
-            )
+async fn next(readings: &mut [Reading]) -> (ToFollow, Option<Result<ConversationChange, Cause>>) {
+    poll_fn(|cx| {
+        for reading in &mut *readings {
+            if let Poll::Ready(change) = pin!(reading.conversation.next()).poll(cx) {
+                let change = change.map(|change| change.map_err(Cause::from));
+                return Poll::Ready((reading.followed.clone(), change));
+            }
         }
-        None => pending().await,
-    }
+        Poll::Pending
+    })
+    .await
 }
 
 async fn next_workspaces(
@@ -367,7 +370,8 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
             desk.wanted = wanted;
         }
     }
-    let mut reading = Reading::start(connection, desk.wanted.as_ref());
+    let start = |followed: &ToFollow| Reading::start(connection, followed);
+    let mut readings: Vec<_> = desk.wanted.iter().map(start).collect();
     let service = connection.host_id().map(HostServiceId::new);
     let mut statuses = connection.status();
     let mut chats = connection.watch_chats();
@@ -441,23 +445,28 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                     lists_again = true;
                 }
                 ToRead::Read(wanted) => {
-                    if wanted != desk.wanted {
-                        reading = Reading::start(connection, wanted.as_ref());
-                        desk.wanted = wanted;
-                    }
+                    readings.retain(|reading| wanted.contains(&reading.followed));
+                    let is_new = |followed: &&ToFollow| !desk.wanted.contains(followed);
+                    readings.extend(wanted.iter().filter(is_new).map(start));
+                    desk.wanted = wanted;
                 }
                 ToRead::WorkspacesAgain => workspaces = Some(connection.watch_workspaces()),
-                ToRead::ReadAgain => reading = Reading::start(connection, desk.wanted.as_ref()),
-                ToRead::Older => {
-                    if let Some(reading) = &reading {
+                ToRead::ReadAgain(viewer) => {
+                    let is_it = |followed: &&ToFollow| followed.0 == viewer;
+                    readings.retain(|reading| reading.followed.0 != viewer);
+                    readings.extend(desk.wanted.iter().filter(is_it).map(start));
+                }
+                ToRead::Older(viewer) => {
+                    let mut readings = readings.iter();
+                    if let Some(reading) = readings.find(|it| it.followed.0 == viewer) {
                         reading.conversation.load_older();
                     }
                 }
             },
-            (id, change) = next(&mut reading) => match change {
+            (followed, change) = next(&mut readings) => match change {
                 Some(Err(Cause::Line(_))) => {}
-                Some(change) => teller.tell(News::Conversation(id, change.map(Change::from))),
-                None => reading = None,
+                Some(change) => teller.tell(News::Conversation(followed, change.map(Change::from))),
+                None => readings.retain(|reading| reading.followed != followed),
             },
         }
         let standing = match (lost, unlisted) {

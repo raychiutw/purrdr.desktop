@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering::SeqCst;
 use purrdr_desktop_core::{
     Action, AddingHost, Blocked, ChatKey, ChatStatus, Hindrance, HostStatus, HostTrouble, NotSent,
     OutgoingStatus, RequestAct, RequestNotice, RowContent, StopTold, Stopping, TerminalSize,
-    TerminalStatus, Typed, Verdict,
+    TerminalStatus, Typed, Verdict, ViewAct, Viewer,
 };
 use purrdr_desktop_testing::{
     FakeChat, FakeHost, FakeMessage, FakeReply, Herdr, Reply, approval, questions,
@@ -50,9 +50,9 @@ fn answer(running: &mut Running) {
 }
 
 fn see_terminal(running: &mut Running) {
-    running.apply(Action::ShowTerminal);
-    running.apply(Action::SeeTerminal(true));
-    running.apply(Action::FitTerminal(SIZE));
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowTerminal));
+    running.apply(Action::InView(Viewer::Main, ViewAct::SeeTerminal(true)));
+    running.apply(Action::InView(Viewer::Main, ViewAct::FitTerminal(SIZE)));
 }
 
 fn stop(running: &mut Running) {

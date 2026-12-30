@@ -7,7 +7,7 @@ use crate::chats::{ChatKey, ChatSort};
 use crate::connections::{ConnectionKind, ConnectionMethod, Connections};
 use crate::hosts::{Host, HostId, HostServiceId};
 use crate::unread::Unread;
-use crate::{HostIcon, HostNotifications, LanguageChoice, Place, WindowPlacement};
+use crate::{ChatWindow, HostIcon, HostNotifications, LanguageChoice, Place, WindowPlacement};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -108,6 +108,29 @@ pub(crate) struct Settings {
     pub shown_host: Option<HostId>,
     pub open_chat: Option<ChatKey>,
     pub place: Option<Place>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub chat_windows: Vec<SavedWindow>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct SavedWindow {
+    chat: ChatKey,
+    placement: Option<WindowPlacement>,
+}
+
+impl From<&ChatWindow> for SavedWindow {
+    fn from(window: &ChatWindow) -> Self {
+        Self {
+            chat: window.chat.clone(),
+            placement: window.placement.clone(),
+        }
+    }
+}
+
+impl From<SavedWindow> for ChatWindow {
+    fn from(saved: SavedWindow) -> Self {
+        Self::new(saved.chat, saved.placement)
+    }
 }
 
 impl Settings {
@@ -162,6 +185,7 @@ impl Settings {
             shown_host: values.take("shown_host"),
             open_chat: values.take("open_chat"),
             place: values.take("place"),
+            chat_windows: values.take_each("chat_windows"),
         };
         (settings, values.is_whole)
     }

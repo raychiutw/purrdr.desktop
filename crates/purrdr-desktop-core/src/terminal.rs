@@ -92,7 +92,6 @@ pub struct ChatTerminal {
     take_over: bool,
     screen: Option<SharedScreen>,
     session: Option<Session>,
-    sessions: u64,
 }
 
 impl fmt::Debug for ChatTerminal {
@@ -259,6 +258,7 @@ impl ChatTerminal {
 
     pub(crate) fn keep(
         &mut self,
+        number: u64,
         seat: Seat,
         place: Option<TerminalPlace>,
         lost: bool,
@@ -274,7 +274,7 @@ impl ChatTerminal {
             && self.in_sight
             && let (Some(place), Some(size)) = (place, self.size)
         {
-            work = Some(self.open(seat, place, size));
+            work = Some(self.open(number, seat, place, size));
         }
         let opened = self.session.as_ref().and_then(|session| session.opened);
         self.status = Some(match opened {
@@ -285,12 +285,11 @@ impl ChatTerminal {
         work
     }
 
-    fn open(&mut self, seat: Seat, place: TerminalPlace, size: TerminalSize) -> Work {
-        self.sessions += 1;
+    fn open(&mut self, number: u64, seat: Seat, place: TerminalPlace, size: TerminalSize) -> Work {
         let (commands, received) = unbounded_channel();
         let screen = self.screen.get_or_insert_with(|| SharedScreen::new(size));
         let attachment = Attachment {
-            number: self.sessions,
+            number,
             connection: place.connection,
             target: place.target,
             size,
@@ -299,7 +298,7 @@ impl ChatTerminal {
             screen: screen.clone(),
         };
         self.session = Some(Session {
-            number: self.sessions,
+            number,
             seat,
             commands,
             opened: None,
@@ -307,13 +306,15 @@ impl ChatTerminal {
         Work::Terminal(attachment)
     }
 
-    pub(crate) fn heard(&mut self, number: u64, news: TerminalNews) {
+    pub(crate) fn has_session(&self, number: u64) -> bool {
+        let session = self.session.as_ref();
+        session.is_some_and(|session| session.number == number)
+    }
+
+    pub(crate) fn heard(&mut self, news: TerminalNews) {
         let Some(session) = &mut self.session else {
             return;
         };
-        if session.number != number {
-            return;
-        }
         match news {
             TerminalNews::Opened { read_only: true } => {
                 session.opened = Some(TerminalStatus::ReadOnly);

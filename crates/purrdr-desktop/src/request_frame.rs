@@ -9,8 +9,8 @@ use gpui_kit::{
     SharedString, Window, canvas, div,
 };
 use purrdr_desktop_core::{
-    Action, Hindrance, Problem, RequestAct, RequestCard, RequestKey, Text, Token, Typed,
-    is_too_long,
+    Action, Hindrance, Problem, RequestAct, RequestCard, RequestKey, Text, Token, Typed, ViewAct,
+    Viewer, is_too_long,
 };
 
 use crate::controls::ButtonLook as _;
@@ -57,6 +57,7 @@ pub struct Field<'a> {
 
 pub struct Shown<'a> {
     pub card: &'a RequestCard,
+    pub viewer: &'a Viewer,
     pub words: &'a Words,
     pub host: &'a str,
     pub scrolls: &'a Scrolls,
@@ -187,7 +188,9 @@ pub fn framed(kind: &dyn Card, on: &Shown) -> Div {
         .when(too_old, |this| {
             this.child(Command::new("request-update-command", UPDATE, words))
         })
-        .when(offers_terminal, |this| this.child(open_terminal(words, cx)))
+        .when(offers_terminal, |this| {
+            this.child(open_terminal(on.viewer, words, cx))
+        })
         .children(more.map(|more| note(&more, cx)))
 }
 
@@ -249,15 +252,16 @@ pub fn title_row(title: &str, step: Option<String>, cx: &App) -> Div {
         .children(step.map(|step| note(&step, cx)))
 }
 
-pub fn open_terminal(words: &Words, cx: &App) -> Div {
-    h_flex().child(terminal_button(words).plain(cx))
+pub fn open_terminal(viewer: &Viewer, words: &Words, cx: &App) -> Div {
+    h_flex().child(terminal_button(viewer, words).plain(cx))
 }
 
-pub fn terminal_button(words: &Words) -> Button {
+pub fn terminal_button(viewer: &Viewer, words: &Words) -> Button {
+    let viewer = viewer.clone();
     Button::new("request-open-terminal")
         .icon(MoreIcons::SquareTerminal)
         .label(words.get(Text::OpenTerminal))
-        .on_click(|_, _, cx| app::apply_later(Action::ShowTerminal, cx))
+        .on_click(move |_, _, cx| app::act_later(&viewer, ViewAct::ShowTerminal, cx))
 }
 
 pub fn is_short(window: &Window) -> bool {

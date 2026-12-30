@@ -224,7 +224,7 @@ fn a_computer_that_only_watches_says_why_tabs_stay(cx: &mut TestAppContext) {
         is_disabled: true,
     };
     assert_eq!(
-        lines[3..],
+        lines[5..],
         [
             MenuLine::Separator,
             MenuLine::Heading("This Computer Can Only Watch".into()),

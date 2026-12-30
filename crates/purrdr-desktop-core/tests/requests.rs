@@ -3,7 +3,7 @@ mod support;
 use purrdr_desktop_core::{
     Action, ApprovalAsked, Asked, Blocked, ChatStatus, Hindrance, Language, LookElsewhere, Problem,
     QuestionsAsked, RequestAct, RequestCard, RequestKey, RequestNotice, StopTold, Stopping, Typed,
-    Verdict, Withheld,
+    Verdict, ViewAct, Viewer, Withheld,
 };
 use purrdr_desktop_testing::{
     Computer, FakeChat, FakeReply, FakeRequests, Herdr, REQUEST_FEATURES, approval, questions,
@@ -311,7 +311,7 @@ fn a_passing_notice_leaves_by_itself_and_the_others_wait_for_you() {
     running.settle();
     running.wait(60);
     assert_eq!(running.state().request_notices(), [RequestNotice::TooLate]);
-    running.apply(Action::DismissRequestNotices);
+    running.apply(Action::InView(Viewer::Main, ViewAct::DismissRequestNotices));
     assert!(running.state().request_notices().is_empty());
 }
 
@@ -965,13 +965,13 @@ fn a_chat_you_just_answered_does_not_ask_for_you_until_the_list_catches_up() {
 #[test]
 fn a_request_arrives_while_the_terminal_is_open_without_closing_it() {
     let mut running = waiting();
-    running.apply(Action::ShowTerminal);
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowTerminal));
     asks(&mut running, "a", "cargo test");
     running.wait(WAIT_TO_ANSWER);
     assert!(running.state().terminal().is_some());
     assert_eq!(status(&running, "Refund retries"), ChatStatus::NeedsYou);
     assert!(!card(&running).can_answer());
-    running.apply(Action::ShowConversation);
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowConversation));
     assert!(!card(&running).can_answer());
     running.wait(WAIT_TO_ANSWER);
     assert!(card(&running).can_answer());

@@ -2,7 +2,8 @@ mod support;
 
 use purrdr_desktop_core::{
     Action, AddingHost, AddingWay, ConnectionKind, HostStatus, HostTrouble, LeftOnHost,
-    PairingFailure, PresentedHostKey, SshTrouble, TerminalSize, TerminalStatus, Typed,
+    PairingFailure, PresentedHostKey, SshTrouble, TerminalSize, TerminalStatus, Typed, ViewAct,
+    Viewer,
 };
 use purrdr_desktop_testing::{Computer, Error, FakeChat, FakeMessage, HostKey};
 use support::Running;
@@ -111,10 +112,13 @@ fn chats_conversations_and_the_terminal_work_over_ssh() {
     assert_eq!(running.state().conversation().rows.len(), 1);
     send(&mut running, "Check the logs");
     assert_eq!(outgoing(&running)[0].0, "Check the logs");
-    running.apply(Action::ShowTerminal);
-    running.apply(Action::SeeTerminal(true));
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowTerminal));
+    running.apply(Action::InView(Viewer::Main, ViewAct::SeeTerminal(true)));
     let (columns, rows) = (80, 24);
-    running.apply(Action::FitTerminal(TerminalSize { columns, rows }));
+    running.apply(Action::InView(
+        Viewer::Main,
+        ViewAct::FitTerminal(TerminalSize { columns, rows }),
+    ));
     assert_eq!(running.state().terminal(), Some(TerminalStatus::Open));
 }
 

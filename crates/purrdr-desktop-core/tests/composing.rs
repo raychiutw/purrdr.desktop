@@ -1,7 +1,7 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, Blocked, NotSent, OutgoingStatus, StopTold, Stopping, TerminalStatus,
+    Action, Blocked, NotSent, OutgoingStatus, StopTold, Stopping, TerminalStatus, ViewAct, Viewer,
 };
 use purrdr_desktop_testing::{FakeChat, Herdr};
 use support::Running;
@@ -177,7 +177,7 @@ fn a_host_whose_herdr_stopped_blocks_sending() {
 fn a_closed_chat_stays_in_view_with_its_draft_until_another_is_opened() {
     let mut running = talking();
     write(&mut running, "Too late");
-    running.apply(Action::ShowTerminal);
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowTerminal));
     running
         .computer
         .host

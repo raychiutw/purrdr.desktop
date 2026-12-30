@@ -3,7 +3,7 @@ mod support;
 use purrdr_desktop_core::{
     Action, ChatStatus, Columns, Content, ConversationPhase, LayoutStage, NewChatAct, PaneCard,
     PanePosition, PaneRuns, PaneShare, RowContent, TabLayout, TerminalSize, TerminalStatus, Toward,
-    Typed,
+    Typed, ViewAct, Viewer,
 };
 use purrdr_desktop_testing::{FakeChat, FakeMessage, Herdr};
 use support::Running;
@@ -194,11 +194,14 @@ fn choosing_a_terminal_opens_it() {
     choose(&mut running, TERMINAL);
     let content = running.state().content();
     assert!(matches!(content, Content::Terminal(shown) if shown.host_name == "Studio Mac"));
-    running.apply(Action::SeeTerminal(true));
-    running.apply(Action::FitTerminal(TerminalSize {
-        columns: 80,
-        rows: 24,
-    }));
+    running.apply(Action::InView(Viewer::Main, ViewAct::SeeTerminal(true)));
+    running.apply(Action::InView(
+        Viewer::Main,
+        ViewAct::FitTerminal(TerminalSize {
+            columns: 80,
+            rows: 24,
+        }),
+    ));
     running.settle();
     assert_eq!(running.state().terminal(), Some(TerminalStatus::Open));
     let opened = running.computer.host.terminal().targets();
@@ -382,11 +385,14 @@ fn tabs_without_an_agent_can_be_opened_again() {
 }
 
 fn see_the_terminal(running: &mut Running) {
-    running.apply(Action::SeeTerminal(true));
-    running.apply(Action::FitTerminal(TerminalSize {
-        columns: 80,
-        rows: 24,
-    }));
+    running.apply(Action::InView(Viewer::Main, ViewAct::SeeTerminal(true)));
+    running.apply(Action::InView(
+        Viewer::Main,
+        ViewAct::FitTerminal(TerminalSize {
+            columns: 80,
+            rows: 24,
+        }),
+    ));
     running.settle();
 }
 

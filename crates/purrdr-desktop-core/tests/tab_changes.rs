@@ -4,7 +4,7 @@ use std::sync::atomic::Ordering::SeqCst;
 
 use purrdr_desktop_core::{
     Action, Blocked, ClosingTab, Content, Renamed, RenamingTab, TabAct, TabChange, TabTrouble,
-    Typed,
+    Typed, ViewAct, Viewer,
 };
 use purrdr_desktop_testing::{Computer, FakeChat, FakeHost, herdr_error};
 use support::Running;
@@ -185,7 +185,7 @@ fn a_tab_closes_only_after_it_is_confirmed() {
 fn closing_the_open_chat_leaves_it() {
     let mut running = with_chats();
     running.apply(Action::OpenChat(running.key("refunds")));
-    running.apply(Action::ShowTerminal);
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowTerminal));
     close(&mut running, "refunds");
     answer(&mut running, true);
     assert!(has_nothing_open(&running));

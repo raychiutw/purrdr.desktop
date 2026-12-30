@@ -9,6 +9,7 @@ use gpui_kit::{
     VisualTestContext, Window, px, size,
 };
 use purrdr_desktop::request_input;
+use purrdr_desktop_core::Viewer;
 use purrdr_desktop_testing::{
     FakeChat, FakeReply, FakeRequests, REQUEST_FEATURES, approval, questions, screen_approval,
 };
@@ -103,7 +104,10 @@ fn mouse(screen: &mut Screen, place: Point<Pixels>, goes_down: bool) {
 }
 
 fn input(screen: &mut Screen) -> Entity<InputState> {
-    screen.cx.update(|cx| request_input(cx)).expect("文字框")
+    screen
+        .cx
+        .update(|cx| request_input(&Viewer::Main, cx))
+        .expect("文字框")
 }
 
 fn with_ime<R>(screen: &mut Screen, action: impl FnOnce(&mut TestInput, &mut App) -> R) -> R {

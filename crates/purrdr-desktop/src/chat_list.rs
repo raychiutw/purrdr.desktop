@@ -15,14 +15,14 @@ use purrdr_desktop_core::{
 };
 
 use crate::arrangement::{only_one_host, sort_and_filter};
-use crate::commands::{why_tabs_stay, why_workspaces_stay};
+use crate::commands::{open_in_new_window, why_tabs_stay, why_workspaces_stay};
 use crate::controls::capsule;
 use crate::host_status::told;
 use crate::keys::{ChatDown, ChatUp, OpenChat};
 use crate::menu::{Choice, Menu, has_context_menu};
 use crate::new_version::new_version;
 use crate::parts::{Words, note, sidebar, try_again};
-use crate::system::habits;
+use crate::system::{habits, running};
 use crate::{app, host_icon, layout, platform_ime, theme};
 
 pub struct ChatList {
@@ -183,6 +183,7 @@ impl ChatList {
         } else {
             Text::Pin
         });
+        let beside = words.get(open_in_new_window(running(cx)));
         let mute = words.get(if is_muted { Text::Unmute } else { Text::Mute });
         let mark = words.get(Text::MarkUnread);
         let blocked = state.tabs_blocked(&chat.key);
@@ -215,13 +216,23 @@ impl ChatList {
                 Some(fill) => row.bg(fill),
                 None => row.hover(|row| row.bg(hover)),
             })
-            .on_click(move |_, _, cx| app::open_to_write(Action::OpenChat(opened.clone()), cx));
+            .on_click(move |event, _, cx| {
+                if event.click_count() == 2 {
+                    app::open_chat_window(opened.clone(), cx);
+                } else {
+                    app::open_to_write(Action::OpenChat(opened.clone()), cx);
+                }
+            });
         let menu = move |_: &mut Window, _: &mut App| {
             let (pinned, muted, unread) = (turned.clone(), turned.clone(), turned.clone());
             let (renamed, closed, laid_out) = (turned.clone(), turned.clone(), turned.clone());
-            let branched = turned.clone();
+            let (branched, opened) = (turned.clone(), turned.clone());
             let (named, shut) = (turned.clone(), turned.clone());
             let menu = Menu::new()
+                .choice(Choice::new(beside).on_choose(move |_, cx| {
+                    app::open_chat_window(opened.clone(), cx);
+                }))
+                .separator()
                 .choice(Choice::new(pin).on_choose(move |_, cx| {
                     app::apply_later(Action::TogglePin(pinned.clone()), cx);
                 }))

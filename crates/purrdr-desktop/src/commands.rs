@@ -5,7 +5,10 @@ use gpui_kit::{
     Action, App, KeyBinding, Menu, MenuItem, NoAction, OsAction, SharedString, SystemMenuType,
     actions,
 };
-use purrdr_desktop_core::{Action as CoreAction, Blocked, Content, Language, State, Step, Text};
+use purrdr_desktop_core::{
+    Action as CoreAction, Blocked, Chat, ChatKey, ChatWindow, Content, Language, State, Step, Text,
+    Viewer,
+};
 
 use crate::app;
 use crate::arrangement::{Arrangement, ArrangementChoice};
@@ -15,6 +18,7 @@ actions!(
     purrdr,
     [
         AddHost,
+        BringAllToFront,
         CheckForUpdates,
         CloseTab,
         CloseWindow,
@@ -31,6 +35,7 @@ actions!(
         OpenAbout,
         OpenHelp,
         OpenHosts,
+        OpenInNewWindow,
         OpenSettings,
         PreviousChat,
         Quit,
@@ -51,6 +56,50 @@ actions!(
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = purrdr, no_json)]
 pub struct Arrange(pub CoreAction);
+
+#[derive(Clone, Debug, PartialEq, Action)]
+#[action(namespace = purrdr, no_json)]
+pub struct ShowWindow(pub Viewer);
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpenWindow {
+    pub viewer: Viewer,
+    pub name: SharedString,
+    pub is_in_front: bool,
+}
+
+impl OpenWindow {
+    pub fn all(state: &State, in_front: Option<&Viewer>) -> Vec<Self> {
+        let main = (Viewer::Main, SharedString::from("Purrdr"));
+        let chats = state.windows().iter().map(|window| {
+            let name = window_name(state, window).into();
+            (Viewer::Window(window.chat.clone()), name)
+        });
+        let windows = [main].into_iter().chain(chats);
+        let windows = windows.map(|(viewer, name)| Self {
+            is_in_front: in_front == Some(&viewer),
+            viewer,
+            name,
+        });
+        windows.collect()
+    }
+}
+
+pub fn window_name(state: &State, window: &ChatWindow) -> String {
+    let shown = state.chat_in(&Viewer::Window(window.chat.clone()));
+    match shown {
+        Some(chat) => format!("{} · {}", chat.name, chat.host),
+        None if window.host_name.is_empty() => "Purrdr".to_owned(),
+        None => window.host_name.clone(),
+    }
+}
+
+pub fn open_in_new_window(system: System) -> Text {
+    match system {
+        System::Mac => Text::OpenInNewWindow,
+        System::Windows | System::Linux => Text::OpenInNewWindowOffMac,
+    }
+}
 
 const HELP: &str = "https://github.com/raychiutw/purrdr.desktop#readme";
 const PROBLEMS: &str = "https://github.com/raychiutw/purrdr.desktop/issues";
@@ -128,6 +177,7 @@ struct Place {
     group: u8,
     in_window: Option<(u8, u8)>,
     in_window_help: Option<(u8, u8)>,
+    only_on_mac: bool,
 }
 
 impl Place {
@@ -137,6 +187,14 @@ impl Place {
             group,
             in_window: None,
             in_window_help: None,
+            only_on_mac: false,
+        }
+    }
+
+    const fn only_on_mac(self) -> Self {
+        Self {
+            only_on_mac: true,
+            ..self
         }
     }
 
@@ -158,6 +216,7 @@ impl Place {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum InFront {
     Main,
+    Chat,
     Settings,
     Nothing,
 }
@@ -173,6 +232,7 @@ pub struct Chats {
     pub in_terminal: Option<bool>,
     pub tabs_blocked: Option<Blocked>,
     pub workspace_blocked: Option<Blocked>,
+    pub can_open_window: bool,
     pub can_show_layout: bool,
     pub can_branch: bool,
 }
@@ -203,7 +263,21 @@ impl View {
 
 impl Chats {
     pub fn of(state: &State) -> Self {
-        let selected = state.selected_chat();
+        Self::seen_by(&Viewer::Main, state)
+    }
+
+    pub fn seen_by(viewer: &Viewer, state: &State) -> Self {
+        let selected = state.chat_in(viewer);
+        let tab = tab_seen_by(viewer, state);
+        let is_closed = |chat: &Chat| state.tabs_blocked(&chat.key) == Some(Blocked::ChatClosed);
+        let chat = match (viewer, state.content()) {
+            (Viewer::Main, Content::Chat(chat)) => Some(chat),
+            (Viewer::Main, _) => None,
+            (Viewer::Window(_), _) => selected,
+        };
+        let in_terminal = state
+            .view(viewer)
+            .is_some_and(|view| view.terminal.is_some());
         Self {
             any: state.has_chats(),
             any_needs_you: state.next_needing_you().is_some(),
@@ -211,18 +285,16 @@ impl Chats {
             selected_is_pinned: selected.is_some_and(|chat| state.is_pinned(&chat.key)),
             selected_is_muted: selected.is_some_and(|chat| state.is_muted(&chat.key)),
             can_mark_unread: selected.is_some_and(|chat| state.can_mark_unread(&chat.key)),
-            in_terminal: matches!(state.content(), Content::Chat(_))
-                .then(|| state.terminal().is_some()),
-            tabs_blocked: state.tab_in_front().and_then(|tab| state.tabs_blocked(tab)),
-            workspace_blocked: state
-                .tab_in_front()
-                .and_then(|tab| state.workspace_blocked(tab)),
-            can_show_layout: match state.content() {
-                Content::Chat(chat) => state.tabs_blocked(&chat.key) != Some(Blocked::ChatClosed),
-                Content::Terminal(_) => state.terminal_tab().is_some(),
-                _ => false,
+            in_terminal: chat.map(|_| in_terminal),
+            tabs_blocked: tab.and_then(|tab| state.tabs_blocked(tab)),
+            workspace_blocked: tab.and_then(|tab| state.workspace_blocked(tab)),
+            can_open_window: *viewer == Viewer::Main
+                && selected.is_some_and(|chat| !is_closed(chat)),
+            can_show_layout: match (viewer, state.content()) {
+                (Viewer::Main, Content::Terminal(_)) => state.terminal_tab().is_some(),
+                _ => chat.is_some_and(|chat| !is_closed(chat)),
             },
-            can_branch: state.tab_in_front().is_some_and(|tab| {
+            can_branch: tab.is_some_and(|tab| {
                 state.tabs_blocked(tab).is_none() && state.workspace_not_in_git(tab).is_none()
             }),
         }
@@ -287,13 +359,20 @@ pub fn why_workspaces_stay(blocked: Blocked) -> Text {
     }
 }
 
-pub fn workspace_in_front(state: &State) -> Option<SharedString> {
-    let name = state.workspace_name(state.tab_in_front()?)?;
+pub fn tab_seen_by<'a>(viewer: &Viewer, state: &'a State) -> Option<&'a ChatKey> {
+    match viewer {
+        Viewer::Main => state.tab_in_front(),
+        Viewer::Window(_) => state.chat_in(viewer).map(|chat| &chat.key),
+    }
+}
+
+pub fn workspace_seen_by(viewer: &Viewer, state: &State) -> Option<SharedString> {
+    let name = state.workspace_name(tab_seen_by(viewer, state)?)?;
     Some(SharedString::from(name.to_owned()))
 }
 
-pub fn not_in_git(state: &State) -> Option<SharedString> {
-    let tab = state.tab_in_front()?;
+pub fn not_in_git(viewer: &Viewer, state: &State) -> Option<SharedString> {
+    let tab = tab_seen_by(viewer, state)?;
     let workspace = state.workspace_not_in_git(tab)?;
     let is_blocked = state.tabs_blocked(tab).is_some();
     (!is_blocked).then(|| SharedString::from(workspace.to_owned()))
@@ -308,6 +387,7 @@ pub struct Now {
     pub view: View,
     pub is_checking_version: bool,
     pub in_front: InFront,
+    pub windows: Vec<OpenWindow>,
     pub can_copy: bool,
 }
 
@@ -335,8 +415,12 @@ impl Now {
         self.in_front == InFront::Main
     }
 
+    fn sees_chats(&self) -> bool {
+        matches!(self.in_front, InFront::Main | InFront::Chat)
+    }
+
     fn can_change_workspace(&self) -> bool {
-        self.in_main() && self.workspace.is_some() && self.chats.workspace_blocked.is_none()
+        self.sees_chats() && self.workspace.is_some() && self.chats.workspace_blocked.is_none()
     }
 
     fn in_a_window(&self) -> bool {
@@ -355,6 +439,7 @@ enum Does {
     Arrange(fn(&Arrangement, Language) -> Vec<ArrangementChoice>),
     Services,
     Tell(fn(&Now) -> bool),
+    ListWindows,
 }
 
 const fn run<A: Action + Default>(run: fn(&mut App)) -> Does {
@@ -388,7 +473,7 @@ impl Command {
     pub fn action(&self) -> Option<Box<dyn Action>> {
         match self.does {
             Does::Run { action, .. } | Does::Edit(action, _) => Some(action()),
-            Does::Arrange(_) | Does::Services | Does::Tell(_) => None,
+            Does::Arrange(_) | Does::Services | Does::Tell(_) | Does::ListWindows => None,
         }
     }
 
@@ -403,7 +488,11 @@ impl Command {
     pub fn key_bindings(&self, system: System) -> Vec<KeyBinding> {
         match self.does {
             Does::Run { bind, .. } => self.keys.on(system).iter().map(|keys| bind(keys)).collect(),
-            Does::Edit(..) | Does::Arrange(_) | Does::Services | Does::Tell(_) => Vec::new(),
+            Does::Edit(..)
+            | Does::Arrange(_)
+            | Does::Services
+            | Does::Tell(_)
+            | Does::ListWindows => Vec::new(),
         }
     }
 
@@ -434,6 +523,42 @@ impl Command {
         Some(Opens::Menu(choices.collect()))
     }
 
+    fn menu_items(&self, language: Language, now: &Now) -> Vec<MenuItem> {
+        if !matches!(self.does, Does::ListWindows) {
+            return vec![self.menu_item(language, now)];
+        }
+        let windows = now.windows.iter().map(|window| MenuItem::Action {
+            name: window.name.clone(),
+            action: Box::new(ShowWindow(window.viewer.clone())),
+            os_action: None,
+            checked: window.is_in_front,
+            disabled: false,
+        });
+        windows.collect()
+    }
+
+    fn window_menu_items(&self, language: Language, now: &Now) -> Vec<WindowMenuItem> {
+        if !matches!(self.does, Does::ListWindows) {
+            let item = self.opens(language, now).map(|opens| WindowMenuItem {
+                name: self.written(language, now),
+                opens,
+                usable: (self.can_use)(now),
+                starts_group: false,
+            });
+            return item.into_iter().collect();
+        }
+        let windows = now.windows.iter().map(|window| WindowMenuItem {
+            name: window.name.clone(),
+            opens: Opens::Choice {
+                action: Box::new(ShowWindow(window.viewer.clone())),
+                is_chosen: window.is_in_front,
+            },
+            usable: true,
+            starts_group: false,
+        });
+        windows.collect()
+    }
+
     fn menu_item(&self, language: Language, now: &Now) -> MenuItem {
         let name = self.written(language, now);
         let (action, os_action) = match self.does {
@@ -451,7 +576,7 @@ impl Command {
                 let menu = Menu::new(name).items(choices);
                 return MenuItem::submenu(menu.disabled(!(self.can_use)(now)));
             }
-            Does::Tell(_) => (Box::new(NoAction) as Box<dyn Action>, None),
+            Does::Tell(_) | Does::ListWindows => (Box::new(NoAction) as Box<dyn Action>, None),
             Does::Services => return MenuItem::os_submenu(name, SystemMenuType::Services),
         };
         MenuItem::Action {
@@ -609,8 +734,8 @@ pub static COMMANDS: &[Command] = &[
         name: |now| now.view.full_screen(),
         keys: Keys::new(&["ctrl-cmd-f"], &["f11"]),
         place: Place::new(TopMenu::View, 2).in_window(3, 0),
-        can_use: Now::in_main,
-        does: run::<FullScreen>(|cx| app::main_in_front(cx, |window| window.toggle_fullscreen())),
+        can_use: Now::sees_chats,
+        does: run::<FullScreen>(|cx| app::on_front(cx, |_, window, _| window.toggle_fullscreen())),
     },
     Command {
         name: |_| Text::SearchChats,
@@ -641,18 +766,31 @@ pub static COMMANDS: &[Command] = &[
         does: run::<NextNeedingYou>(app::open_next_needing_you),
     },
     Command {
+        name: |now| open_in_new_window(now.system),
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 2),
+        can_use: |now| now.in_main() && now.chats.can_open_window,
+        does: run::<OpenInNewWindow>(|cx| {
+            app::on_front(cx, |viewer, _, cx| app::open_in_new_window(viewer, cx));
+        }),
+    },
+    Command {
         name: |now| now.chats.terminal(),
         keys: Keys::new(&["ctrl-cmd-t"], &["ctrl-shift-t"]),
         place: Place::new(TopMenu::Chat, 2),
-        can_use: |now| now.in_main() && now.chats.in_terminal.is_some(),
-        does: run::<ToggleTerminal>(|cx| app::in_main(cx, |_, cx| app::toggle_terminal(cx))),
+        can_use: |now| now.sees_chats() && now.chats.in_terminal.is_some(),
+        does: run::<ToggleTerminal>(|cx| {
+            app::on_front(cx, |viewer, _, cx| app::toggle_terminal(viewer, cx))
+        }),
     },
     Command {
         name: |_| Text::ShowLayout,
         keys: Keys::NONE,
         place: Place::new(TopMenu::Chat, 2),
-        can_use: |now| now.in_main() && now.chats.can_show_layout,
-        does: run::<ShowLayout>(|cx| app::in_main(cx, |_, cx| app::show_layout(cx))),
+        can_use: |now| now.sees_chats() && now.chats.can_show_layout,
+        does: run::<ShowLayout>(|cx| {
+            app::on_front(cx, |viewer, _, cx| app::show_layout(viewer, cx))
+        }),
     },
     Command {
         name: |_| Text::TerminalTabs,
@@ -665,22 +803,26 @@ pub static COMMANDS: &[Command] = &[
         name: |now| now.chats.pin(),
         keys: Keys::NONE,
         place: Place::new(TopMenu::Chat, 3),
-        can_use: |now| now.in_main() && now.chats.selected,
-        does: run::<TogglePin>(|cx| app::in_main(cx, |_, cx| app::toggle_pin(cx))),
+        can_use: |now| now.sees_chats() && now.chats.selected,
+        does: run::<TogglePin>(|cx| app::on_front(cx, |viewer, _, cx| app::toggle_pin(viewer, cx))),
     },
     Command {
         name: |now| now.chats.mute(),
         keys: Keys::NONE,
         place: Place::new(TopMenu::Chat, 3),
-        can_use: |now| now.in_main() && now.chats.selected,
-        does: run::<ToggleMute>(|cx| app::in_main(cx, |_, cx| app::toggle_mute(cx))),
+        can_use: |now| now.sees_chats() && now.chats.selected,
+        does: run::<ToggleMute>(|cx| {
+            app::on_front(cx, |viewer, _, cx| app::toggle_mute(viewer, cx))
+        }),
     },
     Command {
         name: |_| Text::MarkUnread,
         keys: Keys::NONE,
         place: Place::new(TopMenu::Chat, 3),
-        can_use: |now| now.in_main() && now.chats.can_mark_unread,
-        does: run::<MarkUnread>(|cx| app::in_main(cx, |_, cx| app::mark_unread(cx))),
+        can_use: |now| now.sees_chats() && now.chats.can_mark_unread,
+        does: run::<MarkUnread>(|cx| {
+            app::on_front(cx, |viewer, _, cx| app::mark_unread(viewer, cx))
+        }),
     },
     Command {
         name: |now| now.chats.tabs_told(),
@@ -693,8 +835,8 @@ pub static COMMANDS: &[Command] = &[
         name: |_| Text::RenameTabEllipsis,
         keys: Keys::NONE,
         place: Place::new(TopMenu::Chat, 4),
-        can_use: |now| now.in_main() && now.chats.can_change_tab(),
-        does: run::<RenameTab>(|cx| app::in_main(cx, |_, cx| app::rename_tab(cx))),
+        can_use: |now| now.sees_chats() && now.chats.can_change_tab(),
+        does: run::<RenameTab>(|cx| app::on_front(cx, |viewer, _, cx| app::rename_tab(viewer, cx))),
     },
     Command {
         name: |_| Text::NotInGit,
@@ -707,15 +849,17 @@ pub static COMMANDS: &[Command] = &[
         name: |_| Text::NewWorktreeEllipsis,
         keys: Keys::NONE,
         place: Place::new(TopMenu::Chat, 4),
-        can_use: |now| now.in_main() && now.chats.can_branch,
-        does: run::<NewWorktree>(|cx| app::in_main(cx, |_, cx| app::new_worktree(cx))),
+        can_use: |now| now.sees_chats() && now.chats.can_branch,
+        does: run::<NewWorktree>(|cx| {
+            app::on_front(cx, |viewer, _, cx| app::new_worktree(viewer, cx))
+        }),
     },
     Command {
         name: |_| Text::CloseTabEllipsis,
         keys: Keys::NONE,
         place: Place::new(TopMenu::Chat, 4),
-        can_use: |now| now.in_main() && now.chats.can_change_tab(),
-        does: run::<CloseTab>(|cx| app::in_main(cx, |_, cx| app::close_tab(cx))),
+        can_use: |now| now.sees_chats() && now.chats.can_change_tab(),
+        does: run::<CloseTab>(|cx| app::on_front(cx, |viewer, _, cx| app::close_tab(viewer, cx))),
     },
     Command {
         name: |_| Text::WorkspaceNamed,
@@ -736,28 +880,46 @@ pub static COMMANDS: &[Command] = &[
         keys: Keys::NONE,
         place: Place::new(TopMenu::Chat, 5),
         can_use: Now::can_change_workspace,
-        does: run::<RenameWorkspace>(|cx| app::in_main(cx, |_, cx| app::rename_workspace(cx))),
+        does: run::<RenameWorkspace>(|cx| {
+            app::on_front(cx, |viewer, _, cx| app::rename_workspace(viewer, cx))
+        }),
     },
     Command {
         name: |_| Text::CloseWorkspaceEllipsis,
         keys: Keys::NONE,
         place: Place::new(TopMenu::Chat, 5),
         can_use: Now::can_change_workspace,
-        does: run::<CloseWorkspace>(|cx| app::in_main(cx, |_, cx| app::close_workspace(cx))),
+        does: run::<CloseWorkspace>(|cx| {
+            app::on_front(cx, |viewer, _, cx| app::close_workspace(viewer, cx))
+        }),
     },
     Command {
         name: |_| Text::Minimize,
         keys: Keys::new(&["cmd-m"], &[]),
         place: Place::new(TopMenu::Window, 0),
-        can_use: Now::in_main,
-        does: run::<Minimize>(|cx| app::main_in_front(cx, |window| window.minimize_window())),
+        can_use: Now::sees_chats,
+        does: run::<Minimize>(|cx| app::on_front(cx, |_, window, _| window.minimize_window())),
     },
     Command {
         name: |_| Text::Zoom,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::Window, 0),
-        can_use: Now::in_main,
-        does: run::<Zoom>(|cx| app::main_in_front(cx, |window| window.zoom_window())),
+        place: Place::new(TopMenu::Window, 0).only_on_mac(),
+        can_use: Now::sees_chats,
+        does: run::<Zoom>(|cx| app::on_front(cx, |_, window, _| window.zoom_window())),
+    },
+    Command {
+        name: |_| Text::WindowMenu,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Window, 1),
+        can_use: |_| true,
+        does: Does::ListWindows,
+    },
+    Command {
+        name: |_| Text::BringAllToFront,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Window, 2).only_on_mac(),
+        can_use: |_| true,
+        does: run::<BringAllToFront>(|cx| cx.defer(app::bring_all_to_front)),
     },
     Command {
         name: |_| Text::PurrdrHelp,
@@ -799,7 +961,7 @@ pub fn menu_bar(language: Language, now: &Now) -> Vec<Menu> {
             if last.is_some_and(|last| last != command.place.group) {
                 items.push(MenuItem::separator());
             }
-            items.push(command.menu_item(language, now));
+            items.extend(command.menu_items(language, now));
         }
         Menu::new(menu.name(language)).items(items)
     });
@@ -807,6 +969,7 @@ pub fn menu_bar(language: Language, now: &Now) -> Vec<Menu> {
 }
 
 const CHAT_IN_WINDOW: (u8, u8) = (1, 1);
+const WINDOWS_IN_WINDOW: (u8, u8) = (3, 1);
 const HELP_IN_WINDOW: (u8, u8) = (4, 0);
 
 pub enum Opens {
@@ -831,9 +994,13 @@ pub fn window_menu(language: Language, now: &Now) -> Rc<[WindowMenuItem]> {
     let chat = placed(language, now, |place| {
         (place.menu == TopMenu::Chat).then_some((place.group, 0))
     });
+    let windows = placed(language, now, |place| {
+        (place.menu == TopMenu::Window && !place.only_on_mac).then_some((place.group, 0))
+    });
     let help = placed(language, now, |place| place.in_window_help);
     let menus = [
         (CHAT_IN_WINDOW, TopMenu::Chat, chat),
+        (WINDOWS_IN_WINDOW, TopMenu::Window, windows),
         (HELP_IN_WINDOW, TopMenu::Help, help),
     ];
     items.extend(menus.map(|(place, menu, inside)| {
@@ -853,14 +1020,11 @@ type Placed = ((u8, u8), WindowMenuItem);
 fn placed(language: Language, now: &Now, find: fn(&Place) -> Option<(u8, u8)>) -> Vec<Placed> {
     let items = COMMANDS.iter().filter(|command| command.is_shown(now));
     let items = items.filter_map(|command| {
-        let item = WindowMenuItem {
-            name: command.written(language, now),
-            opens: command.opens(language, now)?,
-            usable: (command.can_use)(now),
-            starts_group: false,
-        };
-        Some((find(&command.place)?, item))
+        let place = find(&command.place)?;
+        let items = command.window_menu_items(language, now);
+        Some(items.into_iter().map(move |item| (place, item)))
     });
+    let items = items.flatten();
     items.collect()
 }
 

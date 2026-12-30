@@ -250,7 +250,7 @@ fn verdicts(asked: &ApprovalAsked, on: &Shown) -> Div {
         .gap(layout::GAP)
         .pt(layout::TIGHT_GAP * 2.)
         .when(!asked.is_all_shown(), |this| {
-            this.child(terminal_button(words).main(cx))
+            this.child(terminal_button(on.viewer, words).main(cx))
         })
         .when(asked.can_allow_once, |this| {
             this.child(

@@ -303,6 +303,34 @@ texts! {
         en: "Zoom",
         zh_hant: "縮放",
     }
+    BringAllToFront {
+        en: "Bring All to Front",
+        zh_hant: "全部移到最前面",
+    }
+    OpenInNewWindow {
+        en: "Open in New Window",
+        zh_hant: "在新視窗中打開",
+    }
+    OpenInNewWindowOffMac {
+        en: "Open in New Window",
+        zh_hant: "在新視窗中開啟",
+    }
+    ChatTabWasClosed {
+        en: "This Chat’s Tab Was Closed",
+        zh_hant: "這個聊天的 Tab 已經關閉",
+    }
+    ChatHistoryStays {
+        en: "Chat history stays on {name}.",
+        zh_hant: "聊天紀錄仍留在 {name} 上。",
+    }
+    HostWasRemoved {
+        en: "{name} Was Removed from This Computer",
+        zh_hant: "{name} 已經從這台電腦移除",
+    }
+    AddHostToOpenChats {
+        en: "Add the host again to open its chats.",
+        zh_hant: "重新加入這台主機，就能再打開聊天。",
+    }
     Host {
         en: "Host",
         zh_hant: "主機",

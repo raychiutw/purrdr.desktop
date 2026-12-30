@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 
 const TWO_COLUMNS_WIDTH: f32 = 720.;
 const DEFAULT_SIZE: (f32, f32) = (1080., 720.);
+const CHAT_SIZE: (f32, f32) = (560., 640.);
+const BESIDE: f32 = 28.;
 const REACHABLE_WIDTH: f32 = 100.;
 const REACHABLE_HEIGHT: f32 = 40.;
 
@@ -61,6 +63,23 @@ pub struct WindowPlacement {
 
 impl WindowPlacement {
     pub const MINIMUM_SIZE: (f32, f32) = (480., 420.);
+
+    pub fn opening_chat(saved: Option<&Self>, others: u8, displays: &[Display]) -> Self {
+        let beside = displays.first().map(|display| {
+            let (usable, moved) = (display.usable, BESIDE * f32::from(others));
+            Self {
+                display: display.id.clone(),
+                area: Area::new(
+                    usable.x + (usable.width - CHAT_SIZE.0) / 2. + moved,
+                    usable.y + (usable.height - CHAT_SIZE.1).max(0.) / 2. + moved,
+                    CHAT_SIZE.0,
+                    CHAT_SIZE.1,
+                ),
+                maximized: false,
+            }
+        });
+        Self::opening(saved.or(beside.as_ref()), displays)
+    }
 
     pub fn opening(saved: Option<&Self>, displays: &[Display]) -> Self {
         let same_display =

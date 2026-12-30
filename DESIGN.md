@@ -337,7 +337,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 「編輯」選單:復原、重做、剪下、拷貝、貼上、全選,作用在有鍵盤焦點的輸入框、對話或終端機;終端機只有拷貝與貼上。不能用的停用。
 - 「輔助說明」選單:使用說明(README)、回報問題(GitHub 的 issues);Windows、Linux 多一項「檢查更新」,macOS 的在 Purrdr 選單。只有 macOS 有「編輯」選單。
 - macOS 的「顯示方式」選單:側邊欄、顯示主機、排序方式、全螢幕。Windows、Linux 的「排序方式」「顯示主機」在選單鈕裡。還沒有主機時停用。
-- 「聊天」選單:搜尋、下一個、上一個、[下一個需要你的](docs/design/prototype/updates-and-chats/NextNeedsYou.png)、顯示終端機或對話、[顯示版面](#多-pane-的版面圖)、只有終端機的 Tab、釘選或取消釘選、靜音或取消靜音、標成未讀,接著一區是[重新命名 Tab、關閉 Tab](#重新命名與關閉-tab)與[新增 Worktree](#新增-worktree),最下面是[重新命名與關閉 Workspace](#重新命名與關閉-workspace)。Windows、Linux 在選單鈕的「聊天」裡,內容相同;「搜尋聊天」在選單鈕的第一層也有。
+- 「聊天」選單:搜尋、下一個、上一個、[下一個需要你的](docs/design/prototype/updates-and-chats/NextNeedsYou.png)、[在新視窗中打開](#聊天自己的視窗)、顯示終端機或對話、[顯示版面](#多-pane-的版面圖)、只有終端機的 Tab、釘選或取消釘選、靜音或取消靜音、標成未讀,接著一區是[重新命名 Tab、關閉 Tab](#重新命名與關閉-tab)與[新增 Worktree](#新增-worktree),最下面是[重新命名與關閉 Workspace](#重新命名與關閉-workspace)。Windows、Linux 在選單鈕的「聊天」裡,內容相同;「搜尋聊天」在選單鈕的第一層也有。
 - 「下一個需要你的聊天」照列表的順序(釘選的在前)往下找,到最後回到第一個;篩選主機與搜尋不影響。打開後焦點在輸入框。沒有需要你的聊天時停用。
 - 在終端機時,其餘的 Ctrl、Alt 組合鍵、Tab 與功能鍵(包括 F11)都送到主機;上表的快速鍵仍由 Purrdr 處理。
 
@@ -359,6 +359,19 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 關閉前寫出 Tab 與 Pane 數,並列出正在工作的 Agent。確認後先向主機再讀一次,多了 Tab、Pane 或工作中的 Agent、或改了名稱時更新內容再問,還沒關閉任何東西。
 - 同一個 repo 的 worktree 還開著時不能關閉,寫出原因;主機沒有回報是哪幾個。沒有收到主機的回覆時說明不確定,Purrdr 不再送一次。
 - 關閉正在看的 Workspace 後,內容區寫已關閉哪一個,請使用者從左側選聊天。
+
+## 聊天自己的視窗
+
+原型:[兩邊一致](docs/design/prototype/updates-and-chats/ChatWindow.png)、[右鍵選單](docs/design/prototype/updates-and-chats/ChatWindowOpen.png)、[「視窗」選單](docs/design/prototype/updates-and-chats/ChatWindowMenu.png)、[各種狀態](docs/design/prototype/updates-and-chats/ChatWindowStates.png)、[Windows、Linux](docs/design/prototype/updates-and-chats/GapsWin.png)
+
+- 從右鍵選單最上面或「聊天」選單的「在新視窗中打開」打開,也可以在列表按兩下;Windows、Linux 寫「在新視窗中開啟」。一個聊天只有一個視窗,已經開著就移到最前面。
+- 標題是「聊天名稱 · 主機」,副標題是 Workspace 與 Agent,右側切換終端機。內容和規則都與主視窗相同,草稿、要送的訊息與送出狀態共用;捲動位置、展開的步驟與終端機各自獨立。
+- 視窗在最前面時,選單作用在它的聊天。新增 Worktree 與顯示版面會回到主視窗做;改名與關閉的詢問出現在提出的那個視窗。
+- 正在看的聊天不算未讀,也不通知,不分主視窗或聊天視窗。點通知時,聊天有自己的視窗就移到那個視窗,主視窗不變。
+- 「視窗」選單列出 Purrdr 與每個聊天視窗,最前面的打勾;macOS 另有「全部移到最前面」。Windows、Linux 在選單鈕的「視窗」。
+- 關閉聊天視窗不詢問,Agent 照常工作。關閉主視窗時聊天視窗留著;Linux 沒有系統匣時,最後一個視窗關閉才結束。
+- 重開 Purrdr 時,上次開著的聊天視窗回到原來的位置與大小,主視窗在最前面。
+- Tab 關閉或主機移除後,視窗說明原因並附「關閉視窗」;主機移除時另有「新增主機…」。
 
 ## 新增 Worktree
 
@@ -497,11 +510,6 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 ### 主視窗與聊天列表(還沒有票)
 
 - 聊天列表第二行在主機後面加來源標籤,所有出現聊天列表的畫面都一樣;只有一種來源時不顯示標籤,只寫主機。
-
-### 聊天視窗(#175)
-
-- 聊天可以從右鍵選單、「聊天」選單的「在新視窗中打開」或按兩下打開自己的視窗;已經有視窗時移到最前面。標題是「聊天名稱 · 主機」,列在「視窗」選單,目前的打勾。
-- 同一個聊天在兩個視窗的草稿與送出狀態一致。關閉聊天視窗不影響 Agent,也不再問;Tab 關閉或主機移除後在視窗裡說明。
 
 ### 重新載入(#183)
 

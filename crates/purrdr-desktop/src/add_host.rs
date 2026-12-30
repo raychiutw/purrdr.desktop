@@ -422,7 +422,7 @@ fn workspace_closed(name: &str, words: &Words, cx: &App) -> Div {
         .child(note(words.get(Text::ChooseOnTheLeft), cx))
 }
 
-fn waiting_for(host: &Host, words: &Words, cx: &App) -> Div {
+pub fn waiting_for(host: &Host, words: &Words, cx: &App) -> Div {
     let told = told(host);
     let text = match host.status {
         HostStatus::Connecting | HostStatus::Connected => Text::LoadingChats,

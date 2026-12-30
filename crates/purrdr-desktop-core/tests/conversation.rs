@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use purrdr_desktop_core::{
     Action, ConversationPhase, HostStatus, HostTrouble, Language, Place, RowContent, Token,
-    opens_outside, told_moment,
+    ViewAct, Viewer, opens_outside, told_moment,
 };
 use purrdr_desktop_testing::{FakeChat, FakeMessage};
 use support::Running;
@@ -111,16 +111,20 @@ fn earlier_messages_are_added_at_the_start() {
     let mut running = talking(numbered(0..450));
     assert_eq!(shown(&running).len(), 200);
     assert_eq!(shown(&running)[0], "agent: Line 250");
-    running.desktop.apply(Action::LoadOlderMessages);
+    running
+        .desktop
+        .apply(Action::InView(Viewer::Main, ViewAct::LoadOlderMessages));
     assert!(running.state().conversation().loading_older);
-    running.desktop.apply(Action::LoadOlderMessages);
+    running
+        .desktop
+        .apply(Action::InView(Viewer::Main, ViewAct::LoadOlderMessages));
     running.settle();
     assert!(!running.state().conversation().loading_older);
     assert_eq!(shown(&running).len(), 400);
     assert_eq!(shown(&running)[0], "agent: Line 50");
-    running.apply(Action::LoadOlderMessages);
+    running.apply(Action::InView(Viewer::Main, ViewAct::LoadOlderMessages));
     assert_eq!(shown(&running).len(), 450);
-    running.apply(Action::LoadOlderMessages);
+    running.apply(Action::InView(Viewer::Main, ViewAct::LoadOlderMessages));
     assert!(!running.state().conversation().loading_older);
     assert_eq!(shown(&running).len(), 450);
 }
@@ -128,7 +132,7 @@ fn earlier_messages_are_added_at_the_start() {
 #[test]
 fn after_a_dropped_connection_nothing_is_missing_or_doubled() {
     let mut running = talking(numbered(0..250));
-    running.apply(Action::LoadOlderMessages);
+    running.apply(Action::InView(Viewer::Main, ViewAct::LoadOlderMessages));
     let host = running.computer.host.clone();
     host.goes_offline();
     running.finish_retries();
@@ -146,7 +150,7 @@ fn after_a_dropped_connection_nothing_is_missing_or_doubled() {
 #[test]
 fn starting_again_from_the_newest_page_keeps_what_was_already_loaded() {
     let mut running = talking(numbered(0..450));
-    running.apply(Action::LoadOlderMessages);
+    running.apply(Action::InView(Viewer::Main, ViewAct::LoadOlderMessages));
     assert_eq!(shown(&running).len(), 400);
     running.computer.host.rewrites("t1", numbered(0..460));
     running.settle();
@@ -154,7 +158,7 @@ fn starting_again_from_the_newest_page_keeps_what_was_already_loaded() {
         .map(|number| format!("agent: Line {number}"))
         .collect();
     assert_eq!(shown(&running), expected);
-    running.apply(Action::LoadOlderMessages);
+    running.apply(Action::InView(Viewer::Main, ViewAct::LoadOlderMessages));
     assert_eq!(shown(&running)[0], "agent: Line 0");
     assert_eq!(shown(&running).len(), 460);
 }
@@ -261,7 +265,10 @@ fn tool_steps_in_a_row_are_one_folded_group_with_their_results() {
     );
     assert!(steps.all[1].result().is_none());
 
-    running.apply(Action::ToggleSteps(row.id.clone()));
+    running.apply(Action::InView(
+        Viewer::Main,
+        ViewAct::ToggleSteps(row.id.clone()),
+    ));
     let unfolded = |running: &Running| {
         let rows = &running.state().conversation().rows;
         matches!(&rows[0].content, RowContent::Steps(steps) if steps.unfolded)
@@ -273,7 +280,10 @@ fn tool_steps_in_a_row_are_one_folded_group_with_their_results() {
     );
     running.settle();
     assert!(unfolded(&running));
-    running.apply(Action::ToggleSteps(row.id.clone()));
+    running.apply(Action::InView(
+        Viewer::Main,
+        ViewAct::ToggleSteps(row.id.clone()),
+    ));
     assert!(!unfolded(&running));
 }
 
@@ -287,7 +297,7 @@ fn a_group_cut_by_a_page_is_whole_once_the_earlier_page_is_there() {
     let mut running = talking(messages);
     assert_eq!(shown(&running)[0], "steps: Result, Bash");
     let cut = running.state().conversation().rows[0].id.clone();
-    running.apply(Action::LoadOlderMessages);
+    running.apply(Action::InView(Viewer::Main, ViewAct::LoadOlderMessages));
     assert_eq!(shown(&running)[10], "steps: Read, Bash");
     assert_eq!(running.state().conversation().position(&cut), Some(10));
 }
@@ -559,9 +569,9 @@ fn leave_at(running: &mut Running, row: usize) -> Place {
         row: running.state().conversation().rows[row].id.clone(),
         offset: 12.5,
     };
-    running.apply(Action::LeaveAt(
-        running.key("Refund retries"),
-        Some(place.clone()),
+    running.apply(Action::InView(
+        Viewer::Main,
+        ViewAct::LeaveAt(running.key("Refund retries"), Some(place.clone())),
     ));
     place
 }
@@ -576,14 +586,17 @@ fn reopening_goes_back_to_where_it_was_left() {
     assert_eq!(phase(&running), ConversationPhase::Open);
     assert_eq!(running.state().conversation().place, Some(place));
 
-    running.apply(Action::LeaveAt(running.key("Refund retries"), None));
+    running.apply(Action::InView(
+        Viewer::Main,
+        ViewAct::LeaveAt(running.key("Refund retries"), None),
+    ));
     assert_eq!(running.reopen().state().conversation().place, None);
 }
 
 #[test]
 fn a_place_in_earlier_messages_is_looked_for_before_showing_anything() {
     let mut running = talking(numbered(0..900));
-    running.apply(Action::LoadOlderMessages);
+    running.apply(Action::InView(Viewer::Main, ViewAct::LoadOlderMessages));
     let place = leave_at(&mut running, 0);
     let running = running.reopen();
     let conversation = running.state().conversation();
@@ -612,7 +625,10 @@ fn a_place_belongs_to_the_chat_it_was_left_in() {
     let first = running.key("Refund retries");
     running.apply(Action::OpenChat(running.key("Release notes")));
     assert_eq!(running.state().conversation().place, None);
-    running.apply(Action::LeaveAt(first.clone(), Some(place)));
+    running.apply(Action::InView(
+        Viewer::Main,
+        ViewAct::LeaveAt(first.clone(), Some(place)),
+    ));
     assert_eq!(running.state().conversation().place, None);
     running.apply(Action::OpenChat(first));
     assert_eq!(running.state().conversation().place, None);

@@ -1,6 +1,6 @@
 mod support;
 
-use purrdr_desktop_core::{Action, NotSent, OutgoingStatus, RowContent};
+use purrdr_desktop_core::{Action, NotSent, OutgoingStatus, RowContent, ViewAct, Viewer};
 use purrdr_desktop_testing::{FakeChat, FakeMessage};
 use support::Running;
 use support::writing::{open, outgoing, send, send_again, talking, two_chats};
@@ -136,7 +136,7 @@ fn earlier_messages_are_not_taken_for_new_ones() {
     open(&mut running, "Refund retries");
     send(&mut running, "New");
     let before = running.state().conversation().rows.len();
-    running.apply(Action::LoadOlderMessages);
+    running.apply(Action::InView(Viewer::Main, ViewAct::LoadOlderMessages));
     assert!(running.state().conversation().rows.len() > before);
     assert_eq!(outgoing(&running), [("New", Delivered)]);
 }

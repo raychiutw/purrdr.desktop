@@ -4,6 +4,7 @@ mod allowance;
 mod away;
 mod backup;
 mod cause;
+mod chat_view;
 mod chats;
 mod clean;
 mod connection_reach;
@@ -64,6 +65,7 @@ pub use purrdr_relay_client::{
 
 pub use away::Away;
 pub use backup::{MethodTrouble, Pause};
+pub use chat_view::{ChatView, ChatWindow, ViewAct, Viewer, WindowEnd};
 pub use chats::{Chat, ChatKey, ChatSort, ChatStatus, Step, told_moment, told_time};
 pub use clean::{cut_to, one_line, opens_outside};
 pub use connection_test::{ConnectionTest, Finding, LinkPart, NextStep, PartStatus};

@@ -89,6 +89,12 @@ fn view_of(window: &Window) -> Option<Retained<NSView>> {
     unsafe { Retained::retain(handle.ns_view.as_ptr().cast()) }
 }
 
+pub fn leave_out_of_window_menu(window: &Window) {
+    if let Some(window) = view_of(window).and_then(|view| view.window()) {
+        window.setExcludedFromWindowsMenu(true);
+    }
+}
+
 fn on_the_run_loop(run: impl FnOnce(MainThreadMarker) + 'static) {
     let run = Cell::new(Some(run));
     let block = RcBlock::new(move || {

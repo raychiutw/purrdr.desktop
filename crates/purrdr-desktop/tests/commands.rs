@@ -5,10 +5,10 @@ use std::collections::HashSet;
 use gpui_kit::{App, KeyBinding, OperatingSystem, OwnedMenuItem, TestAppContext};
 use gpui_kit::{Role, test::TestQueryExt as _};
 use purrdr_desktop::{
-    Arrangement, COMMANDS, Chats, InFront, Now, Opens, System, View, WindowMenuItem, key_bindings,
-    menu_bar as menu_bar_items, window_menu as window_menu_items,
+    Arrangement, COMMANDS, Chats, InFront, Now, OpenWindow, Opens, System, View, WindowMenuItem,
+    key_bindings, menu_bar as menu_bar_items, window_menu as window_menu_items,
 };
-use purrdr_desktop_core::{Blocked, Language, Text};
+use purrdr_desktop_core::{Blocked, Language, Text, Viewer};
 use purrdr_desktop_testing::FakeChat;
 use support::{Screen, add_host, strike};
 
@@ -25,6 +25,7 @@ const NO_CHATS: Chats = Chats {
     in_terminal: None,
     tabs_blocked: None,
     workspace_blocked: None,
+    can_open_window: false,
     can_show_layout: false,
     can_branch: false,
 };
@@ -39,6 +40,7 @@ const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
     in_terminal: Some(true),
     tabs_blocked: None,
     workspace_blocked: None,
+    can_open_window: true,
     can_show_layout: true,
     can_branch: true,
 };
@@ -58,6 +60,11 @@ fn now(system: System, chats: Chats) -> Now {
         view: USUAL,
         is_checking_version: false,
         in_front: InFront::Main,
+        windows: vec![OpenWindow {
+            viewer: Viewer::Main,
+            name: "Purrdr".into(),
+            is_in_front: true,
+        }],
         can_copy: true,
     }
 }
@@ -310,6 +317,7 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
                         | Text::NotInGit
                         | Text::WorkspaceNamed
                         | Text::CannotChangeWorkspace
+                        | Text::WindowMenu
                 ),
                 "{name:?}"
             );
@@ -351,6 +359,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
         "Next Chat",
         "Previous Chat",
         "Next Chat That Needs You",
+        "Open in New Window",
         "Show Terminal",
         "Show Layout",
         "Pin Chat",
@@ -375,6 +384,16 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
         ["New Chat", "Copy"]
     );
     assert_eq!(
+        off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Chat, true),
+        [
+            "New Chat",
+            "Next Chat",
+            "Previous Chat",
+            "Next Chat That Needs You",
+            "Open in New Window",
+        ]
+    );
+    assert_eq!(
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Settings, true),
         [
             "New Chat",
@@ -383,6 +402,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Next Chat",
             "Previous Chat",
             "Next Chat That Needs You",
+            "Open in New Window",
             "Show Conversation",
             "Show Layout",
             "Unpin Chat",
@@ -408,6 +428,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Next Chat",
             "Previous Chat",
             "Next Chat That Needs You",
+            "Open in New Window",
             "Show Conversation",
             "Show Layout",
             "Unpin Chat",
@@ -470,6 +491,7 @@ fn the_window_menu_knows_what_can_be_done() {
             "  Previous Chat = purrdr::PreviousChat off",
             "  Next Chat That Needs You = purrdr::NextNeedingYou off",
             "  -",
+            "  Open in New Window = purrdr::OpenInNewWindow off",
             "  Show Terminal = purrdr::ToggleTerminal off",
             "  Show Layout = purrdr::ShowLayout off",
             "  -",
@@ -487,6 +509,10 @@ fn the_window_menu_knows_what_can_be_done() {
             "Show Host > off",
             "-",
             "Enter Full Screen = purrdr::FullScreen",
+            "Window >",
+            "  Minimize = purrdr::Minimize",
+            "  -",
+            "  ✓ Purrdr = purrdr::ShowWindow",
             "-",
             "Help >",
             "  Purrdr Help = purrdr::OpenHelp",
@@ -499,7 +525,7 @@ fn the_window_menu_knows_what_can_be_done() {
         ]
     );
     assert_eq!(
-        shown(PINNED_AND_MUTED_IN_TERMINAL)[4..25],
+        shown(PINNED_AND_MUTED_IN_TERMINAL)[4..26],
         [
             "Chat >",
             "  Search Chats = purrdr::SearchChats",
@@ -508,6 +534,7 @@ fn the_window_menu_knows_what_can_be_done() {
             "  Previous Chat = purrdr::PreviousChat",
             "  Next Chat That Needs You = purrdr::NextNeedingYou",
             "  -",
+            "  Open in New Window = purrdr::OpenInNewWindow",
             "  Show Conversation = purrdr::ToggleTerminal",
             "  Show Layout = purrdr::ShowLayout",
             "  -",
@@ -531,7 +558,7 @@ fn the_window_menu_knows_what_can_be_done() {
         ..PINNED_AND_MUTED_IN_TERMINAL
     };
     assert_eq!(
-        shown(only_watching)[17..27],
+        shown(only_watching)[18..28],
         [
             "  -",
             "  This Computer Can Only Watch off",
@@ -682,6 +709,7 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "Previous Chat = purrdr::PreviousChat",
             "Next Chat That Needs You = purrdr::NextNeedingYou off",
             "-",
+            "Open in New Window = purrdr::OpenInNewWindow",
             "Show Terminal = purrdr::ToggleTerminal",
             "Show Layout = purrdr::ShowLayout",
             "-",
@@ -699,6 +727,10 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "# Window",
             "Minimize = purrdr::Minimize",
             "Zoom = purrdr::Zoom",
+            "-",
+            "Purrdr = purrdr::ShowWindow",
+            "-",
+            "Bring All to Front = purrdr::BringAllToFront",
             "# Help",
             "Purrdr Help = purrdr::OpenHelp",
             "Report a Problem = purrdr::ReportProblem",
@@ -724,6 +756,7 @@ fn the_window_menu_offers_what_can_be_done_now(cx: &mut TestAppContext) {
         ("Sort By", false),
         ("Show Host", false),
         ("Enter Full Screen", true),
+        ("Window", true),
         ("Help", true),
         ("Settings", true),
         ("About Purrdr", true),

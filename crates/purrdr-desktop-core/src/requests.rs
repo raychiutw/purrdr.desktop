@@ -9,7 +9,7 @@ use crate::request_card::{
     Asked, Draft, Hindrance, LookElsewhere, Note, Problem, RequestAct, RequestCard, RequestKey,
     RequestNotice,
 };
-use crate::{Blocked, HostId};
+use crate::{Blocked, HostId, Viewer};
 
 const LOOK_FIRST: Duration = Duration::from_millis(700);
 const PASSING: Duration = Duration::from_secs(10);
@@ -129,7 +129,7 @@ pub(crate) struct Requests {
     blocked: HashMap<ChatPlace, Waiting>,
     needs_you: HashSet<ChatPlace>,
     behind: HashMap<HostId, Option<u64>>,
-    looking: Option<Looking>,
+    looking: HashMap<Viewer, Looking>,
     timers: Vec<(Duration, RequestNews)>,
 }
 
@@ -346,8 +346,8 @@ impl Requests {
     }
 
     pub fn act(&mut self, key: RequestKey, act: RequestAct) -> Option<ToAnswer> {
-        let looking = self.looking.as_ref();
-        let looked = looking.is_some_and(|looking| looking.key == key && looking.settled);
+        let mut looking = self.looking.values();
+        let looked = looking.any(|looking| looking.key == key && looking.settled);
         let mut waiting = self.pending.iter_mut();
         let pending = waiting.find(|pending| pending.key == key || pending.has_replaced(key))?;
         if pending.key != key {
@@ -403,9 +403,8 @@ impl Requests {
     pub fn heard(&mut self, news: RequestNews) {
         match news {
             RequestNews::Looked(number) => {
-                if let Some(looking) = &mut self.looking
-                    && looking.number == number
-                {
+                let mut looking = self.looking.values_mut();
+                if let Some(looking) = looking.find(|looking| looking.number == number) {
                     looking.settled = true;
                 }
             }
@@ -587,31 +586,40 @@ impl Requests {
         pending.filter(move |pending| pending.place == *place && pending.is_waiting())
     }
 
-    pub fn look(&mut self, place: Option<&ChatPlace>, in_front: bool) {
+    pub fn stop_looking(&mut self, viewer: &Viewer) {
+        self.looking.remove(viewer);
+    }
+
+    pub fn look(&mut self, viewer: &Viewer, place: Option<&ChatPlace>, in_front: bool) {
         let key = place.and_then(|place| self.on(place).next().map(|pending| pending.key));
         let Some(key) = key else {
-            self.looking = None;
-            return;
+            return self.stop_looking(viewer);
         };
-        let looking = self.looking.as_ref();
+        let looking = self.looking.get(viewer);
         if looking.is_some_and(|looking| looking.key == key && looking.in_front == in_front) {
             return;
         }
         self.last += 1;
-        self.looking = Some(Looking {
+        let looking = Looking {
             number: self.last,
             key,
             in_front,
             settled: false,
-        });
+        };
+        self.looking.insert(viewer.clone(), looking);
         self.timers
             .push((LOOK_FIRST, RequestNews::Looked(self.last)));
     }
 
-    pub fn card(&self, place: &ChatPlace, blocked: Option<Blocked>) -> Option<RequestCard> {
+    pub fn card(
+        &self,
+        viewer: &Viewer,
+        place: &ChatPlace,
+        blocked: Option<Blocked>,
+    ) -> Option<RequestCard> {
         let mut waiting = self.on(place);
         let first = waiting.next()?;
-        let looking = self.looking.as_ref();
+        let looking = self.looking.get(viewer);
         Some(RequestCard {
             key: first.key,
             asked: first.asked.clone(),

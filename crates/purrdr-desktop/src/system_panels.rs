@@ -67,4 +67,6 @@ pub fn panels(cx: &App) -> Rc<dyn SystemPanels> {
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]
-pub use mac::only_button;
+pub use mac::{leave_out_of_window_menu, only_button};
+#[cfg(not(target_os = "macos"))]
+pub const fn leave_out_of_window_menu(_: &Window) {}

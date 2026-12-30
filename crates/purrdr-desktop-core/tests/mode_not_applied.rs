@@ -1,6 +1,6 @@
 mod support;
 
-use purrdr_desktop_core::{Action, NewChatAct, PermissionMode};
+use purrdr_desktop_core::{Action, NewChatAct, PermissionMode, ViewAct, Viewer};
 use purrdr_desktop_testing::{FakeChat, claude_offers};
 use support::Running;
 
@@ -104,10 +104,10 @@ fn it_is_not_told_again_after_going_to_another_chat() {
 #[test]
 fn it_is_not_told_again_after_going_to_the_terminal() {
     let mut running = started(&[NORMAL]);
-    running.apply(Action::ShowTerminal);
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowTerminal));
     running.settle();
     assert_eq!(running.state().mode_not_applied(), None);
-    running.apply(Action::ShowConversation);
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowConversation));
     running.finish_retries();
     assert_eq!(running.state().mode_not_applied(), None);
 }

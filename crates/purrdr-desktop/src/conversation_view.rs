@@ -17,9 +17,9 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, Away, ChatKey, Code, Conversation, ConversationPhase, Desktop, HostStatus, Outgoing,
-    Place, Row, RowContent, RowId, State, StepResult, Steps, Text, Token, ToolStep, UserSaid,
-    images, opens_outside, told_moment,
+    Away, ChatKey, Code, Conversation, ConversationPhase, Desktop, HostStatus, Outgoing, Place,
+    Row, RowContent, RowId, State, StepResult, Steps, Text, Token, ToolStep, UserSaid, ViewAct,
+    Viewer, images, opens_outside, told_moment,
 };
 
 use crate::composer::Composer;
@@ -40,6 +40,7 @@ const TAB: &str = "    ";
 
 pub struct ConversationView {
     desktop: Entity<Desktop>,
+    viewer: Viewer,
     focus: FocusHandle,
     composer: Entity<Composer>,
     chat: Option<ChatKey>,
@@ -51,12 +52,19 @@ pub struct ConversationView {
 }
 
 impl ConversationView {
-    pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        desktop: Entity<Desktop>,
+        viewer: Viewer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let focus = cx.focus_handle();
-        let composer = cx.new(|cx| Composer::new(desktop.clone(), window, cx));
-        let request = cx.new(|cx| RequestView::new(desktop.clone(), focus.clone(), cx));
+        let composer = cx.new(|cx| Composer::new(desktop.clone(), viewer.clone(), window, cx));
+        let request =
+            cx.new(|cx| RequestView::new(desktop.clone(), viewer.clone(), focus.clone(), cx));
         let mut this = Self {
             desktop,
+            viewer,
             focus,
             composer,
             chat: None,
@@ -103,15 +111,18 @@ impl ConversationView {
 
     fn follow(&mut self, cx: &mut Context<Self>) {
         let state = self.desktop.read(cx).state();
-        let conversation = state.conversation();
-        let chat = state.selected_chat().map(|chat| chat.key.clone());
+        let Some(view) = state.view(&self.viewer) else {
+            return;
+        };
+        let conversation = &view.conversation;
+        let chat = state.chat_in(&self.viewer).map(|chat| chat.key.clone());
         let rows = match conversation.phase {
             ConversationPhase::Open => conversation.rows.clone(),
             _ => Arc::default(),
         };
         let outgoing = match conversation.phase {
             ConversationPhase::Loading => Vec::new(),
-            _ => state.composer().outgoing.clone(),
+            _ => view.composer.outgoing.clone(),
         };
         let has_sent = outgoing
             .last()
@@ -200,6 +211,9 @@ impl ConversationView {
         let Some(chat) = self.chat.clone().filter(|_| !self.rows.is_empty()) else {
             return;
         };
+        if self.viewer != Viewer::Main {
+            return;
+        }
         let top = self.list.logical_scroll_top();
         let row = self.rows.get(top.item_ix);
         let place = row.filter(|_| self.is_away_from_latest()).map(|row| Place {
@@ -214,21 +228,26 @@ impl ConversationView {
         let Some(row) = self.rows.get(index).cloned() else {
             return self.waiting(state, cx);
         };
-        let conversation = state.conversation();
+        let Some(view) = state.view(&self.viewer) else {
+            return div().into_any_element();
+        };
+        let conversation = &view.conversation;
         let words = Words(state.language);
         let starts = conversation.starts_message(index);
         let wants_older = index < NEAR_THE_START && conversation.can_load_older();
-        let agent = state.selected_chat().and_then(|chat| chat.agent.clone());
+        let agent = state
+            .chat_in(&self.viewer)
+            .and_then(|chat| chat.agent.clone());
         let agent = agent.unwrap_or_else(|| "Agent".to_owned());
         if wants_older {
-            app::apply_later(Action::LoadOlderMessages, cx);
+            app::act_later(&self.viewer, ViewAct::LoadOlderMessages, cx);
         }
         let id = SharedString::from(row.id.as_str().to_owned());
         let shown = match &row.content {
             RowContent::Time(at) => {
                 aside(&told_moment(*at, &ZonedDateTime::now(), words.0), &id, cx)
             }
-            RowContent::Away(away) => away_line(*away, &id, &words, cx),
+            RowContent::Away(away) => away_line(*away, &id, &self.viewer, &words, cx),
             RowContent::Notice(notice) => aside(&notice.text(words.0), &id, cx),
             RowContent::User(said) => mine(said, &id, &words, cx),
             RowContent::Prose(text) => {
@@ -246,7 +265,7 @@ impl ConversationView {
                     .child(view.style(table_style(cx)))
                     .into_any_element()
             }
-            RowContent::Steps(steps) => steps_card(steps, &row.id, &id, &words, cx),
+            RowContent::Steps(steps) => steps_card(steps, &row.id, &id, &self.viewer, &words, cx),
         };
         let is_mine = matches!(row.content, RowContent::User(_));
         let copy = starts.then(|| self.copy_message(&row.id, &id, &words));
@@ -323,17 +342,17 @@ impl ConversationView {
     }
 
     fn copy_message(&self, row: &RowId, id: &SharedString, words: &Words) -> CopyButton {
-        let (desktop, row) = (self.desktop.clone(), row.clone());
+        let (desktop, viewer, row) = (self.desktop.clone(), self.viewer.clone(), row.clone());
         let text = move |cx: &App| {
-            let conversation = desktop.read(cx).state().conversation();
-            conversation.message(&row).map(str::to_owned)
+            let view = desktop.read(cx).state().view(&viewer)?;
+            view.conversation.message(&row).map(str::to_owned)
         };
         let id = part(id, "copy-message");
         CopyButton::new(id, Text::CopyMessage, CopyLook::OnHover, words, text)
     }
 
     fn center(&self, state: &State, words: &Words, cx: &App) -> Option<AnyElement> {
-        let conversation = state.conversation();
+        let conversation = &state.view(&self.viewer)?.conversation;
         let text = match conversation.phase {
             ConversationPhase::Open | ConversationPhase::NothingYet
                 if !self.outgoing.is_empty() =>
@@ -419,7 +438,12 @@ impl Render for ConversationView {
             None => self.messages(&words, cx),
         };
         let notices = notices(&state, &words, cx);
-        let loading_older = state.conversation().loading_older && !self.rows.is_empty();
+        let view = state.view(&self.viewer);
+        let loading_older = view.is_some_and(|view| view.conversation.loading_older);
+        let loading_older = loading_older && !self.rows.is_empty();
+        let mode_not_applied = (self.viewer == Viewer::Main)
+            .then(|| mode_not_applied(&state, &words, cx))
+            .flatten();
         let near_start = self.list.logical_scroll_top().item_ix < NEAR_THE_START;
         v_flex()
             .size_full()
@@ -433,7 +457,7 @@ impl Render for ConversationView {
                     .border_t_1()
                     .border_color(cx.theme().border),
             )
-            .children(banner(&state, &words, cx))
+            .children(banner(&state, &self.viewer, &words, cx))
             .children(notices.into_iter().map(|notice| {
                 div()
                     .flex_none()
@@ -464,7 +488,7 @@ impl Render for ConversationView {
                     .px(layout::PAGE_INSET)
                     .py(layout::WIDE_GAP)
                     .gap(layout::WIDE_GAP)
-                    .children(mode_not_applied(&state, &words, cx))
+                    .children(mode_not_applied)
                     .child(self.composer.clone()),
             )
     }
@@ -492,12 +516,14 @@ fn changed(old: &[Arc<Row>], new: &[Arc<Row>]) -> Option<(Range<usize>, Range<us
     (!old.is_empty() || !new.is_empty()).then_some((old, new))
 }
 
-fn banner(state: &State, words: &Words, cx: &App) -> Option<AnyElement> {
-    let host = state.selected_chat()?.key.host();
+fn banner(state: &State, viewer: &Viewer, words: &Words, cx: &App) -> Option<AnyElement> {
+    let host = state.chat_in(viewer)?.key.host();
     let host = state.hosts.iter().find(|known| known.id == *host)?;
     let told = told(host);
     let (text, waits) = match host.status {
-        HostStatus::Connected if state.conversation().is_behind => (Text::ConversationBehind, true),
+        HostStatus::Connected if state.view(viewer)?.conversation.is_behind => {
+            (Text::ConversationBehind, true)
+        }
         HostStatus::Connected | HostStatus::Removing => return None,
         HostStatus::Reconnecting => (Text::LostConnection, true),
         HostStatus::Connecting => (Text::Connecting, true),
@@ -559,7 +585,14 @@ fn aside(text: &str, id: &SharedString, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn away_line(away: Away, id: &SharedString, words: &Words, cx: &App) -> AnyElement {
+fn away_line(
+    away: Away,
+    id: &SharedString,
+    viewer: &Viewer,
+    words: &Words,
+    cx: &App,
+) -> AnyElement {
+    let viewer = viewer.clone();
     let text = SharedString::from(away.text(|text| words.asking(text, cx)));
     let line = || div().flex_1().h_px().bg(cx.theme().border);
     let quiet = cx.theme().muted_foreground;
@@ -597,7 +630,7 @@ fn away_line(away: Away, id: &SharedString, words: &Words, cx: &App) -> AnyEleme
                                 .text_color(theme::color(Token::AccentText, cx)),
                         ),
                 )
-                .on_click(|_, _, cx| app::apply_later(Action::ToggleAway, cx))
+                .on_click(move |_, _, cx| app::act_later(&viewer, ViewAct::ToggleAway, cx))
                 .into_any_element()
         }
     };
@@ -732,6 +765,7 @@ fn steps_card(
     steps: &Steps,
     row: &RowId,
     id: &SharedString,
+    viewer: &Viewer,
     words: &Words,
     cx: &App,
 ) -> AnyElement {
@@ -745,7 +779,7 @@ fn steps_card(
     } else {
         IconName::ChevronRight
     };
-    let row = row.clone();
+    let (row, viewer) = (row.clone(), viewer.clone());
     let header = Button::new(part(id, "toggle"))
         .ghost()
         .w_full()
@@ -761,7 +795,9 @@ fn steps_card(
                 .when(failed.is_some(), |header| header.child(failure(cx)))
                 .child(div().flex_none().text_color(quiet).child(count)),
         )
-        .on_click(move |_, _, cx| app::apply_later(Action::ToggleSteps(row.clone()), cx));
+        .on_click(move |_, _, cx| {
+            app::act_later(&viewer, ViewAct::ToggleSteps(row.clone()), cx);
+        });
     let shown = steps.all.iter().filter(|_| steps.unfolded).enumerate();
     card(id, words.get(Text::StepResult).to_owned(), cx)
         .child(header)

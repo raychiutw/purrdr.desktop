@@ -1,0 +1,284 @@
+mod support;
+
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{AnyWindowHandle, OwnedMenuItem, TestAppContext, px, size};
+use purrdr_desktop::{System, composer_input};
+use purrdr_desktop_core::Viewer;
+use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage, approval};
+use support::{Notices, Screen, TrayArea, add_host, open_host_page};
+
+const REFUNDS: &str = "Refund retries, Working, Studio Mac";
+const NOTES: &str = "Release notes, Idle, Studio Mac";
+const FIELD: &str = "Message Claude Code";
+const TITLE: &str = "Refund retries · Studio Mac";
+const OPEN: &str = "Open in New Window";
+
+fn with_chats(system: System, cx: &mut TestAppContext) -> Screen<'_> {
+    showing_chats(Screen::open_as(system, cx))
+}
+
+fn showing_chats(mut screen: Screen<'_>) -> Screen<'_> {
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    host.writes("t1", [FakeMessage::agent("a1", "Retries work now.")]);
+    host.writes("t2", [FakeMessage::agent("n1", "Notes are ready.")]);
+    host.shows([
+        FakeChat::new("t1", "Refund retries").status("working"),
+        FakeChat::new("t2", "Release notes").workspace("docs"),
+    ]);
+    screen.settle();
+    let main = screen.main;
+    screen.click_label(main, NOTES);
+    screen
+}
+
+fn pick(screen: &mut Screen, chat: &str, wanted: &str) {
+    let main = screen.main;
+    screen.right_click_label(main, chat);
+    screen.pick(main, wanted);
+    screen.settle();
+}
+
+fn with_a_window(system: System, cx: &mut TestAppContext) -> (Screen<'_>, AnyWindowHandle) {
+    let mut screen = with_chats(system, cx);
+    pick(&mut screen, REFUNDS, OPEN);
+    let window = screen.other_window().expect("聊天視窗");
+    (screen, window)
+}
+
+fn is_in_front(screen: &Screen, window: AnyWindowHandle) -> bool {
+    screen.cx.read(gpui_kit::App::active_window) == Some(window)
+}
+
+fn chat_label(screen: &mut Screen, window: AnyWindowHandle, id: &'static str) -> String {
+    let shown = screen.find(window, id);
+    shown.label().expect("有文字").to_owned()
+}
+
+fn listed(screen: &mut Screen) -> Vec<(String, bool)> {
+    screen.cx.run_until_parked();
+    let menus = screen.cx.update(|cx| cx.get_menus()).expect("選單列");
+    let menu = menus.into_iter().find(|menu| menu.name == "Window");
+    let items = menu.expect("視窗選單").items.into_iter();
+    items
+        .filter_map(|item| match item {
+            OwnedMenuItem::Action {
+                name,
+                action,
+                checked,
+                ..
+            } if action.name() == "purrdr::ShowWindow" => Some((name, checked)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn remove(screen: &mut Screen, window: AnyWindowHandle) {
+    screen.step(window, |window, _| window.remove_window());
+}
+
+fn opens_beside(system: System, cx: &mut TestAppContext) {
+    let (mut screen, window) = with_a_window(system, cx);
+    let main = screen.main;
+    assert!(is_in_front(&screen, window));
+    assert_eq!(chat_label(&mut screen, window, "chat-title"), TITLE);
+    assert_eq!(
+        chat_label(&mut screen, window, "chat-place"),
+        "payments · Claude Code"
+    );
+    assert_eq!(chat_label(&mut screen, main, "chat-title"), "Release notes");
+    assert!(screen.shows(window, "Claude Code: Retries work now."));
+    assert!(screen.shows(main, "Claude Code: Notes are ready."));
+}
+
+#[gpui_kit::test]
+fn a_chat_opens_beside_the_main_window_on_a_mac(cx: &mut TestAppContext) {
+    opens_beside(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn a_chat_opens_beside_the_main_window_on_windows(cx: &mut TestAppContext) {
+    opens_beside(System::Windows, cx);
+}
+
+#[gpui_kit::test]
+fn a_double_click_opens_the_chat_once(cx: &mut TestAppContext) {
+    let mut screen = with_chats(System::Mac, cx);
+    let main = screen.main;
+    for _ in 0..2 {
+        screen.step(main, |window, cx| {
+            let found = window.find_by_label(REFUNDS);
+            let id = found.path().last().expect("元件有識別碼").clone();
+            window.double_click(id, cx);
+        });
+    }
+    assert_eq!(screen.cx.windows().len(), 2);
+    let window = screen.other_window().expect("聊天視窗");
+    assert!(is_in_front(&screen, window));
+}
+
+#[gpui_kit::test]
+fn the_chat_menu_opens_a_window_and_then_acts_on_it(cx: &mut TestAppContext) {
+    let mut screen = with_chats(System::Mac, cx);
+    let main = screen.main;
+    screen.come_back(main);
+    screen.choose(OPEN);
+    let window = screen.other_window().expect("聊天視窗");
+    assert!(!screen.can_choose(OPEN));
+    assert!(!screen.can_choose("Next Chat"));
+    screen.choose("Show Terminal");
+    assert!(screen.has(window, "terminal"));
+    assert!(!screen.has(main, "terminal"));
+    screen.choose("Show Conversation");
+    assert!(!screen.has(window, "terminal"));
+    screen.choose("Pin Chat");
+    assert!(screen.can_choose("Unpin Chat"));
+}
+
+#[gpui_kit::test]
+fn both_windows_share_what_i_write_and_it_goes_once(cx: &mut TestAppContext) {
+    let (mut screen, window) = with_a_window(System::Mac, cx);
+    let main = screen.main;
+    screen.click_label(main, REFUNDS);
+    screen.come_back(window);
+    screen.cx.simulate_input(window, "Also update the docs");
+    screen.settle();
+    let written = |screen: &mut Screen| {
+        screen.cx.update(|cx| {
+            let input = composer_input(&Viewer::Main, cx).expect("輸入框");
+            input.read(cx).value().to_string()
+        })
+    };
+    assert_eq!(written(&mut screen), "Also update the docs");
+    screen.press("enter");
+    assert_eq!(written(&mut screen), "");
+    assert!(screen.shows(main, "You: Also update the docs"));
+    assert!(screen.shows(window, "You: Also update the docs"));
+    assert!(screen.shows(window, FIELD));
+}
+
+#[gpui_kit::test]
+fn the_window_menu_lists_every_window(cx: &mut TestAppContext) {
+    let (mut screen, window) = with_a_window(System::Mac, cx);
+    let main = screen.main;
+    let names = |main, chat| [("Purrdr".to_owned(), main), (TITLE.to_owned(), chat)];
+    assert_eq!(listed(&mut screen), names(false, true));
+    screen.choose("Purrdr");
+    assert!(is_in_front(&screen, main));
+    assert_eq!(listed(&mut screen), names(true, false));
+    screen.choose(TITLE);
+    assert!(is_in_front(&screen, window));
+    screen.choose("Bring All to Front");
+    assert_eq!(screen.cx.windows().len(), 2);
+    remove(&mut screen, window);
+    assert_eq!(listed(&mut screen).len(), 1);
+}
+
+#[gpui_kit::test]
+fn closing_a_chat_window_asks_nothing_and_leaves_the_agent_alone(cx: &mut TestAppContext) {
+    let (mut screen, window) = with_a_window(System::Mac, cx);
+    screen.come_back(window);
+    screen.choose("Close Window");
+    assert_eq!(screen.cx.windows(), [screen.main]);
+    assert!(screen.panels.question().is_none());
+    assert!(screen.computer.host.asked_to("tab.close").is_empty());
+    assert_eq!(screen.computer.host.open_conversations(), 1);
+}
+
+#[gpui_kit::test]
+fn a_chat_window_stays_when_the_main_window_closes(cx: &mut TestAppContext) {
+    let tray = TrayArea::missing();
+    let computer = Computer::new();
+    let screen = Screen::open_beside(tray, computer, System::Linux, Notices::default(), cx);
+    let mut screen = showing_chats(screen);
+    pick(&mut screen, REFUNDS, OPEN);
+    let window = screen.other_window().expect("聊天視窗");
+    let main = screen.main;
+    remove(&mut screen, main);
+    assert_eq!(screen.cx.windows(), [window]);
+    assert!(screen.shows(window, "Claude Code: Retries work now."));
+    assert!(screen.tray.look().is_some());
+    remove(&mut screen, window);
+    assert!(screen.tray.look().is_none());
+}
+
+#[gpui_kit::test]
+fn a_notification_brings_the_open_window_forward(cx: &mut TestAppContext) {
+    let mut screen = with_chats(System::Mac, cx);
+    screen.press("cmd-,");
+    let settings = screen.other_window().expect("設定視窗");
+    screen.click(settings, "category-notifications");
+    screen.click(settings, "notify");
+    remove(&mut screen, settings);
+    pick(&mut screen, REFUNDS, OPEN);
+    let window = screen.other_window().expect("聊天視窗");
+    let main = screen.main;
+    screen.come_back(main);
+    let request = approval("a", "t1", "command", "ls");
+    screen.computer.host.agent_requests().opens(request);
+    screen.settle();
+    let shown = screen.notices.shown();
+    let tag = &shown.last().expect("通知").tag;
+    screen.notices.click(tag);
+    screen.settle();
+    assert!(is_in_front(&screen, window));
+    assert_eq!(chat_label(&mut screen, main, "chat-title"), "Release notes");
+}
+
+#[gpui_kit::test]
+fn a_question_is_asked_in_the_window_it_came_from(cx: &mut TestAppContext) {
+    let (mut screen, window) = with_a_window(System::Mac, cx);
+    let main = screen.main;
+    screen.choose("Rename Tab…");
+    assert!(screen.has(window, "tab-name"));
+    assert!(!screen.has(main, "tab-name"));
+    remove(&mut screen, window);
+    pick(&mut screen, NOTES, "Rename Tab…");
+    assert!(screen.has(main, "tab-name"));
+}
+
+#[gpui_kit::test]
+fn a_window_says_its_tab_closed_and_closes(cx: &mut TestAppContext) {
+    let (mut screen, window) = with_a_window(System::Mac, cx);
+    let host = screen.computer.host.clone();
+    host.shows([FakeChat::new("t2", "Release notes").workspace("docs")]);
+    screen.settle();
+    assert!(screen.shows(window, "This Chat’s Tab Was Closed"));
+    assert!(screen.shows(window, "Chat history stays on Studio Mac."));
+    assert!(!screen.has(window, "chat-title"));
+    screen.click(window, "close-window");
+    assert_eq!(screen.cx.windows(), [screen.main]);
+}
+
+#[gpui_kit::test]
+fn a_window_says_its_host_was_removed(cx: &mut TestAppContext) {
+    let mut screen = with_chats(System::Mac, cx);
+    let main = screen.main;
+    let settings = open_host_page(&mut screen);
+    screen.click(settings, "remove-host");
+    screen.come_back(main);
+    screen.choose(OPEN);
+    let windows = screen.cx.windows().into_iter();
+    let mut windows = windows.filter(|window| *window != main && *window != settings);
+    let window = windows.next().expect("聊天視窗");
+    screen.answer(settings, true);
+    assert!(screen.shows(window, "Studio Mac Was Removed from This Computer"));
+    screen.click(window, "add-host");
+    assert!(is_in_front(&screen, main));
+    assert!(screen.has(main, "pairing-link"));
+}
+
+#[gpui_kit::test]
+fn a_chat_window_comes_back_where_it_was(cx: &mut TestAppContext) {
+    let (mut screen, window) = with_a_window(System::Mac, cx);
+    screen
+        .cx
+        .simulate_window_resize(window, size(px(500.), px(430.)));
+    screen.settle();
+    screen.cx.update(|cx| cx.shutdown());
+    let saved = screen.saved();
+    let saved = saved.state().windows().first().expect("聊天視窗");
+    let area = saved.placement.as_ref().expect("位置").area;
+    assert_eq!((area.width, area.height), (500., 430.));
+}

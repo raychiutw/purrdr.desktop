@@ -9,6 +9,7 @@ mod asked_to_quit;
 mod assets;
 mod backup;
 mod chat_list;
+mod chat_window;
 mod closing;
 mod commands;
 mod composer;
@@ -71,7 +72,7 @@ pub use arrangement::Arrangement;
 pub use asked_to_quit::quit_when_asked;
 pub use assets::Assets;
 pub use commands::{
-    COMMANDS, Chats, InFront, Now, Opens, View, WindowMenuItem, menu_bar, window_menu,
+    COMMANDS, Chats, InFront, Now, OpenWindow, Opens, View, WindowMenuItem, menu_bar, window_menu,
 };
 pub use display_needs::{DisplayNeeds, tell_display_needs};
 pub use dock::{Dock, use_dock};

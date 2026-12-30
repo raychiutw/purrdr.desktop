@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -7,16 +8,19 @@ use gpui_kit::component::{WindowExt as _, set_locale};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyWindowHandle, App, Context, Entity, Global, QuitMode, WeakEntity, Window, WindowBounds,
-    WindowOptions, px, size,
+    WindowId, WindowOptions, px, size,
 };
 use purrdr_desktop_core::{
     Action, AddingHost, ChatKey, Columns, Content, Desktop, HostId, Language, LoginItemStatus,
-    Notification, NotificationTag, OpenedAgain, Place, SettingsPage, State, Step, Text,
-    VersionCheck, WindowPlacement,
+    Notification, NotificationTag, OpenedAgain, Place, SettingsPage, State, Step, TabAct, Text,
+    VersionCheck, ViewAct, Viewer, WindowPlacement,
 };
 
 use crate::arrangement::Arrangement;
-use crate::commands::{self, Arrange, Chats, InFront, Now, OpenHosts, View};
+use crate::chat_window::ChatWindowView;
+use crate::commands::{
+    self, Arrange, Chats, InFront, Now, OpenHosts, OpenWindow, ShowWindow, View,
+};
 use crate::conversation_view::ConversationView;
 use crate::keys::{self, LatestMessage, PageDown, PageUp};
 use crate::login_item::{self, LoginItem, LoginItemAnswer, LoginItemNews};
@@ -61,6 +65,10 @@ struct Shell {
     looked_at: Option<Columns>,
     view: Option<WeakEntity<MainWindow>>,
     settings: Option<AnyWindowHandle>,
+    chats: HashMap<ChatKey, ShownChat>,
+    brings_chats_back: bool,
+    chat_in_front: Option<ChatKey>,
+    asks_in: Viewer,
     searches: bool,
     can_copy: bool,
     view_of_main: View,
@@ -76,6 +84,14 @@ struct Shell {
 }
 
 impl Global for Shell {}
+
+#[derive(Default)]
+struct ShownChat {
+    window: Option<AnyWindowHandle>,
+    view: Option<WeakEntity<ChatWindowView>>,
+    is_full_screen: bool,
+    moved: Option<WindowPlacement>,
+}
 
 pub fn start_as(
     system: System,
@@ -103,6 +119,10 @@ pub fn start_as(
         looked_at: None,
         view: None,
         settings: None,
+        chats: HashMap::new(),
+        brings_chats_back: true,
+        chat_in_front: None,
+        asks_in: Viewer::Main,
         searches: false,
         can_copy: false,
         view_of_main: View {
@@ -130,13 +150,13 @@ pub fn start_as(
     }
     cx.observe(&desktop, move |desktop, cx| {
         let state = desktop.read(cx).state().clone();
+        if state.tab_change().is_none() {
+            cx.global_mut::<Shell>().asks_in = Viewer::Main;
+        }
+        let front = in_front(cx);
         if (state.language, state.appearance) != (shown.language, shown.appearance) {
             show_choices(&state, cx);
-        } else if Chats::of(&state) != Chats::of(&shown)
-            || Arrangement::of(&state) != Arrangement::of(&shown)
-            || commands::workspace_in_front(&state) != commands::workspace_in_front(&shown)
-            || state.version_check != shown.version_check
-        {
+        } else if menus_need(front.as_ref(), &state) != menus_need(front.as_ref(), &shown) {
             show_menus(cx);
         }
         if !cx.global::<Shell>().is_quitting {
@@ -163,6 +183,17 @@ pub fn start_as(
         Opening::ByHand => open_main_window(cx),
         Opening::AtLogin => wait_for_tray(cx),
     }
+}
+
+fn menus_need(front: Option<&Viewer>, state: &State) -> impl PartialEq + use<> {
+    let viewer = front.unwrap_or(&Viewer::Main);
+    (
+        Chats::seen_by(viewer, state),
+        Arrangement::of(state),
+        commands::workspace_seen_by(viewer, state),
+        OpenWindow::all(state, front),
+        state.version_check,
+    )
 }
 
 fn follow(notifier: &dyn Notifier, cx: &mut App) {
@@ -233,10 +264,15 @@ pub fn open_at_login(on: bool, cx: &mut App) {
 
 fn open_notification(tag: NotificationTag, cx: &mut App) {
     let shell = cx.global::<Shell>();
-    let is_about_host = shell.desktop.read(cx).state().host_of(&tag).is_some();
+    let state = shell.desktop.read(cx).state();
+    let is_about_host = state.host_of(&tag).is_some();
+    let beside = state.window_told_of(&tag).map(|window| window.chat.clone());
     let has_main = shell.main.is_some();
     apply(Action::OpenNotification(tag), cx);
-    if is_about_host && has_main {
+    if let Some(chat) = beside {
+        show_chat_window(&chat, cx);
+        cx.activate(true);
+    } else if is_about_host && has_main {
         open_settings(cx);
         cx.activate(true);
     } else {
@@ -343,7 +379,7 @@ fn wait_for_tray(cx: &mut App) {
 
 fn decide_without_window(cx: &mut App) {
     let shell = cx.global::<Shell>();
-    let has_window = shell.main.is_some() || shell.opens_main;
+    let has_window = shell.main.is_some() || shell.opens_main || !shell.chats.is_empty();
     if !habits(cx).lives_in_tray || shell.is_quitting || shell.waits_for_tray || has_window {
         return;
     }
@@ -480,21 +516,32 @@ fn show_choices(state: &State, cx: &mut App) {
 pub fn show_menus(cx: &mut App) {
     cx.defer(|cx| {
         let shell = cx.global::<Shell>();
-        let main = shell.main;
         let state = shell.desktop.read(cx).state();
-        let (language, chats) = (state.language, Chats::of(state));
-        let not_in_git = commands::not_in_git(state);
-        let workspace = commands::workspace_in_front(state);
+        let front = in_front(cx);
+        let viewer = front.clone().unwrap_or_default();
+        let (language, chats) = (state.language, Chats::seen_by(&viewer, state));
+        let not_in_git = commands::not_in_git(&viewer, state);
+        let workspace = commands::workspace_seen_by(&viewer, state);
         let arrangement = Arrangement::of(state);
-        let (view, can_copy) = (shell.view_of_main, shell.can_copy);
+        let is_full_screen = match &viewer {
+            Viewer::Main => shell.view_of_main.is_full_screen,
+            Viewer::Window(chat) => shell.chats.get(chat).is_some_and(|it| it.is_full_screen),
+        };
+        let view = View {
+            is_full_screen,
+            ..shell.view_of_main
+        };
+        let can_copy = shell.can_copy;
+        let windows = OpenWindow::all(state, front.as_ref());
         let is_checking_version = state.version_check == VersionCheck::Checking;
         let window = cx
             .active_window()
             .filter(|window| cx.windows().contains(window));
-        let in_front = match window {
-            Some(window) if main == Some(window) => InFront::Main,
-            Some(_) => InFront::Settings,
-            None => InFront::Nothing,
+        let in_front = match (&front, window) {
+            (Some(Viewer::Main), _) => InFront::Main,
+            (Some(Viewer::Window(_)), _) => InFront::Chat,
+            (None, Some(_)) => InFront::Settings,
+            (None, None) => InFront::Nothing,
         };
         let now = Now {
             system: system::running(cx),
@@ -505,6 +552,7 @@ pub fn show_menus(cx: &mut App) {
             view,
             is_checking_version,
             in_front,
+            windows,
             can_copy: can_copy && window.is_some(),
         };
         commands::show_menu_bar(language, &now, cx);
@@ -513,6 +561,15 @@ pub fn show_menus(cx: &mut App) {
 
 pub fn main_looks_like(view: View, cx: &mut App) {
     if std::mem::replace(&mut cx.global_mut::<Shell>().view_of_main, view) != view {
+        show_menus(cx);
+    }
+}
+
+pub fn chat_looks_like(chat: &ChatKey, is_full_screen: bool, cx: &mut App) {
+    let Some(shown) = cx.global_mut::<Shell>().chats.get_mut(chat) else {
+        return;
+    };
+    if std::mem::replace(&mut shown.is_full_screen, is_full_screen) != is_full_screen {
         show_menus(cx);
     }
 }
@@ -541,6 +598,10 @@ fn listen(cx: &mut App) {
     keys::bind_keys(cx);
     commands::listen(cx);
     cx.on_action(|Arrange(action): &Arrange, cx| apply_later(action.clone(), cx));
+    cx.on_action(|ShowWindow(viewer): &ShowWindow, cx| {
+        let viewer = viewer.clone();
+        cx.defer(move |cx| show_window(&viewer, cx));
+    });
     cx.on_action(|_: &OpenHosts, cx| cx.defer(open_hosts));
     cx.on_action(|_: &PageUp, cx| in_conversation(cx, |view, cx| view.turn_page(-1., cx)));
     cx.on_action(|_: &PageDown, cx| in_conversation(cx, |view, cx| view.turn_page(1., cx)));
@@ -553,11 +614,12 @@ fn listen(cx: &mut App) {
             shell.main = None;
             shell.explains_closing = false;
             keep_places(cx);
-            apply(Action::SeeTerminal(false), cx);
+            act(&Viewer::Main, ViewAct::SeeTerminal(false), cx);
             look_at_main(None, cx);
             cx.global_mut::<Shell>().quits_without_tray = true;
             decide_without_window(cx);
         }
+        chat_window_closed(closed, cx);
     })
     .detach();
     cx.on_app_quit(|cx| {
@@ -566,9 +628,20 @@ fn listen(cx: &mut App) {
         cx.global::<Shell>().notifier.withdraw_all(withdrawn);
         keep_places(cx);
         let desktop = cx.global::<Shell>().desktop.clone();
-        let in_terminal = desktop.read(cx).state().terminal().is_some();
-        apply(Action::SeeTerminal(false), cx);
+        let state = desktop.read(cx).state();
+        let windows = state.windows().iter();
+        let windows = windows.map(|window| Viewer::Window(window.chat.clone()));
+        let viewers = [Viewer::Main].into_iter().chain(windows);
+        let in_terminal = |viewer: &Viewer| {
+            let view = state.view(viewer);
+            view.is_some_and(|view| view.terminal.is_some())
+        };
+        let viewers: Vec<_> = viewers.filter(in_terminal).collect();
+        for viewer in &viewers {
+            act(viewer, ViewAct::SeeTerminal(false), cx);
+        }
         apply(Action::LookAtMainWindow(None), cx);
+        apply(Action::LookAtChatWindow(None), cx);
         let withdrawing = desktop.update(cx, |desktop, _| desktop.withdraw());
         let _ = cx
             .foreground_executor()
@@ -576,7 +649,7 @@ fn listen(cx: &mut App) {
         let _ = cx
             .foreground_executor()
             .block_with_timeout(CLEARING_NOTIFICATIONS, notifications_gone);
-        let timer = in_terminal.then(|| cx.background_executor().timer(LETTING_GO));
+        let timer = (!viewers.is_empty()).then(|| cx.background_executor().timer(LETTING_GO));
         async move {
             if let Some(timer) = timer {
                 timer.await;
@@ -639,17 +712,40 @@ pub fn system_appearance_changed(cx: &mut App) {
 
 fn keep_places(cx: &mut App) {
     if let Some((chat, place)) = cx.global_mut::<Shell>().left_at.take() {
-        apply(Action::LeaveAt(chat, place), cx);
+        act(&Viewer::Main, ViewAct::LeaveAt(chat, place), cx);
     }
     if let Some(placement) = cx.global_mut::<Shell>().moved.take() {
         apply(Action::PlaceWindow(placement), cx);
+    }
+    let chats = cx.global_mut::<Shell>().chats.iter_mut();
+    let moved = chats.filter_map(|(chat, shown)| Some((chat.clone(), shown.moved.take()?)));
+    let moved: Vec<_> = moved.collect();
+    for (chat, placement) in moved {
+        apply(Action::PlaceChatWindow(chat, placement), cx);
     }
     let desktop = cx.global::<Shell>().desktop.clone();
     desktop.update(cx, |desktop, _| desktop.finish_saving());
 }
 
-pub fn main_in_front(cx: &mut App, action: impl FnOnce(&mut Window) + 'static) {
-    in_main(cx, |window, _| action(window));
+pub fn in_front(cx: &App) -> Option<Viewer> {
+    let shell = cx.global::<Shell>();
+    let front = cx.active_window()?;
+    if shell.main == Some(front) {
+        return Some(Viewer::Main);
+    }
+    let mut chats = shell.chats.iter();
+    let (chat, _) = chats.find(|(_, shown)| shown.window == Some(front))?;
+    Some(Viewer::Window(chat.clone()))
+}
+
+pub fn on_front(cx: &mut App, action: impl FnOnce(&Viewer, &mut Window, &mut App) + 'static) {
+    cx.defer(|cx| {
+        if let Some((viewer, window)) = in_front(cx).zip(cx.active_window()) {
+            window
+                .update(cx, |_, window, cx| action(&viewer, window, cx))
+                .ok();
+        }
+    });
 }
 
 pub fn in_main(cx: &mut App, action: impl FnOnce(&mut Window, &mut App) + 'static) {
@@ -665,8 +761,14 @@ fn in_conversation(
     cx: &mut App,
     action: impl FnOnce(&mut ConversationView, &mut Context<ConversationView>) + 'static,
 ) {
-    in_main(cx, |window, cx| {
-        if let Some(conversation) = conversation_in_view(window, cx) {
+    on_front(cx, |viewer, window, cx| {
+        let shown = match viewer {
+            Viewer::Main => conversation_in_view(window, cx),
+            Viewer::Window(chat) => {
+                chat_view(chat, cx).and_then(|view| view.read(cx).conversation_in_view(cx))
+            }
+        };
+        if let Some(conversation) = shown {
             conversation.update(cx, action);
         }
     });
@@ -685,85 +787,296 @@ pub fn open_next_needing_you(cx: &mut App) {
     open_to_write(Action::OpenNextNeedingYou, cx);
 }
 
-pub fn toggle_pin(cx: &mut App) {
-    on_selected_chat(Action::TogglePin, cx);
+pub fn toggle_pin(viewer: &Viewer, cx: &mut App) {
+    on_chat_in(viewer, Action::TogglePin, cx);
 }
 
-pub fn toggle_mute(cx: &mut App) {
-    on_selected_chat(Action::ToggleMute, cx);
+pub fn toggle_mute(viewer: &Viewer, cx: &mut App) {
+    on_chat_in(viewer, Action::ToggleMute, cx);
 }
 
-pub fn mark_unread(cx: &mut App) {
-    on_selected_chat(Action::MarkUnread, cx);
+pub fn mark_unread(viewer: &Viewer, cx: &mut App) {
+    on_chat_in(viewer, Action::MarkUnread, cx);
 }
 
-pub fn rename_tab(cx: &mut App) {
-    on_selected_chat(Action::RenameTab, cx);
+pub fn rename_tab(viewer: &Viewer, cx: &mut App) {
+    ask_in(viewer, cx);
+    on_chat_in(viewer, Action::RenameTab, cx);
 }
 
-pub fn close_tab(cx: &mut App) {
-    on_selected_chat(Action::CloseTab, cx);
+pub fn close_tab(viewer: &Viewer, cx: &mut App) {
+    ask_in(viewer, cx);
+    on_chat_in(viewer, Action::CloseTab, cx);
 }
 
-pub fn new_worktree(cx: &mut App) {
-    on_tab_in_front(Action::NewWorktree, cx);
+pub fn new_worktree(viewer: &Viewer, cx: &mut App) {
+    on_tab_seen_by(viewer, Action::NewWorktree, cx);
+    move_to_main_from(viewer, cx);
 }
 
-pub fn rename_workspace(cx: &mut App) {
-    on_tab_in_front(Action::RenameWorkspace, cx);
+pub fn rename_workspace(viewer: &Viewer, cx: &mut App) {
+    ask_in(viewer, cx);
+    on_tab_seen_by(viewer, Action::RenameWorkspace, cx);
 }
 
-pub fn close_workspace(cx: &mut App) {
-    on_tab_in_front(Action::CloseWorkspace, cx);
+pub fn close_workspace(viewer: &Viewer, cx: &mut App) {
+    ask_in(viewer, cx);
+    on_tab_seen_by(viewer, Action::CloseWorkspace, cx);
 }
 
-fn on_tab_in_front(action: fn(ChatKey) -> Action, cx: &mut App) {
+pub fn asks_in(viewer: &Viewer, cx: &App) -> bool {
+    cx.global::<Shell>().asks_in == *viewer
+}
+
+fn ask_in(viewer: &Viewer, cx: &mut App) {
+    let shell = cx.global::<Shell>();
+    if shell.desktop.read(cx).state().tab_change().is_none() {
+        cx.global_mut::<Shell>().asks_in = viewer.clone();
+    }
+}
+
+fn move_to_main_from(viewer: &Viewer, cx: &mut App) {
+    if *viewer != Viewer::Main {
+        cx.defer(reopen);
+    }
+}
+
+fn on_tab_seen_by(viewer: &Viewer, action: fn(ChatKey) -> Action, cx: &mut App) {
     let desktop = cx.global::<Shell>().desktop.clone();
-    let tab = desktop.read(cx).state().tab_in_front().cloned();
+    let tab = commands::tab_seen_by(viewer, desktop.read(cx).state()).cloned();
     if let Some(tab) = tab {
         apply(action(tab), cx);
     }
 }
 
-pub fn show_layout(cx: &mut App) {
+pub fn show_layout(viewer: &Viewer, cx: &mut App) {
     let desktop = cx.global::<Shell>().desktop.clone();
-    if matches!(desktop.read(cx).state().content(), Content::Terminal(_)) {
+    let shows_terminal = matches!(desktop.read(cx).state().content(), Content::Terminal(_));
+    if *viewer == Viewer::Main && shows_terminal {
         apply(Action::ShowLayoutOfTerminal, cx);
     } else {
-        on_selected_chat(Action::ShowLayout, cx);
+        on_chat_in(viewer, Action::ShowLayout, cx);
+        move_to_main_from(viewer, cx);
     }
 }
 
-fn on_selected_chat(action: fn(ChatKey) -> Action, cx: &mut App) {
+fn on_chat_in(viewer: &Viewer, action: fn(ChatKey) -> Action, cx: &mut App) {
     let desktop = cx.global::<Shell>().desktop.clone();
-    let selected = desktop.read(cx).state().selected_chat();
-    if let Some(chat) = selected.map(|chat| chat.key.clone()) {
+    let chat = desktop.read(cx).state().chat_in(viewer);
+    if let Some(chat) = chat.map(|chat| chat.key.clone()) {
         apply(action(chat), cx);
     }
 }
 
-pub fn toggle_terminal(cx: &mut App) {
+pub fn toggle_terminal(viewer: &Viewer, cx: &mut App) {
     let desktop = cx.global::<Shell>().desktop.clone();
-    let action = match desktop.read(cx).state().terminal() {
-        Some(_) => Action::ShowConversation,
-        None => Action::ShowTerminal,
+    let Some(view) = desktop.read(cx).state().view(viewer) else {
+        return;
     };
-    apply(action, cx);
+    let toggled = match view.terminal {
+        Some(_) => ViewAct::ShowConversation,
+        None => ViewAct::ShowTerminal,
+    };
+    act(viewer, toggled, cx);
 }
 
-pub fn terminal_view(cx: &App) -> Option<Entity<TerminalView>> {
-    let main = cx.global::<Shell>().view.as_ref()?.upgrade()?;
-    Some(main.read(cx).terminal())
+pub fn act(viewer: &Viewer, act: ViewAct, cx: &mut App) {
+    apply(Action::InView(viewer.clone(), act), cx);
 }
 
-pub fn request_input(cx: &App) -> Option<Entity<InputState>> {
-    let main = cx.global::<Shell>().view.as_ref()?.upgrade()?;
-    main.read(cx).request_input(cx)
+pub fn act_later(viewer: &Viewer, act: ViewAct, cx: &mut App) {
+    apply_later(Action::InView(viewer.clone(), act), cx);
 }
 
-pub fn composer_input(cx: &App) -> Option<Entity<TextareaState>> {
-    let main = cx.global::<Shell>().view.as_ref()?.upgrade()?;
-    Some(main.read(cx).composer_input(cx))
+pub fn terminal_view(viewer: &Viewer, cx: &App) -> Option<Entity<TerminalView>> {
+    match viewer {
+        Viewer::Main => {
+            let main = cx.global::<Shell>().view.as_ref()?.upgrade()?;
+            Some(main.read(cx).terminal())
+        }
+        Viewer::Window(chat) => Some(chat_view(chat, cx)?.read(cx).terminal()),
+    }
+}
+
+fn conversation_view(viewer: &Viewer, cx: &App) -> Option<Entity<ConversationView>> {
+    match viewer {
+        Viewer::Main => {
+            let main = cx.global::<Shell>().view.as_ref()?.upgrade()?;
+            Some(main.read(cx).conversation())
+        }
+        Viewer::Window(chat) => Some(chat_view(chat, cx)?.read(cx).conversation()),
+    }
+}
+
+pub fn request_input(viewer: &Viewer, cx: &App) -> Option<Entity<InputState>> {
+    let shown = conversation_view(viewer, cx)?;
+    shown.read(cx).request().read(cx).input()
+}
+
+pub fn composer_input(viewer: &Viewer, cx: &App) -> Option<Entity<TextareaState>> {
+    Some(conversation_view(viewer, cx)?.read(cx).composer_input(cx))
+}
+
+fn chat_view(chat: &ChatKey, cx: &App) -> Option<Entity<ChatWindowView>> {
+    let shown = cx.global::<Shell>().chats.get(chat)?;
+    shown.view.as_ref()?.upgrade()
+}
+
+fn show_window(viewer: &Viewer, cx: &mut App) {
+    match viewer {
+        Viewer::Main => reopen(cx),
+        Viewer::Window(chat) => show_chat_window(chat, cx),
+    }
+}
+
+pub fn bring_all_to_front(cx: &mut App) {
+    cx.activate(true);
+    let windows = cx.window_stack().unwrap_or_else(|| cx.windows());
+    for window in windows.into_iter().rev() {
+        window
+            .update(cx, |_, window, _| window.activate_window())
+            .ok();
+    }
+}
+
+pub fn open_in_new_window(viewer: &Viewer, cx: &mut App) {
+    let desktop = cx.global::<Shell>().desktop.clone();
+    let chat = desktop.read(cx).state().chat_in(viewer);
+    if let Some(chat) = chat.map(|chat| chat.key.clone()) {
+        open_chat_window(chat, cx);
+    }
+}
+
+pub fn open_chat_window(chat: ChatKey, cx: &mut App) {
+    cx.defer(move |cx| {
+        apply(Action::OpenChatWindow(chat.clone()), cx);
+        let desktop = cx.global::<Shell>().desktop.clone();
+        let window = desktop.read(cx).state().window_showing(&chat);
+        if let Some(chat) = window.map(|window| window.chat.clone()) {
+            show_chat_window(&chat, cx);
+        }
+    });
+}
+
+fn show_chat_window(chat: &ChatKey, cx: &mut App) {
+    match cx
+        .global::<Shell>()
+        .chats
+        .get(chat)
+        .map(|shown| shown.window)
+    {
+        Some(Some(window)) => {
+            window
+                .update(cx, |_, window, _| window.activate_window())
+                .ok();
+        }
+        Some(None) => {}
+        None => open_window_of(chat.clone(), true, cx),
+    }
+}
+
+fn bring_chats_back(cx: &mut App) {
+    if !std::mem::take(&mut cx.global_mut::<Shell>().brings_chats_back) {
+        return;
+    }
+    let desktop = cx.global::<Shell>().desktop.clone();
+    let windows = desktop.read(cx).state().windows().iter();
+    let chats: Vec<_> = windows.map(|window| window.chat.clone()).collect();
+    for chat in chats {
+        open_window_of(chat, false, cx);
+    }
+}
+
+fn open_window_of(chat: ChatKey, comes_forward: bool, cx: &mut App) {
+    let shell = cx.global_mut::<Shell>();
+    if shell.chats.contains_key(&chat) {
+        return;
+    }
+    let others = shell.chats.len();
+    shell.chats.insert(chat.clone(), ShownChat::default());
+    let desktop = shell.desktop.clone();
+    let saved = desktop.read(cx).state().window(&chat);
+    let saved = saved.and_then(|window| window.placement.as_ref());
+    let (bounds, display) = placement::opening_chat(saved, others, cx);
+    let (width, height) = WindowPlacement::MINIMUM_SIZE;
+    let options = WindowOptions {
+        window_bounds: Some(bounds),
+        display_id: display,
+        window_min_size: Some(size(px(width), px(height))),
+        focus: comes_forward,
+        ..window_options()
+    };
+    let shown = chat.clone();
+    let opened = cx.open_window(options, move |window, cx| {
+        let view = cx.new(|cx| ChatWindowView::new(desktop, shown.clone(), window, cx));
+        if let Some(shown) = cx.global_mut::<Shell>().chats.get_mut(&shown) {
+            shown.window = Some(window.window_handle());
+            shown.view = Some(view.downgrade());
+        }
+        cx.new(|cx| Root::new(view, window, cx))
+    });
+    cx.spawn(async move |cx| {
+        let opened = opened.await;
+        cx.update(|cx| {
+            if let Err(error) = opened {
+                eprintln!("Purrdr 開不了聊天視窗:{error}");
+                forget_chat_window(&chat, cx);
+            }
+            show_menus(cx);
+        });
+    })
+    .detach();
+}
+
+fn chat_window_closed(closed: WindowId, cx: &mut App) {
+    let mut chats = cx.global::<Shell>().chats.iter();
+    let is_closed = |window: AnyWindowHandle| window.window_id() == closed;
+    let chat = chats.find(|(_, shown)| shown.window.is_some_and(is_closed));
+    let Some(chat) = chat.map(|(chat, _)| chat.clone()) else {
+        return;
+    };
+    if cx.global::<Shell>().is_quitting {
+        return;
+    }
+    forget_chat_window(&chat, cx);
+    cx.global_mut::<Shell>().quits_without_tray = true;
+    decide_without_window(cx);
+}
+
+fn forget_chat_window(chat: &ChatKey, cx: &mut App) {
+    let shell = cx.global_mut::<Shell>();
+    shell.chats.remove(chat);
+    shell.chat_in_front.take_if(|front| front == chat);
+    let asked = shell.asks_in == Viewer::Window(chat.clone());
+    let desktop = shell.desktop.clone();
+    if asked && desktop.read(cx).state().tab_change().is_some() {
+        apply(Action::OnTab(TabAct::Dismiss), cx);
+    }
+    apply(Action::CloseChatWindow(chat.clone()), cx);
+    desktop.update(cx, |desktop, _| desktop.finish_saving());
+}
+
+pub fn chat_moved(chat: &ChatKey, window: &Window, cx: &mut App) {
+    let Some(placement) = placement::current(window, cx) else {
+        return;
+    };
+    if let Some(shown) = cx.global_mut::<Shell>().chats.get_mut(chat) {
+        shown.moved = Some(placement);
+    }
+}
+
+pub fn looked_at_chat(chat: &ChatKey, window: &Window, cx: &mut App) {
+    let shell = cx.global_mut::<Shell>();
+    let was = shell.chat_in_front.clone();
+    if window.is_window_active() {
+        shell.chat_in_front = Some(chat.clone());
+    } else {
+        shell.chat_in_front.take_if(|front| front == chat);
+    }
+    let front = shell.chat_in_front.clone();
+    if front != was {
+        apply_later(Action::LookAtChatWindow(front), cx);
+    }
 }
 
 pub fn search_chats(cx: &mut App) {
@@ -818,6 +1131,7 @@ fn open_main_window(cx: &mut App) {
             shell.opens_main = false;
             let opens_settings = std::mem::take(&mut shell.then_opens_settings);
             show_menus(cx);
+            bring_chats_back(cx);
             if opens_settings {
                 open_settings(cx);
             }

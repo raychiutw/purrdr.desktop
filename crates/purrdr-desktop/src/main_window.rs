@@ -1,6 +1,5 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::button::Button;
-use gpui_kit::component::input::{InputState, TextareaState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
 use gpui_kit::component::{
@@ -13,7 +12,7 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Action, ChatKey, ChatStatus, Columns, Content, Desktop, HostId, PaneId, Panes, SIDEBAR_WIDTHS,
-    State, Text, Token, VersionCheck,
+    State, Text, Token, VersionCheck, Viewer,
 };
 
 use crate::add_host::AddHost;
@@ -21,8 +20,8 @@ use crate::app;
 use crate::arrangement::Arrangement;
 use crate::chat_list::ChatList;
 use crate::commands::{
-    Chats, InFront, NewChat as NewChatAction, Now, OpenHosts, Opens, ToggleSidebar, View,
-    WindowMenuItem, not_in_git, window_menu, workspace_in_front,
+    Chats, InFront, NewChat as NewChatAction, Now, OpenHosts, OpenWindow, Opens, ToggleSidebar,
+    View, WindowMenuItem, not_in_git, window_menu, workspace_seen_by,
 };
 use crate::controls::{tool_button, tool_group};
 use crate::conversation_view::ConversationView;
@@ -35,7 +34,7 @@ use crate::tab_change_view::TabChangeView;
 use crate::terminal_view::TerminalView;
 use crate::theme;
 use crate::worktree_view::WorktreeView;
-use crate::{folder_view, layout};
+use crate::{folder_view, layout, system_panels};
 
 pub struct MainWindow {
     desktop: Entity<Desktop>,
@@ -65,12 +64,13 @@ impl MainWindow {
         let chats = cx.new(|cx| ChatList::new(desktop.clone(), window, cx));
         chats.update(cx, |chats, cx| chats.focus(window, cx));
         let content = cx.new(|cx| AddHost::new(desktop.clone(), window, cx));
-        let conversation = cx.new(|cx| ConversationView::new(desktop.clone(), window, cx));
+        let conversation =
+            cx.new(|cx| ConversationView::new(desktop.clone(), Viewer::Main, window, cx));
         let new_chat = cx.new(|cx| NewChatView::new(desktop.clone(), window, cx));
         let layout = cx.new(|cx| LayoutView::new(desktop.clone(), cx));
-        let tab_change = cx.new(|cx| TabChangeView::new(desktop.clone(), window, cx));
+        let tab_change = cx.new(|cx| TabChangeView::new(desktop.clone(), Viewer::Main, window, cx));
         let worktree = cx.new(|cx| WorktreeView::new(desktop.clone(), window, cx));
-        let terminal = cx.new(|cx| TerminalView::new(desktop.clone(), window, cx));
+        let terminal = cx.new(|cx| TerminalView::new(desktop.clone(), Viewer::Main, window, cx));
         let in_terminal = desktop.read(cx).state().terminal().is_some();
         if in_terminal {
             terminal.update(cx, |terminal, cx| terminal.focus(window, cx));
@@ -116,6 +116,7 @@ impl MainWindow {
         })
         .detach();
         window.on_window_should_close(cx, app::may_close_main);
+        system_panels::leave_out_of_window_menu(window);
         app::looked_at(window, cx);
         cx.defer_in(window, Self::version_checked);
         cx.defer_in(window, Self::leaving_new_chat);
@@ -155,16 +156,12 @@ impl MainWindow {
         in_view.then(|| self.conversation.clone())
     }
 
-    pub fn composer_input(&self, cx: &App) -> Entity<TextareaState> {
-        self.conversation.read(cx).composer_input(cx)
+    pub fn conversation(&self) -> Entity<ConversationView> {
+        self.conversation.clone()
     }
 
     pub fn terminal(&self) -> Entity<TerminalView> {
         self.terminal.clone()
-    }
-
-    pub fn request_input(&self, cx: &App) -> Option<Entity<InputState>> {
-        self.conversation.read(cx).request().read(cx).input()
     }
 
     pub fn focus_search(&self, window: &mut Window, cx: &mut App) {
@@ -474,7 +471,7 @@ fn title(state: &State, columns: Columns, words: &Words, cx: &App) -> Option<Div
             (
                 chat.name.clone(),
                 [Some(chat.host.as_str()), Some(&chat.workspace), shown],
-                Some(switch(in_terminal, needs_you, words, cx)),
+                Some(switch(Viewer::Main, in_terminal, needs_you, words, cx)),
             )
         }
         Content::Terminal(shown) => (
@@ -534,7 +531,13 @@ fn title(state: &State, columns: Columns, words: &Words, cx: &App) -> Option<Div
     })
 }
 
-fn switch(in_terminal: bool, needs_you: bool, words: &Words, cx: &App) -> Button {
+pub fn switch(
+    viewer: Viewer,
+    in_terminal: bool,
+    needs_you: bool,
+    words: &Words,
+    cx: &App,
+) -> Button {
     let button = if in_terminal {
         let name = words.get(Text::Conversation);
         Button::new("show-conversation")
@@ -552,7 +555,10 @@ fn switch(in_terminal: bool, needs_you: bool, words: &Words, cx: &App) -> Button
     };
     tool_button(button, cx)
         .flex_none()
-        .on_click(|_, _, cx| cx.defer(app::toggle_terminal))
+        .on_click(move |_, _, cx| {
+            let viewer = viewer.clone();
+            cx.defer(move |cx| app::toggle_terminal(&viewer, cx));
+        })
 }
 
 fn menu_button(
@@ -564,12 +570,13 @@ fn menu_button(
     let now = Now {
         system: running(cx),
         chats: Chats::of(state),
-        not_in_git: not_in_git(state),
-        workspace: workspace_in_front(state),
+        not_in_git: not_in_git(&Viewer::Main, state),
+        workspace: workspace_seen_by(&Viewer::Main, state),
         arrangement: Arrangement::of(state),
         view,
         is_checking_version: state.version_check == VersionCheck::Checking,
         in_front: InFront::Main,
+        windows: OpenWindow::all(state, Some(&Viewer::Main)),
         can_copy: false,
     };
     let items = window_menu(state.language, &now);

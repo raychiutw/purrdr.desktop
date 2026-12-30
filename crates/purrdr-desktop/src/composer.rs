@@ -9,7 +9,7 @@ use gpui_kit::{
     SharedString, Window, div,
 };
 use purrdr_desktop_core::{
-    Action, Blocked, ChatKey, ChatStatus, Desktop, StopTold, Stopping, Text, Token, Typed,
+    Action, Blocked, ChatKey, ChatStatus, Desktop, StopTold, Stopping, Text, Token, Typed, Viewer,
 };
 
 use crate::keys::{KeepComposing, NewLine, NextField, PreviousField};
@@ -22,6 +22,7 @@ const MOST_LINES_BESIDE_A_REQUEST: usize = 3;
 
 pub struct Composer {
     desktop: Entity<Desktop>,
+    viewer: Viewer,
     input: Entity<TextareaState>,
     chat: Option<ChatKey>,
     draft: Arc<str>,
@@ -30,7 +31,12 @@ pub struct Composer {
 }
 
 impl Composer {
-    pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        desktop: Entity<Desktop>,
+        viewer: Viewer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let input = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .auto_grow(1, MOST_LINES)
@@ -55,6 +61,7 @@ impl Composer {
             .detach();
         let mut this = Self {
             desktop: desktop.clone(),
+            viewer,
             input,
             chat: None,
             draft: Arc::default(),
@@ -86,11 +93,14 @@ impl Composer {
 
     fn changed(&mut self, desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) {
         let state = desktop.read(cx).state();
-        let shown = state.selected_chat();
+        let Some(view) = state.view(&self.viewer) else {
+            return;
+        };
+        let shown = state.chat_in(&self.viewer);
         let agent = shown.and_then(|chat| chat.agent.as_deref());
         let name = Words(state.language).about(Text::MessageTo, agent.unwrap_or("Agent"));
         let chat = shown.map(|chat| chat.key.clone());
-        let draft = state.composer().draft.clone();
+        let draft = view.composer.draft.clone();
         let is_other_chat = chat != self.chat;
         if *name != *self.name {
             self.name = name.into();
@@ -116,7 +126,8 @@ impl Composer {
     }
 
     fn leave_room(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let is_beside_a_request = self.desktop.read(cx).state().request().is_some();
+        let view = self.desktop.read(cx).state().view(&self.viewer);
+        let is_beside_a_request = view.is_some_and(|view| view.request.is_some());
         let is_short = window.viewport_size().height < layout::SHORT_WINDOW;
         let most = if is_beside_a_request && is_short {
             MOST_LINES_BESIDE_A_REQUEST
@@ -148,17 +159,18 @@ impl Composer {
 
     fn at_the_moment(&self, words: &Words, cx: &App) -> Option<AnyElement> {
         let state = self.desktop.read(cx).state();
+        let composer = &state.view(&self.viewer)?.composer;
         let is_working = state
-            .selected_chat()
+            .chat_in(&self.viewer)
             .is_some_and(|chat| chat.status == ChatStatus::Working);
-        let stopping = match state.composer().stopping {
+        let stopping = match composer.stopping {
             Stopping::Ready => None,
             Stopping::Asking => Some(words.get(Text::Stopping).to_owned()),
             Stopping::Told(told) => Some(told_about_stopping(told, words)),
         };
         let is_working = is_working
             && !matches!(
-                state.composer().stopping,
+                composer.stopping,
                 Stopping::Asking | Stopping::Told(StopTold::Stopped { .. })
             );
         if !is_working && stopping.is_none() {
@@ -181,8 +193,8 @@ impl Composer {
 
     fn stop_button(&self, words: &Words, cx: &App) -> Option<Button> {
         let state = self.desktop.read(cx).state();
-        let chat = state.selected_chat()?;
-        let composer = state.composer();
+        let chat = state.chat_in(&self.viewer)?;
+        let composer = &state.view(&self.viewer)?.composer;
         if chat.status != ChatStatus::Working || composer.blocked.is_some() {
             return None;
         }
@@ -224,7 +236,9 @@ impl Render for Composer {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.desktop.read(cx).state();
         let words = Words(state.language);
-        let blocked = state.composer().blocked;
+        let blocked = state
+            .view(&self.viewer)
+            .and_then(|view| view.composer.blocked);
         let input = self.input.read(cx);
         let (is_empty, is_composing) = (input.value().is_empty(), input.is_composing());
         let is_ready = blocked.is_none() && !is_composing && !input.value().trim().is_empty();

@@ -3,7 +3,7 @@ mod support;
 use purrdr_desktop_core::{
     Action, Barrier, Content, FolderAct, FolderName, FolderPicker, FolderTrouble, LaunchChoices,
     NewChat, NewChatAct, NewChatStage, NotStarted, PermissionMode, Setting, Step, TabTerminal,
-    TerminalEnd, TerminalSize, TerminalStatus,
+    TerminalEnd, TerminalSize, TerminalStatus, ViewAct, Viewer,
 };
 use purrdr_desktop_testing::{FakeChat, claude_offers, herdr_error};
 use serde_json::{Value, json};
@@ -161,8 +161,8 @@ fn only_a_terminal() -> Running {
     let mut running = filling();
     act(&mut running, NewChatAct::ChooseOnlyATerminal);
     start(&mut running);
-    running.apply(Action::SeeTerminal(true));
-    running.apply(Action::FitTerminal(SIZE));
+    running.apply(Action::InView(Viewer::Main, ViewAct::SeeTerminal(true)));
+    running.apply(Action::InView(Viewer::Main, ViewAct::FitTerminal(SIZE)));
     running.settle();
     running
 }
@@ -486,7 +486,11 @@ fn a_tab_with_only_a_terminal_opens_its_terminal() {
     assert_eq!(host.terminal().targets(), ["made-1-pane"]);
     assert!(asked(&running, "agent.start").is_empty());
     assert!(host.closed_tabs().is_empty());
-    running.desktop.terminal_mut().type_text("ls\r");
+    running
+        .desktop
+        .terminal_mut(&Viewer::Main)
+        .expect("終端機")
+        .type_text("ls\r");
     running.settle();
     assert_eq!(running.computer.host.terminal().typed(), "ls\r");
 }
@@ -537,14 +541,14 @@ fn a_terminal_in_use_elsewhere_can_be_taken_over() {
     running.computer.host.terminal().is_in_use();
     act(&mut running, NewChatAct::ChooseOnlyATerminal);
     start(&mut running);
-    running.apply(Action::SeeTerminal(true));
-    running.apply(Action::FitTerminal(SIZE));
+    running.apply(Action::InView(Viewer::Main, ViewAct::SeeTerminal(true)));
+    running.apply(Action::InView(Viewer::Main, ViewAct::FitTerminal(SIZE)));
     running.settle();
     assert_eq!(
         running.state().terminal(),
         Some(TerminalStatus::Ended(TerminalEnd::InUse))
     );
-    running.apply(Action::TakeOverTerminal);
+    running.apply(Action::InView(Viewer::Main, ViewAct::TakeOverTerminal));
     running.settle();
     assert_eq!(running.computer.host.terminal().taken_over(), 1);
     assert_eq!(running.state().terminal(), Some(TerminalStatus::Open));

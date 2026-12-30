@@ -3,7 +3,9 @@ mod support;
 use std::time::Duration;
 
 use jiff::{SignedDuration, Timestamp};
-use purrdr_desktop_core::{Action, Away, Columns, ConversationPhase, Place, RowContent};
+use purrdr_desktop_core::{
+    Action, Away, Columns, ConversationPhase, Place, RowContent, ViewAct, Viewer,
+};
 use purrdr_desktop_testing::{FakeChat, FakeMessage, Timers};
 use serde_json::json;
 use support::Running;
@@ -101,7 +103,7 @@ fn coming_back_after_a_while_tells_what_was_done_and_for_how_long() {
     ];
     assert_eq!(shown(&running), all);
 
-    running.apply(Action::ToggleAway);
+    running.apply(Action::InView(Viewer::Main, ViewAct::ToggleAway));
     assert_eq!(
         shown(&running),
         [
@@ -111,7 +113,7 @@ fn coming_back_after_a_while_tells_what_was_done_and_for_how_long() {
             "All tests pass."
         ]
     );
-    running.apply(Action::ToggleAway);
+    running.apply(Action::InView(Viewer::Main, ViewAct::ToggleAway));
     assert_eq!(shown(&running), all);
 }
 
@@ -148,7 +150,7 @@ fn what_is_said_after_coming_back_does_not_count() {
     host.writes("t1", [user("u2", "Go on", 45), agent("a3", "Three.", 50)]);
     running.settle();
     assert!(shown(&running).contains(&"1 in 3".to_owned()));
-    running.apply(Action::ToggleAway);
+    running.apply(Action::InView(Viewer::Main, ViewAct::ToggleAway));
     assert_eq!(
         shown(&running),
         [
@@ -288,7 +290,10 @@ fn leaving_at_the_summary_comes_back_to_what_follows_it() {
         .find(|row| matches!(row.content, RowContent::Away(_)));
     let row = summary.expect("摘要").id.clone();
     let place = Place { row, offset: 4. };
-    running.apply(Action::LeaveAt(running.key(REFUNDS), Some(place)));
+    running.apply(Action::InView(
+        Viewer::Main,
+        ViewAct::LeaveAt(running.key(REFUNDS), Some(place)),
+    ));
     let place = running.state().conversation().place.clone();
     assert_eq!(place.expect("位置").row, rows[3].id);
 }

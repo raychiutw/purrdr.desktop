@@ -7,6 +7,7 @@ use gpui_kit::{
     App, Bounds, ElementInputHandler, Pixels, ScrollDelta, TestAppContext, point, px, size,
 };
 use purrdr_desktop::composer_input;
+use purrdr_desktop_core::Viewer;
 use purrdr_desktop_testing::{FakeChat, FakeMessage, approval, questions, screen_approval};
 use serde_json::{Value, json};
 use support::{Screen, add_host, type_text};
@@ -62,7 +63,7 @@ fn has_keyboard(screen: &mut Screen) -> bool {
 fn with_ime<R>(screen: &mut Screen, action: impl FnOnce(&mut TestInput, &mut App) -> R) -> R {
     let main = screen.main;
     screen.step(main, |window, cx| {
-        let input = composer_input(cx).expect("有輸入框");
+        let input = composer_input(&Viewer::Main, cx).expect("有輸入框");
         let handler = ElementInputHandler::new(window.bounds(), input);
         action(&mut TestInput::new(handler, window), cx)
     })

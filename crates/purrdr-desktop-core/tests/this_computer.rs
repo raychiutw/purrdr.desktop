@@ -3,7 +3,7 @@ mod support;
 use purrdr_desktop_core::{
     Action, AddingHost, AddingWay, ConnectionKind, HostServiceId, HostStatus, HostTrouble,
     LeftOnHost, PairingFailure, RequestAct, RowContent, TerminalEnd, TerminalSize, TerminalStatus,
-    ThisComputer, Verdict,
+    ThisComputer, Verdict, ViewAct, Viewer,
 };
 use purrdr_desktop_testing::{
     self as relay, Computer, Error, FakeChat, FakeMessage, FakeReply, approval,
@@ -360,10 +360,13 @@ fn chatting() -> Running {
 
 fn in_terminal() -> Running {
     let mut running = chatting();
-    running.apply(Action::ShowTerminal);
-    running.apply(Action::SeeTerminal(true));
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowTerminal));
+    running.apply(Action::InView(Viewer::Main, ViewAct::SeeTerminal(true)));
     let (columns, rows) = (80, 24);
-    running.apply(Action::FitTerminal(TerminalSize { columns, rows }));
+    running.apply(Action::InView(
+        Viewer::Main,
+        ViewAct::FitTerminal(TerminalSize { columns, rows }),
+    ));
     assert_eq!(running.state().terminal(), Some(TerminalStatus::Open));
     running
 }
@@ -379,11 +382,15 @@ fn service_restarts(running: &mut Running) {
 #[test]
 fn chats_conversations_and_the_terminal_work_on_this_computer() {
     let mut running = in_terminal();
-    running.desktop.terminal_mut().type_text("ls");
+    running
+        .desktop
+        .terminal_mut(&Viewer::Main)
+        .expect("終端機")
+        .type_text("ls");
     running.settle();
     assert_eq!(running.computer.host.terminal().typed(), "ls");
 
-    running.apply(Action::ShowConversation);
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowConversation));
     let rows = &running.state().conversation().rows;
     let said = rows.iter().filter_map(|row| match &row.content {
         RowContent::Prose(text) => Some(text.to_string()),
@@ -402,7 +409,7 @@ fn a_restarted_host_service_ends_the_terminal_which_can_be_opened_again() {
     service_restarts(&mut running);
     let interrupted = TerminalStatus::Ended(TerminalEnd::Interrupted);
     assert_eq!(running.state().terminal(), Some(interrupted));
-    running.apply(Action::OpenTerminalAgain);
+    running.apply(Action::InView(Viewer::Main, ViewAct::OpenTerminalAgain));
     assert_eq!(running.state().terminal(), Some(TerminalStatus::Open));
 }
 

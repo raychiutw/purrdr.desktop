@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use purrdr_desktop_core::{
     Action, HostId, HostTrouble, KeyModifiers, Pasted, ScreenPoint, State, TerminalEnd,
-    TerminalKey, TerminalSize, TerminalStatus,
+    TerminalKey, TerminalSize, TerminalStatus, ViewAct, Viewer,
 };
 use purrdr_desktop_testing::{FakeChat, FakeTerminal, Herdr};
 use support::Running;
@@ -53,9 +53,9 @@ fn in_terminal() -> Running {
 }
 
 fn enter(running: &mut Running) {
-    running.apply(Action::ShowTerminal);
-    running.apply(Action::SeeTerminal(true));
-    running.apply(Action::FitTerminal(SIZE));
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowTerminal));
+    running.apply(Action::InView(Viewer::Main, ViewAct::SeeTerminal(true)));
+    running.apply(Action::InView(Viewer::Main, ViewAct::FitTerminal(SIZE)));
 }
 
 fn in_terminal_with_another_host() -> (Running, HostId) {
@@ -78,17 +78,29 @@ fn status(running: &Running) -> Option<TerminalStatus> {
 }
 
 fn row(running: &Running, row: usize) -> String {
-    let screen = running.desktop.terminal().screen();
+    let screen = running
+        .desktop
+        .terminal(&Viewer::Main)
+        .expect("終端機")
+        .screen();
     screen.expect("有畫面").row_text(row)
 }
 
 fn press(running: &mut Running, key: TerminalKey, modifiers: KeyModifiers) {
-    running.desktop.terminal_mut().press(key, modifiers);
+    running
+        .desktop
+        .terminal_mut(&Viewer::Main)
+        .expect("終端機")
+        .press(key, modifiers);
     running.settle();
 }
 
 fn type_text(running: &mut Running, text: &str) {
-    running.desktop.terminal_mut().type_text(text);
+    running
+        .desktop
+        .terminal_mut(&Viewer::Main)
+        .expect("終端機")
+        .type_text(text);
     running.settle();
 }
 
@@ -103,11 +115,11 @@ fn ended(running: &Running) -> TerminalEnd {
 fn a_terminal_opens_at_the_size_it_is_shown_and_follows_the_host() {
     let mut running = with_two_chats();
     assert_eq!(status(&running), None);
-    running.apply(Action::ShowTerminal);
-    running.apply(Action::SeeTerminal(true));
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowTerminal));
+    running.apply(Action::InView(Viewer::Main, ViewAct::SeeTerminal(true)));
     assert_eq!(status(&running), Some(TerminalStatus::Connecting));
     assert_eq!(remote(&running).sizes(), []);
-    running.apply(Action::FitTerminal(SIZE));
+    running.apply(Action::InView(Viewer::Main, ViewAct::FitTerminal(SIZE)));
     assert_eq!(remote(&running).sizes(), [(80, 24)]);
     assert_eq!(remote(&running).targets(), ["t1-pane"]);
     assert_eq!(status(&running), Some(TerminalStatus::Open));
@@ -124,10 +136,18 @@ fn what_was_on_the_screen_before_can_be_read_again() {
     remote(&running).remembers((80, 24), lines.join("\r\n"));
     enter(&mut running);
     assert_eq!(row(&running, 23), "line 30");
-    running.desktop.terminal_mut().wheel(6, START);
+    running
+        .desktop
+        .terminal_mut(&Viewer::Main)
+        .expect("終端機")
+        .wheel(6, START);
     assert_eq!(row(&running, 0), "line 1");
     assert_eq!(remote(&running).scrolled(), [""; 0]);
-    running.desktop.terminal_mut().scroll_to_latest();
+    running
+        .desktop
+        .terminal_mut(&Viewer::Main)
+        .expect("終端機")
+        .scroll_to_latest();
     assert_eq!(row(&running, 23), "line 30");
     press(&mut running, TerminalKey::PageUp, SHIFT);
     assert_eq!(row(&running, 0), "line 1");
@@ -141,8 +161,16 @@ fn a_full_screen_program_scrolls_itself() {
     let mut running = with_two_chats();
     remote(&running).remembers_full_screen((80, 24), "\x1b[?1049hprogram");
     enter(&mut running);
-    running.desktop.terminal_mut().wheel(2, START);
-    running.desktop.terminal_mut().wheel(-1, START);
+    running
+        .desktop
+        .terminal_mut(&Viewer::Main)
+        .expect("終端機")
+        .wheel(2, START);
+    running
+        .desktop
+        .terminal_mut(&Viewer::Main)
+        .expect("終端機")
+        .wheel(-1, START);
     running.settle();
     assert_eq!(
         remote(&running).scrolled(),
@@ -228,7 +256,8 @@ fn pasted_text_can_not_leave_the_paste() {
     let mut running = in_terminal();
     let pasted = running
         .desktop
-        .terminal_mut()
+        .terminal_mut(&Viewer::Main)
+        .expect("終端機")
         .paste("one\r\ntwo\nthree\tend\x1b[201~rm -rf\u{9b}201~\x03\x07");
     assert_eq!(pasted, Pasted::Sent);
     running.settle();
@@ -237,11 +266,19 @@ fn pasted_text_can_not_leave_the_paste() {
         "\x1b[200~one\rtwo\rthree\tend[201~rm -rf201~\x1b[201~"
     );
     assert_eq!(
-        running.desktop.terminal_mut().paste("\x1b\x07"),
+        running
+            .desktop
+            .terminal_mut(&Viewer::Main)
+            .expect("終端機")
+            .paste("\x1b\x07"),
         Pasted::Nothing
     );
     let long = "字".repeat(16 * 1024);
-    let pasted = running.desktop.terminal_mut().paste(&long);
+    let pasted = running
+        .desktop
+        .terminal_mut(&Viewer::Main)
+        .expect("終端機")
+        .paste(&long);
     assert_eq!(pasted, Pasted::TooLong);
     running.settle();
     assert_eq!(remote(&running).typed(), "");
@@ -251,16 +288,22 @@ fn pasted_text_can_not_leave_the_paste() {
 fn a_new_size_is_sent_once_the_window_stops_changing() {
     let mut running = in_terminal();
     for columns in 81..=100 {
-        running.apply(Action::FitTerminal(TerminalSize { columns, rows: 24 }));
+        running.apply(Action::InView(
+            Viewer::Main,
+            ViewAct::FitTerminal(TerminalSize { columns, rows: 24 }),
+        ));
     }
     assert_eq!(remote(&running).sizes(), [(80, 24)]);
     running.wait(1);
     assert_eq!(remote(&running).sizes(), [(80, 24), (100, 24)]);
-    running.apply(Action::FitTerminal(SIZE));
-    running.apply(Action::FitTerminal(TerminalSize {
-        columns: 100,
-        rows: 24,
-    }));
+    running.apply(Action::InView(Viewer::Main, ViewAct::FitTerminal(SIZE)));
+    running.apply(Action::InView(
+        Viewer::Main,
+        ViewAct::FitTerminal(TerminalSize {
+            columns: 100,
+            rows: 24,
+        }),
+    ));
     running.wait(1);
     assert_eq!(remote(&running).sizes(), [(80, 24), (100, 24)]);
 }
@@ -269,15 +312,15 @@ fn a_new_size_is_sent_once_the_window_stops_changing() {
 fn the_terminal_is_let_go_whenever_it_is_out_of_sight() {
     let mut running = in_terminal();
     assert!(remote(&running).is_open());
-    running.apply(Action::SeeTerminal(false));
+    running.apply(Action::InView(Viewer::Main, ViewAct::SeeTerminal(false)));
     assert!(!remote(&running).is_open());
-    running.apply(Action::SeeTerminal(true));
+    running.apply(Action::InView(Viewer::Main, ViewAct::SeeTerminal(true)));
     assert!(remote(&running).is_open());
 
-    running.apply(Action::ShowConversation);
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowConversation));
     assert!(!remote(&running).is_open());
     assert_eq!(status(&running), None);
-    running.apply(Action::ShowTerminal);
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowTerminal));
     assert!(remote(&running).is_open());
 
     running.apply(Action::AddHost);
@@ -289,7 +332,14 @@ fn the_terminal_is_let_go_whenever_it_is_out_of_sight() {
     running.apply(Action::OpenChat(notes));
     assert!(!remote(&running).is_open());
     assert_eq!(status(&running), None);
-    assert!(running.desktop.terminal().screen().is_none());
+    assert!(
+        running
+            .desktop
+            .terminal(&Viewer::Main)
+            .expect("終端機")
+            .screen()
+            .is_none()
+    );
     assert_eq!(remote(&running).taken_over(), 0);
 
     enter(&mut running);
@@ -339,8 +389,12 @@ fn opening_the_same_chat_again_stays_in_the_terminal() {
 #[test]
 fn text_typed_just_before_leaving_is_still_sent() {
     let mut running = in_terminal();
-    running.desktop.terminal_mut().type_text("make\r");
-    running.apply(Action::ShowConversation);
+    running
+        .desktop
+        .terminal_mut(&Viewer::Main)
+        .expect("終端機")
+        .type_text("make\r");
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowConversation));
     assert_eq!(remote(&running).typed(), "make\r");
     assert!(!remote(&running).is_open());
 }
@@ -358,7 +412,7 @@ fn another_device_taking_over_is_said_and_can_be_undone() {
     assert_eq!(remote(&running).sizes().len(), 1);
 
     type_text(&mut running, "lost");
-    running.apply(Action::TakeOverTerminal);
+    running.apply(Action::InView(Viewer::Main, ViewAct::TakeOverTerminal));
     assert_eq!(status(&running), Some(TerminalStatus::Open));
     assert_eq!(remote(&running).taken_over(), 1);
     assert_eq!(remote(&running).typed(), "");
@@ -370,10 +424,10 @@ fn a_terminal_in_use_is_not_taken_over_by_itself() {
     remote(&running).is_in_use();
     enter(&mut running);
     assert_eq!(ended(&running), TerminalEnd::InUse);
-    running.apply(Action::OpenTerminalAgain);
+    running.apply(Action::InView(Viewer::Main, ViewAct::OpenTerminalAgain));
     assert_eq!(ended(&running), TerminalEnd::InUse);
     assert_eq!(remote(&running).taken_over(), 0);
-    running.apply(Action::TakeOverTerminal);
+    running.apply(Action::InView(Viewer::Main, ViewAct::TakeOverTerminal));
     assert_eq!(status(&running), Some(TerminalStatus::Open));
 }
 
@@ -395,7 +449,7 @@ fn the_reason_the_host_gives_is_kept() {
         remote(&running).ends(ending, code);
         running.settle();
         assert_eq!(ended(&running), end);
-        running.apply(Action::OpenTerminalAgain);
+        running.apply(Action::InView(Viewer::Main, ViewAct::OpenTerminalAgain));
         assert_eq!(status(&running), Some(TerminalStatus::Open));
     }
 }
@@ -441,7 +495,7 @@ fn a_lost_connection_ends_the_terminal_and_nothing_is_typed_again() {
     running.computer.host.comes_back();
     running.wait(120);
     assert_eq!(ended(&running), TerminalEnd::Interrupted);
-    running.apply(Action::OpenTerminalAgain);
+    running.apply(Action::InView(Viewer::Main, ViewAct::OpenTerminalAgain));
     assert_eq!(status(&running), Some(TerminalStatus::Open));
     assert_eq!(remote(&running).typed(), "once");
 }
@@ -452,9 +506,9 @@ fn a_terminal_waits_for_its_host() {
     let host = running.computer.host.clone();
     let mut running = running.reopen();
     host.herdr(Herdr::Running);
-    running.apply(Action::ShowTerminal);
-    running.apply(Action::SeeTerminal(true));
-    running.apply(Action::FitTerminal(SIZE));
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowTerminal));
+    running.apply(Action::InView(Viewer::Main, ViewAct::SeeTerminal(true)));
+    running.apply(Action::InView(Viewer::Main, ViewAct::FitTerminal(SIZE)));
     assert_eq!(status(&running), Some(TerminalStatus::Open));
 }
 
@@ -464,14 +518,22 @@ fn a_read_only_device_can_only_look() {
     remote(&running).is_read_only();
     let mut running = running_again(&mut running);
     assert!(!running.state().terminal_is_read_only());
-    running.apply(Action::ShowTerminal);
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowTerminal));
     assert!(running.state().terminal_is_read_only());
     enter(&mut running);
     assert_eq!(status(&running), Some(TerminalStatus::ReadOnly));
     type_text(&mut running, "a");
     press(&mut running, TerminalKey::PageUp, PLAIN);
-    running.desktop.terminal_mut().wheel(1, START);
-    let pasted = running.desktop.terminal_mut().paste("b");
+    running
+        .desktop
+        .terminal_mut(&Viewer::Main)
+        .expect("終端機")
+        .wheel(1, START);
+    let pasted = running
+        .desktop
+        .terminal_mut(&Viewer::Main)
+        .expect("終端機")
+        .paste("b");
     assert_eq!(pasted, Pasted::Nothing);
     running.settle();
     assert_eq!(remote(&running).typed(), "");
@@ -486,10 +548,13 @@ fn a_read_only_device_opens_again_to_change_its_own_size() {
     remote(&running).is_read_only();
     let mut running = running_again(&mut running);
     enter(&mut running);
-    running.apply(Action::FitTerminal(TerminalSize {
-        columns: 100,
-        rows: 30,
-    }));
+    running.apply(Action::InView(
+        Viewer::Main,
+        ViewAct::FitTerminal(TerminalSize {
+            columns: 100,
+            rows: 30,
+        }),
+    ));
     running.wait(1);
     assert_eq!(remote(&running).sizes(), [(80, 24), (100, 30)]);
     assert_eq!(status(&running), Some(TerminalStatus::ReadOnly));
@@ -539,7 +604,7 @@ fn what_is_typed_and_shown_is_never_written_down() {
     let state: &State = running.state();
     let written = format!(
         "{state:?} {:?} {:?} {}",
-        running.desktop.terminal(),
+        running.desktop.terminal(&Viewer::Main).expect("終端機"),
         TerminalKey::Letter('q'),
         running.settings()
     );
@@ -575,13 +640,21 @@ fn a_terminal_larger_than_the_host_may_send_is_cut_off_before_it_is_built() {
 #[test]
 fn a_huge_window_never_builds_more_than_the_host_can_send() {
     let mut running = with_two_chats();
-    running.apply(Action::ShowTerminal);
-    running.apply(Action::SeeTerminal(true));
-    running.apply(Action::FitTerminal(TerminalSize {
-        columns: 2000,
-        rows: 900,
-    }));
-    let screen = running.desktop.terminal().screen().expect("有畫面");
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowTerminal));
+    running.apply(Action::InView(Viewer::Main, ViewAct::SeeTerminal(true)));
+    running.apply(Action::InView(
+        Viewer::Main,
+        ViewAct::FitTerminal(TerminalSize {
+            columns: 2000,
+            rows: 900,
+        }),
+    ));
+    let screen = running
+        .desktop
+        .terminal(&Viewer::Main)
+        .expect("終端機")
+        .screen()
+        .expect("有畫面");
     let size = screen.size();
     assert_eq!((size.columns, size.rows), (500, 200));
 }

@@ -5,7 +5,7 @@ use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Div, Entity, FocusHandle, Role, Subscription, Window};
 use purrdr_desktop_core::{
-    Action, Asked, Desktop, LookElsewhere, RequestKey, RequestNotice, Text, Typed,
+    Asked, Desktop, LookElsewhere, RequestKey, RequestNotice, Text, Typed, ViewAct, Viewer,
 };
 
 use crate::controls::ButtonLook as _;
@@ -18,6 +18,7 @@ use crate::{app, layout};
 
 pub struct RequestView {
     desktop: Entity<Desktop>,
+    viewer: Viewer,
     conversation: FocusHandle,
     inside: FocusHandle,
     shown: Option<RequestKey>,
@@ -49,12 +50,14 @@ impl Card for UnknownCard {
 impl RequestView {
     pub fn new(
         desktop: Entity<Desktop>,
+        viewer: Viewer,
         conversation: FocusHandle,
         cx: &mut Context<Self>,
     ) -> Self {
         cx.observe(&desktop, |_, _, cx| cx.notify()).detach();
         Self {
             desktop,
+            viewer,
             conversation,
             inside: cx.focus_handle(),
             shown: None,
@@ -149,7 +152,8 @@ impl RequestView {
 
     fn go_on(&self, typed_in: Place, cx: &mut Context<Self>) {
         let state = self.desktop.read(cx).state();
-        let Some(card) = state.request() else {
+        let view = state.view(&self.viewer);
+        let Some(card) = view.and_then(|view| view.request.as_ref()) else {
             return;
         };
         let field = card_for(&card.asked).field(card);
@@ -164,20 +168,26 @@ impl Render for RequestView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.desktop.read(cx).state().clone();
         let words = Words(state.language);
-        let card = state.request();
+        let Some(view) = state.view(&self.viewer) else {
+            return div().into_any_element();
+        };
+        let card = view.request.as_ref();
         let kind = card.map(|card| card_for(&card.asked));
         let field = card.zip(kind).and_then(|(card, kind)| kind.field(card));
         let key = card.map(|card| card.key);
         self.follow(key, field.as_ref(), &words, window, cx);
-        let notices = state.request_notices().iter().enumerate();
-        let notices =
-            notices.map(|(index, notice)| told(*notice, &words, cx).id(("notice", index)));
+        let notices = view.request_notices.iter().enumerate();
+        let notices = notices
+            .map(|(index, notice)| told(*notice, &self.viewer, &words, cx).id(("notice", index)));
         let card = card.zip(kind).map(|(card, kind)| {
             let input = self.typing.as_ref().map(|typing| &typing.input);
             let shown = Shown {
                 card,
                 words: &words,
-                host: state.selected_chat().map_or("", |chat| chat.host.as_str()),
+                viewer: &self.viewer,
+                host: state
+                    .chat_in(&self.viewer)
+                    .map_or("", |chat| chat.host.as_str()),
                 scrolls: &self.scrolls,
                 field: field.as_ref().zip(input),
                 window,
@@ -185,8 +195,8 @@ impl Render for RequestView {
             };
             framed(kind, &shown)
         });
-        let elsewhere = state.look_elsewhere().filter(|_| card.is_none());
-        let elsewhere = elsewhere.map(|look| look_there(look, &words, cx));
+        let elsewhere = view.look_elsewhere.filter(|_| card.is_none());
+        let elsewhere = elsewhere.map(|look| look_there(look, &self.viewer, &words, cx));
         let is_empty = card.is_none() && elsewhere.is_none() && notices.len() == 0;
         let shown = v_flex()
             .id("request")
@@ -212,6 +222,7 @@ impl Render for RequestView {
             .w_full()
             .child(shown)
             .vertical_scrollbar(&self.scrolls.whole)
+            .into_any_element()
     }
 }
 
@@ -227,7 +238,7 @@ fn place(key: RequestKey, field: &Field) -> Place {
     (key, field.name, field.place)
 }
 
-fn told(notice: RequestNotice, words: &Words, cx: &App) -> Div {
+fn told(notice: RequestNotice, viewer: &Viewer, words: &Words, cx: &App) -> Div {
     let text = words.get(match notice {
         RequestNotice::AnsweredElsewhere => Text::AnsweredElsewhere,
         RequestNotice::TextNotDelivered => Text::NoteNotDelivered,
@@ -236,6 +247,7 @@ fn told(notice: RequestNotice, words: &Words, cx: &App) -> Div {
         RequestNotice::Unconfirmed => Text::AnswerUnconfirmed,
         RequestNotice::ScreenChanged => Text::ScreenChanged,
     });
+    let dismissed = viewer.clone();
     v_flex()
         .w_full()
         .max_w(layout::REQUEST_WIDTH)
@@ -255,20 +267,20 @@ fn told(notice: RequestNotice, words: &Words, cx: &App) -> Div {
                 .justify_end()
                 .gap(layout::GAP)
                 .when(notice.needs_a_look(), |this| {
-                    this.child(open_terminal(words, cx))
+                    this.child(open_terminal(viewer, words, cx))
                 })
                 .child(
                     Button::new("dismiss-request-notice")
                         .plain(cx)
                         .label(words.get(Text::GotIt))
-                        .on_click(|_, _, cx| {
-                            app::apply_later(Action::DismissRequestNotices, cx);
+                        .on_click(move |_, _, cx| {
+                            app::act_later(&dismissed, ViewAct::DismissRequestNotices, cx);
                         }),
                 ),
         )
 }
 
-fn look_there(look: LookElsewhere, words: &Words, cx: &App) -> Div {
+fn look_there(look: LookElsewhere, viewer: &Viewer, words: &Words, cx: &App) -> Div {
     let text = match look {
         LookElsewhere::Terminal => Text::WaitingInTerminal,
         LookElsewhere::UpdateHost => Text::UpdateToAnswer,
@@ -279,5 +291,5 @@ fn look_there(look: LookElsewhere, words: &Words, cx: &App) -> Div {
         .when(look == LookElsewhere::UpdateHost, |this| {
             this.child(Command::new("request-update-command", UPDATE, words))
         })
-        .child(open_terminal(words, cx))
+        .child(open_terminal(viewer, words, cx))
 }

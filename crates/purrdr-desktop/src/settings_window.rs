@@ -21,7 +21,7 @@ use crate::parts::{
     sidebar, sidebar_row, switch, title_bar, title_bar_button, warning,
 };
 use crate::system::habits;
-use crate::{app, hosts_page, layout, licenses, notifications_page, theme};
+use crate::{app, hosts_page, layout, licenses, notifications_page, system_panels, theme};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -74,6 +74,7 @@ impl SettingsWindow {
         })
         .detach();
         app::look_up_system_choices(cx);
+        system_panels::leave_out_of_window_menu(window);
         cx.observe_window_activation(window, |_, window, cx| {
             if window.is_window_active() {
                 app::look_up_system_choices(cx);

@@ -7,7 +7,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Entity, Focusable as _, Subscription, Window};
 use purrdr_desktop_core::{
     Action, ClosingTab, ClosingWorkspace, Desktop, Language, Renamed, RenamingTab, TabAct,
-    TabChange, TabTrouble, Text, Typed,
+    TabChange, TabTrouble, Text, Typed, Viewer,
 };
 
 use crate::controls::ButtonLook as _;
@@ -17,6 +17,7 @@ use crate::{app, layout};
 
 pub struct TabChangeView {
     desktop: Entity<Desktop>,
+    viewer: Viewer,
     shown: Option<TabChange>,
     renaming: Option<Renaming>,
 }
@@ -32,7 +33,12 @@ struct RenameForm {
 }
 
 impl TabChangeView {
-    pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        desktop: Entity<Desktop>,
+        viewer: Viewer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         cx.observe_in(&desktop, window, |this, _, window, cx| {
             this.changed(window, cx);
         })
@@ -40,6 +46,7 @@ impl TabChangeView {
         cx.defer_in(window, Self::changed);
         Self {
             desktop,
+            viewer,
             shown: None,
             renaming: None,
         }
@@ -47,7 +54,10 @@ impl TabChangeView {
 
     fn changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let state = self.desktop.read(cx).state();
-        let (change, words) = (state.tab_change().cloned(), Words(state.language));
+        let change = state
+            .tab_change()
+            .filter(|_| app::asks_in(&self.viewer, cx));
+        let (change, words) = (change.cloned(), Words(state.language));
         let was = std::mem::replace(&mut self.shown, change.clone());
         if was == change {
             return;

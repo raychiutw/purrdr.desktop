@@ -7,7 +7,21 @@ use purrdr_desktop_core::{Area, Display, WindowPlacement};
 
 use crate::system::habits;
 
-pub fn opening(saved: Option<&WindowPlacement>, cx: &App) -> (WindowBounds, Option<DisplayId>) {
+type Opening = (WindowBounds, Option<DisplayId>);
+
+pub fn opening(saved: Option<&WindowPlacement>, cx: &App) -> Opening {
+    among_displays(|displays| WindowPlacement::opening(saved, displays), cx)
+}
+
+pub fn opening_chat(saved: Option<&WindowPlacement>, others: usize, cx: &App) -> Opening {
+    let others = u8::try_from(others).unwrap_or(u8::MAX);
+    among_displays(
+        |displays| WindowPlacement::opening_chat(saved, others, displays),
+        cx,
+    )
+}
+
+fn among_displays(place: impl FnOnce(&[Display]) -> WindowPlacement, cx: &App) -> Opening {
     let mut displays = cx.displays();
     if let Some(main) = cx.primary_display() {
         displays.retain(|display| display.id() != main.id());
@@ -20,7 +34,7 @@ pub fn opening(saved: Option<&WindowPlacement>, cx: &App) -> (WindowBounds, Opti
             usable: area(display.visible_bounds()),
         })
         .collect();
-    let placement = WindowPlacement::opening(saved, &choices);
+    let placement = place(&choices);
     let bounds = Bounds::new(
         point(px(placement.area.x), px(placement.area.y)),
         size(px(placement.area.width), px(placement.area.height)),

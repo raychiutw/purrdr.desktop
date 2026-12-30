@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::sync::MutexGuard;
 
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::Button;
@@ -12,9 +13,9 @@ use gpui_kit::{
     Window, canvas, div, point, px, rgb,
 };
 use purrdr_desktop_core::{
-    Action, ChatTerminal, Content, Desktop, HostStatus, KeyModifiers, PaletteMode, Pasted, Preedit,
+    ChatTerminal, Content, Desktop, HostStatus, KeyModifiers, PaletteMode, Pasted, Preedit,
     PreeditLayout, ScreenPoint, SelectionUnit, State, TERMINAL_BACKGROUND, TerminalEnd,
-    TerminalKey, TerminalSize, TerminalStatus, Text, Token,
+    TerminalKey, TerminalScreen, TerminalSize, TerminalStatus, Text, Token, ViewAct, Viewer,
 };
 
 use crate::controls::ButtonLook as _;
@@ -31,6 +32,7 @@ const SMALLEST: (usize, usize) = (2, 1);
 
 pub struct TerminalView {
     desktop: Entity<Desktop>,
+    viewer: Viewer,
     focus: FocusHandle,
     visible: bool,
     seen: Option<TerminalSize>,
@@ -50,7 +52,12 @@ struct Bar {
 }
 
 impl TerminalView {
-    pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        desktop: Entity<Desktop>,
+        viewer: Viewer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let focus = cx.focus_handle();
         let blur = cx.on_blur(&focus, window, |this, window, cx| {
             this.selecting = false;
@@ -64,6 +71,7 @@ impl TerminalView {
         });
         Self {
             desktop,
+            viewer,
             focus,
             visible: true,
             seen: None,
@@ -91,8 +99,7 @@ impl TerminalView {
     }
 
     pub fn row_text(&self, row: usize, cx: &App) -> String {
-        let screen = self.desktop.read(cx).terminal().screen();
-        screen
+        self.screen(cx)
             .map(|screen| screen.row_text(row))
             .unwrap_or_default()
     }
@@ -107,7 +114,7 @@ impl TerminalView {
 
     pub fn lose_sight(&mut self, cx: &mut Context<Self>) {
         if self.seen.take().is_some() {
-            app::apply_later(Action::SeeTerminal(false), cx);
+            app::act_later(&self.viewer, ViewAct::SeeTerminal(false), cx);
         }
     }
 
@@ -120,17 +127,25 @@ impl TerminalView {
     }
 
     fn is_open(&self, cx: &App) -> bool {
-        self.desktop.read(cx).state().terminal() == Some(TerminalStatus::Open)
+        self.status(cx) == Some(TerminalStatus::Open)
+    }
+
+    fn status(&self, cx: &App) -> Option<TerminalStatus> {
+        self.desktop.read(cx).state().view(&self.viewer)?.terminal
+    }
+
+    fn screen<'a>(&self, cx: &'a App) -> Option<MutexGuard<'a, TerminalScreen>> {
+        self.desktop.read(cx).terminal(&self.viewer)?.screen()
     }
 
     fn change<R>(
         &mut self,
         cx: &mut Context<Self>,
         change: impl FnOnce(&mut ChatTerminal) -> R,
-    ) -> R {
-        let result = self
-            .desktop
-            .update(cx, |desktop, _| change(desktop.terminal_mut()));
+    ) -> Option<R> {
+        let result = self.desktop.update(cx, |desktop, _| {
+            desktop.terminal_mut(&self.viewer).map(change)
+        });
         cx.notify();
         result
     }
@@ -158,14 +173,14 @@ impl TerminalView {
         };
         if self.visible && self.seen != Some(size) {
             self.seen = Some(size);
-            app::apply_later(Action::FitTerminal(size), cx);
-            app::apply_later(Action::SeeTerminal(true), cx);
+            app::act_later(&self.viewer, ViewAct::FitTerminal(size), cx);
+            app::act_later(&self.viewer, ViewAct::SeeTerminal(true), cx);
         }
     }
 
     fn preedit_layout(&self, cx: &App) -> Option<PreeditLayout> {
         let preedit = self.preedit.as_ref()?;
-        let screen = self.desktop.read(cx).terminal().screen()?;
+        let screen = self.screen(cx)?;
         let size = screen.size();
         Some(preedit.layout(
             screen.insertion_point(),
@@ -179,10 +194,10 @@ impl TerminalView {
         let caret = self.preedit.as_ref().zip(layout.as_ref());
         let caret = caret.map(|(preedit, layout)| layout.position(preedit.selection().end));
         let connected = matches!(
-            self.desktop.read(cx).state().terminal(),
+            self.status(cx),
             Some(TerminalStatus::Open | TerminalStatus::ReadOnly)
         );
-        let screen = self.desktop.read(cx).terminal().screen();
+        let screen = self.screen(cx);
         let (runs, cursor) = screen
             .map(|screen| (screen.runs(), screen.cursor()))
             .unwrap_or_default();
@@ -208,7 +223,7 @@ impl TerminalView {
 
     fn screen_point(&self, position: Point<Pixels>, cx: &App) -> Option<ScreenPoint> {
         let grid = self.grid?;
-        let size = self.desktop.read(cx).terminal().screen()?.size();
+        let size = self.screen(cx)?.size();
         let offset = position - grid.origin;
         let column = (offset.x / grid.cell.width).max(0.);
         let row = (offset.y / grid.cell.height).max(0.);
@@ -279,7 +294,7 @@ impl TerminalView {
     }
 
     fn selected_text(&self, cx: &App) -> Option<String> {
-        self.desktop.read(cx).terminal().screen()?.selected_text()
+        self.screen(cx)?.selected_text()
     }
 
     pub fn has_selection(&self, cx: &App) -> bool {
@@ -301,7 +316,7 @@ impl TerminalView {
         };
         self.send_ended_composition(cx);
         let pasted = self.change(cx, |terminal| terminal.paste(&text));
-        self.pasted_too_much = pasted == Pasted::TooLong;
+        self.pasted_too_much = pasted == Some(Pasted::TooLong);
     }
 
     fn drawing(&self, moved_by: Pixels, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -368,9 +383,10 @@ impl TerminalView {
         if self.pasted_too_much {
             return Some(says(Text::PastedTooMuch));
         }
-        let (id, name) = match state.content() {
-            Content::Chat(chat) => (chat.key.host(), chat.host.as_str()),
-            Content::Terminal(terminal) => (&terminal.host, terminal.host_name.as_str()),
+        let view = state.view(&self.viewer)?;
+        let (id, name) = match (state.chat_in(&self.viewer), state.content()) {
+            (Some(chat), _) => (chat.key.host(), chat.host.as_str()),
+            (None, Content::Terminal(terminal)) => (&terminal.host, terminal.host_name.as_str()),
             _ => return None,
         };
         let mut hosts = state.hosts.iter();
@@ -385,7 +401,7 @@ impl TerminalView {
                 button: None,
             }
         };
-        match state.terminal()? {
+        match view.terminal? {
             TerminalStatus::Ended(end) => {
                 let said = match end {
                     TerminalEnd::TakenOver | TerminalEnd::InUse => says(Text::TerminalInUse),
@@ -398,10 +414,10 @@ impl TerminalView {
                         explained(told_about(HostStatus::Troubled(trouble)))
                     }
                 };
-                let (id, label, action) = if end.is_someone_else() {
-                    ("take-over", Text::UseItHere, Action::TakeOverTerminal)
+                let (id, label, act) = if end.is_someone_else() {
+                    ("take-over", Text::UseItHere, ViewAct::TakeOverTerminal)
                 } else {
-                    ("open-again", Text::ConnectAgain, Action::OpenTerminalAgain)
+                    ("open-again", Text::ConnectAgain, ViewAct::OpenTerminalAgain)
                 };
                 let button =
                     Button::new(id)
@@ -409,7 +425,7 @@ impl TerminalView {
                         .label(words.get(label))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.focus.focus(window, cx);
-                            app::apply_later(action.clone(), cx);
+                            app::act_later(&this.viewer, act.clone(), cx);
                         }));
                 Some(Bar {
                     button: Some(button),
@@ -425,7 +441,7 @@ impl TerminalView {
                         .then(|| try_again("try-terminal-host", host, words, cx)),
                     ..explained(told(host))
                 }),
-                _ if state.terminal_is_read_only() => Some(says(Text::TerminalReadOnly)),
+                _ if view.terminal_is_read_only => Some(says(Text::TerminalReadOnly)),
                 _ => None,
             },
             TerminalStatus::Open => None,
@@ -433,8 +449,7 @@ impl TerminalView {
     }
 
     fn overlays(&self, words: &Words, connecting: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let desktop = self.desktop.read(cx);
-        let screen = desktop.terminal().screen();
+        let screen = self.screen(cx);
         let is_empty = || {
             screen
                 .as_ref()
@@ -642,7 +657,7 @@ impl EntityInputHandler for TerminalView {
     ) -> Option<Bounds<Pixels>> {
         let grid = self.grid?;
         let Some(layout) = self.preedit_layout(cx) else {
-            let (row, column) = self.desktop.read(cx).terminal().screen()?.insertion_point();
+            let (row, column) = self.screen(cx)?.insertion_point();
             return Some(grid.bounds(row, column, 1));
         };
         let (row, column) = layout.position(range.start);
@@ -670,12 +685,13 @@ impl Render for TerminalView {
         let state = self.desktop.read(cx).state().clone();
         let words = Words(state.language);
         let bar = self.bar(&state, &words, cx);
-        let (above, over) = if state.terminal_is_read_only() {
+        let view = state.view(&self.viewer);
+        let (above, over) = if view.is_some_and(|view| view.terminal_is_read_only) {
             (bar, None)
         } else {
             (None, bar)
         };
-        let connecting = state.terminal() == Some(TerminalStatus::Connecting) && over.is_none();
+        let connecting = self.status(cx) == Some(TerminalStatus::Connecting) && over.is_none();
         let moved_by = if over.is_some() {
             layout::TERMINAL_BAR_HEIGHT
         } else {

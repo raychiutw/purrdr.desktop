@@ -8,6 +8,7 @@ use gpui_kit::{
     ScrollDelta, TestAppContext, WindowVisibility, point, px,
 };
 use purrdr_desktop::{TerminalView, terminal_view};
+use purrdr_desktop_core::Viewer;
 use purrdr_desktop_testing::{FakeChat, FakeTerminal};
 use support::{Screen, add_host, type_text};
 
@@ -64,7 +65,10 @@ fn show(screen: &mut Screen, output: &str) {
 }
 
 fn view(screen: &mut Screen) -> Entity<TerminalView> {
-    screen.cx.update(|cx| terminal_view(cx)).expect("終端機")
+    screen
+        .cx
+        .update(|cx| terminal_view(&Viewer::Main, cx))
+        .expect("終端機")
 }
 
 fn composing(screen: &mut Screen) -> Option<String> {

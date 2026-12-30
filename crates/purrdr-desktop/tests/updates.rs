@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use gpui_kit::{TestAppContext, px};
 use purrdr_desktop::{COMMANDS, System, reopen};
-use purrdr_desktop_core::{Action, Language, LanguageChoice};
+use purrdr_desktop_core::{Action, Language, LanguageChoice, Viewer};
 use purrdr_desktop_testing::{Computer, FakeChat, FakeRelease};
 use support::{Notices, Screen, add_host, strike, type_text};
 
@@ -217,7 +217,9 @@ fn an_offer_does_not_interrupt_writing_in_a_narrow_window(cx: &mut TestAppContex
     screen.settle();
     screen.click_label(main, "Refund retries, Idle, Studio Mac");
     screen.resize(500.);
-    let input = screen.cx.update(|cx| purrdr_desktop::composer_input(cx));
+    let input = screen
+        .cx
+        .update(|cx| purrdr_desktop::composer_input(&Viewer::Main, cx));
     let id = ("input", input.expect("有輸入框").entity_id());
     screen.click(main, id);
     type_text(&mut screen, "Ship ");

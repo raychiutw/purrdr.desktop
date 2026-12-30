@@ -7,7 +7,7 @@ use gpui_kit::{
     ClipboardItem, Modifiers, MouseButton, OwnedMenuItem, TestAppContext, VisualTestContext, point,
     px,
 };
-use purrdr_desktop_core::{Action, Language, LanguageChoice};
+use purrdr_desktop_core::{Action, Language, LanguageChoice, Viewer};
 use purrdr_desktop_testing::{FakeChat, FakeMessage};
 use support::{Screen, add_host, type_text};
 
@@ -47,7 +47,7 @@ fn clipboard(screen: &Screen) -> Option<String> {
 
 fn written(screen: &mut Screen) -> String {
     screen.cx.update(|cx| {
-        let input = purrdr_desktop::composer_input(cx).expect("輸入框");
+        let input = purrdr_desktop::composer_input(&Viewer::Main, cx).expect("輸入框");
         input.read(cx).value().to_string()
     })
 }

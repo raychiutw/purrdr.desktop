@@ -2,6 +2,7 @@ mod support;
 
 use gpui_kit::test::{TestInput, TestWindowExt};
 use gpui_kit::{ElementId, ElementInputHandler, Pixels, TestAppContext, px};
+use purrdr_desktop_core::Viewer;
 use purrdr_desktop_testing::{FakeChat, FakeHost, FakeMessage};
 use support::{PASTE, Screen, add_host, type_text};
 
@@ -53,7 +54,9 @@ fn open(screen: &mut Screen, chat: &str) {
 
 fn write_here(screen: &mut Screen) {
     let main = screen.main;
-    let input = screen.cx.update(|cx| purrdr_desktop::composer_input(cx));
+    let input = screen
+        .cx
+        .update(|cx| purrdr_desktop::composer_input(&Viewer::Main, cx));
     let id = ("input", input.expect("有輸入框").entity_id());
     screen.click(main, id);
 }
@@ -79,7 +82,7 @@ fn height(screen: &mut Screen) -> Pixels {
 
 fn with_ime(screen: &mut Screen, action: impl FnOnce(&mut TestInput, &mut gpui_kit::App)) {
     let main = screen.main;
-    let field = purrdr_desktop::composer_input;
+    let field = |cx: &gpui_kit::App| purrdr_desktop::composer_input(&Viewer::Main, cx);
     screen.step(main, |window, cx| {
         let input = field(cx).expect("有輸入框");
         let id: ElementId = ("input", input.entity_id()).into();

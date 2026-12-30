@@ -4,8 +4,8 @@ use std::fs;
 
 use purrdr_desktop_core::{
     Action, AppearanceChoice, Area, ChatKey, Columns, Desktop, HostId, HostStatus, Language,
-    LanguageChoice, Place, SettingsPage, SettingsTrouble, Step, TerminalSize, Typed,
-    WindowPlacement,
+    LanguageChoice, Place, SettingsPage, SettingsTrouble, Step, TerminalSize, Typed, ViewAct,
+    Viewer, WindowPlacement,
 };
 use purrdr_desktop_testing::FakeMessage;
 use support::Running;
@@ -58,15 +58,18 @@ fn an_action_that_changes_no_setting_writes_nothing() {
         |running, _| Action::RenameHost(host(running), " Studio  Mac ".into()),
         |running, _| Action::RenameHost(host(running), "\t".into()),
         |_, chat| Action::OpenChat(chat),
-        |_, chat| Action::LeaveAt(chat, None),
+        |_, chat| Action::InView(Viewer::Main, ViewAct::LeaveAt(chat, None)),
         |_, _| Action::OpenSelectedChat,
         |_, _| Action::SearchChats(Typed::new("refund")),
         |_, chat| Action::Write(chat, Typed::new("Hello")),
         |_, _| {
-            Action::FitTerminal(TerminalSize {
-                columns: 80,
-                rows: 24,
-            })
+            Action::InView(
+                Viewer::Main,
+                ViewAct::FitTerminal(TerminalSize {
+                    columns: 80,
+                    rows: 24,
+                }),
+            )
         },
         |_, _| Action::AddHost,
         |_, _| Action::CancelAddingHost,
@@ -97,7 +100,7 @@ fn an_action_that_changes_a_setting_is_always_written() {
         |_, chat| Action::TogglePin(chat),
         |_, chat| Action::ToggleMute(chat),
         |_, chat| Action::ToggleMute(chat),
-        |running, chat| Action::LeaveAt(chat, first_row(running)),
+        |running, chat| Action::InView(Viewer::Main, ViewAct::LeaveAt(chat, first_row(running))),
         |_, _| Action::StepChat(Step::Next),
         |_, _| Action::MoveSelection(Step::Previous),
     ];
@@ -133,7 +136,7 @@ fn a_place_the_host_no_longer_has_is_forgotten_on_disk_too() {
     let mut running = talking();
     let place = first_row(&running);
     let chat = opened(&running);
-    running.apply(Action::LeaveAt(chat, place));
+    running.apply(Action::InView(Viewer::Main, ViewAct::LeaveAt(chat, place)));
     let host = &running.computer.host;
     host.rewrites("t1", [FakeMessage::user("u9", "Something else")]);
     let running = running.reopen();
@@ -200,7 +203,7 @@ fn a_damaged_file_is_only_written_over_by_what_the_user_changes() {
     let mut running = talking();
     let place = first_row(&running);
     let chat = opened(&running);
-    running.apply(Action::LeaveAt(chat, place));
+    running.apply(Action::InView(Viewer::Main, ViewAct::LeaveAt(chat, place)));
     let mut damaged: serde_json::Value = serde_json::from_str(&running.settings()).expect("設定檔");
     damaged["language"] = "xx".into();
     let damaged = damaged.to_string();

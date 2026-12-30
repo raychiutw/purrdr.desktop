@@ -4,7 +4,7 @@ use std::fs;
 
 use purrdr_desktop_core::{
     Action, AddingHost, ConnectionId, ConnectionKind, HostId, HostStatus, HostTrouble,
-    OutgoingStatus, Removal, SettingsPage, TerminalSize, TerminalStatus, Typed,
+    OutgoingStatus, Removal, SettingsPage, TerminalSize, TerminalStatus, Typed, ViewAct, Viewer,
 };
 use purrdr_desktop_testing::{Certificate, Computer};
 use support::Running;
@@ -174,10 +174,13 @@ fn the_terminal_can_be_opened_again_over_the_chosen_method() {
     running.computer.host.shows(two_chats());
     running.settle();
     open(&mut running, "Refund retries");
-    running.apply(Action::ShowTerminal);
-    running.apply(Action::SeeTerminal(true));
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowTerminal));
+    running.apply(Action::InView(Viewer::Main, ViewAct::SeeTerminal(true)));
     let (columns, rows) = (80, 24);
-    running.apply(Action::FitTerminal(TerminalSize { columns, rows }));
+    running.apply(Action::InView(
+        Viewer::Main,
+        ViewAct::FitTerminal(TerminalSize { columns, rows }),
+    ));
     assert_eq!(running.state().terminal(), Some(TerminalStatus::Open));
     let ssh = id(&running, SSH);
     choose(&mut running, &ssh);
@@ -185,7 +188,7 @@ fn the_terminal_can_be_opened_again_over_the_chosen_method() {
         running.state().terminal(),
         Some(TerminalStatus::Ended(_))
     ));
-    running.apply(Action::OpenTerminalAgain);
+    running.apply(Action::InView(Viewer::Main, ViewAct::OpenTerminalAgain));
     assert_eq!(running.state().terminal(), Some(TerminalStatus::Open));
     assert_eq!(running.computer.host.lines(), 1);
 }
