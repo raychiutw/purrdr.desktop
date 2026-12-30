@@ -269,7 +269,7 @@ fn a_read_only_pairing_can_only_download() {
 #[test]
 fn an_older_host_that_takes_no_uploads_says_so() {
     let running = Running::with_files(&["a.txt"]);
-    running.files().lacks("file_uploads");
+    running.files().lacks("folder_upload");
     let mut running = running.reopen();
     running.on_files(FilesAct::Go(LEDGER.into()));
     assert!(!running.window().takes_uploads);
