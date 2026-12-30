@@ -16,6 +16,7 @@ use crate::background::{self, Background, Reach, WorkClock, handed_off};
 use crate::cause::{Cause, Refusal};
 use crate::changes::{ChangesBook, Following};
 use crate::chat_panel::{DEFAULT_PANEL_WIDTH, panel_width};
+use crate::chat_usage::{self, ContextBook};
 use crate::chat_view::{Reloads, Sight};
 use crate::chats::{beside, found, merged};
 use crate::connection_test::{Testing, Then};
@@ -916,6 +917,7 @@ pub struct Desktop {
     looks_at_settings: bool,
     upkeep: Upkeep,
     plan_usages: PlanUsages,
+    contexts: ContextBook,
     checking: Option<Hold>,
     until_next_check: Option<Hold>,
     looking_at: Option<ChatKey>,
@@ -1074,6 +1076,7 @@ impl Desktop {
             looks_at_settings: false,
             upkeep: Upkeep::default(),
             plan_usages: PlanUsages::default(),
+            contexts: ContextBook::default(),
             new_devices: NewDevices::default(),
             sign_ins: TailscaleSignIns::default(),
             opened_links: OpenedLinks::default(),
@@ -1425,7 +1428,7 @@ impl Desktop {
             Action::ReadUsageAgain(agent, host) => {
                 self.plan_usages.read_again(agent, &host, &self.state.hosts);
             }
-            Action::ReloadChatUsage => {}
+            Action::ReloadChatUsage => self.contexts.reload(),
             Action::ReloadUsage => self.plan_usages.read_all_again(&self.state.hosts),
             Action::ShowUsageLeft(shows_left) => self.state.shows_usage_left = shows_left,
             Action::ShowAccountEmail(shows_email) => {
@@ -2025,6 +2028,7 @@ impl Desktop {
             }
             Done::NoteRead(read) => self.notes.read(read),
             Done::AgentsRead(read) => self.background.read(read),
+            Done::ContextRead(read) => self.contexts.read(read, self.now()),
             Done::AgentsStopped(stopped) => {
                 let now = self.now();
                 self.background.stopped(stopped, now);
@@ -2512,7 +2516,54 @@ impl Desktop {
         }
     }
 
+    fn follow_chat_usage(&mut self) {
+        let sections = self.state.panel_sections();
+        let is_shown = self.state.panel_open && sections.contains(&PanelSection::Usage);
+        let chat = self.state.chat_behind();
+        let following = chat.map(|chat| chat_usage::Following {
+            chat: &chat.key,
+            known: self.hosts.chat(&chat.key),
+            status: chat.status,
+            is_shown,
+            is_connected: self.hosts.may_ask(chat.key.host()).is_ok(),
+        });
+        let wants = self.contexts.follow(following);
+        let shown = chat.filter(|_| is_shown).and_then(|chat| {
+            let agent = UsageAgent::called(chat.agent.as_deref()?)?;
+            Some((chat.key.host().clone(), agent))
+        });
+        self.plan_usages.show_beside_chat(shown, wants.plan);
+        let host = chat.map(|chat| chat.key.host().clone());
+        if let Some((read, host)) = wants.context.zip(host)
+            && let Ok(connection) = self.hosts.may_ask(&host)
+        {
+            let errand = Errand::ReadContext(read);
+            self.runner.start(self.hosts.run(&host, connection, errand));
+        }
+    }
+
+    fn chat_usage(&self, now: Timestamp) -> Option<ChatUsage> {
+        let sections = self.state.panel_sections();
+        let is_shown = self.state.panel_open && sections.contains(&PanelSection::Usage);
+        let chat = self.state.chat_behind().filter(|_| is_shown)?;
+        let hosts = &self.state.hosts;
+        let host = hosts.iter().find(|host| host.id == *chat.key.host())?;
+        let agent = chat.agent.as_deref().and_then(UsageAgent::called);
+        let reads_plan = agent.is_some_and(|agent| self.plan_usages.is_reading(&host.id, agent));
+        Some(ChatUsage {
+            host: host.id.clone(),
+            host_name: host.name.clone(),
+            agent,
+            context: self.contexts.shown(),
+            plan: self.plan_usages.of_chat(host, agent, hosts, now),
+            read_only: host.read_only,
+            is_offline: !host.is_reached,
+            is_reading: host.is_reached && (reads_plan || self.contexts.is_reading()),
+        })
+    }
+
     fn keep_plan_usage(&mut self) {
+        self.follow_chat_usage();
         for to_read in self.plan_usages.due(&self.state.hosts) {
             let host = to_read.host.clone();
             if let Some(connection) = self.hosts.reached(&host) {
@@ -2522,6 +2573,7 @@ impl Desktop {
         }
         if let Ok(now) = Timestamp::try_from(self.runner.now()) {
             self.state.plan_usage = self.plan_usages.cards(&self.state.hosts, now);
+            self.state.chat_usage = self.chat_usage(now);
         }
     }
 
@@ -3046,6 +3098,7 @@ impl Desktop {
             Viewer::Main => {
                 self.reload_hosts();
                 self.changes.reload();
+                self.contexts.reload();
                 if matches!(self.state.content(), Content::Chat(_)) && !self.state.main.in_terminal
                 {
                     self.reload_conversation(viewer);

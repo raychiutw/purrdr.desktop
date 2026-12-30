@@ -14,6 +14,7 @@ use crate::adding::{KnownMethod, ToAdd};
 use crate::background::{AgentsRead, AgentsStopped, ToReadAgents, ToStopAgents};
 use crate::cause::Cause;
 use crate::changes::{ChangesRead, ToReadChanges};
+use crate::chat_usage::{ContextRead, ToReadContext};
 use crate::chat_view::Reloads;
 use crate::connection_test::ToTest;
 use crate::connections::SignInKey;
@@ -107,6 +108,7 @@ pub(crate) enum Errand {
     CreateWorktree(ToCreateWorktree),
     LookAtProject(ToLookAtProject),
     ReadUsage(ToReadUsage),
+    ReadContext(ToReadContext),
 }
 
 pub(crate) enum Done {
@@ -133,6 +135,7 @@ pub(crate) enum Done {
     WorktreeCreated(WorktreeCreated),
     ProjectSeen(ProjectSeen),
     UsageRead(HostId, UsageAgent, Result<PlanUsage, Error>),
+    ContextRead(ContextRead),
     Discarded,
 }
 
@@ -354,6 +357,7 @@ impl Errand {
                 Done::NewDeviceAnswered(answer.send(&connection).await)
             }
             Self::CreateWorktree(create) => Done::WorktreeCreated(create.run(&connection).await),
+            Self::ReadContext(read) => Done::ContextRead(read.run(&connection).await),
             Self::ReadUsage(ToReadUsage { host, agent, anew }) => {
                 let read = match anew {
                     true => connection.refresh_plan_usage(&agent.kind()).await,

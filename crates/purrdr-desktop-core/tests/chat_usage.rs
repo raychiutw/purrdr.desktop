@@ -56,6 +56,7 @@ fn reconnect(running: &mut Running) {
     running.settle();
     running.computer.host.comes_back();
     running.finish_retries();
+    running.settle();
 }
 
 fn works_then_stops(running: &mut Running) {
