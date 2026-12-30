@@ -4,7 +4,7 @@ use purrdr_desktop_core::{
     Action, FileSelect, FilesAct, FilesQuestion, FilesWindow, HostId, SameNameQuestion, TooLarge,
     Typed,
 };
-use purrdr_desktop_testing::FakeFileManagement;
+use purrdr_desktop_testing::{Certificate, Computer, FakeFileManagement};
 
 use super::Running;
 
@@ -19,8 +19,27 @@ impl Running {
         self.computer.host.managed_files()
     }
 
+    pub fn with_a_direct_host() -> Self {
+        let computer = Computer::new();
+        computer.host.identifies_as("studio");
+        computer
+            .host
+            .answers_at("https://192.0.2.20:47821", Certificate::SelfSigned);
+        let mut running = Self::on(computer);
+        running.pair();
+        running.computer.host.approve();
+        running.wait(3);
+        let name = "Studio Mac".into();
+        running.apply(Action::FinishAddingHost { name });
+        running
+    }
+
     pub fn with_files(paths: &[&str]) -> Self {
-        let mut running = Self::with_a_host();
+        Self::with_a_host().showing(paths)
+    }
+
+    pub fn showing(self, paths: &[&str]) -> Self {
+        let mut running = self;
         for path in paths {
             running
                 .managed_files()

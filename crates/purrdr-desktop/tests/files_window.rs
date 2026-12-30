@@ -9,7 +9,9 @@ use gpui_kit::{
 };
 use purrdr_desktop::{MenuLine, System};
 use purrdr_desktop_testing::Computer;
-use support::{LEDGER, Screen, add_host, open_files, open_host_page, there, with_files};
+use support::{
+    LEDGER, SELECT_ALL, Screen, add_host, open_files, open_host_page, there, with_files,
+};
 
 const MIB: u64 = 1024 * 1024;
 
@@ -207,7 +209,11 @@ fn the_keyboard_moves_the_selection(system: System, cx: &mut TestAppContext) {
         "ctrl-a"
     };
     screen.press_in(files, all);
-    assert_eq!(status(&mut screen, files), "3 of 3 selected");
+    let told = match system {
+        System::Mac => "3 of 3 selected",
+        System::Windows | System::Linux => "3 of 3 selected · 1 KB",
+    };
+    assert_eq!(status(&mut screen, files), told);
 }
 
 #[gpui_kit::test]
@@ -343,7 +349,7 @@ fn what_cannot_be_shown_is_explained(cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(System::Mac, &["shut/a.txt", "README.md"], cx);
     let host = screen.computer.host.clone();
     host.managed_files()
-        .refuses(&there("shut"), "access_denied");
+        .refuses(&there("shut"), "files_permission_denied");
     screen.double_click(files, there("shut"));
     assert!(screen.shows(
         files,
@@ -394,14 +400,7 @@ fn a_file_is_renamed_in_place(system: System, cx: &mut TestAppContext) {
     screen.write_in(files, "a/b");
     screen.press_in(files, "enter");
     assert!(status(&mut screen, files).starts_with("You can't use this name."));
-    screen.press_in(
-        files,
-        if system == System::Mac {
-            "cmd-a"
-        } else {
-            "ctrl-a"
-        },
-    );
+    screen.press_in(files, SELECT_ALL);
     screen.write_in(files, "taken-2.md");
     screen.press_in(files, "enter");
     assert_eq!(
@@ -484,7 +483,7 @@ fn what_was_not_deleted_is_listed(cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(System::Mac, &["a.txt", "b.txt", "c.txt"], cx);
     let host = screen.computer.host.clone();
     host.managed_files()
-        .refuses(&there("b.txt"), "access_denied");
+        .refuses(&there("b.txt"), "files_permission_denied");
     select(&mut screen, files, "a.txt");
     screen.press_in(files, "cmd-a");
     screen.press_in(files, "cmd-backspace");
@@ -574,7 +573,7 @@ fn a_download_goes_where_it_was_told_and_can_be_cancelled(cx: &mut TestAppContex
     });
     screen.settle();
     screen.click(files, "transfers");
-    assert!(screen.shows(files, "Transferring 1 item"));
+    assert!(screen.has(files, ("cancel-transfer", 0_usize)));
     screen.click(files, ("cancel-transfer", 0_usize));
     host.answers_again("files.download");
     screen.settle();
@@ -593,7 +592,7 @@ fn a_download_goes_where_it_was_told_and_can_be_cancelled(cx: &mut TestAppContex
 fn closing_while_transferring_asks(system: System, cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(system, &["a.txt"], cx);
     let host = screen.computer.host.clone();
-    host.holds("files.upload");
+    host.holds("folder.upload.start");
     let report = on_this_computer(&screen, "report.csv", "1");
     drop_on(&mut screen, files, "files".into(), vec![report]);
     screen.close(files);
@@ -601,7 +600,7 @@ fn closing_while_transferring_asks(system: System, cx: &mut TestAppContext) {
     assert!(screen.is_asked(files, "Files Are Still Transferring (1)"));
     screen.answer(files, true);
     assert!(!screen.is_open(files));
-    host.answers_again("files.upload");
+    host.answers_again("folder.upload.start");
     screen.settle();
     assert_eq!(
         host.managed_files().names_in(LEDGER),
@@ -623,7 +622,7 @@ fn closing_while_transferring_asks_on_windows(cx: &mut TestAppContext) {
 fn quitting_says_it_stops_the_transfers(cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
     let main = screen.main;
-    screen.computer.host.holds("files.upload");
+    screen.computer.host.holds("folder.upload.start");
     let report = on_this_computer(&screen, "report.csv", "1");
     drop_on(&mut screen, files, "files".into(), vec![report]);
     screen.choose("Quit Purrdr");

@@ -139,7 +139,7 @@ fn uploading_over_a_file_asks_first() {
 
 #[test]
 fn a_file_over_the_limit_is_told_before_anything_is_sent() {
-    let mut running = Running::with_files(&["README.md"]);
+    let mut running = Running::with_a_direct_host().showing(&["README.md"]);
     let limit = 200 * MIB;
     let large = running.on_this_computer("video.mov", "");
     let file = std::fs::File::options().write(true).open(&large).unwrap();

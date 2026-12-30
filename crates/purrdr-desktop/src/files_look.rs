@@ -24,7 +24,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::commands::{
-    CopyFilePath, CopyFiles, DeleteFiles, DownloadFiles, MoveFiles, NewFolder, OpenFile,
+    CopyFilePath, CopyFiles, DeleteFiles, DownloadFiles, Find, MoveFiles, NewFolder, OpenFile,
     QuickLookSelected, RenameFile, SearchFiles, UploadFiles,
 };
 use crate::controls::{ButtonLook as _, capsule, round_button, tool_group};
@@ -52,6 +52,7 @@ pub fn window(
         .size_full()
         .key_context(WINDOW)
         .on_action(cx.listener(|view, _: &SearchFiles, window, cx| view.find(window, cx)))
+        .on_action(cx.listener(|view, _: &Find, window, cx| view.find(window, cx)))
         .bg(cx.theme().background)
         .text_size(layout::BODY_TEXT);
     let close = |_: &ClickEvent, window: &mut Window, cx: &mut App| {

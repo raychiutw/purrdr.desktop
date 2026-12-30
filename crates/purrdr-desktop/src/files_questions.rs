@@ -778,7 +778,7 @@ impl Render for DestinationForm {
         let tree = div()
             .id("destinations")
             .role(Role::Tree)
-            .aria_label(title.clone())
+            .aria_label(words.get(Text::AllowedFoldersHeading))
             .test_support()
             .track_focus(&self.list)
             .key_context(FOLDERS)

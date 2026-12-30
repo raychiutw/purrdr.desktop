@@ -63,6 +63,10 @@ pub fn add_host(screen: &mut Screen, name: &str) {
     pair(screen);
     screen.computer.host.approve();
     screen.settle();
+    name_host(screen, name);
+}
+
+pub fn name_host(screen: &mut Screen, name: &str) {
     screen.press(SELECT_ALL);
     type_text(screen, name);
     let main = screen.main;

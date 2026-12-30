@@ -108,6 +108,7 @@ fn the_settings_change_the_open_terminal_at_once(cx: &mut TestAppContext) {
     screen.click(settings, "bigger-terminal-text");
     screen.click(settings, "bigger-terminal-text");
     assert_eq!(size(&mut screen).as_deref(), Some("15 pt"));
+    assert!(screen.has(main, "terminal"));
     assert!(columns(&screen) < before);
     screen.click(settings, "default-terminal-text");
     assert_eq!(size(&mut screen).as_deref(), Some("13 pt"));
