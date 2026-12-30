@@ -282,7 +282,9 @@ pub fn follow<V: 'static>(which: WorkWindow, window: &mut Window, cx: &mut Conte
     window.on_window_should_close(cx, move |_, cx| {
         let is_known = WorkWindow::all(app::desktop(cx).read(cx).state()).contains(&which);
         if is_known && !app::is_quitting(cx) {
-            ask_to_close(&which, cx);
+            let which = which.clone();
+            cx.spawn(async move |cx| cx.update(|cx| ask_to_close(&which, cx)))
+                .detach();
             return false;
         }
         true
