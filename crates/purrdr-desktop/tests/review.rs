@@ -1,6 +1,7 @@
 mod support;
 
 use gpui_kit::TestAppContext;
+use gpui_kit::test::TestQueryExt as _;
 use purrdr_desktop::System;
 use purrdr_desktop_testing::{FakeChat, FakeFile, FakeMessage};
 use support::{Screen, add_host, type_text};
@@ -220,4 +221,48 @@ fn a_watching_computer_cannot_comment_and_says_why(cx: &mut TestAppContext) {
     );
     assert!(!screen.shows(main, "Comment on This Line"));
     assert!(!screen.can_choose("Comment on Line…"));
+}
+
+#[gpui_kit::test]
+fn without_the_panel_the_diff_says_why_and_sends(cx: &mut TestAppContext) {
+    let mut screen = commented(cx);
+    let main = screen.main;
+    screen.click(main, "toggle-chat-panel");
+    reads(&mut screen, &["1 comment in 1 file"]);
+    assert!(screen.has(main, "send-comments"));
+    screen.click(main, ("delete-comment", 1_u64));
+
+    let host = screen.computer.host.clone();
+    host.terminal().is_read_only();
+    host.goes_offline();
+    screen.settle();
+    host.comes_back();
+    screen.computer.finish_retries();
+    screen.settle();
+    reads(
+        &mut screen,
+        &["This computer can only watch Studio Mac. It can’t comment or stop work."],
+    );
+}
+
+#[gpui_kit::test]
+fn another_chat_does_not_get_what_is_being_written(cx: &mut TestAppContext) {
+    let mut screen = looking(System::Mac, cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    host.writes("t2", [FakeMessage::user("u2", "Write the notes")]);
+    host.shows([
+        FakeChat::new("t1", "Refund retries"),
+        FakeChat::new("t2", "Release notes"),
+    ]);
+    screen.settle();
+    screen.click(main, ("comment-on", 4_usize));
+    type_text(&mut screen, "Use UTC.");
+    screen.click_label(main, "Release notes, Idle, Studio Mac");
+    screen.click(main, EXPORT);
+    screen.click(main, ("comment-on", 4_usize));
+    assert_eq!(screen.look_up(COMMENT).value(), Some(""));
+    screen.click_label(main, CHAT);
+    screen.click(main, EXPORT);
+    assert_eq!(screen.look_up(COMMENT).value(), Some("Use UTC."));
 }

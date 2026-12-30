@@ -20,6 +20,7 @@ pub struct Comment {
     pub line: ShownLine,
     pub text: Arc<str>,
     pub issue: Option<LineIssue>,
+    pub needs_decision: bool,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -513,6 +514,7 @@ impl DraftReview {
                     line: kept.line.clone(),
                     text: kept.text.clone(),
                     issue: kept.issue.clone(),
+                    needs_decision: kept.needs_decision(),
                 })
                 .collect(),
             editing: self.editing.as_ref().map(|editing| EditingComment {

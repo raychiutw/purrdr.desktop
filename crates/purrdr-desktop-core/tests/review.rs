@@ -271,6 +271,102 @@ fn a_changed_line_can_be_settled_by_editing_its_comment() {
 }
 
 #[test]
+fn sending_as_is_covers_only_what_was_pointed_out() {
+    let mut running = commented();
+    running.apply(Action::OpenDiff(TESTS.into()));
+    becomes(&running, files(REWRITTEN));
+    try_to_send(&mut running);
+    on(&mut running, ReviewAct::Close);
+    comment(&mut running, 1, "Say more.");
+    let changed = "@@ -0,0 +1,2 @@\n+uno\n+two\n";
+    let now = [
+        FakeFile::new("modified", EXPORT, REWRITTEN),
+        FakeFile::new("untracked", TESTS, changed),
+    ];
+    becomes(&running, now);
+    on(&mut running, ReviewAct::List);
+    assert_eq!(review(&running).undecided, 1);
+    on(&mut running, ReviewAct::SendAsIs);
+    assert!(prompts(&running).is_empty());
+    let pointed_out = review(&running).comments.iter();
+    let pointed_out = pointed_out.filter(|comment| comment.needs_decision);
+    let pointed_out: Vec<_> = pointed_out.map(|comment| &*comment.text).collect();
+    assert_eq!(pointed_out, ["Say more."]);
+
+    on(&mut running, ReviewAct::SendAsIs);
+    let sent = "\
+Sources/CSVExport.swift (originally line 20)
+> +    new(day)
+Use UTC.
+
+Tests/CSVExportTests.swift (originally line 1)
+> +one
+Say more.";
+    assert_eq!(prompts(&running), [sent]);
+}
+
+#[test]
+fn an_unreadable_file_is_sent_as_is_only_when_told_to() {
+    let mut running = commented();
+    let too_large = FakeFile::omitted("modified", EXPORT, "too_large");
+    becomes(&running, [too_large]);
+    try_to_send(&mut running);
+    on(&mut running, ReviewAct::Send);
+    assert!(prompts(&running).is_empty());
+    assert_eq!(review(&running).undecided, 1);
+    on(&mut running, ReviewAct::SendAsIs);
+    assert_eq!(prompts(&running).len(), 1);
+}
+
+#[test]
+fn a_changed_line_stays_settled_when_the_file_cannot_be_read() {
+    let mut running = commented();
+    becomes(&running, files(REWRITTEN));
+    try_to_send(&mut running);
+    let id = only(&running).id;
+    on(&mut running, ReviewAct::Edit(id));
+    on(&mut running, ReviewAct::Write(Typed::new("Keep UTC.")));
+    on(&mut running, ReviewAct::Save);
+    let too_large = FakeFile::omitted("modified", EXPORT, "too_large");
+    becomes(&running, [too_large]);
+    on(&mut running, ReviewAct::Send);
+    let sent = "Sources/CSVExport.swift (originally line 20)\n> +    new(day)\nKeep UTC.";
+    assert_eq!(prompts(&running), [sent]);
+}
+
+#[test]
+fn looking_at_a_comment_without_changing_it_settles_nothing() {
+    let mut running = commented();
+    becomes(&running, files(REWRITTEN));
+    try_to_send(&mut running);
+    let id = only(&running).id;
+    on(&mut running, ReviewAct::Edit(id));
+    on(&mut running, ReviewAct::Close);
+    assert_eq!(review(&running).undecided, 1);
+    try_to_send(&mut running);
+    assert!(prompts(&running).is_empty());
+}
+
+#[test]
+fn a_deleted_file_that_is_still_deleted_is_not_called_gone() {
+    let deleted = "@@ -1,2 +0,0 @@\n-one\n-two\n";
+    let expected = [
+        ("binary", LineIssue::Changed { now: None }),
+        ("too_large", LineIssue::Unreadable),
+    ];
+    for (left_out, issue) in expected {
+        let mut running = talking();
+        becomes(&running, [FakeFile::new("deleted", EXPORT, deleted)]);
+        running.apply(Action::ToggleChatPanel);
+        running.apply(Action::OpenDiff(EXPORT.into()));
+        comment(&mut running, 1, "Keep this.");
+        becomes(&running, [FakeFile::omitted("deleted", EXPORT, left_out)]);
+        try_to_send(&mut running);
+        assert_eq!(only(&running).issue, Some(issue), "{left_out}");
+    }
+}
+
+#[test]
 fn a_settled_line_that_changes_once_more_is_pointed_out_again() {
     let mut running = commented();
     becomes(&running, files(REWRITTEN));
