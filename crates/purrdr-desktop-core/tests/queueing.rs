@@ -185,7 +185,8 @@ fn a_refused_message_holds_back_those_after_it() {
     let mut running = offline();
     send(&mut running, "First");
     send(&mut running, "Second");
-    let agent = running.computer.host.agent();
+    let host = running.computer.host.clone();
+    let agent = host.agent();
     agent.refuses("invalid_request", None);
     comes_back(&mut running);
     let refused = running.state().composer().outgoing[0].status;
@@ -199,7 +200,8 @@ fn a_refused_message_holds_back_those_after_it() {
 fn a_message_that_may_have_arrived_is_not_sent_again_by_itself() {
     let mut running = offline();
     send(&mut running, "Maybe");
-    let agent = running.computer.host.agent();
+    let host = running.computer.host.clone();
+    let agent = host.agent();
     agent.refuses("request_interrupted", None);
     comes_back(&mut running);
     assert_eq!(outgoing(&running), [("Maybe", Unknown)]);
@@ -260,7 +262,8 @@ fn a_message_with_attachments_does_not_wait_in_line() {
 #[test]
 fn a_failed_message_can_wait_in_line_again() {
     let mut running = talking();
-    let agent = running.computer.host.agent();
+    let host = running.computer.host.clone();
+    let agent = host.agent();
     agent.refuses("pane_changed", None);
     send(&mut running, "Again");
     agent.accepts();
@@ -309,7 +312,8 @@ fn a_message_under_way_during_a_crash_is_not_sent_again() {
     running.wait(6);
     goes_offline(&mut running);
     send(&mut running, "Once");
-    let agent = running.computer.host.agent();
+    let host = running.computer.host.clone();
+    let agent = host.agent();
     agent.holds_answers();
     comes_back(&mut running);
     assert_eq!(agent.times_asked(), 1);
@@ -324,7 +328,8 @@ fn messages_behind_one_that_was_cut_off_wait_for_me() {
     let mut running = offline();
     send(&mut running, "First");
     send(&mut running, "Second");
-    let agent = running.computer.host.agent();
+    let host = running.computer.host.clone();
+    let agent = host.agent();
     agent.holds_answers();
     comes_back(&mut running);
     let mut running = Running::on(running.crashes());

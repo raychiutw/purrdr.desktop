@@ -233,26 +233,22 @@ fn system_keys(system: System) -> Vec<KeyBinding> {
 
 fn moves_in_files() -> impl Iterator<Item = KeyBinding> {
     let keys = [
-        ("up", Step::Previous, false),
-        ("down", Step::Next, false),
-        ("home", Step::Previous, true),
-        ("end", Step::Next, true),
+        ("up", "shift-up", Step::Previous, false),
+        ("down", "shift-down", Step::Next, false),
+        ("home", "shift-home", Step::Previous, true),
+        ("end", "shift-end", Step::Next, true),
     ];
-    keys.into_iter().flat_map(|(key, step, to_edge)| {
-        [false, true].map(|extends| {
-            let key = if extends {
-                format!("shift-{key}")
-            } else {
-                key.to_owned()
-            };
-            let moves = MoveInFiles {
-                step,
-                extends,
-                to_edge,
-            };
-            KeyBinding::new(&key, moves, Some(FILES))
+    keys.into_iter()
+        .flat_map(|(plain, with_shift, step, to_edge)| {
+            [(plain, false), (with_shift, true)].map(|(key, extends)| {
+                let moves = MoveInFiles {
+                    step,
+                    extends,
+                    to_edge,
+                };
+                KeyBinding::new(key, moves, Some(FILES))
+            })
         })
-    })
 }
 
 fn files_keys(system: System) -> Vec<KeyBinding> {

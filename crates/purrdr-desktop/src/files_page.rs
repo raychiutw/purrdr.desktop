@@ -17,7 +17,7 @@ pub fn entrance(state: &State, host: &Host, words: &Words, cx: &App) -> Button {
         Text::FilesOff
     };
     let shown = Door {
-        id: "open-files-page",
+        id: "open-files-page".into(),
         part: HostPart::Files,
         name: words.get(Text::FileManagement).to_owned(),
         value: Some(words.get(value).to_owned()),

@@ -10,10 +10,9 @@ use gpui_kit::{Anchor, AnyElement, App, Context, Div, Entity, Role, Subscription
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use purrdr_desktop_core::{
-    CLOUDFLARE_TOKEN_PAGE, ConnectionKind, Desktop, Host, HostId, Language, RELAY_SETUP_COMMAND,
-    RelayAccount, RelayAct, RelayOnHost, RelayOnHostStage, RelayPage, RelayService, RelaySetup,
-    RelaySetupStage, RelayStep, RelayTrouble, SettingsPage, State, Text, Token, Typed,
-    relay_service_version,
+    CLOUDFLARE_TOKEN_PAGE, Desktop, Host, HostId, Language, RELAY_SETUP_COMMAND, RelayAccount,
+    RelayAct, RelayOnHost, RelayOnHostStage, RelayPage, RelayService, RelaySetup, RelaySetupStage,
+    RelayStep, RelayTrouble, SettingsPage, State, Text, Token, Typed, relay_service_version,
 };
 
 use crate::add_host::step;

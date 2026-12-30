@@ -146,7 +146,7 @@ fn a_file_over_the_limit_is_told_before_anything_is_sent() {
     file.set_len(limit + 1).unwrap();
     let small = running.on_this_computer("small.txt", "ok");
     running.upload(vec![large, small]);
-    let told = too_large(&running);
+    let told = running.too_large();
     assert_eq!((told.name.as_str(), told.count), ("video.mov", 1));
     assert_eq!((told.size, told.limit), (limit + 1, limit));
     assert!(!told.is_relayed);
@@ -249,7 +249,7 @@ fn a_relay_is_asked_about_before_using_its_quota() {
     assert!(running.window().transfers.is_empty());
 
     download(&mut running, &["backup.zip"]);
-    let told = too_large(&running);
+    let told = running.too_large();
     assert_eq!(told.name, "backup.zip");
     assert_eq!((told.size, told.limit), (60 * MIB, 50 * MIB));
     assert!(told.is_relayed);

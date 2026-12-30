@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use async_channel::Sender;
 use block2::{DynBlock, RcBlock};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Div, Stateful, Window, div};
+use gpui_kit::{App, Context, Window, div};
 use objc2::rc::Retained;
 use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{
@@ -46,7 +46,7 @@ impl Render for Picture {
     }
 }
 
-pub fn from_row(row: Stateful<Div>, item: &FileItem, shown: &FilesWindow) -> Stateful<Div> {
+pub fn from_row<E: StatefulInteractiveElement>(row: E, item: &FileItem, shown: &FilesWindow) -> E {
     let selected = shown.selected_items();
     let is_selected = selected.iter().any(|kept| kept.path == item.path);
     let items = if is_selected { selected } else { vec![item] };
@@ -186,7 +186,7 @@ fn begin(dragged: &Dragged, window: &Window, cx: &mut App) -> Option<()> {
             NSSize::new(ICON, ICON),
         );
         let image = NSImage::imageNamed(picture);
-        unsafe { item.setDraggingFrame_contents(frame, image.as_deref().map(|image| &**image)) };
+        unsafe { item.setDraggingFrame_contents(frame, image.as_deref().map(|image| &***image)) };
         item
     });
     let items: Vec<_> = items.collect();

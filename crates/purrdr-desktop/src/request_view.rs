@@ -3,7 +3,9 @@ use gpui_kit::component::input::{Enter, InputEvent, InputState};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Div, Entity, FocusHandle, Role, Subscription, Window, div};
+use gpui_kit::{
+    App, Context, Div, Entity, FocusHandle, Role, SharedString, Subscription, Window, div,
+};
 use purrdr_desktop_core::{
     Asked, Desktop, LookElsewhere, RequestKey, RequestNotice, Text, Typed, ViewAct, Viewer,
 };
