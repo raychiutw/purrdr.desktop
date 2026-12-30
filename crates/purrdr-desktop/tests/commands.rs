@@ -173,6 +173,7 @@ const SHARED_KEYS: &[&str] = &[
     "escape: LeaveLayout in LayoutPage",
     "escape: HidePanel in ChatPanelOver",
     "escape: LeavePage in Diff",
+    "escape: LeavePage in Page",
     "escape: KeepComposing in Composer && composing > Input",
     "home: KeepComposing in Composer && composing > Input",
     "left: LeaveFolder in Folders",

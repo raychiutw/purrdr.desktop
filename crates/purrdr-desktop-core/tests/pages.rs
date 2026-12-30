@@ -222,7 +222,7 @@ fn a_closed_page_is_no_longer_followed() {
     let mut running = with_workflow(true, "running");
     open_work(&mut running, "w1");
     in_page(&mut running, PageAct::Leave);
-    let times = |running: &Running| running.computer.host.asked()["transcript.workflow_run"];
+    let times = |running: &Running| running.computer.asked()["transcript.workflow_run"];
     running.wait(4);
     let before = times(&running);
     running.wait(30);
@@ -248,7 +248,7 @@ fn a_workflow_shows_its_stages_until_it_ends() {
         panic!("看不到階段");
     };
     assert!(!known.is_running);
-    let times = |running: &Running| running.computer.host.asked()["transcript.workflow_run"];
+    let times = |running: &Running| running.computer.asked()["transcript.workflow_run"];
     let before = times(&running);
     running.wait(30);
     assert_eq!(times(&running), before);
