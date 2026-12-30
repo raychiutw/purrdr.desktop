@@ -1,3 +1,6 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::Button;
@@ -7,8 +10,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, ClipboardItem, Context, Div, ElementId, Entity, FocusHandle, FontWeight, Hsla,
-    Role, SharedString, Window, div,
+    AnyElement, App, Bounds, ClipboardItem, Context, Div, ElementId, Entity, FocusHandle,
+    FontWeight, Hsla, Pixels, Role, ScrollHandle, SharedString, Window, div,
 };
 use purrdr_desktop_core::{
     Action, ChangeKind, ChangedFile, Changes, ChangesTrouble, Desktop, LineCount, PanelPlace,
@@ -31,12 +34,21 @@ pub struct ChangesView {
     desktop: Entity<Desktop>,
     focus: FocusHandle,
     pointed: Option<String>,
+    opened: Option<String>,
     place: PanelPlace,
+    scroll: ScrollHandle,
+    rows: Rc<RefCell<Vec<Bounds<Pixels>>>>,
 }
 
 impl ChangesView {
-    pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        cx.observe(&desktop, |_, _, cx| cx.notify()).detach();
+    pub fn new(
+        desktop: Entity<Desktop>,
+        scroll: ScrollHandle,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        cx.observe(&desktop, |this, _, cx| this.changed(cx))
+            .detach();
         let focus = cx.focus_handle().tab_stop(true);
         cx.on_focus(&focus, window, |_, _, cx| cx.notify()).detach();
         cx.on_blur(&focus, window, |_, _, cx| cx.notify()).detach();
@@ -44,8 +56,38 @@ impl ChangesView {
             desktop,
             focus,
             pointed: None,
+            opened: None,
             place: PanelPlace::Beside,
+            scroll,
+            rows: Rc::default(),
         }
+    }
+
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        let state = self.desktop.read(cx).state();
+        let opened = state.open_diff().map(|opened| opened.file.path.clone());
+        if opened != self.opened {
+            let mut files = state.changes().files.iter();
+            let place = files.position(|file| Some(&file.path) == opened.as_ref());
+            self.opened = opened;
+            self.reveal(place);
+        }
+        cx.notify();
+    }
+
+    fn reveal(&self, place: Option<usize>) {
+        let rows = self.rows.borrow();
+        let Some(row) = place.and_then(|place| rows.get(place)) else {
+            return;
+        };
+        let shown = self.scroll.bounds();
+        let mut offset = self.scroll.offset();
+        if row.top() < shown.top() {
+            offset.y += shown.top() - row.top();
+        } else if row.bottom() > shown.bottom() {
+            offset.y -= row.bottom() - shown.bottom();
+        }
+        self.scroll.set_offset(offset);
     }
 
     pub fn is_put(&mut self, place: PanelPlace) {
@@ -70,11 +112,12 @@ impl ChangesView {
             .pointed(state)
             .and_then(|pointed| files.iter().position(|file| file == pointed));
         let next = at.and_then(|at| match step {
-            Step::Next => files.get(at + 1),
-            Step::Previous => files.get(at.checked_sub(1)?),
+            Step::Next => (at + 1 < files.len()).then_some(at + 1),
+            Step::Previous => at.checked_sub(1),
         });
         if let Some(next) = next {
-            self.pointed = Some(next.path.clone());
+            self.pointed = Some(files[next].path.clone());
+            self.reveal(Some(next));
             cx.notify();
         }
     }
@@ -91,16 +134,20 @@ impl ChangesView {
         let has_keyboard = self.focus.is_focused(window);
         let pointed = self.pointed(state).filter(|_| has_keyboard);
         let opened = state.open_diff().map(|opened| &opened.file.path);
+        let is_in_front = has_keyboard && window.is_window_active();
         let rows = changes.files.iter().map(|file| {
             let look = RowLook {
                 is_open: opened == Some(&file.path),
+                is_in_front,
                 is_pointed: pointed == Some(file) && window.last_input_was_keyboard(),
                 comments: state.review().count_in(&file.path),
             };
             row(file, look, self.place, words, cx)
         });
         let rows: Vec<_> = rows.collect();
+        let shown = self.rows.clone();
         let list = v_flex()
+            .on_children_prepainted(move |rows, _, _| *shown.borrow_mut() = rows)
             .id("changed-files")
             .role(Role::ListBox)
             .aria_label(words.get(Text::ChangedFiles))
@@ -266,6 +313,7 @@ fn empty() -> Div {
 #[derive(Clone, Copy)]
 struct RowLook {
     is_open: bool,
+    is_in_front: bool,
     is_pointed: bool,
     comments: usize,
 }
@@ -277,7 +325,8 @@ fn row(
     words: &Words,
     cx: &App,
 ) -> AnyElement {
-    let (text, quiet) = if look.is_open {
+    let is_filled = look.is_open && look.is_in_front;
+    let (text, quiet) = if is_filled {
         let on_fill = theme::color(Token::OnFill, cx);
         (on_fill, on_fill)
     } else {
@@ -304,7 +353,7 @@ fn row(
         .size(layout::KIND_MARK)
         .rounded(layout::TAG_RADIUS)
         .bg(theme::color(Token::SurfaceInset, cx))
-        .when(look.is_open, |letter| {
+        .when(is_filled, |letter| {
             letter.bg(text.opacity(layout::KIND_MARK_ON_FILL))
         })
         .flex()
@@ -333,14 +382,26 @@ fn row(
         })
         .text_color(text)
         .when(look.is_open, |row| {
-            row.bg(theme::color(Token::SelectedFill, cx))
+            let fill = match is_filled {
+                true => Token::SelectedFill,
+                false => Token::SurfaceSelected,
+            };
+            row.bg(theme::color(fill, cx))
         })
         .child(letter)
         .child(
             v_flex()
                 .flex_1()
                 .min_w_0()
-                .child(div().truncate().text_size(layout::PANEL_TEXT).child(name))
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(layout::PANEL_TEXT)
+                        .when(look.is_open && !is_filled, |name| {
+                            name.font_weight(FontWeight::SEMIBOLD)
+                        })
+                        .child(name),
+                )
                 .child(
                     div()
                         .truncate()

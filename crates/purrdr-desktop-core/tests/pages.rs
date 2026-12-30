@@ -470,3 +470,22 @@ fn a_running_workflow_is_listed_but_is_not_an_agent() {
     assert_eq!(listed, [(TESTS, false), (RELEASE, true)]);
     assert_eq!(work.running(), 1);
 }
+
+#[test]
+fn a_workflow_opened_offline_says_so_and_is_read_once_back() {
+    let mut running = with_workflow(true, "running");
+    running.computer.host.goes_offline();
+    running.settle();
+    open_work(&mut running, "w1");
+    assert_eq!(shown_workflow(&running).shown, WorkflowShown::Unreadable);
+    in_page(&mut running, PageAct::ReadAgain);
+    assert_eq!(shown_workflow(&running).shown, WorkflowShown::Unreadable);
+
+    running.computer.host.comes_back();
+    running.finish_retries();
+    running.settle();
+    assert!(matches!(
+        shown_workflow(&running).shown,
+        WorkflowShown::Known(_)
+    ));
+}

@@ -2,7 +2,7 @@ mod support;
 
 use purrdr_desktop_core::{
     Action, ChangeKind, ChangesTrouble, Diff, DiffRow, LineCount, LineKind, OpenDiff, PanelSection,
-    Step, Viewer,
+    Step, ViewAct, Viewer,
 };
 use purrdr_desktop_testing::{FakeChat, FakeFile};
 use support::Running;
@@ -320,4 +320,49 @@ fn carriage_returns_and_hidden_letters_do_not_reach_the_screen() {
         })
         .collect();
     assert_eq!(texts, ["a", "bc"]);
+}
+
+#[test]
+fn changes_not_read_before_the_line_is_lost_say_so_and_are_read_once_back() {
+    let mut running = talking();
+    running.computer.host.changes().are("csv-dates", edited());
+    running.computer.host.goes_offline();
+    running.settle();
+    running.apply(Action::ToggleChatPanel);
+    assert_eq!(
+        running.state().changes().trouble,
+        Some(ChangesTrouble::LineLost)
+    );
+    assert!(!running.state().changes().is_reading);
+
+    running.computer.host.comes_back();
+    running.finish_retries();
+    running.settle();
+    assert_eq!(running.state().changes().trouble, None);
+    assert_eq!(paths(&running), [EXPORT, TESTS]);
+}
+
+#[test]
+fn opening_the_panel_again_reads_the_changes_again() {
+    let mut running = with_panel(edited());
+    assert_eq!(times_listed(&running), 1);
+    running.apply(Action::ToggleChatPanel);
+    running
+        .computer
+        .host
+        .changes()
+        .are("csv-dates", [FakeFile::new("modified", EXPORT, DIFF)]);
+    running.apply(Action::ToggleChatPanel);
+    assert_eq!(times_listed(&running), 2);
+    assert_eq!(paths(&running), [EXPORT]);
+}
+
+#[test]
+fn the_terminal_takes_the_place_of_a_diff() {
+    let mut running = with_panel(edited());
+    open_file(&mut running, EXPORT);
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowTerminal));
+    assert!(running.state().open_diff().is_none());
+    running.apply(Action::InView(Viewer::Main, ViewAct::ShowConversation));
+    assert!(running.state().open_diff().is_none());
 }

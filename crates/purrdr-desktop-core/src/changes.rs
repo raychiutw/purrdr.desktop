@@ -540,14 +540,21 @@ impl ChangesBook {
         let is_back = !std::mem::replace(&mut seen.was_connected, following.is_connected)
             && following.is_connected;
         let comes_up =
-            following.is_shown && !std::mem::replace(&mut seen.is_shown, following.is_shown);
+            !std::mem::replace(&mut seen.is_shown, following.is_shown) && following.is_shown;
         let was_cut_off = is_back && seen.trouble == Some(ChangesTrouble::LineLost);
         seen.is_due |= has_finished || comes_up || was_cut_off;
+        if was_cut_off && seen.read_at.is_none() {
+            seen.trouble = None;
+        }
         if !following.is_connected && seen.is_reading {
             self.turn += 1;
             seen.turn = self.turn;
             seen.is_reading = false;
             seen.is_due = true;
+        }
+        let was_never_read = seen.read_at.is_none() && seen.trouble.is_none();
+        if !following.is_connected && was_never_read {
+            seen.trouble = Some(ChangesTrouble::LineLost);
         }
         if !following.is_able {
             seen.trouble = Some(ChangesTrouble::HostTooOld);

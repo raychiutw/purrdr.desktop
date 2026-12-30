@@ -258,6 +258,18 @@ impl Page {
         }
     }
 
+    pub(crate) fn lost_the_line(&mut self) {
+        match self {
+            Self::Workflow(workflow) if workflow.shown == WorkflowShown::Loading => {
+                workflow.shown = WorkflowShown::Unreadable;
+            }
+            Self::Output(output) if output.shown == OutputShown::Loading => {
+                output.shown = OutputShown::Failed;
+            }
+            _ => {}
+        }
+    }
+
     pub(crate) fn learn_ability(&mut self, abilities: Abilities) {
         match self {
             Self::Workflow(workflow) => {

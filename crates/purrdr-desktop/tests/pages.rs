@@ -176,3 +176,39 @@ fn an_output_no_longer_there_leads_back_to_the_chat(cx: &mut TestAppContext) {
     screen.click(main, "back-to-chat");
     assert!(!screen.has(main, "page"));
 }
+
+#[gpui_kit::test]
+fn an_agent_without_a_name_is_called_what_it_is(cx: &mut TestAppContext) {
+    let unnamed = |call: &str, in_background: bool| {
+        let outcome = match in_background {
+            true => json!({"outcome": "async_launched", "agentId": "a1"}),
+            false => json!({"outcome": "completed"}),
+        };
+        FakeMessage::new(&format!("m-{call}"), "assistant")
+            .at(&ago(4))
+            .part(json!({
+                "type": "delegation", "kind": "subagent", "callId": call,
+                "isBackground": in_background,
+            }))
+            .part(json!({
+                "type": "toolResult", "callId": call, "text": "", "isError": false,
+                "delegation": outcome,
+            }))
+    };
+    let mut screen = with(System::Mac, vec![unnamed("c1", true)], cx);
+    let main = screen.main;
+    screen.click(main, "toggle-chat-panel");
+    screen.click_label(main, "Open Background Agent");
+    screen.click(main, "stop-this-agent");
+    assert!(screen.is_asked(main, "Stop “Background Agent”?"));
+    screen.answer(main, false);
+
+    let host = screen.computer.host.clone();
+    host.writes("t1", [unnamed("c2", false)]);
+    screen.settle();
+    screen.click(main, "leave-page");
+    screen.click(main, "toggle-chat-panel");
+    screen.click_label(main, "Handed to another agent, 1 step");
+    screen.click_label(main, "Open Handed to another agent");
+    assert_eq!(screen.find(main, "chat-title").label(), Some("Subagent"));
+}

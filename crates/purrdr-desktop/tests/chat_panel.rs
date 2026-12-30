@@ -187,3 +187,18 @@ fn the_todos_show_what_is_done(cx: &mut TestAppContext) {
     screen.click_label(main, OTHER);
     assert!(!screen.has(main, "todos"));
 }
+
+#[gpui_kit::test]
+fn a_panel_that_begins_to_cover_takes_the_keyboard(cx: &mut TestAppContext) {
+    let mut screen = talking(System::Mac, cx);
+    let main = screen.main;
+    screen.click(main, TOGGLE);
+    screen.cx.simulate_input(main, "Hello");
+    screen.settle();
+    screen.resize(900.);
+    assert!(screen.has(main, PANEL));
+    screen.press("escape");
+    assert!(!screen.has(main, PANEL));
+    let written = screen.look_up(COMPOSER);
+    assert_eq!(written.value(), Some("Hello"));
+}
