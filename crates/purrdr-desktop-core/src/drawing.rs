@@ -23,6 +23,15 @@ const WIDEST_FORMULA: f64 = 240.;
 const TALLEST_FORMULA: f64 = 80.;
 const MOST_MARKS: usize = 4000;
 const FORMULA_EDGE: f64 = 1.;
+const MOST_SERIES: usize = 12;
+const SERIES: [Token; 6] = [
+    Token::Avatar2,
+    Token::SelectedFill,
+    Token::Avatar1,
+    Token::Avatar4,
+    Token::Avatar5,
+    Token::Avatar6,
+];
 const TIME_TO_DRAW: Duration = Duration::from_secs(3);
 const TIME_FOR_ALL: Duration = Duration::from_secs(5);
 const TIME_TO_WAIT: Duration = Duration::from_secs(60);
@@ -256,34 +265,74 @@ fn look(palette: Palette, text_size: f32) -> serde_json::Value {
     let color = |token| hex(palette.color(token));
     let (ink, quiet) = (color(Token::Ink), color(Token::InkSecondary));
     let (fill, page) = (color(Token::BubbleAgent), color(Token::SurfaceRaised));
+    let mut variables = json!({
+        "fontFamily": "sans-serif",
+        "fontSize": format!("{text_size}px"),
+        "background": page,
+        "primaryColor": fill,
+        "primaryBorderColor": quiet,
+        "primaryTextColor": ink,
+        "secondaryColor": page,
+        "secondaryBorderColor": quiet,
+        "secondaryTextColor": ink,
+        "tertiaryColor": page,
+        "tertiaryBorderColor": quiet,
+        "tertiaryTextColor": ink,
+        "textColor": ink,
+        "titleColor": ink,
+        "useGradient": false,
+        "dropShadow": "none",
+        "lineColor": quiet,
+        "edgeLabelBackground": page,
+        "clusterBkg": page,
+        "clusterBorder": quiet,
+        "noteBkgColor": fill,
+        "noteBorderColor": quiet,
+        "noteTextColor": ink,
+        "sectionBkgColor": page,
+        "sectionBkgColor2": page,
+        "altSectionBkgColor": page,
+        "taskBorderColor": quiet,
+        "activeTaskBkgColor": color(Token::DiffAddedWash),
+        "activeTaskBorderColor": quiet,
+        "doneTaskBkgColor": page,
+        "doneTaskBorderColor": quiet,
+        "critBkgColor": color(Token::DiffRemovedWash),
+        "critBorderColor": color(Token::Destructive),
+        "todayLineColor": color(Token::Destructive),
+        "gridColor": color(Token::Separator),
+        "pieStrokeColor": page,
+        "pieOuterStrokeColor": page,
+        "pieOpacity": "1",
+        "pieSectionTextColor": color(Token::OnFill),
+        "scaleLabelColor": color(Token::OnFill),
+        "branchLabelColor": color(Token::OnFill),
+        "commitLabelColor": ink,
+        "commitLabelBackground": page,
+        "xyChart": {
+            "backgroundColor": page,
+            "titleColor": ink,
+            "xAxisLabelColor": ink,
+            "xAxisTitleColor": ink,
+            "xAxisTickColor": quiet,
+            "xAxisLineColor": quiet,
+            "yAxisLabelColor": ink,
+            "yAxisTitleColor": ink,
+            "yAxisTickColor": quiet,
+            "yAxisLineColor": quiet,
+            "plotColorPalette": SERIES.map(color).join(","),
+        },
+    });
+    for place in 0..MOST_SERIES {
+        let fill = color(SERIES[place % SERIES.len()]);
+        variables[format!("pie{}", place + 1)] = json!(fill);
+        variables[format!("cScale{place}")] = json!(fill);
+        variables[format!("git{place}")] = json!(fill);
+    }
     json!({
         "theme": "base",
         "fontFamily": "sans-serif",
-        "themeVariables": {
-            "fontFamily": "sans-serif",
-            "fontSize": format!("{text_size}px"),
-            "background": page,
-            "primaryColor": fill,
-            "primaryBorderColor": quiet,
-            "primaryTextColor": ink,
-            "secondaryColor": page,
-            "secondaryBorderColor": quiet,
-            "secondaryTextColor": ink,
-            "tertiaryColor": page,
-            "tertiaryBorderColor": quiet,
-            "tertiaryTextColor": ink,
-            "textColor": ink,
-            "titleColor": ink,
-            "useGradient": false,
-            "dropShadow": "none",
-            "lineColor": quiet,
-            "edgeLabelBackground": page,
-            "clusterBkg": page,
-            "clusterBorder": quiet,
-            "noteBkgColor": fill,
-            "noteBorderColor": quiet,
-            "noteTextColor": ink,
-        }
+        "themeVariables": variables,
     })
 }
 
