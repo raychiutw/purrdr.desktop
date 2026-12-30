@@ -197,6 +197,22 @@ fn every_failure_says_why_and_leads_back_to_the_form() {
             Error::SshHostKeyChanged,
             PairingFailure::Ssh(SshTrouble::HostKeyChanged),
         ),
+        (
+            Error::TailscaleSignInRequired,
+            PairingFailure::Ssh(SshTrouble::TailscaleSignInNeeded),
+        ),
+        (
+            Error::TailscaleSignInTimedOut,
+            PairingFailure::Ssh(SshTrouble::TailscaleSignInNeeded),
+        ),
+        (
+            Error::TailscaleNotAllowed,
+            PairingFailure::Ssh(SshTrouble::TailscaleNotAllowed),
+        ),
+        (
+            Error::TailscaleOffline,
+            PairingFailure::Ssh(SshTrouble::Unreachable),
+        ),
         (Error::HostNotInstalled, PairingFailure::HostNotInstalled),
         (Error::HostNotRunning, PairingFailure::HostNotRunning),
         (Error::HostTooOld, PairingFailure::HostTooOld),
@@ -326,6 +342,17 @@ fn only_what_may_pass_by_itself_is_tried_again() {
         (Error::SshKeyRefused, SshTrouble::KeyRefused, false),
         (Error::SshHostKeyChanged, SshTrouble::HostKeyChanged, false),
         (Error::SshHostKeyUnknown, SshTrouble::HostKeyUnknown, false),
+        (Error::TailscaleOffline, SshTrouble::Unreachable, true),
+        (
+            Error::TailscaleSignInRequired,
+            SshTrouble::TailscaleSignInNeeded,
+            false,
+        ),
+        (
+            Error::TailscaleNotAllowed,
+            SshTrouble::TailscaleNotAllowed,
+            false,
+        ),
     ] {
         let running = added();
         running.computer.ssh().refuses(refusal);

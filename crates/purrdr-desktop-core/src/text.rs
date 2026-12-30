@@ -1855,6 +1855,22 @@ texts! {
         en: "SSH couldn't sign in without a password, and Purrdr doesn't use passwords. If your key has a passphrase, unlock it with ssh-add, then try again.",
         zh_hant: "SSH 沒有密碼就登入不了，而 Purrdr 不使用密碼。如果金鑰有密語，請用 ssh-add 解鎖，再試一次。",
     }
+    TailscaleSignInNeeded {
+        en: "Sign In to Tailscale First",
+        zh_hant: "要先登入 Tailscale",
+    }
+    TailscaleSignInNeededNext {
+        en: "The host uses Tailscale SSH, which asks you to sign in to Tailscale in a browser. Sign in to the host with ssh in a terminal once and open the page it shows. When you've signed in there, try again.",
+        zh_hant: "這台主機使用 Tailscale SSH，要你在瀏覽器登入 Tailscale。請在終端機用 ssh 登入這台主機一次，打開它顯示的網頁。登入完成後，再試一次。",
+    }
+    TailscaleNotAllowed {
+        en: "Tailscale Doesn't Allow SSH to This Host",
+        zh_hant: "Tailscale 不允許用 SSH 連到這台主機",
+    }
+    TailscaleNotAllowedNext {
+        en: "Tailscale doesn't let this account use SSH on this host. Check that you signed in with the right account and that your tailnet's SSH access rules allow it. Then try again.",
+        zh_hant: "Tailscale 不允許這個帳號用 SSH 連到這台主機。請檢查登入的帳號對不對，以及 tailnet 的 SSH 存取規則是否允許。然後再試一次。",
+    }
     SshKeyRefusedHelp {
         en: "SSH couldn't sign in with your keys. If your key has a passphrase, unlock it with ssh-add. When ssh signs in from a terminal, try again.",
         zh_hant: "SSH 用你的金鑰登入不了。如果金鑰有密語，請用 ssh-add 解鎖。在終端機用 ssh 登入得了之後，再試一次。",

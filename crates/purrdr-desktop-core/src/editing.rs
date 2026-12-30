@@ -211,7 +211,9 @@ impl WhyNotChanged {
                 SshTrouble::NotInstalled
                 | SshTrouble::Unreachable
                 | SshTrouble::PasswordRequired
-                | SshTrouble::KeyRefused,
+                | SshTrouble::KeyRefused
+                | SshTrouble::TailscaleSignInNeeded
+                | SshTrouble::TailscaleNotAllowed,
             ) => true,
             PairingFailure::LinkNotAccepted
             | PairingFailure::CodeNotAccepted

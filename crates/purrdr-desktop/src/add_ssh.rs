@@ -226,6 +226,8 @@ pub fn explain(trouble: SshTrouble) -> (Text, Text) {
         KeyRefused => (Text::SshKeyRefused, Text::SshKeyRefusedNext),
         HostKeyUnknown => (Text::SshRecordMissing, Text::SshRecordMissingNext),
         HostKeyChanged => (Text::SshHostKeyChanged, Text::SshHostKeyChangedNext),
+        TailscaleSignInNeeded => (Text::TailscaleSignInNeeded, Text::TailscaleSignInNeededNext),
+        TailscaleNotAllowed => (Text::TailscaleNotAllowed, Text::TailscaleNotAllowedNext),
     }
 }
 
@@ -238,5 +240,7 @@ pub fn help(trouble: SshTrouble) -> (Text, Text) {
         KeyRefused => (Text::NameNotSignedIn, Text::SshKeyRefusedHelp),
         HostKeyUnknown => (Text::NameNotSignedIn, Text::SshHostKeyUnknownHelp),
         HostKeyChanged => (Text::NameNotSignedIn, Text::SshHostKeyChangedHelp),
+        TailscaleSignInNeeded => (Text::NameNotSignedIn, Text::TailscaleSignInNeededNext),
+        TailscaleNotAllowed => (Text::NameNotSignedIn, Text::TailscaleNotAllowedNext),
     }
 }

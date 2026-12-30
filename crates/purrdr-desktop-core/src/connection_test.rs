@@ -368,6 +368,16 @@ impl ConnectionTest {
                 Text::SshHostKeyChanged,
                 vec![say(Text::CheckHostFirst), say(Text::SshHostKeyChangedHelp)],
             ),
+            SshTrouble::TailscaleSignInNeeded => (
+                part,
+                Text::TailscaleSignInNeeded,
+                vec![say(Text::TailscaleSignInNeededNext)],
+            ),
+            SshTrouble::TailscaleNotAllowed => (
+                part,
+                Text::TailscaleNotAllowed,
+                vec![say(Text::TailscaleNotAllowedNext)],
+            ),
         }
     }
 

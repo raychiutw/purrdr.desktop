@@ -5,8 +5,8 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use ml_kem::ml_kem_768::EncapsulationKey;
 use purrdr_relay_client::test_support::{
-    BoxFuture, Connector, Dial, DialError, HttpsAnswer, HttpsFailure, HttpsRequest, Incoming,
-    LinkAddress, Place, SshReach, Wire,
+    BoxFuture, Caller, Connector, Deadline, Dial, DialError, HttpsAnswer, HttpsFailure,
+    HttpsRequest, Incoming, LinkAddress, Place, SshReach, Wire,
 };
 use purrdr_relay_client::{Client, Error, SshDestination, SshHostKey, ThisComputer};
 use purrdr_relay_wire::close::UNAUTHORIZED_CLOSE_CODE;
@@ -786,7 +786,12 @@ impl Connector for Relay {
         Box::pin(async move { self.ssh.trust(&host_key) })
     }
 
-    fn join(&self, place: Place, device_name: String) -> BoxFuture<'_, Result<String, Error>> {
+    fn join(
+        &self,
+        place: Place,
+        device_name: String,
+        _: Caller,
+    ) -> BoxFuture<'_, Result<String, Error>> {
         Box::pin(async move {
             match place {
                 Place::Ssh(place) => self.ssh.joins(&place, device_name).await,
@@ -795,7 +800,12 @@ impl Connector for Relay {
         })
     }
 
-    fn open(&self, place: Place, token: String) -> BoxFuture<'_, Result<Wire<String>, Error>> {
+    fn open(
+        &self,
+        place: Place,
+        token: String,
+        _: Deadline,
+    ) -> BoxFuture<'_, Result<Wire<String>, Error>> {
         Box::pin(async move {
             match place {
                 Place::Https(server) => {

@@ -15,6 +15,8 @@ pub enum SshTrouble {
     KeyRefused,
     HostKeyUnknown,
     HostKeyChanged,
+    TailscaleSignInNeeded,
+    TailscaleNotAllowed,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
