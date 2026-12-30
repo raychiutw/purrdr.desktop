@@ -212,7 +212,7 @@ fn an_agent_without_a_name_is_called_what_it_is(cx: &mut TestAppContext) {
     screen.answer(main, false);
 
     let host = screen.computer.host.clone();
-    host.writes("t1", [unnamed("c2", false)]);
+    host.rewrites("t1", [unnamed("c2", false)]);
     screen.settle();
     screen.click(main, "leave-page");
     screen.click(main, "toggle-chat-panel");

@@ -154,7 +154,6 @@ const MAC_KEYS: &[&str] = &[
 const OTHER_KEYS: &[&str] = &[
     "alt-f4: CloseWindow",
     "ctrl-+: LargerText",
-    "ctrl-+: NoAction in Terminal",
     "ctrl-,: OpenSettings",
     "ctrl--: SmallerText",
     "ctrl--: NoAction in Terminal",
