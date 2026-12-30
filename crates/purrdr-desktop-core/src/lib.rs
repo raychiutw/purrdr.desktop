@@ -75,6 +75,7 @@ mod plan_usage;
 mod private_files;
 mod quote;
 mod recheck;
+mod relay_access;
 mod relay_quota;
 mod relay_setup;
 mod relay_token;
@@ -241,8 +242,8 @@ pub use relay_setup::{RelayAccount, RelayStep, RelayTrouble};
 pub use relay_token::{RelayToken, TokenNotice};
 pub use relay_upkeep::RelayUpkeep;
 pub use relays::{
-    RelayAct, RelayFarewell, RelayOnHost, RelayOnHostStage, RelayPage, RelayRemoval, RelayService,
-    RelaySetup, RelaySetupStage, RelayStanding,
+    NotOnRelay, RelayAct, RelayFarewell, RelayOnHost, RelayOnHostStage, RelayPage, RelayRemoval,
+    RelayService, RelaySetup, RelaySetupStage, RelayStanding,
 };
 pub use request_card::{
     ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,

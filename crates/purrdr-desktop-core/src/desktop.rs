@@ -51,16 +51,17 @@ use crate::outbox::{InLine, Outbox, Turn};
 use crate::pages::{PageRead, ToReadPage};
 use crate::pane_layout::terminal_tabs;
 use crate::plan_usage::PlanUsages;
+use crate::relay_access::{RelayJoined, ToJoinRelay};
 use crate::relay_quota::RelayQuotas;
 use crate::relay_upkeep::RelayTended;
-use crate::relays::{KeptRelay, Relays};
+use crate::relays::{Joined, KeptRelay, Relays};
 use crate::requests::{ChatPlace, Requests};
 use crate::review::Reviews;
 use crate::runner::{Done, Errand, Hold, Runner, Work};
 use crate::secret_check::{Held, ToCheck, secrets_in};
 use crate::secrets::SecretStoreFailed;
 use crate::service_upkeep::Interrupted;
-use crate::services::{Event, Reporter, StillOnHost};
+use crate::services::{Event, Removing, Reporter, StillOnHost};
 use crate::settings::{SavedHost, SavedWindow, Settings};
 use crate::settings_file::{self, Keeper, Opened};
 use crate::shells::Shells;
@@ -2656,6 +2657,7 @@ impl Desktop {
                 self.keeper
                     .catch_up(self.state.settings(&self.hosts, &self.files_windows));
             }
+            Event::RelayJoined(number, host, joined) => self.relay_joined(number, &host, joined),
             Event::WaitedForRelayOnHost(number) => {
                 if let Some(now) = self.now() {
                     self.relays.waited_for_host(number, now);
@@ -3374,6 +3376,47 @@ impl Desktop {
         }
     }
 
+    fn relay_joined(&mut self, number: u64, host: &HostId, joined: RelayJoined) {
+        let outcome = match joined {
+            RelayJoined::Added(key, method, kept) => {
+                if self.relays.is_on_host(number) && self.add_method(&key, method) {
+                    let _ = kept.send(());
+                    Joined::OnRelay { is_new: true }
+                } else {
+                    Joined::Failed(NotOnRelay::Unsettled)
+                }
+            }
+            RelayJoined::Renewed {
+                key,
+                relay,
+                leaves_old,
+            } => match self.hosts.sign_in_again(&key) {
+                Ok(work) => {
+                    self.runner.start(work);
+                    if leaves_old {
+                        self.left_behind(Some(host));
+                    }
+                    let is_there = self.relays.lets_use(number, &relay);
+                    self.hosts.note_relay(&key, relay);
+                    match is_there {
+                        true => Joined::OnRelay { is_new: false },
+                        false => Joined::OnAnother,
+                    }
+                }
+                Err(NotKept) => {
+                    self.runner.start(Work::Remove(key, Removing::Connection));
+                    Joined::Failed(NotOnRelay::Unsettled)
+                }
+            },
+            RelayJoined::OnAnother => Joined::OnAnother,
+            RelayJoined::NotYet => Joined::NotYet,
+            RelayJoined::HostTooOld => Joined::HostTooOld,
+            RelayJoined::Failed(why) => Joined::Failed(why),
+        };
+        let work = self.relays.joined(number, outcome);
+        self.runner.start(work);
+    }
+
     fn go_around(&mut self, relay: &str) {
         for host in self.state.hosts.clone() {
             let around = host.connections.way_around(relay);
@@ -3404,6 +3447,31 @@ impl Desktop {
             };
             self.runner.start(work);
         }
+        if let Some((host, number, relay)) = self.relays.host_to_join() {
+            let work = match self.hosts.reached(&host) {
+                Some(connection) => {
+                    let kept = self.hosts.connections(&host);
+                    let kept = kept.into_iter().flat_map(Connections::all);
+                    let kept = kept.filter(|kept| {
+                        kept.kind == ConnectionKind::Relay && kept.removal.is_none()
+                    });
+                    Some(Work::JoinRelay(Box::new(ToJoinRelay {
+                        kept: kept.cloned().collect(),
+                        number,
+                        host,
+                        relay,
+                        connection,
+                    })))
+                }
+                None => self.relays.host_is_away(number),
+            };
+            self.runner.start(work);
+        }
+        let sharing = self.state.hosts.iter().flat_map(|host| {
+            let methods = host.connections.sharing_a_device().iter();
+            methods.map(|method| SignInKey::of(&host.id, method))
+        });
+        self.runner.may_share(sharing.collect());
         for news in self.relays.take_news(&now) {
             if self.state.notifies && self.state.notifies_about_tokens {
                 let language = self.state.language;
@@ -3742,7 +3810,7 @@ impl Desktop {
             return self.remove_host(key.host);
         }
         if self.change_connections(&key.host, |connections| connections.remove(&key.connection)) {
-            self.runner.start(Work::Remove(key));
+            self.runner.start(Work::Remove(key, Removing::Connection));
         }
     }
 

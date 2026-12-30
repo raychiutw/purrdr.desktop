@@ -7,7 +7,7 @@ use purrdr_desktop::System;
 use purrdr_desktop_core::{
     Action, CLOUDFLARE_TOKEN_PAGE, Language, LanguageChoice, relay_service_version,
 };
-use purrdr_desktop_testing::{CLOUDFLARE_TOKEN, Computer, FakeCloudflare, PERSONAL};
+use purrdr_desktop_testing::{CLOUDFLARE_TOKEN, Certificate, Computer, FakeCloudflare, PERSONAL};
 use support::{Notices, Screen, add_host, open_tall_hosts, strike, type_text};
 
 const WAIT: Duration = Duration::from_secs(5);
@@ -20,6 +20,8 @@ fn open_on(
     system: System,
     cx: &mut TestAppContext,
 ) -> (Screen<'_>, AnyWindowHandle) {
+    let home = "https://studio.example";
+    computer.host.answers_at(home, Certificate::Trusted);
     let mut screen = Screen::open_with(computer, system, Notices::default(), cx);
     add_host(&mut screen, "Studio Mac");
     let settings = open_tall_hosts(&mut screen);
@@ -57,6 +59,13 @@ fn has_code(cx: &mut TestAppContext) -> (Screen<'_>, AnyWindowHandle) {
     screen.computer.host.relay().is("not_configured");
     screen.click(settings, ("let-host-use", 0_usize));
     (screen, settings)
+}
+
+fn host_joins(screen: &mut Screen) {
+    let relay = screen.saved().state().relays[0].address.clone();
+    screen.computer.host.relay().moves_to(&relay);
+    screen.computer.host.relay().is("connected");
+    time_passes(screen, WAIT);
 }
 
 fn on_service_page(cx: &mut TestAppContext) -> (Screen<'_>, AnyWindowHandle) {
@@ -201,8 +210,7 @@ fn the_copied_code_leaves_the_clipboard_after_two_minutes(cx: &mut TestAppContex
     screen.click(settings, "copy-setup-code");
     assert!(clipboard(&mut screen).starts_with("purrdr-relay-v1:"));
     assert!(screen.shows(settings, copied));
-    screen.computer.host.relay().is("connected");
-    time_passes(&mut screen, WAIT);
+    host_joins(&mut screen);
     screen.click(settings, "finish-host-relay");
     time_passes(&mut screen, TWO_MINUTES);
     assert_eq!(clipboard(&mut screen), "");
@@ -246,13 +254,31 @@ fn leaving_an_unfinished_code_is_asked_first(cx: &mut TestAppContext) {
 fn i_see_when_the_host_is_on_the_relay(cx: &mut TestAppContext) {
     let (mut screen, settings) = has_code(cx);
     assert!(screen.shows(settings, "Waiting for Studio Mac to finish…"));
-    screen.computer.host.relay().is("connected");
-    time_passes(&mut screen, WAIT);
-    assert!(screen.shows(settings, "Studio Mac can now connect through the relay."));
+    host_joins(&mut screen);
+    let told = "Studio Mac can now connect through the relay. \
+                It's last in the list of connections. You can change the order on the host page.";
+    assert!(screen.shows(settings, told));
     assert!(!screen.has(settings, "setup-code"));
     screen.click(settings, "leave-relay");
     assert!(!screen.is_asked(settings, LEAVE));
     assert!(screen.shows(settings, "Your Relay Is Ready"));
+}
+
+#[gpui_kit::test]
+fn a_relay_that_could_not_be_added_can_be_tried_again(cx: &mut TestAppContext) {
+    let (mut screen, settings) = has_code(cx);
+    screen
+        .computer
+        .host
+        .refuses("relay.access", "internal_error");
+    host_joins(&mut screen);
+    let told = "Couldn't Add the Relay to Studio Mac \
+                The host is on the relay, but Purrdr couldn't save how to connect through it.";
+    assert!(screen.shows(settings, told));
+    screen.computer.host.accepts("relay.access");
+    screen.click(settings, "check-host-relay");
+    time_passes(&mut screen, WAIT);
+    assert!(!screen.has(settings, "setup-code"));
 }
 
 #[gpui_kit::test]

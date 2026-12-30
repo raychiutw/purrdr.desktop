@@ -110,6 +110,13 @@ impl ConnectionMethod {
         Self::called(ConnectionId::new(), kind, address)
     }
 
+    pub(crate) fn through(self, relay: String) -> Self {
+        Self {
+            relay: Some(relay),
+            ..self
+        }
+    }
+
     fn called(id: ConnectionId, kind: ConnectionKind, address: Option<String>) -> Self {
         Self {
             id,
@@ -285,6 +292,14 @@ impl Connections {
     pub(crate) fn leads_through(&mut self, id: &ConnectionId, relay: String) {
         if let Some(method) = self.staying(id) {
             method.relay = Some(relay);
+        }
+    }
+
+    pub(crate) fn sharing_a_device(&self) -> &[ConnectionMethod] {
+        let has_direct = |method: &ConnectionMethod| method.kind != ConnectionKind::Relay;
+        match self.has_relay() && self.methods.iter().any(has_direct) {
+            true => &self.methods,
+            false => &[],
         }
     }
 

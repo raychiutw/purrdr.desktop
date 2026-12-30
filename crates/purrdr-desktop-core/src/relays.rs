@@ -109,6 +109,7 @@ pub struct RelayOnHost {
     pub host: Option<HostId>,
     pub stage: RelayOnHostStage,
     pub replaces_another: bool,
+    pub is_newly_added: bool,
     code: Typed,
 }
 
@@ -118,7 +119,10 @@ impl RelayOnHost {
     }
 
     pub fn is_unfinished(&self) -> bool {
-        self.stage != RelayOnHostStage::Done
+        !matches!(
+            self.stage,
+            RelayOnHostStage::Done | RelayOnHostStage::NotAdded(_)
+        )
     }
 }
 
@@ -127,7 +131,22 @@ pub enum RelayOnHostStage {
     Waiting,
     NotYet,
     HostTooOld,
+    NotAdded(NotOnRelay),
     Done,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotOnRelay {
+    ReadOnly,
+    Unsettled,
+}
+
+pub(crate) enum Joined {
+    OnRelay { is_new: bool },
+    OnAnother,
+    NotYet,
+    HostTooOld,
+    Failed(NotOnRelay),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -165,6 +184,7 @@ struct OnHost {
     has_changed: bool,
     asks_until: Timestamp,
     is_due: bool,
+    may_join: bool,
 }
 
 #[derive(Default)]
@@ -334,6 +354,7 @@ impl Relays {
                     on_host.shown.stage = RelayOnHostStage::Waiting;
                     on_host.asks_until = later(now, LONGEST_WAIT);
                     on_host.is_due = true;
+                    on_host.has_changed = true;
                 }
             }
             RelayAct::MakeNewCode => {
@@ -800,11 +821,13 @@ impl Relays {
         self.on_host = Some(OnHost {
             number: self.last,
             is_due: host.is_some(),
+            may_join: false,
             shown: RelayOnHost {
                 relay,
                 host,
                 stage: RelayOnHostStage::Waiting,
                 replaces_another: false,
+                is_newly_added: false,
                 code: Typed::new(code.to_secret_string()),
             },
             first: None,
@@ -873,11 +896,49 @@ impl Relays {
             on_host.shown.replaces_another = is_set && !uses_this;
         }
         if is_connected && on_host.has_changed {
-            on_host.shown.stage = RelayOnHostStage::Done;
-            on_host.shown.code = Typed::default();
+            on_host.may_join = true;
             return None;
         }
         self.ask_host_later(number)
+    }
+
+    pub fn host_to_join(&mut self) -> Option<(HostId, u64, String)> {
+        let on_host = self.on_host.as_mut().filter(|on_host| on_host.may_join)?;
+        on_host.may_join = false;
+        let shown = &on_host.shown;
+        Some((shown.host.clone()?, on_host.number, shown.relay.clone()))
+    }
+
+    pub fn is_on_host(&self, number: u64) -> bool {
+        let on_host = self.on_host.as_ref();
+        on_host.is_some_and(|on_host| on_host.number == number)
+    }
+
+    pub fn lets_use(&self, number: u64, relay: &str) -> bool {
+        let on_host = self.on_host.as_ref();
+        on_host.is_some_and(|on_host| on_host.number == number && on_host.shown.relay == relay)
+    }
+
+    pub fn joined(&mut self, number: u64, joined: Joined) -> Option<Work> {
+        let on_host = self.on_host.as_mut();
+        let on_host = on_host.filter(|on_host| on_host.number == number)?;
+        match joined {
+            Joined::OnRelay { is_new } => {
+                on_host.shown.stage = RelayOnHostStage::Done;
+                on_host.shown.is_newly_added = is_new;
+                on_host.shown.code = Typed::default();
+            }
+            Joined::OnAnother => {
+                on_host.first = Some(HostRelayState::Connected);
+                on_host.has_changed = false;
+                on_host.shown.replaces_another = true;
+                return self.ask_host_later(number);
+            }
+            Joined::NotYet => return self.ask_host_later(number),
+            Joined::HostTooOld => on_host.shown.stage = RelayOnHostStage::HostTooOld,
+            Joined::Failed(why) => on_host.shown.stage = RelayOnHostStage::NotAdded(why),
+        }
+        None
     }
 }
 
