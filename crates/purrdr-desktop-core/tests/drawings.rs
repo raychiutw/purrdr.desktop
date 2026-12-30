@@ -123,6 +123,10 @@ fn formulas_in_code_are_code() {
         ["agent: Words", "code: price = $x$", "agent: More"]
     );
     assert_eq!(shown("    see \\(a\\)"), ["code: see \\(a\\)"]);
+    assert_eq!(
+        shown("Title\n===\n    price = $x$"),
+        ["agent: Title\n===", "code: price = $x$"]
+    );
 }
 
 #[test]
