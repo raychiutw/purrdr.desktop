@@ -4,8 +4,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use purrdr_desktop_core::{
-    Action, ConversationPhase, Language, NoOfflineCopy, OfflineNews, RowContent, Typed, ViewAct,
-    Viewer,
+    Action, ConversationPhase, Language, NoOfflineCopy, OfflineNews, Place, RowContent, Typed,
+    ViewAct, Viewer,
 };
 use purrdr_desktop_testing::{FakeChat, FakeMessage, approval};
 use serde_json::json;
@@ -129,6 +129,57 @@ fn earlier_steps_are_whole_again_after_reconnecting() {
     assert!(!step.is_left_out());
     assert_eq!(step.input(), "what it read");
     assert_eq!(step.result().expect("結果").text, "what it found");
+}
+
+#[test]
+fn earlier_messages_stay_in_place_while_they_are_read_again() {
+    let mut running = Running::with_a_host();
+    let host = &running.computer.host;
+    let numbered = |numbers: std::ops::Range<usize>| {
+        numbers.map(|number| FakeMessage::agent(&format!("m{number}"), &format!("Said {number}")))
+    };
+    host.writes("t1", numbered(0..900));
+    host.shows(two_chats());
+    running.settle();
+    open(&mut running, "Refund retries");
+    for _ in 0..4 {
+        let older = Action::InView(Viewer::Main, ViewAct::LoadOlderMessages);
+        running.apply(older);
+    }
+    running.wait(6);
+    let mut running = reopened_offline(running);
+    assert_eq!(said(&running).len(), 900);
+    running.computer.host.writes("t1", numbered(900..910));
+    comes_back(&mut running);
+    let expected: Vec<_> = (0..910).map(|number| format!("Said {number}")).collect();
+    assert_eq!(said(&running), expected);
+    assert!(!running.state().conversation().loading_older);
+}
+
+#[test]
+fn a_place_is_found_again_after_many_new_messages() {
+    let mut running = Running::with_a_host();
+    let numbered = |numbers: std::ops::Range<usize>| {
+        numbers.map(|number| FakeMessage::agent(&format!("m{number}"), "Said"))
+    };
+    running.computer.host.writes("t1", numbered(0..50));
+    running.computer.host.shows(two_chats());
+    running.settle();
+    open(&mut running, "Refund retries");
+    let place = Place {
+        row: running.state().conversation().rows[10].id.clone(),
+        offset: 0.,
+    };
+    let left = ViewAct::LeaveAt(running.key("Refund retries"), Some(place.clone()));
+    running.apply(Action::InView(Viewer::Main, left));
+    running.wait(6);
+    let mut running = reopened_offline(running);
+    running.computer.host.writes("t1", numbered(50..650));
+    comes_back(&mut running);
+    let conversation = running.state().conversation();
+    assert_eq!(conversation.phase, ConversationPhase::Open);
+    assert_eq!(conversation.position(&place.row), Some(10));
+    assert_eq!(conversation.place, Some(place));
 }
 
 #[test]
@@ -423,7 +474,7 @@ fn the_newest_part_of_a_long_chat_and_the_chats_i_used_last_are_kept() {
     }
     let kept = &running.state().offline_content;
     assert!(kept.bytes <= 32 * MIB, "{}", kept.bytes);
-    assert_eq!(kept.chats, 8);
+    assert_eq!(kept.chats, 9);
     for file in files(&running) {
         assert!(fs::metadata(file).expect("檔案").len() <= 4 * MIB);
     }
@@ -432,7 +483,7 @@ fn the_newest_part_of_a_long_chat_and_the_chats_i_used_last_are_kept() {
     names.sort_unstable();
     assert_eq!(
         names,
-        (2..10)
+        (1..10)
             .map(|chat| format!("Chat t{chat}"))
             .collect::<Vec<_>>()
     );

@@ -16,7 +16,7 @@ const COPY: &str = if cfg!(target_os = "macos") {
     "ctrl-c"
 };
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
-const OFFLINE: &str = "Offline. Make sure the host is on, awake, and online.";
+const OFFLINE: &str = "Offline Copy. Read ";
 const LATEST: &str = "Go to the latest message";
 
 fn reading(messages: Vec<FakeMessage>, cx: &mut TestAppContext) -> Screen<'_> {
@@ -278,6 +278,11 @@ fn links_open_only_in_the_browser_and_only_when_safe(cx: &mut TestAppContext) {
     );
 }
 
+fn reads(screen: &mut Screen, start: &str) -> bool {
+    let read = screen.read_by_screen_reader(screen.main);
+    read.iter().any(|text| text.starts_with(start))
+}
+
 #[gpui_kit::test]
 fn an_old_host_and_a_lost_connection_say_what_to_do(cx: &mut TestAppContext) {
     let mut screen = reading(numbered(0..3), cx);
@@ -286,13 +291,13 @@ fn an_old_host_and_a_lost_connection_say_what_to_do(cx: &mut TestAppContext) {
     screen.computer.finish_retries();
     screen.settle();
     assert!(shows(&mut screen, &line(2)));
-    assert!(shows(&mut screen, OFFLINE));
+    assert!(reads(&mut screen, OFFLINE));
     host.comes_back();
     host.writes("t1", numbered(3..4));
     screen.computer.finish_retries();
     screen.settle();
     assert!(shows(&mut screen, &line(3)));
-    assert!(!shows(&mut screen, OFFLINE));
+    assert!(!reads(&mut screen, OFFLINE));
 }
 
 #[gpui_kit::test]
@@ -328,6 +333,8 @@ fn closing_and_reopening_goes_back_to_where_i_was(cx: &mut TestAppContext) {
     let computer: Computer = computer;
     let mut screen = Screen::open_on(computer, cx);
     screen.resize(1080.);
+    screen.settle();
+    screen.computer.wait(Duration::from_secs(4));
     screen.settle();
     assert_eq!(bounds(&mut screen, &line(45)).top(), before.top());
 }

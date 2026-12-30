@@ -1,5 +1,7 @@
 mod support;
 
+use std::time::Duration;
+
 use gpui_kit::{
     ClipboardItem, Modifiers, MouseButton, Pixels, ScrollDelta, ScrollEvent, TestAppContext,
     VisualTestContext, point, px,
@@ -118,6 +120,8 @@ fn closing_from_the_terminal_keeps_the_place_in_the_conversation(cx: &mut TestAp
     let mut screen = Screen::open_on(computer, cx);
     screen.resize(1080.);
     screen.settle();
+    screen.computer.wait(Duration::from_secs(4));
+    screen.settle();
     assert_eq!(top(&mut screen, 44), before);
 }
 
@@ -223,15 +227,17 @@ fn the_keyboard_follows_what_is_in_view(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_lost_connection_is_said_once(cx: &mut TestAppContext) {
     let mut screen = reading(cx);
+    let main = screen.main;
     screen.press(TOGGLE);
     screen.computer.host.goes_offline();
     screen.computer.finish_retries();
     screen.settle();
-    let conversation = "Offline. Make sure the host is on, awake, and online.";
     let terminal = "The connection was lost. Reconnecting… What you type now isn't sent.";
     assert!(shows(&mut screen, terminal));
-    assert!(!shows(&mut screen, conversation));
+    assert!(!screen.has(main, "conversation-banner"));
     screen.press(TOGGLE);
     assert!(!shows(&mut screen, terminal));
-    assert!(shows(&mut screen, conversation));
+    let banner = screen.find(main, "conversation-banner");
+    let told = banner.label().unwrap_or_default();
+    assert!(told.starts_with("Offline Copy. Read "), "{told}");
 }

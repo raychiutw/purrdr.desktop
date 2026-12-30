@@ -187,7 +187,7 @@ fn a_refused_message_holds_back_those_after_it() {
     send(&mut running, "Second");
     let host = running.computer.host.clone();
     let agent = host.agent();
-    agent.refuses("invalid_request", None);
+    agent.refuses("pane_changed", None);
     comes_back(&mut running);
     let refused = running.state().composer().outgoing[0].status;
     assert!(matches!(refused, WasNotSent(_)), "{refused:?}");
@@ -316,11 +316,11 @@ fn a_message_under_way_during_a_crash_is_not_sent_again() {
     let agent = host.agent();
     agent.holds_answers();
     comes_back(&mut running);
-    assert_eq!(agent.times_asked(), 1);
+    assert_eq!(prompts(&running), ["Once"]);
     let mut running = Running::on(running.crashes());
     running.wait(20);
     assert_eq!(outgoing(&running), [("Once", Unknown)]);
-    assert_eq!(agent.times_asked(), 1);
+    assert_eq!(prompts(&running), ["Once"]);
 }
 
 #[test]
@@ -339,7 +339,7 @@ fn messages_behind_one_that_was_cut_off_wait_for_me() {
         outgoing(&running),
         [("First", Unknown), ("Second", earlier)]
     );
-    assert_eq!(agent.times_asked(), 1);
+    assert_eq!(prompts(&running), ["First"]);
 }
 
 #[test]
@@ -349,7 +349,7 @@ fn a_message_sent_again_is_still_kept_until_it_arrives() {
     running.wait(10 * 60);
     comes_back(&mut running);
     let agent = running.computer.host.agent();
-    agent.refuses("invalid_request", None);
+    agent.refuses("pane_changed", None);
     send_again(&mut running, "Old");
     let status = outgoing(&running)[0].1;
     assert!(matches!(status, WasNotSent(_)), "{status:?}");
@@ -392,7 +392,7 @@ fn removing_a_host_deletes_what_waits_for_it() {
     let mut running = offline();
     send(&mut running, "Gone");
     running.remove_first();
-    running.settle();
+    running.finish_retries();
     assert!(!file(&running).exists());
     assert_eq!(running.state().unsent.count, 0);
 }

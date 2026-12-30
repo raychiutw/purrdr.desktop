@@ -107,7 +107,8 @@ fn the_question_goes_away_when_what_it_is_about_does() {
 #[test]
 fn what_cannot_be_sent_is_not_asked_about() {
     let mut running = talking();
-    running.computer.host.goes_offline();
+    let host = running.computer.host.clone();
+    host.shows([FakeChat::new("t2", "Release notes")]);
     running.settle();
     send(&mut running, &token());
     assert_eq!(found(&running), []);

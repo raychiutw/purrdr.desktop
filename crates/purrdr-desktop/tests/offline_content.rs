@@ -52,10 +52,9 @@ fn banner(screen: &mut Screen) -> Option<String> {
 }
 
 fn open_general(screen: &mut Screen) -> AnyWindowHandle {
-    screen.press(if cfg!(target_os = "macos") {
-        "cmd-,"
-    } else {
-        "ctrl-,"
+    screen.press(match screen.system {
+        System::Mac => "cmd-,",
+        System::Windows | System::Linux => "ctrl-,",
     });
     screen.other_window().expect("設定視窗")
 }

@@ -9,8 +9,8 @@ use gpui_kit::component::{
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, ClickEvent, ClipboardEntry, ClipboardItem, Div, Entity, ExternalPaths, Global,
-    Image, ImageFormat, ImageSource, ObjectFit, Pixels, Role, SharedString, Stateful, Window, div,
-    img, px, relative,
+    Image, ImageFormat, ImageSource, ObjectFit, Pixels, Role, SharedString, Window, div, img, px,
+    relative,
 };
 use purrdr_desktop_core::{
     Action, Attached, AttachmentId, CannotQueue, ChatKey, Desktop, FileContent, ImageKind,
@@ -477,18 +477,18 @@ fn told_beside(
     title: &str,
     told: &str,
     cx: &App,
-) -> Stateful<Div> {
+) -> impl ParentElement + Styled + IntoElement {
     let danger = cx.theme().danger;
     let icon = match is_trouble {
         true => Icon::new(IconName::TriangleAlert).text_color(danger),
         false => Icon::new(IconName::Info),
     };
-    let title = div()
-        .when(is_trouble, |title| title.text_color(danger))
+    let heading = div()
+        .when(is_trouble, |heading| heading.text_color(danger))
         .child(heading(title, layout::BODY_TEXT));
-    h_flex()
-        .id(id)
-        .role(Role::Alert)
+    labelled(id, Role::Alert, format!("{title}. {told}").into())
+        .flex()
+        .items_center()
         .w_full()
         .min_w_0()
         .gap(layout::WIDE_GAP)
@@ -498,7 +498,7 @@ fn told_beside(
             v_flex()
                 .flex_1()
                 .min_w_0()
-                .child(title)
+                .child(heading)
                 .child(note(told, cx)),
         )
 }

@@ -543,7 +543,13 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                     }
                     teller.tell(News::GreetedAgain(Greeting::of(connection)));
                     if lost.take().is_some() {
+                        chats = connection.watch_chats();
+                        listing = true;
                         others = Some(connection.watch_other_chats());
+                        if refresh.is_some() {
+                            let refresher = chats.refresher();
+                            refresh = Some(Box::pin(async move { refresher.refresh().await }));
+                        }
                     }
                     tells_at = None;
                     if !asks {
@@ -569,7 +575,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                 Some(ConnectionStatus::Ended(error)) => return Cause::from(error).into(),
                 None => return Cause::Line(LineTrouble::Lost).into(),
             },
-            update = chats.next(), if listing => match update.map(|update| update.map_err(Cause::from)) {
+            update = chats.next(), if listing && lost.is_none() => match update.map(|update| update.map_err(Cause::from)) {
                 Some(Ok(update)) => {
                     listed = true;
                     unlisted = None;
@@ -588,7 +594,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                     teller.tell(News::Workspaces(update));
                 }
             }
-            update = next_others(&mut others) => match update {
+            update = next_others(&mut others), if lost.is_none() => match update {
                 Some(Ok(update)) => teller.tell(News::OtherChats(update)),
                 None | Some(Err(Error::HostTooOld)) => others = None,
                 Some(Err(_)) => {}

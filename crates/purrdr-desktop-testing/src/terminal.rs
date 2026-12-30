@@ -173,7 +173,7 @@ impl FakeTerminal {
                 }
                 Some(answers)
             }
-            "pane.screen_state" => {
+            "pane.screen_state" if wants(asked, "status_bar") => {
                 records.status_bar_reads += 1;
                 let status_bar = match records.status_bar {
                     Some((rows, screen_rows)) => json!({
@@ -238,6 +238,11 @@ fn closed(stream: Value, ending: &str, code: Option<&str>) -> Value {
         closed["code"] = code.into();
     }
     closed
+}
+
+fn wants(asked: &Value, item: &str) -> bool {
+    let wanted = asked["want"].as_array().into_iter().flatten();
+    wanted.into_iter().any(|wanted| wanted == item)
 }
 
 fn replay(request: &Value, records: &Records) -> Vec<Value> {

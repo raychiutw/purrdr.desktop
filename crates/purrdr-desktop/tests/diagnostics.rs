@@ -83,8 +83,13 @@ fn the_help_menu_exports_the_log_at_any_time(cx: &mut TestAppContext) {
     screen.press("escape");
     screen.settle();
     assert!(!screen.has(main, "choose-log-place"));
-    screen.press("cmd-w");
-    screen.settle();
+}
+
+#[gpui_kit::test]
+fn the_log_is_exported_after_every_window_is_closed(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Mac, cx);
+    let main = screen.main;
+    screen.step(main, |window, _| window.remove_window());
     assert!(!screen.cx.windows().contains(&main));
     screen.choose("Export Diagnostic Log…");
     screen.settle();

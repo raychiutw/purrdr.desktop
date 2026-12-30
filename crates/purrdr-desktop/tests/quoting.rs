@@ -1,7 +1,8 @@
 mod support;
 
+use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    Bounds, Modifiers, MouseButton, Pixels, TestAppContext, VisualTestContext, point, px,
+    Bounds, ElementId, Modifiers, MouseButton, Pixels, TestAppContext, VisualTestContext, point, px,
 };
 use purrdr_desktop::System;
 use purrdr_desktop_core::Viewer;
@@ -16,6 +17,7 @@ const REPLY: &str = "Reply to Whole Message";
 const REPLY_TO_PART: &str = "Reply to Selected Text";
 const QUOTED: &str = "Reply to Claude Code: I changed the format";
 const NEXT: &str = "Improve the settings page";
+const FIRST_LINE: ElementId = ElementId::Integer(0);
 
 fn talking(screen: &mut Screen) {
     screen.resize(1080.);
@@ -89,7 +91,12 @@ fn a_whole_message_is_quoted(mut screen: Screen) {
     talking(&mut screen);
     let main = screen.main;
     screen.right_click_label(main, SAID);
-    screen.pick(main, REPLY);
+    match screen.system {
+        System::Mac => screen.pick(main, REPLY),
+        System::Windows | System::Linux => screen.step(main, |window, cx| {
+            window.within("popup-menu").click(FIRST_LINE, cx);
+        }),
+    }
     assert!(shows(&mut screen, QUOTED));
     type_text(&mut screen, "Why?");
     assert_eq!(draft(&mut screen), "Why?");
@@ -127,8 +134,9 @@ fn only_the_selected_words_are_quoted(cx: &mut TestAppContext) {
     screen.pick(main, "Copy");
     let copied = screen.cx.read_from_clipboard().and_then(|item| item.text());
     let copied = copied.expect("選取的文字");
+    let copied = copied.trim();
     assert!(
-        "I changed the format".contains(&copied) && copied.len() < 20,
+        "I changed the format".contains(copied) && copied.len() < 20,
         "{copied}"
     );
 
@@ -136,7 +144,7 @@ fn only_the_selected_words_are_quoted(cx: &mut TestAppContext) {
     screen.pick(main, REPLY_TO_PART);
     assert!(shows(
         &mut screen,
-        &format!("Reply to Claude Code: {}", copied.trim())
+        &format!("Reply to Claude Code: {copied}")
     ));
 }
 
@@ -146,7 +154,10 @@ fn the_menu_leaves_out_what_needs_a_selection(cx: &mut TestAppContext) {
     talking(&mut screen);
     let main = screen.main;
     screen.right_click_label(main, SAID);
-    assert!(shows(&mut screen, REPLY));
+    let first = screen.step(main, |window, _| {
+        window.within("popup-menu").find(FIRST_LINE)
+    });
+    assert_eq!(first.label(), Some(REPLY));
     assert!(!shows(&mut screen, REPLY_TO_PART));
     screen.pick(main, "Copy Whole Message");
     let copied = screen.cx.read_from_clipboard().and_then(|item| item.text());
