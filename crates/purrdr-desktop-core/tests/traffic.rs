@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use purrdr_desktop_core::{Action, HostTraffic, NetworkTraffic, TrafficAct, TrafficPeriod};
 use purrdr_desktop_testing::{FakeHost, Timers};
-use support::Running;
+use support::{Running, opened_at_noon};
 
 const FIVE_MINUTES: u64 = 5 * 60 + 1;
 const DAY: Duration = Duration::from_hours(24);
@@ -42,7 +42,7 @@ fn written(running: &Running) -> usize {
 }
 
 fn on_two_hosts() -> (Running, FakeHost) {
-    let mut running = Running::with_a_host();
+    let mut running = Running::with_the_host_of(opened_at_noon());
     let office = running.computer.another_host();
     running.add(&office, "Office PC");
     running.computer.host.moves(214, 18);
@@ -53,7 +53,7 @@ fn on_two_hosts() -> (Running, FakeHost) {
 
 #[test]
 fn what_each_host_receives_and_sends_is_counted() {
-    let mut running = Running::with_a_host();
+    let mut running = Running::with_the_host_of(opened_at_noon());
     assert!(traffic(&running).is_empty());
     assert_eq!(traffic(&running).since, None);
     running.computer.host.moves(214, 18);
@@ -84,7 +84,7 @@ fn the_days_can_be_of_one_host_or_all() {
 
 #[test]
 fn a_new_connection_goes_on_counting() {
-    let mut running = Running::with_a_host();
+    let mut running = Running::with_the_host_of(opened_at_noon());
     let host = running.computer.host.clone();
     host.moves(100, 10);
     host.goes_offline();
@@ -98,7 +98,7 @@ fn a_new_connection_goes_on_counting() {
 
 #[test]
 fn each_day_has_its_own_numbers() {
-    let mut running = Running::with_a_host();
+    let mut running = Running::with_the_host_of(opened_at_noon());
     running.computer.host.moves(100, 10);
     look(&mut running);
     running.computer.sleeps(DAY, Timers::Stop);
@@ -125,7 +125,7 @@ fn each_day_has_its_own_numbers() {
 
 #[test]
 fn the_numbers_are_kept_when_purrdr_opens_again() {
-    let mut running = Running::with_a_host();
+    let mut running = Running::with_the_host_of(opened_at_noon());
     running.computer.host.moves(214, 18);
     look(&mut running);
     assert_eq!(written(&running), 0);
@@ -138,7 +138,7 @@ fn the_numbers_are_kept_when_purrdr_opens_again() {
 
 #[test]
 fn what_was_not_written_yet_is_kept_when_i_quit() {
-    let mut running = Running::with_a_host();
+    let mut running = Running::with_the_host_of(opened_at_noon());
     running.computer.host.moves(214, 18);
     running.desktop.finish_saving();
     let running = running.reopen();
@@ -177,7 +177,7 @@ fn removing_a_host_clears_its_numbers() {
 
 #[test]
 fn traffic_alone_never_writes_over_a_damaged_file() {
-    let running = Running::with_a_host();
+    let running = Running::with_the_host_of(opened_at_noon());
     let mut damaged: serde_json::Value = serde_json::from_str(&running.settings()).expect("設定檔");
     damaged["language"] = "xx".into();
     let damaged = damaged.to_string();
@@ -193,7 +193,7 @@ fn traffic_alone_never_writes_over_a_damaged_file() {
 
 #[test]
 fn a_settings_file_without_traffic_still_opens() {
-    let running = Running::with_a_host();
+    let running = Running::with_the_host_of(opened_at_noon());
     let mut old: serde_json::Value = serde_json::from_str(&running.settings()).expect("設定檔");
     old.as_object_mut().expect("設定").remove("traffic");
     let file = running.computer.settings_file();
