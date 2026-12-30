@@ -267,6 +267,22 @@ fn a_lost_answer_while_deleting_is_looked_up() {
 }
 
 #[test]
+fn a_deletion_that_may_have_worked_is_looked_up_when_i_ask() {
+    let mut running = Running::new();
+    set_up(&mut running);
+    cloudflare(&running).is_cut_off_by_the_next_change();
+    delete(&mut running);
+    let shown = service(&running).upkeep.clone();
+    assert_eq!(shown, Some(RelayUpkeep::NotSureDeleted));
+    assert_eq!(running.state().relay_farewell, None);
+    cloudflare(&running).is_offline(false);
+    act(&mut running, RelayAct::LookAgain(DEMO.into()));
+    assert_eq!(running.state().relays, []);
+    assert!(running.state().relay_farewell.is_some());
+    assert_eq!(deletions(&running), 1);
+}
+
+#[test]
 fn a_deletion_that_fails_can_be_tried_again() {
     let mut running = Running::new();
     set_up(&mut running);
