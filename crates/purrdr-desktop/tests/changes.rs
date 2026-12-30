@@ -268,3 +268,27 @@ fn a_panel_opened_again_shows_the_file_reached_without_it(cx: &mut TestAppContex
     assert!(opened.bounds().top() >= sections.top());
     assert!(opened.bounds().bottom() <= sections.bottom());
 }
+
+#[gpui_kit::test]
+fn a_panel_opened_again_shows_the_open_file_wherever_it_is_now(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    let files = |from: usize| {
+        (from..90).map(|number| {
+            let path = format!("Sources/File{number}.swift");
+            FakeFile::new("added", &path, "@@ -0,0 +1 @@\n+one\n")
+        })
+    };
+    let host = screen.computer.host.clone();
+    host.changes().are("csv-dates", files(40));
+    screen.click(main, "reload-changes");
+    screen.click(main, "changed-Sources/File40.swift");
+    screen.click(main, "toggle-chat-panel");
+    host.changes().are("csv-dates", files(10));
+    screen.choose("Reload Changes");
+    screen.click(main, "toggle-chat-panel");
+    let sections = screen.find(main, "chat-panel-sections").bounds();
+    let opened = screen.look_up("File40.swift, Added · Sources, +1 −0");
+    assert!(opened.bounds().top() >= sections.top());
+    assert!(opened.bounds().bottom() <= sections.bottom());
+}

@@ -304,3 +304,19 @@ fn a_comment_with_a_token_is_asked_about_first(cx: &mut TestAppContext) {
     assert_eq!(prompts(&screen).len(), 1);
     assert!(!screen.has(main, "send-review"));
 }
+
+#[gpui_kit::test]
+fn the_panel_takes_the_keyboard_once_the_question_is_closed(cx: &mut TestAppContext) {
+    let mut screen = commented(cx);
+    let main = screen.main;
+    screen.press("shift-cmd-enter");
+    assert!(screen.has(main, "send-review"));
+    screen.resize(900.);
+    screen.press("escape");
+    screen.settle();
+    assert!(!screen.has(main, "send-review"));
+    assert!(screen.has(main, "chat-panel"));
+    screen.press("escape");
+    assert!(!screen.has(main, "chat-panel"));
+    assert!(screen.has(main, "diff"));
+}
