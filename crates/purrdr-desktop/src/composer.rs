@@ -33,6 +33,7 @@ pub struct Composer {
     name: SharedString,
     most_lines: usize,
     whole_note: Option<String>,
+    ticks: Ticks,
 }
 
 impl Composer {
