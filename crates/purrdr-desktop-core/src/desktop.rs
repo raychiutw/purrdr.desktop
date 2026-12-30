@@ -32,7 +32,7 @@ use crate::new_devices::NewDevices;
 use crate::notes::{Notes, Wanted};
 use crate::notifications::Notifications;
 use crate::outbox::Outbox;
-use crate::pages::{PageNews, PageRead, ToReadPage};
+use crate::pages::{PageRead, ToReadPage};
 use crate::pane_layout::terminal_tabs;
 use crate::requests::{ChatPlace, Requests};
 use crate::runner::{Done, Errand, Hold, Runner, Work};
