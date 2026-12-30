@@ -6,7 +6,7 @@ use gpui_kit::{TestAppContext, px, size};
 use purrdr_desktop::System;
 use purrdr_desktop_core::Viewer;
 use purrdr_desktop_testing::{FakeChat, FakeHost, FakeMessage};
-use support::{Notices, Screen, add_host, open_host_page, type_text};
+use support::{Screen, add_host, open_host_page, type_text};
 
 const DATES: &str = "CSV dates use a fixed format.";
 const WHY: &str = "Spreadsheets guess.";

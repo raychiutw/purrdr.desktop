@@ -12,6 +12,7 @@ pub enum TabAct {
     Rename,
     Answer { question: u64, closes: bool },
     Dismiss,
+    WindowClosed,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -384,12 +385,12 @@ struct Change {
 }
 
 impl Change {
-    fn closed(self) -> Closed {
+    fn closed(&self) -> Closed {
         Closed {
-            tabs: self.closes,
-            workspace: match self.target {
+            tabs: self.closes.clone(),
+            workspace: match &self.target {
                 Target::Tab(_) => None,
-                Target::Workspace(_, name) => Some(name),
+                Target::Workspace(_, name) => Some(name.clone()),
             },
         }
     }
@@ -512,6 +513,12 @@ impl TabChanges {
         });
     }
 
+    pub fn window_closed(&mut self) {
+        self.dismiss();
+        self.change
+            .take_if(|change| matches!(change.stage, Stage::Looking | Stage::Asking(_)));
+    }
+
     pub fn cannot_reach(&mut self, trouble: TabTrouble) {
         if let Some(stage) = self.stage() {
             match stage {
@@ -543,11 +550,11 @@ impl TabChanges {
                 }
                 change.stage = Stage::Asking(found.asked_as(change.ticket));
             }
-            Ok(Outcome::Closed) => return self.change.take().map(Change::closed),
+            Ok(Outcome::Closed) => return self.change.take().map(|change| change.closed()),
             Err(Error::TabGone | Error::WorkspaceGone) if is_closing => {
-                return self.change.take().map(Change::closed);
+                return self.change.take().map(|change| change.closed());
             }
-            Err(Error::OutcomeUnknown) if is_closing => self.may_have(),
+            Err(Error::OutcomeUnknown) if is_closing => self.is_unsure_if_closed(),
             Err(error) => self.cannot_reach(error.into()),
         }
         None
@@ -565,20 +572,14 @@ impl TabChanges {
                 self.cannot_reach(TabTrouble::Unsure);
             }
             Stage::Looking => self.change = None,
-            Stage::Closing => self.may_have(),
+            Stage::Closing => self.is_unsure_if_closed(),
             _ => {}
         }
     }
 
-    fn may_have(&mut self) {
+    fn is_unsure_if_closed(&mut self) {
         if let Some(change) = &mut self.change {
-            self.may_have_closed = Some(Closed {
-                tabs: change.closes.clone(),
-                workspace: match &change.target {
-                    Target::Tab(_) => None,
-                    Target::Workspace(_, name) => Some(name.clone()),
-                },
-            });
+            self.may_have_closed = Some(change.closed());
             change.stage = Stage::MayHaveClosed;
         }
     }
@@ -625,7 +626,7 @@ impl TabChanges {
         self.change.as_mut().map(|change| &mut change.stage)
     }
 
-    fn is_open(&self) -> bool {
+    pub fn is_open(&self) -> bool {
         let stage = self.change.as_ref().map(|change| &change.stage);
         stage.is_some_and(|stage| !matches!(stage, Stage::Looking))
     }

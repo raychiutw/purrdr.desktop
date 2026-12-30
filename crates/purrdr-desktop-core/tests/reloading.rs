@@ -59,7 +59,7 @@ fn told_nothing(running: &Running) -> bool {
 
 fn with_two_hosts() -> (Running, FakeHost) {
     let mut running = reading();
-    let office = running.computer.add_host();
+    let office = running.computer.another_host();
     running.add(&office, "Office PC");
     office.shows([FakeChat::new("t9", "Weekly report")]);
     running.settle();
@@ -105,7 +105,7 @@ fn what_is_shown_stays_until_the_new_is_read() {
     studio.answers_again("agents.list");
     running.settle();
     assert!(!running.state().is_reloading());
-    assert_eq!(running.state().composer().draft, "Half a");
+    assert_eq!(*running.state().composer().draft, *"Half a");
 }
 
 #[test]

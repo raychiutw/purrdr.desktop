@@ -2,7 +2,6 @@ mod support;
 
 use std::time::Duration;
 
-use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 use purrdr_desktop::System;
 use purrdr_desktop_testing::{FakeChat, FakeHost, FakeMessage};
@@ -108,10 +107,8 @@ fn what_could_not_be_updated_is_told_and_can_be_tried_again(cx: &mut TestAppCont
     screen.click(main, "reload-conversation");
     screen.settle();
     assert_eq!(told_of(&mut screen, main, "Couldn't Update the Chat"), None);
-    if screen.has(main, "reload-chats") {
-        screen.click(main, "reload-chats");
-        screen.settle();
-    }
+    screen.click(main, "reload-chats");
+    screen.settle();
     assert!(!screen.shows(main, "Couldn't update Studio Mac chats"));
 }
 

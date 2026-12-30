@@ -129,6 +129,7 @@ pub enum HostNotes {
     Changed { can_undo: bool },
     Undoing,
     NotUndone { can_undo: bool },
+    MayBeUndone { can_undo: bool },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

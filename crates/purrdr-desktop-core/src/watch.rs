@@ -346,6 +346,7 @@ struct Reading {
     followed: ToFollow,
     conversation: Conversation,
     is_again: bool,
+    is_refused: bool,
 }
 
 struct Read {
@@ -360,6 +361,7 @@ impl Reading {
             followed: followed.clone(),
             conversation: connection.conversation(&followed.1),
             is_again: false,
+            is_refused: false,
         }
     }
 
@@ -375,6 +377,7 @@ async fn next(readings: &mut [Reading]) -> Read {
     poll_fn(|cx| {
         for reading in &mut *readings {
             if let Poll::Ready(change) = pin!(reading.conversation.next()).poll(cx) {
+                reading.is_refused = matches!(change, Some(Err(Error::HostTooOld)));
                 return Poll::Ready(Read {
                     followed: reading.followed.clone(),
                     change: change.map(|change| change.map_err(Cause::from)),
@@ -448,6 +451,10 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                         asks = true;
                     }
                     workspaces.get_or_insert_with(|| connection.watch_workspaces());
+                    let refused = readings.iter_mut().filter(|reading| reading.is_refused);
+                    for reading in refused {
+                        *reading = Reading::start(connection, &reading.followed);
+                    }
                 }
                 Some(ConnectionStatus::Reconnecting(error)) => {
                     lost = Some(Cause::from(error));

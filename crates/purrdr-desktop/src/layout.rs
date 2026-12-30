@@ -153,6 +153,10 @@ pub const PREVIEW_SIDEBAR: DefiniteLength = relative(0.31);
 pub const PREVIEW_BAR_HEIGHT: Pixels = px(8.);
 pub const PREVIEW_LINE_HEIGHT: Pixels = px(5.);
 
+pub const QUESTION_LIST_WIDTH: f64 = 260.;
+pub const QUESTION_LINE: f64 = 18.;
+pub const QUESTION_LINE_GAP: f64 = 8.;
+
 pub const TIGHT_GAP: Pixels = px(2.);
 pub const GAP: Pixels = px(8.);
 pub const WIDE_GAP: Pixels = px(12.);

@@ -1,7 +1,10 @@
 mod support;
 
-use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{AnyWindowHandle, OwnedMenuItem, TestAppContext, px, size};
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::{
+    AnyWindowHandle, MouseDownEvent, MouseUpEvent, OwnedMenuItem, PlatformInput, TestAppContext,
+    px, size,
+};
 use purrdr_desktop::{System, composer_input};
 use purrdr_desktop_core::Viewer;
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage, approval};
@@ -119,6 +122,39 @@ fn a_double_click_opens_the_chat_once(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_double_click_in_a_narrow_window_opens_the_chat_too(cx: &mut TestAppContext) {
+    let mut screen = with_chats(System::Mac, cx);
+    let main = screen.main;
+    screen.resize(500.);
+    let place = screen.step(main, |window, _| {
+        window.find_by_label(REFUNDS).bounds().center()
+    });
+    for click_count in [1, 2] {
+        screen.step(main, |window, cx| {
+            window.dispatch_event(
+                PlatformInput::MouseDown(MouseDownEvent {
+                    position: place,
+                    click_count,
+                    ..MouseDownEvent::default()
+                }),
+                cx,
+            );
+            window.dispatch_event(
+                PlatformInput::MouseUp(MouseUpEvent {
+                    position: place,
+                    click_count,
+                    ..MouseUpEvent::default()
+                }),
+                cx,
+            );
+        });
+        screen.settle();
+    }
+    let window = screen.other_window().expect("聊天視窗");
+    assert!(is_in_front(&screen, window));
+}
+
+#[gpui_kit::test]
 fn the_chat_menu_opens_a_window_and_then_acts_on_it(cx: &mut TestAppContext) {
     let mut screen = with_chats(System::Mac, cx);
     let main = screen.main;
@@ -170,7 +206,7 @@ fn the_window_menu_lists_every_window(cx: &mut TestAppContext) {
     screen.choose(TITLE);
     assert!(is_in_front(&screen, window));
     screen.choose("Bring All to Front");
-    assert_eq!(screen.cx.windows().len(), 2);
+    assert!(is_in_front(&screen, window));
     remove(&mut screen, window);
     assert_eq!(listed(&mut screen).len(), 1);
 }
@@ -239,12 +275,43 @@ fn a_question_is_asked_in_the_window_it_came_from(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn closing_is_asked_in_the_window_it_came_from(cx: &mut TestAppContext) {
+    let (mut screen, window) = with_a_window(System::Linux, cx);
+    let main = screen.main;
+    screen.come_back(window);
+    screen.choose("Close Tab…");
+    screen.settle();
+    assert!(screen.has(window, "cancel"));
+    assert!(!screen.has(main, "cancel"));
+    remove(&mut screen, window);
+    assert!(!screen.has(main, "cancel"));
+    pick(&mut screen, NOTES, "Rename Tab…");
+    assert!(screen.has(main, "tab-name"));
+}
+
+#[gpui_kit::test]
+fn a_name_that_failed_after_its_window_closed_is_told_in_the_main_window(cx: &mut TestAppContext) {
+    let (mut screen, window) = with_a_window(System::Mac, cx);
+    let main = screen.main;
+    screen.choose("Rename Tab…");
+    screen.step(window, |window, cx| window.input("Refunds", cx));
+    screen.computer.host.does_not_answer("tab.rename");
+    screen.click(window, "rename-tab");
+    remove(&mut screen, window);
+    assert!(screen.has(main, "tab-name"));
+    screen.computer.host.goes_offline();
+    screen.settle();
+    screen.click(main, "cancel-tab-name");
+    assert!(!screen.has(main, "tab-name"));
+}
+
+#[gpui_kit::test]
 fn a_window_says_its_tab_closed_and_closes(cx: &mut TestAppContext) {
     let (mut screen, window) = with_a_window(System::Mac, cx);
     let host = screen.computer.host.clone();
     host.shows([FakeChat::new("t2", "Release notes").workspace("docs")]);
     screen.settle();
-    assert!(screen.shows(window, "This Chat’s Tab Was Closed"));
+    assert!(screen.shows(window, "This Chat's Tab Was Closed"));
     assert!(screen.shows(window, "Chat history stays on Studio Mac."));
     assert!(!screen.has(window, "chat-title"));
     screen.click(window, "close-window");

@@ -92,7 +92,7 @@ pub(crate) enum Done {
     Forced(ChatKey, Result<ForceStopOutcome, Cause>),
     NoteRead(NoteRead),
     NoteHandled(NoteHandled),
-    NotesUndone(HostId, bool),
+    NotesUndone(HostId, Result<(), Cause>),
     Answered(Answered),
     LookedForNewChat(Looked),
     FoldersListed(Listed),
@@ -278,8 +278,8 @@ impl Errand {
             Self::ReadNote(read) => Done::NoteRead(read.run(&connection).await),
             Self::HandleNote(handle) => Done::NoteHandled(handle.run(&connection).await),
             Self::UndoNotes(host) => {
-                let is_undone = connection.restore_notes().await.is_ok();
-                Done::NotesUndone(host, is_undone)
+                let result = connection.restore_notes().await;
+                Done::NotesUndone(host, result.map(drop).map_err(Cause::from))
             }
             Self::Answer(answer) => Done::Answered(answer.send(&connection).await),
             Self::LookForNewChat(look) => Done::LookedForNewChat(look.run(&connection).await),

@@ -150,9 +150,6 @@ pub fn start_as(
     }
     cx.observe(&desktop, move |desktop, cx| {
         let state = desktop.read(cx).state().clone();
-        if state.tab_change().is_none() {
-            cx.global_mut::<Shell>().asks_in = Viewer::Main;
-        }
         let front = in_front(cx);
         if (state.language, state.appearance) != (shown.language, shown.appearance) {
             show_choices(&state, cx);
@@ -634,14 +631,11 @@ fn listen(cx: &mut App) {
         keep_places(cx);
         let desktop = cx.global::<Shell>().desktop.clone();
         let state = desktop.read(cx).state();
-        let windows = state.windows().iter();
-        let windows = windows.map(|window| Viewer::Window(window.chat.clone()));
-        let viewers = [Viewer::Main].into_iter().chain(windows);
         let in_terminal = |viewer: &Viewer| {
             let view = state.view(viewer);
             view.is_some_and(|view| view.terminal.is_some())
         };
-        let viewers: Vec<_> = viewers.filter(in_terminal).collect();
+        let viewers: Vec<_> = state.viewers().into_iter().filter(in_terminal).collect();
         for viewer in &viewers {
             act(viewer, ViewAct::SeeTerminal(false), cx);
         }
@@ -833,9 +827,14 @@ pub fn asks_in(viewer: &Viewer, cx: &App) -> bool {
     cx.global::<Shell>().asks_in == *viewer
 }
 
+pub fn change_from_list(action: Action, cx: &mut App) {
+    ask_in(&Viewer::Main, cx);
+    apply_later(action, cx);
+}
+
 fn ask_in(viewer: &Viewer, cx: &mut App) {
     let shell = cx.global::<Shell>();
-    if shell.desktop.read(cx).state().tab_change().is_none() {
+    if !shell.desktop.read(cx).state().is_changing_tab() {
         cx.global_mut::<Shell>().asks_in = viewer.clone();
     }
 }
@@ -1064,10 +1063,10 @@ fn forget_chat_window(chat: &ChatKey, cx: &mut App) {
     let shell = cx.global_mut::<Shell>();
     shell.chats.remove(chat);
     shell.chat_in_front.take_if(|front| front == chat);
-    let asked = shell.asks_in == Viewer::Window(chat.clone());
     let desktop = shell.desktop.clone();
-    if asked && desktop.read(cx).state().tab_change().is_some() {
-        apply(Action::OnTab(TabAct::Dismiss), cx);
+    if shell.asks_in == Viewer::Window(chat.clone()) {
+        shell.asks_in = Viewer::Main;
+        apply(Action::OnTab(TabAct::WindowClosed), cx);
     }
     apply(Action::CloseChatWindow(chat.clone()), cx);
     desktop.update(cx, |desktop, _| desktop.finish_saving());

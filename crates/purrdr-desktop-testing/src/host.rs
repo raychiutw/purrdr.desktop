@@ -384,6 +384,10 @@ impl FakeHost {
         self.records().reads_conversations = false;
     }
 
+    pub fn reads_conversations(&self) {
+        self.records().reads_conversations = true;
+    }
+
     pub fn open_conversations(&self) -> usize {
         self.records().reading_now
     }

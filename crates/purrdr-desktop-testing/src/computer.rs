@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
@@ -60,6 +61,10 @@ impl Computer {
 
     pub fn another_host(&self) -> FakeHost {
         self.relay.add_host()
+    }
+
+    pub fn asked(&self) -> BTreeMap<String, usize> {
+        self.relay.asked()
     }
 
     pub fn here(&self) -> &HostHere {

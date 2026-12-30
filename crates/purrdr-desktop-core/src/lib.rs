@@ -96,7 +96,7 @@ pub use new_chat::{
     Runs, SessionAct, TabPlace, WorkspaceChoice,
 };
 pub use new_version::{CheckFailure, NewVersion, VersionCheck};
-pub use notes::{ChatNote, NoteAct, NoteTrouble};
+pub use notes::{ChatNote, NoteAct, NoteNumber, NoteTrouble};
 pub use notifications::{
     HostNotifications, Notification, NotificationKind, NotificationPermission, NotificationTag,
 };

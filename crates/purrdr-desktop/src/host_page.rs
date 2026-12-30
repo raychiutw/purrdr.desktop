@@ -337,11 +337,15 @@ fn claude_notes(host: &Host, words: &Words, cx: &App) -> Option<Div> {
     let notes = host.notes?;
     let can_undo = matches!(
         notes,
-        HostNotes::Changed { can_undo: true } | HostNotes::NotUndone { can_undo: true }
+        HostNotes::Changed { can_undo: true }
+            | HostNotes::NotUndone { can_undo: true }
+            | HostNotes::MayBeUndone { can_undo: true }
     );
     let told = match notes {
         HostNotes::Undoing => Text::UndoingChanges,
-        HostNotes::Changed { .. } | HostNotes::NotUndone { .. } => Text::ClaudeNotesTold,
+        HostNotes::Changed { .. } | HostNotes::NotUndone { .. } | HostNotes::MayBeUndone { .. } => {
+            Text::ClaudeNotesTold
+        }
     };
     let (id, words) = (host.id.clone(), *words);
     let undo = row_button("undo-notes", cx)
@@ -360,7 +364,11 @@ fn claude_notes(host: &Host, words: &Words, cx: &App) -> Option<Div> {
                 app::apply_later(Action::UndoNotes(id.clone()), cx);
             });
         });
-    let failed = matches!(notes, HostNotes::NotUndone { .. });
+    let failed = match notes {
+        HostNotes::NotUndone { .. } => Some(Text::NotesNotUndone),
+        HostNotes::MayBeUndone { .. } => Some(Text::NotesMayBeUndone),
+        HostNotes::Changed { .. } | HostNotes::Undoing => None,
+    };
     let row = h_flex()
         .w_full()
         .gap(layout::WIDE_GAP)
@@ -371,7 +379,7 @@ fn claude_notes(host: &Host, words: &Words, cx: &App) -> Option<Div> {
                 .min_w_0()
                 .child(words.get(Text::ClaudeNotes))
                 .child(small_note(words.get(told), cx))
-                .children(failed.then(|| small_trouble(words.get(Text::NotesNotUndone), cx))),
+                .children(failed.map(|why| small_trouble(words.get(why), cx))),
         )
         .child(undo);
     Some(card(cx).py_0().child(row))

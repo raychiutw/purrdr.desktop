@@ -23,8 +23,12 @@ pub enum NoteTrouble {
     NotUpdated,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NoteNumber(u64);
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct ChatNote {
+    pub number: NoteNumber,
     pub text: String,
     pub explanation: Option<String>,
     pub can_learn_more: bool,
@@ -112,23 +116,36 @@ pub(crate) struct Wanted {
 struct Seen {
     conversation: Option<ConversationId>,
     note: Option<Note>,
+    number: NoteNumber,
     trouble: Option<NoteTrouble>,
+    was_seen_since: bool,
+    is_wanted: bool,
     turn: u64,
     is_reading: bool,
     is_updating: bool,
+    is_outdated: bool,
     is_due: bool,
+}
+
+impl Seen {
+    fn may_act(&self) -> bool {
+        !self.is_updating && !self.is_outdated
+    }
 }
 
 #[derive(Default)]
 pub(crate) struct Notes {
     seen: HashMap<ChatKey, Seen>,
+    last_number: u64,
     is_waiting: bool,
 }
 
 impl Notes {
     pub fn follow(&mut self, wanted: &[Wanted]) -> Vec<ToReadNote> {
-        self.seen
-            .retain(|chat, seen| seen.is_updating || wanted.iter().any(|kept| kept.chat == *chat));
+        self.seen.retain(|chat, seen| {
+            seen.is_wanted = wanted.iter().any(|kept| kept.chat == *chat);
+            seen.is_wanted || seen.is_updating || seen.trouble == Some(NoteTrouble::Unsure)
+        });
         let to_read = wanted.iter().filter_map(|wanted| {
             let Wanted {
                 chat,
@@ -136,6 +153,7 @@ impl Notes {
                 can_read,
             } = wanted;
             let seen = self.seen.entry(chat.clone()).or_insert_with(|| Seen {
+                is_wanted: true,
                 is_due: true,
                 ..Seen::default()
             });
@@ -143,6 +161,7 @@ impl Notes {
                 *seen = Seen {
                     conversation: known.conversation.clone(),
                     turn: seen.turn + 1,
+                    is_wanted: true,
                     is_due: true,
                     ..Seen::default()
                 };
@@ -162,7 +181,8 @@ impl Notes {
     }
 
     pub fn starts_to_wait(&mut self) -> bool {
-        !self.seen.is_empty() && !std::mem::replace(&mut self.is_waiting, true)
+        let is_wanted = self.seen.values().any(|seen| seen.is_wanted);
+        is_wanted && !std::mem::replace(&mut self.is_waiting, true)
     }
 
     pub fn waited(&mut self) {
@@ -187,21 +207,29 @@ impl Notes {
             (Some(before), Some(now)) => is_same(before, now),
             _ => false,
         };
-        if !is_same || seen.trouble == Some(NoteTrouble::Unsure) {
-            seen.trouble = seen
-                .trouble
-                .filter(|trouble| *trouble == NoteTrouble::Changed && note.is_some());
+        seen.is_outdated = false;
+        let is_told_long_enough = std::mem::replace(&mut seen.was_seen_since, true);
+        seen.trouble = seen.trouble.filter(|trouble| match trouble {
+            NoteTrouble::Changed => note.is_some(),
+            NoteTrouble::Unsure => is_same && !is_told_long_enough,
+            NoteTrouble::UpdatedMeanwhile | NoteTrouble::NotUpdated => is_same,
+        });
+        if !is_same {
+            self.last_number += 1;
+            seen.number = NoteNumber(self.last_number);
         }
         seen.note = note;
     }
 
-    pub fn text(&self, chat: &ChatKey) -> Option<&str> {
-        Some(&self.seen.get(chat)?.note.as_ref()?.text)
+    pub fn text(&self, chat: &ChatKey, number: NoteNumber) -> Option<&str> {
+        let seen = self.seen.get(chat).filter(|seen| seen.number == number)?;
+        Some(&seen.note.as_ref()?.text)
     }
 
     pub fn handle(
         &mut self,
         chat: &ChatKey,
+        number: NoteNumber,
         act: NoteAct,
         rights: NoteRights,
     ) -> Option<ToHandleNote> {
@@ -214,8 +242,12 @@ impl Notes {
             NoteAct::KnewIt => Handling::KnewIt,
             NoteAct::LearnMore | NoteAct::Dismiss | NoteAct::Discuss => return None,
         };
-        let seen = self.seen.get_mut(chat).filter(|seen| !seen.is_updating)?;
+        let seen = self.seen.get_mut(chat).filter(|seen| seen.may_act())?;
         let note = seen.note.clone()?;
+        if seen.number != number {
+            seen.trouble = Some(NoteTrouble::Changed);
+            return None;
+        }
         seen.is_updating = true;
         seen.is_reading = false;
         seen.trouble = None;
@@ -242,6 +274,11 @@ impl Notes {
             Error::NotesChanged => NoteTrouble::UpdatedMeanwhile,
             _ => NoteTrouble::NotUpdated,
         });
+        seen.is_outdated = !matches!(
+            seen.trouble,
+            Some(NoteTrouble::UpdatedMeanwhile | NoteTrouble::NotUpdated)
+        );
+        seen.was_seen_since = false;
         seen.is_due = seen.trouble != Some(NoteTrouble::Unsure);
     }
 
@@ -261,6 +298,8 @@ impl Notes {
                 seen.is_due = true;
                 if std::mem::take(&mut seen.is_updating) {
                     seen.trouble = Some(NoteTrouble::Unsure);
+                    seen.is_outdated = true;
+                    seen.was_seen_since = false;
                 }
             }
         }
@@ -271,12 +310,13 @@ impl Notes {
         let note = seen.note.as_ref()?;
         let explanation = note.explanation.clone().filter(|_| note.is_explained);
         Some(ChatNote {
+            number: seen.number,
             text: note.text.clone(),
             explanation,
             can_learn_more: note.can_learn_more && rights.can_handle_all,
             can_dismiss: rights.can_handle_all,
             is_read_only: rights.is_read_only,
-            can_act: rights.can_act && !seen.is_updating,
+            can_act: rights.can_act && seen.may_act(),
             needs_consent: rights.needs_consent,
             trouble: seen.trouble,
         })

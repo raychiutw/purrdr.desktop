@@ -2,13 +2,11 @@ use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenu, PopupMenuItem};
 use gpui_kit::component::resizable::{ResizableState, h_resizable, resizable_panel};
-use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
-};
+use gpui_kit::component::{Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    Anchor, AnyElement, App, Context, Div, Entity, FontWeight, Pixels, Role, SharedString, Window,
-    WindowVisibility, div, px,
+    Anchor, AnyElement, App, Context, Div, Entity, FontWeight, MouseButton, MouseDownEvent, Pixels,
+    Role, SharedString, Window, WindowVisibility, div, px,
 };
 use purrdr_desktop_core::{
     Action, ChatKey, ChatStatus, Columns, Content, Desktop, HostId, PaneId, Panes, SIDEBAR_WIDTHS,
@@ -57,10 +55,30 @@ pub struct MainWindow {
     in_terminal: bool,
     terminal_of: Option<(HostId, PaneId)>,
     chat: Option<ChatKey>,
+    pressed_on_list: bool,
     version_check: VersionCheck,
 }
 
 impl MainWindow {
+    fn pressed(&mut self, press: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let state = self.desktop.read(cx).state();
+        let columns = Columns::for_width(window.viewport_size().width.as_f32());
+        let panes = state.panes(columns);
+        if press.button != MouseButton::Left || press.click_count != 2 {
+            self.pressed_on_list = !panes.content;
+            return;
+        }
+        let was_on_list = std::mem::take(&mut self.pressed_on_list);
+        if let Content::Chat(chat) = state.content()
+            && was_on_list
+            && panes.content
+        {
+            let chat = chat.key.clone();
+            cx.stop_propagation();
+            app::open_chat_window(chat, cx);
+        }
+    }
+
     pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let columns = cx.new(|_| ResizableState::default());
         let chats = cx.new(|cx| ChatList::new(desktop.clone(), window, cx));
@@ -133,6 +151,7 @@ impl MainWindow {
             layout,
             layout_of,
             asks_before_leaving: false,
+            pressed_on_list: false,
             guides,
             asks,
             _tab_change: tab_change,
@@ -399,6 +418,7 @@ impl Render for MainWindow {
         div()
             .relative()
             .size_full()
+            .capture_any_mouse_down(cx.listener(Self::pressed))
             .text_size(layout::BODY_TEXT)
             .child(body)
             .child(over_the_top(

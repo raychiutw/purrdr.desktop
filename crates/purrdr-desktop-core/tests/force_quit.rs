@@ -190,6 +190,38 @@ fn an_agent_that_no_longer_needs_it_is_left_alone() {
 }
 
 #[test]
+fn it_says_why_when_the_list_was_first_to_notice() {
+    for (status, why) in [
+        ("blocked", NotForced::NeedsAnswer),
+        ("idle", NotForced::AlreadyStopped),
+    ] {
+        let (mut running, host) = offered();
+        is(&mut running, status);
+        assert_eq!(force_quit(&running), None);
+        confirm(&mut running);
+        assert_eq!(force_quit(&running), Some(ForceQuit::NotSent(why)));
+        assert_eq!(host.agent().keys(), [""; 0]);
+    }
+}
+
+#[test]
+fn a_short_break_while_waiting_still_ends_with_the_offer() {
+    let mut running = talking();
+    is(&mut running, "working");
+    let host = running.computer.host.clone();
+    host.agent().stops_with("accepted", None, None);
+    stop(&mut running);
+    running.wait(9);
+    host.goes_offline();
+    running.wait(2);
+    assert_eq!(force_quit(&running), None);
+    host.comes_back();
+    running.finish_retries();
+    running.wait(20);
+    assert_eq!(force_quit(&running), OFFERED);
+}
+
+#[test]
 fn another_conversation_in_the_same_tab_is_left_alone() {
     let (mut running, host) = offered();
     host.starts_another_conversation("t1");

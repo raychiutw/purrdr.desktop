@@ -263,7 +263,7 @@ impl Requests {
                     known.phase = Phase::Open;
                     known.problem = Some(Problem::MaybeNotReceived);
                 }
-                if known.hindrance == Some(Hindrance::Changed) {
+                if let Some(Hindrance::Changed | Hindrance::HostTooOld) = known.hindrance {
                     known.hindrance = None;
                 }
                 known.asked = asked;

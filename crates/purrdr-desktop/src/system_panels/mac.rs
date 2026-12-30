@@ -19,11 +19,11 @@ use objc2_foundation::{
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-use super::{MenuLine, MenuPlace, Question, QuestionList, SystemPanels};
+use crate::layout::{
+    QUESTION_LINE as LINE_HEIGHT, QUESTION_LINE_GAP as BETWEEN, QUESTION_LIST_WIDTH as LIST_WIDTH,
+};
 
-const LIST_WIDTH: f64 = 260.;
-const LINE_HEIGHT: f64 = 18.;
-const BETWEEN: f64 = 8.;
+use super::{MenuLine, MenuPlace, Question, QuestionList, SystemPanels};
 
 pub struct AppKit;
 

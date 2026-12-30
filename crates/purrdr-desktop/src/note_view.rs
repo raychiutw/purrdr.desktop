@@ -2,15 +2,17 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Context, Div, FontWeight, Role, SharedString, Window, div};
-use purrdr_desktop_core::{Action, ChatKey, ChatNote, NoteAct, NoteTrouble, Text, Token};
+use purrdr_desktop_core::{
+    Action, ChatKey, ChatNote, NoteAct, NoteNumber, NoteTrouble, Text, Token,
+};
 
-use crate::assets::MoreIcons;
 use crate::composer::Composer;
 use crate::controls::edged;
 use crate::parts::{Words, labelled, text_button};
 use crate::system::habits;
 use crate::system_panels::Question;
 use crate::{app, layout, theme};
+use gpui_kit::assets::IconName as MoreIcons;
 
 pub fn short(note: &ChatNote, words: &Words, cx: &Context<Composer>) -> AnyElement {
     let label = words.get(Text::ShowWholeNote).replace("{note}", &note.text);
@@ -116,11 +118,14 @@ fn acts(note: &ChatNote, chat: &ChatKey, words: &Words, cx: &Context<Composer>) 
         None => Text::KnewThat,
     };
     let knew_it = handles(button("knew-it", name), NoteAct::KnewIt, note, chat, *words);
-    let of_chat = chat.clone();
+    let (of_chat, number) = (chat.clone(), note.number);
     let discuss = button("discuss-note", Text::DiscussInChat)
         .disabled(!note.can_act)
         .on_click(cx.listener(move |this, _, window, cx| {
-            app::apply_later(Action::OnNote(of_chat.clone(), NoteAct::Discuss), cx);
+            app::apply_later(
+                Action::OnNote(of_chat.clone(), number, NoteAct::Discuss),
+                cx,
+            );
             this.focus(window, cx);
         }));
     h_flex()
@@ -133,19 +138,26 @@ fn acts(note: &ChatNote, chat: &ChatKey, words: &Words, cx: &Context<Composer>) 
 }
 
 fn handles(button: Button, act: NoteAct, note: &ChatNote, chat: &ChatKey, words: Words) -> Button {
-    let (chat, needs_consent) = (chat.clone(), note.needs_consent);
+    let (chat, number, needs_consent) = (chat.clone(), note.number, note.needs_consent);
     button
         .disabled(!note.can_act)
         .on_click(move |_, window, cx| {
             if needs_consent {
-                ask(chat.clone(), act, &words, window, cx);
+                ask(chat.clone(), number, act, &words, window, cx);
             } else {
-                app::apply_later(Action::OnNote(chat.clone(), act), cx);
+                app::apply_later(Action::OnNote(chat.clone(), number, act), cx);
             }
         })
 }
 
-fn ask(chat: ChatKey, act: NoteAct, words: &Words, window: &mut Window, cx: &mut App) {
+fn ask(
+    chat: ChatKey,
+    number: NoteNumber,
+    act: NoteAct,
+    words: &Words,
+    window: &mut Window,
+    cx: &mut App,
+) {
     Question::new(
         words.get(Text::UpdateNotesHere),
         words.get(Text::UpdateNotesHereTold),
@@ -154,7 +166,7 @@ fn ask(chat: ChatKey, act: NoteAct, words: &Words, window: &mut Window, cx: &mut
     .or(words.get(Text::Cancel))
     .ask(window, cx, move |_, cx| {
         app::apply_later(Action::AllowNotes(chat.host().clone()), cx);
-        app::apply_later(Action::OnNote(chat.clone(), act), cx);
+        app::apply_later(Action::OnNote(chat.clone(), number, act), cx);
     });
 }
 

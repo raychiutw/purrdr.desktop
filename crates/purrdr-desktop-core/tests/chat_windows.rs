@@ -189,7 +189,8 @@ fn a_window_has_its_own_terminal() {
     ] {
         running.apply(Action::InView(window.clone(), act));
     }
-    let terminal = running.computer.host.terminal().clone();
+    let host = running.computer.host.clone();
+    let terminal = host.terminal();
     assert_eq!(view(&running, &window).terminal, Some(TerminalStatus::Open));
     assert_eq!(running.state().terminal(), None);
     assert_eq!(terminal.targets(), ["t2-pane"]);
@@ -204,13 +205,13 @@ fn a_window_has_its_own_terminal() {
 #[test]
 fn a_request_is_answered_from_the_window_of_its_chat() {
     let (mut running, window) = with_a_window();
-    let requests = running.computer.host.agent_requests().clone();
+    let host = running.computer.host.clone();
+    let requests = host.agent_requests();
     requests.opens(approval("a", "t2", "command", "npm publish"));
     running.settle();
     assert!(running.state().request().is_none());
     running.wait(1);
     let card = view(&running, &window).request.as_ref().expect("請求");
-    assert!(card.settled);
     let key = card.key;
     running.apply(Action::OnRequest(
         key,

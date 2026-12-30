@@ -316,7 +316,7 @@ texts! {
         zh_hant: "在新視窗中開啟",
     }
     ChatTabWasClosed {
-        en: "This Chat’s Tab Was Closed",
+        en: "This Chat's Tab Was Closed",
         zh_hant: "這個聊天的 Tab 已經關閉",
     }
     ChatHistoryStays {
@@ -3372,8 +3372,8 @@ texts! {
         zh_hant: "主機上的這則註記已經變了，改為顯示最新的。",
     }
     NoteMayBeUpdated {
-        en: "Not sure the note was updated. The real status shows after it reconnects.",
-        zh_hant: "不確定註記有沒有更新。重新連上後會顯示實際的狀態。",
+        en: "The host didn't reply, so Purrdr can't tell whether the note was updated. Purrdr won't send it again. The real status shows after it reconnects.",
+        zh_hant: "沒有收到主機的回覆，不確定註記有沒有更新。Purrdr 不會再送一次。重新連上後會顯示實際的狀態。",
     }
     NoteUpdatedMeanwhile {
         en: "Claude Code was updating the notes at the same time. Nothing was changed; try again.",
@@ -3420,8 +3420,12 @@ texts! {
         zh_hant: "正在復原變更…",
     }
     NotesNotUndone {
-        en: "Purrdr couldn't confirm that its changes were undone. Try again.",
-        zh_hant: "無法確認有沒有復原。請再試一次。",
+        en: "Couldn't undo Purrdr's changes. Try again.",
+        zh_hant: "無法復原 Purrdr 的變更。請再試一次。",
+    }
+    NotesMayBeUndone {
+        en: "The host didn't reply, so Purrdr can't tell whether its changes were undone. You can undo them again.",
+        zh_hant: "沒有收到主機的回覆，不確定有沒有復原。可以再復原一次。",
     }
     NewWorktreeEllipsis {
         en: "New Worktree…",

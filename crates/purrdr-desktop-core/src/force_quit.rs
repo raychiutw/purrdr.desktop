@@ -69,12 +69,16 @@ impl Forcing {
         matches!(self.now, Some((_, Phase::Asking | Phase::Pressed(_))))
     }
 
-    pub fn has_quit(&self) -> bool {
-        matches!(self.now, Some((_, Phase::Quit)))
-    }
-
     pub fn ask(&mut self, now: &relay::Chat) -> Option<relay::Chat> {
-        let (chat, phase) = self.now.as_mut()?;
+        let Some((chat, phase)) = &mut self.now else {
+            let why = match now.status {
+                relay::ChatStatus::NeedsYou => NotForced::NeedsAnswer,
+                relay::ChatStatus::Idle | relay::ChatStatus::Done => NotForced::AlreadyStopped,
+                _ => NotForced::ChatChanged,
+            };
+            self.now = Some((now.clone(), Phase::NotSent(why)));
+            return None;
+        };
         if *phase != Phase::Offered {
             return None;
         }
@@ -104,11 +108,11 @@ impl Forcing {
         matches!(phase, Phase::Pressed(_))
     }
 
-    pub fn waited(&mut self, wait: u64, is_reached: bool) {
+    pub fn waited(&mut self, wait: u64, is_connected: bool) {
         if let Some((_, phase)) = &mut self.now
             && *phase == Phase::Pressed(wait)
         {
-            *phase = match is_reached {
+            *phase = match is_connected {
                 true => Phase::StillRunning,
                 false => Phase::Unsure { was_cut_off: true },
             };

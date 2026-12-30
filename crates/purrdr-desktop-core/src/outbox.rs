@@ -312,14 +312,18 @@ impl Outbox {
         self.last_wait
     }
 
-    pub fn waited(&mut self, wait: u64, is_connected: bool) {
+    pub fn waited(&mut self, wait: u64, is_connected: bool) -> Option<u64> {
         if wait != self.last_wait {
-            return;
-        }
-        if is_connected && self.is_working && self.stopping == Stopping::Told(StopTold::Requested) {
-            self.did_not_stop();
+            return None;
         }
         self.forcing.waited(wait, is_connected);
+        if self.stopping != Stopping::Told(StopTold::Requested) {
+            return None;
+        }
+        if is_connected && self.is_working {
+            self.did_not_stop();
+        }
+        (!is_connected).then(|| self.wait())
     }
 
     pub fn works(&mut self, is_working: bool) {
@@ -343,10 +347,6 @@ impl Outbox {
 
     pub fn dismiss_force_quit(&mut self) {
         self.forcing.dismiss();
-    }
-
-    pub fn has_quit(&self) -> bool {
-        self.forcing.has_quit()
     }
 
     pub fn follow(&mut self, now: &Now<'_>) {

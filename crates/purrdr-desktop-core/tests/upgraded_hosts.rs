@@ -1,7 +1,7 @@
 mod support;
 
-use purrdr_desktop_core::{Action, Barrier, Blocked, HostStatus};
-use purrdr_desktop_testing::{Computer, FakeChat, REQUEST_FEATURES, approval};
+use purrdr_desktop_core::{Action, Barrier, Blocked, ConversationPhase, HostStatus};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage, REQUEST_FEATURES, approval};
 use support::Running;
 
 const TOO_OLD: &str = "0.14.0";
@@ -75,6 +75,22 @@ fn requests_can_be_answered_once_the_host_was_updated() {
     host.agent_requests().can_only(&REQUEST_FEATURES);
     restarts_as(&mut running, NEW_ENOUGH);
     assert!(running.state().request().is_some());
+}
+
+#[test]
+fn a_conversation_is_read_once_the_host_was_updated() {
+    let mut running = with_version(TOO_OLD);
+    let host = running.computer.host.clone();
+    host.writes("t1", [FakeMessage::user("u1", "Hi")]);
+    host.cannot_read_conversations();
+    restarts_as(&mut running, TOO_OLD);
+    running.apply(Action::OpenChat(running.key(CHAT)));
+    running.wait(60);
+    let phase = |running: &Running| running.state().conversation().phase.clone();
+    assert_ne!(phase(&running), ConversationPhase::Open);
+    host.reads_conversations();
+    restarts_as(&mut running, NEW_ENOUGH);
+    assert_eq!(phase(&running), ConversationPhase::Open);
 }
 
 #[test]

@@ -15,7 +15,7 @@ use crate::cause::Cause;
 use crate::chat_view::Reloads;
 use crate::chats::keep_last_messages;
 use crate::connection_test::Room;
-use crate::connections::{ConnectionId, ConnectionMethod, Connections, Left, SignInKey};
+use crate::connections::{ConnectionId, Connections, Left, SignInKey};
 use crate::conversation::Change;
 use crate::hosts::Reload;
 use crate::notes::NoteRights;
@@ -71,6 +71,7 @@ enum Undo {
     None,
     UnderWay,
     Failed,
+    Unsure,
 }
 
 enum Stage {
@@ -256,12 +257,13 @@ impl Hosts {
         can_undo
     }
 
-    pub fn notes_undone(&mut self, host: &HostId, is_undone: bool) {
+    pub fn notes_undone(&mut self, host: &HostId, result: Result<(), Cause>) {
         if let Some(host) = self.host_mut(host) {
-            host.notes_allowed &= !is_undone;
-            host.undo = match is_undone {
-                true => Undo::None,
-                false => Undo::Failed,
+            host.notes_allowed &= result.is_err();
+            host.undo = match result {
+                Ok(()) => Undo::None,
+                Err(Cause::OutcomeUnknown) => Undo::Unsure,
+                Err(_) => Undo::Failed,
             };
         }
     }
@@ -270,7 +272,7 @@ impl Hosts {
         if let Some(host) = self.host_mut(host)
             && host.undo == Undo::UnderWay
         {
-            host.undo = Undo::Failed;
+            host.undo = Undo::Unsure;
         }
     }
 
@@ -699,6 +701,13 @@ impl Hosts {
         })
     }
 
+    pub fn is_tab_closed(&self, key: &ChatKey) -> bool {
+        let is_known = self.host(key.host()).is_some_and(|host| {
+            host.workspaces.is_some() || host.workspaces_trouble == Some(Cause::HostTooOld)
+        });
+        is_known && self.is_closed(key) && self.tab(key).is_none()
+    }
+
     pub fn is_reached(&self, id: &HostId) -> bool {
         self.host(id).is_some_and(Kept::is_reached)
     }
@@ -994,6 +1003,7 @@ impl Kept {
             Undo::None => HostNotes::Changed { can_undo },
             Undo::UnderWay => HostNotes::Undoing,
             Undo::Failed => HostNotes::NotUndone { can_undo },
+            Undo::Unsure => HostNotes::MayBeUndone { can_undo },
         })
     }
 

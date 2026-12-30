@@ -1,6 +1,8 @@
 mod support;
 
-use purrdr_desktop_core::{Action, ChatNote, HostNotes, NoteAct, NoteTrouble, ViewAct, Viewer};
+use purrdr_desktop_core::{
+    Action, ChatNote, HostNotes, NoteAct, NoteNumber, NoteTrouble, ViewAct, Viewer,
+};
 use purrdr_desktop_testing::{Computer, FakeHost, FakeMessage};
 use support::Running;
 use support::writing::{open, opened, talking, two_chats, write};
@@ -18,8 +20,13 @@ fn shown(running: &Running) -> &ChatNote {
 }
 
 fn act(running: &mut Running, act: NoteAct) {
+    let number = note(running).map(|note| note.number).unwrap_or_default();
+    act_on(running, number, act);
+}
+
+fn act_on(running: &mut Running, number: NoteNumber, act: NoteAct) {
     let chat = opened(running);
-    running.apply(Action::OnNote(chat, act));
+    running.apply(Action::OnNote(chat, number, act));
 }
 
 fn noted() -> (Running, FakeHost) {
@@ -205,6 +212,51 @@ fn a_note_that_changed_meanwhile_shows_the_latest_one() {
 }
 
 #[test]
+fn a_note_i_have_not_seen_is_never_marked() {
+    let (mut running, host) = allowed();
+    let seen = shown(&running).number;
+    host.notes().says("t1", "Refunds retry twice.", None);
+    running.wait(10);
+    for handling in [NoteAct::KnewIt, NoteAct::Dismiss, NoteAct::Discuss] {
+        act_on(&mut running, seen, handling);
+    }
+    assert!(host.notes().handled().is_empty());
+    assert_eq!(*running.state().composer().draft, *"");
+    assert_eq!(shown(&running).trouble, Some(NoteTrouble::Changed));
+    act(&mut running, NoteAct::KnewIt);
+    assert_eq!(host.notes().handled(), ["knew_it"]);
+}
+
+#[test]
+fn a_note_waits_for_the_latest_one_before_it_can_be_marked_again() {
+    let (mut running, host) = allowed();
+    let number = shown(&running).number;
+    host.holds("you_should_know.read");
+    act(&mut running, NoteAct::KnewIt);
+    act_on(&mut running, number, NoteAct::KnewIt);
+    assert_eq!(host.asked_to("you_should_know.knew_it").len(), 1);
+    assert!(!shown(&running).can_act);
+    host.answers_again("you_should_know.read");
+    running.settle();
+    assert_eq!(note(&running), None);
+}
+
+#[test]
+fn an_unknown_result_stays_told_while_another_chat_is_open() {
+    let (mut running, host) = allowed();
+    host.notes().refuses(Some("request_interrupted"));
+    act(&mut running, NoteAct::KnewIt);
+    assert!(!shown(&running).can_act);
+    open(&mut running, "Release notes");
+    running.wait(30);
+    open(&mut running, "Refund retries");
+    assert_eq!(shown(&running).trouble, Some(NoteTrouble::Unsure));
+    assert!(shown(&running).can_act);
+    running.wait(20);
+    assert_eq!(shown(&running).trouble, None);
+}
+
+#[test]
 fn an_unknown_result_is_told_and_never_sent_again() {
     let (mut running, host) = allowed();
     host.notes().refuses(Some("request_interrupted"));
@@ -271,6 +323,10 @@ fn changes_to_notes_can_be_undone() {
     running.apply(Action::UndoNotes(id.clone()));
     let not_undone = Some(HostNotes::NotUndone { can_undo: true });
     assert_eq!(of_host(&running), not_undone);
+    host.notes().refuses(Some("request_interrupted"));
+    running.apply(Action::UndoNotes(id.clone()));
+    let may_be_undone = Some(HostNotes::MayBeUndone { can_undo: true });
+    assert_eq!(of_host(&running), may_be_undone);
     host.notes().refuses(None);
     running.apply(Action::UndoNotes(id));
     assert_eq!(host.notes().times_undone(), 1);

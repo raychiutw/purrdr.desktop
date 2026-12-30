@@ -257,7 +257,7 @@ impl ChatList {
                     Choice::new(rename.clone())
                         .disabled(blocked.is_some())
                         .on_choose(move |_, cx| {
-                            app::apply_later(Action::RenameTab(renamed.clone()), cx);
+                            app::change_from_list(Action::RenameTab(renamed.clone()), cx);
                         }),
                 )
                 .choice(Choice::new(show_layout).on_choose(move |_, cx| {
@@ -279,7 +279,7 @@ impl ChatList {
                     Choice::new(close.clone())
                         .disabled(blocked.is_some())
                         .on_choose(move |_, cx| {
-                            app::apply_later(Action::CloseTab(closed.clone()), cx);
+                            app::change_from_list(Action::CloseTab(closed.clone()), cx);
                         }),
                 )
                 .separator()
@@ -292,14 +292,14 @@ impl ChatList {
                 Choice::new(rename_workspace.clone())
                     .disabled(workspace_blocked.is_some())
                     .on_choose(move |_, cx| {
-                        app::apply_later(Action::RenameWorkspace(named.clone()), cx);
+                        app::change_from_list(Action::RenameWorkspace(named.clone()), cx);
                     }),
             )
             .choice(
                 Choice::new(close_workspace.clone())
                     .disabled(workspace_blocked.is_some())
                     .on_choose(move |_, cx| {
-                        app::apply_later(Action::CloseWorkspace(shut.clone()), cx);
+                        app::change_from_list(Action::CloseWorkspace(shut.clone()), cx);
                     }),
             )
         };

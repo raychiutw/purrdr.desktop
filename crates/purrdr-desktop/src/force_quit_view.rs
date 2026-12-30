@@ -7,12 +7,12 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, FontWeight, Hsla, Role, SharedString, div};
 use purrdr_desktop_core::{Action, ChatKey, ForceQuit, NotForced, State, Text, Token, Viewer};
 
-use crate::assets::MoreIcons;
 use crate::controls::ButtonLook as _;
 use crate::parts::{Words, card, labelled};
 use crate::request_frame::terminal_button;
 use crate::system_panels::Question;
 use crate::{app, layout, theme};
+use gpui_kit::assets::IconName as MoreIcons;
 
 struct Told {
     icon: AnyElement,

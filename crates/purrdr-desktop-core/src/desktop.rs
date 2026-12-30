@@ -44,11 +44,11 @@ use crate::{
     ChatView, ChatWindow, CheckFailure, Columns, Composer, ConnectionDraft, ConnectionTest,
     ConversationPhase, EditingConnection, FolderName, Host, HostIcon, HostId, HostStatus, Language,
     LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewVersion,
-    NewWorktree, NoteAct, Notification, NotificationKind, NotificationPermission, NotificationTag,
-    OutgoingId, PairingFailure, PairingLink, Panes, Reloading, RequestAct, RequestCard, RequestKey,
-    RequestNotice, Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TabLayout,
-    TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates, VersionCheck, ViewAct,
-    Viewer, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
+    NewWorktree, NoteAct, NoteNumber, Notification, NotificationKind, NotificationPermission,
+    NotificationTag, OutgoingId, PairingFailure, PairingLink, Panes, Reloading, RequestAct,
+    RequestCard, RequestKey, RequestNotice, Services, SettingsPage, SettingsTrouble, Step, TabAct,
+    TabChange, TabLayout, TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates,
+    VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -164,7 +164,7 @@ pub enum Action {
     Stop(ChatKey),
     ForceQuit(ChatKey),
     DismissForceQuit(ChatKey),
-    OnNote(ChatKey, NoteAct),
+    OnNote(ChatKey, NoteNumber, NoteAct),
     AllowNotes(HostId),
     UndoNotes(HostId),
 }
@@ -209,6 +209,7 @@ pub struct State {
     new_chat: Option<NewChat>,
     tab_terminal: Option<TabTerminal>,
     tab_change: Option<TabChange>,
+    is_changing_tab: bool,
     new_worktree: Option<NewWorktree>,
     tabs_not_in_git: Vec<(ChatKey, String)>,
     terminal_tab: Option<ChatKey>,
@@ -397,6 +398,10 @@ impl State {
         self.mode_not_applied
     }
 
+    pub fn is_changing_tab(&self) -> bool {
+        self.is_changing_tab
+    }
+
     pub fn tab_change(&self) -> Option<&TabChange> {
         self.tab_change.as_ref()
     }
@@ -566,7 +571,7 @@ impl State {
         self.window_showing(&tag.chat()?)
     }
 
-    fn viewers(&self) -> Vec<Viewer> {
+    pub fn viewers(&self) -> Vec<Viewer> {
         let windows = self.windows.iter();
         let windows = windows.map(|window| Viewer::Window(window.chat.clone()));
         [Viewer::Main].into_iter().chain(windows).collect()
@@ -705,7 +710,7 @@ pub struct Desktop {
     hosts: Hosts,
     main: Sight,
     windows: HashMap<ChatKey, Sight>,
-    terminals: u64,
+    last_terminal: u64,
     tab_changes: TabChanges,
     worktrees: Worktrees,
     layout: Option<ChatKey>,
@@ -774,6 +779,7 @@ impl Desktop {
             new_chat: None,
             tab_terminal: None,
             tab_change: None,
+            is_changing_tab: false,
             new_worktree: None,
             tabs_not_in_git: Vec::new(),
             terminal_tab: None,
@@ -838,7 +844,7 @@ impl Desktop {
                 reading: settings.open_chat,
             },
             windows,
-            terminals: 0,
+            last_terminal: 0,
             tab_changes: TabChanges::default(),
             worktrees: Worktrees::default(),
             layout: None,
@@ -1188,6 +1194,7 @@ impl Desktop {
             Action::OnTab(act) => match act {
                 TabAct::Write(name) => self.tab_changes.write(name),
                 TabAct::Dismiss => self.tab_changes.dismiss(),
+                TabAct::WindowClosed => self.tab_changes.window_closed(),
                 TabAct::Rename => {
                     let rename = self.tab_changes.send_name();
                     self.change_tab(rename);
@@ -1281,7 +1288,7 @@ impl Desktop {
             }
             Action::Stop(chat) => self.stop(&chat),
             Action::ForceQuit(chat) => self.force_quit(&chat),
-            Action::OnNote(chat, act) => self.on_note(&chat, act),
+            Action::OnNote(chat, note, act) => self.on_note(&chat, note, act),
             Action::AllowNotes(host) => self.hosts.allow_notes(&host),
             Action::UndoNotes(host) => self.undo_notes(&host),
             Action::DismissForceQuit(chat) => {
@@ -1460,7 +1467,8 @@ impl Desktop {
             Event::WaitedToStop(chat, wait) => {
                 let is_connected = self.hosts.is_connected(chat.host());
                 if let Some(outbox) = self.outboxes.get_mut(&chat) {
-                    outbox.waited(wait, is_connected);
+                    let waits_on = outbox.waited(wait, is_connected);
+                    self.wait_to_stop(&chat, waits_on);
                 }
             }
             Event::ReloadTakesLong(what, number) => match what {
@@ -1503,18 +1511,20 @@ impl Desktop {
             }
             Done::Stopped(chat, result) => {
                 let outbox = self.outboxes.get_mut(&chat);
-                self.wait_to_stop(&chat, outbox.and_then(|outbox| outbox.stopped(result)));
+                let wait = outbox.and_then(|outbox| outbox.stopped(result));
+                self.wait_to_stop(&chat, wait);
                 self.follow_force_quit();
             }
             Done::NoteRead(read) => self.notes.read(read),
             Done::NoteHandled(handled) => self.notes.handled(handled),
-            Done::NotesUndone(host, is_undone) => {
-                self.hosts.notes_undone(&host, is_undone);
+            Done::NotesUndone(host, result) => {
+                self.hosts.notes_undone(&host, result);
                 self.notes.are_due(&host);
             }
             Done::Forced(chat, result) => {
                 let outbox = self.outboxes.get_mut(&chat);
-                self.wait_to_stop(&chat, outbox.and_then(|outbox| outbox.forced(result)));
+                let wait = outbox.and_then(|outbox| outbox.forced(result));
+                self.wait_to_stop(&chat, wait);
                 self.follow_force_quit();
             }
             Done::Sent(chat, id, result) => {
@@ -1619,6 +1629,7 @@ impl Desktop {
             self.leave_closed(closed);
         }
         self.state.tab_change = self.tab_changes.shown();
+        self.state.is_changing_tab = self.tab_changes.is_open();
     }
 
     fn leave_closed(&mut self, closed: Closed) {
@@ -2568,13 +2579,7 @@ impl Desktop {
             }
             window.ended = if host.is_none() {
                 Some(WindowEnd::HostRemoved)
-            } else if self.hosts.is_closed(&window.chat)
-                && !(self.hosts.tab(&window.chat).is_some()
-                    && self
-                        .outboxes
-                        .get(&window.chat)
-                        .is_some_and(Outbox::has_quit))
-            {
+            } else if self.hosts.is_tab_closed(&window.chat) {
                 Some(WindowEnd::TabClosed)
             } else {
                 None
@@ -2608,8 +2613,8 @@ impl Desktop {
         let is_lost = seat
             .as_ref()
             .is_some_and(|seat| self.hosts.has_lost_line(seat.host()));
-        self.terminals += 1;
-        let number = self.terminals;
+        self.last_terminal += 1;
+        let number = self.last_terminal;
         let Some(terminal) = self.terminal_mut(viewer) else {
             return;
         };
@@ -2860,12 +2865,12 @@ impl Desktop {
         }
     }
 
-    fn on_note(&mut self, chat: &ChatKey, act: NoteAct) {
+    fn on_note(&mut self, chat: &ChatKey, note: NoteNumber, act: NoteAct) {
         let Some(rights) = self.hosts.note_rights(chat.host()) else {
             return;
         };
         if act == NoteAct::Discuss {
-            let text = self.notes.text(chat).filter(|_| rights.can_act);
+            let text = self.notes.text(chat, note).filter(|_| rights.can_act);
             let text = text.map(|text| {
                 let about = Text::AboutThisNote.in_language(self.state.language);
                 about.replace("{note}", text)
@@ -2880,7 +2885,7 @@ impl Desktop {
         let Ok(connection) = self.hosts.may_change(chat.host()) else {
             return;
         };
-        if let Some(handle) = self.notes.handle(chat, act, rights) {
+        if let Some(handle) = self.notes.handle(chat, note, act, rights) {
             let errand = Errand::HandleNote(handle);
             self.runner
                 .start(self.hosts.run(chat.host(), connection, errand));
