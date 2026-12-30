@@ -39,6 +39,7 @@ const QUEUE: usize = 64;
 pub enum Reply {
     AskForApproval,
     ApproveWhileCancelling,
+    LoseTheLineWhileCancelling,
     Refuse(FailureReason),
     OldVersion,
     Offline,
@@ -505,7 +506,11 @@ impl FakeHost {
         };
         self.records().waiting = false;
         match decision {
-            Decision::None => None,
+            Decision::None if reply == Reply::LoseTheLineWhileCancelling => None,
+            Decision::None => {
+                while app.receive().await.is_some() {}
+                None
+            }
             Decision::Deny => app.status(PairingStatus::Denied).await,
             Decision::Expire => app.status(PairingStatus::Expired).await,
             Decision::Approve => {

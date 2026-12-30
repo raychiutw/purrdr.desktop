@@ -251,6 +251,10 @@ fn the_card_goes_away_and_says_what_happened_when_the_answer_did_not_count() {
             Some(RequestNotice::TextNotDelivered),
         ),
         (
+            FakeReply::Outcome("accepted"),
+            Some(RequestNotice::Unconfirmed),
+        ),
+        (
             FakeReply::Outcome("answered_elsewhere"),
             Some(RequestNotice::AnsweredElsewhere),
         ),

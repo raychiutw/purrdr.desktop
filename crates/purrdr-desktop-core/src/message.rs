@@ -383,6 +383,7 @@ impl Items {
                 text,
                 failed,
                 truncated,
+                ..
             } => {
                 let result = self.result(&text, failed, truncated);
                 self.items
@@ -415,6 +416,7 @@ impl Items {
                 completed,
                 summary,
                 result,
+                ..
             } => self.finished_step(
                 Doing::BackgroundWork,
                 &summary.unwrap_or_default(),

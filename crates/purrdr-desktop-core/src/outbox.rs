@@ -127,7 +127,7 @@ impl From<Result<StopReport, Cause>> for StopTold {
             StopOutcome::NothingRunning => Self::NothingRunning,
             StopOutcome::OnlyBackground => Self::OnlyBackground,
             StopOutcome::NeedsAnswer => Self::NeedsAnswer,
-            StopOutcome::NotStopped => Self::NotStopped,
+            StopOutcome::NotStopped | StopOutcome::Unsupported => Self::NotStopped,
         }
     }
 }

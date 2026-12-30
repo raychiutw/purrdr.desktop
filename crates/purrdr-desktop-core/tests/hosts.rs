@@ -147,6 +147,7 @@ fn cancelling_withdraws_the_request() {
     running.finish_retries();
     assert_eq!(running.computer.host.devices(), 0);
     assert!(running.names().is_empty());
+    assert_eq!(running.state().left_on_host, None);
 }
 
 #[test]
@@ -160,6 +161,20 @@ fn an_approval_that_crosses_a_cancellation_is_taken_back() {
     assert_eq!(running.computer.host.devices(), 0);
     assert!(running.names().is_empty());
     assert_eq!(running.desktop.state().left_on_host, None);
+}
+
+#[test]
+fn a_cancellation_the_host_did_not_confirm_says_what_may_stay_on_it() {
+    let mut running = Running::new();
+    let host = &running.computer.host;
+    host.replies(Reply::LoseTheLineWhileCancelling);
+    running.pair();
+    running.apply(Action::CancelAddingHost);
+    running.finish_retries();
+    assert_eq!(running.adding(), None);
+    assert!(running.names().is_empty());
+    let left = running.state().left_on_host.clone();
+    assert_eq!(left, Some(LeftOnHost { name: None }));
 }
 
 #[test]

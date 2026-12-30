@@ -2,7 +2,7 @@ use std::mem;
 use std::pin::pin;
 use std::time::Duration;
 
-use purrdr_relay_client::{Credentials, Error, Pairing, SshDestination, Stage};
+use purrdr_relay_client::{Cancelled, Credentials, Error, Pairing, SshDestination, Stage};
 use tokio::sync::oneshot;
 use tokio::time::timeout;
 
@@ -540,8 +540,12 @@ impl Reach {
             let stage = tokio::select! {
                 biased;
                 _ = &mut *cancelled => {
-                    if let Some(credentials) = pairing.cancel().await {
-                        self.let_go(credentials, None, teller).await;
+                    match pairing.cancel().await {
+                        Cancelled::Withdrawn => {}
+                        Cancelled::Approved(credentials) => {
+                            self.let_go(credentials, None, teller).await;
+                        }
+                        Cancelled::MayRemain => teller.tell(Progress::LeftBehind(None)),
                     }
                     return None;
                 }
