@@ -2207,6 +2207,10 @@ texts! {
         en: "Only part of the result is shown",
         zh_hant: "只顯示部分結果",
     }
+    NotAvailableOffline {
+        en: "Not available offline",
+        zh_hant: "離線時看不到，連上後再載入",
+    }
     DetailsLeftOut {
         en: "Details aren’t available offline. They load when you reconnect.",
         zh_hant: "詳細內容離線時看不到，連上後再載入。",
@@ -5515,6 +5519,10 @@ texts! {
         en: "The app for this chat didn't accept the message, so nothing was sent.",
         zh_hant: "這段聊天的 App 沒有接受訊息，所以沒有送出。",
     }
+    AttachmentsWait {
+        en: "The host is offline. Messages with attachments can't be sent until it's back. Remove them to queue the text.",
+        zh_hant: "主機離線。有附件的訊息要等連上後才能送出；移除附件就能先排隊。",
+    }
     AttachmentsCannotQueue {
         en: "Messages with Attachments Can't Wait in Line",
         zh_hant: "有附件的訊息不能排隊",
@@ -6566,6 +6574,10 @@ texts! {
     NotUploaded {
         en: "Not uploaded",
         zh_hant: "沒有上傳",
+    }
+    ReadingFile {
+        en: "Reading…",
+        zh_hant: "正在讀取…",
     }
     ReadingFiles {
         en: "Reading files…",

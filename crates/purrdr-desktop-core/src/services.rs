@@ -15,7 +15,7 @@ use tokio::time::{Instant, sleep};
 
 use crate::absences::ToCount;
 use crate::adding::{Attempt, Progress};
-use crate::attachments::Read;
+use crate::attachments::{AttachmentId, NotAttached};
 use crate::chat_view::Reloads;
 use crate::chats::ChatKey;
 use crate::cloudflare::{CloudflareDoor, PublicCloudflare};
@@ -59,6 +59,7 @@ pub struct Services {
     pub(crate) clock: Clock,
     pub(crate) build: Build,
     pub(crate) temporary: PathBuf,
+    pub(crate) local_folder: Option<PathBuf>,
     pub(crate) sign_ins: Option<SignInsAsked>,
     pub(crate) cloudflare: Arc<dyn CloudflareDoor>,
     github: Arc<dyn GitHub>,
@@ -134,6 +135,7 @@ impl Services {
             clock: Arc::new(SystemTime::now),
             build: Build::current(),
             temporary: std::env::temp_dir(),
+            local_folder: None,
             sign_ins: None,
             cloudflare: Arc::new(PublicCloudflare),
             github,
@@ -163,6 +165,11 @@ impl Services {
 
     pub fn with_temporary_folder(mut self, folder: PathBuf) -> Self {
         self.temporary = folder;
+        self
+    }
+
+    pub fn with_local_folder(mut self, folder: Option<PathBuf>) -> Self {
+        self.local_folder = folder;
         self
     }
 
@@ -221,7 +228,7 @@ pub(crate) enum Event {
     NewChatWaited(u64),
     SettingsWaited(u64),
     CommandsWaited(u64),
-    FilesRead(ChatKey, Vec<Read>),
+    FileWasRead(ChatKey, AttachmentId, Result<Arc<[u8]>, NotAttached>),
     UploadWentOn(ChatKey, u64, u64),
     SecondPassed,
     ToolsWaited(u64),

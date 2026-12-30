@@ -32,8 +32,7 @@ fn prompts(running: &Running) -> Vec<String> {
 }
 
 fn file(running: &Running) -> PathBuf {
-    let settings = running.computer.settings_file();
-    let folder = settings.parent().expect("設定的資料夾");
+    let folder = running.computer.local_folder();
     folder.join("unsent").join("messages.json")
 }
 
@@ -246,8 +245,9 @@ fn a_message_with_attachments_does_not_wait_in_line() {
     };
     running.apply(Action::Attach(opened(&running), pasted));
     goes_offline(&mut running);
-    assert_eq!(cannot_queue(&running), Some(CannotQueue::HasAttachments));
+    assert_eq!(cannot_queue(&running), None);
     send(&mut running, "Look");
+    assert_eq!(cannot_queue(&running), Some(CannotQueue::HasAttachments));
     assert_eq!(outgoing(&running), NOTHING);
     assert_eq!(&*running.state().composer().draft, "Look");
 

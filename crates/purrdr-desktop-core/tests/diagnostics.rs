@@ -18,7 +18,7 @@ fn folder(computer: &Computer) -> PathBuf {
 }
 
 fn exported(running: &mut Running) -> String {
-    let file = folder(&running.computer).join("exported.jsonl");
+    let file = running.computer.folder().join("exported.jsonl");
     running.apply(Action::ExportDiagnosticLog(file.clone()));
     let export = running.state().diagnostics.export.clone();
     assert_eq!(export, Some(LogExport::Saved(file.clone())));
@@ -151,7 +151,10 @@ fn the_log_has_nothing_i_said_and_nowhere_i_connect_to() {
 #[test]
 fn the_log_does_not_grow_without_end() {
     let running = Running::new();
-    let file = folder(&running.computer).join("diagnostics/log.jsonl");
+    let file = running
+        .computer
+        .local_folder()
+        .join("diagnostics/log.jsonl");
     let line = fs::read_to_string(&file).expect("記錄");
     let line = line.lines().next().expect("第一行").to_owned() + "\n";
     let computer = running.crashes();
@@ -181,7 +184,7 @@ fn only_my_user_account_can_read_the_log() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let running = Running::new();
-    let kept = folder(&running.computer).join("diagnostics");
+    let kept = running.computer.local_folder().join("diagnostics");
     let mode = |file: PathBuf| fs::metadata(file).expect("檔案").permissions().mode() & 0o777;
     assert_eq!(mode(kept.clone()), 0o700);
     assert_eq!(mode(kept.join("log.jsonl")), 0o600);
@@ -194,4 +197,20 @@ fn the_file_is_named_after_the_time_in_utc() {
         diagnostic_log_name(now),
         "purrdr-diagnostic-log-20261229-0632Z.jsonl"
     );
+}
+
+#[test]
+fn what_stays_on_this_computer_is_not_beside_the_settings() {
+    let mut running = talking();
+    running.wait(6);
+    running.computer.host.goes_offline();
+    running.settle();
+    send(&mut running, "Later");
+    running.wait(6);
+    let kept = |folder: PathBuf| {
+        let names = ["diagnostics", "offline", "unsent"];
+        names.map(|name| folder.join(name).is_dir())
+    };
+    assert_eq!(kept(running.computer.local_folder()), [true; 3]);
+    assert_eq!(kept(folder(&running.computer)), [false; 3]);
 }

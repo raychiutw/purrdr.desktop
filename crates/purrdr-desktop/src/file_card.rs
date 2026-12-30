@@ -141,7 +141,7 @@ pub fn file_card(
     has_context_menu(shown, move |_, cx| menu(&menu_file, &menu_words, cx), cx)
 }
 
-fn icon(kind: FileKind) -> Icon {
+pub fn icon(kind: FileKind) -> Icon {
     match kind {
         FileKind::Picture | FileKind::UndrawablePicture => Icon::new(MoreIcons::Image),
         FileKind::Video => Icon::new(MoreIcons::SquarePlay),

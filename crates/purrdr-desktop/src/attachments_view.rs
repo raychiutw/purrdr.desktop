@@ -59,7 +59,8 @@ pub fn keep_pictures(desktop: &Entity<Desktop>, cx: &mut App) {
         .map(|pictures| pictures.0.clone())
         .unwrap_or_default();
     let mut kept = Vec::new();
-    for file in files {
+    let is_read = |file: &&Attached| file.status != UploadStatus::Reading;
+    for file in files.into_iter().filter(is_read) {
         let Some(format) = file.kind.and_then(format) else {
             continue;
         };
@@ -251,6 +252,7 @@ fn one(chat: &ChatKey, item: &Attached, words: &Words, cx: &App) -> AnyElement {
         UploadStatus::Uploading { percent } => words
             .about(Text::UploadingNamed, &name)
             .replace("{percent}", &percent.to_string()),
+        UploadStatus::Reading => format!("{name}, {}", words.get(Text::ReadingFile)),
         UploadStatus::NotUploaded => format!("{name}, {}", words.get(Text::NotUploaded)),
         UploadStatus::Waiting | UploadStatus::Uploaded => {
             format!("{name}, {}", told_size(item.size()))
@@ -279,6 +281,7 @@ fn one(chat: &ChatKey, item: &Attached, words: &Words, cx: &App) -> AnyElement {
 fn picture_card(item: &Attached, words: &Words, cx: &App) -> Div {
     let has_failed = item.status == UploadStatus::NotUploaded;
     let told = match item.status {
+        UploadStatus::Reading => Some((words.get(Text::ReadingFile).to_owned(), None)),
         UploadStatus::Uploading { percent } => Some((format!("{percent}%"), Some(percent))),
         UploadStatus::NotUploaded => Some((words.get(Text::NotUploaded).to_owned(), None)),
         UploadStatus::Waiting | UploadStatus::Uploaded => None,
@@ -325,6 +328,7 @@ fn file_card(item: &Attached, name: SharedString, words: &Words, cx: &App) -> Di
                     .text_color(muted)
                     .child(format!("{percent}%")),
             ),
+        UploadStatus::Reading => div().text_color(muted).child(words.get(Text::ReadingFile)),
         UploadStatus::NotUploaded => div().text_color(danger).child(words.get(Text::NotUploaded)),
         UploadStatus::Waiting | UploadStatus::Uploaded => {
             div().text_color(muted).child(told_size(item.size()))

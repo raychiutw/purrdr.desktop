@@ -6,7 +6,7 @@ use gpui_kit::{AnyWindowHandle, TestAppContext};
 use purrdr_desktop::System;
 use purrdr_desktop_core::Viewer;
 use purrdr_desktop_testing::{FakeChat, FakeMessage};
-use support::{Screen, add_host, type_text};
+use support::{Screen, add_host, drawn, type_text};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const REPLY: &str = "Claude Code: Retries work now.";
@@ -199,4 +199,56 @@ fn clearing_says_that_unsent_messages_are_kept(cx: &mut TestAppContext) {
     screen.click(settings, "clear-offline");
     let told = "The offline copies of 1 chat are deleted from this computer. Chats on your hosts aren't affected, and you can read them again once connected. Your unsent message is kept.";
     assert!(screen.is_asked(settings, told));
+}
+
+#[gpui_kit::test]
+fn images_and_attachments_are_not_kept_and_load_after_reconnecting(cx: &mut TestAppContext) {
+    let mut screen = with_two_chats(System::CURRENT, cx);
+    let host = screen.computer.host.clone();
+    host.files().has("/tmp/sheet.png", drawn(400, 200));
+    host.files().has("/work/photo.heic", "a picture");
+    host.files().has("/work/chart.png", drawn(400, 200));
+    let uploads = [("image", "/tmp/sheet.png")];
+    host.writes(
+        "t2",
+        [
+            FakeMessage::user("u1", "Fix it like this").uploads(1, &uploads),
+            FakeMessage::agent(
+                "b2",
+                "![Sales chart](/work/chart.png)\n\n![Team photo](/work/photo.heic)",
+            ),
+        ],
+    );
+    screen.settle();
+    let main = screen.main;
+    let loaded = ["Image: sheet.png", "Image: Sales chart"];
+    let not_kept = [
+        "Image, Not available offline",
+        "Sales chart, Not available offline",
+        "Team photo, Not available offline",
+    ];
+    screen.click_label(main, "Release notes, Idle, Studio Mac");
+    wait(&mut screen, LONG_ENOUGH_TO_KEEP);
+    assert!(loaded.iter().all(|label| screen.shows(main, label)));
+
+    screen.computer.host.goes_offline();
+    screen.step(main, |window, _| window.remove_window());
+    let Screen { cx, computer, .. } = screen;
+    let mut screen = Screen::open_on(computer, cx);
+    screen.resize(1080.);
+    wait(&mut screen, 20);
+    let main = screen.main;
+    assert!(screen.shows(main, "You: Fix it like this"));
+    for label in not_kept {
+        assert!(screen.shows(main, label), "{label}");
+    }
+    assert!(!loaded.iter().any(|label| screen.shows(main, label)));
+
+    screen.computer.host.comes_back();
+    screen.click(main, "retry-chat-host");
+    screen.settle();
+    for label in loaded {
+        assert!(screen.shows(main, label), "{label}");
+    }
+    assert!(!not_kept.iter().any(|label| screen.shows(main, label)));
 }

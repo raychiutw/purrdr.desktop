@@ -233,6 +233,43 @@ fn failed(
         .children(next)
 }
 
+pub fn not_kept(id: &SharedString, name: &str, icon: Icon, words: &Words, cx: &App) -> AnyElement {
+    let name = match name {
+        "" => words.get(Text::Image),
+        name => name,
+    };
+    let told = words.get(Text::NotAvailableOffline);
+    let id = SharedString::from(format!("{id}-not-kept"));
+    labelled(id, Role::Group, format!("{name}, {told}").into())
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(layout::WIDE_GAP)
+        .w(layout::NOT_KEPT_WIDTH)
+        .max_w_full()
+        .h(layout::ATTACHED_HEIGHT)
+        .px(layout::WIDE_GAP)
+        .rounded(habits(cx).card_radius)
+        .bg(theme::color(Token::SurfaceRaised, cx))
+        .child(
+            icon.flex_none()
+                .text_color(theme::color(Token::AccentText, cx)),
+        )
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .child(
+                    div()
+                        .w_full()
+                        .truncate()
+                        .child(SharedString::from(name.to_owned())),
+                )
+                .child(small_note(told, cx)),
+        )
+        .into_any_element()
+}
+
 pub fn outside_picture(
     id: &SharedString,
     picture: &OutsidePicture,
