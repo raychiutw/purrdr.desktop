@@ -40,8 +40,9 @@ pub fn file_card(
         act(file, FileAct::Look, cx);
     }
     let kind = file.kind();
+    let is_undrawable = undrawable.is_some() || file.is_undrawable_picture();
     let name = SharedString::from(file.name().to_owned());
-    let about = about(kind, undrawable.is_some(), known, words);
+    let about = about(kind, is_undrawable, known, words);
     let progress = known.and_then(|known| progress(known, words));
     let trouble = known.and_then(|known| trouble(known, words));
     let told = match (&progress, &trouble) {
@@ -178,7 +179,6 @@ fn about(kind: FileKind, is_undrawable: bool, known: Option<&HostFile>, words: &
     });
     let limit = match kind {
         FileKind::Program => Some(Text::OnlySaved),
-        FileKind::UndrawablePicture => Some(Text::NoPreviewHere),
         _ if is_undrawable => Some(Text::NoPreviewHere),
         _ => None,
     };

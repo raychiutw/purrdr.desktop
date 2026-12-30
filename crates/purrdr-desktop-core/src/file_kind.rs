@@ -38,6 +38,10 @@ impl HostPath {
     pub fn kind(&self) -> FileKind {
         FileKind::of(&self.path)
     }
+
+    pub fn is_undrawable_picture(&self) -> bool {
+        is_undrawable_picture(&self.path)
+    }
 }
 
 pub fn file_name(path: &str) -> &str {

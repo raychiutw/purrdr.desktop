@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use markdown::mdast::Node;
-use markdown::{ParseOptions, to_mdast};
+use markdown::{Constructs, ParseOptions, to_mdast};
 
 use crate::clean::opens_outside;
 use crate::formulas::{formula_in_mark, mark_formulas, may_have_formulas};
@@ -126,7 +126,14 @@ fn code(language: Option<&str>, text: &str) -> RowContent {
 fn parsed(text: &str) -> Option<(String, Vec<Node>)> {
     let mut text = text.to_owned();
     if may_have_formulas(&text) && !is_too_much(&text) {
-        let Ok(Node::Root(root)) = to_mdast(&text, &ParseOptions::gfm()) else {
+        let without_underlined_headings = ParseOptions {
+            constructs: Constructs {
+                heading_setext: false,
+                ..Constructs::gfm()
+            },
+            ..ParseOptions::gfm()
+        };
+        let Ok(Node::Root(root)) = to_mdast(&text, &without_underlined_headings) else {
             return None;
         };
         text = mark_formulas(&text, &root.children);

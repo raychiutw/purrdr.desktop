@@ -319,13 +319,19 @@ fn look(palette: Palette, text_size: f32) -> serde_json::Value {
             &["pieSectionTextColor", "scaleLabelColor", "branchLabelColor"],
         ),
     ];
+    let pale = |token| {
+        hex(over(
+            palette.color(token),
+            palette.color(Token::SurfaceRaised),
+        ))
+    };
     let mut variables = json!({
         "fontFamily": "sans-serif",
         "fontSize": format!("{text_size}px"),
         "useGradient": false,
         "dropShadow": "none",
-        "activeTaskBkgColor": color(Token::DiffAddedWash),
-        "critBkgColor": color(Token::DiffRemovedWash),
+        "activeTaskBkgColor": pale(Token::DiffAddedWash),
+        "critBkgColor": pale(Token::DiffRemovedWash),
         "gridColor": color(Token::Separator),
         "pieOpacity": "1",
         "xyChart": { "plotColorPalette": SERIES.map(color).join(",") },
@@ -368,11 +374,28 @@ fn look(palette: Palette, text_size: f32) -> serde_json::Value {
         variables[format!("git{place}")] = json!(fill);
         variables[format!("cScaleInv{place}")] = json!(quiet);
     }
+    let axis = MOST_SERIES - 1;
+    variables[format!("cScale{axis}")] = json!(page);
+    variables[format!("cScaleLabel{axis}")] = json!(quiet);
     json!({
         "theme": "base",
         "fontFamily": "sans-serif",
+        "journey": { "actorColours": SERIES.map(color) },
         "themeVariables": variables,
     })
+}
+
+fn over(color: Color, page: Color) -> Color {
+    let mixed = |part: u8, below: u8| {
+        let part = f32::from(part) * color.opacity + f32::from(below) * (1. - color.opacity);
+        part.round() as u8
+    };
+    Color {
+        red: mixed(color.red, page.red),
+        green: mixed(color.green, page.green),
+        blue: mixed(color.blue, page.blue),
+        opacity: 1.,
+    }
 }
 
 fn hex(color: Color) -> String {

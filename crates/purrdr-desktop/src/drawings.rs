@@ -120,6 +120,9 @@ impl Drawings {
         let order = DrawOrder::default();
         let ordered = order.clone();
         let drawn = cx.background_executor().spawn(async move {
+            if matches!(what, Drawable::Diagram(_)) {
+                fonts();
+            }
             what.draw(palette, letters, &ordered, move |drawing| {
                 painted(&drawing, sharpness)
             })
