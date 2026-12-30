@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use purrdr_desktop_core::{
     Action, AppearanceChoice, Area, ChatSort, Content, Desktop, Language, LanguageChoice,
-    NotificationKind, SettingsPage, SettingsTrouble, WindowPlacement,
+    NotificationKind, SettingsPage, SettingsTrouble, Typed, WindowPlacement,
 };
 use support::Running;
 use tempfile::TempDir;
@@ -98,7 +98,8 @@ fn choices_and_the_window_are_kept_after_reopening() {
     desktop.finish_saving();
     let before = desktop.state().clone();
     drop(desktop);
-    let reopened = computer.open();
+    let mut reopened = computer.open();
+    reopened.apply(Action::SearchChats(Typed::new("")));
     assert_eq!(*reopened.state(), before);
     assert_eq!(
         reopened.state().language_choice,
