@@ -3,10 +3,12 @@ mod support;
 use std::sync::atomic::Ordering::SeqCst;
 
 use purrdr_desktop_core::{
-    Action, ConnectionId, Host, HostId, HostStatus, HostTrouble, NotificationKind, OutgoingStatus,
-    Pause, SshTrouble, Typed,
+    Action, ConnectionId, Host, HostId, HostStatus, HostTrouble, NotSent, NotificationKind,
+    OutgoingStatus, Pause, SshTrouble, Typed,
 };
-use purrdr_desktop_testing::{Certificate, Computer, DialError, FakeHost, Reply};
+use purrdr_desktop_testing::{
+    Certificate, Computer, DialError, FakeHost, FakeOtherChat, FakeSource, Reply,
+};
 use purrdr_relay_client::Error;
 use support::Running;
 use support::writing::{open, opened, outgoing, send, two_chats, write};
@@ -696,4 +698,30 @@ fn reloading_ends_once_every_one_was_tried_even_when_none_answers() {
     }
     assert_ne!(running.status(), HostStatus::Connected);
     assert_eq!(shown(&running).reloading, None);
+}
+
+#[test]
+fn what_i_send_elsewhere_while_changing_methods_waits_for_the_new_list() {
+    let (mut running, studio) = with_four();
+    let chat = |text: &str, at: &str| {
+        let chat = FakeOtherChat::new("nestor", "a1", "Ledger totals");
+        chat.can(&["read", "send"]).said(text, at)
+    };
+    studio.has_sources([FakeSource::new("nestor", "Nestor")]);
+    studio.shows_elsewhere([chat("Adding them up", "2099-01-01T01:00:00.000Z")]);
+    running.settle();
+    open(&mut running, "Ledger totals");
+    let key = opened(&running);
+    let changes = Action::UseConnection(host(&running), id(&running, OUTSIDE));
+    running.desktop.apply(changes);
+    let text = Typed::new("Check March too");
+    running.desktop.apply(Action::Write(key.clone(), text));
+    running.desktop.apply(Action::Send(key));
+    let queued = [("Check March too", OutgoingStatus::Queued)];
+    assert_eq!(outgoing(&running), queued);
+    studio.shows_elsewhere([chat("Starting over", "2099-01-01T02:00:00.000Z")]);
+    running.wait(5);
+    let why = OutgoingStatus::NotSent(NotSent::MayHaveChanged);
+    assert_eq!(outgoing(&running), [("Check March too", why)]);
+    assert!(studio.agent().prompts().is_empty());
 }
