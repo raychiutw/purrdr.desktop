@@ -180,8 +180,8 @@ impl Menu {
         self
     }
 
-    fn fill(self, menu: PopupMenu) -> PopupMenu {
-        let menu = menu
+    fn fill(self, menu: PopupMenu, window: &Window) -> PopupMenu {
+        let menu = fits_window(menu, window)
             .when_some(self.acts_on, PopupMenu::action_context)
             .when_some(self.least_width, PopupMenu::min_w);
         self.lines.into_iter().fold(menu, |menu, line| match line {
@@ -233,6 +233,11 @@ impl Menu {
     }
 }
 
+pub fn fits_window(menu: PopupMenu, window: &Window) -> PopupMenu {
+    let height = window.viewport_size().height - layout::AROUND_MENU;
+    menu.max_h(height).scrollable(true)
+}
+
 pub fn opens_menu(
     button: Button,
     anchor: Anchor,
@@ -242,7 +247,7 @@ pub fn opens_menu(
     if !habits(cx).uses_system_panels {
         return button
             .dropdown_menu_with_anchor(anchor, move |popup, window, cx| {
-                menu(window, cx).fill(popup)
+                menu(window, cx).fill(popup, window)
             })
             .into_any_element();
     }
@@ -338,7 +343,7 @@ pub fn has_context_menu(
 ) -> AnyElement {
     if !habits(cx).uses_system_panels {
         return shown
-            .context_menu(move |popup, window, cx| menu(window, cx).fill(popup))
+            .context_menu(move |popup, window, cx| menu(window, cx).fill(popup, window))
             .into_any_element();
     }
     shown
