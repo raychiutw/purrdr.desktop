@@ -6,13 +6,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use purrdr_relay_client::{self as relay, PaneId};
+use purrdr_relay_client::{self as relay, PaneId, PermissionMode};
 use tokio::sync::mpsc;
 
 use crate::adding::{Adding, Attempt, Keeping, KnownMethod, Outcome, Paired, Reached, ToAdd, Way};
 use crate::away::AWAY;
 use crate::cause::{Cause, Refusal};
-use crate::chats::{found, merged};
+use crate::chats::{beside, found, merged};
 use crate::connection_test::{Testing, Then};
 use crate::connections::{
     ConnectionId, ConnectionKind, ConnectionMethod, Connections, SignInKey, whole_address,
@@ -26,6 +26,7 @@ use crate::new_chat::{Arrived, Leaving, NewChats};
 use crate::new_devices::NewDevices;
 use crate::notifications::Notifications;
 use crate::outbox::Outbox;
+use crate::pane_layout::terminal_tabs;
 use crate::requests::{ChatPlace, Requests};
 use crate::runner::{Done, Errand, Hold, Runner, Work};
 use crate::secrets::SecretStoreFailed;
@@ -38,16 +39,17 @@ use crate::tab_changes::{TabChanges, ToChangeTab};
 use crate::terminal::{Seat, Target, TerminalPlace};
 use crate::unread::Unread;
 use crate::upkeep::{Tended, Upkeep};
+use crate::worktrees::Worktrees;
 use crate::{
     AddingHost, AppearanceChoice, Blocked, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal,
     CheckFailure, Columns, Composer, ConnectionDraft, ConnectionTest, ConversationPhase,
     EditingConnection, FolderName, Host, HostIcon, HostId, HostStatus, HostUpkeep, Language,
     LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewDevice,
-    NewDeviceKey, NewVersion, Notification, NotificationKind, NotificationPermission,
+    NewDeviceKey, NewVersion, NewWorktree, Notification, NotificationKind, NotificationPermission,
     NotificationTag, OutgoingId, PairingFailure, PairingLink, Panes, Place, RequestAct,
     RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step,
-    TabAct, TabChange, TerminalSize, TerminalStatus, Text, ThisComputer, Typed, Update, Updates,
-    UpkeepAct, VersionCheck, WhyNotChanged, WindowPlacement,
+    TabAct, TabChange, TabLayout, TerminalSize, TerminalStatus, TerminalTab, Text, ThisComputer,
+    Typed, Update, Updates, UpkeepAct, VersionCheck, WhyNotChanged, WindowPlacement, WorktreeAct,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -140,6 +142,8 @@ pub enum Action {
     RenameTab(ChatKey),
     CloseTab(ChatKey),
     OnTab(TabAct),
+    NewWorktree(ChatKey),
+    OnWorktree(WorktreeAct),
     OpenChat(ChatKey),
     OpenSelectedChat,
     MoveSelection(Step),
@@ -153,6 +157,12 @@ pub enum Action {
     LeaveAt(ChatKey, Option<Place>),
     ShowTerminal,
     ShowConversation,
+    ShowLayout(ChatKey),
+    ShowLayoutOfTerminal,
+    LeaveLayout,
+    ReadLayoutAgain,
+    OpenPane(PaneId),
+    OpenTerminalTab(ChatKey),
     SeeTerminal(bool),
     FitTerminal(TerminalSize),
     OpenTerminalAgain,
@@ -209,7 +219,15 @@ pub struct State {
     new_chat: Option<NewChat>,
     tab_terminal: Option<TabTerminal>,
     tab_change: Option<TabChange>,
+    new_worktree: Option<NewWorktree>,
+    tabs_not_in_git: Vec<(ChatKey, String)>,
+    terminal_tab: Option<ChatKey>,
+    mode_not_applied: Option<PermissionMode>,
+    layout: Option<TabLayout>,
+    terminal_tabs: Vec<TerminalTab>,
     chats: Vec<Chat>,
+    beside: Vec<Chat>,
+    listed_as: Option<ChatKey>,
     search: Typed,
     pinned: Vec<ChatKey>,
     muted: Vec<ChatKey>,
@@ -338,20 +356,20 @@ impl State {
     }
 
     pub fn is_pinned(&self, chat: &ChatKey) -> bool {
-        self.pinned.contains(chat)
+        self.pinned.contains(&chat.whole_tab())
     }
 
     pub fn is_muted(&self, chat: &ChatKey) -> bool {
-        self.muted.contains(chat)
+        self.muted.contains(&chat.whole_tab())
     }
 
     pub fn is_unread(&self, chat: &ChatKey) -> bool {
-        self.chat(chat)
+        self.chat(&chat.whole_tab())
             .is_some_and(|chat| self.unread.is_unread(chat))
     }
 
     pub fn can_mark_unread(&self, chat: &ChatKey) -> bool {
-        self.chat(chat).is_some() && !self.is_unread(chat)
+        self.chat(&chat.whole_tab()).is_some() && !self.is_unread(chat)
     }
 
     pub fn replied_while_away(&self, chat: &ChatKey) -> bool {
@@ -359,7 +377,20 @@ impl State {
     }
 
     pub fn is_selected(&self, chat: &ChatKey) -> bool {
-        self.new_chat.is_none() && self.selected.as_ref() == Some(chat)
+        let selected = self.selected.as_ref();
+        self.new_chat.is_none() && selected.is_some_and(|shown| shown.is_same_tab(chat))
+    }
+
+    pub fn terminal_tab(&self) -> Option<&ChatKey> {
+        self.terminal_tab.as_ref()
+    }
+
+    pub fn layout(&self) -> Option<&TabLayout> {
+        self.layout.as_ref()
+    }
+
+    pub fn terminal_tabs(&self) -> &[TerminalTab] {
+        &self.terminal_tabs
     }
 
     pub fn selected_chat(&self) -> Option<&Chat> {
@@ -378,8 +409,11 @@ impl State {
             _ if self.hosts.is_empty() => Content::NoHost,
             _ if self.asks_about_notifications() => Content::AskAboutNotifications,
             (_, Some(new_chat), _) => Content::NewChat(new_chat),
-            (.., Some(chat)) => Content::Chat(chat),
-            (.., None) => self.content_without_chat(),
+            (.., chat) => match (&self.layout, chat) {
+                (Some(layout), _) => Content::Layout(layout),
+                (None, Some(chat)) => Content::Chat(chat),
+                (None, None) => self.content_without_chat(),
+            },
         }
     }
 
@@ -391,16 +425,37 @@ impl State {
         }
     }
 
+    pub fn mode_not_applied(&self) -> Option<PermissionMode> {
+        self.mode_not_applied
+    }
+
     pub fn tab_change(&self) -> Option<&TabChange> {
         self.tab_change.as_ref()
     }
 
     pub fn tabs_blocked(&self, chat: &ChatKey) -> Option<Blocked> {
-        if self.chat(chat).is_none() {
+        if self.chat(chat).is_none() && self.terminal_tab.as_ref() != Some(chat) {
             return Some(Blocked::ChatClosed);
         }
         let mut hosts = self.hosts.iter();
         hosts.find(|host| host.id == *chat.host())?.tabs_blocked
+    }
+
+    pub fn new_worktree(&self) -> Option<&NewWorktree> {
+        self.new_worktree.as_ref()
+    }
+
+    pub fn tab_in_front(&self) -> Option<&ChatKey> {
+        match self.content() {
+            Content::Terminal(_) => self.terminal_tab.as_ref(),
+            _ => self.selected_chat().map(|chat| &chat.key),
+        }
+    }
+
+    pub fn workspace_not_in_git(&self, tab: &ChatKey) -> Option<&str> {
+        let mut known = self.tabs_not_in_git.iter();
+        let (_, workspace) = known.find(|(kept, _)| kept.is_same_tab(tab))?;
+        Some(workspace)
     }
 
     pub fn new_chat(&self) -> Option<&NewChat> {
@@ -464,7 +519,8 @@ impl State {
     pub(crate) fn is_looked_at(&self, chat: &ChatKey) -> bool {
         let in_view = |columns| self.panes(columns).content;
         self.looked_at.is_some_and(in_view)
-            && matches!(self.content(), Content::Chat(shown) if shown.key == *chat)
+            && matches!(self.content(), Content::Chat(shown)
+                if shown.key == *chat || self.listed_as.as_ref() == Some(chat))
     }
 
     fn settings(&self, hosts: &Hosts) -> Settings {
@@ -509,12 +565,14 @@ impl State {
         !self.hosts.is_empty()
             && self.selected.is_none()
             && self.tab_terminal.is_none()
+            && self.layout.is_none()
             && self.new_chat.is_none()
             && !self.asks_about_notifications()
     }
 
     fn chat(&self, key: &ChatKey) -> Option<&Chat> {
-        self.chats.iter().find(|chat| chat.key == *key)
+        let mut chats = self.chats.iter().chain(&self.beside);
+        chats.find(|chat| chat.key == *key)
     }
 
     fn shown_keys(&self) -> Vec<ChatKey> {
@@ -545,6 +603,7 @@ pub enum Content<'a> {
     Waiting(&'a Host),
     Chat(&'a Chat),
     Terminal(&'a TabTerminal),
+    Layout(&'a TabLayout),
 }
 
 #[derive(Clone, PartialEq)]
@@ -552,7 +611,7 @@ pub struct TabTerminal {
     pub host: HostId,
     pub host_name: String,
     pub workspace: FolderName,
-    pub(crate) pane: PaneId,
+    pub pane: PaneId,
 }
 
 impl fmt::Debug for TabTerminal {
@@ -572,6 +631,8 @@ pub struct Desktop {
     hosts: Hosts,
     terminal: ChatTerminal,
     tab_changes: TabChanges,
+    worktrees: Worktrees,
+    layout: Option<ChatKey>,
     requests: Requests,
     notifications: Notifications,
     outboxes: HashMap<ChatKey, Outbox>,
@@ -641,7 +702,15 @@ impl Desktop {
             new_chat: None,
             tab_terminal: None,
             tab_change: None,
+            new_worktree: None,
+            tabs_not_in_git: Vec::new(),
+            terminal_tab: None,
+            mode_not_applied: None,
+            layout: None,
+            terminal_tabs: Vec::new(),
             chats: Vec::new(),
+            beside: Vec::new(),
+            listed_as: None,
             search: Typed::default(),
             pinned: settings.pinned_chats,
             muted: settings.muted_chats,
@@ -694,6 +763,8 @@ impl Desktop {
             hosts,
             terminal: ChatTerminal::default(),
             tab_changes: TabChanges::default(),
+            worktrees: Worktrees::default(),
+            layout: None,
             requests: Requests::default(),
             notifications: Notifications::default(),
             outboxes: HashMap::new(),
@@ -969,10 +1040,12 @@ impl Desktop {
                 self.state.shown_host = host.filter(|host| self.hosts.has(host));
             }
             Action::TogglePin(chat) => {
+                let chat = chat.whole_tab();
                 let is_known = self.hosts.has(chat.host());
                 toggle(&mut self.state.pinned, chat, is_known);
             }
             Action::ToggleMute(chat) => {
+                let chat = chat.whole_tab();
                 let is_known = self.hosts.has(chat.host());
                 if self.state.is_muted(&chat) {
                     let (hosts, requests) = (&self.hosts, &self.requests);
@@ -981,6 +1054,7 @@ impl Desktop {
                 toggle(&mut self.state.muted, chat, is_known);
             }
             Action::MarkUnread(chat) => {
+                let chat = chat.whole_tab();
                 if self.state.chat(&chat).is_some() {
                     self.state.unread.mark(chat);
                 }
@@ -1011,6 +1085,21 @@ impl Desktop {
                     let close = self.tab_changes.answer(question, closes);
                     self.change_tab(close);
                 }
+            },
+            Action::NewWorktree(tab) => {
+                let waits = self.new_chats.is_starting() && self.stays_with_new_chat(&tab);
+                if !waits
+                    && self.state.tabs_blocked(&tab).is_none()
+                    && self.state.workspace_not_in_git(&tab).is_none()
+                    && let Some((workspace, _)) = self.hosts.tab(&tab)
+                {
+                    self.worktrees.open(tab.host().clone(), workspace);
+                }
+            }
+            Action::OnWorktree(act) => match act {
+                WorktreeAct::Write(branch) => self.worktrees.write(branch),
+                WorktreeAct::Dismiss => self.worktrees.dismiss(),
+                WorktreeAct::Create => self.create_worktree(),
             },
             Action::OpenChat(chat) => {
                 if !self.hosts.is_closed(&chat) {
@@ -1046,7 +1135,7 @@ impl Desktop {
                 }
             }
             Action::LeaveAt(chat, place) => {
-                if self.state.is_selected(&chat) {
+                if self.state.selected.as_ref() == Some(&chat) {
                     self.state.conversation.leave_at(place);
                 }
             }
@@ -1066,6 +1155,17 @@ impl Desktop {
             Action::ToggleAway => self.state.conversation.toggle_away(),
             Action::ShowTerminal => self.switch_to_terminal(true),
             Action::ShowConversation => self.switch_to_terminal(false),
+            Action::ShowLayout(chat) => self.show_layout(&chat),
+            Action::ShowLayoutOfTerminal => {
+                if let Some(tab) = self.terminal_tab() {
+                    self.state.selected = None;
+                    self.layout = Some(tab);
+                }
+            }
+            Action::LeaveLayout => self.layout = None,
+            Action::ReadLayoutAgain => self.read_layout_again(),
+            Action::OpenPane(pane) => self.open_pane(&pane),
+            Action::OpenTerminalTab(tab) => self.open_terminal_tab(tab),
             Action::SeeTerminal(in_sight) => self.terminal.see(in_sight),
             Action::FitTerminal(size) => self.terminal.fit(size),
             Action::OpenTerminalAgain => self.terminal.open_again(false),
@@ -1125,6 +1225,8 @@ impl Desktop {
         self.state.looking_for_this_computer = self.adding.is_looking();
         self.keep_new_chat();
         self.keep_tab_changes();
+        self.keep_layout();
+        self.keep_worktrees();
         self.keep_terminal();
         self.keep_requests();
         self.show_composer();
@@ -1200,11 +1302,20 @@ impl Desktop {
             Done::LookedForNewChat(looked) => self.new_chats.looked(looked),
             Done::FoldersListed(listed) => self.new_chats.listed(listed),
             Done::ChoicesRead(read) => self.new_chats.read_choices(read),
+            Done::SessionsRead(read) => self.new_chats.read_sessions(read),
+            Done::ModeRead(read) => self.new_chats.mode_read(read),
             Done::ChatStarted(host, started) => self.new_chats.started(&host, *started),
             Done::NotDiscarded(host, tab) => self.new_chats.close_later(host, tab),
             Done::Discarded => {}
             Done::NewDeviceAnswered(answered) => self.new_devices.answered(answered),
             Done::Tended(host, tended) => self.tended(&host, tended),
+            Done::ProjectSeen(seen) => self.worktrees.seen(seen),
+            Done::WorktreeCreated(created) => {
+                if let Some((host, tab)) = self.worktrees.created(created) {
+                    self.new_chats.open_in(host, tab);
+                    self.show_new_chat();
+                }
+            }
             Done::TabChanged(changed) => {
                 if let Some(closed) = self.tab_changes.changed(changed) {
                     self.leave_closed(&closed);
@@ -1286,6 +1397,33 @@ impl Desktop {
         }
     }
 
+    fn create_worktree(&mut self) {
+        let Some((host, create)) = self.worktrees.create() else {
+            return;
+        };
+        match self.hosts.may_change(&host) {
+            Ok(connection) => {
+                let errand = Errand::CreateWorktree(create);
+                self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+            Err(blocked) => self.worktrees.cannot_reach(blocked),
+        }
+    }
+
+    fn keep_worktrees(&mut self) {
+        self.worktrees.forget(&self.hosts);
+        let tab = self.state.tab_in_front();
+        if let Some(look) = self.worktrees.wants_a_look(tab, &self.hosts)
+            && let Some(host) = tab.map(|tab| tab.host().clone())
+            && let Ok(connection) = self.hosts.may_ask(&host)
+        {
+            let errand = Errand::LookAtProject(look);
+            self.runner.start(self.hosts.run(&host, connection, errand));
+        }
+        self.state.new_worktree = self.worktrees.shown().cloned();
+        self.state.tabs_not_in_git = self.worktrees.tabs_not_in_git(&self.hosts);
+    }
+
     fn keep_tab_changes(&mut self) {
         self.tab_changes.forget(&self.hosts);
         if let Some(closed) = self.tab_changes.has_closed(&self.hosts) {
@@ -1298,7 +1436,7 @@ impl Desktop {
         if self
             .state
             .selected
-            .take_if(|selected| selected == chat)
+            .take_if(|selected| selected.is_same_tab(chat))
             .is_some()
         {
             self.state.closed = None;
@@ -1320,10 +1458,14 @@ impl Desktop {
         let Some(host) = host.or(hosts.next().map(|host| &host.id)).cloned() else {
             return;
         };
+        self.new_chats.open(host, selected);
+        self.show_new_chat();
+    }
+
+    fn show_new_chat(&mut self) {
         if self.state.asks_about_notifications() {
             self.answered_about_notifications();
         }
-        self.new_chats.open(host, selected);
         self.state.guide_behind = true;
         self.state.sidebar_in_front = false;
     }
@@ -1353,7 +1495,16 @@ impl Desktop {
             NewChatAct::OnFolders(act) => self.new_chats.act_on_folders(act),
             NewChatAct::ChooseWorkspace(workspace) => self.new_chats.choose_workspace(workspace),
             NewChatAct::Write(text) => self.new_chats.write(text.into_text()),
-            NewChatAct::LookAgain => self.new_chats.look_again(),
+            NewChatAct::ShowSessions(shows) => self.new_chats.show_sessions(shows),
+            NewChatAct::OnSessions(act) => self.new_chats.act_on_sessions(act),
+            NewChatAct::LookAgain => {
+                self.new_chats.look_again();
+                let host = self.new_chats.host().cloned();
+                let host = host.filter(|host| !self.hosts.is_connected(host));
+                if let Some(work) = host.and_then(|host| self.hosts.try_again(&host)) {
+                    self.runner.start(work);
+                }
+            }
             NewChatAct::Stay => self.new_chats.stay(),
             NewChatAct::Leave => {
                 if !self.new_chats.holds_back(Leaving::ToWhereItWas) {
@@ -1383,7 +1534,7 @@ impl Desktop {
         let leaving = self.new_chats.close();
         self.state.new_chat = None;
         match leaving {
-            Some(Leaving::ToChat(chat)) => self.open_chat(chat),
+            Some(Leaving::ToChat(chat)) => self.open_tab(chat),
             Some(Leaving::ToWhereItWas) | None => {
                 self.state.sidebar_in_front = self.state.starts_with_list();
             }
@@ -1412,7 +1563,9 @@ impl Desktop {
             let folders = folders.map(|(host, list)| (host, Errand::ListFolders(list)));
             let choices = self.new_chats.wants_choices();
             let choices = choices.map(|(host, read)| (host, Errand::ReadChoices(read)));
-            for (host, errand) in [look, folders, choices].into_iter().flatten() {
+            let sessions = self.new_chats.wants_sessions();
+            let sessions = sessions.map(|(host, read)| (host, Errand::ReadSessions(read)));
+            for (host, errand) in [look, folders, sessions, choices].into_iter().flatten() {
                 self.runner
                     .start(self.hosts.run(&host, connection.clone(), errand));
             }
@@ -1439,22 +1592,36 @@ impl Desktop {
                 if let Some(outbox) = self.outbox(&chat) {
                     match first {
                         Some(message) => outbox.put_in(text, Some(message)),
-                        None => outbox.write(text.to_string()),
+                        None => outbox.add_to_draft(&text),
                     }
                     self.send_next(&chat);
                 }
             }
             Some(Arrived::Terminal(terminal)) => {
                 self.state.new_chat = None;
-                self.state.selected = None;
-                self.state.in_terminal = false;
-                self.state.sidebar_in_front = false;
-                self.state.tab_terminal = Some(terminal);
-                self.read_selected();
+                self.show_tab_terminal(terminal);
             }
             None => {}
         }
         self.state.new_chat = self.new_chats.shown(&self.hosts);
+        self.check_mode();
+    }
+
+    fn check_mode(&mut self) {
+        let shown = self.state.selected.as_ref();
+        let shown = shown.filter(|_| !self.state.in_terminal);
+        self.state.mode_not_applied = self.new_chats.looking_at(shown);
+        let Some(chat) = self.new_chats.wants_the_mode().cloned() else {
+            return;
+        };
+        if let Some(known) = self.hosts.chat(&chat).cloned()
+            && let Ok(connection) = self.hosts.may_ask(chat.host())
+            && let Some(read) = self.new_chats.read_mode(known)
+        {
+            let errand = Errand::ReadMode(read);
+            self.runner
+                .start(self.hosts.run(chat.host(), connection, errand));
+        }
     }
 
     fn open_guide(&mut self, to: Option<HostId>) {
@@ -1866,6 +2033,7 @@ impl Desktop {
         self.requests.give_up(&host);
         self.tab_changes.give_up(&host);
         self.new_devices.give_up(&host);
+        self.worktrees.give_up(&host);
         self.show_chats();
     }
 
@@ -1889,13 +2057,13 @@ impl Desktop {
                 if let Ok(now) = Timestamp::try_from(self.runner.now()) {
                     self.state.unread.see_host(host, now);
                 }
-                self.requests.follow(host, self.hosts.chats_of(host));
+                self.requests.follow(host, &self.hosts.every_agent(host));
                 self.notifications.starts_with_chats(host, &self.requests);
-                self.show_chats();
-                let is = self.status_here();
-                if was.is_some() && is.is_some() && was != is {
-                    self.look_for_first_words();
-                }
+                self.show_chats_after(was);
+            }
+            Heard::Workspaces => {
+                self.requests.follow(host, &self.hosts.every_agent(host));
+                self.show_chats_after(was);
             }
             Heard::Conversation(id, change) => self.conversation_went_on(&id, change),
             Heard::NewDevices(change) => {
@@ -1978,6 +2146,14 @@ impl Desktop {
         }
     }
 
+    fn show_chats_after(&mut self, was: Option<(ChatKey, relay::ChatStatus)>) {
+        self.show_chats();
+        let is = self.status_here();
+        if was.is_some() && is.is_some() && was != is {
+            self.look_for_first_words();
+        }
+    }
+
     fn status_here(&self) -> Option<(ChatKey, relay::ChatStatus)> {
         let chat = self.reading.as_ref()?;
         Some((chat.clone(), self.hosts.chat(chat)?.status))
@@ -2016,9 +2192,140 @@ impl Desktop {
             self.answered_about_notifications();
         }
         self.state.tab_terminal = None;
+        self.layout = None;
         self.state.selected = Some(chat);
+        self.show_beside();
         self.state.guide_behind = true;
         self.read_selected();
+    }
+
+    fn show_tab_terminal(&mut self, terminal: TabTerminal) {
+        let shown = self.state.tab_terminal.as_ref();
+        let is_shown = shown
+            .is_some_and(|shown| (&shown.host, &shown.pane) == (&terminal.host, &terminal.pane));
+        if !is_shown {
+            self.terminal.leave();
+        }
+        self.leave_content();
+        self.state.tab_terminal = Some(terminal);
+    }
+
+    fn leave_content(&mut self) {
+        if matches!(self.state.content(), Content::AskAboutNotifications) {
+            self.answered_about_notifications();
+        }
+        self.state.selected = None;
+        self.state.in_terminal = false;
+        self.state.tab_terminal = None;
+        self.state.sidebar_in_front = false;
+        self.state.guide_behind = true;
+        self.layout = None;
+        self.show_beside();
+        self.read_selected();
+    }
+
+    fn open_tab(&mut self, tab: ChatKey) {
+        if self.hosts.chat(&tab).is_none() && self.hosts.tab(&tab).is_some() {
+            self.open_terminal_tab(tab);
+        } else {
+            self.open_chat(tab);
+        }
+    }
+
+    fn show_layout(&mut self, chat: &ChatKey) {
+        let is_shown = self.state.selected.as_ref();
+        let is_shown = is_shown.is_some_and(|shown| shown.is_same_tab(chat));
+        if self.hosts.chat(chat).is_none() || self.stays_with_new_chat(chat) {
+            return;
+        }
+        if !is_shown {
+            self.select(chat.clone());
+        }
+        self.state.guide_behind = true;
+        self.state.sidebar_in_front = false;
+        self.layout = Some(chat.whole_tab());
+    }
+
+    fn terminal_tab(&self) -> Option<ChatKey> {
+        let Content::Terminal(shown) = self.state.content() else {
+            return None;
+        };
+        let workspaces = self.hosts.workspaces(&shown.host)?.iter();
+        let mut tabs = workspaces.flat_map(|workspace| &workspace.tabs);
+        let tab = tabs.find(|tab| tab.panes.iter().any(|pane| pane.id == shown.pane))?;
+        Some(ChatKey::of_tab(&shown.host, &tab.id))
+    }
+
+    fn open_terminal_tab(&mut self, tab: ChatKey) {
+        let Some((_, found)) = self.hosts.tab(&tab) else {
+            return;
+        };
+        let panes: Vec<_> = found.panes.iter().map(|pane| pane.id.clone()).collect();
+        if self.stays_with_new_chat(&tab) {
+            return;
+        }
+        if let [pane] = &panes[..] {
+            self.open_pane_terminal(&tab, pane);
+        } else {
+            self.leave_content();
+            self.layout = Some(tab);
+        }
+    }
+
+    fn open_pane(&mut self, pane: &PaneId) {
+        let Some(tab) = self.layout.clone() else {
+            return;
+        };
+        let host = tab.host();
+        let agent = self.hosts.agent_in(host, pane);
+        match agent.filter(|chat| chat.is_same_tab(&tab)) {
+            Some(chat) => {
+                self.open_chat(chat);
+                self.state.in_terminal = false;
+            }
+            None => self.open_pane_terminal(&tab, pane),
+        }
+    }
+
+    fn open_pane_terminal(&mut self, tab: &ChatKey, pane: &PaneId) {
+        let Some((workspace, found)) = self.hosts.tab(tab) else {
+            return;
+        };
+        let is_here = found.panes.iter().any(|kept| kept.id == *pane);
+        let host = self.hosts.shown_as(tab.host()).filter(|_| is_here);
+        if let Some(host) = host {
+            let terminal = TabTerminal {
+                host: host.id,
+                host_name: host.name,
+                workspace: FolderName::Named(workspace.name.clone()),
+                pane: pane.clone(),
+            };
+            self.show_tab_terminal(terminal);
+        }
+    }
+
+    fn read_layout_again(&mut self) {
+        let Some(host) = self.layout.as_ref().map(|tab| tab.host().clone()) else {
+            return;
+        };
+        if self.hosts.is_connected(&host) {
+            self.hosts.read_workspaces_again(&host);
+        } else if let Some(work) = self.hosts.try_again(&host) {
+            self.runner.start(work);
+        }
+    }
+
+    fn keep_layout(&mut self) {
+        let selected = self.state.selected.as_ref();
+        self.state.layout = self.layout.as_ref().and_then(|tab| {
+            let (hosts, requests) = (&self.hosts, &self.requests);
+            TabLayout::of(tab, selected, &self.state.chats, hosts, requests)
+        });
+        if self.state.layout.is_none() {
+            self.layout = None;
+        }
+        self.state.terminal_tabs = terminal_tabs(&self.hosts);
+        self.state.terminal_tab = self.terminal_tab();
     }
 
     fn switch_to_terminal(&mut self, in_terminal: bool) {
@@ -2118,12 +2425,16 @@ impl Desktop {
     fn keep_read(&mut self) {
         let chat = self.state.chat_behind();
         let chat = chat.filter(|chat| self.state.is_looked_at(&chat.key));
-        let looking_at = chat.map(|chat| chat.key.clone());
+        let listed_as = |chat: &Chat| match chat.key.is_beside() {
+            true => self.state.listed_as.clone(),
+            false => Some(chat.key.clone()),
+        };
+        let looking_at = chat.and_then(listed_as);
         if let Some(chat) = chat {
             let messages = self.state.conversation.messages().iter();
             let latest = messages.rev().find_map(|message| message.at);
-            let (key, until) = (chat.key.clone(), latest.max(chat.last_active));
-            if let Some(until) = until {
+            let until = latest.max(chat.last_active);
+            if let Some((key, until)) = looking_at.clone().zip(until) {
                 self.state.unread.read(&key, until);
             }
         }
@@ -2299,7 +2610,8 @@ impl Desktop {
             self.state.chat_sort,
             self.state.language,
         );
-        for chat in &self.state.chats {
+        self.show_beside();
+        for chat in self.state.chats.iter().chain(&self.state.beside) {
             if let Some(outbox) = self.outboxes.get_mut(&chat.key) {
                 let host_says = self.hosts.chat(&chat.key).map(|chat| chat.status);
                 outbox.works(
@@ -2312,11 +2624,26 @@ impl Desktop {
         self.read_selected();
     }
 
+    fn show_beside(&mut self) {
+        let selected = self.state.selected.as_ref();
+        let selected = selected.filter(|chat| chat.is_beside());
+        self.state.listed_as = selected.and_then(|chat| {
+            let tab = chat.whole_tab();
+            let (shown, listed) = (self.hosts.chat(chat)?, self.hosts.chat(&tab)?);
+            (shown.id.pane() == listed.id.pane()).then_some(tab)
+        });
+        let others = self.outboxes.keys();
+        let others = others.filter(|chat| Some(*chat) != self.state.selected.as_ref());
+        let shown = self.state.selected.iter().chain(others);
+        let shown = shown.filter(|chat| chat.is_beside());
+        let shown = shown.filter_map(|chat| beside(&self.hosts, &self.requests, chat));
+        self.state.beside = shown.collect();
+    }
+
     fn keep_closed(&mut self, shown: Option<Chat>) {
         let selected = self.state.selected.as_ref();
-        let is_closed = |chat: &Chat| {
-            selected == Some(&chat.key) && self.state.chats.iter().all(|kept| kept.key != chat.key)
-        };
+        let is_closed =
+            |chat: &Chat| selected == Some(&chat.key) && self.state.chat(&chat.key).is_none();
         self.state.closed = shown.filter(is_closed).map(|mut chat| {
             chat.status = ChatStatus::Unknown;
             chat

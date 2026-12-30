@@ -2,7 +2,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::{Icon, h_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{Anchor, AnyElement, App, Role, SharedString, Window, div};
-use purrdr_desktop_core::{Action, ChatSort, HostId, Language, State, Text, Token};
+use purrdr_desktop_core::{Action, ChatSort, HostId, Language, State, TerminalTab, Text, Token};
 
 use crate::controls::round_button;
 use crate::menu::{Choice, Menu, opens_menu};
@@ -14,6 +14,7 @@ pub struct Arrangement {
     hosts: Vec<(HostId, String)>,
     shown_host: Option<HostId>,
     sort: ChatSort,
+    terminal_tabs: Vec<TerminalTab>,
 }
 
 pub struct ArrangementChoice {
@@ -35,6 +36,7 @@ impl Arrangement {
                 .collect(),
             shown_host: state.shown_host.clone(),
             sort: state.chat_sort,
+            terminal_tabs: state.terminal_tabs().to_vec(),
         }
     }
 
@@ -59,6 +61,21 @@ impl Arrangement {
             action: Action::SortChats(sort),
         });
         sorts.collect()
+    }
+
+    pub fn terminal_tabs(&self, _: Language) -> Vec<ArrangementChoice> {
+        let tabs = self.terminal_tabs.iter().map(|tab| {
+            let host = (self.hosts.len() > 1).then_some(&tab.host);
+            let name = [Some(&tab.workspace), Some(&tab.name), host].into_iter();
+            let name = name.flatten().filter(|part| !part.is_empty());
+            let name = name.map(String::as_str).collect::<Vec<_>>().join(" · ");
+            ArrangementChoice {
+                name: name.into(),
+                is_chosen: false,
+                action: Action::OpenTerminalTab(tab.tab.clone()),
+            }
+        });
+        tabs.collect()
     }
 
     fn menu(&self, words: Words) -> Menu {

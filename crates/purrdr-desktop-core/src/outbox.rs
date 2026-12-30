@@ -207,6 +207,16 @@ impl Outbox {
         self.draft = text.into();
     }
 
+    pub fn add_to_draft(&mut self, text: &str) {
+        if text.trim().is_empty() {
+            return;
+        }
+        self.draft = match &*self.draft {
+            "" => text.into(),
+            draft => format!("{draft}\n\n{text}").into(),
+        };
+    }
+
     pub fn send(&mut self) {
         let text = self.draft.trim();
         if text.is_empty() {

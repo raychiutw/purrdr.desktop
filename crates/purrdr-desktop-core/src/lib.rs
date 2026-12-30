@@ -29,6 +29,7 @@ mod login_item;
 mod markdown;
 mod message;
 mod message_start;
+mod mode_check;
 mod new_chat;
 mod new_devices;
 mod new_version;
@@ -37,6 +38,8 @@ mod only_one;
 mod outbox;
 mod pairing_link;
 mod palette;
+mod pane_layout;
+mod past_sessions;
 mod request_card;
 mod requests;
 mod runner;
@@ -61,12 +64,13 @@ mod unread;
 mod upkeep;
 mod watch;
 mod window;
+mod worktrees;
 
 pub use purrdr_relay_client::{
     ActivationItem, ActivationItemKind, ActivationItemState, ActivationProblem, AgentKind,
     DeviceTransport, HerdrByCommand, HerdrSetupFailure, HerdrSetupPhase, HerdrUpdateFailure,
     HerdrUpdateProgress, HerdrVersions, HostChange, HostServiceStatus, LastConnected, LastUpdate,
-    LaunchEffort, LaunchModel, NewestHerdr, PairedDevice, PermissionMode, TerminalSize,
+    LaunchEffort, LaunchModel, NewestHerdr, PairedDevice, PaneId, PermissionMode, TerminalSize,
     UpdateChannel, WorkspaceId,
 };
 
@@ -103,7 +107,7 @@ pub use message::{
 };
 pub use new_chat::{
     AgentChoice, Barrier, FolderAct, HostChoice, NewChat, NewChatAct, NewChatStage, NotStarted,
-    Runs, TabPlace, WorkspaceChoice,
+    Runs, SessionAct, TabPlace, WorkspaceChoice,
 };
 pub use new_devices::{
     AnswerTrouble, CODE_LENGTH, NewDevice, NewDeviceKey, NewDeviceOver, NewDeviceStep,
@@ -118,6 +122,10 @@ pub use outbox::{
 };
 pub use pairing_link::{LinkProblem, PairingLink};
 pub use palette::{Color, Palette, PaletteMode, Token};
+pub use pane_layout::{
+    LayoutStage, PaneCard, PanePosition, PaneRuns, PaneShare, TabLayout, TerminalTab, Toward,
+};
+pub use past_sessions::{SessionChoice, SessionPicker, SessionsStage};
 pub use request_card::{
     ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,
     LookElsewhere, Note, Problem, QuestionAsked, QuestionsAsked, RequestAct, RequestCard,
@@ -142,3 +150,4 @@ pub use this_computer::ThisComputer;
 pub use typed::Typed;
 pub use upkeep::{HostPart, HostUpkeep, Reading, SettingChange, UpkeepAct, UpkeepTrouble};
 pub use window::{Area, Columns, Display, Panes, WindowPlacement};
+pub use worktrees::{NewWorktree, WorktreeAct, WorktreeStage, WorktreeTrouble};

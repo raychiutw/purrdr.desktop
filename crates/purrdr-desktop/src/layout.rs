@@ -78,6 +78,10 @@ pub const TERMINAL_LINE: f32 = 1.2;
 pub const TERMINAL_INSET: Pixels = px(18.);
 pub const TERMINAL_BAR_HEIGHT: Pixels = px(44.);
 
+pub const PANES_INSET: Pixels = px(52.);
+pub const LEAST_PANES: Pixels = px(200.);
+pub const MOST_PANES: Pixels = px(784.);
+
 pub const HOST_ICON: Pixels = px(32.);
 pub const BIG_HOST_ICON: Pixels = px(40.);
 pub const SMALL_HOST_ICON: Pixels = px(28.);
@@ -136,6 +140,9 @@ pub const ABOUT_PAW: Pixels = px(88.);
 pub const CHOICE_ROW_HEIGHT: Pixels = px(38.);
 pub const FOLDER_ROW_HEIGHT: Pixels = px(26.);
 pub const FOLDERS_HEIGHT: Pixels = px(196.);
+pub const SESSION_ROW_HEIGHT: Pixels = px(45.);
+pub const SESSIONS_HEIGHT: Pixels = px(190.);
+pub const KINDS_WIDTH: Pixels = px(264.);
 pub const POP_UP_HEIGHT: Pixels = px(24.);
 pub const POP_UP_CIRCLE: Pixels = px(20.);
 pub const POP_UP_ARROWS: Pixels = px(12.);

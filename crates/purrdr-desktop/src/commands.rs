@@ -24,6 +24,7 @@ actions!(
         MarkUnread,
         Minimize,
         NewChat,
+        NewWorktree,
         NextChat,
         NextNeedingYou,
         OpenAbout,
@@ -36,6 +37,7 @@ actions!(
         ReportProblem,
         SearchChats,
         ShowAll,
+        ShowLayout,
         ToggleMute,
         TogglePin,
         ToggleSidebar,
@@ -168,6 +170,8 @@ pub struct Chats {
     pub can_mark_unread: bool,
     pub in_terminal: Option<bool>,
     pub tabs_blocked: Option<Blocked>,
+    pub can_show_layout: bool,
+    pub can_branch: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -206,7 +210,15 @@ impl Chats {
             can_mark_unread: selected.is_some_and(|chat| state.can_mark_unread(&chat.key)),
             in_terminal: matches!(state.content(), Content::Chat(_))
                 .then(|| state.terminal().is_some()),
-            tabs_blocked: selected.and_then(|chat| state.tabs_blocked(&chat.key)),
+            tabs_blocked: state.tab_in_front().and_then(|tab| state.tabs_blocked(tab)),
+            can_show_layout: match state.content() {
+                Content::Chat(chat) => state.tabs_blocked(&chat.key) != Some(Blocked::ChatClosed),
+                Content::Terminal(_) => state.terminal_tab().is_some(),
+                _ => false,
+            },
+            can_branch: state.tab_in_front().is_some_and(|tab| {
+                state.tabs_blocked(tab).is_none() && state.workspace_not_in_git(tab).is_none()
+            }),
         }
     }
 
@@ -254,9 +266,17 @@ pub fn why_tabs_stay(blocked: Blocked) -> Text {
     }
 }
 
+pub fn not_in_git(state: &State) -> Option<SharedString> {
+    let tab = state.tab_in_front()?;
+    let workspace = state.workspace_not_in_git(tab)?;
+    let is_blocked = state.tabs_blocked(tab).is_some();
+    (!is_blocked).then(|| SharedString::from(workspace.to_owned()))
+}
+
 pub struct Now {
     pub system: System,
     pub chats: Chats,
+    pub not_in_git: Option<SharedString>,
     pub arrangement: Arrangement,
     pub view: View,
     pub is_checking_version: bool,
@@ -344,6 +364,7 @@ impl Command {
     fn is_shown(&self, now: &Now) -> bool {
         match self.does {
             Does::Tell(is_shown) => is_shown(now),
+            Does::Arrange(choices) => !choices(&now.arrangement, Language::English).is_empty(),
             _ => true,
         }
     }
@@ -356,7 +377,9 @@ impl Command {
     }
 
     fn written(&self, language: Language, now: &Now) -> SharedString {
-        now.system.writes(self.name(now), language).into()
+        let name = now.system.writes(self.name(now), language);
+        let workspace = now.not_in_git.as_deref().unwrap_or_default();
+        name.replace("{name}", workspace).into()
     }
 
     fn opens(&self, language: Language, now: &Now) -> Option<Opens> {
@@ -592,6 +615,20 @@ pub static COMMANDS: &[Command] = &[
         does: run::<ToggleTerminal>(|cx| app::in_main(cx, |_, cx| app::toggle_terminal(cx))),
     },
     Command {
+        name: |_| Text::ShowLayout,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 2),
+        can_use: |now| now.in_main() && now.chats.can_show_layout,
+        does: run::<ShowLayout>(|cx| app::in_main(cx, |_, cx| app::show_layout(cx))),
+    },
+    Command {
+        name: |_| Text::TerminalTabs,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 2),
+        can_use: Now::in_main,
+        does: Does::Arrange(Arrangement::terminal_tabs),
+    },
+    Command {
         name: |now| now.chats.pin(),
         keys: Keys::NONE,
         place: Place::new(TopMenu::Chat, 3),
@@ -625,6 +662,20 @@ pub static COMMANDS: &[Command] = &[
         place: Place::new(TopMenu::Chat, 4),
         can_use: |now| now.in_main() && now.chats.can_change_tab(),
         does: run::<RenameTab>(|cx| app::in_main(cx, |_, cx| app::rename_tab(cx))),
+    },
+    Command {
+        name: |_| Text::NotInGit,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 4),
+        can_use: |_| false,
+        does: Does::Tell(|now| now.not_in_git.is_some()),
+    },
+    Command {
+        name: |_| Text::NewWorktreeEllipsis,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 4),
+        can_use: |now| now.in_main() && now.chats.can_branch,
+        does: run::<NewWorktree>(|cx| app::in_main(cx, |_, cx| app::new_worktree(cx))),
     },
     Command {
         name: |_| Text::CloseTabEllipsis,

@@ -4,7 +4,9 @@ use gpui_kit::{App, KeyBinding, NoAction, actions};
 use crate::commands::COMMANDS;
 use crate::connections_page::ROW;
 use crate::folder_view::CONTEXT as FOLDERS;
+use crate::layout_view::{CONTEXT as LAYOUT, PAGE as LAYOUT_PAGE};
 use crate::new_device_view::CONTEXT as DEVICE_CODE;
+use crate::session_view::CONTEXT as SESSIONS;
 use crate::system::{System, running};
 use crate::terminal_view::CONTEXT as TERMINAL;
 
@@ -20,15 +22,24 @@ actions!(
         KeepComposing,
         LatestMessage,
         LeaveFolder,
+        LeaveLayout,
         MoveDown,
         MoveUp,
         NewLine,
         NextField,
         OpenChat,
+        OpenPane,
         PageDown,
         PageUp,
+        PaneAbove,
+        PaneBelow,
+        PaneToLeft,
+        PaneToRight,
         PasteText,
         PreviousField,
+        ResumeSession,
+        SessionDown,
+        SessionUp,
     ]
 );
 
@@ -78,6 +89,16 @@ pub fn key_bindings(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("down", FolderDown, Some(FOLDERS)),
             KeyBinding::new("right", EnterFolder, Some(FOLDERS)),
             KeyBinding::new("left", LeaveFolder, Some(FOLDERS)),
+            KeyBinding::new("up", SessionUp, Some(SESSIONS)),
+            KeyBinding::new("down", SessionDown, Some(SESSIONS)),
+            KeyBinding::new("enter", ResumeSession, Some(SESSIONS)),
+            KeyBinding::new("left", PaneToLeft, Some(LAYOUT)),
+            KeyBinding::new("right", PaneToRight, Some(LAYOUT)),
+            KeyBinding::new("up", PaneAbove, Some(LAYOUT)),
+            KeyBinding::new("down", PaneBelow, Some(LAYOUT)),
+            KeyBinding::new("enter", OpenPane, Some(LAYOUT)),
+            KeyBinding::new("space", OpenPane, Some(LAYOUT)),
+            KeyBinding::new("escape", LeaveLayout, Some(LAYOUT_PAGE)),
             KeyBinding::new("tab", NoAction, Some(TERMINAL)),
             KeyBinding::new("shift-tab", NoAction, Some(TERMINAL)),
             KeyBinding::new("shift-f10", NoAction, Some(TERMINAL)),

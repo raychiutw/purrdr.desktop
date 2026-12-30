@@ -33,6 +33,7 @@ mod hosts_page;
 mod install_host;
 mod keys;
 mod layout;
+mod layout_view;
 mod licenses;
 mod login_item;
 mod login_item_note;
@@ -53,6 +54,7 @@ mod question;
 mod question_card;
 mod request_frame;
 mod request_view;
+mod session_view;
 mod settings_window;
 mod system;
 pub mod system_message;
@@ -65,6 +67,7 @@ mod this_computer;
 mod tray;
 mod tray_note;
 mod upkeep_parts;
+mod worktree_view;
 
 pub use app::{
     Opening, composer_input, has_tray, listen_for_opening, reload_shown_host, reopen,

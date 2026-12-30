@@ -418,17 +418,18 @@ fn hindrance(host: &Host, words: &Words, cx: &App) -> Option<Div> {
     let (told, quiet) = (told(host), cx.theme().muted_foreground);
     if host.is_reached {
         return host.read_only.then(|| {
-            let (title, why) = (Text::ReadOnlyDevice, words.get(Text::WhyReadOnly));
-            explained(MoreIcons::Lock, quiet, title, why, None, words, cx)
+            let title = words.get(Text::ReadOnlyDevice);
+            let why = words.get(Text::WhyReadOnly);
+            explained(MoreIcons::Lock, quiet, title, why, None, cx)
         });
     }
     let needing = SECTIONS.iter().flat_map(|section| section.needs_host);
     let needing: Vec<_> = needing.copied().collect();
-    let title = Text::CannotConnectToHost;
+    let title = words.get(Text::CannotConnectToHost);
     let what_works = what_works_without_the_host(&needing, words.0);
     let failed_before = host.trouble_of(&host.method_in_use().id).is_some();
     (failed_before || told.troubled && told.hint.is_some())
-        .then(|| explained(IconName::Info, quiet, title, &what_works, None, words, cx))
+        .then(|| explained(IconName::Info, quiet, title, &what_works, None, cx))
 }
 
 impl Render for HostPage {

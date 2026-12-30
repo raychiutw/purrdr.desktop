@@ -197,6 +197,8 @@ fn a_tab_that_may_have_closed_is_told(cx: &mut TestAppContext) {
     screen.answer(main, true);
     screen.settle();
     assert!(screen.is_asked(main, "The Tab May or May Not Have Closed"));
+    let told = "The host didn't reply, so Purrdr can't tell whether this finished. Purrdr won't send it again. After the list updates, check whether the tab is still there, then decide.";
+    assert!(screen.is_asked(main, told));
     screen.answer(main, true);
     assert_eq!(asked(&screen, "tab.close"), 1);
     assert!(screen.panels.question().is_none());
@@ -227,6 +229,13 @@ fn a_computer_that_only_watches_says_why_tabs_stay(cx: &mut TestAppContext) {
             MenuLine::Separator,
             MenuLine::Heading("This Computer Can Only Watch".into()),
             off("Rename Tab…"),
+            MenuLine::Choice {
+                name: "Show Layout".into(),
+                detail: None,
+                is_checked: false,
+                is_disabled: false,
+            },
+            off("New Worktree…"),
             MenuLine::Separator,
             off("Close Tab…"),
         ]

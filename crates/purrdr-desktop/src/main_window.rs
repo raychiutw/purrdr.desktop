@@ -12,8 +12,8 @@ use gpui_kit::{
     WindowVisibility, div, px,
 };
 use purrdr_desktop_core::{
-    Action, ChatKey, ChatStatus, Columns, Content, Desktop, Panes, SIDEBAR_WIDTHS, State, Text,
-    Token, VersionCheck,
+    Action, ChatKey, ChatStatus, Columns, Content, Desktop, HostId, PaneId, Panes, SIDEBAR_WIDTHS,
+    State, Text, Token, VersionCheck,
 };
 
 use crate::add_host::AddHost;
@@ -22,10 +22,11 @@ use crate::arrangement::Arrangement;
 use crate::chat_list::ChatList;
 use crate::commands::{
     Chats, InFront, NewChat as NewChatAction, Now, OpenHosts, Opens, ToggleSidebar, View,
-    WindowMenuItem, window_menu,
+    WindowMenuItem, not_in_git, window_menu,
 };
 use crate::controls::{tool_button, tool_group};
 use crate::conversation_view::ConversationView;
+use crate::layout_view::LayoutView;
 use crate::new_chat_view::{NewChatView, ask_before_leaving};
 use crate::new_device_view::NewDeviceView;
 use crate::new_version::{new_version, tell_failure, tell_up_to_date};
@@ -34,6 +35,7 @@ use crate::system::{habits, running};
 use crate::tab_change_view::TabChangeView;
 use crate::terminal_view::TerminalView;
 use crate::theme;
+use crate::worktree_view::WorktreeView;
 use crate::{folder_view, layout};
 
 pub struct MainWindow {
@@ -44,13 +46,17 @@ pub struct MainWindow {
     conversation: Entity<ConversationView>,
     new_chat: Entity<NewChatView>,
     is_new_chat: bool,
+    layout: Entity<LayoutView>,
+    layout_of: Option<ChatKey>,
     asks_before_leaving: bool,
     guides: bool,
     asks: bool,
     _tab_change: Entity<TabChangeView>,
     _new_device: Entity<NewDeviceView>,
+    _worktree: Entity<WorktreeView>,
     terminal: Entity<TerminalView>,
     in_terminal: bool,
+    terminal_of: Option<(HostId, PaneId)>,
     chat: Option<ChatKey>,
     version_check: VersionCheck,
 }
@@ -63,8 +69,10 @@ impl MainWindow {
         let content = cx.new(|cx| AddHost::new(desktop.clone(), window, cx));
         let conversation = cx.new(|cx| ConversationView::new(desktop.clone(), window, cx));
         let new_chat = cx.new(|cx| NewChatView::new(desktop.clone(), window, cx));
+        let layout = cx.new(|cx| LayoutView::new(desktop.clone(), cx));
         let tab_change = cx.new(|cx| TabChangeView::new(desktop.clone(), window, cx));
         let new_device = cx.new(|cx| NewDeviceView::new(desktop.clone(), window, cx));
+        let worktree = cx.new(|cx| WorktreeView::new(desktop.clone(), window, cx));
         let terminal = cx.new(|cx| TerminalView::new(desktop.clone(), window, cx));
         let in_terminal = desktop.read(cx).state().terminal().is_some();
         if in_terminal {
@@ -72,6 +80,10 @@ impl MainWindow {
         }
         let guides = matches!(desktop.read(cx).state().content(), Content::Guide(_));
         let is_new_chat = desktop.read(cx).state().new_chat().is_some();
+        let layout_of = layout_of(&desktop, cx);
+        if layout_of.is_some() {
+            layout.update(cx, |layout, cx| layout.focus(window, cx));
+        }
         let asks = asks(&desktop, cx);
         if asks {
             let question = content.read(cx).question().clone();
@@ -118,13 +130,17 @@ impl MainWindow {
             conversation,
             new_chat,
             is_new_chat,
+            layout,
+            layout_of,
             asks_before_leaving: false,
             guides,
             asks,
             _tab_change: tab_change,
             _new_device: new_device,
+            _worktree: worktree,
             terminal,
             in_terminal,
+            terminal_of: None,
             chat,
             version_check: VersionCheck::default(),
         }
@@ -184,9 +200,31 @@ impl MainWindow {
                 self.focus_chat(window, cx);
             }
         }
+        let terminal_of = match desktop.read(cx).state().content() {
+            Content::Terminal(shown) => Some((shown.host.clone(), shown.pane.clone())),
+            _ => None,
+        };
+        let was_of = std::mem::replace(&mut self.terminal_of, terminal_of.clone());
+        if terminal_of.is_some() && was_of.is_some() && terminal_of != was_of {
+            self.terminal.update(cx, |terminal, cx| {
+                terminal.start_over();
+                terminal.focus(window, cx);
+            });
+        }
         let is_new_chat = desktop.read(cx).state().new_chat().is_some();
         let was_new_chat = std::mem::replace(&mut self.is_new_chat, is_new_chat);
-        if was_new_chat && !is_new_chat && !guides && !in_terminal {
+        let layout_of = layout_of(&desktop, cx);
+        let was_of = std::mem::replace(&mut self.layout_of, layout_of.clone());
+        let (is_layout, was_layout) = (layout_of.is_some(), was_of.is_some());
+        if is_layout && (layout_of != was_of || was_new_chat) {
+            self.layout
+                .update(cx, |layout, cx| layout.focus(window, cx));
+        } else if (was_new_chat || was_layout)
+            && !is_layout
+            && !is_new_chat
+            && !guides
+            && !in_terminal
+        {
             self.focus_chat(window, cx);
         }
         cx.notify();
@@ -334,6 +372,7 @@ impl Render for MainWindow {
             Content::Chat(_) if in_terminal => self.terminal.clone().into_any_element(),
             Content::Chat(_) => self.conversation.clone().into_any_element(),
             Content::NewChat(_) => self.new_chat.clone().into_any_element(),
+            Content::Layout(_) => self.layout.clone().into_any_element(),
             _ => self.content.clone().into_any_element(),
         };
         let body = match state.panes(columns) {
@@ -403,6 +442,13 @@ fn below_the_offer(content: AnyElement, state: &State, words: &Words, cx: &App) 
         .into_any_element()
 }
 
+fn layout_of(desktop: &Entity<Desktop>, cx: &App) -> Option<ChatKey> {
+    match desktop.read(cx).state().content() {
+        Content::Layout(layout) => Some(layout.tab.clone()),
+        _ => None,
+    }
+}
+
 fn asks(desktop: &Entity<Desktop>, cx: &App) -> bool {
     let state = desktop.read(cx).state();
     matches!(state.content(), Content::AskAboutNotifications)
@@ -412,6 +458,15 @@ fn title(state: &State, columns: Columns, words: &Words, cx: &App) -> Option<Div
     let panes = state.panes(columns);
     let in_terminal = state.terminal().is_some();
     let terminal = words.get(Text::Terminal);
+    let counted = state.layout().and_then(|shown| match shown.panes().len() {
+        0 => None,
+        1 => Some(words.get(Text::OnePane).to_owned()),
+        count => Some(
+            words
+                .get(Text::ManyPanes)
+                .replace("{count}", &count.to_string()),
+        ),
+    });
     let (name, place, switch) = match state.content() {
         Content::Chat(chat) => {
             let needs_you = chat.status == ChatStatus::NeedsYou;
@@ -432,6 +487,15 @@ fn title(state: &State, columns: Columns, words: &Words, cx: &App) -> Option<Div
                 Some(shown.host_name.as_str()),
                 Some(folder_view::name(&shown.workspace, words)),
                 None,
+            ],
+            None,
+        ),
+        Content::Layout(shown) => (
+            shown.name.clone(),
+            [
+                Some(shown.host_name.as_str()),
+                Some(&shown.workspace),
+                counted.as_deref(),
             ],
             None,
         ),
@@ -504,6 +568,7 @@ fn menu_button(
     let now = Now {
         system: running(cx),
         chats: Chats::of(state),
+        not_in_git: not_in_git(state),
         arrangement: Arrangement::of(state),
         view,
         is_checking_version: state.version_check == VersionCheck::Checking,

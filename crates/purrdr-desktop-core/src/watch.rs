@@ -6,7 +6,8 @@ use std::time::Duration;
 
 use purrdr_relay_client::{
     Chat, Connection, ConnectionStatus, Conversation, ConversationChange, ConversationId,
-    Credentials, Error, NewDeviceChange, RequestChange, SshDestination, SshJoin,
+    Credentials, Error, NewDeviceChange, RequestChange, SshDestination, SshJoin, Workspace,
+    WorkspaceUpdates,
 };
 use tokio::sync::mpsc::{UnboundedReceiver, WeakSender};
 use tokio::sync::oneshot;
@@ -39,6 +40,7 @@ pub(crate) enum News {
     Ended(HostTrouble),
     TakesLong,
     Chats(Vec<Chat>),
+    Workspaces(Result<Vec<Workspace>, Cause>),
     ListedAgain,
     Conversation(ConversationId, Result<Change, Cause>),
     Request(RequestChange),
@@ -63,6 +65,7 @@ pub(crate) enum ToRead {
     Read(Option<ConversationId>),
     ReadAgain,
     Older,
+    WorkspacesAgain,
 }
 
 pub(crate) struct ToWatch {
@@ -342,6 +345,15 @@ async fn next(
     }
 }
 
+async fn next_workspaces(
+    workspaces: &mut Option<WorkspaceUpdates>,
+) -> Option<Result<Vec<Workspace>, Cause>> {
+    match workspaces {
+        Some(updates) => Some(updates.next().await?.map_err(Cause::from)),
+        None => pending().await,
+    }
+}
+
 async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> HostTrouble {
     while let Ok(asked) = desk.asked.try_recv() {
         if let ToRead::Read(wanted) = asked {
@@ -353,6 +365,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
     let mut statuses = connection.status();
     let mut chats = connection.watch_chats();
     let mut requests = connection.requests();
+    let mut workspaces = Some(connection.watch_workspaces());
     let mut asks = true;
     let mut new_devices = connection.new_devices();
     let mut hears_new_devices = true;
@@ -378,9 +391,11 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                     }
                     lost = None;
                     tells_at = None;
+                    workspaces.get_or_insert_with(|| connection.watch_workspaces());
                 }
                 Some(ConnectionStatus::Reconnecting(error)) => {
                     lost = Some(Cause::from(error));
+                    workspaces = None;
                     tells_at = tells_at.or_else(|| Some(Instant::now() + PATIENCE));
                 }
                 Some(ConnectionStatus::Ended(error)) => return Cause::from(error).into(),
@@ -400,6 +415,14 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                 }
                 None => listing = false,
             },
+            update = next_workspaces(&mut workspaces) => {
+                if matches!(update, None | Some(Err(Cause::HostTooOld))) {
+                    workspaces = None;
+                }
+                if let Some(update) = update {
+                    teller.tell(News::Workspaces(update));
+                }
+            }
             change = requests.next(), if asks => match change {
                 Some(Ok(change)) => teller.tell(News::Request(change)),
                 Some(Err(error)) => asks = may_ask_again(error.into()),
@@ -413,6 +436,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
             Some(asked) = desk.asked.recv() => match asked {
                 ToRead::ListAgain => {
                     chats = connection.watch_chats();
+                    workspaces = Some(connection.watch_workspaces());
                     listing = true;
                     lists_again = true;
                 }
@@ -422,6 +446,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                         desk.wanted = wanted;
                     }
                 }
+                ToRead::WorkspacesAgain => workspaces = Some(connection.watch_workspaces()),
                 ToRead::ReadAgain => reading = Reading::start(connection, desk.wanted.as_ref()),
                 ToRead::Older => {
                     if let Some(reading) = &reading {

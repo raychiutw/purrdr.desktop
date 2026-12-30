@@ -33,4 +33,6 @@ pub use service_setup::{Installing, Removing, ServiceSetup};
 pub use ssh::{HostKey, HostsOverSsh};
 pub use terminal::FakeTerminal;
 pub use upkeep::FakeUpkeep;
-pub use workspaces::{claude_offers, herdr_error, may_have_reached_herdr};
+pub use workspaces::{
+    FakeSession, claude_offers, git_refused, herdr_error, may_have_reached_herdr,
+};

@@ -6,13 +6,15 @@ use std::time::Duration;
 use purrdr_relay_client as relay;
 use relay::{
     AgentLaunch, Connection, Error, LaunchEffort, LaunchModel, Launched, NewTab, OutgoingMessage,
-    PaneId, PermissionMode, TabId,
+    PaneId, PastSession, PermissionMode, TabId,
 };
 
 use crate::cause::Cause;
 use crate::folder_picker::{FolderChoice, FolderName, FolderPicker, Listed, Picking, ToList};
 use crate::host_book::Hosts;
 use crate::launch_choices::{ChoicesRead, Choosing, Chosen, LaunchChoices, ToReadChoices};
+use crate::mode_check::{BETWEEN_READS, ModeCheck, ModeRead, ToReadMode};
+use crate::past_sessions::{Past, SessionPicker, SessionsRead, ToReadSessions};
 use crate::{
     AgentKind, Blocked, ChatKey, HostId, HostStatus, Step, TabTerminal, Typed, WorkspaceId,
 };
@@ -32,6 +34,8 @@ pub enum NewChatAct {
     ChooseMode(Option<PermissionMode>),
     PickAFolder,
     OnFolders(FolderAct),
+    ShowSessions(bool),
+    OnSessions(SessionAct),
     Write(Typed),
     LookAgain,
     Start,
@@ -50,6 +54,13 @@ pub enum FolderAct {
     Cancel,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub enum SessionAct {
+    Search(Typed),
+    Select(String),
+    Step(Step),
+}
+
 #[derive(Clone, PartialEq)]
 pub struct NewChat {
     pub host: HostId,
@@ -60,6 +71,8 @@ pub struct NewChat {
     pub workspaces: Vec<WorkspaceChoice>,
     pub place: Option<TabPlace>,
     pub folders: Option<FolderPicker>,
+    pub sessions: Option<SessionPicker>,
+    pub is_new_worktree: bool,
     pub message: Arc<str>,
     pub is_loading: bool,
     pub barrier: Option<Barrier>,
@@ -130,6 +143,7 @@ pub enum NotStarted {
     FolderGone,
     FolderNotAllowed,
     FolderUnreadable,
+    SessionGone,
     ChoiceNotOffered,
     AgentUnsupported,
     AgentRefused,
@@ -148,11 +162,11 @@ impl NewChat {
             self.stage,
             NewChatStage::Filling | NewChatStage::NotStarted(_)
         );
-        is_ready
-            && self.barrier.is_none()
-            && !self.is_loading
-            && self.runs.is_some()
-            && self.place.is_some()
+        let is_chosen = match &self.sessions {
+            Some(sessions) => sessions.can_resume(),
+            None => self.runs.is_some() && self.place.is_some(),
+        };
+        is_ready && self.barrier.is_none() && !self.is_loading && is_chosen
     }
 
     fn is_blocked(&self) -> bool {
@@ -169,6 +183,9 @@ impl NewChat {
     }
 
     pub fn agent_name(&self) -> Option<&str> {
+        if let Some(sessions) = &self.sessions {
+            return Some(&sessions.chosen()?.agent);
+        }
         let mut agents = self.agents.iter();
         let agent = agents.find(|agent| self.runs_agent(&agent.kind))?;
         Some(&agent.name)
@@ -179,7 +196,7 @@ impl NewChat {
     }
 
     pub fn is_only_a_terminal(&self) -> bool {
-        self.runs == Some(Runs::OnlyATerminal)
+        self.sessions.is_none() && self.runs == Some(Runs::OnlyATerminal)
     }
 
     pub fn workspace_name(&self) -> Option<&str> {
@@ -193,6 +210,9 @@ impl NewChat {
     }
 
     pub fn place_name(&self) -> Option<FolderName> {
+        if let Some(sessions) = &self.sessions {
+            return Some(FolderName::Named(sessions.chosen()?.folder.clone()?));
+        }
         let workspace = || Some(FolderName::Named(self.workspace_name()?.to_owned()));
         let folder = self.folder().map(|folder| folder.name.clone());
         folder.or_else(workspace)
@@ -214,6 +234,7 @@ impl fmt::Debug for NewChat {
             .field("is_loading", &self.is_loading)
             .field("barrier", &self.barrier)
             .field("stage", &self.stage)
+            .field("sessions", &self.sessions)
             .finish_non_exhaustive()
     }
 }
@@ -301,7 +322,7 @@ impl Offered {
     }
 }
 
-fn from_home(folder: &str, home: Option<&str>) -> String {
+pub(crate) fn from_home(folder: &str, home: Option<&str>) -> String {
     let below = home.and_then(|home| folder.strip_prefix(home));
     match below {
         Some(below) if below.is_empty() || below.starts_with(['/', '\\']) => format!("~{below}"),
@@ -316,16 +337,19 @@ pub(crate) struct ToStart {
     tab: Option<NewTab>,
     launch: Option<AgentLaunch>,
     is_left: Arc<AtomicBool>,
+    keeps_tab: bool,
 }
 
 #[derive(Clone, PartialEq, Eq)]
 enum ToRun {
     Agent(AgentKind, Chosen),
+    Session(Box<PastSession>, Chosen),
     OnlyATerminal,
 }
 
 enum Running {
     Agent(Launched),
+    AlreadyOpen(PaneId),
     OnlyATerminal,
 }
 
@@ -338,8 +362,11 @@ pub(crate) struct Started {
 
 impl ToStart {
     pub async fn run(self, connection: &Connection) -> Started {
-        let is_left = self.is_left.clone();
-        let started = self.start(connection).await;
+        let (is_left, keeps_tab) = (self.is_left.clone(), self.keeps_tab);
+        let mut started = self.start(connection).await;
+        if keeps_tab && is_left.load(Ordering::SeqCst) {
+            started.tab = None;
+        }
         if let Some(tab) = &started.tab
             && is_left.load(Ordering::SeqCst)
         {
@@ -356,6 +383,20 @@ impl ToStart {
             launch: None,
             result: Err(error),
         };
+        if let ToRun::Session(session, _) = &self.runs {
+            match pane_with(connection, session).await {
+                Ok(None) => {}
+                Ok(Some(pane)) => {
+                    return Started {
+                        ticket,
+                        tab: self.tab,
+                        launch: None,
+                        result: Ok(Running::AlreadyOpen(pane)),
+                    };
+                }
+                Err(error) => return stopped(self.tab, error),
+            }
+        }
         let tab = match self.tab.take() {
             Some(tab) => tab,
             None => {
@@ -374,8 +415,9 @@ impl ToStart {
         if self.is_left.load(Ordering::SeqCst) {
             return stopped(Some(tab), Error::PaneGone);
         }
-        let (agent, chosen) = match self.runs {
-            ToRun::Agent(agent, chosen) => (agent, chosen),
+        let (launch, chosen) = match &self.runs {
+            ToRun::Agent(agent, chosen) => (AgentLaunch::new(&tab, agent), chosen),
+            ToRun::Session(session, chosen) => (AgentLaunch::resume(&tab, session), chosen),
             ToRun::OnlyATerminal => {
                 return Started {
                     ticket,
@@ -387,7 +429,7 @@ impl ToStart {
         };
         let launch = match self.launch.take() {
             Some(launch) => Ok(launch),
-            None => chosen.launch(&tab, &agent),
+            None => launch.and_then(|launch| chosen.on(launch)),
         };
         let launch = match launch {
             Ok(launch) => launch,
@@ -401,6 +443,25 @@ impl ToStart {
             result: result.map(Running::Agent),
         }
     }
+}
+
+async fn pane_with(
+    connection: &Connection,
+    session: &PastSession,
+) -> Result<Option<PaneId>, Error> {
+    for mut workspace in connection.workspaces().await? {
+        for tab in std::mem::take(&mut workspace.tabs) {
+            for pane in &tab.panes {
+                let mut only_it = tab.clone();
+                only_it.panes.retain(|kept| kept.id == pane.id);
+                workspace.tabs = vec![only_it];
+                if session.is_open_in(std::slice::from_ref(&workspace)) {
+                    return Ok(Some(pane.id.clone()));
+                }
+            }
+        }
+    }
+    Ok(None)
 }
 
 #[derive(Clone)]
@@ -451,10 +512,13 @@ struct Form {
     choosing: Choosing,
     place: Option<TabPlace>,
     picking: Option<Picking>,
+    past: Past,
+    shows_past: bool,
     message: Arc<str>,
     offered: Offered,
     look: Look,
     built: Option<Built>,
+    worktree: Option<NewTab>,
     stage: Stage,
     ticket: u64,
     leaving: Option<Leaving>,
@@ -475,6 +539,7 @@ pub(crate) struct NewChats {
     last_ticket: u64,
     unused: Vec<(HostId, NewTab)>,
     to_close_later: Vec<ToCloseLater>,
+    mode_check: Option<ModeCheck>,
 }
 
 struct ToCloseLater {
@@ -490,11 +555,29 @@ impl NewChats {
         }
     }
 
+    pub fn open_in(&mut self, host: HostId, worktree: NewTab) {
+        if self.is_starting() {
+            return;
+        }
+        let message = self.form.as_ref().map(|form| form.message.clone());
+        self.close();
+        self.form = Some(Form {
+            place: Some(TabPlace::Workspace(worktree.workspace().clone())),
+            worktree: Some(worktree),
+            message: message.unwrap_or_default(),
+            ..Form::new(host, None)
+        });
+    }
+
     pub fn close(&mut self) -> Option<Leaving> {
         let form = self.form.take()?;
         let (leaving, unused) = form.close();
         self.unused.extend(unused);
         leaving
+    }
+
+    pub fn is_starting(&self) -> bool {
+        self.form.as_ref().is_some_and(Form::is_starting)
     }
 
     pub fn holds_back(&mut self, leaving: Leaving) -> bool {
@@ -530,12 +613,12 @@ impl NewChats {
         if form.host == host {
             return form.look_again();
         }
-        let built = form.built.take();
-        self.unused
-            .extend(built.map(|built| (form.host.clone(), built.tab)));
-        let message = form.message.clone();
+        let built = form.built.take().map(|built| built.tab);
+        self.unused.extend(form.unused(built));
         *form = Form {
-            message,
+            message: form.message.clone(),
+            past: form.past.on_another_host(),
+            shows_past: form.shows_past,
             ..Form::new(host, form.beside.take())
         };
     }
@@ -561,7 +644,42 @@ impl NewChats {
         if let Some(form) = &mut self.form
             && form.can_choose()
         {
-            choose(&mut form.choosing);
+            choose(form.active_choosing());
+        }
+    }
+
+    pub fn show_sessions(&mut self, shows_past: bool) {
+        if let Some(form) = &mut self.form
+            && form.can_choose()
+            && form.shows_past != shows_past
+        {
+            form.shows_past = shows_past;
+            form.stage = Stage::Filling;
+        }
+    }
+
+    pub fn act_on_sessions(&mut self, act: SessionAct) {
+        if let Some(form) = &mut self.form
+            && form.can_choose()
+        {
+            match act {
+                SessionAct::Search(text) => form.past.search(text.into_text()),
+                SessionAct::Select(session) => form.past.select(&session),
+                SessionAct::Step(step) => form.past.step(step),
+            }
+        }
+    }
+
+    pub fn wants_sessions(&mut self) -> Option<(HostId, ToReadSessions)> {
+        let form = self.form.as_mut().filter(|form| form.shows_past)?;
+        let to_read = form.past.wants_a_look(self.last_ticket + 1)?;
+        self.last_ticket += 1;
+        Some((form.host.clone(), to_read))
+    }
+
+    pub fn read_sessions(&mut self, read: SessionsRead) {
+        if let Some(form) = &mut self.form {
+            form.past.read(read);
         }
     }
 
@@ -628,17 +746,23 @@ impl NewChats {
 
     pub fn wants_choices(&mut self) -> Option<(HostId, ToReadChoices)> {
         let form = self.form.as_mut()?;
-        let Some(Runs::Agent(agent)) = &form.runs else {
-            return None;
+        let agent = match (&form.runs, form.shows_past) {
+            (_, true) => form.past.agent()?.clone(),
+            (Some(Runs::Agent(agent)), false) => agent.clone(),
+            _ => return None,
         };
-        let to_read = form.choosing.wants_a_look(self.last_ticket + 1, agent)?;
+        let ticket = self.last_ticket + 1;
+        let to_read = form.active_choosing().wants_a_look(ticket, &agent)?;
         self.last_ticket += 1;
         Some((form.host.clone(), to_read))
     }
 
     pub fn read_choices(&mut self, read: ChoicesRead) {
         if let Some(form) = &mut self.form {
-            form.choosing.read(read);
+            match form.past.choosing.is_reading(&read) {
+                true => form.past.choosing.read(read),
+                false => form.choosing.read(read),
+            }
         }
     }
 
@@ -652,6 +776,7 @@ impl NewChats {
         let form = self.form.as_mut().filter(|form| form.host == *host);
         if let Some(form) = form {
             form.choosing.host_changed();
+            form.past.host_changed();
             if matches!(form.look, Look::Failed(_)) {
                 form.look = Look::Wanted;
             }
@@ -671,6 +796,8 @@ impl NewChats {
             (Some(host), Some(form)) => {
                 *form = Form {
                     message: form.message.clone(),
+                    past: form.past.on_another_host(),
+                    shows_past: form.shows_past,
                     leaving: form.leaving.take(),
                     ..Form::new(host.id, None)
                 };
@@ -707,15 +834,12 @@ impl NewChats {
 
     pub fn start(&mut self) -> Option<(HostId, ToStart)> {
         let form = self.form.as_mut()?;
-        let place = form.place.clone()?;
-        let runs = match form.runs.clone()? {
-            Runs::Agent(agent) => ToRun::Agent(agent, form.choosing.chosen().clone()),
-            Runs::OnlyATerminal => ToRun::OnlyATerminal,
-        };
+        let (place, runs) = form.what_to_start()?;
         let unused = form.built.take_if(|built| built.place != place);
         self.unused
-            .extend(unused.map(|built| (form.host.clone(), built.tab)));
+            .extend(form.unused(unused.map(|built| built.tab)));
         let built = form.built.as_ref();
+        let in_worktree = form.worktree_at(&place).cloned();
         let launch = built.filter(|built| built.runs == runs);
         let launch = launch.and_then(|built| built.launch.clone());
         self.last_ticket += 1;
@@ -730,9 +854,10 @@ impl NewChats {
             ticket: form.ticket,
             place,
             runs,
-            tab: built.map(|built| built.tab.clone()),
+            tab: built.map(|built| built.tab.clone()).or(in_worktree.clone()),
             launch,
             is_left,
+            keeps_tab: in_worktree.is_some(),
         };
         Some((form.host.clone(), to_start))
     }
@@ -747,8 +872,12 @@ impl NewChats {
             self.unused.extend(unused);
             return;
         };
-        if let Some(in_use) = form.started(started) {
-            self.close_later(host.clone(), in_use);
+        let Some(in_use) = form.started(started) else {
+            return;
+        };
+        match form.unused(Some(in_use)) {
+            Some((host, in_use)) => self.close_later(host, in_use),
+            None => form.worktree = None,
         }
     }
 
@@ -769,18 +898,48 @@ impl NewChats {
         let Stage::Arriving { pane, .. } = &form.stage else {
             return None;
         };
-        let mut chats = hosts.chats_of(&form.host).iter();
-        let chat = chats.find(|chat| chat.id.pane() == *pane)?;
-        let chat = ChatKey::of(&form.host, chat);
+        let chat = match form.built {
+            Some(_) => hosts.listed_in(&form.host, pane)?,
+            None => hosts.agent_in(&form.host, pane)?,
+        };
         let form = self.form.take()?;
         let Stage::Arriving { first, .. } = form.stage else {
             return None;
         };
+        let mode = form.built.and_then(|built| match built.runs {
+            ToRun::Agent(_, chosen) => chosen.mode(),
+            ToRun::Session(..) | ToRun::OnlyATerminal => None,
+        });
+        self.mode_check = mode.map(|mode| ModeCheck::new(chat.clone(), mode));
         Some(Arrived::Chat {
             chat,
             text: form.message,
             first,
         })
+    }
+
+    pub fn looking_at(&mut self, chat: Option<&ChatKey>) -> Option<PermissionMode> {
+        self.mode_check.take_if(|check| Some(check.chat()) != chat);
+        self.mode_check.as_ref()?.not_applied()
+    }
+
+    pub fn wants_the_mode(&self) -> Option<&ChatKey> {
+        let check = self.mode_check.as_ref();
+        check
+            .filter(|check| check.wants_a_read())
+            .map(ModeCheck::chat)
+    }
+
+    pub fn read_mode(&mut self, chat: relay::Chat) -> Option<ToReadMode> {
+        self.last_ticket += 1;
+        let check = self.mode_check.as_mut()?;
+        Some(check.start(self.last_ticket, chat))
+    }
+
+    pub fn mode_read(&mut self, read: ModeRead) {
+        if let Some(check) = &mut self.mode_check {
+            check.read(read);
+        }
     }
 
     pub fn take_unused(&mut self, may: impl Fn(&HostId) -> bool) -> Vec<(HostId, NewTab)> {
@@ -805,12 +964,21 @@ impl NewChats {
                 Stage::Arriving { wait, .. } => Some((wait, LONGEST_ARRIVAL)),
                 _ => None,
             };
-            let choices = form.choosing.wait();
+            let choosing = match form.shows_past {
+                true => &mut form.past.choosing,
+                false => &mut form.choosing,
+            };
+            let choices = choosing.wait();
             let choices = choices.map(|wait| (wait, BEFORE_READING_AGAIN));
             [arriving, choices]
         });
         let filling = filling.into_iter().flatten().flatten();
-        let new = to_close.chain(filling).filter(|(wait, _)| wait.is_none());
+        let mode = self.mode_check.as_mut().and_then(ModeCheck::wait);
+        let mode = mode.map(|wait| (wait, BETWEEN_READS));
+        let new = to_close
+            .chain(filling)
+            .chain(mode)
+            .filter(|(wait, _)| wait.is_none());
         let last_ticket = &mut self.last_ticket;
         new.map(|(wait, time)| {
             *last_ticket += 1;
@@ -826,8 +994,12 @@ impl NewChats {
             .to_close_later
             .extract_if(.., |kept| is_over(kept.wait));
         self.unused.extend(over.map(|kept| (kept.host, kept.tab)));
+        if let Some(check) = &mut self.mode_check {
+            check.waited(ticket);
+        }
         let Some(form) = &mut self.form else { return };
         form.choosing.waited(ticket);
+        form.past.choosing.waited(ticket);
         if let Stage::Arriving { wait, .. } = form.stage
             && is_over(wait)
         {
@@ -855,7 +1027,20 @@ impl NewChats {
             Some(Blocked::Offline | Blocked::ChatClosed) => {
                 (!is_connecting).then_some(Barrier::Offline)
             }
+            None if form.shows_past && !matches!(form.stage, Stage::Unsure { .. }) => None,
             None => form.barrier(),
+        };
+        let is_reading = match form.shows_past {
+            true => form.past.is_loading() || matches!(form.look, Look::Wanted | Look::UnderWay(_)),
+            false => form.look != Look::Done,
+        };
+        let sessions = form
+            .shows_past
+            .then(|| form.past.shown(form.offered.home.as_deref()));
+        let launch = match (&form.runs, &sessions) {
+            (_, Some(sessions)) => sessions.chosen().map(|_| form.past.choosing.shown()),
+            (Some(Runs::Agent(_)), None) => Some(form.choosing.shown()),
+            _ => None,
         };
         let unread = hosts.may_ask(&form.host).err();
         let unread = unread.filter(|_| !is_connecting);
@@ -864,15 +1049,20 @@ impl NewChats {
             hosts: choices,
             agents: form.offered.agents.clone(),
             runs: form.runs.clone(),
-            launch: matches!(form.runs, Some(Runs::Agent(_))).then(|| form.choosing.shown()),
+            launch,
             workspaces: form.offered.workspaces(form.built_workspace()),
             place: form.place.clone(),
             folders: form
                 .picking
                 .as_ref()
                 .map(|picking| picking.shown_when(unread)),
+            sessions,
+            is_new_worktree: form
+                .place
+                .as_ref()
+                .is_some_and(|place| form.worktree_at(place).is_some()),
             message: form.message.clone(),
-            is_loading: is_connecting || barrier.is_none() && form.look != Look::Done,
+            is_loading: is_connecting || barrier.is_none() && is_reading,
             barrier,
             stage: form.stage.shown(),
             asks_before_leaving: form.leaving.is_some(),
@@ -889,10 +1079,13 @@ impl Form {
             choosing: Choosing::default(),
             place: None,
             picking: None,
+            past: Past::default(),
+            shows_past: false,
             message: Arc::default(),
             offered: Offered::default(),
             look: Look::Wanted,
             built: None,
+            worktree: None,
             stage: Stage::Filling,
             ticket: 0,
             leaving: None,
@@ -913,6 +1106,43 @@ impl Form {
         }
     }
 
+    fn active_choosing(&mut self) -> &mut Choosing {
+        match self.shows_past {
+            true => &mut self.past.choosing,
+            false => &mut self.choosing,
+        }
+    }
+
+    fn what_to_start(&self) -> Option<(TabPlace, ToRun)> {
+        if self.shows_past {
+            let session = self.past.selected()?.clone();
+            let folder = session.folder.as_deref()?;
+            let folder = FolderChoice::of(folder, self.offered.home.as_deref());
+            let chosen = self.past.choosing.chosen().clone();
+            return Some((
+                TabPlace::Folder(folder),
+                ToRun::Session(Box::new(session), chosen),
+            ));
+        }
+        let runs = match self.runs.clone()? {
+            Runs::Agent(agent) => ToRun::Agent(agent, self.choosing.chosen().clone()),
+            Runs::OnlyATerminal => ToRun::OnlyATerminal,
+        };
+        Some((self.place.clone()?, runs))
+    }
+
+    fn worktree_at(&self, place: &TabPlace) -> Option<&NewTab> {
+        let worktree = self.worktree.as_ref()?;
+        let is_there = matches!(place, TabPlace::Workspace(id) if id == worktree.workspace());
+        is_there.then_some(worktree)
+    }
+
+    fn unused(&self, tab: Option<NewTab>) -> Option<(HostId, NewTab)> {
+        let kept = self.worktree.as_ref().map(NewTab::pane);
+        let unused = tab.filter(|tab| Some(tab.pane()) != kept);
+        unused.map(|tab| (self.host.clone(), tab))
+    }
+
     fn built_workspace(&self) -> Option<&WorkspaceId> {
         let built = self.built.as_ref()?;
         matches!(built.place, TabPlace::Folder(_)).then(|| built.tab.workspace())
@@ -927,6 +1157,9 @@ impl Form {
     }
 
     fn look_again(&mut self) {
+        if self.shows_past {
+            self.past.look_again();
+        }
         if !matches!(self.look, Look::UnderWay(_)) {
             self.look = Look::Wanted;
         }
@@ -946,15 +1179,16 @@ impl Form {
         }
     }
 
-    fn close(self) -> (Option<Leaving>, Option<(HostId, NewTab)>) {
+    fn close(mut self) -> (Option<Leaving>, Option<(HostId, NewTab)>) {
         if let Stage::Starting { is_left, .. } = &self.stage {
             is_left.store(true, Ordering::SeqCst);
         }
-        let unused = match self.stage {
+        let unused = match &self.stage {
             Stage::Starting { .. } | Stage::Arriving { .. } => None,
-            Stage::TerminalOpened(tab) => Some((self.host, tab)),
-            _ => self.built.map(|built| (self.host, built.tab)),
+            Stage::TerminalOpened(tab) => Some(tab.clone()),
+            _ => self.built.take().map(|built| built.tab),
         };
+        let unused = self.unused(unused);
         (self.leaving, unused)
     }
 
@@ -1003,7 +1237,10 @@ impl Form {
     }
 
     fn did_not_arrive(&mut self) {
-        let Some(built) = &self.built else { return };
+        let Some(built) = &self.built else {
+            self.stage = Stage::NotStarted(NotStarted::Unknown);
+            return;
+        };
         self.stage = Stage::Unsure {
             place: built.place.clone(),
             tabs_before: Vec::new(),
@@ -1017,6 +1254,11 @@ impl Form {
         };
         let (place, runs) = (place.clone(), runs.clone());
         let pane = started.tab.as_ref().map(|tab| tab.pane().clone());
+        if let Ok(Running::AlreadyOpen(pane)) = started.result {
+            self.stage = Stage::arriving(pane, None);
+            self.built = None;
+            return started.tab;
+        }
         let built = started.tab.map(|tab| Built {
             place: place.clone(),
             runs,
@@ -1054,7 +1296,10 @@ impl Form {
                     self.look = Look::Wanted;
                 }
                 if error == Error::OptionNotOffered {
-                    self.choosing.read_again();
+                    self.active_choosing().read_again();
+                }
+                if error == Error::SessionGone {
+                    self.past.look_again();
                 }
                 let is_in_use = matches!(
                     error,
@@ -1096,6 +1341,7 @@ impl From<Error> for NotStarted {
             Error::FolderNotFound | Error::InvalidFolder => Self::FolderGone,
             Error::FolderNotAllowed => Self::FolderNotAllowed,
             Error::FolderUnreadable => Self::FolderUnreadable,
+            Error::SessionGone => Self::SessionGone,
             Error::OptionNotOffered => Self::ChoiceNotOffered,
             Error::AgentUnsupported => Self::AgentUnsupported,
             Error::HerdrRefused | Error::AgentNotReady => Self::AgentRefused,

@@ -1,0 +1,165 @@
+mod support;
+
+use gpui_kit::TestAppContext;
+use purrdr_desktop::System;
+use purrdr_desktop_testing::FakeChat;
+use support::{Screen, add_host};
+
+const REFUNDS: &str = "Refund retries, Needs You, May I update the database?, Studio Mac";
+const CLAUDE: &str = "Claude Code, Needs You, May I update the database?, left, 1 of 3";
+const CODEX: &str = "Codex, Working, top right, 2 of 3";
+const FIELD: &str = "Message Claude Code";
+const TERMINAL: &str = "Terminal, bottom right, 3 of 3";
+
+fn with_panes(system: System, cx: &mut TestAppContext) -> Screen<'_> {
+    let mut screen = Screen::open_as(system, cx);
+    screen.resize(1180.);
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    host.shows([
+        FakeChat::new("t1", "Refund retries")
+            .status("blocked")
+            .said("May I update the database?", "2026-12-28T08:00:00Z"),
+        FakeChat::new("t2", "Weekly report").workspace("notes"),
+    ]);
+    host.has_an_agent_beside("t1", "codex", "working");
+    host.has_a_terminal_beside("t1");
+    host.arranges(
+        "t1",
+        &[
+            ("t1-pane", [0, 0, 120, 50]),
+            ("beside-0", [120, 0, 80, 30]),
+            ("beside-1", [120, 30, 80, 20]),
+        ],
+    );
+    screen.settle();
+    let main = screen.main;
+    screen.step(main, |window, _| window.activate_window());
+    screen
+}
+
+fn showing(cx: &mut TestAppContext) -> Screen<'_> {
+    let mut screen = with_panes(System::Mac, cx);
+    show(&mut screen);
+    screen
+}
+
+fn show(screen: &mut Screen) {
+    let main = screen.main;
+    screen.right_click_label(main, REFUNDS);
+    screen.pick(main, "Show Layout");
+    screen.settle();
+}
+
+fn label(screen: &mut Screen, id: &'static str) -> String {
+    let main = screen.main;
+    let found = screen.find(main, id);
+    found.label().unwrap_or_default().to_owned()
+}
+
+fn shows(screen: &mut Screen, label: &str) -> bool {
+    let main = screen.main;
+    screen.shows(main, label)
+}
+
+#[gpui_kit::test]
+fn the_layout_says_what_runs_in_every_pane(cx: &mut TestAppContext) {
+    let mut screen = showing(cx);
+    assert_eq!(label(&mut screen, "chat-title"), "Refund retries");
+    let place = label(&mut screen, "chat-place");
+    assert_eq!(place, "Studio Mac · payments · 3 panes");
+    for pane in [CLAUDE, CODEX, TERMINAL] {
+        assert!(shows(&mut screen, pane), "{pane}");
+    }
+    let main = screen.main;
+    let bounds = |screen: &mut Screen, pane: &'static str| screen.find(main, pane).bounds();
+    let claude = bounds(&mut screen, "t1-pane");
+    let codex = bounds(&mut screen, "beside-0");
+    let ratio = claude.size.width.as_f32() / codex.size.width.as_f32();
+    assert!((ratio - 1.5).abs() < 0.02, "{ratio}");
+    assert!(codex.size.height < claude.size.height);
+}
+
+#[gpui_kit::test]
+fn a_pane_is_chosen_with_the_keyboard(cx: &mut TestAppContext) {
+    let mut screen = showing(cx);
+    let main = screen.main;
+    assert_eq!(screen.find(main, "panes").focused(), Some(true));
+    assert_eq!(screen.find(main, "t1-pane").selected(), Some(true));
+    screen.press("right");
+    assert_eq!(screen.find(main, "beside-0").selected(), Some(true));
+    screen.press("down");
+    screen.press("enter");
+    screen.settle();
+    assert_eq!(label(&mut screen, "chat-title"), "Terminal");
+    assert_eq!(screen.find(main, "terminal").focused(), Some(true));
+}
+
+#[gpui_kit::test]
+fn a_pane_with_an_agent_opens_its_chat(cx: &mut TestAppContext) {
+    let mut screen = showing(cx);
+    let main = screen.main;
+    screen.click(main, "beside-0");
+    screen.settle();
+    let place = label(&mut screen, "chat-place");
+    assert_eq!(place, "Studio Mac · payments · Codex");
+    assert_eq!(screen.look_up("Message Codex").focused(), Some(true));
+}
+
+#[gpui_kit::test]
+fn escape_goes_back_to_the_chat(cx: &mut TestAppContext) {
+    let mut screen = showing(cx);
+    let main = screen.main;
+    screen.press("escape");
+    assert!(!screen.has(main, "panes"));
+    let place = label(&mut screen, "chat-place");
+    assert_eq!(place, "Studio Mac · payments · Claude Code");
+    assert_eq!(screen.look_up(FIELD).focused(), Some(true));
+}
+
+#[gpui_kit::test]
+fn other_systems_show_the_layout_from_their_own_menus(cx: &mut TestAppContext) {
+    let mut screen = with_panes(System::Linux, cx);
+    show(&mut screen);
+    assert!(shows(&mut screen, CODEX));
+}
+
+#[gpui_kit::test]
+fn a_layout_that_cannot_be_read_can_be_read_again(cx: &mut TestAppContext) {
+    let mut screen = showing(cx);
+    screen.computer.host.goes_offline();
+    screen.settle();
+    screen.computer.finish_retries();
+    screen.settle();
+    assert!(shows(&mut screen, "Can't Load This Tab's Layout"));
+    screen.computer.host.comes_back();
+    let main = screen.main;
+    screen.click(main, "read-layout-again");
+    screen.settle();
+    assert!(shows(&mut screen, CODEX));
+}
+
+#[gpui_kit::test]
+fn an_old_host_says_how_to_update(cx: &mut TestAppContext) {
+    let mut screen = with_panes(System::Mac, cx);
+    screen.computer.host.does_not_say_layouts();
+    show(&mut screen);
+    let told = "Update the Host Service to Show the Layout";
+    assert!(shows(&mut screen, told));
+    let main = screen.main;
+    assert!(screen.has(main, "update-command"));
+    screen.press("escape");
+    assert!(!shows(&mut screen, told));
+}
+
+#[gpui_kit::test]
+fn a_tab_with_only_a_terminal_is_opened_from_the_menu(cx: &mut TestAppContext) {
+    let mut screen = with_panes(System::Mac, cx);
+    let host = screen.computer.host.clone();
+    host.has_workspace("tools", "/home/ada/tools");
+    screen.settle();
+    screen.choose("tools · tools-shell");
+    screen.settle();
+    assert_eq!(label(&mut screen, "chat-title"), "Terminal");
+    assert_eq!(label(&mut screen, "chat-place"), "Studio Mac · tools");
+}

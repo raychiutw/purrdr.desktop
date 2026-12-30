@@ -290,3 +290,21 @@ fn a_terminal_alone_opens_ready_to_type(cx: &mut TestAppContext) {
     assert!(!has(&mut screen, "terminal"));
     assert_eq!(label(&mut screen, "chat-title"), "Refund retries");
 }
+
+#[gpui_kit::test]
+fn a_mode_that_was_not_applied_is_told_above_the_composer(cx: &mut TestAppContext) {
+    let reads_normal = |host: &FakeHost| host.reads_modes([Some("normal")]);
+    let mut screen = filling_on(System::Mac, reads_normal, cx);
+    choose(&mut screen, "new-chat-mode", "Plan");
+    click(&mut screen, "start-chat");
+    screen.settle();
+    screen.computer.finish_retries();
+    screen.settle();
+    let told = "The Chat Started, but the Permission Mode Is Still Normal";
+    assert!(shows(&mut screen, told));
+    let next = "You can change it again in the terminal.";
+    assert!(shows(&mut screen, next));
+    click(&mut screen, "show-terminal");
+    click(&mut screen, "show-conversation");
+    assert!(!shows(&mut screen, told));
+}

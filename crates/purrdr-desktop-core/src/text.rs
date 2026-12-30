@@ -4059,6 +4059,82 @@ texts! {
         en: "None",
         zh_hant: "沒有",
     }
+    ShowLayout {
+        en: "Show Layout",
+        zh_hant: "顯示版面",
+    }
+    TerminalTabs {
+        en: "Terminal-Only Tabs",
+        zh_hant: "只有終端機的 Tab",
+    }
+    ChoosePane {
+        en: "Choose a pane to open its chat or terminal",
+        zh_hant: "選一個 Pane 打開它的聊天或終端機",
+    }
+    LoadingLayout {
+        en: "Loading the layout…",
+        zh_hant: "正在載入版面…",
+    }
+    LayoutUnreadable {
+        en: "Can't Load This Tab's Layout",
+        zh_hant: "無法讀取這個 Tab 的版面",
+    }
+    LayoutUnreadableTold {
+        en: "The host didn't answer. Make sure it's on and online.",
+        zh_hant: "主機沒有回應。請確認主機已開機，而且連得上網路。",
+    }
+    UpdateToShowLayout {
+        en: "Update the Host Service to Show the Layout",
+        zh_hant: "更新主機服務才能顯示版面",
+    }
+    RunThisOnHost {
+        en: "Run this on the host:",
+        zh_hant: "在主機執行這個指令：",
+    }
+    PaneOf {
+        en: "{number} of {count}",
+        zh_hant: "第 {number} 個，共 {count} 個",
+    }
+    PaneWhole {
+        en: "whole tab",
+        zh_hant: "整個 Tab",
+    }
+    PaneLeft {
+        en: "left",
+        zh_hant: "左邊",
+    }
+    PaneRight {
+        en: "right",
+        zh_hant: "右邊",
+    }
+    PaneTop {
+        en: "top",
+        zh_hant: "上方",
+    }
+    PaneBottom {
+        en: "bottom",
+        zh_hant: "下方",
+    }
+    PaneTopLeft {
+        en: "top left",
+        zh_hant: "左上",
+    }
+    PaneTopRight {
+        en: "top right",
+        zh_hant: "右上",
+    }
+    PaneBottomLeft {
+        en: "bottom left",
+        zh_hant: "左下",
+    }
+    PaneBottomRight {
+        en: "bottom right",
+        zh_hant: "右下",
+    }
+    PaneMiddle {
+        en: "middle",
+        zh_hant: "中間",
+    }
     RenameTabEllipsis {
         en: "Rename Tab…",
         zh_hant: "重新命名 Tab…",
@@ -4160,16 +4236,16 @@ texts! {
         zh_hant: "不確定 Tab 有沒有關閉",
     }
     TabMayHaveClosedTold {
-        en: "The connection dropped before the host answered. Purrdr won't send it again. The list updates after it reconnects. Check whether the tab is still there, then decide.",
-        zh_hant: "連線在主機回覆前中斷了。Purrdr 不會再送一次。重新連線後會更新列表，請先看 Tab 還在不在，再決定。",
+        en: "The host didn't reply, so Purrdr can't tell whether this finished. Purrdr won't send it again. After the list updates, check whether the tab is still there, then decide.",
+        zh_hant: "沒有收到主機的回覆，不確定有沒有完成。Purrdr 不會再送一次。列表更新後，請先看 Tab 還在不在，再決定。",
     }
     TabNotClosed {
         en: "The Tab Wasn't Closed",
         zh_hant: "Tab 沒有關閉",
     }
     TabMayBeRenamed {
-        en: "The connection dropped before the host answered, so the tab may already have the new name. Check the list before you try again.",
-        zh_hant: "連線在主機回覆前中斷了，Tab 可能已經改名。請先看列表，再決定要不要重試。",
+        en: "The host didn't reply, so the tab may already have the new name. Check the list before you try again.",
+        zh_hant: "沒有收到主機的回覆，Tab 可能已經改名。請先看列表，再決定要不要重試。",
     }
     TabGone {
         en: "This tab was closed on the host.",
@@ -4194,6 +4270,74 @@ texts! {
     TabHerdr {
         en: "herdr isn't running on the host.",
         zh_hant: "主機上的 herdr 沒有執行。",
+    }
+    NewWorktreeEllipsis {
+        en: "New Worktree…",
+        zh_hant: "新增 Worktree…",
+    }
+    NewWorktree {
+        en: "New Worktree",
+        zh_hant: "新增 Worktree",
+    }
+    NotInGit {
+        en: "“{name}” Isn't a Git Project",
+        zh_hant: "「{name}」不是 Git 專案",
+    }
+    NewWorktreeTold {
+        en: "Makes a new branch from “{name}” and opens it as its own workspace, so its files aren't shared with other chats in the project.",
+        zh_hant: "從「{name}」建立新分支，並開成獨立的 Workspace。檔案不會和同一個專案的其他聊天共用。",
+    }
+    NewBranchName {
+        en: "New Branch Name",
+        zh_hant: "新分支的名稱",
+    }
+    BranchMayExist {
+        en: "If the branch already exists, it's used as is.",
+        zh_hant: "分支已經存在時，會直接使用它。",
+    }
+    CreateWorktree {
+        en: "Create",
+        zh_hant: "新增",
+    }
+    CreatingWorktree {
+        en: "Creating…",
+        zh_hant: "正在新增…",
+    }
+    WorktreeNotCreated {
+        en: "The Worktree Wasn't Created",
+        zh_hant: "沒有新增 worktree",
+    }
+    HostGaveReason {
+        en: "The host gave this reason:",
+        zh_hant: "主機回報的原因：",
+    }
+    GitRefusedWorktree {
+        en: "Git on the host refused and didn't say why. Try another branch name.",
+        zh_hant: "主機上的 Git 沒有完成，也沒有說原因。請換一個分支名稱再試。",
+    }
+    WorktreeNeedsGit {
+        en: "“{name}” isn't a Git project, so it can't have worktrees.",
+        zh_hant: "「{name}」不是 Git 專案，不能新增 worktree。",
+    }
+    BranchNotAllowed {
+        en: "This name can't be used for a branch. Use a shorter one without spaces or special characters.",
+        zh_hant: "這個名稱不能當分支名稱。請改短一點，不要有空白或特殊符號。",
+    }
+    WorktreeWorkspaceGone {
+        en: "That workspace was closed.",
+        zh_hant: "那個 Workspace 已經關閉。",
+    }
+    WorktreeMayExist {
+        en: "The Worktree May or May Not Have Been Created",
+        zh_hant: "不確定有沒有新增 worktree",
+    }
+    WorktreeMayExistTold {
+        en: "The host didn't reply, so Purrdr can't tell whether this finished. Purrdr won't send it again. First look for it in the Workspace list in New Chat.",
+        zh_hant: "沒有收到主機的回覆，不確定有沒有完成。Purrdr 不會再送一次。請先在新增聊天的 Workspace 清單看它在不在。",
+    }
+    JustCreatedWorktree {
+        en: "The worktree you just created.",
+        zh_hant: "剛新增的 worktree。",
     }
     TabUnknown {
         en: "The host couldn't do this. Try again.",
@@ -4427,6 +4571,14 @@ texts! {
         en: "Bypass Permissions",
         zh_hant: "略過權限",
     }
+    ModeNotApplied {
+        en: "The Chat Started, but the Permission Mode Is Still {name}",
+        zh_hant: "聊天已開始，但權限模式仍是「{name}」",
+    }
+    ModeNotAppliedTold {
+        en: "You can change it again in the terminal.",
+        zh_hant: "可以在終端機裡再換一次。",
+    }
     ModeBypassTold {
         en: "Never asks. Edits files and runs any command.",
         zh_hant: "完全不問，直接修改檔案和執行任何指令。",
@@ -4498,6 +4650,110 @@ texts! {
     NotStartedLeftATab {
         en: "The chat isn't on {host}, but there's a new tab in {workspace} that may be empty. You can start the chat again.",
         zh_hant: "{host} 上沒有這個聊天，但 {workspace} 多了一個 Tab，可能是空的。可以再開始一次。",
+    }
+    NotStartedSessionGone {
+        en: "This session's history is no longer on {host}. Choose another one.",
+        zh_hant: "這個 session 的對話紀錄已經不在 {host} 上。請改選別的。",
+    }
+    ChatOrSession {
+        en: "What to Open",
+        zh_hant: "要開什麼",
+    }
+    ANewChat {
+        en: "New Chat",
+        zh_hant: "新的聊天",
+    }
+    OldSession {
+        en: "Old Session",
+        zh_hant: "舊的 session",
+    }
+    OldSessions {
+        en: "Old sessions",
+        zh_hant: "舊的 session",
+    }
+    SearchSessions {
+        en: "Search the listed sessions",
+        zh_hant: "在列出的 session 中搜尋",
+    }
+    OnlyRecentSessions {
+        en: "Lists only recent Claude Code and Codex sessions, up to 50.",
+        zh_hant: "只列出 Claude Code 與 Codex 最近的 session，最多 50 筆。",
+    }
+    LoadingSessions {
+        en: "Loading old sessions…",
+        zh_hant: "正在讀取舊的 session…",
+    }
+    NoSessions {
+        en: "No Old Sessions on This Host",
+        zh_hant: "這台主機上沒有舊的 session",
+    }
+    NoSessionsTold {
+        en: "Claude Code and Codex chats you close show up here.",
+        zh_hant: "關閉的 Claude Code 與 Codex 聊天會出現在這裡。",
+    }
+    NoSessionsFound {
+        en: "No Results for “{name}”",
+        zh_hant: "找不到「{name}」",
+    }
+    NoSessionsFoundTold {
+        en: "Only recent sessions are searched, up to 50. Try another word, or choose another host.",
+        zh_hant: "只搜尋最近的 session，最多 50 筆。換一個字，或改選別台主機。",
+    }
+    SessionsUnreadable {
+        en: "Can't Load Old Sessions",
+        zh_hant: "無法讀取舊的 session",
+    }
+    SessionsUnreadableTold {
+        en: "The host didn't answer. Make sure it's on and online.",
+        zh_hant: "主機沒有回應。請確認主機已開機，而且連得上網路。",
+    }
+    SessionsOnlyWatching {
+        en: "This Computer Can Only Watch {name}",
+        zh_hant: "這台電腦在 {name} 只能看，不能接續 session",
+    }
+    PairAgainToResume {
+        en: "You can't resume sessions here. To change this, pair again on {name} without choosing read-only, or choose another host.",
+        zh_hant: "要改成可以操作，請在 {name} 重新配對，不要選唯讀；或改選別台主機。",
+    }
+    UpdateToResume {
+        en: "Update the Host Service to Resume Old Sessions",
+        zh_hant: "更新主機服務才能接續舊的 session",
+    }
+    SomeMayBeOpen {
+        en: "Can't Tell Which Sessions Are Open",
+        zh_hant: "無法確認哪些 session 已經打開",
+    }
+    SomeMayBeOpenTold {
+        en: "Before you resume one, check your chat list so you don't open the same chat twice.",
+        zh_hant: "接續前，請先看聊天列表裡有沒有同一個聊天，以免重複打開。",
+    }
+    ReadAgain {
+        en: "Reload",
+        zh_hant: "重新讀取",
+    }
+    UntitledSession {
+        en: "Untitled session",
+        zh_hant: "沒有標題的 session",
+    }
+    SessionFolderUnknown {
+        en: "Purrdr can't show this session's folder, so it can't resume it. Resume it in a terminal on the host.",
+        zh_hant: "Purrdr 無法顯示這個 session 的資料夾，所以不能從這裡接續。請在主機的終端機接續。",
+    }
+    NextMessage {
+        en: "Message (Optional)",
+        zh_hant: "訊息（選填）",
+    }
+    NextMessageHint {
+        en: "What's next?",
+        zh_hant: "接下來要做什麼？",
+    }
+    ResumeSession {
+        en: "Resume",
+        zh_hant: "接續",
+    }
+    ResumingSession {
+        en: "Resuming…",
+        zh_hant: "正在接續…",
     }
     NotStartedUnknown {
         en: "Something went wrong on {host}. Try again.",

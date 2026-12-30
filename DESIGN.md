@@ -6,7 +6,7 @@
 
 這份文件寫的是程式現在的樣子,還沒實作的會註明由哪一張票完成:
 
-- [新版提示、新增聊天與列表管理](docs/design/prototype/updates-and-chats/README.md):#89、#91、#92、#173、#175、#183
+- [新版提示、新增聊天與列表管理](docs/design/prototype/updates-and-chats/README.md):#173、#175、#183
 - [輸入與對話內容](docs/design/prototype/input/README.md):#99–#111、#170、#174、#181
 - [聊天面板與 Git 變更](docs/design/prototype/chat-panel/README.md):#114–#119
 - [主機管理、核准新裝置與用量](docs/design/prototype/hosts/README.md):#122–#131
@@ -380,7 +380,9 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 | 在終端機往上、往下看一頁 | Shift+Page Up、Shift+Page Down | 相同 | |
 | 在列表或搜尋框移動選取 | 上、下 | 相同 | |
 | 打開選取的聊天 | Return | Enter | |
+| 移動選取的 session、接續 | 上、下,Return | 相同 | 在「舊的 session」的清單;搜尋框按 Return 移到清單 |
 | 進入選取的資料夾、回上一層 | 右、左,或 Cmd-下、Cmd-上 | 右、左,或 Ctrl+下、Ctrl+上 | 選資料夾時 |
+| 移到那個方向的 Pane、打開、離開 | 方向鍵,Return 或空白鍵,Esc | 方向鍵,Enter 或空白鍵,Esc | 在版面圖 |
 | 對話往上、往下一頁 | Page Up、Page Down | 相同 | 在終端機時送到主機 |
 | 回到最新的訊息 | End | 相同 | 在終端機時送到主機;輸入框有字時移到行尾 |
 | 上移、下移連線方式 | Option-上、Option-下 | Alt+上、Alt+下 | 在主機頁面的那一種連線方式 |
@@ -390,7 +392,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 「編輯」選單:復原、重做、剪下、拷貝、貼上、全選,作用在有鍵盤焦點的輸入框、對話或終端機;終端機只有拷貝與貼上。不能用的停用。
 - 「輔助說明」選單:使用說明(README)、回報問題(GitHub 的 issues);Windows、Linux 多一項「檢查更新」,macOS 的在 Purrdr 選單。只有 macOS 有「編輯」選單。
 - macOS 的「顯示方式」選單:側邊欄、顯示主機、排序方式、全螢幕。Windows、Linux 的「排序方式」「顯示主機」在選單鈕裡。還沒有主機時停用。
-- 「聊天」選單:搜尋、下一個、上一個、[下一個需要你的](docs/design/prototype/updates-and-chats/NextNeedsYou.png)、顯示終端機或對話、釘選或取消釘選、靜音或取消靜音、標成未讀,最下面一區是[重新命名 Tab、關閉 Tab](#重新命名與關閉-tab)。Windows、Linux 在選單鈕的「聊天」裡,內容相同;「搜尋聊天」在選單鈕的第一層也有。
+- 「聊天」選單:搜尋、下一個、上一個、[下一個需要你的](docs/design/prototype/updates-and-chats/NextNeedsYou.png)、顯示終端機或對話、[顯示版面](#多-pane-的版面圖)、只有終端機的 Tab、釘選或取消釘選、靜音或取消靜音、標成未讀,最下面一區是[重新命名 Tab、關閉 Tab](#重新命名與關閉-tab)與[新增 Worktree](#新增-worktree)。Windows、Linux 在選單鈕的「聊天」裡,內容相同;「搜尋聊天」在選單鈕的第一層也有。
 - 「下一個需要你的聊天」照列表的順序(釘選的在前)往下找,到最後回到第一個;篩選主機與搜尋不影響。打開後焦點在輸入框。沒有需要你的聊天時停用。
 - 在終端機時,其餘的 Ctrl、Alt 組合鍵、Tab 與功能鍵(包括 F11)都送到主機;上表的快速鍵仍由 Purrdr 處理。
 
@@ -401,7 +403,27 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 「重新命名 Tab…」「關閉 Tab…」在聊天的右鍵選單與「聊天」選單,沒有快速鍵;Cmd+W 只關閉視窗。只能看、主機服務太舊、離線或 herdr 沒有執行時停用,上面一行寫原因。
 - 重新命名時欄位先填目前的名稱並全選,按 Return 送出、按 Esc 取消。主機不接受時對話框留著,下面寫原因;不確定有沒有改成功時也照實寫,不自動再送。等主機回覆時不能取消。
 - 關閉前向主機讀一次最新的內容,再詢問:寫出哪個 Agent 正在工作或在等回覆、有幾個 Pane;Workspace 的最後一個 Tab 寫明 Workspace 會一併關閉,按鈕寫「關閉 Tab 與 Workspace」。確認後如果會停止的東西比說過的多,再問一次。詢問或改名的視窗開著時,不能再對別的 Tab 改名或關閉。
-- 關閉正開著的聊天後回到沒有選取聊天的畫面。連線在主機回覆前中斷時說明不確定有沒有關閉,Purrdr 不再送一次;重新連線後列表會更新。
+- 關閉正開著的聊天後回到沒有選取聊天的畫面。沒有收到主機的回覆時說明不確定有沒有關閉,不寫原因,Purrdr 不再送一次。
+
+## 新增 Worktree
+
+原型:[新增](docs/design/prototype/updates-and-chats/NewWorktree.png)、[失敗](docs/design/prototype/updates-and-chats/NewWorktreeFailed.png)、[不是 Git 專案](docs/design/prototype/updates-and-chats/NewWorktreeNotGit.png)、[結果不明](docs/design/prototype/updates-and-chats/NewWorktreeUnknown.png)、[新增之後](docs/design/prototype/updates-and-chats/NewWorktreeChat.png)
+
+- 「新增 Worktree…」在聊天的右鍵選單與「聊天」選單,只填新分支的名稱。分支已經存在時會直接使用它,欄位下面事先寫明。
+- 打開聊天時先問主機它是不是 Git 專案。確定不是時停用,上面一行寫「「notes」不是 Git 專案」;判斷不了時照常可用,送出後才說明,只剩「好」。正在開始新聊天時選它,先詢問要不要離開。
+- 成功後進入新增聊天,Workspace 已選好新的 worktree。沒開始聊天就離開時,worktree 與它的 Workspace 留著。
+- 失敗時用等寬字寫出主機上 Git 說的原因,名稱留著可以改。沒有收到主機的回覆時說明不確定,Purrdr 不再送一次。
+
+## 多 Pane 的版面圖
+
+原型:[版面圖](docs/design/prototype/updates-and-chats/PaneLayout.png)、[讀取失敗與主機服務太舊](docs/design/prototype/updates-and-chats/PaneLayoutStates.png)
+
+- 從聊天的右鍵選單或「聊天」選單的「顯示版面」打開,在內容區照主機上的比例畫出每個 Pane;主機上改變時跟著更新。副標題是主機、Workspace 與 Pane 數。
+- 每一格寫 Agent、狀態與最後一句話;沒有 Agent 的寫「終端機」與資料夾。主機沒有提供同一個 Tab 第二個以後的 Agent 說了什麼,那一格沒有最後一句。需要你的 Pane 和列表用同一個顏色,另有文字。
+- 選有 Agent 的 Pane 打開它的聊天,其他的打開終端機。同一個 Tab 裡第二個以後的 Agent 不在列表上,從版面圖打開。
+- 方向鍵移到那個方向最近的 Pane,Return 或空白鍵打開,Esc 回到原本的聊天。螢幕報讀唸出 Agent、狀態、位置與第幾個。
+- 讀不到時說明原因,可以按「再試一次」;主機服務太舊時說明要更新。
+- 「聊天」選單的「只有終端機的 Tab」列出沒有 Agent 的 Tab,選了直接打開終端機;沒有這種 Tab 時不出現。
 
 ## 新增聊天
 
@@ -415,8 +437,11 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 寫了訊息或正在開始時,打開別的聊天前先詢問,回答以前不會送出第一則訊息;寫了訊息時按「取消」也先詢問。正在開始時「取消」停用。沒開始就離開時關掉已經建立的 Tab;主機離線或關不掉時,等連回來再關,結束 Purrdr 後不再處理。
 - 「選擇其他資料夾」從主機的家目錄開始瀏覽,在選好的資料夾開新的 Workspace。按一下選取,按兩下或按右方向鍵進入;左方向鍵或「上一層」回上一層;Return 是「使用這個資料夾」,沒有選取時就用目前這一個。讀不到時說明原因,仍可以回上一層。
 - 模型、推理強度與權限模式只列主機給的,第一項是「預設」,括號裡是主機目前的設定。沒有選就不指定,由主機決定。權限模式放在模型與推理強度下面,每一項多一行說明。換模型時,新模型沒有的推理強度會改回預設;主機可能改用自己的推理強度時,選了之後說明。還沒讀到選項時也可以開始;讀不到時說明,隔一下再讀,已經選好的不變。
+- 選了權限模式的聊天打開後向主機讀實際的模式,連續兩次都是別的模式才在輸入框上方寫「聊天已開始，但權限模式仍是…」;讀不到時不寫。離開那個聊天或打開它的終端機後不再出現。
 - Agent 沒有的設定不顯示。主機服務太舊時,那一列寫「主機的預設值」並說明要更新。
 - 「只有終端機」開一個沒有 Agent 的 Tab,直接打開終端機。標題是「終端機」,副標題是主機與 Workspace,沒有切換到對話的按鈕。離開後它在主機上繼續執行。
+- 上方切到「舊的 session」可以接續主機上以前的對話([原型](docs/design/prototype/updates-and-chats/OldSession.png)、[無法確認是否開著](docs/design/prototype/updates-and-chats/OldSessionOpen.png)、[其他狀態](docs/design/prototype/updates-and-chats/OldSessionStates.png))。列出最近 50 筆 Claude Code 與 Codex 的 session,可以搜尋第一句話、Agent 與資料夾;在搜尋框按 Return 移到清單,再用上、下選取,Return 接續。只提供 Agent 接續時能換的模型與推理強度,沒有權限模式。
+- 接續時在 session 原本的資料夾開新的 Workspace。送出前先確認它有沒有開著,已經開著就直接打開那個聊天,寫的訊息接在輸入框原有的內容後面、不送出。主機查不到哪些已經打開時,在清單下方提醒。
 - 第一則訊息可以換行;Cmd+Return(Windows、Linux 是 Ctrl+Enter)開始。
 
 ## 檢查更新

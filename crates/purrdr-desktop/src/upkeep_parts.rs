@@ -265,9 +265,10 @@ pub fn check_again(host: &HostId, words: &Words, cx: &App) -> Button {
 
 pub fn read_only(host: &Host, words: &Words, cx: &App) -> Option<Div> {
     let quiet = cx.theme().muted_foreground;
-    let (title, why) = (Text::ReadOnlyDevice, words.get(Text::WhyReadOnly));
+    let title = words.get(Text::ReadOnlyDevice);
+    let why = words.get(Text::WhyReadOnly);
     host.read_only
-        .then(|| explained(MoreIcons::Lock, quiet, title, why, None, words, cx))
+        .then(|| explained(MoreIcons::Lock, quiet, title, why, None, cx))
 }
 
 pub fn offline(host: &Host, words: &Words, cx: &App) -> Option<Div> {

@@ -24,6 +24,8 @@ const NO_CHATS: Chats = Chats {
     can_mark_unread: false,
     in_terminal: None,
     tabs_blocked: None,
+    can_show_layout: false,
+    can_branch: false,
 };
 
 const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
@@ -35,6 +37,8 @@ const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
     can_mark_unread: true,
     in_terminal: Some(true),
     tabs_blocked: None,
+    can_show_layout: true,
+    can_branch: true,
 };
 
 const USUAL: View = View {
@@ -46,6 +50,7 @@ fn now(system: System, chats: Chats) -> Now {
     Now {
         system,
         chats,
+        not_in_git: None,
         arrangement: Arrangement::default(),
         view: USUAL,
         is_checking_version: false,
@@ -109,6 +114,8 @@ const SHARED_KEYS: &[&str] = &[
     "down: ChatDown in Chats",
     "down: ChatDown in Chats > Input",
     "down: FolderDown in Folders",
+    "down: SessionDown in Sessions",
+    "down: PaneBelow in Layout",
     "down: KeepComposing in Composer && composing > Input",
     "end: LatestMessage",
     "end: NoAction in Terminal",
@@ -116,10 +123,14 @@ const SHARED_KEYS: &[&str] = &[
     "end: LatestMessage in Composer && empty > Input",
     "end: KeepComposing in Composer && composing > Input",
     "enter: OpenChat in ChatList",
+    "enter: ResumeSession in Sessions",
+    "enter: OpenPane in Layout",
     "enter: KeepComposing in Composer && composing > Input",
+    "escape: LeaveLayout in LayoutPage",
     "escape: KeepComposing in Composer && composing > Input",
     "home: KeepComposing in Composer && composing > Input",
     "left: LeaveFolder in Folders",
+    "left: PaneToLeft in Layout",
     "left: KeepComposing in Composer && composing > Input",
     "pagedown: PageDown",
     "pagedown: NoAction in Terminal",
@@ -128,6 +139,7 @@ const SHARED_KEYS: &[&str] = &[
     "pageup: NoAction in Terminal",
     "pageup: KeepComposing in Composer && composing > Input",
     "right: EnterFolder in Folders",
+    "right: PaneToRight in Layout",
     "right: KeepComposing in Composer && composing > Input",
     "shift-enter: KeepComposing in Composer && composing > Input",
     "shift-f10: NoAction in Terminal",
@@ -135,6 +147,7 @@ const SHARED_KEYS: &[&str] = &[
     "shift-tab: PreviousField in Composer > Input",
     "shift-tab: PreviousField in NewChat > Input",
     "shift-tab: KeepComposing in Composer && composing > Input",
+    "space: OpenPane in Layout",
     "tab: NoAction in Terminal",
     "tab: NextField in Composer > Input",
     "tab: NextField in NewChat > Input",
@@ -142,6 +155,8 @@ const SHARED_KEYS: &[&str] = &[
     "up: ChatUp in Chats",
     "up: ChatUp in Chats > Input",
     "up: FolderUp in Folders",
+    "up: SessionUp in Sessions",
+    "up: PaneAbove in Layout",
     "up: KeepComposing in Composer && composing > Input",
 ];
 
@@ -286,7 +301,12 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
             assert!(
                 matches!(
                     name,
-                    Text::Services | Text::ShowHost | Text::SortBy | Text::CannotChangeTabs
+                    Text::Services
+                        | Text::ShowHost
+                        | Text::SortBy
+                        | Text::CannotChangeTabs
+                        | Text::TerminalTabs
+                        | Text::NotInGit
                 ),
                 "{name:?}"
             );
@@ -329,10 +349,12 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
         "Previous Chat",
         "Next Chat That Needs You",
         "Show Terminal",
+        "Show Layout",
         "Pin Chat",
         "Mute Chat",
         "Mark as Unread",
         "Rename Tab…",
+        "New Worktree…",
         "Close Tab…",
     ];
     assert_eq!(
@@ -357,10 +379,12 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Previous Chat",
             "Next Chat That Needs You",
             "Show Conversation",
+            "Show Layout",
             "Unpin Chat",
             "Unmute Chat",
             "Mark as Unread",
             "Rename Tab…",
+            "New Worktree…",
             "Close Tab…",
             "Minimize",
             "Zoom",
@@ -378,10 +402,12 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Previous Chat",
             "Next Chat That Needs You",
             "Show Conversation",
+            "Show Layout",
             "Unpin Chat",
             "Unmute Chat",
             "Mark as Unread",
             "Rename Tab…",
+            "New Worktree…",
             "Close Tab…",
             "Minimize",
             "Zoom",
@@ -436,12 +462,14 @@ fn the_window_menu_knows_what_can_be_done() {
             "  Next Chat That Needs You = purrdr::NextNeedingYou off",
             "  -",
             "  Show Terminal = purrdr::ToggleTerminal off",
+            "  Show Layout = purrdr::ShowLayout off",
             "  -",
             "  Pin Chat = purrdr::TogglePin off",
             "  Mute Chat = purrdr::ToggleMute off",
             "  Mark as Unread = purrdr::MarkUnread off",
             "  -",
             "  Rename Tab… = purrdr::RenameTab off",
+            "  New Worktree… = purrdr::NewWorktree off",
             "  Close Tab… = purrdr::CloseTab off",
             "Sort By > off",
             "Show Host > off",
@@ -459,7 +487,7 @@ fn the_window_menu_knows_what_can_be_done() {
         ]
     );
     assert_eq!(
-        shown(PINNED_AND_MUTED_IN_TERMINAL)[4..19],
+        shown(PINNED_AND_MUTED_IN_TERMINAL)[4..21],
         [
             "Chat >",
             "  Search Chats = purrdr::SearchChats",
@@ -469,25 +497,29 @@ fn the_window_menu_knows_what_can_be_done() {
             "  Next Chat That Needs You = purrdr::NextNeedingYou",
             "  -",
             "  Show Conversation = purrdr::ToggleTerminal",
+            "  Show Layout = purrdr::ShowLayout",
             "  -",
             "  Unpin Chat = purrdr::TogglePin",
             "  Unmute Chat = purrdr::ToggleMute",
             "  Mark as Unread = purrdr::MarkUnread",
             "  -",
             "  Rename Tab… = purrdr::RenameTab",
+            "  New Worktree… = purrdr::NewWorktree",
             "  Close Tab… = purrdr::CloseTab",
         ]
     );
     let only_watching = Chats {
         tabs_blocked: Some(Blocked::ReadOnly),
+        can_branch: false,
         ..PINNED_AND_MUTED_IN_TERMINAL
     };
     assert_eq!(
-        shown(only_watching)[16..20],
+        shown(only_watching)[17..22],
         [
             "  -",
             "  This Computer Can Only Watch off",
             "  Rename Tab… = purrdr::RenameTab off",
+            "  New Worktree… = purrdr::NewWorktree off",
             "  Close Tab… = purrdr::CloseTab off",
         ]
     );
@@ -629,12 +661,14 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "Next Chat That Needs You = purrdr::NextNeedingYou off",
             "-",
             "Show Terminal = purrdr::ToggleTerminal",
+            "Show Layout = purrdr::ShowLayout",
             "-",
             "Pin Chat = purrdr::TogglePin",
             "Mute Chat = purrdr::ToggleMute",
             "Mark as Unread = purrdr::MarkUnread",
             "-",
             "Rename Tab… = purrdr::RenameTab",
+            "New Worktree… = purrdr::NewWorktree",
             "Close Tab… = purrdr::CloseTab",
             "# Window",
             "Minimize = purrdr::Minimize",
@@ -692,6 +726,8 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
                     || name.contains("Terminal")
                     || name.contains("Conversation")
                     || name.contains("Unread")
+                    || name.contains("Layout")
+                    || name.contains("Worktree")
             })
             .collect::<HashSet<_>>()
     };
@@ -710,16 +746,18 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     screen.click_label(main, CHAT);
     let with_a_chat = [
         "Show Terminal",
+        "Show Layout",
         "Pin Chat",
         "Mute Chat",
         "Mark as Unread",
         "Rename Tab…",
+        "New Worktree…",
         "Close Tab…",
     ];
     assert_eq!(works(&mut screen), names(&[&always, &with_a_chat]));
     let (pin, mute) = (
-        "down down down down enter",
         "down down down down down enter",
+        "down down down down down down enter",
     );
     for keys in [pin, mute] {
         screen.click(main, "menu");
@@ -729,10 +767,12 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     screen.click(main, "show-terminal");
     let in_the_terminal = [
         "Show Conversation",
+        "Show Layout",
         "Unpin Chat",
         "Unmute Chat",
         "Mark as Unread",
         "Rename Tab…",
+        "New Worktree…",
         "Close Tab…",
     ];
     assert_eq!(works(&mut screen), names(&[&always, &in_the_terminal]));
@@ -751,7 +791,7 @@ fn a_chat_can_be_muted_with_the_keyboard(cx: &mut TestAppContext) {
     }
     strike(&mut screen, "enter");
     screen.press("down down down down right");
-    screen.press("down down down down down enter");
+    screen.press("down down down down down down enter");
     assert!(screen.shows(main, "Refund retries, Idle, Muted, Studio Mac"));
 }
 

@@ -1,8 +1,8 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use serde_json::{Value, json};
 
-use crate::host::{FakeChat, FakeHost, Herdr, Records};
+use crate::host::{FakeChat, FakeHost, Herdr, Records, conversation};
 
 #[derive(Default)]
 pub(crate) struct Built {
@@ -24,6 +24,52 @@ pub(crate) struct Built {
     offers: HashMap<String, Value>,
     lacks: Vec<&'static str>,
     beside: Vec<Beside>,
+    arranged: HashMap<String, Vec<(String, [u32; 4])>>,
+    says_no_layouts: bool,
+    modes: VecDeque<Option<&'static str>>,
+    sessions: Vec<FakeSession>,
+    cannot_tell_what_runs: bool,
+    not_in_git: Vec<String>,
+}
+
+#[derive(Clone)]
+pub struct FakeSession {
+    id: String,
+    agent: &'static str,
+    said: Option<String>,
+    folder: String,
+    modified: String,
+}
+
+impl FakeSession {
+    pub fn new(id: &str, said: &str) -> Self {
+        Self {
+            id: id.into(),
+            agent: "claude",
+            said: (!said.is_empty()).then(|| said.into()),
+            folder: format!("{HOME}/payments"),
+            modified: "2026-12-20T08:00:00Z".into(),
+        }
+    }
+
+    pub fn of_the_agent_beside(place: usize, said: &str) -> Self {
+        Self::new(&conversation(&format!("beside-{place}")), said)
+    }
+
+    pub fn agent(mut self, agent: &'static str) -> Self {
+        self.agent = agent;
+        self
+    }
+
+    pub fn folder(mut self, folder: &str) -> Self {
+        self.folder = folder.into();
+        self
+    }
+
+    pub fn modified(mut self, at: &str) -> Self {
+        self.modified = at.into();
+        self
+    }
 }
 
 struct Beside {
@@ -31,7 +77,12 @@ struct Beside {
     agent: Option<(&'static str, &'static str)>,
 }
 
-const LAUNCH_FEATURES: [&str; 2] = ["agent_launch_options", "launch_permission_modes"];
+const FEATURES: [&str; 4] = [
+    "agent_controls",
+    "agent_launch_options",
+    "launch_permission_modes",
+    "sessions_list_all",
+];
 
 impl FakeHost {
     pub fn has_workspace(&self, name: &str, folder: &str) {
@@ -58,6 +109,18 @@ impl FakeHost {
         self.adds_beside(tab, Some((agent, status)));
     }
 
+    pub fn arranges(&self, tab: &str, panes: &[(&str, [u32; 4])]) {
+        let panes = panes.iter().map(|(pane, area)| ((*pane).to_owned(), *area));
+        let arranged = &mut self.records().built.arranged;
+        arranged.insert(tab.to_owned(), panes.collect());
+        self.tells_what_changed();
+    }
+
+    pub fn does_not_say_layouts(&self) {
+        self.records().built.says_no_layouts = true;
+        self.tells_what_changed();
+    }
+
     pub fn starts_working_beside(&self, tab: &str) {
         let mut records = self.records();
         let beside = records.built.beside.iter_mut();
@@ -67,6 +130,30 @@ impl FakeHost {
         {
             *status = "working";
         }
+        drop(records);
+        self.tells_what_changed();
+    }
+
+    pub fn leaves_only_the_agent_beside(&self, tab: &str, said: &str) {
+        let mut records = self.records();
+        let mut beside = records.built.beside.iter().enumerate();
+        let beside = beside.find_map(|(place, kept)| {
+            let (agent, _) = kept.agent.filter(|_| kept.tab == tab)?;
+            Some((place, agent))
+        });
+        if let Some((place, _)) = beside {
+            records.built.beside.truncate(place);
+        }
+        let mut chats = records.chats.iter_mut();
+        let chat = chats.find(|chat| chat.tab == tab).expect("聊天");
+        if let Some((place, agent)) = beside {
+            chat.pane = format!("beside-{place}");
+            chat.conversation = conversation(&chat.pane);
+            chat.agent = agent.into();
+        }
+        let year = if beside.is_some() { 2098 } else { 2099 };
+        chat.last = Some((said.into(), format!("{year}-01-01T01:00:00.000Z")));
+        chat.status = "done";
         drop(records);
         self.tells_what_changed();
     }
@@ -86,12 +173,28 @@ impl FakeHost {
     }
 
     pub fn lacks(&self, feature: &'static str) {
-        assert!(LAUNCH_FEATURES.contains(&feature), "不認得的功能");
+        assert!(FEATURES.contains(&feature), "不認得的功能");
         self.records().built.lacks.push(feature);
+    }
+
+    pub fn reads_modes(&self, modes: impl IntoIterator<Item = Option<&'static str>>) {
+        self.records().built.modes = modes.into_iter().collect();
     }
 
     pub fn has_agents(&self, agents: impl IntoIterator<Item = &'static str>) {
         self.records().built.installed = Some(agents.into_iter().collect());
+    }
+
+    pub fn has_sessions(&self, sessions: impl IntoIterator<Item = FakeSession>) {
+        self.records().built.sessions = sessions.into_iter().collect();
+    }
+
+    pub fn cannot_tell_what_runs(&self, it_cannot: bool) {
+        self.records().built.cannot_tell_what_runs = it_cannot;
+    }
+
+    pub fn is_not_in_git(&self, workspace: &str) {
+        self.records().built.not_in_git.push(workspace.into());
     }
 
     pub fn refuses_to(&self, asked: &'static str, refusal: Option<Value>) {
@@ -157,6 +260,7 @@ impl FakeHost {
             kind,
             "tab.create"
                 | "workspace.create"
+                | "worktree.create"
                 | "agent.start"
                 | "tab.rename"
                 | "tab.close"
@@ -192,18 +296,49 @@ impl Records {
                 })
             }
             "agent.launch_options" => self.built.offered(asked["kind"].as_str()?),
-            "workspace.create" => {
+            "sessions.list" => {
+                let sessions = self.built.sessions.iter().map(|session| {
+                    let mut listed = json!({
+                        "id": session.id, "modified": session.modified,
+                        "agent_kind": session.agent, "cwd": session.folder,
+                    });
+                    if let Some(said) = &session.said {
+                        listed["summary"] = said.as_str().into();
+                    }
+                    listed
+                });
+                let mut listed = json!({
+                    "type": "sessions.list.result", "sessions": sessions.collect::<Vec<_>>(),
+                });
+                if self.built.cannot_tell_what_runs {
+                    listed["running_unknown"] = true.into();
+                }
+                listed
+            }
+            "workspace.create" => self.opens_workspace(kind, asked["cwd"].as_str()?),
+            "worktree.create" => {
+                let from = asked["workspace_id"].as_str()?;
+                if self.built.not_in_git.iter().any(|kept| kept == from) {
+                    return Some(herdr_error("not_git_worktree"));
+                }
+                let places = self.workspaces();
+                let Some((_, folder)) = places.iter().find(|(name, _)| name == from) else {
+                    return Some(herdr_error("workspace_not_found"));
+                };
+                let branch = asked["branch"].as_str()?.replace('/', "-");
+                self.opens_workspace(kind, &format!("{folder}-{branch}"))
+            }
+            "git.status" => {
                 let folder = asked["cwd"].as_str()?;
-                let name = folder.rsplit('/').next()?.to_owned();
-                self.built.count += 1;
-                let tab = format!("made-{}", self.built.count);
-                let pane = pane_of(&tab);
-                self.built.workspaces.push((name.clone(), folder.into()));
-                self.built.alone.push(name.clone());
-                self.built.tabs.push((tab, name.clone()));
-                json!({
-                    "type": "workspace.create.result", "workspace_id": name, "root_pane_id": pane,
-                })
+                let mut places = self.workspaces().into_iter();
+                let place = places.find(|(_, kept)| kept == folder);
+                let not_in_git = &self.built.not_in_git;
+                if place.is_some_and(|(name, _)| not_in_git.contains(&name)) {
+                    return Some(json!({
+                        "type": "error", "code": "not_git_repository", "message": "?",
+                    }));
+                }
+                json!({"type": "git.status.result", "branch": "main", "files": []})
             }
             "workspace.close" => {
                 let workspace = asked["workspace_id"].as_str()?;
@@ -248,6 +383,23 @@ impl Records {
                 self.built.starts.insert(key, answer.clone());
                 answer
             }
+            "agent.controls" => {
+                let modes = &mut self.built.modes;
+                let mode = if modes.len() > 1 {
+                    modes.pop_front()
+                } else {
+                    modes.front().copied()
+                };
+                let mode = match mode.flatten() {
+                    Some(mode) => json!({"state": "known", "value": mode}),
+                    None => json!({"state": "unknown"}),
+                };
+                json!({
+                    "type": "agent.controls.result", "agent": "claude",
+                    "model": {"state": "unknown"}, "effort": {"state": "unknown"},
+                    "permission_mode": mode, "permission_mode_options": [], "effort_options": [],
+                })
+            }
             "tab.rename" => {
                 let mut chats = self.chats.iter_mut();
                 let Some(chat) = chats.find(|chat| asked["tab_id"] == *chat.tab) else {
@@ -272,6 +424,17 @@ impl Records {
         })
     }
 
+    fn opens_workspace(&mut self, asked: &str, folder: &str) -> Value {
+        let name = folder.rsplit('/').next().unwrap_or(folder).to_owned();
+        self.built.count += 1;
+        let tab = format!("made-{}", self.built.count);
+        let pane = pane_of(&tab);
+        self.built.workspaces.push((name.clone(), folder.into()));
+        self.built.alone.push(name.clone());
+        self.built.tabs.push((tab, name.clone()));
+        json!({"type": format!("{asked}.result"), "workspace_id": name, "root_pane_id": pane})
+    }
+
     fn workspaces(&self) -> Vec<(String, String)> {
         let mut workspaces = self.built.workspaces.clone();
         for chat in &self.chats {
@@ -286,7 +449,7 @@ impl Records {
 
 impl Built {
     pub(crate) fn features(&self) -> impl Iterator<Item = &'static str> {
-        let features = LAUNCH_FEATURES.into_iter();
+        let features = FEATURES.into_iter();
         features.filter(|feature| !self.lacks.contains(feature))
     }
 
@@ -311,7 +474,9 @@ impl Built {
         if !models {
             offered["models"] = json!([]);
         }
-        offered["resume"] = json!({"model": true, "effort": true});
+        if offered["resume"].is_null() {
+            offered["resume"] = json!({"model": true, "effort": true});
+        }
         if offered["effort_may_be_ignored"].is_null() {
             offered["effort_may_be_ignored"] = false.into();
         }
@@ -329,10 +494,43 @@ pub fn herdr_error(code: &str) -> Value {
     json!({"type": "error", "code": "herdr_error", "herdr_code": code, "message": "?"})
 }
 
+pub fn git_refused(why: &str) -> Value {
+    json!({
+        "type": "error", "code": "herdr_error", "herdr_code": "worktree_create_failed",
+        "message": why,
+    })
+}
+
 pub fn may_have_reached_herdr() -> Value {
     json!({
         "type": "error", "code": "herdr_error", "herdr_code": "timeout", "message": "?",
         "may_have_reached_herdr": true,
+    })
+}
+
+fn layout(records: &Records, tab: &Value, panes: &[Value]) -> Value {
+    let arranged = tab["tab_id"].as_str();
+    let arranged = arranged.and_then(|tab| records.built.arranged.get(tab));
+    let arranged = arranged.cloned().unwrap_or_else(|| {
+        let panes = panes.iter().filter(|pane| pane["tab_id"] == tab["tab_id"]);
+        let panes = panes.filter_map(|pane| pane["pane_id"].as_str());
+        let places = (0..).step_by(40);
+        let panes = panes.zip(places);
+        panes
+            .map(|(pane, left)| (pane.to_owned(), [left, 0, 40, 40]))
+            .collect()
+    });
+    let width = arranged.iter().map(|(_, area)| area[0] + area[2]).max();
+    let height = arranged.iter().map(|(_, area)| area[1] + area[3]).max();
+    let rect =
+        |[x, y, width, height]: [u32; 4]| json!({"x": x, "y": y, "width": width, "height": height});
+    let placed = arranged
+        .iter()
+        .map(|(pane, area)| json!({"pane_id": pane, "focused": false, "rect": rect(*area)}));
+    json!({
+        "workspace_id": tab["workspace_id"], "tab_id": tab["tab_id"], "zoomed": false,
+        "area": rect([0, 0, width.unwrap_or(1), height.unwrap_or(1)]),
+        "panes": placed.collect::<Vec<_>>(), "splits": [],
     })
 }
 
@@ -397,10 +595,18 @@ pub(crate) fn agents(records: &Records) -> Value {
         if let Some((agent, status)) = beside.agent {
             pane["agent"] = agent.into();
             pane["agent_status"] = status.into();
+            pane["agent_session"] = json!({
+                "source": format!("herdr:{agent}"), "agent": agent, "kind": "id",
+                "value": conversation(&format!("beside-{place}")),
+            });
         }
         Some(pane)
     });
     let panes: Vec<Value> = panes.chain(shells).chain(beside).collect();
+    let layouts: Vec<Value> = tabs
+        .iter()
+        .map(|tab| layout(records, tab, &panes))
+        .collect();
     let agents: Vec<Value> = chats
         .iter()
         .map(|chat| {
@@ -414,10 +620,14 @@ pub(crate) fn agents(records: &Records) -> Value {
             })
         })
         .collect();
-    json!({
+    let mut listed = json!({
         "type": "agents.list.result", "workspaces": workspaces, "tabs": tabs, "agents": agents,
         "panes": panes,
-    })
+    });
+    if !records.built.says_no_layouts {
+        listed["layouts"] = layouts.into();
+    }
+    listed
 }
 
 pub fn claude_offers() -> Value {
