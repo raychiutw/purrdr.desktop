@@ -7,7 +7,7 @@ use gpui_kit::{AnyWindowHandle, TestAppContext, px};
 use purrdr_desktop::System;
 use purrdr_desktop_core::Connections;
 use purrdr_desktop_testing::{Certificate, Computer};
-use support::{Notices, Screen, add_host, open_hosts_page};
+use support::{Notices, Screen, add_host, open_host_page};
 
 const HOME: &str = "HTTPS · 192.0.2.20:47821";
 const AWAY: &str = "HTTPS · studio.example";
@@ -40,10 +40,7 @@ fn in_use(screen: &Screen) -> Option<String> {
 }
 
 fn open_connections(screen: &mut Screen) -> AnyWindowHandle {
-    screen.resize(1080.);
-    let settings = open_hosts_page(screen);
-    screen.click(settings, ("show-connections", 0_usize));
-    settings
+    open_host_page(screen)
 }
 
 fn add_over_https(screen: &mut Screen, address: &str) {
@@ -130,8 +127,8 @@ fn every_method_is_listed_and_another_one_can_be_used(cx: &mut TestAppContext) {
     assert!(screen.shows(settings, "Try Studio Mac again"));
     assert!(!screen.shows(settings, "Connected · Over SSH"));
 
-    screen.click(settings, "leave-connections");
-    assert!(screen.shows(settings, "Connections for Studio Mac: HTTPS, 4 in total"));
+    screen.click(settings, "leave-host");
+    assert!(screen.shows(settings, "Studio Mac, Can't connect, HTTPS"));
 }
 
 #[gpui_kit::test]
@@ -151,7 +148,7 @@ fn goes_back_from_the_title_bar(system: System, cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(system, cx);
     add_host(&mut screen, "Studio Mac");
     let settings = open_connections(&mut screen);
-    let back = screen.find(settings, "leave-connections");
+    let back = screen.find(settings, "leave-host");
     assert_eq!(back.label(), Some("Back to Hosts"));
     let name = screen.find(settings, "host-name").bounds();
     assert!(back.bounds().bottom() <= px(50.), "{:?}", back.bounds());
@@ -165,12 +162,15 @@ fn goes_back_from_the_title_bar(system: System, cx: &mut TestAppContext) {
         })
     };
     assert!(reached(&mut screen, "category-about").is_some());
-    let back = reached(&mut screen, "leave-connections");
+    let back = reached(&mut screen, "leave-host");
     let rest = reached(&mut screen, "add-connection");
     assert!(back.is_some() && back < Some(3), "{back:?}");
     assert!(rest < Some(3), "{rest:?}");
-    screen.click(settings, "leave-connections");
-    assert!(screen.shows(settings, "Connections for Studio Mac: Relay Service"));
+    screen.click(settings, "leave-host");
+    assert!(screen.shows(
+        settings,
+        "Studio Mac, Connected · Through a relay service, Relay Service"
+    ));
 }
 
 #[gpui_kit::test]

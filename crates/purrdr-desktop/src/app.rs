@@ -440,6 +440,10 @@ pub fn open_notification_settings(cx: &App) {
     cx.global::<Shell>().notifier.open_settings();
 }
 
+pub fn desktop(cx: &App) -> Entity<Desktop> {
+    cx.global::<Shell>().desktop.clone()
+}
+
 pub fn apply(action: Action, cx: &mut App) {
     let desktop = cx.global::<Shell>().desktop.clone();
     desktop.update(cx, |desktop, cx| {
@@ -833,6 +837,13 @@ pub fn add_connection(host: HostId, cx: &mut App) {
     });
 }
 
+pub fn reload_shown_host(cx: &mut App) {
+    let state = cx.global::<Shell>().desktop.read(cx).state();
+    if let Some(host) = state.host_page.clone() {
+        apply_later(Action::ReloadHost(host), cx);
+    }
+}
+
 pub fn leave_guide(action: Action, cx: &mut App) {
     cx.defer(|cx| {
         let desktop = cx.global::<Shell>().desktop.clone();
@@ -846,7 +857,7 @@ pub fn leave_guide(action: Action, cx: &mut App) {
         };
         apply(action, cx);
         if let Some(host) = host {
-            apply(Action::ShowConnections(host), cx);
+            apply(Action::ShowHostPage(host), cx);
             open_settings(cx);
         }
     });

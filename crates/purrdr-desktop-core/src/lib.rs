@@ -6,13 +6,17 @@ mod backup;
 mod cause;
 mod chats;
 mod clean;
+mod connection_reach;
+mod connection_test;
 mod connections;
 mod conversation;
 mod desktop;
+mod editing;
 mod folder_picker;
 mod github;
 mod highlight;
 mod host_book;
+mod host_icon;
 mod hosts;
 mod language;
 mod launch_choices;
@@ -62,14 +66,19 @@ pub use away::Away;
 pub use backup::{MethodTrouble, Pause};
 pub use chats::{Chat, ChatKey, ChatSort, ChatStatus, Step, told_moment, told_time};
 pub use clean::{cut_to, one_line, opens_outside};
+pub use connection_test::{ConnectionTest, Finding, LinkPart, NextStep, PartStatus};
 pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, Removal};
 pub use conversation::{Conversation, ConversationPhase, Place};
 pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State, TabTerminal};
+pub use editing::{
+    ConnectionDraft, ConnectionFields, EditingConnection, EditingStep, WhyNotChanged,
+};
 pub use folder_picker::{FolderChoice, FolderName, FolderPicker, FolderTrouble};
 pub use github::{GitHub, GitHubAnswer, GitHubUnreachable};
+pub use host_icon::HostIcon;
 pub use hosts::{
     AddingHost, AddingWay, Host, HostId, HostServiceId, HostStatus, HostTrouble, LeftOnHost,
-    PairingFailure, VerificationCode,
+    PairingFailure, Reloading, VerificationCode, is_host_name,
 };
 pub use language::{Language, LanguageChoice};
 pub use launch_choices::{LaunchChoices, Setting};
@@ -113,7 +122,7 @@ pub use terminal_preedit::{Preedit, PreeditCell, PreeditLayout};
 pub use terminal_screen::{
     Cursor, CursorShape, ScreenPoint, ScreenRun, SelectionUnit, TerminalScreen,
 };
-pub use text::Text;
+pub use text::{Text, what_works_without_the_host};
 pub use this_computer::ThisComputer;
 pub use typed::Typed;
 pub use window::{Area, Columns, Display, Panes, WindowPlacement};

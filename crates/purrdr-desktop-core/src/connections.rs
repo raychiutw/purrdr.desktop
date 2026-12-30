@@ -2,7 +2,7 @@ use purrdr_relay_client as relay;
 use purrdr_relay_wire::https_pairing::canonical_address;
 use serde::{Deserialize, Serialize};
 
-use crate::HostId;
+use crate::{HostId, Language, Text};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -29,6 +29,17 @@ pub enum ConnectionKind {
     Https,
     Ssh,
     Relay,
+}
+
+impl ConnectionKind {
+    pub fn name(self, language: Language) -> &'static str {
+        match self {
+            Self::ThisComputer => Text::ThisComputer.in_language(language),
+            Self::Https => "HTTPS",
+            Self::Ssh => "SSH",
+            Self::Relay => Text::RelayMethod.in_language(language),
+        }
+    }
 }
 
 impl From<relay::ConnectionMethod> for ConnectionKind {
@@ -103,6 +114,10 @@ impl ConnectionMethod {
             address,
             removal: None,
         }
+    }
+
+    pub fn may_be_edited(&self) -> bool {
+        matches!(self.kind, ConnectionKind::Https | ConnectionKind::Ssh)
     }
 
     pub(crate) fn leads_to(&self, kind: ConnectionKind, address: Option<&str>) -> bool {
@@ -246,6 +261,12 @@ impl Connections {
     pub(crate) fn keep(&mut self, id: &ConnectionId) -> bool {
         let method = self.staying(id);
         method.map(|method| method.removal = None).is_some()
+    }
+
+    pub(crate) fn change_address(&mut self, id: &ConnectionId, address: String) -> bool {
+        let method = self.staying(id);
+        let method = method.map(|method| method.address = Some(address));
+        method.is_some()
     }
 
     pub(crate) fn choose(&mut self, id: &ConnectionId) -> bool {

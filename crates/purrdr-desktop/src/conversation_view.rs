@@ -474,7 +474,7 @@ fn mode_not_applied(state: &State, words: &Words, cx: &App) -> Option<Div> {
     let (name, _) = mode_told(state.mode_not_applied()?)?;
     let title = words.about(Text::ModeNotApplied, words.get(name));
     let color = theme::color(Token::StatusNeedsYou, cx);
-    let (icon, told) = (IconName::TriangleAlert, Text::ModeNotAppliedTold);
+    let (icon, told) = (IconName::TriangleAlert, words.get(Text::ModeNotAppliedTold));
     Some(explained(icon, color, &title, told, None, words, cx))
 }
 

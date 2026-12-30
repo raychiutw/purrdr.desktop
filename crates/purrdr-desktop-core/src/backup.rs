@@ -22,6 +22,7 @@ pub struct MethodTrouble {
     pub method: ConnectionId,
     pub why: HostStatus,
     pub pause: Option<Pause>,
+    pub is_old: bool,
 }
 
 #[derive(Default)]
@@ -38,6 +39,7 @@ struct Known {
     method: ConnectionId,
     why: HostStatus,
     rests: Rests,
+    is_old: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -139,6 +141,7 @@ impl Backup {
                     Rests::Until(_) => Some(Pause::ForNow),
                     Rests::UntilFixed => Some(Pause::UntilFixed),
                 },
+                is_old: known.is_old,
             })
             .collect()
     }
@@ -152,6 +155,7 @@ impl Backup {
             Happened::Connected => {
                 let in_use = self.in_use(connections).clone();
                 self.forget_trouble(&in_use);
+                self.troubles.retain(|known| !known.is_old);
                 self.count_again();
                 Next::Stay
             }
@@ -249,12 +253,21 @@ impl Backup {
     fn note(&mut self, why: HostStatus, rests: Rests, connections: &Connections) {
         let method = self.in_use(connections).clone();
         self.forget_trouble(&method);
-        self.troubles.push(Known { method, why, rests });
+        self.troubles.push(Known {
+            method,
+            why,
+            rests,
+            is_old: false,
+        });
+    }
+
+    pub fn has_failed(&self, id: &ConnectionId) -> bool {
+        self.known(id).is_some()
     }
 
     fn known(&self, id: &ConnectionId) -> Option<&Known> {
         let mut known = self.troubles.iter();
-        known.find(|known| known.method == *id)
+        known.find(|known| known.method == *id && !known.is_old)
     }
 
     fn rests(&self, id: &ConnectionId) -> Rests {
@@ -270,12 +283,15 @@ impl Backup {
     }
 
     pub fn fit(&mut self, was: &Connections, connections: &Connections) {
-        if !connections.tries_others() {
-            return self.start_over();
-        }
         let methods = connections.all();
         self.troubles
             .retain(|known| methods.iter().any(|method| method.id == known.method));
+        if !connections.tries_others() {
+            if was.current().id != connections.current().id {
+                self.forget_trouble(&connections.current().id);
+            }
+            return self.try_all_again();
+        }
         if was.current().id != connections.current().id {
             return self.go_back(connections);
         }
@@ -309,6 +325,33 @@ impl Backup {
 
     pub fn start_over(&mut self) {
         *self = Self::default();
+    }
+
+    pub fn try_all_again(&mut self) {
+        let mut troubles = std::mem::take(&mut self.troubles);
+        for known in &mut troubles {
+            known.rests = Rests::No;
+            known.is_old = true;
+        }
+        *self = Self {
+            troubles,
+            ..Self::default()
+        };
+    }
+
+    pub fn note_status(&mut self, status: HostStatus, is_reached: bool, connections: &Connections) {
+        if connections.tries_others() {
+            return;
+        }
+        if is_reached {
+            let in_use = self.in_use(connections).clone();
+            self.forget_trouble(&in_use);
+            for known in &mut self.troubles {
+                known.is_old = true;
+            }
+        } else if status.is_trouble() {
+            self.note(status, Rests::No, connections);
+        }
     }
 
     pub fn forget_trouble(&mut self, method: &ConnectionId) {

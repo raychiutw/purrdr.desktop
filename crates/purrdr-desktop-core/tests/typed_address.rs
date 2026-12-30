@@ -143,7 +143,11 @@ fn what_went_wrong_is_told_and_the_address_can_be_entered_again() {
         let mut running = reachable();
         pair_at(&mut running, typed, code);
         let way = AddingWay::Address;
-        let failed = AddingHost::Failed { way, failure };
+        let failed = AddingHost::Failed {
+            way,
+            failure,
+            left_on_host: false,
+        };
         assert_eq!(running.adding(), Some(&failed));
         running.apply(Action::EnterAddress);
         let not_an_address = false;

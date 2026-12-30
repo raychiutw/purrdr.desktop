@@ -5,7 +5,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::prelude::*;
 use gpui_kit::{Anchor, AnyWindowHandle, App, Context, Global, TestAppContext, Window, div, px};
 use purrdr_desktop::{Choice, Menu, MenuLine, Question, System, opens_menu};
-use support::{Screen, add_host, open_hosts_page};
+use support::{Screen, add_host, open_host_page};
 
 #[derive(Default)]
 struct Chosen(Vec<&'static str>);
@@ -125,10 +125,9 @@ fn a_mac_pop_up_button_opens_over_itself(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_mac_asks_with_the_system_alert(cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(System::Mac, cx);
-    screen.resize(1080.);
     add_host(&mut screen, "Studio Mac");
-    let settings = open_hosts_page(&mut screen);
-    screen.click(settings, ("remove-host", 0_usize));
+    let settings = open_host_page(&mut screen);
+    screen.click(settings, "remove-host");
     let told = "This computer will no longer be able to connect to it. If the host is offline, it may still list this computer.";
     assert_eq!(
         screen.panels.question(),
@@ -142,7 +141,7 @@ fn a_mac_asks_with_the_system_alert(cx: &mut TestAppContext) {
     );
     screen.answer(settings, false);
     assert!(screen.shows(settings, "Studio Mac"));
-    screen.click(settings, ("remove-host", 0_usize));
+    screen.click(settings, "remove-host");
     screen.answer(settings, true);
     assert!(screen.shows(settings, "No hosts yet."));
 }
@@ -150,10 +149,9 @@ fn a_mac_asks_with_the_system_alert(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn other_systems_ask_in_the_window(cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(System::Linux, cx);
-    screen.resize(1080.);
     add_host(&mut screen, "Studio Mac");
-    let settings = open_hosts_page(&mut screen);
-    screen.click(settings, ("remove-host", 0_usize));
+    let settings = open_host_page(&mut screen);
+    screen.click(settings, "remove-host");
     assert_eq!(screen.panels.question(), None);
     assert!(screen.shows(settings, "Remove Studio Mac?"));
     screen.answer(settings, true);

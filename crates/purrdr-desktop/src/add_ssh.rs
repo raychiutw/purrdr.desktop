@@ -10,7 +10,7 @@ use purrdr_desktop_core::{
 
 use crate::add_host::{failure_page, page};
 use crate::controls::ButtonLook as _;
-use crate::fingerprint::Comparison;
+use crate::fingerprint::{Answers, Comparison};
 use crate::parts::{
     Command, START, UPDATE, Words, continue_button, heading, note, paragraph, warning,
 };
@@ -168,7 +168,7 @@ impl KeyKind {
     }
 }
 
-pub fn confirm(key: &PresentedHostKey, words: &Words, cx: &App) -> Div {
+pub fn confirm(key: &PresentedHostKey, answers: Answers, words: &Words, cx: &App) -> Div {
     let kind = KeyKind::of(&key.algorithm);
     let name = kind
         .as_ref()
@@ -194,12 +194,12 @@ pub fn confirm(key: &PresentedHostKey, words: &Words, cx: &App) -> Div {
         label: words.about(Text::SshFingerprint, name),
         fingerprint: &key.fingerprint,
         if_it_differs: Text::IfHostKeyDiffers,
-        confirm: Action::ConfirmHostKey,
+        answers,
     }
     .page(words, cx)
 }
 
-pub fn failed(failure: PairingFailure, words: &Words, cx: &App) -> Div {
+pub fn failed(failure: PairingFailure, left_on_host: bool, words: &Words, cx: &App) -> Div {
     use PairingFailure::*;
     let (told, command) = match failure {
         Ssh(trouble) => (explain(trouble), None),
@@ -214,10 +214,10 @@ pub fn failed(failure: PairingFailure, words: &Words, cx: &App) -> Div {
     let again = Button::new("try-ssh-again")
         .label(words.get(Text::EnterAgain))
         .on_click(|_, _, cx| app::apply_later(Action::EnterSshDestination, cx));
-    failure_page(failure, told, command, again, words, cx)
+    failure_page(failure, left_on_host, told, command, again, words, cx)
 }
 
-fn explain(trouble: SshTrouble) -> (Text, Text) {
+pub fn explain(trouble: SshTrouble) -> (Text, Text) {
     use SshTrouble::*;
     match trouble {
         NotInstalled => (Text::NoSsh, Text::NoSshNext),

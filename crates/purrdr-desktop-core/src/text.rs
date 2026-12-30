@@ -1463,10 +1463,6 @@ texts! {
         en: "Connections for {name}",
         zh_hant: "「{name}」的連線方式",
     }
-    OneOfConnections {
-        en: "{name}, {count} in total",
-        zh_hant: "{name}，共 {count} 種",
-    }
     BackToHosts {
         en: "Back to Hosts",
         zh_hant: "回到主機",
@@ -1643,6 +1639,138 @@ texts! {
         en: "Connected · On this computer",
         zh_hant: "已連線 · 在這台電腦上",
     }
+    HostIsOffline {
+        en: "Offline",
+        zh_hant: "離線",
+    }
+    HostNotSignedIn {
+        en: "Can't sign in",
+        zh_hant: "無法登入",
+    }
+    HostNeedsUpdate {
+        en: "Needs an update",
+        zh_hant: "需要更新",
+    }
+    AnotherHostAnswered {
+        en: "A different host answered",
+        zh_hant: "回應的是另一台主機",
+    }
+    NoHerdr {
+        en: "herdr isn't installed",
+        zh_hant: "沒有安裝 herdr",
+    }
+    HerdrNotRunning {
+        en: "herdr isn't running",
+        zh_hant: "herdr 沒有執行",
+    }
+    HerdrNotResponding {
+        en: "herdr isn't responding",
+        zh_hant: "herdr 沒有回應",
+    }
+    LastConnected {
+        en: "{status} · Last connected {time}",
+        zh_hant: "{status} · 最後連線：{time}",
+    }
+    ConnectedReadOnly {
+        en: "Connected · Read-Only",
+        zh_hant: "已連線 · 唯讀",
+    }
+    ReadOnly {
+        en: "Read-Only",
+        zh_hant: "唯讀",
+    }
+    ReadOnlyDevice {
+        en: "Read-Only Device",
+        zh_hant: "唯讀裝置",
+    }
+    WhyReadOnly {
+        en: "This computer is paired read-only. It can look at this host but can't change it. To make changes, create a new pairing code on the host without choosing read-only, then pair again.",
+        zh_hant: "這台電腦以唯讀方式配對，只能查看，不能改變這台主機。要改，請在主機上產生新的配對碼，不要選唯讀，再重新配對。",
+    }
+    HostIsUnreachable {
+        en: "Can't connect",
+        zh_hant: "無法連線",
+    }
+    CannotConnectToHost {
+        en: "Can't Connect to This Host",
+        zh_hant: "連不上這台主機",
+    }
+    NeedsTheHost {
+        en: "Connect to the host to see or change {names}.",
+        zh_hant: "連上主機後才能查看與更改{names}。",
+    }
+    WorksWithoutTheHost {
+        en: "You can change connections, notifications, the name, and the icon now.",
+        zh_hant: "連線方式、通知、名稱與圖示現在就能改。",
+    }
+    Reloading {
+        en: "Reloading",
+        zh_hant: "正在重新載入",
+    }
+    NotificationsFromHost {
+        en: "Notifications from this host",
+        zh_hant: "這台主機的通知",
+    }
+    NotificationsAreOff {
+        en: "Notifications are off on this computer. Turn them on in Notifications first.",
+        zh_hant: "這台電腦的通知已關閉。請先到「通知」打開。",
+    }
+    HostIcon {
+        en: "Icon",
+        zh_hant: "圖示",
+    }
+    HostIconIs {
+        en: "Icon: {name}",
+        zh_hant: "圖示：{name}",
+    }
+    NameRules {
+        en: "Names can be up to 60 characters. With None, the chat list shows only the host name.",
+        zh_hant: "名稱最多 60 個字。選「無」時，聊天列表只顯示主機名稱。",
+    }
+    RemoveThisHost {
+        en: "Remove Host…",
+        zh_hant: "移除主機…",
+    }
+    IconDesktop {
+        en: "Desktop",
+        zh_hant: "桌機",
+    }
+    IconLaptop {
+        en: "Laptop",
+        zh_hant: "筆電",
+    }
+    IconRack {
+        en: "Rack",
+        zh_hant: "機架",
+    }
+    IconDisplay {
+        en: "Display",
+        zh_hant: "螢幕",
+    }
+    IconBoard {
+        en: "Dev Board",
+        zh_hant: "開發板",
+    }
+    IconConsole {
+        en: "Game Console",
+        zh_hant: "遊戲機",
+    }
+    IconHome {
+        en: "Home",
+        zh_hant: "家",
+    }
+    IconCloud {
+        en: "Cloud",
+        zh_hant: "雲",
+    }
+    IconTerminal {
+        en: "Terminal",
+        zh_hant: "終端機",
+    }
+    IconNone {
+        en: "None",
+        zh_hant: "無",
+    }
     Reconnecting {
         en: "Reconnecting…",
         zh_hant: "正在重新連線…",
@@ -1802,6 +1930,370 @@ texts! {
     Save {
         en: "Save",
         zh_hant: "儲存",
+    }
+    EditEllipsis {
+        en: "Edit…",
+        zh_hant: "編輯…",
+    }
+    EditHttps {
+        en: "Edit HTTPS Connection",
+        zh_hant: "編輯 HTTPS 連線",
+    }
+    EditSsh {
+        en: "Edit SSH Connection",
+        zh_hant: "編輯 SSH 連線",
+    }
+    Port {
+        en: "Port",
+        zh_hant: "連接埠",
+    }
+    UserName {
+        en: "User Name",
+        zh_hant: "使用者名稱",
+    }
+    SignInWith {
+        en: "Sign In With",
+        zh_hant: "登入方式",
+    }
+    SshKey {
+        en: "SSH Key",
+        zh_hant: "SSH 金鑰",
+    }
+    WhenCodeIsNeeded {
+        en: "You need a pairing code only for a new address or when the sign-in stopped working. Run {command} on the host to get one.",
+        zh_hant: "只有換了位址或登入失效時才要填配對碼。在主機上執行 {command} 就能取得。",
+    }
+    SaveTestsFirst {
+        en: "Save tests the connection first and only changes it if it works.",
+        zh_hant: "按「儲存」會先測試，連得上才會更改。",
+    }
+    TestingNewAddress {
+        en: "Testing the new address…",
+        zh_hant: "正在測試新的位址…",
+    }
+    SaveAnyway {
+        en: "Save Anyway",
+        zh_hant: "仍然儲存",
+    }
+    SavedAnywaySsh {
+        en: "If you save it anyway, Purrdr signs in there once it can be reached.",
+        zh_hant: "仍然儲存的話，連得上之後 Purrdr 會自動登入。",
+    }
+    SavedAnywayHttps {
+        en: "If you save it anyway, this connection stops working until you edit it again with a new pairing code.",
+        zh_hant: "仍然儲存的話，要再編輯一次並填新的配對碼，才能用這種連線方式。",
+    }
+    NothingChanged {
+        en: "Nothing was changed. {next}",
+        zh_hant: "沒有更改。{next}",
+    }
+    CannotReachAddress {
+        en: "Can't Reach This Address",
+        zh_hant: "連不上這個位址",
+    }
+    CheckAddress {
+        en: "Check the address, then try again.",
+        zh_hant: "請檢查位址，再試一次。",
+    }
+    GetNewCode {
+        en: "Run {command} on the host to get a new pairing code, then try again.",
+        zh_hant: "請在主機執行 {command}，取得新的配對碼，再試一次。",
+    }
+    CheckNetwork {
+        en: "Another computer may be answering at that address, or this network asks you to sign in. Check both, then try again.",
+        zh_hant: "在那個位址回應的可能是別台電腦，也可能是這個網路需要先登入。請檢查之後再試一次。",
+    }
+    RunThenTryAgain {
+        en: "Run {command} on the host, then try again.",
+        zh_hant: "請在主機執行 {command}，再試一次。",
+    }
+    MethodNotChanged {
+        en: "The Connection Wasn't Changed",
+        zh_hant: "連線方式沒有更改",
+    }
+    TryOnceMore {
+        en: "The reason isn't known. Try again.",
+        zh_hant: "原因不明，請再試一次。",
+    }
+    AnotherHostNext {
+        en: "To use a different host, add it as a new host.",
+        zh_hant: "要用別台主機，請另外加入主機。",
+    }
+    CannotTellSameHost {
+        en: "Can't Confirm It's the Same Host",
+        zh_hant: "沒辦法確認是同一台主機",
+    }
+    CannotTellSameHostNext {
+        en: "Update Purrdr on the host, then try again. You can also remove this connection and add it again.",
+        zh_hant: "請更新主機上的 Purrdr，再試一次。也可以移除這種連線方式，再重新加入。",
+    }
+    CheckSshFields {
+        en: "Purrdr can't use this. Check the address, port, and user name.",
+        zh_hant: "這些內容不能用。請檢查位址、連接埠和使用者名稱。",
+    }
+    NeedsCode {
+        en: "Enter a pairing code to use a new address or to sign in again.",
+        zh_hant: "換了位址或要重新登入時，請填配對碼。",
+    }
+    AlreadyUsed {
+        en: "This host already has a connection like this.",
+        zh_hant: "這台主機已經有一樣的連線方式。",
+    }
+    OfferToTryOthers {
+        en: "You now have more than one way to connect. If Purrdr can't reach this host, should it try the others for you?",
+        zh_hant: "你現在有不只一種連線方式。連不上這台主機時，要自動改用其他連線方式嗎？",
+    }
+    DoNotTryOthers {
+        en: "Don't Use",
+        zh_hant: "不要",
+    }
+    TestConnection {
+        en: "Test Connection",
+        zh_hant: "測試連線",
+    }
+    TestingMethod {
+        en: "Testing {method}",
+        zh_hant: "正在測試 {method}",
+    }
+    TestAgainButton {
+        en: "Test Again",
+        zh_hant: "再測一次",
+    }
+    CopyResult {
+        en: "Copy Result",
+        zh_hant: "拷貝結果",
+    }
+    EverythingWorks {
+        en: "Everything Works",
+        zh_hant: "全部正常",
+    }
+    PartNetwork {
+        en: "Connection to the host",
+        zh_hant: "連到主機",
+    }
+    PartSignIn {
+        en: "Signing in to the host",
+        zh_hant: "登入主機",
+    }
+    PartHostLink {
+        en: "Purrdr's link to the host",
+        zh_hant: "Purrdr 與主機的連線",
+    }
+    PartRelay {
+        en: "Purrdr's relay service",
+        zh_hant: "Purrdr 的中繼服務",
+    }
+    PartHostOnRelay {
+        en: "The host on the relay",
+        zh_hant: "中繼上的主機",
+    }
+    PartHostPurrdr {
+        en: "Purrdr on the host",
+        zh_hant: "主機上的 Purrdr",
+    }
+    PartAgents {
+        en: "Your coding agents",
+        zh_hant: "你的 coding agent",
+    }
+    PartThisComputer {
+        en: "This computer",
+        zh_hant: "這台電腦",
+    }
+    PartWorks {
+        en: "OK",
+        zh_hant: "正常",
+    }
+    PartHasProblem {
+        en: "Problem",
+        zh_hant: "有問題",
+    }
+    PartIsTested {
+        en: "Testing",
+        zh_hant: "正在測試",
+    }
+    PartNotTested {
+        en: "Not tested",
+        zh_hant: "還沒測",
+    }
+    ConnectionTestReport {
+        en: "Purrdr connection test",
+        zh_hant: "Purrdr 連線測試",
+    }
+    TestedMethod {
+        en: "Method: {method}",
+        zh_hant: "方式：{method}",
+    }
+    HostDidNotAnswer {
+        en: "The Host Didn't Answer",
+        zh_hant: "主機沒有回應",
+    }
+    HostNotOnline {
+        en: "The Host Isn't Online",
+        zh_hant: "主機沒有上線",
+    }
+    HostRefusesSignIn {
+        en: "The Host Didn't Let You In",
+        zh_hant: "主機不讓你登入",
+    }
+    PurrdrNotRunning {
+        en: "Purrdr Isn't Running on the Host",
+        zh_hant: "主機上的 Purrdr 沒有執行",
+    }
+    PurrdrDoesNotAnswer {
+        en: "Purrdr on the Host Isn't Answering",
+        zh_hant: "主機上的 Purrdr 沒有回應",
+    }
+    PurrdrTooOld {
+        en: "Purrdr on the Host Is Out of Date",
+        zh_hant: "主機上的 Purrdr 太舊了",
+    }
+    CannotConnect {
+        en: "Can't Connect to the Host",
+        zh_hant: "連不上這台主機",
+    }
+    ConnectionDropped {
+        en: "The Connection Dropped",
+        zh_hant: "連線中斷了",
+    }
+    NotTheHostYouAdded {
+        en: "This Host Doesn't Look Like the One You Added",
+        zh_hant: "這台主機看起來不是你加入的那一台",
+    }
+    HostCannotProveItself {
+        en: "This Host Couldn't Prove Who It Is",
+        zh_hant: "這台主機沒辦法證明它的身分",
+    }
+    HostCertificateChanged {
+        en: "The Host's Certificate Has Changed",
+        zh_hant: "主機的憑證和之前不同",
+    }
+    ComputerWasRemoved {
+        en: "This Computer Was Removed from the Host",
+        zh_hant: "這台電腦已經從主機移除",
+    }
+    NotSignedInHere {
+        en: "This Computer Isn't Signed In to the Host",
+        zh_hant: "這台電腦還沒登入這台主機",
+    }
+    HostHasNoHerdr {
+        en: "herdr Isn't Installed on the Host",
+        zh_hant: "主機沒有安裝 herdr",
+    }
+    HerdrIsNotRunning {
+        en: "herdr Isn't Running on the Host",
+        zh_hant: "主機的 herdr 沒有執行",
+    }
+    HerdrDoesNotAnswer {
+        en: "herdr Isn't Responding on the Host",
+        zh_hant: "主機的 herdr 沒有回應",
+    }
+    SeeWherePurrdrIs {
+        en: "Run this on the host to see where Purrdr is, then enter it in this host's settings.",
+        zh_hant: "在主機上執行下面的指令，看 Purrdr 在哪個位址，再填進這台主機的設定。",
+    }
+    WakeThenRunToCheck {
+        en: "Make sure the host is awake and connected to the internet. Then run this on the host:",
+        zh_hant: "確認主機沒有睡眠，而且連得上網路。再到主機上執行：",
+    }
+    CheckAccountAndKey {
+        en: "Check the account name and key, then try again.",
+        zh_hant: "請檢查帳號名稱與金鑰，再試一次。",
+    }
+    CheckAddressAndNetwork {
+        en: "Check the address and this computer's network. If you use Tailscale, make sure it's on.",
+        zh_hant: "請確認位址，以及這台電腦所在的網路連得到它；有用 Tailscale 的話，確認它開著。",
+    }
+    OpenHerdrThenTest {
+        en: "Open herdr on the host, then test again.",
+        zh_hant: "在主機上開啟 herdr，再測一次。",
+    }
+    InstallHerdrThenTest {
+        en: "Install herdr on the host, then test again.",
+        zh_hant: "在主機上安裝 herdr，再測一次。",
+    }
+    RestartHerdrThenTest {
+        en: "Restart herdr on the host, then test again.",
+        zh_hant: "在主機上重新啟動 herdr，再測一次。",
+    }
+    RunOnTheHost {
+        en: "Run this on the host:",
+        zh_hant: "在主機上執行：",
+    }
+    RunAndFollow {
+        en: "Run this on the host and follow what it says:",
+        zh_hant: "在主機上執行，照它說的做：",
+    }
+    RunToCheck {
+        en: "Run this on the host to check Purrdr:",
+        zh_hant: "在主機上執行，檢查 Purrdr：",
+    }
+    RunToCheckTailscale {
+        en: "Run this on the host to check that Tailscale is on:",
+        zh_hant: "在主機上執行，確認 Tailscale 開著：",
+    }
+    KeepHostAwake {
+        en: "Make sure the host is awake.",
+        zh_hant: "確認主機沒有睡眠。",
+    }
+    SameNetworkAsHost {
+        en: "Make sure this computer is on the same network as the host.",
+        zh_hant: "確認這台電腦和主機在同一個網路。",
+    }
+    SetUpRouter {
+        en: "Set up your router first so connections from outside can reach this host.",
+        zh_hant: "請先設定路由器，讓外面連得進這台主機。",
+    }
+    TurnOnTailscale {
+        en: "Turn on Tailscale on this computer.",
+        zh_hant: "在這台電腦開啟 Tailscale。",
+    }
+    CheckInternet {
+        en: "Check this computer's internet connection.",
+        zh_hant: "請檢查這台電腦的網路連線。",
+    }
+    TestAgain {
+        en: "Test again.",
+        zh_hant: "請再測一次。",
+    }
+    TestAgainLater {
+        en: "Wait a moment, then test again.",
+        zh_hant: "請等一下再測一次。",
+    }
+    UseAnotherMethod {
+        en: "You can also use another connection for this host.",
+        zh_hant: "也可以改用這台主機的其他連線方式。",
+    }
+    CloseAnotherDevice {
+        en: "Close Purrdr on another device, then test again.",
+        zh_hant: "請先在另一台裝置關掉 Purrdr，再測一次。",
+    }
+    CheckRightHost {
+        en: "Check that you're connecting to the right host, then test again.",
+        zh_hant: "請確認連的是正確的主機，再測一次。",
+    }
+    CheckHostFirst {
+        en: "If you didn't change it, don't connect. Check the host first.",
+        zh_hant: "如果不是你改的，先不要連線，請先檢查主機。",
+    }
+    IfChangedOnPurpose {
+        en: "If you changed this host on purpose, remove it and add it again.",
+        zh_hant: "如果是你自己改的，請移除這台主機，再重新加入。",
+    }
+    EditWithNewCode {
+        en: "Edit this connection and enter a new pairing code.",
+        zh_hant: "請編輯這種連線方式，填新的配對碼。",
+    }
+    EditAndSaveToSignIn {
+        en: "Edit this connection and choose Save to sign in again.",
+        zh_hant: "請編輯這種連線方式，按「儲存」重新登入。",
+    }
+    AddToSignIn {
+        en: "Add this connection again to sign in.",
+        zh_hant: "請重新加入這種連線方式。",
+    }
+    UnlockStorage {
+        en: "Unlock or turn on your system's password storage, then test again.",
+        zh_hant: "請解鎖或開啟系統的密碼儲存區，再測一次。",
     }
     RemoveEllipsis {
         en: "Remove…",
@@ -3066,5 +3558,69 @@ texts! {
     KeepEditing {
         en: "Keep Editing",
         zh_hant: "繼續編輯",
+    }
+}
+
+pub fn what_works_without_the_host(needing: &[Text], language: Language) -> String {
+    let works = Text::WorksWithoutTheHost.in_language(language);
+    let names: Vec<_> = needing
+        .iter()
+        .map(|name| name.in_language(language))
+        .collect();
+    let (all, space) = match language {
+        Language::English => (in_english(&names), " "),
+        Language::TraditionalChinese => (names.join("、"), ""),
+    };
+    if names.is_empty() {
+        return works.to_owned();
+    }
+    let needs = Text::NeedsTheHost.in_language(language);
+    format!("{}{space}{works}", needs.replace("{names}", &all))
+}
+
+fn in_english(names: &[&str]) -> String {
+    match names {
+        [] => String::new(),
+        [only] => (*only).to_owned(),
+        [one, other] => format!("{one} and {other}"),
+        [others @ .., last] => format!("{}, and {last}", others.join(", ")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_needs_the_host_is_named_before_what_still_works() {
+        let told = |names: &[Text]| {
+            [Language::English, Language::TraditionalChinese]
+                .map(|language| what_works_without_the_host(names, language))
+        };
+        let works = [
+            "You can change connections, notifications, the name, and the icon now.",
+            "連線方式、通知、名稱與圖示現在就能改。",
+        ];
+        assert_eq!(told(&[]), works);
+        assert_eq!(
+            told(&[Text::Hosts]),
+            [
+                format!("Connect to the host to see or change Hosts. {}", works[0]),
+                format!("連上主機後才能查看與更改主機。{}", works[1]),
+            ]
+        );
+        assert_eq!(
+            told(&[Text::Hosts, Text::Appearance]),
+            [
+                format!(
+                    "Connect to the host to see or change Hosts and Appearance. {}",
+                    works[0]
+                ),
+                format!("連上主機後才能查看與更改主機、外觀。{}", works[1]),
+            ]
+        );
+        let three = told(&[Text::Hosts, Text::Appearance, Text::Notifications]);
+        assert!(three[0].contains("change Hosts, Appearance, and Notifications."));
+        assert!(three[1].contains("更改主機、外觀、通知。"));
     }
 }

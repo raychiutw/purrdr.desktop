@@ -1,8 +1,9 @@
+use std::future::pending;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use purrdr_relay_client::test_support::{SshPlace, SshReach, Wire};
 use purrdr_relay_client::{Error, SshDestination, SshHostKey};
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 
 use crate::FakeHost;
 use crate::direct::line_to;
@@ -31,6 +32,7 @@ struct Records {
     trusted: Vec<String>,
     refusal: Option<Error>,
     signed_in: usize,
+    silent: Vec<String>,
 }
 
 impl Default for HostsOverSsh {
@@ -43,6 +45,7 @@ impl Default for HostsOverSsh {
                 trusted: Vec::new(),
                 refusal: None,
                 signed_in: 0,
+                silent: Vec::new(),
             }),
             answering: watch::Sender::new(true),
         }))
@@ -67,6 +70,10 @@ impl Records {
             HostKey::New => Err(Error::SshHostKeyUnknown),
             HostKey::Changed => Err(Error::SshHostKeyChanged),
         }
+    }
+
+    fn is_silent_at(&self, destination: &SshDestination) -> bool {
+        self.silent.contains(&destination.to_string())
     }
 
     fn host_at(&self, destination: &SshDestination) -> Result<FakeHost, Error> {
@@ -105,6 +112,10 @@ impl HostsOverSsh {
 
     pub fn refuses(&self, refusal: impl Into<Option<Error>>) {
         self.records().refusal = refusal.into();
+    }
+
+    pub fn never_answers_at(&self, destination: &str) {
+        self.records().silent.push(destination.to_owned());
     }
 
     pub fn answers(&self, answering: bool) {
@@ -162,6 +173,9 @@ impl HostsOverSsh {
         if host.is_offline() {
             return Err(Error::SshUnreachable);
         }
+        if self.records().is_silent_at(place.destination()) {
+            return Ok(silent_line());
+        }
         Ok(line_to(host, token))
     }
 
@@ -170,4 +184,14 @@ impl HostsOverSsh {
         records.may_sign_in()?;
         records.host_at(place.destination())
     }
+}
+
+fn silent_line() -> Wire<String> {
+    let (to_app, incoming) = mpsc::channel(1);
+    let (outgoing, from_app) = mpsc::channel(1);
+    tokio::spawn(async move {
+        let _open = (to_app, from_app);
+        pending::<()>().await;
+    });
+    Wire { incoming, outgoing }
 }

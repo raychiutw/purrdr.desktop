@@ -1,7 +1,13 @@
-use purrdr_desktop_core::{ConnectionKind, Host, HostStatus, HostTrouble, Text};
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex};
+use gpui_kit::prelude::*;
+use gpui_kit::{App, Div, div};
+use jiff::ZonedDateTime;
+use purrdr_desktop_core::{
+    ConnectionKind, Host, HostStatus, HostTrouble, Language, Text, Token, told_moment,
+};
 
-use crate::add_ssh;
-use crate::parts::Words;
+use crate::parts::{Words, paragraph, warning};
+use crate::{add_ssh, layout, theme};
 
 pub struct Told {
     pub hint: Option<Text>,
@@ -21,7 +27,15 @@ pub fn told(host: &Host) -> Told {
     }
 }
 
-pub fn about_method(status: HostStatus) -> Text {
+pub fn why_not(host: &Host, why: HostStatus) -> Text {
+    if host.connections.has_others() {
+        about_method(why)
+    } else {
+        told_about(why).help
+    }
+}
+
+fn about_method(status: HostStatus) -> Text {
     match status {
         HostStatus::Troubled(HostTrouble::DifferentHost | HostTrouble::IdentityChanged) => {
             Text::MethodLeadsElsewhere
@@ -72,9 +86,7 @@ pub fn told_about(status: HostStatus) -> Told {
 }
 
 pub fn help(host: &Host) -> Text {
-    let used = host.using_instead();
-    let used = used.unwrap_or_else(|| host.connections.current());
-    match (host.status, used.kind) {
+    match (host.status, host.method_in_use().kind) {
         (HostStatus::Connected, ConnectionKind::Relay) => Text::ConnectedThroughRelay,
         (HostStatus::Connected, ConnectionKind::Https) => Text::ConnectedOverHttps,
         (HostStatus::Connected, ConnectionKind::Ssh) => Text::ConnectedOverSsh,
@@ -84,12 +96,7 @@ pub fn help(host: &Host) -> Text {
 }
 
 pub fn method(kind: ConnectionKind, words: &Words) -> &'static str {
-    match kind {
-        ConnectionKind::ThisComputer => words.get(Text::ThisComputer),
-        ConnectionKind::Https => "HTTPS",
-        ConnectionKind::Ssh => "SSH",
-        ConnectionKind::Relay => words.get(Text::RelayMethod),
-    }
+    kind.name(words.0)
 }
 
 fn explain(trouble: HostTrouble) -> (Text, Text) {
@@ -113,5 +120,100 @@ fn explain(trouble: HostTrouble) -> (Text, Text) {
         HerdrStopped => (Text::NameHerdrStopped, Text::HerdrStoppedHelp),
         HerdrFailed => (Text::NameHerdrFailed, Text::HerdrFailedHelp),
         Unknown => (Text::NameUnreachable, Text::UnknownTroubleHelp),
+    }
+}
+
+pub struct Brief {
+    pub text: String,
+    is_connected: bool,
+    is_troubled: bool,
+}
+
+impl Brief {
+    pub fn element(self, cx: &App) -> Div {
+        let told = if self.is_troubled {
+            warning(&self.text, cx).into_any_element()
+        } else {
+            paragraph(&self.text).into_any_element()
+        };
+        let mark = if self.is_troubled {
+            Some(trouble_mark(cx).into_any_element())
+        } else {
+            let color = theme::color(Token::AccentText, cx);
+            let dot = div().flex_none().size(layout::STATUS_DOT).rounded_full();
+            self.is_connected.then(|| dot.bg(color).into_any_element())
+        };
+        h_flex()
+            .min_w_0()
+            .gap(layout::TAG_GAP)
+            .children(mark)
+            .child(div().min_w_0().child(told))
+    }
+}
+
+pub fn trouble_mark(cx: &App) -> Icon {
+    Icon::new(IconName::TriangleAlert)
+        .size(layout::TROUBLE_MARK)
+        .flex_none()
+        .text_color(cx.theme().danger)
+}
+
+pub fn in_brief(host: &Host, words: &Words) -> Brief {
+    let told = told(host);
+    let is_connected = host.status == HostStatus::Connected;
+    let text = match (is_connected && host.read_only, told.hint) {
+        (true, _) => Text::ConnectedReadOnly,
+        (false, Some(hint)) if told.troubled => brief_trouble(host.status, hint),
+        _ => help(host),
+    };
+    Brief {
+        text: words.get(text).to_owned(),
+        is_connected,
+        is_troubled: told.troubled,
+    }
+}
+
+pub fn on_its_page(host: &Host, now: &ZonedDateTime, words: &Words) -> Brief {
+    let brief = in_brief(host, words);
+    if brief.is_connected {
+        let text = words.get(help(host)).to_owned();
+        return Brief { text, ..brief };
+    }
+    let last = host.last_connected.filter(|_| !host.is_reached);
+    let Some(last) = last.filter(|_| told(host).hint.is_some() && brief.is_troubled) else {
+        return brief;
+    };
+    let time = told_moment(last, now, words.0);
+    let time = match words.0 {
+        Language::English => within_a_sentence(&time),
+        Language::TraditionalChinese => time,
+    };
+    let text = words.get(Text::LastConnected);
+    let text = text
+        .replace("{status}", &brief.text)
+        .replace("{time}", &time);
+    Brief { text, ..brief }
+}
+
+fn within_a_sentence(time: &str) -> String {
+    time.replace("Today", "today")
+        .replace("Yesterday", "yesterday")
+}
+
+fn brief_trouble(status: HostStatus, hint: Text) -> Text {
+    if matches!(
+        status,
+        HostStatus::Troubled(HostTrouble::DifferentHost | HostTrouble::IdentityChanged)
+    ) {
+        return Text::AnotherHostAnswered;
+    }
+    match hint {
+        Text::NameNotSignedIn => Text::HostNotSignedIn,
+        Text::NameNeedsUpdate => Text::HostNeedsUpdate,
+        Text::NameNeedsHerdr => Text::NoHerdr,
+        Text::NameHerdrStopped => Text::HerdrNotRunning,
+        Text::NameHerdrFailed => Text::HerdrNotResponding,
+        Text::NameOffline => Text::HostIsOffline,
+        _ => Text::HostIsUnreachable,
     }
 }

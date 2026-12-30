@@ -206,7 +206,11 @@ fn every_failure_says_why_and_leads_back_to_the_form() {
         running.computer.ssh().refuses(refusal);
         join(&mut running, STUDIO);
         let way = AddingWay::Ssh;
-        let failed = AddingHost::Failed { way, failure };
+        let failed = AddingHost::Failed {
+            way,
+            failure,
+            left_on_host: false,
+        };
         assert_eq!(running.adding(), Some(&failed), "{refusal:?}");
         running.apply(Action::EnterSshDestination);
         let form = AddingHost::EnterSshDestination {

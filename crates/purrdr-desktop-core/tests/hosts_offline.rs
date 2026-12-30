@@ -293,7 +293,7 @@ fn a_host_that_answers_without_herdr_is_not_offline() {
 fn a_notification_about_a_host_shows_the_hosts_in_settings() {
     let (mut running, office) = two_hosts();
     tells_offline(&mut running, 1, true);
-    running.apply(Action::ShowConnections(id(&running, 0)));
+    running.apply(Action::ShowHostPage(id(&running, 0)));
     running.apply(Action::ShowSettingsPage(SettingsPage::Notifications));
     goes_offline(&mut running, &office);
     running.wait(16 * MINUTE);

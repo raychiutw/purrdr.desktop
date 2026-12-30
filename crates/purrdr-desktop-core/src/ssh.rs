@@ -42,6 +42,12 @@ pub(crate) fn destination_in(typed: &str) -> Option<SshDestination> {
     SshDestination::parse(after_the_program.unwrap_or(typed)).ok()
 }
 
+pub(crate) fn parts_of(destination: &str) -> (&str, &str, &str) {
+    let (target, port) = destination.split_once(" -p ").unwrap_or((destination, ""));
+    let (user, host) = target.rsplit_once('@').unwrap_or(("", target));
+    (user, host, port)
+}
+
 impl Reach {
     pub(crate) async fn join_over_ssh(
         &self,

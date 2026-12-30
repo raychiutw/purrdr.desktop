@@ -59,7 +59,7 @@ pub fn card(state: &State, words: &Words, cx: &App) -> Option<Div> {
     )
 }
 
-pub fn failed(failure: PairingFailure, words: &Words, cx: &App) -> Div {
+pub fn failed(failure: PairingFailure, left_on_host: bool, words: &Words, cx: &App) -> Div {
     let (told, command) = match failure {
         PairingFailure::HostTooOld => ((Text::HostTooOld, Text::UpdateHereNext), Some(UPDATE)),
         PairingFailure::HostBusy => ((Text::HostBusy, Text::BusyHereNext), None),
@@ -72,5 +72,5 @@ pub fn failed(failure: PairingFailure, words: &Words, cx: &App) -> Div {
     let again = Button::new("join-again")
         .label(words.get(Text::TryAgain))
         .on_click(|_, _, cx| app::apply_later(Action::JoinThisComputer, cx));
-    failure_page(failure, told, command, again, words, cx)
+    failure_page(failure, left_on_host, told, command, again, words, cx)
 }

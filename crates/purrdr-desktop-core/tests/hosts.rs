@@ -126,6 +126,64 @@ fn the_host_can_decline_or_let_the_request_expire() {
     assert_eq!(running.failure(), PairingFailure::LinkNotAccepted);
 }
 
+fn may_be_left_on_the_host(running: &Running) -> bool {
+    match running.adding() {
+        Some(AddingHost::Failed { left_on_host, .. }) => *left_on_host,
+        other => panic!("應該失敗:{other:?}"),
+    }
+}
+
+#[test]
+fn losing_the_host_while_it_decides_says_what_may_stay_on_it() {
+    let mut running = Running::new();
+    running.pair();
+    assert!(running.shown_code().is_some());
+    running.computer.host.hangs_up_while_waiting();
+    running.settle();
+    assert!(may_be_left_on_the_host(&running));
+    assert_eq!(running.state().left_on_host, None);
+    running.apply(Action::PasteAnotherLink);
+    running.pair();
+    running.computer.host.approve();
+    running.settle();
+    let saved = running.adding();
+    assert!(matches!(saved, Some(AddingHost::Added(_))), "{saved:?}");
+}
+
+#[test]
+fn cancelling_before_the_loss_is_shown_still_says_what_may_stay_on_the_host() {
+    let mut running = Running::new();
+    running.pair();
+    running.computer.host.hangs_up_while_waiting();
+    running.computer.settle();
+    running.desktop.apply(Action::CancelAddingHost);
+    running.settle();
+    assert_eq!(running.adding(), None);
+    let left = running.state().left_on_host.clone();
+    assert_eq!(left, Some(LeftOnHost { name: None }));
+}
+
+#[test]
+fn a_host_that_said_no_or_was_never_asked_has_nothing_left_on_it() {
+    let mut running = Running::new();
+    running.pair();
+    running.computer.host.deny();
+    running.settle();
+    assert!(!may_be_left_on_the_host(&running));
+
+    running.apply(Action::PasteAnotherLink);
+    running.pair();
+    running.computer.host.expire();
+    running.settle();
+    assert!(!may_be_left_on_the_host(&running));
+
+    running.computer.host.goes_offline();
+    running.apply(Action::PasteAnotherLink);
+    running.pair();
+    running.finish_retries();
+    assert!(!may_be_left_on_the_host(&running));
+}
+
 #[test]
 fn a_different_host_gets_no_request() {
     let mut running = Running::new();

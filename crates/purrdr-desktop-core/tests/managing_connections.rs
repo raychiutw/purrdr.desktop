@@ -340,9 +340,9 @@ fn only_the_last_method_is_called_the_last() {
 fn adding_from_the_page_remembers_which_host_it_was_for() {
     let mut running = with_one();
     let studio = host(&running);
-    running.apply(Action::ShowConnections(studio.clone()));
+    running.apply(Action::ShowHostPage(studio.clone()));
     assert_eq!(running.state().settings_page, SettingsPage::Hosts);
-    assert_eq!(running.state().connections_shown, Some(studio.clone()));
+    assert_eq!(running.state().host_page, Some(studio.clone()));
 
     running.apply(Action::AddConnectionTo(studio.clone()));
     assert!(matches!(
@@ -366,25 +366,25 @@ fn adding_from_the_page_remembers_which_host_it_was_for() {
     running.apply(Action::AddConnectionTo(studio.clone()));
     running.apply(Action::AddHost);
     assert_eq!(running.state().adding_connection_to, None);
-    assert_eq!(running.state().connections_shown, Some(studio));
+    assert_eq!(running.state().host_page, Some(studio));
 }
 
 #[test]
 fn the_page_closes_when_its_host_is_gone() {
     let mut running = with_one();
     let studio = host(&running);
-    running.apply(Action::ShowConnections(studio.clone()));
-    running.apply(Action::LeaveConnections);
-    assert_eq!(running.state().connections_shown, None);
-    running.apply(Action::ShowConnections(studio.clone()));
+    running.apply(Action::ShowHostPage(studio.clone()));
+    running.apply(Action::LeaveHostPage);
+    assert_eq!(running.state().host_page, None);
+    running.apply(Action::ShowHostPage(studio.clone()));
     running.apply(Action::ShowSettingsPage(SettingsPage::Hosts));
-    assert_eq!(running.state().connections_shown, None);
+    assert_eq!(running.state().host_page, None);
 
-    running.apply(Action::ShowConnections(studio.clone()));
+    running.apply(Action::ShowHostPage(studio.clone()));
     running.apply(Action::AddConnectionTo(studio));
     let only = id(&running, RELAY);
     remove(&mut running, &only);
     assert!(running.names().is_empty());
-    assert_eq!(running.state().connections_shown, None);
+    assert_eq!(running.state().host_page, None);
     assert_eq!(running.state().adding_connection_to, None);
 }

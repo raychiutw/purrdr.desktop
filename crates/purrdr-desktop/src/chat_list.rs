@@ -10,8 +10,8 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, Chat, ChatKey, ChatStatus, Desktop, Host, HostStatus, State, Step, Text, Token, Typed,
-    one_line, told_time,
+    Action, Chat, ChatKey, ChatStatus, Desktop, Host, HostIcon, HostStatus, State, Step, Text,
+    Token, Typed, one_line, told_time,
 };
 
 use crate::arrangement::{only_one_host, sort_and_filter};
@@ -23,7 +23,7 @@ use crate::menu::{Choice, Menu, has_context_menu};
 use crate::new_version::new_version;
 use crate::parts::{Words, note, sidebar, try_again};
 use crate::system::habits;
-use crate::{app, layout, platform_ime, theme};
+use crate::{app, host_icon, layout, platform_ime, theme};
 
 pub struct ChatList {
     desktop: Entity<Desktop>,
@@ -329,11 +329,10 @@ impl ChatList {
                 .collect::<Vec<_>>(),
         );
         let is_muted = state.is_muted(&chat.key);
-        let place_line = if is_muted {
-            format!("{} · {}", words.get(Text::Muted), chat.host)
-        } else {
-            chat.host.clone()
-        };
+        let mut hosts = state.hosts.iter();
+        let host = hosts.find(|host| host.id == *chat.key.host());
+        let host_icon = host.map(|host| host.icon);
+        let host_icon = host_icon.filter(|icon| *icon != HostIcon::None);
         let shown = h_flex()
             .w_full()
             .flex_none()
@@ -392,7 +391,9 @@ impl ChatList {
                     .child(
                         small_line(is_muted, colors)
                             .w_full()
-                            .child(quiet_line(place_line, colors).flex_1().min_w_0()),
+                            .children(is_muted.then(|| format!("{} ·", words.get(Text::Muted))))
+                            .children(host_icon.map(host_mark))
+                            .child(quiet_line(chat.host.clone(), colors).flex_1().min_w_0()),
                     ),
             );
         self.chat(chat, state, shown, colors, cx)
@@ -606,6 +607,15 @@ fn small_line(is_muted: bool, colors: Colors) -> Div {
         .text_size(layout::SMALL_TEXT)
         .text_color(colors.quiet)
         .children(is_muted.then(|| icon.flex_none()))
+}
+
+fn host_mark(icon: HostIcon) -> impl IntoElement {
+    let picture = host_icon::picture(icon).size(layout::MUTED_ICON);
+    div()
+        .id("chat-host-icon")
+        .test_support()
+        .flex_none()
+        .child(picture)
 }
 
 fn away_tag(text: &'static str, colors: Colors, cx: &App) -> Div {

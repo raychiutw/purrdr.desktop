@@ -8,7 +8,8 @@ use purrdr_desktop::System;
 use purrdr_desktop_core::Action;
 use purrdr_desktop_testing::{Computer, FailureReason, Reply};
 use support::{
-    ADD_HOST, SELECT_ALL, Screen, add_host, open_hosts_page, pair, paste_link, type_text,
+    ADD_HOST, SELECT_ALL, Screen, add_host, open_host_page, open_hosts_page, open_tall_hosts, pair,
+    paste_link, type_text,
 };
 
 fn open_hosts(screen: &mut Screen) -> AnyWindowHandle {
@@ -89,23 +90,23 @@ fn buttons_say_when_more_is_asked(cx: &mut TestAppContext) {
     assert_eq!(link.label(), Some("Paste Link"));
     screen.click(main, "cancel-adding-host");
     add_host(&mut screen, "Studio Mac");
-    screen.resize(1080.);
-    let settings = open_hosts_page(&mut screen);
+    let settings = open_tall_hosts(&mut screen);
+    assert!(screen.shows(settings, "Add Host…"));
+    screen.click(settings, ("show-host", 0_usize));
     assert!(screen.shows(settings, "Rename Studio Mac"));
     assert!(screen.shows(settings, "Remove Studio Mac…"));
-    assert!(screen.shows(settings, "Add Host…"));
 }
 
 #[gpui_kit::test]
 fn a_mac_in_chinese_reads_out_the_same_ellipsis_it_shows(cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(System::Mac, cx);
     add_host(&mut screen, "Studio Mac");
-    screen.resize(1080.);
-    let settings = open_hosts_page(&mut screen);
+    let settings = open_tall_hosts(&mut screen);
     screen.click(settings, "category-general");
     screen.click(settings, "language");
     screen.pick(settings, "繁體中文");
     screen.click(settings, "category-hosts");
+    screen.click(settings, ("show-host", 0_usize));
     assert!(screen.shows(settings, "移除 Studio Mac⋯"));
 }
 
@@ -175,9 +176,10 @@ fn settings_rename_a_host_and_add_another(cx: &mut TestAppContext) {
         main,
         "No chats yet. Start an agent in herdr on the host, and it will appear here."
     ));
-    let settings = open_hosts(&mut screen);
+    let settings = open_tall_hosts(&mut screen);
     assert!(screen.shows(settings, "Studio Mac"));
     assert!(screen.shows(settings, "Build Box"));
+    screen.click(settings, ("show-host", 0_usize));
     first.goes_offline();
     screen.settle();
     screen.computer.finish_retries();
@@ -189,12 +191,13 @@ fn settings_rename_a_host_and_add_another(cx: &mut TestAppContext) {
     first.comes_back();
     screen.click_label(settings, "Try Studio Mac again");
     assert!(!screen.shows(settings, "Try Studio Mac again"));
-    screen.click(settings, ("rename-host", 0_usize));
+    screen.click(settings, "rename-host");
     screen.press(SELECT_ALL);
     type_text(&mut screen, "Office PC");
     screen.press("enter");
     assert!(screen.shows(settings, "Office PC"));
     assert_eq!(names(&screen), ["Office PC", "Build Box"]);
+    screen.click(settings, "leave-host");
     screen.click(settings, "add-host-from-settings");
     assert!(screen.shows(main, "purrdr pair --computer"));
 }
@@ -203,13 +206,13 @@ fn settings_rename_a_host_and_add_another(cx: &mut TestAppContext) {
 fn removing_a_host_asks_first(cx: &mut TestAppContext) {
     let mut screen = Screen::open(cx);
     add_host(&mut screen, "Studio Mac");
-    let settings = open_hosts(&mut screen);
-    screen.click(settings, ("remove-host", 0_usize));
+    let settings = open_host_page(&mut screen);
+    screen.click(settings, "remove-host");
     screen.answer(settings, false);
     assert_eq!(names(&screen), ["Studio Mac"]);
 
     screen.computer.host.replies(Reply::Offline);
-    screen.click(settings, ("remove-host", 0_usize));
+    screen.click(settings, "remove-host");
     screen.answer(settings, true);
     assert!(screen.shows(settings, "Removing…"));
     screen.computer.finish_retries();
@@ -249,6 +252,23 @@ fn the_guide_is_still_there_when_the_window_is_opened_again(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
+fn losing_the_host_while_it_decides_says_it_may_still_list_this_computer(cx: &mut TestAppContext) {
+    const MAY_REMAIN: &str = "The host may still list this computer.";
+    let mut screen = Screen::open(cx);
+    let main = screen.main;
+    pair(&mut screen);
+    screen.computer.host.deny();
+    screen.settle();
+    assert!(!screen.shows(main, MAY_REMAIN));
+    screen.click(main, "paste-new-link");
+    paste_link(&mut screen);
+    screen.press("enter");
+    screen.computer.host.hangs_up_while_waiting();
+    screen.settle();
+    assert!(screen.shows(main, MAY_REMAIN));
+}
+
+#[gpui_kit::test]
 fn adding_the_same_host_again_says_it_is_already_here(cx: &mut TestAppContext) {
     let mut screen = Screen::open(cx);
     let main = screen.main;
@@ -281,7 +301,7 @@ fn a_screen_reader_tells_two_hosts_with_the_same_name_apart(cx: &mut TestAppCont
     let settings = open_hosts(&mut screen);
     let read = screen.read_by_screen_reader(settings);
     let connected = "Connected · Through a relay service";
-    let offline = "Offline. Make sure the host is on, awake, and online.";
+    let offline = "Offline";
     let hosts = ["Studio Mac", connected, "Studio Mac", offline];
     assert_eq!(only(&read, &hosts), hosts);
 }

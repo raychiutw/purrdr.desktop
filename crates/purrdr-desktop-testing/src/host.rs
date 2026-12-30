@@ -1,3 +1,4 @@
+use std::future::pending;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use base64::Engine;
@@ -43,6 +44,7 @@ pub enum Reply {
     Refuse(FailureReason),
     OldVersion,
     Offline,
+    Silent,
     Unreachable(DialError),
 }
 
@@ -115,6 +117,7 @@ enum Decision {
     Approve,
     Deny,
     Expire,
+    HangUp,
 }
 
 pub(crate) struct Records {
@@ -131,6 +134,8 @@ pub(crate) struct Records {
     reads_conversations: bool,
     reading_now: usize,
     times_read: usize,
+    times_listed: usize,
+    holds_lists: bool,
     lines: usize,
     pub requests: usize,
     pub waiting: bool,
@@ -166,6 +171,7 @@ struct Shared {
     records: Mutex<Records>,
     decision: watch::Sender<Decision>,
     changed: watch::Sender<()>,
+    newest_relayed: watch::Sender<usize>,
     terminal: FakeTerminal,
     requests: FakeRequests,
     agent: FakeAgent,
@@ -232,6 +238,8 @@ impl FakeHost {
                 reads_conversations: true,
                 reading_now: 0,
                 times_read: 0,
+                times_listed: 0,
+                holds_lists: false,
                 lines: 0,
                 requests: 0,
                 waiting: false,
@@ -242,6 +250,7 @@ impl FakeHost {
             }),
             decision: watch::channel(Decision::None).0,
             changed: watch::channel(()).0,
+            newest_relayed: watch::channel(0).0,
             terminal: FakeTerminal::default(),
             requests: FakeRequests::default(),
             agent: FakeAgent::default(),
@@ -313,6 +322,19 @@ impl FakeHost {
         self.0.changed.send_replace(());
     }
 
+    pub fn times_listed(&self) -> usize {
+        self.records().times_listed
+    }
+
+    pub fn holds_lists(&self) {
+        self.records().holds_lists = true;
+    }
+
+    pub fn answers_lists(&self) {
+        self.records().holds_lists = false;
+        self.0.changed.send_replace(());
+    }
+
     pub fn writes(&self, tab: &str, messages: impl IntoIterator<Item = FakeMessage>) {
         let conversation = conversation(tab);
         self.records().conversations.write(&conversation, messages);
@@ -369,6 +391,11 @@ impl FakeHost {
         self.0.changed.send_replace(());
     }
 
+    pub fn falls_silent(&self) {
+        self.replies(Reply::Silent);
+        self.0.changed.send_replace(());
+    }
+
     pub fn comes_back(&self) {
         self.replies(Reply::AskForApproval);
     }
@@ -411,6 +438,10 @@ impl FakeHost {
         self.0.decision.send_replace(Decision::Expire);
     }
 
+    pub fn hangs_up_while_waiting(&self) {
+        self.0.decision.send_replace(Decision::HangUp);
+    }
+
     pub(crate) fn nobody_decided_yet(&self) {
         self.0.decision.send_replace(Decision::None);
     }
@@ -419,7 +450,7 @@ impl FakeHost {
         match *self.0.decision.borrow() {
             Decision::Deny => "denied",
             Decision::Expire => "expired",
-            Decision::None | Decision::Approve => "pending",
+            Decision::None | Decision::Approve | Decision::HangUp => "pending",
         }
     }
 
@@ -433,6 +464,9 @@ impl FakeHost {
             return None;
         }
         line.notice(r#"{"type":"peer","state":"up"}"#).await?;
+        if reply == Reply::Silent {
+            pending::<()>().await;
+        }
         let mut app = line.accept(&self.0).await?;
         match app.receive().await? {
             Frame::PairingRequest(request) => {
@@ -511,6 +545,7 @@ impl FakeHost {
                 while app.receive().await.is_some() {}
                 None
             }
+            Decision::HangUp => None,
             Decision::Deny => app.status(PairingStatus::Denied).await,
             Decision::Expire => app.status(PairingStatus::Expired).await,
             Decision::Approve => {
@@ -551,8 +586,14 @@ impl FakeHost {
             return app.close().await;
         }
         app.starts().await?;
+        let mut newest = self.0.newest_relayed.subscribe();
+        let mine = matches!(app, Talking::Relayed(_)).then(|| {
+            self.0.newest_relayed.send_modify(|line| *line += 1);
+            *self.0.newest_relayed.borrow()
+        });
         let mut streams = Vec::new();
         let mut readings: Vec<Reading> = Vec::new();
+        let mut held: Vec<Value> = Vec::new();
         loop {
             self.records().reading_now = readings.len();
             let messages = tokio::select! {
@@ -565,6 +606,10 @@ impl FakeHost {
                         readings.retain(|reading| {
                             asked["type"] != "conversation.close" || !reading.is_closed_by(&asked)
                         });
+                        if asked["type"] == "agents.list" && self.records().holds_lists {
+                            held.push(asked);
+                            continue;
+                        }
                         let answers = self.refusal(&asked);
                         let answers = answers.or_else(|| self.terminal().answer(&asked));
                         let answers = answers.or_else(|| self.agent_requests().answer(&asked));
@@ -577,16 +622,23 @@ impl FakeHost {
                     }
                     None => vec![],
                 },
+                () = is_replaced(&mut newest, mine) => return None,
                 pushes = self.terminal().pushes() => pushes,
                 pushes = self.agent_requests().pushes() => pushes,
                 answers = self.agent().released() => answers,
                 _ = changed.changed() => {
-                    if self.records().reply == Reply::Offline {
+                    if matches!(self.records().reply, Reply::Offline | Reply::Silent) {
                         return None;
                     }
                     if !self.knows(token) {
                         return app.close().await;
                     }
+                    let is_held = self.records().holds_lists;
+                    let late = if is_held { Vec::new() } else { std::mem::take(&mut held) };
+                    let late: Vec<_> = late
+                        .iter()
+                        .map(|asked| self.answer(asked, token, &mut readings))
+                        .collect();
                     let conversations = &self.records().conversations;
                     let events = streams.iter().map(|stream| json!({
                         "type": "events.event", "stream_id": stream,
@@ -594,7 +646,7 @@ impl FakeHost {
                     }));
                     let read = readings.iter_mut();
                     let news = read.filter_map(|reading| conversations.news(reading));
-                    events.chain(news).collect()
+                    late.into_iter().chain(events).chain(news).collect()
                 }
             };
             for message in messages {
@@ -652,7 +704,10 @@ impl FakeHost {
                 records.tokens.retain(|known| known != token);
                 json!({"type": "device.revoke_self.result", "device_id": "d"})
             }
-            "agents.list" => agents(&records),
+            "agents.list" => {
+                records.times_listed += 1;
+                agents(&records)
+            }
             "events.subscribe" => {
                 json!({"type": "events.subscribe.result", "stream_id": asked["stream_id"]})
             }
@@ -670,6 +725,13 @@ impl FakeHost {
         };
         answer["request_id"] = asked["request_id"].clone();
         answer
+    }
+}
+
+async fn is_replaced(newest: &mut watch::Receiver<usize>, mine: Option<usize>) {
+    match mine {
+        Some(mine) => drop(newest.wait_for(|line| *line > mine).await),
+        None => pending().await,
     }
 }
 
@@ -739,7 +801,7 @@ impl Connector for Relay {
                 Place::Https(server) => {
                     let host = self.host_at(&server).ok_or(Error::HostUnreachable)?;
                     if host.says_nothing_at(&server) {
-                        return std::future::pending().await;
+                        return pending().await;
                     }
                     host.opens_over_https(&server, token)
                 }

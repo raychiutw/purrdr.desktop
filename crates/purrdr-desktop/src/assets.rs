@@ -14,14 +14,26 @@ const OURS: [(&str, &[u8]); 2] = [
 icon_assets!(
     MoreIcons,
     [
+        Ban,
         BatteryMedium,
         BellOff,
+        Cloud,
         Contrast,
+        Cpu,
         Download,
+        Gamepad2,
         GripVertical,
+        HardDrive,
+        House,
+        Laptop,
+        Lock,
         Monitor,
+        PcCase,
         Power,
+        Server,
+        SquareTerminal,
         Terminal,
+        TvMinimal,
         Volume1,
         Wifi
     ]

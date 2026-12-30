@@ -9,7 +9,9 @@ use tokio::time::{sleep, timeout};
 use crate::absences::ToCount;
 use crate::adding::{KnownMethod, ToAdd};
 use crate::cause::Cause;
+use crate::connection_test::ToTest;
 use crate::connections::SignInKey;
+use crate::editing::ToEdit;
 use crate::folder_picker::{Listed, ToList};
 use crate::launch_choices::{ChoicesRead, ToReadChoices};
 use crate::mode_check::{ModeRead, ToReadMode};
@@ -19,13 +21,14 @@ use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Clock, Event, Reporter};
 use crate::tab_changes::{TabChanged, ToChangeTab};
 use crate::terminal_session::Attachment;
-use crate::watch::ToWatch;
+use crate::watch::{Finishing, ToWatch};
 use crate::worktrees::{ProjectSeen, ToCreateWorktree, ToLookAtProject, WorktreeCreated};
 use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services};
 
 const LONGEST_CHECK: Duration = Duration::from_secs(30);
 const DAY: Duration = Duration::from_hours(24);
 const BETWEEN_LOOKS: Duration = Duration::from_mins(1);
+const UNNOTICED: Duration = Duration::from_secs(1);
 const LONGEST_MESSAGE_WAIT: Duration = Duration::from_secs(3);
 
 #[must_use]
@@ -34,6 +37,8 @@ pub(crate) enum Work {
     Errand(Box<HostErrand>, Held),
     Remove(SignInKey),
     Add(ToAdd, Vec<KnownMethod>),
+    Edit(ToEdit),
+    Test(ToTest, Held),
     LookForThisComputer,
     CheckVersion(Held),
     WaitADay(Held),
@@ -43,6 +48,7 @@ pub(crate) enum Work {
     WaitForMessage(u64),
     WaitForNewChat(u64, Duration),
     LookAgain(Duration),
+    ReloadTakesLong(HostId, u64),
 }
 
 pub(crate) struct HostErrand {
@@ -123,7 +129,10 @@ impl Runner {
         let reach = self.services.reach.clone();
         let reporter = self.reporter.clone();
         match work {
-            Work::Watch(to_watch, held) => self.spawn(held.run(reach.watch(to_watch, reporter))),
+            Work::Watch(to_watch, held) => {
+                let finishing = Finishing(self.under_way.0.downgrade());
+                self.spawn(held.run(reach.watch(to_watch, finishing, reporter)));
+            }
             Work::Errand(errand, held) => {
                 let under_way = errand
                     .errand
@@ -141,6 +150,17 @@ impl Runner {
                     reach.add(to_add, known, reporter).await;
                     drop(under_way);
                 });
+            }
+            Work::Edit(to_edit) => {
+                let under_way = self.under_way.0.clone();
+                self.spawn(async move {
+                    reach.edit(to_edit, reporter).await;
+                    drop(under_way);
+                });
+            }
+            Work::Test(to_test, held) => {
+                let finishing = Finishing(self.under_way.0.downgrade());
+                self.spawn(held.run(reach.test(to_test, finishing, reporter)));
             }
             Work::LookForThisComputer => self.spawn(reach.look_for_this_computer(reporter)),
             Work::CheckVersion(held) => {
@@ -174,6 +194,10 @@ impl Runner {
             Work::LookAgain(after) => self.spawn(async move {
                 sleep(after).await;
                 reporter.report(Event::LookAgain);
+            }),
+            Work::ReloadTakesLong(host, number) => self.spawn(async move {
+                sleep(UNNOTICED).await;
+                reporter.report(Event::ReloadTakesLong(host, number));
             }),
             Work::CountAbsence(to_count, held) => {
                 let clock = self.services.clock.clone();

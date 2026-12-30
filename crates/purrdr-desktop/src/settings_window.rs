@@ -2,24 +2,26 @@ use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::{RadioGroup, TestSupportExt as _};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::radio::Radio;
+use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Axis, Context, Div, Entity, FontWeight, Role, Window, div, relative,
 };
 use purrdr_desktop_core::{
-    Action, AppearanceChoice, Desktop, Language, LanguageChoice, PaletteMode, SettingsPage, State,
-    Text, Token,
+    Action, AppearanceChoice, Desktop, Language, LanguageChoice, PaletteMode, Reloading,
+    SettingsPage, State, Text, Token,
 };
 
-use crate::hosts_page::HostsPage;
+use crate::controls::tool_group;
+use crate::host_page::{self, HostPage};
 use crate::menu::{Choice, Menu, pop_up_button};
 use crate::parts::{
     Words, card, choice, heading, labelled, note, over_the_top, paw, row, settings_trouble,
     sidebar, sidebar_row, switch, title_bar, title_bar_button, warning,
 };
 use crate::system::habits;
-use crate::{app, connections_page, layout, licenses, notifications_page, theme};
+use crate::{app, hosts_page, layout, licenses, notifications_page, theme};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -61,7 +63,7 @@ fn name(page: SettingsPage) -> Text {
 
 pub struct SettingsWindow {
     desktop: Entity<Desktop>,
-    hosts: Entity<HostsPage>,
+    host: Entity<HostPage>,
 }
 
 impl SettingsWindow {
@@ -82,7 +84,7 @@ impl SettingsWindow {
         })
         .detach();
         let this = Self {
-            hosts: cx.new(|cx| HostsPage::new(desktop.clone(), cx)),
+            host: cx.new(|cx| HostPage::new(desktop.clone(), cx)),
             desktop,
         };
         this.show_title(window, cx);
@@ -121,8 +123,7 @@ impl SettingsWindow {
     }
 
     fn title(state: &State, words: &Words, cx: &Context<Self>) -> Div {
-        let host =
-            connections_page::shown(state).filter(|_| state.settings_page == SettingsPage::Hosts);
+        let host = host_page::shown(state).filter(|_| state.settings_page == SettingsPage::Hosts);
         let title = h_flex()
             .absolute()
             .top_0()
@@ -133,7 +134,7 @@ impl SettingsWindow {
             Some(host) => title
                 .pl(layout::CARD_INSET)
                 .gap(layout::GAP)
-                .child(connections_page::back(words, cx))
+                .child(back(words, cx))
                 .child(
                     labelled("host-name", Role::Heading, host.name.clone().into())
                         .min_w_0()
@@ -141,7 +142,10 @@ impl SettingsWindow {
                         .text_size(layout::BASE_TEXT)
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(host.name.clone()),
-                ),
+                )
+                .when(host.reloading == Some(Reloading::TakesLong), |title| {
+                    title.child(reloading(words, cx))
+                }),
             None => title.pl(layout::PAGE_INSET).child(heading(
                 words.get(name(state.settings_page)),
                 layout::BASE_TEXT,
@@ -312,7 +316,10 @@ impl Render for SettingsWindow {
         let page = match state.settings_page {
             SettingsPage::General => Self::general(&state, &words, cx),
             SettingsPage::Appearance => Self::appearance(&state, &words, cx),
-            SettingsPage::Hosts => self.hosts.clone().into_any_element(),
+            SettingsPage::Hosts if host_page::shown(&state).is_some() => {
+                self.host.clone().into_any_element()
+            }
+            SettingsPage::Hosts => hosts_page::page(&state, &words, cx).into_any_element(),
             SettingsPage::Notifications => {
                 notifications_page::page(&state, &words, cx).into_any_element()
             }
@@ -377,6 +384,25 @@ impl Render for SettingsWindow {
                     ),
             )
     }
+}
+
+fn back(words: &Words, cx: &App) -> impl IntoElement + use<> {
+    let label = words.get(Text::BackToHosts);
+    let icon = if habits(cx).mac_look {
+        IconName::ChevronLeft
+    } else {
+        IconName::ArrowLeft
+    };
+    let button = title_bar_button("leave-host", icon, label, cx)
+        .tooltip(label)
+        .on_click(|_, _, cx| app::apply_later(Action::LeaveHostPage, cx));
+    tool_group([button], cx).occlude()
+}
+
+fn reloading(words: &Words, cx: &App) -> impl IntoElement + use<> {
+    labelled("reloading", Role::Status, words.get(Text::Reloading).into())
+        .flex_none()
+        .child(Spinner::new().small().color(cx.theme().muted_foreground))
 }
 
 fn preview(choice: AppearanceChoice) -> Div {

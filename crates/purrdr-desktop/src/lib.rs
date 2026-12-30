@@ -12,14 +12,18 @@ mod chat_list;
 mod closing;
 mod commands;
 mod composer;
+mod connection_test;
 mod connections_page;
 mod controls;
 mod conversation_view;
 mod display_needs;
 mod dock;
+mod edit_connection;
 mod enter_address;
 mod fingerprint;
 mod folder_view;
+mod host_icon;
+mod host_page;
 mod host_status;
 mod hosts_page;
 mod keys;
@@ -59,8 +63,8 @@ mod tray_note;
 mod worktree_view;
 
 pub use app::{
-    Opening, composer_input, has_tray, listen_for_opening, reopen, request_input, start_as,
-    terminal_view,
+    Opening, composer_input, has_tray, listen_for_opening, reload_shown_host, reopen,
+    request_input, start_as, terminal_view,
 };
 pub use arrangement::Arrangement;
 #[cfg(target_os = "linux")]

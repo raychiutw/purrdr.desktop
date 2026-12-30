@@ -16,6 +16,7 @@ use purrdr_desktop_core::{
 use crate::add_ssh::{self, AddSsh};
 use crate::controls::ButtonLook as _;
 use crate::enter_address::{EnterAddress, confirm_fingerprint, other_ways};
+use crate::fingerprint::Answers;
 use crate::host_status::{method, told};
 use crate::parts::{
     Command, HTTPS_STATUS, PAIR, START, UPDATE, Words, continue_button, heading, labelled, note,
@@ -331,11 +332,19 @@ impl Render for AddHost {
                 AddingHost::ConfirmFingerprint {
                     address,
                     fingerprint,
-                } => confirm_fingerprint(address, fingerprint, &words, cx),
+                } => {
+                    let answers = Answers::while_adding(Action::ConfirmFingerprint, &words, cx);
+                    confirm_fingerprint(address, fingerprint, answers, &words, cx)
+                }
                 AddingHost::EnterSshDestination { .. } => page().children(self.ssh.clone()),
-                AddingHost::ConfirmHostKey(key) => add_ssh::confirm(key, &words, cx),
+                AddingHost::ConfirmHostKey(key) => {
+                    let answers = Answers::while_adding(Action::ConfirmHostKey, &words, cx);
+                    add_ssh::confirm(key, answers, &words, cx)
+                }
                 AddingHost::RelayOffered { reason } => relay_offered(*reason, &words, cx),
-                AddingHost::WaitingForApproval(code) => verification(code, &words, cx),
+                AddingHost::WaitingForApproval(code) => {
+                    verification(code, cancel(&words, cx), &words, cx)
+                }
                 AddingHost::SameHost { host, kind } => same_host(state, host, *kind, &words, cx),
                 AddingHost::Saving(way) => waiting(Text::SavingHost, *way, &words, cx),
                 AddingHost::Added(_) => self.added(state, &words, cx),
@@ -351,12 +360,18 @@ impl Render for AddHost {
                 AddingHost::Failed {
                     way: AddingWay::ThisComputer,
                     failure,
-                } => this_computer::failed(*failure, &words, cx),
+                    left_on_host,
+                } => this_computer::failed(*failure, *left_on_host, &words, cx),
                 AddingHost::Failed {
                     way: AddingWay::Ssh,
                     failure,
-                } => add_ssh::failed(*failure, &words, cx),
-                AddingHost::Failed { way, failure } => failed(*way, *failure, &words, cx),
+                    left_on_host,
+                } => add_ssh::failed(*failure, *left_on_host, &words, cx),
+                AddingHost::Failed {
+                    way,
+                    failure,
+                    left_on_host,
+                } => failed(*way, *failure, *left_on_host, &words, cx),
             },
         };
         let notices = notices(state, &words, cx);
@@ -524,7 +539,7 @@ fn relay_offered(reason: PairingFailure, words: &Words, cx: &App) -> Div {
         )
 }
 
-fn verification(code: &VerificationCode, words: &Words, cx: &App) -> Div {
+pub fn verification(code: &VerificationCode, cancel: Button, words: &Words, cx: &App) -> Div {
     let digits: Vec<char> = code.digits().chars().collect();
     let half = digits.len() / 2;
     let boxes = |digits: &[char]| {
@@ -560,10 +575,16 @@ fn verification(code: &VerificationCode, words: &Words, cx: &App) -> Div {
             .child(boxes(&digits[half..])),
         )
         .child(note(words.get(Text::WhereToEnterCode), cx))
-        .child(cancel(words, cx))
+        .child(cancel)
 }
 
-fn failed(way: AddingWay, failure: PairingFailure, words: &Words, cx: &App) -> Div {
+fn failed(
+    way: AddingWay,
+    failure: PairingFailure,
+    left_on_host: bool,
+    words: &Words,
+    cx: &App,
+) -> Div {
     let command_line = match failure {
         PairingFailure::NoSecureStorage => None,
         PairingFailure::HostTooOld => Some(UPDATE),
@@ -589,18 +610,18 @@ fn failed(way: AddingWay, failure: PairingFailure, words: &Words, cx: &App) -> D
         }
         _ => explain(failure),
     };
-    failure_page(failure, told, command_line, next, words, cx)
+    failure_page(failure, left_on_host, told, command_line, next, words, cx)
 }
 
 pub fn failure_page(
     failure: PairingFailure,
+    left_on_host: bool,
     (title, next): (Text, Text),
     command_line: Option<&'static str>,
     go_on: Button,
     words: &Words,
     cx: &App,
 ) -> Div {
-    let left_on_host = matches!(failure, PairingFailure::NotSaved { left_on_host: true });
     let is_a_warning = matches!(failure, PairingFailure::Ssh(SshTrouble::HostKeyChanged));
     let go_on = if is_a_warning {
         go_on.plain(cx)

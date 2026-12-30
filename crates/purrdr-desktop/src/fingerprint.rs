@@ -22,12 +22,27 @@ pub struct Comparison<'a> {
     pub label: String,
     pub fingerprint: &'a str,
     pub if_it_differs: Text,
+    pub answers: Answers,
+}
+
+pub struct Answers {
     pub confirm: Action,
+    pub cancel: Button,
+}
+
+impl Answers {
+    pub fn while_adding(confirm: Action, words: &Words, cx: &App) -> Self {
+        Self {
+            confirm,
+            cancel: cancel(words, cx),
+        }
+    }
 }
 
 impl Comparison<'_> {
     pub fn page(self, words: &Words, cx: &App) -> Div {
-        let Self { label, confirm, .. } = self;
+        let Self { label, answers, .. } = self;
+        let Answers { confirm, cancel } = answers;
         let label = format!("{label}: {}", self.fingerprint);
         let shown = TextView::markdown("fingerprint-text", in_groups(self.fingerprint))
             .selectable(true)
@@ -67,7 +82,7 @@ impl Comparison<'_> {
                     .w_full()
                     .justify_end()
                     .gap(layout::GAP)
-                    .child(cancel(words, cx))
+                    .child(cancel)
                     .child(
                         Button::new("confirm-fingerprint")
                             .plain(cx)
