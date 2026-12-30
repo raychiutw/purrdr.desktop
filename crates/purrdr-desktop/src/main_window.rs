@@ -105,13 +105,6 @@ pub struct MainWindow {
 impl MainWindow {
     fn pressed(&mut self, press: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let was_on_list = std::mem::take(&mut self.pressed_on_list);
-        let state = self.desktop.read(cx).state();
-        let width = window.viewport_size().width;
-        let is_on_sidebar = state.panel(width.as_f32()) == Some(PanelPlace::Over)
-            && press.position.y > habits(cx).title_bar_height;
-        if is_on_sidebar {
-            return app::apply_later(Action::HideChatPanel, cx);
-        }
         if press.button != MouseButton::Left || press.click_count != 2 {
             return;
         }
@@ -482,7 +475,21 @@ impl MainWindow {
             .occlude()
             .shadow_xl()
             .child(self.panel.clone());
-        div().absolute().inset_0().child(around).child(panel)
+        let beside = panes.sidebar.then(|| {
+            div()
+                .absolute()
+                .top(habits(cx).title_bar_height)
+                .bottom_0()
+                .left_0()
+                .w(sidebar)
+                .on_any_mouse_down(|_, _, cx| app::apply_later(Action::HideChatPanel, cx))
+        });
+        div()
+            .absolute()
+            .inset_0()
+            .children(beside)
+            .child(around)
+            .child(panel)
     }
 
     fn with_the_stop(

@@ -289,11 +289,11 @@ fn the_window_menu_arranges_with_the_keyboard(system: System, cx: &mut TestAppCo
     let main = screen.main;
     for (open, choose) in [
         (
-            "down down down down down down down down down down right",
+            "down down down down down down down right",
             "down down down enter",
         ),
         (
-            "down down down down down down down down down down down right",
+            "down down down down down down down down right",
             "down down enter",
         ),
     ] {

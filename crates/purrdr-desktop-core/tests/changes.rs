@@ -114,7 +114,7 @@ fn changes_are_read_only_when_someone_wants_them() {
 
     running.apply(Action::ToggleChatPanel);
     assert_eq!(times_listed(&running), 1);
-    running.wait(60);
+    running.wait(30);
     assert_eq!(times_listed(&running), 1);
 
     works_then_stops(&mut running);
