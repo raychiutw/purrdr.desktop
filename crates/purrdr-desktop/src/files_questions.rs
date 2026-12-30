@@ -246,6 +246,15 @@ fn ask(
             .or(words.get(Text::Cancel))
             .ask_either(window, cx, answered);
         }
+        FilesQuestion::LookAtPage(name) => {
+            Question::new(
+                words.about(Text::AskToLookAtWebPage, &name),
+                words.get(Text::LookAtPageTold),
+                words.get(Text::QuickLook),
+            )
+            .or(words.get(Text::Cancel))
+            .ask_either(window, cx, answered);
+        }
         FilesQuestion::CannotOpen { path, name } => {
             let host = shown.host.clone();
             Question::new(

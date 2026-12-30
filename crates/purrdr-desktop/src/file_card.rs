@@ -366,7 +366,15 @@ fn menu(file: &HostPath, words: &Words, cx: &App) -> Menu {
         Some(why) => copy.disabled(true).detail(why),
         None => copy.disabled(is_refused),
     };
-    menu.choice(save).separator().choice(copy_path).choice(copy)
+    let (host, shown) = (file.host().clone(), file.path().to_owned());
+    let show = Choice::new(words.get(Text::ShowInFilesWindow)).on_choose(move |_, cx| {
+        app::apply_later(Action::ShowInFiles(host.clone(), shown.clone()), cx)
+    });
+    menu.choice(save)
+        .choice(show)
+        .separator()
+        .choice(copy_path)
+        .choice(copy)
 }
 
 fn may_be_text(kind: FileKind) -> bool {

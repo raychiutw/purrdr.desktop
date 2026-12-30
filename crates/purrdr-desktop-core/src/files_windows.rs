@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 use std::fmt;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -16,10 +17,10 @@ use crate::file_paths::{
 };
 use crate::folder_reading::{FolderPage, ToReadFolder};
 use crate::host_book::Hosts;
-use crate::opening::{TemporaryFiles, shown_as_source};
+use crate::opening::{TemporaryFiles, may_be_program};
 use crate::runner::{Errand, Work};
 use crate::same_names::{Placing, ToPlace};
-use crate::transfers::{Task, ToStart, TransferNews, Transfers};
+use crate::transfers::{Fetched, Task, ToStart, TransferNews, Transfers};
 use crate::{
     Blocked, ConnectionKind, Deleting, DestinationPicker, FileChange, FileItem, FileSelect,
     FileSort, FileToOpen, FilesOutcome, FilesTrouble, FolderChoice, FolderName, HostId, Language,
@@ -41,7 +42,9 @@ pub enum FilesAct {
     DismissOutside,
     Open(String),
     OpenSelected,
-    QuickLook,
+    QuickLook {
+        can_preview: bool,
+    },
     Download {
         paths: Vec<String>,
         into: PathBuf,
@@ -80,6 +83,7 @@ pub enum FilesAct {
 #[derive(Clone, PartialEq, Eq)]
 pub enum FilesQuestion {
     OpenPage(String),
+    LookAtPage(String),
     CannotOpen {
         path: String,
         name: String,
@@ -287,6 +291,7 @@ struct ToDelete {
 
 enum Asking {
     OpenPage(String),
+    LookAtPage(String),
     CannotOpen(String),
     LeaveTransfers,
     TooLarge(TooLarge),
@@ -638,11 +643,11 @@ impl FilesWindows {
                     }
                 }
             }
-            FilesAct::QuickLook => {
+            FilesAct::QuickLook { can_preview } => {
                 let item = browsing.selected_items().into_iter();
                 let item = item.filter(|item| !item.is_folder);
                 if let Some(item) = item.take(1).next() {
-                    self.open_item(host, &item.path, true);
+                    self.open_item(host, &item.path, can_preview);
                 }
             }
             FilesAct::Download { paths, into } => {
@@ -814,6 +819,11 @@ impl FilesWindows {
                     self.fetch(host, &path, OpenHow::Browser);
                 }
             }
+            Some(Asking::LookAtPage(path)) => {
+                if agrees {
+                    self.fetch(host, &path, OpenHow::QuickLook);
+                }
+            }
             Some(Asking::CannotOpen(_) | Asking::TooLarge(_)) => {}
             Some(Asking::LeaveTransfers) => {
                 if !agrees {
@@ -839,8 +849,11 @@ impl FilesWindows {
             return;
         }
         match OpensAs::of(name_of(path)) {
-            OpensAs::Program => open.asking = Some(Asking::CannotOpen(path.to_owned())),
+            OpensAs::Page if only_looks => {
+                open.asking = Some(Asking::LookAtPage(path.to_owned()));
+            }
             _ if only_looks => self.fetch(host, path, OpenHow::QuickLook),
+            OpensAs::Program => open.asking = Some(Asking::CannotOpen(path.to_owned())),
             OpensAs::Page => open.asking = Some(Asking::OpenPage(path.to_owned())),
             OpensAs::Text => self.to_edit.push((host.clone(), path.to_owned())),
             OpensAs::Other => self.fetch(host, path, OpenHow::DefaultProgram),
@@ -1038,18 +1051,17 @@ impl FilesWindows {
         if let Some(folder) = &finished.folder {
             self.reload_folder(&finished.host, folder);
         }
-        if let Some((path, how)) = finished.opens {
-            let is_page = path
-                .file_name()
-                .is_some_and(|name| OpensAs::of(&name.to_string_lossy()) == OpensAs::Page);
-            let path = if how == OpenHow::QuickLook && is_page {
-                shown_as_source(path)
-            } else {
-                path
-            };
+        if let Some(Fetched { from, place, how }) = finished.opens {
+            if how != OpenHow::QuickLook && may_be_program(&place) {
+                fs::remove_file(&place).ok();
+                if let Some(open) = &mut self.kept(&finished.host).open {
+                    open.asking = Some(Asking::CannotOpen(from));
+                }
+                return;
+            }
             self.to_open.push(FileToOpen {
                 host: finished.host.clone(),
-                path,
+                path: place,
                 how,
             });
         }
@@ -1176,6 +1188,7 @@ impl Open {
         }
         match self.asking.as_ref()? {
             Asking::OpenPage(path) => Some(FilesQuestion::OpenPage(name_of(path).to_owned())),
+            Asking::LookAtPage(path) => Some(FilesQuestion::LookAtPage(name_of(path).to_owned())),
             Asking::CannotOpen(path) => Some(FilesQuestion::CannotOpen {
                 path: path.clone(),
                 name: name_of(path).to_owned(),

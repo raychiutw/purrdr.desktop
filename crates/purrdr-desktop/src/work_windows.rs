@@ -171,22 +171,16 @@ pub fn keep_up(cx: &mut App) {
 }
 
 fn open_file(file: FileToOpen, cx: &mut App) {
-    let window = window_of(&WorkWindow::Files(file.host), cx);
-    let previews = file.how == OpenHow::QuickLook;
-    if previews && let Some(window) = window {
-        let path = file.path.clone();
-        let is_shown = window.update(cx, |_, window, _| {
-            let can_preview = window.can_preview_files();
-            if can_preview {
-                window.preview_file(&path, &LookWithKey);
-            }
-            can_preview
-        });
-        if is_shown.unwrap_or(false) {
-            return;
-        }
+    if file.how != OpenHow::QuickLook {
+        return cx.open_with_system(&file.path);
     }
-    cx.open_with_system(&file.path);
+    if let Some(window) = window_of(&WorkWindow::Files(file.host), cx) {
+        window
+            .update(cx, |_, window, _| {
+                window.preview_file(&file.path, &LookWithKey);
+            })
+            .ok();
+    }
 }
 
 fn open(which: WorkWindow, times_asked: u64, comes_forward: bool, cx: &mut App) {

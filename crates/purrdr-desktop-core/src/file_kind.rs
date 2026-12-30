@@ -23,6 +23,10 @@ impl HostPath {
         }
     }
 
+    pub fn host(&self) -> &HostId {
+        &self.host
+    }
+
     pub fn path(&self) -> &str {
         &self.path
     }
@@ -58,14 +62,20 @@ pub enum FileKind {
 
 impl FileKind {
     pub fn of(path: &str) -> Self {
+        match Self::named(&safe_name(file_name(path))) {
+            Self::Program => Self::Program,
+            _ => Self::named(path),
+        }
+    }
+
+    fn named(path: &str) -> Self {
         match extension(path).as_str() {
             "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "tif" | "tiff" => Self::Picture,
             "mp4" | "mov" | "m4v" | "webm" | "mkv" | "avi" => Self::Video,
             "mp3" | "m4a" | "wav" | "aac" | "flac" | "ogg" => Self::Audio,
             "pdf" => Self::Pdf,
-            "html" | "htm" | "xhtml" | "xht" | "shtml" | "shtm" | "mhtml" | "mht" | "svg" => {
-                Self::WebPage
-            }
+            "html" | "htm" | "xhtml" | "xht" | "shtml" | "shtm" | "mhtml" | "mht" | "svg"
+            | "webarchive" => Self::WebPage,
             "csv" | "tsv" => Self::Table,
             "txt" | "text" | "log" | "md" | "markdown" | "mdx" | "json" | "jsonl" | "yaml"
             | "yml" | "toml" | "xml" | "ini" | "conf" | "diff" | "patch" | "swift" | "kt"
@@ -81,7 +91,9 @@ impl FileKind {
             | "url" | "webloc" | "jar" | "py" | "pyw" | "pyz" | "rb" | "pl" | "php" | "tcl"
             | "scpt" | "scptd" | "applescript" | "workflow" | "action" | "pkg" | "mpkg" | "dmg"
             | "iso" | "terminal" | "deb" | "rpm" | "appimage" | "run" | "desktop" | "dll"
-            | "so" | "dylib" | "bin" | "out" | "o" => Self::Program,
+            | "so" | "dylib" | "bin" | "out" | "o" | "appref-ms" | "apk" | "csh" | "gadget"
+            | "inf" | "ins" | "ipa" | "ksh" | "mobileconfig" | "msc" | "msp" | "mst"
+            | "prefpane" | "scf" => Self::Program,
             _ => Self::Other,
         }
     }
@@ -100,8 +112,8 @@ pub(crate) fn is_shown_as_a_card(path: &str) -> bool {
     }
 }
 
-fn extension(path: &str) -> String {
-    let name = safe_name(file_name(path));
+pub(crate) fn extension(path: &str) -> String {
+    let name = file_name(path).trim_matches(|letter: char| letter == '.' || letter.is_whitespace());
     let extension = name
         .rsplit_once('.')
         .filter(|(before, _)| !before.is_empty());
@@ -145,4 +157,20 @@ pub fn told_file_size(bytes: u64) -> String {
     }
     let rounds_up = unit > 0 && rest >= 500;
     format!("{} {}", whole + u64::from(rounds_up), units[unit])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_name_never_hides_a_program() {
+        for name in [
+            format!("{}.bat.xxxxxxxxxxx", "a".repeat(116)),
+            format!("{}.mobileconfig", "a".repeat(200)),
+        ] {
+            assert_eq!(FileKind::of(&name), FileKind::Program, "{name}");
+        }
+        assert_eq!(FileKind::of("photo.png"), FileKind::Picture);
+    }
 }

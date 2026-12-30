@@ -7351,6 +7351,10 @@ texts! {
         en: "It may have been moved or deleted. The list is up to date now.",
         zh_hant: "可能被移動或刪除了。清單已更新。",
     }
+    ShowInFilesWindow {
+        en: "Show in Files Window",
+        zh_hant: "在檔案視窗中顯示",
+    }
     CannotShowInFiles {
         en: "Can't Show It in the Files Window",
         zh_hant: "無法在檔案視窗中顯示",
@@ -7874,6 +7878,10 @@ texts! {
     OpenPageInBrowserOffMac {
         en: "Open “{name}” in Your Browser?",
         zh_hant: "要用瀏覽器開啟「{name}」嗎？",
+    }
+    LookAtPageTold {
+        en: "It may connect to other websites when it is shown. Only look at it if you trust it.",
+        zh_hant: "顯示時可能連到外部網站。只查看你信任的內容。",
     }
     OpenPageInBrowserTold {
         en: "Pages can run code and connect to the internet. Open it only if you trust it.",

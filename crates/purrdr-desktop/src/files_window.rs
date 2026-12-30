@@ -15,6 +15,7 @@ use crate::files_parts::act;
 use crate::files_questions::FilesQuestions;
 use crate::keys::{LookWithKey, MoveInFiles, OpenWithKey, RenameWithKey};
 use crate::parts::Words;
+use crate::system::habits;
 use crate::work_windows::{self, WorkWindow};
 use crate::{app, files_look};
 
@@ -248,7 +249,8 @@ impl FilesWindowView {
     }
 
     pub fn look(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.act(FilesAct::QuickLook, cx);
+        let can_preview = habits(cx).uses_system_panels;
+        self.act(FilesAct::QuickLook { can_preview }, cx);
     }
 
     pub fn new_folder(&mut self, _: &mut Window, cx: &mut Context<Self>) {

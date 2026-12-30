@@ -300,6 +300,18 @@ fn space_looks_at_a_file_on_a_mac(cx: &mut TestAppContext) {
     assert!(!closes.is_empty());
 }
 
+#[gpui_kit::test]
+fn space_opens_a_file_on_windows_but_never_a_program(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Windows, &["photo.png", "setup.exe"], cx);
+    select(&mut screen, files, "setup.exe");
+    screen.press_in(files, "space");
+    assert_eq!(screen.cx.opened_path(), None);
+    screen.answer(files, false);
+    select(&mut screen, files, "photo.png");
+    screen.press_in(files, "space");
+    assert!(screen.cx.opened_path().is_some());
+}
+
 fn files_open_as_they_do_in_a_chat(system: System, cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(system, &["photo.png", "page.html", "tool.sh"], cx);
     screen.double_click(files, there("photo.png"));

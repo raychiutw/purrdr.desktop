@@ -169,7 +169,13 @@ pub(crate) struct Transfers {
 pub(crate) struct Finished {
     pub host: HostId,
     pub folder: Option<String>,
-    pub opens: Option<(PathBuf, OpenHow)>,
+    pub opens: Option<Fetched>,
+}
+
+pub(crate) struct Fetched {
+    pub from: String,
+    pub place: PathBuf,
+    pub how: OpenHow,
 }
 
 pub(crate) struct ToStart {
@@ -266,7 +272,16 @@ impl Transfers {
                             landed.same_name == Some(SameNameOutcome::NotReplaced);
                         kept.same_name = landed.same_name;
                         kept.shown.done = kept.shown.total;
-                        let opens = landed.place.clone().zip(kept.opens);
+                        let opens = match (&kept.task, landed.place.clone(), kept.opens) {
+                            (Task::Download { path, .. }, Some(place), Some(how)) => {
+                                Some(Fetched {
+                                    from: path.clone(),
+                                    place,
+                                    how,
+                                })
+                            }
+                            _ => None,
+                        };
                         let first = landed.left_out.first().map(|item| item.trouble);
                         kept.shown.status = if is_not_replaced {
                             TransferStatus::Failed(first.unwrap_or(FilesTrouble::Interrupted))

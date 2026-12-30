@@ -1,123 +1,44 @@
 use std::collections::VecDeque;
 use std::fs;
-use std::io;
+use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
 
-use crate::HostId;
+use crate::file_kind::{extension, runs};
+use crate::{FileKind, HostId};
 
 const MOST_BYTES: u64 = 500 << 20;
 
-const PROGRAMS: [&str; 46] = [
-    "action",
-    "app",
-    "appimage",
-    "appref-ms",
-    "apk",
-    "bat",
-    "bin",
-    "cmd",
-    "com",
-    "command",
-    "cpl",
-    "csh",
-    "deb",
-    "desktop",
-    "dmg",
-    "exe",
-    "gadget",
-    "hta",
-    "inf",
-    "ins",
-    "ipa",
-    "iso",
-    "jar",
-    "jse",
-    "ksh",
-    "lnk",
-    "mobileconfig",
-    "mpkg",
-    "msc",
-    "msi",
-    "msp",
-    "mst",
-    "pif",
-    "pkg",
-    "prefpane",
-    "reg",
-    "rpm",
-    "run",
-    "scf",
-    "scpt",
-    "scr",
-    "terminal",
-    "url",
-    "vbe",
-    "webloc",
-    "workflow",
-];
-const PAGES: [&str; 8] = [
-    "htm",
-    "html",
-    "mht",
-    "mhtml",
-    "shtml",
-    "svg",
-    "webarchive",
-    "xhtml",
-];
-const TEXTS: [&str; 82] = [
+const ALSO_TEXTS: [&str; 49] = [
     "astro",
     "bash",
-    "c",
-    "cc",
     "cfg",
+    "cjs",
     "clj",
     "cmake",
-    "conf",
-    "cpp",
-    "cs",
-    "css",
-    "csv",
+    "csh",
     "cts",
-    "dart",
-    "diff",
     "env",
     "ex",
     "exs",
     "fish",
     "fs",
-    "go",
     "gql",
     "gradle",
     "graphql",
-    "h",
-    "hpp",
     "hs",
-    "ini",
-    "java",
     "jl",
     "js",
-    "json",
     "json5",
     "jsonc",
-    "jsx",
-    "kt",
+    "ksh",
     "kts",
     "less",
     "lock",
-    "log",
-    "lua",
-    "m",
-    "markdown",
-    "md",
-    "mdx",
     "mjs",
-    "mm",
     "mts",
     "nix",
-    "patch",
     "php",
     "pl",
     "plist",
@@ -129,27 +50,16 @@ const TEXTS: [&str; 82] = [
     "py",
     "r",
     "rb",
-    "rs",
     "rst",
     "sass",
-    "scala",
-    "scss",
     "sh",
-    "sql",
     "svelte",
-    "swift",
     "tex",
     "tf",
-    "toml",
-    "ts",
-    "tsv",
-    "tsx",
-    "txt",
     "vbs",
     "vue",
     "wsf",
-    "xml",
-    "yaml",
+    "zsh",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -176,19 +86,15 @@ pub struct FileToOpen {
 
 impl OpensAs {
     pub fn of(name: &str) -> Self {
-        let extension = match name.rsplit_once('.') {
-            Some((stem, extension)) if !stem.is_empty() => extension.to_lowercase(),
-            _ => String::new(),
-        };
-        let extension = extension.as_str();
-        if PROGRAMS.contains(&extension) {
-            Self::Program
-        } else if PAGES.contains(&extension) {
-            Self::Page
-        } else if extension.is_empty() || TEXTS.contains(&extension) || extension == "yml" {
-            Self::Text
-        } else {
-            Self::Other
+        let extension = extension(name);
+        if extension.is_empty() || ALSO_TEXTS.contains(&extension.as_str()) {
+            return Self::Text;
+        }
+        match FileKind::of(name) {
+            FileKind::Program => Self::Program,
+            FileKind::WebPage => Self::Page,
+            FileKind::Text | FileKind::Table => Self::Text,
+            _ => Self::Other,
         }
     }
 }
@@ -260,18 +166,22 @@ fn create_private(folder: &Path) -> io::Result<()> {
     fs::create_dir(folder)
 }
 
-pub(crate) fn shown_as_source(path: PathBuf) -> PathBuf {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let source = path.with_file_name(format!("{name}.txt"));
-    match fs::rename(&path, &source) {
-        Ok(()) => source,
-        Err(_) => path,
-    }
+pub(crate) fn may_be_program(place: &Path) -> bool {
+    let mut start = Vec::new();
+    let opened = fs::File::open(place);
+    let read = opened.and_then(|file| file.take(4).read_to_end(&mut start));
+    read.is_err() || runs(&start)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_cannot_be_read_may_be_a_program() {
+        let folder = tempfile::tempdir().expect("暫存資料夾");
+        assert!(may_be_program(&folder.path().join("missing.png")));
+    }
 
     #[test]
     fn the_oldest_files_make_room_for_new_ones_and_all_go_in_the_end() {
@@ -300,10 +210,17 @@ mod tests {
             (".env", OpensAs::Text),
             ("Makefile", OpensAs::Text),
             ("deploy.sh", OpensAs::Text),
+            ("deploy.zsh", OpensAs::Text),
+            ("notes.", OpensAs::Text),
+            ("setup.exe.", OpensAs::Program),
             ("export.csv", OpensAs::Text),
+            ("profile.mobileconfig", OpensAs::Program),
+            ("saved.webarchive", OpensAs::Page),
             ("photo.png", OpensAs::Other),
         ] {
             assert_eq!(OpensAs::of(name), kind, "{name}");
         }
+        let long = format!("{}.mobileconfig", "a".repeat(200));
+        assert_eq!(OpensAs::of(&long), OpensAs::Program);
     }
 }
