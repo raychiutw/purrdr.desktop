@@ -727,6 +727,10 @@ impl Relays {
         }
     }
 
+    pub fn look_for_again(&mut self, key: &SignInKey) {
+        self.looked_for.remove(key);
+    }
+
     pub fn paired_again(&mut self) {
         self.looked_for.clear();
     }

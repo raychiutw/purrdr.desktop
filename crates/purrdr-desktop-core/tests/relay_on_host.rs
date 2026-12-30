@@ -343,6 +343,66 @@ fn a_device_that_may_be_shared_is_kept_and_told() {
     assert!(running.state().left_on_host.is_some());
 }
 
+fn unread_after_reopening() -> Running {
+    let running = added();
+    let relay = relay_sign_ins(&running).remove(0);
+    running.computer.secrets.lock(&relay);
+    let running = running.reopen();
+    assert_eq!(running.status(), HostStatus::Connected);
+    assert_eq!(running.state().relays[0].hosts, []);
+    running.computer.secrets.unlock(&relay);
+    running
+}
+
+#[test]
+fn a_relay_that_could_not_be_read_is_read_again() {
+    let mut running = unread_after_reopening();
+    running.wait(60);
+    let host = running.state().hosts[0].id.clone();
+    assert_eq!(running.state().relays[0].hosts, [host]);
+}
+
+#[test]
+fn a_new_way_in_is_kept_though_the_old_relay_is_not_known() {
+    let mut running = unread_after_reopening();
+    let old = running.state().relays[0].address.clone();
+    let elsewhere = "https://elsewhere.example";
+    studio(&running).relay().moves_to(elsewhere);
+    act(&mut running, RelayAct::Show(old));
+    let_use(&mut running);
+    check_again(&mut running);
+    assert_eq!(times_given(&running), 2);
+    assert_eq!(on_host(&running).stage, RelayOnHostStage::Waiting);
+    assert!(on_host(&running).replaces_another);
+    let methods = running.state().hosts[0].connections.all();
+    assert_eq!(methods.len(), 2);
+    assert_eq!(methods[1].relay.as_deref(), Some(elsewhere));
+}
+
+#[test]
+fn an_old_sign_in_that_cannot_be_read_may_stay_on_the_host() {
+    let mut running = added();
+    let_use(&mut running);
+    let relay = relay_sign_ins(&running).remove(0);
+    running.computer.secrets.is_busy_once(&relay);
+    check_again(&mut running);
+    assert_eq!(on_host(&running).stage, RelayOnHostStage::Done);
+    assert!(running.state().left_on_host.is_some());
+}
+
+#[test]
+fn removing_an_offline_host_says_its_device_may_remain() {
+    let mut running = added();
+    studio(&running).goes_offline();
+    running.finish_retries();
+    running.remove_first();
+    running.finish_retries();
+    assert!(running.state().hosts.is_empty());
+    assert_eq!(running.computer.secrets.count(), 1);
+    assert_eq!(studio(&running).devices(), 1);
+    assert!(running.state().left_on_host.is_some());
+}
+
 #[test]
 fn a_new_way_in_that_did_not_arrive_may_stop_the_old_one() {
     let mut running = added();

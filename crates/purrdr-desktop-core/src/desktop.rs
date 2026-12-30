@@ -2645,6 +2645,7 @@ impl Desktop {
             Event::RelayTokenGone(account) => self.relays.token_is_gone(&account),
             Event::RelayLookedAt(address, version) => self.relays.looked_at(&address, version),
             Event::RelayFound(key, relay) => self.hosts.note_relay(&key, relay),
+            Event::RelayNotRead(key) => self.relays.look_for_again(&key),
             Event::RelaysAreDue => self.relays.is_due(),
             Event::Metered(host, meter) => {
                 if let Some(today) = self.today() {

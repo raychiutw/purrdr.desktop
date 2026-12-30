@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use purrdr_relay_client::{
     Client, CloudflareError, CloudflareToken, Credentials, HostInstallation, SshSettings,
@@ -11,7 +11,7 @@ use purrdr_relay_client::{
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::sync::{Mutex as Turn, OwnedMutexGuard, mpsc};
 use tokio::task::spawn_blocking;
-use tokio::time::Instant;
+use tokio::time::{Instant, sleep};
 
 use crate::absences::ToCount;
 use crate::adding::{Attempt, Progress};
@@ -48,6 +48,7 @@ use crate::{Typed, Viewer};
 const UNNAMED_COMPUTER: &str = "Computer";
 const WORKERS: usize = 2;
 const RELAY_TOKEN: &str = "cloudflare-token:";
+const READ_RELAY_AGAIN: Duration = Duration::from_secs(30);
 const SSH_HOST_KEYS: &str = "ssh_known_hosts";
 
 pub(crate) type Clock = Arc<dyn Fn() -> SystemTime + Send + Sync>;
@@ -238,6 +239,7 @@ pub(crate) enum Event {
     RelayTokenGone(String),
     RelayLookedAt(String, Option<String>),
     RelayFound(SignInKey, String),
+    RelayNotRead(SignInKey),
     RelayTended(u64, String, RelayTended),
     RelaysAreDue,
     Metered(HostId, TrafficMeter),
@@ -290,6 +292,11 @@ pub(crate) struct Reach {
 impl Reach {
     pub async fn remove(self, key: SignInKey, what: Removing, reporter: Reporter) {
         let _turn = self.turn(&key).await;
+        let may_share = self.may_share_mut().iter().any(|it| it.host == key.host);
+        let _one_at_a_time = match may_share {
+            true => Some(self.leaving.lock().await),
+            false => None,
+        };
         let still_on_host = match self.load(&key, Asking::IfNeeded).await {
             Ok(Some(kept)) => self.leave(&key, &kept, what).await,
             Ok(None) | Err(SecretStoreFailed) => true,
@@ -299,11 +306,6 @@ impl Reach {
     }
 
     async fn leave(&self, key: &SignInKey, kept: &Credentials, what: Removing) -> StillOnHost {
-        let may_share = self.may_share_mut().iter().any(|it| it.host == key.host);
-        let _one_at_a_time = match may_share {
-            true => Some(self.leaving.lock().await),
-            false => None,
-        };
         let device = device_of(kept);
         if device.is_some_and(|device| self.revoked().contains(&device)) {
             return false;
@@ -425,11 +427,18 @@ impl Reach {
     }
 
     pub async fn find_relay(self, key: SignInKey, reporter: Reporter) {
-        if let Ok(Some(credentials)) = self.load(&key, Asking::Never).await
-            && let Some(relay) = credentials.relay_address()
-        {
-            let relay = relay.trim_end_matches('/').to_owned();
-            reporter.report(Event::RelayFound(key, relay));
+        match self.load(&key, Asking::Never).await {
+            Ok(Some(credentials)) => {
+                if let Some(relay) = credentials.relay_address() {
+                    let relay = relay.trim_end_matches('/').to_owned();
+                    reporter.report(Event::RelayFound(key, relay));
+                }
+            }
+            Ok(None) => {}
+            Err(SecretStoreFailed) => {
+                sleep(READ_RELAY_AGAIN).await;
+                reporter.report(Event::RelayNotRead(key));
+            }
         }
     }
 

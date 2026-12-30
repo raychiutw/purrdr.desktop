@@ -6,7 +6,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::sleep;
 
 use crate::connections::{ConnectionKind, ConnectionMethod, SignInKey};
-use crate::secrets::Asking;
+use crate::secrets::{Asking, SecretStoreFailed};
 use crate::services::{Event, Reach, Reporter};
 use crate::{HostId, NotOnRelay};
 
@@ -72,16 +72,22 @@ impl Reach {
         let same = kept
             .iter()
             .position(|kept| kept.relay.as_deref() == Some(&answered));
-        let old = same.or_else(|| (is_there && !kept.is_empty()).then_some(0));
+        let unread = || kept.iter().position(|kept| kept.relay.is_none());
+        let old = same
+            .or_else(unread)
+            .or_else(|| (!kept.is_empty()).then_some(0));
         if let Some(old) = old {
             let key = SignInKey::of(&host, &kept.swap_remove(old));
             let old = match self.renew(&key, &credentials).await {
                 Ok(old) => old,
                 Err(why) => return RelayJoined::Failed(why),
             };
-            if let Some(old) = old
-                && self.revoke(&old, Some(&host)).await
-            {
+            let may_remain = match old {
+                Ok(Some(old)) => self.revoke(&old, Some(&host)).await,
+                Ok(None) => false,
+                Err(SecretStoreFailed) => true,
+            };
+            if may_remain {
                 reporter.report(Event::LeftBehind(host));
             }
             return RelayJoined::Ready {
@@ -119,7 +125,7 @@ impl Reach {
         &self,
         key: &SignInKey,
         new: &Credentials,
-    ) -> Result<Option<Credentials>, NotOnRelay> {
+    ) -> Result<Result<Option<Credentials>, SecretStoreFailed>, NotOnRelay> {
         let _turn = self.turn(key).await;
         let old = self.load(key, Asking::IfNeeded).await;
         if self.save(key, new).await.is_err() {
@@ -128,8 +134,7 @@ impl Reach {
             }
             return Err(NotOnRelay::OldMayHaveStopped);
         }
-        let old = old.ok().flatten();
-        Ok(old.filter(|old| device_of(old) != device_of(new)))
+        Ok(old.map(|old| old.filter(|old| device_of(old) != device_of(new))))
     }
 }
 
