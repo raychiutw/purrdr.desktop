@@ -206,14 +206,17 @@ fn images_and_attachments_are_not_kept_and_load_after_reconnecting(cx: &mut Test
     let mut screen = with_two_chats(System::CURRENT, cx);
     let host = screen.computer.host.clone();
     host.files().has("/tmp/sheet.png", drawn(400, 200));
-    host.files().has("/tmp/photo.heic", "a picture");
+    host.files().has("/work/photo.heic", "a picture");
     host.files().has("/work/chart.png", drawn(400, 200));
-    let uploads = [("image", "/tmp/sheet.png"), ("image", "/tmp/photo.heic")];
+    let uploads = [("image", "/tmp/sheet.png")];
     host.writes(
         "t2",
         [
-            FakeMessage::user("u1", "Fix it like this").uploads(2, &uploads),
-            FakeMessage::agent("b2", "![Sales chart](/work/chart.png)"),
+            FakeMessage::user("u1", "Fix it like this").uploads(1, &uploads),
+            FakeMessage::agent(
+                "b2",
+                "![Sales chart](/work/chart.png)\n\n![Team photo](/work/photo.heic)",
+            ),
         ],
     );
     screen.settle();
@@ -222,6 +225,7 @@ fn images_and_attachments_are_not_kept_and_load_after_reconnecting(cx: &mut Test
     let not_kept = [
         "Image, Not available offline",
         "Sales chart, Not available offline",
+        "Team photo, Not available offline",
     ];
     screen.click_label(main, "Release notes, Idle, Studio Mac");
     wait(&mut screen, LONG_ENOUGH_TO_KEEP);

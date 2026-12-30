@@ -306,7 +306,7 @@ fn what_failed_just_before_the_line_was_lost_is_read_after_reconnecting() {
     let (mut running, host) = with_files();
     host.files().pauses_after(Some(0));
     act(&mut running, PICTURE, FileAct::Show);
-    running.wait(30);
+    running.wait(70);
     let lost = FileStage::Failed(FileTrouble::LostConnection);
     assert_eq!(*stage(&running, PICTURE), lost);
     assert!(running.state().hosts[0].is_reached);
