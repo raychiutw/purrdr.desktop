@@ -5505,7 +5505,7 @@ texts! {
     }
     ChatMayHaveChanged {
         en: "This chat may have new messages, so this one wasn't sent. Check the chat, then send it again.",
-        zh_hant: "聊天可能有新的內容，所以這則訊息還沒有送出。請確認後再送。",
+        zh_hant: "聊天可能有新的內容，所以這則訊息沒有送出。請確認後再送。",
     }
     AgentAsksYou {
         en: "The agent is waiting for your answer, so this message wasn't sent.",

@@ -39,12 +39,13 @@ pub(crate) enum News {
         greeting: Greeting,
         service: Option<HostServiceId>,
     },
-    GreetedAgain(Greeting),
+    GreetedAgain(Greeting, bool),
     Standing(Standing),
     Ended(HostTrouble),
     TakesLong,
     Chats(Vec<Chat>),
     OtherChats(OtherChats),
+    HostTooOldForSources,
     LastMessagesRead,
     Workspaces(Result<Vec<Workspace>, Cause>),
     ListedAgain(Result<(), Cause>),
@@ -571,8 +572,9 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                     if is_another_host(service.as_ref(), answered.as_ref()) {
                         return HostTrouble::IdentityChanged;
                     }
-                    teller.tell(News::GreetedAgain(Greeting::of(connection)));
-                    if lost.take().is_some() {
+                    let was_lost = lost.take().is_some();
+                    teller.tell(News::GreetedAgain(Greeting::of(connection), was_lost));
+                    if was_lost {
                         chats = connection.watch_chats();
                         listing = true;
                         others = Some(connection.watch_other_chats());
@@ -627,7 +629,11 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
             }
             update = next_others(&mut others), if lost.is_none() => match update {
                 Some(Ok(update)) => teller.tell(News::OtherChats(update)),
-                None | Some(Err(Error::HostTooOld)) => others = None,
+                Some(Err(Error::HostTooOld)) => {
+                    others = None;
+                    teller.tell(News::HostTooOldForSources);
+                }
+                None => others = None,
                 Some(Err(_)) => {}
             },
             _ = refreshed(&mut last_messages), if lost.is_none() => {

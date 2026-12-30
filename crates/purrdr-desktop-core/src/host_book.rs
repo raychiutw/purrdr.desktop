@@ -599,7 +599,10 @@ impl Hosts {
                     Some(Happened::Connected)
                 }
             }
-            News::GreetedAgain(greeting) => {
+            News::GreetedAgain(greeting, was_lost) => {
+                if was_lost {
+                    host.others.is_on_a_new_line();
+                }
                 host.abilities = Some(greeting.abilities);
                 host.read_only = greeting.read_only;
                 watching.read_only = greeting.read_only;
@@ -645,8 +648,12 @@ impl Hosts {
                 host.others.list(listed, now);
                 return Some(Heard::OtherChats);
             }
+            News::HostTooOldForSources => {
+                host.others.cannot_be_listed();
+                return Some(Heard::Status(None));
+            }
             News::LastMessagesRead => {
-                host.others.read_last();
+                host.others.has_read_last();
                 return Some(Heard::OtherChats);
             }
             News::Workspaces(update) => {

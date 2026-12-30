@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::elsewhere::{ChatAbilities, HERDR_NAME, OtherChat, SourceTrouble};
 use crate::host_book::Hosts;
 use crate::offline::Offline;
+use crate::offline_files::LastSaid;
 use crate::requests::Requests;
 use crate::{Host, HostId, HostStatus, Language, Text, Token};
 
@@ -195,6 +196,7 @@ pub struct Chat {
     pub last_active: Option<Timestamp>,
     pub(crate) last_reply: Option<Timestamp>,
     pub(crate) last_message: Option<String>,
+    pub(crate) last_said: Option<LastSaid>,
     pub(crate) source_name: Option<String>,
     pub(crate) source_trouble: Option<SourceTrouble>,
     pub has_ended: bool,
@@ -325,6 +327,7 @@ fn shown(host: &Host, chat: &relay::Chat, status: relay::ChatStatus) -> Chat {
         last_active,
         last_reply: last_active.filter(|_| last.is_some_and(|last| !last.from_user)),
         last_message: last.map(|last| last.text.clone()),
+        last_said: last.and_then(LastSaid::of),
         source_name: None,
         source_trouble: None,
         has_ended: false,

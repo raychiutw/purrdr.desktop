@@ -32,7 +32,7 @@ use crate::connections::{
 use crate::conversation::{Change, Conversation};
 use crate::diagnostic_log::DiagnosticLog;
 use crate::editing::{Edited, Editing};
-use crate::elsewhere::{OtherChat, OtherChats, Said};
+use crate::elsewhere::{OtherChats, Said};
 use crate::files_windows::FilesWindows;
 use crate::force_quit::Now;
 use crate::hidden_relays::HiddenRelays;
@@ -4956,14 +4956,12 @@ impl Desktop {
     }
 
     fn in_line(&self, chat: &ChatKey) -> Option<InLine> {
+        let shown = self.state.chat(chat);
         Some(InLine {
             since: Timestamp::try_from(self.runner.now()).ok()?,
             session: self.session_of(chat),
-            last_said: self.hosts.other(chat).and_then(OtherChat::last_known),
-            to_group: self
-                .state
-                .chat(chat)
-                .is_some_and(|chat| chat.posts_to().is_some()),
+            last_said: shown.and_then(|shown| shown.last_said),
+            to_group: shown.is_some_and(|shown| shown.posts_to().is_some()),
         })
     }
 
@@ -5011,7 +5009,8 @@ impl Desktop {
 
     fn line_moves_elsewhere(&mut self, host: &HostId) {
         let others = self.hosts.others(host);
-        if self.hosts.is_connected(host) && others.is_some_and(OtherChats::are_listed) {
+        let is_settled = |others: &OtherChats| others.are_listed() || others.host_is_too_old();
+        if self.hosts.is_connected(host) && others.is_some_and(is_settled) {
             self.line_moves(host, |chat| chat.source().is_some());
             let mut outboxes = self.outboxes.iter();
             let waits = outboxes.any(|(chat, outbox)| {
@@ -5196,19 +5195,27 @@ impl Desktop {
         let shown = self.state.chat(chat);
         let asks = shown.is_some_and(|chat| chat.status == ChatStatus::NeedsYou);
         let now = Timestamp::try_from(self.runner.now()).unwrap_or_default();
-        let to_group = other.is_some_and(|other| !other.abilities.sends);
+        let to_group = other.is_some_and(|other| {
+            let abilities = other.abilities;
+            abilities.posts_to_group && !abilities.sends
+        });
+        let others = self.hosts.others(chat.host());
+        let is_too_old = chat.source().is_some() && others.is_some_and(OtherChats::host_is_too_old);
         let said = self.hosts.said_elsewhere(chat);
         let conversation = other.and_then(|other| other.known.conversation.as_ref());
         let goes_on = outbox.goes_on_in(conversation);
         let turn = |in_line: InLine| match (may_act, in_line.turn(now, session, to_group)) {
-            (Err(Blocked::Offline | Blocked::Source(SourceTrouble::Unknown)), _) => Turn::Waits,
+            (Err(Blocked::Offline), _) => Turn::Waits,
+            _ if is_too_old => Turn::Ends(NotSent::HostTooOld),
+            (_, Turn::Ends(NotSent::WaitedTooLong)) => Turn::Ends(NotSent::WaitedTooLong),
+            (Err(Blocked::Source(SourceTrouble::Unknown)), _) => Turn::Waits,
             (_, Turn::Ends(why)) => Turn::Ends(why),
             (Err(blocked), _) => Turn::Ends(blocked.into()),
             (Ok(()), _) if asks => Turn::Ends(NotSent::AgentAsks),
             (Ok(()), Turn::Goes) => match said.filter(|_| !goes_on) {
                 None => Turn::Goes,
                 Some(Said::NotReadYet) => Turn::Waits,
-                Some(Said::Last(now)) if in_line.last_said == Some(now) => Turn::Goes,
+                Some(Said::Last(last)) if in_line.last_said == Some(last) => Turn::Goes,
                 Some(_) => Turn::Ends(NotSent::MayHaveChanged),
             },
             (Ok(()), Turn::Waits) => Turn::Waits,

@@ -83,6 +83,8 @@ struct Elsewhere {
     source_name: Option<String>,
     group: Option<String>,
     abilities: ChatAbilities,
+    #[serde(default)]
+    last_said: Option<LastSaid>,
 }
 
 impl About {
@@ -105,6 +107,7 @@ impl About {
                 source_name: chat.source_name.clone(),
                 group: chat.group.clone(),
                 abilities: chat.abilities,
+                last_said: chat.last_said,
             }),
         }
     }
@@ -121,6 +124,7 @@ impl About {
             last_active: self.last_active,
             last_reply: self.last_reply,
             last_message: self.last_message.clone(),
+            last_said: elsewhere.and_then(|elsewhere| elsewhere.last_said),
             group: elsewhere.and_then(|elsewhere| elsewhere.group.clone()),
             abilities: elsewhere.map_or(ChatAbilities::IN_HERDR, |elsewhere| elsewhere.abilities),
             source_name: elsewhere.and_then(|elsewhere| elsewhere.source_name.clone()),

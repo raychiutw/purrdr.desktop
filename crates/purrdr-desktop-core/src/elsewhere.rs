@@ -120,10 +120,6 @@ impl OtherChat {
             said_now: None,
         }
     }
-
-    pub fn last_known(&self) -> Option<LastSaid> {
-        LastSaid::of(self.known.last_message.as_ref()?)
-    }
 }
 
 fn folder_name(path: &str) -> String {
@@ -140,6 +136,7 @@ pub(crate) struct OtherChats {
     worked: HashSet<SourceId>,
     was_listed: bool,
     has_new_line: bool,
+    host_is_too_old: bool,
     is_reading_last: bool,
     last_read: HashSet<ConversationId>,
 }
@@ -164,8 +161,17 @@ impl OtherChats {
 
     pub fn is_on_a_new_line(&mut self) {
         self.has_new_line = true;
+        self.host_is_too_old = false;
         self.is_reading_last = false;
         self.last_read.clear();
+    }
+
+    pub fn host_is_too_old(&self) -> bool {
+        self.host_is_too_old
+    }
+
+    pub fn cannot_be_listed(&mut self) {
+        self.host_is_too_old = true;
     }
 
     pub fn said(&self, chat: &OtherChat) -> Said {
@@ -180,7 +186,7 @@ impl OtherChats {
         !replace(&mut self.is_reading_last, true)
     }
 
-    pub fn read_last(&mut self) {
+    pub fn has_read_last(&mut self) {
         self.is_reading_last = false;
         let read = self.chats.iter();
         self.last_read = read
@@ -204,6 +210,7 @@ impl OtherChats {
             sources: listed.sources,
             missing,
             has_new_line: false,
+            host_is_too_old: false,
             is_reading_last: before.is_reading_last,
             last_read: before.last_read,
         };
