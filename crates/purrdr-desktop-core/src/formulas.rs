@@ -112,7 +112,7 @@ pub(crate) fn mark_formulas(text: &str, blocks: &[Node]) -> String {
                     quotes,
                     is_cell: matches!(node, Node::TableCell(_)),
                 };
-                changes.extend(words.changes(place(first).start));
+                changes.extend(words.changes(start_of(text, first)));
             }
             Node::Blockquote(_) => {
                 waiting.extend(children.iter().map(|child| (child, quotes + 1)));
@@ -122,6 +122,11 @@ pub(crate) fn mark_formulas(text: &str, blocks: &[Node]) -> String {
     }
     changes.sort_by_key(|(place, _)| place.start);
     changed(text, changes)
+}
+
+fn start_of(text: &str, first: &Node) -> usize {
+    let start = place(first).start;
+    start - usize::from(text[..start].ends_with('\\'))
 }
 
 fn passed_over(text: &str, children: &[Node]) -> HashMap<usize, usize> {

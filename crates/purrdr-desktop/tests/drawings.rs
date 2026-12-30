@@ -1,6 +1,7 @@
 mod support;
 
 use gpui_kit::TestAppContext;
+use gpui_kit::test::TestQueryExt as _;
 use purrdr_desktop::System;
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
 use support::{Notices, Screen, add_host};
@@ -69,13 +70,17 @@ fn a_diagram_opens_large(cx: &mut TestAppContext) {
 fn a_diagram_that_cannot_be_drawn_shows_its_source(cx: &mut TestAppContext) {
     let text = "```mermaid\nflowchart LR\n  A --> B[quote\n```\n\n```mermaid\nsomeFuture\n  A\n```";
     let mut screen = talking(text, cx);
+    let main = screen.main;
     assert!(shows(
         &mut screen,
         "The diagram has a mistake, so here is the source."
     ));
     assert!(shows(&mut screen, "This kind of diagram isn't supported."));
     assert!(!shows(&mut screen, "Enlarge Diagram"));
-    assert!(shows(&mut screen, "Copy Source"));
+    let copies = screen.step(main, |window, _| {
+        window.find_all_by_label("Copy Source").len()
+    });
+    assert_eq!(copies, 2);
 }
 
 #[gpui_kit::test]

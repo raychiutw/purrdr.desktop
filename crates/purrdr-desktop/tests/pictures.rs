@@ -5,7 +5,6 @@ use std::io::Cursor;
 use gpui_kit::TestAppContext;
 use image::{DynamicImage, ImageFormat, RgbaImage};
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
-use serde_json::json;
 use support::{Screen, add_host};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
@@ -134,8 +133,9 @@ fn a_picture_from_the_web_is_only_told(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn an_old_host_service_is_asked_to_be_updated(cx: &mut TestAppContext) {
-    let (computer, messages) = two_pictures();
+    let computer = Computer::new();
     computer.host.is_version("0.3.0");
+    let messages = vec![FakeMessage::agent("a1", "![](/work/one.png)")];
     let mut screen = talking(computer, messages, cx);
     assert!(shows(
         &mut screen,
@@ -147,15 +147,30 @@ fn an_old_host_service_is_asked_to_be_updated(cx: &mut TestAppContext) {
 fn a_picture_i_sent_stands_above_what_i_said(cx: &mut TestAppContext) {
     let computer = Computer::new();
     computer.host.files().has("/tmp/a.png", drawn(400, 200));
-    let messages = vec![
-        FakeMessage::user("u1", "What is this?")
-            .part(json!({"type": "files", "files": ["/tmp/a.png"]})),
-    ];
+    let messages =
+        vec![FakeMessage::user("u1", "What is this?").uploads(1, &[("image", "/tmp/a.png")])];
     let mut screen = talking(computer, messages, cx);
     let picture = screen.look_up("Image: a.png").bounds();
     let said = screen.look_up("You: What is this?").bounds();
     assert!(picture.bottom() <= said.top());
     assert_eq!(picture.right(), said.right());
+}
+
+#[gpui_kit::test]
+fn pictures_i_sent_without_words_open_large_and_have_nothing_to_copy(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.files().has("/tmp/a.png", drawn(400, 200));
+    computer.host.files().has("/tmp/b.png", drawn(400, 200));
+    let uploads = [("image", "/tmp/a.png"), ("image", "/tmp/b.png")];
+    let messages = vec![FakeMessage::user("u1", "").uploads(3, &uploads)];
+    let mut screen = talking(computer, messages, cx);
+    let main = screen.main;
+    assert!(shows(&mut screen, "You: Images: 1"));
+    assert!(!shows(&mut screen, "Copy message"));
+    screen.click_label(main, "View a.png");
+    assert!(shows(&mut screen, "a.png, 1 of 2"));
+    screen.press("right");
+    assert!(shows(&mut screen, "b.png, 2 of 2"));
 }
 
 #[gpui_kit::test]
@@ -167,9 +182,9 @@ fn a_picture_named_in_the_text_opens_below_it(cx: &mut TestAppContext) {
     let main = screen.main;
     let said = "Claude Code: /work/one.png is ready";
     assert!(!shows(&mut screen, "Image: one.png"));
-    let bubble = screen.look_up(said).bounds();
-    let link = bubble.origin + gpui_kit::point(gpui_kit::px(40.), bubble.size.height / 2.);
     let click = |screen: &mut Screen| {
+        let bubble = screen.look_up(said).bounds();
+        let link = bubble.origin + gpui_kit::point(gpui_kit::px(40.), bubble.size.height / 2.);
         let none = gpui_kit::Modifiers::default();
         let mut pointer = gpui_kit::VisualTestContext::from_window(main, screen.cx);
         pointer.simulate_mouse_move(link, None, none);

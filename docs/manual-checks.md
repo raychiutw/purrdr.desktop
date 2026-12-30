@@ -400,7 +400,7 @@ Wayland 與 X11 要各登入一次;`env -u WAYLAND_DISPLAY purrdr-desktop` 只�
 | WS1 | 從右鍵選單與「聊天」選單各改一次 Workspace 的名稱 | 兩個選單最下面的標題都換成新名稱,Tab 名稱不變;主機上的 herdr 也改了 | 未驗證 | 未驗證 | 未驗證 | 未驗證 |
 | WS2 | 在有兩個 Agent 正在工作的 Workspace 選「關閉 Workspace…」 | 寫出 Tab 與 Pane 數,列出兩個 Agent 與聊天名稱,名稱太長時截斷、Agent 名稱看得到;按 Return 不會關閉 | 未驗證 | 未驗證 | 未驗證 | 未驗證 |
 | WS3 | 詢問出現時,在主機上的同一個 Workspace 多開一個 Pane,再按「關閉 Workspace」 | 更新數量後再問一次,第一次沒有關閉任何東西 | 未驗證 | 未驗證 | 未驗證 | 未驗證 |
-| WS4 | 關閉還有 worktree 開著的 repo | 說明 worktree 的 Workspace 還開著,什麼都沒有關閉 | 未驗證 | 未驗證 | 未驗證 | 未驗證 |
+| WS4 | 關閉還有 worktree 開著的 repo | 說明 worktree 的 Workspace 還開著並列出名稱,什麼都沒有關閉;主機服務較舊時只寫原因 | 未驗證 | 未驗證 | 未驗證 | 未驗證 |
 | WS5 | 用螢幕報讀聽關閉的詢問 | 標題、說明與正在工作的 Agent 都念得出來 | 未驗證 | 未驗證 | 未驗證 | 未驗證 |
 
 ### 聊天自己的視窗

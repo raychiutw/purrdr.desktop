@@ -5,6 +5,7 @@ use std::time::SystemTime;
 
 use purrdr_relay_client as relay;
 use tokio::runtime::Handle;
+use tokio::task::spawn_blocking;
 
 use crate::host_book::Hosts;
 use crate::message::Prepared;
@@ -122,12 +123,17 @@ fn is_out_of_space(error: &std::io::Error) -> bool {
 struct Shelf {
     files: Mutex<OfflineFiles>,
     jobs: Mutex<VecDeque<Job>>,
+    done: Mutex<VecDeque<Shelved>>,
     reporter: Reporter,
 }
 
 impl Shelf {
     fn jobs(&self) -> MutexGuard<'_, VecDeque<Job>> {
         self.jobs.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn done(&self) -> MutexGuard<'_, VecDeque<Shelved>> {
+        self.done.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn work(&self) {
@@ -138,7 +144,13 @@ impl Shelf {
             };
             let done = job.run(&mut files);
             let kept = files.kept().to_vec();
-            self.reporter.report(Event::Offline(Shelved { kept, done }));
+            self.done().push_back(Shelved { kept, done });
+        }
+    }
+
+    fn report(&self) {
+        for shelved in self.done().drain(..) {
+            self.reporter.report(Event::Offline(shelved));
         }
     }
 }
@@ -163,6 +175,7 @@ impl Offline {
             Arc::new(Shelf {
                 files: Mutex::new(files),
                 jobs: Mutex::default(),
+                done: Mutex::default(),
                 reporter,
             })
         });
@@ -336,6 +349,7 @@ impl Offline {
     pub fn finish(&self) {
         if let Some(shelf) = &self.shelf {
             shelf.work();
+            shelf.report();
         }
     }
 
@@ -349,7 +363,11 @@ impl Offline {
             return false;
         };
         shelf.jobs().push_back(job);
-        self.handle.spawn_blocking(move || shelf.work());
+        self.handle.spawn(async move {
+            let working = shelf.clone();
+            let _ = spawn_blocking(move || working.work()).await;
+            shelf.report();
+        });
         true
     }
 }

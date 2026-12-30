@@ -17,9 +17,7 @@ fn resize(running: &mut Running, change: TextChange, times: usize) {
 }
 
 fn kept(running: &Running) -> Value {
-    let file = running.computer.settings_file();
-    let kept = fs::read(file).expect("設定檔");
-    serde_json::from_slice(&kept).expect("JSON")
+    serde_json::from_str(&running.settings()).expect("JSON")
 }
 
 #[test]

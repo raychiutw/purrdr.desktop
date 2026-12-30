@@ -48,7 +48,7 @@ impl Computer {
         let files = fs::read_dir(folder).expect("設定資料夾");
         let files = files.map(|file| file.expect("檔案").path());
         files
-            .filter(|file| *file != self.settings_file())
+            .filter(|file| file.is_file() && *file != self.settings_file())
             .map(|file| fs::read(file).expect("留下的檔案"))
             .collect()
     }
@@ -96,8 +96,10 @@ fn choices_and_the_window_are_kept_after_reopening() {
     assert_eq!(desktop.state().language, Language::English);
 
     desktop.finish_saving();
+    let before = desktop.state().clone();
+    drop(desktop);
     let reopened = computer.open();
-    assert_eq!(reopened.state(), desktop.state());
+    assert_eq!(*reopened.state(), before);
     assert_eq!(
         reopened.state().language_choice,
         LanguageChoice::Fixed(Language::English)

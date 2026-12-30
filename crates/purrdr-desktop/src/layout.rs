@@ -221,6 +221,7 @@ pub mod question_list {
     pub const BETWEEN: f64 = 8.;
 }
 
+pub const AROUND_MENU: Pixels = px(32.);
 pub const TIGHT_GAP: Pixels = px(2.);
 pub const GAP: Pixels = px(8.);
 pub const WIDE_GAP: Pixels = px(12.);

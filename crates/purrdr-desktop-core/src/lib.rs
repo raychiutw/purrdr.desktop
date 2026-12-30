@@ -268,7 +268,8 @@ pub use shells::{
 pub use slash_menu::{Caret, CommandSource, SlashAct, SlashCommand, SlashList, SlashMenu};
 pub use ssh::{PresentedHostKey, SshTrouble};
 pub use tab_changes::{
-    ClosingTab, ClosingWorkspace, Renamed, RenamingTab, TabAct, TabChange, TabTrouble, WorkingAgent,
+    ClosingTab, ClosingWorkspace, OpenWorktrees, Renamed, RenamingTab, TabAct, TabChange,
+    TabTrouble, WorkingAgent,
 };
 pub use tailscale::{AskedToSignIn, SignInsAsked, TailscaleSignIn, TailscaleSignInKey};
 pub use terminal::{ChatTerminal, Pasted, TerminalEnd, TerminalFit, TerminalStatus};

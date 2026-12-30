@@ -89,7 +89,7 @@ impl TabChangeView {
             TabChange::NotClosed(trouble) => {
                 self.stop_renaming(window, cx);
                 let title = words.get(Text::TabNotClosed);
-                tell(title, words.get(why(trouble)), &words, window, cx);
+                tell(title, &told(&trouble, &words, why), &words, window, cx);
             }
             TabChange::AskingAboutWorkspace(closing) => {
                 self.stop_renaming(window, cx);
@@ -104,8 +104,8 @@ impl TabChangeView {
             TabChange::WorkspaceNotClosed { name, trouble } => {
                 self.stop_renaming(window, cx);
                 let title = words.about(Text::WorkspaceNotClosed, &name);
-                let told = words.get(why_workspace(trouble));
-                tell(&title, told, &words, window, cx);
+                let told = told(&trouble, &words, why_workspace);
+                tell(&title, &told, &words, window, cx);
             }
         }
     }
@@ -186,7 +186,7 @@ impl Render for RenameForm {
                     .replace("{count}", &tabs.to_string()),
             ),
         };
-        let trouble = renaming.trouble.map(|trouble| {
+        let trouble = renaming.trouble.as_ref().map(|trouble| {
             words.get(match (trouble, &renaming.what) {
                 (TabTrouble::Unsure, Renamed::TabIn(_)) => Text::TabMayBeRenamed,
                 (TabTrouble::Unsure, Renamed::Workspace { .. }) => Text::WorkspaceMayBeRenamed,
@@ -346,14 +346,28 @@ fn what_stops(closing: &ClosingTab, words: &Words) -> String {
     })
 }
 
-fn why_workspace(trouble: TabTrouble) -> Text {
+fn told(trouble: &TabTrouble, words: &Words, why: fn(&TabTrouble) -> Text) -> String {
+    match trouble {
+        TabTrouble::WorktreesOpen(open) if !open.names().is_empty() => {
+            let names = open.names().join(match words.0 {
+                Language::English => ", ",
+                Language::TraditionalChinese => "、",
+            });
+            let told = words.get(Text::TheseWorktreesOpen);
+            told.replace("{names}", &names)
+        }
+        trouble => words.get(why(trouble)).to_owned(),
+    }
+}
+
+fn why_workspace(trouble: &TabTrouble) -> Text {
     match trouble {
         TabTrouble::Gone => Text::WorkspaceGone,
         trouble => why(trouble),
     }
 }
 
-fn why(trouble: TabTrouble) -> Text {
+fn why(trouble: &TabTrouble) -> Text {
     match trouble {
         TabTrouble::Offline => Text::TabOffline,
         TabTrouble::ReadOnly => Text::TabReadOnly,
@@ -362,7 +376,7 @@ fn why(trouble: TabTrouble) -> Text {
         TabTrouble::Herdr => Text::TabHerdr,
         TabTrouble::Gone => Text::TabGone,
         TabTrouble::InvalidName => Text::TabNameNotAllowed,
-        TabTrouble::WorktreesOpen => Text::WorktreesOpen,
+        TabTrouble::WorktreesOpen(_) => Text::WorktreesOpen,
         TabTrouble::Unsure | TabTrouble::Unknown => Text::TabUnknown,
     }
 }

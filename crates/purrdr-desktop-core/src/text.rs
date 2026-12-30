@@ -6003,6 +6003,10 @@ texts! {
         en: "This repo's worktree workspaces are still open. Close them first.",
         zh_hant: "這個 repo 的 worktree Workspace 還開著，請先關閉它們。",
     }
+    TheseWorktreesOpen {
+        en: "This repo's worktree workspaces are still open. Close them first: {names}.",
+        zh_hant: "這個 repo 的 worktree Workspace 還開著，請先關閉：{names}。",
+    }
     ClosedWorkspace {
         en: "Closed Workspace “{name}”",
         zh_hant: "已關閉 Workspace「{name}」",

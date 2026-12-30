@@ -1,3 +1,4 @@
+use std::fmt;
 use std::sync::Arc;
 
 use jiff::Timestamp;
@@ -10,7 +11,7 @@ use crate::{Language, RowId, Text};
 const MOST_NAMES: usize = 3;
 const NAMES_BEFORE_OTHERS: usize = 2;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentLetter {
     pub id: RowId,
     pub name: Option<String>,
@@ -24,6 +25,12 @@ pub struct AgentLetter {
 pub struct AgentLetters {
     pub all: Vec<Arc<AgentLetter>>,
     pub unfolded: bool,
+}
+
+impl fmt::Debug for AgentLetter {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("AgentLetter(..)")
+    }
 }
 
 impl AgentLetter {

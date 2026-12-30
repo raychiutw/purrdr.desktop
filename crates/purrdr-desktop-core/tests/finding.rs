@@ -138,7 +138,7 @@ fn what_agents_tell_each_other_is_found_and_unfolded() {
 
 #[test]
 fn a_file_named_in_a_result_is_found() {
-    let made = json!({"type": "file", "action": "modified", "path": "/work/refund.rs"});
+    let made = json!({"type": "agentFile", "origin": "edited", "path": "/work/refund.rs"});
     let mut running = talking(vec![
         FakeMessage::new("a1", "assistant").calls("c1", "Edit", "it"),
         FakeMessage::new("r1", "user")
