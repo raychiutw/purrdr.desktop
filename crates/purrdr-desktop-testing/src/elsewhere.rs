@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 use crate::FakeHost;
 use crate::creating::Creating;
 use crate::host::conversation;
+use crate::talking_elsewhere::Talking;
 
 #[derive(Clone, Debug)]
 pub struct FakeSource {
@@ -95,6 +96,7 @@ pub(crate) struct Elsewhere {
     lines: usize,
     keeps_sizes: bool,
     pub creating: Creating,
+    pub talking: Talking,
     is_too_old: bool,
 }
 
@@ -111,6 +113,10 @@ impl Elsewhere {
 
     pub fn is_set_up(&self) -> bool {
         !self.sources.is_empty()
+    }
+
+    pub fn has(&self, chat: &str) -> bool {
+        self.chats.iter().any(|known| known.id == chat)
     }
 
     pub fn starts(&mut self, chat: FakeOtherChat) {

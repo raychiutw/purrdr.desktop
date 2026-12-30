@@ -1159,13 +1159,23 @@ impl State {
         self.chat_behind().filter(|_| is_shown)
     }
 
+    fn tells_usage_of(&self, chat: &Chat) -> bool {
+        let mut hosts = self.hosts.iter();
+        let host = hosts.find(|host| host.id == *chat.key.host());
+        chat.abilities.reads && host.is_some_and(|host| host.reads_usage_elsewhere)
+    }
+
     pub fn panel_sections(&self) -> &'static [PanelSection] {
         match self.content() {
             Content::Chat(chat) if !chat.abilities.has_tab => {
-                if self.terminal().is_some() || self.todos().is_empty() {
+                if self.terminal().is_some() {
+                    &[]
+                } else if self.tells_usage_of(chat) {
+                    PanelSection::ELSEWHERE
+                } else if self.todos().is_empty() {
                     &[]
                 } else {
-                    PanelSection::ELSEWHERE
+                    PanelSection::ONLY_TODOS
                 }
             }
             Content::Chat(_) if self.open_diff.is_some() => PanelSection::BESIDE_A_DIFF,
@@ -2884,6 +2894,7 @@ impl Desktop {
             }
             Done::NoteRead(read) => self.notes.read(read),
             Done::AgentsRead(read) => self.background.read(read),
+            Done::OtherUsageRead(chat, read) => self.plan_usages.heard_elsewhere(&chat, read),
             Done::ContextRead(read) => self.contexts.read(read, self.now()),
             Done::AgentsStopped(stopped) => {
                 let now = self.now();
@@ -3400,7 +3411,7 @@ impl Desktop {
         }
         let chat = self.state.view(viewer);
         let chat = chat.and_then(|view| self.state.chat_of(view));
-        let settings = chat.filter(|chat| chat.abilities.has_tab).map(|chat| {
+        let settings = chat.map(|chat| {
             let blocked = self.hosts.may_act(&chat.key).err();
             let abilities = self.hosts.abilities(chat.key.host()).unwrap_or_default();
             self.agent_settings
@@ -3412,15 +3423,13 @@ impl Desktop {
     }
 
     fn read_agent_settings(&mut self, chat: &ChatKey) {
-        if !self.hosts.abilities_of(chat).has_tab {
-            return;
-        }
         let checks_the_mode = self.new_chats.checks_the_mode_of(chat);
         let Ok(access) = self.hosts.may_look(chat) else {
             return;
         };
         let (connection, known) = (access.connection, access.chat);
-        let read = self.agent_settings.wants_a_read(chat, known);
+        let other = access.other.map(|other| &other.known);
+        let read = self.agent_settings.wants_a_read(chat, known, other);
         let read = read.map(|read| Errand::ReadSettings(Box::new(read)));
         let host = chat.host();
         let models = self.agent_settings.wants_models(chat);
@@ -3438,9 +3447,6 @@ impl Desktop {
     }
 
     fn switch(&mut self, chat: &ChatKey, wanted: Wanted) {
-        if !self.hosts.abilities_of(chat).has_tab {
-            return;
-        }
         let status = self.state.chat(chat).map(|chat| chat.status);
         let Ok(access) = self.hosts.may_act(chat) else {
             return;
@@ -3449,10 +3455,11 @@ impl Desktop {
             return;
         }
         let (connection, known) = (access.connection, access.chat.clone());
+        let other = access.other.map(|other| other.known.clone());
         if matches!(wanted, Wanted::Mode(_)) {
             self.new_chats.mode_is_switched(chat);
         }
-        if let Some(switch) = self.agent_settings.switch(chat, known, wanted) {
+        if let Some(switch) = self.agent_settings.switch(chat, known, other, wanted) {
             let errand = Errand::Switch(Box::new(switch));
             self.runner
                 .start(self.hosts.run(chat.host(), connection, errand));
@@ -3633,27 +3640,56 @@ impl Desktop {
     fn follow_chat_usage(&mut self) {
         let shown = self.state.chat_with_usage();
         let chat = self.state.chat_behind();
-        let chat = chat.filter(|chat| chat.abilities.has_tab);
+        let access = chat.and_then(|chat| self.hosts.may_look(&chat.key).ok());
+        let other = access.as_ref().and_then(|access| access.other);
+        let connection = chat.and_then(|chat| match chat.key.source() {
+            Some(_) => access.as_ref().map(|access| access.connection.clone()),
+            None => self.hosts.may_ask(chat.key.host()).ok(),
+        });
         let following = chat.map(|chat| chat_usage::Following {
             chat: &chat.key,
             known: self.hosts.chat(&chat.key),
+            other: other.map(|other| &other.known),
             status: chat.status,
             is_shown: shown.is_some(),
-            is_connected: self.hosts.may_ask(chat.key.host()).is_ok(),
+            is_connected: connection.is_some(),
         });
         let wants = self.contexts.follow(following);
         let shown = shown.and_then(|chat| {
             let agent = UsageAgent::called(chat.agent.as_deref()?)?;
-            Some((chat.key.host().clone(), agent))
+            Some((chat.key.clone(), agent))
         });
+        let (shown_elsewhere, shown) = match shown {
+            Some((chat, _)) if chat.source().is_some() => (Some(chat), None),
+            shown => (
+                None,
+                shown.map(|(chat, agent)| (chat.host().clone(), agent)),
+            ),
+        };
         self.plan_usages.show_beside_chat(shown, wants.plan);
+        self.plan_usages
+            .show_beside_other(shown_elsewhere, wants.plan);
         let host = chat.map(|chat| chat.key.host().clone());
-        if let Some((read, host)) = wants.context.zip(host)
-            && let Ok(connection) = self.hosts.may_ask(&host)
-        {
-            let errand = Errand::ReadContext(read);
+        if let Some(((read, host), connection)) = wants.context.zip(host).zip(connection) {
+            let errand = Errand::ReadContext(Box::new(read));
             self.runner.start(self.hosts.run(&host, connection, errand));
         }
+    }
+
+    fn read_usage_elsewhere(&mut self) {
+        let Some((chat, anew)) = self.plan_usages.due_elsewhere() else {
+            return;
+        };
+        let access = self.hosts.may_look(&chat).ok();
+        let read = access.and_then(|access| Some((access.connection, access.other?)));
+        let Some((connection, other)) = read else {
+            let away = Err(relay::Error::SourceUnavailable);
+            self.plan_usages.heard_elsewhere(&chat, away);
+            return;
+        };
+        let host = chat.host().clone();
+        let errand = Errand::ReadOtherUsage(chat, Box::new(other.known.clone()), anew);
+        self.runner.start(self.hosts.run(&host, connection, errand));
     }
 
     fn chat_usage(&self, now: Timestamp) -> Option<ChatUsage> {
@@ -3661,17 +3697,32 @@ impl Desktop {
         let hosts = &self.state.hosts;
         let host = hosts.iter().find(|host| host.id == *chat.key.host())?;
         let agent = chat.agent.as_deref().and_then(UsageAgent::called);
-        let reads_plan = agent.is_some_and(|agent| self.plan_usages.is_reading(&host.id, agent));
-        Some(ChatUsage {
+        let is_elsewhere = chat.key.source().is_some();
+        let usages = &self.plan_usages;
+        let (reads_plan, plan) = match is_elsewhere {
+            true => (
+                usages.is_reading_elsewhere(&chat.key),
+                usages.of_other_chat(host, &chat.key, agent, now),
+            ),
+            false => (
+                agent.is_some_and(|agent| usages.is_reading(&host.id, agent)),
+                usages.of_chat(host, agent, hosts, now),
+            ),
+        };
+        let usage = ChatUsage {
             host: host.id.clone(),
             host_name: host.name.clone(),
             agent,
             context: self.contexts.shown(),
-            plan: self.plan_usages.of_chat(host, agent, hosts, now),
+            plan,
             read_only: host.read_only,
             is_offline: !host.is_reached,
             is_reading: host.is_reached && (reads_plan || self.contexts.is_reading()),
-        })
+        };
+        match is_elsewhere {
+            true => usage.only_what_is_given(),
+            false => Some(usage),
+        }
     }
 
     fn moment(&self) -> Option<ZonedDateTime> {
@@ -3799,6 +3850,7 @@ impl Desktop {
                 self.runner.start(self.hosts.run(&host, connection, errand));
             }
         }
+        self.read_usage_elsewhere();
         if let Ok(now) = Timestamp::try_from(self.runner.now()) {
             self.state.plan_usage = self.plan_usages.cards(&self.state.hosts, now);
             self.state.chat_usage = self.chat_usage(now);
@@ -5915,13 +5967,14 @@ impl Desktop {
             let outbox = self.outboxes.get(chat).unwrap_or(&none);
             let mut composer = outbox.composer(blocked, cannot_force, tab_is_open);
             let abilities = self.hosts.abilities(chat.host());
-            let has_tab = self.hosts.abilities_of(chat).has_tab;
+            let can = self.hosts.abilities_of(chat);
+            let has_tab = can.has_tab;
             composer.attaching.is_not_offered = !has_tab;
             composer.attaching.needs_newer_host = has_tab
                 && blocked.is_none()
                 && abilities.is_some_and(|abilities| !abilities.takes_files);
             let agent = self.state.chat(chat).and_then(|chat| chat.agent.as_deref());
-            if has_tab {
+            if can.sends {
                 self.slash
                     .show(chat, agent, self.state.language, &mut composer);
             }
@@ -5930,7 +5983,8 @@ impl Desktop {
                 composer.caret = None;
             }
             composer.runs_on_host &= composer.quote.is_none();
-            composer.suggestion = self.suggestion_beside(viewer, chat, &composer);
+            let suggestion = self.suggestion_beside(viewer, chat, &composer);
+            composer.suggestion = suggestion.filter(|_| can.sends);
             composer
         });
         if let Some(view) = self.state.view_mut(viewer) {
@@ -6086,14 +6140,15 @@ impl Desktop {
         let Some(chat) = view.and_then(|view| view.selected.clone()) else {
             return;
         };
-        if !self.hosts.abilities_of(&chat).has_tab || self.hosts.may_act(&chat).is_err() {
+        if !self.hosts.abilities_of(&chat).sends || self.hosts.may_act(&chat).is_err() {
             return;
         }
         let Ok(access) = self.hosts.may_look(&chat) else {
             return;
         };
         let connection = access.connection;
-        if let Some(read) = self.slash.wants_a_read(&chat, access.chat) {
+        let other = access.other.map(|other| &other.known);
+        if let Some(read) = self.slash.wants_a_read(&chat, access.chat, other) {
             let errand = Errand::ReadCommands(Box::new(read));
             self.runner
                 .start(self.hosts.run(chat.host(), connection, errand));

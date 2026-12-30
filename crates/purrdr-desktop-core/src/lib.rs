@@ -279,7 +279,9 @@ pub use settings::{AppearanceChoice, SettingsPage, SettingsTrouble};
 pub use shells::{
     HostShells, ShellAct, ShellBarrier, ShellKey, ShellOnHost, ShellQuestion, ShellWindow,
 };
-pub use slash_menu::{Caret, CommandSource, SlashAct, SlashCommand, SlashList, SlashMenu};
+pub use slash_menu::{
+    Caret, CommandSource, MissingCommands, SlashAct, SlashCommand, SlashList, SlashMenu,
+};
 pub use ssh::{PresentedHostKey, SshTrouble};
 pub use tab_changes::{
     ClosingTab, ClosingWorkspace, OpenWorktrees, Renamed, RenamingTab, TabAct, TabChange,

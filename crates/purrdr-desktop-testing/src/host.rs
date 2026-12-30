@@ -139,7 +139,7 @@ pub(crate) struct Records {
     pub chats: Vec<FakeChat>,
     pub built: Built,
     pub elsewhere: Elsewhere,
-    conversations: Conversations,
+    pub conversations: Conversations,
     reads_conversations: bool,
     reading_now: usize,
     times_read: usize,
@@ -456,7 +456,11 @@ impl FakeHost {
         self.progresses(tab, json!({"todos_known": true}));
     }
 
-    fn progresses(&self, tab: &str, progress: Value) {
+    pub(crate) fn tells_news(&self) {
+        self.0.changed.send_replace(());
+    }
+
+    pub(crate) fn progresses(&self, tab: &str, progress: Value) {
         let conversation = conversation(tab);
         self.records()
             .conversations
@@ -895,6 +899,9 @@ impl FakeHost {
         features.extend(records.built.features());
         let takes_others = asked["accepts_agent_sources"] == true;
         features.extend(records.elsewhere.features().iter().filter(|_| takes_others));
+        if takes_others {
+            features.extend(records.elsewhere.talking.features(asked));
+        }
         features.extend(self.upkeep().features());
         features.extend(self.new_devices().feature());
         features.extend(self.managed_files().features());

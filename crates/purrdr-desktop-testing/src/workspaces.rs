@@ -32,7 +32,7 @@ pub(crate) struct Built {
     says_no_layouts: bool,
     modes: VecDeque<Option<&'static str>>,
     controls: Option<Value>,
-    switch_refusal: Option<(&'static str, Option<&'static str>)>,
+    pub switch_refusal: Option<(&'static str, Option<&'static str>)>,
     sessions: Vec<FakeSession>,
     commands: Vec<Value>,
     lists_only_some_commands: bool,
@@ -387,6 +387,9 @@ impl FakeHost {
 
 impl Records {
     fn builds(&mut self, kind: &str, asked: &Value) -> Option<Value> {
+        if let Some(answer) = self.talks_elsewhere(kind, asked) {
+            return Some(answer);
+        }
         Some(match kind {
             "agents.installed" => {
                 let installed = self.built.installed.clone();

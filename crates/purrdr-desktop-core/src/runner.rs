@@ -168,7 +168,8 @@ pub(crate) enum Errand {
     ReadStatusBar(u64, PaneId),
     ReadFile(ToReadFile),
     ReadUsage(ToReadUsage),
-    ReadContext(ToReadContext),
+    ReadContext(Box<ToReadContext>),
+    ReadOtherUsage(ChatKey, Box<OtherChat>, bool),
     ReadHostRelay(u64),
     ReadRelayQuota(HostId),
     LookAtTools(ToLookAtTools),
@@ -211,6 +212,7 @@ pub(crate) enum Done {
     StatusBarRead(u64, Option<StatusBar>),
     FileRead(FileRead),
     UsageRead(HostId, UsageAgent, Result<PlanUsage, Error>),
+    OtherUsageRead(ChatKey, Result<PlanUsage, Error>),
     ContextRead(ContextRead),
     HostRelayRead(u64, Result<HostRelay, Error>),
     RelayQuotaRead(HostId, Result<HostRelay, Error>),
@@ -599,6 +601,13 @@ impl Errand {
                     false => connection.plan_usage(&agent.kind()).await,
                 };
                 Done::UsageRead(host, agent, read)
+            }
+            Self::ReadOtherUsage(chat, other, anew) => {
+                let read = match anew {
+                    true => connection.refresh_other_plan_usage(&other).await,
+                    false => connection.other_plan_usage(&other).await,
+                };
+                Done::OtherUsageRead(chat, read)
             }
             Self::ReadHostRelay(number) => Done::HostRelayRead(number, connection.relay().await),
             Self::ReadRelayQuota(host) => Done::RelayQuotaRead(host, connection.relay().await),

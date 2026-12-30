@@ -20,6 +20,7 @@ mod secrets;
 mod service_setup;
 mod shells;
 mod ssh;
+mod talking_elsewhere;
 mod terminal;
 mod upkeep;
 mod usage;

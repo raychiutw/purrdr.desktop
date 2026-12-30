@@ -42,12 +42,14 @@ pub enum WhyNotSwitched {
     NotOffered,
     AgentCannot,
     InputNotEmpty,
+    Refused,
     NotConfirmed,
     ChatChanged,
     ReadOnly,
     HostTooOld,
     HostBusy,
     Herdr,
+    SourceAway,
     ChatClosed,
     NotSent,
     OutcomeUnknown,
@@ -60,10 +62,12 @@ impl WhyNotSwitched {
             Self::Working
                 | Self::NeedsAnswer
                 | Self::InputNotEmpty
+                | Self::Refused
                 | Self::NotConfirmed
                 | Self::ChatChanged
                 | Self::HostBusy
                 | Self::Herdr
+                | Self::SourceAway
                 | Self::NotSent
         )
     }
@@ -76,6 +80,7 @@ impl WhyNotSwitched {
             SwitchOutcome::NeedsAnswer => Self::NeedsAnswer,
             SwitchOutcome::Working => Self::Working,
             SwitchOutcome::InputNotEmpty => Self::InputNotEmpty,
+            SwitchOutcome::Refused => Self::Refused,
             _ => Self::NotConfirmed,
         })
     }
@@ -86,6 +91,9 @@ impl From<Error> for WhyNotSwitched {
         match error {
             Error::OptionNotOffered => Self::NotOffered,
             Error::PaneGone => Self::ChatClosed,
+            Error::ActionUnsupported => Self::AgentCannot,
+            Error::ActionRefused => Self::Refused,
+            Error::SourceUnavailable => Self::SourceAway,
             error => match Cause::from(error) {
                 Cause::OutcomeUnknown => Self::OutcomeUnknown,
                 Cause::Refused(Refusal::ChatChanged) => Self::ChatChanged,
@@ -143,6 +151,7 @@ pub struct AgentSettings {
     pub lock: Option<SettingsLock>,
     pub switching: Option<Wanted>,
     pub not_switched: Option<NotSwitched>,
+    pub from_next_turn: Vec<Wanted>,
 }
 
 impl AgentSettings {
@@ -199,6 +208,7 @@ pub(crate) struct ToReadSettings {
     ticket: u64,
     key: ChatKey,
     chat: relay::Chat,
+    other: Option<relay::OtherChat>,
 }
 
 pub(crate) struct SettingsRead {
@@ -215,6 +225,7 @@ pub(crate) struct ToSwitch {
     ticket: u64,
     key: ChatKey,
     chat: relay::Chat,
+    other: Option<relay::OtherChat>,
     to: relay::Switch,
 }
 
@@ -228,7 +239,10 @@ impl ToReadSettings {
     pub async fn run(self, connection: &Connection) -> SettingsRead {
         SettingsRead {
             ticket: self.ticket,
-            controls: connection.controls(&self.chat).await,
+            controls: match &self.other {
+                Some(other) => connection.other_controls(other).await,
+                None => connection.controls(&self.chat).await,
+            },
             key: self.key,
         }
     }
@@ -254,7 +268,10 @@ impl ToSwitch {
     pub async fn run(self, connection: &Connection) -> Switched {
         Switched {
             ticket: self.ticket,
-            result: connection.switch(&self.chat, &self.to).await,
+            result: match &self.other {
+                Some(other) => connection.switch_other(other, &self.to).await,
+                None => connection.switch(&self.chat, &self.to).await,
+            },
             key: self.key,
         }
     }
@@ -277,6 +294,7 @@ struct Kept {
     waiting: Option<u64>,
     switching: Option<(u64, Wanted)>,
     not_switched: Option<NotSwitched>,
+    from_next_turn: Vec<Wanted>,
 }
 
 #[derive(Default)]
@@ -293,15 +311,31 @@ impl SettingsBook {
         self.last_ticket
     }
 
-    pub fn wants_a_read(&mut self, key: &ChatKey, chat: &relay::Chat) -> Option<ToReadSettings> {
+    pub fn wants_a_read(
+        &mut self,
+        key: &ChatKey,
+        chat: &relay::Chat,
+        other: Option<&relay::OtherChat>,
+    ) -> Option<ToReadSettings> {
         let ticket = self.ticket();
         let kept = self.chats.entry(key.clone()).or_default();
         let sees = (chat.status, chat.conversation.clone());
         if kept.seen.as_ref() != Some(&sees) {
             let known = kept.seen.replace(sees);
-            let is_another = known.is_some_and(|(_, was)| was != chat.conversation);
-            if is_another {
+            let before = known.as_ref();
+            let is_another = before.is_some_and(|(_, was)| *was != chat.conversation);
+            if is_another && other.is_none() {
                 kept.not_switched = None;
+                kept.from_next_turn.clear();
+            }
+            let has_ended = |status| {
+                use relay::ChatStatus::{Done, Idle};
+                matches!(status, Done | Idle)
+            };
+            let has_begun = before.is_some_and(|(was, _)| has_ended(*was))
+                && chat.status == relay::ChatStatus::Working;
+            if has_begun {
+                kept.from_next_turn.clear();
             }
             kept.is_due = true;
         }
@@ -314,10 +348,14 @@ impl SettingsBook {
             ticket,
             key: key.clone(),
             chat: chat.clone(),
+            other: other.cloned(),
         })
     }
 
     pub fn wants_models(&mut self, key: &ChatKey) -> Option<ToReadModels> {
+        if key.source().is_some() {
+            return None;
+        }
         let controls = self.chats.get(key)?.controls.as_ref()?;
         if controls.model == relay::Setting::Unsupported {
             return None;
@@ -347,6 +385,7 @@ impl SettingsBook {
                 kept.is_too_old = true;
                 kept.controls = None;
             }
+            Err(Error::ActionUnsupported) => kept.controls = None,
             Err(_) => {}
         }
         let host = read.key.host();
@@ -383,7 +422,13 @@ impl SettingsBook {
         }
     }
 
-    pub fn switch(&mut self, key: &ChatKey, chat: relay::Chat, wanted: Wanted) -> Option<ToSwitch> {
+    pub fn switch(
+        &mut self,
+        key: &ChatKey,
+        chat: relay::Chat,
+        other: Option<relay::OtherChat>,
+        wanted: Wanted,
+    ) -> Option<ToSwitch> {
         let ticket = self.ticket();
         let kept = self.chats.get_mut(key)?;
         if kept.switching.is_some() {
@@ -397,6 +442,7 @@ impl SettingsBook {
             ticket,
             key: key.clone(),
             chat,
+            other,
             to,
         })
     }
@@ -412,6 +458,13 @@ impl SettingsBook {
         let kind = wanted.kind();
         let why = match switched.result {
             Ok(report) => {
+                let is_next = report.outcome == SwitchOutcome::NextTurn;
+                if is_next || report.outcome == SwitchOutcome::Switched {
+                    kept.from_next_turn.retain(|kept| kept.kind() != kind);
+                }
+                if is_next {
+                    kept.from_next_turn.push(wanted.clone());
+                }
                 kept.learns(report.controls);
                 WhyNotSwitched::of(report.outcome)
             }
@@ -420,7 +473,10 @@ impl SettingsBook {
                 Some(error.into())
             }
         };
-        if why == Some(WhyNotSwitched::AgentCannot) {
+        let is_elsewhere = switched.key.source().is_some();
+        if why == Some(WhyNotSwitched::AgentCannot) && is_elsewhere {
+            kept.is_due = true;
+        } else if why == Some(WhyNotSwitched::AgentCannot) {
             let agent = kept.controls.as_ref();
             let agent = agent.and_then(|controls| controls.kind.clone());
             let host = switched.key.host().clone();
@@ -432,6 +488,7 @@ impl SettingsBook {
     pub fn said_something(&mut self, chat: &ChatKey) {
         if let Some(kept) = self.chats.get_mut(chat) {
             kept.not_switched = None;
+            kept.from_next_turn.clear();
         }
     }
 
@@ -475,11 +532,14 @@ impl SettingsBook {
         let Some(kept) = self.chats.get(key) else {
             return AgentSettings::default();
         };
+        let is_elsewhere = key.source().is_some();
+        let may_switch = match is_elsewhere {
+            true => abilities.switches_settings_elsewhere,
+            false => abilities.switches_settings,
+        };
         let lock = match blocked {
             Some(blocked) => Some(SettingsLock::Blocked(blocked)),
-            None if kept.is_too_old || !abilities.switches_settings => {
-                Some(SettingsLock::HostTooOld)
-            }
+            None if kept.is_too_old || !may_switch => Some(SettingsLock::HostTooOld),
             None if status == ChatStatus::NeedsYou => Some(SettingsLock::NeedsAnswer),
             None => None,
         };
@@ -499,21 +559,33 @@ impl SettingsBook {
         let agent = controls.kind.clone();
         let models = agent.and_then(|kind| self.models.get(&(key.host().clone(), kind)));
         let options = match models {
-            Some(Models::Known(options)) => Some(options),
+            Some(Models::Known(options)) if !is_elsewhere => Some(options),
             _ => None,
         };
-        let model = model(controls, options);
+        let model = match &controls.models {
+            Some(models) => switchable_model(controls, models),
+            None => model(controls, options),
+        };
         let effort = effort(controls, options);
+        let ultracode = match is_elsewhere {
+            true => ultracode_elsewhere(controls),
+            false => ultracode(controls, status, abilities),
+        };
         let mode = AgentSetting::of(&controls.permission_mode, |mode| *mode);
         let mode = mode.map(|mode| mode.with(controls.permission_modes.clone(), None));
+        let (effort, mode) = match is_elsewhere {
+            true => (offered(effort), offered(mode)),
+            false => (effort, mode),
+        };
         let settings = AgentSettings {
             model: shown(model, can(Kind::Model)),
             effort: shown(effort, can(Kind::Effort)),
             mode: shown(mode, can(Kind::Mode)),
-            ultracode: ultracode(controls, status, abilities).filter(|_| can(Kind::Ultracode)),
+            ultracode: ultracode.filter(|_| can(Kind::Ultracode)),
             lock,
             switching: kept.switching.as_ref().map(|(_, wanted)| wanted.clone()),
             not_switched: kept.not_switched.clone(),
+            from_next_turn: kept.from_next_turn.clone(),
         };
         let has_nothing_to_update = settings.is_empty() && lock == Some(SettingsLock::HostTooOld);
         AgentSettings {
@@ -562,6 +634,21 @@ fn shown<T>(setting: Option<AgentSetting<T>>, can_switch: bool) -> Option<AgentS
     (setting.now.is_some() || !setting.choices.is_empty()).then_some(setting)
 }
 
+fn offered<T>(setting: Option<AgentSetting<T>>) -> Option<AgentSetting<T>> {
+    setting.filter(|setting| !setting.choices.is_empty())
+}
+
+fn switchable_model(
+    controls: &AgentControls,
+    models: &[relay::ModelChoice],
+) -> Option<AgentSetting<Model>> {
+    let choices = models.iter().map(|model| Model {
+        id: model.id.clone(),
+        name: model.name.clone(),
+    });
+    offered(model_among(controls, choices.collect(), None))
+}
+
 fn model(controls: &AgentControls, options: Option<&LaunchOptions>) -> Option<AgentSetting<Model>> {
     let offered = options.map(|options| options.models.iter());
     let choices: Vec<_> = offered
@@ -575,6 +662,14 @@ fn model(controls: &AgentControls, options: Option<&LaunchOptions>) -> Option<Ag
     let default = options.and_then(|options| options.default_model.as_ref());
     let recommended = choices.iter().find(|model| Some(&model.id) == default);
     let recommended = recommended.cloned();
+    model_among(controls, choices, recommended)
+}
+
+fn model_among(
+    controls: &AgentControls,
+    choices: Vec<Model>,
+    recommended: Option<Model>,
+) -> Option<AgentSetting<Model>> {
     let setting = AgentSetting::of(&controls.model, |now| {
         let known = choices.iter().find(|model| model.is(now));
         known.cloned().unwrap_or_else(|| Model {
@@ -608,6 +703,16 @@ fn effort(
             .or(model.default_effort.clone())
     });
     Some(setting.with(controls.efforts.clone(), recommended))
+}
+
+fn ultracode_elsewhere(controls: &AgentControls) -> Option<Ultracode> {
+    match controls.ultracode {
+        relay::Setting::Known(is_on) => Some(Ultracode {
+            is_on: Some(is_on),
+            lock: None,
+        }),
+        _ => None,
+    }
 }
 
 fn ultracode(

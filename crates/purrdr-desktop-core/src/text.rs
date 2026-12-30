@@ -10431,6 +10431,50 @@ texts! {
         en: "New",
         zh_hant: "新增",
     }
+    ModelFromNextMessage {
+        en: "{name} will be used from the next message.",
+        zh_hant: "從下一則訊息開始使用 {name}。",
+    }
+    EffortFromNextMessage {
+        en: "Reasoning effort will be {name} from the next message.",
+        zh_hant: "從下一則訊息開始，推理強度改為「{name}」。",
+    }
+    ModeFromNextMessage {
+        en: "Permission mode will be {name} from the next message.",
+        zh_hant: "從下一則訊息開始，權限模式改為「{name}」。",
+    }
+    UltracodeOnFromNextMessage {
+        en: "Ultracode will be on from the next message.",
+        zh_hant: "從下一則訊息開始使用 Ultracode。",
+    }
+    UltracodeOffFromNextMessage {
+        en: "Ultracode will be off from the next message.",
+        zh_hant: "從下一則訊息開始不使用 Ultracode。",
+    }
+    CannotSwitchThisHere {
+        en: "This can't be changed in this chat. Nothing was changed.",
+        zh_hant: "這段聊天不能變更這一項，沒有變更。",
+    }
+    SwitchRefusedElsewhere {
+        en: "{name} didn't accept the change this time. Nothing was changed.",
+        zh_hant: "{name} 這次沒有接受，沒有變更。",
+    }
+    SwitchSourceAway {
+        en: "{name} isn't available right now. Nothing was changed.",
+        zh_hant: "{name} 現在不能使用，沒有變更。",
+    }
+    CommandsNotKnownHere {
+        en: "The host can't tell which commands this chat has. You can still type one and send it.",
+        zh_hant: "主機不知道這段聊天有哪些指令。你仍然可以自己輸入並送出。",
+    }
+    CommandsNotRead {
+        en: "Couldn't read the commands of this chat. You can still type one and send it.",
+        zh_hant: "讀不到這段聊天的指令。你仍然可以自己輸入並送出。",
+    }
+    NothingBesideThisChat {
+        en: "No Usage or To-Dos for This Chat",
+        zh_hant: "這段聊天沒有用量與待辦",
+    }
 }
 
 pub fn what_works_without_the_host(needing: &[Text], language: Language) -> String {

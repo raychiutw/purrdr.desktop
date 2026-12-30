@@ -6,8 +6,8 @@ use gpui_kit::component::{
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, FontWeight, Role, div};
 use purrdr_desktop_core::{
-    Action, AgentSetting, AgentSettings, ChatKey, Model, NotSwitched, PermissionMode, SettingsLock,
-    State, Text, Token, Ultracode, UltracodeLock, Viewer, Wanted, WhyNotSwitched,
+    Action, AgentSetting, AgentSettings, Chat, ChatKey, Model, NotSwitched, PermissionMode,
+    SettingsLock, State, Text, Token, Ultracode, UltracodeLock, Viewer, Wanted, WhyNotSwitched,
 };
 
 use crate::controls::ButtonLook as _;
@@ -235,9 +235,18 @@ pub fn agent_settings_note(
     cx: &App,
 ) -> Option<AnyElement> {
     let settings = &state.view(viewer)?.agent_settings;
-    let chat = &state.chat_in(viewer)?.key;
+    let shown = state.chat_in(viewer)?;
+    let chat = &shown.key;
     if let Some(told) = &settings.not_switched {
-        return Some(not_switched(chat, settings, told, words, cx));
+        return Some(not_switched(shown, settings, told, words, cx));
+    }
+    if !settings.from_next_turn.is_empty() {
+        let told = settings.from_next_turn.iter();
+        let told = words.sentences(told.map(|wanted| from_next_turn(wanted, words)));
+        let note = labelled("settings-next-turn", Role::Status, told.clone().into())
+            .px(layout::GAP)
+            .child(small_note(&told, cx));
+        return Some(note.into_any_element());
     }
     let unreadable = Some(UltracodeLock::Unreadable);
     match settings.lock {
@@ -272,8 +281,28 @@ pub fn agent_settings_note(
     }
 }
 
+fn from_next_turn(wanted: &Wanted, words: &Words) -> String {
+    let text = match wanted {
+        Wanted::Model(_) => Text::ModelFromNextMessage,
+        Wanted::Effort(_) => Text::EffortFromNextMessage,
+        Wanted::Mode(_) => Text::ModeFromNextMessage,
+        Wanted::Ultracode(true) => Text::UltracodeOnFromNextMessage,
+        Wanted::Ultracode(false) => Text::UltracodeOffFromNextMessage,
+    };
+    words.about(text, &wanted_name(wanted, words))
+}
+
+fn wanted_name(wanted: &Wanted, words: &Words) -> String {
+    match wanted {
+        Wanted::Model(model) => model.name.clone(),
+        Wanted::Effort(effort) => effort_name(effort, effort, words),
+        Wanted::Mode(mode) => mode_name(*mode, words).to_owned(),
+        Wanted::Ultracode(_) => ULTRACODE.to_owned(),
+    }
+}
+
 fn not_switched(
-    chat: &ChatKey,
+    chat: &Chat,
     settings: &AgentSettings,
     told: &NotSwitched,
     words: &Words,
@@ -286,12 +315,7 @@ fn not_switched(
         WhyNotSwitched::NotConfirmed => still.is_none(),
         _ => false,
     };
-    let name = match wanted {
-        Wanted::Model(model) => model.name.clone(),
-        Wanted::Effort(effort) => effort_name(effort, effort, words),
-        Wanted::Mode(mode) => mode_name(*mode, words).to_owned(),
-        Wanted::Ultracode(_) => ULTRACODE.to_owned(),
-    };
+    let name = wanted_name(wanted, words);
     let title = match wanted {
         Wanted::Ultracode(_) if is_unsure => words.get(Text::MayHaveChangedUltracode).to_owned(),
         _ if is_unsure => words.about(Text::MayHaveSwitched, &name),
@@ -304,9 +328,17 @@ fn not_switched(
             title.replace("{wanted}", &name)
         }
     };
-    let reason = words.about(reason(wanted, *why), &name);
+    let source = chat.source_name();
+    let reason = match why {
+        WhyNotSwitched::Refused => words.about(Text::SwitchRefusedElsewhere, source),
+        WhyNotSwitched::SourceAway => words.about(Text::SwitchSourceAway, source),
+        WhyNotSwitched::AgentCannot if !chat.abilities.has_tab => {
+            words.get(Text::CannotSwitchThisHere).to_owned()
+        }
+        why => words.about(reason(wanted, *why), &name),
+    };
     let again = why.may_try_again().then(|| {
-        let again = Action::Switch(chat.clone(), wanted.clone());
+        let again = Action::Switch(chat.key.clone(), wanted.clone());
         Button::new("switch-again")
             .plain(cx)
             .label(words.get(Text::TryAgain))
@@ -359,6 +391,8 @@ fn reason(wanted: &Wanted, why: WhyNotSwitched) -> Text {
         WhyNotSwitched::HostTooOld => Text::UltracodeNeedsUpdate,
         WhyNotSwitched::HostBusy => Text::HostBusyHelp,
         WhyNotSwitched::Herdr => Text::HerdrToSwitch,
+        WhyNotSwitched::Refused => Text::SwitchRefusedElsewhere,
+        WhyNotSwitched::SourceAway => Text::SwitchSourceAway,
         WhyNotSwitched::ChatClosed => Text::ChatClosed,
         WhyNotSwitched::NotSent => Text::NotSwitchedOffline,
         WhyNotSwitched::OutcomeUnknown => Text::MayHaveSwitchedTold,

@@ -8,8 +8,8 @@ use gpui_kit::{
     relative,
 };
 use purrdr_desktop_core::{
-    Action, ChatKey, CommandSource, SlashAct, SlashCommand, SlashList, SlashMenu, State, Text,
-    Token, Viewer,
+    Action, ChatKey, CommandSource, MissingCommands, SlashAct, SlashCommand, SlashList, SlashMenu,
+    State, Text, Token, Viewer,
 };
 
 use crate::parts::{Command, UPDATE, Words, heading, labelled, note, small_note};
@@ -48,6 +48,15 @@ pub fn slash_menu(
             ))
             .child(small_note(&with_key(Text::SentAsItIs, words, cx), cx))
             .into_any_element(),
+        SlashList::NotListed => {
+            let told = menu
+                .missing
+                .map_or("", |missing| not_listed(missing, words));
+            labelled("slash-told", Role::Status, told.into())
+                .p(layout::WIDE_GAP)
+                .child(small_note(told, cx))
+                .into_any_element()
+        }
         SlashList::HostTooOld => too_old(menu, state, chat, words, cx),
         SlashList::Commands {
             commands,
@@ -197,9 +206,18 @@ fn source(source: &CommandSource, words: &Words) -> String {
     }
 }
 
+fn not_listed(missing: MissingCommands, words: &Words) -> &'static str {
+    words.get(match missing {
+        MissingCommands::NotKnown => Text::CommandsNotKnownHere,
+        MissingCommands::NotRead => Text::CommandsNotRead,
+    })
+}
+
 fn below(menu: &SlashMenu, may_be_incomplete: bool, words: &Words, cx: &App) -> impl IntoElement {
     let keys = with_key(Text::SlashMenuKeys, words, cx);
-    let told = if may_be_incomplete {
+    let told = if let Some(missing) = menu.missing {
+        not_listed(missing, words).to_owned()
+    } else if may_be_incomplete {
         words.get(Text::CommandsMayBeIncomplete).to_owned()
     } else if menu.is_inline && menu.lists_slashes() {
         format!("{} · {keys}", words.get(Text::OnlyMidSentence))
