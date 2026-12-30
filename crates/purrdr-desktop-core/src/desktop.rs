@@ -39,6 +39,7 @@ use crate::pages::{PageNews, PageRead, ToReadPage};
 use crate::pane_layout::terminal_tabs;
 use crate::plan_usage::PlanUsages;
 use crate::requests::{ChatPlace, Requests};
+use crate::review::Reviews;
 use crate::runner::{Done, Errand, Hold, Runner, Work};
 use crate::secrets::SecretStoreFailed;
 use crate::service_upkeep::Interrupted;
@@ -63,11 +64,11 @@ use crate::{
     NewVersion, NewWorktree, NoteAct, NoteNumber, Notification, NotificationKind,
     NotificationPermission, NotificationTag, OpenDiff, OutgoingId, OutputShown, Page, PageAct,
     PairingFailure, PairingLink, PanelPlace, PanelSection, Panes, Reloading, RequestAct,
-    RequestCard, RequestKey, RequestNotice, Review, ReviewAct, Services, SettingsPage,
-    SettingsTrouble, Step, TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey,
-    TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates, UpkeepAct, UsageAgent,
-    UsageCard, VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd, WindowPlacement,
-    WorktreeAct,
+    RequestCard, RequestKey, RequestNotice, Review, ReviewAct, ReviewBlocked, Services,
+    SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TabLayout, TailscaleSignIn,
+    TailscaleSignInKey, TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates,
+    UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd,
+    WindowPlacement, WorktreeAct,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -912,6 +913,7 @@ pub struct Desktop {
     outboxes: HashMap<ChatKey, Outbox>,
     notes: Notes,
     changes: ChangesBook,
+    reviews: Reviews,
     background: Background,
     work_clock: WorkClock,
     adding: Adding,
@@ -1076,6 +1078,7 @@ impl Desktop {
             outboxes: HashMap::new(),
             notes: Notes::default(),
             changes: ChangesBook::default(),
+            reviews: Reviews::default(),
             background: Background::default(),
             work_clock: WorkClock::default(),
             adding: Adding::default(),
@@ -1193,7 +1196,7 @@ impl Desktop {
             }
             Action::StepFile(step) => self.changes.step_file(step),
             Action::StepChange(step) => self.changes.step_change(step),
-            Action::OnReview(_) => {}
+            Action::OnReview(act) => self.on_review(act),
             Action::LeavePage if self.state.main.pages.is_empty() => self.changes.close(),
             Action::LeavePage => self.state.main.pages.leave(),
             Action::StopAgent(chat, task) => self.stop_agents(&chat, Some(task)),
@@ -1591,11 +1594,13 @@ impl Desktop {
                 if let Some(outbox) = self.outbox(&chat) {
                     outbox.edit(id);
                 }
+                self.taken_back(&chat, id);
             }
             Action::DismissOutgoing(chat, id) => {
                 if let Some(outbox) = self.outbox(&chat) {
                     outbox.dismiss(id);
                 }
+                self.taken_back(&chat, id);
             }
             Action::Stop(chat) => self.stop(&chat),
             Action::ForceQuit(chat) => self.force_quit(&chat),
@@ -1885,6 +1890,7 @@ impl Desktop {
         }
         self.keep_notes();
         self.keep_changes();
+        self.keep_review();
         self.keep_background();
         self.keep_read();
         self.keep_new_devices();
@@ -2044,6 +2050,11 @@ impl Desktop {
                 self.background.stopped(stopped, now);
             }
             Done::ChangesRead(read) => self.changes.read(read, self.now()),
+            Done::ReviewChecked(checked) => {
+                if self.reviews.checked(&checked) {
+                    self.send_review(&checked.chat);
+                }
+            }
             Done::NoteHandled(handled) => self.notes.handled(handled),
             Done::NotesUndone(host, result) => {
                 self.hosts.notes_undone(&host, result);
@@ -2093,6 +2104,7 @@ impl Desktop {
     fn forget(&mut self, host: &Host) {
         self.requests.forget(&host.id);
         self.outboxes.retain(|chat, _| chat.host != host.id);
+        self.reviews.forget(&host.id);
         self.state.pinned.retain(|chat| chat.host != host.id);
         self.state.muted.retain(|chat| chat.host != host.id);
         self.state.unread.forget(&host.id);
@@ -2323,7 +2335,9 @@ impl Desktop {
                 self.state.guide_behind = guide_behind;
                 if let Some(outbox) = self.outbox(&chat) {
                     match first {
-                        Some(message) => outbox.put_in(text, Some(message)),
+                        Some(message) => {
+                            outbox.put_in(text, Some(message));
+                        }
                         None => outbox.add_to_draft(&text),
                     }
                     self.send_next(&chat);
@@ -3876,6 +3890,109 @@ impl Desktop {
         }
         self.state.changes = self.changes.shown();
         self.state.open_diff = self.changes.opened();
+    }
+
+    fn on_review(&mut self, act: ReviewAct) {
+        let Some(chat) = self.state.chat_behind().map(|chat| chat.key.clone()) else {
+            return;
+        };
+        let may_write = !self.hosts.is_read_only(chat.host());
+        let review = self.reviews.of(&chat);
+        match act {
+            ReviewAct::StartAt(row) if may_write => {
+                if let Some(open) = self.changes.opened() {
+                    review.start_at(&open, row);
+                }
+            }
+            ReviewAct::Edit(id) if may_write => review.edit(id),
+            ReviewAct::Write(text) if may_write => review.write(text.into_text()),
+            ReviewAct::StartAt(_) | ReviewAct::Edit(_) | ReviewAct::Write(_) => {}
+            ReviewAct::Save => review.save(),
+            ReviewAct::Cancel => review.cancel(),
+            ReviewAct::Delete(id) => review.delete(id),
+            ReviewAct::List => review.list(),
+            ReviewAct::Close => review.close(),
+            ReviewAct::Send => self.check_review(&chat),
+            ReviewAct::SendAsIs if review.undecided() > 0 => self.send_review(&chat),
+            ReviewAct::SendAsIs => {}
+        }
+    }
+
+    fn review_blocked(&self, chat: &ChatKey) -> Option<ReviewBlocked> {
+        let blocked = self.hosts.may_act(chat).err();
+        let known = self.hosts.chat(chat);
+        let conversation = known.and_then(|known| known.conversation.as_ref());
+        match self.reviews.known(chat) {
+            Some(review) => review.blocked(blocked, conversation),
+            None => blocked.map(ReviewBlocked::Chat),
+        }
+    }
+
+    fn check_review(&mut self, chat: &ChatKey) {
+        if self.review_blocked(chat).is_some() {
+            return;
+        }
+        let Ok(access) = self.hosts.may_act(chat) else {
+            return;
+        };
+        if let Some(check) = self.reviews.of(chat).check(chat, access.chat) {
+            let errand = Errand::CheckReview(check);
+            self.runner
+                .start(self.hosts.run(chat.host(), access.connection, errand));
+        }
+    }
+
+    fn send_review(&mut self, chat: &ChatKey) {
+        if self.review_blocked(chat).is_some() {
+            return;
+        }
+        let review = self.reviews.of(chat);
+        let Some(message) = review.message(self.state.language) else {
+            return;
+        };
+        let earlier = review.earlier();
+        let Some(outbox) = self.outbox(chat) else {
+            return;
+        };
+        if let Some(earlier) = earlier {
+            outbox.dismiss(earlier);
+        }
+        let outgoing = outbox.put_in(message, None);
+        self.reviews.of(chat).is_sent_as(outgoing);
+        self.send_next(chat);
+    }
+
+    fn taken_back(&mut self, chat: &ChatKey, id: OutgoingId) {
+        let outbox = self.outboxes.get(chat);
+        if outbox.is_some_and(|outbox| outbox.status(id).is_none()) {
+            self.reviews.taken_back(chat, id);
+        }
+    }
+
+    fn keep_review(&mut self) {
+        for (chat, review) in self.reviews.each() {
+            let known = self.hosts.chat(chat);
+            let conversation = known.and_then(|known| known.conversation.as_ref());
+            let is_connected = self.hosts.may_ask(chat.host()).is_ok();
+            let outbox = self.outboxes.get(chat);
+            review.follow(conversation, is_connected, |id| outbox?.status(id));
+        }
+        let Some(chat) = self.state.chat_behind().map(|chat| chat.key.clone()) else {
+            self.state.review = Review::default();
+            return;
+        };
+        let files = self.state.changes.files.iter();
+        let paths = files.map(|file| file.path.clone());
+        self.reviews.files_are(&chat, paths);
+        let blocked = self.review_blocked(&chat);
+        let open = self.state.open_diff.as_ref();
+        self.state.review = match self.reviews.known(&chat) {
+            Some(review) => review.shown(blocked, open),
+            None => Review {
+                blocked,
+                ..Review::default()
+            },
+        };
     }
 
     fn wait_to_stop(&self, chat: &ChatKey, wait: Option<u64>) {

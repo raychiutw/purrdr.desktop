@@ -168,7 +168,7 @@ impl From<Error> for ChangesTrouble {
 }
 
 impl Diff {
-    fn of(content: Content) -> Self {
+    pub(crate) fn of(content: Content) -> Self {
         match content {
             Content::Hunks(hunks) if hunks.iter().all(|hunk| hunk.lines.is_empty()) => {
                 Self::Unchanged

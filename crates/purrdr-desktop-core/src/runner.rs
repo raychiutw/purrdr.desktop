@@ -31,6 +31,7 @@ use crate::past_sessions::{SessionsRead, ToReadSessions};
 use crate::plan_usage::ToReadUsage;
 use crate::reminders::ToRemind;
 use crate::requests::{Answered, RequestNews, ToAnswer};
+use crate::review::{ReviewChecked, ToCheckReview};
 use crate::services::{Clock, Event, Reporter};
 use crate::tab_changes::{TabChanged, ToChangeTab};
 use crate::tailscale::{Over, SignInsAsked, TailscaleSignInKey, listen};
@@ -90,6 +91,7 @@ pub(crate) enum Errand {
     ForceQuit(ChatKey, Chat),
     ReadNote(ToReadNote),
     ReadChanges(ToReadChanges),
+    CheckReview(ToCheckReview),
     ReadAgents(ToReadAgents),
     StopAgents(ToStopAgents),
     HandleNote(ToHandleNote),
@@ -117,6 +119,7 @@ pub(crate) enum Done {
     Forced(ChatKey, Result<ForceStopOutcome, Cause>),
     NoteRead(NoteRead),
     ChangesRead(ChangesRead),
+    ReviewChecked(ReviewChecked),
     AgentsRead(AgentsRead),
     AgentsStopped(AgentsStopped),
     NoteHandled(NoteHandled),
@@ -342,6 +345,7 @@ impl Errand {
             }
             Self::ReadNote(read) => Done::NoteRead(read.run(&connection).await),
             Self::ReadChanges(read) => Done::ChangesRead(read.run(&connection).await),
+            Self::CheckReview(check) => Done::ReviewChecked(check.run(&connection).await),
             Self::ReadAgents(read) => Done::AgentsRead(read.run(&connection).await),
             Self::StopAgents(stop) => Done::AgentsStopped(stop.run(&connection).await),
             Self::HandleNote(handle) => Done::NoteHandled(handle.run(&connection).await),

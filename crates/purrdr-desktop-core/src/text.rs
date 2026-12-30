@@ -5083,6 +5083,10 @@ texts! {
         en: "This may or may not have arrived. Check the conversation, then decide.",
         zh_hant: "不確定有沒有送到。先看一下對話再決定。",
     }
+    OriginallyLine {
+        en: "{path} (originally line {line})",
+        zh_hant: "{path}（原本的第 {line} 行）",
+    }
     EarlierNotSent {
         en: "Not sent, because the message before it didn't go through.",
         zh_hant: "沒有送出，因為前一則沒有送成功。",
