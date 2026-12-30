@@ -1,6 +1,7 @@
 use serde_json::{Value, json};
 
 use crate::FakeHost;
+use crate::creating::Creating;
 use crate::host::conversation;
 
 #[derive(Clone, Debug)]
@@ -93,6 +94,7 @@ pub(crate) struct Elsewhere {
     chats: Vec<FakeOtherChat>,
     lines: usize,
     keeps_sizes: bool,
+    pub creating: Creating,
     is_too_old: bool,
 }
 
@@ -109,6 +111,10 @@ impl Elsewhere {
 
     pub fn is_set_up(&self) -> bool {
         !self.sources.is_empty()
+    }
+
+    pub fn starts(&mut self, chat: FakeOtherChat) {
+        self.chats.push(chat);
     }
 
     pub fn starts_a_line(&mut self) {

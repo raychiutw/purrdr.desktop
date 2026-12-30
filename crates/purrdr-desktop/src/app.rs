@@ -21,8 +21,8 @@ use crate::about::AboutWindow;
 use crate::arrangement::Arrangement;
 use crate::chat_window::ChatWindowView;
 use crate::commands::{
-    self, AgentsToStop, Arrange, AskToStop, Chats, InFront, Now, OpenFirstFiles, OpenHosts,
-    OpenWindow, ShowWindow, ShowWork, View, Work,
+    self, AgentsToStop, Arrange, AskToStop, Chats, InFront, NewOf, Now, OpenFirstFiles,
+    OpenHostPage, OpenHosts, OpenWindow, ShowWindow, ShowWork, View, Work,
 };
 use crate::conversation_view::ConversationView;
 use crate::keys::{self, LatestMessage, PageDown, PageUp};
@@ -785,6 +785,7 @@ pub fn show_menus(cx: &mut App) {
         let work = Work::of(state, front.as_ref(), work_front.as_ref());
         let windows = OpenWindow::all(state, front.as_ref());
         let is_checking_version = state.version_check == VersionCheck::Checking;
+        let new_items = state.new_items().clone();
         let window = cx
             .active_window()
             .filter(|window| cx.windows().contains(window));
@@ -813,6 +814,7 @@ pub fn show_menus(cx: &mut App) {
             can_copy: can_copy && window.is_some(),
             work,
             agents,
+            new_items,
         };
         commands::show_menu_bar(language, &now, cx);
     });
@@ -862,6 +864,17 @@ fn listen(cx: &mut App) {
         on_front(cx, move |viewer, window, cx| {
             agents_view::ask_from_menu(viewer, task.as_ref(), window, cx);
         });
+    });
+    cx.on_action(|NewOf(item): &NewOf, cx| {
+        let item = item.clone();
+        cx.defer(move |cx| {
+            apply(Action::New(item), cx);
+            reopen(cx);
+        });
+    });
+    cx.on_action(|page: &OpenHostPage, cx| match page.part.clone() {
+        Some(part) => show_host_part(page.host.clone(), part, cx),
+        None => show_host_page(page.host.clone(), cx),
     });
     cx.on_action(|ShowWindow(viewer): &ShowWindow, cx| {
         let viewer = viewer.clone();

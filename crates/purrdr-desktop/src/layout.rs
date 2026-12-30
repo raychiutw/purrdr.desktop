@@ -205,6 +205,7 @@ pub const FOLDERS_HEIGHT: Pixels = px(196.);
 pub const SESSION_ROW_HEIGHT: Pixels = px(45.);
 pub const SESSIONS_HEIGHT: Pixels = px(190.);
 pub const KINDS_WIDTH: Pixels = px(264.);
+pub const NEW_NAME_WIDTH: Pixels = px(252.);
 pub const POP_UP_HEIGHT: Pixels = px(24.);
 pub const POP_UP_CIRCLE: Pixels = px(20.);
 pub const POP_UP_ARROWS: Pixels = px(12.);

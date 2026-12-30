@@ -66,14 +66,28 @@ pub fn tool_group(buttons: impl IntoIterator<Item = Button>, cx: &App) -> Div {
     if !habits(cx).mac_look {
         return group.children(buttons);
     }
-    let buttons = buttons.into_iter().map(|button| {
-        button
-            .w(layout::TOOL_WIDTH)
-            .h(layout::CONTROL_SIZE)
-            .rounded_full()
-            .text_color(cx.theme().foreground)
-    });
+    let buttons = buttons.into_iter().map(|button| in_tool_group(button, cx));
     capsule(group, cx).h(layout::TOOL_HEIGHT).children(buttons)
+}
+
+pub fn in_tool_group(button: Button, cx: &App) -> Button {
+    if !habits(cx).mac_look {
+        return button;
+    }
+    button
+        .w(layout::TOOL_WIDTH)
+        .h(layout::CONTROL_SIZE)
+        .rounded_full()
+        .text_color(cx.theme().foreground)
+}
+
+pub fn tool_group_of(tools: impl IntoIterator<Item = AnyElement>, cx: &App) -> Div {
+    let group = h_flex().flex_none();
+    let group = match habits(cx).mac_look {
+        true => capsule(group, cx).h(layout::TOOL_HEIGHT),
+        false => group,
+    };
+    group.children(tools)
 }
 
 pub fn tool_button(button: Button, cx: &App) -> Button {
@@ -242,6 +256,7 @@ pub struct CheckBox {
     name: SharedString,
     is_on: bool,
     is_disabled: bool,
+    icon: Option<Icon>,
     told: Option<AnyElement>,
     turn: Turn,
 }
@@ -258,6 +273,7 @@ impl CheckBox {
             name: name.into(),
             is_on,
             is_disabled: false,
+            icon: None,
             told: None,
             turn: Rc::new(turn),
         }
@@ -265,6 +281,11 @@ impl CheckBox {
 
     pub fn disabled(mut self, is_disabled: bool) -> Self {
         self.is_disabled = is_disabled;
+        self
+    }
+
+    pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 
@@ -306,6 +327,7 @@ impl CheckBox {
                     .when(is_reached, |shown| shown.border_2().border_color(ring))
                     .when(self.is_on, |shown| shown.child(mark)),
             )
+            .children(self.icon.map(|icon| icon.flex_none().text_color(quiet)))
             .child(
                 v_flex()
                     .flex_1()

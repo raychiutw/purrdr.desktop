@@ -59,6 +59,8 @@ mod message_start;
 mod mode_check;
 mod new_chat;
 mod new_devices;
+mod new_in_source;
+mod new_items;
 mod new_version;
 mod notes;
 mod notifications;
@@ -115,6 +117,7 @@ mod text;
 mod text_editor;
 mod text_size;
 mod this_computer;
+mod tools_here;
 mod tools_upkeep;
 mod traffic;
 mod transfers;
@@ -128,13 +131,14 @@ mod window;
 mod worktrees;
 
 pub use purrdr_relay_client::{
-    ActivationItem, ActivationItemKind, ActivationItemState, ActivationProblem, AgentKind,
-    CLOUDFLARE_TOKEN_PAGE, DeviceTransport, HerdrByCommand, HerdrSetupFailure, HerdrSetupPhase,
-    HerdrUpdateFailure, HerdrUpdateProgress, HerdrVersions, HostChange, HostServiceStatus,
-    LastConnected, LastUpdate, LaunchEffort, LaunchModel, ModelGroup, NewestHerdr, PairedDevice,
-    PaneId, PermissionMode, RELAY_SETUP_COMMAND, SameName, ShellId, SourceId, TaskId, TerminalSize,
-    Todo, TodoStatus, UpdateChannel, UsagePeriod, Workflow, WorkflowAgent, WorkflowAgentState,
-    WorkflowPhase, WorkspaceId, relay_service_version,
+    ActivationItem, ActivationItemKind, ActivationItemState, ActivationProblem, AdeSetup,
+    AgentKind, BotId, CLOUDFLARE_TOKEN_PAGE, CannotCreateReason, ChatOpening, CreatableKind,
+    DeviceTransport, HerdrByCommand, HerdrSetupFailure, HerdrSetupPhase, HerdrUpdateFailure,
+    HerdrUpdateProgress, HerdrVersions, HostChange, HostServiceStatus, LastConnected, LastUpdate,
+    LaunchEffort, LaunchModel, ModelGroup, NewestHerdr, PairedDevice, PaneId, PermissionMode,
+    ProjectId, ProjectWorkspaceId, RELAY_SETUP_COMMAND, SameName, ShellId, SourceId, SourceModel,
+    TaskId, TerminalSize, Todo, TodoStatus, UpdateChannel, UsagePeriod, Workflow, WorkflowAgent,
+    WorkflowAgentState, WorkflowPhase, WorkspaceId, relay_service_version,
 };
 
 pub use agent_messages::{AgentLetter, AgentLetters};
@@ -167,7 +171,9 @@ pub use connection_test::{ConnectionTest, Finding, LinkPart, NextStep, PartStatu
 pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, Removal};
 pub use conversation::{Conversation, ConversationPhase, Place};
 pub use conversation_search::{ConversationSearch, FindingProgress, Hit, HitPlace, matches_in};
-pub use desktop::{Action, Content, Desktop, SIDEBAR_WIDTHS, State, TabTerminal, UnsentMessages};
+pub use desktop::{
+    Action, Content, Desktop, SIDEBAR_WIDTHS, StartHere, State, TabTerminal, UnsentMessages,
+};
 pub use destination::{DestinationFolder, DestinationPicker};
 pub use devices_upkeep::{ClearedDevices, DevicesUpkeep, is_connected};
 pub use diagnostic_log::{Diagnostics, LogExport, diagnostic_log_name};
@@ -215,6 +221,12 @@ pub use new_chat::{
 pub use new_devices::{
     AnswerTrouble, CODE_LENGTH, NewDevice, NewDeviceKey, NewDeviceOver, NewDeviceStep,
 };
+pub use new_in_source::{
+    AddingProject, BotChoice, ItemBarrier, MOST_MEMBERS, NewFolder, NewFolderAct, NewFolderTrouble,
+    NewInSource, NewItemAct, NewItemStage, NotCreated, ProjectChoice, ProjectWorkspaceChoice,
+    SourceLaunch, WorkPlace,
+};
+pub use new_items::{NewItem, NewItemGroup, NewItems, NothingNew};
 pub use new_version::{CheckFailure, NewVersion, VersionCheck};
 pub use notes::{ChatNote, NoteAct, NoteNumber, NoteTrouble};
 pub use notifications::{
@@ -289,6 +301,7 @@ pub use text::{Text, listed, what_works_without_the_host};
 pub use text_editor::{EditorAct, EditorAnswer, EditorId, EditorQuestion, SavingAs, TextEditor};
 pub use text_size::{TextChange, TextSize};
 pub use this_computer::ThisComputer;
+pub use tools_here::{FirstStep, ToolHere, ToolsHere};
 pub use tools_upkeep::{LinkCommand, PairingCommands, ToolOnHost, ToolStanding, ToolsUpkeep};
 pub use traffic::{
     DayTraffic, HostTraffic, NetworkTraffic, TrafficAct, TrafficPeriod, told_bytes, told_date,

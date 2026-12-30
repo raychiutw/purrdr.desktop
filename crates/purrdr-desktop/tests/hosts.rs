@@ -61,10 +61,7 @@ fn a_host_is_added_with_a_link_and_a_code(cx: &mut TestAppContext) {
     screen.press(SELECT_ALL);
     type_text(&mut screen, "Studio Mac");
     screen.click(main, "show-chats");
-    assert!(screen.shows(
-        main,
-        "No chats yet. Start an agent in herdr on the host, and it will appear here."
-    ));
+    assert!(screen.shows(main, "No chats yet"));
     assert_eq!(names(&screen), ["Studio Mac"]);
 }
 
@@ -172,10 +169,7 @@ fn settings_rename_a_host_and_add_another(cx: &mut TestAppContext) {
     let first = screen.computer.host.clone();
     screen.computer.host = screen.computer.another_host();
     add_host(&mut screen, "Build Box");
-    assert!(screen.shows(
-        main,
-        "No chats yet. Start an agent in herdr on the host, and it will appear here."
-    ));
+    assert!(screen.shows(main, "No chats yet"));
     let settings = open_tall_hosts(&mut screen);
     assert!(screen.shows(settings, "Studio Mac"));
     assert!(screen.shows(settings, "Build Box"));

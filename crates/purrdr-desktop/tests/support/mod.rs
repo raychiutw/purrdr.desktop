@@ -530,7 +530,7 @@ impl Panels {
         let (lines, _, picked) = self.0.borrow_mut().menu.take().expect("選單");
         let mut lines = lines.iter();
         let line = lines.position(|line| {
-            matches!(line, MenuLine::Choice { name, is_disabled: false, .. } if name == wanted)
+            matches!(line, MenuLine::Choice { name, is_disabled: false, .. } | MenuLine::Pictured { name, is_disabled: false, .. } if name == wanted)
         });
         picked
             .try_send(line.expect("可以選的項目"))
@@ -734,8 +734,12 @@ impl<'a> Screen<'a> {
     }
 
     pub fn resize(&mut self, width: f32) {
+        self.resize_to(width, 600.);
+    }
+
+    pub fn resize_to(&mut self, width: f32, height: f32) {
         self.cx
-            .simulate_window_resize(self.main, size(px(width), px(600.)));
+            .simulate_window_resize(self.main, size(px(width), px(height)));
         self.cx.run_until_parked();
     }
 

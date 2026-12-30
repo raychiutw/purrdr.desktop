@@ -217,6 +217,7 @@ pub(crate) enum Event {
     FilesRead(ChatKey, Vec<Read>),
     UploadWentOn(ChatKey, u64, u64),
     SecondPassed,
+    ToolsWaited(u64),
     LookAgain,
     ReloadTakesLong(Reloads, u64),
     WaitedToStop(ChatKey, u64),

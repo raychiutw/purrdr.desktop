@@ -163,6 +163,7 @@ pub struct Host {
     pub(crate) other_chats_known: bool,
     pub(crate) herdr_trouble: Option<HostTrouble>,
     pub(crate) has_other_sources: bool,
+    pub(crate) knows_other_tools: bool,
 }
 
 impl Host {
@@ -196,6 +197,7 @@ impl Host {
             other_chats_known: false,
             herdr_trouble: None,
             has_other_sources: false,
+            knows_other_tools: false,
         }
     }
 
@@ -208,7 +210,8 @@ impl Host {
     }
 
     pub fn no_tool_works(&self) -> bool {
-        self.has_other_sources && self.herdr_trouble.is_some() && self.status.is_trouble()
+        let has_others = self.has_other_sources || self.knows_other_tools;
+        has_others && self.herdr_trouble.is_some() && self.status.is_trouble()
     }
 
     pub(crate) fn relays(&self) -> impl Iterator<Item = &str> {

@@ -2428,8 +2428,8 @@ texts! {
         zh_hant: "正在讀取聊天…",
     }
     NoChatsYet {
-        en: "No chats yet. Start an agent in herdr on the host, and it will appear here.",
-        zh_hant: "還沒有聊天。在主機的 herdr 裡開始一個 Agent，就會出現在這裡。",
+        en: "No chats yet",
+        zh_hant: "還沒有聊天",
     }
     ChooseAChat {
         en: "Choose a chat on the left",
@@ -8695,10 +8695,6 @@ texts! {
         en: "Default Size",
         zh_hant: "預設大小",
     }
-    NoChatsAnywhereYet {
-        en: "No chats yet. Start an agent on the host, and it will appear here.",
-        zh_hant: "還沒有聊天。在主機上開始一個 Agent，就會出現在這裡。",
-    }
     NameHasNoWorkingTool {
         en: "No working tool on {name}",
         zh_hant: "{name} 沒有能用的工具",
@@ -9874,6 +9870,566 @@ texts! {
     WhenTokenExpiringIsTold {
         en: "30 days, 7 days, and 1 day before it expires.",
         zh_hant: "到期前 30 天、7 天與 1 天各通知一次。",
+    }
+    NoChatsTitle {
+        en: "No Chats Yet",
+        zh_hant: "還沒有聊天",
+    }
+    StartFromHereOrThere {
+        en: "Start one here or on the host, and it will appear in the list.",
+        zh_hant: "從這裡新增一個，或在主機上開始，都會出現在列表。",
+    }
+    StartChatsOnTheHost {
+        en: "Start one on the host, and it will appear in the list.",
+        zh_hant: "在主機上開始一個，就會出現在列表。",
+    }
+    NoToolYet {
+        en: "No Tool to Run Agents Yet",
+        zh_hant: "還沒有能開 Agent 的工具",
+    }
+    InstallOneToStart {
+        en: "Install a tool on {name} to get started.",
+        zh_hant: "在 {name} 上裝一個工具就能開始。",
+    }
+    ChooseToolEllipsis {
+        en: "Choose a Tool…",
+        zh_hant: "選一個工具…",
+    }
+    ToolIsNotPairedTitle {
+        en: "{name} Isn't Paired Yet",
+        zh_hant: "{name} 還沒有配對",
+    }
+    PairToSeeChats {
+        en: "Once paired, chats in {name} on {host} will appear here.",
+        zh_hant: "配對後，{host} 上 {name} 的聊天會出現在這裡。",
+    }
+    StartToSeeChats {
+        en: "Once it runs, chats in {name} on {host} will appear here.",
+        zh_hant: "啟動後，{host} 上 {name} 的聊天會出現在這裡。",
+    }
+    MakeOneToolWork {
+        en: "Get One Tool Working First",
+        zh_hant: "先讓一個工具能用",
+    }
+    ToolIsNotStarted {
+        en: "{name} isn't running.",
+        zh_hant: "{name} 沒有啟動。",
+    }
+    ToolIsNotPairedYet {
+        en: "{name} isn't paired yet.",
+        zh_hant: "{name} 還沒有配對。",
+    }
+    ToolHasToBePairedAgain {
+        en: "{name} has to be paired again.",
+        zh_hant: "{name} 要重新配對。",
+    }
+    ToolHasToBeUpdated {
+        en: "{name} has to be updated.",
+        zh_hant: "{name} 要更新。",
+    }
+    PairToolEllipsis {
+        en: "Pair {name}…",
+        zh_hant: "配對 {name}…",
+    }
+    StartToolEllipsis {
+        en: "Start {name}…",
+        zh_hant: "啟動 {name}…",
+    }
+    UpdateToolEllipsis {
+        en: "Update {name}…",
+        zh_hant: "更新 {name}…",
+    }
+    ShowTool {
+        en: "Show {name}",
+        zh_hant: "看 {name}",
+    }
+    HostIsReady {
+        en: "{name} Is Ready",
+        zh_hant: "{name} 可以使用",
+    }
+    HerdrStoppedOthersWork {
+        en: "herdr isn't running, so chats started in herdr won't update for now. Chats in {name} aren't affected.",
+        zh_hant: "herdr 沒有啟動，在 herdr 裡開的聊天暫時不會更新。{name} 的聊天不受影響。",
+    }
+    PurrdrInstallsTool {
+        en: "Purrdr installs it for you. You can start a chat as soon as it's done.",
+        zh_hant: "Purrdr 幫你安裝，裝好就能開始聊天。",
+    }
+    InstallToolYourself {
+        en: "Install it on the host, then pair it with Purrdr.",
+        zh_hant: "在主機上安裝，再和 Purrdr 配對。",
+    }
+    NoToolOnThisHost {
+        en: "This host doesn't have a tool that runs agents yet. Install one to get started. You can add the other later.",
+        zh_hant: "這台主機還沒有能開 Agent 的工具。裝一個就能開始，之後也能加另一個。",
+    }
+    PairBeforeChats {
+        en: "{name} is on {host}, but it isn't paired yet. Pair it to see its chats.",
+        zh_hant: "{host} 上有 {name}，但還沒有配對。配對後才看得到聊天。",
+    }
+    ChatsOpenAfterPairing {
+        en: "Your chats open by themselves once it's paired.",
+        zh_hant: "配對好之後，會自動打開聊天列表。",
+    }
+    ChatsComeAfterPairing {
+        en: "Pair {name}, and your chats will appear here",
+        zh_hant: "配對 {name} 後，聊天會出現在這裡",
+    }
+    ChatsComeAfterSetup {
+        en: "Set up a tool, and your chats will appear here",
+        zh_hant: "設定好工具後，聊天會出現在這裡",
+    }
+    SetUpLater {
+        en: "Set Up Later",
+        zh_hant: "稍後再設定",
+    }
+    NoWorkingTool {
+        en: "No working tool",
+        zh_hant: "沒有能用的工具",
+    }
+    NewInProjectEllipsis {
+        en: "New in Project…",
+        zh_hant: "在專案中新增…",
+    }
+    NewBotEllipsis {
+        en: "New Bot…",
+        zh_hant: "新增 Bot…",
+    }
+    NewBotGroupEllipsis {
+        en: "New Bot Group…",
+        zh_hant: "新增 Bot 群組…",
+    }
+    AddTheseOnTheHost {
+        en: "Add These in {name} on the Host",
+        zh_hant: "請在主機上的 {name} 新增",
+    }
+    HostIsViewOnly {
+        en: "{name} Is View Only",
+        zh_hant: "{name} 只能查看，不能新增",
+    }
+    ToolTurnedThisOff {
+        en: "{name} Has This Turned Off",
+        zh_hant: "{name} 沒有開啟這項功能",
+    }
+    NothingToAddHere {
+        en: "{name} Can't Add Anything Right Now",
+        zh_hant: "{name} 現在沒有可以新增的項目",
+    }
+    NewInProject {
+        en: "New in Project",
+        zh_hant: "在專案中新增",
+    }
+    NewBot {
+        en: "New Bot",
+        zh_hant: "新增 Bot",
+    }
+    NewBotGroup {
+        en: "New Bot Group",
+        zh_hant: "新增 Bot 群組",
+    }
+    ProjectOfTool {
+        en: "Project",
+        zh_hant: "專案",
+    }
+    WorktreeOfProject {
+        en: "Worktree",
+        zh_hant: "工作區",
+    }
+    NewWorktreeOfProject {
+        en: "New Worktree",
+        zh_hant: "新的工作區",
+    }
+    NewWorktreeIsACopy {
+        en: "A new worktree is a separate copy of the project, so it doesn't affect work in progress.",
+        zh_hant: "新的工作區是專案的一份獨立副本，不影響正在做的事。",
+    }
+    ExistingWorktrees {
+        en: "Existing",
+        zh_hant: "現有的",
+    }
+    OpenIn {
+        en: "Open In",
+        zh_hant: "打開方式",
+    }
+    OpensInChatView {
+        en: "Chat View",
+        zh_hant: "聊天畫面",
+    }
+    OpensInChatViewTold {
+        en: "Read the chat and approve in Purrdr.",
+        zh_hant: "在 Purrdr 裡看對話與核准。",
+    }
+    OpensInCommandLine {
+        en: "Command Line",
+        zh_hant: "命令列",
+    }
+    OpensInCommandLineTold {
+        en: "Use the agent's own interface.",
+        zh_hant: "直接用 Agent 自己的畫面。",
+    }
+    AddAnotherFolder {
+        en: "Add Another Folder…",
+        zh_hant: "加入其他資料夾…",
+    }
+    NoProjectsYet {
+        en: "{name} has no projects yet. Choose a folder to add one.",
+        zh_hant: "{name} 還沒有專案。選一個資料夾加進來。",
+    }
+    NoWorktreesToUse {
+        en: "This project has no worktree to use, and a new one can't be added. Choose another project.",
+        zh_hant: "這個專案沒有能用的工作區，也不能新增。請選別的專案。",
+    }
+    BotName {
+        en: "Name",
+        zh_hant: "名字",
+    }
+    ProjectOptional {
+        en: "Project (Optional)",
+        zh_hant: "專案（選填）",
+    }
+    ProjectOfBotTold {
+        en: "With a project, the bot can use what's in it. Without one, it works in its own folder.",
+        zh_hant: "選了專案，Bot 就能使用那個專案的內容；不選就在自己的資料夾工作。",
+    }
+    NoProjectChosen {
+        en: "None",
+        zh_hant: "不指定",
+    }
+    CannotReadProjects {
+        en: "Couldn't load projects from the host.",
+        zh_hant: "沒有讀到主機上的專案。",
+    }
+    ChooseTool {
+        en: "Choose a Tool",
+        zh_hant: "選一個工具",
+    }
+    ChooseAnAgent {
+        en: "Choose an Agent",
+        zh_hant: "選一個 Agent",
+    }
+    MessageLeftUnlistedTold {
+        en: "The chat was created but isn't in the list yet. Your message is still here, so copy it before you leave.",
+        zh_hant: "聊天已經開好，但還沒出現在列表。訊息還在這裡，離開前可以先拷貝。",
+    }
+    CreateItem {
+        en: "Create",
+        zh_hant: "建立",
+    }
+    Members {
+        en: "Members",
+        zh_hant: "成員",
+    }
+    MembersSelected {
+        en: "{count} selected",
+        zh_hant: "已選 {count} 個",
+    }
+    ChooseMembers {
+        en: "Choose 1 to 32 bots. Every member sees messages sent to the group.",
+        zh_hant: "可以選 1 到 32 個 Bot。傳給群組的訊息，每個成員都會看到。",
+    }
+    NoMembersYet {
+        en: "No members selected yet.",
+        zh_hant: "還沒有選成員。",
+    }
+    ItemOnlyWatching {
+        en: "This Computer Can Only Watch {host}",
+        zh_hant: "這台電腦在 {host} 只能看，不能新增",
+    }
+    PairAgainToAdd {
+        en: "To add things, pair again on {host} without choosing read-only.",
+        zh_hant: "要新增，請在 {host} 重新配對，不要選唯讀。",
+    }
+    UpdateToAddHere {
+        en: "Update the Host Service to Add From Here",
+        zh_hant: "更新主機服務，才能從這裡新增",
+    }
+    UntilThenAddThere {
+        en: "Until then, add these in {name} on the host.",
+        zh_hant: "更新前，請直接在主機上的 {name} 新增。",
+    }
+    AddWhenHostIsBack {
+        en: "You can add this when {host} is back online, or choose another host.",
+        zh_hant: "{host} 恢復連線後就能新增，也可以改選別台主機。",
+    }
+    ToolStoppedCannotAdd {
+        en: "{name} Isn't Running, So You Can't Add",
+        zh_hant: "{name} 沒在執行，不能新增",
+    }
+    OpenToolThenTryAgain {
+        en: "Open {name} on the host, then try again.",
+        zh_hant: "在主機上打開 {name}，再試一次。",
+    }
+    ToolNotPairedCannotAdd {
+        en: "{name} Isn't Paired, So You Can't Add",
+        zh_hant: "{name} 沒有配對，不能新增",
+    }
+    PairToolToAdd {
+        en: "Pair {name} on {host} first.",
+        zh_hant: "請先在 {host} 配對 {name}。",
+    }
+    ToolTooOldCannotAdd {
+        en: "Update {name} to Add From Here",
+        zh_hant: "更新 {name}，才能從這裡新增",
+    }
+    UpdateToolOnTheHost {
+        en: "{name} on {host} is too old for this.",
+        zh_hant: "{host} 上的 {name} 版本太舊。",
+    }
+    ToolMissingCannotAdd {
+        en: "{name} Isn't on {host}",
+        zh_hant: "{host} 沒有 {name}",
+    }
+    ToolMissingTold {
+        en: "Install and open {name} on the host, then try again.",
+        zh_hant: "在主機安裝並打開 {name}，再試一次。",
+    }
+    ToolUnknownCannotAdd {
+        en: "{name} Isn't Answering",
+        zh_hant: "{name} 沒有回應",
+    }
+    ToolUnknownTold {
+        en: "Make sure {name} is open on the host, then try again.",
+        zh_hant: "確認主機上的 {name} 開著，再試一次。",
+    }
+    BotsAreTurnedOff {
+        en: "Bots Are Turned Off in {name} on {host}",
+        zh_hant: "{host} 的 {name} 沒有開啟 Bot 功能",
+    }
+    FeatureIsTurnedOff {
+        en: "This Is Turned Off in {name} on {host}",
+        zh_hant: "{host} 的 {name} 沒有開啟這項功能",
+    }
+    TurnOnInTool {
+        en: "Turn them on in {name}'s settings on the host, then try again.",
+        zh_hant: "在主機的 {name} 設定裡開啟，再試一次。",
+    }
+    TurnFeatureOnInTool {
+        en: "Turn it on in {name}'s settings on the host, then try again.",
+        zh_hant: "在主機的 {name} 設定裡開啟，再試一次。",
+    }
+    ItemNotOffered {
+        en: "{name} on {host} Can't Add This",
+        zh_hant: "{host} 的 {name} 不能新增這一種",
+    }
+    ItemNotOfferedTold {
+        en: "Choose another host, or add it in {name} on the host.",
+        zh_hant: "可以改選別台主機，或直接在主機上的 {name} 新增。",
+    }
+    ItemUnreadable {
+        en: "Couldn't Load What You Can Choose",
+        zh_hant: "沒有讀到可以選的項目",
+    }
+    ItemUnreadableTold {
+        en: "{host} didn't answer. What you entered is still here.",
+        zh_hant: "{host} 沒有回應。填好的內容都還在。",
+    }
+    NoAgentsInTool {
+        en: "{name} on {host} Has No Agents",
+        zh_hant: "{host} 的 {name} 沒有可以用的 Agent",
+    }
+    NoAgentsInToolTold {
+        en: "Install an agent on the host, such as Claude Code, then try again.",
+        zh_hant: "請先在主機安裝 Agent，例如 Claude Code，再試一次。",
+    }
+    AddABotFirst {
+        en: "Add a Bot First",
+        zh_hant: "先新增一個 Bot",
+    }
+    GroupNeedsABot {
+        en: "A bot group needs at least one bot.",
+        zh_hant: "Bot 群組至少要有一個 Bot。",
+    }
+    BotNameTaken {
+        en: "There's Already a Bot Named “{name}”",
+        zh_hant: "已經有叫「{name}」的 Bot",
+    }
+    GroupNameTaken {
+        en: "There's Already a Bot Group Named “{name}”",
+        zh_hant: "已經有叫「{name}」的 Bot 群組",
+    }
+    ChooseAnotherName {
+        en: "Choose another name. Everything else you entered is still here.",
+        zh_hant: "請換一個名字。其他內容都還在。",
+    }
+    NameNotAccepted {
+        en: "This Name Can't Be Used",
+        zh_hant: "這個名字不能用",
+    }
+    NameNotAcceptedTold {
+        en: "Choose a shorter name without special characters. Everything else you entered is still here.",
+        zh_hant: "請換一個短一點、沒有特殊符號的名字。其他內容都還在。",
+    }
+    AgentIsNotInstalled {
+        en: "{agent} Isn't on {host}",
+        zh_hant: "{host} 沒有安裝 {agent}",
+    }
+    AgentIsNotInstalledTold {
+        en: "Install it on the host, or choose another agent. Everything else you entered is still here.",
+        zh_hant: "在主機安裝，或改選別的 Agent。其他內容都還在。",
+    }
+    NothingWasCreated {
+        en: "Nothing Was Created",
+        zh_hant: "沒有建立",
+    }
+    OpeningNoLongerOffered {
+        en: "{agent} can't be opened this way anymore. Choose another way to open it.",
+        zh_hant: "{agent} 不能再用這種方式打開。請改選別的打開方式。",
+    }
+    ChosenProjectGone {
+        en: "This project is no longer in {name}. Choose another one.",
+        zh_hant: "這個專案已經不在 {name} 裡。請選別的專案。",
+    }
+    ChosenWorktreeGone {
+        en: "This worktree is no longer there. Choose another one.",
+        zh_hant: "這個工作區已經不在了。請選別的工作區。",
+    }
+    ChosenBotGone {
+        en: "One of these bots is no longer there. Check the members, then try again.",
+        zh_hant: "其中一個 Bot 已經不在了。請確認成員，再試一次。",
+    }
+    ProjectAsksAboutSetup {
+        en: "This project asks what to do when a worktree is created. Create it in {name} on the host.",
+        zh_hant: "這個專案建立工作區時需要先做選擇。請在主機上的 {name} 建立。",
+    }
+    ToolDidNotCreate {
+        en: "{name} didn't accept this. Check it on the host, then try again.",
+        zh_hant: "{name} 沒有接受。請在主機上確認，再試一次。",
+    }
+    WorktreeReadyAgentNotStarted {
+        en: "The Worktree Is Ready, but {agent} Didn't Start",
+        zh_hant: "工作區已建好，但 {agent} 沒有啟動",
+    }
+    WorktreeStays {
+        en: "The worktree {name} stays. Try Again only starts the agent and doesn't create another one.",
+        zh_hant: "工作區 {name} 會留著。再試一次只會啟動 Agent，不會再建一個。",
+    }
+    FirstMessageNotDelivered {
+        en: "The First Message Wasn't Delivered",
+        zh_hant: "第一則訊息沒有送到",
+    }
+    FirstMessageInTheBox {
+        en: "The chat is ready. Your message is in the message box, so you can send it again.",
+        zh_hant: "聊天已經開好。訊息放在輸入框，可以再送一次。",
+    }
+    FirstMessageMayHaveArrived {
+        en: "The First Message May Not Have Arrived",
+        zh_hant: "不確定第一則訊息有沒有送到",
+    }
+    FirstMessageCheckFirst {
+        en: "The chat is ready. Check whether the message is already there before you send it again. It's in the message box.",
+        zh_hant: "聊天已經開好。訊息放在輸入框，請先看對話裡有沒有，再決定要不要重送。",
+    }
+    OpenChat {
+        en: "Open Chat",
+        zh_hant: "打開聊天",
+    }
+    NotSureItWasCreated {
+        en: "Not Sure It Was Created",
+        zh_hant: "不確定有沒有建立成功",
+    }
+    CheckTheListFirst {
+        en: "The connection dropped before the host answered. Check the list before you try again.",
+        zh_hant: "連線在主機回覆前中斷了。請先看列表裡有沒有，再決定要不要重做。",
+    }
+    ShowList {
+        en: "Show List",
+        zh_hant: "查看列表",
+    }
+    CreatedNotListed {
+        en: "Created, but Not in the List Yet",
+        zh_hant: "建立好了，列表還沒出現",
+    }
+    CreatedNotListedTold {
+        en: "It appears in the list when {name} reports it.",
+        zh_hant: "{name} 回報之後，就會出現在列表。",
+    }
+    BotReadyChatNotOpened {
+        en: "The Bot Is Ready, but Its Chat Didn't Open",
+        zh_hant: "Bot 已建好，但聊天沒有打開",
+    }
+    OpenBotInTool {
+        en: "Open the bot in {name} on the host, and its chat appears in the list.",
+        zh_hant: "在主機上的 {name} 打開這個 Bot，聊天就會出現在列表。",
+    }
+    CreatingOnHost {
+        en: "Creating on {host}…",
+        zh_hant: "正在 {host} 上建立…",
+    }
+    OpensByItself {
+        en: "It opens by itself when it's ready.",
+        zh_hant: "完成後會自動打開。",
+    }
+    DiscardNewItem {
+        en: "Discard This?",
+        zh_hant: "要放棄嗎？",
+    }
+    DiscardWhileCreating {
+        en: "The host is still creating it. It appears in the list when it's done.",
+        zh_hant: "主機還在建立。完成後會出現在列表。",
+    }
+    AddProject {
+        en: "Add Project",
+        zh_hant: "加入專案",
+    }
+    FolderBecomesAProject {
+        en: "The folder you choose is added to {name} as a project.",
+        zh_hant: "選好的資料夾會加入 {name}，成為一個專案。",
+    }
+    AddFolderAsProject {
+        en: "Add",
+        zh_hant: "加入",
+    }
+    AddingProjectNow {
+        en: "Adding…",
+        zh_hant: "正在加入…",
+    }
+    ProjectNotAdded {
+        en: "The Project Wasn't Added",
+        zh_hant: "沒有加入專案",
+    }
+    ProjectMayBeAdded {
+        en: "Not Sure the Project Was Added",
+        zh_hant: "不確定有沒有加入專案",
+    }
+    ProjectMayBeAddedTold {
+        en: "The connection dropped before the host answered. Close this and check the project list before you try again.",
+        zh_hant: "連線在主機回覆前中斷了。請先關閉這裡，看專案清單裡有沒有，再決定要不要重做。",
+    }
+    NewFolderEllipsis {
+        en: "New Folder…",
+        zh_hant: "新增資料夾…",
+    }
+    NewFolderInside {
+        en: "It's created in “{folder}” on {host}.",
+        zh_hant: "會建立在 {host} 的「{folder}」裡。",
+    }
+    FolderNameLabel {
+        en: "Folder Name",
+        zh_hant: "資料夾名稱",
+    }
+    CreateFolder {
+        en: "Create",
+        zh_hant: "新增",
+    }
+    CreatingFolder {
+        en: "Creating…",
+        zh_hant: "正在新增…",
+    }
+    FolderNameNotAllowed {
+        en: "This name can't be used. Choose a shorter name without slashes.",
+        zh_hant: "這個名稱不能用。請換一個短一點、沒有斜線的名稱。",
+    }
+    FolderMayBeCreated {
+        en: "The host didn't answer, so the folder may already be there. Check the list before you try again.",
+        zh_hant: "主機沒有回覆，資料夾可能已經建好。請先看清單，再決定要不要重試。",
+    }
+    FolderNotCreated {
+        en: "The folder wasn't created. Try again.",
+        zh_hant: "沒有建立資料夾。請再試一次。",
+    }
+    NewMenu {
+        en: "New",
+        zh_hant: "新增",
     }
 }
 

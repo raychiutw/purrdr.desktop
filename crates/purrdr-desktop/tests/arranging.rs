@@ -167,8 +167,7 @@ fn another_hosts_trouble_is_left_out_while_filtering(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_shown_host_without_chats_says_so(cx: &mut TestAppContext) {
-    const NONE_YET: &str =
-        "No chats yet. Start an agent in herdr on the host, and it will appear here.";
+    const NONE_YET: &str = "No chats yet";
     let mut screen = two_hosts(System::CURRENT, cx);
     let main = screen.main;
     screen.computer.host.shows([]);

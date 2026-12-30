@@ -376,6 +376,7 @@ impl FakeHost {
                 | "tab.close"
                 | "workspace.close"
                 | "workspace.rename"
+                | "agent_source.create"
         ) {
             self.tells_what_changed();
         }
@@ -598,7 +599,7 @@ impl Records {
                 self.built.closed.push(tab.into());
                 json!({"type": "tab.close.result"})
             }
-            _ => return None,
+            _ => return self.creates_elsewhere(kind, asked),
         })
     }
 
