@@ -2351,6 +2351,82 @@ texts! {
         en: "None",
         zh_hant: "沒有",
     }
+    ShowLayout {
+        en: "Show Layout",
+        zh_hant: "顯示版面",
+    }
+    TerminalTabs {
+        en: "Terminal-Only Tabs",
+        zh_hant: "只有終端機的 Tab",
+    }
+    ChoosePane {
+        en: "Choose a pane to open its chat or terminal",
+        zh_hant: "選一個 Pane 打開它的聊天或終端機",
+    }
+    LoadingLayout {
+        en: "Loading the layout…",
+        zh_hant: "正在載入版面…",
+    }
+    LayoutUnreadable {
+        en: "Can't Load This Tab's Layout",
+        zh_hant: "無法讀取這個 Tab 的版面",
+    }
+    LayoutUnreadableTold {
+        en: "The host didn't answer. Make sure it's on and online.",
+        zh_hant: "主機沒有回應。請確認主機已開機，而且連得上網路。",
+    }
+    UpdateToShowLayout {
+        en: "Update the Host Service to Show the Layout",
+        zh_hant: "更新主機服務才能顯示版面",
+    }
+    RunThisOnHost {
+        en: "Run this on the host:",
+        zh_hant: "在主機執行這個指令：",
+    }
+    PaneOf {
+        en: "{number} of {count}",
+        zh_hant: "第 {number} 個，共 {count} 個",
+    }
+    PaneWhole {
+        en: "whole tab",
+        zh_hant: "整個 Tab",
+    }
+    PaneLeft {
+        en: "left",
+        zh_hant: "左邊",
+    }
+    PaneRight {
+        en: "right",
+        zh_hant: "右邊",
+    }
+    PaneTop {
+        en: "top",
+        zh_hant: "上方",
+    }
+    PaneBottom {
+        en: "bottom",
+        zh_hant: "下方",
+    }
+    PaneTopLeft {
+        en: "top left",
+        zh_hant: "左上",
+    }
+    PaneTopRight {
+        en: "top right",
+        zh_hant: "右上",
+    }
+    PaneBottomLeft {
+        en: "bottom left",
+        zh_hant: "左下",
+    }
+    PaneBottomRight {
+        en: "bottom right",
+        zh_hant: "右下",
+    }
+    PaneMiddle {
+        en: "middle",
+        zh_hant: "中間",
+    }
     RenameTabEllipsis {
         en: "Rename Tab…",
         zh_hant: "重新命名 Tab…",

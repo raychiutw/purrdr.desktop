@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -8,7 +9,8 @@ use async_channel::{Receiver, Sender, bounded};
 use gpui_kit::test::{ElementSnapshot, TestQueryExt, TestWindowExt};
 use gpui_kit::{
     AnyWindowHandle, App, AppContext as _, Background, ClipboardItem, ElementId, KeyUpEvent,
-    Keystroke, MouseMoveEvent, PlatformInput, TestAppContext, VisualTestContext, Window, px, size,
+    Keystroke, MouseMoveEvent, OwnedMenuItem, PlatformInput, TestAppContext, VisualTestContext,
+    Window, px, size,
 };
 use purrdr_desktop::{
     Clicks, DisplayNeeds, Dock, LoginItem, LoginItemNews, MenuLine, MenuPlace, Notifier, Opening,
@@ -769,16 +771,22 @@ impl<'a> Screen<'a> {
     fn menu_item(&mut self, wanted: &str) -> Option<(Box<dyn gpui_kit::Action>, bool)> {
         self.cx.run_until_parked();
         let menus = self.cx.update(|cx| cx.get_menus()).expect("選單列");
-        let items = menus.into_iter().flat_map(|menu| menu.items);
-        items.into_iter().find_map(|item| match item {
-            gpui_kit::OwnedMenuItem::Action {
-                name,
-                action,
-                disabled,
-                ..
-            } if name == wanted => Some((action, !disabled)),
-            _ => None,
-        })
+        let mut waiting = VecDeque::from(menus);
+        while let Some(menu) = waiting.pop_front() {
+            for item in menu.items {
+                match item {
+                    OwnedMenuItem::Action {
+                        name,
+                        action,
+                        disabled,
+                        ..
+                    } if name == wanted => return Some((action, !disabled)),
+                    OwnedMenuItem::Submenu(menu) => waiting.push_back(menu),
+                    _ => {}
+                }
+            }
+        }
+        None
     }
 
     pub fn can_choose(&mut self, wanted: &str) -> bool {

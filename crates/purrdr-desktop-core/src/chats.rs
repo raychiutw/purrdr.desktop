@@ -29,6 +29,8 @@ const HASH_STEP: u32 = 0x0100_0193;
 pub struct ChatKey {
     pub(crate) host: HostId,
     tab: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pane: Option<String>,
 }
 
 impl ChatKey {
@@ -41,6 +43,7 @@ impl ChatKey {
         Some(Self {
             host: HostId::known(host),
             tab: tab.to_owned(),
+            pane: None,
         })
     }
 
@@ -48,11 +51,43 @@ impl ChatKey {
         Self {
             host: host.clone(),
             tab: chat.tab.as_str().to_owned(),
+            pane: None,
         }
     }
 
+    pub(crate) fn beside(host: &HostId, chat: &relay::Chat) -> Self {
+        Self {
+            pane: Some(chat.id.pane().as_str().to_owned()),
+            ..Self::of(host, chat)
+        }
+    }
+
+    pub(crate) fn of_tab(host: &HostId, tab: &relay::TabId) -> Self {
+        Self {
+            host: host.clone(),
+            tab: tab.as_str().to_owned(),
+            pane: None,
+        }
+    }
+
+    pub(crate) fn whole_tab(&self) -> Self {
+        Self {
+            pane: None,
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn is_beside(&self) -> bool {
+        self.pane.is_some()
+    }
+
+    pub(crate) fn is_same_tab(&self, other: &Self) -> bool {
+        self.host == other.host && self.tab == other.tab
+    }
+
     pub(crate) fn names(&self, chat: &relay::Chat) -> bool {
-        self.is_tab(&chat.tab)
+        let is_pane = |pane: &String| chat.id.pane().as_str() == pane;
+        self.is_tab(&chat.tab) && self.pane.as_ref().is_none_or(is_pane)
     }
 
     pub(crate) fn is_tab(&self, tab: &relay::TabId) -> bool {
@@ -62,7 +97,11 @@ impl ChatKey {
 
 impl fmt::Display for ChatKey {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{}/{}", self.host.as_str(), self.tab)
+        write!(formatter, "{}/{}", self.host.as_str(), self.tab)?;
+        match &self.pane {
+            Some(pane) => write!(formatter, "/{pane}"),
+            None => Ok(()),
+        }
     }
 }
 
@@ -166,33 +205,46 @@ pub(crate) fn merged(
     chats
 }
 
+pub(crate) fn beside(hosts: &Hosts, requests: &Requests, key: &ChatKey) -> Option<Chat> {
+    let host = hosts.shown_as(key.host())?;
+    let chat = hosts.chat(key)?;
+    let status = requests.status(key.host(), chat);
+    Some(Chat {
+        key: key.clone(),
+        ..shown(&host, chat, status)
+    })
+}
+
 fn shown(host: &Host, chat: &relay::Chat, status: relay::ChatStatus) -> Chat {
     let last = chat.last_message.as_ref();
     let last_active = last
         .and_then(|last| last.sent_at.as_ref())
         .and_then(|at| at.parse().ok());
-    let status = match status {
-        _ if !is_followed(host.status) => ChatStatus::Unknown,
-        relay::ChatStatus::NeedsYou => ChatStatus::NeedsYou,
-        relay::ChatStatus::Working => ChatStatus::Working,
-        relay::ChatStatus::Done => ChatStatus::Done,
-        relay::ChatStatus::Idle => ChatStatus::Idle,
-        relay::ChatStatus::Unknown => ChatStatus::Unknown,
-    };
     Chat {
         key: ChatKey::of(&host.id, chat),
         name: chat.name.clone(),
         host: host.name.clone(),
         workspace: chat.workspace.clone(),
         agent: chat.agent.clone(),
-        status,
+        status: shown_status(host, status),
         last_active,
         last_reply: last_active.filter(|_| last.is_some_and(|last| !last.from_user)),
         last_message: last.map(|last| last.text.clone()),
     }
 }
 
-fn is_followed(status: HostStatus) -> bool {
+pub(crate) fn shown_status(host: &Host, status: relay::ChatStatus) -> ChatStatus {
+    match status {
+        _ if !is_followed(host.status) => ChatStatus::Unknown,
+        relay::ChatStatus::NeedsYou => ChatStatus::NeedsYou,
+        relay::ChatStatus::Working => ChatStatus::Working,
+        relay::ChatStatus::Done => ChatStatus::Done,
+        relay::ChatStatus::Idle => ChatStatus::Idle,
+        relay::ChatStatus::Unknown => ChatStatus::Unknown,
+    }
+}
+
+pub(crate) fn is_followed(status: HostStatus) -> bool {
     matches!(
         status,
         HostStatus::Connecting | HostStatus::Connected | HostStatus::Reconnecting

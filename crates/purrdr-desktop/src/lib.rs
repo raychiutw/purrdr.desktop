@@ -24,6 +24,7 @@ mod host_status;
 mod hosts_page;
 mod keys;
 mod layout;
+mod layout_view;
 mod licenses;
 mod login_item;
 mod login_item_note;

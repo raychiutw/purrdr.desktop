@@ -6,7 +6,7 @@
 
 這份文件寫的是程式現在的樣子,還沒實作的會註明由哪一張票完成:
 
-- [新版提示、新增聊天與列表管理](docs/design/prototype/updates-and-chats/README.md):#89、#91、#92、#173、#175、#183
+- [新版提示、新增聊天與列表管理](docs/design/prototype/updates-and-chats/README.md):#89、#91、#173、#175、#183
 - [輸入與對話內容](docs/design/prototype/input/README.md):#99–#111、#170、#174、#181
 - [聊天面板與 Git 變更](docs/design/prototype/chat-panel/README.md):#114–#119
 - [主機管理、核准新裝置與用量](docs/design/prototype/hosts/README.md):#122–#131
@@ -302,6 +302,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 | 在列表或搜尋框移動選取 | 上、下 | 相同 | |
 | 打開選取的聊天 | Return | Enter | |
 | 進入選取的資料夾、回上一層 | 右、左,或 Cmd-下、Cmd-上 | 右、左,或 Ctrl+下、Ctrl+上 | 選資料夾時 |
+| 移到那個方向的 Pane、打開、離開 | 方向鍵,Return 或空白鍵,Esc | 方向鍵,Enter 或空白鍵,Esc | 在版面圖 |
 | 對話往上、往下一頁 | Page Up、Page Down | 相同 | 在終端機時送到主機 |
 | 回到最新的訊息 | End | 相同 | 在終端機時送到主機;輸入框有字時移到行尾 |
 | 上移、下移連線方式 | Option-上、Option-下 | Alt+上、Alt+下 | 在連線方式頁的那一列 |
@@ -311,7 +312,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 「編輯」選單:復原、重做、剪下、拷貝、貼上、全選,作用在有鍵盤焦點的輸入框、對話或終端機;終端機只有拷貝與貼上。不能用的停用。
 - 「輔助說明」選單:使用說明(README)、回報問題(GitHub 的 issues);Windows、Linux 多一項「檢查更新」,macOS 的在 Purrdr 選單。只有 macOS 有「編輯」選單。
 - macOS 的「顯示方式」選單:側邊欄、顯示主機、排序方式、全螢幕。Windows、Linux 的「排序方式」「顯示主機」在選單鈕裡。還沒有主機時停用。
-- 「聊天」選單:搜尋、下一個、上一個、[下一個需要你的](docs/design/prototype/updates-and-chats/NextNeedsYou.png)、顯示終端機或對話、釘選或取消釘選、靜音或取消靜音、標成未讀,最下面一區是[重新命名 Tab、關閉 Tab](#重新命名與關閉-tab)。Windows、Linux 在選單鈕的「聊天」裡,內容相同;「搜尋聊天」在選單鈕的第一層也有。
+- 「聊天」選單:搜尋、下一個、上一個、[下一個需要你的](docs/design/prototype/updates-and-chats/NextNeedsYou.png)、顯示終端機或對話、[顯示版面](#多-pane-的版面圖)、只有終端機的 Tab、釘選或取消釘選、靜音或取消靜音、標成未讀,最下面一區是[重新命名 Tab、關閉 Tab](#重新命名與關閉-tab)。Windows、Linux 在選單鈕的「聊天」裡,內容相同;「搜尋聊天」在選單鈕的第一層也有。
 - 「下一個需要你的聊天」照列表的順序(釘選的在前)往下找,到最後回到第一個;篩選主機與搜尋不影響。打開後焦點在輸入框。沒有需要你的聊天時停用。
 - 在終端機時,其餘的 Ctrl、Alt 組合鍵、Tab 與功能鍵(包括 F11)都送到主機;上表的快速鍵仍由 Purrdr 處理。
 
@@ -323,6 +324,17 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 重新命名時欄位先填目前的名稱並全選,按 Return 送出、按 Esc 取消。主機不接受時對話框留著,下面寫原因;不確定有沒有改成功時也照實寫,不自動再送。等主機回覆時不能取消。
 - 關閉前向主機讀一次最新的內容,再詢問:寫出哪個 Agent 正在工作或在等回覆、有幾個 Pane;Workspace 的最後一個 Tab 寫明 Workspace 會一併關閉,按鈕寫「關閉 Tab 與 Workspace」。確認後如果會停止的東西比說過的多,再問一次。詢問或改名的視窗開著時,不能再對別的 Tab 改名或關閉。
 - 關閉正開著的聊天後回到沒有選取聊天的畫面。沒有收到主機的回覆時說明不確定有沒有關閉,不寫原因,Purrdr 不再送一次。
+
+## 多 Pane 的版面圖
+
+原型:[版面圖](docs/design/prototype/updates-and-chats/PaneLayout.png)、[讀取失敗與主機服務太舊](docs/design/prototype/updates-and-chats/PaneLayoutStates.png)
+
+- 從聊天的右鍵選單或「聊天」選單的「顯示版面」打開,在內容區照主機上的比例畫出每個 Pane;主機上改變時跟著更新。副標題是主機、Workspace 與 Pane 數。
+- 每一格寫 Agent、狀態與最後一句話;沒有 Agent 的寫「終端機」與資料夾。主機沒有提供同一個 Tab 第二個以後的 Agent 說了什麼,那一格沒有最後一句。需要你的 Pane 和列表用同一個顏色,另有文字。
+- 選有 Agent 的 Pane 打開它的聊天,其他的打開終端機。同一個 Tab 裡第二個以後的 Agent 不在列表上,從版面圖打開。
+- 方向鍵移到那個方向最近的 Pane,Return 或空白鍵打開,Esc 回到原本的聊天。螢幕報讀唸出 Agent、狀態、位置與第幾個。
+- 讀不到時說明原因,可以按「再試一次」;主機服務太舊時說明要更新。
+- 「聊天」選單的「只有終端機的 Tab」列出沒有 Agent 的 Tab,選了直接打開終端機;沒有這種 Tab 時不出現。
 
 ## 新增聊天
 

@@ -673,7 +673,7 @@ impl FakeHost {
     }
 }
 
-fn conversation(tab: &str) -> String {
+pub(crate) fn conversation(tab: &str) -> String {
     format!("{tab}-conversation")
 }
 

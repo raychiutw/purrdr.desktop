@@ -24,6 +24,7 @@ const NO_CHATS: Chats = Chats {
     can_mark_unread: false,
     in_terminal: None,
     tabs_blocked: None,
+    can_show_layout: false,
 };
 
 const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
@@ -35,6 +36,7 @@ const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
     can_mark_unread: true,
     in_terminal: Some(true),
     tabs_blocked: None,
+    can_show_layout: true,
 };
 
 const USUAL: View = View {
@@ -107,6 +109,7 @@ const SHARED_KEYS: &[&str] = &[
     "down: ChatDown in Chats",
     "down: ChatDown in Chats > Input",
     "down: FolderDown in Folders",
+    "down: PaneBelow in Layout",
     "down: KeepComposing in Composer && composing > Input",
     "end: LatestMessage",
     "end: NoAction in Terminal",
@@ -114,10 +117,13 @@ const SHARED_KEYS: &[&str] = &[
     "end: LatestMessage in Composer && empty > Input",
     "end: KeepComposing in Composer && composing > Input",
     "enter: OpenChat in ChatList",
+    "enter: OpenPane in Layout",
     "enter: KeepComposing in Composer && composing > Input",
+    "escape: LeaveLayout in LayoutPage",
     "escape: KeepComposing in Composer && composing > Input",
     "home: KeepComposing in Composer && composing > Input",
     "left: LeaveFolder in Folders",
+    "left: PaneToLeft in Layout",
     "left: KeepComposing in Composer && composing > Input",
     "pagedown: PageDown",
     "pagedown: NoAction in Terminal",
@@ -126,6 +132,7 @@ const SHARED_KEYS: &[&str] = &[
     "pageup: NoAction in Terminal",
     "pageup: KeepComposing in Composer && composing > Input",
     "right: EnterFolder in Folders",
+    "right: PaneToRight in Layout",
     "right: KeepComposing in Composer && composing > Input",
     "shift-enter: KeepComposing in Composer && composing > Input",
     "shift-f10: NoAction in Terminal",
@@ -133,6 +140,7 @@ const SHARED_KEYS: &[&str] = &[
     "shift-tab: PreviousField in Composer > Input",
     "shift-tab: PreviousField in NewChat > Input",
     "shift-tab: KeepComposing in Composer && composing > Input",
+    "space: OpenPane in Layout",
     "tab: NoAction in Terminal",
     "tab: NextField in Composer > Input",
     "tab: NextField in NewChat > Input",
@@ -140,6 +148,7 @@ const SHARED_KEYS: &[&str] = &[
     "up: ChatUp in Chats",
     "up: ChatUp in Chats > Input",
     "up: FolderUp in Folders",
+    "up: PaneAbove in Layout",
     "up: KeepComposing in Composer && composing > Input",
 ];
 
@@ -327,6 +336,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
         "Previous Chat",
         "Next Chat That Needs You",
         "Show Terminal",
+        "Show Layout",
         "Pin Chat",
         "Mute Chat",
         "Mark as Unread",
@@ -355,6 +365,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Previous Chat",
             "Next Chat That Needs You",
             "Show Conversation",
+            "Show Layout",
             "Unpin Chat",
             "Unmute Chat",
             "Mark as Unread",
@@ -376,6 +387,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Previous Chat",
             "Next Chat That Needs You",
             "Show Conversation",
+            "Show Layout",
             "Unpin Chat",
             "Unmute Chat",
             "Mark as Unread",
@@ -434,6 +446,7 @@ fn the_window_menu_knows_what_can_be_done() {
             "  Next Chat That Needs You = purrdr::NextNeedingYou off",
             "  -",
             "  Show Terminal = purrdr::ToggleTerminal off",
+            "  Show Layout = purrdr::ShowLayout off",
             "  -",
             "  Pin Chat = purrdr::TogglePin off",
             "  Mute Chat = purrdr::ToggleMute off",
@@ -467,6 +480,7 @@ fn the_window_menu_knows_what_can_be_done() {
             "  Next Chat That Needs You = purrdr::NextNeedingYou",
             "  -",
             "  Show Conversation = purrdr::ToggleTerminal",
+            "  Show Layout = purrdr::ShowLayout",
             "  -",
             "  Unpin Chat = purrdr::TogglePin",
             "  Unmute Chat = purrdr::ToggleMute",
@@ -481,7 +495,7 @@ fn the_window_menu_knows_what_can_be_done() {
         ..PINNED_AND_MUTED_IN_TERMINAL
     };
     assert_eq!(
-        shown(only_watching)[16..20],
+        shown(only_watching)[17..21],
         [
             "  -",
             "  This Computer Can Only Watch off",
@@ -627,6 +641,7 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "Next Chat That Needs You = purrdr::NextNeedingYou off",
             "-",
             "Show Terminal = purrdr::ToggleTerminal",
+            "Show Layout = purrdr::ShowLayout",
             "-",
             "Pin Chat = purrdr::TogglePin",
             "Mute Chat = purrdr::ToggleMute",
@@ -708,6 +723,7 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     screen.click_label(main, CHAT);
     let with_a_chat = [
         "Show Terminal",
+        "Show Layout",
         "Pin Chat",
         "Mute Chat",
         "Mark as Unread",

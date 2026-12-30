@@ -229,6 +229,12 @@ fn a_computer_that_only_watches_says_why_tabs_stay(cx: &mut TestAppContext) {
             MenuLine::Separator,
             MenuLine::Heading("This Computer Can Only Watch".into()),
             off("Rename Tab…"),
+            MenuLine::Choice {
+                name: "Show Layout".into(),
+                detail: None,
+                is_checked: false,
+                is_disabled: false,
+            },
             MenuLine::Separator,
             off("Close Tab…"),
         ]

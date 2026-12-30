@@ -10,9 +10,9 @@ use gpui_kit::{
     WindowOptions, px, size,
 };
 use purrdr_desktop_core::{
-    Action, AddingHost, ChatKey, Columns, Desktop, HostId, Language, LoginItemStatus, Notification,
-    NotificationTag, OpenedAgain, Place, SettingsPage, State, Step, Text, VersionCheck,
-    WindowPlacement,
+    Action, AddingHost, ChatKey, Columns, Content, Desktop, HostId, Language, LoginItemStatus,
+    Notification, NotificationTag, OpenedAgain, Place, SettingsPage, State, Step, Text,
+    VersionCheck, WindowPlacement,
 };
 
 use crate::arrangement::Arrangement;
@@ -694,6 +694,15 @@ pub fn rename_tab(cx: &mut App) {
 
 pub fn close_tab(cx: &mut App) {
     on_selected_chat(Action::CloseTab, cx);
+}
+
+pub fn show_layout(cx: &mut App) {
+    let desktop = cx.global::<Shell>().desktop.clone();
+    if matches!(desktop.read(cx).state().content(), Content::Terminal(_)) {
+        apply(Action::ShowLayoutOfTerminal, cx);
+    } else {
+        on_selected_chat(Action::ShowLayout, cx);
+    }
 }
 
 fn on_selected_chat(action: fn(ChatKey) -> Action, cx: &mut App) {

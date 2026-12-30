@@ -28,6 +28,7 @@ mod only_one;
 mod outbox;
 mod pairing_link;
 mod palette;
+mod pane_layout;
 mod request_card;
 mod requests;
 mod runner;
@@ -52,7 +53,7 @@ mod watch;
 mod window;
 
 pub use purrdr_relay_client::{
-    AgentKind, LaunchEffort, LaunchModel, PermissionMode, TerminalSize, WorkspaceId,
+    AgentKind, LaunchEffort, LaunchModel, PaneId, PermissionMode, TerminalSize, WorkspaceId,
 };
 
 pub use away::Away;
@@ -88,6 +89,9 @@ pub use outbox::{
 };
 pub use pairing_link::{LinkProblem, PairingLink};
 pub use palette::{Color, Palette, PaletteMode, Token};
+pub use pane_layout::{
+    LayoutStage, PaneCard, PanePosition, PaneRuns, PaneShare, TabLayout, TerminalTab, Toward,
+};
 pub use request_card::{
     ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,
     LookElsewhere, Note, Problem, QuestionAsked, QuestionsAsked, RequestAct, RequestCard,

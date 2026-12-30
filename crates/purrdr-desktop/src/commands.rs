@@ -36,6 +36,7 @@ actions!(
         ReportProblem,
         SearchChats,
         ShowAll,
+        ShowLayout,
         ToggleMute,
         TogglePin,
         ToggleSidebar,
@@ -168,6 +169,7 @@ pub struct Chats {
     pub can_mark_unread: bool,
     pub in_terminal: Option<bool>,
     pub tabs_blocked: Option<Blocked>,
+    pub can_show_layout: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -207,6 +209,11 @@ impl Chats {
             in_terminal: matches!(state.content(), Content::Chat(_))
                 .then(|| state.terminal().is_some()),
             tabs_blocked: selected.and_then(|chat| state.tabs_blocked(&chat.key)),
+            can_show_layout: match state.content() {
+                Content::Chat(chat) => state.tabs_blocked(&chat.key) != Some(Blocked::ChatClosed),
+                Content::Terminal(_) => state.terminal_tab().is_some(),
+                _ => false,
+            },
         }
     }
 
@@ -344,6 +351,7 @@ impl Command {
     fn is_shown(&self, now: &Now) -> bool {
         match self.does {
             Does::Tell(is_shown) => is_shown(now),
+            Does::Arrange(choices) => !choices(&now.arrangement, Language::English).is_empty(),
             _ => true,
         }
     }
@@ -590,6 +598,20 @@ pub static COMMANDS: &[Command] = &[
         place: Place::new(TopMenu::Chat, 2),
         can_use: |now| now.in_main() && now.chats.in_terminal.is_some(),
         does: run::<ToggleTerminal>(|cx| app::in_main(cx, |_, cx| app::toggle_terminal(cx))),
+    },
+    Command {
+        name: |_| Text::ShowLayout,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 2),
+        can_use: |now| now.in_main() && now.chats.can_show_layout,
+        does: run::<ShowLayout>(|cx| app::in_main(cx, |_, cx| app::show_layout(cx))),
+    },
+    Command {
+        name: |_| Text::TerminalTabs,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Chat, 2),
+        can_use: Now::in_main,
+        does: Does::Arrange(Arrangement::terminal_tabs),
     },
     Command {
         name: |now| now.chats.pin(),

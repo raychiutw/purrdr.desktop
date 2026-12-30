@@ -36,6 +36,9 @@ struct Kept {
     service: Option<HostServiceId>,
     notifications: HostNotifications,
     chats: Option<Vec<relay::Chat>>,
+    workspaces: Option<Vec<relay::Workspace>>,
+    workspaces_trouble: Option<Cause>,
+    agents: Vec<relay::Chat>,
     abilities: Option<Abilities>,
     reading: Option<ConversationId>,
     errands: Hold,
@@ -90,6 +93,7 @@ pub(crate) struct NotKept;
 pub(crate) enum Heard {
     Status(Option<Work>),
     Chats,
+    Workspaces,
     Conversation(ConversationId, Result<Change, Cause>),
     Request(RequestChange),
 }
@@ -124,6 +128,9 @@ impl Hosts {
             service,
             notifications,
             chats: None,
+            workspaces: None,
+            workspaces_trouble: None,
+            agents: Vec::new(),
             abilities: None,
             reading: None,
             errands: Hold::new(),
@@ -366,6 +373,17 @@ impl Hosts {
                 host.chats = Some(chats);
                 return Some(Heard::Chats);
             }
+            News::Workspaces(update) => {
+                match update {
+                    Ok(workspaces) => {
+                        host.agents = agents_in(&workspaces);
+                        host.workspaces = Some(workspaces);
+                        host.workspaces_trouble = None;
+                    }
+                    Err(cause) => host.workspaces_trouble = Some(cause),
+                }
+                return Some(Heard::Workspaces);
+            }
             News::Conversation(id, change) => {
                 let is_wanted = host.reading.as_ref() == Some(&id);
                 return is_wanted.then_some(Heard::Conversation(id, change));
@@ -394,6 +412,33 @@ impl Hosts {
         kept.map(|host| (host.shown(), host.chats.as_deref().unwrap_or_default()))
     }
 
+    pub fn shown_as(&self, id: &HostId) -> Option<Host> {
+        self.host(id).map(Kept::shown)
+    }
+
+    pub fn every_agent(&self, host: &HostId) -> Vec<relay::Chat> {
+        let listed = self.chats_of(host);
+        let beside = self.host(host).map_or(&[][..], |host| &host.agents);
+        let is_listed = |chat: &&relay::Chat| listed.iter().any(|kept| kept.id == chat.id);
+        let beside = beside.iter().filter(|chat| !is_listed(chat));
+        listed.iter().chain(beside).cloned().collect()
+    }
+
+    pub fn workspaces(&self, host: &HostId) -> Option<&[relay::Workspace]> {
+        self.host(host)?.workspaces.as_deref()
+    }
+
+    pub fn workspaces_trouble(&self, host: &HostId) -> Option<Cause> {
+        self.host(host)?.workspaces_trouble
+    }
+
+    pub fn tab(&self, key: &ChatKey) -> Option<(&relay::Workspace, &relay::Tab)> {
+        self.workspaces(key.host())?.iter().find_map(|workspace| {
+            let mut tabs = workspace.tabs.iter();
+            Some((workspace, tabs.find(|tab| key.is_tab(&tab.id))?))
+        })
+    }
+
     pub fn chats_of(&self, host: &HostId) -> &[relay::Chat] {
         let host = self.host(host);
         host.and_then(|host| host.chats.as_deref())
@@ -406,7 +451,10 @@ impl Hosts {
 
     pub fn is_closed(&self, key: &ChatKey) -> bool {
         let host = self.host(key.host());
-        host.is_some_and(|host| host.chats.is_some() && host.chat(key).is_none())
+        host.is_some_and(|host| {
+            let is_known = !key.is_beside() || host.workspaces.is_some();
+            host.chats.is_some() && is_known && host.chat(key).is_none()
+        })
     }
 
     pub fn is_connected(&self, id: &HostId) -> bool {
@@ -503,6 +551,12 @@ impl Hosts {
         }
     }
 
+    pub fn read_workspaces_again(&self, host: &HostId) {
+        if let Some(host) = self.host(host) {
+            host.ask(ToRead::WorkspacesAgain);
+        }
+    }
+
     pub fn read_older(&self, host: &HostId) {
         if let Some(host) = self.host(host) {
             host.ask(ToRead::Older);
@@ -584,6 +638,14 @@ impl Hosts {
     fn host_mut(&mut self, id: &HostId) -> Option<&mut Kept> {
         self.kept.iter_mut().find(|kept| kept.id == *id)
     }
+}
+
+fn agents_in(workspaces: &[relay::Workspace]) -> Vec<relay::Chat> {
+    let agents = workspaces.iter().flat_map(|workspace| {
+        let panes = workspace.tabs.iter().flat_map(|tab| &tab.panes);
+        panes.filter_map(|pane| workspace.chat(&pane.id))
+    });
+    agents.collect()
 }
 
 impl Watching {
@@ -675,7 +737,9 @@ impl Kept {
     }
 
     fn chat(&self, key: &ChatKey) -> Option<&relay::Chat> {
-        self.chats.iter().flatten().find(|chat| key.names(chat))
+        let beside = self.agents.iter().filter(|_| key.is_beside());
+        let mut chats = self.chats.iter().flatten().chain(beside);
+        chats.find(|chat| key.names(chat))
     }
 
     fn ask(&self, asked: ToRead) {

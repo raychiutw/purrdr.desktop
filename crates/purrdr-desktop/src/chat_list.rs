@@ -188,6 +188,7 @@ impl ChatList {
         let blocked = state.tabs_blocked(&chat.key);
         let why = blocked.map(|blocked| words.get(why_tabs_stay(blocked)));
         let rename = words.asking(Text::RenameTabEllipsis, cx);
+        let show_layout = words.get(Text::ShowLayout);
         let close = words.asking(Text::CloseTabEllipsis, cx);
         let hover = theme::color(Token::PressedWash, cx);
         let shown = shown
@@ -205,7 +206,7 @@ impl ChatList {
             .on_click(move |_, _, cx| app::open_to_write(Action::OpenChat(opened.clone()), cx));
         let menu = move |_: &mut Window, _: &mut App| {
             let (pinned, muted, unread) = (turned.clone(), turned.clone(), turned.clone());
-            let (renamed, closed) = (turned.clone(), turned.clone());
+            let (renamed, closed, laid_out) = (turned.clone(), turned.clone(), turned.clone());
             let menu = Menu::new()
                 .choice(Choice::new(pin).on_choose(move |_, cx| {
                     app::apply_later(Action::TogglePin(pinned.clone()), cx);
@@ -232,6 +233,9 @@ impl ChatList {
                         app::apply_later(Action::RenameTab(renamed.clone()), cx);
                     }),
             )
+            .choice(Choice::new(show_layout).on_choose(move |_, cx| {
+                app::apply_later(Action::ShowLayout(laid_out.clone()), cx);
+            }))
             .separator()
             .choice(
                 Choice::new(close.clone())
@@ -552,21 +556,24 @@ fn results(count: usize, words: &Words) -> String {
     }
 }
 
-fn described(chat: &Chat, state: &State, words: &Words) -> SharedString {
-    let status = match chat.status {
+pub(crate) fn status_name(status: ChatStatus) -> Option<Text> {
+    match status {
         ChatStatus::NeedsYou => Some(Text::NeedsYou),
         ChatStatus::Working => Some(Text::Working),
         ChatStatus::Done => Some(Text::Done),
         ChatStatus::Idle => Some(Text::Idle),
         ChatStatus::Unknown => None,
-    };
+    }
+}
+
+fn described(chat: &Chat, state: &State, words: &Words) -> SharedString {
     let parts = [
         Some(chat.name.as_str()),
         state.is_unread(&chat.key).then(|| words.get(Text::Unread)),
         state
             .replied_while_away(&chat.key)
             .then(|| words.get(Text::RepliedWhileAway)),
-        status.map(|status| words.get(status)),
+        status_name(chat.status).map(|status| words.get(status)),
         state.is_muted(&chat.key).then(|| words.get(Text::Muted)),
         chat.last_message(),
         Some(&chat.host),
@@ -677,7 +684,7 @@ fn avatar(chat: &Chat, large: bool, dot: Option<impl IntoElement>, cx: &App) -> 
         }))
 }
 
-fn badge(status: ChatStatus, cx: &App) -> Option<AnyElement> {
+pub(crate) fn badge(status: ChatStatus, cx: &App) -> Option<AnyElement> {
     let idle = theme::color(Token::StatusIdle, cx);
     let icon = |icon: IconName, color| {
         Icon::new(icon)

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use purrdr_relay_client::{
     Chat, Connection, ConnectionStatus, Conversation, ConversationChange, ConversationId,
-    Credentials, RequestChange,
+    Credentials, RequestChange, Workspace, WorkspaceUpdates,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::{Instant, sleep, sleep_until};
@@ -36,6 +36,7 @@ pub(crate) enum News {
     Ended(HostTrouble),
     TakesLong,
     Chats(Vec<Chat>),
+    Workspaces(Result<Vec<Workspace>, Cause>),
     Conversation(ConversationId, Result<Change, Cause>),
     Request(RequestChange),
 }
@@ -57,6 +58,7 @@ pub(crate) enum ToRead {
     Read(Option<ConversationId>),
     ReadAgain,
     Older,
+    WorkspacesAgain,
 }
 
 pub(crate) struct ToWatch {
@@ -200,6 +202,15 @@ async fn next(
     }
 }
 
+async fn next_workspaces(
+    workspaces: &mut Option<WorkspaceUpdates>,
+) -> Option<Result<Vec<Workspace>, Cause>> {
+    match workspaces {
+        Some(updates) => Some(updates.next().await?.map_err(Cause::from)),
+        None => pending().await,
+    }
+}
+
 async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> HostTrouble {
     while let Ok(asked) = desk.asked.try_recv() {
         if let ToRead::Read(wanted) = asked {
@@ -211,6 +222,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
     let mut statuses = connection.status();
     let mut chats = connection.watch_chats();
     let mut requests = connection.requests();
+    let mut workspaces = Some(connection.watch_workspaces());
     let mut asks = true;
     let mut lost = None;
     let mut unlisted = None;
@@ -250,6 +262,14 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                 Some(Err(cause)) => unlisted = Some(cause),
                 None => listing = false,
             },
+            update = next_workspaces(&mut workspaces) => {
+                if matches!(update, None | Some(Err(Cause::HostTooOld))) {
+                    workspaces = None;
+                }
+                if let Some(update) = update {
+                    teller.tell(News::Workspaces(update));
+                }
+            }
             change = requests.next(), if asks => match change {
                 Some(Ok(change)) => teller.tell(News::Request(change)),
                 Some(Err(error)) => asks = may_ask_again(error.into()),
@@ -262,6 +282,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                         desk.wanted = wanted;
                     }
                 }
+                ToRead::WorkspacesAgain => workspaces = Some(connection.watch_workspaces()),
                 ToRead::ReadAgain => reading = Reading::start(connection, desk.wanted.as_ref()),
                 ToRead::Older => {
                     if let Some(reading) = &reading {

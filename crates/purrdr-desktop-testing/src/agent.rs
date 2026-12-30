@@ -12,7 +12,7 @@ pub struct FakeAgent {
 
 #[derive(Default)]
 struct Records {
-    prompts: Vec<String>,
+    prompts: Vec<(String, String)>,
     times_asked: usize,
     known: HashMap<String, Value>,
     prompt_refusal: Option<Value>,
@@ -26,6 +26,12 @@ struct Records {
 
 impl FakeAgent {
     pub fn prompts(&self) -> Vec<String> {
+        let records = self.records();
+        let prompts = records.prompts.iter();
+        prompts.map(|(_, text)| text.clone()).collect()
+    }
+
+    pub fn prompted(&self) -> Vec<(String, String)> {
         self.records().prompts.clone()
     }
 
@@ -106,7 +112,9 @@ impl FakeAgent {
                             })
                         });
                         if answer["type"] != "error" {
-                            records.prompts.push(asked["text"].as_str()?.into());
+                            let pane = asked["pane_id"].as_str()?.to_owned();
+                            let text = asked["text"].as_str()?.to_owned();
+                            records.prompts.push((pane, text));
                         }
                         records.known.insert(key, answer.clone());
                         answer

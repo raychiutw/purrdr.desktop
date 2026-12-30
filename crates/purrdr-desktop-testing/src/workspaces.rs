@@ -2,7 +2,7 @@ use std::collections::{HashMap, VecDeque};
 
 use serde_json::{Value, json};
 
-use crate::host::{FakeChat, FakeHost, Herdr, Records};
+use crate::host::{FakeChat, FakeHost, Herdr, Records, conversation};
 
 #[derive(Default)]
 pub(crate) struct Built {
@@ -24,6 +24,8 @@ pub(crate) struct Built {
     offers: HashMap<String, Value>,
     lacks: Vec<&'static str>,
     beside: Vec<Beside>,
+    arranged: HashMap<String, Vec<(String, [u32; 4])>>,
+    says_no_layouts: bool,
     modes: VecDeque<Option<&'static str>>,
 }
 
@@ -63,6 +65,18 @@ impl FakeHost {
         self.adds_beside(tab, Some((agent, status)));
     }
 
+    pub fn arranges(&self, tab: &str, panes: &[(&str, [u32; 4])]) {
+        let panes = panes.iter().map(|(pane, area)| ((*pane).to_owned(), *area));
+        let arranged = &mut self.records().built.arranged;
+        arranged.insert(tab.to_owned(), panes.collect());
+        self.tells_what_changed();
+    }
+
+    pub fn does_not_say_layouts(&self) {
+        self.records().built.says_no_layouts = true;
+        self.tells_what_changed();
+    }
+
     pub fn starts_working_beside(&self, tab: &str) {
         let mut records = self.records();
         let beside = records.built.beside.iter_mut();
@@ -72,6 +86,30 @@ impl FakeHost {
         {
             *status = "working";
         }
+        drop(records);
+        self.tells_what_changed();
+    }
+
+    pub fn leaves_only_the_agent_beside(&self, tab: &str, said: &str) {
+        let mut records = self.records();
+        let mut beside = records.built.beside.iter().enumerate();
+        let beside = beside.find_map(|(place, kept)| {
+            let (agent, _) = kept.agent.filter(|_| kept.tab == tab)?;
+            Some((place, agent))
+        });
+        if let Some((place, _)) = beside {
+            records.built.beside.truncate(place);
+        }
+        let mut chats = records.chats.iter_mut();
+        let chat = chats.find(|chat| chat.tab == tab).expect("聊天");
+        if let Some((place, agent)) = beside {
+            chat.pane = format!("beside-{place}");
+            chat.conversation = conversation(&chat.pane);
+            chat.agent = agent.into();
+        }
+        let year = if beside.is_some() { 2098 } else { 2099 };
+        chat.last = Some((said.into(), format!("{year}-01-01T01:00:00.000Z")));
+        chat.status = "done";
         drop(records);
         self.tells_what_changed();
     }
@@ -362,6 +400,32 @@ pub fn may_have_reached_herdr() -> Value {
     })
 }
 
+fn layout(records: &Records, tab: &Value, panes: &[Value]) -> Value {
+    let arranged = tab["tab_id"].as_str();
+    let arranged = arranged.and_then(|tab| records.built.arranged.get(tab));
+    let arranged = arranged.cloned().unwrap_or_else(|| {
+        let panes = panes.iter().filter(|pane| pane["tab_id"] == tab["tab_id"]);
+        let panes = panes.filter_map(|pane| pane["pane_id"].as_str());
+        let places = (0..).step_by(40);
+        let panes = panes.zip(places);
+        panes
+            .map(|(pane, left)| (pane.to_owned(), [left, 0, 40, 40]))
+            .collect()
+    });
+    let width = arranged.iter().map(|(_, area)| area[0] + area[2]).max();
+    let height = arranged.iter().map(|(_, area)| area[1] + area[3]).max();
+    let rect =
+        |[x, y, width, height]: [u32; 4]| json!({"x": x, "y": y, "width": width, "height": height});
+    let placed = arranged
+        .iter()
+        .map(|(pane, area)| json!({"pane_id": pane, "focused": false, "rect": rect(*area)}));
+    json!({
+        "workspace_id": tab["workspace_id"], "tab_id": tab["tab_id"], "zoomed": false,
+        "area": rect([0, 0, width.unwrap_or(1), height.unwrap_or(1)]),
+        "panes": placed.collect::<Vec<_>>(), "splits": [],
+    })
+}
+
 pub(crate) fn agents(records: &Records) -> Value {
     let state = match records.herdr {
         Herdr::Running => None,
@@ -423,10 +487,18 @@ pub(crate) fn agents(records: &Records) -> Value {
         if let Some((agent, status)) = beside.agent {
             pane["agent"] = agent.into();
             pane["agent_status"] = status.into();
+            pane["agent_session"] = json!({
+                "source": format!("herdr:{agent}"), "agent": agent, "kind": "id",
+                "value": conversation(&format!("beside-{place}")),
+            });
         }
         Some(pane)
     });
     let panes: Vec<Value> = panes.chain(shells).chain(beside).collect();
+    let layouts: Vec<Value> = tabs
+        .iter()
+        .map(|tab| layout(records, tab, &panes))
+        .collect();
     let agents: Vec<Value> = chats
         .iter()
         .map(|chat| {
@@ -440,10 +512,14 @@ pub(crate) fn agents(records: &Records) -> Value {
             })
         })
         .collect();
-    json!({
+    let mut listed = json!({
         "type": "agents.list.result", "workspaces": workspaces, "tabs": tabs, "agents": agents,
         "panes": panes,
-    })
+    });
+    if !records.built.says_no_layouts {
+        listed["layouts"] = layouts.into();
+    }
+    listed
 }
 
 pub fn claude_offers() -> Value {

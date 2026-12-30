@@ -314,6 +314,7 @@ impl Render for AddHost {
             Content::NothingSelected
             | Content::Chat(_)
             | Content::NewChat(_)
+            | Content::Layout(_)
             | Content::Terminal(_) => hint(Text::ChooseAChat, &words, cx),
             Content::Guide(step) => match step {
                 AddingHost::PasteLink { problem } => self.start(state, *problem, &words, cx),

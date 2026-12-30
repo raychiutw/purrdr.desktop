@@ -78,6 +78,10 @@ pub const TERMINAL_LINE: f32 = 1.2;
 pub const TERMINAL_INSET: Pixels = px(18.);
 pub const TERMINAL_BAR_HEIGHT: Pixels = px(44.);
 
+pub const PANES_INSET: Pixels = px(52.);
+pub const LEAST_PANES: Pixels = px(200.);
+pub const MOST_PANES: Pixels = px(784.);
+
 pub const PAGE_INSET: Pixels = px(24.);
 pub const CARD_INSET: Pixels = px(14.);
 pub const ROW_RADIUS: Pixels = px(10.);
