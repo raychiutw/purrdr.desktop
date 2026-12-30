@@ -54,6 +54,13 @@ fn a_file_the_agent_made_opens_in_its_app(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_drawing_the_agent_made_says_it_cannot_be_previewed(cx: &mut TestAppContext) {
+    let mut screen = with_file(System::Mac, "/work/cat.svg", "a picture", cx);
+    let told = "cat.svg, Web page · 9 bytes · This format can't be previewed here";
+    assert!(shows(&mut screen, told));
+}
+
+#[gpui_kit::test]
 fn space_shows_a_file_quickly_on_a_mac(cx: &mut TestAppContext) {
     let mut screen = with_file(System::Mac, "/work/report.pdf", "a report", cx);
     let main = screen.main;

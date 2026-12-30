@@ -110,6 +110,13 @@ fn a_formula_on_its_own_stands_between_the_words() {
 }
 
 #[test]
+fn a_formula_keeps_a_line_that_only_has_a_sign() {
+    assert_eq!(formulas("$$\nA\n=\nB\n$$"), ["[A\n=\nB]"]);
+    assert_eq!(formulas("$$\nA\n-\nB\n$$"), ["[A\n-\nB]"]);
+    assert_eq!(formulas("設 $x$ 如下\n==="), ["x"]);
+}
+
+#[test]
 fn formulas_in_code_are_code() {
     assert_eq!(
         shown("Words\n\n    price = $x$\n\nMore"),
@@ -203,6 +210,11 @@ fn formulas_and_diagrams_can_be_found() {
 const FLOW: &str =
     "flowchart LR\n  A[讀取資料] --> B{有逗號?}\n  B -->|有| C[加引號]\n  B -->|沒有| D[直接寫入]";
 
+const TIMELINE: &str = "timeline\n  title Releases\n  2025 : First beta\n  2026 : Desktop";
+const JOURNEY: &str =
+    "journey\n  title Pairing\n  section Phone\n    Scan: 5: Ada\n    Approve: 3: Ada, Host";
+const GANTT: &str = "gantt\n  dateFormat YYYY-MM-DD\n  section Work\n  Pictures :active, a1, 2026-12-01, 5d\n  Release :crit, a2, 2026-12-06, 5d";
+
 fn drawn(what: Drawable, mode: PaletteMode, text_size: f32) -> Result<Drawing, DrawTrouble> {
     what.draw(Palette::new(mode), text_size, &DrawOrder::default(), Some)
 }
@@ -233,6 +245,45 @@ fn a_diagram_is_drawn_in_the_colors_of_the_appearance() {
     assert!(dark.svg.to_lowercase().contains("#2c2c2e"));
 }
 
+fn in_both_appearances(source: &str) -> [String; 2] {
+    [PaletteMode::Light, PaletteMode::Dark].map(|mode| {
+        let what = Drawable::Diagram(source.to_owned());
+        drawn(what, mode, 13.).expect("圖表").svg.to_lowercase()
+    })
+}
+
+#[test]
+fn the_line_of_a_timeline_stands_out_from_the_page() {
+    let [light, dark] = in_both_appearances(TIMELINE);
+    for (svg, line) in [(light, "#636366"), (dark, "#8d8d93")] {
+        assert!(!svg.contains("stroke=\"#ffffff\""), "{svg}");
+        assert!(svg.contains(&format!("stroke=\"{line}\"")), "{svg}");
+    }
+}
+
+#[test]
+fn an_urgent_task_has_a_pale_background() {
+    let [light, dark] = in_both_appearances(GANTT);
+    assert!(
+        light.contains("#f0dce3") && !light.contains("#d70015"),
+        "{light}"
+    );
+    assert!(
+        dark.contains("#492828") && !dark.contains("#ff5a50"),
+        "{dark}"
+    );
+}
+
+#[test]
+fn people_in_a_journey_have_colors_of_the_app() {
+    for svg in in_both_appearances(JOURNEY) {
+        assert!(
+            !svg.contains("#8fbc8f") && !svg.contains("#7cfc00"),
+            "{svg}"
+        );
+    }
+}
+
 #[test]
 fn the_usual_kinds_of_diagrams_are_drawn() {
     for source in [
@@ -245,6 +296,8 @@ fn the_usual_kinds_of_diagrams_are_drawn() {
         "pie title Usage\n  \"Relay\" : 42\n  \"Direct\" : 58",
         "gitGraph\n  commit\n  branch feature\n  commit",
         "mindmap\n  root((Purrdr))\n    Chats",
+        TIMELINE,
+        JOURNEY,
     ] {
         assert_eq!(diagram(source).err(), None, "{source}");
     }
