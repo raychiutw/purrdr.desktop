@@ -12,37 +12,56 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, Desktop, Host, HostIcon, HostId, HostStatus, State, Text, Token, is_host_name,
-    what_works_without_the_host,
+    Action, Desktop, Host, HostIcon, HostId, HostPart, HostStatus, State, Text, Token,
+    is_host_name, what_works_without_the_host,
 };
 
 use crate::controls::{ButtonLook as _, row_button};
 use crate::host_status::{on_its_page, told};
 use crate::parts::{Words, ask_to_remove, card, explained, left_on_host, note};
-use crate::{app, backup, connections_page, host_icon, layout, notifications_page, theme};
+use crate::{
+    app, backup, connections_page, herdr_page, host_icon, host_service_page, layout,
+    notifications_page, theme,
+};
 
 struct Section {
-    needs_host: Option<Text>,
+    needs_host: &'static [Text],
     shown: fn(&HostPage, &Shown, &Context<HostPage>) -> Option<AnyElement>,
 }
 
 const SECTIONS: &[Section] = &[
     Section {
-        needs_host: None,
+        needs_host: &[Text::HostService],
+        shown: |_, shown, cx| {
+            let Shown { state, host, words } = shown;
+            let section = host_service_page::entrance(state, host, words, cx);
+            section.map(IntoElement::into_any_element)
+        },
+    },
+    Section {
+        needs_host: &[Text::HerdrOnTheHost],
+        shown: |_, shown, cx| {
+            let Shown { state, host, words } = shown;
+            let section = herdr_page::entrance(state, host, words, cx);
+            section.map(IntoElement::into_any_element)
+        },
+    },
+    Section {
+        needs_host: &[],
         shown: |_, shown, cx| {
             let section = connections_page::section(shown.state, shown.host, shown.words, cx);
             Some(section.into_any_element())
         },
     },
     Section {
-        needs_host: None,
+        needs_host: &[],
         shown: |_, shown, cx| {
             let choices = backup::choices(shown.host, shown.words, cx);
             choices.map(IntoElement::into_any_element)
         },
     },
     Section {
-        needs_host: None,
+        needs_host: &[],
         shown: |_, shown, cx| {
             let Shown { state, host, .. } = shown;
             let index = state.hosts.iter().position(|kept| kept.id == host.id)?;
@@ -52,11 +71,11 @@ const SECTIONS: &[Section] = &[
         },
     },
     Section {
-        needs_host: None,
+        needs_host: &[],
         shown: |page, shown, cx| Some(page.name_and_icon(shown, cx).into_any_element()),
     },
     Section {
-        needs_host: None,
+        needs_host: &[],
         shown: |_, shown, cx| Some(remove(shown.host, shown.words, cx).into_any_element()),
     },
 ];
@@ -90,6 +109,10 @@ pub struct HostPage {
 pub fn shown(state: &State) -> Option<&Host> {
     let shown = state.host_page.as_ref()?;
     state.hosts.iter().find(|host| host.id == *shown)
+}
+
+pub fn part(state: &State) -> Option<HostPart> {
+    state.host_upkeep.as_ref()?.part
 }
 
 impl HostPage {
@@ -389,8 +412,8 @@ fn hindrance(host: &Host, words: &Words, cx: &App) -> Option<Div> {
             explained(MoreIcons::Lock, quiet, title, why, None, words, cx)
         });
     }
-    let needing = SECTIONS.iter().filter_map(|section| section.needs_host);
-    let needing: Vec<_> = needing.collect();
+    let needing = SECTIONS.iter().flat_map(|section| section.needs_host);
+    let needing: Vec<_> = needing.copied().collect();
     let title = Text::CannotConnectToHost;
     let what_works = what_works_without_the_host(&needing, words.0);
     let failed_before = host.trouble_of(&host.method_in_use().id).is_some();
@@ -412,6 +435,14 @@ impl Render for HostPage {
             words: &words,
         };
         let left = state.left_on_host.as_ref();
+        if let Some(upkeep) = &state.host_upkeep
+            && let Some(part) = upkeep.part
+        {
+            return page.child(match part {
+                HostPart::HostService => host_service_page::page(&state, host, upkeep, &words, cx),
+                HostPart::Herdr => herdr_page::page(host, upkeep, &words, cx),
+            });
+        }
         page.child(head(host, &words, cx))
             .children(explanation(host).map(|told| note(words.get(told), cx)))
             .children(hindrance(host, &words, cx))

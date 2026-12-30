@@ -1,0 +1,459 @@
+use std::collections::HashMap;
+use std::mem::take;
+use std::time::Duration;
+
+use purrdr_relay_client::{
+    Connection, Error, HerdrSetup, HerdrUpdateProgress, HerdrVersions, HostServiceStatus,
+    HostServiceUpdate, UpdateChannel,
+};
+
+use crate::cause::Cause;
+use crate::herdr_upkeep::{HerdrOnHost, HerdrUpkeep};
+use crate::host_book::Hosts;
+use crate::service_upkeep::ServiceUpkeep;
+use crate::{Blocked, HostId};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostPart {
+    HostService,
+    Herdr,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UpkeepAct {
+    Show(HostPart),
+    CheckAgain,
+    Update,
+    TurnAutoUpdate(bool),
+    ChooseChannel(UpdateChannel),
+    SetUpHerdr,
+    UpdateHerdr,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpkeepTrouble {
+    Offline,
+    ReadOnly,
+    HostTooOld,
+    HostBusy,
+    NotManaged,
+    AlreadyUpdating,
+    Unsure,
+    Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SettingChange {
+    UnderWay,
+    NotChanged(UpkeepTrouble),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reading<T> {
+    pub known: Option<T>,
+    pub trouble: Option<UpkeepTrouble>,
+    is_due: bool,
+    is_under_way: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct HostUpkeep {
+    pub part: Option<HostPart>,
+    pub service: ServiceUpkeep,
+    pub herdr: HerdrUpkeep,
+}
+
+impl From<Error> for UpkeepTrouble {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::OutcomeUnknown => Self::Unsure,
+            Error::ReadOnly => Self::ReadOnly,
+            Error::HostNotManaged => Self::NotManaged,
+            Error::UpdateInProgress => Self::AlreadyUpdating,
+            error => match Cause::from(error) {
+                Cause::Line(_) => Self::Offline,
+                Cause::HostTooOld => Self::HostTooOld,
+                Cause::HostBusy => Self::HostBusy,
+                _ => Self::Failed,
+            },
+        }
+    }
+}
+
+impl From<Blocked> for UpkeepTrouble {
+    fn from(blocked: Blocked) -> Self {
+        match blocked {
+            Blocked::ReadOnly => Self::ReadOnly,
+            Blocked::HostTooOld => Self::HostTooOld,
+            Blocked::ChatClosed | Blocked::Herdr | Blocked::Offline => Self::Offline,
+        }
+    }
+}
+
+impl<T> Default for Reading<T> {
+    fn default() -> Self {
+        Self {
+            known: None,
+            trouble: None,
+            is_due: false,
+            is_under_way: false,
+        }
+    }
+}
+
+impl<T> Reading<T> {
+    pub(crate) fn ask(&mut self) {
+        self.is_due = true;
+    }
+
+    pub fn is_settled(&self) -> bool {
+        !self.is_due && !self.is_under_way
+    }
+
+    pub(crate) fn is_read(&self) -> bool {
+        self.is_settled() && self.trouble.is_none() && self.known.is_some()
+    }
+
+    fn start(&mut self) -> bool {
+        let starts = self.is_due && !self.is_under_way;
+        if starts {
+            self.is_due = false;
+            self.is_under_way = true;
+        }
+        starts
+    }
+
+    pub(crate) fn replace(&mut self, known: T) {
+        self.known = Some(known);
+        self.trouble = None;
+        self.is_due |= self.is_under_way;
+    }
+
+    pub(crate) fn finish(&mut self, read: Result<T, UpkeepTrouble>) -> bool {
+        self.is_under_way = false;
+        if self.is_due {
+            return false;
+        }
+        match read {
+            Ok(known) => {
+                self.known = Some(known);
+                self.trouble = None;
+                true
+            }
+            Err(trouble) => {
+                self.trouble = Some(trouble);
+                false
+            }
+        }
+    }
+}
+
+pub(crate) enum Duty {
+    ReadService,
+    ReadHerdr,
+    ReadHerdrVersions,
+    ReadHerdrUpdate,
+    Update,
+    TurnAutoUpdate(bool),
+    ChooseChannel(UpdateChannel),
+    SetUpHerdr,
+    UpdateHerdr,
+}
+
+pub(crate) enum Tended {
+    ServiceRead(Result<HostServiceStatus, UpkeepTrouble>),
+    HerdrRead(Result<HerdrOnHost, UpkeepTrouble>),
+    HerdrVersionsRead(Result<HerdrVersions, UpkeepTrouble>),
+    HerdrUpdateRead(Result<HerdrUpdateProgress, UpkeepTrouble>),
+    Updated(Result<HostServiceUpdate, UpkeepTrouble>),
+    AutoUpdateTurned(bool, Result<(), UpkeepTrouble>),
+    ChannelChosen(UpdateChannel, Result<(), UpkeepTrouble>),
+    HerdrSetUp(Result<HerdrSetup, UpkeepTrouble>),
+    HerdrUpdated(Result<HerdrUpdateProgress, UpkeepTrouble>),
+}
+
+impl Duty {
+    pub fn leaves_something(&self) -> bool {
+        !matches!(
+            self,
+            Self::ReadService | Self::ReadHerdr | Self::ReadHerdrVersions | Self::ReadHerdrUpdate
+        )
+    }
+
+    pub async fn run(self, connection: &Connection) -> Tended {
+        match self {
+            Self::ReadService => {
+                let read = connection.host_service().await;
+                Tended::ServiceRead(read.map_err(UpkeepTrouble::from))
+            }
+            Self::ReadHerdr => {
+                let read = HerdrOnHost::read(connection).await;
+                Tended::HerdrRead(read.map_err(UpkeepTrouble::from))
+            }
+            Self::ReadHerdrVersions => {
+                let read = connection.herdr_versions().await;
+                Tended::HerdrVersionsRead(read.map_err(UpkeepTrouble::from))
+            }
+            Self::ReadHerdrUpdate => {
+                let read = connection.herdr_update().await;
+                Tended::HerdrUpdateRead(read.map_err(UpkeepTrouble::from))
+            }
+            Self::Update => {
+                let updated = connection.update_host_service().await;
+                Tended::Updated(updated.map_err(UpkeepTrouble::from))
+            }
+            Self::TurnAutoUpdate(is_on) => {
+                let turned = connection.set_auto_update(is_on).await;
+                Tended::AutoUpdateTurned(is_on, turned.map_err(UpkeepTrouble::from))
+            }
+            Self::ChooseChannel(channel) => {
+                let chosen = connection.set_update_channel(channel).await;
+                Tended::ChannelChosen(channel, chosen.map_err(UpkeepTrouble::from))
+            }
+            Self::SetUpHerdr => {
+                let set_up = connection.set_up_herdr().await;
+                Tended::HerdrSetUp(set_up.map_err(UpkeepTrouble::from))
+            }
+            Self::UpdateHerdr => {
+                let updated = connection.update_herdr().await;
+                Tended::HerdrUpdated(updated.map_err(UpkeepTrouble::from))
+            }
+        }
+    }
+
+    pub fn blocked(self, trouble: UpkeepTrouble) -> Tended {
+        match self {
+            Self::ReadService => Tended::ServiceRead(Err(trouble)),
+            Self::ReadHerdr => Tended::HerdrRead(Err(trouble)),
+            Self::ReadHerdrVersions => Tended::HerdrVersionsRead(Err(trouble)),
+            Self::ReadHerdrUpdate => Tended::HerdrUpdateRead(Err(trouble)),
+            Self::Update => Tended::Updated(Err(trouble)),
+            Self::TurnAutoUpdate(is_on) => Tended::AutoUpdateTurned(is_on, Err(trouble)),
+            Self::ChooseChannel(channel) => Tended::ChannelChosen(channel, Err(trouble)),
+            Self::SetUpHerdr => Tended::HerdrSetUp(Err(trouble)),
+            Self::UpdateHerdr => Tended::HerdrUpdated(Err(trouble)),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Wait {
+    LookAtService,
+    LookAtHerdr,
+    LookAtHerdrUpdate,
+    GiveUpOnUpdate(u64),
+}
+
+struct Waiting {
+    ticket: u64,
+    wait: Wait,
+    time: Duration,
+}
+
+#[derive(Default)]
+struct Kept {
+    upkeep: HostUpkeep,
+    is_reached: bool,
+    waits: Vec<Waiting>,
+}
+
+pub(crate) struct ToWait {
+    pub host: HostId,
+    pub ticket: u64,
+    pub time: Duration,
+}
+
+#[derive(Default)]
+pub(crate) struct Upkeep {
+    kept: HashMap<HostId, Kept>,
+    shown: Option<HostId>,
+    last_ticket: u64,
+    to_wait: Vec<ToWait>,
+}
+
+impl Upkeep {
+    pub fn show(&mut self, host: Option<&HostId>) {
+        if self.shown.as_ref() != host
+            && let Some(left) = self.shown.take()
+            && let Some(left) = self.kept.get_mut(&left)
+        {
+            left.upkeep.service.leave();
+            left.upkeep.herdr.leave();
+            left.upkeep.part = None;
+        }
+        let Some(host) = host else {
+            return;
+        };
+        let is_new = self.shown.replace(host.clone()).is_none();
+        let kept = self.kept.entry(host.clone()).or_default();
+        kept.upkeep.part = None;
+        if is_new {
+            kept.upkeep.ask();
+        }
+    }
+
+    pub fn read_again(&mut self, host: &HostId) {
+        if let Some(kept) = self.kept.get_mut(host) {
+            kept.upkeep.ask();
+        }
+    }
+
+    pub fn act(&mut self, host: &HostId, act: UpkeepAct) -> Option<Duty> {
+        let upkeep = &mut self.kept.get_mut(host)?.upkeep;
+        match act {
+            UpkeepAct::Show(part) => {
+                upkeep.part = Some(part);
+                if part == HostPart::Herdr {
+                    upkeep.herdr.update.progress.ask();
+                }
+                None
+            }
+            UpkeepAct::CheckAgain => {
+                upkeep.ask();
+                None
+            }
+            UpkeepAct::Update => upkeep.service.update().then_some(Duty::Update),
+            UpkeepAct::TurnAutoUpdate(is_on) => {
+                let may = upkeep.service.turn_auto_update();
+                may.then_some(Duty::TurnAutoUpdate(is_on))
+            }
+            UpkeepAct::ChooseChannel(channel) => {
+                let may = upkeep.service.choose_channel(channel);
+                may.then_some(Duty::ChooseChannel(channel))
+            }
+            UpkeepAct::SetUpHerdr => upkeep.herdr.set_up().then_some(Duty::SetUpHerdr),
+            UpkeepAct::UpdateHerdr => upkeep.herdr.start_update().then_some(Duty::UpdateHerdr),
+        }
+    }
+
+    pub fn tended(&mut self, host: &HostId, tended: Tended) {
+        let Some(Kept { upkeep, .. }) = self.kept.get_mut(host) else {
+            return;
+        };
+        match tended {
+            Tended::ServiceRead(read) => upkeep.service.read(read),
+            Tended::HerdrRead(read) => upkeep.herdr.read(read),
+            Tended::HerdrVersionsRead(read) => upkeep.herdr.update.versions_read(read),
+            Tended::HerdrUpdateRead(read) => upkeep.herdr.update_read(read),
+            Tended::Updated(answer) => upkeep.service.update_answered(answer),
+            Tended::AutoUpdateTurned(is_on, turned) => {
+                upkeep.service.auto_update_turned(is_on, turned);
+            }
+            Tended::ChannelChosen(channel, chosen) => {
+                upkeep.service.channel_chosen(channel, chosen);
+            }
+            Tended::HerdrSetUp(answer) => upkeep.herdr.set_up_answered(answer),
+            Tended::HerdrUpdated(answer) => upkeep.herdr.update_answered(answer),
+        }
+    }
+
+    pub fn waited(&mut self, host: &HostId, ticket: u64) {
+        let Some(kept) = self.kept.get_mut(host) else {
+            return;
+        };
+        let place = kept.waits.iter().position(|kept| kept.ticket == ticket);
+        let Some(place) = place else {
+            return;
+        };
+        match kept.waits.remove(place).wait {
+            Wait::LookAtService => kept.upkeep.service.status.ask(),
+            Wait::LookAtHerdr => kept.upkeep.herdr.now.ask(),
+            Wait::LookAtHerdrUpdate => kept.upkeep.herdr.update.progress.ask(),
+            Wait::GiveUpOnUpdate(attempt) => kept.upkeep.service.give_up(attempt),
+        }
+    }
+
+    pub fn due(&mut self, hosts: &Hosts) -> Vec<(HostId, Duty)> {
+        self.kept.retain(|host, _| hosts.has(host));
+        self.shown.take_if(|host| !hosts.has(host));
+        let mut due = Vec::new();
+        for (host, kept) in &mut self.kept {
+            let is_reached = hosts.reached(host).is_some();
+            if is_reached != kept.is_reached {
+                kept.is_reached = is_reached;
+                kept.upkeep.service.line_changed(is_reached);
+                if is_reached {
+                    kept.upkeep.ask();
+                }
+            }
+            if !is_reached {
+                continue;
+            }
+            let is_shown = self.shown.as_ref() == Some(host);
+            let upkeep = &mut kept.upkeep;
+            if (is_shown || upkeep.service.is_updating()) && upkeep.service.status.start() {
+                due.push((host.clone(), Duty::ReadService));
+            }
+            if is_shown && upkeep.herdr.now.start() {
+                due.push((host.clone(), Duty::ReadHerdr));
+            }
+            if is_shown && upkeep.part == Some(HostPart::Herdr) {
+                let update = &mut upkeep.herdr.update;
+                if update.versions.start() {
+                    due.push((host.clone(), Duty::ReadHerdrVersions));
+                }
+                if update.progress.start() {
+                    due.push((host.clone(), Duty::ReadHerdrUpdate));
+                }
+            }
+        }
+        due
+    }
+
+    pub fn take_waits(&mut self) -> Vec<ToWait> {
+        for (host, kept) in &mut self.kept {
+            let is_shown = self.shown.as_ref() == Some(host);
+            let Kept { upkeep, waits, .. } = kept;
+            let is_open = upkeep.part == Some(HostPart::Herdr);
+            let herdr = upkeep.herdr.looks_again_after(is_open);
+            let herdr_update = upkeep.herdr.update.looks_again_after();
+            let attempt = upkeep.service.attempt();
+            let wanted = [
+                (Wait::LookAtService, upkeep.service.looks_again_after()),
+                (Wait::LookAtHerdr, herdr.filter(|_| is_shown)),
+                (
+                    Wait::LookAtHerdrUpdate,
+                    herdr_update.filter(|_| is_shown && is_open),
+                ),
+            ];
+            let wanted = wanted
+                .into_iter()
+                .filter_map(|(wait, time)| Some((wait, time?)));
+            let giving_up = attempt.map(|(number, time)| (Wait::GiveUpOnUpdate(number), time));
+            let wanted: Vec<_> = wanted.chain(giving_up).collect();
+            waits.retain(|kept| wanted.contains(&(kept.wait, kept.time)));
+            for (wait, time) in wanted {
+                if waits.iter().any(|kept| kept.wait == wait) {
+                    continue;
+                }
+                self.last_ticket += 1;
+                let ticket = self.last_ticket;
+                waits.push(Waiting { ticket, wait, time });
+                self.to_wait.push(ToWait {
+                    host: host.clone(),
+                    ticket,
+                    time,
+                });
+            }
+        }
+        take(&mut self.to_wait)
+    }
+
+    pub fn shown(&self) -> Option<HostUpkeep> {
+        let kept = self.kept.get(self.shown.as_ref()?)?;
+        Some(kept.upkeep.clone())
+    }
+
+    pub fn found_herdr(&self, host: &HostId) -> bool {
+        let kept = self.kept.get(host);
+        kept.is_some_and(|kept| kept.upkeep.herdr.is_ready())
+    }
+}
+
+impl HostUpkeep {
+    fn ask(&mut self) {
+        self.service.status.ask();
+        self.herdr.now.ask();
+        self.herdr.update.ask();
+    }
+}

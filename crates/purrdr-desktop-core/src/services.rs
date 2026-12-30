@@ -152,6 +152,7 @@ pub(crate) enum Event {
     NewChatWaited(u64),
     LookAgain,
     ReloadTakesLong(HostId, u64),
+    UpkeepWaited(HostId, u64),
     Finished(HostId, u64, Done),
     LeftBehind(HostId),
 }

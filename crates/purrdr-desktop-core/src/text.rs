@@ -1695,6 +1695,518 @@ texts! {
         en: "Can't Connect to This Host",
         zh_hant: "連不上這台主機",
     }
+    HostService {
+        en: "Host Service",
+        zh_hant: "主機服務",
+    }
+    HerdrOnTheHost {
+        en: "herdr",
+        zh_hant: "herdr 的狀態",
+    }
+    LastTimeItWas {
+        en: "Was {name}",
+        zh_hant: "上次是 {name}",
+    }
+    UpdatingNow {
+        en: "Updating…",
+        zh_hant: "正在更新…",
+    }
+    UpdateAvailable {
+        en: "Update available",
+        zh_hant: "有新版",
+    }
+    LookNotUpdate {
+        en: "You can look, not update",
+        zh_hant: "可以查看，不能更新",
+    }
+    HostNotReachedNow {
+        en: "This Host Isn't Connected",
+        zh_hant: "現在沒有連上這台主機",
+    }
+    WhatIsShownIsOld {
+        en: "What's shown is from the last time it was connected. You can make changes once it's back.",
+        zh_hant: "這裡顯示的是上次連線時的內容。連上後才能更改。",
+    }
+    UpkeepOffline {
+        en: "Couldn't reach the host. Check the connection, then try again.",
+        zh_hant: "沒有連上主機。請確認連線，再試一次。",
+    }
+    UpkeepNeedsUpdate {
+        en: "Update the host service to do this from Purrdr.",
+        zh_hant: "更新主機服務後，才能從 Purrdr 做這件事。",
+    }
+    UpkeepHostBusy {
+        en: "The host is busy. Wait a moment, then try again.",
+        zh_hant: "主機正在忙。請稍等一下，再試一次。",
+    }
+    UpkeepUnsure {
+        en: "Not sure the change went through.",
+        zh_hant: "不確定有沒有改成功。",
+    }
+    ReadsAgainWhenBack {
+        en: "Purrdr reads it again once the host is connected, and doesn't send it again.",
+        zh_hant: "連上主機後會重新讀取，不會再送一次。",
+    }
+    UpkeepFailed {
+        en: "The host couldn't do it. Try again.",
+        zh_hant: "主機沒有做到。請再試一次。",
+    }
+    CouldNotRead {
+        en: "Couldn't Read This from the Host",
+        zh_hant: "沒有從主機讀到這些資料",
+    }
+    ReadingFromHost {
+        en: "Reading from the host…",
+        zh_hant: "正在從主機讀取…",
+    }
+    WaitingForHost {
+        en: "Waiting for the host",
+        zh_hant: "正在等主機確認",
+    }
+    UpdateItOnce {
+        en: "Update It Once on the Host",
+        zh_hant: "要先在主機上更新一次",
+    }
+    ManagingNeedsUpdate {
+        en: "The host service on this host is too old to be managed from Purrdr. Run this on the host:",
+        zh_hant: "這台主機的主機服務太舊，還不能從 Purrdr 管理。請在主機上執行：",
+    }
+    NotTheInstalledCopy {
+        en: "This host service isn't the installed copy, so it can't be managed from Purrdr.",
+        zh_hant: "這台主機跑的不是安裝好的主機服務，無法從 Purrdr 管理。",
+    }
+    NewestVersion {
+        en: "Latest Version",
+        zh_hant: "最新版本",
+    }
+    IsUpToDate {
+        en: "Up to date",
+        zh_hant: "已是最新版",
+    }
+    CouldNotCheck {
+        en: "Couldn't check",
+        zh_hant: "無法檢查",
+    }
+    UpdateToEllipsis {
+        en: "Update to {name}…",
+        zh_hant: "更新到 {name}…",
+    }
+    AskToUpdateHost {
+        en: "Update the Host Service?",
+        zh_hant: "要更新主機服務嗎？",
+    }
+    UpdateNow {
+        en: "Update",
+        zh_hant: "更新",
+    }
+    AgentsToInterrupt {
+        en: "Agents working now: {count}. Updating may interrupt them. ",
+        zh_hant: "目前有 {count} 個 Agent 正在工作，更新可能會中斷它們。",
+    }
+    MayInterruptAgents {
+        en: "Agents may be working on this host, and updating may interrupt them. ",
+        zh_hant: "這台主機可能有 Agent 正在工作，更新可能會中斷它們。",
+    }
+    NoAgentToInterrupt {
+        en: "No agents are working now. ",
+        zh_hant: "目前沒有 Agent 在工作。",
+    }
+    WhatUpdatingDoes {
+        en: "Updating restarts the host service. The connection drops for a moment, then Purrdr reconnects and checks the result.",
+        zh_hant: "更新會重新啟動主機服務，連線會短暫中斷，之後 Purrdr 會自動重新連線並確認結果。",
+    }
+    AlreadyUpdating {
+        en: "An update of the host service is already in progress.",
+        zh_hant: "主機服務已有更新正在進行。",
+    }
+    ResultShowsHere {
+        en: "The result shows here when it finishes.",
+        zh_hant: "完成後會顯示結果。",
+    }
+    UpdatingTo {
+        en: "Updating to {name}…",
+        zh_hant: "正在更新到 {name}…",
+    }
+    ReconnectingAfterUpdate {
+        en: "Reconnecting…",
+        zh_hant: "正在重新連線…",
+    }
+    NotUpdatedTwice {
+        en: "Once connected, the version is checked. The update isn't sent again.",
+        zh_hant: "連上後會確認版本，不會再送一次更新。",
+    }
+    UpdateSteps {
+        en: "Update steps",
+        zh_hant: "更新的步驟",
+    }
+    HostStartsUpdating {
+        en: "The host starts updating",
+        zh_hant: "主機開始更新",
+    }
+    HostRestarts {
+        en: "The host service restarts and the connection drops",
+        zh_hant: "主機服務重新啟動，連線會中斷",
+    }
+    PurrdrReconnects {
+        en: "Reconnect",
+        zh_hant: "重新連線",
+    }
+    PurrdrChecksVersion {
+        en: "Check the version",
+        zh_hant: "確認版本",
+    }
+    StepDone {
+        en: "Done",
+        zh_hant: "完成",
+    }
+    StepNow {
+        en: "In progress",
+        zh_hant: "進行中",
+    }
+    StepLater {
+        en: "Not started",
+        zh_hant: "還沒開始",
+    }
+    HostWasUpdated {
+        en: "Host service updated to {name}.",
+        zh_hant: "主機服務已更新到 {name}。",
+    }
+    HostIsUpToDate {
+        en: "The host service is already up to date.",
+        zh_hant: "主機服務已經是最新版。",
+    }
+    HostWentBack {
+        en: "{name} didn't start, so {old} was put back.",
+        zh_hant: "{name} 無法啟動，已換回 {old}。",
+    }
+    KeepUsingTheOldOne {
+        en: "You can keep using it. Wait for the next version, or check the log on the host.",
+        zh_hant: "可以繼續使用。等下一個版本，或查看主機上的記錄。",
+    }
+    HostWasNotUpdated {
+        en: "The host service wasn't updated.",
+        zh_hant: "主機服務沒有更新。",
+    }
+    TheHostSays {
+        en: "The host says: {name}",
+        zh_hant: "主機回報：{name}",
+    }
+    MakeSureItIsOnline {
+        en: "Make sure the host is online, then try again.",
+        zh_hant: "請確認主機有連上網路，再試一次。",
+    }
+    UpdateDidNotStart {
+        en: "The host couldn't start the update.",
+        zh_hant: "主機無法開始更新。",
+    }
+    CouldNotConfirmUpdate {
+        en: "Couldn't confirm the update to {name}.",
+        zh_hant: "無法確認是否已更新到 {name}。",
+    }
+    CheckingOnlyLooks {
+        en: "It may have finished. Check Again reads the host's version and doesn't update again.",
+        zh_hant: "更新可能已經完成。重新檢查會讀取主機目前的版本，不會再更新一次。",
+    }
+    UpdateChannel {
+        en: "Update Channel",
+        zh_hant: "更新頻道",
+    }
+    WhatBetaIs {
+        en: "Beta gets new versions earlier, but they may be less stable.",
+        zh_hant: "Beta 會更早拿到新版，但可能比較不穩定。",
+    }
+    StableChannel {
+        en: "Stable",
+        zh_hant: "穩定版",
+    }
+    AutomaticUpdates {
+        en: "Automatic Updates",
+        zh_hant: "自動更新",
+    }
+    HowHostUpdatesItself {
+        en: "The host updates itself when a new version is out.",
+        zh_hant: "有新版時，主機會自己更新。",
+    }
+    LastUpdateCheck {
+        en: "Last Update",
+        zh_hant: "上次更新",
+    }
+    ChannelNotChanged {
+        en: "The update channel wasn't changed.",
+        zh_hant: "沒有更改更新頻道。",
+    }
+    AutoUpdateNotChanged {
+        en: "Automatic updates weren't changed.",
+        zh_hant: "沒有更改自動更新。",
+    }
+    AskToJoinBeta {
+        en: "Join Beta?",
+        zh_hant: "要加入 Beta 嗎？",
+    }
+    WhatJoiningBetaDoes {
+        en: "This host will get new versions earlier, but they may be less stable.",
+        zh_hant: "這台主機會更早拿到新版，但可能比較不穩定。",
+    }
+    JoinBeta {
+        en: "Join Beta",
+        zh_hant: "加入 Beta",
+    }
+    AskToLeaveBeta {
+        en: "Switch Back to Stable?",
+        zh_hant: "要切回穩定版嗎？",
+    }
+    WhatLeavingBetaDoes {
+        en: "The host won't go back to an older version right away. It switches when a new stable version comes out.",
+        zh_hant: "主機不會馬上退回舊版，等穩定版出了新版本才會換過去。",
+    }
+    LeaveBeta {
+        en: "Switch Back to Stable",
+        zh_hant: "切回穩定版",
+    }
+    BackTo {
+        en: "Back to {name}",
+        zh_hant: "返回：{name}",
+    }
+    Status {
+        en: "Status",
+        zh_hant: "狀態",
+    }
+    HerdrRuns {
+        en: "Running",
+        zh_hant: "執行中",
+    }
+    SettingUp {
+        en: "Setting up…",
+        zh_hant: "正在設定…",
+    }
+    HerdrTooOldInBrief {
+        en: "Too old",
+        zh_hant: "太舊",
+    }
+    HerdrNotInstalled {
+        en: "Not installed",
+        zh_hant: "沒有安裝",
+    }
+    HerdrDoesNotRun {
+        en: "Not running",
+        zh_hant: "沒有啟動",
+    }
+    HerdrUnknown {
+        en: "Unknown",
+        zh_hant: "不明",
+    }
+    WhatHerdrIs {
+        en: "Purrdr shows the agents that run in herdr 0.9.0 or later. This page only affects chats started in herdr.",
+        zh_hant: "Purrdr 顯示在 herdr 裡執行的 Agent，需要 herdr 0.9.0 以上。這一頁只影響在 herdr 裡開的聊天。",
+    }
+    HerdrNeedsHostUpdate {
+        en: "This host can't do it for you. Updating the host service may help.",
+        zh_hant: "這台主機還不能代為處理。更新主機服務後，也許就能從這裡處理。",
+    }
+    InstallHerdrThere {
+        en: "Install herdr on the Host",
+        zh_hant: "請在主機上安裝 herdr",
+    }
+    StartHerdrThere {
+        en: "Start herdr on the Host",
+        zh_hant: "請在主機上啟動 herdr",
+    }
+    RunThisOn {
+        en: "Run this on {name}:",
+        zh_hant: "請在「{name}」執行：",
+    }
+    OrRunThisOn {
+        en: "If it keeps failing, run this on {name}:",
+        zh_hant: "一直失敗時，請在「{name}」執行：",
+    }
+    OnMacAndLinux {
+        en: "macOS or Linux",
+        zh_hant: "macOS 或 Linux 主機",
+    }
+    OnWindows {
+        en: "Windows (PowerShell)",
+        zh_hant: "Windows 主機（PowerShell）",
+    }
+    StartingHerdr {
+        en: "Starting herdr on {name}…",
+        zh_hant: "正在「{name}」啟動 herdr…",
+    }
+    InstallingHerdr {
+        en: "Installing herdr on {name}…",
+        zh_hant: "正在「{name}」安裝 herdr…",
+    }
+    PageUpdatesItself {
+        en: "This page updates when it's done.",
+        zh_hant: "完成後，這一頁會自己更新。",
+    }
+    StartsByItself {
+        en: "It starts by itself when it's done, and this page updates.",
+        zh_hant: "裝好後會自動啟動，這一頁會自己更新。",
+    }
+    CannotTellAboutHerdr {
+        en: "The host can't tell whether herdr is running.",
+        zh_hant: "主機無法判斷 herdr 有沒有在執行。",
+    }
+    NoHerdrOnHost {
+        en: "herdr Isn't Installed on This Host",
+        zh_hant: "這台主機沒有安裝 herdr",
+    }
+    PurrdrCanInstallHerdr {
+        en: "Purrdr can install it for you.",
+        zh_hant: "Purrdr 可以幫你安裝。",
+    }
+    HerdrIsStopped {
+        en: "herdr Isn't Running",
+        zh_hant: "herdr 沒有啟動",
+    }
+    ChatsWaitForHerdr {
+        en: "Chats started in herdr won't update for now.",
+        zh_hant: "在 herdr 裡開的聊天暫時不會更新。",
+    }
+    HerdrIsTooOld {
+        en: "herdr {name} Is Too Old",
+        zh_hant: "herdr {name} 太舊",
+    }
+    HerdrNeedsNewer {
+        en: "Purrdr needs 0.9.0 or later. Chats on this host don't show until you update.",
+        zh_hant: "Purrdr 需要 0.9.0 以上。更新前看不到這台主機的聊天。",
+    }
+    NotSureHerdrStarted {
+        en: "Not sure the host started doing it.",
+        zh_hant: "不確定主機有沒有開始處理。",
+    }
+    HerdrWasNotInstalled {
+        en: "herdr wasn't installed.",
+        zh_hant: "沒有安裝 herdr。",
+    }
+    HerdrDidNotStart {
+        en: "herdr didn't start.",
+        zh_hant: "herdr 沒有啟動成功。",
+    }
+    HerdrNotDownloaded {
+        en: "The host couldn't download it. Make sure the host is online, then try again.",
+        zh_hant: "主機下載不到。請確認主機有連上網路，再試一次。",
+    }
+    HerdrNotVerified {
+        en: "The download was incomplete or had been changed, so it wasn't used. Try again.",
+        zh_hant: "下載的檔案不完整或被改過，所以沒有使用。請再試一次。",
+    }
+    HerdrNotPermitted {
+        en: "The host doesn't have permission to write there.",
+        zh_hant: "主機沒有寫入的權限。",
+    }
+    HerdrSystemUnsupported {
+        en: "herdr's installer doesn't support this host's system.",
+        zh_hant: "herdr 的安裝程式不支援這台主機的系統。",
+    }
+    HerdrInstalledNotStarted {
+        en: "It's installed, but it couldn't be started.",
+        zh_hant: "已經安裝，但沒辦法啟動。",
+    }
+    HerdrTookTooLong {
+        en: "It took too long, so the host stopped.",
+        zh_hant: "花的時間太久，主機已經停止。",
+    }
+    HerdrFailedSomehow {
+        en: "Something else on the host got in the way.",
+        zh_hant: "主機上有其他問題。",
+    }
+    InstallHerdrEllipsis {
+        en: "Install herdr…",
+        zh_hant: "安裝 herdr…",
+    }
+    AskToInstallHerdr {
+        en: "Install herdr on {name}?",
+        zh_hant: "要在「{name}」安裝 herdr 嗎？",
+    }
+    WhatInstallingHerdrDoes {
+        en: "The host downloads herdr's official installer, runs it, and then starts herdr. Your projects aren't changed.",
+        zh_hant: "主機會下載 herdr 官方的安裝程式並執行，裝好後啟動 herdr。不會改變你的專案。",
+    }
+    Install {
+        en: "Install",
+        zh_hant: "安裝",
+    }
+    StartHerdrEllipsis {
+        en: "Start herdr…",
+        zh_hant: "啟動 herdr…",
+    }
+    AskToStartHerdr {
+        en: "Start herdr on {name}?",
+        zh_hant: "要在「{name}」啟動 herdr 嗎？",
+    }
+    WhatStartingHerdrDoes {
+        en: "herdr runs in the background on the host. Nothing else on the host is changed.",
+        zh_hant: "herdr 會在主機的背景執行，主機上的其他東西不會改變。",
+    }
+    Start {
+        en: "Start",
+        zh_hant: "啟動",
+    }
+    UpdateHerdrEllipsis {
+        en: "Update herdr…",
+        zh_hant: "更新 herdr…",
+    }
+    AskToUpdateHerdr {
+        en: "Update herdr?",
+        zh_hant: "要更新 herdr 嗎？",
+    }
+    WhatUpdatingHerdrDoes {
+        en: "Purrdr updates herdr on this host from {old} to {name}. Updating doesn't interrupt agents, but herdr has to restart to use the new version, and that interrupts the agents running in it.",
+        zh_hant: "Purrdr 會把這台主機上的 herdr 從 {old} 更新到 {name}。更新本身不會中斷 Agent，但要重新啟動 herdr 才會使用新版本，到時候正在執行的 Agent 會中斷。",
+    }
+    UpdatingHerdr {
+        en: "Updating herdr on {name}…",
+        zh_hant: "正在更新「{name}」上的 herdr…",
+    }
+    HerdrWasUpdated {
+        en: "herdr was updated.",
+        zh_hant: "herdr 已更新。",
+    }
+    RestartHerdrThere {
+        en: "Restart herdr on the host, then check again. Restarting interrupts the agents running in it.",
+        zh_hant: "請在主機上重新啟動 herdr，再重新檢查。重新啟動會中斷正在執行的 Agent。",
+    }
+    HerdrWasNotUpdated {
+        en: "Couldn't update herdr.",
+        zh_hant: "無法更新 herdr。",
+    }
+    NotSureHerdrUpdated {
+        en: "Not Sure herdr Was Updated",
+        zh_hant: "不確定 herdr 有沒有更新",
+    }
+    CheckingReadsHerdr {
+        en: "Check Again reads the current version and doesn't update again.",
+        zh_hant: "重新檢查會讀取目前的版本，不會再更新一次。",
+    }
+    UpdateHerdrThere {
+        en: "Update herdr on the Host",
+        zh_hant: "請在主機上更新 herdr",
+    }
+    HerdrUpdateNeedsHost {
+        en: "Update the host service to update herdr from here.",
+        zh_hant: "更新主機服務後，就能從這裡更新 herdr。",
+    }
+    HerdrFromPackages {
+        en: "herdr was installed with a package manager on this host, so Purrdr doesn't update it.",
+        zh_hant: "這台主機的 herdr 是用套件管理工具安裝的，Purrdr 不代為更新。",
+    }
+    HerdrNeedsAdmin {
+        en: "The host service can't write to the place where herdr is installed.",
+        zh_hant: "主機服務沒有 herdr 安裝位置的寫入權限。",
+    }
+    HerdrMustStop {
+        en: "The new version can't work with the herdr that's running. It has to be stopped to update, and the agents and terminals in it end too.",
+        zh_hant: "新版接不上正在執行的 herdr。更新要先結束它，裡面的 Agent 與終端機也會一起結束。",
+    }
+    HerdrUpdateWayUnknown {
+        en: "This host can't tell how herdr was installed, so Purrdr doesn't update it.",
+        zh_hant: "這台主機看不出 herdr 是怎麼安裝的，Purrdr 不代為更新。",
+    }
+    HerdrMayBeUpdatedAgain {
+        en: "The host isn't updating it now, and there's no result from last time. You can update it again.",
+        zh_hant: "主機現在沒有在更新，也沒有上次的結果。可以再更新一次。",
+    }
     NeedsTheHost {
         en: "Connect to the host to see or change {names}.",
         zh_hant: "連上主機後才能查看與更改{names}。",

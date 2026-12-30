@@ -3,7 +3,7 @@ mod support;
 use gpui_kit::{AnyWindowHandle, ElementId, TestAppContext, px};
 use purrdr_desktop::{DisplayNeeds, System};
 use purrdr_desktop_testing::{FakeChat, FakeMessage};
-use support::{Screen, add_host, open_hosts_page};
+use support::{Screen, add_host, open_hosts_page, open_tall_hosts};
 
 const LESS_TRANSPARENCY: DisplayNeeds = DisplayNeeds {
     more_contrast: false,
@@ -140,7 +140,7 @@ fn more_contrast_draws_an_edge_around_what_the_agent_says(cx: &mut TestAppContex
 #[gpui_kit::test]
 fn more_contrast_draws_an_edge_around_buttons_and_sections(cx: &mut TestAppContext) {
     let mut screen = open(System::Mac, cx);
-    let settings = open_hosts(&mut screen);
+    let settings = open_tall_hosts(&mut screen);
     let shown: [ElementId; 2] = ["add-host-from-settings".into(), "section".into()];
     for id in shown.clone() {
         assert!(!screen.has_edge(settings, id.clone()), "{id}");

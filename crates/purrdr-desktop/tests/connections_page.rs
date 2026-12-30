@@ -165,7 +165,7 @@ fn goes_back_from_the_title_bar(system: System, cx: &mut TestAppContext) {
     let back = reached(&mut screen, "leave-host");
     let rest = reached(&mut screen, "add-connection");
     assert!(back.is_some() && back < Some(3), "{back:?}");
-    assert!(rest < Some(3), "{rest:?}");
+    assert!(rest < Some(5), "{rest:?}");
     screen.click(settings, "leave-host");
     assert!(screen.shows(
         settings,

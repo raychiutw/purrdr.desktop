@@ -27,6 +27,7 @@ use crate::outbox::Outbox;
 use crate::requests::{ChatPlace, Requests};
 use crate::runner::{Done, Errand, Hold, Runner, Work};
 use crate::secrets::SecretStoreFailed;
+use crate::service_upkeep::Interrupted;
 use crate::services::{Event, Reporter, StillOnHost};
 use crate::settings::{SavedHost, Settings};
 use crate::settings_file::{self, Keeper, Opened};
@@ -34,15 +35,17 @@ use crate::ssh::destination_in;
 use crate::tab_changes::{TabChanges, ToChangeTab};
 use crate::terminal::{Seat, Target, TerminalPlace};
 use crate::unread::Unread;
+use crate::upkeep::{Tended, Upkeep};
 use crate::{
     AddingHost, AppearanceChoice, Blocked, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal,
     CheckFailure, Columns, Composer, ConnectionDraft, ConnectionTest, ConversationPhase,
-    EditingConnection, FolderName, Host, HostIcon, HostId, HostStatus, Language, LanguageChoice,
-    LeftOnHost, LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewVersion, Notification,
-    NotificationKind, NotificationPermission, NotificationTag, OutgoingId, PairingFailure,
-    PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey, RequestNotice, RowId, Services,
-    SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TerminalSize, TerminalStatus, Text,
-    ThisComputer, Typed, Update, Updates, VersionCheck, WhyNotChanged, WindowPlacement,
+    EditingConnection, FolderName, Host, HostIcon, HostId, HostStatus, HostUpkeep, Language,
+    LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewVersion,
+    Notification, NotificationKind, NotificationPermission, NotificationTag, OutgoingId,
+    PairingFailure, PairingLink, Panes, Place, RequestAct, RequestCard, RequestKey, RequestNotice,
+    RowId, Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TerminalSize,
+    TerminalStatus, Text, ThisComputer, Typed, Update, Updates, UpkeepAct, VersionCheck,
+    WhyNotChanged, WindowPlacement,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -99,6 +102,7 @@ pub enum Action {
     RemoveConnection(HostId, ConnectionId),
     ShowHostPage(HostId),
     LeaveHostPage,
+    OnHost(HostId, UpkeepAct),
     AddConnectionTo(HostId),
     EditConnection(HostId, ConnectionId),
     SaveConnection(ConnectionDraft),
@@ -179,6 +183,7 @@ pub struct State {
     pub settings_trouble: Option<SettingsTrouble>,
     pub hosts: Vec<Host>,
     pub host_page: Option<HostId>,
+    pub host_upkeep: Option<HostUpkeep>,
     pub connections_not_saved: Option<HostId>,
     pub editing_connection: Option<EditingConnection>,
     pub connection_test: Option<ConnectionTest>,
@@ -256,6 +261,25 @@ impl State {
 
     fn pins(&self) -> impl Iterator<Item = &Chat> {
         self.pinned.iter().filter_map(|key| self.chat(key))
+    }
+
+    pub fn chats_working_on(&self, host: &HostId) -> Vec<&Chat> {
+        let chats = self.chats.iter();
+        let is_working =
+            |chat: &&Chat| chat.key.host() == host && chat.status == ChatStatus::Working;
+        chats.filter(is_working).collect()
+    }
+
+    pub fn interrupted_by_updating(&self, host: &HostId) -> Interrupted<'_> {
+        let working = self.chats_working_on(host);
+        let upkeep = self.host_upkeep.as_ref();
+        let known = upkeep.and_then(|upkeep| upkeep.service.status.known.as_ref());
+        let are_working = known.and_then(|known| known.agents_working);
+        match are_working {
+            _ if !working.is_empty() => Interrupted::Chats(working),
+            Some(false) => Interrupted::NoOne,
+            _ => Interrupted::MaybeSomeone,
+        }
     }
 
     pub(crate) fn chats(&self) -> &[Chat] {
@@ -527,6 +551,7 @@ pub struct Desktop {
     editing: Editing,
     testing: Testing,
     new_chats: NewChats,
+    upkeep: Upkeep,
     reading: Option<ChatKey>,
     checking: Option<Hold>,
     until_next_check: Option<Hold>,
@@ -572,6 +597,7 @@ impl Desktop {
             settings_trouble: trouble,
             hosts: settings.hosts.into_iter().map(Host::from).collect(),
             host_page: None,
+            host_upkeep: None,
             connections_not_saved: None,
             editing_connection: None,
             connection_test: None,
@@ -645,6 +671,7 @@ impl Desktop {
             editing: Editing::default(),
             testing: Testing::default(),
             new_chats: NewChats::default(),
+            upkeep: Upkeep::default(),
             reading: settings.open_chat,
             checking: None,
             until_next_check: None,
@@ -832,6 +859,7 @@ impl Desktop {
                 }
             }
             Action::LeaveHostPage => self.show_host_page(None),
+            Action::OnHost(host, act) => self.tend(&host, act),
             Action::EditConnection(host, connection) => {
                 let connections = self.hosts.connections(&host);
                 if let Some(method) = connections.and_then(|known| known.get(&connection)) {
@@ -884,6 +912,7 @@ impl Desktop {
                 self.runner.start(work);
             }
             Action::ReloadHost(host) => {
+                self.upkeep.read_again(&host);
                 for work in self.hosts.reload(&host) {
                     self.runner.start(work);
                 }
@@ -1058,6 +1087,7 @@ impl Desktop {
         self.show_composer();
         self.keep_read();
         self.keep_notifications();
+        self.keep_upkeep();
     }
 
     fn take_in(&mut self, event: Event) {
@@ -1113,6 +1143,7 @@ impl Desktop {
                 self.hosts.reload_takes_long(&host, number);
             }
             Event::Removed(key, result) => self.removed(&key, result),
+            Event::UpkeepWaited(host, ticket) => self.upkeep.waited(&host, ticket),
         }
     }
 
@@ -1124,6 +1155,7 @@ impl Desktop {
             Done::ChatStarted(host, started) => self.new_chats.started(&host, *started),
             Done::NotDiscarded(host, tab) => self.new_chats.close_later(host, tab),
             Done::Discarded => {}
+            Done::Tended(host, tended) => self.tended(&host, tended),
             Done::TabChanged(changed) => {
                 if let Some(closed) = self.tab_changes.changed(changed) {
                     self.leave_closed(&closed);
@@ -1439,8 +1471,42 @@ impl Desktop {
     }
 
     fn show_host_page(&mut self, host: Option<HostId>) {
+        self.upkeep.show(host.as_ref());
         self.state.host_page = host;
         self.state.connections_not_saved = None;
+    }
+
+    fn tend(&mut self, host: &HostId, act: UpkeepAct) {
+        let Some(duty) = self.upkeep.act(host, act) else {
+            return;
+        };
+        match self.hosts.may_tend(host) {
+            Ok(connection) => {
+                let errand = Errand::Tend(host.clone(), duty);
+                self.runner.start(self.hosts.run(host, connection, errand));
+            }
+            Err(blocked) => self.upkeep.tended(host, duty.blocked(blocked.into())),
+        }
+    }
+
+    fn tended(&mut self, host: &HostId, tended: Tended) {
+        self.upkeep.tended(host, tended);
+        if self.upkeep.found_herdr(host) {
+            self.hosts.list_if_refused(host);
+        }
+    }
+
+    fn keep_upkeep(&mut self) {
+        for (host, duty) in self.upkeep.due(&self.hosts) {
+            if let Some(connection) = self.hosts.reached(&host) {
+                let errand = Errand::Tend(host.clone(), duty);
+                self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+        }
+        for to_wait in self.upkeep.take_waits() {
+            self.runner.start(Work::WaitForUpkeep(to_wait));
+        }
+        self.state.host_upkeep = self.upkeep.shown();
     }
 
     fn change_connections(

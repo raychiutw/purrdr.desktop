@@ -22,8 +22,10 @@ mod edit_connection;
 mod enter_address;
 mod fingerprint;
 mod folder_view;
+mod herdr_page;
 mod host_icon;
 mod host_page;
+mod host_service_page;
 mod host_status;
 mod hosts_page;
 mod keys;
@@ -58,6 +60,7 @@ mod theme;
 mod this_computer;
 mod tray;
 mod tray_note;
+mod upkeep_parts;
 
 pub use app::{
     Opening, composer_input, has_tray, listen_for_opening, reload_shown_host, reopen,

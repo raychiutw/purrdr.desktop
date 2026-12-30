@@ -591,6 +591,28 @@ impl Hosts {
         ready.upgrade().ok_or(Blocked::Offline)
     }
 
+    pub fn reached(&self, id: &HostId) -> Option<Arc<Connection>> {
+        let host = self.host(id).filter(|host| host.is_reached())?;
+        host.watching()?.link.connection()?.upgrade()
+    }
+
+    pub fn may_tend(&self, id: &HostId) -> Result<Arc<Connection>, Blocked> {
+        let connection = self.reached(id).ok_or(Blocked::Offline)?;
+        if self.is_read_only(id) {
+            return Err(Blocked::ReadOnly);
+        }
+        Ok(connection)
+    }
+
+    pub fn list_if_refused(&self, id: &HostId) {
+        if let Some(host) = self.host(id)
+            && let Some(watching) = host.watching()
+            && matches!(watching.link, Link::Refused(..))
+        {
+            host.ask(ToRead::ListAgain);
+        }
+    }
+
     pub fn status_of(&self, id: &HostId) -> Option<HostStatus> {
         self.host(id).map(Kept::status)
     }

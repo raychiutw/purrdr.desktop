@@ -9,6 +9,7 @@ mod requests;
 mod secrets;
 mod ssh;
 mod terminal;
+mod upkeep;
 mod workspaces;
 
 pub use agent::FakeAgent;
@@ -27,4 +28,5 @@ pub use requests::{
 pub use secrets::MemorySecrets;
 pub use ssh::{HostKey, HostsOverSsh};
 pub use terminal::FakeTerminal;
+pub use upkeep::FakeUpkeep;
 pub use workspaces::{claude_offers, herdr_error, may_have_reached_herdr};

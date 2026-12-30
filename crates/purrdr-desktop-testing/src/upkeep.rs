@@ -1,0 +1,290 @@
+use std::sync::{Mutex, MutexGuard};
+
+use serde_json::{Value, json};
+use tokio::sync::Notify;
+
+use crate::Herdr;
+
+const UPDATE_CHANNEL: &str = "update_channel";
+const HERDR_SETUP: &str = "herdr_setup";
+const HERDR_UPDATE: &str = "herdr_update";
+const ADE_STATUS: &str = "ade_status";
+const FEATURES: [&str; 4] = [UPDATE_CHANNEL, HERDR_SETUP, HERDR_UPDATE, ADE_STATUS];
+
+#[derive(Default)]
+pub struct FakeUpkeep {
+    records: Mutex<Records>,
+    released: Notify,
+}
+
+struct Records {
+    asked: Vec<String>,
+    lacks: Vec<&'static str>,
+    held_kinds: Vec<&'static str>,
+    held: Vec<Value>,
+    latest: Result<&'static str, &'static str>,
+    auto_update: bool,
+    channel: &'static str,
+    last_update: Option<(&'static str, &'static str)>,
+    rolled_back: Option<&'static str>,
+    agents_working: Option<bool>,
+    is_updating: Option<bool>,
+    setup: Value,
+    herdr_version: Option<&'static str>,
+    herdr_is_too_old: bool,
+    running_herdr: Option<&'static str>,
+    newest_herdr: Option<&'static str>,
+    herdr_way: Value,
+    herdr_update: Value,
+}
+
+impl Default for Records {
+    fn default() -> Self {
+        Self {
+            asked: Vec::new(),
+            lacks: Vec::new(),
+            held_kinds: Vec::new(),
+            held: Vec::new(),
+            latest: Ok("0.30.0"),
+            auto_update: true,
+            channel: "stable",
+            last_update: None,
+            rolled_back: None,
+            agents_working: Some(false),
+            is_updating: Some(false),
+            setup: json!({"phase": "idle"}),
+            herdr_version: Some("0.9.5"),
+            herdr_is_too_old: false,
+            running_herdr: None,
+            newest_herdr: Some("0.9.5"),
+            herdr_way: json!({"method": "by_purrdr"}),
+            herdr_update: json!({"phase": "idle"}),
+        }
+    }
+}
+
+impl FakeUpkeep {
+    pub fn latest_is(&self, version: &'static str) {
+        self.records().latest = Ok(version);
+    }
+
+    pub fn cannot_look_up_latest(&self, reason: &'static str) {
+        self.records().latest = Err(reason);
+    }
+
+    pub fn last_update_was(&self, at: &'static str, result: &'static str) {
+        self.records().last_update = Some((at, result));
+    }
+
+    pub fn rolled_back(&self, version: &'static str) {
+        self.records().rolled_back = Some(version);
+    }
+
+    pub fn agents_are_working(&self, are_working: Option<bool>) {
+        self.records().agents_working = are_working;
+    }
+
+    pub fn is_updating(&self, is_updating: Option<bool>) {
+        self.records().is_updating = is_updating;
+    }
+
+    pub fn updates_itself(&self) -> bool {
+        self.records().auto_update
+    }
+
+    pub fn channel(&self) -> &'static str {
+        self.records().channel
+    }
+
+    pub fn setup_is(&self, setup: Value) {
+        self.records().setup = setup;
+    }
+
+    pub fn herdr_is_too_old(&self, version: &'static str) {
+        let mut records = self.records();
+        records.herdr_version = Some(version);
+        records.herdr_is_too_old = true;
+    }
+
+    pub fn newest_herdr_is(&self, version: Option<&'static str>) {
+        self.records().newest_herdr = version;
+    }
+
+    pub fn updates_herdr_by(&self, way: Value) {
+        self.records().herdr_way = way;
+    }
+
+    pub fn herdr_update_is(&self, update: Value) {
+        self.records().herdr_update = update;
+    }
+
+    pub fn herdr_was_updated(&self, version: &'static str) {
+        let mut records = self.records();
+        records.running_herdr = records.herdr_version;
+        records.herdr_version = Some(version);
+        records.herdr_update = json!({"phase": "done", "to_version": version});
+    }
+
+    pub fn herdr_restarts(&self) {
+        self.records().running_herdr = None;
+    }
+
+    pub fn lacks(&self, features: impl IntoIterator<Item = &'static str>) {
+        self.records().lacks.extend(features);
+    }
+
+    pub fn holds(&self, kind: &'static str) {
+        self.records().held_kinds.push(kind);
+    }
+
+    pub fn answers(&self) {
+        self.records().held_kinds.clear();
+        self.released.notify_one();
+    }
+
+    pub fn times_asked(&self, kind: &str) -> usize {
+        let records = self.records();
+        records.asked.iter().filter(|asked| *asked == kind).count()
+    }
+
+    pub(crate) fn is_asked(&self, asked: &Value) {
+        let kind = asked["type"].as_str().unwrap_or_default();
+        self.records().asked.push(kind.into());
+    }
+
+    pub(crate) fn features(&self) -> Vec<&'static str> {
+        let records = self.records();
+        let features = FEATURES.into_iter();
+        features
+            .filter(|feature| !records.lacks.contains(feature))
+            .collect()
+    }
+
+    pub(crate) fn is_cut_off(&self) {
+        self.records().held.clear();
+    }
+
+    pub(crate) async fn released(&self) -> Vec<Value> {
+        self.released.notified().await;
+        std::mem::take(&mut self.records().held)
+    }
+
+    pub(crate) fn answer(&self, asked: &Value, version: &str, herdr: Herdr) -> Option<Vec<Value>> {
+        let mut records = self.records();
+        let kind = asked["type"].as_str()?;
+        let mut answer = match kind {
+            "host_service.status" => records.status(version),
+            "host_service.update" => records.update(version),
+            "host_service.set_auto_update" => {
+                records.auto_update = asked["enabled"].as_bool()?;
+                json!({"auto_update": records.auto_update})
+            }
+            "host_service.set_channel" => {
+                records.channel = match asked["channel"].as_str()? {
+                    "beta" => "beta",
+                    _ => "stable",
+                };
+                json!({"channel": records.channel})
+            }
+            "herdr.setup" => {
+                records.setup = match herdr {
+                    Herdr::NotInstalled => json!({"phase": "installing"}),
+                    Herdr::NotRunning => json!({"phase": "starting"}),
+                    Herdr::Running => json!({"phase": "done"}),
+                };
+                records.setup_status(herdr)
+            }
+            "herdr.setup.status" => records.setup_status(herdr),
+            "herdr.update.check" => records.herdr_versions(herdr),
+            "herdr.update.status" => records.herdr_update.clone(),
+            "herdr.update" => {
+                records.herdr_update = json!({"phase": "updating"});
+                records.herdr_update.clone()
+            }
+            "ade.status" => records.ades(herdr),
+            _ => return None,
+        };
+        if answer["type"].is_null() {
+            answer["type"] = format!("{kind}.result").into();
+        }
+        answer["request_id"] = asked["request_id"].clone();
+        if records.held_kinds.contains(&kind) {
+            records.held.push(answer);
+            return Some(Vec::new());
+        }
+        Some(vec![answer])
+    }
+
+    fn records(&self) -> MutexGuard<'_, Records> {
+        self.records.lock().expect("主機管理紀錄")
+    }
+}
+
+impl Records {
+    fn status(&self, version: &str) -> Value {
+        let last = self
+            .last_update
+            .map(|(at, result)| json!({"checked_at": at, "result": result}));
+        json!({
+            "installed_version": version,
+            "latest_version": self.latest.ok(),
+            "latest_error": self.latest.err(),
+            "update_available": self.latest.is_ok_and(|latest| latest != version),
+            "auto_update": self.auto_update,
+            "channel": self.channel,
+            "last_update": last,
+            "rolled_back": self.rolled_back,
+            "agents_working": self.agents_working,
+            "updating": self.is_updating,
+        })
+    }
+
+    fn update(&mut self, version: &str) -> Value {
+        let latest = self.latest.unwrap_or(crate::host::VERSION);
+        let is_new = latest != version;
+        if is_new {
+            self.is_updating = self.is_updating.map(|_| true);
+        }
+        json!({
+            "outcome": if is_new { "started" } else { "up_to_date" },
+            "from_version": version,
+            "to_version": latest,
+            "agents_working": self.agents_working,
+        })
+    }
+
+    fn setup_status(&self, herdr: Herdr) -> Value {
+        let mut setup = self.setup.clone();
+        setup["herdr_state"] = match herdr {
+            Herdr::Running => "ready",
+            Herdr::NotInstalled => "not_installed",
+            Herdr::NotRunning => "not_running",
+        }
+        .into();
+        setup
+    }
+
+    fn herdr_versions(&self, herdr: Herdr) -> Value {
+        let mut answer = self.herdr_way.clone();
+        let installed = self.herdr_version.filter(|_| herdr != Herdr::NotInstalled);
+        let running = self.running_herdr.or(installed);
+        answer["installed_version"] = installed.into();
+        answer["running_version"] = running.filter(|_| herdr == Herdr::Running).into();
+        if let Some(newest) = self.newest_herdr {
+            answer["latest_version"] = newest.into();
+            answer["update_available"] = (installed != Some(newest)).into();
+        }
+        answer
+    }
+
+    fn ades(&self, herdr: Herdr) -> Value {
+        let state = match herdr {
+            Herdr::Running if self.herdr_is_too_old => "unsupported_version",
+            Herdr::Running => "available",
+            Herdr::NotInstalled => "not_installed",
+            Herdr::NotRunning => "not_running",
+        };
+        let version = self.herdr_version.filter(|_| herdr != Herdr::NotInstalled);
+        json!({"ades": [{"id": "herdr", "name": "herdr", "state": state, "version": version}]})
+    }
+}

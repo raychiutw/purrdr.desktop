@@ -19,6 +19,7 @@ use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Clock, Event, Reporter};
 use crate::tab_changes::{TabChanged, ToChangeTab};
 use crate::terminal_session::Attachment;
+use crate::upkeep::{Duty, Tended, ToWait};
 use crate::watch::{Finishing, ToWatch};
 use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services};
 
@@ -46,6 +47,7 @@ pub(crate) enum Work {
     WaitForNewChat(u64, Duration),
     LookAgain(Duration),
     ReloadTakesLong(HostId, u64),
+    WaitForUpkeep(ToWait),
 }
 
 pub(crate) struct HostErrand {
@@ -65,6 +67,7 @@ pub(crate) enum Errand {
     StartChat(HostId, Box<ToStart>),
     Discard(HostId, NewTab),
     ChangeTab(ToChangeTab),
+    Tend(HostId, Duty),
 }
 
 pub(crate) enum Done {
@@ -77,6 +80,7 @@ pub(crate) enum Done {
     ChatStarted(HostId, Box<Started>),
     NotDiscarded(HostId, NewTab),
     TabChanged(TabChanged),
+    Tended(HostId, Tended),
     Discarded,
 }
 
@@ -188,6 +192,10 @@ impl Runner {
                 sleep(UNNOTICED).await;
                 reporter.report(Event::ReloadTakesLong(host, number));
             }),
+            Work::WaitForUpkeep(to_wait) => self.spawn(async move {
+                sleep(to_wait.time).await;
+                reporter.report(Event::UpkeepWaited(to_wait.host, to_wait.ticket));
+            }),
             Work::CountAbsence(to_count, held) => {
                 let clock = self.services.clock.clone();
                 self.spawn(held.run(to_count.run(clock, reporter)));
@@ -222,6 +230,7 @@ impl Errand {
         match self {
             Self::StartChat(..) | Self::Discard(..) => true,
             Self::ChangeTab(change) => change.leaves_something(),
+            Self::Tend(_, duty) => duty.leaves_something(),
             _ => false,
         }
     }
@@ -239,6 +248,7 @@ impl Errand {
             Self::Answer(answer) => Done::Answered(answer.send(&connection).await),
             Self::LookForNewChat(look) => Done::LookedForNewChat(look.run(&connection).await),
             Self::ChangeTab(change) => Done::TabChanged(change.run(&connection).await),
+            Self::Tend(host, duty) => Done::Tended(host, duty.run(&connection).await),
             Self::ListFolders(list) => Done::FoldersListed(list.run(&connection).await),
             Self::ReadChoices(read) => Done::ChoicesRead(read.run(&connection).await),
             Self::StartChat(host, start) => {

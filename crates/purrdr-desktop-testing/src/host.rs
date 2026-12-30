@@ -27,12 +27,13 @@ use crate::direct::{DirectLine, HostHere};
 use crate::https::Doors;
 use crate::ssh::HostsOverSsh;
 use crate::workspaces::{Built, HOME, agents};
-use crate::{FakeAgent, FakeRequests, FakeTerminal};
+use crate::{FakeAgent, FakeRequests, FakeTerminal, FakeUpkeep};
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const APP_KEY: &str = "b0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
 pub const TOKEN: &str = "made-up-device-token";
 pub(crate) const CODE: &str = "K7QM-2XPA";
+pub(crate) const VERSION: &str = "0.30.0";
 const FIRST_ROOM: &str = "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd";
 const QUEUE: usize = 64;
 
@@ -175,6 +176,7 @@ struct Shared {
     terminal: FakeTerminal,
     requests: FakeRequests,
     agent: FakeAgent,
+    upkeep: FakeUpkeep,
 }
 
 #[derive(Clone, Default)]
@@ -231,7 +233,7 @@ impl FakeHost {
                 tokens: Vec::new(),
                 approved: 0,
                 herdr: Herdr::Running,
-                version: "0.30.0",
+                version: VERSION,
                 chats: Vec::new(),
                 built: Built::default(),
                 conversations: Conversations::default(),
@@ -254,6 +256,7 @@ impl FakeHost {
             terminal: FakeTerminal::default(),
             requests: FakeRequests::default(),
             agent: FakeAgent::default(),
+            upkeep: FakeUpkeep::default(),
         }))
     }
 
@@ -267,6 +270,10 @@ impl FakeHost {
 
     pub fn agent(&self) -> &FakeAgent {
         &self.0.agent
+    }
+
+    pub fn upkeep(&self) -> &FakeUpkeep {
+        &self.0.upkeep
     }
 
     pub fn link(&self) -> String {
@@ -376,6 +383,10 @@ impl FakeHost {
 
     pub fn refuses(&self, asked: &'static str, code: &'static str) {
         self.records().refusals.push((asked, code));
+    }
+
+    pub fn accepts(&self, asked: &'static str) {
+        self.records().refusals.retain(|(kind, _)| *kind != asked);
     }
 
     pub fn is_version(&self, version: &'static str) {
@@ -577,6 +588,7 @@ impl FakeHost {
         self.terminal().is_cut_off();
         self.agent_requests().is_cut_off();
         self.agent().is_cut_off();
+        self.upkeep().is_cut_off();
         ended
     }
 
@@ -610,10 +622,12 @@ impl FakeHost {
                             held.push(asked);
                             continue;
                         }
+                        self.upkeep().is_asked(&asked);
                         let answers = self.refusal(&asked);
                         let answers = answers.or_else(|| self.terminal().answer(&asked));
                         let answers = answers.or_else(|| self.agent_requests().answer(&asked));
                         let answers = answers.or_else(|| self.agent().answer(&asked));
+                        let answers = answers.or_else(|| self.keeps_up(&asked));
                         let answers = answers.or_else(|| self.builds(&asked));
                         if self.is_cut_off_after(&asked) {
                             return None;
@@ -626,6 +640,7 @@ impl FakeHost {
                 pushes = self.terminal().pushes() => pushes,
                 pushes = self.agent_requests().pushes() => pushes,
                 answers = self.agent().released() => answers,
+                answers = self.upkeep().released() => answers,
                 _ = changed.changed() => {
                     if matches!(self.records().reply, Reply::Offline | Reply::Silent) {
                         return None;
@@ -659,6 +674,14 @@ impl FakeHost {
         self.records().tokens.iter().any(|known| known == token)
     }
 
+    fn keeps_up(&self, asked: &Value) -> Option<Vec<Value>> {
+        let (version, herdr) = {
+            let records = self.records();
+            (records.version, records.herdr)
+        };
+        self.upkeep().answer(asked, version, herdr)
+    }
+
     fn refusal(&self, asked: &Value) -> Option<Vec<Value>> {
         let records = self.records();
         let mut refusals = records.refusals.iter().rev();
@@ -673,6 +696,7 @@ impl FakeHost {
         let mut features = self.agent_requests().features();
         features.push("terminal_replay");
         features.extend(records.built.features());
+        features.extend(self.upkeep().features());
         if records.reads_conversations {
             features.push("conversation_channel");
         }

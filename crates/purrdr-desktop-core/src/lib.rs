@@ -14,6 +14,8 @@ mod desktop;
 mod editing;
 mod folder_picker;
 mod github;
+mod herdr_update;
+mod herdr_upkeep;
 mod highlight;
 mod host_book;
 mod host_icon;
@@ -35,6 +37,7 @@ mod request_card;
 mod requests;
 mod runner;
 mod secrets;
+mod service_upkeep;
 mod services;
 mod settings;
 mod settings_file;
@@ -51,11 +54,16 @@ mod text;
 mod this_computer;
 mod typed;
 mod unread;
+mod upkeep;
 mod watch;
 mod window;
 
 pub use purrdr_relay_client::{
-    AgentKind, LaunchEffort, LaunchModel, PermissionMode, TerminalSize, WorkspaceId,
+    ActivationItem, ActivationItemKind, ActivationItemState, ActivationProblem, AgentKind,
+    DeviceTransport, HerdrByCommand, HerdrSetupFailure, HerdrSetupPhase, HerdrUpdateFailure,
+    HerdrUpdateProgress, HerdrVersions, HostChange, HostServiceStatus, LastConnected, LastUpdate,
+    LaunchEffort, LaunchModel, NewestHerdr, PairedDevice, PermissionMode, TerminalSize,
+    UpdateChannel, WorkspaceId,
 };
 
 pub use away::Away;
@@ -71,6 +79,8 @@ pub use editing::{
 };
 pub use folder_picker::{FolderChoice, FolderName, FolderPicker, FolderTrouble};
 pub use github::{GitHub, GitHubAnswer, GitHubUnreachable};
+pub use herdr_update::{HerdrUpdate, HerdrUpdateNews};
+pub use herdr_upkeep::{HerdrNeed, HerdrOnHost, HerdrStanding, HerdrUpkeep};
 pub use host_icon::HostIcon;
 pub use hosts::{
     AddingHost, AddingWay, Host, HostId, HostServiceId, HostStatus, HostTrouble, LeftOnHost,
@@ -102,6 +112,7 @@ pub use request_card::{
     RequestKey, RequestNotice, Verdict, Withheld, is_too_long,
 };
 pub use secrets::{SecretStore, SecretStoreFailed};
+pub use service_upkeep::{Interrupted, ServiceUpdate, ServiceUpkeep, UpdateStep};
 pub use services::{Services, Update, Updates};
 pub use settings::{AppearanceChoice, SettingsPage, SettingsTrouble};
 pub use ssh::{PresentedHostKey, SshTrouble};
@@ -117,4 +128,5 @@ pub use terminal_screen::{
 pub use text::{Text, what_works_without_the_host};
 pub use this_computer::ThisComputer;
 pub use typed::Typed;
+pub use upkeep::{HostPart, HostUpkeep, Reading, SettingChange, UpkeepAct, UpkeepTrouble};
 pub use window::{Area, Columns, Display, Panes, WindowPlacement};
