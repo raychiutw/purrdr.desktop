@@ -204,6 +204,7 @@ impl ChatList {
             workspace_blocked.map(|blocked| words.get(why_workspaces_stay(blocked)));
         let rename_workspace = words.asking(Text::RenameWorkspaceEllipsis, cx);
         let close_workspace = words.asking(Text::CloseWorkspaceEllipsis, cx);
+        let has_tab = chat.abilities.has_tab;
         let hover = theme::color(Token::PressedWash, cx);
         let shown = shown
             .id(ElementId::Name(chat.key.to_string().into()))
@@ -246,8 +247,11 @@ impl ChatList {
                         .on_choose(move |_, cx| {
                             app::apply_later(Action::MarkUnread(unread.clone()), cx);
                         }),
-                )
-                .separator();
+                );
+            if !has_tab {
+                return menu;
+            }
+            let menu = menu.separator();
             let menu = match why {
                 Some(why) => menu.heading(why),
                 None => menu,
@@ -370,6 +374,7 @@ impl ChatList {
                 .collect::<Vec<_>>(),
         );
         let is_muted = state.is_muted(&chat.key);
+        let names_sources = state.names_sources();
         let mut hosts = state.hosts.iter();
         let host = hosts.find(|host| host.id == *chat.key.host());
         let host_icon = host.map(|host| host.icon);
@@ -434,7 +439,8 @@ impl ChatList {
                             .w_full()
                             .children(is_muted.then(|| format!("{} ·", words.get(Text::Muted))))
                             .children(host_icon.map(host_mark))
-                            .child(quiet_line(chat.host.clone(), colors).flex_1().min_w_0()),
+                            .child(quiet_line(chat.host.clone(), colors).w_auto().min_w_0())
+                            .children(names_sources.then(|| source_tag(chat, colors, cx))),
                     ),
             );
         self.chat(chat, state, shown, colors, cx)
@@ -578,8 +584,12 @@ fn not_reloaded(state: &State, words: &Words, cx: &App) -> Option<AnyElement> {
 
 fn hint(index: usize, host: &Host, words: &Words, cx: &App) -> Option<AnyElement> {
     let told = told(host);
-    let line = words.about(told.hint?, &host.name);
-    let help = words.get(told.help);
+    let (line, help) = match host.no_tool_works() {
+        true => (Text::NameHasNoWorkingTool, Text::NoWorkingToolHelp),
+        false => (told.hint?, told.help),
+    };
+    let line = words.about(line, &host.name);
+    let help = words.get(help);
     let label = if told.troubled {
         format!("{line}. {help}")
     } else {
@@ -634,7 +644,12 @@ fn empty(state: &State) -> Option<Text> {
         .iter()
         .any(|host| host.status == HostStatus::Connected)
     {
-        Text::NoChatsYet
+        match hosts.iter().any(|host| host.has_other_sources()) {
+            true => Text::NoChatsAnywhereYet,
+            false => Text::NoChatsYet,
+        }
+    } else if hosts[0].no_tool_works() {
+        Text::NoWorkingToolHelp
     } else {
         told(hosts[0]).help
     })
@@ -671,6 +686,7 @@ fn described(chat: &Chat, state: &State, words: &Words) -> SharedString {
         state.is_muted(&chat.key).then(|| words.get(Text::Muted)),
         chat.last_message(),
         Some(&chat.host),
+        state.names_sources().then(|| chat.source_name()),
     ];
     let parts: Vec<_> = parts.into_iter().flatten().collect();
     parts.join(", ").into()
@@ -709,6 +725,26 @@ fn away_tag(text: &'static str, colors: Colors, cx: &App) -> Div {
         .text_color(colors.text)
         .font_weight(FontWeight::SEMIBOLD)
         .child(text)
+}
+
+fn source_tag(chat: &Chat, colors: Colors, cx: &App) -> impl IntoElement + use<> {
+    let name = SharedString::from(chat.source_name().to_owned());
+    let border = if colors.on_fill {
+        colors.text
+    } else {
+        cx.theme().border
+    };
+    div()
+        .id("chat-source")
+        .test_support()
+        .flex_none()
+        .ml(layout::TAG_GAP - layout::TIGHT_GAP)
+        .px(layout::TAG_INSET)
+        .rounded(layout::TAG_RADIUS)
+        .border_1()
+        .border_color(border)
+        .text_size(layout::BADGE_TEXT)
+        .child(name)
 }
 
 fn quiet_line(text: String, colors: Colors) -> Div {

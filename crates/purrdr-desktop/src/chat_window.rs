@@ -219,7 +219,11 @@ impl ChatWindowView {
         let chat = state.chat_in(&self.viewer)?;
         let view = state.view(&self.viewer)?;
         let page = view.page().filter(|_| self.is_on_page);
-        let place = [Some(chat.workspace.as_str()), chat.agent.as_deref()];
+        let agent = match chat.has_ended {
+            true => Some(words.get(Text::Ended)),
+            false => chat.agent.as_deref(),
+        };
+        let place = [chat.place(), agent];
         let place = place.into_iter().flatten().filter(|part| !part.is_empty());
         let place = place.collect::<Vec<_>>().join(" · ");
         let (name, place) = match page {
@@ -254,11 +258,10 @@ impl ChatWindowView {
             )
             .children(match page {
                 Some(page) => page_view::action(view, page, chat, words, cx),
-                None => {
+                None => (self.in_terminal || chat.abilities.opens_terminal).then(|| {
                     let viewer = self.viewer.clone();
-                    let switch = switch(viewer, self.in_terminal, needs_you, words, cx);
-                    Some(switch.into_any_element())
-                }
+                    switch(viewer, self.in_terminal, needs_you, words, cx).into_any_element()
+                }),
             });
         Some(title)
     }

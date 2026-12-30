@@ -32,7 +32,7 @@ pub fn entrance(state: &State, host: &Host, words: &Words, cx: &App) -> Option<B
     let waits = state.new_devices_for(&host.id).next().is_some();
     let told = told.or_else(|| waits.then_some(Text::SomeDeviceWaits));
     let shown = Door {
-        id: "open-devices",
+        id: "open-devices".into(),
         part: HostPart::Devices,
         name: words.get(Text::PairedDevices).to_owned(),
         value,

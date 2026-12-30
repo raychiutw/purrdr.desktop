@@ -100,6 +100,7 @@ mod terminal_paint;
 mod terminal_view;
 mod theme;
 mod this_computer;
+mod tools_page;
 mod traffic_view;
 mod tray;
 mod tray_note;

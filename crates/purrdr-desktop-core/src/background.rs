@@ -563,7 +563,9 @@ impl Background {
                 Blocked::ReadOnly => AgentStopTold::ReadOnly,
                 Blocked::HostTooOld => AgentStopTold::HostTooOld,
                 Blocked::ChatClosed => AgentStopTold::ChatChanged,
-                Blocked::Herdr | Blocked::Offline => AgentStopTold::NotSent,
+                Blocked::Herdr | Blocked::Offline | Blocked::NotOffered | Blocked::Source(_) => {
+                    AgentStopTold::NotSent
+                }
             };
             seen.stop = Some(Target {
                 task: None,

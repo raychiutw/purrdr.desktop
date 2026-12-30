@@ -12,7 +12,7 @@ use crate::file_kind::{FileKind, is_shown_as_a_card};
 use crate::highlight::colors as colors_of;
 use crate::markdown::pieces;
 use crate::path_mentions::is_on_a_drive;
-use crate::{Away, Language, Text, Token};
+use crate::{AgentLetter, AgentLetters, Away, Language, Text, Token};
 
 const TAB: &str = "    ";
 
@@ -72,6 +72,8 @@ pub enum RowContent {
 
     #[serde(skip)]
     Steps(Steps),
+    AgentLetters(AgentLetters),
+    Quiet,
     Notice(Notice),
     HostCommand(HostCommand),
 }
@@ -365,11 +367,30 @@ impl StepResult {
 pub(crate) enum Item {
     Row(Arc<Row>),
     Step(ToolStep),
+    Letter(Arc<AgentLetter>),
+    Quiet(RowId),
     Result(String, Arc<StepResult>),
     CommandOutput(Arc<StepResult>),
 }
 
 impl Item {
+    pub fn starts_turn(&self) -> bool {
+        match self {
+            Self::Row(row) => matches!(row.content, RowContent::User(_)),
+            Self::Letter(letter) => !letter.is_sent,
+            _ => false,
+        }
+    }
+
+    pub fn is_work(&self) -> bool {
+        match self {
+            Self::Row(_) => self.is_said(),
+            Self::Step(step) => step.asked.doing != Doing::Thinking,
+            Self::Letter(letter) => letter.is_sent,
+            Self::Quiet(_) | Self::Result(..) | Self::CommandOutput(_) => false,
+        }
+    }
+
     pub fn is_said(&self) -> bool {
         use RowContent::{Code, OutsidePicture, Prose, Table};
         let is_said = |row: &Row| {
@@ -410,15 +431,18 @@ impl Prepared {
             Item::Row(row) => !matches!(row.content, RowContent::Notice(_)),
             Item::Step(step) => matches!(step.asked.doing, Doing::Delegated(_) | Doing::File(_)),
             Item::Result(_, result) => !result.files.is_empty(),
-            Item::CommandOutput(_) => false,
+            Item::Letter(_) => true,
+            Item::CommandOutput(_) | Item::Quiet(_) => false,
         };
         self.at.filter(|_| self.items.iter().any(counts))
     }
 
     pub fn new(message: Message) -> Self {
+        let at = message.sent_at.and_then(|at| at.parse().ok());
         let delegation = about_delegation(&message);
         let mut items = Items {
             message: message.id,
+            at,
             count: 0,
             items: Vec::new(),
         };
@@ -469,7 +493,7 @@ impl Prepared {
         }
         Self {
             id: items.message,
-            at: message.sent_at.and_then(|at| at.parse().ok()),
+            at,
             said: said.join("\n\n"),
             is_from_user,
             items: items.items,
@@ -488,6 +512,7 @@ fn is_picture_on_host(path: &str) -> bool {
 
 struct Items {
     message: String,
+    at: Option<Timestamp>,
     count: usize,
     items: Vec<Item>,
 }
@@ -646,6 +671,19 @@ impl Items {
                 if let Some(file) = card {
                     self.row(RowContent::Files(vec![file]));
                 }
+            }
+            Part::AgentMessages {
+                direction,
+                messages,
+            } if !messages.is_empty() => {
+                for letter in messages {
+                    let letter = AgentLetter::new(self.id(), letter, direction, self.at);
+                    self.items.push(Item::Letter(Arc::new(letter)));
+                }
+            }
+            Part::Quiet => {
+                let id = self.id();
+                self.items.push(Item::Quiet(id));
             }
             Part::Text(_) | Part::Files(_) => {}
             _ => self.row(RowContent::Notice(Notice::NotUnderstood)),

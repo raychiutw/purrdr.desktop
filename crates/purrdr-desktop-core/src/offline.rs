@@ -6,6 +6,7 @@ use std::time::SystemTime;
 use purrdr_relay_client as relay;
 use tokio::runtime::Handle;
 
+use crate::host_book::Hosts;
 use crate::message::Prepared;
 use crate::offline_files::{self, About, Copy, Kept, OfflineFiles, Session};
 use crate::services::{Event, Reporter};
@@ -42,6 +43,7 @@ enum Job {
     Write(Box<ToWrite>),
     Forget(HostId),
     KeepOnly(HostId, Vec<relay::TabId>),
+    ForgetChats(Vec<ChatKey>),
     KeepHosts(Vec<HostId>),
     Clear,
 }
@@ -91,8 +93,14 @@ impl Job {
             Self::KeepOnly(host, tabs) => {
                 files.remove(|kept| {
                     let chat = &kept.about.chat;
-                    *chat.host() == host && !tabs.iter().any(|tab| chat.is_tab(tab))
+                    *chat.host() == host
+                        && chat.source().is_none()
+                        && !tabs.iter().any(|tab| chat.is_tab(tab))
                 });
+                JobDone::Other
+            }
+            Self::ForgetChats(chats) => {
+                files.remove(|kept| chats.contains(&kept.about.chat));
                 JobDone::Other
             }
             Self::KeepHosts(hosts) => {
@@ -274,6 +282,18 @@ impl Offline {
         if !chats.is_empty() && self.has_any_of(host) {
             let tabs = chats.iter().map(|chat| chat.tab.clone()).collect();
             self.start(Job::KeepOnly(host.clone(), tabs));
+        }
+    }
+
+    pub fn listed_elsewhere(&self, host: &HostId, hosts: &Hosts) {
+        let chats = self.kept.iter().map(|kept| &kept.about.chat);
+        let chats = chats.filter(|chat| chat.host() == host && chat.source().is_some());
+        let closed: Vec<_> = chats
+            .filter(|chat| hosts.is_closed(chat))
+            .cloned()
+            .collect();
+        if !closed.is_empty() {
+            self.start(Job::ForgetChats(closed));
         }
     }
 

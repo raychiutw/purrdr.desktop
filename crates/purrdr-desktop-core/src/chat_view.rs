@@ -2,7 +2,8 @@ use crate::pages::{PageRead, Pages};
 use crate::{
     AgentPage, AgentSettings, BackgroundWork, Chat, ChatKey, ChatNote, ChatTerminal, Composer,
     Conversation, HostId, LookElsewhere, Page, PageAct, Place, QuotaToUse, RequestCard,
-    RequestNotice, RowId, SecretFinding, TerminalSize, TerminalStatus, Typed, WindowPlacement,
+    RequestNotice, RowId, SecretFinding, TerminalFit, TerminalSize, TerminalStatus, Typed,
+    WindowPlacement,
 };
 use jiff::Timestamp;
 use purrdr_relay_client::ConversationId;
@@ -35,6 +36,7 @@ pub enum ViewAct {
     FitTerminal(TerminalSize),
     OpenTerminalAgain,
     TakeOverTerminal,
+    FitTerminalHere,
     DismissRequestNotices,
     Find,
     FindText(Typed),
@@ -54,6 +56,7 @@ pub struct ChatView {
     pub composer: Composer,
     pub terminal: Option<TerminalStatus>,
     pub terminal_is_read_only: bool,
+    pub terminal_fit: Option<TerminalFit>,
     pub request: Option<RequestCard>,
     pub request_notices: Vec<RequestNotice>,
     pub look_elsewhere: Option<LookElsewhere>,

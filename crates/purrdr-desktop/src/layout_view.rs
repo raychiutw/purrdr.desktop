@@ -14,7 +14,7 @@ use purrdr_desktop_core::{
 
 use crate::chat_list::{badge, status_name};
 use crate::controls::ButtonLook as _;
-use crate::host_status::told;
+use crate::host_status::about_herdr;
 use crate::keys::{LeaveLayout, OpenPane, PaneAbove, PaneBelow, PaneToLeft, PaneToRight};
 use crate::parts::{Command, UPDATE, Words, heading, note};
 use crate::system::habits;
@@ -319,8 +319,8 @@ fn position_name(position: PanePosition) -> Text {
 
 fn unreadable(state: &State, shown: &TabLayout, words: &Words, cx: &App) -> Div {
     let host = state.hosts.iter().find(|host| host.id == shown.host);
-    let away = host.filter(|host| host.status != HostStatus::Connected);
-    let help = away.map_or(Text::LayoutUnreadableTold, |host| told(host).help);
+    let away = host.filter(|host| host.herdr_status() != HostStatus::Connected);
+    let help = away.map_or(Text::LayoutUnreadableTold, |host| about_herdr(host).help);
     let icon = Icon::new(IconName::TriangleAlert)
         .size(layout::STEP_SIZE)
         .text_color(cx.theme().danger);

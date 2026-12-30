@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 use jiff::Timestamp;
 use purrdr_relay_client::{
     self as relay, Chat, Connection, Delivery, Error, ForceStopOutcome, HostRelay, NewTab,
-    OutgoingMessage, PlanUsage, StopReport,
+    OtherChat, OtherStopOutcome, OutgoingMessage, PlanUsage, StopReport,
 };
 use tokio::sync::{mpsc, watch};
 use tokio::task::spawn_blocking;
@@ -122,6 +122,7 @@ pub(crate) enum Errand {
     Send(ChatKey, OutgoingId, OutgoingMessage),
     Upload(ChatKey, ToUpload),
     Stop(ChatKey, Chat),
+    StopElsewhere(ChatKey, Box<OtherChat>),
     ForceQuit(ChatKey, Chat),
     ReadNote(ToReadNote),
     ReadChanges(ToReadChanges),
@@ -157,6 +158,7 @@ pub(crate) enum Done {
     Sent(ChatKey, OutgoingId, Result<Delivery, Cause>),
     Uploaded(ChatKey, u64, Result<relay::Attachment, UploadTrouble>),
     Stopped(ChatKey, Result<StopReport, Cause>),
+    StoppedElsewhere(ChatKey, Result<OtherStopOutcome, Cause>),
     Forced(ChatKey, Result<ForceStopOutcome, Cause>),
     NoteRead(NoteRead),
     ChangesRead(ChangesRead),
@@ -503,6 +505,10 @@ impl Errand {
             Self::Stop(chat, known) => {
                 let result = connection.stop(&known).await.map_err(Cause::from);
                 Done::Stopped(chat, result)
+            }
+            Self::StopElsewhere(chat, known) => {
+                let result = connection.stop_other(&known).await.map_err(Cause::from);
+                Done::StoppedElsewhere(chat, result)
             }
             Self::ForceQuit(chat, known) => {
                 let result = connection.force_stop(&known).await.map_err(Cause::from);
