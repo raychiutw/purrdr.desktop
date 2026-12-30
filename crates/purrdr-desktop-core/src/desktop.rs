@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use crate::adding::{Adding, Attempt, Keeping, KnownMethod, Outcome, Paired, Reached, ToAdd, Way};
 use crate::agent_settings::SettingsBook;
-use crate::attachments::{self, UploadTrouble};
+use crate::attachments::UploadTrouble;
 use crate::away::AWAY;
 use crate::background::{self, Background, Reach, WorkClock, handed_off};
 use crate::cause::{Cause, Refusal};
@@ -1208,8 +1208,10 @@ impl Desktop {
             may_write,
         } = opened.unwrap_or_default();
         let version = services.build.version.to_string();
-        let log = settings_file.as_deref().and_then(Path::parent);
-        let log = log.map(|folder| folder.join(DIAGNOSTICS_FOLDER));
+        let local = services.local.take();
+        let log = local
+            .as_deref()
+            .map(|folder| folder.join(DIAGNOSTICS_FOLDER));
         let (log, diagnostics) = DiagnosticLog::open(log, services.clock.clone(), &version);
         let mut state = State {
             language_choice: settings.language,
@@ -1336,8 +1338,7 @@ impl Desktop {
         let watching = state.hosts.iter();
         let watching: Vec<_> = watching.map(|host| hosts.add(host.clone())).collect();
         state.shown_host = state.shown_host.take().filter(|host| hosts.has(host));
-        let folder = settings_file.as_deref().filter(|_| may_write);
-        let folder = folder.and_then(Path::parent);
+        let folder = local.as_deref().filter(|_| may_write);
         let offline = Offline::new(
             folder.map(|folder| folder.join(OFFLINE_FOLDER)),
             state.offline_content.is_on,
@@ -2082,6 +2083,7 @@ impl Desktop {
             Action::RemoveAttachment(chat, id) => {
                 if let Some(outbox) = self.outbox(&chat) {
                     outbox.remove_attachment(id);
+                    self.read_attached(&chat);
                     self.go_on(&chat);
                 }
             }
@@ -2536,9 +2538,10 @@ impl Desktop {
             Event::FileWentOn(file, number, progress) => {
                 self.files.went_on(&file, number, &progress);
             }
-            Event::FilesRead(chat, read) => {
+            Event::FileWasRead(chat, id, read) => {
                 if let Some(outbox) = self.outbox(&chat) {
-                    outbox.tray_mut().finish_reading(read);
+                    outbox.tray_mut().was_read(id, read);
+                    self.read_attached(&chat);
                 }
             }
             Event::UploadWentOn(chat, ticket, sent) => {
@@ -5024,13 +5027,21 @@ impl Desktop {
         }
         match what {
             ToAttach::Files(paths) => {
-                tray.begin_reading();
-                let work = Work::ReadFiles(chat.clone(), paths, tray.room());
-                self.runner.start(work);
+                tray.read(paths);
+                self.read_attached(chat);
             }
             ToAttach::Pasted { name, content } => {
-                tray.add(vec![attachments::pasted(name, content)]);
+                tray.paste(name, content);
             }
+        }
+    }
+
+    fn read_attached(&mut self, chat: &ChatKey) {
+        while let Some(to_read) = self
+            .outbox(chat)
+            .and_then(|outbox| outbox.tray_mut().next_to_read())
+        {
+            self.runner.start(Work::ReadFile(chat.clone(), to_read));
         }
     }
 

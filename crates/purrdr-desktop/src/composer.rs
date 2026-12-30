@@ -471,11 +471,10 @@ impl Render for Composer {
         let has_failed = attaching.trouble.is_some();
         let is_busy = is_uploading || attaching.is_reading;
         let has_attached = !attaching.items.is_empty();
-        let cannot_queue = match writing.cannot_queue {
-            Some(CannotQueue::HasAttachments) => has_attached,
-            Some(CannotQueue::LineIsFull) => true,
-            None => false,
-        };
+        let has_to_wait = writing.queues() && has_attached;
+        let cannot_queue = has_to_wait || writing.cannot_queue == Some(CannotQueue::LineIsFull);
+        let tells_attachments_wait =
+            has_to_wait && writing.cannot_queue == Some(CannotQueue::HasAttachments);
         let is_held = is_composing || is_busy || has_failed || cannot_queue;
         let is_ready = writing.can_write() && has_something && !is_held;
         let can_write = writing.can_write();
@@ -635,14 +634,18 @@ impl Render for Composer {
             .children(agent_settings_note(state, viewer, &words, cx))
             .children(upload_note(state, viewer, &words, cx))
             .children(cannot_wait(state, viewer, &words, cx))
-            .children(blocked.map(|blocked| {
+            .children(blocked.filter(|_| !tells_attachments_wait).map(|blocked| {
                 let host = state.chat_in(viewer).map(|chat| chat.key.host());
                 let host = host.and_then(|id| state.hosts.iter().find(|host| host.id == *id));
                 let name = match blocked {
                     Blocked::NotOffered | Blocked::Source(_) => source,
                     _ => host.map_or("", |host| &host.name),
                 };
-                let text = SharedString::from(words.about(why(blocked), name));
+                let why = match has_to_wait {
+                    true => Text::AttachmentsWait,
+                    false => why(blocked),
+                };
+                let text = SharedString::from(words.about(why, name));
                 labelled("composer-note", Role::Status, text.clone())
                     .w_full()
                     .text_center()

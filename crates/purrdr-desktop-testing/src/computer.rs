@@ -126,6 +126,7 @@ impl Computer {
         .with_build(self.version, self.installer)
         .with_clock(self.clock())
         .with_temporary_folder(self.folder.path().to_owned())
+        .with_local_folder(Some(self.local_folder()))
         .with_sign_ins(asked)
     }
 

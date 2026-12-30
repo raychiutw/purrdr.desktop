@@ -40,7 +40,7 @@ use crate::composer::Composer;
 use crate::controls::{ButtonLook as _, edged};
 use crate::diagram_card::{diagram_card, failed_formula};
 use crate::drawings::{DrawLook, Drawings, HasDrawings, Sharpness};
-use crate::file_card::file_card;
+use crate::file_card::{self, file_card};
 use crate::find_bar::{self, HitMark, find_bar, marks, nothing_found};
 use crate::formulas::Formulas;
 use crate::host_status::{about_herdr, moment_in_a_sentence, told};
@@ -53,7 +53,9 @@ use crate::parts::{
     Command, CopyButton, CopyLook, UPDATE, Words, explained, heading, labelled, note, notices,
     said_card, small_note, try_again,
 };
-use crate::picture_card::{OnPicture, PictureAct, agent_picture, my_picture, outside_picture};
+use crate::picture_card::{
+    OnPicture, PictureAct, agent_picture, my_picture, not_kept, outside_picture,
+};
 use crate::picture_viewer::{PictureViewer, Shown};
 use crate::pictures::{HasPictures, Look, Pictures};
 use crate::quote_view::{ReplyButton, Replying};
@@ -547,8 +549,7 @@ impl ConversationView {
             RowContent::UndrawablePicture(picture) => {
                 let card = self.chat.as_ref().map(|chat| {
                     let file = HostPath::new(chat.host(), picture.path.clone());
-                    let known = self.desktop.read(cx).state().file(&file).cloned();
-                    file_card(&id, &file, Some(&picture.told), known.as_ref(), &words, cx)
+                    self.file(&id, &file, Some(&picture.told), &words, cx)
                 });
                 div()
                     .w(layout::SAID_WIDTH)
@@ -853,12 +854,10 @@ impl ConversationView {
                 path: file.path().to_owned(),
                 told: String::new(),
             };
-            let look = self.look_at(&file, cx);
             let on = self.on_picture(vec![picture.clone()], cx);
-            agent_picture(&id, &picture, &file, &look, &on, words, cx)
+            self.picture(&id, &picture, &file, false, &on, cx)
         } else {
-            let known = self.desktop.read(cx).state().file(&file).cloned();
-            file_card(&id, &file, None, known.as_ref(), words, cx)
+            self.file(&id, &file, None, words, cx)
         };
         v_flex()
             .flex_1()
@@ -883,8 +882,7 @@ impl ConversationView {
         for (place, path) in paths.iter().enumerate() {
             let id = SharedString::from(format!("{id}-file-{place}"));
             let file = HostPath::new(host, path.clone());
-            let known = self.desktop.read(cx).state().file(&file).cloned();
-            cards.push(file_card(&id, &file, undrawable, known.as_ref(), words, cx));
+            cards.push(self.file(&id, &file, undrawable, words, cx));
         }
         (!cards.is_empty()).then(|| {
             v_flex()
@@ -895,10 +893,57 @@ impl ConversationView {
         })
     }
 
+    fn file(
+        &self,
+        id: &SharedString,
+        file: &HostPath,
+        undrawable: Option<&str>,
+        words: &Words,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let state = self.desktop.read(cx).state();
+        let known = state.file(file).cloned();
+        let is_known = known.as_ref().is_some_and(|known| known.size.is_some());
+        if !is_known && self.shows_copy(state) {
+            let name = undrawable.unwrap_or(file.name());
+            return not_kept(id, name, file_card::icon(file.kind()), words, cx);
+        }
+        file_card(id, file, undrawable, known.as_ref(), words, cx)
+    }
+
+    fn picture(
+        &mut self,
+        id: &SharedString,
+        picture: &HostPicture,
+        file: &HostPath,
+        is_mine: bool,
+        on: &OnPicture,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let look = self.look_at(file, cx);
+        let state = self.desktop.read(cx).state();
+        let words = &Words(state.language);
+        if matches!(look, Look::Failed(FileTrouble::LostConnection)) && self.shows_copy(state) {
+            let icon = file_card::icon(FileKind::Picture);
+            return not_kept(id, &picture.told, icon, words, cx);
+        }
+        let draw = if is_mine { my_picture } else { agent_picture };
+        draw(id, picture, file, &look, on, words, cx)
+    }
+
+    fn is_away(&self, state: &State) -> bool {
+        host_of(state, &self.viewer).is_some_and(|host| !host.is_reached && told(host).troubled)
+    }
+
+    fn shows_copy(&self, state: &State) -> bool {
+        let view = state.view(&self.viewer);
+        let conversation = view.and_then(|view| self.conversation(view));
+        self.is_away(state) && conversation.is_some_and(Conversation::is_offline)
+    }
+
     fn look_at(&mut self, file: &HostPath, cx: &mut Context<Self>) -> Look {
         let state = self.desktop.read(cx).state();
-        let is_away = host_of(state, &self.viewer)
-            .is_some_and(|host| !host.is_reached && told(host).troubled);
+        let is_away = self.is_away(state);
         let known = state.file(file).cloned();
         match self.pictures.look(file, known.as_ref(), cx) {
             Look::Loading(_) if is_away => Look::Failed(FileTrouble::LostConnection),
@@ -964,7 +1009,6 @@ impl ConversationView {
     ) -> Option<Div> {
         let host = self.chat.as_ref()?.host().clone();
         let state = self.desktop.read(cx).state();
-        let words = Words(state.language);
         let conversation = self.conversation(state.view(&self.viewer)?)?;
         let beside = conversation.pictures_beside(row);
         let on = self.on_picture(beside.into_iter().cloned().collect(), cx);
@@ -972,9 +1016,7 @@ impl ConversationView {
         for (place, picture) in pictures.iter().enumerate() {
             let id = SharedString::from(format!("{}-{place}", row.as_str()));
             let file = HostPath::new(&host, picture.path.clone());
-            let look = self.look_at(&file, cx);
-            let draw = if is_mine { my_picture } else { agent_picture };
-            shown.push(draw(&id, picture, &file, &look, &on, &words, cx));
+            shown.push(self.picture(&id, picture, &file, is_mine, &on, cx));
         }
         (!shown.is_empty()).then(|| {
             h_flex()

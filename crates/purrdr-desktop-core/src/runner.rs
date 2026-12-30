@@ -17,7 +17,7 @@ use crate::adding::{KnownMethod, ToAdd};
 use crate::agent_settings::{
     ModelsRead, SettingsRead, Switched, ToReadModels, ToReadSettings, ToSwitch,
 };
-use crate::attachments::{self, ToUpload, UploadTrouble};
+use crate::attachments::{self, ToRead, ToUpload, UploadTrouble};
 use crate::background::{AgentsRead, AgentsStopped, ToReadAgents, ToStopAgents};
 use crate::cause::Cause;
 use crate::changes::{ChangesRead, ToReadChanges};
@@ -92,7 +92,7 @@ pub(crate) enum Work {
     WaitForSettings(u64, Duration),
     WaitForCommands(u64, Duration),
     WaitASecond,
-    ReadFiles(ChatKey, Vec<PathBuf>, usize),
+    ReadFile(ChatKey, ToRead),
     LookAgain(Duration),
     ReloadTakesLong(Reloads, u64),
     WaitToStop(ChatKey, u64),
@@ -316,11 +316,13 @@ impl Runner {
                 sleep(time).await;
                 reporter.report(Event::CommandsWaited(ticket));
             }),
-            Work::ReadFiles(chat, paths, room) => {
-                self.spawn(async move {
-                    let read = spawn_blocking(move || attachments::read(&paths, room)).await;
-                    reporter.report(Event::FilesRead(chat, read.unwrap_or_default()));
-                });
+            Work::ReadFile(chat, ToRead { id, path, held }) => {
+                self.spawn(held.run(async move {
+                    let unreadable = attachments::unreadable(&path);
+                    let read = spawn_blocking(move || attachments::read(&path)).await;
+                    let read = read.unwrap_or(Err(unreadable));
+                    reporter.report(Event::FileWasRead(chat, id, read));
+                }));
             }
             Work::WaitASecond => self.spawn(async move {
                 sleep(A_SECOND).await;

@@ -885,9 +885,6 @@ impl Outbox {
             refused: self.refused,
             blocked,
             cannot_queue: match blocked {
-                Some(Blocked::Offline) if !self.tray.is_empty() => {
-                    Some(CannotQueue::HasAttachments)
-                }
                 Some(Blocked::Offline) => self.cannot_queue,
                 _ => None,
             },

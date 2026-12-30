@@ -219,6 +219,7 @@ fn what_is_too_large_or_cannot_be_read_is_told_at_once() {
         let chat = opened(&running);
         running.apply(Action::DismissNotAttached(chat));
     }
+    told.sort();
     assert_eq!(
         told,
         ["large.jpg 20.1 MB", "recording.mov 64 MB", "unreadable"]

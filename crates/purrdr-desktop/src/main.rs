@@ -1,6 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use gpui_kit::application;
 use purrdr_desktop::{
@@ -15,7 +15,9 @@ fn main() {
         let language = LanguageChoice::System.language(&system_languages);
         system_message::show(text, language);
     };
-    let folder = dirs::config_dir().map(|folder| folder.join("purrdr-desktop"));
+    let ours = |folder: PathBuf| folder.join("purrdr-desktop");
+    let folder = dirs::config_dir().map(ours);
+    let local = dirs::config_local_dir().map(ours);
     system_message::let_the_first_one_come_forward();
     let link = link_of_this_run();
     let claim = |folder: &Path| match Opening::of_this_run() {
@@ -28,7 +30,7 @@ fn main() {
         Err(AlreadyOpen::NotAnswering) => return explain(Text::AlreadyOpen),
     };
     let services = match Services::system(folder.as_deref()) {
-        Ok(services) => services,
+        Ok(services) => services.with_local_folder(local),
         Err(error) => {
             eprintln!("Purrdr 開不起來:{error}");
             return explain(Text::CannotStart);

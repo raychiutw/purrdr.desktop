@@ -105,6 +105,7 @@ pub const ATTACHED_HEIGHT: Pixels = px(60.);
 pub const ATTACHED_IMAGE: Pixels = px(90.);
 pub const ATTACHED_FILE: Pixels = px(212.);
 pub const ATTACHED_GAP: Pixels = px(11.);
+pub const NOT_KEPT_WIDTH: Pixels = px(280.);
 pub const ATTACHED_MORE: Pixels = px(72.);
 pub const QUOTE_BAR: Pixels = px(3.);
 pub const SUGGESTION_HEIGHT: Pixels = px(40.);
