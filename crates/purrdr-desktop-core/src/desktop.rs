@@ -1968,7 +1968,7 @@ impl Desktop {
                 }
             }
             Action::OnFile(file, act) => {
-                let is_connected = self.hosts.may_ask(&file.host).is_ok();
+                let is_connected = self.hosts.is_reached(&file.host);
                 self.files.act(&file, act, is_connected);
             }
             Action::SendAgain(chat, id) if self.is_offline(&chat) => {
@@ -4953,13 +4953,13 @@ impl Desktop {
 
     fn keep_files(&mut self) {
         let hosts = &self.hosts;
-        let may_read = |host: &HostId| hosts.may_ask(host).is_ok();
+        let may_read = |host: &HostId| hosts.reached(host).is_some();
         for read in self
             .files
             .follow(may_read, |host| hosts.is_over_relay(host))
         {
             let host = read.host().clone();
-            if let Ok(connection) = self.hosts.may_ask(&host) {
+            if let Some(connection) = self.hosts.reached(&host) {
                 let errand = Errand::ReadFile(read);
                 self.runner.start(self.hosts.run(&host, connection, errand));
             }

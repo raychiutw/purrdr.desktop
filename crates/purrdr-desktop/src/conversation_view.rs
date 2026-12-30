@@ -21,8 +21,8 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, ClipboardItem, Context, DismissEvent, Div, ElementId, Entity, FocusHandle,
     FollowMode, FontWeight, HighlightStyle, ListAlignment, ListOffset, ListState, Overflow, Pixels,
-    Role, SharedString, StyleRefinement, Subscription, Window, combine_highlights, div, list, px,
-    transparent_black,
+    Role, SharedString, StyleRefinement, StyledText, Subscription, Window, combine_highlights, div,
+    list, px, transparent_black,
 };
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
@@ -538,7 +538,13 @@ impl ConversationView {
             }
             RowContent::Quiet => nothing_to_report(&id, &words, cx),
             RowContent::AgentLetters(letters) => {
-                letters_card(letters, &row.id, &id, &source, &words, cx)
+                let look = StepsLook {
+                    source: &source,
+                    words: &words,
+                    size,
+                    finding,
+                };
+                letters_card(letters, &row.id, &id, &look, cx)
             }
             RowContent::Steps(steps) => {
                 let look = StepsLook {
@@ -1671,10 +1677,10 @@ fn letters_card(
     letters: &AgentLetters,
     row: &RowId,
     id: &SharedString,
-    source: &Source,
-    words: &Words,
+    look: &StepsLook,
     cx: &App,
 ) -> AnyElement {
+    let words = look.words;
     let (title, about) = (letters.title(words.0), letters.about(words.0));
     let now = ZonedDateTime::now();
     let time = letters.at().map(|at| told_shortly(at, &now, words.0));
@@ -1689,7 +1695,11 @@ fn letters_card(
         true => IconName::ChevronDown,
         false => IconName::ChevronRight,
     };
-    let (row, toggles) = (row.clone(), source.clone());
+    let about = about.map(|about| match &letters.all[..] {
+        [only] if only.subject.is_some() => found_in(about, &only.id, look, cx),
+        _ => StyledText::new(about),
+    });
+    let (row, toggles) = (row.clone(), look.source.clone());
     let header = Button::new(part(id, "toggle"))
         .ghost()
         .w_full()
@@ -1747,7 +1757,7 @@ fn letters_card(
         .child(header)
         .children(shown.map(|(place, letter)| {
             let id = SharedString::from(format!("{id}-{place}"));
-            let shown = letter_card(letter, is_alone, &id, &now, words, cx);
+            let shown = letter_card(letter, is_alone, &id, &now, look, cx);
             can_be_copied(part(&id, "letter"), shown, letter, letters, words, cx)
         }))
         .into_any_element()
@@ -1758,9 +1768,10 @@ fn letter_card(
     is_alone: bool,
     id: &SharedString,
     now: &ZonedDateTime,
-    words: &Words,
+    look: &StepsLook,
     cx: &App,
 ) -> Div {
+    let words = look.words;
     let quiet = cx.theme().muted_foreground;
     let copied = letter.copied();
     let copy = match habits(cx).uses_system_panels {
@@ -1787,7 +1798,8 @@ fn letter_card(
                             .child(letter.who(words.0).to_owned()),
                     )
                     .children(subject.map(|subject| {
-                        div().max_w_full().text_color(quiet).child(subject.clone())
+                        let subject = found_in(subject.clone(), &letter.id, look, cx);
+                        div().max_w_full().text_color(quiet).child(subject)
                     })),
             )
             .children(time.map(|time| {
@@ -1808,8 +1820,14 @@ fn letter_card(
         .border_color(cx.theme().border)
         .children(heading)
         .children(body.map(|body| {
-            let text = SelectableText::new(part(id, "text"), on_screen(body)).in_paint_order();
-            set_apart(part(id, "body"), text)
+            let text = on_screen(body);
+            let marks = marks(&text, look.finding, &letter.id, HitPlace::Text);
+            let text = SelectableText::new(part(id, "text"), text).in_paint_order();
+            set_apart(
+                part(id, "body"),
+                marked(text, Vec::new(), &marks, false, cx),
+            )
+            .text_size(sized(layout::BODY_TEXT, look.size))
         }))
         .child(h_flex().w_full().justify_end().child(CopyButton::new(
             part(id, "copy-letter"),
@@ -1818,6 +1836,13 @@ fn letter_card(
             words,
             move |_| Some(copied.clone()),
         )))
+}
+
+fn found_in(subject: String, letter: &RowId, look: &StepsLook, cx: &App) -> StyledText {
+    let marks = marks(&subject, look.finding, letter, HitPlace::Input);
+    let marks = marks.iter().map(|mark| mark.style(false, cx));
+    let marks = marks.collect::<Vec<_>>();
+    StyledText::new(subject).with_highlights(marks)
 }
 
 fn can_be_copied(
