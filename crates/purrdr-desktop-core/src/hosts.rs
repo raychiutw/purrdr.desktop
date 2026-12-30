@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Blocked, ConnectionId, ConnectionKind, ConnectionMethod, Connections, HostIcon,
-    HostNotifications, HostSetup, LinkProblem, MethodTrouble, PresentedHostKey, SshTrouble,
+    HostNotifications, HostSetup, LinkProblem, LinkedHost, MethodTrouble, PresentedHostKey,
+    SshTrouble,
 };
 
 const LONGEST_NAME: usize = 60;
@@ -150,8 +151,11 @@ pub struct Host {
     pub tabs_blocked: Option<Blocked>,
     pub workspaces_blocked: Option<Blocked>,
     pub lets_devices_in: bool,
+    pub service_is_too_old: bool,
+    pub reads_usage: bool,
     pub asks_about_backup: bool,
     pub(crate) backup_declined: bool,
+    pub(crate) told_service_news: Vec<String>,
     pub notes: Option<HostNotes>,
     pub(crate) notes_allowed: bool,
     pub(crate) instead: Option<ConnectionId>,
@@ -177,8 +181,11 @@ impl Host {
             tabs_blocked: None,
             workspaces_blocked: None,
             lets_devices_in: true,
+            service_is_too_old: false,
+            reads_usage: true,
             asks_about_backup: false,
             backup_declined: false,
+            told_service_news: Vec::new(),
             notes: None,
             notes_allowed: false,
             instead: None,
@@ -258,6 +265,7 @@ pub enum AddingHost {
     PasteLink {
         problem: Option<LinkProblem>,
     },
+    JoinByLink(LinkedHost),
     EnterAddress {
         not_an_address: bool,
     },

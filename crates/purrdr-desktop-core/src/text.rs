@@ -904,8 +904,40 @@ texts! {
         zh_hant: "使用說明",
     }
     ReportProblem {
-        en: "Report a Problem",
-        zh_hant: "回報問題",
+        en: "Report a Problem…",
+        zh_hant: "回報問題…",
+    }
+    ContactSupport {
+        en: "Contact Support…",
+        zh_hant: "聯絡支援…",
+    }
+    PrivacyPolicy {
+        en: "Privacy Policy",
+        zh_hant: "隱私權政策",
+    }
+    PrivacyPolicyEllipsis {
+        en: "Privacy Policy…",
+        zh_hant: "隱私權政策…",
+    }
+    ThirdPartyLicensesEllipsis {
+        en: "Third-Party Licenses…",
+        zh_hant: "第三方授權…",
+    }
+    OpensInBrowser {
+        en: "Opens in Browser",
+        zh_hant: "用瀏覽器開啟",
+    }
+    CopyVersion {
+        en: "Copy Version",
+        zh_hant: "拷貝版本",
+    }
+    CannotOpenWebPage {
+        en: "Couldn't Open the Web Page",
+        zh_hant: "打不開網頁",
+    }
+    OpenItYourself {
+        en: "Open this address in a browser: {name}",
+        zh_hant: "請用瀏覽器打開這個網址：{name}",
     }
     FileMenu {
         en: "File",
@@ -1070,6 +1102,94 @@ texts! {
     WhenAnAgentIsDone {
         en: "An agent finished its work",
         zh_hant: "Agent 做完工作",
+    }
+    StillWaitingForYou {
+        en: "Still Waiting for You",
+        zh_hant: "仍在等你",
+    }
+    WhenAnAgentStillWaits {
+        en: "A reminder when an agent has waited a while",
+        zh_hant: "Agent 等你一陣子了，再提醒一次",
+    }
+    HostServiceHasUpdate {
+        en: "Host service update",
+        zh_hant: "主機服務有新版",
+    }
+    ClickOpensHostService {
+        en: "Click it to open Host Service",
+        zh_hant: "點通知會打開主機服務",
+    }
+    UpdateAvailableForHost {
+        en: "Update Available for {name}",
+        zh_hant: "{name} 的主機服務有新版",
+    }
+    ServiceCanBeUpdated {
+        en: "Host service {from} can be updated to {to}.",
+        zh_hant: "可以從 {from} 更新到 {to}。",
+    }
+    ServiceOnHostNotUpdated {
+        en: "Host Service on {name} Wasn't Updated",
+        zh_hant: "{name} 的主機服務沒有更新",
+    }
+    ServiceKeepsWorking {
+        en: "It's still {version} and keeps working.",
+        zh_hant: "還是 {version}，可以繼續使用。",
+    }
+    PlanUsageRunningLow {
+        en: "Plan usage running low",
+        zh_hant: "方案用量快用完",
+    }
+    WhenPlanUsageRunsLow {
+        en: "At 80% and at 95%. Checked only while Purrdr is open.",
+        zh_hant: "用到 80% 和 95% 時各通知一次。只在 Purrdr 開著時檢查。",
+    }
+    WhenSomeHostsCannotReadUsage {
+        en: "At 80% and at 95%. The host service on {name} is too old to report usage.",
+        zh_hant: "用到 80% 和 95% 時各通知一次。{name} 的主機服務太舊，讀不到用量。",
+    }
+    PlanUsageIsAt {
+        en: "{name} Usage Is at {percent}%",
+        zh_hant: "{name} 用量已用 {percent}%",
+    }
+    FiveHourUsage {
+        en: "5-hour usage",
+        zh_hant: "5 小時用量",
+    }
+    SevenDayUsage {
+        en: "7-day usage",
+        zh_hant: "7 天用量",
+    }
+    OneMonthUsage {
+        en: "1-month usage",
+        zh_hant: "1 個月用量",
+    }
+    ResetsTodayAt {
+        en: "{usage}. Resets at {when}.",
+        zh_hant: "{usage}，{when} 重設。",
+    }
+    ResetsLater {
+        en: "{usage}. Resets {when}.",
+        zh_hant: "{usage}，{when} 重設。",
+    }
+    UpdateServiceToUseThese {
+        en: "Update the host service to use these.",
+        zh_hant: "更新主機服務後才能使用。",
+    }
+    CheckNotifications {
+        en: "Check that this computer gets notifications",
+        zh_hant: "確認這台電腦收得到通知",
+    }
+    SendTestNotification {
+        en: "Send Test Notification",
+        zh_hant: "傳送測試通知",
+    }
+    TestNotification {
+        en: "Test Notification",
+        zh_hant: "測試通知",
+    }
+    NotificationsWork {
+        en: "If you can see this, notifications work.",
+        zh_hant: "看得到這則通知，就表示設定正確。",
     }
     HostOfflineAndBack {
         en: "Host offline and back online",
@@ -1250,6 +1370,90 @@ texts! {
     PasteLink {
         en: "Paste Link",
         zh_hant: "貼上連結",
+    }
+    AddHostWithLink {
+        en: "Add Host with Link",
+        zh_hant: "用連結新增主機",
+    }
+    LinkFilledThisIn {
+        en: "The pairing link you opened filled in the details below.",
+        zh_hant: "你打開的配對連結已經填好下面的內容。",
+    }
+    ConnectsWhenAdded {
+        en: "Purrdr hasn't connected yet. It connects only when you click Add.",
+        zh_hant: "Purrdr 還沒有連線，按「加入」才會連線。",
+    }
+    RelayIfUnreachable {
+        en: "Use Relay If It Can't Connect",
+        zh_hant: "連不到時改用中繼",
+    }
+    RelayAllowed {
+        en: "Allowed",
+        zh_hant: "可以",
+    }
+    RelayNotOffered {
+        en: "Not Available",
+        zh_hant: "沒有提供",
+    }
+    OnlyOverRelay {
+        en: "Relay Service Only",
+        zh_hant: "只用中繼服務",
+    }
+    AddOnlyYourHosts {
+        en: "Add Only Your Own Hosts",
+        zh_hant: "只加入你自己的主機",
+    }
+    AddOnlyYourHostsNext {
+        en: "If you didn't create this link yourself, click Cancel.",
+        zh_hant: "如果不是你自己產生的連結，請按「取消」。",
+    }
+    LinkNotUnderstood {
+        en: "Can't Open This Link",
+        zh_hant: "看不懂這個連結",
+    }
+    LinkNotUnderstoodNext {
+        en: "Purrdr can't open this link, so it was ignored. Nothing was changed. If it's a pairing link, create a new one on the host.",
+        zh_hant: "Purrdr 打不開這個連結，已經略過，沒有任何改變。如果是配對連結，請在主機上重新產生一個。",
+    }
+    LinkedChatNotFound {
+        en: "Can't Find This Chat",
+        zh_hant: "找不到這個聊天",
+    }
+    LinkedChatNotFoundNext {
+        en: "The chat was closed, or it's on a host you haven't added.",
+        zh_hant: "這個聊天已經關閉，或是在還沒加入的主機上。",
+    }
+    LinkedHostNotAdded {
+        en: "This Host Hasn't Been Added",
+        zh_hant: "還沒有加入這台主機",
+    }
+    LinkedHostNotAddedNext {
+        en: "To open this link, add that host first.",
+        zh_hant: "要打開這個連結，請先新增那台主機。",
+    }
+    PairingLinkExpired {
+        en: "This Pairing Link Has Expired",
+        zh_hant: "這個配對連結過期了",
+    }
+    PairingLinkExpiredNext {
+        en: "Run purrdr pair --computer on the host to get a new link.",
+        zh_hant: "請在主機上執行 purrdr pair --computer，取得新的連結。",
+    }
+    AskToUseNewLink {
+        en: "Use the New Link?",
+        zh_hant: "要改用新的連結嗎？",
+    }
+    AskToUseNewLinkNext {
+        en: "You're adding another host. Using the new link replaces what you've entered.",
+        zh_hant: "你正在新增另一台主機。改用新的連結會取代已經填的內容。",
+    }
+    UseNewLink {
+        en: "Use New Link",
+        zh_hant: "改用新的連結",
+    }
+    KeepCurrentLink {
+        en: "Keep Current",
+        zh_hant: "繼續目前的",
     }
     KeepHostScreenOpen {
         en: "Keep that screen open on the host.",
@@ -1942,6 +2146,14 @@ texts! {
     NamedAgentNeedsYouSaying {
         en: "{name} needs you: {message}",
         zh_hant: "{name} 需要你：{message}",
+    }
+    NamedAgentStillWaits {
+        en: "{name} is still waiting for you.",
+        zh_hant: "{name} 仍在等你。",
+    }
+    SomeAgentStillWaits {
+        en: "An agent is still waiting for you.",
+        zh_hant: "Agent 仍在等你。",
     }
     SomeAgentNeedsYou {
         en: "An agent needs you.",
@@ -3775,13 +3987,181 @@ texts! {
         en: "SSH couldn't sign in without a password, and Purrdr doesn't use passwords. If your key has a passphrase, unlock it with ssh-add, then try again.",
         zh_hant: "SSH 沒有密碼就登入不了，而 Purrdr 不使用密碼。如果金鑰有密語，請用 ssh-add 解鎖，再試一次。",
     }
+    Usage {
+        en: "Usage",
+        zh_hant: "用量",
+    }
+    PlanUsage {
+        en: "Plan Usage",
+        zh_hant: "方案用量",
+    }
+    UsedOrLeft {
+        en: "Show used or left",
+        zh_hant: "顯示已用或剩餘",
+    }
+    UsageUsed {
+        en: "Used",
+        zh_hant: "已用",
+    }
+    UsageLeft {
+        en: "Left",
+        zh_hant: "剩餘",
+    }
+    OnePlanOnce {
+        en: "A plan found on several hosts is shown once.",
+        zh_hant: "同一個方案在多台主機讀到時只算一份。",
+    }
+    ShowFullEmail {
+        en: "Show full email addresses",
+        zh_hant: "顯示完整電子郵件",
+    }
+    EmailIsHidden {
+        en: "Email hidden",
+        zh_hant: "電子郵件已遮住",
+    }
+    ReadAt {
+        en: "Updated {name}",
+        zh_hant: "{name} 讀取",
+    }
+    ReadUsageAgain {
+        en: "Read {name} usage again",
+        zh_hant: "重新讀取 {name} 用量",
+    }
+    ReadingUsage {
+        en: "Reading usage…",
+        zh_hant: "正在讀取用量…",
+    }
+    FiveHours {
+        en: "5 hours",
+        zh_hant: "5 小時",
+    }
+    SevenDays {
+        en: "7 days",
+        zh_hant: "7 天",
+    }
+    OneMonth {
+        en: "1 month",
+        zh_hant: "1 個月",
+    }
+    GeminiModels {
+        en: "Gemini models",
+        zh_hant: "Gemini 模型",
+    }
+    OtherModels {
+        en: "Other models",
+        zh_hant: "其他模型",
+    }
+    ResetsAt {
+        en: "Resets {name}",
+        zh_hant: "{name} 重設",
+    }
+    AlreadyReset {
+        en: "Already reset",
+        zh_hant: "已經重設",
+    }
+    UsageNotUpdated {
+        en: "That didn't update. These are the last numbers.",
+        zh_hant: "剛剛沒有更新成功，顯示的是上一次的結果。",
+    }
+    UsageTurnedOff {
+        en: "The integration is off. These are the last numbers.",
+        zh_hant: "整合已關閉，顯示的是上一次的結果。",
+    }
+    UsageFromLastTime {
+        en: "Showing the usage read {name}.",
+        zh_hant: "顯示 {name} 讀到的用量。",
+    }
+    UsageNotSignedIn {
+        en: "{agent} on {name} isn't signed in with a plan, so there is no plan usage to show.",
+        zh_hant: "{name} 上的 {agent} 沒有用方案登入，所以沒有方案用量可以顯示。",
+    }
+    UsageNeedsIntegration {
+        en: "Turn on {agent} in Agent Integration on {name} to see its usage.",
+        zh_hant: "在 {name} 的 Agent 整合裡打開 {agent}，就能看到用量。",
+    }
+    GoToAgentIntegration {
+        en: "Go to Agent Integration…",
+        zh_hant: "前往 Agent 整合…",
+    }
+    NoUsageNumbers {
+        en: "{name} has no usage numbers for {agent} right now. Use {agent} there, then read again.",
+        zh_hant: "{name} 現在沒有 {agent} 的用量數字。在那裡用過 {agent} 之後再讀取。",
+    }
+    UsageNotRead {
+        en: "{name} couldn't read the usage of {agent}.",
+        zh_hant: "{name} 讀不到 {agent} 的用量。",
+    }
+    UsageNeedsHostUpdate {
+        en: "To see usage, update the host service first.",
+        zh_hant: "要看用量，請先更新主機服務。",
+    }
+    NoUsageYet {
+        en: "No Usage Yet",
+        zh_hant: "還沒有用量",
+    }
+    NoUsageYetNext {
+        en: "After Purrdr connects to a host, it reads the usage of Claude Code and Codex by itself.",
+        zh_hant: "連上主機後，會自動讀取 Claude Code 與 Codex 的用量。",
+    }
     TailscaleSignInNeeded {
         en: "Sign In to Tailscale First",
         zh_hant: "要先登入 Tailscale",
     }
     TailscaleSignInNeededNext {
-        en: "The host uses Tailscale SSH, which asks you to sign in to Tailscale in a browser. Sign in to the host with ssh in a terminal once and open the page it shows. When you've signed in there, try again.",
-        zh_hant: "這台主機使用 Tailscale SSH，要你在瀏覽器登入 Tailscale。請在終端機用 ssh 登入這台主機一次，打開它顯示的網頁。登入完成後，再試一次。",
+        en: "A host on the way asks you to sign in to Tailscale. Try again, then sign in in your browser. Purrdr goes on by itself after that.",
+        zh_hant: "連線途中的主機要你登入 Tailscale。請再試一次，並在瀏覽器登入，完成後 Purrdr 會自動繼續。",
+    }
+    SignInToTailscale {
+        en: "Sign In to Tailscale",
+        zh_hant: "登入 Tailscale",
+    }
+    TailscaleAsksToSignIn {
+        en: "This host asks you to sign in to Tailscale again. Purrdr goes on by itself after you sign in.",
+        zh_hant: "這台主機要求你重新登入 Tailscale。登入後 Purrdr 會自動繼續。",
+    }
+    MayBeAJumpHost {
+        en: "If your SSH settings go through a jump host, the jump host may be the one asking. Sign in only if you trust these hosts.",
+        zh_hant: "如果你的 SSH 設定會經過跳板機，要求登入的可能是跳板機。只有信任這些主機時才登入。",
+    }
+    SignInInBrowser {
+        en: "Sign In in Browser",
+        zh_hant: "在瀏覽器登入",
+    }
+    CopyLink {
+        en: "Copy Link",
+        zh_hant: "拷貝連結",
+    }
+    TailscaleSignInPage {
+        en: "Tailscale sign-in page",
+        zh_hant: "Tailscale 登入頁",
+    }
+    WaitingForTailscaleSignIn {
+        en: "Waiting for Tailscale Sign-In",
+        zh_hant: "等你登入 Tailscale",
+    }
+    ContinuesAfterBrowserSignIn {
+        en: "This continues by itself after you finish in the browser.",
+        zh_hant: "在瀏覽器完成登入後，這裡會自動繼續。",
+    }
+    OpenPageAgain {
+        en: "Open Again",
+        zh_hant: "再打開一次",
+    }
+    TailscaleSignInNotFinished {
+        en: "Tailscale Sign-In Didn't Finish",
+        zh_hant: "沒有完成 Tailscale 登入",
+    }
+    TailscaleSignInNotFinishedNext {
+        en: "The Tailscale sign-in wasn't finished in time. Try again.",
+        zh_hant: "沒有及時完成 Tailscale 登入，請再試一次。",
+    }
+    CannotReachOverTailscale {
+        en: "Can't Reach the Host over Tailscale",
+        zh_hant: "連不到 Tailscale 上的主機",
+    }
+    CheckTailscaleIsOn {
+        en: "Make sure Tailscale is on on this computer and the host is on. Then try again.",
+        zh_hant: "請確認這台電腦已開啟 Tailscale，主機也開著，再試一次。",
     }
     TailscaleNotAllowed {
         en: "Tailscale Doesn't Allow SSH to This Host",

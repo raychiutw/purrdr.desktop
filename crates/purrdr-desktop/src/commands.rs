@@ -15,6 +15,7 @@ use crate::app;
 use crate::arrangement::{Arrangement, ArrangementChoice};
 use crate::parts::Words;
 use crate::system::{System, habits};
+use crate::web_pages::{self, SUPPORT};
 
 actions!(
     purrdr,
@@ -25,6 +26,7 @@ actions!(
         CloseTab,
         CloseWindow,
         CloseWorkspace,
+        ContactSupport,
         FullScreen,
         HideOthers,
         HidePurrdr,
@@ -709,7 +711,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: Now::check_for_updates,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::Purrdr, 0).in_window_help(1, 0),
+        place: Place::new(TopMenu::Purrdr, 0).in_window_help(2, 0),
         can_use: |now| !now.is_checking_version,
         does: run::<CheckForUpdates>(|cx| cx.defer(app::check_for_updates)),
     },
@@ -1096,9 +1098,16 @@ pub static COMMANDS: &[Command] = &[
         does: run::<OpenHelp>(|cx| cx.open_url(HELP)),
     },
     Command {
+        name: |_| Text::ContactSupport,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::Help, 1).in_window_help(1, 0),
+        can_use: |_| true,
+        does: run::<ContactSupport>(|cx| web_pages::open(SUPPORT, cx)),
+    },
+    Command {
         name: |_| Text::ReportProblem,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::Help, 0).in_window_help(0, 1),
+        place: Place::new(TopMenu::Help, 1).in_window_help(1, 1),
         can_use: |_| true,
         does: run::<ReportProblem>(|cx| cx.open_url(PROBLEMS)),
     },

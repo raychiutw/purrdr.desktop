@@ -207,7 +207,7 @@ fn every_failure_says_why_and_leads_back_to_the_form() {
         ),
         (
             Error::TailscaleSignInTimedOut,
-            PairingFailure::Ssh(SshTrouble::TailscaleSignInNeeded),
+            PairingFailure::Ssh(SshTrouble::TailscaleSignInTimedOut),
         ),
         (
             Error::TailscaleNotAllowed,
@@ -215,7 +215,7 @@ fn every_failure_says_why_and_leads_back_to_the_form() {
         ),
         (
             Error::TailscaleOffline,
-            PairingFailure::Ssh(SshTrouble::Unreachable),
+            PairingFailure::Ssh(SshTrouble::TailscaleOffline),
         ),
         (Error::HostNotInstalled, PairingFailure::HostNotInstalled),
         (Error::HostNotRunning, PairingFailure::HostNotRunning),
@@ -346,7 +346,12 @@ fn only_what_may_pass_by_itself_is_tried_again() {
         (Error::SshKeyRefused, SshTrouble::KeyRefused, false),
         (Error::SshHostKeyChanged, SshTrouble::HostKeyChanged, false),
         (Error::SshHostKeyUnknown, SshTrouble::HostKeyUnknown, false),
-        (Error::TailscaleOffline, SshTrouble::Unreachable, true),
+        (Error::TailscaleOffline, SshTrouble::TailscaleOffline, true),
+        (
+            Error::TailscaleSignInTimedOut,
+            SshTrouble::TailscaleSignInTimedOut,
+            false,
+        ),
         (
             Error::TailscaleSignInRequired,
             SshTrouble::TailscaleSignInNeeded,

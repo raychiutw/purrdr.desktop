@@ -55,6 +55,14 @@ impl ChatKey {
         }
     }
 
+    pub(crate) fn in_tab(host: &HostId, tab: String) -> Self {
+        Self {
+            host: host.clone(),
+            tab,
+            pane: None,
+        }
+    }
+
     pub(crate) fn beside(host: &HostId, chat: &relay::Chat) -> Self {
         Self {
             pane: Some(chat.id.pane().as_str().to_owned()),
@@ -368,7 +376,7 @@ pub fn told_time(at: Timestamp, now: &ZonedDateTime, language: Language) -> Stri
     }
 }
 
-fn weekday(day: Weekday) -> Text {
+pub(crate) fn weekday(day: Weekday) -> Text {
     match day {
         Weekday::Monday => Text::Monday,
         Weekday::Tuesday => Text::Tuesday,

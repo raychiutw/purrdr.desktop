@@ -6225,6 +6225,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "objc2-user-notifications",
+ "open",
  "purrdr-desktop-core",
  "purrdr-desktop-testing",
  "raw-window-handle",

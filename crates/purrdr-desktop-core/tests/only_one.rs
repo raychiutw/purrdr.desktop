@@ -1,7 +1,7 @@
 use std::fs;
 use std::time::Duration;
 
-use purrdr_desktop_core::{AlreadyOpen, OnlyOne};
+use purrdr_desktop_core::{AlreadyOpen, AskedTo, OnlyOne, Typed};
 use tempfile::TempDir;
 use tokio::runtime::Builder;
 use tokio::time::timeout;
@@ -19,7 +19,23 @@ fn opening_again_brings_the_first_one_forward() {
             Some(AlreadyOpen::BroughtForward)
         );
         let runtime = Builder::new_current_thread().build().expect("runtime");
-        assert_eq!(runtime.block_on(asked.next()), Some(()));
+        assert_eq!(runtime.block_on(asked.next()), Some(AskedTo::ComeForward));
+    }
+}
+
+#[test]
+fn a_link_opened_again_is_handed_to_the_first_one() {
+    let folder = TempDir::new().expect("暫存資料夾");
+    let mut first = OnlyOne::claim(folder.path()).expect("第一個");
+    let mut asked = first.take_opened_again().expect("只拿一次");
+    let runtime = Builder::new_current_thread().build().expect("runtime");
+    for link in ["purrdr://settings/host/studio".to_owned(), "長".repeat(400)] {
+        let link = Typed::new(link);
+        assert_eq!(
+            OnlyOne::claim_with(folder.path(), Some(&link)).err(),
+            Some(AlreadyOpen::BroughtForward)
+        );
+        assert_eq!(runtime.block_on(asked.next()), Some(AskedTo::Open(link)));
     }
 }
 

@@ -9,6 +9,7 @@ $folder = Join-Path $env:LOCALAPPDATA 'Programs/Purrdr'
 $program = Join-Path $folder 'purrdr-desktop.exe'
 $shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Purrdr.lnk'
 $settings = Join-Path $env:APPDATA 'purrdr-desktop'
+$links = 'HKCU:\Software\Classes\purrdr'
 $startup = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $log = Join-Path ([IO.Path]::GetTempPath()) 'purrdr-setup.log'
 $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
@@ -89,6 +90,10 @@ try {
     Confirm-That ($null -ne $installed) '「已安裝的應用程式」裡沒有 Purrdr'
     Confirm-That ($installed.DisplayVersion -eq $version) "登記的版號不是 $version"
 
+    Confirm-That ((Get-Item $links).GetValueNames() -contains 'URL Protocol') '沒有登記 purrdr 連結'
+    $opens = (Get-Item (Join-Path $links 'shell\open\command')).GetValue('')
+    Confirm-That ($opens -eq "`"$program`" `"%1`"") "purrdr 連結打開的是 $opens"
+
     $details = (Get-Item $program).VersionInfo
     Confirm-That ($details.ProductName -eq 'Purrdr') '執行檔沒有名稱'
     Confirm-That ($details.ProductVersion -eq $version) "執行檔的版號不是 $version"
@@ -131,6 +136,12 @@ try {
     Confirm-InBackground $first
     Write-Output '回到同一個程式，不再說明'
 
+    Write-Output '== 打開 purrdr 連結'
+    Start-Process 'purrdr://nonsense'
+    Wait-ForWindow
+    Wait-For { @(Get-Running).Count -eq 1 } '連結打開了第二個程式'
+    Confirm-That ((Get-Running).Id -eq $first) '連結沒有交給同一個程式'
+
     Write-Output '== 結束'
     Start-Process $shortcut
     Wait-ForWindow
@@ -157,6 +168,7 @@ try {
     Wait-For { -not (Test-Path $folder) } '程式的資料夾還在'
     Confirm-That (-not (Test-Path $shortcut)) '開始選單裡還有 Purrdr'
     Confirm-That ($null -eq (Get-Item $startup).GetValue('Purrdr')) '登入時還會啟動 Purrdr'
+    Confirm-That (-not (Test-Path $links)) '移除後還登記著 purrdr 連結'
     Confirm-That ($null -eq (Get-Installed)) '「已安裝的應用程式」裡還有 Purrdr'
     Write-Output "通過:$(Split-Path -Leaf $setup)"
 } finally {

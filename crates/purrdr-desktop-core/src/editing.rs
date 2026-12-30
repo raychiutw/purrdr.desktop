@@ -213,7 +213,9 @@ impl WhyNotChanged {
                 | SshTrouble::PasswordRequired
                 | SshTrouble::KeyRefused
                 | SshTrouble::TailscaleSignInNeeded
-                | SshTrouble::TailscaleNotAllowed,
+                | SshTrouble::TailscaleSignInTimedOut
+                | SshTrouble::TailscaleNotAllowed
+                | SshTrouble::TailscaleOffline,
             ) => true,
             PairingFailure::LinkNotAccepted
             | PairingFailure::CodeNotAccepted

@@ -1,6 +1,5 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::{RadioGroup, TestSupportExt as _};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::radio::Radio;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -17,16 +16,14 @@ use crate::herdr_page::HERDR;
 use crate::host_page::{self, HostPage};
 use crate::menu::{Choice, Menu, pop_up_button};
 use crate::parts::{
-    Words, card, choice, heading, labelled, note, over_the_top, paw, reloading, row,
-    settings_trouble, sidebar, sidebar_row, switch, title_bar, title_bar_button, warning,
+    Words, card, choice, heading, labelled, over_the_top, reloading, row, settings_trouble,
+    sidebar, sidebar_row, switch, title_bar, title_bar_button, warning,
 };
 use crate::system::habits;
-use crate::{app, hosts_page, layout, licenses, notifications_page, system_panels, theme};
+use crate::{about, app, hosts_page, layout, notifications_page, system_panels, theme, usage_page};
 
-const VERSION: &str = env!("CARGO_PKG_VERSION");
-
-fn categories() -> [(SettingsPage, &'static str, Icon); 5] {
-    [
+fn categories(cx: &App) -> Vec<(SettingsPage, &'static str, Icon)> {
+    let mut categories = vec![
         (
             SettingsPage::General,
             "category-general",
@@ -38,17 +35,32 @@ fn categories() -> [(SettingsPage, &'static str, Icon); 5] {
             MoreIcons::Contrast.into(),
         ),
         (
+            SettingsPage::Notifications,
+            "category-notifications",
+            IconName::Bell.into(),
+        ),
+        (
             SettingsPage::Hosts,
             "category-hosts",
             MoreIcons::Monitor.into(),
         ),
         (
-            SettingsPage::Notifications,
-            "category-notifications",
-            IconName::Bell.into(),
+            SettingsPage::Usage,
+            "category-usage",
+            MoreIcons::Gauge.into(),
         ),
-        (SettingsPage::About, "category-about", IconName::Info.into()),
-    ]
+    ];
+    if !habits(cx).about_window {
+        categories.push((SettingsPage::About, "category-about", IconName::Info.into()));
+    }
+    categories
+}
+
+fn shown_page(state: &State, cx: &App) -> SettingsPage {
+    match state.settings_page {
+        SettingsPage::About if habits(cx).about_window => SettingsPage::General,
+        page => page,
+    }
 }
 
 fn name(page: SettingsPage) -> Text {
@@ -57,6 +69,7 @@ fn name(page: SettingsPage) -> Text {
         SettingsPage::Appearance => Text::Appearance,
         SettingsPage::Hosts => Text::Hosts,
         SettingsPage::Notifications => Text::Notifications,
+        SettingsPage::Usage => Text::Usage,
         SettingsPage::About => Text::About,
     }
 }
@@ -64,19 +77,26 @@ fn name(page: SettingsPage) -> Text {
 pub struct SettingsWindow {
     desktop: Entity<Desktop>,
     host: Entity<HostPage>,
+    sees_usage: bool,
 }
 
 impl SettingsWindow {
     pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_in(&desktop, window, |this, _, window, cx| {
+            this.see_usage(cx);
             this.show_title(window, cx);
             cx.notify();
         })
         .detach();
         app::look_up_system_choices(cx);
         system_panels::leave_out_of_window_menu(window);
-        cx.observe_window_activation(window, |_, window, cx| {
-            if window.is_window_active() {
+        cx.observe_window_activation(window, |this, window, cx| {
+            let is_active = window.is_window_active();
+            app::apply_later(Action::LookAtSettings(is_active), cx);
+            if is_active {
+                if this.sees_usage {
+                    app::apply_later(Action::SeeUsage(true), cx);
+                }
                 app::look_up_system_choices(cx);
             }
             app::system_appearance_changed(cx);
@@ -84,17 +104,34 @@ impl SettingsWindow {
             cx.notify();
         })
         .detach();
-        let this = Self {
+        cx.on_release(|this, cx| {
+            app::apply_later(Action::LookAtSettings(false), cx);
+            if this.sees_usage {
+                app::apply_later(Action::SeeUsage(false), cx);
+            }
+        })
+        .detach();
+        let mut this = Self {
             host: cx.new(|cx| HostPage::new(desktop.clone(), cx)),
             desktop,
+            sees_usage: false,
         };
+        this.see_usage(cx);
         this.show_title(window, cx);
         this
     }
 
+    fn see_usage(&mut self, cx: &mut Context<Self>) {
+        let page = self.desktop.read(cx).state().settings_page;
+        let sees = page == SettingsPage::Usage;
+        if std::mem::replace(&mut self.sees_usage, sees) != sees {
+            app::apply_later(Action::SeeUsage(sees), cx);
+        }
+    }
+
     fn show_title(&self, window: &mut Window, cx: &Context<Self>) {
         let state = self.desktop.read(cx).state();
-        window.set_window_title(name(state.settings_page).in_language(state.language));
+        window.set_window_title(name(shown_page(state, cx)).in_language(state.language));
     }
 
     fn categories(
@@ -110,12 +147,12 @@ impl SettingsWindow {
             .border_color(cx.theme().sidebar_border)
             .px(layout::SIDEBAR_INSET)
             .gap(layout::TIGHT_GAP)
-            .children(categories().map(|(page, id, icon)| {
+            .children(categories(cx).into_iter().map(|(page, id, icon)| {
                 sidebar_row(
                     id,
                     icon,
                     words.get(name(page)),
-                    page == state.settings_page,
+                    page == shown_page(state, cx),
                     window.is_window_active(),
                     cx,
                 )
@@ -161,7 +198,7 @@ impl SettingsWindow {
                     .pl(layout::PAGE_INSET)
                     .gap(layout::WIDE_GAP)
                     .child(heading(
-                        words.get(name(state.settings_page)),
+                        words.get(name(shown_page(state, cx))),
                         layout::BASE_TEXT,
                     ))
                     .when(is_reloading && state.is_reloading(), |title| {
@@ -288,42 +325,6 @@ impl SettingsWindow {
             )
             .into_any_element()
     }
-
-    fn about(words: &Words, cx: &Context<Self>) -> AnyElement {
-        v_flex()
-            .gap(layout::PAGE_INSET)
-            .child(
-                v_flex()
-                    .items_center()
-                    .gap(layout::GAP)
-                    .child(paw(layout::ABOUT_PAW))
-                    .child(heading("Purrdr", layout::TITLE_TEXT))
-                    .child(note(&format!("{} {VERSION}", words.get(Text::Version)), cx)),
-            )
-            .when_some(licenses::file(), |page, file| {
-                let name = words.get(Text::ThirdPartyLicenses);
-                page.child(
-                    card(cx).p_0().child(
-                        Button::new("third-party-licenses")
-                            .ghost()
-                            .w_full()
-                            .h_auto()
-                            .p(layout::CARD_INSET)
-                            .rounded(habits(cx).card_radius)
-                            .accessibility_label(name)
-                            .child(row(
-                                name,
-                                Icon::new(IconName::ChevronRight)
-                                    .small()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .into_any_element(),
-                            ))
-                            .on_click(move |_, _, cx| cx.open_with_system(&file)),
-                    ),
-                )
-            })
-            .into_any_element()
-    }
 }
 
 impl Render for SettingsWindow {
@@ -331,7 +332,7 @@ impl Render for SettingsWindow {
         app::show_what_can_be_copied(None, window, cx);
         let state = self.desktop.read(cx).state().clone();
         let words = Words(state.language);
-        let page = match state.settings_page {
+        let page = match shown_page(&state, cx) {
             SettingsPage::General => Self::general(&state, &words, cx),
             SettingsPage::Appearance => Self::appearance(&state, &words, cx),
             SettingsPage::Hosts if host_page::shown(&state).is_some() => {
@@ -341,7 +342,8 @@ impl Render for SettingsWindow {
             SettingsPage::Notifications => {
                 notifications_page::page(&state, &words, cx).into_any_element()
             }
-            SettingsPage::About => Self::about(&words, cx),
+            SettingsPage::Usage => usage_page::page(&state, &words, cx).into_any_element(),
+            SettingsPage::About => about::page(&words, cx),
         };
         let draws_close = habits(cx).draws_close(window.window_decorations());
         let close = h_flex()

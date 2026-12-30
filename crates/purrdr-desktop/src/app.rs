@@ -11,11 +11,12 @@ use gpui_kit::{
     WindowId, WindowOptions, px, size,
 };
 use purrdr_desktop_core::{
-    Action, AddingHost, ChatKey, Columns, Content, Desktop, HostId, HostPart, Language,
+    Action, AddingHost, AskedTo, ChatKey, Columns, Content, Desktop, HostId, HostPart, Language,
     LoginItemStatus, NewDeviceKey, Notification, NotificationTag, OpenedAgain, Place, SettingsPage,
-    State, Step, TabAct, Text, UpkeepAct, VersionCheck, ViewAct, Viewer, WindowPlacement,
+    State, Step, TabAct, Text, Typed, UpkeepAct, VersionCheck, ViewAct, Viewer, WindowPlacement,
 };
 
+use crate::about::AboutWindow;
 use crate::arrangement::Arrangement;
 use crate::chat_window::ChatWindowView;
 use crate::commands::{
@@ -27,9 +28,11 @@ use crate::keys::{self, LatestMessage, PageDown, PageUp};
 use crate::login_item::{self, LoginItem, LoginItemAnswer, LoginItemNews};
 use crate::main_window::MainWindow;
 use crate::notifier::{Clicks, Notifier, Permission, Permissions, Sounds, Withdrawn};
+use crate::opened_link::LinkNotices;
 use crate::parts::{Words, window_options};
 use crate::settings_window::SettingsWindow;
 use crate::system::{self, System, habits};
+use crate::tailscale_view::TailscaleView;
 use crate::terminal_view::TerminalView;
 use crate::tray::{self, Tray, TrayChoice, TrayEvent, TrayEvents, TrayLook, TrayPresence};
 use crate::{agents_view, closing, dock, layout, placement, system_message, theme};
@@ -66,6 +69,7 @@ struct Shell {
     looked_at: Option<Columns>,
     view: Option<WeakEntity<MainWindow>>,
     settings: Option<AnyWindowHandle>,
+    about: Option<AnyWindowHandle>,
     chats: HashMap<ChatKey, ShownChat>,
     brings_chats_back: bool,
     chat_in_front: Option<ChatKey>,
@@ -82,6 +86,8 @@ struct Shell {
     waits_for_tray: bool,
     is_quitting: bool,
     explains_closing: bool,
+    tailscale: Entity<TailscaleView>,
+    link_notices: Entity<LinkNotices>,
 }
 
 impl Global for Shell {}
@@ -109,6 +115,8 @@ pub fn start_as(
     let mut shown = desktop.state().clone();
     let updates = desktop.take_updates();
     let desktop = cx.new(|_| desktop);
+    let tailscale = cx.new(|cx| TailscaleView::new(desktop.clone(), cx));
+    let link_notices = cx.new(|cx| LinkNotices::new(desktop.clone(), cx));
     cx.set_global(Shell {
         desktop: desktop.clone(),
         notifier: notifier.clone(),
@@ -120,6 +128,7 @@ pub fn start_as(
         looked_at: None,
         view: None,
         settings: None,
+        about: None,
         chats: HashMap::new(),
         brings_chats_back: true,
         chat_in_front: None,
@@ -139,6 +148,8 @@ pub fn start_as(
         waits_for_tray: false,
         is_quitting: false,
         explains_closing: false,
+        tailscale,
+        link_notices,
     });
     show_choices(&shown, cx);
     follow(&*notifier, cx);
@@ -264,18 +275,30 @@ pub fn open_at_login(on: bool, cx: &mut App) {
 fn open_notification(tag: NotificationTag, cx: &mut App) {
     let shell = cx.global::<Shell>();
     let state = shell.desktop.read(cx).state();
-    let is_about_host = state.host_of(&tag).is_some();
+    let opens_settings = state.opens_settings(&tag);
     let beside = state.window_told_of(&tag).map(|window| window.chat.clone());
-    let has_main = shell.main.is_some();
     apply(Action::OpenNotification(tag), cx);
     if let Some(chat) = beside {
         show_chat_window(&chat, cx);
         cx.activate(true);
-    } else if is_about_host && has_main {
+    } else {
+        come_forward_to(opens_settings, cx);
+    }
+}
+
+pub fn open_link(link: Typed, cx: &mut App) {
+    let state = cx.global::<Shell>().desktop.read(cx).state();
+    let is_about_host = state.linked_host(&link).is_some();
+    apply(Action::OpenLink(link), cx);
+    come_forward_to(is_about_host, cx);
+}
+
+fn come_forward_to(settings: bool, cx: &mut App) {
+    if settings && cx.global::<Shell>().main.is_some() {
         open_settings(cx);
         cx.activate(true);
     } else {
-        cx.global_mut::<Shell>().then_opens_settings = is_about_host;
+        cx.global_mut::<Shell>().then_opens_settings = settings;
         come_forward(cx);
     }
 }
@@ -511,6 +534,30 @@ pub fn open_from_list(chat: ChatKey, cx: &mut App) {
     open_to_write(Action::OpenChat(chat), cx);
 }
 
+fn ask_what_waits(cx: &mut App) {
+    let shell = cx.global::<Shell>();
+    let (tailscale, link_notices) = (shell.tailscale.clone(), shell.link_notices.clone());
+    tailscale.update(cx, |_, cx| TailscaleView::follow_later(cx));
+    link_notices.update(cx, |_, cx| LinkNotices::follow_later(cx));
+}
+
+pub fn window_in_front(cx: &mut App) -> Option<AnyWindowHandle> {
+    if cx.active_window().is_none() {
+        come_forward(cx);
+    }
+    cx.active_window().or_else(|| window_to_ask_in(cx))
+}
+
+pub fn window_to_ask_in(cx: &App) -> Option<AnyWindowHandle> {
+    let shell = cx.global::<Shell>();
+    let windows = cx.windows();
+    let active = cx
+        .active_window()
+        .filter(|active| Some(*active) != shell.about);
+    let mut choices = [active, shell.main, shell.settings, shell.about].into_iter();
+    choices.find_map(|window| window.filter(|window| windows.contains(window)))
+}
+
 fn show_choices(state: &State, cx: &mut App) {
     set_locale(match state.language {
         Language::English => "en",
@@ -541,7 +588,7 @@ pub fn show_menus(cx: &mut App) {
         };
         let (can_copy, can_reload) = (
             shell.can_copy,
-            what_reloads(front.as_ref(), state).is_some(),
+            !is_about_in_front(cx) && what_reloads(front.as_ref(), state).is_some(),
         );
         let windows = OpenWindow::all(state, front.as_ref());
         let is_checking_version = state.version_check == VersionCheck::Checking;
@@ -627,6 +674,7 @@ fn listen(cx: &mut App) {
     cx.on_action(|_: &LatestMessage, cx| in_conversation(cx, ConversationView::go_to_latest));
     cx.on_window_closed(|cx, closed| {
         show_menus(cx);
+        ask_what_waits(cx);
         let main = cx.global::<Shell>().main;
         if main.is_some_and(|main| main.window_id() == closed) {
             let shell = cx.global_mut::<Shell>();
@@ -677,8 +725,11 @@ fn listen(cx: &mut App) {
 
 pub fn listen_for_opening(mut opened_again: OpenedAgain, cx: &mut App) {
     cx.spawn(async move |cx| {
-        while opened_again.next().await.is_some() {
-            cx.update(come_forward);
+        while let Some(asked) = opened_again.next().await {
+            cx.update(|cx| match asked {
+                AskedTo::ComeForward => come_forward(cx),
+                AskedTo::Open(link) => open_link(link, cx),
+            });
         }
     })
     .detach();
@@ -1177,6 +1228,7 @@ fn open_main_window(cx: &mut App) {
             shell.opens_main = false;
             let opens_settings = std::mem::take(&mut shell.then_opens_settings);
             show_menus(cx);
+            ask_what_waits(cx);
             bring_chats_back(cx);
             if opens_settings {
                 open_settings(cx);
@@ -1196,8 +1248,38 @@ fn open_main_window(cx: &mut App) {
 }
 
 pub fn open_about(cx: &mut App) {
+    if habits(cx).about_window {
+        return open_about_window(cx);
+    }
     apply(Action::ShowSettingsPage(SettingsPage::About), cx);
     open_settings(cx);
+}
+
+fn open_about_window(cx: &mut App) {
+    if comes_to_front(cx.global::<Shell>().about, cx) {
+        return;
+    }
+    let desktop = desktop(cx);
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::centered(None, layout::ABOUT_WINDOW, cx)),
+        window_min_size: Some(layout::ABOUT_WINDOW),
+        is_minimizable: false,
+        is_resizable: false,
+        ..window_options()
+    };
+    cx.open_window(options, move |window, cx| {
+        cx.global_mut::<Shell>().about = Some(window.window_handle());
+        let view = cx.new(|cx| AboutWindow::new(desktop, window, cx));
+        cx.new(|cx| Root::new(view, window, cx))
+    })
+    .detach_and_log_err(cx);
+}
+
+fn comes_to_front(window: Option<AnyWindowHandle>, cx: &mut App) -> bool {
+    window.is_some_and(|window| {
+        let shown = window.update(cx, |_, window, _| window.activate_window());
+        shown.is_ok()
+    })
 }
 
 fn open_hosts(cx: &mut App) {
@@ -1227,7 +1309,7 @@ pub fn show_new_device(device: NewDeviceKey, cx: &mut App) {
 }
 
 pub fn reload(cx: &mut App) {
-    if cx.active_window().is_none() {
+    if cx.active_window().is_none() || is_about_in_front(cx) {
         return;
     }
     let state = cx.global::<Shell>().desktop.read(cx).state();
@@ -1241,11 +1323,20 @@ fn what_reloads(front: Option<&Viewer>, state: &State) -> Option<Action> {
         let can_reload = state.can_reload(viewer);
         return can_reload.then(|| Action::Reload(viewer.clone()));
     }
-    let shows_hosts = state.settings_page == SettingsPage::Hosts && !state.hosts.is_empty();
-    shows_hosts.then(|| match &state.host_page {
-        Some(host) => Action::ReloadHost(host.clone()),
-        None => Action::ReloadHosts,
-    })
+    if state.hosts.is_empty() {
+        return None;
+    }
+    match (state.settings_page, &state.host_page) {
+        (SettingsPage::Hosts, Some(host)) => Some(Action::ReloadHost(host.clone())),
+        (SettingsPage::Hosts, None) => Some(Action::ReloadHosts),
+        (SettingsPage::Usage, _) => Some(Action::ReloadUsage),
+        _ => None,
+    }
+}
+
+fn is_about_in_front(cx: &App) -> bool {
+    let about = cx.global::<Shell>().about;
+    about.is_some() && about == cx.active_window()
 }
 
 pub fn leave_guide(action: Action, cx: &mut App) {
@@ -1282,13 +1373,10 @@ pub fn check_for_updates(cx: &mut App) {
 }
 
 pub fn open_settings(cx: &mut App) {
-    if let Some(settings) = cx.global::<Shell>().settings {
-        let shown = settings.update(cx, |_, window, _| window.activate_window());
-        if shown.is_ok() {
-            return;
-        }
+    if comes_to_front(cx.global::<Shell>().settings, cx) {
+        return;
     }
-    let desktop = cx.global::<Shell>().desktop.clone();
+    let desktop = desktop(cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::centered(None, layout::SETTINGS_WINDOW, cx)),
         window_min_size: Some(layout::SETTINGS_WINDOW),

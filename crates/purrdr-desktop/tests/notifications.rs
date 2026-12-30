@@ -7,7 +7,7 @@ use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext, px, size};
 use purrdr_desktop::System;
 use purrdr_desktop_core::{NotificationKind, NotificationPermission, NotificationTag};
-use purrdr_desktop_testing::{Computer, FakeChat, approval};
+use purrdr_desktop_testing::{Computer, FakeChat, FakePlan, approval};
 use support::{Notices, Screen, add_host, pair, strike};
 
 const REFUNDS: &str = "Refund retries, Working, Studio Mac";
@@ -769,4 +769,128 @@ fn the_message_cannot_be_chosen_while_notifications_are_off(cx: &mut TestAppCont
     assert_eq!(screen.find(settings, WITH_MESSAGE).disabled(), Some(true));
     screen.click(settings, "notify");
     assert_ne!(screen.find(settings, WITH_MESSAGE).disabled(), Some(true));
+}
+
+const TEST: &str = "send-test-notification";
+
+#[gpui_kit::test]
+fn a_test_goes_to_the_system_with_the_keyboard(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    let settings = open_page(&mut screen);
+    assert_eq!(screen.find(settings, TEST).disabled(), Some(true));
+    screen.click(settings, "notify");
+    assert_ne!(screen.find(settings, TEST).disabled(), Some(true));
+    for _ in 0..20 {
+        if screen.find(settings, TEST).focused() == Some(true) {
+            break;
+        }
+        screen.press("tab");
+    }
+    strike(&mut screen, "enter");
+    assert_eq!(titles(&screen), ["Test Notification"]);
+    let tag = screen.notices.shown()[0].tag.clone();
+    screen.notices.click(&tag);
+    screen.settle();
+    assert_eq!(screen.notices.withdrawn(), [tag]);
+}
+
+const UPDATE_FIRST: &str = "Update the host service to use these.";
+const REMIND: (&str, usize) = ("notify-when-still-waiting", 0);
+const NEW_SERVICE: (&str, usize) = ("notify-when-service-has-update", 0);
+
+fn with_version<'a>(version: &'static str, cx: &'a mut TestAppContext) -> Screen<'a> {
+    let computer = Computer::new();
+    computer.host.is_version(version);
+    let mut screen = Screen::open_on(computer, cx);
+    add_host(&mut screen, "Studio Mac");
+    screen
+}
+
+#[gpui_kit::test]
+fn a_host_can_remind_me(cx: &mut TestAppContext) {
+    let mut screen = with_version("0.30.0", cx);
+    let settings = open_page(&mut screen);
+    screen.click(settings, "notify");
+    assert!(screen.shows(settings, "Still Waiting for You"));
+    assert!(screen.shows(settings, "A reminder when an agent has waited a while"));
+    assert!(!screen.shows(settings, UPDATE_FIRST));
+    assert_eq!(screen.find(settings, REMIND).checked(), Some(false));
+    screen.click(settings, "category-hosts");
+    screen.click(settings, ("show-host", 0_usize));
+    assert!(!screen.shows(settings, UPDATE_FIRST));
+    screen.click(settings, REMIND);
+    let saved = screen.saved();
+    let chosen = &saved.state().hosts[0].notifications;
+    assert!(chosen.chooses(NotificationKind::StillWaiting));
+}
+
+#[gpui_kit::test]
+fn a_host_whose_service_is_too_old_says_what_to_do_first(cx: &mut TestAppContext) {
+    let mut screen = with_version("0.6.0", cx);
+    let settings = open_page(&mut screen);
+    screen.click(settings, "notify");
+    assert_eq!(screen.times_read(settings, UPDATE_FIRST), 1);
+    assert_eq!(screen.find(settings, REMIND).disabled(), Some(true));
+    assert_eq!(screen.find(settings, NEW_SERVICE).disabled(), Some(true));
+    screen.click(settings, "category-hosts");
+    screen.click(settings, ("show-host", 0_usize));
+    assert_eq!(screen.times_read(settings, UPDATE_FIRST), 1);
+    assert_eq!(screen.find(settings, REMIND).disabled(), Some(true));
+    assert_eq!(screen.find(settings, NEW_SERVICE).disabled(), Some(true));
+}
+
+#[gpui_kit::test]
+fn a_click_about_a_new_version_opens_host_service(cx: &mut TestAppContext) {
+    let mut screen = at_work(cx);
+    screen.computer.host.upkeep().latest_is("0.31.0");
+    screen.computer.host.upkeep().updates_by_itself(false);
+    let settings = open_page(&mut screen);
+    assert!(screen.shows(settings, "Click it to open Host Service"));
+    screen.click(settings, NEW_SERVICE);
+    close(&mut screen, settings);
+    assert_eq!(titles(&screen), ["Update Available for Studio Mac"]);
+    let tag = screen.notices.shown()[0].tag.clone();
+    screen.notices.click(&tag);
+    screen.settle();
+    let settings = screen.other_window().expect("設定視窗已開啟");
+    assert!(screen.has(settings, "update-host-service"));
+    assert_eq!(screen.notices.withdrawn(), [tag]);
+}
+
+const ABOUT_USAGE: &str = "notify-about-usage";
+
+#[gpui_kit::test]
+fn running_low_can_be_told_and_a_click_opens_usage(cx: &mut TestAppContext) {
+    let mut screen = with_version("0.30.0", cx);
+    let plan = FakePlan::of("demo@example.com", "2025-12-05T01:00:00Z");
+    let plan = plan.used("five_hour", 85., "2999-01-01T00:00:00Z");
+    screen.computer.host.usage().is("claude", plan);
+    let settings = open_page(&mut screen);
+    let choice = screen.find(settings, ABOUT_USAGE);
+    assert_eq!(choice.disabled(), Some(true));
+    screen.click(settings, "notify");
+    assert_eq!(screen.find(settings, ABOUT_USAGE).checked(), Some(false));
+    assert!(screen.shows(
+        settings,
+        "At 80% and at 95%. Checked only while Purrdr is open."
+    ));
+    screen.click(settings, ABOUT_USAGE);
+    assert!(screen.saved().state().notifies_about_usage);
+    screen.click(settings, "category-usage");
+    screen.settle();
+    assert_eq!(titles(&screen), ["Claude Usage Is at 80%"]);
+    screen.click(settings, "category-general");
+    let tag = screen.notices.shown()[0].tag.clone();
+    screen.notices.click(&tag);
+    screen.settle();
+    assert!(screen.shows(settings, "Plan Usage"));
+    assert_eq!(screen.notices.withdrawn(), [tag]);
+}
+
+#[gpui_kit::test]
+fn a_host_too_old_to_report_usage_is_named(cx: &mut TestAppContext) {
+    let mut screen = with_version("0.18.2", cx);
+    let settings = open_page(&mut screen);
+    let told = "At 80% and at 95%. The host service on Studio Mac is too old to report usage.";
+    assert!(screen.shows(settings, told));
 }

@@ -15,6 +15,7 @@ mod service_setup;
 mod ssh;
 mod terminal;
 mod upkeep;
+mod usage;
 mod workspaces;
 
 pub use agent::FakeAgent;
@@ -36,9 +37,10 @@ pub use requests::{
 };
 pub use secrets::MemorySecrets;
 pub use service_setup::{Installing, Removing, ServiceSetup};
-pub use ssh::{HostKey, HostsOverSsh};
+pub use ssh::{HostKey, HostsOverSsh, SIGN_IN_PAGE};
 pub use terminal::FakeTerminal;
 pub use upkeep::FakeUpkeep;
+pub use usage::{FakePlan, FakeUsage};
 pub use workspaces::{
     FakeSession, claude_offers, git_refused, herdr_error, may_have_reached_herdr,
 };

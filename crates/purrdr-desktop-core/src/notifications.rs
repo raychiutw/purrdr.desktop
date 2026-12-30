@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::time::{Duration, SystemTime};
 use std::{fmt, mem};
 
+use jiff::ZonedDateTime;
 use serde::{Deserialize, Serialize};
 
 use purrdr_relay_client as relay;
@@ -10,11 +11,18 @@ use crate::absences::{Absences, Lasting, Presence, ToCount};
 use crate::host_book::Hosts;
 use crate::message_start::safe_start;
 use crate::new_devices::NewDevices;
+use crate::reminders::{Reminders, ToRemind, Waiting};
 use crate::requests::{ChatPlace, Need, Requests, Waits};
 use crate::runner::Work;
+use crate::service_news::ServiceNews;
+use crate::usage_news::UsageNews;
 use crate::{Chat, ChatKey, ChatStatus, HostId, Language, State, Text};
 
 const NEW_DEVICE: &str = "new-device:";
+const NEW_SERVICE: &str = "new-service-version:";
+const SERVICE_NOT_UPDATED: &str = "service-not-updated:";
+const PLAN_USAGE: &str = "plan-usage:";
+const TEST: &str = "test-notification";
 const BETWEEN_SOUNDS: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,10 +30,22 @@ pub enum NotificationKind {
     NeedsYou,
     Done,
     HostOffline,
+    StillWaiting,
+    HostServiceUpdate,
 }
 
 impl NotificationKind {
-    pub const ALL: [Self; 3] = [Self::NeedsYou, Self::Done, Self::HostOffline];
+    pub const ALL: [Self; 5] = [
+        Self::NeedsYou,
+        Self::Done,
+        Self::HostOffline,
+        Self::StillWaiting,
+        Self::HostServiceUpdate,
+    ];
+
+    pub fn needs_newer_service(self) -> bool {
+        matches!(self, Self::StillWaiting | Self::HostServiceUpdate)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,6 +56,8 @@ pub struct HostNotifications {
     needs_you: bool,
     done: bool,
     offline: bool,
+    still_waiting: bool,
+    host_service_update: bool,
 }
 
 impl Default for HostNotifications {
@@ -45,6 +67,8 @@ impl Default for HostNotifications {
             needs_you: true,
             done: false,
             offline: false,
+            still_waiting: false,
+            host_service_update: false,
         }
     }
 }
@@ -59,6 +83,8 @@ impl HostNotifications {
             NotificationKind::NeedsYou => self.needs_you,
             NotificationKind::Done => self.done,
             NotificationKind::HostOffline => self.offline,
+            NotificationKind::StillWaiting => self.still_waiting,
+            NotificationKind::HostServiceUpdate => self.host_service_update,
         }
     }
 
@@ -79,8 +105,19 @@ impl HostNotifications {
             NotificationKind::NeedsYou => &mut self.needs_you,
             NotificationKind::Done => &mut self.done,
             NotificationKind::HostOffline => &mut self.offline,
+            NotificationKind::StillWaiting => &mut self.still_waiting,
+            NotificationKind::HostServiceUpdate => &mut self.host_service_update,
         } = is_chosen;
     }
+}
+
+pub(crate) enum Subject {
+    Chat(ChatKey),
+    Host(HostId),
+    Service(HostId),
+    Usage,
+    NewDevice,
+    Test,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -95,21 +132,40 @@ impl NotificationTag {
         &self.0
     }
 
-    pub(crate) fn chat(&self) -> Option<ChatKey> {
-        ChatKey::parse(&self.0)
+    pub(crate) fn subject(&self) -> Subject {
+        if self.0 == TEST {
+            Subject::Test
+        } else if self.0.starts_with(NEW_DEVICE) {
+            Subject::NewDevice
+        } else if self.0.starts_with(PLAN_USAGE) {
+            Subject::Usage
+        } else if let Some(host) = self.after(NEW_SERVICE).or(self.after(SERVICE_NOT_UPDATED)) {
+            Subject::Service(HostId::known(host))
+        } else if let Some(chat) = ChatKey::parse(&self.0) {
+            Subject::Chat(chat)
+        } else {
+            Subject::Host(HostId::known(&self.0))
+        }
     }
 
-    pub(crate) fn host(&self) -> Option<HostId> {
-        let is_host = self.chat().is_none() && !self.is_about_new_device();
-        is_host.then(|| HostId::known(&self.0))
+    fn after(&self, start: &str) -> Option<&str> {
+        self.0.strip_prefix(start)
+    }
+
+    fn about_usage(news: &UsageNews) -> Self {
+        Self(format!("{PLAN_USAGE}{}:{}", news.limit(), news.threshold))
+    }
+
+    fn about_service(host: &HostId, news: &ServiceNews) -> Self {
+        let start = match news {
+            ServiceNews::NewVersion { .. } => NEW_SERVICE,
+            ServiceNews::NotUpdated { .. } => SERVICE_NOT_UPDATED,
+        };
+        Self(format!("{start}{}", host.as_str()))
     }
 
     pub(crate) fn about_new_device(host: &HostId, asked_at: &str, number: u64) -> Self {
         Self(format!("{NEW_DEVICE}{}:{asked_at}:{number}", host.as_str()))
-    }
-
-    fn is_about_new_device(&self) -> bool {
-        self.0.starts_with(NEW_DEVICE)
     }
 
     pub(crate) fn of(chat: &ChatKey) -> Self {
@@ -168,6 +224,7 @@ pub(crate) struct Notifications {
     at_work: HashSet<ChatPlace>,
     known_devices: HashSet<NotificationTag>,
     absences: Absences,
+    reminders: Reminders,
     coming: Vec<Coming>,
     told: Vec<Notification>,
     last_sound: Option<SystemTime>,
@@ -180,13 +237,32 @@ impl Notifications {
 
     pub fn starts_with_requests(&mut self, host: &HostId, requests: &Requests) {
         if self.with_requests.insert(host.clone()) {
+            self.knew(host, requests);
             self.knows(requests, |waits| {
                 waits.place.host == *host && waits.need != Need::Unexplained
             });
         }
     }
 
+    pub fn wait_counted(&mut self, counted: &ToRemind) {
+        self.reminders.counted(counted);
+    }
+
+    pub fn test(&mut self, language: Language) {
+        self.tell(
+            NotificationTag::new(TEST),
+            NotificationKind::Done,
+            Text::TestNotification.in_language(language).to_owned(),
+            Text::NotificationsWork.in_language(language).to_owned(),
+        );
+    }
+
+    pub fn is_up_to_date(&mut self, host: &HostId) {
+        self.reminders.is_up_to_date(host);
+    }
+
     pub fn line_broke(&mut self, host: &HostId) {
+        self.reminders.line_broke(host);
         let known = self.known.iter();
         let unexplained = known
             .filter(|(place, need)| place.host == *host && *need == Need::Unexplained)
@@ -196,6 +272,7 @@ impl Notifications {
 
     pub fn starts_with_chats(&mut self, host: &HostId, requests: &Requests) {
         if self.with_chats.insert(host.clone()) {
+            self.knew(host, requests);
             self.knows(requests, |waits| {
                 waits.place.host == *host && waits.need == Need::Unexplained
             });
@@ -206,6 +283,16 @@ impl Notifications {
         self.knows(requests, |waits| {
             !waits.follows_answer && hosts.is_at(chat, &waits.place)
         });
+    }
+
+    fn knew(&mut self, host: &HostId, requests: &Requests) {
+        let mut waiting = Waiting::new();
+        for waits in requests.waits() {
+            if waits.place.host == *host {
+                add(&mut waiting, &waits);
+            }
+        }
+        self.reminders.knew(waiting);
     }
 
     fn knows(&mut self, requests: &Requests, which: impl Fn(&Waits) -> bool) {
@@ -288,25 +375,31 @@ impl Notifications {
         };
         let is_current = |chat: &ChatKey, kind| {
             let is_current = match kind {
-                NotificationKind::NeedsYou => still_waits(chat),
+                NotificationKind::NeedsYou | NotificationKind::StillWaiting => still_waits(chat),
                 NotificationKind::Done => may_still_be_done(hosts, chat),
-                NotificationKind::HostOffline => false,
+                NotificationKind::HostOffline | NotificationKind::HostServiceUpdate => false,
             };
             is_current && may_tell(chat, kind)
         };
         let waits = |tag: &NotificationTag| new_devices.waiting().any(|(waits, _)| waits == tag);
-        self.told.retain(|told| match told.tag.host() {
-            Some(host) => may_tell_about(&host, hosts, state),
-            None if told.tag.is_about_new_device() => state.notifies && waits(&told.tag),
-            None => {
-                let chat = told.tag.chat();
-                chat.is_some_and(|chat| is_current(&chat, told.kind))
-            }
+        self.told.retain(|told| match told.tag.subject() {
+            Subject::Chat(chat) => is_current(&chat, told.kind),
+            Subject::Host(host) => may_tell_about(&host, hosts, state),
+            Subject::NewDevice => state.notifies && waits(&told.tag),
+            Subject::Usage => state.notifies && state.notifies_about_usage,
+            Subject::Service(_) | Subject::Test => state.notifies,
         });
         let before = self.last;
+        let mut still_waiting = Waiting::new();
+        for waits in waiting.iter().filter(|waits| waits.is_current) {
+            add(&mut still_waiting, waits);
+        }
+        let behind = waiting.iter().filter(|waits| !waits.is_up_to_date);
+        let behind: HashSet<_> = behind.map(|waits| waits.place.host.clone()).collect();
+        let is_sure = |host: &HostId| hosts.is_connected(host) && !behind.contains(host);
+        let (mut works, long) = self.reminders.follow(still_waiting, is_sure);
         self.coming
             .retain(|coming| is_current(&coming.chat, coming.kind));
-        let mut works = Vec::new();
         let known = mem::take(&mut self.known);
         for waits in waiting {
             let place = &waits.place;
@@ -349,6 +442,15 @@ impl Notifications {
                     waits_for_message,
                     hosts,
                 ));
+            }
+        }
+        for place in long {
+            let chats = state.chats().iter();
+            let mut chats = chats.filter(|chat| hosts.is_at(&chat.key, &place));
+            if let Some(chat) = chats.next()
+                && may_tell(&chat.key, NotificationKind::StillWaiting)
+            {
+                self.tell_of_chat(chat, NotificationKind::StillWaiting, None, state.language);
             }
         }
         self.tell_what_is_ready(hosts, state);
@@ -481,6 +583,51 @@ impl Notifications {
         );
     }
 
+    pub fn tell_of_usage(&mut self, news: &UsageNews, now: &ZonedDateTime, language: Language) {
+        self.tell(
+            NotificationTag::about_usage(news),
+            NotificationKind::Done,
+            news.title(language),
+            news.body(now, language),
+        );
+    }
+
+    pub fn keep_of_service(&mut self, host: &HostId, news: &[ServiceNews]) {
+        let current = news.iter();
+        let current = current.map(|news| NotificationTag::about_service(host, news));
+        let current: Vec<_> = current.collect();
+        self.told.retain(|told| match told.tag.subject() {
+            Subject::Service(about) if about == *host => current.contains(&told.tag),
+            _ => true,
+        });
+    }
+
+    pub fn tell_of_service(&mut self, host: &HostId, news: &ServiceNews, state: &State) {
+        let Some(host) = state.hosts.iter().find(|kept| kept.id == *host) else {
+            return;
+        };
+        let title = match news {
+            ServiceNews::NewVersion { .. } => Text::UpdateAvailableForHost,
+            ServiceNews::NotUpdated { .. } => Text::ServiceOnHostNotUpdated,
+        };
+        let title = title.in_language(state.language);
+        let body = match news {
+            ServiceNews::NewVersion { running, latest } => Text::ServiceCanBeUpdated
+                .in_language(state.language)
+                .replace("{from}", running)
+                .replace("{to}", latest),
+            ServiceNews::NotUpdated { running, .. } => Text::ServiceKeepsWorking
+                .in_language(state.language)
+                .replace("{version}", running),
+        };
+        self.tell(
+            NotificationTag::about_service(&host.id, news),
+            NotificationKind::HostServiceUpdate,
+            title.replace("{name}", &host.name),
+            body,
+        );
+    }
+
     fn tell_of_new_devices(&mut self, new_devices: &NewDevices, state: &State) {
         let known = mem::take(&mut self.known_devices);
         for (tag, device) in new_devices.waiting() {
@@ -509,6 +656,13 @@ impl Notifications {
     }
 }
 
+fn add(waiting: &mut Waiting, waits: &Waits) {
+    let requests = waiting.entry(waits.place.clone()).or_default();
+    if let Need::Request(request) = &waits.need {
+        requests.insert(request.clone());
+    }
+}
+
 fn may_tell_about(host: &HostId, hosts: &Hosts, state: &State) -> bool {
     state.notifies && hosts.is_kept_and_wants(host, NotificationKind::HostOffline)
 }
@@ -519,10 +673,11 @@ fn what_happened(kind: NotificationKind, is_named: bool, has_message: bool) -> T
         (NotificationKind::Done, true) => {
             (Text::NamedAgentIsDoneSaying, Text::SomeAgentIsDoneSaying)
         }
-        (NotificationKind::NeedsYou | NotificationKind::HostOffline, false) => {
-            (Text::NamedAgentNeedsYou, Text::SomeAgentNeedsYou)
+        (NotificationKind::StillWaiting, _) => {
+            (Text::NamedAgentStillWaits, Text::SomeAgentStillWaits)
         }
-        (NotificationKind::NeedsYou | NotificationKind::HostOffline, true) => (
+        (_, false) => (Text::NamedAgentNeedsYou, Text::SomeAgentNeedsYou),
+        (_, true) => (
             Text::NamedAgentNeedsYouSaying,
             Text::SomeAgentNeedsYouSaying,
         ),

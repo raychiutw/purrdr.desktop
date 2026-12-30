@@ -31,7 +31,7 @@ use crate::ssh::HostsOverSsh;
 use crate::workspaces::{Built, HOME, agents, said_beside};
 use crate::{
     FakeAgent, FakeChanges, FakeNewDevices, FakeNotes, FakePages, FakeRequests, FakeTerminal,
-    FakeUpkeep,
+    FakeUpkeep, FakeUsage,
 };
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
@@ -190,6 +190,7 @@ struct Shared {
     changes: FakeChanges,
     pages: FakePages,
     upkeep: FakeUpkeep,
+    usage: FakeUsage,
     new_devices: FakeNewDevices,
 }
 
@@ -285,6 +286,7 @@ impl FakeHost {
             changes: FakeChanges::default(),
             pages: FakePages::default(),
             upkeep: FakeUpkeep::default(),
+            usage: FakeUsage::default(),
             new_devices: FakeNewDevices::default(),
         }))
     }
@@ -315,6 +317,10 @@ impl FakeHost {
 
     pub fn upkeep(&self) -> &FakeUpkeep {
         &self.0.upkeep
+    }
+
+    pub fn usage(&self) -> &FakeUsage {
+        &self.0.usage
     }
 
     pub fn new_devices(&self) -> &FakeNewDevices {
@@ -687,6 +693,7 @@ impl FakeHost {
         self.agent_requests().is_cut_off();
         self.agent().is_cut_off();
         self.upkeep().is_cut_off();
+        self.usage().is_cut_off();
         self.new_devices().is_cut_off();
         ended
     }
@@ -736,6 +743,7 @@ impl FakeHost {
                 pushes = self.agent_requests().pushes() => pushes,
                 answers = self.agent().released() => answers,
                 answers = self.upkeep().released() => answers,
+                answers = self.usage().released() => answers,
                 pushes = self.new_devices().pushes() => pushes,
                 _ = changed.changed() => {
                     if matches!(self.records().reply, Reply::Offline | Reply::Silent) {
@@ -802,6 +810,7 @@ impl FakeHost {
         let answers = answers.or_else(|| self.pages().answer(asked));
         let answers = answers.or_else(|| self.new_devices().answer(asked));
         let answers = answers.or_else(|| self.keeps_up(asked));
+        let answers = answers.or_else(|| self.usage().answer(asked));
         let answers = answers.or_else(|| self.builds(asked));
         answers.unwrap_or_else(|| vec![self.answer(asked, token, readings)])
     }
@@ -942,7 +951,7 @@ impl Connector for Relay {
     }
 
     fn reach_ssh(&self, destination: SshDestination) -> BoxFuture<'_, Result<SshReach, Error>> {
-        Box::pin(async move { self.ssh.reach(destination) })
+        Box::pin(async move { self.ssh.reach(destination).await })
     }
 
     fn trust_ssh(&self, host_key: SshHostKey) -> BoxFuture<'_, Result<(), Error>> {
@@ -991,7 +1000,7 @@ impl Connector for Relay {
                     }
                     host.opens_over_https(&server, token)
                 }
-                Place::Ssh(place) => self.ssh.opens(&place, token),
+                Place::Ssh(place) => self.ssh.opens(&place, token).await,
                 _ => self.here.opens(token),
             }
         })

@@ -85,6 +85,10 @@ pub fn switch(
 }
 
 pub fn choice(name: Text, told: Text, switch: Switch, words: &Words, cx: &App) -> Div {
+    told_choice(name, words.get(told), switch, words, cx)
+}
+
+pub fn told_choice(name: Text, told: &str, switch: Switch, words: &Words, cx: &App) -> Div {
     h_flex()
         .w_full()
         .gap(layout::WIDE_GAP)
@@ -95,7 +99,7 @@ pub fn choice(name: Text, told: Text, switch: Switch, words: &Words, cx: &App) -
                 .flex_1()
                 .min_w_0()
                 .child(words.get(name))
-                .child(small_note(words.get(told), cx)),
+                .child(small_note(told, cx)),
         )
         .child(div().flex_none().child(switch))
 }

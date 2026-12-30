@@ -41,22 +41,27 @@ mod new_version;
 mod notes;
 mod notifications;
 mod only_one;
+mod opened_links;
 mod outbox;
 mod pages;
 mod pairing_link;
 mod palette;
 mod pane_layout;
 mod past_sessions;
+mod plan_usage;
+mod reminders;
 mod request_card;
 mod requests;
 mod runner;
 mod secrets;
+mod service_news;
 mod service_upkeep;
 mod services;
 mod settings;
 mod settings_file;
 mod ssh;
 mod tab_changes;
+mod tailscale;
 mod terminal;
 mod terminal_colors;
 mod terminal_glyphs;
@@ -69,6 +74,7 @@ mod this_computer;
 mod typed;
 mod unread;
 mod upkeep;
+mod usage_news;
 mod watch;
 mod window;
 mod worktrees;
@@ -77,9 +83,9 @@ pub use purrdr_relay_client::{
     ActivationItem, ActivationItemKind, ActivationItemState, ActivationProblem, AgentKind,
     DeviceTransport, HerdrByCommand, HerdrSetupFailure, HerdrSetupPhase, HerdrUpdateFailure,
     HerdrUpdateProgress, HerdrVersions, HostChange, HostServiceStatus, LastConnected, LastUpdate,
-    LaunchEffort, LaunchModel, NewestHerdr, PairedDevice, PaneId, PermissionMode, TaskId,
-    TerminalSize, Todo, TodoStatus, UpdateChannel, Workflow, WorkflowAgent, WorkflowAgentState,
-    WorkflowPhase, WorkspaceId,
+    LaunchEffort, LaunchModel, ModelGroup, NewestHerdr, PairedDevice, PaneId, PermissionMode,
+    TaskId, TerminalSize, Todo, TodoStatus, UpdateChannel, UsagePeriod, Workflow, WorkflowAgent,
+    WorkflowAgentState, WorkflowPhase, WorkspaceId,
 };
 
 pub use agents_upkeep::{AgentNote, AgentOnHost, AgentsUpkeep};
@@ -133,7 +139,8 @@ pub use notes::{ChatNote, NoteAct, NoteNumber, NoteTrouble};
 pub use notifications::{
     HostNotifications, Notification, NotificationKind, NotificationPermission, NotificationTag,
 };
-pub use only_one::{AlreadyOpen, OnlyOne, OpenedAgain};
+pub use only_one::{AlreadyOpen, AskedTo, OnlyOne, OpenedAgain};
+pub use opened_links::{LinkNotice, LinkedHost};
 pub use outbox::{
     Blocked, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus, StopTold, Stopping,
 };
@@ -146,6 +153,9 @@ pub use pane_layout::{
     LayoutStage, PaneCard, PanePosition, PaneRuns, PaneShare, TabLayout, TerminalTab, Toward,
 };
 pub use past_sessions::{SessionChoice, SessionPicker, SessionsStage};
+pub use plan_usage::{
+    NoUsage, OldUsage, Plan, PlanLimit, UsageAgent, UsageCard, UsageLevel, told_reset,
+};
 pub use request_card::{
     ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,
     LookElsewhere, Note, Problem, QuestionAsked, QuestionsAsked, RequestAct, RequestCard,
@@ -159,6 +169,7 @@ pub use ssh::{PresentedHostKey, SshTrouble};
 pub use tab_changes::{
     ClosingTab, ClosingWorkspace, Renamed, RenamingTab, TabAct, TabChange, TabTrouble, WorkingAgent,
 };
+pub use tailscale::{AskedToSignIn, SignInsAsked, TailscaleSignIn, TailscaleSignInKey};
 pub use terminal::{ChatTerminal, Pasted, TerminalEnd, TerminalStatus};
 pub use terminal_colors::{TERMINAL_BACKGROUND, TERMINAL_FOREGROUND};
 pub use terminal_glyphs::{Arms, Block, Glyph, LineWeight, glyph};

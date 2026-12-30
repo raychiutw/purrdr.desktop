@@ -7,6 +7,7 @@ use crate::chats::{ChatKey, ChatSort};
 use crate::connections::{ConnectionKind, ConnectionMethod, Connections};
 use crate::hosts::{Host, HostId, HostServiceId};
 use crate::unread::Unread;
+use crate::usage_news::ToldUsage;
 use crate::{ChatWindow, HostIcon, HostNotifications, LanguageChoice, Place, WindowPlacement};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +27,7 @@ pub enum SettingsPage {
     Appearance,
     Hosts,
     Notifications,
+    Usage,
     About,
 }
 
@@ -49,6 +51,8 @@ pub(crate) struct SavedHost {
     last_connected: Option<Timestamp>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     backup_declined: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    told_service_news: Vec<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     notes_allowed: bool,
     #[serde(flatten)]
@@ -65,6 +69,7 @@ impl From<&Host> for SavedHost {
             notifications: host.notifications.clone(),
             last_connected: host.last_connected,
             backup_declined: host.backup_declined,
+            told_service_news: host.told_service_news.clone(),
             notes_allowed: host.notes_allowed,
             connections: host.connections.clone(),
         }
@@ -79,6 +84,7 @@ impl From<SavedHost> for Host {
             notifications: saved.notifications,
             last_connected: saved.last_connected,
             backup_declined: saved.backup_declined,
+            told_service_news: saved.told_service_news,
             notes_allowed: saved.notes_allowed,
             ..Self::new(saved.id, saved.name, saved.connections)
         }
@@ -95,10 +101,15 @@ pub(crate) struct Settings {
     pub panel_width: Option<f32>,
     pub panel_open: bool,
     pub settings_page: SettingsPage,
+    pub shows_usage_left: bool,
+    pub shows_account_email: bool,
     #[serde(rename = "notifications")]
     pub notifies: bool,
     pub notifies_silently: bool,
     pub notifies_with_message: bool,
+    pub notifies_about_usage: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub told_usage: Vec<ToldUsage>,
     pub asked_about_notifications: bool,
     pub menu_bar_icon_hidden: bool,
     pub dock_number_hidden: bool,
@@ -171,9 +182,13 @@ impl Settings {
             panel_width: values.take("panel_width"),
             panel_open: values.take("panel_open"),
             settings_page: values.take("settings_page"),
+            shows_usage_left: values.take("shows_usage_left"),
+            shows_account_email: values.take("shows_account_email"),
             notifies: values.take("notifications"),
             notifies_silently: values.take("notifies_silently"),
             notifies_with_message: values.take("notifies_with_message"),
+            notifies_about_usage: values.take("notifies_about_usage"),
+            told_usage: values.take_each("told_usage"),
             asked_about_notifications: values.take("asked_about_notifications"),
             menu_bar_icon_hidden: values.take("menu_bar_icon_hidden"),
             dock_number_hidden: values.take("dock_number_hidden"),
@@ -237,6 +252,7 @@ impl Values {
             notifications: values.take("notifications"),
             last_connected: values.take("last_connected"),
             backup_declined: values.take("backup_declined"),
+            told_service_news: values.take_each("told_service_news"),
             notes_allowed: values.take("notes_allowed"),
             connections: values.connections(&id),
             id,

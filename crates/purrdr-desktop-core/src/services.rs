@@ -23,9 +23,11 @@ use crate::hosts::HostId;
 use crate::new_devices::NewDeviceWait;
 use crate::new_version::{Build, CheckFailure, NewVersion, ToCheck};
 use crate::pages::PageNews;
+use crate::reminders::ToRemind;
 use crate::requests::RequestNews;
 use crate::runner::Done;
 use crate::secrets::{Asking, SecretStore, SecretStoreFailed, SystemSecretStore};
+use crate::tailscale::{AskedToSignIn, SignInsAsked, SigningIn, TailscaleSignInKey};
 use crate::terminal_session::TerminalNews;
 use crate::this_computer::ThisComputer;
 use crate::watch::News;
@@ -41,6 +43,7 @@ pub struct Services {
     pub(crate) reach: Reach,
     pub(crate) clock: Clock,
     pub(crate) build: Build,
+    pub(crate) sign_ins: Option<SignInsAsked>,
     github: Arc<dyn GitHub>,
     runtime: Option<Runtime>,
 }
@@ -55,25 +58,35 @@ impl Services {
             .to_string_lossy()
             .trim_end_matches(".local")
             .to_owned();
+        let (client, sign_ins) = Self::client(folder, runtime.handle());
         let mut services = Self::new(
             runtime.handle().clone(),
-            Self::client(folder),
+            client,
             Arc::new(SystemSecretStore),
             Arc::new(PublicGitHub),
             &device_name,
         );
+        services.sign_ins = sign_ins;
         services.runtime = Some(runtime);
         Ok(services)
     }
 
-    pub fn client(folder: Option<&Path>) -> Client {
-        match folder {
-            Some(folder) => Client::with_ssh(
-                HostInstallation::in_home(),
-                SshSettings::new(folder.join(SSH_HOST_KEYS)),
-            ),
-            None => Client::new(),
-        }
+    pub fn client(folder: Option<&Path>, handle: &Handle) -> (Client, Option<SignInsAsked>) {
+        let Some(folder) = folder else {
+            return (Client::new(), None);
+        };
+        let settings = SshSettings::new(folder.join(SSH_HOST_KEYS));
+        let (settings, mut sign_ins) = settings.with_tailscale_sign_ins();
+        let (ask, asked) = mpsc::unbounded_channel();
+        handle.spawn(async move {
+            while let Some(sign_in) = sign_ins.next().await {
+                if ask.send(sign_in.into()).is_err() {
+                    return;
+                }
+            }
+        });
+        let client = Client::with_ssh(HostInstallation::in_home(), settings);
+        (client, Some(asked))
     }
 
     pub fn new(
@@ -96,9 +109,11 @@ impl Services {
                 device_name: device_name.into(),
                 turns: Arc::default(),
                 last_read: Arc::default(),
+                signing_in: SigningIn::default(),
             },
             clock: Arc::new(SystemTime::now),
             build: Build::current(),
+            sign_ins: None,
             github,
             runtime: None,
         }
@@ -106,6 +121,11 @@ impl Services {
 
     pub fn with_clock(mut self, clock: impl Fn() -> SystemTime + Send + Sync + 'static) -> Self {
         self.clock = Arc::new(clock);
+        self
+    }
+
+    pub fn with_sign_ins(mut self, sign_ins: SignInsAsked) -> Self {
+        self.sign_ins = Some(sign_ins);
         self
     }
 
@@ -153,6 +173,7 @@ pub(crate) enum Event {
     Terminal(u64, TerminalNews),
     Request(RequestNews),
     AbsenceCounted(ToCount),
+    WaitCounted(ToRemind),
     MessageIsLate(u64),
     NewChatWaited(u64),
     LookAgain,
@@ -160,6 +181,8 @@ pub(crate) enum Event {
     WaitedToStop(ChatKey, u64),
     NotesAreDue,
     NewDeviceWaited(NewDeviceWait),
+    AskedToSignIn(AskedToSignIn),
+    SignInOver(TailscaleSignInKey),
     UpkeepWaited(HostId, u64),
     HostServiceRemoved(HostId, Result<Vec<String>, SetupStopped>),
     Finished(HostId, u64, Done),
@@ -185,6 +208,7 @@ pub(crate) struct Reach {
     pub device_name: Arc<str>,
     turns: Arc<Mutex<HashMap<SignInKey, Arc<Turn<()>>>>>,
     last_read: Arc<Mutex<HashMap<SignInKey, Vec<u8>>>>,
+    pub signing_in: SigningIn,
 }
 
 impl Reach {

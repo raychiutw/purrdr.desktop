@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use purrdr_relay_client::{self as relay, PaneId, PermissionMode, TaskId, Todo};
 use tokio::sync::mpsc;
 
@@ -30,10 +31,12 @@ use crate::hosts::host_name;
 use crate::new_chat::{Arrived, Leaving, NewChats};
 use crate::new_devices::NewDevices;
 use crate::notes::{Notes, Wanted};
-use crate::notifications::Notifications;
+use crate::notifications::{Notifications, Subject};
+use crate::opened_links::{Destination, OpenedLinks, host_called};
 use crate::outbox::Outbox;
 use crate::pages::{PageNews, PageRead, ToReadPage};
 use crate::pane_layout::terminal_tabs;
+use crate::plan_usage::PlanUsages;
 use crate::requests::{ChatPlace, Requests};
 use crate::runner::{Done, Errand, Hold, Runner, Work};
 use crate::secrets::SecretStoreFailed;
@@ -43,22 +46,25 @@ use crate::settings::{SavedHost, SavedWindow, Settings};
 use crate::settings_file::{self, Keeper, Opened};
 use crate::ssh::destination_in;
 use crate::tab_changes::{Closed, TabChanges, ToChangeTab};
+use crate::tailscale::TailscaleSignIns;
 use crate::terminal::{Seat, Target, TerminalPlace};
 use crate::unread::Unread;
 use crate::upkeep::{Tended, Upkeep};
-use crate::watch::Reader;
+use crate::usage_news::ToldUsage;
+use crate::watch::{News, Reader};
 use crate::worktrees::Worktrees;
 use crate::{
     AddingHost, AppearanceChoice, BackgroundWork, Blocked, Changes, ChangesTrouble, Chat, ChatKey,
     ChatSort, ChatStatus, ChatTerminal, ChatView, ChatWindow, CheckFailure, Columns, Composer,
     ConnectionDraft, ConnectionTest, ConversationPhase, EditingConnection, FolderName, Host,
-    HostIcon, HostId, HostStatus, HostUpkeep, Language, LanguageChoice, LeftOnHost,
-    LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewDevice, NewDeviceKey, NewVersion,
-    NewWorktree, NoteAct, NoteNumber, Notification, NotificationKind, NotificationPermission,
-    NotificationTag, OpenDiff, OutgoingId, OutputShown, Page, PageAct, PairingFailure, PairingLink,
-    PanelPlace, PanelSection, Panes, Reloading, RequestAct, RequestCard, RequestKey, RequestNotice,
-    Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TabLayout, TerminalStatus,
-    TerminalTab, Text, ThisComputer, Typed, Update, Updates, UpkeepAct, VersionCheck, ViewAct,
+    HostIcon, HostId, HostPart, HostStatus, HostUpkeep, Language, LanguageChoice, LeftOnHost,
+    LinkNotice, LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewDevice, NewDeviceKey,
+    NewVersion, NewWorktree, NoteAct, NoteNumber, Notification, NotificationKind,
+    NotificationPermission, NotificationTag, OpenDiff, OutgoingId, OutputShown, Page, PageAct,
+    PairingFailure, PairingLink, PanelPlace, PanelSection, Panes, Reloading, RequestAct,
+    RequestCard, RequestKey, RequestNotice, Services, SettingsPage, SettingsTrouble, Step, TabAct,
+    TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey, TerminalStatus, TerminalTab, Text,
+    ThisComputer, Typed, Update, Updates, UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct,
     Viewer, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
 };
 
@@ -86,6 +92,7 @@ pub enum Action {
     ShowSettingsPage(SettingsPage),
     TurnNotifications(bool),
     ShowMessageInNotifications(bool),
+    TurnUsageNotifications(bool),
     LearnNotificationPermission(NotificationPermission),
     LearnDockNumberIsBlocked(bool),
     LearnLoginItem(LoginItemStatus),
@@ -101,12 +108,17 @@ pub enum Action {
     PutOffNewVersion,
     DismissVersionCheck,
     LookAtMainWindow(Option<Columns>),
+    LookAtSettings(bool),
     OpenChatWindow(ChatKey),
     CloseChatWindow(ChatKey),
     PlaceChatWindow(ChatKey, WindowPlacement),
     LookAtChatWindow(Option<ChatKey>),
     InView(Viewer, ViewAct),
     OpenNotification(NotificationTag),
+    SendTestNotification,
+    OpenLink(Typed),
+    AnswerLinkNotice(LinkNotice, bool),
+    JoinByLink,
     ToggleSidebar(Columns),
     ShowSidebar(Columns),
     NewChat,
@@ -139,6 +151,9 @@ pub enum Action {
     PutNewDeviceAway(NewDeviceKey),
     ShowNewDevice(NewDeviceKey),
     DismissNewDevice(NewDeviceKey),
+    TailscaleSignInOpened(TailscaleSignInKey),
+    CancelTailscaleSignIn(TailscaleSignInKey),
+    DismissUnfinishedSignIn,
     AddConnectionTo(HostId),
     ReinstallHostService(HostId),
     GoOnSettingUp,
@@ -159,6 +174,11 @@ pub enum Action {
     ResumeConnection(HostId, ConnectionId),
     TryHostAgain(HostId),
     ReloadHost(HostId),
+    SeeUsage(bool),
+    ReadUsageAgain(UsageAgent, HostId),
+    ReloadUsage,
+    ShowUsageLeft(bool),
+    ShowAccountEmail(bool),
     ReloadHosts,
     Reload(Viewer),
     SearchChats(Typed),
@@ -208,6 +228,8 @@ pub struct State {
     pub appearance: AppearanceChoice,
     pub notifies: bool,
     pub notifies_with_message: bool,
+    pub notifies_about_usage: bool,
+    told_usage: Vec<ToldUsage>,
     pub notification_permission: NotificationPermission,
     pub login_item: LoginItemStatus,
     pub notifies_silently: bool,
@@ -230,7 +252,13 @@ pub struct State {
     pub hosts: Vec<Host>,
     pub host_page: Option<HostId>,
     pub host_upkeep: Option<HostUpkeep>,
+    pub plan_usage: Vec<UsageCard>,
+    pub shows_usage_left: bool,
+    pub shows_account_email: bool,
     new_devices: Vec<NewDevice>,
+    pub tailscale_sign_in: Option<TailscaleSignIn>,
+    pub unfinished_sign_in: Option<HostId>,
+    pub link_notice: Option<LinkNotice>,
     pub connections_not_saved: Option<HostId>,
     pub editing_connection: Option<EditingConnection>,
     pub connection_test: Option<ConnectionTest>,
@@ -336,6 +364,13 @@ impl State {
 
     pub(crate) fn chats(&self) -> &[Chat] {
         &self.chats
+    }
+
+    pub fn linked_host(&self, link: &Typed) -> Option<&HostId> {
+        match Destination::of(link)? {
+            Destination::Host(host) => host_called(&host, &self.hosts),
+            Destination::Pairing(_) | Destination::Chat { .. } => None,
+        }
     }
 
     pub fn chats_needing_you(&self) -> Vec<&Chat> {
@@ -568,8 +603,14 @@ impl State {
         waiting.filter(move |device| device.host == *host && !device.is_over())
     }
 
+    pub fn opens_settings(&self, tag: &NotificationTag) -> bool {
+        matches!(tag.subject(), Subject::Usage) || self.host_of(tag).is_some()
+    }
+
     pub fn host_of(&self, tag: &NotificationTag) -> Option<&HostId> {
-        let about = tag.host()?;
+        let (Subject::Host(about) | Subject::Service(about)) = tag.subject() else {
+            return None;
+        };
         let host = self.hosts.iter().find(|host| host.id == about)?;
         Some(&host.id)
     }
@@ -641,7 +682,10 @@ impl State {
     }
 
     pub fn window_told_of(&self, tag: &NotificationTag) -> Option<&ChatWindow> {
-        self.window_showing(&tag.chat()?)
+        let Subject::Chat(chat) = tag.subject() else {
+            return None;
+        };
+        self.window_showing(&chat)
     }
 
     pub fn viewers(&self) -> Vec<Viewer> {
@@ -686,9 +730,13 @@ impl State {
             panel_width: Some(self.panel_width),
             panel_open: self.panel_open,
             settings_page: self.settings_page,
+            shows_usage_left: self.shows_usage_left,
+            shows_account_email: self.shows_account_email,
             notifies: self.notifies,
             notifies_silently: self.notifies_silently,
             notifies_with_message: self.notifies_with_message,
+            notifies_about_usage: self.notifies_about_usage,
+            told_usage: self.told_usage.clone(),
             asked_about_notifications: self.asked_about_notifications,
             menu_bar_icon_hidden: self.menu_bar_icon_hidden,
             dock_number_hidden: self.dock_number_hidden,
@@ -857,7 +905,11 @@ pub struct Desktop {
     testing: Testing,
     new_chats: NewChats,
     new_devices: NewDevices,
+    sign_ins: TailscaleSignIns,
+    opened_links: OpenedLinks,
+    looks_at_settings: bool,
     upkeep: Upkeep,
+    plan_usages: PlanUsages,
     checking: Option<Hold>,
     until_next_check: Option<Hold>,
     looking_at: Option<ChatKey>,
@@ -868,7 +920,7 @@ impl Desktop {
     pub fn open(
         settings_file: Option<PathBuf>,
         system_languages: Vec<String>,
-        services: Services,
+        mut services: Services,
     ) -> Self {
         let opened = settings_file.as_deref().map(settings_file::open);
         let Opened {
@@ -882,6 +934,8 @@ impl Desktop {
             appearance: settings.appearance,
             notifies: settings.notifies,
             notifies_with_message: settings.notifies_with_message,
+            notifies_about_usage: settings.notifies_about_usage,
+            told_usage: settings.told_usage,
             notification_permission: NotificationPermission::default(),
             login_item: LoginItemStatus::default(),
             notifies_silently: settings.notifies_silently,
@@ -904,7 +958,13 @@ impl Desktop {
             hosts: settings.hosts.into_iter().map(Host::from).collect(),
             host_page: None,
             host_upkeep: None,
+            plan_usage: Vec::new(),
+            shows_usage_left: settings.shows_usage_left,
+            shows_account_email: settings.shows_account_email,
             new_devices: Vec::new(),
+            tailscale_sign_in: None,
+            unfinished_sign_in: None,
+            link_notice: None,
             connections_not_saved: None,
             editing_connection: None,
             connection_test: None,
@@ -967,7 +1027,9 @@ impl Desktop {
             services.handle.clone(),
             reporter.clone(),
         );
+        let listening = services.sign_ins.take().map(Work::ListenForSignIns);
         let runner = Runner::new(services, reporter);
+        runner.start(listening);
         for work in watching {
             runner.start(work);
         }
@@ -1002,8 +1064,12 @@ impl Desktop {
             editing: Editing::default(),
             testing: Testing::default(),
             new_chats: NewChats::default(),
+            looks_at_settings: false,
             upkeep: Upkeep::default(),
+            plan_usages: PlanUsages::default(),
             new_devices: NewDevices::default(),
+            sign_ins: TailscaleSignIns::default(),
+            opened_links: OpenedLinks::default(),
             checking: None,
             until_next_check: None,
             looking_at: None,
@@ -1122,6 +1188,7 @@ impl Desktop {
                 self.state.notifies = on;
             }
             Action::ShowMessageInNotifications(on) => self.state.notifies_with_message = on,
+            Action::TurnUsageNotifications(on) => self.state.notifies_about_usage = on,
             Action::LearnNotificationPermission(permission) => {
                 self.state.notification_permission = permission;
             }
@@ -1173,21 +1240,49 @@ impl Desktop {
             }
             Action::LookAtChatWindow(chat) => self.state.window_in_front = chat,
             Action::InView(viewer, act) => self.act_in_view(&viewer, act),
-            Action::OpenNotification(tag) => {
-                if let Some(device) = self.new_devices.tagged(&tag) {
+            Action::LookAtSettings(looks) => self.looks_at_settings = looks,
+            Action::OpenNotification(tag) => match tag.subject() {
+                Subject::Chat(chat) if self.state.window_showing(&chat).is_some() => {
                     self.notifications.take_back(&tag);
-                    self.new_devices.show(device);
-                } else if let Some(chat) = tag.chat() {
-                    if self.state.window_showing(&chat).is_some() {
-                        self.notifications.take_back(&tag);
-                        self.state.unread.unmark(&chat);
-                    } else {
-                        self.act(Action::OpenChat(chat));
-                    }
-                } else if self.state.host_of(&tag).is_some() {
-                    self.notifications.take_back(&tag);
-                    self.act(Action::ShowSettingsPage(SettingsPage::Hosts));
+                    self.state.unread.unmark(&chat);
                 }
+                Subject::Chat(chat) => self.act(Action::OpenChat(chat)),
+                Subject::Host(_) => {
+                    if self.state.host_of(&tag).is_some() {
+                        self.notifications.take_back(&tag);
+                        self.act(Action::ShowSettingsPage(SettingsPage::Hosts));
+                    }
+                }
+                Subject::Service(host) => {
+                    if self.hosts.has(&host) {
+                        self.notifications.take_back(&tag);
+                        self.act(Action::ShowHostPage(host.clone()));
+                        let show = UpkeepAct::Show(HostPart::HostService);
+                        self.act(Action::OnHost(host, show));
+                    }
+                }
+                Subject::NewDevice => {
+                    if let Some(device) = self.new_devices.tagged(&tag) {
+                        self.notifications.take_back(&tag);
+                        self.new_devices.show(device);
+                    }
+                }
+                Subject::Usage => {
+                    self.notifications.take_back(&tag);
+                    self.act(Action::ShowSettingsPage(SettingsPage::Usage));
+                }
+                Subject::Test => self.notifications.take_back(&tag),
+            },
+            Action::SendTestNotification => {
+                if self.state.notifies {
+                    self.notifications.test(self.state.language);
+                }
+            }
+            Action::OpenLink(link) => self.open_link(&link),
+            Action::AnswerLinkNotice(notice, agrees) => self.answer_link_notice(notice, agrees),
+            Action::JoinByLink => {
+                let to_add = self.adding.join_by_link();
+                self.add(to_add);
             }
             Action::ToggleSidebar(Columns::One) => {
                 self.state.sidebar_in_front = !self.state.sidebar_in_front;
@@ -1261,6 +1356,9 @@ impl Desktop {
             Action::PutNewDeviceAway(device) => self.new_devices.put_away(device),
             Action::ShowNewDevice(device) => self.new_devices.show(device),
             Action::DismissNewDevice(device) => self.new_devices.dismiss(device),
+            Action::TailscaleSignInOpened(sign_in) => self.sign_ins.opened(sign_in),
+            Action::CancelTailscaleSignIn(sign_in) => self.sign_ins.over(sign_in),
+            Action::DismissUnfinishedSignIn => self.sign_ins.dismiss(),
             Action::OnHost(host, act) => self.tend(&host, act),
             Action::EditConnection(host, connection) => {
                 let connections = self.hosts.connections(&host);
@@ -1316,6 +1414,15 @@ impl Desktop {
             Action::ReloadHost(host) => self.reload_host(&host),
             Action::ReloadHosts => self.reload_hosts(),
             Action::Reload(viewer) => self.reload(&viewer),
+            Action::SeeUsage(is_seen) => self.plan_usages.see(is_seen),
+            Action::ReadUsageAgain(agent, host) => {
+                self.plan_usages.read_again(agent, &host, &self.state.hosts);
+            }
+            Action::ReloadUsage => self.plan_usages.read_all_again(&self.state.hosts),
+            Action::ShowUsageLeft(shows_left) => self.state.shows_usage_left = shows_left,
+            Action::ShowAccountEmail(shows_email) => {
+                self.state.shows_account_email = shows_email;
+            }
             Action::SearchChats(typed) => self.state.search = typed,
             Action::SortChats(sort) => {
                 self.state.chat_sort = sort;
@@ -1760,8 +1867,12 @@ impl Desktop {
         self.keep_background();
         self.keep_read();
         self.keep_new_devices();
+        self.keep_sign_ins();
+        self.keep_opened_links();
+        self.keep_service_news();
         self.keep_notifications();
         self.keep_upkeep();
+        self.keep_plan_usage();
     }
 
     fn take_in(&mut self, event: Event) {
@@ -1786,6 +1897,7 @@ impl Desktop {
                 self.notifications
                     .counted(&counted, &self.hosts, &self.state);
             }
+            Event::WaitCounted(counted) => self.notifications.wait_counted(&counted),
             Event::MessageIsLate(number) => self.notifications.message_is_late(number),
             Event::Page(number, news) => {
                 let reads = |viewer: &Viewer| {
@@ -1823,6 +1935,8 @@ impl Desktop {
                 self.after_test(then);
             }
             Event::LeftBehind(host) => self.left_behind(Some(&host)),
+            Event::Watched(host, _, _, News::TakesLong)
+                if self.sign_ins.is_signing_in_to(&host) => {}
             Event::Watched(host, generation, now, news) => {
                 let was = self.statuses_here();
                 let now = (now, self.now());
@@ -1850,6 +1964,11 @@ impl Desktop {
                 }
             },
             Event::Removed(key, result) => self.removed(&key, result),
+            Event::AskedToSignIn(asked) => {
+                let wait = self.sign_ins.asked(asked, &self.state.hosts);
+                self.runner.start(wait);
+            }
+            Event::SignInOver(sign_in) => self.sign_ins.over(sign_in),
             Event::NewDeviceWaited(wait) => self.new_devices.waited(wait, &self.hosts),
             Event::UpkeepWaited(host, ticket) => self.upkeep.waited(&host, ticket),
             Event::HostServiceRemoved(host, removed) => {
@@ -1870,6 +1989,10 @@ impl Desktop {
             Done::Discarded => {}
             Done::NewDeviceAnswered(answered) => self.new_devices.answered(answered),
             Done::Tended(host, tended) => self.tended(&host, tended),
+            Done::UsageRead(host, agent, read) => {
+                self.plan_usages.heard(&host, agent, read);
+                self.tell_of_usage(&host, agent);
+            }
             Done::ProjectSeen(seen) => self.worktrees.seen(seen),
             Done::WorktreeCreated(created) => {
                 if let Some((host, tab)) = self.worktrees.created(created) {
@@ -2211,6 +2334,50 @@ impl Desktop {
         }
     }
 
+    fn open_link(&mut self, link: &Typed) {
+        self.opened_links.starts_over();
+        match Destination::of(link) {
+            Some(Destination::Pairing(link)) if self.adding.is_joining(&link) => {}
+            Some(Destination::Pairing(link)) if self.adding.is_replaced_by_a_link() => {
+                self.opened_links.offer(link);
+            }
+            Some(Destination::Pairing(link)) => self.show_link(link),
+            Some(Destination::Host(host)) => match host_called(&host, &self.state.hosts).cloned() {
+                Some(host) => self.act(Action::ShowHostPage(host)),
+                None => self.opened_links.tell(LinkNotice::HostNotAdded),
+            },
+            Some(Destination::Chat { host, tab }) => {
+                let host = host_called(&host, &self.state.hosts);
+                match host.map(|host| ChatKey::in_tab(host, tab)) {
+                    Some(chat) if !self.hosts.is_closed(&chat) => {
+                        self.opened_links.awaits(chat.clone());
+                        self.act(Action::OpenChat(chat));
+                    }
+                    _ => self.opened_links.tell(LinkNotice::ChatNotFound),
+                }
+            }
+            None => self.opened_links.tell(LinkNotice::NotUnderstood),
+        }
+    }
+
+    fn show_link(&mut self, link: PairingLink) {
+        self.adding.show_link(link);
+        self.state.sidebar_in_front = false;
+        self.state.guide_behind = false;
+    }
+
+    fn answer_link_notice(&mut self, notice: LinkNotice, agrees: bool) {
+        let offered = self.opened_links.answered(notice);
+        if !agrees {
+            return;
+        }
+        if let Some(link) = offered {
+            self.show_link(link);
+        } else if notice == LinkNotice::HostNotAdded {
+            self.open_guide(None);
+        }
+    }
+
     fn open_guide(&mut self, to: Option<HostId>) {
         self.adding.open(to);
         self.state.sidebar_in_front = false;
@@ -2317,6 +2484,36 @@ impl Desktop {
         self.upkeep.tended(host, tended);
         if self.upkeep.found_herdr(host) {
             self.hosts.list_if_refused(host);
+        }
+    }
+
+    fn tell_of_usage(&mut self, host: &HostId, agent: UsageAgent) {
+        let state = &mut self.state;
+        let Ok(now) = Timestamp::try_from(self.runner.now()) else {
+            return;
+        };
+        if !state.notifies || !state.notifies_about_usage {
+            return;
+        }
+        for news in self.plan_usages.news(host, agent, &state.hosts, now) {
+            if news.is_first_told(&mut state.told_usage, now) {
+                let now = now.to_zoned_datetime(TimeZone::system());
+                self.notifications
+                    .tell_of_usage(&news, &now, state.language);
+            }
+        }
+    }
+
+    fn keep_plan_usage(&mut self) {
+        for to_read in self.plan_usages.due(&self.state.hosts) {
+            let host = to_read.host.clone();
+            if let Some(connection) = self.hosts.reached(&host) {
+                let errand = Errand::ReadUsage(to_read);
+                self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+        }
+        if let Ok(now) = Timestamp::try_from(self.runner.now()) {
+            self.state.plan_usage = self.plan_usages.cards(&self.state.hosts, now);
         }
     }
 
@@ -2531,6 +2728,7 @@ impl Desktop {
                 }
                 Err(NotKept) => self.adding.host_gone(&paired),
             },
+            Outcome::LinkExpired => self.opened_links.tell(LinkNotice::PairingLinkExpired),
             Outcome::LeftBehind(host) => self.left_behind(host.as_ref()),
         }
     }
@@ -2653,6 +2851,9 @@ impl Desktop {
                 }
                 self.requests.follow(host, &self.hosts.every_agent(host));
                 self.notifications.starts_with_chats(host, &self.requests);
+                if self.hosts.abilities(host).is_some_and(|it| !it.requests) {
+                    self.notifications.is_up_to_date(host);
+                }
                 self.show_chats_after(&was);
             }
             Heard::Workspaces => {
@@ -2686,6 +2887,7 @@ impl Desktop {
                 if is_whole {
                     self.notifications
                         .starts_with_requests(host, &self.requests);
+                    self.notifications.is_up_to_date(host);
                 }
                 self.show_chats();
             }
@@ -3292,11 +3494,51 @@ impl Desktop {
         }
     }
 
+    fn keep_sign_ins(&mut self) {
+        self.sign_ins.follow(&self.state.hosts);
+        self.state.tailscale_sign_in = self.sign_ins.shown();
+        self.state.unfinished_sign_in = self.sign_ins.unfinished();
+    }
+
+    fn keep_opened_links(&mut self) {
+        let selected = self.state.main.selected.as_ref();
+        self.opened_links.follow(selected, &self.hosts);
+        self.state.link_notice = self.opened_links.notice();
+    }
+
     fn keep_new_devices(&mut self) {
         for (wait, time) in self.new_devices.take_waits() {
             self.runner.start(Work::WaitForNewDevice(wait, time));
         }
         self.state.new_devices = self.new_devices.shown();
+    }
+
+    fn keep_service_news(&mut self) {
+        let kind = NotificationKind::HostServiceUpdate;
+        let ids = self.state.hosts.iter().map(|host| host.id.clone());
+        let ids: Vec<_> = ids.collect();
+        let wants = |host: &HostId| self.state.notifies && self.hosts.is_kept_and_wants(host, kind);
+        let (wanted, unwanted): (Vec<_>, Vec<_>) = ids.into_iter().partition(wants);
+        self.upkeep.watch_services(&wanted);
+        for host in unwanted {
+            self.notifications.keep_of_service(&host, &[]);
+        }
+        let is_on_hosts = self.state.settings_page == SettingsPage::Hosts;
+        for host in wanted {
+            let Some(news) = self.upkeep.service_news(&host) else {
+                continue;
+            };
+            let is_seen = self.looks_at_settings && is_on_hosts && self.upkeep.shows_service(&host);
+            let current = if is_seen { &[] } else { news.as_slice() };
+            self.notifications.keep_of_service(&host, current);
+            for news in news {
+                if self.hosts.is_first_told(&host, news.key()) && !is_seen {
+                    self.notifications
+                        .tell_of_service(&host, &news, &self.state);
+                }
+            }
+        }
+        self.state.hosts = self.hosts.shown();
     }
 
     fn keep_notifications(&mut self) {

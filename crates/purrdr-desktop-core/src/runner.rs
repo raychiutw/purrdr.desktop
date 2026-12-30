@@ -3,7 +3,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use purrdr_relay_client::{
-    Chat, Connection, Delivery, ForceStopOutcome, NewTab, OutgoingMessage, StopReport,
+    Chat, Connection, Delivery, Error, ForceStopOutcome, NewTab, OutgoingMessage, PlanUsage,
+    StopReport,
 };
 use tokio::sync::{mpsc, watch};
 use tokio::time::{sleep, timeout};
@@ -26,17 +27,20 @@ use crate::new_devices::{DeviceAnswered, NewDeviceWait, ToAnswerDevice};
 use crate::notes::{NoteHandled, NoteRead, ToHandleNote, ToReadNote};
 use crate::pages::ToReadPage;
 use crate::past_sessions::{SessionsRead, ToReadSessions};
+use crate::plan_usage::ToReadUsage;
+use crate::reminders::ToRemind;
 use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Clock, Event, Reporter};
 use crate::tab_changes::{TabChanged, ToChangeTab};
+use crate::tailscale::{Over, SignInsAsked, TailscaleSignInKey, listen};
 use crate::terminal_session::Attachment;
 use crate::upkeep::{Duty, Tended, ToWait};
 use crate::watch::{Finishing, ToWatch};
 use crate::worktrees::{ProjectSeen, ToCreateWorktree, ToLookAtProject, WorktreeCreated};
-use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services};
+use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services, UsageAgent};
 
 const LONGEST_CHECK: Duration = Duration::from_secs(30);
-const DAY: Duration = Duration::from_hours(24);
+pub(crate) const DAY: Duration = Duration::from_hours(24);
 const BETWEEN_LOOKS: Duration = Duration::from_mins(1);
 const UNNOTICED: Duration = Duration::from_secs(1);
 const READS_NOTES_EVERY: Duration = Duration::from_secs(10);
@@ -57,6 +61,7 @@ pub(crate) enum Work {
     Terminal(Attachment),
     Later(Duration, RequestNews),
     CountAbsence(ToCount, Held),
+    CountWait(ToRemind, Held),
     WaitForMessage(u64),
     WaitForNewChat(u64, Duration),
     LookAgain(Duration),
@@ -67,6 +72,8 @@ pub(crate) enum Work {
     WaitForNewDevice(NewDeviceWait, Duration),
     RemoveHostService(ToRemoveService),
     ReadPage(ToReadPage, Held),
+    ListenForSignIns(SignInsAsked),
+    WaitForSignIn(TailscaleSignInKey, Over, Held),
 }
 
 pub(crate) struct HostErrand {
@@ -99,6 +106,7 @@ pub(crate) enum Errand {
     AnswerNewDevice(ToAnswerDevice),
     CreateWorktree(ToCreateWorktree),
     LookAtProject(ToLookAtProject),
+    ReadUsage(ToReadUsage),
 }
 
 pub(crate) enum Done {
@@ -124,6 +132,7 @@ pub(crate) enum Done {
     NewDeviceAnswered(DeviceAnswered),
     WorktreeCreated(WorktreeCreated),
     ProjectSeen(ProjectSeen),
+    UsageRead(HostId, UsageAgent, Result<PlanUsage, Error>),
     Discarded,
 }
 
@@ -251,6 +260,13 @@ impl Runner {
                 sleep(time).await;
                 reporter.report(Event::NewDeviceWaited(wait));
             }),
+            Work::ListenForSignIns(asked) => {
+                self.spawn(listen(asked, reach.signing_in, reporter));
+            }
+            Work::WaitForSignIn(key, over, held) => self.spawn(async move {
+                held.run(over).await;
+                reporter.report(Event::SignInOver(key));
+            }),
             Work::RemoveHostService(to_remove) => {
                 let under_way = self.under_way.0.clone();
                 let host = to_remove.key.host.clone();
@@ -264,6 +280,10 @@ impl Runner {
             Work::CountAbsence(to_count, held) => {
                 let clock = self.services.clock.clone();
                 self.spawn(held.run(to_count.run(clock, reporter)));
+            }
+            Work::CountWait(to_remind, held) => {
+                let clock = self.services.clock.clone();
+                self.spawn(held.run(to_remind.run(clock, reporter)));
             }
         }
     }
@@ -334,6 +354,13 @@ impl Errand {
                 Done::NewDeviceAnswered(answer.send(&connection).await)
             }
             Self::CreateWorktree(create) => Done::WorktreeCreated(create.run(&connection).await),
+            Self::ReadUsage(ToReadUsage { host, agent, anew }) => {
+                let read = match anew {
+                    true => connection.refresh_plan_usage(&agent.kind()).await,
+                    false => connection.plan_usage(&agent.kind()).await,
+                };
+                Done::UsageRead(host, agent, read)
+            }
             Self::LookAtProject(look) => Done::ProjectSeen(look.run(&connection).await),
             Self::ListFolders(list) => Done::FoldersListed(list.run(&connection).await),
             Self::ReadChoices(read) => Done::ChoicesRead(read.run(&connection).await),

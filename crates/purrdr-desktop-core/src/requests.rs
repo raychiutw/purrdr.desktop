@@ -38,7 +38,7 @@ pub(crate) struct ChatPlace {
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Abilities {
-    requests: bool,
+    pub requests: bool,
     explains: bool,
     reads_screens: bool,
     pub changes_tabs: bool,
@@ -52,6 +52,8 @@ pub(crate) struct Abilities {
     pub outputs: bool,
     pub note_actions: bool,
     pub lets_devices_in: bool,
+    pub tells_updates: bool,
+    pub reads_usage: bool,
 }
 
 impl Abilities {
@@ -74,6 +76,8 @@ impl Abilities {
             outputs: connection.supports(Capability::ToolOutput),
             note_actions: connection.supports(Capability::NoteActions),
             lets_devices_in: connection.supports(Capability::NewDevices),
+            tells_updates: connection.supports(Capability::HostServiceUpdates),
+            reads_usage: connection.supports(Capability::Usage),
         }
     }
 }
