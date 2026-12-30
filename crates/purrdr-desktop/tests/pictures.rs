@@ -5,7 +5,7 @@ use std::io::Cursor;
 use gpui_kit::TestAppContext;
 use image::{DynamicImage, ImageFormat, RgbaImage};
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
-use support::{Screen, add_host};
+use support::{OpenedBy, Screen, add_host};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const MB: usize = 1024 * 1024;
@@ -133,8 +133,9 @@ fn a_picture_from_the_web_is_only_told(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn an_old_host_service_is_asked_to_be_updated(cx: &mut TestAppContext) {
-    let (computer, messages) = two_pictures();
+    let computer = Computer::new();
     computer.host.is_version("0.3.0");
+    let messages = vec![FakeMessage::agent("a1", "![](/work/one.png)")];
     let mut screen = talking(computer, messages, cx);
     assert!(shows(
         &mut screen,
@@ -153,6 +154,41 @@ fn a_picture_i_sent_stands_above_what_i_said(cx: &mut TestAppContext) {
     let said = screen.look_up("You: What is this?").bounds();
     assert!(picture.bottom() <= said.top());
     assert_eq!(picture.right(), said.right());
+}
+
+#[gpui_kit::test]
+fn a_picture_that_cannot_be_drawn_opens_in_its_app(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.files().has("/tmp/a.heic", "a picture");
+    let messages =
+        vec![FakeMessage::user("u1", "What is this?").uploads(1, &[("image", "/tmp/a.heic")])];
+    let mut screen = talking(computer, messages, cx);
+    let main = screen.main;
+    assert!(shows(
+        &mut screen,
+        "a.heic, Image · 9 bytes · This format can't be previewed here"
+    ));
+    assert!(shows(&mut screen, "You: What is this?"));
+    screen.click_label(main, "Open a.heic");
+    assert_eq!(screen.opened.take()[0].0, OpenedBy::App);
+}
+
+#[gpui_kit::test]
+fn a_picture_that_cannot_be_drawn_keeps_its_words(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.files().has("/work/a.heic", "a picture");
+    computer.host.files().has("/work/b.svg", "a picture");
+    let text = "![Cat](/work/a.heic)\n\n![](/work/b.svg)";
+    let messages = vec![FakeMessage::agent("a1", text)];
+    let mut screen = talking(computer, messages, cx);
+    assert!(shows(
+        &mut screen,
+        "a.heic, Cat · Image · 9 bytes · This format can't be previewed here"
+    ));
+    assert!(shows(
+        &mut screen,
+        "b.svg, Web page · 9 bytes · This format can't be previewed here"
+    ));
 }
 
 #[gpui_kit::test]
@@ -181,9 +217,9 @@ fn a_picture_named_in_the_text_opens_below_it(cx: &mut TestAppContext) {
     let main = screen.main;
     let said = "Claude Code: /work/one.png is ready";
     assert!(!shows(&mut screen, "Image: one.png"));
-    let bubble = screen.look_up(said).bounds();
-    let link = bubble.origin + gpui_kit::point(gpui_kit::px(40.), bubble.size.height / 2.);
     let click = |screen: &mut Screen| {
+        let bubble = screen.look_up(said).bounds();
+        let link = bubble.origin + gpui_kit::point(gpui_kit::px(40.), bubble.size.height / 2.);
         let none = gpui_kit::Modifiers::default();
         let mut pointer = gpui_kit::VisualTestContext::from_window(main, screen.cx);
         pointer.simulate_mouse_move(link, None, none);

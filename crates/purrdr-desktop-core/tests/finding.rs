@@ -83,6 +83,16 @@ fn it_starts_at_the_newest_and_goes_around() {
 }
 
 #[test]
+fn the_same_text_again_stays_where_it_was() {
+    let mut running = talking(dated(5, &[0, 2, 4]));
+    find(&mut running, "invoice");
+    act(&mut running, ViewAct::FindNext);
+    assert_eq!(at(&running), (Some(1), 3));
+    find(&mut running, "invoice");
+    assert_eq!(at(&running), (Some(1), 3));
+}
+
+#[test]
 fn nothing_found_says_the_whole_chat_was_looked_through() {
     let mut running = talking(dated(5, &[]));
     find(&mut running, "invoice");
@@ -138,7 +148,7 @@ fn what_agents_tell_each_other_is_found_and_unfolded() {
 
 #[test]
 fn a_file_named_in_a_result_is_found() {
-    let made = json!({"type": "file", "action": "modified", "path": "/work/refund.rs"});
+    let made = json!({"type": "agentFile", "origin": "edited", "path": "/work/refund.rs"});
     let mut running = talking(vec![
         FakeMessage::new("a1", "assistant").calls("c1", "Edit", "it"),
         FakeMessage::new("r1", "user")

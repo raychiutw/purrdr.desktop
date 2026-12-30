@@ -31,6 +31,7 @@ pub const BUTTONS: &str = "FileCardButtons";
 pub fn file_card(
     id: &SharedString,
     file: &HostPath,
+    undrawable: Option<&str>,
     known: Option<&HostFile>,
     words: &Words,
     cx: &mut App,
@@ -40,7 +41,7 @@ pub fn file_card(
     }
     let kind = file.kind();
     let name = SharedString::from(file.name().to_owned());
-    let about = about(kind, known, words);
+    let about = about(kind, undrawable.is_some(), known, words);
     let progress = known.and_then(|known| progress(known, words));
     let trouble = known.and_then(|known| trouble(known, words));
     let told = match (&progress, &trouble) {
@@ -61,6 +62,10 @@ pub fn file_card(
     let title = match was_not_copied {
         true => format!("{name}: {}", words.get(Text::NothingCopied)),
         false => name.to_string(),
+    };
+    let told = match undrawable.filter(|described| !described.is_empty()) {
+        Some(described) => format!("{described} · {told}"),
+        None => told,
     };
     let label = SharedString::from(format!("{title}, {told}"));
     let buttons = buttons(id, file, known, words, cx);
@@ -137,7 +142,7 @@ pub fn file_card(
 
 fn icon(kind: FileKind) -> Icon {
     match kind {
-        FileKind::Picture => Icon::new(MoreIcons::Image),
+        FileKind::Picture | FileKind::UndrawablePicture => Icon::new(MoreIcons::Image),
         FileKind::Video => Icon::new(MoreIcons::SquarePlay),
         FileKind::Audio => Icon::new(MoreIcons::Music),
         FileKind::WebPage => Icon::new(IconName::Globe),
@@ -150,7 +155,7 @@ fn icon(kind: FileKind) -> Icon {
 
 fn kind_told(kind: FileKind) -> Text {
     match kind {
-        FileKind::Picture => Text::KindPicture,
+        FileKind::Picture | FileKind::UndrawablePicture => Text::KindPicture,
         FileKind::Video => Text::KindVideo,
         FileKind::Audio => Text::KindAudio,
         FileKind::Pdf => Text::KindPdf,
@@ -163,7 +168,7 @@ fn kind_told(kind: FileKind) -> Text {
     }
 }
 
-fn about(kind: FileKind, known: Option<&HostFile>, words: &Words) -> String {
+fn about(kind: FileKind, is_undrawable: bool, known: Option<&HostFile>, words: &Words) -> String {
     let size = known.and_then(|known| known.size).map(told_file_size);
     let done = known.and_then(|known| match known.stage {
         FileStage::Saved => Some(Text::FileSaved),
@@ -171,11 +176,16 @@ fn about(kind: FileKind, known: Option<&HostFile>, words: &Words) -> String {
         _ if known.asks_before_reading() => Some(Text::UsesQuota),
         _ => None,
     });
-    let only_saved = (kind == FileKind::Program).then(|| words.get(Text::OnlySaved).to_owned());
+    let limit = match kind {
+        FileKind::Program => Some(Text::OnlySaved),
+        FileKind::UndrawablePicture => Some(Text::NoPreviewHere),
+        _ if is_undrawable => Some(Text::NoPreviewHere),
+        _ => None,
+    };
     let parts = [
         Some(words.get(kind_told(kind)).to_owned()),
         size,
-        only_saved,
+        limit.map(|limit| words.get(limit).to_owned()),
         done.map(|done| words.get(done).to_owned()),
     ];
     parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
@@ -386,6 +396,7 @@ fn may_be_text(kind: FileKind) -> bool {
         | FileKind::Program
         | FileKind::Other => true,
         FileKind::Picture
+        | FileKind::UndrawablePicture
         | FileKind::Video
         | FileKind::Audio
         | FileKind::Pdf
