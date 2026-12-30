@@ -188,7 +188,7 @@ fn a_chat_link_only_opens_the_chat() {
 
 #[test]
 fn a_chat_link_waits_until_the_host_tells_its_chats() {
-    let mut running = with_a_chat();
+    let running = with_a_chat();
     let id = running.state().hosts[0].id.as_str().to_owned();
     running.computer.host.goes_offline();
     let mut running = running.reopen();
