@@ -115,9 +115,10 @@ impl FilesQuestions {
         let (desktop, host) = (self.desktop.clone(), self.host.clone());
         let dialog = match form {
             Form::SameName => {
-                let view = cx.new(|cx| SameNameForm::new(desktop, host.clone(), cx));
+                let view = cx.new(|cx| SameNameForm::new(desktop, host.clone(), window, cx));
+                let focus = view.read(cx).keep.clone();
                 let (answered, ok) = (view.clone(), host.clone());
-                window.open_dialog(cx, move |dialog, _, _| {
+                let dialog = window.open_dialog(cx, move |dialog, _, _| {
                     let (answered, ok, no) = (answered.clone(), ok.clone(), ok.clone());
                     dialog
                         .w(layout::FILES_DIALOG_WIDTH)
@@ -134,7 +135,9 @@ impl FilesQuestions {
                             false
                         })
                         .child(view.clone())
-                })
+                });
+                focus.focus(window, cx);
+                dialog
             }
             Form::Destination => {
                 let view = cx.new(|cx| DestinationForm::new(desktop, host.clone(), cx));
@@ -166,17 +169,26 @@ impl FilesQuestions {
                     OutcomeForm {
                         desktop,
                         host: host.clone(),
+                        main: cx.focus_handle(),
                     }
                 });
-                window.open_dialog(cx, move |dialog, _, _| {
+                let focus = view.read(cx).main.clone();
+                let dialog = window.open_dialog(cx, move |dialog, _, _| {
                     let (ok, no) = (host.clone(), host.clone());
+                    let answered = view.clone();
                     dialog
                         .w(layout::FILES_DIALOG_WIDTH)
                         .centered()
                         .close_button(false)
                         .overlay_closable(false)
                         .on_ok(move |_, _, cx| {
-                            act(&ok, FilesAct::DismissOutcome, cx);
+                            let can_try_again = answered.read(cx).can_try_again(cx);
+                            let wanted = if can_try_again {
+                                FilesAct::TryRestAgain
+                            } else {
+                                FilesAct::DismissOutcome
+                            };
+                            act(&ok, wanted, cx);
                             false
                         })
                         .on_cancel(move |_, _, cx| {
@@ -184,7 +196,9 @@ impl FilesQuestions {
                             false
                         })
                         .child(view.clone())
-                })
+                });
+                focus.focus(window, cx);
+                dialog
             }
         };
         self.form = Some((form, dialog));
@@ -398,16 +412,48 @@ struct SameNameForm {
     desktop: Entity<Desktop>,
     host: HostId,
     for_the_rest: bool,
+    keep: FocusHandle,
+    asked: Option<(String, usize)>,
 }
 
 impl SameNameForm {
-    fn new(desktop: Entity<Desktop>, host: HostId, cx: &mut Context<Self>) -> Self {
-        cx.observe(&desktop, |_, _, cx| cx.notify()).detach();
-        Self {
+    fn new(
+        desktop: Entity<Desktop>,
+        host: HostId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        cx.observe_in(&desktop, window, |form, _, window, cx| {
+            let asked = form.item(cx);
+            if asked.is_some() && form.asked != asked {
+                form.asked = asked;
+                form.keep.focus(window, cx);
+            }
+            cx.notify();
+        })
+        .detach();
+        let mut form = Self {
             desktop,
             host,
             for_the_rest: false,
+            keep: cx.focus_handle(),
+            asked: None,
+        };
+        form.asked = form.item(cx);
+        form
+    }
+
+    fn question(&self, cx: &App) -> Option<SameNameQuestion> {
+        let shown = self.desktop.read(cx).state().files_window(&self.host)?;
+        match &shown.question {
+            Some(FilesQuestion::SameName(question)) => Some(question.clone()),
+            _ => None,
         }
+    }
+
+    fn item(&self, cx: &App) -> Option<(String, usize)> {
+        let question = self.question(cx)?;
+        Some((question.name, question.others))
     }
 }
 
@@ -454,9 +500,7 @@ impl Render for SameNameForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.desktop.read(cx).state();
         let words = Words(state.language);
-        let question = state.files_window(&self.host);
-        let question = question.and_then(|shown| shown.question.clone());
-        let Some(FilesQuestion::SameName(question)) = question else {
+        let Some(question) = self.question(cx) else {
             return v_flex();
         };
         let told = match (question.is_folder, question.inside, question.placement) {
@@ -537,6 +581,7 @@ impl Render for SameNameForm {
         };
         let keep = Button::new("keep-both")
             .main(cx)
+            .track_focus(&self.keep)
             .label(words.get(Text::KeepBoth));
         v_flex()
             .w_full()
@@ -778,7 +823,7 @@ impl Render for DestinationForm {
         let tree = div()
             .id("destinations")
             .role(Role::Tree)
-            .aria_label(title.clone())
+            .aria_label(words.get(Text::AllowedFoldersHeading))
             .test_support()
             .track_focus(&self.list)
             .key_context(FOLDERS)
@@ -844,6 +889,15 @@ impl Render for DestinationForm {
 struct OutcomeForm {
     desktop: Entity<Desktop>,
     host: HostId,
+    main: FocusHandle,
+}
+
+impl OutcomeForm {
+    fn can_try_again(&self, cx: &App) -> bool {
+        let shown = self.desktop.read(cx).state().files_window(&self.host);
+        let outcome = shown.and_then(|shown| shown.outcome.as_ref());
+        outcome.is_some_and(|outcome| outcome.can_try_again)
+    }
 }
 
 fn done(change: FileChange, cx: &App) -> Text {
@@ -910,21 +964,27 @@ impl Render for OutcomeForm {
         let (to_close, to_try) = (self.host.clone(), self.host.clone());
         let again = outcome.can_try_again.then(|| {
             Button::new("try-files-again")
-                .plain(cx)
+                .main(cx)
+                .track_focus(&self.main)
                 .label(words.counted(Text::TryTheseAgain, outcome.not_done.len()))
                 .on_click(move |_, _, cx| act(&to_try, FilesAct::TryRestAgain, cx))
         });
+        let close = Button::new("close-outcome");
+        let close = if outcome.can_try_again {
+            close.plain(cx)
+        } else {
+            close.main(cx).track_focus(&self.main)
+        };
         let buttons: Div = h_flex()
             .w_full()
             .justify_end()
             .gap(layout::GAP)
-            .children(again)
             .child(
-                Button::new("close-outcome")
-                    .main(cx)
+                close
                     .label(words.get(Text::CloseNotice))
                     .on_click(move |_, _, cx| act(&to_close, FilesAct::DismissOutcome, cx)),
-            );
+            )
+            .children(again);
         v_flex()
             .w_full()
             .gap(layout::WIDE_GAP)

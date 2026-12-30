@@ -210,7 +210,7 @@ pub fn barrier(
         ),
         ShellBarrier::Offline => page(
             Icon::new(MoreIcons::WifiOff),
-            words.about(Text::NameOffline, host_name),
+            words.about(Text::NamedHostIsOffline, host_name),
             None,
             None,
         ),

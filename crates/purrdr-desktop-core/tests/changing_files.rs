@@ -120,7 +120,7 @@ fn moving_asks_about_every_same_name_and_keeps_both_only_when_told() {
         running.managed_files().names_in(&there("to")),
         ["a", "b", "b (1)", "c", "d"]
     );
-    assert_eq!(running.listed(), ["c", "to"]);
+    assert_eq!(running.listed(), ["to", "c"]);
     let outcome = running.window().outcome.clone().expect("結果");
     assert_eq!(outcome.change, FileChange::Move);
     assert_eq!(
@@ -252,7 +252,7 @@ fn deleting_asks_once_with_what_is_inside() {
         (2, 3, 1, false)
     );
     running.on_files(FilesAct::Answer(false));
-    assert_eq!(running.listed(), ["c.txt", "Exports"]);
+    assert_eq!(running.listed(), ["Exports", "c.txt"]);
 
     running.on_files(FilesAct::Delete);
     running.on_files(FilesAct::Answer(true));
@@ -304,7 +304,7 @@ fn an_older_host_tells_that_the_name_is_taken() {
 
 #[test]
 fn replacing_the_rest_still_asks_before_replacing_a_folder() {
-    let mut running = Running::with_files(&["a", "b/new", "c", "to/a", "to/b/old", "to/c"]);
+    let mut running = Running::with_files(&["a/new", "b/new", "c", "to/a/old", "to/b/old", "to/c"]);
     running.select_files(&["a", "b", "c"]);
     place(&mut running, false, &there("to"));
     assert_eq!(running.same_name().name, "a");

@@ -555,14 +555,18 @@ impl Records {
                 }))
             }
             "files.delete" if asked["dry_run"] == true => Ok(self.each(asked, |files, path| {
-                let is_file = files.found(path)?.contents.is_some();
+                let is_file = |node: &Node| node.contents.is_some();
+                if files.nodes.get(path).is_some_and(is_file) {
+                    return Ok(json!({"files": 1, "directories": 0}));
+                }
+                files.found(path)?;
                 let below = format!("{path}/");
                 let inside = files.nodes.iter();
                 let inside = inside.filter(|(path, _)| path.starts_with(&below));
                 let (inside_files, folders): (Vec<_>, Vec<_>) =
                     inside.partition(|(_, node)| node.contents.is_some());
                 Ok(json!({
-                    "files": inside_files.len() + usize::from(is_file),
+                    "files": inside_files.len(),
                     "directories": folders.len(),
                 }))
             })),
