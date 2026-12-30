@@ -2081,7 +2081,7 @@ impl Desktop {
             Action::Attach(chat, what) => self.attach(&chat, what),
             Action::RemoveAttachment(chat, id) => {
                 if let Some(outbox) = self.outbox(&chat) {
-                    outbox.tray_mut().remove(id);
+                    outbox.remove_attachment(id);
                     self.go_on(&chat);
                 }
             }
