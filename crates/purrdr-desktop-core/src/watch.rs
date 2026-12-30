@@ -1,4 +1,4 @@
-use std::future::{pending, poll_fn};
+use std::future::{pending, poll_fn, ready};
 use std::mem::replace;
 use std::pin::{Pin, pin};
 use std::sync::{Arc, Weak};
@@ -45,6 +45,7 @@ pub(crate) enum News {
     TakesLong,
     Chats(Vec<Chat>),
     OtherChats(OtherChats),
+    LastMessagesRead,
     Workspaces(Result<Vec<Workspace>, Cause>),
     ListedAgain(Result<(), Cause>),
     Conversation(ToFollow, Result<Change, Cause>),
@@ -96,6 +97,7 @@ pub(crate) enum ToRead {
     ReadAgain(Reader),
     Older(Reader),
     WorkspacesAgain,
+    LastMessages,
 }
 
 pub(crate) struct ToWatch {
@@ -494,6 +496,33 @@ async fn next_others(others: &mut Option<OtherChatUpdates>) -> Option<Result<Oth
     }
 }
 
+async fn tell_others_in_hand(others: &mut Option<OtherChatUpdates>, teller: &Teller) {
+    loop {
+        tokio::select! {
+            biased;
+            update = next_others(others) => match update {
+                Some(Ok(update)) => teller.tell(News::OtherChats(update)),
+                _ => return,
+            },
+            () = ready(()) => return,
+        }
+    }
+}
+
+fn read_last_messages(others: Option<&OtherChatUpdates>) -> Refresh {
+    let refresher = others.map(OtherChatUpdates::refresher);
+    Box::pin(async move {
+        let Some(refresher) = refresher else {
+            return Ok(());
+        };
+        let result = refresher.refresh().await;
+        if result.is_err() {
+            sleep(PATIENCE).await;
+        }
+        result
+    })
+}
+
 type Refresh = Pin<Box<dyn Future<Output = Result<(), Error>> + Send>>;
 
 async fn refreshed(refresh: &mut Option<Refresh>) -> Result<(), Cause> {
@@ -527,6 +556,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
     let mut listed = false;
     let mut listing = true;
     let mut refresh: Option<Refresh> = None;
+    let mut last_messages: Option<Refresh> = None;
     let mut told = None;
     let mut tells_at = None;
     loop {
@@ -546,6 +576,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                         chats = connection.watch_chats();
                         listing = true;
                         others = Some(connection.watch_other_chats());
+                        last_messages = None;
                         if refresh.is_some() {
                             let refresher = chats.refresher();
                             refresh = Some(Box::pin(async move { refresher.refresh().await }));
@@ -599,6 +630,10 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                 None | Some(Err(Error::HostTooOld)) => others = None,
                 Some(Err(_)) => {}
             },
+            _ = refreshed(&mut last_messages), if lost.is_none() => {
+                tell_others_in_hand(&mut others, teller).await;
+                teller.tell(News::LastMessagesRead);
+            }
             change = requests.next(), if asks => match change {
                 Some(Ok(change)) => teller.tell(News::Request(change)),
                 Some(Err(error)) => asks = may_ask_again(error.into()),
@@ -615,6 +650,12 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                     refresh = Some(Box::pin(async move { refresher.refresh().await }));
                     workspaces = Some(connection.watch_workspaces());
                     others = Some(connection.watch_other_chats());
+                    if last_messages.is_some() {
+                        last_messages = Some(read_last_messages(others.as_ref()));
+                    }
+                }
+                ToRead::LastMessages => {
+                    last_messages = Some(read_last_messages(others.as_ref()));
                 }
                 ToRead::Read(wanted) => {
                     readings.retain(|reading| wanted.contains(&reading.followed));

@@ -17,7 +17,7 @@ use crate::chats::keep_last_messages;
 use crate::connection_test::Room;
 use crate::connections::{ConnectionId, Connections, Left, SignInKey};
 use crate::conversation::Change;
-use crate::elsewhere::{ChatAbilities, OtherChat, OtherChats};
+use crate::elsewhere::{ChatAbilities, OtherChat, OtherChats, Said};
 use crate::hosts::Reload;
 use crate::notes::NoteRights;
 use crate::requests::{Abilities, ChatPlace};
@@ -645,6 +645,10 @@ impl Hosts {
                 host.others.list(listed, now);
                 return Some(Heard::OtherChats);
             }
+            News::LastMessagesRead => {
+                host.others.read_last();
+                return Some(Heard::OtherChats);
+            }
             News::Workspaces(update) => {
                 match update {
                     Ok(workspaces) => {
@@ -721,6 +725,10 @@ impl Hosts {
 
     pub fn other(&self, key: &ChatKey) -> Option<&OtherChat> {
         self.others(key.host())?.chat(key)
+    }
+
+    pub fn said_elsewhere(&self, key: &ChatKey) -> Option<Said> {
+        Some(self.others(key.host())?.said(self.other(key)?))
     }
 
     pub fn abilities_of(&self, key: &ChatKey) -> ChatAbilities {
@@ -986,6 +994,14 @@ impl Hosts {
     pub fn read_workspaces_again(&self, host: &HostId) {
         if let Some(host) = self.host(host) {
             host.ask(ToRead::WorkspacesAgain);
+        }
+    }
+
+    pub fn read_last_messages(&mut self, host: &HostId) {
+        if let Some(host) = self.host_mut(host)
+            && host.others.starts_reading_last()
+        {
+            host.ask(ToRead::LastMessages);
         }
     }
 

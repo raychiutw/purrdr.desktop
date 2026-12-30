@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use jiff::Timestamp;
-use purrdr_relay_client::ConversationId;
+use purrdr_relay_client::{ConversationId, LastMessage};
 use serde::{Deserialize, Serialize};
 
 use crate::message::Prepared;
@@ -31,6 +31,19 @@ impl Session {
         let mut hash = StableHash(HASH_START);
         conversation.hash(&mut hash);
         Self(hash.finish())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(crate) struct LastSaid(u64);
+
+impl LastSaid {
+    pub fn of(message: &LastMessage) -> Option<Self> {
+        let at = message.sent_at.as_ref()?;
+        let mut hash = StableHash(HASH_START);
+        (&message.text, at, message.from_user).hash(&mut hash);
+        Some(Self(hash.finish()))
     }
 }
 
