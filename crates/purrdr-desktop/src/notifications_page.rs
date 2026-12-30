@@ -45,6 +45,8 @@ pub fn page(state: &State, words: &Words, cx: &App) -> Div {
                 .child(divider(cx))
                 .child(about_usage(state, words, cx))
                 .child(divider(cx))
+                .child(about_tokens(state, words, cx))
+                .child(divider(cx))
                 .child(test(state, words, cx)),
         )
         .when(!state.hosts.is_empty(), |page| {
@@ -165,6 +167,21 @@ fn about_usage(state: &State, words: &Words, cx: &App) -> Div {
     };
     let notify = notify.small().disabled(!state.notifies);
     told_choice(Text::PlanUsageRunningLow, &told, notify, words, cx).when(!state.notifies, |row| {
+        row.text_color(cx.theme().muted_foreground)
+    })
+}
+
+fn about_tokens(state: &State, words: &Words, cx: &App) -> Div {
+    let notify = switch(
+        "notify-about-tokens",
+        Text::TokenExpiring,
+        state.notifies_about_tokens,
+        Action::TurnTokenNotifications,
+        words,
+    );
+    let notify = notify.small().disabled(!state.notifies);
+    let (name, told) = (Text::TokenExpiring, Text::WhenTokenExpiringIsTold);
+    choice(name, told, notify, words, cx).when(!state.notifies, |row| {
         row.text_color(cx.theme().muted_foreground)
     })
 }

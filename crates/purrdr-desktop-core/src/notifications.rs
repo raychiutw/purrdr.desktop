@@ -11,6 +11,8 @@ use crate::absences::{Absences, Lasting, Presence, ToCount};
 use crate::host_book::Hosts;
 use crate::message_start::safe_start;
 use crate::new_devices::NewDevices;
+use crate::relay_token::told_in_notification;
+use crate::relays::TokenNews;
 use crate::reminders::{Reminders, ToRemind, Waiting};
 use crate::requests::{ChatPlace, Need, Requests, Waits};
 use crate::runner::Work;
@@ -22,6 +24,7 @@ const NEW_DEVICE: &str = "new-device:";
 const NEW_SERVICE: &str = "new-service-version:";
 const SERVICE_NOT_UPDATED: &str = "service-not-updated:";
 const PLAN_USAGE: &str = "plan-usage:";
+const EXPIRING_TOKEN: &str = "cloudflare-token:";
 const TEST: &str = "test-notification";
 const BETWEEN_SOUNDS: Duration = Duration::from_secs(3);
 
@@ -116,6 +119,7 @@ pub(crate) enum Subject {
     Host(HostId),
     Service(HostId),
     Usage,
+    Token(String),
     NewDevice,
     Test,
 }
@@ -139,6 +143,8 @@ impl NotificationTag {
             Subject::NewDevice
         } else if self.0.starts_with(PLAN_USAGE) {
             Subject::Usage
+        } else if let Some(account) = self.after(EXPIRING_TOKEN) {
+            Subject::Token(account.to_owned())
         } else if let Some(host) = self.after(NEW_SERVICE).or(self.after(SERVICE_NOT_UPDATED)) {
             Subject::Service(HostId::known(host))
         } else if let Some(chat) = ChatKey::parse(&self.0) {
@@ -154,6 +160,10 @@ impl NotificationTag {
 
     fn about_usage(news: &UsageNews) -> Self {
         Self(format!("{PLAN_USAGE}{}:{}", news.limit(), news.threshold))
+    }
+
+    fn about_token(account: &str) -> Self {
+        Self(format!("{EXPIRING_TOKEN}{account}"))
     }
 
     fn about_service(host: &HostId, news: &ServiceNews) -> Self {
@@ -387,6 +397,7 @@ impl Notifications {
             Subject::Host(host) => may_tell_about(&host, hosts, state),
             Subject::NewDevice => state.notifies && waits(&told.tag),
             Subject::Usage => state.notifies && state.notifies_about_usage,
+            Subject::Token(_) => state.notifies && state.notifies_about_tokens,
             Subject::Service(_) | Subject::Test => state.notifies,
         });
         let before = self.last;
@@ -590,6 +601,28 @@ impl Notifications {
             news.title(language),
             news.body(now, language),
         );
+    }
+
+    pub fn tell_of_token(&mut self, news: &TokenNews, language: Language) {
+        let next = Text::RenewTokenInPurrdr.in_language(language);
+        let between = match language {
+            Language::English => " ",
+            Language::TraditionalChinese => "",
+        };
+        let when = told_in_notification(news.days_left, language);
+        self.tell(
+            NotificationTag::about_token(&news.account),
+            NotificationKind::Done,
+            Text::TokenIsExpiring.in_language(language).to_owned(),
+            format!("{when}{between}{next}"),
+        );
+    }
+
+    pub fn keep_of_tokens(&mut self, accounts: &[&str]) {
+        self.told.retain(|told| match told.tag.subject() {
+            Subject::Token(account) => accounts.contains(&account.as_str()),
+            _ => true,
+        });
     }
 
     pub fn keep_of_service(&mut self, host: &HostId, news: &[ServiceNews]) {

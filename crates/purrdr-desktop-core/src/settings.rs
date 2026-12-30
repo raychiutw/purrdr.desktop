@@ -6,6 +6,7 @@ use serde_json::{Map, Value};
 use crate::chats::{ChatKey, ChatSort};
 use crate::connections::{ConnectionKind, ConnectionMethod, Connections};
 use crate::hosts::{Host, HostId, HostServiceId};
+use crate::relays::KeptRelay;
 use crate::unread::Unread;
 use crate::usage_news::ToldUsage;
 use crate::{ChatWindow, HostIcon, HostNotifications, LanguageChoice, Place, WindowPlacement};
@@ -108,6 +109,10 @@ pub(crate) struct Settings {
     pub notifies_about_usage: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub told_usage: Vec<ToldUsage>,
+    pub token_notifications_off: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub relays: Vec<KeptRelay>,
+    pub relay_unsettled: bool,
     pub asked_about_notifications: bool,
     pub menu_bar_icon_hidden: bool,
     pub dock_number_hidden: bool,
@@ -185,6 +190,9 @@ impl Settings {
             notifies_with_message: values.take("notifies_with_message"),
             notifies_about_usage: values.take("notifies_about_usage"),
             told_usage: values.take_each("told_usage"),
+            token_notifications_off: values.take("token_notifications_off"),
+            relays: values.take_each("relays"),
+            relay_unsettled: values.take("relay_unsettled"),
             asked_about_notifications: values.take("asked_about_notifications"),
             menu_bar_icon_hidden: values.take("menu_bar_icon_hidden"),
             dock_number_hidden: values.take("dock_number_hidden"),

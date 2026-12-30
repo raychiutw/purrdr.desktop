@@ -1,5 +1,6 @@
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::{RadioGroup, TestSupportExt as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::radio::Radio;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
@@ -8,7 +9,7 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Action, AppearanceChoice, Desktop, Host, HostPart, Language, LanguageChoice, PaletteMode,
-    Reloading, SettingsPage, State, Text, Token,
+    RelayAct, RelayPage, Reloading, SettingsPage, State, Text, Token,
 };
 
 use crate::controls::tool_group;
@@ -19,6 +20,7 @@ use crate::parts::{
     Words, card, choice, heading, labelled, over_the_top, reloading, row, settings_trouble,
     sidebar, sidebar_row, switch, title_bar, title_bar_button, warning,
 };
+use crate::relay_page::{self, RelayView};
 use crate::system::habits;
 use crate::{about, app, hosts_page, layout, notifications_page, system_panels, theme, usage_page};
 
@@ -77,6 +79,7 @@ fn name(page: SettingsPage) -> Text {
 pub struct SettingsWindow {
     desktop: Entity<Desktop>,
     host: Entity<HostPage>,
+    relay: Entity<RelayView>,
     sees_usage: bool,
 }
 
@@ -106,6 +109,7 @@ impl SettingsWindow {
         .detach();
         cx.on_release(|this, cx| {
             app::apply_later(Action::LookAtSettings(false), cx);
+            app::apply_later(Action::OnRelay(RelayAct::Leave), cx);
             if this.sees_usage {
                 app::apply_later(Action::SeeUsage(false), cx);
             }
@@ -113,6 +117,7 @@ impl SettingsWindow {
         .detach();
         let mut this = Self {
             host: cx.new(|cx| HostPage::new(desktop.clone(), cx)),
+            relay: cx.new(|cx| RelayView::new(desktop.clone(), window, cx)),
             desktop,
             sees_usage: false,
         };
@@ -156,7 +161,13 @@ impl SettingsWindow {
                     window.is_window_active(),
                     cx,
                 )
-                .on_click(move |_, _, cx| app::apply(Action::ShowSettingsPage(page), cx))
+                .on_click(move |_, window, cx| {
+                    let state = app::desktop(cx).read(cx).state();
+                    let (shown, words) = (state.relay_page.clone(), Words(state.language));
+                    relay_page::leaving(shown.as_ref(), &words, window, cx, move |cx| {
+                        app::apply(Action::ShowSettingsPage(page), cx);
+                    });
+                })
             }))
     }
 
@@ -168,6 +179,13 @@ impl SettingsWindow {
             .left(layout::SETTINGS_SIDEBAR_WIDTH)
             .right(layout::CONTROL_SIZE + layout::TITLE_BAR_END)
             .h(habits(cx).title_bar_height);
+        if let Some(page) = relay_page::shown(state) {
+            return title
+                .pl(layout::CARD_INSET)
+                .gap(layout::GAP)
+                .child(back_from_relay(page, words, cx))
+                .child(page_name(relay_page::title(page, state, words)));
+        }
         let part = host_page::part(state);
         let shown = match part {
             Some(HostPart::HostService) => words.get(Text::HostService).to_owned(),
@@ -181,14 +199,7 @@ impl SettingsWindow {
                 .pl(layout::CARD_INSET)
                 .gap(layout::GAP)
                 .child(back(host, part, words, cx))
-                .child(
-                    labelled("host-name", Role::Heading, shown.clone().into())
-                        .min_w_0()
-                        .truncate()
-                        .text_size(layout::BASE_TEXT)
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(shown),
-                )
+                .child(page_name(shown))
                 .when(host.reloading == Some(Reloading::TakesLong), |title| {
                     title.child(reloading(words, cx))
                 }),
@@ -338,6 +349,9 @@ impl Render for SettingsWindow {
             SettingsPage::Hosts if host_page::shown(&state).is_some() => {
                 self.host.clone().into_any_element()
             }
+            SettingsPage::Hosts if relay_page::shown(&state).is_some() => {
+                self.relay.clone().into_any_element()
+            }
             SettingsPage::Hosts => hosts_page::page(&state, &words, cx).into_any_element(),
             SettingsPage::Notifications => {
                 notifications_page::page(&state, &words, cx).into_any_element()
@@ -417,16 +431,40 @@ fn back(host: &Host, part: Option<HostPart>, words: &Words, cx: &App) -> impl In
             Action::LeaveHostPage,
         ),
     };
+    let button = back_button("leave-host", label, cx)
+        .on_click(move |_, _, cx| app::apply_later(action.clone(), cx));
+    tool_group([button], cx).occlude()
+}
+
+fn back_from_relay(page: &RelayPage, words: &Words, cx: &App) -> impl IntoElement + use<> {
+    let (page, words) = (page.clone(), *words);
+    let label = words.get(relay_page::back(&page)).to_owned();
+    let button = back_button("leave-relay", label, cx).on_click(move |_, window, cx| {
+        relay_page::leaving(Some(&page), &words, window, cx, |cx| {
+            app::apply_later(Action::OnRelay(RelayAct::GoBack), cx);
+        });
+    });
+    tool_group([button], cx).occlude()
+}
+
+fn back_button(id: &'static str, label: String, cx: &App) -> Button {
     let icon = if habits(cx).mac_look {
         IconName::ChevronLeft
     } else {
         IconName::ArrowLeft
     };
-    let button = title_bar_button("leave-host", icon, "", cx)
+    title_bar_button(id, icon, "", cx)
         .accessibility_label(label.clone())
         .tooltip(label)
-        .on_click(move |_, _, cx| app::apply_later(action.clone(), cx));
-    tool_group([button], cx).occlude()
+}
+
+fn page_name(name: String) -> impl IntoElement {
+    labelled("host-name", Role::Heading, name.clone().into())
+        .min_w_0()
+        .truncate()
+        .text_size(layout::BASE_TEXT)
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(name)
 }
 
 fn preview(choice: AppearanceChoice) -> Div {

@@ -2,9 +2,10 @@ use std::mem;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use jiff::Timestamp;
 use purrdr_relay_client::{
-    Chat, Connection, Delivery, Error, ForceStopOutcome, NewTab, OutgoingMessage, PlanUsage,
-    StopReport,
+    Chat, Connection, Delivery, Error, ForceStopOutcome, HostRelay, NewTab, OutgoingMessage,
+    PlanUsage, StopReport,
 };
 use tokio::sync::{mpsc, watch};
 use tokio::time::{sleep, timeout};
@@ -25,8 +26,11 @@ use crate::new_devices::{DeviceAnswered, NewDeviceWait, ToAnswerDevice};
 use crate::notes::{NoteHandled, NoteRead, ToHandleNote, ToReadNote};
 use crate::past_sessions::{SessionsRead, ToReadSessions};
 use crate::plan_usage::ToReadUsage;
+use crate::relay_setup::{ReadyRelay, ToSetUp};
+use crate::relays::ToLookAtRelay;
 use crate::reminders::ToRemind;
 use crate::requests::{Answered, RequestNews, ToAnswer};
+use crate::secrets::Asking;
 use crate::services::{Clock, Event, Reporter};
 use crate::tab_changes::{TabChanged, ToChangeTab};
 use crate::tailscale::{Over, SignInsAsked, TailscaleSignInKey, listen};
@@ -34,7 +38,7 @@ use crate::terminal_session::Attachment;
 use crate::upkeep::{Duty, Tended, ToWait};
 use crate::watch::{Finishing, ToWatch};
 use crate::worktrees::{ProjectSeen, ToCreateWorktree, ToLookAtProject, WorktreeCreated};
-use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services, UsageAgent};
+use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services, Typed, UsageAgent};
 
 const LONGEST_CHECK: Duration = Duration::from_secs(30);
 pub(crate) const DAY: Duration = Duration::from_hours(24);
@@ -70,6 +74,14 @@ pub(crate) enum Work {
     RemoveHostService(ToRemoveService),
     ListenForSignIns(SignInsAsked),
     WaitForSignIn(TailscaleSignInKey, Over, Held),
+    SetUpRelay(ToSetUp, Held),
+    KeepRelayToken(u64, Box<ReadyRelay>, Typed),
+    DeleteRelayToken(String, String),
+    CheckRelayToken(String),
+    LookAtRelay(ToLookAtRelay),
+    FindRelay(SignInKey),
+    WaitForRelays(Timestamp, Held),
+    WaitForRelayOnHost(u64, Duration),
 }
 
 pub(crate) struct HostErrand {
@@ -100,6 +112,7 @@ pub(crate) enum Errand {
     CreateWorktree(ToCreateWorktree),
     LookAtProject(ToLookAtProject),
     ReadUsage(ToReadUsage),
+    ReadHostRelay(HostId, u64),
 }
 
 pub(crate) enum Done {
@@ -123,6 +136,7 @@ pub(crate) enum Done {
     WorktreeCreated(WorktreeCreated),
     ProjectSeen(ProjectSeen),
     UsageRead(HostId, UsageAgent, Result<PlanUsage, Error>),
+    HostRelayRead(HostId, u64, Result<HostRelay, Error>),
     Discarded,
 }
 
@@ -266,6 +280,55 @@ impl Runner {
                     drop(under_way);
                 });
             }
+            Work::SetUpRelay(to_set_up, held) => {
+                let door = self.services.cloudflare.clone();
+                self.spawn(held.run(to_set_up.run(door, reporter)));
+            }
+            Work::KeepRelayToken(number, ready, token) => {
+                let under_way = self.under_way.0.clone();
+                self.spawn(async move {
+                    let kept = reach.keep_relay_token(&ready.account.id, &token).await;
+                    reporter.report(Event::RelayTokenKept(number, ready, kept));
+                    drop(under_way);
+                });
+            }
+            Work::DeleteRelayToken(address, account) => self.spawn(async move {
+                let deleted = reach.delete_relay_token(&account).await;
+                reporter.report(Event::RelayTokenDeleted(address, deleted));
+            }),
+            Work::CheckRelayToken(account) => {
+                let door = self.services.cloudflare.clone();
+                self.spawn(async move {
+                    let token = match reach.relay_token(&account, Asking::Never).await {
+                        Ok(Some(token)) => token,
+                        Ok(None) => return reporter.report(Event::RelayTokenGone(account)),
+                        Err(_) => return,
+                    };
+                    let checked = match door.with_token(token.text()) {
+                        Ok(cloudflare) => cloudflare.check_token().await,
+                        Err(error) => Err(error),
+                    };
+                    reporter.report(Event::RelayTokenChecked(account, checked));
+                });
+            }
+            Work::LookAtRelay(look) => {
+                let version = self.services.cloudflare.relay_version(&look.address);
+                self.spawn(async move {
+                    reporter.report(Event::RelayLookedAt(look.address, version.await));
+                });
+            }
+            Work::FindRelay(key) => self.spawn(reach.find_relay(key, reporter)),
+            Work::WaitForRelays(until, held) => {
+                let clock = self.services.clock.clone();
+                self.spawn(held.run(async move {
+                    comes(until, &clock).await;
+                    reporter.report(Event::RelaysAreDue);
+                }));
+            }
+            Work::WaitForRelayOnHost(number, time) => self.spawn(async move {
+                sleep(time).await;
+                reporter.report(Event::WaitedForRelayOnHost(number));
+            }),
             Work::CountAbsence(to_count, held) => {
                 let clock = self.services.clock.clone();
                 self.spawn(held.run(to_count.run(clock, reporter)));
@@ -279,6 +342,17 @@ impl Runner {
 
     fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
         self.services.handle.spawn(work);
+    }
+}
+
+async fn comes(until: Timestamp, clock: &Clock) {
+    loop {
+        let now = Timestamp::try_from(clock()).unwrap_or(Timestamp::MAX);
+        let left = until.duration_since(now);
+        if !left.is_positive() {
+            return;
+        }
+        sleep(left.unsigned_abs().min(BETWEEN_LOOKS)).await;
     }
 }
 
@@ -346,6 +420,9 @@ impl Errand {
                     false => connection.plan_usage(&agent.kind()).await,
                 };
                 Done::UsageRead(host, agent, read)
+            }
+            Self::ReadHostRelay(host, number) => {
+                Done::HostRelayRead(host, number, connection.relay().await)
             }
             Self::LookAtProject(look) => Done::ProjectSeen(look.run(&connection).await),
             Self::ListFolders(list) => Done::FoldersListed(list.run(&connection).await),

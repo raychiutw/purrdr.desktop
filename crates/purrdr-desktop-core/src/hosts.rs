@@ -193,6 +193,10 @@ impl Host {
         }
     }
 
+    pub(crate) fn relays(&self) -> impl Iterator<Item = &str> {
+        self.connections.relays()
+    }
+
     pub fn lost_its_service(&self) -> bool {
         self.status == HostStatus::Troubled(HostTrouble::NotInstalled)
             && self.connections.current().kind == ConnectionKind::Ssh

@@ -8,6 +8,7 @@ mod cause;
 mod chat_view;
 mod chats;
 mod clean;
+mod cloudflare;
 mod connection_reach;
 mod connection_test;
 mod connections;
@@ -45,6 +46,9 @@ mod palette;
 mod pane_layout;
 mod past_sessions;
 mod plan_usage;
+mod relay_setup;
+mod relay_token;
+mod relays;
 mod reminders;
 mod request_card;
 mod requests;
@@ -77,10 +81,11 @@ mod worktrees;
 
 pub use purrdr_relay_client::{
     ActivationItem, ActivationItemKind, ActivationItemState, ActivationProblem, AgentKind,
-    DeviceTransport, HerdrByCommand, HerdrSetupFailure, HerdrSetupPhase, HerdrUpdateFailure,
-    HerdrUpdateProgress, HerdrVersions, HostChange, HostServiceStatus, LastConnected, LastUpdate,
-    LaunchEffort, LaunchModel, ModelGroup, NewestHerdr, PairedDevice, PaneId, PermissionMode,
-    TerminalSize, UpdateChannel, UsagePeriod, WorkspaceId,
+    CLOUDFLARE_TOKEN_PAGE, DeviceTransport, HerdrByCommand, HerdrSetupFailure, HerdrSetupPhase,
+    HerdrUpdateFailure, HerdrUpdateProgress, HerdrVersions, HostChange, HostServiceStatus,
+    LastConnected, LastUpdate, LaunchEffort, LaunchModel, ModelGroup, NewestHerdr, PairedDevice,
+    PaneId, PermissionMode, RELAY_SETUP_COMMAND, TerminalSize, UpdateChannel, UsagePeriod,
+    WorkspaceId, relay_service_version,
 };
 
 pub use agents_upkeep::{AgentNote, AgentOnHost, AgentsUpkeep};
@@ -89,6 +94,7 @@ pub use backup::{MethodTrouble, Pause};
 pub use chat_view::{ChatView, ChatWindow, ViewAct, Viewer, WindowEnd};
 pub use chats::{Chat, ChatKey, ChatSort, ChatStatus, Step, told_moment, told_time};
 pub use clean::{cut_to, one_line, opens_outside};
+pub use cloudflare::{CloudflareDoor, RelayVersion};
 pub use connection_test::{ConnectionTest, Finding, LinkPart, NextStep, PartStatus};
 pub use connections::{ConnectionId, ConnectionKind, ConnectionMethod, Connections, Removal};
 pub use conversation::{Conversation, ConversationPhase, Place};
@@ -141,6 +147,12 @@ pub use pane_layout::{
 pub use past_sessions::{SessionChoice, SessionPicker, SessionsStage};
 pub use plan_usage::{
     NoUsage, OldUsage, Plan, PlanLimit, UsageAgent, UsageCard, UsageLevel, told_reset,
+};
+pub use relay_setup::{RelayAccount, RelayStep, RelayTrouble};
+pub use relay_token::{RelayToken, TokenNotice};
+pub use relays::{
+    RelayAct, RelayOnHost, RelayOnHostStage, RelayPage, RelayService, RelaySetup, RelaySetupStage,
+    RelayStanding,
 };
 pub use request_card::{
     ActionKind, AnswerDraft, AnswerOption, ApprovalAsked, Asked, Choice, Draft, Hindrance,
