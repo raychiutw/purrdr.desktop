@@ -235,6 +235,10 @@ texts! {
         en: "{count} background agents",
         zh_hant: "{count} 個背景子 Agent",
     }
+    AgentStopped {
+        en: "Stopped",
+        zh_hant: "已停止",
+    }
     UnnamedAgent {
         en: "Background Agent",
         zh_hant: "背景子 Agent",
@@ -6843,10 +6847,6 @@ texts! {
         en: "This agent can't change this from here. Change it in the terminal.",
         zh_hant: "這個 Agent 不能在這裡變更。請在終端機裡變更。",
     }
-    TerminalHasDraft {
-        en: "There is unsent text in the terminal. Send it or clear it, then try again.",
-        zh_hant: "終端機裡還有沒送出的文字。先送出或清掉，再試一次。",
-    }
     SwitchNotConfirmed {
         en: "The host couldn't confirm the change.",
         zh_hant: "主機沒有確認到變更。",
@@ -7071,6 +7071,1258 @@ texts! {
         en: "Keep Editing",
         zh_hant: "繼續編輯",
     }
+    UntitledFolder {
+        en: "untitled folder",
+        zh_hant: "未命名資料夾",
+    }
+    FileManagement {
+        en: "File Management",
+        zh_hant: "檔案管理",
+    }
+    FilesOnHost {
+        en: "Files — {name}",
+        zh_hant: "檔案 — {name}",
+    }
+    OpenFilesWindow {
+        en: "Open Files Window",
+        zh_hant: "打開檔案視窗",
+    }
+    OpenFilesWindowOffMac {
+        en: "Open Files Window",
+        zh_hant: "開啟檔案視窗",
+    }
+    HostOfflineInMenu {
+        en: "{name} (Offline)",
+        zh_hant: "{name}（離線）",
+    }
+    FilesNotOnYet {
+        en: "File Management Isn't On Yet",
+        zh_hant: "檔案管理還沒開啟",
+    }
+    FilesNotOnYetTold {
+        en: "Turn it on to view and manage the files on {name} from this computer.",
+        zh_hant: "開啟後，就能在這台電腦上查看並管理 {name} 的檔案。",
+    }
+    FilesMayBrowse {
+        en: "Browse the folders you allow on the host",
+        zh_hant: "瀏覽主機上你允許的資料夾",
+    }
+    FilesMayTransfer {
+        en: "Download and upload files",
+        zh_hant: "下載與上傳檔案",
+    }
+    FilesMayChange {
+        en: "Rename, move, copy, and delete files",
+        zh_hant: "重新命名、移動、拷貝與刪除檔案",
+    }
+    FilesMayChangeOffMac {
+        en: "Rename, move, copy, and delete files",
+        zh_hant: "重新命名、移動、複製與刪除檔案",
+    }
+    PrivateFilesNeverShown {
+        en: "Keys, passwords and other private files are never shown.",
+        zh_hant: "金鑰、密碼等私密檔案一律不會顯示。",
+    }
+    TurnOnFiles {
+        en: "Turn On File Management",
+        zh_hant: "開啟檔案管理",
+    }
+    FilesSwitchTold {
+        en: "View and manage the files on {name} from this computer. Each host has its own switch.",
+        zh_hant: "在這台電腦上查看並管理 {name} 的檔案。其他主機各自開關。",
+    }
+    FilesHeading {
+        en: "Files",
+        zh_hant: "檔案",
+    }
+    AllowedFoldersHeading {
+        en: "Allowed Folders",
+        zh_hant: "允許的資料夾",
+    }
+    AllowedFoldersEllipsis {
+        en: "Allowed Folders…",
+        zh_hant: "允許的資料夾…",
+    }
+    AllowedFoldersOnHost {
+        en: "You can only change these on the host. To add a folder, run this on {name}:",
+        zh_hant: "允許的資料夾只能在主機上改。要加一個資料夾，在 {name} 執行：",
+    }
+    NoAllowedFolders {
+        en: "No folders are allowed yet.",
+        zh_hant: "還沒有允許的資料夾。",
+    }
+    CannotFindFolder {
+        en: "Can't Find a Folder?",
+        zh_hant: "找不到資料夾？",
+    }
+    SearchFolder {
+        en: "Search Folder",
+        zh_hant: "搜尋這個資料夾",
+    }
+    FileName {
+        en: "Name",
+        zh_hant: "名稱",
+    }
+    FileDateModified {
+        en: "Date Modified",
+        zh_hant: "修改時間",
+    }
+    FileSize {
+        en: "Size",
+        zh_hant: "大小",
+    }
+    SortFiles {
+        en: "Sort",
+        zh_hant: "排序",
+    }
+    AToZ {
+        en: "A to Z",
+        zh_hant: "由 A 到 Z",
+    }
+    ZToA {
+        en: "Z to A",
+        zh_hant: "由 Z 到 A",
+    }
+    NewestFirst {
+        en: "Newest First",
+        zh_hant: "從新到舊",
+    }
+    OldestFirst {
+        en: "Oldest First",
+        zh_hant: "從舊到新",
+    }
+    LargestFirst {
+        en: "Largest First",
+        zh_hant: "從大到小",
+    }
+    SmallestFirst {
+        en: "Smallest First",
+        zh_hant: "從小到大",
+    }
+    FileList {
+        en: "Files in {name}",
+        zh_hant: "「{name}」裡的檔案",
+    }
+    FilePath {
+        en: "Path",
+        zh_hant: "路徑",
+    }
+    OneItem {
+        en: "1 item",
+        zh_hant: "1 個項目",
+    }
+    ManyItems {
+        en: "{count} items",
+        zh_hant: "{count} 個項目",
+    }
+    ItemsSelected {
+        en: "{name} of {count} selected",
+        zh_hant: "已選取 {name} 個，共 {count} 個項目",
+    }
+    OneItemFound {
+        en: "1 item found",
+        zh_hant: "找到 1 個項目",
+    }
+    ManyItemsFound {
+        en: "{count} items found",
+        zh_hant: "找到 {count} 個項目",
+    }
+    OnlySearchingIn {
+        en: "Searching only in “{name}”",
+        zh_hant: "只搜尋「{name}」這個資料夾",
+    }
+    FolderIsEmpty {
+        en: "This Folder Is Empty",
+        zh_hant: "這個資料夾是空的",
+    }
+    FolderIsEmptyTold {
+        en: "Drag files here, or choose Upload File.",
+        zh_hant: "把檔案拖進來，或按「上傳檔案」。",
+    }
+    LoadingFolder {
+        en: "Loading folder…",
+        zh_hant: "正在讀取資料夾…",
+    }
+    ReloadsWhenBack {
+        en: "This folder reloads when you reconnect.",
+        zh_hant: "連上後會重新讀取這個資料夾。",
+    }
+    CannotShowFolder {
+        en: "Can't Show This Folder",
+        zh_hant: "無法顯示這個資料夾",
+    }
+    FolderNotPermitted {
+        en: "The host doesn't have permission to read this folder.",
+        zh_hant: "主機沒有讀取這個資料夾的權限。",
+    }
+    FolderNotThere {
+        en: "This folder is no longer on the host.",
+        zh_hant: "主機上已經沒有這個資料夾。",
+    }
+    FolderNotAllowedTold {
+        en: "This folder isn't in the folders you allow.",
+        zh_hant: "這個資料夾不在你允許管理的資料夾之內。",
+    }
+    HowToAddFolder {
+        en: "How to Add It",
+        zh_hant: "看怎麼加入",
+    }
+    OnlyFirstItems {
+        en: "Showing the first {count} items. Search and sort cover only the items loaded so far.",
+        zh_hant: "顯示前 {count} 個項目。搜尋與排序只包含已載入的項目。",
+    }
+    LoadMoreItems {
+        en: "Load More",
+        zh_hant: "載入更多",
+    }
+    OnlyBrowseAndDownload {
+        en: "This computer is paired as read-only. You can only browse and download.",
+        zh_hant: "這台電腦配對成唯讀，只能瀏覽與下載。",
+    }
+    ReadOnlyInFilesMenu {
+        en: "Read-Only: Can't Change Files",
+        zh_hant: "唯讀配對，不能更改檔案",
+    }
+    UpdateToManageFiles {
+        en: "Update the Host Service to Manage Files",
+        zh_hant: "更新主機服務才能管理檔案",
+    }
+    UpdateToUploadFiles {
+        en: "Update the host service on {name} to upload.",
+        zh_hant: "更新 {name} 的主機服務後才能上傳。",
+    }
+    HostServiceIsOld {
+        en: "The host service on {name} doesn't have this yet.",
+        zh_hant: "{name} 的主機服務還沒有這個功能。",
+    }
+    NamedFileIsGone {
+        en: "“{name}” Is No Longer on the Host",
+        zh_hant: "「{name}」已經不在主機上",
+    }
+    FileIsGoneTold {
+        en: "It may have been moved or deleted. The list is up to date now.",
+        zh_hant: "可能被移動或刪除了。清單已更新。",
+    }
+    ShowInFilesWindow {
+        en: "Show in Files Window",
+        zh_hant: "在檔案視窗中顯示",
+    }
+    CannotShowInFiles {
+        en: "Can't Show It in the Files Window",
+        zh_hant: "無法在檔案視窗中顯示",
+    }
+    OutsideAllowed {
+        en: "“{name}” isn't in an allowed folder.",
+        zh_hant: "「{name}」不在允許的資料夾裡。",
+    }
+    OpenFile {
+        en: "Open",
+        zh_hant: "打開",
+    }
+    OpenFileOffMac {
+        en: "Open",
+        zh_hant: "開啟",
+    }
+    QuickLook {
+        en: "Quick Look",
+        zh_hant: "快速查看",
+    }
+    DownloadEllipsis {
+        en: "Download…",
+        zh_hant: "下載…",
+    }
+    UploadEllipsis {
+        en: "Upload File…",
+        zh_hant: "上傳檔案…",
+    }
+    UploadShort {
+        en: "Upload…",
+        zh_hant: "上傳…",
+    }
+    MoveToEllipsis {
+        en: "Move To…",
+        zh_hant: "移動到…",
+    }
+    CopyToEllipsis {
+        en: "Copy To…",
+        zh_hant: "拷貝到…",
+    }
+    CopyToEllipsisOffMac {
+        en: "Copy To…",
+        zh_hant: "複製到…",
+    }
+    DeleteEllipsis {
+        en: "Delete…",
+        zh_hant: "刪除…",
+    }
+    DeleteFiles {
+        en: "Delete",
+        zh_hant: "刪除",
+    }
+    NewFolder {
+        en: "New Folder",
+        zh_hant: "新增資料夾",
+    }
+    GoMenu {
+        en: "Go",
+        zh_hant: "前往",
+    }
+    GoForward {
+        en: "Forward",
+        zh_hant: "往前",
+    }
+    UpFolder {
+        en: "Enclosing Folder",
+        zh_hant: "上層資料夾",
+    }
+    RenamingHelp {
+        en: "Press Return to finish, or Esc to cancel",
+        zh_hant: "按 Return 完成，按 Esc 取消",
+    }
+    RenamingHelpOffMac {
+        en: "Press Enter to finish, or Esc to cancel",
+        zh_hant: "按 Enter 完成，按 Esc 取消",
+    }
+    NewNameFor {
+        en: "New name for “{name}”",
+        zh_hant: "「{name}」的新名稱",
+    }
+    BadFileName {
+        en: "You can't use this name.",
+        zh_hant: "不能使用這個檔案名稱。",
+    }
+    BadFileNameTold {
+        en: "Choose another name, or press Esc to cancel.",
+        zh_hant: "換一個名稱，或按 Esc 取消。",
+    }
+    NameTaken {
+        en: "An item with this name already exists in this folder.",
+        zh_hant: "這個資料夾裡已經有同名的項目。",
+    }
+    MoveOneTo {
+        en: "Move “{name}” To",
+        zh_hant: "把「{name}」移動到",
+    }
+    MoveManyTo {
+        en: "Move {count} Items To",
+        zh_hant: "把 {count} 個項目移動到",
+    }
+    CopyOneTo {
+        en: "Copy “{name}” To",
+        zh_hant: "把「{name}」拷貝到",
+    }
+    CopyManyTo {
+        en: "Copy {count} Items To",
+        zh_hant: "把 {count} 個項目拷貝到",
+    }
+    CopyOneToOffMac {
+        en: "Copy “{name}” To",
+        zh_hant: "把「{name}」複製到",
+    }
+    CopyManyToOffMac {
+        en: "Copy {count} Items To",
+        zh_hant: "把 {count} 個項目複製到",
+    }
+    MoveHere {
+        en: "Move Here",
+        zh_hant: "移到這裡",
+    }
+    CopyHere {
+        en: "Copy Here",
+        zh_hant: "拷貝到這裡",
+    }
+    CopyHereOffMac {
+        en: "Copy Here",
+        zh_hant: "複製到這裡",
+    }
+    CannotGoInside {
+        en: "A folder can't go inside itself, or where it already is.",
+        zh_hant: "資料夾不能放進它自己裡面，也不能移到原本的位置。",
+    }
+    AlreadyIn {
+        en: "“{name}” Is Already in “{folder}”",
+        zh_hant: "「{folder}」裡已經有「{name}」",
+    }
+    FolderAlreadyIn {
+        en: "A Folder Named “{name}” Is Already in “{folder}”",
+        zh_hant: "「{folder}」裡已經有資料夾「{name}」",
+    }
+    ReplacingUploadTold {
+        en: "If you replace it, the version on the host can't be recovered.",
+        zh_hant: "取代後，主機上原本的內容無法復原。",
+    }
+    ReplacingTold {
+        en: "If you replace it, the original file can't be recovered.",
+        zh_hant: "取代後，原本的檔案無法復原。",
+    }
+    ReplacingFolderTold {
+        en: "Replace swaps out the whole folder on the host. It doesn't merge them. Everything in it now ({count}) will be gone and can't be recovered.",
+        zh_hant: "取代會把主機上的整個資料夾換掉，不會合併。原本在裡面的 {count} 個項目會消失，無法復原。",
+    }
+    ReplacingFolderUncounted {
+        en: "Replace swaps out the whole folder on the host. It doesn't merge them. Everything in it now will be gone and can't be recovered.",
+        zh_hant: "取代會把主機上的整個資料夾換掉，不會合併。原本在裡面的項目會消失，無法復原。",
+    }
+    OnlyKeepBoth {
+        en: "This host can only keep both. The new file will be named “{name}”. Update the host service to replace or skip.",
+        zh_hant: "這台主機只能保留兩者，新的檔案會叫「{name}」。更新主機服務後，就能選取代或略過。",
+    }
+    DoTheSameForRest {
+        en: "Do the same for the other {count} items",
+        zh_hant: "其餘 {count} 個同名的項目也這樣處理",
+    }
+    DoTheSameForOne {
+        en: "Do the same for the other item",
+        zh_hant: "另 1 個同名的項目也這樣處理",
+    }
+    Replace {
+        en: "Replace",
+        zh_hant: "取代",
+    }
+    Skip {
+        en: "Skip",
+        zh_hant: "略過",
+    }
+    KeepBoth {
+        en: "Keep Both",
+        zh_hant: "保留兩者",
+    }
+    KeepsBothAs {
+        en: "The new item will be named “{name}”.",
+        zh_hant: "保留兩者時，新的項目會叫「{name}」。",
+    }
+    AskToDeleteFile {
+        en: "Delete “{name}”?",
+        zh_hant: "要刪除「{name}」嗎？",
+    }
+    AskToDeleteFiles {
+        en: "Delete These {count} Items?",
+        zh_hant: "要刪除這 {count} 個項目嗎？",
+    }
+    AskToDeleteFolder {
+        en: "Delete the Folder “{name}”?",
+        zh_hant: "要刪除資料夾「{name}」嗎？",
+    }
+    DeletingFileTold {
+        en: "It will be permanently deleted from {host}. You can't get it back.",
+        zh_hant: "會從 {host} 永久刪除，無法復原。",
+    }
+    DeletingFilesTold {
+        en: "Files deleted from {host} right away: {files}. You can't undo it.",
+        zh_hant: "{host} 上的 {files} 個檔案會立刻永久刪除，無法復原。",
+    }
+    DeletingFoldersTold {
+        en: "Deleted from {host} right away: files {files}, folders {folders}. You can't undo it.",
+        zh_hant: "{host} 上的 {files} 個檔案與 {folders} 個資料夾會立刻永久刪除，無法復原。",
+    }
+    CountingFiles {
+        en: "Counting the files in “{name}”…",
+        zh_hant: "正在計算「{name}」裡有多少檔案…",
+    }
+    CannotDelete {
+        en: "Can't Delete “{name}”",
+        zh_hant: "無法刪除「{name}」",
+    }
+    HoldsProtectedTold {
+        en: "It contains protected files such as keys or passwords. Nothing was deleted.",
+        zh_hant: "裡面有金鑰或密碼等受保護的檔案。沒有刪除任何東西。",
+    }
+    ItemsWereNot {
+        en: "{count} Items Weren't {done}",
+        zh_hant: "{count} 個項目沒有{done}",
+    }
+    OneItemWasNot {
+        en: "“{name}” Wasn't {done}",
+        zh_hant: "沒有{done}「{name}」",
+    }
+    OthersWereDone {
+        en: "The other {count} were done.",
+        zh_hant: "其他 {count} 個已完成。",
+    }
+    NothingElseChanged {
+        en: "What's on the host hasn't changed.",
+        zh_hant: "主機上原本的內容沒有變。",
+    }
+    DoneDeleting {
+        en: "Deleted",
+        zh_hant: "刪除",
+    }
+    DoneMoving {
+        en: "Moved",
+        zh_hant: "移動",
+    }
+    DoneCopying {
+        en: "Copied",
+        zh_hant: "拷貝",
+    }
+    DoneRenaming {
+        en: "Renamed",
+        zh_hant: "重新命名",
+    }
+    DoneCreating {
+        en: "Created",
+        zh_hant: "建立",
+    }
+    DoneUploading {
+        en: "Uploaded",
+        zh_hant: "上傳",
+    }
+    DoneDownloading {
+        en: "Downloaded",
+        zh_hant: "下載",
+    }
+    NotSureItFinished {
+        en: "Not Sure It Finished",
+        zh_hant: "不確定有沒有完成",
+    }
+    NotSureItFinishedTold {
+        en: "The connection dropped before the host replied. Purrdr won't repeat it by itself. Check the files first.",
+        zh_hant: "連線在主機回覆前中斷。Purrdr 不會自動再做一次，請先看看目前的檔案。",
+    }
+    ReloadFolder {
+        en: "Reload Folder",
+        zh_hant: "重新讀取資料夾",
+    }
+    MovingItems {
+        en: "Moving ({count})…",
+        zh_hant: "正在移動 {count} 個項目…",
+    }
+    CopyingItems {
+        en: "Copying ({count})…",
+        zh_hant: "正在拷貝 {count} 個項目…",
+    }
+    DeletingItems {
+        en: "Deleting ({count})…",
+        zh_hant: "正在刪除 {count} 個項目…",
+    }
+    ChangingItems {
+        en: "Working…",
+        zh_hant: "正在處理…",
+    }
+    FinishedItems {
+        en: "Finished: {count}",
+        zh_hant: "已完成 {count} 個項目",
+    }
+    SameNamesHandled {
+        en: "Replaced {replaced}, kept both for {kept}, skipped {skipped}.",
+        zh_hant: "取代 {replaced} 個、保留兩者 {kept} 個、略過 {skipped} 個。",
+    }
+    FileOffline {
+        en: "Connection lost",
+        zh_hant: "連線中斷",
+    }
+    FileReadOnly {
+        en: "This computer can only look",
+        zh_hant: "這台電腦配對成唯讀",
+    }
+    FileHostOld {
+        en: "The host service needs an update",
+        zh_hant: "主機服務需要更新",
+    }
+    FileHostBusy {
+        en: "The host is busy",
+        zh_hant: "主機正在忙",
+    }
+    FilesTurnedOff {
+        en: "File management is off for this host",
+        zh_hant: "這台主機的檔案管理已關閉",
+    }
+    OutsideAllowedFolders {
+        en: "Not in an allowed folder",
+        zh_hant: "不在允許的資料夾裡",
+    }
+    FileNoAccess {
+        en: "No permission",
+        zh_hant: "沒有權限",
+    }
+    FileGone {
+        en: "No longer on the host",
+        zh_hant: "主機上已經沒有",
+    }
+    FileNotAFolder {
+        en: "Not a folder",
+        zh_hant: "不是資料夾",
+    }
+    FileNotAFile {
+        en: "Not a file",
+        zh_hant: "不是檔案",
+    }
+    FileDifferentKind {
+        en: "A file and a folder can't replace each other",
+        zh_hant: "檔案與資料夾不能互相取代",
+    }
+    FileHoldsProtected {
+        en: "Contains protected files",
+        zh_hant: "裡面有受保護的檔案",
+    }
+    FileDiskFull {
+        en: "Host is out of space",
+        zh_hant: "主機空間不足",
+    }
+    FileInUse {
+        en: "In use by another program",
+        zh_hant: "正在被其他程式使用",
+    }
+    FileNotText {
+        en: "Not plain text",
+        zh_hant: "不是純文字",
+    }
+    FileHostTakesLess {
+        en: "Larger than this host accepts",
+        zh_hant: "超過這台主機能接受的大小",
+    }
+    FileTooLarge {
+        en: "Too large for this connection",
+        zh_hant: "這個連線方式傳不了這麼大的檔案",
+    }
+    FileChangedMeanwhile {
+        en: "The file changed during the transfer",
+        zh_hant: "傳輸途中檔案被改過",
+    }
+    FileNotCounted {
+        en: "Couldn't count what's inside",
+        zh_hant: "算不出裡面有多少項目",
+    }
+    FileInterrupted {
+        en: "Stopped",
+        zh_hant: "已停止",
+    }
+    FileOnThisComputer {
+        en: "Couldn't read or write on this computer",
+        zh_hant: "這台電腦無法讀取或寫入",
+    }
+    FileIsALink {
+        en: "A link, so it was left out",
+        zh_hant: "是連結，沒有包含",
+    }
+    FileUnsure {
+        en: "Not sure it finished",
+        zh_hant: "不確定有沒有完成",
+    }
+    FileFailed {
+        en: "The host couldn't do it",
+        zh_hant: "主機沒有做到",
+    }
+    Transfers {
+        en: "Transfers",
+        zh_hant: "傳輸",
+    }
+    TransfersUnderWay {
+        en: "Transferring {count} items",
+        zh_hant: "正在傳輸 {count} 個項目",
+    }
+    OneTransferUnderWay {
+        en: "Transferring 1 item",
+        zh_hant: "正在傳輸 1 個項目",
+    }
+    CancelAll {
+        en: "Cancel All",
+        zh_hant: "全部取消",
+    }
+    CancelTransferOf {
+        en: "Cancel {name}",
+        zh_hant: "取消傳輸「{name}」",
+    }
+    TransferProgress {
+        en: "{done} of {total}",
+        zh_hant: "{done}／{total}",
+    }
+    AboutSecondsLeft {
+        en: "about {count} seconds left",
+        zh_hant: "剩約 {count} 秒",
+    }
+    AboutMinutesLeft {
+        en: "about {count} minutes left",
+        zh_hant: "剩約 {count} 分鐘",
+    }
+    NamedFolder {
+        en: "{name} (folder)",
+        zh_hant: "{name}（資料夾）",
+    }
+    TransferWaiting {
+        en: "Waiting",
+        zh_hant: "等待中",
+    }
+    TransfersFinished {
+        en: "Transfers Finished",
+        zh_hant: "傳輸完成",
+    }
+    TransfersNotFinished {
+        en: "Didn't Finish ({count})",
+        zh_hant: "{count} 個項目沒有傳完",
+    }
+    ClearTransfers {
+        en: "Clear",
+        zh_hant: "清除",
+    }
+    ShowInFileManager {
+        en: "Show in File Manager",
+        zh_hant: "在檔案管理員中顯示",
+    }
+    LeftOutItems {
+        en: "Left out: {count}",
+        zh_hant: "有 {count} 個項目沒有包含",
+    }
+    WasUploaded {
+        en: "Uploaded",
+        zh_hant: "已上傳",
+    }
+    WasDownloaded {
+        en: "Downloaded",
+        zh_hant: "已下載",
+    }
+    AskToSendManyOverRelay {
+        en: "Send {count} Items Through the Relay?",
+        zh_hant: "要經中繼傳送 {count} 個項目嗎？",
+    }
+    SendOverRelayTold {
+        en: "It's {size}. Sending it through the relay uses part of your Cloudflare account's free quota.",
+        zh_hant: "大小為 {size}。經中繼傳送會用掉一部分你 Cloudflare 帳號的免費額度。",
+    }
+    FilesStillTransferring {
+        en: "Files Are Still Transferring ({count})",
+        zh_hant: "還有 {count} 個檔案正在傳輸",
+    }
+    FilesStillTransferringTold {
+        en: "They can continue in the background after the window closes, or you can cancel the unfinished ones.",
+        zh_hant: "關閉視窗後可以在背景繼續傳，或取消還沒完成的檔案。",
+    }
+    ContinueInBackground {
+        en: "Continue in Background",
+        zh_hant: "在背景繼續",
+    }
+    CancelTransfers {
+        en: "Cancel Transfers",
+        zh_hant: "取消傳輸",
+    }
+    QuittingStopsTransfers {
+        en: "Quitting Purrdr Stops the Transfers",
+        zh_hant: "結束 Purrdr 會中斷傳輸",
+    }
+    QuittingStopsTransfersTold {
+        en: "Files not finished: {count}. Unfinished files aren't kept on the host or this computer.",
+        zh_hant: "還有 {count} 個檔案沒傳完。沒傳完的檔案不會留在主機或這台電腦上。",
+    }
+    QuitAndStop {
+        en: "Quit and Stop",
+        zh_hant: "結束並中斷",
+    }
+    DropToUpload {
+        en: "Drop to upload {count} items to “{name}”",
+        zh_hant: "放開後上傳 {count} 個項目到「{name}」",
+    }
+    DropOneToUpload {
+        en: "Drop to upload 1 item to “{name}”",
+        zh_hant: "放開後上傳 1 個項目到「{name}」",
+    }
+    ChooseWhereToSave {
+        en: "Choose",
+        zh_hant: "選擇",
+    }
+    ChooseFilesToUpload {
+        en: "Upload",
+        zh_hant: "上傳",
+    }
+    OpenPageInBrowser {
+        en: "Open “{name}” in Your Browser?",
+        zh_hant: "要用瀏覽器打開「{name}」嗎？",
+    }
+    OpenPageInBrowserOffMac {
+        en: "Open “{name}” in Your Browser?",
+        zh_hant: "要用瀏覽器開啟「{name}」嗎？",
+    }
+    LookAtPageTold {
+        en: "It may connect to other websites when it is shown. Only look at it if you trust it.",
+        zh_hant: "顯示時可能連到外部網站。只查看你信任的內容。",
+    }
+    OpenPageInBrowserTold {
+        en: "Pages can run code and connect to the internet. Open it only if you trust it.",
+        zh_hant: "網頁可以執行程式並連到網路。信任它的來源才打開。",
+    }
+    OpenInBrowser {
+        en: "Open in Browser",
+        zh_hant: "用瀏覽器打開",
+    }
+    OpenInBrowserOffMac {
+        en: "Open in Browser",
+        zh_hant: "用瀏覽器開啟",
+    }
+    CannotOpenProgram {
+        en: "“{name}” Can Only Be Saved",
+        zh_hant: "「{name}」只能存檔",
+    }
+    CannotOpenProgramTold {
+        en: "Programs from the host aren't opened directly. Download it, check it, then open it yourself.",
+        zh_hant: "從主機拿到的程式不會直接打開。下載後確認沒問題，再自己打開。",
+    }
+    EditedName {
+        en: "{name} — Edited",
+        zh_hant: "{name}（已編輯）",
+    }
+    EditedInMenu {
+        en: "{name} — Edited",
+        zh_hant: "{name} — 已編輯",
+    }
+    FileFolderOnHost {
+        en: "{host} · {folder}",
+        zh_hant: "{host} · {folder}",
+    }
+    FileFormat {
+        en: "UTF-8 · {ending} line endings · {size}",
+        zh_hant: "UTF-8 · 換行 {ending} · {size}",
+    }
+    MixedEndings {
+        en: "mixed",
+        zh_hant: "混用",
+    }
+    FileContents {
+        en: "Contents of {name}",
+        zh_hant: "「{name}」的內容",
+    }
+    OpeningFile {
+        en: "Opening…",
+        zh_hant: "正在打開…",
+    }
+    HostFileWasChanged {
+        en: "“{name}” Was Changed on the Host",
+        zh_hant: "主機上的「{name}」已經被改過",
+    }
+    HostFileWasChangedTold {
+        en: "This file was changed on the host while you were editing. Your changes haven't been saved.",
+        zh_hant: "你編輯的時候，主機上的這個檔案被改過了。你的修改還沒有儲存。",
+    }
+    SaveTextAsEllipsis {
+        en: "Save As…",
+        zh_hant: "另存…",
+    }
+    SaveAsTitle {
+        en: "Save As",
+        zh_hant: "另存",
+    }
+    ReloadEllipsis {
+        en: "Reload…",
+        zh_hant: "重新載入…",
+    }
+    AskToSaveChanges {
+        en: "Save Changes to “{name}”?",
+        zh_hant: "要儲存「{name}」的修改嗎？",
+    }
+    AskToSaveChangesTold {
+        en: "Your changes will be lost if you don't save them.",
+        zh_hant: "不儲存的話，修改會不見。",
+    }
+    DontSave {
+        en: "Don't Save",
+        zh_hant: "不儲存",
+    }
+    AskToDiscardAndReload {
+        en: "Reload and Discard Your Changes?",
+        zh_hant: "要重新載入並捨棄你的修改嗎？",
+    }
+    AskToDiscardAndReloadTold {
+        en: "Your changes are replaced with what's on the host now.",
+        zh_hant: "你的修改會被主機上現在的內容取代。",
+    }
+    CannotEdit {
+        en: "Can't Edit “{name}”",
+        zh_hant: "無法編輯「{name}」",
+    }
+    TooLargeToEdit {
+        en: "This file is over 1 MB, so you can only download it.",
+        zh_hant: "這個檔案超過 1 MB，只能下載。",
+    }
+    NotTextToEdit {
+        en: "This file isn't plain text, so you can only download it.",
+        zh_hant: "這個檔案不是純文字，只能下載。",
+    }
+    FileNotSaved {
+        en: "“{name}” Wasn't Saved",
+        zh_hant: "沒有儲存「{name}」",
+    }
+    FileNotSavedTold {
+        en: "The file on the host hasn't changed. Your edits are still in this window.",
+        zh_hant: "主機上的檔案沒有變，你的修改還在這個視窗。",
+    }
+    NotSureItWasSaved {
+        en: "Not Sure It Was Saved",
+        zh_hant: "不確定有沒有存好",
+    }
+    NotSureItWasSavedTold {
+        en: "Check what's on the host before saving again.",
+        zh_hant: "先比對主機上的內容，再決定要不要再存一次。",
+    }
+    OfflineCannotSave {
+        en: "{name} Is Offline, So You Can't Save Now",
+        zh_hant: "{name} 離線，現在不能儲存",
+    }
+    OfflineCannotSaveTold {
+        en: "Keep editing, and save when you reconnect.",
+        zh_hant: "可以繼續編輯，連上後再存。",
+    }
+    ReadOnlyCannotEdit {
+        en: "This computer is paired as read-only and can't change this file.",
+        zh_hant: "這台電腦配對成唯讀，不能更改這個檔案。",
+    }
+    FileGoneWhileEditing {
+        en: "“{name}” Is No Longer on the Host",
+        zh_hant: "主機上已經沒有「{name}」",
+    }
+    FileGoneWhileEditingTold {
+        en: "Choose Save As… to keep your changes.",
+        zh_hant: "按「另存…」可以保留你的修改。",
+    }
+    UnsavedChanges {
+        en: "You Have Unsaved Changes ({count})",
+        zh_hant: "有 {count} 個檔案還沒儲存",
+    }
+    UnsavedChangesTold {
+        en: "If you quit now, the changes will be lost.",
+        zh_hant: "現在結束的話，修改會不見。",
+    }
+    ReviewChanges {
+        en: "Go Back",
+        zh_hant: "回去查看",
+    }
+    QuitWithoutSaving {
+        en: "Quit Without Saving",
+        zh_hant: "不儲存就結束",
+    }
+    LoginShell {
+        en: "Login Shell",
+        zh_hant: "登入 Shell",
+    }
+    OpenLoginShell {
+        en: "Open Login Shell",
+        zh_hant: "打開登入 Shell",
+    }
+    OpenLoginShellOffMac {
+        en: "Open Login Shell",
+        zh_hant: "開啟登入 Shell",
+    }
+    ShellNumbered {
+        en: "Shell {number}",
+        zh_hant: "Shell {number}",
+    }
+    ShellOnHost {
+        en: "{shell} — {host}",
+        zh_hant: "{shell} — {host}",
+    }
+    ShellKeepsRunning {
+        en: "Login shell · Keeps running on the host after you close the window",
+        zh_hant: "登入 Shell · 關閉視窗後會在主機上繼續執行",
+    }
+    EndShellEllipsis {
+        en: "End Shell…",
+        zh_hant: "結束 Shell…",
+    }
+    EndShell {
+        en: "End Shell",
+        zh_hant: "結束 Shell",
+    }
+    EndEllipsis {
+        en: "End…",
+        zh_hant: "結束…",
+    }
+    OpenShells {
+        en: "Open Shells",
+        zh_hant: "開著的 Shell",
+    }
+    ShellHasWindow {
+        en: "Window open · Started {time}",
+        zh_hant: "視窗已打開 · {time} 開始",
+    }
+    ShellIsRunning {
+        en: "Running on the host · Started {time}",
+        zh_hant: "在主機上執行中 · {time} 開始",
+    }
+    ShowShellWindow {
+        en: "Show Window",
+        zh_hant: "顯示視窗",
+    }
+    ReconnectShell {
+        en: "Reconnect",
+        zh_hant: "接回",
+    }
+    ShellsListedTold {
+        en: "Only shells opened from this computer are listed, up to 3. Closing a window just leaves the shell running on the host.",
+        zh_hant: "只列出這台電腦開的 Shell，最多 3 個。關閉視窗只是離開，Shell 會留在主機上。",
+    }
+    NoOpenShells {
+        en: "No shells are open.",
+        zh_hant: "沒有開著的 Shell。",
+    }
+    OpenShell {
+        en: "Open Shell",
+        zh_hant: "開啟 Shell",
+    }
+    OpenNewShell {
+        en: "Open New Shell",
+        zh_hant: "開新的 Shell",
+    }
+    ShellsNotThroughRelay {
+        en: "Login Shell Isn't Available Through the Relay",
+        zh_hant: "經中繼不能使用登入 Shell",
+    }
+    ShellsNotThroughRelayTold {
+        en: "This computer reaches {name} through the relay. Connect on the same network, or with HTTPS or SSH, to use it.",
+        zh_hant: "這台電腦目前經中繼連線到 {name}。在同一個網路，或用 HTTPS、SSH 連線就能使用。",
+    }
+    SeeConnections {
+        en: "See Connections",
+        zh_hant: "看連線方式",
+    }
+    ShellsReadOnly {
+        en: "This Computer Is Paired as Read-Only and Can't Use the Login Shell",
+        zh_hant: "這台電腦配對成唯讀，不能使用登入 Shell",
+    }
+    ShellsReadOnlyTold {
+        en: "To use it, pair again on {name} without choosing read-only.",
+        zh_hant: "要使用，請在 {name} 重新配對，不要選唯讀。",
+    }
+    UpdateToUseShells {
+        en: "Update the Host Service to Use the Login Shell",
+        zh_hant: "更新主機服務才能使用登入 Shell",
+    }
+    TooManyShells {
+        en: "3 Shells Are Already Open",
+        zh_hant: "已經開了 3 個 Shell",
+    }
+    TooManyShellsTold {
+        en: "End one of them to open another.",
+        zh_hant: "結束其中一個，才能再開新的。",
+    }
+    SeeOpenShells {
+        en: "See Open Shells",
+        zh_hant: "看開著的 Shell",
+    }
+    ShellReconnecting {
+        en: "Reconnecting… · The shell is still running on the host",
+        zh_hant: "正在重新連線… · Shell 還在主機上執行",
+    }
+    ShellHasEnded {
+        en: "The terminal session has ended.",
+        zh_hant: "終端機已結束。",
+    }
+    ShellEndedIdle {
+        en: "The host ended this shell because no one used it for a day.",
+        zh_hant: "一天沒有人使用，主機結束了這個 Shell。",
+    }
+    ShellEndedByHost {
+        en: "The host restarted, so this shell ended.",
+        zh_hant: "主機重新啟動，這個 Shell 已經結束。",
+    }
+    ShellEndedRevoked {
+        en: "The host removed this computer, so this shell ended.",
+        zh_hant: "主機移除了這台電腦，這個 Shell 已經結束。",
+    }
+    AskToEndShell {
+        en: "End “{name}”?",
+        zh_hant: "要結束「{name}」嗎？",
+    }
+    AskToEndShellTold {
+        en: "Programs running in it will stop, and anything unsaved is lost.",
+        zh_hant: "裡面正在執行的程式會停止，沒有儲存的內容會不見。",
+    }
+    ShellGoesOn {
+        en: "The Shell Keeps Running on the Host",
+        zh_hant: "Shell 會在主機上繼續執行",
+    }
+    ShellGoesOnTold {
+        en: "Reconnect later from the File menu or the host's settings. To stop it, choose End Shell.",
+        zh_hant: "之後可以從「檔案」選單或主機的設定接回。要停止，請按「結束 Shell…」。",
+    }
+    ShellNotEnded {
+        en: "The shell wasn't ended. {reason}.",
+        zh_hant: "沒有結束 Shell。{reason}。",
+    }
+    ShellsNotRead {
+        en: "Couldn't read the open shells. {reason}.",
+        zh_hant: "讀不到開著的 Shell。{reason}。",
+    }
+    FilesOn {
+        en: "On",
+        zh_hant: "開啟",
+    }
+    FilesOff {
+        en: "Off",
+        zh_hant: "關閉",
+    }
+    ShellsOpenCount {
+        en: "{count} open",
+        zh_hant: "{count} 個開著",
+    }
+    TerminalHeading {
+        en: "Terminal",
+        zh_hant: "終端機",
+    }
+    TerminalTextSize {
+        en: "Text Size",
+        zh_hant: "文字大小",
+    }
+    TerminalTextSizeTold {
+        en: "Used by chat terminals and login shells. Doesn't affect conversations.",
+        zh_hant: "聊天的終端機與登入 Shell 共用，不影響對話。",
+    }
+    TerminalPoints {
+        en: "{count} pt",
+        zh_hant: "{count} 點",
+    }
+    DefaultSize {
+        en: "Default",
+        zh_hant: "預設",
+    }
+    TerminalColorsHeading {
+        en: "Terminal Colors",
+        zh_hant: "終端機配色",
+    }
+    TerminalColorsEllipsis {
+        en: "Terminal Colors…",
+        zh_hant: "終端機配色…",
+    }
+    LightTerminal {
+        en: "Light",
+        zh_hant: "淺色",
+    }
+    ShowStatusBar {
+        en: "Show Claude Code Status Bar",
+        zh_hant: "顯示 Claude Code 狀態列",
+    }
+    ShowStatusBarTold {
+        en: "The lines Claude Code draws at the bottom of the terminal.",
+        zh_hant: "Claude Code 畫在終端機最下面的那幾行。",
+    }
+    StatusBarHostTooOld {
+        en: "The host service on {name} is too old, so it's shown as is.",
+        zh_hant: "{name} 的主機服務太舊，會照原樣顯示。",
+    }
+    BiggerTerminalText {
+        en: "Make Terminal Text Bigger",
+        zh_hant: "放大終端機文字",
+    }
+    SmallerTerminalText {
+        en: "Make Terminal Text Smaller",
+        zh_hant: "縮小終端機文字",
+    }
+    DefaultTerminalSize {
+        en: "Default Terminal Size",
+        zh_hant: "終端機預設大小",
+    }
+    TerminalPreview {
+        en: "Terminal preview",
+        zh_hant: "終端機預覽",
+    }
+    PreviewDates {
+        en: "Test dates across years …",
+        zh_hant: "測試 跨年日期 …",
+    }
+    PreviewNotes {
+        en: "Test notes with commas …",
+        zh_hant: "測試 含逗號的備註 …",
+    }
+    PreviewPassed {
+        en: "passed",
+        zh_hant: "通過",
+    }
+    PreviewAllPassed {
+        en: "All 2 tests passed",
+        zh_hant: "2 個測試全部通過",
+    }
+    AskToSendOverRelay {
+        en: "Send “{name}” Through the Relay?",
+        zh_hant: "要經中繼傳送「{name}」嗎？",
+    }
+    OnTheHost {
+        en: "On the Host",
+        zh_hant: "主機上的",
+    }
+    ToBeUploaded {
+        en: "To Upload",
+        zh_hant: "要上傳的",
+    }
+    TryTheseAgain {
+        en: "Try {count} Again",
+        zh_hant: "重試這 {count} 個",
+    }
+    TextSaved {
+        en: "Saved.",
+        zh_hant: "已儲存。",
+    }
+    SavedAsNew {
+        en: "Saved as “{name}”",
+        zh_hant: "已另存為「{name}」",
+    }
+    NowEditingTheNew {
+        en: "You're now editing the new file.",
+        zh_hant: "接下來編輯的是新檔案。",
+    }
+    CheckWhatIsThere {
+        en: "Check the Host's Version",
+        zh_hant: "檢查主機上的內容",
+    }
+    UploadLeftNothing {
+        en: "The upload was interrupted. No files were left on the host.",
+        zh_hant: "上傳中斷了，主機上沒有留下任何檔案。",
+    }
+    TooLargeForRelay {
+        en: "“{name}” Is Too Large for the Relay",
+        zh_hant: "「{name}」太大，無法經中繼傳送",
+    }
+    TooLargeForRelayTold {
+        en: "It's {size}. Files over {limit} can't go through the relay. Connect directly (HTTPS or SSH) and try again.",
+        zh_hant: "大小為 {size}。超過 {limit} 的檔案無法經中繼傳輸，請改用直接連線（HTTPS 或 SSH）再試。",
+    }
+    TooLargeToTransfer {
+        en: "“{name}” Is Too Large",
+        zh_hant: "「{name}」太大",
+    }
+    TooLargeToTransferTold {
+        en: "It's {size}. Each file can be up to {limit}.",
+        zh_hant: "大小為 {size}。每個檔案最多 {limit}。",
+    }
+    ManyTooLarge {
+        en: "{count} Files Are Too Large",
+        zh_hant: "{count} 個檔案太大",
+    }
+    MovingItemsTo {
+        en: "Moving {count} items to “{name}”…",
+        zh_hant: "正在移動 {count} 個項目到「{name}」…",
+    }
+    CopyingItemsTo {
+        en: "Copying {count} items to “{name}”…",
+        zh_hant: "正在拷貝 {count} 個項目到「{name}」…",
+    }
+    MayManageThese {
+        en: "Purrdr can manage files in these folders",
+        zh_hant: "Purrdr 可以管理這些資料夾裡的檔案",
+    }
+    NoFilesFound {
+        en: "No Results for “{name}”",
+        zh_hant: "找不到「{name}」",
+    }
+    OnlyThisFolderIsSearched {
+        en: "Only this folder is searched, not the folders inside it.",
+        zh_hant: "只搜尋目前的資料夾，不含裡面的資料夾。",
+    }
+    NewFolderName {
+        en: "New folder name",
+        zh_hant: "新資料夾的名稱",
+    }
+    PrivateAndLater {
+        en: "Keys, passwords and other private files are never shown. You can turn this off later in the host's settings.",
+        zh_hant: "金鑰、密碼等私密檔案一律不會顯示。之後可以在這台主機的設定關閉。",
+    }
+    DoneCopyingOffMac {
+        en: "Copied",
+        zh_hant: "複製",
+    }
+    CopyingItemsOffMac {
+        en: "Copying ({count})…",
+        zh_hant: "正在複製 {count} 個項目…",
+    }
+    CopyingItemsToOffMac {
+        en: "Copying {count} items to “{name}”…",
+        zh_hant: "正在複製 {count} 個項目到「{name}」…",
+    }
     LoadingPicture {
         en: "Loading image",
         zh_hant: "正在載入圖片",
@@ -7147,11 +8399,7 @@ texts! {
         en: "Close",
         zh_hant: "關閉",
     }
-    SaveEllipsis {
-        en: "Save…",
-        zh_hant: "儲存…",
-    }
-    SaveAsEllipsis {
+    SaveFileAsEllipsis {
         en: "Save As…",
         zh_hant: "儲存為…",
     }
@@ -7167,29 +8415,17 @@ texts! {
         en: "Open…",
         zh_hant: "打開…",
     }
-    OpenNamed {
+    OpenFileNamed {
         en: "Open {name}",
         zh_hant: "打開 {name}",
-    }
-    OpenInBrowser {
-        en: "Open in Browser",
-        zh_hant: "用瀏覽器打開",
     }
     OpenInBrowserEllipsis {
         en: "Open in Browser…",
         zh_hant: "用瀏覽器打開…",
     }
-    QuickLook {
-        en: "Quick Look",
-        zh_hant: "快速查看",
-    }
     MoreForFile {
         en: "More for {name}",
         zh_hant: "{name} 的其他動作",
-    }
-    CopyPath {
-        en: "Copy Path",
-        zh_hant: "拷貝路徑",
     }
     CopyContent {
         en: "Copy Content",
@@ -7271,7 +8507,7 @@ texts! {
         en: "Too large to download here (over {size}).",
         zh_hant: "檔案太大，無法從這裡下載（超過 {size}）。",
     }
-    FileChanged {
+    FileJustChanged {
         en: "The file just changed on the host. No partial file was kept.",
         zh_hant: "主機上的檔案剛剛變更過，沒有留下半個檔案。",
     }
@@ -8478,10 +9714,6 @@ texts! {
     DeleteRelayDoes {
         en: "Hosts and devices that use it can no longer connect through it.",
         zh_hant: "使用它的主機與裝置都不能再經中繼連線。",
-    }
-    DeleteEllipsis {
-        en: "Delete…",
-        zh_hant: "刪除…",
     }
     AskToRemoveRelay {
         en: "Remove This Relay from This Computer?",

@@ -98,12 +98,14 @@ fn what_a_link_says_is_never_written_out() {
 #[test]
 fn cancelling_leaves_everything_as_it_was() {
     let mut running = Running::with_a_host();
-    let link = running.computer.host.link();
-    open(&mut running, &link);
+    let host = running.computer.host.clone();
+    let code = host.code();
+    open(&mut running, &host.link());
     running.apply(Action::CancelAddingHost);
     assert_eq!(running.adding(), None);
     assert_eq!(running.names(), ["Studio Mac"]);
-    assert_eq!(running.computer.host.code(), None);
+    assert_eq!(host.code(), code);
+    assert_eq!(host.devices(), 1);
 }
 
 #[test]

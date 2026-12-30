@@ -90,6 +90,23 @@ fn the_search_hint_is_readable_on_its_capsule_in_every_mode() {
     }
 }
 
+#[test]
+fn words_on_a_changed_line_are_readable_in_every_mode() {
+    for mode in PaletteMode::ALL {
+        for wash in [Token::DiffAddedWash, Token::DiffRemovedWash] {
+            let line = over(color(mode, wash), color(mode, Token::SurfaceChat));
+            assert_ne!(line, color(mode, Token::SurfaceChat));
+            for ink in [Token::Ink, Token::InkSecondary] {
+                let ratio = contrast(line, color(mode, ink));
+                assert!(
+                    ratio >= 4.5,
+                    "{mode:?} {wash:?} {ink:?} 的對比只有 {ratio:.2}"
+                );
+            }
+        }
+    }
+}
+
 fn contrast(one: Color, other: Color) -> f64 {
     let (one, other) = (luminance(one), luminance(other));
     (one.max(other) + 0.05) / (one.min(other) + 0.05)

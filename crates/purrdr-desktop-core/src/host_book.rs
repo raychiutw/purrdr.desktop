@@ -27,6 +27,7 @@ use crate::watch::{News, Reader, SignedOut, Standing, ToFollow, ToRead, ToWatch}
 use crate::{
     Blocked, ChatKey, ConnectionKind, ConnectionMethod, Host, HostIcon, HostId, HostNotes,
     HostNotifications, HostServiceId, HostStatus, HostTrouble, NotReloaded, NotificationKind,
+    Viewer,
 };
 
 const NEWS_KEPT: usize = 20;
@@ -859,6 +860,21 @@ impl Hosts {
         host.watching()?.link.connection()?.upgrade()
     }
 
+    pub fn reads(&self, chat: &ChatKey) -> Option<Arc<Connection>> {
+        match chat.source() {
+            Some(_) => self.reached(chat.host()),
+            None => self.may_ask(chat.host()).ok(),
+        }
+    }
+
+    pub fn knows_chats_like(&self, chat: &ChatKey) -> bool {
+        let host = self.host(chat.host());
+        host.is_some_and(|host| match chat.source() {
+            Some(source) => host.others.knows_chats_of(source),
+            None => host.chats.is_some(),
+        })
+    }
+
     pub fn service(&self, id: &HostId) -> Option<HostServiceId> {
         self.host(id)?.service.clone()
     }
@@ -1138,7 +1154,7 @@ impl Kept {
             service_is_too_old: self.service_is_too_old(),
             reads_usage: self.abilities.is_none_or(|it| it.reads_usage),
             instead: self.instead().cloned(),
-            chats_known: self.chats.is_some() || !self.others.all().is_empty(),
+            chats_known: self.chats.is_some(),
             herdr_trouble: self.herdr_trouble(),
             has_other_sources: self.others.are_set_up(),
         }

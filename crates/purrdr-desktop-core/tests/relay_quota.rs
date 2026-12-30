@@ -1,12 +1,14 @@
 mod support;
 
+use std::time::Duration;
+
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan as _};
 use purrdr_desktop_core::{Action, HostRelayUsage, NoRelayUsage, QuotaLevel, RelayQuota};
-use purrdr_desktop_testing::FakeHost;
+use purrdr_desktop_testing::{FakeHost, Timers};
 use support::Running;
 
-const DAY: u64 = 24 * 60 * 60;
+const DAY: Duration = Duration::from_hours(24);
 
 fn today() -> String {
     Timestamp::now()
@@ -110,7 +112,8 @@ fn numbers_from_an_earlier_day_are_not_counted_today() {
     running.apply(Action::ReloadUsage);
     assert_eq!(quota(&running).used(), 1_000);
     running.computer.host.relay().is_silent();
-    running.wait(DAY);
+    running.computer.sleeps(DAY, Timers::Stop);
+    running.settle();
     running.apply(Action::SeeUsage(true));
     assert_eq!(hosts(quota(&running)), [("Studio Mac", None)]);
 }

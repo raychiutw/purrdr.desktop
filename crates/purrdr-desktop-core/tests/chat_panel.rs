@@ -46,7 +46,9 @@ fn the_panel_width_stays_in_range_and_is_remembered() {
 #[test]
 fn a_saved_panel_width_out_of_range_is_corrected() {
     let computer = purrdr_desktop_testing::Computer::new();
-    std::fs::write(computer.settings_file(), r#"{"panel_width": 9000}"#).expect("寫入設定檔");
+    let file = computer.settings_file();
+    std::fs::create_dir_all(file.parent().expect("上層資料夾")).expect("建立資料夾");
+    std::fs::write(file, r#"{"panel_width": 9000}"#).expect("寫入設定檔");
     let desktop = computer.open("en-US");
     assert_eq!(desktop.state().panel_width, 440.);
     assert!(!desktop.state().panel_is_open());
@@ -112,4 +114,37 @@ fn a_terminal_leaves_out_what_belongs_to_the_conversation() {
     );
     running.apply(Action::InView(Viewer::Main, ViewAct::ShowTerminal));
     assert_eq!(running.state().panel_sections(), [PanelSection::Changes]);
+}
+
+#[test]
+fn a_panel_put_away_in_a_narrow_window_comes_back_beside_the_chat() {
+    let mut running = talking();
+    running.apply(Action::ToggleChatPanel);
+    running.apply(Action::PutChatPanelAway);
+    assert_eq!(place(&running, 900.), None);
+    assert!(!running.state().panel_is_open());
+    assert_eq!(place(&running, WIDE), Some(PanelPlace::Beside));
+
+    running.apply(Action::BringChatPanelBack);
+    assert!(running.state().panel_is_open());
+    assert_eq!(place(&running, 900.), Some(PanelPlace::Over));
+
+    running.apply(Action::PutChatPanelAway);
+    running.apply(Action::ToggleChatPanel);
+    assert_eq!(place(&running, 900.), Some(PanelPlace::Over));
+    running.apply(Action::PutChatPanelAway);
+    running.desktop.finish_saving();
+    assert!(running.computer.open("en-US").state().panel_is_open());
+}
+
+#[test]
+fn a_panel_closed_by_the_person_does_not_come_back() {
+    let mut running = talking();
+    running.apply(Action::ToggleChatPanel);
+    running.apply(Action::HideChatPanel);
+    running.apply(Action::BringChatPanelBack);
+    assert_eq!(place(&running, WIDE), None);
+    running.apply(Action::PutChatPanelAway);
+    running.apply(Action::BringChatPanelBack);
+    assert_eq!(place(&running, WIDE), None);
 }

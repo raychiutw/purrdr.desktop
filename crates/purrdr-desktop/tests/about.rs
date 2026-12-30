@@ -70,7 +70,7 @@ fn elsewhere_about_stays_in_settings_and_comes_last(cx: &mut TestAppContext) {
 fn the_version_can_be_copied(cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(System::Mac, cx);
     let about = open_about(&mut screen);
-    screen.click(about, "copy-version");
+    screen.click_label(about, "Copy Version");
     let version = env!("CARGO_PKG_VERSION");
     assert_eq!(copied(&mut screen).as_deref(), Some(version));
     assert_eq!(screen.find(about, "copy-version").label(), Some("Copied"));

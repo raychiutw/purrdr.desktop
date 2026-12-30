@@ -7,7 +7,7 @@ use gpui_kit::{AnyWindowHandle, TestAppContext, VisualTestContext};
 use purrdr_desktop::{LoginItem as _, Opening, System, TrayPresence, reopen, start_as};
 use purrdr_desktop_core::LoginItemStatus;
 use purrdr_desktop_testing::Computer;
-use support::{Notices, Screen, Startup, TrayArea, pair, strike};
+use support::{Notices, Screen, Startup, TrayArea, is_tall, pair, strike};
 
 fn open_page(screen: &mut Screen) -> AnyWindowHandle {
     screen.press(match screen.system {
@@ -16,6 +16,7 @@ fn open_page(screen: &mut Screen) -> AnyWindowHandle {
     });
     let settings = screen.other_window().expect("設定視窗已開啟");
     screen.click(settings, "category-notifications");
+    is_tall(screen, settings);
     settings
 }
 

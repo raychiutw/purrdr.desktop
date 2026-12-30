@@ -2,8 +2,8 @@ use crate::pages::{PageRead, Pages};
 use crate::{
     AgentPage, AgentSettings, BackgroundWork, Chat, ChatKey, ChatNote, ChatTerminal, Composer,
     Conversation, HostId, LookElsewhere, Page, PageAct, Place, QuotaToUse, RequestCard,
-    RequestNotice, RowId, SecretFinding, TerminalFit, TerminalSize, TerminalStatus, Typed,
-    WindowPlacement,
+    RequestNotice, RowId, SecretFinding, ShellKey, TerminalFit, TerminalSize, TerminalStatus,
+    Typed, WindowPlacement,
 };
 use jiff::Timestamp;
 use purrdr_relay_client::ConversationId;
@@ -15,6 +15,7 @@ pub enum Viewer {
     #[default]
     Main,
     Window(ChatKey),
+    Shell(ShellKey),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

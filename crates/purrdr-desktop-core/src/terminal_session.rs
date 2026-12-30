@@ -2,8 +2,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use purrdr_relay_client::{
-    self as relay, Capability, Connection, Scroll, Terminal, TerminalEvent, TerminalOpening,
-    TerminalSize,
+    self as relay, Capability, Connection, Scroll, ShellId, Terminal, TerminalEvent,
+    TerminalOpening, TerminalSize,
 };
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
@@ -40,6 +40,7 @@ impl SharedScreen {
 
 pub(crate) enum TerminalNews {
     Opened { read_only: bool },
+    ShellOpened(ShellId),
     Changed(Option<OwnedSemaphorePermit>),
     Fits(TerminalFit),
     Ended(TerminalEnd),
@@ -65,7 +66,7 @@ enum Left {
 impl Attachment {
     pub async fn run(mut self, reporter: Reporter) {
         loop {
-            let terminal = match self.open().await {
+            let terminal = match self.open(&reporter).await {
                 Ok(Some(terminal)) => terminal,
                 Ok(None) => return,
                 Err(end) => return self.tell(&reporter, TerminalNews::Ended(end)),
@@ -86,28 +87,37 @@ impl Attachment {
         reporter.report(Event::Terminal(self.number, news));
     }
 
-    async fn open(&mut self) -> Result<Option<Terminal>, TerminalEnd> {
+    async fn open(&mut self, reporter: &Reporter) -> Result<Option<Terminal>, TerminalEnd> {
         let connection = self.connection.upgrade().ok_or(TerminalEnd::Interrupted)?;
         let asked = self.size;
+        let target = self.target.clone();
+        let take_over = self.take_over;
+        let is_opened_again = self.is_opened_again;
         let opening = async {
-            match (&self.target, self.take_over) {
+            let opened = match (&target, take_over) {
                 (Target::Chat(chat), true) => connection.take_over_terminal(chat, asked).await,
                 (Target::Chat(chat), false) => connection.open_terminal(chat, asked).await,
                 (Target::Pane(pane), true) => connection.take_over_pane_terminal(pane, asked).await,
                 (Target::Pane(pane), false) => connection.open_pane_terminal(pane, asked).await,
                 (Target::Other(chat), _) => {
-                    let opening = match self.is_opened_again {
+                    let opening = match is_opened_again {
                         true => TerminalOpening::Automatic,
                         false => TerminalOpening::User,
                     };
                     connection.open_other_terminal(chat, asked, opening).await
                 }
-            }
+                (Target::Shell(Some(shell)), _) => connection.attach_shell(shell, asked).await,
+                (Target::Shell(None), _) => {
+                    let opened = connection.open_shell(asked).await?;
+                    return Ok((opened.terminal, Some(opened.id)));
+                }
+            };
+            opened.map(|terminal| (terminal, None))
         };
         let mut opening = std::pin::pin!(opening);
-        let terminal = loop {
+        let (terminal, shell) = loop {
             tokio::select! {
-                opened = &mut opening => break opened.map_err(Cause::from)?,
+                opened = &mut opening => break opened.map_err(TerminalEnd::from)?,
                 command = self.commands.recv() => match command {
                     Some(Command::Resize(size)) => self.size = size,
                     Some(_) => {}
@@ -115,6 +125,10 @@ impl Attachment {
                 },
             }
         };
+        if let Some(shell) = shell {
+            self.target = Target::Shell(Some(shell.clone()));
+            self.tell(reporter, TerminalNews::ShellOpened(shell));
+        }
         if self.size != asked && !terminal.is_read_only() {
             let _ = terminal.resize(self.size);
         }
@@ -210,7 +224,11 @@ impl Attachment {
                         fit_settles = self.fit_settles(&terminal, told_fit, fit_settles);
                     }
                     Some(TerminalEvent::Output { size, bytes }) => {
-                        self.screen.lock().show(size, &bytes);
+                        let mut screen = self.screen.lock();
+                        match self.target {
+                            Target::Shell(_) => screen.show_as_it_comes(size, &bytes),
+                            _ => screen.show(size, &bytes),
+                        }
                         changed = true;
                         fit_settles = self.fit_settles(&terminal, told_fit, fit_settles);
                     }
@@ -251,7 +269,21 @@ impl From<relay::TerminalEnd> for TerminalEnd {
             relay::TerminalEnd::Exited => Self::Exited,
             relay::TerminalEnd::HerdrMissing => Self::NotOpened(HostTrouble::HerdrMissing),
             relay::TerminalEnd::Interrupted => Self::Interrupted,
+            relay::TerminalEnd::Ended => Self::Ended,
+            relay::TerminalEnd::Idle => Self::Idle,
+            relay::TerminalEnd::DeviceRevoked => Self::DeviceRevoked,
+            relay::TerminalEnd::HostStopped => Self::HostStopped,
             _ => Self::Unknown,
+        }
+    }
+}
+
+impl From<relay::Error> for TerminalEnd {
+    fn from(error: relay::Error) -> Self {
+        match error {
+            relay::Error::ShellLimit => Self::TooManyShells,
+            relay::Error::ShellGone => Self::NotFound,
+            error => Cause::from(error).into(),
         }
     }
 }

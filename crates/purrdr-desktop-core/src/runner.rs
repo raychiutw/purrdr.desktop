@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 use jiff::Timestamp;
 use purrdr_relay_client::{
     self as relay, Chat, Connection, Delivery, Error, ForceStopOutcome, HostRelay, NewTab,
-    OtherChat, OtherStopOutcome, OutgoingMessage, PlanUsage, StopReport,
+    OtherChat, OtherStopOutcome, OutgoingMessage, PaneId, PlanUsage, StatusBar, StopReport,
 };
 use tokio::sync::{mpsc, watch};
 use tokio::task::spawn_blocking;
@@ -27,6 +27,7 @@ use crate::connection_test::ToTest;
 use crate::connections::SignInKey;
 use crate::diagnostic_log::DiagnosticLog;
 use crate::editing::ToEdit;
+use crate::files_windows::{FilesDone, FilesDuty};
 use crate::folder_picker::{Listed, ToList};
 use crate::host_files::{FileRead, ToReadFile};
 use crate::host_setup::ToRemoveService;
@@ -45,14 +46,19 @@ use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::review::{ReviewChecked, ToCheckReview};
 use crate::secrets::Asking;
 use crate::services::{Clock, Event, Reporter};
+use crate::shells::{ShellDone, ShellDuty};
 use crate::slash_menu::{CommandsRead, ToReadCommands};
 use crate::tab_changes::{TabChanged, ToChangeTab};
 use crate::tailscale::{Over, SignInsAsked, TailscaleSignInKey, listen};
 use crate::terminal_session::Attachment;
+use crate::text_editor::{EditorDone, EditorDuty};
+use crate::transfers::ToTransfer;
 use crate::upkeep::{Duty, Tended, ToWait};
 use crate::watch::{Finishing, ToWatch};
 use crate::worktrees::{ProjectSeen, ToCreateWorktree, ToLookAtProject, WorktreeCreated};
-use crate::{ChatKey, CheckFailure, HostId, OutgoingId, Services, Typed, UsageAgent, Viewer};
+use crate::{
+    ChatKey, CheckFailure, EditorId, HostId, OutgoingId, Services, Typed, UsageAgent, Viewer,
+};
 
 const LONGEST_CHECK: Duration = Duration::from_secs(30);
 pub(crate) const DAY: Duration = Duration::from_hours(24);
@@ -60,6 +66,7 @@ const BETWEEN_LOOKS: Duration = Duration::from_mins(1);
 const UNNOTICED: Duration = Duration::from_secs(1);
 const A_SECOND: Duration = Duration::from_secs(1);
 const READS_NOTES_EVERY: Duration = Duration::from_secs(10);
+const READS_STATUS_BAR_EVERY: Duration = Duration::from_secs(1);
 const STOPS_WITHIN: Duration = Duration::from_secs(10);
 const KEEPS_OFFLINE_EVERY: Duration = Duration::from_secs(5);
 const TELLS_CAUGHT_UP_FOR: Duration = Duration::from_secs(3);
@@ -96,6 +103,8 @@ pub(crate) enum Work {
     WaitForUpkeep(ToWait),
     WaitForNewDevice(NewDeviceWait, Duration),
     RemoveHostService(ToRemoveService),
+    Transfer(ToTransfer, Held),
+    WaitForStatusBar(u64),
     ReadPage(ToReadPage, Held),
     ListenForSignIns(SignInsAsked),
     WaitForSignIn(TailscaleSignInKey, Over, Held),
@@ -147,10 +156,14 @@ pub(crate) enum Errand {
     AnswerNewDevice(ToAnswerDevice),
     CreateWorktree(ToCreateWorktree),
     LookAtProject(ToLookAtProject),
+    Files(HostId, FilesDuty),
+    EditText(EditorId, EditorDuty),
+    Shell(HostId, ShellDuty),
+    ReadStatusBar(u64, PaneId),
     ReadFile(ToReadFile),
     ReadUsage(ToReadUsage),
     ReadContext(ToReadContext),
-    ReadHostRelay(HostId, u64),
+    ReadHostRelay(u64),
     ReadRelayQuota(HostId),
 }
 
@@ -183,10 +196,14 @@ pub(crate) enum Done {
     NewDeviceAnswered(DeviceAnswered),
     WorktreeCreated(WorktreeCreated),
     ProjectSeen(ProjectSeen),
+    Files(HostId, FilesDone),
+    TextEdited(EditorId, EditorDone),
+    Shell(HostId, ShellDone),
+    StatusBarRead(u64, Option<StatusBar>),
     FileRead(FileRead),
     UsageRead(HostId, UsageAgent, Result<PlanUsage, Error>),
     ContextRead(ContextRead),
-    HostRelayRead(HostId, u64, Result<HostRelay, Error>),
+    HostRelayRead(u64, Result<HostRelay, Error>),
     RelayQuotaRead(HostId, Result<HostRelay, Error>),
     Discarded,
 }
@@ -362,6 +379,13 @@ impl Runner {
                     drop(under_way);
                 });
             }
+            Work::Transfer(to_transfer, held) => {
+                self.spawn(held.run(to_transfer.run(reporter)));
+            }
+            Work::WaitForStatusBar(terminal) => self.spawn(async move {
+                sleep(READS_STATUS_BAR_EVERY).await;
+                reporter.report(Event::StatusBarIsDue(terminal));
+            }),
             Work::ReadPage(to_read, held) => self.spawn(held.run(to_read.run(reporter))),
             Work::SetUpRelay(to_set_up, held) => {
                 let door = self.services.cloudflare.clone();
@@ -477,6 +501,9 @@ impl Errand {
             | Self::CreateWorktree(_) => true,
             Self::ChangeTab(change) => change.leaves_something(),
             Self::Tend(_, duty) => duty.leaves_something(),
+            Self::Files(_, duty) => duty.leaves_something(),
+            Self::EditText(_, duty) => duty.leaves_something(),
+            Self::Shell(_, duty) => duty.leaves_something(),
             _ => false,
         }
     }
@@ -532,6 +559,13 @@ impl Errand {
                 Done::NewDeviceAnswered(answer.send(&connection).await)
             }
             Self::CreateWorktree(create) => Done::WorktreeCreated(create.run(&connection).await),
+            Self::Files(host, duty) => Done::Files(host, duty.run(&connection).await),
+            Self::EditText(editor, duty) => Done::TextEdited(editor, duty.run(&connection).await),
+            Self::Shell(host, duty) => Done::Shell(host, duty.run(&connection).await),
+            Self::ReadStatusBar(terminal, pane) => {
+                let read = connection.status_bar(&pane).await;
+                Done::StatusBarRead(terminal, read.ok().flatten())
+            }
             Self::ReadContext(read) => Done::ContextRead(read.run(&connection).await),
             Self::ReadUsage(ToReadUsage { host, agent, anew }) => {
                 let read = match anew {
@@ -540,9 +574,7 @@ impl Errand {
                 };
                 Done::UsageRead(host, agent, read)
             }
-            Self::ReadHostRelay(host, number) => {
-                Done::HostRelayRead(host, number, connection.relay().await)
-            }
+            Self::ReadHostRelay(number) => Done::HostRelayRead(number, connection.relay().await),
             Self::ReadRelayQuota(host) => Done::RelayQuotaRead(host, connection.relay().await),
             Self::LookAtProject(look) => Done::ProjectSeen(look.run(&connection).await),
             Self::ReadFile(read) => match read.run(&connection, reporter).await {

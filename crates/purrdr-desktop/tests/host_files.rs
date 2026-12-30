@@ -6,7 +6,7 @@ use gpui_kit::{Role, TestAppContext};
 use purrdr_desktop::System;
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
 use serde_json::json;
-use support::{OpenedBy, Screen, add_host};
+use support::{OpenedBy, Screen, add_host, there};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const MB: usize = 1024 * 1024;
@@ -159,6 +159,22 @@ fn the_menu_copies_the_path_or_what_is_inside(cx: &mut TestAppContext) {
     screen.right_click_label(main, &card);
     screen.pick(main, "Copy Content");
     assert_eq!(copied(&mut screen).as_deref(), Some("第一行"));
+}
+
+#[gpui_kit::test]
+fn a_file_can_be_shown_in_the_files_window(cx: &mut TestAppContext) {
+    let path = there("report.pdf");
+    let mut screen = with_file(System::Mac, &path, "a report", cx);
+    let host = screen.computer.host.clone();
+    host.managed_files().has_file(&path, "a report");
+    let main = screen.main;
+    let known = screen.cx.windows();
+    screen.right_click_label(main, "report.pdf, PDF · 8 bytes");
+    screen.pick(main, "Show in Files Window");
+    let files = screen.opened_since(&known).expect("檔案視窗已開啟");
+    screen.click(files, "allow-files");
+    screen.settle();
+    assert_eq!(screen.find(files, path).selected(), Some(true));
 }
 
 #[gpui_kit::test]

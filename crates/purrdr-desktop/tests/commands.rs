@@ -6,7 +6,8 @@ use gpui_kit::{App, KeyBinding, OperatingSystem, OwnedMenuItem, TestAppContext};
 use gpui_kit::{Role, test::TestQueryExt as _};
 use purrdr_desktop::{
     AgentsToStop, Arrangement, COMMANDS, Chats, InFront, Now, OpenWindow, Opens, System, View,
-    WindowMenuItem, key_bindings, menu_bar as menu_bar_items, window_menu as window_menu_items,
+    WindowMenuItem, Work, key_bindings, menu_bar as menu_bar_items,
+    window_menu as window_menu_items,
 };
 use purrdr_desktop_core::{Blocked, Language, Text, TextSize, Viewer};
 use purrdr_desktop_testing::FakeChat;
@@ -87,6 +88,7 @@ fn now(system: System, chats: Chats) -> Now {
         }],
         can_reload: chats.any,
         can_copy: true,
+        work: Work::default(),
         agents: AgentsToStop::default(),
     }
 }
@@ -128,6 +130,25 @@ const MAC_KEYS: &[&str] = &[
     "cmd-w: CloseWindow",
     "cmd-down: EnterFolder in Folders",
     "cmd-up: LeaveFolder in Folders",
+    "cmd-shift-o: OpenFirstFiles",
+    "enter: RenameWithKey in FileList",
+    "cmd-down: OpenWithKey in FileList",
+    "cmd-up: GoUp in FileList",
+    "cmd-backspace: DeleteFiles in FileList",
+    "cmd-a: SelectAll in FileList",
+    "cmd-o: OpenFile in FilesWindow",
+    "cmd-y: QuickLookSelected in FilesWindow",
+    "cmd-[: GoBack in FilesWindow",
+    "cmd-]: GoForward in FilesWindow",
+    "alt-cmd-s: DownloadFiles in FilesWindow",
+    "alt-cmd-c: CopyFilePath in FilesWindow",
+    "cmd-f: SearchFiles in FilesWindow",
+    "cmd-s: SaveText in TextEditor",
+    "cmd-shift-s: SaveTextAs in TextEditor",
+    "cmd-=: BiggerTerminalText in Terminal",
+    "cmd-+: BiggerTerminalText in Terminal",
+    "cmd--: SmallerTerminalText in Terminal",
+    "cmd-0: DefaultTerminalText in Terminal",
 ];
 
 const OTHER_KEYS: &[&str] = &[
@@ -178,9 +199,40 @@ const OTHER_KEYS: &[&str] = &[
     "f11: NoAction in Terminal",
     "ctrl-down: EnterFolder in Folders",
     "ctrl-up: LeaveFolder in Folders",
+    "ctrl-shift-o: OpenFirstFiles",
+    "enter: OpenWithKey in FileList",
+    "delete: DeleteFiles in FileList",
+    "f2: RenameFile in FileList",
+    "ctrl-a: SelectAll in FileList",
+    "ctrl-shift-c: CopyFilePath in FileList",
+    "alt-left: GoBack in FilesWindow",
+    "alt-right: GoForward in FilesWindow",
+    "alt-up: GoUp in FilesWindow",
+    "ctrl-s: DownloadFiles in FilesWindow",
+    "ctrl-f: SearchFiles in FilesWindow",
+    "ctrl-s: SaveText in TextEditor",
+    "ctrl-shift-s: SaveTextAs in TextEditor",
+    "ctrl-shift-=: BiggerTerminalText in Terminal",
+    "ctrl-shift-+: BiggerTerminalText in Terminal",
+    "ctrl-+: BiggerTerminalText in Terminal",
+    "ctrl-shift--: SmallerTerminalText in Terminal",
+    "ctrl-shift-_: SmallerTerminalText in Terminal",
+    "ctrl-_: SmallerTerminalText in Terminal",
+    "ctrl-shift-0: DefaultTerminalText in Terminal",
+    "ctrl-shift-): DefaultTerminalText in Terminal",
+    "ctrl-): DefaultTerminalText in Terminal",
 ];
 
 const SHARED_KEYS: &[&str] = &[
+    "up: MoveInFiles in FileList",
+    "shift-up: MoveInFiles in FileList",
+    "down: MoveInFiles in FileList",
+    "shift-down: MoveInFiles in FileList",
+    "home: MoveInFiles in FileList",
+    "shift-home: MoveInFiles in FileList",
+    "end: MoveInFiles in FileList",
+    "shift-end: MoveInFiles in FileList",
+    "space: LookWithKey in FileList",
     "+: ZoomPictureIn in PictureViewer",
     "-: ZoomPictureOut in PictureViewer",
     "0: FitPicture in PictureViewer",
@@ -412,6 +464,9 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
                         | Text::WorkspaceNamed
                         | Text::CannotChangeWorkspace
                         | Text::WindowMenu
+                        | Text::StopBackgroundAgents
+                        | Text::OpenFilesWindow
+                        | Text::OpenLoginShell
                         | Text::Find
                 ),
                 "{name:?}"
@@ -450,6 +505,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
         });
         off.collect::<Vec<_>>()
     };
+    let go = ["Back", "Forward", "Enclosing Folder", "Allowed Folders…"];
     let sizes = ["Make Text Bigger", "Make Text Smaller", "Default Size"];
     let in_chats = [
         "Next Chat",
@@ -470,13 +526,20 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
     ];
     assert_eq!(
         off(NO_CHATS, InFront::Main, true),
-        [&["New Chat", "Reload"][..], &sizes, &in_chats].concat()
+        [
+            &["New Chat", "Show Chat Panel", "Reload"][..],
+            &sizes,
+            &go,
+            &in_chats
+        ]
+        .concat()
     );
     assert_eq!(
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Main, true),
         [
             &["New Chat"][..],
             &sizes,
+            &go,
             &["Attach Files…", "Workspace “payments”"]
         ]
         .concat()
@@ -486,6 +549,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
         [
             &["New Chat", "Copy"][..],
             &sizes,
+            &go,
             &["Attach Files…", "Workspace “payments”"]
         ]
         .concat()
@@ -497,6 +561,10 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Make Text Bigger",
             "Make Text Smaller",
             "Default Size",
+            "Back",
+            "Forward",
+            "Enclosing Folder",
+            "Allowed Folders…",
             "Next Chat",
             "Previous Chat",
             "Next Chat That Needs You",
@@ -513,6 +581,10 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Make Text Smaller",
             "Default Size",
             "Enter Full Screen",
+            "Back",
+            "Forward",
+            "Enclosing Folder",
+            "Allowed Folders…",
             "Next Chat",
             "Previous Chat",
             "Next Chat That Needs You",
@@ -545,6 +617,10 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Make Text Smaller",
             "Default Size",
             "Enter Full Screen",
+            "Back",
+            "Forward",
+            "Enclosing Folder",
+            "Allowed Folders…",
             "Next Chat",
             "Previous Chat",
             "Next Chat That Needs You",
@@ -604,6 +680,8 @@ fn the_window_menu_knows_what_can_be_done() {
         [
             "New Chat = purrdr::NewChat off",
             "Add Host… = purrdr::AddHost",
+            "Open Files Window > off",
+            "Open Login Shell > off",
             "-",
             "Chat >",
             "  Find in Conversation… = purrdr::Find off",
@@ -644,6 +722,7 @@ fn the_window_menu_knows_what_can_be_done() {
             "Default Size = purrdr::DefaultTextSize off",
             "Sort By > off",
             "Show Host > off",
+            "Show Chat Panel = purrdr::ToggleChatPanel off",
             "-",
             "Enter Full Screen = purrdr::FullScreen",
             "Window >",
@@ -665,7 +744,7 @@ fn the_window_menu_knows_what_can_be_done() {
         ]
     );
     assert_eq!(
-        shown(PINNED_AND_MUTED_IN_TERMINAL)[3..34],
+        shown(PINNED_AND_MUTED_IN_TERMINAL)[5..39],
         [
             "Chat >",
             "  Find in Conversation… = purrdr::Find off",
@@ -710,7 +789,7 @@ fn the_window_menu_knows_what_can_be_done() {
         ..PINNED_AND_MUTED_IN_TERMINAL
     };
     assert_eq!(
-        shown(only_watching)[26..36],
+        shown(only_watching)[31..41],
         [
             "  -",
             "  This Computer Can Only Watch off",
@@ -838,6 +917,9 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "-",
             "Add Host… = purrdr::AddHost",
             "-",
+            "Open Files Window >",
+            "Open Login Shell >",
+            "-",
             "Close Window = purrdr::CloseWindow",
             "# Edit",
             "Undo = input::Undo (system)",
@@ -863,6 +945,12 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "Sort By >",
             "-",
             "Enter Full Screen = purrdr::FullScreen",
+            "# Go",
+            "Back = purrdr::GoBack off",
+            "Forward = purrdr::GoForward off",
+            "Enclosing Folder = purrdr::GoUp off",
+            "-",
+            "Allowed Folders… = purrdr::SeeAllowedFolders off",
             "# Chat",
             "Next Chat = purrdr::NextChat",
             "Previous Chat = purrdr::PreviousChat",
@@ -872,6 +960,7 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "Open in New Window = purrdr::OpenInNewWindow",
             "Show Terminal = purrdr::ToggleTerminal",
             "Show Layout = purrdr::ShowLayout",
+            "Changes >",
             "-",
             "Pin Chat = purrdr::TogglePin",
             "Mute Chat = purrdr::ToggleMute",
@@ -968,6 +1057,8 @@ fn the_window_menu_offers_what_can_be_done_now(cx: &mut TestAppContext) {
     let shown = [
         ("New Chat", false),
         ("Add Host…", true),
+        ("Open Files Window", false),
+        ("Open Login Shell", false),
         ("Chat", true),
         ("Reload", false),
         ("Make Text Bigger", false),
@@ -993,7 +1084,7 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     let main = screen.main;
     let works = |screen: &mut Screen| {
         screen.click(main, "menu");
-        screen.press("down down down right");
+        screen.press("down down down down down right");
         let items = screen.step(main, |window, _| window.find_all_by_role(Role::MenuItem));
         screen.press("escape");
         screen.press("escape");
@@ -1026,6 +1117,7 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     assert_eq!(works(&mut screen), names(&[&always]));
     screen.click_label(main, CHAT);
     let with_a_chat = [
+        "Show Chat Panel",
         "Show Terminal",
         "Show Layout",
         "Pin Chat",
@@ -1039,16 +1131,20 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     ];
     assert_eq!(works(&mut screen), names(&[&always, &with_a_chat]));
     let (pin, mute) = (
-        "down down down down down down down enter",
-        "down down down down down down down down enter",
+        "down down down down down down down down down enter",
+        "down down down down down down down down down down enter",
     );
     for keys in [pin, mute] {
         screen.click(main, "menu");
-        screen.press("down down down right");
+        screen.press("down down down down down right");
         screen.press(keys);
     }
     screen.click(main, "show-terminal");
     let in_the_terminal = [
+        "Show Chat Panel",
+        "Make Terminal Text Bigger",
+        "Make Terminal Text Smaller",
+        "Terminal Colors…",
         "Show Conversation",
         "Show Layout",
         "Unpin Chat",
@@ -1075,8 +1171,8 @@ fn a_chat_can_be_muted_with_the_keyboard(cx: &mut TestAppContext) {
         }
     }
     strike(&mut screen, "enter");
-    screen.press("down down down right");
-    screen.press("down down down down down down down down down enter");
+    screen.press("down down down down down right");
+    screen.press("down down down down down down down down down down enter");
     assert!(screen.shows(main, "Refund retries, Idle, Muted, Studio Mac"));
 }
 

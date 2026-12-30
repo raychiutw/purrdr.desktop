@@ -143,6 +143,13 @@ impl ConversationSearch {
                         look(step.id(), HitPlace::Result, &result.unwrap_or_default());
                     }
                 }
+                RowContent::AgentLetters(letters) => {
+                    for letter in &letters.all {
+                        let subject = letter.subject.as_deref().unwrap_or_default();
+                        look(&letter.id, HitPlace::Input, subject);
+                        look(&letter.id, HitPlace::Text, &letter.body);
+                    }
+                }
                 RowContent::HostCommand(ran) => {
                     look(&row.id, HitPlace::Input, &ran.command);
                     let output = ran.output.as_ref().map(|output| output.told());
@@ -153,7 +160,6 @@ impl ConversationSearch {
                 | RowContent::Pictures(_)
                 | RowContent::Files(_)
                 | RowContent::Quiet
-                | RowContent::AgentLetters(_)
                 | RowContent::Notice(_) => {}
             }
         }

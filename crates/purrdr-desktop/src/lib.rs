@@ -31,9 +31,15 @@ mod diagnostic_view;
 mod diff_view;
 mod display_needs;
 mod dock;
+mod drag_out;
 mod edit_connection;
 mod enter_address;
 mod file_card;
+mod files_look;
+mod files_page;
+mod files_parts;
+mod files_questions;
+mod files_window;
 mod find_bar;
 mod fingerprint;
 mod folder_view;
@@ -86,6 +92,8 @@ mod secret_check_view;
 mod session_view;
 mod settings_window;
 mod setup_code;
+mod shell_window;
+mod shells_page;
 mod slash_menu_view;
 mod system;
 mod system_files;
@@ -93,17 +101,21 @@ pub mod system_message;
 mod system_panels;
 mod tab_change_view;
 mod tailscale_view;
+mod terminal_choices;
 mod terminal_paint;
 mod terminal_view;
+mod text_editor_view;
 mod theme;
 mod this_computer;
 mod tools_page;
 mod traffic_view;
+mod transfers_view;
 mod tray;
 mod tray_note;
 mod upkeep_parts;
 mod usage_page;
 mod web_pages;
+mod work_windows;
 mod worktree_view;
 
 pub use app::{
@@ -115,8 +127,8 @@ pub use arrangement::Arrangement;
 pub use asked_to_quit::quit_when_asked;
 pub use assets::Assets;
 pub use commands::{
-    AgentsToStop, COMMANDS, Chats, InFront, Now, OpenWindow, Opens, View, WindowMenuItem, menu_bar,
-    window_menu,
+    AgentsToStop, COMMANDS, Chats, FilesNow, InFront, Now, OpenWindow, OpenWork, Opens, View,
+    WindowMenuItem, Work, WorkHost, menu_bar, window_menu,
 };
 pub use display_needs::{DisplayNeeds, tell_display_needs};
 pub use dock::{Dock, use_dock};
@@ -127,7 +139,8 @@ pub use notifier::{Clicks, Notifier, Permissions, Sounds, Withdrawn, system_noti
 pub use opened_link::{Links, link_of_this_run, listen_for_links};
 pub use system::System;
 pub use system_files::{SystemFiles, use_system_files};
-pub use system_panels::{MenuLine, MenuPlace, Question, SystemPanels, use_system_panels};
+pub use system_panels::{Answer, MenuLine, MenuPlace, Question, SystemPanels, use_system_panels};
 pub use terminal_view::TerminalView;
 pub use tray::{Tray, TrayChoice, TrayEvents, TrayItem, TrayLook, TrayPresence, system_tray};
 pub use web_pages::{Browser, use_browser};
+pub use work_windows::WorkWindow;

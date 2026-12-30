@@ -93,7 +93,7 @@ fn passing_both_thresholds_at_once_tells_both() {
 #[test]
 fn each_period_is_told_by_itself() {
     let mut running = with_notifications();
-    let plan = used(82.).used("seven_day", 90., NEXT_TIME);
+    let plan = used(82.).used("week", 90., NEXT_TIME);
     reads(&mut running, plan);
     let told = running.state().notifications().iter();
     let bodies: Vec<_> = told.map(|told| told.body.as_str()).collect();

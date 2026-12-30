@@ -238,7 +238,7 @@ impl Picking {
     }
 }
 
-fn separators(path: &str) -> &'static [char] {
+pub(crate) fn separators(path: &str) -> &'static [char] {
     let has_drive = path
         .strip_prefix(|first: char| first.is_ascii_alphabetic())
         .is_some_and(|rest| rest.starts_with(':'));

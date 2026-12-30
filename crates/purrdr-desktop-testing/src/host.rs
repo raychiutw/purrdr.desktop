@@ -31,8 +31,8 @@ use crate::https::Doors;
 use crate::ssh::HostsOverSsh;
 use crate::workspaces::{Built, HOME, agents, said_beside};
 use crate::{
-    FakeAgent, FakeChanges, FakeFiles, FakeHostRelay, FakeNewDevices, FakeNotes, FakePages,
-    FakeRequests, FakeTerminal, FakeUpkeep, FakeUsage,
+    FakeAgent, FakeChanges, FakeFileManagement, FakeFiles, FakeHostRelay, FakeNewDevices,
+    FakeNotes, FakePages, FakeRequests, FakeShells, FakeTerminal, FakeUpkeep, FakeUsage,
 };
 
 pub const PAIRING_KEY: &str = "a0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292a2b2c2d2e2f";
@@ -198,6 +198,8 @@ struct Shared {
     usage: FakeUsage,
     relay: FakeHostRelay,
     new_devices: FakeNewDevices,
+    managed_files: FakeFileManagement,
+    shells: FakeShells,
 }
 
 #[derive(Clone, Default)]
@@ -299,6 +301,8 @@ impl FakeHost {
             usage: FakeUsage::default(),
             relay: FakeHostRelay::default(),
             new_devices: FakeNewDevices::default(),
+            managed_files: FakeFileManagement::default(),
+            shells: FakeShells::default(),
         }))
     }
 
@@ -344,6 +348,14 @@ impl FakeHost {
 
     pub fn new_devices(&self) -> &FakeNewDevices {
         &self.0.new_devices
+    }
+
+    pub fn managed_files(&self) -> &FakeFileManagement {
+        &self.0.managed_files
+    }
+
+    pub fn shells(&self) -> &FakeShells {
+        &self.0.shells
     }
 
     pub fn link(&self) -> String {
@@ -736,6 +748,8 @@ impl FakeHost {
         self.upkeep().is_cut_off();
         self.usage().is_cut_off();
         self.new_devices().is_cut_off();
+        self.managed_files().is_cut_off();
+        self.shells().is_cut_off();
         ended
     }
 
@@ -787,6 +801,7 @@ impl FakeHost {
                 },
                 () = is_replaced(&mut newest, mine) => return None,
                 pushes = self.terminal().pushes() => pushes,
+                pushes = self.shells().pushes() => pushes,
                 pushes = self.agent_requests().pushes() => pushes,
                 answers = self.agent().released() => answers,
                 answers = self.upkeep().released() => answers,
@@ -863,6 +878,8 @@ impl FakeHost {
         let answers = answers.or_else(|| self.changes().answer(asked));
         let answers = answers.or_else(|| self.pages().answer(asked));
         let answers = answers.or_else(|| self.new_devices().answer(asked));
+        let answers = answers.or_else(|| self.managed_files().answer(asked));
+        let answers = answers.or_else(|| self.shells().answer(asked));
         let answers = answers.or_else(|| self.keeps_up(asked));
         let answers = answers.or_else(|| self.usage().answer(asked));
         let answers = answers.or_else(|| self.relay().answer(asked));
@@ -879,6 +896,8 @@ impl FakeHost {
         features.extend(records.elsewhere.features().iter().filter(|_| takes_others));
         features.extend(self.upkeep().features());
         features.extend(self.new_devices().feature());
+        features.extend(self.managed_files().features());
+        features.extend(self.shells().feature());
         if records.reads_conversations {
             features.push("conversation_channel");
         }
@@ -1060,8 +1079,6 @@ impl Connector for Relay {
         place: Place,
         token: String,
         _: Deadline,
-        _: TrafficCounter,
-        _: TrafficCounter,
         traffic: TrafficCounter,
     ) -> BoxFuture<'_, Result<Wire<String>, Error>> {
         Box::pin(async move {

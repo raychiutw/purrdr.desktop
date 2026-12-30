@@ -53,8 +53,7 @@ fn open_file(running: &mut Running, path: &str) {
 }
 
 fn times_listed(running: &Running) -> usize {
-    let asked = running.computer.asked();
-    asked.get("git.status").copied().unwrap_or_default()
+    running.computer.host.changes().times_read()
 }
 
 fn works_then_stops(running: &mut Running) {
@@ -365,4 +364,18 @@ fn the_terminal_takes_the_place_of_a_diff() {
     assert!(running.state().open_diff().is_none());
     running.apply(Action::InView(Viewer::Main, ViewAct::ShowConversation));
     assert!(running.state().open_diff().is_none());
+}
+
+#[test]
+fn changes_made_while_the_line_was_lost_are_read_once_back() {
+    let mut running = with_panel(edited());
+    let host = running.computer.host.clone();
+    host.goes_offline();
+    running.settle();
+    let made = FakeFile::new("modified", EXPORT, DIFF);
+    host.changes().are("csv-dates", [made]);
+    host.comes_back();
+    running.finish_retries();
+    running.settle();
+    assert_eq!(paths(&running), [EXPORT]);
 }
