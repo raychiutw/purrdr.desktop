@@ -184,6 +184,16 @@ fn what_stops_ssh_is_told_apart() {
             Text::TailscaleSignInNeeded,
         ),
         (
+            Error::TailscaleSignInTimedOut,
+            Some(SignIn),
+            Text::TailscaleSignInNotFinished,
+        ),
+        (
+            Error::TailscaleOffline,
+            Some(Network),
+            Text::CannotReachOverTailscale,
+        ),
+        (
             Error::TailscaleNotAllowed,
             Some(SignIn),
             Text::TailscaleNotAllowed,

@@ -562,7 +562,12 @@ impl HostTrouble {
         match self {
             Self::Removed | Self::TooOld | Self::DifferentHost | Self::IdentityChanged => false,
             Self::Ssh(trouble) => {
-                matches!(trouble, SshTrouble::Unreachable | SshTrouble::NotInstalled)
+                matches!(
+                    trouble,
+                    SshTrouble::Unreachable
+                        | SshTrouble::NotInstalled
+                        | SshTrouble::TailscaleOffline
+                )
             }
             _ => true,
         }

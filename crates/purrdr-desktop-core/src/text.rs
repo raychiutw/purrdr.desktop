@@ -3144,8 +3144,60 @@ texts! {
         zh_hant: "要先登入 Tailscale",
     }
     TailscaleSignInNeededNext {
-        en: "The host uses Tailscale SSH, which asks you to sign in to Tailscale in a browser. Sign in to the host with ssh in a terminal once and open the page it shows. When you've signed in there, try again.",
-        zh_hant: "這台主機使用 Tailscale SSH，要你在瀏覽器登入 Tailscale。請在終端機用 ssh 登入這台主機一次，打開它顯示的網頁。登入完成後，再試一次。",
+        en: "A host on the way asks you to sign in to Tailscale. Try again, then sign in in your browser. Purrdr goes on by itself after that.",
+        zh_hant: "連線途中的主機要你登入 Tailscale。請再試一次，並在瀏覽器登入，完成後 Purrdr 會自動繼續。",
+    }
+    SignInToTailscale {
+        en: "Sign In to Tailscale",
+        zh_hant: "登入 Tailscale",
+    }
+    TailscaleAsksToSignIn {
+        en: "This host asks you to sign in to Tailscale again. Purrdr goes on by itself after you sign in.",
+        zh_hant: "這台主機要求你重新登入 Tailscale。登入後 Purrdr 會自動繼續。",
+    }
+    MayBeAJumpHost {
+        en: "If your SSH settings go through a jump host, the jump host may be the one asking. Sign in only if you trust these hosts.",
+        zh_hant: "如果你的 SSH 設定會經過跳板機，要求登入的可能是跳板機。只有信任這些主機時才登入。",
+    }
+    SignInInBrowser {
+        en: "Sign In in Browser",
+        zh_hant: "在瀏覽器登入",
+    }
+    CopyLink {
+        en: "Copy Link",
+        zh_hant: "拷貝連結",
+    }
+    TailscaleSignInPage {
+        en: "Tailscale sign-in page",
+        zh_hant: "Tailscale 登入頁",
+    }
+    WaitingForTailscaleSignIn {
+        en: "Waiting for Tailscale Sign-In",
+        zh_hant: "等你登入 Tailscale",
+    }
+    ContinuesAfterBrowserSignIn {
+        en: "This continues by itself after you finish in the browser.",
+        zh_hant: "在瀏覽器完成登入後，這裡會自動繼續。",
+    }
+    OpenPageAgain {
+        en: "Open Again",
+        zh_hant: "再打開一次",
+    }
+    TailscaleSignInNotFinished {
+        en: "Tailscale Sign-In Didn't Finish",
+        zh_hant: "沒有完成 Tailscale 登入",
+    }
+    TailscaleSignInNotFinishedNext {
+        en: "The Tailscale sign-in wasn't finished in time. Try again.",
+        zh_hant: "沒有及時完成 Tailscale 登入，請再試一次。",
+    }
+    CannotReachOverTailscale {
+        en: "Can't Reach the Host over Tailscale",
+        zh_hant: "連不到 Tailscale 上的主機",
+    }
+    CheckTailscaleIsOn {
+        en: "Make sure Tailscale is on on this computer and the host is on. Then try again.",
+        zh_hant: "請確認這台電腦已開啟 Tailscale，主機也開著，再試一次。",
     }
     TailscaleNotAllowed {
         en: "Tailscale Doesn't Allow SSH to This Host",

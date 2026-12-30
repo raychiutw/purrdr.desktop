@@ -879,7 +879,7 @@ impl Connector for Relay {
     }
 
     fn reach_ssh(&self, destination: SshDestination) -> BoxFuture<'_, Result<SshReach, Error>> {
-        Box::pin(async move { self.ssh.reach(destination) })
+        Box::pin(async move { self.ssh.reach(destination).await })
     }
 
     fn trust_ssh(&self, host_key: SshHostKey) -> BoxFuture<'_, Result<(), Error>> {
@@ -927,7 +927,7 @@ impl Connector for Relay {
                     }
                     host.opens_over_https(&server, token)
                 }
-                Place::Ssh(place) => self.ssh.opens(&place, token),
+                Place::Ssh(place) => self.ssh.opens(&place, token).await,
                 _ => self.here.opens(token),
             }
         })

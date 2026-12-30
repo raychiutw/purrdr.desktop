@@ -39,9 +39,12 @@ use crate::settings::{SavedHost, SavedWindow, Settings};
 use crate::settings_file::{self, Keeper, Opened};
 use crate::ssh::destination_in;
 use crate::tab_changes::{Closed, TabChanges, ToChangeTab};
+use crate::tab_changes::{TabChanges, ToChangeTab};
+use crate::tailscale::TailscaleSignIns;
 use crate::terminal::{Seat, Target, TerminalPlace};
 use crate::unread::Unread;
 use crate::upkeep::{Tended, Upkeep};
+use crate::watch::News;
 use crate::worktrees::Worktrees;
 use crate::{
     AddingHost, AppearanceChoice, Blocked, Chat, ChatKey, ChatSort, ChatStatus, ChatTerminal,
@@ -54,6 +57,15 @@ use crate::{
     RequestNotice, Services, SettingsPage, SettingsTrouble, Step, TabAct, TabChange, TabLayout,
     TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates, UpkeepAct,
     VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
+    CheckFailure, Columns, Composer, ConnectionDraft, ConnectionTest, ConversationPhase,
+    EditingConnection, FolderName, Host, HostIcon, HostId, HostStatus, HostUpkeep, Language,
+    LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewDevice,
+    NewDeviceKey, NewVersion, NewWorktree, Notification, NotificationKind, NotificationPermission,
+    NotificationTag, OutgoingId, PairingFailure, PairingLink, Panes, Place, RequestAct,
+    RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step,
+    TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey, TerminalSize,
+    TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates, UpkeepAct,
+    VersionCheck, WhyNotChanged, WindowPlacement, WorktreeAct,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -122,6 +134,9 @@ pub enum Action {
     PutNewDeviceAway(NewDeviceKey),
     ShowNewDevice(NewDeviceKey),
     DismissNewDevice(NewDeviceKey),
+    TailscaleSignInOpened(TailscaleSignInKey),
+    CancelTailscaleSignIn(TailscaleSignInKey),
+    DismissUnfinishedSignIn,
     AddConnectionTo(HostId),
     ReinstallHostService(HostId),
     GoOnSettingUp,
@@ -213,6 +228,8 @@ pub struct State {
     pub host_page: Option<HostId>,
     pub host_upkeep: Option<HostUpkeep>,
     new_devices: Vec<NewDevice>,
+    pub tailscale_sign_in: Option<TailscaleSignIn>,
+    pub unfinished_sign_in: Option<HostId>,
     pub connections_not_saved: Option<HostId>,
     pub editing_connection: Option<EditingConnection>,
     pub connection_test: Option<ConnectionTest>,
@@ -775,6 +792,7 @@ pub struct Desktop {
     testing: Testing,
     new_chats: NewChats,
     new_devices: NewDevices,
+    sign_ins: TailscaleSignIns,
     upkeep: Upkeep,
     checking: Option<Hold>,
     until_next_check: Option<Hold>,
@@ -786,7 +804,7 @@ impl Desktop {
     pub fn open(
         settings_file: Option<PathBuf>,
         system_languages: Vec<String>,
-        services: Services,
+        mut services: Services,
     ) -> Self {
         let opened = settings_file.as_deref().map(settings_file::open);
         let Opened {
@@ -822,6 +840,8 @@ impl Desktop {
             host_page: None,
             host_upkeep: None,
             new_devices: Vec::new(),
+            tailscale_sign_in: None,
+            unfinished_sign_in: None,
             connections_not_saved: None,
             editing_connection: None,
             connection_test: None,
@@ -881,7 +901,9 @@ impl Desktop {
             services.handle.clone(),
             reporter.clone(),
         );
+        let listening = services.sign_ins.take().map(Work::ListenForSignIns);
         let runner = Runner::new(services, reporter);
+        runner.start(listening);
         for work in watching {
             runner.start(work);
         }
@@ -914,6 +936,8 @@ impl Desktop {
             new_chats: NewChats::default(),
             upkeep: Upkeep::default(),
             new_devices: NewDevices::default(),
+            sign_ins: TailscaleSignIns::default(),
+            reading: settings.open_chat,
             checking: None,
             until_next_check: None,
             looking_at: None,
@@ -1149,6 +1173,9 @@ impl Desktop {
             Action::PutNewDeviceAway(device) => self.new_devices.put_away(device),
             Action::ShowNewDevice(device) => self.new_devices.show(device),
             Action::DismissNewDevice(device) => self.new_devices.dismiss(device),
+            Action::TailscaleSignInOpened(sign_in) => self.sign_ins.opened(sign_in),
+            Action::CancelTailscaleSignIn(sign_in) => self.sign_ins.over(sign_in),
+            Action::DismissUnfinishedSignIn => self.sign_ins.dismiss(),
             Action::OnHost(host, act) => self.tend(&host, act),
             Action::EditConnection(host, connection) => {
                 let connections = self.hosts.connections(&host);
@@ -1476,6 +1503,7 @@ impl Desktop {
         self.keep_notes();
         self.keep_read();
         self.keep_new_devices();
+        self.keep_sign_ins();
         self.keep_notifications();
         self.keep_upkeep();
     }
@@ -1529,6 +1557,8 @@ impl Desktop {
                 self.after_test(then);
             }
             Event::LeftBehind(host) => self.left_behind(Some(&host)),
+            Event::Watched(host, _, _, News::TakesLong)
+                if self.sign_ins.is_signing_in_to(&host) => {}
             Event::Watched(host, generation, now, news) => {
                 let was = self.statuses_here();
                 let now = (now, self.now());
@@ -1553,6 +1583,11 @@ impl Desktop {
                 }
             },
             Event::Removed(key, result) => self.removed(&key, result),
+            Event::AskedToSignIn(asked) => {
+                let wait = self.sign_ins.asked(asked, &self.state.hosts);
+                self.runner.start(wait);
+            }
+            Event::SignInOver(sign_in) => self.sign_ins.over(sign_in),
             Event::NewDeviceWaited(wait) => self.new_devices.waited(wait, &self.hosts),
             Event::UpkeepWaited(host, ticket) => self.upkeep.waited(&host, ticket),
             Event::HostServiceRemoved(host, removed) => {
@@ -2967,6 +3002,12 @@ impl Desktop {
             }
             Err(blocked) => self.new_devices.answered(answer.blocked(blocked.into())),
         }
+    }
+
+    fn keep_sign_ins(&mut self) {
+        self.sign_ins.follow(&self.state.hosts);
+        self.state.tailscale_sign_in = self.sign_ins.shown();
+        self.state.unfinished_sign_in = self.sign_ins.unfinished();
     }
 
     fn keep_new_devices(&mut self) {

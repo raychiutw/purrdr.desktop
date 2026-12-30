@@ -63,6 +63,7 @@ mod system;
 pub mod system_message;
 mod system_panels;
 mod tab_change_view;
+mod tailscale_view;
 mod terminal_paint;
 mod terminal_view;
 mod theme;

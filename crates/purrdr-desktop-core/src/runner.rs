@@ -26,6 +26,7 @@ use crate::past_sessions::{SessionsRead, ToReadSessions};
 use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Clock, Event, Reporter};
 use crate::tab_changes::{TabChanged, ToChangeTab};
+use crate::tailscale::{Over, SignInsAsked, TailscaleSignInKey, listen};
 use crate::terminal_session::Attachment;
 use crate::upkeep::{Duty, Tended, ToWait};
 use crate::watch::{Finishing, ToWatch};
@@ -63,6 +64,8 @@ pub(crate) enum Work {
     WaitForUpkeep(ToWait),
     WaitForNewDevice(NewDeviceWait, Duration),
     RemoveHostService(ToRemoveService),
+    ListenForSignIns(SignInsAsked),
+    WaitForSignIn(TailscaleSignInKey, Over, Held),
 }
 
 pub(crate) struct HostErrand {
@@ -240,6 +243,13 @@ impl Runner {
             Work::WaitForNewDevice(wait, time) => self.spawn(async move {
                 sleep(time).await;
                 reporter.report(Event::NewDeviceWaited(wait));
+            }),
+            Work::ListenForSignIns(asked) => {
+                self.spawn(listen(asked, reach.signing_in, reporter));
+            }
+            Work::WaitForSignIn(key, over, held) => self.spawn(async move {
+                held.run(over).await;
+                reporter.report(Event::SignInOver(key));
             }),
             Work::RemoveHostService(to_remove) => {
                 let under_way = self.under_way.0.clone();
