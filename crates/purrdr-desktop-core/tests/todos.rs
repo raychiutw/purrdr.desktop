@@ -61,8 +61,15 @@ fn a_list_that_is_already_there_is_read_with_the_conversation() {
 #[test]
 fn a_host_that_sees_no_list_leaves_it_out() {
     let mut running = talking();
-    running.computer.host.sees_no_todos_yet("t1");
+    let host = running.computer.host.clone();
+    host.lists_todos("t1", [("Run all tests", "pending")]);
     running.settle();
+    assert_eq!(todos(&running), [("Run all tests", Pending)]);
+    host.goes_offline();
+    running.settle();
+    host.sees_no_todos_yet("t1");
+    host.comes_back();
+    running.finish_retries();
     assert!(todos(&running).is_empty());
 }
 
