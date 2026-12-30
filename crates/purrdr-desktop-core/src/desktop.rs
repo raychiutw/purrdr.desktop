@@ -5400,9 +5400,10 @@ impl Desktop {
     }
 
     fn line_stops(&mut self, host: &HostId) {
-        let is_reached = self.hosts.is_reached(host);
+        let others = self.hosts.others(host);
+        let goes_on = self.hosts.is_reached(host) && others.is_some_and(OtherChats::are_listed);
         for (chat, outbox) in &mut self.outboxes {
-            if chat.host == *host && !(is_reached && chat.source().is_some()) {
+            if chat.host == *host && !(goes_on && chat.source().is_some()) {
                 outbox.line_moves(false);
             }
         }

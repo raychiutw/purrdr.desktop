@@ -175,6 +175,9 @@ impl OtherChats {
     }
 
     pub fn said(&self, chat: &OtherChat) -> Said {
+        if self.has_new_line {
+            return Said::NotReadYet;
+        }
         match (&chat.said_now, &chat.known.conversation) {
             (Some(message), _) => LastSaid::of(message).map_or(Said::Unknown, Said::Last),
             (None, Some(id)) if !self.last_read.contains(id) => Said::NotReadYet,
