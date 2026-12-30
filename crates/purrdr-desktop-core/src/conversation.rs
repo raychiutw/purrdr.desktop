@@ -392,6 +392,7 @@ impl Conversation {
         if is_same {
             self.id = Some(id.clone());
             self.copied_from = None;
+            self.asked_for_latest = true;
         }
         is_same
     }
