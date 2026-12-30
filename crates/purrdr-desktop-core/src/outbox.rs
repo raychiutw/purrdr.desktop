@@ -1,15 +1,18 @@
 use std::fmt;
+use std::ops::Range;
 use std::sync::Arc;
 
 use jiff::Timestamp;
 use purrdr_relay_client::{
-    self as relay, ConversationId, Delivery, ForceStopOutcome, OutgoingMessage, StopOutcome,
-    StopReport,
+    self as relay, Attachment, ConversationId, Delivery, ForceStopOutcome, OutgoingMessage,
+    StopOutcome, StopReport,
 };
 
+use crate::attachments::{Attached, Attaching, Kept, Tray, UploadTrouble};
 use crate::cause::{Cause, Refusal};
 use crate::force_quit::{ForceQuit, Forcing, Now};
 use crate::message::Prepared;
+use crate::slash_menu::SlashMenu;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OutgoingId(u64);
@@ -76,6 +79,7 @@ impl From<Blocked> for NotSent {
 pub struct Outgoing {
     pub id: OutgoingId,
     pub text: Arc<str>,
+    pub files: Vec<Attached>,
     pub status: OutgoingStatus,
 }
 
@@ -163,6 +167,19 @@ pub struct Composer {
     pub blocked: Option<Blocked>,
     pub stopping: Stopping,
     pub force_quit: Option<ForceQuit>,
+    pub caret: Option<usize>,
+    pub slash_menu: Option<SlashMenu>,
+    pub commands: Vec<Range<usize>>,
+    pub argument_hint: Option<String>,
+    pub runs_on_host: bool,
+    pub attaching: Attaching,
+}
+
+impl Composer {
+    pub fn can_attach(&self) -> bool {
+        let attaching = &self.attaching;
+        self.blocked.is_none() && !attaching.needs_newer_host && !attaching.is_uploading
+    }
 }
 
 impl fmt::Debug for Composer {
@@ -180,6 +197,7 @@ impl fmt::Debug for Composer {
 struct Entry {
     shown: Outgoing,
     message: Option<OutgoingMessage>,
+    files: Vec<Kept>,
     is_written: bool,
     was_left: bool,
 }
@@ -199,6 +217,7 @@ enum Seen {
 #[derive(Default)]
 pub(crate) struct Outbox {
     draft: Arc<str>,
+    tray: Tray,
     entries: Vec<Entry>,
     seen: Seen,
     under_way: Option<OutgoingId>,
@@ -212,7 +231,11 @@ pub(crate) struct Outbox {
 }
 
 impl Outbox {
-    pub fn write(&mut self, text: String) {
+    pub fn draft(&self) -> &Arc<str> {
+        &self.draft
+    }
+
+    pub fn write(&mut self, text: impl Into<Arc<str>>) {
         self.draft = text.into();
     }
 
@@ -226,12 +249,37 @@ impl Outbox {
         };
     }
 
+    pub fn tray(&self) -> &Tray {
+        &self.tray
+    }
+
+    pub fn tray_mut(&mut self) -> &mut Tray {
+        &mut self.tray
+    }
+
     pub fn send(&mut self) {
-        let text = self.draft.trim();
-        if text.is_empty() {
+        if !self.tray.can_send() {
             return;
         }
-        self.put_in(text.into(), None);
+        if self.tray.is_empty() {
+            self.say(Vec::new());
+        } else {
+            self.tray.begin();
+        }
+    }
+
+    pub fn say_once_uploaded(&mut self) {
+        if let Some(files) = self.tray.take_if_all_uploaded() {
+            self.say(files);
+        }
+    }
+
+    fn say(&mut self, files: Vec<Kept>) {
+        let text = self.draft.trim();
+        if text.is_empty() && files.is_empty() {
+            return;
+        }
+        self.add(text.into(), files, None);
         self.draft = Arc::default();
         if self.stopping != Stopping::Asking {
             self.stopping = Stopping::Ready;
@@ -239,14 +287,20 @@ impl Outbox {
     }
 
     pub fn put_in(&mut self, text: Arc<str>, message: Option<OutgoingMessage>) {
+        self.add(text, Vec::new(), message);
+    }
+
+    fn add(&mut self, text: Arc<str>, files: Vec<Kept>, message: Option<OutgoingMessage>) {
         self.last_id += 1;
         self.entries.push(Entry {
             shown: Outgoing {
                 id: OutgoingId(self.last_id),
                 text,
+                files: files.iter().map(Kept::shown).collect(),
                 status: OutgoingStatus::Sending,
             },
             message,
+            files,
             is_written: false,
             was_left: false,
         });
@@ -260,6 +314,9 @@ impl Outbox {
     }
 
     pub fn edit(&mut self, id: OutgoingId) {
+        if self.tray.is_sending() {
+            return;
+        }
         let is_not_sent = |entry: &Entry| matches!(entry.shown.status, OutgoingStatus::NotSent(_));
         if let Some(entry) = self.take(id, is_not_sent) {
             self.draft = if self.draft.trim().is_empty() {
@@ -267,6 +324,7 @@ impl Outbox {
             } else {
                 format!("{}\n{}", entry.shown.text, self.draft).into()
             };
+            self.tray.put_back(entry.files);
         }
     }
 
@@ -357,7 +415,7 @@ impl Outbox {
 
     pub fn start_next(
         &mut self,
-        compose: impl FnOnce(&str) -> Result<OutgoingMessage, Cause>,
+        compose: impl FnOnce(&str, &[Attachment]) -> Result<OutgoingMessage, Cause>,
     ) -> Option<(OutgoingId, OutgoingMessage)> {
         if self.under_way.is_some() {
             return None;
@@ -367,7 +425,10 @@ impl Outbox {
         let id = next.shown.id;
         let message = match &next.message {
             Some(message) => Ok(message.clone()),
-            None => compose(&next.shown.text),
+            None => {
+                let files = next.files.iter().filter_map(Kept::uploaded);
+                compose(&next.shown.text, &files.cloned().collect::<Vec<_>>())
+            }
         };
         self.under_way = Some(id);
         match message {
@@ -428,6 +489,7 @@ impl Outbox {
             self.finished(id, Err(Cause::OutcomeUnknown));
         }
         self.give_up_waiting(NotSent::Offline);
+        self.tray.give_up(UploadTrouble::Disconnected);
         if self.stopping == Stopping::Asking {
             self.stopping = Stopping::Told(StopTold::Unknown);
         }
@@ -506,6 +568,8 @@ impl Outbox {
             blocked,
             stopping: self.stopping,
             force_quit: self.forcing.shown(cannot_force, tab_is_open),
+            attaching: self.tray.shown(),
+            ..Composer::default()
         }
     }
 }

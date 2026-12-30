@@ -1,15 +1,22 @@
 use std::mem;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use purrdr_relay_client::{
-    Chat, Connection, Delivery, ForceStopOutcome, NewTab, OutgoingMessage, StopReport,
+    self as relay, Chat, Connection, Delivery, ForceStopOutcome, NewTab, OutgoingMessage,
+    StopReport,
 };
 use tokio::sync::{mpsc, watch};
+use tokio::task::spawn_blocking;
 use tokio::time::{sleep, timeout};
 
 use crate::absences::ToCount;
 use crate::adding::{KnownMethod, ToAdd};
+use crate::agent_settings::{
+    ModelsRead, SettingsRead, Switched, ToReadModels, ToReadSettings, ToSwitch,
+};
+use crate::attachments::{self, ToUpload, UploadTrouble};
 use crate::cause::Cause;
 use crate::chat_view::Reloads;
 use crate::connection_test::ToTest;
@@ -18,13 +25,13 @@ use crate::editing::ToEdit;
 use crate::folder_picker::{Listed, ToList};
 use crate::host_setup::ToRemoveService;
 use crate::launch_choices::{ChoicesRead, ToReadChoices};
-use crate::mode_check::{ModeRead, ToReadMode};
 use crate::new_chat::{Looked, Started, ToLook, ToStart};
 use crate::new_devices::{DeviceAnswered, NewDeviceWait, ToAnswerDevice};
 use crate::notes::{NoteHandled, NoteRead, ToHandleNote, ToReadNote};
 use crate::past_sessions::{SessionsRead, ToReadSessions};
 use crate::requests::{Answered, RequestNews, ToAnswer};
 use crate::services::{Clock, Event, Reporter};
+use crate::slash_menu::{CommandsRead, ToReadCommands};
 use crate::tab_changes::{TabChanged, ToChangeTab};
 use crate::terminal_session::Attachment;
 use crate::upkeep::{Duty, Tended, ToWait};
@@ -36,6 +43,7 @@ const LONGEST_CHECK: Duration = Duration::from_secs(30);
 const DAY: Duration = Duration::from_hours(24);
 const BETWEEN_LOOKS: Duration = Duration::from_mins(1);
 const UNNOTICED: Duration = Duration::from_secs(1);
+const A_SECOND: Duration = Duration::from_secs(1);
 const READS_NOTES_EVERY: Duration = Duration::from_secs(10);
 const STOPS_WITHIN: Duration = Duration::from_secs(10);
 const LONGEST_MESSAGE_WAIT: Duration = Duration::from_secs(3);
@@ -56,6 +64,10 @@ pub(crate) enum Work {
     CountAbsence(ToCount, Held),
     WaitForMessage(u64),
     WaitForNewChat(u64, Duration),
+    WaitForSettings(u64, Duration),
+    WaitForCommands(u64, Duration),
+    WaitASecond,
+    ReadFiles(ChatKey, Vec<PathBuf>, usize),
     LookAgain(Duration),
     ReloadTakesLong(Reloads, u64),
     WaitToStop(ChatKey, u64),
@@ -74,6 +86,7 @@ pub(crate) struct HostErrand {
 
 pub(crate) enum Errand {
     Send(ChatKey, OutgoingId, OutgoingMessage),
+    Upload(ChatKey, ToUpload),
     Stop(ChatKey, Chat),
     ForceQuit(ChatKey, Chat),
     ReadNote(ToReadNote),
@@ -84,7 +97,10 @@ pub(crate) enum Errand {
     ListFolders(ToList),
     ReadChoices(ToReadChoices),
     ReadSessions(ToReadSessions),
-    ReadMode(ToReadMode),
+    ReadSettings(Box<ToReadSettings>),
+    ReadModels(HostId, ToReadModels),
+    ReadCommands(Box<ToReadCommands>),
+    Switch(Box<ToSwitch>),
     StartChat(HostId, Box<ToStart>),
     Discard(HostId, NewTab),
     ChangeTab(ToChangeTab),
@@ -96,6 +112,7 @@ pub(crate) enum Errand {
 
 pub(crate) enum Done {
     Sent(ChatKey, OutgoingId, Result<Delivery, Cause>),
+    Uploaded(ChatKey, u64, Result<relay::Attachment, UploadTrouble>),
     Stopped(ChatKey, Result<StopReport, Cause>),
     Forced(ChatKey, Result<ForceStopOutcome, Cause>),
     NoteRead(NoteRead),
@@ -106,7 +123,10 @@ pub(crate) enum Done {
     FoldersListed(Listed),
     ChoicesRead(ChoicesRead),
     SessionsRead(SessionsRead),
-    ModeRead(ModeRead),
+    SettingsRead(Box<SettingsRead>),
+    ModelsRead(HostId, ModelsRead),
+    CommandsRead(CommandsRead),
+    Switched(Box<Switched>),
     ChatStarted(HostId, Box<Started>),
     NotDiscarded(HostId, NewTab),
     TabChanged(TabChanged),
@@ -217,6 +237,24 @@ impl Runner {
                 sleep(time).await;
                 reporter.report(Event::NewChatWaited(ticket));
             }),
+            Work::WaitForSettings(ticket, time) => self.spawn(async move {
+                sleep(time).await;
+                reporter.report(Event::SettingsWaited(ticket));
+            }),
+            Work::WaitForCommands(ticket, time) => self.spawn(async move {
+                sleep(time).await;
+                reporter.report(Event::CommandsWaited(ticket));
+            }),
+            Work::ReadFiles(chat, paths, room) => {
+                self.spawn(async move {
+                    let read = spawn_blocking(move || attachments::read(&paths, room)).await;
+                    reporter.report(Event::FilesRead(chat, read.unwrap_or_default()));
+                });
+            }
+            Work::WaitASecond => self.spawn(async move {
+                sleep(A_SECOND).await;
+                reporter.report(Event::SecondPassed);
+            }),
             Work::LookAgain(after) => self.spawn(async move {
                 sleep(after).await;
                 reporter.report(Event::LookAgain);
@@ -274,7 +312,7 @@ async fn a_day_passes(clock: &Clock) {
 
 impl HostErrand {
     async fn run(self, reporter: Reporter) {
-        let done = self.errand.run(self.connection).await;
+        let done = self.errand.run(self.connection, &reporter).await;
         reporter.report(Event::Finished(self.host, self.batch, done));
     }
 }
@@ -292,11 +330,26 @@ impl Errand {
         }
     }
 
-    async fn run(self, connection: Arc<Connection>) -> Done {
+    async fn run(self, connection: Arc<Connection>, reporter: &Reporter) -> Done {
         match self {
             Self::Send(chat, id, message) => {
                 let result = connection.send(&message).await.map_err(Cause::from);
                 Done::Sent(chat, id, result)
+            }
+            Self::Upload(chat, upload) => {
+                let ticket = upload.ticket;
+                let content = upload.content.bytes();
+                let extension = upload.extension.as_deref();
+                let went_on = |sent| {
+                    reporter.report(Event::UploadWentOn(chat.clone(), ticket, sent));
+                };
+                let mut result = Err(UploadTrouble::Unknown);
+                let uploading = async {
+                    let uploaded = connection.upload(content, extension, went_on).await;
+                    result = uploaded.map_err(|error| Cause::from(error).into());
+                };
+                upload.held.run(uploading).await;
+                Done::Uploaded(chat, ticket, result)
             }
             Self::Stop(chat, known) => {
                 let result = connection.stop(&known).await.map_err(Cause::from);
@@ -324,7 +377,10 @@ impl Errand {
             Self::ListFolders(list) => Done::FoldersListed(list.run(&connection).await),
             Self::ReadChoices(read) => Done::ChoicesRead(read.run(&connection).await),
             Self::ReadSessions(read) => Done::SessionsRead(read.run(&connection).await),
-            Self::ReadMode(read) => Done::ModeRead(read.run(&connection).await),
+            Self::ReadSettings(read) => Done::SettingsRead(Box::new(read.run(&connection).await)),
+            Self::ReadModels(host, read) => Done::ModelsRead(host, read.run(&connection).await),
+            Self::ReadCommands(read) => Done::CommandsRead(read.run(&connection).await),
+            Self::Switch(switch) => Done::Switched(Box::new(switch.run(&connection).await)),
             Self::StartChat(host, start) => {
                 Done::ChatStarted(host, Box::new(start.run(&connection).await))
             }

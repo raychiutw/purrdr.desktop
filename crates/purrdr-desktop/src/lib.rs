@@ -1,5 +1,6 @@
 mod add_host;
 mod add_ssh;
+mod agent_settings_view;
 mod agents_page;
 mod app;
 mod approval_card;
@@ -8,6 +9,7 @@ mod ask_about_notifications;
 #[cfg(target_os = "linux")]
 mod asked_to_quit;
 mod assets;
+mod attachments_view;
 mod backup;
 mod chat_list;
 mod chat_window;
@@ -57,8 +59,10 @@ mod question;
 mod question_card;
 mod request_frame;
 mod request_view;
+mod secret_check_view;
 mod session_view;
 mod settings_window;
+mod slash_menu_view;
 mod system;
 pub mod system_message;
 mod system_panels;

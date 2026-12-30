@@ -1,9 +1,12 @@
 mod absences;
 mod adding;
+mod agent_settings;
 mod agents_upkeep;
 mod allowance;
+mod attachments;
 mod away;
 mod backup;
+mod built_in_commands;
 mod cause;
 mod chat_view;
 mod chats;
@@ -46,11 +49,13 @@ mod past_sessions;
 mod request_card;
 mod requests;
 mod runner;
+mod secret_check;
 mod secrets;
 mod service_upkeep;
 mod services;
 mod settings;
 mod settings_file;
+mod slash_menu;
 mod ssh;
 mod tab_changes;
 mod terminal;
@@ -77,7 +82,15 @@ pub use purrdr_relay_client::{
     UpdateChannel, WorkspaceId,
 };
 
+pub use agent_settings::{
+    AgentSetting, AgentSettings, Model, NotSwitched, SettingsLock, Ultracode, UltracodeLock,
+    Wanted, WhyNotSwitched,
+};
 pub use agents_upkeep::{AgentNote, AgentOnHost, AgentsUpkeep};
+pub use attachments::{
+    Attached, Attaching, AttachmentId, FileContent, ImageKind, NotAttached, QuotaToUse, ToAttach,
+    UploadStatus, UploadTrouble, told_size,
+};
 pub use away::Away;
 pub use backup::{MethodTrouble, Pause};
 pub use chat_view::{ChatView, ChatWindow, ViewAct, Viewer, WindowEnd};
@@ -108,7 +121,8 @@ pub use language::{Language, LanguageChoice};
 pub use launch_choices::{LaunchChoices, Setting};
 pub use login_item::LoginItemStatus;
 pub use message::{
-    Code, Notice, Row, RowContent, RowId, StepResult, Steps, ToolStep, UserSaid, images,
+    Code, HostCommand, Notice, Row, RowContent, RowId, StepResult, Steps, ToolStep, UserSaid,
+    images,
 };
 pub use new_chat::{
     AgentChoice, Barrier, FolderAct, HostChoice, NewChat, NewChatAct, NewChatStage, NotStarted,
@@ -137,10 +151,12 @@ pub use request_card::{
     LookElsewhere, Note, Problem, QuestionAsked, QuestionsAsked, RequestAct, RequestCard,
     RequestKey, RequestNotice, Verdict, Withheld, is_too_long,
 };
+pub use secret_check::{SecretFinding, SecretKind};
 pub use secrets::{SecretStore, SecretStoreFailed};
 pub use service_upkeep::{Interrupted, ServiceUpdate, ServiceUpkeep, UpdateStep};
 pub use services::{Services, Update, Updates};
 pub use settings::{AppearanceChoice, SettingsPage, SettingsTrouble};
+pub use slash_menu::{Caret, CommandSource, SlashAct, SlashCommand, SlashList, SlashMenu};
 pub use ssh::{PresentedHostKey, SshTrouble};
 pub use tab_changes::{
     ClosingTab, ClosingWorkspace, Renamed, RenamingTab, TabAct, TabChange, TabTrouble, WorkingAgent,

@@ -1,10 +1,10 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, Area, ChatKey, ChatView, Columns, RequestAct, RowContent, TerminalSize, TerminalStatus,
-    Typed, Verdict, ViewAct, Viewer, WindowEnd, WindowPlacement,
+    Action, Area, Caret, ChatKey, ChatView, Columns, RequestAct, RowContent, TerminalSize,
+    TerminalStatus, Typed, Verdict, ViewAct, Viewer, WindowEnd, WindowPlacement,
 };
-use purrdr_desktop_testing::{FakeChat, FakeMessage, approval};
+use purrdr_desktop_testing::{FakeChat, FakeMessage, approval, claude_controls};
 use support::Running;
 
 const REFUNDS: &str = "Refund retries";
@@ -317,4 +317,35 @@ fn a_window_that_was_closed_or_ended_does_not_come_back() {
     running.desktop.finish_saving();
     let running = running.reopen();
     assert!(running.state().windows().is_empty());
+}
+
+#[test]
+fn a_chat_window_has_its_own_settings_menu_and_question() {
+    let mut running = with_chats();
+    let host = running.computer.host.clone();
+    host.is_set_to(claude_controls());
+    running.apply(Action::OpenChat(running.key(REFUNDS)));
+    let notes = open_window(&mut running, NOTES);
+    let refunds = open_window(&mut running, REFUNDS);
+    for viewer in [&Viewer::Main, &notes, &refunds] {
+        assert!(view(&running, viewer).agent_settings.model.is_some());
+    }
+
+    let chat = chat_of(&refunds);
+    running.apply(Action::LookAtChatWindow(Some(chat.clone())));
+    let write = |text: &str| Action::WriteAt(chat.clone(), Typed::new(text), Caret::At(text.len()));
+    running.apply(write("/re"));
+    let has_menu =
+        |running: &Running, viewer: &Viewer| view(running, viewer).composer.slash_menu.is_some();
+    assert!(has_menu(&running, &refunds));
+    assert!(!has_menu(&running, &Viewer::Main));
+
+    let token = ["gh", "p_", "8fK2mQ9xL4vB7nR1tY6uW3zA5cD0eH2jG8sP"].concat();
+    running.apply(write(&token));
+    running.apply(Action::Send(chat.clone()));
+    assert!(view(&running, &refunds).findings.is_some());
+    assert!(view(&running, &Viewer::Main).findings.is_none());
+    running.apply(Action::CloseChatWindow(chat));
+    assert!(running.state().found_secrets().is_none());
+    assert!(running.computer.host.agent().prompts().is_empty());
 }

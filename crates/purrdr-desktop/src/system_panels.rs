@@ -8,6 +8,7 @@ pub enum MenuLine {
     Choice {
         name: String,
         detail: Option<String>,
+        mark: Option<String>,
         is_checked: bool,
         is_disabled: bool,
     },
@@ -19,6 +20,7 @@ pub enum MenuLine {
 pub struct MenuPlace {
     pub at: Point<Pixels>,
     pub puts_checked_there: bool,
+    pub opens_above: bool,
     pub least_width: Pixels,
 }
 

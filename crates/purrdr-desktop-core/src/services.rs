@@ -12,6 +12,7 @@ use tokio::time::Instant;
 
 use crate::absences::ToCount;
 use crate::adding::{Attempt, Progress};
+use crate::attachments::Read;
 use crate::chat_view::Reloads;
 use crate::chats::ChatKey;
 use crate::connection_test::TestNews;
@@ -154,6 +155,11 @@ pub(crate) enum Event {
     AbsenceCounted(ToCount),
     MessageIsLate(u64),
     NewChatWaited(u64),
+    SettingsWaited(u64),
+    CommandsWaited(u64),
+    FilesRead(ChatKey, Vec<Read>),
+    UploadWentOn(ChatKey, u64, u64),
+    SecondPassed,
     LookAgain,
     ReloadTakesLong(Reloads, u64),
     WaitedToStop(ChatKey, u64),

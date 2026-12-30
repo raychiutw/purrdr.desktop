@@ -1,14 +1,19 @@
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
+use std::time::Duration;
 
+use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::SelectableText;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::TextareaState;
 use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::text::{MarkdownExtensions, TextView, TextViewState, TextViewStyle};
 use gpui_kit::component::tooltip::Tooltip;
-use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
+};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Div, ElementId, Entity, FocusHandle, FollowMode, FontWeight,
@@ -17,11 +22,12 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, Away, ChatKey, Code, Conversation, ConversationPhase, Desktop, HostStatus, NotReloaded,
-    Outgoing, Place, Row, RowContent, RowId, State, StepResult, Steps, Text, Token, ToolStep,
-    UserSaid, ViewAct, Viewer, images, opens_outside, told_moment,
+    Action, Away, ChatKey, Code, Conversation, ConversationPhase, Desktop, HostCommand, HostStatus,
+    NotReloaded, Outgoing, Place, Row, RowContent, RowId, State, StepResult, Steps, Stopping, Text,
+    Token, ToolStep, UserSaid, ViewAct, Viewer, images, opens_outside, told_moment,
 };
 
+use crate::attachments_view::takes_drops;
 use crate::composer::Composer;
 use crate::controls::{ButtonLook as _, edged};
 use crate::host_status::{moment_in_a_sentence, told};
@@ -266,6 +272,14 @@ impl ConversationView {
                     .into_any_element()
             }
             RowContent::Steps(steps) => steps_card(steps, &row.id, &id, &self.viewer, &words, cx),
+            RowContent::HostCommand(ran) => {
+                let is_last = index + 1 == self.rows.len();
+                let state = self.desktop.read(cx).state();
+                let view = state.view(&self.viewer).filter(|_| is_last);
+                let runs_for = view.and_then(|view| view.host_command_runs_for);
+                let stop = runs_for.and_then(|_| self.stop_host_command(&id, &words, cx));
+                host_command(ran, runs_for, stop, &id, &words, cx)
+            }
         };
         let is_mine = matches!(row.content, RowContent::User(_));
         let copy = starts.then(|| self.copy_message(&row.id, &id, &words));
@@ -287,10 +301,27 @@ impl ConversationView {
             .into_any_element()
     }
 
+    fn stop_host_command(&self, id: &SharedString, words: &Words, cx: &App) -> Option<Button> {
+        let state = self.desktop.read(cx).state();
+        let composer = &state.view(&self.viewer)?.composer;
+        if composer.blocked.is_some() {
+            return None;
+        }
+        let stop = Action::Stop(state.chat_in(&self.viewer)?.key.clone());
+        let button = Button::new(part(id, "stop"))
+            .plain(cx)
+            .label(words.get(Text::Stop))
+            .disabled(composer.stopping == Stopping::Asking)
+            .on_click(move |_, _, cx| app::apply_later(stop.clone(), cx));
+        Some(button)
+    }
+
     fn waiting(&self, state: &State, cx: &App) -> AnyElement {
         let shown = self.chat.as_ref().map(|chat| {
             let words = Words(state.language);
-            outgoing(chat, &self.outgoing, &words, cx)
+            let view = state.view(&self.viewer);
+            let can_edit = view.is_some_and(|view| !view.composer.attaching.is_uploading);
+            outgoing(chat, &self.outgoing, can_edit, &words, cx)
         });
         h_flex()
             .w_full()
@@ -446,8 +477,10 @@ impl Render for ConversationView {
             .flatten();
         let near_start = self.list.logical_scroll_top().item_ix < NEAR_THE_START;
         v_flex()
+            .relative()
             .size_full()
             .track_focus(&self.focus)
+            .map(|view| takes_drops(view, &state, &self.viewer, &words, cx))
             .bg(cx.theme().background)
             .pt(habits(cx).title_bar_height)
             .child(
@@ -850,6 +883,91 @@ fn steps_card(
             step_card(step, &id, words, cx)
         }))
         .into_any_element()
+}
+
+fn host_command(
+    ran: &HostCommand,
+    runs_for: Option<Duration>,
+    stop: Option<Button>,
+    id: &SharedString,
+    words: &Words,
+    cx: &App,
+) -> AnyElement {
+    let quiet = cx.theme().muted_foreground;
+    let time = runs_for.map(|time| {
+        let time = told_duration(time, words);
+        words.get(Text::RunningOnHost).replace("{time}", &time)
+    });
+    let ended = ran
+        .output
+        .as_ref()
+        .map(|_| words.get(Text::HostCommandEnded));
+    let status = time.clone().or(ended.map(str::to_owned));
+    let label = format!("{}: {}", words.get(Text::RanOnHost), ran.command);
+    let icon = match time {
+        Some(_) => Spinner::new().small().into_any_element(),
+        None => Icon::new(MoreIcons::SquareTerminal)
+            .small()
+            .flex_none()
+            .text_color(quiet)
+            .into_any_element(),
+    };
+    card(id, label, cx)
+        .px(layout::WIDE_GAP)
+        .py(layout::GAP)
+        .gap(layout::TIGHT_GAP)
+        .child(
+            h_flex()
+                .w_full()
+                .min_w_0()
+                .gap(layout::GAP)
+                .child(icon)
+                .when(time.is_none(), |line| {
+                    line.child(
+                        div()
+                            .flex_none()
+                            .text_size(layout::SMALL_TEXT)
+                            .text_color(quiet)
+                            .child(words.get(Text::RanOnHost)),
+                    )
+                })
+                .child(div().flex_1().min_w_0().child(wrapped_source(
+                    part(id, "command"),
+                    &ran.command,
+                    cx,
+                )))
+                .children(status.map(|status| {
+                    div()
+                        .flex_none()
+                        .text_size(layout::SMALL_TEXT)
+                        .text_color(quiet)
+                        .child(status)
+                }))
+                .children(stop),
+        )
+        .children(
+            ran.output
+                .as_ref()
+                .filter(|output| !output.text.is_empty() || output.truncated)
+                .map(|output| result_card(output, id, words, cx)),
+        )
+        .into_any_element()
+}
+
+fn told_duration(time: Duration, words: &Words) -> String {
+    let seconds = time.as_secs();
+    let text = match seconds {
+        0..60 => Text::Seconds,
+        _ => Text::MinutesAndSeconds,
+    };
+    let (minutes, seconds) = match text {
+        Text::Seconds => (0, seconds),
+        _ => (seconds / 60, seconds % 60),
+    };
+    words
+        .get(text)
+        .replace("{minutes}", &minutes.to_string())
+        .replace("{seconds}", &seconds.to_string())
 }
 
 fn step_card(step: &ToolStep, id: &SharedString, words: &Words, cx: &App) -> AnyElement {

@@ -1,11 +1,14 @@
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, IconName, Sizable as _, h_flex, v_flex,
+};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Role, SharedString, div};
 use purrdr_desktop_core::{
     Action, ChatKey, NotSent, Outgoing, OutgoingStatus, Text, Token, UserSaid,
 };
 
+use crate::attachments_view::{is_picture, picture};
 use crate::conversation_view::{failure, mine};
 use crate::parts::{Words, labelled, text_button};
 use crate::{app, layout, theme};
@@ -13,12 +16,13 @@ use crate::{app, layout, theme};
 pub fn outgoing(
     chat: &ChatKey,
     waiting: &[Outgoing],
+    can_edit: bool,
     words: &Words,
     cx: &App,
 ) -> impl IntoElement + use<> {
     let shown: Vec<_> = waiting
         .iter()
-        .map(|message| one(chat, message, words, cx).into_any_element())
+        .map(|message| one(chat, message, can_edit, words, cx).into_any_element())
         .collect();
     v_flex()
         .w_full()
@@ -27,13 +31,27 @@ pub fn outgoing(
         .children(shown)
 }
 
-fn one(chat: &ChatKey, message: &Outgoing, words: &Words, cx: &App) -> impl IntoElement + use<> {
+fn one(
+    chat: &ChatKey,
+    message: &Outgoing,
+    can_edit: bool,
+    words: &Words,
+    cx: &App,
+) -> impl IntoElement + use<> {
     let id = SharedString::from(format!("outgoing-{}", u64::from(message.id)));
     let said = UserSaid {
         text: message.text.to_string(),
         images: 0,
-        files: Vec::new(),
+        files: message
+            .files
+            .iter()
+            .filter(|file| !is_picture(file))
+            .map(|file| file.name.to_string())
+            .collect(),
     };
+    let has_bubble = !said.text.is_empty() || !said.files.is_empty();
+    let pictures = message.files.iter().filter(|file| is_picture(file));
+    let pictures: Vec<_> = pictures.map(|file| picture(file, &id, cx)).collect();
     let text = words.get(describe(message.status));
     let failed = matches!(
         message.status,
@@ -67,7 +85,8 @@ fn one(chat: &ChatKey, message: &Outgoing, words: &Words, cx: &App) -> impl Into
                     Text::Edit,
                     IconName::Undo2,
                     Action::EditOutgoing(chat, id),
-                ),
+                )
+                .disabled(!can_edit),
                 button(
                     "again",
                     Text::SendAgain,
@@ -111,7 +130,17 @@ fn one(chat: &ChatKey, message: &Outgoing, words: &Words, cx: &App) -> impl Into
         .w_full()
         .items_end()
         .gap(layout::TIGHT_GAP)
-        .child(mine(&said, &id, words, cx))
+        .when(!pictures.is_empty(), |sent| {
+            sent.child(
+                h_flex()
+                    .max_w_full()
+                    .flex_wrap()
+                    .justify_end()
+                    .gap(layout::GAP)
+                    .children(pictures),
+            )
+        })
+        .when(has_bubble, |sent| sent.child(mine(&said, &id, words, cx)))
         .child(
             h_flex()
                 .max_w_full()

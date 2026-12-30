@@ -298,10 +298,12 @@ fn a_computer_that_can_only_watch_says_so(cx: &mut TestAppContext) {
     let host = listed(&mut screen);
     open(&mut screen, REFUNDS);
     write_here(&mut screen);
-    let why = "This computer can only watch, so it can't send messages.";
+    assert!(shows(&mut screen, "This computer can only watch"));
+    let why = "To change this, pair again on Studio Mac without choosing read-only.";
     assert!(shows(&mut screen, why));
     type_text(&mut screen, "a");
-    assert_eq!(draft(&mut screen), "");
+    let field = screen.look_up("This computer can only watch");
+    assert_eq!(field.value().unwrap_or_default(), "");
     host.shows(chats("working"));
     screen.settle();
     assert!(!shows(&mut screen, "Stop"));

@@ -18,6 +18,7 @@ actions!(
     purrdr,
     [
         AddHost,
+        AttachFiles,
         BringAllToFront,
         CheckForUpdates,
         CloseTab,
@@ -236,6 +237,7 @@ pub struct Chats {
     pub can_open_window: bool,
     pub can_show_layout: bool,
     pub can_branch: bool,
+    pub can_attach: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -295,6 +297,10 @@ impl Chats {
                 (Viewer::Main, Content::Terminal(_)) => state.terminal_tab().is_some(),
                 _ => chat.is_some_and(|chat| !is_closed(chat)),
             },
+            can_attach: selected.is_some()
+                && state
+                    .view(viewer)
+                    .is_some_and(|view| view.terminal.is_none() && view.composer.can_attach()),
             can_branch: tab.is_some_and(|tab| {
                 state.tabs_blocked(tab).is_none() && state.workspace_not_in_git(tab).is_none()
             }),
@@ -773,6 +779,15 @@ pub static COMMANDS: &[Command] = &[
         place: Place::new(TopMenu::Chat, 1),
         can_use: |now| now.in_main() && now.chats.any_needs_you,
         does: run::<NextNeedingYou>(app::open_next_needing_you),
+    },
+    Command {
+        name: |_| Text::AttachFiles,
+        keys: Keys::new(&["shift-cmd-a"], &["ctrl-shift-a"]),
+        place: Place::new(TopMenu::Chat, 2),
+        can_use: |now| now.sees_chats() && now.chats.can_attach,
+        does: run::<AttachFiles>(|cx| {
+            app::on_front(cx, |viewer, _, cx| app::attach_files(viewer, cx));
+        }),
     },
     Command {
         name: |now| open_in_new_window(now.system),

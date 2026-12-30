@@ -1,5 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 use crate::host::{FakeChat, FakeHost, Herdr, Records, conversation};
@@ -29,10 +31,30 @@ pub(crate) struct Built {
     arranged: HashMap<String, Vec<(String, [u32; 4])>>,
     says_no_layouts: bool,
     modes: VecDeque<Option<&'static str>>,
+    controls: Option<Value>,
+    switch_refusal: Option<(&'static str, Option<&'static str>)>,
     sessions: Vec<FakeSession>,
+    commands: Vec<Value>,
+    lists_only_some_commands: bool,
     cannot_tell_what_runs: bool,
     not_in_git: Vec<String>,
     labels: HashMap<String, String>,
+    uploads: Vec<FakeUpload>,
+    chunks_to_take: Option<usize>,
+}
+
+#[derive(Clone, Default)]
+pub struct FakeUpload {
+    pub extension: Option<String>,
+    pub content: Vec<u8>,
+    pub is_whole: bool,
+}
+
+impl FakeUpload {
+    fn path(&self, place: usize) -> String {
+        let extension = self.extension.as_deref().unwrap_or("bin");
+        format!("/tmp/purrdr-uploads/{place}.{extension}")
+    }
 }
 
 #[derive(Clone)]
@@ -80,11 +102,15 @@ struct Beside {
     agent: Option<(&'static str, &'static str)>,
 }
 
-const FEATURES: [&str; 4] = [
+const FEATURES: [&str; 8] = [
     "agent_controls",
+    "agent_controls_switch",
+    "agent_controls_switch_working",
+    "agent_controls_ultracode",
     "agent_launch_options",
     "launch_permission_modes",
     "sessions_list_all",
+    "slash_list_agents",
 ];
 
 impl FakeHost {
@@ -229,6 +255,26 @@ impl FakeHost {
         self.records().built.modes = modes.into_iter().collect();
     }
 
+    pub fn is_set_to(&self, controls: Value) {
+        self.records().built.controls = Some(controls);
+    }
+
+    pub fn switches_with(&self, outcome: &'static str, reason: Option<&'static str>) {
+        self.records().built.switch_refusal = Some((outcome, reason));
+    }
+
+    pub fn switches_when_asked(&self) {
+        self.records().built.switch_refusal = None;
+    }
+
+    pub fn has_commands(&self, commands: impl IntoIterator<Item = Value>) {
+        self.records().built.commands = commands.into_iter().collect();
+    }
+
+    pub fn lists_only_some_commands(&self, only_some: bool) {
+        self.records().built.lists_only_some_commands = only_some;
+    }
+
     pub fn has_agents(&self, agents: impl IntoIterator<Item = &'static str>) {
         self.records().built.installed = Some(agents.into_iter().collect());
     }
@@ -267,6 +313,14 @@ impl FakeHost {
         self.records().built.agents_end_at_once = they_do;
     }
 
+    pub fn uploads(&self) -> Vec<FakeUpload> {
+        self.records().built.uploads.clone()
+    }
+
+    pub fn takes_only_chunks(&self, chunks: impl Into<Option<usize>>) {
+        self.records().built.chunks_to_take = chunks.into();
+    }
+
     pub fn asked_to(&self, kind: &str) -> Vec<Value> {
         let records = self.records();
         let asked = records.built.asked.iter();
@@ -296,6 +350,14 @@ impl FakeHost {
         records.built.asked.push(asked.clone());
         if records.built.silent_on == Some(kind) {
             return Some(Vec::new());
+        }
+        if kind == "file.upload.chunk"
+            && let Some(left) = &mut records.built.chunks_to_take
+        {
+            if *left == 0 {
+                return Some(Vec::new());
+            }
+            *left -= 1;
         }
         let mut refusals = records.built.refusals.iter();
         let refusal = refusals.find(|(refused, _)| *refused == kind);
@@ -344,7 +406,48 @@ impl Records {
                     "directories": folders, "truncated": self.built.is_shortened,
                 })
             }
+            "file.upload.start" => {
+                let place = self.built.uploads.len();
+                self.built.uploads.push(FakeUpload {
+                    extension: asked["extension"].as_str().map(str::to_owned),
+                    ..FakeUpload::default()
+                });
+                json!({"type": "file.upload.start.result", "upload_id": place.to_string()})
+            }
+            "file.upload.chunk" => {
+                let place: usize = asked["upload_id"].as_str()?.parse().ok()?;
+                let starts = self.built.asked.iter();
+                let mut starts = starts.filter(|asked| asked["type"] == "file.upload.start");
+                let size = starts.nth(place)?["size"].as_u64()?;
+                let upload = self.built.uploads.get_mut(place)?;
+                let bytes = STANDARD.decode(asked["bytes"].as_str()?).ok()?;
+                upload.content.extend(bytes);
+                let received = upload.content.len() as u64;
+                upload.is_whole = received == size;
+                let mut answer = json!({
+                    "type": "file.upload.chunk.result", "upload_id": asked["upload_id"],
+                    "received": received,
+                });
+                if upload.is_whole {
+                    answer["path"] = upload.path(place).into();
+                }
+                answer
+            }
             "agent.launch_options" => self.built.offered(asked["kind"].as_str()?),
+            "slash.list" => {
+                let mut chats = self.chats.iter();
+                let chat = chats.find(|chat| asked["pane_id"] == *pane_of(&chat.tab));
+                let agent = match chat.map(|chat| &*chat.agent) {
+                    Some("codex") => "codex",
+                    Some("agy") => "antigravity",
+                    _ => "claude_code",
+                };
+                json!({
+                    "type": "slash.list.result", "agent": agent,
+                    "commands": self.built.commands, "disabled_plugins": [],
+                    "truncated": self.built.lists_only_some_commands,
+                })
+            }
             "sessions.list" => {
                 let sessions = self.built.sessions.iter().map(|session| {
                     let mut listed = json!({
@@ -450,10 +553,29 @@ impl Records {
                     Some(mode) => json!({"state": "known", "value": mode}),
                     None => json!({"state": "unknown"}),
                 };
+                let mut controls = self.built.controls.clone().unwrap_or_else(|| {
+                    json!({
+                        "agent": "claude",
+                        "model": {"state": "unknown"}, "effort": {"state": "unknown"},
+                        "permission_mode": mode,
+                        "permission_mode_options": [], "effort_options": [],
+                    })
+                });
+                controls["type"] = "agent.controls.result".into();
+                controls
+            }
+            "agent.controls.switch" => {
+                let (control, value) = (asked["control"].as_str()?, asked["value"].clone());
+                let mut controls = self.built.controls.clone()?;
+                let (outcome, reason) = self.built.switch_refusal.unwrap_or_else(|| {
+                    controls[control] = json!({"state": "known", "value": value});
+                    ("switched", None)
+                });
+                self.built.controls = Some(controls.clone());
                 json!({
-                    "type": "agent.controls.result", "agent": "claude",
-                    "model": {"state": "unknown"}, "effort": {"state": "unknown"},
-                    "permission_mode": mode, "permission_mode_options": [], "effort_options": [],
+                    "type": "agent.controls.switch.result", "control": control,
+                    "requested": value, "outcome": outcome, "reason": reason,
+                    "controls": controls,
                 })
             }
             "tab.rename" => {
@@ -696,6 +818,21 @@ pub(crate) fn agents(records: &Records) -> Value {
         listed["layouts"] = layouts.into();
     }
     listed
+}
+
+pub fn command(name: &str, source: &str, summary: &str) -> Value {
+    json!({"name": name, "source": source, "summary": summary, "prefix": "/"})
+}
+
+pub fn claude_controls() -> Value {
+    let known = |value: &str| json!({"state": "known", "value": value});
+    json!({
+        "agent": "claude", "model": {"state": "known", "value": "opus", "display": "Opus"},
+        "effort": known("high"), "permission_mode": known("normal"), "ultracode": known("off"),
+        "permission_mode_options": ["normal", "acceptEdits", "plan", "auto"],
+        "effort_options": ["low", "medium", "high", "xhigh", "max"],
+        "effort_options_source": "catalog",
+    })
 }
 
 pub fn claude_offers() -> Value {

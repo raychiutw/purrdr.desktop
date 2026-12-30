@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::away::{TimeAway, last_words};
 use crate::cause::{Cause, Refusal};
 use crate::hosts::Reload;
-use crate::message::{Asked, Doing, Item, Prepared, StepResult};
-use crate::{NotReloaded, Reloading, Row, RowContent, RowId, Steps, ToolStep};
+use crate::message::{Asked, Item, Prepared, StepResult};
+use crate::{HostCommand, NotReloaded, Reloading, Row, RowContent, RowId, Steps, ToolStep};
 
 pub(crate) const MOST_PAGES_LOOKED_IN: usize = 20;
 const PAUSE: SignedDuration = SignedDuration::from_mins(15);
@@ -97,6 +97,16 @@ impl Conversation {
 
     pub(crate) fn messages(&self) -> &[Arc<Prepared>] {
         &self.messages
+    }
+
+    pub(crate) fn runs_on_host_since(&self) -> Option<Option<Timestamp>> {
+        let row = self.rows.last()?;
+        let RowContent::HostCommand(HostCommand { output: None, .. }) = &row.content else {
+            return None;
+        };
+        let id = row.id.message();
+        let message = self.messages.iter().find(|message| message.id == id)?;
+        Some(message.at)
     }
 
     pub fn position(&self, id: &RowId) -> Option<usize> {
@@ -393,12 +403,9 @@ impl<'a> Layout<'a> {
                 self.finish(place, result);
             }
             Item::CommandOutput(result) => {
-                let last = self.group.last();
-                let waits = last.is_some_and(|step| {
-                    step.asked.doing == Doing::Command && step.result.is_none()
-                });
-                let place = waits.then(|| (self.rows.len(), self.group.len() - 1));
-                self.finish(place, result);
+                if !self.finish_command(result) {
+                    self.finish(None, result);
+                }
             }
         }
     }
@@ -411,6 +418,30 @@ impl<'a> Layout<'a> {
     fn fold(&mut self) {
         let end = self.folds_to.max(self.folds_from);
         self.rows.drain(self.folds_from..end);
+    }
+
+    fn finish_command(&mut self, result: &Arc<StepResult>) -> bool {
+        let is_beside =
+            |row: &&mut Arc<Row>| !matches!(row.content, RowContent::Time(_) | RowContent::Away(_));
+        let mut rows = self.rows.iter_mut().rev();
+        let Some(row) = rows.find(is_beside).filter(|_| self.group.is_empty()) else {
+            return false;
+        };
+        let RowContent::HostCommand(ran) = &row.content else {
+            return false;
+        };
+        if ran.output.is_some() {
+            return false;
+        }
+        let command = ran.command.clone();
+        *row = Arc::new(Row {
+            id: row.id.clone(),
+            content: RowContent::HostCommand(HostCommand {
+                command,
+                output: Some(result.clone()),
+            }),
+        });
+        true
     }
 
     fn finish(&mut self, place: Option<(usize, usize)>, result: &Arc<StepResult>) {

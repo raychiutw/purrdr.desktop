@@ -57,6 +57,7 @@ pub enum RowContent {
     Table(String),
     Steps(Steps),
     Notice(Notice),
+    HostCommand(HostCommand),
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -64,6 +65,12 @@ pub struct UserSaid {
     pub text: String,
     pub images: u64,
     pub files: Vec<String>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct HostCommand {
+    pub command: String,
+    pub output: Option<Arc<StepResult>>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -157,7 +164,6 @@ impl ToolStep {
             Doing::Delegated(Some(title)) => title.clone(),
             Doing::Delegated(None) => text(Text::HandedOff),
             Doing::Thinking => text(Text::Thinking),
-            Doing::Command => text(Text::Command),
             Doing::BackgroundWork => text(Text::BackgroundWork),
             Doing::Unknown => text(Text::StepResult),
             Doing::File(FileAction::Created) => text(Text::CreatedFile),
@@ -210,7 +216,6 @@ pub(crate) enum Doing {
     Delegated(Option<String>),
     File(FileAction),
     Thinking,
-    Command,
     BackgroundWork,
     Unknown,
 }
@@ -264,10 +269,7 @@ impl Prepared {
     pub fn counts_from(&self) -> Option<Timestamp> {
         let counts = |item: &Item| match item {
             Item::Row(row) => !matches!(row.content, RowContent::Notice(_)),
-            Item::Step(step) => matches!(
-                step.asked.doing,
-                Doing::Command | Doing::Delegated(_) | Doing::File(_)
-            ),
+            Item::Step(step) => matches!(step.asked.doing, Doing::Delegated(_) | Doing::File(_)),
             Item::Result(_, result) => !result.files.is_empty(),
             Item::CommandOutput(_) => false,
         };
@@ -426,7 +428,10 @@ impl Items {
             Part::HandBack { from, report } => {
                 self.finished_step(Doing::HandBack(one_line(&from)), "", Some(&report), false);
             }
-            Part::Command(command) => self.step(None, Doing::Command, &command),
+            Part::Command(command) => self.row(RowContent::HostCommand(HostCommand {
+                command: clean(&command),
+                output: None,
+            })),
             Part::CommandOutput {
                 stdout,
                 stderr,

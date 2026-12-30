@@ -6255,6 +6255,7 @@ dependencies = [
  "purrdr-desktop-testing",
  "purrdr-relay-client",
  "purrdr-relay-wire",
+ "regex",
  "reqwest",
  "secret-service",
  "security-framework",

@@ -7,13 +7,13 @@ use gpui_kit::component::input::{AnyInputState, InputState, TextareaState};
 use gpui_kit::component::{WindowExt as _, set_locale};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyWindowHandle, App, Context, Entity, Global, QuitMode, WeakEntity, Window, WindowBounds,
-    WindowId, WindowOptions, px, size,
+    AnyWindowHandle, App, Context, Entity, Global, PathPromptOptions, QuitMode, WeakEntity, Window,
+    WindowBounds, WindowId, WindowOptions, px, size,
 };
 use purrdr_desktop_core::{
     Action, AddingHost, ChatKey, Columns, Content, Desktop, HostId, HostPart, Language,
     LoginItemStatus, NewDeviceKey, Notification, NotificationTag, OpenedAgain, Place, SettingsPage,
-    State, Step, TabAct, Text, UpkeepAct, VersionCheck, ViewAct, Viewer, WindowPlacement,
+    State, Step, TabAct, Text, ToAttach, UpkeepAct, VersionCheck, ViewAct, Viewer, WindowPlacement,
 };
 
 use crate::arrangement::Arrangement;
@@ -845,6 +845,29 @@ fn ask_in(viewer: &Viewer, cx: &mut App) {
     if !shell.desktop.read(cx).state().is_changing_tab() {
         cx.global_mut::<Shell>().asks_in = viewer.clone();
     }
+}
+
+pub fn attach_files(viewer: &Viewer, cx: &mut App) {
+    let state = cx.global::<Shell>().desktop.read(cx).state();
+    let chat = state.chat_in(viewer).map(|chat| chat.key.clone());
+    let can_attach = state
+        .view(viewer)
+        .is_some_and(|view| view.composer.can_attach() && view.terminal.is_none());
+    let Some(chat) = chat.filter(|_| can_attach) else {
+        return;
+    };
+    let chosen = cx.prompt_for_paths(PathPromptOptions {
+        files: true,
+        directories: false,
+        multiple: true,
+        prompt: None,
+    });
+    cx.spawn(async move |cx| {
+        if let Ok(Ok(Some(paths))) = chosen.await {
+            cx.update(|cx| apply(Action::Attach(chat, ToAttach::Files(paths)), cx));
+        }
+    })
+    .detach();
 }
 
 pub fn open_terminal_tab(viewer: &Viewer, tab: ChatKey, cx: &mut App) {
