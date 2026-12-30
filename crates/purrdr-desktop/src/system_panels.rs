@@ -38,9 +38,22 @@ pub struct QuestionList {
     pub rows: Vec<(String, String)>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Answer {
+    Yes,
+    Other,
+    No,
+}
+
 pub trait SystemPanels {
     fn menu(&self, lines: &[MenuLine], place: MenuPlace, window: &Window) -> Receiver<usize>;
     fn ask(&self, question: &Question, window: &Window) -> Receiver<bool>;
+    fn ask_among_three(
+        &self,
+        question: &Question,
+        other: &str,
+        window: &Window,
+    ) -> Receiver<Answer>;
 }
 
 struct Panels(Rc<dyn SystemPanels>);
@@ -67,6 +80,6 @@ pub fn panels(cx: &App) -> Rc<dyn SystemPanels> {
 #[cfg(target_os = "macos")]
 mod mac;
 #[cfg(target_os = "macos")]
-pub use mac::{leave_out_of_window_menu, only_button};
+pub use mac::{leave_out_of_window_menu, only_button, view_of};
 #[cfg(not(target_os = "macos"))]
 pub const fn leave_out_of_window_menu(_: &Window) {}

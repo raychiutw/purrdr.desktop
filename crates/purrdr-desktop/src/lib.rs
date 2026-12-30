@@ -21,8 +21,14 @@ mod conversation_view;
 mod devices_page;
 mod display_needs;
 mod dock;
+mod drag_out;
 mod edit_connection;
 mod enter_address;
+mod files_look;
+mod files_page;
+mod files_parts;
+mod files_questions;
+mod files_window;
 mod fingerprint;
 mod folder_view;
 mod force_quit_view;
@@ -59,17 +65,23 @@ mod request_frame;
 mod request_view;
 mod session_view;
 mod settings_window;
+mod shell_window;
+mod shells_page;
 mod system;
 pub mod system_message;
 mod system_panels;
 mod tab_change_view;
+mod terminal_choices;
 mod terminal_paint;
 mod terminal_view;
+mod text_editor_view;
 mod theme;
 mod this_computer;
+mod transfers_view;
 mod tray;
 mod tray_note;
 mod upkeep_parts;
+mod work_windows;
 mod worktree_view;
 
 pub use app::{
@@ -81,7 +93,8 @@ pub use arrangement::Arrangement;
 pub use asked_to_quit::quit_when_asked;
 pub use assets::Assets;
 pub use commands::{
-    COMMANDS, Chats, InFront, Now, OpenWindow, Opens, View, WindowMenuItem, menu_bar, window_menu,
+    COMMANDS, Chats, FilesNow, InFront, Now, OpenWindow, OpenWork, Opens, View, WindowMenuItem,
+    Work, WorkHost, menu_bar, window_menu,
 };
 pub use display_needs::{DisplayNeeds, tell_display_needs};
 pub use dock::{Dock, use_dock};
@@ -90,6 +103,7 @@ pub use login_item::{LoginItem, LoginItemNews, system_login_item};
 pub use menu::{Choice, Menu, has_context_menu, opens_menu, pop_up_button};
 pub use notifier::{Clicks, Notifier, Permissions, Sounds, Withdrawn, system_notifier};
 pub use system::System;
-pub use system_panels::{MenuLine, MenuPlace, Question, SystemPanels, use_system_panels};
+pub use system_panels::{Answer, MenuLine, MenuPlace, Question, SystemPanels, use_system_panels};
 pub use terminal_view::TerminalView;
 pub use tray::{Tray, TrayChoice, TrayEvents, TrayItem, TrayLook, TrayPresence, system_tray};
+pub use work_windows::WorkWindow;

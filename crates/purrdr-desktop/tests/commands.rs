@@ -6,7 +6,7 @@ use gpui_kit::{App, KeyBinding, OperatingSystem, OwnedMenuItem, TestAppContext};
 use gpui_kit::{Role, test::TestQueryExt as _};
 use purrdr_desktop::{
     Arrangement, COMMANDS, Chats, InFront, Now, OpenWindow, Opens, System, View, WindowMenuItem,
-    key_bindings, menu_bar as menu_bar_items, window_menu as window_menu_items,
+    Work, key_bindings, menu_bar as menu_bar_items, window_menu as window_menu_items,
 };
 use purrdr_desktop_core::{Blocked, Language, Text, Viewer};
 use purrdr_desktop_testing::FakeChat;
@@ -67,6 +67,7 @@ fn now(system: System, chats: Chats) -> Now {
         }],
         can_reload: chats.any,
         can_copy: true,
+        work: Work::default(),
     }
 }
 
@@ -326,6 +327,8 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
                         | Text::WorkspaceNamed
                         | Text::CannotChangeWorkspace
                         | Text::WindowMenu
+                        | Text::OpenFilesWindow
+                        | Text::OpenLoginShell
                 ),
                 "{name:?}"
             );
@@ -363,6 +366,7 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
         });
         off.collect::<Vec<_>>()
     };
+    let go = ["Back", "Forward", "Enclosing Folder", "Allowed Folders…"];
     let in_chats = [
         "Next Chat",
         "Previous Chat",
@@ -381,20 +385,30 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
     ];
     assert_eq!(
         off(NO_CHATS, InFront::Main, true),
-        [&["New Chat", "Reload", "Search Chats"][..], &in_chats].concat()
+        [
+            &["New Chat", "Reload"][..],
+            &go,
+            &["Search Chats"],
+            &in_chats
+        ]
+        .concat()
     );
     assert_eq!(
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Main, true),
-        ["New Chat", "Workspace “payments”"]
+        [&["New Chat"][..], &go, &["Workspace “payments”"]].concat()
     );
     assert_eq!(
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Main, false),
-        ["New Chat", "Copy", "Workspace “payments”"]
+        [&["New Chat", "Copy"][..], &go, &["Workspace “payments”"]].concat()
     );
     assert_eq!(
         off(PINNED_AND_MUTED_IN_TERMINAL, InFront::Chat, true),
         [
             "New Chat",
+            "Back",
+            "Forward",
+            "Enclosing Folder",
+            "Allowed Folders…",
             "Next Chat",
             "Previous Chat",
             "Next Chat That Needs You",
@@ -407,6 +421,10 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
         [
             "New Chat",
             "Enter Full Screen",
+            "Back",
+            "Forward",
+            "Enclosing Folder",
+            "Allowed Folders…",
             "Search Chats",
             "Next Chat",
             "Previous Chat",
@@ -436,6 +454,10 @@ fn the_menu_bar_turns_off_what_cannot_be_done() {
             "Hide Sidebar",
             "Reload",
             "Enter Full Screen",
+            "Back",
+            "Forward",
+            "Enclosing Folder",
+            "Allowed Folders…",
             "Next Chat",
             "Previous Chat",
             "Next Chat That Needs You",
@@ -494,6 +516,8 @@ fn the_window_menu_knows_what_can_be_done() {
         [
             "New Chat = purrdr::NewChat off",
             "Add Host… = purrdr::AddHost",
+            "Open Files Window > off",
+            "Open Login Shell > off",
             "-",
             "Search Chats = purrdr::SearchChats off",
             "Chat >",
@@ -538,7 +562,7 @@ fn the_window_menu_knows_what_can_be_done() {
         ]
     );
     assert_eq!(
-        shown(PINNED_AND_MUTED_IN_TERMINAL)[4..26],
+        shown(PINNED_AND_MUTED_IN_TERMINAL)[6..28],
         [
             "Chat >",
             "  Search Chats = purrdr::SearchChats",
@@ -571,7 +595,7 @@ fn the_window_menu_knows_what_can_be_done() {
         ..PINNED_AND_MUTED_IN_TERMINAL
     };
     assert_eq!(
-        shown(only_watching)[18..28],
+        shown(only_watching)[20..30],
         [
             "  -",
             "  This Computer Can Only Watch off",
@@ -699,6 +723,9 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "-",
             "Add Host… = purrdr::AddHost",
             "-",
+            "Open Files Window >",
+            "Open Login Shell >",
+            "-",
             "Close Window = purrdr::CloseWindow",
             "# Edit",
             "Undo = input::Undo (system)",
@@ -717,6 +744,12 @@ fn the_menu_bar_offers_everything_in_order(cx: &mut TestAppContext) {
             "Sort By >",
             "-",
             "Enter Full Screen = purrdr::FullScreen",
+            "# Go",
+            "Back = purrdr::GoBack off",
+            "Forward = purrdr::GoForward off",
+            "Enclosing Folder = purrdr::GoUp off",
+            "-",
+            "Allowed Folders… = purrdr::SeeAllowedFolders off",
             "# Chat",
             "Search Chats = purrdr::SearchChats",
             "-",
@@ -766,6 +799,8 @@ fn the_window_menu_offers_what_can_be_done_now(cx: &mut TestAppContext) {
     let shown = [
         ("New Chat", false),
         ("Add Host…", true),
+        ("Open Files Window", false),
+        ("Open Login Shell", false),
         ("Search Chats", false),
         ("Chat", true),
         ("Reload", false),
@@ -788,7 +823,7 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     let main = screen.main;
     let works = |screen: &mut Screen| {
         screen.click(main, "menu");
-        screen.press("down down down down right");
+        screen.press("down down down down down down right");
         let items = screen.step(main, |window, _| window.find_all_by_role(Role::MenuItem));
         screen.press("escape");
         screen.press("escape");
@@ -839,11 +874,14 @@ fn the_window_menu_follows_the_chat(cx: &mut TestAppContext) {
     );
     for keys in [pin, mute] {
         screen.click(main, "menu");
-        screen.press("down down down down right");
+        screen.press("down down down down down down right");
         screen.press(keys);
     }
     screen.click(main, "show-terminal");
     let in_the_terminal = [
+        "Make Terminal Text Bigger",
+        "Make Terminal Text Smaller",
+        "Terminal Colors…",
         "Show Conversation",
         "Show Layout",
         "Unpin Chat",
@@ -870,7 +908,7 @@ fn a_chat_can_be_muted_with_the_keyboard(cx: &mut TestAppContext) {
         }
     }
     strike(&mut screen, "enter");
-    screen.press("down down down down right");
+    screen.press("down down down down down down right");
     screen.press("down down down down down down down enter");
     assert!(screen.shows(main, "Refund retries, Idle, Muted, Studio Mac"));
 }

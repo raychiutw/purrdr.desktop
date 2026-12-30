@@ -19,7 +19,7 @@ use crate::arrangement::Arrangement;
 use crate::chat_list::ChatList;
 use crate::commands::{
     Chats, InFront, NewChat as NewChatAction, Now, OpenHosts, OpenWindow, Opens, ToggleSidebar,
-    View, WindowMenuItem, not_in_git, window_menu, workspace_seen_by,
+    View, WindowMenuItem, Work, not_in_git, window_menu, workspace_seen_by,
 };
 use crate::controls::{tool_button, tool_group};
 use crate::conversation_view::ConversationView;
@@ -609,6 +609,7 @@ fn menu_button(
         windows: OpenWindow::all(state, Some(&Viewer::Main)),
         can_reload: state.can_reload(&Viewer::Main),
         can_copy: false,
+        work: Work::of(state, Some(&Viewer::Main), None),
     };
     let items = window_menu(state.language, &now);
     title_bar_button("menu", IconName::Menu, words.get(Text::Menu), cx)

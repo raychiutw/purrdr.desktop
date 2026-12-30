@@ -11,15 +11,17 @@ use gpui_kit::{
     WindowId, WindowOptions, px, size,
 };
 use purrdr_desktop_core::{
-    Action, AddingHost, ChatKey, Columns, Content, Desktop, HostId, HostPart, Language,
-    LoginItemStatus, NewDeviceKey, Notification, NotificationTag, OpenedAgain, Place, SettingsPage,
-    State, Step, TabAct, Text, UpkeepAct, VersionCheck, ViewAct, Viewer, WindowPlacement,
+    Action, AddingHost, ChatKey, Columns, Content, Desktop, EditorAct, FilesAct, HostId, HostPart,
+    Language, LoginItemStatus, NewDeviceKey, Notification, NotificationTag, OpenedAgain, Place,
+    SettingsPage, State, Step, TabAct, Text, UpkeepAct, VersionCheck, ViewAct, Viewer,
+    WindowPlacement,
 };
 
 use crate::arrangement::Arrangement;
 use crate::chat_window::ChatWindowView;
 use crate::commands::{
-    self, Arrange, Chats, InFront, Now, OpenHosts, OpenWindow, ShowWindow, View,
+    self, Arrange, Chats, InFront, Now, OpenFirstFiles, OpenHosts, OpenWindow, ShowWindow,
+    ShowWork, View, Work,
 };
 use crate::conversation_view::ConversationView;
 use crate::keys::{self, LatestMessage, PageDown, PageUp};
@@ -29,8 +31,10 @@ use crate::notifier::{Clicks, Notifier, Permission, Permissions, Sounds, Withdra
 use crate::parts::{Words, window_options};
 use crate::settings_window::SettingsWindow;
 use crate::system::{self, System, habits};
+use crate::system_panels::Question;
 use crate::terminal_view::TerminalView;
 use crate::tray::{self, Tray, TrayChoice, TrayEvent, TrayEvents, TrayLook, TrayPresence};
+use crate::work_windows::{self, WorkWindow};
 use crate::{closing, dock, layout, placement, system_message, theme};
 
 const LETTING_GO: Duration = Duration::from_millis(150);
@@ -81,6 +85,8 @@ struct Shell {
     waits_for_tray: bool,
     is_quitting: bool,
     explains_closing: bool,
+    then_asks_to_quit: bool,
+    is_asking_to_quit: bool,
 }
 
 impl Global for Shell {}
@@ -138,7 +144,10 @@ pub fn start_as(
         waits_for_tray: false,
         is_quitting: false,
         explains_closing: false,
+        then_asks_to_quit: false,
+        is_asking_to_quit: false,
     });
+    work_windows::start(cx);
     show_choices(&shown, cx);
     follow(&*notifier, cx);
     follow_login_item(&*login_item, cx);
@@ -150,10 +159,10 @@ pub fn start_as(
     }
     cx.observe(&desktop, move |desktop, cx| {
         let state = desktop.read(cx).state().clone();
-        let front = in_front(cx);
+        let front = (in_front(cx), work_windows::in_front(cx));
         if (state.language, state.appearance) != (shown.language, shown.appearance) {
             show_choices(&state, cx);
-        } else if menus_need(front.as_ref(), &state) != menus_need(front.as_ref(), &shown) {
+        } else if menus_need(&front, &state) != menus_need(&front, &shown) {
             show_menus(cx);
         }
         if !cx.global::<Shell>().is_quitting {
@@ -162,6 +171,7 @@ pub fn start_as(
         shown = state;
         keep_tray(cx);
         keep_dock_number(cx);
+        cx.defer(work_windows::keep_up);
     })
     .detach();
     if let Some(mut updates) = updates {
@@ -182,15 +192,20 @@ pub fn start_as(
     }
 }
 
-fn menus_need(front: Option<&Viewer>, state: &State) -> impl PartialEq + use<> {
+fn menus_need(
+    (front, work): &(Option<Viewer>, Option<WorkWindow>),
+    state: &State,
+) -> impl PartialEq + use<> {
+    let (front, work) = (front.as_ref(), work.as_ref());
     let viewer = front.unwrap_or(&Viewer::Main);
     (
         Chats::seen_by(viewer, state),
         Arrangement::of(state),
         commands::workspace_seen_by(viewer, state),
         OpenWindow::all(state, front),
-        what_reloads(front, state).is_some(),
+        what_reloads(front, work, state).is_some(),
         state.version_check,
+        Work::of(state, front, work),
     )
 }
 
@@ -304,8 +319,97 @@ fn choose_in_tray(choice: TrayChoice, cx: &mut App) {
             open_settings(cx);
             cx.activate(true);
         }
-        TrayChoice::Quit => quit(cx),
+        TrayChoice::Quit => ask_to_quit(cx),
     }
+}
+
+pub fn is_quitting(cx: &App) -> bool {
+    cx.global::<Shell>().is_quitting
+}
+
+pub fn ask_to_quit(cx: &mut App) {
+    cx.defer(|cx| {
+        let shell = cx.global::<Shell>();
+        if shell.is_asking_to_quit {
+            return;
+        }
+        let state = shell.desktop.read(cx).state();
+        let words = Words(state.language);
+        let (unsaved, transfers) = (state.unsaved_editors(), state.transfers_under_way);
+        if unsaved == 0 && transfers == 0 {
+            return quit(cx);
+        }
+        let front = cx.active_window();
+        let Some(window) = front
+            .or(shell.main)
+            .or_else(|| cx.windows().first().copied())
+        else {
+            cx.global_mut::<Shell>().then_asks_to_quit = true;
+            return open_main_window(cx);
+        };
+        cx.global_mut::<Shell>().is_asking_to_quit = true;
+        cx.activate(true);
+        let asked = window.update(cx, |_, window, cx| {
+            window.activate_window();
+            if unsaved > 0 {
+                ask_about_unsaved(unsaved, transfers, words, window, cx);
+            } else {
+                ask_about_transfers(transfers, words, window, cx);
+            }
+        });
+        if asked.is_err() {
+            cx.global_mut::<Shell>().is_asking_to_quit = false;
+        }
+    });
+}
+
+fn ask_about_unsaved(
+    unsaved: usize,
+    transfers: usize,
+    words: Words,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    Question::new(
+        words.counted(Text::UnsavedChanges, unsaved),
+        words.get(Text::UnsavedChangesTold),
+        words.get(Text::QuitWithoutSaving),
+    )
+    .or(words.get(Text::ReviewChanges))
+    .destructive()
+    .ask_either(window, cx, move |quits, window, cx| {
+        if quits && transfers > 0 {
+            return ask_about_transfers(transfers, words, window, cx);
+        }
+        cx.global_mut::<Shell>().is_asking_to_quit = false;
+        if quits {
+            return cx.defer(quit);
+        }
+        cx.defer(|cx| {
+            let state = cx.global::<Shell>().desktop.read(cx).state();
+            let mut editors = state.editors.iter();
+            let unsaved = editors.find(|editor| editor.is_changed);
+            if let Some(editor) = unsaved.map(|editor| editor.id) {
+                work_windows::show(&WorkWindow::Editor(editor), cx);
+            }
+        });
+    });
+}
+
+fn ask_about_transfers(count: usize, words: Words, window: &mut Window, cx: &mut App) {
+    Question::new(
+        words.get(Text::QuittingStopsTransfers),
+        words.counted(Text::QuittingStopsTransfersTold, count),
+        words.get(Text::QuitAndStop),
+    )
+    .or(words.get(Text::Cancel))
+    .destructive()
+    .ask_either(window, cx, |quits, _, cx| {
+        cx.global_mut::<Shell>().is_asking_to_quit = false;
+        if quits {
+            cx.defer(quit);
+        }
+    });
 }
 
 pub fn quit(cx: &mut App) {
@@ -377,14 +481,17 @@ fn wait_for_tray(cx: &mut App) {
 
 fn decide_without_window(cx: &mut App) {
     let shell = cx.global::<Shell>();
-    let has_window = shell.main.is_some() || shell.opens_main || !shell.chats.is_empty();
+    let has_window = shell.main.is_some()
+        || shell.opens_main
+        || !shell.chats.is_empty()
+        || work_windows::has_any(cx);
     if !habits(cx).lives_in_tray || shell.is_quitting || shell.waits_for_tray || has_window {
         return;
     }
     match tray_presence(cx) {
         TrayPresence::Unknown => {}
         TrayPresence::There => cx.global_mut::<Shell>().quits_without_tray = false,
-        TrayPresence::Missing if cx.global::<Shell>().quits_without_tray => quit(cx),
+        TrayPresence::Missing if cx.global::<Shell>().quits_without_tray => ask_to_quit(cx),
         TrayPresence::Missing => open_main_window(cx),
     }
 }
@@ -420,7 +527,7 @@ pub fn close_in_front(cx: &mut App) {
             if is_main {
                 close_main(window, cx);
             } else {
-                window.remove_window();
+                work_windows::close(window, cx);
             }
         })
         .ok();
@@ -524,6 +631,7 @@ pub fn show_menus(cx: &mut App) {
         let shell = cx.global::<Shell>();
         let state = shell.desktop.read(cx).state();
         let front = in_front(cx);
+        let work_front = work_windows::in_front(cx);
         let viewer = front.clone().unwrap_or_default();
         let (language, chats) = (state.language, Chats::seen_by(&viewer, state));
         let not_in_git = commands::not_in_git(&viewer, state);
@@ -532,6 +640,11 @@ pub fn show_menus(cx: &mut App) {
         let is_full_screen = match &viewer {
             Viewer::Main => shell.view_of_main.is_full_screen,
             Viewer::Window(chat) => shell.chats.get(chat).is_some_and(|it| it.is_full_screen),
+            Viewer::Shell(_) => false,
+        };
+        let is_full_screen = match &work_front {
+            Some(which) => work_windows::is_full_screen(which, cx),
+            None => is_full_screen,
         };
         let view = View {
             is_full_screen,
@@ -539,8 +652,9 @@ pub fn show_menus(cx: &mut App) {
         };
         let (can_copy, can_reload) = (
             shell.can_copy,
-            what_reloads(front.as_ref(), state).is_some(),
+            what_reloads(front.as_ref(), work_front.as_ref(), state).is_some(),
         );
+        let work = Work::of(state, front.as_ref(), work_front.as_ref());
         let windows = OpenWindow::all(state, front.as_ref());
         let is_checking_version = state.version_check == VersionCheck::Checking;
         let window = cx
@@ -548,8 +662,13 @@ pub fn show_menus(cx: &mut App) {
             .filter(|window| cx.windows().contains(window));
         let in_front = match (&front, window) {
             (Some(Viewer::Main), _) => InFront::Main,
-            (Some(Viewer::Window(_)), _) => InFront::Chat,
-            (None, Some(_)) => InFront::Settings,
+            (Some(Viewer::Window(_) | Viewer::Shell(_)), _) => InFront::Chat,
+            (None, Some(_)) => match work_front {
+                Some(WorkWindow::Files(_)) => InFront::Files,
+                Some(WorkWindow::Editor(_)) => InFront::Editor,
+                Some(WorkWindow::Shell(_)) => InFront::Shell,
+                None => InFront::Settings,
+            },
             (None, None) => InFront::Nothing,
         };
         let now = Now {
@@ -564,6 +683,7 @@ pub fn show_menus(cx: &mut App) {
             windows,
             can_reload,
             can_copy: can_copy && window.is_some(),
+            work,
         };
         commands::show_menu_bar(language, &now, cx);
     });
@@ -612,6 +732,19 @@ fn listen(cx: &mut App) {
         let viewer = viewer.clone();
         cx.defer(move |cx| show_window(&viewer, cx));
     });
+    cx.on_action(|ShowWork(which): &ShowWork, cx| {
+        let which = which.clone();
+        cx.defer(move |cx| work_windows::show(&which, cx));
+    });
+    cx.on_action(|_: &OpenFirstFiles, cx| {
+        cx.defer(|cx| {
+            let state = cx.global::<Shell>().desktop.read(cx).state();
+            let host = state.hosts.iter().find(|host| host.is_reached);
+            if let Some(host) = host.map(|host| host.id.clone()) {
+                apply(Action::OpenFiles(host), cx);
+            }
+        });
+    });
     cx.on_action(|_: &OpenHosts, cx| cx.defer(open_hosts));
     cx.on_action(|_: &PageUp, cx| in_conversation(cx, |view, cx| view.turn_page(-1., cx)));
     cx.on_action(|_: &PageDown, cx| in_conversation(cx, |view, cx| view.turn_page(1., cx)));
@@ -630,6 +763,10 @@ fn listen(cx: &mut App) {
             decide_without_window(cx);
         }
         chat_window_closed(closed, cx);
+        if work_windows::closed(closed, cx) {
+            cx.global_mut::<Shell>().quits_without_tray = true;
+            decide_without_window(cx);
+        }
     })
     .detach();
     cx.on_app_quit(|cx| {
@@ -730,6 +867,9 @@ fn keep_places(cx: &mut App) {
     for (chat, placement) in moved {
         apply(Action::PlaceChatWindow(chat, placement), cx);
     }
+    for place in work_windows::places_to_keep(cx) {
+        apply(place, cx);
+    }
     let desktop = cx.global::<Shell>().desktop.clone();
     desktop.update(cx, |desktop, _| desktop.finish_saving());
 }
@@ -755,6 +895,15 @@ pub fn on_front(cx: &mut App, action: impl FnOnce(&Viewer, &mut Window, &mut App
     });
 }
 
+pub fn on_front_window(cx: &mut App, action: fn(&mut Window)) {
+    cx.defer(move |cx| {
+        let can_change = in_front(cx).is_some() || work_windows::in_front(cx).is_some();
+        if let Some(window) = cx.active_window().filter(|_| can_change) {
+            window.update(cx, |_, window, _| action(window)).ok();
+        }
+    });
+}
+
 pub fn in_main(cx: &mut App, action: impl FnOnce(&mut Window, &mut App) + 'static) {
     cx.defer(|cx| {
         let main = cx.global::<Shell>().main;
@@ -774,6 +923,7 @@ fn in_conversation(
             Viewer::Window(chat) => {
                 chat_view(chat, cx).and_then(|view| view.read(cx).conversation_in_view(cx))
             }
+            Viewer::Shell(_) => None,
         };
         if let Some(conversation) = shown {
             conversation.update(cx, action);
@@ -860,9 +1010,13 @@ pub fn show_host_page(host: HostId, cx: &mut App) {
 }
 
 pub fn show_host_service(host: HostId, cx: &mut App) {
-    cx.defer(|cx| {
+    show_part_of_host(host, HostPart::HostService, cx);
+}
+
+pub fn show_part_of_host(host: HostId, part: HostPart, cx: &mut App) {
+    cx.defer(move |cx| {
         apply(Action::ShowHostPage(host.clone()), cx);
-        let show = UpkeepAct::Show(HostPart::HostService);
+        let show = UpkeepAct::Show(part);
         apply(Action::OnHost(host, show), cx);
         open_settings(cx);
     });
@@ -928,6 +1082,7 @@ pub fn terminal_view(viewer: &Viewer, cx: &App) -> Option<Entity<TerminalView>> 
             Some(main.read(cx).terminal())
         }
         Viewer::Window(chat) => Some(chat_view(chat, cx)?.read(cx).terminal()),
+        Viewer::Shell(shell) => work_windows::terminal_of(shell, cx),
     }
 }
 
@@ -938,6 +1093,7 @@ fn conversation_view(viewer: &Viewer, cx: &App) -> Option<Entity<ConversationVie
             Some(main.read(cx).conversation())
         }
         Viewer::Window(chat) => Some(chat_view(chat, cx)?.read(cx).conversation()),
+        Viewer::Shell(_) => None,
     }
 }
 
@@ -959,6 +1115,7 @@ fn show_window(viewer: &Viewer, cx: &mut App) {
     match viewer {
         Viewer::Main => reopen(cx),
         Viewer::Window(chat) => show_chat_window(chat, cx),
+        Viewer::Shell(shell) => work_windows::show(&WorkWindow::Shell(shell.clone()), cx),
     }
 }
 
@@ -1169,6 +1326,10 @@ fn open_main_window(cx: &mut App) {
             let opens_settings = std::mem::take(&mut shell.then_opens_settings);
             show_menus(cx);
             bring_chats_back(cx);
+            work_windows::bring_back(cx);
+            if std::mem::take(&mut cx.global_mut::<Shell>().then_asks_to_quit) {
+                ask_to_quit(cx);
+            }
             if opens_settings {
                 open_settings(cx);
             }
@@ -1188,6 +1349,11 @@ fn open_main_window(cx: &mut App) {
 
 pub fn open_about(cx: &mut App) {
     apply(Action::ShowSettingsPage(SettingsPage::About), cx);
+    open_settings(cx);
+}
+
+pub fn choose_terminal_colors(cx: &mut App) {
+    apply(Action::ShowSettingsPage(SettingsPage::Appearance), cx);
     open_settings(cx);
 }
 
@@ -1222,12 +1388,33 @@ pub fn reload(cx: &mut App) {
         return;
     }
     let state = cx.global::<Shell>().desktop.read(cx).state();
-    if let Some(action) = what_reloads(in_front(cx).as_ref(), state) {
+    if let Some(action) = what_reloads(
+        in_front(cx).as_ref(),
+        work_windows::in_front(cx).as_ref(),
+        state,
+    ) {
         apply(action, cx);
     }
 }
 
-fn what_reloads(front: Option<&Viewer>, state: &State) -> Option<Action> {
+fn what_reloads(
+    front: Option<&Viewer>,
+    work: Option<&WorkWindow>,
+    state: &State,
+) -> Option<Action> {
+    match work {
+        Some(WorkWindow::Files(host)) => {
+            let files = state.files_window(host)?;
+            let can_reload = files.is_allowed && files.is_reached;
+            return can_reload.then(|| Action::OnFiles(host.clone(), FilesAct::Reload));
+        }
+        Some(WorkWindow::Editor(id)) => {
+            let can_reload = state.editor(*id)?.is_reached;
+            return can_reload.then_some(Action::OnEditor(*id, EditorAct::Reload));
+        }
+        Some(WorkWindow::Shell(_)) => return None,
+        None => {}
+    }
     if let Some(viewer) = front {
         let can_reload = state.can_reload(viewer);
         return can_reload.then(|| Action::Reload(viewer.clone()));

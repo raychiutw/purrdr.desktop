@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Action, AppearanceChoice, Desktop, Host, HostPart, Language, LanguageChoice, PaletteMode,
-    Reloading, SettingsPage, State, Text, Token,
+    Reloading, SettingsPage, ShellQuestion, State, Text, Token,
 };
 
 use crate::controls::tool_group;
@@ -21,7 +21,10 @@ use crate::parts::{
     settings_trouble, sidebar, sidebar_row, switch, title_bar, title_bar_button, warning,
 };
 use crate::system::habits;
-use crate::{app, hosts_page, layout, licenses, notifications_page, system_panels, theme};
+use crate::{
+    app, hosts_page, layout, licenses, notifications_page, shell_window, system_panels,
+    terminal_choices, theme,
+};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -64,12 +67,14 @@ fn name(page: SettingsPage) -> Text {
 pub struct SettingsWindow {
     desktop: Entity<Desktop>,
     host: Entity<HostPage>,
+    shell_question: Option<ShellQuestion>,
 }
 
 impl SettingsWindow {
     pub fn new(desktop: Entity<Desktop>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_in(&desktop, window, |this, _, window, cx| {
             this.show_title(window, cx);
+            this.ask_about_shell(window, cx);
             cx.notify();
         })
         .detach();
@@ -87,9 +92,25 @@ impl SettingsWindow {
         let this = Self {
             host: cx.new(|cx| HostPage::new(desktop.clone(), cx)),
             desktop,
+            shell_question: None,
         };
         this.show_title(window, cx);
         this
+    }
+
+    fn ask_about_shell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let state = self.desktop.read(cx).state();
+        let words = Words(state.language);
+        let host = state.host_page.clone();
+        let question = state.shell_question.clone();
+        let question = question.filter(|question| {
+            matches!(question, ShellQuestion::End { window: None, .. }) && host.is_some()
+        });
+        if std::mem::replace(&mut self.shell_question, question.clone()) != question
+            && let Some((question, host)) = question.zip(host)
+        {
+            shell_window::ask(question, &host, &words, window, cx);
+        }
     }
 
     fn show_title(&self, window: &mut Window, cx: &Context<Self>) {
@@ -137,6 +158,8 @@ impl SettingsWindow {
             Some(HostPart::Herdr) => HERDR.to_owned(),
             Some(HostPart::Agents) => words.get(Text::AgentIntegration).to_owned(),
             Some(HostPart::Devices) => words.get(Text::PairedDevices).to_owned(),
+            Some(HostPart::Files) => words.get(Text::FileManagement).to_owned(),
+            Some(HostPart::Shells) => words.get(Text::LoginShell).to_owned(),
             None => host.map(|host| host.name.clone()).unwrap_or_default(),
         };
         match host {
@@ -249,43 +272,46 @@ impl SettingsWindow {
                 Text::Dark,
             ),
         ];
-        card(cx)
-            .child(
-                RadioGroup::new("appearance")
-                    .axis(Axis::Horizontal)
-                    .flex()
-                    .gap(layout::CARD_INSET)
-                    .children(choices.map(|(choice, id, preview_id, label)| {
-                        let selected = choice == state.appearance;
-                        let choose = move |cx: &mut App| {
-                            app::apply(Action::ChooseAppearance(choice), cx);
-                        };
-                        v_flex()
-                            .flex_1()
-                            .items_center()
-                            .gap(layout::WIDE_GAP)
-                            .child(
-                                preview(choice)
-                                    .rounded(layout::CONTROL_RADIUS)
-                                    .border_2()
-                                    .border_color(if selected {
-                                        theme::color(Token::Accent, cx)
-                                    } else {
-                                        cx.theme().border
-                                    })
-                                    .id(preview_id)
-                                    .test_support()
-                                    .on_click(move |_, _, cx| choose(cx)),
-                            )
-                            .child(
-                                Radio::new(id)
-                                    .small()
-                                    .label(words.get(label))
-                                    .checked(selected)
-                                    .on_change(move |_, _, cx| choose(cx)),
-                            )
-                    })),
-            )
+        let shown = card(cx).child(
+            RadioGroup::new("appearance")
+                .axis(Axis::Horizontal)
+                .flex()
+                .gap(layout::CARD_INSET)
+                .children(choices.map(|(choice, id, preview_id, label)| {
+                    let selected = choice == state.appearance;
+                    let choose = move |cx: &mut App| {
+                        app::apply(Action::ChooseAppearance(choice), cx);
+                    };
+                    v_flex()
+                        .flex_1()
+                        .items_center()
+                        .gap(layout::WIDE_GAP)
+                        .child(
+                            preview(choice)
+                                .rounded(layout::CONTROL_RADIUS)
+                                .border_2()
+                                .border_color(if selected {
+                                    theme::color(Token::Accent, cx)
+                                } else {
+                                    cx.theme().border
+                                })
+                                .id(preview_id)
+                                .test_support()
+                                .on_click(move |_, _, cx| choose(cx)),
+                        )
+                        .child(
+                            Radio::new(id)
+                                .small()
+                                .label(words.get(label))
+                                .checked(selected)
+                                .on_change(move |_, _, cx| choose(cx)),
+                        )
+                })),
+        );
+        v_flex()
+            .w_full()
+            .child(shown)
+            .child(terminal_choices::section(state, words, cx))
             .into_any_element()
     }
 

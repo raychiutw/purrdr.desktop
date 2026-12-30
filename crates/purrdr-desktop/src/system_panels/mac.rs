@@ -1,6 +1,6 @@
 use std::cell::Cell;
 
-use async_channel::{Receiver, Sender, bounded};
+use async_channel::{Receiver, bounded};
 use block2::RcBlock;
 use gpui_kit::Window;
 use objc2::rc::Retained;
@@ -10,8 +10,8 @@ use objc2::{
     msg_send, sel,
 };
 use objc2_app_kit::{
-    NSAccessibility as _, NSAlert, NSAlertFirstButtonReturn, NSButton, NSColor,
-    NSControlStateValueOn, NSFont, NSFontAttributeName, NSForegroundColorAttributeName,
+    NSAccessibility as _, NSAlert, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSButton,
+    NSColor, NSControlStateValueOn, NSFont, NSFontAttributeName, NSForegroundColorAttributeName,
     NSLineBreakMode, NSMenu, NSMenuItem, NSTextField, NSView,
 };
 use objc2_foundation::{
@@ -23,7 +23,7 @@ use crate::layout::{
     QUESTION_LINE as LINE_HEIGHT, QUESTION_LINE_GAP as BETWEEN, QUESTION_LIST_WIDTH as LIST_WIDTH,
 };
 
-use super::{MenuLine, MenuPlace, Question, QuestionList, SystemPanels};
+use super::{Answer, MenuLine, MenuPlace, Question, QuestionList, SystemPanels};
 
 pub struct AppKit;
 
@@ -73,14 +73,34 @@ impl SystemPanels for AppKit {
         if let Some(view) = view_of(window) {
             let question = question.clone();
             on_the_run_loop(move |main_thread| {
-                show_alert(&question, &view, told.clone(), main_thread);
+                show_alert(&question, None, &view, main_thread, move |answer| {
+                    told.try_send(answer == Answer::Yes).ok();
+                });
+            });
+        }
+        answer
+    }
+
+    fn ask_among_three(
+        &self,
+        question: &Question,
+        other: &str,
+        window: &Window,
+    ) -> Receiver<Answer> {
+        let (told, answer) = bounded(1);
+        if let Some(view) = view_of(window) {
+            let (question, other) = (question.clone(), other.to_owned());
+            on_the_run_loop(move |main_thread| {
+                show_alert(&question, Some(&other), &view, main_thread, move |answer| {
+                    told.try_send(answer).ok();
+                });
             });
         }
         answer
     }
 }
 
-fn view_of(window: &Window) -> Option<Retained<NSView>> {
+pub fn view_of(window: &Window) -> Option<Retained<NSView>> {
     MainThreadMarker::new()?;
     let handle = HasWindowHandle::window_handle(window).ok()?;
     let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
@@ -192,9 +212,10 @@ fn in_two_lines(name: &str, detail: &str) -> Retained<NSMutableAttributedString>
 
 fn show_alert(
     question: &Question,
+    other: Option<&str>,
     view: &NSView,
-    told: Sender<bool>,
     main_thread: MainThreadMarker,
+    told: impl Fn(Answer) + 'static,
 ) {
     let Some(window) = view.window() else {
         return;
@@ -212,13 +233,23 @@ fn show_alert(
                 yes.setHasDestructiveAction(true);
                 yes.setKeyEquivalent(ns_string!(""));
             }
+            if let Some(other) = other {
+                alert.addButtonWithTitle(&NSString::from_str(other));
+            }
             let no = alert.addButtonWithTitle(&NSString::from_str(no));
             no.setKeyEquivalent(ns_string!("\u{1b}"));
         }
         None => only_button(&alert, &question.yes, main_thread),
     }
+    let has_other = other.is_some();
     let answered = RcBlock::new(move |button| {
-        told.try_send(button == NSAlertFirstButtonReturn).ok();
+        told(if button == NSAlertFirstButtonReturn {
+            Answer::Yes
+        } else if has_other && button == NSAlertSecondButtonReturn {
+            Answer::Other
+        } else {
+            Answer::No
+        });
     });
     alert.beginSheetModalForWindow_completionHandler(&window, Some(&answered));
 }

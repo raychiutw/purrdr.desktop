@@ -4,7 +4,8 @@ use std::sync::MutexGuard;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{Copy, Paste};
-use gpui_kit::component::{ActiveTheme as _, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::spinner::Spinner;
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Bounds, ClipboardItem, Context, Div, ElementInputHandler, Entity,
@@ -13,18 +14,19 @@ use gpui_kit::{
     Window, canvas, div, point, px, rgb,
 };
 use purrdr_desktop_core::{
-    ChatTerminal, Content, Desktop, HostStatus, KeyModifiers, PaletteMode, Pasted, Preedit,
-    PreeditLayout, ScreenPoint, SelectionUnit, State, TERMINAL_BACKGROUND, TerminalEnd,
-    TerminalKey, TerminalScreen, TerminalSize, TerminalStatus, Text, Token, ViewAct, Viewer,
+    ChatTerminal, Content, Desktop, HostStatus, KeyModifiers, Pasted, Preedit, PreeditLayout,
+    ScreenPoint, SelectionUnit, ShellAct, ShellKey, ShellWindow, State, TerminalEnd, TerminalKey,
+    TerminalScreen, TerminalSize, TerminalStatus, Text, Token, ViewAct, Viewer,
 };
 
 use crate::controls::ButtonLook as _;
 use crate::host_status::{Told, told, told_about};
 use crate::keys::{CopyText, PasteText};
 use crate::menu::{Choice, Menu, has_context_menu};
-use crate::parts::{Words, note, paragraph, try_again};
+use crate::parts::{Words, labelled, note, paragraph, try_again};
+use crate::shell_window::act;
 use crate::system::habits;
-use crate::terminal_paint::{self, Frame, Grid, GridFont};
+use crate::terminal_paint::{self, Frame, Grid, GridFont, palette_mode};
 use crate::{app, layout, platform_ime, theme};
 
 pub const CONTEXT: &str = "Terminal";
@@ -46,7 +48,15 @@ pub struct TerminalView {
     _blur: Subscription,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BarLook {
+    Plain,
+    Waits,
+    Over,
+}
+
 struct Bar {
+    look: BarLook,
     lines: Vec<String>,
     button: Option<Button>,
 }
@@ -189,6 +199,13 @@ impl TerminalView {
         ))
     }
 
+    fn first_hidden_row(&self, cx: &App) -> Option<usize> {
+        let terminal = self.desktop.read(cx).terminal(&self.viewer)?;
+        let hidden = usize::from(terminal.hidden_rows());
+        let rows = usize::from(terminal.screen()?.size().rows);
+        (hidden > 0).then(|| rows.saturating_sub(hidden))
+    }
+
     fn frame(&self, window: &Window, cx: &App) -> Frame {
         let layout = self.preedit_layout(cx);
         let caret = self.preedit.as_ref().zip(layout.as_ref());
@@ -198,15 +215,21 @@ impl TerminalView {
             Some(TerminalStatus::Open | TerminalStatus::ReadOnly)
         );
         let screen = self.screen(cx);
-        let (runs, cursor) = screen
-            .map(|screen| (screen.runs(), screen.cursor()))
+        let state = self.desktop.read(cx).state();
+        let colors = state.terminal_colors;
+        let (mut runs, cursor) = screen
+            .map(|screen| (screen.runs_in(colors), screen.cursor()))
             .unwrap_or_default();
+        if let Some(first_hidden) = self.first_hidden_row(cx) {
+            runs.retain(|run| run.row < first_hidden);
+        }
         Frame {
             runs,
             cursor: cursor.filter(|_| connected && layout.is_none()),
             preedit: layout.map(|layout| layout.cells).unwrap_or_default(),
             caret,
             focused: self.focus.is_focused(window) && window.is_window_active(),
+            colors,
         }
     }
 
@@ -324,7 +347,9 @@ impl TerminalView {
         let painted = view.clone();
         canvas(
             move |bounds, window, cx| {
-                let font = GridFont::new(cx.theme().mono_font_family.clone(), window);
+                let text_size = view.read(cx).desktop.read(cx).state().terminal_text;
+                let family = cx.theme().mono_font_family.clone();
+                let font = GridFont::new(family, text_size, window);
                 let frame = view.read(cx).frame(window, cx);
                 let last = frame.runs.iter().map(|run| run.row + 1).max().unwrap_or(0);
                 let free = bounds.size.height - font.cell.height * last as f32;
@@ -377,6 +402,7 @@ impl TerminalView {
 
     fn bar(&self, state: &State, words: &Words, cx: &mut Context<Self>) -> Option<Bar> {
         let says = |text| Bar {
+            look: BarLook::Plain,
             lines: vec![words.get(text).to_owned()],
             button: None,
         };
@@ -384,6 +410,9 @@ impl TerminalView {
             return Some(says(Text::PastedTooMuch));
         }
         let view = state.view(&self.viewer)?;
+        if let Viewer::Shell(key) = &self.viewer {
+            return self.shell_bar(key, view.terminal?, words, cx);
+        }
         let (id, name) = match (state.chat_in(&self.viewer), state.content()) {
             (Some(chat), _) => (chat.key.host(), chat.host.as_str()),
             (None, Content::Terminal(terminal)) => (&terminal.host, terminal.host_name.as_str()),
@@ -394,6 +423,7 @@ impl TerminalView {
         let explained = |told: Told| {
             let hint = told.hint.map(|hint| words.about(hint, name));
             Bar {
+                look: BarLook::Plain,
                 lines: hint
                     .into_iter()
                     .chain([words.get(told.help).to_owned()])
@@ -407,7 +437,12 @@ impl TerminalView {
                     TerminalEnd::TakenOver | TerminalEnd::InUse => says(Text::TerminalInUse),
                     TerminalEnd::Detached => says(Text::TerminalLetGo),
                     TerminalEnd::NotFound => says(Text::TerminalNotFound),
-                    TerminalEnd::Exited => says(Text::TerminalExited),
+                    TerminalEnd::Exited
+                    | TerminalEnd::Ended
+                    | TerminalEnd::Idle
+                    | TerminalEnd::HostStopped
+                    | TerminalEnd::DeviceRevoked
+                    | TerminalEnd::TooManyShells => says(Text::TerminalExited),
                     TerminalEnd::Interrupted => says(Text::TerminalInterrupted),
                     TerminalEnd::Unknown => says(Text::TerminalEnded),
                     TerminalEnd::NotOpened(trouble) => {
@@ -448,7 +483,75 @@ impl TerminalView {
         }
     }
 
+    fn shell_bar(
+        &self,
+        key: &ShellKey,
+        status: TerminalStatus,
+        words: &Words,
+        cx: &mut Context<Self>,
+    ) -> Option<Bar> {
+        let button = |id, label, action: fn(&Self, &mut App)| {
+            Button::new(id)
+                .plain(cx)
+                .small()
+                .label(words.get(label))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.focus.focus(window, cx);
+                    action(this, cx);
+                }))
+        };
+        let end = match status {
+            TerminalStatus::Reconnecting => {
+                return Some(Bar {
+                    look: BarLook::Waits,
+                    lines: vec![words.get(Text::ShellReconnecting).to_owned()],
+                    button: None,
+                });
+            }
+            TerminalStatus::Ended(TerminalEnd::TooManyShells) => return None,
+            TerminalStatus::Ended(end) => end,
+            _ => return None,
+        };
+        let is_over = self
+            .desktop
+            .read(cx)
+            .state()
+            .shell_window(key)
+            .is_some_and(ShellWindow::is_over);
+        let told = match end {
+            TerminalEnd::Idle => Text::ShellEndedIdle,
+            TerminalEnd::HostStopped => Text::ShellEndedByHost,
+            TerminalEnd::DeviceRevoked => Text::ShellEndedRevoked,
+            TerminalEnd::TakenOver | TerminalEnd::InUse => Text::TerminalInUse,
+            TerminalEnd::Detached => Text::TerminalLetGo,
+            TerminalEnd::NotOpened(trouble) => told_about(HostStatus::Troubled(trouble)).help,
+            TerminalEnd::Interrupted => Text::TerminalInterrupted,
+            _ => Text::ShellHasEnded,
+        };
+        let button = if is_over {
+            button("open-new-shell", Text::OpenNewShell, |this, cx| {
+                if let Viewer::Shell(key) = &this.viewer {
+                    act(key.host(), ShellAct::OpenAnotherIn(key.clone()), cx);
+                }
+            })
+        } else if end.is_someone_else() {
+            button("take-over", Text::UseItHere, |this, cx| {
+                app::act_later(&this.viewer, ViewAct::TakeOverTerminal, cx);
+            })
+        } else {
+            button("open-again", Text::ConnectAgain, |this, cx| {
+                app::act_later(&this.viewer, ViewAct::OpenTerminalAgain, cx);
+            })
+        };
+        Some(Bar {
+            look: BarLook::Over,
+            lines: vec![words.get(told).to_owned()],
+            button: Some(button),
+        })
+    }
+
     fn overlays(&self, words: &Words, connecting: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mode = palette_mode(self.desktop.read(cx).state().terminal_colors);
         let screen = self.screen(cx);
         let is_empty = || {
             screen
@@ -463,7 +566,7 @@ impl TerminalView {
                 .absolute()
                 .inset_0()
                 .justify_center()
-                .text_color(theme::color_in(PaletteMode::Dark, Token::InkSecondary))
+                .text_color(theme::color_in(mode, Token::InkSecondary))
                 .child(paragraph(words.get(Text::ConnectingToTerminal)))
                 .into_any_element()
         });
@@ -492,6 +595,42 @@ impl TerminalView {
 
 fn bar_view(bar: Bar, cx: &App) -> Div {
     let mut lines = bar.lines.into_iter();
+    if bar.look != BarLook::Plain {
+        let said = lines.collect::<Vec<_>>().join(" ");
+        let is_over = bar.look == BarLook::Over;
+        let color = if is_over {
+            theme::color(Token::StatusNeedsYou, cx)
+        } else {
+            cx.theme().muted_foreground
+        };
+        let mark = if is_over {
+            Icon::new(IconName::Info)
+                .small()
+                .text_color(color)
+                .into_any_element()
+        } else {
+            Spinner::new().small().color(color).into_any_element()
+        };
+        return h_flex()
+            .w_full()
+            .flex_none()
+            .min_h(layout::TERMINAL_BAR_HEIGHT)
+            .justify_center()
+            .gap(layout::GAP)
+            .px(layout::TITLE_INSET)
+            .py(layout::COMMAND_INSET)
+            .bg(cx.theme().sidebar)
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .child(mark)
+            .child(
+                labelled("terminal-bar", Role::Status, said.clone().into())
+                    .min_w_0()
+                    .when(is_over, |said| said.text_color(color))
+                    .child(said),
+            )
+            .children(bar.button.map(|button| button.flex_none()));
+    }
     h_flex()
         .w_full()
         .flex_none()
@@ -719,7 +858,7 @@ impl Render for TerminalView {
             .overflow_hidden()
             .px(layout::TERMINAL_INSET)
             .py(layout::WIDE_GAP)
-            .bg(rgb(TERMINAL_BACKGROUND))
+            .bg(rgb(state.terminal_colors.background()))
             .cursor_text()
             .on_action(cx.listener(Self::copy::<CopyText>))
             .on_action(cx.listener(Self::copy::<Copy>))

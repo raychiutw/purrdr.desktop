@@ -1,15 +1,16 @@
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::WindowExt as _;
-use gpui_kit::component::button::{ButtonCustomVariant, ButtonVariant};
+use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariant};
 use gpui_kit::component::dialog::{DialogButtonProps, DialogId};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, IntoElement, Role, Window, div};
 
+use crate::controls::ButtonLook as _;
 use crate::layout;
 use crate::parts::{heading, labelled, paragraph};
 use crate::system::habits;
-use crate::system_panels::{Question, QuestionList, panels};
+use crate::system_panels::{Answer, Question, QuestionList, panels};
 
 impl Question {
     pub fn new(title: impl Into<String>, told: impl Into<String>, yes: impl Into<String>) -> Self {
@@ -75,6 +76,83 @@ impl Question {
             })
             .detach();
         None
+    }
+
+    pub fn ask_among_three(
+        self,
+        other: impl Into<String>,
+        window: &mut Window,
+        cx: &mut App,
+        on_answer: impl Fn(Answer, &mut Window, &mut App) + Clone + 'static,
+    ) {
+        let other = other.into();
+        if !habits(cx).uses_system_panels {
+            return self.ask_among_three_ourselves(other, window, cx, on_answer);
+        }
+        let answer = panels(cx).ask_among_three(&self, &other, window);
+        window
+            .spawn(cx, async move |cx| {
+                let answer = answer.recv().await.unwrap_or(Answer::No);
+                cx.update(|window, cx| {
+                    on_answer(answer, window, cx);
+                    window.refresh();
+                })
+                .ok();
+            })
+            .detach();
+    }
+
+    fn ask_among_three_ourselves(
+        self,
+        other: String,
+        window: &mut Window,
+        cx: &mut App,
+        on_answer: impl Fn(Answer, &mut Window, &mut App) + Clone + 'static,
+    ) {
+        window.open_dialog(cx, move |dialog, _, cx| {
+            let (on_yes, on_no) = (on_answer.clone(), on_answer.clone());
+            let answers = |button: Button, answer| {
+                let on_answer = on_answer.clone();
+                button.on_click(move |_, window, cx| {
+                    window.close_dialog(cx);
+                    on_answer(answer, window, cx);
+                })
+            };
+            let no = self.no.clone().unwrap_or_default();
+            let no = answers(Button::new("cancel").plain(cx).label(no), Answer::No);
+            let other = Button::new("other").plain(cx).label(other.clone());
+            let yes = Button::new("ok").main(cx).label(self.yes.clone());
+            dialog
+                .w(layout::DIALOG_WIDTH)
+                .centered()
+                .close_button(false)
+                .overlay_closable(false)
+                .on_ok(move |_, window, cx| {
+                    on_yes(Answer::Yes, window, cx);
+                    true
+                })
+                .on_cancel(move |_, window, cx| {
+                    on_no(Answer::No, window, cx);
+                    true
+                })
+                .child(
+                    v_flex()
+                        .w_full()
+                        .gap(layout::WIDE_GAP)
+                        .text_size(layout::BODY_TEXT)
+                        .child(heading(&self.title, layout::BODY_TEXT))
+                        .child(paragraph(&self.told))
+                        .child(
+                            h_flex()
+                                .w_full()
+                                .justify_end()
+                                .gap(layout::GAP)
+                                .child(answers(yes, Answer::Yes))
+                                .child(answers(other, Answer::Other))
+                                .child(no),
+                        ),
+                )
+        });
     }
 
     fn ask_ourselves(
