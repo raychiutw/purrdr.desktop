@@ -1,7 +1,9 @@
-use purrdr_relay_client::{Connection, Error, Folder, FolderListing};
+use purrdr_relay_client::{Connection, Error, FolderListing};
 
 use crate::cause::Cause;
 use crate::{Blocked, Step};
+
+const EVERY_ROOT: &str = "";
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct FolderPicker {
@@ -38,7 +40,8 @@ pub enum FolderTrouble {
 
 impl FolderPicker {
     pub fn can_use(&self) -> bool {
-        !self.is_loading && self.trouble.is_none() && !self.trail.is_empty()
+        let is_somewhere = !self.trail.is_empty() || self.selected.is_some();
+        !self.is_loading && self.trouble.is_none() && is_somewhere
     }
 }
 
@@ -82,18 +85,51 @@ impl From<Blocked> for FolderTrouble {
 pub(crate) struct ToList {
     ticket: u64,
     folder: Option<String>,
+    asks_what_is_allowed: bool,
 }
 
 pub(crate) struct Listed {
     ticket: u64,
+    allowed: Result<Option<Vec<String>>, Error>,
+    home: Option<String>,
     listing: Result<FolderListing, Error>,
 }
 
 impl ToList {
     pub async fn run(self, connection: &Connection) -> Listed {
+        let allowed = match self.asks_what_is_allowed {
+            true => match connection.allowed_roots().await {
+                Ok(allowed) => {
+                    let roots = allowed.roots.into_iter();
+                    Some(roots.map(|root| root.path).collect::<Vec<_>>())
+                }
+                Err(error) => {
+                    return Listed {
+                        ticket: self.ticket,
+                        allowed: Err(error),
+                        home: None,
+                        listing: Err(error),
+                    };
+                }
+            },
+            false => None,
+        };
+        let mut listing = connection.folders(self.folder.as_deref()).await;
+        let home = listing.as_ref().ok().map(|listing| listing.path.clone());
+        let home = home.filter(|_| self.folder.is_none());
+        if let Some(roots) = &allowed
+            && !listing.as_ref().is_ok_and(|it| is_in(&it.path, roots))
+        {
+            listing = match roots.first() {
+                Some(root) => connection.folders(Some(root)).await,
+                None => Err(Error::FolderNotAllowed),
+            };
+        }
         Listed {
             ticket: self.ticket,
-            listing: connection.folders(self.folder.as_deref()).await,
+            allowed: Ok(allowed),
+            home,
+            listing,
         }
     }
 }
@@ -101,7 +137,7 @@ impl ToList {
 enum Look {
     Wanted,
     UnderWay(u64),
-    Done(Vec<Folder>, bool),
+    Done(Vec<FolderChoice>, bool),
     Failed(Error),
 }
 
@@ -111,6 +147,13 @@ pub(crate) struct Picking {
     above: Option<String>,
     selected: Option<String>,
     look: Look,
+    limits: Limits,
+}
+
+enum Limits {
+    None,
+    Wanted,
+    Known(Vec<String>),
 }
 
 impl Picking {
@@ -121,6 +164,7 @@ impl Picking {
             above: None,
             selected: None,
             look: Look::Wanted,
+            limits: Limits::None,
         };
         if let Some(folder) = folder.or(home) {
             picking.open(folder);
@@ -128,12 +172,69 @@ impl Picking {
         picking
     }
 
+    pub fn where_allowed() -> Self {
+        Self {
+            limits: Limits::Wanted,
+            ..Self::new(None, None)
+        }
+    }
+
     pub fn open(&mut self, folder: String) {
-        let trail = trail(&folder, self.home.as_deref());
-        self.above = trail.into_iter().rev().nth(1).map(|above| above.path);
-        self.folder = Some(folder);
         self.selected = None;
+        if folder == EVERY_ROOT {
+            self.folder = None;
+            self.above = None;
+            self.look = Look::Done(self.roots(), false);
+            return;
+        }
+        if !self.allows(&folder) {
+            return;
+        }
+        let trail = trail(&folder, self.home.as_deref());
+        let above = trail.into_iter().rev().nth(1).map(|above| above.path);
+        self.above = self.above_within(&folder, above);
+        self.folder = Some(folder);
         self.look = Look::Wanted;
+    }
+
+    pub fn read_again(&mut self) {
+        self.look = Look::Wanted;
+    }
+
+    pub fn look_for(&mut self, folder: String) {
+        self.read_again();
+        self.selected = Some(folder);
+    }
+
+    pub fn folder(&self) -> Option<&str> {
+        self.folder.as_deref()
+    }
+
+    fn allows(&self, folder: &str) -> bool {
+        match &self.limits {
+            Limits::Known(roots) => is_in(folder, roots),
+            Limits::None | Limits::Wanted => true,
+        }
+    }
+
+    fn above_within(&self, folder: &str, above: Option<String>) -> Option<String> {
+        let Limits::Known(roots) = &self.limits else {
+            return above;
+        };
+        let has_others = roots.len() > 1 && is_in(folder, roots);
+        let above = above.filter(|above| is_in(above, roots));
+        above.or_else(|| has_others.then(|| EVERY_ROOT.to_owned()))
+    }
+
+    fn roots(&self) -> Vec<FolderChoice> {
+        let Limits::Known(roots) = &self.limits else {
+            return Vec::new();
+        };
+        let roots = roots.iter().map(|root| FolderChoice {
+            path: root.clone(),
+            name: FolderName::Named(root.clone()),
+        });
+        roots.collect()
     }
 
     pub fn select(&mut self, folder: String) {
@@ -169,21 +270,32 @@ impl Picking {
         }
         self.look = Look::UnderWay(ticket);
         let folder = self.folder.clone();
-        Some(ToList { ticket, folder })
+        Some(ToList {
+            ticket,
+            folder,
+            asks_what_is_allowed: matches!(self.limits, Limits::Wanted),
+        })
     }
 
     pub fn listed(&mut self, listed: Listed) {
         if !matches!(self.look, Look::UnderWay(ticket) if ticket == listed.ticket) {
             return;
         }
+        if listed.home.is_some() {
+            self.home = listed.home;
+        }
+        if let Ok(Some(roots)) = listed.allowed {
+            self.limits = Limits::Known(roots);
+        }
         self.look = match listed.listing {
             Ok(listing) => {
-                if self.folder.is_none() {
-                    self.home = Some(listing.path.clone());
-                }
+                self.above = self.above_within(&listing.path, listing.parent);
                 self.folder = Some(listing.path);
-                self.above = listing.parent;
-                Look::Done(listing.folders, listing.truncated)
+                let folders = listing.folders.into_iter().map(|folder| FolderChoice {
+                    path: folder.path,
+                    name: FolderName::Named(folder.name),
+                });
+                Look::Done(folders.collect(), listing.truncated)
             }
             Err(error) => Look::Failed(error),
         };
@@ -209,17 +321,16 @@ impl Picking {
     }
 
     fn shown(&self) -> FolderPicker {
-        let folders = self.folders().iter().map(|folder| FolderChoice {
-            path: folder.path.clone(),
-            name: FolderName::Named(folder.name.clone()),
-        });
         let folder = self.folder.as_deref();
         FolderPicker {
             trail: folder
                 .map(|folder| trail(folder, self.home.as_deref()))
-                .unwrap_or_default(),
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|step| self.allows(&step.path))
+                .collect(),
             above: self.above.clone(),
-            folders: folders.collect(),
+            folders: self.folders().to_vec(),
             selected: self.selected.clone(),
             is_loading: matches!(self.look, Look::Wanted | Look::UnderWay(_)),
             is_shortened: matches!(self.look, Look::Done(_, true)),
@@ -230,7 +341,7 @@ impl Picking {
         }
     }
 
-    fn folders(&self) -> &[Folder] {
+    fn folders(&self) -> &[FolderChoice] {
         match &self.look {
             Look::Done(folders, _) => folders,
             _ => &[],
@@ -247,6 +358,14 @@ pub(crate) fn separators(path: &str) -> &'static [char] {
     } else {
         &['/']
     }
+}
+
+fn is_in(folder: &str, roots: &[String]) -> bool {
+    roots.iter().any(|root| {
+        let separators = separators(root);
+        let below = folder.strip_prefix(root.trim_end_matches(separators));
+        below.is_some_and(|below| below.is_empty() || below.starts_with(separators))
+    })
 }
 
 fn trail(path: &str, home: Option<&str>) -> Vec<FolderChoice> {

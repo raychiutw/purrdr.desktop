@@ -80,6 +80,7 @@ struct Written {
     rewrites: usize,
     messages: Vec<FakeMessage>,
     progress: Option<Value>,
+    suggestion: Option<Value>,
 }
 
 pub(crate) struct Reading {
@@ -87,6 +88,7 @@ pub(crate) struct Reading {
     conversation: String,
     cursor: String,
     progress: Option<Value>,
+    suggestion: Option<Value>,
     limit: usize,
 }
 
@@ -99,12 +101,18 @@ impl Conversations {
     pub fn rewrite(&mut self, conversation: &str, messages: impl IntoIterator<Item = FakeMessage>) {
         let written = self.written.entry(conversation.into()).or_default();
         written.rewrites += 1;
+        written.suggestion = None;
         written.messages = messages.into_iter().collect();
     }
 
     pub fn progresses(&mut self, conversation: &str, progress: Value) {
         let written = self.written.entry(conversation.into()).or_default();
         written.progress = Some(progress);
+    }
+
+    pub fn suggests(&mut self, conversation: &str, text: Option<&str>) {
+        let written = self.written.entry(conversation.into()).or_default();
+        written.suggestion = Some(text.map_or_else(|| json!({}), |text| json!({"text": text})));
     }
 
     pub fn has(&self, conversation: &str) -> bool {
@@ -123,6 +131,7 @@ impl Conversations {
             conversation,
             cursor: written.end(),
             progress: written.progress.clone(),
+            suggestion: written.suggestion.clone(),
             limit: limit(asked),
         };
         let opened = json!({
@@ -148,11 +157,15 @@ impl Conversations {
         let written = &self.written[&reading.conversation];
         let cursor = std::mem::replace(&mut reading.cursor, written.end());
         let progress = std::mem::replace(&mut reading.progress, written.progress.clone());
-        (cursor != reading.cursor || progress != reading.progress).then(|| {
-            json!({
-                "type": "conversation.update", "stream_id": reading.stream,
-                "page": written.since(Some(&cursor), reading.limit),
-            })
+        let suggestion = std::mem::replace(&mut reading.suggestion, written.suggestion.clone());
+        let is_suggesting = suggestion != reading.suggestion;
+        let is_new = cursor != reading.cursor || progress != reading.progress || is_suggesting;
+        is_new.then(|| {
+            let mut page = written.since(Some(&cursor), reading.limit);
+            if !is_suggesting && page["reset"] != true {
+                page.as_object_mut().expect("一頁").remove("suggestion");
+            }
+            json!({"type": "conversation.update", "stream_id": reading.stream, "page": page})
         })
     }
 }
@@ -179,13 +192,17 @@ impl Written {
 
     fn since(&self, cursor: Option<&str>, limit: usize) -> Value {
         let end = self.messages.len();
-        match cursor.and_then(|cursor| self.place(cursor)) {
+        let mut page = match cursor.and_then(|cursor| self.place(cursor)) {
             Some(from) => self.page(false, from, end, 0),
             None => {
                 let from = end.saturating_sub(limit);
                 self.page(true, from, end, from)
             }
+        };
+        if let Some(suggestion) = &self.suggestion {
+            page["suggestion"] = suggestion.clone();
         }
+        page
     }
 
     fn page(&self, reset: bool, from: usize, until: usize, older: usize) -> Value {

@@ -7,7 +7,7 @@ use purrdr_relay_client::{
 
 use crate::chats::weekday;
 use crate::usage_news::{THRESHOLDS, UsageNews};
-use crate::{ChatPlan, Host, HostId, Language};
+use crate::{ChatKey, ChatPlan, Host, HostId, Language};
 
 const HIGH: u8 = 70;
 const VERY_HIGH: u8 = 85;
@@ -85,6 +85,8 @@ pub(crate) struct PlanUsages {
     is_seen: bool,
     beside_chat: Option<(HostId, UsageAgent)>,
     kept: HashMap<(HostId, UsageAgent), Kept>,
+    beside_other: Option<ChatKey>,
+    others: HashMap<ChatKey, Kept>,
     reached: Vec<HostId>,
 }
 
@@ -259,11 +261,23 @@ impl From<Read> for Known {
     }
 }
 
+impl Known {
+    fn limits_at(&self, now: Timestamp) -> Vec<PlanLimit> {
+        let limits = self.limits.iter().map(|limit| PlanLimit {
+            is_over: limit.resets_at.is_some_and(|at| at <= now),
+            ..limit.clone()
+        });
+        limits.collect()
+    }
+}
+
 impl From<Error> for Why {
     fn from(error: Error) -> Self {
         match error {
             Error::HostTooOld => Self::HostTooOld,
-            Error::AgentNotInstalled | Error::UsageUnsupported => Self::NotHere,
+            Error::AgentNotInstalled | Error::UsageUnsupported | Error::UsageAccountUnknown => {
+                Self::NotHere
+            }
             Error::AgentNotSignedIn => Self::No(NoUsage::NotSignedIn),
             Error::UsageNotEnabled => Self::No(NoUsage::NotEnabled),
             _ => Self::No(NoUsage::NotRead),
@@ -317,6 +331,72 @@ impl PlanUsages {
             self.kept.entry(shown).or_default().ask(asked);
         }
         self.beside_chat = shown;
+    }
+
+    pub fn show_beside_other(&mut self, shown: Option<ChatKey>, asked: Option<Asked>) {
+        if let Some((shown, asked)) = shown.clone().zip(asked) {
+            self.others.entry(shown).or_default().ask(asked);
+        }
+        self.beside_other = shown;
+    }
+
+    pub fn due_elsewhere(&mut self) -> Option<(ChatKey, bool)> {
+        let chat = self.beside_other.clone()?;
+        let kept = self.others.get_mut(&chat)?;
+        if kept.is_under_way || !self.reached.contains(chat.host()) {
+            return None;
+        }
+        let asked = kept.asked.take()?;
+        kept.is_under_way = true;
+        Some((chat, asked == Asked::Anew))
+    }
+
+    pub fn heard_elsewhere(&mut self, chat: &ChatKey, read: Result<Read, Error>) {
+        if let Some(kept) = self.others.get_mut(chat) {
+            let has_none = matches!(read, Err(Error::UsageUnavailable));
+            kept.heard(read);
+            if has_none && kept.known.is_none() {
+                kept.why = Some(Why::NotHere);
+            }
+        }
+    }
+
+    pub fn is_reading_elsewhere(&self, chat: &ChatKey) -> bool {
+        let kept = self.others.get(chat);
+        kept.is_some_and(|kept| kept.is_under_way)
+    }
+
+    pub fn of_other_chat(
+        &self,
+        host: &Host,
+        chat: &ChatKey,
+        agent: Option<UsageAgent>,
+        now: Timestamp,
+    ) -> ChatPlan {
+        let Some((agent, kept)) = agent.zip(self.others.get(chat)) else {
+            return ChatPlan::NotGiven;
+        };
+        let Some(known) = &kept.known else {
+            return match kept.why {
+                None => ChatPlan::Reading,
+                Some(Why::No(why)) => ChatPlan::Nothing(why),
+                Some(Why::HostTooOld | Why::NotHere) => ChatPlan::NotGiven,
+            };
+        };
+        let is_old = known.is_last_known || kept.why.is_some();
+        ChatPlan::Known(Plan {
+            agent,
+            account: known.account.clone(),
+            hosts: vec![(host.id.clone(), host.name.clone())],
+            read_at: known.read_at,
+            limits: known.limits_at(now),
+            old: match host.is_reached {
+                true => is_old.then_some(OldUsage::NotUpdated),
+                false => Some(OldUsage::Offline(host.name.clone())),
+            },
+            is_reading: kept.is_under_way,
+            may_refresh: host.is_reached && !kept.is_under_way,
+        })
     }
 
     pub fn is_reading(&self, host: &HostId, agent: UsageAgent) -> bool {
@@ -393,6 +473,13 @@ impl PlanUsages {
         for host in &arrived {
             self.ask(host, Asked::Latest);
         }
+        self.others
+            .retain(|chat, _| hosts.iter().any(|kept| kept.id == *chat.host()));
+        for (chat, kept) in &mut self.others {
+            if !self.reached.contains(chat.host()) || arrived.contains(chat.host()) {
+                kept.is_under_way = false;
+            }
+        }
         let mut due = Vec::new();
         for ((host, agent), kept) in &mut self.kept {
             if !self.reached.contains(host) || arrived.contains(host) {
@@ -465,10 +552,6 @@ impl PlanUsages {
             let is_old = known.is_last_known || kept.why.is_some();
             is_old.then_some(OldUsage::NotUpdated)
         };
-        let limits = known.limits.iter().map(|limit| PlanLimit {
-            is_over: limit.resets_at.is_some_and(|at| at <= now),
-            ..limit.clone()
-        });
         let mut reading = shared.hosts.iter();
         let is_reading = reading.any(|host| {
             let kept = self.kept(host, agent);
@@ -478,7 +561,7 @@ impl PlanUsages {
             agent,
             account: known.account.clone(),
             read_at: known.read_at,
-            limits: limits.collect(),
+            limits: known.limits_at(now),
             old,
             is_reading,
             may_refresh: shared.to_ask().is_some() && !is_reading,

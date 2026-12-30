@@ -61,7 +61,7 @@ fn menu(screen: &mut Screen, id: &'static str) -> Vec<String> {
             let beside = detail.or(mark).map(|told| format!(" | {told}"));
             format!("{checked}{name}{}{off}", beside.unwrap_or_default())
         }
-        MenuLine::Heading(name) => name,
+        MenuLine::Heading(name) | MenuLine::Pictured { name, .. } => name,
         MenuLine::Separator => "—".to_owned(),
     });
     lines.collect()

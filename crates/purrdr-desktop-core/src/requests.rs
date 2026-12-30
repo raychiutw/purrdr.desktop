@@ -43,6 +43,7 @@ pub(crate) struct Abilities {
     reads_screens: bool,
     pub changes_tabs: bool,
     pub switches_settings: bool,
+    pub switches_settings_elsewhere: bool,
     pub switches_while_working: bool,
     pub has_ultracode: bool,
     pub takes_files: bool,
@@ -58,6 +59,7 @@ pub(crate) struct Abilities {
     pub lets_devices_in: bool,
     pub tells_updates: bool,
     pub reads_usage: bool,
+    pub reads_usage_elsewhere: bool,
 }
 
 impl Abilities {
@@ -70,6 +72,7 @@ impl Abilities {
                 && connection.supports(Capability::CloseTab)
                 && connection.supports(Capability::Workspaces),
             switches_settings: connection.supports(Capability::SwitchControls),
+            switches_settings_elsewhere: connection.supports(Capability::OtherControls),
             switches_while_working: connection.supports(Capability::SwitchWhileWorking),
             takes_files: connection.supports(Capability::Attachments),
             has_ultracode: connection.supports(Capability::Ultracode),
@@ -86,6 +89,7 @@ impl Abilities {
             lets_devices_in: connection.supports(Capability::NewDevices),
             tells_updates: connection.supports(Capability::HostServiceUpdates),
             reads_usage: connection.supports(Capability::Usage),
+            reads_usage_elsewhere: connection.supports(Capability::OtherUsage),
         }
     }
 }

@@ -34,6 +34,7 @@ use crate::host_setup::ToRemoveService;
 use crate::launch_choices::{ChoicesRead, ToReadChoices};
 use crate::new_chat::{Looked, Started, ToLook, ToStart};
 use crate::new_devices::{DeviceAnswered, NewDeviceWait, ToAnswerDevice};
+use crate::new_in_source::{MadeInSource, SourceTold, ToAskSource, ToMake};
 use crate::notes::{NoteHandled, NoteRead, ToHandleNote, ToReadNote};
 use crate::outbox::LONGEST_IN_LINE;
 use crate::pages::ToReadPage;
@@ -54,6 +55,7 @@ use crate::tab_changes::{TabChanged, ToChangeTab};
 use crate::tailscale::{Over, SignInsAsked, TailscaleSignInKey, listen};
 use crate::terminal_session::Attachment;
 use crate::text_editor::{EditorDone, EditorDuty};
+use crate::tools_here::{ToLookAtTools, ToolsSeen};
 use crate::transfers::ToTransfer;
 use crate::upkeep::{Duty, Tended, ToWait};
 use crate::watch::{Finishing, ToWatch};
@@ -95,6 +97,7 @@ pub(crate) enum Work {
     WaitForCommands(u64, Duration),
     WaitASecond,
     ReadFiles(ChatKey, Vec<PathBuf>, usize),
+    WaitForTools(u64, Duration),
     LookAgain(Duration),
     ReloadTakesLong(Reloads, u64),
     WaitToStop(ChatKey, u64),
@@ -167,9 +170,13 @@ pub(crate) enum Errand {
     ReadStatusBar(u64, PaneId),
     ReadFile(ToReadFile),
     ReadUsage(ToReadUsage),
-    ReadContext(ToReadContext),
+    ReadContext(Box<ToReadContext>),
+    ReadOtherUsage(ChatKey, Box<OtherChat>, bool),
     ReadHostRelay(u64),
     ReadRelayQuota(HostId),
+    LookAtTools(ToLookAtTools),
+    AskSource(ToAskSource),
+    MakeInSource(Box<ToMake>),
 }
 
 pub(crate) enum Done {
@@ -207,9 +214,13 @@ pub(crate) enum Done {
     StatusBarRead(u64, Option<StatusBar>),
     FileRead(FileRead),
     UsageRead(HostId, UsageAgent, Result<PlanUsage, Error>),
+    OtherUsageRead(ChatKey, Result<PlanUsage, Error>),
     ContextRead(ContextRead),
     HostRelayRead(u64, Result<HostRelay, Error>),
     RelayQuotaRead(HostId, Result<HostRelay, Error>),
+    ToolsSeen(ToolsSeen),
+    SourceTold(Box<SourceTold>),
+    MadeInSource(MadeInSource),
     Discarded,
 }
 
@@ -335,6 +346,10 @@ impl Runner {
             Work::WaitASecond => self.spawn(async move {
                 sleep(A_SECOND).await;
                 reporter.report(Event::SecondPassed);
+            }),
+            Work::WaitForTools(ticket, time) => self.spawn(async move {
+                sleep(time).await;
+                reporter.report(Event::ToolsWaited(ticket));
             }),
             Work::LookAgain(after) => self.spawn(async move {
                 sleep(after).await;
@@ -516,6 +531,7 @@ impl Errand {
             Self::StartChat(..)
             | Self::Discard(..)
             | Self::AnswerNewDevice(_)
+            | Self::MakeInSource(_)
             | Self::CreateWorktree(_) => true,
             Self::ChangeTab(change) => change.leaves_something(),
             Self::Tend(_, duty) => duty.leaves_something(),
@@ -592,6 +608,13 @@ impl Errand {
                 };
                 Done::UsageRead(host, agent, read)
             }
+            Self::ReadOtherUsage(chat, other, anew) => {
+                let read = match anew {
+                    true => connection.refresh_other_plan_usage(&other).await,
+                    false => connection.other_plan_usage(&other).await,
+                };
+                Done::OtherUsageRead(chat, read)
+            }
             Self::ReadHostRelay(number) => Done::HostRelayRead(number, connection.relay().await),
             Self::ReadRelayQuota(host) => Done::RelayQuotaRead(host, connection.relay().await),
             Self::LookAtProject(look) => Done::ProjectSeen(look.run(&connection).await),
@@ -599,6 +622,9 @@ impl Errand {
                 Some(read) => Done::FileRead(read),
                 None => Done::Discarded,
             },
+            Self::LookAtTools(look) => Done::ToolsSeen(look.run(&connection).await),
+            Self::AskSource(ask) => Done::SourceTold(Box::new(ask.run(&connection).await)),
+            Self::MakeInSource(make) => Done::MadeInSource(make.run(&connection).await),
             Self::ListFolders(list) => Done::FoldersListed(list.run(&connection).await),
             Self::ReadChoices(read) => Done::ChoicesRead(read.run(&connection).await),
             Self::ReadSessions(read) => Done::SessionsRead(read.run(&connection).await),

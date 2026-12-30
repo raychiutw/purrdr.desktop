@@ -23,6 +23,9 @@
 | 主機 ID | `HostServiceId`;`HostId` 是這台電腦給主機的編號,不是主機 ID |
 | Agent 來源 | `SourceId`;herdr 以外的聊天是 `OtherChat`,能做的事是 `ChatAbilities` |
 | ADE | 主機頁列出的一種是 `ToolOnHost`,全部是 `ToolsUpkeep` |
+| 專案、專案的工作區 | 其他來源的 `Project` 與 `ProjectWorkspace`;和 herdr 的 Workspace 不同,畫面寫「工作區」 |
+| Bot、Bot 群組 | `NewItem::Bot`、`NewItem::BotGroup`;Bot 是其他來源裡有名字、可以長期對話的 Agent |
+| 能新增的種類 | `NewItem`;一台主機的全部來自 `ToolsHere` |
 
 ## 桌面版自己的詞
 

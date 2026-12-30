@@ -301,6 +301,16 @@ impl OtherChats {
         })
     }
 
+    pub fn named(&self) -> Vec<(SourceId, String)> {
+        let sources = self.sources.iter();
+        sources.map(|it| (it.id.clone(), it.name.clone())).collect()
+    }
+
+    pub fn states(&self) -> Vec<(SourceId, SourceState)> {
+        let sources = self.sources.iter();
+        sources.map(|it| (it.id.clone(), it.state)).collect()
+    }
+
     pub fn sources(&self) -> impl Iterator<Item = &str> {
         let listed = self.sources.iter().map(|source| &source.id);
         let missing = self.missing.iter().map(|(id, _)| id);

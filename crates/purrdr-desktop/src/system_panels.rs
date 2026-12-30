@@ -12,6 +12,12 @@ pub enum MenuLine {
         is_checked: bool,
         is_disabled: bool,
     },
+    Pictured {
+        name: String,
+        symbol: &'static str,
+        shows_new_keys: bool,
+        is_disabled: bool,
+    },
     Heading(String),
     Separator,
 }

@@ -1,6 +1,7 @@
 mod support;
 
-use gpui_kit::TestAppContext;
+use gpui_kit::test::TestQueryExt as _;
+use gpui_kit::{Role, TestAppContext};
 use purrdr_desktop::MenuLine;
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{
@@ -11,6 +12,11 @@ use support::{Screen, add_host, strike, type_text};
 
 const LEDGER: &str = "Ledger totals, Working, Studio Mac, Nestor";
 const REFUNDS: &str = "Refund retries, Idle, Studio Mac, herdr";
+const SEARCH: &str = if cfg!(target_os = "macos") {
+    "alt-cmd-f"
+} else {
+    "ctrl-shift-f"
+};
 
 fn with_two_sources(cx: &mut TestAppContext) -> Screen<'_> {
     shows_two_sources(Screen::open(cx))
@@ -30,9 +36,16 @@ fn shows_two_sources(mut screen: Screen<'_>) -> Screen<'_> {
     screen
 }
 
-fn menu_names(screen: &Screen) -> Vec<String> {
-    let lines = screen.panels.menu().expect("系統選單").into_iter();
+fn menu_names(screen: &mut Screen) -> Vec<String> {
+    let Some(lines) = screen.panels.menu() else {
+        let main = screen.main;
+        let items = screen.step(main, |window, _| window.find_all_by_role(Role::MenuItem));
+        screen.press("escape");
+        let names = items.iter().filter_map(|item| item.label());
+        return names.map(str::to_owned).collect();
+    };
     lines
+        .into_iter()
         .filter_map(|line| match line {
             MenuLine::Choice { name, .. } => Some(name),
             _ => None,
@@ -46,7 +59,7 @@ fn the_list_names_the_source_only_when_there_is_more_than_one(cx: &mut TestAppCo
     let main = screen.main;
     assert!(screen.shows(main, LEDGER));
     assert!(screen.shows(main, REFUNDS));
-    screen.press("alt-cmd-f");
+    screen.press(SEARCH);
     type_text(&mut screen, "ledger");
     assert!(screen.has(main, "chat-source"));
     screen.press("escape");
@@ -69,11 +82,11 @@ fn the_keyboard_opens_a_chat_that_only_shows_what_it_can_do(cx: &mut TestAppCont
     assert!(!screen.has(main, "show-terminal"));
     assert!(!screen.has(main, "send"));
     screen.right_click_label(main, LEDGER);
-    let elsewhere = menu_names(&screen);
+    let elsewhere = menu_names(&mut screen);
     assert!(elsewhere.contains(&"Pin".to_owned()));
     assert!(!elsewhere.contains(&"Close Tab…".to_owned()));
     screen.right_click_label(main, REFUNDS);
-    assert!(menu_names(&screen).contains(&"Close Tab…".to_owned()));
+    assert!(menu_names(&mut screen).contains(&"Close Tab…".to_owned()));
 }
 
 #[gpui_kit::test]
