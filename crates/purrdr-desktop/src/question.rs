@@ -5,11 +5,33 @@ use gpui_kit::component::dialog::{DialogButtonProps, DialogId};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, IntoElement, Role, Window, div};
+use gpui_kit::{AnyWindowHandle, App, Window};
 
 use crate::layout;
 use crate::parts::{heading, labelled, paragraph};
 use crate::system::habits;
 use crate::system_panels::{Question, QuestionList, panels};
+
+pub struct Shown<T> {
+    pub about: T,
+    pub window: AnyWindowHandle,
+    pub dialog: Option<DialogId>,
+}
+
+impl<T: PartialEq> Shown<T> {
+    pub fn take_back_old(shown: &mut Option<Self>, now: Option<&T>, cx: &mut App) {
+        let windows = cx.windows();
+        let old =
+            shown.take_if(|shown| Some(&shown.about) != now || !windows.contains(&shown.window));
+        if let Some(old) = old
+            && let Some(dialog) = old.dialog
+        {
+            old.window
+                .update(cx, |_, window, cx| window.close_dialog_by_id(dialog, cx))
+                .ok();
+        }
+    }
+}
 
 impl Question {
     pub fn new(title: impl Into<String>, told: impl Into<String>, yes: impl Into<String>) -> Self {

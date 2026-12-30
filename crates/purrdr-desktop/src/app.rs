@@ -14,6 +14,9 @@ use purrdr_desktop_core::{
     Action, AddingHost, ChatKey, Columns, Content, Desktop, HostId, HostPart, Language,
     LoginItemStatus, NewDeviceKey, Notification, NotificationTag, OpenedAgain, Place, SettingsPage,
     State, Step, TabAct, Text, UpkeepAct, VersionCheck, ViewAct, Viewer, WindowPlacement,
+    Action, AddingHost, AskedTo, ChatKey, Columns, Content, Desktop, HostId, Language,
+    LoginItemStatus, NewDeviceKey, Notification, NotificationTag, OpenedAgain, Place, SettingsPage,
+    State, Step, Text, Typed, VersionCheck, WindowPlacement,
 };
 
 use crate::arrangement::Arrangement;
@@ -26,6 +29,7 @@ use crate::keys::{self, LatestMessage, PageDown, PageUp};
 use crate::login_item::{self, LoginItem, LoginItemAnswer, LoginItemNews};
 use crate::main_window::MainWindow;
 use crate::notifier::{Clicks, Notifier, Permission, Permissions, Sounds, Withdrawn};
+use crate::opened_link::LinkNotices;
 use crate::parts::{Words, window_options};
 use crate::settings_window::SettingsWindow;
 use crate::system::{self, System, habits};
@@ -83,6 +87,7 @@ struct Shell {
     is_quitting: bool,
     explains_closing: bool,
     tailscale: Entity<TailscaleView>,
+    link_notices: Entity<LinkNotices>,
 }
 
 impl Global for Shell {}
@@ -111,6 +116,7 @@ pub fn start_as(
     let updates = desktop.take_updates();
     let desktop = cx.new(|_| desktop);
     let tailscale = cx.new(|cx| TailscaleView::new(desktop.clone(), cx));
+    let link_notices = cx.new(|cx| LinkNotices::new(desktop.clone(), cx));
     cx.set_global(Shell {
         desktop: desktop.clone(),
         notifier: notifier.clone(),
@@ -142,6 +148,7 @@ pub fn start_as(
         is_quitting: false,
         explains_closing: false,
         tailscale,
+        link_notices,
     });
     show_choices(&shown, cx);
     follow(&*notifier, cx);
@@ -275,10 +282,24 @@ fn open_notification(tag: NotificationTag, cx: &mut App) {
         show_chat_window(&chat, cx);
         cx.activate(true);
     } else if is_about_host && has_main {
+    let is_about_host = shell.desktop.read(cx).state().host_of(&tag).is_some();
+    apply(Action::OpenNotification(tag), cx);
+    come_forward_to(is_about_host, cx);
+}
+
+pub fn open_link(link: Typed, cx: &mut App) {
+    let state = cx.global::<Shell>().desktop.read(cx).state();
+    let is_about_host = state.linked_host(&link).is_some();
+    apply(Action::OpenLink(link), cx);
+    come_forward_to(is_about_host, cx);
+}
+
+fn come_forward_to(settings: bool, cx: &mut App) {
+    if settings && cx.global::<Shell>().main.is_some() {
         open_settings(cx);
         cx.activate(true);
     } else {
-        cx.global_mut::<Shell>().then_opens_settings = is_about_host;
+        cx.global_mut::<Shell>().then_opens_settings = settings;
         come_forward(cx);
     }
 }
@@ -515,6 +536,11 @@ pub fn open_from_list(chat: ChatKey, cx: &mut App) {
 fn ask_about_tailscale(cx: &mut App) {
     let view = cx.global::<Shell>().tailscale.clone();
     view.update(cx, |_, cx| TailscaleView::follow_later(cx));
+fn ask_what_waits(cx: &mut App) {
+    let shell = cx.global::<Shell>();
+    let (tailscale, link_notices) = (shell.tailscale.clone(), shell.link_notices.clone());
+    tailscale.update(cx, |_, cx| TailscaleView::follow_later(cx));
+    link_notices.update(cx, |_, cx| LinkNotices::follow_later(cx));
 }
 
 pub fn window_to_ask_in(cx: &App) -> Option<AnyWindowHandle> {
@@ -632,7 +658,7 @@ fn listen(cx: &mut App) {
     cx.on_action(|_: &LatestMessage, cx| in_conversation(cx, ConversationView::go_to_latest));
     cx.on_window_closed(|cx, closed| {
         show_menus(cx);
-        ask_about_tailscale(cx);
+        ask_what_waits(cx);
         let main = cx.global::<Shell>().main;
         if main.is_some_and(|main| main.window_id() == closed) {
             let shell = cx.global_mut::<Shell>();
@@ -683,8 +709,11 @@ fn listen(cx: &mut App) {
 
 pub fn listen_for_opening(mut opened_again: OpenedAgain, cx: &mut App) {
     cx.spawn(async move |cx| {
-        while opened_again.next().await.is_some() {
-            cx.update(come_forward);
+        while let Some(asked) = opened_again.next().await {
+            cx.update(|cx| match asked {
+                AskedTo::ComeForward => come_forward(cx),
+                AskedTo::Open(link) => open_link(link, cx),
+            });
         }
     })
     .detach();
@@ -1185,6 +1214,7 @@ fn open_main_window(cx: &mut App) {
             show_menus(cx);
             bring_chats_back(cx);
             ask_about_tailscale(cx);
+            ask_what_waits(cx);
             if opens_settings {
                 open_settings(cx);
             }

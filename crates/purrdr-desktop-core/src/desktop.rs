@@ -28,6 +28,7 @@ use crate::new_chat::{Arrived, Leaving, NewChats};
 use crate::new_devices::NewDevices;
 use crate::notes::{Notes, Wanted};
 use crate::notifications::Notifications;
+use crate::opened_links::{Destination, OpenedLinks, host_called};
 use crate::outbox::Outbox;
 use crate::pane_layout::terminal_tabs;
 use crate::plan_usage::PlanUsages;
@@ -60,13 +61,13 @@ use crate::{
     VersionCheck, ViewAct, Viewer, WhyNotChanged, WindowEnd, WindowPlacement, WorktreeAct,
     CheckFailure, Columns, Composer, ConnectionDraft, ConnectionTest, ConversationPhase,
     EditingConnection, FolderName, Host, HostIcon, HostId, HostStatus, HostUpkeep, Language,
-    LanguageChoice, LeftOnHost, LoginItemStatus, LookElsewhere, NewChat, NewChatAct, NewDevice,
-    NewDeviceKey, NewVersion, NewWorktree, Notification, NotificationKind, NotificationPermission,
-    NotificationTag, OutgoingId, PairingFailure, PairingLink, Panes, Place, RequestAct,
-    RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage, SettingsTrouble, Step,
-    TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey, TerminalSize,
-    TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates, UpkeepAct, UsageAgent,
-    UsageCard, VersionCheck, WhyNotChanged, WindowPlacement, WorktreeAct,
+    LanguageChoice, LeftOnHost, LinkNotice, LoginItemStatus, LookElsewhere, NewChat, NewChatAct,
+    NewDevice, NewDeviceKey, NewVersion, NewWorktree, Notification, NotificationKind,
+    NotificationPermission, NotificationTag, OutgoingId, PairingFailure, PairingLink, Panes, Place,
+    RequestAct, RequestCard, RequestKey, RequestNotice, RowId, Services, SettingsPage,
+    SettingsTrouble, Step, TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey,
+    TerminalSize, TerminalStatus, TerminalTab, Text, ThisComputer, Typed, Update, Updates,
+    UpkeepAct, UsageAgent, UsageCard, VersionCheck, WhyNotChanged, WindowPlacement, WorktreeAct,
 };
 
 pub const SIDEBAR_WIDTHS: RangeInclusive<f32> = 240. ..=400.;
@@ -103,6 +104,9 @@ pub enum Action {
     LookAtChatWindow(Option<ChatKey>),
     InView(Viewer, ViewAct),
     OpenNotification(NotificationTag),
+    OpenLink(Typed),
+    AnswerLinkNotice(LinkNotice, bool),
+    JoinByLink,
     ToggleSidebar(Columns),
     ShowSidebar(Columns),
     NewChat,
@@ -239,6 +243,7 @@ pub struct State {
     new_devices: Vec<NewDevice>,
     pub tailscale_sign_in: Option<TailscaleSignIn>,
     pub unfinished_sign_in: Option<HostId>,
+    pub link_notice: Option<LinkNotice>,
     pub connections_not_saved: Option<HostId>,
     pub editing_connection: Option<EditingConnection>,
     pub connection_test: Option<ConnectionTest>,
@@ -341,6 +346,13 @@ impl State {
 
     pub(crate) fn chats(&self) -> &[Chat] {
         &self.chats
+    }
+
+    pub fn linked_host(&self, link: &Typed) -> Option<&HostId> {
+        match Destination::of(link)? {
+            Destination::Host(host) => host_called(&host, &self.hosts),
+            Destination::Pairing(_) | Destination::Chat { .. } => None,
+        }
     }
 
     pub fn chats_needing_you(&self) -> Vec<&Chat> {
@@ -804,6 +816,7 @@ pub struct Desktop {
     new_chats: NewChats,
     new_devices: NewDevices,
     sign_ins: TailscaleSignIns,
+    opened_links: OpenedLinks,
     upkeep: Upkeep,
     plan_usages: PlanUsages,
     reading: Option<ChatKey>,
@@ -858,6 +871,7 @@ impl Desktop {
             new_devices: Vec::new(),
             tailscale_sign_in: None,
             unfinished_sign_in: None,
+            link_notice: None,
             connections_not_saved: None,
             editing_connection: None,
             connection_test: None,
@@ -1117,6 +1131,12 @@ impl Desktop {
                     self.notifications.take_back(&tag);
                     self.act(Action::ShowSettingsPage(SettingsPage::Hosts));
                 }
+            }
+            Action::OpenLink(link) => self.open_link(&link),
+            Action::AnswerLinkNotice(notice, agrees) => self.answer_link_notice(notice, agrees),
+            Action::JoinByLink => {
+                let to_add = self.adding.join_by_link();
+                self.add(to_add);
             }
             Action::ToggleSidebar(Columns::One) => {
                 self.state.sidebar_in_front = !self.state.sidebar_in_front;
@@ -1536,6 +1556,7 @@ impl Desktop {
         self.keep_read();
         self.keep_new_devices();
         self.keep_sign_ins();
+        self.keep_opened_links();
         self.keep_notifications();
         self.keep_upkeep();
         self.keep_plan_usage();
@@ -1977,6 +1998,50 @@ impl Desktop {
         }
     }
 
+    fn open_link(&mut self, link: &Typed) {
+        self.opened_links.starts_over();
+        match Destination::of(link) {
+            Some(Destination::Pairing(link)) if self.adding.is_joining(&link) => {}
+            Some(Destination::Pairing(link)) if self.adding.is_replaced_by_a_link() => {
+                self.opened_links.offer(link);
+            }
+            Some(Destination::Pairing(link)) => self.show_link(link),
+            Some(Destination::Host(host)) => match host_called(&host, &self.state.hosts).cloned() {
+                Some(host) => self.act(Action::ShowHostPage(host)),
+                None => self.opened_links.tell(LinkNotice::HostNotAdded),
+            },
+            Some(Destination::Chat { host, tab }) => {
+                let host = host_called(&host, &self.state.hosts);
+                match host.map(|host| ChatKey::in_tab(host, tab)) {
+                    Some(chat) if !self.hosts.is_closed(&chat) => {
+                        self.opened_links.awaits(chat.clone());
+                        self.act(Action::OpenChat(chat));
+                    }
+                    _ => self.opened_links.tell(LinkNotice::ChatNotFound),
+                }
+            }
+            None => self.opened_links.tell(LinkNotice::NotUnderstood),
+        }
+    }
+
+    fn show_link(&mut self, link: PairingLink) {
+        self.adding.show_link(link);
+        self.state.sidebar_in_front = false;
+        self.state.guide_behind = false;
+    }
+
+    fn answer_link_notice(&mut self, notice: LinkNotice, agrees: bool) {
+        let offered = self.opened_links.answered(notice);
+        if !agrees {
+            return;
+        }
+        if let Some(link) = offered {
+            self.show_link(link);
+        } else if notice == LinkNotice::HostNotAdded {
+            self.open_guide(None);
+        }
+    }
+
     fn open_guide(&mut self, to: Option<HostId>) {
         self.adding.open(to);
         self.state.sidebar_in_front = false;
@@ -2310,6 +2375,7 @@ impl Desktop {
                 }
                 Err(NotKept) => self.adding.host_gone(&paired),
             },
+            Outcome::LinkExpired => self.opened_links.tell(LinkNotice::PairingLinkExpired),
             Outcome::LeftBehind(host) => self.left_behind(host.as_ref()),
         }
     }
@@ -3055,6 +3121,12 @@ impl Desktop {
         self.sign_ins.follow(&self.state.hosts);
         self.state.tailscale_sign_in = self.sign_ins.shown();
         self.state.unfinished_sign_in = self.sign_ins.unfinished();
+    }
+
+    fn keep_opened_links(&mut self) {
+        let selected = self.state.selected.as_ref();
+        self.opened_links.follow(selected, &self.hosts);
+        self.state.link_notice = self.opened_links.notice();
     }
 
     fn keep_new_devices(&mut self) {

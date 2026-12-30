@@ -15,7 +15,7 @@ use crate::secrets::{Asking, SecretStoreFailed};
 use crate::services::{Event, Reach, Reporter};
 use crate::{
     AddingHost, AddingWay, ConnectionKind, ConnectionMethod, HostId, HostServiceId, HostSetup,
-    LinkProblem, PairingFailure, PairingLink, PresentedHostKey, ThisComputer, Typed,
+    LinkProblem, LinkedHost, PairingFailure, PairingLink, PresentedHostKey, ThisComputer, Typed,
     VerificationCode,
 };
 
@@ -38,6 +38,7 @@ enum Flow {
     Pasting {
         problem: Option<LinkProblem>,
     },
+    JoiningByLink(PairingLink),
     EnteringAddress {
         not_an_address: bool,
     },
@@ -56,6 +57,7 @@ struct UnderWay {
     way: AddingWay,
     step: Step,
     mistaken_for: Option<HostId>,
+    opened_link: Option<PairingLink>,
     _cancels_when_dropped: oneshot::Sender<()>,
 }
 
@@ -144,6 +146,7 @@ pub(crate) enum Outcome {
     Reached(Attempt, Reached),
     Add(Paired, ConnectionMethod, oneshot::Sender<()>),
     Refresh(Paired),
+    LinkExpired,
     LeftBehind(Option<HostId>),
 }
 
@@ -205,6 +208,7 @@ impl Adding {
         Some(match &self.flow {
             Flow::Closed => return None,
             Flow::Pasting { problem } => AddingHost::PasteLink { problem: *problem },
+            Flow::JoiningByLink(link) => AddingHost::JoinByLink(LinkedHost::of(link)),
             Flow::EnteringAddress { not_an_address } => AddingHost::EnterAddress {
                 not_an_address: *not_an_address,
             },
@@ -273,6 +277,43 @@ impl Adding {
         }
     }
 
+    pub fn is_joining(&self, link: &PairingLink) -> bool {
+        match &self.flow {
+            Flow::JoiningByLink(shown) => shown == link,
+            Flow::UnderWay(under_way) => under_way.opened_link.as_ref() == Some(link),
+            _ => false,
+        }
+    }
+
+    pub fn is_replaced_by_a_link(&self) -> bool {
+        matches!(
+            self.flow,
+            Flow::JoiningByLink(_)
+                | Flow::EnteringAddress { .. }
+                | Flow::EnteringSshDestination { .. }
+                | Flow::UnderWay(_)
+        )
+    }
+
+    pub fn show_link(&mut self, link: PairingLink) {
+        if matches!(self.flow, Flow::UnderWay(_)) {
+            self.to = None;
+        }
+        self.flow = Flow::JoiningByLink(link);
+    }
+
+    pub fn join_by_link(&mut self) -> Option<ToAdd> {
+        let Flow::JoiningByLink(link) = &self.flow else {
+            return None;
+        };
+        let link = link.clone();
+        let to_add = self.start(Way::Link(link.clone()));
+        if let Flow::UnderWay(under_way) = &mut self.flow {
+            under_way.opened_link = Some(link);
+        }
+        to_add
+    }
+
     pub fn paste_another(&mut self) {
         if matches!(
             self.flow,
@@ -337,6 +378,7 @@ impl Adding {
         matches!(
             self.flow,
             Flow::Pasting { .. }
+                | Flow::JoiningByLink(_)
                 | Flow::EnteringAddress { .. }
                 | Flow::EnteringSshDestination { .. }
                 | Flow::Failed(..)
@@ -355,6 +397,7 @@ impl Adding {
             way: way.shown(),
             step: Step::Connecting,
             mistaken_for: None,
+            opened_link: None,
             _cancels_when_dropped: cancels,
         });
         Some(ToAdd {
@@ -480,6 +523,10 @@ impl Adding {
             }
             Progress::Failed(failure) => {
                 let failure = failure.told_for(under_way.way);
+                if failure == PairingFailure::LinkNotAccepted && under_way.opened_link.is_some() {
+                    self.flow = Flow::Pasting { problem: None };
+                    return Some(Outcome::LinkExpired);
+                }
                 let left_on_host = failure.left_on_host();
                 self.flow = Flow::Failed(under_way.way, failure, left_on_host);
             }

@@ -12,6 +12,7 @@ use purrdr_desktop_core::{
 
 use crate::controls::ButtonLook as _;
 use crate::parts::{CopyButton, CopyLook, Words, bordered_card, labelled, note, small_note};
+use crate::question::Shown;
 use crate::system::habits;
 use crate::system_panels::Question;
 use crate::{app, layout, theme};
@@ -22,35 +23,10 @@ pub struct TailscaleView {
     told: Option<Shown<HostId>>,
 }
 
-struct Shown<T> {
-    about: T,
-    window: AnyWindowHandle,
-    dialog: Option<DialogId>,
-}
-
 struct SigningIn {
     desktop: Entity<Desktop>,
     key: TailscaleSignInKey,
     focus: FocusHandle,
-}
-
-impl<T> Shown<T> {
-    fn take_back(self, cx: &mut App) {
-        let Some(dialog) = self.dialog else {
-            return;
-        };
-        self.window
-            .update(cx, |_, window, cx| window.close_dialog_by_id(dialog, cx))
-            .ok();
-    }
-}
-
-fn take_old<T: PartialEq>(
-    shown: &mut Option<Shown<T>>,
-    now: Option<&T>,
-    windows: &[AnyWindowHandle],
-) -> Option<Shown<T>> {
-    shown.take_if(|shown| Some(&shown.about) != now || !windows.contains(&shown.window))
 }
 
 impl TailscaleView {
@@ -76,13 +52,8 @@ impl TailscaleView {
         let words = Words(state.language);
         let asked = state.tailscale_sign_in.as_ref().map(|asked| asked.key);
         let unfinished = state.unfinished_sign_in.clone();
-        let windows = cx.windows();
-        if let Some(old) = take_old(&mut self.asking, asked.as_ref(), &windows) {
-            old.take_back(cx);
-        }
-        if let Some(old) = take_old(&mut self.told, unfinished.as_ref(), &windows) {
-            old.take_back(cx);
-        }
+        Shown::take_back_old(&mut self.asking, asked.as_ref(), cx);
+        Shown::take_back_old(&mut self.told, unfinished.as_ref(), cx);
         let Some(window) = app::window_to_ask_in(cx) else {
             return;
         };

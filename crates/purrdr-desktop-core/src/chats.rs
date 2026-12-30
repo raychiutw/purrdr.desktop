@@ -55,6 +55,14 @@ impl ChatKey {
         }
     }
 
+    pub(crate) fn in_tab(host: &HostId, tab: String) -> Self {
+        Self {
+            host: host.clone(),
+            tab,
+            pane: None,
+        }
+    }
+
     pub(crate) fn beside(host: &HostId, chat: &relay::Chat) -> Self {
         Self {
             pane: Some(chat.id.pane().as_str().to_owned()),

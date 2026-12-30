@@ -615,6 +615,90 @@ texts! {
         en: "Paste Link",
         zh_hant: "貼上連結",
     }
+    AddHostWithLink {
+        en: "Add Host with Link",
+        zh_hant: "用連結新增主機",
+    }
+    LinkFilledThisIn {
+        en: "The pairing link you opened filled in the details below.",
+        zh_hant: "你打開的配對連結已經填好下面的內容。",
+    }
+    ConnectsWhenAdded {
+        en: "Purrdr hasn't connected yet. It connects only when you click Add.",
+        zh_hant: "Purrdr 還沒有連線，按「加入」才會連線。",
+    }
+    RelayIfUnreachable {
+        en: "Use Relay If It Can't Connect",
+        zh_hant: "連不到時改用中繼",
+    }
+    RelayAllowed {
+        en: "Allowed",
+        zh_hant: "可以",
+    }
+    RelayNotOffered {
+        en: "Not Available",
+        zh_hant: "沒有提供",
+    }
+    OnlyOverRelay {
+        en: "Relay Service Only",
+        zh_hant: "只用中繼服務",
+    }
+    AddOnlyYourHosts {
+        en: "Add Only Your Own Hosts",
+        zh_hant: "只加入你自己的主機",
+    }
+    AddOnlyYourHostsNext {
+        en: "If you didn't create this link yourself, click Cancel.",
+        zh_hant: "如果不是你自己產生的連結，請按「取消」。",
+    }
+    LinkNotUnderstood {
+        en: "Can't Open This Link",
+        zh_hant: "看不懂這個連結",
+    }
+    LinkNotUnderstoodNext {
+        en: "Purrdr can't open this link, so it was ignored. Nothing was changed. If it's a pairing link, create a new one on the host.",
+        zh_hant: "Purrdr 打不開這個連結，已經略過，沒有任何改變。如果是配對連結，請在主機上重新產生一個。",
+    }
+    LinkedChatNotFound {
+        en: "Can't Find This Chat",
+        zh_hant: "找不到這個聊天",
+    }
+    LinkedChatNotFoundNext {
+        en: "The chat was closed, or it's on a host you haven't added.",
+        zh_hant: "這個聊天已經關閉，或是在還沒加入的主機上。",
+    }
+    LinkedHostNotAdded {
+        en: "This Host Hasn't Been Added",
+        zh_hant: "還沒有加入這台主機",
+    }
+    LinkedHostNotAddedNext {
+        en: "To open this link, add that host first.",
+        zh_hant: "要打開這個連結，請先新增那台主機。",
+    }
+    PairingLinkExpired {
+        en: "This Pairing Link Has Expired",
+        zh_hant: "這個配對連結過期了",
+    }
+    PairingLinkExpiredNext {
+        en: "Run purrdr pair --computer on the host to get a new link.",
+        zh_hant: "請在主機上執行 purrdr pair --computer，取得新的連結。",
+    }
+    AskToUseNewLink {
+        en: "Use the New Link?",
+        zh_hant: "要改用新的連結嗎？",
+    }
+    AskToUseNewLinkNext {
+        en: "You're adding another host. Using the new link replaces what you've entered.",
+        zh_hant: "你正在新增另一台主機。改用新的連結會取代已經填的內容。",
+    }
+    UseNewLink {
+        en: "Use New Link",
+        zh_hant: "改用新的連結",
+    }
+    KeepCurrentLink {
+        en: "Keep Current",
+        zh_hant: "繼續目前的",
+    }
     KeepHostScreenOpen {
         en: "Keep that screen open on the host.",
         zh_hant: "主機上的那個畫面先不要關。",
