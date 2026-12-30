@@ -754,7 +754,8 @@ impl ConversationView {
 
     fn look_at(&mut self, file: &HostPath, cx: &mut Context<Self>) -> Look {
         let state = self.desktop.read(cx).state();
-        let is_away = host_of(state, &self.viewer).is_some_and(|host| told(host).troubled);
+        let is_away = host_of(state, &self.viewer)
+            .is_some_and(|host| !host.is_reached && told(host).troubled);
         let known = state.file(file).cloned();
         match self.pictures.look(file, known.as_ref(), cx) {
             Look::Loading(_) if is_away => Look::Failed(FileTrouble::LostConnection),
