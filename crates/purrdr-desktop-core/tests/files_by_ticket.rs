@@ -298,11 +298,8 @@ fn a_folder_with_protected_files_is_left_whole() {
         .refuses(&there("config"), "files_protected");
     running.select_file("config");
     running.on_files(FilesAct::Delete);
-    let trouble = match &running.window().question {
-        Some(FilesQuestion::Delete(deleting)) => deleting.trouble,
-        _ => None,
-    };
-    assert_eq!(trouble, Some(FilesTrouble::HoldsProtected));
+    assert!(running.window().question.is_none());
+    assert_eq!(running.window().protected.as_deref(), Some("config"));
     running.on_files(FilesAct::Answer(true));
     assert_eq!(running.managed_files().names_in(&there("config")).len(), 2);
 }

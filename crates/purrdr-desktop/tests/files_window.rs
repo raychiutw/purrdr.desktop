@@ -639,6 +639,16 @@ fn the_rest_cannot_be_tried_again_until_the_host_is_back(cx: &mut TestAppContext
     assert!(host.managed_files().names_in(LEDGER).is_empty());
 }
 
+fn becomes_read_only(screen: &mut Screen) {
+    let host = screen.computer.host.clone();
+    host.terminal().is_read_only();
+    host.goes_offline();
+    screen.settle();
+    host.comes_back();
+    screen.computer.wait(Duration::from_secs(150));
+    screen.settle();
+}
+
 #[gpui_kit::test]
 fn the_rest_cannot_be_tried_again_once_the_pairing_is_read_only(cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(System::Mac, &["b.txt"], cx);
@@ -649,12 +659,7 @@ fn the_rest_cannot_be_tried_again_once_the_pairing_is_read_only(cx: &mut TestApp
     screen.press_in(files, "cmd-backspace");
     screen.answer(files, true);
     host.managed_files().accepts(&there("b.txt"));
-    host.terminal().is_read_only();
-    host.goes_offline();
-    screen.settle();
-    host.comes_back();
-    screen.computer.wait(Duration::from_secs(150));
-    screen.settle();
+    becomes_read_only(&mut screen);
     let again = screen.find(files, "try-files-again");
     assert_eq!(again.disabled(), Some(true));
     let told = "This computer can only view this host, so it can’t try again.";
@@ -918,7 +923,7 @@ fn an_upload_that_may_have_arrived_is_not_sent_again(cx: &mut TestAppContext) {
     screen.settle();
     screen.click(files, "transfers");
     assert!(screen.shows(files, "report.csv, Not sure it finished"));
-    assert!(screen.shows(files, "1 File Wasn’t Uploaded"));
+    assert!(screen.shows(files, "Didn’t Finish (1)"));
     assert!(!screen.has(files, "try-transfers-again"));
     let told =
         "Purrdr won’t resend anything that may have finished. Check the folder on the host first.";
@@ -1297,10 +1302,83 @@ fn what_was_not_downloaded_is_counted(cx: &mut TestAppContext) {
     select(&mut screen, files, "a.txt");
     screen.press_in(files, "cmd-a");
     screen.choose("Download…");
-    let folder = screen.computer.folder().to_path_buf();
-    screen.picks_folder(folder);
+    let into = screen.computer.folder().join("chosen");
+    std::fs::create_dir_all(&into).expect("資料夾");
+    screen
+        .cx
+        .simulate_path_prompt_response(|_| Some(vec![into]));
+    screen.settle();
     if !screen.has(files, "clear-failed-transfers") {
         screen.click(files, "transfers");
     }
-    assert!(screen.shows(files, "1 of 2 Files Weren’t Downloaded"));
+    assert!(screen.shows(files, "1 of 2 Files Wasn’t Downloaded"));
+}
+
+#[gpui_kit::test]
+fn deleting_a_folder_with_a_file_tells_how_much_is_lost(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["src/1", "src/2", "a.txt"], cx);
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, "cmd-a");
+    screen.press_in(files, "cmd-backspace");
+    let asked = screen.panels.question().expect("問題");
+    assert_eq!(asked.title, "Delete These 2 Items?");
+    assert!(asked.told.contains("3 files"), "{}", asked.told);
+}
+
+#[gpui_kit::test]
+fn protected_files_do_not_hold_up_other_questions(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["keys/id", "report.csv"], cx);
+    let host = screen.computer.host.clone();
+    host.managed_files()
+        .refuses(&there("keys"), "files_protected");
+    select(&mut screen, files, "keys");
+    screen.press_in(files, "cmd-backspace");
+    assert!(screen.has(files, "files-protected"));
+    let report = on_this_computer(&screen, "report.csv", "new");
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    assert!(!screen.has(files, "files-protected"));
+    screen.click(files, "keep-both");
+    assert_eq!(host.managed_files().names_in(LEDGER).len(), 3);
+}
+
+#[gpui_kit::test]
+fn a_search_stays_open_while_it_is_emptied(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.pdf"], cx);
+    let narrow = size(px(568.), px(560.));
+    screen.cx.simulate_window_resize(files, narrow);
+    screen.cx.run_until_parked();
+    screen.click(files, "show-file-search");
+    screen.write_in(files, "a");
+    select(&mut screen, files, "a.pdf");
+    screen.click(files, "search-files");
+    screen.press_in(files, SELECT_ALL);
+    screen.press_in(files, "backspace");
+    assert!(screen.has(files, "search-files"));
+}
+
+#[gpui_kit::test]
+fn an_upload_is_not_tried_again_once_the_pairing_is_read_only(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
+    let host = screen.computer.host.clone();
+    host.refuses("folder.upload.start", "internal_error");
+    let report = on_this_computer(&screen, "report.csv", "new");
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    becomes_read_only(&mut screen);
+    if !screen.has(files, "try-transfers-again") {
+        screen.click(files, "transfers");
+    }
+    let again = screen.find(files, "try-transfers-again");
+    assert_eq!(again.disabled(), Some(true));
+}
+
+#[gpui_kit::test]
+fn skipping_everything_does_not_say_something_was_uploaded(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["report.csv"], cx);
+    let report = on_this_computer(&screen, "report.csv", "new");
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    screen.click(files, "skip-file");
+    assert_eq!(
+        banner(&mut screen, files, "files-done"),
+        "Replaced 0, kept both for 0, skipped 1."
+    );
 }

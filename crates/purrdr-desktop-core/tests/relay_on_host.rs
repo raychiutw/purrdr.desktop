@@ -639,6 +639,19 @@ fn a_read_only_device_cannot_change_the_relay() {
 }
 
 #[test]
+fn what_the_host_already_gave_cannot_be_cancelled() {
+    let mut running = added();
+    studio(&running).relay().moves_to(ELSEWHERE);
+    change_relay(&mut running, ELSEWHERE);
+    assert_eq!(step(&running), Some(&EditingStep::Saving));
+    running.apply(Action::CancelEditing);
+    assert_eq!(step(&running), Some(&EditingStep::Saving));
+    running.wait(5);
+    assert_eq!(step(&running), None);
+    assert_eq!(relay_of(&running), Some(ELSEWHERE));
+}
+
+#[test]
 fn cancelling_before_the_host_answers_keeps_the_relay() {
     let mut running = added();
     let before = relay_of(&running).map(str::to_owned);
