@@ -6,6 +6,8 @@ use crate::display_needs::{DisplayNeeds, display_needs};
 use crate::layout;
 use crate::system::habits;
 
+const BEHIND_DIALOG: f32 = 0.22;
+
 struct CurrentPalette(Palette, DisplayNeeds);
 
 impl Global for CurrentPalette {}
@@ -61,8 +63,10 @@ pub fn refresh(choice: AppearanceChoice, cx: &mut App) {
         theme.radius = layout::CONTROL_RADIUS;
         theme.radius_lg = card_radius;
         paint(&mut theme.colors, palette);
+        paint_plain_buttons(&mut theme.colors, palette);
+        theme.colors.overlay = hsla(palette, palette.shade()).opacity(BEHIND_DIALOG);
         if mac_look {
-            paint_mac(&mut theme.colors, palette);
+            theme.colors.group_box = hsla(palette, Token::SurfaceRaised);
         }
     });
 }
@@ -78,19 +82,26 @@ fn hsla(palette: Palette, token: Token) -> Hsla {
     .into()
 }
 
+fn paint_plain_buttons(theme: &mut ThemeColor, palette: Palette) {
+    let fill = hsla(palette, palette.plain_button());
+    let wash = hsla(palette, Token::PressedWash);
+    theme.button_secondary = fill;
+    theme.button_secondary_hover = fill.blend(wash);
+    theme.button_secondary_active = fill.blend(wash).blend(wash);
+}
+
+pub fn round_fill(is_ready: bool, cx: &App) -> Token {
+    if is_ready {
+        palette(cx).plain_button()
+    } else {
+        Token::DisabledFill
+    }
+}
+
 macro_rules! paint {
     ($theme:ident, $($color:expr => $($field:ident)+;)*) => {
         $($($theme.$field = $color;)+)*
     };
-}
-
-fn paint_mac(theme: &mut ThemeColor, palette: Palette) {
-    let of = |token| hsla(palette, token);
-    paint! { theme,
-        of(Token::SurfaceRaised) => group_box;
-        of(Token::PressedWash) => button_secondary;
-        of(Token::QuoteBar) => button_secondary_active;
-    }
 }
 
 fn paint(theme: &mut ThemeColor, palette: Palette) {
@@ -102,13 +113,12 @@ fn paint(theme: &mut ThemeColor, palette: Palette) {
         of(Token::OnFill) => switch_thumb slider_thumb;
         of(Token::QuoteBar) => switch;
         of(Token::SurfaceField) => muted secondary skeleton tab_bar_segmented
-            button_secondary description_list_label list_head table_head table_foot;
+            description_list_label list_head table_head table_foot;
         of(Token::SurfaceRaised) => popover;
         of(Token::SurfaceList) => sidebar;
         of(Token::SurfaceSelected) => sidebar_accent;
         of(Token::PressedWash) => accent list_hover list_active table_hover table_active
-            secondary_hover secondary_active button_hover button_active
-            button_secondary_hover button_secondary_active overlay;
+            secondary_hover secondary_active button_hover button_active;
         of(Token::Separator) => border input drag_border sidebar_border status_bar_border
             table_row_border window_border chart_grid;
         of(Token::Ink) => foreground accent_foreground button_foreground

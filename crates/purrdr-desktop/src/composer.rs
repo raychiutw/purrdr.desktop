@@ -417,7 +417,7 @@ impl Composer {
         let is_asking = composer.stopping == Stopping::Asking
             || composer.force_quit == Some(ForceQuit::UnderWay);
         let square = stop_square(cx).when(is_asking, |square| square.opacity(layout::DIMMED));
-        let button = round("stop", Token::DisabledFill, Token::Ink, cx)
+        let button = round("stop", theme::round_fill(!is_asking, cx), Token::Ink, cx)
             .accessibility_label(words.get(Text::Stop))
             .tooltip(words.get(Text::Stop))
             .disabled(is_asking)
