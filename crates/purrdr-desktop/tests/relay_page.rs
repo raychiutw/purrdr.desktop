@@ -458,3 +458,79 @@ fn a_window_without_a_code_closes_at_once(cx: &mut TestAppContext) {
     screen.close(settings);
     assert!(!screen.is_open(settings));
 }
+
+fn edits_relay(system: System, cx: &mut TestAppContext) -> (Screen<'_>, AnyWindowHandle) {
+    let (mut screen, settings) = open_on(Computer::new(), system, cx);
+    let office = screen.computer.another_host();
+    screen.click(settings, "set-up-relay");
+    enter(&mut screen, CLOUDFLARE_TOKEN);
+    screen.computer.host.relay().is("not_configured");
+    screen.click(settings, ("let-host-use", 0_usize));
+    host_joins(&mut screen);
+    screen.click(settings, "finish-host-relay");
+    let main = screen.main;
+    screen.press_in(main, support::add_host_keys(system));
+    screen.cx.simulate_input(main, &office.link());
+    screen.settle();
+    screen.press_in(main, "enter");
+    office.approve();
+    screen.settle();
+    screen.click(main, "show-chats");
+    screen.click_label(settings, "Studio Mac");
+    screen.click_label(settings, "More for Relay Service");
+    screen.pick(settings, "Edit…");
+    (screen, settings)
+}
+
+fn picks_the_other_relay(screen: &mut Screen, settings: AnyWindowHandle) {
+    screen.click(settings, "edited-relay");
+    screen.pick(settings, "relay.example");
+    screen.click(settings, "save-connection");
+    time_passes(screen, WAIT);
+}
+
+fn a_connection_moves_to_another_relay(system: System, cx: &mut TestAppContext) {
+    let (mut screen, settings) = edits_relay(system, cx);
+    assert!(screen.shows(settings, "Edit Relay Connection"));
+    let warned =
+        "After you switch to another relay service, this host must be able to reach it too.";
+    assert!(screen.shows(settings, warned));
+    let promise = "Save tests the connection first and only changes it if it works.";
+    assert!(screen.shows(settings, promise));
+    let relay = "https://relay.example";
+    screen.computer.host.relay().moves_to(relay);
+    picks_the_other_relay(&mut screen, settings);
+    assert!(!screen.shows(settings, "Edit Relay Connection"));
+    let saved = screen.saved();
+    let using = saved.state().relays.iter();
+    let using = using.filter(|service| service.address == relay);
+    assert_eq!(using.map(|service| service.hosts.len()).sum::<usize>(), 2);
+}
+
+#[gpui_kit::test]
+fn a_connection_moves_to_another_relay_on_macos(cx: &mut TestAppContext) {
+    a_connection_moves_to_another_relay(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn a_connection_moves_to_another_relay_on_windows(cx: &mut TestAppContext) {
+    a_connection_moves_to_another_relay(System::Windows, cx);
+}
+
+#[gpui_kit::test]
+fn a_host_not_on_that_relay_can_be_set_up_from_there(cx: &mut TestAppContext) {
+    let (mut screen, settings) = edits_relay(System::CURRENT, cx);
+    picks_the_other_relay(&mut screen, settings);
+    assert!(screen.shows(settings, "This Host Isn’t on That Relay Yet"));
+    assert!(!screen.has(settings, "save-anyway"));
+    screen.click(settings, "set-host-on-relay");
+    assert!(!screen.shows(settings, "Edit Relay Connection"));
+    assert!(screen.shows(settings, "Set Up the Relay on Studio Mac"));
+}
+
+#[gpui_kit::test]
+fn escape_leaves_the_relay_as_it_was(cx: &mut TestAppContext) {
+    let (mut screen, settings) = edits_relay(System::CURRENT, cx);
+    screen.press_in(settings, "escape");
+    assert!(!screen.shows(settings, "Edit Relay Connection"));
+}

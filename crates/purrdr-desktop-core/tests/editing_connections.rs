@@ -456,19 +456,6 @@ fn the_open_chat_and_what_is_written_stay_when_the_method_in_use_changes() {
 }
 
 #[test]
-fn only_addresses_and_destinations_can_be_edited() {
-    let mut running = Running::with_a_host();
-    let host = running.state().hosts[0].id.clone();
-    let relay = method(&running);
-    assert_eq!(
-        running.state().hosts[0].connections.current().kind,
-        ConnectionKind::Relay
-    );
-    running.apply(Action::EditConnection(host, relay));
-    assert_eq!(step(&running), None);
-}
-
-#[test]
 fn an_address_another_method_already_has_is_not_used_twice() {
     let mut running = over_ssh();
     let host = running.computer.host.clone();

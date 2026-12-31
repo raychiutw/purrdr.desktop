@@ -463,3 +463,13 @@ fn a_stopped_host_service_is_named_as_the_reason() {
     running.finish_retries();
     assert_eq!(running.status(), HostStatus::Connected);
 }
+
+#[test]
+fn this_computer_has_nothing_to_edit() {
+    let mut running = with_this_computer();
+    let host = running.state().hosts[0].id.clone();
+    let here = running.state().hosts[0].connections.current().clone();
+    assert!(!here.may_be_edited());
+    running.apply(Action::EditConnection(host, here.id));
+    assert_eq!(running.state().editing_connection, None);
+}

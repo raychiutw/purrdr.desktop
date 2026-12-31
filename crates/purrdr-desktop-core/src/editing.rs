@@ -8,7 +8,7 @@ use crate::secrets::Asking;
 use crate::services::{Event, Reach, Reporter};
 use crate::ssh::{destination_in, parts_of};
 use crate::{
-    AddingWay, ConnectionId, ConnectionKind, ConnectionMethod, HostId, HostServiceId,
+    AddingWay, ConnectionId, ConnectionKind, ConnectionMethod, HostId, HostServiceId, NotOnRelay,
     PairingFailure, PresentedHostKey, SshTrouble, Typed, VerificationCode,
 };
 
@@ -32,6 +32,7 @@ pub enum ConnectionFields {
         port: String,
         user: String,
     },
+    Relay,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -44,6 +45,9 @@ pub enum ConnectionDraft {
         host: Typed,
         port: Typed,
         user: Typed,
+    },
+    Relay {
+        address: Typed,
     },
 }
 
@@ -68,6 +72,8 @@ pub enum WhyNotChanged {
     AlreadyUsed,
     AnotherHost,
     CannotTell,
+    NotOnThatRelay,
+    RelayNotReady(NotOnRelay),
     Failed(PairingFailure),
 }
 
@@ -176,6 +182,7 @@ impl ConnectionDraft {
                 }
                 destination_in(&destination).map(NewPlace::Ssh)
             }
+            Self::Relay { .. } => None,
         }
     }
 }

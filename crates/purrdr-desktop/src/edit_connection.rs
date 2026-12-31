@@ -42,6 +42,7 @@ enum Fields {
         port: Entity<InputState>,
         user: Entity<InputState>,
     },
+    Relay,
 }
 
 impl Fields {
@@ -63,6 +64,7 @@ impl Fields {
                 port: field(port, USUAL_PORT),
                 user: field(user, ""),
             },
+            ConnectionFields::Relay => Self::Relay,
         }
     }
 
@@ -70,19 +72,23 @@ impl Fields {
         match self {
             Self::Https { address, code } => vec![address, code],
             Self::Ssh { host, port, user } => vec![host, port, user],
+            Self::Relay => Vec::new(),
         }
     }
 
-    fn first(&self) -> &Entity<InputState> {
+    fn first(&self) -> Option<&Entity<InputState>> {
         match self {
-            Self::Https { address, .. } => address,
-            Self::Ssh { host, .. } => host,
+            Self::Https { address, .. } => Some(address),
+            Self::Ssh { host, .. } => Some(host),
+            Self::Relay => None,
         }
     }
 
-    fn missing(&self, step: &EditingStep) -> &Entity<InputState> {
+    fn missing(&self, step: &EditingStep) -> Option<&Entity<InputState>> {
         match (self, step) {
-            (Self::Https { code, .. }, EditingStep::NotChanged(WhyNotChanged::NeedsCode)) => code,
+            (Self::Https { code, .. }, EditingStep::NotChanged(WhyNotChanged::NeedsCode)) => {
+                Some(code)
+            }
             _ => self.first(),
         }
     }
@@ -99,6 +105,9 @@ impl Fields {
                 port: typed(port),
                 user: typed(user),
             },
+            Self::Relay => ConnectionDraft::Relay {
+                address: Typed::default(),
+            },
         }
     }
 
@@ -106,6 +115,7 @@ impl Fields {
         match self {
             Self::Https { .. } => Text::EditHttps,
             Self::Ssh { .. } => Text::EditSsh,
+            Self::Relay => Text::RelayMethod,
         }
     }
 }
@@ -210,11 +220,10 @@ impl EditConnection {
 
     fn focus(&mut self, step: &EditingStep, window: &mut Window, cx: &mut Context<Self>) {
         self.in_fields = takes_input(step);
-        if self.in_fields {
-            let field = self.fields.missing(step).clone();
-            field.update(cx, |field, cx| field.focus(window, cx));
-        } else {
-            window.focus(&self.page_focus, cx);
+        let field = self.fields.missing(step).filter(|_| self.in_fields);
+        match field.cloned() {
+            Some(field) => field.update(cx, |field, cx| field.focus(window, cx)),
+            None => window.focus(&self.page_focus, cx),
         }
     }
 
@@ -274,6 +283,7 @@ impl EditConnection {
                     .child(typed("edited-user", Text::UserName, user))
                     .child(row(Text::SignInWith, key))
             }
+            Fields::Relay => rows,
         };
         v_flex()
             .w_full()
@@ -333,7 +343,7 @@ impl EditConnection {
         };
         let after_all = match &self.fields {
             Fields::Https { .. } => Text::SavedAnywayHttps,
-            Fields::Ssh { .. } => Text::SavedAnywaySsh,
+            Fields::Ssh { .. } | Fields::Relay => Text::SavedAnywaySsh,
         };
         let told = words.get(Text::NothingChanged).replace("{next}", &next);
         shown
@@ -352,7 +362,7 @@ impl EditConnection {
             WhyNotChanged::NotAnAddress => {
                 return Told::Hint(match &self.fields {
                     Fields::Https { .. } => Text::NotAnAddress,
-                    Fields::Ssh { .. } => Text::CheckSshFields,
+                    Fields::Ssh { .. } | Fields::Relay => Text::CheckSshFields,
                 });
             }
             WhyNotChanged::NeedsCode => return Told::Hint(Text::NeedsCode),
@@ -364,6 +374,9 @@ impl EditConnection {
             WhyNotChanged::CannotTell => {
                 let next = words.get(Text::CannotTellSameHostNext);
                 return Told::Failed(Text::CannotTellSameHost, next.into());
+            }
+            WhyNotChanged::NotOnThatRelay | WhyNotChanged::RelayNotReady(_) => {
+                PairingFailure::Unknown
             }
             WhyNotChanged::Failed(failure) => failure,
         };
