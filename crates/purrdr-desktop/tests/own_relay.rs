@@ -409,3 +409,45 @@ fn every_control_on_the_way_is_reached_by_tab(cx: &mut TestAppContext) {
         assert!(reached, "{control}");
     }
 }
+
+#[gpui_kit::test]
+fn updating_names_no_host_when_none_uses_the_relay(cx: &mut TestAppContext) {
+    let mut screen = over_https(cx);
+    let settings = open_tall_hosts(&mut screen);
+    enter_token(&mut screen, settings);
+    screen.click(settings, "finish-relay-setup");
+    let cloudflare = screen.computer.cloudflare.clone();
+    let address = screen.saved().state().relays[0].address.clone();
+    let account = address
+        .trim_start_matches("https://purrdr-relay.")
+        .split('.')
+        .next()
+        .expect("名稱")
+        .to_owned();
+    cloudflare.has_relay(PERSONAL, &account, "1.4.0");
+    screen.click(settings, ("show-relay", 0_usize));
+    screen.click(settings, "update-relay");
+    let question = screen.panels.question().expect("先問");
+    assert!(question.told.contains("沒有主機經中繼連線"));
+    assert!(!question.told.contains("Studio Mac"), "{}", question.told);
+}
+
+#[gpui_kit::test]
+fn a_host_too_old_to_tell_its_relay_usage_asks_for_an_update(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.is_version("0.25.0");
+    let mut screen = in_chinese(computer, System::Mac, cx);
+    add_host(&mut screen, "Studio Mac");
+    let settings = opens_usage(&mut screen);
+    says(
+        &mut screen,
+        settings,
+        &["Studio Mac", "要看用量，請先更新主機服務。"],
+    );
+    for wrong in ["0%", "讀不到各主機的中繼用量"] {
+        assert!(!mentions(&mut screen, settings, wrong), "{wrong}");
+    }
+    screen.click(settings, "update-host-for-relay-usage");
+    let title = screen.find(settings, "host-name");
+    assert_eq!(title.label(), Some("主機服務"));
+}
