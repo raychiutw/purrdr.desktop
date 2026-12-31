@@ -21,8 +21,8 @@ fn status(screen: &mut Screen, files: AnyWindowHandle) -> String {
     shown.label().expect("狀態列").to_owned()
 }
 
-fn banner(screen: &mut Screen, files: AnyWindowHandle) -> String {
-    let shown = screen.find(files, "files-banner");
+fn banner(screen: &mut Screen, files: AnyWindowHandle, id: &'static str) -> String {
+    let shown = screen.find(files, id);
     shown.label().expect("提示").to_owned()
 }
 
@@ -255,6 +255,51 @@ fn searching_and_sorting_change_what_is_listed(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_long_folder_says_when_the_rest_is_loaded(cx: &mut TestAppContext) {
+    let names = ["many/a", "many/b", "many/c"];
+    let (mut screen, files) = with_files(System::Mac, &names, cx);
+    let host = screen.computer.host.clone();
+    host.managed_files().lists_at_once(2);
+    screen.double_click(files, there("many"));
+    assert_eq!(
+        banner(&mut screen, files, "files-more"),
+        "Showing the first 2 items. Searching or sorting loads the rest."
+    );
+    host.holds("files.list");
+    screen.press_in(files, "cmd-f");
+    screen.write_in(files, "a");
+    assert_eq!(
+        banner(&mut screen, files, "files-more"),
+        "Loading the rest of this folder… 2 items so far."
+    );
+    screen.write_in(files, "zz");
+    assert!(!screen.shows(files, "No Results for “azz”"));
+    assert!(screen.has(files, "loading-files"));
+    host.answers_again("files.list");
+    screen.settle();
+    assert!(screen.shows(files, "No Results for “azz”"));
+}
+
+#[gpui_kit::test]
+fn a_long_folder_says_when_the_rest_could_not_be_loaded(cx: &mut TestAppContext) {
+    let names = ["many/a", "many/b", "many/c"];
+    let (mut screen, files) = with_files(System::Mac, &names, cx);
+    let host = screen.computer.host.clone();
+    host.managed_files().lists_at_once(2);
+    screen.double_click(files, there("many"));
+    host.refuses("files.list", "internal_error");
+    screen.press_in(files, "cmd-f");
+    screen.write_in(files, "a");
+    let heard = screen.read_by_screen_reader(files).join("\n");
+    let told = "Only the first 2 items were loaded. Search and sort don't cover the rest.";
+    assert!(heard.contains(told), "{heard}");
+    assert!(heard.contains("Can't Show This Folder"), "{heard}");
+    host.accepts("files.list");
+    screen.click(files, "load-more-files");
+    assert!(!screen.has(files, "load-more-files"));
+}
+
+#[gpui_kit::test]
 fn a_right_click_offers_what_a_mac_offers(cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(System::Mac, &["README.md"], cx);
     assert_eq!(
@@ -292,7 +337,7 @@ fn a_read_only_pairing_can_only_browse_and_download(cx: &mut TestAppContext) {
     screen.click(files, "allow-files");
     screen.double_click(files, LEDGER.to_owned());
     assert_eq!(
-        banner(&mut screen, files),
+        banner(&mut screen, files, "files-read-only"),
         "This computer is paired as read-only. You can only browse and download."
     );
     let menu = menu_on(&mut screen, files, "README.md");
@@ -372,7 +417,7 @@ fn what_cannot_be_shown_is_explained(cx: &mut TestAppContext) {
     host.goes_offline();
     screen.settle();
     assert_eq!(
-        banner(&mut screen, files),
+        banner(&mut screen, files, "files-offline"),
         "Studio Mac Is Offline This folder reloads when you reconnect."
     );
     assert!(has_row(&mut screen, files, "README.md"));

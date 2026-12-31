@@ -879,7 +879,14 @@ fn status(view: &View, shown: &FilesWindow, words: &Words, cx: &App) -> Div {
         )
 }
 
-fn banner(icon: Icon, title: String, told: Option<String>, buttons: Vec<Button>, cx: &App) -> Div {
+fn banner(
+    id: &'static str,
+    icon: Icon,
+    title: String,
+    told: Option<String>,
+    buttons: Vec<Button>,
+    cx: &App,
+) -> Div {
     let label = match &told {
         Some(told) => format!("{title} {told}"),
         None => title.clone(),
@@ -895,7 +902,7 @@ fn banner(icon: Icon, title: String, told: Option<String>, buttons: Vec<Button>,
         .border_color(cx.theme().border)
         .child(icon.small().flex_none())
         .child(
-            labelled("files-banner", Role::Status, label.into())
+            labelled(id, Role::Status, label.into())
                 .flex()
                 .flex_col()
                 .flex_1()
@@ -915,7 +922,7 @@ fn banners(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
     let read_only = shown.is_read_only.then(|| {
         let icon = Icon::new(MoreIcons::Lock).text_color(quiet);
         let told = words.get(Text::OnlyBrowseAndDownload).to_owned();
-        banner(icon, told, None, Vec::new(), cx)
+        banner("files-read-only", icon, told, None, Vec::new(), cx)
     });
     let too_old = shown.is_allowed
         && shown.is_reached
@@ -931,6 +938,7 @@ fn banners(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
             .on_click(move |_, _, cx| app::show_host_service(host.clone(), cx));
         let told = words.about(Text::UpdateToUploadFiles, &shown.host_name);
         banner(
+            "files-no-uploads",
             Icon::new(MoreIcons::Upload).text_color(quiet),
             told,
             None,
@@ -951,6 +959,7 @@ fn banners(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
             .label(words.get(Text::GotIt))
             .on_click(move |_, _, cx| act(&to_leave, FilesAct::DismissOutside, cx));
         banner(
+            "files-outside",
             Icon::new(MoreIcons::Lock).text_color(caution),
             words.get(Text::CannotShowInFiles).to_owned(),
             Some(words.about(Text::OutsideAllowed, path)),
@@ -970,6 +979,7 @@ fn banners(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
             .label(words.get(Text::GotIt))
             .on_click(move |_, _, cx| act(&host, FilesAct::DismissTransfer(id), cx));
         banner(
+            "files-gone",
             Icon::new(IconName::TriangleAlert).text_color(caution),
             words.about(Text::NamedFileIsGone, &kept.name),
             Some(words.get(Text::FileIsGoneTold).to_owned()),
@@ -980,6 +990,7 @@ fn banners(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
     let has_old = shown.is_read && !shown.items.is_empty();
     let offline = (has_old && !shown.is_reached).then(|| {
         banner(
+            "files-offline",
             Icon::new(MoreIcons::WifiOff).text_color(quiet),
             words.about(Text::NamedHostIsOffline, &shown.host_name),
             Some(words.get(Text::ReloadsWhenBack).to_owned()),
@@ -996,6 +1007,7 @@ fn banners(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
             .label(words.get(Text::TryAgain))
             .on_click(move |_, _, cx| act(&host, FilesAct::Reload, cx));
         banner(
+            "files-trouble",
             Icon::new(IconName::TriangleAlert).text_color(cx.theme().danger),
             words.get(Text::CannotShowFolder).to_owned(),
             Some(words.get(why(trouble)).to_owned()),
@@ -1116,7 +1128,7 @@ fn why_empty(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Option<D
             cx,
         ));
     }
-    if !shown.is_read {
+    if !shown.is_read || shown.is_loading_rest {
         let color = cx.theme().muted_foreground;
         let told = words.get(Text::LoadingFolder);
         return Some(
@@ -1335,8 +1347,16 @@ fn files(
             .loading(shown.is_loading_more)
             .disabled(shown.is_loading_more || !shown.is_reached)
             .on_click(move |_, _, cx| act(&host, FilesAct::LoadMore, cx));
-        let told = words.counted(Text::OnlyFirstItems, grouped(shown.total));
+        let told = if shown.is_loading_rest {
+            Text::LoadingOtherItems
+        } else if shown.trouble.is_some() || !shown.is_reached {
+            Text::OtherItemsNotLoaded
+        } else {
+            Text::OnlyFirstItems
+        };
+        let told = words.counted(told, grouped(shown.total));
         banner(
+            "files-more",
             Icon::new(IconName::Info).text_color(cx.theme().muted_foreground),
             told,
             None,

@@ -155,6 +155,14 @@ impl Browsing {
         self.reading.is_some() && !self.is_loading()
     }
 
+    fn needs_all(&self) -> bool {
+        self.sort != FileSort::default() || !self.search.trim().is_empty()
+    }
+
+    pub fn is_loading_rest(&self) -> bool {
+        self.needs_all() && self.is_loading_more()
+    }
+
     pub fn is_read(&self) -> bool {
         self.is_read
     }
@@ -168,8 +176,7 @@ impl Browsing {
     }
 
     pub fn ask(&mut self, tickets: &mut u64) -> Option<(u64, ToReadFolder)> {
-        let needs_all = self.sort.by != FileOrder::Name || !self.search.trim().is_empty();
-        if needs_all && self.trouble.is_none() {
+        if self.needs_all() && self.trouble.is_none() {
             self.load_more();
         }
         self.reading.as_mut()?.ask(tickets)

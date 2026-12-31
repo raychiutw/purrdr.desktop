@@ -7388,8 +7388,16 @@ texts! {
         zh_hant: "看怎麼加入",
     }
     OnlyFirstItems {
-        en: "Showing the first {count} items. Search and sort cover only the items loaded so far.",
-        zh_hant: "顯示前 {count} 個項目。搜尋與排序只包含已載入的項目。",
+        en: "Showing the first {count} items. Searching or sorting loads the rest.",
+        zh_hant: "顯示前 {count} 個項目。搜尋或改變排序時會載入全部。",
+    }
+    LoadingOtherItems {
+        en: "Loading the rest of this folder… {count} items so far.",
+        zh_hant: "正在載入其餘的項目…目前有 {count} 個。",
+    }
+    OtherItemsNotLoaded {
+        en: "Only the first {count} items were loaded. Search and sort don't cover the rest.",
+        zh_hant: "只載入了前 {count} 個項目，搜尋與排序不包含其餘的項目。",
     }
     LoadMoreItems {
         en: "Load More",
