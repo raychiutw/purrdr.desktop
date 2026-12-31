@@ -1287,3 +1287,20 @@ fn deleting_a_few_files_names_them_in_chinese(cx: &mut TestAppContext) {
     assert!(screen.is_asked(files, told));
     screen.answer(files, false);
 }
+
+#[gpui_kit::test]
+fn what_was_not_downloaded_is_counted(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt", "b.txt"], cx);
+    let host = screen.computer.host.clone();
+    host.managed_files()
+        .refuses(&there("b.txt"), "files_permission_denied");
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, "cmd-a");
+    screen.choose("Download…");
+    let folder = screen.computer.folder().to_path_buf();
+    screen.picks_folder(folder);
+    if !screen.has(files, "clear-failed-transfers") {
+        screen.click(files, "transfers");
+    }
+    assert!(screen.shows(files, "1 of 2 Files Weren’t Downloaded"));
+}

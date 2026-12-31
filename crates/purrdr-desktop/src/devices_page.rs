@@ -1,4 +1,5 @@
 use gpui_kit::assets::IconName as MoreIcons;
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
@@ -305,7 +306,9 @@ fn choice(
                 .child(
                     check
                         .picture(
-                            labelled(("device-icon", place), Role::Image, "".into())
+                            div()
+                                .id(("device-icon", place))
+                                .test_support()
                                 .child(icon(cx)),
                         )
                         .told(small_note(&told, cx))

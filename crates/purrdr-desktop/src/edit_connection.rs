@@ -414,8 +414,9 @@ impl EditConnection {
             Told::Failed(title, next) => (title, next),
         };
         let after_all = match &self.fields {
-            Fields::Https { .. } => Text::SavedAnywayHttps,
-            Fields::Ssh { .. } | Fields::Relay { .. } => Text::SavedAnywaySsh,
+            Fields::Https { .. } => Some(Text::SavedAnywayHttps),
+            Fields::Ssh { .. } => Some(Text::SavedAnywaySsh),
+            Fields::Relay { .. } => None,
         };
         let old_may_have_stopped =
             why == WhyNotChanged::RelayNotReady(NotOnRelay::OldMayHaveStopped);
@@ -449,7 +450,7 @@ impl EditConnection {
                 shown.children(self.set_up(editing, words, cx))
             })
             .when(self.may_save_anyway(editing), |shown| {
-                shown.child(note(words.get(after_all), cx))
+                shown.children(after_all.map(|told| note(words.get(told), cx)))
             })
     }
 

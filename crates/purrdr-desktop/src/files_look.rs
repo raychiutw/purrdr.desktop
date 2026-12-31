@@ -103,7 +103,7 @@ pub fn window(
         .pb(layout::GAP)
         .border_b_1()
         .border_color(cx.theme().border)
-        .child(places(view, shown, words, cx))
+        .child(places(view, shown, words, width, cx))
         .child(wide_tools(view, shown, words, cx));
     frame
         .child(
@@ -392,6 +392,15 @@ fn search_field(view: &View, words: &Words, cx: &App) -> Input {
         .prefix(Icon::new(IconName::Search).text_color(quiet))
 }
 
+fn has_search(view: &View, shown: &FilesWindow, width: Pixels) -> bool {
+    width >= layout::FILES_WITH_SEARCH || view.shows_search || !shown.search.is_empty()
+}
+
+fn show_search(words: &Words, cx: &Context<View>) -> Button {
+    let name = words.get(Text::SearchFolder);
+    tool("show-file-search", IconName::Search, name, View::find, cx)
+}
+
 fn mac_tools(
     view: &View,
     shown: &FilesWindow,
@@ -403,22 +412,14 @@ fn mac_tools(
         true => layout::FILES_SIDEBAR_WIDTH - habits(cx).title_bar_start + layout::WIDE_GAP,
         false => layout::GAP,
     };
-    let has_room = width >= layout::FILES_WITH_SEARCH;
-    let search = if has_room || view.shows_search || !shown.search.is_empty() {
+    let search = if has_search(view, shown, width) {
         div()
             .flex_none()
             .w(layout::FILES_SEARCH_WIDTH)
             .child(capsule(search_field(view, words, cx), cx).h(layout::SEARCH_HEIGHT))
             .into_any_element()
     } else {
-        let show = tool(
-            "show-file-search",
-            IconName::Search,
-            words.get(Text::SearchFolder),
-            View::find,
-            cx,
-        );
-        round_button(show, false, cx)
+        round_button(show_search(words, cx), false, cx)
             .size(layout::SEARCH_HEIGHT)
             .into_any_element()
     };
@@ -493,7 +494,13 @@ fn mac_tools(
         .child(search)
 }
 
-fn places(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Div {
+fn places(
+    view: &View,
+    shown: &FilesWindow,
+    words: &Words,
+    width: Pixels,
+    cx: &Context<View>,
+) -> Div {
     let button =
         |id, icon, name, action: fn(&mut View, &mut Window, &mut Context<View>), can: bool| {
             tool(id, icon, words.get(name), action, cx).disabled(!can)
@@ -534,12 +541,14 @@ fn places(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>) -
                 .bg(cx.theme().secondary)
                 .child(trail(shown, false, words, cx)),
         )
-        .child(
-            div()
+        .child(match has_search(view, shown, width) {
+            true => div()
                 .flex_none()
                 .w(layout::FILES_SEARCH_WIDTH)
-                .child(search_field(view, words, cx)),
-        )
+                .child(search_field(view, words, cx))
+                .into_any_element(),
+            false => show_search(words, cx).into_any_element(),
+        })
 }
 
 fn wide_tools(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Div {
@@ -942,7 +951,11 @@ fn banners(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>) 
     let read_only = shown.is_read_only.then(|| {
         let icon = Icon::new(MoreIcons::Lock).text_color(quiet);
         let (title, told) = match view.refused_drop {
-            Some(_) => (Text::ReadOnlyCannotUpload, None),
+            Some(_) => {
+                let (on_mac, off_mac) =
+                    (Text::ReadOnlyCannotUpload, Text::ReadOnlyCannotUploadOffMac);
+                (on_this_system(on_mac, off_mac, cx), None)
+            }
             None => {
                 let next = words.about(Text::PairAgainToChange, &shown.host_name);
                 (Text::OnlyBrowseAndDownload, Some(next))

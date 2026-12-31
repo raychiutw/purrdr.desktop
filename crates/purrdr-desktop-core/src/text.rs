@@ -8015,6 +8015,10 @@ texts! {
         en: "This computer is paired as read-only and can’t upload. You can still drag files out to download them.",
         zh_hant: "這台電腦配對成唯讀，不能上傳。仍可以把檔案拖出去下載。",
     }
+    ReadOnlyCannotUploadOffMac {
+        en: "This computer is paired as read-only and can’t upload. You can still use Download… to save files.",
+        zh_hant: "這台電腦配對成唯讀，不能上傳。仍可以用「下載…」存檔案。",
+    }
     OneFile {
         en: "1 file",
         zh_hant: "1 個檔案",
@@ -8414,6 +8418,10 @@ texts! {
     SeeConnections {
         en: "See Connections",
         zh_hant: "看連線方式",
+    }
+    ShellsNeedFullPairing {
+        en: "Paired as read-only. To use it, pair again without choosing read-only.",
+        zh_hant: "這台電腦配對成唯讀。要使用，請重新配對，不要選唯讀。",
     }
     ShellsReadOnly {
         en: "This Computer Is Paired as Read-Only and Can’t Use the Login Shell",

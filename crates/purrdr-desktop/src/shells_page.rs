@@ -28,6 +28,7 @@ pub fn entrance(state: &State, host: &Host, words: &Words, cx: &App) -> Button {
         false => value,
     };
     let told = match barrier {
+        _ if is_refused => Some(Text::ShellsNeedFullPairing),
         Some(ShellBarrier::HostTooOld) => Some(Text::UpdateHostServiceFirst),
         Some(ShellBarrier::ThroughRelay) => Some(Text::ShellsNotThroughRelay),
         _ => None,
