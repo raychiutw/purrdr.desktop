@@ -12,8 +12,8 @@ use purrdr_desktop::{MenuLine, System};
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::Computer;
 use support::{
-    LEDGER, Notices, SELECT_ALL, Screen, add_host, open_files, open_host_page, strike, there,
-    with_files,
+    LEDGER, Notices, SELECT_ALL, Screen, add_host, open_files, open_host_page, strike, tab_until,
+    there, with_files,
 };
 
 const MIB: u64 = 1024 * 1024;
@@ -1476,4 +1476,71 @@ fn only_downloads_are_tried_again_once_the_pairing_is_read_only(cx: &mut TestApp
     host.managed_files().accepts(&there("a.txt"));
     screen.click(files, "try-transfers-again");
     assert!(screen.shows(files, "a.txt, Downloaded"));
+}
+
+fn a_delete_agreed_to_too_late_says_why(system: System, cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(system, &["a.txt"], cx);
+    let host = screen.computer.host.clone();
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, delete_key(system));
+    becomes_read_only(&mut screen);
+    screen.answer(files, true);
+    assert!(screen.shows(files, "“a.txt” Wasn’t Deleted"));
+    assert!(screen.shows(files, "What’s on the host hasn’t changed."));
+    let told = "This computer can only view this host, so it can’t try again.";
+    assert!(screen.shows(files, told));
+    assert_eq!(host.managed_files().names_in(LEDGER), ["a.txt"]);
+}
+
+#[gpui_kit::test]
+fn a_delete_agreed_to_too_late_says_why_on_macos(cx: &mut TestAppContext) {
+    a_delete_agreed_to_too_late_says_why(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn a_delete_agreed_to_too_late_says_why_on_windows(cx: &mut TestAppContext) {
+    a_delete_agreed_to_too_late_says_why(System::Windows, cx);
+}
+
+#[gpui_kit::test]
+fn a_delete_agreed_to_while_offline_is_not_done_later(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
+    let host = screen.computer.host.clone();
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, delete_key(System::Mac));
+    host.goes_offline();
+    screen.settle();
+    screen.answer(files, true);
+    assert!(screen.shows(files, "“a.txt” Wasn’t Deleted"));
+    host.comes_back();
+    screen.computer.wait(Duration::from_secs(150));
+    screen.settle();
+    assert_eq!(host.managed_files().names_in(LEDGER), ["a.txt"]);
+}
+
+fn the_keyboard_moves_to_the_list_when_the_sidebar_goes(system: System, cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(system, &["a.txt", "b.txt"], cx);
+    select(&mut screen, files, "a.txt");
+    let sidebar = ("allowed-folder", 0_usize);
+    let is_there = tab_until(&mut screen, files, |window| {
+        window.find(sidebar).focused() == Some(true)
+    });
+    assert!(is_there);
+    let narrow = size(px(600.), px(560.));
+    screen.cx.simulate_window_resize(files, narrow);
+    screen.cx.run_until_parked();
+    screen.settle();
+    assert!(!screen.has(files, sidebar));
+    screen.press_in(files, "down");
+    assert!(is_selected(&mut screen, files, "b.txt"));
+}
+
+#[gpui_kit::test]
+fn the_keyboard_moves_to_the_list_when_the_sidebar_goes_on_macos(cx: &mut TestAppContext) {
+    the_keyboard_moves_to_the_list_when_the_sidebar_goes(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn the_keyboard_moves_to_the_list_when_the_sidebar_goes_on_windows(cx: &mut TestAppContext) {
+    the_keyboard_moves_to_the_list_when_the_sidebar_goes(System::Windows, cx);
 }
