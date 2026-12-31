@@ -326,8 +326,10 @@ fn buttons(
             let save = save.map(|_| save_button(id, file, words, cx).into_any_element());
             let unknown = known.filter(|known| known.cannot_tell_if_saved());
             let again = unknown.map(|_| {
-                let again = button("again", Text::TryAgain, label(Text::TryAgain));
-                does(again, FileAct::TryAgain)
+                let asked = file.clone();
+                button("again", Text::TryAgain, label(Text::TryAgain))
+                    .on_click(move |_, _, cx| act(&asked, FileAct::TryAgain, cx))
+                    .into_any_element()
             });
             return save
                 .into_iter()
