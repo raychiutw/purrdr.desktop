@@ -9,8 +9,8 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Action, AddingHost, AddingWay, ConnectionKind, Content, Desktop, FirstStep, Host, HostId,
-    HostStatus, LinkProblem, PairingFailure, PairingLink, SshTrouble, StartHere, State, Text,
-    Token, Typed, VerificationCode,
+    HostStatus, HostTrouble, LinkProblem, PairingFailure, PairingLink, SshTrouble, StartHere,
+    State, Text, Token, Typed, VerificationCode,
 };
 
 use crate::add_ssh::{self, AddSsh};
@@ -382,6 +382,26 @@ fn while_list_is_empty(state: &State) -> Option<StartHere<'_>> {
         return None;
     }
     state.start_here().or_else(|| state.what_needs_you())
+}
+
+pub fn tells_next_step_of(host: &Host, state: &State) -> bool {
+    let herdr = host.herdr_status();
+    if state.has_chats_shown() || herdr == HostStatus::Troubled(HostTrouble::HerdrFailed) {
+        return false;
+    }
+    let here = match state.content() {
+        Content::Guide(AddingHost::Added(added)) => state.first_step(added),
+        _ => while_list_is_empty(state),
+    };
+    here.filter(|here| here.host.id == host.id)
+        .is_some_and(|here| match here.step {
+            FirstStep::Start => false,
+            FirstStep::Choose(ref tools) => {
+                herdr == HostStatus::Troubled(HostTrouble::HerdrMissing)
+                    && tools.iter().any(|known| !known.tool.is_herdr())
+            }
+            FirstStep::SetUp(_) => host.no_tool_works(),
+        })
 }
 
 impl Render for AddHost {

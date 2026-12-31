@@ -3324,10 +3324,7 @@ impl Desktop {
         for host in &mut self.state.hosts {
             let mut known = known.iter();
             let tools = known.find(|(id, _)| *id == host.id);
-            let lacks_herdr = host.herdr_trouble == Some(HostTrouble::HerdrMissing);
-            host.knows_other_tools = tools.is_some_and(|(_, tools)| {
-                tools.has_others_installed() || (lacks_herdr && tools.has_others())
-            });
+            host.knows_other_tools = tools.is_some_and(|(_, tools)| tools.has_others_installed());
         }
     }
 

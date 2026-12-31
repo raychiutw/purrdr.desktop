@@ -2,11 +2,12 @@ mod support;
 
 use std::time::Duration;
 
-use gpui_kit::test::TestQueryExt;
+use gpui_kit::test::{TestQueryExt, TestWindowExt};
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 use purrdr_desktop::System;
 use purrdr_desktop_testing::{
-    Computer, FakeMessage, FakeOtherChat, FakeSource, FakeTool, Herdr, approval, asked_elsewhere,
+    Computer, FakeChat, FakeMessage, FakeOtherChat, FakeSource, FakeTool, Herdr, approval,
+    asked_elsewhere,
 };
 use serde_json::json;
 use support::{
@@ -15,6 +16,9 @@ use support::{
 };
 
 const PAIR: &str = "orca pair --mobile --address 127.0.0.1";
+const NO_TOOL: &str = "沒有能用的工具";
+const WARNING: (&str, usize) = ("host-hint", 0);
+const TRY_AGAIN: (&str, usize) = ("try-host", 0);
 const PAIR_ON_LINUX: &str = "orca-ide pair --mobile --address 127.0.0.1";
 
 fn with(tool: FakeTool, cx: &mut TestAppContext) -> Screen<'_> {
@@ -28,25 +32,37 @@ fn with_on<'a>(
     cx: &'a mut TestAppContext,
 ) -> Screen<'a> {
     computer.host.upkeep().has_tools([FakeTool::HERDR, tool]);
-    computer.host.upkeep().tells_what_can_be_created();
+    with_its_tools(computer, system, cx)
+}
+
+fn with_its_tools(computer: Computer, system: System, cx: &mut TestAppContext) -> Screen<'_> {
     let mut screen = in_chinese(computer, system, cx);
-    pair(&mut screen);
+    joins(&mut screen);
+    is_named(&mut screen);
+    screen
+}
+
+fn joins(screen: &mut Screen) {
+    screen.computer.host.upkeep().tells_what_can_be_created();
+    pair(screen);
     screen.computer.host.approve();
     screen.settle();
     screen.computer.finish_retries();
     screen.settle();
+}
+
+fn is_named(screen: &mut Screen) {
     let main = screen.main;
     if screen.has(main, "set-up-later") {
         screen.press(SELECT_ALL);
-        type_text(&mut screen, "Studio Mac");
+        type_text(screen, "Studio Mac");
         screen.click(main, "set-up-later");
         if screen.has(main, "not-now") {
             screen.click(main, "not-now");
         }
     } else {
-        names_host(&mut screen, "Studio Mac");
+        names_host(screen, "Studio Mac");
     }
-    screen
 }
 
 fn orca(state: &'static str) -> FakeTool {
@@ -67,7 +83,7 @@ fn closes(mut screen: Screen, settings: AnyWindowHandle) {
 }
 
 #[gpui_kit::test]
-fn every_state_has_its_own_words_and_missing_is_not_a_warning(cx: &mut TestAppContext) {
+fn every_state_has_its_own_words(cx: &mut TestAppContext) {
     let states: [(&str, &[&str]); 5] = [
         (
             "not_installed",
@@ -139,7 +155,11 @@ fn shows_three_steps(system: System, os: &'static str, command: &str, cx: &mut T
         ("make-link-command", command),
         ("hand-over-link-command", "purrdr orca connect"),
     ] {
-        screen.click(settings, button);
+        let reached = tab_until(&mut screen, settings, |window| {
+            window.find(button).focused() == Some(true)
+        });
+        assert!(reached, "按 Tab 到不了 {button}");
+        strike(&mut screen, "enter");
         let text = screen.cx.read_from_clipboard().and_then(|item| item.text());
         assert_eq!(text.as_deref(), Some(copied), "{system:?} {os}");
     }
@@ -187,6 +207,13 @@ fn an_empty_list(herdr: Herdr, state: &'static str, told: &[&str], cx: &mut Test
     for wrong in ["離線", "請在主機安裝 herdr"] {
         assert!(!mentions(&mut screen, main, wrong), "{wrong}");
     }
+    has_no_warning(&mut screen);
+}
+
+fn has_no_warning(screen: &mut Screen) {
+    let main = screen.main;
+    assert!(!mentions(screen, main, NO_TOOL));
+    assert!(!screen.has(main, WARNING) && !screen.has(main, TRY_AGAIN));
 }
 
 #[gpui_kit::test]
@@ -247,14 +274,147 @@ fn nothing_working_is_told_over_the_list_with_each_next_step(cx: &mut TestAppCon
     screen.settle();
     later(&mut screen, 60);
     let told = [
-        "Studio Mac 沒有能用的工具",
-        "先讓一個工具能用",
+        "Studio Mac 沒有能用的工具. 先讓一個工具能用，聊天就會出現在這裡。",
         "herdr 沒有啟動",
         "Orca 要重新配對",
         "啟動 herdr",
         "配對 Orca",
     ];
     says(&mut screen, main, &told);
+    assert!(screen.has(main, TRY_AGAIN));
+}
+
+#[gpui_kit::test]
+fn a_host_just_added_without_a_working_tool_has_no_warning(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.herdr(Herdr::NotInstalled);
+    let tools = [FakeTool::HERDR, orca("not_paired")];
+    computer.host.upkeep().has_tools(tools);
+    let mut screen = in_chinese(computer, System::Mac, cx);
+    joins(&mut screen);
+    let main = screen.main;
+    says(&mut screen, main, &["配對 Orca 後，聊天會出現在這裡"]);
+    has_no_warning(&mut screen);
+}
+
+#[gpui_kit::test]
+fn the_warning_stays_where_the_next_step_is_not_told(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.herdr(Herdr::NotInstalled);
+    let mut screen = with_on(computer, System::Mac, orca("not_paired"), cx);
+    later(&mut screen, 5);
+    let main = screen.main;
+    has_no_warning(&mut screen);
+    screen.resize(500.);
+    assert!(!mentions(&mut screen, main, "Orca 還沒有配對"));
+    says(&mut screen, main, &[NO_TOOL]);
+    screen.resize(1180.);
+
+    screen.computer.host = screen.computer.another_host();
+    screen.computer.host.herdr(Herdr::NotInstalled);
+    let tools = [FakeTool::HERDR, orca("not_installed")];
+    screen.computer.host.upkeep().has_tools(tools);
+    joins(&mut screen);
+    screen.click(main, "set-up-later");
+    later(&mut screen, 5);
+    says(&mut screen, main, &["Orca 還沒有配對"]);
+    assert!(!screen.has(main, WARNING));
+    assert!(screen.has(main, ("host-hint", 1_usize)));
+}
+
+fn when_herdr_is<'a>(
+    tools: &[FakeTool],
+    herdr: Herdr,
+    chats: usize,
+    cx: &'a mut TestAppContext,
+) -> Screen<'a> {
+    let computer = Computer::new();
+    computer.host.upkeep().has_tools(tools.iter().cloned());
+    let mut screen = with_its_tools(computer, System::Mac, cx);
+    let main = screen.main;
+    let chat = FakeChat::new("t1", "Refund retries");
+    screen.computer.host.shows([chat].into_iter().take(chats));
+    later(&mut screen, 60);
+    assert!(!screen.has(main, WARNING));
+    screen.computer.host.herdr(herdr);
+    later(&mut screen, 60);
+    screen
+}
+
+fn warns(screen: &mut Screen, told: &str) {
+    let main = screen.main;
+    says(screen, main, &[told]);
+    assert!(screen.has(main, TRY_AGAIN));
+    assert!(!mentions(screen, main, NO_TOOL));
+}
+
+const STOPPED: &str = "Studio Mac 的 herdr 沒有執行. 請在主機開啟 herdr，聊天就會出現在這裡。";
+const GONE: &str = "Studio Mac 沒有安裝 herdr. Purrdr 顯示在 herdr 裡執行的 Agent。請在主機安裝 herdr，聊天就會出現在這裡。";
+
+#[gpui_kit::test]
+fn a_host_with_only_herdr_says_when_it_stops(cx: &mut TestAppContext) {
+    let mut screen = when_herdr_is(&[FakeTool::HERDR], Herdr::NotRunning, 0, cx);
+    warns(&mut screen, STOPPED);
+}
+
+#[gpui_kit::test]
+fn a_host_with_only_herdr_says_when_it_is_gone(cx: &mut TestAppContext) {
+    let mut screen = when_herdr_is(&[FakeTool::HERDR], Herdr::NotInstalled, 0, cx);
+    warns(&mut screen, GONE);
+}
+
+#[gpui_kit::test]
+fn a_host_that_never_installed_another_tool_says_when_herdr_stops(cx: &mut TestAppContext) {
+    let tools = [FakeTool::HERDR, orca("not_installed")];
+    let mut screen = when_herdr_is(&tools, Herdr::NotRunning, 0, cx);
+    warns(&mut screen, STOPPED);
+}
+
+#[gpui_kit::test]
+fn its_chats_stay_under_the_warning_when_herdr_stops(cx: &mut TestAppContext) {
+    let tools = [FakeTool::HERDR, orca("not_installed")];
+    let mut screen = when_herdr_is(&tools, Herdr::NotRunning, 1, cx);
+    warns(&mut screen, STOPPED);
+    let main = screen.main;
+    says(&mut screen, main, &["Refund retries"]);
+}
+
+#[gpui_kit::test]
+fn its_chats_stay_under_the_warning_when_herdr_is_gone(cx: &mut TestAppContext) {
+    let tools = [FakeTool::HERDR, orca("not_installed")];
+    let mut screen = when_herdr_is(&tools, Herdr::NotInstalled, 1, cx);
+    warns(&mut screen, GONE);
+    let main = screen.main;
+    says(&mut screen, main, &["Refund retries"]);
+}
+
+#[gpui_kit::test]
+fn a_herdr_that_does_not_respond_can_still_be_tried_again(cx: &mut TestAppContext) {
+    let mut screen = when_herdr_is(&[orca("not_paired")], Herdr::Running, 0, cx);
+    screen.computer.host.refuses("agents.list", "herdr_error");
+    screen.computer.host.goes_offline();
+    screen.settle();
+    screen.computer.host.comes_back();
+    screen.computer.finish_retries();
+    later(&mut screen, 5);
+    let main = screen.main;
+    says(&mut screen, main, &["Orca 還沒有配對"]);
+    assert!(screen.has(main, WARNING) && screen.has(main, TRY_AGAIN));
+}
+
+#[gpui_kit::test]
+fn a_busy_host_without_any_tool_can_still_be_tried_again(cx: &mut TestAppContext) {
+    let tools = [FakeTool::HERDR, orca("not_installed")];
+    let mut screen = when_herdr_is(&tools, Herdr::NotInstalled, 0, cx);
+    has_no_warning(&mut screen);
+    screen
+        .computer
+        .host
+        .refuses("agents.list", "internal_error");
+    later(&mut screen, 60);
+    let main = screen.main;
+    says(&mut screen, main, &["還沒有能開 Agent 的工具"]);
+    assert!(screen.has(main, WARNING) && screen.has(main, TRY_AGAIN));
 }
 
 #[gpui_kit::test]

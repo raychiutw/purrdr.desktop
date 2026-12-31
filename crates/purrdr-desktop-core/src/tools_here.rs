@@ -46,10 +46,6 @@ impl ToolsHere {
         &self.0
     }
 
-    pub(crate) fn has_others(&self) -> bool {
-        self.0.iter().any(|known| !known.tool.is_herdr())
-    }
-
     pub(crate) fn has_others_installed(&self) -> bool {
         let mut others = self.0.iter().filter(|known| !known.tool.is_herdr());
         others.any(|known| {

@@ -11,10 +11,11 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, AddingHost, Chat, ChatKey, ChatStatus, Desktop, FirstStep, Host, HostIcon, HostStatus,
-    State, Step, Text, Token, Typed, one_line, told_time,
+    Action, AddingHost, Chat, ChatKey, ChatStatus, Columns, Desktop, FirstStep, Host, HostIcon,
+    HostStatus, State, Step, Text, Token, Typed, one_line, told_time,
 };
 
+use crate::add_host::tells_next_step_of;
 use crate::arrangement::{only_one_host, sort_and_filter};
 use crate::commands::{open_in_new_window, why_tabs_stay, why_workspaces_stay};
 use crate::controls::capsule;
@@ -486,7 +487,11 @@ impl Render for ChatList {
         let state = self.desktop.read(cx).state().clone();
         let words = Words(state.language);
         let hints = state.hosts.iter().enumerate();
-        let hints = hints.filter(|(_, host)| state.shows_host(&host.id));
+        let columns = Columns::for_width(window.viewport_size().width.as_f32());
+        let is_beside = state.panes(columns).content;
+        let hints = hints.filter(|(_, host)| {
+            state.shows_host(&host.id) && !(is_beside && tells_next_step_of(host, &state))
+        });
         let label = words.get(Text::SearchChats);
         let search = Input::new(&self.search)
             .id("search-chats")

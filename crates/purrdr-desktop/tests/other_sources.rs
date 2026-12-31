@@ -125,7 +125,7 @@ fn a_chat_of_another_tool_is_told_in_chinese_too(cx: &mut TestAppContext) {
 fn only_a_host_without_any_working_tool_is_troubled(cx: &mut TestAppContext) {
     let mut screen = with_two_sources(cx);
     let main = screen.main;
-    let help = "Open one of your tools on the host, and your chats will appear here.";
+    let help = "Get one tool working first, and your chats will appear here.";
     let warning = format!("No working tool on Studio Mac. {help}");
     screen.computer.host.herdr(Herdr::NotRunning);
     screen.settle();

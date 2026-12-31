@@ -8824,8 +8824,8 @@ texts! {
         zh_hant: "{name} 沒有能用的工具",
     }
     NoWorkingToolHelp {
-        en: "Open one of your tools on the host, and your chats will appear here.",
-        zh_hant: "在主機上打開其中一個工具，聊天就會出現在這裡。",
+        en: "Get one tool working first, and your chats will appear here.",
+        zh_hant: "先讓一個工具能用，聊天就會出現在這裡。",
     }
     SourceNotRunning {
         en: "{name} isn't running. Open it on the host to get new messages.",
