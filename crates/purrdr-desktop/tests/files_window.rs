@@ -839,7 +839,7 @@ fn too_large_a_file_is_told_before_it_is_sent(cx: &mut TestAppContext) {
     drop_on(&mut screen, files, "files".into(), vec![large]);
     let asked = screen.panels.question().expect("問題");
     assert!(asked.title.contains("video.mov"), "{}", asked.title);
-    assert!(asked.told.ends_with("up to 200 MiB."), "{}", asked.told);
+    assert!(asked.told.contains("over 50 MiB can’t"), "{}", asked.told);
     assert_eq!(asked.no, None);
     screen.answer(files, true);
     assert_eq!(

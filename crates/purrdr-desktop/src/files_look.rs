@@ -20,9 +20,9 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, FileChange, FileItem, FileOrder, FileSelect, FileSort, FilesAct, FilesQuestion,
-    FilesTrouble, FilesWindow, HostPart, Text, Token, TransferStatus, told_file_size,
-    told_file_time,
+    Action, AllowedFolder, FileChange, FileItem, FileOrder, FileSelect, FileSort, FilesAct,
+    FilesQuestion, FilesTrouble, FilesWindow, HostPart, Text, Token, TransferStatus,
+    told_file_size, told_file_time,
 };
 
 use crate::commands::{
@@ -34,7 +34,7 @@ use crate::files_parts::{act, done, icon_of, items, on_this_system, said, why};
 use crate::files_window::{CONTEXT, Dropping, FilesWindowView, NAMING, WINDOW};
 use crate::folder_view;
 use crate::host_status::trouble_mark;
-use crate::menu::{Choice, Menu, has_context_menu, opens_menu};
+use crate::menu::{Choice, Menu, has_context_menu, opens_menu, pop_up_button};
 use crate::parts::{
     Words, heading, labelled, note, over_the_top, sidebar, text_button, title_bar, title_bar_button,
 };
@@ -80,7 +80,7 @@ pub fn window(
     if habits(cx).mac_look {
         let files = files
             .pt(habits(cx).title_bar_height)
-            .child(path_bar(shown, words, cx))
+            .child(path_bar(shown, words, folders.is_none(), cx))
             .child(status(view, shown, words, cx).justify_center());
         return frame
             .child(
@@ -541,6 +541,11 @@ fn places(
                 .bg(cx.theme().secondary)
                 .child(trail(shown, false, words, cx)),
         )
+        .children(
+            (width < layout::FILES_WITH_SIDEBAR)
+                .then(|| switch_folder(shown, words, cx))
+                .flatten(),
+        )
         .child(match has_search(view, shown, width) {
             true => div()
                 .flex_none()
@@ -794,7 +799,35 @@ fn trail(
     .children(steps)
 }
 
-fn path_bar(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Div {
+fn switch_folder(shown: &FilesWindow, words: &Words, cx: &App) -> Option<AnyElement> {
+    let folders = &shown.allowed.folders;
+    let here = shown.trail.first().map(|folder| folder.path.clone());
+    let named = |folder: &AllowedFolder| folder_view::name(&folder.name, words).to_owned();
+    let is_here = |path: &str| here.as_deref() == Some(path);
+    let current = folders.iter().find(|folder| is_here(&folder.path))?;
+    let choices: Vec<_> = folders
+        .iter()
+        .map(|folder| (folder.path.clone(), named(folder), is_here(&folder.path)))
+        .collect();
+    let host = shown.host.clone();
+    let menu = move |_: &mut Window, _: &mut App| {
+        choices
+            .iter()
+            .fold(Menu::new(), |menu, (path, name, is_here)| {
+                let (host, path) = (host.clone(), path.clone());
+                let choice = Choice::new(name.clone()).checked(*is_here);
+                menu.choice(
+                    choice.on_choose(move |_, cx| act(&host, FilesAct::Go(path.clone()), cx)),
+                )
+            })
+    };
+    let name = named(current);
+    let label = format!("{}: {name}", words.get(Text::AllowedFoldersHeading));
+    (folders.len() > 1)
+        .then(|| pop_up_button("switch-allowed-folder", label, name, false, menu, cx))
+}
+
+fn path_bar(shown: &FilesWindow, words: &Words, is_narrow: bool, cx: &Context<View>) -> Div {
     h_flex()
         .flex_none()
         .w_full()
@@ -803,6 +836,8 @@ fn path_bar(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Div {
         .border_t_1()
         .border_color(cx.theme().border)
         .text_size(layout::LAST_MESSAGE_TEXT)
+        .gap(layout::GAP)
+        .children(is_narrow.then(|| switch_folder(shown, words, cx)).flatten())
         .child(trail(shown, true, words, cx))
 }
 
@@ -1122,7 +1157,7 @@ fn loading(words: &Words, cx: &App) -> Div {
     )
 }
 
-fn why_empty(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Option<Div> {
+fn why_empty(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Option<Div> {
     let host = shown.host.clone();
     let reload = {
         let host = host.clone();
@@ -1139,7 +1174,7 @@ fn why_empty(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Option<D
         return Some(instead(
             Icon::new(MoreIcons::RotateCw),
             words.get(Text::UpdateToManageFiles).to_owned(),
-            Some(words.about(Text::HostServiceIsOld, &shown.host_name)),
+            Some(words.service_is_old(&shown.host_name, view.version_gap(cx).as_ref())),
             Some(update),
             cx,
         ));
@@ -1304,7 +1339,7 @@ fn files(
     window: &Window,
     cx: &mut Context<View>,
 ) -> Div {
-    let instead = why_empty(shown, words, cx);
+    let instead = why_empty(view, shown, words, cx);
     let has_rows = instead.is_none();
     let is_naming = view.naming.is_some();
     let name = shown.trail.last();

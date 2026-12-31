@@ -14,8 +14,9 @@ use gpui_kit::{
 };
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
-    Action, HostId, HostPart, ModelGroup, NoUsage, OldUsage, Plan, PlanLimit, State, Text, Token,
-    UpkeepAct, UsageAgent, UsageCard, UsageLevel, UsagePeriod, listed, told_moment, told_reset,
+    Action, HostId, HostPart, ModelGroup, NeedsUpdate, NoUsage, OldUsage, Plan, PlanLimit, State,
+    Text, Token, UpkeepAct, UsageAgent, UsageCard, UsageLevel, UsagePeriod, listed, told_moment,
+    told_reset,
 };
 
 use crate::controls::ButtonLook as _;
@@ -182,8 +183,10 @@ impl<'a> Shown<'a> {
                     .plain(cx)
                     .label(words.asking(Text::UpdateHostServiceEllipsis, cx))
                     .on_click(move |_, _, cx| go(id.clone(), HostPart::HostService, cx));
-                let told = words.get(Text::UsageNeedsHostUpdate);
-                self.told(place, name, told, Some(next), cx)
+                let gap = self.state.version_gap(host, NeedsUpdate::Usage);
+                let told =
+                    words.version_gap(gap, Text::UsageNeedsVersion, Text::UsageNeedsHostUpdate);
+                self.told(place, name, &told, Some(next), cx)
             }
         };
         shown.into_any_element()

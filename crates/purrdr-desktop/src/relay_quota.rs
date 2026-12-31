@@ -191,7 +191,7 @@ impl Shown<'_> {
                 self.free_quota(cx)
                     .when(is_old, |quota| quota.opacity(layout::OLD_USAGE)),
             )
-            .children(self.warning(cx))
+            .children(self.warning())
             .children(self.not_counted(cx))
             .child(small_note(words.get(Text::OnlyHostsHere), cx))
     }
@@ -320,7 +320,7 @@ impl Shown<'_> {
         )
     }
 
-    fn warning(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+    fn warning(&self) -> Option<impl IntoElement + use<>> {
         let (quota, words) = (self.quota, self.words);
         let told = match quota.level() {
             QuotaLevel::Fine => return None,

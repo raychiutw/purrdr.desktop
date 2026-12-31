@@ -2895,6 +2895,10 @@ texts! {
         en: "Update It Once on the Host",
         zh_hant: "要先在主機上更新一次",
     }
+    ManagingNeedsVersion {
+        en: "To be managed from Purrdr, the host service needs {needed} or later (this host has {now}). Run this on the host:",
+        zh_hant: "從 Purrdr 管理主機服務需要 {needed} 以上（這台主機是 {now}）。請在主機上執行：",
+    }
     ManagingNeedsUpdate {
         en: "The host service on this host is too old to be managed from Purrdr. Run this on the host:",
         zh_hant: "這台主機的主機服務太舊，還不能從 Purrdr 管理。請在主機上執行：",
@@ -4590,6 +4594,10 @@ texts! {
     UsageNotRead {
         en: "{name} couldn’t read the usage of {agent}.",
         zh_hant: "{name} 讀不到 {agent} 的用量。",
+    }
+    UsageNeedsVersion {
+        en: "To see usage, update the host service to {needed} or later first.",
+        zh_hant: "要看用量，請先把主機服務更新到 {needed} 以上。",
     }
     UsageNeedsHostUpdate {
         en: "To see usage, update the host service first.",
@@ -7514,6 +7522,10 @@ texts! {
     UpdateToUploadFiles {
         en: "Update the host service on {name} to upload.",
         zh_hant: "更新 {name} 的主機服務後才能上傳。",
+    }
+    HostServiceNeedsVersion {
+        en: "The host service on {name} is {now}. This needs {needed} or later.",
+        zh_hant: "{name} 的主機服務是 {now}，需要 {needed} 或更新的版本。",
     }
     HostServiceIsOld {
         en: "The host service on {name} doesn’t have this yet.",

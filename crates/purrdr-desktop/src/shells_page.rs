@@ -6,7 +6,8 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Div, Role, div};
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Host, HostPart, ShellAct, ShellBarrier, ShellOnHost, State, Text, Token, told_moment, told_time,
+    Host, HostPart, NeedsUpdate, ShellAct, ShellBarrier, ShellOnHost, State, Text, Token,
+    told_moment, told_time,
 };
 
 use crate::controls::{ButtonLook as _, row_button};
@@ -51,7 +52,8 @@ pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
         .barrier
         .filter(|stands| *stands != ShellBarrier::TooMany)
     {
-        let shown = barrier(stands, &host.id, &host.name, words, cx);
+        let gap = host.version_gap(NeedsUpdate::Shells);
+        let shown = barrier(stands, &host.id, &host.name, gap, words, cx);
         return page.child(v_flex().w_full().items_center().child(shown));
     }
     let trouble = shown.trouble.map(|trouble| (Text::ShellsNotRead, trouble));

@@ -10,7 +10,9 @@ use gpui_kit::{
     App, ClipboardItem, Context, Entity, ExternalPaths, FocusHandle, KeyDownEvent,
     PathPromptOptions, ScrollStrategy, Subscription, Task, UniformListScrollHandle, Window,
 };
-use purrdr_desktop_core::{Desktop, FileSelect, FilesAct, FilesWindow, HostId, Text, Typed};
+use purrdr_desktop_core::{
+    Desktop, FileSelect, FilesAct, FilesWindow, HostId, NeedsUpdate, Text, Typed, VersionGap,
+};
 
 use crate::files_parts::act;
 use crate::files_questions::FilesQuestions;
@@ -344,6 +346,11 @@ impl FilesWindowView {
         self.dropping = None;
         let from: Vec<PathBuf> = paths.paths().to_vec();
         self.act(FilesAct::Upload { from, into }, cx);
+    }
+
+    pub fn version_gap(&self, cx: &App) -> Option<VersionGap> {
+        let state = self.desktop.read(cx).state();
+        state.version_gap(&self.host, NeedsUpdate::Files).cloned()
     }
 
     pub fn refuses_drop(&mut self, cx: &mut Context<Self>) {

@@ -5,9 +5,9 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, Role, Window};
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
-    Host, HostPart, HostServiceStatus, HostUpkeep, Interrupted, LastUpdate, ServiceRemoval,
-    ServiceUpdate, ServiceUpkeep, SettingChange, SetupStopped, SetupTrouble, State, Text,
-    UpdateChannel, UpdateStep, UpkeepAct, UpkeepTrouble, told_moment,
+    Host, HostPart, HostServiceStatus, HostUpkeep, Interrupted, LastUpdate, NeedsUpdate,
+    ServiceRemoval, ServiceUpdate, ServiceUpkeep, SettingChange, SetupStopped, SetupTrouble, State,
+    Text, UpdateChannel, UpdateStep, UpkeepAct, UpkeepTrouble, told_moment,
 };
 
 use crate::add_ssh::explain;
@@ -83,7 +83,7 @@ pub fn page(state: &State, host: &Host, upkeep: &HostUpkeep, words: &Words, cx: 
         let trouble = trouble.filter(|trouble| *trouble != UpkeepTrouble::Offline);
         let shown = match trouble {
             None => return page.child(reading(words, cx)),
-            Some(UpkeepTrouble::HostTooOld) => too_old(words, cx),
+            Some(UpkeepTrouble::HostTooOld) => too_old(host, words, cx),
             Some(UpkeepTrouble::NotManaged) => return page.child(not_managed(words, cx)),
             Some(trouble) => not_read(host, trouble, words, cx),
         };
@@ -236,13 +236,14 @@ fn without_service(
         )
 }
 
-fn too_old(words: &Words, cx: &App) -> Div {
+fn too_old(host: &Host, words: &Words, cx: &App) -> Div {
     let title = words.get(Text::UpdateItOnce);
-    let told = words.get(Text::ManagingNeedsUpdate);
+    let gap = host.version_gap(NeedsUpdate::HostService);
+    let told = words.version_gap(gap, Text::ManagingNeedsVersion, Text::ManagingNeedsUpdate);
     v_flex()
         .w_full()
         .gap(layout::GAP)
-        .child(outcome(Mark::Info, title, Some(told), None, cx))
+        .child(outcome(Mark::Info, title, Some(&told), None, cx))
         .child(Command::new("update-host-command", UPDATE, words))
 }
 

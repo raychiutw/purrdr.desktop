@@ -41,6 +41,7 @@ use crate::hidden_relays::HiddenRelays;
 use crate::host_book::{Heard, Hosts, Line, NotKept};
 use crate::host_files::HostFiles;
 use crate::host_setup::ToRemoveService;
+use crate::host_versions::{NeedsUpdate, VersionGap};
 use crate::hosts::host_name;
 use crate::mode_check::BETWEEN_READS;
 use crate::new_chat::{Arrived, Leaving, NewChats};
@@ -450,6 +451,11 @@ pub struct State {
 }
 
 impl State {
+    pub fn version_gap(&self, host: &HostId, what: NeedsUpdate) -> Option<&VersionGap> {
+        let host = self.hosts.iter().find(|kept| kept.id == *host);
+        host.and_then(|host| host.version_gap(what))
+    }
+
     pub fn files_window(&self, host: &HostId) -> Option<&FilesWindow> {
         self.files_windows
             .iter()

@@ -3,6 +3,7 @@ use std::fmt;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::host_versions::{NeedsUpdate, VersionGap};
 use crate::{
     Blocked, ConnectionId, ConnectionKind, ConnectionMethod, Connections, HostIcon,
     HostNotifications, HostSetup, LinkProblem, LinkedHost, MethodTrouble, PresentedHostKey,
@@ -152,6 +153,7 @@ pub struct Host {
     pub workspaces_blocked: Option<Blocked>,
     pub lets_devices_in: bool,
     pub service_is_too_old: bool,
+    pub(crate) version_gaps: Vec<VersionGap>,
     pub reads_usage: bool,
     pub(crate) reads_usage_elsewhere: bool,
     pub asks_about_backup: bool,
@@ -168,6 +170,10 @@ pub struct Host {
 }
 
 impl Host {
+    pub fn version_gap(&self, what: NeedsUpdate) -> Option<&VersionGap> {
+        self.version_gaps.iter().find(|gap| gap.what == what)
+    }
+
     pub(crate) fn new(id: HostId, name: String, connections: Connections) -> Self {
         Self {
             id,
@@ -187,6 +193,7 @@ impl Host {
             workspaces_blocked: None,
             lets_devices_in: true,
             service_is_too_old: false,
+            version_gaps: Vec::new(),
             reads_usage: true,
             reads_usage_elsewhere: false,
             asks_about_backup: false,
