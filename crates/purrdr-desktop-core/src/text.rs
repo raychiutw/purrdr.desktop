@@ -4871,6 +4871,14 @@ texts! {
         en: "Set up the relay on this host first, then try again.",
         zh_hant: "請先在這台主機設定那個中繼，再試一次。",
     }
+    NowOnAnotherRelay {
+        en: "This Host Uses a Different Relay",
+        zh_hant: "這台主機使用的是另一個中繼",
+    }
+    NowOnAnotherRelayNext {
+        en: "This connection now uses the relay the host is on. To use the relay you chose, set it up on this host first, then try again.",
+        zh_hant: "這種連線方式已改用主機目前的中繼。要使用選取的中繼，請先在這台主機設定，再試一次。",
+    }
     SetUpOnThisHost {
         en: "Set Up on This Host",
         zh_hant: "在這台主機設定",
@@ -5907,10 +5915,6 @@ texts! {
         en: "Update the Host Service to Show the Layout",
         zh_hant: "更新主機服務才能顯示版面",
     }
-    RunThisOnHost {
-        en: "Run this on the host:",
-        zh_hant: "在主機執行這個指令：",
-    }
     PaneOf {
         en: "{number} of {count}",
         zh_hant: "第 {number} 個，共 {count} 個",
@@ -6784,8 +6788,8 @@ texts! {
         zh_hant: "訊息沒有送出，其他附件都還在。",
     }
     UploadUsesQuota {
-        en: "Purrdr is now connected through the relay, so uploading the rest uses your Cloudflare quota. Your message wasn’t sent, and your attachments are still here.",
-        zh_hant: "現在改經 Cloudflare 中繼連線，繼續上傳會用到額度。訊息沒有送出，附件都還在。",
+        en: "Uploading the rest through the relay uses your Cloudflare quota. Your message wasn’t sent, and your attachments are still here.",
+        zh_hant: "經 Cloudflare 中繼繼續上傳會用到額度。訊息沒有送出，附件都還在。",
     }
     UploadStopped {
         en: "Upload Stopped",
@@ -6930,6 +6934,10 @@ texts! {
     ReplyToPartTold {
         en: "Hold Shift and use the arrow keys to select the text to reply to.",
         zh_hant: "按住 Shift 再用方向鍵，選取要回覆的文字。",
+    }
+    CannotReplyNow {
+        en: "You can’t reply in this chat right now.",
+        zh_hant: "現在不能在這個聊天回覆。",
     }
     MessageText {
         en: "Message Text",
@@ -7627,6 +7635,10 @@ texts! {
         en: "This computer can only view this host, so it can’t try again.",
         zh_hant: "這台電腦只能查看這台主機，不能再試一次。",
     }
+    OnlyViewsSoNoUploadRetry {
+        en: "This computer can only view this host, so uploads can’t be tried again.",
+        zh_hant: "這台電腦只能查看這台主機，上傳不能再試一次。",
+    }
     OnlyBrowseAndDownload {
         en: "This computer is paired as read-only. You can only browse and download.",
         zh_hant: "這台電腦配對成唯讀，只能瀏覽與下載。",
@@ -7882,6 +7894,10 @@ texts! {
     NothingElseChanged {
         en: "What’s on the host hasn’t changed.",
         zh_hant: "主機上原本的內容沒有變。",
+    }
+    FolderPartlyDeleted {
+        en: "Some of what was in the folder may already be deleted.",
+        zh_hant: "資料夾裡的部分內容可能已經刪除。",
     }
     DoneDeleting {
         en: "Deleted",
@@ -8150,14 +8166,6 @@ texts! {
     ReadOnlyCannotUploadOffMac {
         en: "This computer is paired as read-only and can’t upload. You can still use Download… to save files.",
         zh_hant: "這台電腦配對成唯讀，不能上傳。仍可以用「下載…」存檔案。",
-    }
-    OneFile {
-        en: "1 file",
-        zh_hant: "1 個檔案",
-    }
-    ManyFiles {
-        en: "{count} files",
-        zh_hant: "{count} 個檔案",
     }
     UploadedThese {
         en: "Uploaded {name}",

@@ -420,7 +420,17 @@ fn an_old_host_is_named_where_the_command_runs(cx: &mut TestAppContext) {
 fn a_diff_an_old_host_cannot_give_says_to_update(cx: &mut TestAppContext) {
     let mut screen = with_panel(System::Mac, cx);
     let main = screen.main;
-    screen.computer.host.refuses("git.diff", "invalid_message");
+    let host = screen.computer.host.clone();
+    let export = FakeFile::new(
+        "modified",
+        "Sources/CSVExport.swift",
+        "@@ -1 +1 @@\n-a\n+b\n",
+    );
+    let others = FakeFile::new("untracked", "notes.txt", "@@ -0,0 +1 @@\n+b\n");
+    let files = [export.too_large_with_the_others(), others];
+    host.changes().are("csv-dates", files);
+    screen.click(main, "reload-changes");
+    host.refuses("git.diff", "invalid_message");
     screen.click(main, EXPORT);
     assert!(screen.shows(main, "Couldn’t Load the Diff"));
     assert!(screen.shows(main, "Update the Host Service to See Changes"));
