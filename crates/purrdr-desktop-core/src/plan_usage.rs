@@ -85,7 +85,6 @@ pub enum UsageCard {
 #[derive(Default)]
 pub(crate) struct PlanUsages {
     is_seen: bool,
-    tells: bool,
     beside_chat: Option<(HostId, UsageAgent)>,
     kept: HashMap<(HostId, UsageAgent), Kept>,
     beside_other: Option<ChatKey>,
@@ -291,13 +290,6 @@ impl From<Error> for Why {
     }
 }
 
-fn is_of_the_line(error: Error) -> bool {
-    matches!(
-        error,
-        Error::ConnectionFailed | Error::HostOffline | Error::RelayUnreachable
-    )
-}
-
 fn used_up_until(host: &Host, quotas: &[RelayQuota]) -> Option<Timestamp> {
     let mut quotas = quotas.iter().filter(|quota| {
         quota.level() == QuotaLevel::UsedUp && host.connects_through(&quota.address)
@@ -313,12 +305,6 @@ impl Kept {
     fn ask_unless_under_way(&mut self, asked: Asked) {
         if !self.is_under_way || asked == Asked::Anew {
             self.ask(asked);
-        }
-    }
-
-    fn is_cut_off(&mut self) {
-        if std::mem::take(&mut self.is_under_way) {
-            self.pace.cut_off();
         }
     }
 
@@ -338,9 +324,6 @@ impl Kept {
                 self.why = None;
             }
             Err(error) => {
-                if is_of_the_line(error) {
-                    self.pace.cut_off();
-                }
                 let why = Why::from(error);
                 if why != Why::No(NoUsage::NotRead) {
                     self.known = None;
@@ -348,8 +331,10 @@ impl Kept {
                 self.why = Some(why);
             }
         }
-        let has_none = matches!(self.why, Some(Why::HostTooOld | Why::NotHere));
-        self.pace.heard(has_none);
+        self.pace.heard(matches!(
+            self.why,
+            Some(Why::HostTooOld | Why::NotHere | Why::No(NoUsage::NotEnabled))
+        ));
     }
 }
 
@@ -357,17 +342,10 @@ impl PlanUsages {
     pub fn see(&mut self, is_seen: bool) {
         self.is_seen = is_seen;
         if is_seen {
-            for host in &self.reached {
-                for agent in UsageAgent::ALL {
-                    let kept = self.kept.entry((host.clone(), agent)).or_default();
-                    kept.ask_unless_under_way(Asked::Latest);
-                }
+            for host in self.reached.clone() {
+                self.ask_latest(&host);
             }
         }
-    }
-
-    pub fn tell(&mut self, tells: bool) {
-        self.tells = tells;
     }
 
     pub fn is_due(&mut self) {
@@ -485,6 +463,13 @@ impl PlanUsages {
         }
     }
 
+    fn ask_latest(&mut self, host: &HostId) {
+        for agent in UsageAgent::ALL {
+            let kept = self.kept.entry((host.clone(), agent)).or_default();
+            kept.ask_unless_under_way(Asked::Latest);
+        }
+    }
+
     pub fn read_again(&mut self, agent: UsageAgent, host: &HostId, hosts: &[Host]) {
         let shared = self.shared(agent, hosts).into_iter();
         let mut shared = shared.filter(|shared| shared.hosts.iter().any(|it| it.id == *host));
@@ -517,6 +502,7 @@ impl PlanUsages {
         &mut self,
         hosts: &[Host],
         quotas: &[RelayQuota],
+        tells: bool,
         now: Timestamp,
     ) -> Vec<ToReadUsage> {
         let reached = hosts.iter().filter(|host| host.is_reached);
@@ -526,13 +512,14 @@ impl PlanUsages {
             .retain(|(host, _), _| hosts.iter().any(|kept| kept.id == *host));
         let is_new = |host: &&HostId| !before.contains(host);
         let arrived: Vec<_> = self.reached.iter().filter(is_new).cloned().collect();
-        for host in &arrived {
-            for agent in UsageAgent::ALL {
-                let kept = self.kept.entry((host.clone(), agent)).or_default();
-                kept.is_cut_off();
+        for ((host, _), kept) in &mut self.kept {
+            if arrived.contains(host) {
+                kept.is_under_way = false;
                 kept.pace.arrives();
-                kept.ask(Asked::Latest);
             }
+        }
+        for host in &arrived {
+            self.ask_latest(host);
         }
         self.others
             .retain(|chat, _| hosts.iter().any(|kept| kept.id == *chat.host()));
@@ -546,7 +533,7 @@ impl PlanUsages {
         for ((host, agent), kept) in &mut self.kept {
             let reached = hosts.iter().find(|it| it.id == *host && it.is_reached);
             let Some(reached) = reached else {
-                kept.is_cut_off();
+                kept.is_under_way = false;
                 continue;
             };
             if kept.is_under_way {
@@ -558,7 +545,7 @@ impl PlanUsages {
                 .is_some_and(|(beside, kind)| beside == host && kind == agent);
             let is_shown = self.is_seen || is_beside_chat;
             let asked = kept.asked.filter(|_| is_shown);
-            let next = match self.tells && reached.reads_usage {
+            let next = match tells && reached.reads_usage {
                 true => kept.pace.next(now),
                 false => None,
             };

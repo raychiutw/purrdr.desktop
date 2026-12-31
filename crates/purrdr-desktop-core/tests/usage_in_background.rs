@@ -209,23 +209,65 @@ fn waking_up_reads_once_and_only_after_the_time_has_passed() {
 }
 
 #[test]
-fn a_reading_cut_off_by_the_line_is_made_up_for_once() {
+fn a_reading_cut_off_for_long_waits_for_the_next_time() {
     let mut running = with_a_plan();
     let host = running.computer.host.clone();
     host.usage().holds();
     tell_me(&mut running);
+    host.goes_offline();
+    pass(&mut running, 2);
+    host.comes_back();
+    pass(&mut running, 2);
+    assert!(running.state().hosts[0].is_reached);
     assert_eq!(reads(&running), 1);
-    for expected in [2, 2] {
-        host.goes_offline();
-        pass(&mut running, 2);
-        host.comes_back();
-        pass(&mut running, 2);
-        assert!(running.state().hosts[0].is_reached);
-        assert_eq!(reads(&running), expected);
-    }
     host.usage().answers();
-    pass(&mut running, 15);
-    assert_eq!(reads(&running), 3);
+    pass(&mut running, 11);
+    assert_eq!(reads(&running), 2);
+}
+
+#[test]
+fn a_reading_cut_off_for_a_moment_is_sent_again_only_once() {
+    let mut running = with_a_plan();
+    let host = running.computer.host.clone();
+    host.usage().holds();
+    tell_me(&mut running);
+    host.usage().is("claude", used(85.));
+    host.goes_offline();
+    running.settle();
+    host.usage().answers();
+    host.comes_back();
+    running.wait(20);
+    assert!(running.state().hosts[0].is_reached);
+    assert_eq!(reads(&running), 2);
+    assert_eq!(titles(&running), [AT_80]);
+    pass(&mut running, 10);
+    assert_eq!(reads(&running), 2);
+}
+
+#[test]
+fn a_reading_under_way_is_not_told_once_i_turn_it_off() {
+    let mut running = with_a_plan();
+    let host = running.computer.host.clone();
+    host.usage().is("claude", used(85.));
+    host.usage().holds();
+    tell_me(&mut running);
+    running.apply(Action::TurnUsageNotifications(false));
+    host.usage().answers();
+    running.settle();
+    assert_eq!(reads(&running), 1);
+    assert_eq!(titles(&running), [""; 0]);
+}
+
+#[test]
+fn antigravity_without_its_integration_is_left_alone() {
+    let mut running = with_a_plan();
+    let host = running.computer.host.clone();
+    let off = FakePlan::of_antigravity(None, false);
+    host.usage().is("antigravity", off);
+    tell_me(&mut running);
+    pass(&mut running, 60);
+    assert_eq!(host.usage().asked("antigravity"), [false]);
+    assert_eq!(reads(&running), 5);
 }
 
 #[test]

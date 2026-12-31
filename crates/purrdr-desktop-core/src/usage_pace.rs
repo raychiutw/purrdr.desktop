@@ -3,13 +3,10 @@ use std::time::Duration;
 use jiff::Timestamp;
 
 const INTERVAL: Duration = Duration::from_mins(15);
-const TRIES: u8 = 2;
 
 #[derive(Default)]
 pub(crate) struct UsagePace {
     last: Option<Timestamp>,
-    tries: u8,
-    was_cut_off: bool,
     has_none: bool,
 }
 
@@ -19,22 +16,12 @@ impl UsagePace {
             return None;
         }
         self.last = self.last.map(|last| last.min(now));
-        Some(self.last.map_or(now, |last| {
-            last.checked_add(INTERVAL).unwrap_or(Timestamp::MAX)
-        }))
+        let next = |last: Timestamp| last.checked_add(INTERVAL).unwrap_or(Timestamp::MAX);
+        Some(self.last.map_or(now, next))
     }
 
     pub fn starts(&mut self, now: Timestamp) {
-        self.tries = match self.last {
-            Some(_) => 1,
-            None => self.tries.saturating_add(1),
-        };
         self.last = Some(now);
-        self.was_cut_off = false;
-    }
-
-    pub fn cut_off(&mut self) {
-        self.was_cut_off = true;
     }
 
     pub fn heard(&mut self, has_none: bool) {
@@ -43,8 +30,20 @@ impl UsagePace {
 
     pub fn arrives(&mut self) {
         self.has_none = false;
-        if std::mem::take(&mut self.was_cut_off) && self.tries < TRIES {
-            self.last = None;
-        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_clock_set_back_does_not_stop_the_readings() {
+        let now: Timestamp = "2025-12-05T04:00:00Z".parse().expect("時間");
+        let earlier: Timestamp = "2025-12-01T04:00:00Z".parse().expect("時間");
+        let mut pace = UsagePace::default();
+        pace.starts(now);
+        let expected = "2025-12-01T04:15:00Z".parse().ok();
+        assert_eq!(pace.next(earlier), expected);
     }
 }

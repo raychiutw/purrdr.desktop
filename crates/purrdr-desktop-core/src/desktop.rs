@@ -3900,8 +3900,9 @@ impl Desktop {
             return;
         };
         let state = &self.state;
-        self.plan_usages.tell(state.tells_of_usage());
-        let due = self.plan_usages.due(&state.hosts, &state.relay_quotas, now);
+        let tells = state.tells_of_usage();
+        let quotas = &state.relay_quotas;
+        let due = self.plan_usages.due(&state.hosts, quotas, tells, now);
         for to_read in due {
             let host = to_read.host.clone();
             if let Some(connection) = self.hosts.reached(&host) {

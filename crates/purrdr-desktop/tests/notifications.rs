@@ -914,6 +914,6 @@ fn running_low_is_told_while_every_window_is_closed(cx: &mut TestAppContext) {
 fn a_host_too_old_to_report_usage_is_named(cx: &mut TestAppContext) {
     let mut screen = with_version("0.18.2", cx);
     let settings = open_page(&mut screen);
-    let told = "At 80% and at 95%. The host service on Studio Mac is too old to report usage.";
+    let told = "At 80% and at 95%. Checked every 15 minutes, only while Purrdr is open. The host service on Studio Mac is too old to report usage.";
     assert!(screen.shows(settings, told));
 }
