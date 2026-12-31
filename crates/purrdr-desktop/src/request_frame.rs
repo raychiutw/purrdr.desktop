@@ -235,13 +235,15 @@ pub fn id(key: RequestKey, name: &str) -> ElementId {
     ElementId::from(SharedString::from(format!("{key}-{name}")))
 }
 
+pub const REQUEST_BOX: Token = Token::SurfaceChat;
+
 pub fn boxed(cx: &App) -> Div {
     div()
         .w_full()
         .rounded(layout::CONTROL_RADIUS)
         .border_1()
         .border_color(cx.theme().border)
-        .bg(cx.theme().group_box)
+        .bg(theme::color(REQUEST_BOX, cx))
 }
 
 pub fn giving_way() -> Div {

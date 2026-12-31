@@ -26,10 +26,12 @@
 | macOS 的膠囊按鈕與搜尋欄 | 底是 `capsule-wash`,字是 `ink`,提示字是 `ink-placeholder` |
 | 主要文字、次要文字 | `ink`、`ink-secondary` |
 | 選單裡的說明與打勾 | `ink-placeholder`,深色選單滑過時才看得清楚 |
-| 停用的按鈕 | `disabled-fill` 配 `ink-secondary` |
-| 滑過與按下 | `pressed-wash` |
+| 一般按鈕、輸入框的「＋」與停止 | 淺色 `surface-field`、深色 `bubble-agent`,配 `ink`(核心的 `Palette::plain_button`) |
+| 停用的主要按鈕、送出、「＋」與停止 | `disabled-fill`;主要按鈕與送出配 `ink-secondary` |
+| 滑過與按下 | `pressed-wash`;一般按鈕疊在自己的底色上,按下時疊兩次 |
+| 對話框後面的畫面 | 疊上 22% 的黑(核心的 `Palette::shade`),兩種外觀都變暗 |
 | 需要你、工作中、完成與閒置 | `status-needs-you`、`status-working`、`status-idle` |
-| 核准與提問卡的底 | `needs-you-wash` |
+| 核准與提問卡的底、裡面的內容框 | `needs-you-wash`、`surface-chat` |
 | 差異的新增行、刪除行 | `diff-added-wash`、`diff-removed-wash`,只疊在 `surface-chat` 上,字用 `ink` 或 `ink-secondary` |
 | 錯誤與破壞性動作 | `destructive` |
 | 你的泡泡、Agent 的泡泡 | `bubble-user` 配 `on-bubble-user`、`bubble-agent` 配 `on-bubble-agent` |
