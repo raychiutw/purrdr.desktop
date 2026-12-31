@@ -170,6 +170,37 @@ fn a_host_command_antigravity_keeps_to_itself_is_told_in_chinese(cx: &mut TestAp
     ));
 }
 
+fn writes_to_codex(
+    prepare: impl FnOnce(&FakeHost),
+    cx: &mut TestAppContext,
+) -> (Screen<'_>, FakeHost) {
+    let (mut screen, host) = talking_when(prepare, cx);
+    let mut chat = FakeChat::new("t1", "Refund retries");
+    chat.agent = "codex".into();
+    host.shows([chat]);
+    screen.settle();
+    type_text(&mut screen, "!git status");
+    (screen, host)
+}
+
+#[gpui_kit::test]
+fn a_host_command_of_codex_is_told_apart(cx: &mut TestAppContext) {
+    let (mut screen, _) = writes_to_codex(|host| host.pages().tells_running_output(), cx);
+    assert!(shows(
+        &mut screen,
+        "This runs on the host and won’t be sent to Codex."
+    ));
+}
+
+#[gpui_kit::test]
+fn an_older_host_points_to_the_terminal_for_what_codex_ran(cx: &mut TestAppContext) {
+    let (mut screen, _) = writes_to_codex(|_| {}, cx);
+    assert!(shows(
+        &mut screen,
+        "This runs on the host and won’t be sent to Codex. To see the result, open the terminal."
+    ));
+}
+
 #[gpui_kit::test]
 fn a_host_command_is_told_apart_and_shows_what_it_printed(cx: &mut TestAppContext) {
     let (mut screen, host) = talking(cx);
