@@ -549,3 +549,21 @@ fn how_saving_a_large_picture_went_is_announced(cx: &mut TestAppContext) {
     let role = screen.look_up("Saved").role();
     assert_eq!(role, Some(Role::Status));
 }
+
+#[gpui_kit::test]
+fn a_photo_that_cannot_be_drawn_can_be_asked_about_again(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    let path = "/tmp/a.heif";
+    let files = computer.host.files();
+    files.is_too_large(path, 31_000_000);
+    files.can_be_saved(path, true);
+    files.fails_once_after(path, 1);
+    let messages = vec![FakeMessage::user("u1", "Look").uploads(1, &[("image", path)])];
+    let mut screen = talking(computer, messages, cx);
+    let main = screen.main;
+    let told = "Too large to preview here (31 MB). Couldn’t check whether it can be saved.";
+    let read = screen.read_by_screen_reader(main).join("\n");
+    assert!(read.contains(told), "{read}");
+    screen.click_label(main, "Try Again");
+    assert!(shows(&mut screen, "Save a.heif"));
+}
