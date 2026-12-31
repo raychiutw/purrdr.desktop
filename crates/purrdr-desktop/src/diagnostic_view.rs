@@ -9,15 +9,15 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Div, Entity, FocusHandle, FontWeight, Role, Window, div};
+use gpui_kit::{App, Context, Div, Entity, FocusHandle, FontWeight, Window, div};
 use jiff::Timestamp;
 use purrdr_desktop_core::{Action, Desktop, LogExport, State, Text, Token, diagnostic_log_name};
 
 use crate::controls::ButtonLook as _;
 use crate::new_version::new_version;
-use crate::parts::{Words, card, explained, heading, labelled, note, paragraph};
+use crate::parts::{Words, card, heading, note, paragraph};
 use crate::system::{System, running};
-use crate::upkeep_parts::Mark;
+use crate::upkeep_parts::{Mark, mark, outcome_read_as};
 use crate::{app, layout, theme};
 
 const INCLUDED: [Text; 4] = [
@@ -33,7 +33,7 @@ const NOT_INCLUDED: [Text; 4] = [
     Text::LogLacksKeys,
 ];
 
-const CLOSED_UNEXPECTEDLY: Mark = Mark::Trouble;
+const CLOSED_UNEXPECTEDLY: Mark = Mark::Caution;
 
 pub fn offer(state: &State, words: &Words, cx: &App) -> Option<Div> {
     if state.diagnostics.closed_unexpectedly {
@@ -45,11 +45,7 @@ pub fn offer(state: &State, words: &Words, cx: &App) -> Option<Div> {
 fn closed_unexpectedly(words: &Words, cx: &App) -> Div {
     let title = h_flex()
         .gap(layout::GAP)
-        .child(
-            Icon::new(IconName::TriangleAlert)
-                .flex_none()
-                .text_color(cx.theme().danger),
-        )
+        .child(div().flex_none().child(mark(CLOSED_UNEXPECTEDLY, cx)))
         .child(
             LiveRegion::new("closed-unexpectedly", words.get(Text::ClosedUnexpectedly))
                 .flex_1()
@@ -173,7 +169,6 @@ impl ExportingLog {
     }
 
     fn saved(&self, file: &Path, words: &Words, cx: &Context<Self>) -> Div {
-        let color = theme::color(Token::StatusWorking, cx);
         let name = file.file_name().unwrap_or_default().to_string_lossy();
         let title = words.get(Text::LogSaved);
         let to_show = file.to_owned();
@@ -181,38 +176,46 @@ impl ExportingLog {
             .plain(cx)
             .label(words.get(reveal_name(cx)))
             .on_click(move |_, _, cx| cx.reveal_path(&to_show));
-        let told = explained(IconName::Check, color, title, &name, Some(reveal), cx);
-        self.outcome(format!("{title} {name}"), told, words, cx)
+        let label = format!("{title} {name}");
+        let shown = Self::told(label, Mark::Good, title, &name, Some(reveal), cx);
+        self.outcome(shown, words, cx)
     }
 
     fn not_saved(&self, words: &Words, cx: &Context<Self>) -> Div {
         let (title, told) = (Text::LogNotSaved, Text::CannotWriteLogThere);
         let (title, told) = (words.get(title), words.get(told));
-        let color = cx.theme().danger;
         let again = Button::new("choose-log-place")
             .plain(cx)
             .label(words.asking(Text::ChooseLogPlace, cx))
             .on_click(|_, _, cx| choose_place(cx));
-        let shown = explained(IconName::TriangleAlert, color, title, told, Some(again), cx);
-        self.outcome(format!("{title}. {told}"), shown, words, cx)
+        let label = format!("{title}. {told}");
+        let shown = Self::told(label, Mark::Trouble, title, told, Some(again), cx);
+        self.outcome(shown, words, cx)
     }
 
     fn nothing_yet(&self, words: &Words, cx: &Context<Self>) -> Div {
         let (title, told) = (words.get(Text::NoLogYet), words.get(Text::LogFillsInLater));
-        let color = cx.theme().muted_foreground;
-        let shown = explained(IconName::Info, color, title, told, None, cx);
-        self.outcome(format!("{title}. {told}"), shown, words, cx)
+        let label = format!("{title}. {told}");
+        let shown = Self::told(label, Mark::Info, title, told, None, cx);
+        self.outcome(shown, words, cx)
     }
 
-    fn outcome(&self, label: String, shown: Div, words: &Words, cx: &Context<Self>) -> Div {
+    fn told(
+        label: String,
+        mark: Mark,
+        title: &str,
+        told: &str,
+        next: Option<Button>,
+        cx: &App,
+    ) -> Div {
+        outcome_read_as("log-export", label, mark, title, Some(told), next, cx)
+    }
+
+    fn outcome(&self, shown: Div, words: &Words, cx: &Context<Self>) -> Div {
         v_flex()
             .w_full()
             .gap(layout::WIDE_GAP)
-            .child(
-                labelled("log-export", Role::Status, label.into())
-                    .w_full()
-                    .child(shown),
-            )
+            .child(shown)
             .child(buttons().child(self.close_button(Text::CloseNotice, words, cx)))
     }
 }

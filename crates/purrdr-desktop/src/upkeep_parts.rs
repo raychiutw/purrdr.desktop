@@ -7,7 +7,7 @@ use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Div, ElementId, Role, div};
+use gpui_kit::{AnyElement, App, Div, ElementId, FontWeight, Role, div};
 use purrdr_desktop_core::{Action, Host, HostId, HostPart, Text, Token, UpkeepAct, UpkeepTrouble};
 
 use crate::controls::ButtonLook as _;
@@ -26,7 +26,10 @@ pub enum Mark {
 
 impl Mark {
     fn title_color(self) -> Token {
-        Token::Ink
+        match self {
+            Self::Trouble => Token::Destructive,
+            Self::Busy | Self::Good | Self::Info | Self::Caution => Token::Ink,
+        }
     }
 }
 
@@ -205,7 +208,7 @@ pub fn fact(name: Text, value: &str, next: Option<Button>, words: &Words, cx: &A
         .children(next.map(Button::flex_none))
 }
 
-fn mark(mark: Mark, cx: &App) -> AnyElement {
+pub fn mark(mark: Mark, cx: &App) -> AnyElement {
     let color = match mark {
         Mark::Busy | Mark::Good => theme::color(Token::AccentText, cx),
         Mark::Info => cx.theme().muted_foreground,
@@ -228,11 +231,27 @@ pub fn outcome(
     next: Option<Button>,
     cx: &App,
 ) -> Div {
-    let title = title.to_owned();
     let label = match told {
         Some(told) => format!("{title} {told}"),
-        None => title.clone(),
+        None => title.to_owned(),
     };
+    let id = format!("outcome {title}");
+    outcome_read_as(id, label, shown, title, told, next, cx)
+}
+
+pub fn outcome_read_as(
+    id: impl Into<ElementId>,
+    label: String,
+    shown: Mark,
+    title: &str,
+    told: Option<&str>,
+    next: Option<Button>,
+    cx: &App,
+) -> Div {
+    let title = div()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(theme::color(shown.title_color(), cx))
+        .child(title.to_owned());
     bordered_card(cx).child(
         h_flex()
             .w_full()
@@ -245,7 +264,7 @@ pub fn outcome(
                     .child(mark(shown, cx)),
             )
             .child(
-                labelled(format!("outcome {title}"), Role::Status, label.into())
+                labelled(id, Role::Status, label.into())
                     .flex()
                     .flex_col()
                     .flex_1()

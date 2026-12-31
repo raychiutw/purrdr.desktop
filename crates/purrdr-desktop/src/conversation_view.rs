@@ -1412,6 +1412,7 @@ fn banner(
             text,
         )
     };
+    let stopped = |title| Banner::new(title, Mark::stopped(conversation.is_offline()));
     let retry = || {
         about
             .can_retry
@@ -1420,31 +1421,31 @@ fn banner(
     let banner = match status {
         HostStatus::Removing => return None,
         HostStatus::Connected if let Some(trouble) = chat.source_trouble() => {
-            Banner::stopped(source_is(trouble)).and(copy(Text::ShowingOfflineCopy))
+            stopped(source_is(trouble)).and(copy(Text::ShowingOfflineCopy))
         }
         HostStatus::Connected if conversation.not_reloaded.is_some() => {
             let read_at = conversation.not_reloaded.and_then(|kept| kept.read_at);
-            Banner::stopped(Text::ConversationNotReloaded)
+            stopped(Text::ConversationNotReloaded)
                 .and(since(read_at, Text::ShowingWhatWasRead))
                 .button(Some(reload()))
         }
         HostStatus::Connected if conversation.is_offline() && conversation.is_behind => {
-            Banner::stopped(Text::ConversationNotReloaded)
+            stopped(Text::ConversationNotReloaded)
                 .and(copy(Text::ShowingOfflineCopy))
                 .button(Some(reload()))
         }
         HostStatus::Connecting | HostStatus::Connected if conversation.is_offline() => {
-            Banner::calm(Text::Connecting, true).and(copy(Text::ShowingOfflineCopyFirst))
+            Banner::calm(Text::Connecting, Mark::Waiting).and(copy(Text::ShowingOfflineCopyFirst))
         }
         HostStatus::Connected if conversation.is_behind => Banner::waits(Text::ConversationBehind),
         HostStatus::Connected if conversation.has_caught_up() => {
-            Banner::calm(Text::ConversationUpToDate, false)
+            Banner::calm(Text::ConversationUpToDate, Mark::Done)
         }
         HostStatus::Connected => return None,
         HostStatus::Reconnecting => Banner::waits(Text::LostConnection),
         HostStatus::Connecting => Banner::waits(Text::Connecting),
         HostStatus::Troubled(HostTrouble::Offline) if conversation.is_offline() => {
-            Banner::stopped(Text::OfflineCopy)
+            stopped(Text::OfflineCopy)
                 .and(copy(Text::OfflineCopyReadAt))
                 .button(retry())
         }
@@ -1452,7 +1453,7 @@ fn banner(
             return None;
         }
         _ => {
-            let banner = Banner::stopped(about.help).button(retry());
+            let banner = stopped(about.help).button(retry());
             banner.and(copy(Text::ShowingOfflineCopy))
         }
     };
@@ -1482,14 +1483,27 @@ enum Mark {
 }
 
 impl Mark {
-    fn stopped(_shows_offline_copy: bool) -> Self {
-        Self::Trouble
+    fn stopped(shows_offline_copy: bool) -> Self {
+        if shows_offline_copy {
+            Self::Offline
+        } else {
+            Self::Trouble
+        }
+    }
+
+    fn icon(self) -> Icon {
+        match self {
+            Self::Trouble => IconName::TriangleAlert.into(),
+            Self::Offline => MoreIcons::WifiOff.into(),
+            Self::Waiting => IconName::LoaderCircle.into(),
+            Self::Done => IconName::Check.into(),
+        }
     }
 
     fn color(self) -> Token {
         match self {
             Self::Trouble | Self::Offline | Self::Waiting => Token::StatusNeedsYou,
-            Self::Done => Token::InkSecondary,
+            Self::Done => Token::AccentText,
         }
     }
 }
@@ -1503,31 +1517,25 @@ struct Banner {
 }
 
 impl Banner {
-    fn new(title: Text, mark: Mark, is_calm: bool) -> Self {
+    fn new(title: Text, mark: Mark) -> Self {
         Self {
             title,
             aside: None,
             mark,
-            is_calm,
+            is_calm: false,
             button: None,
         }
     }
 
-    fn stopped(title: Text) -> Self {
-        Self::new(title, Mark::Trouble, false)
-    }
-
     fn waits(title: Text) -> Self {
-        Self::new(title, Mark::Waiting, false)
+        Self::new(title, Mark::Waiting)
     }
 
-    fn calm(title: Text, is_waiting: bool) -> Self {
-        let mark = if is_waiting {
-            Mark::Waiting
-        } else {
-            Mark::Done
-        };
-        Self::new(title, mark, true)
+    fn calm(title: Text, mark: Mark) -> Self {
+        Self {
+            is_calm: true,
+            ..Self::new(title, mark)
+        }
     }
 
     fn and(self, aside: Option<String>) -> Self {
@@ -1545,20 +1553,13 @@ impl Banner {
             Some(aside) => format!("{title}. {aside}"),
             None => title.clone(),
         };
-        let (color, fill) = if self.is_calm {
-            (cx.theme().muted_foreground, cx.theme().secondary)
-        } else {
-            (
-                theme::color(Token::StatusNeedsYou, cx),
-                theme::color(Token::NeedsYouWash, cx),
-            )
+        let (color, fill) = match (self.is_calm, self.mark) {
+            (true, Mark::Waiting) => (Token::InkSecondary, cx.theme().secondary),
+            (true, mark) => (mark.color(), cx.theme().secondary),
+            (false, mark) => (mark.color(), theme::color(Token::NeedsYouWash, cx)),
         };
-        let icon = match self.mark {
-            Mark::Trouble | Mark::Offline => IconName::TriangleAlert,
-            Mark::Waiting => IconName::LoaderCircle,
-            Mark::Done => IconName::Check,
-        };
-        let has_aside = self.aside.is_some();
+        let color = theme::color(color, cx);
+        let is_heading = self.aside.is_some() || self.mark == Mark::Done;
         labelled("conversation-banner", Role::Status, told.into())
             .flex()
             .flex_none()
@@ -1569,14 +1570,12 @@ impl Banner {
             .px(layout::PAGE_INSET)
             .py(layout::GAP)
             .bg(fill)
-            .child(Icon::new(icon).small().flex_none().text_color(color))
+            .child(self.mark.icon().small().flex_none().text_color(color))
             .child(
                 div()
                     .min_w_0()
                     .text_color(color)
-                    .when(has_aside && !self.is_calm, |title| {
-                        title.font_weight(FontWeight::SEMIBOLD)
-                    })
+                    .when(is_heading, |title| title.font_weight(FontWeight::SEMIBOLD))
                     .child(title),
             )
             .children(
@@ -1612,6 +1611,13 @@ fn without_copy(why: NoOfflineCopy, host: &Host, words: &Words, cx: &App) -> Any
         .text_center()
         .gap(layout::GUIDE_GAP)
         .px(layout::PAGE_INSET)
+        .child(
+            div().id("without-copy-mark").test_support().child(
+                Icon::new(MoreIcons::WifiOff)
+                    .large()
+                    .text_color(cx.theme().muted_foreground),
+            ),
+        )
         .child(heading(words.get(title), layout::TITLE_TEXT))
         .child(
             div()
