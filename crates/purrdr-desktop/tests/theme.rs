@@ -52,6 +52,12 @@ fn check(appearance: AppearanceChoice, mode: PaletteMode, cx: &mut TestAppContex
     assert!(same_paint(fill, palette.color(Token::Accent)));
     assert!(same_paint(text, palette.color(Token::OnAccent)));
     let colors = colors.as_object().expect("主題色是一組名稱與顏色");
+    let wash = palette.color(Token::PressedWash);
+    let washed_twice = Color {
+        opacity: 1. - (1. - wash.opacity).powi(2),
+        ..wash
+    };
+    let washed = [wash, washed_twice].map(|wash| over(wash, palette.color(palette.plain_button())));
     assert!(colors.len() > 100);
     for (name, value) in colors {
         let shown: Hsla = serde_json::from_value(value.clone()).expect("顏色");
@@ -59,7 +65,9 @@ fn check(appearance: AppearanceChoice, mode: PaletteMode, cx: &mut TestAppContex
             shown.a == 0.
                 || Token::ALL
                     .iter()
-                    .any(|token| same_paint(shown, palette.color(*token))),
+                    .map(|token| palette.color(*token))
+                    .chain(washed)
+                    .any(|color| same_paint(shown, color)),
             "{name} 不在色票裡:{shown:?}"
         );
     }

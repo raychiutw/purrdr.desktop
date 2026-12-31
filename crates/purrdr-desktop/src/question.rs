@@ -204,10 +204,10 @@ impl Question {
             if self.is_destructive {
                 buttons = buttons.ok_variant(ButtonVariant::Custom(
                     ButtonCustomVariant::new(cx)
-                        .color(cx.theme().button_secondary)
+                        .color(cx.theme().secondary)
                         .foreground(cx.theme().danger)
-                        .hover(cx.theme().button_secondary_hover)
-                        .active(cx.theme().button_secondary_active),
+                        .hover(cx.theme().secondary_hover)
+                        .active(cx.theme().secondary_active),
                 ));
             }
             dialog

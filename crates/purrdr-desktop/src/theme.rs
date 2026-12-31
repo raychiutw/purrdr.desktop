@@ -6,6 +6,8 @@ use crate::display_needs::{DisplayNeeds, display_needs};
 use crate::layout;
 use crate::system::habits;
 
+const BEHIND_DIALOG: f32 = 0.22;
+
 struct CurrentPalette(Palette, DisplayNeeds);
 
 impl Global for CurrentPalette {}
@@ -61,7 +63,8 @@ pub fn refresh(choice: AppearanceChoice, cx: &mut App) {
         theme.radius = layout::CONTROL_RADIUS;
         theme.radius_lg = card_radius;
         paint(&mut theme.colors, palette);
-        paint_plain_buttons(&mut theme.colors, palette, dark);
+        paint_plain_buttons(&mut theme.colors, palette);
+        theme.colors.overlay = hsla(palette, palette.shade()).opacity(BEHIND_DIALOG);
         if mac_look {
             theme.colors.group_box = hsla(palette, Token::SurfaceRaised);
         }
@@ -79,16 +82,20 @@ fn hsla(palette: Palette, token: Token) -> Hsla {
     .into()
 }
 
-fn paint_plain_buttons(theme: &mut ThemeColor, palette: Palette, dark: bool) {
-    let fill = if dark {
-        Token::BubbleAgent
-    } else {
-        Token::SurfaceField
-    };
-    let fill = hsla(palette, fill);
+fn paint_plain_buttons(theme: &mut ThemeColor, palette: Palette) {
+    let fill = hsla(palette, palette.plain_button());
+    let wash = hsla(palette, Token::PressedWash);
     theme.button_secondary = fill;
-    theme.button_secondary_hover = fill.opacity(0.7);
-    theme.button_secondary_active = fill.opacity(0.5);
+    theme.button_secondary_hover = fill.blend(wash);
+    theme.button_secondary_active = fill.blend(wash).blend(wash);
+}
+
+pub fn round_fill(is_ready: bool, cx: &App) -> Token {
+    if is_ready {
+        palette(cx).plain_button()
+    } else {
+        Token::DisabledFill
+    }
 }
 
 macro_rules! paint {
@@ -111,8 +118,7 @@ fn paint(theme: &mut ThemeColor, palette: Palette) {
         of(Token::SurfaceList) => sidebar;
         of(Token::SurfaceSelected) => sidebar_accent;
         of(Token::PressedWash) => accent list_hover list_active table_hover table_active
-            secondary_hover secondary_active button_hover button_active
-            overlay;
+            secondary_hover secondary_active button_hover button_active;
         of(Token::Separator) => border input drag_border sidebar_border status_bar_border
             table_row_border window_border chart_grid;
         of(Token::Ink) => foreground accent_foreground button_foreground

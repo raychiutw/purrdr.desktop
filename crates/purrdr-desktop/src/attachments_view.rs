@@ -122,12 +122,7 @@ pub fn attach_button(state: &State, viewer: &Viewer, words: &Words, cx: &App) ->
     let view = state.view(viewer);
     let can_attach = view.is_some_and(|view| view.composer.can_attach());
     let viewer = viewer.clone();
-    let fill = if can_attach {
-        cx.theme().button_secondary
-    } else {
-        theme::color(Token::DisabledFill, cx)
-    };
-    round("attach", fill, Token::Ink, cx)
+    round("attach", theme::round_fill(can_attach, cx), Token::Ink, cx)
         .icon(IconName::Plus)
         .accessibility_label(name.clone())
         .tooltip(name)
