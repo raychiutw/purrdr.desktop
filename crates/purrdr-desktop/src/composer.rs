@@ -11,7 +11,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Entity, EntityInputHandler as _, Focusable as _, HighlightStyle,
-    KeyContext, Role, ScrollHandle, SharedString, Window, div,
+    Hsla, KeyContext, Role, ScrollHandle, SharedString, Window, div,
 };
 use purrdr_desktop_core::{
     Action, Blocked, CannotQueue, Caret, Chat, ChatKey, ChatStatus, Columns, Composer as Writing,
@@ -417,7 +417,7 @@ impl Composer {
         let is_asking = composer.stopping == Stopping::Asking
             || composer.force_quit == Some(ForceQuit::UnderWay);
         let square = stop_square(cx).when(is_asking, |square| square.opacity(layout::DIMMED));
-        let button = round("stop", Token::DisabledFill, Token::Ink, cx)
+        let button = round("stop", cx.theme().button_secondary, Token::Ink, cx)
             .accessibility_label(words.get(Text::Stop))
             .tooltip(words.get(Text::Stop))
             .disabled(is_asking)
@@ -440,7 +440,7 @@ impl Composer {
         } else {
             (Token::DisabledFill, Token::InkSecondary)
         };
-        round("send", fill, ink, cx)
+        round("send", theme::color(fill, cx), ink, cx)
             .icon(IconName::ArrowUp)
             .accessibility_label(words.get(Text::Send))
             .tooltip(words.get(Text::Send))
@@ -658,8 +658,7 @@ impl Render for Composer {
     }
 }
 
-pub fn round(id: &'static str, fill: Token, ink: Token, cx: &App) -> Button {
-    let fill = theme::color(fill, cx);
+pub fn round(id: &'static str, fill: Hsla, ink: Token, cx: &App) -> Button {
     Button::new(id)
         .custom(
             ButtonCustomVariant::new(cx)

@@ -22,6 +22,7 @@ fn start_on(system: System, appearance: AppearanceChoice, cx: &mut TestAppContex
     let (notices, tray) = (Rc::new(Notices::default()), Rc::new(TrayArea::default()));
     let startup = Rc::new(Startup::default());
     cx.update(|cx| start_as(system, Opening::ByHand, desktop, notices, tray, startup, cx));
+    cx.run_until_parked();
 }
 
 fn same_paint(shown: Hsla, expected: Color) -> bool {
