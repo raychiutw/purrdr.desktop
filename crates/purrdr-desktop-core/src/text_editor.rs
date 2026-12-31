@@ -124,7 +124,7 @@ impl EditorDuty {
             }
             Self::Create(path, text) => {
                 let created = connection.create_text(&path, &text).await;
-                EditorDone::Created(path, text, created.map_err(FilesTrouble::from))
+                EditorDone::Created(path, text, created.map_err(FilesTrouble::of_a_new_name))
             }
         }
     }

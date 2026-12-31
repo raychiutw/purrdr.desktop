@@ -193,7 +193,7 @@ impl ToChange {
                 for number in 0..NAMES {
                     let name = numbered(&name, number);
                     let created = connection.create_folder(&folder, &name).await;
-                    match created.map_err(FilesTrouble::from) {
+                    match created.map_err(FilesTrouble::of_a_new_name) {
                         Err(FilesTrouble::Exists) => {}
                         Ok(path) => {
                             outcome.done = 1;

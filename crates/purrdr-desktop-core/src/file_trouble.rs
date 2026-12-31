@@ -34,6 +34,15 @@ pub enum FilesTrouble {
     Failed,
 }
 
+impl FilesTrouble {
+    pub(crate) fn of_a_new_name(error: Error) -> Self {
+        match error {
+            Error::InvalidFolder => Self::InvalidName,
+            error => error.into(),
+        }
+    }
+}
+
 impl From<Error> for FilesTrouble {
     fn from(error: Error) -> Self {
         match error {
