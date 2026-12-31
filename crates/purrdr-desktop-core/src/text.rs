@@ -91,6 +91,10 @@ texts! {
         en: "Chat Panel",
         zh_hant: "聊天面板",
     }
+    ChatPanelWidth {
+        en: "Chat Panel Width",
+        zh_hant: "聊天面板寬度",
+    }
     ShowChatPanel {
         en: "Show Chat Panel",
         zh_hant: "顯示聊天面板",
@@ -339,6 +343,10 @@ texts! {
         en: "It’s No Longer Running",
         zh_hant: "它已經不在執行",
     }
+    NamedAgentHadFinished {
+        en: "“{name}” Has Already Finished",
+        zh_hant: "「{name}」已經結束",
+    }
     AgentHadFinishedTold {
         en: "Nothing was stopped.",
         zh_hant: "沒有停止任何工作。",
@@ -354,6 +362,10 @@ texts! {
     CannotTellAgentsApart {
         en: "Can’t Tell Which One to Stop",
         zh_hant: "分不出要停止哪一個",
+    }
+    CannotTellWhichIsNamed {
+        en: "Can’t Tell Which One Is “{name}”",
+        zh_hant: "分不出哪一個是「{name}」",
     }
     CannotTellAgentsApartTold {
         en: "Another one has the same name. Nothing was stopped.",
@@ -8946,6 +8958,10 @@ texts! {
     StoppingEndsMore {
         en: "This chat was started in {name}. Any background work stops too. Files that were already changed are kept.",
         zh_hant: "這個聊天是從 {name} 開的。如果有背景工作，也會一起停止。已經改過的檔案會留著。",
+    }
+    BackgroundStopsToo {
+        en: "Background work stops too.",
+        zh_hant: "背景工作也會一起停下。",
     }
     StoppingWithBackground {
         en: "Stopping… Background work stops too.",

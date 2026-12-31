@@ -1,9 +1,10 @@
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName as MoreIcons;
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::{InputEvent, Textarea, TextareaState};
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     App, Context, Div, Entity, EntityInputHandler as _, FocusHandle, KeyContext, SharedString,
@@ -205,7 +206,12 @@ pub fn being_written(
 pub fn kept(comment: &Comment, may_write: bool, words: &Words, cx: &App) -> Div {
     let names = ("edit-comment", "delete-comment");
     framed(&comment.line, words, cx)
-        .children(comment.issue.as_ref().map(|issue| told(issue, words, cx)))
+        .children(
+            comment
+                .issue
+                .as_ref()
+                .map(|issue| told("kept-line-issue", comment.id, issue, words, cx)),
+        )
         .child(
             h_flex()
                 .w_full()
@@ -248,7 +254,7 @@ pub fn tools(
         .child(delete)
 }
 
-pub fn told(issue: &LineIssue, words: &Words, cx: &App) -> Div {
+pub fn told(name: &'static str, id: CommentId, issue: &LineIssue, words: &Words, cx: &App) -> Div {
     let (title, told) = match issue {
         LineIssue::Changed { now } => {
             let now = now
@@ -265,13 +271,27 @@ pub fn told(issue: &LineIssue, words: &Words, cx: &App) -> Div {
             Some(words.get(Text::LineNotCheckedTold).to_owned()),
         ),
     };
-    v_flex()
+    let mark = div()
+        .id((name, u64::from(id)))
+        .test_support()
+        .flex_none()
+        .child(
+            Icon::new(IconName::TriangleAlert)
+                .size(layout::TROUBLE_MARK)
+                .text_color(theme::color(Token::StatusNeedsYou, cx)),
+        );
+    h_flex()
         .w_full()
-        .pl(layout::GAP)
-        .border_l_2()
-        .border_color(theme::color(Token::StatusNeedsYou, cx))
-        .child(heading(words.get(title), layout::PANEL_TEXT))
-        .children(told.map(|told| small_note(&told, cx)))
+        .items_start()
+        .gap(layout::TAG_GAP)
+        .child(mark.mt(layout::TIGHT_GAP))
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .child(heading(words.get(title), layout::PANEL_TEXT))
+                .children(told.map(|told| small_note(&told, cx))),
+        )
 }
 
 pub fn counted(state: &State, words: &Words) -> String {

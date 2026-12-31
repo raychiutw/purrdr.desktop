@@ -529,6 +529,14 @@ pub fn title_bar_button(
         .accessibility_label(label)
 }
 
+pub fn stop_square(cx: &App) -> Div {
+    div()
+        .flex_none()
+        .size(layout::STOP_SQUARE)
+        .rounded(layout::TIGHT_GAP)
+        .bg(cx.theme().foreground)
+}
+
 pub fn text_button(id: impl Into<ElementId>, color: Hsla, cx: &App) -> Button {
     let pressed = theme::color(Token::PressedWash, cx);
     Button::new(id).small().custom(
@@ -667,6 +675,16 @@ pub fn explained(
                     .children(next),
             ),
     )
+}
+
+pub fn beside_info(said: impl IntoElement, cx: &App) -> Div {
+    let icon = Icon::new(IconName::Info).small().flex_none();
+    let icon = icon.mt(layout::TIGHT_GAP);
+    h_flex()
+        .items_start()
+        .gap(layout::GAP)
+        .child(icon.text_color(cx.theme().muted_foreground))
+        .child(said)
 }
 
 pub fn bordered_card(cx: &App) -> Div {

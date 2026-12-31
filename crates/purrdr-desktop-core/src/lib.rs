@@ -163,7 +163,7 @@ pub use changes::{
     ChangeKind, ChangedFile, Changes, ChangesTrouble, Diff, DiffRow, LineCount, LineKind, OpenDiff,
     ShownLine,
 };
-pub use chat_panel::{PANEL_WIDTHS, PanelPlace, PanelSection};
+pub use chat_panel::{PANEL_WIDTH_STEP, PANEL_WIDTHS, PanelPlace, PanelSection};
 pub use chat_usage::{ChatContext, ChatPlan, ChatUsage, ContextShare, told_tokens};
 pub use chat_view::{ChatView, ChatWindow, ViewAct, Viewer, WindowEnd};
 pub use chats::{
@@ -303,7 +303,7 @@ pub use terminal_look::{
 };
 pub use terminal_preedit::{Preedit, PreeditCell, PreeditLayout};
 pub use terminal_screen::{
-    Cursor, CursorShape, ScreenPoint, ScreenRun, SelectionUnit, TerminalScreen,
+    Cursor, CursorShape, ScreenLetter, ScreenPoint, ScreenRun, SelectionUnit, TerminalScreen,
 };
 pub use text::{Text, listed, what_works_without_the_host};
 pub use text_editor::{EditorAct, EditorAnswer, EditorId, EditorQuestion, SavingAs, TextEditor};

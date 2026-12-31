@@ -249,3 +249,64 @@ fn a_stop_that_failed_is_told_beside_a_diff_and_the_terminal(cx: &mut TestAppCon
     screen.click(main, "dismiss-agent-stop");
     assert!(!screen.shows(main, TOLD));
 }
+
+#[gpui_kit::test]
+fn an_agent_being_stopped_keeps_its_button_dimmed(cx: &mut TestAppContext) {
+    let mut screen = at_work(System::Mac, true, cx);
+    let main = screen.main;
+    screen.computer.host.holds("agent.stop");
+    screen.click_label(main, "Stop Write the refund tests");
+    screen.answer(main, true);
+    reads(&mut screen, &["Write the refund tests, Stopping…"]);
+    let stop = screen.look_up("Stop Write the refund tests");
+    assert_eq!(stop.disabled(), Some(true));
+}
+
+#[gpui_kit::test]
+fn an_agent_that_can_be_opened_is_marked(cx: &mut TestAppContext) {
+    let mut screen = at_work(System::Mac, true, cx);
+    let main = screen.main;
+    let row = screen.find(main, ("background-agent", 0_usize)).bounds();
+    let mark = screen.find(main, ("opens-agent", 0_usize)).bounds();
+    let stop = screen.look_up("Stop Write the refund tests").bounds();
+    assert!(stop.right() <= mark.left() && mark.right() <= row.right());
+}
+
+#[gpui_kit::test]
+fn a_stop_that_came_too_late_names_the_agent(cx: &mut TestAppContext) {
+    let mut screen = at_work(System::Mac, true, cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    for (outcome, told) in [
+        (
+            "gone",
+            "“Update the docs” Has Already Finished. Nothing was stopped.",
+        ),
+        (
+            "ambiguous",
+            "Can’t Tell Which One Is “Update the docs”. Another one has the same name. Nothing was stopped.",
+        ),
+    ] {
+        host.agent().stops_background_with(outcome, json!({}));
+        screen.click_label(main, "Stop Update the docs");
+        screen.answer(main, true);
+        reads(&mut screen, &[told]);
+        screen.click(main, "dismiss-agent-stop");
+    }
+}
+
+#[gpui_kit::test]
+fn an_old_host_is_named_where_the_command_runs(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Mac, cx);
+    screen.resize(1180.);
+    let host = screen.computer.host.clone();
+    host.agent().is_too_old_to_stop();
+    add_host(&mut screen, "Studio Mac");
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    screen.settle();
+    let main = screen.main;
+    screen.click_label(main, "Refund retries, Idle, Studio Mac");
+    screen.click(main, "toggle-chat-panel");
+    let told = "Update the Host Service to See Background Agents. Run this on Studio Mac:";
+    reads(&mut screen, &[told]);
+}

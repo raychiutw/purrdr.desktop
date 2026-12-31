@@ -211,6 +211,7 @@ fn a_changed_line_is_pointed_out_and_sending_anyway_is_not_the_main_button(
             "Now: newer(day)",
         ],
     );
+    assert!(screen.has(main, ("line-issue", 1_u64)));
     assert!(!screen.has(main, "send-review"));
     screen.press("enter");
     assert!(prompts(&screen).is_empty());

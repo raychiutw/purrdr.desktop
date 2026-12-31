@@ -76,6 +76,7 @@ pub struct MainWindow {
     desktop: Entity<Desktop>,
     columns: Entity<ResizableState>,
     panel_columns: Entity<ResizableState>,
+    panel_width: f32,
     panel: Entity<ChatPanelView>,
     panel_place: Option<PanelPlace>,
     panel_waits: bool,
@@ -201,10 +202,12 @@ impl MainWindow {
         app::looked_at(window, cx);
         cx.defer_in(window, Self::version_checked);
         cx.defer_in(window, Self::leaving_new_chat);
+        let panel_width = desktop.read(cx).state().panel_width;
         Self {
             desktop,
             columns,
             panel_columns,
+            panel_width,
             panel,
             panel_place: None,
             panel_waits: false,
@@ -319,6 +322,7 @@ impl MainWindow {
             self.focus_chat(window, cx);
         }
         self.page_moved(window, cx);
+        self.panel_resized(cx);
         self.panel_moved(window, cx);
         cx.notify();
     }
@@ -390,6 +394,16 @@ impl MainWindow {
             (false, true) => window.focus(&question, cx),
             (true, false) if question.contains_focused(window, cx) => self.focus_chat(window, cx),
             _ => {}
+        }
+    }
+
+    fn panel_resized(&mut self, cx: &mut Context<Self>) {
+        let width = self.desktop.read(cx).state().panel_width;
+        if std::mem::replace(&mut self.panel_width, width) != width {
+            self.panel_columns.update(cx, |columns, cx| {
+                columns.clear();
+                cx.notify();
+            });
         }
     }
 
@@ -485,7 +499,7 @@ impl MainWindow {
             .top_0()
             .bottom_0()
             .right_0()
-            .w(panel_width(state, width))
+            .w(chat_panel_view::fitting(state.panel_width, width))
             .occlude()
             .shadow_xl()
             .child(self.panel.clone());
@@ -533,7 +547,7 @@ impl MainWindow {
         let width = window.viewport_size().width;
         dragged
             .flatten()
-            .unwrap_or_else(|| panel_width(state, width))
+            .unwrap_or_else(|| chat_panel_view::fitting(state.panel_width, width))
     }
 
     fn focus_chat(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -765,10 +779,6 @@ fn layout_of(desktop: &Entity<Desktop>, cx: &App) -> Option<ChatKey> {
 fn asks(desktop: &Entity<Desktop>, cx: &App) -> bool {
     let state = desktop.read(cx).state();
     matches!(state.content(), Content::AskAboutNotifications)
-}
-
-fn panel_width(state: &State, window: Pixels) -> Pixels {
-    px(state.panel_width).min(window - layout::PANEL_LEAST_UNCOVERED)
 }
 
 fn title(

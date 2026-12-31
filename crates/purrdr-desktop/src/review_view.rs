@@ -147,7 +147,12 @@ impl ReviewList {
                     .text_color(quiet)
                     .child(format!("{sign}{}", comment.line.text)),
             )
-            .children(comment.issue.as_ref().map(|issue| told(issue, words, cx)))
+            .children(
+                comment
+                    .issue
+                    .as_ref()
+                    .map(|issue| told("line-issue", comment.id, issue, words, cx)),
+            )
             .child(text)
     }
 

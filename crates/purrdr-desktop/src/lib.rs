@@ -109,6 +109,7 @@ mod tab_change_view;
 mod tailscale_view;
 mod terminal_choices;
 mod terminal_paint;
+mod terminal_text;
 mod terminal_view;
 mod text_editor_view;
 mod theme;

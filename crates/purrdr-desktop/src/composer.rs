@@ -5,7 +5,9 @@ use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as
 use gpui_kit::component::input::{
     Enter, Escape, InputEvent, MoveDown, MoveUp, TextDecoration, Textarea, TextareaState,
 };
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, IconName, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
+};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Entity, EntityInputHandler as _, Focusable as _, HighlightStyle,
@@ -26,7 +28,7 @@ use crate::attachments_view::{
 use crate::force_quit_view::force_quit;
 use crate::keys::{KeepComposing, NewLine, NextField, PreviousField};
 use crate::outgoing_view::why_not_sent;
-use crate::parts::{Words, labelled};
+use crate::parts::{Words, card, heading, labelled, note, stop_square};
 use crate::quote_view::{quote, suggestion};
 use crate::slash_menu_view::{runs_on_host, slash_menu};
 use crate::system::habits;
@@ -349,6 +351,18 @@ impl Composer {
         if !is_working && stopping.is_none() {
             return None;
         }
+        let stopping = stopping.map(|text| {
+            let card = chat
+                .filter(|_| ends_more)
+                .and_then(|_| stopping_card(composer.stopping, words, cx));
+            card.unwrap_or_else(|| {
+                labelled("stopping", Role::Status, text.clone().into())
+                    .min_w_0()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(text)
+                    .into_any_element()
+            })
+        });
         let line = h_flex()
             .w_full()
             .min_w_0()
@@ -357,12 +371,7 @@ impl Composer {
             .when(is_working, |line| {
                 line.child(at_work(&view.background, view.working_since, words, cx))
             })
-            .children(stopping.map(|text| {
-                labelled("stopping", Role::Status, text.clone().into())
-                    .min_w_0()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(text)
-            }))
+            .children(stopping)
             .children((!has_field).then(|| self.stop_button(words, cx)).flatten());
         Some(line.into_any_element())
     }
@@ -407,11 +416,7 @@ impl Composer {
         let key = chat.key.clone();
         let is_asking = composer.stopping == Stopping::Asking
             || composer.force_quit == Some(ForceQuit::UnderWay);
-        let square = div()
-            .size(layout::STOP_SQUARE)
-            .rounded(layout::TIGHT_GAP)
-            .bg(cx.theme().foreground)
-            .when(is_asking, |square| square.opacity(0.4));
+        let square = stop_square(cx).when(is_asking, |square| square.opacity(layout::DIMMED));
         let button = round("stop", Token::DisabledFill, Token::Ink, cx)
             .accessibility_label(words.get(Text::Stop))
             .tooltip(words.get(Text::Stop))
@@ -683,6 +688,45 @@ fn why(blocked: Blocked) -> Text {
         Blocked::Source(SourceTrouble::UnsupportedVersion) => Text::UpdateSourceToSend,
         Blocked::Source(SourceTrouble::Unknown) => Text::SourceUnclearToSend,
     }
+}
+
+fn stopping_card(stopping: Stopping, words: &Words, cx: &App) -> Option<AnyElement> {
+    let mark = |icon: IconName, color| Icon::new(icon).small().flex_none().text_color(color);
+    let (label, mark, title, told) = match stopping {
+        Stopping::Asking => (
+            Text::StoppingWithBackground,
+            mark(
+                IconName::LoaderCircle,
+                theme::color(Token::StatusWorking, cx),
+            ),
+            Text::Stopping,
+            Some(Text::BackgroundStopsToo),
+        ),
+        Stopping::Told(StopTold::Stopped { still_running: 0 }) => (
+            Text::Stopped,
+            mark(IconName::Check, theme::color(Token::AccentText, cx)),
+            Text::AgentStopped,
+            None,
+        ),
+        _ => return None,
+    };
+    let shown = labelled("stopping-card", Role::Status, words.get(label).into())
+        .w_full()
+        .child(
+            card(cx).child(
+                h_flex()
+                    .items_start()
+                    .gap(layout::GAP)
+                    .child(mark.mt(layout::TIGHT_GAP))
+                    .child(
+                        v_flex()
+                            .min_w_0()
+                            .child(heading(words.get(title), layout::BODY_TEXT))
+                            .children(told.map(|told| note(words.get(told), cx))),
+                    ),
+            ),
+        );
+    Some(shown.into_any_element())
 }
 
 fn told_about_stopping(told: StopTold, words: &Words) -> String {

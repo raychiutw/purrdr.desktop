@@ -4,27 +4,31 @@ use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight, Role, ScrollHandle, Window, div,
+    AccessibleAction, AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight, Orientation,
+    Pixels, Role, ScrollHandle, Window, div, px,
 };
 use purrdr_desktop_core::{
-    Action, Content, Desktop, PanelPlace, PanelSection, State, Text, Todo, TodoStatus, Token,
+    Action, Content, Desktop, PANEL_WIDTH_STEP, PANEL_WIDTHS, PanelPlace, PanelSection, State,
+    Text, Todo, TodoStatus, Token,
 };
 
 use crate::agents_view::AgentsView;
 use crate::changes_view::ChangesView;
 use crate::commands::ToggleChatPanel;
 use crate::controls::tool_group;
-use crate::keys::HidePanel;
+use crate::keys::{HidePanel, NarrowPanel, NarrowestPanel, WidenPanel, WidestPanel};
 use crate::parts::{Words, heading, note, small_note, title_bar_button};
 use crate::system::habits;
 use crate::{app, chat_usage_view, layout, review_view, theme};
 
 pub const OVER: &str = "ChatPanelOver";
+pub const EDGE: &str = "ChatPanelEdge";
 const BESIDE: &str = "ChatPanel";
 
 pub struct ChatPanelView {
     desktop: Entity<Desktop>,
     focus: FocusHandle,
+    edge: FocusHandle,
     scroll: ScrollHandle,
     place: PanelPlace,
     agents: Entity<AgentsView>,
@@ -37,6 +41,7 @@ impl ChatPanelView {
         let scroll = ScrollHandle::new();
         Self {
             focus: cx.focus_handle().tab_stop(true),
+            edge: cx.focus_handle().tab_stop(true),
             place: PanelPlace::Beside,
             agents: cx.new(|cx| AgentsView::new(desktop.clone(), cx)),
             changes: cx.new(|cx| ChangesView::new(desktop.clone(), scroll.clone(), window, cx)),
@@ -57,6 +62,43 @@ impl ChatPanelView {
         self.place = place;
         self.agents.update(cx, |agents, _| agents.is_put(place));
         self.changes.update(cx, |changes, _| changes.is_put(place));
+    }
+
+    fn edge(&self, width: f32, words: &Words, window: &Window, cx: &App) -> impl IntoElement {
+        let is_focused = self.edge.is_focused(window) && window.last_input_was_keyboard();
+        let resize = |width: f32, cx: &mut App| {
+            app::apply_later(Action::ResizeChatPanel(width), cx);
+        };
+        let wider = move |cx: &mut App| resize(width + PANEL_WIDTH_STEP, cx);
+        let narrower = move |cx: &mut App| resize(width - PANEL_WIDTH_STEP, cx);
+        let (narrowest, widest) = (*PANEL_WIDTHS.start(), *PANEL_WIDTHS.end());
+        let widest_here = fitting(widest, window.viewport_size().width).as_f32();
+        div()
+            .id("chat-panel-edge")
+            .role(Role::Splitter)
+            .aria_label(words.get(Text::ChatPanelWidth))
+            .aria_orientation(Orientation::Vertical)
+            .aria_numeric_value(width.into())
+            .aria_numeric_value_step(PANEL_WIDTH_STEP.into())
+            .aria_min_numeric_value(narrowest.into())
+            .aria_max_numeric_value(widest_here.into())
+            .test_support()
+            .key_context(EDGE)
+            .track_focus(&self.edge)
+            .on_action(move |_: &WidenPanel, _, cx| wider(cx))
+            .on_action(move |_: &NarrowPanel, _, cx| narrower(cx))
+            .on_action(move |_: &NarrowestPanel, _, cx| resize(narrowest, cx))
+            .on_action(move |_: &WidestPanel, _, cx| resize(widest, cx))
+            .on_a11y_action(AccessibleAction::Increment, move |_, _, cx| wider(cx))
+            .on_a11y_action(AccessibleAction::Decrement, move |_, _, cx| narrower(cx))
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left_0()
+            .w(layout::PANEL_EDGE)
+            .when(is_focused, |edge| {
+                edge.bg(theme::color(Token::AccentText, cx))
+            })
     }
 
     fn sections(&self, state: &State, words: &Words, cx: &App) -> Vec<AnyElement> {
@@ -105,6 +147,7 @@ impl Render for ChatPanelView {
             .flatten();
         let is_focused = self.focus.is_focused(window) && window.last_input_was_keyboard();
         let is_over = self.place == PanelPlace::Over;
+        let width = fitting(state.panel_width, window.viewport_size().width).as_f32();
         let edge = if is_focused {
             theme::color(Token::AccentText, cx)
         } else {
@@ -118,6 +161,7 @@ impl Render for ChatPanelView {
             .key_context(if is_over { OVER } else { BESIDE })
             .track_focus(&self.focus)
             .on_action(|_: &HidePanel, _, cx| app::apply_later(Action::HideChatPanel, cx))
+            .relative()
             .size_full()
             .flex()
             .flex_col()
@@ -125,6 +169,7 @@ impl Render for ChatPanelView {
             .border_l_1()
             .border_color(edge)
             .pt(habits(cx).title_bar_height)
+            .child(self.edge(width, &words, window, cx))
             .child(
                 div()
                     .relative()
@@ -144,6 +189,10 @@ impl Render for ChatPanelView {
             )
             .children(foot)
     }
+}
+
+pub fn fitting(width: f32, window: Pixels) -> Pixels {
+    px(width).min(window - layout::PANEL_LEAST_UNCOVERED)
 }
 
 fn todos(todos: &[Todo], words: &Words, cx: &App) -> Option<AnyElement> {

@@ -1084,6 +1084,20 @@ impl<'a> Screen<'a> {
         labels
     }
 
+    pub fn lines_read_in(&mut self, window: AnyWindowHandle, label: &str) -> Vec<String> {
+        VisualTestContext::from_window(window, self.cx).simulate_accessibility_activation();
+        let tree = self.step(window, |window, _| window.debug_a11y_tree_json());
+        let tree: Value = serde_json::from_str(&tree.expect("無障礙樹")).expect("無障礙樹");
+        let nodes = tree["nodes"].as_object().expect("節點");
+        let place = nodes.values().find(|node| node["aria"]["label"] == label);
+        let children = place.expect("有這個名稱")["children"].as_array();
+        let children = children.into_iter().flatten();
+        let children = children.map(|id| &nodes[id.as_str().expect("節點編號")]["aria"]);
+        let runs = children.filter(|aria| aria["role"] == "TextRun");
+        let text: String = runs.filter_map(|aria| aria["value"].as_str()).collect();
+        text.lines().map(str::to_owned).collect()
+    }
+
     pub fn times_read(&mut self, window: AnyWindowHandle, wanted: &str) -> usize {
         let read = self.read_by_screen_reader(window);
         read.iter().filter(|label| *label == wanted).count()

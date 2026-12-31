@@ -397,3 +397,21 @@ fn changes_notes_searching_and_stopping_are_told_in_chinese(cx: &mut TestAppCont
         assert!(read.contains(told), "{told}: {read}");
     }
 }
+
+#[gpui_kit::test]
+fn an_old_host_is_named_where_the_command_runs(cx: &mut TestAppContext) {
+    let mut screen = Screen::open_as(System::Mac, cx);
+    screen.resize(1180.);
+    screen.computer.host.is_version("0.6.0");
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    screen.settle();
+    let main = screen.main;
+    screen.click_label(main, CHAT);
+    screen.click(main, "toggle-chat-panel");
+    let read = screen.read_by_screen_reader(main);
+    assert!(read.contains(&"Update the Host Service to See Changes".to_owned()));
+    let unnamed = "Run this on the host:".to_owned();
+    assert!(!read.contains(&unnamed), "{read:?}");
+}

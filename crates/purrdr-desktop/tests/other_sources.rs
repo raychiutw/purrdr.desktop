@@ -390,3 +390,19 @@ fn a_chat_without_a_terminal_can_still_be_searched(cx: &mut TestAppContext) {
     screen.press(FIND);
     assert!(screen.has(main, "find-in-chat"));
 }
+
+#[gpui_kit::test]
+fn stopping_and_having_stopped_are_told_in_a_card(cx: &mut TestAppContext) {
+    let mut screen = can_do(&["read", "stop"], cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    host.holds("agent.stop");
+    screen.click(main, "stop");
+    screen.answer(main, true);
+    let card = screen.find(main, "stopping-card");
+    assert_eq!(card.label(), Some("Stopping… Background work stops too."));
+    host.answers_again("agent.stop");
+    screen.settle();
+    let card = screen.find(main, "stopping-card");
+    assert_eq!(card.label(), Some("Stopped."));
+}

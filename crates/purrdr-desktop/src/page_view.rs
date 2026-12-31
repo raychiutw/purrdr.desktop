@@ -22,8 +22,8 @@ use crate::controls::{ButtonLook as _, tool_button, tool_group};
 use crate::conversation_view::{ConversationView, failure, wrapped_source};
 use crate::keys::{LeavePage, PageDown, PageUp};
 use crate::parts::{
-    Command, CopyButton, CopyLook, UPDATE, Words, explained, heading, labelled, note, small_note,
-    title_bar_button,
+    Command, CopyButton, CopyLook, UPDATE, Words, beside_info, explained, heading, labelled, note,
+    small_note, title_bar_button,
 };
 use crate::system::habits;
 use crate::{app, layout, theme};
@@ -125,6 +125,30 @@ impl PageView {
             .into_any_element()
     }
 
+    fn too_old(&self, text: Text, words: &Words, cx: &App) -> AnyElement {
+        let state = self.desktop.read(cx).state();
+        let host = state.chat_in(&self.viewer).map(|chat| chat.host.as_str());
+        let told = words.about(Text::RunOnNamedHost, host.unwrap_or_default());
+        v_flex()
+            .flex_1()
+            .w_full()
+            .max_w(layout::GUIDE_WIDTH)
+            .mx_auto()
+            .justify_center()
+            .gap(layout::GAP)
+            .px(layout::PAGE_INSET)
+            .child(beside_info(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(heading(words.get(text), layout::BODY_TEXT))
+                    .child(note(&told, cx)),
+                cx,
+            ))
+            .child(Command::new("update-for-page", UPDATE, words))
+            .into_any_element()
+    }
+
     fn workflow(&self, page: &WorkflowPage, words: &Words, cx: &App) -> AnyElement {
         let body = match &page.shown {
             WorkflowShown::Loading => return waits(Text::LoadingWorkflow, words, cx),
@@ -146,7 +170,7 @@ impl PageView {
                     cx,
                 );
             }
-            WorkflowShown::HostTooOld => return too_old(Text::UpdateToSeeWorkflow, words, cx),
+            WorkflowShown::HostTooOld => return self.too_old(Text::UpdateToSeeWorkflow, words, cx),
             WorkflowShown::Known(workflow) => stages(workflow, words, cx),
             WorkflowShown::Raw(raw) => v_flex()
                 .gap(layout::GAP)
@@ -187,7 +211,7 @@ impl PageView {
                     cx,
                 );
             }
-            OutputShown::HostTooOld => return too_old(Text::UpdateToReadOutput, words, cx),
+            OutputShown::HostTooOld => return self.too_old(Text::UpdateToReadOutput, words, cx),
             OutputShown::Read { text, is_cut, .. } => (text, *is_cut),
         };
         let cut = is_cut.then(|| {
@@ -332,21 +356,6 @@ fn waits(text: Text, words: &Words, cx: &App) -> AnyElement {
         .gap(layout::GAP)
         .child(Spinner::new().small())
         .child(note(&words.asking(text, cx), cx))
-        .into_any_element()
-}
-
-fn too_old(text: Text, words: &Words, cx: &App) -> AnyElement {
-    v_flex()
-        .flex_1()
-        .w_full()
-        .max_w(layout::GUIDE_WIDTH)
-        .mx_auto()
-        .justify_center()
-        .gap(layout::GAP)
-        .px(layout::PAGE_INSET)
-        .child(heading(words.get(text), layout::BODY_TEXT))
-        .child(note(words.get(Text::RunThisOnHost), cx))
-        .child(Command::new("update-for-page", UPDATE, words))
         .into_any_element()
 }
 
