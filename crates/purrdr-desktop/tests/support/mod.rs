@@ -22,7 +22,8 @@ use purrdr_desktop::{
     tell_display_needs, use_browser, use_dock, use_system_files, use_system_panels,
 };
 use purrdr_desktop_core::{
-    Action, Desktop, LoginItemStatus, Notification, NotificationPermission, NotificationTag,
+    Action, Desktop, Language, LanguageChoice, LoginItemStatus, Notification,
+    NotificationPermission, NotificationTag,
 };
 use purrdr_desktop_testing::Computer;
 use serde_json::Value;
@@ -136,6 +137,62 @@ pub fn strike(screen: &mut Screen, key: &'static str) {
     let mut window = VisualTestContext::from_window(window, screen.cx);
     window.simulate_event(KeyUpEvent { keystroke });
     screen.settle();
+}
+
+pub fn in_chinese<'a>(
+    computer: Computer,
+    system: System,
+    cx: &'a mut TestAppContext,
+) -> Screen<'a> {
+    let language = LanguageChoice::Fixed(Language::TraditionalChinese);
+    computer
+        .open("en-US")
+        .apply(Action::ChooseLanguage(language));
+    let mut screen = Screen::open_with(computer, system, Notices::default(), cx);
+    screen.resize(1180.);
+    screen
+}
+
+pub fn misses(screen: &mut Screen, window: AnyWindowHandle, texts: &[&str]) -> Vec<String> {
+    let read = screen.read_by_screen_reader(window).join("\n");
+    let missing = texts.iter().filter(|text| !read.contains(**text));
+    let missing: Vec<_> = missing.map(|text| (*text).to_owned()).collect();
+    if !missing.is_empty() {
+        eprintln!("畫面上有：\n{read}\n");
+    }
+    missing
+}
+
+pub fn says(screen: &mut Screen, window: AnyWindowHandle, texts: &[&str]) {
+    assert_eq!(misses(screen, window, texts), Vec::<String>::new());
+}
+
+pub fn mentions(screen: &mut Screen, window: AnyWindowHandle, text: &str) -> bool {
+    screen
+        .read_by_screen_reader(window)
+        .join("\n")
+        .contains(text)
+}
+
+pub fn pick_chat(screen: &mut Screen, name: &str) {
+    let main = screen.main;
+    let read = screen.read_by_screen_reader(main);
+    let mut rows = read.into_iter().filter(|label| {
+        label.starts_with(&format!("{name}, ")) || label.starts_with(&format!("{name}，"))
+    });
+    let row = rows.next().expect("聊天在列表裡");
+    screen.click_label(main, &row);
+}
+
+pub fn tab_until(
+    screen: &mut Screen,
+    window: AnyWindowHandle,
+    is_there: impl Fn(&Window) -> bool,
+) -> bool {
+    (0..80).any(|_| {
+        screen.press_in(window, "tab");
+        screen.step(window, |window, _| is_there(window))
+    })
 }
 
 pub const LEDGER: &str = "/home/ada/ledger";

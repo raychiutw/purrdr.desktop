@@ -1613,7 +1613,7 @@ impl Desktop {
     pub fn finish_saving(&mut self) {
         if let Ok(now) = Timestamp::try_from(self.runner.now()) {
             self.hosts.note_closing(now);
-            self.state.hosts = self.hosts.shown();
+            self.show_hosts();
         }
         self.keep_traffic();
         let settings = self.state.settings(&self.hosts, &self.files_windows);
@@ -2572,7 +2572,7 @@ impl Desktop {
         if let Ok(now) = Timestamp::try_from(self.runner.now()) {
             self.hosts.note_lost(now);
         }
-        self.state.hosts = self.hosts.shown();
+        self.show_hosts();
         self.keep_windows();
         self.keep_editing();
         self.state.editing_connection = self.editing.shown();
@@ -2997,7 +2997,7 @@ impl Desktop {
             None => self.show_chats(),
         }
         if result.is_ok() {
-            self.state.hosts = self.hosts.shown();
+            self.show_hosts();
             self.keep_traffic();
             self.keeper
                 .now(self.state.settings(&self.hosts, &self.files_windows));
@@ -3318,6 +3318,19 @@ impl Desktop {
         false
     }
 
+    fn show_hosts(&mut self) {
+        self.state.hosts = self.hosts.shown();
+        let known = &self.state.tools_here;
+        for host in &mut self.state.hosts {
+            let mut known = known.iter();
+            let tools = known.find(|(id, _)| *id == host.id);
+            let lacks_herdr = host.herdr_trouble == Some(HostTrouble::HerdrMissing);
+            host.knows_other_tools = tools.is_some_and(|(_, tools)| {
+                tools.has_others_installed() || (lacks_herdr && tools.has_others())
+            });
+        }
+    }
+
     fn keep_host_tools(&mut self) {
         self.host_tools.follow(&self.hosts);
         for (host, look) in self.host_tools.due() {
@@ -3330,12 +3343,7 @@ impl Desktop {
             self.runner.start(Work::WaitForTools(ticket, time));
         }
         self.state.tools_here = self.host_tools.shown();
-        let known = &self.state.tools_here;
-        for host in &mut self.state.hosts {
-            let mut known = known.iter();
-            let tools = known.find(|(id, _)| *id == host.id);
-            host.knows_other_tools = tools.is_some_and(|(_, tools)| tools.has_others());
-        }
+        self.show_hosts();
         self.state.new_items = self.new_items_on(self.current_host());
     }
 
@@ -3828,7 +3836,7 @@ impl Desktop {
         let Some(now) = self.moment() else {
             return;
         };
-        self.state.hosts = self.hosts.shown();
+        self.show_hosts();
         for work in self.relays.follow(&self.state.hosts, &now) {
             self.runner.start(work);
         }
@@ -4040,7 +4048,7 @@ impl Desktop {
     }
 
     fn keep_host_keys(&mut self) {
-        self.state.hosts = self.hosts.shown();
+        self.show_hosts();
         let methods = self.state.hosts.iter().flat_map(|host| {
             let methods = host.connections.all().iter();
             methods.map(|method| (SignInKey::of(&host.id, method), method.ssh_destination()))
@@ -5363,7 +5371,7 @@ impl Desktop {
                 }
             }
         }
-        self.state.hosts = self.hosts.shown();
+        self.show_hosts();
     }
 
     fn keep_notifications(&mut self) {
