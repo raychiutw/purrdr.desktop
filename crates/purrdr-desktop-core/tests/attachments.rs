@@ -490,7 +490,7 @@ fn quota_is_asked_about_when_the_relay_takes_over_during_an_upload() {
         ]
     );
     assert_eq!(host.uploads().len(), 1);
-    assert!(attaching(&running).trouble.is_some());
+    assert_eq!(attaching(&running).trouble, Some(UploadTrouble::UsesQuota));
     assert!(prompts(&running).is_empty());
     send_it(&mut running);
     assert!(running.state().quota_to_use().is_some());

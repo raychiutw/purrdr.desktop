@@ -140,7 +140,7 @@ pub use display_needs::{DisplayNeeds, tell_display_needs};
 pub use dock::{Dock, use_dock};
 pub use keys::key_bindings;
 pub use login_item::{LoginItem, LoginItemNews, system_login_item};
-pub use menu::{Choice, Menu, has_context_menu, opens_menu, pop_up_button};
+pub use menu::{Choice, MENU_DETAIL, Menu, has_context_menu, opens_menu, pop_up_button};
 pub use notifier::{Clicks, Notifier, Permissions, Sounds, Withdrawn, system_notifier};
 pub use opened_link::{Links, link_of_this_run, listen_for_links};
 pub use system::System;

@@ -558,24 +558,48 @@ fn a_picture_that_cannot_be_drawn_is_a_file() {
     let running = talking([
         FakeMessage::new("a1", "assistant")
             .part(file("readImage", "/tmp/one.png"))
-            .part(file("readImage", "/tmp/two.HEIC"))
+            .part(file("readImage", "/tmp/two.AVIF"))
             .part(file("readImage", "/tmp/three.png")),
         FakeMessage::agent(
             "a2",
-            "![Cat](/tmp/four.heif)\n\n![](/tmp/five.svg)\n\n![](/tmp/six)",
+            "![Cat](/tmp/four.ico)\n\n![](/tmp/five.svg)\n\n![](/tmp/six)",
         ),
     ]);
     assert_eq!(
         shown(&running),
         [
             "pictures: /tmp/one.png",
-            "undrawable: /tmp/two.HEIC ()",
+            "undrawable: /tmp/two.AVIF ()",
             "pictures: /tmp/three.png",
-            "undrawable: /tmp/four.heif (Cat)",
+            "undrawable: /tmp/four.ico (Cat)",
             "undrawable: /tmp/five.svg ()",
             "pictures: /tmp/six"
         ]
     );
+}
+
+#[test]
+fn a_photo_from_a_phone_is_drawn_only_where_the_system_can() {
+    let running = talking([
+        FakeMessage::user("u1", "Look").uploads(1, &[("image", "/tmp/IMG_1.HEIC")]),
+        FakeMessage::new("a1", "assistant")
+            .part(file("readImage", "/tmp/one.png"))
+            .part(file("readImage", "/tmp/two.heif")),
+    ]);
+    let rows = &running.state().conversation().rows;
+    let RowContent::User(said) = &rows[0].content else {
+        panic!("自己說的話")
+    };
+    let agents = if cfg!(target_os = "macos") {
+        assert_eq!(said.pictures[0].path, "/tmp/IMG_1.HEIC");
+        assert!(said.undrawable_pictures.is_empty());
+        vec!["pictures: /tmp/one.png, /tmp/two.heif"]
+    } else {
+        assert!(said.pictures.is_empty());
+        assert_eq!(said.undrawable_pictures, ["/tmp/IMG_1.HEIC"]);
+        vec!["pictures: /tmp/one.png", "undrawable: /tmp/two.heif ()"]
+    };
+    assert_eq!(shown(&running)[1..], agents);
 }
 
 #[test]
@@ -599,7 +623,7 @@ fn pictures_i_sent_are_shown_and_only_the_rest_are_counted() {
     let uploads = [
         ("image", "/tmp/a.png"),
         ("image", "/tmp/b.jpg"),
-        ("image", "/tmp/c.heic"),
+        ("image", "/tmp/c.avif"),
         ("file", "/tmp/d.pdf"),
         ("file", "/tmp/e.svg"),
     ];
@@ -609,7 +633,7 @@ fn pictures_i_sent_are_shown_and_only_the_rest_are_counted() {
     };
     let pictures: Vec<_> = said.pictures.iter().map(|it| it.path.as_str()).collect();
     assert_eq!(pictures, ["/tmp/a.png", "/tmp/b.jpg"]);
-    assert_eq!(said.undrawable_pictures, ["/tmp/c.heic", "/tmp/e.svg"]);
+    assert_eq!(said.undrawable_pictures, ["/tmp/c.avif", "/tmp/e.svg"]);
     assert_eq!(said.files, ["/tmp/d.pdf"]);
     assert_eq!(said.images, 1);
     assert_eq!(said.text, "Look");

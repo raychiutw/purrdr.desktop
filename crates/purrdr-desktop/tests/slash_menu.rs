@@ -139,6 +139,20 @@ fn a_known_command_is_colored_in_the_draft(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_host_command_antigravity_keeps_to_itself_points_to_the_terminal(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    let mut chat = FakeChat::new("t1", "Refund retries");
+    chat.agent = "agy".into();
+    host.shows([chat]);
+    screen.settle();
+    type_text(&mut screen, "!git status");
+    assert!(shows(
+        &mut screen,
+        "This runs on the host and won’t be sent to Antigravity. To see the result, open the terminal."
+    ));
+}
+
+#[gpui_kit::test]
 fn a_host_command_is_told_apart_and_shows_what_it_printed(cx: &mut TestAppContext) {
     let (mut screen, host) = talking(cx);
     let told = "This runs on the host and won’t be sent to Claude Code.";

@@ -159,3 +159,52 @@ pub fn decoded(bytes: &[u8], (width, height): (u32, u32)) -> Option<RenderImage>
     }
     Some(RenderImage::new(vec![Frame::new(pixels)]))
 }
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    const LANDSCAPE: &[u8] = include_bytes!("../tests/fixtures/landscape.heic");
+    const PORTRAIT: &[u8] = include_bytes!("../tests/fixtures/portrait.heic");
+
+    fn size_and_colors(photo: &[u8], largest: (u32, u32)) -> (i32, i32, Vec<char>) {
+        let shown = decoded(photo, largest).expect("照片");
+        let size = shown.size(0);
+        let (width, height) = (size.width.0, size.height.0);
+        let bytes = shown.as_bytes(0).expect("畫面");
+        let corners = [
+            (0, 0),
+            (width - 1, 0),
+            (0, height - 1),
+            (width - 1, height - 1),
+        ];
+        let colors = corners.map(|(x, y)| {
+            let at = usize::try_from((y * width + x) * 4).expect("位置");
+            if bytes[at + 2] > bytes[at] { 'r' } else { 'b' }
+        });
+        (width, height, colors.to_vec())
+    }
+
+    #[test]
+    fn photos_from_a_phone_stand_the_right_way_up() {
+        assert_eq!(
+            size_and_colors(LANDSCAPE, (1000, 1000)),
+            (64, 32, vec!['r', 'r', 'b', 'b'])
+        );
+        assert_eq!(
+            size_and_colors(PORTRAIT, (1000, 1000)),
+            (32, 64, vec!['b', 'r', 'b', 'r'])
+        );
+    }
+
+    #[test]
+    fn photos_from_a_phone_are_made_smaller() {
+        let (width, height, _) = size_and_colors(PORTRAIT, (16, 16));
+        assert_eq!((width, height), (8, 16));
+    }
+
+    #[test]
+    fn a_broken_photo_is_not_drawn() {
+        assert!(decoded(&LANDSCAPE[..200], (1000, 1000)).is_none());
+    }
+}

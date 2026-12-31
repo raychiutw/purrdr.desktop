@@ -422,6 +422,7 @@ pub fn what_went_wrong(
             UploadTrouble::HostTooOld => Text::UploadTooOld,
             UploadTrouble::HostBusy => Text::UploadBusy,
             UploadTrouble::HerdrTrouble => Text::UploadHerdr,
+            UploadTrouble::UsesQuota => Text::UploadUsesQuota,
             UploadTrouble::Unknown => Text::UploadNotDone,
         };
         let again = Button::new("upload-again")

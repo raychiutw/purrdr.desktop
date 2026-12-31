@@ -6635,6 +6635,10 @@ texts! {
         en: "Your message wasn’t sent, and your other attachments are still here.",
         zh_hant: "訊息沒有送出，其他附件都還在。",
     }
+    UploadUsesQuota {
+        en: "Purrdr is now connected through the relay, so uploading the rest uses your Cloudflare quota. Your message wasn’t sent, and your attachments are still here.",
+        zh_hant: "現在改經 Cloudflare 中繼連線，繼續上傳會用到額度。訊息沒有送出，附件都還在。",
+    }
     UploadStopped {
         en: "Upload Stopped",
         zh_hant: "已停止上傳",

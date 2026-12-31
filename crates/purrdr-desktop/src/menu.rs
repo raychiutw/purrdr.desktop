@@ -40,6 +40,8 @@ pub struct Choice {
     choose: Option<Choose>,
 }
 
+pub const MENU_DETAIL: Token = Token::InkSecondary;
+
 impl Choice {
     pub fn new(name: impl Into<SharedString>) -> Self {
         Self {
