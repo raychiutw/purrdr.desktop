@@ -4,7 +4,9 @@ use std::rc::Rc;
 
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{Hsla, Rgba, TestAppContext};
-use purrdr_desktop::{MENU_DETAIL, Opening, REQUEST_BOX, System, start_as};
+use purrdr_desktop::{
+    DisplayNeeds, MENU_DETAIL, Opening, REQUEST_BOX, System, start_as, tell_display_needs,
+};
 use purrdr_desktop_core::{Action, AppearanceChoice, Color, Desktop, Palette, PaletteMode, Token};
 use support::{Notices, Startup, TrayArea};
 
@@ -163,14 +165,6 @@ fn a_plain_button_stands_out_from_the_page_and_from_a_button_that_is_off(cx: &mu
                 "{system:?} {mode:?} 的一般按鈕是 {:?}",
                 Rgba::from(shown)
             );
-            let below = colors.background;
-            let hovered = below.blend(colors.button_secondary_hover);
-            let pressed = below.blend(colors.button_secondary_active);
-            assert!(contrast(shown, hovered) > 1.05, "{system:?} {mode:?} 滑過");
-            assert!(
-                contrast(hovered, pressed) > 1.03,
-                "{system:?} {mode:?} 按下"
-            );
             if mode == PaletteMode::Dark {
                 let off = seen(Palette::new(mode).color(Token::DisabledFill));
                 assert!(contrast(shown, off) > 1.1, "{system:?} 停用");
@@ -190,5 +184,32 @@ fn what_an_agent_asks_for_is_in_a_box_drawn_like_the_page() {
             opacity: 1.,
         };
         assert_eq!(shown, drawn, "{mode:?}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_plain_button_on_a_card_changes_when_pointed_at_and_when_pressed(cx: &mut TestAppContext) {
+    for more_contrast in [false, true] {
+        let needs = DisplayNeeds {
+            more_contrast,
+            less_transparency: false,
+        };
+        cx.update(|cx| tell_display_needs(move || needs, cx));
+        for system in System::ALL {
+            for appearance in [AppearanceChoice::Light, AppearanceChoice::Dark] {
+                start_on(system, appearance, cx);
+                let colors = cx.update(|cx| cx.theme().colors);
+                for card in [colors.background, colors.group_box] {
+                    let rest = card.blend(colors.button_secondary);
+                    let hovered = card.blend(colors.button_secondary_hover);
+                    let pressed = card.blend(colors.button_secondary_active);
+                    let on = format!("{system:?} {appearance:?} 增加對比 {more_contrast}");
+                    assert!(contrast(rest, hovered) > 1.1, "{on} 滑過");
+                    assert!(contrast(hovered, pressed) > 1.1, "{on} 按下");
+                    let words = colors.button_secondary_foreground;
+                    assert!(contrast(words, pressed) >= 4.5, "{on} 的字");
+                }
+            }
+        }
     }
 }
