@@ -156,6 +156,10 @@ impl ChangesView {
         let place = changes.branch.iter().cloned().chain([count]);
         let place = place.collect::<Vec<_>>().join(" · ");
         let branch = h_flex()
+            .id("branch")
+            .role(Role::Label)
+            .aria_label(one_line(&place))
+            .test_support()
             .gap(layout::TAG_GAP)
             .text_size(layout::PANEL_TEXT)
             .child(

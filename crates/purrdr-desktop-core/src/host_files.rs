@@ -352,8 +352,15 @@ struct Kept {
 }
 
 struct OnDisk {
+    host: HostId,
     number: u64,
     size: u64,
+}
+
+impl OnDisk {
+    fn remove_from(&self, folder: &Path) {
+        let _ = std::fs::remove_dir_all(folder.join(self.number.to_string()));
+    }
 }
 
 pub(crate) struct HostFiles {
@@ -540,6 +547,9 @@ impl HostFiles {
     pub fn forget(&mut self, host: &HostId) {
         self.kept.retain(|file, _| file.host != *host);
         Arc::make_mut(&mut self.shown).retain(|file, _| file.host != *host);
+        for left in self.on_disk.extract_if(.., |kept| kept.host == *host) {
+            left.remove_from(&self.folder);
+        }
     }
 
     pub fn went_on(&mut self, file: &HostPath, number: u64, progress: &FileProgress) {
@@ -585,7 +595,11 @@ impl HostFiles {
                 if is_copied {
                     FileStage::Copied
                 } else {
-                    self.make_room_on_disk(read.number, size.unwrap_or_default());
+                    self.make_room_on_disk(OnDisk {
+                        host: read.file.host.clone(),
+                        number: read.number,
+                        size: size.unwrap_or_default(),
+                    });
                     FileStage::Found
                 }
             }
@@ -625,13 +639,13 @@ impl HostFiles {
         }
     }
 
-    fn make_room_on_disk(&mut self, number: u64, size: u64) {
-        self.on_disk.push(OnDisk { number, size });
+    fn make_room_on_disk(&mut self, newest: OnDisk) {
+        self.on_disk.push(newest);
         let mut total: u64 = self.on_disk.iter().map(|kept| kept.size).sum();
         while total > KEPT_ON_DISK && self.on_disk.len() > 1 {
             let oldest = self.on_disk.remove(0);
             total -= oldest.size;
-            let _ = std::fs::remove_dir_all(self.folder.join(oldest.number.to_string()));
+            oldest.remove_from(&self.folder);
         }
     }
 

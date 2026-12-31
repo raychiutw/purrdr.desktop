@@ -394,6 +394,15 @@ impl Seen {
         });
     }
 
+    fn gives_up_reading_one(&mut self) {
+        self.alone = None;
+        if let Some(opened) = &mut self.opened
+            && opened.diff == Diff::Reading
+        {
+            opened.diff = Diff::Failed(ChangesTrouble::LineLost);
+        }
+    }
+
     fn meet_newest(&mut self) {
         let Some(path) = self.opened.as_ref().map(|opened| opened.file.path.clone()) else {
             return;
@@ -555,6 +564,9 @@ impl ChangesBook {
         let was_never_read = seen.read_at.is_none() && seen.trouble.is_none();
         if !following.is_connected && was_never_read {
             seen.trouble = Some(ChangesTrouble::LineLost);
+        }
+        if !following.is_connected {
+            seen.gives_up_reading_one();
         }
         if !following.is_able {
             seen.trouble = Some(ChangesTrouble::HostTooOld);
