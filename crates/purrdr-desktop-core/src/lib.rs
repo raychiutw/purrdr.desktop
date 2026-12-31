@@ -305,7 +305,7 @@ pub use terminal_preedit::{Preedit, PreeditCell, PreeditLayout};
 pub use terminal_screen::{
     Cursor, CursorShape, ScreenPoint, ScreenRun, SelectionUnit, TerminalScreen,
 };
-pub use text::{Text, listed, what_works_without_the_host};
+pub use text::{Text, listed, listed_in_a_sentence, what_works_without_the_host};
 pub use text_editor::{EditorAct, EditorAnswer, EditorId, EditorQuestion, SavingAs, TextEditor};
 pub use text_size::{TextChange, TextSize};
 pub use this_computer::ThisComputer;

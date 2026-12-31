@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 use purrdr_relay_client::{Connection, Placed, SameName, SameNameOutcome};
@@ -10,6 +10,7 @@ use crate::transfers::{Task, ToStart};
 use crate::{FileItem, FilesTrouble};
 
 const NAMES: u32 = 1000;
+const MOST_COUNTED: u64 = 10_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FileChange {
@@ -35,6 +36,7 @@ pub struct Deleting {
     pub name: String,
     pub items: usize,
     pub is_folder: bool,
+    pub names: Vec<String>,
     pub files: u64,
     pub folders: u64,
     pub is_counting: bool,
@@ -135,6 +137,7 @@ pub(crate) struct Changed {
     pub placed: Vec<String>,
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct Counted {
     pub files: u64,
     pub folders: u64,
@@ -170,18 +173,43 @@ fn measured(path: PathBuf) -> Result<ToPlace, (String, FilesTrouble)> {
     };
     match path.metadata() {
         Ok(about) => Ok(ToPlace {
-            source: Source::Here(path),
             name,
             is_folder: about.is_dir(),
             size: if about.is_dir() { 0 } else { about.len() },
+            holds: about.is_dir().then(|| held_in(&path)).flatten(),
             modified_at: about
                 .modified()
                 .ok()
                 .and_then(|at| Timestamp::try_from(at).ok()),
             choice: None,
+            source: Source::Here(path),
         }),
         Err(_) => Err((shown, FilesTrouble::ThisComputer)),
     }
+}
+
+fn held_in(folder: &Path) -> Option<Counted> {
+    let mut held = Counted {
+        files: 0,
+        folders: 0,
+    };
+    let mut waiting = vec![folder.to_owned()];
+    while let Some(folder) = waiting.pop() {
+        for item in folder.read_dir().ok()? {
+            let item = item.ok()?;
+            let kind = item.file_type().ok()?;
+            if kind.is_dir() {
+                held.folders += 1;
+                waiting.push(item.path());
+            } else if kind.is_file() {
+                held.files += 1;
+            }
+            if held.files + held.folders > MOST_COUNTED {
+                return None;
+            }
+        }
+    }
+    Some(held)
 }
 
 impl ToChange {
@@ -355,6 +383,7 @@ impl ToPlace {
             name: name_of(&item.path).to_owned(),
             is_folder: item.is_folder,
             size: item.size.unwrap_or_default(),
+            holds: None,
             modified_at: item.modified_at,
             choice: None,
         }
@@ -373,6 +402,7 @@ impl ToPlace {
             name: self.name,
             is_folder: self.is_folder,
             size: self.size,
+            files: self.holds.map(|held| held.files),
             opens: None,
             trouble: None,
         })

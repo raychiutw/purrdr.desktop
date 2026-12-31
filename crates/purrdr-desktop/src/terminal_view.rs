@@ -682,6 +682,7 @@ fn bar_view(bar: Bar, cx: &App) -> Div {
             .px(layout::TITLE_INSET)
             .py(layout::COMMAND_INSET)
             .bg(cx.theme().sidebar)
+            .when(is_over, |bar| bar.bg(theme::color(Token::NeedsYouWash, cx)))
             .border_b_1()
             .border_color(cx.theme().border)
             .child(mark)

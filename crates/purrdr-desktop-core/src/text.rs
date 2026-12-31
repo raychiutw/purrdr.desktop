@@ -7644,8 +7644,8 @@ texts! {
         zh_hant: "拷貝到這裡",
     }
     CannotGoInside {
-        en: "A folder can’t go inside itself, or where it already is.",
-        zh_hant: "資料夾不能放進它自己裡面，也不能移到原本的位置。",
+        en: "A folder can’t go inside itself. Choose another folder and try again.",
+        zh_hant: "資料夾不能放進它自己裡面。選別的資料夾再試一次。",
     }
     AlreadyIn {
         en: "“{name}” Is Already in “{folder}”",
@@ -7744,8 +7744,8 @@ texts! {
         zh_hant: "沒有{done}「{name}」",
     }
     OthersWereDone {
-        en: "The other {count} were done.",
-        zh_hant: "其他 {count} 個已完成。",
+        en: "The other {count} were {done}.",
+        zh_hant: "其他 {count} 個已{done}。",
     }
     NothingElseChanged {
         en: "What’s on the host hasn’t changed.",
@@ -7807,9 +7807,9 @@ texts! {
         en: "Working…",
         zh_hant: "正在處理…",
     }
-    FinishedItems {
-        en: "Finished: {count}",
-        zh_hant: "已完成 {count} 個項目",
+    FinishedThese {
+        en: "{done} {name}",
+        zh_hant: "已{done} {name}",
     }
     SameNamesHandled {
         en: "Replaced {replaced}, kept both for {kept}, skipped {skipped}.",
@@ -7868,8 +7868,8 @@ texts! {
         zh_hant: "主機空間不足",
     }
     FileInUse {
-        en: "In use on the host. Try again later",
-        zh_hant: "主機上正在使用，請稍後再試",
+        en: "In use by another program",
+        zh_hant: "正在被其他程式使用",
     }
     FileNotText {
         en: "Not plain text",
@@ -7941,7 +7941,7 @@ texts! {
     }
     TransferProgress {
         en: "{done} of {total}",
-        zh_hant: "{done}／{total}",
+        zh_hant: "{done} / {total}",
     }
     AboutSecondsLeft {
         en: "about {count} seconds left",
@@ -7959,9 +7959,117 @@ texts! {
         en: "Waiting",
         zh_hant: "等待中",
     }
-    TransfersFinished {
-        en: "Transfers Finished",
-        zh_hant: "傳輸完成",
+    OtherWasDone {
+        en: "The other one was {done}.",
+        zh_hant: "其他 1 個已{done}。",
+    }
+    TryOneAgain {
+        en: "Try 1 Again",
+        zh_hant: "重試這 1 個",
+    }
+    NotSureDeleted {
+        en: "Not Sure the Delete Finished",
+        zh_hant: "不確定有沒有刪除完成",
+    }
+    NotSureMoved {
+        en: "Not Sure the Move Finished",
+        zh_hant: "不確定有沒有移動完成",
+    }
+    NotSureCopied {
+        en: "Not Sure the Copy Finished",
+        zh_hant: "不確定有沒有拷貝完成",
+    }
+    NotSureRenamed {
+        en: "Not Sure the Rename Finished",
+        zh_hant: "不確定有沒有重新命名完成",
+    }
+    NotSureFolderMade {
+        en: "Not Sure the Folder Was Created",
+        zh_hant: "不確定有沒有建立資料夾",
+    }
+    NamedInQuotes {
+        en: "“{name}”",
+        zh_hant: "「{name}」",
+    }
+    AskToDeleteOnlyFiles {
+        en: "Delete These {count} Files?",
+        zh_hant: "要刪除這 {count} 個檔案嗎？",
+    }
+    DeletingNamedTold {
+        en: "{names} will be permanently deleted from {host}. You can’t get deleted files back.",
+        zh_hant: "{names}會從 {host} 永久刪除。刪除的檔案無法復原。",
+    }
+    NoFilesHere {
+        en: "No “{name}” in “{folder}”",
+        zh_hant: "「{folder}」裡沒有「{name}」",
+    }
+    MayNotBeAllowedYet {
+        en: "The folder you want may not be allowed yet.",
+        zh_hant: "要找的資料夾可能還沒允許。",
+    }
+    PairAgainToChange {
+        en: "To change files, pair again on {name}.",
+        zh_hant: "要更改檔案，請在 {name} 重新配對。",
+    }
+    ReadOnlyCannotUpload {
+        en: "This computer is paired as read-only and can’t upload. You can still drag files out to download them.",
+        zh_hant: "這台電腦配對成唯讀，不能上傳。仍可以把檔案拖出去下載。",
+    }
+    OneFile {
+        en: "1 file",
+        zh_hant: "1 個檔案",
+    }
+    ManyFiles {
+        en: "{count} files",
+        zh_hant: "{count} 個檔案",
+    }
+    UploadedThese {
+        en: "Uploaded {name}",
+        zh_hant: "已上傳 {name}",
+    }
+    DownloadedThese {
+        en: "Downloaded {name}",
+        zh_hant: "已下載 {name}",
+    }
+    UploadedAndDownloaded {
+        en: "Uploaded {name}, downloaded {count}",
+        zh_hant: "已上傳 {name}、下載 {count} 個",
+    }
+    OneNotUploaded {
+        en: "1 File Wasn’t Uploaded",
+        zh_hant: "1 個檔案沒有上傳",
+    }
+    OneNotDownloaded {
+        en: "1 File Wasn’t Downloaded",
+        zh_hant: "1 個檔案沒有下載",
+    }
+    ManyNotUploaded {
+        en: "{count} Files Weren’t Uploaded",
+        zh_hant: "{count} 個檔案沒有上傳",
+    }
+    ManyNotDownloaded {
+        en: "{count} Files Weren’t Downloaded",
+        zh_hant: "{count} 個檔案沒有下載",
+    }
+    SomeNotUploaded {
+        en: "{count} of {total} Files Weren’t Uploaded",
+        zh_hant: "{total} 個檔案裡有 {count} 個沒有上傳",
+    }
+    SomeNotDownloaded {
+        en: "{count} of {total} Files Weren’t Downloaded",
+        zh_hant: "{total} 個檔案裡有 {count} 個沒有下載",
+    }
+    WasNotReplaced {
+        en: "“{name}” Wasn’t Replaced",
+        zh_hant: "沒有取代「{name}」",
+    }
+    PartWasRemoved {
+        en: "The incomplete file was removed. Try again.",
+        zh_hant: "已刪除不完整的檔案。再試一次。",
+    }
+    ShowFileSearch {
+        en: "Search",
+        zh_hant: "搜尋",
     }
     TransfersNotFinished {
         en: "Didn’t Finish ({count})",
@@ -8492,7 +8600,7 @@ texts! {
         zh_hant: "要上傳的",
     }
     TryTheseAgain {
-        en: "Try {count} Again",
+        en: "Try These {count} Again",
         zh_hant: "重試這 {count} 個",
     }
     TextSaved {
@@ -8508,7 +8616,7 @@ texts! {
         zh_hant: "接下來編輯的是新檔案。",
     }
     CheckWhatIsThere {
-        en: "Check the Host’s Version",
+        en: "Check the Host",
         zh_hant: "檢查主機上的內容",
     }
     UploadLeftNothing {
@@ -8562,14 +8670,6 @@ texts! {
     MayManageThese {
         en: "Purrdr can manage files in these folders",
         zh_hant: "Purrdr 可以管理這些資料夾裡的檔案",
-    }
-    NoFilesFound {
-        en: "No Results for “{name}”",
-        zh_hant: "找不到「{name}」",
-    }
-    OnlyThisFolderIsSearched {
-        en: "Only this folder is searched, not the folders inside it.",
-        zh_hant: "只搜尋目前的資料夾，不含裡面的資料夾。",
     }
     NewFolderName {
         en: "New folder name",
@@ -10726,10 +10826,7 @@ pub fn what_works_without_the_host(needing: &[Text], language: Language) -> Stri
     if names.is_empty() {
         return works.to_owned();
     }
-    let names = match language {
-        Language::English => in_english(&names),
-        Language::TraditionalChinese => in_a_chinese_sentence(&names),
-    };
+    let names = listed_in_a_sentence(&names, language);
     let needs = Text::NeedsTheHost.in_language(language);
     let needs = needs.replace("{names}", &names);
     format!("{needs}{space}{works}")
@@ -10739,6 +10836,13 @@ pub fn listed(names: &[&str], language: Language) -> String {
     match language {
         Language::English => in_english(names),
         Language::TraditionalChinese => names.join("、"),
+    }
+}
+
+pub fn listed_in_a_sentence(names: &[&str], language: Language) -> String {
+    match language {
+        Language::English => in_english(names),
+        Language::TraditionalChinese => in_a_chinese_sentence(names),
     }
 }
 

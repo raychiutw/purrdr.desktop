@@ -240,6 +240,7 @@ fn ask(
             words.get(Text::Save),
         )
         .or(words.get(Text::Cancel))
+        .other_destructive()
         .ask_among_three(
             words.get(Text::DontSave),
             window,

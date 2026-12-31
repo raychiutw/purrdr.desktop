@@ -38,6 +38,7 @@ pub struct Question {
     pub yes: String,
     pub no: Option<String>,
     pub is_destructive: bool,
+    pub is_other_destructive: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

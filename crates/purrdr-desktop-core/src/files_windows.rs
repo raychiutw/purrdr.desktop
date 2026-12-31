@@ -780,6 +780,7 @@ impl FilesWindows {
                             name: first.name.clone(),
                             items: selected.len(),
                             is_folder: first.is_folder,
+                            names: selected.iter().map(|item| item.name.clone()).collect(),
                             files: 0,
                             folders: 0,
                             is_counting: true,
@@ -909,6 +910,7 @@ impl FilesWindows {
             name: name_of(path).to_owned(),
             is_folder: false,
             size,
+            files: None,
             opens: Some(how),
             trouble,
         };
@@ -928,6 +930,7 @@ impl FilesWindows {
             name: name_of(&item.path).to_owned(),
             is_folder: item.is_folder,
             size: item.size.unwrap_or_default(),
+            files: None,
             opens: None,
             trouble: None,
         });
