@@ -42,7 +42,7 @@ use crate::composer::{self, Composer};
 use crate::controls::{ButtonLook as _, edged};
 use crate::diagram_card::{diagram_card, failed_formula};
 use crate::drawings::{DrawLook, Drawings, HasDrawings, Sharpness};
-use crate::file_card::{self, file_card};
+use crate::file_card::{self, Undrawable, file_card};
 use crate::find_bar::{self, HitMark, find_bar, marks, nothing_found};
 use crate::formulas::Formulas;
 use crate::host_status::{about_herdr, moment_in_a_sentence, told};
@@ -516,7 +516,13 @@ impl ConversationView {
                 let has_words = said.images > 0 || !said.files.is_empty() || !said.text.is_empty();
                 let bubble = has_words.then(|| mine(said, &id, &words, size, &marks, cx));
                 let pictures = self.pictures(&said.pictures, &row.id, true, cx);
-                let others = self.files(&said.undrawable_pictures, Some(""), &id, &words, cx);
+                let others = self.files(
+                    &said.undrawable_pictures,
+                    Some(Undrawable::default()),
+                    &id,
+                    &words,
+                    cx,
+                );
                 v_flex()
                     .min_w_0()
                     .max_w(layout::SAID_WIDTH)
@@ -567,7 +573,7 @@ impl ConversationView {
             RowContent::UndrawablePicture(picture) => {
                 let card = self.chat.as_ref().map(|chat| {
                     let file = HostPath::new(chat.host(), picture.path.clone());
-                    self.draw_file(&id, &file, Some(&picture.told), &words, cx)
+                    self.draw_file(&id, &file, Some(picture.into()), &words, cx)
                 });
                 div()
                     .w(layout::SAID_WIDTH)
@@ -916,7 +922,7 @@ impl ConversationView {
     fn files(
         &self,
         paths: &[String],
-        undrawable: Option<&str>,
+        undrawable: Option<Undrawable<'_>>,
         id: &SharedString,
         words: &Words,
         cx: &mut Context<Self>,
@@ -941,7 +947,7 @@ impl ConversationView {
         &self,
         id: &SharedString,
         file: &HostPath,
-        undrawable: Option<&str>,
+        undrawable: Option<Undrawable<'_>>,
         words: &Words,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -952,7 +958,7 @@ impl ConversationView {
             known.size.is_some() || known.stage != lost && known.stage != FileStage::Looking
         });
         if !is_told && self.shows_copy(state) {
-            let name = undrawable.unwrap_or(file.name());
+            let name = undrawable.map_or(file.name(), |picture| picture.told);
             return not_kept(id, name, file_card::icon(file.kind()), words, cx);
         }
         file_card(id, file, undrawable, known.as_ref(), words, cx)
@@ -975,7 +981,7 @@ impl ConversationView {
             return not_kept(id, &picture.told, icon, words, cx);
         }
         if file.is_photo_from_a_phone() && self.pictures.is_broken(file) {
-            let card = self.draw_file(id, file, Some(&picture.told), words, cx);
+            let card = self.draw_file(id, file, Some(picture.into()), words, cx);
             return div().w_full().child(card).into_any_element();
         }
         let draw = if is_mine { my_picture } else { agent_picture };

@@ -12,8 +12,8 @@ use gpui_kit::{
     relative,
 };
 use purrdr_desktop_core::{
-    Action, FileAct, FileKind, FileStage, FileTrouble, HostFile, HostPath, LARGEST_FILE, Text,
-    Token, safe_name, told_file_size,
+    Action, FileAct, FileKind, FileStage, FileTrouble, HostFile, HostPath, HostPicture,
+    LARGEST_FILE, PictureSource, Text, Token, safe_name, told_file_size,
 };
 
 use crate::controls::ButtonLook as _;
@@ -22,6 +22,7 @@ use crate::files_parts::on_this_system;
 use crate::keys::QuickLookFile;
 use crate::menu::{Choice, Menu, has_context_menu, opens_menu};
 use crate::parts::Words;
+use crate::picture_card::came_from;
 use crate::system::{System, habits, running};
 use crate::system_panels::Question;
 use crate::{app, layout, theme};
@@ -29,10 +30,25 @@ use crate::{app, layout, theme};
 pub const CONTEXT: &str = "FileCard";
 pub const BUTTONS: &str = "FileCardButtons";
 
+#[derive(Clone, Copy, Default)]
+pub struct Undrawable<'a> {
+    pub told: &'a str,
+    pub source: Option<PictureSource>,
+}
+
+impl<'a> From<&'a HostPicture> for Undrawable<'a> {
+    fn from(picture: &'a HostPicture) -> Self {
+        Self {
+            told: &picture.told,
+            source: picture.source,
+        }
+    }
+}
+
 pub fn file_card(
     id: &SharedString,
     file: &HostPath,
-    undrawable: Option<&str>,
+    undrawable: Option<Undrawable<'_>>,
     known: Option<&HostFile>,
     words: &Words,
     cx: &mut App,
@@ -43,11 +59,16 @@ pub fn file_card(
     let kind = kind_of(file, known);
     let is_undrawable = undrawable.is_some() || file.is_undrawable_picture();
     let name = SharedString::from(file.name().to_owned());
-    let about = about(kind, is_undrawable, known, words, cx);
+    let source = undrawable.and_then(|picture| picture.source);
+    let source = source.map(came_from);
+    let about = about(kind, source, is_undrawable, known, words, cx);
     let progress = known.and_then(|known| progress(known, words));
     let trouble = known.and_then(|known| trouble(known, words, cx));
     let told = match (&progress, &trouble) {
-        (Some((_, told)), _) | (_, Some(told)) => told.clone(),
+        (Some((_, told)), _) | (_, Some(told)) => match source {
+            Some(source) => format!("{} · {told}", words.get(source)),
+            None => told.clone(),
+        },
         _ => about,
     };
     let is_refused = matches!(
@@ -65,7 +86,8 @@ pub fn file_card(
         true => format!("{name}: {}", words.copying(Text::NothingCopied, cx)),
         false => name.to_string(),
     };
-    let told = match undrawable.filter(|described| !described.is_empty()) {
+    let described = undrawable.map(|picture| picture.told);
+    let told = match described.filter(|described| !described.is_empty()) {
         Some(described) => format!("{described} · {told}"),
         None => told,
     };
@@ -180,6 +202,7 @@ fn kind_told(kind: FileKind) -> Text {
 
 fn about(
     kind: FileKind,
+    source: Option<Text>,
     is_undrawable: bool,
     known: Option<&HostFile>,
     words: &Words,
@@ -200,7 +223,7 @@ fn about(
         _ => None,
     };
     let parts = [
-        Some(words.get(kind_told(kind)).to_owned()),
+        Some(words.get(source.unwrap_or(kind_told(kind))).to_owned()),
         size,
         limit.map(|limit| words.get(limit).to_owned()),
         done.map(|done| words.copying(done, cx)),
@@ -232,6 +255,10 @@ pub fn trouble(known: &HostFile, words: &Words, cx: &App) -> Option<String> {
             let told = told.replace("{size}", &told_file_size(*size));
             return Some(format!("{told} {}", words.get(Text::CannotTellIfSaved)));
         }
+        let can_save = known.too_large.and_then(|too_large| too_large.can_save);
+        if let Some(limit) = known.over_the_limit().filter(|_| can_save == Some(true)) {
+            return Some(over_the_limit(known, limit, words));
+        }
         let told = words.get(Text::TooLargeToDownloadAt);
         let told = told.replace("{size}", &told_file_size(*size));
         return Some(told.replace("{limit}", &told_file_size(LARGEST_FILE)));
@@ -255,6 +282,7 @@ pub fn trouble(known: &HostFile, words: &Words, cx: &App) -> Option<String> {
         FileTrouble::NotText => Text::NotATextFile,
         FileTrouble::TooLargeToCopy => Text::TooLargeToCopy,
         FileTrouble::UsesQuota => Text::AskAboutQuotaAgain,
+        FileTrouble::UnusableName => Text::UnusableNameHere,
         FileTrouble::NotSaved | FileTrouble::TooLargeToSend { .. } => Text::NotSavedHere,
     };
     let size = match trouble {

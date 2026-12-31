@@ -9171,6 +9171,10 @@ texts! {
         en: "Couldn’t save it on this computer.",
         zh_hant: "無法存到這台電腦。",
     }
+    UnusableNameHere {
+        en: "This computer can’t use this file name. Rename the file on the host, then download it from Files.",
+        zh_hant: "這台電腦不能用這個檔名。請先在主機上改名，再到「檔案」下載。",
+    }
     AskAboutQuotaAgain {
         en: "The connection now goes through the relay, so nothing was downloaded. Try again to confirm using Cloudflare quota.",
         zh_hant: "現在改經中繼連線，所以沒有下載。再試一次就能確認要用 Cloudflare 額度。",

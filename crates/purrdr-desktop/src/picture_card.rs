@@ -31,6 +31,14 @@ pub fn told(picture: &HostPicture, file: &HostPath) -> String {
     }
 }
 
+pub fn came_from(source: PictureSource) -> Text {
+    match source {
+        PictureSource::Read => Text::PictureRead,
+        PictureSource::Captured => Text::PictureCaptured,
+        PictureSource::Generated => Text::PictureGenerated,
+    }
+}
+
 pub fn agent_picture(
     id: &SharedString,
     picture: &HostPicture,
@@ -40,11 +48,12 @@ pub fn agent_picture(
     words: &Words,
     cx: &App,
 ) -> AnyElement {
-    let (kind, named) = match picture.source {
-        Some(PictureSource::Read) => (Text::PictureRead, Text::PictureReadNamed),
-        Some(PictureSource::Captured) => (Text::PictureCaptured, Text::PictureCapturedNamed),
-        Some(PictureSource::Generated) => (Text::PictureGenerated, Text::PictureGeneratedNamed),
-        None => (Text::Image, Text::PictureNamed),
+    let kind = picture.source.map_or(Text::Image, came_from);
+    let named = match picture.source {
+        Some(PictureSource::Read) => Text::PictureReadNamed,
+        Some(PictureSource::Captured) => Text::PictureCapturedNamed,
+        Some(PictureSource::Generated) => Text::PictureGeneratedNamed,
+        None => Text::PictureNamed,
     };
     let label = words.about(named, &told(picture, file));
     let is_too_large = matches!(look, Look::TooLarge(_));
@@ -210,6 +219,7 @@ pub fn told_trouble(trouble: FileTrouble, words: &Words) -> String {
         FileTrouble::NotAllowed => Text::FileNotAllowed,
         FileTrouble::TooLarge { .. } => Text::TooLargeToPreview,
         FileTrouble::HostTooOld => Text::UpdateToSeePictures,
+        FileTrouble::UnusableName => Text::UnusableNameHere,
         FileTrouble::Changed
         | FileTrouble::LostConnection
         | FileTrouble::Unreadable

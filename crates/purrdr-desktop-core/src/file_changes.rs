@@ -393,6 +393,12 @@ impl ToChange {
         let Self::Delete { already, .. } = self else {
             return;
         };
+        let was = outcome.not_done.len();
+        outcome.not_done.retain(|item| {
+            let is_gone = item.trouble == FilesTrouble::Gone;
+            !is_gone || already.iter().all(|(name, _)| *name != item.name)
+        });
+        outcome.done += was - outcome.not_done.len();
         for item in &mut outcome.not_done {
             let mut before = already.iter().filter(|(name, _)| *name == item.name);
             if let Some((_, before)) = before.next() {

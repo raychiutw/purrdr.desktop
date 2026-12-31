@@ -1481,8 +1481,8 @@ impl Open {
             mut outcome,
             placed,
         } = changed;
-        let was_done = outcome.done > 0;
         change.counts_what_went_before(&mut outcome);
+        let was_done = outcome.done > 0;
         self.left = change.what_is_left(&outcome);
         outcome.can_try_again = self.left.is_some();
         match outcome.change {

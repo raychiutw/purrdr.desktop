@@ -617,7 +617,7 @@ fn a_large_picture_whose_name_cannot_be_used_here_says_so(cx: &mut TestAppContex
     host.managed_files().has_file(path, "a large picture");
     let mut screen = talking(computer, vec![from("toolImage", path)], cx);
     let main = screen.main;
-    let place = save(&mut screen, "Save shot\\1.png");
+    let place = save(&mut screen, "Save 1.png");
     screen.answer(main, true);
     assert!(!place.exists());
     let read = screen.read_by_screen_reader(main).join("\n");

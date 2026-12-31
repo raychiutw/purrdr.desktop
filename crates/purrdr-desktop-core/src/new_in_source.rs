@@ -18,6 +18,7 @@ use crate::folder_picker::{FolderName, FolderPicker, Listed, Picking, ToList};
 use crate::host_book::Hosts;
 use crate::launch_choices::Setting;
 use crate::new_chat::Leaving;
+use crate::relay_access::PairingMark;
 use crate::tools_here::HostTools;
 use crate::{
     AgentChoice, AgentKind, Blocked, ChatKey, FolderAct, HostChoice, HostId, HostStatus, NewItem,
@@ -580,11 +581,12 @@ struct Sent {
     order: Order,
     filled: Filled,
     since: Timestamp,
+    pairing: Option<PairingMark>,
 }
 
 impl Sent {
-    fn may_be_repeated(&self, now: Timestamp) -> bool {
-        now.duration_since(self.since) <= REMEMBERED_FOR
+    fn may_be_repeated(&self, now: Timestamp, pairing: Option<&PairingMark>) -> bool {
+        now.duration_since(self.since) <= REMEMBERED_FOR && self.pairing.as_ref() == pairing
     }
 }
 
@@ -868,14 +870,14 @@ impl NewInSources {
         }
     }
 
-    pub fn start(&mut self, now: Timestamp) -> Option<ToMake> {
+    pub fn start(&mut self, now: Timestamp, pairing: Option<&PairingMark>) -> Option<ToMake> {
         let form = self.form.as_mut()?;
         if !form.can_edit() {
             return None;
         }
         let filled = form.filled();
         let is_same = |form: &Form| form.sent.as_ref().is_some_and(|it| it.filled == filled);
-        let same = form.order_to_repeat(now).filter(|_| is_same(form));
+        let same = form.order_to_repeat(now, pairing).filter(|_| is_same(form));
         let order = match same {
             Some(order) => order,
             None => match form.order(now)? {
@@ -885,6 +887,7 @@ impl NewInSources {
                         order: order.clone(),
                         filled,
                         since: now,
+                        pairing: pairing.cloned(),
                     });
                     order
                 }
@@ -897,12 +900,12 @@ impl NewInSources {
         Some(self.makes_order(order))
     }
 
-    pub fn try_again(&mut self, now: Timestamp) -> Option<ToMake> {
+    pub fn try_again(&mut self, now: Timestamp, pairing: Option<&PairingMark>) -> Option<ToMake> {
         let form = self.form.as_mut()?;
         if !matches!(form.stage, Stage::Unsure) {
             return None;
         }
-        let order = form.order_to_repeat(now)?;
+        let order = form.order_to_repeat(now, pairing)?;
         Some(self.makes_order(order))
     }
 
@@ -1143,11 +1146,9 @@ impl NewInSources {
             needs_first_message: form.needs(PlainChatFieldName::FirstMessage),
             needs_model: form.lacks_a_model(),
             can_try_again: matches!(form.stage, Stage::Unsure)
-                && form
-                    .sent
-                    .as_ref()
-                    .zip(now)
-                    .is_some_and(|(sent, now)| sent.may_be_repeated(now))
+                && form.sent.as_ref().zip(now).is_some_and(|(sent, now)| {
+                    sent.may_be_repeated(now, hosts.pairing(&form.host))
+                })
                 && blocked.is_none(),
             folders: form
                 .picking
@@ -1224,8 +1225,9 @@ impl Form {
         fields.any(|field| field.name == name && field.is_required)
     }
 
-    fn order_to_repeat(&mut self, now: Timestamp) -> Option<Order> {
-        self.sent.take_if(|sent| !sent.may_be_repeated(now));
+    fn order_to_repeat(&mut self, now: Timestamp, pairing: Option<&PairingMark>) -> Option<Order> {
+        self.sent
+            .take_if(|sent| !sent.may_be_repeated(now, pairing));
         self.sent.as_ref().map(|sent| sent.order.clone())
     }
 
@@ -1557,12 +1559,18 @@ impl Form {
     }
 
     fn found_choices(&mut self) {
+        let filled = self.filled();
+        let is_as_sent = self.sent.as_ref().is_some_and(|it| it.filled == filled);
         let modes = self.choices.get().map(|known| &known.permission_modes);
         let is_usual = |modes: &Vec<PermissionMode>| modes.contains(&PermissionMode::Manual);
         if self.mode.is_none() && modes.is_some_and(is_usual) {
             self.mode = Some(PermissionMode::Manual);
         }
         self.drop_what_is_not_offered();
+        let filled = self.filled();
+        if let Some(sent) = self.sent.as_mut().filter(|_| is_as_sent) {
+            sent.filled = filled;
+        }
     }
 
     fn found_bots(&mut self) {

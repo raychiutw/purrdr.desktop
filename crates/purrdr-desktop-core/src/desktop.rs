@@ -3199,19 +3199,19 @@ impl Desktop {
                 if can_start.is_some_and(NewInSource::can_start)
                     && let Ok(now) = Timestamp::try_from(self.runner.now())
                 {
-                    self.make_in_source(|new| new.start(now));
+                    self.make_in_source(|new, pairing| new.start(now, pairing));
                 }
             }
             NewItemAct::TryAgain => {
                 if let Ok(now) = Timestamp::try_from(self.runner.now()) {
-                    self.make_in_source(|new| new.try_again(now));
+                    self.make_in_source(|new, pairing| new.try_again(now, pairing));
                 }
             }
             NewItemAct::OnFolders(FolderAct::Use) => {
-                self.make_in_source(NewInSources::adds_project);
+                self.make_in_source(|new, _| new.adds_project());
             }
             NewItemAct::OnNewFolder(NewFolderAct::Create) => {
-                self.make_in_source(NewInSources::creates_folder);
+                self.make_in_source(|new, _| new.creates_folder());
             }
             NewItemAct::ChooseHost(host) if self.hosts.connections(&host).is_none() => {}
             act => {
@@ -3227,12 +3227,15 @@ impl Desktop {
         }
     }
 
-    fn make_in_source(&mut self, make: impl FnOnce(&mut NewInSources) -> Option<ToMake>) {
+    fn make_in_source(
+        &mut self,
+        make: impl FnOnce(&mut NewInSources, Option<&PairingMark>) -> Option<ToMake>,
+    ) {
         let Some(host) = self.new_in_sources.host().cloned() else {
             return;
         };
         if let Ok(connection) = self.hosts.may_tend(&host)
-            && let Some(make) = make(&mut self.new_in_sources)
+            && let Some(make) = make(&mut self.new_in_sources, self.hosts.pairing(&host))
         {
             let errand = Errand::MakeInSource(Box::new(make));
             self.runner.start(self.hosts.run(&host, connection, errand));

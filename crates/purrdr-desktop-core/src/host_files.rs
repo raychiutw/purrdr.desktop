@@ -50,6 +50,7 @@ pub enum FileTrouble {
     TooLargeToSend { limit: u64 },
     UsesQuota,
     NotSaved,
+    UnusableName,
 }
 
 impl FileTrouble {
@@ -61,6 +62,7 @@ impl FileTrouble {
                 | Self::NotAllowed
                 | Self::TooLarge { .. }
                 | Self::HostTooOld
+                | Self::UnusableName
         )
     }
 }
@@ -359,7 +361,8 @@ async fn save_large(
             limit: largest_saved(large.over_relay),
         },
         Error::RelayQuotaUnconfirmed => FileTrouble::UsesQuota,
-        Error::LocalFile | Error::InvalidName => FileTrouble::NotSaved,
+        Error::LocalFile => FileTrouble::NotSaved,
+        Error::InvalidName => FileTrouble::UnusableName,
         error => error.into(),
     })?;
     if got.path.is_dir() {
