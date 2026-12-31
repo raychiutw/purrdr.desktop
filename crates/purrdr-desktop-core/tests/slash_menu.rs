@@ -10,7 +10,7 @@ use purrdr_desktop_core::{
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage, command};
 use serde_json::{Value, json};
 use support::writing::{id, open, opened, outgoing, send, two_chats, write};
-use support::{Running, noon, opened_at_noon};
+use support::{Running, opened_at_noon};
 
 const LIST: &str = "slash.list";
 const REFUNDS: &str = "Refund retries";
@@ -488,7 +488,8 @@ fn a_host_command_counts_while_it_runs() {
     running.apply(Action::LookAtMainWindow(Some(Columns::Two)));
     let host = running.computer.host.clone();
     host.shows([FakeChat::new("t1", REFUNDS).status("working")]);
-    let started = noon() - Duration::from_millis(20_500);
+    let opened = running.computer.opens_at.expect("固定的時鐘");
+    let started = opened - Duration::from_millis(20_500);
     let started = Timestamp::try_from(started).expect("時間");
     host.writes(
         "t1",
