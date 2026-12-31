@@ -86,6 +86,7 @@ mod placement;
 mod platform_ime;
 mod question;
 mod question_card;
+mod quote_part_view;
 mod quote_view;
 mod relay_page;
 mod relay_quota;
@@ -105,6 +106,8 @@ mod system;
 mod system_files;
 pub mod system_message;
 mod system_panels;
+#[cfg(target_os = "macos")]
+mod system_pictures;
 mod tab_change_view;
 mod tailscale_view;
 mod terminal_choices;

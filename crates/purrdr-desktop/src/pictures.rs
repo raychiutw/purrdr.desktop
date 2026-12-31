@@ -12,6 +12,9 @@ use crate::app;
 const WIDEST: u32 = 20_000;
 const MOST_MEMORY: u64 = 512 * 1024 * 1024;
 const MOST_KEPT: usize = 40;
+const PHOTO_BRANDS: [&[u8; 4]; 8] = [
+    b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1",
+];
 
 pub enum Look {
     Loading(Option<HostFile>),
@@ -137,7 +140,26 @@ impl Pictures {
     }
 }
 
-pub fn decoded(bytes: &[u8], (width, height): (u32, u32)) -> Option<RenderImage> {
+fn is_photo_from_a_phone(bytes: &[u8]) -> bool {
+    let brand = bytes
+        .get(4..12)
+        .and_then(|start| start.strip_prefix(b"ftyp"));
+    brand.is_some_and(|brand| PHOTO_BRANDS.iter().any(|known| *known == brand))
+}
+
+#[cfg(target_os = "macos")]
+fn photo(bytes: &[u8], largest: (u32, u32)) -> Option<DynamicImage> {
+    crate::system_pictures::drawn(bytes, largest, |width, height| {
+        width.max(height) <= WIDEST && u64::from(width) * u64::from(height) * 4 <= MOST_MEMORY
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+fn photo(_: &[u8], _: (u32, u32)) -> Option<DynamicImage> {
+    None
+}
+
+fn picture(bytes: &[u8]) -> Option<DynamicImage> {
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
@@ -150,6 +172,14 @@ pub fn decoded(bytes: &[u8], (width, height): (u32, u32)) -> Option<RenderImage>
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut picture = DynamicImage::from_decoder(decoder).ok()?;
     picture.apply_orientation(orientation);
+    Some(picture)
+}
+
+pub fn decoded(bytes: &[u8], (width, height): (u32, u32)) -> Option<RenderImage> {
+    let mut picture = match is_photo_from_a_phone(bytes) {
+        true => photo(bytes, (width, height))?,
+        false => picture(bytes)?,
+    };
     if picture.width() > width || picture.height() > height {
         picture = picture.thumbnail(width, height);
     }

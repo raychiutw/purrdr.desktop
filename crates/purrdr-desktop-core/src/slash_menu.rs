@@ -17,7 +17,12 @@ const BETWEEN_TRIES: [Duration; 3] = [
 ];
 const FRESH_FOR: Duration = Duration::from_secs(60);
 const RUNS_ON_HOST: char = '!';
+const AGENTS_THAT_TELL_WHAT_IT_PRINTED: [&str; 1] = ["Claude Code"];
 const AGENTS_WITH_A_SHELL: [&str; 2] = ["Claude Code", "Antigravity"];
+
+pub fn tells_what_a_shell_printed(agent: &str) -> bool {
+    AGENTS_THAT_TELL_WHAT_IT_PRINTED.contains(&agent)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Caret {

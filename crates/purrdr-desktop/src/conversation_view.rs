@@ -60,7 +60,7 @@ use crate::picture_card::{
 };
 use crate::picture_viewer::{PictureViewer, Shown};
 use crate::pictures::{HasPictures, Look, Pictures};
-use crate::quote_view::{ReplyButton, Replying};
+use crate::quote_view::{ReplyButtons, Replying};
 use crate::request_view::RequestView;
 use crate::system::habits;
 use crate::{app, layout, theme};
@@ -609,7 +609,7 @@ impl ConversationView {
         let replying = Replying::to(&row.id, &self.viewer, &self.desktop, cx.entity(), cx);
         let replying = replying.filter(|_| is_said && !source.is_page);
         let reply = replying.clone().filter(|it| starts && it.can_reply);
-        let reply = reply.map(|it| ReplyButton::new(part(&id, "reply"), it, &words));
+        let reply = reply.map(|it| ReplyButtons::new(&id, it, &words));
         let line = h_flex()
             .id(part(&id, "line"))
             .group("message")
@@ -962,8 +962,20 @@ impl ConversationView {
             let icon = file_card::icon(FileKind::Picture);
             return not_kept(id, &picture.told, icon, words, cx);
         }
+        if self.cannot_draw(file, &look, cx) {
+            let card = self.draw_file(id, file, Some(&picture.told), words, cx);
+            return div().w_full().child(card).into_any_element();
+        }
         let draw = if is_mine { my_picture } else { agent_picture };
         draw(id, picture, file, &look, on, words, cx)
+    }
+
+    fn cannot_draw(&self, file: &HostPath, look: &Look, cx: &App) -> bool {
+        let known = self.desktop.read(cx).state().file(file);
+        let is_here = known.is_some_and(|known| matches!(known.stage, FileStage::Shown(_)));
+        is_here
+            && file.is_photo_from_a_phone()
+            && matches!(look, Look::Failed(FileTrouble::Unreadable))
     }
 
     fn is_away(&self, state: &State) -> bool {

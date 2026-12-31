@@ -223,9 +223,9 @@ fn the_relay_takes_over(mut screen: Screen, chat: &str, told: &[&str], asks: &st
     let files = Files::new();
     let main = screen.main;
     let host = screen.computer.host.clone();
-    host.answers_at("https://192.0.2.20:47821", Certificate::Trusted);
     add_host(&mut screen, "Studio Mac");
     let settings = open_host_page(&mut screen);
+    host.answers_at("https://192.0.2.20:47821", Certificate::Trusted);
     screen.click(settings, "add-connection");
     screen.step(main, |window, _| window.activate_window());
     screen.click(main, "enter-address");

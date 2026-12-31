@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Action, ChatKey, CommandSource, MissingCommands, SlashAct, SlashCommand, SlashList, SlashMenu,
-    State, Text, Token, Viewer,
+    State, Text, Token, Viewer, tells_what_a_shell_printed,
 };
 
 use crate::parts::{Command, UPDATE, Words, heading, labelled, note, small_note};
@@ -281,6 +281,10 @@ pub fn runs_on_host(
 ) -> Option<impl IntoElement + use<>> {
     let agent = state.chat_in(viewer)?.agent.as_deref()?;
     let told = words.get(Text::RunsOnTheHost).replace("{agent}", agent);
+    let told = match tells_what_a_shell_printed(agent) {
+        true => told,
+        false => words.one_after_another(&told, words.get(Text::ResultInTheTerminal)),
+    };
     state.view(viewer)?.composer.runs_on_host.then(|| {
         labelled("runs-on-host", Role::Status, told.clone().into())
             .flex()
