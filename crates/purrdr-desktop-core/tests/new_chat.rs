@@ -1,10 +1,12 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, Barrier, Blocked, Content, NewChat, NewChatAct, NewChatStage, NotStarted,
+    Action, Barrier, Blocked, Content, HostId, NewChat, NewChatAct, NewChatStage, NotStarted,
     OutgoingStatus, State, Step, Typed,
 };
-use purrdr_desktop_testing::{FakeChat, FakeMessage, Herdr, herdr_error, may_have_reached_herdr};
+use purrdr_desktop_testing::{
+    FakeChat, FakeHost, FakeMessage, Herdr, herdr_error, may_have_reached_herdr,
+};
 use support::Running;
 
 const FIRST: &str = "先看現在怎麼存的";
@@ -558,4 +560,60 @@ fn a_removed_host_is_no_longer_where_the_chat_starts() {
     assert_eq!(&*form(&running).message, FIRST);
     running.remove_first();
     assert!(shown(running.state()).is_none());
+}
+
+fn with_an_office() -> (Running, FakeHost, HostId) {
+    let mut running = with_chats();
+    let office = running.computer.another_host();
+    let id = running.add(&office, "Office PC");
+    office.shows([FakeChat::new("o1", "catalog").workspace("catalog")]);
+    running.settle();
+    (running, office, id)
+}
+
+#[test]
+fn the_host_is_the_one_of_the_open_chat_when_every_host_is_shown() {
+    let (mut running, _, _) = with_an_office();
+    running.apply(Action::ShowHost(None));
+    for (chat, host) in [("catalog", "Office PC"), ("notes", "Studio Mac")] {
+        running.apply(Action::OpenChat(running.key(chat)));
+        running.apply(Action::NewChat);
+        assert_eq!(form(&running).host_name(), host);
+        act(&mut running, NewChatAct::Leave);
+    }
+}
+
+#[test]
+fn another_host_can_be_chosen_when_one_may_only_be_looked_at() {
+    let computer = purrdr_desktop_testing::Computer::new();
+    computer.host.terminal().is_read_only();
+    let mut running = Running::with_the_host_of(computer);
+    let office = running.computer.another_host();
+    office.has_workspace("catalog", "/srv/catalog");
+    let id = running.add(&office, "Office PC");
+    let studio = running.state().hosts[0].id.clone();
+    running.apply(Action::ShowHost(Some(studio)));
+    running.apply(Action::NewChat);
+    assert_eq!(form(&running).barrier, Some(Barrier::ReadOnly));
+    act(&mut running, NewChatAct::ChooseHost(id));
+    assert_eq!(form(&running).barrier, None);
+    start(&mut running);
+    assert_eq!(office.asked_to("agent.start").len(), 1);
+}
+
+#[test]
+fn what_is_written_stays_while_the_host_is_away() {
+    let mut running = filling(FIRST);
+    let host = running.computer.host.clone();
+    host.goes_offline();
+    running.settle();
+    running.finish_retries();
+    assert_eq!(form(&running).barrier, Some(Barrier::Offline));
+    assert_eq!(form(&running).hosts[0].blocked, Some(Blocked::Offline));
+    assert_eq!(&*form(&running).message, FIRST);
+    host.comes_back();
+    running.finish_retries();
+    running.settle();
+    assert!(form(&running).can_start());
+    assert_eq!(&*form(&running).message, FIRST);
 }

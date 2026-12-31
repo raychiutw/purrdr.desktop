@@ -185,7 +185,10 @@ fn the_message_of_a_resumed_session_is_checked_before_anything_starts() {
         running.apply(Action::SendAnyway(Viewer::Main));
         running.settle();
         assert_eq!(asked(&running, "agent.start").len(), 1);
-        assert_eq!(running.computer.host.agent().prompts(), [token.clone()]);
+        assert_eq!(
+            running.computer.host.agent().prompts(),
+            std::slice::from_ref(&token)
+        );
     }
 }
 
@@ -348,4 +351,61 @@ fn the_new_chat_keeps_its_choices_while_sessions_are_looked_at() {
     let started = asked(&running, "agent.start");
     assert!(started[0]["resume_session"].is_null());
     assert_eq!(started[0]["kind"], "codex");
+}
+
+#[test]
+fn a_late_answer_from_the_host_before_is_not_shown() {
+    let mut running = with_sessions();
+    let studio = running.computer.host.clone();
+    let office = running.computer.another_host();
+    office.has_sessions([FakeSession::new("o1", "Invoice layout")]);
+    let office = running.add(&office, "Office PC");
+    let mac = running.state().hosts[0].id.clone();
+    running.apply(Action::ShowHost(Some(mac)));
+    studio.holds("sessions.list");
+    show(&mut running);
+    act(&mut running, NewChatAct::ChooseHost(office));
+    assert_eq!(listed(&running)[0].0, "Invoice layout");
+    studio.answers_again("sessions.list");
+    running.settle();
+    assert_eq!(listed(&running).len(), 1);
+    assert_eq!(listed(&running)[0].0, "Invoice layout");
+}
+
+#[test]
+fn a_session_the_search_hides_is_not_the_one_resumed() {
+    let mut running = choosing();
+    select(&mut running, "s1");
+    search(&mut running, "ledger");
+    act(&mut running, NewChatAct::Start);
+    running.settle();
+    let started = asked(&running, "agent.start");
+    assert_eq!(started.len(), 1);
+    assert_eq!(started[0]["resume_session"], "s2");
+}
+
+#[test]
+fn a_refused_resume_keeps_the_session_and_the_message() {
+    let mut running = choosing();
+    select(&mut running, "s1");
+    act(&mut running, NewChatAct::Write(Typed::new("go on")));
+    let refusal = herdr_error("agent_start_failed");
+    refuses(&running, "agent.start", Some(refusal));
+    act(&mut running, NewChatAct::Start);
+    running.settle();
+    assert!(matches!(form(&running).stage, NewChatStage::NotStarted(_)));
+    assert_eq!(picker(&running).selected.as_deref(), Some("s1"));
+    assert_eq!(&*form(&running).message, "go on");
+}
+
+#[test]
+fn a_list_on_its_way_is_not_told_as_empty() {
+    let mut running = with_sessions();
+    running.computer.host.holds("sessions.list");
+    show(&mut running);
+    assert_eq!(picker(&running).stage, SessionsStage::Loading);
+    assert!(!form(&running).can_start());
+    running.computer.host.answers_again("sessions.list");
+    running.settle();
+    assert_eq!(listed(&running).len(), 3);
 }

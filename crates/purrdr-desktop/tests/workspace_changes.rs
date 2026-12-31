@@ -231,3 +231,14 @@ fn a_workspace_that_may_have_closed_is_told(cx: &mut TestAppContext) {
         cx,
     );
 }
+
+#[gpui_kit::test]
+fn enter_does_not_close_a_workspace(cx: &mut TestAppContext) {
+    let mut screen = with_chats(System::Windows, cx);
+    let main = screen.main;
+    pick(&mut screen, REPORT, "Close Workspace…");
+    assert!(screen.is_asked(main, "Close Workspace “notes”?"));
+    screen.press("enter");
+    screen.settle();
+    assert_eq!(asked(&screen, "workspace.close"), 0);
+}

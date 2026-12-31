@@ -398,3 +398,18 @@ fn a_tab_may_have_closed_when_its_host_is_removed_meanwhile() {
     act(&mut running, TabAct::Dismiss);
     assert!(running.state().tab_change().is_none());
 }
+
+#[test]
+fn a_tab_the_host_closed_while_asking_is_not_left_open() {
+    let mut running = with_chats();
+    running.apply(Action::OpenChat(running.key("refunds")));
+    close(&mut running, "refunds");
+    running.computer.host.shows([
+        FakeChat::new("t2", "weekly").workspace("notes"),
+        FakeChat::new("t3", "exports"),
+    ]);
+    running.settle();
+    answer(&mut running, true);
+    assert!(has_nothing_open(&running));
+    assert_eq!(names(&running), ["exports", "weekly"]);
+}

@@ -1,8 +1,8 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, Area, Caret, ChatKey, ChatView, Columns, RequestAct, RowContent, TerminalSize,
-    TerminalStatus, Typed, Verdict, ViewAct, Viewer, WindowEnd, WindowPlacement,
+    Action, Area, Blocked, Caret, ChatKey, ChatView, Columns, RequestAct, RowContent, TerminalSize,
+    TerminalStatus, ToAttach, Typed, Verdict, ViewAct, Viewer, WindowEnd, WindowPlacement,
 };
 use purrdr_desktop_testing::{FakeChat, FakeMessage, approval, claude_controls};
 use support::Running;
@@ -358,4 +358,90 @@ fn opening_a_window_again_reads_what_was_marked_unread() {
     open_window(&mut running, NOTES);
     assert!(!is_unread(&running, NOTES));
     assert_eq!(running.state().windows().len(), 1);
+}
+
+#[test]
+fn both_windows_share_attachments() {
+    let mut running = with_chats();
+    running.apply(Action::OpenChat(running.key(REFUNDS)));
+    let window = open_window(&mut running, REFUNDS);
+    let attached = |running: &Running, viewer: &Viewer| {
+        let items = &view(running, viewer).composer.attaching.items;
+        items.iter().map(|item| item.id).collect::<Vec<_>>()
+    };
+    let pasted = ToAttach::Pasted {
+        name: "notes.txt".into(),
+        content: b"hello".to_vec(),
+    };
+    running.apply(Action::Attach(chat_of(&window), pasted));
+    let items = attached(&running, &window);
+    assert_eq!(items.len(), 1);
+    assert_eq!(attached(&running, &Viewer::Main), items);
+    running.apply(Action::RemoveAttachment(chat_of(&window), items[0]));
+    assert!(attached(&running, &window).is_empty());
+    assert!(attached(&running, &Viewer::Main).is_empty());
+}
+
+#[test]
+fn a_request_answered_in_both_windows_is_answered_once() {
+    let mut running = with_chats();
+    running.apply(Action::OpenChat(running.key(REFUNDS)));
+    let window = open_window(&mut running, REFUNDS);
+    let host = running.computer.host.clone();
+    let requests = host.agent_requests();
+    requests.opens(approval("a", "t1", "command", "npm publish"));
+    running.settle();
+    running.wait(1);
+    let keys = [&Viewer::Main, &window]
+        .map(|viewer| view(&running, viewer).request.as_ref().expect("請求").key);
+    for key in keys {
+        let allow = RequestAct::Answer(Verdict::AllowOnce);
+        running.desktop.apply(Action::OnRequest(key, allow));
+    }
+    running.settle();
+    assert_eq!(requests.answers().len(), 1);
+}
+
+#[test]
+fn a_window_only_watches_when_the_computer_does() {
+    let running = with_chats();
+    running.computer.host.terminal().is_read_only();
+    let mut running = running.reopen();
+    let window = open_window(&mut running, NOTES);
+    let blocked = view(&running, &window).composer.blocked;
+    assert_eq!(blocked, Some(Blocked::ReadOnly));
+    write(&mut running, NOTES, "Go on");
+    running.apply(Action::Send(chat_of(&window)));
+    assert!(running.computer.host.agent().prompts().is_empty());
+}
+
+#[test]
+fn a_reply_in_a_window_behind_is_unread_until_it_is_in_front() {
+    let (mut running, window) = with_a_window();
+    let replied = FakeChat::new("t2", NOTES).status("done");
+    let replied = replied.said("Published.", "2099-01-01T01:00:00.000Z");
+    running.computer.host.shows([replied]);
+    running.settle();
+    assert!(is_unread(&running, NOTES));
+    look_at(&mut running, &window);
+    assert!(!is_unread(&running, NOTES));
+}
+
+#[test]
+fn leaving_the_terminal_in_one_window_keeps_the_one_in_the_other() {
+    let (mut running, window) = with_a_window();
+    for viewer in [&window, &Viewer::Main] {
+        for act in [
+            ViewAct::ShowTerminal,
+            ViewAct::FitTerminal(SIZE),
+            ViewAct::SeeTerminal(true),
+        ] {
+            running.apply(Action::InView(viewer.clone(), act));
+        }
+    }
+    let leave = Action::InView(window.clone(), ViewAct::ShowConversation);
+    running.apply(leave);
+    assert_eq!(view(&running, &window).terminal, None);
+    assert_eq!(running.state().terminal(), Some(TerminalStatus::Open));
+    assert!(running.computer.host.terminal().is_open());
 }

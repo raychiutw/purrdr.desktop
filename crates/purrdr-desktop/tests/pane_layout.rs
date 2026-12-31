@@ -2,8 +2,9 @@ mod support;
 
 use gpui_kit::TestAppContext;
 use purrdr_desktop::System;
-use purrdr_desktop_testing::FakeChat;
-use support::{Screen, add_host};
+use purrdr_desktop_core::{Action, Language, LanguageChoice};
+use purrdr_desktop_testing::{Computer, FakeChat};
+use support::{Notices, Screen, add_host};
 
 const REFUNDS: &str = "Refund retries, Needs You, May I update the database?, Studio Mac";
 const CLAUDE: &str = "Claude Code, Needs You, May I update the database?, left, 1 of 3";
@@ -12,7 +13,10 @@ const FIELD: &str = "Message Claude Code";
 const TERMINAL: &str = "Terminal, bottom right, 3 of 3";
 
 fn with_panes(system: System, cx: &mut TestAppContext) -> Screen<'_> {
-    let mut screen = Screen::open_as(system, cx);
+    showing_panes(Screen::open_as(system, cx))
+}
+
+fn showing_panes(mut screen: Screen<'_>) -> Screen<'_> {
     screen.resize(1180.);
     add_host(&mut screen, "Studio Mac");
     let host = screen.computer.host.clone();
@@ -187,4 +191,49 @@ fn a_tab_with_only_a_terminal_says_where_it_is_renamed_and_closed(cx: &mut TestA
     assert!(!screen.can_choose(WHY));
     assert!(!screen.can_choose("Rename Tab…"));
     assert!(!screen.can_choose("Close Tab…"));
+}
+
+#[gpui_kit::test]
+fn the_keyboard_goes_on_after_the_chosen_pane_closed(cx: &mut TestAppContext) {
+    let mut screen = showing(cx);
+    for key in ["right", "down"] {
+        screen.press(key);
+    }
+    let host = screen.computer.host.clone();
+    host.leaves_only_the_agent_beside("t1", "All tests pass.");
+    host.arranges("t1", &[("beside-0", [0, 0, 200, 50])]);
+    screen.settle();
+    let left = "Codex, Done, All tests pass., whole tab, 1 of 1";
+    assert!(shows(&mut screen, left));
+    screen.press("enter");
+    screen.settle();
+    assert!(!shows(&mut screen, left));
+    assert_eq!(screen.look_up("Message Codex").focused(), Some(true));
+}
+
+#[gpui_kit::test]
+fn the_layout_is_read_in_chinese(cx: &mut TestAppContext) {
+    let chinese = LanguageChoice::Fixed(Language::TraditionalChinese);
+    let computer = Computer::new();
+    computer
+        .open("en-US")
+        .apply(Action::ChooseLanguage(chinese));
+    let screen = Screen::open_with(computer, System::Mac, Notices::default(), cx);
+    let mut screen = showing_panes(screen);
+    let main = screen.main;
+    screen.right_click_label(
+        main,
+        "Refund retries, 需要你, May I update the database?, Studio Mac",
+    );
+    screen.pick(main, "顯示版面");
+    screen.settle();
+    let read = screen.read_by_screen_reader(main);
+    for (place, runs) in [
+        ("第 1 個，共 3 個", "Claude Code"),
+        ("第 2 個，共 3 個", "Codex"),
+        ("第 3 個，共 3 個", "終端機"),
+    ] {
+        let pane = read.iter().find(|label| label.contains(place));
+        assert!(pane.is_some_and(|pane| pane.starts_with(runs)), "{read:?}");
+    }
 }

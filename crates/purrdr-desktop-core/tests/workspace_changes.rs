@@ -348,3 +348,48 @@ fn only_one_change_is_open_at_a_time() {
     close(&mut running, "weekly");
     assert_eq!(renaming(&running).what, Renamed::Workspace { tabs: 2 });
 }
+
+#[test]
+fn a_workspace_that_was_not_renamed_says_why_and_keeps_the_name() {
+    let mut running = with_chats();
+    rename(&mut running, "refunds");
+    write(&mut running, "Billing");
+    let refusal = herdr_error("something_else");
+    let host = &running.computer.host;
+    host.refuses_to("workspace.rename", Some(refusal));
+    act(&mut running, TabAct::Rename);
+    assert!(renaming(&running).trouble.is_some());
+    assert_eq!(renaming(&running).name, "Billing");
+    assert_eq!(workspace_of(&running, "refunds").0, "payments");
+}
+
+#[test]
+fn it_asks_again_every_time_the_workspace_changed() {
+    let mut running = with_chats();
+    close(&mut running, "weekly");
+    let host = running.computer.host.clone();
+    for panes in [2, 3] {
+        host.has_a_terminal_beside("t2");
+        running.settle();
+        answer(&mut running, true);
+        assert_eq!(asking(&running).panes, panes);
+        assert_eq!(asked(&running, "workspace.close"), 0);
+    }
+    answer(&mut running, true);
+    assert_eq!(asked(&running, "workspace.close"), 1);
+}
+
+#[test]
+fn a_host_that_is_away_cannot_change_its_workspaces() {
+    let mut running = with_chats();
+    running.computer.host.goes_offline();
+    running.settle();
+    let blocked = Some(Blocked::Offline);
+    assert_eq!(
+        workspace_of(&running, "refunds"),
+        ("payments".into(), blocked)
+    );
+    rename(&mut running, "refunds");
+    close(&mut running, "refunds");
+    assert!(running.state().tab_change().is_none());
+}

@@ -228,3 +228,44 @@ fn a_last_message_the_host_tells_late_is_unread_and_in_order_too() {
     assert_eq!(running.chat_names(), [REFUNDS, NOTES]);
     assert_eq!(unread(&running), [REFUNDS]);
 }
+
+#[test]
+fn a_line_that_only_broke_leaves_everything_read() {
+    let mut running = looking();
+    let old = refunds().said("Done.", "2026-01-01T01:00:00.000Z");
+    shows(&mut running, [old, notes()]);
+    running.wait(60);
+    assert!(unread(&running).is_empty());
+    running.computer.host.goes_offline();
+    running.finish_retries();
+    running.computer.host.comes_back();
+    running.finish_retries();
+    assert_eq!(running.status(), HostStatus::Connected);
+    assert!(unread(&running).is_empty());
+}
+
+#[test]
+fn what_you_said_elsewhere_while_the_line_was_down_is_not_unread() {
+    let mut running = looking();
+    let host = running.computer.host.clone();
+    host.goes_offline();
+    running.finish_retries();
+    host.shows([refunds().i_said("Go on", &at("03:00")), notes()]);
+    host.comes_back();
+    running.finish_retries();
+    assert_eq!(running.chats()[0].last_message(), Some("Go on"));
+    assert!(unread(&running).is_empty());
+}
+
+#[test]
+fn a_host_that_is_added_again_does_not_bring_its_unread_chats_back() {
+    let mut running = looking();
+    running.apply(Action::MarkUnread(running.key(NOTES)));
+    assert_eq!(unread(&running), [NOTES]);
+    running.remove_first();
+    running.settle();
+    let host = running.computer.host.clone();
+    running.add(&host, "Studio Mac");
+    assert_eq!(running.chat_names().len(), 2);
+    assert!(unread(&running).is_empty());
+}

@@ -685,3 +685,14 @@ fn an_effort_the_host_may_override_is_told_once_chosen() {
     choose_effort(&mut running, "High");
     assert!(launch(&running).effort_may_be_ignored);
 }
+
+#[test]
+fn an_empty_folder_can_be_used() {
+    let mut running = picking();
+    let music = FolderAct::Open("/home/ada/music".into());
+    act(&mut running, NewChatAct::OnFolders(music));
+    let picker = form(&running).folders.as_ref().expect("正在選資料夾");
+    assert!(picker.folders.is_empty());
+    act(&mut running, NewChatAct::OnFolders(FolderAct::Use));
+    assert!(form(&running).place_name() == Some(FolderName::Named("music".into())));
+}

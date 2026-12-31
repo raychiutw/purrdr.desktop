@@ -8,7 +8,7 @@ use gpui_kit::{
     px, size,
 };
 use purrdr_desktop::{COMMANDS, System, composer_input};
-use purrdr_desktop_core::Viewer;
+use purrdr_desktop_core::{Action, Language, LanguageChoice, Viewer};
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage, approval, claude_controls, command};
 use support::{Notices, Screen, TrayArea, add_host, open_host_page};
 
@@ -408,4 +408,23 @@ fn a_chat_window_comes_back_where_it_was(cx: &mut TestAppContext) {
     let saved = saved.state().windows().first().expect("聊天視窗");
     let area = saved.placement.as_ref().expect("位置").area;
     assert_eq!((area.width, area.height), (500., 430.));
+}
+
+#[gpui_kit::test]
+fn opening_a_window_is_named_as_each_system_does_in_chinese(cx: &mut TestAppContext) {
+    let chinese = LanguageChoice::Fixed(Language::TraditionalChinese);
+    let computer = Computer::new();
+    computer
+        .open("en-US")
+        .apply(Action::ChooseLanguage(chinese));
+    let mut screen = Screen::open_with(computer, System::Windows, Notices::default(), cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    screen.settle();
+    let chat = "Refund retries, 閒置, Studio Mac";
+    pick(&mut screen, chat, "在新視窗中開啟");
+    let window = screen.other_window().expect("聊天視窗");
+    assert_eq!(screen.title_of(window).as_deref(), Some(TITLE));
 }

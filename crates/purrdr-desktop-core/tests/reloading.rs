@@ -280,3 +280,55 @@ fn a_reply_missed_during_a_short_break_is_unread_and_comes_first() {
     assert!(running.state().is_unread(&running.key(REFUNDS)));
     assert!(!running.state().is_unread(&running.key(NOTES)));
 }
+
+#[test]
+fn a_host_still_connecting_is_not_interrupted() {
+    let mut running = reading();
+    let studio = running.computer.host.clone();
+    studio.falls_silent();
+    running.settle();
+    reload(&mut running);
+    let dials = studio.dials();
+    reload(&mut running);
+    assert_eq!(studio.dials(), dials);
+}
+
+#[test]
+fn a_line_that_breaks_meanwhile_is_told_as_offline() {
+    let mut running = reading();
+    let studio = running.computer.host.clone();
+    studio.holds("agents.list");
+    studio.holds("conversation.open");
+    reload(&mut running);
+    studio.goes_offline();
+    running.finish_retries();
+    assert_eq!(running.status(), OFFLINE);
+    assert!(told_nothing(&running));
+    assert!(!running.state().is_reloading());
+    assert_eq!(said(&running, &Viewer::Main), ["Retries work now."]);
+}
+
+#[test]
+fn a_late_answer_does_not_replace_the_chat_opened_meanwhile() {
+    let mut running = reading();
+    let studio = running.computer.host.clone();
+    studio.holds("conversation.open");
+    reload(&mut running);
+    running.apply(Action::OpenChat(running.key(NOTES)));
+    studio.answers_again("conversation.open");
+    running.settle();
+    assert_eq!(said(&running, &Viewer::Main), ["Notes are ready."]);
+    running.wait(LONGER_THAN_THE_HOST_MAY_TAKE);
+    assert!(told_nothing(&running));
+}
+
+#[test]
+fn a_computer_that_only_watches_can_reload() {
+    let running = with_chats();
+    running.computer.host.terminal().is_read_only();
+    let mut running = running.reopen();
+    assert!(running.state().can_reload(&Viewer::Main));
+    let listed = running.computer.host.times_listed();
+    reload(&mut running);
+    assert!(running.computer.host.times_listed() > listed);
+}

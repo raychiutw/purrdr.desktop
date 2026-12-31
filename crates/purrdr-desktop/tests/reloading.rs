@@ -1,8 +1,11 @@
 mod support;
 
+use std::ops::Range;
 use std::time::Duration;
 
-use gpui_kit::{AnyWindowHandle, TestAppContext};
+use gpui_kit::{
+    AnyWindowHandle, Pixels, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point, px,
+};
 use purrdr_desktop::System;
 use purrdr_desktop_testing::{FakeChat, FakeHost, FakeMessage};
 use support::{Screen, add_host, open_tall_hosts};
@@ -168,4 +171,141 @@ fn nothing_can_be_reloaded_on_a_page_without_hosts(cx: &mut TestAppContext) {
     assert!(!screen.can_choose("Reload"));
     screen.click(settings, "category-hosts");
     assert!(screen.can_choose("Reload"));
+}
+
+#[gpui_kit::test]
+fn hosts_that_could_not_be_updated_share_one_line(cx: &mut TestAppContext) {
+    let mut screen = with_a_chat(System::Mac, cx);
+    let main = screen.main;
+    let studio = screen.computer.host.clone();
+    let office = screen.computer.another_host();
+    screen.computer.host = office.clone();
+    add_host(&mut screen, "Office PC");
+    for host in [&studio, &office] {
+        host.holds("agents.list");
+    }
+    screen.choose("Reload");
+    wait(&mut screen, LONGER_THAN_THE_HOST_MAY_TAKE);
+    assert!(screen.shows(main, "Couldn't update chats on 2 hosts"));
+    for host in ["Studio Mac", "Office PC"] {
+        let alone = format!("Couldn't update {host} chats");
+        assert!(!screen.shows(main, &alone));
+    }
+    for host in [&studio, &office] {
+        host.answers_again("agents.list");
+    }
+    screen.click(main, "reload-chats");
+    screen.settle();
+    assert!(!screen.has(main, "reload-chats"));
+}
+
+fn numbered(numbers: Range<usize>) -> Vec<FakeMessage> {
+    numbers
+        .map(|number| FakeMessage::agent(&format!("m{number}"), &format!("Line {number}")))
+        .collect()
+}
+
+fn line(number: usize) -> String {
+    format!("Claude Code: Line {number}")
+}
+
+fn with_a_long_chat(count: usize, cx: &mut TestAppContext) -> Screen<'_> {
+    let mut screen = with_a_chat(System::Mac, cx);
+    let host = screen.computer.host.clone();
+    host.writes("t1", numbered(0..count));
+    screen.settle();
+    screen
+}
+
+fn wheel(screen: &mut Screen, left: f32, distance: f32) {
+    let event = ScrollEvent {
+        position: point(px(left), px(300.)),
+        delta: ScrollDelta::Pixels(point(px(0.), px(distance))),
+        ..Default::default()
+    };
+    let mut pointer = VisualTestContext::from_window(screen.main, screen.cx);
+    pointer.simulate_event(event);
+    screen.settle();
+}
+
+fn top(screen: &mut Screen, label: &str) -> Pixels {
+    screen.look_up(label).bounds().top()
+}
+
+fn reloads_slowly(screen: &mut Screen, meanwhile: impl FnOnce(&FakeHost)) {
+    let host = screen.computer.host.clone();
+    let (listed, read) = (host.times_listed(), host.times_read());
+    is_silent(&host);
+    screen.choose("Reload");
+    wait(screen, 1);
+    let main = screen.main;
+    assert!(screen.has(main, "reloading"));
+    meanwhile(&host);
+    answers(screen);
+    wait(screen, 1);
+    assert!(!screen.has(main, "reloading"));
+    assert!(host.times_listed() > listed);
+    assert!(host.times_read() > read);
+}
+
+#[gpui_kit::test]
+fn reloading_keeps_my_place_in_the_middle_of_a_chat(cx: &mut TestAppContext) {
+    let mut screen = with_a_long_chat(60, cx);
+    let main = screen.main;
+    wheel(&mut screen, 700., 400.);
+    let before = top(&mut screen, &line(48));
+    reloads_slowly(&mut screen, |_| {});
+    assert_eq!(top(&mut screen, &line(48)), before);
+    reloads_slowly(&mut screen, |host| host.writes("t1", numbered(60..70)));
+    assert_eq!(top(&mut screen, &line(48)), before);
+    assert!(!screen.shows(main, &line(69)));
+    screen.click_label(main, "Go to the latest message");
+    assert!(screen.shows(main, &line(69)));
+}
+
+#[gpui_kit::test]
+fn reloading_keeps_my_place_among_earlier_messages(cx: &mut TestAppContext) {
+    let mut screen = with_a_long_chat(450, cx);
+    let main = screen.main;
+    while !screen.shows(main, &line(100)) {
+        wheel(&mut screen, 700., 400.);
+    }
+    let before = top(&mut screen, &line(100));
+    reloads_slowly(&mut screen, |host| host.writes("t1", numbered(450..460)));
+    assert_eq!(top(&mut screen, &line(100)), before);
+}
+
+#[gpui_kit::test]
+fn reloading_at_the_end_of_a_chat_stays_at_the_end(cx: &mut TestAppContext) {
+    let mut screen = with_a_long_chat(60, cx);
+    let main = screen.main;
+    let last = top(&mut screen, &line(59));
+    reloads_slowly(&mut screen, |host| host.writes("t1", numbered(60..90)));
+    assert_eq!(top(&mut screen, &line(89)), last);
+    assert!(!screen.shows(main, "Go to the latest message"));
+}
+
+#[gpui_kit::test]
+fn reloading_keeps_my_place_in_the_list(cx: &mut TestAppContext) {
+    let mut screen = with_a_chat(System::Mac, cx);
+    let main = screen.main;
+    let chats = |last: &str| {
+        let others = (2..40).map(|number| {
+            let name = format!("Other {number}");
+            FakeChat::new(&format!("t{number}"), &name)
+        });
+        let first = FakeChat::new("t1", "Refund retries");
+        let last = FakeChat::new("t40", last);
+        [first].into_iter().chain(others).chain([last])
+    };
+    screen.computer.host.shows(chats("Release notes"));
+    screen.settle();
+    let label = "Other 20, Idle, Studio Mac";
+    let unmoved = top(&mut screen, label);
+    wheel(&mut screen, 120., -300.);
+    let before = top(&mut screen, label);
+    assert_eq!(unmoved - before, px(300.));
+    reloads_slowly(&mut screen, |host| host.shows(chats("Release plans")));
+    assert!(screen.shows(main, "Release plans, Idle, Studio Mac"));
+    assert_eq!(top(&mut screen, label), before);
 }

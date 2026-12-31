@@ -473,3 +473,27 @@ fn the_first_words_of_the_agent_beside_show_up() {
     running.settle();
     assert_eq!(host.times_read(), read + 1);
 }
+
+#[test]
+fn a_layout_catches_up_by_itself_once_the_host_is_back() {
+    let mut running = showing();
+    let host = running.computer.host.clone();
+    host.goes_offline();
+    running.settle();
+    assert_eq!(layout(&running).name, "refunds");
+    host.leaves_only_the_agent_beside("t1", "done");
+    host.arranges("t1", &[(CODEX, [0, 0, 200, 50])]);
+    host.comes_back();
+    running.finish_retries();
+    running.settle();
+    assert_eq!(layout(&running).panes().len(), 1);
+}
+
+#[test]
+fn a_computer_that_only_watches_can_see_the_layout() {
+    let running = with_panes();
+    running.computer.host.terminal().is_read_only();
+    let mut running = running.reopen();
+    show(&mut running, "refunds");
+    assert_eq!(layout(&running).panes().len(), 3);
+}

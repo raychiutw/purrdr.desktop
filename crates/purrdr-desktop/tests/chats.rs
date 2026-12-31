@@ -1,6 +1,7 @@
 mod support;
 
 use gpui_kit::TestAppContext;
+use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{FakeChat, Herdr, Timers};
 use support::{Screen, add_host, type_text};
 
@@ -205,4 +206,20 @@ fn a_troubled_host_says_why_and_can_be_tried_again(cx: &mut TestAppContext) {
     screen.click_label(main, "Try Studio Mac again");
     assert!(!screen.shows(main, "Try Studio Mac again"));
     assert!(screen.shows(main, REFUNDS));
+}
+
+#[gpui_kit::test]
+fn an_unread_chat_says_so_in_chinese(cx: &mut TestAppContext) {
+    let chinese = LanguageChoice::Fixed(Language::TraditionalChinese);
+    let mut screen = Screen::open_after(Some(Action::ChooseLanguage(chinese)), cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    host.shows([FakeChat::new("t3", "Old branches")]);
+    screen.settle();
+    let main = screen.main;
+    screen.right_click_label(main, "Old branches, 閒置, Studio Mac");
+    screen.pick(main, "標成未讀");
+    let unread = "Old branches, 未讀, 閒置, Studio Mac";
+    assert_eq!(screen.times_read(main, unread), 1);
 }

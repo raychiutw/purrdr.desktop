@@ -305,3 +305,25 @@ fn a_terminal_alone_says_why_it_cannot_have_a_worktree() {
     assert_eq!(running.state().tab_in_front(), Some(&tab));
     assert_eq!(running.state().tabs_blocked(&tab), Some(Blocked::ReadOnly));
 }
+
+#[test]
+fn the_message_being_written_goes_along_to_the_new_worktree() {
+    let mut running = with_chats_on(|_| {});
+    running.apply(Action::NewChat);
+    let message = NewChatAct::Write(Typed::new("go on"));
+    running.apply(Action::OnNewChat(message));
+    create_from(&mut running, "refunds");
+    assert_eq!(form(&running).workspace_name(), Some(MADE));
+    assert_eq!(&*form(&running).message, "go on");
+    assert!(!form(&running).asks_before_leaving);
+}
+
+#[test]
+fn asking_twice_adds_one_worktree() {
+    let mut running = with_chats_on(|_| {});
+    naming(&mut running, "refunds", BRANCH);
+    let create = || Action::OnWorktree(WorktreeAct::Create);
+    running.desktop.apply(create());
+    running.apply(create());
+    assert_eq!(asked(&running, "worktree.create"), 1);
+}
