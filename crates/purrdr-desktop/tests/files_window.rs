@@ -1193,8 +1193,23 @@ fn both_folders_of_the_same_name_say_how_much_they_hold(cx: &mut TestAppContext)
     screen.click(files, "replace-file");
     assert_eq!(
         banner(&mut screen, files, "files-done"),
-        "Finished: 1 Replaced 1, kept both for 0, skipped 0."
+        "Uploaded 1 item Replaced 1, kept both for 0, skipped 0."
     );
+}
+
+#[gpui_kit::test]
+fn a_file_that_was_not_replaced_says_the_old_one_is_still_there(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["report.csv"], cx);
+    let host = screen.computer.host.clone();
+    host.refuses("folder.upload.start", "internal_error");
+    let report = on_this_computer(&screen, "report.csv", "new");
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    screen.click(files, "replace-file");
+    screen.click(files, "transfers");
+    assert!(screen.shows(files, "“report.csv” Wasn’t Replaced"));
+    assert!(screen.shows(files, "What’s on the host hasn’t changed."));
+    let again = screen.find(files, "try-transfers-again");
+    assert_eq!(again.label(), Some("Try Again"));
 }
 
 #[gpui_kit::test]
