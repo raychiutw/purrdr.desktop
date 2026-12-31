@@ -2,8 +2,9 @@ mod support;
 
 use gpui_kit::{AnyWindowHandle, ElementId, TestAppContext, px};
 use purrdr_desktop::{DisplayNeeds, System};
-use purrdr_desktop_testing::{FakeChat, FakeMessage};
-use support::{Screen, add_host, open_hosts_page, open_tall_hosts};
+use purrdr_desktop_core::{Action, AppearanceChoice};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
+use support::{Notices, Screen, add_host, open_host_page, open_hosts_page, open_tall_hosts};
 
 const LESS_TRANSPARENCY: DisplayNeeds = DisplayNeeds {
     more_contrast: false,
@@ -152,5 +153,37 @@ fn more_contrast_draws_an_edge_around_buttons_and_sections(cx: &mut TestAppConte
     screen.click(settings, ("show-host", 0_usize));
     for id in ["rename-host", "remove-host"] {
         assert!(screen.has_edge(settings, id), "{id}");
+    }
+}
+
+const DIALOG: &str = "surface";
+
+#[gpui_kit::test]
+fn a_question_in_the_window_stands_out_and_so_does_the_button_that_destroys(
+    cx: &mut TestAppContext,
+) {
+    for system in [System::Windows, System::Linux] {
+        for (appearance, dialog, button) in [
+            (AppearanceChoice::Light, 0xFF_FF_FF, 0xE3_E3_E8),
+            (AppearanceChoice::Dark, 0x1C_1C_1E, 0x2C_2C_2E),
+        ] {
+            let computer = Computer::new();
+            let chosen = Action::ChooseAppearance(appearance);
+            computer.open("en-US").apply(chosen);
+            let mut screen = Screen::open_with(computer, system, Notices::default(), cx);
+            add_host(&mut screen, "Studio Mac");
+            let settings = open_host_page(&mut screen);
+            screen.click(settings, "remove-host");
+            assert!(
+                screen.is_painted(settings, DIALOG, dialog),
+                "{system:?} {appearance:?} 對話框"
+            );
+            for id in ["ok", "cancel"] {
+                assert!(
+                    screen.is_painted(settings, id, button),
+                    "{system:?} {appearance:?} {id}"
+                );
+            }
+        }
     }
 }

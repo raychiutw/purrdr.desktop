@@ -243,3 +243,42 @@ fn what_is_behind_a_dialog_gets_darker(cx: &mut TestAppContext) {
         }
     }
 }
+
+#[gpui_kit::test]
+fn a_button_that_destroys_is_as_easy_to_see_as_the_others(cx: &mut TestAppContext) {
+    for more_contrast in [false, true] {
+        let needs = DisplayNeeds {
+            more_contrast,
+            less_transparency: false,
+        };
+        cx.update(|cx| tell_display_needs(move || needs, cx));
+        for system in System::ALL {
+            for (appearance, is_dark) in [
+                (AppearanceChoice::Light, false),
+                (AppearanceChoice::Dark, true),
+            ] {
+                start_on(system, appearance, cx);
+                let colors = cx.update(|cx| cx.theme().colors);
+                let palette = Palette::new(PaletteMode::new(is_dark, more_contrast));
+                let on = format!("{system:?} {appearance:?} 增加對比 {more_contrast}");
+                let words = colors.button_danger_foreground;
+                assert!(
+                    same_paint(words, palette.color(Token::Destructive)),
+                    "{on} 的字"
+                );
+                assert_eq!(colors.button_danger, colors.button_secondary, "{on} 的底");
+                let dialog = seen(palette.color(Token::SurfaceCard));
+                let rest = dialog.blend(colors.button_danger);
+                let hovered = dialog.blend(colors.button_danger_hover);
+                let pressed = dialog.blend(colors.button_danger_active);
+                assert!(contrast(dialog, rest) > 1.15, "{on} 和對話框");
+                assert!(contrast(rest, hovered) > 1.05, "{on} 滑過");
+                assert!(contrast(hovered, pressed) > 1.05, "{on} 按下");
+                for below in [rest, hovered, pressed] {
+                    let ratio = contrast(words, below);
+                    assert!(ratio >= 4.5, "{on} 的字只有 {ratio:.2}");
+                }
+            }
+        }
+    }
+}

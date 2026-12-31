@@ -1033,6 +1033,13 @@ impl<'a> Screen<'a> {
         fill.a < 1.
     }
 
+    pub fn is_painted(&mut self, window: AnyWindowHandle, id: &str, wanted: u32) -> bool {
+        let fill = self.fill(window, id).as_solid().expect("單一顏色");
+        let fill = fill.to_rgb();
+        let parts = [fill.r, fill.g, fill.b].map(|part| (part * 255.).round() as u32);
+        parts == [wanted >> 16, (wanted >> 8) & 0xFF, wanted & 0xFF]
+    }
+
     pub fn is_filled(&mut self, window: AnyWindowHandle, id: &str) -> bool {
         self.step(window, |window, _| {
             let shown = window.find(id.to_owned()).bounds();

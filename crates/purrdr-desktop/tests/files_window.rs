@@ -679,6 +679,7 @@ fn a_file_moves_to_the_folder_that_was_picked(cx: &mut TestAppContext) {
     select(&mut screen, files, "a.txt");
     screen.choose("Move To…");
     assert!(screen.shows(files, "Move “a.txt” To"));
+    assert!(screen.is_filled(files, "destinations"));
     screen.click_label(files, "Exports");
     screen.click(files, "place-here");
     assert_eq!(host.managed_files().names_in(LEDGER), ["Exports"]);
