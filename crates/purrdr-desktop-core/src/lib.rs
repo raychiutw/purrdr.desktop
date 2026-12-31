@@ -294,7 +294,6 @@ pub use shells::{
 };
 pub use slash_menu::{
     Caret, CommandSource, MissingCommands, SlashAct, SlashCommand, SlashList, SlashMenu,
-    tells_what_a_shell_printed,
 };
 pub use ssh::{PresentedHostKey, SshTrouble};
 pub use tab_changes::{

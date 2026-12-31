@@ -17,11 +17,14 @@ const BETWEEN_TRIES: [Duration; 3] = [
 ];
 const FRESH_FOR: Duration = Duration::from_secs(60);
 const RUNS_ON_HOST: char = '!';
-const AGENTS_THAT_KEEP_WHAT_IT_PRINTED: [&str; 1] = ["Antigravity"];
-const AGENTS_WITH_A_SHELL: [&str; 2] = ["Claude Code", "Antigravity"];
+const AGENTS_WITH_A_SHELL: [&str; 3] = ["Claude Code", "Antigravity", "Codex"];
 
-pub fn tells_what_a_shell_printed(agent: &str) -> bool {
-    !AGENTS_THAT_KEEP_WHAT_IT_PRINTED.contains(&agent)
+pub(crate) fn tells_what_a_shell_printed(agent: &str, host_reads_codex_shell: bool) -> bool {
+    match agent {
+        "Claude Code" => true,
+        "Codex" => host_reads_codex_shell,
+        _ => false,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

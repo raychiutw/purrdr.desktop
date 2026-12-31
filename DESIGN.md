@@ -143,7 +143,7 @@
 
 - 在訊息開頭或文中的空白之後打 `/` 出現,文中只列可以放在文中的項目;Codex 的 skill 用 `$`。清單來自主機,規則和手機 App 相同。
 - 上、下移動,Return 或 Tab 選用,Esc 關閉。選用後只換掉正在打的那一段,參數用淡色提示。
-- 以 `!` 開頭的訊息在主機上執行,輸入框改用等寬字並說明會在主機上執行。結果顯示在對話裡,右邊依結束代碼寫「完成」或「沒有成功(代碼 N)」;主機沒說代碼時只寫「已結束」。主機讀不到 Antigravity 的結果,所以多一句請使用者到終端機看。
+- 以 `!` 開頭的訊息在主機上執行,輸入框改用等寬字並說明會在主機上執行。結果顯示在對話裡,右邊依結束代碼寫「完成」或「沒有成功(代碼 N)」;主機沒說代碼時只寫「已結束」。主機讀不到結果時多一句請使用者到終端機看:Antigravity 一律如此,Codex 只在主機較舊或不知道主機新舊時。
 
 附件([加入圖片與檔案](docs/design/prototype/input/Attach.png)、[拖放](docs/design/prototype/input/AttachDrop.png)、[經中繼傳大檔](docs/design/prototype/input/AttachRelay.png)、[各種狀態](docs/design/prototype/input/AttachStates.png)):
 

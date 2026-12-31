@@ -69,7 +69,7 @@ use crate::services::{Event, Removing, Reporter, StillOnHost};
 use crate::settings::{SavedHost, SavedWindow, Settings};
 use crate::settings_file::{self, Keeper, Opened};
 use crate::shells::Shells;
-use crate::slash_menu::SlashBook;
+use crate::slash_menu::{SlashBook, tells_what_a_shell_printed};
 use crate::ssh::destination_in;
 use crate::tab_changes::{Closed, TabChanges, ToChangeTab};
 use crate::tailscale::TailscaleSignIns;
@@ -6332,6 +6332,9 @@ impl Desktop {
                 composer.caret = None;
             }
             composer.runs_on_host &= composer.quote.is_none();
+            let reads_codex = abilities.is_some_and(|abilities| abilities.reads_codex_shell);
+            composer.result_in_terminal = composer.runs_on_host
+                && !agent.is_some_and(|agent| tells_what_a_shell_printed(agent, reads_codex));
             let suggestion = self.suggestion_beside(viewer, chat, &composer);
             composer.suggestion = suggestion.filter(|_| can.sends);
             composer
