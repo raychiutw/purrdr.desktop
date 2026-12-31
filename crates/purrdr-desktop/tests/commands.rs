@@ -137,6 +137,7 @@ const MAC_KEYS: &[&str] = &[
     "cmd-up: LeaveFolder in Folders",
     "cmd-shift-o: OpenFirstFiles",
     "enter: RenameWithKey in FileList",
+    "space: LookWithKey in FileList",
     "cmd-down: OpenWithKey in FileList",
     "cmd-up: GoUp in FileList",
     "cmd-backspace: DeleteFiles in FileList",
@@ -204,7 +205,8 @@ const OTHER_KEYS: &[&str] = &[
     "ctrl-down: EnterFolder in Folders",
     "ctrl-up: LeaveFolder in Folders",
     "ctrl-shift-o: OpenFirstFiles",
-    "enter: OpenWithKey in FileList",
+    "enter: OpenFile in FileList",
+    "space: QuickLookSelected in FileList",
     "delete: DeleteFiles in FileList",
     "f2: RenameFile in FileList",
     "ctrl-a: SelectAll in FileList",
@@ -236,7 +238,6 @@ const SHARED_KEYS: &[&str] = &[
     "shift-home: MoveInFiles in FileList",
     "end: MoveInFiles in FileList",
     "shift-end: MoveInFiles in FileList",
-    "space: LookWithKey in FileList",
     "+: ZoomPictureIn in PictureViewer",
     "-: ZoomPictureOut in PictureViewer",
     "0: FitPicture in PictureViewer",
@@ -465,6 +466,7 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
                         | Text::ShowHost
                         | Text::SortBy
                         | Text::TerminalTabsStay
+                        | Text::ReadOnlyInFilesMenu
                         | Text::TerminalTabs
                         | Text::NotInGit
                         | Text::WorkspaceNamed

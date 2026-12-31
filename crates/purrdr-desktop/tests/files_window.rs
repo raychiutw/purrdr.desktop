@@ -1325,7 +1325,10 @@ fn deleting_a_folder_with_a_file_tells_how_much_is_lost(cx: &mut TestAppContext)
     screen.press_in(files, "cmd-backspace");
     let asked = screen.panels.question().expect("問題");
     assert_eq!(asked.title, "Delete These 2 Items?");
-    assert!(asked.told.contains("3 files"), "{}", asked.told);
+    assert_eq!(
+        asked.told,
+        "Files deleted from Studio Mac right away: 3. You can’t undo it."
+    );
 }
 
 #[gpui_kit::test]
@@ -1338,6 +1341,7 @@ fn protected_files_do_not_hold_up_other_questions(cx: &mut TestAppContext) {
     screen.press_in(files, "cmd-backspace");
     assert!(screen.has(files, "files-protected"));
     let report = on_this_computer(&screen, "report.csv", "new");
+    move_pointer(&mut screen, files);
     drop_on(&mut screen, files, "files".into(), vec![report]);
     assert!(!screen.has(files, "files-protected"));
     screen.click(files, "keep-both");

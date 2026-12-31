@@ -153,9 +153,11 @@ fn a_read_only_pairing_is_told_why_it_has_no_shell(cx: &mut TestAppContext) {
     let computer = Computer::new();
     computer.host.terminal().is_read_only();
     let mut screen = with_a_host(System::Mac, computer, cx);
-    let settings = shells_page(&mut screen);
+    let known = screen.cx.windows();
+    screen.choose_in("Open Login Shell", "Studio Mac");
+    let shell = screen.opened_since(&known).expect("Shell 視窗");
     assert!(screen.shows(
-        settings,
+        shell,
         "This Computer Is Paired as Read-Only and Can’t Use the Login Shell"
     ));
 }
