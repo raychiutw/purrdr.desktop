@@ -30,7 +30,7 @@
 | 停用的按鈕 | `disabled-fill` 配 `ink-secondary` |
 | 其他控制項滑過與按下 | `pressed-wash` |
 | 需要你、工作中、完成與閒置 | `status-needs-you`、`status-working`、`status-idle` |
-| 核准與提問卡的底 | `needs-you-wash` |
+| 核准與提問卡的底、裡面的內容框 | `needs-you-wash`、`surface-chat` |
 | 差異的新增行、刪除行 | `diff-added-wash`、`diff-removed-wash`,只疊在 `surface-chat` 上,字用 `ink` 或 `ink-secondary` |
 | 錯誤與破壞性動作 | `destructive` |
 | 你的泡泡、Agent 的泡泡 | `bubble-user` 配 `on-bubble-user`、`bubble-agent` 配 `on-bubble-agent` |

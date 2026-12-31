@@ -235,7 +235,7 @@ pub fn id(key: RequestKey, name: &str) -> ElementId {
     ElementId::from(SharedString::from(format!("{key}-{name}")))
 }
 
-pub const REQUEST_BOX: Token = Token::SurfaceRaised;
+pub const REQUEST_BOX: Token = Token::SurfaceChat;
 
 pub fn boxed(cx: &App) -> Div {
     div()
