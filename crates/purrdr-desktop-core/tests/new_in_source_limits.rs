@@ -401,38 +401,6 @@ fn another_agent_does_not_take_over_the_last_ones_choices() {
 }
 
 #[test]
-fn a_group_takes_one_to_thirty_two_bots() {
-    let mut running = opening(SOURCES[0], NewItem::BotGroup);
-    act(&mut running, NewItemAct::Leave);
-    let ids: Vec<&'static str> = (1..=33).map(|n| &*format!("b{n}").leak()).collect();
-    running
-        .computer
-        .host
-        .has_bots(ids.iter().map(|id| (*id, *id)));
-    running.finish_retries();
-    running.apply(Action::New(NewItem::BotGroup(support::creating::id(
-        SOURCES[0],
-    ))));
-    running.settle();
-    name(&mut running, "Release Team");
-    assert!(!form(&running).can_start(), "沒有成員");
-    start(&mut running);
-    assert!(asked(&running).is_empty());
-    member(&mut running, "b1", true);
-    assert!(form(&running).can_start(), "一個成員");
-    member(&mut running, "b1", false);
-    assert_eq!(form(&running).members(), 0);
-    for id in &ids {
-        member(&mut running, id, true);
-    }
-    assert_eq!(form(&running).members(), 32);
-    start(&mut running);
-    let sent = asked(&running);
-    let members = sent[0]["bot_group"]["bot_ids"].as_array().expect("成員");
-    assert_eq!(members.len(), 32);
-}
-
-#[test]
 fn a_group_needs_a_name_and_a_bot_to_exist() {
     let mut running = opening(SOURCES[0], NewItem::BotGroup);
     member(&mut running, "b1", true);

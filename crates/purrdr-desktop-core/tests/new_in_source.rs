@@ -449,6 +449,12 @@ fn a_group_takes_one_to_thirty_two_bots() {
         name(&mut running, "Release crew");
         assert!(!form(&running).can_start());
         assert_eq!(form(&running).bots[0].agent.as_deref(), Some("Claude Code"));
+        for (is_chosen, members) in [(true, 1), (false, 0)] {
+            let member = BotId::from("b0".to_owned());
+            act(&mut running, NewItemAct::ChooseMember(member, is_chosen));
+            assert_eq!(form(&running).members(), members);
+            assert_eq!(form(&running).can_start(), is_chosen);
+        }
         for member in &ids {
             let member = BotId::from((*member).to_owned());
             act(&mut running, NewItemAct::ChooseMember(member, true));
