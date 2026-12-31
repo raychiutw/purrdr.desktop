@@ -20,6 +20,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::controls::{ButtonLook as _, tool_button};
+use crate::dialogs::OpensDialogs as _;
 use crate::files_parts::why;
 use crate::files_window::choose_where_to_save;
 use crate::parts::{Words, heading, labelled, note, over_the_top, small_trouble, title_bar};
@@ -175,7 +176,7 @@ impl TextEditorView {
                 let (desktop, id) = (self.desktop.clone(), self.id);
                 let name = saving.name.clone();
                 let form = cx.new(|cx| SaveAsForm::new(desktop, id, name, window, cx));
-                self.form = Some(window.open_dialog(cx, move |dialog, _, _| {
+                self.form = Some(window.show_dialog(cx, move |dialog, _, _| {
                     let answered = form.clone();
                     dialog
                         .w(layout::DIALOG_WIDTH)

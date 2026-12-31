@@ -679,6 +679,7 @@ fn a_file_moves_to_the_folder_that_was_picked(cx: &mut TestAppContext) {
     select(&mut screen, files, "a.txt");
     screen.choose("Move To…");
     assert!(screen.shows(files, "Move “a.txt” To"));
+    assert!(screen.is_painted(files, "destinations", 0xFF_FF_FF));
     screen.click_label(files, "Exports");
     screen.click(files, "place-here");
     assert_eq!(host.managed_files().names_in(LEDGER), ["Exports"]);
@@ -878,6 +879,7 @@ fn the_same_name_question_waits_for_the_host_to_come_back(cx: &mut TestAppContex
     assert!(is_off(&mut screen, files, "replace-file"));
     assert!(is_off(&mut screen, files, "keep-both"));
     assert!(!is_off(&mut screen, files, "cancel-placing"));
+    assert!(screen.looks_the_same(files, "replace-file", "cancel-placing"));
     strike(&mut screen, "enter");
     assert!(screen.shows(files, "“report.csv” Is Already in “ledger”"));
 
@@ -1199,6 +1201,10 @@ fn both_folders_of_the_same_name_say_how_much_they_hold(cx: &mut TestAppContext)
     };
     assert!(has("On the Host, ", "2 items"), "{read:?}");
     assert!(has("To Upload, ", "1 item"), "{read:?}");
+    for card in ["On the Host", "To Upload"] {
+        assert!(screen.has_edge(files, card), "{card}");
+    }
+    assert!(screen.looks_the_same(files, "replace-file", "skip-file"));
     screen.click(files, "replace-file");
     assert_eq!(
         banner(&mut screen, files, "files-done"),
