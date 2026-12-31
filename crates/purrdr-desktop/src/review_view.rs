@@ -13,7 +13,8 @@ use purrdr_desktop_core::{
 };
 
 use crate::comment_view::{CommentEditor, act, counted, told, tools};
-use crate::controls::ButtonLook as _;
+use crate::controls::{ButtonLook as _, outlined};
+use crate::dialogs::OpensDialogs as _;
 use crate::outgoing_view::why_not_sent;
 use crate::parts::{Words, explained, heading, note, paragraph, small_note, small_trouble};
 use crate::system::habits;
@@ -68,7 +69,7 @@ impl ReviewView {
             return window.close_dialog_by_id(dialog, cx);
         }
         let list = self.list.clone();
-        self.dialog = Some(window.open_dialog(cx, move |dialog, window, _| {
+        self.dialog = Some(window.show_dialog(cx, move |dialog, window, _| {
             let room = window.viewport_size().width - layout::PAGE_INSET * 2.;
             dialog
                 .w(layout::REVIEW_WIDTH.min(room))
@@ -321,14 +322,15 @@ pub fn review_foot(state: &State, words: &Words, cx: &App) -> Option<Div> {
                 .plain(cx)
                 .label(words.get(Text::BackToChat))
                 .on_click(|_, _, cx| app::apply_later(Action::LeavePage, cx));
-            Some(explained(
+            let told = explained(
                 IconName::TriangleAlert,
                 theme::color(Token::StatusNeedsYou, cx),
                 words.get(Text::CommentsMayNotHaveArrived),
                 words.get(Text::CommentsMayNotHaveArrivedTold),
                 state.open_diff().map(|_| look),
                 cx,
-            ))
+            );
+            Some(outlined(told, cx))
         }
         None => None,
     };

@@ -7,6 +7,7 @@ use gpui_kit::{App, Context, Entity, Window};
 use purrdr_desktop_core::Text;
 
 use crate::controls::ButtonLook as _;
+use crate::dialogs::OpensDialogs as _;
 use crate::layout;
 use crate::parts::{Words, heading, note};
 use crate::quote_view::Replying;
@@ -42,7 +43,7 @@ pub fn choose_part(replying: Replying, words: Words, window: &mut Window, cx: &m
         }
     });
     let shown = form.clone();
-    let dialog = window.open_dialog(cx, move |dialog, _, _| {
+    let dialog = window.show_dialog(cx, move |dialog, _, _| {
         let form = shown.clone();
         dialog
             .w(layout::EDIT_WIDTH)

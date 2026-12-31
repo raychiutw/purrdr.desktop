@@ -205,6 +205,7 @@ impl FolderView {
             .overflow_y_scroll()
             .p(layout::COMPOSER_INSET)
             .rounded(habits(cx).card_radius)
+            .bg(cx.theme().background)
             .border_1()
             .border_color(cx.theme().border)
             .children(instead)

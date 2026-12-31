@@ -20,7 +20,8 @@ use purrdr_desktop_core::{
     told_file_time,
 };
 
-use crate::controls::{ButtonLook as _, CheckBox};
+use crate::controls::{ButtonLook as _, CheckBox, outlined};
+use crate::dialogs::OpensDialogs as _;
 use crate::files_parts::{act, done, icon, items, on_this_system, said, why};
 use crate::files_window::choose_where_to_save;
 use crate::folder_view::{self, CONTEXT as FOLDERS};
@@ -121,7 +122,7 @@ impl FilesQuestions {
                 let view = cx.new(|cx| SameNameForm::new(desktop, host.clone(), window, cx));
                 let focus = view.read(cx).keep.clone();
                 let (answered, ok) = (view.clone(), host.clone());
-                let dialog = window.open_dialog(cx, move |dialog, _, _| {
+                let dialog = window.show_dialog(cx, move |dialog, _, _| {
                     let (answered, ok, no) = (answered.clone(), ok.clone(), ok.clone());
                     dialog
                         .w(layout::FILES_DIALOG_WIDTH)
@@ -148,7 +149,7 @@ impl FilesQuestions {
                 let view = cx.new(|cx| DestinationForm::new(desktop, host.clone(), cx));
                 let focus = view.read(cx).list.clone();
                 let asked = view.clone();
-                let dialog = window.open_dialog(cx, move |dialog, _, _| {
+                let dialog = window.show_dialog(cx, move |dialog, _, _| {
                     let (asked, no) = (asked.clone(), host.clone());
                     dialog
                         .w(layout::FILES_DIALOG_WIDTH)
@@ -178,7 +179,7 @@ impl FilesQuestions {
                     }
                 });
                 let focus = view.read(cx).main.clone();
-                let dialog = window.open_dialog(cx, move |dialog, _, _| {
+                let dialog = window.show_dialog(cx, move |dialog, _, _| {
                     let (ok, no) = (host.clone(), host.clone());
                     let answered = view.clone();
                     dialog
@@ -512,7 +513,7 @@ fn facts(
     let told: Vec<_> = [count, held, at].into_iter().flatten().collect();
     let title = words.get(title);
     let label = format!("{title}, {}", told.join(", "));
-    labelled(title, Role::Group, label.into())
+    let card = labelled(title, Role::Group, label.into())
         .flex()
         .flex_1()
         .min_w_0()
@@ -537,7 +538,8 @@ fn facts(
                         .text_color(cx.theme().muted_foreground)
                         .child(told)
                 })),
-        )
+        );
+    outlined(card, cx)
 }
 
 impl Render for SameNameForm {
@@ -613,9 +615,8 @@ impl Render for SameNameForm {
         };
         let replace = question.can_replace.then(|| {
             let button = Button::new("replace-file")
-                .plain(cx)
-                .label(words.get(Text::Replace))
-                .text_color(cx.theme().danger);
+                .destructive(cx)
+                .label(words.get(Text::Replace));
             answers(button, SameName::Replace)
         });
         let other = if question.can_skip && !is_offline {
@@ -889,6 +890,7 @@ impl Render for DestinationForm {
             .overflow_y_scroll()
             .p(layout::COMPOSER_INSET)
             .rounded(habits(cx).card_radius)
+            .bg(cx.theme().background)
             .border_1()
             .border_color(cx.theme().border)
             .children(rows);
@@ -1035,6 +1037,7 @@ impl Render for OutcomeForm {
             .rounded(habits(cx).card_radius)
             .bg(cx.theme().group_box)
             .children(rows);
+        let list = outlined(list, cx);
         let (to_close, to_try) = (self.host.clone(), self.host.clone());
         let again = outcome.can_try_again.then(|| {
             Button::new("try-files-again")

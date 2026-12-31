@@ -26,6 +26,7 @@ type Turn = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 pub trait ButtonLook: Sized {
     fn plain(self, cx: &App) -> Self;
     fn main(self, cx: &App) -> Self;
+    fn destructive(self, cx: &App) -> Self;
 }
 
 impl ButtonLook for Button {
@@ -35,6 +36,10 @@ impl ButtonLook for Button {
 
     fn main(self, cx: &App) -> Self {
         edged(self.primary(), cx)
+    }
+
+    fn destructive(self, cx: &App) -> Self {
+        edged(self.danger(), cx)
     }
 }
 
@@ -50,6 +55,10 @@ pub fn edged<E: Styled + FluentBuilder>(shown: E, cx: &App) -> E {
     shown.when(theme::needs(cx).more_contrast, |shown| {
         shown.border_1().border_color(cx.theme().muted_foreground)
     })
+}
+
+pub fn outlined<E: Styled + FluentBuilder>(shown: E, cx: &App) -> E {
+    edged(shown.border_1().border_color(cx.theme().border), cx)
 }
 
 pub fn capsule<E: Styled + FluentBuilder>(shown: E, cx: &App) -> E {

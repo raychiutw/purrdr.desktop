@@ -29,6 +29,8 @@
 | 一般按鈕、輸入框的「＋」與停止 | 淺色 `surface-field`、深色 `bubble-agent`,配 `ink`(核心的 `Palette::plain_button`) |
 | 停用的主要按鈕、送出、「＋」與停止 | `disabled-fill`;主要按鈕與送出配 `ink-secondary` |
 | 滑過與按下 | `pressed-wash`;一般按鈕疊在自己的底色上,按下時疊兩次 |
+| 視窗內對話框的底、裡面的內容框 | `surface-card`;內容框的底和它分不出來時加上 `separator` 的細邊,清單用 `surface-chat` |
+| 破壞性按鈕 | 底和一般按鈕相同,字是 `destructive`;滑過剩六成、按下剩兩成的底色,往對話框的底變淡,字才一直看得清楚 |
 | 對話框後面的畫面 | 疊上 22% 的黑(核心的 `Palette::shade`),兩種外觀都變暗 |
 | 需要你、工作中、完成與閒置 | `status-needs-you`、`status-working`、`status-idle` |
 | 核准與提問卡的底、裡面的內容框 | `needs-you-wash`、`surface-chat` |
@@ -318,13 +320,15 @@ Agent 之間的訊息:
 
 | 元件 | 位置 |
 |---|---|
-| 一般按鈕、主要按鈕 | `controls.rs` 的 `ButtonLook`(`plain`、`main`) |
+| 一般按鈕、主要按鈕、破壞性按鈕 | `controls.rs` 的 `ButtonLook`(`plain`、`main`、`destructive`) |
 | 清單每一列的動作(macOS 是一般按鈕,其他是文字) | `controls.rs` 的 `row_button` |
 | 工具列的一組按鈕、有字的按鈕 | `controls.rs` 的 `tool_group`、`tool_button` |
 | 搜尋欄旁的圓形按鈕(可以標成開著) | `controls.rs` 的 `round_button` |
 | 開關、核取方塊 | `controls.rs` 的 `Switch`、`CheckBox` |
 | 選單、彈出式按鈕、右鍵選單 | `menu.rs` 的 `Menu`、`opens_menu`、`pop_up_button`、`has_context_menu` |
 | 確認對話框 | `question.rs` 的 `Question` |
+| 視窗內的對話框 | `dialogs.rs` 的 `OpensDialogs`(`show_dialog`、`show_alert`),底色在這裡統一,不直接用元件庫的 |
+| 有細邊的內容框 | `controls.rs` 的 `outlined` |
 | 側欄 | `parts.rs` 的 `sidebar` |
 
 GPUI 0.3.0 做不到、所以不做:對話內容從側欄或按鈕後面透出、折射與反光、漸淡的捲動邊緣。

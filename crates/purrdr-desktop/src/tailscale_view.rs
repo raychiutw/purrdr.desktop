@@ -1,7 +1,7 @@
 use gpui_kit::component::button::Button;
 use gpui_kit::component::dialog::DialogId;
 use gpui_kit::component::spinner::Spinner;
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, WindowExt as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyWindowHandle, App, Context, Div, Entity, FocusHandle, FontWeight, Role, Window, div,
@@ -11,6 +11,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::controls::ButtonLook as _;
+use crate::dialogs::OpensDialogs as _;
 use crate::parts::{CopyButton, CopyLook, Words, bordered_card, labelled, note, small_note};
 use crate::question::Shown;
 use crate::system::habits;
@@ -93,7 +94,7 @@ fn open(
 ) -> DialogId {
     let form = cx.new(|cx| SigningIn::new(desktop.clone(), key, cx));
     let focus = form.read(cx).focus.clone();
-    let dialog = window.open_dialog(cx, move |dialog, _, cx| {
+    let dialog = window.show_dialog(cx, move |dialog, _, cx| {
         let state = desktop.read(cx).state();
         let asked = state.tailscale_sign_in.as_ref();
         let title = match asked.is_some_and(|asked| asked.is_opened) {
