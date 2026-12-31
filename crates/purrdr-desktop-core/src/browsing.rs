@@ -160,7 +160,7 @@ impl Browsing {
     }
 
     pub fn is_loading_rest(&self) -> bool {
-        self.needs_all() && self.is_loading_more()
+        self.needs_all() && self.has_more() && self.reading.is_some()
     }
 
     pub fn is_read(&self) -> bool {

@@ -1046,6 +1046,20 @@ fn instead(
         )
 }
 
+fn loading(words: &Words, cx: &App) -> Div {
+    let color = cx.theme().muted_foreground;
+    let told = words.get(Text::LoadingFolder);
+    v_flex().size_full().items_center().justify_center().child(
+        labelled("loading-files", Role::Status, told.into())
+            .flex()
+            .items_center()
+            .gap(layout::GAP)
+            .text_color(color)
+            .child(Spinner::new().small().color(color))
+            .child(told),
+    )
+}
+
 fn why_empty(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Option<Div> {
     let host = shown.host.clone();
     let reload = {
@@ -1086,6 +1100,9 @@ fn why_empty(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Option<D
             Some(again),
             cx,
         ));
+    }
+    if shown.is_loading_rest {
+        return Some(loading(words, cx));
     }
     let trouble = shown.trouble.or(shown.allowed.trouble);
     if let Some(trouble) = trouble {
@@ -1128,20 +1145,8 @@ fn why_empty(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Option<D
             cx,
         ));
     }
-    if !shown.is_read || shown.is_loading_rest {
-        let color = cx.theme().muted_foreground;
-        let told = words.get(Text::LoadingFolder);
-        return Some(
-            v_flex().size_full().items_center().justify_center().child(
-                labelled("loading-files", Role::Status, told.into())
-                    .flex()
-                    .items_center()
-                    .gap(layout::GAP)
-                    .text_color(color)
-                    .child(Spinner::new().small().color(color))
-                    .child(told),
-            ),
-        );
+    if !shown.is_read {
+        return Some(loading(words, cx));
     }
     if !shown.search.is_empty() {
         return Some(instead(
@@ -1338,14 +1343,15 @@ fn files(
         },
         cx,
     );
-    let more = (has_rows && shown.has_more).then(|| {
+    let more = shown.has_more.then(|| {
         let host = shown.host.clone();
+        let is_loading = shown.is_loading_more || shown.is_loading_rest;
         let load = Button::new("load-more-files")
             .plain(cx)
             .small()
             .label(words.get(Text::LoadMoreItems))
-            .loading(shown.is_loading_more)
-            .disabled(shown.is_loading_more || !shown.is_reached)
+            .loading(is_loading)
+            .disabled(is_loading || !shown.is_reached)
             .on_click(move |_, _, cx| act(&host, FilesAct::LoadMore, cx));
         let told = if shown.is_loading_rest {
             Text::LoadingOtherItems

@@ -294,6 +294,10 @@ fn a_long_folder_says_when_the_rest_could_not_be_loaded(cx: &mut TestAppContext)
     let told = "Only the first 2 items were loaded. Search and sort don't cover the rest.";
     assert!(heard.contains(told), "{heard}");
     assert!(heard.contains("Can't Show This Folder"), "{heard}");
+    screen.write_in(files, "zz");
+    assert_eq!(banner(&mut screen, files, "files-more"), told);
+    screen.press_in(files, SELECT_ALL);
+    screen.write_in(files, "a");
     host.accepts("files.list");
     screen.click(files, "load-more-files");
     assert!(!screen.has(files, "load-more-files"));

@@ -321,11 +321,11 @@ fn a_long_folder_shows_its_start_and_loads_more() {
 
 #[test]
 fn searching_or_sorting_a_long_folder_loads_the_rest() {
-    let name = FileSort::by(FileOrder::Name).chosen_again(FileOrder::Name);
-    for act in [
-        FilesAct::Search(Typed::new("e")),
-        FilesAct::Sort(FileSort::by(FileOrder::Size)),
-        FilesAct::Sort(name),
+    let backwards = FileSort::by(FileOrder::Name).chosen_again(FileOrder::Name);
+    for (act, first) in [
+        (FilesAct::Search(Typed::new("e")), "e"),
+        (FilesAct::Sort(FileSort::by(FileOrder::Size)), "a"),
+        (FilesAct::Sort(backwards), "e"),
     ] {
         let running = Running::with_a_host();
         running.managed_files().lists_at_once(2);
@@ -339,15 +339,24 @@ fn searching_or_sorting_a_long_folder_loads_the_rest() {
         let window = running.window();
         assert!(!window.has_more && !window.is_loading_rest);
         assert_eq!(window.total, 5);
-        assert_eq!(
-            running.listed()[0],
-            if window.search.is_empty() && window.sort != name {
-                "a"
-            } else {
-                "e"
-            }
-        );
+        assert_eq!(running.listed()[0], first);
     }
+}
+
+#[test]
+fn searching_while_a_long_folder_reloads_is_still_loading() {
+    let running = Running::with_a_host();
+    running.managed_files().lists_at_once(2);
+    let mut running = running.showing(&["a", "b", "c"]);
+    running.computer.host.holds("files.list");
+    running.on_files(FilesAct::Reload);
+    assert!(!running.window().is_loading_rest);
+    running.on_files(FilesAct::Search(Typed::new("c")));
+    assert!(running.window().is_loading_rest);
+    running.computer.host.answers_again("files.list");
+    running.settle();
+    assert!(!running.window().is_loading_rest);
+    assert_eq!(running.listed(), ["c"]);
 }
 
 #[test]
