@@ -13,7 +13,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::comment_view::{CommentEditor, act, counted, told, tools};
-use crate::controls::{ButtonLook as _, outlined};
+use crate::controls::ButtonLook as _;
 use crate::dialogs::OpensDialogs as _;
 use crate::outgoing_view::why_not_sent;
 use crate::parts::{Words, explained, heading, note, paragraph, small_note, small_trouble};
@@ -322,15 +322,14 @@ pub fn review_foot(state: &State, words: &Words, cx: &App) -> Option<Div> {
                 .plain(cx)
                 .label(words.get(Text::BackToChat))
                 .on_click(|_, _, cx| app::apply_later(Action::LeavePage, cx));
-            let told = explained(
+            Some(explained(
                 IconName::TriangleAlert,
                 theme::color(Token::StatusNeedsYou, cx),
                 words.get(Text::CommentsMayNotHaveArrived),
                 words.get(Text::CommentsMayNotHaveArrivedTold),
                 state.open_diff().map(|_| look),
                 cx,
-            );
-            Some(outlined(told, cx))
+            ))
         }
         None => None,
     };

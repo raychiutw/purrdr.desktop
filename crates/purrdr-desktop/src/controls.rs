@@ -64,10 +64,8 @@ pub fn outlined<E: Styled + FluentBuilder>(shown: E, cx: &App) -> E {
 pub fn capsule<E: Styled + FluentBuilder>(shown: E, cx: &App) -> E {
     let shown = shown
         .rounded_full()
-        .bg(theme::color(Token::CapsuleWash, cx))
-        .border_1()
-        .border_color(cx.theme().border);
-    edged(shown, cx)
+        .bg(theme::color(Token::CapsuleWash, cx));
+    outlined(shown, cx)
 }
 
 pub fn tool_group(buttons: impl IntoIterator<Item = Button>, cx: &App) -> Div {

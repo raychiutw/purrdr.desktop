@@ -29,8 +29,8 @@
 | 一般按鈕、輸入框的「＋」與停止 | 淺色 `surface-field`、深色 `bubble-agent`,配 `ink`(核心的 `Palette::plain_button`) |
 | 停用的主要按鈕、送出、「＋」與停止 | `disabled-fill`;主要按鈕與送出配 `ink-secondary` |
 | 滑過與按下 | `pressed-wash`;一般按鈕疊在自己的底色上,按下時疊兩次 |
-| 視窗內對話框的底、裡面的內容框 | `surface-card`;內容框的底和它分不出來時加上 `separator` 的細邊,清單用 `surface-chat` |
-| 破壞性按鈕 | 底和一般按鈕相同,字是 `destructive`;滑過剩六成、按下剩兩成的底色,往對話框的底變淡,字才一直看得清楚 |
+| 視窗內對話框的底 | `surface-card`;裡面的內容框底色和它分不出來,所以加上 `separator` 的細邊。資料夾清單的底是 `surface-chat` |
+| 破壞性按鈕 | 底和一般按鈕相同,字是 `destructive`;滑過剩七成、按下剩四成的底色,往對話框的底變淡,字才一直看得清楚。停用時和一般按鈕相同 |
 | 對話框後面的畫面 | 疊上 22% 的黑(核心的 `Palette::shade`),兩種外觀都變暗 |
 | 需要你、工作中、完成與閒置 | `status-needs-you`、`status-working`、`status-idle` |
 | 核准與提問卡的底、裡面的內容框 | `needs-you-wash`、`surface-chat` |

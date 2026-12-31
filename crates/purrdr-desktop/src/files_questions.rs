@@ -614,9 +614,12 @@ impl Render for SameNameForm {
             }))
         };
         let replace = question.can_replace.then(|| {
-            let button = Button::new("replace-file")
-                .destructive(cx)
-                .label(words.get(Text::Replace));
+            let button = Button::new("replace-file").label(words.get(Text::Replace));
+            let button = if is_offline {
+                button.plain(cx)
+            } else {
+                button.destructive(cx)
+            };
             answers(button, SameName::Replace)
         });
         let other = if question.can_skip && !is_offline {
@@ -891,9 +894,8 @@ impl Render for DestinationForm {
             .p(layout::COMPOSER_INSET)
             .rounded(habits(cx).card_radius)
             .bg(cx.theme().background)
-            .border_1()
-            .border_color(cx.theme().border)
             .children(rows);
+        let tree = outlined(tree, cx);
         let making = self.making.as_ref().map(|making| {
             Input::new(&making.name)
                 .id("new-folder-name")

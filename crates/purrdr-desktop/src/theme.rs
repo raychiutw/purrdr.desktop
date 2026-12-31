@@ -7,8 +7,8 @@ use crate::layout;
 use crate::system::habits;
 
 const BEHIND_DIALOG: f32 = 0.22;
-const DANGER_HOVERED: f32 = 0.6;
-const DANGER_PRESSED: f32 = 0.2;
+const DANGER_HOVERED: f32 = 0.7;
+const DANGER_PRESSED: f32 = 0.4;
 
 struct CurrentPalette(Palette, DisplayNeeds);
 

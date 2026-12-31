@@ -6,6 +6,7 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, FontWeight, Pixels, Window};
 use purrdr_desktop_core::{PaletteMode, Text, Token};
 
+use crate::controls::outlined;
 use crate::dialogs::OpensDialogs as _;
 use crate::parts::{Words, heading, note, paw};
 use crate::system::habits;
@@ -60,7 +61,7 @@ fn taskbar(cx: &App) -> Div {
         .font_weight(FontWeight::NORMAL)
         .child("14:32")
         .child("2026/12/28");
-    bar(layout::TASKBAR_HEIGHT)
+    outlined(bar(layout::TASKBAR_HEIGHT), cx)
         .bg(theme::color(Token::SurfaceRaised, cx))
         .text_color(ink)
         .child(Icon::new(IconName::ChevronUp).small())
@@ -82,6 +83,8 @@ fn top_bar() -> Div {
         .child(paw(layout::TRAY_PAW).text_color(ink));
     bar(layout::TOP_BAR_HEIGHT)
         .bg(dark(Token::SurfaceRaised))
+        .border_1()
+        .border_color(dark(Token::Separator))
         .text_color(ink)
         .child(icon)
         .child(Icon::new(MoreIcons::Wifi).small())

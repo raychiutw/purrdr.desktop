@@ -1204,7 +1204,7 @@ fn both_folders_of_the_same_name_say_how_much_they_hold(cx: &mut TestAppContext)
     for card in ["On the Host", "To Upload"] {
         assert!(screen.has_edge(files, card), "{card}");
     }
-    assert!(screen.looks_the_same(files, "replace-file", "cancel-placing"));
+    assert!(screen.looks_the_same(files, "replace-file", "skip-file"));
     screen.click(files, "replace-file");
     assert_eq!(
         banner(&mut screen, files, "files-done"),

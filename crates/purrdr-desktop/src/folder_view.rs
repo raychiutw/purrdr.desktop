@@ -15,7 +15,7 @@ use purrdr_desktop_core::{
     FolderTrouble, NewChatAct, NewFolderAct, NewInSource, NewItemAct, State, Step, Text, Token,
 };
 
-use crate::controls::ButtonLook as _;
+use crate::controls::{ButtonLook as _, outlined};
 use crate::keys::{EnterFolder, FolderDown, FolderUp, LeaveFolder};
 use crate::new_item_view::not_created;
 use crate::parts::{Words, heading, labelled, note, small_note};
@@ -178,7 +178,7 @@ impl FolderView {
         };
         let above = picker.above.clone();
         let selected = picker.selected.clone();
-        div()
+        let list = div()
             .id("folders")
             .role(Role::ListBox)
             .aria_label(words.get(self.picks.title()))
@@ -206,15 +206,14 @@ impl FolderView {
             .p(layout::COMPOSER_INSET)
             .rounded(habits(cx).card_radius)
             .bg(cx.theme().background)
-            .border_1()
-            .border_color(cx.theme().border)
             .children(instead)
             .children(
                 picker
                     .folders
                     .iter()
                     .map(|folder| self.row(folder, window, words, cx)),
-            )
+            );
+        outlined(list, cx)
     }
 
     fn picker(
