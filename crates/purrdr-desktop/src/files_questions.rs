@@ -926,7 +926,7 @@ impl OutcomeForm {
         if !shown.outcome.as_ref()?.can_try_again {
             return Some(FilesAct::DismissOutcome);
         }
-        shown.is_reached.then_some(FilesAct::TryRestAgain)
+        (shown.is_reached && !shown.is_read_only).then_some(FilesAct::TryRestAgain)
     }
 }
 
@@ -952,11 +952,14 @@ impl Render for OutcomeForm {
         let Some(outcome) = shown.outcome.clone() else {
             return v_flex();
         };
-        let is_offline = outcome.can_try_again && !shown.is_reached;
-        let offline = is_offline.then(|| {
-            let told = words.get(Text::FolderOffline);
-            told.replace("{host}", &shown.host_name)
-        });
+        let why_not = match outcome.can_try_again {
+            true if !shown.is_reached => {
+                let told = words.get(Text::FolderOffline);
+                Some(told.replace("{host}", &shown.host_name))
+            }
+            true if shown.is_read_only => Some(words.get(Text::OnlyViewsSoNoRetry).to_owned()),
+            _ => None,
+        };
         let unsure = outcome.has_unsure().then_some(Text::NotSureItFinishedTold);
         let done = words.copying(done(outcome.change), cx);
         let title = match &outcome.not_done[..] {
@@ -1005,7 +1008,7 @@ impl Render for OutcomeForm {
                 .main(cx)
                 .track_focus(&self.main)
                 .label(words.counted(Text::TryTheseAgain, outcome.to_try_again()))
-                .disabled(is_offline)
+                .disabled(why_not.is_some())
                 .on_click(move |_, _, cx| act(&to_try, FilesAct::TryRestAgain, cx))
         });
         let close = Button::new("close-outcome");
@@ -1032,7 +1035,7 @@ impl Render for OutcomeForm {
             .child(said(told, Role::Label))
             .child(list)
             .children(unsure.map(|told| note(words.get(told), cx)))
-            .children(offline.map(|told| note(&told, cx)))
+            .children(why_not.map(|told| note(&told, cx)))
             .child(buttons)
     }
 }

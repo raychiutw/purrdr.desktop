@@ -7475,6 +7475,10 @@ texts! {
         en: "Load More",
         zh_hant: "載入更多",
     }
+    OnlyViewsSoNoRetry {
+        en: "This computer can only view this host, so it can’t try again.",
+        zh_hant: "這台電腦只能查看這台主機，不能再試一次。",
+    }
     OnlyBrowseAndDownload {
         en: "This computer is paired as read-only. You can only browse and download.",
         zh_hant: "這台電腦配對成唯讀，只能瀏覽與下載。",
