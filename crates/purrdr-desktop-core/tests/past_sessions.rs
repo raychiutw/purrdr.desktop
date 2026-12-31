@@ -2,7 +2,7 @@ mod support;
 
 use purrdr_desktop_core::{
     Action, Barrier, Content, NewChat, NewChatAct, NewChatStage, NotStarted, SessionAct,
-    SessionPicker, SessionsStage, Setting, Step, Typed,
+    SessionPicker, SessionsStage, Setting, Step, Typed, Viewer,
 };
 use purrdr_desktop_testing::{
     FakeChat, FakeSession, claude_offers, herdr_error, may_have_reached_herdr,
@@ -166,6 +166,27 @@ fn a_session_is_resumed_in_its_own_folder_and_its_chat_opens() {
     running.settle();
     assert!(matches!(running.state().content(), Content::Chat(_)));
     assert_eq!(running.computer.host.agent().prompts(), ["go on"]);
+}
+
+#[test]
+fn the_message_of_a_resumed_session_is_checked_before_anything_starts() {
+    let token = ["gh", "p_", "8fK2mQ9xL4vB7nR1tY6uW3zA5cD0eH2jG8sP"].concat();
+    for starts_as_a_terminal in [false, true] {
+        let mut running = with_sessions();
+        running.apply(Action::NewChat);
+        if starts_as_a_terminal {
+            act(&mut running, NewChatAct::ChooseOnlyATerminal);
+        }
+        act(&mut running, NewChatAct::ShowSessions(true));
+        act(&mut running, NewChatAct::Write(Typed::new(&token)));
+        act(&mut running, NewChatAct::Start);
+        assert!(running.state().found_secrets().is_some());
+        assert!(asked(&running, "agent.start").is_empty());
+        running.apply(Action::SendAnyway(Viewer::Main));
+        running.settle();
+        assert_eq!(asked(&running, "agent.start").len(), 1);
+        assert_eq!(running.computer.host.agent().prompts(), [token.clone()]);
+    }
 }
 
 #[test]

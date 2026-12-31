@@ -97,7 +97,7 @@ use crate::{
     OfflineContent, OpenDiff, Outgoing, OutgoingId, OutgoingStatus, OutputShown, Page, PageAct,
     PairingFailure, PairingLink, PanelPlace, PanelSection, Panes, QuotaToUse, ReadyFile, RelayAct,
     RelayFarewell, RelayPage, RelayQuota, RelayService, Reloading, RequestAct, RequestCard,
-    RequestKey, RequestNotice, Review, ReviewAct, ReviewBlocked, Runs, SecretFinding, Services,
+    RequestKey, RequestNotice, Review, ReviewAct, ReviewBlocked, SecretFinding, Services,
     SettingsPage, SettingsTrouble, ShellAct, ShellKey, ShellQuestion, ShellWindow, SlashAct,
     SourceTrouble, Step, TabAct, TabChange, TabLayout, TailscaleSignIn, TailscaleSignInKey,
     TerminalColors, TerminalStatus, TerminalTab, TerminalTextSize, Text, TextChange, TextEditor,
@@ -6290,9 +6290,7 @@ impl Desktop {
             }
             Action::OnNewChat(NewChatAct::Start) => {
                 let new_chat = self.state.new_chat.iter();
-                let sends = new_chat
-                    .filter(|it| it.can_start() && matches!(it.runs, Some(Runs::Agent(_))))
-                    .filter(|it| it.sessions.is_none());
+                let sends = new_chat.filter(|it| it.can_start() && !it.is_only_a_terminal());
                 sends.map(|it| it.message.to_string().into()).collect()
             }
             Action::OnNewItem(NewItemAct::Start) => {
