@@ -1,6 +1,6 @@
 mod support;
 
-use gpui_kit::{AnyWindowHandle, TestAppContext};
+use gpui_kit::{AnyWindowHandle, TestAppContext, px};
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{Computer, FakePlan};
 use support::{Screen, add_host, open_tall_hosts, strike};
@@ -78,6 +78,9 @@ fn one_plan_can_be_read_again_with_the_keyboard(cx: &mut TestAppContext) {
     let id = "read-usage-again";
     let again = screen.find(settings, (id, 0_usize));
     assert_eq!(again.label(), Some("Read Claude usage again"));
+    let about = screen.find(settings, ("plan", 0_usize)).bounds();
+    let off_center = again.bounds().center().y - about.center().y;
+    assert!(off_center.abs() < px(1.), "{off_center:?}");
     while screen.find(settings, (id, 0_usize)).focused() != Some(true) {
         screen.press("tab");
     }
@@ -151,6 +154,9 @@ fn an_agent_that_is_off_leads_to_its_integration(cx: &mut TestAppContext) {
         settings,
         "Antigravity, Turn on Antigravity in Agent Integration on Studio Mac to see its usage."
     ));
+    let told = screen.find(settings, ("no-plan-usage", 0_usize)).bounds();
+    let next = screen.find(settings, ("go-to-agents", 0_usize)).bounds();
+    assert!(told.right() <= next.left(), "{told:?} {next:?}");
     screen.click(settings, ("go-to-agents", 0_usize));
     assert!(screen.shows(settings, "Agent Integration"));
     assert!(screen.has(settings, "turn-agent-agy"));

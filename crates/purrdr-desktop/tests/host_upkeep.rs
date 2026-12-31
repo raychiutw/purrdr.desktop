@@ -198,7 +198,9 @@ fn the_steps_of_an_update_are_below_what_it_is_doing(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn a_newest_version_that_was_not_found_is_looked_up_again(cx: &mut TestAppContext) {
-    let mut screen = Screen::open(cx);
+    let computer = Computer::new();
+    computer.host.upkeep().cannot_look_up_latest("no network");
+    let mut screen = Screen::open_on(computer, cx);
     add_host(&mut screen, "Studio Mac");
     let settings = open_host_page(&mut screen);
     screen.click(settings, "open-host-service");
