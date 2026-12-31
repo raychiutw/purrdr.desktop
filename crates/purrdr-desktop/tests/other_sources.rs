@@ -1,7 +1,7 @@
 mod support;
 
 use gpui_kit::test::TestQueryExt as _;
-use gpui_kit::{Role, TestAppContext};
+use gpui_kit::{Role, TestAppContext, px};
 use purrdr_desktop::MenuLine;
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{
@@ -411,6 +411,12 @@ fn an_agent_message_is_headed_by_its_name_above_its_subject(cx: &mut TestAppCont
     assert!(who.bottom() <= about.top(), "{who:?} {about:?}");
     assert_eq!(who.left(), about.left());
     assert!(about.right() <= time.left(), "{about:?} {time:?}");
+    let toggle = at(&mut screen, "toggle");
+    assert!(who.top() - toggle.top() >= px(6.), "{who:?} {toggle:?}");
+    assert!(
+        toggle.bottom() - about.bottom() >= px(6.),
+        "{about:?} {toggle:?}"
+    );
     screen.come_back(main);
     for _ in 0..4 {
         screen.press(BIGGER);
@@ -460,6 +466,14 @@ fn an_agent_message_fits_a_narrow_window_at_the_largest_size(cx: &mut TestAppCon
     let who = screen.find(main, "m2#0-who").bounds();
     let time = screen.find(main, "m2#0-time").bounds();
     assert!(who.right() <= time.left(), "{who:?} {time:?}");
+    let body = screen.find(main, "m2#0-0-body").bounds();
+    let told = screen.find(main, "m2#0-0-heading").bounds();
+    let time = screen.find(main, "m2#0-0-time").bounds();
+    let is_beside = told.right() <= time.left() && told.size.width >= body.size.width * 0.5;
+    assert!(
+        is_beside || told.bottom() <= time.top(),
+        "{told:?} {time:?}"
+    );
 }
 
 #[gpui_kit::test]
