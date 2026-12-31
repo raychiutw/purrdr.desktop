@@ -262,6 +262,7 @@ pub struct Composer {
     pub commands: Vec<Range<usize>>,
     pub argument_hint: Option<String>,
     pub runs_on_host: bool,
+    pub result_in_terminal: bool,
     pub attaching: Attaching,
 }
 

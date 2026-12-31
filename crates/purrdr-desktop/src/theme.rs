@@ -7,6 +7,8 @@ use crate::layout;
 use crate::system::habits;
 
 const BEHIND_DIALOG: f32 = 0.22;
+const DANGER_HOVERED: f32 = 0.7;
+const DANGER_PRESSED: f32 = 0.4;
 
 struct CurrentPalette(Palette, DisplayNeeds);
 
@@ -88,6 +90,10 @@ fn paint_plain_buttons(theme: &mut ThemeColor, palette: Palette) {
     theme.button_secondary = fill;
     theme.button_secondary_hover = fill.blend(wash);
     theme.button_secondary_active = fill.blend(wash).blend(wash);
+    theme.button_danger = fill;
+    theme.button_danger_hover = fill.opacity(DANGER_HOVERED);
+    theme.button_danger_active = fill.opacity(DANGER_PRESSED);
+    theme.button_danger_foreground = hsla(palette, Token::Destructive);
 }
 
 pub fn round_fill(is_ready: bool, cx: &App) -> Token {
@@ -135,8 +141,7 @@ fn paint(theme: &mut ThemeColor, palette: Palette) {
         of(Token::AccentText) => ring link link_hover link_active list_active_border
             table_active_border list_highlight_foreground;
         of(Token::AccentWash) => selection drop_target;
-        of(Token::Destructive) => danger danger_hover danger_active button_danger
-            button_danger_hover button_danger_active chart_bearish red red_light
+        of(Token::Destructive) => danger danger_hover danger_active chart_bearish red red_light
             magenta magenta_light;
         of(Token::StatusNeedsYou) => warning warning_hover warning_active button_warning
             button_warning_hover button_warning_active yellow yellow_light chart_4;
@@ -145,7 +150,7 @@ fn paint(theme: &mut ThemeColor, palette: Palette) {
             cyan cyan_light;
         of(Token::StatusIdle) => info info_hover info_active button_info button_info_hover
             button_info_active chart_2 chart_3 chart_5 blue blue_light;
-        of(Token::Page) => danger_foreground button_danger_foreground warning_foreground
+        of(Token::Page) => danger_foreground warning_foreground
             button_warning_foreground success_foreground button_success_foreground
             info_foreground button_info_foreground;
     }

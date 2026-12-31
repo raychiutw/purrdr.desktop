@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime};
 use jiff::Timestamp;
 use purrdr_desktop_core::{
     Action, Caret, ChatStatus, Columns, CommandSource, Composer, Language, LanguageChoice,
-    RowContent, SlashAct, SlashList, ToAttach, Typed, tells_what_a_shell_printed,
+    RowContent, SlashAct, SlashList, ToAttach, Typed,
 };
 use purrdr_desktop_testing::{FakeChat, FakeMessage, command};
 use serde_json::{Value, json};
@@ -596,10 +596,39 @@ fn a_host_command_keeps_the_code_it_ended_with_whoever_ran_it() {
     }
 }
 
+fn writes_a_host_command(agent: &str, is_new_host: bool) -> Running {
+    let mut running = talking_when(|running| {
+        let host = &running.computer.host;
+        host.shows([chat_with(agent)]);
+        if is_new_host {
+            host.pages().tells_running_output();
+        }
+    });
+    write(&mut running, "!ls");
+    running
+}
+
 #[test]
-fn only_antigravity_keeps_what_a_host_command_printed_to_itself() {
-    for agent in ["Claude Code", "Codex", "Another Agent"] {
-        assert!(tells_what_a_shell_printed(agent), "{agent}");
+fn a_host_command_says_where_its_result_is_read() {
+    for (agent, is_new_host, in_terminal) in [
+        ("claude", false, false),
+        ("claude", true, false),
+        ("codex", false, true),
+        ("codex", true, false),
+        ("agy", false, true),
+        ("agy", true, true),
+    ] {
+        let running = writes_a_host_command(agent, is_new_host);
+        assert!(composer(&running).runs_on_host, "{agent}");
+        let told = composer(&running).result_in_terminal;
+        assert_eq!(told, in_terminal, "{agent} {is_new_host}");
     }
-    assert!(!tells_what_a_shell_printed("Antigravity"));
+}
+
+#[test]
+fn a_host_command_of_codex_is_sent_as_it_is() {
+    let mut running = writes_a_host_command("codex", true);
+    send(&mut running, "!ls");
+    assert_eq!(running.computer.host.agent().prompts(), ["!ls"]);
+    assert!(!composer(&running).runs_on_host);
 }

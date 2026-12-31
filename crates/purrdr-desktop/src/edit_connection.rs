@@ -17,6 +17,7 @@ use purrdr_desktop_core::{
 use crate::add_host::verification;
 use crate::add_ssh;
 use crate::controls::ButtonLook as _;
+use crate::dialogs::OpensDialogs as _;
 use crate::enter_address::{CODE_EXAMPLE, confirm_fingerprint};
 use crate::fingerprint::Answers;
 use crate::host_status::trouble_mark;
@@ -141,7 +142,7 @@ pub fn open(host: HostId, method: ConnectionId, window: &mut Window, cx: &mut Ap
         };
         let view = cx.new(|cx| EditConnection::new(desktop.clone(), editing, window, cx));
         let shown = view.clone();
-        let dialog = window.open_dialog(cx, move |dialog, _, cx| {
+        let dialog = window.show_dialog(cx, move |dialog, _, cx| {
             let words = Words(desktop.read(cx).state().language);
             let title = words.get(shown.read(cx).fields.title());
             let saving = shown.clone();
@@ -577,7 +578,7 @@ impl Render for EditConnection {
                 fingerprint,
             } => confirm_fingerprint(address, fingerprint, answers(), &words, cx),
             EditingStep::WaitingForApproval(code) => {
-                verification(code, cancel(&words, cx), &words, cx)
+                verification(code, cancel(&words, cx), true, &words, cx)
             }
             EditingStep::Filling
             | EditingStep::Testing

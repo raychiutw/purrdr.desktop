@@ -14,8 +14,9 @@ use jiff::Timestamp;
 use purrdr_desktop_core::{Action, Desktop, LogExport, State, Text, Token, diagnostic_log_name};
 
 use crate::controls::ButtonLook as _;
+use crate::dialogs::OpensDialogs as _;
 use crate::new_version::new_version;
-use crate::parts::{Words, card, heading, note, paragraph};
+use crate::parts::{Words, bordered_card, card, heading, note, paragraph};
 use crate::system::{System, running};
 use crate::upkeep_parts::{Mark, mark, outcome_read_as};
 use crate::{app, layout, theme};
@@ -89,7 +90,7 @@ pub fn open(window: &mut Window, cx: &mut App) {
     let words = Words(desktop.read(cx).state().language);
     let view = cx.new(|cx| ExportingLog::new(desktop, window, cx));
     let shown = view.clone();
-    let dialog = window.open_dialog(cx, move |dialog, _, _| {
+    let dialog = window.show_dialog(cx, move |dialog, _, _| {
         dialog
             .title(words.get(Text::ExportLogTitle))
             .width(layout::TEST_WIDTH)
@@ -146,7 +147,7 @@ impl ExportingLog {
             .gap(layout::WIDE_GAP)
             .child(note(words.get(Text::LogStaysHere), cx))
             .child(
-                card(cx).child(
+                bordered_card(cx).child(
                     h_flex()
                         .w_full()
                         .items_start()

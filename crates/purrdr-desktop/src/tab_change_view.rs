@@ -11,6 +11,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::controls::ButtonLook as _;
+use crate::dialogs::OpensDialogs as _;
 use crate::parts::{Words, heading, note, warning};
 use crate::system_panels::Question;
 use crate::{app, layout};
@@ -129,7 +130,7 @@ impl TabChangeView {
                 name: name.clone(),
             }
         });
-        let dialog = window.open_dialog(cx, move |dialog, _, _| {
+        let dialog = window.show_dialog(cx, move |dialog, _, _| {
             dialog
                 .w(layout::DIALOG_WIDTH)
                 .centered()

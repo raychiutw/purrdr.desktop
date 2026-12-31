@@ -1,3 +1,4 @@
+use gpui_kit::base::TestSupportExt as _;
 use std::sync::Arc;
 
 use gpui_kit::assets::IconName as MoreIcons;
@@ -9,7 +10,8 @@ use gpui_kit::prelude::*;
 use gpui_kit::{App, Context, Entity, FocusHandle, Role, ScrollHandle, Window, div};
 use purrdr_desktop_core::{Action, Desktop, SecretFinding, SecretKind, Text, Viewer};
 
-use crate::controls::ButtonLook as _;
+use crate::controls::{ButtonLook as _, outlined};
+use crate::dialogs::OpensDialogs as _;
 use crate::parts::{Words, heading, labelled, note};
 use crate::system::habits;
 use crate::{app, layout};
@@ -67,7 +69,7 @@ fn warn(
 ) -> DialogId {
     let (back, scroll) = (cx.focus_handle(), ScrollHandle::new());
     let to_focus = back.clone();
-    let dialog = window.open_dialog(cx, move |dialog, _, cx| {
+    let dialog = window.show_dialog(cx, move |dialog, _, cx| {
         let (sends, goes_back) = (
             Action::SendAnyway(viewer.clone()),
             Action::BackToEditing(viewer.clone()),
@@ -118,16 +120,19 @@ fn told(
                 .w_full()
                 .rounded(habits(cx).card_radius)
                 .bg(cx.theme().group_box)
-                .child(
+                .child(outlined(
                     v_flex()
                         .id("found-secrets")
                         .role(Role::List)
+                        .test_support()
                         .px(layout::WIDE_GAP)
                         .max_h(layout::FINDINGS_HEIGHT)
+                        .rounded(habits(cx).card_radius)
                         .overflow_y_scroll()
                         .track_scroll(scroll)
                         .children(rows),
-                )
+                    cx,
+                ))
                 .vertical_scrollbar(scroll),
         )
         .child(

@@ -21,6 +21,7 @@ use purrdr_desktop_core::{
 
 use crate::add_host::page;
 use crate::controls::ButtonLook as _;
+use crate::dialogs::OpensDialogs as _;
 use crate::folder_view::{self, FolderView, Picks};
 use crate::keys::{NextField, PreviousField};
 use crate::menu::{Choice, Menu, pop_up_button};
@@ -121,7 +122,7 @@ impl NewChatView {
         match (picks, self.folder_dialog.take()) {
             (true, None) => {
                 let folders = self.folders.clone();
-                let dialog = window.open_dialog(cx, move |dialog, _, _| {
+                let dialog = window.show_dialog(cx, move |dialog, _, _| {
                     dialog
                         .w(layout::ASK_WIDTH)
                         .centered()

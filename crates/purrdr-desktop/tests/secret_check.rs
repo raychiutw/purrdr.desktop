@@ -2,7 +2,7 @@ mod support;
 
 use gpui_kit::TestAppContext;
 use purrdr_desktop::System;
-use purrdr_desktop_core::{Action, Language, LanguageChoice, Viewer};
+use purrdr_desktop_core::{Action, AppearanceChoice, Language, LanguageChoice, Viewer};
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
 use support::{Notices, Screen, add_host, strike, type_text};
 
@@ -107,4 +107,50 @@ fn it_is_asked_in_chinese(cx: &mut TestAppContext) {
     ] {
         assert!(screen.shows(main, told), "{told}");
     }
+}
+
+fn is_drawn_like_the_design(
+    system: System,
+    appearance: AppearanceChoice,
+    dialog: u32,
+    cx: &mut TestAppContext,
+) {
+    let computer = Computer::new();
+    let chosen = Action::ChooseAppearance(appearance);
+    computer.open("en-US").apply(chosen);
+    let screen = Screen::open_with(computer, system, Notices::default(), cx);
+    let mut screen = sending_a_token_on(screen, REFUNDS);
+    let main = screen.main;
+    assert!(screen.is_painted(main, "surface", dialog), "對話框");
+    assert!(screen.has_edge(main, "found-secrets"), "清單");
+}
+
+#[gpui_kit::test]
+fn it_is_drawn_like_the_design_on_light_mac(cx: &mut TestAppContext) {
+    is_drawn_like_the_design(System::Mac, AppearanceChoice::Light, 0xFF_FF_FF, cx);
+}
+
+#[gpui_kit::test]
+fn it_is_drawn_like_the_design_on_dark_mac(cx: &mut TestAppContext) {
+    is_drawn_like_the_design(System::Mac, AppearanceChoice::Dark, 0x1C_1C_1E, cx);
+}
+
+#[gpui_kit::test]
+fn it_is_drawn_like_the_design_on_light_windows(cx: &mut TestAppContext) {
+    is_drawn_like_the_design(System::Windows, AppearanceChoice::Light, 0xFF_FF_FF, cx);
+}
+
+#[gpui_kit::test]
+fn it_is_drawn_like_the_design_on_dark_windows(cx: &mut TestAppContext) {
+    is_drawn_like_the_design(System::Windows, AppearanceChoice::Dark, 0x1C_1C_1E, cx);
+}
+
+#[gpui_kit::test]
+fn it_is_drawn_like_the_design_on_light_linux(cx: &mut TestAppContext) {
+    is_drawn_like_the_design(System::Linux, AppearanceChoice::Light, 0xFF_FF_FF, cx);
+}
+
+#[gpui_kit::test]
+fn it_is_drawn_like_the_design_on_dark_linux(cx: &mut TestAppContext) {
+    is_drawn_like_the_design(System::Linux, AppearanceChoice::Dark, 0x1C_1C_1E, cx);
 }

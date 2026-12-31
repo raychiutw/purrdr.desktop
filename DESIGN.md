@@ -29,6 +29,8 @@
 | 一般按鈕、輸入框的「＋」與停止 | 淺色 `surface-field`、深色 `bubble-agent`,配 `ink`(核心的 `Palette::plain_button`) |
 | 停用的主要按鈕、送出、「＋」與停止 | `disabled-fill`;主要按鈕與送出配 `ink-secondary` |
 | 滑過與按下 | `pressed-wash`;一般按鈕疊在自己的底色上,按下時疊兩次 |
+| 視窗內對話框的底 | `surface-card`;裡面的內容框底色和它分不出來,所以加上 `separator` 的細邊。資料夾清單的底是 `surface-chat` |
+| 破壞性按鈕 | 底和一般按鈕相同,字是 `destructive`;滑過剩七成、按下剩四成的底色,往對話框的底變淡,字才一直看得清楚。停用時和一般按鈕相同 |
 | 對話框後面的畫面 | 疊上 22% 的黑(核心的 `Palette::shade`),兩種外觀都變暗 |
 | 需要你、工作中、完成與閒置 | `status-needs-you`、`status-working`、`status-idle` |
 | 核准與提問卡的底、裡面的內容框 | `needs-you-wash`、`surface-chat` |
@@ -143,7 +145,7 @@
 
 - 在訊息開頭或文中的空白之後打 `/` 出現,文中只列可以放在文中的項目;Codex 的 skill 用 `$`。清單來自主機,規則和手機 App 相同。
 - 上、下移動,Return 或 Tab 選用,Esc 關閉。選用後只換掉正在打的那一段,參數用淡色提示。
-- 以 `!` 開頭的訊息在主機上執行,輸入框改用等寬字並說明會在主機上執行。結果顯示在對話裡,右邊依結束代碼寫「完成」或「沒有成功(代碼 N)」;主機沒說代碼時只寫「已結束」。主機讀不到 Antigravity 的結果,所以多一句請使用者到終端機看。
+- 以 `!` 開頭的訊息在主機上執行,輸入框改用等寬字並說明會在主機上執行。結果顯示在對話裡,右邊依結束代碼寫「完成」或「沒有成功(代碼 N)」;主機沒說代碼時只寫「已結束」。主機讀不到結果時多一句請使用者到終端機看:Antigravity 一律如此,Codex 只在主機較舊或不知道主機新舊時。
 
 附件([加入圖片與檔案](docs/design/prototype/input/Attach.png)、[拖放](docs/design/prototype/input/AttachDrop.png)、[經中繼傳大檔](docs/design/prototype/input/AttachRelay.png)、[各種狀態](docs/design/prototype/input/AttachStates.png)):
 
@@ -320,13 +322,15 @@ Agent 之間的訊息:
 
 | 元件 | 位置 |
 |---|---|
-| 一般按鈕、主要按鈕 | `controls.rs` 的 `ButtonLook`(`plain`、`main`) |
+| 一般按鈕、主要按鈕、破壞性按鈕 | `controls.rs` 的 `ButtonLook`(`plain`、`main`、`destructive`) |
 | 清單每一列的動作(macOS 是一般按鈕,其他是文字) | `controls.rs` 的 `row_button` |
 | 工具列的一組按鈕、有字的按鈕 | `controls.rs` 的 `tool_group`、`tool_button` |
 | 搜尋欄旁的圓形按鈕(可以標成開著) | `controls.rs` 的 `round_button` |
 | 開關、核取方塊 | `controls.rs` 的 `Switch`、`CheckBox` |
 | 選單、彈出式按鈕、右鍵選單 | `menu.rs` 的 `Menu`、`opens_menu`、`pop_up_button`、`has_context_menu` |
 | 確認對話框 | `question.rs` 的 `Question` |
+| 視窗內的對話框 | `dialogs.rs` 的 `OpensDialogs`(`show_dialog`、`show_alert`),底色在這裡統一,不直接用元件庫的 |
+| 有細邊的內容框 | `controls.rs` 的 `outlined` |
 | 側欄 | `parts.rs` 的 `sidebar` |
 
 GPUI 0.3.0 做不到、所以不做:對話內容從側欄或按鈕後面透出、折射與反光、漸淡的捲動邊緣。

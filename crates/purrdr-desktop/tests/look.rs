@@ -2,8 +2,9 @@ mod support;
 
 use gpui_kit::{AnyWindowHandle, ElementId, TestAppContext, px};
 use purrdr_desktop::{DisplayNeeds, System};
-use purrdr_desktop_testing::{FakeChat, FakeMessage};
-use support::{Screen, add_host, open_hosts_page, open_tall_hosts};
+use purrdr_desktop_core::{Action, AppearanceChoice};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
+use support::{Notices, Screen, add_host, open_host_page, open_hosts_page, open_tall_hosts};
 
 const LESS_TRANSPARENCY: DisplayNeeds = DisplayNeeds {
     more_contrast: false,
@@ -153,4 +154,46 @@ fn more_contrast_draws_an_edge_around_buttons_and_sections(cx: &mut TestAppConte
     for id in ["rename-host", "remove-host"] {
         assert!(screen.has_edge(settings, id), "{id}");
     }
+}
+
+fn question_is_drawn_like_the_design(
+    system: System,
+    appearance: AppearanceChoice,
+    (dialog, button): (u32, u32),
+    cx: &mut TestAppContext,
+) {
+    let computer = Computer::new();
+    let chosen = Action::ChooseAppearance(appearance);
+    computer.open("en-US").apply(chosen);
+    let mut screen = Screen::open_with(computer, system, Notices::default(), cx);
+    add_host(&mut screen, "Studio Mac");
+    let settings = open_host_page(&mut screen);
+    screen.click(settings, "remove-host");
+    assert!(screen.is_painted(settings, "surface", dialog), "對話框");
+    for id in ["ok", "cancel"] {
+        assert!(screen.is_painted(settings, id, button), "{id}");
+    }
+}
+
+const LIGHT: (u32, u32) = (0xFF_FF_FF, 0xE3_E3_E8);
+const DARK: (u32, u32) = (0x1C_1C_1E, 0x2C_2C_2E);
+
+#[gpui_kit::test]
+fn a_question_is_drawn_like_the_design_on_light_windows(cx: &mut TestAppContext) {
+    question_is_drawn_like_the_design(System::Windows, AppearanceChoice::Light, LIGHT, cx);
+}
+
+#[gpui_kit::test]
+fn a_question_is_drawn_like_the_design_on_dark_windows(cx: &mut TestAppContext) {
+    question_is_drawn_like_the_design(System::Windows, AppearanceChoice::Dark, DARK, cx);
+}
+
+#[gpui_kit::test]
+fn a_question_is_drawn_like_the_design_on_light_linux(cx: &mut TestAppContext) {
+    question_is_drawn_like_the_design(System::Linux, AppearanceChoice::Light, LIGHT, cx);
+}
+
+#[gpui_kit::test]
+fn a_question_is_drawn_like_the_design_on_dark_linux(cx: &mut TestAppContext) {
+    question_is_drawn_like_the_design(System::Linux, AppearanceChoice::Dark, DARK, cx);
 }

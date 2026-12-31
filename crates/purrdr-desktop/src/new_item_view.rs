@@ -22,6 +22,7 @@ use purrdr_desktop_core::{
 
 use crate::add_host::page;
 use crate::controls::{ButtonLook as _, CheckBox};
+use crate::dialogs::OpensDialogs as _;
 use crate::folder_view::{self, FolderView, Picks};
 use crate::keys::{NextField, PreviousField};
 use crate::new_chat_view::{Offer, Picker, choice_card, choice_row, effort_name, mode_told};
@@ -165,7 +166,7 @@ impl NewItemView {
         match (picks, self.folder_dialog.take()) {
             (true, None) => {
                 let folders = self.folders.clone();
-                let dialog = window.open_dialog(cx, move |dialog, _, _| {
+                let dialog = window.show_dialog(cx, move |dialog, _, _| {
                     dialog
                         .w(layout::ASK_WIDTH)
                         .centered()
@@ -229,7 +230,7 @@ impl NewItemView {
                 name: name.clone(),
             }
         });
-        let dialog = window.open_dialog(cx, move |dialog, _, _| {
+        let dialog = window.show_dialog(cx, move |dialog, _, _| {
             dialog
                 .w(layout::DIALOG_WIDTH)
                 .centered()

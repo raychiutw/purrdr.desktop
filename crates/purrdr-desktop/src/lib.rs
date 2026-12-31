@@ -28,6 +28,7 @@ mod conversation_view;
 mod devices_page;
 mod diagnostic_view;
 mod diagram_card;
+mod dialogs;
 mod diff_view;
 mod display_needs;
 mod dock;

@@ -19,7 +19,7 @@ use purrdr_desktop_core::{
     SettingsTrouble, State, Text, Token, VersionGap, Viewer, listed,
 };
 
-use crate::controls::{ButtonLook as _, Switch, edged};
+use crate::controls::{ButtonLook as _, Switch, edged, outlined};
 use crate::host_status::trouble_mark;
 use crate::material::sidebar_fill;
 use crate::system::{habits, running};
@@ -764,13 +764,8 @@ pub fn beside_info(said: impl IntoElement, cx: &App) -> Div {
 }
 
 pub fn bordered_card(cx: &App) -> Div {
-    card(cx)
-        .flex()
-        .flex_col()
-        .gap(layout::WIDE_GAP)
-        .when(!theme::needs(cx).more_contrast, |card| {
-            card.border_1().border_color(cx.theme().border)
-        })
+    let card = card(cx).flex().flex_col().gap(layout::WIDE_GAP);
+    outlined(card, cx)
 }
 
 pub fn continue_button(id: &'static str, is_empty: bool, words: &Words, cx: &App) -> Button {
