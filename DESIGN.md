@@ -4,14 +4,7 @@
 
 逐頁的樣子以[畫面原型](docs/design/prototype/)的截圖為準。它們來自拋棄式原型,不是這個程式的畫面;數字與這份文件衝突時,以這份文件為準。
 
-這份文件寫的是程式現在的樣子,還沒實作的會註明由哪一張票完成:
-
-- [主機管理、核准新裝置與用量](docs/design/prototype/hosts/README.md):#122–#131
-- [離線閱讀、診斷與部署中繼](docs/design/prototype/offline-and-relay/README.md):#143–#148
-- [Orca、ADE 與新增](docs/design/prototype/orca-and-ade/README.md):規格 #150
-- [新增主機與連線方式](docs/design/prototype/add-host/README.md):功能已有,畫面照[還沒實作的定案規則](#還沒實作的定案規則)調整
-
-這幾批的規則集中在[還沒實作的定案規則](#還沒實作的定案規則),做完一項就移到對應的段落。
+這份文件寫的是程式現在的樣子,還沒實作的集中在[還沒實作的定案規則](#還沒實作的定案規則),做完一項就移到對應的段落。
 
 ## 顏色
 
@@ -709,6 +702,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - 重新連上、主機的聊天列表還沒到時送出的也先排隊,列表到了再比對對話與 Agent。
 - 前一則還在送出中時再送的下一則,輪到時聊天已經換成別的對話就不送,由使用者確認。排在前面的是自己送的 `/clear`、`/new`、`/resume` 這類會換對話的指令時,跟著它造成的那一次更換照常送。
 - 已知限制:同一條連線比較晚才回報沒有送出時,訊息可能停在排隊,等主機下次更新聊天列表才會繼續;不會送錯對話。
+- 已知限制:重新連上後 herdr 的列表一直讀不到時,排在前一則後面、直接送出的下一則與還沒傳完的附件會一直等,沒有 10 分鐘的期限;不會送錯對話。
 - 關閉離線內容時,排隊的訊息只放在記憶體;結束 Purrdr 前先詢問。清除離線內容不會刪掉還沒送出的訊息。
 
 ## 診斷記錄
@@ -915,9 +909,6 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 
 - 檔案管理自己一頁。
 
-### 中繼(#146–#148)
-
-
 ### 以新圖為準的舊圖
 
 這些圖和目前的原型相同,只是少了後來定案的項目,原型也沒有重畫。其他部分仍然有效。
@@ -936,11 +927,6 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 | [299](docs/design/prototype/files-and-terminal/README.md#終端機外觀) | 「顯示 Claude Code 狀態列」 | 373 |
 | [338、339](docs/design/prototype/orca-and-ade/README.md#檔案視窗的主選單) | 「前往」選單 | 376 |
 | [24–32](docs/design/prototype/notifications/README.md#設定的通知分頁)、[62](docs/design/prototype/updates-and-chats/README.md) | 「Cloudflare 權杖快到期」 | 378 |
-
-### 快速鍵
-
-| 動作 | macOS | Windows、Linux | 票 |
-|---|---|---|---|
 
 ## 輔助使用
 
