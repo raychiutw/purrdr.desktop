@@ -415,3 +415,14 @@ fn an_old_host_is_named_where_the_command_runs(cx: &mut TestAppContext) {
     let unnamed = "Run this on the host:".to_owned();
     assert!(!read.contains(&unnamed), "{read:?}");
 }
+
+#[gpui_kit::test]
+fn a_diff_an_old_host_cannot_give_says_to_update(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    let main = screen.main;
+    screen.computer.host.refuses("git.diff", "invalid_message");
+    screen.click(main, EXPORT);
+    assert!(screen.shows(main, "Couldn’t Load the Diff"));
+    assert!(screen.shows(main, "Update the Host Service to See Changes"));
+    assert!(!screen.shows(main, "Run this on the host:"));
+}

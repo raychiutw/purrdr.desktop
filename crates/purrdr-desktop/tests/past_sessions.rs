@@ -136,6 +136,7 @@ fn a_host_that_is_too_old_says_how_to_update(cx: &mut TestAppContext) {
     assert!(shows(&mut screen, told));
     let main = screen.main;
     assert!(screen.has(main, "update-to-resume"));
+    assert!(shows(&mut screen, "Run this on Studio Mac:"));
     assert!(!can_resume(&mut screen));
 }
 

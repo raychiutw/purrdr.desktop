@@ -1,5 +1,7 @@
 mod support;
 
+use std::time::Duration;
+
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
     Bounds, ElementId, Modifiers, MouseButton, Pixels, TestAppContext, VisualTestContext, point, px,
@@ -348,4 +350,28 @@ fn a_computer_that_can_only_watch_has_no_part_to_reply_to(cx: &mut TestAppContex
     talking(&mut screen);
     assert!(shows(&mut screen, SAID));
     assert!(!shows(&mut screen, PART));
+}
+
+#[gpui_kit::test]
+fn a_part_cannot_be_quoted_once_the_pairing_is_read_only(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    talking(&mut screen);
+    let main = screen.main;
+    opens_part_of_the_message(&mut screen, PART);
+    screen.press("shift-right");
+    assert_ne!(screen.find(main, "quote-part").disabled(), Some(true));
+    let host = screen.computer.host.clone();
+    host.terminal().is_read_only();
+    host.goes_offline();
+    screen.settle();
+    host.comes_back();
+    screen.computer.wait(Duration::from_secs(150));
+    screen.settle();
+    assert_eq!(screen.find(main, "quote-part").disabled(), Some(true));
+    assert!(shows(
+        &mut screen,
+        "You can’t reply in this chat right now."
+    ));
+    screen.press("enter");
+    assert!(screen.has(main, "quote-part"));
 }

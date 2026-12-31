@@ -1408,3 +1408,72 @@ fn a_narrow_window_still_leads_to_every_allowed_folder(cx: &mut TestAppContext) 
     let switch = screen.find(files, "switch-allowed-folder");
     assert_eq!(switch.label(), Some("Allowed Folders: reports"));
 }
+
+#[gpui_kit::test]
+fn a_folder_that_was_not_deleted_may_have_lost_some_files(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["src/1", "src/2", "a.txt"], cx);
+    let host = screen.computer.host.clone();
+    host.managed_files()
+        .refuses(&there("src"), "files_permission_denied");
+    let told = "Some of what was in the folder may already be deleted.";
+    select(&mut screen, files, "src");
+    screen.press_in(files, "cmd-backspace");
+    screen.answer(files, true);
+    assert!(screen.shows(files, "“src” Wasn’t Deleted"));
+    assert!(screen.shows(files, told));
+    assert!(!screen.shows(files, "What’s on the host hasn’t changed."));
+    screen.click(files, "close-outcome");
+
+    host.managed_files()
+        .refuses(&there("a.txt"), "files_permission_denied");
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, "cmd-backspace");
+    screen.answer(files, true);
+    assert!(screen.shows(files, "What’s on the host hasn’t changed."));
+    assert!(!screen.shows(files, told));
+}
+
+#[gpui_kit::test]
+fn a_skipped_file_is_not_counted_as_uploaded(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["report.csv"], cx);
+    let both = ["report.csv", "new.csv"].map(|name| on_this_computer(&screen, name, "new"));
+    drop_on(&mut screen, files, "files".into(), both.into());
+    screen.click(files, "skip-file");
+    if !screen.has(files, "clear-transfers") {
+        screen.click(files, "transfers");
+    }
+    assert!(screen.shows(files, "Uploaded 1 file · 3 bytes"));
+    assert!(screen.shows(files, "new.csv, Uploaded"));
+    assert!(!screen.shows(files, "report.csv, Uploaded"));
+}
+
+#[gpui_kit::test]
+fn only_downloads_are_tried_again_once_the_pairing_is_read_only(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
+    let host = screen.computer.host.clone();
+    host.refuses("folder.upload.start", "internal_error");
+    let report = on_this_computer(&screen, "report.csv", "new");
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    host.managed_files()
+        .refuses(&there("a.txt"), "files_permission_denied");
+    select(&mut screen, files, "a.txt");
+    screen.choose("Download…");
+    let into = screen.computer.folder().join("chosen");
+    std::fs::create_dir_all(&into).expect("資料夾");
+    screen
+        .cx
+        .simulate_path_prompt_response(|_| Some(vec![into]));
+    screen.settle();
+    becomes_read_only(&mut screen);
+    if !screen.has(files, "try-transfers-again") {
+        screen.click(files, "transfers");
+    }
+    let again = screen.find(files, "try-transfers-again");
+    assert_ne!(again.disabled(), Some(true));
+    assert_eq!(again.label(), Some("Try Again"));
+    let told = "This computer can only view this host, so uploads can’t be tried again.";
+    assert!(screen.shows(files, told));
+    host.managed_files().accepts(&there("a.txt"));
+    screen.click(files, "try-transfers-again");
+    assert!(screen.shows(files, "a.txt, Downloaded"));
+}

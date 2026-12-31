@@ -665,3 +665,23 @@ fn cancelling_before_the_host_answers_keeps_the_relay() {
     assert_eq!(relay_of(&running), before.as_deref());
     assert_eq!(times_given(&running), 1);
 }
+
+#[test]
+fn cancelling_just_before_the_host_gives_a_new_way_in_keeps_the_relay() {
+    let mut running = added();
+    let before = relay_of(&running).map(str::to_owned);
+    studio(&running).relay().moves_to(ELSEWHERE);
+    let host = running.state().hosts[0].id.clone();
+    let relay = way(&running, ConnectionKind::Relay);
+    running.apply(Action::EditConnection(host, relay));
+    let address = Typed::new(ELSEWHERE);
+    let save = Action::SaveConnection(ConnectionDraft::Relay { address });
+    running.desktop.apply(save);
+    running.computer.settle();
+    assert_eq!(step(&running), Some(&EditingStep::Testing));
+    running.apply(Action::CancelEditing);
+    running.wait(60);
+    assert_eq!(step(&running), None);
+    assert_eq!(relay_of(&running), before.as_deref());
+    assert_eq!(times_given(&running), 1);
+}

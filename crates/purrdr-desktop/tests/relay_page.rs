@@ -537,3 +537,15 @@ fn escape_leaves_the_relay_as_it_was(cx: &mut TestAppContext) {
     screen.press_in(settings, "escape");
     assert!(!screen.shows(settings, "Edit Relay Connection"));
 }
+
+#[gpui_kit::test]
+fn a_connection_that_followed_the_host_to_a_third_relay_says_so(cx: &mut TestAppContext) {
+    let (mut screen, settings) = edits_relay(System::CURRENT, cx);
+    let third = "https://third.example";
+    screen.computer.host.relay().moves_to(third);
+    picks_the_other_relay(&mut screen, settings);
+    assert!(screen.shows(settings, "This Host Uses a Different Relay"));
+    let told = "This connection now uses the relay the host is on. To use the relay you chose, set it up on this host first, then try again.";
+    assert!(screen.shows(settings, told));
+    assert!(screen.has(settings, "set-host-on-relay"));
+}
