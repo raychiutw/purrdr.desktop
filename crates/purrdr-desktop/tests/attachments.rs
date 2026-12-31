@@ -289,7 +289,7 @@ fn identified() -> Computer {
 #[gpui_kit::test]
 fn an_upload_the_relay_takes_over_says_why_it_stopped(cx: &mut TestAppContext) {
     let told = [
-        "Couldn’t Upload the File to the Host",
+        "Upload Stopped",
         "Purrdr is now connected through the relay, so uploading the rest uses your Cloudflare quota. Your message wasn’t sent, and your attachments are still here.",
     ];
     the_relay_takes_over(
@@ -302,7 +302,10 @@ fn an_upload_the_relay_takes_over_says_why_it_stopped(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn an_upload_the_relay_takes_over_says_why_in_chinese(cx: &mut TestAppContext) {
-    let told = ["現在改經 Cloudflare 中繼連線，繼續上傳會用到額度。訊息沒有送出，附件都還在。"];
+    let told = [
+        "已停止上傳",
+        "現在改經 Cloudflare 中繼連線，繼續上傳會用到額度。訊息沒有送出，附件都還在。",
+    ];
     let screen = in_chinese(identified(), System::CURRENT, cx);
     the_relay_takes_over(
         screen,

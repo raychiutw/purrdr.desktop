@@ -174,6 +174,8 @@ fn a_picture_that_cannot_be_drawn_opens_in_its_app(cx: &mut TestAppContext) {
     assert!(shows(&mut screen, "You: What is this?"));
     screen.click_label(main, "Open a.heic");
     assert_eq!(screen.opened.take()[0].0, OpenedBy::App);
+    assert!(shows(&mut screen, "Open a.heic"));
+    assert!(!shows(&mut screen, "Try Again"));
 }
 
 #[gpui_kit::test]

@@ -422,6 +422,44 @@ fn an_agent_message_is_headed_by_its_name_above_its_subject(cx: &mut TestAppCont
     assert!(about.bottom() <= toggle.bottom(), "{about:?} {toggle:?}");
     assert!(about.right() <= larger.left(), "{about:?} {larger:?}");
     assert!(who.bottom() <= about.top(), "{who:?} {about:?}");
+    for part in ["fold", "mark", "time"] {
+        let middle = at(&mut screen, part).center().y;
+        assert!(who.top() <= middle && middle <= who.bottom(), "{part}");
+    }
+}
+
+#[gpui_kit::test]
+fn an_agent_message_fits_a_narrow_window_at_the_largest_size(cx: &mut TestAppContext) {
+    let subject =
+        "Confirm that refunds are still listed after closing the month, and write it down";
+    let letters = [
+        ("Review Bot", subject, "All 214 tests pass."),
+        ("Release Bot", subject, "Tagged."),
+    ];
+    let mut screen = reading_letters(&letters, cx);
+    let main = screen.main;
+    screen.click(main, "m2#0-toggle");
+    screen.come_back(main);
+    for _ in 0..8 {
+        screen.press(BIGGER);
+    }
+    screen.resize(480.);
+    let card = screen.find(main, "m2#0").bounds();
+    for part in [
+        "time",
+        "who",
+        "0-time",
+        "0-copy-letter",
+        "0-body",
+        "1-copy-letter",
+    ] {
+        let shown = screen.find(main, format!("m2#0-{part}")).bounds();
+        assert!(card.left() <= shown.left(), "{part} {shown:?} {card:?}");
+        assert!(shown.right() <= card.right(), "{part} {shown:?} {card:?}");
+    }
+    let who = screen.find(main, "m2#0-who").bounds();
+    let time = screen.find(main, "m2#0-time").bounds();
+    assert!(who.right() <= time.left(), "{who:?} {time:?}");
 }
 
 #[gpui_kit::test]
