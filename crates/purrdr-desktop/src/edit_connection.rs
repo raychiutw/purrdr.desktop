@@ -5,10 +5,13 @@ use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Context, Div, Entity, FocusHandle, Role, Subscription, Window, div};
+use gpui_kit::{
+    AnyElement, App, Context, Div, Entity, FocusHandle, Role, Subscription, Window, div,
+};
 use purrdr_desktop_core::{
     Action, ConnectionDraft, ConnectionFields, ConnectionId, Desktop, EditingConnection,
-    EditingStep, HostId, PairingFailure, SshTrouble, Text, Token, Typed, WhyNotChanged,
+    EditingStep, HostId, NotOnRelay, PairingFailure, RelayAct, SshTrouble, Text, Token, Typed,
+    WhyNotChanged,
 };
 
 use crate::add_host::verification;
@@ -16,7 +19,9 @@ use crate::add_ssh;
 use crate::controls::ButtonLook as _;
 use crate::enter_address::{CODE_EXAMPLE, confirm_fingerprint};
 use crate::fingerprint::Answers;
-use crate::parts::{PAIR, START, UPDATE, Words, labelled, note, paragraph, warning};
+use crate::menu::{Choice, Menu, pop_up_button};
+use crate::parts::{PAIR, START, UPDATE, Words, labelled, note, paragraph, text_button, warning};
+use crate::relay_rows::{act, shown_address};
 use crate::{app, layout, theme};
 
 const USUAL_PORT: &str = "22";
@@ -42,7 +47,10 @@ enum Fields {
         port: Entity<InputState>,
         user: Entity<InputState>,
     },
-    Relay,
+    Relay {
+        kept: String,
+        chosen: String,
+    },
 }
 
 impl Fields {
@@ -64,7 +72,10 @@ impl Fields {
                 port: field(port, USUAL_PORT),
                 user: field(user, ""),
             },
-            ConnectionFields::Relay => Self::Relay,
+            ConnectionFields::Relay { address } => Self::Relay {
+                kept: address.clone(),
+                chosen: address,
+            },
         }
     }
 
@@ -72,7 +83,7 @@ impl Fields {
         match self {
             Self::Https { address, code } => vec![address, code],
             Self::Ssh { host, port, user } => vec![host, port, user],
-            Self::Relay => Vec::new(),
+            Self::Relay { .. } => Vec::new(),
         }
     }
 
@@ -80,7 +91,7 @@ impl Fields {
         match self {
             Self::Https { address, .. } => Some(address),
             Self::Ssh { host, .. } => Some(host),
-            Self::Relay => None,
+            Self::Relay { .. } => None,
         }
     }
 
@@ -105,8 +116,8 @@ impl Fields {
                 port: typed(port),
                 user: typed(user),
             },
-            Self::Relay => ConnectionDraft::Relay {
-                address: Typed::default(),
+            Self::Relay { chosen, .. } => ConnectionDraft::Relay {
+                address: Typed::new(chosen.as_str()),
             },
         }
     }
@@ -115,7 +126,7 @@ impl Fields {
         match self {
             Self::Https { .. } => Text::EditHttps,
             Self::Ssh { .. } => Text::EditSsh,
-            Self::Relay => Text::RelayMethod,
+            Self::Relay { .. } => Text::EditRelay,
         }
     }
 }
@@ -283,7 +294,12 @@ impl EditConnection {
                     .child(typed("edited-user", Text::UserName, user))
                     .child(row(Text::SignInWith, key))
             }
-            Fields::Relay => rows,
+            Fields::Relay { kept, chosen } => rows
+                .child(row(
+                    Text::RelayMethod,
+                    div().child(self.relays(kept, chosen, is_open, words, cx)),
+                ))
+                .child(note(words.get(Text::AnotherRelayNeedsHost), cx)),
         };
         v_flex()
             .w_full()
@@ -316,13 +332,68 @@ impl EditConnection {
             )
     }
 
+    fn relays(
+        &self,
+        kept: &str,
+        chosen: &str,
+        is_open: bool,
+        words: &Words,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let services = self.desktop.read(cx).state().relays.iter();
+        let mut choices: Vec<_> = services.map(|service| service.address.clone()).collect();
+        if !kept.is_empty() && !choices.iter().any(|address| address == kept) {
+            choices.insert(0, kept.to_owned());
+        }
+        let shown = shown_address(chosen).to_owned();
+        let label = format!("{}: {shown}", words.get(Text::RelayMethod));
+        let (view, chosen) = (cx.entity().downgrade(), chosen.to_owned());
+        let menu = move |_: &mut Window, _: &mut App| {
+            choices.iter().fold(Menu::new(), |menu, address| {
+                let (view, picked) = (view.clone(), address.clone());
+                let choice = Choice::new(shown_address(address).to_owned());
+                menu.choice(choice.checked(*address == chosen).on_choose(move |_, cx| {
+                    let _ = view.update(cx, |view, cx| view.choose(&picked, cx));
+                }))
+            })
+        };
+        pop_up_button("edited-relay", label, shown, !is_open, menu, cx)
+    }
+
+    fn choose(&mut self, relay: &str, cx: &mut Context<Self>) {
+        if let Fields::Relay { chosen, .. } = &mut self.fields {
+            relay.clone_into(chosen);
+            self.is_changed = true;
+            cx.notify();
+        }
+    }
+
+    fn set_up(&self, editing: &EditingConnection, words: &Words, cx: &App) -> Option<Button> {
+        let Fields::Relay { chosen, .. } = &self.fields else {
+            return None;
+        };
+        let (host, relay) = (editing.host.clone(), chosen.clone());
+        let color = theme::color(Token::AccentText, cx);
+        let button = text_button("set-host-on-relay", color, cx);
+        let button = button.label(words.get(Text::SetUpOnThisHost));
+        Some(button.on_click(move |_, _, cx| {
+            app::apply_later(Action::CancelEditing, cx);
+            app::apply_later(Action::LeaveHostPage, cx);
+            act(RelayAct::Show(relay.clone()), cx);
+            act(RelayAct::LetUse(Some(host.clone())), cx);
+        }))
+    }
+
     fn outcome(&self, editing: &EditingConnection, words: &Words, cx: &App) -> Div {
         let shown = v_flex().w_full().gap(layout::GAP);
         let why = match &editing.step {
             EditingStep::Filling => return shown.child(note(words.get(Text::SaveTestsFirst), cx)),
             EditingStep::NotChanged(why) => *why,
             _ => {
-                let text = words.get(Text::TestingNewAddress);
+                let text = words.get(match &self.fields {
+                    Fields::Relay { .. } => Text::TestingRelay,
+                    Fields::Https { .. } | Fields::Ssh { .. } => Text::TestingNewAddress,
+                });
                 return shown.child(
                     labelled("testing-connection", Role::Status, text.into())
                         .flex()
@@ -343,14 +414,22 @@ impl EditConnection {
         };
         let after_all = match &self.fields {
             Fields::Https { .. } => Text::SavedAnywayHttps,
-            Fields::Ssh { .. } | Fields::Relay => Text::SavedAnywaySsh,
+            Fields::Ssh { .. } | Fields::Relay { .. } => Text::SavedAnywaySsh,
         };
-        let told = words.get(Text::NothingChanged).replace("{next}", &next);
+        let old_may_have_stopped =
+            why == WhyNotChanged::RelayNotReady(NotOnRelay::OldMayHaveStopped);
+        let told = match old_may_have_stopped {
+            true => next,
+            false => words.get(Text::NothingChanged).replace("{next}", &next),
+        };
         shown
             .child(warning(words.get(title), cx))
             .child(note(&told, cx))
             .when(editing.left_on_host, |shown| {
                 shown.child(note(words.get(Text::ThisComputerMayRemain), cx))
+            })
+            .when(why == WhyNotChanged::NotOnThatRelay, |shown| {
+                shown.children(self.set_up(editing, words, cx))
             })
             .when(self.may_save_anyway(editing), |shown| {
                 shown.child(note(words.get(after_all), cx))
@@ -362,7 +441,8 @@ impl EditConnection {
             WhyNotChanged::NotAnAddress => {
                 return Told::Hint(match &self.fields {
                     Fields::Https { .. } => Text::NotAnAddress,
-                    Fields::Ssh { .. } | Fields::Relay => Text::CheckSshFields,
+                    Fields::Ssh { .. } => Text::CheckSshFields,
+                    Fields::Relay { .. } => Text::ChooseRelayFirst,
                 });
             }
             WhyNotChanged::NeedsCode => return Told::Hint(Text::NeedsCode),
@@ -375,8 +455,24 @@ impl EditConnection {
                 let next = words.get(Text::CannotTellSameHostNext);
                 return Told::Failed(Text::CannotTellSameHost, next.into());
             }
-            WhyNotChanged::NotOnThatRelay | WhyNotChanged::RelayNotReady(_) => {
-                PairingFailure::Unknown
+            WhyNotChanged::NotOnThatRelay => {
+                let next = words.get(Text::NotOnThatRelayNext);
+                return Told::Failed(Text::NotOnThatRelay, next.into());
+            }
+            WhyNotChanged::RelayNotReady(why) => {
+                let next = words.get(match why {
+                    NotOnRelay::ReadOnly => Text::WhyReadOnly,
+                    NotOnRelay::ThroughRelay => Text::ConnectFirstNext,
+                    NotOnRelay::OldMayHaveStopped => Text::OldRelayMayNotWorkNext,
+                    NotOnRelay::Unsettled => Text::TryOnceMore,
+                });
+                return Told::Failed(Text::MethodNotChanged, next.into());
+            }
+            WhyNotChanged::Failed(PairingFailure::HostOffline)
+                if matches!(self.fields, Fields::Relay { .. }) =>
+            {
+                let next = words.get(Text::ConnectFirstNext);
+                return Told::Failed(Text::MethodNotChanged, next.into());
             }
             WhyNotChanged::Failed(failure) => failure,
         };

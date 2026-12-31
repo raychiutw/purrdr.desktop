@@ -468,10 +468,12 @@ fn edits_relay(system: System, cx: &mut TestAppContext) -> (Screen<'_>, AnyWindo
     screen.click(settings, ("let-host-use", 0_usize));
     host_joins(&mut screen);
     screen.click(settings, "finish-host-relay");
+    screen.click(settings, "finish-relay-setup");
     let main = screen.main;
     screen.press_in(main, support::add_host_keys(system));
-    screen.cx.simulate_input(main, &office.link());
-    screen.settle();
+    let link = ClipboardItem::new_string(office.link());
+    screen.cx.update(|cx| cx.write_to_clipboard(link));
+    screen.press_in(main, support::PASTE);
     screen.press_in(main, "enter");
     office.approve();
     screen.settle();

@@ -4,8 +4,8 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use purrdr_desktop_core::{
-    Action, ConnectionDraft, ConnectionId, ConnectionKind, EditingStep, HostStatus, HostTrouble,
-    PairingFailure, PresentedHostKey, SshTrouble, Typed, WhyNotChanged,
+    Action, ConnectionDraft, ConnectionId, EditingStep, HostStatus, HostTrouble, PairingFailure,
+    PresentedHostKey, SshTrouble, Typed, WhyNotChanged,
 };
 use purrdr_desktop_testing::{Certificate, Computer, Error, HostKey};
 use support::Running;

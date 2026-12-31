@@ -54,7 +54,7 @@ use crate::outbox::{InLine, Outbox, Turn};
 use crate::pages::{PageRead, ToReadPage};
 use crate::pane_layout::terminal_tabs;
 use crate::plan_usage::PlanUsages;
-use crate::relay_access::{PairingMark, RelayJoined, ToJoinRelay};
+use crate::relay_access::{PairingMark, RelayChanged, RelayJoined, ToChangeRelay, ToJoinRelay};
 use crate::relay_quota::RelayQuotas;
 use crate::relay_upkeep::RelayTended;
 use crate::relays::{Joined, KeptRelay, Relays};
@@ -2747,6 +2747,7 @@ impl Desktop {
                 Some(Edited::LeftBehind(host)) => self.left_behind(host.as_ref()),
                 None => {}
             },
+            Event::RelayChanged(changed) => self.relay_changed(changed),
             Event::Tested(number, news) => {
                 let then = self.testing.heard(number, news);
                 self.after_test(then);
@@ -3798,21 +3799,14 @@ impl Desktop {
                 }
                 return;
             }
-            RelayJoined::Ready { key, relay, is_new } => match self.hosts.sign_in_again(&key) {
-                Ok(work) => {
-                    self.runner.start(work);
-                    let is_there = self.relays.lets_use(number, &relay);
-                    self.hosts.note_relay(&key, relay);
-                    match is_there {
-                        true => Joined::OnRelay { is_new },
-                        false => Joined::OnAnother,
-                    }
+            RelayJoined::Ready { key, relay, is_new } => {
+                let is_there = self.relays.lets_use(number, &relay);
+                match self.leads_through(key, relay) {
+                    Ok(()) if is_there => Joined::OnRelay { is_new },
+                    Ok(()) => Joined::OnAnother,
+                    Err(NotKept) => Joined::Failed(NotOnRelay::Unsettled),
                 }
-                Err(NotKept) => {
-                    self.runner.start(Work::Forget(key));
-                    Joined::Failed(NotOnRelay::Unsettled)
-                }
-            },
+            }
             RelayJoined::OnAnother => Joined::OnAnother,
             RelayJoined::NotYet => Joined::NotYet,
             RelayJoined::HostTooOld => Joined::HostTooOld,
@@ -3820,6 +3814,79 @@ impl Desktop {
         };
         let work = self.relays.joined(number, host, outcome);
         self.runner.start(work);
+    }
+
+    fn leads_through(&mut self, key: SignInKey, relay: String) -> Result<(), NotKept> {
+        match self.hosts.sign_in_again(&key) {
+            Ok(work) => {
+                self.runner.start(work);
+                self.hosts.note_relay(&key, relay);
+                Ok(())
+            }
+            Err(NotKept) => {
+                self.runner.start(Work::Forget(key));
+                Err(NotKept)
+            }
+        }
+    }
+
+    fn change_relay(&mut self, host: &Host, was: &ConnectionMethod, address: &Typed) {
+        let relay = address.text().trim_end_matches('/').to_owned();
+        if relay.is_empty() {
+            return self.editing.is_not_changed(WhyNotChanged::NotAnAddress);
+        }
+        let leads_there = |way: &ConnectionMethod| way.relay.as_deref() == Some(&relay);
+        let mut others = host.connections.all().iter();
+        if others.any(|other| other.id != was.id && leads_there(other)) {
+            return self.editing.is_not_changed(WhyNotChanged::AlreadyUsed);
+        }
+        if leads_there(was) && !host.was_removed_through(&was.id) {
+            return self.editing.close();
+        }
+        if host.read_only {
+            let why = WhyNotChanged::RelayNotReady(NotOnRelay::ReadOnly);
+            return self.editing.is_not_changed(why);
+        }
+        let Some(connection) = self.hosts.reached(&host.id) else {
+            let why = WhyNotChanged::Failed(PairingFailure::HostOffline);
+            return self.editing.is_not_changed(why);
+        };
+        if !self.relays.starts_joining(&host.id) {
+            let why = WhyNotChanged::Failed(PairingFailure::HostBusy);
+            return self.editing.is_not_changed(why);
+        }
+        let Some((attempt, cancelled)) = self.editing.begin(None) else {
+            return self.relays.has_joined(&host.id);
+        };
+        let ways = host.connections.all().iter();
+        let kept = ways.filter(|way| way.kind == ConnectionKind::Relay && way.removal.is_none());
+        self.runner.start(Work::ChangeRelay(Box::new(ToChangeRelay {
+            key: SignInKey::of(&host.id, was),
+            relay,
+            connection,
+            kept: kept.cloned().collect(),
+            attempt,
+            cancelled,
+        })));
+    }
+
+    fn relay_changed(&mut self, changed: RelayChanged) {
+        let RelayChanged {
+            attempt,
+            key,
+            relay,
+            outcome,
+        } = changed;
+        self.relays.has_joined(&key.host);
+        let outcome = outcome.and_then(|(renewed, given)| {
+            let is_there = renewed == key && given == relay;
+            match self.leads_through(renewed, given) {
+                Ok(()) if is_there => Ok(()),
+                Ok(()) => Err(WhyNotChanged::NotOnThatRelay),
+                Err(NotKept) => Err(WhyNotChanged::RelayNotReady(NotOnRelay::Unsettled)),
+            }
+        });
+        self.editing.relay_changed(attempt, outcome);
     }
 
     fn go_around(&mut self, relay: &str) {
@@ -3855,7 +3922,7 @@ impl Desktop {
         if let Some((host, number, relay)) = self.relays.host_to_join() {
             let work = match self.hosts.reached(&host) {
                 Some(connection) => {
-                    self.relays.is_joining(&host);
+                    self.relays.starts_joining(&host);
                     let kept = self.hosts.connections(&host);
                     let kept = kept.into_iter().flat_map(Connections::all);
                     let kept = kept.filter(|kept| {
@@ -4037,6 +4104,10 @@ impl Desktop {
         let Some(was) = host.connections.get(&key.connection).cloned() else {
             return;
         };
+        if let (ConnectionKind::Relay, ConnectionDraft::Relay { address }) = (was.kind, &draft) {
+            let host = host.clone();
+            return self.change_relay(&host, &was, address);
+        }
         let Some(place) = draft.place().filter(|place| place.kind() == was.kind) else {
             return self.editing.is_not_changed(WhyNotChanged::NotAnAddress);
         };

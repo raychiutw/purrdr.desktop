@@ -956,8 +956,12 @@ impl Relays {
         Some((host.clone(), on_host.number, shown.relay.clone()))
     }
 
-    pub fn is_joining(&mut self, host: &HostId) {
-        self.joining.insert(host.clone());
+    pub fn starts_joining(&mut self, host: &HostId) -> bool {
+        self.joining.insert(host.clone())
+    }
+
+    pub fn has_joined(&mut self, host: &HostId) {
+        self.joining.remove(host);
     }
 
     pub fn is_on_host(&self, number: u64) -> bool {
@@ -971,7 +975,7 @@ impl Relays {
     }
 
     pub fn joined(&mut self, number: u64, host: &HostId, joined: Joined) -> Option<Work> {
-        self.joining.remove(host);
+        self.has_joined(host);
         let on_host = self.on_host.as_mut();
         let on_host = on_host.filter(|on_host| on_host.number == number)?;
         on_host.is_joining = false;

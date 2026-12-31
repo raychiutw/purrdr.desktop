@@ -148,7 +148,7 @@ impl ConnectionMethod {
     }
 
     pub fn may_be_edited(&self) -> bool {
-        matches!(self.kind, ConnectionKind::Https | ConnectionKind::Ssh)
+        self.kind != ConnectionKind::ThisComputer
     }
 
     pub(crate) fn leads_to(&self, kind: ConnectionKind, address: Option<&str>) -> bool {

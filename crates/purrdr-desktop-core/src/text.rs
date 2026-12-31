@@ -4739,6 +4739,42 @@ texts! {
         en: "Edit SSH Connection",
         zh_hant: "編輯 SSH 連線",
     }
+    EditRelay {
+        en: "Edit Relay Connection",
+        zh_hant: "編輯中繼連線",
+    }
+    AnotherRelayNeedsHost {
+        en: "After you switch to another relay service, this host must be able to reach it too.",
+        zh_hant: "換成另一個中繼服務後，這台主機也要能連到它。",
+    }
+    TestingRelay {
+        en: "Testing the relay service…",
+        zh_hant: "正在測試中繼服務…",
+    }
+    NotOnThatRelay {
+        en: "This Host Isn’t on That Relay Yet",
+        zh_hant: "這台主機還沒有使用那個中繼",
+    }
+    NotOnThatRelayNext {
+        en: "Set up the relay on this host first, then try again.",
+        zh_hant: "請先在這台主機設定那個中繼，再試一次。",
+    }
+    SetUpOnThisHost {
+        en: "Set Up on This Host",
+        zh_hant: "在這台主機設定",
+    }
+    ChooseRelayFirst {
+        en: "Choose a relay service.",
+        zh_hant: "請選擇中繼服務。",
+    }
+    ConnectFirstNext {
+        en: "Connect to this host with HTTPS or SSH, then try again.",
+        zh_hant: "請先用 HTTPS 或 SSH 連到這台主機，再試一次。",
+    }
+    OldRelayMayNotWorkNext {
+        en: "Purrdr couldn’t save the new way in. This relay connection may not work until you save it again.",
+        zh_hant: "Purrdr 還沒有存好新的登入資料。這種中繼連線可能不能用了，請再儲存一次。",
+    }
     Port {
         en: "Port",
         zh_hant: "連接埠",
