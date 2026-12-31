@@ -1,0 +1,16 @@
+[package]
+name = "purrdr-desktop-testing"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = "0.22"
+ml-kem = { version = "0.3", features = ["hazmat"] }
+purrdr-desktop-core = { path = "../purrdr-desktop-core" }
+purrdr-relay-client = { workspace = true, features = ["test-support"] }
+purrdr-relay-wire.workspace = true
+serde_json = "1"
+tempfile = "3"
+snow = { version = "0.10", default-features = false, features = ["std", "use-chacha20poly1305", "use-sha2", "use-curve25519", "use-getrandom"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "test-util", "time"] }

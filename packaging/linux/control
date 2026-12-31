@@ -1,0 +1,12 @@
+Package: purrdr-desktop
+Version: @VERSION@
+Architecture: amd64
+Maintainer: raychiutw <raychiutw@users.noreply.github.com>
+Installed-Size: @SIZE@
+Depends: @DEPENDS@
+Recommends: gnome-keyring, fonts-noto-cjk, mesa-vulkan-drivers, xdg-desktop-portal, xdg-utils
+Section: devel
+Priority: optional
+Homepage: https://github.com/raychiutw/purrdr.desktop
+Description: Purrdr desktop app
+ Read, reply to and control the coding agents on your hosts.
