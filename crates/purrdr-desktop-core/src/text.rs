@@ -1115,6 +1115,10 @@ texts! {
         en: "Purrdr Help",
         zh_hant: "使用說明",
     }
+    PurrdrHelpOnMac {
+        en: "Purrdr Help",
+        zh_hant: "Purrdr 輔助說明",
+    }
     ReportProblem {
         en: "Report a Problem…",
         zh_hant: "回報問題…",
