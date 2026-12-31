@@ -471,3 +471,13 @@ fn a_screen_reader_reads_a_long_line_whole(cx: &mut TestAppContext) {
     let read = screen.lines_read_in(main, "Terminal screen");
     assert_eq!(read[0], format!("{long}end"));
 }
+
+#[gpui_kit::test]
+fn a_letter_with_too_many_marks_is_cut_short(cx: &mut TestAppContext) {
+    let mut screen = in_terminal(cx);
+    let main = screen.main;
+    let marks = |count| "\u{301}".repeat(count);
+    show(&mut screen, &format!("\x1b[2J\x1b[1;1He{}x", marks(200)));
+    let read = screen.lines_read_in(main, "Terminal screen");
+    assert_eq!(read[0], format!("e{}x", marks(127)));
+}

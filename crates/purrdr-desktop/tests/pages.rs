@@ -122,6 +122,16 @@ fn an_agent_opens_from_the_panel_and_goes_back(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_mark_at_the_end_of_the_row_opens_the_agent_too(cx: &mut TestAppContext) {
+    let mut screen = with(System::Linux, vec![handed_off()], cx);
+    let main = screen.main;
+    screen.click(main, "toggle-chat-panel");
+    screen.click(main, ("opens-agent", 0_usize));
+    assert!(screen.has(main, "page"));
+    assert!(screen.has(main, "stop-this-agent"));
+}
+
+#[gpui_kit::test]
 fn a_step_in_the_chat_opens_the_agent_and_escape_comes_back(cx: &mut TestAppContext) {
     let mut screen = with(System::Windows, vec![handed_off()], cx);
     let main = screen.main;

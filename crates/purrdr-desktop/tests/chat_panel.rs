@@ -297,3 +297,18 @@ fn widening_until_the_panel_covers_keeps_the_keyboard_on_the_edge(cx: &mut TestA
     screen.press("escape");
     assert!(screen.has(main, PANEL));
 }
+
+#[gpui_kit::test]
+fn in_a_narrow_window_the_width_is_the_one_shown(cx: &mut TestAppContext) {
+    let mut screen = talking(System::Mac, cx);
+    let main = screen.main;
+    screen.click(main, TOGGLE);
+    screen.resize(480.);
+    on_the_edge(&mut screen);
+    for (keys, wanted) in [("end", 432.), ("right", 422.), ("left left", 432.)] {
+        screen.press(keys);
+        assert_eq!(width_of_the_panel(&mut screen), wanted, "{keys}");
+        let edge = screen.find(main, EDGE);
+        assert_eq!(edge.numeric_value(), Some(wanted.into()), "{keys}");
+    }
+}
