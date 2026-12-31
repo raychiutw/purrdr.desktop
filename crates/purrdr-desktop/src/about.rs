@@ -9,6 +9,7 @@ use crate::parts::{
     title_bar,
 };
 use crate::system::habits;
+use crate::upkeep_parts::divider;
 use crate::web_pages::{self, PRIVACY_POLICY};
 use crate::{app, assets, layout, licenses, theme};
 
@@ -115,6 +116,7 @@ pub fn page(words: &Words, cx: &App) -> AnyElement {
                     line("third-party-licenses", name, name.into(), icon, cx)
                         .on_click(move |_, _, cx| cx.open_with_system(&file))
                 }))
+                .children(licenses::file().map(|_| divider(cx)))
                 .child({
                     let shown = h_flex()
                         .gap(layout::GAP)

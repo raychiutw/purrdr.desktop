@@ -191,13 +191,18 @@ impl<'a> Shown<'a> {
 
     fn told(&self, place: usize, title: &str, told: &str, next: Option<Button>, cx: &App) -> Div {
         let label = format!("{title}, {told}");
-        usage_card(title, cx)
-            .child(
-                labelled(("no-plan-usage", place), Role::Label, label.into())
-                    .text_color(cx.theme().muted_foreground)
-                    .child(told.to_owned()),
-            )
-            .children(next.map(|next| h_flex().w_full().justify_end().child(next)))
+        let told = labelled(("no-plan-usage", place), Role::Label, label.into())
+            .flex_1()
+            .min_w_0()
+            .text_color(cx.theme().muted_foreground)
+            .child(told.to_owned());
+        usage_card(title, cx).child(
+            h_flex()
+                .w_full()
+                .gap(layout::WIDE_GAP)
+                .child(told)
+                .children(next.map(Styled::flex_none)),
+        )
     }
 
     fn why(&self, agent: UsageAgent, name: &str, why: NoUsage) -> String {
@@ -256,7 +261,6 @@ impl<'a> Shown<'a> {
             .child(
                 h_flex()
                     .w_full()
-                    .items_start()
                     .gap(layout::GAP)
                     .child(self.about(place, plan, cx))
                     .children(self.again(place, plan, cx)),

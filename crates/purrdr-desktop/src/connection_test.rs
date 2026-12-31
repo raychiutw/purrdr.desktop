@@ -132,7 +132,7 @@ impl TestingConnection {
             let test = state.connection_test.as_ref()?;
             Some(test.report(&state.version, state.language))
         };
-        let look = CopyLook::InCommand;
+        let look = CopyLook::Plain;
         row.child(CopyButton::new(
             "copy-result",
             Text::CopyResult,

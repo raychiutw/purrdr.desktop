@@ -247,6 +247,7 @@ pub enum CopyLook {
     OnHover,
     Beside(Text),
     InCommand,
+    Plain,
 }
 
 #[derive(IntoElement, Clone)]
@@ -330,10 +331,12 @@ impl RenderOnce for CopyButton {
         let button = Button::new(self.id)
             .track_focus(&focus)
             .flex_none()
-            .icon(if copied {
-                IconName::Check
-            } else {
-                IconName::Copy
+            .when(self.look != CopyLook::Plain, |button| {
+                button.icon(if copied {
+                    IconName::Check
+                } else {
+                    IconName::Copy
+                })
             })
             .accessibility_label(told)
             .on_click(move |_, _, cx| {
@@ -371,7 +374,7 @@ impl RenderOnce for CopyButton {
                 .small()
                 .text_color(theme::color(Token::AccentText, cx))
                 .label(said(label, cx)),
-            CopyLook::InCommand => button.plain(cx).label(name),
+            CopyLook::InCommand | CopyLook::Plain => button.plain(cx).label(name),
         };
         div().flex_none().child(button)
     }

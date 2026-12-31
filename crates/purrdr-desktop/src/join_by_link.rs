@@ -1,7 +1,7 @@
 use gpui_kit::component::button::Button;
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Div, Role};
+use gpui_kit::{AnyElement, App, Div, Role, div};
 use purrdr_desktop_core::{Action, LinkedHost, Text, Token};
 
 use crate::add_host::{self, cancel};
@@ -31,6 +31,7 @@ pub fn page(host: &LinkedHost, words: &Words, cx: &App) -> Div {
         true => Text::RelayAllowed,
         false => Text::RelayNotOffered,
     });
+    let line = || div().w_full().h(layout::LINE).bg(cx.theme().border);
     add_host::page()
         .items_start()
         .child(heading(
@@ -46,12 +47,13 @@ pub fn page(host: &LinkedHost, words: &Words, cx: &App) -> Div {
         .child(
             bordered_card(cx)
                 .child(row(words.get(Text::HostAddress), addresses))
+                .child(line())
                 .child(row(
                     words.get(Text::PairingCode),
                     told("linked-code", Text::PairingCode, &[&host.code], words, cx),
                 ))
                 .when(!is_only_over_relay, |card| {
-                    card.child(row(
+                    card.child(line()).child(row(
                         words.get(Text::RelayIfUnreachable),
                         told(
                             "linked-relay",
@@ -95,6 +97,10 @@ fn told(
         .items_end()
         .min_w_0()
         .text_color(cx.theme().muted_foreground)
+        .when(
+            matches!(name, Text::HostAddress | Text::PairingCode),
+            |told| told.font_family(cx.theme().mono_font_family.clone()),
+        )
         .children(lines)
         .into_any_element()
 }

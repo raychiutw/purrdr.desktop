@@ -6,7 +6,7 @@ use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, FocusHandle, Role, Subscription, Window, div,
+    AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight, Role, Subscription, Window, div,
 };
 use purrdr_desktop_core::{
     Action, ConnectionDraft, ConnectionFields, ConnectionId, Desktop, EditingConnection,
@@ -19,6 +19,7 @@ use crate::add_ssh;
 use crate::controls::ButtonLook as _;
 use crate::enter_address::{CODE_EXAMPLE, confirm_fingerprint};
 use crate::fingerprint::Answers;
+use crate::host_status::trouble_mark;
 use crate::menu::{Choice, Menu, pop_up_button};
 use crate::parts::{PAIR, START, UPDATE, Words, labelled, note, paragraph, text_button, warning};
 use crate::relay_rows::{act, shown_address};
@@ -423,8 +424,24 @@ impl EditConnection {
             false => words.get(Text::NothingChanged).replace("{next}", &next),
         };
         shown
-            .child(warning(words.get(title), cx))
-            .child(note(&told, cx))
+            .child(
+                h_flex()
+                    .w_full()
+                    .items_start()
+                    .gap(layout::GAP)
+                    .child(trouble_mark(cx).mt(layout::TIGHT_GAP))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(warning(words.get(title), cx)),
+                            )
+                            .child(note(&told, cx)),
+                    ),
+            )
             .when(editing.left_on_host, |shown| {
                 shown.child(note(words.get(Text::ThisComputerMayRemain), cx))
             })

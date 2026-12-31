@@ -296,7 +296,12 @@ impl Shown<'_> {
                                 .size(layout::TROUBLE_MARK)
                                 .text_color(color)
                         }))
-                        .child(div().font_weight(FontWeight::SEMIBOLD).child(share)),
+                        .child(
+                            div()
+                                .text_size(layout::TITLE_TEXT)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(share),
+                        ),
                 )
                 .child(
                     div()
@@ -328,8 +333,6 @@ impl Shown<'_> {
             told.clone().into(),
         )
         .w_full()
-        .text_size(layout::SMALL_TEXT)
-        .text_color(self.color(cx))
         .child(told);
         Some(told)
     }

@@ -166,7 +166,7 @@ impl SigningIn {
         let copy = CopyButton::new(
             "copy-sign-in-page",
             Text::CopyLink,
-            CopyLook::InCommand,
+            CopyLook::Plain,
             words,
             page,
         );

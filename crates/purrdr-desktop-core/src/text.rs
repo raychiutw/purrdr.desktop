@@ -9273,7 +9273,7 @@ texts! {
     }
     QuotaUsed {
         en: "About {used} of {total} messages · Resets at {name}",
-        zh_hant: "約 {used}／{total} 則 · {name} 重設",
+        zh_hant: "約 {used} / {total} 則 · {name} 重設",
     }
     RelayNearlyUsed {
         en: "Your relay has used {name} of Cloudflare’s free daily limit.",
