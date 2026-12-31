@@ -19,7 +19,7 @@ use crate::agent_settings::{
     ModelsRead, SettingsRead, Switched, ToReadModels, ToReadSettings, ToSwitch,
 };
 use crate::attachments::{self, ToRead, ToUpload, UploadTrouble};
-use crate::background::{AgentsRead, AgentsStopped, ToReadAgents, ToStopAgents};
+use crate::background::{AgentsRead, AgentsStopped, ToFollowWorkflow, ToReadAgents, ToStopAgents};
 use crate::cause::Cause;
 use crate::changes::{ChangesRead, ToReadChanges};
 use crate::chat_usage::{ContextRead, ToReadContext};
@@ -114,6 +114,7 @@ pub(crate) enum Work {
     Transfer(ToTransfer, Held),
     WaitForStatusBar(u64),
     ReadPage(ToReadPage, Held),
+    FollowWorkflow(ToFollowWorkflow, Held),
     ListenForSignIns(SignInsAsked),
     WaitForSignIn(TailscaleSignInKey, Over, Held),
     SetUpRelay(ToSetUp, Held),
@@ -453,6 +454,7 @@ impl Runner {
                 reporter.report(Event::StatusBarIsDue(terminal));
             }),
             Work::ReadPage(to_read, held) => self.spawn(held.run(to_read.run(reporter))),
+            Work::FollowWorkflow(follow, held) => self.spawn(held.run(follow.run(reporter))),
             Work::SetUpRelay(to_set_up, held) => {
                 let door = self.services.cloudflare.clone();
                 self.spawn(held.run(to_set_up.run(door, reporter)));

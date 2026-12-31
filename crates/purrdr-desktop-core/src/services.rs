@@ -16,6 +16,7 @@ use tokio::time::{Instant, sleep};
 use crate::absences::ToCount;
 use crate::adding::{Attempt, Progress};
 use crate::attachments::{AttachmentId, NotAttached};
+use crate::background::WorkflowSeen;
 use crate::chat_view::Reloads;
 use crate::chats::ChatKey;
 use crate::cloudflare::{CloudflareDoor, PublicCloudflare};
@@ -262,6 +263,7 @@ pub(crate) enum Event {
     Finished(HostId, u64, Done),
     FileWentOn(HostPath, u64, FileProgress),
     Page(u64, PageNews),
+    Workflow(u64, WorkflowSeen),
     LeftBehind(HostId),
     HostKeyStays(String),
     Transfer(TransferId, TransferNews),

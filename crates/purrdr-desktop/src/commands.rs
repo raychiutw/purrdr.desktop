@@ -7,8 +7,8 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Action as CoreAction, AgentRun, Blocked, ChatKey, ChatWindow, Content, FilesWindow, HostId,
-    HostPart, Language, NewItem, NewItems, ReviewAct, ShellAct, State, Step, TaskId,
-    TerminalTextSize, Text, TextChange, TextSize, Viewer,
+    HostPart, Language, NewItem, NewItems, ReviewAct, ShellAct, State, Step, TerminalTextSize,
+    Text, TextChange, TextSize, Viewer, WorkToStop,
 };
 
 use crate::agents_view::name;
@@ -107,11 +107,11 @@ pub struct Arrange(pub CoreAction);
 
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = purrdr, no_json)]
-pub struct AskToStop(pub Option<TaskId>);
+pub struct AskToStop(pub Option<WorkToStop>);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AgentsToStop {
-    pub agents: Vec<(TaskId, String)>,
+    pub agents: Vec<(WorkToStop, String)>,
     pub can_stop_all: bool,
 }
 
@@ -122,9 +122,9 @@ impl AgentsToStop {
             return Self::default();
         };
         let words = Words(state.language);
-        let agents = work.agents.iter().filter(|_| work.can_stop_one);
+        let agents = work.agents.iter();
         let agents = agents.filter(|agent| agent.run == AgentRun::Running);
-        let agents = agents.filter_map(|agent| Some((agent.task.clone()?, name(agent, &words))));
+        let agents = agents.filter_map(|agent| Some((work.stops(agent)?, name(agent, &words))));
         Self {
             agents: agents.collect(),
             can_stop_all: work.can_stop_all,
@@ -133,9 +133,9 @@ impl AgentsToStop {
 
     fn choices(&self, language: Language, system: System) -> Vec<(SharedString, AskToStop)> {
         let written = |text| system.writes(text, language);
-        let one = self.agents.iter().map(|(task, name)| {
+        let one = self.agents.iter().map(|(which, name)| {
             let text = written(Text::StopNamedEllipsis).replace("{name}", name);
-            (text.into(), AskToStop(Some(task.clone())))
+            (text.into(), AskToStop(Some(which.clone())))
         });
         let all = self
             .can_stop_all

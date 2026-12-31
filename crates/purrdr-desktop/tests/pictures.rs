@@ -1,9 +1,11 @@
 mod support;
 
-use gpui_kit::TestAppContext;
+use gpui_kit::{Role, TestAppContext};
+use purrdr_desktop::System;
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
-use support::{OpenedBy, Screen, add_host, drawn, strike};
+use serde_json::json;
+use support::{OpenedBy, Screen, add_host, drawn, in_chinese, strike};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const MB: usize = 1024 * 1024;
@@ -109,7 +111,7 @@ fn a_picture_that_cannot_be_shown_says_why(cx: &mut TestAppContext) {
         "This file is no longer on the host.",
         "The host doesn’t allow Purrdr to read this location.",
         "Too large to preview here (over 26 MB).",
-        "This file is 42 MB, too large to preview here (over 26 MB).",
+        "Too large to preview here (42 MB).",
         "Couldn’t load the image.",
     ] {
         assert!(shows(&mut screen, told), "{told}");
@@ -365,4 +367,203 @@ fn the_keyboard_opens_a_picture_and_zooming_ends_somewhere(cx: &mut TestAppConte
     }
     screen.press("0");
     assert_eq!(screen.find(main, "zoom").label(), Some("100%"));
+}
+
+const SHOT: &str = "/work/shot.png";
+
+fn from(origin: &str, path: &str) -> FakeMessage {
+    FakeMessage::new(origin, "assistant")
+        .part(json!({"type": "agentFile", "origin": origin, "path": path}))
+}
+
+fn too_large(size: u64, can_be_saved: Option<bool>) -> Computer {
+    let computer = Computer::new();
+    let host = &computer.host;
+    host.files().is_too_large(SHOT, size);
+    if let Some(can_be) = can_be_saved {
+        host.files().can_be_saved(SHOT, can_be);
+    }
+    host.managed_files().allows("/work");
+    host.managed_files().has_file(SHOT, "a large picture");
+    computer
+}
+
+fn save(screen: &mut Screen, button: &str) -> std::path::PathBuf {
+    let main = screen.main;
+    let place = screen.computer.folder().join("mine.png");
+    screen.click_label(main, button);
+    let chosen = place.clone();
+    screen.cx.simulate_new_path_selection(|_| Some(chosen));
+    screen.settle();
+    place
+}
+
+#[gpui_kit::test]
+fn a_picture_says_whether_it_was_read_captured_or_generated(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    for path in ["/work/a.png", "/work/b.png", "/work/c.png", "/work/d.png"] {
+        computer.host.files().has(path, drawn(40, 20));
+    }
+    let messages = vec![
+        from("readImage", "/work/a.png"),
+        from("toolImage", "/work/b.png"),
+        from("generatedImage", "/work/c.png"),
+        FakeMessage::agent("a1", "![](/work/d.png)"),
+    ];
+    let mut screen = talking(computer, messages, cx);
+    screen.resize_to(1080., 1800.);
+    for told in [
+        "Read: a.png",
+        "Captured: b.png",
+        "Generated: c.png",
+        "Image: d.png",
+    ] {
+        assert!(shows(&mut screen, told), "{told}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_picture_too_large_to_preview_is_saved(cx: &mut TestAppContext) {
+    let computer = too_large(31_000_000, Some(true));
+    let mut screen = talking(computer, vec![from("toolImage", SHOT)], cx);
+    let main = screen.main;
+    assert!(shows(&mut screen, "Captured: shot.png"));
+    assert!(shows(&mut screen, "Too large to preview here (31 MB)."));
+    let place = save(&mut screen, "Save shot.png");
+    assert!(screen.is_asked(main, "Download “shot.png” (31 MB)?"));
+    assert!(!place.exists());
+    screen.answer(main, true);
+    assert_eq!(std::fs::read(&place).expect("存好的圖"), b"a large picture");
+    assert!(shows(&mut screen, "Saved"));
+    assert!(shows(&mut screen, "Too large to preview here (31 MB)."));
+}
+
+fn has_no_way_to_save(can_be_saved: Option<bool>, cx: &mut TestAppContext) {
+    let computer = too_large(31_000_000, can_be_saved);
+    let mut screen = talking(computer, vec![from("toolImage", SHOT)], cx);
+    assert!(shows(&mut screen, "Too large to preview here (31 MB)."));
+    assert!(!shows(&mut screen, "Save shot.png"));
+}
+
+#[gpui_kit::test]
+fn a_large_picture_the_host_cannot_send_has_no_button(cx: &mut TestAppContext) {
+    has_no_way_to_save(Some(false), cx);
+}
+
+#[gpui_kit::test]
+fn an_older_host_offers_no_way_to_save_a_large_picture(cx: &mut TestAppContext) {
+    has_no_way_to_save(None, cx);
+}
+
+#[gpui_kit::test]
+fn a_picture_over_what_the_line_carries_says_so(cx: &mut TestAppContext) {
+    let computer = too_large(300_000_000, Some(true));
+    let mut screen = talking(computer, vec![from("toolImage", SHOT)], cx);
+    assert!(shows(&mut screen, "Too large to preview here (300 MB)."));
+    assert!(!shows(&mut screen, "Save shot.png"));
+    let main = screen.main;
+    let read = screen.read_by_screen_reader(main).join("\n");
+    assert!(read.contains("can’t go through the relay"), "{read}");
+}
+
+#[gpui_kit::test]
+fn a_large_picture_that_was_not_saved_says_why(cx: &mut TestAppContext) {
+    let computer = too_large(31_000_000, Some(true));
+    let mut screen = talking(computer, vec![from("toolImage", SHOT)], cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    host.managed_files().refuses(SHOT, "files_not_found");
+    let place = save(&mut screen, "Save shot.png");
+    screen.answer(main, true);
+    assert!(!place.exists());
+    assert!(shows(&mut screen, "This file is no longer on the host."));
+    assert!(shows(&mut screen, "Too large to preview here (31 MB)."));
+}
+
+#[gpui_kit::test]
+fn a_photo_that_cannot_be_drawn_is_saved_when_it_is_too_large(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    let path = "/tmp/a.heif";
+    let host = &computer.host;
+    host.files().is_too_large(path, 31_000_000);
+    host.files().can_be_saved(path, true);
+    let messages = vec![FakeMessage::user("u1", "Look").uploads(1, &[("image", path)])];
+    let mut screen = talking(computer, messages, cx);
+    assert!(shows(&mut screen, "Save a.heif"));
+}
+
+#[gpui_kit::test]
+fn where_a_large_picture_came_from_is_told_in_chinese(cx: &mut TestAppContext) {
+    let computer = too_large(31_000_000, Some(true));
+    let screen = in_chinese(computer, System::Mac, cx);
+    let mut screen = screen;
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    host.writes(
+        "t1",
+        [
+            from("toolImage", SHOT),
+            from("readImage", "/work/a.png"),
+            from("generatedImage", "/work/b.png"),
+        ],
+    );
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    screen.settle();
+    let main = screen.main;
+    screen.click_label(main, "Refund retries, 閒置, Studio Mac");
+    screen.resize_to(1080., 1600.);
+    for told in [
+        "擷取：shot.png",
+        "讀取：a.png",
+        "產生：b.png",
+        "檔案太大，無法在這裡預覽（31 MB）。",
+        "儲存 shot.png",
+    ] {
+        assert!(shows(&mut screen, told), "{told}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_large_picture_the_host_did_not_tell_about_can_be_asked_again(cx: &mut TestAppContext) {
+    let computer = too_large(31_000_000, Some(true));
+    computer.host.files().fails_once_after(SHOT, 1);
+    let mut screen = talking(computer, vec![from("toolImage", SHOT)], cx);
+    let main = screen.main;
+    assert!(shows(&mut screen, "Too large to preview here (31 MB)."));
+    assert!(shows(
+        &mut screen,
+        "Couldn’t check whether it can be saved."
+    ));
+    assert!(!shows(&mut screen, "Save shot.png"));
+    screen.click_label(main, "Try Again");
+    assert!(shows(&mut screen, "Save shot.png"));
+}
+
+#[gpui_kit::test]
+fn how_saving_a_large_picture_went_is_announced(cx: &mut TestAppContext) {
+    let computer = too_large(31_000_000, Some(true));
+    let mut screen = talking(computer, vec![from("toolImage", SHOT)], cx);
+    let main = screen.main;
+    save(&mut screen, "Save shot.png");
+    screen.answer(main, true);
+    let role = screen.look_up("Saved").role();
+    assert_eq!(role, Some(Role::Status));
+}
+
+#[gpui_kit::test]
+fn a_picture_that_cannot_be_drawn_can_be_asked_about_again(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    let path = "/tmp/a.avif";
+    let files = computer.host.files();
+    files.is_too_large(path, 31_000_000);
+    files.can_be_saved(path, true);
+    files.fails_once_after(path, 1);
+    let messages = vec![FakeMessage::user("u1", "Look").uploads(1, &[("image", path)])];
+    let mut screen = talking(computer, messages, cx);
+    let main = screen.main;
+    let told = "Too large to preview here (31 MB). Couldn’t check whether it can be saved.";
+    let read = screen.read_by_screen_reader(main).join("\n");
+    assert!(read.contains(told), "{read}");
+    screen.click_label(main, "Try Again");
+    assert!(shows(&mut screen, "Save a.avif"));
 }

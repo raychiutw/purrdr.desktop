@@ -69,6 +69,7 @@ pub struct ChatView {
     pub background: BackgroundWork,
     pub working_since: Option<Timestamp>,
     pub host_reads_outputs: bool,
+    pub host_tells_running_output: bool,
     pub(crate) pages: Pages,
     pub(crate) selected: Option<ChatKey>,
     pub(crate) listed_as: Option<ChatKey>,

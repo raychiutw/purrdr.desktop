@@ -21,7 +21,7 @@ use gpui_kit::component::{
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, BorderStyle, Bounds, ClipboardItem, ContentMask, Context, DismissEvent, Div,
-    ElementId, Entity, FocusHandle, FollowMode, FontWeight, HighlightStyle, KeyContext,
+    ElementId, Entity, FocusHandle, FollowMode, FontWeight, HighlightStyle, Hsla, KeyContext,
     ListAlignment, ListOffset, ListState, Overflow, Pixels, Role, SharedString, StyleRefinement,
     StyledText, Subscription, Window, canvas, combine_highlights, div, img, list, outline, px,
     transparent_black,
@@ -120,14 +120,20 @@ struct Source {
     viewer: Viewer,
     is_page: bool,
     host_reads_outputs: bool,
+    may_be_running: Option<bool>,
 }
 
 impl Source {
-    fn of(view: &ChatView, viewer: &Viewer, is_page: bool) -> Self {
+    fn of(view: &ChatView, viewer: &Viewer, is_page: bool, status: ChatStatus) -> Self {
+        let is_running = match view.agent_page().filter(|_| is_page) {
+            Some(page) => page.work.state == WorkState::Running,
+            None => matches!(status, ChatStatus::Working | ChatStatus::NeedsYou),
+        };
         Self {
             viewer: viewer.clone(),
             is_page,
             host_reads_outputs: view.host_reads_outputs,
+            may_be_running: view.host_tells_running_output.then_some(is_running),
         }
     }
 
@@ -479,7 +485,12 @@ impl ConversationView {
         let Some(conversation) = self.conversation(view) else {
             return div().into_any_element();
         };
-        let source = Source::of(view, &self.viewer, self.is_page());
+        let source = Source::of(
+            view,
+            &self.viewer,
+            self.is_page(),
+            status_in(state, &self.viewer),
+        );
         let words = Words(state.language);
         let finding = conversation.finding().cloned();
         let finding = finding.as_ref();
@@ -885,6 +896,7 @@ impl ConversationView {
             let picture = HostPicture {
                 path: file.path().to_owned(),
                 told: String::new(),
+                source: None,
             };
             let on = self.on_picture(vec![picture.clone()], cx);
             self.draw_picture(&id, &picture, &file, false, &on, cx)
@@ -1283,7 +1295,7 @@ impl Render for ConversationView {
         let conversation = view.and_then(|view| self.conversation(view));
         let loading_older = conversation.is_some_and(|conversation| conversation.loading_older);
         let banner = view.zip(conversation).and_then(|(view, conversation)| {
-            let source = Source::of(view, &self.viewer, is_page);
+            let source = Source::of(view, &self.viewer, is_page, status_in(&state, &self.viewer));
             banner(&state, conversation, &source, &words, cx)
         });
         let finding = conversation.and_then(Conversation::finding);
@@ -2281,12 +2293,16 @@ fn host_command(
     let ended = ran
         .output
         .as_ref()
-        .map(|_| words.get(Text::HostCommandEnded));
-    let status = time.clone().or(ended.map(str::to_owned));
+        .map(|output| how_it_ended(output.exit_code, words, cx));
     let label = format!("{}: {}", words.get(Text::RanOnHost), ran.command);
-    let icon = match time {
-        Some(_) => Spinner::new().small().into_any_element(),
-        None => Icon::new(MoreIcons::SquareTerminal)
+    let is_running = time.is_some();
+    let status = match time {
+        Some(time) => Some((time, quiet, None)),
+        None => ended,
+    };
+    let icon = match is_running {
+        true => Spinner::new().small().into_any_element(),
+        false => Icon::new(MoreIcons::SquareTerminal)
             .small()
             .flex_none()
             .text_color(quiet)
@@ -2302,7 +2318,7 @@ fn host_command(
                 .min_w_0()
                 .gap(layout::GAP)
                 .child(icon)
-                .when(time.is_none(), |line| {
+                .when(!is_running, |line| {
                     line.child(
                         div()
                             .flex_none()
@@ -2318,12 +2334,16 @@ fn host_command(
                     look,
                     cx,
                 )))
-                .children(status.map(|status| {
-                    div()
+                .children(status.map(|(told, color, mark)| {
+                    labelled(part(id, "status"), Role::Status, told.clone().into())
+                        .flex()
                         .flex_none()
+                        .items_center()
+                        .gap(layout::TIGHT_GAP)
                         .text_size(layout::SMALL_TEXT)
-                        .text_color(quiet)
-                        .child(status)
+                        .text_color(color)
+                        .children(mark)
+                        .child(told)
                 }))
                 .children(stop),
         )
@@ -2335,6 +2355,26 @@ fn host_command(
             has_any.then(|| result_card(output, row, id, look, cx))
         }))
         .into_any_element()
+}
+
+fn how_it_ended(code: Option<i64>, words: &Words, cx: &App) -> (String, Hsla, Option<Icon>) {
+    match code {
+        Some(0) => {
+            let color = theme::color(Token::StatusWorking, cx);
+            let mark = Icon::new(IconName::Check).xsmall().text_color(color);
+            let told = words.get(Text::HostCommandDone).to_owned();
+            (told, color, Some(mark))
+        }
+        Some(code) => {
+            let told = words.get(Text::HostCommandDidNotSucceed);
+            let told = told.replace("{code}", &code.to_string());
+            (told, cx.theme().danger, Some(failure(cx).xsmall()))
+        }
+        None => {
+            let told = words.get(Text::HostCommandEnded).to_owned();
+            (told, cx.theme().muted_foreground, None)
+        }
+    }
 }
 
 fn told_duration(time: Duration, words: &Words) -> String {
@@ -2434,6 +2474,11 @@ fn open_work(
     Some(open.into_any_element())
 }
 
+fn status_in(state: &State, viewer: &Viewer) -> ChatStatus {
+    let chat = state.chat_in(viewer);
+    chat.map_or(ChatStatus::Unknown, |chat| chat.status)
+}
+
 fn whole_output(
     step: &ToolStep,
     id: &SharedString,
@@ -2441,14 +2486,23 @@ fn whole_output(
     words: &Words,
     cx: &App,
 ) -> Option<AnyElement> {
-    if step.has_whole_output() {
+    let read = |name: &'static str, label: Text| {
         let (row, source) = (step.id().clone(), source.clone());
-        let read = Button::new(part(id, "read-output"))
+        let read = Button::new(part(id, name))
             .plain(cx)
             .small()
-            .label(words.get(Text::ReadWholeOutput))
+            .label(words.get(label))
             .on_click(move |_, _, cx| source.act(PageAct::OpenOutput(row.clone()), cx));
-        return Some(h_flex().child(read).into_any_element());
+        Some(h_flex().child(read).into_any_element())
+    };
+    if step.has_whole_output() {
+        return read("read-output", Text::ReadWholeOutput);
+    }
+    let is_running = source
+        .may_be_running
+        .is_some_and(|is_running| is_running || step.runs_in_background());
+    if is_running && step.may_print_more() {
+        return read("read-output-so-far", Text::ReadOutputSoFar);
     }
     let is_cut = step.result().is_some_and(|result| result.truncated);
     if !is_cut || source.host_reads_outputs {

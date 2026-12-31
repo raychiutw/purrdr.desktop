@@ -28,6 +28,7 @@ struct Records {
     background: Option<Value>,
     background_stop: Option<Value>,
     background_stops: Vec<Option<String>>,
+    workflow_stops: Vec<String>,
 }
 
 impl FakeAgent {
@@ -150,6 +151,10 @@ impl FakeAgent {
         self.records().background_stops.clone()
     }
 
+    pub fn workflow_stops(&self) -> Vec<String> {
+        self.records().workflow_stops.clone()
+    }
+
     pub(crate) fn feature(&self) -> Option<&'static str> {
         let can_stop_one = self.records().background.is_some();
         can_stop_one.then_some("agent_stop_one")
@@ -197,8 +202,13 @@ impl FakeAgent {
             }
             "agent.background" => records.background.clone()?,
             "agent.stop" if asked["target"] != "turn" => {
-                let agent = asked["agent_id"].as_str().map(str::to_owned);
-                records.background_stops.push(agent);
+                match asked["run_id"].as_str() {
+                    Some(run) => records.workflow_stops.push(run.into()),
+                    None => {
+                        let agent = asked["agent_id"].as_str().map(str::to_owned);
+                        records.background_stops.push(agent);
+                    }
+                }
                 let stopped = json!({"type": "agent.stop.result", "outcome": "stopped"});
                 let mut stopped = records.background_stop.clone().unwrap_or(stopped);
                 if stopped["type"] != "error" {

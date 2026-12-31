@@ -247,6 +247,7 @@ fn menus_need(
         what_reloads(front, work, state).is_some(),
         state.version_check,
         Work::of(state, front, work),
+        AgentsToStop::seen_by(viewer, state),
     )
 }
 
@@ -886,10 +887,10 @@ fn listen(cx: &mut App) {
     keys::bind_keys(cx);
     commands::listen(cx);
     cx.on_action(|Arrange(action): &Arrange, cx| apply_later(action.clone(), cx));
-    cx.on_action(|AskToStop(task): &AskToStop, cx| {
-        let task = task.clone();
+    cx.on_action(|AskToStop(which): &AskToStop, cx| {
+        let which = which.clone();
         on_front(cx, move |viewer, window, cx| {
-            agents_view::ask_from_menu(viewer, task.as_ref(), window, cx);
+            agents_view::ask_from_menu(viewer, which.as_ref(), window, cx);
         });
     });
     cx.on_action(|NewOf(item): &NewOf, cx| {

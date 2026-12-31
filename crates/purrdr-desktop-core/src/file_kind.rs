@@ -45,6 +45,10 @@ impl HostPath {
         is_undrawable_picture(&self.path)
     }
 
+    pub(crate) fn is_picture(&self) -> bool {
+        self.kind() == FileKind::Picture || self.is_undrawable_picture()
+    }
+
     pub fn is_photo_from_a_phone(&self) -> bool {
         matches!(&*extension(&self.path), "heic" | "heif")
     }
