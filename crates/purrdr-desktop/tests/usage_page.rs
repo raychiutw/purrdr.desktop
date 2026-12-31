@@ -169,7 +169,7 @@ fn a_host_that_is_too_old_leads_to_its_update(cx: &mut TestAppContext) {
     let (mut screen, settings) = open_usage(computer, "Studio Mac", cx);
     assert!(screen.shows(
         settings,
-        "Studio Mac, To see usage, update the host service first."
+        "Studio Mac, To see usage, update the host service to 0.19.0 or later first."
     ));
     screen.click(settings, ("update-host-for-usage", 0_usize));
     assert!(screen.shows(settings, "Host Service"));

@@ -450,12 +450,15 @@ fn what_cannot_be_shown_is_explained(cx: &mut TestAppContext) {
 fn an_old_host_is_told_to_update(cx: &mut TestAppContext) {
     let computer = Computer::new();
     computer.host.managed_files().is_too_old();
+    computer.host.is_version("0.22.0");
     let mut screen = Screen::open_with(computer, System::Mac, support::Notices::default(), cx);
     screen.resize(1080.);
     add_host(&mut screen, "Studio Mac");
     let files = open_files(&mut screen);
     screen.click(files, "allow-files");
     assert!(screen.shows(files, "Update the Host Service to Manage Files"));
+    let told = "The host service on Studio Mac is 0.22.0. This needs 0.24.0 or later.";
+    assert!(screen.shows(files, told));
 }
 
 #[gpui_kit::test]
@@ -1381,4 +1384,23 @@ fn skipping_everything_does_not_say_something_was_uploaded(cx: &mut TestAppConte
         banner(&mut screen, files, "files-done"),
         "Replaced 0, kept both for 0, skipped 1."
     );
+}
+
+#[gpui_kit::test]
+fn a_narrow_window_still_leads_to_every_allowed_folder(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.managed_files().allows("/srv/reports");
+    let mut screen = Screen::open_with(computer, System::Mac, Notices::default(), cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let files = open_files(&mut screen);
+    screen.click(files, "allow-files");
+    assert!(!screen.has(files, "switch-allowed-folder"));
+    let narrow = size(px(600.), px(560.));
+    screen.cx.simulate_window_resize(files, narrow);
+    screen.cx.run_until_parked();
+    screen.click(files, "switch-allowed-folder");
+    screen.pick(files, "reports");
+    let switch = screen.find(files, "switch-allowed-folder");
+    assert_eq!(switch.label(), Some("Allowed Folders: reports"));
 }

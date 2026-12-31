@@ -249,6 +249,10 @@ fn a_host_that_is_too_old_shows_the_command_to_run_there(cx: &mut TestAppContext
     screen.click(settings, "open-host-service");
     assert!(screen.shows(settings, "purrdr update"));
     assert!(screen.has(settings, "update-host-command"));
+    assert!(screen.shows(
+        settings,
+        "To be managed from Purrdr, the host service needs 0.6.1 or later (this host has 0.6.0). Run this on the host:"
+    ));
 }
 
 #[gpui_kit::test]
