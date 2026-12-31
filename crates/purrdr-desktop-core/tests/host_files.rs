@@ -607,7 +607,8 @@ fn a_picture_too_large_to_show_is_saved_where_i_said() {
     assert_eq!(*stage(&running, PICTURE), FileStage::Saved);
     assert_eq!(fs::read(&place).expect("存好的檔案"), b"a large picture");
     assert_eq!(fs::read_dir(folder.path()).expect("資料夾").count(), 1);
-    assert!(support::files::comes_from_elsewhere(&place));
+    let is_marked = support::files::comes_from_elsewhere(&place);
+    assert_eq!(is_marked, !cfg!(target_os = "linux"));
     assert!(shown(&running, PICTURE).too_large.is_some());
 }
 

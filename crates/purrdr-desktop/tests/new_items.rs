@@ -653,9 +653,13 @@ fn a_plain_chat_is_started_with_the_keyboard(cx: &mut TestAppContext) {
     assert!(!has(&mut screen, "new-item-mode"));
     assert!(says(&mut screen, "First Message (Optional)"));
     type_text(&mut screen, "Explain this error");
-    while screen.find(main, START).focused() != Some(true) {
+    for _ in 0..80 {
+        if screen.find(main, START).focused() == Some(true) {
+            break;
+        }
         screen.press("tab");
     }
+    assert_eq!(screen.find(main, START).focused(), Some(true));
     strike(&mut screen, "enter");
     screen.settle();
     assert!(!has(&mut screen, START));
