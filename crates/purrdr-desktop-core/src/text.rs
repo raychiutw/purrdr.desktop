@@ -8067,10 +8067,6 @@ texts! {
         en: "The incomplete file was removed. Try again.",
         zh_hant: "已刪除不完整的檔案。再試一次。",
     }
-    ShowFileSearch {
-        en: "Search",
-        zh_hant: "搜尋",
-    }
     TransfersNotFinished {
         en: "Didn’t Finish ({count})",
         zh_hant: "{count} 個項目沒有傳完",
