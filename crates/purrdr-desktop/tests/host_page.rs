@@ -295,7 +295,12 @@ fn a_read_only_device_is_told_why_it_cannot_change_the_host(cx: &mut TestAppCont
     let files = screen.find(settings, "open-files-page");
     assert_eq!(files.label(), Some("File Management, View only"));
     let shells = screen.find(settings, "open-shells");
-    assert_eq!(shells.label(), Some("Login Shell, Unavailable"));
+    assert_eq!(
+        shells.label(),
+        Some(
+            "Login Shell, Unavailable, Paired as read-only. To use it, pair again without choosing read-only."
+        )
+    );
     assert_eq!(shells.disabled(), Some(true));
     screen.click(settings, "host-icon");
     screen.click(settings, "host-icon-home");

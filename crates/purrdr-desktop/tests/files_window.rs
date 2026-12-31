@@ -9,6 +9,7 @@ use gpui_kit::{
     TestAppContext, VisualTestContext, px, size,
 };
 use purrdr_desktop::{MenuLine, System};
+use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::Computer;
 use support::{
     LEDGER, Notices, SELECT_ALL, Screen, add_host, open_files, open_host_page, strike, there,
@@ -1230,4 +1231,59 @@ fn a_program_has_no_quick_look_in_the_menu(cx: &mut TestAppContext) {
             .told
             .starts_with("Purrdr doesn’t recognize this kind of file")
     );
+}
+
+#[gpui_kit::test]
+fn a_read_only_pairing_on_windows_is_told_to_use_download(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.terminal().is_read_only();
+    let mut screen = Screen::open_with(computer, System::Windows, support::Notices::default(), cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let files = open_files(&mut screen);
+    screen.click(files, "allow-files");
+    let report = on_this_computer(&screen, "report.csv", "1");
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    assert_eq!(
+        banner(&mut screen, files, "files-read-only"),
+        "This computer is paired as read-only and can’t upload. You can still use Download… to save files."
+    );
+}
+
+#[gpui_kit::test]
+fn a_narrow_window_on_windows_shows_searching_as_a_button(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Windows, &["a.pdf"], cx);
+    let narrow = size(px(568.), px(560.));
+    screen.cx.simulate_window_resize(files, narrow);
+    screen.cx.run_until_parked();
+    assert!(!screen.has(files, "search-files"));
+    screen.click(files, "show-file-search");
+    screen.write_in(files, "a");
+    assert!(screen.has(files, "search-files"));
+}
+
+#[gpui_kit::test]
+fn deleting_a_few_files_names_them_in_chinese(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    let chinese = LanguageChoice::Fixed(Language::TraditionalChinese);
+    computer
+        .open("en-US")
+        .apply(Action::ChooseLanguage(chinese));
+    let mut screen = Screen::open_with(computer, System::Mac, Notices::default(), cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    for name in ["a.txt", "b.txt"] {
+        host.managed_files().has_file(&there(name), name);
+    }
+    let files = open_files(&mut screen);
+    screen.click(files, "allow-files");
+    screen.double_click(files, LEDGER.to_owned());
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, "cmd-a");
+    screen.press_in(files, "cmd-backspace");
+    assert!(screen.is_asked(files, "要刪除這 2 個檔案嗎？"));
+    let told = "「a.txt」與「b.txt」會從 Studio Mac 永久刪除。刪除的檔案無法復原。";
+    assert!(screen.is_asked(files, told));
+    screen.answer(files, false);
 }
