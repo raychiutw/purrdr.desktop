@@ -1515,6 +1515,14 @@ texts! {
         en: "Copy",
         zh_hant: "拷貝",
     }
+    CopyCommandInStep {
+        en: "Copy the command in step {step}",
+        zh_hant: "拷貝第 {step} 步的指令",
+    }
+    CopyCommandFor {
+        en: "Copy the command for {name}",
+        zh_hant: "拷貝 {name}的指令",
+    }
     Copied {
         en: "Copied",
         zh_hant: "已拷貝",

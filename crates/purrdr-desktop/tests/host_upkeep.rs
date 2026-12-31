@@ -253,7 +253,11 @@ fn herdr_is_installed_after_agreeing_to_what_it_changes(cx: &mut TestAppContext)
     }));
     wait(&mut screen, 2);
     assert!(screen.shows(settings, "herdr wasn't installed. The host doesn't have permission to write there.\nThe host says: permission denied"));
-    assert!(screen.has(settings, "install-herdr-command"));
+    let unix = screen.find(settings, "install-herdr-command");
+    assert_eq!(unix.label(), Some("Copy the command for macOS or Linux"));
+    let windows = screen.find(settings, "install-herdr-on-windows-command");
+    let name = "Copy the command for Windows (PowerShell)";
+    assert_eq!(windows.label(), Some(name));
     assert!(screen.has(settings, "set-up-herdr"));
     studio.upkeep().setup_is(json!({"phase": "done"}));
     studio.herdr(Herdr::Running);

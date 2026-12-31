@@ -304,6 +304,54 @@ fn the_steps_name_the_keys_of_windows(cx: &mut TestAppContext) {
     }
 }
 
+fn copies(screen: &mut Screen, window: AnyWindowHandle, named: &[(&'static str, &str)]) {
+    for (button, name) in named {
+        assert_eq!(screen.find(window, *button).label(), Some(*name));
+    }
+}
+
+#[gpui_kit::test]
+fn each_copy_button_says_what_it_copies(cx: &mut TestAppContext) {
+    let nestor = FakeTool::new("nestor", "Nestor").state("not_paired");
+    let (mut screen, settings) = with_tools([nestor], System::CURRENT, cx);
+    screen.click(settings, row(0));
+    let named = [
+        ("make-link-command", "Copy the command for macOS or Windows"),
+        ("make-link-on-linux-command", "Copy the command for Linux"),
+        ("hand-over-link-command", "Copy the command in step 3"),
+    ];
+    copies(&mut screen, settings, &named);
+    screen.click(settings, "hand-over-link-command");
+    let named = [("hand-over-link-command", "Copied"), named[0]];
+    copies(&mut screen, settings, &named);
+}
+
+#[gpui_kit::test]
+fn copy_buttons_are_told_apart_in_chinese_on_a_mac(cx: &mut TestAppContext) {
+    let nestor = FakeTool::new("nestor", "Nestor").state("not_paired");
+    let (mut screen, settings) = in_chinese([nestor], System::Mac, cx);
+    screen.click(settings, row(0));
+    let named = [
+        ("make-link-command", "拷貝 macOS 或 Windows 主機的指令"),
+        ("make-link-on-linux-command", "拷貝 Linux 主機的指令"),
+        ("hand-over-link-command", "拷貝第 3 步的指令"),
+    ];
+    copies(&mut screen, settings, &named);
+}
+
+#[gpui_kit::test]
+fn copy_buttons_are_told_apart_in_chinese_on_windows(cx: &mut TestAppContext) {
+    let nestor = FakeTool::new("nestor", "Nestor").state("not_paired");
+    let (mut screen, settings) = in_chinese([nestor], System::Windows, cx);
+    screen.click(settings, row(0));
+    let named = [
+        ("make-link-command", "複製 macOS 或 Windows 主機的指令"),
+        ("make-link-on-linux-command", "複製 Linux 主機的指令"),
+        ("hand-over-link-command", "複製第 3 步的指令"),
+    ];
+    copies(&mut screen, settings, &named);
+}
+
 #[gpui_kit::test]
 fn a_host_that_tells_its_system_gets_one_command(cx: &mut TestAppContext) {
     let computer = Computer::new();
@@ -315,6 +363,11 @@ fn a_host_that_tells_its_system_gets_one_command(cx: &mut TestAppContext) {
     let settings = open_host_page(&mut screen);
     screen.click(settings, row(0));
     assert!(!screen.has(settings, "make-link-on-linux-command"));
+    let named = [
+        ("make-link-command", "Copy the command in step 1"),
+        ("hand-over-link-command", "Copy the command in step 3"),
+    ];
+    copies(&mut screen, settings, &named);
     tab_to(&mut screen, settings, "make-link-command".into());
     strike(&mut screen, "enter");
     let copied = screen.cx.read_from_clipboard().and_then(|item| item.text());

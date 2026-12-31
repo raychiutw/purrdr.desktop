@@ -10,7 +10,7 @@ use purrdr_desktop_core::{
 
 use crate::controls::ButtonLook as _;
 use crate::layout;
-use crate::parts::{Command, Words, note};
+use crate::parts::{Command, Copies, Words, note};
 use crate::system_panels::Question;
 use crate::upkeep_parts::{
     Door, Mark, act, check_again, door, fact, group, not_read, offline, outcome, read_only,
@@ -116,13 +116,19 @@ fn commands(need: HerdrNeed, words: &Words, cx: &App) -> Div {
         HerdrNeed::Start => shown.child(Command::new("start-herdr-command", START, words)),
         HerdrNeed::Install => shown
             .child(note(words.get(Text::OnMacAndLinux), cx))
-            .child(Command::new("install-herdr-command", INSTALL, words))
+            .child(
+                Command::new("install-herdr-command", INSTALL, words)
+                    .told_as(Copies::CommandFor(Text::OnMacAndLinux)),
+            )
             .child(note(words.get(Text::OnWindows), cx))
-            .child(Command::new(
-                "install-herdr-on-windows-command",
-                INSTALL_ON_WINDOWS,
-                words,
-            )),
+            .child(
+                Command::new(
+                    "install-herdr-on-windows-command",
+                    INSTALL_ON_WINDOWS,
+                    words,
+                )
+                .told_as(Copies::CommandFor(Text::OnWindows)),
+            ),
     }
 }
 

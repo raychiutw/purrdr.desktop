@@ -23,8 +23,8 @@ use crate::controls::{ButtonLook as _, row_button};
 use crate::host_status::{in_brief, method};
 use crate::menu::{Choice, Menu, opens_menu};
 use crate::parts::{
-    Command, UPDATE, Words, card, heading, labelled, note, paragraph, set_apart, small_note,
-    text_button,
+    Command, Copies, UPDATE, Words, card, heading, labelled, note, paragraph, set_apart,
+    small_note, text_button,
 };
 use crate::relay_rows::{act, renew, shown_address, token_notice, told_standing};
 use crate::relay_upkeep::{latest, maintenance, news};
@@ -878,7 +878,8 @@ impl RelayView {
             .child(step(
                 "1",
                 words.get(Text::RunOnHostTerminal),
-                Command::new("relay-setup-command", RELAY_SETUP_COMMAND, words),
+                Command::new("relay-setup-command", RELAY_SETUP_COMMAND, words)
+                    .told_as(Copies::CommandInStep("1")),
                 cx,
             ))
             .child(step("2", words.get(Text::PasteSetupCode), code, cx))

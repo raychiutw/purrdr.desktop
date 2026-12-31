@@ -12,7 +12,7 @@ use crate::add_host::{failure_page, page};
 use crate::controls::ButtonLook as _;
 use crate::fingerprint::{Answers, Comparison};
 use crate::parts::{
-    Command, START, UPDATE, Words, continue_button, heading, note, paragraph, warning,
+    Command, Copies, START, UPDATE, Words, continue_button, heading, note, paragraph, warning,
 };
 use crate::{app, layout};
 
@@ -175,9 +175,15 @@ pub fn confirm(key: &PresentedHostKey, answers: Answers, words: &Words, cx: &App
         .map_or(key.algorithm.as_str(), |kind| kind.name);
     let look = v_flex().gap(layout::GAP).map(|look| match &kind {
         Some(kind) => look
-            .child(Command::new("unix-host-key", kind.on_unix, words))
+            .child(
+                Command::new("unix-host-key", kind.on_unix, words)
+                    .told_as(Copies::CommandFor(Text::OnMacAndLinux)),
+            )
             .child(note(words.get(Text::OnWindowsHost), cx))
-            .child(Command::new("windows-host-key", kind.on_windows, words)),
+            .child(
+                Command::new("windows-host-key", kind.on_windows, words)
+                    .told_as(Copies::CommandFor(Text::OnWindows)),
+            ),
         None => look,
     });
     let where_to_look = match kind {

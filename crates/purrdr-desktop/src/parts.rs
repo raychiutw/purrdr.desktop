@@ -256,6 +256,29 @@ pub struct CopyButton {
     look: CopyLook,
     words: Words,
     text: TextToCopy,
+    copies: Option<Copies>,
+}
+
+#[derive(Clone, Copy)]
+pub enum Copies {
+    CommandInStep(&'static str),
+    CommandFor(Text),
+}
+
+impl Copies {
+    fn told(self, words: &Words, cx: &App) -> SharedString {
+        let told = match self {
+            Self::CommandInStep(step) => {
+                let told = words.copying(Text::CopyCommandInStep, cx);
+                told.replace("{step}", step)
+            }
+            Self::CommandFor(host) => {
+                let told = words.copying(Text::CopyCommandFor, cx);
+                told.replace("{name}", words.get(host))
+            }
+        };
+        told.into()
+    }
 }
 
 struct Copying {
@@ -277,7 +300,13 @@ impl CopyButton {
             look,
             words: *words,
             text: Rc::new(text),
+            copies: None,
         }
+    }
+
+    pub fn told_as(mut self, copies: Copies) -> Self {
+        self.copies = Some(copies);
+        self
     }
 }
 
@@ -295,6 +324,8 @@ impl RenderOnce for CopyButton {
             SharedString::from(self.words.copying(said, cx))
         };
         let name = said(self.name, cx);
+        let copies = self.copies.filter(|_| !copied);
+        let told = copies.map_or_else(|| name.clone(), |copies| copies.told(&self.words, cx));
         let text = self.text;
         let button = Button::new(self.id)
             .track_focus(&focus)
@@ -304,7 +335,7 @@ impl RenderOnce for CopyButton {
             } else {
                 IconName::Copy
             })
-            .accessibility_label(name.clone())
+            .accessibility_label(told)
             .on_click(move |_, _, cx| {
                 let Some(text) = text(cx) else {
                     return;
@@ -361,6 +392,11 @@ impl Command {
             line,
             copy: CopyButton::new(id, Text::Copy, CopyLook::InCommand, words, text),
         }
+    }
+
+    pub fn told_as(mut self, copies: Copies) -> Self {
+        self.copy = self.copy.told_as(copies);
+        self
     }
 }
 

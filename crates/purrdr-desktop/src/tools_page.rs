@@ -11,7 +11,7 @@ use purrdr_desktop_core::{
 use crate::add_host::step;
 use crate::controls::ButtonLook as _;
 use crate::host_status::moment_in_a_sentence;
-use crate::parts::{Command, Words, card, heading, note, small_note};
+use crate::parts::{Command, Copies, Words, card, heading, note, small_note};
 use crate::system::{System, running};
 use crate::upkeep_parts::{
     Door, Mark, act, check_again, door, doors, fact, group, not_read, offline, outcome, too_old,
@@ -254,19 +254,26 @@ pub fn pairing_steps(tool: &ToolOnHost, words: &Words, cx: &App) -> Div {
     };
     let commands = v_flex().w_full().gap(layout::GAP);
     let commands = match make_a_link {
-        LinkCommand::ForThisHost(command) => {
-            commands.child(Command::new("make-link-command", command, words))
-        }
+        LinkCommand::ForThisHost(command) => commands.child(
+            Command::new("make-link-command", command, words).told_as(Copies::CommandInStep("1")),
+        ),
         LinkCommand::BySystem {
             on_mac_and_windows,
             on_linux,
         } => commands
             .child(note(words.get(Text::HostOnMacOrWindows), cx))
-            .child(Command::new("make-link-command", on_mac_and_windows, words))
+            .child(
+                Command::new("make-link-command", on_mac_and_windows, words)
+                    .told_as(Copies::CommandFor(Text::HostOnMacOrWindows)),
+            )
             .child(note(words.get(Text::HostOnLinux), cx))
-            .child(Command::new("make-link-on-linux-command", on_linux, words)),
+            .child(
+                Command::new("make-link-on-linux-command", on_linux, words)
+                    .told_as(Copies::CommandFor(Text::HostOnLinux)),
+            ),
     };
-    let hand_over = Command::new("hand-over-link-command", hand_over, words);
+    let hand_over = Command::new("hand-over-link-command", hand_over, words)
+        .told_as(Copies::CommandInStep("3"));
     v_flex()
         .w_full()
         .gap(layout::WIDE_GAP)

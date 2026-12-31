@@ -201,6 +201,10 @@ fn the_setup_code_is_hidden_until_i_ask(cx: &mut TestAppContext) {
     let (mut screen, settings) = has_code(cx);
     assert!(screen.shows(settings, "Set Up the Relay on Studio Mac"));
     assert_eq!(code(&mut screen, settings), HIDDEN);
+    let command = screen.find(settings, "relay-setup-command");
+    assert_eq!(command.label(), Some("Copy the command in step 1"));
+    let copy = screen.find(settings, "copy-setup-code");
+    assert_eq!(copy.label(), Some("Copy Setup Code"));
     screen.click_label(settings, "Show Setup Code");
     let shown = code(&mut screen, settings);
     assert!(shown.starts_with("Setup code, purrdr-relay-v1:"));

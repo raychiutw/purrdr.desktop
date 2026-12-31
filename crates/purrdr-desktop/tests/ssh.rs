@@ -56,6 +56,11 @@ fn a_new_host_key_is_compared_before_signing_in(cx: &mut TestAppContext) {
         main,
         r"ssh-keygen -lf $env:ProgramData\ssh\ssh_host_ed25519_key.pub"
     ));
+    let unix = screen.find(main, "unix-host-key");
+    assert_eq!(unix.label(), Some("Copy the command for macOS or Linux"));
+    let windows = screen.find(main, "windows-host-key");
+    let name = "Copy the command for Windows (PowerShell)";
+    assert_eq!(windows.label(), Some(name));
     let fingerprint = screen.computer.ssh().fingerprint();
     let shown = format!("SSH fingerprint (ED25519): {fingerprint}");
     assert!(screen.shows(main, &shown));
