@@ -4053,7 +4053,7 @@ texts! {
     }
     OfflineWithoutCopy {
         en: "The Host Is Offline and This Chat Has No Offline Copy",
-        zh_hant: "主機離線，這個聊天也沒有離線內容",
+        zh_hant: "這台主機離線，這個聊天也沒有離線內容",
     }
     ChatWithoutCopy {
         en: "This Chat Has No Offline Copy",

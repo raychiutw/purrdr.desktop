@@ -5,7 +5,9 @@ use gpui_kit::{App, Div, Role, div};
 use purrdr_desktop_core::{Action, OfflineContent, OfflineNews, State, Text, Token, told_size};
 
 use crate::controls::{ButtonLook as _, Switch};
-use crate::parts::{Words, card, choice, explained, heading, labelled, note, small_note};
+use crate::parts::{
+    Words, card, choice, explained, heading, labelled, note, paragraph, small_note,
+};
 use crate::system_panels::Question;
 use crate::{app, layout, theme};
 
@@ -96,7 +98,7 @@ fn space(state: &State, words: &Words, cx: &App) -> Div {
             v_flex()
                 .flex_1()
                 .min_w_0()
-                .child(words.get(Text::SpaceUsed))
+                .child(paragraph(words.get(Text::SpaceUsed)))
                 .child(small_note(&used, cx)),
         )
         .child(
