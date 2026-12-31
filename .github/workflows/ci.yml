@@ -15,6 +15,7 @@ concurrency:
 
 env:
   CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_STRIP: symbols
   LINUX_PACKAGES: >-
     build-essential pkg-config libfontconfig-dev libwayland-dev
     libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libvulkan1 libegl1
