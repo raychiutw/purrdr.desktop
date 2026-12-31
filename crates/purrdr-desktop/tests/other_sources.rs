@@ -379,6 +379,84 @@ fn the_heads_of_agent_messages_can_be_read_larger(cx: &mut TestAppContext) {
     assert!(larger.1 > usual.1, "{larger:?} {usual:?}");
 }
 
+fn reading_letters<'a>(letters: &[(&str, &str, &str)], cx: &'a mut TestAppContext) -> Screen<'a> {
+    let mut screen = with_two_sources(cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    let letters = FakeMessage::letters("m2", "received", letters).at("2026-01-05T01:54:00Z");
+    host.writes("nestor:a1", [letters]);
+    host.shows_elsewhere([FakeOtherChat::new("nestor", "a1", "Ledger totals")
+        .status("working")
+        .can(&["read"])]);
+    screen.settle();
+    screen.click_label(main, LEDGER);
+    screen
+}
+
+#[gpui_kit::test]
+fn an_agent_message_is_headed_by_its_name_above_its_subject(cx: &mut TestAppContext) {
+    let subject =
+        "Confirm that refunds are still listed after closing the month, and write it down";
+    let mut screen = reading_letters(&[("Review Bot", subject, "Thanks.")], cx);
+    let main = screen.main;
+    let at = |screen: &mut Screen, part: &str| screen.find(main, format!("m2#0-{part}")).bounds();
+    let (fold, mark, who) = (
+        at(&mut screen, "fold"),
+        at(&mut screen, "mark"),
+        at(&mut screen, "who"),
+    );
+    let (about, time) = (at(&mut screen, "about"), at(&mut screen, "time"));
+    assert!(fold.right() <= mark.left(), "{fold:?} {mark:?}");
+    assert!(mark.right() <= who.left(), "{mark:?} {who:?}");
+    assert!(who.bottom() <= about.top(), "{who:?} {about:?}");
+    assert_eq!(who.left(), about.left());
+    assert!(about.right() <= time.left(), "{about:?} {time:?}");
+    screen.come_back(main);
+    for _ in 0..4 {
+        screen.press(BIGGER);
+    }
+    let larger = at(&mut screen, "time");
+    assert!(larger.size.height > time.size.height, "{larger:?} {time:?}");
+    let toggle = at(&mut screen, "toggle");
+    let (about, who) = (at(&mut screen, "about"), at(&mut screen, "who"));
+    assert!(about.bottom() <= toggle.bottom(), "{about:?} {toggle:?}");
+    assert!(about.right() <= larger.left(), "{about:?} {larger:?}");
+    assert!(who.bottom() <= about.top(), "{who:?} {about:?}");
+}
+
+#[gpui_kit::test]
+fn copying_one_of_many_agent_messages_is_beside_its_time(cx: &mut TestAppContext) {
+    let letters = [
+        ("Review Bot", "Check finished", "All 214 tests pass."),
+        ("Release Bot", "Ready", "Tagged."),
+    ];
+    let mut screen = reading_letters(&letters, cx);
+    let main = screen.main;
+    screen.click(main, "m2#0-toggle");
+    for place in 0..2 {
+        let at = |screen: &mut Screen, part: &str| {
+            screen.find(main, format!("m2#0-{place}-{part}")).bounds()
+        };
+        let copy = at(&mut screen, "copy-letter");
+        let (time, body) = (at(&mut screen, "time"), at(&mut screen, "body"));
+        assert!(time.right() <= copy.left(), "{time:?} {copy:?}");
+        assert!(copy.bottom() <= body.top(), "{copy:?} {body:?}");
+    }
+}
+
+#[gpui_kit::test]
+fn copying_the_only_agent_message_is_below_it(cx: &mut TestAppContext) {
+    let checked = ("Review Bot", "Check finished", "All 214 tests pass.");
+    let mut screen = reading_letters(&[checked], cx);
+    let main = screen.main;
+    screen.click(main, "m2#0-toggle");
+    let copy = screen.find(main, "m2#0-0-copy-letter").bounds();
+    let body = screen.find(main, "m2#0-0-body").bounds();
+    let mark = screen.find(main, "m2#0-mark").bounds();
+    assert!(body.bottom() <= copy.top(), "{body:?} {copy:?}");
+    assert!(body.left() >= mark.left(), "{body:?} {mark:?}");
+}
+
 #[gpui_kit::test]
 fn a_chat_without_a_terminal_can_still_be_searched(cx: &mut TestAppContext) {
     let mut screen = can_do(&["read"], cx);
