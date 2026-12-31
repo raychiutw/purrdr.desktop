@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{Hsla, Rgba, TestAppContext};
-use purrdr_desktop::{MENU_DETAIL, Opening, System, start_as};
+use purrdr_desktop::{MENU_DETAIL, Opening, REQUEST_BOX, System, start_as};
 use purrdr_desktop_core::{Action, AppearanceChoice, Color, Desktop, Palette, PaletteMode, Token};
 use support::{Notices, Startup, TrayArea};
 
@@ -176,5 +176,19 @@ fn a_plain_button_stands_out_from_the_page_and_from_a_button_that_is_off(cx: &mu
                 assert!(contrast(shown, off) > 1.1, "{system:?} 停用");
             }
         }
+    }
+}
+
+#[test]
+fn what_an_agent_asks_for_is_in_a_box_drawn_like_the_page() {
+    for (mode, part) in [(PaletteMode::Light, 0xFF), (PaletteMode::Dark, 0)] {
+        let shown = Palette::new(mode).color(REQUEST_BOX);
+        let drawn = Color {
+            red: part,
+            green: part,
+            blue: part,
+            opacity: 1.,
+        };
+        assert_eq!(shown, drawn, "{mode:?}");
     }
 }
