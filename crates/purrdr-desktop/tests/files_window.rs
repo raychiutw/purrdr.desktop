@@ -445,9 +445,18 @@ fn the_host_page_turns_files_off_again(cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(System::Mac, &["README.md"], cx);
     screen.close(files);
     let settings = open_host_page(&mut screen);
+    let door = |screen: &mut Screen| {
+        let door = screen.find(settings, "open-files-page");
+        door.label().map(str::to_owned)
+    };
+    let expected = "File Management, 1 allowed folder";
+    assert_eq!(door(&mut screen).as_deref(), Some(expected));
     screen.click(settings, "open-files-page");
     assert!(screen.shows(settings, "~"));
     screen.click(settings, "manage-files");
+    screen.click(settings, "leave-host");
+    assert_eq!(door(&mut screen).as_deref(), Some("File Management, Off"));
+    screen.click(settings, "open-files-page");
     let known = screen.cx.windows();
     screen.click(settings, "open-files-window");
     let files = screen.opened_since(&known).expect("檔案視窗");

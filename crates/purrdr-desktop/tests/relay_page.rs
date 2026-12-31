@@ -504,9 +504,9 @@ fn a_connection_moves_to_another_relay(system: System, cx: &mut TestAppContext) 
     picks_the_other_relay(&mut screen, settings);
     assert!(!screen.shows(settings, "Edit Relay Connection"));
     let saved = screen.saved();
-    let using = saved.state().relays.iter();
-    let using = using.filter(|service| service.address == relay);
-    assert_eq!(using.map(|service| service.hosts.len()).sum::<usize>(), 2);
+    let ways = saved.state().hosts[0].connections.all().iter();
+    let relays: Vec<_> = ways.filter_map(|way| way.relay.as_deref()).collect();
+    assert_eq!(relays, [relay]);
 }
 
 #[gpui_kit::test]

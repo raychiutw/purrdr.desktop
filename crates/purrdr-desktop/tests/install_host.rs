@@ -222,6 +222,9 @@ fn with_its_service(computer: Computer, cx: &mut TestAppContext) -> (Screen<'_>,
 #[gpui_kit::test]
 fn the_service_is_removed_after_agreeing_and_can_be_installed_again(cx: &mut TestAppContext) {
     let (mut screen, settings) = with_its_service(reachable(), cx);
+    assert!(screen.shows(settings, "Maintenance"));
+    let after = "After removing it, reinstall it to use this host in Purrdr again.";
+    assert!(screen.shows(settings, after));
     screen.click(settings, "remove-host-service");
     assert!(screen.is_asked(settings, "Remove the Host Service?"));
     assert!(screen.is_asked(settings, "After removing it, this host can’t be used in Purrdr until you reinstall the host service. All paired devices will disconnect and must be paired again. herdr and its agents aren’t affected."));

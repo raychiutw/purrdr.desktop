@@ -10744,11 +10744,13 @@ mod tests {
                     "Connect to the host to see or change Hosts and Appearance. {}",
                     works[0]
                 ),
-                format!("連上主機後才能查看與更改主機、外觀。{}", works[1]),
+                format!("連上主機後才能查看與更改主機與外觀。{}", works[1]),
             ]
         );
         let three = told(&[Text::Hosts, Text::Appearance, Text::Notifications]);
         assert!(three[0].contains("change Hosts, Appearance, and Notifications."));
-        assert!(three[1].contains("更改主機、外觀、通知。"));
+        assert!(three[1].contains("更改主機、外觀與通知。"));
+        let shells = told(&[Text::LoginShell, Text::PairedDevices]);
+        assert!(shells[1].contains("更改登入 Shell 與已配對裝置。"));
     }
 }
