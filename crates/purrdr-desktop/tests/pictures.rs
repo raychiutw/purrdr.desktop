@@ -551,9 +551,9 @@ fn how_saving_a_large_picture_went_is_announced(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_photo_that_cannot_be_drawn_can_be_asked_about_again(cx: &mut TestAppContext) {
+fn a_picture_that_cannot_be_drawn_can_be_asked_about_again(cx: &mut TestAppContext) {
     let computer = Computer::new();
-    let path = "/tmp/a.heif";
+    let path = "/tmp/a.avif";
     let files = computer.host.files();
     files.is_too_large(path, 31_000_000);
     files.can_be_saved(path, true);
@@ -565,5 +565,5 @@ fn a_photo_that_cannot_be_drawn_can_be_asked_about_again(cx: &mut TestAppContext
     let read = screen.read_by_screen_reader(main).join("\n");
     assert!(read.contains(told), "{read}");
     screen.click_label(main, "Try Again");
-    assert!(shows(&mut screen, "Save a.heif"));
+    assert!(shows(&mut screen, "Save a.avif"));
 }
