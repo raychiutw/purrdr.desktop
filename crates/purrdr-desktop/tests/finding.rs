@@ -1,7 +1,7 @@
 mod support;
 
 use gpui_kit::test::{TestInput, TestQueryExt as _, TestWindowExt as _};
-use gpui_kit::{App, ElementInputHandler, Pixels, TestAppContext};
+use gpui_kit::{App, ElementInputHandler, Pixels, TestAppContext, px};
 use purrdr_desktop::{System, find_input};
 use purrdr_desktop_core::Viewer;
 use purrdr_desktop_testing::{FakeChat, FakeMessage};
@@ -202,6 +202,77 @@ fn the_conversation_can_be_read_larger(cx: &mut TestAppContext) {
     assert_eq!(screen.saved().state().text_size.percent(), 80);
     assert!(!screen.can_choose("Make Text Smaller"));
     assert!(screen.can_choose("Make Text Bigger"));
+}
+
+fn every_text_size_fits(system: System, cx: &mut TestAppContext) {
+    let steps = "Read, Bash, 2 steps";
+    let long = "a".repeat(160);
+    let mine = format!("Why does {long} happen?");
+    let said = format!("Because of {long} and 發票金額不對，所以要重新計算一次。");
+    let code = format!("```rust\nfn main() {{ let {long} = 1; }}\n```");
+    let table = format!("| Name | Detail | Amount |\n|---|---|---|\n| {long} | {long} | 200 |");
+    let messages = vec![
+        FakeMessage::user("u1", &mine),
+        FakeMessage::agent("a1", &format!("{said}\n\n{code}\n\n{table}")),
+        FakeMessage::new("a2", "assistant").calls("c1", "Read", &long),
+        FakeMessage::new("r1", "user").returned("c1", &long),
+        FakeMessage::new("a3", "assistant").calls("c2", "Bash", &long),
+    ];
+    let mut screen = reading(system, messages, cx);
+    let labels = [
+        format!("You: {mine}"),
+        format!("Claude Code: {said}"),
+        "Code: rust".to_owned(),
+        "Table".to_owned(),
+        steps.to_owned(),
+        format!("Read: {long}"),
+        format!("Bash: {long}"),
+    ];
+    let main = screen.main;
+    screen.click_label(main, steps);
+    let (bigger, smaller) = match system {
+        System::Mac => ("cmd-+", "cmd--"),
+        System::Windows | System::Linux => ("ctrl-+", "ctrl--"),
+    };
+    for (key, percent) in [(bigger, 200), (smaller, 80)] {
+        for _ in 0..8 {
+            screen.press(key);
+        }
+        assert_eq!(screen.saved().state().text_size.percent(), percent);
+        for width in [1400., 1080., 480.] {
+            screen.resize_to(width, 6000.);
+            screen.settle();
+            let field = screen.look_up(COMPOSER).bounds();
+            let rows = labels
+                .each_ref()
+                .map(|label| screen.look_up(label).bounds());
+            for (label, row) in labels.iter().zip(&rows) {
+                assert!(
+                    row.left() >= field.left() - px(40.) && row.right() <= field.right() + px(40.),
+                    "{percent}% {width} {label}: {row:?} {field:?}"
+                );
+                assert!(row.size.width <= px(840.), "{percent}% {width} {label}");
+            }
+            for pair in rows.windows(2) {
+                assert!(pair[0].bottom() <= pair[1].top(), "{percent}% {width}");
+            }
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn every_text_size_fits_on_macos(cx: &mut TestAppContext) {
+    every_text_size_fits(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn every_text_size_fits_on_windows(cx: &mut TestAppContext) {
+    every_text_size_fits(System::Windows, cx);
+}
+
+#[gpui_kit::test]
+fn every_text_size_fits_on_linux(cx: &mut TestAppContext) {
+    every_text_size_fits(System::Linux, cx);
 }
 
 #[gpui_kit::test]

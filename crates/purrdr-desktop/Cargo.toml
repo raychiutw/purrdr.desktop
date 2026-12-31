@@ -27,7 +27,7 @@ zbus = "5"
 block2 = "0.6"
 objc2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSAccessibility", "NSAccessibilityProtocols", "NSAlert", "NSApplication", "NSAttributedString", "NSButton", "NSCell", "NSColor", "NSControl", "NSDockTile", "NSDragging", "NSDraggingItem", "NSDraggingSession", "NSEvent", "NSFilePromiseProvider", "NSFont", "NSGraphics", "NSImage", "NSMenu", "NSMenuItem", "NSMenuItemBadge", "NSPanel", "NSParagraphStyle", "NSPasteboard", "NSResponder", "NSText", "NSTextField", "NSView", "NSVisualEffectView", "NSWindow", "NSWorkspace"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSAppleEventDescriptor", "NSAppleEventManager", "NSArray", "NSAttributedString", "NSBundle", "NSDictionary", "NSError", "NSGeometry", "NSObjCRuntime", "NSOperation", "NSRange", "NSRunLoop", "NSString", "NSURL", "NSValue", "objc2-core-services"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSAppleEventDescriptor", "NSAppleEventManager", "NSArray", "NSAttributedString", "NSBundle", "NSData", "NSDictionary", "NSError", "NSGeometry", "NSObjCRuntime", "NSOperation", "NSRange", "NSRunLoop", "NSString", "NSURL", "NSValue", "objc2-core-services"] }
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 raw-window-handle = "0.6"
 smappservice-rs = "0.1.3"

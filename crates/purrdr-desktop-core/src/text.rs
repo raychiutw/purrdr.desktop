@@ -6715,6 +6715,10 @@ texts! {
         en: "Your message wasn’t sent, and your other attachments are still here.",
         zh_hant: "訊息沒有送出，其他附件都還在。",
     }
+    UploadUsesQuota {
+        en: "Purrdr is now connected through the relay, so uploading the rest uses your Cloudflare quota. Your message wasn’t sent, and your attachments are still here.",
+        zh_hant: "現在改經 Cloudflare 中繼連線，繼續上傳會用到額度。訊息沒有送出，附件都還在。",
+    }
     UploadStopped {
         en: "Upload Stopped",
         zh_hant: "已停止上傳",
@@ -6847,6 +6851,26 @@ texts! {
         en: "Reply to Whole Message",
         zh_hant: "回覆整則訊息",
     }
+    ReplyToPartEllipsis {
+        en: "Reply to Part of Message…",
+        zh_hant: "回覆部分文字…",
+    }
+    ReplyToPart {
+        en: "Reply to Part of Message",
+        zh_hant: "回覆部分文字",
+    }
+    ReplyToPartTold {
+        en: "Hold Shift and use the arrow keys to select the text to reply to.",
+        zh_hant: "按住 Shift 再用方向鍵，選取要回覆的文字。",
+    }
+    MessageText {
+        en: "Message Text",
+        zh_hant: "訊息內容",
+    }
+    Reply {
+        en: "Reply",
+        zh_hant: "回覆",
+    }
     CopyWholeMessage {
         en: "Copy Whole Message",
         zh_hant: "拷貝整則訊息",
@@ -6950,6 +6974,10 @@ texts! {
     RunsOnTheHost {
         en: "This runs on the host and won’t be sent to {agent}.",
         zh_hant: "這會在主機上執行，不會送給 {agent}。",
+    }
+    ResultInTheTerminal {
+        en: "To see the result, open the terminal.",
+        zh_hant: "結果請到終端機看。",
     }
     RanOnHost {
         en: "Ran on host",

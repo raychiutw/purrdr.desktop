@@ -15,6 +15,7 @@ use crate::controls::edged;
 use crate::conversation_view::ConversationView;
 use crate::menu::{Choice, Menu};
 use crate::parts::{Words, labelled};
+use crate::quote_part_view::choose_part;
 use crate::system::habits;
 use crate::{app, layout, theme};
 
@@ -159,12 +160,12 @@ impl Replying {
         })
     }
 
-    fn message(&self, cx: &App) -> Option<String> {
+    pub fn message(&self, cx: &App) -> Option<String> {
         let view = self.desktop.read(cx).state().view(&self.viewer)?;
         view.conversation.message(&self.row).map(str::to_owned)
     }
 
-    fn quote(&self, text: String, window: &mut Window, cx: &mut App) {
+    pub fn quote(&self, text: String, window: &mut Window, cx: &mut App) {
         let quote = Action::Quote(self.chat.clone(), Typed::new(text));
         app::apply_later(quote, cx);
         let conversation = self.conversation.clone();
@@ -221,10 +222,11 @@ impl Replying {
 pub fn shown_when_reached(
     id: ElementId,
     group: &'static str,
-    name: &'static str,
+    name: impl Into<SharedString>,
     window: &mut Window,
     cx: &mut App,
 ) -> Button {
+    let name = name.into();
     let focus = window.use_keyed_state(id.clone(), cx, |_, cx| cx.focus_handle());
     let focus = focus.read(cx).clone();
     let is_reached = focus.is_focused(window) && window.last_input_was_keyboard();
@@ -234,7 +236,7 @@ pub fn shown_when_reached(
         .ghost()
         .small()
         .text_color(cx.theme().muted_foreground)
-        .accessibility_label(name)
+        .accessibility_label(name.clone())
         .tooltip(name)
         .when(!is_reached, |button| {
             button
@@ -244,25 +246,43 @@ pub fn shown_when_reached(
 }
 
 #[derive(IntoElement)]
-pub struct ReplyButton {
-    id: ElementId,
-    name: &'static str,
+pub struct ReplyButtons {
+    id: SharedString,
+    words: Words,
     replying: Replying,
 }
 
-impl ReplyButton {
-    pub fn new(id: ElementId, replying: Replying, words: &Words) -> Self {
-        let name = words.get(Text::ReplyToWholeMessage);
-        Self { id, name, replying }
+impl ReplyButtons {
+    pub fn new(id: &SharedString, replying: Replying, words: &Words) -> Self {
+        Self {
+            id: id.clone(),
+            words: *words,
+            replying,
+        }
     }
 }
 
-impl RenderOnce for ReplyButton {
+impl RenderOnce for ReplyButtons {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let replying = self.replying;
-        let button = shown_when_reached(self.id, "message", self.name, window, cx)
-            .icon(MoreIcons::Reply)
-            .on_click(move |_, window, cx| replying.quote_whole(window, cx));
-        div().flex_none().child(button)
+        let (words, whole, chosen) = (self.words, self.replying.clone(), self.replying);
+        let part_name = SharedString::from(words.asking(Text::ReplyToPartEllipsis, cx));
+        let mut button = |name: &str, label: SharedString| {
+            let id = SharedString::from(format!("{}-{name}", self.id));
+            shown_when_reached(id.into(), "message", label, window, cx)
+        };
+        let whole_button = button("reply", words.get(Text::ReplyToWholeMessage).into());
+        let part_button = button("reply-to-part", part_name);
+        h_flex()
+            .flex_none()
+            .child(
+                whole_button
+                    .icon(MoreIcons::Reply)
+                    .on_click(move |_, window, cx| whole.quote_whole(window, cx)),
+            )
+            .child(
+                part_button
+                    .icon(MoreIcons::TextQuote)
+                    .on_click(move |_, window, cx| choose_part(chosen.clone(), words, window, cx)),
+            )
     }
 }

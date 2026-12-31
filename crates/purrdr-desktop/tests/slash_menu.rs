@@ -1,10 +1,11 @@
 mod support;
 
 use gpui_kit::TestAppContext;
+use purrdr_desktop::System;
 use purrdr_desktop_core::Viewer;
-use purrdr_desktop_testing::{FakeChat, FakeHost, FakeMessage, command};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeHost, FakeMessage, command};
 use serde_json::json;
-use support::{Screen, add_host, type_text};
+use support::{Screen, add_host, in_chinese, type_text};
 
 const FIELD: &str = "Message Claude Code";
 const REFUNDS: &str = "Refund retries, Idle, Studio Mac";
@@ -136,6 +137,37 @@ fn a_known_command_is_colored_in_the_draft(cx: &mut TestAppContext) {
     let input = input.expect("有輸入框");
     let decorated = screen.cx.update(|cx| input.read(cx).decorations().len());
     assert_eq!(decorated, 1);
+}
+
+#[gpui_kit::test]
+fn a_host_command_antigravity_keeps_to_itself_points_to_the_terminal(cx: &mut TestAppContext) {
+    let (mut screen, host) = talking(cx);
+    let mut chat = FakeChat::new("t1", "Refund retries");
+    chat.agent = "agy".into();
+    host.shows([chat]);
+    screen.settle();
+    type_text(&mut screen, "!git status");
+    assert!(shows(
+        &mut screen,
+        "This runs on the host and won’t be sent to Antigravity. To see the result, open the terminal."
+    ));
+}
+
+#[gpui_kit::test]
+fn a_host_command_antigravity_keeps_to_itself_is_told_in_chinese(cx: &mut TestAppContext) {
+    let mut screen = in_chinese(Computer::new(), System::CURRENT, cx);
+    add_host(&mut screen, "Studio Mac");
+    let mut chat = FakeChat::new("t1", "Refund retries");
+    chat.agent = "agy".into();
+    screen.computer.host.shows([chat]);
+    screen.settle();
+    let main = screen.main;
+    screen.click_label(main, "Refund retries, 閒置, Studio Mac");
+    type_text(&mut screen, "!git status");
+    assert!(shows(
+        &mut screen,
+        "這會在主機上執行，不會送給 Antigravity。結果請到終端機看。"
+    ));
 }
 
 #[gpui_kit::test]

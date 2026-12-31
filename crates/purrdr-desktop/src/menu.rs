@@ -4,9 +4,7 @@ use std::rc::Rc;
 use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{ContextMenuExt, DropdownMenu as _, PopupMenu, PopupMenuItem};
-use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
-};
+use gpui_kit::component::{Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     Action, Anchor, AnyElement, App, Bounds, ElementId, FocusHandle, MouseButton, Pixels,
@@ -39,6 +37,8 @@ pub struct Choice {
     action: Option<Box<dyn Action>>,
     choose: Option<Choose>,
 }
+
+pub const MENU_DETAIL: Token = Token::InkPlaceholder;
 
 impl Choice {
     pub fn new(name: impl Into<SharedString>) -> Self {
@@ -127,7 +127,7 @@ impl Choice {
                         .child(name.clone())
                         .child(
                             div()
-                                .text_color(cx.theme().muted_foreground)
+                                .text_color(theme::color(MENU_DETAIL, cx))
                                 .child(mark.clone()),
                         )
                 })
@@ -137,7 +137,7 @@ impl Choice {
                 let label = format!("{}, {detail}", self.name);
                 let name = self.name;
                 PopupMenuItem::element(move |_, cx| {
-                    let quiet = cx.theme().muted_foreground;
+                    let quiet = theme::color(MENU_DETAIL, cx);
                     v_flex().py(layout::TIGHT_GAP).child(name.clone()).child(
                         div()
                             .text_size(layout::SMALL_TEXT)

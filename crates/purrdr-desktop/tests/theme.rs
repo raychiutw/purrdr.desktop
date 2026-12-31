@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gpui_kit::component::ActiveTheme;
 use gpui_kit::{Hsla, Rgba, TestAppContext};
-use purrdr_desktop::{Opening, System, start_as};
+use purrdr_desktop::{MENU_DETAIL, Opening, System, start_as};
 use purrdr_desktop_core::{Action, AppearanceChoice, Color, Desktop, Palette, PaletteMode, Token};
 use support::{Notices, Startup, TrayArea};
 
@@ -91,5 +91,41 @@ fn a_switch_that_is_off_can_be_seen_on_its_card(cx: &mut TestAppContext) {
         let colors = cx.update(|cx| cx.theme().colors);
         assert!(contrast(colors.switch, colors.group_box) > 1.5);
         assert!(contrast(colors.switch_thumb, colors.switch) > 1.5);
+    }
+}
+
+fn seen(color: Color) -> Hsla {
+    Rgba {
+        r: f32::from(color.red) / 255.,
+        g: f32::from(color.green) / 255.,
+        b: f32::from(color.blue) / 255.,
+        a: color.opacity,
+    }
+    .into()
+}
+
+fn over(top: Color, below: Color) -> Color {
+    let mix = |top_part: u8, below_part: u8| {
+        let mixed = f32::from(top_part) * top.opacity + f32::from(below_part) * (1. - top.opacity);
+        mixed.round() as u8
+    };
+    Color {
+        red: mix(top.red, below.red),
+        green: mix(top.green, below.green),
+        blue: mix(top.blue, below.blue),
+        opacity: 1.,
+    }
+}
+
+#[test]
+fn small_words_in_a_menu_are_readable_also_when_pointed_at() {
+    for mode in PaletteMode::ALL {
+        let palette = Palette::new(mode);
+        let menu = palette.color(Token::SurfaceRaised);
+        let pointed_at = over(palette.color(Token::PressedWash), menu);
+        for (name, below) in [("平常", menu), ("滑過", pointed_at)] {
+            let ratio = contrast(seen(below), seen(palette.color(MENU_DETAIL)));
+            assert!(ratio >= 4.5, "{mode:?} {name}的對比只有 {ratio:.2}");
+        }
     }
 }

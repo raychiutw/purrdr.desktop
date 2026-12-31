@@ -7,12 +7,12 @@ use std::time::Duration;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
     AppContext as _, ClipboardEntry, ClipboardItem, ClipboardString, ExternalPaths, FileDropEvent,
-    Image, ImageFormat, PlatformInput, TestAppContext,
+    Image, ImageFormat, PlatformInput, SharedString, TestAppContext,
 };
 use purrdr_desktop::System;
 use purrdr_desktop_core::{Action, Language, LanguageChoice, Viewer};
-use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
-use support::{Notices, PASTE, Screen, add_host, type_text};
+use purrdr_desktop_testing::{Certificate, Computer, FakeChat, FakeMessage};
+use support::{Notices, PASTE, Screen, add_host, in_chinese, open_host_page, type_text};
 use tempfile::TempDir;
 
 const FIELD: &str = "Message Claude Code";
@@ -217,6 +217,102 @@ fn quota_is_asked_about_before_a_large_upload(cx: &mut TestAppContext) {
     screen.click(main, "send");
     screen.answer(main, true);
     assert_eq!(prompts(&screen), ["/tmp/purrdr-uploads/0.pdf"]);
+}
+
+fn the_relay_takes_over(mut screen: Screen, chat: &str, told: &[&str], asks: &str) {
+    let files = Files::new();
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    add_host(&mut screen, "Studio Mac");
+    let settings = open_host_page(&mut screen);
+    host.answers_at("https://192.0.2.20:47821", Certificate::Trusted);
+    screen.click(settings, "add-connection");
+    screen.step(main, |window, _| window.activate_window());
+    screen.click(main, "enter-address");
+    for (field, text) in [
+        ("host-address", "192.0.2.20:47821"),
+        ("pairing-code", "K7QM-2XPA"),
+    ] {
+        screen.click(main, field);
+        screen.write_in(main, text);
+    }
+    screen.click(main, "pair-at-address");
+    host.approve();
+    screen.computer.wait(Duration::from_secs(3));
+    screen.settle();
+    screen.click(main, "add-connection-method");
+    screen.click(main, "back-to-connections");
+    let methods = screen.saved().state().hosts[0].connections.clone();
+    let [relay, home] = [0, 1].map(|place| methods.all()[place].id.as_str().to_owned());
+    screen.click(settings, format!("use-connection-{home}"));
+    screen.computer.wait(Duration::from_secs(30));
+    screen.settle();
+
+    host.writes("t1", [FakeMessage::agent("m1", "Hello")]);
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    screen.settle();
+    screen.click_label(main, chat);
+    let paths = vec![files.notes(), files.of_size("spec.pdf", 18 * MEGABYTE)];
+    screen.press_in(main, ATTACH);
+    screen.cx.simulate_path_prompt_response(|_| Some(paths));
+    screen.settle();
+    wait_for(&mut screen, "spec.pdf, 19 MB");
+    let click = |screen: &mut Screen, window, id: String| {
+        screen
+            .cx
+            .update_window(window, |_, window, cx| {
+                window.render_frame(cx);
+                window.click(SharedString::from(id), cx);
+            })
+            .expect("視窗");
+    };
+    click(&mut screen, main, "send".into());
+    screen.computer.settle();
+    click(&mut screen, settings, format!("use-connection-{relay}"));
+    screen.settle();
+    screen.computer.wait(Duration::from_secs(30));
+    screen.settle();
+    for told in told {
+        assert!(screen.shows(main, told), "{told}");
+    }
+    assert!(prompts(&screen).is_empty());
+    screen.click(main, "upload-again");
+    assert!(screen.is_asked(main, asks));
+}
+
+fn identified() -> Computer {
+    let computer = Computer::new();
+    computer.host.identifies_as("studio");
+    computer
+}
+
+#[gpui_kit::test]
+fn an_upload_the_relay_takes_over_says_why_it_stopped(cx: &mut TestAppContext) {
+    let told = [
+        "Upload Stopped",
+        "Purrdr is now connected through the relay, so uploading the rest uses your Cloudflare quota. Your message wasn’t sent, and your attachments are still here.",
+    ];
+    the_relay_takes_over(
+        Screen::open_on(identified(), cx),
+        REFUNDS,
+        &told,
+        "Use Cloudflare Quota?",
+    );
+}
+
+#[gpui_kit::test]
+fn an_upload_the_relay_takes_over_says_why_in_chinese(cx: &mut TestAppContext) {
+    let told = [
+        "已停止上傳",
+        "現在改經 Cloudflare 中繼連線，繼續上傳會用到額度。訊息沒有送出，附件都還在。",
+    ];
+    let screen = in_chinese(identified(), System::CURRENT, cx);
+    the_relay_takes_over(
+        screen,
+        "Refund retries, 閒置, Studio Mac",
+        &told,
+        "要使用 Cloudflare 額度嗎？",
+    );
 }
 
 #[gpui_kit::test]

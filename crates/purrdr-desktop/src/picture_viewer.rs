@@ -254,7 +254,7 @@ impl PictureViewer {
                         None => name.clone(),
                     },
                     name,
-                    below: place,
+                    below: (all.len() > 1).then(|| format!("{} / {}", at + 1, all.len())),
                     told: self.told(&look, stage, words),
                     waits: matches!(look, Look::Loading(_)),
                     percent: self.zoom,
@@ -407,10 +407,11 @@ impl Render for PictureViewer {
                             .child(SharedString::from(view.name)),
                     )
                     .children(view.below.map(|below| {
-                        div()
+                        let below = SharedString::from(below);
+                        labelled("picture-place", Role::Label, below.clone())
                             .text_size(layout::SMALL_TEXT)
                             .text_color(quiet())
-                            .child(SharedString::from(below))
+                            .child(below)
                     })),
             )
             .child(

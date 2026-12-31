@@ -3,6 +3,8 @@ use std::fmt;
 use crate::HostId;
 use crate::host_files::safe_name;
 
+const DRAWS_PHOTOS_FROM_PHONES: bool = cfg!(target_os = "macos");
+
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct HostPath {
     pub(crate) host: HostId,
@@ -41,6 +43,10 @@ impl HostPath {
 
     pub fn is_undrawable_picture(&self) -> bool {
         is_undrawable_picture(&self.path)
+    }
+
+    pub fn is_photo_from_a_phone(&self) -> bool {
+        matches!(&*extension(&self.path), "heic" | "heif")
     }
 }
 
@@ -83,6 +89,7 @@ impl FileKind {
             "png" | "jpg" | "jpeg" | "jfif" | "gif" | "webp" | "bmp" | "tif" | "tiff" => {
                 Self::Picture
             }
+            "heic" | "heif" if DRAWS_PHOTOS_FROM_PHONES => Self::Picture,
             "heic" | "heif" | "avif" | "ico" => Self::UndrawablePicture,
             "mp4" | "mov" | "m4v" | "webm" | "mkv" | "avi" | "mpg" | "mpeg" | "3gp" | "ogv"
             | "wmv" | "flv" => Self::Video,

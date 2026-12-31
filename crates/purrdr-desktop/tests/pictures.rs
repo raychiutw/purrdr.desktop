@@ -65,6 +65,8 @@ fn a_picture_opens_large_and_steps_to_the_ones_beside_it(cx: &mut TestAppContext
     let main = screen.main;
     screen.click_label(main, "View Sales chart");
     assert!(shows(&mut screen, "Sales chart, 1 of 2"));
+    let place = screen.find(main, "picture-place");
+    assert_eq!(place.label(), Some("1 / 2"));
     assert_eq!(screen.find(main, "zoom").label(), Some("100%"));
     screen.click(main, "zoom-in");
     assert_eq!(screen.find(main, "zoom").label(), Some("125%"));
@@ -172,6 +174,8 @@ fn a_picture_that_cannot_be_drawn_opens_in_its_app(cx: &mut TestAppContext) {
     assert!(shows(&mut screen, "You: What is this?"));
     screen.click_label(main, "Open a.heic");
     assert_eq!(screen.opened.take()[0].0, OpenedBy::App);
+    assert!(shows(&mut screen, "Open a.heic"));
+    assert!(!shows(&mut screen, "Try Again"));
 }
 
 #[gpui_kit::test]
@@ -190,6 +194,34 @@ fn a_picture_that_cannot_be_drawn_keeps_its_words(cx: &mut TestAppContext) {
         &mut screen,
         "b.svg, Web page · 9 bytes · This format can’t be previewed here"
     ));
+}
+
+#[cfg(target_os = "macos")]
+#[gpui_kit::test]
+fn photos_from_a_phone_are_shown_and_stepped_through_on_macos(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    let files = computer.host.files();
+    files.has("/tmp/IMG_1.HEIC", include_bytes!("fixtures/landscape.heic"));
+    files.has("/tmp/IMG_2.heic", include_bytes!("fixtures/portrait.heic"));
+    files.has("/tmp/c.png", drawn(400, 200));
+    let uploads = [
+        ("image", "/tmp/IMG_1.HEIC"),
+        ("image", "/tmp/IMG_2.heic"),
+        ("image", "/tmp/c.png"),
+    ];
+    let messages = vec![FakeMessage::user("u1", "Look").uploads(3, &uploads)];
+    let mut screen = talking(computer, messages, cx);
+    let main = screen.main;
+    for label in ["Image: IMG_1.HEIC", "Image: IMG_2.heic", "Image: c.png"] {
+        assert!(shows(&mut screen, label), "{label}");
+    }
+    screen.click_label(main, "View IMG_1.HEIC");
+    assert!(shows(&mut screen, "IMG_1.HEIC, 1 of 3"));
+    screen.press("right");
+    assert!(shows(&mut screen, "IMG_2.heic, 2 of 3"));
+    assert_eq!(screen.find(main, "zoom").label(), Some("100%"));
+    screen.press("right");
+    assert!(shows(&mut screen, "c.png, 3 of 3"));
 }
 
 #[gpui_kit::test]

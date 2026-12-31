@@ -5671,7 +5671,9 @@ impl Desktop {
             outbox.say_once_uploaded();
             if let Some(upload) = outbox.tray_mut().next() {
                 match self.hosts.may_act(chat) {
-                    Ok(_) if has_to_ask => outbox.tray_mut().give_up(UploadTrouble::Unknown),
+                    Ok(_) if has_to_ask => {
+                        outbox.tray_mut().give_up(UploadTrouble::UsesQuota);
+                    }
                     Ok(access) => {
                         let errand = Errand::Upload(chat.clone(), upload);
                         let work = self.hosts.run(chat.host(), access.connection, errand);
@@ -6284,6 +6286,11 @@ impl Desktop {
             composer.attaching.needs_newer_host = has_tab
                 && blocked.is_none()
                 && abilities.is_some_and(|abilities| !abilities.takes_files);
+            if composer.attaching.trouble == Some(UploadTrouble::Disconnected)
+                && self.quota_for(chat).is_some()
+            {
+                composer.attaching.trouble = Some(UploadTrouble::UsesQuota);
+            }
             let agent = self.state.chat(chat).and_then(|chat| chat.agent.as_deref());
             if can.sends {
                 self.slash

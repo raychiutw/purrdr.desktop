@@ -119,6 +119,7 @@ pub enum UploadTrouble {
     HostTooOld,
     HostBusy,
     HerdrTrouble,
+    UsesQuota,
     Unknown,
 }
 
