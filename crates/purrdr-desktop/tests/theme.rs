@@ -272,6 +272,7 @@ fn a_button_that_destroys_is_as_easy_to_see_as_the_others(cx: &mut TestAppContex
                 let hovered = dialog.blend(colors.button_danger_hover);
                 let pressed = dialog.blend(colors.button_danger_active);
                 assert!(contrast(dialog, rest) > 1.15, "{on} 和對話框");
+                assert!(contrast(dialog, pressed) > 1.06, "{on} 按下時和對話框");
                 assert!(contrast(rest, hovered) > 1.05, "{on} 滑過");
                 assert!(contrast(hovered, pressed) > 1.05, "{on} 按下");
                 for below in [rest, hovered, pressed] {
