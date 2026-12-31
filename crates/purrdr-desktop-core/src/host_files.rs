@@ -336,7 +336,7 @@ impl From<Error> for FileTrouble {
             Error::FileNotFound => Self::Missing,
             Error::NotAFile => Self::NotAFile,
             Error::FileNotAllowed => Self::NotAllowed,
-            Error::FileTooLarge => Self::TooLarge,
+            Error::FileTooLarge { .. } => Self::TooLarge,
             Error::FileChanged => Self::Changed,
             Error::HostTooOld | Error::VersionUnsupported | Error::HostUpdateRequired => {
                 Self::HostTooOld

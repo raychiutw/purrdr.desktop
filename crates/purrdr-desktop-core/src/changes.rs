@@ -175,7 +175,7 @@ impl Diff {
             }
             Content::Hunks(hunks) => Self::Rows(hunks.into_iter().flat_map(rows).collect()),
             Content::Binary => Self::Binary,
-            Content::TooLarge => Self::TooLarge,
+            Content::TooLarge { .. } => Self::TooLarge,
             Content::Withheld => Self::Withheld,
             _ => Self::Unreadable,
         }
@@ -478,7 +478,7 @@ impl Seen {
             let content = place.map(|place| diffs.swap_remove(place).content);
             let can_read_alone = content
                 .as_ref()
-                .is_none_or(|content| is_truncated && *content == Content::TooLarge);
+                .is_none_or(|content| is_truncated && matches!(content, Content::TooLarge { .. }));
             let diff = content.map_or(Diff::Reading, Diff::of);
             FileRead {
                 file: ChangedFile {
