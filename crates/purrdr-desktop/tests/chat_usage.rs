@@ -208,9 +208,9 @@ fn an_older_host_is_said_to_need_an_update_without_a_plan(cx: &mut TestAppContex
     screen.computer.finish_retries();
     screen.settle();
     let told = label(&mut screen, "chat-usage-told");
-    assert!(
-        told.starts_with("Update the Host Service to See Context."),
-        "{told}"
+    assert_eq!(
+        told,
+        "Update the Host Service to See Context. Run this on Studio Mac:"
     );
     let main = screen.main;
     assert!(screen.has(main, "update-for-chat-usage"));

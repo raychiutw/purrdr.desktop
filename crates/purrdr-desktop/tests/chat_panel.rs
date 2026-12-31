@@ -1,15 +1,16 @@
 mod support;
 
-use gpui_kit::{Modifiers, MouseButton, TestAppContext, point, px};
+use gpui_kit::{Modifiers, MouseButton, Role, TestAppContext, point, px};
 use purrdr_desktop::System;
-use purrdr_desktop_testing::{FakeChat, FakeMessage};
-use support::{Screen, add_host};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
+use support::{Screen, add_host, in_chinese};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const OTHER: &str = "Release notes, Idle, Studio Mac";
 const COMPOSER: &str = "Message Claude Code";
 const PANEL: &str = "chat-panel";
 const TOGGLE: &str = "toggle-chat-panel";
+const EDGE: &str = "chat-panel-edge";
 
 fn talking(system: System, cx: &mut TestAppContext) -> Screen<'_> {
     let mut screen = Screen::open_as(system, cx);
@@ -217,4 +218,82 @@ fn a_panel_that_begins_to_cover_takes_the_keyboard(cx: &mut TestAppContext) {
     assert!(!screen.has(main, PANEL));
     let written = screen.look_up(COMPOSER);
     assert_eq!(written.value(), Some("Hello"));
+}
+
+fn on_the_edge(screen: &mut Screen) {
+    let main = screen.main;
+    let mut steps = 0;
+    while screen.find(main, EDGE).focused() != Some(true) {
+        screen.press("tab");
+        steps += 1;
+        assert!(steps < 40, "Tab 到不了面板的分隔線");
+    }
+}
+
+fn width_of_the_panel(screen: &mut Screen) -> f32 {
+    let main = screen.main;
+    screen.find(main, PANEL).bounds().size.width.as_f32()
+}
+
+#[gpui_kit::test]
+fn the_keyboard_changes_the_width_of_the_panel(cx: &mut TestAppContext) {
+    let mut screen = talking(System::Mac, cx);
+    let main = screen.main;
+    screen.click(main, TOGGLE);
+    on_the_edge(&mut screen);
+    for (keys, wanted) in [
+        ("left", 310.),
+        ("right", 300.),
+        ("home", 260.),
+        ("right", 260.),
+        ("left left", 280.),
+    ] {
+        screen.press(keys);
+        assert_eq!(width_of_the_panel(&mut screen), wanted, "{keys}");
+        let edge = screen.find(main, EDGE);
+        assert_eq!(edge.numeric_value(), Some(wanted.into()), "{keys}");
+        assert_eq!(edge.focused(), Some(true), "{keys}");
+        assert_eq!(screen.saved().state().panel_width, wanted, "{keys}");
+    }
+}
+
+#[gpui_kit::test]
+fn the_width_is_read_out(cx: &mut TestAppContext) {
+    let mut screen = talking(System::Mac, cx);
+    let main = screen.main;
+    screen.click(main, TOGGLE);
+    let edge = screen.find(main, EDGE);
+    assert_eq!(edge.role(), Some(Role::Splitter));
+    assert_eq!(edge.label(), Some("Chat Panel Width"));
+}
+
+#[gpui_kit::test]
+fn the_width_is_read_out_in_chinese(cx: &mut TestAppContext) {
+    let mut screen = in_chinese(Computer::new(), System::Linux, cx);
+    let main = screen.main;
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    screen.settle();
+    screen.click_label(main, "Refund retries, 閒置, Studio Mac");
+    screen.click(main, TOGGLE);
+    let edge = screen.find(main, EDGE);
+    assert_eq!(edge.label(), Some("聊天面板寬度"));
+}
+
+#[gpui_kit::test]
+fn widening_until_the_panel_covers_keeps_the_keyboard_on_the_edge(cx: &mut TestAppContext) {
+    let mut screen = talking(System::Windows, cx);
+    let main = screen.main;
+    screen.resize(1080.);
+    screen.click(main, TOGGLE);
+    on_the_edge(&mut screen);
+    screen.press("end");
+    assert_eq!(width_of_the_panel(&mut screen), 440.);
+    assert_eq!(screen.find(main, EDGE).focused(), Some(true));
+    screen.press("home");
+    assert_eq!(width_of_the_panel(&mut screen), 260.);
+    assert_eq!(screen.find(main, EDGE).focused(), Some(true));
+    screen.press("escape");
+    assert!(screen.has(main, PANEL));
 }

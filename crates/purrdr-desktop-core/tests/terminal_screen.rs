@@ -289,3 +289,26 @@ fn the_selection_stays_only_while_its_text_does() {
     screen.show(SIZE, redraw(&["two six"]).as_bytes());
     assert_eq!(screen.selected_text(), None);
 }
+
+#[test]
+fn letters_know_their_columns_and_reach_the_cursor() {
+    let screen = showing("a注e\u{301} b   \r\n$ ");
+    let letters = |row, reaches| -> Vec<_> {
+        let letters = screen.letters(row, reaches).into_iter();
+        letters
+            .map(|letter| (letter.text, letter.column, letter.width))
+            .collect()
+    };
+    let letter = |text: &str, column, width| (text.to_owned(), column, width);
+    let first = [
+        letter("a", 0, 1),
+        letter("注", 1, 2),
+        letter("e\u{301}", 3, 1),
+        letter(" ", 4, 1),
+        letter("b", 5, 1),
+    ];
+    assert_eq!(letters(0, 0), first);
+    assert_eq!(letters(1, 0), [letter("$", 0, 1)]);
+    assert_eq!(letters(1, 2), [letter("$", 0, 1), letter(" ", 1, 1)]);
+    assert!(letters(2, 0).is_empty());
+}

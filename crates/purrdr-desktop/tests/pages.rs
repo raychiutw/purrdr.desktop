@@ -220,3 +220,22 @@ fn an_agent_without_a_name_is_called_what_it_is(cx: &mut TestAppContext) {
     screen.click_label(main, "Open Handed to another agent");
     assert_eq!(screen.find(main, "chat-title").label(), Some("Subagent"));
 }
+
+#[gpui_kit::test]
+fn an_old_host_is_named_where_the_command_runs(cx: &mut TestAppContext) {
+    let mut screen = with(System::Mac, vec![started_workflow()], cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    host.pages().are_unknown_to_the_host();
+    host.goes_offline();
+    screen.settle();
+    host.comes_back();
+    screen.computer.finish_retries();
+    screen.settle();
+    screen.click(main, "toggle-chat-panel");
+    screen.click_label(main, &format!("Open {RELEASE}"));
+    assert!(screen.has(main, "update-for-page"));
+    let read = screen.read_by_screen_reader(main);
+    let told = "Run this on Studio Mac:".to_owned();
+    assert!(read.contains(&told), "{read:?}");
+}

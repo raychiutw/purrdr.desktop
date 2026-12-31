@@ -169,3 +169,15 @@ fn an_old_host_is_told_to_update_for_shells(cx: &mut TestAppContext) {
     screen.click(settings, "open-shells");
     assert!(screen.shows(settings, "Update the Host Service to Use the Login Shell"));
 }
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_the_shell(cx: &mut TestAppContext) {
+    let mut screen = with_a_host(System::Linux, Computer::new(), cx);
+    let host = screen.computer.host.clone();
+    let settings = shells_page(&mut screen);
+    let shell = open_shell(&mut screen, settings);
+    host.shells().shows("opened-1", "\x1b[2J\x1b[1;1Huptime");
+    screen.settle();
+    let read = screen.lines_read_in(shell, "Terminal screen");
+    assert_eq!(read[0], "uptime");
+}
