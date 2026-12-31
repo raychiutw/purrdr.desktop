@@ -2799,6 +2799,22 @@ texts! {
         en: "This computer is paired read-only. It can look at this host but can’t change it. To make changes, create a new pairing code on the host without choosing read-only, then pair again.",
         zh_hant: "這台電腦以唯讀方式配對，只能查看，不能改變這台主機。要改，請在主機上產生新的配對碼，不要選唯讀，再重新配對。",
     }
+    CannotChangeReadOnly {
+        en: "This computer is paired read-only and can’t change this host.",
+        zh_hant: "這台電腦配對成唯讀，不能改變這台主機。",
+    }
+    CannotUpdateReadOnly {
+        en: "This computer is paired read-only and can’t update the host service or change automatic updates.",
+        zh_hant: "這台電腦配對成唯讀，不能更新主機服務或變更自動更新。",
+    }
+    CannotClearReadOnly {
+        en: "This computer is paired read-only and can’t clear device authorizations.",
+        zh_hant: "這台電腦配對成唯讀，不能清除裝置授權。",
+    }
+    EndedSentence {
+        en: "{name}.",
+        zh_hant: "{name}。",
+    }
     HostIsUnreachable {
         en: "Can’t connect",
         zh_hant: "無法連線",
@@ -2912,20 +2928,20 @@ texts! {
         zh_hant: "更新",
     }
     AgentsToInterrupt {
-        en: "Agents working now: {count}. Updating may interrupt them. ",
-        zh_hant: "目前有 {count} 個 Agent 正在工作，更新可能會中斷它們。",
+        en: "Agents working now: {count}. Updating restarts the host service and may interrupt them. ",
+        zh_hant: "目前有 {count} 個 Agent 正在工作。更新會重新啟動主機服務，可能中斷它們。",
     }
     MayInterruptAgents {
-        en: "Agents may be working on this host, and updating may interrupt them. ",
-        zh_hant: "這台主機可能有 Agent 正在工作，更新可能會中斷它們。",
+        en: "Agents may be working on this host. Updating restarts the host service and may interrupt them. ",
+        zh_hant: "這台主機可能有 Agent 正在工作。更新會重新啟動主機服務，可能中斷它們。",
     }
     NoAgentToInterrupt {
-        en: "No agents are working now. ",
-        zh_hant: "目前沒有 Agent 在工作。",
+        en: "No agents are working now. Updating restarts the host service. ",
+        zh_hant: "目前沒有 Agent 在工作。更新會重新啟動主機服務。",
     }
     WhatUpdatingDoes {
-        en: "Updating restarts the host service. The connection drops for a moment, then Purrdr reconnects and checks the result.",
-        zh_hant: "更新會重新啟動主機服務，連線會短暫中斷，之後 Purrdr 會自動重新連線並確認結果。",
+        en: "The connection drops for a moment, then Purrdr reconnects and checks the result.",
+        zh_hant: "更新時連線會短暫中斷，之後 Purrdr 會自動重新連線並確認結果。",
     }
     AlreadyUpdating {
         en: "An update of the host service is already in progress.",
@@ -3108,8 +3124,8 @@ texts! {
         zh_hant: "不明",
     }
     WhatHerdrIs {
-        en: "Purrdr shows the agents that run in herdr 0.9.0 or later. This page only affects chats started in herdr.",
-        zh_hant: "Purrdr 顯示在 herdr 裡執行的 Agent，需要 herdr 0.9.0 以上。這一頁只影響在 herdr 裡開的聊天。",
+        en: "Purrdr shows the agents that run in herdr 0.9.0 or later. This page only affects chats started in herdr, not chats in Orca.",
+        zh_hant: "Purrdr 顯示在 herdr 裡執行的 Agent，需要 herdr 0.9.0 以上。這一頁只影響在 herdr 裡開的聊天，Orca 的聊天不受影響。",
     }
     HerdrNeedsHostUpdate {
         en: "This host can’t do it for you. Updating the host service may help.",
@@ -3164,8 +3180,8 @@ texts! {
         zh_hant: "這台主機沒有安裝 herdr",
     }
     PurrdrCanInstallHerdr {
-        en: "Purrdr can install it for you.",
-        zh_hant: "Purrdr 可以幫你安裝。",
+        en: "Purrdr can install it for you. If you already use Orca, you don’t need it.",
+        zh_hant: "Purrdr 可以幫你安裝。已經用 Orca 的話，不裝也沒關係。",
     }
     HerdrIsStopped {
         en: "herdr Isn’t Running",
@@ -3698,6 +3714,10 @@ texts! {
     AskToRemoveHostService {
         en: "Remove the Host Service?",
         zh_hant: "要移除主機服務嗎？",
+    }
+    ReinstallAfterRemoving {
+        en: "After removing it, reinstall it to use this host in Purrdr again.",
+        zh_hant: "移除後，要重新安裝才能再用 Purrdr 連這台主機。",
     }
     WhatRemovingTheServiceDoes {
         en: "After removing it, this host can’t be used in Purrdr until you reinstall the host service. All paired devices will disconnect and must be paired again. herdr and its agents aren’t affected.",
@@ -8367,6 +8387,18 @@ texts! {
         en: "Off",
         zh_hant: "關閉",
     }
+    ShellUnavailable {
+        en: "Unavailable",
+        zh_hant: "不能使用",
+    }
+    OneAllowedFolder {
+        en: "1 allowed folder",
+        zh_hant: "1 個允許的資料夾",
+    }
+    AllowedFoldersCount {
+        en: "{count} allowed folders",
+        zh_hant: "{count} 個允許的資料夾",
+    }
     ShellsOpenCount {
         en: "{count} open",
         zh_hant: "{count} 個開著",
@@ -10694,8 +10726,12 @@ pub fn what_works_without_the_host(needing: &[Text], language: Language) -> Stri
     if names.is_empty() {
         return works.to_owned();
     }
+    let names = match language {
+        Language::English => in_english(&names),
+        Language::TraditionalChinese => in_a_chinese_sentence(&names),
+    };
     let needs = Text::NeedsTheHost.in_language(language);
-    let needs = needs.replace("{names}", &listed(&names, language));
+    let needs = needs.replace("{names}", &names);
     format!("{needs}{space}{works}")
 }
 
@@ -10704,6 +10740,34 @@ pub fn listed(names: &[&str], language: Language) -> String {
         Language::English => in_english(names),
         Language::TraditionalChinese => names.join("、"),
     }
+}
+
+fn in_a_chinese_sentence(names: &[&str]) -> String {
+    let is_latin =
+        |letter: Option<char>| letter.is_some_and(|letter| letter.is_ascii_alphanumeric());
+    let after = |name: &str| {
+        if is_latin(name.chars().last()) {
+            " "
+        } else {
+            ""
+        }
+    };
+    let before = |name: &str| {
+        if is_latin(name.chars().next()) {
+            " "
+        } else {
+            ""
+        }
+    };
+    let told = match names {
+        [] => String::new(),
+        [only] => (*only).to_owned(),
+        [others @ .., last] => {
+            let others = others.join("、");
+            format!("{others}{}與{}{last}", after(&others), before(last))
+        }
+    };
+    format!("{}{told}", before(&told))
 }
 
 fn in_english(names: &[&str]) -> String {

@@ -503,10 +503,11 @@ fn a_connection_moves_to_another_relay(system: System, cx: &mut TestAppContext) 
     screen.computer.host.relay().moves_to(relay);
     picks_the_other_relay(&mut screen, settings);
     assert!(!screen.shows(settings, "Edit Relay Connection"));
-    let saved = screen.saved();
-    let ways = saved.state().hosts[0].connections.all().iter();
-    let relays: Vec<_> = ways.filter_map(|way| way.relay.as_deref()).collect();
-    assert_eq!(relays, [relay]);
+    screen.click_label(settings, "More for Relay Service");
+    screen.pick(settings, "Edit…");
+    let chosen = screen.find(settings, "edited-relay");
+    let chosen = chosen.label().expect("選中的中繼服務");
+    assert!(chosen.contains("relay.example"), "{chosen}");
 }
 
 #[gpui_kit::test]

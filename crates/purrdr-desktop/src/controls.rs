@@ -257,6 +257,7 @@ pub struct CheckBox {
     is_on: bool,
     is_disabled: bool,
     icon: Option<Icon>,
+    picture: Option<AnyElement>,
     told: Option<AnyElement>,
     turn: Turn,
 }
@@ -274,6 +275,7 @@ impl CheckBox {
             is_on,
             is_disabled: false,
             icon: None,
+            picture: None,
             told: None,
             turn: Rc::new(turn),
         }
@@ -286,6 +288,11 @@ impl CheckBox {
 
     pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
         self.icon = Some(icon.into());
+        self
+    }
+
+    pub fn picture(mut self, picture: impl IntoElement) -> Self {
+        self.picture = Some(picture.into_any_element());
         self
     }
 
@@ -328,6 +335,7 @@ impl CheckBox {
                     .when(self.is_on, |shown| shown.child(mark)),
             )
             .children(self.icon.map(|icon| icon.flex_none().text_color(quiet)))
+            .children(self.picture)
             .child(
                 v_flex()
                     .flex_1()
@@ -347,13 +355,31 @@ impl RenderOnce for CheckBox {
             return self.drawn_by_us(window, cx);
         }
         let turn = self.turn;
-        LibraryCheckbox::new(self.id)
+        let shown = LibraryCheckbox::new(self.id)
             .checked(self.is_on)
             .disabled(self.is_disabled)
             .text_size(layout::BODY_TEXT)
-            .label(self.name)
-            .children(self.told)
-            .on_change(move |is_on, window, cx| turn(*is_on, window, cx))
+            .on_change(move |is_on, window, cx| turn(*is_on, window, cx));
+        let Some(picture) = self.picture else {
+            let shown = shown.label(self.name).children(self.told);
+            return shown.into_any_element();
+        };
+        let named = v_flex()
+            .flex_1()
+            .min_w_0()
+            .gap(layout::TIGHT_GAP)
+            .child(self.name.clone())
+            .children(self.told);
+        shown
+            .accessibility_label(self.name)
+            .child(
+                h_flex()
+                    .w_full()
+                    .items_start()
+                    .gap(layout::GAP)
+                    .child(picture)
+                    .child(named),
+            )
             .into_any_element()
     }
 }

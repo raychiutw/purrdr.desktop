@@ -7,7 +7,7 @@ use purrdr_desktop_core::{Action, ConnectionId, Host, MethodTrouble, Pause, Text
 use crate::connections_page::{is_settled, name_of};
 use crate::controls::{ButtonLook as _, Switch};
 use crate::host_status::{told, why_not};
-use crate::parts::{Words, bordered_card, card, note, paragraph, small_trouble};
+use crate::parts::{Words, bordered_card, card, note, paragraph, small_note, small_trouble};
 use crate::{app, layout};
 
 pub fn can_retry(host: &Host) -> bool {
@@ -137,7 +137,7 @@ impl Choice {
                     .min_w_0()
                     .gap(layout::TIGHT_GAP)
                     .child(words.get(self.name))
-                    .child(note(words.get(self.told), cx)),
+                    .child(small_note(words.get(self.told), cx)),
             )
             .child(
                 div().flex_none().child(

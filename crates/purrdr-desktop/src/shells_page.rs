@@ -22,6 +22,11 @@ pub fn entrance(state: &State, host: &Host, words: &Words, cx: &App) -> Button {
     let barrier = state.host_shells.barrier;
     let value = known.filter(|count| *count > 0);
     let value = value.map(|count| words.counted(Text::ShellsOpenCount, count));
+    let is_refused = host.read_only && host.is_reached;
+    let value = match is_refused {
+        true => Some(words.get(Text::ShellUnavailable).to_owned()),
+        false => value,
+    };
     let told = match barrier {
         Some(ShellBarrier::HostTooOld) => Some(Text::UpdateHostServiceFirst),
         Some(ShellBarrier::ThroughRelay) => Some(Text::ShellsNotThroughRelay),
@@ -35,7 +40,7 @@ pub fn entrance(state: &State, host: &Host, words: &Words, cx: &App) -> Button {
         told,
         opens_offline: false,
     };
-    door(shown, host, words, cx)
+    door(shown, host, words, cx).when(is_refused, |door| door.disabled(true))
 }
 
 pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {

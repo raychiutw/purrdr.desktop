@@ -2,7 +2,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, Role, Window, div};
+use gpui_kit::{App, Div, Role, Window};
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
     Host, HostPart, HostServiceStatus, HostUpkeep, Interrupted, LastUpdate, ServiceRemoval,
@@ -16,12 +16,12 @@ use crate::host_page::remove;
 use crate::install_host::host_says;
 use crate::menu::{Choice, Menu, pop_up_button};
 use crate::parts::{
-    Command, STATUS, UNINSTALL, UPDATE, Words, labelled, small_note, small_trouble,
+    Command, STATUS, UNINSTALL, UPDATE, Words, heading, labelled, small_note, small_trouble,
 };
 use crate::system_panels::Question;
 use crate::upkeep_parts::{
-    Door, Mark, act, check_again, door, doors, fact, group, not_read, offline, outcome, read_only,
-    reading, steps, why,
+    Door, Mark, act, check_again, door, doors, fact, group, not_read, offline, outcome, read_again,
+    read_only, reading, steps, why,
 };
 use crate::{app, layout};
 
@@ -90,7 +90,7 @@ pub fn page(state: &State, host: &Host, upkeep: &HostUpkeep, words: &Words, cx: 
         let may_change = !host.read_only && !service.is_busy();
         return page
             .child(shown)
-            .children(read_only(host, words, cx))
+            .children(read_only(host, Text::CannotUpdateReadOnly, words, cx))
             .children(removal(host, service, may_change, words, cx));
     };
     let is_removing = service.removal == Some(ServiceRemoval::UnderWay);
@@ -101,7 +101,7 @@ pub fn page(state: &State, host: &Host, upkeep: &HostUpkeep, words: &Words, cx: 
         .child(versions(state, host, service, known, may_change, words, cx))
         .children(update(state, host, service, known, may_change, words, cx))
         .children(trouble.map(|trouble| not_read(host, trouble, words, cx)))
-        .children(read_only(host, words, cx))
+        .children(read_only(host, Text::CannotUpdateReadOnly, words, cx))
         .child(settings(host, service, known, may_change, words, cx))
         .children(removal(host, service, may_change, words, cx))
 }
@@ -163,14 +163,20 @@ fn removal(
         .w_full()
         .gap(layout::WIDE_GAP)
         .child(
-            div()
+            v_flex()
                 .flex_1()
                 .min_w_0()
-                .child(words.get(Text::RemoveHostService)),
+                .child(words.get(Text::RemoveHostService))
+                .child(small_note(words.get(Text::ReinstallAfterRemoving), cx)),
         )
         .child(button)
         .into_any_element();
-    Some(shown.child(group([row], cx)).children(failed))
+    Some(
+        shown
+            .child(heading(words.get(Text::Maintenance), layout::BODY_TEXT))
+            .child(group([row], cx))
+            .children(failed),
+    )
 }
 
 fn not_removed(stopped: &SetupStopped, words: &Words, cx: &App) -> Div {
@@ -261,7 +267,7 @@ fn versions(
     };
     let next = match &known.latest {
         None => {
-            let again = check_again(&host.id, words, cx);
+            let again = read_again(&host.id, Text::TryAgain, words, cx);
             Some(again.disabled(!host.is_reached || !service.status.is_settled()))
         }
         Some(latest) if known.has_update && !host.read_only => {
@@ -306,18 +312,17 @@ fn ask_to_update(state: &State, host: &Host, words: &Words) -> Question {
             working,
         ),
     };
-    let names = working.iter().map(|chat| match &chat.agent {
-        Some(agent) => format!("{} · {agent}", chat.name),
-        None => chat.name.clone(),
+    let working = working.iter().map(|chat| {
+        let agent = chat.agent.as_ref().map(ToString::to_string);
+        (chat.name.clone(), agent.unwrap_or_default())
     });
     let what = words.get(Text::WhatUpdatingDoes);
-    let told = [format!("{who}{what}")].into_iter().chain(names);
-    let told = told.collect::<Vec<_>>().join("\n");
     Question::new(
         words.get(Text::AskToUpdateHost),
-        told,
+        format!("{who}{what}"),
         words.get(Text::UpdateNow),
     )
+    .listing(words.get(Text::AgentsAtWork), working.collect())
     .or(words.get(Text::Cancel))
 }
 
@@ -350,7 +355,11 @@ fn update(
             let told = is_away.then(|| words.get(Text::NotUpdatedTwice));
             let named = UpdateStep::ALL.map(|step| (step, name_of(step)));
             let steps = steps(Text::UpdateSteps, named, *step, words, cx);
-            outcome(Mark::Busy, &title, told, None, cx).child(steps)
+            v_flex()
+                .w_full()
+                .gap(layout::WIDE_GAP)
+                .child(outcome(Mark::Busy, &title, told, None, cx))
+                .child(steps)
         }
         ServiceUpdate::Updated(version) => {
             let title = words.about(Text::HostWasUpdated, version);
@@ -466,7 +475,7 @@ fn settings(
             UpkeepTrouble::Unsure => Text::ReadsAgainWhenBack,
             trouble => why(trouble),
         };
-        let told = format!("{}\n{}", words.get(title), words.get(told));
+        let told = words.one_after_another(words.get(title), words.get(told));
         Some(small_trouble(&told, cx))
     });
     let rows = channel.into_iter().chain([automatic]).chain(last);
