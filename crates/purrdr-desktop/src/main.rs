@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 
 use gpui_kit::application;
 use purrdr_desktop::{
-    Assets, Links, Opening, System, link_of_this_run, listen_for_links, listen_for_opening, reopen,
-    start_as, system_login_item, system_message, system_notifier, system_tray,
+    Assets, Links, Opening, System, link_of_this_run, listen_for_links, listen_for_opening,
+    quit_when_asked, reopen, start_as, system_login_item, system_message, system_notifier,
+    system_tray,
 };
 use purrdr_desktop_core::{AlreadyOpen, Desktop, LanguageChoice, OnlyOne, Services, Text, Typed};
 
@@ -62,8 +63,7 @@ fn main() {
             system_login_item(),
             cx,
         );
-        #[cfg(target_os = "linux")]
-        purrdr_desktop::quit_when_asked(cx);
+        quit_when_asked(cx);
         if let Some(opened_again) = opened_again {
             listen_for_opening(opened_again, cx);
         }

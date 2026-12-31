@@ -281,7 +281,12 @@ pub fn runs_on_host(
 ) -> Option<impl IntoElement + use<>> {
     let agent = state.chat_in(viewer)?.agent.as_deref()?;
     let told = words.get(Text::RunsOnTheHost).replace("{agent}", agent);
-    state.view(viewer)?.composer.runs_on_host.then(|| {
+    let composer = &state.view(viewer)?.composer;
+    let told = match composer.result_in_terminal {
+        false => told,
+        true => words.one_after_another(&told, words.get(Text::ResultInTheTerminal)),
+    };
+    composer.runs_on_host.then(|| {
         labelled("runs-on-host", Role::Status, told.clone().into())
             .flex()
             .items_center()

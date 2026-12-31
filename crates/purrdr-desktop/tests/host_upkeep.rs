@@ -2,7 +2,7 @@ mod support;
 
 use std::time::Duration;
 
-use gpui_kit::{AnyWindowHandle, TestAppContext};
+use gpui_kit::{AnyWindowHandle, TestAppContext, px};
 use purrdr_desktop::System;
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{Computer, FakeChat, Herdr};
@@ -57,8 +57,15 @@ fn updates_the_host(system: System, cx: &mut TestAppContext) {
 
     screen.click(settings, "update-host-service");
     assert!(screen.is_asked(settings, "Update the Host Service?"));
-    let told = "Agents working now: 1. Updating may interrupt them. Updating restarts the host service. The connection drops for a moment, then Purrdr reconnects and checks the result.\nRefund retries · Claude Code";
+    let told = "Agents working now: 1. Updating restarts the host service and may interrupt them. The connection drops for a moment, then Purrdr reconnects and checks the result.";
     assert!(screen.is_asked(settings, told));
+    match screen.panels.question() {
+        Some(asked) => {
+            let rows = [("Refund retries".to_owned(), "Claude Code".to_owned())];
+            assert_eq!(asked.list.expect("工作中的 Agent").rows, rows);
+        }
+        None => assert!(screen.shows(settings, "Refund retries, Claude Code")),
+    }
     assert_eq!(studio.upkeep().times_asked(UPDATE), 0);
     screen.answer(settings, true);
     assert_eq!(studio.upkeep().times_asked(UPDATE), 1);
@@ -174,6 +181,35 @@ fn what_went_wrong_is_told_with_what_to_do_next(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn the_steps_of_an_update_are_below_what_it_is_doing(cx: &mut TestAppContext) {
+    let (mut screen, settings) = with_its_page(System::CURRENT, cx);
+    screen.click(settings, "open-host-service");
+    screen.click(settings, "update-host-service");
+    screen.answer(settings, true);
+    let doing = screen
+        .find(settings, "outcome Updating to 0.31.0…")
+        .bounds();
+    let steps = screen.find(settings, "steps").bounds();
+    assert!(
+        steps.top() - doing.bottom() > px(16.),
+        "{doing:?} {steps:?}"
+    );
+}
+
+#[gpui_kit::test]
+fn a_newest_version_that_was_not_found_is_looked_up_again(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.upkeep().cannot_look_up_latest("no network");
+    let mut screen = Screen::open_on(computer, cx);
+    add_host(&mut screen, "Studio Mac");
+    let settings = open_host_page(&mut screen);
+    screen.click(settings, "open-host-service");
+    assert!(screen.shows(settings, "Latest Version, Couldn’t check"));
+    let again = screen.find(settings, "check-host-again");
+    assert_eq!(again.label(), Some("Try Again"));
+}
+
+#[gpui_kit::test]
 fn a_read_only_device_sees_the_version_and_why_it_cannot_change_it(cx: &mut TestAppContext) {
     let computer = Computer::new();
     computer.host.terminal().is_read_only();
@@ -189,7 +225,9 @@ fn a_read_only_device_sees_the_version_and_why_it_cannot_change_it(cx: &mut Test
     screen.click(settings, "open-host-service");
     assert!(screen.shows(settings, "Latest Version, 0.31.0"));
     assert!(!screen.has(settings, "update-host-service"));
-    assert!(screen.shows(settings, "Read-Only Device"));
+    let why = "This computer is paired read-only and can’t update the host service or change automatic updates.";
+    assert!(screen.shows(settings, why));
+    assert!(!screen.shows(settings, "Read-Only Device"));
     for id in ["update-automatically", "update-channel"] {
         assert_eq!(screen.find(settings, id).disabled(), Some(true), "{id}");
     }
@@ -197,7 +235,8 @@ fn a_read_only_device_sees_the_version_and_why_it_cannot_change_it(cx: &mut Test
     screen.click(settings, "open-herdr");
     assert!(screen.shows(settings, "Status, Not running"));
     assert!(!screen.has(settings, "set-up-herdr"));
-    assert!(screen.shows(settings, "Read-Only Device"));
+    let why = "This computer is paired read-only and can’t change this host.";
+    assert!(screen.shows(settings, why));
 }
 
 #[gpui_kit::test]
@@ -210,6 +249,10 @@ fn a_host_that_is_too_old_shows_the_command_to_run_there(cx: &mut TestAppContext
     screen.click(settings, "open-host-service");
     assert!(screen.shows(settings, "purrdr update"));
     assert!(screen.has(settings, "update-host-command"));
+    assert!(screen.shows(
+        settings,
+        "Update It Once on the Host To be managed from Purrdr, the host service needs 0.6.1 or later (this host has 0.6.0). Run this on the host:"
+    ));
 }
 
 #[gpui_kit::test]
@@ -334,7 +377,8 @@ fn a_herdr_that_is_too_old_is_updated_from_what_says_so(cx: &mut TestAppContext)
     wait(&mut screen, 2);
     assert!(screen.shows(settings, "Couldn’t update herdr. The host doesn’t have permission to write there.\nThe host says: permission denied"));
     assert!(screen.shows(settings, "sudo herdr update"));
-    assert!(screen.has(settings, "update-herdr"));
+    let again = screen.find(settings, "update-herdr");
+    assert_eq!(again.label(), Some("Try Again…"));
 }
 
 #[gpui_kit::test]
@@ -362,6 +406,7 @@ fn a_herdr_the_host_cannot_update_shows_the_usual_command(cx: &mut TestAppContex
     let settings = open_host_page(&mut screen);
     screen.click(settings, "open-herdr");
     assert!(screen.shows(settings, "herdr update"));
+    assert!(screen.shows(settings, "Purrdr shows the agents that run in herdr 0.9.0 or later. This page only affects chats started in herdr, not chats in Orca."));
     assert!(screen.shows(settings, "Update herdr on the Host Update the host service to update herdr from here.\nRun this on Studio Mac:"));
 }
 

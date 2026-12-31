@@ -1,17 +1,19 @@
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use jiff::Timestamp;
 use purrdr_relay_client::{
     self as relay, Connection, ConversationId, Delegated, DelegatedState, DelegationKind,
     DelegationResult, Error, Message, Part, StopOneOutcome, StopOutcome, StopReport, TaskId,
-    delegated,
+    WorkflowId, WorkflowProgress, delegated,
 };
 
 use crate::cause::{Cause, Refusal};
 use crate::clean::one_line;
 use crate::message::Prepared;
+use crate::runner::{Held, Hold};
+use crate::services::{Event, Reporter};
 use crate::{Blocked, ChatKey, ChatStatus, HostId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,6 +21,25 @@ pub enum AgentRun {
     Running,
     Stopping,
     Stopped(Option<Timestamp>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WorkToStop {
+    Agent(TaskId),
+    Workflow(WorkflowId),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorkflowPhaseNow {
+    pub number: u64,
+    pub of: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkflowRun {
+    pub id: WorkflowId,
+    pub can_stop: bool,
+    pub phase: Option<WorkflowPhaseNow>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -29,7 +50,7 @@ pub struct BackgroundAgent {
     pub call: Option<String>,
     pub since: Option<Timestamp>,
     pub run: AgentRun,
-    pub is_workflow: bool,
+    pub workflow: Option<WorkflowRun>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,7 +75,7 @@ pub enum AgentStopTold {
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct AgentStop {
-    pub task: Option<TaskId>,
+    pub which: Option<WorkToStop>,
     pub name: Option<String>,
     pub told: Option<AgentStopTold>,
 }
@@ -91,7 +112,7 @@ impl BackgroundWork {
     pub fn running(&self) -> usize {
         let agents = self.agents.iter();
         agents
-            .filter(|agent| !agent.is_workflow && !matches!(agent.run, AgentRun::Stopped(_)))
+            .filter(|agent| agent.workflow.is_none() && !matches!(agent.run, AgentRun::Stopped(_)))
             .count()
     }
 
@@ -102,6 +123,26 @@ impl BackgroundWork {
 
     pub fn is_empty(&self) -> bool {
         self.agents.is_empty() && self.stop.is_none() && !self.host_is_too_old
+    }
+
+    pub fn under_way(&self) -> usize {
+        let agents = self.agents.iter();
+        agents
+            .filter(|agent| !matches!(agent.run, AgentRun::Stopped(_)))
+            .count()
+    }
+
+    pub fn stops(&self, agent: &BackgroundAgent) -> Option<WorkToStop> {
+        if matches!(agent.run, AgentRun::Stopped(_)) {
+            return None;
+        }
+        match &agent.workflow {
+            Some(run) => run.can_stop.then(|| WorkToStop::Workflow(run.id.clone())),
+            None => {
+                let task = agent.task.clone().filter(|_| self.can_stop_one);
+                task.map(WorkToStop::Agent)
+            }
+        }
     }
 
     pub fn may_stop(&self) -> bool {
@@ -223,8 +264,22 @@ pub(crate) struct AgentsRead {
 pub(crate) struct ToStopAgents {
     chat: ChatKey,
     known: relay::Chat,
-    task: Option<TaskId>,
+    which: Option<WorkToStop>,
     turn: u64,
+}
+
+pub(crate) struct ToFollowWorkflow {
+    number: u64,
+    connection: Arc<Connection>,
+    conversation: ConversationId,
+    run: WorkflowId,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct WorkflowSeen {
+    is_running: bool,
+    can_stop: bool,
+    phase: Option<WorkflowPhaseNow>,
 }
 
 pub(crate) struct AgentsStopped {
@@ -249,14 +304,53 @@ impl ToReadAgents {
 
 impl ToStopAgents {
     pub async fn run(self, connection: &Connection) -> AgentsStopped {
-        let told = match &self.task {
-            Some(task) => connection.stop_one(&self.known, task).await.map(one_told),
+        let told = match &self.which {
+            Some(WorkToStop::Agent(task)) => {
+                connection.stop_one(&self.known, task).await.map(one_told)
+            }
+            Some(WorkToStop::Workflow(run)) => {
+                let stopped = connection.stop_workflow(&self.known, run).await;
+                stopped.map(one_told)
+            }
             None => connection.stop_background(&self.known).await.map(all_told),
         };
         AgentsStopped {
             chat: self.chat,
             turn: self.turn,
             told: told.unwrap_or_else(|error| why_not(Cause::from(error))),
+        }
+    }
+}
+
+impl ToFollowWorkflow {
+    pub async fn run(self, reporter: Reporter) {
+        let mut updates = self.connection.workflow(&self.conversation, &self.run);
+        drop(self.connection);
+        while let Some(update) = updates.next().await {
+            if let Ok(progress) = update {
+                let seen = WorkflowSeen::of(&progress);
+                reporter.report(Event::Workflow(self.number, seen));
+            }
+        }
+    }
+}
+
+impl WorkflowSeen {
+    fn of(progress: &WorkflowProgress) -> Self {
+        match progress {
+            WorkflowProgress::Known(workflow) => Self {
+                is_running: workflow.is_running,
+                can_stop: workflow.can_stop,
+                phase: workflow.current_phase.map(|number| WorkflowPhaseNow {
+                    number,
+                    of: workflow.phase_count,
+                }),
+            },
+            _ => Self {
+                is_running: true,
+                can_stop: false,
+                phase: None,
+            },
         }
     }
 }
@@ -306,9 +400,23 @@ fn why_not(cause: Cause) -> AgentStopTold {
 }
 
 struct Target {
-    task: Option<TaskId>,
+    which: Option<WorkToStop>,
+    agent: Option<BackgroundAgent>,
     name: Option<String>,
     told: Option<AgentStopTold>,
+}
+
+struct Followed {
+    number: u64,
+    connection: Weak<Connection>,
+    _hold: Hold,
+}
+
+#[derive(Default)]
+struct Run {
+    call: String,
+    followed: Option<Followed>,
+    seen: Option<WorkflowSeen>,
 }
 
 struct Seen {
@@ -323,6 +431,7 @@ struct Seen {
     is_due: bool,
     stop: Option<Target>,
     stopped: Vec<BackgroundAgent>,
+    runs: HashMap<WorkflowId, Run>,
 }
 
 impl Seen {
@@ -339,6 +448,7 @@ impl Seen {
             is_due: true,
             stop: None,
             stopped: Vec::new(),
+            runs: HashMap::new(),
         }
     }
 
@@ -351,14 +461,21 @@ impl Seen {
         self.reach == Reach::One && !matches!(self.listed, Some(None))
     }
 
+    fn is_stopping(&self, is_this: impl Fn(Option<&WorkToStop>) -> bool) -> bool {
+        let stop = self.stop.as_ref().filter(|stop| stop.told.is_none());
+        stop.is_some_and(|stop| is_this(stop.which.as_ref()))
+    }
+
     fn running(&self) -> Vec<BackgroundAgent> {
         let run = |task: Option<&TaskId>| {
-            let stop = self.stop.as_ref().filter(|stop| stop.told.is_none());
-            match stop {
-                Some(stop) if stop.task.is_none() || stop.task.as_ref() == task => {
-                    AgentRun::Stopping
-                }
-                _ => AgentRun::Running,
+            let is_this = self.is_stopping(|which| match which {
+                Some(WorkToStop::Agent(wanted)) => Some(wanted) == task,
+                Some(WorkToStop::Workflow(_)) => false,
+                None => true,
+            });
+            match is_this {
+                true => AgentRun::Stopping,
+                false => AgentRun::Running,
             }
         };
         if let Some(Some(listed)) = &self.listed {
@@ -373,7 +490,7 @@ impl Seen {
                     call: handed.map(|handed| handed.work.call.clone()),
                     since: handed.and_then(|handed| handed.since),
                     run: run(agent.task.as_ref()),
-                    is_workflow: false,
+                    workflow: None,
                 }
             });
             return agents.collect();
@@ -389,44 +506,140 @@ impl Seen {
                 call: Some(work.call.clone()),
                 since: handed.since,
                 run: run(None),
-                is_workflow: false,
+                workflow: None,
             }
         });
         agents.collect()
     }
 
     fn workflows(&self) -> impl Iterator<Item = BackgroundAgent> {
-        let is_running = |handed: &&HandedOff| {
-            handed.work.kind == DelegationKind::Workflow
-                && handed.work.workflow.is_some()
-                && handed.work.state == DelegatedState::Running
-        };
-        let workflows = self.handed_off.iter().filter(is_running);
-        workflows.map(|handed| BackgroundAgent {
-            name: handed
-                .work
-                .title
-                .as_deref()
-                .map(one_line)
-                .unwrap_or_default(),
-            kind: None,
-            task: None,
-            call: Some(handed.work.call.clone()),
-            since: handed.since,
-            run: AgentRun::Running,
-            is_workflow: true,
+        self.handed_off.iter().filter_map(|handed| {
+            let HandedOff { work, since } = handed;
+            let id = work.workflow.as_ref()?;
+            let is_latest = self.latest_start(id) == Some(&work.call);
+            let seen = self.runs.get(id).and_then(|run| run.seen);
+            let has_ended = seen.is_some_and(|seen| !seen.is_running);
+            let is_running = work.kind == DelegationKind::Workflow
+                && work.state == DelegatedState::Running
+                && is_latest
+                && !has_ended
+                && !self.has_stopped(Some(&work.call), None);
+            let is_this =
+                |which: Option<&WorkToStop>| matches!(which, Some(WorkToStop::Workflow(run)) if run == id);
+            is_running.then(|| BackgroundAgent {
+                name: work.title.as_deref().map(one_line).unwrap_or_default(),
+                kind: None,
+                task: None,
+                call: Some(work.call.clone()),
+                since: *since,
+                run: match self.is_stopping(is_this) {
+                    true => AgentRun::Stopping,
+                    false => AgentRun::Running,
+                },
+                workflow: Some(WorkflowRun {
+                    id: id.clone(),
+                    can_stop: seen.is_some_and(|seen| seen.can_stop),
+                    phase: seen.and_then(|seen| seen.phase),
+                }),
+            })
         })
     }
 
-    fn settle(&mut self) {
-        let running = self.running();
-        let Some(stop) = &self.stop else { return };
-        let is_over = match &stop.task {
-            Some(task) => running
-                .iter()
-                .all(|agent| agent.task.as_ref() != Some(task)),
-            None => running.is_empty(),
+    fn latest_start(&self, run: &WorkflowId) -> Option<&String> {
+        let mut handed_off = self.handed_off.iter().rev();
+        let latest = handed_off.find(|handed| handed.work.workflow.as_ref() == Some(run))?;
+        Some(&latest.work.call)
+    }
+
+    fn forget_earlier_runs(&mut self) {
+        let mut runs = std::mem::take(&mut self.runs);
+        runs.retain(|id, run| self.latest_start(id) == Some(&run.call));
+        self.runs = runs;
+    }
+
+    fn workflow_name(&self, which: &WorkToStop) -> Option<String> {
+        let WorkToStop::Workflow(run) = which else {
+            return None;
         };
+        let mut handed_off = self.handed_off.iter();
+        let handed = handed_off.find(|handed| handed.work.workflow.as_ref() == Some(run))?;
+        handed.work.title.as_deref().map(one_line)
+    }
+
+    fn has_stopped(&self, call: Option<&String>, task: Option<&TaskId>) -> bool {
+        self.stopped.iter().any(|ended| {
+            call.is_some() && ended.call.as_ref() == call
+                || task.is_some() && ended.task.as_ref() == task
+        })
+    }
+
+    fn at_work(&self, which: Option<&WorkToStop>) -> Vec<BackgroundAgent> {
+        let mut running = self.running();
+        match which {
+            None => {}
+            Some(WorkToStop::Agent(task)) => {
+                running.retain(|agent| agent.task.as_ref() == Some(task));
+            }
+            Some(WorkToStop::Workflow(run)) => {
+                let is_this = |agent: &BackgroundAgent| {
+                    agent.workflow.as_ref().is_some_and(|work| work.id == *run)
+                };
+                running = self.workflows().filter(is_this).collect();
+            }
+        }
+        running
+    }
+
+    fn follow_runs(
+        &mut self,
+        connection: Option<&Arc<Connection>>,
+        last_number: &mut u64,
+    ) -> Vec<(ToFollowWorkflow, Held)> {
+        let (Some(connection), Some(conversation)) = (connection, self.conversation.clone()) else {
+            for run in self.runs.values_mut() {
+                run.followed = None;
+            }
+            return Vec::new();
+        };
+        let running = self.workflows();
+        let running = running.filter_map(|work| Some((work.workflow?.id, work.call?)));
+        let running: Vec<_> = running.collect();
+        for (id, run) in &mut self.runs {
+            if running.iter().all(|(running, _)| running != id) {
+                run.followed = None;
+            }
+        }
+        let line = Arc::downgrade(connection);
+        let mut to_follow = Vec::new();
+        for (id, call) in running {
+            let run = self.runs.entry(id.clone()).or_default();
+            run.call = call;
+            let followed = run.followed.as_ref();
+            if followed.is_some_and(|followed| followed.connection.ptr_eq(&line)) {
+                continue;
+            }
+            *last_number += 1;
+            let hold = Hold::new();
+            let held = hold.held();
+            run.followed = Some(Followed {
+                number: *last_number,
+                connection: line.clone(),
+                _hold: hold,
+            });
+            let follow = ToFollowWorkflow {
+                number: *last_number,
+                connection: connection.clone(),
+                conversation: conversation.clone(),
+                run: id,
+            };
+            to_follow.push((follow, held));
+        }
+        to_follow
+    }
+
+    fn settle(&mut self) {
+        let Some(stop) = &self.stop else { return };
+        let is_over = self.at_work(stop.which.as_ref()).is_empty();
         let clears = matches!(
             stop.told,
             Some(
@@ -446,14 +659,17 @@ impl Seen {
 #[derive(Default)]
 pub(crate) struct Background {
     seen: HashMap<ChatKey, Seen>,
+    last_run: u64,
 }
 
 impl Background {
     pub fn follow(&mut self, wanted: Vec<Wanted>) -> Vec<ToReadAgents> {
         self.seen.retain(|chat, seen| {
             seen.is_wanted = wanted.iter().any(|kept| kept.chat == *chat);
-            let is_stopping = seen.stop.as_ref().is_some_and(|stop| stop.told.is_none());
-            seen.is_wanted || is_stopping
+            if !seen.is_wanted {
+                seen.runs.clear();
+            }
+            seen.is_wanted || seen.is_stopping(|_| true)
         });
         let to_read = wanted.into_iter().filter_map(|wanted| {
             let conversation = &wanted.known.conversation;
@@ -475,6 +691,7 @@ impl Background {
             }
             seen.is_busy = is_busy;
             seen.handed_off = wanted.handed_off;
+            seen.forget_earlier_runs();
             seen.settle();
             let may_read = wanted.can_read && seen.reach == Reach::One;
             if !may_read || !seen.is_due || seen.is_reading {
@@ -489,6 +706,36 @@ impl Background {
             })
         });
         to_read.collect()
+    }
+
+    pub fn follow_workflows(
+        &mut self,
+        chat: &ChatKey,
+        connection: Option<&Arc<Connection>>,
+    ) -> Vec<(ToFollowWorkflow, Held)> {
+        match self.seen.get_mut(chat) {
+            Some(seen) => seen.follow_runs(connection, &mut self.last_run),
+            None => Vec::new(),
+        }
+    }
+
+    pub fn forget_workflows(&mut self, chat: &ChatKey) {
+        if let Some(seen) = self.seen.get_mut(chat) {
+            seen.runs.clear();
+        }
+    }
+
+    pub fn heard(&mut self, number: u64, news: WorkflowSeen) {
+        let is_this = |run: &&mut Run| {
+            let followed = run.followed.as_ref();
+            followed.is_some_and(|followed| followed.number == number)
+        };
+        for seen in self.seen.values_mut() {
+            if let Some(run) = seen.runs.values_mut().find(is_this) {
+                run.seen = Some(news);
+                return seen.settle();
+            }
+        }
     }
 
     pub fn waited(&mut self) {
@@ -520,44 +767,44 @@ impl Background {
         &mut self,
         chat: &ChatKey,
         known: &relay::Chat,
-        task: Option<TaskId>,
+        which: Option<WorkToStop>,
     ) -> Option<ToStopAgents> {
         let seen = self.seen.get_mut(chat)?;
-        if seen.stop.as_ref().is_some_and(|stop| stop.told.is_none()) {
+        if seen.is_stopping(|_| true) {
             return None;
         }
-        let running = seen.running();
-        let target = match &task {
-            Some(task) => running
-                .iter()
-                .find(|agent| agent.task.as_ref() == Some(task)),
-            None => running.first(),
+        let target = seen.at_work(which.as_ref()).into_iter().next();
+        let cannot = match (&which, &target) {
+            (_, None) => Some(AgentStopTold::Gone),
+            (Some(WorkToStop::Agent(_)), _) if !seen.stops_one() => Some(AgentStopTold::Gone),
+            (Some(WorkToStop::Workflow(_)), Some(agent)) => {
+                let can_stop = agent.workflow.as_ref().is_some_and(|run| run.can_stop);
+                (!can_stop).then_some(AgentStopTold::Unsupported)
+            }
+            _ => None,
         };
-        let name = task.as_ref().and(target).map(|agent| agent.name.clone());
-        if target.is_none() || task.is_some() && !seen.stops_one() {
-            seen.stop = Some(Target {
-                task,
-                name,
-                told: Some(AgentStopTold::Gone),
-            });
+        let agent = which.as_ref().and(target);
+        let name = agent.as_ref().map(|agent| agent.name.clone());
+        seen.stop = Some(Target {
+            which: which.clone(),
+            agent,
+            name: name.or_else(|| seen.workflow_name(which.as_ref()?)),
+            told: cannot,
+        });
+        if cannot.is_some() {
             return None;
         }
         seen.turn += 1;
         seen.is_reading = false;
-        seen.stop = Some(Target {
-            task: task.clone(),
-            name,
-            told: None,
-        });
         Some(ToStopAgents {
             chat: chat.clone(),
             known: known.clone(),
-            task,
+            which,
             turn: seen.turn,
         })
     }
 
-    pub fn cannot_stop(&mut self, chat: &ChatKey, blocked: Blocked) {
+    pub fn cannot_stop(&mut self, chat: &ChatKey, which: Option<WorkToStop>, blocked: Blocked) {
         if let Some(seen) = self.seen.get_mut(chat) {
             let told = match blocked {
                 Blocked::ReadOnly => AgentStopTold::ReadOnly,
@@ -568,7 +815,8 @@ impl Background {
                 }
             };
             seen.stop = Some(Target {
-                task: None,
+                which,
+                agent: None,
                 name: None,
                 told: Some(told),
             });
@@ -579,7 +827,8 @@ impl Background {
         let Some(seen) = self.seen.get_mut(&stopped.chat) else {
             return;
         };
-        let running = seen.running();
+        let which = seen.stop.as_ref().and_then(|stop| stop.which.clone());
+        let running = seen.at_work(which.as_ref());
         let Some(stop) = seen.stop.as_mut().filter(|stop| stop.told.is_none()) else {
             return;
         };
@@ -587,21 +836,25 @@ impl Background {
             return;
         }
         stop.told = Some(stopped.told);
+        let at_work = stop.agent.take().map_or(running, |agent| vec![agent]);
         let has_stopped = matches!(
             stopped.told,
             AgentStopTold::Stopped | AgentStopTold::StoppedLeavingCommands(_)
         );
         if has_stopped {
-            let task = stop.task.clone();
-            let ended = running
-                .into_iter()
-                .filter(|agent| task.is_none() || agent.task == task);
-            seen.stopped.extend(ended.map(|agent| BackgroundAgent {
-                run: AgentRun::Stopped(now),
-                ..agent
-            }));
+            seen.stopped
+                .extend(at_work.into_iter().map(|agent| BackgroundAgent {
+                    run: AgentRun::Stopped(now),
+                    ..agent
+                }));
             if let Some(Some(listed)) = &mut seen.listed {
-                listed.retain(|agent| task.is_some() && agent.task != task);
+                match &which {
+                    None => listed.clear(),
+                    Some(WorkToStop::Agent(task)) => {
+                        listed.retain(|agent| agent.task.as_ref() != Some(task));
+                    }
+                    Some(WorkToStop::Workflow(_)) => {}
+                }
             }
             if stopped.told == AgentStopTold::Stopped {
                 seen.stop = None;
@@ -623,16 +876,11 @@ impl Background {
             return BackgroundWork::default();
         };
         let mut agents = seen.running();
-        let has_stopped = |agent: &BackgroundAgent| {
-            let mut stopped = seen.stopped.iter();
-            stopped.any(|ended| {
-                ended.call.is_some() && ended.call == agent.call
-                    || ended.task.is_some() && ended.task == agent.task
-            })
-        };
-        agents.retain(|agent| !has_stopped(agent));
+        agents.retain(|agent| !seen.has_stopped(agent.call.as_ref(), agent.task.as_ref()));
         let can_stop_one = seen.stops_one();
-        let told = seen.stop.as_ref().and_then(|stop| stop.told);
+        let of_agents = |stop: &&Target| !matches!(stop.which, Some(WorkToStop::Workflow(_)));
+        let told = seen.stop.as_ref().filter(of_agents);
+        let told = told.and_then(|stop| stop.told);
         let could_not = matches!(
             told,
             Some(AgentStopTold::Unsupported | AgentStopTold::CannotTellApart)
@@ -648,7 +896,7 @@ impl Background {
             can_stop_all,
             blocked,
             stop: seen.stop.as_ref().map(|stop| AgentStop {
-                task: stop.task.clone(),
+                which: stop.which.clone(),
                 name: stop.name.clone(),
                 told: stop.told,
             }),

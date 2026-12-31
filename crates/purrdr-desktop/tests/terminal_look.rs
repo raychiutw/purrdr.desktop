@@ -149,3 +149,22 @@ fn the_view_menu_has_the_terminal_only_while_it_is_seen(cx: &mut TestAppContext)
     let settings = screen.opened_since(&known).expect("設定視窗");
     assert!(screen.has(settings, "terminal-preview"));
 }
+
+#[gpui_kit::test]
+fn a_hidden_status_bar_is_not_read(cx: &mut TestAppContext) {
+    let mut screen = in_terminal(System::Mac, cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    let terminal = host.terminal();
+    let rows = terminal.sizes().last().expect("終端機大小").1;
+    terminal.has_status_bar(1, rows);
+    terminal.shows(format!("\x1b[2J\x1b[1;1HDone\x1b[{rows};1HOpus 40%"));
+    screen.settle();
+    let read = |screen: &mut Screen| screen.lines_read_in(main, "Terminal screen").join("");
+    assert_eq!(read(&mut screen), "DoneOpus 40%");
+    let settings = appearance(&mut screen);
+    screen.click(settings, "show-status-bar");
+    screen.computer.wait(Duration::from_secs(2));
+    screen.settle();
+    assert_eq!(read(&mut screen), "Done");
+}

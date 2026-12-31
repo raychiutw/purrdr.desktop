@@ -3,7 +3,6 @@ mod support;
 use std::time::Duration;
 
 use gpui_kit::{AnyWindowHandle, TestAppContext};
-use purrdr_desktop::System;
 use purrdr_desktop_testing::{Certificate, Computer, HostKey};
 use support::{ADD_HOST, SELECT_ALL, Screen, open_tall_hosts, type_text};
 
@@ -192,16 +191,6 @@ fn edit_again(screen: &mut Screen, settings: AnyWindowHandle) {
         screen.click_label(settings, "Studio Mac");
     }
     edit(screen, settings, &format!("SSH · {STUDIO}"));
-}
-
-#[gpui_kit::test]
-fn a_relay_connection_has_nothing_to_edit(cx: &mut TestAppContext) {
-    let mut screen = Screen::open_as(System::Windows, cx);
-    support::add_host(&mut screen, "Studio Mac");
-    let settings = support::open_host_page(&mut screen);
-    screen.click_label(settings, "More for Relay Service");
-    assert!(screen.shows(settings, "Move Up"));
-    assert!(!screen.shows(settings, "Edit…"));
 }
 
 #[gpui_kit::test]

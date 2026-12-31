@@ -14,7 +14,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::add_ssh::{self, AddSsh};
-use crate::controls::ButtonLook as _;
+use crate::controls::{ButtonLook as _, outlined};
 use crate::enter_address::{EnterAddress, confirm_fingerprint, other_ways};
 use crate::fingerprint::Answers;
 use crate::host_status::{about_herdr, method};
@@ -481,7 +481,7 @@ impl Render for AddHost {
                 }
                 AddingHost::RelayOffered { reason } => relay_offered(*reason, &words, cx),
                 AddingHost::WaitingForApproval(code) => {
-                    verification(code, cancel(&words, cx), &words, cx)
+                    verification(code, cancel(&words, cx), false, &words, cx)
                 }
                 AddingHost::SameHost { host, kind } => same_host(state, host, *kind, &words, cx),
                 AddingHost::SettingUp(setup) => install_host::shown(setup, &words, cx),
@@ -689,7 +689,13 @@ fn relay_offered(reason: PairingFailure, words: &Words, cx: &App) -> Div {
         )
 }
 
-pub fn verification(code: &VerificationCode, cancel: Button, words: &Words, cx: &App) -> Div {
+pub fn verification(
+    code: &VerificationCode,
+    cancel: Button,
+    is_in_dialog: bool,
+    words: &Words,
+    cx: &App,
+) -> Div {
     let digits: Vec<char> = code.digits().chars().collect();
     let half = digits.len() / 2;
     let boxes = |digits: &[char]| {
@@ -702,6 +708,7 @@ pub fn verification(code: &VerificationCode, cancel: Button, words: &Words, cx: 
                     .h(layout::DIGIT_HEIGHT)
                     .rounded(habits(cx).card_radius)
                     .bg(cx.theme().secondary)
+                    .when(is_in_dialog, |digit| outlined(digit, cx))
                     .text_size(layout::DIGIT_TEXT)
                     .font_weight(FontWeight::BOLD)
                     .child(digit.to_string())

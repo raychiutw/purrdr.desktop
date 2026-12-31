@@ -5,16 +5,18 @@ use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as
 use gpui_kit::component::input::{
     Enter, Escape, InputEvent, MoveDown, MoveUp, TextDecoration, Textarea, TextareaState,
 };
-use gpui_kit::component::{ActiveTheme as _, Disableable as _, IconName, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
+};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, Entity, EntityInputHandler as _, Focusable as _, HighlightStyle,
     KeyContext, Role, ScrollHandle, SharedString, Window, div,
 };
 use purrdr_desktop_core::{
-    Action, Blocked, CannotQueue, Caret, Chat, ChatKey, ChatStatus, Columns, Composer as Writing,
-    Desktop, ForceQuit, SlashAct, SlashMenu, SourceTrouble, State, StopTold, Stopping, Text, Token,
-    Typed, Viewer,
+    Action, AlsoStopped, Blocked, CannotQueue, Caret, Chat, ChatKey, ChatStatus, Columns,
+    Composer as Writing, Desktop, ForceQuit, SlashAct, SlashMenu, SourceTrouble, State, StopTold,
+    Stopping, Text, Token, Typed, Viewer,
 };
 
 use crate::agent_settings_view::{agent_settings_bar, agent_settings_note};
@@ -26,7 +28,7 @@ use crate::attachments_view::{
 use crate::force_quit_view::force_quit;
 use crate::keys::{KeepComposing, NewLine, NextField, PreviousField};
 use crate::outgoing_view::why_not_sent;
-use crate::parts::{Words, labelled};
+use crate::parts::{Words, card, heading, labelled, note, stop_square};
 use crate::quote_view::{quote, suggestion};
 use crate::slash_menu_view::{runs_on_host, slash_menu};
 use crate::system::habits;
@@ -326,13 +328,10 @@ impl Composer {
         let composer = &view.composer;
         let chat = state.chat_in(&self.viewer);
         let is_working = chat.is_some_and(|chat| chat.status == ChatStatus::Working);
-        let ends_more = chat.is_some_and(Chat::stopping_may_end_more);
+        let is_elsewhere = chat.is_some_and(|chat| !chat.abilities.has_tab);
         let has_field = chat.is_none_or(|chat| chat.abilities.writes());
         let stopping = match composer.stopping {
             Stopping::Ready => None,
-            Stopping::Asking if ends_more => {
-                Some(words.get(Text::StoppingWithBackground).to_owned())
-            }
             Stopping::Asking => Some(words.get(Text::Stopping).to_owned()),
             Stopping::Told(told) => Some(match chat.filter(|chat| !chat.abilities.has_tab) {
                 Some(chat) if told == StopTold::NotStopped => {
@@ -344,25 +343,38 @@ impl Composer {
         let is_working = is_working
             && !matches!(
                 composer.stopping,
-                Stopping::Asking | Stopping::Told(StopTold::Stopped { .. })
+                Stopping::Asking
+                    | Stopping::Told(StopTold::Stopped { .. } | StopTold::StoppedElsewhere(_))
             );
         if !is_working && stopping.is_none() {
             return None;
         }
+        let stopping = stopping.map(|text| {
+            let card = chat
+                .filter(|_| is_elsewhere)
+                .and_then(|_| stopping_card(composer, words, cx));
+            card.unwrap_or_else(|| {
+                labelled("stopping", Role::Status, text.clone().into())
+                    .min_w_0()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(text)
+                    .into_any_element()
+            })
+        });
         let line = h_flex()
             .w_full()
             .min_w_0()
             .flex_wrap()
             .gap(layout::GAP)
             .when(is_working, |line| {
-                line.child(at_work(&view.background, view.working_since, words, cx))
+                let told = chat.and_then(|chat| chat.background);
+                let agents = told.map(|told| told.agents);
+                let agents = agents.unwrap_or(view.background.running() as u64);
+                let doing = chat.and_then(|chat| chat.doing_now.as_ref());
+                let doing = doing.map(|doing| doing.told(words.0));
+                line.child(at_work(agents, doing, view.working_since, words, cx))
             })
-            .children(stopping.map(|text| {
-                labelled("stopping", Role::Status, text.clone().into())
-                    .min_w_0()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(text)
-            }))
+            .children(stopping)
             .children((!has_field).then(|| self.stop_button(words, cx)).flatten());
         Some(line.into_any_element())
     }
@@ -396,36 +408,16 @@ impl Composer {
         if chat.status != ChatStatus::Working || !may_stop {
             return None;
         }
-        let question = chat.stopping_may_end_more().then(|| {
-            let agent = chat.agent.as_deref().unwrap_or("Agent");
-            let title = words.about(Text::AskToStopAgent, agent);
-            let told = words.about(Text::StoppingEndsMore, chat.source_name());
-            Question::new(title, told, words.get(Text::Stop))
-                .or(words.get(Text::Cancel))
-                .destructive()
-        });
-        let key = chat.key.clone();
+        let stop = stops(chat, words);
         let is_asking = composer.stopping == Stopping::Asking
             || composer.force_quit == Some(ForceQuit::UnderWay);
-        let square = div()
-            .size(layout::STOP_SQUARE)
-            .rounded(layout::TIGHT_GAP)
-            .bg(cx.theme().foreground)
-            .when(is_asking, |square| square.opacity(0.4));
-        let button = round("stop", Token::DisabledFill, Token::Ink, cx)
+        let square = stop_square(cx).when(is_asking, |square| square.opacity(layout::DIMMED));
+        let button = round("stop", theme::round_fill(!is_asking, cx), Token::Ink, cx)
             .accessibility_label(words.get(Text::Stop))
             .tooltip(words.get(Text::Stop))
             .disabled(is_asking)
             .child(square)
-            .on_click(move |_, window, cx| {
-                let key = key.clone();
-                match question.clone() {
-                    Some(question) => question.ask(window, cx, move |_, cx| {
-                        app::apply_later(Action::Stop(key.clone()), cx);
-                    }),
-                    None => app::apply_later(Action::Stop(key), cx),
-                }
-            });
+            .on_click(move |_, window, cx| stop(window, cx));
         Some(button)
     }
 
@@ -447,6 +439,32 @@ impl Composer {
     }
 }
 
+pub fn stops(chat: &Chat, words: &Words) -> impl Fn(&mut Window, &mut App) + 'static {
+    let question = chat.stopping_may_end_more().then(|| {
+        let agent = chat.agent.as_deref().unwrap_or("Agent");
+        let title = words.about(Text::AskToStopAgent, agent);
+        let told = match chat.background {
+            Some(work) => words
+                .about(Text::StoppingEndsThese, chat.source_name())
+                .replace("{work}", &words.work_elsewhere(work)),
+            None => words.about(Text::StoppingEndsMore, chat.source_name()),
+        };
+        Question::new(title, told, words.get(Text::Stop))
+            .or(words.get(Text::Cancel))
+            .destructive()
+    });
+    let key = chat.key.clone();
+    move |window, cx| {
+        let key = key.clone();
+        match question.clone() {
+            Some(question) => question.ask(window, cx, move |_, cx| {
+                app::apply_later(Action::Stop(key.clone()), cx);
+            }),
+            None => app::apply_later(Action::Stop(key), cx),
+        }
+    }
+}
+
 impl Render for Composer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.desktop.read(cx).state();
@@ -462,6 +480,7 @@ impl Render for Composer {
         let source = shown.map_or("", |chat| chat.source_name());
         let group = shown.and_then(Chat::posts_to).map(str::to_owned);
         let group = group.filter(|_| blocked.is_none());
+        let members = shown.and_then(|chat| chat.group_members);
         let input = self.input.read(cx);
         let (is_empty, is_composing) = (input.value().is_empty(), input.is_composing());
         let viewer = &self.viewer;
@@ -620,7 +639,13 @@ impl Render for Composer {
                 ))
             }))
             .children(group.map(|name| {
-                let text = SharedString::from(words.about(Text::GroupSeesThis, &name));
+                let text = match members {
+                    Some(count) => words
+                        .one_or_more(Text::GroupOfOneSeesThis, Text::GroupOfManySeesThis, count)
+                        .replace("{name}", &name),
+                    None => words.about(Text::GroupSeesThis, &name),
+                };
+                let text = SharedString::from(text);
                 labelled("group-note", Role::Status, text.clone())
                     .w_full()
                     .text_center()
@@ -685,6 +710,70 @@ fn why(blocked: Blocked) -> Text {
     }
 }
 
+fn stopping_card(composer: &Writing, words: &Words, cx: &App) -> Option<AnyElement> {
+    let mark = |icon: IconName, color| Icon::new(icon).small().flex_none().text_color(color);
+    let (label, mark, title, told) = match composer.stopping {
+        Stopping::Asking => {
+            let more = composer.stopping_may_end_more;
+            let label = match more {
+                true => Text::StoppingWithBackground,
+                false => Text::Stopping,
+            };
+            (
+                words.get(label).to_owned(),
+                mark(
+                    IconName::LoaderCircle,
+                    theme::color(Token::StatusWorking, cx),
+                ),
+                Text::Stopping,
+                more.then(|| words.get(Text::BackgroundStopsToo).to_owned()),
+            )
+        }
+        Stopping::Told(told @ StopTold::StoppedElsewhere(also)) => (
+            told_about_stopping(told, words),
+            mark(IconName::Check, theme::color(Token::AccentText, cx)),
+            Text::AgentStopped,
+            also_stopped(also, words),
+        ),
+        _ => return None,
+    };
+    let shown = labelled("stopping-card", Role::Status, label.into())
+        .w_full()
+        .child(
+            card(cx).child(
+                h_flex()
+                    .items_start()
+                    .gap(layout::GAP)
+                    .child(mark.mt(layout::TIGHT_GAP))
+                    .child(
+                        v_flex()
+                            .min_w_0()
+                            .child(heading(words.get(title), layout::BODY_TEXT))
+                            .children(told.map(|told| note(&told, cx))),
+                    ),
+            ),
+        );
+    Some(shown.into_any_element())
+}
+
+fn also_stopped(also: AlsoStopped, words: &Words) -> Option<String> {
+    let told = match also {
+        AlsoStopped::NothingElse => return None,
+        AlsoStopped::These {
+            stopped,
+            more_may_run,
+        } => {
+            let these = words.get(Text::TheseStoppedToo);
+            let these = these.replace("{work}", &words.work_elsewhere(stopped));
+            let more = more_may_run.then(|| words.get(Text::MoreMayStillRun).to_owned());
+            return Some(words.sentences([these].into_iter().chain(more)));
+        }
+        AlsoStopped::NoneSeen => Text::NoneSeenStopping,
+        AlsoStopped::CannotTell => Text::CannotTellWhatStopped,
+    };
+    Some(words.get(told).to_owned())
+}
+
 fn told_about_stopping(told: StopTold, words: &Words) -> String {
     let text = match told {
         StopTold::Stopped { still_running: 0 } => Text::Stopped,
@@ -692,6 +781,11 @@ fn told_about_stopping(told: StopTold, words: &Words) -> String {
         StopTold::Stopped { still_running } => {
             let text = words.get(Text::StoppedButSome);
             return text.replace("{count}", &still_running.to_string());
+        }
+        StopTold::StoppedElsewhere(also) => {
+            let stopped = words.get(Text::Stopped).to_owned();
+            let also = also_stopped(also, words);
+            return words.sentences([stopped].into_iter().chain(also));
         }
         StopTold::Requested => Text::AskedToStop,
         StopTold::NothingRunning => Text::NothingToStop,

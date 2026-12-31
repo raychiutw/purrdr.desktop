@@ -15,11 +15,11 @@ use gpui_kit::{
     div, svg, transparent_black,
 };
 use purrdr_desktop_core::{
-    Action, Host, Language, LeftOnHost, PaletteMode, Reloading, SettingsTrouble, State, Text,
-    Token, Viewer, listed,
+    Action, Counted, Host, Language, LeftOnHost, PaletteMode, Reloading, RunningElsewhere,
+    SettingsTrouble, State, Text, Token, VersionGap, Viewer, listed,
 };
 
-use crate::controls::{ButtonLook as _, Switch, edged};
+use crate::controls::{ButtonLook as _, Switch, edged, outlined};
 use crate::host_status::trouble_mark;
 use crate::material::sidebar_fill;
 use crate::system::{habits, running};
@@ -39,6 +39,21 @@ const SHOWS_COPIED: Duration = Duration::from_secs(2);
 pub struct Words(pub Language);
 
 impl Words {
+    pub fn version_gap(self, gap: Option<&VersionGap>, told: Text, unknown: Text) -> String {
+        match gap {
+            Some(gap) => self
+                .get(told)
+                .replace("{needed}", &gap.needed)
+                .replace("{now}", &gap.now),
+            None => self.get(unknown).to_owned(),
+        }
+    }
+
+    pub fn service_is_old(self, name: &str, gap: Option<&VersionGap>) -> String {
+        let (told, unknown) = (Text::HostServiceNeedsVersion, Text::HostServiceIsOld);
+        self.version_gap(gap, told, unknown).replace("{name}", name)
+    }
+
     pub fn get(&self, text: Text) -> &'static str {
         text.in_language(self.0)
     }
@@ -72,10 +87,55 @@ impl Words {
         told.unwrap_or_default()
     }
 
-    pub fn one_or_more(&self, one: Text, more: Text, count: usize) -> String {
-        match count {
+    pub fn one_or_more(&self, one: Text, more: Text, count: impl TryInto<u64>) -> String {
+        match count.try_into().unwrap_or(u64::MAX) {
             1 => self.get(one).to_owned(),
             count => self.counted(more, count),
+        }
+    }
+
+    pub fn work_elsewhere(&self, work: RunningElsewhere) -> String {
+        let counted = [
+            (
+                Text::OneBackgroundAgent,
+                Text::BackgroundAgentCount,
+                work.agents,
+            ),
+            (
+                Text::OneBackgroundCommand,
+                Text::BackgroundCommandCount,
+                work.commands,
+            ),
+            (
+                Text::OneOtherBackgroundWork,
+                Text::OtherBackgroundWorkCount,
+                work.others,
+            ),
+        ];
+        let counted = counted.into_iter().filter(|(.., count)| *count > 0);
+        let counted: Vec<_> = counted
+            .map(|(one, more, count)| self.one_or_more(one, more, count))
+            .collect();
+        counted.join(match self.0 {
+            Language::English => ", ",
+            Language::TraditionalChinese => "、",
+        })
+    }
+
+    pub fn bots(&self, count: u64) -> String {
+        self.one_or_more(Text::OneBot, Text::BotCount, count)
+    }
+
+    pub fn held(&self, held: Counted) -> String {
+        let files = self.one_or_more(Text::OneChangedFile, Text::ChangedFileCount, held.files);
+        let folders = self.one_or_more(Text::OneFolder, Text::ManyFolders, held.folders);
+        match (held.files, held.folders) {
+            (_, 0) => files,
+            (0, _) => folders,
+            _ => self
+                .get(Text::FilesAndFolders)
+                .replace("{files}", &files)
+                .replace("{folders}", &folders),
         }
     }
 
@@ -139,6 +199,11 @@ pub fn told_choice(name: Text, told: &str, switch: Switch, words: &Words, cx: &A
 pub fn small_note(text: &str, cx: &App) -> impl IntoElement + use<> {
     let color = cx.theme().muted_foreground;
     words(text, Role::Label, layout::SMALL_TEXT, Some(color))
+}
+
+pub fn small_status(text: &str, cx: &App) -> impl IntoElement + use<> {
+    let color = cx.theme().muted_foreground;
+    words(text, Role::Status, layout::SMALL_TEXT, Some(color))
 }
 
 pub fn paragraph(text: &str) -> impl IntoElement + use<> {
@@ -247,6 +312,7 @@ pub enum CopyLook {
     OnHover,
     Beside(Text),
     InCommand,
+    Plain,
 }
 
 #[derive(IntoElement, Clone)]
@@ -330,10 +396,12 @@ impl RenderOnce for CopyButton {
         let button = Button::new(self.id)
             .track_focus(&focus)
             .flex_none()
-            .icon(if copied {
-                IconName::Check
-            } else {
-                IconName::Copy
+            .when(self.look != CopyLook::Plain, |button| {
+                button.icon(if copied {
+                    IconName::Check
+                } else {
+                    IconName::Copy
+                })
             })
             .accessibility_label(told)
             .on_click(move |_, _, cx| {
@@ -371,7 +439,7 @@ impl RenderOnce for CopyButton {
                 .small()
                 .text_color(theme::color(Token::AccentText, cx))
                 .label(said(label, cx)),
-            CopyLook::InCommand => button.plain(cx).label(name),
+            CopyLook::InCommand | CopyLook::Plain => button.plain(cx).label(name),
         };
         div().flex_none().child(button)
     }
@@ -529,6 +597,14 @@ pub fn title_bar_button(
         .accessibility_label(label)
 }
 
+pub fn stop_square(cx: &App) -> Div {
+    div()
+        .flex_none()
+        .size(layout::STOP_SQUARE)
+        .rounded(layout::TIGHT_GAP)
+        .bg(cx.theme().foreground)
+}
+
 pub fn text_button(id: impl Into<ElementId>, color: Hsla, cx: &App) -> Button {
     let pressed = theme::color(Token::PressedWash, cx);
     Button::new(id).small().custom(
@@ -540,8 +616,16 @@ pub fn text_button(id: impl Into<ElementId>, color: Hsla, cx: &App) -> Button {
 }
 
 pub fn try_again(id: impl Into<ElementId>, host: &Host, words: &Words, cx: &App) -> Button {
+    tries_again(
+        text_button(id, theme::color(Token::AccentText, cx), cx),
+        host,
+        words,
+    )
+}
+
+pub fn tries_again(button: Button, host: &Host, words: &Words) -> Button {
     let id_to_try = host.id.clone();
-    text_button(id, theme::color(Token::AccentText, cx), cx)
+    button
         .flex_none()
         .label(words.get(Text::TryAgain))
         .accessibility_label(words.about(Text::TryHostAgain, &host.name))
@@ -669,14 +753,19 @@ pub fn explained(
     )
 }
 
+pub fn beside_info(said: impl IntoElement, cx: &App) -> Div {
+    let icon = Icon::new(IconName::Info).small().flex_none();
+    let icon = icon.mt(layout::TIGHT_GAP);
+    h_flex()
+        .items_start()
+        .gap(layout::GAP)
+        .child(icon.text_color(cx.theme().muted_foreground))
+        .child(said)
+}
+
 pub fn bordered_card(cx: &App) -> Div {
-    card(cx)
-        .flex()
-        .flex_col()
-        .gap(layout::WIDE_GAP)
-        .when(!theme::needs(cx).more_contrast, |card| {
-            card.border_1().border_color(cx.theme().border)
-        })
+    let card = card(cx).flex().flex_col().gap(layout::WIDE_GAP);
+    outlined(card, cx)
 }
 
 pub fn continue_button(id: &'static str, is_empty: bool, words: &Words, cx: &App) -> Button {

@@ -19,7 +19,8 @@ use crate::host_status::method;
 use crate::keys::{MoveDown, MoveUp};
 use crate::menu::{Choice, Menu, opens_menu};
 use crate::parts::{
-    Words, ask_to_remove, bordered_card, card, heading, note, paragraph, set_apart, warning,
+    Words, ask_to_remove, bordered_card, card, heading, note, paragraph, set_apart, small_note,
+    warning,
 };
 use crate::system::habits;
 use crate::{app, backup, connection_test, edit_connection, layout, theme};
@@ -211,7 +212,7 @@ impl Row<'_> {
                     .min_w_0()
                     .gap(layout::TIGHT_GAP)
                     .child(paragraph(&kind))
-                    .children(address.map(|address| set_apart("address", note(address, cx))))
+                    .children(address.map(|address| set_apart("address", small_note(address, cx))))
                     .children(removal.map(|removal| match removal {
                         Removal::UnderWay => {
                             note(words.get(Text::RemovingHost), cx).into_any_element()

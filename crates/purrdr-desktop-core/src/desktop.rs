@@ -41,6 +41,7 @@ use crate::hidden_relays::HiddenRelays;
 use crate::host_book::{Heard, Hosts, Line, NotKept};
 use crate::host_files::HostFiles;
 use crate::host_setup::ToRemoveService;
+use crate::host_versions::{NeedsUpdate, VersionGap};
 use crate::hosts::host_name;
 use crate::mode_check::BETWEEN_READS;
 use crate::new_chat::{Arrived, Leaving, NewChats};
@@ -54,7 +55,7 @@ use crate::outbox::{InLine, Outbox, Turn};
 use crate::pages::{PageRead, ToReadPage};
 use crate::pane_layout::terminal_tabs;
 use crate::plan_usage::PlanUsages;
-use crate::relay_access::{PairingMark, RelayJoined, ToJoinRelay};
+use crate::relay_access::{PairingMark, RelayChanged, RelayJoined, ToChangeRelay, ToJoinRelay};
 use crate::relay_quota::RelayQuotas;
 use crate::relay_upkeep::RelayTended;
 use crate::relays::{Joined, KeptRelay, Relays};
@@ -68,7 +69,7 @@ use crate::services::{Event, Removing, Reporter, StillOnHost};
 use crate::settings::{SavedHost, SavedWindow, Settings};
 use crate::settings_file::{self, Keeper, Opened};
 use crate::shells::Shells;
-use crate::slash_menu::SlashBook;
+use crate::slash_menu::{SlashBook, tells_what_a_shell_printed};
 use crate::ssh::destination_in;
 use crate::tab_changes::{Closed, TabChanges, ToChangeTab};
 use crate::tailscale::TailscaleSignIns;
@@ -103,7 +104,7 @@ use crate::{
     TerminalColors, TerminalStatus, TerminalTab, TerminalTextSize, Text, TextChange, TextEditor,
     TextSize, ThisComputer, ToAttach, ToolOnHost, ToolStanding, TrafficAct, Typed, Update, Updates,
     UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct, Viewer, Wanted, WhyNotChanged,
-    WindowEnd, WindowPlacement, WorktreeAct,
+    WindowEnd, WindowPlacement, WorkToStop, WorkflowId, WorktreeAct,
 };
 
 const DIAGNOSTICS_FOLDER: &str = "diagnostics";
@@ -136,6 +137,7 @@ pub enum Action {
     OnReview(ReviewAct),
     LeavePage,
     StopAgent(ChatKey, TaskId),
+    StopWorkflow(ChatKey, WorkflowId),
     StopAgents(ChatKey),
     DismissAgentStop(ChatKey),
     ShowSettingsPage(SettingsPage),
@@ -450,6 +452,11 @@ pub struct State {
 }
 
 impl State {
+    pub fn version_gap(&self, host: &HostId, what: NeedsUpdate) -> Option<&VersionGap> {
+        let host = self.hosts.iter().find(|kept| kept.id == *host);
+        host.and_then(|host| host.version_gap(what))
+    }
+
     pub fn files_window(&self, host: &HostId) -> Option<&FilesWindow> {
         self.files_windows
             .iter()
@@ -1733,8 +1740,13 @@ impl Desktop {
             Action::OnReview(act) => self.on_review(act),
             Action::LeavePage if self.state.main.pages.is_empty() => self.changes.close(),
             Action::LeavePage => self.state.main.pages.leave(),
-            Action::StopAgent(chat, task) => self.stop_agents(&chat, Some(task)),
+            Action::StopAgent(chat, task) => {
+                self.stop_agents(&chat, Some(WorkToStop::Agent(task)));
+            }
             Action::StopAgents(chat) => self.stop_agents(&chat, None),
+            Action::StopWorkflow(chat, run) => {
+                self.stop_agents(&chat, Some(WorkToStop::Workflow(run)));
+            }
             Action::DismissAgentStop(chat) => self.background.dismiss(&chat),
             Action::ShowSettingsPage(page) => {
                 self.state.settings_page = page;
@@ -1983,7 +1995,7 @@ impl Desktop {
                 }
             }
             Action::ConfirmWhileEditing => self.editing.confirm(),
-            Action::CancelEditing => self.editing.close(),
+            Action::CancelEditing => self.editing.cancel(),
             Action::TestConnection(host) => self.test_connection(&host),
             Action::CloseConnectionTest => {
                 let then = self.testing.close();
@@ -2473,15 +2485,19 @@ impl Desktop {
         let connection = chat.and_then(|chat| self.hosts.reads(chat));
         let host = chat.map(|chat| chat.host().clone());
         let abilities = host.as_ref().and_then(|host| self.hosts.abilities(host));
+        let mut last_page = self.last_page;
         let Some(view) = self.state.view_mut(viewer) else {
             return;
         };
         view.host_reads_outputs = abilities.is_none_or(|abilities| abilities.outputs);
-        view.pages.follow(&view.conversation);
+        view.host_tells_running_output =
+            abilities.is_some_and(|abilities| abilities.running_output);
+        view.pages.follow(&view.conversation, &mut last_page);
         if let Some((page, abilities)) = view.pages.front_mut().zip(abilities) {
             page.learn_ability(abilities);
         }
         let agent = host.zip(view.pages.followed().cloned());
+        self.last_page = last_page;
         let page = view.pages.front();
         let wanted = page.and_then(|page| Some((page.number()?, page.wanted()?)));
         self.follow_agent(viewer, agent);
@@ -2726,6 +2742,7 @@ impl Desktop {
                     view.pages.heard(number, news);
                 }
             }
+            Event::Workflow(number, news) => self.background.heard(number, news),
             Event::Finished(host, batch, done) => {
                 if self.hosts.awaits(&host, batch) {
                     self.finished(done);
@@ -2747,6 +2764,7 @@ impl Desktop {
                 Some(Edited::LeftBehind(host)) => self.left_behind(host.as_ref()),
                 None => {}
             },
+            Event::RelayChanged(changed) => self.relay_changed(changed),
             Event::Tested(number, news) => {
                 let then = self.testing.heard(number, news);
                 self.after_test(then);
@@ -3181,14 +3199,19 @@ impl Desktop {
                 if can_start.is_some_and(NewInSource::can_start)
                     && let Ok(now) = Timestamp::try_from(self.runner.now())
                 {
-                    self.make_in_source(|new| new.start(now));
+                    self.make_in_source(|new, pairing| new.start(now, pairing));
+                }
+            }
+            NewItemAct::TryAgain => {
+                if let Ok(now) = Timestamp::try_from(self.runner.now()) {
+                    self.make_in_source(|new, pairing| new.try_again(now, pairing));
                 }
             }
             NewItemAct::OnFolders(FolderAct::Use) => {
-                self.make_in_source(NewInSources::adds_project);
+                self.make_in_source(|new, _| new.adds_project());
             }
             NewItemAct::OnNewFolder(NewFolderAct::Create) => {
-                self.make_in_source(NewInSources::creates_folder);
+                self.make_in_source(|new, _| new.creates_folder());
             }
             NewItemAct::ChooseHost(host) if self.hosts.connections(&host).is_none() => {}
             act => {
@@ -3204,12 +3227,15 @@ impl Desktop {
         }
     }
 
-    fn make_in_source(&mut self, make: impl FnOnce(&mut NewInSources) -> Option<ToMake>) {
+    fn make_in_source(
+        &mut self,
+        make: impl FnOnce(&mut NewInSources, Option<&PairingMark>) -> Option<ToMake>,
+    ) {
         let Some(host) = self.new_in_sources.host().cloned() else {
             return;
         };
         if let Ok(connection) = self.hosts.may_tend(&host)
-            && let Some(make) = make(&mut self.new_in_sources)
+            && let Some(make) = make(&mut self.new_in_sources, self.hosts.pairing(&host))
         {
             let errand = Errand::MakeInSource(Box::new(make));
             self.runner.start(self.hosts.run(&host, connection, errand));
@@ -3390,7 +3416,9 @@ impl Desktop {
         if let Some((ticket, time)) = self.new_in_sources.take_waits() {
             self.runner.start(Work::WaitForNewChat(ticket, time));
         }
-        self.state.new_in_source = self.new_in_sources.shown(&self.hosts, &self.host_tools);
+        let now = Timestamp::try_from(self.runner.now()).ok();
+        let new = &self.new_in_sources;
+        self.state.new_in_source = new.shown(&self.hosts, &self.host_tools, now);
     }
 
     fn keep_new_chat(&mut self) {
@@ -3798,21 +3826,14 @@ impl Desktop {
                 }
                 return;
             }
-            RelayJoined::Ready { key, relay, is_new } => match self.hosts.sign_in_again(&key) {
-                Ok(work) => {
-                    self.runner.start(work);
-                    let is_there = self.relays.lets_use(number, &relay);
-                    self.hosts.note_relay(&key, relay);
-                    match is_there {
-                        true => Joined::OnRelay { is_new },
-                        false => Joined::OnAnother,
-                    }
+            RelayJoined::Ready { key, relay, is_new } => {
+                let is_there = self.relays.lets_use(number, &relay);
+                match self.leads_through(key, relay) {
+                    Ok(()) if is_there => Joined::OnRelay { is_new },
+                    Ok(()) => Joined::OnAnother,
+                    Err(NotKept) => Joined::Failed(NotOnRelay::Unsettled),
                 }
-                Err(NotKept) => {
-                    self.runner.start(Work::Forget(key));
-                    Joined::Failed(NotOnRelay::Unsettled)
-                }
-            },
+            }
             RelayJoined::OnAnother => Joined::OnAnother,
             RelayJoined::NotYet => Joined::NotYet,
             RelayJoined::HostTooOld => Joined::HostTooOld,
@@ -3820,6 +3841,88 @@ impl Desktop {
         };
         let work = self.relays.joined(number, host, outcome);
         self.runner.start(work);
+    }
+
+    fn leads_through(&mut self, key: SignInKey, relay: String) -> Result<(), NotKept> {
+        match self.hosts.sign_in_again(&key) {
+            Ok(work) => {
+                self.runner.start(work);
+                self.hosts.note_relay(&key, relay);
+                Ok(())
+            }
+            Err(NotKept) => {
+                self.runner.start(Work::Forget(key));
+                Err(NotKept)
+            }
+        }
+    }
+
+    fn change_relay(&mut self, host: &Host, was: &ConnectionMethod, address: &Typed) {
+        let relay = address.text().trim_end_matches('/').to_owned();
+        if relay.is_empty() {
+            return self.editing.is_not_changed(WhyNotChanged::NotAnAddress);
+        }
+        let leads_there = |way: &ConnectionMethod| way.relay.as_deref() == Some(&relay);
+        let mut others = host.connections.all().iter();
+        if others.any(|other| other.id != was.id && leads_there(other)) {
+            return self.editing.is_not_changed(WhyNotChanged::AlreadyUsed);
+        }
+        if leads_there(was) && !host.was_removed_through(&was.id) {
+            return self.editing.close();
+        }
+        if host.read_only {
+            let why = WhyNotChanged::RelayNotReady(NotOnRelay::ReadOnly);
+            return self.editing.is_not_changed(why);
+        }
+        let Some(connection) = self.hosts.reached(&host.id) else {
+            let why = WhyNotChanged::Failed(PairingFailure::HostOffline);
+            return self.editing.is_not_changed(why);
+        };
+        if !self.relays.starts_joining(&host.id) {
+            let why = WhyNotChanged::Failed(PairingFailure::HostBusy);
+            return self.editing.is_not_changed(why);
+        }
+        let Some((attempt, cancelled)) = self.editing.begin(None) else {
+            return self.relays.has_joined(&host.id);
+        };
+        let ways = host.connections.all().iter();
+        let kept = ways.filter(|way| way.kind == ConnectionKind::Relay && way.removal.is_none());
+        self.runner.start(Work::ChangeRelay(Box::new(ToChangeRelay {
+            key: SignInKey::of(&host.id, was),
+            relay,
+            connection,
+            kept: kept.cloned().collect(),
+            attempt,
+            cancelled,
+        })));
+    }
+
+    fn relay_changed(&mut self, changed: RelayChanged) {
+        let RelayChanged {
+            attempt,
+            key,
+            relay,
+            outcome,
+        } = changed;
+        self.relays.has_joined(&key.host);
+        let outcome = outcome.and_then(|(renewed, given)| {
+            let is_there = renewed == key && given == relay;
+            let has_moved = self.moves_elsewhere(&renewed, &given);
+            match self.leads_through(renewed, given) {
+                Ok(()) if is_there => Ok(()),
+                Ok(()) if has_moved => Err(WhyNotChanged::NowOnAnotherRelay),
+                Ok(()) => Err(WhyNotChanged::NotOnThatRelay),
+                Err(NotKept) => Err(WhyNotChanged::RelayNotReady(NotOnRelay::Unsettled)),
+            }
+        });
+        self.editing.relay_changed(attempt, outcome);
+    }
+
+    fn moves_elsewhere(&self, key: &SignInKey, relay: &str) -> bool {
+        let ways = self.hosts.connections(&key.host);
+        let was = ways.and_then(|ways| ways.get(&key.connection));
+        let was = was.and_then(|way| way.relay.as_deref());
+        was.is_some_and(|was| was != relay)
     }
 
     fn go_around(&mut self, relay: &str) {
@@ -3855,7 +3958,7 @@ impl Desktop {
         if let Some((host, number, relay)) = self.relays.host_to_join() {
             let work = match self.hosts.reached(&host) {
                 Some(connection) => {
-                    self.relays.is_joining(&host);
+                    self.relays.starts_joining(&host);
                     let kept = self.hosts.connections(&host);
                     let kept = kept.into_iter().flat_map(Connections::all);
                     let kept = kept.filter(|kept| {
@@ -4037,6 +4140,10 @@ impl Desktop {
         let Some(was) = host.connections.get(&key.connection).cloned() else {
             return;
         };
+        if let (ConnectionKind::Relay, ConnectionDraft::Relay { address }) = (was.kind, &draft) {
+            let host = host.clone();
+            return self.change_relay(&host, &was, address);
+        }
         let Some(place) = draft.place().filter(|place| place.kind() == was.kind) else {
             return self.editing.is_not_changed(WhyNotChanged::NotAnAddress);
         };
@@ -5371,6 +5478,10 @@ impl Desktop {
             let Some(news) = self.upkeep.service_news(&host) else {
                 continue;
             };
+            if self.upkeep.service_has_gone_well(&host) {
+                self.hosts
+                    .forget_told(&host, crate::service_news::ServiceNews::is_about_a_failure);
+            }
             let is_seen = self.looks_at_settings && is_on_hosts && self.upkeep.shows_service(&host);
             let current = if is_seen { &[] } else { news.as_slice() };
             self.notifications.keep_of_service(&host, current);
@@ -5594,7 +5705,9 @@ impl Desktop {
             outbox.say_once_uploaded();
             if let Some(upload) = outbox.tray_mut().next() {
                 match self.hosts.may_act(chat) {
-                    Ok(_) if has_to_ask => outbox.tray_mut().give_up(UploadTrouble::Unknown),
+                    Ok(_) if has_to_ask => {
+                        outbox.tray_mut().give_up(UploadTrouble::Disconnected);
+                    }
                     Ok(access) => {
                         let errand = Errand::Upload(chat.clone(), upload);
                         let work = self.hosts.run(chat.host(), access.connection, errand);
@@ -5822,6 +5935,7 @@ impl Desktop {
     fn stop(&mut self, chat: &ChatKey) {
         let shown = self.state.chat(chat);
         let is_working = shown.is_some_and(|chat| chat.status == ChatStatus::Working);
+        let background = shown.and_then(|chat| chat.background);
         let abilities = self.hosts.abilities_of(chat);
         let Ok(access) = self.hosts.may_act(chat) else {
             return;
@@ -5834,7 +5948,7 @@ impl Desktop {
         if !is_working || !abilities.stops || !outbox.may_stop() {
             return;
         }
-        outbox.stops(known.clone());
+        outbox.stops(known.clone(), background);
         let errand = match other {
             Some(other) => Errand::StopElsewhere(chat.clone(), other),
             None => Errand::Stop(chat.clone(), known),
@@ -5964,16 +6078,16 @@ impl Desktop {
         self.files.take_ready()
     }
 
-    fn stop_agents(&mut self, chat: &ChatKey, task: Option<TaskId>) {
+    fn stop_agents(&mut self, chat: &ChatKey, which: Option<WorkToStop>) {
         if !self.hosts.abilities_of(chat).has_tab {
             return;
         }
         let access = match self.hosts.may_act(chat) {
             Ok(access) => access,
-            Err(blocked) => return self.background.cannot_stop(chat, blocked),
+            Err(blocked) => return self.background.cannot_stop(chat, which, blocked),
         };
         let connection = access.connection;
-        if let Some(stop) = self.background.stop(chat, access.chat, task) {
+        if let Some(stop) = self.background.stop(chat, access.chat, which) {
             let errand = Errand::StopAgents(stop);
             self.runner
                 .start(self.hosts.run(chat.host(), connection, errand));
@@ -6026,6 +6140,17 @@ impl Desktop {
             if let Ok(connection) = self.hosts.may_ask(&host) {
                 let errand = Errand::ReadAgents(read);
                 self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+        }
+        for chat in &chats {
+            let abilities = self.hosts.abilities(chat.host());
+            if abilities.is_some_and(|abilities| !abilities.stops_workflow) {
+                self.background.forget_workflows(chat);
+                continue;
+            }
+            let connection = abilities.and_then(|_| self.hosts.may_ask(chat.host()).ok());
+            for (follow, held) in self.background.follow_workflows(chat, connection.as_ref()) {
+                self.runner.start(Work::FollowWorkflow(follow, held));
             }
         }
         if self.background.has_more_to_read() && self.notes.also_waits() {
@@ -6207,6 +6332,11 @@ impl Desktop {
             composer.attaching.needs_newer_host = has_tab
                 && blocked.is_none()
                 && abilities.is_some_and(|abilities| !abilities.takes_files);
+            if composer.attaching.trouble == Some(UploadTrouble::Disconnected)
+                && self.quota_for(chat).is_some()
+            {
+                composer.attaching.trouble = Some(UploadTrouble::UsesQuota);
+            }
             let agent = self.state.chat(chat).and_then(|chat| chat.agent.as_deref());
             if can.sends {
                 self.slash
@@ -6217,6 +6347,9 @@ impl Desktop {
                 composer.caret = None;
             }
             composer.runs_on_host &= composer.quote.is_none();
+            let reads_codex = abilities.is_some_and(|abilities| abilities.reads_codex_shell);
+            composer.result_in_terminal = composer.runs_on_host
+                && !agent.is_some_and(|agent| tells_what_a_shell_printed(agent, reads_codex));
             let suggestion = self.suggestion_beside(viewer, chat, &composer);
             composer.suggestion = suggestion.filter(|_| can.sends);
             composer

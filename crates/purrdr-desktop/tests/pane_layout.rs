@@ -161,6 +161,7 @@ fn an_old_host_says_how_to_update(cx: &mut TestAppContext) {
     assert!(shows(&mut screen, told));
     let main = screen.main;
     assert!(screen.has(main, "update-command"));
+    assert!(shows(&mut screen, "Run this on Studio Mac:"));
     screen.press("escape");
     assert!(!shows(&mut screen, told));
 }

@@ -1,12 +1,13 @@
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::WindowExt as _;
-use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariant};
+use gpui_kit::component::button::{Button, ButtonVariant};
 use gpui_kit::component::dialog::{DialogButtonProps, DialogId};
 use gpui_kit::component::{h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{AnyWindowHandle, App, IntoElement, Role, Window, div};
 
-use crate::controls::ButtonLook as _;
+use crate::controls::{ButtonLook as _, outlined};
+use crate::dialogs::OpensDialogs as _;
 use crate::layout;
 use crate::parts::{heading, labelled, paragraph};
 use crate::system::habits;
@@ -42,6 +43,7 @@ impl Question {
             yes: yes.into(),
             no: None,
             is_destructive: false,
+            is_other_destructive: false,
         }
     }
 
@@ -55,6 +57,11 @@ impl Question {
             heading: heading.into(),
             rows,
         });
+        self
+    }
+
+    pub fn other_destructive(mut self) -> Self {
+        self.is_other_destructive = true;
         self
     }
 
@@ -130,7 +137,7 @@ impl Question {
         cx: &mut App,
         on_answer: impl Fn(Answer, &mut Window, &mut App) + Clone + 'static,
     ) {
-        window.open_dialog(cx, move |dialog, _, cx| {
+        window.show_dialog(cx, move |dialog, _, cx| {
             let (on_yes, on_no) = (on_answer.clone(), on_answer.clone());
             let answers = |button: Button, answer| {
                 let on_answer = on_answer.clone();
@@ -141,7 +148,12 @@ impl Question {
             };
             let no = self.no.clone().unwrap_or_default();
             let no = answers(Button::new("cancel").plain(cx).label(no), Answer::No);
-            let other = Button::new("other").plain(cx).label(other.clone());
+            let button = Button::new("other").label(other.clone());
+            let other = if self.is_other_destructive {
+                button.destructive(cx)
+            } else {
+                button.plain(cx)
+            };
             let yes = Button::new("ok").main(cx).label(self.yes.clone());
             dialog
                 .w(layout::DIALOG_WIDTH)
@@ -182,7 +194,7 @@ impl Question {
         cx: &mut App,
         on_answer: impl Fn(bool, &mut Window, &mut App) + Clone + 'static,
     ) -> DialogId {
-        window.open_alert_dialog(cx, move |dialog, _, cx| {
+        window.show_alert(cx, move |dialog, _, cx| {
             let (on_yes, on_no) = (on_answer.clone(), on_answer.clone());
             let mut buttons = DialogButtonProps::default()
                 .ok_text(self.yes.clone())
@@ -191,13 +203,7 @@ impl Question {
                 buttons = buttons.cancel_text(no.clone());
             }
             if self.is_destructive {
-                buttons = buttons.ok_variant(ButtonVariant::Custom(
-                    ButtonCustomVariant::new(cx)
-                        .color(cx.theme().secondary)
-                        .foreground(cx.theme().danger)
-                        .hover(cx.theme().secondary_hover)
-                        .active(cx.theme().secondary_active),
-                ));
+                buttons = buttons.ok_variant(ButtonVariant::Danger);
             }
             dialog
                 .title(self.title.clone())
@@ -245,7 +251,7 @@ fn listed(list: &QuestionList, cx: &App) -> impl IntoElement + use<> {
                 ),
         )
     });
-    v_flex()
+    let list = v_flex()
         .w_full()
         .gap(layout::TIGHT_GAP)
         .p(layout::GAP)
@@ -253,5 +259,6 @@ fn listed(list: &QuestionList, cx: &App) -> impl IntoElement + use<> {
         .bg(cx.theme().secondary)
         .text_size(layout::BODY_TEXT)
         .child(heading(&list.heading, layout::BODY_TEXT))
-        .children(rows)
+        .children(rows);
+    outlined(list, cx)
 }

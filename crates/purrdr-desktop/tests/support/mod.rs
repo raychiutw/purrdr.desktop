@@ -1033,6 +1033,22 @@ impl<'a> Screen<'a> {
         fill.a < 1.
     }
 
+    pub fn is_painted(&mut self, window: AnyWindowHandle, id: &str, wanted: u32) -> bool {
+        let fill = self.fill(window, id).as_solid().expect("單一顏色");
+        let fill = fill.to_rgb();
+        let parts = [fill.r, fill.g, fill.b].map(|part| (part * 255.).round() as u32);
+        fill.a == 1. && parts == [wanted >> 16, (wanted >> 8) & 0xFF, wanted & 0xFF]
+    }
+
+    pub fn is_filled(&mut self, window: AnyWindowHandle, id: &str) -> bool {
+        self.step(window, |window, _| {
+            let shown = window.find(id.to_owned()).bounds();
+            let shown = shown.scale(window.scale_factor());
+            let mut quads = window.painted_quads().into_iter();
+            quads.any(|quad| quad.bounds == shown && !quad.background.is_transparent())
+        })
+    }
+
     fn fill(&mut self, window: AnyWindowHandle, id: &str) -> Background {
         self.step(window, |window, _| {
             let shown = window.find(id.to_owned()).bounds();
@@ -1082,6 +1098,20 @@ impl<'a> Screen<'a> {
             waiting.extend(children.rev());
         }
         labels
+    }
+
+    pub fn lines_read_in(&mut self, window: AnyWindowHandle, label: &str) -> Vec<String> {
+        VisualTestContext::from_window(window, self.cx).simulate_accessibility_activation();
+        let tree = self.step(window, |window, _| window.debug_a11y_tree_json());
+        let tree: Value = serde_json::from_str(&tree.expect("無障礙樹")).expect("無障礙樹");
+        let nodes = tree["nodes"].as_object().expect("節點");
+        let place = nodes.values().find(|node| node["aria"]["label"] == label);
+        let children = place.expect("有這個名稱")["children"].as_array();
+        let children = children.into_iter().flatten();
+        let children = children.map(|id| &nodes[id.as_str().expect("節點編號")]["aria"]);
+        let runs = children.filter(|aria| aria["role"] == "TextRun");
+        let text: String = runs.filter_map(|aria| aria["value"].as_str()).collect();
+        text.lines().map(str::to_owned).collect()
     }
 
     pub fn times_read(&mut self, window: AnyWindowHandle, wanted: &str) -> usize {

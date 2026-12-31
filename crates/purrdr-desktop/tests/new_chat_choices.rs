@@ -102,6 +102,7 @@ fn a_folder_is_chosen_with_the_keyboard(cx: &mut TestAppContext) {
     let mut screen = picking(cx);
     let main = screen.main;
     assert_eq!(screen.find(main, "folders").focused(), Some(true));
+    assert!(screen.is_painted(main, "folders", 0xFF_FF_FF));
     assert_eq!(label(&mut screen, "folder-trail"), "Studio Mac › Home");
     screen.press("down");
     screen.press("right");

@@ -122,7 +122,7 @@ pub fn attach_button(state: &State, viewer: &Viewer, words: &Words, cx: &App) ->
     let view = state.view(viewer);
     let can_attach = view.is_some_and(|view| view.composer.can_attach());
     let viewer = viewer.clone();
-    round("attach", Token::DisabledFill, Token::Ink, cx)
+    round("attach", theme::round_fill(can_attach, cx), Token::Ink, cx)
         .icon(IconName::Plus)
         .accessibility_label(name.clone())
         .tooltip(name)
@@ -422,6 +422,7 @@ pub fn what_went_wrong(
             UploadTrouble::HostTooOld => Text::UploadTooOld,
             UploadTrouble::HostBusy => Text::UploadBusy,
             UploadTrouble::HerdrTrouble => Text::UploadHerdr,
+            UploadTrouble::UsesQuota => Text::UploadUsesQuota,
             UploadTrouble::Unknown => Text::UploadNotDone,
         };
         let again = Button::new("upload-again")
@@ -430,7 +431,7 @@ pub fn what_went_wrong(
             .disabled(composer.blocked.is_some())
             .on_click(move |_, _, cx| app::apply_later(Action::Send(chat.clone()), cx));
         let title = words.get(match trouble {
-            UploadTrouble::ChatChanged => Text::UploadStopped,
+            UploadTrouble::ChatChanged | UploadTrouble::UsesQuota => Text::UploadStopped,
             _ => Text::UploadFailed,
         });
         return Some(told_above(true, title, words.get(told), again, cx));

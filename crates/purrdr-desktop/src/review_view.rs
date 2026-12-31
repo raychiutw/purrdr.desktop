@@ -14,6 +14,7 @@ use purrdr_desktop_core::{
 
 use crate::comment_view::{CommentEditor, act, counted, told, tools};
 use crate::controls::ButtonLook as _;
+use crate::dialogs::OpensDialogs as _;
 use crate::outgoing_view::why_not_sent;
 use crate::parts::{Words, explained, heading, note, paragraph, small_note, small_trouble};
 use crate::system::habits;
@@ -68,7 +69,7 @@ impl ReviewView {
             return window.close_dialog_by_id(dialog, cx);
         }
         let list = self.list.clone();
-        self.dialog = Some(window.open_dialog(cx, move |dialog, window, _| {
+        self.dialog = Some(window.show_dialog(cx, move |dialog, window, _| {
             let room = window.viewport_size().width - layout::PAGE_INSET * 2.;
             dialog
                 .w(layout::REVIEW_WIDTH.min(room))
@@ -147,7 +148,12 @@ impl ReviewList {
                     .text_color(quiet)
                     .child(format!("{sign}{}", comment.line.text)),
             )
-            .children(comment.issue.as_ref().map(|issue| told(issue, words, cx)))
+            .children(
+                comment
+                    .issue
+                    .as_ref()
+                    .map(|issue| told("line-issue", comment.id, issue, words, cx)),
+            )
             .child(text)
     }
 

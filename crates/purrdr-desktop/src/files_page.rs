@@ -11,16 +11,19 @@ use crate::upkeep_parts::{Door, door, group, offline, reading};
 use crate::{app, layout, theme};
 
 pub fn entrance(state: &State, host: &Host, words: &Words, cx: &App) -> Button {
-    let value = if state.may_manage_files(&host.id) {
-        Text::FilesOn
-    } else {
-        Text::FilesOff
+    let folders = &state.allowed_folders;
+    let value = match (state.may_manage_files(&host.id), folders.folders.len()) {
+        _ if host.read_only => words.get(Text::OnlyToLook).to_owned(),
+        (false, _) => words.get(Text::FilesOff).to_owned(),
+        (true, 1) if folders.is_known => words.get(Text::OneAllowedFolder).to_owned(),
+        (true, count) if folders.is_known => words.counted(Text::AllowedFoldersCount, count),
+        (true, _) => words.get(Text::FilesOn).to_owned(),
     };
     let shown = Door {
         id: "open-files-page".into(),
         part: HostPart::Files,
         name: words.get(Text::FileManagement).to_owned(),
-        value: Some(words.get(value).to_owned()),
+        value: Some(value),
         told: None,
         opens_offline: true,
     };

@@ -8,7 +8,7 @@ use crate::secrets::Asking;
 use crate::services::{Event, Reach, Reporter};
 use crate::ssh::{destination_in, parts_of};
 use crate::{
-    AddingWay, ConnectionId, ConnectionKind, ConnectionMethod, HostId, HostServiceId,
+    AddingWay, ConnectionId, ConnectionKind, ConnectionMethod, HostId, HostServiceId, NotOnRelay,
     PairingFailure, PresentedHostKey, SshTrouble, Typed, VerificationCode,
 };
 
@@ -22,6 +22,12 @@ pub struct EditingConnection {
     pub left_on_host: bool,
 }
 
+impl EditingConnection {
+    pub fn is_past_cancelling(&self) -> bool {
+        matches!(self.fields, ConnectionFields::Relay { .. }) && self.step == EditingStep::Saving
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConnectionFields {
     Https {
@@ -31,6 +37,9 @@ pub enum ConnectionFields {
         host: String,
         port: String,
         user: String,
+    },
+    Relay {
+        address: String,
     },
 }
 
@@ -44,6 +53,9 @@ pub enum ConnectionDraft {
         host: Typed,
         port: Typed,
         user: Typed,
+    },
+    Relay {
+        address: Typed,
     },
 }
 
@@ -68,6 +80,9 @@ pub enum WhyNotChanged {
     AlreadyUsed,
     AnotherHost,
     CannotTell,
+    NotOnThatRelay,
+    NowOnAnotherRelay,
+    RelayNotReady(NotOnRelay),
     Failed(PairingFailure),
 }
 
@@ -117,6 +132,7 @@ pub(crate) enum EditNews {
     Progress(Progress),
     Unchanged,
     NotChanged(WhyNotChanged),
+    PastCancelling(oneshot::Sender<()>),
     Changed(String, oneshot::Sender<()>),
 }
 
@@ -136,11 +152,16 @@ impl ToEdit {
 
 impl ConnectionFields {
     fn of(method: &ConnectionMethod) -> Option<Self> {
-        let address = method.address.clone().unwrap_or_default();
+        let kept = match method.kind {
+            ConnectionKind::Relay => &method.relay,
+            _ => &method.address,
+        };
+        let address = kept.clone().unwrap_or_default();
         match method.kind {
             ConnectionKind::Https => Some(Self::Https { address }),
             ConnectionKind::Ssh => Some(Self::over_ssh(&address)),
-            ConnectionKind::ThisComputer | ConnectionKind::Relay => None,
+            ConnectionKind::Relay => Some(Self::Relay { address }),
+            ConnectionKind::ThisComputer => None,
         }
     }
 
@@ -176,6 +197,7 @@ impl ConnectionDraft {
                 }
                 destination_in(&destination).map(NewPlace::Ssh)
             }
+            Self::Relay { .. } => None,
         }
     }
 }
@@ -292,6 +314,12 @@ impl Editing {
         self.open = None;
     }
 
+    pub fn cancel(&mut self) {
+        if !self.shown().is_some_and(|shown| shown.is_past_cancelling()) {
+            self.close();
+        }
+    }
+
     pub fn key(&self) -> Option<&SignInKey> {
         self.open.as_ref().map(|open| &open.key)
     }
@@ -316,21 +344,12 @@ impl Editing {
         service: Option<HostServiceId>,
         place: NewPlace,
     ) -> Option<ToEdit> {
-        let open = self.open.as_mut()?;
-        self.last += 1;
-        let attempt = Attempt::new(self.last);
-        let (cancels, cancelled) = oneshot::channel();
+        let key = self.key()?.clone();
         let shown = place.shown();
-        open.tried = (!was.leads_to(place.kind(), Some(&shown))).then_some(shown);
-        open.left_on_host = false;
-        open.step = Step::UnderWay(UnderWay {
-            attempt,
-            step: EditingStep::Testing,
-            answer: None,
-            _cancels_when_dropped: cancels,
-        });
+        let tried = (!was.leads_to(place.kind(), Some(&shown))).then_some(shown);
+        let (attempt, cancelled) = self.begin(tried)?;
         Some(ToEdit {
-            key: open.key.clone(),
+            key,
             was,
             was_removed,
             service,
@@ -338,6 +357,22 @@ impl Editing {
             attempt,
             cancelled,
         })
+    }
+
+    pub fn begin(&mut self, tried: Option<String>) -> Option<(Attempt, oneshot::Receiver<()>)> {
+        let open = self.open.as_mut()?;
+        self.last += 1;
+        let attempt = Attempt::new(self.last);
+        let (cancels, cancelled) = oneshot::channel();
+        open.tried = tried;
+        open.left_on_host = false;
+        open.step = Step::UnderWay(UnderWay {
+            attempt,
+            step: EditingStep::Testing,
+            answer: None,
+            _cancels_when_dropped: cancels,
+        });
+        Some((attempt, cancelled))
     }
 
     pub fn to_save_anyway(&self) -> Option<(SignInKey, String)> {
@@ -352,6 +387,17 @@ impl Editing {
         {
             under_way.step = EditingStep::Testing;
             let _ = answer.send(());
+        }
+    }
+
+    pub fn relay_changed(&mut self, attempt: Attempt, outcome: Result<(), WhyNotChanged>) {
+        let under_way = self.open.as_mut().and_then(Open::under_way);
+        if under_way.is_none_or(|under_way| under_way.attempt != attempt) {
+            return;
+        }
+        match outcome {
+            Ok(()) => self.close(),
+            Err(why) => self.is_not_changed(why),
         }
     }
 
@@ -371,6 +417,10 @@ impl Editing {
         match news {
             EditNews::Unchanged => self.close(),
             EditNews::NotChanged(why) => self.is_not_changed(why),
+            EditNews::PastCancelling(go_on) => {
+                under_way.step = EditingStep::Saving;
+                let _ = go_on.send(());
+            }
             EditNews::Changed(address, kept) => {
                 let key = self.key()?.clone();
                 return Some(Edited::Changed(key, address, kept));
@@ -452,8 +502,7 @@ pub(crate) fn has_moved(method: &ConnectionMethod, credentials: &Credentials) ->
     let is_alike = method.kind == credentials.method().into();
     let kept = address_of(credentials);
     is_alike
-        && method.may_be_edited()
-        && method.address.is_some()
+        && matches!(method.kind, ConnectionKind::Https | ConnectionKind::Ssh)
         && !method.leads_to(method.kind, kept.as_deref())
 }
 

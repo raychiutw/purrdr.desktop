@@ -2,7 +2,7 @@ use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::{Icon, IconName};
 use gpui_kit::{App, IntoElement, ParentElement as _, Role, Styled as _};
 use purrdr_desktop_core::{
-    Action, FileItem, FileKind, FilesAct, FilesTrouble, HostId, Text, told_file_size,
+    Action, FileChange, FileItem, FileKind, FilesAct, FilesTrouble, HostId, Text, told_file_size,
 };
 
 use crate::app;
@@ -65,6 +65,18 @@ fn briefly(trouble: FilesTrouble) -> Text {
         FilesTrouble::IsALink => Text::FileIsALink,
         FilesTrouble::Unsure => Text::FileUnsure,
         FilesTrouble::Failed => Text::FileFailed,
+    }
+}
+
+pub fn done(change: FileChange) -> Text {
+    match change {
+        FileChange::CreateFolder => Text::DoneCreating,
+        FileChange::Rename => Text::DoneRenaming,
+        FileChange::Move => Text::DoneMoving,
+        FileChange::Copy => Text::DoneCopying,
+        FileChange::Delete => Text::DoneDeleting,
+        FileChange::Upload => Text::DoneUploading,
+        FileChange::Download => Text::DoneDownloading,
     }
 }
 

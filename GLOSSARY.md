@@ -24,6 +24,9 @@
 | Agent 來源 | `SourceId`;herdr 以外的聊天是 `OtherChat`,能做的事是 `ChatAbilities` |
 | ADE | 主機頁列出的一種是 `ToolOnHost`,全部是 `ToolsUpkeep` |
 | 專案、專案的工作區 | 其他來源的 `Project` 與 `ProjectWorkspace`;和 herdr 的 Workspace 不同,畫面寫「工作區」 |
+| 其他來源的一般聊天 | `NewItem::PlainChat`;herdr 的是 `NewItem::Chat`,畫面都寫「新增聊天」 |
+| 背景工作 | 其他來源的是 `RunningElsewhere`,停止後的結果是 `AlsoStopped`;主機沒說就是不知道,不當成 0 |
+| 正在做什麼 | `DoingNow` |
 | Bot、Bot 群組 | `NewItem::Bot`、`NewItem::BotGroup`;Bot 是其他來源裡有名字、可以長期對話的 Agent |
 | 能新增的種類 | `NewItem`;一台主機的全部來自 `ToolsHere` |
 
@@ -83,7 +86,8 @@ _避免_:封鎖、失效
 
 **主機管理**:
 從桌面版查看與改變主機本身:主機服務的安裝、更新與移除、herdr 的安裝、啟動與更新、Agent 整合與已配對裝置。離開主機頁仍繼續進行。程式是 `Upkeep`,讀到的一項資料是 `Reading`。
-_避免_:維護、主機設定
+主機服務頁與中繼頁裡,放更新與移除的那一段標題寫「維護」,只指那一段。
+_避免_:主機設定
 
 **新裝置**:
 已經用配對碼連上主機、還在等人核准的裝置。核准的人輸入它畫面上的驗證碼才能加入。程式是 `NewDevice`。
@@ -208,7 +212,7 @@ Agent 交代之後不等它做完的子 Agent。Agent 會停下來等的只叫�
 _避免_:背景任務、子代理
 
 **頁面**:
-暫時佔用整個內容區的子 Agent、Workflow 或完整輸出,返回後回到對話原本的位置。差異不算。程式是 `Page`。
+暫時佔用整個內容區的子 Agent、Workflow 或工具輸出,返回後回到對話原本的位置。差異不算。程式是 `Page`。
 
 **評論**:
 使用者寫在差異某一行的意見,看過全部後合成一則訊息送給 Agent。程式是 `Comment`;一個聊天的全部評論是 `Review`。

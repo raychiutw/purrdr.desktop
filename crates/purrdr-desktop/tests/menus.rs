@@ -110,7 +110,7 @@ fn the_menus_follow_the_language(cx: &mut TestAppContext) {
     );
     assert_eq!(
         items(&mut screen, "輔助說明"),
-        ["使用說明", "聯絡支援⋯", "回報問題⋯", "匯出診斷記錄⋯"]
+        ["Purrdr 輔助說明", "聯絡支援⋯", "回報問題⋯", "匯出診斷記錄⋯"]
     );
 }
 
@@ -126,6 +126,16 @@ fn help_opens_the_project_pages(cx: &mut TestAppContext) {
     assert_eq!(
         screen.cx.opened_url().as_deref(),
         Some("https://github.com/raychiutw/purrdr.desktop/issues")
+    );
+}
+
+#[gpui_kit::test]
+fn help_opens_with_the_usual_keys(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    screen.press("cmd-?");
+    assert_eq!(
+        screen.cx.opened_url().as_deref(),
+        Some("https://github.com/raychiutw/purrdr.desktop#readme")
     );
 }
 

@@ -13,8 +13,8 @@ use crate::layout;
 use crate::parts::{Command, Copies, Words, note};
 use crate::system_panels::Question;
 use crate::upkeep_parts::{
-    Door, Mark, act, check_again, door, fact, group, not_read, offline, outcome, read_only,
-    reading, why,
+    Door, Mark, act, check_again, door, fact, group, not_read, offline, outcome, read_again,
+    read_only, reading, why,
 };
 
 pub const HERDR: &str = "herdr";
@@ -85,7 +85,7 @@ pub fn page(host: &Host, upkeep: &HostUpkeep, words: &Words, cx: &App) -> Div {
         (None, Some(trouble)) => page.child(not_read(host, trouble, words, cx)),
         (None, None) => page.when(host.is_reached, |page| page.child(reading(words, cx))),
     };
-    page.children(read_only(host, words, cx))
+    page.children(read_only(host, Text::CannotChangeReadOnly, words, cx))
         .child(note(words.get(Text::WhatHerdrIs), cx))
 }
 
@@ -199,7 +199,7 @@ fn newest(
         NewestHerdr::UpToDate => (words.get(Text::IsUpToDate), None),
         _ => {
             let is_settled = update.versions.is_settled();
-            let again = check_again(&host.id, words, cx);
+            let again = read_again(&host.id, Text::TryAgain, words, cx);
             let again = again.disabled(!host.is_reached || !is_settled);
             (words.get(Text::CouldNotCheck), Some(again))
         }
@@ -310,6 +310,10 @@ fn told_news(
             .then(|| ask_to_update(host, herdr, words, cx))
             .flatten()
     };
+    let try_again = || {
+        let label = words.asking(Text::TryAgainEllipsis, cx);
+        retry().map(|button| button.plain(cx).label(label))
+    };
     match news {
         HerdrUpdateNews::Updating => {
             let title = words.about(Text::UpdatingHerdr, &host.name);
@@ -342,7 +346,7 @@ fn told_news(
                 Mark::Trouble,
                 title,
                 Some(words.get(why(trouble))),
-                retry(),
+                try_again(),
                 cx,
             )
         }
@@ -353,7 +357,7 @@ fn told_news(
         } => {
             let title = words.get(Text::HerdrWasNotUpdated);
             let told = with_detail(words.get(why_not_updated(reason)), detail.as_deref(), words);
-            let failed = outcome(Mark::Trouble, title, Some(&told), retry(), cx);
+            let failed = outcome(Mark::Trouble, title, Some(&told), try_again(), cx);
             let shown = v_flex().w_full().gap(layout::GAP).child(failed);
             match command {
                 Some(command) => shown

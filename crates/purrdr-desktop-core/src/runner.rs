@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 use jiff::Timestamp;
 use purrdr_relay_client::{
     self as relay, Chat, Connection, Delivery, Error, ForceStopOutcome, HostRelay, NewTab,
-    OtherChat, OtherStopOutcome, OutgoingMessage, PaneId, PlanUsage, SshDestination, StatusBar,
+    OtherChat, OtherStopReport, OutgoingMessage, PaneId, PlanUsage, SshDestination, StatusBar,
     StopReport,
 };
 use tokio::sync::{mpsc, watch};
@@ -19,7 +19,7 @@ use crate::agent_settings::{
     ModelsRead, SettingsRead, Switched, ToReadModels, ToReadSettings, ToSwitch,
 };
 use crate::attachments::{self, ToRead, ToUpload, UploadTrouble};
-use crate::background::{AgentsRead, AgentsStopped, ToReadAgents, ToStopAgents};
+use crate::background::{AgentsRead, AgentsStopped, ToFollowWorkflow, ToReadAgents, ToStopAgents};
 use crate::cause::Cause;
 use crate::changes::{ChangesRead, ToReadChanges};
 use crate::chat_usage::{ContextRead, ToReadContext};
@@ -42,7 +42,7 @@ use crate::outbox::LONGEST_IN_LINE;
 use crate::pages::ToReadPage;
 use crate::past_sessions::{SessionsRead, ToReadSessions};
 use crate::plan_usage::ToReadUsage;
-use crate::relay_access::ToJoinRelay;
+use crate::relay_access::{ToChangeRelay, ToJoinRelay};
 use crate::relay_setup::{ReadyRelay, ToSetUp};
 use crate::relay_upkeep::ToTend;
 use crate::relays::ToLookAtRelay;
@@ -114,6 +114,7 @@ pub(crate) enum Work {
     Transfer(ToTransfer, Held),
     WaitForStatusBar(u64),
     ReadPage(ToReadPage, Held),
+    FollowWorkflow(ToFollowWorkflow, Held),
     ListenForSignIns(SignInsAsked),
     WaitForSignIn(TailscaleSignInKey, Over, Held),
     SetUpRelay(ToSetUp, Held),
@@ -126,6 +127,7 @@ pub(crate) enum Work {
     WaitForRelays(Timestamp, Held),
     WaitForRelayOnHost(u64, Duration),
     JoinRelay(Box<ToJoinRelay>),
+    ChangeRelay(Box<ToChangeRelay>),
     Forget(SignInKey),
     ForgetHostKey(SignInKey, SshDestination),
     WaitForTraffic(Duration),
@@ -187,7 +189,7 @@ pub(crate) enum Done {
     Sent(ChatKey, OutgoingId, Result<Delivery, Cause>),
     Uploaded(ChatKey, u64, Result<relay::Attachment, UploadTrouble>),
     Stopped(ChatKey, Result<StopReport, Cause>),
-    StoppedElsewhere(ChatKey, Result<OtherStopOutcome, Cause>),
+    StoppedElsewhere(ChatKey, Result<OtherStopReport, Cause>),
     Forced(ChatKey, Result<ForceStopOutcome, Cause>),
     NoteRead(NoteRead),
     ChangesRead(ChangesRead),
@@ -305,6 +307,10 @@ impl Runner {
             Work::JoinRelay(to_join) => {
                 let under_way = self.under_way.0.clone();
                 self.spawn(reach.join_relay(*to_join, under_way, reporter));
+            }
+            Work::ChangeRelay(to_change) => {
+                let under_way = self.under_way.0.clone();
+                self.spawn(reach.change_relay(*to_change, under_way, reporter));
             }
             Work::Add(to_add, known) => {
                 let under_way = self.under_way.0.clone();
@@ -448,6 +454,7 @@ impl Runner {
                 reporter.report(Event::StatusBarIsDue(terminal));
             }),
             Work::ReadPage(to_read, held) => self.spawn(held.run(to_read.run(reporter))),
+            Work::FollowWorkflow(follow, held) => self.spawn(held.run(follow.run(reporter))),
             Work::SetUpRelay(to_set_up, held) => {
                 let door = self.services.cloudflare.clone();
                 self.spawn(held.run(to_set_up.run(door, reporter)));
@@ -618,7 +625,8 @@ impl Errand {
                 Done::Stopped(chat, result)
             }
             Self::StopElsewhere(chat, known) => {
-                let result = connection.stop_other(&known).await.map_err(Cause::from);
+                let result = connection.stop_other_and_report(&known).await;
+                let result = result.map_err(Cause::from);
                 Done::StoppedElsewhere(chat, result)
             }
             Self::ForceQuit(chat, known) => {

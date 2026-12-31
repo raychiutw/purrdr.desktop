@@ -161,6 +161,22 @@ impl Palette {
             opacity: entry.opacity.get(mode).copied().unwrap_or(1.),
         }
     }
+
+    pub fn shade(self) -> Token {
+        if self.mode.is_dark() {
+            Token::Page
+        } else {
+            Token::Ink
+        }
+    }
+
+    pub fn plain_button(self) -> Token {
+        if self.mode.is_dark() {
+            Token::BubbleAgent
+        } else {
+            Token::SurfaceField
+        }
+    }
 }
 
 #[derive(Deserialize)]

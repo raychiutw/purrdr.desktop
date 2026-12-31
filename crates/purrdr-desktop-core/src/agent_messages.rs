@@ -59,6 +59,14 @@ impl AgentLetter {
         self.name.as_deref().unwrap_or(unknown)
     }
 
+    pub fn heading(&self, language: Language) -> String {
+        let who = self.who(language);
+        match &self.subject {
+            Some(subject) => format!("{who} · {subject}"),
+            None => who.to_owned(),
+        }
+    }
+
     pub fn about(&self) -> Option<&str> {
         let first_line = || {
             let mut lines = self.body.lines().map(str::trim);

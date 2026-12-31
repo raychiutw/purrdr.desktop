@@ -153,9 +153,11 @@ fn a_read_only_pairing_is_told_why_it_has_no_shell(cx: &mut TestAppContext) {
     let computer = Computer::new();
     computer.host.terminal().is_read_only();
     let mut screen = with_a_host(System::Mac, computer, cx);
-    let settings = shells_page(&mut screen);
+    let known = screen.cx.windows();
+    screen.choose_in("Open Login Shell", "Studio Mac");
+    let shell = screen.opened_since(&known).expect("Shell 視窗");
     assert!(screen.shows(
-        settings,
+        shell,
         "This Computer Is Paired as Read-Only and Can’t Use the Login Shell"
     ));
 }
@@ -164,8 +166,23 @@ fn a_read_only_pairing_is_told_why_it_has_no_shell(cx: &mut TestAppContext) {
 fn an_old_host_is_told_to_update_for_shells(cx: &mut TestAppContext) {
     let computer = Computer::new();
     computer.host.shells().is_too_old();
+    computer.host.is_version("0.22.0");
     let mut screen = with_a_host(System::Mac, computer, cx);
     let settings = open_host_page(&mut screen);
     screen.click(settings, "open-shells");
     assert!(screen.shows(settings, "Update the Host Service to Use the Login Shell"));
+    let told = "The host service on Studio Mac is 0.22.0. This needs 0.23.0 or later.";
+    assert!(screen.shows(settings, told));
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_the_shell(cx: &mut TestAppContext) {
+    let mut screen = with_a_host(System::Linux, Computer::new(), cx);
+    let host = screen.computer.host.clone();
+    let settings = shells_page(&mut screen);
+    let shell = open_shell(&mut screen, settings);
+    host.shells().shows("opened-1", "\x1b[2J\x1b[1;1Huptime");
+    screen.settle();
+    let read = screen.lines_read_in(shell, "Terminal screen");
+    assert_eq!(read[0], "uptime");
 }

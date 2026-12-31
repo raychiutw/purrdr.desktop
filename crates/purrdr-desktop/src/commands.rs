@@ -7,8 +7,8 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Action as CoreAction, AgentRun, Blocked, ChatKey, ChatWindow, Content, FilesWindow, HostId,
-    HostPart, Language, NewItem, NewItems, ReviewAct, ShellAct, State, Step, TaskId,
-    TerminalTextSize, Text, TextChange, TextSize, Viewer,
+    HostPart, Language, NewItem, NewItems, ReviewAct, ShellAct, State, Step, TerminalTextSize,
+    Text, TextChange, TextSize, Viewer, WorkToStop,
 };
 
 use crate::agents_view::name;
@@ -107,11 +107,11 @@ pub struct Arrange(pub CoreAction);
 
 #[derive(Clone, Debug, PartialEq, Action)]
 #[action(namespace = purrdr, no_json)]
-pub struct AskToStop(pub Option<TaskId>);
+pub struct AskToStop(pub Option<WorkToStop>);
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AgentsToStop {
-    pub agents: Vec<(TaskId, String)>,
+    pub agents: Vec<(WorkToStop, String)>,
     pub can_stop_all: bool,
 }
 
@@ -122,9 +122,9 @@ impl AgentsToStop {
             return Self::default();
         };
         let words = Words(state.language);
-        let agents = work.agents.iter().filter(|_| work.can_stop_one);
+        let agents = work.agents.iter();
         let agents = agents.filter(|agent| agent.run == AgentRun::Running);
-        let agents = agents.filter_map(|agent| Some((agent.task.clone()?, name(agent, &words))));
+        let agents = agents.filter_map(|agent| Some((work.stops(agent)?, name(agent, &words))));
         Self {
             agents: agents.collect(),
             can_stop_all: work.can_stop_all,
@@ -133,9 +133,9 @@ impl AgentsToStop {
 
     fn choices(&self, language: Language, system: System) -> Vec<(SharedString, AskToStop)> {
         let written = |text| system.writes(text, language);
-        let one = self.agents.iter().map(|(task, name)| {
+        let one = self.agents.iter().map(|(which, name)| {
             let text = written(Text::StopNamedEllipsis).replace("{name}", name);
-            (text.into(), AskToStop(Some(task.clone())))
+            (text.into(), AskToStop(Some(which.clone())))
         });
         let all = self
             .can_stop_all
@@ -188,6 +188,7 @@ pub struct FilesNow {
     pub can_download: bool,
     pub can_change: bool,
     pub can_upload: bool,
+    pub is_read_only: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -211,6 +212,7 @@ impl FilesNow {
             can_download: shown.can_download(),
             can_change: shown.can_change(),
             can_upload: shown.can_upload(),
+            is_read_only: shown.is_allowed && shown.is_read_only,
         }
     }
 }
@@ -1182,13 +1184,6 @@ pub static COMMANDS: &[Command] = &[
         does: Does::OnHost(shell_on),
     },
     Command {
-        name: |_| Text::NewFolder,
-        keys: Keys::NONE,
-        place: Place::new(TopMenu::File, 3).shown_if(Now::in_files),
-        can_use: |now| now.files().can_change,
-        does: run::<NewFolder>(|cx| in_files(cx, FilesWindowView::new_folder)),
-    },
-    Command {
         name: |now| now.on_system(Text::OpenFile, Text::OpenFileOffMac),
         keys: Keys::NONE,
         place: Place::new(TopMenu::File, 3).shown_if(Now::in_files),
@@ -1199,15 +1194,29 @@ pub static COMMANDS: &[Command] = &[
         name: |_| Text::QuickLook,
         keys: Keys::NONE,
         place: Place::new(TopMenu::File, 3).shown_if(Now::in_files),
-        can_use: |now| now.files().selected == 1 && now.files().can_quick_look,
+        can_use: |now| now.files().can_quick_look,
         does: run::<QuickLookSelected>(|cx| in_files(cx, FilesWindowView::look)),
     },
     Command {
         name: |_| Text::DownloadEllipsis,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::File, 4).shown_if(Now::in_files),
+        place: Place::new(TopMenu::File, 3).shown_if(Now::in_files),
         can_use: |now| now.files().can_download,
         does: run::<DownloadFiles>(|cx| in_files(cx, FilesWindowView::download)),
+    },
+    Command {
+        name: |_| Text::ReadOnlyInFilesMenu,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::File, 4).shown_if(Now::in_files),
+        can_use: |_| false,
+        does: Does::Tell(|now| now.files().is_read_only),
+    },
+    Command {
+        name: |_| Text::NewFolder,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::File, 4).shown_if(Now::in_files),
+        can_use: |now| now.files().can_change,
+        does: run::<NewFolder>(|cx| in_files(cx, FilesWindowView::new_folder)),
     },
     Command {
         name: |_| Text::UploadEllipsis,
@@ -1217,30 +1226,30 @@ pub static COMMANDS: &[Command] = &[
         does: run::<UploadFiles>(|cx| in_files(cx, FilesWindowView::upload)),
     },
     Command {
-        name: |_| Text::Rename,
-        keys: Keys::NONE,
-        place: Place::new(TopMenu::File, 5).shown_if(Now::in_files),
-        can_use: |now| now.files().can_change && now.files().selected == 1,
-        does: run::<RenameFile>(|cx| in_files(cx, FilesWindowView::rename)),
-    },
-    Command {
         name: |_| Text::MoveToEllipsis,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::File, 5).shown_if(Now::in_files),
+        place: Place::new(TopMenu::File, 4).shown_if(Now::in_files),
         can_use: |now| now.files().can_change && now.files().selected > 0,
         does: run::<MoveFiles>(|cx| in_files(cx, FilesWindowView::move_to)),
     },
     Command {
         name: |_| Text::CopyToEllipsis,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::File, 5).shown_if(Now::in_files),
+        place: Place::new(TopMenu::File, 4).shown_if(Now::in_files),
         can_use: |now| now.files().can_change && now.files().selected > 0,
         does: run::<CopyFiles>(|cx| in_files(cx, FilesWindowView::copy_to)),
     },
     Command {
+        name: |_| Text::Rename,
+        keys: Keys::NONE,
+        place: Place::new(TopMenu::File, 4).shown_if(Now::in_files),
+        can_use: |now| now.files().can_change && now.files().selected == 1,
+        does: run::<RenameFile>(|cx| in_files(cx, FilesWindowView::rename)),
+    },
+    Command {
         name: |_| Text::DeleteEllipsis,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::File, 5).shown_if(Now::in_files),
+        place: Place::new(TopMenu::File, 4).shown_if(Now::in_files),
         can_use: |now| now.files().can_change && now.files().selected > 0,
         does: run::<DeleteFiles>(|cx| in_files(cx, FilesWindowView::delete)),
     },
@@ -1408,7 +1417,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: |_| Text::BiggerTerminalText,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::View, 3)
+        place: Place::new(TopMenu::View, 4)
             .shown_if(Now::sees_terminal)
             .in_window(2, 0),
         can_use: |now| now.can_step_text(Step::Next),
@@ -1419,7 +1428,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: |_| Text::SmallerTerminalText,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::View, 3)
+        place: Place::new(TopMenu::View, 4)
             .shown_if(Now::sees_terminal)
             .in_window(2, 1),
         can_use: |now| now.can_step_text(Step::Previous),
@@ -1430,7 +1439,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: |_| Text::DefaultTerminalSize,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::View, 3)
+        place: Place::new(TopMenu::View, 4)
             .shown_if(Now::sees_terminal)
             .in_window(2, 2),
         can_use: |now| {
@@ -1445,7 +1454,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: |_| Text::TerminalColorsEllipsis,
         keys: Keys::NONE,
-        place: Place::new(TopMenu::View, 4)
+        place: Place::new(TopMenu::View, 5)
             .shown_if(Now::sees_terminal)
             .in_window(2, 3),
         can_use: Now::sees_terminal,
@@ -1454,7 +1463,7 @@ pub static COMMANDS: &[Command] = &[
     Command {
         name: |now| now.view.full_screen(),
         keys: Keys::new(&["ctrl-cmd-f"], &["f11"]),
-        place: Place::new(TopMenu::View, 5).in_window(3, 0),
+        place: Place::new(TopMenu::View, 6).in_window(3, 0),
         can_use: Now::can_fill_screen,
         does: run::<FullScreen>(|cx| app::on_front_window(cx, |window| window.toggle_fullscreen())),
     },
@@ -1733,8 +1742,8 @@ pub static COMMANDS: &[Command] = &[
         does: run::<BringAllToFront>(|cx| cx.defer(app::bring_all_to_front)),
     },
     Command {
-        name: |_| Text::PurrdrHelp,
-        keys: Keys::NONE,
+        name: |now| now.on_system(Text::PurrdrHelpOnMac, Text::PurrdrHelp),
+        keys: Keys::new(&["cmd-?"], &[]),
         place: Place::new(TopMenu::Help, 0).in_window_help(0, 0),
         can_use: |_| true,
         does: run::<OpenHelp>(|cx| cx.open_url(HELP)),

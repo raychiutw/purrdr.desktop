@@ -511,6 +511,11 @@ impl Upkeep {
         kept.upkeep.service.news().ok()
     }
 
+    pub fn service_has_gone_well(&self, host: &HostId) -> bool {
+        let kept = self.kept.get(host).filter(|kept| kept.is_reached);
+        kept.is_some_and(|kept| kept.upkeep.service.has_gone_well())
+    }
+
     pub fn shows_service(&self, host: &HostId) -> bool {
         let shown = self.shown.as_ref().filter(|shown| *shown == host);
         let shown = shown.and_then(|shown| self.kept.get(shown));

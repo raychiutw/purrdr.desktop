@@ -29,7 +29,7 @@ use crate::keys::{
     ZoomPictureOut,
 };
 use crate::parts::{Words, labelled};
-use crate::picture_card::{told, told_trouble};
+use crate::picture_card::{told, told_too_large, told_trouble};
 use crate::pictures::{HasPictures, Look, Pictures};
 use crate::system::habits;
 use crate::{layout, theme};
@@ -254,8 +254,11 @@ impl PictureViewer {
                         None => name.clone(),
                     },
                     name,
-                    below: place,
-                    told: self.told(&look, stage, words),
+                    below: (all.len() > 1).then(|| format!("{} / {}", at + 1, all.len())),
+                    told: match &look {
+                        Look::TooLarge(known) => Some(told_too_large(known, words, cx).join(" ")),
+                        look => self.told(look, stage, words),
+                    },
                     waits: matches!(look, Look::Loading(_)),
                     percent: self.zoom,
                     drawn: match look {
@@ -314,6 +317,7 @@ impl PictureViewer {
             (Look::Drawn(_), _) => return None,
             (Look::Loading(_), _) => return Some(words.get(Text::LoadingPicture).to_owned()),
             (Look::Failed(trouble), _) => *trouble,
+            (Look::TooLarge(_), _) => return None,
         };
         Some(match trouble {
             FileTrouble::NotSaved => words.get(Text::NotSavedHere).to_owned(),
@@ -407,10 +411,11 @@ impl Render for PictureViewer {
                             .child(SharedString::from(view.name)),
                     )
                     .children(view.below.map(|below| {
-                        div()
+                        let below = SharedString::from(below);
+                        labelled("picture-place", Role::Label, below.clone())
                             .text_size(layout::SMALL_TEXT)
                             .text_color(quiet())
-                            .child(SharedString::from(below))
+                            .child(below)
                     })),
             )
             .child(

@@ -5,14 +5,15 @@ use std::time::Duration;
 
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
-    AnyWindowHandle, ExternalPaths, FileDropEvent, MouseMoveEvent, PlatformInput, TestAppContext,
-    VisualTestContext, px, size,
+    AnyWindowHandle, ExternalPaths, FileDropEvent, MouseMoveEvent, OwnedMenuItem, PlatformInput,
+    TestAppContext, VisualTestContext, px, size,
 };
 use purrdr_desktop::{MenuLine, System};
+use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::Computer;
 use support::{
-    LEDGER, Notices, SELECT_ALL, Screen, add_host, open_files, open_host_page, strike, there,
-    with_files,
+    LEDGER, Notices, SELECT_ALL, Screen, add_host, open_files, open_host_page, strike, tab_until,
+    there, with_files,
 };
 
 const MIB: u64 = 1024 * 1024;
@@ -115,6 +116,10 @@ fn asks_before_showing_files(system: System, cx: &mut TestAppContext) {
     );
     assert!(screen.shows(files, "File Management Isn’t On Yet"));
     assert!(screen.shows(files, "Download and upload files"));
+    assert_eq!(
+        screen.find(files, "files-title").label(),
+        Some("File Management")
+    );
     assert_eq!(screen.computer.asked().get("files.list"), None);
 
     screen.click(files, "files-later");
@@ -252,7 +257,12 @@ fn searching_and_sorting_change_what_is_listed(cx: &mut TestAppContext) {
     assert!(has_row(&mut screen, files, "bigger.md"));
     assert!(!has_row(&mut screen, files, "a.txt"));
     screen.write_in(files, "zzz");
-    assert!(screen.shows(files, "No Results for “BIGzzz”"));
+    assert!(screen.shows(files, "No “BIGzzz” in “ledger”"));
+    assert!(screen.shows(files, "The folder you want may not be allowed yet."));
+    let known = screen.cx.windows();
+    screen.click(files, "see-allowed-folders");
+    let settings = screen.opened_since(&known).expect("設定視窗");
+    assert!(screen.has(settings, "manage-files"));
 }
 
 #[gpui_kit::test]
@@ -274,11 +284,11 @@ fn a_long_folder_says_when_the_rest_is_loaded(cx: &mut TestAppContext) {
         "Loading the rest of this folder… 2 items so far."
     );
     screen.write_in(files, "zz");
-    assert!(!screen.shows(files, "No Results for “azz”"));
+    assert!(!screen.shows(files, "No “azz” in “many”"));
     assert!(screen.has(files, "loading-files"));
     host.answers_again("files.list");
     screen.settle();
-    assert!(screen.shows(files, "No Results for “azz”"));
+    assert!(screen.shows(files, "No “azz” in “many”"));
 }
 
 #[gpui_kit::test]
@@ -343,7 +353,7 @@ fn a_read_only_pairing_can_only_browse_and_download(cx: &mut TestAppContext) {
     screen.double_click(files, LEDGER.to_owned());
     assert_eq!(
         banner(&mut screen, files, "files-read-only"),
-        "This computer is paired as read-only. You can only browse and download."
+        "This computer is paired as read-only. You can only browse and download. To change files, pair again on Studio Mac."
     );
     let menu = menu_on(&mut screen, files, "README.md");
     assert!(menu.contains(&"Download…".to_owned()));
@@ -352,6 +362,14 @@ fn a_read_only_pairing_can_only_browse_and_download(cx: &mut TestAppContext) {
     let report = on_this_computer(&screen, "report.csv", "1");
     drop_on(&mut screen, files, "files".into(), vec![report]);
     assert_eq!(host.managed_files().names_in(LEDGER), ["README.md"]);
+    let told = "This computer is paired as read-only and can’t upload. You can still drag files out to download them.";
+    assert_eq!(banner(&mut screen, files, "files-read-only"), told);
+    screen.computer.wait(Duration::from_secs(8));
+    screen.cx.executor().advance_clock(Duration::from_secs(8));
+    screen.settle();
+    assert_ne!(banner(&mut screen, files, "files-read-only"), told);
+    let read_only = "Read-Only: Can’t Change Files";
+    assert!(file_menu(&mut screen).contains(&read_only.to_owned()));
 }
 
 #[gpui_kit::test]
@@ -432,12 +450,15 @@ fn what_cannot_be_shown_is_explained(cx: &mut TestAppContext) {
 fn an_old_host_is_told_to_update(cx: &mut TestAppContext) {
     let computer = Computer::new();
     computer.host.managed_files().is_too_old();
+    computer.host.is_version("0.22.0");
     let mut screen = Screen::open_with(computer, System::Mac, support::Notices::default(), cx);
     screen.resize(1080.);
     add_host(&mut screen, "Studio Mac");
     let files = open_files(&mut screen);
     screen.click(files, "allow-files");
     assert!(screen.shows(files, "Update the Host Service to Manage Files"));
+    let told = "The host service on Studio Mac is 0.22.0. This needs 0.24.0 or later.";
+    assert!(screen.shows(files, told));
 }
 
 #[gpui_kit::test]
@@ -445,9 +466,18 @@ fn the_host_page_turns_files_off_again(cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(System::Mac, &["README.md"], cx);
     screen.close(files);
     let settings = open_host_page(&mut screen);
+    let door = |screen: &mut Screen| {
+        let door = screen.find(settings, "open-files-page");
+        door.label().map(str::to_owned)
+    };
+    let expected = "File Management, 1 allowed folder";
+    assert_eq!(door(&mut screen).as_deref(), Some(expected));
     screen.click(settings, "open-files-page");
     assert!(screen.shows(settings, "~"));
     screen.click(settings, "manage-files");
+    screen.click(settings, "leave-host");
+    assert_eq!(door(&mut screen).as_deref(), Some("File Management, Off"));
+    screen.click(settings, "open-files-page");
     let known = screen.cx.windows();
     screen.click(settings, "open-files-window");
     let files = screen.opened_since(&known).expect("檔案視窗");
@@ -462,12 +492,17 @@ fn a_file_is_renamed_in_place(system: System, cx: &mut TestAppContext) {
     assert!(screen.shows(files, "New name for “draft.md”"));
     screen.write_in(files, "a/b");
     screen.press_in(files, "enter");
-    assert!(status(&mut screen, files).starts_with("You can’t use this name."));
+    let trouble = screen.find(files, "file-name-trouble");
+    let told = trouble.label().expect("說明").to_owned();
+    assert!(told.starts_with("You can’t use this name."), "{told}");
+    let row = screen.find(files, there("draft.md")).bounds();
+    assert!(row.bottom() <= trouble.bounds().top());
     screen.press_in(files, SELECT_ALL);
     screen.write_in(files, "taken.md");
     screen.press_in(files, "enter");
-    let taken = "An item with this name already exists in this folder.";
-    assert_eq!(status(&mut screen, files), taken);
+    let taken =
+        "An item with this name already exists in this folder. What’s on the host hasn’t changed.";
+    assert_eq!(banner(&mut screen, files, "file-name-trouble"), taken);
     assert!(!screen.has(files, "keep-both"));
     screen.press_in(files, SELECT_ALL);
     screen.write_in(files, "taken-2.md");
@@ -559,6 +594,7 @@ fn what_was_not_deleted_is_listed(cx: &mut TestAppContext) {
     screen.answer(files, true);
     assert_eq!(host.managed_files().names_in(LEDGER), ["b.txt"]);
     assert!(screen.shows(files, "“b.txt” Wasn’t Deleted"));
+    assert!(screen.shows(files, "The other 2 were deleted."));
     host.managed_files().accepts(&there("b.txt"));
     screen.click(files, "close-outcome");
     assert!(!screen.shows(files, "“b.txt” Wasn’t Deleted"));
@@ -606,6 +642,36 @@ fn the_rest_cannot_be_tried_again_until_the_host_is_back(cx: &mut TestAppContext
     assert!(host.managed_files().names_in(LEDGER).is_empty());
 }
 
+fn becomes_read_only(screen: &mut Screen) {
+    let host = screen.computer.host.clone();
+    host.terminal().is_read_only();
+    host.goes_offline();
+    screen.settle();
+    host.comes_back();
+    screen.computer.wait(Duration::from_secs(150));
+    screen.settle();
+}
+
+#[gpui_kit::test]
+fn the_rest_cannot_be_tried_again_once_the_pairing_is_read_only(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["b.txt"], cx);
+    let host = screen.computer.host.clone();
+    host.managed_files()
+        .refuses(&there("b.txt"), "files_permission_denied");
+    select(&mut screen, files, "b.txt");
+    screen.press_in(files, "cmd-backspace");
+    screen.answer(files, true);
+    host.managed_files().accepts(&there("b.txt"));
+    becomes_read_only(&mut screen);
+    let again = screen.find(files, "try-files-again");
+    assert_eq!(again.disabled(), Some(true));
+    let told = "This computer can only view this host, so it can’t try again.";
+    assert!(screen.shows(files, told));
+    strike(&mut screen, "enter");
+    assert!(screen.shows(files, "“b.txt” Wasn’t Deleted"));
+    assert_eq!(host.managed_files().names_in(LEDGER), ["b.txt"]);
+}
+
 #[gpui_kit::test]
 fn a_file_moves_to_the_folder_that_was_picked(cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(System::Mac, &["a.txt", "Exports/old.csv"], cx);
@@ -613,6 +679,7 @@ fn a_file_moves_to_the_folder_that_was_picked(cx: &mut TestAppContext) {
     select(&mut screen, files, "a.txt");
     screen.choose("Move To…");
     assert!(screen.shows(files, "Move “a.txt” To"));
+    assert!(screen.is_painted(files, "destinations", 0xFF_FF_FF));
     screen.click_label(files, "Exports");
     screen.click(files, "place-here");
     assert_eq!(host.managed_files().names_in(LEDGER), ["Exports"]);
@@ -773,6 +840,7 @@ fn too_large_a_file_is_told_before_it_is_sent(cx: &mut TestAppContext) {
     drop_on(&mut screen, files, "files".into(), vec![large]);
     let asked = screen.panels.question().expect("問題");
     assert!(asked.title.contains("video.mov"), "{}", asked.title);
+    assert!(asked.told.contains("over 50 MiB can’t"), "{}", asked.told);
     assert_eq!(asked.no, None);
     screen.answer(files, true);
     assert_eq!(
@@ -811,6 +879,7 @@ fn the_same_name_question_waits_for_the_host_to_come_back(cx: &mut TestAppContex
     assert!(is_off(&mut screen, files, "replace-file"));
     assert!(is_off(&mut screen, files, "keep-both"));
     assert!(!is_off(&mut screen, files, "cancel-placing"));
+    assert!(screen.looks_the_same(files, "replace-file", "cancel-placing"));
     strike(&mut screen, "enter");
     assert!(screen.shows(files, "“report.csv” Is Already in “ledger”"));
 
@@ -859,6 +928,7 @@ fn an_upload_that_may_have_arrived_is_not_sent_again(cx: &mut TestAppContext) {
     screen.settle();
     screen.click(files, "transfers");
     assert!(screen.shows(files, "report.csv, Not sure it finished"));
+    assert!(screen.shows(files, "Didn’t Finish (1)"));
     assert!(!screen.has(files, "try-transfers-again"));
     let told =
         "Purrdr won’t resend anything that may have finished. Check the folder on the host first.";
@@ -973,7 +1043,7 @@ fn a_file_the_host_is_using_says_so(cx: &mut TestAppContext) {
     screen.press_in(files, "cmd-backspace");
     screen.answer(files, true);
     let read = screen.read_by_screen_reader(files);
-    let told = "In use on the host. Try again later";
+    let told = "In use by another program";
     assert!(read.iter().any(|text| text.contains(told)), "{read:?}");
 }
 
@@ -988,7 +1058,7 @@ fn a_name_the_host_does_not_allow_is_explained(cx: &mut TestAppContext) {
     screen.press_in(files, SELECT_ALL);
     screen.write_in(files, "aux");
     screen.press_in(files, "enter");
-    let told = status(&mut screen, files);
+    let told = banner(&mut screen, files, "file-name-trouble");
     assert!(told.starts_with("You can’t use this name."), "{told}");
 }
 
@@ -1001,6 +1071,160 @@ fn a_file_kept_next_to_another_tells_its_new_name(cx: &mut TestAppContext) {
     screen.click(files, "transfers");
     let told = "A file with this name exists, so it was saved as “report (1).csv”., Uploaded";
     assert!(screen.shows(files, told));
+    assert!(screen.shows(files, "Uploaded 1 file · 1 byte"));
+}
+
+fn file_menu(screen: &mut Screen) -> Vec<String> {
+    let menus = screen.cx.update(|cx| cx.get_menus()).expect("選單列");
+    let mut menus = menus.into_iter().filter(|menu| menu.name == "File");
+    let items = menus.next().expect("檔案選單").items.into_iter();
+    let names = items.map(|item| match item {
+        OwnedMenuItem::Action { name, .. } => name,
+        OwnedMenuItem::Submenu(menu) => menu.name.to_string(),
+        _ => "-".to_owned(),
+    });
+    names.collect()
+}
+
+#[gpui_kit::test]
+fn the_file_menu_lists_what_opens_a_file_first(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.pdf", "b.pdf"], cx);
+    select(&mut screen, files, "a.pdf");
+    let menu = file_menu(&mut screen);
+    let first = menu.iter().position(|name| name == "Open").expect("打開");
+    let of_files = [
+        "Open",
+        "Quick Look",
+        "Download…",
+        "-",
+        "New Folder",
+        "Upload File…",
+        "Move To…",
+        "Copy To…",
+        "Rename",
+        "Delete…",
+    ];
+    assert_eq!(menu[first..first + of_files.len()], of_files);
+    screen.press_in(files, "cmd-a");
+    assert!(screen.can_choose("Quick Look"));
+}
+
+#[gpui_kit::test]
+fn a_narrow_window_leaves_room_for_the_files(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.pdf"], cx);
+    let resize = |screen: &mut Screen, width: f32| {
+        screen
+            .cx
+            .simulate_window_resize(files, size(px(width), px(560.)));
+        screen.cx.run_until_parked();
+    };
+    resize(&mut screen, 1080.);
+    assert!(screen.has(files, "cannot-find-folder"));
+    resize(&mut screen, 740.);
+    assert!(!screen.has(files, "cannot-find-folder"));
+    assert!(screen.has(files, "search-files"));
+    resize(&mut screen, 568.);
+    assert!(!screen.has(files, "search-files"));
+    screen.click(files, "show-file-search");
+    screen.write_in(files, "a");
+    assert!(screen.has(files, "search-files"));
+    screen.press_in(files, SELECT_ALL);
+    screen.press_in(files, "backspace");
+    select(&mut screen, files, "a.pdf");
+    assert!(!screen.has(files, "search-files"));
+    screen.press_in(files, "cmd-f");
+    assert!(screen.has(files, "search-files"));
+}
+
+#[gpui_kit::test]
+fn deleting_a_few_files_names_them(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt", "b.txt"], cx);
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, "cmd-a");
+    screen.press_in(files, "cmd-backspace");
+    assert!(screen.is_asked(files, "Delete These 2 Files?"));
+    let told = "“a.txt” and “b.txt” will be permanently deleted from Studio Mac. You can’t get deleted files back.";
+    assert!(screen.is_asked(files, told));
+}
+
+#[gpui_kit::test]
+fn protected_files_are_told_in_the_window(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["keys/id"], cx);
+    let host = screen.computer.host.clone();
+    host.managed_files()
+        .refuses(&there("keys"), "files_protected");
+    select(&mut screen, files, "keys");
+    screen.press_in(files, "cmd-backspace");
+    assert_eq!(screen.panels.question(), None);
+    assert_eq!(
+        banner(&mut screen, files, "files-protected"),
+        "Can’t Delete “keys” It contains protected files such as keys or passwords. Nothing was deleted."
+    );
+    screen.click(files, "dismiss-protected");
+    assert!(!screen.has(files, "files-protected"));
+}
+
+#[gpui_kit::test]
+fn a_delete_that_may_have_finished_says_what_it_was(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
+    let host = screen.computer.host.clone();
+    host.managed_files().says_nothing_about(&there("a.txt"));
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, "cmd-backspace");
+    screen.answer(files, true);
+    assert!(screen.is_asked(files, "Not Sure the Delete Finished"));
+}
+
+#[gpui_kit::test]
+fn transfers_are_between_sorting_and_searching(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
+    screen.computer.host.holds("folder.upload.start");
+    let photos = ["Photos", "Videos", "Scans"].map(|name| a_folder(&screen, name));
+    drop_on(&mut screen, files, "files".into(), photos.into());
+    let at = |screen: &mut Screen, id: &'static str| screen.find(files, id).bounds();
+    let transfers = at(&mut screen, "transfers");
+    assert!(at(&mut screen, "sort-files").right() <= transfers.left());
+    assert!(transfers.right() <= at(&mut screen, "search-files").left());
+    screen.click(files, "transfers");
+    assert!(screen.shows(files, "Scans (folder), Waiting · 1 file"));
+}
+
+#[gpui_kit::test]
+fn both_folders_of_the_same_name_say_how_much_they_hold(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["Photos/a", "Photos/b"], cx);
+    let photos = a_folder(&screen, "Photos");
+    drop_on(&mut screen, files, "files".into(), vec![photos]);
+    let read = screen.read_by_screen_reader(files);
+    let has = |start: &str, item: &str| {
+        let mut read = read.iter();
+        read.any(|label| label.starts_with(start) && label.contains(item))
+    };
+    assert!(has("On the Host, ", "2 items"), "{read:?}");
+    assert!(has("To Upload, ", "1 item"), "{read:?}");
+    for card in ["On the Host", "To Upload"] {
+        assert!(screen.has_edge(files, card), "{card}");
+    }
+    assert!(screen.looks_the_same(files, "replace-file", "skip-file"));
+    screen.click(files, "replace-file");
+    assert_eq!(
+        banner(&mut screen, files, "files-done"),
+        "Uploaded 1 item Replaced 1, kept both for 0, skipped 0."
+    );
+}
+
+#[gpui_kit::test]
+fn a_file_that_was_not_replaced_says_the_old_one_is_still_there(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["report.csv"], cx);
+    let host = screen.computer.host.clone();
+    host.refuses("folder.upload.start", "internal_error");
+    let report = on_this_computer(&screen, "report.csv", "new");
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    screen.click(files, "replace-file");
+    screen.click(files, "transfers");
+    assert!(screen.shows(files, "“report.csv” Wasn’t Replaced"));
+    assert!(screen.shows(files, "What’s on the host hasn’t changed."));
+    let again = screen.find(files, "try-transfers-again");
+    assert_eq!(again.label(), Some("Try Again"));
 }
 
 #[gpui_kit::test]
@@ -1021,4 +1245,435 @@ fn a_program_has_no_quick_look_in_the_menu(cx: &mut TestAppContext) {
             .told
             .starts_with("Purrdr doesn’t recognize this kind of file")
     );
+}
+
+#[gpui_kit::test]
+fn a_read_only_pairing_on_windows_is_told_to_use_download(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.terminal().is_read_only();
+    let mut screen = Screen::open_with(computer, System::Windows, support::Notices::default(), cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let files = open_files(&mut screen);
+    screen.click(files, "allow-files");
+    let report = on_this_computer(&screen, "report.csv", "1");
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    assert_eq!(
+        banner(&mut screen, files, "files-read-only"),
+        "This computer is paired as read-only and can’t upload. You can still use Download… to save files."
+    );
+}
+
+#[gpui_kit::test]
+fn a_narrow_window_on_windows_shows_searching_as_a_button(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Windows, &["a.pdf"], cx);
+    let narrow = size(px(568.), px(560.));
+    screen.cx.simulate_window_resize(files, narrow);
+    screen.cx.run_until_parked();
+    assert!(!screen.has(files, "search-files"));
+    screen.click(files, "show-file-search");
+    screen.write_in(files, "a");
+    assert!(screen.has(files, "search-files"));
+}
+
+#[gpui_kit::test]
+fn deleting_a_few_files_names_them_in_chinese(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    let chinese = LanguageChoice::Fixed(Language::TraditionalChinese);
+    computer
+        .open("en-US")
+        .apply(Action::ChooseLanguage(chinese));
+    let mut screen = Screen::open_with(computer, System::Mac, Notices::default(), cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    for name in ["a.txt", "b.txt"] {
+        host.managed_files().has_file(&there(name), name);
+    }
+    let files = open_files(&mut screen);
+    screen.click(files, "allow-files");
+    screen.double_click(files, LEDGER.to_owned());
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, "cmd-a");
+    screen.press_in(files, "cmd-backspace");
+    assert!(screen.is_asked(files, "要刪除這 2 個檔案嗎？"));
+    let told = "「a.txt」與「b.txt」會從 Studio Mac 永久刪除。刪除的檔案無法復原。";
+    assert!(screen.is_asked(files, told));
+    screen.answer(files, false);
+}
+
+#[gpui_kit::test]
+fn what_was_not_downloaded_is_counted(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt", "b.txt"], cx);
+    let host = screen.computer.host.clone();
+    host.managed_files()
+        .refuses(&there("b.txt"), "files_permission_denied");
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, "cmd-a");
+    screen.choose("Download…");
+    let into = screen.computer.folder().join("chosen");
+    std::fs::create_dir_all(&into).expect("資料夾");
+    screen
+        .cx
+        .simulate_path_prompt_response(|_| Some(vec![into]));
+    screen.settle();
+    if !screen.has(files, "clear-failed-transfers") {
+        screen.click(files, "transfers");
+    }
+    assert!(screen.shows(files, "1 of 2 Files Wasn’t Downloaded"));
+}
+
+#[gpui_kit::test]
+fn deleting_a_folder_with_a_file_tells_how_much_is_lost(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["src/1", "src/2", "a.txt"], cx);
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, "cmd-a");
+    screen.press_in(files, "cmd-backspace");
+    let asked = screen.panels.question().expect("問題");
+    assert_eq!(asked.title, "Delete These 2 Items?");
+    assert_eq!(
+        asked.told,
+        "Files deleted from Studio Mac right away: 3. You can’t undo it."
+    );
+}
+
+#[gpui_kit::test]
+fn protected_files_do_not_hold_up_other_questions(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["keys/id", "report.csv"], cx);
+    let host = screen.computer.host.clone();
+    host.managed_files()
+        .refuses(&there("keys"), "files_protected");
+    select(&mut screen, files, "keys");
+    screen.press_in(files, "cmd-backspace");
+    assert!(screen.has(files, "files-protected"));
+    let report = on_this_computer(&screen, "report.csv", "new");
+    move_pointer(&mut screen, files);
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    assert!(!screen.has(files, "files-protected"));
+    screen.click(files, "keep-both");
+    assert_eq!(host.managed_files().names_in(LEDGER).len(), 3);
+}
+
+#[gpui_kit::test]
+fn a_search_stays_open_while_it_is_emptied(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.pdf"], cx);
+    let narrow = size(px(568.), px(560.));
+    screen.cx.simulate_window_resize(files, narrow);
+    screen.cx.run_until_parked();
+    screen.click(files, "show-file-search");
+    screen.write_in(files, "a");
+    select(&mut screen, files, "a.pdf");
+    screen.click(files, "search-files");
+    screen.press_in(files, SELECT_ALL);
+    screen.press_in(files, "backspace");
+    assert!(screen.has(files, "search-files"));
+}
+
+#[gpui_kit::test]
+fn an_upload_is_not_tried_again_once_the_pairing_is_read_only(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
+    let host = screen.computer.host.clone();
+    host.refuses("folder.upload.start", "internal_error");
+    let report = on_this_computer(&screen, "report.csv", "new");
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    becomes_read_only(&mut screen);
+    if !screen.has(files, "try-transfers-again") {
+        screen.click(files, "transfers");
+    }
+    let again = screen.find(files, "try-transfers-again");
+    assert_eq!(again.disabled(), Some(true));
+}
+
+#[gpui_kit::test]
+fn skipping_everything_does_not_say_something_was_uploaded(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["report.csv"], cx);
+    let report = on_this_computer(&screen, "report.csv", "new");
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    screen.click(files, "skip-file");
+    assert_eq!(
+        banner(&mut screen, files, "files-done"),
+        "Replaced 0, kept both for 0, skipped 1."
+    );
+}
+
+#[gpui_kit::test]
+fn a_narrow_window_still_leads_to_every_allowed_folder(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.managed_files().allows("/srv/reports");
+    let mut screen = Screen::open_with(computer, System::Mac, Notices::default(), cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    let files = open_files(&mut screen);
+    screen.click(files, "allow-files");
+    assert!(!screen.has(files, "switch-allowed-folder"));
+    let narrow = size(px(600.), px(560.));
+    screen.cx.simulate_window_resize(files, narrow);
+    screen.cx.run_until_parked();
+    screen.click(files, "switch-allowed-folder");
+    screen.pick(files, "reports");
+    let switch = screen.find(files, "switch-allowed-folder");
+    assert_eq!(switch.label(), Some("Allowed Folders: reports"));
+}
+
+#[gpui_kit::test]
+fn a_folder_that_was_not_deleted_may_have_lost_some_files(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["src/1", "src/2", "a.txt"], cx);
+    let host = screen.computer.host.clone();
+    let told = "Some of what was in the folder may already be deleted.";
+    select(&mut screen, files, "src");
+    screen.press_in(files, "cmd-backspace");
+    host.managed_files()
+        .refuses(&there("src"), "files_permission_denied");
+    screen.answer(files, true);
+    assert!(screen.shows(files, "“src” Wasn’t Deleted"));
+    assert!(screen.shows(files, told));
+    assert!(!screen.shows(files, "What’s on the host hasn’t changed."));
+    screen.click(files, "close-outcome");
+
+    host.managed_files()
+        .refuses(&there("a.txt"), "files_permission_denied");
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, "cmd-backspace");
+    screen.answer(files, true);
+    assert!(screen.shows(files, "What’s on the host hasn’t changed."));
+    assert!(!screen.shows(files, told));
+}
+
+#[gpui_kit::test]
+fn a_skipped_file_is_not_counted_as_uploaded(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["report.csv"], cx);
+    let both = ["report.csv", "new.csv"].map(|name| on_this_computer(&screen, name, "new"));
+    drop_on(&mut screen, files, "files".into(), both.into());
+    screen.click(files, "skip-file");
+    if !screen.has(files, "clear-transfers") {
+        screen.click(files, "transfers");
+    }
+    assert!(screen.shows(files, "Uploaded 1 file · 3 bytes"));
+    assert!(screen.shows(files, "new.csv, Uploaded"));
+    assert!(!screen.shows(files, "report.csv, Uploaded"));
+}
+
+#[gpui_kit::test]
+fn only_downloads_are_tried_again_once_the_pairing_is_read_only(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
+    let host = screen.computer.host.clone();
+    host.refuses("folder.upload.start", "internal_error");
+    let report = on_this_computer(&screen, "report.csv", "new");
+    drop_on(&mut screen, files, "files".into(), vec![report]);
+    host.managed_files()
+        .refuses(&there("a.txt"), "files_permission_denied");
+    select(&mut screen, files, "a.txt");
+    screen.choose("Download…");
+    let into = screen.computer.folder().join("chosen");
+    std::fs::create_dir_all(&into).expect("資料夾");
+    screen
+        .cx
+        .simulate_path_prompt_response(|_| Some(vec![into]));
+    screen.settle();
+    becomes_read_only(&mut screen);
+    if !screen.has(files, "try-transfers-again") {
+        screen.click(files, "transfers");
+    }
+    let again = screen.find(files, "try-transfers-again");
+    assert_ne!(again.disabled(), Some(true));
+    assert_eq!(again.label(), Some("Try Again"));
+    let told = "This computer can only view this host, so uploads can’t be tried again.";
+    assert!(screen.shows(files, told));
+    host.managed_files().accepts(&there("a.txt"));
+    screen.click(files, "try-transfers-again");
+    assert!(screen.shows(files, "a.txt, Downloaded"));
+}
+
+fn deletes_part_of_out(screen: &mut Screen, files: AnyWindowHandle, kept: &[&str], tells: bool) {
+    let kept: Vec<_> = kept.iter().map(|path| there(path)).collect();
+    let kept: Vec<_> = kept.iter().map(String::as_str).collect();
+    let host = screen.computer.host.clone();
+    let managed = host.managed_files();
+    managed.deletes_all_but(&there("out"), &kept, tells);
+    select(screen, files, "out");
+    screen.press_in(files, delete_key(screen.system));
+    screen.answer(files, true);
+}
+
+const OUT: [&str; 5] = [
+    "out/a.js",
+    "out/b.js",
+    "out/lib/c.js",
+    "out/lib/d.js",
+    "z.txt",
+];
+
+#[gpui_kit::test]
+fn a_partly_deleted_folder_counts_and_can_go_on(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &OUT, cx);
+    deletes_part_of_out(&mut screen, files, &["out/lib/c.js"], true);
+    assert!(screen.shows(files, "Not Everything in “out” Was Deleted"));
+    let told = "3 files were deleted. 1 file and 1 folder are still on the host.";
+    assert!(screen.shows(files, told));
+    assert!(screen.shows(files, "Continue Deleting"));
+    let host = screen.computer.host.clone();
+    host.managed_files().deletes_everything();
+    strike(&mut screen, "enter");
+    assert!(!screen.has(files, "close-outcome"));
+    assert_eq!(host.managed_files().names_in(LEDGER), ["out", "z.txt"]);
+
+    deletes_part_of_out(&mut screen, files, &["out/lib/c.js"], true);
+    host.managed_files().deletes_everything();
+    for _ in 0..4 {
+        if screen.find(files, "try-files-again").focused() == Some(true) {
+            break;
+        }
+        screen.press_in(files, "tab");
+    }
+    strike(&mut screen, "enter");
+    assert_eq!(host.managed_files().names_in(LEDGER), ["z.txt"]);
+}
+
+#[gpui_kit::test]
+fn a_partly_deleted_folder_is_told_in_chinese(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    let chinese = LanguageChoice::Fixed(Language::TraditionalChinese);
+    computer
+        .open("en-US")
+        .apply(Action::ChooseLanguage(chinese));
+    let mut screen = Screen::open_with(computer, System::Mac, Notices::default(), cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    for name in OUT {
+        let host = screen.computer.host.clone();
+        host.managed_files().has_file(&there(name), name);
+    }
+    let files = open_files(&mut screen);
+    screen.click(files, "allow-files");
+    screen.double_click(files, LEDGER.to_owned());
+    deletes_part_of_out(&mut screen, files, &["out/lib/c.js"], true);
+    assert!(screen.shows(files, "「out」沒有全部刪除"));
+    let told = "已刪除 3 個檔案，還有 1 個檔案與 1 個資料夾留在主機上。";
+    assert!(screen.shows(files, told));
+    assert!(screen.shows(files, "繼續刪除"));
+}
+
+#[gpui_kit::test]
+fn what_is_left_of_a_folder_is_only_told_when_it_is_known(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &OUT, cx);
+    deletes_part_of_out(&mut screen, files, &["out/lib/c.js"], false);
+    let told = "3 files were deleted. Purrdr can’t tell how much is still on the host.";
+    assert!(screen.shows(files, told));
+    screen.click(files, "close-outcome");
+    deletes_part_of_out(&mut screen, files, &[], true);
+    let told = "1 file and 1 folder were deleted. Only the empty folder is still on the host.";
+    assert!(screen.shows(files, told));
+}
+
+#[gpui_kit::test]
+fn deleting_cannot_go_on_while_the_host_is_away(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &OUT, cx);
+    deletes_part_of_out(&mut screen, files, &["out/lib/c.js"], true);
+    let host = screen.computer.host.clone();
+    host.goes_offline();
+    screen.settle();
+    let again = screen.find(files, "try-files-again");
+    assert_eq!(again.disabled(), Some(true));
+    assert!(screen.looks_the_same(files, "try-files-again", "close-outcome"));
+    let offline = "Studio Mac is offline. Try again when it’s back online.";
+    assert!(screen.shows(files, offline));
+}
+
+#[gpui_kit::test]
+fn several_items_tell_how_much_of_each_folder_went(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &OUT, cx);
+    let host = screen.computer.host.clone();
+    let managed = host.managed_files();
+    managed.deletes_all_but(&there("out"), &[&there("out/lib/c.js")], true);
+    select(&mut screen, files, "z.txt");
+    screen.press_in(files, "cmd-a");
+    screen.press_in(files, "cmd-backspace");
+    screen.answer(files, true);
+    let heard = screen.read_by_screen_reader(files).join("\n");
+    let told = "3 files were deleted. 1 file and 1 folder are still on the host.";
+    assert!(heard.contains(told), "{heard}");
+    assert!(screen.shows(files, "The other one was deleted."));
+    assert!(screen.shows(files, "Continue Deleting"));
+    managed.deletes_everything();
+    strike(&mut screen, "enter");
+    assert!(!screen.has(files, "close-outcome"));
+    assert_eq!(managed.names_in(LEDGER), ["out"]);
+}
+
+#[gpui_kit::test]
+fn going_on_without_getting_further_does_not_say_nothing_changed(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &OUT, cx);
+    deletes_part_of_out(&mut screen, files, &["out/lib/c.js"], true);
+    screen.click(files, "try-files-again");
+    let told = "3 files were deleted. 1 file and 1 folder are still on the host.";
+    assert!(screen.shows(files, told));
+    assert!(screen.shows(files, "Continue Deleting"));
+    assert!(!screen.shows(files, "What’s on the host hasn’t changed."));
+}
+
+fn a_delete_agreed_to_too_late_says_why(system: System, cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(system, &["a.txt"], cx);
+    let host = screen.computer.host.clone();
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, delete_key(system));
+    becomes_read_only(&mut screen);
+    screen.answer(files, true);
+    assert!(screen.shows(files, "“a.txt” Wasn’t Deleted"));
+    assert!(screen.shows(files, "What’s on the host hasn’t changed."));
+    let told = "This computer can only view this host, so it can’t try again.";
+    assert!(screen.shows(files, told));
+    assert_eq!(host.managed_files().names_in(LEDGER), ["a.txt"]);
+}
+
+#[gpui_kit::test]
+fn a_delete_agreed_to_too_late_says_why_on_macos(cx: &mut TestAppContext) {
+    a_delete_agreed_to_too_late_says_why(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn a_delete_agreed_to_too_late_says_why_on_windows(cx: &mut TestAppContext) {
+    a_delete_agreed_to_too_late_says_why(System::Windows, cx);
+}
+
+#[gpui_kit::test]
+fn a_delete_agreed_to_while_offline_is_not_done_later(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["a.txt"], cx);
+    let host = screen.computer.host.clone();
+    select(&mut screen, files, "a.txt");
+    screen.press_in(files, delete_key(System::Mac));
+    host.goes_offline();
+    screen.settle();
+    screen.answer(files, true);
+    assert!(screen.shows(files, "“a.txt” Wasn’t Deleted"));
+    host.comes_back();
+    screen.computer.wait(Duration::from_secs(150));
+    screen.settle();
+    assert_eq!(host.managed_files().names_in(LEDGER), ["a.txt"]);
+}
+
+fn the_keyboard_moves_to_the_list_when_the_sidebar_goes(system: System, cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(system, &["a.txt", "b.txt"], cx);
+    select(&mut screen, files, "a.txt");
+    let sidebar = ("allowed-folder", 0_usize);
+    let is_there = tab_until(&mut screen, files, |window| {
+        window.find(sidebar).focused() == Some(true)
+    });
+    assert!(is_there);
+    let narrow = size(px(600.), px(560.));
+    screen.cx.simulate_window_resize(files, narrow);
+    screen.cx.run_until_parked();
+    screen.settle();
+    assert!(!screen.has(files, sidebar));
+    screen.press_in(files, "down");
+    assert!(is_selected(&mut screen, files, "b.txt"));
+}
+
+#[gpui_kit::test]
+fn the_keyboard_moves_to_the_list_when_the_sidebar_goes_on_macos(cx: &mut TestAppContext) {
+    the_keyboard_moves_to_the_list_when_the_sidebar_goes(System::Mac, cx);
+}
+
+#[gpui_kit::test]
+fn the_keyboard_moves_to_the_list_when_the_sidebar_goes_on_windows(cx: &mut TestAppContext) {
+    the_keyboard_moves_to_the_list_when_the_sidebar_goes(System::Windows, cx);
 }

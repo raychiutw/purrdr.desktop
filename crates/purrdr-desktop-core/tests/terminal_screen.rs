@@ -289,3 +289,35 @@ fn the_selection_stays_only_while_its_text_does() {
     screen.show(SIZE, redraw(&["two six"]).as_bytes());
     assert_eq!(screen.selected_text(), None);
 }
+
+#[test]
+fn letters_know_their_columns_and_reach_the_cursor() {
+    let screen = showing("a注e\u{301} b   \r\n$ ");
+    let letters = |row| -> Vec<_> {
+        let letters = screen.letters(row).into_iter();
+        letters
+            .map(|letter| (letter.text, letter.column, letter.width))
+            .collect()
+    };
+    let letter = |text: &str, column, width| (text.to_owned(), column, width);
+    let first = [
+        letter("a", 0, 1),
+        letter("注", 1, 2),
+        letter("e\u{301}", 3, 1),
+        letter(" ", 4, 1),
+        letter("b", 5, 1),
+    ];
+    assert_eq!(letters(0), first);
+    assert_eq!(letters(1), [letter("$", 0, 1), letter(" ", 1, 1)]);
+    assert!(letters(2).is_empty());
+}
+
+#[test]
+fn the_cursor_is_before_a_letter_or_after_a_full_line() {
+    let before = |output: &str| showing(output).letter_at_cursor();
+    assert_eq!(before("注音\x1b[1;3H"), Some((0, 1)));
+    assert_eq!(before("$ "), Some((0, 2)));
+    assert_eq!(before(&"a".repeat(19)), Some((0, 19)));
+    assert_eq!(before(&"a".repeat(20)), Some((0, 20)));
+    assert_eq!(before("\x1b[?25lab"), None);
+}

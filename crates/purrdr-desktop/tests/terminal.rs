@@ -440,3 +440,44 @@ fn the_chat_menu_switches_to_the_terminal(cx: &mut TestAppContext) {
     assert_eq!(item(&mut screen, "Show Terminal"), None);
     assert_eq!(item(&mut screen, "Show Conversation"), Some(true));
 }
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_the_terminal_line_by_line(cx: &mut TestAppContext) {
+    let mut screen = in_terminal(cx);
+    let main = screen.main;
+    show(&mut screen, "\x1b[2J\x1b[1;1Hls\r\n注音 README.md\r\n$ ");
+    let read = screen.lines_read_in(main, "Terminal screen");
+    assert_eq!(read[..3], ["ls", "注音 README.md", "$ "]);
+    assert!(read[3..].iter().all(String::is_empty), "{read:?}");
+    let rows = remote(&screen).sizes()[0].1;
+    assert_eq!(read.len(), usize::from(rows));
+
+    show(&mut screen, "cat notes");
+    let read = screen.lines_read_in(main, "Terminal screen");
+    assert_eq!(read[2], "$ cat notes");
+}
+
+#[gpui_kit::test]
+fn a_screen_reader_reads_a_long_line_whole(cx: &mut TestAppContext) {
+    let mut screen = in_terminal(cx);
+    let main = screen.main;
+    screen.resize(4000.);
+    screen.computer.wait(std::time::Duration::from_secs(1));
+    screen.settle();
+    let columns = remote(&screen).sizes().last().expect("終端機大小").0;
+    assert!(columns > 300, "{columns}");
+    let long = "ab ".repeat(100);
+    show(&mut screen, &format!("\x1b[2J\x1b[1;1H{long}end"));
+    let read = screen.lines_read_in(main, "Terminal screen");
+    assert_eq!(read[0], format!("{long}end"));
+}
+
+#[gpui_kit::test]
+fn a_letter_with_too_many_marks_is_cut_short(cx: &mut TestAppContext) {
+    let mut screen = in_terminal(cx);
+    let main = screen.main;
+    let marks = |count| "\u{301}".repeat(count);
+    show(&mut screen, &format!("\x1b[2J\x1b[1;1He{}x", marks(200)));
+    let read = screen.lines_read_in(main, "Terminal screen");
+    assert_eq!(read[0], format!("e{}x", marks(127)));
+}

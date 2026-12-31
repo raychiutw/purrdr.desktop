@@ -267,13 +267,16 @@ fn show_alert(
                 yes.setKeyEquivalent(ns_string!(""));
             }
             if let Some(other) = other {
-                alert.addButtonWithTitle(&NSString::from_str(other));
+                let other = alert.addButtonWithTitle(&NSString::from_str(other));
+                other.setHasDestructiveAction(question.is_other_destructive);
             }
             let no = alert.addButtonWithTitle(&NSString::from_str(no));
             no.setKeyEquivalent(ns_string!("\u{1b}"));
         }
         None => only_button(&alert, &question.yes, main_thread),
     }
+    let shown = alert.window();
+    shown.setPreventsApplicationTerminationWhenModal(false);
     let has_other = other.is_some();
     let answered = RcBlock::new(move |button| {
         told(if button == NSAlertFirstButtonReturn {

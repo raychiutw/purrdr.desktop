@@ -3,13 +3,14 @@ use std::sync::{Arc, Weak};
 
 use jiff::Timestamp;
 use purrdr_relay_client::{
-    Connection, ConversationId, DelegatedState, DelegationKind, Error, OutputId, TaskId, Workflow,
-    WorkflowId, WorkflowProgress,
+    Connection, ConversationId, DelegatedState, DelegationKind, Error, OutputId, OutputSoFar,
+    RunningOutput, TaskId, Workflow, WorkflowId, WorkflowProgress,
 };
 
 use crate::background::{HandedOff, handed_off};
 use crate::cause::{Cause, Refusal};
 use crate::clean::{clean, one_line};
+use crate::message::ToolStep;
 use crate::requests::Abilities;
 use crate::runner::Hold;
 use crate::services::{Event, Reporter};
@@ -50,7 +51,7 @@ pub struct Work {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Page {
     Agent(Box<AgentPage>),
-    Workflow(WorkflowPage),
+    Workflow(Box<WorkflowPage>),
     Output(OutputPage),
 }
 
@@ -83,16 +84,41 @@ pub enum WorkflowShown {
 #[derive(Clone, PartialEq, Eq)]
 pub struct OutputPage {
     pub name: String,
-    pub failed: bool,
+    pub state: OutputState,
+    pub in_background: bool,
+    pub is_behind: bool,
     pub shown: OutputShown,
     number: u64,
     conversation: ConversationId,
-    output: OutputId,
+    step: RowId,
+    output: Output,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+enum Output {
+    Running(String),
+    Whole(OutputId),
+    Told,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OutputState {
+    Running,
+    Ending,
+    Ended,
+    Completed,
+    Failed,
 }
 
 #[derive(Clone, PartialEq, Eq)]
 pub enum OutputShown {
     Loading,
+    NotYet,
+    SoFar {
+        text: Arc<str>,
+        lines: Option<u64>,
+        is_cut: bool,
+    },
     Read {
         text: Arc<str>,
         lines: Option<usize>,
@@ -156,7 +182,7 @@ impl Pages {
         };
         let work = Work::of(handed);
         self.0.push(match handed.work.kind {
-            DelegationKind::Workflow => Page::Workflow(WorkflowPage {
+            DelegationKind::Workflow => Page::Workflow(Box::new(WorkflowPage {
                 work,
                 shown: match handed.work.workflow {
                     Some(_) => WorkflowShown::Loading,
@@ -166,7 +192,7 @@ impl Pages {
                 number,
                 conversation: id.clone(),
                 run: handed.work.workflow.clone(),
-            }),
+            })),
             _ => Page::Agent(Box::new(AgentPage {
                 work,
                 conversation: Conversation::of(Some(id.of_agent_called_by(call)), None),
@@ -182,27 +208,42 @@ impl Pages {
         language: Language,
     ) {
         let parent = conversation_in(&self.0).unwrap_or(chat);
-        let step = parent.step(step);
-        let output = step.and_then(|step| Some((step, step.result()?.full.clone()?)));
-        if let Some((id, (step, output))) = parent.id().zip(output) {
-            self.0.push(Page::Output(OutputPage {
-                name: step.title(language),
-                failed: step.has_failed(),
-                shown: OutputShown::Loading,
-                number,
-                conversation: id.clone(),
-                output,
-            }));
-        }
+        let Some((id, step)) = parent.id().zip(parent.step(step)) else {
+            return;
+        };
+        let whole = step.result().and_then(|result| result.full.clone());
+        let call = step.call().filter(|_| step.may_print_more());
+        let (output, state) = match (whole, call) {
+            (Some(whole), _) => (Output::Whole(whole), OutputState::of(step)),
+            (None, Some(call)) => (Output::Running(call.to_owned()), OutputState::Running),
+            (None, None) => return,
+        };
+        self.0.push(Page::Output(OutputPage {
+            name: step.title(language),
+            state,
+            in_background: step.runs_in_background(),
+            is_behind: false,
+            shown: OutputShown::Loading,
+            number,
+            conversation: id.clone(),
+            step: step.id().clone(),
+            output,
+        }));
     }
 
-    pub fn follow(&mut self, chat: &Conversation) {
+    pub fn follow(&mut self, chat: &Conversation, last_number: &mut u64) {
         for place in 0..self.0.len() {
             let (before, rest) = self.0.split_at_mut(place);
             let (work, run) = match &mut rest[0] {
                 Page::Agent(agent) => (&mut agent.work, None),
                 Page::Workflow(workflow) => (&mut workflow.work, Some(&mut workflow.run)),
-                Page::Output(_) => continue,
+                Page::Output(output) => {
+                    let parent = conversation_in(before).unwrap_or(chat);
+                    if let Some(step) = parent.step(&output.step) {
+                        output.follow(step, last_number);
+                    }
+                    continue;
+                }
             };
             let parent = conversation_in(before).unwrap_or(chat);
             let handed_off = handed_off(parent.messages());
@@ -222,7 +263,8 @@ impl Pages {
         let page = self.0.iter_mut().find(|page| page.number() == Some(number));
         match (page, news) {
             (Some(Page::Workflow(workflow)), PageNews::Workflow(news)) => workflow.heard(news),
-            (Some(Page::Output(output)), PageNews::Output(shown)) => output.shown = shown,
+            (Some(Page::Output(output)), PageNews::Output(shown)) => output.read(shown),
+            (Some(Page::Output(output)), PageNews::Running(news)) => output.heard(news),
             _ => {}
         }
     }
@@ -251,9 +293,7 @@ impl Page {
                 workflow.conversation.clone(),
                 workflow.run.clone()?,
             )),
-            Self::Output(output) if output.shown == OutputShown::Loading => Some(
-                WantedPage::Output(output.conversation.clone(), output.output.clone()),
-            ),
+            Self::Output(output) => output.wanted(),
             _ => None,
         }
     }
@@ -263,9 +303,7 @@ impl Page {
             Self::Workflow(workflow) if workflow.shown == WorkflowShown::Loading => {
                 workflow.shown = WorkflowShown::Unreadable;
             }
-            Self::Output(output) if output.shown == OutputShown::Loading => {
-                output.shown = OutputShown::Failed;
-            }
+            Self::Output(output) => output.lost_the_line(),
             _ => {}
         }
     }
@@ -280,11 +318,18 @@ impl Page {
                     workflow.shown = WorkflowShown::Loading;
                 }
             }
-            Self::Output(output) => match (abilities.outputs, &output.shown) {
-                (false, OutputShown::Loading) => output.shown = OutputShown::HostTooOld,
-                (true, OutputShown::HostTooOld) => output.shown = OutputShown::Loading,
-                _ => {}
-            },
+            Self::Output(output) => {
+                let is_able = match output.output {
+                    Output::Running(_) => abilities.running_output,
+                    Output::Whole(_) => abilities.outputs,
+                    Output::Told => true,
+                };
+                match (is_able, &output.shown) {
+                    (false, shown) if shown.goes_on() => output.shown = OutputShown::HostTooOld,
+                    (true, OutputShown::HostTooOld) => output.shown = OutputShown::Loading,
+                    _ => {}
+                }
+            }
             Self::Agent(_) => {}
         }
     }
@@ -339,9 +384,133 @@ impl WorkflowPage {
     }
 }
 
+impl OutputState {
+    fn of(step: &ToolStep) -> Self {
+        match step.has_failed() {
+            true => Self::Failed,
+            false => Self::Completed,
+        }
+    }
+}
+
+impl OutputShown {
+    fn goes_on(&self) -> bool {
+        matches!(self, Self::Loading | Self::NotYet | Self::SoFar { .. })
+    }
+
+    pub fn is_at_the_limit(&self) -> bool {
+        match self {
+            Self::SoFar { text, .. } | Self::Read { text, .. } => {
+                text.chars().nth(LONGEST_OUTPUT - 1).is_some()
+            }
+            _ => false,
+        }
+    }
+
+    fn has_text(&self) -> bool {
+        matches!(self, Self::SoFar { .. } | Self::Read { .. })
+    }
+}
+
+impl OutputPage {
+    fn wanted(&self) -> Option<WantedPage> {
+        let conversation = self.conversation.clone();
+        let goes_on = self.shown.goes_on();
+        match &self.output {
+            Output::Whole(output) if goes_on => {
+                Some(WantedPage::Output(conversation, output.clone()))
+            }
+            Output::Running(call) if self.state == OutputState::Running => {
+                let is_read = goes_on || self.shown == OutputShown::Failed;
+                is_read.then(|| WantedPage::Running(conversation, call.clone()))
+            }
+            _ => None,
+        }
+    }
+
+    fn follow(&mut self, step: &ToolStep, last_number: &mut u64) {
+        if !matches!(self.output, Output::Running(_)) {
+            return;
+        }
+        self.in_background = step.runs_in_background();
+        let mut start_again = || {
+            *last_number += 1;
+            *last_number
+        };
+        if self.in_background {
+            if self.state == OutputState::Ending {
+                self.state = OutputState::Running;
+                self.number = start_again();
+            }
+            return;
+        }
+        let Some(result) = step.result().filter(|result| !result.is_left_out) else {
+            return;
+        };
+        self.state = OutputState::of(step);
+        self.is_behind = false;
+        if let Some(whole) = &result.full {
+            self.output = Output::Whole(whole.clone());
+            self.number = start_again();
+            if !self.shown.has_text() {
+                self.shown = OutputShown::Loading;
+            }
+            return;
+        }
+        self.output = Output::Told;
+        self.shown = match result.truncated {
+            true => OutputShown::Gone,
+            false => end_of(&result.text, Some(result.text.lines().count())),
+        };
+    }
+
+    fn read(&mut self, shown: OutputShown) {
+        self.is_behind = false;
+        self.shown = shown;
+    }
+
+    fn heard(&mut self, news: RunningNews) {
+        if !matches!(self.output, Output::Running(_)) {
+            return;
+        }
+        self.is_behind = false;
+        match news {
+            RunningNews::SoFar(shown) => self.shown = shown,
+            RunningNews::Ended(Some(shown)) => {
+                self.shown = shown;
+                self.state = OutputState::Ended;
+            }
+            RunningNews::Ended(None) if self.in_background => {
+                self.shown = OutputShown::Gone;
+                self.state = OutputState::Ended;
+            }
+            RunningNews::Ended(None) => {
+                self.state = OutputState::Ending;
+                if !self.shown.has_text() {
+                    self.shown = OutputShown::NotYet;
+                }
+            }
+            RunningNews::NotYet | RunningNews::NotRead if self.shown.has_text() => {
+                self.is_behind = true;
+            }
+            RunningNews::NotYet => self.shown = OutputShown::NotYet,
+            RunningNews::NotRead => self.shown = OutputShown::Failed,
+        }
+    }
+
+    fn lost_the_line(&mut self) {
+        match self.shown {
+            OutputShown::Loading => self.shown = OutputShown::Failed,
+            OutputShown::SoFar { .. } => self.is_behind = true,
+            _ => {}
+        }
+    }
+}
+
 pub(crate) enum WantedPage {
     Workflow(ConversationId, WorkflowId),
     Output(ConversationId, OutputId),
+    Running(ConversationId, String),
 }
 
 pub(crate) struct ToReadPage {
@@ -359,6 +528,46 @@ pub(crate) struct PageRead {
 pub(crate) enum PageNews {
     Workflow(Result<WorkflowProgress, Cause>),
     Output(OutputShown),
+    Running(RunningNews),
+}
+
+pub(crate) enum RunningNews {
+    SoFar(OutputShown),
+    Ended(Option<OutputShown>),
+    NotYet,
+    NotRead,
+}
+
+impl RunningNews {
+    fn of(update: Result<RunningOutput, Error>) -> Self {
+        match update {
+            Ok(RunningOutput::Running(output)) => {
+                let (text, is_cut) = kept_of(&output);
+                Self::SoFar(OutputShown::SoFar {
+                    text,
+                    lines: output.lines,
+                    is_cut,
+                })
+            }
+            Ok(RunningOutput::Finished(output)) => Self::Ended(output.map(ended)),
+            Ok(_) => Self::NotYet,
+            Err(_) => Self::NotRead,
+        }
+    }
+}
+
+fn kept_of(output: &OutputSoFar) -> (Arc<str>, bool) {
+    let (text, is_cut) = last_of(&clean(&output.text));
+    (text, is_cut || output.is_partial)
+}
+
+fn ended(output: OutputSoFar) -> OutputShown {
+    let (text, is_cut) = kept_of(&output);
+    OutputShown::Read {
+        text,
+        lines: output.lines.and_then(|lines| usize::try_from(lines).ok()),
+        is_cut,
+    }
 }
 
 impl ToReadPage {
@@ -385,6 +594,14 @@ impl ToReadPage {
                     _ => OutputShown::Failed,
                 });
                 reporter.report(Event::Page(number, PageNews::Output(shown)));
+            }
+            WantedPage::Running(conversation, call) => {
+                let mut updates = connection.running_output(&conversation, &call);
+                drop(connection);
+                while let Some(update) = updates.next().await {
+                    let news = PageNews::Running(RunningNews::of(update));
+                    reporter.report(Event::Page(number, news));
+                }
             }
         }
     }
@@ -413,13 +630,18 @@ async fn read_output(
     Err(Error::OutputGone)
 }
 
-fn end_of(text: &str, lines: Option<usize>) -> OutputShown {
+fn last_of(text: &str) -> (Arc<str>, bool) {
     let mut letters = text.char_indices().rev();
     let start = letters.nth(LONGEST_OUTPUT - 1).map_or(0, |(at, _)| at);
+    (text[start..].into(), start > 0)
+}
+
+fn end_of(text: &str, lines: Option<usize>) -> OutputShown {
+    let (text, is_cut) = last_of(text);
     OutputShown::Read {
-        text: text[start..].into(),
+        text,
         lines,
-        is_cut: start > 0 || lines.is_none(),
+        is_cut: is_cut || lines.is_none(),
     }
 }
 
@@ -494,6 +716,8 @@ impl fmt::Debug for OutputShown {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::Loading => "Loading",
+            Self::NotYet => "NotYet",
+            Self::SoFar { .. } => "SoFar(..)",
             Self::Read { .. } => "Read(..)",
             Self::Gone => "Gone",
             Self::Failed => "Failed",

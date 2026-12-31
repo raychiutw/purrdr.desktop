@@ -3,7 +3,7 @@ use gpui_kit::{Action, App, KeyBinding, NoAction, actions};
 use purrdr_desktop_core::Step;
 
 use crate::changes_view::CONTEXT as CHANGED_FILES;
-use crate::chat_panel_view::OVER as PANEL_OVER;
+use crate::chat_panel_view::{EDGE as PANEL_EDGE, OVER as PANEL_OVER};
 use crate::commands::{
     BiggerTerminalText, COMMANDS, CopyFilePath, DefaultTerminalText, DeleteFiles, DownloadFiles,
     GoBack, GoForward, GoUp, OpenFile, OpenFirstFiles, QuickLookSelected, RenameFile, SaveText,
@@ -52,6 +52,8 @@ actions!(
         LineUp,
         MoveDown,
         MoveUp,
+        NarrowPanel,
+        NarrowestPanel,
         NewLine,
         NextField,
         NextPicture,
@@ -74,6 +76,8 @@ actions!(
         ResumeSession,
         SessionDown,
         SessionUp,
+        WidenPanel,
+        WidestPanel,
         ZoomPictureIn,
         ZoomPictureOut,
         ShowFile,
@@ -164,6 +168,10 @@ pub fn key_bindings(system: System) -> Vec<KeyBinding> {
             KeyBinding::new("-", ZoomPictureOut, Some(PICTURE)),
             KeyBinding::new("0", FitPicture, Some(PICTURE)),
             KeyBinding::new("escape", HidePanel, Some(PANEL_OVER)),
+            KeyBinding::new("left", WidenPanel, Some(PANEL_EDGE)),
+            KeyBinding::new("right", NarrowPanel, Some(PANEL_EDGE)),
+            KeyBinding::new("home", NarrowestPanel, Some(PANEL_EDGE)),
+            KeyBinding::new("end", WidestPanel, Some(PANEL_EDGE)),
             KeyBinding::new("up", FileUp, Some(CHANGED_FILES)),
             KeyBinding::new("down", FileDown, Some(CHANGED_FILES)),
             KeyBinding::new("enter", ShowFile, Some(CHANGED_FILES)),
@@ -278,8 +286,8 @@ fn files_keys(system: System) -> Vec<KeyBinding> {
         ],
         System::Windows | System::Linux => vec![
             KeyBinding::new("ctrl-shift-o", OpenFirstFiles, None),
-            KeyBinding::new("enter", OpenWithKey, Some(FILES)),
-            KeyBinding::new("space", LookWithKey, Some(FILES)),
+            KeyBinding::new("enter", OpenFile, Some(FILES)),
+            KeyBinding::new("space", QuickLookSelected, Some(FILES)),
             KeyBinding::new("delete", DeleteFiles, Some(FILES)),
             KeyBinding::new("f2", RenameFile, Some(FILES)),
             KeyBinding::new("ctrl-a", SelectAll, Some(FILES)),

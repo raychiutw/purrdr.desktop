@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::spinner::Spinner;
@@ -12,13 +11,16 @@ use gpui_kit::{AnyElement, App, Context, Div, Entity, FontWeight, Role, Task, Wi
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
     Action, AgentRun, AgentStop, AgentStopTold, BackgroundAgent, BackgroundWork, Blocked, Chat,
-    ChatKey, ChatView, Desktop, Page, PanelPlace, PanelSection, State, TaskId, Text, Token,
-    ViewAct, Viewer, told_time,
+    ChatKey, ChatView, Desktop, Page, PanelPlace, PanelSection, State, Text, Token, ViewAct,
+    Viewer, WorkToStop, WorkflowPhaseNow, told_time,
 };
 
 use crate::chat_panel_view::section;
 use crate::controls::ButtonLook as _;
-use crate::parts::{Command, UPDATE, Words, heading, labelled, small_note, title_bar_button};
+use crate::parts::{
+    Command, UPDATE, Words, beside_info, heading, labelled, small_note, stop_square,
+    title_bar_button,
+};
 use crate::system_panels::Question;
 use crate::{app, layout, theme};
 
@@ -95,8 +97,8 @@ impl Render for AgentsView {
         let Some(chat) = state.chat_in(&Viewer::Main) else {
             return div();
         };
-        let running = (work.running() > 0).then(|| {
-            let told = words.counted(Text::RunningCount, work.running());
+        let running = (work.under_way() > 0).then(|| {
+            let told = words.counted(Text::RunningCount, work.under_way());
             small_note(&told, cx).into_any_element()
         });
         let agents = work.agents.iter().enumerate();
@@ -124,7 +126,10 @@ impl Render for AgentsView {
         });
         let blocked = work
             .blocked
-            .filter(|_| work.running() > 0)
+            .filter(|_| {
+                let mut agents = work.agents.iter();
+                work.running() > 0 || agents.any(|agent| work.stops(agent).is_some())
+            })
             .map(|blocked| small_note(&why(blocked, chat, &words), cx));
         let body = v_flex()
             .gap(layout::GAP)
@@ -137,7 +142,9 @@ impl Render for AgentsView {
                 body.child(h_flex().child(stop_all(work, chat, words, cx)))
             })
             .children(blocked)
-            .when(work.host_is_too_old, |body| body.child(too_old(&words, cx)));
+            .when(work.host_is_too_old, |body| {
+                body.child(too_old(&chat.host, &words, cx))
+            });
         section(words.get(Text::BackgroundAgents), running, body, cx)
     }
 }
@@ -166,31 +173,23 @@ fn row(
             .size(layout::TROUBLE_MARK)
             .text_color(theme::color(Token::StatusWorking, cx))
             .into_any_element(),
-        AgentRun::Stopped(_) => Icon::new(MoreIcons::CircleStop)
-            .size(layout::TROUBLE_MARK)
-            .text_color(quiet)
-            .into_any_element(),
+        AgentRun::Stopped(_) => stop_square(cx).bg(quiet).into_any_element(),
     };
-    let is_running = agent.run == AgentRun::Running;
-    let stop = agent
-        .task
-        .clone()
-        .filter(|_| work.can_stop_one && is_running);
-    let stop = stop.map(|task| {
+    let may_stop = work.may_stop() && agent.run == AgentRun::Running;
+    let stop = work.stops(agent).map(|which| {
         let label = words.about(Text::StopNamed, &name);
         let (chat, name, words) = (chat.key.clone(), name.clone(), *words);
-        title_bar_button(
-            ("stop-agent", place),
-            MoreIcons::CircleStop,
-            label.clone(),
-            cx,
-        )
-        .small()
-        .disabled(!work.may_stop())
-        .tooltip(label)
-        .on_click(move |_, window, cx| {
-            ask_to_stop_one(chat.clone(), task.clone(), &name, words, window, cx);
-        })
+        let square = stop_square(cx).when(!may_stop, |square| square.opacity(layout::DIMMED));
+        Button::new(("stop-agent", place))
+            .ghost()
+            .small()
+            .accessibility_label(label.clone())
+            .child(square)
+            .disabled(!may_stop)
+            .tooltip(label)
+            .on_click(move |_, window, cx| {
+                ask_to_stop_one(chat.clone(), which.clone(), &name, words, window, cx);
+            })
     });
     let texts = v_flex()
         .flex_1()
@@ -211,6 +210,18 @@ fn row(
                 .text_color(quiet)
                 .child(told.clone()),
         );
+    let opens = agent.call.clone().map(|call| {
+        div()
+            .id(("opens-agent", place))
+            .test_support()
+            .flex_none()
+            .on_click(move |_, _, cx| open(call.clone(), look.place, cx))
+            .child(
+                Icon::new(IconName::ChevronRight)
+                    .size(layout::TROUBLE_MARK)
+                    .text_color(quiet),
+            )
+    });
     let texts = match agent.call.clone() {
         Some(call) => Button::new(("open-agent", place))
             .ghost()
@@ -243,6 +254,7 @@ fn row(
     )
     .child(texts)
     .children(stop)
+    .children(opens)
     .when(look.is_open, |row| {
         row.rounded(layout::CONTROL_RADIUS)
             .bg(theme::color(Token::SurfaceRaised, cx))
@@ -262,6 +274,7 @@ fn open(call: String, place: PanelPlace, cx: &mut App) {
 
 pub fn name(agent: &BackgroundAgent, words: &Words) -> String {
     match &*agent.name {
+        "" if agent.workflow.is_some() => words.get(Text::WorkflowRun).to_owned(),
         "" => words.get(Text::UnnamedAgent).to_owned(),
         name => name.to_owned(),
     }
@@ -276,9 +289,13 @@ pub fn told_of(agent: &BackgroundAgent, words: &Words) -> String {
             format!("{} · {at}", words.get(Text::AgentStopped))
         }
         AgentRun::Running => {
-            let kind = agent
-                .is_workflow
-                .then(|| words.get(Text::WorkflowRun).to_owned());
+            let phase = agent.workflow.as_ref().and_then(|run| run.phase);
+            if let Some(phase) = phase {
+                let kind = words.get(Text::WorkflowRun);
+                return format!("{kind} · {}", phase_told(phase, words));
+            }
+            let is_workflow = agent.workflow.is_some();
+            let kind = is_workflow.then(|| words.get(Text::WorkflowRun).to_owned());
             let running = words.get(Text::RunningNow).to_owned();
             let since = agent.since.map(|since| minutes_since(since, words));
             [kind, Some(running), since]
@@ -288,6 +305,15 @@ pub fn told_of(agent: &BackgroundAgent, words: &Words) -> String {
                 .join(" · ")
         }
     }
+}
+
+fn phase_told(phase: WorkflowPhaseNow, words: &Words) -> String {
+    let number = phase.number.to_string();
+    let told = match phase.of {
+        Some(count) => words.counted(Text::WorkflowPhaseOf, count),
+        None => words.get(Text::WorkflowPhaseAlone).to_owned(),
+    };
+    told.replace("{number}", &number)
 }
 
 fn seconds_since(since: Timestamp) -> u64 {
@@ -332,14 +358,21 @@ fn why(blocked: Blocked, chat: &Chat, words: &Words) -> String {
     words.about(text, &chat.host)
 }
 
-fn too_old(words: &Words, cx: &App) -> Div {
+fn too_old(host: &str, words: &Words, cx: &App) -> Div {
+    let title = words.get(Text::UpdateToSeeAgents);
+    let told = words.about(Text::RunOnNamedHost, host);
+    let said = labelled(
+        "update-to-see-agents",
+        Role::Status,
+        format!("{title}. {told}").into(),
+    )
+    .flex_1()
+    .min_w_0()
+    .child(heading(title, layout::PANEL_TEXT))
+    .child(small_note(&told, cx));
     v_flex()
         .gap(layout::GAP)
-        .child(heading(
-            words.get(Text::UpdateToSeeAgents),
-            layout::PANEL_TEXT,
-        ))
-        .child(small_note(words.get(Text::RunThisOnHost), cx))
+        .child(beside_info(said, cx))
         .child(Command::new("update-for-agents", UPDATE, words))
 }
 
@@ -385,11 +418,22 @@ fn message(
     cx: &App,
 ) -> AnyElement {
     let (weight, title, told, next) = tells(told);
+    let (title, told) = match stop.which {
+        Some(WorkToStop::Workflow(_)) => of_a_workflow(title, told),
+        _ => (title, told),
+    };
     let count = match stop.told {
         Some(AgentStopTold::StoppedLeavingCommands(Some(count))) => count,
         _ => 0,
     };
-    let title = words.counted(title, count);
+    let name = stop.name.as_deref().filter(|name| !name.is_empty());
+    let title = match (stop.told, name) {
+        (Some(AgentStopTold::Gone), Some(name)) => words.about(Text::NamedAgentHadFinished, name),
+        (Some(AgentStopTold::CannotTellApart), Some(name)) => {
+            words.about(Text::CannotTellWhichIsNamed, name)
+        }
+        _ => words.counted(title, count),
+    };
     let told = words.about(told, &chat.host);
     let quiet = cx.theme().muted_foreground;
     let (icon, color) = match weight {
@@ -403,10 +447,7 @@ fn message(
     let button = match next {
         Next::Nothing => None,
         Next::Again => {
-            let action = match &stop.task {
-                Some(task) => Action::StopAgent(chat.key.clone(), task.clone()),
-                None => Action::StopAgents(chat.key.clone()),
-            };
+            let action = stop_it(chat.key.clone(), stop.which.clone());
             let again = Button::new("stop-agent-again")
                 .plain(cx)
                 .label(words.get(Text::TryAgain))
@@ -590,6 +631,19 @@ fn tells(told: AgentStopTold) -> (Weight, Text, Text, Next) {
     }
 }
 
+fn of_a_workflow(title: Text, told: Text) -> (Text, Text) {
+    let title = match title {
+        Text::AgentNotStopped => Text::WorkflowNotStopped,
+        title => title,
+    };
+    let told = match told {
+        Text::CannotStopAgentHereTold => Text::CannotStopWorkflowHereTold,
+        Text::CannotTellAgentsApartTold => Text::CannotTellWorkflowsApartTold,
+        told => told,
+    };
+    (title, told)
+}
+
 fn stop_all(work: &BackgroundWork, chat: &Chat, words: Words, cx: &App) -> Button {
     let (chat, count) = (chat.key.clone(), work.running());
     Button::new("stop-all-agents")
@@ -601,23 +655,36 @@ fn stop_all(work: &BackgroundWork, chat: &Chat, words: Words, cx: &App) -> Butto
         })
 }
 
+fn stop_it(chat: ChatKey, which: Option<WorkToStop>) -> Action {
+    match which {
+        Some(WorkToStop::Agent(task)) => Action::StopAgent(chat, task),
+        Some(WorkToStop::Workflow(run)) => Action::StopWorkflow(chat, run),
+        None => Action::StopAgents(chat),
+    }
+}
+
 pub fn ask_to_stop_one(
     chat: ChatKey,
-    task: TaskId,
+    which: WorkToStop,
     name: &str,
     words: Words,
     window: &mut Window,
     cx: &mut App,
 ) {
+    let told = match which {
+        WorkToStop::Agent(_) => Text::StopAgentTold,
+        WorkToStop::Workflow(_) => Text::StopWorkflowTold,
+    };
     Question::new(
         words.about(Text::StopAgentAsked, name),
-        words.get(Text::StopAgentTold),
+        words.get(told),
         words.get(Text::Stop),
     )
     .or(words.get(Text::Cancel))
     .destructive()
     .ask(window, cx, move |_, cx| {
-        app::apply_later(Action::StopAgent(chat.clone(), task.clone()), cx);
+        let (chat, which) = (chat.clone(), which.clone());
+        app::apply_later(stop_it(chat, Some(which)), cx);
     });
 }
 
@@ -638,7 +705,12 @@ fn ask_to_stop_all(chat: ChatKey, count: usize, words: Words, window: &mut Windo
     });
 }
 
-pub fn ask_from_menu(viewer: &Viewer, task: Option<&TaskId>, window: &mut Window, cx: &mut App) {
+pub fn ask_from_menu(
+    viewer: &Viewer,
+    which: Option<&WorkToStop>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let desktop = app::desktop(cx);
     let state = desktop.read(cx).state();
     let words = Words(state.language);
@@ -646,33 +718,44 @@ pub fn ask_from_menu(viewer: &Viewer, task: Option<&TaskId>, window: &mut Window
         return;
     };
     let (work, chat) = (&view.background, chat.key.clone());
-    let Some(task) = task else {
+    let Some(which) = which else {
         let count = work.running();
         return ask_to_stop_all(chat, count, words, window, cx);
     };
     let mut agents = work.agents.iter();
-    if let Some(agent) = agents.find(|agent| agent.task.as_ref() == Some(task)) {
+    if let Some(agent) = agents.find(|agent| work.stops(agent).as_ref() == Some(which)) {
         let name = name(agent, &words);
-        ask_to_stop_one(chat, task.clone(), &name, words, window, cx);
+        ask_to_stop_one(chat, which.clone(), &name, words, window, cx);
     }
 }
 
-pub fn at_work(work: &BackgroundWork, since: Option<Timestamp>, words: &Words, cx: &App) -> Div {
+pub fn at_work(
+    agents: u64,
+    doing: Option<String>,
+    since: Option<Timestamp>,
+    words: &Words,
+    cx: &App,
+) -> Div {
     let text = words.get(Text::Working);
-    let agents = match work.running() {
-        0 => None,
-        1 => Some(words.get(Text::OneBackgroundAgent).to_owned()),
-        count => Some(words.counted(Text::BackgroundAgentCount, count)),
-    };
+    let (one, more) = (Text::OneBackgroundAgent, Text::BackgroundAgentCount);
+    let agents = (agents > 0).then(|| words.one_or_more(one, more, agents));
     let since = since.map(|since| working_for(since, words));
-    let more = [("working-for", since), ("working-with", agents)];
+    let more = [
+        ("doing-now", doing),
+        ("working-for", since),
+        ("working-with", agents),
+    ];
     let more = more.into_iter().filter_map(|(id, told)| {
         let told = told?;
-        let shown = labelled(id, Role::Label, told.clone().into()).child(format!("· {told}"));
+        let shown = labelled(id, Role::Label, told.clone().into())
+            .min_w_0()
+            .truncate()
+            .child(format!("· {told}"));
         Some(shown)
     });
     h_flex()
-        .flex_none()
+        .min_w_0()
+        .max_w_full()
         .gap(layout::TAG_GAP)
         .text_color(theme::color(Token::StatusWorking, cx))
         .child(

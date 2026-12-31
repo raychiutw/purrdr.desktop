@@ -12,6 +12,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::controls::ButtonLook as _;
+use crate::dialogs::OpensDialogs as _;
 use crate::parts::{Words, heading, labelled, note, small_note};
 use crate::system_panels::Question;
 use crate::{app, layout};
@@ -87,7 +88,7 @@ impl WorktreeView {
             }
         });
         let shown = self.desktop.clone();
-        let dialog = window.open_dialog(cx, move |dialog, _, _| {
+        let dialog = window.show_dialog(cx, move |dialog, _, _| {
             let shown = shown.clone();
             dialog
                 .w(layout::DIALOG_WIDTH)

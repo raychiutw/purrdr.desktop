@@ -7,21 +7,31 @@ use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
 };
 use gpui_kit::prelude::*;
-use gpui_kit::{AnyElement, App, Div, ElementId, Role, div};
+use gpui_kit::{AnyElement, App, Div, ElementId, FontWeight, Role, div};
 use purrdr_desktop_core::{Action, Host, HostId, HostPart, Text, Token, UpkeepAct, UpkeepTrouble};
 
 use crate::controls::ButtonLook as _;
-use crate::parts::{Words, bordered_card, card, explained, labelled, small_note};
+use crate::parts::{Words, bordered_card, card, labelled, small_note};
 use crate::system::habits;
 use crate::{app, layout, theme};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
     Busy,
     Good,
     Info,
     Caution,
     Trouble,
+    Locked,
+}
+
+impl Mark {
+    fn title_color(self) -> Token {
+        match self {
+            Self::Trouble => Token::Destructive,
+            Self::Busy | Self::Good | Self::Info | Self::Caution | Self::Locked => Token::Ink,
+        }
+    }
 }
 
 pub struct Door {
@@ -47,10 +57,11 @@ pub fn door(door: Door, host: &Host, words: &Words, cx: &App) -> Button {
         opens_offline,
     } = door;
     let is_open = host.is_reached || opens_offline;
-    let last = value.as_ref().filter(|_| !is_open);
-    let last = last.map(|value| words.about(Text::LastTimeItWas, value));
-    let told = last.or_else(|| told.map(|told| words.get(told).to_owned()));
-    let value = value.filter(|_| is_open);
+    let value = value.map(|value| match is_open {
+        true => value,
+        false => words.about(Text::LastTimeItWas, &value),
+    });
+    let told = told.map(|told| words.get(told).to_owned());
     let label: Vec<_> = [Some(name.as_str()), value.as_deref(), told.as_deref()]
         .into_iter()
         .flatten()
@@ -199,20 +210,21 @@ pub fn fact(name: Text, value: &str, next: Option<Button>, words: &Words, cx: &A
         .children(next.map(Button::flex_none))
 }
 
-fn mark(mark: Mark, cx: &App) -> AnyElement {
+pub fn mark(mark: Mark, cx: &App) -> AnyElement {
     let color = match mark {
         Mark::Busy | Mark::Good => theme::color(Token::AccentText, cx),
-        Mark::Info => cx.theme().muted_foreground,
+        Mark::Info | Mark::Locked => cx.theme().muted_foreground,
         Mark::Caution => theme::color(Token::StatusNeedsYou, cx),
         Mark::Trouble => cx.theme().danger,
     };
     let icon = match mark {
         Mark::Busy => return Spinner::new().small().color(color).into_any_element(),
-        Mark::Good => IconName::Check,
-        Mark::Info => IconName::Info,
-        Mark::Caution | Mark::Trouble => IconName::TriangleAlert,
+        Mark::Good => Icon::new(IconName::Check),
+        Mark::Info => Icon::new(IconName::Info),
+        Mark::Caution | Mark::Trouble => Icon::new(IconName::TriangleAlert),
+        Mark::Locked => Icon::new(MoreIcons::Lock),
     };
-    Icon::new(icon).small().text_color(color).into_any_element()
+    icon.small().text_color(color).into_any_element()
 }
 
 pub fn outcome(
@@ -222,24 +234,40 @@ pub fn outcome(
     next: Option<Button>,
     cx: &App,
 ) -> Div {
-    let title = title.to_owned();
     let label = match told {
         Some(told) => format!("{title} {told}"),
-        None => title.clone(),
+        None => title.to_owned(),
     };
+    let id = format!("outcome {title}");
+    outcome_read_as(id, label, shown, title, told, next, cx)
+}
+
+pub fn outcome_read_as(
+    id: impl Into<ElementId>,
+    label: String,
+    shown: Mark,
+    title: &str,
+    told: Option<&str>,
+    next: Option<Button>,
+    cx: &App,
+) -> Div {
+    let title = div()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(theme::color(shown.title_color(), cx))
+        .child(title.to_owned());
     bordered_card(cx).child(
         h_flex()
             .w_full()
-            .items_start()
             .gap(layout::WIDE_GAP)
             .child(
                 div()
                     .flex_none()
+                    .self_start()
                     .pt(layout::TIGHT_GAP)
                     .child(mark(shown, cx)),
             )
             .child(
-                labelled(format!("outcome {title}"), Role::Status, label.into())
+                labelled(id, Role::Status, label.into())
                     .flex()
                     .flex_col()
                     .flex_1()
@@ -256,19 +284,20 @@ pub fn outcome(
 }
 
 pub fn check_again(host: &HostId, words: &Words, cx: &App) -> Button {
+    read_again(host, Text::CheckAgain, words, cx)
+}
+
+pub fn read_again(host: &HostId, name: Text, words: &Words, cx: &App) -> Button {
     let host = host.clone();
     Button::new("check-host-again")
         .plain(cx)
-        .label(words.get(Text::CheckAgain))
+        .label(words.get(name))
         .on_click(move |_, _, cx| act(&host, UpkeepAct::CheckAgain, cx))
 }
 
-pub fn read_only(host: &Host, words: &Words, cx: &App) -> Option<Div> {
-    let quiet = cx.theme().muted_foreground;
-    let title = words.get(Text::ReadOnlyDevice);
-    let why = words.get(Text::WhyReadOnly);
+pub fn read_only(host: &Host, why: Text, words: &Words, cx: &App) -> Option<Div> {
     host.read_only
-        .then(|| explained(MoreIcons::Lock, quiet, title, why, None, cx))
+        .then(|| outcome(Mark::Locked, words.get(why), None, None, cx))
 }
 
 pub fn offline(host: &Host, words: &Words, cx: &App) -> Option<Div> {
@@ -292,7 +321,7 @@ pub fn why(trouble: UpkeepTrouble) -> Text {
 
 pub fn not_read(host: &Host, trouble: UpkeepTrouble, words: &Words, cx: &App) -> Div {
     let title = words.get(Text::CouldNotRead);
-    let again = check_again(&host.id, words, cx);
+    let again = read_again(&host.id, Text::TryAgain, words, cx);
     let told = words.get(why(trouble));
     outcome(Mark::Trouble, title, Some(told), Some(again), cx)
 }
@@ -309,4 +338,17 @@ pub fn too_old(host: &Host, title: Text, words: &Words, cx: &App) -> Div {
         .disabled(!host.is_reached)
         .on_click(move |_, _, cx| act(&id, UpkeepAct::Show(HostPart::HostService), cx));
     outcome(Mark::Info, words.get(title), None, Some(next), cx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_failure_has_a_red_title() {
+        assert_eq!(Mark::Trouble.title_color(), Token::Destructive);
+        for calm in [Mark::Busy, Mark::Good, Mark::Info, Mark::Caution] {
+            assert_eq!(calm.title_color(), Token::Ink, "{calm:?}");
+        }
+    }
 }

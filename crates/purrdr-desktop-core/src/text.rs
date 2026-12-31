@@ -91,6 +91,10 @@ texts! {
         en: "Chat Panel",
         zh_hant: "聊天面板",
     }
+    ChatPanelWidth {
+        en: "Chat Panel Width",
+        zh_hant: "聊天面板寬度",
+    }
     ShowChatPanel {
         en: "Show Chat Panel",
         zh_hant: "顯示聊天面板",
@@ -267,6 +271,10 @@ texts! {
         en: "Only this background agent stops. The chat and other work continue, and files it already changed stay as they are.",
         zh_hant: "只會停止這個背景子 Agent。聊天和其他工作會繼續，它已經改過的檔案會留著。",
     }
+    StopWorkflowTold {
+        en: "Only this Workflow stops. This turn, other Workflows, and background agents continue, and files it already changed stay as they are.",
+        zh_hant: "只會停止這個 Workflow。這一輪、其他 Workflow 和背景子 Agent 會繼續，它已經改過的檔案會留著。",
+    }
     StopOnlyAgentAsked {
         en: "Stop the Background Agent?",
         zh_hant: "要停止背景子 Agent 嗎？",
@@ -339,6 +347,10 @@ texts! {
         en: "It’s No Longer Running",
         zh_hant: "它已經不在執行",
     }
+    NamedAgentHadFinished {
+        en: "“{name}” Has Already Finished",
+        zh_hant: "「{name}」已經結束",
+    }
     AgentHadFinishedTold {
         en: "Nothing was stopped.",
         zh_hant: "沒有停止任何工作。",
@@ -351,17 +363,33 @@ texts! {
         en: "The host can’t do this for this agent. Stop it in the terminal.",
         zh_hant: "主機無法停止這種 Agent 的背景工作。請在終端機停止。",
     }
+    CannotStopWorkflowHereTold {
+        en: "The host can’t stop this Workflow. Stop it in the terminal.",
+        zh_hant: "主機無法停止這個 Workflow。請在終端機停止。",
+    }
     CannotTellAgentsApart {
         en: "Can’t Tell Which One to Stop",
         zh_hant: "分不出要停止哪一個",
+    }
+    CannotTellWhichIsNamed {
+        en: "Can’t Tell Which One Is “{name}”",
+        zh_hant: "分不出哪一個是「{name}」",
     }
     CannotTellAgentsApartTold {
         en: "Another one has the same name. Nothing was stopped.",
         zh_hant: "有另一個同名的子 Agent。沒有停止任何工作。",
     }
+    CannotTellWorkflowsApartTold {
+        en: "Another Workflow has the same name. Nothing was stopped.",
+        zh_hant: "有另一個同名的 Workflow。沒有停止任何工作。",
+    }
     AgentNotStopped {
         en: "The Background Agent Didn’t Stop",
         zh_hant: "背景子 Agent 沒有停下來",
+    }
+    WorkflowNotStopped {
+        en: "The Workflow Didn’t Stop",
+        zh_hant: "Workflow 沒有停下來",
     }
     TerminalHasDraft {
         en: "There’s unsent text in the terminal. Send or clear it, then try again.",
@@ -579,6 +607,50 @@ texts! {
         en: "Read Full Output",
         zh_hant: "讀取完整輸出",
     }
+    ReadOutputSoFar {
+        en: "Read Current Output",
+        zh_hant: "讀取目前的輸出",
+    }
+    OutputSoFar {
+        en: "Current Output",
+        zh_hant: "目前的輸出",
+    }
+    OneLineSoFar {
+        en: "Running · 1 line so far",
+        zh_hant: "執行中 · 已有 1 行",
+    }
+    LinesSoFar {
+        en: "Running · {count} lines so far",
+        zh_hant: "執行中 · 已有 {count} 行",
+    }
+    OutputHasEnded {
+        en: "Ended",
+        zh_hant: "已結束",
+    }
+    OutputEnds {
+        en: "Ended. The full output appears here when it arrives.",
+        zh_hant: "已結束。完整輸出送到後會顯示在這裡。",
+    }
+    OutputBehind {
+        en: "Couldn’t load the latest output. Trying again…",
+        zh_hant: "讀不到最新的輸出，正在重試…",
+    }
+    OutputNotReadYet {
+        en: "The Host Can’t Read This Output While It Runs",
+        zh_hant: "主機讀不到這份執行中的輸出",
+    }
+    OutputNotReadYetTold {
+        en: "The result appears here when it finishes.",
+        zh_hant: "完成後，結果會顯示在這裡。",
+    }
+    LoadingOutputSoFar {
+        en: "Loading the current output…",
+        zh_hant: "正在讀取目前的輸出…",
+    }
+    OutputSoFarNotRead {
+        en: "Couldn’t Load the Current Output",
+        zh_hant: "讀不到目前的輸出",
+    }
     LoadingWholeOutput {
         en: "Loading the full output…",
         zh_hant: "正在讀取完整輸出…",
@@ -602,6 +674,10 @@ texts! {
     OutputCutTold {
         en: "This is the end of it. See the rest on the host.",
         zh_hant: "這裡是最後的部分。全部內容請到主機上看。",
+    }
+    OutputPartLeftOut {
+        en: "Only the End of the Output Is Shown",
+        zh_hant: "只顯示輸出最後的部分",
     }
     OutputIsEmpty {
         en: "This output is empty.",
@@ -642,6 +718,14 @@ texts! {
     WorkflowRun {
         en: "Workflow",
         zh_hant: "Workflow",
+    }
+    WorkflowPhaseOf {
+        en: "Phase {number} of {count}",
+        zh_hant: "第 {number} / {count} 階段",
+    }
+    WorkflowPhaseAlone {
+        en: "Phase {number}",
+        zh_hant: "第 {number} 階段",
     }
     WorkCompleted {
         en: "Completed",
@@ -1115,6 +1199,10 @@ texts! {
         en: "Purrdr Help",
         zh_hant: "使用說明",
     }
+    PurrdrHelpOnMac {
+        en: "Purrdr Help",
+        zh_hant: "Purrdr 輔助說明",
+    }
     ReportProblem {
         en: "Report a Problem…",
         zh_hant: "回報問題…",
@@ -1346,6 +1434,30 @@ texts! {
     ServiceKeepsWorking {
         en: "It’s still {version} and keeps working.",
         zh_hant: "還是 {version}，可以繼續使用。",
+    }
+    UpdateCheckFailed {
+        en: "It couldn’t look for a new version.",
+        zh_hant: "查不到新版。",
+    }
+    UpdateCheckLimited {
+        en: "GitHub limits how often it can look for a new version.",
+        zh_hant: "GitHub 限制了查詢新版的次數。",
+    }
+    UpdateDownloadFailed {
+        en: "The download failed.",
+        zh_hant: "下載失敗。",
+    }
+    UpdateDownloadWrong {
+        en: "The download wasn’t right, so it wasn’t installed.",
+        zh_hant: "下載的檔案不對，所以沒有安裝。",
+    }
+    UpdateInstallFailed {
+        en: "The installation failed.",
+        zh_hant: "安裝失敗。",
+    }
+    NewVersionDidNotStart {
+        en: "The new version didn’t start.",
+        zh_hant: "新版沒有啟動成功。",
     }
     PlanUsageRunningLow {
         en: "Plan usage running low",
@@ -2799,6 +2911,22 @@ texts! {
         en: "This computer is paired read-only. It can look at this host but can’t change it. To make changes, create a new pairing code on the host without choosing read-only, then pair again.",
         zh_hant: "這台電腦以唯讀方式配對，只能查看，不能改變這台主機。要改，請在主機上產生新的配對碼，不要選唯讀，再重新配對。",
     }
+    CannotChangeReadOnly {
+        en: "This computer is paired read-only and can’t change this host.",
+        zh_hant: "這台電腦配對成唯讀，不能改變這台主機。",
+    }
+    CannotUpdateReadOnly {
+        en: "This computer is paired read-only and can’t update the host service or change automatic updates.",
+        zh_hant: "這台電腦配對成唯讀，不能更新主機服務或變更自動更新。",
+    }
+    CannotClearReadOnly {
+        en: "This computer is paired read-only and can’t clear device authorizations.",
+        zh_hant: "這台電腦配對成唯讀，不能清除裝置授權。",
+    }
+    EndedSentence {
+        en: "{name}.",
+        zh_hant: "{name}。",
+    }
     HostIsUnreachable {
         en: "Can’t connect",
         zh_hant: "無法連線",
@@ -2879,6 +3007,10 @@ texts! {
         en: "Update It Once on the Host",
         zh_hant: "要先在主機上更新一次",
     }
+    ManagingNeedsVersion {
+        en: "To be managed from Purrdr, the host service needs {needed} or later (this host has {now}). Run this on the host:",
+        zh_hant: "從 Purrdr 管理主機服務需要 {needed} 以上（這台主機是 {now}）。請在主機上執行：",
+    }
     ManagingNeedsUpdate {
         en: "The host service on this host is too old to be managed from Purrdr. Run this on the host:",
         zh_hant: "這台主機的主機服務太舊，還不能從 Purrdr 管理。請在主機上執行：",
@@ -2912,20 +3044,20 @@ texts! {
         zh_hant: "更新",
     }
     AgentsToInterrupt {
-        en: "Agents working now: {count}. Updating may interrupt them. ",
-        zh_hant: "目前有 {count} 個 Agent 正在工作，更新可能會中斷它們。",
+        en: "Agents working now: {count}. Updating restarts the host service and may interrupt them. ",
+        zh_hant: "目前有 {count} 個 Agent 正在工作。更新會重新啟動主機服務，可能中斷它們。",
     }
     MayInterruptAgents {
-        en: "Agents may be working on this host, and updating may interrupt them. ",
-        zh_hant: "這台主機可能有 Agent 正在工作，更新可能會中斷它們。",
+        en: "Agents may be working on this host. Updating restarts the host service and may interrupt them. ",
+        zh_hant: "這台主機可能有 Agent 正在工作。更新會重新啟動主機服務，可能中斷它們。",
     }
     NoAgentToInterrupt {
-        en: "No agents are working now. ",
-        zh_hant: "目前沒有 Agent 在工作。",
+        en: "No agents are working now. Updating restarts the host service. ",
+        zh_hant: "目前沒有 Agent 在工作。更新會重新啟動主機服務。",
     }
     WhatUpdatingDoes {
-        en: "Updating restarts the host service. The connection drops for a moment, then Purrdr reconnects and checks the result.",
-        zh_hant: "更新會重新啟動主機服務，連線會短暫中斷，之後 Purrdr 會自動重新連線並確認結果。",
+        en: "The connection drops for a moment, then Purrdr reconnects and checks the result.",
+        zh_hant: "更新時連線會短暫中斷，之後 Purrdr 會自動重新連線並確認結果。",
     }
     AlreadyUpdating {
         en: "An update of the host service is already in progress.",
@@ -3108,8 +3240,8 @@ texts! {
         zh_hant: "不明",
     }
     WhatHerdrIs {
-        en: "Purrdr shows the agents that run in herdr 0.9.0 or later. This page only affects chats started in herdr.",
-        zh_hant: "Purrdr 顯示在 herdr 裡執行的 Agent，需要 herdr 0.9.0 以上。這一頁只影響在 herdr 裡開的聊天。",
+        en: "Purrdr shows the agents that run in herdr 0.9.0 or later. This page only affects chats started in herdr, not chats in Orca.",
+        zh_hant: "Purrdr 顯示在 herdr 裡執行的 Agent，需要 herdr 0.9.0 以上。這一頁只影響在 herdr 裡開的聊天，Orca 的聊天不受影響。",
     }
     HerdrNeedsHostUpdate {
         en: "This host can’t do it for you. Updating the host service may help.",
@@ -3164,8 +3296,8 @@ texts! {
         zh_hant: "這台主機沒有安裝 herdr",
     }
     PurrdrCanInstallHerdr {
-        en: "Purrdr can install it for you.",
-        zh_hant: "Purrdr 可以幫你安裝。",
+        en: "Purrdr can install it for you. If you already use Orca, you don’t need it.",
+        zh_hant: "Purrdr 可以幫你安裝。已經用 Orca 的話，不裝也沒關係。",
     }
     HerdrIsStopped {
         en: "herdr Isn’t Running",
@@ -3698,6 +3830,10 @@ texts! {
     AskToRemoveHostService {
         en: "Remove the Host Service?",
         zh_hant: "要移除主機服務嗎？",
+    }
+    ReinstallAfterRemoving {
+        en: "After removing it, reinstall it to use this host in Purrdr again.",
+        zh_hant: "移除後，要重新安裝才能再用 Purrdr 連這台主機。",
     }
     WhatRemovingTheServiceDoes {
         en: "After removing it, this host can’t be used in Purrdr until you reinstall the host service. All paired devices will disconnect and must be paired again. herdr and its agents aren’t affected.",
@@ -4571,6 +4707,10 @@ texts! {
         en: "{name} couldn’t read the usage of {agent}.",
         zh_hant: "{name} 讀不到 {agent} 的用量。",
     }
+    UsageNeedsVersion {
+        en: "To see usage, update the host service to {needed} or later first.",
+        zh_hant: "要看用量，請先把主機服務更新到 {needed} 以上。",
+    }
     UsageNeedsHostUpdate {
         en: "To see usage, update the host service first.",
         zh_hant: "要看用量，請先更新主機服務。",
@@ -4738,6 +4878,50 @@ texts! {
     EditSsh {
         en: "Edit SSH Connection",
         zh_hant: "編輯 SSH 連線",
+    }
+    EditRelay {
+        en: "Edit Relay Connection",
+        zh_hant: "編輯中繼連線",
+    }
+    AnotherRelayNeedsHost {
+        en: "After you switch to another relay service, this host must be able to reach it too.",
+        zh_hant: "換成另一個中繼服務後，這台主機也要能連到它。",
+    }
+    TestingRelay {
+        en: "Testing the relay service…",
+        zh_hant: "正在測試中繼服務…",
+    }
+    NotOnThatRelay {
+        en: "This Host Isn’t on That Relay Yet",
+        zh_hant: "這台主機還沒有使用那個中繼",
+    }
+    NotOnThatRelayNext {
+        en: "Set up the relay on this host first, then try again.",
+        zh_hant: "請先在這台主機設定那個中繼，再試一次。",
+    }
+    NowOnAnotherRelay {
+        en: "This Host Uses a Different Relay",
+        zh_hant: "這台主機使用的是另一個中繼",
+    }
+    NowOnAnotherRelayNext {
+        en: "This connection now uses the relay the host is on. To use the relay you chose, set it up on this host first, then try again.",
+        zh_hant: "這種連線方式已改用主機目前的中繼。要使用選取的中繼，請先在這台主機設定，再試一次。",
+    }
+    SetUpOnThisHost {
+        en: "Set Up on This Host",
+        zh_hant: "在這台主機設定",
+    }
+    ChooseRelayFirst {
+        en: "Choose a relay service.",
+        zh_hant: "請選擇中繼服務。",
+    }
+    ConnectFirstNext {
+        en: "Connect to this host with HTTPS or SSH, then try again.",
+        zh_hant: "請先用 HTTPS 或 SSH 連到這台主機，再試一次。",
+    }
+    OldRelayMayNotWorkNext {
+        en: "Purrdr couldn’t save the new way in. This relay connection may not work until you save it again.",
+        zh_hant: "Purrdr 還沒有存好新的登入資料。這種中繼連線可能不能用了，請再儲存一次。",
     }
     Port {
         en: "Port",
@@ -5711,6 +5895,10 @@ texts! {
         en: "First Message (Optional)",
         zh_hant: "第一則訊息（選填）",
     }
+    FirstMessageNeeded {
+        en: "First Message",
+        zh_hant: "第一則訊息",
+    }
     FirstMessageHint {
         en: "What should the agent do?",
         zh_hant: "要 Agent 做什麼？",
@@ -5758,10 +5946,6 @@ texts! {
     UpdateToShowLayout {
         en: "Update the Host Service to Show the Layout",
         zh_hant: "更新主機服務才能顯示版面",
-    }
-    RunThisOnHost {
-        en: "Run this on the host:",
-        zh_hant: "在主機執行這個指令：",
     }
     PaneOf {
         en: "{number} of {count}",
@@ -6635,6 +6819,10 @@ texts! {
         en: "Your message wasn’t sent, and your other attachments are still here.",
         zh_hant: "訊息沒有送出，其他附件都還在。",
     }
+    UploadUsesQuota {
+        en: "Uploading the rest through the relay uses your Cloudflare quota. Your message wasn’t sent, and your attachments are still here.",
+        zh_hant: "經 Cloudflare 中繼繼續上傳會用到額度。訊息沒有送出，附件都還在。",
+    }
     UploadStopped {
         en: "Upload Stopped",
         zh_hant: "已停止上傳",
@@ -6767,6 +6955,30 @@ texts! {
         en: "Reply to Whole Message",
         zh_hant: "回覆整則訊息",
     }
+    ReplyToPartEllipsis {
+        en: "Reply to Part of Message…",
+        zh_hant: "回覆部分文字…",
+    }
+    ReplyToPart {
+        en: "Reply to Part of Message",
+        zh_hant: "回覆部分文字",
+    }
+    ReplyToPartTold {
+        en: "Hold Shift and use the arrow keys to select the text to reply to.",
+        zh_hant: "按住 Shift 再用方向鍵，選取要回覆的文字。",
+    }
+    CannotReplyNow {
+        en: "You can’t reply in this chat right now.",
+        zh_hant: "現在不能在這個聊天回覆。",
+    }
+    MessageText {
+        en: "Message Text",
+        zh_hant: "訊息內容",
+    }
+    Reply {
+        en: "Reply",
+        zh_hant: "回覆",
+    }
     CopyWholeMessage {
         en: "Copy Whole Message",
         zh_hant: "拷貝整則訊息",
@@ -6871,6 +7083,10 @@ texts! {
         en: "This runs on the host and won’t be sent to {agent}.",
         zh_hant: "這會在主機上執行，不會送給 {agent}。",
     }
+    ResultInTheTerminal {
+        en: "To see the result, open the terminal.",
+        zh_hant: "結果請到終端機看。",
+    }
     RanOnHost {
         en: "Ran on host",
         zh_hant: "在主機執行",
@@ -6882,6 +7098,14 @@ texts! {
     HostCommandEnded {
         en: "Ended",
         zh_hant: "已結束",
+    }
+    HostCommandDone {
+        en: "Done",
+        zh_hant: "完成",
+    }
+    HostCommandDidNotSucceed {
+        en: "Didn’t succeed (code {code})",
+        zh_hant: "沒有成功（代碼 {code}）",
     }
     Seconds {
         en: "{seconds} sec",
@@ -7439,6 +7663,14 @@ texts! {
         en: "Load More",
         zh_hant: "載入更多",
     }
+    OnlyViewsSoNoRetry {
+        en: "This computer can only view this host, so it can’t try again.",
+        zh_hant: "這台電腦只能查看這台主機，不能再試一次。",
+    }
+    OnlyViewsSoNoUploadRetry {
+        en: "This computer can only view this host, so uploads can’t be tried again.",
+        zh_hant: "這台電腦只能查看這台主機，上傳不能再試一次。",
+    }
     OnlyBrowseAndDownload {
         en: "This computer is paired as read-only. You can only browse and download.",
         zh_hant: "這台電腦配對成唯讀，只能瀏覽與下載。",
@@ -7454,6 +7686,10 @@ texts! {
     UpdateToUploadFiles {
         en: "Update the host service on {name} to upload.",
         zh_hant: "更新 {name} 的主機服務後才能上傳。",
+    }
+    HostServiceNeedsVersion {
+        en: "The host service on {name} is {now}. This needs {needed} or later.",
+        zh_hant: "{name} 的主機服務是 {now}，需要 {needed} 或更新的版本。",
     }
     HostServiceIsOld {
         en: "The host service on {name} doesn’t have this yet.",
@@ -7584,8 +7820,8 @@ texts! {
         zh_hant: "拷貝到這裡",
     }
     CannotGoInside {
-        en: "A folder can’t go inside itself, or where it already is.",
-        zh_hant: "資料夾不能放進它自己裡面，也不能移到原本的位置。",
+        en: "A folder can’t go inside itself. Choose another folder and try again.",
+        zh_hant: "資料夾不能放進它自己裡面。選別的資料夾再試一次。",
     }
     AlreadyIn {
         en: "“{name}” Is Already in “{folder}”",
@@ -7684,12 +7920,16 @@ texts! {
         zh_hant: "沒有{done}「{name}」",
     }
     OthersWereDone {
-        en: "The other {count} were done.",
-        zh_hant: "其他 {count} 個已完成。",
+        en: "The other {count} were {done}.",
+        zh_hant: "其他 {count} 個已{done}。",
     }
     NothingElseChanged {
         en: "What’s on the host hasn’t changed.",
         zh_hant: "主機上原本的內容沒有變。",
+    }
+    FolderPartlyDeleted {
+        en: "Some of what was in the folder may already be deleted.",
+        zh_hant: "資料夾裡的部分內容可能已經刪除。",
     }
     DoneDeleting {
         en: "Deleted",
@@ -7747,9 +7987,9 @@ texts! {
         en: "Working…",
         zh_hant: "正在處理…",
     }
-    FinishedItems {
-        en: "Finished: {count}",
-        zh_hant: "已完成 {count} 個項目",
+    FinishedThese {
+        en: "{done} {name}",
+        zh_hant: "已{done} {name}",
     }
     SameNamesHandled {
         en: "Replaced {replaced}, kept both for {kept}, skipped {skipped}.",
@@ -7808,8 +8048,8 @@ texts! {
         zh_hant: "主機空間不足",
     }
     FileInUse {
-        en: "In use on the host. Try again later",
-        zh_hant: "主機上正在使用，請稍後再試",
+        en: "In use by another program",
+        zh_hant: "正在被其他程式使用",
     }
     FileNotText {
         en: "Not plain text",
@@ -7881,7 +8121,7 @@ texts! {
     }
     TransferProgress {
         en: "{done} of {total}",
-        zh_hant: "{done}／{total}",
+        zh_hant: "{done} / {total}",
     }
     AboutSecondsLeft {
         en: "about {count} seconds left",
@@ -7899,9 +8139,161 @@ texts! {
         en: "Waiting",
         zh_hant: "等待中",
     }
-    TransfersFinished {
-        en: "Transfers Finished",
-        zh_hant: "傳輸完成",
+    OtherWasDone {
+        en: "The other one was {done}.",
+        zh_hant: "其他 1 個已{done}。",
+    }
+    TryOneAgain {
+        en: "Try 1 Again",
+        zh_hant: "重試這 1 個",
+    }
+    NotSureDeleted {
+        en: "Not Sure the Delete Finished",
+        zh_hant: "不確定有沒有刪除完成",
+    }
+    NotSureMoved {
+        en: "Not Sure the Move Finished",
+        zh_hant: "不確定有沒有移動完成",
+    }
+    NotSureCopied {
+        en: "Not Sure the Copy Finished",
+        zh_hant: "不確定有沒有拷貝完成",
+    }
+    NotSureRenamed {
+        en: "Not Sure the Rename Finished",
+        zh_hant: "不確定有沒有重新命名完成",
+    }
+    NotSureFolderMade {
+        en: "Not Sure the Folder Was Created",
+        zh_hant: "不確定有沒有建立資料夾",
+    }
+    NamedInQuotes {
+        en: "“{name}”",
+        zh_hant: "「{name}」",
+    }
+    AskToDeleteOnlyFiles {
+        en: "Delete These {count} Files?",
+        zh_hant: "要刪除這 {count} 個檔案嗎？",
+    }
+    DeletingNamedTold {
+        en: "{names} will be permanently deleted from {host}. You can’t get deleted files back.",
+        zh_hant: "{names}會從 {host} 永久刪除。刪除的檔案無法復原。",
+    }
+    NoFilesHere {
+        en: "No “{name}” in “{folder}”",
+        zh_hant: "「{folder}」裡沒有「{name}」",
+    }
+    MayNotBeAllowedYet {
+        en: "The folder you want may not be allowed yet.",
+        zh_hant: "要找的資料夾可能還沒允許。",
+    }
+    PairAgainToChange {
+        en: "To change files, pair again on {name}.",
+        zh_hant: "要更改檔案，請在 {name} 重新配對。",
+    }
+    ReadOnlyCannotUpload {
+        en: "This computer is paired as read-only and can’t upload. You can still drag files out to download them.",
+        zh_hant: "這台電腦配對成唯讀，不能上傳。仍可以把檔案拖出去下載。",
+    }
+    ReadOnlyCannotUploadOffMac {
+        en: "This computer is paired as read-only and can’t upload. You can still use Download… to save files.",
+        zh_hant: "這台電腦配對成唯讀，不能上傳。仍可以用「下載…」存檔案。",
+    }
+    OneFolder {
+        en: "1 folder",
+        zh_hant: "1 個資料夾",
+    }
+    ManyFolders {
+        en: "{count} folders",
+        zh_hant: "{count} 個資料夾",
+    }
+    FilesAndFolders {
+        en: "{files} and {folders}",
+        zh_hant: "{files}與 {folders}",
+    }
+    NotEverythingDeleted {
+        en: "Not Everything in “{name}” Was Deleted",
+        zh_hant: "「{name}」沒有全部刪除",
+    }
+    DeletedOneOfIt {
+        en: "{items} was deleted.",
+        zh_hant: "已刪除 {items}，",
+    }
+    DeletedPartOfIt {
+        en: "{items} were deleted.",
+        zh_hant: "已刪除 {items}，",
+    }
+    OneIsLeft {
+        en: "{items} is still on the host.",
+        zh_hant: "還有 {items}留在主機上。",
+    }
+    SomeAreLeft {
+        en: "{items} are still on the host.",
+        zh_hant: "還有 {items}留在主機上。",
+    }
+    OnlyFolderIsLeft {
+        en: "Only the empty folder is still on the host.",
+        zh_hant: "只剩空的資料夾還在主機上。",
+    }
+    LeftIsUnknown {
+        en: "Purrdr can’t tell how much is still on the host.",
+        zh_hant: "不確定主機上還留著多少。",
+    }
+    ContinueDeleting {
+        en: "Continue Deleting",
+        zh_hant: "繼續刪除",
+    }
+    UploadedThese {
+        en: "Uploaded {name}",
+        zh_hant: "已上傳 {name}",
+    }
+    DownloadedThese {
+        en: "Downloaded {name}",
+        zh_hant: "已下載 {name}",
+    }
+    UploadedAndDownloaded {
+        en: "Uploaded {name}, downloaded {count}",
+        zh_hant: "已上傳 {name}、下載 {count} 個",
+    }
+    OneNotUploaded {
+        en: "1 File Wasn’t Uploaded",
+        zh_hant: "1 個檔案沒有上傳",
+    }
+    OneNotDownloaded {
+        en: "1 File Wasn’t Downloaded",
+        zh_hant: "1 個檔案沒有下載",
+    }
+    ManyNotUploaded {
+        en: "{count} Files Weren’t Uploaded",
+        zh_hant: "{count} 個檔案沒有上傳",
+    }
+    ManyNotDownloaded {
+        en: "{count} Files Weren’t Downloaded",
+        zh_hant: "{count} 個檔案沒有下載",
+    }
+    OneOfNotUploaded {
+        en: "1 of {total} Files Wasn’t Uploaded",
+        zh_hant: "{total} 個檔案裡有 1 個沒有上傳",
+    }
+    OneOfNotDownloaded {
+        en: "1 of {total} Files Wasn’t Downloaded",
+        zh_hant: "{total} 個檔案裡有 1 個沒有下載",
+    }
+    SomeNotUploaded {
+        en: "{count} of {total} Files Weren’t Uploaded",
+        zh_hant: "{total} 個檔案裡有 {count} 個沒有上傳",
+    }
+    SomeNotDownloaded {
+        en: "{count} of {total} Files Weren’t Downloaded",
+        zh_hant: "{total} 個檔案裡有 {count} 個沒有下載",
+    }
+    WasNotReplaced {
+        en: "“{name}” Wasn’t Replaced",
+        zh_hant: "沒有取代「{name}」",
+    }
+    PartWasRemoved {
+        en: "The incomplete file was removed. Try again.",
+        zh_hant: "已刪除不完整的檔案。再試一次。",
     }
     TransfersNotFinished {
         en: "Didn’t Finish ({count})",
@@ -8251,6 +8643,10 @@ texts! {
         en: "See Connections",
         zh_hant: "看連線方式",
     }
+    ShellsNeedFullPairing {
+        en: "Paired as read-only. To use it, pair again without choosing read-only.",
+        zh_hant: "這台電腦配對成唯讀。要使用，請重新配對，不要選唯讀。",
+    }
     ShellsReadOnly {
         en: "This Computer Is Paired as Read-Only and Can’t Use the Login Shell",
         zh_hant: "這台電腦配對成唯讀，不能使用登入 Shell",
@@ -8326,6 +8722,18 @@ texts! {
     FilesOff {
         en: "Off",
         zh_hant: "關閉",
+    }
+    ShellUnavailable {
+        en: "Unavailable",
+        zh_hant: "不能使用",
+    }
+    OneAllowedFolder {
+        en: "1 allowed folder",
+        zh_hant: "1 個允許的資料夾",
+    }
+    AllowedFoldersCount {
+        en: "{count} allowed folders",
+        zh_hant: "{count} 個允許的資料夾",
     }
     ShellsOpenCount {
         en: "{count} open",
@@ -8420,7 +8828,7 @@ texts! {
         zh_hant: "要上傳的",
     }
     TryTheseAgain {
-        en: "Try {count} Again",
+        en: "Try These {count} Again",
         zh_hant: "重試這 {count} 個",
     }
     TextSaved {
@@ -8436,7 +8844,7 @@ texts! {
         zh_hant: "接下來編輯的是新檔案。",
     }
     CheckWhatIsThere {
-        en: "Check the Host’s Version",
+        en: "Check the Host",
         zh_hant: "檢查主機上的內容",
     }
     UploadLeftNothing {
@@ -8491,14 +8899,6 @@ texts! {
         en: "Purrdr can manage files in these folders",
         zh_hant: "Purrdr 可以管理這些資料夾裡的檔案",
     }
-    NoFilesFound {
-        en: "No Results for “{name}”",
-        zh_hant: "找不到「{name}」",
-    }
-    OnlyThisFolderIsSearched {
-        en: "Only this folder is searched, not the folders inside it.",
-        zh_hant: "只搜尋目前的資料夾，不含裡面的資料夾。",
-    }
     NewFolderName {
         en: "New folder name",
         zh_hant: "新資料夾的名稱",
@@ -8515,6 +8915,10 @@ texts! {
         en: "Uses Cloudflare quota through the relay.",
         zh_hant: "經中繼時會用到 Cloudflare 額度。",
     }
+    CannotTellIfSaved {
+        en: "Couldn’t check whether it can be saved.",
+        zh_hant: "無法確認能不能儲存。",
+    }
     PictureNotLoaded {
         en: "Couldn’t load the image.",
         zh_hant: "無法載入圖片。",
@@ -8524,8 +8928,8 @@ texts! {
         zh_hant: "檔案太大，無法在這裡預覽（超過 {size}）。",
     }
     TooLargeToPreviewAt {
-        en: "This file is {size}, too large to preview here (over {limit}).",
-        zh_hant: "檔案有 {size}，太大而無法在這裡預覽（超過 {limit}）。",
+        en: "Too large to preview here ({size}).",
+        zh_hant: "檔案太大，無法在這裡預覽（{size}）。",
     }
     FileIsGone {
         en: "This file is no longer on the host.",
@@ -8554,6 +8958,30 @@ texts! {
     PictureNamed {
         en: "Image: {name}",
         zh_hant: "圖片：{name}",
+    }
+    PictureRead {
+        en: "Read",
+        zh_hant: "讀取",
+    }
+    PictureCaptured {
+        en: "Captured",
+        zh_hant: "擷取",
+    }
+    PictureGenerated {
+        en: "Generated",
+        zh_hant: "產生",
+    }
+    PictureReadNamed {
+        en: "Read: {name}",
+        zh_hant: "讀取：{name}",
+    }
+    PictureCapturedNamed {
+        en: "Captured: {name}",
+        zh_hant: "擷取：{name}",
+    }
+    PictureGeneratedNamed {
+        en: "Generated: {name}",
+        zh_hant: "產生：{name}",
     }
     OpenPicture {
         en: "View {name}",
@@ -8742,6 +9170,14 @@ texts! {
     NotSavedHere {
         en: "Couldn’t save it on this computer.",
         zh_hant: "無法存到這台電腦。",
+    }
+    UnusableNameHere {
+        en: "This computer can’t use this file name. Rename the file on the host, then download it from Files.",
+        zh_hant: "這台電腦不能用這個檔名。請先在主機上改名，再到「檔案」下載。",
+    }
+    AskAboutQuotaAgain {
+        en: "The connection now goes through the relay, so nothing was downloaded. Try again to confirm using Cloudflare quota.",
+        zh_hant: "現在改經中繼連線，所以沒有下載。再試一次就能確認要用 Cloudflare 額度。",
     }
     IsAProgram {
         en: "This is a program, so it can only be saved.",
@@ -8939,17 +9375,117 @@ texts! {
         en: "Everyone in {name} will see this",
         zh_hant: "「{name}」整個群組都看得到",
     }
+    GroupOfOneSeesThis {
+        en: "This goes to the 1 bot in {name}. Everyone there will see it",
+        zh_hant: "會傳給「{name}」的 1 個 Bot，整個群組都看得到",
+    }
+    GroupOfManySeesThis {
+        en: "This goes to all {count} bots in {name}. Everyone there will see it",
+        zh_hant: "會傳給「{name}」的 {count} 個 Bot，整個群組都看得到",
+    }
+    OneBot {
+        en: "1 bot",
+        zh_hant: "1 個 Bot",
+    }
+    BotCount {
+        en: "{count} bots",
+        zh_hant: "{count} 個 Bot",
+    }
     AskToStopAgent {
         en: "Stop {name}?",
         zh_hant: "要停止 {name} 嗎？",
     }
     StoppingEndsMore {
-        en: "This chat was started in {name}. Any background work stops too. Files that were already changed are kept.",
-        zh_hant: "這個聊天是從 {name} 開的。如果有背景工作，也會一起停止。已經改過的檔案會留著。",
+        en: "This chat was started in {name}. If it has background work, that may stop too. Files that were already changed are kept.",
+        zh_hant: "這個聊天是從 {name} 開的。如果有背景工作，可能也會一起停止。已經改過的檔案會留著。",
+    }
+    BackgroundStopsToo {
+        en: "Background work may stop too.",
+        zh_hant: "背景工作可能也會一起停下。",
     }
     StoppingWithBackground {
-        en: "Stopping… Background work stops too.",
-        zh_hant: "正在停止… 背景工作也會一起停下。",
+        en: "Stopping… Background work may stop too.",
+        zh_hant: "正在停止… 背景工作可能也會一起停下。",
+    }
+    StoppingEndsThese {
+        en: "This chat was started in {name}, so its background work may stop too: {work}. Files that were already changed are kept.",
+        zh_hant: "這個聊天是從 {name} 開的，停止時背景工作可能也會一起停：{work}。已經改過的檔案會留著。",
+    }
+    TheseStoppedToo {
+        en: "{work} stopped too.",
+        zh_hant: "{work}也停了。",
+    }
+    MoreMayStillRun {
+        en: "Other background work may still be running.",
+        zh_hant: "其他背景工作可能還在執行。",
+    }
+    NoneSeenStopping {
+        en: "No background work was seen stopping. It may still be running.",
+        zh_hant: "沒有看到背景工作跟著停下，可能還在執行。",
+    }
+    CannotTellWhatStopped {
+        en: "Purrdr can’t tell whether any background work stopped too.",
+        zh_hant: "不確定背景工作有沒有一起停下。",
+    }
+    OneOtherBackgroundWork {
+        en: "1 other background task",
+        zh_hant: "1 件其他背景工作",
+    }
+    OtherBackgroundWorkCount {
+        en: "{count} other background tasks",
+        zh_hant: "{count} 件其他背景工作",
+    }
+    OneBackgroundCommand {
+        en: "1 background command",
+        zh_hant: "1 個背景指令",
+    }
+    BackgroundCommandCount {
+        en: "{count} background commands",
+        zh_hant: "{count} 個背景指令",
+    }
+    DoingCommand {
+        en: "Running {name}",
+        zh_hant: "正在執行 {name}",
+    }
+    DoingACommand {
+        en: "Running a command",
+        zh_hant: "正在執行指令",
+    }
+    DoingRead {
+        en: "Reading {name}",
+        zh_hant: "正在讀取 {name}",
+    }
+    DoingARead {
+        en: "Reading a file",
+        zh_hant: "正在讀取檔案",
+    }
+    DoingEdit {
+        en: "Editing {name}",
+        zh_hant: "正在修改 {name}",
+    }
+    DoingAnEdit {
+        en: "Editing a file",
+        zh_hant: "正在修改檔案",
+    }
+    DoingSearch {
+        en: "Searching {name}",
+        zh_hant: "正在搜尋 {name}",
+    }
+    DoingASearch {
+        en: "Searching",
+        zh_hant: "正在搜尋",
+    }
+    DoingFetch {
+        en: "Opening {name}",
+        zh_hant: "正在讀取 {name}",
+    }
+    DoingAFetch {
+        en: "Opening a webpage",
+        zh_hant: "正在讀取網頁",
+    }
+    DoingTool {
+        en: "Using {name}",
+        zh_hant: "正在使用 {name}",
     }
     OnlyInSource {
         en: "This can only be answered in {name}.",
@@ -9201,7 +9737,7 @@ texts! {
     }
     QuotaUsed {
         en: "About {used} of {total} messages · Resets at {name}",
-        zh_hant: "約 {used}／{total} 則 · {name} 重設",
+        zh_hant: "約 {used} / {total} 則 · {name} 重設",
     }
     RelayNearlyUsed {
         en: "Your relay has used {name} of Cloudflare’s free daily limit.",
@@ -10311,6 +10847,14 @@ texts! {
         en: "Until then, add these in {name} on the host.",
         zh_hant: "更新前，請直接在主機上的 {name} 新增。",
     }
+    UpdatePurrdrToAddHere {
+        en: "Update Purrdr to Add This Here",
+        zh_hant: "更新 Purrdr，才能從這裡新增",
+    }
+    HostAsksForMore {
+        en: "{host} asks for something this version doesn’t know. Until then, add it in {name} on the host.",
+        zh_hant: "{host} 要求填寫這個版本還不認得的內容。更新前，請直接在主機上的 {name} 新增。",
+    }
     AddWhenHostIsBack {
         en: "You can add this when {host} is back online, or choose another host.",
         zh_hant: "{host} 恢復連線後就能新增，也可以改選別台主機。",
@@ -10495,6 +11039,10 @@ texts! {
         en: "The connection dropped before the host answered. Check the list before you try again.",
         zh_hant: "連線在主機回覆前中斷了。請先看列表裡有沒有，再決定要不要重做。",
     }
+    LookOrTryAgain {
+        en: "The connection dropped before the host answered. Look at the list, or try again. Trying again doesn’t create a second one.",
+        zh_hant: "連線在主機回覆前中斷了。請看列表裡有沒有，或再試一次；再試一次不會多出一個。",
+    }
     ShowList {
         en: "Show List",
         zh_hant: "查看列表",
@@ -10654,8 +11202,9 @@ pub fn what_works_without_the_host(needing: &[Text], language: Language) -> Stri
     if names.is_empty() {
         return works.to_owned();
     }
+    let names = listed_in_a_sentence(&names, language);
     let needs = Text::NeedsTheHost.in_language(language);
-    let needs = needs.replace("{names}", &listed(&names, language));
+    let needs = needs.replace("{names}", &names);
     format!("{needs}{space}{works}")
 }
 
@@ -10664,6 +11213,41 @@ pub fn listed(names: &[&str], language: Language) -> String {
         Language::English => in_english(names),
         Language::TraditionalChinese => names.join("、"),
     }
+}
+
+pub fn listed_in_a_sentence(names: &[&str], language: Language) -> String {
+    match language {
+        Language::English => in_english(names),
+        Language::TraditionalChinese => in_a_chinese_sentence(names),
+    }
+}
+
+fn in_a_chinese_sentence(names: &[&str]) -> String {
+    let is_latin =
+        |letter: Option<char>| letter.is_some_and(|letter| letter.is_ascii_alphanumeric());
+    let after = |name: &str| {
+        if is_latin(name.chars().last()) {
+            " "
+        } else {
+            ""
+        }
+    };
+    let before = |name: &str| {
+        if is_latin(name.chars().next()) {
+            " "
+        } else {
+            ""
+        }
+    };
+    let told = match names {
+        [] => String::new(),
+        [only] => (*only).to_owned(),
+        [others @ .., last] => {
+            let others = others.join("、");
+            format!("{others}{}與{}{last}", after(&others), before(last))
+        }
+    };
+    format!("{}{told}", before(&told))
 }
 
 fn in_english(names: &[&str]) -> String {
@@ -10704,11 +11288,13 @@ mod tests {
                     "Connect to the host to see or change Hosts and Appearance. {}",
                     works[0]
                 ),
-                format!("連上主機後才能查看與更改主機、外觀。{}", works[1]),
+                format!("連上主機後才能查看與更改主機與外觀。{}", works[1]),
             ]
         );
         let three = told(&[Text::Hosts, Text::Appearance, Text::Notifications]);
         assert!(three[0].contains("change Hosts, Appearance, and Notifications."));
-        assert!(three[1].contains("更改主機、外觀、通知。"));
+        assert!(three[1].contains("更改主機、外觀與通知。"));
+        let shells = told(&[Text::LoginShell, Text::PairedDevices]);
+        assert!(shells[1].contains("更改登入 Shell 與已配對裝置。"));
     }
 }

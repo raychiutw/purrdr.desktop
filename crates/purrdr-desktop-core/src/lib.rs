@@ -51,6 +51,7 @@ mod host_files;
 mod host_icon;
 mod host_keys;
 mod host_setup;
+mod host_versions;
 mod hosts;
 mod language;
 mod launch_choices;
@@ -142,7 +143,7 @@ pub use purrdr_relay_client::{
     LaunchEffort, LaunchModel, ModelGroup, NewestHerdr, PairedDevice, PaneId, PermissionMode,
     ProjectId, ProjectWorkspaceId, RELAY_SETUP_COMMAND, SameName, ShellId, SourceId, SourceModel,
     TaskId, TerminalSize, Todo, TodoStatus, UpdateChannel, UsagePeriod, Workflow, WorkflowAgent,
-    WorkflowAgentState, WorkflowPhase, WorkspaceId, relay_service_version,
+    WorkflowAgentState, WorkflowId, WorkflowPhase, WorkspaceId, relay_service_version,
 };
 
 pub use agent_messages::{AgentLetter, AgentLetters};
@@ -156,14 +157,17 @@ pub use attachments::{
     UploadStatus, UploadTrouble,
 };
 pub use away::Away;
-pub use background::{AgentRun, AgentStop, AgentStopTold, BackgroundAgent, BackgroundWork};
+pub use background::{
+    AgentRun, AgentStop, AgentStopTold, BackgroundAgent, BackgroundWork, WorkToStop,
+    WorkflowPhaseNow, WorkflowRun,
+};
 pub use backup::{MethodTrouble, Pause};
 pub use browsing::{FileOrder, FileSelect, FileSort};
 pub use changes::{
     ChangeKind, ChangedFile, Changes, ChangesTrouble, Diff, DiffRow, LineCount, LineKind, OpenDiff,
     ShownLine,
 };
-pub use chat_panel::{PANEL_WIDTHS, PanelPlace, PanelSection};
+pub use chat_panel::{PANEL_WIDTH_STEP, PANEL_WIDTHS, PanelPlace, PanelSection};
 pub use chat_usage::{ChatContext, ChatPlan, ChatUsage, ContextShare, told_tokens};
 pub use chat_view::{ChatView, ChatWindow, ViewAct, Viewer, WindowEnd};
 pub use chats::{
@@ -185,8 +189,8 @@ pub use drawing::{DrawOrder, DrawTrouble, Drawable, Drawing};
 pub use editing::{
     ConnectionDraft, ConnectionFields, EditingConnection, EditingStep, WhyNotChanged,
 };
-pub use elsewhere::{ChatAbilities, SourceTrouble};
-pub use file_changes::{Deleting, FileChange, FilesOutcome, Naming, NotDone};
+pub use elsewhere::{ChatAbilities, DoingNow, RunningElsewhere, SourceTrouble};
+pub use file_changes::{Counted, Deleting, FileChange, FilesOutcome, Naming, NotDone};
 pub use file_kind::{FileKind, HostPath, file_name, told_file_size};
 pub use file_trouble::FilesTrouble;
 pub use files_windows::{
@@ -200,13 +204,15 @@ pub use github::{GitHub, GitHubAnswer, GitHubUnreachable};
 pub use herdr_update::{HerdrUpdate, HerdrUpdateNews};
 pub use herdr_upkeep::{HerdrNeed, HerdrOnHost, HerdrStanding, HerdrUpkeep};
 pub use host_files::{
-    FileAct, FileStage, FileTrouble, HostFile, HostFileContent, LARGEST_FILE, ReadyFile, safe_name,
+    FileAct, FileStage, FileTrouble, HostFile, HostFileContent, LARGEST_FILE, ReadyFile,
+    TooLargeFile, safe_name,
 };
 pub use host_icon::HostIcon;
 pub use host_keys::{HostKeyForgotten, HostKeys};
 pub use host_setup::{
     HostSetup, InstallStep, ServiceRemoval, SetupNext, SetupStopped, SetupTrouble,
 };
+pub use host_versions::{NeedsUpdate, VersionGap};
 pub use hosts::{
     AddingHost, AddingWay, Host, HostId, HostNotes, HostServiceId, HostStatus, HostTrouble,
     LeftOnHost, NotReloaded, PairingFailure, Reloading, VerificationCode, is_host_name,
@@ -216,8 +222,8 @@ pub use launch_choices::{LaunchChoices, Setting};
 pub use line_endings::LineEnding;
 pub use login_item::LoginItemStatus;
 pub use message::{
-    Code, HostCommand, HostPicture, Notice, OutsidePicture, Row, RowContent, RowId, StepResult,
-    Steps, ToolStep, UserSaid, images,
+    Code, HostCommand, HostPicture, Notice, OutsidePicture, PictureSource, Row, RowContent, RowId,
+    StepResult, Steps, ToolStep, UserSaid, images,
 };
 pub use new_chat::{
     AgentChoice, Barrier, FolderAct, HostChoice, NewChat, NewChatAct, NewChatStage, NotStarted,
@@ -243,11 +249,12 @@ pub use only_one::{AlreadyOpen, AskedTo, OnlyOne, OpenedAgain};
 pub use opened_links::{LinkNotice, LinkedHost};
 pub use opening::{FileToOpen, OpenHow, OpensAs};
 pub use outbox::{
-    Blocked, CannotQueue, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus, StopTold,
-    Stopping,
+    AlsoStopped, Blocked, CannotQueue, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus,
+    StopTold, Stopping,
 };
 pub use pages::{
-    AgentPage, OutputPage, OutputShown, Page, PageAct, Work, WorkState, WorkflowPage, WorkflowShown,
+    AgentPage, OutputPage, OutputShown, OutputState, Page, PageAct, Work, WorkState, WorkflowPage,
+    WorkflowShown,
 };
 pub use pairing_link::{LinkProblem, PairingLink};
 pub use palette::{Color, Palette, PaletteMode, Token};
@@ -303,9 +310,9 @@ pub use terminal_look::{
 };
 pub use terminal_preedit::{Preedit, PreeditCell, PreeditLayout};
 pub use terminal_screen::{
-    Cursor, CursorShape, ScreenPoint, ScreenRun, SelectionUnit, TerminalScreen,
+    Cursor, CursorShape, ScreenLetter, ScreenPoint, ScreenRun, SelectionUnit, TerminalScreen,
 };
-pub use text::{Text, listed, what_works_without_the_host};
+pub use text::{Text, listed, listed_in_a_sentence, what_works_without_the_host};
 pub use text_editor::{EditorAct, EditorAnswer, EditorId, EditorQuestion, SavingAs, TextEditor};
 pub use text_size::{TextChange, TextSize};
 pub use this_computer::ThisComputer;

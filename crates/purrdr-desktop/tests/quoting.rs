@@ -1,13 +1,15 @@
 mod support;
 
-use gpui_kit::test::TestWindowExt as _;
+use std::time::Duration;
+
+use gpui_kit::test::{TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
     Bounds, ElementId, Modifiers, MouseButton, Pixels, TestAppContext, VisualTestContext, point, px,
 };
 use purrdr_desktop::System;
 use purrdr_desktop_core::Viewer;
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
-use support::{Screen, add_host, strike, type_text};
+use support::{Notices, Screen, add_host, in_chinese, strike, tab_until, type_text};
 
 const FIELD: &str = "Message Claude Code";
 const REFUNDS: &str = "Refund retries, Idle, Studio Mac";
@@ -15,6 +17,7 @@ const NOTES: &str = "Release notes, Idle, Studio Mac";
 const SAID: &str = "Claude Code: I changed the format";
 const REPLY: &str = "Reply to Whole Message";
 const REPLY_TO_PART: &str = "Reply to Selected Text";
+const PART: &str = "Reply to Part of Message…";
 const QUOTED: &str = "Reply to Claude Code: I changed the format";
 const NEXT: &str = "Improve the settings page";
 const FIRST_LINE: ElementId = ElementId::Integer(0);
@@ -224,4 +227,151 @@ fn typing_puts_the_suggestion_away(cx: &mut TestAppContext) {
     type_text(&mut screen, "M");
     assert!(!shows(&mut screen, &label));
     assert_eq!(draft(&mut screen), "M");
+}
+
+fn opens_part_of_the_message(screen: &mut Screen, button: &str) {
+    let main = screen.main;
+    screen.step(main, |window, _| window.activate_window());
+    let is_there = tab_until(screen, main, |window| {
+        let button = window.try_find_by_label(button);
+        button.is_some_and(|button| button.focused() == Some(true))
+    });
+    assert!(is_there, "Tab 到不了 {button}");
+    assert!(screen.look_up(button).visible());
+    strike(screen, "enter");
+}
+
+fn part_of_a_message_is_quoted_with_the_keyboard(mut screen: Screen) {
+    talking(&mut screen);
+    let main = screen.main;
+    assert!(!screen.look_up(PART).visible());
+    opens_part_of_the_message(&mut screen, PART);
+    let whole = screen.look_up("Message Text");
+    assert_eq!(whole.focused(), Some(true));
+    assert_eq!(whole.value(), Some("I changed the format"));
+    assert_eq!(screen.find(main, "quote-part").disabled(), Some(true));
+    screen.press("enter");
+    assert!(screen.has(main, "quote-part"));
+    type_text(&mut screen, "x");
+    let whole = screen.look_up("Message Text");
+    assert_eq!(whole.value(), Some("I changed the format"));
+
+    for _ in 0..9 {
+        screen.press("shift-right");
+    }
+    assert_ne!(screen.find(main, "quote-part").disabled(), Some(true));
+    screen.press("enter");
+    assert!(!screen.has(main, "quote-part"));
+    assert!(shows(&mut screen, "Reply to Claude Code: I changed"));
+    assert_eq!(screen.look_up(FIELD).focused(), Some(true));
+    type_text(&mut screen, "Why?");
+    screen.press("enter");
+    let prompts = screen.computer.host.agent().prompts();
+    assert_eq!(prompts, ["> I changed\n\nWhy?"]);
+}
+
+#[gpui_kit::test]
+fn part_of_a_message_is_quoted_with_the_keyboard_on_macos(cx: &mut TestAppContext) {
+    part_of_a_message_is_quoted_with_the_keyboard(Screen::open_as(System::Mac, cx));
+}
+
+#[gpui_kit::test]
+fn part_of_a_message_is_quoted_with_the_keyboard_on_windows(cx: &mut TestAppContext) {
+    part_of_a_message_is_quoted_with_the_keyboard(Screen::open_as(System::Windows, cx));
+}
+
+#[gpui_kit::test]
+fn part_of_a_message_is_quoted_with_the_keyboard_on_linux(cx: &mut TestAppContext) {
+    part_of_a_message_is_quoted_with_the_keyboard(Screen::open_as(System::Linux, cx));
+}
+
+#[gpui_kit::test]
+fn escape_quotes_nothing_and_goes_back_to_the_message(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    talking(&mut screen);
+    let main = screen.main;
+    opens_part_of_the_message(&mut screen, PART);
+    screen.press("shift-right");
+    screen.press("escape");
+    assert!(!screen.has(main, "quote-part"));
+    assert!(!screen.has(main, "quote"));
+    assert_eq!(screen.look_up(PART).focused(), Some(true));
+}
+
+#[gpui_kit::test]
+fn tab_leaves_the_message_text_for_the_buttons(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    talking(&mut screen);
+    let main = screen.main;
+    opens_part_of_the_message(&mut screen, PART);
+    screen.press("shift-right");
+    let is_there = tab_until(&mut screen, main, |window| {
+        window.find("quote-part").focused() == Some(true)
+    });
+    assert!(is_there);
+    strike(&mut screen, "enter");
+    assert!(shows(&mut screen, "Reply to Claude Code: I"));
+}
+
+#[gpui_kit::test]
+fn replying_to_part_of_a_message_is_told_in_chinese(cx: &mut TestAppContext) {
+    let mut screen = in_chinese(Computer::new(), System::CURRENT, cx);
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    host.writes("t1", [FakeMessage::agent("a1", "發票的格式改好了")]);
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    screen.settle();
+    let main = screen.main;
+    screen.click_label(main, "Refund retries, 閒置, Studio Mac");
+    let button = match screen.system {
+        System::Mac => "回覆部分文字⋯",
+        System::Windows | System::Linux => "回覆部分文字…",
+    };
+    opens_part_of_the_message(&mut screen, button);
+    for told in [
+        "回覆部分文字",
+        "按住 Shift 再用方向鍵，選取要回覆的文字。",
+        "訊息內容",
+        "取消",
+        "回覆",
+    ] {
+        assert!(shows(&mut screen, told), "{told}");
+    }
+    screen.press("shift-right shift-right");
+    screen.press("enter");
+    assert!(shows(&mut screen, "回覆 Claude Code: 發票"));
+}
+
+#[gpui_kit::test]
+fn a_computer_that_can_only_watch_has_no_part_to_reply_to(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    computer.host.terminal().is_read_only();
+    let mut screen = Screen::open_with(computer, System::CURRENT, Notices::default(), cx);
+    talking(&mut screen);
+    assert!(shows(&mut screen, SAID));
+    assert!(!shows(&mut screen, PART));
+}
+
+#[gpui_kit::test]
+fn a_part_cannot_be_quoted_once_the_pairing_is_read_only(cx: &mut TestAppContext) {
+    let mut screen = Screen::open(cx);
+    talking(&mut screen);
+    let main = screen.main;
+    opens_part_of_the_message(&mut screen, PART);
+    screen.press("shift-right");
+    assert_ne!(screen.find(main, "quote-part").disabled(), Some(true));
+    let host = screen.computer.host.clone();
+    host.terminal().is_read_only();
+    host.goes_offline();
+    screen.settle();
+    host.comes_back();
+    screen.computer.wait(Duration::from_secs(150));
+    screen.settle();
+    assert_eq!(screen.find(main, "quote-part").disabled(), Some(true));
+    assert!(shows(
+        &mut screen,
+        "You can’t reply in this chat right now."
+    ));
+    screen.press("enter");
+    assert!(screen.has(main, "quote-part"));
 }

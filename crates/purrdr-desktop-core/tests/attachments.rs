@@ -4,8 +4,8 @@ use std::fs::{self, File};
 use std::path::PathBuf;
 
 use purrdr_desktop_core::{
-    Action, Attaching, Blocked, ImageKind, NotAttached, NotSent, OutgoingStatus, ToAttach, Typed,
-    UploadStatus, UploadTrouble, Viewer, told_file_size,
+    Action, Attaching, Blocked, ConnectionId, ImageKind, NotAttached, NotSent, OutgoingStatus,
+    ToAttach, Typed, UploadStatus, UploadTrouble, Viewer, told_file_size,
 };
 use purrdr_desktop_testing::{Certificate, Computer, FakeChat, FakeMessage};
 use support::Running;
@@ -444,7 +444,16 @@ fn an_earlier_message_is_not_mixed_into_the_one_being_uploaded() {
 }
 
 #[test]
-fn quota_is_asked_about_when_the_relay_takes_over_during_an_upload() {
+fn an_upload_the_relay_stopped_is_only_cut_off_once_the_direct_line_is_back() {
+    let (mut running, _files, [_, home]) = the_relay_takes_over_an_upload();
+    let studio = running.state().hosts[0].id.clone();
+    running.apply(Action::UseConnection(studio, home));
+    running.wait(30);
+    let trouble = attaching(&running).trouble;
+    assert_eq!(trouble, Some(UploadTrouble::Disconnected));
+}
+
+fn the_relay_takes_over_an_upload() -> (Running, Files, [ConnectionId; 2]) {
     let files = Files::new();
     let computer = Computer::new();
     computer.host.identifies_as("studio");
@@ -464,7 +473,7 @@ fn quota_is_asked_about_when_the_relay_takes_over_during_an_upload() {
     running.apply(Action::CancelAddingHost);
     let methods = running.state().hosts[0].connections.all();
     let [relay, home] = [methods[0].id.clone(), methods[1].id.clone()];
-    running.apply(Action::UseConnection(studio.clone(), home));
+    running.apply(Action::UseConnection(studio.clone(), home.clone()));
     running.wait(30);
     open(&mut running, "Refund retries");
     attach(
@@ -480,7 +489,9 @@ fn quota_is_asked_about_when_the_relay_takes_over_during_an_upload() {
     assert_eq!(host.uploads().len(), 1);
     assert!(attaching(&running).is_uploading);
 
-    running.desktop.apply(Action::UseConnection(studio, relay));
+    running
+        .desktop
+        .apply(Action::UseConnection(studio, relay.clone()));
     running.wait(30);
     assert_eq!(
         attached(&running),
@@ -490,7 +501,13 @@ fn quota_is_asked_about_when_the_relay_takes_over_during_an_upload() {
         ]
     );
     assert_eq!(host.uploads().len(), 1);
-    assert!(attaching(&running).trouble.is_some());
+    assert_eq!(attaching(&running).trouble, Some(UploadTrouble::UsesQuota));
+    (running, files, [relay, home])
+}
+
+#[test]
+fn quota_is_asked_about_when_the_relay_takes_over_during_an_upload() {
+    let (mut running, _files, _) = the_relay_takes_over_an_upload();
     assert!(prompts(&running).is_empty());
     send_it(&mut running);
     assert!(running.state().quota_to_use().is_some());

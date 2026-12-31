@@ -39,8 +39,8 @@ use crate::terminal_view::TerminalView;
 use crate::tray::{self, Tray, TrayChoice, TrayEvent, TrayEvents, TrayLook, TrayPresence};
 use crate::work_windows::{self, WorkWindow};
 use crate::{
-    agents_view, closing, diagnostic_view, dock, file_card, layout, placement, setup_code,
-    system_files, system_message, theme, web_pages,
+    agents_view, closing, diagnostic_view, dock, file_card, layout, placement, quit_requests,
+    setup_code, system_files, system_message, theme, web_pages,
 };
 
 const LETTING_GO: Duration = Duration::from_millis(150);
@@ -190,6 +190,7 @@ pub fn start_as(
         take_files(&desktop, cx);
         keep_tray(cx);
         keep_dock_number(cx);
+        keep_asking_first(cx);
         cx.defer(work_windows::keep_up);
     })
     .detach();
@@ -246,6 +247,7 @@ fn menus_need(
         what_reloads(front, work, state).is_some(),
         state.version_check,
         Work::of(state, front, work),
+        AgentsToStop::seen_by(viewer, state),
     )
 }
 
@@ -520,8 +522,18 @@ fn words(cx: &App) -> Words {
     Words(cx.global::<Shell>().desktop.read(cx).state().language)
 }
 
+pub fn would_lose_by_quitting(cx: &App) -> bool {
+    let shell = cx.global::<Shell>();
+    !shell.is_quitting && !LostByQuitting::of(shell.desktop.read(cx).state()).is_nothing()
+}
+
+fn keep_asking_first(cx: &App) {
+    quit_requests::ask_first(would_lose_by_quitting(cx), cx);
+}
+
 pub fn quit_now(cx: &mut App) {
     leave_tray(cx);
+    keep_asking_first(cx);
     cx.quit();
 }
 
@@ -875,10 +887,10 @@ fn listen(cx: &mut App) {
     keys::bind_keys(cx);
     commands::listen(cx);
     cx.on_action(|Arrange(action): &Arrange, cx| apply_later(action.clone(), cx));
-    cx.on_action(|AskToStop(task): &AskToStop, cx| {
-        let task = task.clone();
+    cx.on_action(|AskToStop(which): &AskToStop, cx| {
+        let which = which.clone();
         on_front(cx, move |viewer, window, cx| {
-            agents_view::ask_from_menu(viewer, task.as_ref(), window, cx);
+            agents_view::ask_from_menu(viewer, which.as_ref(), window, cx);
         });
     });
     cx.on_action(|NewOf(item): &NewOf, cx| {

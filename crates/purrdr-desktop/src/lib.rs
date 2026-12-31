@@ -8,7 +8,6 @@ mod app;
 mod approval_card;
 mod arrangement;
 mod ask_about_notifications;
-#[cfg(target_os = "linux")]
 mod asked_to_quit;
 mod assets;
 mod attachments_view;
@@ -29,6 +28,7 @@ mod conversation_view;
 mod devices_page;
 mod diagnostic_view;
 mod diagram_card;
+mod dialogs;
 mod diff_view;
 mod display_needs;
 mod dock;
@@ -86,6 +86,8 @@ mod placement;
 mod platform_ime;
 mod question;
 mod question_card;
+mod quit_requests;
+mod quote_part_view;
 mod quote_view;
 mod relay_page;
 mod relay_quota;
@@ -105,10 +107,13 @@ mod system;
 mod system_files;
 pub mod system_message;
 mod system_panels;
+#[cfg(target_os = "macos")]
+mod system_pictures;
 mod tab_change_view;
 mod tailscale_view;
 mod terminal_choices;
 mod terminal_paint;
+mod terminal_text;
 mod terminal_view;
 mod text_editor_view;
 mod theme;
@@ -129,7 +134,6 @@ pub use app::{
     start_as, terminal_view,
 };
 pub use arrangement::Arrangement;
-#[cfg(target_os = "linux")]
 pub use asked_to_quit::quit_when_asked;
 pub use assets::Assets;
 pub use commands::{
@@ -140,9 +144,11 @@ pub use display_needs::{DisplayNeeds, tell_display_needs};
 pub use dock::{Dock, use_dock};
 pub use keys::key_bindings;
 pub use login_item::{LoginItem, LoginItemNews, system_login_item};
-pub use menu::{Choice, Menu, has_context_menu, opens_menu, pop_up_button};
+pub use menu::{Choice, MENU_DETAIL, Menu, has_context_menu, opens_menu, pop_up_button};
 pub use notifier::{Clicks, Notifier, Permissions, Sounds, Withdrawn, system_notifier};
 pub use opened_link::{Links, link_of_this_run, listen_for_links};
+pub use quit_requests::{QuitAskedBy, QuitRequests};
+pub use request_frame::REQUEST_BOX;
 pub use system::System;
 pub use system_files::{SystemFiles, use_system_files};
 pub use system_panels::{Answer, MenuLine, MenuPlace, Question, SystemPanels, use_system_panels};

@@ -62,9 +62,10 @@ fn titles(running: &Running) -> Vec<&str> {
     told.map(|told| told.title.as_str()).collect()
 }
 
-fn today() -> String {
-    let now = Timestamp::now().to_zoned_datetime(TimeZone::UTC);
-    now.date().to_string()
+fn day_on(computer: &Computer) -> String {
+    let now = computer.opens_at.expect("固定的時鐘");
+    let now = Timestamp::try_from(now).expect("時間");
+    now.to_zoned_datetime(TimeZone::UTC).date().to_string()
 }
 
 fn is_used_up(running: &Running) -> bool {
@@ -388,7 +389,7 @@ fn nothing_is_read_through_a_relay_that_is_used_up_until_its_next_day() {
     let host = running.computer.host.clone();
     host.stays_in_touch();
     host.usage().is("claude", used(41.));
-    host.relay().used(&today(), 2_000_000, 0);
+    host.relay().used(&day_on(&running.computer), 2_000_000, 0);
     looks_at_usage_once(&mut running);
     assert!(is_used_up(&running));
     tell_me(&mut running);
@@ -422,7 +423,7 @@ fn a_used_up_relay_does_not_matter_to_a_host_reached_without_it() {
     computer.secrets.put(&name, kept);
     second.stays_in_touch();
     second.usage().is("claude", used(41.));
-    second.relay().used(&today(), 2_000_000, 0);
+    second.relay().used(&day_on(&computer), 2_000_000, 0);
     let mut running = on(computer);
     looks_at_usage_once(&mut running);
     assert!(is_used_up(&running));

@@ -3,8 +3,9 @@ mod support;
 use std::sync::atomic::Ordering;
 
 use purrdr_desktop_core::{
-    Action, ConnectionId, ConnectionKind, HostStatus, NotOnRelay, RelayAct, RelayOnHost,
-    RelayOnHostStage, RelayPage, RelayStanding, Typed,
+    Action, ConnectionDraft, ConnectionId, ConnectionKind, EditingStep, HostStatus, NotOnRelay,
+    PairingFailure, RelayAct, RelayOnHost, RelayOnHostStage, RelayPage, RelayStanding, Typed,
+    WhyNotChanged,
 };
 use purrdr_desktop_testing::{CLOUDFLARE_TOKEN, Certificate, Computer, FakeHost, PERSONAL};
 use support::Running;
@@ -521,4 +522,166 @@ fn way(running: &Running, kind: ConnectionKind) -> ConnectionId {
         .expect("連線方式")
         .id
         .clone()
+}
+
+const ELSEWHERE: &str = "https://elsewhere.example";
+
+fn relay_of(running: &Running) -> Option<&str> {
+    let mut ways = running.state().hosts[0].connections.all().iter();
+    let relay = ways.find(|way| way.kind == ConnectionKind::Relay);
+    relay.and_then(|way| way.relay.as_deref())
+}
+
+fn step(running: &Running) -> Option<&EditingStep> {
+    let editing = running.state().editing_connection.as_ref();
+    editing.map(|editing| &editing.step)
+}
+
+fn change_relay(running: &mut Running, address: &str) {
+    let host = running.state().hosts[0].id.clone();
+    let relay = way(running, ConnectionKind::Relay);
+    running.apply(Action::EditConnection(host, relay));
+    assert_eq!(step(running), Some(&EditingStep::Filling));
+    let address = Typed::new(address);
+    running.apply(Action::SaveConnection(ConnectionDraft::Relay { address }));
+    running.settle();
+}
+
+fn is_not_changed(running: &Running, why: WhyNotChanged) {
+    assert_eq!(step(running), Some(&EditingStep::NotChanged(why)));
+    let editing = running.state().editing_connection.as_ref();
+    assert!(!editing.expect("對話框開著").may_save_anyway);
+}
+
+fn uses(running: &mut Running, kind: ConnectionKind) {
+    let host = running.state().hosts[0].id.clone();
+    let method = way(running, kind);
+    running.apply(Action::UseConnection(host, method));
+    running.wait(5);
+}
+
+#[test]
+fn the_relay_of_a_connection_changes_when_the_host_is_on_the_new_one() {
+    let mut running = added();
+    let relay = way(&running, ConnectionKind::Relay);
+    studio(&running).relay().moves_to(ELSEWHERE);
+    change_relay(&mut running, ELSEWHERE);
+    assert_eq!(step(&running), Some(&EditingStep::Saving));
+    running.wait(5);
+    assert_eq!(step(&running), None);
+    assert_eq!(relay_of(&running), Some(ELSEWHERE));
+    assert_eq!(way(&running, ConnectionKind::Relay), relay);
+    assert_eq!(ways(&running).len(), 2);
+    assert_eq!(studio(&running).devices(), 1);
+    assert_eq!(running.state().left_on_host, None);
+    uses(&mut running, ConnectionKind::Relay);
+    assert_eq!(running.status(), HostStatus::Connected);
+}
+
+#[test]
+fn a_connection_keeps_its_relay_when_the_host_is_on_that_one() {
+    let mut running = added();
+    let before = relay_of(&running).map(str::to_owned);
+    change_relay(&mut running, ELSEWHERE);
+    running.wait(5);
+    is_not_changed(&running, WhyNotChanged::NotOnThatRelay);
+    assert_eq!(relay_of(&running), before.as_deref());
+    running.apply(Action::CancelEditing);
+    uses(&mut running, ConnectionKind::Relay);
+    assert_eq!(running.status(), HostStatus::Connected);
+}
+
+#[test]
+fn a_host_not_connected_to_its_relay_keeps_the_old_way_in() {
+    let mut running = added();
+    studio(&running).relay().moves_to(ELSEWHERE);
+    studio(&running).relay().is("connecting");
+    change_relay(&mut running, ELSEWHERE);
+    is_not_changed(&running, WhyNotChanged::NotOnThatRelay);
+    assert_eq!(times_given(&running), 1);
+}
+
+#[test]
+fn keeping_the_same_relay_changes_nothing() {
+    let mut running = added();
+    let address = relay_of(&running).expect("中繼").to_owned();
+    change_relay(&mut running, &address);
+    assert_eq!(step(&running), None);
+    assert_eq!(times_given(&running), 1);
+}
+
+#[test]
+fn the_relay_is_not_changed_without_a_direct_line() {
+    let mut running = added();
+    uses(&mut running, ConnectionKind::Relay);
+    change_relay(&mut running, ELSEWHERE);
+    let through = WhyNotChanged::RelayNotReady(NotOnRelay::ThroughRelay);
+    is_not_changed(&running, through);
+    uses(&mut running, ConnectionKind::Https);
+    studio(&running).goes_offline();
+    running.settle();
+    change_relay(&mut running, ELSEWHERE);
+    is_not_changed(&running, WhyNotChanged::Failed(PairingFailure::HostOffline));
+    assert_eq!(times_given(&running), 1);
+}
+
+#[test]
+fn a_read_only_device_cannot_change_the_relay() {
+    let computer = Computer::new();
+    computer.host.terminal().is_read_only();
+    let mut running = Running::on(computer);
+    let host = running.computer.host.clone();
+    running.add(&host, "Studio Mac");
+    change_relay(&mut running, ELSEWHERE);
+    let refused = WhyNotChanged::RelayNotReady(NotOnRelay::ReadOnly);
+    is_not_changed(&running, refused);
+    assert_eq!(times_given(&running), 0);
+}
+
+#[test]
+fn what_the_host_already_gave_cannot_be_cancelled() {
+    let mut running = added();
+    studio(&running).relay().moves_to(ELSEWHERE);
+    change_relay(&mut running, ELSEWHERE);
+    assert_eq!(step(&running), Some(&EditingStep::Saving));
+    running.apply(Action::CancelEditing);
+    assert_eq!(step(&running), Some(&EditingStep::Saving));
+    running.wait(5);
+    assert_eq!(step(&running), None);
+    assert_eq!(relay_of(&running), Some(ELSEWHERE));
+}
+
+#[test]
+fn cancelling_before_the_host_answers_keeps_the_relay() {
+    let mut running = added();
+    let before = relay_of(&running).map(str::to_owned);
+    studio(&running).relay().moves_to(ELSEWHERE);
+    studio(&running).relay().is_silent();
+    change_relay(&mut running, ELSEWHERE);
+    assert_eq!(step(&running), Some(&EditingStep::Testing));
+    running.apply(Action::CancelEditing);
+    running.wait(60);
+    assert_eq!(step(&running), None);
+    assert_eq!(relay_of(&running), before.as_deref());
+    assert_eq!(times_given(&running), 1);
+}
+
+#[test]
+fn cancelling_just_before_the_host_gives_a_new_way_in_keeps_the_relay() {
+    let mut running = added();
+    let before = relay_of(&running).map(str::to_owned);
+    studio(&running).relay().moves_to(ELSEWHERE);
+    let host = running.state().hosts[0].id.clone();
+    let relay = way(&running, ConnectionKind::Relay);
+    running.apply(Action::EditConnection(host, relay));
+    let address = Typed::new(ELSEWHERE);
+    let save = Action::SaveConnection(ConnectionDraft::Relay { address });
+    running.desktop.apply(save);
+    running.computer.settle();
+    assert_eq!(step(&running), Some(&EditingStep::Testing));
+    running.apply(Action::CancelEditing);
+    running.wait(60);
+    assert_eq!(step(&running), None);
+    assert_eq!(relay_of(&running), before.as_deref());
+    assert_eq!(times_given(&running), 1);
 }

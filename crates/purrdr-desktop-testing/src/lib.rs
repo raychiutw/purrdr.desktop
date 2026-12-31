@@ -31,7 +31,7 @@ pub use changes::{FakeChanges, FakeFile};
 pub use cloudflare::{CLOUDFLARE_TOKEN, FakeCloudflare, PERSONAL};
 pub use computer::{Computer, Timers};
 pub use conversation::FakeMessage;
-pub use creating::{FakeProject, refused, source_choices};
+pub use creating::{FakeProject, chat_fields, refused, source_choices};
 pub use direct::HostHere;
 pub use elsewhere::{FakeOtherChat, FakeSource};
 pub use file_management::FakeFileManagement;

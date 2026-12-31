@@ -102,15 +102,15 @@ fn old_context(
 fn context_too_old(usage: &ChatUsage, words: &Words, cx: &App) -> Option<AnyElement> {
     let is_told_by_the_plan = usage.plan == ChatPlan::HostTooOld;
     let is_too_old = usage.context == ChatContext::HostTooOld && !is_told_by_the_plan;
-    is_too_old.then(|| update(Text::UpdateToSeeContext, words, cx))
+    is_too_old.then(|| update(Text::UpdateToSeeContext, &usage.host_name, words, cx))
 }
 
-fn update(title: Text, words: &Words, cx: &App) -> AnyElement {
+fn update(title: Text, host: &str, words: &Words, cx: &App) -> AnyElement {
     let told = Told {
         icon: IconName::Info,
         color: cx.theme().muted_foreground,
         title: words.get(title).to_owned(),
-        told: words.get(Text::RunThisOnHost).to_owned(),
+        told: words.about(Text::RunOnNamedHost, host),
     };
     let command = Command::new("update-for-chat-usage", UPDATE, words);
     told.shown(None, cx).child(command).into_any_element()
@@ -203,7 +203,7 @@ fn plan(usage: &ChatUsage, shown: &Shown, words: &Words, cx: &App) -> Option<Any
             let told = small_note(words.get(Text::ReadingUsage), cx);
             Some(told.into_any_element())
         }
-        ChatPlan::HostTooOld => Some(update(Text::UpdateToSeePlanUsage, words, cx)),
+        ChatPlan::HostTooOld => Some(update(Text::UpdateToSeePlanUsage, host, words, cx)),
         ChatPlan::Nothing(why) => Some(nothing(*why, agent, usage, words, cx)),
     }
 }

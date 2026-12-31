@@ -11,6 +11,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::controls::ButtonLook as _;
+use crate::dialogs::OpensDialogs as _;
 use crate::host_status::{method, trouble_mark};
 use crate::parts::{Command, CopyButton, CopyLook, Words, bordered_card, labelled, note};
 use crate::{app, layout, theme};
@@ -31,7 +32,7 @@ pub fn open(host: HostId, window: &mut Window, cx: &mut App) {
         }
         let view = cx.new(|cx| TestingConnection::new(desktop.clone(), window, cx));
         let shown = view.clone();
-        let dialog = window.open_dialog(cx, move |dialog, _, cx| {
+        let dialog = window.show_dialog(cx, move |dialog, _, cx| {
             let state = desktop.read(cx).state();
             let words = Words(state.language);
             let title = state.connection_test.as_ref();
@@ -132,7 +133,7 @@ impl TestingConnection {
             let test = state.connection_test.as_ref()?;
             Some(test.report(&state.version, state.language))
         };
-        let look = CopyLook::InCommand;
+        let look = CopyLook::Plain;
         row.child(CopyButton::new(
             "copy-result",
             Text::CopyResult,

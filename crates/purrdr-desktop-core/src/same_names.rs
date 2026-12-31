@@ -5,7 +5,7 @@ use jiff::Timestamp;
 use purrdr_relay_client::SameName;
 
 use crate::FileItem;
-use crate::file_changes::ToChange;
+use crate::file_changes::{Counted, ToChange};
 use crate::file_paths::{inside, name_of, unused};
 use crate::folder_reading::{FolderPage, FolderRead, FolderReading, ToReadFolder};
 
@@ -18,6 +18,7 @@ pub enum Placement {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FileFacts {
+    pub items: Option<u64>,
     pub size: Option<u64>,
     pub modified_at: Option<Timestamp>,
 }
@@ -50,6 +51,7 @@ pub(crate) struct ToPlace {
     pub name: String,
     pub is_folder: bool,
     pub size: u64,
+    pub holds: Option<Counted>,
     pub modified_at: Option<Timestamp>,
     pub choice: Option<SameName>,
 }
@@ -133,6 +135,7 @@ impl Placing {
                 place,
                 is_folder: same.is_folder,
                 there: FileFacts {
+                    items: None,
                     size: same.size,
                     modified_at: same.modified_at,
                 },
@@ -184,18 +187,23 @@ impl Placing {
     pub fn question(&self) -> Option<SameNameQuestion> {
         let (clash, item, others, taken) = self.now()?;
         let path = inside(&self.into, &item.name);
+        let inside = self.counts.get(&path).copied().flatten();
         Some(SameNameQuestion {
             placement: self.placement,
             name: item.name.clone(),
             folder: name_of(&self.into).to_owned(),
             is_folder: clash.is_folder,
-            inside: self.counts.get(&path).copied().flatten(),
+            inside,
             others,
             can_replace: self.can_choose && clash.is_folder == item.is_folder,
             can_skip: self.can_choose,
             needs_update: !self.can_choose,
-            there: clash.there,
+            there: FileFacts {
+                items: inside.filter(|_| clash.is_folder),
+                ..clash.there
+            },
             coming: FileFacts {
+                items: item.holds.map(|held| held.files + held.folders),
                 size: (!item.is_folder).then_some(item.size),
                 modified_at: item.modified_at,
             },

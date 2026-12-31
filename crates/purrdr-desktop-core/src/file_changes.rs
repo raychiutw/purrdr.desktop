@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
 use purrdr_relay_client::{Connection, Placed, SameName, SameNameOutcome};
@@ -10,6 +10,7 @@ use crate::transfers::{Task, ToStart};
 use crate::{FileItem, FilesTrouble};
 
 const NAMES: u32 = 1000;
+const MOST_COUNTED: u64 = 10_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FileChange {
@@ -35,6 +36,8 @@ pub struct Deleting {
     pub name: String,
     pub items: usize,
     pub is_folder: bool,
+    pub has_folder: bool,
+    pub names: Vec<String>,
     pub files: u64,
     pub folders: u64,
     pub is_counting: bool,
@@ -45,9 +48,41 @@ pub struct Deleting {
 pub struct NotDone {
     pub name: String,
     pub trouble: FilesTrouble,
+    pub deleted: Option<Counted>,
+    pub remaining: Option<Counted>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counted {
+    pub files: u64,
+    pub folders: u64,
+}
+
+impl Counted {
+    fn of(count: purrdr_relay_client::FileCount) -> Self {
+        Self {
+            files: count.files,
+            folders: count.folders,
+        }
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.files == 0 && self.folders == 0
+    }
+
+    fn and(self, other: Self) -> Self {
+        Self {
+            files: self.files + other.files,
+            folders: self.folders + other.folders,
+        }
+    }
 }
 
 impl NotDone {
+    pub fn lost_some(&self) -> bool {
+        !self.is_unsure() && self.deleted.is_some_and(|deleted| !deleted.is_empty())
+    }
+
     fn is_unsure(&self) -> bool {
         self.trouble == FilesTrouble::Unsure
     }
@@ -62,6 +97,7 @@ pub struct FilesOutcome {
     pub skipped: usize,
     pub not_done: Vec<NotDone>,
     pub can_try_again: bool,
+    pub may_be_partly_deleted: bool,
 }
 
 impl FilesOutcome {
@@ -74,6 +110,7 @@ impl FilesOutcome {
             skipped: 0,
             not_done: Vec::new(),
             can_try_again: false,
+            may_be_partly_deleted: false,
         }
     }
 
@@ -81,6 +118,8 @@ impl FilesOutcome {
         self.not_done.push(NotDone {
             name: name.to_owned(),
             trouble,
+            deleted: None,
+            remaining: None,
         });
     }
 
@@ -92,6 +131,17 @@ impl FilesOutcome {
             _ => {}
         }
         self.done += 1;
+    }
+
+    pub fn partly_deleted(&self) -> Option<&NotDone> {
+        match &self.not_done[..] {
+            [only] if self.done == 0 && only.lost_some() => Some(only),
+            _ => None,
+        }
+    }
+
+    pub fn has_partly_deleted(&self) -> bool {
+        self.not_done.iter().any(NotDone::lost_some)
     }
 
     pub fn to_try_again(&self) -> usize {
@@ -127,17 +177,16 @@ pub(crate) enum ToChange {
         into: String,
         items: Vec<ToPlace>,
     },
-    Delete(Vec<String>),
+    Delete {
+        paths: Vec<String>,
+        folders: Vec<String>,
+        already: Vec<(String, Counted)>,
+    },
 }
 
 pub(crate) struct Changed {
     pub outcome: FilesOutcome,
     pub placed: Vec<String>,
-}
-
-pub(crate) struct Counted {
-    pub files: u64,
-    pub folders: u64,
 }
 
 pub(crate) async fn count(
@@ -170,18 +219,43 @@ fn measured(path: PathBuf) -> Result<ToPlace, (String, FilesTrouble)> {
     };
     match path.metadata() {
         Ok(about) => Ok(ToPlace {
-            source: Source::Here(path),
             name,
             is_folder: about.is_dir(),
             size: if about.is_dir() { 0 } else { about.len() },
+            holds: about.is_dir().then(|| held_in(&path)).flatten(),
             modified_at: about
                 .modified()
                 .ok()
                 .and_then(|at| Timestamp::try_from(at).ok()),
             choice: None,
+            source: Source::Here(path),
         }),
         Err(_) => Err((shown, FilesTrouble::ThisComputer)),
     }
+}
+
+fn held_in(folder: &Path) -> Option<Counted> {
+    let mut held = Counted {
+        files: 0,
+        folders: 0,
+    };
+    let mut waiting = vec![folder.to_owned()];
+    while let Some(folder) = waiting.pop() {
+        for item in folder.read_dir().ok()? {
+            let item = item.ok()?;
+            let kind = item.file_type().ok()?;
+            if kind.is_dir() {
+                held.folders += 1;
+                waiting.push(item.path());
+            } else if kind.is_file() {
+                held.files += 1;
+            }
+            if held.files + held.folders > MOST_COUNTED {
+                return None;
+            }
+        }
+    }
+    Some(held)
 }
 
 impl ToChange {
@@ -258,7 +332,7 @@ impl ToChange {
                 }
                 changed
             }
-            Self::Delete(paths) => {
+            Self::Delete { paths, folders, .. } => {
                 let mut changed = Changed::nothing_yet(FileChange::Delete);
                 match connection.delete_files(&paths).await {
                     Ok(deleted) => {
@@ -266,8 +340,17 @@ impl ToChange {
                             match item.result {
                                 Ok(()) => changed.outcome.done += 1,
                                 Err(error) => {
-                                    let name = name_of(&item.path);
-                                    changed.outcome.not_done(name, error.into());
+                                    let trouble = error.into();
+                                    let is_unsaid = item.deleted.is_none();
+                                    changed.outcome.may_be_partly_deleted |= is_unsaid
+                                        && may_stop_halfway(trouble)
+                                        && folders.contains(&item.path);
+                                    changed.outcome.not_done.push(NotDone {
+                                        name: name_of(&item.path).to_owned(),
+                                        trouble,
+                                        deleted: item.deleted.map(Counted::of),
+                                        remaining: item.remaining.map(Counted::of),
+                                    });
                                 }
                             }
                         }
@@ -295,7 +378,7 @@ impl ToChange {
                 };
                 (change, items.len())
             }
-            Self::Delete(paths) => (FileChange::Delete, paths.len()),
+            Self::Delete { paths, .. } => (FileChange::Delete, paths.len()),
         }
     }
 
@@ -303,6 +386,25 @@ impl ToChange {
         match self {
             Self::Place { into, .. } => Some(into),
             _ => None,
+        }
+    }
+
+    pub fn counts_what_went_before(&self, outcome: &mut FilesOutcome) {
+        let Self::Delete { already, .. } = self else {
+            return;
+        };
+        let was = outcome.not_done.len();
+        outcome.not_done.retain(|item| {
+            let is_gone = item.trouble == FilesTrouble::Gone;
+            !is_gone || already.iter().all(|(name, _)| *name != item.name)
+        });
+        outcome.done += was - outcome.not_done.len();
+        for item in &mut outcome.not_done {
+            let mut before = already.iter().filter(|(name, _)| *name == item.name);
+            if let Some((_, before)) = before.next() {
+                let now = item.deleted.unwrap_or_default();
+                item.deleted = Some(now.and(*before));
+            }
         }
     }
 
@@ -324,9 +426,17 @@ impl ToChange {
                     items,
                 })
             }
-            Self::Delete(mut paths) => {
+            Self::Delete {
+                mut paths, folders, ..
+            } => {
                 paths.retain(|path| is_left(name_of(path)));
-                (!paths.is_empty()).then_some(Self::Delete(paths))
+                let gone = outcome.not_done.iter();
+                let gone = gone.filter_map(|item| Some((item.name.clone(), item.deleted?)));
+                (!paths.is_empty()).then(|| Self::Delete {
+                    paths,
+                    folders,
+                    already: gone.collect(),
+                })
             }
             Self::CreateFolder { .. } | Self::Rename { .. } => None,
         }
@@ -339,13 +449,22 @@ impl ToChange {
             Self::CreateFolder { name, .. } => vec![name],
             Self::Rename { path, .. } => vec![name_of(&path).to_owned()],
             Self::Place { items, .. } => items.into_iter().map(|item| item.name).collect(),
-            Self::Delete(paths) => paths.iter().map(|path| name_of(path).to_owned()).collect(),
+            Self::Delete { paths, .. } => {
+                paths.iter().map(|path| name_of(path).to_owned()).collect()
+            }
         };
         for name in names {
             changed.outcome.not_done(&name, trouble);
         }
         changed
     }
+}
+
+fn may_stop_halfway(trouble: FilesTrouble) -> bool {
+    matches!(
+        trouble,
+        FilesTrouble::AccessDenied | FilesTrouble::InUse | FilesTrouble::Failed
+    )
 }
 
 impl ToPlace {
@@ -355,6 +474,7 @@ impl ToPlace {
             name: name_of(&item.path).to_owned(),
             is_folder: item.is_folder,
             size: item.size.unwrap_or_default(),
+            holds: None,
             modified_at: item.modified_at,
             choice: None,
         }
@@ -373,6 +493,7 @@ impl ToPlace {
             name: self.name,
             is_folder: self.is_folder,
             size: self.size,
+            files: self.holds.map(|held| held.files),
             opens: None,
             trouble: None,
         })

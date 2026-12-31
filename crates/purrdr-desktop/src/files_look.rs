@@ -15,13 +15,14 @@ use gpui_kit::component::{
 use gpui_kit::prelude::*;
 use gpui_kit::{
     Anchor, AnyElement, App, ClickEvent, Context, Div, DragMoveEvent, Entity, ExternalPaths,
-    FontWeight, MouseButton, Role, SharedString, Window, div, uniform_list,
+    FontWeight, MouseButton, Pixels, Role, SharedString, Window, anchored, deferred, div,
+    uniform_list,
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Action, FileChange, FileItem, FileOrder, FileSelect, FileSort, FilesAct, FilesQuestion,
-    FilesTrouble, FilesWindow, HostPart, Text, Token, TransferStatus, told_file_size,
-    told_file_time,
+    Action, AllowedFolder, FileChange, FileItem, FileOrder, FileSelect, FileSort, FilesAct,
+    FilesQuestion, FilesTrouble, FilesWindow, HostPart, Text, Token, TransferStatus,
+    told_file_size, told_file_time,
 };
 
 use crate::commands::{
@@ -29,10 +30,11 @@ use crate::commands::{
     QuickLookSelected, RenameFile, SearchFiles, UploadFiles,
 };
 use crate::controls::{ButtonLook as _, capsule, round_button, tool_group};
-use crate::files_parts::{act, icon_of, items, on_this_system, said, why};
+use crate::files_parts::{act, done, icon_of, items, on_this_system, said, why};
 use crate::files_window::{CONTEXT, Dropping, FilesWindowView, NAMING, WINDOW};
 use crate::folder_view;
-use crate::menu::{Choice, Menu, has_context_menu, opens_menu};
+use crate::host_status::trouble_mark;
+use crate::menu::{Choice, Menu, has_context_menu, opens_menu, pop_up_button};
 use crate::parts::{
     Words, heading, labelled, note, over_the_top, sidebar, text_button, title_bar, title_bar_button,
 };
@@ -60,34 +62,44 @@ pub fn window(
         work_windows::close(window, cx);
     };
     if !shown.is_allowed {
-        let title = plain_title(shown, words, cx);
+        let name = words.get(Text::FileManagement).into();
+        let title = two_lines(name, shown.host_name.clone().into(), cx);
         return frame
             .child(consent(shown, words, cx))
             .child(over_the_top(title_bar(title, cx).on_close_window(close)))
             .into_any_element();
     }
-    let folders = folders(shown, words, window, cx);
+    let width = window.viewport_size().width;
+    let has_sidebar = width >= layout::FILES_WITH_SIDEBAR;
+    if !has_sidebar && view.sidebar.contains_focused(window, cx) {
+        let list = view.list.clone();
+        window.defer(cx, move |window, cx| list.focus(window, cx));
+    }
+    let folders = has_sidebar.then(|| {
+        let folders = folders(shown, words, window, cx);
+        folders.track_focus(&view.sidebar)
+    });
     let files = v_flex()
         .flex_1()
         .min_w_0()
         .h_full()
-        .children(banners(shown, words, cx))
+        .children(banners(view, shown, words, cx))
         .child(files(view, shown, words, window, cx));
     if habits(cx).mac_look {
         let files = files
             .pt(habits(cx).title_bar_height)
-            .child(path_bar(shown, words, cx))
+            .child(path_bar(shown, words, folders.is_none(), cx))
             .child(status(view, shown, words, cx).justify_center());
         return frame
             .child(
                 h_flex()
                     .size_full()
                     .items_stretch()
-                    .child(folders)
+                    .children(folders)
                     .child(files),
             )
             .child(over_the_top(
-                title_bar(mac_tools(view, shown, words, cx), cx).on_close_window(close),
+                title_bar(mac_tools(view, shown, words, width, cx), cx).on_close_window(close),
             ))
             .into_any_element();
     }
@@ -99,7 +111,7 @@ pub fn window(
         .pb(layout::GAP)
         .border_b_1()
         .border_color(cx.theme().border)
-        .child(places(view, shown, words, cx))
+        .child(places(view, shown, words, width, cx))
         .child(wide_tools(view, shown, words, cx));
     frame
         .child(
@@ -113,7 +125,7 @@ pub fn window(
                         .min_h_0()
                         .w_full()
                         .items_stretch()
-                        .child(folders)
+                        .children(folders)
                         .child(files),
                 )
                 .child(status(view, shown, words, cx)),
@@ -125,8 +137,11 @@ pub fn window(
 }
 
 fn plain_title(shown: &FilesWindow, words: &Words, cx: &App) -> Div {
-    let title = SharedString::from(words.about(Text::FilesOnHost, &shown.host_name));
-    let state = words.get(connection(shown));
+    let title = words.about(Text::FilesOnHost, &shown.host_name);
+    two_lines(title.into(), words.get(connection(shown)).into(), cx)
+}
+
+fn two_lines(title: SharedString, told: SharedString, cx: &App) -> Div {
     h_flex().flex_1().min_w_0().pl(layout::GAP).child(
         v_flex()
             .flex_1()
@@ -141,7 +156,7 @@ fn plain_title(shown: &FilesWindow, words: &Words, cx: &App) -> Div {
                 div()
                     .text_size(layout::SMALL_TEXT)
                     .text_color(cx.theme().muted_foreground)
-                    .child(state),
+                    .child(told),
             ),
     )
 }
@@ -168,15 +183,8 @@ fn consent(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> AnyElement
                     .child(said(words.copying(text, cx), Role::ListItem)),
             )
     };
-    let folders = shown
-        .allowed
-        .folders
-        .iter()
-        .map(|folder| folder.shown.as_str());
-    let folders = folders.collect::<Vec<_>>().join(match words.0 {
-        purrdr_desktop_core::Language::English => ", ",
-        purrdr_desktop_core::Language::TraditionalChinese => "、",
-    });
+    let folders = shown.allowed.folders.iter();
+    let folders: Vec<_> = folders.map(|folder| folder.shown.clone()).collect();
     let host = shown.host.clone();
     let listed = (!folders.is_empty()).then(|| {
         v_flex()
@@ -185,12 +193,12 @@ fn consent(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> AnyElement
             .p(layout::WIDE_GAP)
             .rounded(habits(cx).card_radius)
             .bg(cx.theme().group_box)
-            .child(note(words.get(Text::MayManageThese), cx))
-            .child(
+            .child(heading(words.get(Text::MayManageThese), layout::BODY_TEXT))
+            .children(folders.into_iter().map(|folder| {
                 div()
                     .font_family(cx.theme().mono_font_family.clone())
-                    .child(said(folders, Role::Label)),
-            )
+                    .child(said(folder, Role::Label))
+            }))
     });
     v_flex()
         .size_full()
@@ -236,7 +244,7 @@ fn consent(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> AnyElement
                 .child(
                     h_flex()
                         .w_full()
-                        .justify_center()
+                        .justify_end()
                         .gap(layout::GAP)
                         .child(
                             Button::new("files-later")
@@ -392,7 +400,37 @@ fn search_field(view: &View, words: &Words, cx: &App) -> Input {
         .prefix(Icon::new(IconName::Search).text_color(quiet))
 }
 
-fn mac_tools(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Div {
+fn has_search(view: &View, shown: &FilesWindow, width: Pixels) -> bool {
+    width >= layout::FILES_WITH_SEARCH || view.shows_search || !shown.search.is_empty()
+}
+
+fn show_search(words: &Words, cx: &Context<View>) -> Button {
+    let name = words.get(Text::SearchFolder);
+    tool("show-file-search", IconName::Search, name, View::find, cx)
+}
+
+fn mac_tools(
+    view: &View,
+    shown: &FilesWindow,
+    words: &Words,
+    width: Pixels,
+    cx: &Context<View>,
+) -> Div {
+    let start = match width >= layout::FILES_WITH_SIDEBAR {
+        true => layout::FILES_SIDEBAR_WIDTH - habits(cx).title_bar_start + layout::WIDE_GAP,
+        false => layout::GAP,
+    };
+    let search = if has_search(view, shown, width) {
+        div()
+            .flex_none()
+            .w(layout::FILES_SEARCH_WIDTH)
+            .child(capsule(search_field(view, words, cx), cx).h(layout::SEARCH_HEIGHT))
+            .into_any_element()
+    } else {
+        round_button(show_search(words, cx), false, cx)
+            .size(layout::SEARCH_HEIGHT)
+            .into_any_element()
+    };
     let back = tool(
         "files-back",
         IconName::ChevronLeft,
@@ -436,7 +474,7 @@ fn mac_tools(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>
         .w_full()
         .min_w_0()
         .gap(layout::GAP)
-        .pl(layout::FILES_SIDEBAR_WIDTH - habits(cx).title_bar_start + layout::WIDE_GAP)
+        .pl(start)
         .pr(layout::WIDE_GAP)
         .child(round(round_button(back, false, cx)).disabled(!shown.can_go_back))
         .child(forward.disabled(!shown.can_go_forward))
@@ -459,17 +497,18 @@ fn mac_tools(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>
                 ),
         )
         .child(changes)
-        .children(transfers(view, shown, words, cx))
         .child(sort_button(words, cx))
-        .child(
-            div()
-                .flex_none()
-                .w(layout::FILES_SEARCH_WIDTH)
-                .child(capsule(search_field(view, words, cx), cx).h(layout::SEARCH_HEIGHT)),
-        )
+        .children(transfers(view, shown, words, cx))
+        .child(search)
 }
 
-fn places(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Div {
+fn places(
+    view: &View,
+    shown: &FilesWindow,
+    words: &Words,
+    width: Pixels,
+    cx: &Context<View>,
+) -> Div {
     let button =
         |id, icon, name, action: fn(&mut View, &mut Window, &mut Context<View>), can: bool| {
             tool(id, icon, words.get(name), action, cx).disabled(!can)
@@ -510,12 +549,19 @@ fn places(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>) -
                 .bg(cx.theme().secondary)
                 .child(trail(shown, false, words, cx)),
         )
-        .child(
-            div()
+        .children(
+            (width < layout::FILES_WITH_SIDEBAR)
+                .then(|| switch_folder(shown, words, cx))
+                .flatten(),
+        )
+        .child(match has_search(view, shown, width) {
+            true => div()
                 .flex_none()
                 .w(layout::FILES_SEARCH_WIDTH)
-                .child(search_field(view, words, cx)),
-        )
+                .child(search_field(view, words, cx))
+                .into_any_element(),
+            false => show_search(words, cx).into_any_element(),
+        })
 }
 
 fn wide_tools(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Div {
@@ -554,8 +600,8 @@ fn wide_tools(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View
             shown.can_download(),
         ))
         .child(div().flex_1())
-        .children(transfers(view, shown, words, cx))
         .child(sort_button(words, cx))
+        .children(transfers(view, shown, words, cx))
 }
 
 fn transfers(
@@ -587,7 +633,11 @@ fn transfers(
             v_flex()
                 .items_center()
                 .gap(layout::TIGHT_GAP)
-                .child(Icon::new(MoreIcons::ArrowUpDown).small().text_color(color))
+                .child(
+                    Icon::new(MoreIcons::CircleArrowDown)
+                        .small()
+                        .text_color(color),
+                )
                 .children(share.map(|share| {
                     Progress::new("transfers-bar")
                         .value(share)
@@ -757,7 +807,35 @@ fn trail(
     .children(steps)
 }
 
-fn path_bar(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Div {
+fn switch_folder(shown: &FilesWindow, words: &Words, cx: &App) -> Option<AnyElement> {
+    let folders = &shown.allowed.folders;
+    let here = shown.trail.first().map(|folder| folder.path.clone());
+    let named = |folder: &AllowedFolder| folder_view::name(&folder.name, words).to_owned();
+    let is_here = |path: &str| here.as_deref() == Some(path);
+    let current = folders.iter().find(|folder| is_here(&folder.path))?;
+    let choices: Vec<_> = folders
+        .iter()
+        .map(|folder| (folder.path.clone(), named(folder), is_here(&folder.path)))
+        .collect();
+    let host = shown.host.clone();
+    let menu = move |_: &mut Window, _: &mut App| {
+        choices
+            .iter()
+            .fold(Menu::new(), |menu, (path, name, is_here)| {
+                let (host, path) = (host.clone(), path.clone());
+                let choice = Choice::new(name.clone()).checked(*is_here);
+                menu.choice(
+                    choice.on_choose(move |_, cx| act(&host, FilesAct::Go(path.clone()), cx)),
+                )
+            })
+    };
+    let name = named(current);
+    let label = format!("{}: {name}", words.get(Text::AllowedFoldersHeading));
+    (folders.len() > 1)
+        .then(|| pop_up_button("switch-allowed-folder", label, name, false, menu, cx))
+}
+
+fn path_bar(shown: &FilesWindow, words: &Words, is_narrow: bool, cx: &Context<View>) -> Div {
     h_flex()
         .flex_none()
         .w_full()
@@ -766,6 +844,8 @@ fn path_bar(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Div {
         .border_t_1()
         .border_color(cx.theme().border)
         .text_size(layout::LAST_MESSAGE_TEXT)
+        .gap(layout::GAP)
+        .children(is_narrow.then(|| switch_folder(shown, words, cx)).flatten())
         .child(trail(shown, true, words, cx))
 }
 
@@ -809,36 +889,34 @@ fn under_way(shown: &FilesWindow, words: &Words, cx: &App) -> Option<String> {
     Some(told.replace("{count}", &under_way.count.to_string()))
 }
 
-fn what_was_done(shown: &FilesWindow, words: &Words) -> Option<String> {
+fn what_was_done(shown: &FilesWindow, words: &Words, cx: &App) -> Option<Div> {
     let outcome = shown.outcome.as_ref()?;
     let handled = outcome.replaced + outcome.kept_both + outcome.skipped;
     if !outcome.not_done.is_empty() || handled == 0 {
         return None;
     }
-    let done = words.counted(Text::FinishedItems, outcome.done);
     let told = words.get(Text::SameNamesHandled);
     let told = told
         .replace("{replaced}", &outcome.replaced.to_string())
         .replace("{kept}", &outcome.kept_both.to_string())
         .replace("{skipped}", &outcome.skipped.to_string());
-    Some(format!("{done} · {told}"))
+    let finished = (outcome.done > 0).then(|| {
+        let title = words.about(Text::FinishedThese, &items(outcome.done, words));
+        title.replace("{done}", &words.copying(done(outcome.change), cx))
+    });
+    let (title, told) = match finished {
+        Some(title) => (title, Some(told)),
+        None => (told, None),
+    };
+    let accent = theme::color(Token::AccentText, cx);
+    let icon = Icon::new(IconName::Check).text_color(accent);
+    Some(banner("files-done", icon, title, told, Vec::new(), cx))
 }
 
 fn status(view: &View, shown: &FilesWindow, words: &Words, cx: &App) -> Div {
-    let naming = shown.naming.as_ref().map(|naming| match naming.trouble {
-        Some(FilesTrouble::InvalidName) => (
-            format!(
-                "{} {}",
-                words.get(Text::BadFileName),
-                words.get(Text::BadFileNameTold)
-            ),
-            true,
-        ),
-        Some(trouble) => (why(trouble, words), true),
-        None => {
-            let help = on_this_system(Text::RenamingHelp, Text::RenamingHelpOffMac, cx);
-            (words.get(help).to_owned(), false)
-        }
+    let naming = shown.naming.as_ref().map(|_| {
+        let help = on_this_system(Text::RenamingHelp, Text::RenamingHelpOffMac, cx);
+        words.get(help).to_owned()
     });
     let is_slow = view.shows_under_way;
     let counting = shown.question.as_ref().and_then(|question| match question {
@@ -849,15 +927,8 @@ fn status(view: &View, shown: &FilesWindow, words: &Words, cx: &App) -> Div {
     });
     let busy = under_way(shown, words, cx).filter(|_| is_slow).or(counting);
     let is_busy = naming.is_none() && busy.is_some();
-    let (told, is_trouble) = naming
-        .or_else(|| busy.map(|told| (told, false)))
-        .or_else(|| what_was_done(shown, words).map(|told| (told, false)))
-        .unwrap_or_else(|| (counted(shown, words, cx), false));
-    let color = if is_trouble {
-        cx.theme().danger
-    } else {
-        cx.theme().muted_foreground
-    };
+    let told = naming.or(busy);
+    let told = told.unwrap_or_else(|| counted(shown, words, cx));
     h_flex()
         .flex_none()
         .w_full()
@@ -867,7 +938,7 @@ fn status(view: &View, shown: &FilesWindow, words: &Words, cx: &App) -> Div {
         .border_t_1()
         .border_color(cx.theme().border)
         .text_size(layout::SMALL_TEXT)
-        .text_color(color)
+        .text_color(cx.theme().muted_foreground)
         .when(is_busy, |bar| {
             bar.child(Spinner::new().xsmall().color(cx.theme().muted_foreground))
         })
@@ -915,14 +986,41 @@ fn banner(
         .children(buttons)
 }
 
-fn banners(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
+fn banners(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
     let quiet = cx.theme().muted_foreground;
     let caution = theme::color(Token::StatusNeedsYou, cx);
     let host = &shown.host;
     let read_only = shown.is_read_only.then(|| {
         let icon = Icon::new(MoreIcons::Lock).text_color(quiet);
-        let told = words.get(Text::OnlyBrowseAndDownload).to_owned();
-        banner("files-read-only", icon, told, None, Vec::new(), cx)
+        let (title, told) = match view.refused_drop {
+            Some(_) => {
+                let (on_mac, off_mac) =
+                    (Text::ReadOnlyCannotUpload, Text::ReadOnlyCannotUploadOffMac);
+                (on_this_system(on_mac, off_mac, cx), None)
+            }
+            None => {
+                let next = words.about(Text::PairAgainToChange, &shown.host_name);
+                (Text::OnlyBrowseAndDownload, Some(next))
+            }
+        };
+        let title = words.get(title).to_owned();
+        banner("files-read-only", icon, title, told, Vec::new(), cx)
+    });
+    let protected = shown.protected.as_ref().map(|name| {
+        let host = host.clone();
+        let leave = Button::new("dismiss-protected")
+            .plain(cx)
+            .small()
+            .label(words.get(Text::GotIt))
+            .on_click(move |_, _, cx| act(&host, FilesAct::DismissProtected, cx));
+        banner(
+            "files-protected",
+            Icon::new(MoreIcons::Lock).text_color(caution),
+            words.about(Text::CannotDelete, name),
+            Some(words.get(Text::HoldsProtectedTold).to_owned()),
+            vec![leave],
+            cx,
+        )
     });
     let too_old = shown.is_allowed
         && shown.is_reached
@@ -951,7 +1049,7 @@ fn banners(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
         let see = Button::new("see-how-to-add")
             .plain(cx)
             .small()
-            .label(words.get(Text::HowToAddFolder))
+            .label(words.asking(Text::AllowedFoldersEllipsis, cx))
             .on_click(move |_, _, cx| see_allowed_folders(&to_see, cx));
         let leave = Button::new("dismiss-outside")
             .plain(cx)
@@ -960,7 +1058,7 @@ fn banners(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
             .on_click(move |_, _, cx| act(&to_leave, FilesAct::DismissOutside, cx));
         banner(
             "files-outside",
-            Icon::new(MoreIcons::Lock).text_color(caution),
+            Icon::new(IconName::Info).text_color(quiet),
             words.get(Text::CannotShowInFiles).to_owned(),
             Some(words.about(Text::OutsideAllowed, path)),
             vec![see, leave],
@@ -1015,10 +1113,13 @@ fn banners(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Vec<Div> {
             cx,
         )
     });
-    [read_only, no_uploads, outside, gone, offline, trouble]
-        .into_iter()
-        .flatten()
-        .collect()
+    let done = what_was_done(shown, words, cx);
+    [
+        read_only, no_uploads, outside, protected, gone, offline, trouble, done,
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 fn instead(
@@ -1039,7 +1140,11 @@ fn instead(
                 .items_center()
                 .text_center()
                 .gap(layout::GAP)
-                .child(icon.large().text_color(cx.theme().muted_foreground))
+                .child(
+                    div()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(icon.large()),
+                )
                 .child(heading(&title, layout::BODY_TEXT))
                 .children(told.map(|told| note(&told, cx)))
                 .children(button),
@@ -1060,7 +1165,7 @@ fn loading(words: &Words, cx: &App) -> Div {
     )
 }
 
-fn why_empty(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Option<Div> {
+fn why_empty(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Option<Div> {
     let host = shown.host.clone();
     let reload = {
         let host = host.clone();
@@ -1075,9 +1180,9 @@ fn why_empty(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Option<D
             .label(words.asking(Text::UpdateHostServiceEllipsis, cx))
             .on_click(move |_, _, cx| app::show_host_service(host.clone(), cx));
         return Some(instead(
-            Icon::new(IconName::Redo2),
+            Icon::new(MoreIcons::RotateCw),
             words.get(Text::UpdateToManageFiles).to_owned(),
-            Some(words.about(Text::HostServiceIsOld, &shown.host_name)),
+            Some(words.service_is_old(&shown.host_name, view.version_gap(cx).as_ref())),
             Some(update),
             cx,
         ));
@@ -1113,7 +1218,7 @@ fn why_empty(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Option<D
                 .on_click(move |_, _, cx| see_allowed_folders(&host, cx));
             return Some(instead(
                 Icon::new(MoreIcons::Lock),
-                words.get(Text::CannotShowFolder).to_owned(),
+                words.get(Text::CannotOpenFolder).to_owned(),
                 Some(words.get(Text::FolderNotAllowedTold).to_owned()),
                 Some(see),
                 cx,
@@ -1125,7 +1230,7 @@ fn why_empty(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Option<D
             trouble => why(trouble, words),
         };
         return Some(instead(
-            Icon::new(IconName::TriangleAlert),
+            Icon::new(IconName::TriangleAlert).text_color(cx.theme().danger),
             words.get(Text::CannotShowFolder).to_owned(),
             Some(told),
             Some(reload),
@@ -1149,11 +1254,18 @@ fn why_empty(shown: &FilesWindow, words: &Words, cx: &Context<View>) -> Option<D
         return Some(loading(words, cx));
     }
     if !shown.search.is_empty() {
+        let folder = shown.trail.last();
+        let folder = folder.map(|folder| folder_view::name(&folder.name, words));
+        let title = words.about(Text::NoFilesHere, &shown.search);
+        let see = Button::new("see-allowed-folders")
+            .plain(cx)
+            .label(words.asking(Text::AllowedFoldersEllipsis, cx))
+            .on_click(move |_, _, cx| see_allowed_folders(&host, cx));
         return Some(instead(
             Icon::new(IconName::Search),
-            words.about(Text::NoFilesFound, &shown.search),
-            Some(words.get(Text::OnlyThisFolderIsSearched).to_owned()),
-            None,
+            title.replace("{folder}", folder.unwrap_or(&shown.host_name)),
+            Some(words.get(Text::MayNotBeAllowedYet).to_owned()),
+            Some(see),
             cx,
         ));
     }
@@ -1235,7 +1347,7 @@ fn files(
     window: &Window,
     cx: &mut Context<View>,
 ) -> Div {
-    let instead = why_empty(shown, words, cx);
+    let instead = why_empty(view, shown, words, cx);
     let has_rows = instead.is_none();
     let is_naming = view.naming.is_some();
     let name = shown.trail.last();
@@ -1273,6 +1385,8 @@ fn files(
     let pressed = view.pressed_row.clone();
     let entity = cx.entity();
     let takes_drops = shown.can_upload();
+    let refuses_drops = shown.is_reached && shown.is_read_only;
+    let refused = cx.entity();
     let over = cx.entity();
     let list = div()
         .id("files")
@@ -1324,6 +1438,13 @@ fn files(
                     let into = view.dropping.take().and_then(|known| known.folder);
                     view.dropped(paths, into, cx);
                 });
+            })
+        })
+        .when(refuses_drops, |list| {
+            list.on_drag_move(move |event: &DragMoveEvent<ExternalPaths>, _, cx| {
+                if event.bounds.contains(&event.event.position) {
+                    refused.update(cx, View::refuses_drop);
+                }
             })
         })
         .children(instead)
@@ -1462,6 +1583,11 @@ fn row(
     let words = &look.words;
     let is_selected = shown.selected.contains(&item.path);
     let is_target = view.dropping.as_ref().and_then(|it| it.folder.as_ref()) == Some(&item.path);
+    let is_naming = shown
+        .naming
+        .as_ref()
+        .is_some_and(|naming| naming.path == item.path);
+    let is_selected = is_selected && !is_naming;
     let is_filled = is_selected && look.is_in_front || is_target;
     let on_fill = theme::color(Token::OnFill, cx);
     let quiet = if is_filled {
@@ -1488,10 +1614,12 @@ fn row(
         let naming = shown.naming.as_ref();
         naming.is_some_and(|naming| naming.path == item.path)
     });
+    let trouble = shown.naming.as_ref().filter(|_| naming.is_some());
+    let trouble = trouble.and_then(|naming| naming.trouble);
     let name = match naming {
         Some(naming) => div()
-            .flex_1()
-            .min_w_0()
+            .w(layout::FILE_NAME_WIDTH)
+            .max_w_full()
             .capture_key_down(cx.listener(View::stop_naming))
             .child(
                 Input::new(&naming.input)
@@ -1509,8 +1637,9 @@ fn row(
         .id(gpui_kit::ElementId::Name(item.path.clone().into()))
         .role(Role::ListBoxOption)
         .aria_label(label)
-        .aria_selected(is_selected)
+        .aria_selected(is_selected || is_naming)
         .test_support()
+        .relative()
         .w_full()
         .h(layout::FILE_ROW_HEIGHT)
         .px(layout::WIDE_GAP)
@@ -1560,7 +1689,8 @@ fn row(
             }
         });
     if naming.is_some() {
-        return row.into_any_element();
+        let trouble = trouble.map(|trouble| name_trouble(trouble, words, cx));
+        return row.children(trouble).into_any_element();
     }
     let list = view.list.clone();
     let row = row.on_click(move |event: &ClickEvent, window, cx| {
@@ -1599,6 +1729,44 @@ fn row(
         row
     };
     drag_out::from_row(row, item, shown, cx).into_any_element()
+}
+
+fn name_trouble(trouble: FilesTrouble, words: &Words, cx: &App) -> Div {
+    let next = match trouble {
+        FilesTrouble::InvalidName => Some(Text::BadFileNameTold),
+        FilesTrouble::Exists => Some(Text::NothingElseChanged),
+        _ => None,
+    };
+    let (title, next) = (why(trouble, words), next.map(|next| words.get(next)));
+    let label = [Some(title.as_str()), next].into_iter().flatten();
+    let label = label.collect::<Vec<_>>().join(" ");
+    let told = labelled("file-name-trouble", Role::Alert, label.into())
+        .flex()
+        .items_start()
+        .gap(layout::GAP)
+        .p(layout::GAP)
+        .rounded(layout::CONTROL_RADIUS)
+        .bg(cx.theme().popover)
+        .border_1()
+        .border_color(cx.theme().border)
+        .text_size(layout::SMALL_TEXT)
+        .child(trouble_mark(cx))
+        .child(
+            v_flex()
+                .child(div().text_color(cx.theme().danger).child(title))
+                .children(
+                    next.map(|next| div().text_color(cx.theme().muted_foreground).child(next)),
+                ),
+        );
+    div()
+        .absolute()
+        .top_full()
+        .left(layout::WIDE_GAP)
+        .child(deferred(
+            anchored()
+                .snap_to_window_with_margin(layout::GAP)
+                .child(told),
+        ))
 }
 
 fn context_menu(view: &View, shown: &FilesWindow, on_row: bool, words: &Words, cx: &App) -> Menu {

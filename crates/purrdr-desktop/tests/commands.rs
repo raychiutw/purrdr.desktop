@@ -116,6 +116,7 @@ const MAC_KEYS: &[&str] = &[
     "cmd--: SmallerText",
     "cmd-0: DefaultTextSize",
     "cmd-=: LargerText",
+    "cmd-?: OpenHelp",
     "cmd-c: CopyText in Terminal",
     "cmd-f: Find",
     "cmd-g: FindNext",
@@ -137,6 +138,7 @@ const MAC_KEYS: &[&str] = &[
     "cmd-up: LeaveFolder in Folders",
     "cmd-shift-o: OpenFirstFiles",
     "enter: RenameWithKey in FileList",
+    "space: LookWithKey in FileList",
     "cmd-down: OpenWithKey in FileList",
     "cmd-up: GoUp in FileList",
     "cmd-backspace: DeleteFiles in FileList",
@@ -204,7 +206,8 @@ const OTHER_KEYS: &[&str] = &[
     "ctrl-down: EnterFolder in Folders",
     "ctrl-up: LeaveFolder in Folders",
     "ctrl-shift-o: OpenFirstFiles",
-    "enter: OpenWithKey in FileList",
+    "enter: OpenFile in FileList",
+    "space: QuickLookSelected in FileList",
     "delete: DeleteFiles in FileList",
     "f2: RenameFile in FileList",
     "ctrl-a: SelectAll in FileList",
@@ -233,10 +236,10 @@ const SHARED_KEYS: &[&str] = &[
     "down: MoveInFiles in FileList",
     "shift-down: MoveInFiles in FileList",
     "home: MoveInFiles in FileList",
+    "home: NarrowestPanel in ChatPanelEdge",
     "shift-home: MoveInFiles in FileList",
     "end: MoveInFiles in FileList",
     "shift-end: MoveInFiles in FileList",
-    "space: LookWithKey in FileList",
     "+: ZoomPictureIn in PictureViewer",
     "-: ZoomPictureOut in PictureViewer",
     "0: FitPicture in PictureViewer",
@@ -260,6 +263,7 @@ const SHARED_KEYS: &[&str] = &[
     "down: LineDown in Diff",
     "down: KeepComposing in (Composer || FindBar) && composing > Input",
     "end: LatestMessage",
+    "end: WidestPanel in ChatPanelEdge",
     "end: NoAction in Terminal",
     "end: MoveEnd in Composer > Input",
     "end: LatestMessage in Composer && empty > Input",
@@ -283,6 +287,7 @@ const SHARED_KEYS: &[&str] = &[
     "left: LeaveFolder in Folders",
     "left: PaneToLeft in Layout",
     "left: PreviousPicture in PictureViewer",
+    "left: WidenPanel in ChatPanelEdge",
     "left: KeepComposing in (Composer || FindBar) && composing > Input",
     "pagedown: PageDown",
     "pagedown: NoAction in Terminal",
@@ -293,6 +298,7 @@ const SHARED_KEYS: &[&str] = &[
     "right: EnterFolder in Folders",
     "right: PaneToRight in Layout",
     "right: NextPicture in PictureViewer",
+    "right: NarrowPanel in ChatPanelEdge",
     "right: KeepComposing in (Composer || FindBar) && composing > Input",
     "shift-enter: FindBefore in FindBar",
     "shift-enter: KeepComposing in (Composer || FindBar) && composing > Input",
@@ -465,6 +471,7 @@ fn every_command_has_a_name_and_does_something(cx: &mut TestAppContext) {
                         | Text::ShowHost
                         | Text::SortBy
                         | Text::TerminalTabsStay
+                        | Text::ReadOnlyInFilesMenu
                         | Text::TerminalTabs
                         | Text::NotInGit
                         | Text::WorkspaceNamed

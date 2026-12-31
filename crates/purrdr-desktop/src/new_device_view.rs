@@ -17,6 +17,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::controls::ButtonLook as _;
+use crate::dialogs::OpensDialogs as _;
 use crate::keys::PasteText;
 use crate::parts::{
     Words, bordered_card, device_name, labelled, paragraph, small_note, small_trouble,
@@ -116,7 +117,7 @@ impl NewDeviceView {
         let form = cx.new(|cx| Asking::new(desktop, device, window, cx));
         let focus = form.read(cx).focus.clone();
         let title = words.get(Text::NewDeviceWantsToJoin);
-        let dialog = window.open_dialog(cx, move |dialog, _, _| {
+        let dialog = window.show_dialog(cx, move |dialog, _, _| {
             dialog
                 .title(title)
                 .width(layout::NARROW_DIALOG_WIDTH)
@@ -258,7 +259,7 @@ impl Asking {
         };
         let digits: Vec<_> = self.code.chars().collect();
         let cells = (0..CODE_LENGTH).map(|place| {
-            let is_next = has_focus && place == digits.len().min(CODE_LENGTH - 1);
+            let is_next = has_focus && !is_wrong && place == digits.len();
             h_flex()
                 .justify_center()
                 .w(layout::CODE_DIGIT.width)

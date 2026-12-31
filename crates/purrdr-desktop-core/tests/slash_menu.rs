@@ -1,16 +1,16 @@
 mod support;
 
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use jiff::Timestamp;
 use purrdr_desktop_core::{
     Action, Caret, ChatStatus, Columns, CommandSource, Composer, Language, LanguageChoice,
     RowContent, SlashAct, SlashList, ToAttach, Typed,
 };
-use purrdr_desktop_testing::{FakeChat, FakeMessage, command};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage, command};
 use serde_json::{Value, json};
-use support::Running;
 use support::writing::{id, open, opened, outgoing, send, two_chats, write};
+use support::{Running, opened_at_noon};
 
 const LIST: &str = "slash.list";
 const REFUNDS: &str = "Refund retries";
@@ -29,7 +29,11 @@ fn commands() -> Vec<Value> {
 }
 
 fn talking_when(prepare: impl FnOnce(&Running)) -> Running {
-    let running = Running::with_a_host();
+    talking_on(Computer::new(), prepare)
+}
+
+fn talking_on(computer: Computer, prepare: impl FnOnce(&Running)) -> Running {
+    let running = Running::with_the_host_of(computer);
     let host = running.computer.host.clone();
     host.has_commands(commands());
     host.shows(two_chats());
@@ -50,11 +54,13 @@ fn talking() -> Running {
     talking_when(|_| {})
 }
 
+fn says_hello(running: &Running) {
+    let hello = FakeMessage::agent("m0", "Hello");
+    running.computer.host.writes("t1", [hello]);
+}
+
 fn talking_with_messages() -> Running {
-    talking_when(|running| {
-        let hello = FakeMessage::agent("m0", "Hello");
-        running.computer.host.writes("t1", [hello]);
-    })
+    talking_when(says_hello)
 }
 
 fn talking_to_codex() -> Running {
@@ -478,11 +484,12 @@ fn what_a_host_command_printed_is_shown_with_it() {
 
 #[test]
 fn a_host_command_counts_while_it_runs() {
-    let mut running = talking_with_messages();
+    let mut running = talking_on(opened_at_noon(), says_hello);
     running.apply(Action::LookAtMainWindow(Some(Columns::Two)));
     let host = running.computer.host.clone();
     host.shows([FakeChat::new("t1", REFUNDS).status("working")]);
-    let started = SystemTime::now() - Duration::from_secs(20);
+    let opened = running.computer.opens_at.expect("固定的時鐘");
+    let started = opened - Duration::from_millis(20_500);
     let started = Timestamp::try_from(started).expect("時間");
     host.writes(
         "t1",
@@ -493,17 +500,16 @@ fn a_host_command_counts_while_it_runs() {
         let time = running.state().host_command_runs_for();
         time.map(|time| time.as_secs())
     };
-    let before = time(&running).expect("時間");
-    assert!(before >= 10);
+    assert_eq!(time(&running), Some(20));
     for _ in 0..3 {
         running.wait(1);
     }
-    assert_eq!(time(&running), Some(before + 3));
+    assert_eq!(time(&running), Some(23));
     running.apply(Action::LookAtMainWindow(None));
     for _ in 0..3 {
         running.wait(1);
     }
-    assert_eq!(time(&running), Some(before + 6));
+    assert_eq!(time(&running), Some(26));
     assert_eq!(running.chats()[0].status, ChatStatus::Working);
     host.writes("t1", [shell_output("c2", "ok", "")]);
     running.settle();
@@ -554,4 +560,81 @@ fn a_computer_that_may_only_watch_has_no_menu() {
     write(&mut running, "/re");
     assert!(composer(&running).blocked.is_some());
     assert!(list(&running).is_none());
+}
+
+fn ended_with(id: &str, code: Option<i64>) -> FakeMessage {
+    let mut output =
+        json!({"type": "shellOutput", "stdout": "", "stderr": "", "isTruncated": false});
+    if let Some(code) = code {
+        output["exitCode"] = code.into();
+    }
+    FakeMessage::new(id, "user").part(output)
+}
+
+#[test]
+fn a_host_command_keeps_the_code_it_ended_with_whoever_ran_it() {
+    for agent in ["claude", "codex"] {
+        let mut running = talking_when(|running| {
+            let host = &running.computer.host;
+            host.shows([chat_with(agent)]);
+            let at = "2026-12-20T08:00:00Z";
+            host.writes(
+                "t1",
+                [
+                    shell_input("c1", "true", at),
+                    ended_with("c2", Some(0)),
+                    shell_input("c3", "swift tset", at),
+                    ended_with("c4", Some(64)),
+                    shell_input("c5", "ls", at),
+                    ended_with("c6", None),
+                ],
+            );
+        });
+        running.settle();
+        let rows = running.state().conversation().rows.iter();
+        let codes: Vec<_> = rows
+            .filter_map(|row| match &row.content {
+                RowContent::HostCommand(ran) => ran.output.as_ref().map(|output| output.exit_code),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(codes, [Some(0), Some(64), None], "{agent}");
+    }
+}
+
+fn writes_a_host_command(agent: &str, is_new_host: bool) -> Running {
+    let mut running = talking_when(|running| {
+        let host = &running.computer.host;
+        host.shows([chat_with(agent)]);
+        if is_new_host {
+            host.pages().tells_running_output();
+        }
+    });
+    write(&mut running, "!ls");
+    running
+}
+
+#[test]
+fn a_host_command_says_where_its_result_is_read() {
+    for (agent, is_new_host, in_terminal) in [
+        ("claude", false, false),
+        ("claude", true, false),
+        ("codex", false, true),
+        ("codex", true, false),
+        ("agy", false, true),
+        ("agy", true, true),
+    ] {
+        let running = writes_a_host_command(agent, is_new_host);
+        assert!(composer(&running).runs_on_host, "{agent}");
+        let told = composer(&running).result_in_terminal;
+        assert_eq!(told, in_terminal, "{agent} {is_new_host}");
+    }
+}
+
+#[test]
+fn a_host_command_of_codex_is_sent_as_it_is() {
+    let mut running = writes_a_host_command("codex", true);
+    send(&mut running, "!ls");
+    assert_eq!(running.computer.host.agent().prompts(), ["!ls"]);
+    assert!(!composer(&running).runs_on_host);
 }

@@ -1,6 +1,7 @@
 use std::ops::RangeInclusive;
 
 pub const PANEL_WIDTHS: RangeInclusive<f32> = 260. ..=440.;
+pub const PANEL_WIDTH_STEP: f32 = 10.;
 pub(crate) const DEFAULT_PANEL_WIDTH: f32 = 300.;
 const LEAST_CONVERSATION_WIDTH: f32 = 420.;
 

@@ -16,6 +16,7 @@ use tokio::time::{Instant, sleep};
 use crate::absences::ToCount;
 use crate::adding::{Attempt, Progress};
 use crate::attachments::{AttachmentId, NotAttached};
+use crate::background::WorkflowSeen;
 use crate::chat_view::Reloads;
 use crate::chats::ChatKey;
 use crate::cloudflare::{CloudflareDoor, PublicCloudflare};
@@ -32,7 +33,7 @@ use crate::new_devices::NewDeviceWait;
 use crate::new_version::{Build, CheckFailure, NewVersion, ToCheck};
 use crate::offline::Shelved;
 use crate::pages::PageNews;
-use crate::relay_access::{RelayJoined, device_of};
+use crate::relay_access::{RelayChanged, RelayJoined, device_of};
 use crate::relay_setup::{ReadyRelay, SetupNews};
 use crate::relay_upkeep::RelayTended;
 use crate::reminders::ToRemind;
@@ -225,6 +226,7 @@ impl Updates {
 pub(crate) enum Event {
     Adding(Attempt, Progress),
     Editing(Attempt, EditNews),
+    RelayChanged(RelayChanged),
     Tested(u64, TestNews),
     ThisComputer(ThisComputer),
     Watched(HostId, u64, Instant, News),
@@ -261,6 +263,7 @@ pub(crate) enum Event {
     Finished(HostId, u64, Done),
     FileWentOn(HostPath, u64, FileProgress),
     Page(u64, PageNews),
+    Workflow(u64, WorkflowSeen),
     LeftBehind(HostId),
     HostKeyStays(String),
     Transfer(TransferId, TransferNews),

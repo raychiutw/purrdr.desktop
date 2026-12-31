@@ -1,12 +1,13 @@
 mod support;
 
+use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::{Role, TestAppContext};
 use purrdr_desktop::{MenuLine, System};
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{
-    Computer, FakeOtherChat, FakeProject, FakeSource, FakeTool, Herdr, refused,
+    Computer, FakeOtherChat, FakeProject, FakeSource, FakeTool, Herdr, chat_fields, refused,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use support::{Notices, SELECT_ALL, Screen, pair, strike, type_text};
 
 type Source = (&'static str, &'static str);
@@ -66,6 +67,12 @@ fn beside_herdr(source: Source, system: System, cx: &mut TestAppContext) -> Scre
 fn shows(screen: &mut Screen, label: &str) -> bool {
     let main = screen.main;
     screen.shows(main, label)
+}
+
+fn says(screen: &mut Screen, label: &str) -> bool {
+    let main = screen.main;
+    let found = screen.step(main, |window, _| window.find_all_by_label(label));
+    !found.is_empty()
 }
 
 fn click(screen: &mut Screen, id: &'static str) {
@@ -315,7 +322,7 @@ fn an_unknown_outcome_leads_to_the_list(cx: &mut TestAppContext) {
     is_told(
         &mut screen,
         "Not Sure It Was Created",
-        "The connection dropped before the host answered. Check the list before you try again.",
+        "The connection dropped before the host answered. Look at the list, or try again. Trying again doesn’t create a second one.",
     );
     assert!(!has(&mut screen, START));
     click(&mut screen, "show-list");
@@ -605,4 +612,123 @@ fn a_bot_whose_choices_cannot_be_read_says_who_decides(cx: &mut TestAppContext) 
     screen.settle();
     assert!(shows(&mut screen, told));
     assert!(!is_off(&mut screen, START));
+}
+
+fn plain_chat<'a>(
+    fields: Option<Value>,
+    language: Language,
+    system: System,
+    cx: &'a mut TestAppContext,
+) -> Screen<'a> {
+    let source = SOURCES[0];
+    let tool = FakeTool::new(source.0, source.1).creates(&["chat"]);
+    let computer = with([tool], Herdr::NotInstalled, source);
+    if let Some(fields) = fields {
+        computer.host.asks_for_a_chat(fields);
+    }
+    let language = LanguageChoice::Fixed(language);
+    computer
+        .open("en-US")
+        .apply(Action::ChooseLanguage(language));
+    let mut screen = on(computer, system, cx);
+    screen.press(new_keys(system));
+    screen.settle();
+    screen
+}
+
+fn new_keys(system: System) -> &'static str {
+    match system {
+        System::Mac => "cmd-n",
+        System::Windows | System::Linux => "ctrl-n",
+    }
+}
+
+#[gpui_kit::test]
+fn a_plain_chat_is_started_with_the_keyboard(cx: &mut TestAppContext) {
+    let mut screen = plain_chat(None, Language::English, System::CURRENT, cx);
+    let main = screen.main;
+    assert!(shows(&mut screen, "New Chat"));
+    assert!(!has(&mut screen, "new-item-project"));
+    assert!(!has(&mut screen, "new-item-worktree"));
+    assert!(!has(&mut screen, "new-item-mode"));
+    assert!(says(&mut screen, "First Message (Optional)"));
+    type_text(&mut screen, "Explain this error");
+    for _ in 0..80 {
+        if screen.find(main, START).focused() == Some(true) {
+            break;
+        }
+        screen.press("tab");
+    }
+    assert_eq!(screen.find(main, START).focused(), Some(true));
+    strike(&mut screen, "enter");
+    screen.settle();
+    assert!(!has(&mut screen, START));
+    let asked = screen.computer.host.asked_to(CREATE);
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0]["chat"]["first_message"], "Explain this error");
+}
+
+#[gpui_kit::test]
+fn the_menu_lists_a_plain_chat_of_another_tool(cx: &mut TestAppContext) {
+    let source = SOURCES[1];
+    let tool = FakeTool::new(source.0, source.1).creates(&["chat", "project"]);
+    let computer = with([tool], Herdr::NotInstalled, source);
+    let mut screen = on(computer, System::Mac, cx);
+    let main = screen.main;
+    click(&mut screen, PLUS);
+    let lines = screen.panels.menu().expect("選單");
+    let named = lines.iter().map(|line| match line {
+        MenuLine::Pictured { name, .. } => name.as_str(),
+        _ => "",
+    });
+    assert_eq!(named.collect::<Vec<_>>(), ["New Chat", "New in Project…"]);
+    screen.pick(main, "New Chat");
+    screen.settle();
+    assert!(has(&mut screen, START));
+    assert_eq!(label(&mut screen, "new-item-agent"), "Agent: Claude Code");
+}
+
+#[gpui_kit::test]
+fn a_first_message_the_host_needs_is_not_called_optional(cx: &mut TestAppContext) {
+    let fields = chat_fields(&["first_message"]);
+    let mut screen = plain_chat(Some(fields), Language::English, System::Mac, cx);
+    assert!(says(&mut screen, "First Message"));
+    assert!(!says(&mut screen, "First Message (Optional)"));
+    assert!(is_off(&mut screen, START));
+    type_text(&mut screen, "Explain this error");
+    assert!(!is_off(&mut screen, START));
+}
+
+#[gpui_kit::test]
+fn a_field_nobody_here_knows_asks_for_a_newer_purrdr(cx: &mut TestAppContext) {
+    let fields = json!([
+        {"name": "agent", "is_required": true}, {"name": "opening", "is_required": true},
+        {"name": "planet", "is_required": true},
+    ]);
+    let mut screen = plain_chat(Some(fields), Language::English, System::Mac, cx);
+    is_told(
+        &mut screen,
+        "Update Purrdr to Add This Here",
+        "Studio Mac asks for something this version doesn’t know. Until then, add it in Nestor on the host.",
+    );
+    assert!(is_off(&mut screen, START));
+}
+
+#[gpui_kit::test]
+fn an_unknown_outcome_can_be_tried_again_safely(cx: &mut TestAppContext) {
+    let mut screen = plain_chat(None, Language::TraditionalChinese, System::Mac, cx);
+    screen.computer.host.loses_answers_to_new(1);
+    click(&mut screen, START);
+    screen.settle();
+    is_told(
+        &mut screen,
+        "不確定有沒有建立成功",
+        "連線在主機回覆前中斷了。請看列表裡有沒有，或再試一次；再試一次不會多出一個。",
+    );
+    click(&mut screen, "create-item-again");
+    screen.settle();
+    assert!(!has(&mut screen, "new-item-status"));
+    let asked = screen.computer.host.asked_to(CREATE);
+    assert_eq!(asked.len(), 2);
+    assert_eq!(asked[0]["idempotency_key"], asked[1]["idempotency_key"]);
 }

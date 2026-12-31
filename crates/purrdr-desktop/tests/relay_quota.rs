@@ -150,7 +150,7 @@ fn the_relay_usage_is_written_in_chinese_too(cx: &mut TestAppContext) {
     assert_eq!(
         label(&mut screen, settings, "relay-quota"),
         format!(
-            "今天的免費額度, 21%, 約 412,600／2,000,000 則 · {} 重設",
+            "今天的免費額度, 21%, 約 412,600 / 2,000,000 則 · {} 重設",
             resets_at()
         )
     );

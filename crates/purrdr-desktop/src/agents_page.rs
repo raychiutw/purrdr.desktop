@@ -9,7 +9,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::controls::{ButtonLook as _, Switch};
-use crate::parts::{Command, Words, labelled, note, small_note};
+use crate::parts::{Command, Words, labelled, note};
 use crate::upkeep_parts::{
     Door, Mark, act, door, group, not_read, offline, read_only, reading, too_old, why,
 };
@@ -45,7 +45,7 @@ pub fn page(host: &Host, upkeep: &HostUpkeep, words: &Words, cx: &App) -> Div {
         .w_full()
         .gap(layout::GUIDE_GAP)
         .children(offline(host, words, cx))
-        .children(read_only(host, words, cx));
+        .children(read_only(host, Text::CannotChangeReadOnly, words, cx));
     let trouble = agents.now.trouble;
     let trouble = trouble.filter(|trouble| *trouble != UpkeepTrouble::Offline);
     let trouble = trouble.map(|trouble| match trouble {
@@ -56,6 +56,7 @@ pub fn page(host: &Host, upkeep: &HostUpkeep, words: &Words, cx: &App) -> Div {
         Some(known) => {
             let rows = known.iter().map(|agent| row(host, agent, words, cx));
             page.child(group(rows.map(IntoElement::into_any_element), cx))
+                .children(by_hand(host, &known, words, cx))
                 .children(trouble)
         }
         None if trouble.is_some() => page.children(trouble),
@@ -80,45 +81,40 @@ fn row(host: &Host, agent: &AgentOnHost, words: &Words, cx: &App) -> Div {
         agent.is_on,
         move |on, _, cx| act(&id, UpkeepAct::TurnAgent(kind.clone(), on), cx),
     );
-    let command = agent
-        .note
-        .as_ref()
-        .and_then(|note| note.command(&agent.kind));
-    let command = command.filter(|_| !host.read_only);
-    v_flex()
+    h_flex()
         .w_full()
-        .gap(layout::GAP)
+        .gap(layout::WIDE_GAP)
         .child(
-            h_flex()
-                .w_full()
-                .gap(layout::WIDE_GAP)
-                .child(
-                    labelled(format!("agent-{key}"), Role::Label, label.into())
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w_0()
-                        .child(name.clone())
-                        .children(told.map(|(mark, told)| status(mark, told, cx))),
-                )
-                .children(next(host, agent, words, cx).filter(|_| may_change))
-                .when(is_turning, |row| {
-                    let quiet = cx.theme().muted_foreground;
-                    row.child(Spinner::new().small().color(quiet))
-                })
-                .child(switch.small().disabled(!may_change || agent.waits())),
+            labelled(format!("agent-{key}"), Role::Label, label.into())
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_w_0()
+                .child(name.clone())
+                .children(told.map(|(mark, told)| status(mark, told, cx))),
         )
-        .children(command.map(|command| {
-            v_flex()
-                .w_full()
-                .gap(layout::TAG_GAP)
-                .child(small_note(words.get(Text::IfItKeepsFailing), cx))
-                .child(Command::new(
-                    format!("set-up-{key}-command"),
-                    command,
-                    words,
-                ))
-        }))
+        .children(next(host, agent, words, cx).filter(|_| may_change))
+        .when(is_turning, |row| {
+            let quiet = cx.theme().muted_foreground;
+            row.child(Spinner::new().small().color(quiet))
+        })
+        .child(switch.small().disabled(!may_change || agent.waits()))
+}
+
+fn by_hand(host: &Host, agents: &[AgentOnHost], words: &Words, cx: &App) -> Option<Div> {
+    let commands = agents.iter().filter_map(|agent| {
+        let command = agent.note.as_ref()?.command(&agent.kind)?;
+        let id = format!("set-up-{}-command", agent.kind.as_str());
+        Some(Command::new(id, command, words))
+    });
+    let commands: Vec<_> = commands.collect();
+    (!host.read_only && !commands.is_empty()).then(|| {
+        v_flex()
+            .w_full()
+            .gap(layout::GAP)
+            .child(note(words.get(Text::IfItKeepsFailing), cx))
+            .children(commands)
+    })
 }
 
 fn status(mark: Mark, told: String, cx: &App) -> Div {

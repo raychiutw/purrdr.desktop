@@ -41,6 +41,7 @@ pub enum FilesAct {
     LoadMore,
     Reload,
     DismissOutside,
+    DismissProtected,
     Open(String),
     OpenSelected,
     QuickLook {
@@ -79,6 +80,25 @@ pub enum FilesAct {
     DismissTransfer(TransferId),
     ClearTransfers,
     CancelAllTransfers,
+}
+
+impl FilesAct {
+    fn leaves_what_was_told(&self) -> bool {
+        matches!(
+            self,
+            Self::DismissProtected
+                | Self::Go(_)
+                | Self::GoBack
+                | Self::GoForward
+                | Self::GoUp
+                | Self::Download { .. }
+                | Self::NewFolder
+                | Self::Rename(_)
+                | Self::PickDestination { .. }
+                | Self::Delete
+                | Self::Upload { .. }
+        )
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -160,6 +180,7 @@ pub struct FilesWindow {
     pub is_loading_rest: bool,
     pub trouble: Option<FilesTrouble>,
     pub outside: Option<String>,
+    pub protected: Option<String>,
     pub selected: BTreeSet<String>,
     pub at: Option<String>,
     pub sort: FileSort,
@@ -296,6 +317,7 @@ impl FilesDuty {
 
 struct ToDelete {
     paths: Vec<String>,
+    folders: Vec<String>,
     asking: Option<u64>,
     is_asked: bool,
     shown: Deleting,
@@ -315,6 +337,7 @@ struct Open {
     browsing: Browsing,
     to_show: Option<String>,
     outside: Option<String>,
+    protected: Option<String>,
     asking: Option<Asking>,
     agreed_pages: BTreeSet<String>,
     naming: Option<Naming>,
@@ -599,8 +622,12 @@ impl FilesWindows {
         };
         let can_choose = has(Capability::SameNameChoices);
         let may_change = hosts.may_tend(host).is_ok();
+        let may_transfer = match &act {
+            FilesAct::TryTransferAgain(id) => may_change || !self.transfers.is_upload(*id),
+            _ => true,
+        };
         let kept = self.kept(host);
-        if !kept.is_allowed {
+        if !kept.is_allowed || !may_transfer {
             return;
         }
         let folder = kept
@@ -620,6 +647,9 @@ impl FilesWindows {
         let Some(open) = kept.open.as_mut().filter(|_| is_inside) else {
             return;
         };
+        if act.leaves_what_was_told() {
+            open.protected = None;
+        }
         let browsing = &mut open.browsing;
         let is_free = open.changing.is_none() && open.to_change.is_none();
         match act {
@@ -647,6 +677,7 @@ impl FilesWindows {
                 browsing.reload();
             }
             FilesAct::DismissOutside => open.outside = None,
+            FilesAct::DismissProtected => {}
             FilesAct::Open(path) => self.open_item(host, &path, false),
             FilesAct::OpenSelected => {
                 let selected = browsing.selected_items();
@@ -774,12 +805,19 @@ impl FilesWindows {
                 {
                     open.deleting = Some(ToDelete {
                         paths: selected.iter().map(|item| item.path.clone()).collect(),
+                        folders: selected
+                            .iter()
+                            .filter(|item| item.is_folder)
+                            .map(|item| item.path.clone())
+                            .collect(),
                         asking: None,
                         is_asked: false,
                         shown: Deleting {
                             name: first.name.clone(),
                             items: selected.len(),
                             is_folder: first.is_folder,
+                            has_folder: selected.iter().any(|item| item.is_folder),
+                            names: selected.iter().map(|item| item.name.clone()).collect(),
                             files: 0,
                             folders: 0,
                             is_counting: true,
@@ -788,7 +826,7 @@ impl FilesWindows {
                     });
                 }
             }
-            FilesAct::Answer(agrees) => self.answer(host, agrees, may_change),
+            FilesAct::Answer(agrees) => self.answer(host, agrees, hosts.may_tend(host).err()),
             FilesAct::DismissOutcome => {
                 open.outcome = None;
                 open.left = None;
@@ -822,15 +860,26 @@ impl FilesWindows {
         }
     }
 
-    fn answer(&mut self, host: &HostId, agrees: bool, may_change: bool) {
+    fn answer(&mut self, host: &HostId, agrees: bool, blocked: Option<Blocked>) {
         let relay = self.asks_about_relay(host);
         let Some(open) = self.kept(host).open.as_mut() else {
             return;
         };
         if let Some(deleting) = open.deleting.take() {
             let may_delete = !deleting.shown.is_counting && deleting.shown.trouble.is_none();
-            if agrees && may_change && may_delete {
-                open.to_change = Some(ToChange::Delete(deleting.paths));
+            if agrees && may_delete {
+                let change = ToChange::Delete {
+                    paths: deleting.paths,
+                    folders: deleting.folders,
+                    already: Vec::new(),
+                };
+                match blocked {
+                    None => open.to_change = Some(change),
+                    Some(blocked) => {
+                        let changed = change.clone().blocked(blocked.into());
+                        open.changed(change, changed);
+                    }
+                }
             }
             return;
         }
@@ -909,6 +958,7 @@ impl FilesWindows {
             name: name_of(path).to_owned(),
             is_folder: false,
             size,
+            files: None,
             opens: Some(how),
             trouble,
         };
@@ -928,6 +978,7 @@ impl FilesWindows {
             name: name_of(&item.path).to_owned(),
             is_folder: item.is_folder,
             size: item.size.unwrap_or_default(),
+            files: None,
             opens: None,
             trouble: None,
         });
@@ -1056,6 +1107,10 @@ impl FilesWindows {
                         Ok(counted) => {
                             deleting.shown.files = counted.files;
                             deleting.shown.folders = counted.folders;
+                        }
+                        Err(FilesTrouble::HoldsProtected) => {
+                            open.protected = Some(deleting.shown.name.clone());
+                            open.deleting = None;
                         }
                         Err(trouble) => deleting.shown.trouble = Some(trouble),
                     }
@@ -1237,6 +1292,7 @@ impl FilesWindows {
                     }
                 }),
                 outcome: open.outcome.clone(),
+                protected: open.protected.clone(),
                 transfers,
                 takes_uploads: has(Capability::FolderUploads),
             });
@@ -1425,6 +1481,7 @@ impl Open {
             mut outcome,
             placed,
         } = changed;
+        change.counts_what_went_before(&mut outcome);
         let was_done = outcome.done > 0;
         self.left = change.what_is_left(&outcome);
         outcome.can_try_again = self.left.is_some();

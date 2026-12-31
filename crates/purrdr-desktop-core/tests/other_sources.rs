@@ -1,11 +1,11 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, Asked, Blocked, ChatSort, ChatStatus, Columns, Content, ConversationPhase, Hindrance,
-    HostStatus, HostTrouble, Language, LookElsewhere, NotSent, NotificationKind, NotificationTag,
-    OutgoingStatus, PanelSection, RequestAct, RequestNotice, RowContent, SourceTrouble, StopTold,
-    Stopping, TerminalEnd, TerminalFit, TerminalSize, TerminalStatus, Typed, Verdict, ViewAct,
-    Viewer,
+    Action, AlsoStopped, Asked, Blocked, ChatSort, ChatStatus, Columns, Content, ConversationPhase,
+    Hindrance, HostStatus, HostTrouble, Language, LookElsewhere, NotSent, NotificationKind,
+    NotificationTag, OutgoingStatus, PanelSection, RequestAct, RequestNotice, RowContent,
+    SourceTrouble, StopTold, Stopping, TerminalEnd, TerminalFit, TerminalSize, TerminalStatus,
+    Typed, Verdict, ViewAct, Viewer,
 };
 use purrdr_desktop_testing::{
     FakeChat, FakeMessage, FakeOtherChat, FakeReply, FakeSource, Herdr, approval, asked_elsewhere,
@@ -847,7 +847,7 @@ fn stopping_elsewhere_may_end_background_work_too() {
         assert!(chat.stopping_may_end_more());
         stop(&mut running);
         assert_eq!(running.computer.host.agent().stops(), 1);
-        let told = Stopping::Told(StopTold::Stopped { still_running: 0 });
+        let told = Stopping::Told(StopTold::StoppedElsewhere(AlsoStopped::CannotTell));
         assert_eq!(running.state().composer().stopping, told);
         open(&mut running, "Refund retries");
         let chat = running.state().selected_chat().expect("聊天");
