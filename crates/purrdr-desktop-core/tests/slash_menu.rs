@@ -1,16 +1,16 @@
 mod support;
 
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use jiff::Timestamp;
 use purrdr_desktop_core::{
     Action, Caret, ChatStatus, Columns, CommandSource, Composer, Language, LanguageChoice,
     RowContent, SlashAct, SlashList, ToAttach, Typed,
 };
-use purrdr_desktop_testing::{FakeChat, FakeMessage, command};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage, command};
 use serde_json::{Value, json};
-use support::Running;
 use support::writing::{id, open, opened, outgoing, send, two_chats, write};
+use support::{Running, noon, opened_at_noon};
 
 const LIST: &str = "slash.list";
 const REFUNDS: &str = "Refund retries";
@@ -29,7 +29,11 @@ fn commands() -> Vec<Value> {
 }
 
 fn talking_when(prepare: impl FnOnce(&Running)) -> Running {
-    let running = Running::with_a_host();
+    talking_on(Computer::new(), prepare)
+}
+
+fn talking_on(computer: Computer, prepare: impl FnOnce(&Running)) -> Running {
+    let running = Running::with_the_host_of(computer);
     let host = running.computer.host.clone();
     host.has_commands(commands());
     host.shows(two_chats());
@@ -50,11 +54,13 @@ fn talking() -> Running {
     talking_when(|_| {})
 }
 
+fn says_hello(running: &Running) {
+    let hello = FakeMessage::agent("m0", "Hello");
+    running.computer.host.writes("t1", [hello]);
+}
+
 fn talking_with_messages() -> Running {
-    talking_when(|running| {
-        let hello = FakeMessage::agent("m0", "Hello");
-        running.computer.host.writes("t1", [hello]);
-    })
+    talking_when(says_hello)
 }
 
 fn talking_to_codex() -> Running {
@@ -478,11 +484,11 @@ fn what_a_host_command_printed_is_shown_with_it() {
 
 #[test]
 fn a_host_command_counts_while_it_runs() {
-    let mut running = talking_with_messages();
+    let mut running = talking_on(opened_at_noon(), says_hello);
     running.apply(Action::LookAtMainWindow(Some(Columns::Two)));
     let host = running.computer.host.clone();
     host.shows([FakeChat::new("t1", REFUNDS).status("working")]);
-    let started = SystemTime::now() - Duration::from_secs(20);
+    let started = noon() - Duration::from_millis(20_500);
     let started = Timestamp::try_from(started).expect("時間");
     host.writes(
         "t1",
@@ -493,17 +499,16 @@ fn a_host_command_counts_while_it_runs() {
         let time = running.state().host_command_runs_for();
         time.map(|time| time.as_secs())
     };
-    let before = time(&running).expect("時間");
-    assert!(before >= 10);
+    assert_eq!(time(&running), Some(20));
     for _ in 0..3 {
         running.wait(1);
     }
-    assert_eq!(time(&running), Some(before + 3));
+    assert_eq!(time(&running), Some(23));
     running.apply(Action::LookAtMainWindow(None));
     for _ in 0..3 {
         running.wait(1);
     }
-    assert_eq!(time(&running), Some(before + 6));
+    assert_eq!(time(&running), Some(26));
     assert_eq!(running.chats()[0].status, ChatStatus::Working);
     host.writes("t1", [shell_output("c2", "ok", "")]);
     running.settle();
