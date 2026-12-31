@@ -95,6 +95,13 @@ pub struct ScreenPoint {
     pub right_half: bool,
 }
 
+#[derive(Clone, PartialEq, Eq)]
+pub struct ScreenLetter {
+    pub text: String,
+    pub column: usize,
+    pub width: usize,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SelectionUnit {
     Letter,
@@ -311,6 +318,24 @@ impl TerminalScreen {
         self.text_between(Point::new(line, Column(0)), end)
             .trim_end()
             .to_owned()
+    }
+
+    pub fn letters(&self, row: usize, reaches: usize) -> Vec<ScreenLetter> {
+        let row = &self.term.grid()[self.line(row)];
+        let spacers = Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER;
+        let cells = row.into_iter().enumerate();
+        let cells = cells.filter(|(_, cell)| !cell.flags.intersects(spacers));
+        let mut letters: Vec<_> = cells
+            .map(|(column, cell)| ScreenLetter {
+                text: cell_text(cell),
+                column,
+                width: cell_width(cell),
+            })
+            .collect();
+        let is_wanted = |letter: &ScreenLetter| letter.column < reaches || letter.text != " ";
+        let wanted = letters.iter().rposition(is_wanted);
+        letters.truncate(wanted.map_or(0, |last| last + 1));
+        letters
     }
 
     pub(crate) fn rows_from(&self, first: usize) -> Vec<String> {

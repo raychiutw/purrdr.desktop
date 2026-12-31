@@ -529,6 +529,14 @@ pub fn title_bar_button(
         .accessibility_label(label)
 }
 
+pub fn stop_square(cx: &App) -> Div {
+    div()
+        .flex_none()
+        .size(layout::STOP_SQUARE)
+        .rounded(layout::TIGHT_GAP)
+        .bg(cx.theme().foreground)
+}
+
 pub fn text_button(id: impl Into<ElementId>, color: Hsla, cx: &App) -> Button {
     let pressed = theme::color(Token::PressedWash, cx);
     Button::new(id).small().custom(

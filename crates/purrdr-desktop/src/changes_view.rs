@@ -209,7 +209,8 @@ impl Render for ChangesView {
             .into_any_element()
         };
         let body = if changes.files.is_empty() {
-            nothing(changes, &words, cx)
+            let host = state.chat_behind().map(|chat| chat.host.as_str());
+            nothing(changes, host.unwrap_or_default(), &words, cx)
         } else {
             self.list(&state, &words, window, cx)
         };
@@ -257,7 +258,7 @@ pub fn told(trouble: ChangesTrouble) -> Text {
     why(trouble).1
 }
 
-fn nothing(changes: &Changes, words: &Words, cx: &App) -> Div {
+fn nothing(changes: &Changes, host: &str, words: &Words, cx: &App) -> Div {
     let quiet = cx.theme().muted_foreground;
     let Some(trouble) = changes.trouble else {
         if changes.read_at.is_none() {
@@ -274,6 +275,10 @@ fn nothing(changes: &Changes, words: &Words, cx: &App) -> Div {
             .children(branch.map(|branch| small_note(&branch, cx)));
     };
     let (title, told) = why(trouble);
+    let told = match trouble {
+        ChangesTrouble::HostTooOld => words.about(Text::RunOnNamedHost, host),
+        _ => words.get(told).to_owned(),
+    };
     let (icon, color) = match trouble {
         ChangesTrouble::HostTooOld => (Icon::new(IconName::Info), quiet),
         ChangesTrouble::NotGit | ChangesTrouble::MovedFolder => {
@@ -289,7 +294,7 @@ fn nothing(changes: &Changes, words: &Words, cx: &App) -> Div {
     empty()
         .child(mark(icon, color))
         .child(heading(words.get(title), layout::PANEL_TEXT))
-        .child(small_note(words.get(told), cx))
+        .child(small_note(&told, cx))
         .when(trouble == ChangesTrouble::HostTooOld, |empty| {
             empty.child(Command::new("update-for-changes", UPDATE, words))
         })

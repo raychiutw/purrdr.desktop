@@ -1,6 +1,5 @@
 use std::time::Duration;
 
-use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::spinner::Spinner;
@@ -18,7 +17,9 @@ use purrdr_desktop_core::{
 
 use crate::chat_panel_view::section;
 use crate::controls::ButtonLook as _;
-use crate::parts::{Command, UPDATE, Words, heading, labelled, small_note, title_bar_button};
+use crate::parts::{
+    Command, UPDATE, Words, heading, labelled, small_note, stop_square, title_bar_button,
+};
 use crate::system_panels::Question;
 use crate::{app, layout, theme};
 
@@ -137,7 +138,9 @@ impl Render for AgentsView {
                 body.child(h_flex().child(stop_all(work, chat, words, cx)))
             })
             .children(blocked)
-            .when(work.host_is_too_old, |body| body.child(too_old(&words, cx)));
+            .when(work.host_is_too_old, |body| {
+                body.child(too_old(&chat.host, &words, cx))
+            });
         section(words.get(Text::BackgroundAgents), running, body, cx)
     }
 }
@@ -166,31 +169,28 @@ fn row(
             .size(layout::TROUBLE_MARK)
             .text_color(theme::color(Token::StatusWorking, cx))
             .into_any_element(),
-        AgentRun::Stopped(_) => Icon::new(MoreIcons::CircleStop)
-            .size(layout::TROUBLE_MARK)
-            .text_color(quiet)
-            .into_any_element(),
+        AgentRun::Stopped(_) => stop_square(cx).bg(quiet).into_any_element(),
     };
-    let is_running = agent.run == AgentRun::Running;
+    let has_stopped = matches!(agent.run, AgentRun::Stopped(_));
     let stop = agent
         .task
         .clone()
-        .filter(|_| work.can_stop_one && is_running);
+        .filter(|_| work.can_stop_one && !has_stopped);
+    let may_stop = work.may_stop() && agent.run == AgentRun::Running;
     let stop = stop.map(|task| {
         let label = words.about(Text::StopNamed, &name);
         let (chat, name, words) = (chat.key.clone(), name.clone(), *words);
-        title_bar_button(
-            ("stop-agent", place),
-            MoreIcons::CircleStop,
-            label.clone(),
-            cx,
-        )
-        .small()
-        .disabled(!work.may_stop())
-        .tooltip(label)
-        .on_click(move |_, window, cx| {
-            ask_to_stop_one(chat.clone(), task.clone(), &name, words, window, cx);
-        })
+        let square = stop_square(cx).when(!may_stop, |square| square.opacity(layout::DIMMED));
+        Button::new(("stop-agent", place))
+            .ghost()
+            .small()
+            .accessibility_label(label.clone())
+            .child(square)
+            .disabled(!may_stop)
+            .tooltip(label)
+            .on_click(move |_, window, cx| {
+                ask_to_stop_one(chat.clone(), task.clone(), &name, words, window, cx);
+            })
     });
     let texts = v_flex()
         .flex_1()
@@ -211,6 +211,17 @@ fn row(
                 .text_color(quiet)
                 .child(told.clone()),
         );
+    let opens = agent.call.is_some().then(|| {
+        div()
+            .id(("opens-agent", place))
+            .test_support()
+            .flex_none()
+            .child(
+                Icon::new(IconName::ChevronRight)
+                    .size(layout::TROUBLE_MARK)
+                    .text_color(quiet),
+            )
+    });
     let texts = match agent.call.clone() {
         Some(call) => Button::new(("open-agent", place))
             .ghost()
@@ -243,6 +254,7 @@ fn row(
     )
     .child(texts)
     .children(stop)
+    .children(opens)
     .when(look.is_open, |row| {
         row.rounded(layout::CONTROL_RADIUS)
             .bg(theme::color(Token::SurfaceRaised, cx))
@@ -332,14 +344,33 @@ fn why(blocked: Blocked, chat: &Chat, words: &Words) -> String {
     words.about(text, &chat.host)
 }
 
-fn too_old(words: &Words, cx: &App) -> Div {
+fn too_old(host: &str, words: &Words, cx: &App) -> Div {
+    let title = words.get(Text::UpdateToSeeAgents);
+    let told = words.about(Text::RunOnNamedHost, host);
+    let said = labelled(
+        "update-to-see-agents",
+        Role::Status,
+        format!("{title}. {told}").into(),
+    )
+    .flex_1()
+    .min_w_0()
+    .child(heading(title, layout::PANEL_TEXT))
+    .child(small_note(&told, cx));
     v_flex()
         .gap(layout::GAP)
-        .child(heading(
-            words.get(Text::UpdateToSeeAgents),
-            layout::PANEL_TEXT,
-        ))
-        .child(small_note(words.get(Text::RunThisOnHost), cx))
+        .child(
+            h_flex()
+                .items_start()
+                .gap(layout::GAP)
+                .child(
+                    Icon::new(IconName::Info)
+                        .small()
+                        .flex_none()
+                        .mt(layout::TIGHT_GAP)
+                        .text_color(cx.theme().muted_foreground),
+                )
+                .child(said),
+        )
         .child(Command::new("update-for-agents", UPDATE, words))
 }
 
@@ -389,7 +420,14 @@ fn message(
         Some(AgentStopTold::StoppedLeavingCommands(Some(count))) => count,
         _ => 0,
     };
-    let title = words.counted(title, count);
+    let name = stop.name.as_deref().filter(|name| !name.is_empty());
+    let title = match (stop.told, name) {
+        (Some(AgentStopTold::Gone), Some(name)) => words.about(Text::NamedAgentHadFinished, name),
+        (Some(AgentStopTold::CannotTellApart), Some(name)) => {
+            words.about(Text::CannotTellWhichIsNamed, name)
+        }
+        _ => words.counted(title, count),
+    };
     let told = words.about(told, &chat.host);
     let quiet = cx.theme().muted_foreground;
     let (icon, color) = match weight {

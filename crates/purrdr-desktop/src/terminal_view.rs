@@ -1,4 +1,6 @@
+use std::cell::RefCell;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::MutexGuard;
 
 use gpui_kit::base::TestSupportExt as _;
@@ -28,6 +30,7 @@ use crate::parts::{Words, labelled, note, paragraph, try_again};
 use crate::shell_window::act;
 use crate::system::habits;
 use crate::terminal_paint::{self, Frame, Grid, GridFont, palette_mode};
+use crate::terminal_text::TerminalText;
 use crate::{app, layout, platform_ime, theme};
 
 pub const CONTEXT: &str = "Terminal";
@@ -343,7 +346,19 @@ impl TerminalView {
         self.pasted_too_much = pasted == Some(Pasted::TooLong);
     }
 
-    fn drawing(&self, moved_by: Pixels, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn text(&self, grid: Grid, window: &Window, cx: &App) -> Option<TerminalText> {
+        let hidden = self.first_hidden_row(cx);
+        let screen = self.screen(cx)?;
+        let rows = hidden.unwrap_or(screen.size().rows.into());
+        Some(TerminalText::of(&screen, rows, grid, window.scale_factor()))
+    }
+
+    fn drawing(
+        &self,
+        moved_by: Pixels,
+        read: Rc<RefCell<Option<TerminalText>>>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let view = cx.entity();
         let painted = view.clone();
         canvas(
@@ -358,6 +373,9 @@ impl TerminalView {
                     origin: bounds.origin + point(px(0.), moved_by.min(free).max(px(0.))),
                     cell: font.cell,
                 };
+                if window.is_a11y_active() {
+                    *read.borrow_mut() = view.read(cx).text(grid, window, cx);
+                }
                 view.update(cx, |this, cx| this.fit(bounds, grid, cx));
                 (font, frame, grid)
             },
@@ -914,6 +932,8 @@ impl Render for TerminalView {
                 )
                 .choice(Choice::new(paste).action(PasteText).disabled(!open))
         };
+        let text = Rc::new(RefCell::new(None));
+        let read = text.clone();
         let screen = div()
             .id("terminal")
             .test_support()
@@ -921,6 +941,11 @@ impl Render for TerminalView {
             .key_context(CONTEXT)
             .role(Role::Terminal)
             .aria_label(words.get(Text::TerminalScreen))
+            .a11y_synthetic_children(move |tree| {
+                if let Some(text) = read.take() {
+                    TerminalText::push(&text, tree);
+                }
+            })
             .size_full()
             .overflow_hidden()
             .px(layout::TERMINAL_INSET)
@@ -936,7 +961,7 @@ impl Render for TerminalView {
             .on_key_down(cx.listener(Self::on_key_down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_scroll(cx.listener(Self::on_scroll))
-            .child(self.drawing(moved_by, cx));
+            .child(self.drawing(moved_by, text, cx));
         let screen = has_context_menu(screen, menu, cx);
         v_flex()
             .size_full()
