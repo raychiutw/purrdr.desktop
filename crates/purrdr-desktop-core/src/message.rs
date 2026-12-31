@@ -670,6 +670,7 @@ impl Items {
                 stdout,
                 stderr,
                 truncated,
+                ..
             } => {
                 let text = [stdout, stderr].map(|text| text.trim_end().to_owned());
                 let text = text.into_iter().filter(|text| !text.is_empty());
@@ -677,7 +678,7 @@ impl Items {
                 let result = self.result(&text, false, truncated, None);
                 self.items.push(Item::CommandOutput(result));
             }
-            Part::File { action, path } => {
+            Part::File { action, path, .. } => {
                 let path = clean(&path);
                 let is_new = matches!(action, FileAction::Created | FileAction::Overwritten);
                 let is_picture = match action {
