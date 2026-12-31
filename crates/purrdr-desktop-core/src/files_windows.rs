@@ -826,7 +826,7 @@ impl FilesWindows {
                     });
                 }
             }
-            FilesAct::Answer(agrees) => self.answer(host, agrees, may_change),
+            FilesAct::Answer(agrees) => self.answer(host, agrees, hosts.may_tend(host).err()),
             FilesAct::DismissOutcome => {
                 open.outcome = None;
                 open.left = None;
@@ -860,18 +860,25 @@ impl FilesWindows {
         }
     }
 
-    fn answer(&mut self, host: &HostId, agrees: bool, may_change: bool) {
+    fn answer(&mut self, host: &HostId, agrees: bool, blocked: Option<Blocked>) {
         let relay = self.asks_about_relay(host);
         let Some(open) = self.kept(host).open.as_mut() else {
             return;
         };
         if let Some(deleting) = open.deleting.take() {
             let may_delete = !deleting.shown.is_counting && deleting.shown.trouble.is_none();
-            if agrees && may_change && may_delete {
-                open.to_change = Some(ToChange::Delete {
+            if agrees && may_delete {
+                let change = ToChange::Delete {
                     paths: deleting.paths,
                     folders: deleting.folders,
-                });
+                };
+                match blocked {
+                    None => open.to_change = Some(change),
+                    Some(blocked) => {
+                        let changed = change.clone().blocked(blocked.into());
+                        open.changed(change, changed);
+                    }
+                }
             }
             return;
         }
