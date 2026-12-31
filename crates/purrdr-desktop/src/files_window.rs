@@ -85,6 +85,10 @@ impl FilesWindowView {
                 let search = Typed::new(search.read(cx).value().as_str());
                 act(&this.host, FilesAct::Search(search), cx);
             }
+            InputEvent::Focus => {
+                this.shows_search = true;
+                cx.notify();
+            }
             InputEvent::Blur => {
                 this.shows_search = false;
                 cx.notify();

@@ -324,8 +324,6 @@ fn ask(
             let (title, told) = too_large(&large, words);
             Question::new(title, told, words.get(Text::Ok)).ask_either(window, cx, answered);
         }
-        FilesQuestion::Delete(deleting)
-            if deleting.trouble == Some(FilesTrouble::HoldsProtected) => {}
         FilesQuestion::Delete(deleting) => ask_to_delete(&deleting, shown, words, window, cx),
         FilesQuestion::LeaveTransfers(count) => {
             let mut transfers = shown.transfers.iter();
@@ -403,10 +401,10 @@ fn ask_to_delete(
     let title = match (deleting.items, deleting.is_folder) {
         (1, true) => words.about(Text::AskToDeleteFolder, &deleting.name),
         (1, false) => words.about(Text::AskToDeleteFile, &deleting.name),
-        (count, _) if deleting.folders == 0 => words.counted(Text::AskToDeleteOnlyFiles, count),
+        (count, _) if !deleting.has_folder => words.counted(Text::AskToDeleteOnlyFiles, count),
         (count, _) => words.counted(Text::AskToDeleteFiles, count),
     };
-    let names_them = deleting.folders == 0 && (2..=NAMED_AT_ONCE).contains(&deleting.items);
+    let names_them = !deleting.has_folder && (2..=NAMED_AT_ONCE).contains(&deleting.items);
     let told = match (deleting.items, deleting.folders) {
         (1, 0) if !deleting.is_folder => Text::DeletingFileTold,
         _ if names_them => Text::DeletingNamedTold,

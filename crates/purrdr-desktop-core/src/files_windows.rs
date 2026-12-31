@@ -41,6 +41,7 @@ pub enum FilesAct {
     LoadMore,
     Reload,
     DismissOutside,
+    DismissProtected,
     Open(String),
     OpenSelected,
     QuickLook {
@@ -79,6 +80,25 @@ pub enum FilesAct {
     DismissTransfer(TransferId),
     ClearTransfers,
     CancelAllTransfers,
+}
+
+impl FilesAct {
+    fn leaves_what_was_told(&self) -> bool {
+        matches!(
+            self,
+            Self::DismissProtected
+                | Self::Go(_)
+                | Self::GoBack
+                | Self::GoForward
+                | Self::GoUp
+                | Self::Download { .. }
+                | Self::NewFolder
+                | Self::Rename(_)
+                | Self::PickDestination { .. }
+                | Self::Delete
+                | Self::Upload { .. }
+        )
+    }
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -160,6 +180,7 @@ pub struct FilesWindow {
     pub is_loading_rest: bool,
     pub trouble: Option<FilesTrouble>,
     pub outside: Option<String>,
+    pub protected: Option<String>,
     pub selected: BTreeSet<String>,
     pub at: Option<String>,
     pub sort: FileSort,
@@ -315,6 +336,7 @@ struct Open {
     browsing: Browsing,
     to_show: Option<String>,
     outside: Option<String>,
+    protected: Option<String>,
     asking: Option<Asking>,
     agreed_pages: BTreeSet<String>,
     naming: Option<Naming>,
@@ -599,8 +621,12 @@ impl FilesWindows {
         };
         let can_choose = has(Capability::SameNameChoices);
         let may_change = hosts.may_tend(host).is_ok();
+        let may_transfer = match &act {
+            FilesAct::TryTransferAgain(id) => may_change || !self.transfers.is_upload(*id),
+            _ => true,
+        };
         let kept = self.kept(host);
-        if !kept.is_allowed {
+        if !kept.is_allowed || !may_transfer {
             return;
         }
         let folder = kept
@@ -620,6 +646,9 @@ impl FilesWindows {
         let Some(open) = kept.open.as_mut().filter(|_| is_inside) else {
             return;
         };
+        if act.leaves_what_was_told() {
+            open.protected = None;
+        }
         let browsing = &mut open.browsing;
         let is_free = open.changing.is_none() && open.to_change.is_none();
         match act {
@@ -647,6 +676,7 @@ impl FilesWindows {
                 browsing.reload();
             }
             FilesAct::DismissOutside => open.outside = None,
+            FilesAct::DismissProtected => {}
             FilesAct::Open(path) => self.open_item(host, &path, false),
             FilesAct::OpenSelected => {
                 let selected = browsing.selected_items();
@@ -780,6 +810,7 @@ impl FilesWindows {
                             name: first.name.clone(),
                             items: selected.len(),
                             is_folder: first.is_folder,
+                            has_folder: selected.iter().any(|item| item.is_folder),
                             names: selected.iter().map(|item| item.name.clone()).collect(),
                             files: 0,
                             folders: 0,
@@ -1060,6 +1091,10 @@ impl FilesWindows {
                             deleting.shown.files = counted.files;
                             deleting.shown.folders = counted.folders;
                         }
+                        Err(FilesTrouble::HoldsProtected) => {
+                            open.protected = Some(deleting.shown.name.clone());
+                            open.deleting = None;
+                        }
                         Err(trouble) => deleting.shown.trouble = Some(trouble),
                     }
                 }
@@ -1240,6 +1275,7 @@ impl FilesWindows {
                     }
                 }),
                 outcome: open.outcome.clone(),
+                protected: open.protected.clone(),
                 transfers,
                 takes_uploads: has(Capability::FolderUploads),
             });

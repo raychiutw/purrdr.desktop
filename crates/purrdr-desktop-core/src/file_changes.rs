@@ -36,6 +36,7 @@ pub struct Deleting {
     pub name: String,
     pub items: usize,
     pub is_folder: bool,
+    pub has_folder: bool,
     pub names: Vec<String>,
     pub files: u64,
     pub folders: u64,

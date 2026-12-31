@@ -8055,6 +8055,14 @@ texts! {
         en: "{count} Files Weren’t Downloaded",
         zh_hant: "{count} 個檔案沒有下載",
     }
+    OneOfNotUploaded {
+        en: "1 of {total} Files Wasn’t Uploaded",
+        zh_hant: "{total} 個檔案裡有 1 個沒有上傳",
+    }
+    OneOfNotDownloaded {
+        en: "1 of {total} Files Wasn’t Downloaded",
+        zh_hant: "{total} 個檔案裡有 1 個沒有下載",
+    }
     SomeNotUploaded {
         en: "{count} of {total} Files Weren’t Uploaded",
         zh_hant: "{total} 個檔案裡有 {count} 個沒有上傳",

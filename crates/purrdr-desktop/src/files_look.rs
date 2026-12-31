@@ -852,23 +852,22 @@ fn what_was_done(shown: &FilesWindow, words: &Words, cx: &App) -> Option<Div> {
     if !outcome.not_done.is_empty() || handled == 0 {
         return None;
     }
-    let title = words.about(Text::FinishedThese, &items(outcome.done, words));
-    let title = title.replace("{done}", &words.copying(done(outcome.change), cx));
     let told = words.get(Text::SameNamesHandled);
     let told = told
         .replace("{replaced}", &outcome.replaced.to_string())
         .replace("{kept}", &outcome.kept_both.to_string())
         .replace("{skipped}", &outcome.skipped.to_string());
+    let finished = (outcome.done > 0).then(|| {
+        let title = words.about(Text::FinishedThese, &items(outcome.done, words));
+        title.replace("{done}", &words.copying(done(outcome.change), cx))
+    });
+    let (title, told) = match finished {
+        Some(title) => (title, Some(told)),
+        None => (told, None),
+    };
     let accent = theme::color(Token::AccentText, cx);
     let icon = Icon::new(IconName::Check).text_color(accent);
-    Some(banner(
-        "files-done",
-        icon,
-        title,
-        Some(told),
-        Vec::new(),
-        cx,
-    ))
+    Some(banner("files-done", icon, title, told, Vec::new(), cx))
 }
 
 fn status(view: &View, shown: &FilesWindow, words: &Words, cx: &App) -> Div {
@@ -964,21 +963,13 @@ fn banners(view: &View, shown: &FilesWindow, words: &Words, cx: &Context<View>) 
         let title = words.get(title).to_owned();
         banner("files-read-only", icon, title, told, Vec::new(), cx)
     });
-    let protected = match &shown.question {
-        Some(FilesQuestion::Delete(deleting))
-            if deleting.trouble == Some(FilesTrouble::HoldsProtected) =>
-        {
-            Some(&deleting.name)
-        }
-        _ => None,
-    };
-    let protected = protected.map(|name| {
+    let protected = shown.protected.as_ref().map(|name| {
         let host = host.clone();
         let leave = Button::new("dismiss-protected")
             .plain(cx)
             .small()
             .label(words.get(Text::GotIt))
-            .on_click(move |_, _, cx| act(&host, FilesAct::Answer(false), cx));
+            .on_click(move |_, _, cx| act(&host, FilesAct::DismissProtected, cx));
         banner(
             "files-protected",
             Icon::new(MoreIcons::Lock).text_color(caution),

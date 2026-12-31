@@ -312,7 +312,7 @@ impl EditConnection {
                     .w_full()
                     .justify_end()
                     .gap(layout::GAP)
-                    .child(cancel(words, cx))
+                    .child(cancel(words, cx).disabled(editing.is_past_cancelling()))
                     .when(self.may_save_anyway(editing), |buttons| {
                         buttons.child(
                             Button::new("save-anyway")

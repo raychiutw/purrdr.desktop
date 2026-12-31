@@ -1983,7 +1983,7 @@ impl Desktop {
                 }
             }
             Action::ConfirmWhileEditing => self.editing.confirm(),
-            Action::CancelEditing => self.editing.close(),
+            Action::CancelEditing => self.editing.cancel(),
             Action::TestConnection(host) => self.test_connection(&host),
             Action::CloseConnectionTest => {
                 let then = self.testing.close();

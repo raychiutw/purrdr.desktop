@@ -26,6 +26,7 @@ pub struct TransferId(pub(crate) u64);
 #[derive(Clone, PartialEq, Eq)]
 pub struct Transfer {
     pub id: TransferId,
+    pub batch: u64,
     pub name: String,
     pub is_upload: bool,
     pub is_folder: bool,
@@ -249,6 +250,7 @@ impl Transfers {
                 same_name: None,
                 shown: Transfer {
                     id: TransferId(self.last_id),
+                    batch: self.last_batch,
                     name: to_start.name,
                     is_upload: matches!(to_start.task, Task::Upload { .. }),
                     is_folder: to_start.is_folder,
@@ -455,6 +457,11 @@ impl Transfers {
         let kept = kept.find(|kept| kept.shown.id == id)?;
         let asks = kept.shown.status == TransferStatus::AsksAboutRelay;
         asks.then(|| kept.host.clone())
+    }
+
+    pub fn is_upload(&self, id: TransferId) -> bool {
+        let mut kept = self.kept.iter();
+        kept.any(|kept| kept.shown.id == id && kept.shown.is_upload)
     }
 
     pub fn try_again(&mut self, id: TransferId) {

@@ -4,7 +4,9 @@ use std::time::Duration;
 use gpui_kit::assets::IconName as MoreIcons;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::progress::Progress;
-use gpui_kit::component::{ActiveTheme as _, Icon, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, h_flex, v_flex,
+};
 use gpui_kit::prelude::*;
 use gpui_kit::{App, Div, FontWeight, Role, div};
 use purrdr_desktop_core::{
@@ -195,28 +197,24 @@ fn what_failed(all: &[Transfer], failed: &[&Transfer], words: &Words) -> String 
     let count = failed.len();
     let is_upload = failed.first().is_some_and(|kept| kept.is_upload);
     let is_alike = |kept: &Transfer| kept.is_upload == is_upload && !kept.is_folder;
-    if !failed.iter().all(|kept| is_alike(kept)) {
+    if !failed
+        .iter()
+        .all(|kept| is_alike(kept) && !kept.is_unsure())
+    {
         return words.counted(Text::TransfersNotFinished, count);
     }
-    let (one, many, some) = match is_upload {
-        true => (
-            Text::OneNotUploaded,
-            Text::ManyNotUploaded,
-            Text::SomeNotUploaded,
-        ),
-        false => (
-            Text::OneNotDownloaded,
-            Text::ManyNotDownloaded,
-            Text::SomeNotDownloaded,
-        ),
+    let of_batch = |batch| all.iter().filter(move |kept| kept.batch == batch);
+    let batch = failed.first().map_or(0, |kept| kept.batch);
+    let total = of_batch(batch).filter(|kept| is_alike(kept)).count();
+    let is_part = failed.iter().all(|kept| kept.batch == batch) && total > count;
+    let (one, many) = match (is_upload, is_part) {
+        (true, true) => (Text::OneOfNotUploaded, Text::SomeNotUploaded),
+        (true, false) => (Text::OneNotUploaded, Text::ManyNotUploaded),
+        (false, true) => (Text::OneOfNotDownloaded, Text::SomeNotDownloaded),
+        (false, false) => (Text::OneNotDownloaded, Text::ManyNotDownloaded),
     };
-    let total = all.iter().filter(|kept| is_alike(kept)).count();
-    match total > count {
-        true => words
-            .counted(some, count)
-            .replace("{total}", &total.to_string()),
-        false => words.one_or_more(one, many, count),
-    }
+    let told = words.one_or_more(one, many, count);
+    told.replace("{total}", &total.to_string())
 }
 
 fn what_finished(done: &[&Transfer], words: &Words) -> String {
@@ -244,6 +242,11 @@ fn not_finished(shown: &FilesWindow, failed: &[&Transfer], words: &Words, cx: &A
     let ids: Vec<_> = failed.iter().map(|kept| kept.id).collect();
     let again = failed.iter().filter(|kept| kept.can_try_again());
     let again: Vec<_> = again.map(|kept| kept.id).collect();
+    let is_refused = shown.is_read_only
+        && failed
+            .iter()
+            .filter(|kept| kept.can_try_again())
+            .all(|kept| kept.is_upload);
     let (of_host, to_try) = (host.clone(), host.clone());
     let clear = Button::new("clear-failed-transfers")
         .plain(cx)
@@ -254,10 +257,12 @@ fn not_finished(shown: &FilesWindow, failed: &[&Transfer], words: &Words, cx: &A
                 act(&of_host, FilesAct::DismissTransfer(*id), cx);
             }
         });
-    let again = (!again.is_empty()).then(|| {
+    let has_again = !again.is_empty();
+    let again = has_again.then(|| {
         Button::new("try-transfers-again")
             .plain(cx)
             .small()
+            .disabled(is_refused)
             .label(words.one_or_more(Text::TryAgain, Text::TryTheseAgain, again.len()))
             .on_click(move |_, _, cx| {
                 for id in &again {
@@ -316,6 +321,7 @@ fn not_finished(shown: &FilesWindow, failed: &[&Transfer], words: &Words, cx: &A
         left,
         part_was_removed.then_some(Text::PartWasRemoved),
         is_unsure.then_some(Text::NotSentTwice),
+        (is_refused && has_again).then_some(Text::OnlyViewsSoNoRetry),
     ];
     let notes = notes.into_iter().flatten().map(|told| {
         div()

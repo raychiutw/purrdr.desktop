@@ -22,6 +22,12 @@ pub struct EditingConnection {
     pub left_on_host: bool,
 }
 
+impl EditingConnection {
+    pub fn is_past_cancelling(&self) -> bool {
+        matches!(self.fields, ConnectionFields::Relay { .. }) && self.step == EditingStep::Saving
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConnectionFields {
     Https {
@@ -304,6 +310,12 @@ impl Editing {
 
     pub fn close(&mut self) {
         self.open = None;
+    }
+
+    pub fn cancel(&mut self) {
+        if !self.shown().is_some_and(|shown| shown.is_past_cancelling()) {
+            self.close();
+        }
     }
 
     pub fn key(&self) -> Option<&SignInKey> {
