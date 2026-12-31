@@ -103,6 +103,15 @@ mod tests {
     }
 
     #[test]
+    fn the_reason_may_come_as_a_parameter() {
+        let event = asked_for(None);
+        let reason = u32::from_be_bytes(*b"rlgo");
+        let reason = NSAppleEventDescriptor::descriptorWithEnumCode(reason);
+        event.setParamDescriptor_forKeyword(&reason, REASON);
+        assert_eq!(asked_by(Some(&event)), QuitAskedBy::System);
+    }
+
+    #[test]
     fn the_dock_and_the_menu_are_a_person_asking() {
         assert_eq!(asked_by(Some(&asked_for(None))), QuitAskedBy::Person);
         assert_eq!(asked_by(None), QuitAskedBy::Person);

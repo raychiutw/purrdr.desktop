@@ -51,3 +51,30 @@ pub fn ask_first(asks: bool, cx: &App) {
         requests.asks_first.set(asks);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn asking_first(asked: Sender<()>) -> QuitRequests {
+        QuitRequests {
+            asks_first: Rc::new(Cell::new(true)),
+            asked,
+        }
+    }
+
+    #[test]
+    fn asking_again_while_it_is_being_asked_does_not_quit() {
+        let (asked, _was_asked) = bounded(1);
+        let requests = asking_first(asked);
+        assert!(!requests.may_quit(QuitAskedBy::Person));
+        assert!(!requests.may_quit(QuitAskedBy::Person));
+    }
+
+    #[test]
+    fn it_quits_when_nobody_is_left_to_ask() {
+        let (asked, was_asked) = bounded(1);
+        drop(was_asked);
+        assert!(asking_first(asked).may_quit(QuitAskedBy::Person));
+    }
+}

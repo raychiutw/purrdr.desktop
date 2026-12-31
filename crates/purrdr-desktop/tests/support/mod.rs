@@ -1033,6 +1033,15 @@ impl<'a> Screen<'a> {
         fill.a < 1.
     }
 
+    pub fn is_filled(&mut self, window: AnyWindowHandle, id: &str) -> bool {
+        self.step(window, |window, _| {
+            let shown = window.find(id.to_owned()).bounds();
+            let shown = shown.scale(window.scale_factor());
+            let mut quads = window.painted_quads().into_iter();
+            quads.any(|quad| quad.bounds == shown && !quad.background.is_transparent())
+        })
+    }
+
     fn fill(&mut self, window: AnyWindowHandle, id: &str) -> Background {
         self.step(window, |window, _| {
             let shown = window.find(id.to_owned()).bounds();

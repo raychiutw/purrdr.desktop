@@ -78,6 +78,7 @@ fn a_chat_never_read_and_offline_reading_turned_off_each_say_why(cx: &mut TestAp
     ];
     says(&mut screen, main, &never_read);
     screen.find(main, "without-copy-mark");
+    assert!(screen.is_filled(main, "retry-chat-host"));
 
     let settings = general(&mut screen);
     screen.click(settings, "keep-offline");
@@ -90,6 +91,8 @@ fn a_chat_never_read_and_offline_reading_turned_off_each_say_why(cx: &mut TestAp
         "再試一次",
     ];
     says(&mut screen, main, &turned_off);
+    assert!(screen.is_filled(main, "retry-chat-host"));
+    assert!(!screen.looks_the_same(main, "open-settings", "retry-chat-host"));
     screen.click(main, "open-settings");
     let settings = screen.other_window().expect("設定視窗已開啟");
     assert!(screen.has(settings, "keep-offline"));

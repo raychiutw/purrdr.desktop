@@ -77,6 +77,7 @@ fn the_banner_says_since_when_the_copy_is_and_can_try_again(cx: &mut TestAppCont
     assert!(screen.shows(main, REPLY));
     let told = banner(&mut screen).expect("離線內容的橫條");
     assert!(told.starts_with("Offline Copy. Read "), "{told}");
+    assert!(screen.is_filled(main, "retry-chat-host"));
     screen.computer.host.comes_back();
     screen.click(main, "retry-chat-host");
     screen.settle();
