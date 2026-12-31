@@ -220,3 +220,21 @@ fn a_picture_named_in_the_text_opens_below_it(cx: &mut TestAppContext) {
     click(&mut screen);
     assert!(!shows(&mut screen, "Image: one.png"));
 }
+
+#[gpui_kit::test]
+fn many_pictures_side_by_side_all_stay_drawn(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    let mut text = String::new();
+    for number in 0..45 {
+        let path = format!("/work/{number}.png");
+        computer.host.files().has(&path, drawn(20, 20));
+        text.push_str(&format!("![]({path})\n\n"));
+    }
+    let mut screen = talking(computer, vec![FakeMessage::agent("a1", &text)], cx);
+    for number in 0..45 {
+        assert!(
+            shows(&mut screen, &format!("View {number}.png")),
+            "{number}"
+        );
+    }
+}

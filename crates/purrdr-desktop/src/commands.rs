@@ -475,6 +475,7 @@ pub struct Chats {
     pub selected_is_muted: bool,
     pub can_mark_unread: bool,
     pub in_terminal: Option<bool>,
+    pub shows_conversation: bool,
     pub tabs_blocked: Option<Blocked>,
     pub is_only_a_terminal: bool,
     pub workspace_blocked: Option<Blocked>,
@@ -543,6 +544,7 @@ impl Chats {
             in_terminal: chat
                 .filter(|chat| in_terminal || chat.abilities.opens_terminal)
                 .map(|_| in_terminal),
+            shows_conversation: chat.is_some() && !in_terminal,
             tabs_blocked: tab.and_then(|tab| state.tabs_blocked(tab)),
             is_only_a_terminal: *viewer == Viewer::Main
                 && matches!(state.content(), Content::Terminal(_)),
@@ -576,7 +578,7 @@ impl Chats {
     }
 
     pub fn in_conversation(self) -> bool {
-        self.in_terminal == Some(false)
+        self.shows_conversation
     }
 
     pub fn can_find(self) -> bool {

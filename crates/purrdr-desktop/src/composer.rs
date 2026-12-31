@@ -466,17 +466,14 @@ impl Render for Composer {
         let (is_empty, is_composing) = (input.value().is_empty(), input.is_composing());
         let viewer = &self.viewer;
         let attaching = &writing.attaching;
-        let has_something = !input.value().trim().is_empty() || !attaching.items.is_empty();
+        let has_words = !input.value().trim().is_empty();
         let is_uploading = attaching.is_uploading;
         let has_failed = attaching.trouble.is_some();
-        let is_busy = is_uploading || attaching.is_reading;
         let has_attached = !attaching.items.is_empty();
         let has_to_wait = writing.queues() && has_attached;
-        let cannot_queue = has_to_wait || writing.cannot_queue == Some(CannotQueue::LineIsFull);
         let tells_attachments_wait =
             has_to_wait && !has_failed && writing.cannot_queue == Some(CannotQueue::HasAttachments);
-        let is_held = is_composing || is_busy || has_failed || cannot_queue;
-        let is_ready = writing.can_write() && has_something && !is_held;
+        let is_ready = !is_composing && writing.can_send(has_words);
         let can_write = writing.can_write();
         let room = input.input_bounds().size.width;
         let can_paste = writing.can_attach();

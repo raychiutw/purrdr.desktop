@@ -8,7 +8,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, Div, Entity, FontWeight, HighlightStyle, Hsla, Role, SharedString, div,
+    AnyElement, App, Div, Entity, FontWeight, HighlightStyle, Hsla, Pixels, Role, SharedString, div,
 };
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
@@ -257,6 +257,21 @@ impl HitMark {
         };
         let fill = theme::color(fill, cx).opacity(strength);
         (fill, theme::color(text, cx))
+    }
+
+    pub fn edges(cx: &App) -> [(Pixels, Pixels, Hsla); 2] {
+        [
+            (
+                layout::HIT_EDGE_GAP,
+                layout::HIT_EDGE_GAP,
+                theme::color(Token::Page, cx),
+            ),
+            (
+                layout::HIT_EDGE_REACH,
+                layout::HIT_EDGE,
+                theme::color(Token::AccentText, cx),
+            ),
+        ]
     }
 
     pub fn style(&self, is_mine: bool, cx: &App) -> (Range<usize>, HighlightStyle) {

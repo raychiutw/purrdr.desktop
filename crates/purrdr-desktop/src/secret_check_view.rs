@@ -175,17 +175,17 @@ fn row(place: usize, finding: &SecretFinding, words: &Words, cx: &App) -> impl I
 }
 
 fn name(kind: SecretKind, words: &Words) -> &'static str {
-    match kind {
-        SecretKind::PrivateKey => words.get(Text::PrivateKeyFound),
-        SecretKind::GitHubToken => "GitHub token",
-        SecretKind::SkKey => "sk- key",
-        SecretKind::AwsKey => words.get(Text::AwsKeyFound),
-        SecretKind::GitLabToken => "GitLab token",
-        SecretKind::NpmToken => "npm token",
-        SecretKind::HuggingFaceToken => "Hugging Face token",
-        SecretKind::SlackToken => "Slack token",
-        SecretKind::GoogleApiKey => "Google API key",
-        SecretKind::Jwt => "JWT",
-        SecretKind::Password => words.get(Text::PasswordFound),
-    }
+    words.get(match kind {
+        SecretKind::PrivateKey => Text::PrivateKeyFound,
+        SecretKind::GitHubToken => Text::GitHubTokenFound,
+        SecretKind::SkKey => Text::SkKeyFound,
+        SecretKind::AwsKey => Text::AwsKeyFound,
+        SecretKind::GitLabToken => Text::GitLabTokenFound,
+        SecretKind::NpmToken => Text::NpmTokenFound,
+        SecretKind::HuggingFaceToken => Text::HuggingFaceTokenFound,
+        SecretKind::SlackToken => Text::SlackTokenFound,
+        SecretKind::GoogleApiKey => Text::GoogleApiKeyFound,
+        SecretKind::Jwt => Text::JwtFound,
+        SecretKind::Password => Text::PasswordFound,
+    })
 }

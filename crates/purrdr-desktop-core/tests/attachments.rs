@@ -7,9 +7,11 @@ use purrdr_desktop_core::{
     Action, Attaching, Blocked, ImageKind, NotAttached, NotSent, OutgoingStatus, ToAttach, Typed,
     UploadStatus, UploadTrouble, Viewer, told_file_size,
 };
-use purrdr_desktop_testing::{Certificate, Computer, FakeMessage};
+use purrdr_desktop_testing::{Certificate, Computer, FakeChat, FakeMessage};
 use support::Running;
-use support::writing::{id, open, opened, outgoing, send, send_again, talking, two_chats, write};
+use support::writing::{
+    id, open, opened, outgoing, send, send_again, talking, talks_in, two_chats, write,
+};
 use tempfile::TempDir;
 
 use OutgoingStatus::{Delivered, NotSent as WasNotSent, Unknown};
@@ -745,4 +747,193 @@ fn words_changed_in_another_window_do_not_ask_about_quota_twice() {
         prompts(&running),
         ["Read this first\n/tmp/purrdr-uploads/0.pdf"]
     );
+}
+
+fn kept_after(running: &mut Running, change: impl FnOnce(&mut FakeChat)) {
+    let host = running.computer.host.clone();
+    let [mut refunds, notes] = two_chats();
+    change(&mut refunds);
+    host.shows([refunds, notes]);
+    running.settle();
+    assert_eq!(attaching(running).trouble, Some(UploadTrouble::ChatChanged));
+    assert!(!attaching(running).is_uploading);
+    assert_eq!(names(running), ["one.txt", "two.txt"]);
+    assert_eq!(&*running.state().composer().draft, "For this one");
+    assert!(prompts(running).is_empty() && outgoing(running).is_empty());
+    host.takes_only_chunks(None);
+    running.wait(70);
+    assert!(prompts(running).is_empty());
+    send_it(running);
+    assert_eq!(
+        prompts(running),
+        ["For this one\n/tmp/purrdr-uploads/0.txt\n/tmp/purrdr-uploads/2.txt"]
+    );
+}
+
+fn uploads_two(running: &mut Running, files: &Files) {
+    running.computer.host.takes_only_chunks(1);
+    let two = [files.with("one.txt", b"one"), files.with("two.txt", b"two")];
+    attach(running, two);
+    send(running, "For this one");
+    assert!(attaching(running).is_uploading);
+}
+
+#[test]
+fn an_upload_stops_when_the_chat_becomes_another_conversation() {
+    let (mut running, files) = (talking(), Files::new());
+    uploads_two(&mut running, &files);
+    kept_after(&mut running, |chat| {
+        chat.conversation = "another-conversation".into();
+    });
+}
+
+#[test]
+fn an_upload_stops_when_another_agent_takes_over_a_chat_without_a_conversation() {
+    let (mut running, files) = (talking(), Files::new());
+    let [mut refunds, notes] = two_chats();
+    refunds.conversation = String::new();
+    running.computer.host.shows([refunds, notes]);
+    running.settle();
+    uploads_two(&mut running, &files);
+    kept_after(&mut running, |chat| {
+        chat.conversation = String::new();
+        chat.agent = "codex".into();
+    });
+}
+
+#[test]
+fn an_upload_that_was_refused_says_why() {
+    let (mut running, files) = (talking(), Files::new());
+    let host = running.computer.host.clone();
+    host.refuses("file.upload.start", "read_only_device");
+    attach(&mut running, [files.with("notes.txt", b"notes")]);
+    send(&mut running, "Read this");
+    assert_eq!(attaching(&running).trouble, Some(UploadTrouble::ReadOnly));
+    assert_eq!(&*running.state().composer().draft, "Read this");
+}
+
+#[test]
+fn what_was_uploaded_and_waits_its_turn_does_not_go_to_another_conversation() {
+    let (mut running, files) = (talking(), Files::new());
+    let host = running.computer.host.clone();
+    host.agent().holds_answers();
+    send(&mut running, "Earlier");
+    attach(&mut running, [files.with("notes.txt", b"notes")]);
+    send(&mut running, "For this one");
+    assert_eq!(host.uploads().len(), 1);
+    let [mut refunds, notes] = two_chats();
+    refunds.conversation = "another-conversation".into();
+    host.shows([refunds, notes]);
+    running.settle();
+    host.agent().answers_at_once();
+    running.settle();
+    assert_eq!(prompts(&running), ["Earlier"]);
+    let told = outgoing(&running);
+    let changed = WasNotSent(NotSent::ChatChanged);
+    assert!(told.contains(&("For this one", changed)), "{told:?}");
+    send_again(&mut running, "For this one");
+    assert_eq!(prompts(&running).len(), 2);
+}
+
+#[test]
+fn a_question_about_quota_goes_away_when_the_chat_becomes_another_conversation() {
+    let (mut running, files) = (talking(), Files::new());
+    let host = running.computer.host.clone();
+    attach(&mut running, [files.of_size("spec.pdf", 18 * MEGABYTE)]);
+    send(&mut running, "Read this");
+    assert!(running.state().quota_to_use().is_some());
+    let [mut refunds, notes] = two_chats();
+    refunds.conversation = "another-conversation".into();
+    host.shows([refunds, notes]);
+    running.settle();
+    assert!(running.state().quota_to_use().is_none());
+    assert_eq!(names(&running), ["spec.pdf"]);
+    assert_eq!(&*running.state().composer().draft, "Read this");
+    assert!(host.uploads().is_empty() && prompts(&running).is_empty());
+}
+
+#[test]
+fn an_upload_stays_with_the_conversation_that_began_meanwhile() {
+    let (mut running, files) = (talking(), Files::new());
+    talks_in(&mut running, "claude", "");
+    uploads_two(&mut running, &files);
+    talks_in(&mut running, "claude", "begun-meanwhile");
+    assert!(attaching(&running).is_uploading);
+    kept_after(&mut running, |chat| {
+        chat.conversation = "another-conversation".into();
+    });
+}
+
+#[test]
+fn what_was_uploaded_stays_with_the_conversation_that_began_meanwhile() {
+    let (mut running, files) = (talking(), Files::new());
+    talks_in(&mut running, "claude", "");
+    let host = running.computer.host.clone();
+    host.agent().holds_answers();
+    send(&mut running, "Earlier");
+    attach(&mut running, [files.with("notes.txt", b"notes")]);
+    send(&mut running, "For this one");
+    assert_eq!(host.uploads().len(), 1);
+    talks_in(&mut running, "claude", "begun-meanwhile");
+    talks_in(&mut running, "claude", "another-conversation");
+    host.agent().answers_at_once();
+    running.settle();
+    assert_eq!(prompts(&running), ["Earlier"]);
+}
+
+#[test]
+fn a_question_about_quota_stays_with_the_conversation_that_began_meanwhile() {
+    let (mut running, files) = (talking(), Files::new());
+    talks_in(&mut running, "claude", "");
+    attach(&mut running, [files.of_size("spec.pdf", 18 * MEGABYTE)]);
+    send(&mut running, "Read this");
+    talks_in(&mut running, "claude", "begun-meanwhile");
+    assert!(running.state().quota_to_use().is_some());
+    talks_in(&mut running, "claude", "another-conversation");
+    assert!(running.state().quota_to_use().is_none());
+}
+
+#[test]
+fn files_sent_again_behind_another_message_do_not_go_to_another_conversation() {
+    let (mut running, files) = (talking(), Files::new());
+    let host = running.computer.host.clone();
+    let agent = host.agent();
+    agent.refuses("pane_changed", None);
+    attach(&mut running, [files.with("notes.txt", b"notes")]);
+    send(&mut running, "For this one");
+    agent.accepts();
+    agent.holds_answers();
+    send(&mut running, "Earlier");
+    send_again(&mut running, "For this one");
+    talks_in(&mut running, "claude", "another-conversation");
+    agent.answers_at_once();
+    running.settle();
+    assert_eq!(prompts(&running), ["Earlier"]);
+}
+
+#[test]
+fn files_that_may_have_arrived_do_not_go_to_another_conversation_when_sent_again() {
+    let (mut running, files) = (talking(), Files::new());
+    talks_in(&mut running, "claude", "");
+    let host = running.computer.host.clone();
+    let agent = host.agent();
+    agent.refuses("request_interrupted", None);
+    attach(&mut running, [files.with("notes.txt", b"notes")]);
+    send(&mut running, "For this one");
+    assert_eq!(outgoing(&running)[0].1, OutgoingStatus::Unknown);
+    agent.accepts();
+    talks_in(&mut running, "claude", "begun-meanwhile");
+    agent.holds_answers();
+    send(&mut running, "Earlier");
+    send_again(&mut running, "For this one");
+    talks_in(&mut running, "claude", "another-conversation");
+    agent.answers_at_once();
+    running.settle();
+    let changed = ("For this one", WasNotSent(NotSent::ChatChanged));
+    let told = outgoing(&running);
+    assert!(told.contains(&changed), "{told:?}");
+    assert_eq!(agent.times_asked(), 2);
+    send_again(&mut running, "For this one");
+    assert_eq!(agent.times_asked(), 3);
+    assert_eq!(prompts(&running), ["Earlier"]);
 }

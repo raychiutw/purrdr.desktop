@@ -18,6 +18,12 @@ fn every_text_is_written_in_both_languages() {
                 | Text::FileFolderOnHost
                 | Text::ShellNumbered
                 | Text::ShellOnHost
+                | Text::GitHubTokenFound
+                | Text::GitLabTokenFound
+                | Text::NpmTokenFound
+                | Text::HuggingFaceTokenFound
+                | Text::SlackTokenFound
+                | Text::JwtFound
         ) {
             continue;
         }

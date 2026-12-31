@@ -57,3 +57,11 @@ pub fn send_again(running: &mut Running, text: &str) {
     let again = Action::SendAgain(opened(running), id(running, text));
     running.apply(again);
 }
+
+pub fn talks_in(running: &mut Running, agent: &str, conversation: &str) {
+    let [mut refunds, notes] = two_chats();
+    refunds.agent = agent.into();
+    refunds.conversation = conversation.into();
+    running.computer.host.shows([refunds, notes]);
+    running.settle();
+}

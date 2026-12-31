@@ -18,6 +18,7 @@ use crate::agent_settings::SettingsBook;
 use crate::attachments::UploadTrouble;
 use crate::away::AWAY;
 use crate::background::{self, Background, Reach, WorkClock, handed_off};
+use crate::built_in_commands::changes_conversation;
 use crate::cause::{Cause, Refusal};
 use crate::changes::{ChangesBook, Following};
 use crate::chat_panel::{DEFAULT_PANEL_WIDTH, panel_width};
@@ -30,6 +31,7 @@ use crate::connections::{
     ConnectionId, ConnectionKind, ConnectionMethod, Connections, SignInKey, whole_address,
 };
 use crate::conversation::{Change, Conversation};
+use crate::counterpart::{AgentKind, Counterpart};
 use crate::diagnostic_log::DiagnosticLog;
 use crate::editing::{Edited, Editing};
 use crate::elsewhere::{OtherChats, Said};
@@ -47,7 +49,6 @@ use crate::new_in_source::{ArrivedInSource, NewInSources, ToMake};
 use crate::notes::{self, Notes};
 use crate::notifications::{Notifications, Subject};
 use crate::offline::{Offline, Shelved};
-use crate::offline_files::Session;
 use crate::opened_links::{Destination, OpenedLinks, host_called};
 use crate::outbox::{InLine, Outbox, Turn};
 use crate::pages::{PageRead, ToReadPage};
@@ -1260,6 +1261,7 @@ struct AskedAboutQuota {
     quota: QuotaToUse,
     texts: Vec<ToCheck>,
     files: Vec<AttachmentId>,
+    to: Counterpart,
 }
 
 pub struct Desktop {
@@ -2262,7 +2264,8 @@ impl Desktop {
             }
             Action::SendAgain(chat, id) => {
                 let in_line = self.in_line(&chat);
-                self.send(&chat, |outbox| outbox.send_again(id, in_line));
+                let to = self.now_with(&chat).unwrap_or_default();
+                self.send(&chat, |outbox| outbox.send_again(id, in_line, to));
             }
             Action::OpenFiles(host) => self.open_files(&host, None),
             Action::ShowInFiles(host, path) => self.open_files(&host, Some(path)),
@@ -2949,7 +2952,7 @@ impl Desktop {
                 self.follow_force_quit();
             }
             Done::Uploaded(chat, ticket, result) => {
-                let is_offline = self.hosts.may_act(&chat).err() == Some(Blocked::Offline);
+                let is_offline = self.is_offline(&chat) && !self.hosts.is_reached(chat.host());
                 let result = result.map_err(|trouble| match trouble {
                     UploadTrouble::Unknown if is_offline => UploadTrouble::Disconnected,
                     trouble => trouble,
@@ -2962,7 +2965,15 @@ impl Desktop {
             Done::Sent(chat, id, result) => {
                 let delivered = result.is_ok();
                 if let Some(outbox) = self.outboxes.get_mut(&chat) {
+                    let has_another_line = match self.hosts.line(chat.host()) {
+                        Line::Up(connection) => !outbox.was_sent_by(&connection),
+                        Line::Down(_) | Line::Unsettled => false,
+                    };
+                    let is_given_back = matches!(result, Err(Cause::Line(_)));
                     outbox.finished(id, result);
+                    if is_given_back && has_another_line {
+                        self.line_moves_again(&chat);
+                    }
                     self.send_next(&chat);
                 }
                 for viewer in self.state.viewers() {
@@ -3412,7 +3423,7 @@ impl Desktop {
                 if let Some(outbox) = self.outbox(&chat) {
                     match first {
                         Some(message) => {
-                            outbox.put_in(text, Some(message));
+                            outbox.put_in(text, message);
                         }
                         None => outbox.add_to_draft(&text),
                     }
@@ -4288,6 +4299,7 @@ impl Desktop {
                     self.notifications.is_up_to_date(host);
                 }
                 self.show_chats_after(&was);
+                self.follow_conversations(host);
                 self.line_moves(host, |chat| chat.source().is_none());
                 self.line_moves_elsewhere(host);
                 self.send_waiting(host);
@@ -4718,7 +4730,7 @@ impl Desktop {
             };
             let listed = self.hosts.chat(&chat);
             let is_listed = listed.is_some();
-            let session = self.session_of(&chat).filter(|_| is_listed);
+            let session = self.counterpart(&chat).session.filter(|_| is_listed);
             let is_closed = self.hosts.is_closed(&chat);
             let is_answering = self.is_answering(chat.host());
             let Some(view) = self.state.view_mut(&viewer) else {
@@ -5392,7 +5404,7 @@ impl Desktop {
         let shown = self.state.chat(chat);
         Some(InLine {
             since: Timestamp::try_from(self.runner.now()).ok()?,
-            session: self.session_of(chat),
+            counterpart: self.counterpart(chat),
             last_said: shown.and_then(|shown| shown.last_said),
             to_group: shown.is_some_and(|shown| shown.posts_to().is_some()),
         })
@@ -5408,6 +5420,7 @@ impl Desktop {
         if let Some(outbox) = self.outbox(chat) {
             put_in(outbox, in_line, queued >= MOST_IN_LINE);
         }
+        self.time_line(chat.host());
     }
 
     fn has_room_in_line(&mut self, host: &HostId) {
@@ -5422,13 +5435,36 @@ impl Desktop {
         }
     }
 
-    fn session_of(&self, chat: &ChatKey) -> Option<Session> {
+    fn counterpart(&self, chat: &ChatKey) -> Counterpart {
         if chat.source().is_some() {
-            return None;
+            return Counterpart::default();
         }
-        match self.hosts.chat(chat) {
-            Some(chat) => chat.conversation.as_ref().map(Session::of),
-            None => self.offline.session_of(chat),
+        if let Some(chat) = self.hosts.chat(chat) {
+            return Counterpart::of(chat);
+        }
+        let agent = self.state.chat(chat).and_then(|chat| chat.agent.as_deref());
+        Counterpart {
+            session: self.offline.session_of(chat),
+            agent: agent.map(AgentKind::of),
+        }
+    }
+
+    fn now_with(&self, chat: &ChatKey) -> Option<Counterpart> {
+        let known = self.hosts.chat(chat).map(Counterpart::of);
+        known.or_else(|| chat.source().is_none().then(|| self.counterpart(chat)))
+    }
+
+    fn follow_conversations(&mut self, host: &HostId) {
+        for (chat, outbox) in &mut self.outboxes {
+            if chat.host == *host
+                && let Some(now) = self.hosts.chat(chat)
+            {
+                let now = Counterpart::of(now);
+                if chat.source().is_none() {
+                    outbox.tray_mut().stop_if_changed(now);
+                }
+                outbox.sees(now);
+            }
         }
     }
 
@@ -5437,6 +5473,14 @@ impl Desktop {
             if chat.host == *host && is_listed(chat) {
                 outbox.line_moves(true);
             }
+        }
+    }
+
+    fn line_moves_again(&mut self, chat: &ChatKey) {
+        if chat.source().is_some() {
+            self.line_moves_elsewhere(chat.host());
+        } else if self.hosts.may_ask(chat.host()).is_ok() {
+            self.line_moves(chat.host(), |chat| chat.source().is_none());
         }
     }
 
@@ -5469,9 +5513,7 @@ impl Desktop {
 
     fn time_line(&mut self, host: &HostId) {
         let mut outboxes = self.outboxes.iter();
-        let waits = outboxes.any(|(chat, outbox)| {
-            chat.host == *host && chat.source().is_some() && outbox.queued() > 0
-        });
+        let waits = outboxes.any(|(chat, outbox)| chat.host == *host && outbox.queued() > 0);
         if waits && self.hosts.is_reached(host) && self.timed_lines.insert(host.clone()) {
             self.runner.start(Work::WaitInLine(host.clone()));
         }
@@ -5483,7 +5525,7 @@ impl Desktop {
             && let Ok(now) = Timestamp::try_from(self.runner.now())
         {
             for (chat, outbox) in &mut self.outboxes {
-                if chat.host == *host && chat.source().is_some() {
+                if chat.host == *host {
                     outbox.end_overdue(now);
                 }
             }
@@ -5495,7 +5537,12 @@ impl Desktop {
     fn send_waiting(&mut self, host: &HostId) {
         let chats = self.outboxes.keys().filter(|chat| chat.host == *host);
         for chat in chats.cloned().collect::<Vec<_>>() {
-            self.send_next(&chat);
+            let outbox = self.outboxes.get(&chat);
+            if outbox.is_some_and(|outbox| outbox.tray().is_sending()) {
+                self.go_on(&chat);
+            } else {
+                self.send_next(&chat);
+            }
         }
     }
 
@@ -5518,6 +5565,10 @@ impl Desktop {
 
     fn go_on(&mut self, chat: &ChatKey) {
         let has_to_ask = self.quota_for(chat).is_some();
+        self.follow_conversations(chat.host());
+        if self.hosts.waits_for_the_list(chat) {
+            return;
+        }
         if let Some(outbox) = self.outboxes.get_mut(chat) {
             outbox.say_once_uploaded();
             if let Some(upload) = outbox.tray_mut().next() {
@@ -5585,9 +5636,13 @@ impl Desktop {
 
     fn keep_asking_about_quota(&mut self) {
         let mut asks = std::mem::take(&mut self.asks_about_quota);
-        asks.retain(|asked| {
+        asks.retain_mut(|asked| {
+            let now = self.counterpart(&asked.chat);
+            let is_another = asked.to.is_another(now);
+            asked.to.follow(now);
             self.state.is_shown_in(&asked.viewer, &asked.chat)
                 && self.quota_for(&asked.chat).as_ref() == Some(&asked.quota)
+                && !is_another
                 && self.files_to_send(&Action::Send(asked.chat.clone())) == asked.files
         });
         for viewer in self.state.viewers() {
@@ -5615,13 +5670,15 @@ impl Desktop {
                 viewer: viewer.clone(),
                 texts: self.texts_to_send(&send),
                 files: self.files_to_send(&send),
+                to: self.counterpart(&chat),
                 chat,
                 quota,
             });
             return;
         }
         self.agent_settings.said_something(&chat);
-        self.send(&chat, Outbox::send);
+        let to = self.now_with(&chat).unwrap_or_default();
+        self.send(&chat, |outbox| outbox.send(to));
     }
 
     fn use_quota(&mut self, viewer: &Viewer, chat: ChatKey, may_use: bool) {
@@ -5657,10 +5714,18 @@ impl Desktop {
         };
         let known = self.hosts.chat(chat);
         let other = self.hosts.other(chat);
-        let session = known.and_then(|chat| chat.conversation.as_ref());
-        let session = session.filter(|_| other.is_none()).map(Session::of);
+        let now_with = known.map(Counterpart::of).unwrap_or_default();
+        let counterpart = match other {
+            Some(_) => Counterpart::default(),
+            None => now_with,
+        };
         let may_act = self.hosts.may_act(chat).map(drop);
+        if self.hosts.waits_for_the_list(chat) {
+            return;
+        }
         let shown = self.state.chat(chat);
+        let agent = shown.and_then(|chat| chat.agent.as_deref());
+        let changes = |text: &str| agent.is_some_and(|agent| changes_conversation(agent, text));
         let asks = shown.is_some_and(|chat| chat.status == ChatStatus::NeedsYou)
             || other.is_some_and(|other| other.known.status == relay::ChatStatus::NeedsYou);
         let now = Timestamp::try_from(self.runner.now()).unwrap_or_default();
@@ -5673,7 +5738,16 @@ impl Desktop {
         let said = self.hosts.said_elsewhere(chat);
         let conversation = other.and_then(|other| other.known.conversation.as_ref());
         let goes_on = outbox.goes_on_in(conversation);
-        let turn = |in_line: InLine| match (may_act, in_line.turn(now, session, to_group)) {
+        outbox.sees(now_with);
+        let began = line.as_ref().ok().and_then(|it| outbox.began_on(it));
+        let its_turn = |in_line: InLine| {
+            let turn = in_line.turn(now, counterpart, to_group);
+            match &began {
+                Some(began) => began.turn(in_line, counterpart, turn),
+                None => turn,
+            }
+        };
+        let turn = |in_line: InLine| match (may_act, its_turn(in_line)) {
             (Err(Blocked::Offline), _) => Turn::Waits,
             _ if is_too_old => Turn::Ends(NotSent::HostTooOld),
             (_, Turn::Ends(NotSent::WaitedTooLong)) => Turn::Ends(NotSent::WaitedTooLong),
@@ -5706,7 +5780,7 @@ impl Desktop {
             });
             message.map_err(Cause::from)
         };
-        let Some((id, message)) = outbox.start_next(turn, compose) else {
+        let Some((id, message)) = outbox.start_next(now_with, turn, changes, compose) else {
             return;
         };
         outbox.went_in(conversation);
@@ -5714,6 +5788,7 @@ impl Desktop {
             Ok(connection) => connection,
             Err(why) => return outbox.not_sent(id, why.into()),
         };
+        outbox.is_sent_by(&connection, counterpart);
         self.keep_unsent();
         let errand = Errand::Send(chat.clone(), id, message);
         self.runner
@@ -6027,13 +6102,14 @@ impl Desktop {
             return;
         };
         let earlier = review.earlier();
+        let to = self.now_with(chat).unwrap_or_default();
         let Some(outbox) = self.outbox(chat) else {
             return;
         };
         if let Some(earlier) = earlier {
             outbox.dismiss(earlier);
         }
-        let outgoing = outbox.put_in(message.into(), None);
+        let outgoing = outbox.put_in_for(to, message.into());
         self.reviews.of(chat).is_sent_as(outgoing);
         self.send_next(chat);
     }
@@ -6170,6 +6246,10 @@ impl Desktop {
             viewer: viewer.clone(),
             action: action.clone(),
             files: self.files_to_send(action),
+            to: match action {
+                Action::Send(chat) => self.now_with(chat),
+                _ => None,
+            },
             texts,
             findings,
         })
@@ -6224,9 +6304,30 @@ impl Desktop {
         }
     }
 
+    fn is_for_another_conversation(&mut self, held: &mut Held) -> bool {
+        let (Action::Send(chat), Some(to)) = (&held.action, &mut held.to) else {
+            return false;
+        };
+        let Some(now) = self.now_with(chat) else {
+            return false;
+        };
+        let is_another = to.is_another(now);
+        to.follow(now);
+        if is_another && let Some(outbox) = self.outboxes.get_mut(chat) {
+            outbox.refuse(match chat.source() {
+                Some(_) => NotSent::MayHaveChanged,
+                None => NotSent::ChatChanged,
+            });
+        }
+        is_another
+    }
+
     fn keep_held(&mut self) {
         let mut kept = std::mem::take(&mut self.held);
-        kept.retain(|held| {
+        kept.retain_mut(|held| {
+            if self.is_for_another_conversation(held) {
+                return false;
+            }
             let is_open = match &held.action {
                 Action::Send(chat) => self.state.is_shown_in(&held.viewer, chat),
                 _ => self.state.view(&held.viewer).is_some(),

@@ -1,6 +1,6 @@
 mod support;
 
-use gpui_kit::test::{TestInput, TestWindowExt as _};
+use gpui_kit::test::{TestInput, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{App, ElementInputHandler, Pixels, TestAppContext};
 use purrdr_desktop::{System, find_input};
 use purrdr_desktop_core::Viewer;
@@ -211,4 +211,40 @@ fn the_text_size_stays_while_the_terminal_is_shown(cx: &mut TestAppContext) {
     screen.click(main, "show-terminal");
     screen.press("ctrl-+");
     assert!(screen.saved().state().text_size.is_default());
+}
+
+fn outlined(screen: &mut Screen, label: &str) -> bool {
+    let main = screen.main;
+    screen.step(main, |window, _| {
+        let shown = window.find_by_label(label).bounds();
+        let shown = shown.scale(window.scale_factor());
+        let quads = window.painted_quads().into_iter();
+        let mut inside = quads.filter(|quad| {
+            shown.contains(&quad.bounds.center()) && quad.bounds.size.width < shown.size.width / 2.
+        });
+        inside.any(|quad| quad.border_widths.left.0 > 0. && quad.border_color.a > 0.)
+    })
+}
+
+#[gpui_kit::test]
+fn the_current_result_has_an_edge_and_the_others_do_not(cx: &mut TestAppContext) {
+    let messages = vec![
+        FakeMessage::agent("m1", "An invoice, 發票 **invoice** and invoice"),
+        FakeMessage::agent("m2", "| A | B |\n|---|---|\n| invoice | 2 |"),
+    ];
+    let mut screen = reading(System::Mac, messages, cx);
+    let said = "Claude Code: An invoice, 發票 **invoice** and invoice";
+    screen.press("cmd-f");
+    type_in(&mut screen, "invoice");
+    assert_eq!(count(&mut screen).as_deref(), Some("4 of 4"));
+    assert!(!outlined(&mut screen, said));
+    assert!(outlined(&mut screen, "Table"));
+    screen.press("shift-enter");
+    assert_eq!(count(&mut screen).as_deref(), Some("3 of 4"));
+    assert!(outlined(&mut screen, said));
+    assert!(!outlined(&mut screen, "Table"));
+    screen.press("shift-enter");
+    assert!(outlined(&mut screen, said));
+    screen.press("escape");
+    assert!(!outlined(&mut screen, said));
 }

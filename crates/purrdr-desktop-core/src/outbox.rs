@@ -1,11 +1,11 @@
 use std::fmt;
 use std::ops::Range;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use jiff::{SignedDuration, Timestamp};
 use purrdr_relay_client::{
-    self as relay, Attachment, ConversationId, Delivery, ForceStopOutcome, OtherStopOutcome,
-    OutgoingMessage, StopOutcome, StopReport,
+    self as relay, Attachment, Connection, ConversationId, Delivery, ForceStopOutcome,
+    OtherStopOutcome, OutgoingMessage, StopOutcome, StopReport,
 };
 use serde::{Deserialize, Serialize};
 
@@ -13,9 +13,10 @@ use crate::attachments::{
     Attached, Attaching, AttachmentId, Kept, NotAttached, Tray, UploadTrouble,
 };
 use crate::cause::{Cause, Refusal};
+use crate::counterpart::Counterpart;
 use crate::force_quit::{ForceQuit, Forcing, Now};
 use crate::message::Prepared;
-use crate::offline_files::{LastSaid, Session};
+use crate::offline_files::LastSaid;
 use crate::quote::Quote;
 use crate::slash_menu::SlashMenu;
 use crate::unsent::{Left, Unsent};
@@ -233,6 +234,15 @@ impl Composer {
         self.blocked.is_none() || self.queues()
     }
 
+    pub fn can_send(&self, has_words: bool) -> bool {
+        let has_files = !self.attaching.items.is_empty();
+        let cannot_queue = has_files || self.cannot_queue == Some(CannotQueue::LineIsFull);
+        self.can_write()
+            && (has_words || has_files)
+            && !self.attaching.is_busy()
+            && !(self.queues() && cannot_queue)
+    }
+
     pub fn can_attach(&self) -> bool {
         let attaching = &self.attaching;
         self.blocked.is_none()
@@ -258,7 +268,7 @@ impl fmt::Debug for Composer {
 #[derive(Clone, Copy)]
 pub(crate) struct InLine {
     pub since: Timestamp,
-    pub session: Option<Session>,
+    pub counterpart: Counterpart,
     pub last_said: Option<LastSaid>,
     pub to_group: bool,
 }
@@ -274,16 +284,31 @@ impl InLine {
         now.duration_since(self.since) >= LONGEST_IN_LINE
     }
 
-    pub fn turn(self, now: Timestamp, session: Option<Session>, to_group: bool) -> Turn {
+    pub fn turn(self, now: Timestamp, now_with: Counterpart, to_group: bool) -> Turn {
         if self.is_overdue(now) {
             return Turn::Ends(NotSent::WaitedTooLong);
         }
         if to_group && !self.to_group {
             return Turn::Ends(NotSent::ConversationChanged);
         }
-        match (self.session, session) {
-            (Some(before), now) if now != Some(before) => Turn::Ends(NotSent::ConversationChanged),
-            _ => Turn::Goes,
+        let why = self.counterpart.why_not(now_with);
+        why.map_or(Turn::Goes, Turn::Ends)
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct Began {
+    with: Counterpart,
+    by: Weak<Connection>,
+}
+
+impl Began {
+    pub fn turn(&self, in_line: InLine, now: Counterpart, turn: Turn) -> Turn {
+        let is_same_agent = now.agent.is_some() && in_line.counterpart.agent == now.agent;
+        match turn {
+            Turn::Ends(NotSent::MayHaveChanged) if is_same_agent && self.with == now => Turn::Goes,
+            Turn::Goes if self.with.is_another(now) => Turn::Ends(NotSent::MayHaveChanged),
+            turn => turn,
         }
     }
 }
@@ -294,7 +319,11 @@ struct Entry {
     quoted: Option<(Quote, Arc<str>)>,
     message: Option<OutgoingMessage>,
     files: Vec<Kept>,
+    meant_for: Option<Counterpart>,
+    changes_ahead: usize,
+    changes_conversation: bool,
     is_written: bool,
+    may_have_arrived: bool,
     was_left: bool,
 }
 
@@ -320,6 +349,10 @@ pub(crate) struct Outbox {
     under_way: Option<OutgoingId>,
     line_moves: bool,
     goes_on_in: Option<ConversationId>,
+    began: Option<Began>,
+    met: Counterpart,
+    changes_to_come: usize,
+    sent_by: Weak<Connection>,
     was_cut_off: bool,
     cannot_queue: Option<CannotQueue>,
     is_open: bool,
@@ -405,14 +438,14 @@ impl Outbox {
         }
     }
 
-    pub fn send(&mut self) {
+    pub fn send(&mut self, to: Counterpart) {
         if !self.tray.can_send() {
             return;
         }
         if self.tray.is_empty() {
-            self.say(Vec::new());
+            self.say_to(to, Vec::new());
         } else {
-            self.tray.begin();
+            self.tray.begin(to);
         }
     }
 
@@ -460,6 +493,8 @@ impl Outbox {
             self.cannot_queue = None;
         } else {
             self.goes_on_in = None;
+            self.began = None;
+            self.changes_to_come = 0;
         }
     }
 
@@ -480,6 +515,40 @@ impl Outbox {
         self.goes_on_in = conversation.cloned();
     }
 
+    pub fn is_sent_by(&mut self, connection: &Arc<Connection>, now: Counterpart) {
+        self.sent_by = Arc::downgrade(connection);
+        if now.session.is_none() && !self.is_elsewhere {
+            self.began = Some(Began {
+                with: now,
+                by: self.sent_by.clone(),
+            });
+        }
+    }
+
+    pub fn was_sent_by(&self, connection: &Arc<Connection>) -> bool {
+        is_same(&self.sent_by, connection)
+    }
+
+    pub fn began_on(&self, connection: &Arc<Connection>) -> Option<Began> {
+        let began = self.began.as_ref();
+        began
+            .filter(|began| is_same(&began.by, connection))
+            .cloned()
+    }
+
+    pub fn sees(&mut self, now: Counterpart) {
+        if let Some(began) = &mut self.began {
+            began.with.follow(now);
+        }
+        if self.met.session != now.session {
+            self.changes_to_come = self.changes_to_come.saturating_sub(1);
+        }
+        self.met = now;
+        for entry in &mut self.entries {
+            entry.sees(now);
+        }
+    }
+
     pub fn unsent(&self) -> impl Iterator<Item = Unsent> {
         self.entries.iter().filter_map(Entry::unsent)
     }
@@ -495,7 +564,7 @@ impl Outbox {
             entry.shown.status = status;
             entry.in_line = Some(InLine {
                 since: unsent.since,
-                session: unsent.session,
+                counterpart: unsent.counterpart,
                 last_said: unsent.last_said,
                 to_group: unsent.to_group,
             });
@@ -512,8 +581,22 @@ impl Outbox {
     }
 
     pub fn say_once_uploaded(&mut self) {
-        if let Some(files) = self.tray.take_if_all_uploaded() {
-            self.say(files);
+        if let Some((files, to)) = self.tray.take_if_all_uploaded() {
+            self.say_to(to, files);
+        }
+    }
+
+    fn say_to(&mut self, to: Counterpart, files: Vec<Kept>) {
+        let before = self.entries.len();
+        self.say(files);
+        self.is_meant_for(to, before);
+    }
+
+    fn is_meant_for(&mut self, to: Counterpart, from: usize) {
+        let changes_ahead = self.changes_to_come;
+        for entry in &mut self.entries[from..] {
+            entry.meant_for = Some(to);
+            entry.changes_ahead = changes_ahead;
         }
     }
 
@@ -538,8 +621,15 @@ impl Outbox {
         }
     }
 
-    pub fn put_in(&mut self, text: Arc<str>, message: Option<OutgoingMessage>) -> OutgoingId {
-        self.add(text, Vec::new(), message)
+    pub fn put_in(&mut self, text: Arc<str>, message: OutgoingMessage) {
+        self.add(text, Vec::new(), Some(message));
+    }
+
+    pub fn put_in_for(&mut self, to: Counterpart, text: Arc<str>) -> OutgoingId {
+        let before = self.entries.len();
+        let id = self.add(text, Vec::new(), None);
+        self.is_meant_for(to, before);
+        id
     }
 
     fn add(
@@ -562,7 +652,11 @@ impl Outbox {
             quoted: None,
             message,
             files,
+            meant_for: None,
+            changes_ahead: 0,
+            changes_conversation: false,
             is_written: false,
+            may_have_arrived: false,
             was_left: false,
         });
         id
@@ -574,11 +668,12 @@ impl Outbox {
         Some(entry.shown.status)
     }
 
-    pub fn send_again(&mut self, id: OutgoingId, in_line: Option<InLine>) {
+    pub fn send_again(&mut self, id: OutgoingId, in_line: Option<InLine>, to: Counterpart) {
         if let Some(mut entry) = self.take(id, Entry::has_failed) {
             entry.shown.status = OutgoingStatus::Sending;
             entry.in_line = entry.in_line.and(in_line);
             self.entries.push(entry);
+            self.is_meant_for(to, self.entries.len() - 1);
         }
     }
 
@@ -705,7 +800,9 @@ impl Outbox {
 
     pub fn start_next(
         &mut self,
+        now_with: Counterpart,
         turn: impl Fn(InLine) -> Turn,
+        changes_conversation: impl Fn(&str) -> bool,
         compose: impl FnOnce(&str, &[Attachment]) -> Result<OutgoingMessage, Cause>,
     ) -> Option<(OutgoingId, OutgoingMessage)> {
         if self.under_way.is_some() {
@@ -713,7 +810,11 @@ impl Outbox {
         }
         let next = self.next_in_line(turn)?;
         let id = next.shown.id;
+        let kept = next.message.clone().filter(|_| next.may_have_arrived);
         let message = match &next.message {
+            _ if next.meant_for.is_some_and(|to| to.is_another(now_with)) => {
+                Err(Cause::Refused(Refusal::ChatChanged))
+            }
             Some(message) => Ok(message.clone()),
             None => {
                 let files = next.files.iter().filter_map(Kept::uploaded);
@@ -725,10 +826,33 @@ impl Outbox {
         }
         self.under_way = Some(id);
         match message {
-            Ok(message) => Some((id, message)),
+            Ok(message) => {
+                self.goes_out(id, changes_conversation);
+                Some((id, message))
+            }
             Err(cause) => {
                 self.finished(id, Err(cause));
+                if let Some(entry) = self.entries.iter_mut().find(|entry| entry.shown.id == id) {
+                    entry.may_have_arrived = kept.is_some();
+                    entry.message = kept;
+                }
                 None
+            }
+        }
+    }
+
+    fn goes_out(&mut self, id: OutgoingId, changes_conversation: impl Fn(&str) -> bool) {
+        let entry = self.entries.iter_mut().find(|entry| entry.shown.id == id);
+        let Some(entry) = entry else {
+            return;
+        };
+        entry.changes_conversation = changes_conversation(&entry.shown.text);
+        if entry.changes_conversation {
+            self.changes_to_come += 1;
+            for behind in &mut self.entries {
+                if behind.shown.id != id && behind.shown.status == OutgoingStatus::Sending {
+                    behind.changes_ahead += 1;
+                }
             }
         }
     }
@@ -776,12 +900,19 @@ impl Outbox {
             Ok(_) => {
                 entry.shown.status = OutgoingStatus::Delivered;
                 entry.was_left = !self.is_open;
+                if !entry.changes_conversation {
+                    self.changes_to_come = 0;
+                }
                 return self.put_away();
             }
-            Err(Cause::OutcomeUnknown) => entry.shown.status = OutgoingStatus::Unknown,
+            Err(Cause::OutcomeUnknown) => {
+                entry.shown.status = OutgoingStatus::Unknown;
+                entry.may_have_arrived = true;
+            }
             Err(Cause::Line(_)) if entry.in_line.is_some() => {
                 entry.shown.status = OutgoingStatus::Queued;
-                entry.message = None;
+                entry.forget_message(NotSent::Offline);
+                entry.meant_for = None;
                 self.line_moves(false);
                 return;
             }
@@ -796,13 +927,15 @@ impl Outbox {
         }
         if let Some(entry) = self.entries.iter_mut().find(|entry| entry.shown.id == id) {
             entry.shown.status = OutgoingStatus::NotSent(why);
-            entry.message = None;
+            entry.forget_message(why);
             entry.is_written = false;
         }
         self.give_up_waiting(NotSent::EarlierNotSent, |_| true);
     }
 
     fn give_up_waiting(&mut self, why: NotSent, gives_up: impl Fn(&Entry) -> bool) {
+        self.began = None;
+        self.changes_to_come = 0;
         let waits =
             |entry: &Entry| entry.shown.status == OutgoingStatus::Sending || entry.is_queued();
         for entry in &mut self.entries {
@@ -829,6 +962,10 @@ impl Outbox {
         let texts = back.iter().map(|entry| &*entry.shown.text);
         let texts = texts.chain([&*self.draft]).filter(|text| !text.is_empty());
         self.draft = texts.collect::<Vec<_>>().join("\n\n").into();
+    }
+
+    pub fn refuse(&mut self, why: NotSent) {
+        self.refused = Some(why);
     }
 
     pub fn give_up(&mut self) {
@@ -934,13 +1071,42 @@ impl Outbox {
     }
 }
 
+fn is_same(one: &Weak<Connection>, other: &Arc<Connection>) -> bool {
+    std::ptr::eq(one.as_ptr(), Arc::as_ptr(other))
+}
+
 impl Entry {
     fn is_queued(&self) -> bool {
         self.shown.status == OutgoingStatus::Queued
     }
 
+    fn forget_message(&mut self, why: NotSent) {
+        if !self.may_have_arrived || why != NotSent::Offline {
+            self.message = None;
+            self.may_have_arrived = false;
+        }
+    }
+
+    fn sees(&mut self, now: Counterpart) {
+        let Some(meant_for) = &mut self.meant_for else {
+            return;
+        };
+        if meant_for.is_another(now) {
+            if self.changes_ahead > 0 {
+                self.changes_ahead -= 1;
+                meant_for.changes_to(now);
+            }
+        } else {
+            if meant_for.session.is_none() && now.session.is_some() {
+                self.changes_ahead = self.changes_ahead.saturating_sub(1);
+            }
+            meant_for.follow(now);
+        }
+    }
+
     fn wait_in_line(&mut self, in_line: InLine) {
         self.in_line = Some(in_line);
+        self.meant_for = None;
         self.shown.status = OutgoingStatus::Queued;
     }
 
@@ -959,7 +1125,7 @@ impl Entry {
             quote: quoted.map(|(quote, _)| quote.text().into()),
             said: quoted.map(|(_, said)| said.clone()),
             since: in_line.since,
-            session: in_line.session,
+            counterpart: in_line.counterpart,
             last_said: in_line.last_said,
             to_group: in_line.to_group,
             left,

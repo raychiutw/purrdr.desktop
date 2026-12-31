@@ -80,6 +80,7 @@ pub(crate) enum SignedOut {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Standing {
     Ready,
+    Listing,
     Lost(Option<HostTrouble>),
     Refused(HostTrouble),
 }
@@ -589,6 +590,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                     if was_lost {
                         chats = connection.watch_chats();
                         listing = true;
+                        listed = false;
                         others = Some(connection.watch_other_chats());
                         last_messages = None;
                         if refresh.is_some() {
@@ -712,6 +714,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
             (Some(cause), _) => Standing::Lost(Some(cause.into())),
             (None, Some(cause)) => Standing::Refused(cause.into()),
             (None, None) if listed => Standing::Ready,
+            (None, None) if told.is_some() => Standing::Listing,
             (None, None) => continue,
         };
         if told.replace(standing) != Some(standing) {

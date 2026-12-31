@@ -23,6 +23,7 @@ mod connection_test;
 mod connections;
 mod conversation;
 mod conversation_search;
+mod counterpart;
 mod desktop;
 mod destination;
 mod devices_upkeep;

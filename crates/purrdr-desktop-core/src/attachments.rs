@@ -9,7 +9,8 @@ use std::sync::Arc;
 use purrdr_relay_client as relay;
 
 use crate::Blocked;
-use crate::cause::Cause;
+use crate::cause::{Cause, Refusal};
+use crate::counterpart::Counterpart;
 use crate::runner::{Held, Hold};
 
 const MOST: usize = 10;
@@ -113,6 +114,11 @@ pub enum NotAttached {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UploadTrouble {
     Disconnected,
+    ChatChanged,
+    ReadOnly,
+    HostTooOld,
+    HostBusy,
+    HerdrTrouble,
     Unknown,
 }
 
@@ -120,6 +126,11 @@ impl From<Cause> for UploadTrouble {
     fn from(cause: Cause) -> Self {
         match cause {
             Cause::Line(_) => Self::Disconnected,
+            Cause::Refused(Refusal::ChatChanged) => Self::ChatChanged,
+            Cause::Refused(Refusal::ReadOnly) => Self::ReadOnly,
+            Cause::HostTooOld => Self::HostTooOld,
+            Cause::HostBusy => Self::HostBusy,
+            Cause::Herdr(_) => Self::HerdrTrouble,
             _ => Self::Unknown,
         }
     }
@@ -129,12 +140,11 @@ impl From<Blocked> for UploadTrouble {
     fn from(blocked: Blocked) -> Self {
         match blocked {
             Blocked::Offline => Self::Disconnected,
-            Blocked::ReadOnly
-            | Blocked::HostTooOld
-            | Blocked::ChatClosed
-            | Blocked::Herdr
-            | Blocked::NotOffered
-            | Blocked::Source(_) => Self::Unknown,
+            Blocked::ChatClosed => Self::ChatChanged,
+            Blocked::ReadOnly => Self::ReadOnly,
+            Blocked::HostTooOld => Self::HostTooOld,
+            Blocked::Herdr => Self::HerdrTrouble,
+            Blocked::NotOffered | Blocked::Source(_) => Self::Unknown,
         }
     }
 }
@@ -161,6 +171,12 @@ pub struct Attaching {
     pub is_uploading: bool,
     pub needs_newer_host: bool,
     pub is_not_offered: bool,
+}
+
+impl Attaching {
+    pub fn is_busy(&self) -> bool {
+        self.is_uploading || self.is_reading
+    }
 }
 
 #[derive(Clone)]
@@ -216,6 +232,7 @@ pub(crate) struct Tray {
     to_read: VecDeque<PathBuf>,
     reading: HashMap<AttachmentId, Hold>,
     is_sending: bool,
+    sends_to: Counterpart,
     may_use_quota: bool,
     under_way: Option<Upload>,
     last_id: u64,
@@ -389,8 +406,9 @@ impl Tray {
         self.may_use_quota = true;
     }
 
-    pub fn begin(&mut self) {
+    pub fn begin(&mut self, to: Counterpart) {
         self.is_sending = true;
+        self.sends_to = to;
         self.trouble = None;
         for item in &mut self.items {
             item.has_failed = false;
@@ -441,21 +459,31 @@ impl Tray {
         }
     }
 
+    pub fn stop_if_changed(&mut self, now: Counterpart) {
+        if self.is_sending && self.sends_to.is_another(now) {
+            self.give_up(UploadTrouble::ChatChanged);
+        }
+        self.sends_to.follow(now);
+    }
+
     pub fn give_up(&mut self, trouble: UploadTrouble) {
+        if self.is_sending {
+            self.trouble = Some(trouble);
+        }
         if let Some(ticket) = self.under_way.as_ref().map(|upload| upload.ticket) {
             self.ended(ticket, Err(trouble));
         }
         self.is_sending = false;
     }
 
-    pub fn take_if_all_uploaded(&mut self) -> Option<Vec<Kept>> {
+    pub fn take_if_all_uploaded(&mut self) -> Option<(Vec<Kept>, Counterpart)> {
         let is_done = self.items.iter().all(|item| item.uploaded.is_some());
         if !self.is_sending || !is_done {
             return None;
         }
         self.is_sending = false;
         self.may_use_quota = false;
-        Some(std::mem::take(&mut self.items))
+        Some((std::mem::take(&mut self.items), self.sends_to))
     }
 
     pub fn shown(&self) -> Attaching {

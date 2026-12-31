@@ -417,6 +417,11 @@ pub fn what_went_wrong(
     if let Some(trouble) = attaching.trouble {
         let told = match trouble {
             UploadTrouble::Disconnected => Text::UploadDisconnected,
+            UploadTrouble::ChatChanged => Text::UploadChatChanged,
+            UploadTrouble::ReadOnly => Text::UploadReadOnly,
+            UploadTrouble::HostTooOld => Text::UploadTooOld,
+            UploadTrouble::HostBusy => Text::UploadBusy,
+            UploadTrouble::HerdrTrouble => Text::UploadHerdr,
             UploadTrouble::Unknown => Text::UploadNotDone,
         };
         let again = Button::new("upload-again")
@@ -424,7 +429,10 @@ pub fn what_went_wrong(
             .label(words.get(Text::TryAgain))
             .disabled(composer.blocked.is_some())
             .on_click(move |_, _, cx| app::apply_later(Action::Send(chat.clone()), cx));
-        let title = words.get(Text::UploadFailed);
+        let title = words.get(match trouble {
+            UploadTrouble::ChatChanged => Text::UploadStopped,
+            _ => Text::UploadFailed,
+        });
         return Some(told_above(true, title, words.get(told), again, cx));
     }
     let (is_trouble, title, told) = match attaching.not_attached.as_ref()? {

@@ -5377,7 +5377,7 @@ texts! {
     }
     OpenTerminal {
         en: "Open Terminal",
-        zh_hant: "開啟終端機",
+        zh_hant: "打開終端機",
     }
     CanOnlyLook {
         en: "This computer can only look, so it can't answer.",
@@ -5437,7 +5437,7 @@ texts! {
     }
     WaitingInTerminal {
         en: "The agent is waiting for you. Open the terminal to see what it needs.",
-        zh_hant: "Agent 在等你。請開啟終端機看它需要什麼。",
+        zh_hant: "Agent 在等你。請打開終端機看它需要什麼。",
     }
     MoreWaiting {
         en: "{name} more waiting after this one",
@@ -6599,6 +6599,30 @@ texts! {
         en: "Your message wasn't sent, and your other attachments are still here.",
         zh_hant: "訊息沒有送出，其他附件都還在。",
     }
+    UploadStopped {
+        en: "Upload Stopped",
+        zh_hant: "已停止上傳",
+    }
+    UploadChatChanged {
+        en: "This chat may have moved to another conversation. Your message wasn't sent, and it's still here with your attachments. Check the chat before you send it again.",
+        zh_hant: "這個聊天可能已經換成別的對話。訊息沒有送出，文字和附件都還在。確認聊天後再送一次。",
+    }
+    UploadReadOnly {
+        en: "This computer can only watch. Your message wasn't sent, and your attachments are still here.",
+        zh_hant: "這台電腦只能看，不能操作。訊息沒有送出，附件都還在。",
+    }
+    UploadTooOld {
+        en: "Purrdr on the host needs an update. Your message wasn't sent, and your attachments are still here.",
+        zh_hant: "主機上的 Purrdr 需要更新。訊息沒有送出，附件都還在。",
+    }
+    UploadBusy {
+        en: "The host is busy. Wait a moment, then try again. Your message wasn't sent, and your attachments are still here.",
+        zh_hant: "主機正在忙，等一下再試。訊息沒有送出，附件都還在。",
+    }
+    UploadHerdr {
+        en: "Make sure herdr is running on the host. Your message wasn't sent, and your attachments are still here.",
+        zh_hant: "請確認主機上的 herdr 正在執行。訊息沒有送出，附件都還在。",
+    }
     NotAdded {
         en: "“{name}” Wasn't Added",
         zh_hant: "「{name}」沒有加入",
@@ -6722,6 +6746,38 @@ texts! {
     AwsKeyFound {
         en: "AWS key",
         zh_hant: "AWS 金鑰",
+    }
+    GitHubTokenFound {
+        en: "GitHub token",
+        zh_hant: "GitHub token",
+    }
+    SkKeyFound {
+        en: "sk- key",
+        zh_hant: "sk- 金鑰",
+    }
+    GitLabTokenFound {
+        en: "GitLab token",
+        zh_hant: "GitLab token",
+    }
+    NpmTokenFound {
+        en: "npm token",
+        zh_hant: "npm token",
+    }
+    HuggingFaceTokenFound {
+        en: "Hugging Face token",
+        zh_hant: "Hugging Face token",
+    }
+    SlackTokenFound {
+        en: "Slack token",
+        zh_hant: "Slack token",
+    }
+    GoogleApiKeyFound {
+        en: "Google API key",
+        zh_hant: "Google API 金鑰",
+    }
+    JwtFound {
+        en: "JWT",
+        zh_hant: "JWT",
     }
     PasswordFound {
         en: "Password (password=)",

@@ -5,12 +5,13 @@ use SecretKind::{
     PrivateKey, SkKey, SlackToken,
 };
 use purrdr_desktop_core::{
-    Action, NewChatAct, RequestAct, SecretFinding, SecretKind, ToAttach, Typed, Verdict, Viewer,
+    Action, NewChatAct, NotSent, RequestAct, SecretFinding, SecretKind, ToAttach, Typed, Verdict,
+    Viewer,
 };
 use purrdr_desktop_testing::{Computer, FakeChat, REQUEST_FEATURES, approval, questions};
 use serde_json::{Value, json};
 use support::Running;
-use support::writing::{open, opened, outgoing, send, talking, write};
+use support::writing::{open, opened, outgoing, send, talking, talks_in, write};
 
 fn found(running: &Running) -> Vec<(SecretKind, usize)> {
     let found = running.state().found_secrets();
@@ -563,4 +564,32 @@ fn a_file_added_after_the_warning_is_not_sent_unseen() {
     assert!(running.state().found_secrets().is_none());
     running.apply(Action::SendAnyway(Viewer::Main));
     assert!(prompts(&running).is_empty());
+}
+
+#[test]
+fn what_i_was_asked_about_does_not_go_to_another_conversation() {
+    for (at_first, then) in [
+        ("at-first", &["another-conversation"][..]),
+        ("", &["begun-meanwhile", "another-conversation"]),
+    ] {
+        let mut running = talking();
+        talks_in(&mut running, "claude", at_first);
+        send(&mut running, &token());
+        for conversation in then {
+            assert_eq!(found(&running), [(GitHubToken, 1)]);
+            talks_in(&mut running, "claude", conversation);
+        }
+        assert_eq!(found(&running), []);
+        let composer = running.state().composer();
+        assert_eq!(composer.refused, Some(NotSent::ChatChanged));
+        assert_eq!(*composer.draft, *token());
+        running.apply(Action::SendAnyway(Viewer::Main));
+        assert!(prompts(&running).is_empty());
+
+        let chat = opened(&running);
+        running.apply(Action::Send(chat));
+        running.apply(Action::SendAnyway(Viewer::Main));
+        assert_eq!(prompts(&running), [token()]);
+        assert_eq!(running.state().composer().refused, None);
+    }
 }

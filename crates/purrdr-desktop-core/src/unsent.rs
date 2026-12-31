@@ -5,7 +5,8 @@ use std::sync::Arc;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::offline_files::{LastSaid, Session};
+use crate::counterpart::Counterpart;
+use crate::offline_files::LastSaid;
 use crate::{ChatKey, NotSent, private_files};
 
 const FILE: &str = "messages.json";
@@ -25,7 +26,8 @@ pub(crate) struct Unsent {
     pub quote: Option<Arc<str>>,
     pub said: Option<Arc<str>>,
     pub since: Timestamp,
-    pub session: Option<Session>,
+    #[serde(flatten)]
+    pub counterpart: Counterpart,
     #[serde(default)]
     pub last_said: Option<LastSaid>,
     #[serde(default)]

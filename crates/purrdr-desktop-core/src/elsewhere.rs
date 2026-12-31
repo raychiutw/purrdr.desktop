@@ -150,6 +150,10 @@ impl OtherChats {
         self.was_listed && !self.has_new_line
     }
 
+    pub fn waits_for_the_list(&self) -> bool {
+        self.has_new_line && !self.host_is_too_old
+    }
+
     pub fn knows_chats_of(&self, source: &str) -> bool {
         let mut sources = self.sources.iter();
         let has_worked = |known: &relay::ChatSource| self.worked.contains(&known.id);

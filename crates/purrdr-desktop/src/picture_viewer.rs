@@ -12,11 +12,12 @@ use gpui_kit::prelude::*;
 use gpui_kit::{
     AnyElement, App, Context, DismissEvent, Entity, EventEmitter, FocusHandle, FontWeight, Hsla,
     MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, RenderImage, Rgba, Role,
-    ScrollEvent, ScrollHandle, SharedString, Size, Window, anchored, black, deferred, div, img,
-    point, px, size, white,
+    ScrollEvent, ScrollHandle, SharedString, Size, Window, anchored, deferred, div, img, point, px,
+    size,
 };
 use purrdr_desktop_core::{
-    Desktop, Drawable, FileStage, FileTrouble, HostId, HostPath, HostPicture, RowId, Text, Token,
+    Desktop, Drawable, FileStage, FileTrouble, HostId, HostPath, HostPicture, PaletteMode, RowId,
+    Text, Token,
 };
 
 use crate::diagram_card::why_not_drawn;
@@ -338,17 +339,25 @@ fn fitting(real: Size<Pixels>, room: Size<Pixels>) -> f32 {
     (room.width / real.width).min(room.height / real.height)
 }
 
+fn ground() -> Hsla {
+    theme::color_in(PaletteMode::Dark, Token::SurfaceChat)
+}
+
+fn ink() -> Hsla {
+    theme::color_in(PaletteMode::Dark, Token::Ink)
+}
+
 fn quiet() -> Hsla {
-    white().opacity(0.7)
+    ink().opacity(0.7)
 }
 
 fn round(id: &'static str, icon: impl Into<Icon>, label: &'static str, cx: &App) -> Button {
-    let fill = white().opacity(0.16);
+    let fill = ink().opacity(0.16);
     let look = ButtonCustomVariant::new(cx)
         .color(fill)
-        .foreground(white())
-        .hover(white().opacity(0.28))
-        .active(white().opacity(0.36));
+        .foreground(ink())
+        .hover(ink().opacity(0.28))
+        .active(ink().opacity(0.36));
     Button::new(id)
         .custom(look)
         .flex_none()
@@ -362,6 +371,7 @@ fn round(id: &'static str, icon: impl Into<Icon>, label: &'static str, cx: &App)
 
 impl Render for PictureViewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.pictures.starts_frame();
         let words = Words(self.desktop.read(cx).state().language);
         let whole = window.viewport_size();
         let bar = habits(cx).title_bar_height;
@@ -519,7 +529,7 @@ impl Render for PictureViewer {
                             .px(layout::WIDE_GAP)
                             .py(layout::TIGHT_GAP)
                             .rounded(layout::BUBBLE_RADIUS)
-                            .bg(black())
+                            .bg(ground())
                             .text_color(quiet())
                             .when(waits, |told| {
                                 told.child(Spinner::new().xsmall().color(quiet()))
@@ -539,8 +549,8 @@ impl Render for PictureViewer {
             .occlude()
             .w(whole.width)
             .h(whole.height)
-            .bg(black())
-            .text_color(white())
+            .bg(ground())
+            .text_color(ink())
             .text_size(layout::BODY_TEXT)
             .on_action(cx.listener(|_, _: &CloseViewer, _, cx| cx.emit(DismissEvent)))
             .on_action(cx.listener(|this, _: &NextPicture, _, cx| this.turn(true, cx)))

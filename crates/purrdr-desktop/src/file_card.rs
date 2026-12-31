@@ -99,7 +99,7 @@ pub fn file_card(
         .focus_visible(|shown| {
             shown
                 .border_2()
-                .border_color(theme::color(Token::Accent, cx))
+                .border_color(theme::color(Token::AccentText, cx))
         })
         .child(
             icon(kind)

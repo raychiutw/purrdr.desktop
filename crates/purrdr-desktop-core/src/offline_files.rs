@@ -41,7 +41,7 @@ pub(crate) struct Session(u64);
 
 impl Session {
     pub fn of(conversation: &ConversationId) -> Self {
-        let mut hash = StableHash(HASH_START);
+        let mut hash = StableHash::default();
         conversation.hash(&mut hash);
         Self(hash.finish())
     }
@@ -54,13 +54,19 @@ pub(crate) struct LastSaid(u64);
 impl LastSaid {
     pub fn of(message: &LastMessage) -> Option<Self> {
         let at = message.sent_at.as_ref()?;
-        let mut hash = StableHash(HASH_START);
+        let mut hash = StableHash::default();
         (&message.text, at, message.from_user).hash(&mut hash);
         Some(Self(hash.finish()))
     }
 }
 
-struct StableHash(u64);
+pub(crate) struct StableHash(u64);
+
+impl Default for StableHash {
+    fn default() -> Self {
+        Self(HASH_START)
+    }
+}
 
 impl Hasher for StableHash {
     fn finish(&self) -> u64 {
@@ -279,7 +285,7 @@ impl OfflineFiles {
 }
 
 fn file_name(chat: &ChatKey) -> String {
-    let mut hash = StableHash(HASH_START);
+    let mut hash = StableHash::default();
     hash.write(chat.to_string().as_bytes());
     format!("{:016x}.{EXTENSION}", hash.finish())
 }

@@ -619,7 +619,7 @@ impl Hosts {
                         Some(Happened::Failed(HostStatus::Troubled(trouble)))
                     }
                     Standing::Lost(_) => Some(Happened::Dropped),
-                    Standing::Ready | Standing::Refused(_) => None,
+                    Standing::Ready | Standing::Listing | Standing::Refused(_) => None,
                 }
             }
             News::Ended(trouble) => {
@@ -941,6 +941,17 @@ impl Hosts {
         self.host(id).map(Kept::status)
     }
 
+    pub fn waits_for_the_list(&self, chat: &ChatKey) -> bool {
+        let host = self.host(chat.host());
+        host.is_some_and(|host| match chat.source() {
+            Some(_) => host.is_reached() && host.others.waits_for_the_list(),
+            None => {
+                let link = host.watching().map(|watching| &watching.link);
+                matches!(link, Some(Link::Listing(..)))
+            }
+        })
+    }
+
     pub fn may_look(&self, key: &ChatKey) -> Result<Access<'_>, Blocked> {
         self.access(key, true)
     }
@@ -954,6 +965,9 @@ impl Hosts {
                 return Err(Blocked::ReadOnly);
             }
             let connection = connection?;
+            if host.others.waits_for_the_list() && !only_looks {
+                return Err(Blocked::Offline);
+            }
             if let Some(trouble) = host.others.trouble(source) {
                 return Err(trouble.into());
             }
@@ -1392,6 +1406,7 @@ impl Link {
         if let Some(connection) = self.connection().cloned() {
             *self = match standing {
                 Standing::Ready => Self::Ready(connection),
+                Standing::Listing => Self::Listing(connection, self.waiting()),
                 Standing::Lost(trouble) => Self::Lost(connection, trouble),
                 Standing::Refused(trouble) => Self::Refused(connection, trouble),
             };

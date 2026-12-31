@@ -17,6 +17,11 @@ const SEARCH: &str = if cfg!(target_os = "macos") {
 } else {
     "ctrl-shift-f"
 };
+const FIND: &str = if cfg!(target_os = "macos") {
+    "cmd-f"
+} else {
+    "ctrl-f"
+};
 
 fn with_two_sources(cx: &mut TestAppContext) -> Screen<'_> {
     shows_two_sources(Screen::open(cx))
@@ -335,4 +340,45 @@ fn a_message_that_waited_asks_to_be_checked_when_the_chat_went_on(cx: &mut TestA
     let names = menu_names(&mut screen);
     assert!(names.contains(&"Send Again".to_owned()));
     assert!(names.contains(&"Put Back in Message Box".to_owned()));
+}
+
+#[gpui_kit::test]
+fn the_heads_of_agent_messages_can_be_read_larger(cx: &mut TestAppContext) {
+    let mut screen = with_two_sources(cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    let letters = [
+        ("Review Bot", "Check finished", "All 214 tests pass."),
+        ("Release Bot", "Ready", "Tagged."),
+    ];
+    let letters = FakeMessage::letters("m2", "received", &letters);
+    host.writes("nestor:a1", [letters]);
+    host.shows_elsewhere([FakeOtherChat::new("nestor", "a1", "Ledger totals")
+        .status("working")
+        .can(&["read"])]);
+    screen.settle();
+    screen.click_label(main, LEDGER);
+    screen.click(main, "m2#0-toggle");
+    let heads = |screen: &mut Screen| {
+        let toggle = screen.find(main, "m2#0-toggle").bounds();
+        let body = screen.find(main, "m2#0-0-body").bounds();
+        (toggle.size.height, body.top() - toggle.bottom())
+    };
+    let usual = heads(&mut screen);
+    screen.come_back(main);
+    for _ in 0..4 {
+        screen.choose("Make Text Bigger");
+    }
+    let larger = heads(&mut screen);
+    assert!(larger.0 > usual.0, "{larger:?} {usual:?}");
+    assert!(larger.1 > usual.1, "{larger:?} {usual:?}");
+}
+
+#[gpui_kit::test]
+fn a_chat_without_a_terminal_can_still_be_searched(cx: &mut TestAppContext) {
+    let mut screen = can_do(&["read"], cx);
+    let main = screen.main;
+    assert!(!screen.can_choose("Show Terminal"));
+    screen.press(FIND);
+    assert!(screen.has(main, "find-in-chat"));
 }

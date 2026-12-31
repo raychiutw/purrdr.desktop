@@ -3,6 +3,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::counterpart::Counterpart;
 use crate::{Action, AttachmentId, Viewer};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +39,7 @@ pub(crate) struct Held {
     pub action: Action,
     pub texts: Vec<ToCheck>,
     pub files: Vec<AttachmentId>,
+    pub to: Option<Counterpart>,
     pub findings: Vec<SecretFinding>,
 }
 

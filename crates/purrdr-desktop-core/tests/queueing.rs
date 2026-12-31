@@ -3,8 +3,11 @@ mod support;
 use std::path::PathBuf;
 
 use purrdr_desktop_core::{Action, Blocked, CannotQueue, NotSent, OutgoingStatus, ToAttach, Typed};
+use purrdr_desktop_testing::FakeChat;
 use support::Running;
-use support::writing::{id, open, opened, outgoing, send, send_again, talking, two_chats, write};
+use support::writing::{
+    id, open, opened, outgoing, send, send_again, talking, talks_in, two_chats, write,
+};
 
 use OutgoingStatus::{Delivered, NotSent as WasNotSent, Queued, Unknown};
 
@@ -423,4 +426,351 @@ fn only_i_can_read_what_waits() {
     let file = file(&running);
     assert_eq!(mode(file.parent().expect("資料夾").to_owned()), 0o700);
     assert_eq!(mode(file), 0o600);
+}
+
+fn queued_without_a_conversation() -> Running {
+    let mut running = talking();
+    running.wait(6);
+    let [mut refunds, notes] = two_chats();
+    refunds.conversation = String::new();
+    running.computer.host.shows([refunds, notes]);
+    running.settle();
+    goes_offline(&mut running);
+    send(&mut running, "For this one");
+    running
+}
+
+#[test]
+fn nothing_goes_to_another_agent_in_a_chat_without_a_conversation() {
+    for crashes in [false, true] {
+        let mut running = queued_without_a_conversation();
+        let [mut refunds, notes] = two_chats();
+        refunds.conversation = String::new();
+        refunds.agent = "codex".into();
+        running.computer.host.shows([refunds, notes]);
+        if crashes {
+            running = Running::on(running.crashes());
+        }
+        comes_back(&mut running);
+        let changed = WasNotSent(NotSent::ConversationChanged);
+        assert_eq!(outgoing(&running), [("For this one", changed)]);
+        assert!(prompts(&running).is_empty());
+    }
+}
+
+#[test]
+fn a_chat_that_got_a_conversation_meanwhile_is_left_for_me_to_check() {
+    let mut running = queued_without_a_conversation();
+    running.computer.host.shows(two_chats());
+    comes_back(&mut running);
+    let changed = WasNotSent(NotSent::MayHaveChanged);
+    assert_eq!(outgoing(&running), [("For this one", changed)]);
+    assert!(prompts(&running).is_empty());
+    send_again(&mut running, "For this one");
+    assert_eq!(prompts(&running), ["For this one"]);
+}
+
+fn first_of_two_is_under_way(mut running: Running) -> Running {
+    let host = running.computer.host.clone();
+    host.agent().holds_answers();
+    host.shows(without_a_conversation());
+    host.comes_back();
+    for _ in 0..60 {
+        if !prompts(&running).is_empty() {
+            break;
+        }
+        running.wait(1);
+    }
+    assert_eq!(prompts(&running), ["For this one"]);
+    running
+}
+
+fn without_a_conversation() -> [FakeChat; 2] {
+    let [mut refunds, notes] = two_chats();
+    refunds.conversation = String::new();
+    [refunds, notes]
+}
+
+fn second_is_left_for_me_to_check(mut running: Running) {
+    running.computer.host.agent().answers_at_once();
+    running.settle();
+    assert_eq!(prompts(&running), ["For this one"]);
+    let changed = WasNotSent(NotSent::MayHaveChanged);
+    assert_eq!(outgoing(&running)[1], ("And this", changed));
+}
+
+#[test]
+fn messages_behind_the_one_that_began_the_conversation_still_go_out() {
+    let mut running = queued_without_a_conversation();
+    send(&mut running, "And this");
+    let mut running = first_of_two_is_under_way(running);
+    running.computer.host.shows(two_chats());
+    running.settle();
+    assert_eq!(
+        outgoing(&running)[0],
+        ("For this one", OutgoingStatus::Sending)
+    );
+    running.computer.host.agent().answers_at_once();
+    running.settle();
+    assert_eq!(prompts(&running), ["For this one", "And this"]);
+}
+
+#[test]
+fn messages_behind_do_not_follow_into_yet_another_conversation() {
+    for next in ["another-conversation", ""] {
+        let mut running = queued_without_a_conversation();
+        send(&mut running, "And this");
+        let mut running = first_of_two_is_under_way(running);
+        running.computer.host.shows(two_chats());
+        running.settle();
+        let [mut refunds, notes] = two_chats();
+        refunds.conversation = next.into();
+        running.computer.host.shows([refunds, notes]);
+        running.settle();
+        second_is_left_for_me_to_check(running);
+    }
+}
+
+#[test]
+fn messages_behind_do_not_follow_when_their_agent_is_not_known() {
+    let mut running = queued_without_a_conversation();
+    send(&mut running, "And this");
+    let file = file(&running);
+    let computer = running.crashes();
+    let kept = std::fs::read_to_string(&file).expect("排隊的訊息");
+    let mut kept: serde_json::Value = serde_json::from_str(&kept).expect("JSON");
+    assert!(forget_agents(&mut kept) > 0);
+    std::fs::write(&file, kept.to_string()).expect("寫回");
+    let mut running = first_of_two_is_under_way(Running::on(computer));
+    running.computer.host.shows(two_chats());
+    running.settle();
+    open(&mut running, "Refund retries");
+    second_is_left_for_me_to_check(running);
+}
+
+fn forget_agents(kept: &mut serde_json::Value) -> usize {
+    match kept {
+        serde_json::Value::Object(fields) => {
+            let own = usize::from(fields.remove("agent").is_some());
+            own + fields.values_mut().map(forget_agents).sum::<usize>()
+        }
+        serde_json::Value::Array(items) => items.iter_mut().map(forget_agents).sum(),
+        _ => 0,
+    }
+}
+
+#[test]
+fn a_message_that_may_have_arrived_reaches_the_agent_once_when_sent_again() {
+    let mut running = offline();
+    send(&mut running, "Maybe");
+    let host = running.computer.host.clone();
+    host.agent().holds_answers();
+    comes_back(&mut running);
+    running.wait(60);
+    assert_eq!(outgoing(&running), [("Maybe", Unknown)]);
+    assert_eq!(prompts(&running), ["Maybe"]);
+    host.agent().answers_at_once();
+    goes_offline(&mut running);
+    comes_back(&mut running);
+    host.goes_offline();
+    running.computer.settle();
+    let again = Action::SendAgain(opened(&running), id(&running, "Maybe"));
+    running.desktop.apply(again);
+    assert_eq!(outgoing(&running), [("Maybe", OutgoingStatus::Sending)]);
+    running.wait(60);
+    assert_eq!(outgoing(&running), [("Maybe", Queued)]);
+    comes_back(&mut running);
+    assert_eq!(outgoing(&running), [("Maybe", Delivered)]);
+    assert_eq!(prompts(&running), ["Maybe"]);
+}
+
+fn two_in_a_row(agent: &str, first: &str, then: &[&str]) -> Running {
+    let mut running = talking();
+    talks_in(&mut running, agent, "at-first");
+    let host = running.computer.host.clone();
+    host.agent().holds_answers();
+    send(&mut running, first);
+    send(&mut running, "For this one");
+    for conversation in then {
+        talks_in(&mut running, agent, conversation);
+    }
+    host.agent().answers_at_once();
+    running.settle();
+    running
+}
+
+#[test]
+fn what_i_send_behind_another_message_does_not_go_to_another_conversation() {
+    for first in ["Earlier", "/cost", "Try /clear", "/clearly"] {
+        let mut running = two_in_a_row("claude", first, &["another-conversation"]);
+        assert_eq!(prompts(&running), [first]);
+        let changed = WasNotSent(NotSent::ChatChanged);
+        let told = outgoing(&running);
+        assert!(told.contains(&("For this one", changed)), "{told:?}");
+        send_again(&mut running, "For this one");
+        assert_eq!(prompts(&running), [first, "For this one"]);
+    }
+}
+
+#[test]
+fn what_i_send_behind_another_message_goes_out_when_the_conversation_is_the_same() {
+    for then in [&["at-first"][..], &["another-conversation", "at-first"]] {
+        let running = two_in_a_row("claude", "Earlier", then);
+        assert_eq!(prompts(&running), ["Earlier", "For this one"]);
+    }
+}
+
+#[test]
+fn what_i_send_behind_a_command_that_changes_the_conversation_follows_it() {
+    let commands = [
+        ("claude", "/clear"),
+        ("claude", "/resume"),
+        ("codex", "/new"),
+    ];
+    for (agent, command) in commands {
+        for then in [&["begun-by-it"][..], &["", "begun-by-it"]] {
+            let running = two_in_a_row(agent, command, then);
+            assert_eq!(prompts(&running), [command, "For this one"], "{then:?}");
+        }
+    }
+}
+
+#[test]
+fn what_i_send_behind_such_a_command_follows_only_the_change_it_made() {
+    for then in [
+        &["begun-by-it", "another-conversation"][..],
+        &["", "begun-by-it", "another-conversation"],
+    ] {
+        let running = two_in_a_row("claude", "/clear", then);
+        assert_eq!(prompts(&running), ["/clear"], "{then:?}");
+    }
+}
+
+#[test]
+fn each_command_ahead_may_change_the_conversation_once() {
+    let mut running = talking();
+    let host = running.computer.host.clone();
+    host.agent().holds_answers();
+    for text in ["/clear", "/resume", "For this one"] {
+        send(&mut running, text);
+    }
+    talks_in(&mut running, "claude", "begun-by-the-first");
+    host.agent().answers();
+    running.settle();
+    assert_eq!(prompts(&running), ["/clear", "/resume"]);
+    talks_in(&mut running, "claude", "begun-by-the-second");
+    host.agent().answers_at_once();
+    running.settle();
+    assert_eq!(prompts(&running), ["/clear", "/resume", "For this one"]);
+}
+
+fn sends_before_the_new_list(agent: &str) -> Running {
+    let mut running = talking();
+    talks_in(&mut running, "claude", "");
+    running.wait(6);
+    goes_offline(&mut running);
+    let host = running.computer.host.clone();
+    let [mut refunds, notes] = two_chats();
+    refunds.agent = agent.into();
+    refunds.conversation = String::new();
+    host.shows([refunds, notes]);
+    host.holds_lists();
+    host.comes_back();
+    for _ in 0..60 {
+        if running.state().hosts[0].is_reached {
+            break;
+        }
+        running.wait(1);
+    }
+    assert!(running.state().hosts[0].is_reached);
+    send(&mut running, "For this one");
+    assert_eq!(outgoing(&running), [("For this one", Queued)]);
+    running
+}
+
+fn sent_before_the_new_list(agent: &str) -> Running {
+    let mut running = sends_before_the_new_list(agent);
+    running.computer.host.answers_lists();
+    running.wait(20);
+    running
+}
+
+#[test]
+fn what_i_send_before_a_list_that_never_comes_stops_waiting() {
+    let mut running = sends_before_the_new_list("claude");
+    for _ in 0..70 {
+        running.wait(10);
+    }
+    let too_long = WasNotSent(NotSent::WaitedTooLong);
+    assert_eq!(outgoing(&running), [("For this one", too_long)]);
+    assert!(prompts(&running).is_empty());
+}
+
+#[test]
+fn what_i_send_before_the_new_list_does_not_go_to_another_agent() {
+    let running = sent_before_the_new_list("codex");
+    let changed = WasNotSent(NotSent::ConversationChanged);
+    assert_eq!(outgoing(&running), [("For this one", changed)]);
+    assert!(prompts(&running).is_empty());
+}
+
+#[test]
+fn what_i_send_before_the_new_list_goes_out_when_the_agent_is_the_same() {
+    let running = sent_before_the_new_list("claude");
+    assert_eq!(outgoing(&running), [("For this one", Delivered)]);
+    assert_eq!(prompts(&running), ["For this one"]);
+}
+
+fn after_a_command(agent: &str, command: &str) -> Running {
+    let mut running = talking();
+    talks_in(&mut running, agent, "at-first");
+    running.computer.host.agent().holds_answers();
+    send(&mut running, command);
+    running
+}
+
+fn answers_one(running: &mut Running) {
+    running.computer.host.agent().answers();
+    running.settle();
+}
+
+fn answers_the_rest(running: &mut Running) {
+    running.computer.host.agent().answers_at_once();
+    running.settle();
+}
+
+#[test]
+fn what_i_send_after_the_change_a_command_made_does_not_follow_another_one() {
+    let mut running = after_a_command("claude", "/clear");
+    talks_in(&mut running, "claude", "begun-by-it");
+    send(&mut running, "Next");
+    send(&mut running, "For this one");
+    answers_one(&mut running);
+    talks_in(&mut running, "claude", "another-conversation");
+    answers_the_rest(&mut running);
+    assert_eq!(prompts(&running), ["/clear", "Next"]);
+}
+
+#[test]
+fn a_change_that_shows_late_is_still_the_one_the_command_made() {
+    let mut running = after_a_command("codex", "/new");
+    answers_one(&mut running);
+    send(&mut running, "Next");
+    send(&mut running, "For this one");
+    talks_in(&mut running, "codex", "begun-by-it");
+    answers_the_rest(&mut running);
+    assert_eq!(prompts(&running), ["/new", "Next", "For this one"]);
+}
+
+#[test]
+fn a_command_that_changed_nothing_does_not_explain_a_later_change() {
+    let mut running = after_a_command("claude", "/resume");
+    answers_one(&mut running);
+    send(&mut running, "Next");
+    answers_one(&mut running);
+    send(&mut running, "Later");
+    send(&mut running, "For this one");
+    talks_in(&mut running, "claude", "another-conversation");
+    answers_the_rest(&mut running);
+    assert_eq!(prompts(&running), ["/resume", "Next", "Later"]);
 }

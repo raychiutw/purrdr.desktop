@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 use std::sync::Arc;
 
@@ -29,6 +29,7 @@ pub struct Pictures {
     largest: (u32, u32),
     drawn: HashMap<HostPath, Drawn>,
     order: Vec<HostPath>,
+    looked_at: HashSet<HostPath>,
 }
 
 pub trait HasPictures: Sized {
@@ -41,7 +42,12 @@ impl Pictures {
             largest: (width, height),
             drawn: HashMap::new(),
             order: Vec::new(),
+            looked_at: HashSet::new(),
         }
+    }
+
+    pub fn starts_frame(&mut self) {
+        self.looked_at.clear();
     }
 
     pub fn look<V: HasPictures + 'static>(
@@ -50,6 +56,7 @@ impl Pictures {
         known: Option<&HostFile>,
         cx: &mut Context<V>,
     ) -> Look {
+        self.looked_at.insert(file.clone());
         match self.drawn.get(file) {
             Some(Drawn::Done(picture)) => return Look::Drawn(picture.clone()),
             Some(Drawn::Broken) => return Look::Failed(FileTrouble::Unreadable),
@@ -93,8 +100,12 @@ impl Pictures {
         };
         self.drawn.insert(file.clone(), drawn);
         self.order.push(file);
-        if self.order.len() > MOST_KEPT {
-            let oldest = self.order.remove(0);
+        while self.order.len() > MOST_KEPT {
+            let mut order = self.order.iter();
+            let Some(place) = order.position(|file| !self.looked_at.contains(file)) else {
+                return;
+            };
+            let oldest = self.order.remove(place);
             self.let_go(&oldest, cx);
         }
     }

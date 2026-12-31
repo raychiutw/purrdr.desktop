@@ -31,6 +31,18 @@ pub(crate) fn built_in_commands(
     ))
 }
 
+const CHANGE_THE_CONVERSATION: [&str; 6] = ["clear", "fork", "new", "resume", "side", "worktree"];
+
+pub(crate) fn changes_conversation(agent: &str, text: &str) -> bool {
+    let first = text.split_whitespace().next();
+    let Some(name) = first.and_then(|first| first.strip_prefix('/')) else {
+        return false;
+    };
+    let commands = built_in_commands(agent, Language::English);
+    CHANGE_THE_CONVERSATION.contains(&name)
+        && commands.is_some_and(|mut commands| commands.any(|command| command.name == name))
+}
+
 const CLAUDE_CODE: [BuiltIn; 39] = [
     BuiltIn(
         "add-dir",

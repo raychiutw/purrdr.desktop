@@ -730,3 +730,37 @@ fn what_i_send_elsewhere_while_changing_methods_waits_for_the_new_list() {
     assert_eq!(outgoing(&running), [("Check March too", why)]);
     assert!(studio.agent().prompts().is_empty());
 }
+
+#[test]
+fn what_the_old_connection_gives_back_goes_out_over_the_new_one() {
+    let (mut running, studio) = with_four();
+    studio.shows(two_chats());
+    running.settle();
+    open(&mut running, "Refund retries");
+    studio.goes_offline();
+    running.settle();
+    send(&mut running, "First");
+    assert_eq!(outgoing(&running), [("First", OutgoingStatus::Queued)]);
+    studio.agent().refuses("pane_changed", None);
+    studio.comes_back();
+    running.finish_retries();
+    let why = OutgoingStatus::NotSent(NotSent::ChatChanged);
+    assert_eq!(outgoing(&running), [("First", why)]);
+    studio.agent().accepts();
+
+    studio.is_reachable_at(HOME, false);
+    studio.goes_offline();
+    running.computer.settle();
+    let first = running.state().composer().outgoing[0].id;
+    let again = Action::SendAgain(opened(&running), first);
+    running.desktop.apply(again);
+    assert_eq!(outgoing(&running), [("First", OutgoingStatus::Sending)]);
+    studio.comes_back();
+    choose(&mut running, OUTSIDE);
+    for _ in 0..90 {
+        running.wait(1);
+    }
+    assert_eq!(running.status(), HostStatus::Connected);
+    assert_eq!(studio.agent().prompts(), ["First"]);
+    assert_eq!(outgoing(&running), [("First", OutgoingStatus::Delivered)]);
+}

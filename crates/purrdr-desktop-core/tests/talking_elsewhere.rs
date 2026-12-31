@@ -2,8 +2,8 @@ mod support;
 
 use purrdr_desktop_core::{
     Action, AgentSettings, Blocked, Caret, ChatContext, ChatPlan, ChatUsage, CommandSource,
-    MissingCommands, Model, NoUsage, PanelSection, PermissionMode, SettingsLock, SlashList,
-    SourceTrouble, Typed, UsageAgent, Wanted, WhyNotSwitched,
+    MissingCommands, Model, NoUsage, NotSent, OutgoingStatus, PanelSection, PermissionMode,
+    SettingsLock, SlashList, SourceTrouble, Typed, UsageAgent, Wanted, WhyNotSwitched,
 };
 use purrdr_desktop_testing::{
     FakeChat, FakeHost, FakeMessage, FakeOtherChat, FakePlan, FakeSource, approval,
@@ -11,7 +11,7 @@ use purrdr_desktop_testing::{
 };
 use serde_json::{Value, json};
 use support::Running;
-use support::writing::{open, opened, send, write};
+use support::writing::{open, opened, outgoing, send, write};
 
 const SOURCES: [(&str, &str); 2] = [("nestor", "Nestor"), ("quill", "Quill")];
 const SWITCH: &str = "agent.controls.switch";
@@ -613,4 +613,72 @@ fn a_suggestion_needs_a_chat_that_can_be_sent_to() {
         assert_eq!(suggestion(&running), None);
         assert_eq!(running.computer.host.agent().screens_read(), 0);
     }
+}
+
+const EARLIER_SAID: &str = "2099-01-01T01:00:00.000Z";
+const LATER_SAID: &str = "2099-01-01T02:00:00.000Z";
+
+fn sends_before_the_new_list(queues_first: bool, now: (&str, &str)) -> Running {
+    let chat = |text: &str, at: &str| ledger("nestor", "idle").said(text, at);
+    let mut running = talking_in(SOURCES[0], |host, _| {
+        host.shows_elsewhere([chat("Adding them up", EARLIER_SAID)]);
+    });
+    let host = running.computer.host.clone();
+    running.wait(3);
+    host.goes_offline();
+    running.finish_retries();
+    if queues_first {
+        send(&mut running, "First");
+        assert_eq!(outgoing(&running), [("First", OutgoingStatus::Queued)]);
+    }
+    host.shows_elsewhere([chat(now.0, now.1)]);
+    host.holds_lists();
+    host.comes_back();
+    for _ in 0..40 {
+        if running.state().hosts[0].is_reached {
+            break;
+        }
+        running.wait(1);
+    }
+    assert!(running.state().hosts[0].is_reached);
+    send(&mut running, "Second");
+    assert!(host.agent().prompts().is_empty());
+    running
+}
+
+fn sent_before_the_new_list(queues_first: bool, now: (&str, &str)) -> Running {
+    let mut running = sends_before_the_new_list(queues_first, now);
+    running.computer.host.answers_lists();
+    running.wait(20);
+    running
+}
+
+#[test]
+fn what_i_send_before_a_list_that_never_comes_stops_waiting() {
+    let mut running = sends_before_the_new_list(false, ("Starting over", LATER_SAID));
+    for _ in 0..70 {
+        running.wait(10);
+    }
+    let why = OutgoingStatus::NotSent(NotSent::WaitedTooLong);
+    assert_eq!(outgoing(&running), [("Second", why)]);
+    assert!(running.computer.host.agent().prompts().is_empty());
+}
+
+#[test]
+fn what_i_send_before_the_new_list_does_not_go_to_a_chat_that_went_on() {
+    for queues_first in [true, false] {
+        let running = sent_before_the_new_list(queues_first, ("Starting over", LATER_SAID));
+        assert!(running.computer.host.agent().prompts().is_empty());
+        let told = outgoing(&running);
+        assert_eq!(told.len(), if queues_first { 2 } else { 1 });
+        let why = OutgoingStatus::NotSent(NotSent::MayHaveChanged);
+        assert!(told.iter().all(|(_, status)| *status == why), "{told:?}");
+    }
+}
+
+#[test]
+fn what_i_send_before_the_new_list_goes_out_when_nothing_changed() {
+    let running = sent_before_the_new_list(true, ("Adding them up", EARLIER_SAID));
+    let prompts = running.computer.host.agent().prompts();
+    assert_eq!(prompts, ["First", "Second"]);
 }

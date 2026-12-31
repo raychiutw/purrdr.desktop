@@ -11,7 +11,8 @@ use gpui_kit::component::input::{InputEvent, InputState, TextareaState};
 use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::text::{
-    MarkdownExtensions, RangeHighlight, RenderedText, TextView, TextViewState, TextViewStyle,
+    CaretAffinity, MarkdownExtensions, RangeHighlight, RenderedText, TextView, TextViewState,
+    TextViewStyle,
 };
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{
@@ -19,10 +20,11 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::*;
 use gpui_kit::{
-    AnyElement, App, ClipboardItem, Context, DismissEvent, Div, ElementId, Entity, FocusHandle,
-    FollowMode, FontWeight, HighlightStyle, KeyContext, ListAlignment, ListOffset, ListState,
-    Overflow, Pixels, Role, SharedString, StyleRefinement, StyledText, Subscription, Window,
-    combine_highlights, div, img, list, px, transparent_black,
+    AnyElement, App, BorderStyle, Bounds, ClipboardItem, ContentMask, Context, DismissEvent, Div,
+    ElementId, Entity, FocusHandle, FollowMode, FontWeight, HighlightStyle, KeyContext,
+    ListAlignment, ListOffset, ListState, Overflow, Pixels, Role, SharedString, StyleRefinement,
+    StyledText, Subscription, Window, canvas, combine_highlights, div, img, list, outline, px,
+    transparent_black,
 };
 use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
@@ -73,6 +75,7 @@ struct Kept {
     row: Arc<Row>,
     state: Entity<TextViewState>,
     marked: Option<(RenderedText, String, Option<usize>)>,
+    current: Vec<usize>,
     #[expect(dead_code)]
     observed: Subscription,
 }
@@ -519,7 +522,9 @@ impl ConversationView {
                 let label = format!("{agent}: {}", without_formula_marks(&label));
                 let said = bubble(&id, label, Token::BubbleAgent, Token::OnBubbleAgent, cx)
                     .text_size(sized(layout::BODY_TEXT, size))
-                    .child(view.style(prose_style(cx)));
+                    .relative()
+                    .child(view.style(prose_style(cx)))
+                    .children(self.current_edge(&row.id));
                 self.with_told_file(&row.id, &id, said.into_any_element(), &words, cx)
             }
             RowContent::Code(code) => {
@@ -531,7 +536,9 @@ impl ConversationView {
                 let table = labelled(id.clone(), Role::Table, words.get(Text::Table).into())
                     .w(layout::SAID_WIDTH)
                     .text_size(sized(layout::BODY_TEXT, size))
-                    .child(view.style(table_style(cx)));
+                    .relative()
+                    .child(view.style(table_style(cx)))
+                    .children(self.current_edge(&row.id));
                 self.with_told_file(&row.id, &id, table.into_any_element(), &words, cx)
             }
             RowContent::Diagram(source) => {
@@ -662,6 +669,30 @@ impl ConversationView {
             .into_any_element()
     }
 
+    fn current_edge(&self, row: &RowId) -> Option<impl IntoElement + use<>> {
+        let kept = self.long.get(row)?;
+        let (state, current) = (kept.state.clone(), kept.current.clone());
+        (!current.is_empty()).then(|| {
+            let paint = move |_, (), window: &mut Window, cx: &mut App| {
+                let state = state.read(cx);
+                let (shown, lines) = (state.bounds(), lines_of(state, &current));
+                let edges = HitMark::edges(cx);
+                let mask = ContentMask {
+                    bounds: shown.dilate(layout::HIT_EDGE_REACH),
+                };
+                window.with_content_mask(Some(mask), |window| {
+                    for line in lines {
+                        for (away, width, color) in edges {
+                            let edge = outline(line.dilate(away), color, BorderStyle::Solid);
+                            window.paint_quad(edge.border_widths(width).corner_radii(away));
+                        }
+                    }
+                });
+            };
+            canvas(|_, _, _| {}, paint).absolute().size_0()
+        })
+    }
+
     fn prose(
         &mut self,
         row: &Arc<Row>,
@@ -681,6 +712,7 @@ impl ConversationView {
                     row: row.clone(),
                     observed: cx.observe(&state, |_, _, cx| cx.notify()),
                     marked: None,
+                    current: Vec::new(),
                     state,
                 }
             });
@@ -1209,7 +1241,10 @@ impl Kept {
             .marked
             .as_ref()
             .is_none_or(|(_, before, at)| *before != marked.1 || *at != current);
+        let range = current.map(|current| marks[current].range.clone());
+        self.current = range.map_or_else(Vec::new, |range| sources_of(&marked.0, range));
         self.state.update(cx, |state, cx| {
+            state.set_hit_testable(current.is_some(), cx);
             let colored = marks.iter().map(|mark| {
                 let (fill, text) = mark.colors(false, cx);
                 RangeHighlight::new(mark.range.clone(), fill).with_foreground(text)
@@ -1227,6 +1262,7 @@ impl Kept {
 impl Render for ConversationView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.sharpness.scale = window.scale_factor();
+        self.pictures.starts_frame();
         self.remember_place(cx);
         let state = self.desktop.read(cx).state().clone();
         let words = Words(state.language);
@@ -1735,6 +1771,45 @@ pub fn mine(
         .into_any_element()
 }
 
+fn sources_of(text: &RenderedText, range: Range<usize>) -> Vec<usize> {
+    let source = text.source();
+    let shown_by = |at: usize| {
+        let shown = text.range_for_source(0..source.floor_char_boundary(at));
+        shown.map_or(0, |shown| shown.end)
+    };
+    let source_of = |place: usize| {
+        let (mut low, mut high) = (0, source.len());
+        while low < high {
+            let middle = (low + high).div_ceil(2);
+            if shown_by(middle) <= place {
+                low = middle;
+            } else {
+                high = middle - 1;
+            }
+        }
+        source.floor_char_boundary(low)
+    };
+    let places = text.as_str()[range.clone()].char_indices();
+    let places = places.map(|(at, _)| range.start + at).chain([range.end]);
+    places.map(source_of).collect()
+}
+
+fn lines_of(state: &TextViewState, current: &[usize]) -> Vec<Bounds<Pixels>> {
+    let mut lines: Vec<Bounds<Pixels>> = Vec::new();
+    for sides in current.windows(2) {
+        let from = state.bounds_for_source_offset(sides[0], CaretAffinity::Downstream);
+        let to = state.bounds_for_source_offset(sides[1], CaretAffinity::Upstream);
+        let Some(shown) = from.zip(to).map(|(from, to)| from.union(&to)) else {
+            continue;
+        };
+        match lines.last_mut() {
+            Some(line) if line.top() == shown.top() => *line = line.union(&shown),
+            _ => lines.push(shown),
+        }
+    }
+    lines
+}
+
 fn sized(text: Pixels, size: TextSize) -> Pixels {
     text * (f32::from(size.percent()) / 100.)
 }
@@ -1931,6 +2006,7 @@ fn letters_card(
                         .min_w_0()
                         .flex_wrap()
                         .gap_x(layout::GAP)
+                        .text_size(sized(layout::BODY_TEXT, look.size))
                         .whitespace_normal()
                         .child(
                             div()
@@ -1993,6 +2069,7 @@ fn letter_card(
                     .flex_1()
                     .min_w_0()
                     .flex_wrap()
+                    .text_size(sized(layout::BODY_TEXT, look.size))
                     .gap_x(layout::GAP)
                     .child(
                         div()

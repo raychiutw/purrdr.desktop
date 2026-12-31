@@ -24,6 +24,7 @@ const NO_CHATS: Chats = Chats {
     selected_is_muted: false,
     can_mark_unread: false,
     in_terminal: None,
+    shows_conversation: false,
     tabs_blocked: None,
     is_only_a_terminal: false,
     workspace_blocked: None,
@@ -50,6 +51,7 @@ const PINNED_AND_MUTED_IN_TERMINAL: Chats = Chats {
     selected_is_muted: true,
     can_mark_unread: true,
     in_terminal: Some(true),
+    shows_conversation: false,
     tabs_blocked: None,
     is_only_a_terminal: false,
     workspace_blocked: None,
@@ -1019,6 +1021,7 @@ fn finding_has_its_own_menu_on_a_mac() {
     };
     let reading = Chats {
         in_terminal: Some(false),
+        shows_conversation: true,
         has_hits: true,
         ..PINNED_AND_MUTED_IN_TERMINAL
     };
