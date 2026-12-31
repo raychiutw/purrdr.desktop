@@ -229,8 +229,8 @@ pub fn told_trouble(trouble: FileTrouble, words: &Words) -> String {
 pub fn told_too_large(known: &HostFile, words: &Words, cx: &App) -> Vec<String> {
     let size = known.too_large.and_then(|too_large| too_large.size);
     let preview = told_trouble(FileTrouble::TooLarge { size }, words);
-    let can_save = known.too_large.is_some_and(|too_large| too_large.can_save);
-    let limit = known.over_the_limit().filter(|_| can_save);
+    let can_save = known.too_large.and_then(|too_large| too_large.can_save);
+    let limit = known.over_the_limit().filter(|_| can_save == Some(true));
     let came_of_it = match &known.stage {
         FileStage::Reading(_) => file_card::progress(known, words).map(|(_, told)| told),
         FileStage::Saved => Some(words.get(Text::FileSaved).to_owned()),

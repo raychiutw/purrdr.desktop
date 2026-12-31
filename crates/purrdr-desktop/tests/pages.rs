@@ -474,3 +474,19 @@ fn what_still_runs_is_told_in_chinese(cx: &mut TestAppContext) {
     screen.click_label(main, "讀取目前的輸出");
     reads(&mut screen, &["目前的輸出 · 執行中", "執行中 · 已有 2 行"]);
 }
+
+#[gpui_kit::test]
+fn an_output_the_host_only_keeps_the_end_of_says_so(cx: &mut TestAppContext) {
+    let prepare = |host: &FakeHost| {
+        host.pages().tells_running_output();
+        host.pages()
+            .prints_only_the_end_of("b1", "the end\n", 90_000);
+    };
+    let screen = Screen::open_as(System::Mac, cx);
+    let mut screen = open_when(prepare, vec![asks_to_run()], CHAT, screen);
+    let main = screen.main;
+    screen.click_label(main, "Bash, 1 step");
+    screen.click_label(main, "Read Current Output");
+    reads(&mut screen, &["Only the End of the Output Is Shown"]);
+    assert!(!screen.shows(main, "Output Truncated at 20,000 Characters"));
+}

@@ -15,6 +15,7 @@ struct Records {
     looked: Vec<String>,
     read: Vec<String>,
     savable: HashMap<String, bool>,
+    fails_after: HashMap<String, usize>,
 }
 
 enum Kept {
@@ -48,6 +49,10 @@ impl FakeFiles {
         self.records().savable.insert(path.into(), can_be);
     }
 
+    pub fn fails_once_after(&self, path: &str, looks: usize) {
+        self.records().fails_after.insert(path.into(), looks);
+    }
+
     pub fn pauses_after(&self, bytes: Option<u64>) {
         self.records().pauses_after = bytes;
     }
@@ -70,7 +75,17 @@ impl FakeFiles {
         let mut answer = match asked["type"].as_str()? {
             "file.stat" => {
                 records.looked.push(path.clone());
-                records.found(&path)
+                match records.fails_after.get_mut(&path) {
+                    Some(0) => {
+                        records.fails_after.remove(&path);
+                        json!({"type": "error", "code": "internal", "message": "?"})
+                    }
+                    Some(left) => {
+                        *left -= 1;
+                        records.found(&path)
+                    }
+                    None => records.found(&path),
+                }
             }
             "file.read" => {
                 let offset = asked["offset"].as_u64()?;

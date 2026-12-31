@@ -575,7 +575,11 @@ fn with_a_large_picture(can_save: Option<bool>) -> (Running, FakeHost) {
 
 #[test]
 fn a_picture_too_large_to_show_tells_its_size_and_whether_it_can_be_saved() {
-    for (can_save, expected) in [(Some(true), true), (Some(false), false), (None, false)] {
+    for (can_save, expected) in [
+        (Some(true), Some(true)),
+        (Some(false), Some(false)),
+        (None, Some(false)),
+    ] {
         let (mut running, _) = with_a_large_picture(can_save);
         act(&mut running, PICTURE, FileAct::Show);
         let size = Some(LARGE);
@@ -630,7 +634,7 @@ fn a_picture_over_what_the_relay_carries_is_not_saved() {
     host.managed_files().has_large_file(PICTURE, 60 * MB as u64);
     act(&mut running, PICTURE, FileAct::Show);
     let too_large = shown(&running, PICTURE).too_large.expect("太大");
-    assert!(too_large.can_save);
+    assert_eq!(too_large.can_save, Some(true));
     let limit = 50 * MB as u64;
     assert_eq!(shown(&running, PICTURE).over_the_limit(), Some(limit));
     let folder = TempDir::new().expect("暫存資料夾");
@@ -640,4 +644,24 @@ fn a_picture_over_what_the_relay_carries_is_not_saved() {
     let trouble = FileTrouble::TooLargeToSend { limit };
     assert_eq!(*stage(&running, PICTURE), FileStage::Failed(trouble));
     assert_eq!(fs::read_dir(folder.path()).expect("資料夾").count(), 0);
+}
+
+#[test]
+fn whether_a_large_picture_can_be_saved_is_asked_again_when_it_was_not_told() {
+    let (mut running, host) = with_a_large_picture(Some(true));
+    host.files().fails_once_after(PICTURE, 1);
+    act(&mut running, PICTURE, FileAct::Show);
+    let size = Some(LARGE);
+    let unknown = TooLargeFile {
+        size,
+        can_save: None,
+    };
+    assert_eq!(shown(&running, PICTURE).too_large, Some(unknown));
+    assert!(!shown(&running, PICTURE).saves_too_large());
+    act(&mut running, PICTURE, FileAct::TryAgain);
+    let known = TooLargeFile {
+        size,
+        can_save: Some(true),
+    };
+    assert_eq!(shown(&running, PICTURE).too_large, Some(known));
 }

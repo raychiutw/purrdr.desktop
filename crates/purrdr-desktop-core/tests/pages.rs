@@ -639,20 +639,74 @@ fn a_result_is_shown_even_when_the_host_never_found_the_running_output() {
 
 #[test]
 fn a_command_left_in_the_background_is_followed_to_its_end() {
-    for told in [
-        "Command running in background with ID: bback",
-        "Tool is running as a background task with task id: s/task-8",
+    for (call, told) in [
+        ("b1", "Command running in background with ID: bback"),
+        (
+            "b1",
+            "one\nCommand did not complete within its 120s timeout and was moved to the \
+             background (ID: bback). Output is being written to: /tmp/bback.output.",
+        ),
+        (
+            "b1",
+            "Command was manually backgrounded by user with ID: bback",
+        ),
+        ("b1", "Command was moved to the background (ID: bback)."),
+        (
+            "agy-7:0",
+            "Created At: now\nTool is running as a background task with task id: s/task-8\n\
+             Log output:\none",
+        ),
     ] {
-        let mut running = while_running([asks_to_run("b1"), result("b1", told, None)]);
+        let mut running = while_running([asks_to_run(call), result(call, told, None)]);
         let host = running.computer.host.clone();
-        host.pages().prints("b1", "one\n", Some(1));
+        host.pages().prints(call, "one\n", Some(1));
         open_output(&mut running);
         assert_eq!(so_far(&running).0, "one\n");
         assert!(output(&running).in_background);
-        host.pages().ends("b1", Some("one\ntwo\n"));
+        host.pages().ends(call, Some("one\ntwo\n"));
         running.wait(4);
         assert_eq!(whole(&running), ("one\ntwo\n", Some(2)));
         assert_eq!(output(&running).state, OutputState::Ended);
+    }
+}
+
+#[test]
+fn a_command_moved_to_the_background_midway_is_still_followed() {
+    let mut running = while_running([asks_to_run("b1")]);
+    let host = running.computer.host.clone();
+    host.pages().prints("b1", "one\n", Some(1));
+    open_output(&mut running);
+    let moved = "Command did not complete within its 120s timeout and was moved to the \
+                 background (ID: bback). Output is being written to: /tmp/bback.output.";
+    host.writes("t1", [result("b1", moved, None)]);
+    host.pages().prints("b1", "one\ntwo\n", Some(2));
+    running.wait(4);
+    assert_eq!(so_far(&running), ("one\ntwo\n", Some(2), false));
+    assert_eq!(output(&running).state, OutputState::Running);
+}
+
+#[test]
+fn a_finished_tool_that_only_mentions_a_background_command_is_over() {
+    let about_claude = "Command running in background with ID: bback";
+    let about_antigravity = "Tool is running as a background task with task id: s/task-8";
+    for (call, tool, told) in [
+        ("b1", "Grep", about_claude),
+        (
+            "b1",
+            "Bash",
+            "12: Command running in background with ID: bback",
+        ),
+        ("b1", "Bash", about_antigravity),
+        ("agy-3:0", "view_file", about_antigravity),
+    ] {
+        let asked = FakeMessage::new("m1", "assistant").calls(call, tool, "logs");
+        let running = while_running([asked, result(call, told, None)]);
+        let steps = running.state().conversation().rows.iter();
+        let mut steps = steps.filter_map(|row| match &row.content {
+            RowContent::Steps(steps) => Some(steps.all[0].may_print_more()),
+            _ => None,
+        });
+        assert_eq!(steps.next(), Some(false), "{call} {tool}");
     }
 }
 

@@ -568,3 +568,59 @@ fn workflows_of_a_chat_no_longer_shown_are_not_read() {
     running.wait(30);
     assert_eq!(times(&running), before);
 }
+
+#[test]
+fn a_workflow_started_again_is_listed_and_can_be_stopped() {
+    let mut running = with_two_workflows();
+    let host = running.computer.host.clone();
+    host.pages().workflow_is("run1", workflow(false, None));
+    running.wait(5);
+    assert_eq!(names(&running), [NIGHTLY]);
+    host.pages()
+        .workflow_is("run1", workflow(true, Some((1, Some(3)))));
+    host.writes("t1", [started_workflow("w3", "run1", RELEASE)]);
+    running.wait(5);
+    assert_eq!(names(&running), [NIGHTLY, RELEASE]);
+    let first = WorkflowPhaseNow {
+        number: 1,
+        of: Some(3),
+    };
+    assert_eq!(phase(&running, RELEASE), Some(first));
+    assert!(can_stop(&running, RELEASE));
+}
+
+#[test]
+fn a_workflow_started_again_after_i_stopped_it_is_listed_again() {
+    let mut running = with_two_workflows();
+    let host = running.computer.host.clone();
+    stop_workflow(&mut running, RELEASE);
+    host.pages().workflow_is("run1", workflow(true, None));
+    host.writes("t1", [started_workflow("w3", "run1", RELEASE)]);
+    running.wait(5);
+    let runs: Vec<_> = work(&running)
+        .agents
+        .iter()
+        .map(|agent| agent.run)
+        .collect();
+    assert!(matches!(
+        runs[..],
+        [AgentRun::Stopped(_), AgentRun::Running, AgentRun::Running]
+    ));
+}
+
+#[test]
+fn a_workflow_seen_to_end_before_the_answer_is_still_told_as_stopped() {
+    let mut running = with_two_workflows();
+    let host = running.computer.host.clone();
+    host.agent().holds_answers();
+    stop_workflow(&mut running, RELEASE);
+    host.pages().workflow_is("run1", workflow(false, None));
+    running.wait(5);
+    host.agent().answers_at_once();
+    running.settle();
+    assert_eq!(told(&running), None);
+    assert!(matches!(
+        agent(&running, RELEASE).run,
+        AgentRun::Stopped(Some(_))
+    ));
+}

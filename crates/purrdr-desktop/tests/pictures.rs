@@ -1,6 +1,6 @@
 mod support;
 
-use gpui_kit::TestAppContext;
+use gpui_kit::{Role, TestAppContext};
 use purrdr_desktop::System;
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
@@ -521,4 +521,31 @@ fn where_a_large_picture_came_from_is_told_in_chinese(cx: &mut TestAppContext) {
     ] {
         assert!(shows(&mut screen, told), "{told}");
     }
+}
+
+#[gpui_kit::test]
+fn a_large_picture_the_host_did_not_tell_about_can_be_asked_again(cx: &mut TestAppContext) {
+    let computer = too_large(31_000_000, Some(true));
+    computer.host.files().fails_once_after(SHOT, 1);
+    let mut screen = talking(computer, vec![from("toolImage", SHOT)], cx);
+    let main = screen.main;
+    assert!(shows(&mut screen, "Too large to preview here (31 MB)."));
+    assert!(shows(
+        &mut screen,
+        "Couldn’t check whether it can be saved."
+    ));
+    assert!(!shows(&mut screen, "Save shot.png"));
+    screen.click_label(main, "Try Again");
+    assert!(shows(&mut screen, "Save shot.png"));
+}
+
+#[gpui_kit::test]
+fn how_saving_a_large_picture_went_is_announced(cx: &mut TestAppContext) {
+    let computer = too_large(31_000_000, Some(true));
+    let mut screen = talking(computer, vec![from("toolImage", SHOT)], cx);
+    let main = screen.main;
+    save(&mut screen, "Save shot.png");
+    screen.answer(main, true);
+    let role = screen.look_up("Saved").role();
+    assert_eq!(role, Some(Role::Status));
 }

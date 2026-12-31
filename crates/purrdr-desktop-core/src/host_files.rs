@@ -110,7 +110,7 @@ pub struct HostFile {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TooLargeFile {
     pub size: Option<u64>,
-    pub can_save: bool,
+    pub can_save: Option<bool>,
 }
 
 impl HostFile {
@@ -157,8 +157,8 @@ impl HostFile {
     }
 
     pub fn saves_too_large(&self) -> bool {
-        let can_save = self.too_large.is_some_and(|too_large| too_large.can_save);
-        can_save && self.over_the_limit().is_none()
+        let can_save = self.too_large.and_then(|too_large| too_large.can_save);
+        can_save == Some(true) && self.over_the_limit().is_none()
     }
 
     pub fn is_too_large_to_copy(&self) -> bool {
@@ -281,7 +281,7 @@ async fn got(
             let details = connection.file_details(file.path()).await.ok();
             let too_large = TooLargeFile {
                 size: details.as_ref().and_then(|details| details.size).or(size),
-                can_save: details.is_some_and(|details| details.can_save == Some(true)),
+                can_save: Some(details.is_some_and(|details| details.can_save == Some(true))),
             };
             went_on(FileProgress::TooLarge(too_large));
             let size = too_large.size;
@@ -599,7 +599,10 @@ impl HostFiles {
             let hold = Hold::new();
             let shown = self.shown.get(file);
             let kind = shown.map_or(file.kind(), |shown| shown.kind(file));
-            let can_save = |shown: &&HostFile| shown.too_large.is_some_and(|large| large.can_save);
+            let can_save = |shown: &&HostFile| {
+                let too_large = shown.too_large;
+                too_large.and_then(|large| large.can_save) == Some(true)
+            };
             let large = shown.filter(can_save);
             to_read.push(ToReadFile {
                 large: large.map(|_| LargeFile {
