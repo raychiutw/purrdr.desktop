@@ -969,9 +969,7 @@ impl FilesWindows {
             }
             if is_reached && !kept.was_reached {
                 kept.roots_due = true;
-                if let Some(open) = &mut kept.open
-                    && (open.browsing.trouble.is_some() || !open.browsing.is_read())
-                {
+                if let Some(open) = &mut kept.open {
                     open.browsing.reload();
                 }
             }
