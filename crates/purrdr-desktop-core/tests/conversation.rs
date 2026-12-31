@@ -3,8 +3,8 @@ mod support;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use purrdr_desktop_core::{
-    Action, ConversationPhase, HostStatus, HostTrouble, Language, Place, RowContent, Token, Update,
-    ViewAct, Viewer, opens_outside, path_in_link, told_moment,
+    Action, ConversationPhase, HostStatus, HostTrouble, Language, PictureSource, Place, RowContent,
+    Token, Update, ViewAct, Viewer, opens_outside, path_in_link, told_moment,
 };
 use purrdr_desktop_testing::{FakeChat, FakeMessage};
 use serde_json::{Value, json};
@@ -1030,4 +1030,44 @@ fn a_time_between_messages_says_the_day_and_the_clock() {
         assert_eq!(told_moment(at, &now, Language::English), english);
         assert_eq!(told_moment(at, &now, Language::TraditionalChinese), chinese);
     }
+}
+
+#[test]
+fn a_picture_tells_where_it_came_from() {
+    let mut running = Running::with_a_host();
+    let host = running.computer.host.clone();
+    let file = |id: &str, origin: &str| {
+        FakeMessage::new(id, "assistant").part(json!({
+            "type": "agentFile", "origin": origin, "path": format!("/work/{id}.png"),
+        }))
+    };
+    host.writes(
+        "t1",
+        [
+            file("p1", "readImage"),
+            file("p2", "toolImage"),
+            file("p3", "generatedImage"),
+            FakeMessage::agent("p4", "![](/work/p4.png)"),
+        ],
+    );
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    running.settle();
+    let chat = running.key("Refund retries");
+    running.apply(Action::OpenChat(chat));
+    running.settle();
+    let rows = running.state().conversation().rows.iter();
+    let sources: Vec<_> = rows
+        .filter_map(|row| match &row.content {
+            RowContent::Pictures(pictures) => Some(pictures.iter().map(|picture| picture.source)),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    let expected = [
+        Some(PictureSource::Read),
+        Some(PictureSource::Captured),
+        Some(PictureSource::Generated),
+        None,
+    ];
+    assert_eq!(sources, expected);
 }

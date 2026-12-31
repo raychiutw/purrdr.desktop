@@ -143,7 +143,7 @@ pub use purrdr_relay_client::{
     LaunchEffort, LaunchModel, ModelGroup, NewestHerdr, PairedDevice, PaneId, PermissionMode,
     ProjectId, ProjectWorkspaceId, RELAY_SETUP_COMMAND, SameName, ShellId, SourceId, SourceModel,
     TaskId, TerminalSize, Todo, TodoStatus, UpdateChannel, UsagePeriod, Workflow, WorkflowAgent,
-    WorkflowAgentState, WorkflowPhase, WorkspaceId, relay_service_version,
+    WorkflowAgentState, WorkflowId, WorkflowPhase, WorkspaceId, relay_service_version,
 };
 
 pub use agent_messages::{AgentLetter, AgentLetters};
@@ -157,7 +157,10 @@ pub use attachments::{
     UploadStatus, UploadTrouble,
 };
 pub use away::Away;
-pub use background::{AgentRun, AgentStop, AgentStopTold, BackgroundAgent, BackgroundWork};
+pub use background::{
+    AgentRun, AgentStop, AgentStopTold, BackgroundAgent, BackgroundWork, WorkToStop,
+    WorkflowPhaseNow, WorkflowRun,
+};
 pub use backup::{MethodTrouble, Pause};
 pub use browsing::{FileOrder, FileSelect, FileSort};
 pub use changes::{
@@ -201,7 +204,8 @@ pub use github::{GitHub, GitHubAnswer, GitHubUnreachable};
 pub use herdr_update::{HerdrUpdate, HerdrUpdateNews};
 pub use herdr_upkeep::{HerdrNeed, HerdrOnHost, HerdrStanding, HerdrUpkeep};
 pub use host_files::{
-    FileAct, FileStage, FileTrouble, HostFile, HostFileContent, LARGEST_FILE, ReadyFile, safe_name,
+    FileAct, FileStage, FileTrouble, HostFile, HostFileContent, LARGEST_FILE, ReadyFile,
+    TooLargeFile, safe_name,
 };
 pub use host_icon::HostIcon;
 pub use host_keys::{HostKeyForgotten, HostKeys};
@@ -218,8 +222,8 @@ pub use launch_choices::{LaunchChoices, Setting};
 pub use line_endings::LineEnding;
 pub use login_item::LoginItemStatus;
 pub use message::{
-    Code, HostCommand, HostPicture, Notice, OutsidePicture, Row, RowContent, RowId, StepResult,
-    Steps, ToolStep, UserSaid, images,
+    Code, HostCommand, HostPicture, Notice, OutsidePicture, PictureSource, Row, RowContent, RowId,
+    StepResult, Steps, ToolStep, UserSaid, images,
 };
 pub use new_chat::{
     AgentChoice, Barrier, FolderAct, HostChoice, NewChat, NewChatAct, NewChatStage, NotStarted,
@@ -249,7 +253,8 @@ pub use outbox::{
     Stopping,
 };
 pub use pages::{
-    AgentPage, OutputPage, OutputShown, Page, PageAct, Work, WorkState, WorkflowPage, WorkflowShown,
+    AgentPage, OutputPage, OutputShown, OutputState, Page, PageAct, Work, WorkState, WorkflowPage,
+    WorkflowShown,
 };
 pub use pairing_link::{LinkProblem, PairingLink};
 pub use palette::{Color, Palette, PaletteMode, Token};

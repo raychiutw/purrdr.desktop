@@ -3,7 +3,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use purrdr_relay_client::{self as relay, Connection, Error};
+use purrdr_relay_client::{self as relay, Connection, Error, RelayQuota};
 use tokio::fs;
 use uuid::Uuid;
 
@@ -47,6 +47,8 @@ pub enum FileTrouble {
     NotRecognized,
     NotText,
     TooLargeToCopy,
+    TooLargeToSend { limit: u64 },
+    UsesQuota,
     NotSaved,
 }
 
@@ -102,6 +104,13 @@ pub struct HostFile {
     pub over_relay: bool,
     pub is_for_copying: bool,
     pub holds_page: bool,
+    pub too_large: Option<TooLargeFile>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TooLargeFile {
+    pub size: Option<u64>,
+    pub can_save: Option<bool>,
 }
 
 impl HostFile {
@@ -142,8 +151,30 @@ impl HostFile {
         self.over_relay && self.size.is_some_and(|size| size > LARGE_FILE)
     }
 
+    pub fn over_the_limit(&self) -> Option<u64> {
+        let limit = largest_saved(self.over_relay);
+        self.size.is_some_and(|size| size > limit).then_some(limit)
+    }
+
+    pub fn saves_too_large(&self) -> bool {
+        let can_save = self.too_large.and_then(|too_large| too_large.can_save);
+        can_save == Some(true) && self.over_the_limit().is_none()
+    }
+
+    pub fn cannot_tell_if_saved(&self) -> bool {
+        let too_large = self.too_large;
+        too_large.is_some_and(|too_large| too_large.can_save.is_none())
+    }
+
     pub fn is_too_large_to_copy(&self) -> bool {
         self.size.is_some_and(|size| size > LARGEST_COPY)
+    }
+}
+
+fn largest_saved(over_relay: bool) -> u64 {
+    match over_relay {
+        true => relay::RELAY_TRANSFER_LIMIT,
+        false => relay::DIRECT_TRANSFER_LIMIT,
     }
 }
 
@@ -169,8 +200,15 @@ pub(crate) struct ToReadFile {
     number: u64,
     act: FileAct,
     is_page_known: bool,
+    large: Option<LargeFile>,
     folder: PathBuf,
     held: Held,
+}
+
+#[derive(Clone, Copy)]
+struct LargeFile {
+    over_relay: bool,
+    quota: RelayQuota,
 }
 
 pub(crate) struct FileRead {
@@ -181,6 +219,7 @@ pub(crate) struct FileRead {
 
 pub(crate) enum FileProgress {
     Found(u64),
+    TooLarge(TooLargeFile),
     Read(u64),
 }
 
@@ -205,6 +244,7 @@ impl ToReadFile {
             number,
             act,
             is_page_known,
+            large,
             folder,
             held,
         } = self;
@@ -212,8 +252,15 @@ impl ToReadFile {
             let went_on = |read| {
                 reporter.report(Event::FileWentOn(file.clone(), number, read));
             };
-            let act = (&act, is_page_known);
-            read = Some(got(&file, number, act, &folder, connection, went_on).await);
+            read = Some(match (&act, large) {
+                (FileAct::Save(place), Some(large)) => {
+                    save_large(&file, large, place, connection, went_on).await
+                }
+                _ => {
+                    let act = (&act, is_page_known);
+                    got(&file, number, act, &folder, connection, went_on).await
+                }
+            });
         })
         .await;
         Some(FileRead {
@@ -232,7 +279,21 @@ async fn got(
     connection: &Connection,
     went_on: impl Fn(FileProgress),
 ) -> Result<Got, FileTrouble> {
-    let found = connection.find_file(file.path()).await?;
+    let found = match connection.find_file(file.path()).await {
+        Err(Error::FileTooLarge { size })
+            if matches!(act, FileAct::Look | FileAct::Show) && file.is_picture() =>
+        {
+            let details = connection.file_details(file.path()).await.ok();
+            let too_large = TooLargeFile {
+                size: details.as_ref().and_then(|details| details.size).or(size),
+                can_save: details.map(|details| details.can_save == Some(true)),
+            };
+            went_on(FileProgress::TooLarge(too_large));
+            let size = too_large.size;
+            return Err(FileTrouble::TooLarge { size });
+        }
+        found => found?,
+    };
     went_on(FileProgress::Found(found.size));
     if *act == FileAct::Look {
         return Ok(Got::Found);
@@ -275,6 +336,45 @@ async fn got(
             Ok(Got::Copied(Typed::new(text)))
         }
         _ => Ok(Got::Content(content)),
+    }
+}
+
+async fn save_large(
+    file: &HostPath,
+    large: LargeFile,
+    place: &Path,
+    connection: &Connection,
+    went_on: impl Fn(FileProgress),
+) -> Result<Got, FileTrouble> {
+    let beside = place.with_file_name(format!(".purrdr-{}", Uuid::new_v4()));
+    let not_saved = |_| FileTrouble::NotSaved;
+    private_folder(&beside).await.map_err(not_saved)?;
+    let beside = Beside(beside);
+    let progress = |progress: relay::TransferProgress| went_on(FileProgress::Read(progress.done));
+    let got = connection
+        .download_to(&beside.0, file.path(), large.quota, progress)
+        .await;
+    let got = got.map_err(|error| match error {
+        Error::TransferTooLarge { .. } => FileTrouble::TooLargeToSend {
+            limit: largest_saved(large.over_relay),
+        },
+        Error::RelayQuotaUnconfirmed => FileTrouble::UsesQuota,
+        Error::LocalFile | Error::InvalidName => FileTrouble::NotSaved,
+        error => error.into(),
+    })?;
+    if got.path.is_dir() {
+        return Err(FileTrouble::NotAFile);
+    }
+    mark_as_from_elsewhere(&got.path).await;
+    fs::rename(&got.path, place).await.map_err(not_saved)?;
+    Ok(Got::Saved)
+}
+
+struct Beside(PathBuf);
+
+impl Drop for Beside {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -359,6 +459,7 @@ struct Kept {
     number: u64,
     running: Option<Hold>,
     used: u64,
+    has_agreed: bool,
 }
 
 struct OnDisk {
@@ -444,6 +545,7 @@ impl HostFiles {
             number: used,
             running: None,
             used,
+            has_agreed: shown.is_some_and(HostFile::asks_before_reading),
         };
         self.kept.insert(file.clone(), kept);
         self.show(
@@ -456,6 +558,9 @@ impl HostFiles {
         );
         if let Some(shown) = Arc::make_mut(&mut self.shown).get_mut(file) {
             shown.is_for_copying = is_for_copying;
+            if is_quiet {
+                shown.too_large = None;
+            }
         }
         if !is_connected && !is_quiet {
             self.give_up_one(file);
@@ -478,6 +583,7 @@ impl HostFiles {
             over_relay: false,
             is_for_copying: false,
             holds_page: false,
+            too_large: None,
         });
         known.stage = stage;
     }
@@ -498,7 +604,19 @@ impl HostFiles {
             let hold = Hold::new();
             let shown = self.shown.get(file);
             let kind = shown.map_or(file.kind(), |shown| shown.kind(file));
+            let can_save = |shown: &&HostFile| {
+                let too_large = shown.too_large;
+                too_large.and_then(|large| large.can_save) == Some(true)
+            };
+            let large = shown.filter(can_save);
             to_read.push(ToReadFile {
+                large: large.map(|_| LargeFile {
+                    over_relay: over_relay(&file.host),
+                    quota: match kept.has_agreed {
+                        true => RelayQuota::Confirmed,
+                        false => RelayQuota::Ask,
+                    },
+                }),
                 is_page_known: kind == FileKind::WebPage,
                 file: file.clone(),
                 number: kept.number,
@@ -570,6 +688,10 @@ impl HostFiles {
                 FileProgress::Found(size) => {
                     shown.size = Some(*size);
                     shown.stage = FileStage::Reading(0);
+                }
+                FileProgress::TooLarge(too_large) => {
+                    shown.size = too_large.size;
+                    shown.too_large = Some(*too_large);
                 }
                 FileProgress::Read(read) => shown.stage = FileStage::Reading(*read),
             }

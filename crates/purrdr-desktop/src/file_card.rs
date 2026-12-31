@@ -208,7 +208,7 @@ fn about(
     parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
-fn progress(known: &HostFile, words: &Words) -> Option<(f32, String)> {
+pub fn progress(known: &HostFile, words: &Words) -> Option<(f32, String)> {
     let percent = known.percent()?;
     let told = words
         .get(Text::FileProgress)
@@ -218,14 +218,26 @@ fn progress(known: &HostFile, words: &Words) -> Option<(f32, String)> {
     Some((f32::from(whole) / 100., told))
 }
 
-fn trouble(known: &HostFile, words: &Words, cx: &App) -> Option<String> {
+pub fn trouble(known: &HostFile, words: &Words, cx: &App) -> Option<String> {
     let FileStage::Failed(trouble) = &known.stage else {
         return None;
     };
     if let FileTrouble::TooLarge { size: Some(size) } = trouble {
+        if known.saves_too_large() {
+            let told = words.get(Text::TooLargeToPreviewAt);
+            return Some(told.replace("{size}", &told_file_size(*size)));
+        }
+        if known.cannot_tell_if_saved() {
+            let told = words.get(Text::TooLargeToPreviewAt);
+            let told = told.replace("{size}", &told_file_size(*size));
+            return Some(format!("{told} {}", words.get(Text::CannotTellIfSaved)));
+        }
         let told = words.get(Text::TooLargeToDownloadAt);
         let told = told.replace("{size}", &told_file_size(*size));
         return Some(told.replace("{limit}", &told_file_size(LARGEST_FILE)));
+    }
+    if let FileTrouble::TooLargeToSend { limit } = trouble {
+        return Some(over_the_limit(known, *limit, words));
     }
     let text = match trouble {
         FileTrouble::Missing => Text::FileIsGone,
@@ -242,7 +254,8 @@ fn trouble(known: &HostFile, words: &Words, cx: &App) -> Option<String> {
         FileTrouble::NotRecognized => Text::IsNotRecognized,
         FileTrouble::NotText => Text::NotATextFile,
         FileTrouble::TooLargeToCopy => Text::TooLargeToCopy,
-        FileTrouble::NotSaved => Text::NotSavedHere,
+        FileTrouble::UsesQuota => Text::AskAboutQuotaAgain,
+        FileTrouble::NotSaved | FileTrouble::TooLargeToSend { .. } => Text::NotSavedHere,
     };
     let size = match trouble {
         FileTrouble::TooLarge { .. } => LARGEST_FILE,
@@ -251,7 +264,17 @@ fn trouble(known: &HostFile, words: &Words, cx: &App) -> Option<String> {
     Some(words.get(text).replace("{size}", &told_file_size(size)))
 }
 
-fn bar(share: f32, cx: &App) -> Div {
+pub fn over_the_limit(known: &HostFile, limit: u64, words: &Words) -> String {
+    let text = match known.over_relay {
+        true => Text::TooLargeForRelayTold,
+        false => Text::TooLargeToTransferTold,
+    };
+    let size = told_file_size(known.size.unwrap_or_default());
+    let told = words.get(text).replace("{size}", &size);
+    told.replace("{limit}", &told_file_size(limit))
+}
+
+pub fn bar(share: f32, cx: &App) -> Div {
     div()
         .flex_none()
         .w(layout::PROGRESS_WIDTH)
@@ -289,6 +312,7 @@ fn buttons(
             .into_any_element()
     };
     let label = |text: Text| words.get(text).to_owned();
+    let is_too_large = known.is_some_and(|known| known.too_large.is_some());
     let stage = known.map(|known| &known.stage);
     match stage {
         Some(FileStage::Reading(_)) => {
@@ -296,6 +320,22 @@ fn buttons(
                 button("cancel", Text::Cancel, label(Text::Cancel)),
                 FileAct::Cancel,
             )];
+        }
+        _ if is_too_large => {
+            let save = known.filter(|known| known.saves_too_large());
+            let save = save.map(|_| save_button(id, file, words, cx).into_any_element());
+            let unknown = known.filter(|known| known.cannot_tell_if_saved());
+            let again = unknown.map(|_| {
+                let asked = file.clone();
+                button("again", Text::TryAgain, label(Text::TryAgain))
+                    .on_click(move |_, _, cx| act(&asked, FileAct::TryAgain, cx))
+                    .into_any_element()
+            });
+            return save
+                .into_iter()
+                .chain(again)
+                .chain([more(id, file, words, cx)])
+                .collect();
         }
         Some(FileStage::Failed(trouble)) if trouble.stays() => {
             return vec![more(id, file, words, cx)];
@@ -325,20 +365,23 @@ fn buttons(
         let open = button("open", name, words.about(told, file.name())).disabled(waits);
         does(open, FileAct::Open)
     });
-    let to_save = file.clone();
-    let save = button(
-        "save",
-        on_this_system(Text::SaveEllipsis, Text::SaveAsEllipsis, cx),
-        words.about(
-            on_this_system(Text::SaveNamed, Text::SaveNamedOffMac, cx),
-            file.name(),
-        ),
-    )
-    .disabled(waits)
-    .on_click(move |_, window, cx| save_as(&to_save, window, cx))
-    .into_any_element();
+    let save = save_button(id, file, words, cx).disabled(waits);
+    let save = save.into_any_element();
     let shown = open.into_iter().chain([save, more(id, file, words, cx)]);
     shown.collect()
+}
+
+pub fn save_button(id: &SharedString, file: &HostPath, words: &Words, cx: &App) -> Button {
+    let label = on_this_system(Text::SaveEllipsis, Text::SaveAsEllipsis, cx);
+    let told = on_this_system(Text::SaveNamed, Text::SaveNamedOffMac, cx);
+    let to_save = file.clone();
+    Button::new(SharedString::from(format!("{id}-save")))
+        .plain(cx)
+        .small()
+        .flex_none()
+        .label(words.asking(label, cx))
+        .accessibility_label(words.about(told, file.name()))
+        .on_click(move |_, window, cx| save_as(&to_save, window, cx))
 }
 
 fn can_be_opened(file: &HostPath, known: Option<&HostFile>) -> bool {
@@ -379,9 +422,11 @@ fn menu(file: &HostPath, words: &Words, cx: &App) -> Menu {
     let known = app::desktop(cx).read(cx).state().file(file).cloned();
     let known = known.as_ref();
     let is_refused = known.is_none_or(|known| match known.stage {
+        _ if known.too_large.is_some() => true,
         FileStage::Failed(trouble) => trouble.stays(),
         _ => known.is_being_looked_up(),
     });
+    let cannot_save = is_refused && !known.is_some_and(HostFile::saves_too_large);
     let does = |name: Text, act: FileAct| {
         let file = file.clone();
         Choice::new(words.asking(name, cx))
@@ -402,7 +447,7 @@ fn menu(file: &HostPath, words: &Words, cx: &App) -> Menu {
     let to_save = file.clone();
     let save = on_this_system(Text::SaveFileAsEllipsis, Text::SaveAsEllipsis, cx);
     let save = Choice::new(words.asking(save, cx))
-        .disabled(is_refused)
+        .disabled(cannot_save)
         .on_choose(move |window, cx| save_as(&to_save, window, cx));
     let path = file.path().to_owned();
     let copy_path = Choice::new(words.copying(Text::CopyPath, cx))

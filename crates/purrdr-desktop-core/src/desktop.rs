@@ -104,7 +104,7 @@ use crate::{
     TerminalColors, TerminalStatus, TerminalTab, TerminalTextSize, Text, TextChange, TextEditor,
     TextSize, ThisComputer, ToAttach, ToolOnHost, ToolStanding, TrafficAct, Typed, Update, Updates,
     UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct, Viewer, Wanted, WhyNotChanged,
-    WindowEnd, WindowPlacement, WorktreeAct,
+    WindowEnd, WindowPlacement, WorkToStop, WorkflowId, WorktreeAct,
 };
 
 const DIAGNOSTICS_FOLDER: &str = "diagnostics";
@@ -137,6 +137,7 @@ pub enum Action {
     OnReview(ReviewAct),
     LeavePage,
     StopAgent(ChatKey, TaskId),
+    StopWorkflow(ChatKey, WorkflowId),
     StopAgents(ChatKey),
     DismissAgentStop(ChatKey),
     ShowSettingsPage(SettingsPage),
@@ -1739,8 +1740,13 @@ impl Desktop {
             Action::OnReview(act) => self.on_review(act),
             Action::LeavePage if self.state.main.pages.is_empty() => self.changes.close(),
             Action::LeavePage => self.state.main.pages.leave(),
-            Action::StopAgent(chat, task) => self.stop_agents(&chat, Some(task)),
+            Action::StopAgent(chat, task) => {
+                self.stop_agents(&chat, Some(WorkToStop::Agent(task)));
+            }
             Action::StopAgents(chat) => self.stop_agents(&chat, None),
+            Action::StopWorkflow(chat, run) => {
+                self.stop_agents(&chat, Some(WorkToStop::Workflow(run)));
+            }
             Action::DismissAgentStop(chat) => self.background.dismiss(&chat),
             Action::ShowSettingsPage(page) => {
                 self.state.settings_page = page;
@@ -2479,15 +2485,19 @@ impl Desktop {
         let connection = chat.and_then(|chat| self.hosts.reads(chat));
         let host = chat.map(|chat| chat.host().clone());
         let abilities = host.as_ref().and_then(|host| self.hosts.abilities(host));
+        let mut last_page = self.last_page;
         let Some(view) = self.state.view_mut(viewer) else {
             return;
         };
         view.host_reads_outputs = abilities.is_none_or(|abilities| abilities.outputs);
-        view.pages.follow(&view.conversation);
+        view.host_tells_running_output =
+            abilities.is_some_and(|abilities| abilities.running_output);
+        view.pages.follow(&view.conversation, &mut last_page);
         if let Some((page, abilities)) = view.pages.front_mut().zip(abilities) {
             page.learn_ability(abilities);
         }
         let agent = host.zip(view.pages.followed().cloned());
+        self.last_page = last_page;
         let page = view.pages.front();
         let wanted = page.and_then(|page| Some((page.number()?, page.wanted()?)));
         self.follow_agent(viewer, agent);
@@ -2732,6 +2742,7 @@ impl Desktop {
                     view.pages.heard(number, news);
                 }
             }
+            Event::Workflow(number, news) => self.background.heard(number, news),
             Event::Finished(host, batch, done) => {
                 if self.hosts.awaits(&host, batch) {
                     self.finished(done);
@@ -6052,16 +6063,16 @@ impl Desktop {
         self.files.take_ready()
     }
 
-    fn stop_agents(&mut self, chat: &ChatKey, task: Option<TaskId>) {
+    fn stop_agents(&mut self, chat: &ChatKey, which: Option<WorkToStop>) {
         if !self.hosts.abilities_of(chat).has_tab {
             return;
         }
         let access = match self.hosts.may_act(chat) {
             Ok(access) => access,
-            Err(blocked) => return self.background.cannot_stop(chat, blocked),
+            Err(blocked) => return self.background.cannot_stop(chat, which, blocked),
         };
         let connection = access.connection;
-        if let Some(stop) = self.background.stop(chat, access.chat, task) {
+        if let Some(stop) = self.background.stop(chat, access.chat, which) {
             let errand = Errand::StopAgents(stop);
             self.runner
                 .start(self.hosts.run(chat.host(), connection, errand));
@@ -6114,6 +6125,17 @@ impl Desktop {
             if let Ok(connection) = self.hosts.may_ask(&host) {
                 let errand = Errand::ReadAgents(read);
                 self.runner.start(self.hosts.run(&host, connection, errand));
+            }
+        }
+        for chat in &chats {
+            let abilities = self.hosts.abilities(chat.host());
+            if abilities.is_some_and(|abilities| !abilities.stops_workflow) {
+                self.background.forget_workflows(chat);
+                continue;
+            }
+            let connection = abilities.and_then(|_| self.hosts.may_ask(chat.host()).ok());
+            for (follow, held) in self.background.follow_workflows(chat, connection.as_ref()) {
+                self.runner.start(Work::FollowWorkflow(follow, held));
             }
         }
         if self.background.has_more_to_read() && self.notes.also_waits() {
