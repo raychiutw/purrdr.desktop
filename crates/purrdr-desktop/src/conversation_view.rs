@@ -1989,6 +1989,10 @@ fn letters_card(
         true => IconName::ChevronDown,
         false => IconName::ChevronRight,
     };
+    let mark = match letters.all.len() {
+        1 => MoreIcons::CircleUser,
+        _ => MoreIcons::UsersRound,
+    };
     let about = about.map(|about| match &letters.all[..] {
         [only] if only.subject.is_some() => found_in(about, &only.id, look, cx),
         _ => StyledText::new(about),
@@ -2007,37 +2011,49 @@ fn letters_card(
                 .w_full()
                 .gap(layout::GAP)
                 .child(
-                    Icon::new(MoreIcons::User)
-                        .small()
+                    div()
+                        .id(part(id, "fold"))
+                        .test_support()
                         .flex_none()
-                        .text_color(quiet),
+                        .child(Icon::new(icon).small().text_color(quiet)),
                 )
                 .child(
                     h_flex()
+                        .id(part(id, "mark"))
+                        .test_support()
+                        .flex_none()
+                        .justify_center()
+                        .size(layout::LETTERS_MARK)
+                        .rounded_full()
+                        .bg(cx.theme().background)
+                        .child(Icon::new(mark).small().text_color(quiet)),
+                )
+                .child(
+                    v_flex()
                         .flex_1()
                         .min_w_0()
-                        .flex_wrap()
-                        .gap_x(layout::GAP)
+                        .items_start()
                         .text_size(sized(layout::BODY_TEXT, look.size))
                         .whitespace_normal()
                         .child(
                             div()
+                                .id(part(id, "who"))
+                                .test_support()
                                 .max_w_full()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(title),
                         )
-                        .children(
-                            about.map(|about| div().max_w_full().text_color(quiet).child(about)),
-                        ),
+                        .children(about.map(|about| {
+                            div()
+                                .id(part(id, "about"))
+                                .test_support()
+                                .max_w_full()
+                                .text_size(sized(layout::LAST_MESSAGE_TEXT, look.size))
+                                .text_color(quiet)
+                                .child(about)
+                        })),
                 )
-                .children(time.map(|time| {
-                    div()
-                        .flex_none()
-                        .text_size(layout::SMALL_TEXT)
-                        .text_color(quiet)
-                        .child(time)
-                }))
-                .child(Icon::new(icon).small().flex_none().text_color(quiet)),
+                .children(time.map(|time| letter_time(id, time, look, cx))),
         )
         .on_click(move |_, _, cx| {
             toggles.act(PageAct::ToggleSteps(row.clone()), cx);
@@ -2070,43 +2086,49 @@ fn letter_card(
     let quiet = cx.theme().muted_foreground;
     let copied = letter.copied();
     let subject = letter.subject.as_ref();
-    let heading = (!is_alone).then(|| {
-        let time = letter.at.map(|at| told_shortly(at, now, words.0));
-        h_flex()
-            .w_full()
-            .items_start()
-            .gap(layout::GAP)
-            .child(
-                h_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .flex_wrap()
-                    .text_size(sized(layout::BODY_TEXT, look.size))
-                    .gap_x(layout::GAP)
-                    .child(
-                        div()
-                            .max_w_full()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(letter.who(words.0).to_owned()),
-                    )
-                    .children(subject.map(|subject| {
-                        let subject = found_in(subject.clone(), &letter.id, look, cx);
-                        div().max_w_full().text_color(quiet).child(subject)
-                    })),
-            )
-            .children(time.map(|time| {
-                div()
-                    .flex_none()
-                    .text_size(layout::SMALL_TEXT)
-                    .text_color(quiet)
-                    .child(time)
-            }))
-    });
+    let copy = CopyButton::new(
+        part(id, "copy-letter"),
+        Text::CopyMessage,
+        CopyLook::Beside(Text::Copy),
+        words,
+        move |_| Some(copied.clone()),
+    );
+    let (heading, below) = match is_alone {
+        true => (None, Some(h_flex().w_full().justify_end().child(copy))),
+        false => {
+            let time = letter.at.map(|at| told_shortly(at, now, words.0));
+            let who = h_flex()
+                .flex_1()
+                .min_w_0()
+                .flex_wrap()
+                .gap_x(layout::TIGHT_GAP * 2.)
+                .text_size(sized(layout::BODY_TEXT, look.size))
+                .child(
+                    div()
+                        .max_w_full()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(letter.who(words.0).to_owned()),
+                )
+                .children(subject.map(|_| div().text_color(quiet).child("·")))
+                .children(subject.map(|subject| {
+                    let subject = found_in(subject.clone(), &letter.id, look, cx);
+                    div().max_w_full().text_color(quiet).child(subject)
+                }));
+            let heading = h_flex()
+                .w_full()
+                .gap(layout::GAP)
+                .child(who)
+                .children(time.map(|time| letter_time(id, time, look, cx)))
+                .child(copy);
+            (Some(heading), None)
+        }
+    };
     let body = Some(&letter.body).filter(|body| !body.is_empty());
     v_flex()
         .w_full()
         .gap(layout::TIGHT_GAP)
-        .px(layout::WIDE_GAP)
+        .pl(layout::LETTER_INSET)
+        .pr(layout::WIDE_GAP)
         .py(layout::GAP)
         .border_t_1()
         .border_color(cx.theme().border)
@@ -2119,13 +2141,22 @@ fn letter_card(
                 .text_size(sized(layout::BODY_TEXT, look.size))
                 .child(marked(text, Vec::new(), &marks, false, cx))
         }))
-        .child(h_flex().w_full().justify_end().child(CopyButton::new(
-            part(id, "copy-letter"),
-            Text::CopyMessage,
-            CopyLook::Beside(Text::Copy),
-            words,
-            move |_| Some(copied.clone()),
-        )))
+        .children(below)
+}
+
+fn letter_time(
+    id: &SharedString,
+    time: String,
+    look: &StepsLook,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    div()
+        .id(part(id, "time"))
+        .test_support()
+        .flex_none()
+        .text_size(sized(layout::SMALL_TEXT, look.size))
+        .text_color(cx.theme().muted_foreground)
+        .child(time)
 }
 
 fn found_in(subject: String, letter: &RowId, look: &StepsLook, cx: &App) -> StyledText {
