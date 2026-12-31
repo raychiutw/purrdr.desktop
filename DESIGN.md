@@ -791,6 +791,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 原型:[「＋」選單](docs/design/prototype/orca-and-ade/PlusMenu.png)、[各種選單](docs/design/prototype/orca-and-ade/NewItemMenus.png)、[在專案中新增](docs/design/prototype/orca-and-ade/NewInProject.png)、[新增 Bot](docs/design/prototype/orca-and-ade/NewBot.png)、[新增 Bot 群組](docs/design/prototype/orca-and-ade/NewBotGroup.png)、[新增資料夾](docs/design/prototype/orca-and-ade/NewFolder.png)、[各種狀態](docs/design/prototype/orca-and-ade/NewItemStates.png)
 
 - 「＋」與「檔案」選單依工具分段,只列主機說能新增的種類;不認得的種類略過。只有一種時不出現選單,直接打開表單。Cmd+N 打開目前主機的第一種;其他來源的表單已經開著,但屬於另一台主機時,改開目前主機的(在表單裡自己換過的主機不受影響)。完全不能新增時,選單寫出原因與下一步。主機服務太舊、herdr 也沒有連上時,照樣列出其他工具的種類,但不能選,下面說明要更新並附上按鈕;herdr 能用時只有新增聊天。
+- 「新增聊天」目前只在 herdr 列出。其他工具回報能新增一般聊天時先略過,因為主機還沒有在那個工具新增一般聊天的操作。
 - 在專案中新增的版面和新增聊天相同:主機、專案、工作區(開新的或用現有的)、聊天畫面或命令列、Agent 與它的設定、第一則訊息。專案和工作區的第二行寫完整的路徑。
 - 專案的選單最後可以加入其他資料夾,只瀏覽主機允許的範圍,也可以新增資料夾;名稱重複或不合規則時在欄位下方說明。加入後直接選好那個專案。
 - 選好的專案或工作區在主機上不見時清成「選一個專案」「選一個工作區」,重新選好才能開始,不自動換成別的。Bot 也一樣,要重選或改成「不指定」。
@@ -825,6 +826,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - Linux 剛啟動、還不知道有沒有系統匣時關閉主視窗,先繼續執行,確定沒有才結束。
 - 主視窗關著時系統匣消失,自動打開主視窗。
 - 詢問要不要結束的視窗被關掉時,當成取消,之後可以再選「結束」。沒有系統匣又沒有其他視窗時,重新打開主視窗再問一次。
+- 從 macOS 的 Dock 結束和從選單結束一樣,有會遺失的內容時先詢問。系統登出、關機時不詢問也不擋下,也不算意外關閉。
 
 ## 登入時自動啟動
 

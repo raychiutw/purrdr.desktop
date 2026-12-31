@@ -8,7 +8,6 @@ mod app;
 mod approval_card;
 mod arrangement;
 mod ask_about_notifications;
-#[cfg(target_os = "linux")]
 mod asked_to_quit;
 mod assets;
 mod attachments_view;
@@ -130,7 +129,6 @@ pub use app::{
     start_as, terminal_view,
 };
 pub use arrangement::Arrangement;
-#[cfg(target_os = "linux")]
 pub use asked_to_quit::quit_when_asked;
 pub use assets::Assets;
 pub use commands::{

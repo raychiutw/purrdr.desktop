@@ -196,7 +196,7 @@ fn quitting_asks_first_when_messages_would_be_lost(cx: &mut TestAppContext) {
 
 fn waits_in_memory_only(cx: &mut TestAppContext) -> (Screen<'_>, QuitRequests) {
     let mut screen = with_two_chats(System::Mac, cx);
-    let requests = screen.cx.update(|cx| QuitRequests::new(cx));
+    let requests = screen.cx.update(QuitRequests::new);
     turns_off(&mut screen);
     goes_offline(&mut screen);
     says_later(&mut screen);
@@ -241,7 +241,7 @@ fn signing_out_does_not_wait_for_an_answer(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn quitting_from_the_dock_does_not_ask_when_nothing_is_lost(cx: &mut TestAppContext) {
     let mut screen = with_two_chats(System::Mac, cx);
-    let requests = screen.cx.update(|cx| QuitRequests::new(cx));
+    let requests = screen.cx.update(QuitRequests::new);
     goes_offline(&mut screen);
     says_later(&mut screen);
     let main = screen.main;
