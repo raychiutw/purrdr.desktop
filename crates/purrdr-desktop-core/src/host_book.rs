@@ -335,6 +335,12 @@ impl Hosts {
         })
     }
 
+    pub fn forget_told(&mut self, host: &HostId, is_over: impl Fn(&str) -> bool) {
+        if let Some(host) = self.host_mut(host) {
+            host.told_service_news.retain(|told| !is_over(told));
+        }
+    }
+
     pub fn is_first_told(&mut self, host: &HostId, news: String) -> bool {
         let Some(host) = self.host_mut(host) else {
             return false;

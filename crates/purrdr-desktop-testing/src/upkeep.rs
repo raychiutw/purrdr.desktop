@@ -148,6 +148,7 @@ struct Records {
     auto_update: bool,
     channel: &'static str,
     last_update: Option<(&'static str, &'static str)>,
+    recorded: Value,
     rolled_back: Option<&'static str>,
     agents_working: Option<bool>,
     is_updating: Option<bool>,
@@ -175,6 +176,7 @@ impl Default for Records {
             auto_update: true,
             channel: "stable",
             last_update: None,
+            recorded: Value::Null,
             rolled_back: None,
             agents_working: Some(false),
             is_updating: Some(false),
@@ -211,6 +213,19 @@ impl FakeUpkeep {
 
     pub fn last_update_was(&self, at: &'static str, result: &'static str) {
         self.records().last_update = Some((at, result));
+    }
+
+    pub fn update_failed(&self, id: &str, step: Option<&str>, to: Option<&str>) {
+        self.records().recorded = json!({
+            "checked_at": "2026-01-05T01:00:00Z", "result": "?", "id": id,
+            "outcome": "failed", "failure": step, "to_version": to,
+        });
+    }
+
+    pub fn update_ended(&self, id: &str, outcome: &str) {
+        self.records().recorded = json!({
+            "checked_at": "2026-01-05T02:00:00Z", "result": "?", "id": id, "outcome": outcome,
+        });
     }
 
     pub fn rolled_back(&self, version: &'static str) {
@@ -356,7 +371,11 @@ impl FakeUpkeep {
 
     pub(crate) fn features(&self) -> Vec<&'static str> {
         let records = self.records();
-        let creations = ["ade_creates", "agent_source_create"];
+        let creations = [
+            "ade_creates",
+            "agent_source_create",
+            "agent_source_create_chat",
+        ];
         let creations = creations.into_iter().filter(|_| records.tells_creations);
         let features = FEATURES.into_iter().chain(creations);
         features
@@ -439,6 +458,7 @@ impl Records {
         let last = self
             .last_update
             .map(|(at, result)| json!({"checked_at": at, "result": result}));
+        let last = last.unwrap_or_else(|| self.recorded.clone());
         json!({
             "installed_version": version,
             "latest_version": self.latest.ok(),

@@ -1484,6 +1484,133 @@ fn only_downloads_are_tried_again_once_the_pairing_is_read_only(cx: &mut TestApp
     assert!(screen.shows(files, "a.txt, Downloaded"));
 }
 
+fn deletes_part_of_out(screen: &mut Screen, files: AnyWindowHandle, kept: &[&str], tells: bool) {
+    let kept: Vec<_> = kept.iter().map(|path| there(path)).collect();
+    let kept: Vec<_> = kept.iter().map(String::as_str).collect();
+    let host = screen.computer.host.clone();
+    let managed = host.managed_files();
+    managed.deletes_all_but(&there("out"), &kept, tells);
+    select(screen, files, "out");
+    screen.press_in(files, delete_key(screen.system));
+    screen.answer(files, true);
+}
+
+const OUT: [&str; 5] = [
+    "out/a.js",
+    "out/b.js",
+    "out/lib/c.js",
+    "out/lib/d.js",
+    "z.txt",
+];
+
+#[gpui_kit::test]
+fn a_partly_deleted_folder_counts_and_can_go_on(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &OUT, cx);
+    deletes_part_of_out(&mut screen, files, &["out/lib/c.js"], true);
+    assert!(screen.shows(files, "Not Everything in “out” Was Deleted"));
+    let told = "3 files were deleted. 1 file and 1 folder are still on the host.";
+    assert!(screen.shows(files, told));
+    assert!(screen.shows(files, "Continue Deleting"));
+    let host = screen.computer.host.clone();
+    host.managed_files().deletes_everything();
+    strike(&mut screen, "enter");
+    assert!(!screen.has(files, "close-outcome"));
+    assert_eq!(host.managed_files().names_in(LEDGER), ["out", "z.txt"]);
+
+    deletes_part_of_out(&mut screen, files, &["out/lib/c.js"], true);
+    host.managed_files().deletes_everything();
+    for _ in 0..4 {
+        if screen.find(files, "try-files-again").focused() == Some(true) {
+            break;
+        }
+        screen.press_in(files, "tab");
+    }
+    strike(&mut screen, "enter");
+    assert_eq!(host.managed_files().names_in(LEDGER), ["z.txt"]);
+}
+
+#[gpui_kit::test]
+fn a_partly_deleted_folder_is_told_in_chinese(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    let chinese = LanguageChoice::Fixed(Language::TraditionalChinese);
+    computer
+        .open("en-US")
+        .apply(Action::ChooseLanguage(chinese));
+    let mut screen = Screen::open_with(computer, System::Mac, Notices::default(), cx);
+    screen.resize(1080.);
+    add_host(&mut screen, "Studio Mac");
+    for name in OUT {
+        let host = screen.computer.host.clone();
+        host.managed_files().has_file(&there(name), name);
+    }
+    let files = open_files(&mut screen);
+    screen.click(files, "allow-files");
+    screen.double_click(files, LEDGER.to_owned());
+    deletes_part_of_out(&mut screen, files, &["out/lib/c.js"], true);
+    assert!(screen.shows(files, "「out」沒有全部刪除"));
+    let told = "已刪除 3 個檔案，還有 1 個檔案與 1 個資料夾留在主機上。";
+    assert!(screen.shows(files, told));
+    assert!(screen.shows(files, "繼續刪除"));
+}
+
+#[gpui_kit::test]
+fn what_is_left_of_a_folder_is_only_told_when_it_is_known(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &OUT, cx);
+    deletes_part_of_out(&mut screen, files, &["out/lib/c.js"], false);
+    let told = "3 files were deleted. Purrdr can’t tell how much is still on the host.";
+    assert!(screen.shows(files, told));
+    screen.click(files, "close-outcome");
+    deletes_part_of_out(&mut screen, files, &[], true);
+    let told = "1 file and 1 folder were deleted. Only the empty folder is still on the host.";
+    assert!(screen.shows(files, told));
+}
+
+#[gpui_kit::test]
+fn deleting_cannot_go_on_while_the_host_is_away(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &OUT, cx);
+    deletes_part_of_out(&mut screen, files, &["out/lib/c.js"], true);
+    let host = screen.computer.host.clone();
+    host.goes_offline();
+    screen.settle();
+    let again = screen.find(files, "try-files-again");
+    assert_eq!(again.disabled(), Some(true));
+    assert!(screen.looks_the_same(files, "try-files-again", "close-outcome"));
+    let offline = "Studio Mac is offline. Try again when it’s back online.";
+    assert!(screen.shows(files, offline));
+}
+
+#[gpui_kit::test]
+fn several_items_tell_how_much_of_each_folder_went(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &OUT, cx);
+    let host = screen.computer.host.clone();
+    let managed = host.managed_files();
+    managed.deletes_all_but(&there("out"), &[&there("out/lib/c.js")], true);
+    select(&mut screen, files, "z.txt");
+    screen.press_in(files, "cmd-a");
+    screen.press_in(files, "cmd-backspace");
+    screen.answer(files, true);
+    let heard = screen.read_by_screen_reader(files).join("\n");
+    let told = "3 files were deleted. 1 file and 1 folder are still on the host.";
+    assert!(heard.contains(told), "{heard}");
+    assert!(screen.shows(files, "The other one was deleted."));
+    assert!(screen.shows(files, "Continue Deleting"));
+    managed.deletes_everything();
+    strike(&mut screen, "enter");
+    assert!(!screen.has(files, "close-outcome"));
+    assert_eq!(managed.names_in(LEDGER), ["out"]);
+}
+
+#[gpui_kit::test]
+fn going_on_without_getting_further_does_not_say_nothing_changed(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &OUT, cx);
+    deletes_part_of_out(&mut screen, files, &["out/lib/c.js"], true);
+    screen.click(files, "try-files-again");
+    let told = "3 files were deleted. 1 file and 1 folder are still on the host.";
+    assert!(screen.shows(files, told));
+    assert!(screen.shows(files, "Continue Deleting"));
+    assert!(!screen.shows(files, "What’s on the host hasn’t changed."));
+}
+
 fn a_delete_agreed_to_too_late_says_why(system: System, cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(system, &["a.txt"], cx);
     let host = screen.computer.host.clone();

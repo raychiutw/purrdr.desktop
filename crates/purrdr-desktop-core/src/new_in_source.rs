@@ -2,12 +2,13 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use jiff::Timestamp;
 use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use purrdr_relay_client as relay;
 use relay::{
     AgentChoices, AgentFor, BotChat, BotId, CannotCreateReason, ChatId, ChatOpening, Connection,
-    Error, FirstMessage, NewBot, NewBotGroup, NewSourceChat, PermissionMode, ProjectId,
+    Error, FirstMessage, NewBot, NewBotGroup, NewPlainChat, NewSourceChat, PermissionMode,
+    PlainChatCreated, PlainChatField, PlainChatFieldName, PlainChatForm, ProjectId,
     ProjectWorkspaceId, SourceAgents, SourceBot, SourceChatOutcome, SourceId, SourceModel,
     SourceProject,
 };
@@ -26,6 +27,7 @@ use crate::{
 pub const MOST_MEMBERS: usize = 32;
 const FIRST_TICKET: u64 = 1 << 32;
 const LONGEST_ARRIVAL: Duration = Duration::from_secs(30);
+const REMEMBERED_FOR: SignedDuration = SignedDuration::from_hours(23);
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum NewItemAct {
@@ -47,6 +49,7 @@ pub enum NewItemAct {
     LookAgain,
     Start,
     LookAtList,
+    TryAgain,
     OpenChat,
     Leave,
     Abandon,
@@ -87,6 +90,10 @@ pub struct NewInSource {
     pub launch: Option<SourceLaunch>,
     pub bots: Vec<BotChoice>,
     pub message: Arc<str>,
+    pub takes_first_message: bool,
+    pub needs_first_message: bool,
+    pub needs_model: bool,
+    pub can_try_again: bool,
     pub folders: Option<FolderPicker>,
     pub adding: Option<AddingProject>,
     pub new_folder: Option<NewFolder>,
@@ -162,6 +169,7 @@ pub enum ItemBarrier {
     Offline,
     Tool(ToolStanding),
     TurnedOff,
+    PurrdrTooOld,
     NotOffered,
     Unreadable,
     NoAgents,
@@ -224,6 +232,12 @@ impl NewInSource {
     pub fn can_start(&self) -> bool {
         let is_filled = match &self.item {
             NewItem::Chat => false,
+            NewItem::PlainChat(_) => {
+                let is_written = !self.message.trim().is_empty();
+                self.opening.is_some()
+                    && !self.needs_model
+                    && (is_written || !self.needs_first_message)
+            }
             NewItem::InProject(_) => {
                 self.project.is_some() && self.place.is_some() && self.opening.is_some()
             }
@@ -356,6 +370,8 @@ enum Question {
     Projects,
     Agents(Option<ProjectWorkspaceId>),
     AgentsForBots,
+    PlainChat,
+    PlainChoices(AgentKind),
     Choices(Option<ProjectWorkspaceId>, AgentKind),
     ChoicesForBots(AgentKind),
     Bots,
@@ -370,6 +386,7 @@ pub(crate) struct ToAskSource {
 enum Reply {
     Projects(Result<Vec<SourceProject>, Error>),
     Agents(Result<SourceAgents, Error>),
+    PlainChat(Result<PlainChatForm, Error>),
     Choices(Result<AgentChoices, Error>),
     Bots(Result<Vec<SourceBot>, Error>),
 }
@@ -391,6 +408,10 @@ impl ToAskSource {
             Question::AgentsForBots => {
                 Reply::Agents(connection.source_agents(source, AgentFor::Bot).await)
             }
+            Question::PlainChat => Reply::PlainChat(connection.plain_chat_form(source).await),
+            Question::PlainChoices(agent) => {
+                Reply::Choices(connection.plain_chat_choices(source, agent).await)
+            }
             Question::Choices(place, agent) => {
                 let wanted = AgentFor::Chat(place.as_ref());
                 Reply::Choices(connection.agent_choices(source, wanted, agent).await)
@@ -408,7 +429,9 @@ impl ToAskSource {
     }
 }
 
+#[derive(Clone)]
 enum Order {
+    PlainChat(NewPlainChat),
     Chat(NewSourceChat),
     Bot(NewBot),
     Group(NewBotGroup),
@@ -422,6 +445,7 @@ pub(crate) struct ToMake {
 }
 
 enum Outcome {
+    PlainChat(Result<PlainChatCreated, Error>),
     Chat(Result<SourceChatOutcome, Error>),
     Bot(Result<BotChat, Error>),
     Group(Result<Option<ChatId>, Error>),
@@ -437,6 +461,7 @@ pub(crate) struct MadeInSource {
 impl ToMake {
     pub async fn run(self, connection: &Connection) -> MadeInSource {
         let outcome = match &self.order {
+            Order::PlainChat(new) => Outcome::PlainChat(connection.create_plain_chat(new).await),
             Order::Chat(new) => Outcome::Chat(connection.create_source_chat(new).await),
             Order::Bot(new) => Outcome::Bot(connection.create_bot(new).await),
             Order::Group(new) => Outcome::Group(connection.create_bot_group(new).await),
@@ -537,6 +562,32 @@ enum Stage {
     Unsure,
 }
 
+#[derive(PartialEq)]
+struct Filled {
+    name: Arc<str>,
+    message: Arc<str>,
+    project: Option<ProjectId>,
+    place: Option<WorkPlace>,
+    agent: Option<AgentKind>,
+    opening: Option<ChatOpening>,
+    model: Option<SourceModel>,
+    effort: Option<String>,
+    mode: Option<PermissionMode>,
+    members: Vec<BotId>,
+}
+
+struct Sent {
+    order: Order,
+    filled: Filled,
+    since: Timestamp,
+}
+
+impl Sent {
+    fn may_be_repeated(&self, now: Timestamp) -> bool {
+        now.duration_since(self.since) <= REMEMBERED_FOR
+    }
+}
+
 struct FolderForm {
     name: Arc<str>,
     ticket: Option<u64>,
@@ -569,6 +620,9 @@ struct Form {
     members: Vec<BotId>,
     projects: Look<Vec<SourceProject>>,
     agents: Look<SourceAgents>,
+    fields: Vec<PlainChatField>,
+    sent: Option<Sent>,
+    may_be_made: bool,
     choices: Look<AgentChoices>,
     bots: Look<Vec<SourceBot>>,
     picking: Option<Picking>,
@@ -685,6 +739,7 @@ impl NewInSources {
             NewItemAct::Stay
             | NewItemAct::LookAgain
             | NewItemAct::LookAtList
+            | NewItemAct::TryAgain
             | NewItemAct::AddABot
             | NewItemAct::OpenChat
             | NewItemAct::Start
@@ -726,6 +781,14 @@ impl NewInSources {
         };
         match form.item {
             NewItem::Chat => {}
+            NewItem::PlainChat(_) => {
+                want(form.agents.ask(last), Question::PlainChat);
+                if form.takes(PlainChatFieldName::Model)
+                    && let Some(agent) = form.agent.clone().filter(|_| form.agents.is_done())
+                {
+                    want(form.choices.ask(last), Question::PlainChoices(agent));
+                }
+            }
             NewItem::BotGroup(_) => {
                 want(form.bots.ask(last), Question::Bots);
                 want(form.agents.ask(last), Question::AgentsForBots);
@@ -782,6 +845,16 @@ impl NewInSources {
                     form.found_agents();
                 }
             }
+            Reply::PlainChat(asked) => {
+                let (agents, fields) = match asked {
+                    Ok(asked) => (Ok(asked.agents), asked.fields),
+                    Err(why) => (Err(why), Default::default()),
+                };
+                if form.agents.told(ticket, agents) {
+                    form.fields = fields;
+                    form.found_agents();
+                }
+            }
             Reply::Choices(choices) => {
                 if form.choices.told(ticket, choices) {
                     form.found_choices();
@@ -797,22 +870,51 @@ impl NewInSources {
 
     pub fn start(&mut self, now: Timestamp) -> Option<ToMake> {
         let form = self.form.as_mut()?;
-        match form.order(now)? {
-            Ok(order) => {
-                self.last_ticket += 1;
-                form.ticket = self.last_ticket;
-                form.tried_agent = form.agent.as_ref().map(|agent| form.name_of(agent));
-                form.stage = Stage::Creating;
-                Some(ToMake {
-                    ticket: form.ticket,
-                    order,
-                })
-            }
-            Err(error) => {
-                form.stage = Stage::NotCreated(error.into());
-                None
-            }
+        if !form.can_edit() {
+            return None;
         }
+        let filled = form.filled();
+        let is_same = |form: &Form| form.sent.as_ref().is_some_and(|it| it.filled == filled);
+        let same = form.order_to_repeat(now).filter(|_| is_same(form));
+        let order = match same {
+            Some(order) => order,
+            None => match form.order(now)? {
+                Ok(order) => {
+                    form.may_be_made = false;
+                    form.sent = Some(Sent {
+                        order: order.clone(),
+                        filled,
+                        since: now,
+                    });
+                    order
+                }
+                Err(error) => {
+                    form.stage = Stage::NotCreated(error.into());
+                    return None;
+                }
+            },
+        };
+        Some(self.makes_order(order))
+    }
+
+    pub fn try_again(&mut self, now: Timestamp) -> Option<ToMake> {
+        let form = self.form.as_mut()?;
+        if !matches!(form.stage, Stage::Unsure) {
+            return None;
+        }
+        let order = form.order_to_repeat(now)?;
+        Some(self.makes_order(order))
+    }
+
+    fn makes_order(&mut self, order: Order) -> ToMake {
+        self.last_ticket += 1;
+        let ticket = self.last_ticket;
+        if let Some(form) = &mut self.form {
+            form.ticket = ticket;
+            form.tried_agent = form.agent.as_ref().map(|agent| form.name_of(agent));
+            form.stage = Stage::Creating;
+        }
+        ToMake { ticket, order }
     }
 
     pub fn adds_project(&mut self) -> Option<ToMake> {
@@ -857,6 +959,12 @@ impl NewInSources {
             }
             Outcome::Folder(created) => form.created_folder(made.ticket, created),
             _ if !is_ours => {}
+            Outcome::PlainChat(created) => {
+                form.stage = match created {
+                    Ok(created) => form.arriving(created.chat, created.first_message),
+                    Err(error) => form.not_created(error),
+                };
+            }
             Outcome::Chat(created) => form.created_chat(created),
             Outcome::Bot(created) => {
                 form.stage = match created {
@@ -959,7 +1067,12 @@ impl NewInSources {
         });
     }
 
-    pub fn shown(&self, hosts: &Hosts, tools: &HostTools) -> Option<NewInSource> {
+    pub fn shown(
+        &self,
+        hosts: &Hosts,
+        tools: &HostTools,
+        now: Option<Timestamp>,
+    ) -> Option<NewInSource> {
         let form = self.form.as_ref()?;
         let known = tools.tools(&form.host);
         let tool = known.and_then(|known| known.tool(&form.source));
@@ -1026,6 +1139,16 @@ impl NewInSources {
             launch: form.launch(),
             bots: form.bot_choices(),
             message: form.message.clone(),
+            takes_first_message: form.takes(PlainChatFieldName::FirstMessage),
+            needs_first_message: form.needs(PlainChatFieldName::FirstMessage),
+            needs_model: form.lacks_a_model(),
+            can_try_again: matches!(form.stage, Stage::Unsure)
+                && form
+                    .sent
+                    .as_ref()
+                    .zip(now)
+                    .is_some_and(|(sent, now)| sent.may_be_repeated(now))
+                && blocked.is_none(),
             folders: form
                 .picking
                 .as_ref()
@@ -1066,6 +1189,9 @@ impl Form {
             members: Vec::new(),
             projects: Look::new(),
             agents: Look::new(),
+            fields: Vec::new(),
+            sent: None,
+            may_be_made: false,
             choices: Look::new(),
             bots: Look::new(),
             picking: None,
@@ -1082,6 +1208,39 @@ impl Form {
             name: self.name.clone(),
             message: self.message.clone(),
             ..Self::new(host, self.item.clone(), self.source.clone())
+        }
+    }
+
+    fn takes(&self, name: PlainChatFieldName) -> bool {
+        match self.item {
+            NewItem::PlainChat(_) => self.fields.iter().any(|field| field.name == name),
+            NewItem::InProject(_) => true,
+            _ => name != PlainChatFieldName::FirstMessage,
+        }
+    }
+
+    fn needs(&self, name: PlainChatFieldName) -> bool {
+        let mut fields = self.fields.iter();
+        fields.any(|field| field.name == name && field.is_required)
+    }
+
+    fn order_to_repeat(&mut self, now: Timestamp) -> Option<Order> {
+        self.sent.take_if(|sent| !sent.may_be_repeated(now));
+        self.sent.as_ref().map(|sent| sent.order.clone())
+    }
+
+    fn filled(&self) -> Filled {
+        Filled {
+            name: self.name.clone(),
+            message: self.message.clone(),
+            project: self.project.clone(),
+            place: self.place.clone(),
+            agent: self.agent.clone(),
+            opening: self.opening,
+            model: self.model.clone(),
+            effort: self.effort.clone(),
+            mode: self.mode,
+            members: self.members.clone(),
         }
     }
 
@@ -1232,7 +1391,7 @@ impl Form {
     }
 
     fn openings(&self) -> &[ChatOpening] {
-        if !matches!(self.item, NewItem::InProject(_)) {
+        if !matches!(self.item, NewItem::InProject(_) | NewItem::PlainChat(_)) {
             return &[];
         }
         let agents = self.agents.get().map(|known| known.agents.as_slice());
@@ -1413,8 +1572,13 @@ impl Form {
     }
 
     fn not_created(&mut self, error: Error) -> Stage {
+        let was_unsure = std::mem::take(&mut self.may_be_made);
+        if error == Error::OutcomeUnknown || was_unsure && !refuses_for_sure(error) {
+            self.may_be_made = true;
+            return Stage::Unsure;
+        }
+        self.sent = None;
         match error {
-            Error::OutcomeUnknown => return Stage::Unsure,
             Error::ProjectGone | Error::WorkspaceGone => {
                 self.made = None;
                 self.projects.again();
@@ -1427,25 +1591,29 @@ impl Form {
         Stage::NotCreated(error.into())
     }
 
+    fn arriving(&self, chat: Option<ChatId>, first_message: Option<FirstMessage>) -> Stage {
+        let left = first_message.filter(|it| *it != FirstMessage::Delivered);
+        let left = left.map(|it| Left {
+            text: self.message.clone(),
+            may_have_arrived: it != FirstMessage::NotDelivered,
+        });
+        match (chat, left) {
+            (Some(chat), left) => Stage::arriving(chat, left),
+            (None, Some(left)) => Stage::MessageLeftUnlisted(None, left),
+            (None, None) => Stage::NotListed,
+        }
+    }
+
     fn created_chat(&mut self, created: Result<SourceChatOutcome, Error>) {
         self.stage = match created {
             Ok(SourceChatOutcome::Created {
                 chat,
                 first_message,
                 ..
-            }) => {
-                let left = first_message.filter(|it| *it != FirstMessage::Delivered);
-                let left = left.map(|it| Left {
-                    text: self.message.clone(),
-                    may_have_arrived: it != FirstMessage::NotDelivered,
-                });
-                match (chat, left) {
-                    (Some(chat), left) => Stage::arriving(chat, left),
-                    (None, Some(left)) => Stage::MessageLeftUnlisted(None, left),
-                    (None, None) => Stage::NotListed,
-                }
-            }
+            }) => self.arriving(chat, first_message),
             Ok(SourceChatOutcome::WorkspaceOnly { workspace, reason }) => {
+                self.sent = None;
+                self.may_be_made = false;
                 self.keep_workspace(&workspace);
                 match reason {
                     Error::OutcomeUnknown => Stage::Unsure,
@@ -1474,6 +1642,17 @@ impl Form {
         let (model, effort) = (self.model.as_ref(), self.effort.as_deref());
         match &self.item {
             NewItem::Chat => None,
+            NewItem::PlainChat(_) => {
+                let new = NewPlainChat::new(&self.source, self.agent.as_ref()?, self.opening?);
+                let (model, effort) = self.options_to_send();
+                let new = new.and_then(|new| new.with_options(model.as_ref(), effort.as_deref()));
+                let takes_message = self.takes(PlainChatFieldName::FirstMessage);
+                let new = new.and_then(|new| match self.message.trim() {
+                    text if takes_message && !text.is_empty() => new.with_first_message(text),
+                    _ => Ok(new),
+                });
+                Some(new.map(Order::PlainChat))
+            }
             NewItem::InProject(_) => {
                 let (project, agent) = (self.project.clone()?, self.agent.as_ref()?);
                 let opening = self.opening?;
@@ -1508,6 +1687,23 @@ impl Form {
         }
     }
 
+    fn options_to_send(&self) -> (Option<SourceModel>, Option<String>) {
+        let (mut model, mut effort) = (self.model.clone(), self.effort.clone());
+        if let Some(standing) = self.launch() {
+            if self.needs(PlainChatFieldName::Model) {
+                model = standing.models.into_standing();
+            }
+            if self.needs(PlainChatFieldName::Effort) {
+                effort = standing.efforts.into_standing();
+            }
+        }
+        (model, effort)
+    }
+
+    fn lacks_a_model(&self) -> bool {
+        self.needs(PlainChatFieldName::Model) && self.options_to_send().0.is_none()
+    }
+
     fn barrier(&self) -> Option<ItemBarrier> {
         let agents = || {
             let known = self.agents.get().filter(|_| self.agents.is_done());
@@ -1517,6 +1713,10 @@ impl Form {
         };
         match self.item {
             NewItem::Chat => None,
+            NewItem::PlainChat(_) if self.needs(PlainChatFieldName::Unknown) => {
+                Some(ItemBarrier::PurrdrTooOld)
+            }
+            NewItem::PlainChat(_) => agents(),
             NewItem::InProject(_) => {
                 let failed = self.projects.error().map(ItemBarrier::from);
                 failed.or_else(agents)
@@ -1533,9 +1733,11 @@ impl Form {
     fn is_loading(&self) -> bool {
         let loads_choices =
             self.agent.is_some() && !self.choices.is_done() && self.choices.error().is_none();
+        let loads_choices = loads_choices && self.takes(PlainChatFieldName::Model);
         let loads_agent = !self.agents.is_done() || loads_choices;
         match self.item {
             NewItem::Chat => false,
+            NewItem::PlainChat(_) => loads_agent,
             NewItem::InProject(_) => {
                 !self.projects.is_done() || self.place.is_some() && loads_agent
             }
@@ -1545,7 +1747,25 @@ impl Form {
     }
 
     fn launch(&self) -> Option<SourceLaunch> {
-        if matches!(self.item, NewItem::BotGroup(_)) || self.agent.is_none() {
+        let known = self.launch_of_agent()?;
+        if !matches!(self.item, NewItem::PlainChat(_)) {
+            return Some(known);
+        }
+        Some(SourceLaunch {
+            efforts: match self.takes(PlainChatFieldName::Effort) {
+                true => known.efforts,
+                false => Setting::NotOffered,
+            },
+            modes: Setting::NotOffered,
+            ..known
+        })
+    }
+
+    fn launch_of_agent(&self) -> Option<SourceLaunch> {
+        if matches!(self.item, NewItem::BotGroup(_))
+            || self.agent.is_none()
+            || !self.takes(PlainChatFieldName::Model)
+        {
             return None;
         }
         let known = match &self.choices.known {
@@ -1723,4 +1943,24 @@ impl Stage {
 fn workspace_name(now: Timestamp) -> String {
     let now = now.to_zoned_datetime(TimeZone::system());
     now.strftime("chat-%m%d-%H%M%S").to_string()
+}
+
+fn refuses_for_sure(error: Error) -> bool {
+    matches!(
+        error,
+        Error::NameTaken
+            | Error::InvalidName
+            | Error::FeatureTurnedOff
+            | Error::AgentNotInstalled
+            | Error::ChatOpeningUnavailable
+            | Error::OptionNotOffered
+            | Error::ProjectGone
+            | Error::WorkspaceGone
+            | Error::BotGone
+            | Error::SetupChoiceRequired
+            | Error::OutsideAllowedRoots
+            | Error::FolderNotAllowed
+            | Error::FolderNotFound
+            | Error::InvalidFolder
+    )
 }

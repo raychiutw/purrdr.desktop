@@ -24,6 +24,9 @@
 | Agent 來源 | `SourceId`;herdr 以外的聊天是 `OtherChat`,能做的事是 `ChatAbilities` |
 | ADE | 主機頁列出的一種是 `ToolOnHost`,全部是 `ToolsUpkeep` |
 | 專案、專案的工作區 | 其他來源的 `Project` 與 `ProjectWorkspace`;和 herdr 的 Workspace 不同,畫面寫「工作區」 |
+| 其他來源的一般聊天 | `NewItem::PlainChat`;herdr 的是 `NewItem::Chat`,畫面都寫「新增聊天」 |
+| 背景工作 | 其他來源的是 `RunningElsewhere`,停止後的結果是 `AlsoStopped`;主機沒說就是不知道,不當成 0 |
+| 正在做什麼 | `DoingNow` |
 | Bot、Bot 群組 | `NewItem::Bot`、`NewItem::BotGroup`;Bot 是其他來源裡有名字、可以長期對話的 Agent |
 | 能新增的種類 | `NewItem`;一台主機的全部來自 `ToolsHere` |
 

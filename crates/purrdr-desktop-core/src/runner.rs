@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 use jiff::Timestamp;
 use purrdr_relay_client::{
     self as relay, Chat, Connection, Delivery, Error, ForceStopOutcome, HostRelay, NewTab,
-    OtherChat, OtherStopOutcome, OutgoingMessage, PaneId, PlanUsage, SshDestination, StatusBar,
+    OtherChat, OtherStopReport, OutgoingMessage, PaneId, PlanUsage, SshDestination, StatusBar,
     StopReport,
 };
 use tokio::sync::{mpsc, watch};
@@ -189,7 +189,7 @@ pub(crate) enum Done {
     Sent(ChatKey, OutgoingId, Result<Delivery, Cause>),
     Uploaded(ChatKey, u64, Result<relay::Attachment, UploadTrouble>),
     Stopped(ChatKey, Result<StopReport, Cause>),
-    StoppedElsewhere(ChatKey, Result<OtherStopOutcome, Cause>),
+    StoppedElsewhere(ChatKey, Result<OtherStopReport, Cause>),
     Forced(ChatKey, Result<ForceStopOutcome, Cause>),
     NoteRead(NoteRead),
     ChangesRead(ChangesRead),
@@ -625,7 +625,8 @@ impl Errand {
                 Done::Stopped(chat, result)
             }
             Self::StopElsewhere(chat, known) => {
-                let result = connection.stop_other(&known).await.map_err(Cause::from);
+                let result = connection.stop_other_and_report(&known).await;
+                let result = result.map_err(Cause::from);
                 Done::StoppedElsewhere(chat, result)
             }
             Self::ForceQuit(chat, known) => {

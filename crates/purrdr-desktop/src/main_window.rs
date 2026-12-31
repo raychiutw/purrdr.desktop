@@ -805,6 +805,10 @@ fn title(
                 .replace("{count}", &count.to_string()),
         ),
     });
+    let bots = match state.content() {
+        Content::Chat(chat) if !in_terminal => chat.group_members.map(|count| words.bots(count)),
+        _ => None,
+    };
     let (name, place, switch) = match state.content() {
         Content::Chat(chat) => {
             let needs_you = chat.status == ChatStatus::NeedsYou;
@@ -817,7 +821,12 @@ fn title(
             };
             (
                 chat.name.clone(),
-                [Some(chat.host.as_str()), chat.place(), shown],
+                [
+                    Some(chat.host.as_str()),
+                    chat.place(),
+                    bots.as_deref(),
+                    shown,
+                ],
                 (in_terminal || chat.abilities.opens_terminal)
                     .then(|| switch(Viewer::Main, in_terminal, needs_you, words, cx)),
             )
@@ -828,6 +837,7 @@ fn title(
                 Some(shown.host_name.as_str()),
                 Some(folder_view::name(&shown.workspace, words)),
                 None,
+                None,
             ],
             None,
         ),
@@ -837,6 +847,7 @@ fn title(
                 Some(shown.host_name.as_str()),
                 Some(&shown.workspace),
                 counted.as_deref(),
+                None,
             ],
             None,
         ),

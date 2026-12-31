@@ -51,7 +51,7 @@ pub struct Work {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Page {
     Agent(Box<AgentPage>),
-    Workflow(WorkflowPage),
+    Workflow(Box<WorkflowPage>),
     Output(OutputPage),
 }
 
@@ -182,7 +182,7 @@ impl Pages {
         };
         let work = Work::of(handed);
         self.0.push(match handed.work.kind {
-            DelegationKind::Workflow => Page::Workflow(WorkflowPage {
+            DelegationKind::Workflow => Page::Workflow(Box::new(WorkflowPage {
                 work,
                 shown: match handed.work.workflow {
                     Some(_) => WorkflowShown::Loading,
@@ -192,7 +192,7 @@ impl Pages {
                 number,
                 conversation: id.clone(),
                 run: handed.work.workflow.clone(),
-            }),
+            })),
             _ => Page::Agent(Box::new(AgentPage {
                 work,
                 conversation: Conversation::of(Some(id.of_agent_called_by(call)), None),

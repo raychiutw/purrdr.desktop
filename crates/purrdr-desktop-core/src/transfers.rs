@@ -186,6 +186,8 @@ impl ToTransfer {
 fn left_out(skipped: Vec<Skipped>) -> Vec<NotDone> {
     let skipped = skipped.into_iter().map(|item| NotDone {
         name: item.path,
+        deleted: None,
+        remaining: None,
         trouble: match item.reason {
             SkipReason::Link => FilesTrouble::IsALink,
             SkipReason::Failed(error) => error.into(),

@@ -48,9 +48,41 @@ pub struct Deleting {
 pub struct NotDone {
     pub name: String,
     pub trouble: FilesTrouble,
+    pub deleted: Option<Counted>,
+    pub remaining: Option<Counted>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counted {
+    pub files: u64,
+    pub folders: u64,
+}
+
+impl Counted {
+    fn of(count: purrdr_relay_client::FileCount) -> Self {
+        Self {
+            files: count.files,
+            folders: count.folders,
+        }
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.files == 0 && self.folders == 0
+    }
+
+    fn and(self, other: Self) -> Self {
+        Self {
+            files: self.files + other.files,
+            folders: self.folders + other.folders,
+        }
+    }
 }
 
 impl NotDone {
+    pub fn lost_some(&self) -> bool {
+        !self.is_unsure() && self.deleted.is_some_and(|deleted| !deleted.is_empty())
+    }
+
     fn is_unsure(&self) -> bool {
         self.trouble == FilesTrouble::Unsure
     }
@@ -86,6 +118,8 @@ impl FilesOutcome {
         self.not_done.push(NotDone {
             name: name.to_owned(),
             trouble,
+            deleted: None,
+            remaining: None,
         });
     }
 
@@ -97,6 +131,17 @@ impl FilesOutcome {
             _ => {}
         }
         self.done += 1;
+    }
+
+    pub fn partly_deleted(&self) -> Option<&NotDone> {
+        match &self.not_done[..] {
+            [only] if self.done == 0 && only.lost_some() => Some(only),
+            _ => None,
+        }
+    }
+
+    pub fn has_partly_deleted(&self) -> bool {
+        self.not_done.iter().any(NotDone::lost_some)
     }
 
     pub fn to_try_again(&self) -> usize {
@@ -135,18 +180,13 @@ pub(crate) enum ToChange {
     Delete {
         paths: Vec<String>,
         folders: Vec<String>,
+        already: Vec<(String, Counted)>,
     },
 }
 
 pub(crate) struct Changed {
     pub outcome: FilesOutcome,
     pub placed: Vec<String>,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct Counted {
-    pub files: u64,
-    pub folders: u64,
 }
 
 pub(crate) async fn count(
@@ -292,7 +332,7 @@ impl ToChange {
                 }
                 changed
             }
-            Self::Delete { paths, folders } => {
+            Self::Delete { paths, folders, .. } => {
                 let mut changed = Changed::nothing_yet(FileChange::Delete);
                 match connection.delete_files(&paths).await {
                     Ok(deleted) => {
@@ -300,11 +340,17 @@ impl ToChange {
                             match item.result {
                                 Ok(()) => changed.outcome.done += 1,
                                 Err(error) => {
-                                    let name = name_of(&item.path);
                                     let trouble = error.into();
-                                    changed.outcome.not_done(name, trouble);
-                                    changed.outcome.may_be_partly_deleted |=
-                                        may_stop_halfway(trouble) && folders.contains(&item.path);
+                                    let is_unsaid = item.deleted.is_none();
+                                    changed.outcome.may_be_partly_deleted |= is_unsaid
+                                        && may_stop_halfway(trouble)
+                                        && folders.contains(&item.path);
+                                    changed.outcome.not_done.push(NotDone {
+                                        name: name_of(&item.path).to_owned(),
+                                        trouble,
+                                        deleted: item.deleted.map(Counted::of),
+                                        remaining: item.remaining.map(Counted::of),
+                                    });
                                 }
                             }
                         }
@@ -343,6 +389,19 @@ impl ToChange {
         }
     }
 
+    pub fn counts_what_went_before(&self, outcome: &mut FilesOutcome) {
+        let Self::Delete { already, .. } = self else {
+            return;
+        };
+        for item in &mut outcome.not_done {
+            let mut before = already.iter().filter(|(name, _)| *name == item.name);
+            if let Some((_, before)) = before.next() {
+                let now = item.deleted.unwrap_or_default();
+                item.deleted = Some(now.and(*before));
+            }
+        }
+    }
+
     pub fn what_is_left(self, outcome: &FilesOutcome) -> Option<Self> {
         let is_left = |name: &str| {
             let mut left = outcome.not_done.iter();
@@ -361,9 +420,17 @@ impl ToChange {
                     items,
                 })
             }
-            Self::Delete { mut paths, folders } => {
+            Self::Delete {
+                mut paths, folders, ..
+            } => {
                 paths.retain(|path| is_left(name_of(path)));
-                (!paths.is_empty()).then_some(Self::Delete { paths, folders })
+                let gone = outcome.not_done.iter();
+                let gone = gone.filter_map(|item| Some((item.name.clone(), item.deleted?)));
+                (!paths.is_empty()).then(|| Self::Delete {
+                    paths,
+                    folders,
+                    already: gone.collect(),
+                })
             }
             Self::CreateFolder { .. } | Self::Rename { .. } => None,
         }

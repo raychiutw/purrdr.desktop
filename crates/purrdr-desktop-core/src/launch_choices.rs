@@ -48,6 +48,15 @@ impl<T: Clone + PartialEq> Setting<T> {
         }
     }
 
+    pub(crate) fn into_standing(self) -> Option<T> {
+        match self {
+            Self::Known {
+                chosen, default, ..
+            } => chosen.or(default),
+            other => other.into_chosen(),
+        }
+    }
+
     pub(crate) fn into_chosen(self) -> Option<T> {
         match self {
             Self::Known { chosen, .. } | Self::Unreadable { chosen } => chosen,

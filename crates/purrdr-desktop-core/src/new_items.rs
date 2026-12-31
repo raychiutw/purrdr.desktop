@@ -9,6 +9,7 @@ const OFFERED_ELSEWHERE: [fn(SourceId) -> NewItem; 3] =
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NewItem {
     Chat,
+    PlainChat(SourceId),
     InProject(SourceId),
     Bot(SourceId),
     BotGroup(SourceId),
@@ -18,7 +19,8 @@ impl NewItem {
     fn of(known: &ToolHere, kind: CreatableKind) -> Option<Self> {
         let id = &known.tool.id;
         match kind {
-            CreatableKind::Chat => known.tool.is_herdr().then_some(Self::Chat),
+            CreatableKind::Chat if known.tool.is_herdr() => Some(Self::Chat),
+            CreatableKind::Chat => Some(Self::PlainChat(id.clone())),
             CreatableKind::Project => Some(Self::InProject(id.clone())),
             CreatableKind::Bot => Some(Self::Bot(id.clone())),
             CreatableKind::BotGroup => Some(Self::BotGroup(id.clone())),
@@ -29,13 +31,16 @@ impl NewItem {
     pub fn tool(&self) -> Option<&SourceId> {
         match self {
             Self::Chat => None,
-            Self::InProject(tool) | Self::Bot(tool) | Self::BotGroup(tool) => Some(tool),
+            Self::PlainChat(tool)
+            | Self::InProject(tool)
+            | Self::Bot(tool)
+            | Self::BotGroup(tool) => Some(tool),
         }
     }
 
     pub(crate) fn kind(&self) -> CreatableKind {
         match self {
-            Self::Chat => CreatableKind::Chat,
+            Self::Chat | Self::PlainChat(_) => CreatableKind::Chat,
             Self::InProject(_) => CreatableKind::Project,
             Self::Bot(_) => CreatableKind::Bot,
             Self::BotGroup(_) => CreatableKind::BotGroup,

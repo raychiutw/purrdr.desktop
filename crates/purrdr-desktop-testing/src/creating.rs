@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde_json::{Value, json};
 
 use crate::host::Records;
@@ -53,6 +55,9 @@ pub(crate) struct Creating {
     bots: Vec<Value>,
     outcomes: Vec<Value>,
     lists_nothing_new: bool,
+    known: HashMap<String, Value>,
+    loses_answers: usize,
+    fields: Value,
     count: usize,
 }
 
@@ -70,6 +75,9 @@ impl Default for Creating {
             bots: Vec::new(),
             outcomes: Vec::new(),
             lists_nothing_new: false,
+            known: HashMap::new(),
+            loses_answers: 0,
+            fields: chat_fields(&[]),
             count: 0,
         }
     }
@@ -90,7 +98,10 @@ impl Records {
                     true => None,
                     false => Some(creating.outcomes.remove(0)),
                 };
-                outcome.unwrap_or_else(|| self.starts_elsewhere(asked))
+                match outcome {
+                    Some(outcome) => outcome,
+                    None => self.answers_creating(asked),
+                }
             }
             _ => return None,
         };
@@ -98,6 +109,19 @@ impl Records {
             answer["type"] = format!("{kind}.result").into();
         }
         Some(answer)
+    }
+
+    fn answers_creating(&mut self, asked: &Value) -> Value {
+        let key = asked["idempotency_key"].to_string();
+        let known = self.elsewhere.creating.known.get(&key).cloned();
+        let answer = known.unwrap_or_else(|| self.starts_elsewhere(asked));
+        let creating = &mut self.elsewhere.creating;
+        creating.known.insert(key, answer.clone());
+        if creating.loses_answers > 0 {
+            creating.loses_answers -= 1;
+            return json!({"outcome": "unconfirmed"});
+        }
+        answer
     }
 
     fn starts_elsewhere(&mut self, asked: &Value) -> Value {
@@ -117,6 +141,11 @@ impl Records {
                 answer["first_message"] = "delivered".into();
             }
             FakeOtherChat::new(source, &id, named)
+        } else if let Some(chat) = asked["chat"].as_object() {
+            if chat.get("first_message").is_some_and(Value::is_string) {
+                answer["first_message"] = "delivered".into();
+            }
+            FakeOtherChat::new(source, &id, "Quick question")
         } else if let Some(name) = asked["bot"]["name"].as_str() {
             FakeOtherChat::new(source, &id, name)
         } else {
@@ -141,6 +170,9 @@ impl Creating {
         let mut answer = json!({"agents": agents.collect::<Vec<_>>()});
         if let Some(default) = self.default {
             answer["default_agent"] = default.into();
+        }
+        if asked["kind"] == "chat" {
+            answer["fields"] = self.fields.clone();
         }
         if !asked["agent"].is_null() {
             answer["choices"] = self.choices.clone();
@@ -197,9 +229,26 @@ impl FakeHost {
         self.records().elsewhere.creating.outcomes.push(outcome);
     }
 
+    pub fn loses_answers_to_new(&self, times: usize) {
+        self.records().elsewhere.creating.loses_answers = times;
+    }
+
+    pub fn asks_for_a_chat(&self, fields: Value) {
+        self.records().elsewhere.creating.fields = fields;
+    }
+
     pub fn does_not_list_what_is_new(&self) {
         self.records().elsewhere.creating.lists_nothing_new = true;
     }
+}
+
+pub fn chat_fields(required: &[&str]) -> Value {
+    let fields = ["agent", "opening", "model", "effort", "first_message"];
+    let fields = fields.map(|name| {
+        let is_required = matches!(name, "agent" | "opening") || required.contains(&name);
+        json!({"name": name, "is_required": is_required})
+    });
+    Value::from(fields.to_vec())
 }
 
 pub fn source_choices() -> Value {

@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::fmt;
 use std::mem::replace;
 use std::time::Duration;
 
@@ -6,9 +7,9 @@ use purrdr_relay_client::{self as relay, Ability, ConversationId, SourceId, Sour
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
-use crate::ChatKey;
 use crate::offline_files::LastSaid;
 use crate::outbox::Blocked;
+use crate::{ChatKey, Language, Text};
 
 pub(crate) const HERDR_NAME: &str = "herdr";
 const KEPT_WHEN_MISSING: Duration = Duration::from_secs(60);
@@ -69,6 +70,84 @@ impl ChatAbilities {
 
     pub fn writes(self) -> bool {
         self.sends || self.posts_to_group
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RunningElsewhere {
+    pub agents: u64,
+    pub commands: u64,
+    pub others: u64,
+}
+
+impl From<relay::BackgroundWork> for RunningElsewhere {
+    fn from(work: relay::BackgroundWork) -> Self {
+        Self {
+            agents: work.agents,
+            commands: work.commands,
+            others: work.others,
+        }
+    }
+}
+
+impl RunningElsewhere {
+    pub(crate) fn may_run(known: Option<Self>) -> bool {
+        known != Some(Self::default())
+    }
+
+    pub(crate) fn covers(self, others: Self) -> bool {
+        self.agents >= others.agents
+            && self.commands >= others.commands
+            && self.others >= others.others
+    }
+
+    pub fn total(self) -> u64 {
+        self.agents
+            .saturating_add(self.commands)
+            .saturating_add(self.others)
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct DoingNow {
+    pub tool: String,
+    pub detail: Option<String>,
+}
+
+impl fmt::Debug for DoingNow {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("DoingNow")
+    }
+}
+
+impl DoingNow {
+    pub(crate) fn of(activity: &relay::Activity) -> Self {
+        Self {
+            tool: activity.tool.clone(),
+            detail: activity.detail.clone(),
+        }
+    }
+
+    pub fn told(&self, language: Language) -> String {
+        let (named, alone) = match self.tool.to_lowercase().as_str() {
+            "bash" | "shell" | "exec_command" | "powershell" => {
+                (Text::DoingCommand, Text::DoingACommand)
+            }
+            "read" => (Text::DoingRead, Text::DoingARead),
+            "edit" | "multiedit" | "write" | "notebookedit" | "apply_patch" => {
+                (Text::DoingEdit, Text::DoingAnEdit)
+            }
+            "grep" | "glob" | "websearch" | "web_search" => (Text::DoingSearch, Text::DoingASearch),
+            "webfetch" | "web_fetch" => (Text::DoingFetch, Text::DoingAFetch),
+            _ => {
+                let using = Text::DoingTool.in_language(language);
+                return using.replace("{name}", &self.tool);
+            }
+        };
+        match &self.detail {
+            Some(detail) => named.in_language(language).replace("{name}", detail),
+            None => alone.in_language(language).to_owned(),
+        }
     }
 }
 

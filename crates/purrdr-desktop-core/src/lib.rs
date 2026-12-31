@@ -189,8 +189,8 @@ pub use drawing::{DrawOrder, DrawTrouble, Drawable, Drawing};
 pub use editing::{
     ConnectionDraft, ConnectionFields, EditingConnection, EditingStep, WhyNotChanged,
 };
-pub use elsewhere::{ChatAbilities, SourceTrouble};
-pub use file_changes::{Deleting, FileChange, FilesOutcome, Naming, NotDone};
+pub use elsewhere::{ChatAbilities, DoingNow, RunningElsewhere, SourceTrouble};
+pub use file_changes::{Counted, Deleting, FileChange, FilesOutcome, Naming, NotDone};
 pub use file_kind::{FileKind, HostPath, file_name, told_file_size};
 pub use file_trouble::FilesTrouble;
 pub use files_windows::{
@@ -249,8 +249,8 @@ pub use only_one::{AlreadyOpen, AskedTo, OnlyOne, OpenedAgain};
 pub use opened_links::{LinkNotice, LinkedHost};
 pub use opening::{FileToOpen, OpenHow, OpensAs};
 pub use outbox::{
-    Blocked, CannotQueue, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus, StopTold,
-    Stopping,
+    AlsoStopped, Blocked, CannotQueue, Composer, NotSent, Outgoing, OutgoingId, OutgoingStatus,
+    StopTold, Stopping,
 };
 pub use pages::{
     AgentPage, OutputPage, OutputShown, OutputState, Page, PageAct, Work, WorkState, WorkflowPage,

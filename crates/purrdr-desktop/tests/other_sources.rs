@@ -530,9 +530,13 @@ fn stopping_and_having_stopped_are_told_in_a_card(cx: &mut TestAppContext) {
     screen.click(main, "stop");
     screen.answer(main, true);
     let card = screen.find(main, "stopping-card");
-    assert_eq!(card.label(), Some("Stopping… Background work stops too."));
+    assert_eq!(
+        card.label(),
+        Some("Stopping… Background work may stop too.")
+    );
     host.answers_again("agent.stop");
     screen.settle();
     let card = screen.find(main, "stopping-card");
-    assert_eq!(card.label(), Some("Stopped."));
+    let unknown = "Stopped. Purrdr can’t tell whether any background work stopped too.";
+    assert_eq!(card.label(), Some(unknown));
 }

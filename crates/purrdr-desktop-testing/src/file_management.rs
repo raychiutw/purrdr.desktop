@@ -42,6 +42,7 @@ struct Records {
     nodes: BTreeMap<String, Node>,
     refusals: BTreeMap<String, &'static str>,
     too_large: BTreeMap<String, u64>,
+    keeps: BTreeMap<String, (Vec<String>, bool)>,
     takes_whole_folders: bool,
     page: usize,
     uploads: BTreeMap<String, Upload>,
@@ -58,6 +59,7 @@ impl Default for FakeFileManagement {
                 nodes: BTreeMap::from([(HOME.into(), folder)]),
                 refusals: BTreeMap::new(),
                 too_large: BTreeMap::new(),
+                keeps: BTreeMap::new(),
                 takes_whole_folders: false,
                 page: PAGE,
                 uploads: BTreeMap::new(),
@@ -125,6 +127,16 @@ impl FakeFileManagement {
 
     pub fn refuses(&self, path: &str, code: &'static str) {
         self.records().refusals.insert(path.into(), code);
+    }
+
+    pub fn deletes_all_but(&self, folder: &str, kept: &[&str], tells_the_rest: bool) {
+        let kept = kept.iter().map(|path| (*path).to_owned()).collect();
+        let keeps = &mut self.records().keeps;
+        keeps.insert(folder.into(), (kept, tells_the_rest));
+    }
+
+    pub fn deletes_everything(&self) {
+        self.records().keeps.clear();
     }
 
     pub fn is_too_large(&self, path: &str, size: u64) {
@@ -265,6 +277,31 @@ impl Records {
         self.nodes.insert(path.into(), node);
     }
 
+    fn deletes_part_of(&mut self, folder: &str, kept: &[String], tells_the_rest: bool) -> Value {
+        let below = format!("{folder}/");
+        let (mut gone, mut left) = ([0, 0], [0, 0]);
+        self.nodes.retain(|path, node| {
+            if !path.starts_with(&below) {
+                return true;
+            }
+            let holds = format!("{path}/");
+            let stays = kept
+                .iter()
+                .any(|kept| kept == path || kept.starts_with(&holds));
+            let counted = if stays { &mut left } else { &mut gone };
+            counted[usize::from(node.contents.is_none())] += 1;
+            stays
+        });
+        let mut result = json!({
+            "ok": false, "error_code": "files_in_use",
+            "deleted": {"files": gone[0], "directories": gone[1]},
+        });
+        if tells_the_rest {
+            result["remaining"] = json!({"files": left[0], "directories": left[1]});
+        }
+        result
+    }
+
     fn remove(&mut self, path: &str) {
         let below = format!("{path}/");
         self.nodes
@@ -391,7 +428,9 @@ impl Records {
             .filter_map(|path| {
                 let mut result = match act(self, path) {
                     Ok(mut result) => {
-                        result["ok"] = true.into();
+                        if result["ok"].is_null() {
+                            result["ok"] = true.into();
+                        }
                         result
                     }
                     Err(UNTOLD) => return None,
@@ -616,6 +655,9 @@ impl Records {
                 files.found(path)?;
                 if files.is_root(path) {
                     return Err("files_out_of_scope");
+                }
+                if let Some((kept, tells_the_rest)) = files.keeps.get(path).cloned() {
+                    return Ok(files.deletes_part_of(path, &kept, tells_the_rest));
                 }
                 files.remove(path);
                 Ok(json!({}))

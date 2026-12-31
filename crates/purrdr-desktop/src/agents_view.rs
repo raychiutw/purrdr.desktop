@@ -729,22 +729,33 @@ pub fn ask_from_menu(
     }
 }
 
-pub fn at_work(work: &BackgroundWork, since: Option<Timestamp>, words: &Words, cx: &App) -> Div {
+pub fn at_work(
+    agents: u64,
+    doing: Option<String>,
+    since: Option<Timestamp>,
+    words: &Words,
+    cx: &App,
+) -> Div {
     let text = words.get(Text::Working);
-    let agents = match work.running() {
-        0 => None,
-        1 => Some(words.get(Text::OneBackgroundAgent).to_owned()),
-        count => Some(words.counted(Text::BackgroundAgentCount, count)),
-    };
+    let (one, more) = (Text::OneBackgroundAgent, Text::BackgroundAgentCount);
+    let agents = (agents > 0).then(|| words.one_or_more(one, more, agents));
     let since = since.map(|since| working_for(since, words));
-    let more = [("working-for", since), ("working-with", agents)];
+    let more = [
+        ("doing-now", doing),
+        ("working-for", since),
+        ("working-with", agents),
+    ];
     let more = more.into_iter().filter_map(|(id, told)| {
         let told = told?;
-        let shown = labelled(id, Role::Label, told.clone().into()).child(format!("· {told}"));
+        let shown = labelled(id, Role::Label, told.clone().into())
+            .min_w_0()
+            .truncate()
+            .child(format!("· {told}"));
         Some(shown)
     });
     h_flex()
-        .flex_none()
+        .min_w_0()
+        .max_w_full()
         .gap(layout::TAG_GAP)
         .text_color(theme::color(Token::StatusWorking, cx))
         .child(
