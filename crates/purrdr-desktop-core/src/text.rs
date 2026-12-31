@@ -8145,11 +8145,11 @@ texts! {
     }
     DeletedOneOfIt {
         en: "{items} was deleted.",
-        zh_hant: "已刪除 {items}。",
+        zh_hant: "已刪除 {items}，",
     }
     DeletedPartOfIt {
         en: "{items} were deleted.",
-        zh_hant: "已刪除 {items}。",
+        zh_hant: "已刪除 {items}，",
     }
     OneIsLeft {
         en: "{items} is still on the host.",

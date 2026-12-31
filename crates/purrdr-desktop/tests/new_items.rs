@@ -1,5 +1,6 @@
 mod support;
 
+use gpui_kit::test::TestQueryExt as _;
 use gpui_kit::{Role, TestAppContext};
 use purrdr_desktop::{MenuLine, System};
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
@@ -66,6 +67,12 @@ fn beside_herdr(source: Source, system: System, cx: &mut TestAppContext) -> Scre
 fn shows(screen: &mut Screen, label: &str) -> bool {
     let main = screen.main;
     screen.shows(main, label)
+}
+
+fn says(screen: &mut Screen, label: &str) -> bool {
+    let main = screen.main;
+    let found = screen.step(main, |window, _| window.find_all_by_label(label));
+    !found.is_empty()
 }
 
 fn click(screen: &mut Screen, id: &'static str) {
@@ -644,7 +651,7 @@ fn a_plain_chat_is_started_with_the_keyboard(cx: &mut TestAppContext) {
     assert!(!has(&mut screen, "new-item-project"));
     assert!(!has(&mut screen, "new-item-worktree"));
     assert!(!has(&mut screen, "new-item-mode"));
-    assert!(shows(&mut screen, "First Message (Optional)"));
+    assert!(says(&mut screen, "First Message (Optional)"));
     type_text(&mut screen, "Explain this error");
     while screen.find(main, START).focused() != Some(true) {
         screen.press("tab");
@@ -681,8 +688,8 @@ fn the_menu_lists_a_plain_chat_of_another_tool(cx: &mut TestAppContext) {
 fn a_first_message_the_host_needs_is_not_called_optional(cx: &mut TestAppContext) {
     let fields = chat_fields(&["first_message"]);
     let mut screen = plain_chat(Some(fields), Language::English, System::Mac, cx);
-    assert!(shows(&mut screen, "First Message"));
-    assert!(!shows(&mut screen, "First Message (Optional)"));
+    assert!(says(&mut screen, "First Message"));
+    assert!(!says(&mut screen, "First Message (Optional)"));
     assert!(is_off(&mut screen, START));
     type_text(&mut screen, "Explain this error");
     assert!(!is_off(&mut screen, START));
