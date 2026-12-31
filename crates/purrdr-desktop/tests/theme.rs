@@ -213,3 +213,25 @@ fn a_plain_button_on_a_card_changes_when_pointed_at_and_when_pressed(cx: &mut Te
         }
     }
 }
+
+#[gpui_kit::test]
+fn what_is_behind_a_dialog_gets_darker(cx: &mut TestAppContext) {
+    for system in System::ALL {
+        for (appearance, part) in [(AppearanceChoice::Light, 0xC7), (AppearanceChoice::Dark, 0)] {
+            start_on(system, appearance, cx);
+            let colors = cx.update(|cx| cx.theme().colors);
+            let drawn = Color {
+                red: part,
+                green: part,
+                blue: part,
+                opacity: 1.,
+            };
+            let shown = colors.background.blend(colors.overlay);
+            assert!(
+                same_paint(shown, drawn),
+                "{system:?} {appearance:?} 是 {:?}",
+                Rgba::from(shown)
+            );
+        }
+    }
+}
