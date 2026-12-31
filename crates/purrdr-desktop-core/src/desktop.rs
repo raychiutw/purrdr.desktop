@@ -3191,6 +3191,11 @@ impl Desktop {
                     self.make_in_source(|new| new.start(now));
                 }
             }
+            NewItemAct::TryAgain => {
+                if let Ok(now) = Timestamp::try_from(self.runner.now()) {
+                    self.make_in_source(|new| new.try_again(now));
+                }
+            }
             NewItemAct::OnFolders(FolderAct::Use) => {
                 self.make_in_source(NewInSources::adds_project);
             }
@@ -5448,6 +5453,10 @@ impl Desktop {
             let Some(news) = self.upkeep.service_news(&host) else {
                 continue;
             };
+            if self.upkeep.service_has_gone_well(&host) {
+                self.hosts
+                    .forget_told(&host, crate::service_news::ServiceNews::is_about_a_failure);
+            }
             let is_seen = self.looks_at_settings && is_on_hosts && self.upkeep.shows_service(&host);
             let current = if is_seen { &[] } else { news.as_slice() };
             self.notifications.keep_of_service(&host, current);
@@ -5901,6 +5910,7 @@ impl Desktop {
     fn stop(&mut self, chat: &ChatKey) {
         let shown = self.state.chat(chat);
         let is_working = shown.is_some_and(|chat| chat.status == ChatStatus::Working);
+        let background = shown.and_then(|chat| chat.background);
         let abilities = self.hosts.abilities_of(chat);
         let Ok(access) = self.hosts.may_act(chat) else {
             return;
@@ -5913,7 +5923,7 @@ impl Desktop {
         if !is_working || !abilities.stops || !outbox.may_stop() {
             return;
         }
-        outbox.stops(known.clone());
+        outbox.stops(known.clone(), background);
         let errand = match other {
             Some(other) => Errand::StopElsewhere(chat.clone(), other),
             None => Errand::Stop(chat.clone(), known),

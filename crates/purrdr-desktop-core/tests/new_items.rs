@@ -50,13 +50,16 @@ fn what_cannot_be_made_is_not_listed_and_a_single_kind_opens_at_once() {
 }
 
 #[test]
-fn a_chat_another_tool_offers_is_not_listed_as_one_in_herdr() {
+fn a_chat_another_tool_offers_is_listed_under_that_tool() {
     for source in SOURCES {
         let tool = FakeTool::new(source.0, source.1).creates(&["chat", "project"]);
         let running = with([FakeTool::HERDR, tool], Herdr::Running, source);
-        let in_project = [NewItem::InProject(id(source))];
+        let elsewhere = [
+            NewItem::PlainChat(id(source)),
+            NewItem::InProject(id(source)),
+        ];
         let expected: [(&str, &[NewItem]); 2] =
-            [("herdr", &[NewItem::Chat]), (source.1, &in_project)];
+            [("herdr", &[NewItem::Chat]), (source.1, &elsewhere)];
         assert_eq!(offered(running.state().new_items()), expected);
     }
 }

@@ -223,7 +223,8 @@ impl ChatWindowView {
             true => Some(words.get(Text::Ended)),
             false => chat.agent.as_deref(),
         };
-        let place = [chat.place(), agent];
+        let bots = chat.group_members.map(|count| words.bots(count));
+        let place = [chat.place(), bots.as_deref(), agent];
         let place = place.into_iter().flatten().filter(|part| !part.is_empty());
         let place = place.collect::<Vec<_>>().join(" · ");
         let (name, place) = match page {

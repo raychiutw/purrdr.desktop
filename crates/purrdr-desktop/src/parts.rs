@@ -15,8 +15,8 @@ use gpui_kit::{
     div, svg, transparent_black,
 };
 use purrdr_desktop_core::{
-    Action, Host, Language, LeftOnHost, PaletteMode, Reloading, SettingsTrouble, State, Text,
-    Token, VersionGap, Viewer, listed,
+    Action, Held, Host, Language, LeftOnHost, PaletteMode, Reloading, RunningElsewhere,
+    SettingsTrouble, State, Text, Token, VersionGap, Viewer, listed,
 };
 
 use crate::controls::{ButtonLook as _, Switch, edged};
@@ -87,10 +87,55 @@ impl Words {
         told.unwrap_or_default()
     }
 
-    pub fn one_or_more(&self, one: Text, more: Text, count: usize) -> String {
-        match count {
+    pub fn one_or_more(&self, one: Text, more: Text, count: impl TryInto<u64>) -> String {
+        match count.try_into().unwrap_or(u64::MAX) {
             1 => self.get(one).to_owned(),
             count => self.counted(more, count),
+        }
+    }
+
+    pub fn work_elsewhere(&self, work: RunningElsewhere) -> String {
+        let counted = [
+            (
+                Text::OneBackgroundAgent,
+                Text::BackgroundAgentCount,
+                work.agents,
+            ),
+            (
+                Text::OneBackgroundCommand,
+                Text::BackgroundCommandCount,
+                work.commands,
+            ),
+            (
+                Text::OneOtherBackgroundWork,
+                Text::OtherBackgroundWorkCount,
+                work.others,
+            ),
+        ];
+        let counted = counted.into_iter().filter(|(.., count)| *count > 0);
+        let counted: Vec<_> = counted
+            .map(|(one, more, count)| self.one_or_more(one, more, count))
+            .collect();
+        counted.join(match self.0 {
+            Language::English => ", ",
+            Language::TraditionalChinese => "、",
+        })
+    }
+
+    pub fn bots(&self, count: u64) -> String {
+        self.one_or_more(Text::OneBot, Text::BotCount, count)
+    }
+
+    pub fn held(&self, held: Held) -> String {
+        let files = self.one_or_more(Text::OneFile, Text::ManyFiles, held.files);
+        let folders = self.one_or_more(Text::OneFolder, Text::ManyFolders, held.folders);
+        match (held.files, held.folders) {
+            (_, 0) => files,
+            (0, _) => folders,
+            _ => self
+                .get(Text::FilesAndFolders)
+                .replace("{files}", &files)
+                .replace("{folders}", &folders),
         }
     }
 

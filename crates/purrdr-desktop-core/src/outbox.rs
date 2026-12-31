@@ -5,7 +5,7 @@ use std::sync::{Arc, Weak};
 use jiff::{SignedDuration, Timestamp};
 use purrdr_relay_client::{
     self as relay, Attachment, Connection, ConversationId, Delivery, ForceStopOutcome,
-    OtherStopOutcome, OutgoingMessage, StopOutcome, StopReport,
+    OtherStopOutcome, OtherStopReport, OutgoingMessage, StopOutcome, StopReport,
 };
 use serde::{Deserialize, Serialize};
 
@@ -187,13 +187,34 @@ impl From<Result<StopReport, Cause>> for StopTold {
     }
 }
 
-impl From<Result<OtherStopOutcome, Cause>> for StopTold {
-    fn from(result: Result<OtherStopOutcome, Cause>) -> Self {
-        match result {
-            Ok(OtherStopOutcome::Stopped) => Self::Stopped { still_running: 0 },
-            Ok(OtherStopOutcome::Requested) => Self::Requested,
-            Ok(_) => Self::Unknown,
-            Err(cause) => cause.into(),
+impl StopTold {
+    fn elsewhere(result: Result<OtherStopReport, Cause>, before: Option<RunningElsewhere>) -> Self {
+        let report = match result {
+            Ok(report) => report,
+            Err(cause) => return cause.into(),
+        };
+        match report.outcome {
+            OtherStopOutcome::Stopped => {
+                let stopped = report.stopped_background.map(RunningElsewhere::from);
+                Self::StoppedElsewhere(AlsoStopped::of(stopped, before))
+            }
+            OtherStopOutcome::Requested => Self::Requested,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+impl AlsoStopped {
+    fn of(stopped: Option<RunningElsewhere>, before: Option<RunningElsewhere>) -> Self {
+        let had_none = before.is_some_and(|before| before.total() == 0);
+        match stopped {
+            Some(stopped) if stopped.total() > 0 => Self::These {
+                stopped,
+                more_may_run: before.is_none_or(|before| !stopped.covers(before)),
+            },
+            _ if had_none => Self::NothingElse,
+            Some(_) => Self::NoneSeen,
+            None => Self::CannotTell,
         }
     }
 }
@@ -389,6 +410,7 @@ pub(crate) struct Outbox {
     is_elsewhere: bool,
     refused: Option<NotSent>,
     stopping: Stopping,
+    ran_before: Option<RunningElsewhere>,
     aimed_at: Option<relay::Chat>,
     forcing: Forcing,
     last_wait: u64,
@@ -794,7 +816,8 @@ impl Outbox {
         self.stopping != Stopping::Asking && !self.forcing.is_under_way()
     }
 
-    pub fn stops(&mut self, chat: relay::Chat) {
+    pub fn stops(&mut self, chat: relay::Chat, background: Option<RunningElsewhere>) {
+        self.ran_before = background;
         self.is_working = chat.status == relay::ChatStatus::Working;
         self.stopping = Stopping::Asking;
         self.forcing.forget();
@@ -810,8 +833,8 @@ impl Outbox {
         (self.stopping == Stopping::Told(StopTold::Requested)).then(|| self.wait())
     }
 
-    pub fn stopped_elsewhere(&mut self, result: Result<OtherStopOutcome, Cause>) -> Option<u64> {
-        self.stopping = Stopping::Told(result.into());
+    pub fn stopped_elsewhere(&mut self, result: Result<OtherStopReport, Cause>) -> Option<u64> {
+        self.stopping = Stopping::Told(StopTold::elsewhere(result, self.ran_before));
         (self.stopping == Stopping::Told(StopTold::Requested)).then(|| self.wait())
     }
 
@@ -1152,6 +1175,8 @@ impl Outbox {
                 _ => None,
             },
             stopping: self.stopping,
+            stopping_may_end_more: self.is_elsewhere
+                && self.ran_before != Some(RunningElsewhere::default()),
             force_quit: self.forcing.shown(cannot_force, tab_is_open),
             attaching: self.tray.shown(),
             ..Composer::default()

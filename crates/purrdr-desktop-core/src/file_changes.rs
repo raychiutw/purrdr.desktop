@@ -58,7 +58,24 @@ pub struct Held {
     pub folders: u64,
 }
 
+impl Held {
+    fn of(count: purrdr_relay_client::FileCount) -> Self {
+        Self {
+            files: count.files,
+            folders: count.folders,
+        }
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.files == 0 && self.folders == 0
+    }
+}
+
 impl NotDone {
+    pub fn lost_some(&self) -> bool {
+        !self.is_unsure() && self.deleted.is_some_and(|deleted| !deleted.is_empty())
+    }
+
     fn is_unsure(&self) -> bool {
         self.trouble == FilesTrouble::Unsure
     }
@@ -108,7 +125,10 @@ impl FilesOutcome {
     }
 
     pub fn partly_deleted(&self) -> Option<&NotDone> {
-        None
+        match &self.not_done[..] {
+            [only] if self.done == 0 && only.lost_some() => Some(only),
+            _ => None,
+        }
     }
 
     pub fn to_try_again(&self) -> usize {
@@ -309,8 +329,12 @@ impl ToChange {
                             match item.result {
                                 Ok(()) => changed.outcome.done += 1,
                                 Err(error) => {
-                                    let name = name_of(&item.path);
-                                    changed.outcome.not_done(name, error.into());
+                                    changed.outcome.not_done.push(NotDone {
+                                        name: name_of(&item.path).to_owned(),
+                                        trouble: error.into(),
+                                        deleted: item.deleted.map(Held::of),
+                                        remaining: item.remaining.map(Held::of),
+                                    });
                                 }
                             }
                         }

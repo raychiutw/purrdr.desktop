@@ -19,7 +19,8 @@ impl NewItem {
     fn of(known: &ToolHere, kind: CreatableKind) -> Option<Self> {
         let id = &known.tool.id;
         match kind {
-            CreatableKind::Chat => known.tool.is_herdr().then_some(Self::Chat),
+            CreatableKind::Chat if known.tool.is_herdr() => Some(Self::Chat),
+            CreatableKind::Chat => Some(Self::PlainChat(id.clone())),
             CreatableKind::Project => Some(Self::InProject(id.clone())),
             CreatableKind::Bot => Some(Self::Bot(id.clone())),
             CreatableKind::BotGroup => Some(Self::BotGroup(id.clone())),

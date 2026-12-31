@@ -222,7 +222,7 @@ impl Chat {
     }
 
     pub fn stopping_may_end_more(&self) -> bool {
-        self.key.source.is_some()
+        self.key.source.is_some() && self.background != Some(RunningElsewhere::default())
     }
 
     pub fn place(&self) -> Option<&str> {
@@ -346,6 +346,9 @@ fn shown_elsewhere(host: &Host, other: &OtherChat, status: relay::ChatStatus) ->
     Chat {
         key: ChatKey::of_other(&host.id, &other.known),
         group: other.known.group.clone(),
+        group_members: other.known.group_members,
+        background: other.known.background.map(RunningElsewhere::from),
+        doing_now: other.known.activity.as_ref().map(DoingNow::of),
         abilities: other.abilities,
         status: match other.trouble {
             Some(_) => ChatStatus::Unknown,

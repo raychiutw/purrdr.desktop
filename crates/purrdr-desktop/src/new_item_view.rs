@@ -142,7 +142,7 @@ impl NewItemView {
         let was = std::mem::replace(&mut self.item, item);
         if was != self.item {
             match self.item {
-                Some(NewItem::InProject(_)) => {
+                Some(NewItem::InProject(_) | NewItem::PlainChat(_)) => {
                     self.message.update(cx, |input, cx| input.focus(window, cx));
                 }
                 Some(_) => self.name.update(cx, |input, cx| input.focus(window, cx)),
@@ -278,7 +278,11 @@ impl NewItemView {
             return shown;
         }
         match new.item {
-            NewItem::Chat | NewItem::PlainChat(_) => shown,
+            NewItem::Chat => shown,
+            NewItem::PlainChat(_) => {
+                let rows = [agents(new, words), openings(new, words)];
+                shown.children(rows.map(|row| choice_row(row, false, cx)))
+            }
             NewItem::InProject(_) => {
                 let rows = [
                     projects(new, words, cx),
@@ -296,7 +300,10 @@ impl NewItemView {
     }
 
     fn first_message(&self, new: &NewInSource, words: &Words, cx: &App) -> Div {
-        let label = words.get(Text::FirstMessage);
+        let label = words.get(match new.needs_first_message {
+            true => Text::FirstMessageNeeded,
+            false => Text::FirstMessage,
+        });
         v_flex()
             .w_full()
             .gap(layout::GAP)
@@ -649,7 +656,7 @@ struct Notice {
     mark: Mark,
     title: String,
     told: String,
-    next: Option<Button>,
+    next: Vec<Button>,
 }
 
 impl Notice {
@@ -696,7 +703,7 @@ impl Notice {
                                 .child(note(&self.told, cx)),
                         ),
                 )
-                .children(self.next),
+                .child(h_flex().flex_none().gap(layout::GAP).children(self.next)),
         );
         labelled("new-item-status", Role::Status, label.into())
             .w_full()
@@ -738,7 +745,7 @@ fn tool_page(label: Text, new: &NewInSource, words: &Words, cx: &App) -> Option<
 }
 
 fn stopped(barrier: ItemBarrier, new: &NewInSource, words: &Words, cx: &App) -> Notice {
-    let is_bot = !matches!(new.item, NewItem::InProject(_));
+    let is_bot = matches!(new.item, NewItem::Bot(_) | NewItem::BotGroup(_));
     let again = || Some(try_again(words, cx));
     let (mark, title, told, next) = match barrier {
         ItemBarrier::ReadOnly => (
@@ -761,7 +768,7 @@ fn stopped(barrier: ItemBarrier, new: &NewInSource, words: &Words, cx: &App) -> 
                 mark: Mark::Info,
                 title: words.about(Text::NamedHostIsOffline, new.host_name()),
                 told: filled(Text::AddWhenHostIsBack, new, words),
-                next: again(),
+                next: again().into_iter().collect(),
             };
         }
         ItemBarrier::Tool(ToolStanding::NotRunning) => (
@@ -806,7 +813,13 @@ fn stopped(barrier: ItemBarrier, new: &NewInSource, words: &Words, cx: &App) -> 
             Text::TurnFeatureOnInTool,
             again(),
         ),
-        ItemBarrier::PurrdrTooOld | ItemBarrier::NotOffered => (
+        ItemBarrier::PurrdrTooOld => (
+            Mark::Info,
+            Text::UpdatePurrdrToAddHere,
+            Text::HostAsksForMore,
+            None,
+        ),
+        ItemBarrier::NotOffered => (
             Mark::Info,
             Text::ItemNotOffered,
             Text::ItemNotOfferedTold,
@@ -843,7 +856,7 @@ fn stopped(barrier: ItemBarrier, new: &NewInSource, words: &Words, cx: &App) -> 
         mark,
         title: filled(title, new, words),
         told: filled(told, new, words),
-        next,
+        next: next.into_iter().collect(),
     }
 }
 
@@ -888,9 +901,10 @@ fn failed(why: NotCreated, new: &NewInSource, words: &Words) -> Notice {
         _ => words.get(Text::NothingWasCreated).to_owned(),
     };
     let told = match (why, &new.item) {
-        (NotCreated::NameTaken | NotCreated::InvalidName, NewItem::InProject(_)) => {
-            filled(Text::ToolDidNotCreate, new, words)
-        }
+        (
+            NotCreated::NameTaken | NotCreated::InvalidName,
+            NewItem::InProject(_) | NewItem::PlainChat(_),
+        ) => filled(Text::ToolDidNotCreate, new, words),
         (NotCreated::TurnedOff, NewItem::Bot(_) | NewItem::BotGroup(_)) => {
             filled(Text::TurnOnInTool, new, words)
         }
@@ -900,7 +914,7 @@ fn failed(why: NotCreated, new: &NewInSource, words: &Words) -> Notice {
         mark: Mark::Failed,
         title,
         told,
-        next: None,
+        next: Vec::new(),
     }
 }
 
@@ -913,12 +927,12 @@ fn show_list(words: &Words, cx: &App) -> Option<Button> {
 }
 
 fn status(new: &NewInSource, words: &Words, cx: &App) -> Option<Notice> {
-    let notice = |mark, title, told, next| {
+    let notice = |mark, title, told, next: Option<Button>| {
         Some(Notice {
             mark,
             title: filled(title, new, words),
             told: filled(told, new, words),
-            next,
+            next: next.into_iter().collect(),
         })
     };
     match &new.stage {
@@ -928,12 +942,24 @@ fn status(new: &NewInSource, words: &Words, cx: &App) -> Option<Notice> {
             Text::OpensByItself,
             None,
         ),
-        NewItemStage::Unsure => notice(
-            Mark::Caution,
-            Text::NotSureItWasCreated,
-            Text::CheckTheListFirst,
-            show_list(words, cx),
-        ),
+        NewItemStage::Unsure => {
+            let again = new.can_try_again.then(|| {
+                Button::new("create-item-again")
+                    .plain(cx)
+                    .label(words.get(Text::TryAgain))
+                    .on_click(|_, _, cx| tell(NewItemAct::TryAgain, cx))
+            });
+            let told = match new.can_try_again {
+                true => Text::LookOrTryAgain,
+                false => Text::CheckTheListFirst,
+            };
+            Some(Notice {
+                mark: Mark::Caution,
+                title: filled(Text::NotSureItWasCreated, new, words),
+                told: filled(told, new, words),
+                next: show_list(words, cx).into_iter().chain(again).collect(),
+            })
+        }
         NewItemStage::NotListed => notice(
             Mark::Info,
             Text::CreatedNotListed,
@@ -956,7 +982,7 @@ fn status(new: &NewInSource, words: &Words, cx: &App) -> Option<Notice> {
                 mark,
                 title: filled(title, new, words),
                 told: words.copying(Text::MessageLeftUnlistedTold, cx),
-                next: Some(copy),
+                next: vec![copy],
             })
         }
         NewItemStage::BotNotOpened => notice(
@@ -1002,7 +1028,7 @@ fn status(new: &NewInSource, words: &Words, cx: &App) -> Option<Notice> {
                 mark: Mark::Failed,
                 title: filled(Text::WorktreeReadyAgentNotStarted, new, words),
                 told: stays.unwrap_or_else(|| not_created(*why, new, words)),
-                next: Some(again),
+                next: vec![again],
             })
         }
         NewItemStage::NotCreated(why) => Some(failed(*why, new, words)),
@@ -1064,7 +1090,7 @@ impl Render for NewItemView {
         context.add("NewChat");
         let page = state.new_in_source().map(|new| {
             let title = words.get(title(&new.item));
-            let has_message = matches!(new.item, NewItem::InProject(_)) && !hides_the_rest(new);
+            let has_message = new.takes_first_message && !hides_the_rest(new);
             page()
                 .my_auto()
                 .child(

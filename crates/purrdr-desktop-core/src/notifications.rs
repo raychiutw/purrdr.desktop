@@ -5,7 +5,7 @@ use std::{fmt, mem};
 use jiff::ZonedDateTime;
 use serde::{Deserialize, Serialize};
 
-use purrdr_relay_client as relay;
+use purrdr_relay_client::{self as relay, UpdateFailure};
 
 use crate::absences::{Absences, Lasting, Presence, ToCount};
 use crate::host_book::Hosts;
@@ -705,9 +705,20 @@ impl Notifications {
                 .in_language(state.language)
                 .replace("{from}", running)
                 .replace("{to}", latest),
-            ServiceNews::NotUpdated { running, .. } => Text::ServiceKeepsWorking
-                .in_language(state.language)
-                .replace("{version}", running),
+            ServiceNews::NotUpdated { running, step, .. } => {
+                let still = Text::ServiceKeepsWorking.in_language(state.language);
+                let still = still.replace("{version}", running);
+                match step.and_then(failed_step) {
+                    Some(step) => {
+                        let between = match state.language {
+                            Language::English => " ",
+                            Language::TraditionalChinese => "",
+                        };
+                        format!("{}{between}{still}", step.in_language(state.language))
+                    }
+                    None => still,
+                }
+            }
         };
         self.tell(
             NotificationTag::about_service(&host.id, news),
@@ -784,4 +795,16 @@ fn may_still_be_done(hosts: &Hosts, chat: &ChatKey) -> bool {
         status,
         Some(relay::ChatStatus::Done | relay::ChatStatus::Unknown)
     )
+}
+
+fn failed_step(step: UpdateFailure) -> Option<Text> {
+    Some(match step {
+        UpdateFailure::Check => Text::UpdateCheckFailed,
+        UpdateFailure::RateLimited => Text::UpdateCheckLimited,
+        UpdateFailure::Download => Text::UpdateDownloadFailed,
+        UpdateFailure::Verify => Text::UpdateDownloadWrong,
+        UpdateFailure::Install => Text::UpdateInstallFailed,
+        UpdateFailure::Start => Text::NewVersionDidNotStart,
+        _ => return None,
+    })
 }

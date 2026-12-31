@@ -15,9 +15,9 @@ use gpui_kit::{
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
     Deleting, Desktop, DestinationFolder, DestinationPicker, FileChange, FileFacts, FilesAct,
-    FilesOutcome, FilesQuestion, FilesTrouble, FilesWindow, HostId, Placement, SameName,
-    SameNameQuestion, Text, Token, TooLarge, Transfer, Typed, listed_in_a_sentence, told_file_size,
-    told_file_time,
+    FilesOutcome, FilesQuestion, FilesTrouble, FilesWindow, Held, HostId, NotDone, Placement,
+    SameName, SameNameQuestion, Text, Token, TooLarge, Transfer, Typed, listed_in_a_sentence,
+    told_file_size, told_file_time,
 };
 
 use crate::controls::{ButtonLook as _, CheckBox};
@@ -25,7 +25,7 @@ use crate::files_parts::{act, done, icon, items, on_this_system, said, why};
 use crate::files_window::choose_where_to_save;
 use crate::folder_view::{self, CONTEXT as FOLDERS};
 use crate::keys::{EnterFolder, FolderDown, FolderUp, LeaveFolder};
-use crate::parts::{Words, heading, labelled, note, paragraph, warning};
+use crate::parts::{Words, heading, labelled, note, paragraph, small_note, warning};
 use crate::system::habits;
 use crate::system_panels::Question;
 use crate::{layout, theme};
@@ -947,11 +947,30 @@ struct OutcomeForm {
 impl OutcomeForm {
     fn main_act(&self, cx: &App) -> Option<FilesAct> {
         let shown = self.desktop.read(cx).state().files_window(&self.host)?;
-        if !shown.outcome.as_ref()?.can_try_again {
+        let outcome = shown.outcome.as_ref()?;
+        if !outcome.can_try_again || outcome.partly_deleted().is_some() {
             return Some(FilesAct::DismissOutcome);
         }
         (shown.is_reached && !shown.is_read_only).then_some(FilesAct::TryRestAgain)
     }
+}
+
+fn what_went(item: &NotDone, words: &Words) -> Option<String> {
+    let deleted = item.deleted.filter(|_| item.lost_some())?;
+    let told = |one, more, held: Held| {
+        let text = match held.files + held.folders {
+            1 => one,
+            _ => more,
+        };
+        words.get(text).replace("{items}", &words.held(held))
+    };
+    let left = match item.remaining {
+        None => words.get(Text::LeftIsUnknown).to_owned(),
+        Some(left) if left.is_empty() => words.get(Text::OnlyFolderIsLeft).to_owned(),
+        Some(left) => told(Text::OneIsLeft, Text::SomeAreLeft, left),
+    };
+    let deleted = told(Text::DeletedOneOfIt, Text::DeletedPartOfIt, deleted);
+    Some(words.sentences([deleted, left]))
 }
 
 fn not_sure(change: FileChange) -> Text {
@@ -989,8 +1008,16 @@ impl Render for OutcomeForm {
             [only] => words.about(Text::OneItemWasNot, &only.name),
             items => words.counted(Text::ItemsWereNot, items.len()),
         };
-        let title = title.replace("{done}", &done);
+        let partly = outcome.partly_deleted();
+        let title = match partly {
+            Some(folder) => words.about(Text::NotEverythingDeleted, &folder.name),
+            None => title.replace("{done}", &done),
+        };
+        let went = partly.and_then(|folder| what_went(folder, &words));
+        let lost_some = outcome.not_done.iter().any(NotDone::lost_some);
         let told = match outcome.done {
+            _ if went.is_some() => String::new(),
+            0 if lost_some => String::new(),
             0 => words.get(Text::NothingElseChanged).to_owned(),
             count => {
                 let told = match count {
@@ -1002,15 +1029,24 @@ impl Render for OutcomeForm {
         };
         let rows = outcome.not_done.iter().enumerate().map(|(place, item)| {
             let reason = why(item.trouble, &words);
+            let went = what_went(item, &words).filter(|_| partly.is_none());
+            let heard = [Some(reason.clone()), went.clone()].into_iter().flatten();
+            let heard = words.sentences(heard);
             labelled(
                 ("not-done", place),
                 Role::ListItem,
-                format!("{}, {reason}", item.name).into(),
+                format!("{}, {heard}", item.name).into(),
             )
             .flex()
             .w_full()
             .gap(layout::WIDE_GAP)
-            .child(div().flex_1().min_w_0().truncate().child(item.name.clone()))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(div().truncate().child(item.name.clone()))
+                    .children(went.map(|went| small_note(&went, cx))),
+            )
             .child(
                 div()
                     .flex_none()
@@ -1032,21 +1068,32 @@ impl Render for OutcomeForm {
             .bg(cx.theme().group_box)
             .children(rows);
         let (to_close, to_try) = (self.host.clone(), self.host.clone());
+        let is_partly = partly.is_some();
         let again = outcome.can_try_again.then(|| {
-            Button::new("try-files-again")
-                .main(cx)
-                .track_focus(&self.main)
-                .label(words.one_or_more(
-                    Text::TryOneAgain,
-                    Text::TryTheseAgain,
-                    outcome.to_try_again(),
-                ))
+            let again = Button::new("try-files-again");
+            let again = match is_partly {
+                true => again
+                    .plain(cx)
+                    .text_color(cx.theme().danger)
+                    .label(words.get(Text::ContinueDeleting)),
+                false => again
+                    .main(cx)
+                    .track_focus(&self.main)
+                    .label(words.one_or_more(
+                        Text::TryOneAgain,
+                        Text::TryTheseAgain,
+                        outcome.to_try_again(),
+                    )),
+            };
+            again
                 .disabled(why_not.is_some())
                 .on_click(move |_, _, cx| act(&to_try, FilesAct::TryRestAgain, cx))
         });
         let close = Button::new("close-outcome");
-        let close = if outcome.can_try_again {
+        let close = if outcome.can_try_again && !is_partly {
             close.plain(cx)
+        } else if is_partly {
+            close.plain(cx).track_focus(&self.main)
         } else {
             close.main(cx).track_focus(&self.main)
         };
@@ -1056,7 +1103,10 @@ impl Render for OutcomeForm {
             .gap(layout::GAP)
             .child(
                 close
-                    .label(words.get(Text::CloseNotice))
+                    .label(words.get(match is_partly {
+                        true => Text::Cancel,
+                        false => Text::CloseNotice,
+                    }))
                     .on_click(move |_, _, cx| act(&to_close, FilesAct::DismissOutcome, cx)),
             )
             .children(again);
@@ -1065,7 +1115,8 @@ impl Render for OutcomeForm {
             .gap(layout::WIDE_GAP)
             .text_size(layout::BODY_TEXT)
             .child(heading(&title, layout::BODY_TEXT))
-            .child(said(told, Role::Label))
+            .children(went.map(|went| said(went, Role::Label)))
+            .children((!told.is_empty()).then(|| said(told, Role::Label)))
             .child(list)
             .children(unsure.map(|told| note(words.get(told), cx)))
             .children(why_not.map(|told| note(&told, cx)))

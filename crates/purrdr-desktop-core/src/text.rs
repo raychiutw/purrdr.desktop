@@ -1363,6 +1363,30 @@ texts! {
         en: "It’s still {version} and keeps working.",
         zh_hant: "還是 {version}，可以繼續使用。",
     }
+    UpdateCheckFailed {
+        en: "It couldn’t look for a new version.",
+        zh_hant: "查不到新版。",
+    }
+    UpdateCheckLimited {
+        en: "GitHub limits how often it can look for a new version.",
+        zh_hant: "GitHub 限制了查詢新版的次數。",
+    }
+    UpdateDownloadFailed {
+        en: "The download failed.",
+        zh_hant: "下載失敗。",
+    }
+    UpdateDownloadWrong {
+        en: "The download wasn’t right, so it wasn’t installed.",
+        zh_hant: "下載的檔案不對，所以沒有安裝。",
+    }
+    UpdateInstallFailed {
+        en: "The installation failed.",
+        zh_hant: "安裝失敗。",
+    }
+    NewVersionDidNotStart {
+        en: "The new version didn’t start.",
+        zh_hant: "新版沒有啟動成功。",
+    }
     PlanUsageRunningLow {
         en: "Plan usage running low",
         zh_hant: "方案用量快用完",
@@ -5791,6 +5815,10 @@ texts! {
         en: "First Message (Optional)",
         zh_hant: "第一則訊息（選填）",
     }
+    FirstMessageNeeded {
+        en: "First Message",
+        zh_hant: "第一則訊息",
+    }
     FirstMessageHint {
         en: "What should the agent do?",
         zh_hant: "要 Agent 做什麼？",
@@ -8083,6 +8111,50 @@ texts! {
         en: "{count} files",
         zh_hant: "{count} 個檔案",
     }
+    OneFolder {
+        en: "1 folder",
+        zh_hant: "1 個資料夾",
+    }
+    ManyFolders {
+        en: "{count} folders",
+        zh_hant: "{count} 個資料夾",
+    }
+    FilesAndFolders {
+        en: "{files} and {folders}",
+        zh_hant: "{files}與 {folders}",
+    }
+    NotEverythingDeleted {
+        en: "Not Everything in “{name}” Was Deleted",
+        zh_hant: "「{name}」沒有全部刪除",
+    }
+    DeletedOneOfIt {
+        en: "{items} was deleted.",
+        zh_hant: "已刪除 {items}。",
+    }
+    DeletedPartOfIt {
+        en: "{items} were deleted.",
+        zh_hant: "已刪除 {items}。",
+    }
+    OneIsLeft {
+        en: "{items} is still on the host.",
+        zh_hant: "還有 {items}留在主機上。",
+    }
+    SomeAreLeft {
+        en: "{items} are still on the host.",
+        zh_hant: "還有 {items}留在主機上。",
+    }
+    OnlyFolderIsLeft {
+        en: "Only the empty folder is still on the host.",
+        zh_hant: "只剩空的資料夾還在主機上。",
+    }
+    LeftIsUnknown {
+        en: "Purrdr can’t tell how much is still on the host.",
+        zh_hant: "不確定主機上還留著多少。",
+    }
+    ContinueDeleting {
+        en: "Continue Deleting",
+        zh_hant: "繼續刪除",
+    }
     UploadedThese {
         en: "Uploaded {name}",
         zh_hant: "已上傳 {name}",
@@ -9179,21 +9251,117 @@ texts! {
         en: "Everyone in {name} will see this",
         zh_hant: "「{name}」整個群組都看得到",
     }
+    GroupOfOneSeesThis {
+        en: "This goes to the 1 bot in {name}. Everyone there will see it",
+        zh_hant: "會傳給「{name}」的 1 個 Bot，整個群組都看得到",
+    }
+    GroupOfManySeesThis {
+        en: "This goes to all {count} bots in {name}. Everyone there will see it",
+        zh_hant: "會傳給「{name}」的 {count} 個 Bot，整個群組都看得到",
+    }
+    OneBot {
+        en: "1 bot",
+        zh_hant: "1 個 Bot",
+    }
+    BotCount {
+        en: "{count} bots",
+        zh_hant: "{count} 個 Bot",
+    }
     AskToStopAgent {
         en: "Stop {name}?",
         zh_hant: "要停止 {name} 嗎？",
     }
     StoppingEndsMore {
-        en: "This chat was started in {name}. Any background work stops too. Files that were already changed are kept.",
-        zh_hant: "這個聊天是從 {name} 開的。如果有背景工作，也會一起停止。已經改過的檔案會留著。",
+        en: "This chat was started in {name}. If it has background work, that may stop too. Files that were already changed are kept.",
+        zh_hant: "這個聊天是從 {name} 開的。如果有背景工作，可能也會一起停止。已經改過的檔案會留著。",
     }
     BackgroundStopsToo {
-        en: "Background work stops too.",
-        zh_hant: "背景工作也會一起停下。",
+        en: "Background work may stop too.",
+        zh_hant: "背景工作可能也會一起停下。",
     }
     StoppingWithBackground {
-        en: "Stopping… Background work stops too.",
-        zh_hant: "正在停止… 背景工作也會一起停下。",
+        en: "Stopping… Background work may stop too.",
+        zh_hant: "正在停止… 背景工作可能也會一起停下。",
+    }
+    StoppingEndsThese {
+        en: "This chat was started in {name}, so its background work may stop too: {work}. Files that were already changed stay as they are.",
+        zh_hant: "這個聊天是從 {name} 開的，停止時背景工作可能也會一起停：{work}。已經改過的檔案會留著。",
+    }
+    TheseStoppedToo {
+        en: "{work} stopped too.",
+        zh_hant: "{work}也停了。",
+    }
+    MoreMayStillRun {
+        en: "Other background work may still be running.",
+        zh_hant: "其他背景工作可能還在執行。",
+    }
+    NoneSeenStopping {
+        en: "No background work was seen stopping. It may still be running.",
+        zh_hant: "沒有看到背景工作跟著停下，可能還在執行。",
+    }
+    CannotTellWhatStopped {
+        en: "Purrdr can’t tell whether any background work stopped too.",
+        zh_hant: "不確定背景工作有沒有一起停下。",
+    }
+    OneOtherBackgroundWork {
+        en: "1 other background task",
+        zh_hant: "1 件其他背景工作",
+    }
+    OtherBackgroundWorkCount {
+        en: "{count} other background tasks",
+        zh_hant: "{count} 件其他背景工作",
+    }
+    OneBackgroundCommand {
+        en: "1 background command",
+        zh_hant: "1 個背景指令",
+    }
+    BackgroundCommandCount {
+        en: "{count} background commands",
+        zh_hant: "{count} 個背景指令",
+    }
+    DoingCommand {
+        en: "Running {name}",
+        zh_hant: "正在執行 {name}",
+    }
+    DoingACommand {
+        en: "Running a command",
+        zh_hant: "正在執行指令",
+    }
+    DoingRead {
+        en: "Reading {name}",
+        zh_hant: "正在讀取 {name}",
+    }
+    DoingARead {
+        en: "Reading a file",
+        zh_hant: "正在讀取檔案",
+    }
+    DoingEdit {
+        en: "Editing {name}",
+        zh_hant: "正在修改 {name}",
+    }
+    DoingAnEdit {
+        en: "Editing a file",
+        zh_hant: "正在修改檔案",
+    }
+    DoingSearch {
+        en: "Searching {name}",
+        zh_hant: "正在搜尋 {name}",
+    }
+    DoingASearch {
+        en: "Searching",
+        zh_hant: "正在搜尋",
+    }
+    DoingFetch {
+        en: "Opening {name}",
+        zh_hant: "正在讀取 {name}",
+    }
+    DoingAFetch {
+        en: "Opening a webpage",
+        zh_hant: "正在讀取網頁",
+    }
+    DoingTool {
+        en: "Using {name}",
+        zh_hant: "正在使用 {name}",
     }
     OnlyInSource {
         en: "This can only be answered in {name}.",
@@ -10555,6 +10723,14 @@ texts! {
         en: "Until then, add these in {name} on the host.",
         zh_hant: "更新前，請直接在主機上的 {name} 新增。",
     }
+    UpdatePurrdrToAddHere {
+        en: "Update Purrdr to Add This Here",
+        zh_hant: "更新 Purrdr，才能從這裡新增",
+    }
+    HostAsksForMore {
+        en: "{host} asks for something this version doesn’t know. Until then, add it in {name} on the host.",
+        zh_hant: "{host} 要求填寫這個版本還不認得的內容。更新前，請直接在主機上的 {name} 新增。",
+    }
     AddWhenHostIsBack {
         en: "You can add this when {host} is back online, or choose another host.",
         zh_hant: "{host} 恢復連線後就能新增，也可以改選別台主機。",
@@ -10738,6 +10914,10 @@ texts! {
     CheckTheListFirst {
         en: "The connection dropped before the host answered. Check the list before you try again.",
         zh_hant: "連線在主機回覆前中斷了。請先看列表裡有沒有，再決定要不要重做。",
+    }
+    LookOrTryAgain {
+        en: "The connection dropped before the host answered. Look at the list, or try again. Trying again doesn’t create a second one.",
+        zh_hant: "連線在主機回覆前中斷了。請看列表裡有沒有，或再試一次；再試一次不會多出一個。",
     }
     ShowList {
         en: "Show List",
