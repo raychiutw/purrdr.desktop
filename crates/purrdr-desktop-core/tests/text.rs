@@ -7,6 +7,7 @@ fn every_text_is_written_in_both_languages() {
         let chinese = text.in_language(Language::TraditionalChinese);
         assert!(!english.trim().is_empty(), "{text:?} 缺英文");
         assert!(!has_chinese(english), "{text:?} 的英文有中文字");
+        assert!(!english.contains('\''), "{text:?} 的英文要用彎撇號");
         if matches!(
             text,
             Text::Tools

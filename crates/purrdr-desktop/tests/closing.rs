@@ -211,7 +211,7 @@ fn a_mac_keeps_running_with_its_icon_hidden(cx: &mut TestAppContext) {
 const TITLE: &str = "Purrdr Is Still Running";
 const HOW_TO_QUIT: &str = "Purrdr stays in the system tray after you close the window. To quit, right-click the Purrdr icon in the system tray and choose Quit Purrdr.";
 const WHERE_THE_ICON_IS: &str =
-    "If you don't see the icon, click ^ on the taskbar, then drag the icon onto the taskbar.";
+    "If you don’t see the icon, click ^ on the taskbar, then drag the icon onto the taskbar.";
 
 fn close_main(screen: &mut Screen) {
     let main = screen.main;

@@ -294,8 +294,8 @@ fn a_worktree_without_its_agent_can_be_tried_again(cx: &mut TestAppContext) {
     screen.settle();
     is_told(
         &mut screen,
-        "The Worktree Is Ready, but Claude Code Didn't Start",
-        "Install it on the host, or choose another agent. Everything else you entered is still here. The worktree main stays. Try Again only starts the agent and doesn't create another one.",
+        "The Worktree Is Ready, but Claude Code Didn’t Start",
+        "Install it on the host, or choose another agent. Everything else you entered is still here. The worktree main stays. Try Again only starts the agent and doesn’t create another one.",
     );
     assert!(!has(&mut screen, START));
     click(&mut screen, "start-agent-again");
@@ -341,7 +341,7 @@ fn a_message_that_was_left_goes_to_the_message_box(cx: &mut TestAppContext) {
     screen.settle();
     is_told(
         &mut screen,
-        "The First Message Wasn't Delivered",
+        "The First Message Wasn’t Delivered",
         "The chat is ready. Your message is in the message box, so you can send it again.",
     );
     click(&mut screen, "open-new-chat");
@@ -358,7 +358,7 @@ fn a_bot_that_is_refused_keeps_its_name(cx: &mut TestAppContext) {
     assert!(is_off(&mut screen, START));
     assert!(shows(
         &mut screen,
-        "With a project, the bot can use what's in it. Without one, it works in its own folder."
+        "With a project, the bot can use what’s in it. Without one, it works in its own folder."
     ));
     assert_eq!(
         label(&mut screen, "new-item-project"),
@@ -371,7 +371,7 @@ fn a_bot_that_is_refused_keeps_its_name(cx: &mut TestAppContext) {
     screen.settle();
     is_told(
         &mut screen,
-        "There's Already a Bot Named “Reviewer”",
+        "There’s Already a Bot Named “Reviewer”",
         "Choose another name. Everything else you entered is still here.",
     );
     let name = screen.find(main, "new-item-name");
@@ -398,7 +398,7 @@ fn bots_that_are_turned_off_are_told_before_anything_is_filled_in(cx: &mut TestA
     is_told(
         &mut screen,
         "Bots Are Turned Off in Nestor on Studio Mac",
-        "Turn them on in Nestor's settings on the host, then try again.",
+        "Turn them on in Nestor’s settings on the host, then try again.",
     );
     assert!(!has(&mut screen, "new-item-name"));
     assert!(is_off(&mut screen, START));
@@ -571,7 +571,7 @@ fn a_project_that_is_gone_has_to_be_chosen_again(cx: &mut TestAppContext) {
 fn a_bot_whose_choices_cannot_be_read_says_who_decides(cx: &mut TestAppContext) {
     let mut screen = opening(SOURCES[0], "New Bot…", cx);
     let main = screen.main;
-    let told = "Couldn't load the choices. The tool decides what this bot may do.";
+    let told = "Couldn’t load the choices. The tool decides what this bot may do.";
     type_text(&mut screen, "Reviewer");
     assert!(!shows(&mut screen, told));
     let refusal = json!({"type": "error", "code": "agent_source_unavailable"});

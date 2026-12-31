@@ -312,7 +312,7 @@ fn a_computer_that_can_only_watch_says_so(cx: &mut TestAppContext) {
     assert!(!shows(&mut screen, "Stop"));
 }
 
-const OFFLINE: &str = "Messages you send offline wait in line and go out when you reconnect. You can't attach files or change the model offline.";
+const OFFLINE: &str = "Messages you send offline wait in line and go out when you reconnect. You can’t attach files or change the model offline.";
 
 fn reconnects(screen: &mut Screen) {
     screen.computer.host.comes_back();
@@ -355,7 +355,7 @@ fn a_message_that_waited_too_long_has_a_menu(cx: &mut TestAppContext) {
     screen.computer.wait(Duration::from_mins(11));
     screen.settle();
     reconnects(&mut screen);
-    let why = "This message waited more than 10 minutes, so it wasn't sent.";
+    let why = "This message waited more than 10 minutes, so it wasn’t sent.";
     assert!(shows(&mut screen, why));
     assert!(host.agent().prompts().is_empty());
     let main = screen.main;
@@ -490,7 +490,7 @@ fn keeps_working(cx: &mut TestAppContext) -> (Screen<'_>, FakeHost) {
     screen.settle();
     host.agent().stops_with("not_stopped", None, None);
     click(&mut screen, "Stop");
-    let offered = "Claude Code Didn't Stop. Stop was sent, but the agent didn't stop.";
+    let offered = "Claude Code Didn’t Stop. Stop was sent, but the agent didn’t stop.";
     assert!(shows(&mut screen, offered));
     (screen, host)
 }
@@ -507,7 +507,7 @@ fn an_agent_that_did_not_stop_is_force_quit_after_asking(cx: &mut TestAppContext
         assert_eq!(asked.yes, "Force Quit");
     }
     assert!(screen.is_asked(main, "Force Quit Claude Code?"));
-    let told = "The agent's process may end right away, and work in progress won't be saved. Chat history stays on the host.";
+    let told = "The agent’s process may end right away, and work in progress won’t be saved. Chat history stays on the host.";
     assert!(screen.is_asked(main, told));
     screen.answer(main, false);
     assert!(host.agent().keys().is_empty());
@@ -575,20 +575,20 @@ fn told_after<'a>(
 
 #[gpui_kit::test]
 fn force_quitting_is_not_sent_to_an_agent_that_waits_for_me(cx: &mut TestAppContext) {
-    let told = "Force Quit Wasn't Sent. Claude Code has stopped and is waiting for your answer.";
+    let told = "Force Quit Wasn’t Sent. Claude Code has stopped and is waiting for your answer.";
     told_after(cx, |host| host.shows(chats("blocked")), true, told);
 }
 
 #[gpui_kit::test]
 fn an_unknown_result_says_so(cx: &mut TestAppContext) {
-    let told = "Couldn't Confirm It Quit. The host didn't reply, so Purrdr can't tell whether this finished. Purrdr won't send it again. The real status shows after it reconnects.";
+    let told = "Couldn’t Confirm It Quit. The host didn’t reply, so Purrdr can’t tell whether this finished. Purrdr won’t send it again. The real status shows after it reconnects.";
     let unsure = |host: &FakeHost| host.refuses("pane.send_keys", "request_interrupted");
     told_after(cx, unsure, true, told);
 }
 
 #[gpui_kit::test]
 fn an_agent_that_is_still_running_is_left_to_the_terminal(cx: &mut TestAppContext) {
-    let told = "Couldn't Force Quit. Claude Code is still running. Use the terminal instead.";
+    let told = "Couldn’t Force Quit. Claude Code is still running. Use the terminal instead.";
     let refused = |host: &FakeHost| host.refuses("pane.send_keys", "internal_error");
     told_after(cx, refused, true, told);
 }
@@ -596,13 +596,13 @@ fn an_agent_that_is_still_running_is_left_to_the_terminal(cx: &mut TestAppContex
 #[gpui_kit::test]
 fn a_computer_that_can_only_watch_can_not_force_quit(cx: &mut TestAppContext) {
     let told =
-        "Claude Code Didn't Stop. This computer can only watch Studio Mac, so it can't force quit.";
+        "Claude Code Didn’t Stop. This computer can only watch Studio Mac, so it can’t force quit.";
     told_after(cx, |host| host.terminal().is_read_only(), false, told);
 }
 
 #[gpui_kit::test]
 fn a_host_that_is_too_old_leads_to_its_page(cx: &mut TestAppContext) {
-    let told = "Claude Code Didn't Stop. Update the host service to force quit from here.";
+    let told = "Claude Code Didn’t Stop. Update the host service to force quit from here.";
     let mut screen = told_after(cx, |host| host.is_version("0.6.9"), false, told);
     let main = screen.main;
     screen.click(main, "update-host-service");

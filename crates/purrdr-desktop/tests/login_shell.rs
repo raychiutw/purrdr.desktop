@@ -156,7 +156,7 @@ fn a_read_only_pairing_is_told_why_it_has_no_shell(cx: &mut TestAppContext) {
     let settings = shells_page(&mut screen);
     assert!(screen.shows(
         settings,
-        "This Computer Is Paired as Read-Only and Can't Use the Login Shell"
+        "This Computer Is Paired as Read-Only and Can’t Use the Login Shell"
     ));
 }
 

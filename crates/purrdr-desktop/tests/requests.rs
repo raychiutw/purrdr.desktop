@@ -233,7 +233,7 @@ fn a_lasting_choice_stands_apart_and_says_so(cx: &mut TestAppContext) {
     let mut screen = asked(cx, request);
     assert!(shows(
         &mut screen,
-        "These choices are remembered, so you won't be asked again:"
+        "These choices are remembered, so you won’t be asked again:"
     ));
     let lasting = screen.look_up(LASTING).bounds();
     let once = screen.look_up(ALLOW).bounds();
@@ -334,7 +334,7 @@ fn a_read_only_computer_shows_the_request_without_working_buttons(cx: &mut TestA
     assert!(shows(&mut screen, "cargo test"));
     assert!(shows(
         &mut screen,
-        "This computer can only look, so it can't answer."
+        "This computer can only look, so it can’t answer."
     ));
     assert_eq!(screen.look_up(ALLOW).disabled(), Some(true));
     click(&mut screen, ALLOW);
@@ -350,7 +350,7 @@ fn an_answer_with_no_reply_is_told_until_you_put_it_away(cx: &mut TestAppContext
     assert_eq!(screen.look_up(ALLOW).disabled(), Some(true));
     screen.computer.wait(Duration::from_secs(40));
     screen.settle();
-    let unknown = "Purrdr can't tell whether your answer arrived. Check in the terminal. It won't be sent again.";
+    let unknown = "Purrdr can’t tell whether your answer arrived. Check in the terminal. It won’t be sent again.";
     assert!(shows(&mut screen, unknown));
     assert!(!shows(&mut screen, ALLOW));
     click(&mut screen, "Got It");
@@ -411,8 +411,8 @@ fn an_action_you_cannot_see_all_of_points_to_the_terminal(cx: &mut TestAppContex
     let cut = format!("{}…", "x".repeat(2000));
     let mut screen = asked(cx, judged(command("a", &cut), Some("truncated")));
     assert!(!shows(&mut screen, ALLOW));
-    assert!(shows(&mut screen, "There's more that isn't shown"));
-    let why = "The host only sent part of this, so you can't allow it here. See all of it in the terminal before you decide.";
+    assert!(shows(&mut screen, "There’s more that isn’t shown"));
+    let why = "The host only sent part of this, so you can’t allow it here. See all of it in the terminal before you decide.";
     let places =
         [why, "Open Terminal", DENY, DENY_WITH_NOTE].map(|label| screen.look_up(label).bounds());
     assert!(places[0].bottom() <= places[1].top(), "{places:?}");
@@ -431,23 +431,23 @@ fn each_reason_an_action_is_not_all_shown_is_told(cx: &mut TestAppContext) {
     let cases = [
         (
             judged(from_screen(&content), Some("truncated")),
-            "The agent collapsed 12 lines, so they can't be shown here.",
+            "The agent collapsed 12 lines, so they can’t be shown here.",
         ),
         (
             judged(from_screen(&one_line), Some("truncated")),
-            "The agent collapsed part of this, so it can't be shown here.",
+            "The agent collapsed part of this, so it can’t be shown here.",
         ),
         (
             judged(command("a", "ls"), Some("offscreen")),
-            "Part of this is outside the agent's screen, so it can't be shown here.",
+            "Part of this is outside the agent’s screen, so it can’t be shown here.",
         ),
         (
             judged(command("a", "ls"), Some("missing")),
-            "The host couldn't read what this request is for.",
+            "The host couldn’t read what this request is for.",
         ),
         (
             judged(command("a", "ls"), None),
-            "The host doesn't recognize this kind of request, so it can't tell whether everything is shown.",
+            "The host doesn’t recognize this kind of request, so it can’t tell whether everything is shown.",
         ),
     ];
     for (request, why) in cases {
@@ -469,7 +469,7 @@ fn an_allow_that_was_not_sent_says_so(cx: &mut TestAppContext) {
     );
     assert!(shows(
         &mut screen,
-        "Allow wasn't sent. The request just changed, and not all of it is shown."
+        "Allow wasn’t sent. The request just changed, and not all of it is shown."
     ));
 }
 
@@ -533,7 +533,7 @@ fn a_request_you_cannot_read_here_points_to_the_terminal(cx: &mut TestAppContext
     assert!(shows(&mut screen, DENY));
     assert!(shows(
         &mut screen,
-        "The agent didn't say what it wants to do, so you can't allow it here."
+        "The agent didn’t say what it wants to do, so you can’t allow it here."
     ));
     click(&mut screen, "Open Terminal");
     assert!(screen.computer.host.terminal().is_open());
@@ -710,7 +710,7 @@ fn a_screen_reader_reads_a_rule_that_is_listed_twice(cx: &mut TestAppContext) {
     request["permission"]["options"] =
         json!([{"index": 0, "suggestion_json": suggestion.to_string()}]);
     let mut screen = asked(cx, request);
-    let told = "In this chat, Bash won't ask again for: ls";
+    let told = "In this chat, Bash won’t ask again for: ls";
     assert_eq!(times_read(&mut screen, told), 2);
 }
 
@@ -789,7 +789,7 @@ fn a_notice_and_a_chat_that_still_waits_each_open_the_terminal(cx: &mut TestAppC
 
 #[gpui_kit::test]
 fn a_screen_reader_reads_a_tool_named_like_what_is_said_about_it(cx: &mut TestAppContext) {
-    let unsaid = "The agent didn't say what it wants to do, so you can't allow it here.";
+    let unsaid = "The agent didn’t say what it wants to do, so you can’t allow it here.";
     let mut screen = asked(cx, screen_approval("a", "t1", unsaid, &json!({})));
     assert_eq!(times_read(&mut screen, unsaid), 2);
 }

@@ -9,7 +9,7 @@ use support::{Notices, Screen};
 const VERSION: &str = concat!("Version ", env!("CARGO_PKG_VERSION"));
 const PRIVACY: &str = "https://raychiutw.github.io/purrdr/privacy/";
 const SUPPORT: &str = "https://raychiutw.github.io/purrdr/support/";
-const CANNOT_OPEN: &str = "Couldn't Open the Web Page";
+const CANNOT_OPEN: &str = "Couldn’t Open the Web Page";
 
 fn open_about(screen: &mut Screen) -> AnyWindowHandle {
     screen.choose("About Purrdr");

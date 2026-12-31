@@ -9,7 +9,7 @@ use support::{Screen, add_host, open_host_page};
 
 const HOME: &str = "HTTPS · 192.0.2.20:47821";
 const SSH: &str = "SSH · me@studio.example";
-const OTHERS: &str = "Use another connection when the one in use doesn't work";
+const OTHERS: &str = "Use another connection when the one in use doesn’t work";
 const RELAY_TOO: &str = "The relay service may be used too";
 
 fn connections(screen: &Screen) -> Connections {
@@ -83,7 +83,7 @@ fn both_switches_start_off_and_the_relay_waits_for_the_first(cx: &mut TestAppCon
     assert!(screen.shows(settings, OTHERS));
     assert!(screen.shows(
         settings,
-        "This counts toward your relay service's limits, such as messages per day and connected devices."
+        "This counts toward your relay service’s limits, such as messages per day and connected devices."
     ));
     screen.click(settings, "try-relay-too");
     assert!(!connections(&screen).tries_relay());
@@ -103,7 +103,7 @@ fn the_page_says_what_is_used_for_now_and_can_switch_back(cx: &mut TestAppContex
     assert!(!screen.shows(settings, "Switch back to HTTPS · 192.0.2.20:47821"));
     loses_home(&mut screen);
     wait(&mut screen, 16);
-    let told = format!("{HOME} didn't work, so Purrdr is using {SSH} for now.");
+    let told = format!("{HOME} didn’t work, so Purrdr is using {SSH} for now.");
     assert!(screen.shows(settings, &told));
     assert!(screen.shows(settings, "Connected · Over SSH"));
     assert!(screen.shows(settings, &format!("{HOME}, Your Choice")));
@@ -134,11 +134,11 @@ fn a_paused_one_says_why_and_can_be_resumed(cx: &mut TestAppContext) {
     }
     assert!(screen.shows(
         settings,
-        "Paused. SSH couldn't sign in without a password, and Purrdr doesn't use passwords. If your key has a passphrase, unlock it with ssh-add, then try again. When it's fixed, choose Resume from this connection's ⋯ menu."
+        "Paused. SSH couldn’t sign in without a password, and Purrdr doesn’t use passwords. If your key has a passphrase, unlock it with ssh-add, then try again. When it’s fixed, choose Resume from this connection’s ⋯ menu."
     ));
     assert!(screen.shows(
         settings,
-        "None of the connections work right now. The list of connections says why. Purrdr keeps trying the ones that aren't paused, waiting longer each time."
+        "None of the connections work right now. The list of connections says why. Purrdr keeps trying the ones that aren’t paused, waiting longer each time."
     ));
     assert!(screen.shows(settings, "Try Studio Mac again"));
 
@@ -161,11 +161,11 @@ fn a_paused_choice_is_not_said_to_come_back_by_itself(cx: &mut TestAppContext) {
     assert!(screen.shows(settings, &format!("{SSH}, Your Choice")));
     assert!(!screen.shows(
         settings,
-        "Your choice hasn't changed. Purrdr tries it first the next time it has to connect."
+        "Your choice hasn’t changed. Purrdr tries it first the next time it has to connect."
     ));
     assert!(screen.shows(
         settings,
-        "Your choice hasn't changed, but it's paused. When it's fixed, switch back."
+        "Your choice hasn’t changed, but it’s paused. When it’s fixed, switch back."
     ));
 }
 

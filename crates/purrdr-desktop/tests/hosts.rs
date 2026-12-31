@@ -146,7 +146,7 @@ fn text_that_is_not_a_link_is_pointed_out(cx: &mut TestAppContext) {
     screen.press("enter");
     assert!(screen.shows(
         main,
-        "This isn't a complete pairing link. On the host, copy the whole line that starts with purrdr, then paste it again."
+        "This isn’t a complete pairing link. On the host, copy the whole line that starts with purrdr, then paste it again."
     ));
     screen.find(main, "pairing-link");
 }
@@ -225,7 +225,7 @@ fn a_locked_password_storage_is_explained(cx: &mut TestAppContext) {
     let mut screen = Screen::open_on(computer, cx);
     let main = screen.main;
     pair(&mut screen);
-    assert!(screen.shows(main, "This Computer Can't Store the Sign-In Safely"));
+    assert!(screen.shows(main, "This Computer Can’t Store the Sign-In Safely"));
     assert!(!screen.shows(main, "purrdr pair --computer"));
 }
 

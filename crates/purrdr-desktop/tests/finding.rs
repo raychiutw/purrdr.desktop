@@ -141,7 +141,7 @@ fn a_lost_host_says_only_part_was_searched(cx: &mut TestAppContext) {
     screen.settle();
     screen.press("cmd-f");
     type_in(&mut screen, "nowhere");
-    assert!(screen.shows(main, "Earlier messages weren't searched."));
+    assert!(screen.shows(main, "Earlier messages weren’t searched."));
     assert!(!screen.shows(main, "Searching earlier messages"));
     assert!(!screen.shows(main, "Stop"));
 }

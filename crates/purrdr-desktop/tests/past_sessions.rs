@@ -104,7 +104,7 @@ fn a_search_that_finds_nothing_says_what_was_searched(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn sessions_that_may_be_open_are_pointed_out_until_the_host_can_tell(cx: &mut TestAppContext) {
     let mut screen = with_sessions(System::CURRENT, |host| host.cannot_tell_what_runs(true), cx);
-    let warning = "Can't Tell Which Sessions Are Open";
+    let warning = "Can’t Tell Which Sessions Are Open";
     assert!(shows(&mut screen, warning));
     assert!(can_resume(&mut screen));
     screen.computer.host.cannot_tell_what_runs(false);
@@ -121,7 +121,7 @@ fn a_list_that_cannot_be_read_is_read_again(cx: &mut TestAppContext) {
         host.refuses_to("sessions.list", Some(herdr_error("internal")));
     };
     let mut screen = with_sessions(System::Linux, refuse, cx);
-    assert!(shows(&mut screen, "Can't Load Old Sessions"));
+    assert!(shows(&mut screen, "Can’t Load Old Sessions"));
     screen.computer.host.refuses_to("sessions.list", None);
     let main = screen.main;
     screen.click(main, "read-sessions-again");

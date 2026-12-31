@@ -112,7 +112,7 @@ fn asks_before_showing_files(system: System, cx: &mut TestAppContext) {
         screen.title_of(files).as_deref(),
         Some("Files — Studio Mac")
     );
-    assert!(screen.shows(files, "File Management Isn't On Yet"));
+    assert!(screen.shows(files, "File Management Isn’t On Yet"));
     assert!(screen.shows(files, "Download and upload files"));
     assert_eq!(screen.computer.asked().get("files.list"), None);
 
@@ -173,7 +173,7 @@ fn the_window_comes_back_where_it_was(cx: &mut TestAppContext) {
     let files = open_files(&mut screen);
     let shown = screen.step(files, |window, _| window.bounds().size);
     assert_eq!(shown, wanted);
-    assert!(!screen.shows(files, "File Management Isn't On Yet"));
+    assert!(!screen.shows(files, "File Management Isn’t On Yet"));
 }
 
 fn folders_are_walked(system: System, cx: &mut TestAppContext) {
@@ -291,9 +291,9 @@ fn a_long_folder_says_when_the_rest_could_not_be_loaded(cx: &mut TestAppContext)
     screen.press_in(files, "cmd-f");
     screen.write_in(files, "a");
     let heard = screen.read_by_screen_reader(files).join("\n");
-    let told = "Only the first 2 items were loaded. Search and sort don't cover the rest.";
+    let told = "Only the first 2 items were loaded. Search and sort don’t cover the rest.";
     assert!(heard.contains(told), "{heard}");
-    assert!(heard.contains("Can't Show This Folder"), "{heard}");
+    assert!(heard.contains("Can’t Show This Folder"), "{heard}");
     screen.write_in(files, "zz");
     assert_eq!(banner(&mut screen, files, "files-more"), told);
     screen.press_in(files, SELECT_ALL);
@@ -347,7 +347,7 @@ fn a_read_only_pairing_can_only_browse_and_download(cx: &mut TestAppContext) {
     let menu = menu_on(&mut screen, files, "README.md");
     assert!(menu.contains(&"Download…".to_owned()));
     assert!(!menu.contains(&"Rename".to_owned()));
-    assert!(menu.contains(&"Read-Only: Can't Change Files".to_owned()));
+    assert!(menu.contains(&"Read-Only: Can’t Change Files".to_owned()));
     let report = on_this_computer(&screen, "report.csv", "1");
     drop_on(&mut screen, files, "files".into(), vec![report]);
     assert_eq!(host.managed_files().names_in(LEDGER), ["README.md"]);
@@ -415,7 +415,7 @@ fn what_cannot_be_shown_is_explained(cx: &mut TestAppContext) {
     screen.double_click(files, there("shut"));
     assert!(screen.shows(
         files,
-        "The host doesn't have permission to read this folder."
+        "The host doesn’t have permission to read this folder."
     ));
     screen.click(files, "files-back");
     host.goes_offline();
@@ -450,7 +450,7 @@ fn the_host_page_turns_files_off_again(cx: &mut TestAppContext) {
     let known = screen.cx.windows();
     screen.click(settings, "open-files-window");
     let files = screen.opened_since(&known).expect("檔案視窗");
-    assert!(screen.shows(files, "File Management Isn't On Yet"));
+    assert!(screen.shows(files, "File Management Isn’t On Yet"));
 }
 
 fn a_file_is_renamed_in_place(system: System, cx: &mut TestAppContext) {
@@ -461,7 +461,7 @@ fn a_file_is_renamed_in_place(system: System, cx: &mut TestAppContext) {
     assert!(screen.shows(files, "New name for “draft.md”"));
     screen.write_in(files, "a/b");
     screen.press_in(files, "enter");
-    assert!(status(&mut screen, files).starts_with("You can't use this name."));
+    assert!(status(&mut screen, files).starts_with("You can’t use this name."));
     screen.press_in(files, SELECT_ALL);
     screen.write_in(files, "taken.md");
     screen.press_in(files, "enter");
@@ -514,7 +514,7 @@ fn deleting_asks_first(system: System, cx: &mut TestAppContext) {
     let host = screen.computer.host.clone();
     select(&mut screen, files, "a.txt");
     screen.press_in(files, delete_key(system));
-    let told = "It will be permanently deleted from Studio Mac. You can't get it back.";
+    let told = "It will be permanently deleted from Studio Mac. You can’t get it back.";
     assert!(screen.is_asked(files, "Delete “a.txt”?"));
     assert!(screen.is_asked(files, told));
     if system == System::Mac {
@@ -557,10 +557,10 @@ fn what_was_not_deleted_is_listed(cx: &mut TestAppContext) {
     screen.press_in(files, "cmd-backspace");
     screen.answer(files, true);
     assert_eq!(host.managed_files().names_in(LEDGER), ["b.txt"]);
-    assert!(screen.shows(files, "“b.txt” Wasn't Deleted"));
+    assert!(screen.shows(files, "“b.txt” Wasn’t Deleted"));
     host.managed_files().accepts(&there("b.txt"));
     screen.click(files, "close-outcome");
-    assert!(!screen.shows(files, "“b.txt” Wasn't Deleted"));
+    assert!(!screen.shows(files, "“b.txt” Wasn’t Deleted"));
     assert_eq!(host.managed_files().names_in(LEDGER), ["b.txt"]);
 
     host.managed_files()
@@ -583,7 +583,7 @@ fn the_rest_cannot_be_tried_again_until_the_host_is_back(cx: &mut TestAppContext
     screen.press_in(files, "cmd-backspace");
     screen.answer(files, true);
     host.managed_files().accepts(&there("b.txt"));
-    let offline = "Studio Mac is offline. Try again when it's back online.";
+    let offline = "Studio Mac is offline. Try again when it’s back online.";
     let is_off = |screen: &mut Screen| screen.find(files, "try-files-again").disabled();
     assert_ne!(is_off(&mut screen), Some(true));
     assert!(!screen.shows(files, offline));
@@ -593,7 +593,7 @@ fn the_rest_cannot_be_tried_again_until_the_host_is_back(cx: &mut TestAppContext
     assert_eq!(is_off(&mut screen), Some(true));
     assert!(screen.shows(files, offline));
     strike(&mut screen, "enter");
-    assert!(screen.shows(files, "“b.txt” Wasn't Deleted"));
+    assert!(screen.shows(files, "“b.txt” Wasn’t Deleted"));
 
     host.comes_back();
     screen.computer.wait(Duration::from_secs(150));
@@ -801,7 +801,7 @@ fn the_same_name_question_waits_for_the_host_to_come_back(cx: &mut TestAppContex
     let host = screen.computer.host.clone();
     let report = on_this_computer(&screen, "report.csv", "new");
     drop_on(&mut screen, files, "files".into(), vec![report]);
-    let offline = "Studio Mac is offline. Try again when it's back online.";
+    let offline = "Studio Mac is offline. Try again when it’s back online.";
     assert!(!screen.shows(files, offline));
 
     host.goes_offline();
@@ -839,7 +839,7 @@ fn what_may_have_been_done_is_not_counted_as_tried_again(cx: &mut TestAppContext
     screen.answer(files, true);
     let again = screen.find(files, "try-files-again");
     assert_eq!(again.label(), Some("Try 1 Again"));
-    let told = "The connection dropped before the host replied. Purrdr won't repeat it by itself. Check the files first.";
+    let told = "The connection dropped before the host replied. Purrdr won’t repeat it by itself. Check the files first.";
     assert!(screen.shows(files, told));
 }
 
@@ -860,7 +860,7 @@ fn an_upload_that_may_have_arrived_is_not_sent_again(cx: &mut TestAppContext) {
     assert!(screen.shows(files, "report.csv, Not sure it finished"));
     assert!(!screen.has(files, "try-transfers-again"));
     let told =
-        "Purrdr won't resend anything that may have finished. Check the folder on the host first.";
+        "Purrdr won’t resend anything that may have finished. Check the folder on the host first.";
     assert!(screen.shows(files, told));
 }
 
@@ -893,7 +893,7 @@ fn quitting_while_a_folder_goes_up_says_a_part_may_be_left(cx: &mut TestAppConte
     let asked = screen.panels.question().expect("問題");
     assert_eq!(
         asked.told,
-        "Items not finished: 1. Unfinished files aren't kept, but part of a folder may stay on the host."
+        "Items not finished: 1. Unfinished files aren’t kept, but part of a folder may stay on the host."
     );
 }
 
@@ -942,6 +942,6 @@ fn a_program_has_no_quick_look_in_the_menu(cx: &mut TestAppContext) {
     assert!(
         asked
             .told
-            .starts_with("Purrdr doesn't recognize this kind of file")
+            .starts_with("Purrdr doesn’t recognize this kind of file")
     );
 }

@@ -70,7 +70,7 @@ fn updates_the_host(system: System, cx: &mut TestAppContext) {
     screen.settle();
     assert!(screen.shows(
         settings,
-        "Reconnecting… Once connected, the version is checked. The update isn't sent again."
+        "Reconnecting… Once connected, the version is checked. The update isn’t sent again."
     ));
     studio.is_version("0.31.0");
     studio.upkeep().is_updating(Some(false));
@@ -159,7 +159,7 @@ fn what_went_wrong_is_told_with_what_to_do_next(cx: &mut TestAppContext) {
     screen.answer(settings, true);
     assert!(screen.shows(
         settings,
-        "The host couldn't start the update. Make sure the host is online, then try again."
+        "The host couldn’t start the update. Make sure the host is online, then try again."
     ));
     studio.accepts(UPDATE);
     let again = screen.find(settings, "try-updating-again");
@@ -170,7 +170,7 @@ fn what_went_wrong_is_told_with_what_to_do_next(cx: &mut TestAppContext) {
     studio.upkeep().last_update_was("2026-12-30T01:00:00Z", why);
     studio.upkeep().is_updating(Some(false));
     wait(&mut screen, 3);
-    assert!(screen.shows(settings, "The host service wasn't updated. The host says: update failed: no space left\nMake sure the host is online, then try again."));
+    assert!(screen.shows(settings, "The host service wasn’t updated. The host says: update failed: no space left\nMake sure the host is online, then try again."));
 }
 
 #[gpui_kit::test]
@@ -240,7 +240,7 @@ fn herdr_is_installed_after_agreeing_to_what_it_changes(cx: &mut TestAppContext)
     assert_eq!(studio.upkeep().times_asked("herdr.setup"), 1);
     assert!(screen.shows(
         settings,
-        "Installing herdr on Studio Mac… It starts by itself when it's done, and this page updates."
+        "Installing herdr on Studio Mac… It starts by itself when it’s done, and this page updates."
     ));
     screen.click(settings, "leave-host");
     screen.click(settings, "leave-host");
@@ -252,7 +252,7 @@ fn herdr_is_installed_after_agreeing_to_what_it_changes(cx: &mut TestAppContext)
         "phase": "failed", "failure": "permission", "detail": "permission denied",
     }));
     wait(&mut screen, 2);
-    assert!(screen.shows(settings, "herdr wasn't installed. The host doesn't have permission to write there.\nThe host says: permission denied"));
+    assert!(screen.shows(settings, "herdr wasn’t installed. The host doesn’t have permission to write there.\nThe host says: permission denied"));
     let unix = screen.find(settings, "install-herdr-command");
     assert_eq!(unix.label(), Some("Copy the command for macOS or Linux"));
     let windows = screen.find(settings, "install-herdr-on-windows-command");
@@ -290,7 +290,7 @@ fn updates_herdr(system: System, cx: &mut TestAppContext) {
     assert!(screen.shows(settings, "Latest Version, 0.10.1"));
     screen.click(settings, "update-herdr");
     assert!(screen.is_asked(settings, "Update herdr?"));
-    assert!(screen.is_asked(settings, "Purrdr updates herdr on this host from 0.9.5 to 0.10.1. Updating doesn't interrupt agents, but herdr has to restart to use the new version, and that interrupts the agents running in it."));
+    assert!(screen.is_asked(settings, "Purrdr updates herdr on this host from 0.9.5 to 0.10.1. Updating doesn’t interrupt agents, but herdr has to restart to use the new version, and that interrupts the agents running in it."));
     assert_eq!(studio.upkeep().times_asked("herdr.update"), 0);
     screen.answer(settings, true);
     assert!(screen.shows(settings, "Updating herdr on Studio Mac…"));
@@ -324,7 +324,7 @@ fn a_herdr_that_is_too_old_is_updated_from_what_says_so(cx: &mut TestAppContext)
     studio.upkeep().newest_herdr_is(Some("0.10.1"));
     let settings = open_host_page(&mut screen);
     screen.click(settings, "open-herdr");
-    assert!(screen.shows(settings, "herdr 0.8.2 Is Too Old Purrdr needs 0.9.0 or later. Chats on this host don't show until you update."));
+    assert!(screen.shows(settings, "herdr 0.8.2 Is Too Old Purrdr needs 0.9.0 or later. Chats on this host don’t show until you update."));
     screen.click(settings, "update-herdr");
     screen.answer(settings, true);
     studio.upkeep().herdr_update_is(json!({
@@ -332,7 +332,7 @@ fn a_herdr_that_is_too_old_is_updated_from_what_says_so(cx: &mut TestAppContext)
         "command": "sudo herdr update",
     }));
     wait(&mut screen, 2);
-    assert!(screen.shows(settings, "Couldn't update herdr. The host doesn't have permission to write there.\nThe host says: permission denied"));
+    assert!(screen.shows(settings, "Couldn’t update herdr. The host doesn’t have permission to write there.\nThe host says: permission denied"));
     assert!(screen.shows(settings, "sudo herdr update"));
     assert!(screen.has(settings, "update-herdr"));
 }

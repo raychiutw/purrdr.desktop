@@ -964,7 +964,7 @@ texts! {
         zh_hant: "第三方授權",
     }
     SettingsNotSaved {
-        en: "Your changes work for now, but couldn't be saved. They will be gone the next time you open Purrdr.",
+        en: "Your changes work for now, but couldn’t be saved. They will be gone the next time you open Purrdr.",
         zh_hant: "更改已經生效，但沒有存起來。下次開啟 Purrdr 時會恢復原本的設定。",
     }
     Menu {
@@ -1008,7 +1008,7 @@ texts! {
         zh_hant: "你目前使用 {name}。",
     }
     WhatsNew {
-        en: "What's New",
+        en: "What’s New",
         zh_hant: "更新內容",
     }
     Download {
@@ -1016,7 +1016,7 @@ texts! {
         zh_hant: "下載",
     }
     UpToDate {
-        en: "You're Up to Date",
+        en: "You’re Up to Date",
         zh_hant: "已是最新版本",
     }
     LatestVersion {
@@ -1028,11 +1028,11 @@ texts! {
         zh_hant: "好",
     }
     CannotCheckForUpdates {
-        en: "Couldn't Check for Updates",
+        en: "Couldn’t Check for Updates",
         zh_hant: "無法檢查更新",
     }
     GitHubUnreachable {
-        en: "Can't reach GitHub. Make sure this computer is online, then try again.",
+        en: "Can’t reach GitHub. Make sure this computer is online, then try again.",
         zh_hant: "連不上 GitHub。請確認這台電腦已連上網路，再試一次。",
     }
     GitHubBusy {
@@ -1040,7 +1040,7 @@ texts! {
         zh_hant: "這個網路向 GitHub 查詢太多次，暫時不能再查。請一小時後再試一次。",
     }
     GitHubUnreadable {
-        en: "GitHub isn't answering properly right now. Try again later.",
+        en: "GitHub isn’t answering properly right now. Try again later.",
         zh_hant: "GitHub 現在無法正常回應。請稍後再試一次。",
     }
     OpenPurrdr {
@@ -1132,7 +1132,7 @@ texts! {
         zh_hant: "拷貝版本",
     }
     CannotOpenWebPage {
-        en: "Couldn't Open the Web Page",
+        en: "Couldn’t Open the Web Page",
         zh_hant: "打不開網頁",
     }
     OpenItYourself {
@@ -1184,7 +1184,7 @@ texts! {
         zh_hant: "在新視窗中開啟",
     }
     ChatTabWasClosed {
-        en: "This Chat's Tab Was Closed",
+        en: "This Chat’s Tab Was Closed",
         zh_hant: "這個聊天的 Tab 已經關閉",
     }
     ChatHistoryStays {
@@ -1212,7 +1212,7 @@ texts! {
         zh_hant: "通知",
     }
     HowNotificationsWork {
-        en: "Get notified on this computer when an agent needs you. This doesn't change the settings on your phone.",
+        en: "Get notified on this computer when an agent needs you. This doesn’t change the settings on your phone.",
         zh_hant: "Agent 需要你時，在這台電腦通知你。只影響這台電腦，不會改手機的設定。",
     }
     NotificationSound {
@@ -1224,7 +1224,7 @@ texts! {
         zh_hant: "只有「需要你」的通知有聲音",
     }
     NoNotificationSound {
-        en: "Notifications on this system don't support sounds, so there's no sound.",
+        en: "Notifications on this system don’t support sounds, so there’s no sound.",
         zh_hant: "這個系統的通知不支援聲音，所以沒有提示音。",
     }
     ShowMessageInNotifications {
@@ -1264,11 +1264,11 @@ texts! {
         zh_hant: "系統擋掉了 Purrdr 的通知",
     }
     BlockedByMac {
-        en: "Notifications for Purrdr are turned off in macOS System Settings, so you won't get any. Allow them there.",
+        en: "Notifications for Purrdr are turned off in macOS System Settings, so you won’t get any. Allow them there.",
         zh_hant: "macOS 的「系統設定」裡關閉了 Purrdr 的通知，所以你收不到。請到那裡允許 Purrdr 通知。",
     }
     BlockedByWindows {
-        en: "Either Purrdr's notifications or all notifications are turned off in Windows, so you won't get any. Check both in Windows Settings. If you can't change them, they're managed by your organization.",
+        en: "Either Purrdr’s notifications or all notifications are turned off in Windows, so you won’t get any. Check both in Windows Settings. If you can’t change them, they’re managed by your organization.",
         zh_hant: "Windows 關閉了 Purrdr 的通知，或關閉了全部程式的通知，所以你收不到。請到 Windows 的「設定」確認兩個都開著。如果不能更改，是由管理這台電腦的單位設定的。",
     }
     NotGettingNotifications {
@@ -1276,7 +1276,7 @@ texts! {
         zh_hant: "收不到通知？",
     }
     MayBeBlocked {
-        en: "Purrdr can't tell whether this system is blocking its notifications. Check that they're allowed in system settings.",
+        en: "Purrdr can’t tell whether this system is blocking its notifications. Check that they’re allowed in system settings.",
         zh_hant: "Purrdr 在這個系統上看不到通知有沒有被擋。請到系統設定，確認已允許 Purrdr 通知。",
     }
     OpenMacSettings {
@@ -1328,11 +1328,11 @@ texts! {
         zh_hant: "可以從 {from} 更新到 {to}。",
     }
     ServiceOnHostNotUpdated {
-        en: "Host Service on {name} Wasn't Updated",
+        en: "Host Service on {name} Wasn’t Updated",
         zh_hant: "{name} 的主機服務沒有更新",
     }
     ServiceKeepsWorking {
-        en: "It's still {version} and keeps working.",
+        en: "It’s still {version} and keeps working.",
         zh_hant: "還是 {version}，可以繼續使用。",
     }
     PlanUsageRunningLow {
@@ -1412,7 +1412,7 @@ texts! {
         zh_hant: "關閉視窗後，Purrdr 會留在系統匣。要完全結束，請在系統匣的 Purrdr 圖示上按右鍵，選「結束 Purrdr」。",
     }
     WhereTheIconIs {
-        en: "If you don't see the icon, click ^ on the taskbar, then drag the icon onto the taskbar.",
+        en: "If you don’t see the icon, click ^ on the taskbar, then drag the icon onto the taskbar.",
         zh_hant: "看不到圖示時，按工作列的「^」，把圖示拖到工作列上。",
     }
     NoTray {
@@ -1480,11 +1480,11 @@ texts! {
         zh_hant: "要使用這個功能，請先把 Purrdr 移到「應用程式」，再從那裡打開。",
     }
     NotOpeningAtLogin {
-        en: "Couldn't turn this on. Try again.",
+        en: "Couldn’t turn this on. Try again.",
         zh_hant: "沒辦法開啟，請再試一次。",
     }
     StillOpeningAtLogin {
-        en: "Couldn't turn this off. Try again.",
+        en: "Couldn’t turn this off. Try again.",
         zh_hant: "沒辦法關閉，請再試一次。",
     }
     ShowInMenuBar {
@@ -1504,11 +1504,11 @@ texts! {
         zh_hant: "需要你和未讀的聊天數。沒有開啟通知時也會顯示。",
     }
     DockNumberBlocked {
-        en: "The Dock Number Isn't Showing",
+        en: "The Dock Number Isn’t Showing",
         zh_hant: "Dock 圖示沒有顯示數字",
     }
     HowToAllowBadges {
-        en: "macOS isn't allowing badges for Purrdr. In System Settings, allow notifications for Purrdr and turn on “Badge application icon”.",
+        en: "macOS isn’t allowing badges for Purrdr. In System Settings, allow notifications for Purrdr and turn on “Badge application icon”.",
         zh_hant: "macOS 沒有允許 Purrdr 的標記。請到「系統設定」允許 Purrdr 的通知，並打開「標記應用程式圖像」。",
     }
     Copy {
@@ -1560,7 +1560,7 @@ texts! {
         zh_hant: "加入這台電腦",
     }
     HostServiceStopped {
-        en: "The host service on this computer isn't running. To start it, open a terminal and run this. Then come back and check again.",
+        en: "The host service on this computer isn’t running. To start it, open a terminal and run this. Then come back and check again.",
         zh_hant: "這台電腦的主機服務沒有在執行。要啟動它，請打開終端機，執行這個指令，再回來重新檢查。",
     }
     CheckAgain {
@@ -1588,11 +1588,11 @@ texts! {
         zh_hant: "你打開的配對連結已經填好下面的內容。",
     }
     ConnectsWhenAdded {
-        en: "Purrdr hasn't connected yet. It connects only when you click Add.",
+        en: "Purrdr hasn’t connected yet. It connects only when you click Add.",
         zh_hant: "Purrdr 還沒有連線，按「加入」才會連線。",
     }
     RelayIfUnreachable {
-        en: "Use Relay If It Can't Connect",
+        en: "Use Relay If It Can’t Connect",
         zh_hant: "連不到時改用中繼",
     }
     RelayAllowed {
@@ -1612,27 +1612,27 @@ texts! {
         zh_hant: "只加入你自己的主機",
     }
     AddOnlyYourHostsNext {
-        en: "If you didn't create this link yourself, click Cancel.",
+        en: "If you didn’t create this link yourself, click Cancel.",
         zh_hant: "如果不是你自己產生的連結，請按「取消」。",
     }
     LinkNotUnderstood {
-        en: "Can't Open This Link",
+        en: "Can’t Open This Link",
         zh_hant: "看不懂這個連結",
     }
     LinkNotUnderstoodNext {
-        en: "Purrdr can't open this link, so it was ignored. Nothing was changed. If it's a pairing link, create a new one on the host.",
+        en: "Purrdr can’t open this link, so it was ignored. Nothing was changed. If it’s a pairing link, create a new one on the host.",
         zh_hant: "Purrdr 打不開這個連結，已經略過，沒有任何改變。如果是配對連結，請在主機上重新產生一個。",
     }
     LinkedChatNotFound {
-        en: "Can't Find This Chat",
+        en: "Can’t Find This Chat",
         zh_hant: "找不到這個聊天",
     }
     LinkedChatNotFoundNext {
-        en: "The chat was closed, or it's on a host you haven't added.",
+        en: "The chat was closed, or it’s on a host you haven’t added.",
         zh_hant: "這個聊天已經關閉，或是在還沒加入的主機上。",
     }
     LinkedHostNotAdded {
-        en: "This Host Hasn't Been Added",
+        en: "This Host Hasn’t Been Added",
         zh_hant: "還沒有加入這台主機",
     }
     LinkedHostNotAddedNext {
@@ -1652,7 +1652,7 @@ texts! {
         zh_hant: "要改用新的連結嗎？",
     }
     AskToUseNewLinkNext {
-        en: "You're adding another host. Using the new link replaces what you've entered.",
+        en: "You’re adding another host. Using the new link replaces what you’ve entered.",
         zh_hant: "你正在新增另一台主機。改用新的連結會取代已經填的內容。",
     }
     UseNewLink {
@@ -1668,7 +1668,7 @@ texts! {
         zh_hant: "主機上的那個畫面先不要關。",
     }
     NotALink {
-        en: "This isn't a complete pairing link. On the host, copy the whole line that starts with purrdr, then paste it again.",
+        en: "This isn’t a complete pairing link. On the host, copy the whole line that starts with purrdr, then paste it again.",
         zh_hant: "這不是完整的配對連結。請在主機拷貝開頭是 purrdr 的整行，再貼一次。",
     }
     SeveralLinks {
@@ -1704,7 +1704,7 @@ texts! {
         zh_hant: "配對碼",
     }
     NotAnAddress {
-        en: "This isn't an address Purrdr can use. Type the whole address the host shows next to Address.",
+        en: "This isn’t an address Purrdr can use. Type the whole address the host shows next to Address.",
         zh_hant: "這不是能用的位址。請完整輸入主機在 Address 後面顯示的位址。",
     }
     IsThisYourHost {
@@ -1712,7 +1712,7 @@ texts! {
         zh_hant: "這是你的主機嗎？",
     }
     CannotTellByItself {
-        en: "This computer can't tell on its own whether {name} is your host, so please compare. Your pairing code hasn't been sent yet.",
+        en: "This computer can’t tell on its own whether {name} is your host, so please compare. Your pairing code hasn’t been sent yet.",
         zh_hant: "這台電腦沒辦法自己判斷 {name} 是不是你的主機，請你比對一下。配對碼還沒有送出。",
     }
     RunInAnotherTerminal {
@@ -1748,19 +1748,19 @@ texts! {
         zh_hant: "正在加入這台電腦…",
     }
     CannotConnectDirectly {
-        en: "Can't Connect Directly",
+        en: "Can’t Connect Directly",
         zh_hant: "沒辦法直接連到主機",
     }
     DirectUnreachable {
-        en: "This computer can't reach the host's address. The two may be on different networks.",
+        en: "This computer can’t reach the host’s address. The two may be on different networks.",
         zh_hant: "這台電腦連不到主機的位址，可能是兩邊不在同一個網路。",
     }
     DirectNotConfirmed {
-        en: "Something answered at the host's address, but this computer can't confirm it is the host. Nothing was sent.",
+        en: "Something answered at the host’s address, but this computer can’t confirm it is the host. Nothing was sent.",
         zh_hant: "主機的位址有回應，但沒辦法確認那就是你的主機。沒有送出任何資料。",
     }
     DirectNotRunning {
-        en: "The host's address answered, but the host service isn't running.",
+        en: "The host’s address answered, but the host service isn’t running.",
         zh_hant: "主機的位址有回應，但主機服務沒有在執行。",
     }
     AskToUseRelay {
@@ -1812,7 +1812,7 @@ texts! {
         zh_hant: "連結只能用一次，幾分鐘後就失效。請在主機再執行一次。",
     }
     CodeNotAccepted {
-        en: "This Pairing Code Didn't Work",
+        en: "This Pairing Code Didn’t Work",
         zh_hant: "這個配對碼不能用",
     }
     CodeNotAcceptedNext {
@@ -1848,7 +1848,7 @@ texts! {
         zh_hant: "沒有送出任何資料。請在你要加入的主機執行，再試一次。",
     }
     StoppedHalfwayNext {
-        en: "Partway through, the host's identity changed, so Purrdr can't tell if it's still the same host. It stopped and didn't add the host. Check your network, then run this on the host again. If the host lists this computer as a device, remove it there.",
+        en: "Partway through, the host’s identity changed, so Purrdr can’t tell if it’s still the same host. It stopped and didn’t add the host. Check your network, then run this on the host again. If the host lists this computer as a device, remove it there.",
         zh_hant: "加入到一半，主機的身分變了，沒辦法確認還是同一台，所以 Purrdr 停下來了，沒有加入主機。請檢查網路，然後在主機再執行一次。如果主機的裝置清單多出這台電腦，請在主機移除它。",
     }
     HostTooOld {
@@ -1868,7 +1868,7 @@ texts! {
         zh_hant: "請確認主機已開機、沒有睡眠，而且連得上網路，然後在主機再執行一次。",
     }
     HostUnreachable {
-        en: "Can't Reach the Host",
+        en: "Can’t Reach the Host",
         zh_hant: "連不到主機",
     }
     HostUnreachableNext {
@@ -1876,15 +1876,15 @@ texts! {
         zh_hant: "請確認主機已開機、沒有睡眠，而且這台電腦所在的網路連得到它，然後在主機再執行一次。",
     }
     HostNotTrusted {
-        en: "Can't Confirm This Is Your Host",
+        en: "Can’t Confirm This Is Your Host",
         zh_hant: "沒辦法確認這是你的主機",
     }
     HostNotTrustedNext {
-        en: "The host's address answered with a certificate this computer doesn't trust, so nothing was sent. Networks that ask you to sign in can cause this. Check your network, then run this on the host again.",
+        en: "The host’s address answered with a certificate this computer doesn’t trust, so nothing was sent. Networks that ask you to sign in can cause this. Check your network, then run this on the host again.",
         zh_hant: "主機的位址出示了這台電腦不信任的憑證，所以沒有送出任何資料。需要登入的網路（例如旅館 Wi-Fi）可能會這樣。請檢查網路，然後在主機再執行一次。",
     }
     HostNotRunning {
-        en: "The Host Service Isn't Running",
+        en: "The Host Service Isn’t Running",
         zh_hant: "主機服務沒有在執行",
     }
     HostNotRunningNext {
@@ -1892,19 +1892,19 @@ texts! {
         zh_hant: "要啟動它，請在主機打開終端機，執行這個指令，然後再執行 purrdr pair --computer，再試一次。",
     }
     AddressNotListed {
-        en: "The Host Doesn't List This Address",
+        en: "The Host Doesn’t List This Address",
         zh_hant: "主機的位址清單沒有這個位址",
     }
     AddressNotListedNext {
-        en: "This address reaches the host, but it isn't one the host gives out. Run this on the host to see which addresses you can use, then run purrdr pair --computer there and try again.",
+        en: "This address reaches the host, but it isn’t one the host gives out. Run this on the host to see which addresses you can use, then run purrdr pair --computer there and try again.",
         zh_hant: "這個位址連得到主機，但不在主機公布的位址裡。請在主機執行這個指令，看看可以用哪些位址，然後再執行 purrdr pair --computer，再試一次。",
     }
     RelayUnreachable {
-        en: "Can't Reach the Relay Service",
+        en: "Can’t Reach the Relay Service",
         zh_hant: "連不上中繼服務",
     }
     RelayUnreachableNext {
-        en: "This network may be blocking it. Try another network, such as your phone's hotspot. Then run this on the host again.",
+        en: "This network may be blocking it. Try another network, such as your phone’s hotspot. Then run this on the host again.",
         zh_hant: "可能是目前的網路擋住了。請換一個網路，例如手機的個人熱點，然後在主機再執行一次。",
     }
     RelayBusy {
@@ -1932,11 +1932,11 @@ texts! {
         zh_hant: "請等一分鐘，然後在主機再執行一次。",
     }
     NoSecureStorage {
-        en: "This Computer Can't Store the Sign-In Safely",
+        en: "This Computer Can’t Store the Sign-In Safely",
         zh_hant: "這台電腦沒辦法安全保存登入資料",
     }
     NoSecureStorageNext {
-        en: "Purrdr keeps it only in your system's password storage, which isn't responding. Unlock or turn on that storage, then try again. The host was not contacted.",
+        en: "Purrdr keeps it only in your system’s password storage, which isn’t responding. Unlock or turn on that storage, then try again. The host was not contacted.",
         zh_hant: "Purrdr 只把登入資料放在系統的密碼儲存區，但它現在沒有回應。請先解鎖或開啟它，再試一次。還沒有聯絡主機。",
     }
     UseSsh {
@@ -1956,7 +1956,7 @@ texts! {
         zh_hant: "例如 SSH 設定裡的名稱，或 user@host -p 2222。",
     }
     NewToSsh {
-        en: "This computer hasn't connected to {name} with SSH before, so please compare. Purrdr hasn't signed in yet.",
+        en: "This computer hasn’t connected to {name} with SSH before, so please compare. Purrdr hasn’t signed in yet.",
         zh_hant: "這台電腦還沒有以 SSH 連過 {name}，請你比對一下。Purrdr 還沒有登入。",
     }
     RunOnHostItself {
@@ -1968,7 +1968,7 @@ texts! {
         zh_hant: "Windows 改在 PowerShell 執行：",
     }
     LookUpHostKey {
-        en: "Find the host's SSH fingerprint in a way you trust.",
+        en: "Find the host’s SSH fingerprint in a way you trust.",
         zh_hant: "用你信任的方式，找出主機的 SSH 指紋。",
     }
     WhoKnowsHostKey {
@@ -1988,47 +1988,47 @@ texts! {
         zh_hant: "如果不同，請按「取消」。回應的可能不是你的主機。",
     }
     HowSshSignsIn {
-        en: "Purrdr signs in with this computer's ssh, using your own settings and keys. It never asks for a password. The host needs the host service.",
+        en: "Purrdr signs in with this computer’s ssh, using your own settings and keys. It never asks for a password. The host needs the host service.",
         zh_hant: "Purrdr 用這台電腦的 ssh 登入，沿用你原本的設定與金鑰，不會要你輸入密碼。主機要先裝好主機服務。",
     }
     NotAnSshDestination {
-        en: "Purrdr can't use this. Enter only a name or user@host. You can add -p and a port number. Put any other options in your SSH settings.",
+        en: "Purrdr can’t use this. Enter only a name or user@host. You can add -p and a port number. Put any other options in your SSH settings.",
         zh_hant: "這個內容不能用。只能輸入名稱或 user@host，後面可以加 -p 和埠號。其他選項請寫在你的 SSH 設定裡。",
     }
     NoSsh {
-        en: "This Computer Doesn't Have SSH",
+        en: "This Computer Doesn’t Have SSH",
         zh_hant: "這台電腦沒有 SSH",
     }
     NoSshNext {
-        en: "Purrdr couldn't find the ssh program. On Windows, add OpenSSH Client in Settings, under Optional features. On Linux, install your system's OpenSSH client. Then quit Purrdr, open it again, and add the host.",
+        en: "Purrdr couldn’t find the ssh program. On Windows, add OpenSSH Client in Settings, under Optional features. On Linux, install your system’s OpenSSH client. Then quit Purrdr, open it again, and add the host.",
         zh_hant: "找不到 ssh 這個程式。Windows 請到「設定」的「選用功能」加入「OpenSSH 用戶端」；Linux 請安裝系統的 OpenSSH 用戶端。裝好後結束 Purrdr 再重新打開，然後加入主機。",
     }
     SshUnreachable {
-        en: "Can't Reach the Host with SSH",
+        en: "Can’t Reach the Host with SSH",
         zh_hant: "以 SSH 連不到主機",
     }
     SshUnreachableNext {
-        en: "The reason isn't known. Check what you entered, and that the host is on, awake, and has SSH turned on. If you go through another computer to get there, check that one too. If ssh connects in a terminal on this computer, try again here.",
+        en: "The reason isn’t known. Check what you entered, and that the host is on, awake, and has SSH turned on. If you go through another computer to get there, check that one too. If ssh connects in a terminal on this computer, try again here.",
         zh_hant: "沒辦法確定原因。請檢查輸入的內容，並確認主機已開機、沒有睡眠，而且開啟了 SSH。如果中間要經過另一台電腦，也請檢查那一台。在這台電腦的終端機用 ssh 連得上之後，再試一次。",
     }
     SshNeedsPassword {
-        en: "SSH Couldn't Sign In Without a Password",
+        en: "SSH Couldn’t Sign In Without a Password",
         zh_hant: "SSH 沒有密碼就登入不了",
     }
     SshNeedsPasswordNext {
-        en: "Purrdr doesn't use passwords, so it can't sign in here. Set up an SSH key for this host. If your key is locked with a passphrase, unlock it with ssh-add first. When ssh signs in from a terminal without asking anything, try again.",
+        en: "Purrdr doesn’t use passwords, so it can’t sign in here. Set up an SSH key for this host. If your key is locked with a passphrase, unlock it with ssh-add first. When ssh signs in from a terminal without asking anything, try again.",
         zh_hant: "Purrdr 不使用密碼，所以沒辦法登入。請為這台主機設定 SSH 金鑰；如果金鑰有密語，請先用 ssh-add 解鎖。在終端機用 ssh 登入時不會再問任何問題之後，再試一次。",
     }
     SshKeyRefused {
-        en: "SSH Couldn't Sign In with Your Keys",
+        en: "SSH Couldn’t Sign In with Your Keys",
         zh_hant: "SSH 用你的金鑰登入不了",
     }
     SshKeyRefusedNext {
-        en: "Check the user name, and that this computer's public key was added to the host. If your key is locked with a passphrase, unlock it with ssh-add first. When ssh signs in from a terminal without asking anything, try again.",
+        en: "Check the user name, and that this computer’s public key was added to the host. If your key is locked with a passphrase, unlock it with ssh-add first. When ssh signs in from a terminal without asking anything, try again.",
         zh_hant: "請檢查使用者名稱，並確認這台電腦的公鑰已經加到主機上。如果金鑰有密語，請先用 ssh-add 解鎖。在終端機用 ssh 登入時不會再問任何問題之後，再試一次。",
     }
     SshHostKeyChanged {
-        en: "The Host's Fingerprint Has Changed",
+        en: "The Host’s Fingerprint Has Changed",
         zh_hant: "主機的指紋和之前不同",
     }
     SshHostKeyChangedNext {
@@ -2036,7 +2036,7 @@ texts! {
         zh_hant: "Purrdr 在登入之前就停下來了。可能是主機重裝過，也可能是別台電腦冒充它。請先查清楚為什麼不同。確定沒有問題後，在這台電腦的終端機用 ssh 連線，照警告處理好舊的紀錄。ssh 登入時不再出現警告之後，再加入一次。",
     }
     SshRecordMissing {
-        en: "The Host's Fingerprint Isn't on Record",
+        en: "The Host’s Fingerprint Isn’t on Record",
         zh_hant: "沒有這台主機的指紋紀錄",
     }
     SshRecordMissingNext {
@@ -2044,11 +2044,11 @@ texts! {
         zh_hant: "Purrdr 在登入之前就停下來了。請再試一次，比對指紋。",
     }
     NoHostService {
-        en: "The Host Service Isn't Installed There",
+        en: "The Host Service Isn’t Installed There",
         zh_hant: "那台電腦沒有安裝主機服務",
     }
     NoHostServiceNext {
-        en: "SSH signed in, but the user you signed in as doesn't have the host service. Install it on that computer as the same user, then try again. The steps are at github.com/raychiutw/purrdr.host.",
+        en: "SSH signed in, but the user you signed in as doesn’t have the host service. Install it on that computer as the same user, then try again. The steps are at github.com/raychiutw/purrdr.host.",
         zh_hant: "SSH 登入成功，但登入的那個使用者沒有安裝主機服務。請在那台電腦以同一個使用者安裝，再試一次。安裝步驟在 github.com/raychiutw/purrdr.host。",
     }
     StartOverSshNext {
@@ -2060,23 +2060,23 @@ texts! {
         zh_hant: "請在主機以登入的那個使用者執行這個指令。更新完成後再試一次。",
     }
     FailedOverSshNext {
-        en: "The reason isn't known. Check that ssh signs in from a terminal on this computer without asking anything, then try again.",
+        en: "The reason isn’t known. Check that ssh signs in from a terminal on this computer without asking anything, then try again.",
         zh_hant: "原因不明。請確認在這台電腦的終端機用 ssh 登入時不會問任何問題，再試一次。",
     }
     HostNotSaved {
-        en: "The Host Couldn't Be Saved",
+        en: "The Host Couldn’t Be Saved",
         zh_hant: "主機沒有存起來",
     }
     HostNotSavedNext {
-        en: "Nothing was kept on this computer. Make sure your system's password storage is unlocked and the disk isn't full. Then run this on the host again.",
+        en: "Nothing was kept on this computer. Make sure your system’s password storage is unlocked and the disk isn’t full. Then run this on the host again.",
         zh_hant: "這台電腦沒有留下任何資料。請確認系統的密碼儲存區已解鎖、磁碟還有空間，然後在主機再執行一次。",
     }
     PairingFailed {
-        en: "The Host Couldn't Be Added",
+        en: "The Host Couldn’t Be Added",
         zh_hant: "沒有加入主機",
     }
     PairingFailedNext {
-        en: "The connection ended and the reason isn't known. Make sure the host is online, then run this on the host again.",
+        en: "The connection ended and the reason isn’t known. Make sure the host is online, then run this on the host again.",
         zh_hant: "連線中斷了，原因不明。請確認主機連得上網路，然後在主機再執行一次。",
     }
     UpdateHereNext {
@@ -2088,11 +2088,11 @@ texts! {
         zh_hant: "請等一分鐘再試一次。",
     }
     NotSavedHereNext {
-        en: "Make sure your system's password storage is unlocked and the disk isn't full. Then try again.",
+        en: "Make sure your system’s password storage is unlocked and the disk isn’t full. Then try again.",
         zh_hant: "請確認系統的密碼儲存區已解鎖、磁碟還有空間，再試一次。",
     }
     FailedHereNext {
-        en: "The host service on this computer didn't answer as expected. To see how it is doing, open a terminal and run this. Then try again.",
+        en: "The host service on this computer didn’t answer as expected. To see how it is doing, open a terminal and run this. Then try again.",
         zh_hant: "這台電腦的主機服務沒有正常回應。請打開終端機，執行這個指令看看它的狀況，再試一次。",
     }
     ThisComputerMayRemain {
@@ -2108,27 +2108,27 @@ texts! {
         zh_hant: "剛才取消加入的主機，裝置清單可能還留著這台電腦。要確認的話，請在主機執行這個指令；看到這台電腦時，再執行 purrdr revoke 加上它的 ID。",
     }
     HostKeysStay {
-        en: "This computer may still have the SSH host key record for {name}. To delete it, open ssh_known_hosts in Purrdr's settings folder and remove the matching line.",
+        en: "This computer may still have the SSH host key record for {name}. To delete it, open ssh_known_hosts in Purrdr’s settings folder and remove the matching line.",
         zh_hant: "這台電腦可能還留著 {name} 的 SSH 主機金鑰紀錄。要刪除的話，請打開 Purrdr 設定資料夾裡的 ssh_known_hosts，刪掉對應的那一行。",
     }
     SettingsDamaged {
-        en: "Some of your settings couldn't be read, so Purrdr is using its defaults for them. The original file was kept in the settings folder as {name}. If a host is missing, add it again.",
+        en: "Some of your settings couldn’t be read, so Purrdr is using its defaults for them. The original file was kept in the settings folder as {name}. If a host is missing, add it again.",
         zh_hant: "有些設定讀不出來，先改用預設值。原本的檔案已經留在設定資料夾，檔名是 {name}。如果少了主機，請重新加入。",
     }
     SettingsUnreadable {
-        en: "Your settings couldn't be read. To keep them safe, changes you make now won't be saved. Quit Purrdr and open it again.",
+        en: "Your settings couldn’t be read. To keep them safe, changes you make now won’t be saved. Quit Purrdr and open it again.",
         zh_hant: "讀不到你的設定。為了不弄丟原本的內容，這次的更改不會存起來。請結束 Purrdr 再重新打開。",
     }
     AlreadyOpen {
-        en: "Purrdr is already open. Look for its window. If you can't find it, quit Purrdr and open it again.",
+        en: "Purrdr is already open. Look for its window. If you can’t find it, quit Purrdr and open it again.",
         zh_hant: "Purrdr 已經開著。請找一下它的視窗；找不到的話，先結束 Purrdr 再重新打開。",
     }
     CannotStart {
-        en: "Purrdr couldn't open. Close some other apps and try again. If that doesn't help, restart your computer.",
+        en: "Purrdr couldn’t open. Close some other apps and try again. If that doesn’t help, restart your computer.",
         zh_hant: "Purrdr 打不開。請關掉一些其他程式再試一次；還是不行的話，請重新啟動電腦。",
     }
     CannotOpenWindow {
-        en: "Purrdr couldn't open its window. Restart your computer and try again.",
+        en: "Purrdr couldn’t open its window. Restart your computer and try again.",
         zh_hant: "Purrdr 開不了視窗。請重新啟動電腦，再試一次。",
     }
     GotIt {
@@ -2172,11 +2172,11 @@ texts! {
         zh_hant: "這裡還沒有內容。Agent 開始後，訊息會顯示在這裡。",
     }
     ConversationUnreadable {
-        en: "Can't read this chat right now. Trying again…",
+        en: "Can’t read this chat right now. Trying again…",
         zh_hant: "暫時讀不到這個聊天，正在再試一次…",
     }
     ConversationBehind {
-        en: "Can't get new messages right now. Trying again…",
+        en: "Can’t get new messages right now. Trying again…",
         zh_hant: "暫時收不到新訊息，正在再試一次…",
     }
     UpdateToRead {
@@ -2252,7 +2252,7 @@ texts! {
         zh_hant: "正在連到終端機…",
     }
     TerminalReconnecting {
-        en: "The connection was lost. Reconnecting… What you type now isn't sent.",
+        en: "The connection was lost. Reconnecting… What you type now isn’t sent.",
         zh_hant: "連線中斷，正在重新連線…現在打的字不會送出。",
     }
     TerminalReadOnly {
@@ -2284,7 +2284,7 @@ texts! {
         zh_hant: "終端機裡的程式已經結束。",
     }
     TerminalInterrupted {
-        en: "The connection was lost. The last things you typed may not have arrived, and won't be sent again.",
+        en: "The connection was lost. The last things you typed may not have arrived, and won’t be sent again.",
         zh_hant: "連線中斷了。最後打的字可能沒有送到，也不會再送一次。",
     }
     TerminalEnded {
@@ -2292,7 +2292,7 @@ texts! {
         zh_hant: "終端機結束了，原因不明。",
     }
     PastedTooMuch {
-        en: "That's too much to paste at once, so nothing was sent. Paste it in smaller parts.",
+        en: "That’s too much to paste at once, so nothing was sent. Paste it in smaller parts.",
         zh_hant: "貼上的內容太長，沒有送出。請分成幾次貼上。",
     }
     SearchChats {
@@ -2404,7 +2404,7 @@ texts! {
         zh_hant: "{name} 離線",
     }
     OutOfReachForLong {
-        en: "It hasn't been reachable for 15 minutes.",
+        en: "It hasn’t been reachable for 15 minutes.",
         zh_hant: "已經 15 分鐘連不上。",
     }
     NamedHostIsBack {
@@ -2596,7 +2596,7 @@ texts! {
         zh_hant: "下移",
     }
     HowToOrder {
-        en: "Drag to change the order, or select a connection's ⋯ button and press {key}-Up or {key}-Down. If you remove the one in use, Purrdr goes to the first one left.",
+        en: "Drag to change the order, or select a connection’s ⋯ button and press {key}-Up or {key}-Down. If you remove the one in use, Purrdr goes to the first one left.",
         zh_hant: "拖拉可以調整順序；也可以移到「⋯」按鈕，按 {key} 加上、下鍵。移除目前使用的那一種時，會改用剩下的第一種。",
     }
     MethodUsedForNow {
@@ -2616,7 +2616,7 @@ texts! {
         zh_hant: "先暫停幾分鐘。{reason}",
     }
     MethodPaused {
-        en: "Paused. {reason} When it's fixed, choose Resume from this connection's ⋯ menu.",
+        en: "Paused. {reason} When it’s fixed, choose Resume from this connection’s ⋯ menu.",
         zh_hant: "已暫停使用。{reason}處理好之後，在這一種的「⋯」選「恢復使用」。",
     }
     MethodLeadsElsewhere {
@@ -2628,11 +2628,11 @@ texts! {
         zh_hant: "這台電腦已經不能用這種方式登入。請把這種連線方式再新增一次，或改用別種。",
     }
     TryOthers {
-        en: "Use another connection when the one in use doesn't work",
+        en: "Use another connection when the one in use doesn’t work",
         zh_hant: "連不上時自動改用其他連線方式",
     }
     HowTryingOthersWorks {
-        en: "Purrdr tries the others in the order above. It never changes a connection that's working.",
+        en: "Purrdr tries the others in the order above. It never changes a connection that’s working.",
         zh_hant: "目前使用的那一種連不上時，依上面的順序試其他種。連著的時候不會更換。",
     }
     TryRelayToo {
@@ -2640,19 +2640,19 @@ texts! {
         zh_hant: "也可以自動改用中繼服務",
     }
     RelayHasLimits {
-        en: "This counts toward your relay service's limits, such as messages per day and connected devices.",
+        en: "This counts toward your relay service’s limits, such as messages per day and connected devices.",
         zh_hant: "會用到中繼服務的額度，例如每天的訊息數，以及同時連線的裝置數。",
     }
     UsingInstead {
-        en: "{current} didn't work, so Purrdr is using {name} for now.",
+        en: "{current} didn’t work, so Purrdr is using {name} for now.",
         zh_hant: "「{current}」連不上，暫時改用「{name}」。",
     }
     WhenItGoesBack {
-        en: "Your choice hasn't changed. Purrdr tries it first the next time it has to connect.",
+        en: "Your choice hasn’t changed. Purrdr tries it first the next time it has to connect.",
         zh_hant: "你選的連線方式沒有變。下次需要重新連線時，會先試你選的那一種。",
     }
     WhenFixedSwitchBack {
-        en: "Your choice hasn't changed, but it's paused. When it's fixed, switch back.",
+        en: "Your choice hasn’t changed, but it’s paused. When it’s fixed, switch back.",
         zh_hant: "你選的連線方式沒有變，但已經暫停使用。處理好之後，再按「切回」。",
     }
     SwitchBack {
@@ -2664,15 +2664,15 @@ texts! {
         zh_hant: "切回「{name}」",
     }
     NothingWorks {
-        en: "None of the connections work right now. The list of connections says why. Purrdr keeps trying the ones that aren't paused, waiting longer each time.",
+        en: "None of the connections work right now. The list of connections says why. Purrdr keeps trying the ones that aren’t paused, waiting longer each time.",
         zh_hant: "現在每一種連線方式都連不上，原因寫在連線方式的清單裡。沒有暫停的會自動再試，間隔會慢慢拉長。",
     }
     ConnectionsNotSaved {
-        en: "This change couldn't be saved, so the connections stay as they were. Make sure the disk isn't full, then try again.",
+        en: "This change couldn’t be saved, so the connections stay as they were. Make sure the disk isn’t full, then try again.",
         zh_hant: "這次的更改沒有存起來，所以連線方式維持原樣。請確認磁碟還有空間，再試一次。",
     }
     ConnectionNotRemoved {
-        en: "Couldn't remove this connection. Unlock your system's password storage, then remove it again.",
+        en: "Couldn’t remove this connection. Unlock your system’s password storage, then remove it again.",
         zh_hant: "沒有移除這種連線方式。請解鎖系統的密碼儲存區，再移除一次。",
     }
     AddConnection {
@@ -2688,7 +2688,7 @@ texts! {
         zh_hant: "用另一種方式連到「{name}」，例如另一個位址或 SSH。如果連到的是別台主機，會當成新的主機加入。",
     }
     AddedAsAnotherHost {
-        en: "Purrdr couldn't tell that this is {name}, so it was added as a new host. {name} hasn't changed. If you reinstalled {name}, remove the old one and keep this one.",
+        en: "Purrdr couldn’t tell that this is {name}, so it was added as a new host. {name} hasn’t changed. If you reinstalled {name}, remove the old one and keep this one.",
         zh_hant: "沒辦法確認這就是「{name}」，所以當成新的主機加入。「{name}」沒有變。如果你重裝過「{name}」，請移除舊的那一台，留下這一台。",
     }
     AskToRemoveMethod {
@@ -2700,7 +2700,7 @@ texts! {
         zh_hant: "以後不會再用「{name}」連到「{host}」。其他連線方式都會留著。",
     }
     RemovingTheMethodInUse {
-        en: "You're using {name} now. After you remove it, Purrdr connects to {host} through {next} right away.",
+        en: "You’re using {name} now. After you remove it, Purrdr connects to {host} through {next} right away.",
         zh_hant: "目前使用的就是「{name}」。移除後會立刻改用「{next}」連到「{host}」。",
     }
     RemovingTheLastMethod {
@@ -2744,7 +2744,7 @@ texts! {
         zh_hant: "離線",
     }
     HostNotSignedIn {
-        en: "Can't sign in",
+        en: "Can’t sign in",
         zh_hant: "無法登入",
     }
     HostNeedsUpdate {
@@ -2756,15 +2756,15 @@ texts! {
         zh_hant: "回應的是另一台主機",
     }
     NoHerdr {
-        en: "herdr isn't installed",
+        en: "herdr isn’t installed",
         zh_hant: "沒有安裝 herdr",
     }
     HerdrNotRunning {
-        en: "herdr isn't running",
+        en: "herdr isn’t running",
         zh_hant: "herdr 沒有執行",
     }
     HerdrNotResponding {
-        en: "herdr isn't responding",
+        en: "herdr isn’t responding",
         zh_hant: "herdr 沒有回應",
     }
     LastConnected {
@@ -2784,15 +2784,15 @@ texts! {
         zh_hant: "唯讀裝置",
     }
     WhyReadOnly {
-        en: "This computer is paired read-only. It can look at this host but can't change it. To make changes, create a new pairing code on the host without choosing read-only, then pair again.",
+        en: "This computer is paired read-only. It can look at this host but can’t change it. To make changes, create a new pairing code on the host without choosing read-only, then pair again.",
         zh_hant: "這台電腦以唯讀方式配對，只能查看，不能改變這台主機。要改，請在主機上產生新的配對碼，不要選唯讀，再重新配對。",
     }
     HostIsUnreachable {
-        en: "Can't connect",
+        en: "Can’t connect",
         zh_hant: "無法連線",
     }
     CannotConnectToHost {
-        en: "Can't Connect to This Host",
+        en: "Can’t Connect to This Host",
         zh_hant: "連不上這台主機",
     }
     HostService {
@@ -2820,15 +2820,15 @@ texts! {
         zh_hant: "可以查看，不能更新",
     }
     HostNotReachedNow {
-        en: "This Host Isn't Connected",
+        en: "This Host Isn’t Connected",
         zh_hant: "現在沒有連上這台主機",
     }
     WhatIsShownIsOld {
-        en: "What's shown is from the last time it was connected. You can make changes once it's back.",
+        en: "What’s shown is from the last time it was connected. You can make changes once it’s back.",
         zh_hant: "這裡顯示的是上次連線時的內容。連上後才能更改。",
     }
     UpkeepOffline {
-        en: "Couldn't reach the host. Check the connection, then try again.",
+        en: "Couldn’t reach the host. Check the connection, then try again.",
         zh_hant: "沒有連上主機。請確認連線，再試一次。",
     }
     UpkeepNeedsUpdate {
@@ -2844,15 +2844,15 @@ texts! {
         zh_hant: "不確定有沒有改成功。",
     }
     ReadsAgainWhenBack {
-        en: "Purrdr reads it again once the host is connected, and doesn't send it again.",
+        en: "Purrdr reads it again once the host is connected, and doesn’t send it again.",
         zh_hant: "連上主機後會重新讀取，不會再送一次。",
     }
     UpkeepFailed {
-        en: "The host couldn't do it. Try again.",
+        en: "The host couldn’t do it. Try again.",
         zh_hant: "主機沒有做到。請再試一次。",
     }
     CouldNotRead {
-        en: "Couldn't Read This from the Host",
+        en: "Couldn’t Read This from the Host",
         zh_hant: "沒有從主機讀到這些資料",
     }
     ReadingFromHost {
@@ -2872,7 +2872,7 @@ texts! {
         zh_hant: "這台主機的主機服務太舊，還不能從 Purrdr 管理。請在主機上執行：",
     }
     NotTheInstalledCopy {
-        en: "This host service isn't the installed copy, so it can't be managed from Purrdr.",
+        en: "This host service isn’t the installed copy, so it can’t be managed from Purrdr.",
         zh_hant: "這台主機跑的不是安裝好的主機服務，無法從 Purrdr 管理。",
     }
     NewestVersion {
@@ -2884,7 +2884,7 @@ texts! {
         zh_hant: "已是最新版",
     }
     CouldNotCheck {
-        en: "Couldn't check",
+        en: "Couldn’t check",
         zh_hant: "無法檢查",
     }
     UpdateToEllipsis {
@@ -2932,7 +2932,7 @@ texts! {
         zh_hant: "正在重新連線…",
     }
     NotUpdatedTwice {
-        en: "Once connected, the version is checked. The update isn't sent again.",
+        en: "Once connected, the version is checked. The update isn’t sent again.",
         zh_hant: "連上後會確認版本，不會再送一次更新。",
     }
     UpdateSteps {
@@ -2976,7 +2976,7 @@ texts! {
         zh_hant: "主機服務已經是最新版。",
     }
     HostWentBack {
-        en: "{name} didn't start, so {old} was put back.",
+        en: "{name} didn’t start, so {old} was put back.",
         zh_hant: "{name} 無法啟動，已換回 {old}。",
     }
     KeepUsingTheOldOne {
@@ -2984,7 +2984,7 @@ texts! {
         zh_hant: "可以繼續使用。等下一個版本，或查看主機上的記錄。",
     }
     HostWasNotUpdated {
-        en: "The host service wasn't updated.",
+        en: "The host service wasn’t updated.",
         zh_hant: "主機服務沒有更新。",
     }
     TheHostSays {
@@ -2996,15 +2996,15 @@ texts! {
         zh_hant: "請確認主機有連上網路，再試一次。",
     }
     UpdateDidNotStart {
-        en: "The host couldn't start the update.",
+        en: "The host couldn’t start the update.",
         zh_hant: "主機無法開始更新。",
     }
     CouldNotConfirmUpdate {
-        en: "Couldn't confirm the update to {name}.",
+        en: "Couldn’t confirm the update to {name}.",
         zh_hant: "無法確認是否已更新到 {name}。",
     }
     CheckingOnlyLooks {
-        en: "It may have finished. Check Again reads the host's version and doesn't update again.",
+        en: "It may have finished. Check Again reads the host’s version and doesn’t update again.",
         zh_hant: "更新可能已經完成。重新檢查會讀取主機目前的版本，不會再更新一次。",
     }
     UpdateChannel {
@@ -3032,11 +3032,11 @@ texts! {
         zh_hant: "上次更新",
     }
     ChannelNotChanged {
-        en: "The update channel wasn't changed.",
+        en: "The update channel wasn’t changed.",
         zh_hant: "沒有更改更新頻道。",
     }
     AutoUpdateNotChanged {
-        en: "Automatic updates weren't changed.",
+        en: "Automatic updates weren’t changed.",
         zh_hant: "沒有更改自動更新。",
     }
     AskToJoinBeta {
@@ -3056,7 +3056,7 @@ texts! {
         zh_hant: "要切回穩定版嗎？",
     }
     WhatLeavingBetaDoes {
-        en: "The host won't go back to an older version right away. It switches when a new stable version comes out.",
+        en: "The host won’t go back to an older version right away. It switches when a new stable version comes out.",
         zh_hant: "主機不會馬上退回舊版，等穩定版出了新版本才會換過去。",
     }
     LeaveBeta {
@@ -3100,7 +3100,7 @@ texts! {
         zh_hant: "Purrdr 顯示在 herdr 裡執行的 Agent，需要 herdr 0.9.0 以上。這一頁只影響在 herdr 裡開的聊天。",
     }
     HerdrNeedsHostUpdate {
-        en: "This host can't do it for you. Updating the host service may help.",
+        en: "This host can’t do it for you. Updating the host service may help.",
         zh_hant: "這台主機還不能代為處理。更新主機服務後，也許就能從這裡處理。",
     }
     InstallHerdrThere {
@@ -3136,19 +3136,19 @@ texts! {
         zh_hant: "正在「{name}」安裝 herdr…",
     }
     PageUpdatesItself {
-        en: "This page updates when it's done.",
+        en: "This page updates when it’s done.",
         zh_hant: "完成後，這一頁會自己更新。",
     }
     StartsByItself {
-        en: "It starts by itself when it's done, and this page updates.",
+        en: "It starts by itself when it’s done, and this page updates.",
         zh_hant: "裝好後會自動啟動，這一頁會自己更新。",
     }
     CannotTellAboutHerdr {
-        en: "The host can't tell whether herdr is running.",
+        en: "The host can’t tell whether herdr is running.",
         zh_hant: "主機無法判斷 herdr 有沒有在執行。",
     }
     NoHerdrOnHost {
-        en: "herdr Isn't Installed on This Host",
+        en: "herdr Isn’t Installed on This Host",
         zh_hant: "這台主機沒有安裝 herdr",
     }
     PurrdrCanInstallHerdr {
@@ -3156,11 +3156,11 @@ texts! {
         zh_hant: "Purrdr 可以幫你安裝。",
     }
     HerdrIsStopped {
-        en: "herdr Isn't Running",
+        en: "herdr Isn’t Running",
         zh_hant: "herdr 沒有啟動",
     }
     ChatsWaitForHerdr {
-        en: "Chats started in herdr won't update for now.",
+        en: "Chats started in herdr won’t update for now.",
         zh_hant: "在 herdr 裡開的聊天暫時不會更新。",
     }
     HerdrIsTooOld {
@@ -3168,7 +3168,7 @@ texts! {
         zh_hant: "herdr {name} 太舊",
     }
     HerdrNeedsNewer {
-        en: "Purrdr needs 0.9.0 or later. Chats on this host don't show until you update.",
+        en: "Purrdr needs 0.9.0 or later. Chats on this host don’t show until you update.",
         zh_hant: "Purrdr 需要 0.9.0 以上。更新前看不到這台主機的聊天。",
     }
     NotSureHerdrStarted {
@@ -3176,31 +3176,31 @@ texts! {
         zh_hant: "不確定主機有沒有開始處理。",
     }
     HerdrWasNotInstalled {
-        en: "herdr wasn't installed.",
+        en: "herdr wasn’t installed.",
         zh_hant: "沒有安裝 herdr。",
     }
     HerdrDidNotStart {
-        en: "herdr didn't start.",
+        en: "herdr didn’t start.",
         zh_hant: "herdr 沒有啟動成功。",
     }
     HerdrNotDownloaded {
-        en: "The host couldn't download it. Make sure the host is online, then try again.",
+        en: "The host couldn’t download it. Make sure the host is online, then try again.",
         zh_hant: "主機下載不到。請確認主機有連上網路，再試一次。",
     }
     HerdrNotVerified {
-        en: "The download was incomplete or had been changed, so it wasn't used. Try again.",
+        en: "The download was incomplete or had been changed, so it wasn’t used. Try again.",
         zh_hant: "下載的檔案不完整或被改過，所以沒有使用。請再試一次。",
     }
     HerdrNotPermitted {
-        en: "The host doesn't have permission to write there.",
+        en: "The host doesn’t have permission to write there.",
         zh_hant: "主機沒有寫入的權限。",
     }
     HerdrSystemUnsupported {
-        en: "herdr's installer doesn't support this host's system.",
+        en: "herdr’s installer doesn’t support this host’s system.",
         zh_hant: "herdr 的安裝程式不支援這台主機的系統。",
     }
     HerdrInstalledNotStarted {
-        en: "It's installed, but it couldn't be started.",
+        en: "It’s installed, but it couldn’t be started.",
         zh_hant: "已經安裝，但沒辦法啟動。",
     }
     HerdrTookTooLong {
@@ -3220,7 +3220,7 @@ texts! {
         zh_hant: "要在「{name}」安裝 herdr 嗎？",
     }
     WhatInstallingHerdrDoes {
-        en: "The host downloads herdr's official installer, runs it, and then starts herdr. Your projects aren't changed.",
+        en: "The host downloads herdr’s official installer, runs it, and then starts herdr. Your projects aren’t changed.",
         zh_hant: "主機會下載 herdr 官方的安裝程式並執行，裝好後啟動 herdr。不會改變你的專案。",
     }
     Install {
@@ -3272,7 +3272,7 @@ texts! {
         zh_hant: "更新主機服務…",
     }
     WhatAgentIntegrationIs {
-        en: "Turning one on sets up that agent on this host so chats, approvals, and usage work. Turning it off puts things back, unless another device still uses it. Reading plan usage goes on and off with it. There's no separate switch.",
+        en: "Turning one on sets up that agent on this host so chats, approvals, and usage work. Turning it off puts things back, unless another device still uses it. Reading plan usage goes on and off with it. There’s no separate switch.",
         zh_hant: "打開後，Purrdr 會在這台主機設定好這種 Agent，讓聊天、核准與用量正常運作；關閉會還原。其他裝置還在使用時會保留。方案用量的讀取也跟著一起打開或關閉，沒有另外的開關。",
     }
     TurningOffAgent {
@@ -3280,15 +3280,15 @@ texts! {
         zh_hant: "正在關閉…",
     }
     AgentWasNotTurnedOn {
-        en: "It wasn't turned on.",
+        en: "It wasn’t turned on.",
         zh_hant: "沒有打開。",
     }
     AgentWasNotTurnedOff {
-        en: "It wasn't turned off and is still in use.",
+        en: "It wasn’t turned off and is still in use.",
         zh_hant: "沒有關閉，仍在使用。",
     }
     AgentNotSetUp {
-        en: "Setup didn't finish.",
+        en: "Setup didn’t finish.",
         zh_hant: "沒有設定完成。",
     }
     AgentIsBlocked {
@@ -3320,7 +3320,7 @@ texts! {
         zh_hant: "一直失敗時，請在主機上執行：",
     }
     AgentNeedsHerdr {
-        en: "herdr isn't installed on the host. Install it first.",
+        en: "herdr isn’t installed on the host. Install it first.",
         zh_hant: "主機上沒有安裝 herdr，請先安裝。",
     }
     AgentNeedsNewerHerdr {
@@ -3328,23 +3328,23 @@ texts! {
         zh_hant: "主機上的 herdr 太舊，請先更新。",
     }
     AgentHasNoSettings {
-        en: "Purrdr can't find {name} on the host. Install it, open it once, then try again.",
+        en: "Purrdr can’t find {name} on the host. Install it, open it once, then try again.",
         zh_hant: "在主機上找不到 {name}。請先安裝並打開一次，再試一次。",
     }
     HerdrDoesNotKnowAgent {
-        en: "herdr on the host doesn't support {name}.",
+        en: "herdr on the host doesn’t support {name}.",
         zh_hant: "主機上的 herdr 不支援 {name}。",
     }
     ClaudeSettingsBlock {
-        en: "A Claude Code setting on the host blocks this, and Purrdr can't change it. Change that setting, then turn this off and on again.",
+        en: "A Claude Code setting on the host blocks this, and Purrdr can’t change it. Change that setting, then turn this off and on again.",
         zh_hant: "這台主機的 Claude Code 設定擋住了這個，Purrdr 不能改。請先改掉那項設定，再把這裡關掉重新打開。",
     }
     AgentSettingsUnreadable {
-        en: "The {name} settings on the host can't be read. Fix or delete that file, then turn this off and on again.",
+        en: "The {name} settings on the host can’t be read. Fix or delete that file, then turn this off and on again.",
         zh_hant: "主機上 {name} 的設定檔讀不懂。請修好或刪掉那個檔案，再把這裡關掉重新打開。",
     }
     AgentSettingsNotEditable {
-        en: "The {name} settings on the host can't be changed. Make that file editable, then turn this off and on again.",
+        en: "The {name} settings on the host can’t be changed. Make that file editable, then turn this off and on again.",
         zh_hant: "主機上 {name} 的設定檔不能修改。請讓它可以編輯，再把這裡關掉重新打開。",
     }
     AntigravityApprovals {
@@ -3412,7 +3412,7 @@ texts! {
         zh_hant: "更新主機服務後，才能查看已配對裝置。",
     }
     CouldNotLoadDevices {
-        en: "Couldn't Load the Devices",
+        en: "Couldn’t Load the Devices",
         zh_hant: "無法載入裝置清單",
     }
     ClearAuthorization {
@@ -3436,11 +3436,11 @@ texts! {
         zh_hant: "要清除「{name}」的授權嗎？",
     }
     WhatClearingDoes {
-        en: "This device can't connect to this host until it's paired again.",
+        en: "This device can’t connect to this host until it’s paired again.",
         zh_hant: "清除後，這台裝置要重新配對才能再連上這台主機。",
     }
     WhatClearingAConnectedOneDoes {
-        en: "This device is connected right now and will be disconnected. It can't connect to this host until it's paired again.",
+        en: "This device is connected right now and will be disconnected. It can’t connect to this host until it’s paired again.",
         zh_hant: "這台裝置現在正在連線，清除後會斷線，要重新配對才能再連上這台主機。",
     }
     AskToClearDevices {
@@ -3448,7 +3448,7 @@ texts! {
         zh_hant: "要清除 {count} 台裝置的授權嗎？",
     }
     WhatClearingManyDoes {
-        en: "These devices can't connect to this host until they're paired again.",
+        en: "These devices can’t connect to this host until they’re paired again.",
         zh_hant: "清除後，這些裝置要重新配對才能再連上這台主機。",
     }
     SomeAreConnected {
@@ -3472,7 +3472,7 @@ texts! {
         zh_hant: "清除已選的裝置…",
     }
     ThisCannotBeSelected {
-        en: "This computer can't be selected. Use Remove Host… instead.",
+        en: "This computer can’t be selected. Use Remove Host… instead.",
         zh_hant: "不能選這台電腦，請用「移除主機…」。",
     }
     ClearedOneDevice {
@@ -3488,7 +3488,7 @@ texts! {
         zh_hant: "已清除 {done} 台，{count} 台沒有清除",
     }
     NoneCleared {
-        en: "{count} Devices Weren't Cleared",
+        en: "{count} Devices Weren’t Cleared",
         zh_hant: "{count} 台裝置都沒有清除",
     }
     WereCleared {
@@ -3512,7 +3512,7 @@ texts! {
         zh_hant: "不確定有沒有清除 {count} 台裝置",
     }
     NotClearedTwice {
-        en: "The list reloads once connected. It won't clear them again.",
+        en: "The list reloads once connected. It won’t clear them again.",
         zh_hant: "連上後會重新讀取清單，不會再清除一次。",
     }
     InstallGuide {
@@ -3524,7 +3524,7 @@ texts! {
         zh_hant: "安裝主機服務",
     }
     HostHasNoService {
-        en: "You're signed in to {name} over SSH, but it doesn't have the host service. Purrdr can install it for you. This is what changes:",
+        en: "You’re signed in to {name} over SSH, but it doesn’t have the host service. Purrdr can install it for you. This is what changes:",
         zh_hant: "已經用 SSH 登入 {name}，但那台主機還沒有主機服務。Purrdr 可以幫你安裝，會做這些事：",
     }
     InstallsInFolder {
@@ -3568,7 +3568,7 @@ texts! {
         zh_hant: "在 herdr 裡打開配對畫面",
     }
     WhatStaysTheSame {
-        en: "Your agents and projects aren't changed. You can remove it later on the host page.",
+        en: "Your agents and projects aren’t changed. You can remove it later on the host page.",
         zh_hant: "不會改變 Agent 或你的專案。之後可以在主機頁移除。",
     }
     InstallingHostService {
@@ -3596,7 +3596,7 @@ texts! {
         zh_hant: "請保持這台電腦的連線。按「取消」後 Purrdr 不再等，但主機可能會繼續裝完。",
     }
     LookingAfterCutOff {
-        en: "SSH dropped. Purrdr is looking at the host for the result and won't install again.",
+        en: "SSH dropped. Purrdr is looking at the host for the result and won’t install again.",
         zh_hant: "SSH 中斷了。Purrdr 正在看主機上的結果，不會再安裝一次。",
     }
     HostServiceInstalled {
@@ -3612,15 +3612,15 @@ texts! {
         zh_hant: "沒有安裝",
     }
     InstallerNotDownloaded {
-        en: "The host couldn't download the installer, and nothing on it was changed. Make sure it's online, then try again.",
+        en: "The host couldn’t download the installer, and nothing on it was changed. Make sure it’s online, then try again.",
         zh_hant: "主機下載不到安裝檔，主機上沒有任何改變。請確認主機有連上網路，再試一次。",
     }
     InstallerNotVerified {
-        en: "The download didn't match what was published, so the host didn't install it. Try again later.",
+        en: "The download didn’t match what was published, so the host didn’t install it. Try again later.",
         zh_hant: "下載的檔案和發行的不一樣，所以主機沒有安裝。請稍後再試一次。",
     }
     CouldNotStartAtLogin {
-        en: "The host couldn't set the host service to start when you sign in, so it wasn't installed. On a Mac, sign in to the desktop first. On Linux, make sure systemctl --user works.",
+        en: "The host couldn’t set the host service to start when you sign in, so it wasn’t installed. On a Mac, sign in to the desktop first. On Linux, make sure systemctl --user works.",
         zh_hant: "主機沒辦法設定登入時啟動，所以沒有安裝。Mac 請先登入桌面；Linux 請確認 systemctl --user 可以使用。",
     }
     InstallerStopped {
@@ -3628,15 +3628,15 @@ texts! {
         zh_hant: "安裝程式沒有做完就停了。請照主機回報的原因處理，再試一次。",
     }
     HostStillHasNoService {
-        en: "The host doesn't have the host service yet. If you try again, Purrdr installs it.",
+        en: "The host doesn’t have the host service yet. If you try again, Purrdr installs it.",
         zh_hant: "主機上還沒有主機服務。再試一次會重新安裝。",
     }
     HostServiceDidNotStart {
-        en: "The Host Service Didn't Start",
+        en: "The Host Service Didn’t Start",
         zh_hant: "主機服務沒有啟動",
     }
     InstalledButNotStarted {
-        en: "It's installed but didn't start. Run this on the host, then check again:",
+        en: "It’s installed but didn’t start. Run this on the host, then check again:",
         zh_hant: "已經安裝，但沒有啟動。請在主機上執行下面的指令，再重新檢查：",
     }
     StoppedWaiting {
@@ -3644,7 +3644,7 @@ texts! {
         zh_hant: "已經不再等待安裝",
     }
     InstallMayGoOn {
-        en: "The host may still finish installing. Check Again only looks at the host and doesn't install again.",
+        en: "The host may still finish installing. Check Again only looks at the host and doesn’t install again.",
         zh_hant: "主機可能會繼續裝完。重新檢查只會看主機上的狀態，不會再安裝一次。",
     }
     NotSureItWasInstalled {
@@ -3652,27 +3652,27 @@ texts! {
         zh_hant: "不確定有沒有裝好",
     }
     CheckingDoesNotInstall {
-        en: "SSH dropped partway through. Check Again only looks at the host and doesn't install again.",
+        en: "SSH dropped partway through. Check Again only looks at the host and doesn’t install again.",
         zh_hant: "安裝到一半時 SSH 中斷。重新檢查只會看主機上的狀態，不會再安裝一次。",
     }
     CannotInstallHere {
-        en: "Can't Install on This Host",
+        en: "Can’t Install on This Host",
         zh_hant: "沒辦法在這台主機上安裝",
     }
     FollowTheGuideThere {
-        en: "Purrdr can't install it on this kind of host. Follow the install guide on the host.",
+        en: "Purrdr can’t install it on this kind of host. Follow the install guide on the host.",
         zh_hant: "Purrdr 沒辦法在這種主機上安裝。請在主機上照安裝說明操作。",
     }
     InstallHereOnMac {
-        en: "The host service isn't installed on this computer yet. Paste this command in Terminal. Purrdr doesn't run it for you. When it's done, choose Check Again.",
+        en: "The host service isn’t installed on this computer yet. Paste this command in Terminal. Purrdr doesn’t run it for you. When it’s done, choose Check Again.",
         zh_hant: "這台電腦還沒有安裝主機服務。在「終端機」貼上這行指令。Purrdr 不會自己執行，裝好後按「重新檢查」。",
     }
     InstallHereOnWindows {
-        en: "The host service isn't installed on this computer yet. Paste this command in PowerShell. Purrdr doesn't run it for you. When it's done, choose Check Again.",
+        en: "The host service isn’t installed on this computer yet. Paste this command in PowerShell. Purrdr doesn’t run it for you. When it’s done, choose Check Again.",
         zh_hant: "這台電腦還沒有安裝主機服務。在 PowerShell 貼上這行指令。Purrdr 不會自己執行，裝好後按「重新檢查」。",
     }
     InstallHereOnLinux {
-        en: "The host service isn't installed on this computer yet. Paste this command in a terminal. Purrdr doesn't run it for you. When it's done, choose Check Again.",
+        en: "The host service isn’t installed on this computer yet. Paste this command in a terminal. Purrdr doesn’t run it for you. When it’s done, choose Check Again.",
         zh_hant: "這台電腦還沒有安裝主機服務。在終端機貼上這行指令。Purrdr 不會自己執行，裝好後按「重新檢查」。",
     }
     RemoveHostService {
@@ -3688,7 +3688,7 @@ texts! {
         zh_hant: "要移除主機服務嗎？",
     }
     WhatRemovingTheServiceDoes {
-        en: "After removing it, this host can't be used in Purrdr until you reinstall the host service. All paired devices will disconnect and must be paired again. herdr and its agents aren't affected.",
+        en: "After removing it, this host can’t be used in Purrdr until you reinstall the host service. All paired devices will disconnect and must be paired again. herdr and its agents aren’t affected.",
         zh_hant: "移除後，在重新安裝主機服務之前，Purrdr 無法使用這台主機。所有已配對的裝置都會斷線，要重新配對。herdr 與上面的 Agent 不受影響。",
     }
     RemovingHostService {
@@ -3696,7 +3696,7 @@ texts! {
         zh_hant: "正在移除主機服務…",
     }
     ConnectionEndsThen {
-        en: "The connection ends when it's done.",
+        en: "The connection ends when it’s done.",
         zh_hant: "完成後連線會中斷。",
     }
     ServiceWasRemoved {
@@ -3724,7 +3724,7 @@ texts! {
         zh_hant: "送出後連線中斷，主機沒有回覆。請在主機上執行下面的指令確認。",
     }
     ServiceWasNotRemoved {
-        en: "The host service wasn't removed.",
+        en: "The host service wasn’t removed.",
         zh_hant: "沒有移除主機服務。",
     }
     RemoveItOnTheHost {
@@ -3764,11 +3764,11 @@ texts! {
         zh_hant: "新裝置上的 6 位數驗證碼",
     }
     NewDeviceCodeIsWrong {
-        en: "That number doesn't match. Check the new device and try again.",
+        en: "That number doesn’t match. Check the new device and try again.",
         zh_hant: "數字不一樣。看一下新裝置再試一次。",
     }
     NewDeviceAnswerNotSent {
-        en: "Your answer didn't go through.",
+        en: "Your answer didn’t go through.",
         zh_hant: "你的回答沒有送出去。",
     }
     NewDeviceEndsSoon {
@@ -3776,7 +3776,7 @@ texts! {
         zh_hant: "10 分鐘內沒有處理就會失效。",
     }
     DontAllow {
-        en: "Don't Allow",
+        en: "Don’t Allow",
         zh_hant: "不允許",
     }
     AllowDevice {
@@ -3792,7 +3792,7 @@ texts! {
         zh_hant: "這個請求已經逾時",
     }
     NobodyAnsweredNewDevice {
-        en: "No one answered within 10 minutes, so “{name}” wasn't added. It can try again with a new pairing code.",
+        en: "No one answered within 10 minutes, so “{name}” wasn’t added. It can try again with a new pairing code.",
         zh_hant: "10 分鐘內沒有人處理，「{name}」沒有加入。它可以用新的配對碼再試一次。",
     }
     NewDeviceHandledElsewhere {
@@ -3808,11 +3808,11 @@ texts! {
         zh_hant: "沒有加入",
     }
     NewDeviceCanceledOrRefused {
-        en: "“{name}” wasn't added. The new device canceled, or it wasn't allowed somewhere else.",
+        en: "“{name}” wasn’t added. The new device canceled, or it wasn’t allowed somewhere else.",
         zh_hant: "「{name}」沒有加入。新裝置取消了，或已經在別的地方按了「不允許」。",
     }
     TooManyWrongDeviceCodes {
-        en: "Too many wrong numbers, so “{name}” wasn't added. It can try again with a new pairing code.",
+        en: "Too many wrong numbers, so “{name}” wasn’t added. It can try again with a new pairing code.",
         zh_hant: "驗證碼輸入錯太多次，「{name}」沒有加入。它可以用新的配對碼再試一次。",
     }
     NotSureItWasAllowed {
@@ -3820,7 +3820,7 @@ texts! {
         zh_hant: "不確定有沒有允許",
     }
     SeeWhetherItConnected {
-        en: "Couldn't tell whether your answer got through. Check whether the new device connected.",
+        en: "Couldn’t tell whether your answer got through. Check whether the new device connected.",
         zh_hant: "不確定有沒有送到，請看新裝置有沒有連上。",
     }
     NotSureItWasRefused {
@@ -3832,7 +3832,7 @@ texts! {
         zh_hant: "這個請求已經結束",
     }
     NewDeviceEndedWhileAway {
-        en: "“{name}” is no longer waiting, but Purrdr doesn't know why. See the result in Paired Devices on the host page.",
+        en: "“{name}” is no longer waiting, but Purrdr doesn’t know why. See the result in Paired Devices on the host page.",
         zh_hant: "「{name}」已經不再等候，但不知道結果。可以在主機頁的「已配對裝置」查看。",
     }
     NamedDeviceWantsToJoin {
@@ -3848,7 +3848,7 @@ texts! {
         zh_hant: "有新裝置在等你處理",
     }
     ReadOnlyCannotApprove {
-        en: "This computer is paired read-only, so it can't approve new devices. Use another paired device, or do it on the host.",
+        en: "This computer is paired read-only, so it can’t approve new devices. Use another paired device, or do it on the host.",
         zh_hant: "這台電腦以唯讀方式配對，不能核准新裝置。請用另一台已配對的裝置，或在主機上處理。",
     }
     ApprovingNeedsHostUpdate {
@@ -3864,7 +3864,7 @@ texts! {
         zh_hant: "要更新 herdr 嗎？",
     }
     WhatUpdatingHerdrDoes {
-        en: "Purrdr updates herdr on this host from {old} to {name}. Updating doesn't interrupt agents, but herdr has to restart to use the new version, and that interrupts the agents running in it.",
+        en: "Purrdr updates herdr on this host from {old} to {name}. Updating doesn’t interrupt agents, but herdr has to restart to use the new version, and that interrupts the agents running in it.",
         zh_hant: "Purrdr 會把這台主機上的 herdr 從 {old} 更新到 {name}。更新本身不會中斷 Agent，但要重新啟動 herdr 才會使用新版本，到時候正在執行的 Agent 會中斷。",
     }
     UpdatingHerdr {
@@ -3880,7 +3880,7 @@ texts! {
         zh_hant: "請在主機上重新啟動 herdr，再重新檢查。重新啟動會中斷正在執行的 Agent。",
     }
     HerdrWasNotUpdated {
-        en: "Couldn't update herdr.",
+        en: "Couldn’t update herdr.",
         zh_hant: "無法更新 herdr。",
     }
     NotSureHerdrUpdated {
@@ -3888,7 +3888,7 @@ texts! {
         zh_hant: "不確定 herdr 有沒有更新",
     }
     CheckingReadsHerdr {
-        en: "Check Again reads the current version and doesn't update again.",
+        en: "Check Again reads the current version and doesn’t update again.",
         zh_hant: "重新檢查會讀取目前的版本，不會再更新一次。",
     }
     UpdateHerdrThere {
@@ -3900,19 +3900,19 @@ texts! {
         zh_hant: "更新主機服務後，就能從這裡更新 herdr。",
     }
     HerdrFromPackages {
-        en: "herdr was installed with a package manager on this host, so Purrdr doesn't update it.",
+        en: "herdr was installed with a package manager on this host, so Purrdr doesn’t update it.",
         zh_hant: "這台主機的 herdr 是用套件管理工具安裝的，Purrdr 不代為更新。",
     }
     HerdrNeedsAdmin {
-        en: "The host service can't write to the place where herdr is installed.",
+        en: "The host service can’t write to the place where herdr is installed.",
         zh_hant: "主機服務沒有 herdr 安裝位置的寫入權限。",
     }
     HerdrMustStop {
-        en: "The new version can't work with the herdr that's running. It has to be stopped to update, and the agents and terminals in it end too.",
+        en: "The new version can’t work with the herdr that’s running. It has to be stopped to update, and the agents and terminals in it end too.",
         zh_hant: "新版接不上正在執行的 herdr。更新要先結束它，裡面的 Agent 與終端機也會一起結束。",
     }
     AgentMayNotWrite {
-        en: "The host service doesn't have permission to change the settings. Give the account it runs as permission to write there, then try again.",
+        en: "The host service doesn’t have permission to change the settings. Give the account it runs as permission to write there, then try again.",
         zh_hant: "主機服務沒有權限更改設定。請讓執行主機服務的帳號可以寫入，再試一次。",
     }
     CutOffWhileClearing {
@@ -3932,11 +3932,11 @@ texts! {
         zh_hant: "安裝說明列出了內容",
     }
     InstallCutOff {
-        en: "SSH dropped before installing finished, and the host service isn't there. Trying again installs it from the start.",
+        en: "SSH dropped before installing finished, and the host service isn’t there. Trying again installs it from the start.",
         zh_hant: "安裝完成前 SSH 就中斷了，主機上沒有主機服務。再試一次會從頭安裝。",
     }
     MayStillBeInstalling {
-        en: "The host service isn't there yet, but the host may still be installing it. Wait a moment, then check again. To start over, cancel and connect to the host again.",
+        en: "The host service isn’t there yet, but the host may still be installing it. Wait a moment, then check again. To start over, cancel and connect to the host again.",
         zh_hant: "主機上還沒有主機服務，但可能還在安裝。請稍等再重新檢查。要重新開始，請取消後再連線一次。",
     }
     RemovalCutOff {
@@ -3948,15 +3948,15 @@ texts! {
         zh_hant: "這個 SSH 連線現在連到另一台主機，所以 Purrdr 沒有做任何變更。請修正連線，或在正確的主機上執行：",
     }
     HostNotConfirmed {
-        en: "Purrdr couldn't make sure this SSH connection leads to the same host, so it changed nothing. Test the connection, or run this on the host:",
+        en: "Purrdr couldn’t make sure this SSH connection leads to the same host, so it changed nothing. Test the connection, or run this on the host:",
         zh_hant: "無法確認這個 SSH 連線連到的是同一台主機，所以 Purrdr 沒有做任何變更。請測試連線，或在主機上執行：",
     }
     NothingToRemoveThere {
-        en: "There's no installed host service for the user this SSH connection signs in as. Check which user installed it on the host.",
+        en: "There’s no installed host service for the user this SSH connection signs in as. Check which user installed it on the host.",
         zh_hant: "這個 SSH 連線登入的使用者沒有安裝主機服務。請在主機上確認是哪個使用者安裝的。",
     }
     HostDoesNotAllowIt {
-        en: "The host doesn't allow this change. Run this on the host:",
+        en: "The host doesn’t allow this change. Run this on the host:",
         zh_hant: "主機不允許這項變更。請在主機上執行：",
     }
     ServiceBeingRemoved {
@@ -3972,7 +3972,7 @@ texts! {
         zh_hant: "沒有安裝",
     }
     ReinstallToUseIt {
-        en: "The host service isn't on this host any more. Reinstall to use the host again, or remove the host.",
+        en: "The host service isn’t on this host any more. Reinstall to use the host again, or remove the host.",
         zh_hant: "這台主機上已經沒有主機服務。要再使用，請重新安裝；不用了可以移除主機。",
     }
     HostHasNoServiceNow {
@@ -3980,19 +3980,19 @@ texts! {
         zh_hant: "這台主機沒有主機服務",
     }
     NotSureAnswerArrived {
-        en: "Purrdr isn't sure your answer got through. Check whether the new device connected, or answer again.",
+        en: "Purrdr isn’t sure your answer got through. Check whether the new device connected, or answer again.",
         zh_hant: "不確定你的回答有沒有送到。請看新裝置有沒有連上，或再回答一次。",
     }
     HerdrUpdateWayUnknown {
-        en: "This host can't tell how herdr was installed, so Purrdr doesn't update it.",
+        en: "This host can’t tell how herdr was installed, so Purrdr doesn’t update it.",
         zh_hant: "這台主機看不出 herdr 是怎麼安裝的，Purrdr 不代為更新。",
     }
     HerdrMayBeUpdatedAgain {
-        en: "The host isn't updating it now, and there's no result from last time. You can update it again.",
+        en: "The host isn’t updating it now, and there’s no result from last time. You can update it again.",
         zh_hant: "主機現在沒有在更新，也沒有上次的結果。可以再更新一次。",
     }
     NoServiceThereYet {
-        en: "The Host Service Isn't There Yet",
+        en: "The Host Service Isn’t There Yet",
         zh_hant: "還沒看到主機服務",
     }
     NeedsTheHost {
@@ -4016,7 +4016,7 @@ texts! {
         zh_hant: "正在重新載入…",
     }
     ConversationNotReloaded {
-        en: "Couldn't Update the Chat",
+        en: "Couldn’t Update the Chat",
         zh_hant: "無法更新對話",
     }
     TryConversationAgain {
@@ -4056,7 +4056,7 @@ texts! {
         zh_hant: "已更新成最新內容",
     }
     EarlierNotKept {
-        en: "Earlier messages aren't on this computer",
+        en: "Earlier messages aren’t on this computer",
         zh_hant: "更早的內容沒有存在這台電腦",
     }
     OfflineWithoutCopy {
@@ -4076,7 +4076,7 @@ texts! {
         zh_hant: "主機離線",
     }
     OfflineContentIsOff {
-        en: "Offline content is off, so chats you've read don't show. You can turn it on in General settings.",
+        en: "Offline content is off, so chats you’ve read don’t show. You can turn it on in General settings.",
         zh_hant: "離線內容已關閉，所以看不到讀過的對話。可以在設定的「一般」打開。",
     }
     GoToSettings {
@@ -4092,7 +4092,7 @@ texts! {
         zh_hant: "保留離線內容",
     }
     WhatOfflineContentDoes {
-        en: "Chats you've read stay on this computer, so you can read them when a host is offline or after you reopen Purrdr.",
+        en: "Chats you’ve read stay on this computer, so you can read them when a host is offline or after you reopen Purrdr.",
         zh_hant: "讀過的對話存在這台電腦，主機離線或重開 Purrdr 時也看得到。",
     }
     SpaceUsed {
@@ -4124,7 +4124,7 @@ texts! {
         zh_hant: "清除離線內容…",
     }
     WhatOfflineContentHolds {
-        en: "Only the text of chats is kept. Images, attachments, terminal screens, approval requests, and sign-in details aren't. It isn't separately encrypted; only your user account on this computer can read it. Up to 200 chats are kept, and the ones you haven't opened longest go first.",
+        en: "Only the text of chats is kept. Images, attachments, terminal screens, approval requests, and sign-in details aren’t. It isn’t separately encrypted; only your user account on this computer can read it. Up to 200 chats are kept, and the ones you haven’t opened longest go first.",
         zh_hant: "只存對話文字，不存圖片、附件、終端機畫面、等你核准的內容與登入資料。內容沒有另外加密，只有這台電腦上你的使用者帳號能讀取。最多 200 個聊天，最久沒看的先刪除。",
     }
     AskToClearOffline {
@@ -4132,7 +4132,7 @@ texts! {
         zh_hant: "要清除離線內容嗎？",
     }
     WhatClearingOfflineDoes {
-        en: "The offline copies of {chats} are deleted from this computer. Chats on your hosts aren't affected, and you can read them again once connected.",
+        en: "The offline copies of {chats} are deleted from this computer. Chats on your hosts aren’t affected, and you can read them again once connected.",
         zh_hant: "{chats}的離線內容會從這台電腦刪除。主機上的對話不受影響，連上後可以再讀。",
     }
     AskToTurnOffOffline {
@@ -4140,7 +4140,7 @@ texts! {
         zh_hant: "要關閉離線內容嗎？",
     }
     WhatTurningOffOfflineDoes {
-        en: "Offline copies on this computer are deleted right away. You won't be able to read chats offline, and messages waiting to send are kept in memory only, so they're lost when you quit Purrdr.",
+        en: "Offline copies on this computer are deleted right away. You won’t be able to read chats offline, and messages waiting to send are kept in memory only, so they’re lost when you quit Purrdr.",
         zh_hant: "這台電腦上的離線內容會立刻刪除。之後離線時看不到讀過的對話；排隊的訊息只放在記憶體，結束 Purrdr 就會消失。",
     }
     TurnOffAndDelete {
@@ -4156,7 +4156,7 @@ texts! {
         zh_hant: "離線內容已清除，釋出 {size}。",
     }
     OfflineNotCleared {
-        en: "Offline Copies of {chats} Weren't Deleted",
+        en: "Offline Copies of {chats} Weren’t Deleted",
         zh_hant: "有 {chats}的離線內容沒有刪除",
     }
     OfflineFilesInUse {
@@ -4260,11 +4260,11 @@ texts! {
         zh_hant: "在檔案管理員中顯示",
     }
     LogNotSaved {
-        en: "The Diagnostic Log Wasn't Saved",
+        en: "The Diagnostic Log Wasn’t Saved",
         zh_hant: "沒有儲存診斷記錄",
     }
     CannotWriteLogThere {
-        en: "You can't write to that folder. Choose another place and try again.",
+        en: "You can’t write to that folder. Choose another place and try again.",
         zh_hant: "那個資料夾不能寫入。請選別的位置再試一次。",
     }
     ChooseLogPlace {
@@ -4272,7 +4272,7 @@ texts! {
         zh_hant: "選擇位置…",
     }
     NoLogYet {
-        en: "There's No Diagnostic Log Yet",
+        en: "There’s No Diagnostic Log Yet",
         zh_hant: "目前沒有診斷記錄",
     }
     LogFillsInLater {
@@ -4280,31 +4280,31 @@ texts! {
         zh_hant: "使用一陣子之後才會有內容。",
     }
     ChatsNotReloaded {
-        en: "Couldn't update {name} chats",
+        en: "Couldn’t update {name} chats",
         zh_hant: "無法更新 {name} 的聊天",
     }
     ChatsOfHostsNotReloaded {
-        en: "Couldn't update chats on {count} hosts",
+        en: "Couldn’t update chats on {count} hosts",
         zh_hant: "無法更新 {count} 台主機的聊天",
     }
     HostNotRead {
-        en: "Couldn't Read the Status of {name}",
+        en: "Couldn’t Read the Status of {name}",
         zh_hant: "讀不到 {name} 的狀態",
     }
     HostsNotRead {
-        en: "Couldn't Read the Status of {count} Hosts",
+        en: "Couldn’t Read the Status of {count} Hosts",
         zh_hant: "讀不到 {count} 台主機的狀態",
     }
     HostOutOfReach {
-        en: "Couldn't connect to {name}.",
+        en: "Couldn’t connect to {name}.",
         zh_hant: "{name} 連不上。",
     }
     HostDidNotReport {
-        en: "{name} is connected but didn't report its status.",
+        en: "{name} is connected but didn’t report its status.",
         zh_hant: "{name} 有連上，但沒有回報狀態。",
     }
     HostShowsWhatWasRead {
-        en: "{name} is connected but didn't report its status, so this shows its status from {time}.",
+        en: "{name} is connected but didn’t report its status, so this shows its status from {time}.",
         zh_hant: "{name} 有連上，但沒有回報狀態，先顯示{time} 的狀態。",
     }
     NotificationsFromHost {
@@ -4384,11 +4384,11 @@ texts! {
         zh_hant: "{name} 離線",
     }
     NameUnreachable {
-        en: "Can't connect to {name}",
+        en: "Can’t connect to {name}",
         zh_hant: "連不上 {name}",
     }
     NameNotSignedIn {
-        en: "Can't sign in to {name}",
+        en: "Can’t sign in to {name}",
         zh_hant: "無法登入 {name}",
     }
     NameNeedsUpdate {
@@ -4396,15 +4396,15 @@ texts! {
         zh_hant: "{name} 需要更新",
     }
     NameNeedsHerdr {
-        en: "{name} doesn't have herdr",
+        en: "{name} doesn’t have herdr",
         zh_hant: "{name} 沒有安裝 herdr",
     }
     NameHerdrStopped {
-        en: "herdr isn't running on {name}",
+        en: "herdr isn’t running on {name}",
         zh_hant: "{name} 的 herdr 沒有執行",
     }
     NameHerdrFailed {
-        en: "herdr isn't responding on {name}",
+        en: "herdr isn’t responding on {name}",
         zh_hant: "{name} 的 herdr 沒有回應",
     }
     OfflineHelp {
@@ -4412,15 +4412,15 @@ texts! {
         zh_hant: "離線。請確認主機已開機、沒有睡眠，而且連得上網路。",
     }
     UnreachableHelp {
-        en: "Can't reach the host's address. Make sure the host is on and awake, and that this computer is on a network that can reach it.",
+        en: "Can’t reach the host’s address. Make sure the host is on and awake, and that this computer is on a network that can reach it.",
         zh_hant: "連不到主機的位址。請確認主機已開機、沒有睡眠，而且這台電腦所在的網路連得到它。",
     }
     NotTrustedHelp {
-        en: "This computer doesn't trust the certificate that answered, so nothing was sent. If this network asks you to sign in, do that first.",
+        en: "This computer doesn’t trust the certificate that answered, so nothing was sent. If this network asks you to sign in, do that first.",
         zh_hant: "這台電腦不信任回應的憑證，所以沒有送出任何資料。如果目前的網路需要登入，請先登入。",
     }
     RelayUnreachableHelp {
-        en: "Can't reach the relay service. Check this computer's network, or try another one.",
+        en: "Can’t reach the relay service. Check this computer’s network, or try another one.",
         zh_hant: "連不上中繼服務。請檢查這台電腦的網路，或換一個網路。",
     }
     RelayBusyHelp {
@@ -4436,11 +4436,11 @@ texts! {
         zh_hant: "主機忙碌中。請等一分鐘再試一次。",
     }
     NotInstalledHelp {
-        en: "The host service isn't installed on the host any more. Install it again, and Purrdr will reconnect.",
+        en: "The host service isn’t installed on the host any more. Install it again, and Purrdr will reconnect.",
         zh_hant: "主機上已經沒有主機服務。重新安裝後，Purrdr 會再連上。",
     }
     NotRunningHelp {
-        en: "The host service isn't running. On the host, run purrdr install --yes to start it.",
+        en: "The host service isn’t running. On the host, run purrdr install --yes to start it.",
         zh_hant: "主機服務沒有在執行。請在主機執行 purrdr install --yes 啟動它。",
     }
     NoSshHelp {
@@ -4448,11 +4448,11 @@ texts! {
         zh_hant: "這台電腦找不到 ssh。請安裝 OpenSSH 用戶端，然後結束 Purrdr 再重新打開。",
     }
     SshUnreachableHelp {
-        en: "Can't reach the host with SSH. Check that the host is on and awake, and any computer you go through to get there.",
+        en: "Can’t reach the host with SSH. Check that the host is on and awake, and any computer you go through to get there.",
         zh_hant: "以 SSH 連不到主機。請確認主機已開機、沒有睡眠；中間要經過另一台電腦時，也請檢查那一台。",
     }
     SshNeedsPasswordHelp {
-        en: "SSH couldn't sign in without a password, and Purrdr doesn't use passwords. If your key has a passphrase, unlock it with ssh-add, then try again.",
+        en: "SSH couldn’t sign in without a password, and Purrdr doesn’t use passwords. If your key has a passphrase, unlock it with ssh-add, then try again.",
         zh_hant: "SSH 沒有密碼就登入不了，而 Purrdr 不使用密碼。如果金鑰有密語，請用 ssh-add 解鎖，再試一次。",
     }
     Usage {
@@ -4528,7 +4528,7 @@ texts! {
         zh_hant: "已經重設",
     }
     UsageNotUpdated {
-        en: "That didn't update. These are the last numbers.",
+        en: "That didn’t update. These are the last numbers.",
         zh_hant: "剛剛沒有更新成功，顯示的是上一次的結果。",
     }
     UsageTurnedOff {
@@ -4540,7 +4540,7 @@ texts! {
         zh_hant: "顯示 {name} 讀到的用量。",
     }
     UsageNotSignedIn {
-        en: "{agent} on {name} isn't signed in with a plan, so there is no plan usage to show.",
+        en: "{agent} on {name} isn’t signed in with a plan, so there is no plan usage to show.",
         zh_hant: "{name} 上的 {agent} 沒有用方案登入，所以沒有方案用量可以顯示。",
     }
     UsageNeedsIntegration {
@@ -4556,7 +4556,7 @@ texts! {
         zh_hant: "{name} 現在沒有 {agent} 的用量數字。在那裡用過 {agent} 之後再讀取。",
     }
     UsageNotRead {
-        en: "{name} couldn't read the usage of {agent}.",
+        en: "{name} couldn’t read the usage of {agent}.",
         zh_hant: "{name} 讀不到 {agent} 的用量。",
     }
     UsageNeedsHostUpdate {
@@ -4616,15 +4616,15 @@ texts! {
         zh_hant: "再打開一次",
     }
     TailscaleSignInNotFinished {
-        en: "Tailscale Sign-In Didn't Finish",
+        en: "Tailscale Sign-In Didn’t Finish",
         zh_hant: "沒有完成 Tailscale 登入",
     }
     TailscaleSignInNotFinishedNext {
-        en: "The Tailscale sign-in wasn't finished in time. Try again.",
+        en: "The Tailscale sign-in wasn’t finished in time. Try again.",
         zh_hant: "沒有及時完成 Tailscale 登入，請再試一次。",
     }
     CannotReachOverTailscale {
-        en: "Can't Reach the Host over Tailscale",
+        en: "Can’t Reach the Host over Tailscale",
         zh_hant: "連不到 Tailscale 上的主機",
     }
     CheckTailscaleIsOn {
@@ -4632,23 +4632,23 @@ texts! {
         zh_hant: "請確認這台電腦已開啟 Tailscale，主機也開著，再試一次。",
     }
     TailscaleNotAllowed {
-        en: "Tailscale Doesn't Allow SSH to This Host",
+        en: "Tailscale Doesn’t Allow SSH to This Host",
         zh_hant: "Tailscale 不允許用 SSH 連到這台主機",
     }
     TailscaleNotAllowedNext {
-        en: "Tailscale doesn't let this account use SSH on this host. Check that you signed in with the right account and that your tailnet's SSH access rules allow it. Then try again.",
+        en: "Tailscale doesn’t let this account use SSH on this host. Check that you signed in with the right account and that your tailnet’s SSH access rules allow it. Then try again.",
         zh_hant: "Tailscale 不允許這個帳號用 SSH 連到這台主機。請檢查登入的帳號對不對，以及 tailnet 的 SSH 存取規則是否允許。然後再試一次。",
     }
     SshKeyRefusedHelp {
-        en: "SSH couldn't sign in with your keys. If your key has a passphrase, unlock it with ssh-add. When ssh signs in from a terminal, try again.",
+        en: "SSH couldn’t sign in with your keys. If your key has a passphrase, unlock it with ssh-add. When ssh signs in from a terminal, try again.",
         zh_hant: "SSH 用你的金鑰登入不了。如果金鑰有密語，請用 ssh-add 解鎖。在終端機用 ssh 登入得了之後，再試一次。",
     }
     SshHostKeyUnknownHelp {
-        en: "The host's fingerprint isn't on record, so Purrdr didn't sign in. Add this host with SSH again to check the fingerprint.",
+        en: "The host’s fingerprint isn’t on record, so Purrdr didn’t sign in. Add this host with SSH again to check the fingerprint.",
         zh_hant: "沒有這台主機的指紋紀錄，所以 Purrdr 沒有登入。請以 SSH 再加入一次這台主機，比對指紋。",
     }
     SshHostKeyChangedHelp {
-        en: "The host's fingerprint has changed, so Purrdr didn't sign in. Find out why. When ssh signs in from a terminal without a warning, add this host with SSH again.",
+        en: "The host’s fingerprint has changed, so Purrdr didn’t sign in. Find out why. When ssh signs in from a terminal without a warning, add this host with SSH again.",
         zh_hant: "主機的指紋和之前不同，所以 Purrdr 沒有登入。請先查清楚原因。在終端機用 ssh 登入時不再出現警告之後，以 SSH 再加入一次這台主機。",
     }
     RemovedHelp {
@@ -4664,7 +4664,7 @@ texts! {
         zh_hant: "回應的是另一台主機，所以沒有送出任何資料。如果你重裝過主機，請在這裡移除它，再新增一次。",
     }
     IdentityChangedHelp {
-        en: "The host that answered isn't the one Purrdr remembers, so Purrdr disconnected. If you reinstalled the host, remove it here, then add it again.",
+        en: "The host that answered isn’t the one Purrdr remembers, so Purrdr disconnected. If you reinstalled the host, remove it here, then add it again.",
         zh_hant: "回應的主機和記下的不是同一台，所以 Purrdr 中斷了連線。如果你重裝過主機，請在這裡移除它，再新增一次。",
     }
     HerdrMissingHelp {
@@ -4680,7 +4680,7 @@ texts! {
         zh_hant: "請在主機重新啟動 herdr，再試一次。",
     }
     UnknownTroubleHelp {
-        en: "The connection failed and the reason isn't known. Purrdr will keep trying.",
+        en: "The connection failed and the reason isn’t known. Purrdr will keep trying.",
         zh_hant: "連線失敗，原因不明。Purrdr 會繼續試。",
     }
     NoHostsYet {
@@ -4688,7 +4688,7 @@ texts! {
         zh_hant: "還沒有主機。",
     }
     CredentialsUnreadable {
-        en: "Can't read the sign-in for this host. Unlock your system's password storage and Purrdr will try again.",
+        en: "Can’t read the sign-in for this host. Unlock your system’s password storage and Purrdr will try again.",
         zh_hant: "讀不到這台主機的登入資料。請解鎖系統的密碼儲存區，Purrdr 會自動再試。",
     }
     CredentialsMissing {
@@ -4700,7 +4700,7 @@ texts! {
         zh_hant: "正在移除…",
     }
     HostNotRemoved {
-        en: "Couldn't remove this host. Unlock your system's password storage, then try again.",
+        en: "Couldn’t remove this host. Unlock your system’s password storage, then try again.",
         zh_hant: "沒有移除這台主機。請解鎖系統的密碼儲存區，再試一次。",
     }
     Rename {
@@ -4772,7 +4772,7 @@ texts! {
         zh_hant: "沒有更改。{next}",
     }
     CannotReachAddress {
-        en: "Can't Reach This Address",
+        en: "Can’t Reach This Address",
         zh_hant: "連不上這個位址",
     }
     CheckAddress {
@@ -4792,11 +4792,11 @@ texts! {
         zh_hant: "請在主機執行 {command}，再試一次。",
     }
     MethodNotChanged {
-        en: "The Connection Wasn't Changed",
+        en: "The Connection Wasn’t Changed",
         zh_hant: "連線方式沒有更改",
     }
     TryOnceMore {
-        en: "The reason isn't known. Try again.",
+        en: "The reason isn’t known. Try again.",
         zh_hant: "原因不明，請再試一次。",
     }
     AnotherHostNext {
@@ -4804,7 +4804,7 @@ texts! {
         zh_hant: "要用別台主機，請另外加入主機。",
     }
     CannotTellSameHost {
-        en: "Can't Confirm It's the Same Host",
+        en: "Can’t Confirm It’s the Same Host",
         zh_hant: "沒辦法確認是同一台主機",
     }
     CannotTellSameHostNext {
@@ -4812,7 +4812,7 @@ texts! {
         zh_hant: "請更新主機上的 Purrdr，再試一次。也可以移除這種連線方式，再重新加入。",
     }
     CheckSshFields {
-        en: "Purrdr can't use this. Check the address, port, and user name.",
+        en: "Purrdr can’t use this. Check the address, port, and user name.",
         zh_hant: "這些內容不能用。請檢查位址、連接埠和使用者名稱。",
     }
     NeedsCode {
@@ -4824,11 +4824,11 @@ texts! {
         zh_hant: "這台主機已經有一樣的連線方式。",
     }
     OfferToTryOthers {
-        en: "You now have more than one way to connect. If Purrdr can't reach this host, should it try the others for you?",
+        en: "You now have more than one way to connect. If Purrdr can’t reach this host, should it try the others for you?",
         zh_hant: "你現在有不只一種連線方式。連不上這台主機時，要自動改用其他連線方式嗎？",
     }
     DoNotTryOthers {
-        en: "Don't Use",
+        en: "Don’t Use",
         zh_hant: "不要",
     }
     TestConnection {
@@ -4860,11 +4860,11 @@ texts! {
         zh_hant: "登入主機",
     }
     PartHostLink {
-        en: "Purrdr's link to the host",
+        en: "Purrdr’s link to the host",
         zh_hant: "Purrdr 與主機的連線",
     }
     PartRelay {
-        en: "Purrdr's relay service",
+        en: "Purrdr’s relay service",
         zh_hant: "Purrdr 的中繼服務",
     }
     PartHostOnRelay {
@@ -4908,23 +4908,23 @@ texts! {
         zh_hant: "方式：{method}",
     }
     HostDidNotAnswer {
-        en: "The Host Didn't Answer",
+        en: "The Host Didn’t Answer",
         zh_hant: "主機沒有回應",
     }
     HostNotOnline {
-        en: "The Host Isn't Online",
+        en: "The Host Isn’t Online",
         zh_hant: "主機沒有上線",
     }
     HostRefusesSignIn {
-        en: "The Host Didn't Let You In",
+        en: "The Host Didn’t Let You In",
         zh_hant: "主機不讓你登入",
     }
     PurrdrNotRunning {
-        en: "Purrdr Isn't Running on the Host",
+        en: "Purrdr Isn’t Running on the Host",
         zh_hant: "主機上的 Purrdr 沒有執行",
     }
     PurrdrDoesNotAnswer {
-        en: "Purrdr on the Host Isn't Answering",
+        en: "Purrdr on the Host Isn’t Answering",
         zh_hant: "主機上的 Purrdr 沒有回應",
     }
     PurrdrTooOld {
@@ -4932,7 +4932,7 @@ texts! {
         zh_hant: "主機上的 Purrdr 太舊了",
     }
     CannotConnect {
-        en: "Can't Connect to the Host",
+        en: "Can’t Connect to the Host",
         zh_hant: "連不上這台主機",
     }
     ConnectionDropped {
@@ -4940,15 +4940,15 @@ texts! {
         zh_hant: "連線中斷了",
     }
     NotTheHostYouAdded {
-        en: "This Host Doesn't Look Like the One You Added",
+        en: "This Host Doesn’t Look Like the One You Added",
         zh_hant: "這台主機看起來不是你加入的那一台",
     }
     HostCannotProveItself {
-        en: "This Host Couldn't Prove Who It Is",
+        en: "This Host Couldn’t Prove Who It Is",
         zh_hant: "這台主機沒辦法證明它的身分",
     }
     HostCertificateChanged {
-        en: "The Host's Certificate Has Changed",
+        en: "The Host’s Certificate Has Changed",
         zh_hant: "主機的憑證和之前不同",
     }
     ComputerWasRemoved {
@@ -4956,23 +4956,23 @@ texts! {
         zh_hant: "這台電腦已經從主機移除",
     }
     NotSignedInHere {
-        en: "This Computer Isn't Signed In to the Host",
+        en: "This Computer Isn’t Signed In to the Host",
         zh_hant: "這台電腦還沒登入這台主機",
     }
     HostHasNoHerdr {
-        en: "herdr Isn't Installed on the Host",
+        en: "herdr Isn’t Installed on the Host",
         zh_hant: "主機沒有安裝 herdr",
     }
     HerdrIsNotRunning {
-        en: "herdr Isn't Running on the Host",
+        en: "herdr Isn’t Running on the Host",
         zh_hant: "主機的 herdr 沒有執行",
     }
     HerdrDoesNotAnswer {
-        en: "herdr Isn't Responding on the Host",
+        en: "herdr Isn’t Responding on the Host",
         zh_hant: "主機的 herdr 沒有回應",
     }
     SeeWherePurrdrIs {
-        en: "Run this on the host to see where Purrdr is, then enter it in this host's settings.",
+        en: "Run this on the host to see where Purrdr is, then enter it in this host’s settings.",
         zh_hant: "在主機上執行下面的指令，看 Purrdr 在哪個位址，再填進這台主機的設定。",
     }
     WakeThenRunToCheck {
@@ -4984,7 +4984,7 @@ texts! {
         zh_hant: "請檢查帳號名稱與金鑰，再試一次。",
     }
     CheckAddressAndNetwork {
-        en: "Check the address and this computer's network. If you use Tailscale, make sure it's on.",
+        en: "Check the address and this computer’s network. If you use Tailscale, make sure it’s on.",
         zh_hant: "請確認位址，以及這台電腦所在的網路連得到它；有用 Tailscale 的話，確認它開著。",
     }
     OpenHerdrThenTest {
@@ -5032,7 +5032,7 @@ texts! {
         zh_hant: "在這台電腦開啟 Tailscale。",
     }
     CheckInternet {
-        en: "Check this computer's internet connection.",
+        en: "Check this computer’s internet connection.",
         zh_hant: "請檢查這台電腦的網路連線。",
     }
     TestAgain {
@@ -5052,11 +5052,11 @@ texts! {
         zh_hant: "請先在另一台裝置關掉 Purrdr，再測一次。",
     }
     CheckRightHost {
-        en: "Check that you're connecting to the right host, then test again.",
+        en: "Check that you’re connecting to the right host, then test again.",
         zh_hant: "請確認連的是正確的主機，再測一次。",
     }
     CheckHostFirst {
-        en: "If you didn't change it, don't connect. Check the host first.",
+        en: "If you didn’t change it, don’t connect. Check the host first.",
         zh_hant: "如果不是你改的，先不要連線，請先檢查主機。",
     }
     IfChangedOnPurpose {
@@ -5076,7 +5076,7 @@ texts! {
         zh_hant: "請重新加入這種連線方式。",
     }
     UnlockStorage {
-        en: "Unlock or turn on your system's password storage, then test again.",
+        en: "Unlock or turn on your system’s password storage, then test again.",
         zh_hant: "請解鎖或開啟系統的密碼儲存區，再測一次。",
     }
     RemoveEllipsis {
@@ -5104,11 +5104,11 @@ texts! {
         zh_hant: "你停止了 Agent",
     }
     StepNotRun {
-        en: "You interrupted, so this step didn't run",
+        en: "You interrupted, so this step didn’t run",
         zh_hant: "你中斷了，這個步驟沒有執行",
     }
     NotUnderstood {
-        en: "This version of Purrdr can't show this part yet",
+        en: "This version of Purrdr can’t show this part yet",
         zh_hant: "這個版本的 Purrdr 還不能顯示這段內容",
     }
     ImageCount {
@@ -5188,11 +5188,11 @@ texts! {
         zh_hant: "所有專案以後，",
     }
     ToolMayDo {
-        en: "{name} won't ask again for: ",
+        en: "{name} won’t ask again for: ",
         zh_hant: "{name} 做這件事不再問你：",
     }
     ToolMayDoAnything {
-        en: "{name} won't ask again, whatever it does.",
+        en: "{name} won’t ask again, whatever it does.",
         zh_hant: "{name} 不管做什麼都不再問你。",
     }
     MayEditFiles {
@@ -5248,31 +5248,31 @@ texts! {
         zh_hant: "這個動作沒有其他內容。",
     }
     ShortenedAction {
-        en: "The host only sent part of this, so you can't allow it here. See all of it in the terminal before you decide.",
+        en: "The host only sent part of this, so you can’t allow it here. See all of it in the terminal before you decide.",
         zh_hant: "主機只傳來一部分內容，所以不能在這裡允許。請到終端機看完整內容，再決定要不要允許。",
     }
     CollapsedLines {
-        en: "The agent collapsed {count} lines, so they can't be shown here.",
+        en: "The agent collapsed {count} lines, so they can’t be shown here.",
         zh_hant: "Agent 收合了 {count} 行，這裡看不到。",
     }
     CollapsedAction {
-        en: "The agent collapsed part of this, so it can't be shown here.",
+        en: "The agent collapsed part of this, so it can’t be shown here.",
         zh_hant: "Agent 收合了一部分內容，這裡看不到。",
     }
     OffscreenAction {
-        en: "Part of this is outside the agent's screen, so it can't be shown here.",
+        en: "Part of this is outside the agent’s screen, so it can’t be shown here.",
         zh_hant: "有一部分在 Agent 的畫面外，這裡看不到。",
     }
     UnreadableAction {
-        en: "The host couldn't read what this request is for.",
+        en: "The host couldn’t read what this request is for.",
         zh_hant: "主機讀不到這個要求的內容。",
     }
     UnrecognizedAction {
-        en: "The host doesn't recognize this kind of request, so it can't tell whether everything is shown.",
+        en: "The host doesn’t recognize this kind of request, so it can’t tell whether everything is shown.",
         zh_hant: "主機不認得這種要求，無法確認內容是否完整。",
     }
     AgentDidNotSay {
-        en: "The agent didn't say what it wants to do, so you can't allow it here.",
+        en: "The agent didn’t say what it wants to do, so you can’t allow it here.",
         zh_hant: "Agent 沒有說明要做什麼，所以不能在這裡允許。",
     }
     MayBeIncomplete {
@@ -5280,11 +5280,11 @@ texts! {
         zh_hant: "內容可能不完整。更新 {name} 的主機服務後，就能由主機確認。在主機上執行這個指令：",
     }
     AllowNotSent {
-        en: "Allow wasn't sent. The request just changed, and not all of it is shown.",
+        en: "Allow wasn’t sent. The request just changed, and not all of it is shown.",
         zh_hant: "沒有送出「允許」。內容剛剛變了，而且沒有全部顯示。",
     }
     MoreNotShown {
-        en: "There's more that isn't shown",
+        en: "There’s more that isn’t shown",
         zh_hant: "後面還有內容沒有顯示",
     }
     OnlyThePath {
@@ -5296,7 +5296,7 @@ texts! {
         zh_hant: "捲動可以看到全部內容。",
     }
     ActionHidLetters {
-        en: "This has hidden characters, so you can't see all of it here. To allow it, open the terminal.",
+        en: "This has hidden characters, so you can’t see all of it here. To allow it, open the terminal.",
         zh_hant: "內容裡有看不見的字元，這裡看不到全部。要允許，請到終端機。",
     }
     HidLetters {
@@ -5328,7 +5328,7 @@ texts! {
         zh_hant: "太長了，最多 2,000 個字。",
     }
     TheseAreRemembered {
-        en: "These choices are remembered, so you won't be asked again:",
+        en: "These choices are remembered, so you won’t be asked again:",
         zh_hant: "下面的選擇會被記住，之後不再問你：",
     }
     IsRemembered {
@@ -5388,7 +5388,7 @@ texts! {
         zh_hant: "打開終端機",
     }
     CanOnlyLook {
-        en: "This computer can only look, so it can't answer.",
+        en: "This computer can only look, so it can’t answer.",
         zh_hant: "這台電腦只能看，不能回答。",
     }
     CannotAnswerOffline {
@@ -5404,11 +5404,11 @@ texts! {
         zh_hant: "要在這裡回答，請更新主機上的 Purrdr。在主機上執行這個指令：",
     }
     WaitingForNewScreen {
-        en: "The screen changed, so your answer wasn't sent. Waiting for the latest choices.",
+        en: "The screen changed, so your answer wasn’t sent. Waiting for the latest choices.",
         zh_hant: "畫面已經變了，剛才的回答沒有送出。正在等最新的選項。",
     }
     ScreenChanged {
-        en: "The screen changed, so your answer wasn't sent.",
+        en: "The screen changed, so your answer wasn’t sent.",
         zh_hant: "畫面已經變了，剛才的回答沒有送出。",
     }
     AnsweredElsewhere {
@@ -5416,7 +5416,7 @@ texts! {
         zh_hant: "這個已經在別的地方回答了。",
     }
     NoteNotDelivered {
-        en: "Your choice arrived, but your note didn't.",
+        en: "Your choice arrived, but your note didn’t.",
         zh_hant: "你的選擇已經送到，但說明文字沒有送到。",
     }
     AnswerTooLate {
@@ -5428,15 +5428,15 @@ texts! {
         zh_hant: "Agent 已經不需要這個回答了。",
     }
     AnswerUnconfirmed {
-        en: "Purrdr can't tell whether your answer arrived. Check in the terminal. It won't be sent again.",
+        en: "Purrdr can’t tell whether your answer arrived. Check in the terminal. It won’t be sent again.",
         zh_hant: "無法確認你的回答有沒有送到。請到終端機看，Purrdr 不會再送一次。",
     }
     AnswerNotSent {
-        en: "Your answer wasn't sent. You can try again.",
+        en: "Your answer wasn’t sent. You can try again.",
         zh_hant: "你的回答沒有送出去，可以再試一次。",
     }
     AnswerNotAccepted {
-        en: "The host didn't accept this answer. Change it and send it again.",
+        en: "The host didn’t accept this answer. Change it and send it again.",
         zh_hant: "主機沒有接受這個回答。請修改後再送出。",
     }
     AnswerMaybeLost {
@@ -5504,35 +5504,35 @@ texts! {
         zh_hant: "刪除",
     }
     WaitedTooLong {
-        en: "This message waited more than 10 minutes, so it wasn't sent.",
+        en: "This message waited more than 10 minutes, so it wasn’t sent.",
         zh_hant: "這則訊息等了超過 10 分鐘，所以沒有送出。",
     }
     ConversationChanged {
-        en: "The conversation changed, so this message wasn't sent.",
+        en: "The conversation changed, so this message wasn’t sent.",
         zh_hant: "對話已經變了，所以這則訊息沒有送出。",
     }
     ChatMayHaveChanged {
-        en: "This chat may have new messages, so this one wasn't sent. Check the chat, then send it again.",
+        en: "This chat may have new messages, so this one wasn’t sent. Check the chat, then send it again.",
         zh_hant: "聊天可能有新的內容，所以這則訊息沒有送出。請確認後再送。",
     }
     AgentAsksYou {
-        en: "The agent is waiting for your answer, so this message wasn't sent.",
+        en: "The agent is waiting for your answer, so this message wasn’t sent.",
         zh_hant: "Agent 正在等你回答，所以這則訊息沒有送出。",
     }
     AppDidNotAccept {
-        en: "The app for this chat didn't accept the message, so nothing was sent.",
+        en: "The app for this chat didn’t accept the message, so nothing was sent.",
         zh_hant: "這段聊天的 App 沒有接受訊息，所以沒有送出。",
     }
     AttachmentsWait {
-        en: "The host is offline. Messages with attachments can't be sent until it's back. Remove them to queue the text.",
+        en: "The host is offline. Messages with attachments can’t be sent until it’s back. Remove them to queue the text.",
         zh_hant: "主機離線。有附件的訊息要等連上後才能送出；移除附件就能先排隊。",
     }
     AttachmentsCannotQueue {
-        en: "Messages with Attachments Can't Wait in Line",
+        en: "Messages with Attachments Can’t Wait in Line",
         zh_hant: "有附件的訊息不能排隊",
     }
     SendWhenConnected {
-        en: "Send it when you're connected, or remove the attachment. Your message stays here.",
+        en: "Send it when you’re connected, or remove the attachment. Your message stays here.",
         zh_hant: "連上後再送，或移除附件。內容會留著。",
     }
     LineIsFull {
@@ -5540,15 +5540,15 @@ texts! {
         zh_hant: "這台主機已經有 30 則訊息在排隊",
     }
     CancelOneToQueue {
-        en: "Cancel one, or wait until you're connected. Your text stays in the message box.",
+        en: "Cancel one, or wait until you’re connected. Your text stays in the message box.",
         zh_hant: "取消一則，或等連上後再送。內容會留在輸入框。",
     }
     OneUnsentMessage {
-        en: "1 Message Hasn't Been Sent",
+        en: "1 Message Hasn’t Been Sent",
         zh_hant: "有 1 則訊息還沒送出",
     }
     SomeUnsentMessages {
-        en: "{count} Messages Haven't Been Sent",
+        en: "{count} Messages Haven’t Been Sent",
         zh_hant: "有 {count} 則訊息還沒送出",
     }
     UnsentAreLost {
@@ -5556,7 +5556,7 @@ texts! {
         zh_hant: "離線內容已關閉，所以現在結束，這些訊息就會消失。",
     }
     UnsentCannotBeSaved {
-        en: "Purrdr couldn't save these messages to this computer, so they're lost if you quit now.",
+        en: "Purrdr couldn’t save these messages to this computer, so they’re lost if you quit now.",
         zh_hant: "這些訊息無法存到這台電腦，所以現在結束就會消失。",
     }
     OneUnsentIsKept {
@@ -5576,7 +5576,7 @@ texts! {
         zh_hant: "{path}（原本的第 {line} 行）",
     }
     EarlierNotSent {
-        en: "Not sent, because the message before it didn't go through.",
+        en: "Not sent, because the message before it didn’t go through.",
         zh_hant: "沒有送出，因為前一則沒有送成功。",
     }
     NotSentOffline {
@@ -5624,7 +5624,7 @@ texts! {
         zh_hant: "主機上的 herdr 執行後，就能傳訊息。",
     }
     OfflineMessagesWait {
-        en: "Messages you send offline wait in line and go out when you reconnect. You can't attach files or change the model offline.",
+        en: "Messages you send offline wait in line and go out when you reconnect. You can’t attach files or change the model offline.",
         zh_hant: "離線時送出的訊息會先排隊，連上後再送。離線時不能附加檔案或更改模型。",
     }
     Stopping {
@@ -5652,15 +5652,15 @@ texts! {
         zh_hant: "沒有正在執行的工作。",
     }
     OnlyBackgroundLeft {
-        en: "Only background tasks are running. They can't be stopped from here.",
+        en: "Only background tasks are running. They can’t be stopped from here.",
         zh_hant: "只剩背景工作在執行，這裡停不了。",
     }
     WaitingNotStopped {
-        en: "It's waiting for your answer, so nothing was stopped.",
+        en: "It’s waiting for your answer, so nothing was stopped.",
         zh_hant: "它在等你回答，沒有停止任何工作。",
     }
     DidNotStop {
-        en: "It didn't stop. Try again, or check the terminal.",
+        en: "It didn’t stop. Try again, or check the terminal.",
         zh_hant: "沒有停下來。再試一次，或到終端機看看。",
     }
     NotStoppedChatChanged {
@@ -5724,11 +5724,11 @@ texts! {
         zh_hant: "正在載入版面…",
     }
     LayoutUnreadable {
-        en: "Can't Load This Tab's Layout",
+        en: "Can’t Load This Tab’s Layout",
         zh_hant: "無法讀取這個 Tab 的版面",
     }
     LayoutUnreadableTold {
-        en: "The host didn't answer. Make sure it's on and online.",
+        en: "The host didn’t answer. Make sure it’s on and online.",
         zh_hant: "主機沒有回應。請確認主機已開機，而且連得上網路。",
     }
     UpdateToShowLayout {
@@ -5812,7 +5812,7 @@ texts! {
         zh_hant: "只有終端機的 Tab 要在主機上改名或關閉",
     }
     CannotChangeTabs {
-        en: "This Tab Can't Be Changed Now",
+        en: "This Tab Can’t Be Changed Now",
         zh_hant: "目前不能更改這個 Tab",
     }
     RenameTab {
@@ -5872,11 +5872,11 @@ texts! {
         zh_hant: "這個 Tab 有 {panes}，裡面執行的所有東西都會停止，包括 Agent。",
     }
     TabIsTheLast {
-        en: "This tab has {panes}. It's the last tab in “{workspace}”, so the workspace closes too.",
+        en: "This tab has {panes}. It’s the last tab in “{workspace}”, so the workspace closes too.",
         zh_hant: "這個 Tab 有 {panes}，也是「{workspace}」的最後一個 Tab，所以 Workspace 會一併關閉。",
     }
     TabIsAlsoTheLast {
-        en: "It's also the last tab in “{workspace}”, so the workspace closes too.",
+        en: "It’s also the last tab in “{workspace}”, so the workspace closes too.",
         zh_hant: "這也是「{workspace}」的最後一個 Tab，所以 Workspace 會一併關閉。",
     }
     HistoryStays {
@@ -5888,15 +5888,15 @@ texts! {
         zh_hant: "不確定 Tab 有沒有關閉",
     }
     TabMayHaveClosedTold {
-        en: "The host didn't reply, so Purrdr can't tell whether this finished. Purrdr won't send it again. After the list updates, check whether the tab is still there, then decide.",
+        en: "The host didn’t reply, so Purrdr can’t tell whether this finished. Purrdr won’t send it again. After the list updates, check whether the tab is still there, then decide.",
         zh_hant: "沒有收到主機的回覆，不確定有沒有完成。Purrdr 不會再送一次。列表更新後，請先看 Tab 還在不在，再決定。",
     }
     TabNotClosed {
-        en: "The Tab Wasn't Closed",
+        en: "The Tab Wasn’t Closed",
         zh_hant: "Tab 沒有關閉",
     }
     TabMayBeRenamed {
-        en: "The host didn't reply, so the tab may already have the new name. Check the list before you try again.",
+        en: "The host didn’t reply, so the tab may already have the new name. Check the list before you try again.",
         zh_hant: "沒有收到主機的回覆，Tab 可能已經改名。請先看列表，再決定要不要重試。",
     }
     TabGone {
@@ -5904,7 +5904,7 @@ texts! {
         zh_hant: "這個 Tab 已經在主機上關閉。",
     }
     TabNameNotAllowed {
-        en: "The host doesn't accept this name. Try a shorter one.",
+        en: "The host doesn’t accept this name. Try a shorter one.",
         zh_hant: "主機不接受這個名稱，請改短一點。",
     }
     TabOffline {
@@ -5920,7 +5920,7 @@ texts! {
         zh_hant: "請先更新這部主機上的主機服務。",
     }
     TabHerdr {
-        en: "herdr isn't running on the host.",
+        en: "herdr isn’t running on the host.",
         zh_hant: "主機上的 herdr 沒有執行。",
     }
     OneTab {
@@ -5956,7 +5956,7 @@ texts! {
         zh_hant: "重新連線後，才能管理 Workspace",
     }
     CannotChangeWorkspace {
-        en: "This Workspace Can't Be Changed Now",
+        en: "This Workspace Can’t Be Changed Now",
         zh_hant: "目前不能更改這個 Workspace",
     }
     RenameWorkspace {
@@ -5976,7 +5976,7 @@ texts! {
         zh_hant: "Workspace 名稱",
     }
     WorkspaceMayBeRenamed {
-        en: "The host didn't reply, so the workspace may already have the new name. Check its name in the menu before you try again.",
+        en: "The host didn’t reply, so the workspace may already have the new name. Check its name in the menu before you try again.",
         zh_hant: "沒有收到主機的回覆，Workspace 可能已經改名。請先看選單上的名稱，再決定要不要重試。",
     }
     WorkspaceGone {
@@ -6012,19 +6012,19 @@ texts! {
         zh_hant: "不確定 Workspace 有沒有關閉",
     }
     WorkspaceMayHaveClosedTold {
-        en: "The host didn't reply, so Purrdr can't tell whether this finished. Purrdr won't send it again. After the list updates, check whether its chats are still there, then decide.",
+        en: "The host didn’t reply, so Purrdr can’t tell whether this finished. Purrdr won’t send it again. After the list updates, check whether its chats are still there, then decide.",
         zh_hant: "沒有收到主機的回覆，不確定有沒有完成。Purrdr 不會再送一次。列表更新後，請先看裡面的聊天還在不在，再決定。",
     }
     WorkspaceNotClosed {
-        en: "Couldn't Close Workspace “{name}”",
+        en: "Couldn’t Close Workspace “{name}”",
         zh_hant: "無法關閉 Workspace「{name}」",
     }
     WorktreesOpen {
-        en: "This repo's worktree workspaces are still open. Close them first.",
+        en: "This repo’s worktree workspaces are still open. Close them first.",
         zh_hant: "這個 repo 的 worktree Workspace 還開著，請先關閉它們。",
     }
     TheseWorktreesOpen {
-        en: "This repo's worktree workspaces are still open. Close them first: {names}.",
+        en: "This repo’s worktree workspaces are still open. Close them first: {names}.",
         zh_hant: "這個 repo 的 worktree Workspace 還開著，請先關閉：{names}。",
     }
     ClosedWorkspace {
@@ -6036,11 +6036,11 @@ texts! {
         zh_hant: "從左側選一個聊天。",
     }
     AgentDidNotStop {
-        en: "{name} Didn't Stop",
+        en: "{name} Didn’t Stop",
         zh_hant: "{name} 沒有停下來",
     }
     StopWasSent {
-        en: "Stop was sent, but the agent didn't stop.",
+        en: "Stop was sent, but the agent didn’t stop.",
         zh_hant: "已送出停止，但 Agent 沒有停下來。",
     }
     ForceQuitEllipsis {
@@ -6056,7 +6056,7 @@ texts! {
         zh_hant: "要強制結束 {name} 嗎？",
     }
     ForceQuitAgentTold {
-        en: "The agent's process may end right away, and work in progress won't be saved. Chat history stays on the host.",
+        en: "The agent’s process may end right away, and work in progress won’t be saved. Chat history stays on the host.",
         zh_hant: "Agent 的程序可能會直接結束，正在做的工作不會存下來。對話紀錄會留在主機上。",
     }
     ForceQuitting {
@@ -6076,7 +6076,7 @@ texts! {
         zh_hant: "它的 Tab 也關閉了。",
     }
     CouldNotForceQuit {
-        en: "Couldn't Force Quit",
+        en: "Couldn’t Force Quit",
         zh_hant: "沒有強制結束",
     }
     StillRunningUseTerminal {
@@ -6084,15 +6084,15 @@ texts! {
         zh_hant: "{name} 還在執行。請在終端機處理。",
     }
     MayHaveQuit {
-        en: "Couldn't Confirm It Quit",
+        en: "Couldn’t Confirm It Quit",
         zh_hant: "無法確認是否已經結束",
     }
     MayHaveQuitTold {
-        en: "The host didn't reply, so Purrdr can't tell whether this finished. Purrdr won't send it again. The real status shows after it reconnects.",
+        en: "The host didn’t reply, so Purrdr can’t tell whether this finished. Purrdr won’t send it again. The real status shows after it reconnects.",
         zh_hant: "沒有收到主機的回覆，不確定有沒有完成。Purrdr 不會再送一次。重新連上後會顯示實際的狀態。",
     }
     ForceQuitNotSent {
-        en: "Force Quit Wasn't Sent",
+        en: "Force Quit Wasn’t Sent",
         zh_hant: "沒有強制結束",
     }
     StoppedForYourAnswer {
@@ -6108,7 +6108,7 @@ texts! {
         zh_hant: "這個聊天已經換成別的對話。",
     }
     CannotForceQuitReadOnly {
-        en: "This computer can only watch {host}, so it can't force quit.",
+        en: "This computer can only watch {host}, so it can’t force quit.",
         zh_hant: "這台電腦在 {host} 只能看，不能強制結束。",
     }
     UpdateToForceQuit {
@@ -6160,7 +6160,7 @@ texts! {
         zh_hant: "主機上的這則註記已經變了，改為顯示最新的。",
     }
     NoteMayBeUpdated {
-        en: "The host didn't reply, so Purrdr can't tell whether the note was updated. Purrdr won't send it again. The real status shows after it reconnects.",
+        en: "The host didn’t reply, so Purrdr can’t tell whether the note was updated. Purrdr won’t send it again. The real status shows after it reconnects.",
         zh_hant: "沒有收到主機的回覆，不確定註記有沒有更新。Purrdr 不會再送一次。重新連上後會顯示實際的狀態。",
     }
     NoteUpdatedMeanwhile {
@@ -6168,7 +6168,7 @@ texts! {
         zh_hant: "Claude Code 剛好同時在更新註記，所以沒有做任何變更。請再試一次。",
     }
     NoteNotUpdated {
-        en: "Couldn't update the note. Nothing was changed; try again.",
+        en: "Couldn’t update the note. Nothing was changed; try again.",
         zh_hant: "無法更新註記，沒有做任何變更。請再試一次。",
     }
     UpdateNotesHere {
@@ -6176,7 +6176,7 @@ texts! {
         zh_hant: "要更新這台主機上的註記嗎？",
     }
     UpdateNotesHereTold {
-        en: "To mark notes, Purrdr updates Claude Code's notes on this host. You can undo Purrdr's changes in Settings.",
+        en: "To mark notes, Purrdr updates Claude Code’s notes on this host. You can undo Purrdr’s changes in Settings.",
         zh_hant: "為了標記註記，Purrdr 會更新這台主機上 Claude Code 的註記。可以在設定中復原 Purrdr 的變更。",
     }
     AllowNotes {
@@ -6196,7 +6196,7 @@ texts! {
         zh_hant: "復原變更…",
     }
     UndoNoteChanges {
-        en: "Undo Purrdr's Changes to Notes?",
+        en: "Undo Purrdr’s Changes to Notes?",
         zh_hant: "要復原 Purrdr 對註記的變更嗎？",
     }
     UndoNoteChangesTold {
@@ -6208,11 +6208,11 @@ texts! {
         zh_hant: "正在復原變更…",
     }
     NotesNotUndone {
-        en: "Couldn't undo Purrdr's changes. Try again.",
+        en: "Couldn’t undo Purrdr’s changes. Try again.",
         zh_hant: "無法復原 Purrdr 的變更。請再試一次。",
     }
     NotesMayBeUndone {
-        en: "The host didn't reply, so Purrdr can't tell whether its changes were undone. You can undo them again.",
+        en: "The host didn’t reply, so Purrdr can’t tell whether its changes were undone. You can undo them again.",
         zh_hant: "沒有收到主機的回覆，不確定有沒有復原。可以再復原一次。",
     }
     NewWorktreeEllipsis {
@@ -6224,11 +6224,11 @@ texts! {
         zh_hant: "新增 Worktree",
     }
     NotInGit {
-        en: "“{name}” Isn't a Git Project",
+        en: "“{name}” Isn’t a Git Project",
         zh_hant: "「{name}」不是 Git 專案",
     }
     NewWorktreeTold {
-        en: "Makes a new branch from “{name}” and opens it as its own workspace, so its files aren't shared with other chats in the project.",
+        en: "Makes a new branch from “{name}” and opens it as its own workspace, so its files aren’t shared with other chats in the project.",
         zh_hant: "從「{name}」建立新分支，並開成獨立的 Workspace。檔案不會和同一個專案的其他聊天共用。",
     }
     NewBranchName {
@@ -6236,7 +6236,7 @@ texts! {
         zh_hant: "新分支的名稱",
     }
     BranchMayExist {
-        en: "If the branch already exists, it's used as is.",
+        en: "If the branch already exists, it’s used as is.",
         zh_hant: "分支已經存在時，會直接使用它。",
     }
     CreateWorktree {
@@ -6248,7 +6248,7 @@ texts! {
         zh_hant: "正在新增…",
     }
     WorktreeNotCreated {
-        en: "The Worktree Wasn't Created",
+        en: "The Worktree Wasn’t Created",
         zh_hant: "沒有新增 worktree",
     }
     HostGaveReason {
@@ -6256,15 +6256,15 @@ texts! {
         zh_hant: "主機回報的原因：",
     }
     GitRefusedWorktree {
-        en: "Git on the host refused and didn't say why. Try another branch name.",
+        en: "Git on the host refused and didn’t say why. Try another branch name.",
         zh_hant: "主機上的 Git 沒有完成，也沒有說原因。請換一個分支名稱再試。",
     }
     WorktreeNeedsGit {
-        en: "“{name}” isn't a Git project, so it can't have worktrees.",
+        en: "“{name}” isn’t a Git project, so it can’t have worktrees.",
         zh_hant: "「{name}」不是 Git 專案，不能新增 worktree。",
     }
     BranchNotAllowed {
-        en: "This name can't be used for a branch. Use a shorter one without spaces or special characters.",
+        en: "This name can’t be used for a branch. Use a shorter one without spaces or special characters.",
         zh_hant: "這個名稱不能當分支名稱。請改短一點，不要有空白或特殊符號。",
     }
     WorktreeWorkspaceGone {
@@ -6276,7 +6276,7 @@ texts! {
         zh_hant: "不確定有沒有新增 worktree",
     }
     WorktreeMayExistTold {
-        en: "The host didn't reply, so Purrdr can't tell whether this finished. Purrdr won't send it again. First look for it in the Workspace list in New Chat.",
+        en: "The host didn’t reply, so Purrdr can’t tell whether this finished. Purrdr won’t send it again. First look for it in the Workspace list in New Chat.",
         zh_hant: "沒有收到主機的回覆，不確定有沒有完成。Purrdr 不會再送一次。請先在新增聊天的 Workspace 清單看它在不在。",
     }
     JustCreatedWorktree {
@@ -6284,7 +6284,7 @@ texts! {
         zh_hant: "剛新增的 worktree。",
     }
     TabUnknown {
-        en: "The host couldn't do this. Try again.",
+        en: "The host couldn’t do this. Try again.",
         zh_hant: "主機沒有完成。請再試一次。",
     }
     OnlyWatching {
@@ -6296,7 +6296,7 @@ texts! {
         zh_hant: "需要更新",
     }
     HerdrNotReady {
-        en: "herdr isn't running",
+        en: "herdr isn’t running",
         zh_hant: "herdr 沒有執行",
     }
     Offline {
@@ -6324,7 +6324,7 @@ texts! {
         zh_hant: "主機恢復連線後就能新增聊天，也可以改選別台主機。",
     }
     HerdrNotAnswering {
-        en: "herdr Isn't Responding on {name}",
+        en: "herdr Isn’t Responding on {name}",
         zh_hant: "{name} 的 herdr 沒有回應",
     }
     NewChatHerdr {
@@ -6332,11 +6332,11 @@ texts! {
         zh_hant: "請確認主機已安裝並開啟 herdr，之後就能新增聊天。",
     }
     NewChatUnreadable {
-        en: "Couldn't Load Agents and Workspaces",
+        en: "Couldn’t Load Agents and Workspaces",
         zh_hant: "沒有讀到 Agent 和 Workspace",
     }
     NewChatUnreadableTold {
-        en: "{name} didn't answer. Your message is kept.",
+        en: "{name} didn’t answer. Your message is kept.",
         zh_hant: "{name} 沒有回應。你寫的內容還在。",
     }
     NoAgents {
@@ -6384,19 +6384,19 @@ texts! {
         zh_hant: "使用這個資料夾",
     }
     CannotOpenFolder {
-        en: "Can't Open This Folder",
+        en: "Can’t Open This Folder",
         zh_hant: "無法打開這個資料夾",
     }
     FolderGone {
-        en: "This folder isn't on {host}.",
+        en: "This folder isn’t on {host}.",
         zh_hant: "{host} 上沒有這個資料夾。",
     }
     FolderNotAllowed {
-        en: "{host} doesn't show this folder to other devices.",
+        en: "{host} doesn’t show this folder to other devices.",
         zh_hant: "{host} 不讓其他裝置看這個資料夾。",
     }
     FolderUnreadable {
-        en: "You don't have permission to open it on {host}.",
+        en: "You don’t have permission to open it on {host}.",
         zh_hant: "你在 {host} 上沒有權限打開。",
     }
     FolderTooOld {
@@ -6404,11 +6404,11 @@ texts! {
         zh_hant: "更新 {host} 上的 Purrdr 後，才能選資料夾。",
     }
     FolderOffline {
-        en: "{host} is offline. Try again when it's back online.",
+        en: "{host} is offline. Try again when it’s back online.",
         zh_hant: "{host} 離線了。恢復連線後再試一次。",
     }
     FolderUnknown {
-        en: "{host} didn't answer. Try again.",
+        en: "{host} didn’t answer. Try again.",
         zh_hant: "{host} 沒有回應。請再試一次。",
     }
     NoFoldersInside {
@@ -6448,7 +6448,7 @@ texts! {
         zh_hant: "主機的預設值",
     }
     CannotReadChoices {
-        en: "Can't read what this host offers. Trying again shortly.",
+        en: "Can’t read what this host offers. Trying again shortly.",
         zh_hant: "讀不到主機提供的選項，稍後會再試。",
     }
     EffortMayBeIgnored {
@@ -6500,7 +6500,7 @@ texts! {
         zh_hant: "規劃",
     }
     ModePlanTold {
-        en: "Only reads and plans. Doesn't change files.",
+        en: "Only reads and plans. Doesn’t change files.",
         zh_hant: "只讀取和規劃，不會修改檔案。",
     }
     ModeAuto {
@@ -6544,7 +6544,7 @@ texts! {
         zh_hant: "只會改這個聊天。",
     }
     UltracodeWhenDone {
-        en: "The agent is working. Change it once it's done.",
+        en: "The agent is working. Change it once it’s done.",
         zh_hant: "Agent 正在工作。等它完成後再變更。",
     }
     UltracodeNeedsUpdate {
@@ -6552,7 +6552,7 @@ texts! {
         zh_hant: "請更新主機服務，才能變更。",
     }
     UltracodeUnreadable {
-        en: "Couldn't tell whether Ultracode is on. Try again in a moment.",
+        en: "Couldn’t tell whether Ultracode is on. Try again in a moment.",
         zh_hant: "無法確認 Ultracode 是否開啟，請稍後再試。",
     }
     AnswerToSwitch {
@@ -6596,15 +6596,15 @@ texts! {
         zh_hant: "上傳完成後自動送出。不想傳的，按 × 移除。",
     }
     UploadFailed {
-        en: "Couldn't Upload the File to the Host",
+        en: "Couldn’t Upload the File to the Host",
         zh_hant: "無法把檔案上傳到主機",
     }
     UploadDisconnected {
-        en: "The connection dropped. Your message wasn't sent, and your other attachments are still here.",
+        en: "The connection dropped. Your message wasn’t sent, and your other attachments are still here.",
         zh_hant: "連線中斷了。訊息沒有送出，其他附件都還在。",
     }
     UploadNotDone {
-        en: "Your message wasn't sent, and your other attachments are still here.",
+        en: "Your message wasn’t sent, and your other attachments are still here.",
         zh_hant: "訊息沒有送出，其他附件都還在。",
     }
     UploadStopped {
@@ -6612,35 +6612,35 @@ texts! {
         zh_hant: "已停止上傳",
     }
     UploadChatChanged {
-        en: "This chat may have moved to another conversation. Your message wasn't sent, and it's still here with your attachments. Check the chat before you send it again.",
+        en: "This chat may have moved to another conversation. Your message wasn’t sent, and it’s still here with your attachments. Check the chat before you send it again.",
         zh_hant: "這個聊天可能已經換成別的對話。訊息沒有送出，文字和附件都還在。確認聊天後再送一次。",
     }
     UploadReadOnly {
-        en: "This computer can only watch. Your message wasn't sent, and your attachments are still here.",
+        en: "This computer can only watch. Your message wasn’t sent, and your attachments are still here.",
         zh_hant: "這台電腦只能看，不能操作。訊息沒有送出，附件都還在。",
     }
     UploadTooOld {
-        en: "Purrdr on the host needs an update. Your message wasn't sent, and your attachments are still here.",
+        en: "Purrdr on the host needs an update. Your message wasn’t sent, and your attachments are still here.",
         zh_hant: "主機上的 Purrdr 需要更新。訊息沒有送出，附件都還在。",
     }
     UploadBusy {
-        en: "The host is busy. Wait a moment, then try again. Your message wasn't sent, and your attachments are still here.",
+        en: "The host is busy. Wait a moment, then try again. Your message wasn’t sent, and your attachments are still here.",
         zh_hant: "主機正在忙，等一下再試。訊息沒有送出，附件都還在。",
     }
     UploadHerdr {
-        en: "Make sure herdr is running on the host. Your message wasn't sent, and your attachments are still here.",
+        en: "Make sure herdr is running on the host. Your message wasn’t sent, and your attachments are still here.",
         zh_hant: "請確認主機上的 herdr 正在執行。訊息沒有送出，附件都還在。",
     }
     NotAdded {
-        en: "“{name}” Wasn't Added",
+        en: "“{name}” Wasn’t Added",
         zh_hant: "「{name}」沒有加入",
     }
     TooLargeToAttach {
-        en: "It's {size}. Images can be up to 20 MB, and other files up to 25 MB.",
+        en: "It’s {size}. Images can be up to 20 MB, and other files up to 25 MB.",
         zh_hant: "它有 {size}。圖片最多 20 MB，其他檔案最多 25 MB。",
     }
     CannotReadFile {
-        en: "Purrdr couldn't read it. Folders can't be attached.",
+        en: "Purrdr couldn’t read it. Folders can’t be attached.",
         zh_hant: "Purrdr 讀不到這個項目。資料夾不能附加。",
     }
     TooManyAttachments {
@@ -6648,11 +6648,11 @@ texts! {
         zh_hant: "一則訊息最多附加 10 個項目",
     }
     OthersNotAdded {
-        en: "The other {count} weren't added.",
+        en: "The other {count} weren’t added.",
         zh_hant: "多選的 {count} 個沒有加入。",
     }
     OneNotAdded {
-        en: "The other one wasn't added.",
+        en: "The other one wasn’t added.",
         zh_hant: "多選的 1 個沒有加入。",
     }
     MoreAttachments {
@@ -6840,7 +6840,7 @@ texts! {
         zh_hant: "其他",
     }
     RunsOnTheHost {
-        en: "This runs on the host and won't be sent to {agent}.",
+        en: "This runs on the host and won’t be sent to {agent}.",
         zh_hant: "這會在主機上執行，不會送給 {agent}。",
     }
     RanOnHost {
@@ -6880,7 +6880,7 @@ texts! {
         zh_hant: "沒有換成「{wanted}」，仍是「{now}」",
     }
     NotSwitchedTo {
-        en: "Couldn't Switch to {wanted}",
+        en: "Couldn’t Switch to {wanted}",
         zh_hant: "沒有換成「{wanted}」",
     }
     UltracodeStillOn {
@@ -6892,7 +6892,7 @@ texts! {
         zh_hant: "Ultracode 仍然關閉",
     }
     UltracodeNotChanged {
-        en: "Couldn't Change Ultracode",
+        en: "Couldn’t Change Ultracode",
         zh_hant: "沒有變更 Ultracode",
     }
     MayHaveSwitched {
@@ -6904,15 +6904,15 @@ texts! {
         zh_hant: "不確定有沒有變更 Ultracode",
     }
     MayHaveSwitchedTold {
-        en: "The connection dropped before the host answered. Purrdr won't send it again. The host's real setting shows after it reconnects.",
+        en: "The connection dropped before the host answered. Purrdr won’t send it again. The host’s real setting shows after it reconnects.",
         zh_hant: "連線在主機回覆前中斷了。Purrdr 不會再送一次；連上後會顯示主機實際的設定。",
     }
     SwitchModelWhenDone {
-        en: "The agent is working. Change the model once it's done.",
+        en: "The agent is working. Change the model once it’s done.",
         zh_hant: "Agent 正在工作。完成後再更換模型。",
     }
     SwitchWhenDone {
-        en: "The agent is working. Change it once it's done.",
+        en: "The agent is working. Change it once it’s done.",
         zh_hant: "Agent 正在工作。完成後再變更。",
     }
     AnswerThenSwitch {
@@ -6920,19 +6920,19 @@ texts! {
         zh_hant: "Agent 正在等你回覆。先回答，再試一次。",
     }
     ModeNotTurnedOn {
-        en: "{name} isn't turned on for this chat. Start a new chat with it turned on to use it.",
+        en: "{name} isn’t turned on for this chat. Start a new chat with it turned on to use it.",
         zh_hant: "這個聊天沒有開啟「{name}」。請新增聊天並開啟它再使用。",
     }
     SettingNotOffered {
-        en: "The host doesn't offer this right now.",
+        en: "The host doesn’t offer this right now.",
         zh_hant: "主機現在沒有這個選項。",
     }
     AgentCannotSwitch {
-        en: "This agent can't change this from here. Change it in the terminal.",
+        en: "This agent can’t change this from here. Change it in the terminal.",
         zh_hant: "這個 Agent 不能在這裡變更。請在終端機裡變更。",
     }
     SwitchNotConfirmed {
-        en: "The host couldn't confirm the change.",
+        en: "The host couldn’t confirm the change.",
         zh_hant: "主機沒有確認到變更。",
     }
     NotSwitchedChatChanged {
@@ -6944,11 +6944,11 @@ texts! {
         zh_hant: "主機上的 herdr 執行後，就能變更。",
     }
     NotSwitchedOffline {
-        en: "The host couldn't be reached. Nothing was changed.",
+        en: "The host couldn’t be reached. Nothing was changed.",
         zh_hant: "連不到主機，沒有變更。",
     }
     ModeDontAsk {
-        en: "Don't Ask",
+        en: "Don’t Ask",
         zh_hant: "不詢問",
     }
     ModeNotApplied {
@@ -6980,7 +6980,7 @@ texts! {
         zh_hant: "{host} 已經沒有你選的項目。請確認選項，再試一次。",
     }
     ChatNotStarted {
-        en: "The Chat Didn't Start",
+        en: "The Chat Didn’t Start",
         zh_hant: "沒有開始",
     }
     MayHaveStarted {
@@ -6988,11 +6988,11 @@ texts! {
         zh_hant: "不確定有沒有開始",
     }
     MayHaveStartedTold {
-        en: "The connection dropped before the host answered. Reading your chats again. You can't start another until that's done.",
+        en: "The connection dropped before the host answered. Reading your chats again. You can’t start another until that’s done.",
         zh_hant: "連線在主機回覆前中斷了。正在重新讀取聊天列表，讀完之前不能再開始一次。",
     }
     NotStartedOffline {
-        en: "{host} went offline. Try again when it's back online.",
+        en: "{host} went offline. Try again when it’s back online.",
         zh_hant: "{host} 離線了。恢復連線後再試一次。",
     }
     NotStartedTooOld {
@@ -7000,7 +7000,7 @@ texts! {
         zh_hant: "請更新 {host} 上的 Purrdr，再試一次。",
     }
     NotStartedHerdr {
-        en: "herdr on {host} didn't answer. Make sure it's running, then try again.",
+        en: "herdr on {host} didn’t answer. Make sure it’s running, then try again.",
         zh_hant: "{host} 的 herdr 沒有回應。請確認它正在執行，再試一次。",
     }
     NotStartedHerdrTooOld {
@@ -7012,11 +7012,11 @@ texts! {
         zh_hant: "那個 Workspace 已經關閉。請改選別的，再試一次。",
     }
     NotStartedUnsupported {
-        en: "{agent} can't be started from here. Choose another agent.",
+        en: "{agent} can’t be started from here. Choose another agent.",
         zh_hant: "不能從這裡啟動 {agent}。請改選別的 Agent。",
     }
     NotStartedRefused {
-        en: "{agent} didn't start on {host}. Make sure it's installed, then try again.",
+        en: "{agent} didn’t start on {host}. Make sure it’s installed, then try again.",
         zh_hant: "{agent} 沒有在 {host} 上啟動。請確認已經安裝，再試一次。",
     }
     NotStartedInUse {
@@ -7024,15 +7024,15 @@ texts! {
         zh_hant: "新開的 Tab 已經有別的程式在用。再試一次會開另一個。",
     }
     NotStartedNotFound {
-        en: "The chat isn't on {host}, so you can start it again.",
+        en: "The chat isn’t on {host}, so you can start it again.",
         zh_hant: "{host} 上沒有這個聊天，可以再開始一次。",
     }
     NotStartedLeftATab {
-        en: "The chat isn't on {host}, but there's a new tab in {workspace} that may be empty. You can start the chat again.",
+        en: "The chat isn’t on {host}, but there’s a new tab in {workspace} that may be empty. You can start the chat again.",
         zh_hant: "{host} 上沒有這個聊天，但 {workspace} 多了一個 Tab，可能是空的。可以再開始一次。",
     }
     NotStartedSessionGone {
-        en: "This session's history is no longer on {host}. Choose another one.",
+        en: "This session’s history is no longer on {host}. Choose another one.",
         zh_hant: "這個 session 的對話紀錄已經不在 {host} 上。請改選別的。",
     }
     ChatOrSession {
@@ -7080,11 +7080,11 @@ texts! {
         zh_hant: "只搜尋最近的 session，最多 50 筆。換一個字，或改選別台主機。",
     }
     SessionsUnreadable {
-        en: "Can't Load Old Sessions",
+        en: "Can’t Load Old Sessions",
         zh_hant: "無法讀取舊的 session",
     }
     SessionsUnreadableTold {
-        en: "The host didn't answer. Make sure it's on and online.",
+        en: "The host didn’t answer. Make sure it’s on and online.",
         zh_hant: "主機沒有回應。請確認主機已開機，而且連得上網路。",
     }
     SessionsOnlyWatching {
@@ -7092,7 +7092,7 @@ texts! {
         zh_hant: "這台電腦在 {name} 只能看，不能接續 session",
     }
     PairAgainToResume {
-        en: "You can't resume sessions here. To change this, pair again on {name} without choosing read-only, or choose another host.",
+        en: "You can’t resume sessions here. To change this, pair again on {name} without choosing read-only, or choose another host.",
         zh_hant: "要改成可以操作，請在 {name} 重新配對，不要選唯讀；或改選別台主機。",
     }
     UpdateToResume {
@@ -7100,11 +7100,11 @@ texts! {
         zh_hant: "更新主機服務才能接續舊的 session",
     }
     SomeMayBeOpen {
-        en: "Can't Tell Which Sessions Are Open",
+        en: "Can’t Tell Which Sessions Are Open",
         zh_hant: "無法確認哪些 session 已經打開",
     }
     SomeMayBeOpenTold {
-        en: "Before you resume one, check your chat list so you don't open the same chat twice.",
+        en: "Before you resume one, check your chat list so you don’t open the same chat twice.",
         zh_hant: "接續前，請先看聊天列表裡有沒有同一個聊天，以免重複打開。",
     }
     ReadAgain {
@@ -7116,7 +7116,7 @@ texts! {
         zh_hant: "沒有標題的 session",
     }
     SessionFolderUnknown {
-        en: "Purrdr can't show this session's folder, so it can't resume it. Resume it in a terminal on the host.",
+        en: "Purrdr can’t show this session’s folder, so it can’t resume it. Resume it in a terminal on the host.",
         zh_hant: "Purrdr 無法顯示這個 session 的資料夾，所以不能從這裡接續。請在主機的終端機接續。",
     }
     NextMessage {
@@ -7124,7 +7124,7 @@ texts! {
         zh_hant: "訊息（選填）",
     }
     NextMessageHint {
-        en: "What's next?",
+        en: "What’s next?",
         zh_hant: "接下來要做什麼？",
     }
     ResumeSession {
@@ -7144,7 +7144,7 @@ texts! {
         zh_hant: "要放棄這個新聊天嗎？",
     }
     DiscardNewChatTold {
-        en: "What you've filled in won't be kept.",
+        en: "What you’ve filled in won’t be kept.",
         zh_hant: "填好的內容不會保留。",
     }
     Discard {
@@ -7196,11 +7196,11 @@ texts! {
         zh_hant: "畫圖表花太久，已停止。",
     }
     DiagramNotSupported {
-        en: "This kind of diagram isn't supported.",
+        en: "This kind of diagram isn’t supported.",
         zh_hant: "不支援這種圖表。",
     }
     FormulaNotTypeset {
-        en: "Couldn't typeset this formula.",
+        en: "Couldn’t typeset this formula.",
         zh_hant: "無法排版這個數學式。",
     }
     UntitledFolder {
@@ -7228,7 +7228,7 @@ texts! {
         zh_hant: "{name}（離線）",
     }
     FilesNotOnYet {
-        en: "File Management Isn't On Yet",
+        en: "File Management Isn’t On Yet",
         zh_hant: "檔案管理還沒開啟",
     }
     FilesNotOnYetTold {
@@ -7280,7 +7280,7 @@ texts! {
         zh_hant: "還沒有允許的資料夾。",
     }
     CannotFindFolder {
-        en: "Can't Find a Folder?",
+        en: "Can’t Find a Folder?",
         zh_hant: "找不到資料夾？",
     }
     SearchFolder {
@@ -7376,11 +7376,11 @@ texts! {
         zh_hant: "連上後會重新讀取這個資料夾。",
     }
     CannotShowFolder {
-        en: "Can't Show This Folder",
+        en: "Can’t Show This Folder",
         zh_hant: "無法顯示這個資料夾",
     }
     FolderNotPermitted {
-        en: "The host doesn't have permission to read this folder.",
+        en: "The host doesn’t have permission to read this folder.",
         zh_hant: "主機沒有讀取這個資料夾的權限。",
     }
     FolderNotThere {
@@ -7388,7 +7388,7 @@ texts! {
         zh_hant: "主機上已經沒有這個資料夾。",
     }
     FolderNotAllowedTold {
-        en: "This folder isn't in the folders you allow.",
+        en: "This folder isn’t in the folders you allow.",
         zh_hant: "這個資料夾不在你允許管理的資料夾之內。",
     }
     HowToAddFolder {
@@ -7404,7 +7404,7 @@ texts! {
         zh_hant: "正在載入其餘的項目…目前有 {count} 個。",
     }
     OtherItemsNotLoaded {
-        en: "Only the first {count} items were loaded. Search and sort don't cover the rest.",
+        en: "Only the first {count} items were loaded. Search and sort don’t cover the rest.",
         zh_hant: "只載入了前 {count} 個項目，搜尋與排序不包含其餘的項目。",
     }
     LoadMoreItems {
@@ -7416,7 +7416,7 @@ texts! {
         zh_hant: "這台電腦配對成唯讀，只能瀏覽與下載。",
     }
     ReadOnlyInFilesMenu {
-        en: "Read-Only: Can't Change Files",
+        en: "Read-Only: Can’t Change Files",
         zh_hant: "唯讀配對，不能更改檔案",
     }
     UpdateToManageFiles {
@@ -7428,7 +7428,7 @@ texts! {
         zh_hant: "更新 {name} 的主機服務後才能上傳。",
     }
     HostServiceIsOld {
-        en: "The host service on {name} doesn't have this yet.",
+        en: "The host service on {name} doesn’t have this yet.",
         zh_hant: "{name} 的主機服務還沒有這個功能。",
     }
     NamedFileIsGone {
@@ -7444,11 +7444,11 @@ texts! {
         zh_hant: "在檔案視窗中顯示",
     }
     CannotShowInFiles {
-        en: "Can't Show It in the Files Window",
+        en: "Can’t Show It in the Files Window",
         zh_hant: "無法在檔案視窗中顯示",
     }
     OutsideAllowed {
-        en: "“{name}” isn't in an allowed folder.",
+        en: "“{name}” isn’t in an allowed folder.",
         zh_hant: "「{name}」不在允許的資料夾裡。",
     }
     OpenFile {
@@ -7520,7 +7520,7 @@ texts! {
         zh_hant: "「{name}」的新名稱",
     }
     BadFileName {
-        en: "You can't use this name.",
+        en: "You can’t use this name.",
         zh_hant: "不能使用這個檔案名稱。",
     }
     BadFileNameTold {
@@ -7556,7 +7556,7 @@ texts! {
         zh_hant: "拷貝到這裡",
     }
     CannotGoInside {
-        en: "A folder can't go inside itself, or where it already is.",
+        en: "A folder can’t go inside itself, or where it already is.",
         zh_hant: "資料夾不能放進它自己裡面，也不能移到原本的位置。",
     }
     AlreadyIn {
@@ -7568,19 +7568,19 @@ texts! {
         zh_hant: "「{folder}」裡已經有資料夾「{name}」",
     }
     ReplacingUploadTold {
-        en: "If you replace it, the version on the host can't be recovered.",
+        en: "If you replace it, the version on the host can’t be recovered.",
         zh_hant: "取代後，主機上原本的內容無法復原。",
     }
     ReplacingTold {
-        en: "If you replace it, the original file can't be recovered.",
+        en: "If you replace it, the original file can’t be recovered.",
         zh_hant: "取代後，原本的檔案無法復原。",
     }
     ReplacingFolderTold {
-        en: "Replace swaps out the whole folder on the host. It doesn't merge them. Everything in it now ({count}) will be gone and can't be recovered.",
+        en: "Replace swaps out the whole folder on the host. It doesn’t merge them. Everything in it now ({count}) will be gone and can’t be recovered.",
         zh_hant: "取代會把主機上的整個資料夾換掉，不會合併。原本在裡面的 {count} 個項目會消失，無法復原。",
     }
     ReplacingFolderUncounted {
-        en: "Replace swaps out the whole folder on the host. It doesn't merge them. Everything in it now will be gone and can't be recovered.",
+        en: "Replace swaps out the whole folder on the host. It doesn’t merge them. Everything in it now will be gone and can’t be recovered.",
         zh_hant: "取代會把主機上的整個資料夾換掉，不會合併。原本在裡面的項目會消失，無法復原。",
     }
     OnlyKeepBoth {
@@ -7624,15 +7624,15 @@ texts! {
         zh_hant: "要刪除資料夾「{name}」嗎？",
     }
     DeletingFileTold {
-        en: "It will be permanently deleted from {host}. You can't get it back.",
+        en: "It will be permanently deleted from {host}. You can’t get it back.",
         zh_hant: "會從 {host} 永久刪除，無法復原。",
     }
     DeletingFilesTold {
-        en: "Files deleted from {host} right away: {files}. You can't undo it.",
+        en: "Files deleted from {host} right away: {files}. You can’t undo it.",
         zh_hant: "{host} 上的 {files} 個檔案會立刻永久刪除，無法復原。",
     }
     DeletingFoldersTold {
-        en: "Deleted from {host} right away: files {files}, folders {folders}. You can't undo it.",
+        en: "Deleted from {host} right away: files {files}, folders {folders}. You can’t undo it.",
         zh_hant: "{host} 上的 {files} 個檔案與 {folders} 個資料夾會立刻永久刪除，無法復原。",
     }
     CountingFiles {
@@ -7640,7 +7640,7 @@ texts! {
         zh_hant: "正在計算「{name}」裡有多少檔案…",
     }
     CannotDelete {
-        en: "Can't Delete “{name}”",
+        en: "Can’t Delete “{name}”",
         zh_hant: "無法刪除「{name}」",
     }
     HoldsProtectedTold {
@@ -7648,11 +7648,11 @@ texts! {
         zh_hant: "裡面有金鑰或密碼等受保護的檔案。沒有刪除任何東西。",
     }
     ItemsWereNot {
-        en: "{count} Items Weren't {done}",
+        en: "{count} Items Weren’t {done}",
         zh_hant: "{count} 個項目沒有{done}",
     }
     OneItemWasNot {
-        en: "“{name}” Wasn't {done}",
+        en: "“{name}” Wasn’t {done}",
         zh_hant: "沒有{done}「{name}」",
     }
     OthersWereDone {
@@ -7660,7 +7660,7 @@ texts! {
         zh_hant: "其他 {count} 個已完成。",
     }
     NothingElseChanged {
-        en: "What's on the host hasn't changed.",
+        en: "What’s on the host hasn’t changed.",
         zh_hant: "主機上原本的內容沒有變。",
     }
     DoneDeleting {
@@ -7696,7 +7696,7 @@ texts! {
         zh_hant: "不確定有沒有完成",
     }
     NotSureItFinishedTold {
-        en: "The connection dropped before the host replied. Purrdr won't repeat it by itself. Check the files first.",
+        en: "The connection dropped before the host replied. Purrdr won’t repeat it by itself. Check the files first.",
         zh_hant: "連線在主機回覆前中斷。Purrdr 不會自動再做一次，請先看看目前的檔案。",
     }
     ReloadFolder {
@@ -7768,7 +7768,7 @@ texts! {
         zh_hant: "不是檔案",
     }
     FileDifferentKind {
-        en: "A file and a folder can't replace each other",
+        en: "A file and a folder can’t replace each other",
         zh_hant: "檔案與資料夾不能互相取代",
     }
     FileHoldsProtected {
@@ -7800,7 +7800,7 @@ texts! {
         zh_hant: "傳輸途中檔案被改過",
     }
     FileNotCounted {
-        en: "Couldn't count what's inside",
+        en: "Couldn’t count what’s inside",
         zh_hant: "算不出裡面有多少項目",
     }
     FileInterrupted {
@@ -7808,7 +7808,7 @@ texts! {
         zh_hant: "已停止",
     }
     FileOnThisComputer {
-        en: "Couldn't read or write on this computer",
+        en: "Couldn’t read or write on this computer",
         zh_hant: "這台電腦無法讀取或寫入",
     }
     FileIsALink {
@@ -7820,7 +7820,7 @@ texts! {
         zh_hant: "不確定有沒有完成",
     }
     FileFailed {
-        en: "The host couldn't do it",
+        en: "The host couldn’t do it",
         zh_hant: "主機沒有做到",
     }
     Transfers {
@@ -7868,7 +7868,7 @@ texts! {
         zh_hant: "傳輸完成",
     }
     TransfersNotFinished {
-        en: "Didn't Finish ({count})",
+        en: "Didn’t Finish ({count})",
         zh_hant: "{count} 個項目沒有傳完",
     }
     ClearTransfers {
@@ -7896,7 +7896,7 @@ texts! {
         zh_hant: "要經中繼傳送 {count} 個項目嗎？",
     }
     SendOverRelayTold {
-        en: "It's {size}. Sending it through the relay uses part of your Cloudflare account's free quota.",
+        en: "It’s {size}. Sending it through the relay uses part of your Cloudflare account’s free quota.",
         zh_hant: "大小為 {size}。經中繼傳送會用掉一部分你 Cloudflare 帳號的免費額度。",
     }
     FilesStillTransferring {
@@ -7924,11 +7924,11 @@ texts! {
         zh_hant: "結束 Purrdr 會中斷傳輸",
     }
     QuittingStopsTransfersTold {
-        en: "Files not finished: {count}. Unfinished files aren't kept on the host or this computer.",
+        en: "Files not finished: {count}. Unfinished files aren’t kept on the host or this computer.",
         zh_hant: "還有 {count} 個檔案沒傳完。沒傳完的檔案不會留在主機或這台電腦上。",
     }
     QuittingLeavesAPart {
-        en: "Items not finished: {count}. Unfinished files aren't kept, but part of a folder may stay on the host.",
+        en: "Items not finished: {count}. Unfinished files aren’t kept, but part of a folder may stay on the host.",
         zh_hant: "還有 {count} 個項目沒傳完。沒傳完的檔案不會保留，但資料夾可能有一部分留在主機上。",
     }
     QuitAndStop {
@@ -7984,15 +7984,15 @@ texts! {
         zh_hant: "「{name}」只能存檔",
     }
     CannotOpenProgramTold {
-        en: "Programs from the host aren't opened directly. Download it, check it, then open it yourself.",
+        en: "Programs from the host aren’t opened directly. Download it, check it, then open it yourself.",
         zh_hant: "從主機拿到的程式不會直接打開。下載後確認沒問題，再自己打開。",
     }
     CannotOpenProgramToldOffMac {
-        en: "Programs from the host aren't opened directly. Download it, check it, then open it yourself.",
+        en: "Programs from the host aren’t opened directly. Download it, check it, then open it yourself.",
         zh_hant: "從主機拿到的程式不會直接開啟。下載後確認沒問題，再自己開啟。",
     }
     CannotOpenUnknownTold {
-        en: "Purrdr doesn't recognize this kind of file, so it can only be saved. Download it and check it before you use it.",
+        en: "Purrdr doesn’t recognize this kind of file, so it can only be saved. Download it and check it before you use it.",
         zh_hant: "Purrdr 不認得這種檔案，只能存檔。下載後先確認沒問題再使用。",
     }
     EditedName {
@@ -8028,7 +8028,7 @@ texts! {
         zh_hant: "主機上的「{name}」已經被改過",
     }
     HostFileWasChangedTold {
-        en: "This file was changed on the host while you were editing. Your changes haven't been saved.",
+        en: "This file was changed on the host while you were editing. Your changes haven’t been saved.",
         zh_hant: "你編輯的時候，主機上的這個檔案被改過了。你的修改還沒有儲存。",
     }
     SaveTextAsEllipsis {
@@ -8048,11 +8048,11 @@ texts! {
         zh_hant: "要儲存「{name}」的修改嗎？",
     }
     AskToSaveChangesTold {
-        en: "Your changes will be lost if you don't save them.",
+        en: "Your changes will be lost if you don’t save them.",
         zh_hant: "不儲存的話，修改會不見。",
     }
     DontSave {
-        en: "Don't Save",
+        en: "Don’t Save",
         zh_hant: "不儲存",
     }
     AskToDiscardAndReload {
@@ -8060,11 +8060,11 @@ texts! {
         zh_hant: "要重新載入並捨棄你的修改嗎？",
     }
     AskToDiscardAndReloadTold {
-        en: "Your changes are replaced with what's on the host now.",
+        en: "Your changes are replaced with what’s on the host now.",
         zh_hant: "你的修改會被主機上現在的內容取代。",
     }
     CannotEdit {
-        en: "Can't Edit “{name}”",
+        en: "Can’t Edit “{name}”",
         zh_hant: "無法編輯「{name}」",
     }
     TooLargeToEdit {
@@ -8072,15 +8072,15 @@ texts! {
         zh_hant: "這個檔案超過 1 MB，只能下載。",
     }
     NotTextToEdit {
-        en: "This file isn't plain text, so you can only download it.",
+        en: "This file isn’t plain text, so you can only download it.",
         zh_hant: "這個檔案不是純文字，只能下載。",
     }
     FileNotSaved {
-        en: "“{name}” Wasn't Saved",
+        en: "“{name}” Wasn’t Saved",
         zh_hant: "沒有儲存「{name}」",
     }
     FileNotSavedTold {
-        en: "The file on the host hasn't changed. Your edits are still in this window.",
+        en: "The file on the host hasn’t changed. Your edits are still in this window.",
         zh_hant: "主機上的檔案沒有變，你的修改還在這個視窗。",
     }
     NotSureItWasSaved {
@@ -8088,11 +8088,11 @@ texts! {
         zh_hant: "不確定有沒有存好",
     }
     NotSureItWasSavedTold {
-        en: "Check what's on the host before saving again.",
+        en: "Check what’s on the host before saving again.",
         zh_hant: "先比對主機上的內容，再決定要不要再存一次。",
     }
     OfflineCannotSave {
-        en: "{name} Is Offline, So You Can't Save Now",
+        en: "{name} Is Offline, So You Can’t Save Now",
         zh_hant: "{name} 離線，現在不能儲存",
     }
     OfflineCannotSaveTold {
@@ -8100,7 +8100,7 @@ texts! {
         zh_hant: "可以繼續編輯，連上後再存。",
     }
     ReadOnlyCannotEdit {
-        en: "This computer is paired as read-only and can't change this file.",
+        en: "This computer is paired as read-only and can’t change this file.",
         zh_hant: "這台電腦配對成唯讀，不能更改這個檔案。",
     }
     FileGoneWhileEditing {
@@ -8200,7 +8200,7 @@ texts! {
         zh_hant: "開新的 Shell",
     }
     ShellsNotThroughRelay {
-        en: "Login Shell Isn't Available Through the Relay",
+        en: "Login Shell Isn’t Available Through the Relay",
         zh_hant: "經中繼不能使用登入 Shell",
     }
     ShellsNotThroughRelayTold {
@@ -8212,7 +8212,7 @@ texts! {
         zh_hant: "看連線方式",
     }
     ShellsReadOnly {
-        en: "This Computer Is Paired as Read-Only and Can't Use the Login Shell",
+        en: "This Computer Is Paired as Read-Only and Can’t Use the Login Shell",
         zh_hant: "這台電腦配對成唯讀，不能使用登入 Shell",
     }
     ShellsReadOnlyTold {
@@ -8268,15 +8268,15 @@ texts! {
         zh_hant: "Shell 會在主機上繼續執行",
     }
     ShellGoesOnTold {
-        en: "Reconnect later from the File menu or the host's settings. To stop it, choose End Shell.",
+        en: "Reconnect later from the File menu or the host’s settings. To stop it, choose End Shell.",
         zh_hant: "之後可以從「檔案」選單或主機的設定接回。要停止，請按「結束 Shell…」。",
     }
     ShellNotEnded {
-        en: "The shell wasn't ended. {reason}.",
+        en: "The shell wasn’t ended. {reason}.",
         zh_hant: "沒有結束 Shell。{reason}。",
     }
     ShellsNotRead {
-        en: "Couldn't read the open shells. {reason}.",
+        en: "Couldn’t read the open shells. {reason}.",
         zh_hant: "讀不到開著的 Shell。{reason}。",
     }
     FilesOn {
@@ -8300,7 +8300,7 @@ texts! {
         zh_hant: "文字大小",
     }
     TerminalTextSizeTold {
-        en: "Used by chat terminals and login shells. Doesn't affect conversations.",
+        en: "Used by chat terminals and login shells. Doesn’t affect conversations.",
         zh_hant: "聊天的終端機與登入 Shell 共用，不影響對話。",
     }
     TerminalPoints {
@@ -8332,7 +8332,7 @@ texts! {
         zh_hant: "Claude Code 畫在終端機最下面的那幾行。",
     }
     StatusBarHostTooOld {
-        en: "The host service on {name} is too old, so it's shown as is.",
+        en: "The host service on {name} is too old, so it’s shown as is.",
         zh_hant: "{name} 的主機服務太舊，會照原樣顯示。",
     }
     BiggerTerminalText {
@@ -8392,11 +8392,11 @@ texts! {
         zh_hant: "已另存為「{name}」",
     }
     NowEditingTheNew {
-        en: "You're now editing the new file.",
+        en: "You’re now editing the new file.",
         zh_hant: "接下來編輯的是新檔案。",
     }
     CheckWhatIsThere {
-        en: "Check the Host's Version",
+        en: "Check the Host’s Version",
         zh_hant: "檢查主機上的內容",
     }
     UploadLeftNothing {
@@ -8408,7 +8408,7 @@ texts! {
         zh_hant: "上傳中斷了，資料夾可能有一部分留在主機上。",
     }
     NotSentTwice {
-        en: "Purrdr won't resend anything that may have finished. Check the folder on the host first.",
+        en: "Purrdr won’t resend anything that may have finished. Check the folder on the host first.",
         zh_hant: "可能已經傳完的，Purrdr 不會再傳一次。請先看看主機上的資料夾。",
     }
     FileSavedAs {
@@ -8424,7 +8424,7 @@ texts! {
         zh_hant: "「{name}」太大，無法經中繼傳送",
     }
     TooLargeForRelayTold {
-        en: "It's {size}. Files over {limit} can't go through the relay. Connect directly (HTTPS or SSH) and try again.",
+        en: "It’s {size}. Files over {limit} can’t go through the relay. Connect directly (HTTPS or SSH) and try again.",
         zh_hant: "大小為 {size}。超過 {limit} 的檔案無法經中繼傳輸，請改用直接連線（HTTPS 或 SSH）再試。",
     }
     TooLargeToTransfer {
@@ -8432,7 +8432,7 @@ texts! {
         zh_hant: "「{name}」太大",
     }
     TooLargeToTransferTold {
-        en: "It's {size}. Each file can be up to {limit}.",
+        en: "It’s {size}. Each file can be up to {limit}.",
         zh_hant: "大小為 {size}。每個檔案最多 {limit}。",
     }
     ManyTooLarge {
@@ -8464,7 +8464,7 @@ texts! {
         zh_hant: "新資料夾的名稱",
     }
     PrivateAndLater {
-        en: "Keys, passwords and other private files are never shown. You can turn this off later in the host's settings.",
+        en: "Keys, passwords and other private files are never shown. You can turn this off later in the host’s settings.",
         zh_hant: "金鑰、密碼等私密檔案一律不會顯示。之後可以在這台主機的設定關閉。",
     }
     LoadingPicture {
@@ -8476,7 +8476,7 @@ texts! {
         zh_hant: "經中繼時會用到 Cloudflare 額度。",
     }
     PictureNotLoaded {
-        en: "Couldn't load the image.",
+        en: "Couldn’t load the image.",
         zh_hant: "無法載入圖片。",
     }
     TooLargeToPreview {
@@ -8488,7 +8488,7 @@ texts! {
         zh_hant: "主機上已沒有這個檔案。",
     }
     FileNotAllowed {
-        en: "The host doesn't allow Purrdr to read this location.",
+        en: "The host doesn’t allow Purrdr to read this location.",
         zh_hant: "主機不允許 Purrdr 讀取這個位置。",
     }
     UpdateToSeePictures {
@@ -8656,7 +8656,7 @@ texts! {
         zh_hant: "只能存檔，不能直接開啟",
     }
     NoPreviewHere {
-        en: "This format can't be previewed here",
+        en: "This format can’t be previewed here",
         zh_hant: "無法在這裡預覽這種格式",
     }
     UsesQuota {
@@ -8668,11 +8668,11 @@ texts! {
         zh_hant: "{percent}%，共 {size}",
     }
     DownloadCutOff {
-        en: "The download didn't finish. The connection dropped.",
+        en: "The download didn’t finish. The connection dropped.",
         zh_hant: "沒有下載完成，連線中斷了。",
     }
     DownloadFailed {
-        en: "The download didn't finish.",
+        en: "The download didn’t finish.",
         zh_hant: "沒有下載完成。",
     }
     TooLargeToDownload {
@@ -8688,11 +8688,11 @@ texts! {
         zh_hant: "重新下載",
     }
     NotAFile {
-        en: "This isn't a file.",
+        en: "This isn’t a file.",
         zh_hant: "這不是檔案。",
     }
     NotSavedHere {
-        en: "Couldn't save it on this computer.",
+        en: "Couldn’t save it on this computer.",
         zh_hant: "無法存到這台電腦。",
     }
     IsAProgram {
@@ -8704,7 +8704,7 @@ texts! {
         zh_hant: "這是程式，只能存檔，不能直接開啟。",
     }
     IsNotRecognized {
-        en: "Purrdr doesn't recognize this kind of file, so it can only be saved.",
+        en: "Purrdr doesn’t recognize this kind of file, so it can only be saved.",
         zh_hant: "Purrdr 不認得這種檔案，只能存檔。",
     }
     UpdateToOpenFiles {
@@ -8804,11 +8804,11 @@ texts! {
         zh_hant: "停止",
     }
     OnlyLookedBackTo {
-        en: "Searched back to {day}. Earlier messages weren't searched.",
+        en: "Searched back to {day}. Earlier messages weren’t searched.",
         zh_hant: "只找到 {day}。更早的訊息還沒找。",
     }
     OnlyPartWasSearched {
-        en: "Earlier messages weren't searched.",
+        en: "Earlier messages weren’t searched.",
         zh_hant: "更早的訊息還沒找。",
     }
     KeepLooking {
@@ -8836,7 +8836,7 @@ texts! {
         zh_hant: "先讓一個工具能用，聊天就會出現在這裡。",
     }
     SourceNotRunning {
-        en: "{name} isn't running. Open it on the host to get new messages.",
+        en: "{name} isn’t running. Open it on the host to get new messages.",
         zh_hant: "{name} 沒在執行。在主機上打開 {name}，就會繼續收到新訊息。",
     }
     SourceNeedsPairing {
@@ -8848,15 +8848,15 @@ texts! {
         zh_hant: "{name} 的版本太舊。在主機上更新 {name}，就會繼續收到新訊息。",
     }
     SourceUnclear {
-        en: "Can't tell whether {name} is working. This chat may be out of date.",
+        en: "Can’t tell whether {name} is working. This chat may be out of date.",
         zh_hant: "無法確認 {name} 的狀態，這個聊天可能不是最新的。",
     }
     ReadOnlyInSource {
-        en: "What's said in this chat can only be read in {name}.",
+        en: "What’s said in this chat can only be read in {name}.",
         zh_hant: "這個聊天的內容只能在 {name} 裡看。",
     }
     SourceToSend {
-        en: "{name} isn't running. Open it on the host to keep chatting.",
+        en: "{name} isn’t running. Open it on the host to keep chatting.",
         zh_hant: "{name} 沒在執行。在主機上打開 {name}，就能繼續傳送。",
     }
     PairSourceToSend {
@@ -8868,15 +8868,15 @@ texts! {
         zh_hant: "在主機上更新 {name}，就能繼續傳送。",
     }
     SourceUnclearToSend {
-        en: "Can't send right now because {name}'s status is unknown.",
+        en: "Can’t send right now because {name}’s status is unknown.",
         zh_hant: "無法確認 {name} 的狀態，暫時不能傳送。",
     }
     NotOfferedToSend {
-        en: "This chat doesn't take messages from here.",
+        en: "This chat doesn’t take messages from here.",
         zh_hant: "這個聊天不能從這裡傳訊息。",
     }
     NotSentSource {
-        en: "Not sent. The tool this chat runs in isn't available on the host.",
+        en: "Not sent. The tool this chat runs in isn’t available on the host.",
         zh_hant: "沒有送出。主機上執行這個聊天的工具目前不能用。",
     }
     SourceToAnswer {
@@ -8912,11 +8912,11 @@ texts! {
         zh_hant: "Agent 在等你。請在主機上打開 {name} 回答。",
     }
     AnswerHandedOver {
-        en: "{name} took your answer. The agent hasn't reacted yet.",
+        en: "{name} took your answer. The agent hasn’t reacted yet.",
         zh_hant: "{name} 已經收下你的回答，還沒看到 Agent 繼續。",
     }
     UnconfirmedInSource {
-        en: "Purrdr can't tell whether your answer arrived. Check in {name}. It won't be sent again.",
+        en: "Purrdr can’t tell whether your answer arrived. Check in {name}. It won’t be sent again.",
         zh_hant: "無法確認你的回答有沒有送到。請到 {name} 看，Purrdr 不會再送一次。",
     }
     TooLateInSource {
@@ -8928,23 +8928,23 @@ texts! {
         zh_hant: "{name} 裡還有其他選擇。",
     }
     ShortenedInSource {
-        en: "The host only sent part of this, so you can't allow it here. See all of it in {name} before you decide.",
+        en: "The host only sent part of this, so you can’t allow it here. See all of it in {name} before you decide.",
         zh_hant: "主機只傳來一部分內容，所以不能在這裡允許。請到 {name} 看完整內容，再決定要不要允許。",
     }
     ThisIsRemembered {
-        en: "This choice is remembered, so you won't be asked again.",
+        en: "This choice is remembered, so you won’t be asked again.",
         zh_hant: "這個選擇會被記住，之後不再問你。",
     }
     UnclearInSource {
-        en: "Purrdr can't tell exactly what this request is for, so you can't allow it here. Check in {name}.",
+        en: "Purrdr can’t tell exactly what this request is for, so you can’t allow it here. Check in {name}.",
         zh_hant: "無法確認這個要求的完整內容，所以不能在這裡允許。請到 {name} 看。",
     }
     HidLettersInSource {
-        en: "This has hidden characters, so you can't see all of it here. Check in {name} before you answer.",
+        en: "This has hidden characters, so you can’t see all of it here. Check in {name} before you answer.",
         zh_hant: "內容裡有看不見的字元，這裡看不到全部。請先到 {name} 看清楚再回答。",
     }
     DidNotStopInSource {
-        en: "It didn't stop. Try again, or check in {name}.",
+        en: "It didn’t stop. Try again, or check in {name}.",
         zh_hant: "沒有停下來。再試一次，或到 {name} 看看。",
     }
     NotSentNeedsAnswerInSource {
@@ -9044,15 +9044,15 @@ texts! {
         zh_hant: "{time}是「{status}」，現在可能不同。",
     }
     CannotTellAboutTool {
-        en: "Couldn't Check {name}",
+        en: "Couldn’t Check {name}",
         zh_hant: "無法確認 {name} 的狀態",
     }
     ToolMayStillRun {
-        en: "The host didn't report {name}'s status. It may still be running fine.",
+        en: "The host didn’t report {name}’s status. It may still be running fine.",
         zh_hant: "主機沒有回報 {name} 的狀態。它可能仍在正常執行。",
     }
     NoToolOnHost {
-        en: "{name} Isn't Installed on This Host",
+        en: "{name} Isn’t Installed on This Host",
         zh_hant: "這台主機沒有安裝 {name}",
     }
     InstallToolThere {
@@ -9060,7 +9060,7 @@ texts! {
         zh_hant: "在主機上安裝 {name}，再回到這裡配對。",
     }
     ToolIsStopped {
-        en: "{name} Isn't Running",
+        en: "{name} Isn’t Running",
         zh_hant: "{name} 沒在執行",
     }
     OpenToolThere {
@@ -9080,7 +9080,7 @@ texts! {
         zh_hant: "{name} {version} 太舊",
     }
     UpdateToolThere {
-        en: "Update {name} on the host. Its chats don't show until you do.",
+        en: "Update {name} on the host. Its chats don’t show until you do.",
         zh_hant: "在主機上更新 {name}。更新前看不到 {name} 的聊天。",
     }
     CheckingTool {
@@ -9100,7 +9100,7 @@ texts! {
         zh_hant: "重新配對",
     }
     WhenToPairAgain {
-        en: "If {name} chats don't show up, go through the pairing steps again.",
+        en: "If {name} chats don’t show up, go through the pairing steps again.",
         zh_hant: "看不到 {name} 的聊天時，重新做一次配對的步驟。",
     }
     MakePairingLinkOnMac {
@@ -9132,7 +9132,7 @@ texts! {
         zh_hant: "Linux 主機",
     }
     PairingLinkIsAPassword {
-        en: "This link works like a password, so don't share it. Nothing shows on screen when you paste it, which is normal. Purrdr never receives the link.",
+        en: "This link works like a password, so don’t share it. Nothing shows on screen when you paste it, which is normal. Purrdr never receives the link.",
         zh_hant: "這條連結等於密碼，不要傳給別人。貼上時畫面不會顯示內容，這是正常的。Purrdr 不會收到這條連結。",
     }
     PairingUpdatesPage {
@@ -9168,11 +9168,11 @@ texts! {
         zh_hant: "約 {used}／{total} 則 · {name} 重設",
     }
     RelayNearlyUsed {
-        en: "Your relay has used {name} of Cloudflare's free daily limit.",
+        en: "Your relay has used {name} of Cloudflare’s free daily limit.",
         zh_hant: "你的中繼已用掉 Cloudflare 免費每日額度的 {name}。",
     }
     RelayUsedUp {
-        en: "Today's free quota is used up. Connections may fail until it resets at {name}.",
+        en: "Today’s free quota is used up. Connections may fail until it resets at {name}.",
         zh_hant: "已用滿今天的免費額度，{name} 重設前連線可能失敗。",
     }
     UsageByHost {
@@ -9188,7 +9188,7 @@ texts! {
         zh_hant: "{count} 則",
     }
     HostsNotCounted {
-        en: "The total doesn't include {name}.",
+        en: "The total doesn’t include {name}.",
         zh_hant: "總數沒有算進 {name}。",
     }
     OnlyHostsHere {
@@ -9196,11 +9196,11 @@ texts! {
         zh_hant: "只計算這台電腦上的主機。",
     }
     RelayUsageNotUpdated {
-        en: "Couldn't Refresh Just Now. Showing the Last Result",
+        en: "Couldn’t Refresh Just Now. Showing the Last Result",
         zh_hant: "剛剛沒有更新成功，顯示的是上一次的結果",
     }
     RelayUsageNotRead {
-        en: "Couldn't Load Relay Usage by Host",
+        en: "Couldn’t Load Relay Usage by Host",
         zh_hant: "讀不到各主機的中繼用量",
     }
     HostServiceTooOld {
@@ -9208,7 +9208,7 @@ texts! {
         zh_hant: "主機服務太舊",
     }
     UsageMissing {
-        en: "Couldn't load",
+        en: "Couldn’t load",
         zh_hant: "讀不到",
     }
     NoRelayInUse {
@@ -9224,7 +9224,7 @@ texts! {
         zh_hant: "設定中繼…",
     }
     RelayUnsettled {
-        en: "Purrdr Couldn't Tell Whether the Relay Is Ready",
+        en: "Purrdr Couldn’t Tell Whether the Relay Is Ready",
         zh_hant: "還不知道中繼有沒有設定好",
     }
     RelayUnsettledNext {
@@ -9284,7 +9284,7 @@ texts! {
         zh_hant: "從 {name} 開始計算，只存在這台電腦。只計算 Purrdr 與你的主機之間傳送與接收的資料，不含下載更新。",
     }
     TrafficIsMessages {
-        en: "Counts the messages themselves, without the extra data the network adds. Through a relay, that's their encrypted size. Pairing and connection tests aren't counted. Daily numbers are kept for 30 days.",
+        en: "Counts the messages themselves, without the extra data the network adds. Through a relay, that’s their encrypted size. Pairing and connection tests aren’t counted. Daily numbers are kept for 30 days.",
         zh_hant: "計算的是訊息本身的大小，不含網路傳輸額外的資料；經過中繼時是加密後的大小。配對與連線測試不計算。每日的數字保留 30 天。",
     }
     ResetTrafficEllipsis {
@@ -9296,7 +9296,7 @@ texts! {
         zh_hant: "要重設統計嗎？",
     }
     WhatResettingTrafficDoes {
-        en: "This clears all traffic recorded on this computer. You can't undo this.",
+        en: "This clears all traffic recorded on this computer. You can’t undo this.",
         zh_hant: "這會清除這台電腦上記錄的所有流量，不能復原。",
     }
     ResetTraffic {
@@ -9392,11 +9392,11 @@ texts! {
         zh_hant: "權杖存在 Windows 的「認證管理員」",
     }
     TokenKeptOnLinux {
-        en: "The token is kept in your system's password storage",
+        en: "The token is kept in your system’s password storage",
         zh_hant: "權杖存在系統的密碼儲存區",
     }
     TokenGoesOnlyToCloudflare {
-        en: "{where}. It's sent only to Cloudflare, and you can delete it at any time. Connecting through the relay doesn't need it.",
+        en: "{where}. It’s sent only to Cloudflare, and you can delete it at any time. Connecting through the relay doesn’t need it.",
         zh_hant: "{where}，只會送給 Cloudflare，隨時可以刪除。平常經中繼連線不需要權杖。",
     }
     SettingUpRelay {
@@ -9424,7 +9424,7 @@ texts! {
         zh_hant: "開啟中繼",
     }
     RelaySafeToInterrupt {
-        en: "It's safe if this is interrupted. Next time, Purrdr first looks at what's already in Cloudflare and doesn't create it twice.",
+        en: "It’s safe if this is interrupted. Next time, Purrdr first looks at what’s already in Cloudflare and doesn’t create it twice.",
         zh_hant: "中斷也沒關係。再設定一次時，會先看 Cloudflare 上目前的狀態，不會重複建立。",
     }
     CheckingTokenEllipsis {
@@ -9440,7 +9440,7 @@ texts! {
         zh_hant: "正在查看 Cloudflare 上的中繼…",
     }
     DoneStepsNotRepeated {
-        en: "Steps that are already done aren't repeated.",
+        en: "Steps that are already done aren’t repeated.",
         zh_hant: "已經做完的步驟不會再做一次。",
     }
     CreateToken {
@@ -9448,7 +9448,7 @@ texts! {
         zh_hant: "建立權杖",
     }
     TokenNotAccepted {
-        en: "Cloudflare Didn't Accept This Token",
+        en: "Cloudflare Didn’t Accept This Token",
         zh_hant: "Cloudflare 不接受這個權杖",
     }
     TokenExpiredOrOff {
@@ -9460,11 +9460,11 @@ texts! {
         zh_hant: "請建立一個新的，再貼到這裡。",
     }
     TokenCannotSetUpRelay {
-        en: "This Token Can't Set Up the Relay",
+        en: "This Token Can’t Set Up the Relay",
         zh_hant: "這個權杖沒有設定中繼的權限",
     }
     TokenSeesNoAccount {
-        en: "This Token Can't See a Cloudflare Account",
+        en: "This Token Can’t See a Cloudflare Account",
         zh_hant: "這個權杖看不到任何 Cloudflare 帳號",
     }
     CreateRightTokenNext {
@@ -9472,7 +9472,7 @@ texts! {
         zh_hant: "按「建立權杖」，權限會幫你選好，再貼上新的。",
     }
     TokenSeesOtherRelay {
-        en: "This Token Can't See This Relay",
+        en: "This Token Can’t See This Relay",
         zh_hant: "這個權杖看不到這個中繼",
     }
     UseTheSameAccountNext {
@@ -9480,7 +9480,7 @@ texts! {
         zh_hant: "請在放這個中繼的 Cloudflare 帳號建立權杖，再貼到這裡。",
     }
     CannotReachCloudflare {
-        en: "Couldn't Reach Cloudflare",
+        en: "Couldn’t Reach Cloudflare",
         zh_hant: "連不上 Cloudflare",
     }
     CheckInternetNext {
@@ -9488,7 +9488,7 @@ texts! {
         zh_hant: "請檢查網路連線，再試一次。",
     }
     CloudflareRefused {
-        en: "Cloudflare Couldn't Set Up the Relay",
+        en: "Cloudflare Couldn’t Set Up the Relay",
         zh_hant: "Cloudflare 無法設定中繼",
     }
     CloudflareRefusedNext {
@@ -9496,7 +9496,7 @@ texts! {
         zh_hant: "請再試一次。一直失敗時，請更新 Purrdr。",
     }
     TokenNotSaved {
-        en: "Couldn't Save the Token on This Computer",
+        en: "Couldn’t Save the Token on This Computer",
         zh_hant: "無法把權杖存在這台電腦",
     }
     FoundExistingRelay {
@@ -9564,7 +9564,7 @@ texts! {
         zh_hant: "設定碼，已隱藏",
     }
     SetupCodeIsSecret {
-        en: "The code contains a key for this host only. Don't share it or add it to the command. It's thrown away when you leave this screen.",
+        en: "The code contains a key for this host only. Don’t share it or add it to the command. It’s thrown away when you leave this screen.",
         zh_hant: "設定碼含有金鑰，只給這台主機用，不要給別人，也不要加在指令後面。離開這個畫面就會丟掉。",
     }
     ShowCode {
@@ -9588,11 +9588,11 @@ texts! {
         zh_hant: "拷貝設定碼",
     }
     SetupCodeCopied {
-        en: "Copied. It's cleared from the clipboard in 2 minutes.",
+        en: "Copied. It’s cleared from the clipboard in 2 minutes.",
         zh_hant: "已拷貝，2 分鐘後會從剪貼簿清掉。",
     }
     RelayAfterSetup {
-        en: "When it's set, Purrdr adds the relay to this host by itself.",
+        en: "When it’s set, Purrdr adds the relay to this host by itself.",
         zh_hant: "設定好後，Purrdr 會自己替這台主機加上中繼。",
     }
     WaitingForHostRelay {
@@ -9604,15 +9604,15 @@ texts! {
         zh_hant: "{name} 已經可以用中繼連線。",
     }
     RelayAddedLast {
-        en: "It's last in the list of connections. You can change the order on the host page.",
+        en: "It’s last in the list of connections. You can change the order on the host page.",
         zh_hant: "加在連線方式的最後一個，可以在主機頁改順序。",
     }
     RelayNotAdded {
-        en: "Couldn't Add the Relay to {name}",
+        en: "Couldn’t Add the Relay to {name}",
         zh_hant: "沒有替 {name} 加上中繼",
     }
     RelayNotAddedNext {
-        en: "The host is on the relay, but Purrdr couldn't save how to connect through it.",
+        en: "The host is on the relay, but Purrdr couldn’t save how to connect through it.",
         zh_hant: "主機已經接到中繼，但 Purrdr 還沒有存好用中繼連線的方式。",
     }
     RelayNeedsDirect {
@@ -9620,7 +9620,7 @@ texts! {
         zh_hant: "現在是經中繼連到這台主機。請先在主機頁改用 HTTPS 或 SSH，再重新檢查。",
     }
     OldRelayMayHaveStopped {
-        en: "The host is on the relay, but Purrdr couldn't save the new way in. The relay connection it had may not work until you check again.",
+        en: "The host is on the relay, but Purrdr couldn’t save the new way in. The relay connection it had may not work until you check again.",
         zh_hant: "主機已經接到中繼，但 Purrdr 還沒有存好新的登入資料。原本的中繼連線可能不能用了，請重新檢查。",
     }
     AskToLeaveCode {
@@ -9628,7 +9628,7 @@ texts! {
         zh_hant: "要離開嗎？",
     }
     LeavingDropsCode {
-        en: "The setup code is thrown away. You'll get a new one next time and need to paste it on the host again.",
+        en: "The setup code is thrown away. You’ll get a new one next time and need to paste it on the host again.",
         zh_hant: "設定碼會丟掉。下次要重新產生一組，再到主機貼一次。",
     }
     StayHere {
@@ -9640,11 +9640,11 @@ texts! {
         zh_hant: "離開",
     }
     HostNotOnRelay {
-        en: "{name} Isn't on the Relay Yet",
+        en: "{name} Isn’t on the Relay Yet",
         zh_hant: "{name} 還沒有接到中繼",
     }
     HostNotOnRelayNext {
-        en: "Make sure the terminal on the host says it's done. The code still works.",
+        en: "Make sure the terminal on the host says it’s done. The code still works.",
         zh_hant: "請確認主機的終端機顯示已設定完成。設定碼還可以用。",
     }
     CopyWholeCode {
@@ -9652,7 +9652,7 @@ texts! {
         zh_hant: "請拷貝整行設定碼再貼一次",
     }
     CodeIsOneLine {
-        en: "It's a single line that starts with purrdr-relay-v1.",
+        en: "It’s a single line that starts with purrdr-relay-v1.",
         zh_hant: "設定碼是一整行，開頭是 purrdr-relay-v1。",
     }
     MakeNewCode {
@@ -9668,7 +9668,7 @@ texts! {
         zh_hant: "經原本的中繼連線的裝置，都要重新設定才能再連上。",
     }
     HostShowsLink {
-        en: "The Host Shows a Pairing Link When It's Done",
+        en: "The Host Shows a Pairing Link When It’s Done",
         zh_hant: "主機設定好後會顯示配對連結",
     }
     PasteLinkInAddHost {
@@ -9712,7 +9712,7 @@ texts! {
         zh_hant: "存在",
     }
     KeptInKeychain {
-        en: "This computer's keychain",
+        en: "This computer’s keychain",
         zh_hant: "這台電腦的鑰匙圈",
     }
     KeptInCredentialManager {
@@ -9720,7 +9720,7 @@ texts! {
         zh_hant: "Windows 的認證管理員",
     }
     KeptInPasswordStorage {
-        en: "This computer's password storage",
+        en: "This computer’s password storage",
         zh_hant: "這台電腦的密碼儲存區",
     }
     RenewTokenEllipsis {
@@ -9760,11 +9760,11 @@ texts! {
         zh_hant: "要刪除 Cloudflare 權杖嗎？",
     }
     WhatDeletingTokenDoes {
-        en: "The relay keeps working. To update or delete it, you'll need to add a token again.",
+        en: "The relay keeps working. To update or delete it, you’ll need to add a token again.",
         zh_hant: "中繼照常可以連線。之後要更新或刪除中繼，要再加入權杖。",
     }
     TokenNotDeleted {
-        en: "Couldn't Delete the Token from This Computer",
+        en: "Couldn’t Delete the Token from This Computer",
         zh_hant: "無法從這台電腦刪除權杖",
     }
     TokenExpiresIn {
@@ -9788,7 +9788,7 @@ texts! {
         zh_hant: "你的 Cloudflare 權杖已經失效",
     }
     RenewTokenNext {
-        en: "Create a new one to keep updating the relay. Connections aren't affected.",
+        en: "Create a new one to keep updating the relay. Connections aren’t affected.",
         zh_hant: "建立新的權杖，才能繼續更新中繼。連線不受影響。",
     }
     RenewDeadTokenNext {
@@ -9824,11 +9824,11 @@ texts! {
         zh_hant: "要把中繼更新到 {version} 嗎？",
     }
     RelayUpdateDrops {
-        en: "{names} is connected through the relay. It drops for a few seconds, then reconnects by itself. Hosts connected over HTTPS or SSH aren't affected.",
+        en: "{names} is connected through the relay. It drops for a few seconds, then reconnects by itself. Hosts connected over HTTPS or SSH aren’t affected.",
         zh_hant: "{names} 現在經中繼連線，更新時會中斷幾秒，之後自動重新連線。用 HTTPS 或 SSH 連線的主機不受影響。",
     }
     RelayUpdateDropsSeveral {
-        en: "{names} are connected through the relay. They drop for a few seconds, then reconnect by themselves. Hosts connected over HTTPS or SSH aren't affected.",
+        en: "{names} are connected through the relay. They drop for a few seconds, then reconnect by themselves. Hosts connected over HTTPS or SSH aren’t affected.",
         zh_hant: "{names} 現在經中繼連線，更新時會中斷幾秒，之後自動重新連線。用 HTTPS 或 SSH 連線的主機不受影響。",
     }
     RelayUpdateDropsNone {
@@ -9852,11 +9852,11 @@ texts! {
         zh_hant: "{names} 已重新連線。",
     }
     RelayNotUpdated {
-        en: "The Relay Wasn't Updated",
+        en: "The Relay Wasn’t Updated",
         zh_hant: "沒有更新中繼",
     }
     RelayNotUpdatedNext {
-        en: "It's still {version}, and you can keep using it. Check your internet connection and the token, then try again.",
+        en: "It’s still {version}, and you can keep using it. Check your internet connection and the token, then try again.",
         zh_hant: "還是 {version}，可以繼續使用。請檢查網路連線與權杖，再試一次。",
     }
     NotSureRelayUpdated {
@@ -9864,7 +9864,7 @@ texts! {
         zh_hant: "不確定中繼有沒有更新",
     }
     NotSureRelayUpdatedNext {
-        en: "Check Again reads the current version and doesn't update again.",
+        en: "Check Again reads the current version and doesn’t update again.",
         zh_hant: "重新檢查會讀取目前的版本，不會再更新一次。",
     }
     RelayIsNewer {
@@ -9872,7 +9872,7 @@ texts! {
         zh_hant: "你的中繼比這個版本的 Purrdr 還新",
     }
     RelayIsNewerNext {
-        en: "Update Purrdr. Current connections aren't affected.",
+        en: "Update Purrdr. Current connections aren’t affected.",
         zh_hant: "請更新 Purrdr。目前的連線不受影響。",
     }
     RelayNotInCloudflare {
@@ -9892,7 +9892,7 @@ texts! {
         zh_hant: "從這台電腦移除",
     }
     RemoveRelayHereDoes {
-        en: "The relay in Cloudflare and your other devices aren't affected.",
+        en: "The relay in Cloudflare and your other devices aren’t affected.",
         zh_hant: "Cloudflare 上的中繼與其他裝置不受影響。",
     }
     DeleteRelayFromCloudflare {
@@ -9908,7 +9908,7 @@ texts! {
         zh_hant: "要從這台電腦移除這個中繼服務嗎？",
     }
     WhatRemovingRelayDoes {
-        en: "The token kept here is deleted. The relay in Cloudflare and your other devices aren't affected.",
+        en: "The token kept here is deleted. The relay in Cloudflare and your other devices aren’t affected.",
         zh_hant: "存在這裡的權杖會刪除。Cloudflare 上的中繼與你其他的裝置不受影響。",
     }
     AskToDeleteRelay {
@@ -9916,7 +9916,7 @@ texts! {
         zh_hant: "要從 Cloudflare 刪除這個中繼嗎？",
     }
     WhatDeletingRelayDoes {
-        en: "Hosts that your phone and other computers reach through this relay will stop connecting too. You can't undo this.",
+        en: "Hosts that your phone and other computers reach through this relay will stop connecting too. You can’t undo this.",
         zh_hant: "手機與其他電腦上經這個中繼連線的主機也會連不上，而且不能復原。",
     }
     DeleteRelay {
@@ -9928,7 +9928,7 @@ texts! {
         zh_hant: "這台電腦上使用它的主機",
     }
     CannotConnectWithoutRelay {
-        en: "Can't connect. No other connection",
+        en: "Can’t connect. No other connection",
         zh_hant: "會連不上，沒有其他連線方式",
     }
     UsesAnotherWay {
@@ -9944,7 +9944,7 @@ texts! {
         zh_hant: "已從 Cloudflare 刪除中繼",
     }
     RevokeTheToken {
-        en: "Revoke the token you made for Purrdr in Cloudflare so it can't be used any more.",
+        en: "Revoke the token you made for Purrdr in Cloudflare so it can’t be used any more.",
         zh_hant: "請到 Cloudflare 撤銷為 Purrdr 建立的權杖，避免它被繼續使用。",
     }
     OpenCloudflare {
@@ -9956,7 +9956,7 @@ texts! {
         zh_hant: "正在從 Cloudflare 刪除中繼…",
     }
     RelayNotDeleted {
-        en: "Couldn't Delete the Relay from Cloudflare",
+        en: "Couldn’t Delete the Relay from Cloudflare",
         zh_hant: "無法從 Cloudflare 刪除中繼",
     }
     RelayNotDeletedNext {
@@ -9968,7 +9968,7 @@ texts! {
         zh_hant: "不確定中繼有沒有刪除",
     }
     NotSureRelayDeletedNext {
-        en: "Check Again looks for the relay in Cloudflare and doesn't delete again.",
+        en: "Check Again looks for the relay in Cloudflare and doesn’t delete again.",
         zh_hant: "重新檢查會看 Cloudflare 上還有沒有這個中繼，不會再刪一次。",
     }
     HostHasNoConnection {
@@ -10012,7 +10012,7 @@ texts! {
         zh_hant: "選一個工具…",
     }
     ToolIsNotPairedTitle {
-        en: "{name} Isn't Paired Yet",
+        en: "{name} Isn’t Paired Yet",
         zh_hant: "{name} 還沒有配對",
     }
     PairToSeeChats {
@@ -10028,11 +10028,11 @@ texts! {
         zh_hant: "先讓一個工具能用",
     }
     ToolIsNotStarted {
-        en: "{name} isn't running.",
+        en: "{name} isn’t running.",
         zh_hant: "{name} 沒有啟動。",
     }
     ToolIsNotPairedYet {
-        en: "{name} isn't paired yet.",
+        en: "{name} isn’t paired yet.",
         zh_hant: "{name} 還沒有配對。",
     }
     ToolHasToBePairedAgain {
@@ -10064,11 +10064,11 @@ texts! {
         zh_hant: "{name} 可以使用",
     }
     HerdrStoppedOthersWork {
-        en: "herdr isn't running, so chats started in herdr won't update for now. Chats in {name} aren't affected.",
+        en: "herdr isn’t running, so chats started in herdr won’t update for now. Chats in {name} aren’t affected.",
         zh_hant: "herdr 沒有啟動，在 herdr 裡開的聊天暫時不會更新。{name} 的聊天不受影響。",
     }
     PurrdrInstallsTool {
-        en: "Purrdr installs it for you. You can start a chat as soon as it's done.",
+        en: "Purrdr installs it for you. You can start a chat as soon as it’s done.",
         zh_hant: "Purrdr 幫你安裝，裝好就能開始聊天。",
     }
     InstallToolYourself {
@@ -10076,15 +10076,15 @@ texts! {
         zh_hant: "在主機上安裝，再和 Purrdr 配對。",
     }
     NoToolOnThisHost {
-        en: "This host doesn't have a tool that runs agents yet. Install one to get started. You can add more later.",
+        en: "This host doesn’t have a tool that runs agents yet. Install one to get started. You can add more later.",
         zh_hant: "這台主機還沒有能開 Agent 的工具。裝一個就能開始，之後也能再加其他工具。",
     }
     PairBeforeChats {
-        en: "{host} has {name}, but it isn't paired yet. Pair it to see your chats.",
+        en: "{host} has {name}, but it isn’t paired yet. Pair it to see your chats.",
         zh_hant: "{host} 上有 {name}，但還沒有配對。配對後才看得到聊天。",
     }
     ChatsOpenAfterPairing {
-        en: "The chat list opens by itself once it's paired.",
+        en: "The chat list opens by itself once it’s paired.",
         zh_hant: "配對好之後，會自動打開聊天列表。",
     }
     ChatsComeAfterPairing {
@@ -10128,7 +10128,7 @@ texts! {
         zh_hant: "{name} 沒有開啟這項功能",
     }
     NothingToAddHere {
-        en: "{name} Can't Add Anything Right Now",
+        en: "{name} Can’t Add Anything Right Now",
         zh_hant: "{name} 現在沒有可以新增的項目",
     }
     NewInProject {
@@ -10156,7 +10156,7 @@ texts! {
         zh_hant: "新的工作區",
     }
     NewWorktreeIsACopy {
-        en: "A new worktree is a separate copy of the project, so it doesn't affect work in progress.",
+        en: "A new worktree is a separate copy of the project, so it doesn’t affect work in progress.",
         zh_hant: "新的工作區是專案的一份獨立副本，不影響正在做的事。",
     }
     ExistingWorktrees {
@@ -10180,7 +10180,7 @@ texts! {
         zh_hant: "命令列",
     }
     OpensInCommandLineTold {
-        en: "Use the agent's own interface.",
+        en: "Use the agent’s own interface.",
         zh_hant: "直接用 Agent 自己的畫面。",
     }
     AddAnotherFolder {
@@ -10192,7 +10192,7 @@ texts! {
         zh_hant: "{name} 還沒有專案。選一個資料夾加進來。",
     }
     NoWorktreesToUse {
-        en: "This project has no worktree to use, and a new one can't be added. Choose another project.",
+        en: "This project has no worktree to use, and a new one can’t be added. Choose another project.",
         zh_hant: "這個專案沒有能用的工作區，也不能新增。請選別的專案。",
     }
     BotName {
@@ -10204,7 +10204,7 @@ texts! {
         zh_hant: "專案（選填）",
     }
     ProjectOfBotTold {
-        en: "With a project, the bot can use what's in it. Without one, it works in its own folder.",
+        en: "With a project, the bot can use what’s in it. Without one, it works in its own folder.",
         zh_hant: "選了專案，Bot 就能使用那個專案的內容；不選就在自己的資料夾工作。",
     }
     NoProjectChosen {
@@ -10212,7 +10212,7 @@ texts! {
         zh_hant: "不指定",
     }
     CannotReadProjects {
-        en: "Couldn't load projects from the host.",
+        en: "Couldn’t load projects from the host.",
         zh_hant: "沒有讀到主機上的專案。",
     }
     ChooseTool {
@@ -10232,11 +10232,11 @@ texts! {
         zh_hant: "選一個工作區",
     }
     ToolDecidesPermissions {
-        en: "Couldn't load the choices. The tool decides what this bot may do.",
+        en: "Couldn’t load the choices. The tool decides what this bot may do.",
         zh_hant: "沒有讀到選項，權限由工具決定。",
     }
     MessageLeftUnlistedTold {
-        en: "The chat was created but isn't in the list yet. Your message is still here, so copy it before you leave.",
+        en: "The chat was created but isn’t in the list yet. Your message is still here, so copy it before you leave.",
         zh_hant: "聊天已經開好，但還沒出現在列表。訊息還在這裡，離開前可以先拷貝。",
     }
     CreateItem {
@@ -10280,7 +10280,7 @@ texts! {
         zh_hant: "{host} 恢復連線後就能新增，也可以改選別台主機。",
     }
     ToolStoppedCannotAdd {
-        en: "{name} Isn't Running, So You Can't Add",
+        en: "{name} Isn’t Running, So You Can’t Add",
         zh_hant: "{name} 沒在執行，不能新增",
     }
     OpenToolThenTryAgain {
@@ -10288,7 +10288,7 @@ texts! {
         zh_hant: "在主機上打開 {name}，再試一次。",
     }
     ToolNotPairedCannotAdd {
-        en: "{name} Isn't Paired, So You Can't Add",
+        en: "{name} Isn’t Paired, So You Can’t Add",
         zh_hant: "{name} 沒有配對，不能新增",
     }
     PairToolToAdd {
@@ -10304,7 +10304,7 @@ texts! {
         zh_hant: "{host} 上的 {name} 版本太舊。",
     }
     ToolMissingCannotAdd {
-        en: "{name} Isn't on {host}",
+        en: "{name} Isn’t on {host}",
         zh_hant: "{host} 沒有 {name}",
     }
     ToolMissingTold {
@@ -10312,7 +10312,7 @@ texts! {
         zh_hant: "在主機安裝並打開 {name}，再試一次。",
     }
     ToolUnknownCannotAdd {
-        en: "{name} Isn't Answering",
+        en: "{name} Isn’t Answering",
         zh_hant: "{name} 沒有回應",
     }
     ToolUnknownTold {
@@ -10328,15 +10328,15 @@ texts! {
         zh_hant: "{host} 的 {name} 沒有開啟這項功能",
     }
     TurnOnInTool {
-        en: "Turn them on in {name}'s settings on the host, then try again.",
+        en: "Turn them on in {name}’s settings on the host, then try again.",
         zh_hant: "在主機的 {name} 設定裡開啟，再試一次。",
     }
     TurnFeatureOnInTool {
-        en: "Turn it on in {name}'s settings on the host, then try again.",
+        en: "Turn it on in {name}’s settings on the host, then try again.",
         zh_hant: "在主機的 {name} 設定裡開啟，再試一次。",
     }
     ItemNotOffered {
-        en: "{name} on {host} Can't Add This",
+        en: "{name} on {host} Can’t Add This",
         zh_hant: "{host} 的 {name} 不能新增這一種",
     }
     ItemNotOfferedTold {
@@ -10344,11 +10344,11 @@ texts! {
         zh_hant: "可以改選別台主機，或直接在主機上的 {name} 新增。",
     }
     ItemUnreadable {
-        en: "Couldn't Load What You Can Choose",
+        en: "Couldn’t Load What You Can Choose",
         zh_hant: "沒有讀到可以選的項目",
     }
     ItemUnreadableTold {
-        en: "{host} didn't answer. What you entered is still here.",
+        en: "{host} didn’t answer. What you entered is still here.",
         zh_hant: "{host} 沒有回應。填好的內容都還在。",
     }
     NoAgentsInTool {
@@ -10368,11 +10368,11 @@ texts! {
         zh_hant: "Bot 群組至少要有一個 Bot。",
     }
     BotNameTaken {
-        en: "There's Already a Bot Named “{name}”",
+        en: "There’s Already a Bot Named “{name}”",
         zh_hant: "已經有叫「{name}」的 Bot",
     }
     GroupNameTaken {
-        en: "There's Already a Bot Group Named “{name}”",
+        en: "There’s Already a Bot Group Named “{name}”",
         zh_hant: "已經有叫「{name}」的 Bot 群組",
     }
     ChooseAnotherName {
@@ -10380,7 +10380,7 @@ texts! {
         zh_hant: "請換一個名字。其他內容都還在。",
     }
     NameNotAccepted {
-        en: "This Name Can't Be Used",
+        en: "This Name Can’t Be Used",
         zh_hant: "這個名字不能用",
     }
     NameNotAcceptedTold {
@@ -10388,7 +10388,7 @@ texts! {
         zh_hant: "請換一個短一點、沒有特殊符號的名字。其他內容都還在。",
     }
     AgentIsNotInstalled {
-        en: "{agent} Isn't on {host}",
+        en: "{agent} Isn’t on {host}",
         zh_hant: "{host} 沒有安裝 {agent}",
     }
     AgentIsNotInstalledTold {
@@ -10400,7 +10400,7 @@ texts! {
         zh_hant: "沒有建立",
     }
     OpeningNoLongerOffered {
-        en: "{agent} can't be opened this way anymore. Choose another way to open it.",
+        en: "{agent} can’t be opened this way anymore. Choose another way to open it.",
         zh_hant: "{agent} 不能再用這種方式打開。請改選別的打開方式。",
     }
     ChosenProjectGone {
@@ -10420,19 +10420,19 @@ texts! {
         zh_hant: "這個專案建立工作區時需要先做選擇。請在主機上的 {name} 建立。",
     }
     ToolDidNotCreate {
-        en: "{name} didn't accept this. Check it on the host, then try again.",
+        en: "{name} didn’t accept this. Check it on the host, then try again.",
         zh_hant: "{name} 沒有接受。請在主機上確認，再試一次。",
     }
     WorktreeReadyAgentNotStarted {
-        en: "The Worktree Is Ready, but {agent} Didn't Start",
+        en: "The Worktree Is Ready, but {agent} Didn’t Start",
         zh_hant: "工作區已建好，但 {agent} 沒有啟動",
     }
     WorktreeStays {
-        en: "The worktree {name} stays. Try Again only starts the agent and doesn't create another one.",
+        en: "The worktree {name} stays. Try Again only starts the agent and doesn’t create another one.",
         zh_hant: "工作區 {name} 會留著。再試一次只會啟動 Agent，不會再建一個。",
     }
     FirstMessageNotDelivered {
-        en: "The First Message Wasn't Delivered",
+        en: "The First Message Wasn’t Delivered",
         zh_hant: "第一則訊息沒有送到",
     }
     FirstMessageInTheBox {
@@ -10444,7 +10444,7 @@ texts! {
         zh_hant: "不確定第一則訊息有沒有送到",
     }
     FirstMessageCheckFirst {
-        en: "The chat is ready. Check whether the message is already there before you send it again. It's in the message box.",
+        en: "The chat is ready. Check whether the message is already there before you send it again. It’s in the message box.",
         zh_hant: "聊天已經開好。訊息放在輸入框，請先看對話裡有沒有，再決定要不要重送。",
     }
     OpenChat {
@@ -10472,7 +10472,7 @@ texts! {
         zh_hant: "{name} 回報之後，就會出現在列表。",
     }
     BotReadyChatNotOpened {
-        en: "The Bot Is Ready, but Its Chat Didn't Open",
+        en: "The Bot Is Ready, but Its Chat Didn’t Open",
         zh_hant: "Bot 已建好，但聊天沒有打開",
     }
     OpenBotInTool {
@@ -10484,7 +10484,7 @@ texts! {
         zh_hant: "正在 {host} 上建立…",
     }
     OpensByItself {
-        en: "It opens by itself when it's ready.",
+        en: "It opens by itself when it’s ready.",
         zh_hant: "完成後會自動打開。",
     }
     DiscardNewItem {
@@ -10492,7 +10492,7 @@ texts! {
         zh_hant: "要放棄嗎？",
     }
     DiscardWhileCreating {
-        en: "The host is still creating it. It appears in the list when it's done.",
+        en: "The host is still creating it. It appears in the list when it’s done.",
         zh_hant: "主機還在建立。完成後會出現在列表。",
     }
     AddProject {
@@ -10512,7 +10512,7 @@ texts! {
         zh_hant: "正在加入…",
     }
     ProjectNotAdded {
-        en: "The Project Wasn't Added",
+        en: "The Project Wasn’t Added",
         zh_hant: "沒有加入專案",
     }
     ProjectMayBeAdded {
@@ -10528,7 +10528,7 @@ texts! {
         zh_hant: "新增資料夾…",
     }
     NewFolderInside {
-        en: "It's created in “{folder}” on {host}.",
+        en: "It’s created in “{folder}” on {host}.",
         zh_hant: "會建立在 {host} 的「{folder}」裡。",
     }
     FolderNameLabel {
@@ -10544,15 +10544,15 @@ texts! {
         zh_hant: "正在新增…",
     }
     FolderNameNotAllowed {
-        en: "This name can't be used. Choose a shorter name without slashes.",
+        en: "This name can’t be used. Choose a shorter name without slashes.",
         zh_hant: "這個名稱不能用。請換一個短一點、沒有斜線的名稱。",
     }
     FolderMayBeCreated {
-        en: "The host didn't answer, so the folder may already be there. Check the list before you try again.",
+        en: "The host didn’t answer, so the folder may already be there. Check the list before you try again.",
         zh_hant: "主機沒有回覆，資料夾可能已經建好。請先看清單，再決定要不要重試。",
     }
     FolderNotCreated {
-        en: "The folder wasn't created. Try again.",
+        en: "The folder wasn’t created. Try again.",
         zh_hant: "沒有建立資料夾。請再試一次。",
     }
     NewMenu {
@@ -10580,23 +10580,23 @@ texts! {
         zh_hant: "從下一則訊息開始不使用 Ultracode。",
     }
     CannotSwitchThisHere {
-        en: "This can't be changed in this chat. Nothing was changed.",
+        en: "This can’t be changed in this chat. Nothing was changed.",
         zh_hant: "這段聊天不能變更這一項，沒有變更。",
     }
     SwitchRefusedElsewhere {
-        en: "{name} didn't accept the change this time. Nothing was changed.",
+        en: "{name} didn’t accept the change this time. Nothing was changed.",
         zh_hant: "{name} 這次沒有接受，沒有變更。",
     }
     SwitchSourceAway {
-        en: "{name} isn't available right now. Nothing was changed.",
+        en: "{name} isn’t available right now. Nothing was changed.",
         zh_hant: "{name} 現在不能使用，沒有變更。",
     }
     CommandsNotKnownHere {
-        en: "The host can't tell which commands this chat has. You can still type one and send it.",
+        en: "The host can’t tell which commands this chat has. You can still type one and send it.",
         zh_hant: "主機不知道這段聊天有哪些指令。你仍然可以自己輸入並送出。",
     }
     CommandsNotRead {
-        en: "Couldn't read the commands of this chat. You can still type one and send it.",
+        en: "Couldn’t read the commands of this chat. You can still type one and send it.",
         zh_hant: "讀不到這段聊天的指令。你仍然可以自己輸入並送出。",
     }
     NothingBesideThisChat {

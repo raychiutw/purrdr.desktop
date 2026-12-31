@@ -112,7 +112,7 @@ fn a_wrong_code_is_explained_and_typed_over(cx: &mut TestAppContext) {
     screen.click(main, "allow-new-device");
     assert!(screen.shows(
         main,
-        "That number doesn't match. Check the new device and try again."
+        "That number doesn’t match. Check the new device and try again."
     ));
     let field = screen.find(main, "new-device-code");
     assert_eq!(field.focused(), Some(true));
@@ -135,7 +135,7 @@ fn ends(system: System, cx: &mut TestAppContext) {
     screen.settle();
     assert!(!asks(&mut screen));
     assert!(screen.is_asked(main, "This Request Timed Out"));
-    assert!(screen.is_asked(main, "No one answered within 10 minutes, so “iPad · Purrdr” wasn't added. It can try again with a new pairing code."));
+    assert!(screen.is_asked(main, "No one answered within 10 minutes, so “iPad · Purrdr” wasn’t added. It can try again with a new pairing code."));
     screen.answer(main, true);
     arrives(&mut screen, "phone", "iPhone");
     assert!(screen.shows(main, "iPhone, Host: Studio Mac"));
@@ -260,7 +260,7 @@ fn a_read_only_computer_says_why_it_cannot_allow(cx: &mut TestAppContext) {
     add_host(&mut screen, "Studio Mac");
     let settings = open_host_page(&mut screen);
     screen.click(settings, "open-devices");
-    assert!(screen.shows(settings, "This computer is paired read-only, so it can't approve new devices. Use another paired device, or do it on the host."));
+    assert!(screen.shows(settings, "This computer is paired read-only, so it can’t approve new devices. Use another paired device, or do it on the host."));
 }
 
 #[gpui_kit::test]

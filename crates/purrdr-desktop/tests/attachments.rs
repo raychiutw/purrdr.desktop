@@ -181,10 +181,10 @@ fn what_cannot_be_added_is_told(cx: &mut TestAppContext) {
         &mut screen,
         [files.of_size("recording.mov", 64 * MEGABYTE), files.notes()],
     );
-    wait_for(&mut screen, "“recording.mov” Wasn't Added");
+    wait_for(&mut screen, "“recording.mov” Wasn’t Added");
     assert!(screen.shows(
         main,
-        "It's 67 MB. Images can be up to 20 MB, and other files up to 25 MB."
+        "It’s 67 MB. Images can be up to 20 MB, and other files up to 25 MB."
     ));
     assert!(screen.shows(main, "notes.txt, 5 bytes"));
     screen.click(main, "dismiss-not-attached");
@@ -194,7 +194,7 @@ fn what_cannot_be_added_is_told(cx: &mut TestAppContext) {
     let more: Vec<_> = more.collect();
     choose(&mut screen, more);
     wait_for(&mut screen, "You Can Attach up to 10 Items");
-    assert!(screen.shows(main, "The other 3 weren't added."));
+    assert!(screen.shows(main, "The other 3 weren’t added."));
 }
 
 #[gpui_kit::test]
@@ -234,7 +234,7 @@ fn a_failed_upload_can_be_tried_again(cx: &mut TestAppContext) {
 
     screen.computer.wait(Duration::from_secs(70));
     screen.settle();
-    assert!(screen.shows(main, "Couldn't Upload the File to the Host"));
+    assert!(screen.shows(main, "Couldn’t Upload the File to the Host"));
     assert!(screen.shows(main, "notes.txt, Not uploaded"));
     assert!(prompts(&screen).is_empty());
     host.takes_only_chunks(None);
@@ -251,20 +251,20 @@ fn an_offline_host_makes_attachments_wait(cx: &mut TestAppContext) {
     wait_for(&mut screen, "notes.txt, 5 bytes");
     screen.computer.host.goes_offline();
     screen.settle();
-    let note = "The host is offline. Messages with attachments can't be sent until it's back. Remove them to queue the text.";
+    let note = "The host is offline. Messages with attachments can’t be sent until it’s back. Remove them to queue the text.";
     assert!(screen.shows(main, note));
     assert!(!screen.has(main, "cannot-queue"));
     assert_eq!(screen.find(main, "send").disabled(), Some(true));
 
     type_text(&mut screen, "Read this");
     screen.press("enter");
-    assert!(screen.shows(main, "Messages with Attachments Can't Wait in Line. Send it when you're connected, or remove the attachment. Your message stays here."));
+    assert!(screen.shows(main, "Messages with Attachments Can’t Wait in Line. Send it when you’re connected, or remove the attachment. Your message stays here."));
     assert!(!screen.shows(main, note));
     assert_eq!(draft(&mut screen), "Read this");
 
     screen.click_label(main, "Remove notes.txt");
     assert!(!screen.has(main, "cannot-queue"));
-    let waits = "Messages you send offline wait in line and go out when you reconnect. You can't attach files or change the model offline.";
+    let waits = "Messages you send offline wait in line and go out when you reconnect. You can’t attach files or change the model offline.";
     assert!(screen.shows(main, waits));
 }
 
@@ -308,9 +308,9 @@ fn an_upload_cut_off_by_the_connection_still_says_to_wait(cx: &mut TestAppContex
     screen.settle();
     host.goes_offline();
     screen.settle();
-    assert!(screen.shows(main, "Couldn't Upload the File to the Host"));
+    assert!(screen.shows(main, "Couldn’t Upload the File to the Host"));
     screen.press("enter");
-    let note = "The host is offline. Messages with attachments can't be sent until it's back. Remove them to queue the text.";
+    let note = "The host is offline. Messages with attachments can’t be sent until it’s back. Remove them to queue the text.";
     assert!(screen.shows(main, note));
 }
 
@@ -392,8 +392,8 @@ fn an_upload_that_was_refused_says_why(cx: &mut TestAppContext) {
     choose(&mut screen, [files.notes()]);
     wait_for(&mut screen, "notes.txt, 1 KB");
     screen.click(main, "send");
-    assert!(screen.shows(main, "Couldn't Upload the File to the Host"));
-    let told = "This computer can only watch. Your message wasn't sent, and your attachments are still here.";
+    assert!(screen.shows(main, "Couldn’t Upload the File to the Host"));
+    let told = "This computer can only watch. Your message wasn’t sent, and your attachments are still here.";
     assert!(screen.shows(main, told));
 }
 

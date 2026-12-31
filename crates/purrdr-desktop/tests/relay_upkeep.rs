@@ -60,7 +60,7 @@ fn an_update_says_what_drops_before_it_begins(cx: &mut TestAppContext) {
     screen.click(settings, "update-relay");
     assert!(screen.is_asked(settings, &format!("Update the Relay to {latest}?")));
     let told = "Home Server is connected through the relay. It drops for a few seconds, then \
-                reconnects by itself. Hosts connected over HTTPS or SSH aren't affected.";
+                reconnects by itself. Hosts connected over HTTPS or SSH aren’t affected.";
     assert!(screen.is_asked(settings, told));
     screen.answer(settings, false);
     let before = cloudflare(&screen).relay_version_in(PERSONAL);
@@ -79,7 +79,7 @@ fn a_failed_update_can_be_tried_again(cx: &mut TestAppContext) {
     cloudflare(&screen).is_offline(true);
     screen.click(settings, "update-relay");
     screen.answer(settings, true);
-    let told = "The Relay Wasn't Updated It's still 1.4.0, and you can keep using it. \
+    let told = "The Relay Wasn’t Updated It’s still 1.4.0, and you can keep using it. \
                 Check your internet connection and the token, then try again.";
     assert!(screen.shows(settings, told));
     cloudflare(&screen).is_offline(false);
@@ -93,7 +93,7 @@ fn a_failed_update_can_be_tried_again(cx: &mut TestAppContext) {
 fn a_newer_relay_asks_me_to_update_purrdr(cx: &mut TestAppContext) {
     let (mut screen, settings) = open(NEWER, cx);
     let told = "Your Relay Is Newer Than This Version of Purrdr \
-                Update Purrdr. Current connections aren't affected.";
+                Update Purrdr. Current connections aren’t affected.";
     assert!(screen.shows(settings, told));
     assert!(screen.has(settings, "check-for-updates"));
     assert!(!screen.has(settings, "update-relay"));
@@ -120,7 +120,7 @@ fn removing_it_here_keeps_the_relay_in_cloudflare(cx: &mut TestAppContext) {
     assert!(screen.is_asked(settings, "Remove This Relay from This Computer?"));
     screen.answer(settings, true);
     let told = "The Relay Was Removed from This Computer Revoke the token you made for \
-                Purrdr in Cloudflare so it can't be used any more.";
+                Purrdr in Cloudflare so it can’t be used any more.";
     assert!(screen.shows(settings, told));
     assert!(!screen.has(settings, ("show-relay", 0_usize)));
     assert!(cloudflare(&screen).relay_version_in(PERSONAL).is_some());
@@ -140,11 +140,11 @@ fn deleting_it_lists_the_hosts_that_lose_it(cx: &mut TestAppContext) {
     let title = "Delete This Relay from Cloudflare?";
     assert!(screen.is_asked(settings, title));
     let told = "Hosts that your phone and other computers reach through this relay will \
-                stop connecting too. You can't undo this.";
+                stop connecting too. You can’t undo this.";
     assert!(screen.is_asked(settings, told));
     let read = screen.read_by_screen_reader(settings).join("\n");
     assert!(read.contains("Hosts on this computer that use it"));
-    assert!(read.contains("Can't connect. No other connection"));
+    assert!(read.contains("Can’t connect. No other connection"));
     screen.answer(settings, true);
     assert_eq!(cloudflare(&screen).relay_version_in(PERSONAL), None);
     let told = "Home Server Has No Connection Left \
@@ -160,7 +160,7 @@ fn a_deletion_that_fails_says_so(cx: &mut TestAppContext) {
     cloudflare(&screen).may_only_look(true);
     screen.click(settings, "delete-relay");
     screen.answer(settings, true);
-    let told = "Couldn't Delete the Relay from Cloudflare Check your internet connection \
+    let told = "Couldn’t Delete the Relay from Cloudflare Check your internet connection \
                 and that the token still works, then try again.";
     assert!(screen.shows(settings, told));
     cloudflare(&screen).may_only_look(false);

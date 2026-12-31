@@ -6,7 +6,7 @@ use purrdr_desktop::System;
 use purrdr_desktop_testing::FakeChat;
 use support::{Screen, add_host, strike};
 
-const BLOCKED: &str = "The Dock Number Isn't Showing";
+const BLOCKED: &str = "The Dock Number Isn’t Showing";
 
 fn open_notifications(screen: &mut Screen) -> AnyWindowHandle {
     screen.press(match screen.system {

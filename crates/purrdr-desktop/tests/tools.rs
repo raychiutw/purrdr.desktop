@@ -109,12 +109,12 @@ fn explains_every_state((id, name): (&'static str, &'static str), cx: &mut TestA
         (
             "not_installed",
             "Not installed",
-            "{name} Isn't Installed on This Host Install {name} on the host, then come back here to pair it.",
+            "{name} Isn’t Installed on This Host Install {name} on the host, then come back here to pair it.",
         ),
         (
             "not_running",
             "Not running",
-            "{name} Isn't Running Open {name} on the host. This page updates by itself.",
+            "{name} Isn’t Running Open {name} on the host. This page updates by itself.",
         ),
         (
             "reconnect_required",
@@ -124,12 +124,12 @@ fn explains_every_state((id, name): (&'static str, &'static str), cx: &mut TestA
         (
             "unsupported_version",
             "Too old",
-            "{name} 1.3.0 Is Too Old Update {name} on the host. Its chats don't show until you do.",
+            "{name} 1.3.0 Is Too Old Update {name} on the host. Its chats don’t show until you do.",
         ),
         (
             "unknown",
             "Unknown",
-            "Couldn't Check {name} The host didn't report {name}'s status. It may still be running fine.",
+            "Couldn’t Check {name} The host didn’t report {name}’s status. It may still be running fine.",
         ),
     ] {
         screen.computer.host.upkeep().has_tools([tool.state(state)]);
@@ -168,7 +168,7 @@ fn a_host_that_is_away_shows_how_the_tool_was(cx: &mut TestAppContext) {
     let read = screen.read_by_screen_reader(settings);
     let told = read
         .iter()
-        .find(|text| text.starts_with("This Host Isn't Connected It was “Paired” "));
+        .find(|text| text.starts_with("This Host Isn’t Connected It was “Paired” "));
     let told = told.unwrap_or_else(|| panic!("{read:?}"));
     assert!(told.ends_with(". That may have changed."), "{told}");
     screen.click(settings, "leave-host");
@@ -213,7 +213,7 @@ fn is_paired_by_following_the_steps(
     let (mut screen, settings) = with_tools([tool.state("not_paired")], System::CURRENT, cx);
     screen.click(settings, row(0));
     assert!(screen.shows(settings, &format!("Pair {name}")));
-    assert!(screen.shows(settings, "This link works like a password, so don't share it. Nothing shows on screen when you paste it, which is normal. Purrdr never receives the link."));
+    assert!(screen.shows(settings, "This link works like a password, so don’t share it. Nothing shows on screen when you paste it, which is normal. Purrdr never receives the link."));
     for (button, command) in [
         (
             "make-link-command",

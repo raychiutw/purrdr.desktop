@@ -371,7 +371,7 @@ fn a_window_says_its_tab_closed_and_closes(cx: &mut TestAppContext) {
     let host = screen.computer.host.clone();
     host.shows([FakeChat::new("t2", "Release notes").workspace("docs")]);
     screen.settle();
-    assert!(screen.shows(window, "This Chat's Tab Was Closed"));
+    assert!(screen.shows(window, "This Chat’s Tab Was Closed"));
     assert!(screen.shows(window, "Chat history stays on Studio Mac."));
     assert!(!screen.has(window, "chat-title"));
     screen.click(window, "close-window");

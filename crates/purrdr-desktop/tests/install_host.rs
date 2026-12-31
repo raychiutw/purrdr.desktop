@@ -52,7 +52,7 @@ fn what_changes_is_listed_before_installing(cx: &mut TestAppContext) {
     let mut screen = offered(cx);
     let main = screen.main;
     assert!(screen.shows(main, "Install the Host Service"));
-    assert!(screen.shows(main, "You're signed in to me@studio.example over SSH, but it doesn't have the host service. Purrdr can install it for you. This is what changes:"));
+    assert!(screen.shows(main, "You’re signed in to me@studio.example over SSH, but it doesn’t have the host service. Purrdr can install it for you. This is what changes:"));
     for change in [
         "Install the host service in ~/.purrdr/host-service, For this account only. No administrator access needed",
         "Add the purrdr command, Adds its location to your shell settings",
@@ -103,7 +103,7 @@ fn each_way_it_can_stop_says_what_to_do_next(cx: &mut TestAppContext) {
         (
             Installing::Fails("disk", "no space left"),
             "Not Installed",
-            "The host couldn't download the installer, and nothing on it was changed. Make sure it's online, then try again.",
+            "The host couldn’t download the installer, and nothing on it was changed. Make sure it’s online, then try again.",
         ),
         (
             Installing::DoesNotStart,
@@ -118,7 +118,7 @@ fn each_way_it_can_stop_says_what_to_do_next(cx: &mut TestAppContext) {
         screen.click(main, "try-install-again");
     }
     wait(&mut screen);
-    assert!(screen.shows(main, "The Host Service Didn't Start"));
+    assert!(screen.shows(main, "The Host Service Didn’t Start"));
     assert!(screen.shows(main, "purrdr install --yes"));
     assert!(!screen.has(main, "try-install-again"));
     service(&screen).starts();
@@ -132,7 +132,7 @@ fn a_host_purrdr_cannot_install_on_points_to_the_guide(cx: &mut TestAppContext) 
     let main = screen.main;
     service(&screen).installing(Installing::Says("unsupported system: FreeBSD"));
     screen.click(main, "install-host-service");
-    assert!(screen.shows(main, "Can't Install on This Host"));
+    assert!(screen.shows(main, "Can’t Install on This Host"));
     assert!(!screen.has(main, "try-install-again"));
     screen.click(main, "install-guide");
     let opened = screen.cx.opened_url();
@@ -150,7 +150,7 @@ fn an_unknown_result_is_checked_and_not_installed_again(cx: &mut TestAppContext)
     screen.settle();
     assert!(screen.shows(
         main,
-        "SSH dropped. Purrdr is looking at the host for the result and won't install again."
+        "SSH dropped. Purrdr is looking at the host for the result and won’t install again."
     ));
     wait(&mut screen);
     assert!(screen.shows(main, "Not Sure It Was Installed"));
@@ -169,7 +169,7 @@ fn stopping_says_the_host_may_go_on(cx: &mut TestAppContext) {
     screen.click(main, "install-host-service");
     screen.click(main, "stop-waiting-for-install");
     assert!(screen.shows(main, "Purrdr Stopped Waiting"));
-    assert!(screen.shows(main, "The host may still finish installing. Check Again only looks at the host and doesn't install again."));
+    assert!(screen.shows(main, "The host may still finish installing. Check Again only looks at the host and doesn’t install again."));
 }
 
 fn only_shows_a_command(system: System, place: &str, command: &str, cx: &mut TestAppContext) {
@@ -179,7 +179,7 @@ fn only_shows_a_command(system: System, place: &str, command: &str, cx: &mut Tes
     assert!(screen.shows(main, "This Computer"));
     assert!(screen.shows(main, command));
     let told = format!(
-        "The host service isn't installed on this computer yet. Paste this command {place} Purrdr doesn't run it for you. When it's done, choose Check Again."
+        "The host service isn’t installed on this computer yet. Paste this command {place} Purrdr doesn’t run it for you. When it’s done, choose Check Again."
     );
     assert!(screen.shows(main, &told), "{told}");
     assert!(screen.has(main, "install-guide"));
@@ -224,7 +224,7 @@ fn the_service_is_removed_after_agreeing_and_can_be_installed_again(cx: &mut Tes
     let (mut screen, settings) = with_its_service(reachable(), cx);
     screen.click(settings, "remove-host-service");
     assert!(screen.is_asked(settings, "Remove the Host Service?"));
-    assert!(screen.is_asked(settings, "After removing it, this host can't be used in Purrdr until you reinstall the host service. All paired devices will disconnect and must be paired again. herdr and its agents aren't affected."));
+    assert!(screen.is_asked(settings, "After removing it, this host can’t be used in Purrdr until you reinstall the host service. All paired devices will disconnect and must be paired again. herdr and its agents aren’t affected."));
     screen.answer(settings, false);
     assert_eq!(service(&screen).times_removed(), 0);
     service(&screen).takes_long(true);
@@ -232,7 +232,7 @@ fn the_service_is_removed_after_agreeing_and_can_be_installed_again(cx: &mut Tes
     screen.answer(settings, true);
     assert!(screen.shows(
         settings,
-        "Removing the host service… The connection ends when it's done."
+        "Removing the host service… The connection ends when it’s done."
     ));
     assert!(!screen.has(settings, "remove-host-service"));
     service(&screen).takes_long(false);
@@ -259,7 +259,7 @@ fn a_removal_that_failed_shows_the_command_to_run_there(cx: &mut TestAppContext)
     screen.answer(settings, true);
     assert!(screen.shows(
         settings,
-        "The host service wasn't removed. The host says: permission denied\nRun this on the host:"
+        "The host service wasn’t removed. The host says: permission denied\nRun this on the host:"
     ));
     assert!(screen.shows(settings, "purrdr uninstall"));
     service(&screen).removing(Removing::LeavesNoWayBack);
@@ -288,7 +288,7 @@ fn nothing_is_removed_when_ssh_leads_to_another_host(cx: &mut TestAppContext) {
     screen.computer.host.identifies_as("office");
     screen.click(settings, "remove-host-service");
     screen.answer(settings, true);
-    assert!(screen.shows(settings, "The host service wasn't removed. This SSH connection now leads to a different host, so Purrdr changed nothing. Fix the connection, or run this on the right host:"));
+    assert!(screen.shows(settings, "The host service wasn’t removed. This SSH connection now leads to a different host, so Purrdr changed nothing. Fix the connection, or run this on the right host:"));
     assert_eq!(service(&screen).times_removed(), 0);
 }
 
@@ -313,7 +313,7 @@ fn a_host_without_its_service_offers_to_reinstall_after_reopening(cx: &mut TestA
     screen.computer.host.goes_offline();
     screen.computer.wait(Duration::from_secs(30));
     screen.settle();
-    assert!(screen.shows(settings, "This Host Has No Host Service The host service isn't on this host any more. Reinstall to use the host again, or remove the host."));
+    assert!(screen.shows(settings, "This Host Has No Host Service The host service isn’t on this host any more. Reinstall to use the host again, or remove the host."));
     assert!(screen.has(settings, "reinstall-host-service"));
 }
 

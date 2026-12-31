@@ -203,8 +203,8 @@ fn open_worktrees_are_told(cx: &mut TestAppContext) {
             let refusal = herdr_error("workspace_group_close_required");
             host.refuses_to("workspace.close", Some(refusal));
         },
-        "Couldn't Close Workspace “payments”",
-        "This repo's worktree workspaces are still open. Close them first.",
+        "Couldn’t Close Workspace “payments”",
+        "This repo’s worktree workspaces are still open. Close them first.",
         cx,
     );
 }
@@ -216,8 +216,8 @@ fn the_worktrees_to_close_first_are_named(cx: &mut TestAppContext) {
             let refusal = worktrees_open(&["refund-tools", "web-app"]);
             host.refuses_to("workspace.close", Some(refusal));
         },
-        "Couldn't Close Workspace “payments”",
-        "This repo's worktree workspaces are still open. Close them first: refund-tools, web-app.",
+        "Couldn’t Close Workspace “payments”",
+        "This repo’s worktree workspaces are still open. Close them first: refund-tools, web-app.",
         cx,
     );
 }
@@ -227,7 +227,7 @@ fn a_workspace_that_may_have_closed_is_told(cx: &mut TestAppContext) {
     told_after(
         |host| host.is_cut_off_answering("workspace.close"),
         "The Workspace May or May Not Have Closed",
-        "The host didn't reply, so Purrdr can't tell whether this finished. Purrdr won't send it again. After the list updates, check whether its chats are still there, then decide.",
+        "The host didn’t reply, so Purrdr can’t tell whether this finished. Purrdr won’t send it again. After the list updates, check whether its chats are still there, then decide.",
         cx,
     );
 }

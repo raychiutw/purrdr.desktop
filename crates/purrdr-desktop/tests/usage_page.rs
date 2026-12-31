@@ -132,7 +132,7 @@ fn a_failure_and_an_offline_host_are_told(cx: &mut TestAppContext) {
     screen.click(settings, ("read-usage-again", 0_usize));
     let old = screen.find(settings, ("old-usage", 0_usize));
     let told = old.label().expect("說明").to_owned();
-    let failed = "That didn't update. These are the last numbers. Updated ";
+    let failed = "That didn’t update. These are the last numbers. Updated ";
     assert!(told.starts_with(failed), "{told}");
     host.goes_offline();
     screen.settle();

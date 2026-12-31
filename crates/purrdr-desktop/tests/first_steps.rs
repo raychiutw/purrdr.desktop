@@ -62,7 +62,7 @@ fn choosing_a_tool((id, name): (&'static str, &'static str), cx: &mut TestAppCon
     let main = screen.main;
     assert!(screen.shows(main, "Host Added"));
     assert!(screen.shows(main, "Your chats show up here after you set up a tool"));
-    let herdr = "herdr, Purrdr installs it for you. You can start a chat as soon as it's done.";
+    let herdr = "herdr, Purrdr installs it for you. You can start a chat as soon as it’s done.";
     assert!(screen.shows(main, herdr));
     let other = format!("{name}, Install it on the host, then pair it with Purrdr.");
     assert!(screen.shows(main, &other));
@@ -109,7 +109,7 @@ fn pairing_the_only_tool_opens_the_chats_by_itself(cx: &mut TestAppContext) {
     assert!(!screen.shows(main, "Host Added"));
     assert!(!screen.has(main, "host-name"));
     assert!(screen.has(main, "hand-over-link-command"));
-    assert!(screen.shows(main, "The chat list opens by itself once it's paired."));
+    assert!(screen.shows(main, "The chat list opens by itself once it’s paired."));
     let host = screen.computer.host.clone();
     host.upkeep().has_tools([FakeTool::HERDR, nestor]);
     host.has_sources([FakeSource::new("nestor", "Nestor")]);
@@ -127,7 +127,7 @@ fn nothing_works_until_one_tool_is_fixed(cx: &mut TestAppContext) {
     let mut screen = left_for_later(with(Herdr::NotRunning, nestor), cx);
     let main = screen.main;
     assert!(screen.shows(main, "Get One Tool Working First"));
-    let why = "herdr isn't running. Nestor has to be paired again.";
+    let why = "herdr isn’t running. Nestor has to be paired again.";
     assert!(screen.shows(main, why));
     screen.click(main, ("set-up-tool", 1_usize));
     let settings = screen.other_window().expect("主機頁開著");
@@ -180,7 +180,7 @@ fn choosing_a_tool_starts_over_once_a_tool_was_there(cx: &mut TestAppContext) {
     let paired = FakeTool::new("nestor", "Nestor").state("not_paired");
     host.upkeep().has_tools([FakeTool::HERDR, paired]);
     waits(&mut screen, 60);
-    assert!(screen.shows(main, "Nestor Isn't Paired Yet"));
+    assert!(screen.shows(main, "Nestor Isn’t Paired Yet"));
     host.upkeep().has_tools([FakeTool::HERDR, missing]);
     waits(&mut screen, 60);
     assert!(screen.shows(main, "No Tool to Run Agents Yet"));

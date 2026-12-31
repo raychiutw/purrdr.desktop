@@ -116,7 +116,7 @@ fn a_change_that_was_not_taken_names_the_tool(cx: &mut TestAppContext) {
     let mut screen = talking(refuses, cx);
     let main = screen.main;
     choose(&mut screen, "model", "Sonnet");
-    let why = "Nestor didn't accept the change this time. Nothing was changed.";
+    let why = "Nestor didn’t accept the change this time. Nothing was changed.";
     assert!(screen.shows(main, why));
     screen.computer.host.switches_when_asked();
     screen.click(main, "switch-again");
@@ -178,7 +178,7 @@ fn a_chat_whose_skills_are_unknown_says_so(cx: &mut TestAppContext) {
     let mut screen = talking(unnamed, cx);
     type_text(&mut screen, "/deploy");
     let told =
-        "The host can't tell which commands this chat has. You can still type one and send it.";
+        "The host can’t tell which commands this chat has. You can still type one and send it.";
     assert_eq!(label(&mut screen, "slash-told"), told);
     screen.press("enter");
     let host = screen.computer.host.clone();

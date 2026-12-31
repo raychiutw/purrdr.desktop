@@ -141,7 +141,7 @@ fn a_known_command_is_colored_in_the_draft(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_host_command_is_told_apart_and_shows_what_it_printed(cx: &mut TestAppContext) {
     let (mut screen, host) = talking(cx);
-    let told = "This runs on the host and won't be sent to Claude Code.";
+    let told = "This runs on the host and won’t be sent to Claude Code.";
     assert!(!shows(&mut screen, told));
     type_text(&mut screen, "!git status");
     assert!(shows(&mut screen, told));

@@ -57,8 +57,8 @@ const NEWER_VERSION: (&str, &str) = (
     "Host service 0.30.0 can be updated to 0.32.0.",
 );
 const NOT_UPDATED: (&str, &str) = (
-    "Host Service on Studio Mac Wasn't Updated",
-    "It's still 0.30.0 and keeps working.",
+    "Host Service on Studio Mac Wasn’t Updated",
+    "It’s still 0.30.0 and keeps working.",
 );
 
 #[test]

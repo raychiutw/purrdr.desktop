@@ -99,10 +99,10 @@ fn what_could_not_be_updated_is_told_and_can_be_tried_again(cx: &mut TestAppCont
     screen.pick(main, "Reload");
     screen.settle();
     wait(&mut screen, LONGER_THAN_THE_HOST_MAY_TAKE);
-    let banner = told_of(&mut screen, main, "Couldn't Update the Chat");
+    let banner = told_of(&mut screen, main, "Couldn’t Update the Chat");
     let banner = banner.expect("對話沒有更新的橫條");
     assert!(banner.contains("Showing what was read "), "{banner}");
-    assert!(screen.shows(main, "Couldn't update Studio Mac chats"));
+    assert!(screen.shows(main, "Couldn’t update Studio Mac chats"));
     assert!(screen.shows(main, REPLY));
     assert!(!screen.has(main, "reloading"));
 
@@ -120,8 +120,8 @@ fn what_could_not_be_updated_is_told_and_can_be_tried_again(cx: &mut TestAppCont
         );
     }
     answers(&mut screen);
-    assert_eq!(told_of(&mut screen, main, "Couldn't Update the Chat"), None);
-    assert!(!screen.shows(main, "Couldn't update Studio Mac chats"));
+    assert_eq!(told_of(&mut screen, main, "Couldn’t Update the Chat"), None);
+    assert!(!screen.shows(main, "Couldn’t update Studio Mac chats"));
 }
 
 #[gpui_kit::test]
@@ -143,8 +143,8 @@ fn the_list_of_hosts_says_which_one_could_not_be_read(cx: &mut TestAppContext) {
     assert!(screen.has(settings, "reloading"));
     wait(&mut screen, LONGER_THAN_THE_HOST_MAY_TAKE);
     assert!(!screen.has(settings, "reloading"));
-    assert!(screen.shows(settings, "Couldn't Read the Status of Studio Mac"));
-    let why = told_of(&mut screen, settings, "Studio Mac is connected but didn't");
+    assert!(screen.shows(settings, "Couldn’t Read the Status of Studio Mac"));
+    let why = told_of(&mut screen, settings, "Studio Mac is connected but didn’t");
     assert!(why.is_some_and(|why| why.contains("so this shows its status from ")));
 
     screen.computer.host.goes_offline();
@@ -154,7 +154,7 @@ fn the_list_of_hosts_says_which_one_could_not_be_read(cx: &mut TestAppContext) {
     screen.computer.host.answers_again("agents.list");
     screen.click(settings, "reload-hosts");
     screen.settle();
-    assert!(screen.shows(settings, "Couldn't connect to Studio Mac."));
+    assert!(screen.shows(settings, "Couldn’t connect to Studio Mac."));
     screen.computer.host.comes_back();
     screen.click(settings, "reload-hosts");
     screen.settle();
@@ -186,9 +186,9 @@ fn hosts_that_could_not_be_updated_share_one_line(cx: &mut TestAppContext) {
     }
     screen.choose("Reload");
     wait(&mut screen, LONGER_THAN_THE_HOST_MAY_TAKE);
-    assert!(screen.shows(main, "Couldn't update chats on 2 hosts"));
+    assert!(screen.shows(main, "Couldn’t update chats on 2 hosts"));
     for host in ["Studio Mac", "Office PC"] {
-        let alone = format!("Couldn't update {host} chats");
+        let alone = format!("Couldn’t update {host} chats");
         assert!(!screen.shows(main, &alone));
     }
     for host in [&studio, &office] {

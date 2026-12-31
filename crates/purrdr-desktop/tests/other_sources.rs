@@ -102,7 +102,7 @@ fn a_source_that_is_away_says_so_in_the_chat(cx: &mut TestAppContext) {
     assert!(!screen.has(main, "conversation-banner"));
     screen.computer.host.source_is("nestor", "not_running");
     screen.settle();
-    let away = "Nestor isn't running. Open it on the host to get new messages.";
+    let away = "Nestor isn’t running. Open it on the host to get new messages.";
     assert!(screen.shows(main, away));
     screen.computer.host.source_is("nestor", "available");
     screen.settle();
@@ -333,7 +333,7 @@ fn a_message_that_waited_asks_to_be_checked_when_the_chat_went_on(cx: &mut TestA
     host.comes_back();
     screen.computer.finish_retries();
     screen.settle();
-    let why = "This chat may have new messages, so this one wasn't sent. Check the chat, then send it again.";
+    let why = "This chat may have new messages, so this one wasn’t sent. Check the chat, then send it again.";
     assert!(screen.shows(main, why));
     assert!(host.agent().prompts().is_empty());
     screen.right_click_label(main, "You: Check March too");

@@ -110,10 +110,10 @@ fn i_am_told_when_there_is_nothing_newer(cx: &mut TestAppContext) {
     let main = screen.main;
     for _ in 0..2 {
         check(&mut screen);
-        assert!(screen.is_asked(main, "You're Up to Date"));
+        assert!(screen.is_asked(main, "You’re Up to Date"));
         assert!(screen.is_asked(main, "Purrdr 0.1.0 is the latest version."));
         screen.answer(main, true);
-        assert!(!screen.is_asked(main, "You're Up to Date"));
+        assert!(!screen.is_asked(main, "You’re Up to Date"));
     }
     assert_eq!(screen.computer.github.asked().len(), 3);
 }
@@ -145,10 +145,10 @@ fn a_failed_check_on_a_mac_can_be_tried_again(cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(System::Mac, cx);
     let main = screen.main;
     let github = screen.computer.github.clone();
-    let offline = "Can't reach GitHub. Make sure this computer is online, then try again.";
+    let offline = "Can’t reach GitHub. Make sure this computer is online, then try again.";
     github.is_offline(true);
     check(&mut screen);
-    assert!(screen.is_asked(main, "Couldn't Check for Updates"));
+    assert!(screen.is_asked(main, "Couldn’t Check for Updates"));
     assert!(screen.is_asked(main, offline));
     github.is_offline(false);
     github.answers(403, "");
@@ -157,7 +157,7 @@ fn a_failed_check_on_a_mac_can_be_tried_again(cx: &mut TestAppContext) {
     let busy = "GitHub has had too many requests from this network. Try again in an hour.";
     assert!(screen.is_asked(main, busy));
     screen.answer(main, false);
-    assert!(!screen.is_asked(main, "Couldn't Check for Updates"));
+    assert!(!screen.is_asked(main, "Couldn’t Check for Updates"));
     assert_eq!(github.asked().len(), 3);
     assert!(screen.can_choose("Check for Updates…"));
 }
@@ -176,10 +176,10 @@ fn a_failed_check_can_be_tried_again(cx: &mut TestAppContext) {
     let mut screen = Screen::open_as(System::Linux, cx);
     let main = screen.main;
     let github = screen.computer.github.clone();
-    let offline = "Can't reach GitHub. Make sure this computer is online, then try again.";
+    let offline = "Can’t reach GitHub. Make sure this computer is online, then try again.";
     github.is_offline(true);
     check_from_command(&mut screen);
-    assert!(screen.shows(main, "Couldn't Check for Updates"));
+    assert!(screen.shows(main, "Couldn’t Check for Updates"));
     assert!(screen.shows(main, offline));
     github.is_offline(false);
     github.answers(403, "");
@@ -189,7 +189,7 @@ fn a_failed_check_can_be_tried_again(cx: &mut TestAppContext) {
     let busy = "GitHub has had too many requests from this network. Try again in an hour.";
     assert!(screen.shows(main, busy));
     screen.press("escape");
-    assert!(!screen.is_asked(main, "Couldn't Check for Updates"));
+    assert!(!screen.is_asked(main, "Couldn’t Check for Updates"));
     assert_eq!(github.asked().len(), 3);
 }
 
@@ -252,7 +252,7 @@ fn the_result_waits_for_the_main_window(cx: &mut TestAppContext) {
     screen.cx.update(reopen);
     screen.settle();
     let main = screen.cx.windows()[0];
-    assert!(screen.is_asked(main, "Couldn't Check for Updates"));
+    assert!(screen.is_asked(main, "Couldn’t Check for Updates"));
 }
 
 #[gpui_kit::test]
@@ -305,8 +305,8 @@ fn a_daily_check_that_finds_nothing_or_fails_stays_quiet(cx: &mut TestAppContext
         screen.computer.github.is_offline(is_offline);
         screen.computer.wait(Duration::from_hours(25));
         screen.settle();
-        assert!(!screen.is_asked(main, "You're Up to Date"));
-        assert!(!screen.is_asked(main, "Couldn't Check for Updates"));
+        assert!(!screen.is_asked(main, "You’re Up to Date"));
+        assert!(!screen.is_asked(main, "Couldn’t Check for Updates"));
     }
     assert_eq!(screen.computer.github.asked().len(), 3);
 }

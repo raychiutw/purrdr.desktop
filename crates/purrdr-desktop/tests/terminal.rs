@@ -288,7 +288,7 @@ fn text_is_selected_copied_and_pasted(cx: &mut TestAppContext) {
     copy_to_clipboard(&mut screen, &"a".repeat(60 * 1024));
     screen.press(PASTE);
     assert_eq!(remote(&screen).typed(), "");
-    let long = "That's too much to paste at once, so nothing was sent. Paste it in smaller parts.";
+    let long = "That’s too much to paste at once, so nothing was sent. Paste it in smaller parts.";
     assert!(screen.shows(main, long));
     type_text(&mut screen, "a");
     assert!(!screen.shows(main, long));
@@ -340,7 +340,7 @@ fn a_lost_connection_is_said_above_the_terminal(cx: &mut TestAppContext) {
     screen.computer.host.goes_offline();
     screen.computer.finish_retries();
     screen.settle();
-    let lost = "The connection was lost. Reconnecting… What you type now isn't sent.";
+    let lost = "The connection was lost. Reconnecting… What you type now isn’t sent.";
     assert!(screen.shows(main, lost));
 }
 

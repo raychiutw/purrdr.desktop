@@ -68,7 +68,7 @@ fn a_file_the_agent_made_opens_in_its_app(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_drawing_the_agent_made_says_it_cannot_be_previewed(cx: &mut TestAppContext) {
     let mut screen = with_file(System::Mac, "/work/cat.svg", "a picture", cx);
-    let told = "cat.svg, Web page · 9 bytes · This format can't be previewed here";
+    let told = "cat.svg, Web page · 9 bytes · This format can’t be previewed here";
     assert!(shows(&mut screen, told));
 }
 
@@ -207,7 +207,7 @@ fn a_file_that_cannot_be_opened_says_why(cx: &mut TestAppContext) {
     screen.click_label(main, "Open report.pdf");
     assert!(shows(
         &mut screen,
-        "report.pdf, The host doesn't allow Purrdr to read this location."
+        "report.pdf, The host doesn’t allow Purrdr to read this location."
     ));
     assert!(!shows(&mut screen, "Open report.pdf"));
 }
@@ -342,7 +342,7 @@ fn a_file_the_host_refuses_still_gives_its_path(cx: &mut TestAppContext) {
         .files()
         .says("/work/notes.md", "denied");
     screen.click_label(main, "Open notes.md");
-    let refused = "notes.md, The host doesn't allow Purrdr to read this location.";
+    let refused = "notes.md, The host doesn’t allow Purrdr to read this location.";
     screen.right_click_label(main, refused);
     screen.pick(main, "Copy Path");
     assert_eq!(copied(&mut screen).as_deref(), Some("/work/notes.md"));

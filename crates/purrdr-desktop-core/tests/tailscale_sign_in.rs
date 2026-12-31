@@ -185,7 +185,7 @@ fn the_sign_in_page_is_never_printed_or_copied_with_a_test() {
     let test = running.state().connection_test.as_ref().expect("連線測試");
     let report = test.report("0.1.0", Language::English);
     assert!(
-        report.contains("Tailscale Sign-In Didn't Finish"),
+        report.contains("Tailscale Sign-In Didn’t Finish"),
         "{report}"
     );
     assert!(!report.contains("login.tailscale.com"), "{report}");

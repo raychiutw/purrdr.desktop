@@ -229,7 +229,7 @@ fn a_list_that_cannot_be_read_after_an_unsure_start_can_be_read_again(cx: &mut T
     click(&mut screen, "look-again");
     screen.settle();
     assert!(!is_off(&mut screen, START_BUTTON));
-    let told = "The chat isn't on Studio Mac, but there's a new tab in payments that may be empty. You can start the chat again.";
+    let told = "The chat isn’t on Studio Mac, but there’s a new tab in payments that may be empty. You can start the chat again.";
     assert!(shows(&mut screen, told));
 }
 
@@ -238,7 +238,7 @@ fn a_chat_that_did_not_start_says_why_and_keeps_what_is_written(cx: &mut TestApp
     let mut screen = filling(cx);
     refuses(&screen, "tab.create", herdr_error("workspace_not_found"));
     click(&mut screen, START_BUTTON);
-    assert!(shows(&mut screen, "The Chat Didn't Start"));
+    assert!(shows(&mut screen, "The Chat Didn’t Start"));
     let why = "That workspace was closed. Choose another one, then try again.";
     assert!(shows(&mut screen, why));
     assert_eq!(written(&mut screen), "Check the refunds");

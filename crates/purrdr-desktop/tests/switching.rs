@@ -232,7 +232,7 @@ fn a_lost_connection_is_said_once(cx: &mut TestAppContext) {
     screen.computer.host.goes_offline();
     screen.computer.finish_retries();
     screen.settle();
-    let terminal = "The connection was lost. Reconnecting… What you type now isn't sent.";
+    let terminal = "The connection was lost. Reconnecting… What you type now isn’t sent.";
     assert!(shows(&mut screen, terminal));
     assert!(!screen.has(main, "conversation-banner"));
     screen.press(TOGGLE);

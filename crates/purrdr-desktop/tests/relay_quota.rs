@@ -68,7 +68,7 @@ fn a_quota_that_is_nearly_used_is_told_in_words(cx: &mut TestAppContext) {
     let (mut screen, settings) = open_usage(used(1_680_000), cx);
     assert!(screen.shows(
         settings,
-        "Your relay has used 84% of Cloudflare's free daily limit."
+        "Your relay has used 84% of Cloudflare’s free daily limit."
     ));
 }
 
@@ -76,7 +76,7 @@ fn a_quota_that_is_nearly_used_is_told_in_words(cx: &mut TestAppContext) {
 fn a_quota_that_is_used_up_says_when_it_resets(cx: &mut TestAppContext) {
     let (mut screen, settings) = open_usage(used(2_000_000), cx);
     let told = format!(
-        "Today's free quota is used up. Connections may fail until it resets at {}.",
+        "Today’s free quota is used up. Connections may fail until it resets at {}.",
         resets_at()
     );
     assert!(screen.shows(settings, &told));
@@ -104,11 +104,11 @@ fn a_failure_keeps_the_last_numbers_and_can_be_tried_again(cx: &mut TestAppConte
     screen.click(settings, AGAIN);
     assert!(screen.shows(
         settings,
-        "Couldn't Refresh Just Now. Showing the Last Result"
+        "Couldn’t Refresh Just Now. Showing the Last Result"
     ));
     assert_eq!(
         host(&mut screen, settings),
-        "Studio Mac, 1,000 · Couldn't load"
+        "Studio Mac, 1,000 · Couldn’t load"
     );
     screen.computer.host.relay().fails(false);
     screen.click(settings, ("try-relay-usage-again", 0_usize));
@@ -120,7 +120,7 @@ fn a_usage_that_cannot_be_read_is_explained(cx: &mut TestAppContext) {
     let computer = used(1_000);
     computer.host.relay().fails(true);
     let (mut screen, settings) = open_usage(computer, cx);
-    assert!(screen.shows(settings, "Couldn't Load Relay Usage by Host"));
+    assert!(screen.shows(settings, "Couldn’t Load Relay Usage by Host"));
     assert!(!screen.has(settings, ("relay-quota", 0_usize)));
     screen.computer.host.relay().fails(false);
     screen.click(settings, ("try-relay-usage-again", 0_usize));

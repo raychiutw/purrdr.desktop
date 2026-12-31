@@ -159,8 +159,8 @@ fn a_change_made_in_the_system_settings_is_shown(cx: &mut TestAppContext) {
     assert!(is_on(&mut screen, settings, "open-at-login"));
 }
 
-const NOT_ADDED: &str = "Couldn't turn this on. Try again.";
-const NOT_REMOVED: &str = "Couldn't turn this off. Try again.";
+const NOT_ADDED: &str = "Couldn’t turn this on. Try again.";
+const NOT_REMOVED: &str = "Couldn’t turn this off. Try again.";
 const NEEDS_APPROVAL: &str =
     "Not on yet. In System Settings, go to General > Login Items and allow Purrdr.";
 const MUST_MOVE: &str =

@@ -79,7 +79,7 @@ fn a_failure_offers_to_try_again_without_a_link(cx: &mut TestAppContext) {
     here.refuses_to_join(Error::ConnectionFailed);
     screen.press(ADD_HOST);
     screen.click(main, "join-this-computer");
-    assert!(screen.shows(main, "The Host Couldn't Be Added"));
+    assert!(screen.shows(main, "The Host Couldn’t Be Added"));
     assert!(screen.shows(main, "purrdr status"));
     assert!(!screen.shows(main, "Paste a New Link"));
     here.refuses_to_join(None);

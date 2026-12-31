@@ -223,14 +223,14 @@ fn notifications_for_one_host_are_chosen_on_its_page(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_host_that_is_offline_says_since_when_why_and_what_still_works(cx: &mut TestAppContext) {
     let (mut screen, settings) = with_its_page(System::CURRENT, cx);
-    assert!(!screen.shows(settings, "Can't Connect to This Host"));
+    assert!(!screen.shows(settings, "Can’t Connect to This Host"));
     goes_offline(&mut screen);
     let read = screen.read_by_screen_reader(settings);
     let status = read
         .iter()
         .find(|text| text.starts_with("Offline · Last connected "));
     assert!(status.is_some(), "{read:?}");
-    assert!(screen.shows(settings, "Can't Connect to This Host"));
+    assert!(screen.shows(settings, "Can’t Connect to This Host"));
     assert!(screen.shows(
         settings,
         "Connect to the host to see or change Host Service, ADE, Agent Integration, Paired Devices, File Management, and Login Shell. You can change connections, notifications, the name, and the icon now."
@@ -239,14 +239,14 @@ fn a_host_that_is_offline_says_since_when_why_and_what_still_works(cx: &mut Test
     assert_eq!(screen.times_read(settings, why), 1);
 
     screen.press(RELOAD);
-    assert!(screen.shows(settings, "Can't Connect to This Host"));
+    assert!(screen.shows(settings, "Can’t Connect to This Host"));
     assert_eq!(screen.times_read(settings, why), 1);
     screen.settle();
 
     screen.computer.host.comes_back();
     screen.click(settings, "try-shown-host");
     assert!(screen.shows(settings, "Connected · Through a relay service"));
-    assert!(!screen.shows(settings, "Can't Connect to This Host"));
+    assert!(!screen.shows(settings, "Can’t Connect to This Host"));
     assert!(!screen.shows(settings, why));
 }
 
@@ -255,12 +255,12 @@ fn a_host_without_herdr_is_connected_and_says_what_is_missing(cx: &mut TestAppCo
     let (mut screen, settings) = with_its_page(System::CURRENT, cx);
     screen.computer.host.herdr(Herdr::NotRunning);
     screen.settle();
-    assert!(screen.shows(settings, "herdr isn't running"));
+    assert!(screen.shows(settings, "herdr isn’t running"));
     assert!(screen.shows(
         settings,
         "Open herdr on the host, and your chats will appear here."
     ));
-    assert!(!screen.shows(settings, "Can't Connect to This Host"));
+    assert!(!screen.shows(settings, "Can’t Connect to This Host"));
 }
 
 #[gpui_kit::test]
@@ -274,7 +274,7 @@ fn a_read_only_device_is_told_why_it_cannot_change_the_host(cx: &mut TestAppCont
     assert!(screen.shows(settings, "Read-Only Device"));
     assert!(screen.shows(
         settings,
-        "This computer is paired read-only. It can look at this host but can't change it. To make changes, create a new pairing code on the host without choosing read-only, then pair again."
+        "This computer is paired read-only. It can look at this host but can’t change it. To make changes, create a new pairing code on the host without choosing read-only, then pair again."
     ));
     screen.click(settings, "host-icon");
     screen.click(settings, "host-icon-home");

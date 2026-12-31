@@ -55,11 +55,11 @@ fn opens_the_new_chat_with_the_keyboard(system: System, cx: &mut TestAppContext)
     let main = screen.main;
     pick(&mut screen, REFUNDS);
     assert!(shows(&mut screen, "New Worktree"));
-    let told = "Makes a new branch from “payments” and opens it as its own workspace, so its files aren't shared with other chats in the project.";
+    let told = "Makes a new branch from “payments” and opens it as its own workspace, so its files aren’t shared with other chats in the project.";
     assert!(shows(&mut screen, told));
     assert!(shows(
         &mut screen,
-        "If the branch already exists, it's used as is."
+        "If the branch already exists, it’s used as is."
     ));
     let field = screen.find(main, NAME);
     assert_eq!(field.label(), Some("New Branch Name"));
@@ -113,7 +113,7 @@ fn a_folder_outside_git_is_said_in_the_menus(cx: &mut TestAppContext) {
     screen.settle();
     screen.right_click_label(main, REPORT);
     let lines = screen.panels.menu().expect("右鍵選單");
-    let why = "“notes” Isn't a Git Project";
+    let why = "“notes” Isn’t a Git Project";
     let off = |name: &str| MenuLine::Choice {
         name: name.into(),
         detail: None,
@@ -137,8 +137,8 @@ fn a_folder_outside_git_is_said_after_asking(cx: &mut TestAppContext) {
     type_text(&mut screen, "tidy");
     screen.click(main, CREATE);
     screen.settle();
-    assert!(shows(&mut screen, "The Worktree Wasn't Created"));
-    let why = "“notes” isn't a Git project, so it can't have worktrees.";
+    assert!(shows(&mut screen, "The Worktree Wasn’t Created"));
+    let why = "“notes” isn’t a Git project, so it can’t have worktrees.";
     assert!(shows(&mut screen, why));
     assert!(!screen.has(main, CREATE));
     screen.press("enter");
@@ -158,7 +158,7 @@ fn what_git_said_is_read_out(cx: &mut TestAppContext) {
     screen.click(main, CREATE);
     screen.settle();
     for told in [
-        "The Worktree Wasn't Created",
+        "The Worktree Wasn’t Created",
         "The host gave this reason:",
         said,
     ] {
@@ -166,7 +166,7 @@ fn what_git_said_is_read_out(cx: &mut TestAppContext) {
     }
     assert_eq!(screen.find(main, NAME).value(), Some("tidy"));
     type_text(&mut screen, "-2");
-    assert!(!shows(&mut screen, "The Worktree Wasn't Created"));
+    assert!(!shows(&mut screen, "The Worktree Wasn’t Created"));
     host.refuses_to("worktree.create", None);
     screen.click(main, CREATE);
     screen.settle();
@@ -185,7 +185,7 @@ fn says_it_may_exist(system: System, cx: &mut TestAppContext) {
     screen.settle();
     assert!(!screen.has(main, NAME));
     assert!(screen.is_asked(main, "The Worktree May or May Not Have Been Created"));
-    let told = "The host didn't reply, so Purrdr can't tell whether this finished. Purrdr won't send it again. First look for it in the Workspace list in New Chat.";
+    let told = "The host didn’t reply, so Purrdr can’t tell whether this finished. Purrdr won’t send it again. First look for it in the Workspace list in New Chat.";
     assert!(screen.is_asked(main, told));
     screen.answer(main, true);
     screen.settle();

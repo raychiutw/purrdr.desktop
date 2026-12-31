@@ -52,7 +52,7 @@ fn told(running: &Running) -> Vec<(&str, &str)> {
 
 const OFFICE_OFFLINE: (&str, &str) = (
     "Office PC Is Offline",
-    "It hasn't been reachable for 15 minutes.",
+    "It hasn’t been reachable for 15 minutes.",
 );
 
 fn goes_offline(running: &mut Running, host: &FakeHost) {

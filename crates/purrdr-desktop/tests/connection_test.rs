@@ -64,7 +64,7 @@ fn everything_that_works_is_listed_and_escape_closes_it(cx: &mut TestAppContext)
     for part in [
         "This computer",
         "Connection to the host",
-        "Purrdr's link to the host",
+        "Purrdr’s link to the host",
         "Purrdr on the host",
         "Your coding agents",
     ] {
@@ -82,11 +82,11 @@ fn what_is_wrong_is_told_with_what_to_do_and_tested_again_with_enter(cx: &mut Te
     let (mut screen, settings) = over_https(cx);
     is_reachable(&screen, false);
     screen.click(settings, "test-connection");
-    assert_told(&mut screen, settings, "The Host Didn't Answer");
-    assert!(screen.shows(settings, "Purrdr's link to the host, Problem"));
+    assert_told(&mut screen, settings, "The Host Didn’t Answer");
+    assert!(screen.shows(settings, "Purrdr’s link to the host, Problem"));
     assert!(screen.shows(settings, "Purrdr on the host, Not tested"));
     let next =
-        "Run this on the host to see where Purrdr is, then enter it in this host's settings.";
+        "Run this on the host to see where Purrdr is, then enter it in this host’s settings.";
     assert!(screen.shows(settings, next));
     screen.click(settings, "command-to-fix");
     assert_eq!(copied(&mut screen), "purrdr status");
@@ -95,7 +95,7 @@ fn what_is_wrong_is_told_with_what_to_do_and_tested_again_with_enter(cx: &mut Te
     assert_told(&mut screen, settings, "Everything Works");
     is_reachable(&screen, false);
     screen.press("enter");
-    assert_told(&mut screen, settings, "The Host Didn't Answer");
+    assert_told(&mut screen, settings, "The Host Didn’t Answer");
 }
 
 #[gpui_kit::test]
@@ -125,7 +125,7 @@ fn the_result_is_copied_without_the_address(cx: &mut TestAppContext) {
     assert!(screen.shows(settings, "Copied"));
     let told = copied(&mut screen);
     assert!(told.starts_with("Purrdr connection test · "), "{told}");
-    assert!(told.contains("Purrdr's link to the host: Problem (The Host Didn't Answer)"));
+    assert!(told.contains("Purrdr’s link to the host: Problem (The Host Didn’t Answer)"));
     assert!(!told.contains("studio"), "{told}");
 }
 

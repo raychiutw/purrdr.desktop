@@ -199,7 +199,7 @@ fn a_troubled_host_says_why_and_can_be_tried_again(cx: &mut TestAppContext) {
     screen.settle();
     assert!(screen.shows(
         main,
-        "Studio Mac doesn't have herdr. Purrdr shows the agents that run in herdr. \
+        "Studio Mac doesn’t have herdr. Purrdr shows the agents that run in herdr. \
          Install herdr on the host, and your chats will appear here."
     ));
     host.herdr(Herdr::Running);

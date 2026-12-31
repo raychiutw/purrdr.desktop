@@ -59,7 +59,7 @@ fn clears_one(system: System, cx: &mut TestAppContext) {
 
     screen.click(settings, ("clear-device", 1_usize));
     assert!(screen.is_asked(settings, "Clear the Authorization for “iPhone · Purrdr”?"));
-    assert!(screen.is_asked(settings, "This device is connected right now and will be disconnected. It can't connect to this host until it's paired again."));
+    assert!(screen.is_asked(settings, "This device is connected right now and will be disconnected. It can’t connect to this host until it’s paired again."));
     screen.answer(settings, false);
     assert_eq!(studio.upkeep().times_asked(REVOKE), 0);
 
@@ -68,7 +68,7 @@ fn clears_one(system: System, cx: &mut TestAppContext) {
     assert!(screen.is_asked(
         settings,
         &format!(
-            "Last connected {last}\nThis device can't connect to this host until it's paired again."
+            "Last connected {last}\nThis device can’t connect to this host until it’s paired again."
         )
     ));
     screen.answer(settings, true);
@@ -111,14 +111,14 @@ fn several_devices_are_selected_and_each_result_is_told(cx: &mut TestAppContext)
     studio.upkeep().does_not_clear("d-ipad", true);
     screen.click(settings, "clear-selected-devices");
     assert!(screen.is_asked(settings, "Clear the Authorizations for 2 Devices?"));
-    assert!(screen.is_asked(settings, "iPhone · Purrdr and iPad · Purrdr\nThese devices can't connect to this host until they're paired again.\nSome of them are connected right now and will be disconnected."));
+    assert!(screen.is_asked(settings, "iPhone · Purrdr and iPad · Purrdr\nThese devices can’t connect to this host until they’re paired again.\nSome of them are connected right now and will be disconnected."));
     screen.answer(settings, true);
-    assert!(screen.shows(settings, "1 Cleared, 1 Not Cleared Cleared: iPhone · Purrdr.\nNot cleared: iPad · Purrdr. The host couldn't do it. Try again."));
+    assert!(screen.shows(settings, "1 Cleared, 1 Not Cleared Cleared: iPhone · Purrdr.\nNot cleared: iPad · Purrdr. The host couldn’t do it. Try again."));
     assert!(screen.shows(settings, "1 selected"));
     screen.click(settings, "clear-devices-again");
     assert!(screen.shows(
         settings,
-        "Not cleared.\nThe host couldn't do it. Try again."
+        "Not cleared.\nThe host couldn’t do it. Try again."
     ));
     studio.upkeep().does_not_clear("d-ipad", false);
     screen.click(settings, "clear-selected-devices");
@@ -150,7 +150,7 @@ fn each_reason_is_told_with_its_own_devices(cx: &mut TestAppContext) {
     studio.goes_offline();
     screen.computer.wait(Duration::from_secs(20));
     screen.settle();
-    assert!(screen.shows(settings, "Not Sure Whether 1 Device Was Cleared Not cleared: iPhone · Purrdr. The host couldn't do it. Try again.\nNot cleared: New iPhone. The connection dropped before it was cleared. Try again.\nThe list reloads once connected. It won't clear them again."));
+    assert!(screen.shows(settings, "Not Sure Whether 1 Device Was Cleared Not cleared: iPhone · Purrdr. The host couldn’t do it. Try again.\nNot cleared: New iPhone. The connection dropped before it was cleared. Try again.\nThe list reloads once connected. It won’t clear them again."));
 }
 
 #[gpui_kit::test]

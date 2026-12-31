@@ -134,7 +134,7 @@ fn a_token_that_does_not_work_is_explained_and_asked_for_again(cx: &mut TestAppC
     let (mut screen, settings) = asks_for_token(cx);
     cloudflare(&screen).revokes(CLOUDFLARE_TOKEN);
     enter(&mut screen, CLOUDFLARE_TOKEN);
-    let told = "Cloudflare Didn't Accept This Token Create a new one, then paste it here.";
+    let told = "Cloudflare Didn’t Accept This Token Create a new one, then paste it here.";
     assert!(screen.shows(settings, told));
     let submit = screen.find(settings, "submit-token");
     assert_eq!(submit.disabled(), Some(true));
@@ -151,7 +151,7 @@ fn cloudflare_out_of_reach_can_be_tried_again(cx: &mut TestAppContext) {
     let (mut screen, settings) = asks_for_token(cx);
     cloudflare(&screen).is_offline(true);
     enter(&mut screen, CLOUDFLARE_TOKEN);
-    let told = "Couldn't Reach Cloudflare Check your internet connection, then try again.";
+    let told = "Couldn’t Reach Cloudflare Check your internet connection, then try again.";
     assert!(screen.shows(settings, told));
     cloudflare(&screen).is_offline(false);
     screen.click(settings, "try-relay-setup-again");
@@ -215,7 +215,7 @@ fn the_setup_code_is_hidden_until_i_ask(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn the_copied_code_leaves_the_clipboard_after_two_minutes(cx: &mut TestAppContext) {
     let (mut screen, settings) = has_code(cx);
-    let copied = "Copied. It's cleared from the clipboard in 2 minutes.";
+    let copied = "Copied. It’s cleared from the clipboard in 2 minutes.";
     screen.click(settings, "copy-setup-code");
     assert!(clipboard(&mut screen).starts_with("purrdr-relay-v1:"));
     assert!(screen.shows(settings, copied));
@@ -265,7 +265,7 @@ fn i_see_when_the_host_is_on_the_relay(cx: &mut TestAppContext) {
     assert!(screen.shows(settings, "Waiting for Studio Mac to finish…"));
     host_joins(&mut screen);
     let told = "Studio Mac can now connect through the relay. \
-                It's last in the list of connections. You can change the order on the host page.";
+                It’s last in the list of connections. You can change the order on the host page.";
     assert!(screen.shows(settings, told));
     assert!(!screen.has(settings, "setup-code"));
     screen.click(settings, "leave-relay");
@@ -281,8 +281,8 @@ fn a_relay_that_could_not_be_added_can_be_tried_again(cx: &mut TestAppContext) {
         .host
         .refuses("relay.access", "internal_error");
     host_joins(&mut screen);
-    let told = "Couldn't Add the Relay to Studio Mac \
-                The host is on the relay, but Purrdr couldn't save how to connect through it.";
+    let told = "Couldn’t Add the Relay to Studio Mac \
+                The host is on the relay, but Purrdr couldn’t save how to connect through it.";
     assert!(screen.shows(settings, told));
     screen.computer.host.accepts("relay.access");
     screen.click(settings, "check-host-relay");
@@ -298,8 +298,8 @@ fn a_host_that_is_not_ready_in_time_is_explained(cx: &mut TestAppContext) {
     for _ in 0..4 {
         time_passes(&mut screen, Duration::from_mins(2));
     }
-    let told = "Studio Mac Isn't on the Relay Yet \
-                Make sure the terminal on the host says it's done. The code still works.";
+    let told = "Studio Mac Isn’t on the Relay Yet \
+                Make sure the terminal on the host says it’s done. The code still works.";
     assert!(screen.shows(settings, told));
     screen.click(settings, "check-host-relay");
     assert!(screen.shows(settings, "Waiting for Studio Mac to finish…"));
@@ -321,7 +321,7 @@ fn a_new_host_pairs_with_the_link_it_shows(cx: &mut TestAppContext) {
     let (mut screen, settings) = ready(cx);
     screen.click(settings, "let-new-host-use");
     assert!(screen.shows(settings, "Set Up the Relay on a Host"));
-    let told = "The Host Shows a Pairing Link When It's Done \
+    let told = "The Host Shows a Pairing Link When It’s Done \
                 Paste it in Add Host to pair through the relay.";
     assert!(screen.shows(settings, told));
     screen.click(settings, "finish-host-relay");
@@ -355,7 +355,7 @@ fn a_token_that_stops_working_is_told_with_the_relays(cx: &mut TestAppContext) {
     enter(&mut screen, "cf-soon");
     screen.click(settings, "finish-relay-setup");
     let told = "Your Cloudflare Token Expires in 6 Days Create a new one to keep updating \
-                the relay. Connections aren't affected.";
+                the relay. Connections aren’t affected.";
     assert!(screen.shows(settings, told));
     screen.click(settings, ("renew-expiring-token", 0_usize));
     let title = screen.find(settings, "host-name");

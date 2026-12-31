@@ -352,7 +352,7 @@ fn the_result_to_copy_has_no_address_account_key_or_token() {
             "Method: SSH",
             "This computer: OK",
             "Connection to the host: OK",
-            "Signing in to the host: Problem (The Host Didn't Let You In)",
+            "Signing in to the host: Problem (The Host Didn’t Let You In)",
             "Purrdr on the host: Not tested",
             "Your coding agents: Not tested",
         ]

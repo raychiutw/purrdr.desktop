@@ -9,7 +9,7 @@ use support::{Screen, add_host};
 const CHOOSE: &str = "Choose a chat on the left";
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const OFFLINE: &str = "Offline. Make sure the host is on, awake, and online.";
-const DAMAGED: &str = "Some of your settings couldn't be read, so Purrdr is using its defaults for them. The original file was kept in the settings folder as settings.damaged.json. If a host is missing, add it again.";
+const DAMAGED: &str = "Some of your settings couldn’t be read, so Purrdr is using its defaults for them. The original file was kept in the settings folder as settings.damaged.json. If a host is missing, add it again.";
 
 #[gpui_kit::test]
 fn a_damaged_settings_file_is_explained_until_i_have_read_it(cx: &mut TestAppContext) {

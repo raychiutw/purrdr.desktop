@@ -130,7 +130,7 @@ fn a_destination_out_of_reach_is_saved_only_when_asked(cx: &mut TestAppContext) 
     assert!(screen.shows(settings, "SSH Key"));
     fill(&mut screen, settings, "edited-address", "studio.lan");
     screen.click(settings, "save-connection");
-    assert!(screen.shows(settings, "Can't Reach This Address"));
+    assert!(screen.shows(settings, "Can’t Reach This Address"));
     assert_eq!(address(&screen).as_deref(), Some(STUDIO));
     fill(&mut screen, settings, "edited-address", "office.lan");
     assert!(!screen.has(settings, "save-anyway"));
@@ -169,7 +169,7 @@ fn a_changed_fingerprint_stops_and_cannot_be_saved_anyway(cx: &mut TestAppContex
     edit(&mut screen, settings, &format!("SSH · {STUDIO}"));
     fill(&mut screen, settings, "edited-address", "studio.lan");
     screen.press("enter");
-    assert!(screen.shows(settings, "The Host's Fingerprint Has Changed"));
+    assert!(screen.shows(settings, "The Host’s Fingerprint Has Changed"));
     assert!(!screen.has(settings, "save-anyway"));
     screen.click(settings, "cancel-editing");
     assert_eq!(address(&screen).as_deref(), Some(STUDIO));

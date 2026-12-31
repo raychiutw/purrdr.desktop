@@ -144,7 +144,7 @@ fn a_layout_that_cannot_be_read_can_be_read_again(cx: &mut TestAppContext) {
     screen.settle();
     screen.computer.finish_retries();
     screen.settle();
-    assert!(shows(&mut screen, "Can't Load This Tab's Layout"));
+    assert!(shows(&mut screen, "Can’t Load This Tab’s Layout"));
     screen.computer.host.comes_back();
     let main = screen.main;
     screen.click(main, "read-layout-again");

@@ -8,7 +8,7 @@ use support::{ADD_HOST, Screen, open_host_page, type_text};
 const STUDIO: &str = "me@studio.example.ts.net";
 const TITLE: &str = "Sign In to Tailscale";
 const WAITING: &str = "Waiting for Tailscale Sign-In";
-const UNFINISHED: &str = "Tailscale Sign-In Didn't Finish";
+const UNFINISHED: &str = "Tailscale Sign-In Didn’t Finish";
 
 fn reachable() -> Computer {
     let computer = Computer::new();

@@ -74,10 +74,10 @@ fn the_relay_is_offered_only_when_the_host_cannot_be_reached(cx: &mut TestAppCon
     let mut screen = Screen::open_on(unreachable(), cx);
     let main = screen.main;
     pair(&mut screen);
-    assert!(screen.shows(main, "Can't Connect Directly"));
+    assert!(screen.shows(main, "Can’t Connect Directly"));
     assert!(screen.shows(
         main,
-        "This computer can't reach the host's address. The two may be on different networks."
+        "This computer can’t reach the host’s address. The two may be on different networks."
     ));
     assert_eq!(screen.computer.host.dials(), 0);
     screen.click(main, "use-relay");
@@ -99,7 +99,7 @@ fn failures_without_a_relay_do_not_mention_one(cx: &mut TestAppContext) {
     screen.press(ADD_HOST);
     paste(&mut screen, link);
     screen.press("enter");
-    assert!(screen.shows(main, "Can't Reach the Host"));
+    assert!(screen.shows(main, "Can’t Reach the Host"));
     assert!(screen.shows(main, "purrdr pair --computer"));
     screen.click(main, "paste-new-link");
 
@@ -109,7 +109,7 @@ fn failures_without_a_relay_do_not_mention_one(cx: &mut TestAppContext) {
         .host
         .refuses_the_code((503, "internal_error"));
     pair(&mut screen);
-    assert!(screen.shows(main, "The Host Service Isn't Running"));
+    assert!(screen.shows(main, "The Host Service Isn’t Running"));
     assert!(screen.shows(main, "purrdr install --yes"));
 }
 

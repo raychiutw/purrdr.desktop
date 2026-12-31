@@ -1028,8 +1028,8 @@ fn a_choice_without_words_tells_everything_it_allows_and_for_how_long() {
             rule("session"),
             "Allow in This Chat",
             &[
-                "In this chat, Bash won't ask again for: cargo test:*",
-                "In this chat, Read won't ask again, whatever it does.",
+                "In this chat, Bash won’t ask again for: cargo test:*",
+                "In this chat, Read won’t ask again, whatever it does.",
             ],
             "這個聊天都允許",
             &[
@@ -1041,8 +1041,8 @@ fn a_choice_without_words_tells_everything_it_allows_and_for_how_long() {
             rule("localSettings"),
             "Always Allow in This Project",
             &[
-                "In this project from now on, Bash won't ask again for: cargo test:*",
-                "In this project from now on, Read won't ask again, whatever it does.",
+                "In this project from now on, Bash won’t ask again for: cargo test:*",
+                "In this project from now on, Read won’t ask again, whatever it does.",
             ],
             "這個專案以後都允許",
             &[
@@ -1054,8 +1054,8 @@ fn a_choice_without_words_tells_everything_it_allows_and_for_how_long() {
             rule("userSettings"),
             "Always Allow in Every Project",
             &[
-                "In every project from now on, Bash won't ask again for: cargo test:*",
-                "In every project from now on, Read won't ask again, whatever it does.",
+                "In every project from now on, Bash won’t ask again for: cargo test:*",
+                "In every project from now on, Read won’t ask again, whatever it does.",
             ],
             "所有專案以後都允許",
             &[

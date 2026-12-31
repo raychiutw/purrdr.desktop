@@ -90,7 +90,7 @@ fn every_permission_mode_says_what_it_does(cx: &mut TestAppContext) {
         [
             "✓ Normal | Asks before it edits files or runs commands.",
             "Accept Edits | Edits files without asking. Still asks before commands.",
-            "Plan | Only reads and plans. Doesn't change files.",
+            "Plan | Only reads and plans. Doesn’t change files.",
             "Auto | Claude decides when to ask. Some commands may run without asking.",
         ]
     );
@@ -138,7 +138,7 @@ fn a_switch_that_failed_is_explained_and_can_be_tried_again(cx: &mut TestAppCont
     let mut screen = talking_when(System::Mac, busy, cx);
     choose(&mut screen, "model", "Sonnet");
     assert!(shows(&mut screen, "Still Using Opus, Not Sonnet"));
-    let why = "The agent is working. Change the model once it's done.";
+    let why = "The agent is working. Change the model once it’s done.";
     assert!(shows(&mut screen, why));
     screen.computer.host.switches_when_asked();
     let main = screen.main;

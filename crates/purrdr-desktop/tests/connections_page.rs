@@ -128,7 +128,7 @@ fn every_method_is_listed_and_another_one_can_be_used(cx: &mut TestAppContext) {
     assert!(!screen.shows(settings, "Connected · Over SSH"));
 
     screen.click(settings, "leave-host");
-    assert!(screen.shows(settings, "Studio Mac, Can't connect, HTTPS"));
+    assert!(screen.shows(settings, "Studio Mac, Can’t connect, HTTPS"));
 }
 
 #[gpui_kit::test]
@@ -241,7 +241,7 @@ fn removing_a_method_says_what_happens_first(cx: &mut TestAppContext) {
     choose(&mut screen, settings, RELAY, "Remove…");
     assert!(screen.is_asked(
         settings,
-        "You're using Relay Service now. After you remove it, Purrdr connects to Studio Mac through HTTPS · 192.0.2.20:47821 right away."
+        "You’re using Relay Service now. After you remove it, Purrdr connects to Studio Mac through HTTPS · 192.0.2.20:47821 right away."
     ));
     screen.answer(settings, true);
     assert!(screen.shows(settings, &format!("{HOME}, In Use")));
@@ -272,7 +272,7 @@ fn a_change_that_cannot_be_saved_is_told_and_not_shown(cx: &mut TestAppContext) 
     assert!(screen.shows(settings, "Relay Service, In Use"));
     assert!(screen.shows(
         settings,
-        "This change couldn't be saved, so the connections stay as they were. Make sure the disk isn't full, then try again."
+        "This change couldn’t be saved, so the connections stay as they were. Make sure the disk isn’t full, then try again."
     ));
     fs::remove_dir(&file).expect("放開設定檔");
     screen.click_label(settings, &format!("Use {HOME}"));
@@ -303,7 +303,7 @@ fn adding_another_host_by_mistake_is_explained(cx: &mut TestAppContext) {
     assert!(screen.shows(main, "Host Added"));
     assert!(screen.shows(
         main,
-        "Purrdr couldn't tell that this is Studio Mac, so it was added as a new host. Studio Mac hasn't changed. If you reinstalled Studio Mac, remove the old one and keep this one."
+        "Purrdr couldn’t tell that this is Studio Mac, so it was added as a new host. Studio Mac hasn’t changed. If you reinstalled Studio Mac, remove the old one and keep this one."
     ));
 }
 

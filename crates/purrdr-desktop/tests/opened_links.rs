@@ -8,7 +8,7 @@ use support::{Screen, add_host, strike};
 
 const HOME: &str = "https://192.0.2.20:47821";
 const TITLE: &str = "Add Host with Link";
-const NOT_UNDERSTOOD: &str = "Can't Open This Link";
+const NOT_UNDERSTOOD: &str = "Can’t Open This Link";
 const ANOTHER: &str = "Use the New Link?";
 
 struct Outside(Links);
@@ -43,7 +43,7 @@ fn a_pairing_link_shows_what_it_filled_in_and_connects_only_when_added(cx: &mut 
     for (id, label) in [
         ("linked-address", "Address: 192.0.2.20:47821"),
         ("linked-code", "Pairing Code: K7QM-2XPA"),
-        ("linked-relay", "Use Relay If It Can't Connect: Allowed"),
+        ("linked-relay", "Use Relay If It Can’t Connect: Allowed"),
     ] {
         assert_eq!(screen.find(main, id).label(), Some(label));
     }
@@ -153,7 +153,7 @@ fn a_host_link_opens_its_page_in_settings(cx: &mut TestAppContext) {
 
     outside.opens("purrdr://settings/host/elsewhere", &mut screen);
     let main = screen.main;
-    assert!(screen.is_asked(main, "This Host Hasn't Been Added"));
+    assert!(screen.is_asked(main, "This Host Hasn’t Been Added"));
 }
 
 #[gpui_kit::test]

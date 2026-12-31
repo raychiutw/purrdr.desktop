@@ -186,7 +186,7 @@ fn quitting_asks_first_when_messages_would_be_lost(cx: &mut TestAppContext) {
     says_later(&mut screen);
     assert!(screen.shows(main, "Queued · Lost when you quit Purrdr"));
     quits_from_the_tray(&mut screen);
-    assert!(screen.is_asked(main, "1 Message Hasn't Been Sent"));
+    assert!(screen.is_asked(main, "1 Message Hasn’t Been Sent"));
     screen.answer(main, false);
     assert!(screen.tray.look().is_some());
     quits_from_the_tray(&mut screen);
@@ -207,7 +207,7 @@ fn quitting_asks_in_the_main_window_when_about_is_in_front(cx: &mut TestAppConte
     screen.choose("Quit Purrdr");
     let front = screen.cx.update(|cx| cx.active_window());
     assert_eq!(front, Some(main));
-    assert!(screen.is_asked(main, "1 Message Hasn't Been Sent"));
+    assert!(screen.is_asked(main, "1 Message Hasn’t Been Sent"));
     screen.answer(main, false);
 }
 
@@ -223,7 +223,7 @@ fn quitting_does_not_ask_in_a_window_that_is_closed(cx: &mut TestAppContext) {
     screen.step(settings, |window, _| window.remove_window());
     assert!(!screen.is_open(settings));
     quits_from_the_tray(&mut screen);
-    assert!(screen.is_asked(main, "1 Message Hasn't Been Sent"));
+    assert!(screen.is_asked(main, "1 Message Hasn’t Been Sent"));
     screen.answer(main, false);
 }
 
@@ -234,7 +234,7 @@ fn clearing_says_that_unsent_messages_are_kept(cx: &mut TestAppContext) {
     says_later(&mut screen);
     let settings = open_general(&mut screen);
     screen.click(settings, "clear-offline");
-    let told = "The offline copies of 1 chat are deleted from this computer. Chats on your hosts aren't affected, and you can read them again once connected. Your unsent message is kept.";
+    let told = "The offline copies of 1 chat are deleted from this computer. Chats on your hosts aren’t affected, and you can read them again once connected. Your unsent message is kept.";
     assert!(screen.is_asked(settings, told));
 }
 
@@ -306,7 +306,7 @@ fn turning_it_off_with_only_a_queued_message_asks_first(cx: &mut TestAppContext)
     assert!(screen.saved().state().offline_content.is_on);
 }
 
-const UNSENT: &str = "1 Message Hasn't Been Sent";
+const UNSENT: &str = "1 Message Hasn’t Been Sent";
 
 fn with_a_message_to_lose(tray: TrayArea, cx: &mut TestAppContext) -> Screen<'_> {
     let mut screen = with_two_chats_beside(tray, System::Windows, cx);

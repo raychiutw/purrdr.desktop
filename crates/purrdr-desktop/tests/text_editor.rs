@@ -155,7 +155,7 @@ fn a_file_that_is_not_text_can_only_be_downloaded(cx: &mut TestAppContext) {
     let known = screen.cx.windows();
     screen.double_click(files, there("notes.md"));
     let editor = screen.opened_since(&known).expect("編輯視窗");
-    assert!(screen.shows(editor, "Can't Edit “notes.md”"));
+    assert!(screen.shows(editor, "Can’t Edit “notes.md”"));
     screen.click(editor, "download-instead");
     assert!(screen.cx.did_prompt_for_paths());
 }

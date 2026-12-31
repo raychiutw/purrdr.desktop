@@ -155,8 +155,8 @@ fn a_folder_that_cannot_be_opened_says_why(cx: &mut TestAppContext) {
     host.refuses_to("directory.list", Some(refusal));
     screen.press("down");
     screen.press("right");
-    assert!(shows(&mut screen, "Can't Open This Folder"));
-    let why = "You don't have permission to open it on Studio Mac.";
+    assert!(shows(&mut screen, "Can’t Open This Folder"));
+    let why = "You don’t have permission to open it on Studio Mac.";
     assert!(shows(&mut screen, why));
     assert!(is_off(&mut screen, "use-folder"));
     assert!(!is_off(&mut screen, "folder-above"));
@@ -200,7 +200,7 @@ fn the_choices_say_what_the_host_uses_by_default(cx: &mut TestAppContext) {
             "Edits files without asking. Still asks before commands.",
             false,
         ),
-        ("Plan", "Only reads and plans. Doesn't change files.", false),
+        ("Plan", "Only reads and plans. Doesn’t change files.", false),
         (
             "Auto",
             "Claude decides when to ask. Some commands may run without asking.",

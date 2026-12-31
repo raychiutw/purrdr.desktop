@@ -42,7 +42,7 @@ fn agrees_first(system: System, cx: &mut TestAppContext) {
     let main = screen.main;
     screen.click_label(main, "Learn More");
     assert!(screen.is_asked(main, "Update Notes on This Host?"));
-    let told = "To mark notes, Purrdr updates Claude Code's notes on this host. You can undo Purrdr's changes in Settings.";
+    let told = "To mark notes, Purrdr updates Claude Code’s notes on this host. You can undo Purrdr’s changes in Settings.";
     assert!(screen.is_asked(main, told));
     screen.answer(main, false);
     assert!(host.notes().handled().is_empty());
@@ -128,7 +128,7 @@ fn what_went_wrong_is_told_on_the_note(cx: &mut TestAppContext) {
     host.notes().refuses(Some("request_interrupted"));
     screen.click_label(main, "I Knew That");
     screen.settle();
-    let unsure = "The host didn't reply, so Purrdr can't tell whether the note was updated. Purrdr won't send it again. The real status shows after it reconnects.";
+    let unsure = "The host didn’t reply, so Purrdr can’t tell whether the note was updated. Purrdr won’t send it again. The real status shows after it reconnects.";
     assert!(screen.shows(main, unsure));
     host.notes().says_nothing("t1");
     screen.computer.wait(Duration::from_secs(10));
@@ -146,7 +146,7 @@ fn changes_to_notes_are_undone_on_the_page_of_the_host(cx: &mut TestAppContext) 
     assert_eq!(host.notes().handled(), ["dismiss"]);
     let settings = open_host_page(&mut screen);
     screen.click(settings, "undo-notes");
-    assert!(screen.is_asked(settings, "Undo Purrdr's Changes to Notes?"));
+    assert!(screen.is_asked(settings, "Undo Purrdr’s Changes to Notes?"));
     screen.answer(settings, true);
     screen.settle();
     assert_eq!(host.notes().times_undone(), 1);

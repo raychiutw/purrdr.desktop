@@ -49,7 +49,7 @@ fn a_new_host_key_is_compared_before_signing_in(cx: &mut TestAppContext) {
     assert!(screen.shows(main, "Is This Your Host?"));
     assert!(screen.shows(
         main,
-        "This computer hasn't connected to me@studio.example -p 2222 with SSH before, so please compare. Purrdr hasn't signed in yet."
+        "This computer hasn’t connected to me@studio.example -p 2222 with SSH before, so please compare. Purrdr hasn’t signed in yet."
     ));
     assert!(screen.shows(main, "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"));
     assert!(screen.shows(
@@ -86,14 +86,14 @@ fn a_changed_host_key_cannot_be_skipped(cx: &mut TestAppContext) {
     let mut screen = Screen::open_on(computer, cx);
     let main = screen.main;
     join(&mut screen, STUDIO);
-    assert!(screen.shows(main, "The Host's Fingerprint Has Changed"));
+    assert!(screen.shows(main, "The Host’s Fingerprint Has Changed"));
     assert!(!screen.shows(main, "It Matches, Continue"));
     assert!(screen.looks_the_same(main, "try-ssh-again", "cancel-adding-host"));
     screen.click(main, "try-ssh-again");
     let typed = screen.find(main, "ssh-destination");
     assert_eq!(typed.value(), Some(STUDIO));
     screen.press("enter");
-    assert!(screen.shows(main, "The Host's Fingerprint Has Changed"));
+    assert!(screen.shows(main, "The Host’s Fingerprint Has Changed"));
     assert_eq!(screen.computer.ssh().times_signed_in(), 0);
 }
 
@@ -104,18 +104,18 @@ fn every_failure_has_its_own_explanation(cx: &mut TestAppContext) {
     for (refusal, title, command) in [
         (
             Error::SshNotInstalled,
-            "This Computer Doesn't Have SSH",
+            "This Computer Doesn’t Have SSH",
             None,
         ),
-        (Error::SshUnreachable, "Can't Reach the Host with SSH", None),
+        (Error::SshUnreachable, "Can’t Reach the Host with SSH", None),
         (
             Error::SshPasswordRequired,
-            "SSH Couldn't Sign In Without a Password",
+            "SSH Couldn’t Sign In Without a Password",
             None,
         ),
         (
             Error::SshKeyRefused,
-            "SSH Couldn't Sign In with Your Keys",
+            "SSH Couldn’t Sign In with Your Keys",
             None,
         ),
         (
@@ -125,17 +125,17 @@ fn every_failure_has_its_own_explanation(cx: &mut TestAppContext) {
         ),
         (
             Error::TailscaleNotAllowed,
-            "Tailscale Doesn't Allow SSH to This Host",
+            "Tailscale Doesn’t Allow SSH to This Host",
             None,
         ),
         (
             Error::HostNotInstalled,
-            "The Host Service Isn't Installed There",
+            "The Host Service Isn’t Installed There",
             None,
         ),
         (
             Error::HostNotRunning,
-            "The Host Service Isn't Running",
+            "The Host Service Isn’t Running",
             Some("purrdr install --yes"),
         ),
         (
@@ -143,7 +143,7 @@ fn every_failure_has_its_own_explanation(cx: &mut TestAppContext) {
             "Purrdr on the Host Needs an Update",
             Some("purrdr update"),
         ),
-        (Error::ConnectionFailed, "The Host Couldn't Be Added", None),
+        (Error::ConnectionFailed, "The Host Couldn’t Be Added", None),
     ] {
         screen.computer.ssh().refuses(refusal);
         join(&mut screen, STUDIO);
@@ -168,7 +168,7 @@ fn something_ssh_cannot_use_is_explained_and_stays_in_the_field(cx: &mut TestApp
     screen.press("enter");
     assert!(screen.shows(
         main,
-        "Purrdr can't use this. Enter only a name or user@host. You can add -p and a port number. Put any other options in your SSH settings."
+        "Purrdr can’t use this. Enter only a name or user@host. You can add -p and a port number. Put any other options in your SSH settings."
     ));
     let typed = screen.find(main, "ssh-destination");
     assert_eq!(typed.value(), Some("-v studio"));
@@ -201,7 +201,7 @@ fn a_host_key_that_stays_is_told_until_it_is_put_away(cx: &mut TestAppContext) {
     screen.click(settings, "remove-host");
     screen.answer(settings, true);
     assert!(screen.shows(settings, "No hosts yet."));
-    let told = "This computer may still have the SSH host key record for me@studio.example -p 2222. To delete it, open ssh_known_hosts in Purrdr's settings folder and remove the matching line.";
+    let told = "This computer may still have the SSH host key record for me@studio.example -p 2222. To delete it, open ssh_known_hosts in Purrdr’s settings folder and remove the matching line.";
     assert!(screen.shows(settings, told));
     screen.click(settings, "dismiss-host-keys-left");
     assert!(!screen.shows(settings, told));

@@ -415,7 +415,7 @@ fn a_host_that_cannot_hide_the_status_bar_is_named(cx: &mut TestAppContext) {
     let mut screen = Screen::open_on(computer, cx);
     add_host(&mut screen, "Studio Mac");
     let page = settings(&mut screen, "category-appearance");
-    let told = "The host service on Studio Mac is too old, so it's shown as is.";
+    let told = "The host service on Studio Mac is too old, so it’s shown as is.";
     assert!(screen.shows(page, told));
 }
 

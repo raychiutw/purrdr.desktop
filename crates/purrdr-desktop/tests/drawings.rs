@@ -75,7 +75,7 @@ fn a_diagram_that_cannot_be_drawn_shows_its_source(cx: &mut TestAppContext) {
         &mut screen,
         "The diagram has a mistake, so here is the source."
     ));
-    assert!(shows(&mut screen, "This kind of diagram isn't supported."));
+    assert!(shows(&mut screen, "This kind of diagram isn’t supported."));
     assert!(!shows(&mut screen, "Enlarge Diagram"));
     let copies = screen.step(main, |window, _| {
         window.find_all_by_label("Copy Source").len()
@@ -88,7 +88,7 @@ fn a_formula_on_its_own_is_typeset_and_can_be_copied(cx: &mut TestAppContext) {
     let mut screen = talking("$$T = \\frac{a}{b}$$", cx);
     let main = screen.main;
     assert!(shows(&mut screen, "Formula: T = \\frac{a}{b}"));
-    assert!(!shows(&mut screen, "Couldn't typeset this formula."));
+    assert!(!shows(&mut screen, "Couldn’t typeset this formula."));
     screen.click_label(main, "Copy Source");
     assert_eq!(copied(&mut screen).as_deref(), Some("T = \\frac{a}{b}"));
 }
@@ -96,7 +96,7 @@ fn a_formula_on_its_own_is_typeset_and_can_be_copied(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn a_formula_that_cannot_be_typeset_shows_its_source(cx: &mut TestAppContext) {
     let mut screen = talking("$$T = \\sum_{i=1}^{n (a_i$$", cx);
-    assert!(shows(&mut screen, "Couldn't typeset this formula."));
+    assert!(shows(&mut screen, "Couldn’t typeset this formula."));
 }
 
 #[gpui_kit::test]
@@ -139,7 +139,7 @@ fn a_mistaken_diagram_leaves_the_others_and_all_stay_in_another_appearance(
         for label in drawn {
             assert!(shows(&mut screen, label), "{appearance} {label}");
         }
-        assert!(!shows(&mut screen, "Couldn't typeset this formula."));
+        assert!(!shows(&mut screen, "Couldn’t typeset this formula."));
     }
 }
 

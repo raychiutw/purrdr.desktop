@@ -37,7 +37,7 @@ fn turns_an_agent_on(system: System, cx: &mut TestAppContext) {
     assert_eq!(heading.label(), Some("Agent Integration"));
     assert!(screen.shows(settings, "Claude Code, Found on the host"));
     assert!(screen.shows(settings, "Antigravity, Not found on the host"));
-    assert!(screen.shows(settings, "Turning one on sets up that agent on this host so chats, approvals, and usage work. Turning it off puts things back, unless another device still uses it. Reading plan usage goes on and off with it. There's no separate switch."));
+    assert!(screen.shows(settings, "Turning one on sets up that agent on this host so chats, approvals, and usage work. Turning it off puts things back, unless another device still uses it. Reading plan usage goes on and off with it. There’s no separate switch."));
     studio.upkeep().holds(ENABLE);
     studio.upkeep().needs_agent_restarted("codex");
     screen.click(settings, "turn-agent-codex");
@@ -95,11 +95,11 @@ fn what_needs_attention_is_told_with_how_to_fix_it(cx: &mut TestAppContext) {
     }
     assert!(screen.shows(
         settings,
-        "Codex, Setup didn't finish.\nherdr on the host is too old. Update it first."
+        "Codex, Setup didn’t finish.\nherdr on the host is too old. Update it first."
     ));
     assert!(screen.shows(settings, "herdr integration install codex"));
-    assert!(screen.shows(settings, "Claude Code, A setting on the host blocks this.\nA Claude Code setting on the host blocks this, and Purrdr can't change it. Change that setting, then turn this off and on again.\nThe host says: disableAllHooks is on"));
-    assert!(screen.shows(settings, "Antigravity, A setting on the host blocks this.\nThe Antigravity usage settings on the host can't be changed. Make that file editable, then turn this off and on again."));
+    assert!(screen.shows(settings, "Claude Code, A setting on the host blocks this.\nA Claude Code setting on the host blocks this, and Purrdr can’t change it. Change that setting, then turn this off and on again.\nThe host says: disableAllHooks is on"));
+    assert!(screen.shows(settings, "Antigravity, A setting on the host blocks this.\nThe Antigravity usage settings on the host can’t be changed. Make that file editable, then turn this off and on again."));
     assert!(!screen.has(settings, "try-claude-again"));
     let again = screen.find(settings, "try-codex-again");
     assert_eq!(again.label(), Some("Try Codex Again"));
@@ -113,7 +113,7 @@ fn what_needs_attention_is_told_with_how_to_fix_it(cx: &mut TestAppContext) {
     screen.click(settings, "turn-agent-codex");
     assert!(screen.shows(
         settings,
-        "Codex, It wasn't turned off and is still in use.\nThe host couldn't do it. Try again."
+        "Codex, It wasn’t turned off and is still in use.\nThe host couldn’t do it. Try again."
     ));
     studio.accepts(DISABLE);
     screen.click(settings, "try-codex-again");

@@ -85,7 +85,7 @@ fn a_name_the_host_does_not_accept_stays_in_the_field(cx: &mut TestAppContext) {
     pick(&mut screen, REFUNDS, "Rename Tab…");
     type_text(&mut screen, &"a".repeat(201));
     screen.click(main, "rename-tab");
-    let told = "The host doesn't accept this name. Try a shorter one.";
+    let told = "The host doesn’t accept this name. Try a shorter one.";
     assert!(screen.shows(main, told));
     assert!(screen.has(main, "tab-name"));
 }
@@ -147,7 +147,7 @@ fn closing_the_last_tab_names_the_workspace(cx: &mut TestAppContext) {
     let asked = screen.panels.question().expect("詢問");
     assert_eq!(
         asked.told,
-        "No agent is working. This tab has 1 pane. It's the last tab in “notes”, so the workspace closes too. Chat history stays on the host."
+        "No agent is working. This tab has 1 pane. It’s the last tab in “notes”, so the workspace closes too. Chat history stays on the host."
     );
     assert_eq!(asked.yes, "Close Tab and Workspace");
     assert!(asked.is_destructive);
@@ -197,7 +197,7 @@ fn a_tab_that_may_have_closed_is_told(cx: &mut TestAppContext) {
     screen.answer(main, true);
     screen.settle();
     assert!(screen.is_asked(main, "The Tab May or May Not Have Closed"));
-    let told = "The host didn't reply, so Purrdr can't tell whether this finished. Purrdr won't send it again. After the list updates, check whether the tab is still there, then decide.";
+    let told = "The host didn’t reply, so Purrdr can’t tell whether this finished. Purrdr won’t send it again. After the list updates, check whether the tab is still there, then decide.";
     assert!(screen.is_asked(main, told));
     screen.answer(main, true);
     assert_eq!(asked(&screen, "tab.close"), 1);

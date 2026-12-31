@@ -104,9 +104,9 @@ fn a_picture_that_cannot_be_shown_says_why(cx: &mut TestAppContext) {
     let mut screen = talking(computer, vec![FakeMessage::agent("a1", text)], cx);
     for told in [
         "This file is no longer on the host.",
-        "The host doesn't allow Purrdr to read this location.",
+        "The host doesn’t allow Purrdr to read this location.",
         "Too large to preview here (over 26 MB).",
-        "Couldn't load the image.",
+        "Couldn’t load the image.",
     ] {
         assert!(shows(&mut screen, told), "{told}");
     }
@@ -165,7 +165,7 @@ fn a_picture_that_cannot_be_drawn_opens_in_its_app(cx: &mut TestAppContext) {
     let main = screen.main;
     assert!(shows(
         &mut screen,
-        "a.heic, Image · 9 bytes · This format can't be previewed here"
+        "a.heic, Image · 9 bytes · This format can’t be previewed here"
     ));
     assert!(shows(&mut screen, "You: What is this?"));
     screen.click_label(main, "Open a.heic");
@@ -182,11 +182,11 @@ fn a_picture_that_cannot_be_drawn_keeps_its_words(cx: &mut TestAppContext) {
     let mut screen = talking(computer, messages, cx);
     assert!(shows(
         &mut screen,
-        "a.heic, Cat · Image · 9 bytes · This format can't be previewed here"
+        "a.heic, Cat · Image · 9 bytes · This format can’t be previewed here"
     ));
     assert!(shows(
         &mut screen,
-        "b.svg, Web page · 9 bytes · This format can't be previewed here"
+        "b.svg, Web page · 9 bytes · This format can’t be previewed here"
     ));
 }
 

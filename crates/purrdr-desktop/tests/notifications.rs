@@ -384,7 +384,7 @@ fn only_the_main_switch_is_large(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn windows_may_have_turned_off_more_than_purrdr(cx: &mut TestAppContext) {
-    let told = "Either Purrdr's notifications or all notifications are turned off in Windows, so you won't get any. Check both in Windows Settings. If you can't change them, they're managed by your organization.";
+    let told = "Either Purrdr’s notifications or all notifications are turned off in Windows, so you won’t get any. Check both in Windows Settings. If you can’t change them, they’re managed by your organization.";
     let mut screen = Screen::open_as(System::Windows, cx);
     screen
         .notices
@@ -665,7 +665,7 @@ fn a_click_about_a_host_leaves_open_settings_in_front_of_a_new_main_window(
 }
 
 const NO_SOUND_HERE: &str =
-    "Notifications on this system don't support sounds, so there's no sound.";
+    "Notifications on this system don’t support sounds, so there’s no sound.";
 
 #[gpui_kit::test]
 fn the_sound_is_on_until_i_turn_it_off_with_the_keyboard(cx: &mut TestAppContext) {

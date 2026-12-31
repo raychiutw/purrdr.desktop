@@ -354,7 +354,7 @@ const ANTIGRAVITY: [BuiltIn; 52] = [
     BuiltIn(
         "thinking",
         "",
-        "Toggle streaming the model's full thinking in the transcript",
+        "Toggle streaming the model’s full thinking in the transcript",
         "在記錄中顯示或隱藏模型完整的思考過程",
     ),
     BuiltIn(
@@ -730,7 +730,7 @@ const CODEX: [BuiltIn; 57] = [
     BuiltIn(
         "subagents",
         "",
-        "Switch between this session's subagents",
+        "Switch between this session’s subagents",
         "切換這次對話的 subagent",
     ),
 ];

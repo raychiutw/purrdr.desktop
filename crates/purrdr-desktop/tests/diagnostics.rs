@@ -60,7 +60,7 @@ fn the_log_is_saved_where_i_choose(cx: &mut TestAppContext) {
     choose_place(&mut screen, "missing/log.jsonl");
     assert_eq!(
         told(&mut screen),
-        "The Diagnostic Log Wasn't Saved. You can't write to that folder. Choose another place and try again."
+        "The Diagnostic Log Wasn’t Saved. You can’t write to that folder. Choose another place and try again."
     );
     let file = choose_place(&mut screen, "log.jsonl");
     assert_eq!(told(&mut screen), "The diagnostic log was saved. log.jsonl");
