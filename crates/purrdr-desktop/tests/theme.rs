@@ -94,21 +94,14 @@ fn a_switch_that_is_off_can_be_seen_on_its_card(cx: &mut TestAppContext) {
     }
 }
 
-fn luminance(color: Color) -> f64 {
-    let [red, green, blue] = [color.red, color.green, color.blue].map(|part| {
-        let part = f64::from(part) / 255.;
-        if part <= 0.04045 {
-            part / 12.92
-        } else {
-            ((part + 0.055) / 1.055).powf(2.4)
-        }
-    });
-    0.2126 * red + 0.7152 * green + 0.0722 * blue
-}
-
-fn contrast(one: Color, other: Color) -> f64 {
-    let (one, other) = (luminance(one), luminance(other));
-    (one.max(other) + 0.05) / (one.min(other) + 0.05)
+fn seen(color: Color) -> Hsla {
+    Rgba {
+        r: f32::from(color.red) / 255.,
+        g: f32::from(color.green) / 255.,
+        b: f32::from(color.blue) / 255.,
+        a: color.opacity,
+    }
+    .into()
 }
 
 fn over(top: Color, below: Color) -> Color {
@@ -131,7 +124,7 @@ fn small_words_in_a_menu_are_readable_also_when_pointed_at() {
         let menu = palette.color(Token::SurfaceRaised);
         let pointed_at = over(palette.color(Token::PressedWash), menu);
         for (name, below) in [("平常", menu), ("滑過", pointed_at)] {
-            let ratio = contrast(below, palette.color(MENU_DETAIL));
+            let ratio = contrast(seen(below), seen(palette.color(MENU_DETAIL)));
             assert!(ratio >= 4.5, "{mode:?} {name}的對比只有 {ratio:.2}");
         }
     }
