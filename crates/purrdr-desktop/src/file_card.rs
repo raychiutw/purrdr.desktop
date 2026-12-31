@@ -227,6 +227,11 @@ pub fn trouble(known: &HostFile, words: &Words, cx: &App) -> Option<String> {
             let told = words.get(Text::TooLargeToPreviewAt);
             return Some(told.replace("{size}", &told_file_size(*size)));
         }
+        if known.cannot_tell_if_saved() {
+            let told = words.get(Text::TooLargeToPreviewAt);
+            let told = told.replace("{size}", &told_file_size(*size));
+            return Some(format!("{told} {}", words.get(Text::CannotTellIfSaved)));
+        }
         let told = words.get(Text::TooLargeToDownloadAt);
         let told = told.replace("{size}", &told_file_size(*size));
         return Some(told.replace("{limit}", &told_file_size(LARGEST_FILE)));
@@ -319,8 +324,14 @@ fn buttons(
         _ if is_too_large => {
             let save = known.filter(|known| known.saves_too_large());
             let save = save.map(|_| save_button(id, file, words, cx).into_any_element());
+            let unknown = known.filter(|known| known.cannot_tell_if_saved());
+            let again = unknown.map(|_| {
+                let again = button("again", Text::TryAgain, label(Text::TryAgain));
+                does(again, FileAct::TryAgain)
+            });
             return save
                 .into_iter()
+                .chain(again)
                 .chain([more(id, file, words, cx)])
                 .collect();
         }

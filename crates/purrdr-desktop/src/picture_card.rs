@@ -11,7 +11,7 @@ use purrdr_desktop_core::{
 
 use crate::controls::{ButtonLook as _, edged};
 use crate::file_card;
-use crate::parts::{Command, UPDATE, Words, labelled, small_note};
+use crate::parts::{Command, UPDATE, Words, labelled, small_note, small_status};
 use crate::pictures::Look;
 use crate::system::habits;
 use crate::{layout, theme};
@@ -158,7 +158,7 @@ fn preview(
             .child(failed(id, file, *trouble, on, words, cx)),
         Look::TooLarge(known) => place
             .px(layout::GAP)
-            .child(too_large(id, file, known, words, cx)),
+            .child(too_large(id, file, known, on, words, cx)),
     }
 }
 
@@ -239,16 +239,30 @@ pub fn told_too_large(known: &HostFile, words: &Words, cx: &App) -> Vec<String> 
         _ => None,
     };
     let limit = limit.map(|limit| file_card::over_the_limit(known, limit, words));
-    [Some(preview), came_of_it.or(limit)]
+    let unknown = known
+        .cannot_tell_if_saved()
+        .then(|| words.get(Text::CannotTellIfSaved).to_owned());
+    [Some(preview), came_of_it.or(limit).or(unknown)]
         .into_iter()
         .flatten()
         .collect()
 }
 
-fn too_large(id: &SharedString, file: &HostPath, known: &HostFile, words: &Words, cx: &App) -> Div {
-    let told = told_too_large(known, words, cx);
-    let told = told.iter().map(|told| small_note(told, cx));
+fn too_large(
+    id: &SharedString,
+    file: &HostPath,
+    known: &HostFile,
+    on: &OnPicture,
+    words: &Words,
+    cx: &App,
+) -> Div {
     let is_saving = known.is_busy();
+    let told = told_too_large(known, words, cx);
+    let told = told.iter().enumerate().map(|(place, told)| match place {
+        0 => small_note(told, cx).into_any_element(),
+        _ if is_saving => small_note(told, cx).into_any_element(),
+        _ => small_status(told, cx).into_any_element(),
+    });
     let share = file_card::progress(known, words).map(|(share, _)| share);
     let cancel = is_saving.then(|| {
         let file = file.clone();
@@ -262,6 +276,9 @@ fn too_large(id: &SharedString, file: &HostPath, known: &HostFile, words: &Words
     });
     let save = (!is_saving && known.saves_too_large())
         .then(|| file_card::save_button(id, file, words, cx));
+    let again = known
+        .cannot_tell_if_saved()
+        .then(|| try_again(id, file, on, words, cx));
     v_flex()
         .w_full()
         .items_center()
@@ -270,6 +287,22 @@ fn too_large(id: &SharedString, file: &HostPath, known: &HostFile, words: &Words
         .children(share.map(|share| file_card::bar(share, cx)))
         .children(cancel)
         .children(save)
+        .children(again)
+}
+
+fn try_again(
+    id: &SharedString,
+    file: &HostPath,
+    on: &OnPicture,
+    words: &Words,
+    cx: &App,
+) -> Button {
+    let (again, on) = (file.clone(), on.clone());
+    Button::new(SharedString::from(format!("{id}-again")))
+        .plain(cx)
+        .small()
+        .label(words.get(Text::TryAgain))
+        .on_click(move |_, window, cx| on(&again, PictureAct::TryAgain, window, cx))
 }
 
 fn failed(
@@ -287,15 +320,7 @@ fn failed(
             Some(Command::new(command, UPDATE, words).into_any_element())
         }
         _ if trouble.stays() => None,
-        _ => {
-            let (again, on) = (file.clone(), on.clone());
-            let button = Button::new(SharedString::from(format!("{id}-again")))
-                .plain(cx)
-                .small()
-                .label(words.get(Text::TryAgain))
-                .on_click(move |_, window, cx| on(&again, PictureAct::TryAgain, window, cx));
-            Some(button.into_any_element())
-        }
+        _ => Some(try_again(id, file, on, words, cx).into_any_element()),
     };
     v_flex()
         .w_full()

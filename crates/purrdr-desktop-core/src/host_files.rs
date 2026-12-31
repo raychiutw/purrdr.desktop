@@ -161,6 +161,11 @@ impl HostFile {
         can_save == Some(true) && self.over_the_limit().is_none()
     }
 
+    pub fn cannot_tell_if_saved(&self) -> bool {
+        let too_large = self.too_large;
+        too_large.is_some_and(|too_large| too_large.can_save.is_none())
+    }
+
     pub fn is_too_large_to_copy(&self) -> bool {
         self.size.is_some_and(|size| size > LARGEST_COPY)
     }
@@ -281,7 +286,7 @@ async fn got(
             let details = connection.file_details(file.path()).await.ok();
             let too_large = TooLargeFile {
                 size: details.as_ref().and_then(|details| details.size).or(size),
-                can_save: Some(details.is_some_and(|details| details.can_save == Some(true))),
+                can_save: details.map(|details| details.can_save == Some(true)),
             };
             went_on(FileProgress::TooLarge(too_large));
             let size = too_large.size;

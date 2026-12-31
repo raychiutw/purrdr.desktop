@@ -398,6 +398,15 @@ impl OutputShown {
         matches!(self, Self::Loading | Self::NotYet | Self::SoFar { .. })
     }
 
+    pub fn is_at_the_limit(&self) -> bool {
+        match self {
+            Self::SoFar { text, .. } | Self::Read { text, .. } => {
+                text.chars().nth(LONGEST_OUTPUT - 1).is_some()
+            }
+            _ => false,
+        }
+    }
+
     fn has_text(&self) -> bool {
         matches!(self, Self::SoFar { .. } | Self::Read { .. })
     }
@@ -533,11 +542,11 @@ impl RunningNews {
     fn of(update: Result<RunningOutput, Error>) -> Self {
         match update {
             Ok(RunningOutput::Running(output)) => {
-                let (text, is_cut) = last_of(&clean(&output.text));
+                let (text, is_cut) = kept_of(&output);
                 Self::SoFar(OutputShown::SoFar {
                     text,
                     lines: output.lines,
-                    is_cut: is_cut || output.is_partial,
+                    is_cut,
                 })
             }
             Ok(RunningOutput::Finished(output)) => Self::Ended(output.map(ended)),
@@ -547,12 +556,17 @@ impl RunningNews {
     }
 }
 
-fn ended(output: OutputSoFar) -> OutputShown {
+fn kept_of(output: &OutputSoFar) -> (Arc<str>, bool) {
     let (text, is_cut) = last_of(&clean(&output.text));
+    (text, is_cut || output.is_partial)
+}
+
+fn ended(output: OutputSoFar) -> OutputShown {
+    let (text, is_cut) = kept_of(&output);
     OutputShown::Read {
         text,
         lines: output.lines.and_then(|lines| usize::try_from(lines).ok()),
-        is_cut: is_cut || output.is_partial,
+        is_cut,
     }
 }
 

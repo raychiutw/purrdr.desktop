@@ -15,8 +15,13 @@ use crate::path_mentions::is_on_a_drive;
 use crate::{AgentLetter, AgentLetters, Away, Language, Text, Token};
 
 const TAB: &str = "    ";
-const STARTED_IN_BACKGROUND: &str = "Command running in background with ID: ";
-const WENT_TO_BACKGROUND: &str = "running as a background task with task id: ";
+const SHELL_TOOLS: [&str; 2] = ["Bash", "PowerShell"];
+const SHELL_IN_BACKGROUND: [&str; 3] = [
+    "running in background with ID: ",
+    "backgrounded by user with ID: ",
+    "moved to the background (ID: ",
+];
+const ANTIGRAVITY_IN_BACKGROUND: &str = "running as a background task with task id: ";
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -316,12 +321,22 @@ impl ToolStep {
     }
 
     pub fn runs_in_background(&self) -> bool {
-        let is_told = |result: &Arc<StepResult>| {
-            !result.failed
-                && (result.text.starts_with(STARTED_IN_BACKGROUND)
-                    || result.text.contains(WENT_TO_BACKGROUND))
+        let Doing::Tool(tool) = &self.asked.doing else {
+            return false;
         };
-        self.result.as_ref().is_some_and(is_told)
+        let own_task = self.call().and_then(antigravity_task);
+        let is_told = |line: &str| match &own_task {
+            Some(task) => line
+                .split_once(ANTIGRAVITY_IN_BACKGROUND)
+                .is_some_and(|(_, told)| told.trim_end().ends_with(task)),
+            None => {
+                SHELL_TOOLS.contains(&&**tool)
+                    && line.starts_with("Command ")
+                    && SHELL_IN_BACKGROUND.iter().any(|told| line.contains(told))
+            }
+        };
+        let result = self.result.as_ref().filter(|result| !result.failed);
+        result.is_some_and(|result| result.text.lines().any(is_told))
     }
 
     pub(crate) fn call(&self) -> Option<&str> {
@@ -352,6 +367,12 @@ pub(crate) struct Asked {
 
 fn left_out() -> bool {
     true
+}
+
+fn antigravity_task(call: &str) -> Option<String> {
+    let step = call.strip_prefix("agy-")?.strip_suffix(":0")?;
+    let step: u64 = step.parse().ok()?;
+    Some(format!("/task-{}", step + 1))
 }
 
 impl Asked {

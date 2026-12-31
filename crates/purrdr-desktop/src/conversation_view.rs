@@ -2486,26 +2486,23 @@ fn whole_output(
     words: &Words,
     cx: &App,
 ) -> Option<AnyElement> {
-    if step.has_whole_output() {
+    let read = |name: &'static str, label: Text| {
         let (row, source) = (step.id().clone(), source.clone());
-        let read = Button::new(part(id, "read-output"))
+        let read = Button::new(part(id, name))
             .plain(cx)
             .small()
-            .label(words.get(Text::ReadWholeOutput))
+            .label(words.get(label))
             .on_click(move |_, _, cx| source.act(PageAct::OpenOutput(row.clone()), cx));
-        return Some(h_flex().child(read).into_any_element());
+        Some(h_flex().child(read).into_any_element())
+    };
+    if step.has_whole_output() {
+        return read("read-output", Text::ReadWholeOutput);
     }
     let is_running = source
         .may_be_running
         .is_some_and(|is_running| is_running || step.runs_in_background());
     if is_running && step.may_print_more() {
-        let (row, source) = (step.id().clone(), source.clone());
-        let read = Button::new(part(id, "read-output-so-far"))
-            .plain(cx)
-            .small()
-            .label(words.get(Text::ReadOutputSoFar))
-            .on_click(move |_, _, cx| source.act(PageAct::OpenOutput(row.clone()), cx));
-        return Some(h_flex().child(read).into_any_element());
+        return read("read-output-so-far", Text::ReadOutputSoFar);
     }
     let is_cut = step.result().is_some_and(|result| result.truncated);
     if !is_cut || source.host_reads_outputs {

@@ -401,6 +401,7 @@ fn why_not(cause: Cause) -> AgentStopTold {
 
 struct Target {
     which: Option<WorkToStop>,
+    agent: Option<BackgroundAgent>,
     name: Option<String>,
     told: Option<AgentStopTold>,
 }
@@ -413,6 +414,7 @@ struct Followed {
 
 #[derive(Default)]
 struct Run {
+    call: String,
     followed: Option<Followed>,
     seen: Option<WorkflowSeen>,
 }
@@ -514,10 +516,12 @@ impl Seen {
         self.handed_off.iter().filter_map(|handed| {
             let HandedOff { work, since } = handed;
             let id = work.workflow.as_ref()?;
+            let is_latest = self.latest_start(id) == Some(&work.call);
             let seen = self.runs.get(id).and_then(|run| run.seen);
             let has_ended = seen.is_some_and(|seen| !seen.is_running);
             let is_running = work.kind == DelegationKind::Workflow
                 && work.state == DelegatedState::Running
+                && is_latest
                 && !has_ended
                 && !self.has_stopped(Some(&work.call), None);
             let is_this =
@@ -539,6 +543,18 @@ impl Seen {
                 }),
             })
         })
+    }
+
+    fn latest_start(&self, run: &WorkflowId) -> Option<&String> {
+        let mut handed_off = self.handed_off.iter().rev();
+        let latest = handed_off.find(|handed| handed.work.workflow.as_ref() == Some(run))?;
+        Some(&latest.work.call)
+    }
+
+    fn forget_earlier_runs(&mut self) {
+        let mut runs = std::mem::take(&mut self.runs);
+        runs.retain(|id, run| self.latest_start(id) == Some(&run.call));
+        self.runs = runs;
     }
 
     fn workflow_name(&self, which: &WorkToStop) -> Option<String> {
@@ -585,16 +601,19 @@ impl Seen {
             }
             return Vec::new();
         };
-        let running: Vec<_> = self.workflows().filter_map(|work| work.workflow).collect();
+        let running = self.workflows();
+        let running = running.filter_map(|work| Some((work.workflow?.id, work.call?)));
+        let running: Vec<_> = running.collect();
         for (id, run) in &mut self.runs {
-            if running.iter().all(|running| running.id != *id) {
+            if running.iter().all(|(running, _)| running != id) {
                 run.followed = None;
             }
         }
         let line = Arc::downgrade(connection);
         let mut to_follow = Vec::new();
-        for WorkflowRun { id, .. } in running {
+        for (id, call) in running {
             let run = self.runs.entry(id.clone()).or_default();
+            run.call = call;
             let followed = run.followed.as_ref();
             if followed.is_some_and(|followed| followed.connection.ptr_eq(&line)) {
                 continue;
@@ -672,6 +691,7 @@ impl Background {
             }
             seen.is_busy = is_busy;
             seen.handed_off = wanted.handed_off;
+            seen.forget_earlier_runs();
             seen.settle();
             let may_read = wanted.can_read && seen.reach == Reach::One;
             if !may_read || !seen.is_due || seen.is_reading {
@@ -763,9 +783,11 @@ impl Background {
             }
             _ => None,
         };
-        let name = which.as_ref().and(target).map(|agent| agent.name);
+        let agent = which.as_ref().and(target);
+        let name = agent.as_ref().map(|agent| agent.name.clone());
         seen.stop = Some(Target {
             which: which.clone(),
+            agent,
             name: name.or_else(|| seen.workflow_name(which.as_ref()?)),
             told: cannot,
         });
@@ -794,6 +816,7 @@ impl Background {
             };
             seen.stop = Some(Target {
                 which,
+                agent: None,
                 name: None,
                 told: Some(told),
             });
@@ -805,7 +828,7 @@ impl Background {
             return;
         };
         let which = seen.stop.as_ref().and_then(|stop| stop.which.clone());
-        let at_work = seen.at_work(which.as_ref());
+        let running = seen.at_work(which.as_ref());
         let Some(stop) = seen.stop.as_mut().filter(|stop| stop.told.is_none()) else {
             return;
         };
@@ -813,6 +836,7 @@ impl Background {
             return;
         }
         stop.told = Some(stopped.told);
+        let at_work = stop.agent.take().map_or(running, |agent| vec![agent]);
         let has_stopped = matches!(
             stopped.told,
             AgentStopTold::Stopped | AgentStopTold::StoppedLeavingCommands(_)

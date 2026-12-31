@@ -243,7 +243,10 @@ impl PageView {
             explained(
                 IconName::Info,
                 cx.theme().muted_foreground,
-                words.get(Text::OutputCut),
+                words.get(match page.shown.is_at_the_limit() {
+                    true => Text::OutputCut,
+                    false => Text::OutputPartLeftOut,
+                }),
                 words.get(Text::OutputCutTold),
                 None,
                 cx,
@@ -605,7 +608,7 @@ pub fn title(page: &Page, words: &Words) -> (String, String) {
                 OutputState::Failed => Text::StepFailed,
                 OutputState::Completed => Text::WorkCompleted,
                 OutputState::Running => Text::RunningNow,
-                OutputState::Ending | OutputState::Ended => Text::HostCommandEnded,
+                OutputState::Ending | OutputState::Ended => Text::OutputHasEnded,
             };
             let parts = [
                 Some(words.get(kind).to_owned()),

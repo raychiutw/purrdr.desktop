@@ -623,6 +623,10 @@ texts! {
         en: "Running · {count} lines so far",
         zh_hant: "執行中 · 已有 {count} 行",
     }
+    OutputHasEnded {
+        en: "Ended",
+        zh_hant: "已結束",
+    }
     OutputEnds {
         en: "Ended. The full output appears here when it arrives.",
         zh_hant: "已結束。完整輸出送到後會顯示在這裡。",
@@ -8838,6 +8842,10 @@ texts! {
     UsesQuotaOverRelay {
         en: "Uses Cloudflare quota through the relay.",
         zh_hant: "經中繼時會用到 Cloudflare 額度。",
+    }
+    CannotTellIfSaved {
+        en: "Couldn’t check whether it can be saved.",
+        zh_hant: "無法確認能不能儲存。",
     }
     PictureNotLoaded {
         en: "Couldn’t load the image.",
