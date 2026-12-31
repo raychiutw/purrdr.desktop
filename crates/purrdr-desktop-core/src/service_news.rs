@@ -85,6 +85,7 @@ impl ServiceUpkeep {
         let rolled_back = known.rolled_back.clone();
         let rolled_back = rolled_back.filter(|version| *version != running);
         let not_updated = match recorded(known) {
+            Some(UpdateOutcome::Failed(_)) if tried(known) == Some(running.as_str()) => None,
             Some(UpdateOutcome::Failed(step)) => {
                 Some((which(step, tried(known)), step, tried(known)))
             }

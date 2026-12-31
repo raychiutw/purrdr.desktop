@@ -222,7 +222,7 @@ impl Chat {
     }
 
     pub fn stopping_may_end_more(&self) -> bool {
-        self.key.source.is_some() && self.background != Some(RunningElsewhere::default())
+        self.key.source.is_some() && RunningElsewhere::may_run(self.background)
     }
 
     pub fn place(&self) -> Option<&str> {

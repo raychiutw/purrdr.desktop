@@ -14,8 +14,8 @@ use gpui_kit::{
 };
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Deleting, Desktop, DestinationFolder, DestinationPicker, FileChange, FileFacts, FilesAct,
-    FilesOutcome, FilesQuestion, FilesTrouble, FilesWindow, Held, HostId, NotDone, Placement,
+    Counted, Deleting, Desktop, DestinationFolder, DestinationPicker, FileChange, FileFacts,
+    FilesAct, FilesOutcome, FilesQuestion, FilesTrouble, FilesWindow, HostId, NotDone, Placement,
     SameName, SameNameQuestion, Text, Token, TooLarge, Transfer, Typed, listed_in_a_sentence,
     told_file_size, told_file_time,
 };
@@ -948,7 +948,7 @@ impl OutcomeForm {
     fn main_act(&self, cx: &App) -> Option<FilesAct> {
         let shown = self.desktop.read(cx).state().files_window(&self.host)?;
         let outcome = shown.outcome.as_ref()?;
-        if !outcome.can_try_again || outcome.partly_deleted().is_some() {
+        if !outcome.can_try_again || outcome.has_partly_deleted() {
             return Some(FilesAct::DismissOutcome);
         }
         (shown.is_reached && !shown.is_read_only).then_some(FilesAct::TryRestAgain)
@@ -957,7 +957,7 @@ impl OutcomeForm {
 
 fn what_went(item: &NotDone, words: &Words) -> Option<String> {
     let deleted = item.deleted.filter(|_| item.lost_some())?;
-    let told = |one, more, held: Held| {
+    let told = |one, more, held: Counted| {
         let text = match held.files + held.folders {
             1 => one,
             _ => more,
@@ -1014,13 +1014,13 @@ impl Render for OutcomeForm {
             None => title.replace("{done}", &done),
         };
         let went = partly.and_then(|folder| what_went(folder, &words));
-        let lost_some = outcome.not_done.iter().any(NotDone::lost_some);
+        let goes_on = outcome.has_partly_deleted();
         let may_have_lost_some = outcome
             .may_be_partly_deleted
             .then_some(Text::FolderPartlyDeleted);
         let told = match outcome.done {
             _ if went.is_some() => None,
-            0 if lost_some || may_have_lost_some.is_some() => None,
+            0 if goes_on || may_have_lost_some.is_some() => None,
             0 => Some(words.get(Text::NothingElseChanged).to_owned()),
             count => {
                 let told = match count {
@@ -1071,10 +1071,9 @@ impl Render for OutcomeForm {
             .bg(cx.theme().group_box)
             .children(rows);
         let (to_close, to_try) = (self.host.clone(), self.host.clone());
-        let is_partly = partly.is_some();
         let again = outcome.can_try_again.then(|| {
             let again = Button::new("try-files-again");
-            let again = match is_partly {
+            let again = match goes_on {
                 true => again
                     .plain(cx)
                     .text_color(cx.theme().danger)
@@ -1093,9 +1092,9 @@ impl Render for OutcomeForm {
                 .on_click(move |_, _, cx| act(&to_try, FilesAct::TryRestAgain, cx))
         });
         let close = Button::new("close-outcome");
-        let close = if outcome.can_try_again && !is_partly {
+        let close = if outcome.can_try_again && !goes_on {
             close.plain(cx)
-        } else if is_partly {
+        } else if goes_on {
             close.plain(cx).track_focus(&self.main)
         } else {
             close.main(cx).track_focus(&self.main)
@@ -1106,7 +1105,7 @@ impl Render for OutcomeForm {
             .gap(layout::GAP)
             .child(
                 close
-                    .label(words.get(match is_partly {
+                    .label(words.get(match goes_on {
                         true => Text::Cancel,
                         false => Text::CloseNotice,
                     }))

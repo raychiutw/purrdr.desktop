@@ -8119,14 +8119,6 @@ texts! {
         en: "This computer is paired as read-only and can’t upload. You can still use Download… to save files.",
         zh_hant: "這台電腦配對成唯讀，不能上傳。仍可以用「下載…」存檔案。",
     }
-    OneFile {
-        en: "1 file",
-        zh_hant: "1 個檔案",
-    }
-    ManyFiles {
-        en: "{count} files",
-        zh_hant: "{count} 個檔案",
-    }
     OneFolder {
         en: "1 folder",
         zh_hant: "1 個資料夾",
@@ -9300,7 +9292,7 @@ texts! {
         zh_hant: "正在停止… 背景工作可能也會一起停下。",
     }
     StoppingEndsThese {
-        en: "This chat was started in {name}, so its background work may stop too: {work}. Files that were already changed stay as they are.",
+        en: "This chat was started in {name}, so its background work may stop too: {work}. Files that were already changed are kept.",
         zh_hant: "這個聊天是從 {name} 開的，停止時背景工作可能也會一起停：{work}。已經改過的檔案會留著。",
     }
     TheseStoppedToo {

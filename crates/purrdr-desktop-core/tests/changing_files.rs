@@ -1,5 +1,5 @@
 use purrdr_desktop_core::{
-    FileChange, FileSelect, FilesAct, FilesQuestion, FilesTrouble, FilesWindow, Held, Language,
+    Counted, FileChange, FileSelect, FilesAct, FilesQuestion, FilesTrouble, FilesWindow, Language,
     SameName, Typed, told_file_time,
 };
 use support::Running;
@@ -514,8 +514,8 @@ fn the_time_of_a_file_has_a_comma_in_english_only() {
     );
 }
 
-fn held(files: u64, folders: u64) -> Option<Held> {
-    Some(Held { files, folders })
+fn held(files: u64, folders: u64) -> Option<Counted> {
+    Some(Counted { files, folders })
 }
 
 const OUT: [&str; 6] = [

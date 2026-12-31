@@ -15,7 +15,7 @@ use gpui_kit::{
     div, svg, transparent_black,
 };
 use purrdr_desktop_core::{
-    Action, Held, Host, Language, LeftOnHost, PaletteMode, Reloading, RunningElsewhere,
+    Action, Counted, Host, Language, LeftOnHost, PaletteMode, Reloading, RunningElsewhere,
     SettingsTrouble, State, Text, Token, VersionGap, Viewer, listed,
 };
 
@@ -126,8 +126,8 @@ impl Words {
         self.one_or_more(Text::OneBot, Text::BotCount, count)
     }
 
-    pub fn held(&self, held: Held) -> String {
-        let files = self.one_or_more(Text::OneFile, Text::ManyFiles, held.files);
+    pub fn held(&self, held: Counted) -> String {
+        let files = self.one_or_more(Text::OneChangedFile, Text::ChangedFileCount, held.files);
         let folders = self.one_or_more(Text::OneFolder, Text::ManyFolders, held.folders);
         match (held.files, held.folders) {
             (_, 0) => files,

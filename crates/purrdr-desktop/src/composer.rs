@@ -408,20 +408,7 @@ impl Composer {
         if chat.status != ChatStatus::Working || !may_stop {
             return None;
         }
-        let question = chat.stopping_may_end_more().then(|| {
-            let agent = chat.agent.as_deref().unwrap_or("Agent");
-            let title = words.about(Text::AskToStopAgent, agent);
-            let told = match chat.background {
-                Some(work) => words
-                    .about(Text::StoppingEndsThese, chat.source_name())
-                    .replace("{work}", &words.work_elsewhere(work)),
-                None => words.about(Text::StoppingEndsMore, chat.source_name()),
-            };
-            Question::new(title, told, words.get(Text::Stop))
-                .or(words.get(Text::Cancel))
-                .destructive()
-        });
-        let key = chat.key.clone();
+        let stop = stops(chat, words);
         let is_asking = composer.stopping == Stopping::Asking
             || composer.force_quit == Some(ForceQuit::UnderWay);
         let square = stop_square(cx).when(is_asking, |square| square.opacity(layout::DIMMED));
@@ -430,15 +417,7 @@ impl Composer {
             .tooltip(words.get(Text::Stop))
             .disabled(is_asking)
             .child(square)
-            .on_click(move |_, window, cx| {
-                let key = key.clone();
-                match question.clone() {
-                    Some(question) => question.ask(window, cx, move |_, cx| {
-                        app::apply_later(Action::Stop(key.clone()), cx);
-                    }),
-                    None => app::apply_later(Action::Stop(key), cx),
-                }
-            });
+            .on_click(move |_, window, cx| stop(window, cx));
         Some(button)
     }
 
@@ -457,6 +436,32 @@ impl Composer {
                 this.send(cx);
                 this.focus(window, cx);
             }))
+    }
+}
+
+pub fn stops(chat: &Chat, words: &Words) -> impl Fn(&mut Window, &mut App) + 'static {
+    let question = chat.stopping_may_end_more().then(|| {
+        let agent = chat.agent.as_deref().unwrap_or("Agent");
+        let title = words.about(Text::AskToStopAgent, agent);
+        let told = match chat.background {
+            Some(work) => words
+                .about(Text::StoppingEndsThese, chat.source_name())
+                .replace("{work}", &words.work_elsewhere(work)),
+            None => words.about(Text::StoppingEndsMore, chat.source_name()),
+        };
+        Question::new(title, told, words.get(Text::Stop))
+            .or(words.get(Text::Cancel))
+            .destructive()
+    });
+    let key = chat.key.clone();
+    move |window, cx| {
+        let key = key.clone();
+        match question.clone() {
+            Some(question) => question.ask(window, cx, move |_, cx| {
+                app::apply_later(Action::Stop(key.clone()), cx);
+            }),
+            None => app::apply_later(Action::Stop(key), cx),
+        }
     }
 }
 

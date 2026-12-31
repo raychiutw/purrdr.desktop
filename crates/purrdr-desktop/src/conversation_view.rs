@@ -38,7 +38,7 @@ use purrdr_desktop_core::{
 };
 
 use crate::attachments_view::takes_drops;
-use crate::composer::Composer;
+use crate::composer::{self, Composer};
 use crate::controls::{ButtonLook as _, edged};
 use crate::diagram_card::{diagram_card, failed_formula};
 use crate::drawings::{DrawLook, Drawings, HasDrawings, Sharpness};
@@ -646,12 +646,12 @@ impl ConversationView {
         if composer.blocked.is_some() {
             return None;
         }
-        let stop = Action::Stop(state.chat_in(&self.viewer)?.key.clone());
+        let stop = composer::stops(state.chat_in(&self.viewer)?, words);
         let button = Button::new(part(id, "stop"))
             .plain(cx)
             .label(words.get(Text::Stop))
             .disabled(composer.stopping == Stopping::Asking)
-            .on_click(move |_, _, cx| app::apply_later(stop.clone(), cx));
+            .on_click(move |_, window, cx| stop(window, cx));
         Some(button)
     }
 

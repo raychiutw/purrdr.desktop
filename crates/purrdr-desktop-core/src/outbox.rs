@@ -1175,8 +1175,7 @@ impl Outbox {
                 _ => None,
             },
             stopping: self.stopping,
-            stopping_may_end_more: self.is_elsewhere
-                && self.ran_before != Some(RunningElsewhere::default()),
+            stopping_may_end_more: self.is_elsewhere && RunningElsewhere::may_run(self.ran_before),
             force_quit: self.forcing.shown(cannot_force, tab_is_open),
             attaching: self.tray.shown(),
             ..Composer::default()

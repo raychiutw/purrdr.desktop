@@ -48,17 +48,17 @@ pub struct Deleting {
 pub struct NotDone {
     pub name: String,
     pub trouble: FilesTrouble,
-    pub deleted: Option<Held>,
-    pub remaining: Option<Held>,
+    pub deleted: Option<Counted>,
+    pub remaining: Option<Counted>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Held {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Counted {
     pub files: u64,
     pub folders: u64,
 }
 
-impl Held {
+impl Counted {
     fn of(count: purrdr_relay_client::FileCount) -> Self {
         Self {
             files: count.files,
@@ -68,6 +68,13 @@ impl Held {
 
     pub fn is_empty(self) -> bool {
         self.files == 0 && self.folders == 0
+    }
+
+    fn and(self, other: Self) -> Self {
+        Self {
+            files: self.files + other.files,
+            folders: self.folders + other.folders,
+        }
     }
 }
 
@@ -133,6 +140,10 @@ impl FilesOutcome {
         }
     }
 
+    pub fn has_partly_deleted(&self) -> bool {
+        self.not_done.iter().any(NotDone::lost_some)
+    }
+
     pub fn to_try_again(&self) -> usize {
         let not_done = self.not_done.iter();
         not_done.filter(|item| !item.is_unsure()).count()
@@ -169,18 +180,13 @@ pub(crate) enum ToChange {
     Delete {
         paths: Vec<String>,
         folders: Vec<String>,
+        already: Vec<(String, Counted)>,
     },
 }
 
 pub(crate) struct Changed {
     pub outcome: FilesOutcome,
     pub placed: Vec<String>,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct Counted {
-    pub files: u64,
-    pub folders: u64,
 }
 
 pub(crate) async fn count(
@@ -326,7 +332,7 @@ impl ToChange {
                 }
                 changed
             }
-            Self::Delete { paths, folders } => {
+            Self::Delete { paths, folders, .. } => {
                 let mut changed = Changed::nothing_yet(FileChange::Delete);
                 match connection.delete_files(&paths).await {
                     Ok(deleted) => {
@@ -342,8 +348,8 @@ impl ToChange {
                                     changed.outcome.not_done.push(NotDone {
                                         name: name_of(&item.path).to_owned(),
                                         trouble,
-                                        deleted: item.deleted.map(Held::of),
-                                        remaining: item.remaining.map(Held::of),
+                                        deleted: item.deleted.map(Counted::of),
+                                        remaining: item.remaining.map(Counted::of),
                                     });
                                 }
                             }
@@ -383,6 +389,19 @@ impl ToChange {
         }
     }
 
+    pub fn counts_what_went_before(&self, outcome: &mut FilesOutcome) {
+        let Self::Delete { already, .. } = self else {
+            return;
+        };
+        for item in &mut outcome.not_done {
+            let mut before = already.iter().filter(|(name, _)| *name == item.name);
+            if let Some((_, before)) = before.next() {
+                let now = item.deleted.unwrap_or_default();
+                item.deleted = Some(now.and(*before));
+            }
+        }
+    }
+
     pub fn what_is_left(self, outcome: &FilesOutcome) -> Option<Self> {
         let is_left = |name: &str| {
             let mut left = outcome.not_done.iter();
@@ -401,9 +420,17 @@ impl ToChange {
                     items,
                 })
             }
-            Self::Delete { mut paths, folders } => {
+            Self::Delete {
+                mut paths, folders, ..
+            } => {
                 paths.retain(|path| is_left(name_of(path)));
-                (!paths.is_empty()).then_some(Self::Delete { paths, folders })
+                let gone = outcome.not_done.iter();
+                let gone = gone.filter_map(|item| Some((item.name.clone(), item.deleted?)));
+                (!paths.is_empty()).then(|| Self::Delete {
+                    paths,
+                    folders,
+                    already: gone.collect(),
+                })
             }
             Self::CreateFolder { .. } | Self::Rename { .. } => None,
         }

@@ -582,6 +582,12 @@ struct Sent {
     since: Timestamp,
 }
 
+impl Sent {
+    fn may_be_repeated(&self, now: Timestamp) -> bool {
+        now.duration_since(self.since) <= REMEMBERED_FOR
+    }
+}
+
 struct FolderForm {
     name: Arc<str>,
     ticket: Option<u64>,
@@ -1061,7 +1067,12 @@ impl NewInSources {
         });
     }
 
-    pub fn shown(&self, hosts: &Hosts, tools: &HostTools) -> Option<NewInSource> {
+    pub fn shown(
+        &self,
+        hosts: &Hosts,
+        tools: &HostTools,
+        now: Option<Timestamp>,
+    ) -> Option<NewInSource> {
         let form = self.form.as_ref()?;
         let known = tools.tools(&form.host);
         let tool = known.and_then(|known| known.tool(&form.source));
@@ -1132,7 +1143,11 @@ impl NewInSources {
             needs_first_message: form.needs(PlainChatFieldName::FirstMessage),
             needs_model: form.lacks_a_model(),
             can_try_again: matches!(form.stage, Stage::Unsure)
-                && form.sent.is_some()
+                && form
+                    .sent
+                    .as_ref()
+                    .zip(now)
+                    .is_some_and(|(sent, now)| sent.may_be_repeated(now))
                 && blocked.is_none(),
             folders: form
                 .picking
@@ -1210,8 +1225,7 @@ impl Form {
     }
 
     fn order_to_repeat(&mut self, now: Timestamp) -> Option<Order> {
-        let is_too_late = |sent: &mut Sent| now.duration_since(sent.since) > REMEMBERED_FOR;
-        self.sent.take_if(is_too_late);
+        self.sent.take_if(|sent| !sent.may_be_repeated(now));
         self.sent.as_ref().map(|sent| sent.order.clone())
     }
 
@@ -1630,7 +1644,7 @@ impl Form {
             NewItem::Chat => None,
             NewItem::PlainChat(_) => {
                 let new = NewPlainChat::new(&self.source, self.agent.as_ref()?, self.opening?);
-                let (model, effort) = self.needed_options();
+                let (model, effort) = self.options_to_send();
                 let new = new.and_then(|new| new.with_options(model.as_ref(), effort.as_deref()));
                 let takes_message = self.takes(PlainChatFieldName::FirstMessage);
                 let new = new.and_then(|new| match self.message.trim() {
@@ -1673,7 +1687,7 @@ impl Form {
         }
     }
 
-    fn needed_options(&self) -> (Option<SourceModel>, Option<String>) {
+    fn options_to_send(&self) -> (Option<SourceModel>, Option<String>) {
         let (mut model, mut effort) = (self.model.clone(), self.effort.clone());
         if let Some(standing) = self.launch() {
             if self.needs(PlainChatFieldName::Model) {
@@ -1687,7 +1701,7 @@ impl Form {
     }
 
     fn lacks_a_model(&self) -> bool {
-        self.needs(PlainChatFieldName::Model) && self.needed_options().0.is_none()
+        self.needs(PlainChatFieldName::Model) && self.options_to_send().0.is_none()
     }
 
     fn barrier(&self) -> Option<ItemBarrier> {

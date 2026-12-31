@@ -661,10 +661,7 @@ impl Notifications {
 
     pub fn tell_of_token(&mut self, news: &TokenNews, language: Language) {
         let next = Text::RenewTokenInPurrdr.in_language(language);
-        let between = match language {
-            Language::English => " ",
-            Language::TraditionalChinese => "",
-        };
+        let between = between_sentences(language);
         let when = told_in_notification(news.days_left, language);
         self.tell(
             NotificationTag::about_token(&news.account),
@@ -710,10 +707,7 @@ impl Notifications {
                 let still = still.replace("{version}", running);
                 match step.and_then(failed_step) {
                     Some(step) => {
-                        let between = match state.language {
-                            Language::English => " ",
-                            Language::TraditionalChinese => "",
-                        };
+                        let between = between_sentences(state.language);
                         format!("{}{between}{still}", step.in_language(state.language))
                     }
                     None => still,
@@ -795,6 +789,13 @@ fn may_still_be_done(hosts: &Hosts, chat: &ChatKey) -> bool {
         status,
         Some(relay::ChatStatus::Done | relay::ChatStatus::Unknown)
     )
+}
+
+fn between_sentences(language: Language) -> &'static str {
+    match language {
+        Language::English => " ",
+        Language::TraditionalChinese => "",
+    }
 }
 
 fn failed_step(step: UpdateFailure) -> Option<Text> {

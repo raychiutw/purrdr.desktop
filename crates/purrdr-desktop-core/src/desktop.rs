@@ -3402,7 +3402,9 @@ impl Desktop {
         if let Some((ticket, time)) = self.new_in_sources.take_waits() {
             self.runner.start(Work::WaitForNewChat(ticket, time));
         }
-        self.state.new_in_source = self.new_in_sources.shown(&self.hosts, &self.host_tools);
+        let now = Timestamp::try_from(self.runner.now()).ok();
+        let new = &self.new_in_sources;
+        self.state.new_in_source = new.shown(&self.hosts, &self.host_tools, now);
     }
 
     fn keep_new_chat(&mut self) {

@@ -91,6 +91,10 @@ impl From<relay::BackgroundWork> for RunningElsewhere {
 }
 
 impl RunningElsewhere {
+    pub(crate) fn may_run(known: Option<Self>) -> bool {
+        known != Some(Self::default())
+    }
+
     pub(crate) fn covers(self, others: Self) -> bool {
         self.agents >= others.agents
             && self.commands >= others.commands

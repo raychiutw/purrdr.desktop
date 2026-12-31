@@ -65,7 +65,7 @@ fn the_question_counts_what_may_stop_too(cx: &mut TestAppContext) {
     host.agent()
         .stops_elsewhere_with("stopped", Some((2, 0, 0)));
     screen.click(main, "stop");
-    let told = "This chat was started in Nestor, so its background work may stop too: 2 background agents, 1 background command. Files that were already changed stay as they are.";
+    let told = "This chat was started in Nestor, so its background work may stop too: 2 background agents, 1 background command. Files that were already changed are kept.";
     assert!(screen.is_asked(main, told));
     screen.answer(main, true);
     let stopped =
