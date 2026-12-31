@@ -358,7 +358,7 @@ fn sends_again_after_a_failed_upload(cx: &mut TestAppContext, send: impl FnOnce(
     let host = screen.computer.host.clone();
     host.takes_only_chunks(0);
     choose(&mut screen, [files.notes()]);
-    wait_for(&mut screen, "notes.txt, 1 KB");
+    wait_for(&mut screen, "notes.txt, 5 bytes");
     screen.click(main, "send");
     assert_eq!(screen.find(main, "send").disabled(), Some(true));
     screen.computer.wait(Duration::from_secs(70));
@@ -390,7 +390,7 @@ fn an_upload_that_was_refused_says_why(cx: &mut TestAppContext) {
     let host = screen.computer.host.clone();
     host.refuses("file.upload.start", "read_only_device");
     choose(&mut screen, [files.notes()]);
-    wait_for(&mut screen, "notes.txt, 1 KB");
+    wait_for(&mut screen, "notes.txt, 5 bytes");
     screen.click(main, "send");
     assert!(screen.shows(main, "Couldn’t Upload the File to the Host"));
     let told = "This computer can only watch. Your message wasn’t sent, and your attachments are still here.";
@@ -402,7 +402,7 @@ fn the_button_that_removes_an_attachment_is_large_enough_to_hit(cx: &mut TestApp
     let (mut screen, files) = (talking(cx), Files::new());
     let main = screen.main;
     choose(&mut screen, [files.notes()]);
-    wait_for(&mut screen, "notes.txt, 1 KB");
+    wait_for(&mut screen, "notes.txt, 5 bytes");
     let remove = screen.find(main, ("remove-attachment", 1_u64)).bounds();
     assert!(remove.size.width >= gpui_kit::px(20.));
 }
@@ -414,7 +414,7 @@ fn an_upload_for_another_conversation_says_it_stopped(cx: &mut TestAppContext) {
     let host = screen.computer.host.clone();
     host.takes_only_chunks(0);
     choose(&mut screen, [files.notes()]);
-    wait_for(&mut screen, "notes.txt, 1 KB");
+    wait_for(&mut screen, "notes.txt, 5 bytes");
     type_text(&mut screen, "Read this");
     screen.click(main, "send");
     let mut chat = FakeChat::new("t1", "Refund retries");
