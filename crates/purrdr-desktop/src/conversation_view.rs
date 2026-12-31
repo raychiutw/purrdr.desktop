@@ -2077,9 +2077,7 @@ fn letter_card(
     cx: &App,
 ) -> Div {
     let words = look.words;
-    let quiet = cx.theme().muted_foreground;
     let copied = letter.copied();
-    let subject = letter.subject.as_ref();
     let copy = CopyButton::new(
         part(id, "copy-letter"),
         Text::CopyMessage,
