@@ -11,6 +11,7 @@ use support::creating::{
     write,
 };
 
+const OPTIONS: &str = "agent_source.create_options";
 const FIRST: &str = "Explain this error";
 
 fn tool(source: Source) -> FakeTool {
@@ -250,6 +251,57 @@ fn an_attempt_the_host_may_have_forgotten_is_not_sent_again() {
     assert_eq!(*stage(&running), NewItemStage::Unsure);
     assert!(!form(&running).can_try_again);
     assert_eq!(keys(&running).len(), 1);
+}
+
+#[test]
+fn an_attempt_from_before_pairing_again_is_not_sent_again() {
+    let mut running = plain(SOURCES[0], None);
+    running.computer.host.loses_answers_to_new(1);
+    start(&mut running);
+    assert!(form(&running).can_try_again);
+    running.pair();
+    running.computer.host.approve();
+    running.settle();
+    running.apply(Action::FinishAddingHost {
+        name: "Studio Mac".into(),
+    });
+    running.wait(20);
+    assert_eq!(*stage(&running), NewItemStage::Unsure);
+    assert!(form(&running).barrier.is_none());
+    assert!(!form(&running).can_try_again);
+    try_again(&mut running);
+    assert_eq!(keys(&running).len(), 1);
+}
+
+#[test]
+fn what_is_filled_in_for_me_afterwards_does_not_make_it_another_one() {
+    let source = SOURCES[0];
+    let bots = FakeTool::new(source.0, source.1).creates(&["bot"]);
+    let mut running = with([FakeTool::HERDR, bots], Herdr::Running, source);
+    let host = running.computer.host.clone();
+    let failed = json!({"type": "error", "code": "agent_source_unavailable"});
+    running.apply(Action::New(NewItem::Bot(id(source))));
+    running.settle();
+    name(&mut running, "Night shift");
+    host.refuses_to(OPTIONS, Some(failed));
+    let codex = form(&running).agents[1].kind.clone();
+    act(&mut running, NewItemAct::ChooseAgent(codex));
+    running.settle();
+    host.loses_answers_to_new(1);
+    start(&mut running);
+    act(&mut running, NewItemAct::LookAtList);
+    host.refuses_to(OPTIONS, None);
+    host.goes_offline();
+    running.finish_retries();
+    host.comes_back();
+    running.finish_retries();
+    running.settle();
+    start(&mut running);
+    let asked = asked(&running);
+    assert!(asked[0]["bot"]["permission_mode"].is_null());
+    let keys = keys(&running);
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys[0], keys[1]);
 }
 
 #[test]

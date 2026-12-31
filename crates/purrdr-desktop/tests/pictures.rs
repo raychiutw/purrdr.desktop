@@ -567,3 +567,59 @@ fn a_picture_that_cannot_be_drawn_can_be_asked_about_again(cx: &mut TestAppConte
     screen.click_label(main, "Try Again");
     assert!(shows(&mut screen, "Save a.avif"));
 }
+
+#[gpui_kit::test]
+fn a_picture_that_cannot_be_drawn_says_where_it_came_from(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    let messages = [
+        ("generatedImage", "/work/a.avif"),
+        ("toolImage", "/work/b.avif"),
+        ("readImage", "/work/c.avif"),
+    ];
+    for (_, path) in messages {
+        computer.host.files().has(path, "a picture");
+    }
+    let messages = messages.map(|(origin, path)| from(origin, path));
+    let mut screen = talking(computer, messages.to_vec(), cx);
+    screen.resize_to(1080., 1800.);
+    let main = screen.main;
+    let read = screen.read_by_screen_reader(main).join("\n");
+    for told in [
+        "a.avif, Generated · ",
+        "b.avif, Captured · ",
+        "c.avif, Read · ",
+    ] {
+        assert!(read.contains(told), "{told}: {read}");
+    }
+}
+
+#[gpui_kit::test]
+fn a_picture_that_cannot_be_drawn_tells_what_the_line_carries(cx: &mut TestAppContext) {
+    let computer = Computer::new();
+    let path = "/work/a.avif";
+    computer.host.files().is_too_large(path, 60_000_000);
+    computer.host.files().can_be_saved(path, true);
+    let mut screen = talking(computer, vec![from("generatedImage", path)], cx);
+    let main = screen.main;
+    let read = screen.read_by_screen_reader(main).join("\n");
+    assert!(read.contains("can’t go through the relay"), "{read}");
+    assert!(!shows(&mut screen, "Save a.avif"));
+}
+
+#[gpui_kit::test]
+fn a_large_picture_whose_name_cannot_be_used_here_says_so(cx: &mut TestAppContext) {
+    let path = "/work/shot\\1.png";
+    let computer = Computer::new();
+    let host = &computer.host;
+    host.files().is_too_large(path, 31_000_000);
+    host.files().can_be_saved(path, true);
+    host.managed_files().allows("/work");
+    host.managed_files().has_file(path, "a large picture");
+    let mut screen = talking(computer, vec![from("toolImage", path)], cx);
+    let main = screen.main;
+    let place = save(&mut screen, "Save shot\\1.png");
+    screen.answer(main, true);
+    assert!(!place.exists());
+    let read = screen.read_by_screen_reader(main).join("\n");
+    assert!(read.contains("can’t use this file name"), "{read}");
+}

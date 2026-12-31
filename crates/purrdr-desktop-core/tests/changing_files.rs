@@ -608,6 +608,19 @@ fn going_on_without_getting_further_still_counts_what_went_before() {
 }
 
 #[test]
+fn going_on_with_a_folder_that_is_gone_by_now_is_done() {
+    let mut running = Running::with_files(&OUT);
+    deletes_out(&mut running, &["out/lib/c.js"], true);
+    running.managed_files().deletes_everything();
+    let files = running.managed_files();
+    files.refuses(&there("out"), "files_not_found");
+    running.on_files(FilesAct::TryRestAgain);
+    let outcome = running.window().outcome.clone();
+    let not_done = outcome.map(|outcome| outcome.not_done.len());
+    assert_eq!(not_done.unwrap_or_default(), 0);
+}
+
+#[test]
 fn deleting_again_from_the_start_counts_from_nothing() {
     let mut running = Running::with_files(&OUT);
     deletes_out(&mut running, &["out/lib/c.js"], true);
