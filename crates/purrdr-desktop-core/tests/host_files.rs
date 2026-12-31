@@ -4,8 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use purrdr_desktop_core::{
-    Action, FileAct, FileKind, FileStage, FileTrouble, HostFile, HostPath, ReadyFile, safe_name,
-    told_file_size,
+    Action, FileAct, FileKind, FileStage, FileTrouble, HostFile, HostPath, ReadyFile, TooLargeFile,
+    safe_name, told_file_size,
 };
 use purrdr_desktop_testing::{Certificate, Computer, FakeHost, FakeSource, Herdr};
 use support::Running;
@@ -558,4 +558,86 @@ fn a_file_nobody_waits_for_any_more_is_removed_once_it_is_written() {
         assert!(running.desktop.take_ready_files().is_empty());
         assert!(temporary(&running).is_empty(), "{removes_host}");
     }
+}
+
+const LARGE: u64 = 31 * MB as u64;
+
+fn with_a_large_picture(can_save: Option<bool>) -> (Running, FakeHost) {
+    let (running, host) = with_files();
+    host.files().is_too_large(PICTURE, LARGE);
+    if let Some(can_save) = can_save {
+        host.files().can_be_saved(PICTURE, can_save);
+    }
+    host.managed_files().allows("/work");
+    host.managed_files().has_file(PICTURE, "a large picture");
+    (running, host)
+}
+
+#[test]
+fn a_picture_too_large_to_show_tells_its_size_and_whether_it_can_be_saved() {
+    for (can_save, expected) in [(Some(true), true), (Some(false), false), (None, false)] {
+        let (mut running, _) = with_a_large_picture(can_save);
+        act(&mut running, PICTURE, FileAct::Show);
+        let size = Some(LARGE);
+        let trouble = FileTrouble::TooLarge { size };
+        assert_eq!(*stage(&running, PICTURE), FileStage::Failed(trouble));
+        let too_large = TooLargeFile {
+            size,
+            can_save: expected,
+        };
+        assert_eq!(shown(&running, PICTURE).too_large, Some(too_large));
+        assert_eq!(shown(&running, PICTURE).size, size);
+        assert!(shown(&running, PICTURE).asks_before_reading());
+    }
+}
+
+#[test]
+fn a_picture_too_large_to_show_is_saved_where_i_said() {
+    let (mut running, _) = with_a_large_picture(Some(true));
+    act(&mut running, PICTURE, FileAct::Show);
+    let folder = TempDir::new().expect("暫存資料夾");
+    let place = folder.path().join("mine.png");
+    fs::write(&place, "an older one").expect("舊的");
+    act(&mut running, PICTURE, FileAct::Save(place.clone()));
+    running.settle();
+    assert_eq!(*stage(&running, PICTURE), FileStage::Saved);
+    assert_eq!(fs::read(&place).expect("存好的檔案"), b"a large picture");
+    assert_eq!(fs::read_dir(folder.path()).expect("資料夾").count(), 1);
+    assert!(support::files::comes_from_elsewhere(&place));
+    assert!(shown(&running, PICTURE).too_large.is_some());
+}
+
+#[test]
+fn a_large_picture_not_saved_leaves_what_was_there() {
+    let (mut running, host) = with_a_large_picture(Some(true));
+    act(&mut running, PICTURE, FileAct::Show);
+    host.managed_files().refuses(PICTURE, "files_not_found");
+    let folder = TempDir::new().expect("暫存資料夾");
+    let place = folder.path().join("mine.png");
+    fs::write(&place, "an older one").expect("舊的");
+    act(&mut running, PICTURE, FileAct::Save(place.clone()));
+    running.settle();
+    let missing = FileStage::Failed(FileTrouble::Missing);
+    assert_eq!(*stage(&running, PICTURE), missing);
+    assert_eq!(fs::read(&place).expect("舊的"), b"an older one");
+    assert_eq!(fs::read_dir(folder.path()).expect("資料夾").count(), 1);
+}
+
+#[test]
+fn a_picture_over_what_the_relay_carries_is_not_saved() {
+    let (mut running, host) = with_a_large_picture(Some(true));
+    host.files().is_too_large(PICTURE, 60 * MB as u64);
+    host.managed_files().has_large_file(PICTURE, 60 * MB as u64);
+    act(&mut running, PICTURE, FileAct::Show);
+    let too_large = shown(&running, PICTURE).too_large.expect("太大");
+    assert!(too_large.can_save);
+    let limit = 50 * MB as u64;
+    assert_eq!(shown(&running, PICTURE).over_the_limit(), Some(limit));
+    let folder = TempDir::new().expect("暫存資料夾");
+    let place = folder.path().join("mine.png");
+    act(&mut running, PICTURE, FileAct::Save(place));
+    running.settle();
+    let trouble = FileTrouble::TooLargeToSend { limit };
+    assert_eq!(*stage(&running, PICTURE), FileStage::Failed(trouble));
+    assert_eq!(fs::read_dir(folder.path()).expect("資料夾").count(), 0);
 }

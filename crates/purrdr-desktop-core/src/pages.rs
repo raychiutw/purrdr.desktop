@@ -83,16 +83,33 @@ pub enum WorkflowShown {
 #[derive(Clone, PartialEq, Eq)]
 pub struct OutputPage {
     pub name: String,
-    pub failed: bool,
+    pub state: OutputState,
+    pub in_background: bool,
+    pub is_behind: bool,
     pub shown: OutputShown,
     number: u64,
     conversation: ConversationId,
     output: OutputId,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OutputState {
+    Running,
+    Ending,
+    Ended,
+    Completed,
+    Failed,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub enum OutputShown {
     Loading,
+    NotYet,
+    SoFar {
+        text: Arc<str>,
+        lines: Option<u64>,
+        is_cut: bool,
+    },
     Read {
         text: Arc<str>,
         lines: Option<usize>,
@@ -187,7 +204,12 @@ impl Pages {
         if let Some((id, (step, output))) = parent.id().zip(output) {
             self.0.push(Page::Output(OutputPage {
                 name: step.title(language),
-                failed: step.has_failed(),
+                state: match step.has_failed() {
+                    true => OutputState::Failed,
+                    false => OutputState::Completed,
+                },
+                in_background: false,
+                is_behind: false,
                 shown: OutputShown::Loading,
                 number,
                 conversation: id.clone(),
@@ -494,6 +516,8 @@ impl fmt::Debug for OutputShown {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::Loading => "Loading",
+            Self::NotYet => "NotYet",
+            Self::SoFar { .. } => "SoFar(..)",
             Self::Read { .. } => "Read(..)",
             Self::Gone => "Gone",
             Self::Failed => "Failed",

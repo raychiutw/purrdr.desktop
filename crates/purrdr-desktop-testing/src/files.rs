@@ -14,6 +14,7 @@ struct Records {
     pauses_after: Option<u64>,
     looked: Vec<String>,
     read: Vec<String>,
+    savable: HashMap<String, bool>,
 }
 
 enum Kept {
@@ -41,6 +42,10 @@ impl FakeFiles {
     pub fn is_too_large(&self, path: &str, size: u64) {
         let refused = Kept::Refused("too_large", Some(size));
         self.records().kept.insert(path.into(), refused);
+    }
+
+    pub fn can_be_saved(&self, path: &str, can_be: bool) {
+        self.records().savable.insert(path.into(), can_be);
     }
 
     pub fn pauses_after(&self, bytes: Option<u64>) {
@@ -95,6 +100,9 @@ impl Records {
                 let mut refused = json!({"type": "file.stat.result", "status": status});
                 if let Some(size) = size {
                     refused["size"] = (*size).into();
+                }
+                if let Some(can_be) = self.savable.get(path) {
+                    refused["can_download"] = (*can_be).into();
                 }
                 refused
             }

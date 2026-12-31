@@ -12,9 +12,9 @@ use gpui_kit::{
     div, point, px,
 };
 use purrdr_desktop_core::{
-    AgentRun, BackgroundWork, Chat, ChatView, Desktop, OutputPage, OutputShown, Page, PageAct,
-    Text, Token, ViewAct, Viewer, Work, WorkState, Workflow, WorkflowAgent, WorkflowAgentState,
-    WorkflowPage, WorkflowPhase, WorkflowShown,
+    AgentRun, BackgroundWork, Chat, ChatView, Desktop, OutputPage, OutputShown, OutputState, Page,
+    PageAct, Text, Token, ViewAct, Viewer, Work, WorkState, Workflow, WorkflowAgent,
+    WorkflowAgentState, WorkflowPage, WorkflowPhase, WorkflowShown,
 };
 
 use crate::agents_view::{Ticks, ask_to_stop_one, minutes_since, name, told_without_the_panel};
@@ -212,7 +212,10 @@ impl PageView {
                 );
             }
             OutputShown::HostTooOld => return self.too_old(Text::UpdateToReadOutput, words, cx),
-            OutputShown::Read { text, is_cut, .. } => (text, *is_cut),
+            OutputShown::NotYet => return waits(Text::LoadingWholeOutput, words, cx),
+            OutputShown::Read { text, is_cut, .. } | OutputShown::SoFar { text, is_cut, .. } => {
+                (text, *is_cut)
+            }
         };
         let cut = is_cut.then(|| {
             explained(
@@ -537,9 +540,9 @@ pub fn title(page: &Page, words: &Words) -> (String, String) {
                 1 => words.get(Text::OneOutputLine).to_owned(),
                 count => words.counted(Text::OutputLineCount, count),
             });
-            let ended = match output.failed {
-                true => Text::StepFailed,
-                false => Text::WorkCompleted,
+            let ended = match output.state {
+                OutputState::Failed => Text::StepFailed,
+                _ => Text::WorkCompleted,
             };
             let parts = [
                 Some(words.get(Text::WholeOutput).to_owned()),
@@ -598,15 +601,16 @@ fn stop(
 ) -> Option<AnyElement> {
     let mut agents = background.agents.iter();
     let agent = agents.find(|agent| agent.call.as_ref() == Some(&work.call))?;
-    if agent.run != AgentRun::Running || !background.can_stop_one || !background.may_stop() {
+    if agent.run != AgentRun::Running || !background.may_stop() {
         return None;
     }
-    let (chat, task, name) = (chat.key.clone(), agent.task.clone()?, name(agent, &words));
+    let which = background.stops(agent)?;
+    let (chat, name) = (chat.key.clone(), name(agent, &words));
     let button = Button::new("stop-this-agent").label(words.asking(Text::StopEllipsis, cx));
     let button = tool_button(button, cx)
         .flex_none()
         .on_click(move |_, window, cx| {
-            ask_to_stop_one(chat.clone(), task.clone(), &name, words, window, cx);
+            ask_to_stop_one(chat.clone(), which.clone(), &name, words, window, cx);
         });
     Some(button.into_any_element())
 }

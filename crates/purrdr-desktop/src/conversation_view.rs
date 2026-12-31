@@ -885,6 +885,7 @@ impl ConversationView {
             let picture = HostPicture {
                 path: file.path().to_owned(),
                 told: String::new(),
+                source: None,
             };
             let on = self.on_picture(vec![picture.clone()], cx);
             self.draw_picture(&id, &picture, &file, false, &on, cx)

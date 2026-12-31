@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use purrdr_relay_client::{
     self as relay, Connection, ConversationId, Delegated, DelegatedState, DelegationKind,
     DelegationResult, Error, Message, Part, StopOneOutcome, StopOutcome, StopReport, TaskId,
-    delegated,
+    WorkflowId, delegated,
 };
 
 use crate::cause::{Cause, Refusal};
@@ -21,6 +21,25 @@ pub enum AgentRun {
     Stopped(Option<Timestamp>),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WorkToStop {
+    Agent(TaskId),
+    Workflow(WorkflowId),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorkflowPhaseNow {
+    pub number: u64,
+    pub of: Option<u64>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorkflowRun {
+    pub id: WorkflowId,
+    pub can_stop: bool,
+    pub phase: Option<WorkflowPhaseNow>,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct BackgroundAgent {
     pub name: String,
@@ -29,7 +48,7 @@ pub struct BackgroundAgent {
     pub call: Option<String>,
     pub since: Option<Timestamp>,
     pub run: AgentRun,
-    pub is_workflow: bool,
+    pub workflow: Option<WorkflowRun>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,7 +73,7 @@ pub enum AgentStopTold {
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct AgentStop {
-    pub task: Option<TaskId>,
+    pub which: Option<WorkToStop>,
     pub name: Option<String>,
     pub told: Option<AgentStopTold>,
 }
@@ -91,7 +110,7 @@ impl BackgroundWork {
     pub fn running(&self) -> usize {
         let agents = self.agents.iter();
         agents
-            .filter(|agent| !agent.is_workflow && !matches!(agent.run, AgentRun::Stopped(_)))
+            .filter(|agent| agent.workflow.is_none() && !matches!(agent.run, AgentRun::Stopped(_)))
             .count()
     }
 
@@ -102,6 +121,26 @@ impl BackgroundWork {
 
     pub fn is_empty(&self) -> bool {
         self.agents.is_empty() && self.stop.is_none() && !self.host_is_too_old
+    }
+
+    pub fn under_way(&self) -> usize {
+        let agents = self.agents.iter();
+        agents
+            .filter(|agent| !matches!(agent.run, AgentRun::Stopped(_)))
+            .count()
+    }
+
+    pub fn stops(&self, agent: &BackgroundAgent) -> Option<WorkToStop> {
+        if matches!(agent.run, AgentRun::Stopped(_)) {
+            return None;
+        }
+        match &agent.workflow {
+            Some(run) => run.can_stop.then(|| WorkToStop::Workflow(run.id.clone())),
+            None => {
+                let task = agent.task.clone().filter(|_| self.can_stop_one);
+                task.map(WorkToStop::Agent)
+            }
+        }
     }
 
     pub fn may_stop(&self) -> bool {
@@ -373,7 +412,7 @@ impl Seen {
                     call: handed.map(|handed| handed.work.call.clone()),
                     since: handed.and_then(|handed| handed.since),
                     run: run(agent.task.as_ref()),
-                    is_workflow: false,
+                    workflow: None,
                 }
             });
             return agents.collect();
@@ -389,7 +428,7 @@ impl Seen {
                 call: Some(work.call.clone()),
                 since: handed.since,
                 run: run(None),
-                is_workflow: false,
+                workflow: None,
             }
         });
         agents.collect()
@@ -414,7 +453,11 @@ impl Seen {
             call: Some(handed.work.call.clone()),
             since: handed.since,
             run: AgentRun::Running,
-            is_workflow: true,
+            workflow: handed.work.workflow.clone().map(|id| WorkflowRun {
+                id,
+                can_stop: false,
+                phase: None,
+            }),
         })
     }
 
@@ -648,7 +691,7 @@ impl Background {
             can_stop_all,
             blocked,
             stop: seen.stop.as_ref().map(|stop| AgentStop {
-                task: stop.task.clone(),
+                which: stop.task.clone().map(WorkToStop::Agent),
                 name: stop.name.clone(),
                 told: stop.told,
             }),

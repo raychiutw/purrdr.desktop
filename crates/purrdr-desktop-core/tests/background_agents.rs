@@ -2,7 +2,8 @@ mod support;
 
 use jiff::Timestamp;
 use purrdr_desktop_core::{
-    Action, AgentRun, AgentStopTold, BackgroundAgent, BackgroundWork, Blocked,
+    Action, AgentRun, AgentStopTold, BackgroundAgent, BackgroundWork, Blocked, WorkToStop,
+    WorkflowPhaseNow,
 };
 use purrdr_desktop_testing::{FakeChat, FakeMessage};
 use serde_json::{Value, json};
@@ -359,4 +360,208 @@ fn work_without_a_known_beginning_has_no_time() {
     running.settle();
     open(&mut running, "Release notes");
     assert_eq!(running.state().working_since(), None);
+}
+
+const RELEASE: &str = "Check the release";
+const NIGHTLY: &str = "Check the nightly";
+
+fn started_workflow(call: &str, run: &str, title: &str) -> FakeMessage {
+    FakeMessage::new(&format!("m-{call}"), "assistant")
+        .at("2026-07-27T06:30:00Z")
+        .part(json!({
+            "type": "delegation", "kind": "workflow", "callId": call, "title": title,
+            "isBackground": true,
+        }))
+        .part(json!({
+            "type": "toolResult", "callId": call, "text": "", "isError": false,
+            "delegation": {"outcome": "workflow_launched", "runId": run},
+        }))
+}
+
+fn workflow(is_running: bool, phase: Option<(u64, Option<u64>)>) -> Value {
+    let mut run = json!({
+        "is_running": is_running, "logs": [], "agent_count": 0, "phases": [],
+    });
+    if let Some((number, of)) = phase {
+        run["current_phase"] = number.into();
+        run["phase_count"] = of.into();
+    }
+    run
+}
+
+fn with_two_workflows() -> Running {
+    let mut running = talking();
+    let host = running.computer.host.clone();
+    host.pages().stops_workflows();
+    for run in ["run1", "run2"] {
+        host.pages()
+            .workflow_is(run, workflow(true, Some((2, Some(3)))));
+        host.pages().workflow_can_be_stopped(run, true);
+    }
+    host.writes(
+        "t1",
+        [
+            started_workflow("w1", "run1", RELEASE),
+            started_workflow("w2", "run2", NIGHTLY),
+        ],
+    );
+    reconnect(&mut running);
+    shows(&mut running, "working");
+    running
+}
+
+fn stop_workflow(running: &mut Running, name: &str) {
+    let run = agent(running, name).workflow.clone().expect("Workflow");
+    let chat = opened(running);
+    running.apply(Action::StopWorkflow(chat, run.id));
+    running.settle();
+}
+
+fn can_stop(running: &Running, name: &str) -> bool {
+    matches!(
+        work(running).stops(agent(running, name)),
+        Some(WorkToStop::Workflow(_))
+    )
+}
+
+fn phase(running: &Running, name: &str) -> Option<WorkflowPhaseNow> {
+    agent(running, name)
+        .workflow
+        .as_ref()
+        .expect("Workflow")
+        .phase
+}
+
+#[test]
+fn a_running_workflow_tells_its_phase_and_whether_it_can_be_stopped() {
+    let mut running = with_two_workflows();
+    let host = running.computer.host.clone();
+    let second = WorkflowPhaseNow {
+        number: 2,
+        of: Some(3),
+    };
+    assert_eq!(phase(&running, RELEASE), Some(second));
+    assert!(can_stop(&running, RELEASE));
+    assert_eq!(work(&running).running(), 0);
+    assert_eq!(work(&running).under_way(), 2);
+
+    host.pages()
+        .workflow_is("run1", workflow(true, Some((3, None))));
+    host.pages().workflow_is("run2", workflow(true, None));
+    host.pages().workflow_can_be_stopped("run2", false);
+    running.wait(5);
+    let third = WorkflowPhaseNow {
+        number: 3,
+        of: None,
+    };
+    assert_eq!(phase(&running, RELEASE), Some(third));
+    assert_eq!(phase(&running, NIGHTLY), None);
+    assert!(!can_stop(&running, NIGHTLY));
+}
+
+#[test]
+fn only_the_chosen_workflow_is_stopped() {
+    let mut running = with_two_workflows();
+    let host = running.computer.host.clone();
+    stop_workflow(&mut running, RELEASE);
+    assert_eq!(host.agent().workflow_stops(), ["run1"]);
+    assert!(host.agent().background_stops().is_empty());
+    assert!(matches!(
+        agent(&running, RELEASE).run,
+        AgentRun::Stopped(Some(_))
+    ));
+    assert_eq!(agent(&running, NIGHTLY).run, AgentRun::Running);
+    assert_eq!(names(&running).len(), 2);
+    assert_eq!(told(&running), None);
+}
+
+#[test]
+fn a_workflow_that_did_not_simply_stop_says_what_happened() {
+    for (outcome, expected) in [
+        ("gone", AgentStopTold::Gone),
+        ("unreadable", AgentStopTold::NotStopped),
+        ("not_stopped", AgentStopTold::Unsure),
+        ("ambiguous", AgentStopTold::CannotTellApart),
+        ("input_not_empty", AgentStopTold::HasDraft),
+        ("blocked", AgentStopTold::NeedsAnswer),
+        ("unsupported", AgentStopTold::Unsupported),
+    ] {
+        let mut running = with_two_workflows();
+        let host = running.computer.host.clone();
+        host.agent().stops_background_with(outcome, json!({}));
+        stop_workflow(&mut running, RELEASE);
+        assert_eq!(told(&running), Some(expected), "{outcome}");
+        assert_eq!(agent(&running, RELEASE).run, AgentRun::Running);
+        let stop = work(&running).stop.clone().expect("結果");
+        assert_eq!(stop.name.as_deref(), Some(RELEASE));
+        assert!(matches!(stop.which, Some(WorkToStop::Workflow(_))));
+        running.wait(60);
+        assert_eq!(host.agent().workflow_stops().len(), 1, "{outcome}");
+    }
+}
+
+#[test]
+fn a_workflow_stop_cut_off_is_not_sent_again() {
+    let mut running = with_two_workflows();
+    let host = running.computer.host.clone();
+    host.agent().holds_answers();
+    stop_workflow(&mut running, RELEASE);
+    assert_eq!(agent(&running, RELEASE).run, AgentRun::Stopping);
+    assert_eq!(agent(&running, NIGHTLY).run, AgentRun::Running);
+    assert!(!work(&running).may_stop());
+    host.goes_offline();
+    running.settle();
+    assert_eq!(told(&running), Some(AgentStopTold::Unsure));
+    host.agent().answers_at_once();
+    host.comes_back();
+    running.finish_retries();
+    running.wait(10);
+    assert_eq!(host.agent().workflow_stops().len(), 1);
+
+    host.pages().workflow_is("run1", workflow(false, None));
+    running.wait(5);
+    assert_eq!(told(&running), None);
+    assert_eq!(names(&running), [NIGHTLY]);
+}
+
+#[test]
+fn a_workflow_that_already_ended_is_not_asked_to_stop() {
+    let mut running = with_two_workflows();
+    let host = running.computer.host.clone();
+    let run = agent(&running, RELEASE).workflow.clone().expect("Workflow");
+    host.pages().workflow_is("run1", workflow(false, None));
+    running.wait(5);
+    assert_eq!(names(&running), [NIGHTLY]);
+    let chat = opened(&running);
+    running.apply(Action::StopWorkflow(chat, run.id));
+    running.settle();
+    assert_eq!(told(&running), Some(AgentStopTold::Gone));
+    assert!(host.agent().workflow_stops().is_empty());
+}
+
+#[test]
+fn an_older_host_is_not_asked_about_workflows_behind_the_chat() {
+    let mut running = talking();
+    let host = running.computer.host.clone();
+    host.pages()
+        .workflow_is("run1", workflow(true, Some((2, Some(3)))));
+    host.writes("t1", [started_workflow("w1", "run1", RELEASE)]);
+    shows(&mut running, "working");
+    running.wait(30);
+    assert_eq!(names(&running), [RELEASE]);
+    assert_eq!(phase(&running, RELEASE), None);
+    assert!(!can_stop(&running, RELEASE));
+    let asked = running.computer.asked();
+    assert_eq!(asked["transcript.workflow_run"], 0);
+}
+
+#[test]
+fn workflows_of_a_chat_no_longer_shown_are_not_read() {
+    let mut running = with_two_workflows();
+    open(&mut running, "Release notes");
+    running.wait(5);
+    let times = |running: &Running| running.computer.asked()["transcript.workflow_run"];
+    let before = times(&running);
+    running.wait(30);
+    assert_eq!(times(&running), before);
 }

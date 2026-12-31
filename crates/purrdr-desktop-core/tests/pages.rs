@@ -1,8 +1,8 @@
 mod support;
 
 use purrdr_desktop_core::{
-    Action, AgentPage, Columns, ConversationPhase, OutputPage, OutputShown, Page, PageAct,
-    RowContent, RowId, ViewAct, Viewer, WorkState, WorkflowPage, WorkflowShown,
+    Action, AgentPage, Columns, ConversationPhase, OutputPage, OutputShown, OutputState, Page,
+    PageAct, RowContent, RowId, ViewAct, Viewer, WorkState, WorkflowPage, WorkflowShown,
 };
 use purrdr_desktop_testing::{FakeChat, FakeFile, FakeMessage};
 use serde_json::{Value, json};
@@ -465,7 +465,7 @@ fn a_running_workflow_is_listed_but_is_not_an_agent() {
     let listed: Vec<_> = work
         .agents
         .iter()
-        .map(|agent| (&*agent.name, agent.is_workflow))
+        .map(|agent| (&*agent.name, agent.workflow.is_some()))
         .collect();
     assert_eq!(listed, [(TESTS, false), (RELEASE, true)]);
     assert_eq!(work.running(), 1);
@@ -488,4 +488,253 @@ fn a_workflow_opened_offline_says_so_and_is_read_once_back() {
         shown_workflow(&running).shown,
         WorkflowShown::Known(_)
     ));
+}
+
+fn asks_to_run(call: &str) -> FakeMessage {
+    FakeMessage::new(&format!("m-{call}"), "assistant").calls(call, "Bash", "swift test")
+}
+
+fn result(call: &str, text: &str, source: Option<&str>) -> FakeMessage {
+    let mut result = json!({
+        "type": "toolResult", "callId": call, "text": text, "isError": false,
+        "truncated": source.is_some(),
+    });
+    if let Some(source) = source {
+        result["source"] = json!(source);
+    }
+    FakeMessage::new(&format!("r-{call}"), "user").part(result)
+}
+
+fn reconnect(running: &mut Running) {
+    running.computer.host.goes_offline();
+    running.settle();
+    running.computer.host.comes_back();
+    running.finish_retries();
+    running.settle();
+}
+
+fn while_running(messages: impl IntoIterator<Item = FakeMessage>) -> Running {
+    let mut running = with(messages);
+    let host = running.computer.host.clone();
+    host.pages().tells_running_output();
+    host.shows([
+        FakeChat::new("t1", "Refund retries").status("working"),
+        FakeChat::new("t2", "Release notes"),
+    ]);
+    reconnect(&mut running);
+    running
+}
+
+fn so_far(running: &Running) -> (&str, Option<u64>, bool) {
+    match &output(running).shown {
+        OutputShown::SoFar {
+            text,
+            lines,
+            is_cut,
+        } => (text, *lines, *is_cut),
+        shown => panic!("不是目前的輸出:{shown:?}"),
+    }
+}
+
+fn whole(running: &Running) -> (&str, Option<usize>) {
+    match &output(running).shown {
+        OutputShown::Read { text, lines, .. } => (text, *lines),
+        shown => panic!("不是完整的輸出:{shown:?}"),
+    }
+}
+
+fn running_asked(running: &Running) -> usize {
+    running.computer.host.pages().running_asked()
+}
+
+#[test]
+fn what_a_running_tool_has_printed_is_followed() {
+    let mut running = while_running([asks_to_run("b1")]);
+    let host = running.computer.host.clone();
+    host.pages().prints("b1", "one\u{1b}[31m\ntwo\n", Some(2));
+    let view = running.state().view(&Viewer::Main).expect("主視窗");
+    assert!(view.host_tells_running_output);
+    assert_eq!(running_asked(&running), 0);
+    open_output(&mut running);
+    assert_eq!(so_far(&running), ("one\ntwo\n", Some(2), false));
+    assert_eq!(output(&running).state, OutputState::Running);
+
+    host.pages().prints("b1", "one\ntwo\nthree\n", Some(3));
+    running.wait(4);
+    assert_eq!(so_far(&running), ("one\ntwo\nthree\n", Some(3), false));
+}
+
+#[test]
+fn a_closed_running_output_is_no_longer_read() {
+    let mut running = while_running([asks_to_run("b1")]);
+    running.computer.host.pages().prints("b1", "one\n", Some(1));
+    open_output(&mut running);
+    running.wait(4);
+    in_page(&mut running, PageAct::Leave);
+    running.wait(4);
+    let before = running_asked(&running);
+    assert!(before > 0);
+    running.wait(30);
+    assert_eq!(running_asked(&running), before);
+}
+
+#[test]
+fn a_running_output_gives_way_to_the_whole_one() {
+    let mut running = while_running([asks_to_run("b1")]);
+    let host = running.computer.host.clone();
+    host.pages().prints("b1", "one\n", Some(1));
+    open_output(&mut running);
+    host.pages().ends("b1", None);
+    running.wait(4);
+    assert_eq!(so_far(&running).0, "one\n");
+    assert_eq!(output(&running).state, OutputState::Ending);
+
+    host.pages().keeps_output(LONG, "one\ntwo\nthree\n");
+    host.writes("t1", [result("b1", "one", Some(LONG))]);
+    running.settle();
+    assert_eq!(whole(&running), ("one\ntwo\nthree\n", Some(3)));
+    assert_eq!(output(&running).state, OutputState::Completed);
+    let before = running_asked(&running);
+    running.wait(30);
+    assert_eq!(running_asked(&running), before);
+}
+
+#[test]
+fn a_short_result_takes_the_place_of_the_running_output() {
+    let mut running = while_running([asks_to_run("b1")]);
+    let host = running.computer.host.clone();
+    host.pages().prints("b1", "one\n", Some(1));
+    open_output(&mut running);
+    host.pages().ends("b1", None);
+    host.writes("t1", [result("b1", "one\ntwo", None)]);
+    running.wait(4);
+    assert_eq!(whole(&running), ("one\ntwo", Some(2)));
+    assert_eq!(output(&running).state, OutputState::Completed);
+    assert_eq!(host.pages().pages_asked(), 0);
+}
+
+#[test]
+fn an_output_the_host_cannot_find_yet_is_shown_once_it_can() {
+    let mut running = while_running([asks_to_run("b1")]);
+    let host = running.computer.host.clone();
+    open_output(&mut running);
+    assert_eq!(output(&running).shown, OutputShown::NotYet);
+    host.pages().prints("b1", "one\n", Some(1));
+    running.wait(4);
+    assert_eq!(so_far(&running).0, "one\n");
+}
+
+#[test]
+fn a_result_is_shown_even_when_the_host_never_found_the_running_output() {
+    let mut running = while_running([asks_to_run("b1")]);
+    let host = running.computer.host.clone();
+    open_output(&mut running);
+    host.writes("t1", [result("b1", "one", None)]);
+    running.settle();
+    assert_eq!(whole(&running), ("one", Some(1)));
+    let before = running_asked(&running);
+    running.wait(30);
+    assert_eq!(running_asked(&running), before);
+}
+
+#[test]
+fn a_command_left_in_the_background_is_followed_to_its_end() {
+    for told in [
+        "Command running in background with ID: bback",
+        "Tool is running as a background task with task id: s/task-8",
+    ] {
+        let mut running = while_running([asks_to_run("b1"), result("b1", told, None)]);
+        let host = running.computer.host.clone();
+        host.pages().prints("b1", "one\n", Some(1));
+        open_output(&mut running);
+        assert_eq!(so_far(&running).0, "one\n");
+        assert!(output(&running).in_background);
+        host.pages().ends("b1", Some("one\ntwo\n"));
+        running.wait(4);
+        assert_eq!(whole(&running), ("one\ntwo\n", Some(2)));
+        assert_eq!(output(&running).state, OutputState::Ended);
+    }
+}
+
+#[test]
+fn a_background_output_no_longer_kept_is_gone() {
+    let told = "Command running in background with ID: bback";
+    let mut running = while_running([asks_to_run("b1"), result("b1", told, None)]);
+    running.computer.host.pages().ends("b1", None);
+    open_output(&mut running);
+    assert_eq!(output(&running).shown, OutputShown::Gone);
+}
+
+#[test]
+fn only_the_end_of_a_long_running_output_is_kept() {
+    let mut running = while_running([asks_to_run("b1")]);
+    let pages = running.computer.host.pages();
+    pages.prints("b1", &"a line\n".repeat(5_000), Some(5_000));
+    open_output(&mut running);
+    let (text, lines, is_cut) = so_far(&running);
+    assert_eq!(text.chars().count(), 20_000);
+    assert_eq!((lines, is_cut), (Some(5_000), true));
+
+    let pages = running.computer.host.pages();
+    pages.prints_only_the_end_of("b1", "the end\n", 90_000);
+    running.wait(4);
+    assert_eq!(so_far(&running), ("the end\n", Some(90_000), true));
+}
+
+#[test]
+fn a_running_output_stays_while_offline_and_goes_on_afterwards() {
+    let mut running = while_running([asks_to_run("b1")]);
+    let host = running.computer.host.clone();
+    host.pages().prints("b1", "one\n", Some(1));
+    open_output(&mut running);
+    host.goes_offline();
+    running.settle();
+    assert_eq!(so_far(&running).0, "one\n");
+    assert!(output(&running).is_behind);
+    host.pages().prints("b1", "one\ntwo\n", Some(2));
+    host.comes_back();
+    running.finish_retries();
+    running.settle();
+    assert_eq!(so_far(&running).0, "one\ntwo\n");
+    assert!(!output(&running).is_behind);
+}
+
+#[test]
+fn a_running_output_on_an_agents_page_belongs_to_that_agent() {
+    let mut running = while_running([handed_off("c1", TESTS)]);
+    let host = running.computer.host.clone();
+    host.writes_agent("t1", "c1", [asks_to_run("b2")]);
+    host.pages().prints("b2", "one\n", Some(1));
+    open_work(&mut running, "c1");
+    let step = match &agent(&running).conversation.rows[0].content {
+        RowContent::Steps(steps) => steps.all[0].id().clone(),
+        _ => panic!("步驟"),
+    };
+    in_page(&mut running, PageAct::OpenOutput(step));
+    assert_eq!(so_far(&running).0, "one\n");
+}
+
+#[test]
+fn an_older_host_is_never_asked_for_a_running_output() {
+    let mut running = with([asks_to_run("b1")]);
+    let view = running.state().view(&Viewer::Main).expect("主視窗");
+    assert!(!view.host_tells_running_output);
+    open_output(&mut running);
+    running.wait(10);
+    assert_eq!(running_asked(&running), 0);
+}
+
+#[test]
+fn only_what_may_still_print_can_be_opened_early() {
+    let finished = asks_to_run("b2").part(json!({
+        "type": "toolResult", "callId": "b2", "text": "ok", "isError": false,
+    }));
+    let running = while_running([asks_to_run("b1"), finished, handed_off("c1", TESTS)]);
+    let rows = running.state().conversation().rows.iter();
+    let steps = rows.flat_map(|row| match &row.content {
+        RowContent::Steps(steps) => steps.all.clone(),
+        _ => Vec::new(),
+    });
+    let may: Vec<_> = steps.map(|step| step.may_print_more()).collect();
+    assert_eq!(may, [true, false, false]);
 }

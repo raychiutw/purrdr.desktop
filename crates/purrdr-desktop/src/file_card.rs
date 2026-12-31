@@ -242,7 +242,9 @@ fn trouble(known: &HostFile, words: &Words, cx: &App) -> Option<String> {
         FileTrouble::NotRecognized => Text::IsNotRecognized,
         FileTrouble::NotText => Text::NotATextFile,
         FileTrouble::TooLargeToCopy => Text::TooLargeToCopy,
-        FileTrouble::NotSaved => Text::NotSavedHere,
+        FileTrouble::NotSaved | FileTrouble::TooLargeToSend { .. } | FileTrouble::UsesQuota => {
+            Text::NotSavedHere
+        }
     };
     let size = match trouble {
         FileTrouble::TooLarge { .. } => LARGEST_FILE,

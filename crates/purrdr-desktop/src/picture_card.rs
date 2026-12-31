@@ -200,6 +200,8 @@ pub fn told_trouble(trouble: FileTrouble, words: &Words) -> String {
         | FileTrouble::NotRecognized
         | FileTrouble::NotText
         | FileTrouble::TooLargeToCopy
+        | FileTrouble::TooLargeToSend { .. }
+        | FileTrouble::UsesQuota
         | FileTrouble::NotSaved => Text::PictureNotLoaded,
     };
     words

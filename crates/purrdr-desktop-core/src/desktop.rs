@@ -104,7 +104,7 @@ use crate::{
     TerminalColors, TerminalStatus, TerminalTab, TerminalTextSize, Text, TextChange, TextEditor,
     TextSize, ThisComputer, ToAttach, ToolOnHost, ToolStanding, TrafficAct, Typed, Update, Updates,
     UpkeepAct, UsageAgent, UsageCard, VersionCheck, ViewAct, Viewer, Wanted, WhyNotChanged,
-    WindowEnd, WindowPlacement, WorktreeAct,
+    WindowEnd, WindowPlacement, WorkflowId, WorktreeAct,
 };
 
 const DIAGNOSTICS_FOLDER: &str = "diagnostics";
@@ -137,6 +137,7 @@ pub enum Action {
     OnReview(ReviewAct),
     LeavePage,
     StopAgent(ChatKey, TaskId),
+    StopWorkflow(ChatKey, WorkflowId),
     StopAgents(ChatKey),
     DismissAgentStop(ChatKey),
     ShowSettingsPage(SettingsPage),
@@ -1741,6 +1742,7 @@ impl Desktop {
             Action::LeavePage => self.state.main.pages.leave(),
             Action::StopAgent(chat, task) => self.stop_agents(&chat, Some(task)),
             Action::StopAgents(chat) => self.stop_agents(&chat, None),
+            Action::StopWorkflow(..) => {}
             Action::DismissAgentStop(chat) => self.background.dismiss(&chat),
             Action::ShowSettingsPage(page) => {
                 self.state.settings_page = page;

@@ -89,10 +89,19 @@ impl RowContent {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PictureSource {
+    Read,
+    Captured,
+    Generated,
+}
+
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HostPicture {
     pub path: String,
     pub told: String,
+    #[serde(default)]
+    pub source: Option<PictureSource>,
 }
 
 impl HostPicture {
@@ -100,6 +109,7 @@ impl HostPicture {
         Self {
             path: path.into(),
             told: told.trim().to_owned(),
+            source: None,
         }
     }
 }
@@ -286,6 +296,10 @@ impl ToolStep {
         self.asked.call.as_deref().filter(|_| is_work)
     }
 
+    pub fn may_print_more(&self) -> bool {
+        false
+    }
+
     pub fn has_whole_output(&self) -> bool {
         self.result
             .as_ref()
@@ -366,6 +380,8 @@ pub struct StepResult {
     pub is_left_out: bool,
     #[serde(skip)]
     pub(crate) full: Option<OutputId>,
+    #[serde(default)]
+    pub exit_code: Option<i64>,
 }
 
 impl StepResult {
@@ -596,6 +612,7 @@ impl Items {
             truncated,
             is_left_out: false,
             full,
+            exit_code: None,
         })
     }
 

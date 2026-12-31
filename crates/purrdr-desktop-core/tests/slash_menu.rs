@@ -555,3 +555,43 @@ fn a_computer_that_may_only_watch_has_no_menu() {
     assert!(composer(&running).blocked.is_some());
     assert!(list(&running).is_none());
 }
+
+fn ended_with(id: &str, code: Option<i64>) -> FakeMessage {
+    let mut output =
+        json!({"type": "shellOutput", "stdout": "", "stderr": "", "isTruncated": false});
+    if let Some(code) = code {
+        output["exitCode"] = code.into();
+    }
+    FakeMessage::new(id, "user").part(output)
+}
+
+#[test]
+fn a_host_command_keeps_the_code_it_ended_with_whoever_ran_it() {
+    for agent in ["claude", "codex"] {
+        let mut running = talking_when(|running| {
+            let host = &running.computer.host;
+            host.shows([chat_with(agent)]);
+            let at = "2026-12-20T08:00:00Z";
+            host.writes(
+                "t1",
+                [
+                    shell_input("c1", "true", at),
+                    ended_with("c2", Some(0)),
+                    shell_input("c3", "swift tset", at),
+                    ended_with("c4", Some(64)),
+                    shell_input("c5", "ls", at),
+                    ended_with("c6", None),
+                ],
+            );
+        });
+        running.settle();
+        let rows = running.state().conversation().rows.iter();
+        let codes: Vec<_> = rows
+            .filter_map(|row| match &row.content {
+                RowContent::HostCommand(ran) => ran.output.as_ref().map(|output| output.exit_code),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(codes, [Some(0), Some(64), None], "{agent}");
+    }
+}

@@ -47,6 +47,8 @@ pub enum FileTrouble {
     NotRecognized,
     NotText,
     TooLargeToCopy,
+    TooLargeToSend { limit: u64 },
+    UsesQuota,
     NotSaved,
 }
 
@@ -102,6 +104,13 @@ pub struct HostFile {
     pub over_relay: bool,
     pub is_for_copying: bool,
     pub holds_page: bool,
+    pub too_large: Option<TooLargeFile>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TooLargeFile {
+    pub size: Option<u64>,
+    pub can_save: bool,
 }
 
 impl HostFile {
@@ -140,6 +149,10 @@ impl HostFile {
 
     pub fn asks_before_reading(&self) -> bool {
         self.over_relay && self.size.is_some_and(|size| size > LARGE_FILE)
+    }
+
+    pub fn over_the_limit(&self) -> Option<u64> {
+        None
     }
 
     pub fn is_too_large_to_copy(&self) -> bool {
@@ -478,6 +491,7 @@ impl HostFiles {
             over_relay: false,
             is_for_copying: false,
             holds_page: false,
+            too_large: None,
         });
         known.stage = stage;
     }
