@@ -61,7 +61,7 @@ pub struct Conversation {
     pub no_offline_copy: Option<NoOfflineCopy>,
     is_offline: bool,
     copied_from: Option<Option<Session>>,
-    copied: usize,
+    outdated: usize,
     asked_for_latest: bool,
     caught_up: Option<u64>,
 }
@@ -376,7 +376,7 @@ impl Conversation {
         self.loading_older = false;
         self.read_at = copy.about.read_at;
         self.copied_from = Some(copy.about.session);
-        self.copied = copy.messages.len();
+        self.outdated = copy.messages.len();
         self.no_offline_copy = None;
         self.is_offline = true;
         self.lay_out();
@@ -385,7 +385,7 @@ impl Conversation {
     }
 
     pub(crate) fn takes(&self, change: &Change) -> bool {
-        let is_only_a_copy = self.copied > 0 && self.copied == self.messages.len();
+        let is_only_a_copy = self.outdated > 0 && self.outdated == self.messages.len();
         !is_only_a_copy || matches!(change, Change::Replaced(..))
     }
 
@@ -509,7 +509,7 @@ impl Conversation {
         }
         self.pages += 1;
         let asks = !matches!(change, Change::Newer(_));
-        let was_copied = self.copied > 0;
+        let was_outdated = self.outdated > 0;
         let messages = Arc::make_mut(&mut self.messages);
         let known: HashMap<_, _> = messages
             .iter()
@@ -518,21 +518,14 @@ impl Conversation {
             .collect();
         match change {
             Change::Replaced(new, has_older) => {
-                let kept = new.first().and_then(|first| known.get(&first.id).copied());
-                if was_copied || kept.is_none_or(|kept| kept == 0) {
-                    self.has_older = has_older;
+                let kept = new.iter().find_map(|new| known.get(&new.id).copied());
+                self.has_older = has_older;
+                messages.truncate(kept.filter(|_| has_older).unwrap_or(0));
+                self.outdated = messages.len();
+                if was_outdated && kept.is_none() && self.place.is_some() {
+                    self.phase = ConversationPhase::Loading;
                 }
-                messages.truncate(kept.unwrap_or(0));
-                if was_copied {
-                    if !has_older {
-                        messages.clear();
-                    }
-                    self.copied = messages.len();
-                    if kept.is_none() && self.place.is_some() {
-                        self.phase = ConversationPhase::Loading;
-                    }
-                }
-                self.loading_older = self.copied > 0;
+                self.loading_older = self.outdated > 0;
                 messages.extend(new);
             }
             Change::Newer(new) => {
@@ -545,25 +538,24 @@ impl Conversation {
                 }
             }
             Change::Older(mut older, has_older) => {
-                let copied = self.copied;
+                let outdated = self.outdated;
                 let place = |older: &Arc<Prepared>| known.get(&older.id).copied();
-                older.retain(|older| place(older).is_none_or(|place| place < copied));
-                self.copied = match older.first() {
-                    _ if !has_older => 0,
-                    Some(first) => place(first).unwrap_or(0),
-                    None => copied,
+                older.retain(|older| place(older).is_none_or(|place| place < outdated));
+                self.outdated = match has_older {
+                    true => older.iter().find_map(place).unwrap_or(outdated),
+                    false => 0,
                 };
                 self.has_older = has_older;
-                self.loading_older = has_older && (older.is_empty() || self.copied > 0);
+                self.loading_older = has_older && (older.is_empty() || self.outdated > 0);
                 if let Some(time_away) = &mut self.time_away {
                     time_away.pages += 1;
                 }
-                messages.splice(self.copied..copied, older);
+                messages.splice(self.outdated..outdated, older);
             }
         }
         self.lay_out();
         self.show_when_found();
-        if was_copied && self.copied == 0 && self.phase == ConversationPhase::Open {
+        if was_outdated && self.outdated == 0 && self.phase == ConversationPhase::Open {
             let place = self.place.take();
             self.place = place.filter(|place| self.position(&place.row).is_some());
         }

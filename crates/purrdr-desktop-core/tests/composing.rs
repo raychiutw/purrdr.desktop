@@ -3,7 +3,7 @@ mod support;
 use purrdr_desktop_core::{
     Action, Blocked, NotSent, OutgoingStatus, StopTold, Stopping, TerminalStatus, ViewAct, Viewer,
 };
-use purrdr_desktop_testing::{FakeChat, Herdr};
+use purrdr_desktop_testing::{FakeChat, FakeMessage, Herdr};
 use support::Running;
 use support::writing::{id, open, opened, outgoing, send, send_again, talking, two_chats, write};
 
@@ -104,6 +104,38 @@ fn a_message_that_may_have_arrived_can_be_put_away_but_not_edited() {
     assert_eq!(draft(&running), "");
     running.apply(Action::DismissOutgoing(chat, maybe));
     assert!(outgoing(&running).is_empty());
+}
+
+#[test]
+fn reading_earlier_messages_again_leaves_what_i_write_and_send() {
+    let mut running = talking();
+    let host = running.computer.host.clone();
+    let told = |word: &str| -> Vec<_> {
+        (0..450)
+            .map(|number| match number {
+                20 => FakeMessage::user("m20", "Maybe"),
+                _ => FakeMessage::agent(&format!("m{number}"), &format!("{word} {number}")),
+            })
+            .collect()
+    };
+    host.rewrites("t1", told("Before"));
+    running.settle();
+    for _ in 0..2 {
+        let older = Action::InView(Viewer::Main, ViewAct::LoadOlderMessages);
+        running.apply(older);
+    }
+    host.agent().holds_answers();
+    send(&mut running, "Maybe");
+    write(&mut running, "Not sent yet");
+    host.rewrites("t1", told("Between"));
+    running.settle();
+    assert_eq!(outgoing(&running), [("Maybe", Sending)]);
+    running.wait(60);
+    host.rewrites("t1", told("After"));
+    running.settle();
+    assert_eq!(outgoing(&running), [("Maybe", Unknown)]);
+    assert_eq!(draft(&running), "Not sent yet");
+    assert_eq!(host.agent().times_asked(), 1);
 }
 
 #[test]

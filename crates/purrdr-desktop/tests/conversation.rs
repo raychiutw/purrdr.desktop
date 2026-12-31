@@ -321,6 +321,26 @@ fn a_host_that_cannot_show_conversations_says_how_to_update(cx: &mut TestAppCont
 }
 
 #[gpui_kit::test]
+fn what_i_read_stays_in_place_while_the_host_tells_it_anew(cx: &mut TestAppContext) {
+    let told = |word: &str| -> Vec<_> {
+        (0..450)
+            .map(|number| FakeMessage::agent(&format!("m{number}"), &format!("{word} {number}")))
+            .collect()
+    };
+    let label = |word: &str, number: usize| format!("Claude Code: {word} {number}");
+    let mut screen = reading(told("Line"), cx);
+    while !shows(&mut screen, &label("Line", 100)) {
+        wheel(&mut screen, 240.);
+    }
+    let before = bounds(&mut screen, &label("Line", 100));
+    let host = screen.computer.host.clone();
+    host.rewrites("t1", told("Told"));
+    screen.settle();
+    assert!(!shows(&mut screen, &label("Line", 100)));
+    assert_eq!(bounds(&mut screen, &label("Told", 100)).top(), before.top());
+}
+
+#[gpui_kit::test]
 fn closing_and_reopening_goes_back_to_where_i_was(cx: &mut TestAppContext) {
     let mut screen = reading(numbered(0..60), cx);
     wheel(&mut screen, 500.);

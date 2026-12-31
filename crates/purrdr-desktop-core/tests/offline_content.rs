@@ -156,6 +156,31 @@ fn earlier_messages_stay_in_place_while_they_are_read_again() {
 }
 
 #[test]
+fn what_the_host_told_before_does_not_come_back_offline() {
+    let mut running = Running::with_a_host();
+    let told = |word: &'static str| {
+        (0..450).map(move |number| {
+            FakeMessage::agent(&format!("m{number}"), &format!("{word} {number}"))
+        })
+    };
+    running.computer.host.writes("t1", told("Before"));
+    running.computer.host.shows(two_chats());
+    running.settle();
+    open(&mut running, "Refund retries");
+    for _ in 0..2 {
+        let older = Action::InView(Viewer::Main, ViewAct::LoadOlderMessages);
+        running.apply(older);
+    }
+    running.wait(6);
+    running.computer.host.rewrites("t1", told("After"));
+    running.settle();
+    running.wait(6);
+    let running = reopened_offline(running);
+    let expected: Vec<_> = (0..450).map(|number| format!("After {number}")).collect();
+    assert_eq!(said(&running), expected);
+}
+
+#[test]
 fn a_place_is_found_again_after_many_new_messages() {
     let mut running = Running::with_a_host();
     let numbered = |numbers: std::ops::Range<usize>| {

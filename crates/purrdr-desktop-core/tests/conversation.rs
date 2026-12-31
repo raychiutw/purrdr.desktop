@@ -176,13 +176,119 @@ fn starting_again_from_the_newest_page_keeps_what_was_already_loaded() {
     assert_eq!(shown(&running).len(), 400);
     running.computer.host.rewrites("t1", numbered(0..460));
     running.settle();
-    let expected: Vec<_> = (50..460)
+    let expected: Vec<_> = (0..460)
         .map(|number| format!("agent: Line {number}"))
         .collect();
     assert_eq!(shown(&running), expected);
+}
+
+#[test]
+fn a_new_message_does_not_read_earlier_ones_again() {
+    let mut running = talking(numbered(0..450));
     running.apply(Action::InView(Viewer::Main, ViewAct::LoadOlderMessages));
-    assert_eq!(shown(&running)[0], "agent: Line 0");
-    assert_eq!(shown(&running).len(), 460);
+    running.computer.host.writes("t1", numbered(450..453));
+    running.settle();
+    let expected: Vec<_> = (50..453)
+        .map(|number| format!("agent: Line {number}"))
+        .collect();
+    assert_eq!(shown(&running), expected);
+    assert!(running.state().conversation().can_load_older());
+}
+
+fn retold(numbers: std::ops::Range<usize>) -> Vec<FakeMessage> {
+    numbers
+        .map(|number| FakeMessage::agent(&format!("m{number}"), &format!("Retold {number}")))
+        .collect()
+}
+
+#[test]
+fn what_was_loaded_earlier_is_told_anew_when_the_host_starts_again() {
+    let mut running = talking(numbered(0..900));
+    for _ in 0..2 {
+        running.apply(Action::InView(Viewer::Main, ViewAct::LoadOlderMessages));
+    }
+    assert_eq!(shown(&running)[0], "agent: Line 300");
+    running.computer.host.rewrites("t1", retold(0..910));
+    running.settle();
+    while running.state().conversation().can_load_older() {
+        running.apply(Action::InView(Viewer::Main, ViewAct::LoadOlderMessages));
+    }
+    let expected: Vec<_> = (0..910)
+        .map(|number| format!("agent: Retold {number}"))
+        .collect();
+    assert_eq!(shown(&running), expected);
+}
+
+#[test]
+fn what_was_loaded_earlier_is_told_anew_after_the_host_was_away() {
+    let mut running = talking(numbered(0..450));
+    for _ in 0..2 {
+        running.apply(Action::InView(Viewer::Main, ViewAct::LoadOlderMessages));
+    }
+    assert_eq!(shown(&running).len(), 450);
+    let host = running.computer.host.clone();
+    host.goes_offline();
+    running.finish_retries();
+    host.rewrites("t1", retold(0..450));
+    host.comes_back();
+    running.finish_retries();
+    let expected: Vec<_> = (0..450)
+        .map(|number| format!("agent: Retold {number}"))
+        .collect();
+    assert_eq!(shown(&running), expected);
+    assert!(!running.state().conversation().loading_older);
+}
+
+#[test]
+fn a_message_only_the_new_version_shows_does_not_drop_what_was_loaded_earlier() {
+    let mut running = talking(numbered(0..900));
+    for _ in 0..2 {
+        running.apply(Action::InView(Viewer::Main, ViewAct::LoadOlderMessages));
+    }
+    let place = running.state().conversation().rows[0].id.clone();
+    let mut told = retold(0..900);
+    told.insert(701, FakeMessage::agent("x1", "Shown at last"));
+    told.insert(502, FakeMessage::agent("x2", "Shown as well"));
+    running.computer.host.rewrites("t1", told);
+    running.settle();
+    let shown = shown(&running);
+    let conversation = running.state().conversation();
+    let first = conversation.position(&place).expect("還在");
+    let expected: Vec<_> = (300..900)
+        .flat_map(|number| {
+            let new = match number {
+                502 => Some("agent: Shown as well".to_owned()),
+                701 => Some("agent: Shown at last".to_owned()),
+                _ => None,
+            };
+            new.into_iter().chain([format!("agent: Retold {number}")])
+        })
+        .collect();
+    assert_eq!(shown[first..], expected);
+}
+
+#[test]
+fn a_page_of_messages_only_the_new_version_shows_does_not_drop_the_ones_before_it() {
+    let mut running = talking(numbered(0..900));
+    for _ in 0..2 {
+        running.apply(Action::InView(Viewer::Main, ViewAct::LoadOlderMessages));
+    }
+    let place = running.state().conversation().rows[0].id.clone();
+    let hidden = |number| FakeMessage::agent(&format!("x{number}"), &format!("Shown {number}"));
+    let mut told = retold(0..700);
+    told.extend((0..200).map(hidden));
+    told.extend(retold(700..900));
+    running.computer.host.rewrites("t1", told);
+    running.settle();
+    let shown = shown(&running);
+    let conversation = running.state().conversation();
+    let first = conversation.position(&place).expect("還在");
+    let expected: Vec<_> = (300..700)
+        .map(|number| format!("agent: Retold {number}"))
+        .chain((0..200).map(|number| format!("agent: Shown {number}")))
+        .chain((700..900).map(|number| format!("agent: Retold {number}")))
+        .collect();
+    assert_eq!(shown[first..], expected);
 }
 
 #[test]
