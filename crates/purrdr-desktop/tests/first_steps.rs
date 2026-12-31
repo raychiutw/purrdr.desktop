@@ -186,3 +186,80 @@ fn choosing_a_tool_starts_over_once_a_tool_was_there(cx: &mut TestAppContext) {
     assert!(screen.shows(main, "No Tool to Run Agents Yet"));
     assert!(!screen.shows(main, "Choose a Tool"));
 }
+
+fn is_added(screen: &mut Screen) -> bool {
+    let main = screen.main;
+    ["show-chats", "set-up-later"]
+        .iter()
+        .any(|id| screen.has(main, *id))
+}
+
+fn starts_working(screen: &mut Screen, tool: FakeTool) {
+    let host = screen.computer.host.clone();
+    host.upkeep()
+        .has_tools([FakeTool::HERDR, tool.state("available")]);
+    host.has_sources([FakeSource::new("nestor", "Nestor")]);
+    waits(screen, 5);
+}
+
+fn goes_on_once_it_works(before: &'static str, cx: &mut TestAppContext) {
+    let nestor = FakeTool::new("nestor", "Nestor");
+    let mut screen = just_added(with(Herdr::NotInstalled, nestor.state(before)), cx);
+    assert!(is_added(&mut screen));
+    starts_working(&mut screen, nestor);
+    assert!(!is_added(&mut screen));
+}
+
+#[gpui_kit::test]
+fn a_tool_that_was_installed_and_paired_goes_on_by_itself(cx: &mut TestAppContext) {
+    goes_on_once_it_works("not_installed", cx);
+}
+
+#[gpui_kit::test]
+fn a_tool_that_was_started_goes_on_by_itself(cx: &mut TestAppContext) {
+    goes_on_once_it_works("not_running", cx);
+}
+
+#[gpui_kit::test]
+fn a_tool_that_was_paired_again_goes_on_by_itself(cx: &mut TestAppContext) {
+    goes_on_once_it_works("reconnect_required", cx);
+}
+
+#[gpui_kit::test]
+fn a_tool_that_worked_from_the_start_waits_for_me(cx: &mut TestAppContext) {
+    let nestor = FakeTool::new("nestor", "Nestor");
+    let computer = with(Herdr::NotInstalled, nestor);
+    let host = computer.host.clone();
+    host.has_sources([FakeSource::new("nestor", "Nestor")]);
+    let mut screen = just_added(computer, cx);
+    waits(&mut screen, 60);
+    assert!(is_added(&mut screen));
+}
+
+#[gpui_kit::test]
+fn a_lost_line_is_not_a_missing_tool_and_goes_on_afterwards(cx: &mut TestAppContext) {
+    let nestor = FakeTool::new("nestor", "Nestor");
+    let computer = with(Herdr::NotInstalled, nestor.state("not_paired"));
+    let mut screen = just_added(computer, cx);
+    let main = screen.main;
+    screen.computer.host.goes_offline();
+    waits(&mut screen, 30);
+    assert!(is_added(&mut screen));
+    assert!(!screen.shows(main, "Set up a tool, and your chats will appear here"));
+    screen.computer.host.comes_back();
+    screen.computer.finish_retries();
+    starts_working(&mut screen, nestor);
+    assert!(!is_added(&mut screen));
+}
+
+#[gpui_kit::test]
+fn a_tool_set_up_later_does_not_bring_the_guide_back(cx: &mut TestAppContext) {
+    let nestor = FakeTool::new("nestor", "Nestor");
+    let computer = with(Herdr::NotInstalled, nestor.state("not_installed"));
+    let mut screen = left_for_later(computer, cx);
+    let main = screen.main;
+    assert!(screen.shows(main, "No Tool to Run Agents Yet"));
+    starts_working(&mut screen, nestor);
+    assert!(!is_added(&mut screen));
+    assert!(screen.shows(main, "No Chats Yet"));
+}
