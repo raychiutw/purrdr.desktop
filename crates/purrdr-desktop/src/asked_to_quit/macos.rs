@@ -64,9 +64,15 @@ extern "C-unwind" fn should_terminate(
 }
 
 fn asked_by(event: Option<&NSAppleEventDescriptor>) -> QuitAskedBy {
-    match event.and_then(|event| event.attributeDescriptorForKeyword(REASON)) {
-        Some(_) => QuitAskedBy::System,
-        None => QuitAskedBy::Person,
+    let has_reason = event.is_some_and(|event| {
+        let reason = event.attributeDescriptorForKeyword(REASON);
+        reason
+            .or_else(|| event.paramDescriptorForKeyword(REASON))
+            .is_some()
+    });
+    match has_reason {
+        true => QuitAskedBy::System,
+        false => QuitAskedBy::Person,
     }
 }
 

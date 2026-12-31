@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use async_channel::{Sender, bounded};
+use async_channel::{Sender, TrySendError, bounded};
 use gpui_kit::{App, Global};
 
 use crate::app;
@@ -41,8 +41,7 @@ impl QuitRequests {
         if by == QuitAskedBy::System || !self.asks_first.get() {
             return true;
         }
-        self.asked.try_send(()).ok();
-        false
+        matches!(self.asked.try_send(()), Err(TrySendError::Closed(())))
     }
 }
 

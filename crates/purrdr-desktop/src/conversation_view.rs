@@ -53,7 +53,7 @@ use crate::outgoing_view::outgoing;
 use crate::page_view::{back_to_chat, middle};
 use crate::parts::{
     Command, CopyButton, CopyLook, UPDATE, Words, explained, heading, labelled, note, notices,
-    said_card, small_note, try_again,
+    said_card, small_note, tries_again,
 };
 use crate::picture_card::{
     OnPicture, PictureAct, agent_picture, my_picture, not_kept, outside_picture,
@@ -1414,9 +1414,13 @@ fn banner(
     };
     let stopped = |title| Banner::new(title, Mark::stopped(conversation.is_offline()));
     let retry = || {
-        about
-            .can_retry
-            .then(|| try_again("retry-chat-host", host, words, cx))
+        about.can_retry.then(|| {
+            tries_again(
+                Button::new("retry-chat-host").plain(cx).small(),
+                host,
+                words,
+            )
+        })
     };
     let banner = match status {
         HostStatus::Removing => return None,
@@ -1603,7 +1607,14 @@ fn without_copy(why: NoOfflineCopy, host: &Host, words: &Words, cx: &App) -> Any
             .label(words.get(Text::GoToSettings))
             .on_click(|_, _, cx| app::open_general_settings(cx))
     });
-    let retry = is_offline.then(|| try_again("retry-chat-host", host, words, cx));
+    let retry = is_offline.then(|| {
+        let button = Button::new("retry-chat-host");
+        let button = match why {
+            NoOfflineCopy::NotRead => button.plain(cx),
+            NoOfflineCopy::TurnedOff => button.main(cx),
+        };
+        tries_again(button, host, words)
+    });
     v_flex()
         .size_full()
         .items_center()
