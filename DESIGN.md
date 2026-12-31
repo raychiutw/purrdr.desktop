@@ -25,6 +25,7 @@
 | 設定頁底、卡片底 | `page`、`surface-card`;macOS 是 `surface-chat`、`surface-raised` |
 | macOS 的膠囊按鈕與搜尋欄 | 底是 `capsule-wash`,字是 `ink`,提示字是 `ink-placeholder` |
 | 主要文字、次要文字 | `ink`、`ink-secondary` |
+| 選單裡的說明與打勾 | `ink-placeholder`,深色選單滑過時才看得清楚 |
 | 停用的按鈕 | `disabled-fill` 配 `ink-secondary` |
 | 滑過與按下 | `pressed-wash` |
 | 需要你、工作中、完成與閒置 | `status-needs-you`、`status-working`、`status-idle` |

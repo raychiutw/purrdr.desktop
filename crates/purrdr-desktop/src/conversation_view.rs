@@ -962,20 +962,12 @@ impl ConversationView {
             let icon = file_card::icon(FileKind::Picture);
             return not_kept(id, &picture.told, icon, words, cx);
         }
-        if self.cannot_draw(file, &look, cx) {
+        if file.is_photo_from_a_phone() && self.pictures.is_broken(file) {
             let card = self.draw_file(id, file, Some(&picture.told), words, cx);
             return div().w_full().child(card).into_any_element();
         }
         let draw = if is_mine { my_picture } else { agent_picture };
         draw(id, picture, file, &look, on, words, cx)
-    }
-
-    fn cannot_draw(&self, file: &HostPath, look: &Look, cx: &App) -> bool {
-        let known = self.desktop.read(cx).state().file(file);
-        let is_here = known.is_some_and(|known| matches!(known.stage, FileStage::Shown(_)));
-        is_here
-            && file.is_photo_from_a_phone()
-            && matches!(look, Look::Failed(FileTrouble::Unreadable))
     }
 
     fn is_away(&self, state: &State) -> bool {
@@ -2010,11 +2002,13 @@ fn letters_card(
             h_flex()
                 .w_full()
                 .gap(layout::GAP)
+                .when(look.size.percent() > 100, |header| header.items_start())
                 .child(
-                    div()
+                    h_flex()
                         .id(part(id, "fold"))
                         .test_support()
                         .flex_none()
+                        .h(layout::LETTERS_MARK)
                         .child(Icon::new(icon).small().text_color(quiet)),
                 )
                 .child(

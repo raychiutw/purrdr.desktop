@@ -254,7 +254,7 @@ impl PictureViewer {
                         None => name.clone(),
                     },
                     name,
-                    below: place.map(|_| format!("{} / {}", at + 1, all.len())),
+                    below: (all.len() > 1).then(|| format!("{} / {}", at + 1, all.len())),
                     told: self.told(&look, stage, words),
                     waits: matches!(look, Look::Loading(_)),
                     percent: self.zoom,

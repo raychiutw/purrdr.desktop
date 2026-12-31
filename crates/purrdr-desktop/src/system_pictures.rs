@@ -18,6 +18,7 @@ unsafe extern "C" {
     static kCGImageSourceThumbnailMaxPixelSize: &'static NSString;
 
     fn CGImageSourceCreateWithData(data: &NSData, options: *const c_void) -> *const c_void;
+    fn CGImageSourceGetPrimaryImageIndex(source: *const c_void) -> usize;
     fn CGImageSourceCopyPropertiesAtIndex(
         source: *const c_void,
         index: usize,
@@ -80,17 +81,18 @@ pub fn drawn(
     autoreleasepool(|_| {
         let content = NSData::with_bytes(content);
         let source = Owned::new(unsafe { CGImageSourceCreateWithData(&content, null()) })?;
-        let (width, height) = size(&source)?;
+        let main = unsafe { CGImageSourceGetPrimaryImageIndex(source.get()) };
+        let (width, height) = size(&source, main)?;
         if !is_allowed(width, height) {
             return None;
         }
-        let picture = upright(&source, longest_side((width, height), largest))?;
+        let picture = upright(&source, main, longest_side((width, height), largest))?;
         pixels(&picture).map(DynamicImage::ImageRgba8)
     })
 }
 
-fn size(source: &Owned) -> Option<(u32, u32)> {
-    let told = unsafe { CGImageSourceCopyPropertiesAtIndex(source.get(), 0, null()) };
+fn size(source: &Owned, place: usize) -> Option<(u32, u32)> {
+    let told = unsafe { CGImageSourceCopyPropertiesAtIndex(source.get(), place, null()) };
     let told = Owned::new(told)?;
     let told = unsafe { told.0.cast::<NSDictionary<NSString, AnyObject>>().as_ref() };
     let number = |key: &NSString| {
@@ -120,7 +122,7 @@ fn longest_side((width, height): (u32, u32), largest: (u32, u32)) -> u32 {
     longest.ceil().max(1.) as u32
 }
 
-fn upright(source: &Owned, longest: u32) -> Option<Owned> {
+fn upright(source: &Owned, place: usize, longest: u32) -> Option<Owned> {
     let yes = NSNumber::new_bool(true);
     let longest = NSNumber::new_u32(longest);
     let picture = unsafe {
@@ -132,7 +134,7 @@ fn upright(source: &Owned, longest: u32) -> Option<Owned> {
             ],
             &[&*yes, &*yes, &*longest],
         );
-        CGImageSourceCreateThumbnailAtIndex(source.get(), 0, &options)
+        CGImageSourceCreateThumbnailAtIndex(source.get(), place, &options)
     };
     Owned::new(picture)
 }
