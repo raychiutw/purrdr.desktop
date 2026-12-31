@@ -9,6 +9,10 @@ use purrdr_desktop_core::{Action, AppearanceChoice, Color, Desktop, Palette, Pal
 use support::{Notices, Startup, TrayArea};
 
 fn start_with(appearance: AppearanceChoice, cx: &mut TestAppContext) {
+    start_on(System::CURRENT, appearance, cx);
+}
+
+fn start_on(system: System, appearance: AppearanceChoice, cx: &mut TestAppContext) {
     let mut desktop = Desktop::open(
         None,
         vec![],
@@ -16,7 +20,7 @@ fn start_with(appearance: AppearanceChoice, cx: &mut TestAppContext) {
     );
     desktop.apply(Action::ChooseAppearance(appearance));
     let (notices, tray) = (Rc::new(Notices::default()), Rc::new(TrayArea::default()));
-    let (system, startup) = (System::CURRENT, Rc::new(Startup::default()));
+    let startup = Rc::new(Startup::default());
     cx.update(|cx| start_as(system, Opening::ByHand, desktop, notices, tray, startup, cx));
 }
 
@@ -126,6 +130,50 @@ fn small_words_in_a_menu_are_readable_also_when_pointed_at() {
         for (name, below) in [("平常", menu), ("滑過", pointed_at)] {
             let ratio = contrast(seen(below), seen(palette.color(MENU_DETAIL)));
             assert!(ratio >= 4.5, "{mode:?} {name}的對比只有 {ratio:.2}");
+        }
+    }
+}
+
+#[gpui_kit::test]
+fn a_plain_button_stands_out_from_the_page_and_from_a_button_that_is_off(cx: &mut TestAppContext) {
+    let light = (
+        AppearanceChoice::Light,
+        PaletteMode::Light,
+        [0xE3, 0xE3, 0xE8],
+    );
+    let dark = (
+        AppearanceChoice::Dark,
+        PaletteMode::Dark,
+        [0x2C, 0x2C, 0x2E],
+    );
+    for system in System::ALL {
+        for (appearance, mode, [red, green, blue]) in [light, dark] {
+            start_on(system, appearance, cx);
+            let colors = cx.update(|cx| cx.theme().colors);
+            let drawn = Color {
+                red,
+                green,
+                blue,
+                opacity: 1.,
+            };
+            let shown = colors.button_secondary;
+            assert!(
+                same_paint(shown, drawn) && shown.a == 1.,
+                "{system:?} {mode:?} 的一般按鈕是 {:?}",
+                Rgba::from(shown)
+            );
+            let below = colors.background;
+            let hovered = below.blend(colors.button_secondary_hover);
+            let pressed = below.blend(colors.button_secondary_active);
+            assert!(contrast(shown, hovered) > 1.05, "{system:?} {mode:?} 滑過");
+            assert!(
+                contrast(hovered, pressed) > 1.03,
+                "{system:?} {mode:?} 按下"
+            );
+            if mode == PaletteMode::Dark {
+                let off = seen(Palette::new(mode).color(Token::DisabledFill));
+                assert!(contrast(shown, off) > 1.1, "{system:?} 停用");
+            }
         }
     }
 }
