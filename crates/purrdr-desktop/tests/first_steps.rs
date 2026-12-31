@@ -61,7 +61,7 @@ fn choosing_a_tool((id, name): (&'static str, &'static str), cx: &mut TestAppCon
     let mut screen = just_added(with(Herdr::NotInstalled, tool), cx);
     let main = screen.main;
     assert!(screen.shows(main, "Host Added"));
-    assert!(screen.shows(main, "Set up a tool, and your chats will appear here"));
+    assert!(screen.shows(main, "Your chats show up here after you set up a tool"));
     let herdr = "herdr, Purrdr installs it for you. You can start a chat as soon as it's done.";
     assert!(screen.shows(main, herdr));
     let other = format!("{name}, Install it on the host, then pair it with Purrdr.");
@@ -76,7 +76,7 @@ fn choosing_a_tool((id, name): (&'static str, &'static str), cx: &mut TestAppCon
     assert!(screen.shows(main, "No Tool to Run Agents Yet"));
     assert!(screen.shows(main, "Install a tool on Host mini to get started."));
     assert!(screen.shows(main, "No chats yet"));
-    assert!(!screen.shows(main, "Set up a tool, and your chats will appear here"));
+    assert!(!screen.shows(main, "Your chats show up here after you set up a tool"));
     screen.click(main, "choose-tool");
     screen.click(main, "leave-tools");
     assert!(screen.shows(main, "No Tool to Run Agents Yet"));
@@ -104,12 +104,12 @@ fn pairing_the_only_tool_opens_the_chats_by_itself(cx: &mut TestAppContext) {
     let computer = with(Herdr::NotInstalled, nestor.state("not_paired"));
     let mut screen = just_added(computer, cx);
     let main = screen.main;
-    assert!(screen.shows(main, "Pair Nestor, and your chats will appear here"));
+    assert!(screen.shows(main, "Your chats show up here after you pair Nestor"));
     assert!(screen.shows(main, "Pair Nestor"));
     assert!(!screen.shows(main, "Host Added"));
     assert!(!screen.has(main, "host-name"));
     assert!(screen.has(main, "hand-over-link-command"));
-    assert!(screen.shows(main, "Your chats open by themselves once it's paired."));
+    assert!(screen.shows(main, "The chat list opens by itself once it's paired."));
     let host = screen.computer.host.clone();
     host.upkeep().has_tools([FakeTool::HERDR, nestor]);
     host.has_sources([FakeSource::new("nestor", "Nestor")]);
@@ -245,7 +245,7 @@ fn a_lost_line_is_not_a_missing_tool_and_goes_on_afterwards(cx: &mut TestAppCont
     screen.computer.host.goes_offline();
     waits(&mut screen, 30);
     assert!(is_added(&mut screen));
-    assert!(!screen.shows(main, "Set up a tool, and your chats will appear here"));
+    assert!(!screen.shows(main, "Your chats show up here after you set up a tool"));
     screen.computer.host.comes_back();
     screen.computer.finish_retries();
     starts_working(&mut screen, nestor);

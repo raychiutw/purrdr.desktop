@@ -10072,19 +10072,19 @@ texts! {
         zh_hant: "這台主機還沒有能開 Agent 的工具。裝一個就能開始，之後也能再加其他工具。",
     }
     PairBeforeChats {
-        en: "{name} is on {host}, but it isn't paired yet. Pair it to see its chats.",
+        en: "{host} has {name}, but it isn't paired yet. Pair it to see your chats.",
         zh_hant: "{host} 上有 {name}，但還沒有配對。配對後才看得到聊天。",
     }
     ChatsOpenAfterPairing {
-        en: "Your chats open by themselves once it's paired.",
+        en: "The chat list opens by itself once it's paired.",
         zh_hant: "配對好之後，會自動打開聊天列表。",
     }
     ChatsComeAfterPairing {
-        en: "Pair {name}, and your chats will appear here",
+        en: "Your chats show up here after you pair {name}",
         zh_hant: "配對 {name} 後，聊天會出現在這裡",
     }
     ChatsComeAfterSetup {
-        en: "Set up a tool, and your chats will appear here",
+        en: "Your chats show up here after you set up a tool",
         zh_hant: "設定好工具後，聊天會出現在這裡",
     }
     SetUpLater {
