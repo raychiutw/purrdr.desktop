@@ -278,7 +278,7 @@ fn uncertain_after_reopening<'a>(
     screen.press("enter");
     host.agent().accepts();
     let main = screen.main;
-    screen.close(main);
+    screen.step(main, |window, _| window.remove_window());
     let Screen { cx, computer, .. } = screen;
     let file = computer.local_folder().join("unsent").join("messages.json");
     let kept = std::fs::read(&file).expect("保存的訊息");
