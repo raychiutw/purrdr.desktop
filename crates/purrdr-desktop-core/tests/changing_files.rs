@@ -581,3 +581,38 @@ fn a_folder_nothing_was_deleted_from_is_not_called_partly_deleted() {
     assert_eq!(outcome.not_done[0].deleted, None);
     assert!(outcome.partly_deleted().is_none());
 }
+
+#[test]
+fn going_on_without_getting_further_still_counts_what_went_before() {
+    let mut running = Running::with_files(&OUT);
+    deletes_out(&mut running, &["out/lib/c.js"], true);
+    running.on_files(FilesAct::TryRestAgain);
+    let outcome = running.window().outcome.clone().expect("結果");
+    let partly = outcome.partly_deleted().expect("刪了一部分");
+    assert_eq!((partly.deleted, partly.remaining), (held(4, 1), held(1, 1)));
+
+    let files = running.managed_files();
+    files.deletes_all_but(&there("out"), &[], true);
+    running.on_files(FilesAct::TryRestAgain);
+    let outcome = running.window().outcome.clone().expect("結果");
+    let partly = outcome.partly_deleted().expect("刪了一部分");
+    assert_eq!((partly.deleted, partly.remaining), (held(5, 2), held(0, 0)));
+
+    running.managed_files().deletes_everything();
+    let files = running.managed_files();
+    files.refuses(&there("out"), "files_in_use");
+    running.on_files(FilesAct::TryRestAgain);
+    let outcome = running.window().outcome.clone().expect("結果");
+    let partly = outcome.partly_deleted().expect("刪了一部分");
+    assert_eq!((partly.deleted, partly.remaining), (held(5, 2), None));
+}
+
+#[test]
+fn deleting_again_from_the_start_counts_from_nothing() {
+    let mut running = Running::with_files(&OUT);
+    deletes_out(&mut running, &["out/lib/c.js"], true);
+    running.on_files(FilesAct::DismissOutcome);
+    deletes_out(&mut running, &["out/lib/c.js"], true);
+    let outcome = running.window().outcome.clone().expect("結果");
+    assert!(outcome.partly_deleted().is_none());
+}

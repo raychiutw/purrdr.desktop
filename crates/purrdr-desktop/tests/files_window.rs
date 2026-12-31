@@ -1586,4 +1586,20 @@ fn several_items_tell_how_much_of_each_folder_went(cx: &mut TestAppContext) {
     let told = "3 files were deleted. 1 file and 1 folder are still on the host.";
     assert!(heard.contains(told), "{heard}");
     assert!(screen.shows(files, "The other one was deleted."));
+    assert!(screen.shows(files, "Continue Deleting"));
+    managed.deletes_everything();
+    strike(&mut screen, "enter");
+    assert!(!screen.has(files, "close-outcome"));
+    assert_eq!(managed.names_in(LEDGER), ["out"]);
+}
+
+#[gpui_kit::test]
+fn going_on_without_getting_further_does_not_say_nothing_changed(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &OUT, cx);
+    deletes_part_of_out(&mut screen, files, &["out/lib/c.js"], true);
+    screen.click(files, "try-files-again");
+    let told = "3 files were deleted. 1 file and 1 folder are still on the host.";
+    assert!(screen.shows(files, told));
+    assert!(screen.shows(files, "Continue Deleting"));
+    assert!(!screen.shows(files, "What’s on the host hasn’t changed."));
 }

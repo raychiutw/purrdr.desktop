@@ -342,3 +342,10 @@ fn a_version_that_did_not_start_is_told_even_when_only_the_skip_was_seen() {
     fails(&mut running, "u-3", Some("start_failed"), Some("0.31.0"));
     assert_eq!(told(&running).len(), 1);
 }
+
+#[test]
+fn a_failure_is_over_once_that_version_runs() {
+    let mut running = updating_by_itself();
+    fails(&mut running, "u-1", Some("download_failed"), Some("0.30.0"));
+    assert_eq!(told(&running), []);
+}

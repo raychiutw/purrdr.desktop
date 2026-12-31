@@ -2,7 +2,8 @@ mod support;
 
 use gpui_kit::TestAppContext;
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
-use purrdr_desktop_testing::{FakeChat, FakeOtherChat, FakeSource};
+use purrdr_desktop_testing::{FakeChat, FakeMessage, FakeOtherChat, FakeSource};
+use serde_json::json;
 use support::{Screen, add_host};
 
 fn ledger() -> FakeOtherChat {
@@ -166,4 +167,21 @@ fn the_size_of_a_group_is_left_out_when_nobody_knows_it(cx: &mut TestAppContext)
     screen.settle();
     assert!(screen.shows(main, "Studio Mac · payments · Claude Code"));
     assert!(screen.shows(main, "「Release crew」整個群組都看得到"));
+}
+
+#[gpui_kit::test]
+fn stopping_at_a_command_on_the_host_asks_the_same(cx: &mut TestAppContext) {
+    let mut screen = showing(ledger().in_background(2, 1, 0), Language::English, cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    let command = json!({"type": "shellInput", "command": "swift test"});
+    let command = FakeMessage::new("c1", "user").part(command);
+    let command = command.at("2026-01-05T01:00:00Z");
+    host.writes("nestor:a1", [command]);
+    screen.settle();
+    screen.click(main, "c1-stop");
+    assert!(screen.is_asked(main, "Stop Claude Code?"));
+    assert_eq!(host.agent().stops(), 0);
+    screen.answer(main, true);
+    assert_eq!(host.agent().stops(), 1);
 }

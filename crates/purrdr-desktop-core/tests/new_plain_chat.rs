@@ -245,6 +245,7 @@ fn an_attempt_the_host_may_have_forgotten_is_not_sent_again() {
     start(&mut running);
     running.wait(23 * 60 * 60 + 60);
     running.finish_retries();
+    assert!(!form(&running).can_try_again);
     try_again(&mut running);
     assert_eq!(*stage(&running), NewItemStage::Unsure);
     assert!(!form(&running).can_try_again);
