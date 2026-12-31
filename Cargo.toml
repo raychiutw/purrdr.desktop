@@ -13,8 +13,8 @@ edition = "2024"
 publish = false
 
 [workspace.dependencies]
-purrdr-relay-client = { git = "https://github.com/raychiutw/purrdr.host", rev = "5e95febc3f73e6700ce4743594d985a63682f06a" }
-purrdr-relay-wire = { git = "https://github.com/raychiutw/purrdr.host", rev = "5e95febc3f73e6700ce4743594d985a63682f06a" }
+purrdr-relay-client = { git = "https://github.com/raychiutw/purrdr.host", rev = "289f46abc3382ff3955fd9ba95baa91cc3bdb67c" }
+purrdr-relay-wire = { git = "https://github.com/raychiutw/purrdr.host", rev = "289f46abc3382ff3955fd9ba95baa91cc3bdb67c" }
 
 [profile.dev]
 debug = 0
