@@ -275,6 +275,9 @@ impl Notifications {
 
     pub fn line_broke(&mut self, host: &HostId) {
         self.reminders.line_broke(host);
+    }
+
+    pub fn chats_lost(&mut self, host: &HostId) {
         let known = self.known.iter();
         let unexplained = known
             .filter(|(place, need)| place.host == *host && *need == Need::Unexplained)

@@ -146,6 +146,8 @@ pub(crate) struct Records {
     times_listed: usize,
     asked: BTreeMap<String, usize>,
     held: Vec<&'static str>,
+    takes_lines_back: bool,
+    heard: u64,
     lines: usize,
     pub requests: usize,
     pub waiting: bool,
@@ -278,6 +280,8 @@ impl FakeHost {
                 times_listed: 0,
                 asked: BTreeMap::new(),
                 held: Vec::new(),
+                takes_lines_back: false,
+                heard: 0,
                 lines: 0,
                 requests: 0,
                 waiting: false,
@@ -429,6 +433,10 @@ impl FakeHost {
     pub fn answers_again(&self, asked: &str) {
         self.records().held.retain(|held| *held != asked);
         self.0.changed.send_replace(());
+    }
+
+    pub fn takes_lines_back(&self) {
+        self.records().takes_lines_back = true;
     }
 
     pub fn holds_lists(&self) {
@@ -646,10 +654,18 @@ impl FakeHost {
                 self.pair(app, request.commitment?, reply).await
             }
             Frame::Auth(token) => {
-                let Frame::Resume(_) = app.receive().await? else {
+                let Frame::Resume(asked) = app.receive().await? else {
                     return None;
                 };
-                self.answers(Talking::Relayed(app), &token).await
+                {
+                    let records = self.records();
+                    if records.takes_lines_back && asked.last_received_seq > 0 {
+                        app.said = asked.last_received_seq;
+                        app.heard = records.heard;
+                        app.goes_on = true;
+                    }
+                }
+                self.answers(Talking::Relayed(Box::new(app)), &token).await
             }
             _ => None,
         }
@@ -747,7 +763,9 @@ impl FakeHost {
         let ended = self.talk(app, token).await;
         self.records().lines -= 1;
         self.terminal().is_cut_off();
-        self.agent_requests().is_cut_off();
+        if !self.records().takes_lines_back {
+            self.agent_requests().is_cut_off();
+        }
         self.agent().is_cut_off();
         self.upkeep().is_cut_off();
         self.usage().is_cut_off();
@@ -773,6 +791,9 @@ impl FakeHost {
         let mut held: Vec<Value> = Vec::new();
         loop {
             self.records().reading_now = readings.len();
+            if let Talking::Relayed(app) = &app {
+                self.records().heard = app.heard;
+            }
             let messages = tokio::select! {
                 heard = app.hears() => match heard? {
                     Some(text) => {
@@ -1121,14 +1142,17 @@ impl Connector for Relay {
 }
 
 pub(crate) enum Talking {
-    Relayed(App),
+    Relayed(Box<App>),
     Direct(DirectLine),
 }
 
 impl Talking {
     async fn starts(&mut self) -> Option<()> {
         match self {
-            Self::Relayed(app) => app.send(Frame::ResumeReply(reply_json(false, 0))).await,
+            Self::Relayed(app) => {
+                let reply = reply_json(app.goes_on, app.heard);
+                app.send(Frame::ResumeReply(reply)).await
+            }
             Self::Direct(_) => Some(()),
         }
     }
@@ -1136,7 +1160,10 @@ impl Talking {
     async fn hears(&mut self) -> Option<Option<String>> {
         match self {
             Self::Relayed(app) => match app.receive().await? {
-                Frame::Sequenced { text, .. } => Some(Some(text)),
+                Frame::Sequenced { seq, text } => {
+                    app.heard = seq;
+                    Some(Some(text))
+                }
                 Frame::Close { .. } => None,
                 _ => Some(None),
             },
@@ -1198,6 +1225,8 @@ impl Line {
         self.to_app.send(answer).await.ok()?;
         Some(App {
             said: 0,
+            heard: 0,
+            goes_on: false,
             line: self,
             handshake_hash: handshake.get_handshake_hash().try_into().ok()?,
             transport: handshake.into_transport_mode().ok()?,
@@ -1208,6 +1237,8 @@ impl Line {
 
 pub(crate) struct App {
     said: u64,
+    heard: u64,
+    goes_on: bool,
     line: Line,
     handshake_hash: [u8; 32],
     transport: TransportState,

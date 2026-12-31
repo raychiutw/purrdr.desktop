@@ -599,7 +599,7 @@ async fn follow(connection: &Connection, desk: &mut Desk, teller: &Teller) -> Ho
                         }
                     }
                     tells_at = None;
-                    if !asks {
+                    if was_lost || !asks {
                         requests = connection.requests();
                         asks = true;
                     }

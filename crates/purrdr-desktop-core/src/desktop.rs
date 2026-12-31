@@ -4275,7 +4275,10 @@ impl Desktop {
                     self.agent_settings.host_changed(host);
                     self.slash.host_changed(host);
                 } else {
-                    self.notifications.line_broke(host);
+                    self.notifications.chats_lost(host);
+                    if !self.hosts.is_only_refused(host) {
+                        self.notifications.line_broke(host);
+                    }
                     self.files.line_lost(host);
                 }
                 if !is_connected {

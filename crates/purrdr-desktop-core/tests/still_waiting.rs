@@ -1,11 +1,16 @@
 mod support;
 
+use std::fs;
 use std::time::Duration;
 
 use purrdr_desktop_core::{
-    Action, Columns, Language, LanguageChoice, NotificationKind, NotificationPermission,
+    Action, Columns, HostStatus, Language, LanguageChoice, NotificationKind,
+    NotificationPermission, Typed,
 };
-use purrdr_desktop_testing::{FakeChat, Timers, approval};
+use purrdr_desktop_testing::{
+    Computer, FakeChat, FakeOtherChat, FakeSource, Herdr, Timers, approval, asked_elsewhere,
+};
+use serde_json::Value;
 use support::Running;
 
 const STILL_WAITING: NotificationKind = NotificationKind::StillWaiting;
@@ -284,4 +289,146 @@ fn a_test_is_not_told_while_the_system_blocks_notifications() {
     running.apply(learns(NotificationPermission::Unknown));
     running.apply(Action::SendTestNotification);
     assert_eq!(told(&running), [TEST]);
+}
+
+#[test]
+fn a_tool_that_restarted_on_a_host_without_herdr_still_reminds_me() {
+    let computer = Computer::new();
+    let host = computer.host.clone();
+    let chat = || FakeOtherChat::new("nestor", "refunds", "Refund retries");
+    let chat = || chat().can(&["read", "send", "answer"]);
+    host.herdr(Herdr::NotInstalled);
+    host.has_sources([FakeSource::new("nestor", "Nestor")]);
+    host.shows_elsewhere([chat()]);
+    let mut running = Running::with_the_host_of(computer);
+    running.finish_retries();
+    running.apply(Action::TurnNotifications(true));
+    choose(&mut running, STILL_WAITING, true);
+    host.source_is("nestor", "not_running");
+    running.settle();
+    host.source_is("nestor", "available");
+    running.settle();
+    let request = approval("a", "t1", "command", "ls");
+    let requests = host.agent_requests();
+    requests.opens(asked_elsewhere(request, "nestor:refunds"));
+    host.shows_elsewhere([chat().status("blocked")]);
+    running.settle();
+    running.wait(16 * MINUTE);
+    let told = running.state().notifications().iter();
+    let reminders = told.filter(|told| told.kind == STILL_WAITING);
+    assert_eq!(reminders.count(), 1);
+}
+
+#[test]
+fn a_wait_goes_on_counting_while_herdr_restarts() {
+    let mut running = at_work();
+    asks(&mut running, "a");
+    running.wait(10 * MINUTE);
+    running.computer.host.herdr(Herdr::NotRunning);
+    running.settle();
+    running.computer.host.herdr(Herdr::Running);
+    running.settle();
+    running.wait(6 * MINUTE);
+    assert_eq!(told(&running).last(), Some(&REMINDER));
+}
+
+#[test]
+fn a_line_taken_back_after_it_broke_still_reminds_me() {
+    let mut running = at_work();
+    running.computer.host.takes_lines_back();
+    running.computer.host.goes_offline();
+    running.wait(3);
+    reconnects(&mut running);
+    asks(&mut running, "a");
+    running.wait(16 * MINUTE);
+    assert_eq!(told(&running), [REMINDER]);
+}
+
+#[test]
+fn a_wait_that_ended_while_i_changed_the_connection_is_not_told() {
+    const STUDIO: &str = "me@studio.example";
+    let computer = Computer::new();
+    let host = computer.host.clone();
+    host.identifies_as("studio");
+    host.shows([FakeChat::new("t1", "Refund retries").status("working")]);
+    computer.ssh().leads_to(STUDIO, &host);
+    let mut running = Running::with_the_host_of(computer);
+    let id = running.state().hosts[0].id.clone();
+    running.apply(Action::AddConnectionTo(id.clone()));
+    running.apply(Action::EnterSshDestination);
+    running.apply(Action::JoinOverSsh(Typed::new(STUDIO)));
+    running.apply(Action::AddAsConnectionMethod);
+    running.apply(Action::CancelAddingHost);
+    running.settle();
+    running.apply(Action::TurnNotifications(true));
+    choose(&mut running, STILL_WAITING, true);
+    asks(&mut running, "a");
+    running.wait(10 * MINUTE);
+    host.holds("agent_requests.subscribe");
+    let connections = running.state().hosts[0].connections.all();
+    let other = connections[1].id.clone();
+    running.apply(Action::UseConnection(id, other));
+    running.settle();
+    host.agent_requests().closes("a", "answered_on_terminal");
+    running.wait(10 * MINUTE);
+    assert_eq!(running.status(), HostStatus::Connected);
+    let reminders = told(&running).into_iter().filter(|told| *told == REMINDER);
+    assert_eq!(reminders.count(), 0);
+}
+
+#[test]
+fn every_switch_above_a_reminder_still_counts() {
+    let turned_off: [fn(&Running) -> Action; 3] = [
+        |running| Action::TurnHostNotifications(running.state().hosts[0].id.clone(), false),
+        |running| Action::ToggleMute(running.key("Refund retries")),
+        |_| Action::TurnNotifications(false),
+    ];
+    for turn_off in turned_off {
+        let mut running = at_work();
+        let turn_off = turn_off(&running);
+        running.apply(turn_off);
+        asks(&mut running, "a");
+        running.wait(16 * MINUTE);
+        assert_eq!(told(&running), []);
+    }
+}
+
+#[test]
+fn the_choice_to_be_reminded_goes_with_the_host() {
+    let mut running = at_work();
+    assert!(running.settings().contains("still_waiting"));
+    running.remove_first();
+    running.settle();
+    assert!(!running.settings().contains("still_waiting"));
+}
+
+#[test]
+fn settings_from_before_reminders_open_with_them_off() {
+    let running = at_work();
+    let file = running.computer.settings_file();
+    let mut kept: Value = serde_json::from_str(&running.settings()).expect("設定");
+    forget(&mut kept, "still_waiting");
+    let computer = running.computer;
+    drop(running.desktop);
+    fs::write(file, kept.to_string()).expect("寫設定");
+    let mut running = Running::on(computer);
+    running.finish_retries();
+    assert_eq!(running.names(), ["Studio Mac"]);
+    assert!(running.state().notifies);
+    let host = &running.state().hosts[0];
+    assert!(!host.notifications.chooses(STILL_WAITING));
+}
+
+fn forget(value: &mut Value, name: &str) {
+    match value {
+        Value::Object(fields) => {
+            fields.retain(|field, _| !field.contains(name));
+            fields.values_mut().for_each(|value| forget(value, name));
+        }
+        Value::Array(all) => {
+            all.retain(|one| one.as_str() != Some(name));
+            all.iter_mut().for_each(|value| forget(value, name));
+        }
+        _ => {}
+    }
 }

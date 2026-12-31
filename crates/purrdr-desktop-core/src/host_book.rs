@@ -855,6 +855,11 @@ impl Hosts {
         host.is_some_and(|host| host.status() == HostStatus::Connected)
     }
 
+    pub fn is_only_refused(&self, id: &HostId) -> bool {
+        let watching = self.host(id).and_then(Kept::watching);
+        watching.is_some_and(|watching| matches!(watching.link, Link::Refused(..)))
+    }
+
     pub fn presence(&self, id: &HostId) -> Presence {
         self.host(id).map_or(Presence::GivenUp, Kept::presence)
     }
