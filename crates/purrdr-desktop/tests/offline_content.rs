@@ -3,7 +3,7 @@ mod support;
 use std::time::Duration;
 
 use gpui_kit::{AnyWindowHandle, TestAppContext};
-use purrdr_desktop::System;
+use purrdr_desktop::{QuitAskedBy, QuitRequests, System};
 use purrdr_desktop_core::Viewer;
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
 use support::{Notices, Screen, TrayArea, add_host, drawn, type_text};
@@ -192,6 +192,62 @@ fn quitting_asks_first_when_messages_would_be_lost(cx: &mut TestAppContext) {
     quits_from_the_tray(&mut screen);
     screen.answer(main, true);
     assert!(screen.tray.look().is_none());
+}
+
+fn waits_in_memory_only(cx: &mut TestAppContext) -> (Screen<'_>, QuitRequests) {
+    let mut screen = with_two_chats(System::Mac, cx);
+    let requests = screen.cx.update(|cx| QuitRequests::new(cx));
+    turns_off(&mut screen);
+    goes_offline(&mut screen);
+    says_later(&mut screen);
+    (screen, requests)
+}
+
+#[gpui_kit::test]
+fn quitting_from_the_dock_asks_first(cx: &mut TestAppContext) {
+    let (mut screen, requests) = waits_in_memory_only(cx);
+    let main = screen.main;
+    assert!(!requests.may_quit(QuitAskedBy::Person));
+    screen.settle();
+    assert!(screen.is_asked(main, "1 Message Hasn’t Been Sent"));
+    screen.answer(main, false);
+    assert!(screen.shows(main, "Queued · Lost when you quit Purrdr"));
+    assert!(!requests.may_quit(QuitAskedBy::Person));
+    screen.settle();
+    screen.answer(main, true);
+    assert!(requests.may_quit(QuitAskedBy::Person));
+}
+
+#[gpui_kit::test]
+fn quitting_from_the_dock_asks_after_every_window_is_closed(cx: &mut TestAppContext) {
+    let (mut screen, requests) = waits_in_memory_only(cx);
+    let main = screen.main;
+    screen.step(main, |window, _| window.remove_window());
+    assert!(!requests.may_quit(QuitAskedBy::Person));
+    screen.settle();
+    let main = screen.cx.windows()[0];
+    assert!(screen.is_asked(main, "1 Message Hasn’t Been Sent"));
+}
+
+#[gpui_kit::test]
+fn signing_out_does_not_wait_for_an_answer(cx: &mut TestAppContext) {
+    let (mut screen, requests) = waits_in_memory_only(cx);
+    let main = screen.main;
+    assert!(requests.may_quit(QuitAskedBy::System));
+    screen.settle();
+    assert!(!screen.is_asked(main, "1 Message Hasn’t Been Sent"));
+}
+
+#[gpui_kit::test]
+fn quitting_from_the_dock_does_not_ask_when_nothing_is_lost(cx: &mut TestAppContext) {
+    let mut screen = with_two_chats(System::Mac, cx);
+    let requests = screen.cx.update(|cx| QuitRequests::new(cx));
+    goes_offline(&mut screen);
+    says_later(&mut screen);
+    let main = screen.main;
+    assert!(requests.may_quit(QuitAskedBy::Person));
+    screen.settle();
+    assert!(!screen.is_asked(main, "1 Message Hasn’t Been Sent"));
 }
 
 #[gpui_kit::test]

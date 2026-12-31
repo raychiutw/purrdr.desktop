@@ -95,3 +95,51 @@ fn the_log_is_exported_after_every_window_is_closed(cx: &mut TestAppContext) {
     let main = screen.cx.windows()[0];
     screen.find(main, "choose-log-place");
 }
+
+fn is_told_after(system: System, ends: impl FnOnce(&mut Screen), cx: &mut TestAppContext) -> bool {
+    let mut screen = Screen::open_as(system, cx);
+    add_host(&mut screen, "Studio Mac");
+    ends(&mut screen);
+    let next = screen.computer.open("en-US");
+    next.state().diagnostics.closed_unexpectedly
+}
+
+fn signs_out(screen: &mut Screen) {
+    screen.cx.update(|cx| cx.shutdown());
+}
+
+#[gpui_kit::test]
+fn signing_out_of_a_mac_is_not_unexpected(cx: &mut TestAppContext) {
+    assert!(!is_told_after(System::Mac, signs_out, cx));
+}
+
+#[gpui_kit::test]
+fn signing_out_of_windows_is_not_unexpected(cx: &mut TestAppContext) {
+    assert!(!is_told_after(System::Windows, signs_out, cx));
+}
+
+#[gpui_kit::test]
+fn signing_out_of_linux_is_not_unexpected(cx: &mut TestAppContext) {
+    assert!(!is_told_after(System::Linux, signs_out, cx));
+}
+
+#[gpui_kit::test]
+fn being_stopped_without_a_warning_is_unexpected(cx: &mut TestAppContext) {
+    assert!(is_told_after(System::CURRENT, |_| {}, cx));
+}
+
+#[cfg(target_os = "linux")]
+#[gpui_kit::test]
+fn the_system_asking_linux_to_end_it_quits(cx: &mut TestAppContext) {
+    use std::time::{Duration, Instant};
+
+    let mut screen = Screen::open_as(System::Linux, cx);
+    screen.cx.update(purrdr_desktop::quit_when_asked);
+    signal_hook::low_level::raise(signal_hook::consts::SIGTERM).expect("送出結束的要求");
+    let started = Instant::now();
+    while screen.tray.look().is_some() {
+        assert!(started.elapsed() < Duration::from_secs(10));
+        std::thread::sleep(Duration::from_millis(10));
+        screen.settle();
+    }
+}
