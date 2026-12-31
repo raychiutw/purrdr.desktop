@@ -89,6 +89,7 @@ pub const PROGRESS_WIDTH: Pixels = px(120.);
 pub const STEPS_HEIGHT: Pixels = px(32.);
 pub const LETTERS_MARK: Pixels = px(28.);
 pub const LETTER_INSET: Pixels = px(32.);
+pub const LETTER_HEADING: DefiniteLength = relative(0.5);
 pub const REQUEST_WIDTH: Pixels = px(638.);
 pub const REQUEST_SHARE: f32 = 0.32;
 pub const REQUEST_SHARE_WITH_CHOICES: f32 = 0.22;

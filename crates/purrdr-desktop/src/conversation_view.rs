@@ -1995,7 +1995,7 @@ fn letters_card(
         .w_full()
         .h_auto()
         .min_h(layout::STEPS_HEIGHT)
-        .py(layout::TIGHT_GAP)
+        .py(layout::GAP)
         .accessibility_label(label)
         .aria_expanded(letters.unfolded)
         .child(
@@ -2091,29 +2091,28 @@ fn letter_card(
         true => (None, Some(h_flex().w_full().justify_end().child(copy))),
         false => {
             let time = letter.at.map(|at| told_shortly(at, now, words.0));
-            let who = h_flex()
-                .flex_1()
-                .min_w_0()
-                .flex_wrap()
-                .gap_x(layout::TIGHT_GAP * 2.)
-                .text_size(sized(layout::BODY_TEXT, look.size))
-                .child(
-                    div()
-                        .max_w_full()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(letter.who(words.0).to_owned()),
-                )
-                .children(subject.map(|_| div().text_color(quiet).child("·")))
-                .children(subject.map(|subject| {
-                    let subject = found_in(subject.clone(), &letter.id, look, cx);
-                    div().max_w_full().text_color(quiet).child(subject)
-                }));
-            let heading = h_flex()
-                .w_full()
+            let who = labelled(
+                part(id, "heading"),
+                Role::Label,
+                letter.heading(words.0).into(),
+            )
+            .flex_1()
+            .min_w(layout::LETTER_HEADING)
+            .text_size(sized(layout::BODY_TEXT, look.size))
+            .child(headed_by(letter, look, cx));
+            let beside = h_flex()
+                .flex_none()
+                .ml_auto()
                 .gap(layout::GAP)
-                .child(who)
                 .children(time.map(|time| letter_time(id, time, look, cx)))
                 .child(copy);
+            let heading = h_flex()
+                .w_full()
+                .flex_wrap()
+                .items_start()
+                .gap_x(layout::GAP)
+                .child(who)
+                .child(beside);
             (Some(heading), None)
         }
     };
@@ -2136,6 +2135,24 @@ fn letter_card(
                 .child(marked(text, Vec::new(), &marks, false, cx))
         }))
         .children(below)
+}
+
+fn headed_by(letter: &AgentLetter, look: &StepsLook, cx: &App) -> StyledText {
+    let heading = letter.heading(look.words.0);
+    let who = letter.who(look.words.0).len();
+    let looks = [
+        (0..who, FontWeight::SEMIBOLD.into()),
+        (who..heading.len(), cx.theme().muted_foreground.into()),
+    ];
+    let found = letter.subject.as_deref().map(|subject| {
+        let start = heading.len() - subject.len();
+        let marks = marks(subject, look.finding, &letter.id, HitPlace::Input);
+        let marks = marks.iter().map(|mark| mark.style(false, cx));
+        let marks = marks.map(|(at, look)| (start + at.start..start + at.end, look));
+        marks.collect::<Vec<_>>()
+    });
+    let found = found.unwrap_or_default();
+    StyledText::new(heading).with_highlights(combine_highlights(looks, found))
 }
 
 fn letter_time(
