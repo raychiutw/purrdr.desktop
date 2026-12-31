@@ -253,8 +253,7 @@ fn the_relay_takes_over(mut screen: Screen, chat: &str, told: &[&str], asks: &st
     screen.settle();
     screen.click_label(main, chat);
     let paths = vec![files.notes(), files.of_size("spec.pdf", 18 * MEGABYTE)];
-    screen.step(main, |window, _| window.activate_window());
-    screen.press(ATTACH);
+    screen.press_in(main, ATTACH);
     screen.cx.simulate_path_prompt_response(|_| Some(paths));
     screen.settle();
     wait_for(&mut screen, "spec.pdf, 19 MB");
