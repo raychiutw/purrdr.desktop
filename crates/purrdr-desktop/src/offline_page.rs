@@ -1,15 +1,14 @@
 use gpui_kit::component::button::Button;
-use gpui_kit::component::{Disableable as _, IconName, Sizable as _, h_flex, v_flex};
+use gpui_kit::component::{Disableable as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
-use gpui_kit::{App, Div, Role, div};
-use purrdr_desktop_core::{Action, OfflineContent, OfflineNews, State, Text, Token, told_size};
+use gpui_kit::{App, Div, div};
+use purrdr_desktop_core::{Action, OfflineContent, OfflineNews, State, Text, told_size};
 
 use crate::controls::{ButtonLook as _, Switch};
-use crate::parts::{
-    Words, card, choice, explained, heading, labelled, note, paragraph, small_note,
-};
+use crate::parts::{Words, card, choice, heading, paragraph, small_note};
 use crate::system_panels::Question;
-use crate::{app, layout, theme};
+use crate::upkeep_parts::{Mark, outcome};
+use crate::{app, layout};
 
 pub fn section(state: &State, words: &Words, cx: &App) -> Div {
     let kept = &state.offline_content;
@@ -30,7 +29,7 @@ pub fn section(state: &State, words: &Words, cx: &App) -> Div {
                     card.child(space(state, words, cx))
                 }),
         )
-        .children(kept.news.and_then(|news| told(news, words, cx)))
+        .children(kept.news.map(|news| told(news, words, cx)))
         .when(!kept.is_on, |section| {
             let told = small_note(words.get(Text::QueuedOnlyInMemory), cx);
             section.child(div().px(layout::WIDE_GAP).child(told))
@@ -136,23 +135,21 @@ fn clear(state: &State, label: Text, words: &Words, cx: &App) -> Button {
         })
 }
 
-fn told(news: OfflineNews, words: &Words, cx: &App) -> Option<Div> {
-    let status = |text: String| {
-        let shown = labelled("offline-news", Role::Status, text.clone().into());
-        div()
-            .px(layout::WIDE_GAP)
-            .child(shown.child(note(&text, cx)))
-    };
-    let trouble = |title: &str, told, button| {
-        let color = theme::color(Token::StatusNeedsYou, cx);
-        let icon = IconName::TriangleAlert;
-        explained(icon, color, title, words.get(told), button, cx)
-    };
-    Some(match news {
-        OfflineNews::Clearing => status(words.get(Text::ClearingOffline).to_owned()),
+fn mark(news: OfflineNews) -> Mark {
+    match news {
+        OfflineNews::Clearing => Mark::Busy,
+        OfflineNews::Cleared { .. } => Mark::Good,
+        OfflineNews::NotCleared { .. } => Mark::Trouble,
+        OfflineNews::DiskFull => Mark::Caution,
+    }
+}
+
+fn told(news: OfflineNews, words: &Words, cx: &App) -> Div {
+    let (title, told, next) = match news {
+        OfflineNews::Clearing => (words.get(Text::ClearingOffline).to_owned(), None, None),
         OfflineNews::Cleared { freed } => {
             let told = words.get(Text::OfflineCleared);
-            status(told.replace("{size}", &told_size(freed)))
+            (told.replace("{size}", &told_size(freed)), None, None)
         }
         OfflineNews::NotCleared { left } => {
             let title = words.get(Text::OfflineNotCleared);
@@ -161,19 +158,33 @@ fn told(news: OfflineNews, words: &Words, cx: &App) -> Option<Div> {
                 .plain(cx)
                 .label(words.get(Text::TryAgain))
                 .on_click(|_, _, cx| app::apply_later(Action::ClearOfflineContent, cx));
-            trouble(&title, Text::OfflineFilesInUse, Some(again))
+            (title, Some(Text::OfflineFilesInUse), Some(again))
         }
-        OfflineNews::DiskFull => trouble(
-            words.get(Text::NoSpaceForOffline),
-            Text::ResumesWithSpace,
-            None,
-        ),
-    })
+        OfflineNews::DiskFull => {
+            let title = words.get(Text::NoSpaceForOffline).to_owned();
+            (title, Some(Text::ResumesWithSpace), None)
+        }
+    };
+    let told = told.map(|told| words.get(told));
+    outcome(mark(news), &title, told, next, cx)
 }
 
 fn counted_chats(count: usize, words: &Words) -> String {
     match count {
         1 => words.get(Text::OneChat).to_owned(),
         count => words.counted(Text::SomeChats, count),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_happened_to_offline_content_is_marked_as_it_went() {
+        assert_eq!(mark(OfflineNews::Clearing), Mark::Busy);
+        assert_eq!(mark(OfflineNews::Cleared { freed: 1 }), Mark::Good);
+        assert_eq!(mark(OfflineNews::NotCleared { left: 3 }), Mark::Trouble);
+        assert_eq!(mark(OfflineNews::DiskFull), Mark::Caution);
     }
 }

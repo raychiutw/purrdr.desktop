@@ -116,6 +116,7 @@ const MAC_KEYS: &[&str] = &[
     "cmd--: SmallerText",
     "cmd-0: DefaultTextSize",
     "cmd-=: LargerText",
+    "cmd-?: OpenHelp",
     "cmd-c: CopyText in Terminal",
     "cmd-f: Find",
     "cmd-g: FindNext",

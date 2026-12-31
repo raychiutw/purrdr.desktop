@@ -566,8 +566,16 @@ pub fn text_button(id: impl Into<ElementId>, color: Hsla, cx: &App) -> Button {
 }
 
 pub fn try_again(id: impl Into<ElementId>, host: &Host, words: &Words, cx: &App) -> Button {
+    tries_again(
+        text_button(id, theme::color(Token::AccentText, cx), cx),
+        host,
+        words,
+    )
+}
+
+pub fn tries_again(button: Button, host: &Host, words: &Words) -> Button {
     let id_to_try = host.id.clone();
-    text_button(id, theme::color(Token::AccentText, cx), cx)
+    button
         .flex_none()
         .label(words.get(Text::TryAgain))
         .accessibility_label(words.about(Text::TryHostAgain, &host.name))

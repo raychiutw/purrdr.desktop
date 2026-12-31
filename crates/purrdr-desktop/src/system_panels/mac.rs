@@ -275,6 +275,8 @@ fn show_alert(
         }
         None => only_button(&alert, &question.yes, main_thread),
     }
+    let shown = alert.window();
+    shown.setPreventsApplicationTerminationWhenModal(false);
     let has_other = other.is_some();
     let answered = RcBlock::new(move |button| {
         told(if button == NSAlertFirstButtonReturn {

@@ -15,7 +15,7 @@ use crate::parts::{Words, bordered_card, card, labelled, small_note};
 use crate::system::habits;
 use crate::{app, layout, theme};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
     Busy,
     Good,
@@ -23,6 +23,15 @@ pub enum Mark {
     Caution,
     Trouble,
     Locked,
+}
+
+impl Mark {
+    fn title_color(self) -> Token {
+        match self {
+            Self::Trouble => Token::Destructive,
+            Self::Busy | Self::Good | Self::Info | Self::Caution | Self::Locked => Token::Ink,
+        }
+    }
 }
 
 pub struct Door {
@@ -201,7 +210,7 @@ pub fn fact(name: Text, value: &str, next: Option<Button>, words: &Words, cx: &A
         .children(next.map(Button::flex_none))
 }
 
-fn mark(mark: Mark, cx: &App) -> AnyElement {
+pub fn mark(mark: Mark, cx: &App) -> AnyElement {
     let color = match mark {
         Mark::Busy | Mark::Good => theme::color(Token::AccentText, cx),
         Mark::Info | Mark::Locked => cx.theme().muted_foreground,
@@ -225,12 +234,27 @@ pub fn outcome(
     next: Option<Button>,
     cx: &App,
 ) -> Div {
-    let color = matches!(shown, Mark::Trouble).then(|| cx.theme().danger);
-    let title = title.to_owned();
     let label = match told {
         Some(told) => format!("{title} {told}"),
-        None => title.clone(),
+        None => title.to_owned(),
     };
+    let id = format!("outcome {title}");
+    outcome_read_as(id, label, shown, title, told, next, cx)
+}
+
+pub fn outcome_read_as(
+    id: impl Into<ElementId>,
+    label: String,
+    shown: Mark,
+    title: &str,
+    told: Option<&str>,
+    next: Option<Button>,
+    cx: &App,
+) -> Div {
+    let title = div()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(theme::color(shown.title_color(), cx))
+        .child(title.to_owned());
     bordered_card(cx).child(
         h_flex()
             .w_full()
@@ -243,18 +267,13 @@ pub fn outcome(
                     .child(mark(shown, cx)),
             )
             .child(
-                labelled(format!("outcome {title}"), Role::Status, label.into())
+                labelled(id, Role::Status, label.into())
                     .flex()
                     .flex_col()
                     .flex_1()
                     .min_w_0()
                     .gap(layout::TIGHT_GAP)
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .when_some(color, Styled::text_color)
-                            .child(title),
-                    )
+                    .child(title)
                     .children(told.map(|told| {
                         let quiet = cx.theme().muted_foreground;
                         div().text_color(quiet).child(told.to_owned())
@@ -319,4 +338,17 @@ pub fn too_old(host: &Host, title: Text, words: &Words, cx: &App) -> Div {
         .disabled(!host.is_reached)
         .on_click(move |_, _, cx| act(&id, UpkeepAct::Show(HostPart::HostService), cx));
     outcome(Mark::Info, words.get(title), None, Some(next), cx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_failure_has_a_red_title() {
+        assert_eq!(Mark::Trouble.title_color(), Token::Destructive);
+        for calm in [Mark::Busy, Mark::Good, Mark::Info, Mark::Caution] {
+            assert_eq!(calm.title_color(), Token::Ink, "{calm:?}");
+        }
+    }
 }

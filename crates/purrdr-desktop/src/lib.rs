@@ -8,7 +8,6 @@ mod app;
 mod approval_card;
 mod arrangement;
 mod ask_about_notifications;
-#[cfg(target_os = "linux")]
 mod asked_to_quit;
 mod assets;
 mod attachments_view;
@@ -86,6 +85,7 @@ mod placement;
 mod platform_ime;
 mod question;
 mod question_card;
+mod quit_requests;
 mod quote_view;
 mod relay_page;
 mod relay_quota;
@@ -130,7 +130,6 @@ pub use app::{
     start_as, terminal_view,
 };
 pub use arrangement::Arrangement;
-#[cfg(target_os = "linux")]
 pub use asked_to_quit::quit_when_asked;
 pub use assets::Assets;
 pub use commands::{
@@ -144,6 +143,7 @@ pub use login_item::{LoginItem, LoginItemNews, system_login_item};
 pub use menu::{Choice, Menu, has_context_menu, opens_menu, pop_up_button};
 pub use notifier::{Clicks, Notifier, Permissions, Sounds, Withdrawn, system_notifier};
 pub use opened_link::{Links, link_of_this_run, listen_for_links};
+pub use quit_requests::{QuitAskedBy, QuitRequests};
 pub use system::System;
 pub use system_files::{SystemFiles, use_system_files};
 pub use system_panels::{Answer, MenuLine, MenuPlace, Question, SystemPanels, use_system_panels};

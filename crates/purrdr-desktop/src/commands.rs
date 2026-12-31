@@ -1742,8 +1742,8 @@ pub static COMMANDS: &[Command] = &[
         does: run::<BringAllToFront>(|cx| cx.defer(app::bring_all_to_front)),
     },
     Command {
-        name: |_| Text::PurrdrHelp,
-        keys: Keys::NONE,
+        name: |now| now.on_system(Text::PurrdrHelpOnMac, Text::PurrdrHelp),
+        keys: Keys::new(&["cmd-?"], &[]),
         place: Place::new(TopMenu::Help, 0).in_window_help(0, 0),
         can_use: |_| true,
         does: run::<OpenHelp>(|cx| cx.open_url(HELP)),

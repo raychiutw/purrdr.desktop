@@ -615,6 +615,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 | 全螢幕 | Control-Cmd+F | F11 | |
 | 重新載入 | Cmd+R | F5、Ctrl+R | Windows、Linux 在終端機時送到主機 |
 | 結束 | Cmd+Q | Ctrl+Shift+Q | |
+| 輔助說明 | Cmd+? | — | |
 | 新增聊天 | Cmd+N | Ctrl+N | Windows、Linux 在終端機時送到主機 |
 | 新增主機 | Shift+Cmd+N | Ctrl+Shift+N | |
 | 在對話裡尋找 | Cmd+F | Ctrl+F | 在終端機時不作用;Windows、Linux 送到主機 |
@@ -663,7 +664,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 | 移動、選用指令,關閉選單 | 上、下,Return 或 Tab,Esc | 上、下,Enter 或 Tab,Esc | 指令選單出現時 |
 
 - 「編輯」選單:復原、重做、剪下、拷貝、貼上、全選,作用在有鍵盤焦點的輸入框、對話或終端機;終端機只有拷貝與貼上。最下面的「尋找」裡有尋找、找下一個、找上一個與搜尋聊天。不能用的停用。
-- 「輔助說明」選單:使用說明(README)、聯絡支援(網頁)、回報問題(GitHub 的 issues);後兩項照定案圖加「…」;Windows、Linux 多一項「檢查更新」,macOS 的在 Purrdr 選單。只有 macOS 有「編輯」選單。
+- 「輔助說明」選單:使用說明(README;macOS 是「Purrdr 輔助說明」)、聯絡支援(網頁)、回報問題(GitHub 的 issues);後兩項照定案圖加「…」;Windows、Linux 多一項「檢查更新」,macOS 的在 Purrdr 選單。只有 macOS 有「編輯」選單。
 - macOS 的「顯示方式」選單:側邊欄、[聊天面板](#聊天面板)、[重新載入](#重新載入)、放大與縮小對話文字、預設大小、顯示主機、排序方式、終端機文字的大小與「終端機配色」(看得到終端機時)、全螢幕。Windows、Linux 的文字大小、「排序方式」「顯示主機」在選單鈕裡。還沒有主機時停用「排序方式」「顯示主機」;在終端機或已經到上下限時停用文字大小。
 - 「聊天」選單:下一個、上一個、[下一個需要你的](docs/design/prototype/updates-and-chats/NextNeedsYou.png)、附加檔案、[在新視窗中打開](#聊天自己的視窗)、顯示終端機或對話、[顯示版面](#多-pane-的版面圖)、只有終端機的 Tab、[變更](#變更與差異)的子選單、停止[背景子 Agent](#背景子-agent)、釘選或取消釘選、靜音或取消靜音、標成未讀,接著一區是[重新命名 Tab、關閉 Tab](#重新命名與關閉-tab)與[新增 Worktree](#新增-worktree),最下面是[重新命名與關閉 Workspace](#重新命名與關閉-workspace)。Windows、Linux 在選單鈕的「聊天」裡,最上面多了「在對話裡尋找…」與「搜尋聊天」,其餘相同。
 - 「下一個需要你的聊天」照列表的順序(釘選的在前)往下找,到最後回到第一個;篩選主機與搜尋不影響。打開後焦點在輸入框。沒有需要你的聊天時停用。
@@ -793,6 +794,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 原型:[「＋」選單](docs/design/prototype/orca-and-ade/PlusMenu.png)、[各種選單](docs/design/prototype/orca-and-ade/NewItemMenus.png)、[在專案中新增](docs/design/prototype/orca-and-ade/NewInProject.png)、[新增 Bot](docs/design/prototype/orca-and-ade/NewBot.png)、[新增 Bot 群組](docs/design/prototype/orca-and-ade/NewBotGroup.png)、[新增資料夾](docs/design/prototype/orca-and-ade/NewFolder.png)、[各種狀態](docs/design/prototype/orca-and-ade/NewItemStates.png)
 
 - 「＋」與「檔案」選單依工具分段,只列主機說能新增的種類;不認得的種類略過。只有一種時不出現選單,直接打開表單。Cmd+N 打開目前主機的第一種;其他來源的表單已經開著,但屬於另一台主機時,改開目前主機的(在表單裡自己換過的主機不受影響)。完全不能新增時,選單寫出原因與下一步。主機服務太舊、herdr 也沒有連上時,照樣列出其他工具的種類,但不能選,下面說明要更新並附上按鈕;herdr 能用時只有新增聊天。
+- 「新增聊天」目前只在 herdr 列出。其他工具回報能新增一般聊天時先略過,因為主機還沒有在那個工具新增一般聊天的操作。
 - 在專案中新增的版面和新增聊天相同:主機、專案、工作區(開新的或用現有的)、聊天畫面或命令列、Agent 與它的設定、第一則訊息。專案和工作區的第二行寫完整的路徑。
 - 專案的選單最後可以加入其他資料夾,只瀏覽主機允許的範圍,也可以新增資料夾;名稱重複或不合規則時在欄位下方說明。加入後直接選好那個專案。
 - 選好的專案或工作區在主機上不見時清成「選一個專案」「選一個工作區」,重新選好才能開始,不自動換成別的。Bot 也一樣,要重選或改成「不指定」。
@@ -827,6 +829,7 @@ macOS 用系統選單列;Windows、Linux 從側欄上方的選單鈕進入。做
 - Linux 剛啟動、還不知道有沒有系統匣時關閉主視窗,先繼續執行,確定沒有才結束。
 - 主視窗關著時系統匣消失,自動打開主視窗。
 - 詢問要不要結束的視窗被關掉時,當成取消,之後可以再選「結束」。沒有系統匣又沒有其他視窗時,重新打開主視窗再問一次。
+- 從 macOS 的 Dock 結束和從選單結束一樣,有會遺失的內容時先詢問。系統登出、關機時不詢問也不擋下,也不算意外關閉。
 
 ## 登入時自動啟動
 

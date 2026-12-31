@@ -39,8 +39,8 @@ use crate::terminal_view::TerminalView;
 use crate::tray::{self, Tray, TrayChoice, TrayEvent, TrayEvents, TrayLook, TrayPresence};
 use crate::work_windows::{self, WorkWindow};
 use crate::{
-    agents_view, closing, diagnostic_view, dock, file_card, layout, placement, setup_code,
-    system_files, system_message, theme, web_pages,
+    agents_view, closing, diagnostic_view, dock, file_card, layout, placement, quit_requests,
+    setup_code, system_files, system_message, theme, web_pages,
 };
 
 const LETTING_GO: Duration = Duration::from_millis(150);
@@ -190,6 +190,7 @@ pub fn start_as(
         take_files(&desktop, cx);
         keep_tray(cx);
         keep_dock_number(cx);
+        keep_asking_first(cx);
         cx.defer(work_windows::keep_up);
     })
     .detach();
@@ -520,8 +521,18 @@ fn words(cx: &App) -> Words {
     Words(cx.global::<Shell>().desktop.read(cx).state().language)
 }
 
+pub fn would_lose_by_quitting(cx: &App) -> bool {
+    let shell = cx.global::<Shell>();
+    !shell.is_quitting && !LostByQuitting::of(shell.desktop.read(cx).state()).is_nothing()
+}
+
+fn keep_asking_first(cx: &App) {
+    quit_requests::ask_first(would_lose_by_quitting(cx), cx);
+}
+
 pub fn quit_now(cx: &mut App) {
     leave_tray(cx);
+    keep_asking_first(cx);
     cx.quit();
 }
 
