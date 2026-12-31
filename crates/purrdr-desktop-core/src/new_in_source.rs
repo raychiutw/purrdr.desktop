@@ -325,7 +325,7 @@ impl From<Error> for NewFolderTrouble {
     fn from(error: Error) -> Self {
         match error {
             Error::FileExists | Error::NameTaken => Self::NameTaken,
-            Error::InvalidName => Self::InvalidName,
+            Error::InvalidName | Error::InvalidFolder => Self::InvalidName,
             Error::OutsideAllowedRoots | Error::FolderNotAllowed => Self::NotAllowed,
             error => match Cause::from(error) {
                 Cause::Line(_) => Self::Offline,

@@ -595,6 +595,11 @@ fn a_new_folder_is_made_where_i_look_and_is_selected() {
         assert_eq!(trouble(&running), None);
         on_new_folder(&mut running, NewFolderAct::Create);
         assert_eq!(trouble(&running), Some(NewFolderTrouble::InvalidName));
+        host.refuses("files.mkdir", "invalid_message");
+        on_new_folder(&mut running, NewFolderAct::Name(Typed::new("a:b")));
+        on_new_folder(&mut running, NewFolderAct::Create);
+        assert_eq!(trouble(&running), Some(NewFolderTrouble::InvalidName));
+        host.accepts("files.mkdir");
         host.has_folders("/home/ada", ["billing", "ledger", "payments"]);
         on_new_folder(&mut running, NewFolderAct::Name(Typed::new(" ledger ")));
         on_new_folder(&mut running, NewFolderAct::Create);
