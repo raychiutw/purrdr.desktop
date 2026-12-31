@@ -22,6 +22,11 @@ const FIND: &str = if cfg!(target_os = "macos") {
 } else {
     "ctrl-f"
 };
+const BIGGER: &str = if cfg!(target_os = "macos") {
+    "cmd-+"
+} else {
+    "ctrl-+"
+};
 
 fn with_two_sources(cx: &mut TestAppContext) -> Screen<'_> {
     shows_two_sources(Screen::open(cx))
@@ -367,7 +372,7 @@ fn the_heads_of_agent_messages_can_be_read_larger(cx: &mut TestAppContext) {
     let usual = heads(&mut screen);
     screen.come_back(main);
     for _ in 0..4 {
-        screen.choose("Make Text Bigger");
+        screen.press(BIGGER);
     }
     let larger = heads(&mut screen);
     assert!(larger.0 > usual.0, "{larger:?} {usual:?}");
@@ -378,7 +383,10 @@ fn the_heads_of_agent_messages_can_be_read_larger(cx: &mut TestAppContext) {
 fn a_chat_without_a_terminal_can_still_be_searched(cx: &mut TestAppContext) {
     let mut screen = can_do(&["read"], cx);
     let main = screen.main;
-    assert!(!screen.can_choose("Show Terminal"));
+    assert!(!screen.has(main, "show-terminal"));
+    if cfg!(target_os = "macos") {
+        assert!(!screen.can_choose("Show Terminal"));
+    }
     screen.press(FIND);
     assert!(screen.has(main, "find-in-chat"));
 }

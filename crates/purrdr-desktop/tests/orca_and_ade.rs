@@ -1,6 +1,7 @@
 mod support;
 
-use gpui_kit::{AnyWindowHandle, ElementId, TestAppContext, test as gpui_test};
+use gpui_kit::test::TestQueryExt as _;
+use gpui_kit::{AnyWindowHandle, ElementId, Role, TestAppContext, test as gpui_test};
 use purrdr_desktop::System;
 use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{
@@ -127,10 +128,15 @@ fn choose_payments(screen: &mut Screen) {
             }
             _ => None,
         }),
-        None => None,
+        None => screen.step(main, |window, _| {
+            let items = window.find_all_by_role(Role::MenuItem);
+            let mut names = items.iter().filter_map(|item| item.label());
+            names
+                .find(|name| name.contains("payments"))
+                .map(str::to_owned)
+        }),
     };
-    let payments = payments.unwrap_or_else(|| "payments".to_owned());
-    screen.pick(main, &payments);
+    screen.pick(main, &payments.expect("payments 專案"));
     screen.settle();
 }
 

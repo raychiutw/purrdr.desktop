@@ -338,7 +338,11 @@ fn changes_notes_searching_and_stopping_are_told_in_chinese(cx: &mut TestAppCont
         "在聊天中討論",
         "找不到「發票」",
         "Claude Code 沒有停下來",
-        "強制結束⋯",
+        if cfg!(target_os = "macos") {
+            "強制結束⋯"
+        } else {
+            "強制結束…"
+        },
     ] {
         assert!(read.contains(told), "{told}: {read}");
     }

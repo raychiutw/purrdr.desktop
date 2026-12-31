@@ -6,9 +6,9 @@ use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 use purrdr_desktop::System;
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
-use support::{
-    Screen, add_host, in_chinese, misses, pick_chat, says, strike, tab_until, type_text,
-};
+#[cfg(unix)]
+use support::misses;
+use support::{Screen, add_host, in_chinese, pick_chat, says, strike, tab_until, type_text};
 
 fn reading(cx: &mut TestAppContext) -> Screen<'_> {
     reading_on(System::CURRENT, cx)

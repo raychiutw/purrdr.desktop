@@ -3,7 +3,9 @@ mod support;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use purrdr_desktop_core::{Action, OfflineNews, RowContent};
+#[cfg(unix)]
+use purrdr_desktop_core::OfflineNews;
+use purrdr_desktop_core::{Action, RowContent};
 use purrdr_desktop_testing::{Computer, FakeMessage};
 use support::Running;
 use support::writing::{open, opened, outgoing, send, talking, two_chats};

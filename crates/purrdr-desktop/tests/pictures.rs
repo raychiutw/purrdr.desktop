@@ -297,7 +297,11 @@ fn pictures_and_drawings_are_told_in_chinese(cx: &mut TestAppContext) {
         "外部圖片，沒有載入",
         "主機上已沒有這個檔案。",
         "放大圖表",
-        "拷貝原始內容",
+        if cfg!(target_os = "macos") {
+            "拷貝原始內容"
+        } else {
+            "複製原始內容"
+        },
         "無法排版這個數學式。",
     ] {
         assert!(read.contains(told), "{told}: {read}");
