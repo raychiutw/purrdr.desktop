@@ -1,5 +1,8 @@
 mod support;
 
+use std::fs;
+use std::path::Path;
+
 use purrdr_desktop_core::{
     Action, Blocked, Comment, LineIssue, NotSent, OutgoingStatus, Review, ReviewAct, ReviewBlocked,
     ReviewTold, Step, Typed, Viewer,
@@ -822,4 +825,52 @@ fn comments_that_cannot_be_sent_are_not_asked_about() {
     running.settle();
     try_to_send(&mut running);
     assert!(running.state().found_secrets().is_none());
+}
+
+fn is_inside(folder: &Path, wanted: &str) -> bool {
+    let mut entries = fs::read_dir(folder).expect("資料夾").flatten();
+    entries.any(|entry| {
+        let path = entry.path();
+        if path.is_dir() {
+            return is_inside(&path, wanted);
+        }
+        let kept = fs::read(path).unwrap_or_default();
+        String::from_utf8_lossy(&kept).contains(wanted)
+    })
+}
+
+#[test]
+fn comments_are_gone_after_starting_again_and_never_on_disk() {
+    let mut running = commented();
+    running.wait(5);
+    running.desktop.finish_saving();
+    assert!(!is_inside(running.computer.folder(), "Use UTC."));
+    let mut running = running.reopen();
+    running.finish_retries();
+    open(&mut running, "Refund retries");
+    assert!(review(&running).comments.is_empty());
+}
+
+#[test]
+fn sending_twice_in_a_row_sends_one_message() {
+    let mut running = commented();
+    on(&mut running, ReviewAct::List);
+    for _ in 0..2 {
+        running.desktop.apply(Action::OnReview(ReviewAct::Send));
+    }
+    running.settle();
+    on(&mut running, ReviewAct::Send);
+    assert_eq!(prompts(&running).len(), 1);
+}
+
+#[test]
+fn a_list_emptied_by_deleting_sends_nothing() {
+    let mut running = commented();
+    on(&mut running, ReviewAct::List);
+    let id = only(&running).id;
+    on(&mut running, ReviewAct::Delete(id));
+    assert!(!review(&running).may_send());
+    on(&mut running, ReviewAct::Send);
+    on(&mut running, ReviewAct::SendAsIs);
+    assert!(prompts(&running).is_empty());
 }

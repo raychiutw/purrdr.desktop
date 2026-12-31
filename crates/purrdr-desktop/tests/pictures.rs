@@ -1,8 +1,9 @@
 mod support;
 
 use gpui_kit::TestAppContext;
+use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{Computer, FakeChat, FakeMessage};
-use support::{OpenedBy, Screen, add_host, drawn};
+use support::{OpenedBy, Screen, add_host, drawn, strike};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const MB: usize = 1024 * 1024;
@@ -10,6 +11,15 @@ const MB: usize = 1024 * 1024;
 fn talking<'a>(
     computer: Computer,
     messages: Vec<FakeMessage>,
+    cx: &'a mut TestAppContext,
+) -> Screen<'a> {
+    open_chat(computer, messages, CHAT, cx)
+}
+
+fn open_chat<'a>(
+    computer: Computer,
+    messages: Vec<FakeMessage>,
+    chat: &str,
     cx: &'a mut TestAppContext,
 ) -> Screen<'a> {
     let mut screen = Screen::open_on(computer, cx);
@@ -20,7 +30,7 @@ fn talking<'a>(
     host.shows([FakeChat::new("t1", "Refund retries")]);
     screen.settle();
     let main = screen.main;
-    screen.click_label(main, CHAT);
+    screen.click_label(main, chat);
     screen.settle();
     screen
 }
@@ -237,4 +247,84 @@ fn many_pictures_side_by_side_all_stay_drawn(cx: &mut TestAppContext) {
             "{number}"
         );
     }
+}
+
+#[gpui_kit::test]
+fn pictures_of_another_message_are_not_stepped_to(cx: &mut TestAppContext) {
+    let (computer, mut messages) = two_pictures();
+    computer
+        .host
+        .files()
+        .has("/work/three.png", drawn(400, 200));
+    let other = FakeMessage::agent("a2", "![](/work/three.png)");
+    messages.push(other);
+    let mut screen = talking(computer, messages, cx);
+    let main = screen.main;
+    screen.click_label(main, "View two.png");
+    assert!(shows(&mut screen, "two.png, 2 of 2"));
+    screen.press("right");
+    assert!(shows(&mut screen, "two.png, 2 of 2"));
+}
+
+#[gpui_kit::test]
+fn a_computer_that_can_only_watch_sees_pictures(cx: &mut TestAppContext) {
+    let (computer, messages) = two_pictures();
+    computer.host.terminal().is_read_only();
+    let mut screen = talking(computer, messages, cx);
+    assert!(shows(&mut screen, "View Sales chart"));
+}
+
+#[gpui_kit::test]
+fn pictures_and_drawings_are_told_in_chinese(cx: &mut TestAppContext) {
+    let (computer, mut messages) = two_pictures();
+    let chinese = Action::ChooseLanguage(LanguageChoice::Fixed(Language::TraditionalChinese));
+    computer.open("en-US").apply(chinese);
+    for (id, text) in [
+        ("a2", "![](https://example.com/a.png)"),
+        ("a3", "![](/work/gone.png)"),
+        ("a4", "```mermaid\nflowchart LR\nA --> B\n```"),
+        ("a5", "$$\\sum_{i=1}^{n (a_i$$"),
+    ] {
+        messages.push(FakeMessage::agent(id, text));
+    }
+    let mut screen = open_chat(computer, messages, "Refund retries, 閒置, Studio Mac", cx);
+    screen.resize_to(1080., 1600.);
+    screen.settle();
+    let main = screen.main;
+    let read = screen.read_by_screen_reader(main).join("\n");
+    for told in [
+        "沒有說明文字的圖片",
+        "外部圖片，沒有載入",
+        "主機上已沒有這個檔案。",
+        "放大圖表",
+        "拷貝原始內容",
+        "無法排版這個數學式。",
+    ] {
+        assert!(read.contains(told), "{told}: {read}");
+    }
+}
+
+#[gpui_kit::test]
+fn the_keyboard_opens_a_picture_and_zooming_ends_somewhere(cx: &mut TestAppContext) {
+    let (computer, messages) = two_pictures();
+    let mut screen = talking(computer, messages, cx);
+    let main = screen.main;
+    let is_reached = |screen: &mut Screen| {
+        screen.press("tab");
+        screen.look_up("View Sales chart").focused() == Some(true)
+    };
+    assert!((0..40).any(|_| is_reached(&mut screen)));
+    strike(&mut screen, "enter");
+    assert!(shows(&mut screen, "Sales chart, 1 of 2"));
+    for key in ["-", "+"] {
+        let mut percents = Vec::new();
+        for _ in 0..12 {
+            screen.press(key);
+            let zoom = screen.find(main, "zoom");
+            percents.push(zoom.label().expect("比例").to_owned());
+        }
+        assert_eq!(percents[10], percents[11], "{percents:?}");
+    }
+    screen.press("0");
+    assert_eq!(screen.find(main, "zoom").label(), Some("100%"));
 }

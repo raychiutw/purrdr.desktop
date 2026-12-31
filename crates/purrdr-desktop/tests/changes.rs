@@ -2,8 +2,9 @@ mod support;
 
 use gpui_kit::TestAppContext;
 use purrdr_desktop::System;
+use purrdr_desktop_core::{Action, Language, LanguageChoice};
 use purrdr_desktop_testing::{FakeChat, FakeFile, FakeMessage};
-use support::{Screen, add_host};
+use support::{Screen, add_host, type_text};
 
 const CHAT: &str = "Refund retries, Idle, Studio Mac";
 const EXPORT: &str = "changed-Sources/CSVExport.swift";
@@ -61,6 +62,7 @@ fn the_panel_lists_what_changed(cx: &mut TestAppContext) {
     let main = screen.main;
     let read = screen.read_by_screen_reader(main);
     for expected in [
+        "csv-dates · 3 files",
         "Changed Files",
         "CSVExport.swift, Modified · Sources, +3 −2",
         "logo.png, Modified · Sources",
@@ -291,4 +293,53 @@ fn a_panel_opened_again_shows_the_open_file_wherever_it_is_now(cx: &mut TestAppC
     let opened = screen.look_up("File40.swift, Added · Sources, +1 −0");
     assert!(opened.bounds().top() >= sections.top());
     assert!(opened.bounds().bottom() <= sections.bottom());
+}
+
+#[gpui_kit::test]
+fn nothing_in_the_menus_changes_the_repository(cx: &mut TestAppContext) {
+    let mut screen = with_panel(System::Mac, cx);
+    for there in ["Reload Changes", "Next File", "Previous File"] {
+        assert!(screen.is_in_menus(there), "{there}");
+    }
+    for never in ["Commit", "Commit…", "Stage", "Discard Changes", "Revert"] {
+        assert!(!screen.is_in_menus(never), "{never}");
+    }
+}
+
+#[gpui_kit::test]
+fn changes_notes_searching_and_stopping_are_told_in_chinese(cx: &mut TestAppContext) {
+    let chinese = Action::ChooseLanguage(LanguageChoice::Fixed(Language::TraditionalChinese));
+    let mut screen = Screen::open_after(Some(chinese), cx);
+    screen.resize_to(1180., 1000.);
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    host.writes("t1", [FakeMessage::user("u1", "Hi")]);
+    host.changes().are("csv-dates", edited());
+    host.notes()
+        .says("t1", "日期用固定的格式。", Some("試算表會猜。"));
+    host.agent().stops_with("not_stopped", None, None);
+    host.shows([FakeChat::new("t1", "Refund retries").status("working")]);
+    screen.settle();
+    let main = screen.main;
+    screen.click_label(main, "Refund retries, 工作中, Studio Mac");
+    screen.click(main, "toggle-chat-panel");
+    screen.click_label(main, "停止");
+    screen.press(if cfg!(target_os = "macos") {
+        "cmd-f"
+    } else {
+        "ctrl-f"
+    });
+    type_text(&mut screen, "發票");
+    let read = screen.read_by_screen_reader(main).join("\n");
+    for told in [
+        "CSVExport.swift, 修改",
+        "深入了解",
+        "早就知道",
+        "在聊天中討論",
+        "找不到「發票」",
+        "Claude Code 沒有停下來",
+        "強制結束⋯",
+    ] {
+        assert!(read.contains(told), "{told}: {read}");
+    }
 }

@@ -311,3 +311,52 @@ fn a_program_is_told_the_way_windows_writes_it(cx: &mut TestAppContext) {
         "setup.exe, 程式 · 8 bytes · 只能存檔，不能直接開啟"
     ));
 }
+
+#[gpui_kit::test]
+fn what_cannot_be_copied_says_why_in_the_menu(cx: &mut TestAppContext) {
+    let content = vec![b'a'; 2_000_000];
+    let mut screen = with_file(System::Mac, "/work/notes.md", content, cx);
+    let main = screen.main;
+    screen.right_click_label(main, "notes.md, Text · 2 MB");
+    let lines = screen.panels.menu().expect("系統選單");
+    let copies = lines.into_iter().find_map(|line| match line {
+        MenuLine::Choice {
+            name,
+            detail,
+            is_disabled,
+            ..
+        } if name == "Copy Content" => Some((detail, is_disabled)),
+        _ => None,
+    });
+    let told = "Too large (2 MB). Save it instead".to_owned();
+    assert_eq!(copies, Some((Some(told), true)));
+}
+
+#[gpui_kit::test]
+fn a_file_the_host_refuses_still_gives_its_path(cx: &mut TestAppContext) {
+    let mut screen = with_file(System::Mac, "/work/notes.md", "one", cx);
+    let main = screen.main;
+    screen
+        .computer
+        .host
+        .files()
+        .says("/work/notes.md", "denied");
+    screen.click_label(main, "Open notes.md");
+    let refused = "notes.md, The host doesn't allow Purrdr to read this location.";
+    screen.right_click_label(main, refused);
+    screen.pick(main, "Copy Path");
+    assert_eq!(copied(&mut screen).as_deref(), Some("/work/notes.md"));
+}
+
+#[gpui_kit::test]
+fn a_copy_that_failed_says_nothing_was_copied(cx: &mut TestAppContext) {
+    let mut screen = with_file(System::Mac, "/work/notes.md", "one", cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
+    screen.right_click_label(main, "notes.md, Text · 3 bytes");
+    host.files().says("/work/notes.md", "missing");
+    screen.pick(main, "Copy Content");
+    let told = "notes.md: Nothing Was Copied, This file is no longer on the host.";
+    assert!(shows(&mut screen, told));
+    assert_ne!(copied(&mut screen).as_deref(), Some("one"));
+}

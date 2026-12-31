@@ -3,7 +3,7 @@ mod support;
 use purrdr_desktop_core::{
     Action, Blocked, ForceQuit, NotForced, StopTold, Stopping, Viewer, WindowEnd,
 };
-use purrdr_desktop_testing::{FakeChat, FakeHost};
+use purrdr_desktop_testing::{FakeChat, FakeHost, FakeOtherChat, FakeSource};
 use support::Running;
 use support::writing::{open, opened, send, talking, two_chats};
 
@@ -322,4 +322,29 @@ fn a_chat_window_says_the_agent_quit_instead_of_the_tab_being_closed() {
     running.settle();
     let ended = running.state().window(&chat).expect("視窗").ended;
     assert_eq!(ended, Some(WindowEnd::TabClosed));
+}
+
+#[test]
+fn a_new_turn_does_not_bring_the_old_offer_back() {
+    let (mut running, _host) = offered();
+    is(&mut running, "idle");
+    is(&mut running, "working");
+    running.wait(30);
+    assert_eq!(force_quit(&running), None);
+}
+
+#[test]
+fn a_chat_in_another_tool_never_offers_it() {
+    let mut running = Running::with_a_host();
+    let host = running.computer.host.clone();
+    host.has_sources([FakeSource::new("nestor", "Nestor")]);
+    let chat = FakeOtherChat::new("nestor", "n1", "Elsewhere");
+    host.shows_elsewhere([chat.status("working").can(&["read", "send", "stop"])]);
+    running.wait(5);
+    open(&mut running, "Elsewhere");
+    stop(&mut running);
+    running.wait(60);
+    assert_eq!(force_quit(&running), None);
+    confirm(&mut running);
+    assert_eq!(host.agent().keys(), [""; 0]);
 }

@@ -393,3 +393,65 @@ fn a_formula_that_cannot_be_typeset_says_so() {
     assert_eq!(formula(&"x+".repeat(3000)), Err(DrawTrouble::TooLarge));
     assert_eq!(formula("\\rule{100000em}{1em}"), Err(DrawTrouble::TooLarge));
 }
+
+#[test]
+fn the_largest_diagram_and_formula_are_still_drawn() {
+    let letters = |count: usize| {
+        let start = format!("{FLOW}\n%% ");
+        let left = count - start.chars().count();
+        start + &"x".repeat(left)
+    };
+    let lines = |count: usize| FLOW.to_owned() + &"\n%% x".repeat(count - FLOW.lines().count());
+    for (largest, too_large) in [
+        (letters(20_000), letters(20_001)),
+        (lines(1_000), lines(1_001)),
+    ] {
+        assert_eq!(diagram(&largest).err(), None);
+        assert_eq!(diagram(&too_large), Err(DrawTrouble::TooLarge));
+    }
+    let spaced = |count: usize| format!("a{}b", " ".repeat(count - 2));
+    assert_eq!(formula(&spaced(4_000)).err(), None);
+    assert_eq!(formula(&spaced(4_001)), Err(DrawTrouble::TooLarge));
+}
+
+#[test]
+fn more_drawings_than_are_made_at_once_all_get_done() {
+    let (tell, told) = std::sync::mpsc::channel();
+    for number in 0..9 {
+        let tell = tell.clone();
+        std::thread::spawn(move || {
+            let source = format!("{FLOW}\n  C --> E{number}");
+            tell.send(diagram(&source).is_ok())
+        });
+    }
+    for _ in 0..9 {
+        let done = told.recv_timeout(std::time::Duration::from_secs(30));
+        assert_eq!(done, Ok(true));
+    }
+}
+
+#[test]
+fn a_diagram_still_being_written_ends_up_whole_and_stays_offline() {
+    let half = "```mermaid\ngraph TD;\n  A-->B;";
+    let mut running = talking(half);
+    let host = running.computer.host.clone();
+    let whole = format!("{half}\n  B-->C;\n```");
+    host.rewrites("t1", [FakeMessage::agent("a1", &whole)]);
+    running.settle();
+    let is_whole = |running: &Running| {
+        let rows = &running.state().conversation().rows;
+        let drawn = rows.iter().filter_map(|row| match &row.content {
+            RowContent::Diagram(source) => Some(source.to_string()),
+            _ => None,
+        });
+        drawn.collect::<Vec<_>>() == ["graph TD;\n  A-->B;\n  B-->C;"]
+    };
+    assert!(is_whole(&running));
+    running.wait(5);
+    host.goes_offline();
+    let mut running = running.reopen();
+    running.wait(30);
+    running.apply(Action::OpenChat(running.key("Refund retries")));
+    running.wait(5);
+    assert!(is_whole(&running));
+}

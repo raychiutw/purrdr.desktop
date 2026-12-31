@@ -5,7 +5,7 @@ use std::time::Duration;
 use gpui_kit::{TestAppContext, px, size};
 use purrdr_desktop::System;
 use purrdr_desktop_core::Viewer;
-use purrdr_desktop_testing::{FakeChat, FakeHost, FakeMessage};
+use purrdr_desktop_testing::{FakeChat, FakeHost, FakeMessage, approval};
 use support::{Screen, add_host, open_host_page, type_text};
 
 const DATES: &str = "CSV dates use a fixed format.";
@@ -151,4 +151,18 @@ fn changes_to_notes_are_undone_on_the_page_of_the_host(cx: &mut TestAppContext) 
     screen.settle();
     assert_eq!(host.notes().times_undone(), 1);
     assert!(!screen.has(settings, "undo-notes"));
+}
+
+#[gpui_kit::test]
+fn a_note_is_one_line_while_a_request_waits(cx: &mut TestAppContext) {
+    let (mut screen, host) = noted(System::Mac, cx);
+    let main = screen.main;
+    assert!(screen.has(main, "learn-more"));
+    host.agent_requests()
+        .opens(approval("a", "t1", "command", "ls"));
+    screen.settle();
+    screen.computer.wait(Duration::from_secs(5));
+    screen.settle();
+    assert!(!screen.has(main, "learn-more"));
+    assert!(screen.shows(main, &format!("Show the whole note: {DATES}")));
 }

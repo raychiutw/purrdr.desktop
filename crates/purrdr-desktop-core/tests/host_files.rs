@@ -425,3 +425,109 @@ fn files_from_the_host_are_marked_as_coming_from_elsewhere() {
     act(&mut running, REPORT, FileAct::Save(place.clone()));
     assert!(support::files::comes_from_elsewhere(&place));
 }
+
+fn temporary(running: &Running) -> Vec<String> {
+    let folder = running.computer.settings_file();
+    let folder = folder.parent().expect("資料夾").join("opened-files");
+    let mut kept = Vec::new();
+    for number in fs::read_dir(folder).into_iter().flatten().flatten() {
+        for file in fs::read_dir(number.path()).expect("資料夾").flatten() {
+            kept.push(fs::read_to_string(file.path()).expect("內容"));
+        }
+    }
+    kept.sort();
+    kept
+}
+
+#[test]
+fn canceling_leaves_nothing_behind() {
+    let (mut running, host) = with_files();
+    host.files().has(REPORT, vec![b'a'; 2 * MB]);
+    host.files().pauses_after(Some(MB as u64));
+    act(&mut running, REPORT, FileAct::Open);
+    assert_eq!(shown(&running, REPORT).percent(), Some(50));
+    act(&mut running, REPORT, FileAct::Cancel);
+    host.files().pauses_after(None);
+    running.wait(120);
+    assert!(running.desktop.take_ready_files().is_empty());
+    assert!(temporary(&running).is_empty());
+}
+
+#[test]
+fn a_file_written_again_while_reading_is_not_put_together() {
+    let (mut running, host) = with_files();
+    host.holds("file.read");
+    act(&mut running, REPORT, FileAct::Open);
+    host.files().has(REPORT, "another report");
+    host.answers_again("file.read");
+    running.settle();
+    let changed = FileStage::Failed(FileTrouble::Changed);
+    assert_eq!(*stage(&running, REPORT), changed);
+    assert!(temporary(&running).is_empty());
+    act(&mut running, REPORT, FileAct::TryAgain);
+    let opened = opened(&mut running);
+    assert_eq!(fs::read(opened).expect("內容"), b"another report");
+}
+
+#[test]
+fn opened_files_left_by_a_crash_are_removed() {
+    let (mut running, _host) = with_files();
+    act(&mut running, REPORT, FileAct::Open);
+    assert_eq!(temporary(&running), ["a report"]);
+    let running = Running::on(running.crashes());
+    assert!(temporary(&running).is_empty());
+}
+
+#[test]
+fn a_removed_host_takes_the_files_opened_from_it_along() {
+    let (mut running, _host) = with_files();
+    let other = running.computer.another_host();
+    other.files().has(REPORT, "another report");
+    let elsewhere = HostPath::new(&running.add(&other, "Office PC"), REPORT);
+    act(&mut running, REPORT, FileAct::Open);
+    running.apply(Action::OnFile(elsewhere, FileAct::Open));
+    assert_eq!(running.desktop.take_ready_files().len(), 2);
+    assert_eq!(temporary(&running), ["a report", "another report"]);
+    running.remove_first();
+    running.settle();
+    assert_eq!(temporary(&running), ["another report"]);
+}
+
+#[test]
+fn opening_twice_reads_once() {
+    let (mut running, host) = with_files();
+    let open = Action::OnFile(file(&running, REPORT), FileAct::Open);
+    running.desktop.apply(open.clone());
+    running.desktop.apply(open);
+    running.settle();
+    assert_eq!(running.desktop.take_ready_files().len(), 1);
+    assert_eq!(host.files().read(), [REPORT]);
+}
+
+#[test]
+fn a_computer_that_can_only_watch_opens_and_saves() {
+    let computer = Computer::new();
+    computer.host.terminal().is_read_only();
+    computer.host.files().has(REPORT, "a report");
+    let mut running = Running::with_the_host_of(computer);
+    act(&mut running, REPORT, FileAct::Open);
+    assert!(opened(&mut running).exists());
+    let folder = TempDir::new().expect("暫存資料夾");
+    let place = folder.path().join("report.pdf");
+    act(&mut running, REPORT, FileAct::Save(place.clone()));
+    assert_eq!(fs::read(place).expect("存好的檔案"), b"a report");
+}
+
+#[test]
+fn a_host_that_is_away_or_a_place_that_is_gone_is_told() {
+    let (mut running, host) = with_files();
+    let nowhere = running.computer.folder().join("gone/report.pdf");
+    act(&mut running, REPORT, FileAct::Save(nowhere));
+    let not_saved = FileStage::Failed(FileTrouble::NotSaved);
+    assert_eq!(*stage(&running, REPORT), not_saved);
+    host.goes_offline();
+    running.settle();
+    act(&mut running, REPORT, FileAct::Open);
+    let lost = FileStage::Failed(FileTrouble::LostConnection);
+    assert_eq!(*stage(&running, REPORT), lost);
+}

@@ -4,7 +4,7 @@ use purrdr_desktop_core::{
     Action, ChangeKind, ChangesTrouble, Diff, DiffRow, LineCount, LineKind, OpenDiff, PanelSection,
     Step, ViewAct, Viewer,
 };
-use purrdr_desktop_testing::{FakeChat, FakeFile};
+use purrdr_desktop_testing::{FakeChat, FakeFile, FakeMessage};
 use support::Running;
 use support::writing::{open, talking};
 
@@ -378,4 +378,70 @@ fn changes_made_while_the_line_was_lost_are_read_once_back() {
     running.finish_retries();
     running.settle();
     assert_eq!(paths(&running), [EXPORT]);
+}
+
+#[test]
+fn an_answer_that_comes_late_stays_out_of_another_chat() {
+    let mut running = with_panel(edited());
+    let other = running.computer.another_host();
+    other.writes("o1", [FakeMessage::agent("a1", "Hello")]);
+    other.shows([FakeChat::new("o1", "Elsewhere")]);
+    let theirs = FakeFile::new("added", "x.txt", "@@ -0,0 +1 @@\n+x\n");
+    other.changes().are("other", [theirs]);
+    running.add(&other, "Office PC");
+    let host = running.computer.host.clone();
+    host.holds("git.status");
+    host.holds("git.diff");
+    running.apply(Action::ReloadChanges);
+    open(&mut running, "Elsewhere");
+    host.answers_again("git.status");
+    host.answers_again("git.diff");
+    running.settle();
+    assert_eq!(running.state().changes().branch.as_deref(), Some("other"));
+    assert_eq!(paths(&running), ["x.txt"]);
+}
+
+#[test]
+fn a_diff_that_comes_late_does_not_replace_the_open_one() {
+    let [export, tests] = edited().map(FakeFile::too_large_with_the_others);
+    let mut running = with_panel([export, tests]);
+    let host = running.computer.host.clone();
+    host.holds("git.diff");
+    open_file(&mut running, EXPORT);
+    assert_eq!(diff(&running).diff, Diff::Reading);
+    open_file(&mut running, TESTS);
+    host.answers_again("git.diff");
+    running.settle();
+    assert_eq!(diff(&running).file.path, TESTS);
+    assert_eq!(diff(&running).diff.rows().len(), 3);
+}
+
+#[test]
+fn what_was_read_stays_while_the_host_is_away() {
+    let [export, tests] = edited();
+    let mut running = with_panel([export, tests.too_large_with_the_others()]);
+    open_file(&mut running, EXPORT);
+    let rows = diff(&running).diff.clone();
+    let host = running.computer.host.clone();
+    host.goes_offline();
+    running.settle();
+    running.apply(Action::ReloadChanges);
+    assert_eq!(paths(&running), [EXPORT, TESTS]);
+    assert_eq!(diff(&running).diff, rows);
+    open_file(&mut running, TESTS);
+    let lost = Diff::Failed(ChangesTrouble::LineLost);
+    assert_eq!(diff(&running).diff, lost);
+    host.comes_back();
+    running.finish_retries();
+    running.settle();
+    assert_eq!(diff(&running).diff.rows().len(), 3);
+}
+
+#[test]
+fn reloading_with_the_panel_put_away_reads_no_changes() {
+    let mut running = with_panel(edited());
+    running.apply(Action::ToggleChatPanel);
+    let before = times_listed(&running);
+    running.apply(Action::Reload(Viewer::Main));
+    assert_eq!(times_listed(&running), before);
 }

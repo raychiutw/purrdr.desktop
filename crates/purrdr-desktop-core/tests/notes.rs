@@ -3,7 +3,7 @@ mod support;
 use purrdr_desktop_core::{
     Action, ChatNote, HostNotes, NoteAct, NoteNumber, NoteTrouble, ToAttach, ViewAct, Viewer,
 };
-use purrdr_desktop_testing::{Computer, FakeHost, FakeMessage};
+use purrdr_desktop_testing::{Computer, FakeChat, FakeHost, FakeMessage};
 use support::Running;
 use support::writing::{open, opened, send, talking, two_chats, write};
 
@@ -354,4 +354,46 @@ fn a_note_is_not_added_to_a_message_being_uploaded() {
     assert!(running.state().composer().attaching.is_uploading);
     act(&mut running, NoteAct::Discuss);
     assert_eq!(&*running.state().composer().draft, "Look");
+}
+
+#[test]
+fn each_host_is_agreed_to_on_its_own_and_anew_after_being_removed() {
+    let (mut running, _host) = allowed();
+    let other = running.computer.another_host();
+    other.writes("o1", [FakeMessage::user("u1", "Hi")]);
+    other.shows([FakeChat::new("o1", "Elsewhere")]);
+    other.notes().says("o1", DATES, Some(WHY));
+    running.add(&other, "Office PC");
+    open(&mut running, "Elsewhere");
+    assert!(shown(&running).needs_consent);
+
+    running.remove_first();
+    running.finish_retries();
+    running.pair();
+    running.computer.host.approve();
+    running.settle();
+    running.apply(Action::FinishAddingHost {
+        name: "Studio Mac".into(),
+    });
+    open(&mut running, "Refund retries");
+    assert!(shown(&running).needs_consent);
+}
+
+#[test]
+fn a_line_lost_while_updating_leaves_it_unsure_and_never_sends_again() {
+    let (mut running, host) = allowed();
+    host.holds("you_should_know.dismiss");
+    act(&mut running, NoteAct::Dismiss);
+    assert!(!shown(&running).can_act);
+    host.goes_offline();
+    running.wait(30);
+    assert_eq!(shown(&running).trouble, Some(NoteTrouble::Unsure));
+    assert!(!shown(&running).can_act);
+    host.answers_again("you_should_know.dismiss");
+    host.comes_back();
+    running.finish_retries();
+    running.wait(30);
+    assert_eq!(running.computer.asked()["you_should_know.dismiss"], 1);
+    assert_eq!(shown(&running).trouble, None);
+    assert!(shown(&running).can_act);
 }

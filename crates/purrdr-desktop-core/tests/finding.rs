@@ -256,3 +256,60 @@ fn matches_ignore_case_and_never_overlap() {
     assert_eq!(found, [(0, 7)]);
     assert!(matches_in("anything", "  ").is_empty());
 }
+
+#[test]
+fn earlier_results_leave_the_one_being_looked_at_in_place() {
+    let mut running = talking(dated(650, &[10, 300, 620, 640]));
+    let host = running.computer.host.clone();
+    host.holds("conversation.older");
+    find(&mut running, "invoice");
+    act(&mut running, ViewAct::FindPrevious);
+    assert_eq!(at(&running), (Some(1), 2));
+    assert_eq!(message(&running), "m620");
+    host.answers_again("conversation.older");
+    running.settle();
+    assert_eq!(at(&running), (Some(3), 4));
+    assert_eq!(message(&running), "m620");
+}
+
+#[test]
+fn a_host_lost_halfway_is_searched_on_once_it_is_back() {
+    let mut running = talking(dated(650, &[10, 640]));
+    let host = running.computer.host.clone();
+    host.holds("conversation.older");
+    find(&mut running, "invoice");
+    host.goes_offline();
+    running.wait(60);
+    assert_eq!(at(&running), (Some(1), 1));
+    assert!(!running.state().conversation().loading_older);
+    assert_ne!(finding(&running).progress(), FindingProgress::Finished);
+    host.answers_again("conversation.older");
+    host.comes_back();
+    running.finish_retries();
+    act(&mut running, ViewAct::GoOnFinding);
+    assert_eq!(finding(&running).progress(), FindingProgress::Finished);
+    assert_eq!(at(&running), (Some(2), 2));
+}
+
+#[test]
+fn another_chat_ends_the_search() {
+    let mut running = talking(dated(5, &[1]));
+    find(&mut running, "invoice");
+    open(&mut running, "Release notes");
+    assert!(running.state().conversation().finding().is_none());
+    open(&mut running, "Refund retries");
+    assert!(running.state().conversation().finding().is_none());
+}
+
+#[test]
+fn what_was_read_before_is_found_while_the_host_is_away() {
+    let mut running = talking(dated(5, &[1]));
+    running.wait(5);
+    running.computer.host.goes_offline();
+    let mut running = running.reopen();
+    running.wait(30);
+    open(&mut running, "Refund retries");
+    running.wait(5);
+    find(&mut running, "invoice");
+    assert_eq!(at(&running), (Some(1), 1));
+}
