@@ -70,7 +70,15 @@ pub fn window(
             .into_any_element();
     }
     let width = window.viewport_size().width;
-    let folders = (width >= layout::FILES_WITH_SIDEBAR).then(|| folders(shown, words, window, cx));
+    let has_sidebar = width >= layout::FILES_WITH_SIDEBAR;
+    if !has_sidebar && view.sidebar.contains_focused(window, cx) {
+        let list = view.list.clone();
+        window.defer(cx, move |window, cx| list.focus(window, cx));
+    }
+    let folders = has_sidebar.then(|| {
+        let folders = folders(shown, words, window, cx);
+        folders.track_focus(&view.sidebar)
+    });
     let files = v_flex()
         .flex_1()
         .min_w_0()

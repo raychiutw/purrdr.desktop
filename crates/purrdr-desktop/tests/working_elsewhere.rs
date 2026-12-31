@@ -12,6 +12,15 @@ fn ledger() -> FakeOtherChat {
 }
 
 fn showing(chat: FakeOtherChat, language: Language, cx: &mut TestAppContext) -> Screen<'_> {
+    showing_with(chat, None, language, cx)
+}
+
+fn showing_with(
+    chat: FakeOtherChat,
+    said: Option<FakeMessage>,
+    language: Language,
+    cx: &mut TestAppContext,
+) -> Screen<'_> {
     let choice = Action::ChooseLanguage(LanguageChoice::Fixed(language));
     let mut screen = Screen::open_after(Some(choice), cx);
     screen.resize(1080.);
@@ -20,6 +29,7 @@ fn showing(chat: FakeOtherChat, language: Language, cx: &mut TestAppContext) -> 
     host.shows([FakeChat::new("t1", "Refund retries")]);
     host.has_sources([FakeSource::new("nestor", "Nestor")]);
     host.shows_elsewhere([chat]);
+    host.writes("nestor:a1", said);
     screen.settle();
     let main = screen.main;
     screen.click_label(
@@ -171,14 +181,13 @@ fn the_size_of_a_group_is_left_out_when_nobody_knows_it(cx: &mut TestAppContext)
 
 #[gpui_kit::test]
 fn stopping_at_a_command_on_the_host_asks_the_same(cx: &mut TestAppContext) {
-    let mut screen = showing(ledger().in_background(2, 1, 0), Language::English, cx);
-    let main = screen.main;
-    let host = screen.computer.host.clone();
     let command = json!({"type": "shellInput", "command": "swift test"});
     let command = FakeMessage::new("c1", "user").part(command);
     let command = command.at("2026-01-05T01:00:00Z");
-    host.writes("nestor:a1", [command]);
-    screen.settle();
+    let chat = ledger().in_background(2, 1, 0);
+    let mut screen = showing_with(chat, Some(command), Language::English, cx);
+    let main = screen.main;
+    let host = screen.computer.host.clone();
     screen.click(main, "c1-stop");
     assert!(screen.is_asked(main, "Stop Claude Code?"));
     assert_eq!(host.agent().stops(), 0);
