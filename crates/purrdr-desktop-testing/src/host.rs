@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::future::pending;
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -23,6 +24,7 @@ use purrdr_relay_wire::resume::reply_json;
 use serde_json::{Value, json};
 use snow::{Builder, TransportState};
 use tokio::sync::{mpsc, watch};
+use tokio::time::sleep;
 
 use crate::conversation::{Conversations, FakeMessage, Reading};
 use crate::direct::{DirectLine, HostHere};
@@ -40,6 +42,7 @@ pub const APP_KEY: &str = "b0a1a2a3a4a5a6a7a8a9aaabacadaeaf202122232425262728292
 pub const TOKEN: &str = "made-up-device-token";
 pub(crate) const CODE: &str = "K7QM-2XPA";
 pub(crate) const VERSION: &str = "0.30.0";
+const PINGS_EVERY: Duration = Duration::from_secs(15);
 const FIRST_ROOM: &str = "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd";
 const QUEUE: usize = 64;
 
@@ -149,6 +152,7 @@ pub(crate) struct Records {
     takes_lines_back: bool,
     heard: u64,
     lines: usize,
+    stays_in_touch: bool,
     pub requests: usize,
     pub waiting: bool,
     dials: usize,
@@ -283,6 +287,7 @@ impl FakeHost {
                 takes_lines_back: false,
                 heard: 0,
                 lines: 0,
+                stays_in_touch: false,
                 requests: 0,
                 waiting: false,
                 dials: 0,
@@ -572,6 +577,11 @@ impl FakeHost {
         self.0.changed.send_replace(());
     }
 
+    pub fn stays_in_touch(&self) {
+        self.records().stays_in_touch = true;
+        self.tells_what_changed();
+    }
+
     pub fn comes_back(&self) {
         self.replies(Reply::AskForApproval);
     }
@@ -790,7 +800,11 @@ impl FakeHost {
         let mut readings: Vec<Reading> = Vec::new();
         let mut held: Vec<Value> = Vec::new();
         loop {
-            self.records().reading_now = readings.len();
+            let stays_in_touch = {
+                let mut records = self.records();
+                records.reading_now = readings.len();
+                records.stays_in_touch
+            };
             if let Talking::Relayed(app) = &app {
                 self.records().heard = app.heard;
             }
@@ -825,6 +839,10 @@ impl FakeHost {
                     None => vec![],
                 },
                 () = is_replaced(&mut newest, mine) => return None,
+                () = sleep(PINGS_EVERY), if stays_in_touch => {
+                    app.ping().await?;
+                    vec![]
+                }
                 pushes = self.terminal().pushes() => pushes,
                 pushes = self.shells().pushes() => pushes,
                 pushes = self.agent_requests().pushes() => pushes,
@@ -1175,6 +1193,13 @@ impl Talking {
         match self {
             Self::Relayed(app) => app.say(message).await,
             Self::Direct(line) => line.say(message).await,
+        }
+    }
+
+    async fn ping(&mut self) -> Option<()> {
+        match self {
+            Self::Relayed(app) => app.send(Frame::Ping).await,
+            Self::Direct(_) => Some(()),
         }
     }
 

@@ -129,6 +129,7 @@ mod unread;
 mod unsent;
 mod upkeep;
 mod usage_news;
+mod usage_pace;
 mod watch;
 mod window;
 mod worktrees;

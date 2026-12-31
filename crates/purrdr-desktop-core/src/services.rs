@@ -277,6 +277,7 @@ pub(crate) enum Event {
     RelaysAreDue,
     Metered(HostId, TrafficMeter),
     TrafficIsDue,
+    UsageIsDue,
     WaitedForRelayOnHost(u64),
     RelayJoined(u64, HostId, RelayJoined),
 }

@@ -1162,6 +1162,10 @@ impl State {
             && self.changes.trouble != Some(ChangesTrouble::HostTooOld)
     }
 
+    fn tells_of_usage(&self) -> bool {
+        self.notifies && self.notifies_about_usage
+    }
+
     fn chat_with_usage(&self) -> Option<&Chat> {
         let is_shown = self.panel_is_open() && self.panel_sections().contains(&PanelSection::Usage);
         self.chat_behind().filter(|_| is_shown)
@@ -2830,6 +2834,7 @@ impl Desktop {
                 self.keeper
                     .catch_up(self.state.settings(&self.hosts, &self.files_windows));
             }
+            Event::UsageIsDue => self.plan_usages.is_due(),
             Event::RelayJoined(number, host, joined) => self.relay_joined(number, &host, joined),
             Event::WaitedForRelayOnHost(number) => {
                 if let Some(now) = self.now() {
@@ -3673,7 +3678,7 @@ impl Desktop {
         let Ok(now) = Timestamp::try_from(self.runner.now()) else {
             return;
         };
-        if !state.notifies || !state.notifies_about_usage {
+        if !state.tells_of_usage() {
             return;
         }
         for news in self.plan_usages.news(host, agent, &state.hosts, now) {
@@ -3891,18 +3896,25 @@ impl Desktop {
 
     fn keep_plan_usage(&mut self) {
         self.follow_chat_usage();
-        for to_read in self.plan_usages.due(&self.state.hosts) {
+        let Some(now) = self.now() else {
+            return;
+        };
+        let state = &self.state;
+        self.plan_usages.tell(state.tells_of_usage());
+        let due = self.plan_usages.due(&state.hosts, &state.relay_quotas, now);
+        for to_read in due {
             let host = to_read.host.clone();
             if let Some(connection) = self.hosts.reached(&host) {
                 let errand = Errand::ReadUsage(to_read);
                 self.runner.start(self.hosts.run(&host, connection, errand));
             }
         }
-        self.read_usage_elsewhere();
-        if let Ok(now) = Timestamp::try_from(self.runner.now()) {
-            self.state.plan_usage = self.plan_usages.cards(&self.state.hosts, now);
-            self.state.chat_usage = self.chat_usage(now);
+        if let Some(wait) = self.plan_usages.wait_until_due() {
+            self.runner.start(wait);
         }
+        self.read_usage_elsewhere();
+        self.state.plan_usage = self.plan_usages.cards(&self.state.hosts, now);
+        self.state.chat_usage = self.chat_usage(now);
     }
 
     fn today(&self) -> Option<Date> {

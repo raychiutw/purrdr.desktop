@@ -143,15 +143,6 @@ fn numbers_older_than_another_host_has_are_not_told() {
 }
 
 #[test]
-fn nothing_is_read_only_to_tell_me() {
-    let mut running = with_notifications();
-    running.computer.host.usage().is("claude", used(90.));
-    running.wait(60 * 60);
-    assert_eq!(running.computer.host.usage().asked("claude"), [false; 0]);
-    assert_eq!(titles(&running), [""; 0]);
-}
-
-#[test]
 fn a_click_opens_usage_and_nothing_tells_my_account() {
     let mut running = with_notifications();
     reads(&mut running, used(85.));

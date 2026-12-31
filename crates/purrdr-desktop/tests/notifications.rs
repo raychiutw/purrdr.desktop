@@ -875,7 +875,7 @@ fn running_low_can_be_told_and_a_click_opens_usage(cx: &mut TestAppContext) {
     assert_eq!(screen.find(settings, ABOUT_USAGE).checked(), Some(false));
     assert!(screen.shows(
         settings,
-        "At 80% and at 95%. Checked only while Purrdr is open."
+        "At 80% and at 95%. Checked every 15 minutes, only while Purrdr is open."
     ));
     screen.click(settings, ABOUT_USAGE);
     assert!(screen.saved().state().notifies_about_usage);
@@ -888,6 +888,26 @@ fn running_low_can_be_told_and_a_click_opens_usage(cx: &mut TestAppContext) {
     screen.settle();
     assert!(screen.shows(settings, "Plan Usage"));
     assert_eq!(screen.notices.withdrawn(), [tag]);
+}
+
+#[gpui_kit::test]
+fn running_low_is_told_while_every_window_is_closed(cx: &mut TestAppContext) {
+    let mut screen = at_work_on(System::Mac, cx);
+    let plan = FakePlan::of("demo@example.com", "2025-12-05T01:00:00Z");
+    let plan = plan.used("five_hour", 41., "2999-01-01T00:00:00Z");
+    screen.computer.host.usage().is("claude", plan);
+    let settings = open_page(&mut screen);
+    screen.click(settings, ABOUT_USAGE);
+    close(&mut screen, settings);
+    let main = screen.main;
+    close(&mut screen, main);
+    assert!(screen.cx.windows().is_empty());
+    let plan = FakePlan::of("demo@example.com", "2025-12-05T01:00:00Z");
+    let plan = plan.used("five_hour", 85., "2999-01-01T00:00:00Z");
+    screen.computer.host.usage().is("claude", plan);
+    screen.computer.wait(Duration::from_secs(16 * 60));
+    screen.settle();
+    assert_eq!(titles(&screen), ["Claude Usage Is at 80%"]);
 }
 
 #[gpui_kit::test]

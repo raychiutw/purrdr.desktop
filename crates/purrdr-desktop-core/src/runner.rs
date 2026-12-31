@@ -129,6 +129,7 @@ pub(crate) enum Work {
     Forget(SignInKey),
     ForgetHostKey(SignInKey, SshDestination),
     WaitForTraffic(Duration),
+    WaitForUsage(Timestamp, Held),
 }
 
 pub(crate) struct HostErrand {
@@ -511,6 +512,13 @@ impl Runner {
                 sleep(time).await;
                 reporter.report(Event::TrafficIsDue);
             }),
+            Work::WaitForUsage(until, held) => {
+                let clock = self.services.clock.clone();
+                self.spawn(held.run(async move {
+                    comes(until, &clock).await;
+                    reporter.report(Event::UsageIsDue);
+                }));
+            }
             Work::WaitForRelayOnHost(number, time) => self.spawn(async move {
                 sleep(time).await;
                 reporter.report(Event::WaitedForRelayOnHost(number));

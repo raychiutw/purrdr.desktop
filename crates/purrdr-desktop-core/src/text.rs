@@ -1340,8 +1340,8 @@ texts! {
         zh_hant: "方案用量快用完",
     }
     WhenPlanUsageRunsLow {
-        en: "At 80% and at 95%. Checked only while Purrdr is open.",
-        zh_hant: "用到 80% 和 95% 時各通知一次。只在 Purrdr 開著時檢查。",
+        en: "At 80% and at 95%. Checked every 15 minutes, only while Purrdr is open.",
+        zh_hant: "用到 80% 和 95% 時各通知一次。只在 Purrdr 開著時檢查，每 15 分鐘一次。",
     }
     WhenSomeHostsCannotReadUsage {
         en: "At 80% and at 95%. The host service on {name} is too old to report usage.",
