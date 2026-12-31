@@ -14,7 +14,6 @@ pub enum Placement {
     Upload,
     Move,
     Copy,
-    Rename,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,18 +88,6 @@ impl Placing {
             counting: None,
             is_answered: false,
         }
-    }
-
-    pub fn known(
-        placement: Placement,
-        into: &str,
-        items: Vec<ToPlace>,
-        can_choose: bool,
-        there: &[FileItem],
-    ) -> Self {
-        let mut placing = Self::new(placement, into, items, can_choose);
-        placing.compare(there);
-        placing
     }
 
     pub fn ask(&mut self, tickets: &mut u64) -> Option<(u64, ToReadFolder)> {
@@ -205,7 +192,7 @@ impl Placing {
             inside: self.counts.get(&path).copied().flatten(),
             others,
             can_replace: self.can_choose && clash.is_folder == item.is_folder,
-            can_skip: self.can_choose && self.placement != Placement::Rename,
+            can_skip: self.can_choose,
             needs_update: !self.can_choose,
             there: clash.there,
             coming: FileFacts {
@@ -253,24 +240,12 @@ impl Placing {
     }
 
     pub fn into_change(self) -> Option<ToChange> {
-        let mut items = self.items;
         match self.placement {
             Placement::Upload => None,
-            Placement::Rename => {
-                let item = items.pop()?;
-                let Source::Host(path) = item.source else {
-                    return None;
-                };
-                Some(ToChange::Rename {
-                    path,
-                    name: item.name,
-                    choice: item.choice,
-                })
-            }
             Placement::Move | Placement::Copy => Some(ToChange::Place {
                 copies: self.placement == Placement::Copy,
                 into: self.into,
-                items,
+                items: self.items,
             }),
         }
     }

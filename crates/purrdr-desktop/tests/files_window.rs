@@ -414,6 +414,12 @@ fn a_file_is_renamed_in_place(system: System, cx: &mut TestAppContext) {
     screen.press_in(files, "enter");
     assert!(status(&mut screen, files).starts_with("You can't use this name."));
     screen.press_in(files, SELECT_ALL);
+    screen.write_in(files, "taken.md");
+    screen.press_in(files, "enter");
+    let taken = "An item with this name already exists in this folder.";
+    assert_eq!(status(&mut screen, files), taken);
+    assert!(!screen.has(files, "keep-both"));
+    screen.press_in(files, SELECT_ALL);
     screen.write_in(files, "taken-2.md");
     screen.press_in(files, "enter");
     assert_eq!(

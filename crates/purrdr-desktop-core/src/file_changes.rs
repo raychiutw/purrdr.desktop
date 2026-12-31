@@ -121,7 +121,6 @@ pub(crate) enum ToChange {
     Rename {
         path: String,
         name: String,
-        choice: Option<SameName>,
     },
     Place {
         copies: bool,
@@ -211,8 +210,8 @@ impl ToChange {
                     placed: Vec::new(),
                 }
             }
-            Self::Rename { path, name, choice } => {
-                let result = connection.rename_file(&path, &name, choice).await;
+            Self::Rename { path, name } => {
+                let result = connection.rename_file(&path, &name, None).await;
                 let mut changed = Changed::nothing_yet(FileChange::Rename);
                 changed.take((path, result));
                 changed

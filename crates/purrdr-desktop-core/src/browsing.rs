@@ -259,10 +259,6 @@ impl Browsing {
             .collect()
     }
 
-    pub fn entries(&self) -> &[FileItem] {
-        &self.entries
-    }
-
     pub fn has_named(&self, name: &str) -> bool {
         self.entries.iter().any(|entry| entry.name == name)
     }

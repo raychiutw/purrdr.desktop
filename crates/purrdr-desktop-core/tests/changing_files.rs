@@ -79,25 +79,37 @@ fn renaming_tells_a_bad_name_where_it_is_typed() {
 }
 
 #[test]
-fn renaming_over_another_file_asks_first() {
-    let mut running = Running::with_files(&["a.txt", "b.txt"]);
-    running.on_files(FilesAct::Rename(there("a.txt")));
-    running.name_it("b.txt");
-    let question = running.same_name();
-    assert_eq!(question.name, "b.txt");
-    assert_eq!(question.kept_as, "b (1).txt");
-    assert!(question.can_replace && !question.can_skip);
-    assert_eq!(running.managed_files().names_in(LEDGER), ["a.txt", "b.txt"]);
+fn renaming_to_a_name_already_there_is_told_where_it_is_typed() {
+    let mut running = Running::with_files(&["a.txt", "b.txt", "docs/c.txt"]);
+    for taken in ["b.txt", "docs"] {
+        running.on_files(FilesAct::Rename(there("a.txt")));
+        running.name_it(taken);
+        assert!(running.window().question.is_none());
+        let naming = running.window().naming.clone().expect("命名");
+        assert_eq!(naming.trouble, Some(FilesTrouble::Exists));
+        assert_eq!((naming.name.as_str(), naming.is_under_way), (taken, false));
+    }
+    assert_eq!(running.computer.asked().get("files.rename"), None);
+    running.name_it("c.txt");
+    assert_eq!(running.listed(), ["docs", "b.txt", "c.txt"]);
 
-    running.on_files(FilesAct::CancelPlacing);
+    running.on_files(FilesAct::NewFolder);
+    running.name_it("docs");
     assert!(running.window().question.is_none());
-    running.name_it("b.txt");
-    choose(&mut running, SameName::Replace, false);
-    assert_eq!(running.listed(), ["b.txt"]);
-    assert_eq!(
-        running.managed_files().contents(&there("b.txt")).as_deref(),
-        Some("a.txt")
-    );
+    let naming = running.window().naming.clone().expect("命名");
+    assert_eq!(naming.trouble, Some(FilesTrouble::Exists));
+}
+
+#[test]
+fn renaming_to_a_name_not_loaded_yet_is_told_where_it_is_typed() {
+    let running = Running::with_a_host();
+    running.managed_files().lists_at_once(2);
+    let mut running = running.showing(&["a", "b", "c"]);
+    running.on_files(FilesAct::Rename(there("a")));
+    running.name_it("c");
+    let naming = running.window().naming.clone().expect("命名");
+    assert_eq!(naming.trouble, Some(FilesTrouble::Exists));
+    assert_eq!(running.managed_files().names_in(LEDGER), ["a", "b", "c"]);
 }
 
 #[test]

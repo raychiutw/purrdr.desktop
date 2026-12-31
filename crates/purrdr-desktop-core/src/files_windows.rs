@@ -693,7 +693,7 @@ impl FilesWindows {
             }
             FilesAct::Name(name) => {
                 if may_change {
-                    open.name(name.into_text(), can_choose);
+                    open.name(name.into_text());
                 }
             }
             FilesAct::CancelNaming => {
@@ -748,9 +748,6 @@ impl FilesWindows {
             FilesAct::CancelPlacing => {
                 open.picking = None;
                 open.placing = None;
-                if let Some(naming) = &mut open.naming {
-                    naming.is_under_way = false;
-                }
             }
             FilesAct::AnswerSameName {
                 choice,
@@ -1267,7 +1264,7 @@ impl Open {
         }
     }
 
-    fn name(&mut self, name: String, can_choose: bool) {
+    fn name(&mut self, name: String) {
         let Some(naming) = &mut self.naming else {
             return;
         };
@@ -1284,30 +1281,20 @@ impl Open {
             naming.trouble = Some(FilesTrouble::InvalidName);
             return;
         }
-        let Some(item) = self.browsing.item(&naming.path) else {
+        if self.browsing.item(&naming.path).is_none() {
             self.naming = None;
             return;
-        };
-        if self.browsing.has_named(&name) && !can_choose {
+        }
+        if self.browsing.has_named(&name) {
             naming.trouble = Some(FilesTrouble::Exists);
             return;
         }
         naming.trouble = None;
         naming.is_under_way = true;
-        let into = folder_of(&naming.path).to_owned();
-        let item = ToPlace {
+        self.to_change = Some(ToChange::Rename {
+            path: naming.path.clone(),
             name,
-            ..ToPlace::of(item)
-        };
-        let placement = crate::Placement::Rename;
-        let there = self.browsing.entries();
-        self.placing = Some(Placing::known(
-            placement,
-            &into,
-            vec![item],
-            can_choose,
-            there,
-        ));
+        });
     }
 
     fn due(&mut self, tickets: &mut u64, blocked: Option<Blocked>) -> Vec<FilesDuty> {
@@ -1395,11 +1382,7 @@ impl Open {
             crate::Placement::Upload => FileChange::Upload,
             crate::Placement::Copy => FileChange::Copy,
             crate::Placement::Move => FileChange::Move,
-            crate::Placement::Rename => FileChange::Rename,
         };
-        if change == FileChange::Rename {
-            self.naming = None;
-        }
         let mut outcome = FilesOutcome::of(change);
         for item in &placing.items {
             outcome.not_done(&item.name, trouble);
