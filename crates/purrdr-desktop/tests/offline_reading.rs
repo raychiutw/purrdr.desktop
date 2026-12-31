@@ -2,6 +2,8 @@ mod support;
 
 use std::time::Duration;
 
+#[cfg(unix)]
+use gpui_kit::Role;
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{AnyWindowHandle, TestAppContext};
 use purrdr_desktop::System;
@@ -75,6 +77,7 @@ fn a_chat_never_read_and_offline_reading_turned_off_each_say_why(cx: &mut TestAp
         "再試一次",
     ];
     says(&mut screen, main, &never_read);
+    screen.find(main, "without-copy-mark");
 
     let settings = general(&mut screen);
     screen.click(settings, "keep-offline");
@@ -149,6 +152,11 @@ fn a_chat_that_cannot_be_cleared_is_counted_and_can_be_tried_again(cx: &mut Test
     let missing = misses(&mut screen, settings, &told);
     lock(&folder, false);
     assert!(kept > 0 && missing.is_empty(), "{missing:?}");
+    let told = screen.find(settings, "outcome 有 1 個聊天的離線內容沒有刪除");
+    assert_eq!(told.role(), Some(Role::Status));
+    let told = told.bounds();
+    let again = screen.find(settings, "clear-offline-again").bounds();
+    assert!(told.right() <= again.left(), "{told:?} {again:?}");
     screen.click(settings, "clear-offline-again");
     says(&mut screen, settings, &["離線內容已清除，釋出"]);
 }

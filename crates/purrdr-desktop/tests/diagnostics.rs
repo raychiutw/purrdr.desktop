@@ -27,7 +27,15 @@ fn choose_place(screen: &mut Screen, file: &str) -> std::path::PathBuf {
 fn told(screen: &mut Screen) -> String {
     let main = screen.main;
     let told = screen.find(main, "log-export");
-    told.label().unwrap_or_default().to_owned()
+    let label = told.label().unwrap_or_default().to_owned();
+    let told = told.bounds();
+    for next in ["choose-log-place", "reveal-log"] {
+        if screen.has(main, next) {
+            let next = screen.find(main, next).bounds();
+            assert!(told.right() <= next.left(), "{told:?} {next:?}");
+        }
+    }
+    label
 }
 
 #[gpui_kit::test]

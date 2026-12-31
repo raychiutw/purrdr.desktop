@@ -17,6 +17,7 @@ use crate::controls::ButtonLook as _;
 use crate::new_version::new_version;
 use crate::parts::{Words, card, explained, heading, labelled, note, paragraph};
 use crate::system::{System, running};
+use crate::upkeep_parts::Mark;
 use crate::{app, layout, theme};
 
 const INCLUDED: [Text; 4] = [
@@ -31,6 +32,8 @@ const NOT_INCLUDED: [Text; 4] = [
     Text::LogLacksLinks,
     Text::LogLacksKeys,
 ];
+
+const CLOSED_UNEXPECTEDLY: Mark = Mark::Trouble;
 
 pub fn offer(state: &State, words: &Words, cx: &App) -> Option<Div> {
     if state.diagnostics.closed_unexpectedly {
@@ -285,4 +288,14 @@ fn choose_place(cx: &mut App) {
         }
     })
     .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unexpected_close_is_a_caution_rather_than_a_failure() {
+        assert_eq!(CLOSED_UNEXPECTEDLY, Mark::Caution);
+    }
 }

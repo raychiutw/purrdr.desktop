@@ -15,13 +15,19 @@ use crate::parts::{Words, bordered_card, card, explained, labelled, small_note};
 use crate::system::habits;
 use crate::{app, layout, theme};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
     Busy,
     Good,
     Info,
     Caution,
     Trouble,
+}
+
+impl Mark {
+    fn title_color(self) -> Token {
+        Token::Ink
+    }
 }
 
 pub struct Door {
@@ -309,4 +315,17 @@ pub fn too_old(host: &Host, title: Text, words: &Words, cx: &App) -> Div {
         .disabled(!host.is_reached)
         .on_click(move |_, _, cx| act(&id, UpkeepAct::Show(HostPart::HostService), cx));
     outcome(Mark::Info, words.get(title), None, Some(next), cx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_failure_has_a_red_title() {
+        assert_eq!(Mark::Trouble.title_color(), Token::Destructive);
+        for calm in [Mark::Busy, Mark::Good, Mark::Info, Mark::Caution] {
+            assert_eq!(calm.title_color(), Token::Ink, "{calm:?}");
+        }
+    }
 }

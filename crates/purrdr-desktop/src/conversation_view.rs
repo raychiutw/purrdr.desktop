@@ -1473,10 +1473,25 @@ fn host_of<'a>(state: &'a State, viewer: &Viewer) -> Option<&'a Host> {
     state.hosts.iter().find(|known| known.id == *host)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Mark {
     Trouble,
+    Offline,
     Waiting,
     Done,
+}
+
+impl Mark {
+    fn stopped(_shows_offline_copy: bool) -> Self {
+        Self::Trouble
+    }
+
+    fn color(self) -> Token {
+        match self {
+            Self::Trouble | Self::Offline | Self::Waiting => Token::StatusNeedsYou,
+            Self::Done => Token::InkSecondary,
+        }
+    }
 }
 
 struct Banner {
@@ -1539,7 +1554,7 @@ impl Banner {
             )
         };
         let icon = match self.mark {
-            Mark::Trouble => IconName::TriangleAlert,
+            Mark::Trouble | Mark::Offline => IconName::TriangleAlert,
             Mark::Waiting => IconName::LoaderCircle,
             Mark::Done => IconName::Check,
         };
@@ -2497,5 +2512,21 @@ fn table_style(cx: &App) -> TextViewStyle {
             .pr(layout::WIDE_GAP)
             .py(layout::TABLE_CELL_TOP),
         ..prose_style(cx)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_offline_copy_is_marked_as_offline() {
+        assert_eq!(Mark::stopped(true), Mark::Offline);
+        assert_eq!(Mark::stopped(false), Mark::Trouble);
+    }
+
+    #[test]
+    fn a_conversation_brought_up_to_date_is_told_in_green() {
+        assert_eq!(Mark::Done.color(), Token::AccentText);
     }
 }

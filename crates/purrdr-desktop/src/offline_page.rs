@@ -9,6 +9,7 @@ use crate::parts::{
     Words, card, choice, explained, heading, labelled, note, paragraph, small_note,
 };
 use crate::system_panels::Question;
+use crate::upkeep_parts::Mark;
 use crate::{app, layout, theme};
 
 pub fn section(state: &State, words: &Words, cx: &App) -> Div {
@@ -136,6 +137,13 @@ fn clear(state: &State, label: Text, words: &Words, cx: &App) -> Button {
         })
 }
 
+fn mark(news: OfflineNews) -> Mark {
+    match news {
+        OfflineNews::Clearing | OfflineNews::Cleared { .. } => Mark::Info,
+        OfflineNews::NotCleared { .. } | OfflineNews::DiskFull => Mark::Caution,
+    }
+}
+
 fn told(news: OfflineNews, words: &Words, cx: &App) -> Option<Div> {
     let status = |text: String| {
         let shown = labelled("offline-news", Role::Status, text.clone().into());
@@ -175,5 +183,18 @@ fn counted_chats(count: usize, words: &Words) -> String {
     match count {
         1 => words.get(Text::OneChat).to_owned(),
         count => words.counted(Text::SomeChats, count),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_happened_to_offline_content_is_marked_as_it_went() {
+        assert_eq!(mark(OfflineNews::Clearing), Mark::Busy);
+        assert_eq!(mark(OfflineNews::Cleared { freed: 1 }), Mark::Good);
+        assert_eq!(mark(OfflineNews::NotCleared { left: 3 }), Mark::Trouble);
+        assert_eq!(mark(OfflineNews::DiskFull), Mark::Caution);
     }
 }
