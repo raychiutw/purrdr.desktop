@@ -15,6 +15,13 @@ use crate::path_mentions::is_on_a_drive;
 use crate::{AgentLetter, AgentLetters, Away, Language, Text, Token};
 
 const TAB: &str = "    ";
+const SHELL_TOOLS: [&str; 2] = ["Bash", "PowerShell"];
+const SHELL_IN_BACKGROUND: [&str; 3] = [
+    "running in background with ID: ",
+    "backgrounded by user with ID: ",
+    "moved to the background (ID: ",
+];
+const ANTIGRAVITY_IN_BACKGROUND: &str = "running as a background task with task id: ";
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -89,10 +96,30 @@ impl RowContent {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PictureSource {
+    Read,
+    Captured,
+    Generated,
+}
+
+impl PictureSource {
+    fn of(source: relay::ImageSource) -> Option<Self> {
+        match source {
+            relay::ImageSource::Read => Some(Self::Read),
+            relay::ImageSource::Captured => Some(Self::Captured),
+            relay::ImageSource::Generated => Some(Self::Generated),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HostPicture {
     pub path: String,
     pub told: String,
+    #[serde(default)]
+    pub source: Option<PictureSource>,
 }
 
 impl HostPicture {
@@ -100,6 +127,7 @@ impl HostPicture {
         Self {
             path: path.into(),
             told: told.trim().to_owned(),
+            source: None,
         }
     }
 }
@@ -286,6 +314,35 @@ impl ToolStep {
         self.asked.call.as_deref().filter(|_| is_work)
     }
 
+    pub fn may_print_more(&self) -> bool {
+        let is_tool = matches!(self.asked.doing, Doing::Tool(_));
+        let is_over = self.result.is_some() && !self.runs_in_background();
+        is_tool && self.call().is_some() && !is_over
+    }
+
+    pub fn runs_in_background(&self) -> bool {
+        let Doing::Tool(tool) = &self.asked.doing else {
+            return false;
+        };
+        let own_task = self.call().and_then(antigravity_task);
+        let is_told = |line: &str| match &own_task {
+            Some(task) => line
+                .split_once(ANTIGRAVITY_IN_BACKGROUND)
+                .is_some_and(|(_, told)| told.trim_end().ends_with(task)),
+            None => {
+                SHELL_TOOLS.contains(&&**tool)
+                    && line.starts_with("Command ")
+                    && SHELL_IN_BACKGROUND.iter().any(|told| line.contains(told))
+            }
+        };
+        let result = self.result.as_ref().filter(|result| !result.failed);
+        result.is_some_and(|result| result.text.lines().any(is_told))
+    }
+
+    pub(crate) fn call(&self) -> Option<&str> {
+        self.asked.call.as_deref().filter(|call| !call.is_empty())
+    }
+
     pub fn has_whole_output(&self) -> bool {
         self.result
             .as_ref()
@@ -310,6 +367,12 @@ pub(crate) struct Asked {
 
 fn left_out() -> bool {
     true
+}
+
+fn antigravity_task(call: &str) -> Option<String> {
+    let step = call.strip_prefix("agy-")?.strip_suffix(":0")?;
+    let step: u64 = step.parse().ok()?;
+    Some(format!("/task-{}", step + 1))
 }
 
 impl Asked {
@@ -366,6 +429,8 @@ pub struct StepResult {
     pub is_left_out: bool,
     #[serde(skip)]
     pub(crate) full: Option<OutputId>,
+    #[serde(default)]
+    pub exit_code: Option<i64>,
 }
 
 impl StepResult {
@@ -596,6 +661,7 @@ impl Items {
             truncated,
             is_left_out: false,
             full,
+            exit_code: None,
         })
     }
 
@@ -670,14 +736,22 @@ impl Items {
                 stdout,
                 stderr,
                 truncated,
+                exit_code,
             } => {
                 let text = [stdout, stderr].map(|text| text.trim_end().to_owned());
                 let text = text.into_iter().filter(|text| !text.is_empty());
                 let text = text.collect::<Vec<_>>().join("\n");
-                let result = self.result(&text, false, truncated, None);
+                let mut result = self.result(&text, false, truncated, None);
+                if let Some(result) = Arc::get_mut(&mut result) {
+                    result.exit_code = exit_code;
+                }
                 self.items.push(Item::CommandOutput(result));
             }
-            Part::File { action, path } => {
+            Part::File {
+                action,
+                path,
+                image,
+            } => {
                 let path = clean(&path);
                 let is_new = matches!(action, FileAction::Created | FileAction::Overwritten);
                 let is_picture = match action {
@@ -685,7 +759,9 @@ impl Items {
                     _ => is_new && is_picture_on_host(&path),
                 };
                 if is_picture {
-                    return self.pictures(vec![HostPicture::new(path, "")]);
+                    let source = image.and_then(PictureSource::of);
+                    let picture = HostPicture::new(path, "");
+                    return self.pictures(vec![HostPicture { source, ..picture }]);
                 }
                 let shown = is_shown_as_a_card(&path);
                 let card = (is_new && shown && is_on_host(&path)).then(|| path.clone());

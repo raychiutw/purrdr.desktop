@@ -194,3 +194,79 @@ fn a_host_command_is_told_apart_and_shows_what_it_printed(cx: &mut TestAppContex
     assert!(shows(&mut screen, "Ran on host: git status"));
     assert!(shows(&mut screen, "Result: clean"));
 }
+
+fn ran_as(number: usize, code: Option<i64>) -> [FakeMessage; 2] {
+    let mut output = json!({
+        "type": "shellOutput", "stdout": "", "stderr": "", "isTruncated": false,
+    });
+    if let Some(code) = code {
+        output["exitCode"] = code.into();
+    }
+    let input = json!({"type": "shellInput", "command": format!("run {number}")});
+    [
+        FakeMessage::new(&format!("c{number}"), "user").part(input),
+        FakeMessage::new(&format!("e{number}"), "user").part(output),
+    ]
+}
+
+fn how_it_ended(screen: &mut Screen) -> Vec<String> {
+    let main = screen.main;
+    let read = screen.read_by_screen_reader(main);
+    let ends = |line: &String| {
+        [
+            "Done",
+            "Didn’t succeed",
+            "Ended",
+            "完成",
+            "沒有成功",
+            "已結束",
+        ]
+        .iter()
+        .any(|told| line.starts_with(told))
+    };
+    read.into_iter().filter(ends).collect()
+}
+
+fn tells_how_commands_ended(agent: &str, cx: &mut TestAppContext) {
+    let codes = [Some(0), Some(64), Some(-9), None];
+    let ran = codes.into_iter().enumerate();
+    let ran = ran.flat_map(|(number, code)| ran_as(number, code));
+    let (mut screen, host) = talking_when(|host| host.writes("t1", ran), cx);
+    let mut chat = FakeChat::new("t1", "Refund retries");
+    chat.agent = agent.into();
+    host.shows([chat]);
+    screen.settle();
+    let expected = [
+        "Done",
+        "Didn’t succeed (code 64)",
+        "Didn’t succeed (code -9)",
+        "Ended",
+    ];
+    assert_eq!(how_it_ended(&mut screen), expected);
+}
+
+#[gpui_kit::test]
+fn a_host_command_tells_whether_it_succeeded(cx: &mut TestAppContext) {
+    tells_how_commands_ended("claude", cx);
+}
+
+#[gpui_kit::test]
+fn a_host_command_of_codex_tells_whether_it_succeeded(cx: &mut TestAppContext) {
+    tells_how_commands_ended("codex", cx);
+}
+
+#[gpui_kit::test]
+fn a_host_command_tells_whether_it_succeeded_in_chinese(cx: &mut TestAppContext) {
+    let mut screen = in_chinese(Computer::new(), System::CURRENT, cx);
+    add_host(&mut screen, "Studio Mac");
+    let host = screen.computer.host.clone();
+    let codes = [Some(0), Some(64), None];
+    let ran = codes.into_iter().enumerate();
+    host.writes("t1", ran.flat_map(|(number, code)| ran_as(number, code)));
+    host.shows([FakeChat::new("t1", "Refund retries")]);
+    screen.settle();
+    let main = screen.main;
+    screen.click_label(main, "Refund retries, 閒置, Studio Mac");
+    let expected = ["完成", "沒有成功（代碼 64）", "已結束"];
+    assert_eq!(how_it_ended(&mut screen), expected);
+}
