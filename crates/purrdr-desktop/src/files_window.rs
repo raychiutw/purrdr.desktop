@@ -10,7 +10,9 @@ use gpui_kit::{
     App, ClipboardItem, Context, Entity, ExternalPaths, FocusHandle, KeyDownEvent,
     PathPromptOptions, ScrollStrategy, Subscription, Task, UniformListScrollHandle, Window,
 };
-use purrdr_desktop_core::{Desktop, FileSelect, FilesAct, FilesWindow, HostId, Text, Typed};
+use purrdr_desktop_core::{
+    Desktop, FileSelect, FilesAct, FilesWindow, HostId, NeedsUpdate, Text, Typed, VersionGap,
+};
 
 use crate::files_parts::act;
 use crate::files_questions::FilesQuestions;
@@ -58,6 +60,8 @@ pub struct FilesWindowView {
     pub shows_transfers: bool,
     pub shows_under_way: bool,
     pub dropping: Option<Dropping>,
+    pub shows_search: bool,
+    pub refused_drop: Option<Task<()>>,
     pub pressed_row: Rc<Cell<Option<bool>>>,
     typing: Option<Typing>,
     was_under_way: bool,
@@ -78,11 +82,20 @@ impl FilesWindowView {
         let words = Words(desktop.read(cx).state().language);
         let search =
             cx.new(|cx| InputState::new(window, cx).placeholder(words.get(Text::SearchFolder)));
-        let searched = cx.subscribe(&search, |this, search, event, cx| {
-            if matches!(event, InputEvent::Change) {
+        let searched = cx.subscribe(&search, |this, search, event, cx| match event {
+            InputEvent::Change => {
                 let search = Typed::new(search.read(cx).value().as_str());
                 act(&this.host, FilesAct::Search(search), cx);
             }
+            InputEvent::Focus => {
+                this.shows_search = true;
+                cx.notify();
+            }
+            InputEvent::Blur => {
+                this.shows_search = false;
+                cx.notify();
+            }
+            _ => {}
         });
         let questions = cx.new(|cx| FilesQuestions::new(desktop.clone(), host.clone(), window, cx));
         cx.observe_in(&desktop, window, |this, _, window, cx| {
@@ -105,6 +118,8 @@ impl FilesWindowView {
             shows_transfers: false,
             shows_under_way: false,
             dropping: None,
+            shows_search: false,
+            refused_drop: None,
             pressed_row: Rc::default(),
             typing: None,
             was_under_way: false,
@@ -278,6 +293,8 @@ impl FilesWindowView {
     }
 
     pub fn find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.shows_search = true;
+        cx.notify();
         self.search
             .update(cx, |search, cx| search.focus(window, cx));
     }
@@ -329,6 +346,24 @@ impl FilesWindowView {
         self.dropping = None;
         let from: Vec<PathBuf> = paths.paths().to_vec();
         self.act(FilesAct::Upload { from, into }, cx);
+    }
+
+    pub fn version_gap(&self, cx: &App) -> Option<VersionGap> {
+        let state = self.desktop.read(cx).state();
+        state.version_gap(&self.host, NeedsUpdate::Files).cloned()
+    }
+
+    pub fn refuses_drop(&mut self, cx: &mut Context<Self>) {
+        let told = cx.background_executor().timer(TELLS_WHAT_WAS_DONE);
+        self.refused_drop = Some(cx.spawn(async move |this, cx| {
+            told.await;
+            this.update(cx, |this, cx| {
+                this.refused_drop = None;
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
     }
 
     pub fn dragged_over(&mut self, dropping: Option<Dropping>, cx: &mut Context<Self>) {

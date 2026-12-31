@@ -42,6 +42,7 @@ impl Question {
             yes: yes.into(),
             no: None,
             is_destructive: false,
+            is_other_destructive: false,
         }
     }
 
@@ -55,6 +56,11 @@ impl Question {
             heading: heading.into(),
             rows,
         });
+        self
+    }
+
+    pub fn other_destructive(mut self) -> Self {
+        self.is_other_destructive = true;
         self
     }
 
@@ -141,7 +147,12 @@ impl Question {
             };
             let no = self.no.clone().unwrap_or_default();
             let no = answers(Button::new("cancel").plain(cx).label(no), Answer::No);
-            let other = Button::new("other").plain(cx).label(other.clone());
+            let other = Button::new("other")
+                .plain(cx)
+                .label(other.clone())
+                .when(self.is_other_destructive, |button| {
+                    button.text_color(cx.theme().danger)
+                });
             let yes = Button::new("ok").main(cx).label(self.yes.clone());
             dialog
                 .w(layout::DIALOG_WIDTH)

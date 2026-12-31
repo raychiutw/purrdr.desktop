@@ -7,6 +7,7 @@ use purrdr_desktop_core::{Action, LinkedHost, Text, Token};
 use crate::add_host::{self, cancel};
 use crate::controls::ButtonLook as _;
 use crate::parts::{Words, bordered_card, heading, labelled, note, row};
+use crate::upkeep_parts::divider;
 use crate::{app, layout, theme};
 
 pub fn page(host: &LinkedHost, words: &Words, cx: &App) -> Div {
@@ -46,12 +47,13 @@ pub fn page(host: &LinkedHost, words: &Words, cx: &App) -> Div {
         .child(
             bordered_card(cx)
                 .child(row(words.get(Text::HostAddress), addresses))
+                .child(divider(cx).mx_0())
                 .child(row(
                     words.get(Text::PairingCode),
                     told("linked-code", Text::PairingCode, &[&host.code], words, cx),
                 ))
                 .when(!is_only_over_relay, |card| {
-                    card.child(row(
+                    card.child(divider(cx).mx_0()).child(row(
                         words.get(Text::RelayIfUnreachable),
                         told(
                             "linked-relay",
@@ -95,6 +97,10 @@ fn told(
         .items_end()
         .min_w_0()
         .text_color(cx.theme().muted_foreground)
+        .when(
+            matches!(name, Text::HostAddress | Text::PairingCode),
+            |told| told.font_family(cx.theme().mono_font_family.clone()),
+        )
         .children(lines)
         .into_any_element()
 }

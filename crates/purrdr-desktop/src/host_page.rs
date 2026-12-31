@@ -75,21 +75,21 @@ const SECTIONS: &[Section] = &[
         },
     },
     Section {
-        needs_host: &[Text::AgentIntegration, Text::PairedDevices],
+        needs_host: &[
+            Text::AgentIntegration,
+            Text::FileManagement,
+            Text::LoginShell,
+            Text::PairedDevices,
+        ],
         shown: |_, shown, cx| {
             let Shown { state, host, words } = shown;
-            let agents = agents_page::entrance(state, host, words, cx)?;
-            let devices = devices_page::entrance(state, host, words, cx)?;
-            Some(doors([agents, devices], cx).into_any_element())
-        },
-    },
-    Section {
-        needs_host: &[Text::FileManagement, Text::LoginShell],
-        shown: |_, shown, cx| {
-            let Shown { state, host, words } = shown;
-            let files = files_page::entrance(state, host, words, cx);
-            let shells = shells_page::entrance(state, host, words, cx);
-            Some(doors([files, shells], cx).into_any_element())
+            let rows = [
+                agents_page::entrance(state, host, words, cx),
+                Some(files_page::entrance(state, host, words, cx)),
+                Some(shells_page::entrance(state, host, words, cx)),
+                devices_page::entrance(state, host, words, cx),
+            ];
+            Some(doors(rows.into_iter().flatten(), cx).into_any_element())
         },
     },
     Section {

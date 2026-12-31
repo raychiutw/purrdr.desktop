@@ -51,6 +51,7 @@ mod host_files;
 mod host_icon;
 mod host_keys;
 mod host_setup;
+mod host_versions;
 mod hosts;
 mod language;
 mod launch_choices;
@@ -207,6 +208,7 @@ pub use host_keys::{HostKeyForgotten, HostKeys};
 pub use host_setup::{
     HostSetup, InstallStep, ServiceRemoval, SetupNext, SetupStopped, SetupTrouble,
 };
+pub use host_versions::{NeedsUpdate, VersionGap};
 pub use hosts::{
     AddingHost, AddingWay, Host, HostId, HostNotes, HostServiceId, HostStatus, HostTrouble,
     LeftOnHost, NotReloaded, PairingFailure, Reloading, VerificationCode, is_host_name,
@@ -305,7 +307,7 @@ pub use terminal_preedit::{Preedit, PreeditCell, PreeditLayout};
 pub use terminal_screen::{
     Cursor, CursorShape, ScreenLetter, ScreenPoint, ScreenRun, SelectionUnit, TerminalScreen,
 };
-pub use text::{Text, listed, what_works_without_the_host};
+pub use text::{Text, listed, listed_in_a_sentence, what_works_without_the_host};
 pub use text_editor::{EditorAct, EditorAnswer, EditorId, EditorQuestion, SavingAs, TextEditor};
 pub use text_size::{TextChange, TextSize};
 pub use this_computer::ThisComputer;

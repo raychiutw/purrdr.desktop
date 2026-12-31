@@ -258,7 +258,7 @@ impl Asking {
         };
         let digits: Vec<_> = self.code.chars().collect();
         let cells = (0..CODE_LENGTH).map(|place| {
-            let is_next = has_focus && place == digits.len().min(CODE_LENGTH - 1);
+            let is_next = has_focus && !is_wrong && place == digits.len();
             h_flex()
                 .justify_center()
                 .w(layout::CODE_DIGIT.width)

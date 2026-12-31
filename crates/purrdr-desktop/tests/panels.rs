@@ -139,6 +139,7 @@ fn a_mac_asks_with_the_system_alert(cx: &mut TestAppContext) {
             yes: "Remove".to_owned(),
             no: Some("Cancel".to_owned()),
             is_destructive: true,
+            is_other_destructive: false,
         })
     );
     screen.answer(settings, false);

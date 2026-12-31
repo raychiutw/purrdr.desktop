@@ -2,7 +2,7 @@ mod support;
 
 use std::time::Duration;
 
-use gpui_kit::{AnyWindowHandle, ElementId, TestAppContext};
+use gpui_kit::{AnyWindowHandle, ElementId, TestAppContext, px};
 use purrdr_desktop::System;
 use purrdr_desktop_core::{HostIcon, NotificationKind};
 use purrdr_desktop_testing::{Computer, FakeChat, Herdr};
@@ -233,7 +233,7 @@ fn a_host_that_is_offline_says_since_when_why_and_what_still_works(cx: &mut Test
     assert!(screen.shows(settings, "Can’t Connect to This Host"));
     assert!(screen.shows(
         settings,
-        "Connect to the host to see or change Host Service, ADE, Agent Integration, Paired Devices, File Management, and Login Shell. You can change connections, notifications, the name, and the icon now."
+        "Connect to the host to see or change Host Service, ADE, Agent Integration, File Management, Login Shell, and Paired Devices. You can change connections, notifications, the name, and the icon now."
     ));
     let why = "Offline. Make sure the host is on, awake, and online.";
     assert_eq!(screen.times_read(settings, why), 1);
@@ -248,6 +248,22 @@ fn a_host_that_is_offline_says_since_when_why_and_what_still_works(cx: &mut Test
     assert!(screen.shows(settings, "Connected · Through a relay service"));
     assert!(!screen.shows(settings, "Can’t Connect to This Host"));
     assert!(!screen.shows(settings, why));
+}
+
+#[gpui_kit::test]
+fn what_a_host_offers_is_one_group_in_one_order(cx: &mut TestAppContext) {
+    let (mut screen, settings) = with_its_page(System::CURRENT, cx);
+    let doors = [
+        "open-agents",
+        "open-files-page",
+        "open-shells",
+        "open-devices",
+    ];
+    let doors = doors.map(|door| screen.find(settings, door).bounds());
+    for pair in doors.windows(2) {
+        let between = pair[1].top() - pair[0].bottom();
+        assert!((px(0.)..=px(2.)).contains(&between), "{doors:?}");
+    }
 }
 
 #[gpui_kit::test]
@@ -276,6 +292,16 @@ fn a_read_only_device_is_told_why_it_cannot_change_the_host(cx: &mut TestAppCont
         settings,
         "This computer is paired read-only. It can look at this host but can’t change it. To make changes, create a new pairing code on the host without choosing read-only, then pair again."
     ));
+    let files = screen.find(settings, "open-files-page");
+    assert_eq!(files.label(), Some("File Management, View only"));
+    let shells = screen.find(settings, "open-shells");
+    assert_eq!(
+        shells.label(),
+        Some(
+            "Login Shell, Unavailable, Paired as read-only. To use it, pair again without choosing read-only."
+        )
+    );
+    assert_eq!(shells.disabled(), Some(true));
     screen.click(settings, "host-icon");
     screen.click(settings, "host-icon-home");
     assert_eq!(icon(&screen), HostIcon::Home);

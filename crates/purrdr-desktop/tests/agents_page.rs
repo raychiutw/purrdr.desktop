@@ -98,6 +98,11 @@ fn what_needs_attention_is_told_with_how_to_fix_it(cx: &mut TestAppContext) {
         "Codex, Setup didn’t finish.\nherdr on the host is too old. Update it first."
     ));
     assert!(screen.shows(settings, "herdr integration install codex"));
+    let command = screen.find(settings, "set-up-codex-command").bounds();
+    for agent in ["codex", "claude", "agy"] {
+        let row = screen.find(settings, format!("agent-{agent}")).bounds();
+        assert!(command.top() > row.bottom(), "{agent}");
+    }
     assert!(screen.shows(settings, "Claude Code, A setting on the host blocks this.\nA Claude Code setting on the host blocks this, and Purrdr can’t change it. Change that setting, then turn this off and on again.\nThe host says: disableAllHooks is on"));
     assert!(screen.shows(settings, "Antigravity, A setting on the host blocks this.\nThe Antigravity usage settings on the host can’t be changed. Make that file editable, then turn this off and on again."));
     assert!(!screen.has(settings, "try-claude-again"));
@@ -151,7 +156,8 @@ fn a_read_only_device_sees_the_agents_and_why_it_cannot_change_them(cx: &mut Tes
     let door = screen.find(settings, "open-agents");
     assert_eq!(door.label(), Some("Agent Integration, View only"));
     screen.click(settings, "open-agents");
-    assert!(screen.shows(settings, "Read-Only Device"));
+    let why = "This computer is paired read-only and can’t change this host.";
+    assert!(screen.shows(settings, why));
     for agent in ["claude", "codex", "agy"] {
         let switch = screen.find(settings, format!("turn-agent-{agent}"));
         assert_eq!(switch.disabled(), Some(true), "{agent}");

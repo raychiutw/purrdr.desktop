@@ -4,8 +4,8 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use purrdr_desktop_core::{
-    Action, ConnectionDraft, ConnectionId, ConnectionKind, EditingStep, HostStatus, HostTrouble,
-    PairingFailure, PresentedHostKey, SshTrouble, Typed, WhyNotChanged,
+    Action, ConnectionDraft, ConnectionId, EditingStep, HostStatus, HostTrouble, PairingFailure,
+    PresentedHostKey, SshTrouble, Typed, WhyNotChanged,
 };
 use purrdr_desktop_testing::{Certificate, Computer, Error, HostKey};
 use support::Running;
@@ -453,19 +453,6 @@ fn the_open_chat_and_what_is_written_stay_when_the_method_in_use_changes() {
     assert_eq!(running.status(), HostStatus::Connected);
     assert_eq!(running.opened(), Some("Refund retries"));
     assert_eq!(&*running.state().composer().draft, "half a sentence");
-}
-
-#[test]
-fn only_addresses_and_destinations_can_be_edited() {
-    let mut running = Running::with_a_host();
-    let host = running.state().hosts[0].id.clone();
-    let relay = method(&running);
-    assert_eq!(
-        running.state().hosts[0].connections.current().kind,
-        ConnectionKind::Relay
-    );
-    running.apply(Action::EditConnection(host, relay));
-    assert_eq!(step(&running), None);
 }
 
 #[test]

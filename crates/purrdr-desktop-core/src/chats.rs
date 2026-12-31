@@ -504,7 +504,11 @@ pub fn told_file_time(at: Timestamp, now: &ZonedDateTime, language: Language) ->
             format!("{}年{}月{}日", day.year(), day.month(), day.day())
         }
     };
-    format!("{shown} {:02}:{:02}", at.hour(), at.minute())
+    let comma = match language {
+        Language::English => ",",
+        Language::TraditionalChinese => "",
+    };
+    format!("{shown}{comma} {:02}:{:02}", at.hour(), at.minute())
 }
 
 pub(crate) fn weekday(day: Weekday) -> Text {

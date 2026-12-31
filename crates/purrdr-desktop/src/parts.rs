@@ -16,7 +16,7 @@ use gpui_kit::{
 };
 use purrdr_desktop_core::{
     Action, Host, Language, LeftOnHost, PaletteMode, Reloading, SettingsTrouble, State, Text,
-    Token, Viewer, listed,
+    Token, VersionGap, Viewer, listed,
 };
 
 use crate::controls::{ButtonLook as _, Switch, edged};
@@ -39,6 +39,21 @@ const SHOWS_COPIED: Duration = Duration::from_secs(2);
 pub struct Words(pub Language);
 
 impl Words {
+    pub fn version_gap(self, gap: Option<&VersionGap>, told: Text, unknown: Text) -> String {
+        match gap {
+            Some(gap) => self
+                .get(told)
+                .replace("{needed}", &gap.needed)
+                .replace("{now}", &gap.now),
+            None => self.get(unknown).to_owned(),
+        }
+    }
+
+    pub fn service_is_old(self, name: &str, gap: Option<&VersionGap>) -> String {
+        let (told, unknown) = (Text::HostServiceNeedsVersion, Text::HostServiceIsOld);
+        self.version_gap(gap, told, unknown).replace("{name}", name)
+    }
+
     pub fn get(&self, text: Text) -> &'static str {
         text.in_language(self.0)
     }
@@ -247,6 +262,7 @@ pub enum CopyLook {
     OnHover,
     Beside(Text),
     InCommand,
+    Plain,
 }
 
 #[derive(IntoElement, Clone)]
@@ -330,10 +346,12 @@ impl RenderOnce for CopyButton {
         let button = Button::new(self.id)
             .track_focus(&focus)
             .flex_none()
-            .icon(if copied {
-                IconName::Check
-            } else {
-                IconName::Copy
+            .when(self.look != CopyLook::Plain, |button| {
+                button.icon(if copied {
+                    IconName::Check
+                } else {
+                    IconName::Copy
+                })
             })
             .accessibility_label(told)
             .on_click(move |_, _, cx| {
@@ -371,7 +389,7 @@ impl RenderOnce for CopyButton {
                 .small()
                 .text_color(theme::color(Token::AccentText, cx))
                 .label(said(label, cx)),
-            CopyLook::InCommand => button.plain(cx).label(name),
+            CopyLook::InCommand | CopyLook::Plain => button.plain(cx).label(name),
         };
         div().flex_none().child(button)
     }

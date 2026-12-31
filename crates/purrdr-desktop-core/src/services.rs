@@ -32,7 +32,7 @@ use crate::new_devices::NewDeviceWait;
 use crate::new_version::{Build, CheckFailure, NewVersion, ToCheck};
 use crate::offline::Shelved;
 use crate::pages::PageNews;
-use crate::relay_access::{RelayJoined, device_of};
+use crate::relay_access::{RelayChanged, RelayJoined, device_of};
 use crate::relay_setup::{ReadyRelay, SetupNews};
 use crate::relay_upkeep::RelayTended;
 use crate::reminders::ToRemind;
@@ -225,6 +225,7 @@ impl Updates {
 pub(crate) enum Event {
     Adding(Attempt, Progress),
     Editing(Attempt, EditNews),
+    RelayChanged(RelayChanged),
     Tested(u64, TestNews),
     ThisComputer(ThisComputer),
     Watched(HostId, u64, Instant, News),

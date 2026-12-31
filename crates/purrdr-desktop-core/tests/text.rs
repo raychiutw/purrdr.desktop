@@ -16,6 +16,8 @@ fn every_text_is_written_in_both_languages() {
                 | Text::WorkflowRun
                 | Text::CountOfTotal
                 | Text::TransferProgress
+                | Text::EndedSentence
+                | Text::NamedInQuotes
                 | Text::FileFolderOnHost
                 | Text::ShellNumbered
                 | Text::ShellOnHost

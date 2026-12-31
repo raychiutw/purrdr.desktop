@@ -7,8 +7,8 @@ use gpui_kit::{
     WindowVisibility, div,
 };
 use purrdr_desktop_core::{
-    Action, Desktop, HostId, HostPart, ShellAct, ShellBarrier, ShellKey, ShellQuestion,
-    ShellWindow, State, TerminalEnd, TerminalStatus, Text, Viewer,
+    Action, Desktop, HostId, HostPart, NeedsUpdate, ShellAct, ShellBarrier, ShellKey,
+    ShellQuestion, ShellWindow, State, TerminalEnd, TerminalStatus, Text, VersionGap, Viewer,
 };
 
 use crate::controls::{ButtonLook as _, tool_button};
@@ -164,6 +164,7 @@ pub fn barrier(
     barrier: ShellBarrier,
     host: &HostId,
     host_name: &str,
+    gap: Option<&VersionGap>,
     words: &Words,
     cx: &App,
 ) -> Div {
@@ -200,7 +201,7 @@ pub fn barrier(
         ShellBarrier::HostTooOld => page(
             Icon::new(MoreIcons::RotateCw),
             words.get(Text::UpdateToUseShells).to_owned(),
-            Some(words.about(Text::HostServiceIsOld, host_name)),
+            Some(words.service_is_old(host_name, gap)),
             Some(
                 Button::new("update-host-service")
                     .main(cx)
@@ -239,6 +240,8 @@ impl Render for ShellWindowView {
         let state = self.desktop.read(cx).state();
         let words = Words(state.language);
         let shell = state.shell_window(&self.key).cloned();
+        let gap = state.version_gap(self.key.host(), NeedsUpdate::Shells);
+        let gap = gap.cloned();
         let frame = div()
             .relative()
             .size_full()
@@ -261,6 +264,7 @@ impl Render for ShellWindowView {
                         stands,
                         self.key.host(),
                         &shell.host_name,
+                        gap.as_ref(),
                         &words,
                         cx,
                     ))

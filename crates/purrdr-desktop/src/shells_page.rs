@@ -6,7 +6,8 @@ use gpui_kit::prelude::*;
 use gpui_kit::{AnyElement, App, Div, Role, div};
 use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
-    Host, HostPart, ShellAct, ShellBarrier, ShellOnHost, State, Text, Token, told_moment, told_time,
+    Host, HostPart, NeedsUpdate, ShellAct, ShellBarrier, ShellOnHost, State, Text, Token,
+    told_moment, told_time,
 };
 
 use crate::controls::{ButtonLook as _, row_button};
@@ -22,7 +23,13 @@ pub fn entrance(state: &State, host: &Host, words: &Words, cx: &App) -> Button {
     let barrier = state.host_shells.barrier;
     let value = known.filter(|count| *count > 0);
     let value = value.map(|count| words.counted(Text::ShellsOpenCount, count));
+    let is_refused = host.read_only && host.is_reached;
+    let value = match is_refused {
+        true => Some(words.get(Text::ShellUnavailable).to_owned()),
+        false => value,
+    };
     let told = match barrier {
+        _ if is_refused => Some(Text::ShellsNeedFullPairing),
         Some(ShellBarrier::HostTooOld) => Some(Text::UpdateHostServiceFirst),
         Some(ShellBarrier::ThroughRelay) => Some(Text::ShellsNotThroughRelay),
         _ => None,
@@ -35,7 +42,7 @@ pub fn entrance(state: &State, host: &Host, words: &Words, cx: &App) -> Button {
         told,
         opens_offline: false,
     };
-    door(shown, host, words, cx)
+    door(shown, host, words, cx).when(is_refused, |door| door.disabled(true))
 }
 
 pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
@@ -45,7 +52,8 @@ pub fn page(state: &State, host: &Host, words: &Words, cx: &App) -> Div {
         .barrier
         .filter(|stands| *stands != ShellBarrier::TooMany)
     {
-        let shown = barrier(stands, &host.id, &host.name, words, cx);
+        let gap = host.version_gap(NeedsUpdate::Shells);
+        let shown = barrier(stands, &host.id, &host.name, gap, words, cx);
         return page.child(v_flex().w_full().items_center().child(shown));
     }
     let trouble = shown.trouble.map(|trouble| (Text::ShellsNotRead, trouble));

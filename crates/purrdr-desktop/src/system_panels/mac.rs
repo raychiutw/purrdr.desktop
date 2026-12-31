@@ -267,7 +267,8 @@ fn show_alert(
                 yes.setKeyEquivalent(ns_string!(""));
             }
             if let Some(other) = other {
-                alert.addButtonWithTitle(&NSString::from_str(other));
+                let other = alert.addButtonWithTitle(&NSString::from_str(other));
+                other.setHasDestructiveAction(question.is_other_destructive);
             }
             let no = alert.addButtonWithTitle(&NSString::from_str(no));
             no.setKeyEquivalent(ns_string!("\u{1b}"));

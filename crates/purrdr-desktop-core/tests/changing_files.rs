@@ -1,5 +1,6 @@
 use purrdr_desktop_core::{
-    FileChange, FileSelect, FilesAct, FilesQuestion, FilesTrouble, FilesWindow, SameName, Typed,
+    FileChange, FileSelect, FilesAct, FilesQuestion, FilesTrouble, FilesWindow, Language, SameName,
+    Typed, told_file_time,
 };
 use support::Running;
 use support::files::{LEDGER, there};
@@ -498,4 +499,17 @@ fn a_folder_made_for_a_move_is_not_renamed_after_the_move_is_given_up() {
     running.settle();
     assert!(running.window().naming.is_none());
     assert_eq!(running.listed(), ["out", "a.txt"]);
+}
+
+#[test]
+fn the_time_of_a_file_has_a_comma_in_english_only() {
+    let now = "2026-12-24T09:12:00+08:00[Asia/Taipei]"
+        .parse()
+        .expect("現在");
+    let at = "2026-12-24T01:12:00Z".parse().expect("時間");
+    assert_eq!(told_file_time(at, &now, Language::English), "Today, 09:12");
+    assert_eq!(
+        told_file_time(at, &now, Language::TraditionalChinese),
+        "今天 09:12"
+    );
 }

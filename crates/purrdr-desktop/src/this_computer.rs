@@ -73,7 +73,11 @@ pub fn card(state: &State, words: &Words, cx: &App) -> Option<Div> {
                 .justify_end()
                 .gap(layout::GAP)
                 .when(state.this_computer == ThisComputer::NotInstalled, |row| {
-                    row.child(install_host::guide(words).ghost())
+                    row.child(
+                        install_host::guide(words)
+                            .ghost()
+                            .text_color(theme::color(Token::AccentText, cx)),
+                    )
                 })
                 .child(button),
         );

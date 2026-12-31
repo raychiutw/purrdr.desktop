@@ -18,6 +18,7 @@ use crate::connection_test::Room;
 use crate::connections::{ConnectionId, Connections, Left, SignInKey};
 use crate::conversation::Change;
 use crate::elsewhere::{ChatAbilities, OtherChat, OtherChats, Said};
+use crate::host_versions::VersionGap;
 use crate::hosts::Reload;
 use crate::notes::NoteRights;
 use crate::relay_access::PairingMark;
@@ -1203,6 +1204,12 @@ impl Kept {
         self.abilities.is_some_and(|it| !it.tells_updates)
     }
 
+    fn version_gaps(&self) -> Vec<VersionGap> {
+        let watching = self.watching().filter(|_| self.is_reached());
+        let connection = watching.and_then(|watching| watching.link.connection()?.upgrade());
+        connection.map_or_else(Vec::new, |connection| VersionGap::all(&connection))
+    }
+
     fn shown(&self) -> Host {
         Host {
             id: self.id.clone(),
@@ -1229,6 +1236,7 @@ impl Kept {
                 .or(self.workspaces.is_none().then_some(Blocked::ChatClosed)),
             lets_devices_in: self.abilities.is_none_or(|it| it.lets_devices_in),
             service_is_too_old: self.service_is_too_old(),
+            version_gaps: self.version_gaps(),
             reads_usage: self.abilities.is_none_or(|it| it.reads_usage),
             reads_usage_elsewhere: self.abilities.is_some_and(|it| it.reads_usage_elsewhere),
             instead: self.instead().cloned(),

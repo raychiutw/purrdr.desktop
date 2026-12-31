@@ -286,8 +286,8 @@ fn files_keys(system: System) -> Vec<KeyBinding> {
         ],
         System::Windows | System::Linux => vec![
             KeyBinding::new("ctrl-shift-o", OpenFirstFiles, None),
-            KeyBinding::new("enter", OpenWithKey, Some(FILES)),
-            KeyBinding::new("space", LookWithKey, Some(FILES)),
+            KeyBinding::new("enter", OpenFile, Some(FILES)),
+            KeyBinding::new("space", QuickLookSelected, Some(FILES)),
             KeyBinding::new("delete", DeleteFiles, Some(FILES)),
             KeyBinding::new("f2", RenameFile, Some(FILES)),
             KeyBinding::new("ctrl-a", SelectAll, Some(FILES)),

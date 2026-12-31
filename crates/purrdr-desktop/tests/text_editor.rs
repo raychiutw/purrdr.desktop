@@ -99,6 +99,8 @@ fn changes_can_be_thrown_away(cx: &mut TestAppContext) {
     let (mut screen, editor) = editing(System::Mac, "one\n", cx);
     screen.write_in(editor, "x");
     screen.close(editor);
+    let (asked, _) = screen.panels.choice().expect("問題");
+    assert!(asked.is_other_destructive);
     screen.answer_among_three(editor, Answer::Other);
     assert!(!screen.is_open(editor));
     assert_eq!(on_host(&screen, "notes.md").as_deref(), Some("one\n"));
@@ -113,6 +115,7 @@ fn a_file_changed_on_the_host_is_not_overwritten(cx: &mut TestAppContext) {
         .has_file(&there("notes.md"), "theirs\n");
     screen.press_in(editor, "cmd-s");
     let (asked, other) = screen.panels.choice().expect("問題");
+    assert!(!asked.is_other_destructive);
     assert_eq!(asked.title, "“notes.md” Was Changed on the Host");
     assert_eq!(
         (asked.yes.as_str(), other.as_str()),

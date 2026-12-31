@@ -68,7 +68,7 @@ fn clears_one(system: System, cx: &mut TestAppContext) {
     assert!(screen.is_asked(
         settings,
         &format!(
-            "Last connected {last}\nThis device can’t connect to this host until it’s paired again."
+            "Last connected {last}. This device can’t connect to this host until it’s paired again."
         )
     ));
     screen.answer(settings, true);
@@ -101,6 +101,8 @@ fn several_devices_are_selected_and_each_result_is_told(cx: &mut TestAppContext)
     assert_eq!(clear.disabled(), Some(true));
     let this = screen.find(settings, ("pick-device", 0_usize));
     assert_eq!(this.disabled(), Some(true));
+    let icon = screen.find(settings, ("device-icon", 0_usize));
+    assert!(this.bounds().left() < icon.bounds().left());
     screen.click(settings, "stop-selecting-devices");
     assert!(screen.has(settings, "select-devices"));
 
@@ -111,15 +113,12 @@ fn several_devices_are_selected_and_each_result_is_told(cx: &mut TestAppContext)
     studio.upkeep().does_not_clear("d-ipad", true);
     screen.click(settings, "clear-selected-devices");
     assert!(screen.is_asked(settings, "Clear the Authorizations for 2 Devices?"));
-    assert!(screen.is_asked(settings, "iPhone · Purrdr and iPad · Purrdr\nThese devices can’t connect to this host until they’re paired again.\nSome of them are connected right now and will be disconnected."));
+    assert!(screen.is_asked(settings, "iPhone · Purrdr and iPad · Purrdr. These devices can’t connect to this host until they’re paired again. Some of them are connected right now and will be disconnected."));
     screen.answer(settings, true);
-    assert!(screen.shows(settings, "1 Cleared, 1 Not Cleared Cleared: iPhone · Purrdr.\nNot cleared: iPad · Purrdr. The host couldn’t do it. Try again."));
+    assert!(screen.shows(settings, "1 Cleared, 1 Not Cleared Cleared: iPhone · Purrdr. Not cleared: iPad · Purrdr. The host couldn’t do it. Try again."));
     assert!(screen.shows(settings, "1 selected"));
     screen.click(settings, "clear-devices-again");
-    assert!(screen.shows(
-        settings,
-        "Not cleared.\nThe host couldn’t do it. Try again."
-    ));
+    assert!(screen.shows(settings, "Not cleared. The host couldn’t do it. Try again."));
     studio.upkeep().does_not_clear("d-ipad", false);
     screen.click(settings, "clear-selected-devices");
     screen.answer(settings, true);
@@ -183,7 +182,8 @@ fn a_read_only_device_sees_the_list_and_why_it_cannot_clear(cx: &mut TestAppCont
     let door = screen.find(settings, "open-devices");
     assert_eq!(door.label(), Some("Paired Devices, View only"));
     screen.click(settings, "open-devices");
-    assert!(screen.shows(settings, "Read-Only Device"));
+    let why = "This computer is paired read-only and can’t clear device authorizations.";
+    assert!(screen.shows(settings, why));
     assert!(screen.shows(
         settings,
         "iPhone · Purrdr, Paired 2025/11/20, Connected now: Relay Service"
@@ -235,5 +235,5 @@ fn the_devices_are_written_in_chinese_too(cx: &mut TestAppContext) {
     assert!(screen.shows(settings, "已選 2 台"));
     screen.click(settings, "clear-selected-devices");
     assert!(screen.is_asked(settings, "要清除 2 台裝置的授權嗎？"));
-    assert!(screen.is_asked(settings, "iPhone · Purrdr、iPad · Purrdr\n清除後，這些裝置要重新配對才能再連上這台主機。\n其中有裝置現在正在連線，清除後會斷線。"));
+    assert!(screen.is_asked(settings, "iPhone · Purrdr、iPad · Purrdr。清除後，這些裝置要重新配對才能再連上這台主機。其中有裝置現在正在連線，清除後會斷線。"));
 }

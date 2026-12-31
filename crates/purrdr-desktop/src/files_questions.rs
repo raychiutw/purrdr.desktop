@@ -16,11 +16,12 @@ use jiff::ZonedDateTime;
 use purrdr_desktop_core::{
     Deleting, Desktop, DestinationFolder, DestinationPicker, FileChange, FileFacts, FilesAct,
     FilesOutcome, FilesQuestion, FilesTrouble, FilesWindow, HostId, Placement, SameName,
-    SameNameQuestion, Text, Token, TooLarge, Transfer, Typed, told_file_size, told_file_time,
+    SameNameQuestion, Text, Token, TooLarge, Transfer, Typed, listed_in_a_sentence, told_file_size,
+    told_file_time,
 };
 
 use crate::controls::{ButtonLook as _, CheckBox};
-use crate::files_parts::{act, icon, on_this_system, said, why};
+use crate::files_parts::{act, done, icon, items, on_this_system, said, why};
 use crate::files_window::choose_where_to_save;
 use crate::folder_view::{self, CONTEXT as FOLDERS};
 use crate::keys::{EnterFolder, FolderDown, FolderUp, LeaveFolder};
@@ -99,8 +100,10 @@ impl FilesQuestions {
             ask(question, &shown, &words, window, cx);
         }
         let told = outcome.filter(|_| is_unsure).cloned();
-        if std::mem::replace(&mut self.told, told.clone()) != told && told.is_some() {
-            tell_unsure(&self.host, &words, window, cx);
+        if std::mem::replace(&mut self.told, told.clone()) != told
+            && let Some(told) = told
+        {
+            tell_unsure(&self.host, told.change, &words, window, cx);
         }
     }
 
@@ -214,10 +217,16 @@ fn answer(host: &HostId, choice: SameName, for_the_rest: bool, cx: &mut App) {
     );
 }
 
-fn tell_unsure(host: &HostId, words: &Words, window: &mut Window, cx: &mut App) {
+fn tell_unsure(
+    host: &HostId,
+    change: FileChange,
+    words: &Words,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let host = host.clone();
     Question::new(
-        words.get(Text::NotSureItFinished),
+        words.copying(not_sure(change), cx),
         words.get(Text::NotSureItFinishedTold),
         words.get(Text::ReloadFolder),
     )
@@ -363,13 +372,15 @@ fn too_large(large: &TooLarge, words: &Words) -> (String, String) {
     };
     let told = told
         .replace("{size}", &told_file_size(large.size))
-        .replace("{limit}", &told_file_size(large.limit));
+        .replace("{limit}", &format!("{} MiB", large.limit >> 20));
     let told = match large.count {
         1 => told,
         _ => format!("{}\n{told}", large.name),
     };
     (title, told)
 }
+
+const NAMED_AT_ONCE: usize = 3;
 
 fn ask_to_delete(
     deleting: &Deleting,
@@ -380,10 +391,7 @@ fn ask_to_delete(
 ) {
     let host = shown.host.clone();
     if let Some(trouble) = deleting.trouble {
-        let told = match trouble {
-            FilesTrouble::HoldsProtected => words.get(Text::HoldsProtectedTold).to_owned(),
-            trouble => why(trouble, words),
-        };
+        let told = why(trouble, words);
         let title = words.about(Text::CannotDelete, &deleting.name);
         Question::new(title, told, words.get(Text::Ok)).ask_either(window, cx, move |_, _, cx| {
             act(&host, FilesAct::Answer(false), cx);
@@ -393,10 +401,13 @@ fn ask_to_delete(
     let title = match (deleting.items, deleting.is_folder) {
         (1, true) => words.about(Text::AskToDeleteFolder, &deleting.name),
         (1, false) => words.about(Text::AskToDeleteFile, &deleting.name),
+        (count, _) if !deleting.has_folder => words.counted(Text::AskToDeleteOnlyFiles, count),
         (count, _) => words.counted(Text::AskToDeleteFiles, count),
     };
+    let names_them = !deleting.has_folder && (2..=NAMED_AT_ONCE).contains(&deleting.items);
     let told = match (deleting.items, deleting.folders) {
         (1, 0) if !deleting.is_folder => Text::DeletingFileTold,
+        _ if names_them => Text::DeletingNamedTold,
         (_, 0) => Text::DeletingFilesTold,
         _ => Text::DeletingFoldersTold,
     };
@@ -405,6 +416,12 @@ fn ask_to_delete(
         .replace("{host}", &shown.host_name)
         .replace("{files}", &deleting.files.to_string())
         .replace("{folders}", &deleting.folders.to_string());
+    let names = deleting.names.iter();
+    let names: Vec<_> = names
+        .map(|name| words.about(Text::NamedInQuotes, name))
+        .collect();
+    let names: Vec<_> = names.iter().map(String::as_str).collect();
+    let told = told.replace("{names}", &listed_in_a_sentence(&names, words.0));
     Question::new(title, told, words.get(Text::DeleteFiles))
         .or(words.get(Text::Cancel))
         .destructive()
@@ -489,10 +506,13 @@ fn facts(
     let held = facts.size.map(told_file_size);
     let at = facts.modified_at;
     let at = at.map(|at| told_file_time(at, &now, words.0));
-    let told: Vec<_> = [held, at].into_iter().flatten().collect();
-    let told = told.join(" · ");
+    let count = facts
+        .items
+        .map(|count| items(usize::try_from(count).unwrap_or(usize::MAX), words));
+    let told: Vec<_> = [count, held, at].into_iter().flatten().collect();
     let title = words.get(title);
-    labelled(title, Role::Group, format!("{title}, {told}").into())
+    let label = format!("{title}, {}", told.join(", "));
+    labelled(title, Role::Group, label.into())
         .flex()
         .flex_1()
         .min_w_0()
@@ -504,15 +524,19 @@ fn facts(
         .child(
             icon(name, is_folder)
                 .flex_none()
-                .text_color(cx.theme().muted_foreground),
+                .text_color(theme::color(Token::AccentText, cx)),
         )
         .child(
-            v_flex().flex_1().min_w_0().child(title).child(
-                div()
-                    .text_size(layout::SMALL_TEXT)
-                    .text_color(cx.theme().muted_foreground)
-                    .child(told),
-            ),
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .child(title)
+                .children(told.into_iter().map(|told| {
+                    div()
+                        .text_size(layout::SMALL_TEXT)
+                        .text_color(cx.theme().muted_foreground)
+                        .child(told)
+                })),
         )
 }
 
@@ -926,19 +950,18 @@ impl OutcomeForm {
         if !shown.outcome.as_ref()?.can_try_again {
             return Some(FilesAct::DismissOutcome);
         }
-        shown.is_reached.then_some(FilesAct::TryRestAgain)
+        (shown.is_reached && !shown.is_read_only).then_some(FilesAct::TryRestAgain)
     }
 }
 
-fn done(change: FileChange) -> Text {
+fn not_sure(change: FileChange) -> Text {
     match change {
-        FileChange::CreateFolder => Text::DoneCreating,
-        FileChange::Rename => Text::DoneRenaming,
-        FileChange::Move => Text::DoneMoving,
-        FileChange::Copy => Text::DoneCopying,
-        FileChange::Delete => Text::DoneDeleting,
-        FileChange::Upload => Text::DoneUploading,
-        FileChange::Download => Text::DoneDownloading,
+        FileChange::CreateFolder => Text::NotSureFolderMade,
+        FileChange::Rename => Text::NotSureRenamed,
+        FileChange::Move => Text::NotSureMoved,
+        FileChange::Copy => Text::NotSureCopied,
+        FileChange::Delete => Text::NotSureDeleted,
+        FileChange::Upload | FileChange::Download => Text::NotSureItFinished,
     }
 }
 
@@ -952,11 +975,14 @@ impl Render for OutcomeForm {
         let Some(outcome) = shown.outcome.clone() else {
             return v_flex();
         };
-        let is_offline = outcome.can_try_again && !shown.is_reached;
-        let offline = is_offline.then(|| {
-            let told = words.get(Text::FolderOffline);
-            told.replace("{host}", &shown.host_name)
-        });
+        let why_not = match outcome.can_try_again {
+            true if !shown.is_reached => {
+                let told = words.get(Text::FolderOffline);
+                Some(told.replace("{host}", &shown.host_name))
+            }
+            true if shown.is_read_only => Some(words.get(Text::OnlyViewsSoNoRetry).to_owned()),
+            _ => None,
+        };
         let unsure = outcome.has_unsure().then_some(Text::NotSureItFinishedTold);
         let done = words.copying(done(outcome.change), cx);
         let title = match &outcome.not_done[..] {
@@ -966,7 +992,13 @@ impl Render for OutcomeForm {
         let title = title.replace("{done}", &done);
         let told = match outcome.done {
             0 => words.get(Text::NothingElseChanged).to_owned(),
-            count => words.counted(Text::OthersWereDone, count),
+            count => {
+                let told = match count {
+                    1 => words.get(Text::OtherWasDone).to_owned(),
+                    count => words.counted(Text::OthersWereDone, count),
+                };
+                told.replace("{done}", &done.to_lowercase())
+            }
         };
         let rows = outcome.not_done.iter().enumerate().map(|(place, item)| {
             let reason = why(item.trouble, &words);
@@ -1004,8 +1036,12 @@ impl Render for OutcomeForm {
             Button::new("try-files-again")
                 .main(cx)
                 .track_focus(&self.main)
-                .label(words.counted(Text::TryTheseAgain, outcome.to_try_again()))
-                .disabled(is_offline)
+                .label(words.one_or_more(
+                    Text::TryOneAgain,
+                    Text::TryTheseAgain,
+                    outcome.to_try_again(),
+                ))
+                .disabled(why_not.is_some())
                 .on_click(move |_, _, cx| act(&to_try, FilesAct::TryRestAgain, cx))
         });
         let close = Button::new("close-outcome");
@@ -1032,7 +1068,7 @@ impl Render for OutcomeForm {
             .child(said(told, Role::Label))
             .child(list)
             .children(unsure.map(|told| note(words.get(told), cx)))
-            .children(offline.map(|told| note(&told, cx)))
+            .children(why_not.map(|told| note(&told, cx)))
             .child(buttons)
     }
 }

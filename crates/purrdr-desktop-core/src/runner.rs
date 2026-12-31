@@ -42,7 +42,7 @@ use crate::outbox::LONGEST_IN_LINE;
 use crate::pages::ToReadPage;
 use crate::past_sessions::{SessionsRead, ToReadSessions};
 use crate::plan_usage::ToReadUsage;
-use crate::relay_access::ToJoinRelay;
+use crate::relay_access::{ToChangeRelay, ToJoinRelay};
 use crate::relay_setup::{ReadyRelay, ToSetUp};
 use crate::relay_upkeep::ToTend;
 use crate::relays::ToLookAtRelay;
@@ -126,6 +126,7 @@ pub(crate) enum Work {
     WaitForRelays(Timestamp, Held),
     WaitForRelayOnHost(u64, Duration),
     JoinRelay(Box<ToJoinRelay>),
+    ChangeRelay(Box<ToChangeRelay>),
     Forget(SignInKey),
     ForgetHostKey(SignInKey, SshDestination),
     WaitForTraffic(Duration),
@@ -305,6 +306,10 @@ impl Runner {
             Work::JoinRelay(to_join) => {
                 let under_way = self.under_way.0.clone();
                 self.spawn(reach.join_relay(*to_join, under_way, reporter));
+            }
+            Work::ChangeRelay(to_change) => {
+                let under_way = self.under_way.0.clone();
+                self.spawn(reach.change_relay(*to_change, under_way, reporter));
             }
             Work::Add(to_add, known) => {
                 let under_way = self.under_way.0.clone();

@@ -191,7 +191,7 @@ impl Shown<'_> {
                 self.free_quota(cx)
                     .when(is_old, |quota| quota.opacity(layout::OLD_USAGE)),
             )
-            .children(self.warning(cx))
+            .children(self.warning())
             .children(self.not_counted(cx))
             .child(small_note(words.get(Text::OnlyHostsHere), cx))
     }
@@ -296,7 +296,12 @@ impl Shown<'_> {
                                 .size(layout::TROUBLE_MARK)
                                 .text_color(color)
                         }))
-                        .child(div().font_weight(FontWeight::SEMIBOLD).child(share)),
+                        .child(
+                            div()
+                                .text_size(layout::TITLE_TEXT)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(share),
+                        ),
                 )
                 .child(
                     div()
@@ -315,7 +320,7 @@ impl Shown<'_> {
         )
     }
 
-    fn warning(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+    fn warning(&self) -> Option<impl IntoElement + use<>> {
         let (quota, words) = (self.quota, self.words);
         let told = match quota.level() {
             QuotaLevel::Fine => return None,
@@ -328,8 +333,6 @@ impl Shown<'_> {
             told.clone().into(),
         )
         .w_full()
-        .text_size(layout::SMALL_TEXT)
-        .text_color(self.color(cx))
         .child(told);
         Some(told)
     }

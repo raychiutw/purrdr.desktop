@@ -9,7 +9,7 @@ use purrdr_desktop_core::{
 use crate::add_host::{cancel, page};
 use crate::add_ssh::explain;
 use crate::controls::ButtonLook as _;
-use crate::parts::{Command, START, Words, heading, labelled, note, small_note};
+use crate::parts::{Command, START, Words, card, heading, labelled, note, small_note};
 use crate::upkeep_parts::{group, steps};
 use crate::{app, layout, theme};
 
@@ -132,7 +132,7 @@ fn under_way(
             layout::WELCOME_TEXT,
         ))
         .child(note(destination, cx))
-        .child(steps(Text::InstallSteps, named, step, words, cx))
+        .child(card(cx).child(steps(Text::InstallSteps, named, step, words, cx)))
         .child(note(words.get(told), cx))
         .child(
             h_flex().w_full().justify_end().child(

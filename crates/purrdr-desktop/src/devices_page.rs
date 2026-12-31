@@ -1,4 +1,5 @@
 use gpui_kit::assets::IconName as MoreIcons;
+use gpui_kit::base::TestSupportExt as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::component::{ActiveTheme as _, Disableable as _, Icon, Sizable as _, h_flex, v_flex};
@@ -15,7 +16,7 @@ use crate::controls::{ButtonLook as _, CheckBox};
 use crate::parts::{Words, device_name, labelled, note, small_note, small_trouble};
 use crate::system_panels::Question;
 use crate::upkeep_parts::{
-    Door, Mark, act, check_again, door, group, offline, outcome, read_only, reading, too_old, why,
+    Door, Mark, act, door, group, offline, outcome, read_again, read_only, reading, too_old, why,
 };
 use crate::{app, layout, theme};
 
@@ -89,7 +90,7 @@ pub fn page(state: &State, host: &Host, upkeep: &HostUpkeep, words: &Words, cx: 
         .w_full()
         .gap(layout::GUIDE_GAP)
         .children(offline(host, words, cx))
-        .children(read_only(host, words, cx))
+        .children(read_only(host, Text::CannotClearReadOnly, words, cx))
         .children(asking(state, host, words, cx));
     let trouble = devices.now.trouble;
     let trouble = trouble.filter(|trouble| *trouble != UpkeepTrouble::Offline);
@@ -97,7 +98,7 @@ pub fn page(state: &State, host: &Host, upkeep: &HostUpkeep, words: &Words, cx: 
         UpkeepTrouble::HostTooOld => too_old(host, Text::DevicesNeedHostUpdate, words, cx),
         trouble => {
             let title = words.get(Text::CouldNotLoadDevices);
-            let again = check_again(&host.id, words, cx);
+            let again = read_again(&host.id, Text::TryAgain, words, cx);
             let told = words.get(why(trouble));
             outcome(Mark::Trouble, title, Some(told), Some(again), cx)
         }
@@ -187,7 +188,7 @@ fn trouble_of(device: &PairedDevice, devices: &DevicesUpkeep, words: &Words) -> 
     let mut failed = outcome.not_cleared.iter();
     let (_, trouble) = failed.find(|(failed, _)| failed == device)?;
     let title = words.get(Text::DeviceNotCleared);
-    Some(format!("{title}\n{}", words.get(why_not(*trouble))))
+    Some(words.one_after_another(title, words.get(why_not(*trouble))))
 }
 
 fn icon(cx: &App) -> Icon {
@@ -298,13 +299,18 @@ fn choice(
     h_flex()
         .w_full()
         .gap(layout::WIDE_GAP)
-        .child(icon(cx))
         .child(
             v_flex()
                 .flex_1()
                 .min_w_0()
                 .child(
                     check
+                        .picture(
+                            div()
+                                .id(("device-icon", place))
+                                .test_support()
+                                .child(icon(cx)),
+                        )
                         .told(small_note(&told, cx))
                         .disabled(device.is_this_device || !may_change),
                 )
@@ -413,9 +419,9 @@ fn ask_about(device: &PairedDevice, words: &Words) -> Question {
     let told = match is_connected(device) {
         true => words.get(Text::WhatClearingAConnectedOneDoes).to_owned(),
         false => {
+            let last = last.map(|last| words.about(Text::EndedSentence, &last));
             let what = Some(words.get(Text::WhatClearingDoes).to_owned());
-            let lines = [last, what].into_iter().flatten();
-            lines.collect::<Vec<_>>().join("\n")
+            words.sentences([last, what].into_iter().flatten())
         }
     };
     let title = words.about(Text::AskToClearDevice, device_name(&device.name, words));
@@ -425,11 +431,11 @@ fn ask_about(device: &PairedDevice, words: &Words) -> Question {
 fn ask_about_many(devices: &[PairedDevice], words: &Words) -> Question {
     let drops = devices.iter().any(is_connected);
     let lines = [
-        Some(names(devices, words)),
+        Some(words.about(Text::EndedSentence, &names(devices, words))),
         Some(words.get(Text::WhatClearingManyDoes).to_owned()),
         drops.then(|| words.get(Text::SomeAreConnected).to_owned()),
     ];
-    let told = lines.into_iter().flatten().collect::<Vec<_>>().join("\n");
+    let told = words.sentences(lines.into_iter().flatten());
     let title = words.counted(Text::AskToClearDevices, devices.len());
     ask(title, told, words)
 }
@@ -486,8 +492,7 @@ fn result(
             .counted(Text::SomeNotCleared, failed.len())
             .replace("{done}", &done.to_string()),
     };
-    let told = [done_told, Some(left)].into_iter().flatten();
-    let told = told.collect::<Vec<_>>().join("\n");
+    let told = words.sentences([done_told, Some(left)].into_iter().flatten());
     let id = host.id.clone();
     let failed: Vec<_> = failed.iter().map(|(device, _)| device.clone()).collect();
     let again = Button::new("clear-devices-again")
