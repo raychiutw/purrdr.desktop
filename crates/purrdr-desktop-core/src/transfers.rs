@@ -205,6 +205,7 @@ struct Kept {
     started: Option<Instant>,
     hold: Option<Hold>,
     same_name: Option<SameNameOutcome>,
+    is_skipped: bool,
     shown: Transfer,
 }
 
@@ -250,6 +251,7 @@ impl Transfers {
                 started: None,
                 hold: None,
                 same_name: None,
+                is_skipped: false,
                 shown: Transfer {
                     id: TransferId(self.last_id),
                     batch: self.last_batch,
@@ -337,6 +339,7 @@ impl Transfers {
                         let is_not_replaced =
                             landed.same_name == Some(SameNameOutcome::NotReplaced);
                         kept.same_name = landed.same_name;
+                        kept.is_skipped = landed.same_name == Some(SameNameOutcome::Skipped);
                         kept.shown.done = kept.shown.total;
                         let opens = match (&kept.task, landed.place.clone(), kept.opens) {
                             (Task::Download { path, .. }, Some(place), Some(how)) => {
@@ -502,11 +505,12 @@ impl Transfers {
 
     pub fn shown(&self, host: &HostId) -> Vec<Transfer> {
         let kept = self.kept.iter().filter(|kept| kept.host == *host);
-        kept.filter(|kept| {
-            kept.opens.is_none() || !matches!(kept.shown.status, TransferStatus::Done { .. })
-        })
-        .map(|kept| kept.shown.clone())
-        .collect()
+        kept.filter(|kept| !kept.is_skipped)
+            .filter(|kept| {
+                kept.opens.is_none() || !matches!(kept.shown.status, TransferStatus::Done { .. })
+            })
+            .map(|kept| kept.shown.clone())
+            .collect()
     }
 
     pub fn under_way(&self) -> usize {

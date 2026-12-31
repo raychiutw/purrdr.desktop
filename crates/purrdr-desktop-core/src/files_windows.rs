@@ -317,6 +317,7 @@ impl FilesDuty {
 
 struct ToDelete {
     paths: Vec<String>,
+    folders: Vec<String>,
     asking: Option<u64>,
     is_asked: bool,
     shown: Deleting,
@@ -804,6 +805,11 @@ impl FilesWindows {
                 {
                     open.deleting = Some(ToDelete {
                         paths: selected.iter().map(|item| item.path.clone()).collect(),
+                        folders: selected
+                            .iter()
+                            .filter(|item| item.is_folder)
+                            .map(|item| item.path.clone())
+                            .collect(),
                         asking: None,
                         is_asked: false,
                         shown: Deleting {
@@ -862,7 +868,10 @@ impl FilesWindows {
         if let Some(deleting) = open.deleting.take() {
             let may_delete = !deleting.shown.is_counting && deleting.shown.trouble.is_none();
             if agrees && may_change && may_delete {
-                open.to_change = Some(ToChange::Delete(deleting.paths));
+                open.to_change = Some(ToChange::Delete {
+                    paths: deleting.paths,
+                    folders: deleting.folders,
+                });
             }
             return;
         }

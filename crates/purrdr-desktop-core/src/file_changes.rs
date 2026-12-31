@@ -90,6 +90,7 @@ pub struct FilesOutcome {
     pub skipped: usize,
     pub not_done: Vec<NotDone>,
     pub can_try_again: bool,
+    pub may_be_partly_deleted: bool,
 }
 
 impl FilesOutcome {
@@ -102,6 +103,7 @@ impl FilesOutcome {
             skipped: 0,
             not_done: Vec::new(),
             can_try_again: false,
+            may_be_partly_deleted: false,
         }
     }
 
@@ -164,7 +166,10 @@ pub(crate) enum ToChange {
         into: String,
         items: Vec<ToPlace>,
     },
-    Delete(Vec<String>),
+    Delete {
+        paths: Vec<String>,
+        folders: Vec<String>,
+    },
 }
 
 pub(crate) struct Changed {
@@ -321,7 +326,7 @@ impl ToChange {
                 }
                 changed
             }
-            Self::Delete(paths) => {
+            Self::Delete { paths, folders } => {
                 let mut changed = Changed::nothing_yet(FileChange::Delete);
                 match connection.delete_files(&paths).await {
                     Ok(deleted) => {
@@ -329,9 +334,14 @@ impl ToChange {
                             match item.result {
                                 Ok(()) => changed.outcome.done += 1,
                                 Err(error) => {
+                                    let trouble = error.into();
+                                    let is_unsaid = item.deleted.is_none();
+                                    changed.outcome.may_be_partly_deleted |= is_unsaid
+                                        && may_stop_halfway(trouble)
+                                        && folders.contains(&item.path);
                                     changed.outcome.not_done.push(NotDone {
                                         name: name_of(&item.path).to_owned(),
-                                        trouble: error.into(),
+                                        trouble,
                                         deleted: item.deleted.map(Held::of),
                                         remaining: item.remaining.map(Held::of),
                                     });
@@ -362,7 +372,7 @@ impl ToChange {
                 };
                 (change, items.len())
             }
-            Self::Delete(paths) => (FileChange::Delete, paths.len()),
+            Self::Delete { paths, .. } => (FileChange::Delete, paths.len()),
         }
     }
 
@@ -391,9 +401,9 @@ impl ToChange {
                     items,
                 })
             }
-            Self::Delete(mut paths) => {
+            Self::Delete { mut paths, folders } => {
                 paths.retain(|path| is_left(name_of(path)));
-                (!paths.is_empty()).then_some(Self::Delete(paths))
+                (!paths.is_empty()).then_some(Self::Delete { paths, folders })
             }
             Self::CreateFolder { .. } | Self::Rename { .. } => None,
         }
@@ -406,13 +416,22 @@ impl ToChange {
             Self::CreateFolder { name, .. } => vec![name],
             Self::Rename { path, .. } => vec![name_of(&path).to_owned()],
             Self::Place { items, .. } => items.into_iter().map(|item| item.name).collect(),
-            Self::Delete(paths) => paths.iter().map(|path| name_of(path).to_owned()).collect(),
+            Self::Delete { paths, .. } => {
+                paths.iter().map(|path| name_of(path).to_owned()).collect()
+            }
         };
         for name in names {
             changed.outcome.not_done(&name, trouble);
         }
         changed
     }
+}
+
+fn may_stop_halfway(trouble: FilesTrouble) -> bool {
+    matches!(
+        trouble,
+        FilesTrouble::AccessDenied | FilesTrouble::InUse | FilesTrouble::Failed
+    )
 }
 
 impl ToPlace {

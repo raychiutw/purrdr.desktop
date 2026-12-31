@@ -32,6 +32,8 @@ pub fn choose_part(replying: Replying, words: Words, window: &mut Window, cx: &m
     });
     let form = cx.new(|cx| {
         cx.observe(&message, |_, _, cx| cx.notify()).detach();
+        cx.observe(replying.desktop(), |_, _, cx| cx.notify())
+            .detach();
         PartForm {
             replying,
             message: message.clone(),
@@ -73,6 +75,7 @@ impl PartForm {
 
     fn reply(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.dialog.is_some()
+            && self.replying.may_reply(cx)
             && let Some(text) = self.selected(cx)
         {
             self.close(window, cx);
@@ -84,6 +87,7 @@ impl PartForm {
 impl Render for PartForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let words = self.words;
+        let may_reply = self.replying.may_reply(cx);
         v_flex()
             .w_full()
             .gap(layout::WIDE_GAP)
@@ -95,6 +99,7 @@ impl Render for PartForm {
                     .readonly(true)
                     .aria_label(words.get(Text::MessageText)),
             )
+            .children((!may_reply).then(|| note(words.get(Text::CannotReplyNow), cx)))
             .child(
                 h_flex()
                     .w_full()
@@ -110,7 +115,7 @@ impl Render for PartForm {
                         Button::new("quote-part")
                             .main(cx)
                             .label(words.get(Text::Reply))
-                            .disabled(self.selected(cx).is_none())
+                            .disabled(!may_reply || self.selected(cx).is_none())
                             .on_click(cx.listener(|this, _, window, cx| this.reply(window, cx))),
                     ),
             )

@@ -1015,16 +1015,19 @@ impl Render for OutcomeForm {
         };
         let went = partly.and_then(|folder| what_went(folder, &words));
         let lost_some = outcome.not_done.iter().any(NotDone::lost_some);
+        let may_have_lost_some = outcome
+            .may_be_partly_deleted
+            .then_some(Text::FolderPartlyDeleted);
         let told = match outcome.done {
-            _ if went.is_some() => String::new(),
-            0 if lost_some => String::new(),
-            0 => words.get(Text::NothingElseChanged).to_owned(),
+            _ if went.is_some() => None,
+            0 if lost_some || may_have_lost_some.is_some() => None,
+            0 => Some(words.get(Text::NothingElseChanged).to_owned()),
             count => {
                 let told = match count {
                     1 => words.get(Text::OtherWasDone).to_owned(),
                     count => words.counted(Text::OthersWereDone, count),
                 };
-                told.replace("{done}", &done.to_lowercase())
+                Some(told.replace("{done}", &done.to_lowercase()))
             }
         };
         let rows = outcome.not_done.iter().enumerate().map(|(place, item)| {
@@ -1116,7 +1119,8 @@ impl Render for OutcomeForm {
             .text_size(layout::BODY_TEXT)
             .child(heading(&title, layout::BODY_TEXT))
             .children(went.map(|went| said(went, Role::Label)))
-            .children((!told.is_empty()).then(|| said(told, Role::Label)))
+            .children(told.map(|told| said(told, Role::Label)))
+            .children(may_have_lost_some.map(|told| said(words.get(told), Role::Label)))
             .child(list)
             .children(unsure.map(|told| note(words.get(told), cx)))
             .children(why_not.map(|told| note(&told, cx)))

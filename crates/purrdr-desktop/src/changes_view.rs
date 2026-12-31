@@ -171,8 +171,9 @@ impl ChangesView {
         v_flex()
             .gap(layout::GAP)
             .children(changes.trouble.map(|trouble| {
-                let (title, told) = why(trouble);
-                let said = [words.get(title), words.get(told)].join(" · ");
+                let mut said = vec![words.get(title(trouble)), words.get(told(trouble))];
+                said.dedup();
+                let said = said.join(" · ");
                 small_trouble(&said, cx)
             }))
             .child(branch)
@@ -241,21 +242,28 @@ fn show(path: String, place: PanelPlace, cx: &mut App) {
     });
 }
 
-fn why(trouble: ChangesTrouble) -> (Text, Text) {
-    let unreadable = |told| (Text::ChangesUnreadable, told);
+fn title(trouble: ChangesTrouble) -> Text {
     match trouble {
-        ChangesTrouble::HostTooOld => (Text::UpdateToSeeChanges, Text::RunThisOnHost),
-        ChangesTrouble::NotGit => (Text::NotGitFolder, Text::NotGitFolderTold),
-        ChangesTrouble::MovedFolder => (Text::AgentMovedFolder, Text::AgentMovedFolderTold),
-        ChangesTrouble::FolderUnknown => unreadable(Text::ChangesFolderUnknown),
-        ChangesTrouble::ChatChanged => unreadable(Text::ChangesChatChanged),
-        ChangesTrouble::LineLost => unreadable(Text::ChangesLineLost),
-        ChangesTrouble::Failed => unreadable(Text::ChangesFailed),
+        ChangesTrouble::HostTooOld => Text::UpdateToSeeChanges,
+        ChangesTrouble::NotGit => Text::NotGitFolder,
+        ChangesTrouble::MovedFolder => Text::AgentMovedFolder,
+        ChangesTrouble::FolderUnknown
+        | ChangesTrouble::ChatChanged
+        | ChangesTrouble::LineLost
+        | ChangesTrouble::Failed => Text::ChangesUnreadable,
     }
 }
 
 pub fn told(trouble: ChangesTrouble) -> Text {
-    why(trouble).1
+    match trouble {
+        ChangesTrouble::HostTooOld => Text::UpdateToSeeChanges,
+        ChangesTrouble::NotGit => Text::NotGitFolderTold,
+        ChangesTrouble::MovedFolder => Text::AgentMovedFolderTold,
+        ChangesTrouble::FolderUnknown => Text::ChangesFolderUnknown,
+        ChangesTrouble::ChatChanged => Text::ChangesChatChanged,
+        ChangesTrouble::LineLost => Text::ChangesLineLost,
+        ChangesTrouble::Failed => Text::ChangesFailed,
+    }
 }
 
 fn nothing(changes: &Changes, host: &str, words: &Words, cx: &App) -> Div {
@@ -274,10 +282,9 @@ fn nothing(changes: &Changes, host: &str, words: &Words, cx: &App) -> Div {
             .child(heading(words.get(Text::NoChanges), layout::PANEL_TEXT))
             .children(branch.map(|branch| small_note(&branch, cx)));
     };
-    let (title, told) = why(trouble);
     let told = match trouble {
         ChangesTrouble::HostTooOld => words.about(Text::RunOnNamedHost, host),
-        _ => words.get(told).to_owned(),
+        _ => words.get(told(trouble)).to_owned(),
     };
     let (icon, color) = match trouble {
         ChangesTrouble::HostTooOld => (Icon::new(IconName::Info), quiet),
@@ -293,7 +300,7 @@ fn nothing(changes: &Changes, host: &str, words: &Words, cx: &App) -> Div {
     };
     empty()
         .child(mark(icon, color))
-        .child(heading(words.get(title), layout::PANEL_TEXT))
+        .child(heading(words.get(title(trouble)), layout::PANEL_TEXT))
         .child(small_note(&told, cx))
         .when(trouble == ChangesTrouble::HostTooOld, |empty| {
             empty.child(Command::new("update-for-changes", UPDATE, words))

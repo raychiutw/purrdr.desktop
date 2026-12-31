@@ -98,7 +98,7 @@ fn progress(kept: &Transfer, words: &Words) -> String {
         let waiting = words.get(Text::TransferWaiting);
         let files = kept.files.and_then(|files| usize::try_from(files).ok());
         return match files {
-            Some(files) => format!("{waiting} · {}", files_in(files, words)),
+            Some(files) => format!("{waiting} · {}", words.files(files)),
             None => waiting.to_owned(),
         };
     }
@@ -180,10 +180,6 @@ fn under_way(host: &HostId, active: &[&Transfer], words: &Words, cx: &App) -> Di
         .children(rows)
 }
 
-fn files_in(count: usize, words: &Words) -> String {
-    words.one_or_more(Text::OneFile, Text::ManyFiles, count)
-}
-
 fn was_not_replaced(failed: &[&Transfer]) -> bool {
     matches!(failed, [only] if only.replaces && !only.is_unsure() && !only.may_leave_a_part())
 }
@@ -223,7 +219,7 @@ fn what_finished(done: &[&Transfer], words: &Words) -> String {
     let has_folder = done.iter().any(|kept| kept.is_folder);
     let count = |count| match has_folder {
         true => items(count, words),
-        false => files_in(count, words),
+        false => words.files(count),
     };
     let told = match (uploads, downloads) {
         (_, 0) => words.about(Text::UploadedThese, &count(uploads)),
@@ -240,13 +236,12 @@ fn not_finished(shown: &FilesWindow, failed: &[&Transfer], words: &Words, cx: &A
     let host = &shown.host;
     let title = what_failed(&shown.transfers, failed, words);
     let ids: Vec<_> = failed.iter().map(|kept| kept.id).collect();
-    let again = failed.iter().filter(|kept| kept.can_try_again());
-    let again: Vec<_> = again.map(|kept| kept.id).collect();
-    let is_refused = shown.is_read_only
-        && failed
-            .iter()
-            .filter(|kept| kept.can_try_again())
-            .all(|kept| kept.is_upload);
+    let again = failed.iter().copied().filter(|kept| kept.can_try_again());
+    let (refused, allowed): (Vec<&Transfer>, Vec<&Transfer>) =
+        again.partition(|kept| shown.is_read_only && kept.is_upload);
+    let is_refused = allowed.is_empty();
+    let again = if is_refused { &refused } else { &allowed };
+    let again: Vec<_> = again.iter().map(|kept| kept.id).collect();
     let (of_host, to_try) = (host.clone(), host.clone());
     let clear = Button::new("clear-failed-transfers")
         .plain(cx)
@@ -321,7 +316,10 @@ fn not_finished(shown: &FilesWindow, failed: &[&Transfer], words: &Words, cx: &A
         left,
         part_was_removed.then_some(Text::PartWasRemoved),
         is_unsure.then_some(Text::NotSentTwice),
-        (is_refused && has_again).then_some(Text::OnlyViewsSoNoRetry),
+        (!refused.is_empty()).then_some(match is_refused {
+            true => Text::OnlyViewsSoNoRetry,
+            false => Text::OnlyViewsSoNoUploadRetry,
+        }),
     ];
     let notes = notes.into_iter().flatten().map(|told| {
         div()

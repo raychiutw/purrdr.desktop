@@ -3891,13 +3891,22 @@ impl Desktop {
         self.relays.has_joined(&key.host);
         let outcome = outcome.and_then(|(renewed, given)| {
             let is_there = renewed == key && given == relay;
+            let has_moved = self.moves_elsewhere(&renewed, &given);
             match self.leads_through(renewed, given) {
                 Ok(()) if is_there => Ok(()),
+                Ok(()) if has_moved => Err(WhyNotChanged::NowOnAnotherRelay),
                 Ok(()) => Err(WhyNotChanged::NotOnThatRelay),
                 Err(NotKept) => Err(WhyNotChanged::RelayNotReady(NotOnRelay::Unsettled)),
             }
         });
         self.editing.relay_changed(attempt, outcome);
+    }
+
+    fn moves_elsewhere(&self, key: &SignInKey, relay: &str) -> bool {
+        let ways = self.hosts.connections(&key.host);
+        let was = ways.and_then(|ways| ways.get(&key.connection));
+        let was = was.and_then(|way| way.relay.as_deref());
+        was.is_some_and(|was| was != relay)
     }
 
     fn go_around(&mut self, relay: &str) {
@@ -5681,7 +5690,7 @@ impl Desktop {
             if let Some(upload) = outbox.tray_mut().next() {
                 match self.hosts.may_act(chat) {
                     Ok(_) if has_to_ask => {
-                        outbox.tray_mut().give_up(UploadTrouble::UsesQuota);
+                        outbox.tray_mut().give_up(UploadTrouble::Disconnected);
                     }
                     Ok(access) => {
                         let errand = Errand::Upload(chat.clone(), upload);

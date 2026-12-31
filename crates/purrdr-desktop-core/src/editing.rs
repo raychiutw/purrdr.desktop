@@ -81,6 +81,7 @@ pub enum WhyNotChanged {
     AnotherHost,
     CannotTell,
     NotOnThatRelay,
+    NowOnAnotherRelay,
     RelayNotReady(NotOnRelay),
     Failed(PairingFailure),
 }
@@ -131,6 +132,7 @@ pub(crate) enum EditNews {
     Progress(Progress),
     Unchanged,
     NotChanged(WhyNotChanged),
+    PastCancelling(oneshot::Sender<()>),
     Changed(String, oneshot::Sender<()>),
 }
 
@@ -415,6 +417,10 @@ impl Editing {
         match news {
             EditNews::Unchanged => self.close(),
             EditNews::NotChanged(why) => self.is_not_changed(why),
+            EditNews::PastCancelling(go_on) => {
+                under_way.step = EditingStep::Saving;
+                let _ = go_on.send(());
+            }
             EditNews::Changed(address, kept) => {
                 let key = self.key()?.clone();
                 return Some(Edited::Changed(key, address, kept));
