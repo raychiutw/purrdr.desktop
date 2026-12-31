@@ -1574,6 +1574,7 @@ fn deleting_cannot_go_on_while_the_host_is_away(cx: &mut TestAppContext) {
     screen.settle();
     let again = screen.find(files, "try-files-again");
     assert_eq!(again.disabled(), Some(true));
+    assert!(screen.looks_the_same(files, "try-files-again", "close-outcome"));
     let offline = "Studio Mac is offline. Try again when it’s back online.";
     assert!(screen.shows(files, offline));
 }

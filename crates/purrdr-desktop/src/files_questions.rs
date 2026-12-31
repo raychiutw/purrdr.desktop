@@ -1079,10 +1079,11 @@ impl Render for OutcomeForm {
         let again = outcome.can_try_again.then(|| {
             let again = Button::new("try-files-again");
             let again = match goes_on {
-                true => again
-                    .plain(cx)
-                    .text_color(cx.theme().danger)
-                    .label(words.get(Text::ContinueDeleting)),
+                true => match why_not.is_some() {
+                    true => again.plain(cx),
+                    false => again.destructive(cx),
+                }
+                .label(words.get(Text::ContinueDeleting)),
                 false => again
                     .main(cx)
                     .track_focus(&self.main)
