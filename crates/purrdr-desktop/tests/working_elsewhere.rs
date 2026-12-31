@@ -188,7 +188,7 @@ fn stopping_at_a_command_on_the_host_asks_the_same(cx: &mut TestAppContext) {
     let mut screen = showing_with(chat, Some(command), Language::English, cx);
     let main = screen.main;
     let host = screen.computer.host.clone();
-    screen.click(main, "c1-stop");
+    screen.click(main, "c1#0-stop");
     assert!(screen.is_asked(main, "Stop Claude Code?"));
     assert_eq!(host.agent().stops(), 0);
     screen.answer(main, true);
