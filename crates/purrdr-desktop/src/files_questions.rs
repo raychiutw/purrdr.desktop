@@ -990,14 +990,18 @@ impl Render for OutcomeForm {
             items => words.counted(Text::ItemsWereNot, items.len()),
         };
         let title = title.replace("{done}", &done);
+        let partly = outcome
+            .may_be_partly_deleted
+            .then_some(Text::FolderPartlyDeleted);
         let told = match outcome.done {
-            0 => words.get(Text::NothingElseChanged).to_owned(),
+            0 if partly.is_some() => None,
+            0 => Some(words.get(Text::NothingElseChanged).to_owned()),
             count => {
                 let told = match count {
                     1 => words.get(Text::OtherWasDone).to_owned(),
                     count => words.counted(Text::OthersWereDone, count),
                 };
-                told.replace("{done}", &done.to_lowercase())
+                Some(told.replace("{done}", &done.to_lowercase()))
             }
         };
         let rows = outcome.not_done.iter().enumerate().map(|(place, item)| {
@@ -1065,7 +1069,8 @@ impl Render for OutcomeForm {
             .gap(layout::WIDE_GAP)
             .text_size(layout::BODY_TEXT)
             .child(heading(&title, layout::BODY_TEXT))
-            .child(said(told, Role::Label))
+            .children(told.map(|told| said(told, Role::Label)))
+            .children(partly.map(|told| said(words.get(told), Role::Label)))
             .child(list)
             .children(unsure.map(|told| note(words.get(told), cx)))
             .children(why_not.map(|told| note(&told, cx)))

@@ -255,7 +255,7 @@ impl SessionView {
                 return whole.child(
                     middle()
                         .child(heading(words.get(Text::UpdateToResume), layout::BODY_TEXT))
-                        .child(note(words.get(Text::RunThisOnHost), cx))
+                        .child(note(&words.about(Text::RunOnNamedHost, host), cx))
                         .child(Command::new("update-to-resume", UPDATE, words)),
                 );
             }

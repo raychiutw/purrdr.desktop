@@ -7,7 +7,7 @@ use sha2::{Digest as _, Sha256};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::sleep;
 
-use crate::adding::{Attempt, Progress};
+use crate::adding::Attempt;
 use crate::connections::{ConnectionKind, ConnectionMethod, SignInKey};
 use crate::editing::EditNews;
 use crate::secrets::{Asking, SecretStoreFailed};
@@ -172,8 +172,9 @@ impl Reach {
             }
             Err(_) => return Err(offline),
         }
-        let saving = EditNews::Progress(Progress::Saving);
-        reporter.report(Event::Editing(attempt, saving));
+        let (go_on, may_go_on) = oneshot::channel();
+        reporter.report(Event::Editing(attempt, EditNews::PastCancelling(go_on)));
+        may_go_on.await.map_err(|_| offline)?;
         let credentials = connection.relay_credentials().await;
         let credentials =
             credentials.map_err(|error| RelayJoined::not_given(&error, true).why_not_changed())?;

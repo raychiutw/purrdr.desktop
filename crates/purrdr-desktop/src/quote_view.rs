@@ -8,7 +8,7 @@ use gpui_kit::{
     Window, div,
 };
 use purrdr_desktop_core::{
-    Action, ChatKey, Desktop, RowId, State, Text, Token, Typed, Viewer, cut_to,
+    Action, Chat, ChatKey, Composer, Desktop, RowId, State, Text, Token, Typed, Viewer, cut_to,
 };
 
 use crate::controls::edged;
@@ -137,6 +137,10 @@ pub struct Replying {
     pub can_reply: bool,
 }
 
+fn takes_a_quote(chat: &Chat, composer: &Composer) -> bool {
+    chat.abilities.writes() && composer.can_write() && !composer.attaching.is_uploading
+}
+
 impl Replying {
     pub fn to(
         row: &RowId,
@@ -154,9 +158,21 @@ impl Replying {
             viewer: viewer.clone(),
             desktop: desktop.clone(),
             conversation,
-            can_reply: chat.abilities.writes()
-                && composer.can_write()
-                && !composer.attaching.is_uploading,
+            can_reply: takes_a_quote(chat, composer),
+        })
+    }
+
+    pub fn desktop(&self) -> &Entity<Desktop> {
+        &self.desktop
+    }
+
+    pub fn may_reply(&self, cx: &App) -> bool {
+        let state = self.desktop.read(cx).state();
+        let (view, chat) = (state.view(&self.viewer), state.chat_in(&self.viewer));
+        view.zip(chat).is_some_and(|(view, chat)| {
+            chat.key == self.chat
+                && view.conversation.message(&self.row).is_some()
+                && takes_a_quote(chat, &view.composer)
         })
     }
 

@@ -1413,11 +1413,11 @@ fn a_narrow_window_still_leads_to_every_allowed_folder(cx: &mut TestAppContext) 
 fn a_folder_that_was_not_deleted_may_have_lost_some_files(cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(System::Mac, &["src/1", "src/2", "a.txt"], cx);
     let host = screen.computer.host.clone();
-    host.managed_files()
-        .refuses(&there("src"), "files_permission_denied");
     let told = "Some of what was in the folder may already be deleted.";
     select(&mut screen, files, "src");
     screen.press_in(files, "cmd-backspace");
+    host.managed_files()
+        .refuses(&there("src"), "files_permission_denied");
     screen.answer(files, true);
     assert!(screen.shows(files, "“src” Wasn’t Deleted"));
     assert!(screen.shows(files, told));

@@ -127,19 +127,24 @@ impl Render for LayoutView {
             LayoutStage::Unreadable => {
                 unreadable(&state, shown, &words, cx).track_focus(&self.focus)
             }
-            LayoutStage::HostTooOld => middle()
-                .track_focus(&self.focus)
-                .child(heading(
-                    words.get(Text::UpdateToShowLayout),
-                    layout::BODY_TEXT,
-                ))
-                .child(note(words.get(Text::RunThisOnHost), cx))
-                .child(
-                    div()
-                        .w_full()
-                        .max_w(layout::GUIDE_WIDTH)
-                        .child(Command::new("update-command", UPDATE, &words)),
-                ),
+            LayoutStage::HostTooOld => {
+                let mut hosts = state.hosts.iter();
+                let host = hosts.find(|host| host.id == shown.host);
+                let host = host.map(|host| words.about(Text::RunOnNamedHost, &host.name));
+                middle()
+                    .track_focus(&self.focus)
+                    .child(heading(
+                        words.get(Text::UpdateToShowLayout),
+                        layout::BODY_TEXT,
+                    ))
+                    .children(host.map(|told| note(&told, cx)))
+                    .child(
+                        div()
+                            .w_full()
+                            .max_w(layout::GUIDE_WIDTH)
+                            .child(Command::new("update-command", UPDATE, &words)),
+                    )
+            }
         });
         v_flex()
             .size_full()

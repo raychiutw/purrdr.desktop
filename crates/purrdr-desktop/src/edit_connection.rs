@@ -418,9 +418,16 @@ impl EditConnection {
             Fields::Ssh { .. } => Some(Text::SavedAnywaySsh),
             Fields::Relay { .. } => None,
         };
-        let old_may_have_stopped =
-            why == WhyNotChanged::RelayNotReady(NotOnRelay::OldMayHaveStopped);
-        let told = match old_may_have_stopped {
+        let has_changed = matches!(
+            why,
+            WhyNotChanged::NowOnAnotherRelay
+                | WhyNotChanged::RelayNotReady(NotOnRelay::OldMayHaveStopped)
+        );
+        let is_not_on_it = matches!(
+            why,
+            WhyNotChanged::NotOnThatRelay | WhyNotChanged::NowOnAnotherRelay
+        );
+        let told = match has_changed {
             true => next,
             false => words.get(Text::NothingChanged).replace("{next}", &next),
         };
@@ -446,7 +453,7 @@ impl EditConnection {
             .when(editing.left_on_host, |shown| {
                 shown.child(note(words.get(Text::ThisComputerMayRemain), cx))
             })
-            .when(why == WhyNotChanged::NotOnThatRelay, |shown| {
+            .when(is_not_on_it, |shown| {
                 shown.children(self.set_up(editing, words, cx))
             })
             .when(self.may_save_anyway(editing), |shown| {
@@ -476,6 +483,10 @@ impl EditConnection {
             WhyNotChanged::NotOnThatRelay => {
                 let next = words.get(Text::NotOnThatRelayNext);
                 return Told::Failed(Text::NotOnThatRelay, next.into());
+            }
+            WhyNotChanged::NowOnAnotherRelay => {
+                let next = words.get(Text::NowOnAnotherRelayNext);
+                return Told::Failed(Text::NowOnAnotherRelay, next.into());
             }
             WhyNotChanged::RelayNotReady(why) => {
                 let next = words.get(match why {
