@@ -1037,7 +1037,7 @@ impl<'a> Screen<'a> {
         let fill = self.fill(window, id).as_solid().expect("單一顏色");
         let fill = fill.to_rgb();
         let parts = [fill.r, fill.g, fill.b].map(|part| (part * 255.).round() as u32);
-        parts == [wanted >> 16, (wanted >> 8) & 0xFF, wanted & 0xFF]
+        fill.a == 1. && parts == [wanted >> 16, (wanted >> 8) & 0xFF, wanted & 0xFF]
     }
 
     pub fn is_filled(&mut self, window: AnyWindowHandle, id: &str) -> bool {
