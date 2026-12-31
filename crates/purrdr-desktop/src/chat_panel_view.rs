@@ -5,7 +5,7 @@ use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::{
     AccessibleAction, AnyElement, App, Context, Div, Entity, FocusHandle, FontWeight, Orientation,
-    Role, ScrollHandle, Window, div,
+    Pixels, Role, ScrollHandle, Window, div, px,
 };
 use purrdr_desktop_core::{
     Action, Content, Desktop, PANEL_WIDTH_STEP, PANEL_WIDTHS, PanelPlace, PanelSection, State,
@@ -72,6 +72,7 @@ impl ChatPanelView {
         let wider = move |cx: &mut App| resize(width + PANEL_WIDTH_STEP, cx);
         let narrower = move |cx: &mut App| resize(width - PANEL_WIDTH_STEP, cx);
         let (narrowest, widest) = (*PANEL_WIDTHS.start(), *PANEL_WIDTHS.end());
+        let widest_here = fitting(widest, window.viewport_size().width).as_f32();
         div()
             .id("chat-panel-edge")
             .role(Role::Splitter)
@@ -80,7 +81,7 @@ impl ChatPanelView {
             .aria_numeric_value(width.into())
             .aria_numeric_value_step(PANEL_WIDTH_STEP.into())
             .aria_min_numeric_value(narrowest.into())
-            .aria_max_numeric_value(widest.into())
+            .aria_max_numeric_value(widest_here.into())
             .test_support()
             .key_context(EDGE)
             .track_focus(&self.edge)
@@ -146,6 +147,7 @@ impl Render for ChatPanelView {
             .flatten();
         let is_focused = self.focus.is_focused(window) && window.last_input_was_keyboard();
         let is_over = self.place == PanelPlace::Over;
+        let width = fitting(state.panel_width, window.viewport_size().width).as_f32();
         let edge = if is_focused {
             theme::color(Token::AccentText, cx)
         } else {
@@ -167,7 +169,7 @@ impl Render for ChatPanelView {
             .border_l_1()
             .border_color(edge)
             .pt(habits(cx).title_bar_height)
-            .child(self.edge(state.panel_width, &words, window, cx))
+            .child(self.edge(width, &words, window, cx))
             .child(
                 div()
                     .relative()
@@ -187,6 +189,10 @@ impl Render for ChatPanelView {
             )
             .children(foot)
     }
+}
+
+pub fn fitting(width: f32, window: Pixels) -> Pixels {
+    px(width).min(window - layout::PANEL_LEAST_UNCOVERED)
 }
 
 fn todos(todos: &[Todo], words: &Words, cx: &App) -> Option<AnyElement> {

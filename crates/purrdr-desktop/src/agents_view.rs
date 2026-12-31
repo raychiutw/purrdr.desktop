@@ -18,7 +18,8 @@ use purrdr_desktop_core::{
 use crate::chat_panel_view::section;
 use crate::controls::ButtonLook as _;
 use crate::parts::{
-    Command, UPDATE, Words, heading, labelled, small_note, stop_square, title_bar_button,
+    Command, UPDATE, Words, beside_info, heading, labelled, small_note, stop_square,
+    title_bar_button,
 };
 use crate::system_panels::Question;
 use crate::{app, layout, theme};
@@ -211,11 +212,12 @@ fn row(
                 .text_color(quiet)
                 .child(told.clone()),
         );
-    let opens = agent.call.is_some().then(|| {
+    let opens = agent.call.clone().map(|call| {
         div()
             .id(("opens-agent", place))
             .test_support()
             .flex_none()
+            .on_click(move |_, _, cx| open(call.clone(), look.place, cx))
             .child(
                 Icon::new(IconName::ChevronRight)
                     .size(layout::TROUBLE_MARK)
@@ -358,19 +360,7 @@ fn too_old(host: &str, words: &Words, cx: &App) -> Div {
     .child(small_note(&told, cx));
     v_flex()
         .gap(layout::GAP)
-        .child(
-            h_flex()
-                .items_start()
-                .gap(layout::GAP)
-                .child(
-                    Icon::new(IconName::Info)
-                        .small()
-                        .flex_none()
-                        .mt(layout::TIGHT_GAP)
-                        .text_color(cx.theme().muted_foreground),
-                )
-                .child(said),
-        )
+        .child(beside_info(said, cx))
         .child(Command::new("update-for-agents", UPDATE, words))
 }
 

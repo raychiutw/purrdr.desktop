@@ -499,7 +499,7 @@ impl MainWindow {
             .top_0()
             .bottom_0()
             .right_0()
-            .w(panel_width(state, width))
+            .w(chat_panel_view::fitting(state.panel_width, width))
             .occlude()
             .shadow_xl()
             .child(self.panel.clone());
@@ -547,7 +547,7 @@ impl MainWindow {
         let width = window.viewport_size().width;
         dragged
             .flatten()
-            .unwrap_or_else(|| panel_width(state, width))
+            .unwrap_or_else(|| chat_panel_view::fitting(state.panel_width, width))
     }
 
     fn focus_chat(&self, window: &mut Window, cx: &mut Context<Self>) {
@@ -779,10 +779,6 @@ fn layout_of(desktop: &Entity<Desktop>, cx: &App) -> Option<ChatKey> {
 fn asks(desktop: &Entity<Desktop>, cx: &App) -> bool {
     let state = desktop.read(cx).state();
     matches!(state.content(), Content::AskAboutNotifications)
-}
-
-fn panel_width(state: &State, window: Pixels) -> Pixels {
-    px(state.panel_width).min(window - layout::PANEL_LEAST_UNCOVERED)
 }
 
 fn title(

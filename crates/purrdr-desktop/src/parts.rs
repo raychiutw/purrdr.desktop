@@ -677,6 +677,16 @@ pub fn explained(
     )
 }
 
+pub fn beside_info(said: impl IntoElement, cx: &App) -> Div {
+    let icon = Icon::new(IconName::Info).small().flex_none();
+    let icon = icon.mt(layout::TIGHT_GAP);
+    h_flex()
+        .items_start()
+        .gap(layout::GAP)
+        .child(icon.text_color(cx.theme().muted_foreground))
+        .child(said)
+}
+
 pub fn bordered_card(cx: &App) -> Div {
     card(cx)
         .flex()

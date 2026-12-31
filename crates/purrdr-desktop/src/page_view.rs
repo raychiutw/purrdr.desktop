@@ -22,8 +22,8 @@ use crate::controls::{ButtonLook as _, tool_button, tool_group};
 use crate::conversation_view::{ConversationView, failure, wrapped_source};
 use crate::keys::{LeavePage, PageDown, PageUp};
 use crate::parts::{
-    Command, CopyButton, CopyLook, UPDATE, Words, explained, heading, labelled, note, small_note,
-    title_bar_button,
+    Command, CopyButton, CopyLook, UPDATE, Words, beside_info, explained, heading, labelled, note,
+    small_note, title_bar_button,
 };
 use crate::system::habits;
 use crate::{app, layout, theme};
@@ -137,25 +137,14 @@ impl PageView {
             .justify_center()
             .gap(layout::GAP)
             .px(layout::PAGE_INSET)
-            .child(
-                h_flex()
-                    .items_start()
-                    .gap(layout::GAP)
-                    .child(
-                        Icon::new(IconName::Info)
-                            .small()
-                            .flex_none()
-                            .mt(layout::TIGHT_GAP)
-                            .text_color(cx.theme().muted_foreground),
-                    )
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .child(heading(words.get(text), layout::BODY_TEXT))
-                            .child(note(&told, cx)),
-                    ),
-            )
+            .child(beside_info(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .child(heading(words.get(text), layout::BODY_TEXT))
+                    .child(note(&told, cx)),
+                cx,
+            ))
             .child(Command::new("update-for-page", UPDATE, words))
             .into_any_element()
     }

@@ -320,7 +320,9 @@ impl TerminalScreen {
             .to_owned()
     }
 
-    pub fn letters(&self, row: usize, reaches: usize) -> Vec<ScreenLetter> {
+    pub fn letters(&self, row: usize) -> Vec<ScreenLetter> {
+        let cursor = self.cursor().filter(|cursor| cursor.row == row);
+        let reaches = cursor.map_or(0, |cursor| cursor.column);
         let row = &self.term.grid()[self.line(row)];
         let spacers = Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER;
         let cells = row.into_iter().enumerate();
@@ -336,6 +338,14 @@ impl TerminalScreen {
         let wanted = letters.iter().rposition(is_wanted);
         letters.truncate(wanted.map_or(0, |last| last + 1));
         letters
+    }
+
+    pub fn letter_at_cursor(&self) -> Option<(usize, usize)> {
+        let cursor = self.cursor()?;
+        let letters = self.letters(cursor.row);
+        let is_after_all = self.term.grid().cursor.input_needs_wrap;
+        let is_before = |letter: &&ScreenLetter| is_after_all || letter.column < cursor.column;
+        Some((cursor.row, letters.iter().filter(is_before).count()))
     }
 
     pub(crate) fn rows_from(&self, first: usize) -> Vec<String> {

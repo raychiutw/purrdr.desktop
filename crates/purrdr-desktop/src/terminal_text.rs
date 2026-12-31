@@ -5,6 +5,7 @@ use purrdr_desktop_core::{ScreenLetter, TerminalScreen};
 use crate::terminal_paint::Grid;
 
 const LONGEST_RUN: usize = u8::MAX as usize;
+const LONGEST_LETTER: usize = u8::MAX as usize;
 const LINE_BREAK: &str = "\n";
 
 struct Run {
@@ -21,18 +22,20 @@ pub struct TerminalText {
     scale: f32,
 }
 
+fn cut_short(letter: &mut ScreenLetter) {
+    let end = letter.text.floor_char_boundary(LONGEST_LETTER);
+    letter.text.truncate(end);
+}
+
 impl TerminalText {
     pub fn of(screen: &TerminalScreen, rows: usize, grid: Grid, scale: f32) -> Self {
-        let cursor = screen.cursor().filter(|cursor| cursor.row < rows);
+        let cursor = screen.letter_at_cursor();
         let mut runs: Vec<Run> = Vec::new();
         let mut caret = None;
         for row in 0..rows {
-            let here = cursor.filter(|cursor| cursor.row == row);
-            let mut letters = screen.letters(row, here.map_or(0, |cursor| cursor.column));
-            if let Some(cursor) = here {
-                let before = letters.iter();
-                let before = before.filter(|letter| letter.column < cursor.column);
-                let before = before.count();
+            let mut letters = screen.letters(row);
+            letters.iter_mut().for_each(cut_short);
+            if let Some((_, before)) = cursor.filter(|(at, _)| *at == row) {
                 caret = Some((runs.len() + before / LONGEST_RUN, before % LONGEST_RUN));
             }
             let end = letters.last();
