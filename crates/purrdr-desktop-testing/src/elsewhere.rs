@@ -1,4 +1,4 @@
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::FakeHost;
 use crate::creating::Creating;
@@ -32,6 +32,7 @@ pub struct FakeOtherChat {
     pub can: Vec<&'static str>,
     pub group: Option<String>,
     pub folder: Option<String>,
+    more: Map<String, Value>,
     last: Option<Value>,
 }
 
@@ -46,6 +47,7 @@ impl FakeOtherChat {
             can: vec!["read"],
             group: None,
             folder: None,
+            more: Map::new(),
             last: None,
         }
     }
@@ -62,6 +64,24 @@ impl FakeOtherChat {
 
     pub fn folder(mut self, path: &str) -> Self {
         self.folder = Some(path.into());
+        self
+    }
+
+    pub fn in_background(self, agents: i64, commands: i64, others: i64) -> Self {
+        let work = json!({"agents": agents, "shells": commands, "others": others});
+        self.more("background_work", work)
+    }
+
+    pub fn using(self, tool: &str, detail: Option<&str>) -> Self {
+        self.more("activity", json!({"tool": tool, "detail": detail}))
+    }
+
+    pub fn members(self, count: i64) -> Self {
+        self.more("group_member_count", count.into())
+    }
+
+    fn more(mut self, name: &str, value: Value) -> Self {
+        self.more.insert(name.into(), value);
         self
     }
 
@@ -173,6 +193,10 @@ impl Elsewhere {
             "status": if is_available { chat.status } else { "unknown" },
             "capabilities": if is_available { &chat.can[..] } else { &[] },
         });
+        if is_available {
+            let more = chat.more.clone();
+            agent.as_object_mut().expect("Agent").extend(more);
+        }
         if let Some(group) = &chat.group {
             agent["group_name"] = group.as_str().into();
         }

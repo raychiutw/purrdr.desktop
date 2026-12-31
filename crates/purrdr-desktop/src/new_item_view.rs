@@ -278,7 +278,7 @@ impl NewItemView {
             return shown;
         }
         match new.item {
-            NewItem::Chat => shown,
+            NewItem::Chat | NewItem::PlainChat(_) => shown,
             NewItem::InProject(_) => {
                 let rows = [
                     projects(new, words, cx),
@@ -323,7 +323,7 @@ fn hides_the_rest(new: &NewInSource) -> bool {
 
 fn title(item: &NewItem) -> Text {
     match item {
-        NewItem::Chat => Text::NewChat,
+        NewItem::Chat | NewItem::PlainChat(_) => Text::NewChat,
         NewItem::InProject(_) => Text::NewInProject,
         NewItem::Bot(_) => Text::NewBot,
         NewItem::BotGroup(_) => Text::NewBotGroup,
@@ -806,7 +806,7 @@ fn stopped(barrier: ItemBarrier, new: &NewInSource, words: &Words, cx: &App) -> 
             Text::TurnFeatureOnInTool,
             again(),
         ),
-        ItemBarrier::NotOffered => (
+        ItemBarrier::PurrdrTooOld | ItemBarrier::NotOffered => (
             Mark::Info,
             Text::ItemNotOffered,
             Text::ItemNotOfferedTold,
@@ -1029,7 +1029,7 @@ fn hint(new: &NewInSource, words: &Words, cx: &App) -> Option<AnyElement> {
 
 fn buttons(new: &NewInSource, words: &Words, cx: &App) -> Div {
     let label = words.get(match new.item {
-        NewItem::InProject(_) | NewItem::Chat => Text::StartChat,
+        NewItem::InProject(_) | NewItem::Chat | NewItem::PlainChat(_) => Text::StartChat,
         NewItem::Bot(_) | NewItem::BotGroup(_) => Text::CreateItem,
     });
     let starts = matches!(

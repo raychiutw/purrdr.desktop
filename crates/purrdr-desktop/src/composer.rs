@@ -737,6 +737,7 @@ fn told_about_stopping(told: StopTold, words: &Words) -> String {
             let text = words.get(Text::StoppedButSome);
             return text.replace("{count}", &still_running.to_string());
         }
+        StopTold::StoppedElsewhere(_) => Text::Stopped,
         StopTold::Requested => Text::AskedToStop,
         StopTold::NothingRunning => Text::NothingToStop,
         StopTold::OnlyBackground => Text::OnlyBackgroundLeft,

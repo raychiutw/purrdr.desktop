@@ -17,7 +17,7 @@ enum Line<'a> {
 
 pub fn name(item: &NewItem) -> Text {
     match item {
-        NewItem::Chat => Text::NewChat,
+        NewItem::Chat | NewItem::PlainChat(_) => Text::NewChat,
         NewItem::InProject(_) => Text::NewInProjectEllipsis,
         NewItem::Bot(_) => Text::NewBotEllipsis,
         NewItem::BotGroup(_) => Text::NewBotGroupEllipsis,
@@ -26,7 +26,7 @@ pub fn name(item: &NewItem) -> Text {
 
 pub fn icon(item: &NewItem) -> Icon {
     match item {
-        NewItem::Chat => Icon::new(MoreIcons::MessageSquare),
+        NewItem::Chat | NewItem::PlainChat(_) => Icon::new(MoreIcons::MessageSquare),
         NewItem::InProject(_) => Icon::new(IconName::Folder),
         NewItem::Bot(_) => Icon::new(MoreIcons::CircleUserRound),
         NewItem::BotGroup(_) => Icon::new(MoreIcons::UsersRound),
@@ -35,7 +35,7 @@ pub fn icon(item: &NewItem) -> Icon {
 
 fn symbol(item: &NewItem) -> &'static str {
     match item {
-        NewItem::Chat => "bubble.left",
+        NewItem::Chat | NewItem::PlainChat(_) => "bubble.left",
         NewItem::InProject(_) => "folder",
         NewItem::Bot(_) => "person.crop.circle",
         NewItem::BotGroup(_) => "person.3",

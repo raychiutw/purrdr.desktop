@@ -21,7 +21,7 @@ use crate::quote::Quote;
 use crate::relay_access::PairingMark;
 use crate::slash_menu::SlashMenu;
 use crate::unsent::{Left, Sent, Unsent};
-use crate::{ChatKey, SourceTrouble};
+use crate::{ChatKey, RunningElsewhere, SourceTrouble};
 
 pub(crate) const LONGEST_IN_LINE: SignedDuration = SignedDuration::from_mins(10);
 
@@ -144,6 +144,7 @@ pub enum Stopping {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StopTold {
     Stopped { still_running: u64 },
+    StoppedElsewhere(AlsoStopped),
     Requested,
     NothingRunning,
     OnlyBackground,
@@ -153,6 +154,17 @@ pub enum StopTold {
     ReadOnly,
     HostTooOld,
     Unknown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AlsoStopped {
+    NothingElse,
+    These {
+        stopped: RunningElsewhere,
+        more_may_run: bool,
+    },
+    NoneSeen,
+    CannotTell,
 }
 
 impl From<Result<StopReport, Cause>> for StopTold {
@@ -222,6 +234,7 @@ pub struct Composer {
     pub blocked: Option<Blocked>,
     pub cannot_queue: Option<CannotQueue>,
     pub stopping: Stopping,
+    pub stopping_may_end_more: bool,
     pub force_quit: Option<ForceQuit>,
     pub caret: Option<usize>,
     pub slash_menu: Option<SlashMenu>,

@@ -147,6 +147,9 @@ impl About {
             group: elsewhere.and_then(|elsewhere| elsewhere.group.clone()),
             abilities: elsewhere.map_or(ChatAbilities::IN_HERDR, |elsewhere| elsewhere.abilities),
             source_name: elsewhere.and_then(|elsewhere| elsewhere.source_name.clone()),
+            group_members: None,
+            background: None,
+            doing_now: None,
             source_trouble: None,
             has_ended: false,
         }

@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::fmt;
 use std::mem::replace;
 use std::time::Duration;
 
@@ -6,9 +7,9 @@ use purrdr_relay_client::{self as relay, Ability, ConversationId, SourceId, Sour
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
-use crate::ChatKey;
 use crate::offline_files::LastSaid;
 use crate::outbox::Blocked;
+use crate::{ChatKey, Language};
 
 pub(crate) const HERDR_NAME: &str = "herdr";
 const KEPT_WHEN_MISSING: Duration = Duration::from_secs(60);
@@ -69,6 +70,39 @@ impl ChatAbilities {
 
     pub fn writes(self) -> bool {
         self.sends || self.posts_to_group
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RunningElsewhere {
+    pub agents: u64,
+    pub commands: u64,
+    pub others: u64,
+}
+
+impl RunningElsewhere {
+    pub fn total(self) -> u64 {
+        self.agents
+            .saturating_add(self.commands)
+            .saturating_add(self.others)
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct DoingNow {
+    pub tool: String,
+    pub detail: Option<String>,
+}
+
+impl fmt::Debug for DoingNow {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("DoingNow")
+    }
+}
+
+impl DoingNow {
+    pub fn told(&self, _: Language) -> String {
+        String::new()
     }
 }
 

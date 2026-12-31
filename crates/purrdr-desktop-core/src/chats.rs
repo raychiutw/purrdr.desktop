@@ -11,7 +11,9 @@ use jiff::{Timestamp, ZonedDateTime};
 use purrdr_relay_client as relay;
 use serde::{Deserialize, Serialize};
 
-use crate::elsewhere::{ChatAbilities, HERDR_NAME, OtherChat, SourceTrouble};
+use crate::elsewhere::{
+    ChatAbilities, DoingNow, HERDR_NAME, OtherChat, RunningElsewhere, SourceTrouble,
+};
 use crate::host_book::Hosts;
 use crate::offline::Offline;
 use crate::offline_files::LastSaid;
@@ -191,6 +193,9 @@ pub struct Chat {
     pub workspace: String,
     pub agent: Option<String>,
     pub group: Option<String>,
+    pub group_members: Option<u64>,
+    pub background: Option<RunningElsewhere>,
+    pub doing_now: Option<DoingNow>,
     pub abilities: ChatAbilities,
     pub status: ChatStatus,
     pub last_active: Option<Timestamp>,
@@ -322,6 +327,9 @@ fn shown(host: &Host, chat: &relay::Chat, status: relay::ChatStatus) -> Chat {
         workspace: chat.workspace.clone(),
         agent: chat.agent.clone(),
         group: None,
+        group_members: None,
+        background: None,
+        doing_now: None,
         abilities: ChatAbilities::IN_HERDR,
         status: shown_status(host.herdr_status(), status),
         last_active,

@@ -47,6 +47,7 @@ pub enum NewItemAct {
     LookAgain,
     Start,
     LookAtList,
+    TryAgain,
     OpenChat,
     Leave,
     Abandon,
@@ -87,6 +88,9 @@ pub struct NewInSource {
     pub launch: Option<SourceLaunch>,
     pub bots: Vec<BotChoice>,
     pub message: Arc<str>,
+    pub takes_first_message: bool,
+    pub needs_first_message: bool,
+    pub can_try_again: bool,
     pub folders: Option<FolderPicker>,
     pub adding: Option<AddingProject>,
     pub new_folder: Option<NewFolder>,
@@ -162,6 +166,7 @@ pub enum ItemBarrier {
     Offline,
     Tool(ToolStanding),
     TurnedOff,
+    PurrdrTooOld,
     NotOffered,
     Unreadable,
     NoAgents,
@@ -223,7 +228,7 @@ impl NewInSource {
 
     pub fn can_start(&self) -> bool {
         let is_filled = match &self.item {
-            NewItem::Chat => false,
+            NewItem::Chat | NewItem::PlainChat(_) => false,
             NewItem::InProject(_) => {
                 self.project.is_some() && self.place.is_some() && self.opening.is_some()
             }
@@ -685,6 +690,7 @@ impl NewInSources {
             NewItemAct::Stay
             | NewItemAct::LookAgain
             | NewItemAct::LookAtList
+            | NewItemAct::TryAgain
             | NewItemAct::AddABot
             | NewItemAct::OpenChat
             | NewItemAct::Start
@@ -725,7 +731,7 @@ impl NewInSources {
             }
         };
         match form.item {
-            NewItem::Chat => {}
+            NewItem::Chat | NewItem::PlainChat(_) => {}
             NewItem::BotGroup(_) => {
                 want(form.bots.ask(last), Question::Bots);
                 want(form.agents.ask(last), Question::AgentsForBots);
@@ -1026,6 +1032,9 @@ impl NewInSources {
             launch: form.launch(),
             bots: form.bot_choices(),
             message: form.message.clone(),
+            takes_first_message: matches!(form.item, NewItem::InProject(_)),
+            needs_first_message: false,
+            can_try_again: false,
             folders: form
                 .picking
                 .as_ref()
@@ -1473,7 +1482,7 @@ impl Form {
         }
         let (model, effort) = (self.model.as_ref(), self.effort.as_deref());
         match &self.item {
-            NewItem::Chat => None,
+            NewItem::Chat | NewItem::PlainChat(_) => None,
             NewItem::InProject(_) => {
                 let (project, agent) = (self.project.clone()?, self.agent.as_ref()?);
                 let opening = self.opening?;
@@ -1516,7 +1525,7 @@ impl Form {
             failed.or(has_none.then_some(ItemBarrier::NoAgents))
         };
         match self.item {
-            NewItem::Chat => None,
+            NewItem::Chat | NewItem::PlainChat(_) => None,
             NewItem::InProject(_) => {
                 let failed = self.projects.error().map(ItemBarrier::from);
                 failed.or_else(agents)
@@ -1535,7 +1544,7 @@ impl Form {
             self.agent.is_some() && !self.choices.is_done() && self.choices.error().is_none();
         let loads_agent = !self.agents.is_done() || loads_choices;
         match self.item {
-            NewItem::Chat => false,
+            NewItem::Chat | NewItem::PlainChat(_) => false,
             NewItem::InProject(_) => {
                 !self.projects.is_done() || self.place.is_some() && loads_agent
             }

@@ -48,6 +48,14 @@ pub struct Deleting {
 pub struct NotDone {
     pub name: String,
     pub trouble: FilesTrouble,
+    pub deleted: Option<Held>,
+    pub remaining: Option<Held>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Held {
+    pub files: u64,
+    pub folders: u64,
 }
 
 impl NotDone {
@@ -84,6 +92,8 @@ impl FilesOutcome {
         self.not_done.push(NotDone {
             name: name.to_owned(),
             trouble,
+            deleted: None,
+            remaining: None,
         });
     }
 
@@ -95,6 +105,10 @@ impl FilesOutcome {
             _ => {}
         }
         self.done += 1;
+    }
+
+    pub fn partly_deleted(&self) -> Option<&NotDone> {
+        None
     }
 
     pub fn to_try_again(&self) -> usize {

@@ -77,6 +77,17 @@ impl FakeAgent {
         }));
     }
 
+    pub fn stops_elsewhere_with(&self, outcome: &str, also: Option<(i64, i64, i64)>) {
+        let mut stopped = json!({
+            "type": "agent.stop.result", "target": "turn", "outcome": outcome,
+        });
+        if let Some((agents, commands, others)) = also {
+            stopped["stopped_background"] =
+                json!({"agents": agents, "shells": commands, "others": others});
+        }
+        self.records().stop_outcome = Some(stopped);
+    }
+
     pub fn refuses_to_stop(&self, code: &str) {
         self.records().stop_outcome = Some(refusal(code, None));
     }
