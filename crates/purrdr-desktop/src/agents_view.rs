@@ -12,7 +12,7 @@ use jiff::{Timestamp, ZonedDateTime};
 use purrdr_desktop_core::{
     Action, AgentRun, AgentStop, AgentStopTold, BackgroundAgent, BackgroundWork, Blocked, Chat,
     ChatKey, ChatView, Desktop, Page, PanelPlace, PanelSection, State, Text, Token, ViewAct,
-    Viewer, WorkToStop, told_time,
+    Viewer, WorkToStop, WorkflowPhaseNow, told_time,
 };
 
 use crate::chat_panel_view::section;
@@ -97,8 +97,8 @@ impl Render for AgentsView {
         let Some(chat) = state.chat_in(&Viewer::Main) else {
             return div();
         };
-        let running = (work.running() > 0).then(|| {
-            let told = words.counted(Text::RunningCount, work.running());
+        let running = (work.under_way() > 0).then(|| {
+            let told = words.counted(Text::RunningCount, work.under_way());
             small_note(&told, cx).into_any_element()
         });
         let agents = work.agents.iter().enumerate();
@@ -126,7 +126,10 @@ impl Render for AgentsView {
         });
         let blocked = work
             .blocked
-            .filter(|_| work.running() > 0)
+            .filter(|_| {
+                let mut agents = work.agents.iter();
+                work.running() > 0 || agents.any(|agent| work.stops(agent).is_some())
+            })
             .map(|blocked| small_note(&why(blocked, chat, &words), cx));
         let body = v_flex()
             .gap(layout::GAP)
@@ -271,6 +274,7 @@ fn open(call: String, place: PanelPlace, cx: &mut App) {
 
 pub fn name(agent: &BackgroundAgent, words: &Words) -> String {
     match &*agent.name {
+        "" if agent.workflow.is_some() => words.get(Text::WorkflowRun).to_owned(),
         "" => words.get(Text::UnnamedAgent).to_owned(),
         name => name.to_owned(),
     }
@@ -285,10 +289,13 @@ pub fn told_of(agent: &BackgroundAgent, words: &Words) -> String {
             format!("{} · {at}", words.get(Text::AgentStopped))
         }
         AgentRun::Running => {
-            let kind = agent
-                .workflow
-                .is_some()
-                .then(|| words.get(Text::WorkflowRun).to_owned());
+            let phase = agent.workflow.as_ref().and_then(|run| run.phase);
+            if let Some(phase) = phase {
+                let kind = words.get(Text::WorkflowRun);
+                return format!("{kind} · {}", phase_told(phase, words));
+            }
+            let is_workflow = agent.workflow.is_some();
+            let kind = is_workflow.then(|| words.get(Text::WorkflowRun).to_owned());
             let running = words.get(Text::RunningNow).to_owned();
             let since = agent.since.map(|since| minutes_since(since, words));
             [kind, Some(running), since]
@@ -298,6 +305,15 @@ pub fn told_of(agent: &BackgroundAgent, words: &Words) -> String {
                 .join(" · ")
         }
     }
+}
+
+fn phase_told(phase: WorkflowPhaseNow, words: &Words) -> String {
+    let number = phase.number.to_string();
+    let told = match phase.of {
+        Some(count) => words.counted(Text::WorkflowPhaseOf, count),
+        None => words.get(Text::WorkflowPhaseAlone).to_owned(),
+    };
+    told.replace("{number}", &number)
 }
 
 fn seconds_since(since: Timestamp) -> u64 {
@@ -402,6 +418,10 @@ fn message(
     cx: &App,
 ) -> AnyElement {
     let (weight, title, told, next) = tells(told);
+    let (title, told) = match stop.which {
+        Some(WorkToStop::Workflow(_)) => of_a_workflow(title, told),
+        _ => (title, told),
+    };
     let count = match stop.told {
         Some(AgentStopTold::StoppedLeavingCommands(Some(count))) => count,
         _ => 0,
@@ -611,6 +631,19 @@ fn tells(told: AgentStopTold) -> (Weight, Text, Text, Next) {
     }
 }
 
+fn of_a_workflow(title: Text, told: Text) -> (Text, Text) {
+    let title = match title {
+        Text::AgentNotStopped => Text::WorkflowNotStopped,
+        title => title,
+    };
+    let told = match told {
+        Text::CannotStopAgentHereTold => Text::CannotStopWorkflowHereTold,
+        Text::CannotTellAgentsApartTold => Text::CannotTellWorkflowsApartTold,
+        told => told,
+    };
+    (title, told)
+}
+
 fn stop_all(work: &BackgroundWork, chat: &Chat, words: Words, cx: &App) -> Button {
     let (chat, count) = (chat.key.clone(), work.running());
     Button::new("stop-all-agents")
@@ -638,9 +671,13 @@ pub fn ask_to_stop_one(
     window: &mut Window,
     cx: &mut App,
 ) {
+    let told = match which {
+        WorkToStop::Agent(_) => Text::StopAgentTold,
+        WorkToStop::Workflow(_) => Text::StopWorkflowTold,
+    };
     Question::new(
         words.about(Text::StopAgentAsked, name),
-        words.get(Text::StopAgentTold),
+        words.get(told),
         words.get(Text::Stop),
     )
     .or(words.get(Text::Cancel))

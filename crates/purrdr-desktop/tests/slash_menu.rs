@@ -227,29 +227,32 @@ fn how_it_ended(screen: &mut Screen) -> Vec<String> {
     read.into_iter().filter(ends).collect()
 }
 
+fn tells_how_commands_ended(agent: &str, cx: &mut TestAppContext) {
+    let codes = [Some(0), Some(64), Some(-9), None];
+    let ran = codes.into_iter().enumerate();
+    let ran = ran.flat_map(|(number, code)| ran_as(number, code));
+    let (mut screen, host) = talking_when(|host| host.writes("t1", ran), cx);
+    let mut chat = FakeChat::new("t1", "Refund retries");
+    chat.agent = agent.into();
+    host.shows([chat]);
+    screen.settle();
+    let expected = [
+        "Done",
+        "Didn’t succeed (code 64)",
+        "Didn’t succeed (code -9)",
+        "Ended",
+    ];
+    assert_eq!(how_it_ended(&mut screen), expected);
+}
+
 #[gpui_kit::test]
 fn a_host_command_tells_whether_it_succeeded(cx: &mut TestAppContext) {
-    for agent in ["claude", "codex"] {
-        let (mut screen, _) = talking_when(
-            |host| {
-                let codes = [Some(0), Some(64), Some(-9), None];
-                let ran = codes.into_iter().enumerate();
-                host.writes("t1", ran.flat_map(|(number, code)| ran_as(number, code)));
-            },
-            cx,
-        );
-        let mut chat = FakeChat::new("t1", "Refund retries");
-        chat.agent = agent.into();
-        screen.computer.host.shows([chat]);
-        screen.settle();
-        let expected = [
-            "Done",
-            "Didn’t succeed (code 64)",
-            "Didn’t succeed (code -9)",
-            "Ended",
-        ];
-        assert_eq!(how_it_ended(&mut screen), expected, "{agent}");
-    }
+    tells_how_commands_ended("claude", cx);
+}
+
+#[gpui_kit::test]
+fn a_host_command_of_codex_tells_whether_it_succeeded(cx: &mut TestAppContext) {
+    tells_how_commands_ended("codex", cx);
 }
 
 #[gpui_kit::test]

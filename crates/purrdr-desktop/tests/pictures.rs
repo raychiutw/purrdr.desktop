@@ -438,14 +438,21 @@ fn a_picture_too_large_to_preview_is_saved(cx: &mut TestAppContext) {
     assert!(shows(&mut screen, "Too large to preview here (31 MB)."));
 }
 
+fn has_no_way_to_save(can_be_saved: Option<bool>, cx: &mut TestAppContext) {
+    let computer = too_large(31_000_000, can_be_saved);
+    let mut screen = talking(computer, vec![from("toolImage", SHOT)], cx);
+    assert!(shows(&mut screen, "Too large to preview here (31 MB)."));
+    assert!(!shows(&mut screen, "Save shot.png"));
+}
+
 #[gpui_kit::test]
 fn a_large_picture_the_host_cannot_send_has_no_button(cx: &mut TestAppContext) {
-    for can_be_saved in [None, Some(false)] {
-        let computer = too_large(31_000_000, can_be_saved);
-        let mut screen = talking(computer, vec![from("toolImage", SHOT)], cx);
-        assert!(shows(&mut screen, "Too large to preview here (31 MB)."));
-        assert!(!shows(&mut screen, "Save shot.png"), "{can_be_saved:?}");
-    }
+    has_no_way_to_save(Some(false), cx);
+}
+
+#[gpui_kit::test]
+fn an_older_host_offers_no_way_to_save_a_large_picture(cx: &mut TestAppContext) {
+    has_no_way_to_save(None, cx);
 }
 
 #[gpui_kit::test]

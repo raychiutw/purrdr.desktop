@@ -437,6 +437,8 @@ fn the_chat_menu_stops_a_workflow_too(cx: &mut TestAppContext) {
     let screen = Screen::open_as(System::Mac, cx);
     let mut screen = open_when(with_a_workflow, vec![started_workflow()], CHAT, screen);
     let main = screen.main;
+    screen.settle();
+    assert!(screen.has(main, "messages"));
     screen.choose("Stop “Review the exports”…");
     screen.answer(main, true);
     let host = screen.computer.host.clone();
@@ -451,7 +453,7 @@ fn what_still_runs_is_told_in_chinese(cx: &mut TestAppContext) {
         with_a_workflow(host);
     };
     let messages = vec![asks_to_run(), started_workflow()];
-    let chat = "Refund retries, 執行中, Studio Mac";
+    let chat = "Refund retries, 工作中, Studio Mac";
     let mut screen = open_when(prepare, messages, chat, screen);
     let main = screen.main;
     screen.click(main, "toggle-chat-panel");
@@ -459,7 +461,7 @@ fn what_still_runs_is_told_in_chinese(cx: &mut TestAppContext) {
         &mut screen,
         &["1 個執行中", "Review the exports, Workflow · 第 2 / 3 階段"],
     );
-    screen.click_label(main, "開啟 Review the exports");
+    screen.click_label(main, "查看「Review the exports」");
     screen.click(main, "stop-this-agent");
     assert!(screen.is_asked(main, "要停止「Review the exports」嗎？"));
     let told = "只會停止這個 Workflow。這一輪、其他 Workflow 和背景子 Agent 會繼續，它已經改過的檔案會留著。";

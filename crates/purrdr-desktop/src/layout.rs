@@ -124,6 +124,7 @@ pub const DIMMED: f32 = 0.4;
 pub const STOP_SQUARE: Pixels = px(9.);
 pub const DRAWN_AHEAD: Pixels = px(600.);
 pub const PAGE_OVERLAP: Pixels = px(40.);
+pub const NEAR_THE_END: Pixels = px(24.);
 
 pub const TERMINAL_LINE: f32 = 1.2;
 pub const TERMINAL_INSET: Pixels = px(18.);

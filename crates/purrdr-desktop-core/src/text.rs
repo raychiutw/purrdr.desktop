@@ -271,6 +271,10 @@ texts! {
         en: "Only this background agent stops. The chat and other work continue, and files it already changed stay as they are.",
         zh_hant: "只會停止這個背景子 Agent。聊天和其他工作會繼續，它已經改過的檔案會留著。",
     }
+    StopWorkflowTold {
+        en: "Only this Workflow stops. This turn, other Workflows, and background agents continue, and files it already changed stay as they are.",
+        zh_hant: "只會停止這個 Workflow。這一輪、其他 Workflow 和背景子 Agent 會繼續，它已經改過的檔案會留著。",
+    }
     StopOnlyAgentAsked {
         en: "Stop the Background Agent?",
         zh_hant: "要停止背景子 Agent 嗎？",
@@ -359,6 +363,10 @@ texts! {
         en: "The host can’t do this for this agent. Stop it in the terminal.",
         zh_hant: "主機無法停止這種 Agent 的背景工作。請在終端機停止。",
     }
+    CannotStopWorkflowHereTold {
+        en: "The host can’t stop this Workflow. Stop it in the terminal.",
+        zh_hant: "主機無法停止這個 Workflow。請在終端機停止。",
+    }
     CannotTellAgentsApart {
         en: "Can’t Tell Which One to Stop",
         zh_hant: "分不出要停止哪一個",
@@ -371,9 +379,17 @@ texts! {
         en: "Another one has the same name. Nothing was stopped.",
         zh_hant: "有另一個同名的子 Agent。沒有停止任何工作。",
     }
+    CannotTellWorkflowsApartTold {
+        en: "Another Workflow has the same name. Nothing was stopped.",
+        zh_hant: "有另一個同名的 Workflow。沒有停止任何工作。",
+    }
     AgentNotStopped {
         en: "The Background Agent Didn’t Stop",
         zh_hant: "背景子 Agent 沒有停下來",
+    }
+    WorkflowNotStopped {
+        en: "The Workflow Didn’t Stop",
+        zh_hant: "Workflow 沒有停下來",
     }
     TerminalHasDraft {
         en: "There’s unsent text in the terminal. Send or clear it, then try again.",
@@ -591,6 +607,46 @@ texts! {
         en: "Read Full Output",
         zh_hant: "讀取完整輸出",
     }
+    ReadOutputSoFar {
+        en: "Read Current Output",
+        zh_hant: "讀取目前的輸出",
+    }
+    OutputSoFar {
+        en: "Current Output",
+        zh_hant: "目前的輸出",
+    }
+    OneLineSoFar {
+        en: "Running · 1 line so far",
+        zh_hant: "執行中 · 已有 1 行",
+    }
+    LinesSoFar {
+        en: "Running · {count} lines so far",
+        zh_hant: "執行中 · 已有 {count} 行",
+    }
+    OutputEnds {
+        en: "Ended. The full output appears here when it arrives.",
+        zh_hant: "已結束。完整輸出送到後會顯示在這裡。",
+    }
+    OutputBehind {
+        en: "Couldn’t load the latest output. Trying again…",
+        zh_hant: "讀不到最新的輸出，正在重試…",
+    }
+    OutputNotReadYet {
+        en: "The Host Can’t Read This Output While It Runs",
+        zh_hant: "主機讀不到這份執行中的輸出",
+    }
+    OutputNotReadYetTold {
+        en: "The result appears here when it finishes.",
+        zh_hant: "完成後，結果會顯示在這裡。",
+    }
+    LoadingOutputSoFar {
+        en: "Loading the current output…",
+        zh_hant: "正在讀取目前的輸出…",
+    }
+    OutputSoFarNotRead {
+        en: "Couldn’t Load the Current Output",
+        zh_hant: "讀不到目前的輸出",
+    }
     LoadingWholeOutput {
         en: "Loading the full output…",
         zh_hant: "正在讀取完整輸出…",
@@ -614,6 +670,10 @@ texts! {
     OutputCutTold {
         en: "This is the end of it. See the rest on the host.",
         zh_hant: "這裡是最後的部分。全部內容請到主機上看。",
+    }
+    OutputPartLeftOut {
+        en: "Only the End of the Output Is Shown",
+        zh_hant: "只顯示輸出最後的部分",
     }
     OutputIsEmpty {
         en: "This output is empty.",
@@ -654,6 +714,14 @@ texts! {
     WorkflowRun {
         en: "Workflow",
         zh_hant: "Workflow",
+    }
+    WorkflowPhaseOf {
+        en: "Phase {number} of {count}",
+        zh_hant: "第 {number} / {count} 階段",
+    }
+    WorkflowPhaseAlone {
+        en: "Phase {number}",
+        zh_hant: "第 {number} 階段",
     }
     WorkCompleted {
         en: "Completed",
@@ -6991,6 +7059,14 @@ texts! {
         en: "Ended",
         zh_hant: "已結束",
     }
+    HostCommandDone {
+        en: "Done",
+        zh_hant: "完成",
+    }
+    HostCommandDidNotSucceed {
+        en: "Didn’t succeed (code {code})",
+        zh_hant: "沒有成功（代碼 {code}）",
+    }
     Seconds {
         en: "{seconds} sec",
         zh_hant: "{seconds} 秒",
@@ -8764,8 +8840,8 @@ texts! {
         zh_hant: "檔案太大，無法在這裡預覽（超過 {size}）。",
     }
     TooLargeToPreviewAt {
-        en: "This file is {size}, too large to preview here (over {limit}).",
-        zh_hant: "檔案有 {size}，太大而無法在這裡預覽（超過 {limit}）。",
+        en: "Too large to preview here ({size}).",
+        zh_hant: "檔案太大，無法在這裡預覽（{size}）。",
     }
     FileIsGone {
         en: "This file is no longer on the host.",
@@ -8794,6 +8870,30 @@ texts! {
     PictureNamed {
         en: "Image: {name}",
         zh_hant: "圖片：{name}",
+    }
+    PictureRead {
+        en: "Read",
+        zh_hant: "讀取",
+    }
+    PictureCaptured {
+        en: "Captured",
+        zh_hant: "擷取",
+    }
+    PictureGenerated {
+        en: "Generated",
+        zh_hant: "產生",
+    }
+    PictureReadNamed {
+        en: "Read: {name}",
+        zh_hant: "讀取：{name}",
+    }
+    PictureCapturedNamed {
+        en: "Captured: {name}",
+        zh_hant: "擷取：{name}",
+    }
+    PictureGeneratedNamed {
+        en: "Generated: {name}",
+        zh_hant: "產生：{name}",
     }
     OpenPicture {
         en: "View {name}",
@@ -8982,6 +9082,10 @@ texts! {
     NotSavedHere {
         en: "Couldn’t save it on this computer.",
         zh_hant: "無法存到這台電腦。",
+    }
+    AskAboutQuotaAgain {
+        en: "The connection now goes through the relay, so nothing was downloaded. Try again to confirm using Cloudflare quota.",
+        zh_hant: "現在改經中繼連線，所以沒有下載。再試一次就能確認要用 Cloudflare 額度。",
     }
     IsAProgram {
         en: "This is a program, so it can only be saved.",

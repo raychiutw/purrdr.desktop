@@ -247,6 +247,7 @@ fn menus_need(
         what_reloads(front, work, state).is_some(),
         state.version_check,
         Work::of(state, front, work),
+        AgentsToStop::seen_by(viewer, state),
     )
 }
 

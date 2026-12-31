@@ -15,6 +15,8 @@ use crate::path_mentions::is_on_a_drive;
 use crate::{AgentLetter, AgentLetters, Away, Language, Text, Token};
 
 const TAB: &str = "    ";
+const STARTED_IN_BACKGROUND: &str = "Command running in background with ID: ";
+const WENT_TO_BACKGROUND: &str = "running as a background task with task id: ";
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -94,6 +96,17 @@ pub enum PictureSource {
     Read,
     Captured,
     Generated,
+}
+
+impl PictureSource {
+    fn of(source: relay::ImageSource) -> Option<Self> {
+        match source {
+            relay::ImageSource::Read => Some(Self::Read),
+            relay::ImageSource::Captured => Some(Self::Captured),
+            relay::ImageSource::Generated => Some(Self::Generated),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -297,7 +310,22 @@ impl ToolStep {
     }
 
     pub fn may_print_more(&self) -> bool {
-        false
+        let is_tool = matches!(self.asked.doing, Doing::Tool(_));
+        let is_over = self.result.is_some() && !self.runs_in_background();
+        is_tool && self.call().is_some() && !is_over
+    }
+
+    pub fn runs_in_background(&self) -> bool {
+        let is_told = |result: &Arc<StepResult>| {
+            !result.failed
+                && (result.text.starts_with(STARTED_IN_BACKGROUND)
+                    || result.text.contains(WENT_TO_BACKGROUND))
+        };
+        self.result.as_ref().is_some_and(is_told)
+    }
+
+    pub(crate) fn call(&self) -> Option<&str> {
+        self.asked.call.as_deref().filter(|call| !call.is_empty())
     }
 
     pub fn has_whole_output(&self) -> bool {
@@ -687,15 +715,22 @@ impl Items {
                 stdout,
                 stderr,
                 truncated,
-                ..
+                exit_code,
             } => {
                 let text = [stdout, stderr].map(|text| text.trim_end().to_owned());
                 let text = text.into_iter().filter(|text| !text.is_empty());
                 let text = text.collect::<Vec<_>>().join("\n");
-                let result = self.result(&text, false, truncated, None);
+                let mut result = self.result(&text, false, truncated, None);
+                if let Some(result) = Arc::get_mut(&mut result) {
+                    result.exit_code = exit_code;
+                }
                 self.items.push(Item::CommandOutput(result));
             }
-            Part::File { action, path, .. } => {
+            Part::File {
+                action,
+                path,
+                image,
+            } => {
                 let path = clean(&path);
                 let is_new = matches!(action, FileAction::Created | FileAction::Overwritten);
                 let is_picture = match action {
@@ -703,7 +738,9 @@ impl Items {
                     _ => is_new && is_picture_on_host(&path),
                 };
                 if is_picture {
-                    return self.pictures(vec![HostPicture::new(path, "")]);
+                    let source = image.and_then(PictureSource::of);
+                    let picture = HostPicture::new(path, "");
+                    return self.pictures(vec![HostPicture { source, ..picture }]);
                 }
                 let shown = is_shown_as_a_card(&path);
                 let card = (is_new && shown && is_on_host(&path)).then(|| path.clone());

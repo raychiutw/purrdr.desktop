@@ -20,6 +20,7 @@ pub enum Look {
     Loading(Option<HostFile>),
     Drawn(Arc<RenderImage>),
     Failed(FileTrouble),
+    TooLarge(HostFile),
 }
 
 enum Drawn {
@@ -74,6 +75,9 @@ impl Pictures {
             app::apply_later(Action::OnFile(file.clone(), FileAct::Show), cx);
             return Look::Loading(None);
         };
+        if known.too_large.is_some() {
+            return Look::TooLarge(known.clone());
+        }
         match &known.stage {
             FileStage::Failed(trouble) => return Look::Failed(*trouble),
             FileStage::Looking | FileStage::Reading(_) => {}

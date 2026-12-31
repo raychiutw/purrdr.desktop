@@ -82,9 +82,16 @@ impl PageView {
         });
         let work = page.and_then(work_of);
         let is_running = work.is_some_and(|work| work.state == WorkState::Running);
+        let so_far = page.is_some_and(|page| {
+            matches!(page, Page::Output(output) if matches!(output.shown, OutputShown::SoFar { .. }))
+        });
+        let bottom = -self.scroll.max_offset().y;
+        let is_at_the_end = self.scroll.offset().y <= bottom + layout::NEAR_THE_END;
         if shown != self.shown {
             self.shown = shown;
             self.scroll.set_offset(point(px(0.), px(0.)));
+        } else if so_far && is_at_the_end {
+            self.scroll.scroll_to_bottom();
         }
         self.ticks.follow(is_running, cx);
         cx.notify();
@@ -192,7 +199,19 @@ impl PageView {
 
     fn output(&self, page: &OutputPage, words: &Words, cx: &App) -> AnyElement {
         let (text, is_cut) = match &page.shown {
+            OutputShown::Loading if page.state == OutputState::Running => {
+                return waits(Text::LoadingOutputSoFar, words, cx);
+            }
             OutputShown::Loading => return waits(Text::LoadingWholeOutput, words, cx),
+            OutputShown::NotYet => {
+                return middle(
+                    MoreIcons::Clock,
+                    words.get(Text::OutputNotReadYet),
+                    Some(words.get(Text::OutputNotReadYetTold)),
+                    None,
+                    cx,
+                );
+            }
             OutputShown::Gone => {
                 return middle(
                     MoreIcons::File,
@@ -203,16 +222,19 @@ impl PageView {
                 );
             }
             OutputShown::Failed => {
+                let title = match page.state {
+                    OutputState::Running => Text::OutputSoFarNotRead,
+                    _ => Text::OutputNotRead,
+                };
                 return middle(
                     IconName::TriangleAlert,
-                    words.get(Text::OutputNotRead),
+                    words.get(title),
                     Some(words.get(Text::OutputNotReadTold)),
                     Some(self.read_again(words, cx)),
                     cx,
                 );
             }
             OutputShown::HostTooOld => return self.too_old(Text::UpdateToReadOutput, words, cx),
-            OutputShown::NotYet => return waits(Text::LoadingWholeOutput, words, cx),
             OutputShown::Read { text, is_cut, .. } | OutputShown::SoFar { text, is_cut, .. } => {
                 (text, *is_cut)
             }
@@ -237,7 +259,8 @@ impl PageView {
             .py(layout::MESSAGE_GAP)
             .gap(layout::MESSAGE_GAP)
             .children(cut)
-            .child(shown);
+            .child(shown)
+            .children(how_it_goes(page, words, cx));
         self.scrolled("output", body)
     }
 
@@ -360,6 +383,35 @@ fn waits(text: Text, words: &Words, cx: &App) -> AnyElement {
         .child(Spinner::new().small())
         .child(note(&words.asking(text, cx), cx))
         .into_any_element()
+}
+
+fn how_it_goes(page: &OutputPage, words: &Words, cx: &App) -> Option<AnyElement> {
+    let OutputShown::SoFar { lines, .. } = page.shown else {
+        return None;
+    };
+    let told = match (page.state, lines) {
+        _ if page.is_behind => words.get(Text::OutputBehind).to_owned(),
+        (OutputState::Running, Some(1)) => words.get(Text::OneLineSoFar).to_owned(),
+        (OutputState::Running, Some(count)) => words.counted(Text::LinesSoFar, count),
+        (OutputState::Running, None) => words.get(Text::RunningNow).to_owned(),
+        _ => words.get(Text::OutputEnds).to_owned(),
+    };
+    let is_running = page.state == OutputState::Running && !page.is_behind;
+    let color = match is_running {
+        true => theme::color(Token::StatusWorking, cx),
+        false => cx.theme().muted_foreground,
+    };
+    let shown = labelled("output-so-far", Role::Status, told.clone().into())
+        .flex()
+        .items_center()
+        .gap(layout::GAP)
+        .text_size(layout::SMALL_TEXT)
+        .text_color(color)
+        .when(is_running, |line| {
+            line.child(Spinner::new().small().color(color))
+        })
+        .child(told);
+    Some(shown.into_any_element())
 }
 
 fn stages(workflow: &Workflow, words: &Words, cx: &App) -> Div {
@@ -530,6 +582,15 @@ pub fn title(page: &Page, words: &Words) -> (String, String) {
             (name, told_of(Text::WorkflowRun, &page.work, words))
         }
         Page::Output(output) => {
+            let is_so_far = match output.shown {
+                OutputShown::SoFar { .. } | OutputShown::NotYet => true,
+                OutputShown::Read { .. } => false,
+                _ => matches!(output.state, OutputState::Running | OutputState::Ending),
+            };
+            let kind = match is_so_far {
+                true => Text::OutputSoFar,
+                false => Text::WholeOutput,
+            };
             let lines = match output.shown {
                 OutputShown::Read {
                     lines: Some(lines), ..
@@ -542,10 +603,12 @@ pub fn title(page: &Page, words: &Words) -> (String, String) {
             });
             let ended = match output.state {
                 OutputState::Failed => Text::StepFailed,
-                _ => Text::WorkCompleted,
+                OutputState::Completed => Text::WorkCompleted,
+                OutputState::Running => Text::RunningNow,
+                OutputState::Ending | OutputState::Ended => Text::HostCommandEnded,
             };
             let parts = [
-                Some(words.get(Text::WholeOutput).to_owned()),
+                Some(words.get(kind).to_owned()),
                 lines,
                 Some(words.get(ended).to_owned()),
             ];
@@ -577,9 +640,10 @@ pub fn action(
 ) -> Option<AnyElement> {
     match page {
         Page::Agent(agent) => stop(&view.background, &agent.work, chat, *words, cx),
-        Page::Workflow(_) => None,
+        Page::Workflow(workflow) => stop(&view.background, &workflow.work, chat, *words, cx),
         Page::Output(output) => {
-            let OutputShown::Read { text, .. } = &output.shown else {
+            let (OutputShown::Read { text, .. } | OutputShown::SoFar { text, .. }) = &output.shown
+            else {
                 return None;
             };
             let (name, text) = (Text::CopyOutput, text.to_string());

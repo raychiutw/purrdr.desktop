@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime};
 use jiff::Timestamp;
 use purrdr_desktop_core::{
     Action, Caret, ChatStatus, Columns, CommandSource, Composer, Language, LanguageChoice,
-    RowContent, SlashAct, SlashList, ToAttach, Typed,
+    RowContent, SlashAct, SlashList, ToAttach, Typed, tells_what_a_shell_printed,
 };
 use purrdr_desktop_testing::{FakeChat, FakeMessage, command};
 use serde_json::{Value, json};
@@ -594,4 +594,12 @@ fn a_host_command_keeps_the_code_it_ended_with_whoever_ran_it() {
             .collect();
         assert_eq!(codes, [Some(0), Some(64), None], "{agent}");
     }
+}
+
+#[test]
+fn only_antigravity_keeps_what_a_host_command_printed_to_itself() {
+    for agent in ["Claude Code", "Codex", "Another Agent"] {
+        assert!(tells_what_a_shell_printed(agent), "{agent}");
+    }
+    assert!(!tells_what_a_shell_printed("Antigravity"));
 }

@@ -509,14 +509,13 @@ fn a_workflow_stop_cut_off_is_not_sent_again() {
     assert_eq!(agent(&running, RELEASE).run, AgentRun::Stopping);
     assert_eq!(agent(&running, NIGHTLY).run, AgentRun::Running);
     assert!(!work(&running).may_stop());
-    host.goes_offline();
+    reconnect(&mut running);
+    host.agent().answers_at_once();
     running.settle();
     assert_eq!(told(&running), Some(AgentStopTold::Unsure));
-    host.agent().answers_at_once();
-    host.comes_back();
-    running.finish_retries();
-    running.wait(10);
+    running.wait(30);
     assert_eq!(host.agent().workflow_stops().len(), 1);
+    assert_eq!(told(&running), Some(AgentStopTold::Unsure));
 
     host.pages().workflow_is("run1", workflow(false, None));
     running.wait(5);
@@ -552,7 +551,7 @@ fn an_older_host_is_not_asked_about_workflows_behind_the_chat() {
     assert_eq!(phase(&running, RELEASE), None);
     assert!(!can_stop(&running, RELEASE));
     let asked = running.computer.asked();
-    assert_eq!(asked["transcript.workflow_run"], 0);
+    assert_eq!(asked.get("transcript.workflow_run"), None);
 }
 
 #[test]
@@ -560,8 +559,12 @@ fn workflows_of_a_chat_no_longer_shown_are_not_read() {
     let mut running = with_two_workflows();
     open(&mut running, "Release notes");
     running.wait(5);
-    let times = |running: &Running| running.computer.asked()["transcript.workflow_run"];
+    let times = |running: &Running| {
+        let asked = running.computer.asked();
+        asked.get("transcript.workflow_run").copied()
+    };
     let before = times(&running);
+    assert!(before.is_some());
     running.wait(30);
     assert_eq!(times(&running), before);
 }
