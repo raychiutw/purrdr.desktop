@@ -607,6 +607,31 @@ fn the_rest_cannot_be_tried_again_until_the_host_is_back(cx: &mut TestAppContext
 }
 
 #[gpui_kit::test]
+fn the_rest_cannot_be_tried_again_once_the_pairing_is_read_only(cx: &mut TestAppContext) {
+    let (mut screen, files) = with_files(System::Mac, &["b.txt"], cx);
+    let host = screen.computer.host.clone();
+    host.managed_files()
+        .refuses(&there("b.txt"), "files_permission_denied");
+    select(&mut screen, files, "b.txt");
+    screen.press_in(files, "cmd-backspace");
+    screen.answer(files, true);
+    host.managed_files().accepts(&there("b.txt"));
+    host.terminal().is_read_only();
+    host.goes_offline();
+    screen.settle();
+    host.comes_back();
+    screen.computer.wait(Duration::from_secs(150));
+    screen.settle();
+    let again = screen.find(files, "try-files-again");
+    assert_eq!(again.disabled(), Some(true));
+    let told = "This computer can only view this host, so it can’t try again.";
+    assert!(screen.shows(files, told));
+    strike(&mut screen, "enter");
+    assert!(screen.shows(files, "“b.txt” Wasn’t Deleted"));
+    assert_eq!(host.managed_files().names_in(LEDGER), ["b.txt"]);
+}
+
+#[gpui_kit::test]
 fn a_file_moves_to_the_folder_that_was_picked(cx: &mut TestAppContext) {
     let (mut screen, files) = with_files(System::Mac, &["a.txt", "Exports/old.csv"], cx);
     let host = screen.computer.host.clone();
