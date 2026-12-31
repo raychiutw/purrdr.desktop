@@ -65,6 +65,8 @@ fn a_picture_opens_large_and_steps_to_the_ones_beside_it(cx: &mut TestAppContext
     let main = screen.main;
     screen.click_label(main, "View Sales chart");
     assert!(shows(&mut screen, "Sales chart, 1 of 2"));
+    let place = screen.find(main, "picture-place");
+    assert_eq!(place.label(), Some("1 / 2"));
     assert_eq!(screen.find(main, "zoom").label(), Some("100%"));
     screen.click(main, "zoom-in");
     assert_eq!(screen.find(main, "zoom").label(), Some("125%"));
