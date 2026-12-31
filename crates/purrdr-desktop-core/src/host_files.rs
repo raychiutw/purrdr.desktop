@@ -185,7 +185,8 @@ enum Got {
     Content(Vec<u8>),
     Saved,
     Page,
-    Ready(ReadyFile),
+    Copied(Typed),
+    Kept(ReadyFile, OnDisk),
 }
 
 impl ToReadFile {
@@ -245,12 +246,18 @@ async fn got(
                 Holds::Page if !is_page_known => return Ok(Got::Page),
                 Holds::Page | Holds::Other => {}
             }
-            let kept = keep(folder, number, file.name(), &content).await;
-            let kept = kept.map_err(|_| FileTrouble::NotSaved)?;
-            Ok(Got::Ready(match act {
-                FileAct::Open => ReadyFile::Open(kept),
-                _ => ReadyFile::QuickLook(kept),
-            }))
+            let kept = OnDisk {
+                host: file.host.clone(),
+                folder: folder.join(number.to_string()),
+                size: content.len() as u64,
+            };
+            let place = keep(&kept.folder, file.name(), &content).await;
+            let place = place.map_err(|_| FileTrouble::NotSaved)?;
+            let ready = match act {
+                FileAct::Open => ReadyFile::Open(place),
+                _ => ReadyFile::QuickLook(place),
+            };
+            Ok(Got::Kept(ready, kept))
         }
         FileAct::Save(place) => {
             let saved = write_whole(place, &content).await;
@@ -261,7 +268,7 @@ async fn got(
             let text = String::from_utf8(content).ok();
             let text = text.filter(|text| !text.contains('\0'));
             let text = text.ok_or(FileTrouble::NotText)?;
-            Ok(Got::Ready(ReadyFile::Copy(Typed::new(text))))
+            Ok(Got::Copied(Typed::new(text)))
         }
         _ => Ok(Got::Content(content)),
     }
@@ -282,9 +289,8 @@ async fn write_whole(place: &Path, content: &[u8]) -> std::io::Result<()> {
     written
 }
 
-async fn keep(folder: &Path, number: u64, name: &str, content: &[u8]) -> std::io::Result<PathBuf> {
-    let folder = folder.join(number.to_string());
-    private_folder(&folder).await?;
+async fn keep(folder: &Path, name: &str, content: &[u8]) -> std::io::Result<PathBuf> {
+    private_folder(folder).await?;
     let place = folder.join(safe_name(name));
     fs::write(&place, content).await?;
     mark_as_from_elsewhere(&place).await;
@@ -353,13 +359,13 @@ struct Kept {
 
 struct OnDisk {
     host: HostId,
-    number: u64,
+    folder: PathBuf,
     size: u64,
 }
 
-impl OnDisk {
-    fn remove_from(&self, folder: &Path) {
-        let _ = std::fs::remove_dir_all(folder.join(self.number.to_string()));
+impl Drop for OnDisk {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder);
     }
 }
 
@@ -547,9 +553,7 @@ impl HostFiles {
     pub fn forget(&mut self, host: &HostId) {
         self.kept.retain(|file, _| file.host != *host);
         Arc::make_mut(&mut self.shown).retain(|file, _| file.host != *host);
-        for left in self.on_disk.extract_if(.., |kept| kept.host == *host) {
-            left.remove_from(&self.folder);
-        }
+        self.on_disk.retain(|kept| kept.host != *host);
     }
 
     pub fn went_on(&mut self, file: &HostPath, number: u64, progress: &FileProgress) {
@@ -575,7 +579,6 @@ impl HostFiles {
         };
         kept.running = None;
         kept.wants = None;
-        let size = self.shown.get(&read.file).and_then(|shown| shown.size);
         let stage = match read.result {
             Ok(Got::Found) => FileStage::Found,
             Ok(Got::Content(content)) => FileStage::Shown(HostFileContent(Arc::new(content))),
@@ -589,19 +592,14 @@ impl HostFiles {
                 }
                 FileStage::Found
             }
-            Ok(Got::Ready(ready)) => {
-                let is_copied = matches!(ready, ReadyFile::Copy(_));
+            Ok(Got::Copied(text)) => {
+                self.ready.push(ReadyFile::Copy(text));
+                FileStage::Copied
+            }
+            Ok(Got::Kept(ready, kept)) => {
                 self.ready.push(ready);
-                if is_copied {
-                    FileStage::Copied
-                } else {
-                    self.make_room_on_disk(OnDisk {
-                        host: read.file.host.clone(),
-                        number: read.number,
-                        size: size.unwrap_or_default(),
-                    });
-                    FileStage::Found
-                }
+                self.make_room_on_disk(kept);
+                FileStage::Found
             }
             Err(trouble) => FileStage::Failed(trouble),
         };
@@ -645,7 +643,6 @@ impl HostFiles {
         while total > KEPT_ON_DISK && self.on_disk.len() > 1 {
             let oldest = self.on_disk.remove(0);
             total -= oldest.size;
-            oldest.remove_from(&self.folder);
         }
     }
 

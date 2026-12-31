@@ -445,3 +445,26 @@ fn reloading_with_the_panel_put_away_reads_no_changes() {
     running.apply(Action::Reload(Viewer::Main));
     assert_eq!(times_listed(&running), before);
 }
+
+#[test]
+fn a_diff_not_read_while_the_host_was_away_becomes_what_it_is_now() {
+    let [export, tests] = edited();
+    let committed = vec![export.clone()];
+    let readable = vec![export.clone(), tests.clone()];
+    for (now, expected) in [(committed, None), (readable, Some(3))] {
+        let mut running = with_panel([export.clone(), tests.clone().too_large_with_the_others()]);
+        let host = running.computer.host.clone();
+        host.goes_offline();
+        running.settle();
+        open_file(&mut running, TESTS);
+        host.changes().are("csv-dates", now);
+        host.comes_back();
+        running.finish_retries();
+        running.settle();
+        match expected {
+            None => assert_eq!(diff(&running).diff, Diff::Gone),
+            Some(rows) => assert_eq!(diff(&running).diff.rows().len(), rows),
+        }
+        assert!(!diff(&running).has_changed_since);
+    }
+}

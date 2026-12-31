@@ -23,7 +23,7 @@ use crate::controls::ButtonLook as _;
 use crate::keys::{FileDown, FileUp, ShowFile};
 use crate::menu::{Choice, Menu, has_context_menu};
 use crate::parts::{
-    Command, UPDATE, Words, heading, note, small_note, small_trouble, title_bar_button,
+    Command, UPDATE, Words, heading, labelled, note, small_note, small_trouble, title_bar_button,
 };
 use crate::{app, layout, theme};
 
@@ -155,11 +155,10 @@ impl ChangesView {
         let count = words.files(changes.files.len());
         let place = changes.branch.iter().cloned().chain([count]);
         let place = place.collect::<Vec<_>>().join(" · ");
-        let branch = h_flex()
-            .id("branch")
-            .role(Role::Label)
-            .aria_label(one_line(&place))
-            .test_support()
+        let place = SharedString::from(one_line(&place));
+        let branch = labelled("branch", Role::Label, place.clone())
+            .flex()
+            .items_center()
             .gap(layout::TAG_GAP)
             .text_size(layout::PANEL_TEXT)
             .child(
@@ -168,7 +167,7 @@ impl ChangesView {
                     .flex_none()
                     .text_color(quiet),
             )
-            .child(div().min_w_0().truncate().child(one_line(&place)));
+            .child(div().min_w_0().truncate().child(place));
         v_flex()
             .gap(layout::GAP)
             .children(changes.trouble.map(|trouble| {

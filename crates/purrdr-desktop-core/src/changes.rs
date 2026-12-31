@@ -404,11 +404,13 @@ impl Seen {
     }
 
     fn meet_newest(&mut self) {
-        let Some(path) = self.opened.as_ref().map(|opened| opened.file.path.clone()) else {
+        let Some(opened) = &self.opened else {
             return;
         };
+        let path = opened.file.path.clone();
+        let has_nothing_to_keep = matches!(opened.diff, Diff::Reading | Diff::Failed(_));
         let place = self.place();
-        if std::mem::take(&mut self.wants_newest) {
+        if std::mem::take(&mut self.wants_newest) || has_nothing_to_keep {
             match place {
                 Some(index) => {
                     let at = self.opened.as_ref().and_then(|opened| opened.at);

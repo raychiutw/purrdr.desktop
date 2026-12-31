@@ -531,3 +531,21 @@ fn a_host_that_is_away_or_a_place_that_is_gone_is_told() {
     let lost = FileStage::Failed(FileTrouble::LostConnection);
     assert_eq!(*stage(&running, REPORT), lost);
 }
+
+#[test]
+fn a_file_nobody_waits_for_any_more_is_removed_once_it_is_written() {
+    for removes_host in [false, true] {
+        let (mut running, _host) = with_files();
+        let report = file(&running, REPORT);
+        let give_up = match removes_host {
+            true => Action::RemoveHost(report.host().clone()),
+            false => Action::OnFile(report.clone(), FileAct::Cancel),
+        };
+        running.desktop.apply(Action::OnFile(report, FileAct::Open));
+        running.computer.settle();
+        assert_eq!(temporary(&running), ["a report"]);
+        running.apply(give_up);
+        assert!(running.desktop.take_ready_files().is_empty());
+        assert!(temporary(&running).is_empty(), "{removes_host}");
+    }
+}

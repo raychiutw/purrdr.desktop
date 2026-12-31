@@ -119,7 +119,9 @@ fn a_formula_grows_with_the_text(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_mistaken_diagram_leaves_the_others_and_all_follow_the_appearance(cx: &mut TestAppContext) {
+fn a_mistaken_diagram_leaves_the_others_and_all_stay_in_another_appearance(
+    cx: &mut TestAppContext,
+) {
     let mistaken = "```mermaid\nflowchart LR\n  A --> B[quote\n```";
     let text = format!("{mistaken}\n\n```mermaid\n{FLOW}\n```\n\n$$a^2$$");
     let mut screen = talking(&text, cx);
